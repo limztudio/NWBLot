@@ -270,8 +270,7 @@ void BuildEcsPhysicsDebugLabels(
                 ok = lbl.text.assign("Char:Air");
             if(ok)
                 outLabels.push_back(lbl);
-        }
-    );
+        });
     const auto vehView = ecsWorld.view<VehicleComponent>();
     vehView.each(
         lambda[in physSysRef, in physOpt, in options, in projector, in useProjector, in limit, mut scratch, mut outLabels](in EntityID entity, in VehicleComponent vc) -> void{
@@ -305,8 +304,7 @@ void BuildEcsPhysicsDebugLabels(
             ok = lbl.text.append("m/s") && ok;
             if(ok)
                 outLabels.push_back(lbl);
-        }
-    );
+        });
     const b8 reuseSoftAabbCache = (scratch.frameSoftBodyAabbStepStamp == physicsSystem.physicsWorld().m_stepPoseVersion);
     const auto softView = ecsWorld.view<SoftBodyComponent>();
     for(in auto row : softView){
@@ -366,8 +364,7 @@ void BuildEcsPhysicsDebugLabels(
             ok = lbl.text.append("L") && ok;
             if(ok)
                 outLabels.push_back(lbl);
-        }
-    );
+        });
     const auto ragView = ecsWorld.view<RagdollComponent>();
     ragView.each(
         lambda[in physSysRef, in physOpt, in options, in projector, in useProjector, in limit, mut scratch, mut outLabels](in EntityID entity, in RagdollComponent rc) -> void{
@@ -393,8 +390,7 @@ void BuildEcsPhysicsDebugLabels(
                 ok = lbl.text.append(" KIN") && ok;
             if(ok)
                 outLabels.push_back(lbl);
-        }
-    );
+        });
     const auto fluidView = ecsWorld.view<FluidVolumeComponent>();
     fluidView.each(
         lambda[in projector, in useProjector, in limit, mut ecsWorld, mut scratch, mut outLabels](in EntityID entity, in FluidVolumeComponent fvc) -> void{
@@ -407,10 +403,8 @@ void BuildEcsPhysicsDebugLabels(
                 scratch,
                 lambda[in projector, in useProjector, mut outLabels](in FluidVolume resolvedVol) -> void{
                     AppendEcsFluidDebugLabel(resolvedVol, projector, useProjector, outLabels);
-                }
-            );
-        }
-    );
+                });
+        });
     const auto fieldView = ecsWorld.view<ForceFieldComponent>();
     fieldView.each(
         lambda[in projector, in useProjector, in limit, mut ecsWorld, mut scratch, mut outLabels](in EntityID entity, in ForceFieldComponent ffc) -> void{
@@ -423,10 +417,8 @@ void BuildEcsPhysicsDebugLabels(
                 scratch,
                 lambda[in projector, in useProjector, mut outLabels](in ForceField resolvedField) -> void{
                     AppendEcsForceFieldDebugLabel(resolvedField, projector, useProjector, outLabels);
-                }
-            );
-        }
-    );
+                });
+        });
     const auto fracView = ecsWorld.view<FractureComponent>();
     fracView.each(
         lambda[in physSysRef, in physOpt, in projector, in useProjector, in limit, mut scratch, mut outLabels](in EntityID entity, in FractureComponent fc) -> void{
@@ -461,8 +453,7 @@ void BuildEcsPhysicsDebugLabels(
             ok = lbl.text.append("d") && ok;
             if(ok)
                 outLabels.push_back(lbl);
-        }
-    );
+        });
 }
 
 

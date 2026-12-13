@@ -438,8 +438,6 @@ class UiNestedPopupReentryTests : WidgetFixture{
 }
 
 class UiNestedPopupRouterTests : RouterTestFixture{
-
-
     public b8 install(in Span<PopupScope> scopes, in u64 generation){ return this.install(scopes, generation, false); }
     public b8 install(in Span<PopupScope> scopes, in u64 generation, in b8 navigation){
         Array<HitTarget, s_NestedRouterTargetCount> targets;

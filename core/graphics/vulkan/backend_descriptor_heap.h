@@ -188,13 +188,15 @@ public:
 
 public:
     struct ResolvedBindlessResource{
-        enum class Kind : u8{
-            Buffer,
-            Texture,
-            AccelStruct,
+        struct Kind{
+            enum Enum : u8{
+                Buffer,
+                Texture,
+                AccelStruct,
+            };
         };
 
-        Kind kind = Kind::Buffer;
+        Kind::Enum kind = Kind::Buffer;
         BufferHandle buffer;
         TextureHandle texture;
         RayTracingAccelStructHandle accelStruct;

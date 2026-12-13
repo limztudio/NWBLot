@@ -26,6 +26,13 @@ namespace Tests::GpuSyncUnitHelpers{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] inline b8 DetachDeviceAndFail(Core::GpuTaskScheduler& scheduler, Core::GraphicsBackend::Device& device)noexcept{
+    if(!scheduler.detachDevice(device))
+        NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuSyncUnitHelpers: Failed to detach device from scheduler"));
+    return false;
+}
+
+
 struct ClearBufferFromAtomicPayload final{
     Core::GpuGraphResourceId destination;
     const Atomic<u32>* clearValueSource = nullptr;
@@ -56,8 +63,10 @@ struct ClearBufferFromAtomicPayload final{
     if(!cpuTaskAdmission)
         return false;
     const Core::CpuTaskHandle cpuTask = *cpuTaskAdmission;
+    b8 cpuTaskCompleted = false;
     ScopeExit completeCpuTask([&]()noexcept{
-        (void)cpuScheduler.completeExternalTask(cpuTask, false);
+        if(!cpuTaskCompleted && !cpuScheduler.completeExternalTask(cpuTask, false))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuSyncUnitHelpers: Failed to complete external CPU task on scope exit"));
     });
 
     const Core::GpuHostSignalToken hostSignal{ 11u, 0u, 1u };
@@ -211,8 +220,8 @@ struct ClearBufferFromAtomicPayload final{
     ))
         return false;
 
-    (void)cpuScheduler.completeExternalTask(cpuTask, false);
-    return true;
+    cpuTaskCompleted = true;
+    return cpuScheduler.completeExternalTask(cpuTask, false);
 }
 
 [[nodiscard]] inline b8 VerifyEndToEndCpuToGpuExecuteAndGpuToCpuContinuationWithoutMainThreadPolling(){
@@ -370,9 +379,9 @@ struct ClearBufferFromAtomicPayload final{
         return false;
 
     if(!gpuScheduler.scheduleGraph(graph, Core::GpuTaskGraphCompileOptions{}, analysis, assignments, compiled, recorded, transaction)){
-        (void)session.cpuScheduler.completeExternalTask(readbackDoneHandle, true);
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
+        if(!session.cpuScheduler.completeExternalTask(readbackDoneHandle, true))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuSyncUnitHelpers: Failed to cancel readback completion task after schedule failure"));
+        return DetachDeviceAndFail(gpuScheduler, *device);
     }
 
     Core::GpuTaskGraphTaskCompletionBinding completionBinding;
@@ -381,28 +390,20 @@ struct ClearBufferFromAtomicPayload final{
     execDesc.setCompletionBindings(Span<const Core::GpuTaskGraphTaskCompletionBinding>(&completionBinding, 1u));
 
     const b8 execStarted = gpuScheduler.executeGraph(execDesc, graph, compiled, recorded, transaction);
-    (void)session.cpuScheduler.completeExternalTask(cpuGateHandle, false);
-    if(!execStarted){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!session.cpuScheduler.completeExternalTask(cpuGateHandle, false) || !execStarted)
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     const Timer start = TimerNow();
     while(!mainThreadContinuationRan.load(MemoryOrder::acquire)){
-        if(DurationInMS<u64>(TimerNow(), start) > 10000u){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(DurationInMS<u64>(TimerNow(), start) > 10000u)
+            return DetachDeviceAndFail(gpuScheduler, *device);
         session.cpuScheduler.pumpMainThread();
         YieldThread();
     }
     scope.wait();
 
     const b8 detached = gpuScheduler.detachDevice(*device);
-    return detached
-        && workerContinuationMatched.load(MemoryOrder::acquire)
-        && mainThreadContinuationRan.load(MemoryOrder::acquire)
-        && mainThreadActualId == ownerThreadId;
+    return detached && workerContinuationMatched.load(MemoryOrder::acquire) && mainThreadContinuationRan.load(MemoryOrder::acquire) && mainThreadActualId == ownerThreadId;
 }
 
 [[nodiscard]] inline b8 VerifyPreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings(){
@@ -432,19 +433,15 @@ struct ClearBufferFromAtomicPayload final{
     {
         Core::CpuTaskScope scope(session.cpuScheduler);
         auto valueGateExt = scope.createExternalTask();
-        if(!valueGateExt){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!valueGateExt)
+            return DetachDeviceAndFail(gpuScheduler, *device);
         const Core::CpuTaskHandle valueGateHandle = *valueGateExt;
         Atomic<u32> clearValue{ 0u };
         auto valueProducer = scope.submit([&clearValue]()noexcept{
             clearValue.store(0xC0DEC0DEu, MemoryOrder::release);
         }, Core::CpuTaskOptions{}, &valueGateHandle, 1u);
-        if(!valueProducer){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!valueProducer)
+            return DetachDeviceAndFail(gpuScheduler, *device);
 
         const auto recordDep = graph.importCpuTaskCompletion(
             Name("tests/gpu_sync/prerecord_cpu"),
@@ -469,10 +466,8 @@ struct ClearBufferFromAtomicPayload final{
                 .setInitialState(Core::ResourceStates::CopyDest)
                 .setExternalFinalState(Core::ResourceStates::CopyDest)
         );
-        if(!recordDep || !gpuId || !readbackId){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!recordDep || !gpuId || !readbackId)
+            return DetachDeviceAndFail(gpuScheduler, *device);
 
         Core::GpuTaskResourceUse clearUse;
         clearUse.resource = *gpuId;
@@ -487,10 +482,8 @@ struct ClearBufferFromAtomicPayload final{
                 .setResourceUses(Span<const Core::GpuTaskResourceUse>(&clearUse, 1u)),
             ClearBufferFromAtomicPayload{ .destination = *gpuId, .clearValueSource = &clearValue }
         );
-        if(!clearTask){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!clearTask)
+            return DetachDeviceAndFail(gpuScheduler, *device);
 
         const Core::GpuCopyBufferTaskRegion copyRegion{
             .source = *gpuId,
@@ -506,26 +499,24 @@ struct ClearBufferFromAtomicPayload final{
                 .setDependency(*clearTask),
             Core::GpuCopyBufferTaskDesc{ .regions = &copyRegion, .regionCount = 1u }
         );
-        if(!copyTask || !gpuScheduler.scheduleGraph(graph, Core::GpuTaskGraphCompileOptions{}, analysis, assignments, compiled, recorded, transaction)){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!copyTask || !gpuScheduler.scheduleGraph(graph, Core::GpuTaskGraphCompileOptions{}, analysis, assignments, compiled, recorded, transaction))
+            return DetachDeviceAndFail(gpuScheduler, *device);
 
         auto bindingExt = scope.createExternalTask();
-        if(!bindingExt){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!bindingExt)
+            return DetachDeviceAndFail(gpuScheduler, *device);
         Core::GpuTaskGraphTaskCompletionBinding completionBinding;
         completionBinding.bind(*copyTask, *bindingExt);
         Core::GpuTaskGraphNormalExecutionDesc execDesc;
         execDesc.setCompletionBindings(Span<const Core::GpuTaskGraphTaskCompletionBinding>(&completionBinding, 1u));
-        (void)session.cpuScheduler.completeExternalTask(valueGateHandle, false);
+        if(!session.cpuScheduler.completeExternalTask(valueGateHandle, false))
+            return DetachDeviceAndFail(gpuScheduler, *device);
         if(!gpuScheduler.executeGraph(execDesc, graph, compiled, recorded, transaction)){
-            if(const u64 attempt = recorded.recordingAttemptGeneration(); attempt != 0u)
-                (void)transaction.discardUnaccepted(graph, compiled, attempt);
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
+            if(const u64 attempt = recorded.recordingAttemptGeneration(); attempt != 0u){
+                if(!transaction.discardUnaccepted(graph, compiled, attempt))
+                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuSyncUnitHelpers: Failed to discard unaccepted transaction"));
+            }
+            return DetachDeviceAndFail(gpuScheduler, *device);
         }
 
         Atomic<b8> patternOk{ false };
@@ -540,15 +531,11 @@ struct ClearBufferFromAtomicPayload final{
             }
             patternOk.store(true, MemoryOrder::release);
         }, Core::CpuTaskOptions{}, &dep, 1u);
-        if(!verifyTask){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!verifyTask)
+            return DetachDeviceAndFail(gpuScheduler, *device);
         scope.wait();
-        if(!patternOk.load(MemoryOrder::acquire)){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!patternOk.load(MemoryOrder::acquire))
+            return DetachDeviceAndFail(gpuScheduler, *device);
     }
 
     const auto runCancellationCheck = [&](const Core::GpuCpuDependencyStage::Enum stage) -> b8{
@@ -587,7 +574,8 @@ struct ClearBufferFromAtomicPayload final{
             Core::GpuClearBufferTaskDesc{ .destination = *gpuId, .clearValue = 1u }
         );
         if(!clearTask || !gpuScheduler.scheduleGraph(graph, Core::GpuTaskGraphCompileOptions{}, analysis, assignments, compiled, recorded, transaction)){
-            (void)session.cpuScheduler.completeExternalTask(*bindingExt, true);
+            if(!session.cpuScheduler.completeExternalTask(*bindingExt, true))
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuSyncUnitHelpers: Failed to cancel completion binding after schedule failure"));
             return false;
         }
 
@@ -597,7 +585,8 @@ struct ClearBufferFromAtomicPayload final{
             continuationRan.store(true, MemoryOrder::release);
         }, Core::CpuTaskOptions{}, &dep, 1u);
         if(!cont){
-            (void)session.cpuScheduler.completeExternalTask(*bindingExt, true);
+            if(!session.cpuScheduler.completeExternalTask(*bindingExt, true))
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuSyncUnitHelpers: Failed to cancel completion binding after submit failure"));
             return false;
         }
 
@@ -612,8 +601,7 @@ struct ClearBufferFromAtomicPayload final{
             return false;
 
         cancelScope.wait();
-        return session.cpuScheduler.queryStatus(*bindingExt) == Core::CpuTaskStatus::Canceled
-            && !continuationRan.load(MemoryOrder::acquire);
+        return session.cpuScheduler.queryStatus(*bindingExt) == Core::CpuTaskStatus::Canceled && !continuationRan.load(MemoryOrder::acquire);
     };
 
     const b8 recordCanceledOk = runCancellationCheck(Core::GpuCpuDependencyStage::Record);
@@ -631,3 +619,4 @@ NWB_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

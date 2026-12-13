@@ -24,7 +24,7 @@ class FamilyAssetCodec final : public IAssetCodec{
 public:
     FamilyAssetCodec()noexcept : IAssetCodec(FamilyT::AssetTypeName()){}
 
-    [[nodiscard]] Expected<UniquePtr<IAsset>> deserialize(const Name& path, const Span<const u8> binary, AssetArena& arena)const override{
+    [[nodiscard]] virtual Expected<UniquePtr<IAsset>> deserialize(const Name& path, const Span<const u8> binary, AssetArena& arena)const override{
         const PolicyT policy;
         const auto type = policy.readType(binary);
         if(!type)
@@ -40,7 +40,7 @@ public:
     }
 
 #if defined(NWB_COOK)
-    b8 serialize(const IAsset& asset, AssetBytes& bytes)const override{
+    virtual b8 serialize(const IAsset& asset, AssetBytes& bytes)const override{
         const PolicyT policy;
         const FamilyT* object = PolymorphicAssetTypeAutoRegistrar<FamilyT>::Cast(&asset);
         if(!object){
@@ -58,7 +58,7 @@ public:
     FamilyMemberAssetCodec()noexcept(noexcept(DeclVal<void(*)(const Name&)noexcept>()(AssetT::AssetTypeName()))) = default;
 
 #if defined(NWB_COOK)
-    b8 serialize(const IAsset& asset, AssetBytes& bytes)const override{
+    virtual b8 serialize(const IAsset& asset, AssetBytes& bytes)const override{
         const PolicyT policy;
         if(!this->checkSerializeAssetType(asset, policy.memberSerializeContext()))
             return false;

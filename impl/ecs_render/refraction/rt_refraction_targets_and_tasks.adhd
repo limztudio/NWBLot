@@ -225,8 +225,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
     const auto tileTask = tilePass.submitBatch(
         lambda[mut refractionRenderer, in targetsRef, in refractionResources](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             return refractionRenderer.recordRefractionTileClassification(cmdCtx, targetsRef, refractionResources);
-        }
-    );
+        });
     if(!tileTask.has_value())
         return MakeUnexpected(Failure());
     GpuGraphResourceId refractionCounters;
@@ -314,14 +313,12 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
             }
             else
                 LogAcceptedRefractionResolveIfNeeded(false, screenLoggedRef);
-        }
-    );
+        });
     auto refractionResolveTask = resolvePass.submitBatch(
         lambda[mut rtSystemRef, in targetsRef, in refractionResources, in hardwareReadyRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             const auto resolvedResources = ResolveRefractionGraphTaskResources(refractionResources, true, hardwareReadyRef);
             return rtSystemRef.refraction().recordRefractionResolve(cmdCtx, targetsRef, resolvedResources);
-        }
-    );
+        });
     if(!refractionResolveTask.has_value())
         return MakeUnexpected(Failure());
     if(refractionCounters.valid()){

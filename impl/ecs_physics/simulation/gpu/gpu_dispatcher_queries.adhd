@@ -885,8 +885,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
             const Expected<GpuTaskId> compTaskRes = computePass.submitBatch(
                 lambda[in sqParams](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext recordContext) -> b8{
                     return RecordGpuBatchSpatialQueryCompute(ctx, sqParams);
-                }
-            );
+                });
             if(!compTaskRes.has_value())
                 return MakeUnexpected(Failure());
             chainDep = compTaskRes.value();

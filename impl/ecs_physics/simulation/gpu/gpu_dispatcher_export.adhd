@@ -697,8 +697,7 @@ b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
                     return false;
             }
             return true;
-        }
-    );
+        });
     if(!addRes.has_value() || !addRes.value().valid()){
         ringDispatches.resize(dispatchOffset);
         activeTracker.discard(this.m_exportFrameStamp);

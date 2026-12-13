@@ -55,14 +55,16 @@ namespace __hidden_adhd_type_checker_call{
 }
 
 [[nodiscard]] b8 IsGpuDispatchInterfaceOuterCall(const Expr& expr)noexcept{
-    return expr.kind == ExprKind::Call
+    return
+        expr.kind == ExprKind::Call
         && expr.lhs
         && expr.lhs->kind == ExprKind::MemberAccess
         && expr.lhs->lhs
         && expr.lhs->lhs->kind == ExprKind::Call
         && expr.lhs->lhs->lhs
         && expr.lhs->lhs->lhs->kind == ExprKind::Identifier
-        && expr.lhs->lhs->lhs->text == "GpuDispatchInterface";
+        && expr.lhs->lhs->lhs->text == "GpuDispatchInterface"
+    ;
 }
 
 [[nodiscard]] b8 HasPublicDefaultConstructor(const ClassDecl& cls)noexcept{
@@ -77,7 +79,7 @@ namespace __hidden_adhd_type_checker_call{
     return !hasAnyCtor;
 }
 
-}
+};
 
 
 b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, const b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
@@ -165,7 +167,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
                     return checkInterfaceStateIntrinsicCall(ownerClass, scope, isMutationTarget, method, expr, Expr::GpuKernelCallKind::PackInterfaceState, errors);
                 if(expr.lhs->text == "GpuUnpackInterfaceState" && !m_symbols.findFreeFunction(expr.lhs->text) && !FindScopedVar(scope, expr.lhs->text))
                     return checkInterfaceStateIntrinsicCall(ownerClass, scope, isMutationTarget, method, expr, Expr::GpuKernelCallKind::UnpackInterfaceState, errors);
-                auto classifyMaterialIntrinsic = [](const MStringView fnName, Expr::MaterialIntrinsicKind& outKind)noexcept -> b8{
+                auto classifyMaterialIntrinsic = [](const MStringView fnName, Expr::MaterialIntrinsicKind::Enum& outKind)noexcept -> b8{
                     if(fnName == "MaterialLayoutHash"){ outKind = Expr::MaterialIntrinsicKind::LayoutHash; return true; }
                     if(fnName == "MaterialConstantByteSize"){ outKind = Expr::MaterialIntrinsicKind::ConstantByteSize; return true; }
                     if(fnName == "MaterialMutableByteSize"){ outKind = Expr::MaterialIntrinsicKind::MutableByteSize; return true; }
@@ -176,7 +178,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
                     if(fnName == "MaterialPackMutablePatch"){ outKind = Expr::MaterialIntrinsicKind::PackMutablePatch; return true; }
                     return false;
                 };
-                Expr::MaterialIntrinsicKind matKind = Expr::MaterialIntrinsicKind::None;
+                Expr::MaterialIntrinsicKind::Enum matKind = Expr::MaterialIntrinsicKind::None;
                 if(classifyMaterialIntrinsic(expr.lhs->text, matKind) && !m_symbols.findFreeFunction(expr.lhs->text) && !FindScopedVar(scope, expr.lhs->text))
                     return checkMaterialHostIntrinsicCall(ownerClass, scope, isMutationTarget, method, expr, matKind, errors);
                 if(const GpuHostIntrinsicInfo* info = FindGpuHostIntrinsic(expr.lhs->text); info && !m_symbols.findFreeFunction(expr.lhs->text) && !FindScopedVar(scope, expr.lhs->text))
@@ -1645,7 +1647,8 @@ b8 TypeChecker::checkInterfaceStateIntrinsicCall(
             ok = false;
         if(expr.arguments[0]){
             const TypeRef* argRef = nullptr;
-            (void)inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &argRef);
+            if(inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &argRef).empty())
+                argRef = nullptr;
             const TypeRef* instRef = argRef;
             if(!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type){
                 const TypeRef* const explicitRef = expr.callTemplateArgs[0].type;
@@ -1673,7 +1676,8 @@ b8 TypeChecker::checkInterfaceStateIntrinsicCall(
     if(!checkExpr(ownerClass, scope, true, method, *expr.arguments[2], errors))
         ok = false;
     const TypeRef* outRef = nullptr;
-    (void)inferExprBaseType(ownerClass, &method, *expr.arguments[2], scope, &outRef);
+    if(inferExprBaseType(ownerClass, &method, *expr.arguments[2], scope, &outRef).empty())
+        outRef = nullptr;
     expr.resolvedDispatchImplClass = resolveValidStateImpl(outRef, expr.arguments[2]->span);
     return ok;
 }
@@ -1684,7 +1688,7 @@ b8 TypeChecker::checkMaterialHostIntrinsicCall(
     const b8 isMutationTarget,
     MethodDecl& method,
     Expr& expr,
-    const Expr::MaterialIntrinsicKind intrinsicKind,
+    const Expr::MaterialIntrinsicKind::Enum intrinsicKind,
     MVector<ParseError>& errors
 ){
     expr.isBuiltinCall = true;
@@ -1788,7 +1792,8 @@ b8 TypeChecker::checkMaterialHostIntrinsicCall(
         if(!checkExpr(ownerClass, scope, false, method, *expr.arguments[0], errors))
             ok = false;
         const TypeRef* matTypeRef = nullptr;
-        (void)inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &matTypeRef);
+        if(inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &matTypeRef).empty())
+            matTypeRef = nullptr;
         expr.resolvedMaterialInterface = resolveConcreteMaterialClass(matTypeRef, expr.arguments[0]->span, false, false);
         checkByteSpanArg(*expr.arguments[1], true);
         return ok;
@@ -1807,7 +1812,8 @@ b8 TypeChecker::checkMaterialHostIntrinsicCall(
         if(!checkExpr(ownerClass, scope, true, method, *expr.arguments[1], errors))
             ok = false;
         const TypeRef* matTypeRef = nullptr;
-        (void)inferExprBaseType(ownerClass, &method, *expr.arguments[1], scope, &matTypeRef);
+        if(inferExprBaseType(ownerClass, &method, *expr.arguments[1], scope, &matTypeRef).empty())
+            matTypeRef = nullptr;
         expr.resolvedMaterialInterface = resolveConcreteMaterialClass(matTypeRef, expr.arguments[1]->span, false, false);
         return ok;
     }
@@ -1823,7 +1829,8 @@ b8 TypeChecker::checkMaterialHostIntrinsicCall(
         if(!checkExpr(ownerClass, scope, false, method, *expr.arguments[0], errors))
             ok = false;
         const TypeRef* patchTypeRef = nullptr;
-        (void)inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &patchTypeRef);
+        if(inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &patchTypeRef).empty())
+            patchTypeRef = nullptr;
         expr.resolvedMaterialInterface = resolveConcreteMaterialClass(patchTypeRef, expr.arguments[0]->span, true, true);
         checkByteSpanArg(*expr.arguments[1], true);
         checkByteSpanArg(*expr.arguments[2], true);
@@ -2364,16 +2371,14 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
             if(expHk == GpuHandleKind::AccelStruct){
                 const TypeRef* actUnwrapped = m_symbols.unwrapTypeAlias(actualType);
                 const MStringView actBase = actUnwrapped ? m_symbols.resolveBaseTypeName(actUnwrapped->name) : MStringView{};
-                return BuiltinTypeSemantics::IsGpuDualAccelStructTypeName(actBase)
-                    || BuiltinTypeSemantics::IsGpuCpuAccelStructTypeName(actBase);
+                return BuiltinTypeSemantics::IsGpuDualAccelStructTypeName(actBase) || BuiltinTypeSemantics::IsGpuCpuAccelStructTypeName(actBase);
             }
             if(expHk == GpuHandleKind::Sampler || expHk == GpuHandleKind::SamplerComparison){
                 const TypeRef* actUnwrapped = m_symbols.unwrapTypeAlias(actualType);
                 const MStringView actBase = actUnwrapped ? m_symbols.resolveBaseTypeName(actUnwrapped->name) : MStringView{};
                 if(BuiltinTypeSemantics::ClassifyGpuHandleType(actBase) == expHk)
                     return true;
-                return (expHk == GpuHandleKind::Sampler && actBase == "GpuCpuSampler")
-                    || (expHk == GpuHandleKind::SamplerComparison && actBase == "GpuCpuSamplerComparison");
+                return (expHk == GpuHandleKind::Sampler && actBase == "GpuCpuSampler") || (expHk == GpuHandleKind::SamplerComparison && actBase == "GpuCpuSamplerComparison");
             }
             if(expBase == "Array" && GpuPartitionAnalyzer::ContainsGpuHandleField(*expectedType, m_symbols, false)){
                 const TypeRef* actUnwrapped = m_symbols.unwrapTypeAlias(actualType);
@@ -2534,7 +2539,6 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
             || matchesAutoStageSpanOrBuffer
             || matchesAutoStageRaw
             || matchesAutoStageConstant){
-            // Dual / owned dual buffers/textures and read-only host containers/constants seamlessly adapt between CPU and GPU launches.
         }
         else if(isCpuRun && kpHandleKind == GpuHandleKind::Constant
             && kpUnwrapped && kpUnwrapped->templateArgs.size() == 1u && kpUnwrapped->templateArgs[0].type){
@@ -2985,15 +2989,15 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
     auto checkSameCallGpuAliasing = [&](const usize firstParamIdx, const auto& getParamAt){
         if(callKind == Expr::GpuKernelCallKind::PackParams)
             return;
-        enum class PathRootKind : u8{ LocalOrParam, ThisMember, StaticField };
-        enum class PathStepKind : u8{ Field, Index };
+        struct PathRootKind{ enum Enum : u8{ LocalOrParam, ThisMember, StaticField }; };
+        struct PathStepKind{ enum Enum : u8{ Field, Index }; };
         struct PathStep{
-            PathStepKind kind = PathStepKind::Field;
+            PathStepKind::Enum kind = PathStepKind::Field;
             MStringView name;
             i64 indexVal = 0;
         };
         struct ResourcePath{
-            PathRootKind rootKind = PathRootKind::LocalOrParam;
+            PathRootKind::Enum rootKind = PathRootKind::LocalOrParam;
             const void* rootDecl = nullptr;
             const ClassDecl* staticOwnerCls = nullptr;
             MStringView rootName;
@@ -3189,7 +3193,6 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
         return ok;
     }
 
-    // Pipeline target: Draw*, DrawIndexed*, DrawIndirect*, DrawIndexedIndirect*, DispatchMesh*, DispatchMeshIndirect*, DispatchRays*, Dispatch*, DispatchGroups*, DispatchIndirect*, RunCpu*, PackParams
     const b8 isPipelineComputeElementDispatch =
         callKind == Expr::GpuKernelCallKind::Dispatch
         || callKind == Expr::GpuKernelCallKind::DispatchVariant

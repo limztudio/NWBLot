@@ -5,6 +5,7 @@
 #include "scheduler.h"
 #include "persistent_state_tracker.h"
 
+#include <core/common/log.h>
 #include <core/graphics/backend_selection/backend.h>
 
 #include <global/arena_object.h>
@@ -46,7 +47,8 @@ GpuTaskScheduler::DeviceOperation::~DeviceOperation()noexcept{
 
 
 GpuTaskScheduler::GpuTaskScheduler(Device& device)noexcept{
-    (void)attachDeviceLocked(device);
+    if(!attachDeviceLocked(device))
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("GpuTaskScheduler: Failed to attach device during construction"));
 }
 
 GpuTaskScheduler::~GpuTaskScheduler()noexcept{
@@ -187,8 +189,10 @@ Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> GpuTaskScheduler::createGra
     for(const QueueSubmissionToken& token : queueTokens){
         auto completion = device().createSubmissionCompletionTask(token, scope);
         if(!completion){
-            for(const CpuTaskHandle handle : queueCompletionTasks)
-                (void)cpuScheduler.completeExternalTask(handle, true);
+            for(const CpuTaskHandle handle : queueCompletionTasks){
+                if(!cpuScheduler.completeExternalTask(handle, true))
+                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskScheduler: Failed to cancel queue completion task after admission failure"));
+            }
             return MakeUnexpected(completion.error());
         }
         queueCompletionTasks.push_back(*completion);
@@ -203,8 +207,10 @@ Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> GpuTaskScheduler::createGra
         ? scope->submit([]()noexcept{}, fanInOptions, queueCompletionTasks.data(), queueCompletionTasks.size())
         : cpuScheduler.submit([]()noexcept{}, fanInOptions, queueCompletionTasks.data(), queueCompletionTasks.size());
     if(!fanInTask){
-        for(const CpuTaskHandle handle : queueCompletionTasks)
-            (void)cpuScheduler.completeExternalTask(handle, true);
+        for(const CpuTaskHandle handle : queueCompletionTasks){
+            if(!cpuScheduler.completeExternalTask(handle, true))
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskScheduler: Failed to cancel queue completion task after fan-in submission failure"));
+        }
         return MakeUnexpected(fanInTask.error());
     }
     return *fanInTask;

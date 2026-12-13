@@ -28,6 +28,105 @@ namespace __hidden_vulkan_shader{
     return binary && binarySize != 0u && (binarySize & s_SpirvWordAlignmentMask) == 0u;
 }
 
+void PreserveFloat16RoundingNoContraction(Vector<u32, Alloc::GlobalArena>& words, Alloc::GlobalArena& arena){
+    constexpr usize s_SpirvHeaderWords = 5u;
+    if(words.size() <= s_SpirvHeaderWords)
+        return;
+
+    const u32 bound = words[3u];
+    if(bound == 0u)
+        return;
+
+    b8 hasFloat16Capability = false;
+    for(usize i = s_SpirvHeaderWords; i < words.size(); ){
+        const u16 op = static_cast<u16>(words[i] & 0xFFFFu);
+        const u16 cnt = static_cast<u16>(words[i] >> 16u);
+        if(cnt == 0u || i + cnt > words.size())
+            return;
+        if(op != 17u)
+            break;
+        if(cnt >= 2u && words[i + 1u] == 9u){
+            hasFloat16Capability = true;
+            break;
+        }
+        i += cnt;
+    }
+    if(!hasFloat16Capability)
+        return;
+
+    usize insertOffset = 0u;
+    u32 glslExtInstId = 0u;
+    Vector<u8, Alloc::GlobalArena> idFlags(bound, 0u, arena);
+
+    for(usize i = s_SpirvHeaderWords; i < words.size(); ){
+        const u16 op = static_cast<u16>(words[i] & 0xFFFFu);
+        const u16 cnt = static_cast<u16>(words[i] >> 16u);
+        if(cnt == 0u || i + cnt > words.size())
+            return;
+
+        if(insertOffset == 0u && (op == 1u || (op >= 19u && op <= 46u) || (op >= 48u && op <= 52u) || op == 54u || op == 59u || op == 4417u || op == 4418u))
+            insertOffset = i;
+
+        if(op == 11u && cnt >= 6u){
+            const char* const extName = reinterpret_cast<const char*>(&words[i + 2u]);
+            if(AStringView(extName, 12u) == "GLSL.std.450" && extName[12u] == '\0')
+                glslExtInstId = words[i + 1u];
+        }
+        else if(op == 22u && cnt >= 3u && words[i + 1u] < bound && words[i + 2u] == 16u){
+            idFlags[words[i + 1u]] |= 1u;
+        }
+        else if(op == 23u && cnt >= 4u && words[i + 1u] < bound && words[i + 2u] < bound && (idFlags[words[i + 2u]] & 1u) != 0u){
+            idFlags[words[i + 1u]] |= 1u;
+        }
+        else if(op == 71u && cnt >= 3u && words[i + 1u] < bound && words[i + 2u] == 42u){
+            idFlags[words[i + 1u]] |= 2u;
+        }
+        else if(
+            ((op == 129u || op == 131u || op == 133u || op == 136u || op == 148u) && cnt >= 4u)
+            || (op == 12u && cnt >= 5u && glslExtInstId != 0u && words[i + 3u] == glslExtInstId && words[i + 4u] == 50u)
+        ){
+            const u32 resId = words[i + 2u];
+            if(resId < bound){
+                idFlags[resId] |= 4u;
+                if(words[i + 1u] < bound && (idFlags[words[i + 1u]] & 1u) != 0u)
+                    idFlags[resId] |= 8u;
+            }
+        }
+        else if(op == 115u && cnt >= 4u && words[i + 1u] < bound && (idFlags[words[i + 1u]] & 1u) != 0u){
+            if(words[i + 2u] < bound)
+                idFlags[words[i + 2u]] |= 12u;
+            if(words[i + 3u] < bound)
+                idFlags[words[i + 3u]] |= 8u;
+        }
+
+        i += cnt;
+    }
+
+    if(insertOffset == 0u)
+        return;
+
+    usize targetCount = 0u;
+    for(u32 tid = 1u; tid < bound; ++tid){
+        if((idFlags[tid] & 14u) == 12u)
+            ++targetCount;
+    }
+    if(targetCount == 0u)
+        return;
+
+    Vector<u32, Alloc::GlobalArena> updatedWords(arena);
+    updatedWords.reserve(words.size() + targetCount * 3u);
+    updatedWords.insert(updatedWords.end(), words.begin(), words.begin() + static_cast<isize>(insertOffset));
+    for(u32 tid = 1u; tid < bound; ++tid){
+        if((idFlags[tid] & 14u) == 12u){
+            updatedWords.push_back((3u << 16u) | 71u);
+            updatedWords.push_back(tid);
+            updatedWords.push_back(42u);
+        }
+    }
+    updatedWords.insert(updatedWords.end(), words.begin() + static_cast<isize>(insertOffset), words.end());
+    words = Move(updatedWords);
+}
+
 [[nodiscard]] Expected<Vector<u32, Alloc::GlobalArena>> BuildValidatedSpirvWords(const void* binary, const usize binarySize, Alloc::GlobalArena& arena){
     Vector<u32, Alloc::GlobalArena> words(arena);
 
@@ -41,6 +140,8 @@ namespace __hidden_vulkan_shader{
     if(!ValidateAndNormalizeSpirvStorageAccess(words)){
         return MakeUnexpected(Failure{});
     }
+
+    PreserveFloat16RoundingNoContraction(words, arena);
 
     return words;
 }
@@ -133,7 +234,7 @@ Expected<ShaderHandle> Device::createShader(const ShaderDesc& d, const void* bin
 
     VkShaderModuleCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    createInfo.codeSize = binarySize;
+    createInfo.codeSize = __hidden_vulkan_shader::SpirvByteSize(shader->m_spirvWords);
     createInfo.pCode = shader->m_spirvWords.data();
 
     const VkResult res = m_context.deviceDispatch.vkCreateShaderModule(m_context.device, &createInfo, m_context.allocationCallbacks, &shader->m_shaderModule);

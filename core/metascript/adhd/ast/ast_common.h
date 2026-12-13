@@ -332,8 +332,7 @@ inline void CopyArenaChars(MChar* dst, const MStringView text)noexcept{
 [[nodiscard]] constexpr b8 HasSlangExternExtension(const MStringView path)noexcept{
     constexpr MStringView s_SlangExt = ".slang";
     constexpr MStringView s_SlangiExt = ".slangi";
-    return (path.size() > s_SlangExt.size() && path.ends_with(s_SlangExt))
-        || (path.size() > s_SlangiExt.size() && path.ends_with(s_SlangiExt));
+    return (path.size() > s_SlangExt.size() && path.ends_with(s_SlangExt)) || (path.size() > s_SlangiExt.size() && path.ends_with(s_SlangiExt));
 }
 
 [[nodiscard]] inline MStringView InternQuotedText(MetaArena& arena, const MStringView innerText){

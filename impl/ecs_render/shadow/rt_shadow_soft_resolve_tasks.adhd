@@ -112,8 +112,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityTask(
 
             FinishGpuTimingMeasure(asyncTiming, commandList);
             return true;
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueTask(
@@ -190,8 +189,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueTask(
                 return false;
             }
             return true;
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueFirstWaveletTask(
@@ -244,8 +242,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueFirst
             warning("RendererSystem: split opaque soft-shadow first wavelet failed; retaining all-lit visibility");
             RecoverOpaqueSoftShadowAllLit(rtRef, context.targets, context.opaqueProduced, context.asyncTiming, context.shadowVisibilityTiming, context.opaqueResolveTiming, commandList);
             return true;
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueResolveTailTask(
@@ -285,8 +282,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueResol
             warning("RendererSystem: split opaque soft-shadow resolve tail failed; retaining all-lit visibility");
             RecoverOpaqueSoftShadowAllLit(rtRef, context.targets, context.opaqueProduced, context.asyncTiming, context.shadowVisibilityTiming, context.opaqueResolveTiming, commandList);
             return true;
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTemporalMergeTask(
@@ -330,8 +326,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTempor
             context.transparentTraceProduced = false;
             DiscardGpuTimingMeasure(context.transparentResolveTiming);
             return RecoverSoftShadowOpaqueTemporal(rtRef, context, combinedTemporal, hardwareShadowSupported, cmdCtx);
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFirstWaveletTask(
@@ -391,8 +386,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFirstW
             context.transparentTraceProduced = false;
             DiscardGpuTimingMeasure(context.transparentResolveTiming);
             return true;
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFoldTask(
@@ -457,8 +451,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFoldTa
             FinishGpuTimingMeasure(context.shadowVisibilityTiming, commandList);
             FinishGpuTimingMeasure(context.asyncTiming, commandList);
             return true;
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTraceTask(
@@ -493,8 +486,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTraceT
             }
             context.transparentTraceProduced = true;
             return true;
-        }
-    );
+        });
 }
 
 

@@ -2,26 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "backend.h"
 #include "timer_query_claim_journal.h"
+#include "backend.h"
 
 #include <global/termination.h>
 
 
 NWB_VULKAN_BEGIN
 
-
-usize TimerQueryClaimJournal::findClaimIndex(const TimerQuery& query)const noexcept{
-    if(!m_claimIndices.empty()){
-        const auto found = m_claimIndices.find(reinterpret_cast<usize>(&query));
-        return found != m_claimIndices.end() ? found.value() : Limit<usize>::s_Max;
-    }
-    for(usize i = 0u; i < m_claims.size(); ++i){
-        if(m_claims[i].query.get() == &query)
-            return i;
-    }
-    return Limit<usize>::s_Max;
-}
 
 TimerQueryClaimJournal::Claim& TimerQueryClaimJournal::findOrAppendTimerQueryRecordingClaim(TimerQuery& query){
     const usize existingIndex = findClaimIndex(query);
@@ -236,6 +224,18 @@ void TimerQueryClaimJournal::discardTimerQueryRecordingClaims()noexcept{
     m_claims.clear();
     if(!m_claimIndices.empty())
         m_claimIndices.clear();
+}
+
+usize TimerQueryClaimJournal::findClaimIndex(const TimerQuery& query)const noexcept{
+    if(!m_claimIndices.empty()){
+        const auto found = m_claimIndices.find(reinterpret_cast<usize>(&query));
+        return found != m_claimIndices.end() ? found.value() : Limit<usize>::s_Max;
+    }
+    for(usize i = 0u; i < m_claims.size(); ++i){
+        if(m_claims[i].query.get() == &query)
+            return i;
+    }
+    return Limit<usize>::s_Max;
 }
 
 

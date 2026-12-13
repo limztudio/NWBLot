@@ -22,24 +22,6 @@ namespace CrashDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void WindowsCrashTransport::DrainPendingAcks(const HANDLE ackReadHandle)noexcept{
-    if(ackReadHandle == INVALID_HANDLE_VALUE)
-        return;
-
-    for(;;){
-        DWORD availableBytes = 0u;
-        if(!PeekNamedPipe(ackReadHandle, nullptr, 0u, nullptr, &availableBytes, nullptr))
-            return;
-        if(availableBytes < sizeof(CrashDetail::CrashAck))
-            return;
-
-        CrashDetail::CrashAck ignoredAck;
-        if(!ReadAllWin32Handle(ackReadHandle, &ignoredAck, sizeof(ignoredAck)))
-            return;
-    }
-}
-
-
 CrashDumpTransportStatus::Enum WindowsCrashTransport::Request(CrashState& state, const CrashRequest& request, const u32 waitMilliseconds)noexcept{
     if(state.requestWriteHandle == INVALID_HANDLE_VALUE)
         return CrashDumpTransportStatus::Failed;
@@ -89,6 +71,24 @@ CrashDumpTransportStatus::Enum WindowsCrashTransport::Request(CrashState& state,
     }while(false);
 
     return status;
+}
+
+
+void WindowsCrashTransport::DrainPendingAcks(const HANDLE ackReadHandle)noexcept{
+    if(ackReadHandle == INVALID_HANDLE_VALUE)
+        return;
+
+    for(;;){
+        DWORD availableBytes = 0u;
+        if(!PeekNamedPipe(ackReadHandle, nullptr, 0u, nullptr, &availableBytes, nullptr))
+            return;
+        if(availableBytes < sizeof(CrashDetail::CrashAck))
+            return;
+
+        CrashDetail::CrashAck ignoredAck;
+        if(!ReadAllWin32Handle(ackReadHandle, &ignoredAck, sizeof(ignoredAck)))
+            return;
+    }
 }
 
 

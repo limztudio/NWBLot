@@ -58,7 +58,7 @@ protected:
     explicit ArenaBaseT(const Name& allocationLog, const ArenaMemoryReservation::Enum reservation = ArenaMemoryReservation::Separate, const b8 deferAttach = false)
         : ArenaBase(allocationLog, reservation, deferAttach)
     {}
-    ~ArenaBaseT()noexcept override = default;
+    virtual ~ArenaBaseT()noexcept override = default;
 
 
 public:

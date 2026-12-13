@@ -350,8 +350,7 @@ Optional<TriangleFilterCallback> MakeChildBoundTriangleFilter(
             if(triOpt.has_value() && !triOpt.value()(sId, leafIdx))
                 return false;
             return subOpt.value()(sId, subShapeIdx, leafIdx);
-        }
-    );
+        });
 }
 
 Optional<TriangleFilterCallback> MakePairSubShapeTriangleFilter(
@@ -376,8 +375,7 @@ Optional<TriangleFilterCallback> MakePairSubShapeTriangleFilter(
             else if(sId.index == shapeIdB.index)
                 chosenSub = subB;
             return subOpt.value()(sId, chosenSub, leafIdx);
-        }
-    );
+        });
 }
 
 Array<u32, 32u> DefaultBroadPhaseLayerMasks(){

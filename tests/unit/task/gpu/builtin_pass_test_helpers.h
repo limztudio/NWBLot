@@ -30,6 +30,13 @@ namespace Tests::GpuBuiltinPassesUnitHelpers{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] inline b8 DetachDeviceAndFail(Core::GpuTaskScheduler& scheduler, Core::GraphicsBackend::Device& device)noexcept{
+    if(!scheduler.detachDevice(device))
+        NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuBuiltinPassesUnitHelpers: Failed to detach device from scheduler"));
+    return false;
+}
+
+
 inline constexpr Array<u32, 70u> s_MinimalComputeSpirv = {{
     0x07230203u, 0x00010000u, 0x00070000u, 0x0000000Bu, 0x00000000u, 0x00020011u, 0x00000001u, 0x0003000Eu, 0x00000000u, 0x00000001u,
     0x0005000Fu, 0x00000005u, 0x00000001u, 0x6E69616Du, 0x00000000u, 0x00060010u, 0x00000001u, 0x00000011u, 0x00000001u, 0x00000001u,
@@ -360,24 +367,18 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     if(!rbTexTask)
         return false;
 
-    if(!gpuScheduler.scheduleGraph(graph, Core::GpuTaskGraphCompileOptions{}, analysis, assignments, compiled, recorded, transaction)){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!gpuScheduler.scheduleGraph(graph, Core::GpuTaskGraphCompileOptions{}, analysis, assignments, compiled, recorded, transaction))
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
-    if(!gpuScheduler.executeGraph(Core::GpuTaskGraphNormalExecutionDesc{}, graph, compiled, recorded, transaction)){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!gpuScheduler.executeGraph(Core::GpuTaskGraphNormalExecutionDesc{}, graph, compiled, recorded, transaction))
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     const Core::GpuCompiledGraph::ReadView planView(compiled);
     Core::CpuTaskScope scope(session.cpuScheduler);
     const auto bufDone = gpuScheduler.createTaskCompletionTask(planView, transaction, *rbBufTask, &scope);
     const auto texDone = gpuScheduler.createTaskCompletionTask(planView, transaction, *rbTexTask, &scope);
-    if(!bufDone || !texDone){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!bufDone || !texDone)
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     Atomic<b8> bufVerified{ false };
     Atomic<b8> texVerified{ false };
@@ -403,19 +404,12 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
         texVerified.store(true, MemoryOrder::release);
     }, Core::CpuTaskOptions{}, &(*texDone), 1u);
 
-    if(!bufCont || !texCont){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!bufCont || !texCont)
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     scope.wait();
     const b8 detached = gpuScheduler.detachDevice(*device);
-    return detached
-        && clearBufToken.valid()
-        && rbBufToken.valid()
-        && rbTexToken.valid()
-        && bufVerified.load(MemoryOrder::acquire)
-        && texVerified.load(MemoryOrder::acquire);
+    return detached && clearBufToken.valid() && rbBufToken.valid() && rbTexToken.valid() && bufVerified.load(MemoryOrder::acquire) && texVerified.load(MemoryOrder::acquire);
 }
 
 [[nodiscard]] inline b8 VerifyBuiltinComputePassDirectIndirectAndCommandIrReplay(){
@@ -494,8 +488,7 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
             .destination = *indirectRes,
             .destinationOffsetBytes = 0u,
             .finalState = Core::ResourceStates::IndirectArgument,
-        }
-    );
+        });
     if(!uploadTask)
         return false;
 
@@ -532,23 +525,17 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     if(!directTask || !indirectTask)
         return false;
 
-    if(!gpuScheduler.scheduleGraph(graph, Core::GpuTaskGraphCompileOptions{}, analysis, assignments, compiled, recorded, transaction)){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!gpuScheduler.scheduleGraph(graph, Core::GpuTaskGraphCompileOptions{}, analysis, assignments, compiled, recorded, transaction))
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     Core::GpuCommandIrCapture capture(session.allocator.getObjectArena());
     Core::GpuTaskGraphNormalExecutionDesc execDesc;
     execDesc.commandIrCapture = &capture;
-    if(!gpuScheduler.executeGraph(execDesc, graph, compiled, recorded, transaction)){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!gpuScheduler.executeGraph(execDesc, graph, compiled, recorded, transaction))
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
-    if(!gpuScheduler.wait() || !directToken.valid() || !indirectToken.valid()){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!gpuScheduler.wait() || !directToken.valid() || !indirectToken.valid())
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     const Core::GpuCommandIrCaptureCheckpoint beforeAppendCheckpoint = capture.checkpoint();
     u32 seenSetCompute = 0u;
@@ -560,19 +547,15 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     const Core::GpuTaskGraph::DeclarationReadView declView(graph);
     const Core::GpuCompiledGraph::ReadView planView(compiled);
     const auto ownedStream = capture.exportOwned(session.allocator.getObjectArena());
-    if(!ownedStream){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!ownedStream)
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     Core::GpuCommandIrStreamReader reader(ownedStream->bytes());
     for(;;){
         const auto rec = reader.next();
         if(!rec){
-            if(rec.error() != Core::GpuCommandIrStreamReadStatus::End){
-                (void)gpuScheduler.detachDevice(*device);
-                return false;
-            }
+            if(rec.error() != Core::GpuCommandIrStreamReadStatus::End)
+                return DetachDeviceAndFail(gpuScheduler, *device);
             break;
         }
         switch(rec->opcode){
@@ -595,53 +578,40 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
             break;
         }
     }
-    if(seenSetCompute != 2u || seenBindComputeHeap != 2u || seenPushConstants != 2u || seenDispatch != 1u || seenDispatchIndirect != 1u){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(seenSetCompute != 2u || seenBindComputeHeap != 2u || seenPushConstants != 2u || seenDispatch != 1u || seenDispatchIndirect != 1u)
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     const auto directPacket = planView.packetForTask(*directTask);
     const auto indirectPacket = planView.packetForTask(*indirectTask);
-    if(!directPacket.valid() || !indirectPacket.valid()){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!directPacket.valid() || !indirectPacket.valid())
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     const auto directPreflight = Core::PreflightGpuCommandIrPacket(*ownedStream, declView, planView, directPacket);
     const auto indirectPreflight = Core::PreflightGpuCommandIrPacket(*ownedStream, declView, planView, indirectPacket);
-    if(!directPreflight.valid() || !indirectPreflight.valid()){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!directPreflight.valid() || !indirectPreflight.valid())
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     const auto directQueue = planView.packet(directPacket).plan->queue;
     auto replayCmd = device->createCommandList(Core::CommandListParameters().setPhysicalQueue(directQueue));
-    if(!replayCmd){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!replayCmd)
+        return DetachDeviceAndFail(gpuScheduler, *device);
     (*replayCmd)->open();
     const auto directReplay = Core::ReplayGpuCommandIrPacket(*ownedStream, declView, planView, directPacket, **replayCmd);
     if(!directReplay.valid()){
         (*replayCmd)->close();
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
+        return DetachDeviceAndFail(gpuScheduler, *device);
     }
     if(indirectPacket != directPacket){
         (*replayCmd)->close();
         const auto indirectQueue = planView.packet(indirectPacket).plan->queue;
         auto indirectReplayCmd = device->createCommandList(Core::CommandListParameters().setPhysicalQueue(indirectQueue));
-        if(!indirectReplayCmd){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!indirectReplayCmd)
+            return DetachDeviceAndFail(gpuScheduler, *device);
         (*indirectReplayCmd)->open();
         const auto indirectReplay = Core::ReplayGpuCommandIrPacket(*ownedStream, declView, planView, indirectPacket, **indirectReplayCmd);
         (*indirectReplayCmd)->close();
-        if(!indirectReplay.valid()){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!indirectReplay.valid())
+            return DetachDeviceAndFail(gpuScheduler, *device);
     }
     else{
         (*replayCmd)->close();
@@ -661,10 +631,8 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
         return false;
     const usize ownerCountAfter = capture.owners() ? capture.owners()->computeStateOwners.size() : 0u;
     const usize heapCountAfter = capture.owners() ? capture.owners()->computeHeapOwners.size() : 0u;
-    if(ownerCountAfter != ownerCountBefore || heapCountAfter != heapCountBefore){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(ownerCountAfter != ownerCountBefore || heapCountAfter != heapCountBefore)
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     return gpuScheduler.detachDevice(*device);
 }
@@ -817,23 +785,17 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     if(!rbTask)
         return false;
 
-    if(!gpuScheduler.scheduleGraph(graph, Core::GpuTaskGraphCompileOptions{}, analysis, assignments, compiled, recorded, transaction)){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!gpuScheduler.scheduleGraph(graph, Core::GpuTaskGraphCompileOptions{}, analysis, assignments, compiled, recorded, transaction))
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
-    if(!gpuScheduler.executeGraph(Core::GpuTaskGraphNormalExecutionDesc{}, graph, compiled, recorded, transaction)){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!gpuScheduler.executeGraph(Core::GpuTaskGraphNormalExecutionDesc{}, graph, compiled, recorded, transaction))
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     const Core::GpuCompiledGraph::ReadView gfxPlanView(compiled);
     Core::CpuTaskScope scope(session.cpuScheduler);
     const auto rbDone = gpuScheduler.createTaskCompletionTask(gfxPlanView, transaction, *rbTask, &scope);
-    if(!rbDone){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!rbDone)
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     Atomic<b8> greenVerified{ false };
     const auto rbCont = scope.submit([device, stagingTex = *stagingTex, &greenVerified]()noexcept{
@@ -846,16 +808,12 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
         }
         greenVerified.store(true, MemoryOrder::release);
     }, Core::CpuTaskOptions{}, &(*rbDone), 1u);
-    if(!rbCont){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!rbCont)
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     scope.wait();
-    if(!gpuScheduler.wait() || !gfxToken.valid() || !rbToken.valid() || !greenVerified.load(MemoryOrder::acquire)){
-        (void)gpuScheduler.detachDevice(*device);
-        return false;
-    }
+    if(!gpuScheduler.wait() || !gfxToken.valid() || !rbToken.valid() || !greenVerified.load(MemoryOrder::acquire))
+        return DetachDeviceAndFail(gpuScheduler, *device);
 
     if(device->queryFeatureSupport(Core::Feature::RayTracingAccelStruct)){
         struct TestVertex3{
@@ -874,10 +832,8 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
             .setDebugName(Name("tests/gpu_builtin/rt_tlas_inst_buf"));
         auto vb = device->createBuffer(vbDesc);
         auto instBuf = device->createBuffer(instBufDesc);
-        if(!vb || !instBuf){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!vb || !instBuf)
+            return DetachDeviceAndFail(gpuScheduler, *device);
 
         Core::RayTracingGeometryTriangles triangles;
         triangles.setVertexBuffer(**vb)
@@ -898,10 +854,8 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
 
         auto blas = device->createAccelStruct(blasDesc);
         auto tlas = device->createAccelStruct(tlasDesc);
-        if(!blas || !tlas){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!blas || !tlas)
+            return DetachDeviceAndFail(gpuScheduler, *device);
 
         Core::GpuTaskGraph rtGraph(session.allocator.getObjectArena());
         Core::GpuTaskGraphAnalysis rtAnalysis(session.allocator.getObjectArena());
@@ -942,16 +896,12 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
                 .setType(Core::GpuGraphResourceType::AccelStruct)
                 .setInitialState(Core::ResourceStates::Unknown)
         );
-        if(!vbRes || !instBufRes || !blasRes || !tlasRes){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!vbRes || !instBufRes || !blasRes || !tlasRes)
+            return DetachDeviceAndFail(gpuScheduler, *device);
         {
             const Core::GpuTaskGraph::DeclarationReadView rtDeclView(rtGraph);
-            if(rtDeclView.findImportedAccelStruct(*blas) != *blasRes){
-                (void)gpuScheduler.detachDevice(*device);
-                return false;
-            }
+            if(rtDeclView.findImportedAccelStruct(*blas) != *blasRes)
+                return DetachDeviceAndFail(gpuScheduler, *device);
         }
 
         Core::RayTracingInstanceDesc instanceDesc;
@@ -963,28 +913,22 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
             Core::GpuBuildBlasTaskDesc()
                 .setDestination(*tlasRes)
                 .setGeometries(Span<const Core::RayTracingGeometryDesc>(&geom, 1u))
-        )){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        ))
+            return DetachDeviceAndFail(gpuScheduler, *device);
         if(rtGraph.addBuildTlasTask(
             Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/tlas_invalid_both")).setMarkerLabel(AStringView("Invalid Both TLAS")),
             Core::GpuBuildTlasTaskDesc()
                 .setDestination(*tlasRes)
                 .setInstances(Span<const Core::RayTracingInstanceDesc>(&instanceDesc, 1u))
                 .setInstanceBuffer(*instBufRes, 0u, 1u)
-        )){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        ))
+            return DetachDeviceAndFail(gpuScheduler, *device);
 
         const Array<TestVertex3, 3u> triVerts = {{ TestVertex3{ -1.f, -1.f, 0.f }, TestVertex3{ 1.f, -1.f, 0.f }, TestVertex3{ 0.f, 1.f, 0.f } }};
         const auto vbBlob = rtGraph.copyUploadElements<TestVertex3>(Span<const TestVertex3>(triVerts.data(), triVerts.size()));
         const auto instBlob = rtGraph.copyUploadValue(packedInst);
-        if(!vbBlob || !instBlob){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!vbBlob || !instBlob)
+            return DetachDeviceAndFail(gpuScheduler, *device);
         if(!rtGraph.addUploadBufferTask(
             Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/rt_upload_vb")).setMarkerLabel(AStringView("Upload RT VB")),
             Core::GpuUploadBufferTaskDesc{
@@ -1001,10 +945,8 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
                 .destinationOffsetBytes = 0u,
                 .finalState = Core::ResourceStates::AccelStructBuildInput,
             }
-        )){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        ))
+            return DetachDeviceAndFail(gpuScheduler, *device);
 
         Core::QueueSubmissionToken blasToken;
         Core::GpuBuildBlasTaskDesc buildBlasDesc;
@@ -1039,23 +981,15 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
             Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/build_tlas_gpu")).setMarkerLabel(AStringView("Build TLAS GPU")),
             buildTlasGpuDesc
         );
-        if(!blasTask || !tlasCpuTask || !tlasGpuTask){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!blasTask || !tlasCpuTask || !tlasGpuTask)
+            return DetachDeviceAndFail(gpuScheduler, *device);
 
-        if(!gpuScheduler.scheduleGraph(rtGraph, Core::GpuTaskGraphCompileOptions{}, rtAnalysis, rtAssignments, rtCompiled, rtRecorded, rtTransaction)){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
-        if(!gpuScheduler.executeGraph(Core::GpuTaskGraphNormalExecutionDesc{}, rtGraph, rtCompiled, rtRecorded, rtTransaction)){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
-        if(!gpuScheduler.wait() || !blasToken.valid() || !tlasCpuToken.valid() || !tlasGpuToken.valid()){
-            (void)gpuScheduler.detachDevice(*device);
-            return false;
-        }
+        if(!gpuScheduler.scheduleGraph(rtGraph, Core::GpuTaskGraphCompileOptions{}, rtAnalysis, rtAssignments, rtCompiled, rtRecorded, rtTransaction))
+            return DetachDeviceAndFail(gpuScheduler, *device);
+        if(!gpuScheduler.executeGraph(Core::GpuTaskGraphNormalExecutionDesc{}, rtGraph, rtCompiled, rtRecorded, rtTransaction))
+            return DetachDeviceAndFail(gpuScheduler, *device);
+        if(!gpuScheduler.wait() || !blasToken.valid() || !tlasCpuToken.valid() || !tlasGpuToken.valid())
+            return DetachDeviceAndFail(gpuScheduler, *device);
     }
 
     return gpuScheduler.detachDevice(*device);
@@ -1070,3 +1004,4 @@ NWB_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -54,8 +54,7 @@ void GatherActiveEcsCsgCutters(
             globalSig = PhysicsHashMixVec4(globalSig, VectorSingle(gc.params.parameter0));
             globalSig = PhysicsHashMixVec4(globalSig, VectorSingle(gc.params.parameter1));
             outCutters.push_back(gc);
-        }
-    );
+        });
     globalSig = PhysicsHashMixU64(globalSig, cast<u64>(outCutters.size()));
     if(globalSig == 0u)
         globalSig = 1u;
@@ -580,8 +579,7 @@ void SyncEcsCsgColliderDeforms(
             }
             const Span<EcsGatheredCsgCutter> cuttersSpan(scratch.csgGatheredCuttersScratch.data(), scratch.csgGatheredCuttersScratch.size());
             RebuildSingleEntityCsgCollider(entity, assetManager, scopedNames, csgRegistry, cuttersSpan, globalCutterSig, hasAnyPhysicsParents, false, assetCache, world, col, scratch);
-        }
-    );
+        });
 }
 
 

@@ -685,8 +685,7 @@ void WriteBackEcsRagdollRootPoses(
                 else if(!allBonesSleeping)
                     ragIt.value().wroteSleepingPose = false;
             }
-        }
-    );
+        });
 }
 
 

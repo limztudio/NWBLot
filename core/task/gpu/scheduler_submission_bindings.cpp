@@ -4,6 +4,7 @@
 
 #include "scheduler_submission_bindings.h"
 
+#include <core/common/log.h>
 #include <core/graphics/backend_selection/backend.h>
 
 
@@ -276,7 +277,11 @@ void TaskCompletionBindings::attachPacket(Device& device, const GpuSubmissionPac
     for(ResolvedEntry& entry : m_entries){
         if(entry.packet == packet && !entry.attached){
             entry.attached = true;
-            (void)device.attachSubmissionCompletionTask(token, entry.completionTask);
+            if(!device.attachSubmissionCompletionTask(token, entry.completionTask)){
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskScheduler: Failed to attach submission completion task"));
+                if(!device.getCpuScheduler().completeExternalTask(entry.completionTask, true))
+                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskScheduler: Failed to cancel unattached completion task"));
+            }
         }
     }
 }
@@ -285,7 +290,8 @@ void TaskCompletionBindings::cancelUnattached(CpuTaskScheduler& cpuScheduler)noe
     for(ResolvedEntry& entry : m_entries){
         if(!entry.attached){
             entry.attached = true;
-            (void)cpuScheduler.completeExternalTask(entry.completionTask, true);
+            if(!cpuScheduler.completeExternalTask(entry.completionTask, true))
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskScheduler: Failed to cancel unattached completion task"));
         }
     }
 }

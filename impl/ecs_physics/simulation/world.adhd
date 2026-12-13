@@ -1858,8 +1858,7 @@ class PhysicsWorld{
                         return Min(maxFraction, ioMaxFraction);
                     const f32 effMax = Min(maxFraction, ioMaxFraction);
                     return evalShape(shapeIdx, effMax, stopTraversal);
-                }
-            );
+                });
             if(stopTraversal || ioMaxFraction <= 0.0f)
                 return;
         }
@@ -1974,8 +1973,7 @@ class PhysicsWorld{
             lambda[in this, in inputRef, in filterRef, in origin, in translation, mut outHits](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
                 this.evalRayCastAllShape(shapeIdx, inputRef, filterRef, origin, translation, outHits);
                 return 1.0f;
-            }
-        );
+            });
         SortSequence<RayCastHit>(outHits, lambda[](in RayCastHit lhs, in RayCastHit rhs) -> b8{
             return lhs.fraction < rhs.fraction;
         });
@@ -2055,8 +2053,7 @@ class PhysicsWorld{
                     if(AabbOverlapsValues(VectorSingle(shape.aabb.lowerBound), VectorSingle(shape.aabb.upperBound), queryMin, queryMax))
                         outShapes.push_back(this.makeShapeId(shapeIdx));
                     return true;
-                }
-            );
+                });
         }
         if(this.m_cpuBroadphaseDirty && s_AwakeSetIndex < this.m_solverSets.size()){
             in Vector<BodySim> awakeSims = this.m_solverSets[s_AwakeSetIndex].sims;
@@ -2258,8 +2255,7 @@ class PhysicsWorld{
                     if(this.passesQueryShapeFilter(shapeIdx, filter, ignoreBodyId, ignoreShapeId, hitSensors, true, emptyFilter))
                         outShapeIds.push_back(shapeIdx);
                     return true;
-                }
-            );
+                });
         }
         this.queryAwakeShapesAabb(
             queryMin,
@@ -2271,8 +2267,7 @@ class PhysicsWorld{
                 if(this.passesQueryShapeFilter(shapeIdx, filter, ignoreBodyId, ignoreShapeId, hitSensors, true, emptyFilter))
                     outShapeIds.push_back(shapeIdx);
                 return true;
-            }
-        );
+            });
     }
 
     public ShapeCastHit shapeCastClosestInCandidates(
@@ -2357,8 +2352,7 @@ class PhysicsWorld{
             lambda[mut outHits](in ShapeCastHit hit) -> f32{
                 outHits.push_back(hit);
                 return 1.0f;
-            }
-        );
+            });
         SortSequence<ShapeCastHit>(outHits, lambda[](in ShapeCastHit lhs, in ShapeCastHit rhs) -> b8{
             return lhs.fraction < rhs.fraction;
         });
@@ -2618,8 +2612,7 @@ class PhysicsWorld{
             lambda[mut outHits](in ShapeCastHit hit) -> f32{
                 outHits.push_back(hit);
                 return 1.0f;
-            }
-        );
+            });
         SortSequence<ShapeCastHit>(outHits, lambda[](in ShapeCastHit lhs, in ShapeCastHit rhs) -> b8{
             return lhs.fraction < rhs.fraction;
         });
@@ -2635,8 +2628,7 @@ class PhysicsWorld{
             lambda[mut outHits](in ShapeCastHit hit) -> f32{
                 outHits.push_back(hit);
                 return 1.0f;
-            }
-        );
+            });
         SortSequence<ShapeCastHit>(outHits, lambda[](in ShapeCastHit lhs, in ShapeCastHit rhs) -> b8{
             return lhs.fraction < rhs.fraction;
         });
@@ -2952,8 +2944,7 @@ class PhysicsWorld{
                     if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
                         return true;
                     return this.evalOverlapPointCandidate(shapeIdx, worldPoint, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, outShapes);
-                }
-            );
+                });
         }
         this.queryAwakeShapesAabb(
             qMin,
@@ -2963,8 +2954,7 @@ class PhysicsWorld{
             reqNodeFlags,
             lambda[in this, in worldPoint, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, mut outShapes](in u32 shapeIdx) -> b8{
                 return this.evalOverlapPointCandidate(shapeIdx, worldPoint, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, outShapes);
-            }
-        );
+            });
     }
 
     public void overlapPoint(in VectorSingle worldPoint, in Filter filter, in b8 hitSensors, mut Vector<ShapeId> outShapes)const{
@@ -3133,8 +3123,7 @@ class PhysicsWorld{
                     if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
                         return true;
                     return this.evalOverlapShapeCandidate(shapeIdx, queryViewRef, queryPos, queryRot, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, outShapes);
-                }
-            );
+                });
         }
         this.queryAwakeShapesAabb(
             qMin,
@@ -3144,8 +3133,7 @@ class PhysicsWorld{
             reqNodeFlags,
             lambda[in this, in queryViewRef, in queryPos, in queryRot, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, mut outShapes](in u32 shapeIdx) -> b8{
                 return this.evalOverlapShapeCandidate(shapeIdx, queryViewRef, queryPos, queryRot, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, outShapes);
-            }
-        );
+            });
     }
 
     private void overlapShapeImpl(
@@ -3317,8 +3305,7 @@ class PhysicsWorld{
             lambda[mut outHits](in ShapeOverlapHit hit) -> b8{
                 outHits.push_back(hit);
                 return true;
-            }
-        );
+            });
     }
 
     public void overlapShapeDetailed(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, mut Vector<ShapeOverlapHit> outHits)const{
@@ -3584,8 +3571,7 @@ class PhysicsWorld{
                         if(this.isAwakeShapeDuringDirtyTree(t, candShapeIdx))
                             return true;
                         return evalOverlapCand(candShapeIdx);
-                    }
-                );
+                    });
                 if(collectAll && stopped)
                     return;
             }
@@ -3597,8 +3583,7 @@ class PhysicsWorld{
                 reqNodeFlags,
                 lambda[in evalOverlapCand](in u32 candShapeIdx) -> b8{
                     return evalOverlapCand(candShapeIdx);
-                }
-            );
+                });
             return;
         }
         const VectorSingle rootPos(queryTransform.position);
@@ -3654,8 +3639,7 @@ class PhysicsWorld{
                         return false;
                     }
                     return true;
-                }
-            );
+                });
         }
     }
 
@@ -3720,8 +3704,7 @@ class PhysicsWorld{
             lambda[mut outHits](in ShapeOverlapHit hit) -> b8{
                 outHits.push_back(hit);
                 return true;
-            }
-        );
+            });
     }
 
     public void overlapShapeDetailedById(in ShapeId queryShapeId, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, mut Vector<ShapeOverlapHit> outHits)const{
@@ -3884,8 +3867,7 @@ class PhysicsWorld{
             lambda[in this, mut outHits](in RayCastHit h) -> f32{
                 outHits.push_back(this.toDoubleRayCastHit(h));
                 return 1.0f;
-            }
-        );
+            });
         SortSequence<RayCastDoubleHit>(outHits, lambda[](in RayCastDoubleHit lhs, in RayCastDoubleHit rhs) -> b8{
             return lhs.fraction < rhs.fraction;
         });
@@ -3918,8 +3900,7 @@ class PhysicsWorld{
             lambda[in this, mut outHits](in ShapeCastHit h) -> f32{
                 outHits.push_back(this.toDoubleShapeCastHit(h));
                 return 1.0f;
-            }
-        );
+            });
         SortSequence<ShapeCastDoubleHit>(outHits, lambda[](in ShapeCastDoubleHit lhs, in ShapeCastDoubleHit rhs) -> b8{
             return lhs.fraction < rhs.fraction;
         });

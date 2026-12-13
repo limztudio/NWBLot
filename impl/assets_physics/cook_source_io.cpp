@@ -63,17 +63,11 @@ namespace __hidden_physics_cook_io{
 }
 
 [[nodiscard]] u32 ReadLe32(const u8* p)noexcept{
-    return static_cast<u32>(p[0])
-        | (static_cast<u32>(p[1]) << 8u)
-        | (static_cast<u32>(p[2]) << 16u)
-        | (static_cast<u32>(p[3]) << 24u);
+    return static_cast<u32>(p[0]) | (static_cast<u32>(p[1]) << 8u) | (static_cast<u32>(p[2]) << 16u) | (static_cast<u32>(p[3]) << 24u);
 }
 
 [[nodiscard]] u32 ReadBe32(const u8* p)noexcept{
-    return (static_cast<u32>(p[0]) << 24u)
-        | (static_cast<u32>(p[1]) << 16u)
-        | (static_cast<u32>(p[2]) << 8u)
-        | static_cast<u32>(p[3]);
+    return (static_cast<u32>(p[0]) << 24u) | (static_cast<u32>(p[1]) << 16u) | (static_cast<u32>(p[2]) << 8u) | static_cast<u32>(p[3]);
 }
 
 [[nodiscard]] u16 ReadU16Endian(const u8* p, const b8 bigEndian)noexcept{
@@ -1128,8 +1122,8 @@ struct StlVertexKeyHash{
     if(!ReadNextAsciiLine(cur, end, firstLine) || TrimAsciiView(firstLine) != "ply")
         return false;
 
-    enum class PlyFormat : u8{ Unknown = 0u, Ascii, BinaryLE, BinaryBE };
-    PlyFormat format = PlyFormat::Unknown;
+    struct PlyFormat{ enum Enum : u8{ Unknown = 0u, Ascii, BinaryLE, BinaryBE }; };
+    PlyFormat::Enum format = PlyFormat::Unknown;
     Vector<PlyElement, Core::Alloc::ScratchArena> elements(scratch);
     Vector<AString<Core::Alloc::ScratchArena>, Core::Alloc::ScratchArena> headerObjectNames(scratch);
     b8 seenEndHeader = false;
@@ -4317,8 +4311,8 @@ void SplitNonEmptyAsciiLines(
         }
     }
 
-    enum class VtuSection : u8{ Other = 0u, Points, Cells };
-    VtuSection section = VtuSection::Other;
+    struct VtuSection{ enum Enum : u8{ Other = 0u, Points, Cells }; };
+    VtuSection::Enum section = VtuSection::Other;
 
     Vector<u32, Core::Alloc::ScratchArena> cellOffsets(scratch);
     Vector<u32, Core::Alloc::ScratchArena> cellConn(scratch);
@@ -4807,8 +4801,7 @@ b8 CollectObjExternalMaterialPathsRaw(
             }
             const AStringView insertedView(inserted.first->data(), inserted.first->size());
             return onPath(user, insertedView);
-        }
-    );
+        });
 }
 
 b8 LoadHeightmapImageRaw(
@@ -4874,8 +4867,7 @@ b8 LoadHeightmapImageRaw(
             outCols = width;
             outRows = height;
             return true;
-        }
-    );
+        });
 }
 
 b8 LoadHeightmapRawBinaryRaw(
@@ -5152,8 +5144,7 @@ b8 LoadHeightmapHoleMaskRaw(
                 }
             }
             return true;
-        }
-    );
+        });
 }
 
 b8 LoadPhysicsTextFileRaw(
@@ -5220,8 +5211,7 @@ b8 LoadExternalTetMeshFileRaw(
     if(!ok || verts.size() < 4u || tets.size() < 4u || (tets.size() % 4u) != 0u)
         return false;
 
-    return CopyCookOutputVector(verts, user, reserveVerts, allocVerts)
-        && CopyCookOutputVector(tets, user, reserveIdx, allocIdx);
+    return CopyCookOutputVector(verts, user, reserveVerts, allocVerts) && CopyCookOutputVector(tets, user, reserveIdx, allocIdx);
 }
 
 

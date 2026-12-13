@@ -267,8 +267,7 @@ void RegisterAssetPairedSidecarRule(const AssetPairedSidecarRule& rule){
         AssetPairedSidecarRule{ __hidden_cook_metadata_registry::StableRegistrationText(rule.sidecarExtension) },
         [](const AssetPairedSidecarRule& lhs, const AssetPairedSidecarRule& rhs)noexcept{
             return lhs.sidecarExtension == rhs.sidecarExtension;
-        }
-    );
+        });
 }
 
 void RegisterCookExternalSourceCollector(const CookExternalSourceCollectorFunction function){
@@ -279,8 +278,7 @@ void RegisterCookExternalSourceCollector(const CookExternalSourceCollectorFuncti
         NotNull(function),
         [](const NotNull<CookExternalSourceCollectorFunction> lhs, const NotNull<CookExternalSourceCollectorFunction> rhs)noexcept{
             return lhs.get() == rhs.get();
-        }
-    );
+        });
 }
 
 AssetMetadataParseResult::Enum TryAutoCollectedDocumentMetadataParsers(AssetDocumentMetadataParseContext& context){

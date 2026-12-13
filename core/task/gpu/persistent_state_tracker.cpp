@@ -100,104 +100,6 @@ void GpuPersistentStateTracker::clear()noexcept{
     m_buffers.clear();
 }
 
-void GpuPersistentStateTracker::upsertTextureSubresource(TextureEntry& entry, const CommandListResourceStateHandoff::TextureState& incoming){
-    const SubresourceState subresourceState{
-        .ownerQueue = incoming.ownerQueue,
-        .releaseDestinationQueue = incoming.releaseDestinationQueue,
-        .state = incoming.state,
-        .queueSharing = incoming.queueSharing,
-        .mipLevel = incoming.mipLevel,
-        .arraySlice = incoming.arraySlice,
-    };
-
-    usize low = 0u;
-    usize high = entry.subresources.size();
-    while(low < high){
-        const usize mid = low + ((high - low) >> 1u);
-        const SubresourceState& candidate = entry.subresources[mid];
-        if(__hidden_gpu_persistent_state_tracker::SubresourceKeyLess(candidate.arraySlice, candidate.mipLevel, incoming.arraySlice, incoming.mipLevel))
-            low = mid + 1u;
-        else
-            high = mid;
-    }
-
-    if(low < entry.subresources.size()){
-        SubresourceState& existing = entry.subresources[low];
-        if(existing.arraySlice == incoming.arraySlice && existing.mipLevel == incoming.mipLevel){
-            existing = subresourceState;
-            return;
-        }
-    }
-    entry.subresources.insert(entry.subresources.begin() + static_cast<isize>(low), subresourceState);
-}
-
-void GpuPersistentStateTracker::upsertBufferRange(BufferEntry& entry, const BufferRangeState& incoming){
-    if(!incoming.range.hasExtent())
-        return;
-
-    const u64 incomingStart = incoming.range.byteOffset;
-    const u64 incomingEnd = incoming.range.end();
-    if(entry.ranges.empty()){
-        entry.ranges.push_back(incoming);
-        return;
-    }
-
-    GraphicsVector<BufferRangeState> updated(m_arena);
-    updated.reserve(entry.ranges.size() + 2u);
-
-    const auto appendCoalesced = [&](const BufferRangeState& segment){
-        if(!segment.range.hasExtent())
-            return;
-        if(!updated.empty()){
-            BufferRangeState& prev = updated.back();
-            if(prev.range.end() == segment.range.byteOffset && __hidden_gpu_persistent_state_tracker::SameCoalesceableState(prev, segment)){
-                prev.range.byteSize += segment.range.byteSize;
-                return;
-            }
-        }
-        updated.push_back(segment);
-    };
-
-    b8 inserted = false;
-    for(const BufferRangeState& existing : entry.ranges){
-        const u64 existingStart = existing.range.byteOffset;
-        const u64 existingEnd = existing.range.end();
-        if(existingEnd <= incomingStart){
-            appendCoalesced(existing);
-            continue;
-        }
-        if(existingStart >= incomingEnd){
-            if(!inserted){
-                appendCoalesced(incoming);
-                inserted = true;
-            }
-            appendCoalesced(existing);
-            continue;
-        }
-
-        if(existingStart < incomingStart){
-            BufferRangeState left = existing;
-            left.range.byteOffset = existingStart;
-            left.range.byteSize = incomingStart - existingStart;
-            appendCoalesced(left);
-        }
-        if(!inserted){
-            appendCoalesced(incoming);
-            inserted = true;
-        }
-        if(existingEnd > incomingEnd){
-            BufferRangeState right = existing;
-            right.range.byteOffset = incomingEnd;
-            right.range.byteSize = existingEnd - incomingEnd;
-            appendCoalesced(right);
-        }
-    }
-    if(!inserted)
-        appendCoalesced(incoming);
-
-    entry.ranges.swap(updated);
-}
-
 void GpuPersistentStateTracker::commitAcceptedHandoff(const CommandListResourceStateHandoff& handoff){
     if(!handoff.valid() || m_deviceGeneration == 0u || handoff.m_deviceGeneration != m_deviceGeneration || handoff.empty())
         return;
@@ -564,6 +466,104 @@ b8 GpuPersistentStateTracker::buildPacketPersistentStateSeed(
     return true;
 }
 
+void GpuPersistentStateTracker::upsertTextureSubresource(TextureEntry& entry, const CommandListResourceStateHandoff::TextureState& incoming){
+    const SubresourceState subresourceState{
+        .ownerQueue = incoming.ownerQueue,
+        .releaseDestinationQueue = incoming.releaseDestinationQueue,
+        .state = incoming.state,
+        .queueSharing = incoming.queueSharing,
+        .mipLevel = incoming.mipLevel,
+        .arraySlice = incoming.arraySlice,
+    };
+
+    usize low = 0u;
+    usize high = entry.subresources.size();
+    while(low < high){
+        const usize mid = low + ((high - low) >> 1u);
+        const SubresourceState& candidate = entry.subresources[mid];
+        if(__hidden_gpu_persistent_state_tracker::SubresourceKeyLess(candidate.arraySlice, candidate.mipLevel, incoming.arraySlice, incoming.mipLevel))
+            low = mid + 1u;
+        else
+            high = mid;
+    }
+
+    if(low < entry.subresources.size()){
+        SubresourceState& existing = entry.subresources[low];
+        if(existing.arraySlice == incoming.arraySlice && existing.mipLevel == incoming.mipLevel){
+            existing = subresourceState;
+            return;
+        }
+    }
+    entry.subresources.insert(entry.subresources.begin() + static_cast<isize>(low), subresourceState);
+}
+
+void GpuPersistentStateTracker::upsertBufferRange(BufferEntry& entry, const BufferRangeState& incoming){
+    if(!incoming.range.hasExtent())
+        return;
+
+    const u64 incomingStart = incoming.range.byteOffset;
+    const u64 incomingEnd = incoming.range.end();
+    if(entry.ranges.empty()){
+        entry.ranges.push_back(incoming);
+        return;
+    }
+
+    GraphicsVector<BufferRangeState> updated(m_arena);
+    updated.reserve(entry.ranges.size() + 2u);
+
+    const auto appendCoalesced = [&](const BufferRangeState& segment){
+        if(!segment.range.hasExtent())
+            return;
+        if(!updated.empty()){
+            BufferRangeState& prev = updated.back();
+            if(prev.range.end() == segment.range.byteOffset && __hidden_gpu_persistent_state_tracker::SameCoalesceableState(prev, segment)){
+                prev.range.byteSize += segment.range.byteSize;
+                return;
+            }
+        }
+        updated.push_back(segment);
+    };
+
+    b8 inserted = false;
+    for(const BufferRangeState& existing : entry.ranges){
+        const u64 existingStart = existing.range.byteOffset;
+        const u64 existingEnd = existing.range.end();
+        if(existingEnd <= incomingStart){
+            appendCoalesced(existing);
+            continue;
+        }
+        if(existingStart >= incomingEnd){
+            if(!inserted){
+                appendCoalesced(incoming);
+                inserted = true;
+            }
+            appendCoalesced(existing);
+            continue;
+        }
+
+        if(existingStart < incomingStart){
+            BufferRangeState left = existing;
+            left.range.byteOffset = existingStart;
+            left.range.byteSize = incomingStart - existingStart;
+            appendCoalesced(left);
+        }
+        if(!inserted){
+            appendCoalesced(incoming);
+            inserted = true;
+        }
+        if(existingEnd > incomingEnd){
+            BufferRangeState right = existing;
+            right.range.byteOffset = incomingEnd;
+            right.range.byteSize = existingEnd - incomingEnd;
+            appendCoalesced(right);
+        }
+    }
+    if(!inserted)
+        appendCoalesced(incoming);
+
+    entry.ranges.swap(updated);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -572,3 +572,4 @@ NWB_CORE_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,7 +1,6 @@
 import ctypes
 import os
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from launcher import repository_windows_process

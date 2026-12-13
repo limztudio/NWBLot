@@ -31,17 +31,19 @@ NWB_ADHD_BEGIN
 namespace __hidden_adhd_adhd_stmt{
 
 
-enum class GpuForReductionKind : u8{
-    None = 0u,
-    Add,
-    Mul,
-    Min,
-    Max,
-    BitOr,
-    BitAnd,
-    BitXor,
-    LogicalOr,
-    LogicalAnd,
+namespace GpuForReductionKind{
+    enum Enum : u8{
+        None = 0u,
+        Add,
+        Mul,
+        Min,
+        Max,
+        BitOr,
+        BitAnd,
+        BitXor,
+        LogicalOr,
+        LogicalAnd,
+    };
 };
 
 struct GpuForCaptureInfo{
@@ -60,7 +62,7 @@ struct GpuForCaptureInfo{
     b8 mutatedInHelper = false;
     u8 writeOnlyKind = GpuForWriteOnlyKind::None;
     b8 needsIndexedExtentCheck = false;
-    GpuForReductionKind reductionKind = GpuForReductionKind::None;
+    GpuForReductionKind::Enum reductionKind = GpuForReductionKind::None;
     b8 hasAnyReductionOp = false;
     b8 readOutsideReduction = false;
     b8 hasNonReductionMutation = false;
@@ -187,7 +189,7 @@ struct GpuForMethodUsageTrace{
     return MakeTypedScalarLiteralExpr(arena, "1u", span);
 }
 
-[[nodiscard]] Expr* MakeReductionIdentityExpr(MetaArena& arena, const MStringView elemBase, const GpuForReductionKind kind, const SourceSpan span){
+[[nodiscard]] Expr* MakeReductionIdentityExpr(MetaArena& arena, const MStringView elemBase, const GpuForReductionKind::Enum kind, const SourceSpan span){
     if(kind == GpuForReductionKind::LogicalOr){
         Expr* lit = AllocateAstNode<Expr>(arena);
         lit->kind = ExprKind::BoolLiteral;
@@ -230,7 +232,6 @@ struct GpuForMethodUsageTrace{
             return MakeTypedScalarLiteralExpr(arena, "2147483647", span);
         return MakeTypedScalarLiteralExpr(arena, "0xffffffffu", span);
     }
-    // Max
     if(elemBase == "f16")
         return MakeCastScalarExpr(arena, "f16", MakeTypedScalarLiteralExpr(arena, "-65504.0f", span, true), span);
     if(elemBase == "f64")
@@ -272,7 +273,7 @@ struct GpuForMethodUsageTrace{
     const MStringView vecBase,
     const MStringView laneBase,
     const u8 lanes,
-    const GpuForReductionKind kind,
+    const GpuForReductionKind::Enum kind,
     const SourceSpan span
 ){
     Expr* callee = AllocateAstNode<Expr>(arena);
@@ -289,7 +290,7 @@ struct GpuForMethodUsageTrace{
     return call;
 }
 
-[[nodiscard]] b8 IsAtomicScalarReductionSupported(const MStringView elemBase, const GpuForReductionKind kind)noexcept{
+[[nodiscard]] b8 IsAtomicScalarReductionSupported(const MStringView elemBase, const GpuForReductionKind::Enum kind)noexcept{
     if(kind == GpuForReductionKind::None)
         return false;
     if(elemBase == "b8")
@@ -301,7 +302,7 @@ struct GpuForMethodUsageTrace{
     return false;
 }
 
-[[nodiscard]] b8 IsAtomicReductionSupported(const MStringView elemBase, const GpuForReductionKind kind)noexcept{
+[[nodiscard]] b8 IsAtomicReductionSupported(const MStringView elemBase, const GpuForReductionKind::Enum kind)noexcept{
     if(IsAtomicScalarReductionSupported(elemBase, kind))
         return true;
     u8 lanes = 0u;
@@ -311,20 +312,22 @@ struct GpuForMethodUsageTrace{
     return false;
 }
 
-[[nodiscard]] b8 SupportsWaveReduction(const MStringView elemBase, const GpuForReductionKind kind)noexcept{
+[[nodiscard]] b8 SupportsWaveReduction(const MStringView elemBase, const GpuForReductionKind::Enum kind)noexcept{
     if(elemBase == "b8")
         return kind == GpuForReductionKind::LogicalOr || kind == GpuForReductionKind::LogicalAnd;
-    return (kind == GpuForReductionKind::Add
-            || kind == GpuForReductionKind::Mul
-            || kind == GpuForReductionKind::Min
-            || kind == GpuForReductionKind::Max
-            || kind == GpuForReductionKind::BitOr
-            || kind == GpuForReductionKind::BitAnd
-            || kind == GpuForReductionKind::BitXor)
-        && (elemBase == "u32" || elemBase == "i32" || elemBase == "f32");
+    return
+        (kind == GpuForReductionKind::Add
+        || kind == GpuForReductionKind::Mul
+        || kind == GpuForReductionKind::Min
+        || kind == GpuForReductionKind::Max
+        || kind == GpuForReductionKind::BitOr
+        || kind == GpuForReductionKind::BitAnd
+        || kind == GpuForReductionKind::BitXor)
+        && (elemBase == "u32" || elemBase == "i32" || elemBase == "f32")
+    ;
 }
 
-[[nodiscard]] MStringView ReductionWaveBuiltinName(const GpuForReductionKind kind)noexcept{
+[[nodiscard]] MStringView ReductionWaveBuiltinName(const GpuForReductionKind::Enum kind)noexcept{
     switch(kind){
     case GpuForReductionKind::Add:    return "WaveActiveSum";
     case GpuForReductionKind::Mul:    return "WaveActiveProduct";
@@ -337,7 +340,7 @@ struct GpuForMethodUsageTrace{
     }
 }
 
-[[nodiscard]] MStringView ReductionAtomicMethodName(const GpuForReductionKind kind)noexcept{
+[[nodiscard]] MStringView ReductionAtomicMethodName(const GpuForReductionKind::Enum kind)noexcept{
     switch(kind){
     case GpuForReductionKind::Add:        return "atomicAdd";
     case GpuForReductionKind::Mul:        return "atomicMul";
@@ -352,7 +355,7 @@ struct GpuForMethodUsageTrace{
     }
 }
 
-[[nodiscard]] GpuForReductionKind CompoundOpReductionKind(const TokenType::Enum op)noexcept{
+[[nodiscard]] GpuForReductionKind::Enum CompoundOpReductionKind(const TokenType::Enum op)noexcept{
     switch(op){
     case TokenType::PlusEqual:
     case TokenType::MinusEqual:     return GpuForReductionKind::Add;
@@ -364,7 +367,7 @@ struct GpuForMethodUsageTrace{
     }
 }
 
-[[nodiscard]] GpuForReductionKind BinaryOpReductionKind(const TokenType::Enum op)noexcept{
+[[nodiscard]] GpuForReductionKind::Enum BinaryOpReductionKind(const TokenType::Enum op)noexcept{
     switch(op){
     case TokenType::Plus:               return GpuForReductionKind::Add;
     case TokenType::Star:               return GpuForReductionKind::Mul;
@@ -381,7 +384,7 @@ template<typename ExprT>
 [[nodiscard]] b8 TryDecomposeAssignReduction(
     ExprT& expr,
     ExprT*& outTargetExpr,
-    GpuForReductionKind& outKind,
+    GpuForReductionKind::Enum& outKind,
     ExprT*& outOtherOperand,
     b8& outSubtractRhs
 )noexcept{
@@ -396,7 +399,7 @@ template<typename ExprT>
     }
     if(expr.kind != ExprKind::Binary || !expr.lhs || !expr.rhs)
         return false;
-    const GpuForReductionKind ck = CompoundOpReductionKind(expr.op);
+    const GpuForReductionKind::Enum ck = CompoundOpReductionKind(expr.op);
     if(ck != GpuForReductionKind::None){
         outTargetExpr = expr.lhs;
         outKind = ck;
@@ -414,7 +417,7 @@ template<typename ExprT>
         && expr.rhs->arguments[0]
         && expr.rhs->arguments[1])
     {
-        GpuForReductionKind mmKind = GpuForReductionKind::None;
+        GpuForReductionKind::Enum mmKind = GpuForReductionKind::None;
         if(expr.rhs->lhs->text == "Min")
             mmKind = GpuForReductionKind::Min;
         else if(expr.rhs->lhs->text == "Max")
@@ -445,7 +448,7 @@ template<typename ExprT>
             }
             return false;
         }
-        const GpuForReductionKind bk = BinaryOpReductionKind(expr.rhs->op);
+        const GpuForReductionKind::Enum bk = BinaryOpReductionKind(expr.rhs->op);
         if(bk != GpuForReductionKind::None){
             if(ExprsStructurallyEqual(expr.lhs, expr.rhs->lhs)){
                 outTargetExpr = expr.lhs;
@@ -534,7 +537,6 @@ public:
     void scanStmt(const Stmt& stmt){
         switch(stmt.kind){
         case StmtKind::GpuFor:
-            // Inner gpu_for statements are lowered to ForIndex before capture scanning.
             return;
         case StmtKind::VarDecl:
             if(stmt.expr)
@@ -649,7 +651,7 @@ public:
 
     void scanExprStmt(const Expr& expr){
         const Expr* redTarget = nullptr;
-        GpuForReductionKind redKind = GpuForReductionKind::None;
+        GpuForReductionKind::Enum redKind = GpuForReductionKind::None;
         const Expr* redOther = nullptr;
         b8 redSubtractRhs = false;
         if(TryDecomposeAssignReduction(expr, redTarget, redKind, redOther, redSubtractRhs)
@@ -796,7 +798,6 @@ public:
                         scanExpr(*expr.lhs, false);
                     }
                     else if(field && field->isStatic){
-                        // Static member field functor call does not capture 'this'.
                     }
                     else{
                         const usize argCount = expr.arguments.size();
@@ -973,10 +974,7 @@ private:
 
     [[nodiscard]] b8 isWholeCapturableTarget(const Expr& e)const noexcept{
         if(e.kind == ExprKind::Identifier)
-            return !e.text.empty()
-                && !KeywordSemantics::IsThisKeyword(e.text)
-                && !ContainsStringView(m_localNames, e.text)
-                && FindOuterVar(e.text) != nullptr;
+            return !e.text.empty() && !KeywordSemantics::IsThisKeyword(e.text) && !ContainsStringView(m_localNames, e.text) && FindOuterVar(e.text) != nullptr;
         if(e.kind == ExprKind::ThisMember && !e.text.empty() && m_ownerClass){
             const FieldDecl* field = SymbolTable::FindClassField(*m_ownerClass, e.text);
             return field != nullptr && !field->isStatic;
@@ -1058,8 +1056,7 @@ private:
         const MStringView leafBase = m_symbols.resolveBaseTypeName(leafUnw ? leafUnw->name : stepType->name);
         u8 unusedLanes = 0u;
         MStringView unusedLaneBase;
-        return BuiltinTypeSemantics::IsScalarType(leafBase)
-            || TryResolveVectorReductionInfo(leafBase, unusedLanes, unusedLaneBase);
+        return BuiltinTypeSemantics::IsScalarType(leafBase) || TryResolveVectorReductionInfo(leafBase, unusedLanes, unusedLaneBase);
     }
 
     [[nodiscard]] const GpuForCaptureInfo* findExistingMemberChainCapture(const Expr& e)const noexcept{
@@ -1149,7 +1146,7 @@ private:
         }
     }
 
-    b8 recordTargetReduction(const Expr& lhsExpr, const GpuForReductionKind redKind){
+    b8 recordTargetReduction(const Expr& lhsExpr, const GpuForReductionKind::Enum redKind){
         if(lhsExpr.kind == ExprKind::Identifier)
             return recordCapture(lhsExpr.text, true, true, redKind);
         if(lhsExpr.kind == ExprKind::ThisMember && m_ownerClass){
@@ -1191,7 +1188,7 @@ private:
         const MStringView name,
         const b8 mutated,
         const b8 fromReduction = false,
-        const GpuForReductionKind redKind = GpuForReductionKind::None
+        const GpuForReductionKind::Enum redKind = GpuForReductionKind::None
     ){
         if(m_inCapturedMethod || name.empty() || ContainsStringView(m_localNames, name))
             return false;
@@ -1254,7 +1251,7 @@ private:
         const FieldDecl* const field,
         const b8 mutated,
         const b8 fromReduction = false,
-        const GpuForReductionKind redKind = GpuForReductionKind::None
+        const GpuForReductionKind::Enum redKind = GpuForReductionKind::None
     ){
         if(!field)
             return false;
@@ -1277,7 +1274,7 @@ private:
         const MStringView rewrittenName,
         const b8 mutated,
         const b8 fromReduction,
-        const GpuForReductionKind redKind,
+        const GpuForReductionKind::Enum redKind,
         const b8 isUnconditionalWrite
     ){
         MVector<MStringView> chainCopy(m_arena);
@@ -1295,7 +1292,7 @@ private:
         const MStringView rewrittenName,
         const b8 mutated,
         const b8 fromReduction,
-        const GpuForReductionKind redKind,
+        const GpuForReductionKind::Enum redKind,
         const b8 isUnconditionalWrite
     ){
         for(GpuForCaptureInfo& existing : m_captures){
@@ -2788,63 +2785,63 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             const ScopedVarInfo* rOuter = nullptr;
             const FieldDecl* rOwnerField = nullptr;
             MVector<MStringView> rMemberChain(m_arena);
-            (void)extractTargetPath(stmt.gpuForRangeExpr, rOuter, rOwnerField, rMemberChain);
-
-            for(__hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
-                const b8 sameTarget = ((rOuter && cap.outerVar && cap.outerVar->name == rOuter->name)
-                    || (rOwnerField && cap.ownerField == rOwnerField))
-                    && rMemberChain.size() == cap.memberChain.size();
-                if(!sameTarget)
-                    continue;
-                b8 chainMatch = true;
-                for(usize ci = 0u; ci < rMemberChain.size(); ++ci){
-                    if(rMemberChain[ci] != cap.memberChain[ci]){
-                        chainMatch = false;
-                        break;
-                    }
-                }
-                if(!chainMatch)
-                    continue;
-                stmt.gpuForRangeArgMerged = true;
-                const b8 elemMut = (stmt.gpuForRangeElemMode != ParamPassingMode::In);
-                cap.mutated |= elemMut;
-                if(stmt.gpuForRangeElemMode == ParamPassingMode::Mut){
-                    cap.hasRead = true;
-                    cap.writeOnlyKind = GpuForWriteOnlyKind::None;
-                }
-                else if(stmt.gpuForRangeElemMode == ParamPassingMode::Out && !cap.hasRead){
-                    cap.writeOnlyKind = GpuForWriteOnlyKind::FullStatic;
-                    cap.needsIndexedExtentCheck = false;
-                }
-                auto renameRangeBufExpr = [&](const auto& selfExpr, const auto& selfStmt, Expr* e) -> void{
-                    if(!e) return;
-                    if(e->kind == ExprKind::Identifier && e->text == rangeBufPlaceholderName){
-                        e->text = cap.rewrittenName;
-                        return;
-                    }
-                    selfExpr(selfExpr, selfStmt, e->lhs);
-                    selfExpr(selfExpr, selfStmt, e->rhs);
-                    for(Expr* a : e->arguments) selfExpr(selfExpr, selfStmt, a);
-                    if(e->kind == ExprKind::Lambda) selfStmt(selfStmt, e->lambdaBody);
-                };
-                auto renameRangeBufStmt = [&](const auto& selfStmt, const Span<Stmt* const> stmts) -> void{
-                    for(Stmt* s : stmts){
-                        if(!s) continue;
-                        if(s->initStmt) selfStmt(selfStmt, Span<Stmt* const>(&s->initStmt, 1u));
-                        renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->expr);
-                        renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->condition);
-                        renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->stepExpr);
-                        for(Expr* a : s->arguments) renameRangeBufExpr(renameRangeBufExpr, selfStmt, a);
-                        selfStmt(selfStmt, s->statements);
-                        selfStmt(selfStmt, s->elseStatements);
-                        for(SwitchCase& sc : s->switchCases){
-                            renameRangeBufExpr(renameRangeBufExpr, selfStmt, sc.matchExpr);
-                            selfStmt(selfStmt, sc.statements);
+            if(extractTargetPath(stmt.gpuForRangeExpr, rOuter, rOwnerField, rMemberChain)){
+                for(__hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
+                    const b8 sameTarget = ((rOuter && cap.outerVar && cap.outerVar->name == rOuter->name)
+                        || (rOwnerField && cap.ownerField == rOwnerField))
+                        && rMemberChain.size() == cap.memberChain.size();
+                    if(!sameTarget)
+                        continue;
+                    b8 chainMatch = true;
+                    for(usize ci = 0u; ci < rMemberChain.size(); ++ci){
+                        if(rMemberChain[ci] != cap.memberChain[ci]){
+                            chainMatch = false;
+                            break;
                         }
                     }
-                };
-                renameRangeBufStmt(renameRangeBufStmt, Span<Stmt* const>(stmt.statements.data(), stmt.statements.size()));
-                break;
+                    if(!chainMatch)
+                        continue;
+                    stmt.gpuForRangeArgMerged = true;
+                    const b8 elemMut = (stmt.gpuForRangeElemMode != ParamPassingMode::In);
+                    cap.mutated |= elemMut;
+                    if(stmt.gpuForRangeElemMode == ParamPassingMode::Mut){
+                        cap.hasRead = true;
+                        cap.writeOnlyKind = GpuForWriteOnlyKind::None;
+                    }
+                    else if(stmt.gpuForRangeElemMode == ParamPassingMode::Out && !cap.hasRead){
+                        cap.writeOnlyKind = GpuForWriteOnlyKind::FullStatic;
+                        cap.needsIndexedExtentCheck = false;
+                    }
+                    auto renameRangeBufExpr = [&](const auto& selfExpr, const auto& selfStmt, Expr* e) -> void{
+                        if(!e) return;
+                        if(e->kind == ExprKind::Identifier && e->text == rangeBufPlaceholderName){
+                            e->text = cap.rewrittenName;
+                            return;
+                        }
+                        selfExpr(selfExpr, selfStmt, e->lhs);
+                        selfExpr(selfExpr, selfStmt, e->rhs);
+                        for(Expr* a : e->arguments) selfExpr(selfExpr, selfStmt, a);
+                        if(e->kind == ExprKind::Lambda) selfStmt(selfStmt, e->lambdaBody);
+                    };
+                    auto renameRangeBufStmt = [&](const auto& selfStmt, const Span<Stmt* const> stmts) -> void{
+                        for(Stmt* s : stmts){
+                            if(!s) continue;
+                            if(s->initStmt) selfStmt(selfStmt, Span<Stmt* const>(&s->initStmt, 1u));
+                            renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->expr);
+                            renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->condition);
+                            renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->stepExpr);
+                            for(Expr* a : s->arguments) renameRangeBufExpr(renameRangeBufExpr, selfStmt, a);
+                            selfStmt(selfStmt, s->statements);
+                            selfStmt(selfStmt, s->elseStatements);
+                            for(SwitchCase& sc : s->switchCases){
+                                renameRangeBufExpr(renameRangeBufExpr, selfStmt, sc.matchExpr);
+                                selfStmt(selfStmt, sc.statements);
+                            }
+                        }
+                    };
+                    renameRangeBufStmt(renameRangeBufStmt, Span<Stmt* const>(stmt.statements.data(), stmt.statements.size()));
+                    break;
+                }
             }
         }
 
@@ -3336,7 +3333,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         }
 
         if(!capturedMethods.empty()){
-            // Transitive closure of referencedFields & usesWholeThis across captured helper methods.
             b8 closureChanged = true;
             while(closureChanged){
                 closureChanged = false;
@@ -3809,7 +3805,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             MStringView scalarBufName;
             MStringView elemBase;
             TypeRef* elemType = nullptr;
-            __hidden_adhd_adhd_stmt::GpuForReductionKind reductionKind = __hidden_adhd_adhd_stmt::GpuForReductionKind::None;
+            __hidden_adhd_adhd_stmt::GpuForReductionKind::Enum reductionKind = __hidden_adhd_adhd_stmt::GpuForReductionKind::None;
             b8 isPureReduction = false;
             MStringView redVarName;
             MStringView redHasName;
@@ -3951,7 +3947,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         Stmt* updateStmt = nullptr;
 
                         Expr* redTarget = nullptr;
-                        __hidden_adhd_adhd_stmt::GpuForReductionKind redKind = __hidden_adhd_adhd_stmt::GpuForReductionKind::None;
+                        __hidden_adhd_adhd_stmt::GpuForReductionKind::Enum redKind = __hidden_adhd_adhd_stmt::GpuForReductionKind::None;
                         Expr* redOther = nullptr;
                         b8 redSubRhs = false;
                         if(__hidden_adhd_adhd_stmt::TryDecomposeAssignReduction(*root, redTarget, redKind, redOther, redSubRhs)
@@ -4047,7 +4043,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     else{
                     const ScalarWriteBackPlan* sp = findScalarPlan(e.lhs->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
                     if(sp && !sp->isPureReduction){
-                        const __hidden_adhd_adhd_stmt::GpuForReductionKind redKind = __hidden_adhd_adhd_stmt::GpuForReductionKind::Add;
+                        const __hidden_adhd_adhd_stmt::GpuForReductionKind::Enum redKind = __hidden_adhd_adhd_stmt::GpuForReductionKind::Add;
                         if(!__hidden_adhd_adhd_stmt::IsAtomicScalarReductionSupported(sp->elemBase, redKind)){
                             reportError(errors, e.span, "atomic scalar mutation on this type inside 'gpu_for' requires 'u32', 'i32', 'u64', 'i64', 'f32', 'f16', or 'f64'");
                             ok = false;
@@ -4092,7 +4088,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     const ScalarWriteBackPlan* sp = findScalarPlan(e.lhs->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
                     if(sp && !sp->isPureReduction){
                         Expr* redTarget = nullptr;
-                        __hidden_adhd_adhd_stmt::GpuForReductionKind rk = __hidden_adhd_adhd_stmt::GpuForReductionKind::None;
+                        __hidden_adhd_adhd_stmt::GpuForReductionKind::Enum rk = __hidden_adhd_adhd_stmt::GpuForReductionKind::None;
                         Expr* redOther = nullptr;
                         b8 redSubRhs = false;
                         if(__hidden_adhd_adhd_stmt::TryDecomposeAssignReduction(e, redTarget, rk, redOther, redSubRhs)

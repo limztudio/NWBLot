@@ -255,8 +255,7 @@ b8 CommandList::retainGraphUploadStagingLease(UploadStagingLease& lease){
     }))
         return false;
 
-    (void)callbackRef.release();
-    m_lastRetainedUploadLease = &lease;
+    m_lastRetainedUploadLease = callbackRef.release();
     return true;
 }
 

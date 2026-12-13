@@ -18,8 +18,6 @@ const StringView s_UiPopupToolsCaseAnchorKey = "anchor";
 
 
 class UiPopupRouterTests : RouterTestFixture{
-
-
     public b8 install(in PopupScope scope, in u64 generation){
         const auto targets = MakeUiPopupRouterTargets(scope);
         return this.m_router.commitTargets(targets, generation, MakeUiSinglePopupScopeArray(scope), u64.max);
@@ -44,8 +42,6 @@ class UiPopupRouterTests : RouterTestFixture{
 
 [extensible]
 class PopupToolsCaseFixture : PopupToolsFixture{
-
-
     public b8 hasMenuHost()const{
         return this.menuHost().has_value();
     }
@@ -81,14 +77,10 @@ class PopupToolsCaseFixture : PopupToolsFixture{
 
 
 class UiPopupToolsBuilderTests : PopupToolsCaseFixture{
-
-
 }
 
 
 class UiPopupToolsLoanTests : PopupToolsCaseFixture{
-
-
 }
 
 
@@ -125,8 +117,6 @@ class RevisionArmingComboSource : IListDataSource{
 
 
 class UiPopupToolsNavigationTests : PopupToolsCaseFixture{
-
-
 }
 
 

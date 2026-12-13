@@ -88,11 +88,7 @@ struct SubsystemCodegenConfig{
     MStringView validateFunction;
 
     [[nodiscard]] constexpr b8 valid()const noexcept{
-        return !requiredPreambleHeader.empty()
-            && !familyType.empty()
-            && !descriptorType.empty()
-            && !loadFunction.empty()
-            && !validateFunction.empty();
+        return !requiredPreambleHeader.empty() && !familyType.empty() && !descriptorType.empty() && !loadFunction.empty() && !validateFunction.empty();
     }
 };
 

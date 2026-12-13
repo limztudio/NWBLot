@@ -24,7 +24,7 @@
 NWB_BEGIN
 namespace Tests::GlobalCases{
 
-using __hidden_scope_exit_tests::CleanupState;
+using ScopeExitFailureTests::CleanupState;
 
 struct MoveOnlyCleanup : NoCopy{
 public:

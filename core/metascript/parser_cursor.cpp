@@ -116,15 +116,11 @@ ParserCursor::ParserCursor(const MStringView source, MetaArena& arena, Alloc::Sc
     advance();
 }
 
-void ParserCursor::resolveTokenFileIndex(Token& token)const noexcept{
-    if(!m_preprocessor || token.text.empty())
-        return;
-    const MStringView source = m_lexer.source();
-    const MChar* const base = source.data();
-    const MChar* const tokPtr = token.text.data();
-    if(!base || tokPtr < base || tokPtr >= base + source.size())
-        return;
-    token.fileIndex = m_preprocessor->includedFileIndexAtOffset(static_cast<usize>(tokPtr - base));
+void ParserCursor::restore(const Checkpoint& checkpoint)noexcept{
+    m_lexer = checkpoint.lexer;
+    m_current = checkpoint.current;
+    while(m_errors.size() > checkpoint.errorCount)
+        m_errors.pop_back();
 }
 
 Token ParserCursor::peekNextToken()const noexcept{
@@ -132,13 +128,6 @@ Token ParserCursor::peekNextToken()const noexcept{
     Token tok = copy.next();
     resolveTokenFileIndex(tok);
     return tok;
-}
-
-void ParserCursor::restore(const Checkpoint& checkpoint)noexcept{
-    m_lexer = checkpoint.lexer;
-    m_current = checkpoint.current;
-    while(m_errors.size() > checkpoint.errorCount)
-        m_errors.pop_back();
 }
 
 b8 ParserCursor::match(const TokenType::Enum type){
@@ -194,6 +183,17 @@ void ParserCursor::errorExpected(MStringView expected){
     message.append(found.text.data(), found.text.size());
     message.append(found.suffix.data(), found.suffix.size());
     m_errors.push_back(ParseError{m_current.line, m_current.column, Move(message)});
+}
+
+void ParserCursor::resolveTokenFileIndex(Token& token)const noexcept{
+    if(!m_preprocessor || token.text.empty())
+        return;
+    const MStringView source = m_lexer.source();
+    const MChar* const base = source.data();
+    const MChar* const tokPtr = token.text.data();
+    if(!base || tokPtr < base || tokPtr >= base + source.size())
+        return;
+    token.fileIndex = m_preprocessor->includedFileIndexAtOffset(static_cast<usize>(tokPtr - base));
 }
 
 

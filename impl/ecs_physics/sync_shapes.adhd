@@ -115,8 +115,7 @@ void ResolvePhysicsConfigSettings(
                 if(wdOk)
                     cfg.dirty = false;
             }
-        }
-    );
+        });
     if(!resolved && scratch.loadedCollisionLayerMatrixName != s_NameNone){
         collisionLayerMatrix = CollisionLayerMatrix();
         scratch.loadedCollisionLayerMatrixName = s_NameNone;

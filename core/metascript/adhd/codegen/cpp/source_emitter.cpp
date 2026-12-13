@@ -548,6 +548,85 @@ b8 IsScalarLiteralOnlyUnit(const TranslationUnit& unit)noexcept{
 }
 
 
+struct SourceEmitter::CpuRunnerEmitScope final{
+    explicit CpuRunnerEmitScope(const SourceEmitter& self)noexcept
+        : m_self(self)
+        , m_prevOwnerClass(self.m_activeOwnerClass)
+        , m_prevOwnerNeedsArena(self.m_activeOwnerNeedsArena)
+        , m_prevInGpuCpuRunner(self.m_inGpuCpuRunner)
+        , m_prevInGpuCpuCoroutine(self.m_inGpuCpuCoroutine)
+        , m_prevInGpuCpuWaveCoroutine(self.m_inGpuCpuWaveCoroutine)
+        , m_prevHasHelperGroupShared(self.m_inGpuCpuHasHelperGroupShared)
+        , m_prevRunnerUsesWaveSync(self.m_inGpuCpuRunnerUsesWaveSync)
+        , m_prevUsesSpecConst(self.m_inGpuCpuUsesSpecConst)
+        , m_prevWaveSiteCounter(self.m_gpuCpuWaveSiteCounter)
+        , m_prevScalarSimd(self.m_emittingScalarSimd)
+        , m_prevHelpers(self.m_cpuRunnerHelpers)
+        , m_prevPipeline(self.m_cpuRunnerPipeline)
+        , m_prevGroupSharedRemap(self.m_cpuRunnerGroupSharedRemap)
+    {
+        m_self.m_activeOwnerClass = nullptr;
+        m_self.m_activeOwnerNeedsArena = false;
+        m_self.m_emittingScalarSimd = true;
+    }
+    CpuRunnerEmitScope(const CpuRunnerEmitScope&) = delete;
+    CpuRunnerEmitScope& operator=(const CpuRunnerEmitScope&) = delete;
+
+    void activateRunner(
+        const MVector<CpuRunnerHelperSpec>* const helpers,
+        const ClassDecl* const ownerPipeline,
+        const b8 isCoroutine = false,
+        const b8 isWaveCoroutine = false,
+        const HashMap<const Stmt*, MString, MetaArena>* const groupSharedRemap = nullptr,
+        const b8 hasHelperGroupShared = false,
+        const b8 runnerUsesWaveSync = false,
+        const b8 runnerUsesSpecConsts = false
+    )noexcept{
+        m_self.m_inGpuCpuRunner = true;
+        m_self.m_inGpuCpuCoroutine = isCoroutine;
+        m_self.m_inGpuCpuWaveCoroutine = isWaveCoroutine;
+        m_self.m_inGpuCpuHasHelperGroupShared = hasHelperGroupShared;
+        m_self.m_inGpuCpuRunnerUsesWaveSync = runnerUsesWaveSync;
+        m_self.m_inGpuCpuUsesSpecConst = runnerUsesSpecConsts;
+        m_self.m_gpuCpuWaveSiteCounter = 0u;
+        m_self.m_cpuRunnerHelpers = helpers;
+        m_self.m_cpuRunnerPipeline = ownerPipeline;
+        m_self.m_cpuRunnerGroupSharedRemap = groupSharedRemap;
+    }
+
+    ~CpuRunnerEmitScope()noexcept{
+        m_self.m_cpuRunnerGroupSharedRemap = m_prevGroupSharedRemap;
+        m_self.m_cpuRunnerPipeline = m_prevPipeline;
+        m_self.m_cpuRunnerHelpers = m_prevHelpers;
+        m_self.m_emittingScalarSimd = m_prevScalarSimd;
+        m_self.m_gpuCpuWaveSiteCounter = m_prevWaveSiteCounter;
+        m_self.m_inGpuCpuUsesSpecConst = m_prevUsesSpecConst;
+        m_self.m_inGpuCpuRunnerUsesWaveSync = m_prevRunnerUsesWaveSync;
+        m_self.m_inGpuCpuHasHelperGroupShared = m_prevHasHelperGroupShared;
+        m_self.m_inGpuCpuWaveCoroutine = m_prevInGpuCpuWaveCoroutine;
+        m_self.m_inGpuCpuCoroutine = m_prevInGpuCpuCoroutine;
+        m_self.m_inGpuCpuRunner = m_prevInGpuCpuRunner;
+        m_self.m_activeOwnerNeedsArena = m_prevOwnerNeedsArena;
+        m_self.m_activeOwnerClass = m_prevOwnerClass;
+    }
+
+private:
+    const SourceEmitter& m_self;
+    const ClassDecl* m_prevOwnerClass;
+    b8 m_prevOwnerNeedsArena;
+    b8 m_prevInGpuCpuRunner;
+    b8 m_prevInGpuCpuCoroutine;
+    b8 m_prevInGpuCpuWaveCoroutine;
+    b8 m_prevHasHelperGroupShared;
+    b8 m_prevRunnerUsesWaveSync;
+    b8 m_prevUsesSpecConst;
+    u32 m_prevWaveSiteCounter;
+    b8 m_prevScalarSimd;
+    const MVector<CpuRunnerHelperSpec>* m_prevHelpers;
+    const ClassDecl* m_prevPipeline;
+    const HashMap<const Stmt*, MString, MetaArena>* m_prevGroupSharedRemap;
+};
+
 MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView headerIncludePath, const MStringView namespacePath)const{
     m_typeEmitter.setCurrentNamespace(namespacePath);
     const MString generatedSourceName = DeriveGeneratedOutputName(unit.sourceVirtualFilePath, ContractSemantics::s_GeneratedSourceSuffix, m_arena);
@@ -693,98 +772,159 @@ MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView
     return out;
 }
 
-struct SourceEmitter::CpuRunnerEmitScope final{
-    explicit CpuRunnerEmitScope(const SourceEmitter& self)noexcept
-        : m_self(self)
-        , m_prevOwnerClass(self.m_activeOwnerClass)
-        , m_prevOwnerNeedsArena(self.m_activeOwnerNeedsArena)
-        , m_prevInGpuCpuRunner(self.m_inGpuCpuRunner)
-        , m_prevInGpuCpuCoroutine(self.m_inGpuCpuCoroutine)
-        , m_prevInGpuCpuWaveCoroutine(self.m_inGpuCpuWaveCoroutine)
-        , m_prevHasHelperGroupShared(self.m_inGpuCpuHasHelperGroupShared)
-        , m_prevRunnerUsesWaveSync(self.m_inGpuCpuRunnerUsesWaveSync)
-        , m_prevUsesSpecConst(self.m_inGpuCpuUsesSpecConst)
-        , m_prevWaveSiteCounter(self.m_gpuCpuWaveSiteCounter)
-        , m_prevScalarSimd(self.m_emittingScalarSimd)
-        , m_prevHelpers(self.m_cpuRunnerHelpers)
-        , m_prevPipeline(self.m_cpuRunnerPipeline)
-        , m_prevGroupSharedRemap(self.m_cpuRunnerGroupSharedRemap)
-    {
-        m_self.m_activeOwnerClass = nullptr;
-        m_self.m_activeOwnerNeedsArena = false;
-        m_self.m_emittingScalarSimd = true;
+void SourceEmitter::emitSynthesizedNoexceptClauses(MString& out, const Span<const NoexceptClause> clauses)const{
+    if(clauses.empty())
+        return;
+
+    HashSet<MStringView, MetaArena, MStringViewHash> seenClauses(m_arena);
+    MVector<MString> renderedClauses(m_arena);
+    renderedClauses.reserve(clauses.size());
+
+    const MStringMap<MString>* const prevLocalSubs = m_noexceptLocalSubstitutions;
+    const HashMap<const Expr*, MString, MetaArena>* const prevSubexprSubs = m_noexceptSubexprSubstitutions;
+
+    for(const NoexceptClause& clause : clauses){
+        MString rendered(m_arena);
+        switch(clause.kind){
+        case NoexceptClauseKind::NothrowDestructible:
+            if(clause.targetType){
+                rendered.append("::IsNothrowDestructible_V<");
+                m_typeEmitter.emitTypeCpp(rendered, *clause.targetType);
+                rendered.push_back('>');
+            }
+            break;
+        case NoexceptClauseKind::NothrowDefaultConstructible:
+            if(clause.targetType){
+                rendered.append("::IsNothrowDefaultConstructible_V<");
+                m_typeEmitter.emitTypeCpp(rendered, *clause.targetType);
+                rendered.push_back('>');
+            }
+            break;
+        case NoexceptClauseKind::ExprNoexcept:
+            if(clause.expr){
+                MStringMap<MString> localSubs(m_arena);
+                for(const NoexceptLocalBinding& lb : clause.localBindings){
+                    if(!lb.type || lb.name.empty())
+                        continue;
+                    MString sub("::DeclVal<", m_arena);
+                    if(lb.isConst)
+                        sub.append("const ");
+                    m_typeEmitter.emitTypeCpp(sub, *lb.type);
+                    sub.append("&>()");
+                    localSubs.emplace(MString(lb.name.data(), lb.name.size(), m_arena), Move(sub));
+                }
+
+                HashMap<const Expr*, MString, MetaArena> subexprSubs(m_arena);
+                for(const NoexceptSubexprBinding& sb : clause.subexprBindings){
+                    if(!sb.expr || !sb.type)
+                        continue;
+                    MString sub("::DeclVal<", m_arena);
+                    if(sb.preserveRefMode){
+                        m_typeEmitter.emitTypeCpp(sub, *sb.type);
+                    }
+                    else if(sb.isMutableLvalue){
+                        m_typeEmitter.emitTypeCpp(sub, *sb.type, true);
+                        sub.push_back('&');
+                    }
+                    else{
+                        if(sb.isConstRef)
+                            sub.append("const ");
+                        m_typeEmitter.emitTypeCpp(sub, *sb.type, true);
+                        if(sb.isConstRef)
+                            sub.push_back('&');
+                    }
+                    sub.append(">()");
+                    subexprSubs.emplace(sb.expr, Move(sub));
+                }
+
+                rendered.append("noexcept(");
+                if(clause.staticCastBool){
+                    rendered.append("static_cast<b8>(");
+                }
+                else if(clause.conversionTarget){
+                    rendered.append("::DeclVal<void(*)(");
+                    m_typeEmitter.emitTypeCpp(rendered, *clause.conversionTarget);
+                    rendered.append(")noexcept>()(");
+                }
+                m_noexceptLocalSubstitutions = localSubs.empty() ? nullptr : &localSubs;
+                m_noexceptSubexprSubstitutions = subexprSubs.empty() ? nullptr : &subexprSubs;
+                emitExpr(rendered, *clause.expr);
+                m_noexceptSubexprSubstitutions = prevSubexprSubs;
+                m_noexceptLocalSubstitutions = prevLocalSubs;
+                if(clause.staticCastBool || clause.conversionTarget)
+                    rendered.push_back(')');
+                rendered.push_back(')');
+            }
+            break;
+        }
+        if(rendered.empty())
+            continue;
+        const MStringView view(rendered.data(), rendered.size());
+        if(seenClauses.find(view) != seenClauses.end())
+            continue;
+        renderedClauses.push_back(Move(rendered));
+        const MString& stored = renderedClauses.back();
+        seenClauses.insert(MStringView(stored.data(), stored.size()));
     }
-    CpuRunnerEmitScope(const CpuRunnerEmitScope&) = delete;
-    CpuRunnerEmitScope& operator=(const CpuRunnerEmitScope&) = delete;
 
-    void activateRunner(
-        const MVector<CpuRunnerHelperSpec>* const helpers,
-        const ClassDecl* const ownerPipeline,
-        const b8 isCoroutine = false,
-        const b8 isWaveCoroutine = false,
-        const HashMap<const Stmt*, MString, MetaArena>* const groupSharedRemap = nullptr,
-        const b8 hasHelperGroupShared = false,
-        const b8 runnerUsesWaveSync = false,
-        const b8 runnerUsesSpecConsts = false
-    )noexcept{
-        m_self.m_inGpuCpuRunner = true;
-        m_self.m_inGpuCpuCoroutine = isCoroutine;
-        m_self.m_inGpuCpuWaveCoroutine = isWaveCoroutine;
-        m_self.m_inGpuCpuHasHelperGroupShared = hasHelperGroupShared;
-        m_self.m_inGpuCpuRunnerUsesWaveSync = runnerUsesWaveSync;
-        m_self.m_inGpuCpuUsesSpecConst = runnerUsesSpecConsts;
-        m_self.m_gpuCpuWaveSiteCounter = 0u;
-        m_self.m_cpuRunnerHelpers = helpers;
-        m_self.m_cpuRunnerPipeline = ownerPipeline;
-        m_self.m_cpuRunnerGroupSharedRemap = groupSharedRemap;
+    if(renderedClauses.empty())
+        return;
+
+    out.append("noexcept(");
+    for(usize i = 0u; i < renderedClauses.size(); ++i){
+        if(i != 0u)
+            out.append(" && ");
+        const MString& c = renderedClauses[i];
+        out.append(c.data(), c.size());
     }
-
-    ~CpuRunnerEmitScope()noexcept{
-        m_self.m_cpuRunnerGroupSharedRemap = m_prevGroupSharedRemap;
-        m_self.m_cpuRunnerPipeline = m_prevPipeline;
-        m_self.m_cpuRunnerHelpers = m_prevHelpers;
-        m_self.m_emittingScalarSimd = m_prevScalarSimd;
-        m_self.m_gpuCpuWaveSiteCounter = m_prevWaveSiteCounter;
-        m_self.m_inGpuCpuUsesSpecConst = m_prevUsesSpecConst;
-        m_self.m_inGpuCpuRunnerUsesWaveSync = m_prevRunnerUsesWaveSync;
-        m_self.m_inGpuCpuHasHelperGroupShared = m_prevHasHelperGroupShared;
-        m_self.m_inGpuCpuWaveCoroutine = m_prevInGpuCpuWaveCoroutine;
-        m_self.m_inGpuCpuCoroutine = m_prevInGpuCpuCoroutine;
-        m_self.m_inGpuCpuRunner = m_prevInGpuCpuRunner;
-        m_self.m_activeOwnerNeedsArena = m_prevOwnerNeedsArena;
-        m_self.m_activeOwnerClass = m_prevOwnerClass;
-    }
-
-private:
-    const SourceEmitter& m_self;
-    const ClassDecl* m_prevOwnerClass;
-    b8 m_prevOwnerNeedsArena;
-    b8 m_prevInGpuCpuRunner;
-    b8 m_prevInGpuCpuCoroutine;
-    b8 m_prevInGpuCpuWaveCoroutine;
-    b8 m_prevHasHelperGroupShared;
-    b8 m_prevRunnerUsesWaveSync;
-    b8 m_prevUsesSpecConst;
-    u32 m_prevWaveSiteCounter;
-    b8 m_prevScalarSimd;
-    const MVector<CpuRunnerHelperSpec>* m_prevHelpers;
-    const ClassDecl* m_prevPipeline;
-    const HashMap<const Stmt*, MString, MetaArena>* m_prevGroupSharedRemap;
-};
-
-b8 SourceEmitter::collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* const ownerPipeline, MVector<CpuRunnerHelperSpec>& outHelpers)const noexcept{
-    if(ownerPipeline)
-        return GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*ownerPipeline, m_symbols, &outHelpers, m_activeTemplateParams, m_activeTemplateArgs);
-    return GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, &outHelpers, m_activeTemplateParams, m_activeTemplateArgs);
+    out.push_back(')');
 }
 
-void SourceEmitter::emitParallelForIndexLambda(MString& out)const{
-    if(m_hasActiveTaskScope){
-        out.append("[&, __adhd_par_tbl = ::GpuCpuBindlessTable::Current()](const ::u32 __adhd_par_n, auto&& __adhd_par_fn)noexcept{ __adhd_task_scope.parallelForChecked(static_cast<::usize>(0u), static_cast<::usize>(__adhd_par_n), static_cast<::usize>(1u), [&](const ::usize __adhd_par_i)noexcept{ const ::GpuCpuBindlessScope __adhd_par_bindless(__adhd_par_tbl); __adhd_par_fn(static_cast<::u32>(__adhd_par_i)); }); }");
+void SourceEmitter::emitOutOfClassCallable(MString& out, const ClassDecl* ownerClass, const MethodDecl& callable, const b8 emitBody, const b8 emitInlineKeyword, const b8 includeTemplateDefaults)const{
+    const ClassDecl* prevOwnerClass = m_activeOwnerClass;
+    const b8 prevOwnerNeedsArena = m_activeOwnerNeedsArena;
+    m_activeOwnerClass = ownerClass;
+    m_activeOwnerNeedsArena = ownerClass ? ownerClass->needsClassArena : false;
+
+    if(emitBody && m_suppressLineDirectivesDepth == 0u)
+        m_lineTracker.emitLine(out, callable.span);
+    if(ownerClass && !ownerClass->templateParams.empty())
+        m_typeEmitter.emitTemplateHeaderCpp(out, ownerClass->templateParams);
+    m_typeEmitter.emitCallableTemplateHeaderCpp(out, callable, includeTemplateDefaults);
+    if(emitBody && emitInlineKeyword)
+        out.append("inline ");
+
+    m_typeEmitter.emitMethodSignature(out, ownerClass, callable, false, m_activeOwnerNeedsArena);
+    if(emitBody){
+        if(ownerClass && callable.isConstructor)
+            emitConstructorNotNullInitializers(out, ownerClass->orderedFields, callable);
+        out.append("{\r\n");
+        emitMethodBodyBlock(out, callable, 1u);
+        out.append("}\r\n\r\n");
+        m_lineTracker.resetToGenerated(out);
     }
     else{
-        out.append("[&, __adhd_par_tbl = ::GpuCpuBindlessTable::Current()](const ::u32 __adhd_par_n, auto&& __adhd_par_fn)noexcept{ ::NWB::Core::CpuTaskScope __adhd_par_scope(s_AdhdTaskScheduler); __adhd_par_scope.parallelForChecked(static_cast<::usize>(0u), static_cast<::usize>(__adhd_par_n), static_cast<::usize>(1u), [&](const ::usize __adhd_par_i)noexcept{ const ::GpuCpuBindlessScope __adhd_par_bindless(__adhd_par_tbl); __adhd_par_fn(static_cast<::u32>(__adhd_par_i)); }); }");
+        out.append(";\r\n\r\n");
     }
+
+    m_activeOwnerClass = prevOwnerClass;
+    m_activeOwnerNeedsArena = prevOwnerNeedsArena;
+}
+
+SourceEmitter::CpuAtomicOp::Enum SourceEmitter::TryClassifyCpuAtomicOp(const MStringView opName)noexcept{
+    MStringView suffix = opName;
+    if(suffix.starts_with("atomic"))
+        suffix = suffix.substr(6u);
+    else if(suffix.starts_with("Interlocked"))
+        suffix = suffix.substr(11u);
+    else
+        return CpuAtomicOp::None;
+
+    for(const __hidden_adhd_source_emitter::AtomicNameEntry& e : __hidden_adhd_source_emitter::s_AtomicOpEntries){
+        if(suffix == e.suffix)
+            return e.op;
+    }
+    return CpuAtomicOp::None;
 }
 
 b8 SourceEmitter::isDualIndirectBuffer(const Expr* const ibArg)const noexcept{
@@ -1003,11 +1143,11 @@ void SourceEmitter::emitCpuMirrorToHandleExprCpp(
         return;
     }
     if(hk == GpuHandleKind::RawBuffer){
-        out.append("::GpuCpuRawBuffer(::Span<const ::u8>(::__hidden_gpu_span::ResolveCpuRawSpan(static_cast<const ::std::remove_reference_t<decltype(").append(srcExpr).append(")>&>(").append(srcExpr).append("))))");
+        out.append("::GpuCpuRawBuffer(::Span<const ::u8>(::GpuSpanDetail::ResolveCpuRawSpan(static_cast<const ::std::remove_reference_t<decltype(").append(srcExpr).append(")>&>(").append(srcExpr).append("))))");
         return;
     }
     if(hk == GpuHandleKind::RWRawBuffer){
-        out.append("::GpuCpuRWRawBuffer(::__hidden_gpu_span::ResolveCpuRawSpan(").append(srcExpr).append("), ").append(isParallelExpr).append(")");
+        out.append("::GpuCpuRWRawBuffer(::GpuSpanDetail::ResolveCpuRawSpan(").append(srcExpr).append("), ").append(isParallelExpr).append(")");
         return;
     }
     if(hk == GpuHandleKind::Constant && eff.templateArgs.size() == 1u && eff.templateArgs[0].type){
@@ -1151,7 +1291,7 @@ void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const
         }
         out.append(">\r\n    static ");
         if(helperIsCoro){
-            out.append("::__hidden_gpu_span::CpuHelperTask<");
+            out.append("::GpuSpanDetail::CpuHelperTask<");
             if(resolvedRetType)
                 emitCpuRunnerTypeCpp(out, *resolvedRetType, retIsMut);
             else
@@ -1174,7 +1314,7 @@ void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const
         if(hasHelperGroupShared)
             out.append(", __AdhdCpuHelperGroupShared& __adhd_hgs");
         if(helperIsCoro && runnerUsesWaveSync)
-            out.append(", ::__hidden_gpu_span::CpuWaveState<::std::conditional_t<(WaveSize > 32u), ::u64, ::u32>>* const __adhd_waves, ::__hidden_gpu_span::CpuWaveKey __adhd_wave_key");
+            out.append(", ::GpuSpanDetail::CpuWaveState<::std::conditional_t<(WaveSize > 32u), ::u64, ::u32>>* const __adhd_waves, ::GpuSpanDetail::CpuWaveKey __adhd_wave_key");
         u32 curTIdx = 0u;
         for(usize pi = 0u; pi < h->params.size(); ++pi){
             out.append(", ");
@@ -1243,125 +1383,6 @@ void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const
     m_activeTemplateParams = savedParams;
     m_activeTemplateArgs = savedArgs;
     out.append("public:\r\n");
-}
-
-SourceEmitter::CpuAtomicOp::Enum SourceEmitter::TryClassifyCpuAtomicOp(const MStringView opName)noexcept{
-    MStringView suffix = opName;
-    if(suffix.starts_with("atomic"))
-        suffix = suffix.substr(6u);
-    else if(suffix.starts_with("Interlocked"))
-        suffix = suffix.substr(11u);
-    else
-        return CpuAtomicOp::None;
-
-    for(const __hidden_adhd_source_emitter::AtomicNameEntry& e : __hidden_adhd_source_emitter::s_AtomicOpEntries){
-        if(suffix == e.suffix)
-            return e.op;
-    }
-    return CpuAtomicOp::None;
-}
-
-void SourceEmitter::EmitCpuAtomicBody(
-    MString& out,
-    const CpuAtomicOp::Enum op,
-    const MStringView destVar,
-    const MStringView elemType,
-    const MStringView valExpr,
-    const MStringView cmpExpr,
-    const MStringView parallelCond,
-    const b8 isConstexprParallel,
-    const MStringView prevOutVar
-){
-    if(op == CpuAtomicOp::None)
-        return;
-
-    const MStringView ifKw = isConstexprParallel ? MStringView("if constexpr(") : MStringView("if(");
-    if(op == CpuAtomicOp::CompareExchange){
-        out.append("const ").append(elemType).append(" __adhd_ac = static_cast<").append(elemType).append(">(").append(cmpExpr).append("); ");
-        out.append("const ").append(elemType).append(" __adhd_av = static_cast<").append(elemType).append(">(").append(valExpr).append("); ");
-        out.append(ifKw).append(parallelCond).append("){ ")
-            .append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::u16 __adhd_cb = __adhd_ac.bits; ::std::atomic_ref<::u16>(").append(destVar).append(".bits).compare_exchange_strong(__adhd_cb, __adhd_av.bits); ").append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); } ")
-            .append("else { ").append(prevOutVar).append(" = __adhd_ac; ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").compare_exchange_strong(").append(prevOutVar).append(", __adhd_av); } } else { ")
-            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ if(").append(prevOutVar).append(".bits == __adhd_ac.bits) ").append(destVar).append(" = __adhd_av; } ")
-            .append("else if constexpr(::std::is_floating_point_v<").append(elemType).append("> && sizeof(").append(elemType).append(") == 4u){ if(::std::bit_cast<::u32>(").append(prevOutVar).append(") == ::std::bit_cast<::u32>(__adhd_ac)) ").append(destVar).append(" = __adhd_av; } else { if(").append(prevOutVar).append(" == __adhd_ac) ").append(destVar).append(" = __adhd_av; } }");
-        return;
-    }
-
-    out.append("const ").append(elemType).append(" __adhd_av = static_cast<").append(elemType).append(">(").append(valExpr).append("); ");
-    if(op == CpuAtomicOp::Min || op == CpuAtomicOp::Max){
-        const MStringView cmpOp = (op == CpuAtomicOp::Min) ? "<" : ">";
-        out.append(ifKw).append(parallelCond).append("){ ")
-            .append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); ")
-            .append("for(;;){ ").append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); if(!(static_cast<float>(__adhd_av) ").append(cmpOp).append(" static_cast<float>(").append(prevOutVar).append("))) break; if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_av.bits)) break; } } ")
-            .append("else { ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar).append("); ")
-            .append(prevOutVar).append(" = __adhd_atom.load(); while(__adhd_av ").append(cmpOp).append(" ").append(prevOutVar)
-            .append(" && !__adhd_atom.compare_exchange_weak(").append(prevOutVar).append(", __adhd_av)){} } } else { ")
-            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ if(static_cast<float>(__adhd_av) ").append(cmpOp).append(" static_cast<float>(").append(destVar).append(")) ").append(destVar).append(" = __adhd_av; } ")
-            .append("else { if(__adhd_av ").append(cmpOp).append(" ").append(destVar).append(") ").append(destVar).append(" = __adhd_av; } }");
-        return;
-    }
-
-    struct SimpleAtomicDesc final{ CpuAtomicOp::Enum op; MStringView atomicFn; MStringView assignOp; };
-    static constexpr SimpleAtomicDesc s_Simple[] = {
-        { CpuAtomicOp::Add,      "fetch_add", "+=" },
-        { CpuAtomicOp::Mul,      {},          "*=" },
-        { CpuAtomicOp::And,      "fetch_and", "&=" },
-        { CpuAtomicOp::Or,       "fetch_or",  "|=" },
-        { CpuAtomicOp::Xor,      "fetch_xor", "^=" },
-        { CpuAtomicOp::Exchange, "exchange",  "="  },
-    };
-    for(const SimpleAtomicDesc& d : s_Simple){
-        if(op == d.op){
-            out.append(ifKw).append(parallelCond).append("){ ");
-            if(op == CpuAtomicOp::Add){
-                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
-                    .append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); const ::Float16 __adhd_nv(").append(prevOutVar).append(" + __adhd_av); if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_nv.bits)) break; } } ")
-                    .append("else if constexpr(::std::is_floating_point_v<").append(elemType).append(">){ ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar)
-                    .append("); ").append(prevOutVar).append(" = __adhd_atom.load(); while(!__adhd_atom.compare_exchange_weak(").append(prevOutVar)
-                    .append(", ").append(prevOutVar).append(" + __adhd_av)){} } else { ")
-                    .append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").fetch_add(__adhd_av); }");
-            }
-            else if(op == CpuAtomicOp::Mul){
-                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
-                    .append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); const ::Float16 __adhd_nv(").append(prevOutVar).append(" * __adhd_av); if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_nv.bits)) break; } } ")
-                    .append("else { ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar)
-                    .append("); ").append(prevOutVar).append(" = __adhd_atom.load(); while(!__adhd_atom.compare_exchange_weak(").append(prevOutVar)
-                    .append(", static_cast<").append(elemType).append(">(").append(prevOutVar).append(" * __adhd_av))){} }");
-            }
-            else if(op == CpuAtomicOp::And || op == CpuAtomicOp::Or || op == CpuAtomicOp::Xor){
-                out.append("if constexpr(::std::is_integral_v<").append(elemType).append(">){ ")
-                    .append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").").append(d.atomicFn).append("(__adhd_av); }");
-            }
-            else{
-                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ")
-                    .append(prevOutVar).append(" = ::Float16::FromBits(::std::atomic_ref<::u16>(").append(destVar).append(".bits).exchange(__adhd_av.bits)); } ")
-                    .append("else { ").append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").exchange(__adhd_av); }");
-            }
-            out.append(" } else { ").append(prevOutVar).append(" = ").append(destVar).append("; ");
-            if(op == CpuAtomicOp::And || op == CpuAtomicOp::Or || op == CpuAtomicOp::Xor){
-                out.append("if constexpr(::std::is_integral_v<").append(elemType).append(">){ ").append(destVar).append(" ").append(d.assignOp).append(" __adhd_av; }");
-            }
-            else{
-                out.append(destVar).append(" ").append(d.assignOp).append(" __adhd_av;");
-            }
-            out.append(" }");
-            return;
-        }
-    }
-}
-
-void SourceEmitter::emitHoistedGroupSharedVarDecl(MString& out, const Stmt& stmt, const MStringView remappedName, const u32 indent)const{
-    emitIndent(out, indent);
-    if(stmt.isConst)
-        out.append("const ");
-    const TypeRef* resolvedType = (stmt.varType && !stmt.varType->isAuto) ? stmt.varType : stmt.inferredAutoType;
-    if(resolvedType)
-        m_typeEmitter.emitTypeCpp(out, *resolvedType);
-    else
-        out.append("auto");
-    out.push_back(' ');
-    out.append(remappedName.data(), remappedName.size());
-    out.append("{};\r\n");
 }
 
 void SourceEmitter::emitCpuRunnerTypeCpp(MString& out, const TypeRef& type, const b8 isMut)const{
@@ -2011,6 +2032,15 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
     m_activeTemplateArgs = outerSavedA;
 }
 
+void SourceEmitter::emitParallelForIndexLambda(MString& out)const{
+    if(m_hasActiveTaskScope){
+        out.append("[&, __adhd_par_tbl = ::GpuCpuBindlessTable::Current()](const ::u32 __adhd_par_n, auto&& __adhd_par_fn)noexcept{ __adhd_task_scope.parallelForChecked(static_cast<::usize>(0u), static_cast<::usize>(__adhd_par_n), static_cast<::usize>(1u), [&](const ::usize __adhd_par_i)noexcept{ const ::GpuCpuBindlessScope __adhd_par_bindless(__adhd_par_tbl); __adhd_par_fn(static_cast<::u32>(__adhd_par_i)); }); }");
+    }
+    else{
+        out.append("[&, __adhd_par_tbl = ::GpuCpuBindlessTable::Current()](const ::u32 __adhd_par_n, auto&& __adhd_par_fn)noexcept{ ::NWB::Core::CpuTaskScope __adhd_par_scope(s_AdhdTaskScheduler); __adhd_par_scope.parallelForChecked(static_cast<::usize>(0u), static_cast<::usize>(__adhd_par_n), static_cast<::usize>(1u), [&](const ::usize __adhd_par_i)noexcept{ const ::GpuCpuBindlessScope __adhd_par_bindless(__adhd_par_tbl); __adhd_par_fn(static_cast<::u32>(__adhd_par_i)); }); }");
+    }
+}
+
 void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, const CpuRunnerEmitKind::Enum kind, const ClassDecl* const ownerPipeline, const GpuTemplateInstantiation* const gpuTemplateInst, const b8 withSpecConst)const{
     const u8 dim = ownerPipeline ? 3u : (kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u);
     const b8 hasStructParams = ownerPipeline
@@ -2460,7 +2490,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
             }
         };
 
-        out.append("    ::__hidden_gpu_span::ForEachCpuGridIndex(forEachIndex, ");
+        out.append("    ::GpuSpanDetail::ForEachCpuGridIndex(forEachIndex, ");
         out.append(ownerPipeline ? "groupX, groupY, groupZ" : "__adhd_gx, __adhd_gy, __adhd_gz");
         out.append(usesCoroutine
             ? ", [&](const ::u32 __adhd_grp_x, const ::u32 __adhd_grp_y, const ::u32 __adhd_grp_z){\r\n"
@@ -2470,18 +2500,18 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
         emitHoistedGroupShared(emitHoistedGroupShared, Span<const Stmt* const>(kernel.body.data(), kernel.body.size()));
 
         if(usesCoroutine){
-            out.append("        ::__hidden_gpu_span::CpuCoroutineSlabScope __adhd_coro_slab{};\r\n");
+            out.append("        ::GpuSpanDetail::CpuCoroutineSlabScope __adhd_coro_slab{};\r\n");
             out.append("        constexpr ::u32 __adhd_group_lanes = ").append(tgx).append(" * ").append(tgy).append(" * ").append(tgz).append(";\r\n");
             if(usesWaveSync){
                 out.append("        constexpr ::u32 __adhd_wave_count = (__adhd_group_lanes + WaveSize - 1u) / WaveSize;\r\n");
-                out.append("        ::__hidden_gpu_span::CpuWaveState<__AdhdWaveMask> __adhd_waves[__adhd_wave_count]{};\r\n");
+                out.append("        ::GpuSpanDetail::CpuWaveState<__AdhdWaveMask> __adhd_waves[__adhd_wave_count]{};\r\n");
             }
-            out.append("        auto __adhd_make_lane = [&](const ::u32 __adhd_gid_x, const ::u32 __adhd_gid_y, const ::u32 __adhd_gid_z, const ::u32 __adhd_ltid_x, const ::u32 __adhd_ltid_y, const ::u32 __adhd_ltid_z, const ::u32 __adhd_tid_x, const ::u32 __adhd_tid_y, const ::u32 __adhd_tid_z, const ::u32 __adhd_gidx) -> ::__hidden_gpu_span::CpuLaneTask<__AdhdWaveMask> {\r\n");
+            out.append("        auto __adhd_make_lane = [&](const ::u32 __adhd_gid_x, const ::u32 __adhd_gid_y, const ::u32 __adhd_gid_z, const ::u32 __adhd_ltid_x, const ::u32 __adhd_ltid_y, const ::u32 __adhd_ltid_z, const ::u32 __adhd_tid_x, const ::u32 __adhd_tid_y, const ::u32 __adhd_tid_z, const ::u32 __adhd_gidx) -> ::GpuSpanDetail::CpuLaneTask<__AdhdWaveMask> {\r\n");
             out.append("            (void)__adhd_gid_x; (void)__adhd_gid_y; (void)__adhd_gid_z;\r\n");
             out.append("            (void)__adhd_ltid_x; (void)__adhd_ltid_y; (void)__adhd_ltid_z;\r\n");
             out.append("            (void)__adhd_tid_x; (void)__adhd_tid_y; (void)__adhd_tid_z; (void)__adhd_gidx;\r\n");
             if(usesWaveSync)
-                out.append("            ::__hidden_gpu_span::CpuWaveKey __adhd_wave_key{};\r\n            (void)__adhd_wave_key;\r\n");
+                out.append("            ::GpuSpanDetail::CpuWaveKey __adhd_wave_key{};\r\n            (void)__adhd_wave_key;\r\n");
             if(!ownerPipeline && !usesGroupSync){
                 out.append("            if(__adhd_tid_x >= countX");
                 if(dim >= 2u) out.append(" || __adhd_tid_y >= countY");
@@ -2494,7 +2524,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
             emitStatementList(out, kernel.body, 3u);
             m_activeReturnType = prevKernelRetType;
             out.append("            co_return;\r\n        };\r\n");
-            out.append("        ::__hidden_gpu_span::CpuLaneTaskStorage<__AdhdWaveMask, __adhd_group_lanes> __adhd_lanes{};\r\n");
+            out.append("        ::GpuSpanDetail::CpuLaneTaskStorage<__AdhdWaveMask, __adhd_group_lanes> __adhd_lanes{};\r\n");
             out.append("        for(::u32 __adhd_lz = 0u; __adhd_lz < ").append(tgz).append("; ++__adhd_lz){\r\n");
             out.append("            for(::u32 __adhd_ly = 0u; __adhd_ly < ").append(tgy).append("; ++__adhd_ly){\r\n");
             out.append("                for(::u32 __adhd_lx = 0u; __adhd_lx < ").append(tgx).append("; ++__adhd_lx){\r\n");
@@ -2505,8 +2535,8 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
             out.append("                    __adhd_lanes[__adhd_li] = __adhd_make_lane(__adhd_grp_x, __adhd_grp_y, __adhd_grp_z, __adhd_lx, __adhd_ly, __adhd_lz, __adhd_tx, __adhd_ty, __adhd_tz, __adhd_li);\r\n");
             out.append("                }\r\n            }\r\n        }\r\n");
             out.append(usesWaveSync
-                ? "        ::__hidden_gpu_span::RunCpuCoroutineWorkgroup<WaveSize, __AdhdWaveMask>(__adhd_group_lanes, __adhd_lanes.data(), true, __adhd_waves);\r\n"
-                : "        ::__hidden_gpu_span::RunCpuCoroutineWorkgroup<WaveSize, __AdhdWaveMask>(__adhd_group_lanes, __adhd_lanes.data(), false, nullptr);\r\n");
+                ? "        ::GpuSpanDetail::RunCpuCoroutineWorkgroup<WaveSize, __AdhdWaveMask>(__adhd_group_lanes, __adhd_lanes.data(), true, __adhd_waves);\r\n"
+                : "        ::GpuSpanDetail::RunCpuCoroutineWorkgroup<WaveSize, __AdhdWaveMask>(__adhd_group_lanes, __adhd_lanes.data(), false, nullptr);\r\n");
             out.append("    });\r\n}\r\n\r\n");
         }
         else{
@@ -2543,7 +2573,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
             out.append("        constexpr ::u32 __adhd_tid_y = 0u;\r\n        constexpr ::u32 __adhd_tid_z = 0u;\r\n");
         }
         else{
-            out.append("    ::__hidden_gpu_span::ForEachCpuGridIndex(forEachIndex, countX, countY, ");
+            out.append("    ::GpuSpanDetail::ForEachCpuGridIndex(forEachIndex, countX, countY, ");
             out.append(dim == 3u ? "countZ" : "1u");
             out.append(", [&](const ::u32 __adhd_tid_x, const ::u32 __adhd_tid_y, const ::u32 __adhd_tid_z){\r\n");
         }
@@ -2595,204 +2625,6 @@ void SourceEmitter::emitGpuKernelCpuRunner(MString& out, const MethodDecl& kerne
     emitDefBody(false);
     if(hasSpecConsts)
         emitDefBody(true);
-}
-
-void SourceEmitter::emitOutOfClassCallable(MString& out, const ClassDecl* ownerClass, const MethodDecl& callable, const b8 emitBody, const b8 emitInlineKeyword, const b8 includeTemplateDefaults)const{
-    const ClassDecl* prevOwnerClass = m_activeOwnerClass;
-    const b8 prevOwnerNeedsArena = m_activeOwnerNeedsArena;
-    m_activeOwnerClass = ownerClass;
-    m_activeOwnerNeedsArena = ownerClass ? ownerClass->needsClassArena : false;
-
-    if(emitBody && m_suppressLineDirectivesDepth == 0u)
-        m_lineTracker.emitLine(out, callable.span);
-    if(ownerClass && !ownerClass->templateParams.empty())
-        m_typeEmitter.emitTemplateHeaderCpp(out, ownerClass->templateParams);
-    m_typeEmitter.emitCallableTemplateHeaderCpp(out, callable, includeTemplateDefaults);
-    if(emitBody && emitInlineKeyword)
-        out.append("inline ");
-
-    m_typeEmitter.emitMethodSignature(out, ownerClass, callable, false, m_activeOwnerNeedsArena);
-    if(emitBody){
-        if(ownerClass && callable.isConstructor)
-            emitConstructorNotNullInitializers(out, ownerClass->orderedFields, callable);
-        out.append("{\r\n");
-        emitMethodBodyBlock(out, callable, 1u);
-        out.append("}\r\n\r\n");
-        m_lineTracker.resetToGenerated(out);
-    }
-    else{
-        out.append(";\r\n\r\n");
-    }
-
-    m_activeOwnerClass = prevOwnerClass;
-    m_activeOwnerNeedsArena = prevOwnerNeedsArena;
-}
-
-void SourceEmitter::emitSynthesizedNoexceptClauses(MString& out, const Span<const NoexceptClause> clauses)const{
-    if(clauses.empty())
-        return;
-
-    HashSet<MStringView, MetaArena, MStringViewHash> seenClauses(m_arena);
-    MVector<MString> renderedClauses(m_arena);
-    renderedClauses.reserve(clauses.size());
-
-    const MStringMap<MString>* const prevLocalSubs = m_noexceptLocalSubstitutions;
-    const HashMap<const Expr*, MString, MetaArena>* const prevSubexprSubs = m_noexceptSubexprSubstitutions;
-
-    for(const NoexceptClause& clause : clauses){
-        MString rendered(m_arena);
-        switch(clause.kind){
-        case NoexceptClauseKind::NothrowDestructible:
-            if(clause.targetType){
-                rendered.append("::IsNothrowDestructible_V<");
-                m_typeEmitter.emitTypeCpp(rendered, *clause.targetType);
-                rendered.push_back('>');
-            }
-            break;
-        case NoexceptClauseKind::NothrowDefaultConstructible:
-            if(clause.targetType){
-                rendered.append("::IsNothrowDefaultConstructible_V<");
-                m_typeEmitter.emitTypeCpp(rendered, *clause.targetType);
-                rendered.push_back('>');
-            }
-            break;
-        case NoexceptClauseKind::ExprNoexcept:
-            if(clause.expr){
-                MStringMap<MString> localSubs(m_arena);
-                for(const NoexceptLocalBinding& lb : clause.localBindings){
-                    if(!lb.type || lb.name.empty())
-                        continue;
-                    MString sub("::DeclVal<", m_arena);
-                    if(lb.isConst)
-                        sub.append("const ");
-                    m_typeEmitter.emitTypeCpp(sub, *lb.type);
-                    sub.append("&>()");
-                    localSubs.emplace(MString(lb.name.data(), lb.name.size(), m_arena), Move(sub));
-                }
-
-                HashMap<const Expr*, MString, MetaArena> subexprSubs(m_arena);
-                for(const NoexceptSubexprBinding& sb : clause.subexprBindings){
-                    if(!sb.expr || !sb.type)
-                        continue;
-                    MString sub("::DeclVal<", m_arena);
-                    if(sb.preserveRefMode){
-                        m_typeEmitter.emitTypeCpp(sub, *sb.type);
-                    }
-                    else if(sb.isMutableLvalue){
-                        m_typeEmitter.emitTypeCpp(sub, *sb.type, true);
-                        sub.push_back('&');
-                    }
-                    else{
-                        if(sb.isConstRef)
-                            sub.append("const ");
-                        m_typeEmitter.emitTypeCpp(sub, *sb.type, true);
-                        if(sb.isConstRef)
-                            sub.push_back('&');
-                    }
-                    sub.append(">()");
-                    subexprSubs.emplace(sb.expr, Move(sub));
-                }
-
-                rendered.append("noexcept(");
-                if(clause.staticCastBool){
-                    rendered.append("static_cast<b8>(");
-                }
-                else if(clause.conversionTarget){
-                    rendered.append("::DeclVal<void(*)(");
-                    m_typeEmitter.emitTypeCpp(rendered, *clause.conversionTarget);
-                    rendered.append(")noexcept>()(");
-                }
-                m_noexceptLocalSubstitutions = localSubs.empty() ? nullptr : &localSubs;
-                m_noexceptSubexprSubstitutions = subexprSubs.empty() ? nullptr : &subexprSubs;
-                emitExpr(rendered, *clause.expr);
-                m_noexceptSubexprSubstitutions = prevSubexprSubs;
-                m_noexceptLocalSubstitutions = prevLocalSubs;
-                if(clause.staticCastBool || clause.conversionTarget)
-                    rendered.push_back(')');
-                rendered.push_back(')');
-            }
-            break;
-        }
-        if(rendered.empty())
-            continue;
-        const MStringView view(rendered.data(), rendered.size());
-        if(seenClauses.find(view) != seenClauses.end())
-            continue;
-        renderedClauses.push_back(Move(rendered));
-        const MString& stored = renderedClauses.back();
-        seenClauses.insert(MStringView(stored.data(), stored.size()));
-    }
-
-    if(renderedClauses.empty())
-        return;
-
-    out.append("noexcept(");
-    for(usize i = 0u; i < renderedClauses.size(); ++i){
-        if(i != 0u)
-            out.append(" && ");
-        const MString& c = renderedClauses[i];
-        out.append(c.data(), c.size());
-    }
-    out.push_back(')');
-}
-
-b8 SourceEmitter::instantiatedExprNeedsScratchArena(const Expr* const expr)const{
-    if(!expr || m_activeTemplateParams.empty())
-        return false;
-    if(expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::Identifier && !expr->isBuiltinCall && !m_symbols.findFreeFunction(expr->lhs->text)){
-        TypeRef candidateType(m_arena);
-        candidateType.name = expr->lhs->text;
-        candidateType.templateArgs = expr->callTemplateArgs;
-        if(const TypeRef* subType = m_symbols.substituteTypeParams(candidateType, m_activeTemplateParams, m_activeTemplateArgs)){
-            const TypeLayoutAnalyzer layoutAnalyzer(m_symbols);
-            const MStringView subBase = m_symbols.resolveBaseTypeName(subType->name);
-            if(layoutAnalyzer.requiresMotherArena(*subType) || SymbolTable::IsArenaBackedContainer(subBase) || layoutAnalyzer.isNonRootMotherArenaType(*subType))
-                return true;
-        }
-    }
-    if(instantiatedExprNeedsScratchArena(expr->lhs) || instantiatedExprNeedsScratchArena(expr->rhs))
-        return true;
-    for(const Expr* arg : expr->arguments){
-        if(instantiatedExprNeedsScratchArena(arg))
-            return true;
-    }
-    return instantiatedStatementsNeedScratchArena(expr->lambdaBody);
-}
-
-b8 SourceEmitter::instantiatedStatementsNeedScratchArena(const Span<const Stmt* const> statements)const{
-    if(m_activeTemplateParams.empty())
-        return false;
-    const TypeLayoutAnalyzer layoutAnalyzer(m_symbols);
-    for(const Stmt* stmt : statements){
-        if(!stmt)
-            continue;
-        if(stmt->varType && !stmt->varType->isAuto){
-            if(const TypeRef* subVar = m_symbols.substituteTypeParams(*stmt->varType, m_activeTemplateParams, m_activeTemplateArgs)){
-                if(layoutAnalyzer.requiresMotherArena(*subVar))
-                    return true;
-            }
-        }
-        if(instantiatedExprNeedsScratchArena(stmt->expr)
-            || instantiatedExprNeedsScratchArena(stmt->condition)
-            || instantiatedExprNeedsScratchArena(stmt->stepExpr))
-            return true;
-        for(const Expr* arg : stmt->arguments){
-            if(instantiatedExprNeedsScratchArena(arg))
-                return true;
-        }
-        if(stmt->initStmt){
-            const Stmt* const initPtr = stmt->initStmt;
-            if(instantiatedStatementsNeedScratchArena(Span<const Stmt* const>(&initPtr, 1u)))
-                return true;
-        }
-        if(instantiatedStatementsNeedScratchArena(stmt->statements) || instantiatedStatementsNeedScratchArena(stmt->elseStatements))
-            return true;
-        for(const SwitchCase& sc : stmt->switchCases){
-            if(instantiatedExprNeedsScratchArena(sc.matchExpr) || instantiatedStatementsNeedScratchArena(sc.statements))
-                return true;
-        }
-    }
-    return false;
 }
 
 void SourceEmitter::emitMethodBodyBlock(MString& out, const MethodDecl& method, const u32 indent, const TypeRef* const overrideReturnType)const{
@@ -2855,59 +2687,6 @@ void SourceEmitter::emitMethodBodyBlock(MString& out, const MethodDecl& method, 
     m_allowsCppUnwind = prevUnwind;
     m_skippedCtorAssignExprs = nullptr;
     m_activeCallableTemplateParams = prevCallableTemplateParams;
-}
-
-b8 SourceEmitter::statementsNeedSimdFloatingPointEnv(const Span<const Stmt* const> statements)const noexcept{
-    return __hidden_adhd_source_emitter::StatementsNeedSimdFloatingPointEnv(statements, m_symbols);
-}
-
-void SourceEmitter::emitUnusedParamSuppressions(MString& out, const Span<const ParamDecl> params, const Span<const Stmt* const> statements, const u32 indent)const{
-    usize nonEmptyCount = 0u;
-    for(const ParamDecl& param : params){
-        if(!param.name.empty())
-            ++nonEmptyCount;
-    }
-    if(nonEmptyCount == 0u)
-        return;
-
-    u64 usedMask = 0ull;
-    MVector<u8> overflowUsed(m_arena);
-    HashMap<MStringView, usize, MetaArena, MStringViewHash> overflowIndex(m_arena);
-    usize remainingCount = nonEmptyCount;
-    if(params.size() > 64u){
-        overflowUsed.resize(params.size(), 0u);
-        overflowIndex.reserve(params.size());
-        for(usize i = 0u; i < params.size(); ++i){
-            if(!params[i].name.empty())
-                overflowIndex.emplace(params[i].name, i);
-        }
-        remainingCount = overflowIndex.size();
-    }
-
-    __hidden_adhd_source_emitter::MarkUsedParamNamesInStmts(
-        statements,
-        params,
-        usedMask,
-        params.size() > 64u ? &overflowUsed : nullptr,
-        params.size() > 64u ? &overflowIndex : nullptr,
-        remainingCount
-    );
-
-    if(remainingCount == 0u)
-        return;
-
-    for(usize i = 0u; i < params.size(); ++i){
-        const ParamDecl& param = params[i];
-        if(param.name.empty())
-            continue;
-        const b8 isUsed = (params.size() <= 64u) ? ((usedMask & (1ull << i)) != 0ull) : (overflowUsed[overflowIndex.find(param.name)->second] != 0u);
-        if(!isUsed){
-            emitIndent(out, indent);
-            out.append("(void)");
-            out.append(param.name.data(), param.name.size());
-            out.append(";\r\n");
-        }
-    }
 }
 
 void SourceEmitter::emitConstructorNotNullInitializers(MString& out, const Span<const FieldDecl* const> orderedFields, const MethodDecl& ctor)const{
@@ -3067,9 +2846,6 @@ void SourceEmitter::emitConstructorNotNullInitializers(MString& out, const Span<
         m_skippedCtorAssignExprs = skipped;
 }
 
-
-
-
 void SourceEmitter::emitIndent(MString& out, const u32 indent)const{
     for(u32 i = 0u; i < indent; ++i)
         out.append("    ");
@@ -3082,6 +2858,227 @@ void SourceEmitter::emitScratchArenaPrologue(MString& out, const u32 indent, con
     out.append("\"));\r\n");
     emitIndent(out, indent);
     out.append("[[maybe_unused]] ::ArenaBase& __adhd_scratch = __adhd_scratch_storage;\r\n");
+}
+
+b8 SourceEmitter::statementsNeedSimdFloatingPointEnv(const Span<const Stmt* const> statements)const noexcept{
+    return __hidden_adhd_source_emitter::StatementsNeedSimdFloatingPointEnv(statements, m_symbols);
+}
+
+void SourceEmitter::emitUnusedParamSuppressions(MString& out, const Span<const ParamDecl> params, const Span<const Stmt* const> statements, const u32 indent)const{
+    usize nonEmptyCount = 0u;
+    for(const ParamDecl& param : params){
+        if(!param.name.empty())
+            ++nonEmptyCount;
+    }
+    if(nonEmptyCount == 0u)
+        return;
+
+    u64 usedMask = 0ull;
+    MVector<u8> overflowUsed(m_arena);
+    HashMap<MStringView, usize, MetaArena, MStringViewHash> overflowIndex(m_arena);
+    usize remainingCount = nonEmptyCount;
+    if(params.size() > 64u){
+        overflowUsed.resize(params.size(), 0u);
+        overflowIndex.reserve(params.size());
+        for(usize i = 0u; i < params.size(); ++i){
+            if(!params[i].name.empty())
+                overflowIndex.emplace(params[i].name, i);
+        }
+        remainingCount = overflowIndex.size();
+    }
+
+    __hidden_adhd_source_emitter::MarkUsedParamNamesInStmts(
+        statements,
+        params,
+        usedMask,
+        params.size() > 64u ? &overflowUsed : nullptr,
+        params.size() > 64u ? &overflowIndex : nullptr,
+        remainingCount
+    );
+
+    if(remainingCount == 0u)
+        return;
+
+    for(usize i = 0u; i < params.size(); ++i){
+        const ParamDecl& param = params[i];
+        if(param.name.empty())
+            continue;
+        const b8 isUsed = (params.size() <= 64u) ? ((usedMask & (1ull << i)) != 0ull) : (overflowUsed[overflowIndex.find(param.name)->second] != 0u);
+        if(!isUsed){
+            emitIndent(out, indent);
+            out.append("(void)");
+            out.append(param.name.data(), param.name.size());
+            out.append(";\r\n");
+        }
+    }
+}
+
+void SourceEmitter::emitHoistedGroupSharedVarDecl(MString& out, const Stmt& stmt, const MStringView remappedName, const u32 indent)const{
+    emitIndent(out, indent);
+    if(stmt.isConst)
+        out.append("const ");
+    const TypeRef* resolvedType = (stmt.varType && !stmt.varType->isAuto) ? stmt.varType : stmt.inferredAutoType;
+    if(resolvedType)
+        m_typeEmitter.emitTypeCpp(out, *resolvedType);
+    else
+        out.append("auto");
+    out.push_back(' ');
+    out.append(remappedName.data(), remappedName.size());
+    out.append("{};\r\n");
+}
+
+void SourceEmitter::EmitCpuAtomicBody(
+    MString& out,
+    const CpuAtomicOp::Enum op,
+    const MStringView destVar,
+    const MStringView elemType,
+    const MStringView valExpr,
+    const MStringView cmpExpr,
+    const MStringView parallelCond,
+    const b8 isConstexprParallel,
+    const MStringView prevOutVar
+){
+    if(op == CpuAtomicOp::None)
+        return;
+
+    const MStringView ifKw = isConstexprParallel ? MStringView("if constexpr(") : MStringView("if(");
+    if(op == CpuAtomicOp::CompareExchange){
+        out.append("const ").append(elemType).append(" __adhd_ac = static_cast<").append(elemType).append(">(").append(cmpExpr).append("); ");
+        out.append("const ").append(elemType).append(" __adhd_av = static_cast<").append(elemType).append(">(").append(valExpr).append("); ");
+        out.append(ifKw).append(parallelCond).append("){ ")
+            .append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::u16 __adhd_cb = __adhd_ac.bits; ::std::atomic_ref<::u16>(").append(destVar).append(".bits).compare_exchange_strong(__adhd_cb, __adhd_av.bits); ").append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); } ")
+            .append("else { ").append(prevOutVar).append(" = __adhd_ac; ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").compare_exchange_strong(").append(prevOutVar).append(", __adhd_av); } } else { ")
+            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ if(").append(prevOutVar).append(".bits == __adhd_ac.bits) ").append(destVar).append(" = __adhd_av; } ")
+            .append("else if constexpr(::std::is_floating_point_v<").append(elemType).append("> && sizeof(").append(elemType).append(") == 4u){ if(::std::bit_cast<::u32>(").append(prevOutVar).append(") == ::std::bit_cast<::u32>(__adhd_ac)) ").append(destVar).append(" = __adhd_av; } else { if(").append(prevOutVar).append(" == __adhd_ac) ").append(destVar).append(" = __adhd_av; } }");
+        return;
+    }
+
+    out.append("const ").append(elemType).append(" __adhd_av = static_cast<").append(elemType).append(">(").append(valExpr).append("); ");
+    if(op == CpuAtomicOp::Min || op == CpuAtomicOp::Max){
+        const MStringView cmpOp = (op == CpuAtomicOp::Min) ? "<" : ">";
+        out.append(ifKw).append(parallelCond).append("){ ")
+            .append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); ")
+            .append("for(;;){ ").append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); if(!(static_cast<float>(__adhd_av) ").append(cmpOp).append(" static_cast<float>(").append(prevOutVar).append("))) break; if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_av.bits)) break; } } ")
+            .append("else { ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar).append("); ")
+            .append(prevOutVar).append(" = __adhd_atom.load(); while(__adhd_av ").append(cmpOp).append(" ").append(prevOutVar)
+            .append(" && !__adhd_atom.compare_exchange_weak(").append(prevOutVar).append(", __adhd_av)){} } } else { ")
+            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ if(static_cast<float>(__adhd_av) ").append(cmpOp).append(" static_cast<float>(").append(destVar).append(")) ").append(destVar).append(" = __adhd_av; } ")
+            .append("else { if(__adhd_av ").append(cmpOp).append(" ").append(destVar).append(") ").append(destVar).append(" = __adhd_av; } }");
+        return;
+    }
+
+    struct SimpleAtomicDesc final{ CpuAtomicOp::Enum op; MStringView atomicFn; MStringView assignOp; };
+    static constexpr SimpleAtomicDesc s_Simple[] = {
+        { CpuAtomicOp::Add,      "fetch_add", "+=" },
+        { CpuAtomicOp::Mul,      {},          "*=" },
+        { CpuAtomicOp::And,      "fetch_and", "&=" },
+        { CpuAtomicOp::Or,       "fetch_or",  "|=" },
+        { CpuAtomicOp::Xor,      "fetch_xor", "^=" },
+        { CpuAtomicOp::Exchange, "exchange",  "="  },
+    };
+    for(const SimpleAtomicDesc& d : s_Simple){
+        if(op == d.op){
+            out.append(ifKw).append(parallelCond).append("){ ");
+            if(op == CpuAtomicOp::Add){
+                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
+                    .append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); const ::Float16 __adhd_nv(").append(prevOutVar).append(" + __adhd_av); if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_nv.bits)) break; } } ")
+                    .append("else if constexpr(::std::is_floating_point_v<").append(elemType).append(">){ ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar)
+                    .append("); ").append(prevOutVar).append(" = __adhd_atom.load(); while(!__adhd_atom.compare_exchange_weak(").append(prevOutVar)
+                    .append(", ").append(prevOutVar).append(" + __adhd_av)){} } else { ")
+                    .append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").fetch_add(__adhd_av); }");
+            }
+            else if(op == CpuAtomicOp::Mul){
+                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
+                    .append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); const ::Float16 __adhd_nv(").append(prevOutVar).append(" * __adhd_av); if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_nv.bits)) break; } } ")
+                    .append("else { ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar)
+                    .append("); ").append(prevOutVar).append(" = __adhd_atom.load(); while(!__adhd_atom.compare_exchange_weak(").append(prevOutVar)
+                    .append(", static_cast<").append(elemType).append(">(").append(prevOutVar).append(" * __adhd_av))){} }");
+            }
+            else if(op == CpuAtomicOp::And || op == CpuAtomicOp::Or || op == CpuAtomicOp::Xor){
+                out.append("if constexpr(::std::is_integral_v<").append(elemType).append(">){ ")
+                    .append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").").append(d.atomicFn).append("(__adhd_av); }");
+            }
+            else{
+                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ")
+                    .append(prevOutVar).append(" = ::Float16::FromBits(::std::atomic_ref<::u16>(").append(destVar).append(".bits).exchange(__adhd_av.bits)); } ")
+                    .append("else { ").append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").exchange(__adhd_av); }");
+            }
+            out.append(" } else { ").append(prevOutVar).append(" = ").append(destVar).append("; ");
+            if(op == CpuAtomicOp::And || op == CpuAtomicOp::Or || op == CpuAtomicOp::Xor){
+                out.append("if constexpr(::std::is_integral_v<").append(elemType).append(">){ ").append(destVar).append(" ").append(d.assignOp).append(" __adhd_av; }");
+            }
+            else{
+                out.append(destVar).append(" ").append(d.assignOp).append(" __adhd_av;");
+            }
+            out.append(" }");
+            return;
+        }
+    }
+}
+
+b8 SourceEmitter::collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* const ownerPipeline, MVector<CpuRunnerHelperSpec>& outHelpers)const noexcept{
+    if(ownerPipeline)
+        return GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*ownerPipeline, m_symbols, &outHelpers, m_activeTemplateParams, m_activeTemplateArgs);
+    return GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, &outHelpers, m_activeTemplateParams, m_activeTemplateArgs);
+}
+
+b8 SourceEmitter::instantiatedStatementsNeedScratchArena(const Span<const Stmt* const> statements)const{
+    if(m_activeTemplateParams.empty())
+        return false;
+    const TypeLayoutAnalyzer layoutAnalyzer(m_symbols);
+    for(const Stmt* stmt : statements){
+        if(!stmt)
+            continue;
+        if(stmt->varType && !stmt->varType->isAuto){
+            if(const TypeRef* subVar = m_symbols.substituteTypeParams(*stmt->varType, m_activeTemplateParams, m_activeTemplateArgs)){
+                if(layoutAnalyzer.requiresMotherArena(*subVar))
+                    return true;
+            }
+        }
+        if(instantiatedExprNeedsScratchArena(stmt->expr)
+            || instantiatedExprNeedsScratchArena(stmt->condition)
+            || instantiatedExprNeedsScratchArena(stmt->stepExpr))
+            return true;
+        for(const Expr* arg : stmt->arguments){
+            if(instantiatedExprNeedsScratchArena(arg))
+                return true;
+        }
+        if(stmt->initStmt){
+            const Stmt* const initPtr = stmt->initStmt;
+            if(instantiatedStatementsNeedScratchArena(Span<const Stmt* const>(&initPtr, 1u)))
+                return true;
+        }
+        if(instantiatedStatementsNeedScratchArena(stmt->statements) || instantiatedStatementsNeedScratchArena(stmt->elseStatements))
+            return true;
+        for(const SwitchCase& sc : stmt->switchCases){
+            if(instantiatedExprNeedsScratchArena(sc.matchExpr) || instantiatedStatementsNeedScratchArena(sc.statements))
+                return true;
+        }
+    }
+    return false;
+}
+
+b8 SourceEmitter::instantiatedExprNeedsScratchArena(const Expr* const expr)const{
+    if(!expr || m_activeTemplateParams.empty())
+        return false;
+    if(expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::Identifier && !expr->isBuiltinCall && !m_symbols.findFreeFunction(expr->lhs->text)){
+        TypeRef candidateType(m_arena);
+        candidateType.name = expr->lhs->text;
+        candidateType.templateArgs = expr->callTemplateArgs;
+        if(const TypeRef* subType = m_symbols.substituteTypeParams(candidateType, m_activeTemplateParams, m_activeTemplateArgs)){
+            const TypeLayoutAnalyzer layoutAnalyzer(m_symbols);
+            const MStringView subBase = m_symbols.resolveBaseTypeName(subType->name);
+            if(layoutAnalyzer.requiresMotherArena(*subType) || SymbolTable::IsArenaBackedContainer(subBase) || layoutAnalyzer.isNonRootMotherArenaType(*subType))
+                return true;
+        }
+    }
+    if(instantiatedExprNeedsScratchArena(expr->lhs) || instantiatedExprNeedsScratchArena(expr->rhs))
+        return true;
+    for(const Expr* arg : expr->arguments){
+        if(instantiatedExprNeedsScratchArena(arg))
+            return true;
+    }
+    return instantiatedStatementsNeedScratchArena(expr->lambdaBody);
 }
 
 

@@ -387,8 +387,7 @@ b8 PhysicsWorld::invokeShapeContactCreation(in ShapeId shapeId){
                 if(otherShapeIdx != shapeIdx)
                     this.createContactInternal(shapeIdx, otherShapeIdx);
                 return true;
-            }
-        );
+            });
     }
     return true;
 }

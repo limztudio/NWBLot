@@ -138,16 +138,6 @@ void GpuPacketRecordingLease::reset()noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void GpuPacketRecordingAccess::bind(const GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, const GpuPacketRecordingLease& lease)noexcept{
-    m_graph = &graph;
-    m_compiledGraph = &compiledGraph;
-    m_lease = &lease;
-    m_packet = lease.m_packet;
-    m_planGeneration = lease.m_planGeneration;
-    m_recordingAttemptGeneration = lease.m_recordingAttemptGeneration;
-    m_claimGeneration = lease.m_claimGeneration;
-}
-
 GpuPacketRecordingAccess::GpuPacketRecordingAccess(const GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const GpuPacketRecordingLease& lease)noexcept{
     if(!lease.validFor(graph, compiledGraph, planAccess, lease.m_packet))
         return;
@@ -174,6 +164,16 @@ b8 GpuPacketRecordingAccess::validForTask(const GpuTaskGraph& graph, const GpuCo
         return false;
     const GpuCompiledTaskView compiledTask = planAccess.findTask(task);
     return compiledTask.valid() && compiledTask.plan->packet == m_packet;
+}
+
+void GpuPacketRecordingAccess::bind(const GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, const GpuPacketRecordingLease& lease)noexcept{
+    m_graph = &graph;
+    m_compiledGraph = &compiledGraph;
+    m_lease = &lease;
+    m_packet = lease.m_packet;
+    m_planGeneration = lease.m_planGeneration;
+    m_recordingAttemptGeneration = lease.m_recordingAttemptGeneration;
+    m_claimGeneration = lease.m_claimGeneration;
 }
 
 

@@ -35,8 +35,6 @@ class UiInputBindingsTests{
 
 
 class UiInputTests : RouterTestFixture{
-
-
     public void tab(){ this.tab(false); }
     public void tab(in b8 reverse){
         this.key(Key::Tab, reverse);

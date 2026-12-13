@@ -123,8 +123,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
     uploadHooks.setRecord(
         lambda[in expectedQueue, in finalizeHandle](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
             return !context.commandIrCapture && context.queue == expectedQueue && finalizeHandle.valid();
-        }
-    );
+        });
     uploadTaskDesc.setHooks(uploadHooks);
     const auto inputsUploadResult = graph.addUploadBufferTask(uploadDesc, uploadTaskDesc);
     if(!inputsUploadResult.has_value())
@@ -178,8 +177,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
                 cast<u32>(snapshot.inputs.size()),
                 staticComplete
             );
-        }
-    );
+        });
     if(!computeTaskResult.has_value())
         return MakeUnexpected(computeTaskResult.error());
     result.uploadTask = computeTaskResult.value();

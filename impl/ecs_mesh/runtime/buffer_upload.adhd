@@ -39,7 +39,6 @@ class BufferFlags{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-
 Vector<u8> PadRuntimeMeshRawBytePayload(in Span<u8> payload, in usize paddedByteCount){
     Vector<u8> paddedPayload = Vector<u8>();
     paddedPayload.reserve(paddedByteCount);

@@ -20,18 +20,6 @@ NWB_ASSETS_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AssetRegistry::waitForEntryDrain(const CodecEntry& entry)const noexcept{
-    if(entry.activeDeserializations.load(MemoryOrder::seq_cst) == 0u)
-        return;
-
-    m_waitingModifiers.fetch_add(1u, MemoryOrder::seq_cst);
-    {
-        UniqueLock idleLock(m_idleMutex);
-        m_idleCondition.wait(idleLock, [&entry]()noexcept{ return entry.activeDeserializations.load(MemoryOrder::seq_cst) == 0u; });
-    }
-    m_waitingModifiers.fetch_sub(1u, MemoryOrder::seq_cst);
-}
-
 b8 AssetRegistry::registerCodec(UniquePtr<IAssetCodec>&& codec, const b8 replaceExisting){
     if(!codec){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetRegistry: rejected null codec registration"));
@@ -116,6 +104,18 @@ Expected<UniquePtr<IAsset>> AssetRegistry::deserializeAsset(const Name& assetTyp
     });
     const NotNull<IAssetCodec*> codec(rawEntry->codec.get());
     return codec->deserialize(virtualPath, binary, m_arena);
+}
+
+void AssetRegistry::waitForEntryDrain(const CodecEntry& entry)const noexcept{
+    if(entry.activeDeserializations.load(MemoryOrder::seq_cst) == 0u)
+        return;
+
+    m_waitingModifiers.fetch_add(1u, MemoryOrder::seq_cst);
+    {
+        UniqueLock idleLock(m_idleMutex);
+        m_idleCondition.wait(idleLock, [&entry]()noexcept{ return entry.activeDeserializations.load(MemoryOrder::seq_cst) == 0u; });
+    }
+    m_waitingModifiers.fetch_sub(1u, MemoryOrder::seq_cst);
 }
 
 

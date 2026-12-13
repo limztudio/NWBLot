@@ -724,8 +724,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                 s_TreeNodeHasNonSensor,
                 lambda[in worldRef, in bi, in bodyIdA, in bodyA, in skipAwake, mut pairBulletIdx, mut pairShapeA, mut pairShapeB, mut requiresFallback](in u32 proxyId, in u32 shapeIdxB) -> b8{
                     return CollectGpuBulletToiCandidatePairs(worldRef, bi, bodyIdA, bodyA, shapeIdxB, skipAwake, pairBulletIdx, pairShapeA, pairShapeB, requiresFallback);
-                }
-            );
+                });
         }
 
         if(!requiresFallback && this.m_toiFallbackResTreeScratch.root() != s_NullIndex){
@@ -1079,8 +1078,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                         );
                     }
                     return !ctx.hasCommandRecordingFailed();
-                }
-            );
+                });
             if(!compTaskRes.has_value())
                 return MakeUnexpected(Failure());
             chainDep = compTaskRes.value();

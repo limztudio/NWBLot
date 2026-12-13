@@ -5,10 +5,10 @@ nwb_declare_static_library(nwb_global_fixed_vector_case_types)
 nwb_target_adhd_sources(nwb_global_fixed_vector_case_types NAMESPACE "FixedVectorFailureTests" SOURCES "${CMAKE_CURRENT_LIST_DIR}/fixed_vector_case_types.adhd")
 
 nwb_declare_static_library(nwb_global_scope_case_types)
-nwb_target_adhd_sources(nwb_global_scope_case_types NAMESPACE "__hidden_scope_exit_tests" SOURCES "${CMAKE_CURRENT_LIST_DIR}/scope_case_types.adhd")
+nwb_target_adhd_sources(nwb_global_scope_case_types NAMESPACE "ScopeExitFailureTests" SOURCES "${CMAKE_CURRENT_LIST_DIR}/scope_case_types.adhd")
 
 nwb_declare_static_library(nwb_global_terminal_case_types)
-nwb_target_adhd_sources(nwb_global_terminal_case_types NAMESPACE "__hidden_terminal_entry_tests" SOURCES "${CMAKE_CURRENT_LIST_DIR}/terminal_case_types.adhd")
+nwb_target_adhd_sources(nwb_global_terminal_case_types NAMESPACE "TerminalEntryFailureTests" SOURCES "${CMAKE_CURRENT_LIST_DIR}/terminal_case_types.adhd")
 
 nwb_declare_gtest_executable(nwb_global_tests)
 nwb_target_adhd_sources(nwb_global_tests NAMESPACE "NWB::Tests::GlobalCases" SOURCES

@@ -153,8 +153,7 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
         preTaskResult = prePass.submitBatch(
             lambda[in preShared](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                 return preShared.deref().record(cmdCtx.commandList());
-            }
-        );
+            });
     }
     else{
         mut GpuTimingSubmissionTicket preTimingTicket = prePayload.timingTicket;
@@ -247,8 +246,7 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
                 else if(!spanCsgSystem.dispatchCsgReceiverSpanBuild(cmdContext.commandList(), spanTargets, frame, spanCsgResources))
                     return false;
                 return true;
-            }
-        );
+            });
         if(!csgReceiverSpanTaskResult.has_value()){
             this.m_avboitSystem.taskGraphStage().reset();
             warning("RendererSystem: could not declare transparent CSG receiver-span graph task");
@@ -329,8 +327,7 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
                         return false;
                 }
                 return true;
-            }
-        );
+            });
         if(!csgIntervalCombineTaskResult.has_value()){
             this.m_avboitSystem.taskGraphStage().reset();
             warning("RendererSystem: could not declare transparent CSG interval-combine graph task");

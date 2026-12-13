@@ -62,36 +62,6 @@ namespace FrameDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 WaylandPointerInput::acquire(wl_seat& seat){
-    static const wl_pointer_listener s_PointerListener = {
-        &OnPointerEnter,
-        &OnPointerLeave,
-        &OnPointerMotion,
-        &OnPointerButton,
-        &OnPointerAxis,
-        &OnPointerFrame,
-        &OnPointerAxisSource,
-        &OnPointerAxisStop,
-        &OnPointerAxisDiscrete,
-#if defined(WL_POINTER_AXIS_VALUE120_SINCE_VERSION)
-        &OnPointerAxisValue120,
-#endif
-#if defined(WL_POINTER_AXIS_RELATIVE_DIRECTION_SINCE_VERSION)
-        &OnPointerAxisRelativeDirection,
-#endif
-    };
-
-    if(m_pointer)
-        return true;
-    m_pointer = wl_seat_get_pointer(&seat);
-    if(!m_pointer || wl_pointer_add_listener(m_pointer, &s_PointerListener, this) != 0){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame Wayland pointer listener registration failed"));
-        return false;
-    }
-    return true;
-}
-
-
 void WaylandPointerInput::OnPointerEnter(void* data, wl_pointer* pointer, u32 serial, [[maybe_unused]] wl_surface* surface, wl_fixed_t sx, wl_fixed_t sy){
     using namespace __hidden_frame_linux_wayland_input;
 
@@ -172,6 +142,50 @@ void WaylandPointerInput::OnPointerAxisRelativeDirection([[maybe_unused]] void* 
 #endif
 
 
+b8 WaylandPointerInput::acquire(wl_seat& seat){
+    static const wl_pointer_listener s_PointerListener = {
+        &OnPointerEnter,
+        &OnPointerLeave,
+        &OnPointerMotion,
+        &OnPointerButton,
+        &OnPointerAxis,
+        &OnPointerFrame,
+        &OnPointerAxisSource,
+        &OnPointerAxisStop,
+        &OnPointerAxisDiscrete,
+#if defined(WL_POINTER_AXIS_VALUE120_SINCE_VERSION)
+        &OnPointerAxisValue120,
+#endif
+#if defined(WL_POINTER_AXIS_RELATIVE_DIRECTION_SINCE_VERSION)
+        &OnPointerAxisRelativeDirection,
+#endif
+    };
+
+    if(m_pointer)
+        return true;
+    m_pointer = wl_seat_get_pointer(&seat);
+    if(!m_pointer || wl_pointer_add_listener(m_pointer, &s_PointerListener, this) != 0){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame Wayland pointer listener registration failed"));
+        return false;
+    }
+    return true;
+}
+
+
+void WaylandPointerInput::destroy()noexcept{
+    if(m_pointer){
+        wl_pointer_destroy(m_pointer);
+        m_pointer = nullptr;
+    }
+
+    m_scrollX = 0.0;
+    m_scrollY = 0.0;
+    m_scrollDiscreteX = 0;
+    m_scrollDiscreteY = 0;
+    m_scrollPending = false;
+}
+
+
 void WaylandPointerInput::dispatchScroll(){
     using namespace __hidden_frame_linux_wayland_input;
 
@@ -189,20 +203,6 @@ void WaylandPointerInput::dispatchScroll(){
 
     if(xoffset != 0.0 || yoffset != 0.0)
         m_frame.input().mouseScrollUpdate(xoffset, yoffset);
-
-    m_scrollX = 0.0;
-    m_scrollY = 0.0;
-    m_scrollDiscreteX = 0;
-    m_scrollDiscreteY = 0;
-    m_scrollPending = false;
-}
-
-
-void WaylandPointerInput::destroy()noexcept{
-    if(m_pointer){
-        wl_pointer_destroy(m_pointer);
-        m_pointer = nullptr;
-    }
 
     m_scrollX = 0.0;
     m_scrollY = 0.0;

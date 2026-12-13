@@ -661,8 +661,7 @@ Expected<Optional<GpuTaskId>> RendererDeferredSystem::declareDeferredDebugLinesT
     const auto drawTaskResult = drawPass.submitBatch(
         lambda[mut this, mut targetsRef, in drawViewProj, in depthVertexCount, in overlayVertexCount](mut GpuGraphicsCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
             return this.renderDeferredDebugLines(cmdContext, targetsRef, drawViewProj, depthVertexCount, overlayVertexCount);
-        }
-    );
+        });
     if(!drawTaskResult.has_value())
         return MakeUnexpected(Failure());
     return Optional<GpuTaskId>(drawTaskResult.value());

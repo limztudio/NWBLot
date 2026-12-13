@@ -793,7 +793,7 @@ namespace __hidden_adhd_decl_parser_class{
 }
 
 
-}
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1435,15 +1435,18 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
         const ParserCursor::Checkpoint cp = m_cursor.save();
         m_cursor.advance();
         b8 isMethodSig = m_cursor.check(TokenType::RightParen);
+        b8 okSpeculativeAttrs = true;
         if(!isMethodSig){
             if(m_cursor.check(TokenType::LeftBracket)){
                 MVector<ParsedAttribute> speculativeAttrs(m_cursor.arena());
-                (void)AttributeParser::ParseOptionalList(m_cursor, speculativeAttrs);
+                okSpeculativeAttrs = AttributeParser::ParseOptionalList(m_cursor, speculativeAttrs);
             }
-            isMethodSig = MatchParamPassingMode(m_cursor) != ParamPassingMode::None
-                || (isMemberExtern && m_cursor.check(TokenType::Dot));
+            if(okSpeculativeAttrs){
+                isMethodSig = MatchParamPassingMode(m_cursor) != ParamPassingMode::None
+                    || (isMemberExtern && m_cursor.check(TokenType::Dot));
+            }
         }
-        if(!isMethodSig && m_cursor.check(TokenType::Identifier)){
+        if(!isMethodSig && okSpeculativeAttrs && m_cursor.check(TokenType::Identifier)){
             if(!KeywordSemantics::FindProhibitedTypeKeywordError(m_cursor.current().text).empty()){
                 isMethodSig = true;
             }

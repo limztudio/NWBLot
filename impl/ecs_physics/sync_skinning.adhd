@@ -604,8 +604,7 @@ void SyncEcsSkinnedMeshColliders(
                         physicsWorld.updateBodyMass(col.boundBodyId);
                 }
             }
-        }
-    );
+        });
 }
 
 

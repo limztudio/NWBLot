@@ -37,27 +37,6 @@ constexpr usize s_DocumentReaderChunkBytes = 4096u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void Document::clearParsedState()noexcept{
-    m_errors.clear();
-    m_variables.clear();
-    m_declarations.clear();
-}
-
-b8 Document::parseSourceInternal(const MStringView source, IIncludeResolver* includeResolver){
-    Alloc::ScratchArena scratchArena(MetascriptArenaScope::s_ParserScratch, __hidden_metascript_parser::s_ParserScratchArenaBytes);
-    if(source.find('#') != MStringView::npos){
-        Preprocessor preprocessor(m_arena, scratchArena, m_errors, includeResolver);
-        MString processed(m_arena);
-        if(!preprocessor.process(source, processed))
-            return false;
-        StatementParser parser(MStringView(processed.data(), processed.size()), m_arena, scratchArena, m_errors, m_variables, m_declarations);
-        return parser.parseInto();
-    }
-
-    StatementParser parser(source, m_arena, scratchArena, m_errors, m_variables, m_declarations);
-    return parser.parseInto();
-}
-
 b8 Document::parse(MStringView source, IIncludeResolver* includeResolver){
     clearParsedState();
     return parseSourceInternal(source, includeResolver);
@@ -106,6 +85,27 @@ const Document::Declaration* Document::findDeclaration(MStringView name)const no
             return &declaration;
     }
     return nullptr;
+}
+
+void Document::clearParsedState()noexcept{
+    m_errors.clear();
+    m_variables.clear();
+    m_declarations.clear();
+}
+
+b8 Document::parseSourceInternal(const MStringView source, IIncludeResolver* includeResolver){
+    Alloc::ScratchArena scratchArena(MetascriptArenaScope::s_ParserScratch, __hidden_metascript_parser::s_ParserScratchArenaBytes);
+    if(source.find('#') != MStringView::npos){
+        Preprocessor preprocessor(m_arena, scratchArena, m_errors, includeResolver);
+        MString processed(m_arena);
+        if(!preprocessor.process(source, processed))
+            return false;
+        StatementParser parser(MStringView(processed.data(), processed.size()), m_arena, scratchArena, m_errors, m_variables, m_declarations);
+        return parser.parseInto();
+    }
+
+    StatementParser parser(source, m_arena, scratchArena, m_errors, m_variables, m_declarations);
+    return parser.parseInto();
 }
 
 

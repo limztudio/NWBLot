@@ -231,12 +231,10 @@ namespace __hidden_adhd_gpu_partition{
     if(isAllowedTexScalar(baseName))
         return true;
     if(const BuiltinSimdVectorInfo* simdInfo = FindBuiltinSimdVectorType(baseName)){
-        return !simdInfo->isMixed && !simdInfo->isDoubleReg && (simdInfo->lanes >= 2u && simdInfo->lanes <= 4u)
-            && isAllowedTexScalar(simdInfo->xyzScalarType);
+        return !simdInfo->isMixed && !simdInfo->isDoubleReg && (simdInfo->lanes >= 2u && simdInfo->lanes <= 4u) && isAllowedTexScalar(simdInfo->xyzScalarType);
     }
     if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(baseName)){
-        return (unalignedInfo->lanes >= 2u && unalignedInfo->lanes <= 4u)
-            && (unalignedInfo->isHalfFloat || isAllowedTexScalar(unalignedInfo->laneScalarType));
+        return (unalignedInfo->lanes >= 2u && unalignedInfo->lanes <= 4u) && (unalignedInfo->isHalfFloat || isAllowedTexScalar(unalignedInfo->laneScalarType));
     }
     return false;
 }
@@ -566,7 +564,7 @@ private:
                 return;
             }
             if(expr.isGpuLoadMaterial() && expr.resolvedMaterialInterface){
-                (void)MaterialMetadataExtractor::VisitLoadMaterialDependencies(
+                if(!MaterialMetadataExtractor::VisitLoadMaterialDependencies(
                     *expr.resolvedMaterialInterface,
                     expr.arguments.size() == 1u,
                     false,
@@ -581,8 +579,8 @@ private:
                         if(m)
                             visitDecl(m, DeclKind::Method);
                         return true;
-                    }
-                );
+                    }))
+                    return;
             }
             if(expr.isGpuDispatchInterface() && expr.resolvedDispatchInterface){
                 visitDecl(expr.resolvedDispatchInterface, DeclKind::Interface);
@@ -2620,9 +2618,7 @@ private:
             return false;
         if(const BuiltinEnumInfo* enumInfo = FindBuiltinEnum(baseName))
             return !enumInfo->isShaderOnly;
-        return BuiltinTypeSemantics::IsBuiltinTypeName(baseName)
-            || FindBuiltinObjectType(baseName) != nullptr
-            || FindBuiltinGenericType(baseName) != nullptr;
+        return BuiltinTypeSemantics::IsBuiltinTypeName(baseName) || FindBuiltinObjectType(baseName) != nullptr || FindBuiltinGenericType(baseName) != nullptr;
     }
 
     [[nodiscard]] b8 typeRefDirectlyCpuOnly(const TypeRef& typeRef, const u32 depth = 0u)const noexcept{
@@ -4965,7 +4961,7 @@ namespace __hidden_adhd_gpu_partition{
     return true;
 }
 
-}
+};
 
 usize GpuPartitionAnalyzer::ComputeGpuKernelParamsByteSize(
     const MethodDecl& kernel,
@@ -5161,7 +5157,7 @@ namespace __hidden_adhd_gpu_partition{
     );
 }
 
-}
+};
 
 b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
     const TypeRef& typeRef,
@@ -5308,8 +5304,7 @@ b8 GpuPartitionAnalyzer::IsGpuHandleStructType(
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
     const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    return BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) == GpuHandleKind::None
-        && ContainsGpuHandleField(effective, symbols, false);
+    return BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) == GpuHandleKind::None && ContainsGpuHandleField(effective, symbols, false);
 }
 
 b8 GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(
@@ -5819,7 +5814,6 @@ struct CpuRunnerAnalysisState{
                         else if(BuiltinTypeSemantics::IsGpuMemoryBarrierOnlyBuiltinName(callee)
                             || BuiltinTypeSemantics::IsGpuInterlockedBuiltinName(callee)
                             || BuiltinTypeSemantics::IsGpuCpuCompatUtilityBuiltinName(callee)){
-                            // Emulated natively on CPU via atomic fences, atomic_ref, or scalar/vector reductions.
                         }
                         else if(const BuiltinFunctionInfo* fnInfo = FindBuiltinFunction(callee); fnInfo && fnInfo->isShaderOnly)
                             return false;
@@ -6173,7 +6167,7 @@ namespace __hidden_adhd_gpu_partition{
     return callee && callee->hasBody && !callee->isExtern && !callee->isGpuKernel ? callee : nullptr;
 }
 
-}
+};
 
 b8 GpuPartitionAnalyzer::CpuRunnerHasGroupShared(
     const MethodDecl& callable,
@@ -6366,7 +6360,7 @@ template<typename PredT>
     HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
     return MethodContainsBuiltinImpl(*target, symbols, ownerPipeline, recurseHelpers, pred, visited);
 }
-}
+};
 
 b8 GpuPartitionAnalyzer::CpuRunnerUsesGroupSync(
     const MethodDecl& callable,
@@ -6444,10 +6438,8 @@ b8 GpuPartitionAnalyzer::CpuRunnerUsesWorkgroupCoords(
         true,
         true,
         [](const MStringView name)noexcept{
-            return BuiltinTypeSemantics::IsGpuWorkgroupIndexBuiltinName(name)
-                || BuiltinTypeSemantics::IsGpuWaveBuiltinName(name);
-        }
-    );
+            return BuiltinTypeSemantics::IsGpuWorkgroupIndexBuiltinName(name) || BuiltinTypeSemantics::IsGpuWaveBuiltinName(name);
+        });
 }
 
 b8 GpuPartitionAnalyzer::CpuHelperNeedsCoroutine(
@@ -6462,10 +6454,8 @@ b8 GpuPartitionAnalyzer::CpuHelperNeedsCoroutine(
         false,
         true,
         [](const MStringView name)noexcept{
-            return BuiltinTypeSemantics::IsGpuGroupSyncBuiltinName(name)
-                || BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(name);
-        }
-    );
+            return BuiltinTypeSemantics::IsGpuGroupSyncBuiltinName(name) || BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(name);
+        });
 }
 
 b8 GpuPartitionAnalyzer::CallableNeedsWrappedCpuHelper(const MethodDecl& fn, const SymbolTable& symbols)noexcept{
@@ -6511,10 +6501,7 @@ b8 GpuPartitionAnalyzer::CallableNeedsWrappedCpuHelper(const MethodDecl& fn, con
     };
     if(fn.hasBody && stmtsHaveHandleLocal(stmtsHaveHandleLocal, fn.body))
         return true;
-    return CpuRunnerHasGroupShared(fn, symbols)
-        || CpuRunnerUsesGroupSync(fn, symbols)
-        || CpuRunnerUsesWaveSync(fn, symbols)
-        || CpuRunnerUsesWorkgroupCoords(fn, symbols);
+    return CpuRunnerHasGroupShared(fn, symbols) || CpuRunnerUsesGroupSync(fn, symbols) || CpuRunnerUsesWaveSync(fn, symbols) || CpuRunnerUsesWorkgroupCoords(fn, symbols);
 }
 
 b8 GpuPartitionAnalyzer::ValidateGpuRecursion(
@@ -6768,7 +6755,7 @@ namespace __hidden_adhd_gpu_partition{
     return nullptr;
 }
 
-}
+};
 
 void GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(
     const MethodDecl* const kernel,
@@ -6845,7 +6832,7 @@ void GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(
                                 selfMethod(selfMethod, *loadFn, loadFn->declaringClass);
                             return true;
                         };
-                        (void)MaterialMetadataExtractor::VisitLoadMaterialDependencies(
+                        if(!MaterialMetadataExtractor::VisitLoadMaterialDependencies(
                             *e.resolvedMaterialInterface,
                             e.arguments.size() == 1u,
                             true,
@@ -6853,7 +6840,8 @@ void GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(
                             arena,
                             allowAll,
                             scanLoader
-                        );
+                        ))
+                            return;
                     }
                     if(e.isGpuDispatchInterface() && e.resolvedDispatchInterface && e.resolvedCallee){
                         auto classImplementsInterfaceTree = [&](const ClassDecl& implCls) -> b8{
@@ -6886,8 +6874,10 @@ void GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(
                             if(!classImplementsInterfaceTree(*implCls))
                                 continue;
                             const usize argCount = e.resolvedCallee->params.size();
-                            if(const MethodDecl* implMethod = symbols.findClassMethod(*implCls, e.resolvedCallee->name, &argCount);
-                                implMethod && !implMethod->isExtern && implMethod->hasBody){
+                            if(
+                                const MethodDecl* implMethod = symbols.findClassMethod(*implCls, e.resolvedCallee->name, &argCount);
+                                implMethod && !implMethod->isExtern && implMethod->hasBody
+                            ){
                                 selfMethod(selfMethod, *implMethod, implCls);
                             }
                         }

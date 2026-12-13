@@ -956,8 +956,7 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsHeightfieldDistanceWithRe
         hasBound,
         lambda[in hfRef, in cellCols, in cMin, in cMax, in combR, in convexViewRef, in pConvexRef, in posConvexInHf, in rotConvexInHf, in useLocalPts, mut hasBound, mut bestOut, mut bestSurfDist, mut bestCoreBoundSq, mut bestKey](in u32 cx, in u32 cz) -> void{
             EvalHeightfieldDistanceCell(hfRef, cx, cz, cellCols, cMin, cMax, combR, convexViewRef, pConvexRef, posConvexInHf, rotConvexInHf, useLocalPts, hasBound, bestOut, bestSurfDist, bestCoreBoundSq, bestKey);
-        }
-    );
+        });
 
     if(hasInitialBound && !bestFound)
         return MakeUnexpected(Failure());
@@ -1104,8 +1103,7 @@ Expected<DistanceOutput> PhysicsWorld::shapeHeightfieldNonConvexDistance(
         bestFound,
         lambda[in this, in hfRef, in cMin, in cMax, in combR, in posOther, in rotOther, in posHfInOther, in rotHfInOther, in targetIsMesh, in meshIdx, in hfBIdx, in flipOrder, mut bestFound, mut bestOut, mut bestSurfDist, mut bestCoreBoundSq](in u32 cx, in u32 cz) -> void{
             this.evalHeightfieldNonConvexDistanceCell(hfRef, cx, cz, cMin, cMax, combR, posOther, rotOther, posHfInOther, rotHfInOther, targetIsMesh, meshIdx, hfBIdx, flipOrder, bestFound, bestOut, bestSurfDist, bestCoreBoundSq);
-        }
-    );
+        });
     return bestOut;
 }
 

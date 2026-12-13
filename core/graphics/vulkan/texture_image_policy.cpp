@@ -164,13 +164,6 @@ b8 TextureImagePolicy::ValidateTextureViewShape(const TextureDimension::Enum dim
     return true;
 }
 
-Unexpected<Failure> TextureImagePolicy::ReportTextureCreateDescError(TStringView operationName, TStringView message, const b8 assertFailure){
-    NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: {}"), operationName, message);
-    if(assertFailure)
-        FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Vulkan: Failed to {}: {}"), operationName, message);
-    return MakeUnexpected(Failure{});
-}
-
 Expected<TextureCreateMetadata> TextureImagePolicy::ValidateTextureCreateDesc(const TextureDesc& desc, TStringView operationName, const b8 assertFailure){
     TextureCreateMetadata metadata{};
     if(!ResourceQueueSharing::IsValid(desc.queueSharing))
@@ -215,6 +208,13 @@ Expected<TextureCreateMetadata> TextureImagePolicy::ValidateTextureCreateDesc(co
     metadata.flags = PickImageFlags(desc);
     metadata.sampleCount = VulkanDetail::GetSampleCountFlagBits(desc.sampleCount);
     return metadata;
+}
+
+Unexpected<Failure> TextureImagePolicy::ReportTextureCreateDescError(TStringView operationName, TStringView message, const b8 assertFailure){
+    NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: {}"), operationName, message);
+    if(assertFailure)
+        FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Vulkan: Failed to {}: {}"), operationName, message);
+    return MakeUnexpected(Failure{});
 }
 
 

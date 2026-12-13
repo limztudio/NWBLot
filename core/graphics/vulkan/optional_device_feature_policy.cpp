@@ -43,25 +43,6 @@ OptionalDeviceFeatureSet OptionalDeviceFeaturePolicy::MakeRequested()noexcept{
 
     return features;
 }
-void* OptionalDeviceFeaturePolicy::FeatureStruct(OptionalDeviceFeatureSet& features, DeviceExtensionFeature::Enum feature)noexcept{
-    switch(feature){
-    case DeviceExtensionFeature::AccelerationStructure: return &features.accelerationStructure;
-    case DeviceExtensionFeature::RayTracingPipeline: return &features.rayTracingPipeline;
-    case DeviceExtensionFeature::RayQuery: return &features.rayQuery;
-    case DeviceExtensionFeature::OpacityMicromap: return &features.opacityMicromap;
-    case DeviceExtensionFeature::ClusterAccelerationStructure: return &features.clusterAccelerationStructure;
-    case DeviceExtensionFeature::RayTracingInvocationReorder: return &features.rayTracingInvocationReorder;
-    case DeviceExtensionFeature::RayTracingInvocationReorderExt: return &features.rayTracingInvocationReorderExt;
-    case DeviceExtensionFeature::RayTracingLinearSweptSpheres: return &features.rayTracingLinearSweptSpheres;
-    case DeviceExtensionFeature::MeshShader: return &features.meshShader;
-    case DeviceExtensionFeature::DescriptorBuffer: return &features.descriptorBuffer;
-    case DeviceExtensionFeature::DeviceFault: return &features.deviceFault;
-    case DeviceExtensionFeature::None:
-    case DeviceExtensionFeature::kCount:
-    default:
-        return nullptr;
-    }
-}
 b8 OptionalDeviceFeaturePolicy::SupportsRequested(const OptionalDeviceFeatureSet& requested, const OptionalDeviceFeatureSet& supported, DeviceExtensionFeature::Enum feature)noexcept{
     switch(feature){
     case DeviceExtensionFeature::AccelerationStructure:
@@ -116,6 +97,25 @@ void OptionalDeviceFeaturePolicy::AppendFeature(DeviceExtensionFeature::Enum fea
     if(void* featureStruct = OptionalDeviceFeaturePolicy::FeatureStruct(features, feature)){
         AppendFeatureStruct(pNext, *MakeNotNull(static_cast<VkBaseOutStructure*>(featureStruct)));
         appended[featureIndex] = true;
+    }
+}
+void* OptionalDeviceFeaturePolicy::FeatureStruct(OptionalDeviceFeatureSet& features, DeviceExtensionFeature::Enum feature)noexcept{
+    switch(feature){
+    case DeviceExtensionFeature::AccelerationStructure: return &features.accelerationStructure;
+    case DeviceExtensionFeature::RayTracingPipeline: return &features.rayTracingPipeline;
+    case DeviceExtensionFeature::RayQuery: return &features.rayQuery;
+    case DeviceExtensionFeature::OpacityMicromap: return &features.opacityMicromap;
+    case DeviceExtensionFeature::ClusterAccelerationStructure: return &features.clusterAccelerationStructure;
+    case DeviceExtensionFeature::RayTracingInvocationReorder: return &features.rayTracingInvocationReorder;
+    case DeviceExtensionFeature::RayTracingInvocationReorderExt: return &features.rayTracingInvocationReorderExt;
+    case DeviceExtensionFeature::RayTracingLinearSweptSpheres: return &features.rayTracingLinearSweptSpheres;
+    case DeviceExtensionFeature::MeshShader: return &features.meshShader;
+    case DeviceExtensionFeature::DescriptorBuffer: return &features.descriptorBuffer;
+    case DeviceExtensionFeature::DeviceFault: return &features.deviceFault;
+    case DeviceExtensionFeature::None:
+    case DeviceExtensionFeature::kCount:
+    default:
+        return nullptr;
     }
 }
 

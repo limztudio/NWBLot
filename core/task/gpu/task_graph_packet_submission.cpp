@@ -86,11 +86,13 @@ usize GpuTaskGraph::beginPacketSubmissionBatch(
         const GpuCompiledPacketView packetView = planAccess.packetWithTasks(packet);
         const b8 packetValid = validatePacketTasksWithinLock(planAccess, packet, [&](const GpuTaskNode& task)noexcept{
             const u16 lifecycleWord = task.loadLifecycleWord();
-            return GpuTaskNode::DecodeLifecycleState(lifecycleWord) == TaskLifecycleState::Recorded
+            return
+                GpuTaskNode::DecodeLifecycleState(lifecycleWord) == TaskLifecycleState::Recorded
                 && task.lifecycleAttemptGeneration == recordingAttemptGeneration
                 && task.recordingClaimGeneration == 0u
                 && task.submissionClaimGeneration == 0u
-                && !GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord);
+                && !GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord)
+            ;
         });
         if(!packetValid)
             break;

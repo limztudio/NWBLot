@@ -45,8 +45,7 @@ void AppendTaskOptions(MString& out, const Stmt& stmt){
     if(expr.gpuKernelCallKind != Expr::GpuKernelCallKind::DispatchAuto
         && expr.gpuKernelCallKind != Expr::GpuKernelCallKind::DispatchAutoVariant)
         return false;
-    return (expr.resolvedGpuKernel && expr.resolvedGpuKernel->gpuCpuThresholdParallel)
-        || (expr.resolvedGpuPipeline && expr.resolvedGpuPipeline->gpuCpuThresholdParallel);
+    return (expr.resolvedGpuKernel && expr.resolvedGpuKernel->gpuCpuThresholdParallel) || (expr.resolvedGpuPipeline && expr.resolvedGpuPipeline->gpuCpuThresholdParallel);
 }
 
 [[nodiscard]] b8 ExprUsesTaskScopeLambda(const Expr* const expr)noexcept{

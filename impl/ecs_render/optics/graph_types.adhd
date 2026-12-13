@@ -9,7 +9,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-
 const Name s_RenderNameRenderRaytraceOpticalSceneReady = "render.raytrace.optical_scene_ready";
 const Name s_RenderNameRenderRaytraceOpticalSceneUpload = "render.raytrace.optical_scene_upload";
 const Name s_RenderNameRenderRaytraceOpticalBoundsFinalize = "render.raytrace.optical_bounds_finalize";

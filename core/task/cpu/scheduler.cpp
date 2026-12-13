@@ -63,8 +63,6 @@ CpuTaskScheduler::Execution::~Execution()noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u64 CpuTaskScheduler::s_ProcessMainThreadIdentity = CpuTaskScheduler::ProcessMainThreadIdentity();
-
 u64 CpuTaskScheduler::AllocateDomainIdentity()noexcept{
     static Atomic<u64> s_Next{ 1u };
     return NextNonWrappingIdentity(s_Next);
@@ -78,11 +76,6 @@ u64 CpuTaskScheduler::AllocateThreadIdentity()noexcept{
 u64 CpuTaskScheduler::ProcessMainThreadIdentity()noexcept{
     static const u64 s_Identity = CurrentThreadIdentity();
     return s_Identity;
-}
-
-CpuTaskScheduler& SharedCpuTaskScheduler(){
-    static CpuTaskScheduler s_Shared(CpuTaskScheduler::SharedSchedulerTag{});
-    return s_Shared;
 }
 
 CpuTaskSchedulerConfig CpuTaskScheduler::WorkerConfig(const u32 workerCount)noexcept{
@@ -100,17 +93,8 @@ usize CpuTaskScheduler::QueueIndex(const CpuTaskCost::Enum cost, const CpuTaskPr
     return static_cast<usize>(priority) * s_CostSlotCount + slot;
 }
 
-
-CpuTaskScheduler::CpuTaskScheduler(const u32 workerCount)
-    : CpuTaskScheduler(WorkerConfig(workerCount))
-{}
-
 CpuTaskScheduler::CpuTaskScheduler(const SharedSchedulerTag)
     : CpuTaskScheduler(CpuTaskSchedulerConfig{}, ProcessMainThreadIdentity())
-{}
-
-CpuTaskScheduler::CpuTaskScheduler(const CpuTaskSchedulerConfig& config)
-    : CpuTaskScheduler(config, CurrentThreadIdentity())
 {}
 
 CpuTaskScheduler::CpuTaskScheduler(const CpuTaskSchedulerConfig& config, const u64 mainThreadIdentity)
@@ -171,12 +155,20 @@ CpuTaskScheduler::CpuTaskScheduler(const CpuTaskSchedulerConfig& config, const u
     }
 }
 
-void CpuTaskScheduler::detachLifetimeAnchor()noexcept{
-    if(m_lifetimeAnchor.m_anchor){
-        NothrowScopedLock lock(m_lifetimeAnchor.m_anchor->mutex);
-        m_lifetimeAnchor.m_anchor->scheduler = nullptr;
-    }
+CpuTaskScheduler& SharedCpuTaskScheduler(){
+    static CpuTaskScheduler s_Shared(CpuTaskScheduler::SharedSchedulerTag{});
+    return s_Shared;
 }
+
+const u64 CpuTaskScheduler::s_ProcessMainThreadIdentity = CpuTaskScheduler::ProcessMainThreadIdentity();
+
+CpuTaskScheduler::CpuTaskScheduler(const u32 workerCount)
+    : CpuTaskScheduler(WorkerConfig(workerCount))
+{}
+
+CpuTaskScheduler::CpuTaskScheduler(const CpuTaskSchedulerConfig& config)
+    : CpuTaskScheduler(config, CurrentThreadIdentity())
+{}
 
 CpuTaskScheduler::~CpuTaskScheduler()noexcept(false){
     ScopeExit detachAnchor([this]()noexcept{ detachLifetimeAnchor(); });
@@ -188,101 +180,6 @@ CpuTaskScheduler::~CpuTaskScheduler()noexcept(false){
 
     wait();
     drainOnFailure.release();
-}
-
-
-void CpuTaskScheduler::pumpMainThread(){
-    if(!isMainThread())
-        throw RuntimeException("CPU main-thread tasks require the scheduler owner thread");
-    if(m_outstandingAtomic.load(MemoryOrder::acquire) == 0u)
-        return;
-    const b8 executing = isExecuting();
-    const ClaimPipeline pipeline{
-        .preferredScope = nullptr,
-        .stopOnCompleteHandle = nullptr,
-        .stopOnCompleteScope = nullptr,
-        .stopWhenNoOutstanding = false,
-        .mainThread = true,
-        .executing = executing,
-        .cooperative = false,
-        .allowPark = false,
-    };
-    ClaimedExecution claims[2];
-    u32 active = 0u;
-    {
-        ScopedLock lock(m_mutex);
-        if(!claimNextLocked(CpuAffinity::Any, true, executing, false, nullptr, 0u, claims[active]))
-            claims[active].resetFast();
-    }
-    while(claims[active].hasWork()){
-        const u32 next = active ^ 1u;
-        claims[next].resetFast();
-        executeClaimed(claims[active], 0u, CpuAffinity::Any, &claims[next], &pipeline);
-        claims[active].resetFast();
-        active = next;
-    }
-}
-
-b8 CpuTaskScheduler::isComplete(const TaskHandle handle)const{
-    if(!handle.valid())
-        return true;
-    if(handle.domainIdentity != m_domainIdentity)
-        throw RuntimeException("CPU task query belongs to another scheduler");
-    NothrowScopedLock lock(m_mutex);
-    return !resolveLocked(handle);
-}
-
-CpuTaskStatus::Enum CpuTaskScheduler::queryStatus(const TaskHandle handle)const noexcept{
-    if(!handle.valid() || handle.domainIdentity != m_domainIdentity)
-        return CpuTaskStatus::Invalid;
-    NothrowScopedLock lock(m_mutex);
-    if(const TaskMeta* const meta = resolveLocked(handle))
-        return (meta->canceled || isScopeCanceledLocked(meta->scope)) ? CpuTaskStatus::Canceled : CpuTaskStatus::Pending;
-    return wasCanceledLocked(handle) ? CpuTaskStatus::Canceled : CpuTaskStatus::Completed;
-}
-
-CpuTaskSchedulerStatistics CpuTaskScheduler::statistics()const noexcept{
-    NothrowScopedLock lock(m_mutex);
-    CpuTaskSchedulerStatistics result = m_statistics;
-    result.completedTasks += m_fastRangeCompleted.load(MemoryOrder::relaxed);
-    result.outstandingTasks = m_outstanding + m_activeFastRanges.load(MemoryOrder::relaxed);
-    result.profileEnabled = m_profileEnabled.load(MemoryOrder::relaxed);
-    result.profilePendingEvents = m_profileBuffer.pending();
-    result.profileRecordedEvents = m_profileBuffer.recorded();
-    result.profileDroppedEvents = m_profileBuffer.dropped();
-    return result;
-}
-
-
-Expected<CpuTaskScheduler::TaskReservation, CpuTaskAdmissionError::Enum> CpuTaskScheduler::reserveTaskLocked(){
-    u32 index = m_freeNode;
-    if(index == TaskHandle::s_InvalidIndex){
-        if(m_slabs.nodeCount >= TaskHandle::s_InvalidIndex)
-            return MakeUnexpected(CpuTaskAdmissionError::CapacityExhausted);
-        index = static_cast<u32>(m_slabs.nodeCount);
-        const usize slabIndex = static_cast<usize>(index) >> s_SlabShift;
-        if(slabIndex >= m_slabs.slabs.size()){
-            TaskSlab* const newSlab = NewArenaObject<TaskSlab>(m_arena, m_arena);
-            if(!newSlab)
-                return MakeUnexpected(CpuTaskAdmissionError::CapacityExhausted);
-            ScopeExit destroyNewSlab([this, newSlab]()noexcept{
-                DestroyArenaObjectNoexcept(m_arena, newSlab);
-            });
-            m_slabs.slabs.push_back(MakeNotNull(newSlab));
-            destroyNewSlab.release();
-        }
-        if(m_profileEnabled.load(MemoryOrder::relaxed))
-            m_readyProfiles.resize(m_slabs.nodeCount + 1u);
-        ++m_slabs.nodeCount;
-    }
-    else
-        m_freeNode = m_slabs.meta(index).next;
-    TaskMeta& meta = m_slabs.meta(index);
-    meta.state = TaskState::Preparing;
-    meta.next = TaskHandle::s_InvalidIndex;
-    meta.hasHandleWaiter = false;
-    meta.hasDependents = false;
-    return TaskReservation{ TaskHandle{ m_domainIdentity, index, meta.generation }, meta, m_slabs.payload(index) };
 }
 
 Expected<CpuTaskScheduler::TaskHandle, CpuTaskAdmissionError::Enum> CpuTaskScheduler::createExternalTask(CpuTaskScope* const scope){
@@ -375,47 +272,97 @@ b8 CpuTaskScheduler::completeExternalTask(const TaskHandle handle, const b8 canc
     return true;
 }
 
-void CpuTaskScheduler::cancelExternalTasksLocked(const CpuTaskScope* const scopeFilter, b8& outMadeReady, b8& outScopeCompleted, b8& outHandleWaited)noexcept{
-    const auto matchesScope = [scopeFilter](const CpuTaskScope* scope)noexcept -> b8 {
-        if(!scopeFilter)
-            return true;
-        while(scope){
-            if(scope == scopeFilter)
-                return true;
-            scope = scope->m_parentScope;
-        }
-        return false;
+void CpuTaskScheduler::pumpMainThread(){
+    if(!isMainThread())
+        throw RuntimeException("CPU main-thread tasks require the scheduler owner thread");
+    if(m_outstandingAtomic.load(MemoryOrder::acquire) == 0u)
+        return;
+    const b8 executing = isExecuting();
+    const ClaimPipeline pipeline{
+        .preferredScope = nullptr,
+        .stopOnCompleteHandle = nullptr,
+        .stopOnCompleteScope = nullptr,
+        .stopWhenNoOutstanding = false,
+        .mainThread = true,
+        .executing = executing,
+        .cooperative = false,
+        .allowPark = false,
     };
-
-    for(usize idx = m_externalTasks.size(); idx > 0u; --idx){
-        const TaskHandle handle = m_externalTasks[idx - 1u];
-        TaskMeta* const meta = resolveLocked(handle);
-        if(!meta || meta->state != TaskState::External){
-            m_externalTasks[idx - 1u] = m_externalTasks.back();
-            m_externalTasks.pop_back();
-            continue;
-        }
-        if(!matchesScope(meta->scope))
-            continue;
-
-        m_externalTasks[idx - 1u] = m_externalTasks.back();
-        m_externalTasks.pop_back();
-
-        meta->canceled = true;
-        meta->state = TaskState::Retiring;
-
-        TaskHandle parentHandle;
-        TaskMeta* parentToRetire = nullptr;
-        TaskPayload* parentPayload = nullptr;
-        b8 madeReady = false;
-        b8 scopeCompleted = false;
-        b8 handleWaited = false;
-        retireNodeLocked(handle, *meta, parentHandle, parentToRetire, parentPayload, madeReady, scopeCompleted, handleWaited);
-        FOUNDATION_ASSERT(!parentToRetire);
-        outMadeReady = outMadeReady || madeReady;
-        outScopeCompleted = outScopeCompleted || scopeCompleted;
-        outHandleWaited = outHandleWaited || handleWaited;
+    ClaimedExecution claims[2];
+    u32 active = 0u;
+    {
+        ScopedLock lock(m_mutex);
+        if(!claimNextLocked(CpuAffinity::Any, true, executing, false, nullptr, 0u, claims[active]))
+            claims[active].resetFast();
     }
+    while(claims[active].hasWork()){
+        const u32 next = active ^ 1u;
+        claims[next].resetFast();
+        executeClaimed(claims[active], 0u, CpuAffinity::Any, &claims[next], &pipeline);
+        claims[active].resetFast();
+        active = next;
+    }
+}
+
+b8 CpuTaskScheduler::isComplete(const TaskHandle handle)const{
+    if(!handle.valid())
+        return true;
+    if(handle.domainIdentity != m_domainIdentity)
+        throw RuntimeException("CPU task query belongs to another scheduler");
+    NothrowScopedLock lock(m_mutex);
+    return !resolveLocked(handle);
+}
+
+CpuTaskStatus::Enum CpuTaskScheduler::queryStatus(const TaskHandle handle)const noexcept{
+    if(!handle.valid() || handle.domainIdentity != m_domainIdentity)
+        return CpuTaskStatus::Invalid;
+    NothrowScopedLock lock(m_mutex);
+    if(const TaskMeta* const meta = resolveLocked(handle))
+        return (meta->canceled || isScopeCanceledLocked(meta->scope)) ? CpuTaskStatus::Canceled : CpuTaskStatus::Pending;
+    return wasCanceledLocked(handle) ? CpuTaskStatus::Canceled : CpuTaskStatus::Completed;
+}
+
+CpuTaskSchedulerStatistics CpuTaskScheduler::statistics()const noexcept{
+    NothrowScopedLock lock(m_mutex);
+    CpuTaskSchedulerStatistics result = m_statistics;
+    result.completedTasks += m_fastRangeCompleted.load(MemoryOrder::relaxed);
+    result.outstandingTasks = m_outstanding + m_activeFastRanges.load(MemoryOrder::relaxed);
+    result.profileEnabled = m_profileEnabled.load(MemoryOrder::relaxed);
+    result.profilePendingEvents = m_profileBuffer.pending();
+    result.profileRecordedEvents = m_profileBuffer.recorded();
+    result.profileDroppedEvents = m_profileBuffer.dropped();
+    return result;
+}
+
+Expected<CpuTaskScheduler::TaskReservation, CpuTaskAdmissionError::Enum> CpuTaskScheduler::reserveTaskLocked(){
+    u32 index = m_freeNode;
+    if(index == TaskHandle::s_InvalidIndex){
+        if(m_slabs.nodeCount >= TaskHandle::s_InvalidIndex)
+            return MakeUnexpected(CpuTaskAdmissionError::CapacityExhausted);
+        index = static_cast<u32>(m_slabs.nodeCount);
+        const usize slabIndex = static_cast<usize>(index) >> s_SlabShift;
+        if(slabIndex >= m_slabs.slabs.size()){
+            TaskSlab* const newSlab = NewArenaObject<TaskSlab>(m_arena, m_arena);
+            if(!newSlab)
+                return MakeUnexpected(CpuTaskAdmissionError::CapacityExhausted);
+            ScopeExit destroyNewSlab([this, newSlab]()noexcept{
+                DestroyArenaObjectNoexcept(m_arena, newSlab);
+            });
+            m_slabs.slabs.push_back(MakeNotNull(newSlab));
+            destroyNewSlab.release();
+        }
+        if(m_profileEnabled.load(MemoryOrder::relaxed))
+            m_readyProfiles.resize(m_slabs.nodeCount + 1u);
+        ++m_slabs.nodeCount;
+    }
+    else
+        m_freeNode = m_slabs.meta(index).next;
+    TaskMeta& meta = m_slabs.meta(index);
+    meta.state = TaskState::Preparing;
+    meta.next = TaskHandle::s_InvalidIndex;
+    meta.hasHandleWaiter = false;
+    meta.hasDependents = false;
+    return TaskReservation{ TaskHandle{ m_domainIdentity, index, meta.generation }, meta, m_slabs.payload(index) };
 }
 
 Expected<CpuTaskScheduler::TaskHandle, CpuTaskAdmissionError::Enum> CpuTaskScheduler::submitTask(TaskFunction&& function, CpuTaskScope* scope, const CpuTaskOptions options, const TaskHandle* const dependencies, const usize dependencyCount, const b8 detached){
@@ -705,6 +652,20 @@ b8 CpuTaskScheduler::isScopeCanceledLocked(const CpuTaskScope* scope)const noexc
     return false;
 }
 
+CpuTaskScope* CpuTaskScheduler::resolveLazyChildScopeLocked(CpuTaskScope* scope, Execution* const activeExec, const b8 inScheduler)noexcept{
+    if(!scope && inScheduler && !activeExec->task.valid() && activeExec->rangeGroup && activeExec->rangeGroup->fastUnscoped){
+        ParallelRangeGroup& activeRange = *activeExec->rangeGroup;
+        if(!activeRange.lazyChildScope){
+            CpuTaskScope* const constructed = ::new(activeRange.lazyChildScopeStorage) CpuTaskScope(*this, {});
+            constructed->m_allowCallerWork = true;
+            activeRange.lazyChildScope = constructed;
+            activeRange.hasChildScope.store(true, MemoryOrder::release);
+        }
+        return activeRange.lazyChildScope;
+    }
+    return scope;
+}
+
 void CpuTaskScheduler::enqueueLocked(const u32 index, TaskMeta& meta)noexcept{
     const usize queueIndex = QueueIndex(meta.cost, meta.priority, meta.target);
     ReadyQueue& queue = m_ready[queueIndex];
@@ -732,20 +693,6 @@ u16 CpuTaskScheduler::eligibleQueueMaskLocked(const CpuAffinity::Enum affinity, 
             costMask |= static_cast<u16>(1u << CpuTaskCost::Light);
     }
     return static_cast<u16>(costMask | (costMask << s_CostSlotCount) | (costMask << (2u * s_CostSlotCount)));
-}
-
-CpuTaskScope* CpuTaskScheduler::resolveLazyChildScopeLocked(CpuTaskScope* scope, Execution* const activeExec, const b8 inScheduler)noexcept{
-    if(!scope && inScheduler && !activeExec->task.valid() && activeExec->rangeGroup && activeExec->rangeGroup->fastUnscoped){
-        ParallelRangeGroup& activeRange = *activeExec->rangeGroup;
-        if(!activeRange.lazyChildScope){
-            CpuTaskScope* const constructed = ::new(activeRange.lazyChildScopeStorage) CpuTaskScope(*this, {});
-            constructed->m_allowCallerWork = true;
-            activeRange.lazyChildScope = constructed;
-            activeRange.hasChildScope.store(true, MemoryOrder::release);
-        }
-        return activeRange.lazyChildScope;
-    }
-    return scope;
 }
 
 void CpuTaskScheduler::activateDequeuedReadyNodeLocked(ReadyQueue& queue, const usize queueIndex, TaskMeta& meta, TaskMeta*& outMeta)noexcept{
@@ -837,47 +784,6 @@ u32 CpuTaskScheduler::claimTaskLocked(const u16 candidateMask, const CpuAffinity
     return TaskHandle::s_InvalidIndex;
 }
 
-void CpuTaskScheduler::unlinkRangeGroupLocked(ParallelRangeGroup& group)noexcept{
-    if(!group.linked.load(MemoryOrder::relaxed))
-        return;
-    ParallelRangeGroup** cursor = &m_activeRangeHead;
-    while(*cursor){
-        if(*cursor == &group){
-            *cursor = group.next;
-            group.next = nullptr;
-            group.linked.store(false, MemoryOrder::release);
-            return;
-        }
-        cursor = &((*cursor)->next);
-    }
-    group.next = nullptr;
-    group.linked.store(false, MemoryOrder::release);
-}
-
-void CpuTaskScheduler::waitRangeHelpers(ParallelRangeGroup& group)noexcept{
-    u32 state = group.activeHelpers.load(MemoryOrder::acquire);
-    while((state & s_RangeHelperCountMask) != 0u){
-        for(u32 spin = 0u; spin < s_JoinSpinIterations; ++spin){
-            state = group.activeHelpers.load(MemoryOrder::acquire);
-            if((state & s_RangeHelperCountMask) == 0u)
-                return;
-            MachinePause(1);
-        }
-        const u32 epoch = m_rangeHelperEpoch.load(MemoryOrder::acquire);
-        state = group.activeHelpers.load(MemoryOrder::acquire);
-        while((state & s_RangeHelperCountMask) != 0u && (state & s_RangeWaiterParkedBit) == 0u){
-            if(group.activeHelpers.compare_exchange_weak(state, state | s_RangeWaiterParkedBit, MemoryOrder::acq_rel, MemoryOrder::acquire)){
-                state |= s_RangeWaiterParkedBit;
-                break;
-            }
-        }
-        if((state & s_RangeHelperCountMask) == 0u)
-            return;
-        m_rangeHelperEpoch.wait(epoch, MemoryOrder::acquire);
-        state = group.activeHelpers.load(MemoryOrder::acquire);
-    }
-}
-
 CpuTaskScheduler::ParallelRangeGroup* CpuTaskScheduler::claimRangeLocked(const u16 eligibleMask, ScopeWait* const preferredScope)noexcept{
     ParallelRangeGroup** cursor = &m_activeRangeHead;
     while(*cursor){
@@ -943,6 +849,14 @@ b8 CpuTaskScheduler::claimNextLocked(const CpuAffinity::Enum affinity, const b8 
         }
     }
     return false;
+}
+
+void CpuTaskScheduler::ensureSearchBuffersLocked(){
+    const usize nodeCount = m_slabs.nodeCount;
+    if(m_searchVisits.size() < nodeCount)
+        m_searchVisits.resize(nodeCount, 0u);
+    if(m_scopeContributionVisits.size() < nodeCount)
+        m_scopeContributionVisits.resize(nodeCount, 0u);
 }
 
 void CpuTaskScheduler::addActiveDepthLocked(const usize workerIndex, const CpuAffinity::Enum affinity, b8& outReachedSaturation)noexcept{
@@ -1258,6 +1172,90 @@ void CpuTaskScheduler::retire(TaskHandle handle, TaskMeta& first, TaskPayload& f
     }
 }
 
+void CpuTaskScheduler::cancelExternalTasksLocked(const CpuTaskScope* const scopeFilter, b8& outMadeReady, b8& outScopeCompleted, b8& outHandleWaited)noexcept{
+    const auto matchesScope = [scopeFilter](const CpuTaskScope* scope)noexcept -> b8 {
+        if(!scopeFilter)
+            return true;
+        while(scope){
+            if(scope == scopeFilter)
+                return true;
+            scope = scope->m_parentScope;
+        }
+        return false;
+    };
+
+    for(usize idx = m_externalTasks.size(); idx > 0u; --idx){
+        const TaskHandle handle = m_externalTasks[idx - 1u];
+        TaskMeta* const meta = resolveLocked(handle);
+        if(!meta || meta->state != TaskState::External){
+            m_externalTasks[idx - 1u] = m_externalTasks.back();
+            m_externalTasks.pop_back();
+            continue;
+        }
+        if(!matchesScope(meta->scope))
+            continue;
+
+        m_externalTasks[idx - 1u] = m_externalTasks.back();
+        m_externalTasks.pop_back();
+
+        meta->canceled = true;
+        meta->state = TaskState::Retiring;
+
+        TaskHandle parentHandle;
+        TaskMeta* parentToRetire = nullptr;
+        TaskPayload* parentPayload = nullptr;
+        b8 madeReady = false;
+        b8 scopeCompleted = false;
+        b8 handleWaited = false;
+        retireNodeLocked(handle, *meta, parentHandle, parentToRetire, parentPayload, madeReady, scopeCompleted, handleWaited);
+        FOUNDATION_ASSERT(!parentToRetire);
+        outMadeReady = outMadeReady || madeReady;
+        outScopeCompleted = outScopeCompleted || scopeCompleted;
+        outHandleWaited = outHandleWaited || handleWaited;
+    }
+}
+
+void CpuTaskScheduler::unlinkRangeGroupLocked(ParallelRangeGroup& group)noexcept{
+    if(!group.linked.load(MemoryOrder::relaxed))
+        return;
+    ParallelRangeGroup** cursor = &m_activeRangeHead;
+    while(*cursor){
+        if(*cursor == &group){
+            *cursor = group.next;
+            group.next = nullptr;
+            group.linked.store(false, MemoryOrder::release);
+            return;
+        }
+        cursor = &((*cursor)->next);
+    }
+    group.next = nullptr;
+    group.linked.store(false, MemoryOrder::release);
+}
+
+void CpuTaskScheduler::waitRangeHelpers(ParallelRangeGroup& group)noexcept{
+    u32 state = group.activeHelpers.load(MemoryOrder::acquire);
+    while((state & s_RangeHelperCountMask) != 0u){
+        for(u32 spin = 0u; spin < s_JoinSpinIterations; ++spin){
+            state = group.activeHelpers.load(MemoryOrder::acquire);
+            if((state & s_RangeHelperCountMask) == 0u)
+                return;
+            MachinePause(1);
+        }
+        const u32 epoch = m_rangeHelperEpoch.load(MemoryOrder::acquire);
+        state = group.activeHelpers.load(MemoryOrder::acquire);
+        while((state & s_RangeHelperCountMask) != 0u && (state & s_RangeWaiterParkedBit) == 0u){
+            if(group.activeHelpers.compare_exchange_weak(state, state | s_RangeWaiterParkedBit, MemoryOrder::acq_rel, MemoryOrder::acquire)){
+                state |= s_RangeWaiterParkedBit;
+                break;
+            }
+        }
+        if((state & s_RangeHelperCountMask) == 0u)
+            return;
+        m_rangeHelperEpoch.wait(epoch, MemoryOrder::acquire);
+        state = group.activeHelpers.load(MemoryOrder::acquire);
+    }
+}
+
 void CpuTaskScheduler::waitWorkerSlot(const usize slotIndex)noexcept{
     Atomic<u32>& slotState = m_slots[slotIndex].state;
     if(slotState.load(MemoryOrder::acquire) == s_WorkerSpinning){
@@ -1375,14 +1373,6 @@ void CpuTaskScheduler::workerLoop(const StopToken& stop, const usize workerIndex
     }
 }
 
-void CpuTaskScheduler::ensureSearchBuffersLocked(){
-    const usize nodeCount = m_slabs.nodeCount;
-    if(m_searchVisits.size() < nodeCount)
-        m_searchVisits.resize(nodeCount, 0u);
-    if(m_scopeContributionVisits.size() < nodeCount)
-        m_scopeContributionVisits.resize(nodeCount, 0u);
-}
-
 void CpuTaskScheduler::beginLockedSearch(){
     ensureSearchBuffersLocked();
     if(++m_searchGeneration == 0u){
@@ -1391,6 +1381,13 @@ void CpuTaskScheduler::beginLockedSearch(){
         ++m_searchGeneration;
     }
     m_searchStack.clear();
+}
+
+void CpuTaskScheduler::detachLifetimeAnchor()noexcept{
+    if(m_lifetimeAnchor.m_anchor){
+        NothrowScopedLock lock(m_lifetimeAnchor.m_anchor->mutex);
+        m_lifetimeAnchor.m_anchor->scheduler = nullptr;
+    }
 }
 
 

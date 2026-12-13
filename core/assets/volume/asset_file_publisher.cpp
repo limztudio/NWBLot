@@ -38,8 +38,7 @@ inline constexpr StringView s_WarningEventName = "warning";
 
 [[nodiscard]] b8 IsTransientWindowsRenameError(const ErrorCode& error)noexcept{
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
-    return error.category() == SystemCategory()
-        && (error.value() == ERROR_SHARING_VIOLATION || error.value() == ERROR_LOCK_VIOLATION);
+    return error.category() == SystemCategory() && (error.value() == ERROR_SHARING_VIOLATION || error.value() == ERROR_LOCK_VIOLATION);
 #else
     (void)error;
     return false;

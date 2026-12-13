@@ -110,13 +110,15 @@ public:
         return "::GpuCpuTexture2D<";
     }
     [[nodiscard]] static constexpr b8 IsReadOnlyGpuTextureKind(const GpuHandleKind::Enum hk)noexcept{
-        return hk == GpuHandleKind::Texture1D
+        return
+            hk == GpuHandleKind::Texture1D
             || hk == GpuHandleKind::Texture2D
             || hk == GpuHandleKind::Texture3D
             || hk == GpuHandleKind::Texture2DArray
             || hk == GpuHandleKind::Texture2DMS
             || hk == GpuHandleKind::TextureCube
-            || hk == GpuHandleKind::TextureCubeArray;
+            || hk == GpuHandleKind::TextureCubeArray
+        ;
     }
     [[nodiscard]] static constexpr MStringView CpuBindlessTextureResolverName(const GpuHandleKind::Enum hk)noexcept{
         if(hk == GpuHandleKind::Texture1D || hk == GpuHandleKind::RWTexture1D)

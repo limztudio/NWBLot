@@ -144,47 +144,6 @@ GraphicsRuntime::~GraphicsRuntime()noexcept(false){
     detachOnFailure.release();
 }
 
-b8 GraphicsRuntime::initializeBackendInstanceAndDevice(){
-    m_adhdDispatchProfile = {};
-    if(!m_instanceCreated){
-        if(!m_backend->createInstance())
-            return false;
-        m_instanceCreated = true;
-    }
-
-    if(!m_backend->createDevice())
-        return false;
-    NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("GraphicsRuntime: created device '{}'"), m_backend->getRendererString());
-    if(!m_gpuTasks.attachDevice(getDevice())){
-        requestDeviceRecreation();
-        return false;
-    }
-
-    const auto profile = ReadEnvironmentVariable(m_allocator.getObjectArena(), "NWB_ADHD_DISPATCH_PROFILE");
-    if(profile && *profile && !(**profile).empty()){
-        if(const auto adapter = getSelectedAdapterInfo(); adapter && adapter->hasUUID)
-            m_adhdDispatchProfile = ::AdhdDispatchProfile::Parse(**profile, adapter->uuid, adapter->driverVersion);
-    }
-
-    m_deviceRecreationRequested = false;
-    m_previousFrameTimestamp = TimerNow();
-    return true;
-}
-
-b8 GraphicsRuntime::initHeadless(){
-    if(!registerCpuTimingScopes())
-        return false;
-
-    m_lastPresentationReceipt.reset();
-    m_acquiredPresentationFrame = {};
-    m_deviceCreationParams.headlessDevice = true;
-    m_hasPresentedFrame = false;
-    m_windowVisible = false;
-    m_windowIsInFocus = false;
-
-    return initializeBackendInstanceAndDevice();
-}
-
 b8 GraphicsRuntime::init(const Common::FrameData& data){
     if(!registerCpuTimingScopes())
         return false;
@@ -217,6 +176,20 @@ b8 GraphicsRuntime::init(const Common::FrameData& data){
 
     NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("GraphicsRuntime: window device and swap chain created ({}x{})"), data.width(), data.height());
     return true;
+}
+
+b8 GraphicsRuntime::initHeadless(){
+    if(!registerCpuTimingScopes())
+        return false;
+
+    m_lastPresentationReceipt.reset();
+    m_acquiredPresentationFrame = {};
+    m_deviceCreationParams.headlessDevice = true;
+    m_hasPresentedFrame = false;
+    m_windowVisible = false;
+    m_windowIsInFocus = false;
+
+    return initializeBackendInstanceAndDevice();
 }
 
 void GraphicsRuntime::requestDeviceRecreation()const{
@@ -415,18 +388,6 @@ void GraphicsRuntime::notifyPointerScaleChanged()const{
     m_pointerScaleChangedCallback(m_pointerScaleChangedUserData, m_dpiScaleFactorX, m_dpiScaleFactorY);
 }
 
-#if !defined(NWB_FINAL)
-u64 GraphicsRuntime::registerShaderInvalidationListenerImpl(ShaderInvalidationListener&& listener){
-    FutexGuard guard(m_shaderInvalidationMutex);
-    const u64 id = m_nextShaderInvalidationListenerId++;
-    ShaderInvalidationListenerEntry entry;
-    entry.id = id;
-    entry.primary = Move(listener);
-    m_shaderInvalidationListeners.push_back(Move(entry));
-    return id;
-}
-#endif
-
 void GraphicsRuntime::unregisterShaderInvalidationListener(const u64 listenerId)noexcept{
 #if !defined(NWB_FINAL)
     if(listenerId == 0u)
@@ -467,6 +428,45 @@ u32 GraphicsRuntime::notifyShaderInvalidated(const Name shaderAssetId){
     (void)shaderAssetId;
     return 0u;
 #endif
+}
+
+#if !defined(NWB_FINAL)
+u64 GraphicsRuntime::registerShaderInvalidationListenerImpl(ShaderInvalidationListener&& listener){
+    FutexGuard guard(m_shaderInvalidationMutex);
+    const u64 id = m_nextShaderInvalidationListenerId++;
+    ShaderInvalidationListenerEntry entry;
+    entry.id = id;
+    entry.primary = Move(listener);
+    m_shaderInvalidationListeners.push_back(Move(entry));
+    return id;
+}
+#endif
+
+b8 GraphicsRuntime::initializeBackendInstanceAndDevice(){
+    m_adhdDispatchProfile = {};
+    if(!m_instanceCreated){
+        if(!m_backend->createInstance())
+            return false;
+        m_instanceCreated = true;
+    }
+
+    if(!m_backend->createDevice())
+        return false;
+    NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("GraphicsRuntime: created device '{}'"), m_backend->getRendererString());
+    if(!m_gpuTasks.attachDevice(getDevice())){
+        requestDeviceRecreation();
+        return false;
+    }
+
+    const auto profile = ReadEnvironmentVariable(m_allocator.getObjectArena(), "NWB_ADHD_DISPATCH_PROFILE");
+    if(profile && *profile && !(**profile).empty()){
+        if(const auto adapter = getSelectedAdapterInfo(); adapter && adapter->hasUUID)
+            m_adhdDispatchProfile = ::AdhdDispatchProfile::Parse(**profile, adapter->uuid, adapter->driverVersion);
+    }
+
+    m_deviceRecreationRequested = false;
+    m_previousFrameTimestamp = TimerNow();
+    return true;
 }
 
 

@@ -62,16 +62,6 @@ MString DeriveGeneratedOutputName(const MStringView virtualFilePath, const MStri
     return out;
 }
 
-void LineDirectiveTracker::advancePhysicalLineCounter(const MString& out)const noexcept{
-    const MChar* const data = out.data();
-    const usize size = out.size();
-    for(usize i = m_countedOffset; i < size; ++i){
-        if(data[i] == '\n')
-            ++m_physicalLine;
-    }
-    m_countedOffset = size;
-}
-
 void LineDirectiveTracker::emitLine(MString& out, const SourceSpan span)const{
     if(!m_unit || span.line == 0u)
         return;
@@ -107,6 +97,16 @@ void LineDirectiveTracker::resetToGenerated(MString& out)const{
     m_lastLine = 0u;
     m_inGeneratedCode = true;
     advancePhysicalLineCounter(out);
+}
+
+void LineDirectiveTracker::advancePhysicalLineCounter(const MString& out)const noexcept{
+    const MChar* const data = out.data();
+    const usize size = out.size();
+    for(usize i = m_countedOffset; i < size; ++i){
+        if(data[i] == '\n')
+            ++m_physicalLine;
+    }
+    m_countedOffset = size;
 }
 
 void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena, PartitionedUnitDecls& out){

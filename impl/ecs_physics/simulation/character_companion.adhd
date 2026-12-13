@@ -173,8 +173,7 @@ b8 CharacterController::isProxyClearAt(in PhysicsWorld world, in ShapeProxyView 
                 }
             }
             return true;
-        }
-    );
+        });
     return clear;
 }
 

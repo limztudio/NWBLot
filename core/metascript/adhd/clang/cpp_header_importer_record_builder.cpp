@@ -372,7 +372,8 @@ void ImporterContext::inspectBaseAndSpecialMembers(CXCursor classCursor, ClassTr
 
         if(ck == CXCursor_Destructor && ::clang_CXXMethod_isDeleted(child) == 0u)
             traits.hasExplicitDestructor = true;
-        (void)InspectRecordCommonSpecialMemberChild(child, isBasePass, accessible, true, traits);
+        if(!InspectRecordCommonSpecialMemberChild(child, isBasePass, accessible, true, traits))
+            continue;
     }
 
     FinalizeRecordSpecialMemberTraits(traits);

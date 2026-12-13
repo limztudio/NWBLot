@@ -1675,8 +1675,7 @@ void SplitPartitionVoxelIslands(
             if(compCountsRef[a] != compCountsRef[b])
                 return compCountsRef[a] > compCountsRef[b];
             return a < b;
-        }
-    );
+        });
     usize keptCount = 0u;
     for(usize oi = 0u; oi < compCount; ++oi){
         const usize ci = scratch.islandCompOrder[oi];

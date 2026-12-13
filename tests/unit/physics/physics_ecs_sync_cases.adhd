@@ -503,8 +503,7 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
                 if(h.hit)
                     ++rayCollectCount;
                 return h.fraction;
-            }
-        );
+            });
         EXPECT_GE(rayCollectCount, 1u);
 
         u32 shapeCollectCount = 0u;
@@ -518,8 +517,7 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
                 if(h.hit)
                     ++shapeCollectCount;
                 return h.fraction;
-            }
-        );
+            });
         EXPECT_GE(shapeCollectCount, 1u);
 
         u32 ovCollectCount = 0u;
@@ -532,8 +530,7 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
             lambda[mut ovCollectCount](in ShapeOverlapHit h) -> b8{
                 ++ovCollectCount;
                 return true;
-            }
-        );
+            });
         EXPECT_GE(ovCollectCount, 1u);
 
         Vector<EntityID> igEnts;

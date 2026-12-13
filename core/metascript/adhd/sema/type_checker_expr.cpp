@@ -821,10 +821,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 const auto hasKnownFixedLayout = [&](const MStringView baseName)noexcept -> b8{
                     if(baseName.empty() || FindTemplateParam(ownerClass, &method, baseName))
                         return false;
-                    return BuiltinTypeSemantics::IsScalarType(baseName)
-                        || SymbolTable::IsSimdType(baseName)
-                        || SymbolTable::IsUnalignedVectorType(baseName)
-                        || m_symbols.isEnumType(baseName);
+                    return BuiltinTypeSemantics::IsScalarType(baseName) || SymbolTable::IsSimdType(baseName) || SymbolTable::IsUnalignedVectorType(baseName) || m_symbols.isEnumType(baseName);
                 };
                 if(m_symbols.resolveRefMode(expr.targetType) == ParamPassingMode::None && hasKnownFixedLayout(dstType) && hasKnownFixedLayout(srcType)){
                     TypeRef srcTypeRef(m_arena);

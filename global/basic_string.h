@@ -496,7 +496,8 @@ struct formatter<ConvertStringArg<In>, CharT>{
     template<typename FormatContext>
     auto format(const ConvertStringArg<In>& arg, FormatContext& ctx)const noexcept([]()consteval noexcept{
         using Output = Decay_T<decltype(DeclVal<FormatContext&>().out())>;
-        return noexcept(DeclVal<void(*)(Output)noexcept>()(DeclVal<FormatContext&>().out()))
+        return
+            noexcept(DeclVal<void(*)(Output)noexcept>()(DeclVal<FormatContext&>().out()))
             && noexcept(WriteConvertedText<CharT>(DeclVal<Output&>(), DeclVal<const In&>()))
             && IsNothrowMoveConstructible_V<Output> && IsNothrowDestructible_V<Output>
         ;

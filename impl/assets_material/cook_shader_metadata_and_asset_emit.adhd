@@ -63,8 +63,7 @@ Expected<b8> ParseMaterialBoolProperty(in Path nwbFilePath, in MetascriptValue a
                 isInteger = true;
                 integerValue = propertyValue.asInteger();
             }
-        }
-    );
+        });
     if(!found){
         error("Material meta '{}': '{}' is required and must be 0 or 1", PathToString(nwbFilePath), fieldName);
         return MakeUnexpected(Failure());
@@ -165,13 +164,11 @@ b8 ParseMaterialMetadataParametersInto(
                                 return false;
                             }
                             return true;
-                        }
-                    );
+                        });
                 }
             ))
                 ok = false;
-        }
-    );
+        });
     if(!found)
         return true;
     if(!isMap){

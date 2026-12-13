@@ -46,8 +46,6 @@ class CountingEditHost : IEditBoxHost{
 
 
 class UiPopupBuilderTests : WidgetFixture{
-
-
     public b8 finishPopup(){
         return this.m_builder.endPopup() && this.m_context.endRoot() && this.m_context.finishFrame();
     }
@@ -86,8 +84,6 @@ class PopupStack{
 
 
 class UiPopupContextTests : ContextTestFixture{
-
-
     public b8 begin(in u64 generation){
         return this.m_context.beginFrame(generation) && this.m_context.beginRoot(WidgetRoot(401u, 1u));
     }

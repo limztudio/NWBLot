@@ -346,7 +346,8 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
                     }
                     if(BuiltinTypeSemantics::IsGpuTextureGatherMethodName(recvMethod->methodName)){
                         const TypeRef* recvTypeRef = nullptr;
-                        (void)inferExprBaseType(ownerClass, method, *expr.lhs->lhs, scope, &recvTypeRef);
+                        if(inferExprBaseType(ownerClass, method, *expr.lhs->lhs, scope, &recvTypeRef).empty())
+                            return recvMethod->returnTypeName;
                         return __hidden_adhd_type_infer::ResolveGpuTextureGatherReturnTypeName(*recvMethod, recvTypeRef, m_symbols);
                     }
                     if(recvMethod->returnTypeName.empty() && !expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)

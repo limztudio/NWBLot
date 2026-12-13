@@ -501,8 +501,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     const auto graphicsPrefixGbufferTaskResult = gbufferPass.submitBatch(
         lambda[in gbufferShared](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext recordContext) -> b8{
             return gbufferShared.deref().record(cmdCtx.commandList());
-        }
-    );
+        });
     if(!graphicsPrefixGbufferTaskResult.has_value()){
         this.m_graphicsPrefixGbufferTask = GpuTaskId();
         warning("RendererSystem: could not declare opaque G-buffer task");

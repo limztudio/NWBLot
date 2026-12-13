@@ -523,7 +523,8 @@ void CollectEnclosingTemplateTypeParams(MetaArena& arena, CXCursor cursor, MVect
 }
 
 [[nodiscard]] b8 IsKnownViewTypeName(const MStringView name)noexcept{
-    return name == "BasicStringView"
+    return
+        name == "BasicStringView"
         || name == "AStringView"
         || name == "WStringView"
         || name == "TStringView"
@@ -531,7 +532,8 @@ void CollectEnclosingTemplateTypeParams(MetaArena& arena, CXCursor cursor, MVect
         || name == "Span"
         || name == "BinaryByteView"
         || name == "basic_string_view"
-        || name == "span";
+        || name == "span"
+    ;
 }
 
 [[nodiscard]] b8 IsKnownWrapperViewContainerName(const MStringView name)noexcept{
@@ -577,8 +579,6 @@ public:
         if(m_policy){
             ::clang_PrintingPolicy_setProperty(m_policy, CXPrintingPolicy_SuppressTagKeyword, 1u);
             ::clang_PrintingPolicy_setProperty(m_policy, CXPrintingPolicy_SuppressScope, 0u);
-            // Keep FullyQualifiedName disabled so TypePrinter emits the global-qualified
-            // NestedNameSpecifier produced by clang_getFullyQualifiedName(..., WithGlobalNsPrefix=1).
             ::clang_PrintingPolicy_setProperty(m_policy, CXPrintingPolicy_FullyQualifiedName, 0u);
         }
     }
@@ -1354,17 +1354,12 @@ void CollectSubtreeTemplateAndParamRefs(
 }
 
 [[nodiscard]] b8 IsKnownThreadSafeSyncName(const MStringView name)noexcept{
-    return name == "Futex"
-        || name == "Mutex"
-        || name == "SharedMutex"
-        || name == "SpinLock"
-        || name == "RWLock"
-        || name == "mutex"
-        || name == "shared_mutex";
+    return name == "Futex" || name == "Mutex" || name == "SharedMutex" || name == "SpinLock" || name == "RWLock" || name == "mutex" || name == "shared_mutex";
 }
 
 [[nodiscard]] b8 IsKnownThreadSafeTypeName(const MStringView name)noexcept{
-    return IsKnownThreadSafeSyncName(name)
+    return
+        IsKnownThreadSafeSyncName(name)
         || name == "Atomic"
         || name == "atomic"
         || name == "ParallelVector"
@@ -1377,11 +1372,13 @@ void CollectSubtreeTemplateAndParamRefs(
         || name == "concurrent_unordered_set"
         || name == "concurrent_unordered_map"
         || name == "concurrent_queue"
-        || name == "concurrent_bounded_queue";
+        || name == "concurrent_bounded_queue"
+    ;
 }
 
 [[nodiscard]] b8 IsKnownNonThreadSafeContainerName(const MStringView name)noexcept{
-    return name == "Vector"
+    return
+        name == "Vector"
         || name == "FixedVector"
         || name == "Deque"
         || name == "List"
@@ -1410,11 +1407,13 @@ void CollectSubtreeTemplateAndParamRefs(
         || name == "unordered_set"
         || name == "map"
         || name == "unordered_map"
-        || name == "basic_string";
+        || name == "basic_string"
+    ;
 }
 
 [[nodiscard]] b8 IsKnownOwningOrNonViewTypeName(const MStringView name)noexcept{
-    return IsKnownNonThreadSafeContainerName(name)
+    return
+        IsKnownNonThreadSafeContainerName(name)
         || IsKnownThreadSafeTypeName(name)
         || name == "ArenaBase"
         || name == "ArenaBaseT"
@@ -1438,7 +1437,8 @@ void CollectSubtreeTemplateAndParamRefs(
         || name == "function"
         || name == "string"
         || name == "unique_ptr"
-        || name == "shared_ptr";
+        || name == "shared_ptr"
+    ;
 }
 
 [[nodiscard]] CXCursor ResolveRecordDefinitionOrTemplate(const CXCursor recCursor)noexcept{
@@ -2109,7 +2109,8 @@ void InspectClassTemplateRecursive(
             continue;
 
         if(ck == CXCursor_CXXFinalAttr){
-            (void)InspectRecordCommonSpecialMemberChild(child, isBasePass, false, false, traits);
+            if(InspectRecordCommonSpecialMemberChild(child, isBasePass, false, false, traits))
+                continue;
             continue;
         }
 
@@ -2137,7 +2138,8 @@ void InspectClassTemplateRecursive(
         }
 
         if(ck == CXCursor_FieldDecl){
-            (void)InspectRecordCommonSpecialMemberChild(child, isBasePass, false, false, traits);
+            if(!InspectRecordCommonSpecialMemberChild(child, isBasePass, false, false, traits))
+                continue;
             if(!isBasePass){
                 const CXType ftype = ::clang_getCursorType(child);
                 if(ftype.kind == CXType_LValueReference || ftype.kind == CXType_RValueReference){
@@ -2197,12 +2199,14 @@ void InspectClassTemplateRecursive(
                 if(mname == "operator==")
                     traits.isEqualitySwitch = true;
             }
-            (void)InspectRecordCommonSpecialMemberChild(child, isBasePass, accessible, false, traits);
+            if(!InspectRecordCommonSpecialMemberChild(child, isBasePass, accessible, false, traits))
+                continue;
             continue;
         }
 
         if(ck == CXCursor_Destructor){
-            (void)InspectRecordCommonSpecialMemberChild(child, isBasePass, false, false, traits);
+            if(!InspectRecordCommonSpecialMemberChild(child, isBasePass, false, false, traits))
+                continue;
             EraseMatchingPureVirtualSlots(inheritedPureVirtuals, [](const PureVirtualSlot& slot)noexcept{
                 return slot.isDestructor;
             });

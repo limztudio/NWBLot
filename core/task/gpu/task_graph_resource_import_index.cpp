@@ -177,19 +177,6 @@ void GpuGraphResourceImportIndex::FlatIndexTable<KeyT, HashFn, EqualFn>::clear()
 }
 
 
-GpuGraphResourceImportIndex::ResourcePointerKey GpuGraphResourceImportIndex::MakeResourcePointerKey(const ResourceNode& resource)noexcept{
-    switch(resource.type){
-    case GpuGraphResourceType::Texture:
-        return { resource.texture.get(), resource.type };
-    case GpuGraphResourceType::Buffer:
-        return { resource.buffer.get(), resource.type };
-    case GpuGraphResourceType::AccelStruct:
-        return { resource.accelStruct.get(), resource.type };
-    default:
-        return {};
-    }
-}
-
 u32 GpuGraphResourceImportIndex::findResourceIdentity(const Span<const ResourceNode> resources, const Name& identity, ResourceLookupHint* const outHint)const noexcept{
     const NameHash& key = identity.identityHash();
     if(m_resourceIdentityIndex.active()){
@@ -370,6 +357,19 @@ void GpuGraphResourceImportIndex::clearResources(){
 
 void GpuGraphResourceImportIndex::clearResourceSets(){
     m_resourceSetIdentityIndex.clear();
+}
+
+GpuGraphResourceImportIndex::ResourcePointerKey GpuGraphResourceImportIndex::MakeResourcePointerKey(const ResourceNode& resource)noexcept{
+    switch(resource.type){
+    case GpuGraphResourceType::Texture:
+        return { resource.texture.get(), resource.type };
+    case GpuGraphResourceType::Buffer:
+        return { resource.buffer.get(), resource.type };
+    case GpuGraphResourceType::AccelStruct:
+        return { resource.accelStruct.get(), resource.type };
+    default:
+        return {};
+    }
 }
 
 

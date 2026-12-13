@@ -127,8 +127,7 @@ template<typename TargetT, typename SrcT>
                 typename TargetT::value_type;
                 requires IsTriviallyCopyable_V<typename TargetT::value_type>;
                 requires !::LeadingArenaConstructible<typename TargetT::value_type>;
-            }
-        );
+            });
     }){
         return TargetT(Forward<SrcT>(src), typename TargetT::allocator_type(targetArena));
     }

@@ -298,8 +298,7 @@ VehicleWheelCastResult CastSingleVehicleWheel(
                     ray,
                     lambda[in shapes, in otherBodyIdx](in ShapeId sId) -> b8{
                         return !(sId.index < shapes.size() && shapes[sId.index].bodyId == otherBodyIdx);
-                    }
-                );
+                    });
             }
             else{
                 rayHit = worldRef.rayCastClosest(ray);
@@ -369,8 +368,7 @@ VehicleWheelCastResult CastSingleVehicleWheel(
                 sc,
                 lambda[in shapes, in otherBodyIdx](in ShapeId sId) -> b8{
                     return !(sId.index < shapes.size() && shapes[sId.index].bodyId == otherBodyIdx);
-                }
-            );
+                });
         }
         else{
             scHit = worldRef.shapeCastClosestView(wheelView, sc);
@@ -397,8 +395,7 @@ VehicleWheelCastResult CastSingleVehicleWheel(
                 ray,
                 lambda[in shapes, in otherBodyIdx](in ShapeId sId) -> b8{
                     return !(sId.index < shapes.size() && shapes[sId.index].bodyId == otherBodyIdx);
-                }
-            );
+                });
         }
         else{
             rayHit = worldRef.rayCastClosest(ray);

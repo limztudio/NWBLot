@@ -31,6 +31,31 @@ inline constexpr StringView s_FramePointerFieldPrefix = "\nframe_pointer=";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 CrashPackageReport::Write(Alloc::PersistentArena& arena, const CrashRequest& request){
+    const ::Path<Alloc::PersistentArena> packageDirectory = RequestPendingDirectory(arena, request);
+    const auto directory = EnsureDirectories(packageDirectory);
+    if(!directory){
+        CaptureCrashPackageFilesystemFailure("create_package_directory", directory.error());
+        return false;
+    }
+
+    if(!WriteTextFile(packageDirectory / PackageNames::s_ManifestFileName, BuildManifest(arena, request)))
+        return false;
+    if(!WriteTextFile(packageDirectory / PackageNames::s_MetadataFileName, BuildMetadataText(arena, request)))
+        return false;
+    if(!WriteTextFile(packageDirectory / PackageNames::s_BreadcrumbsFileName, BuildBreadcrumbText(arena, request)))
+        return false;
+    if(!WriteTextFile(packageDirectory / PackageNames::s_EmergencyFileName, BuildEmergencyText(arena, request)))
+        return false;
+    if(!WriteTextFile(packageDirectory / PackageNames::s_ArtifactStrategyFileName, BuildArtifactStrategyText(arena, request)))
+        return false;
+    if(HasCpuContext(request) && !WriteTextFile(packageDirectory / PackageNames::s_CpuContextFileName, BuildCpuContextText(arena, request)))
+        return false;
+    if(HasCallstack(request) && !WriteTextFile(packageDirectory / PackageNames::s_CallstackFileName, BuildCallstackText(arena, request)))
+        return false;
+    return true;
+}
+
 template<typename ArenaT>
 void CrashPackageReport::AppendManifestPropertyPrefix(CrashStringT<ArenaT>& out, const StringView key, const b8 isFirst){
     if(!isFirst)
@@ -244,31 +269,6 @@ CrashStringT<ArenaT> CrashPackageReport::BuildArtifactStrategyText(ArenaT& arena
         break;
     }
     return text;
-}
-
-b8 CrashPackageReport::Write(Alloc::PersistentArena& arena, const CrashRequest& request){
-    const ::Path<Alloc::PersistentArena> packageDirectory = RequestPendingDirectory(arena, request);
-    const auto directory = EnsureDirectories(packageDirectory);
-    if(!directory){
-        CaptureCrashPackageFilesystemFailure("create_package_directory", directory.error());
-        return false;
-    }
-
-    if(!WriteTextFile(packageDirectory / PackageNames::s_ManifestFileName, BuildManifest(arena, request)))
-        return false;
-    if(!WriteTextFile(packageDirectory / PackageNames::s_MetadataFileName, BuildMetadataText(arena, request)))
-        return false;
-    if(!WriteTextFile(packageDirectory / PackageNames::s_BreadcrumbsFileName, BuildBreadcrumbText(arena, request)))
-        return false;
-    if(!WriteTextFile(packageDirectory / PackageNames::s_EmergencyFileName, BuildEmergencyText(arena, request)))
-        return false;
-    if(!WriteTextFile(packageDirectory / PackageNames::s_ArtifactStrategyFileName, BuildArtifactStrategyText(arena, request)))
-        return false;
-    if(HasCpuContext(request) && !WriteTextFile(packageDirectory / PackageNames::s_CpuContextFileName, BuildCpuContextText(arena, request)))
-        return false;
-    if(HasCallstack(request) && !WriteTextFile(packageDirectory / PackageNames::s_CallstackFileName, BuildCallstackText(arena, request)))
-        return false;
-    return true;
 }
 
 

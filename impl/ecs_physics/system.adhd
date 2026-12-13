@@ -1796,8 +1796,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             lambda[mut gpu](in EntityID entity, mut SoftBodyComponent sb) -> void{
                 if(gpu.isSoftBodyGpuDirtyCpu(entity.id))
                     gpu.syncSoftBodyGpuToCpu(entity.id, sb.softBody);
-            }
-        );
+            });
     }
 
     public b8 tryResolveSoftBodyGpuParticles(in EntityID entity, mut SoftBodyGpuParticleSourceDesc outDesc)const override;

@@ -203,8 +203,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
             lambda[mut this, in handle, in editRevision](in QueueSubmissionToken token) -> void{
                 if(token.valid())
                     this.m_runtimeMeshCache.confirmInitialUpload(handle, editRevision);
-            }
-        );
+            });
         if(!DeclareSkinningRuntimeInitialUploads(it.value(), hooks, graph, uploadTasks)){
             error("MeshSkinningSystem: failed to declare initial runtime mesh uploads for handle '{}'", handle.value);
             return MakeUnexpected(Failure());
@@ -221,8 +220,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
             lambda[mut this, in handleValue, in editRevision](in QueueSubmissionToken token) -> void{
                 if(token.valid())
                     this.confirmSkinBufferUpload(handleValue, editRevision);
-            }
-        );
+            });
         if(!DeclareRuntimeMeshBatchTypedUpload<MeshSkinningInfluenceGpu>(
             graph,
             it.value().skinBuffer.buffer,
@@ -299,8 +297,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         const auto deformationTaskResult = deformPass.submitBatch(
             lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
                 return this.recordGraphOwnedSkinningDeformationBatch(Span<MeshSkinningGraphDispatchPlan>(this.m_frameDeformationPlans), recordCtx, cmdCtx);
-            }
-        );
+            });
         if(!deformationTaskResult.has_value()){
             error("MeshSkinningSystem: failed to declare graph-owned skinning deformation");
             return MakeUnexpected(Failure());
@@ -325,8 +322,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
     const auto postDispatchTaskResult = postPass.submitBatch(
         lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
             return this.recordGraphOwnedSkinningPostDispatchBatch(Span<MeshSkinningGraphDispatchPlan>(this.m_frameDispatchPlans), recordCtx, cmdCtx);
-        }
-    );
+        });
     if(!postDispatchTaskResult.has_value()){
         error("MeshSkinningSystem: failed to declare graph-owned skinning bounds/repack");
         return MakeUnexpected(Failure());
@@ -348,18 +344,15 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         lambda[mut this](in QueueSubmissionToken token) -> void{
             if(token.valid())
                 this.confirmAllGraphOwnedSkinningDispatches();
-        }
-    );
+        });
     localBoundsPass.setDiscarded(
         lambda[mut this]() -> void{
             this.discardAllGraphOwnedSkinningDispatches();
-        }
-    );
+        });
     const auto localBoundsTaskResult = localBoundsPass.submitBatch(
         lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
             return this.recordGraphOwnedSkinningLocalBoundsBatch(Span<MeshSkinningLocalBoundsDispatch>(this.m_frameLocalBoundsDispatches), recordCtx, cmdCtx);
-        }
-    );
+        });
     if(!localBoundsTaskResult.has_value()){
         error("MeshSkinningSystem: failed to declare graph-owned local bounds reduction");
         return MakeUnexpected(Failure());

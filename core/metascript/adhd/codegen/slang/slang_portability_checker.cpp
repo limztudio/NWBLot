@@ -46,12 +46,7 @@ namespace __hidden_adhd_slang_portability_checker{
 }
 
 [[nodiscard]] b8 IsSlangArrayMethodSupported(const MStringView methodName)noexcept{
-    return methodName == "size"
-        || methodName == "empty"
-        || methodName == "front"
-        || methodName == "back"
-        || methodName == "at"
-        || methodName == "fill";
+    return methodName == "size" || methodName == "empty" || methodName == "front" || methodName == "back" || methodName == "at" || methodName == "fill";
 }
 
 [[nodiscard]] b8 IsSlangAssignableSubscriptReturnExpr(
@@ -226,9 +221,7 @@ namespace __hidden_adhd_slang_portability_checker{
 )noexcept{
     switch(expr.kind){
     case ExprKind::ThisMember:
-        return (allowBareThis || !expr.text.empty())
-            && !(activeMethod && activeMethod->isConst)
-            && !IsReadOnlyGpuHandleTarget(expr, ownerClass, symbols);
+        return (allowBareThis || !expr.text.empty()) && !(activeMethod && activeMethod->isConst) && !IsReadOnlyGpuHandleTarget(expr, ownerClass, symbols);
     case ExprKind::Identifier:{
         if(expr.isBuiltinConstant || expr.resolvedLocalDecl != nullptr || !activeMethod)
             return false;
@@ -239,9 +232,7 @@ namespace __hidden_adhd_slang_portability_checker{
         return false;
     }
     case ExprKind::MemberAccess:
-        return !IsReadOnlyGpuHandleTarget(expr, ownerClass, symbols)
-            && expr.lhs != nullptr
-            && IsSlangAssignableSubscriptReturnExpr(*expr.lhs, ownerClass, activeMethod, symbols, true);
+        return !IsReadOnlyGpuHandleTarget(expr, ownerClass, symbols) && expr.lhs != nullptr && IsSlangAssignableSubscriptReturnExpr(*expr.lhs, ownerClass, activeMethod, symbols, true);
     case ExprKind::Index:
         if(!expr.lhs)
             return false;

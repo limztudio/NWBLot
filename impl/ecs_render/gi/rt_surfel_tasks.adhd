@@ -57,16 +57,14 @@ Expected<GpuTaskId> DeclareSurfelPhaseTask(
         phasePass.setAccepted(
             lambda[mut systemRef](in QueueSubmissionToken token) -> void{
                 systemRef.confirmRayTraceContextReadSubmission(token);
-            }
-        );
+            });
     }
     if(timingOpt.has_value()){
         mut Optional<GpuTimingMeasure> timingRef = timingOpt.value();
         phasePass.setDiscarded(
             lambda[mut timingRef]() -> void{
                 DiscardGpuTimingMeasure(timingRef);
-            }
-        );
+            });
     }
     return phasePass.submitBatch(
         lambda[mut systemRef, mut targetsRef, in lighting, in timingOpt, in phase](mut GpuKernelCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
@@ -101,8 +99,7 @@ Expected<GpuTaskId> DeclareSurfelPhaseTask(
                 }
             }
             return true;
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(

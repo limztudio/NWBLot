@@ -184,19 +184,16 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
             if(ShouldSkipReflectionTemporalDispatch(outcome.reused, st.snapshot.history.settings.temporalMaxSamples))
                 return GpuGraphPassGuardResult::Skip;
             return GpuGraphPassGuardResult::Proceed;
-        }
-    );
+        });
     temporalPass.setAccepted(
         lambda[in temporalState, in hardwarePrepReady](in QueueSubmissionToken token) -> void{
             mut ReflectionTemporalState st = temporalState.deref();
             st.reservation.accept(token, st.hardwareEnabled && hardwarePrepReady);
-        }
-    );
+        });
     temporalPass.setDiscarded(
         lambda[in temporalState]() -> void{
             temporalState.deref().reservation.discard();
-        }
-    );
+        });
     const auto temporalTask = temporalPass.submitBatch(
         lambda[in temporalState, in hardwarePrepReady](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
             in ReflectionTemporalState st = temporalState.deref();
@@ -227,8 +224,7 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
                 outcome.sampleIndex,
                 st.snapshot.history.settings.samplingSeed
             );
-        }
-    );
+        });
     if(!temporalTask.has_value())
         return MakeUnexpected(temporalTask.error());
     dependency = temporalTask.value();

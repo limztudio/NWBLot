@@ -5,6 +5,8 @@
 #include "task_graph.h"
 #include "packet_runtime.h"
 
+#include <core/common/log.h>
+
 #include <global/atomic.h>
 #include <global/atomic_identity.h>
 #include <global/exception.h>
@@ -261,14 +263,17 @@ void GpuTaskGraph::takeTaskCompletionBindingsForPacketRange(
             outBindings.push_back(GpuTaskGraphTaskCompletionBinding{ .task = entry.task, .completionTask = entry.completionTask });
         }
         else{
-            (void)entry.schedulerAnchor.tryCompleteExternalTask(entry.completionTask, true);
+            if(!entry.schedulerAnchor.tryCompleteExternalTask(entry.completionTask, true))
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskGraph: Failed to cancel orphaned task completion binding"));
         }
     }
 }
 
 void GpuTaskGraph::CompleteCanceledTaskCompletionBindings(const Span<const BoundTaskCompletion> bindings)noexcept{
-    for(const BoundTaskCompletion& entry : bindings)
-        (void)entry.schedulerAnchor.tryCompleteExternalTask(entry.completionTask, true);
+    for(const BoundTaskCompletion& entry : bindings){
+        if(!entry.schedulerAnchor.tryCompleteExternalTask(entry.completionTask, true))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskGraph: Failed to cancel pending task completion binding"));
+    }
 }
 
 void GpuTaskGraph::cancelPendingTaskCompletionBindings()noexcept{

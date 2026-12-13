@@ -42,7 +42,7 @@ namespace __hidden_adhd_material_metadata{
 
 struct MaterialTypeTableEntry{
     MStringView adhdTypeName;
-    MaterialFieldType fieldType;
+    MaterialFieldType::Enum fieldType;
 };
 
 inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
@@ -101,18 +101,18 @@ void ReportMaterialError(MetaArena& arena, MVector<ParseError>& outErrors, const
     });
 }
 
-[[nodiscard]] MaterialFieldType ScalarFieldTypeForVector(const MaterialFieldType fieldType)noexcept{
+[[nodiscard]] MaterialFieldType::Enum ScalarFieldTypeForVector(const MaterialFieldType::Enum fieldType)noexcept{
     if(!MaterialMetadataExtractor::IsNumericFieldType(fieldType))
         return MaterialFieldType::None;
     const u32 groupIndex = (static_cast<u32>(fieldType) - MaterialMetadataExtractor::s_FirstNumericFieldId)
         / MaterialMetadataExtractor::s_ComponentsPerValueType;
-    return static_cast<MaterialFieldType>(
+    return static_cast<MaterialFieldType::Enum>(
         MaterialMetadataExtractor::s_FirstNumericFieldId + groupIndex * MaterialMetadataExtractor::s_ComponentsPerValueType
     );
 }
 
 [[nodiscard]] b8 PackDefaultComponent(
-    const MaterialFieldType fieldType,
+    const MaterialFieldType::Enum fieldType,
     const u32 componentIndex,
     const u32 rawWord,
     Array<u32, 4u>& inOutWords
@@ -120,7 +120,7 @@ void ReportMaterialError(MetaArena& arena, MVector<ParseError>& outErrors, const
     if(componentIndex >= 4u || !MaterialMetadataExtractor::IsNumericFieldType(fieldType))
         return false;
 
-    const MaterialFieldType scalarType = ScalarFieldTypeForVector(fieldType);
+    const MaterialFieldType::Enum scalarType = ScalarFieldTypeForVector(fieldType);
     switch(scalarType){
     case MaterialFieldType::b8:
     case MaterialFieldType::i8:
@@ -241,7 +241,7 @@ void ReportMaterialError(MetaArena& arena, MVector<ParseError>& outErrors, const
 
 [[nodiscard]] b8 TryEvalScalarWord(
     const Expr* expr,
-    const MaterialFieldType scalarType,
+    const MaterialFieldType::Enum scalarType,
     const SymbolTable& symbols,
     u32& outWord
 )noexcept{
@@ -310,7 +310,7 @@ void ReportMaterialError(MetaArena& arena, MVector<ParseError>& outErrors, const
 
 [[nodiscard]] b8 TryEvaluateFieldDefaultWords(
     const FieldDecl& field,
-    const MaterialFieldType fieldType,
+    const MaterialFieldType::Enum fieldType,
     const SymbolTable& symbols,
     Array<u32, 4u>& outWords,
     MStringView& outErrorMsg
@@ -325,7 +325,7 @@ void ReportMaterialError(MetaArena& arena, MVector<ParseError>& outErrors, const
     }
 
     const u32 components = MaterialMetadataExtractor::FieldComponentCount(fieldType);
-    const MaterialFieldType scalarType = ScalarFieldTypeForVector(fieldType);
+    const MaterialFieldType::Enum scalarType = ScalarFieldTypeForVector(fieldType);
     if(components == 0u || scalarType == MaterialFieldType::None){
         outErrorMsg = "unsupported material field type for default evaluation";
         return false;
@@ -346,7 +346,7 @@ void ReportMaterialError(MetaArena& arena, MVector<ParseError>& outErrors, const
         return false;
     }
 
-    MaterialFieldType ctorFieldType = MaterialFieldType::None;
+    MaterialFieldType::Enum ctorFieldType = MaterialFieldType::None;
     const MStringView ctorBase = symbols.resolveBaseTypeName(expr->lhs->text);
     if(!MaterialMetadataExtractor::TryClassifyTypeName(ctorBase, ctorFieldType) || ctorFieldType != fieldType){
         outErrorMsg = "material vector field default constructor must match the declared vector field type";
@@ -450,7 +450,7 @@ void ReportMaterialError(MetaArena& arena, MVector<ParseError>& outErrors, const
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 MaterialMetadataExtractor::TryAlignFieldOffset(const u32 byteOffset, const MaterialFieldType fieldType, u32& outOffset)noexcept{
+b8 MaterialMetadataExtractor::TryAlignFieldOffset(const u32 byteOffset, const MaterialFieldType::Enum fieldType, u32& outOffset)noexcept{
     const u32 alignment = FieldAlignment(fieldType);
     if(alignment == 0u || (alignment & (alignment - 1u)) != 0u)
         return false;
@@ -570,8 +570,8 @@ b8 MaterialMetadataExtractor::ResolveMaterialBindings(
 MethodDecl* MaterialMetadataExtractor::FindMaterialFieldLoader(
     const SymbolTable& symbols,
     const ResolvedMaterialBindings& bindings,
-    const MaterialBlockClassKind blockClass,
-    const MaterialFieldType fieldType,
+    const MaterialBlockClassKind::Enum blockClass,
+    const MaterialFieldType::Enum fieldType,
     b8* const outAmbiguous
 )noexcept{
     if(outAmbiguous)
@@ -582,12 +582,12 @@ MethodDecl* MaterialMetadataExtractor::FindMaterialFieldLoader(
     if(isMutable && !bindings.instanceClass)
         return nullptr;
 
-    const MaterialFieldType targetType = IsResourceFieldType(fieldType) ? MaterialFieldType::u32 : fieldType;
+    const MaterialFieldType::Enum targetType = IsResourceFieldType(fieldType) ? MaterialFieldType::u32 : fieldType;
     MethodDecl* match = nullptr;
     for(MethodDecl* fn : symbols.translationUnit().freeFunctions){
         if(!fn || !__hidden_adhd_material_metadata::MatchesMaterialLoader(*fn, symbols, *bindings.contextClass, isMutable ? bindings.instanceClass : nullptr, true))
             continue;
-        MaterialFieldType retType = MaterialFieldType::None;
+        MaterialFieldType::Enum retType = MaterialFieldType::None;
         if(!TryClassifyFieldType(fn->returnType, symbols, retType) || retType != targetType)
             continue;
         if(match && match != fn){
@@ -600,7 +600,7 @@ MethodDecl* MaterialMetadataExtractor::FindMaterialFieldLoader(
     return match;
 }
 
-b8 MaterialMetadataExtractor::TryClassifyTypeName(const MStringView baseTypeName, MaterialFieldType& outFieldType)noexcept{
+b8 MaterialMetadataExtractor::TryClassifyTypeName(const MStringView baseTypeName, MaterialFieldType::Enum& outFieldType)noexcept{
     for(const __hidden_adhd_material_metadata::MaterialTypeTableEntry& entry : __hidden_adhd_material_metadata::s_MaterialTypeEntries){
         if(entry.adhdTypeName == baseTypeName){
             outFieldType = entry.fieldType;
@@ -614,7 +614,7 @@ b8 MaterialMetadataExtractor::TryClassifyTypeName(const MStringView baseTypeName
 b8 MaterialMetadataExtractor::TryClassifyFieldType(
     const TypeRef* const typeRef,
     const SymbolTable& symbols,
-    MaterialFieldType& outFieldType,
+    MaterialFieldType::Enum& outFieldType,
     MStringView* const outErrorMsg
 )noexcept{
     outFieldType = MaterialFieldType::None;
@@ -635,7 +635,7 @@ b8 MaterialMetadataExtractor::TryClassifyFieldType(
     }
 
     const MStringView baseName = symbols.resolveBaseTypeName(unwrapped->name);
-    MaterialFieldType classified = MaterialFieldType::None;
+    MaterialFieldType::Enum classified = MaterialFieldType::None;
     if(!TryClassifyTypeName(baseName, classified)){
         if(outErrorMsg)
             *outErrorMsg = "unsupported type in '[material_constant]' or '[material_mutable]' class";
@@ -746,7 +746,7 @@ b8 MaterialMetadataExtractor::ExtractBlock(
         }
 
         MStringView typeError;
-        MaterialFieldType fieldType = MaterialFieldType::None;
+        MaterialFieldType::Enum fieldType = MaterialFieldType::None;
         if(!TryClassifyFieldType(field->type, symbols, fieldType, &typeError)){
             __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, typeError);
             ok = false;
@@ -1204,3 +1204,4 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

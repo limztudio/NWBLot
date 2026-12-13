@@ -708,8 +708,7 @@ void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
                 if(uData == 77u)
                     ++hitProxyCount;
                 return true;
-            }
-        );
+            });
         EXPECT_EQ(hitProxyCount, 1u);
 
         BodyDef hullBd;
@@ -877,8 +876,7 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
             lambda[mut observedPreSolveFriction](mut PreSolveContext ctx) -> b8{
                 observedPreSolveFriction = ctx.friction;
                 return true;
-            }
-        );
+            });
 
         BodyDef compBd;
         compBd.type = BodyType::Static;
@@ -939,8 +937,7 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         compWorld.setSubShapeFilterCallback(
             lambda[](in ShapeId sId, in u32 subIdx, in u32 triIdx) -> b8{
                 return subIdx != 1u;
-            }
-        );
+            });
         EXPECT_FALSE(compWorld.rayCastClosest(rHitChild1).hit);
     }
 

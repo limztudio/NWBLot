@@ -2,8 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "graph_upload_staging_pool.h"
 #include "backend.h"
 #include "arena_names.h"
+
+#include <core/common/log.h>
 
 #include <global/overflow.h>
 
@@ -44,112 +47,6 @@ GraphUploadStagingPool::GraphUploadStagingPool(Device& parent, const u64 default
 
 GraphUploadStagingPool::~GraphUploadStagingPool()noexcept{
     clear();
-}
-
-void GraphUploadStagingPool::clear()noexcept{
-    GraphicsVector<UploadStagingLeaseHandle> releasedChunks(m_device.m_context.objectArena);
-    {
-        NothrowScopedLock lock(m_mutex);
-        m_activeChunk = nullptr;
-        for(const UploadStagingLeaseHandle& chunk : m_chunks){
-            if(chunk)
-                chunk->ownerPool.store(nullptr, MemoryOrder::release);
-        }
-        releasedChunks.swap(m_chunks);
-    }
-}
-
-GpuUploadStagingPoolStatistics GraphUploadStagingPool::statistics()const noexcept{
-    NothrowScopedLock lock(m_mutex);
-    u64 totalAllocatedBytes = 0u;
-    for(const UploadStagingLeaseHandle& chunk : m_chunks){
-        if(chunk)
-            totalAllocatedBytes += chunk->sizeBytes;
-    }
-    const u64 totalChunkCount = static_cast<u64>(m_chunks.size());
-    return GpuUploadStagingPoolStatistics{
-        .totalChunkCount = totalChunkCount,
-        .retiredChunkCount = m_activeChunk && totalChunkCount != 0u ? totalChunkCount - 1u : totalChunkCount,
-        .totalAllocatedBytes = totalAllocatedBytes,
-        .totalSliceCount = m_totalSliceCount,
-        .recycledChunkCount = m_recycledChunkCount,
-        .evictedChunkCount = m_evictedChunkCount,
-    };
-}
-
-void GraphUploadStagingPool::OnCommandListAccepted(void* const context, const QueueSubmissionToken& submissionToken)noexcept{
-    auto* const lease = static_cast<UploadStagingLease*>(context);
-    if(!lease)
-        return;
-
-    UploadStagingLeaseHandle adopted(lease, UploadStagingLeaseHandle::deleter_type(&lease->objectArena), s_AdoptRef);
-    if(GraphUploadStagingPool* const pool = lease->ownerPool.load(MemoryOrder::acquire)){
-        NothrowScopedLock lock(pool->m_mutex);
-        if(lease->ownerPool.load(MemoryOrder::relaxed) == pool && submissionToken.valid() && submissionToken.physicalQueueIndex < lease->submittedVersions.size()){
-            u64& slot = lease->submittedVersions[submissionToken.physicalQueueIndex];
-            if(submissionToken.value > slot)
-                slot = submissionToken.value;
-        }
-    }
-}
-
-void GraphUploadStagingPool::OnCommandListDiscarded(void* const context)noexcept{
-    auto* const lease = static_cast<UploadStagingLease*>(context);
-    if(!lease)
-        return;
-
-    UploadStagingLeaseHandle adopted(lease, UploadStagingLeaseHandle::deleter_type(&lease->objectArena), s_AdoptRef);
-}
-
-Expected<u64> GraphUploadStagingPool::ComputeEffectiveAlignment(const Device& device, const u32 requestedAlignment)noexcept{
-    if(requestedAlignment == 0u || (requestedAlignment & (requestedAlignment - 1u)) != 0u)
-        return MakeUnexpected(Failure{});
-
-    const u64 baseAlign = Max<u64>(
-        static_cast<u64>(s_DefaultUploadSuballocationAlignment),
-        Max<u64>(1u, device.getPhysicalDeviceLimits().optimalBufferCopyOffsetAlignment)
-    );
-    return CommonAlignmentChecked<u64>(baseAlign, static_cast<u64>(requestedAlignment));
-}
-
-Expected<u64> GraphUploadStagingPool::TrySuballocateFromChunkLocked(UploadStagingLease& chunk, const u64 byteSize, const u64 alignment)noexcept{
-    const auto alignedOffset = AlignUpChecked<u64>(chunk.allocatedBytes, alignment);
-    if(!alignedOffset || *alignedOffset > chunk.sizeBytes || byteSize > chunk.sizeBytes - *alignedOffset)
-        return MakeUnexpected(Failure{});
-
-    chunk.allocatedBytes = *alignedOffset + byteSize;
-    return *alignedOffset;
-}
-
-b8 GraphUploadStagingPool::isChunkGpuIdleLocked(const UploadStagingLease& chunk)const noexcept{
-    const usize queueCount = Min(chunk.submittedVersions.size(), m_device.m_physicalQueues.size());
-    for(usize queueIndex = 0u; queueIndex < queueCount; ++queueIndex){
-        const u64 submittedVersion = chunk.submittedVersions[queueIndex];
-        if(submittedVersion != 0u && m_device.m_physicalQueues[queueIndex]->lastObservedFinishedID() < submittedVersion)
-            return false;
-    }
-    return true;
-}
-
-void GraphUploadStagingPool::resetChunkForReuseLocked(UploadStagingLease& chunk)noexcept{
-    chunk.allocatedBytes = 0u;
-    for(u64& version : chunk.submittedVersions)
-        version = 0u;
-    ++m_recycledChunkCount;
-}
-
-GpuUploadStagingSlice GraphUploadStagingPool::makeSliceLocked(UploadStagingLease& chunk, const u64 offsetBytes, const u64 byteSize){
-    ++m_totalSliceCount;
-    Buffer* const buffer = chunk.buffer.get();
-    void* const cpuAddress = (buffer && buffer->m_mappedMemory) ? static_cast<u8*>(buffer->m_mappedMemory) + offsetBytes : nullptr;
-    return GpuUploadStagingSlice{
-        .lease = UploadStagingLeaseHandle(&chunk, UploadStagingLeaseHandle::deleter_type(&chunk.objectArena)),
-        .buffer = buffer,
-        .cpuAddress = cpuAddress,
-        .offsetBytes = offsetBytes,
-        .sizeBytes = byteSize,
-        .deviceGeneration = chunk.deviceGeneration,
-    };
 }
 
 Expected<GpuUploadStagingSlice> GraphUploadStagingPool::allocateSlice(const u64 byteSize, const u32 alignment){
@@ -204,8 +101,10 @@ Expected<GpuUploadStagingSlice> GraphUploadStagingPool::allocateSlice(const u64 
     if(!reusableChunk && !pendingQueues.empty()){
         lock.unlock();
         for(const u16 queueIndex : pendingQueues){
-            if(queueIndex < m_device.m_physicalQueueInfos.size())
-                (void)m_device.queueGetCompletedInstance(m_device.m_physicalQueueInfos[queueIndex].id);
+            if(queueIndex < m_device.m_physicalQueueInfos.size()){
+                if(!m_device.queueGetCompletedInstance(m_device.m_physicalQueueInfos[queueIndex].id))
+                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to query completed instance for upload staging queue {}"), queueIndex);
+            }
         }
         lock.lock();
         for(const UploadStagingLeaseHandle& chunk : m_chunks){
@@ -320,6 +219,112 @@ void GraphUploadStagingPool::collectCompletedChunks()noexcept{
     }
 }
 
+void GraphUploadStagingPool::clear()noexcept{
+    GraphicsVector<UploadStagingLeaseHandle> releasedChunks(m_device.m_context.objectArena);
+    {
+        NothrowScopedLock lock(m_mutex);
+        m_activeChunk = nullptr;
+        for(const UploadStagingLeaseHandle& chunk : m_chunks){
+            if(chunk)
+                chunk->ownerPool.store(nullptr, MemoryOrder::release);
+        }
+        releasedChunks.swap(m_chunks);
+    }
+}
+
+GpuUploadStagingPoolStatistics GraphUploadStagingPool::statistics()const noexcept{
+    NothrowScopedLock lock(m_mutex);
+    u64 totalAllocatedBytes = 0u;
+    for(const UploadStagingLeaseHandle& chunk : m_chunks){
+        if(chunk)
+            totalAllocatedBytes += chunk->sizeBytes;
+    }
+    const u64 totalChunkCount = static_cast<u64>(m_chunks.size());
+    return GpuUploadStagingPoolStatistics{
+        .totalChunkCount = totalChunkCount,
+        .retiredChunkCount = m_activeChunk && totalChunkCount != 0u ? totalChunkCount - 1u : totalChunkCount,
+        .totalAllocatedBytes = totalAllocatedBytes,
+        .totalSliceCount = m_totalSliceCount,
+        .recycledChunkCount = m_recycledChunkCount,
+        .evictedChunkCount = m_evictedChunkCount,
+    };
+}
+
+void GraphUploadStagingPool::OnCommandListAccepted(void* const context, const QueueSubmissionToken& submissionToken)noexcept{
+    auto* const lease = static_cast<UploadStagingLease*>(context);
+    if(!lease)
+        return;
+
+    UploadStagingLeaseHandle adopted(lease, UploadStagingLeaseHandle::deleter_type(&lease->objectArena), s_AdoptRef);
+    if(GraphUploadStagingPool* const pool = lease->ownerPool.load(MemoryOrder::acquire)){
+        NothrowScopedLock lock(pool->m_mutex);
+        if(lease->ownerPool.load(MemoryOrder::relaxed) == pool && submissionToken.valid() && submissionToken.physicalQueueIndex < lease->submittedVersions.size()){
+            u64& slot = lease->submittedVersions[submissionToken.physicalQueueIndex];
+            if(submissionToken.value > slot)
+                slot = submissionToken.value;
+        }
+    }
+}
+
+void GraphUploadStagingPool::OnCommandListDiscarded(void* const context)noexcept{
+    auto* const lease = static_cast<UploadStagingLease*>(context);
+    if(!lease)
+        return;
+
+    UploadStagingLeaseHandle adopted(lease, UploadStagingLeaseHandle::deleter_type(&lease->objectArena), s_AdoptRef);
+}
+
+Expected<u64> GraphUploadStagingPool::ComputeEffectiveAlignment(const Device& device, const u32 requestedAlignment)noexcept{
+    if(requestedAlignment == 0u || (requestedAlignment & (requestedAlignment - 1u)) != 0u)
+        return MakeUnexpected(Failure{});
+
+    const u64 baseAlign = Max<u64>(
+        static_cast<u64>(s_DefaultUploadSuballocationAlignment),
+        Max<u64>(1u, device.getPhysicalDeviceLimits().optimalBufferCopyOffsetAlignment)
+    );
+    return CommonAlignmentChecked<u64>(baseAlign, static_cast<u64>(requestedAlignment));
+}
+
+Expected<u64> GraphUploadStagingPool::TrySuballocateFromChunkLocked(UploadStagingLease& chunk, const u64 byteSize, const u64 alignment)noexcept{
+    const auto alignedOffset = AlignUpChecked<u64>(chunk.allocatedBytes, alignment);
+    if(!alignedOffset || *alignedOffset > chunk.sizeBytes || byteSize > chunk.sizeBytes - *alignedOffset)
+        return MakeUnexpected(Failure{});
+
+    chunk.allocatedBytes = *alignedOffset + byteSize;
+    return *alignedOffset;
+}
+
+b8 GraphUploadStagingPool::isChunkGpuIdleLocked(const UploadStagingLease& chunk)const noexcept{
+    const usize queueCount = Min(chunk.submittedVersions.size(), m_device.m_physicalQueues.size());
+    for(usize queueIndex = 0u; queueIndex < queueCount; ++queueIndex){
+        const u64 submittedVersion = chunk.submittedVersions[queueIndex];
+        if(submittedVersion != 0u && m_device.m_physicalQueues[queueIndex]->lastObservedFinishedID() < submittedVersion)
+            return false;
+    }
+    return true;
+}
+
+void GraphUploadStagingPool::resetChunkForReuseLocked(UploadStagingLease& chunk)noexcept{
+    chunk.allocatedBytes = 0u;
+    for(u64& version : chunk.submittedVersions)
+        version = 0u;
+    ++m_recycledChunkCount;
+}
+
+GpuUploadStagingSlice GraphUploadStagingPool::makeSliceLocked(UploadStagingLease& chunk, const u64 offsetBytes, const u64 byteSize){
+    ++m_totalSliceCount;
+    Buffer* const buffer = chunk.buffer.get();
+    void* const cpuAddress = (buffer && buffer->m_mappedMemory) ? static_cast<u8*>(buffer->m_mappedMemory) + offsetBytes : nullptr;
+    return GpuUploadStagingSlice{
+        .lease = UploadStagingLeaseHandle(&chunk, UploadStagingLeaseHandle::deleter_type(&chunk.objectArena)),
+        .buffer = buffer,
+        .cpuAddress = cpuAddress,
+        .offsetBytes = offsetBytes,
+        .sizeBytes = byteSize,
+        .deviceGeneration = chunk.deviceGeneration,
+    };
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -340,3 +345,4 @@ NWB_VULKAN_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

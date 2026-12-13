@@ -8,6 +8,7 @@
 #include "scheduler_submission_bindings.h"
 #include "task_graph.h"
 
+#include <core/common/log.h>
 #include <core/graphics/backend_selection/backend.h>
 
 
@@ -131,8 +132,10 @@ b8 GpuTaskScheduler::submitGraphWithinDeviceOperation(
             }
             const u64 domainIdentity = cpuScheduler.domainIdentity();
             for(const GpuTaskGraphTaskCompletionBinding& binding : rawBindings){
-                if(binding.completionTask.valid() && binding.completionTask.domainIdentity == domainIdentity)
-                    (void)cpuScheduler.completeExternalTask(binding.completionTask, true);
+                if(binding.completionTask.valid() && binding.completionTask.domainIdentity == domainIdentity){
+                    if(!cpuScheduler.completeExternalTask(binding.completionTask, true))
+                        NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskScheduler: Failed to cancel unattached completion binding"));
+                }
             }
         }
     };

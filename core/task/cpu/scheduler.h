@@ -894,8 +894,7 @@ public:
             [](const NotNull<const void*> rawContext, CpuTaskScheduler::TaskFunction& outFn){
                 const auto& fn = *static_cast<const Func*>(rawContext.get());
                 outFn = CpuTaskScheduler::TaskFunction(fn);
-            }
-        );
+            });
     }
 
     template<typename Func>

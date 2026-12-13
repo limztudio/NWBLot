@@ -64,8 +64,10 @@ b8 ImageBarrierOverlapsTextureSubresources(const VkImageMemoryBarrier2& barrier,
     if(barrier.subresourceRange.levelCount == 0u || barrier.subresourceRange.layerCount == 0u || subresources.numMipLevels == 0u || subresources.numArraySlices == 0u)
         return false;
 
-    return UnsignedRangesOverlap(barrier.subresourceRange.baseMipLevel, barrier.subresourceRange.levelCount, subresources.baseMipLevel, subresources.numMipLevels)
-        && UnsignedRangesOverlap(barrier.subresourceRange.baseArrayLayer, barrier.subresourceRange.layerCount, subresources.baseArraySlice, subresources.numArraySlices);
+    return
+        UnsignedRangesOverlap(barrier.subresourceRange.baseMipLevel, barrier.subresourceRange.levelCount, subresources.baseMipLevel, subresources.numMipLevels)
+        && UnsignedRangesOverlap(barrier.subresourceRange.baseArrayLayer, barrier.subresourceRange.layerCount, subresources.baseArraySlice, subresources.numArraySlices)
+    ;
 }
 
 void AppendTextureStateBarrier(
@@ -123,20 +125,18 @@ namespace __hidden_state_tracking_barriers{
 }
 
 [[nodiscard]] b8 SubresourcesEqual(const TextureSubresourceSet& lhs, const TextureSubresourceSet& rhs)noexcept{
-    return lhs.baseMipLevel == rhs.baseMipLevel
-        && lhs.numMipLevels == rhs.numMipLevels
-        && lhs.baseArraySlice == rhs.baseArraySlice
-        && lhs.numArraySlices == rhs.numArraySlices
-    ;
+    return lhs.baseMipLevel == rhs.baseMipLevel && lhs.numMipLevels == rhs.numMipLevels && lhs.baseArraySlice == rhs.baseArraySlice && lhs.numArraySlices == rhs.numArraySlices ;
 }
 
 [[nodiscard]] b8 SubresourcesOverlap(const TextureSubresourceSet& lhs, const TextureSubresourceSet& rhs)noexcept{
-    return lhs.hasExtent()
+    return
+        lhs.hasExtent()
         && rhs.hasExtent()
         && static_cast<u64>(lhs.baseMipLevel) < rhs.mipEnd()
         && static_cast<u64>(rhs.baseMipLevel) < lhs.mipEnd()
         && static_cast<u64>(lhs.baseArraySlice) < rhs.arrayEnd()
-        && static_cast<u64>(rhs.baseArraySlice) < lhs.arrayEnd();
+        && static_cast<u64>(rhs.baseArraySlice) < lhs.arrayEnd()
+    ;
 }
 
 struct MergedBufferUse{
@@ -201,7 +201,7 @@ void InsertMergedBufferUse(
 
     b8 hasPendingEmit = false;
     MergedBufferUse pendingEmit{};
-    (void)PartitionBufferIntervals(
+    if(!PartitionBufferIntervals(
         scratchArena,
         localUses.size(),
         [&localUses](const usize idx)noexcept{ return localUses[idx].range; },
@@ -232,8 +232,8 @@ void InsertMergedBufferUse(
                 false
             };
             hasPendingEmit = true;
-        }
-    );
+        }))
+        return;
     if(hasPendingEmit)
         bufferUses.push_back(pendingEmit);
 }
@@ -282,7 +282,7 @@ void InsertMergedTextureUse(
     }
     localUses.push_back(MergedTextureUse{ texture, resolvedSubresources, incomingReadStates, incomingIsWrite, false });
 
-    (void)PartitionTextureSubresourceRects(
+    if(!PartitionTextureSubresourceRects(
         scratchArena,
         localUses.size(),
         [&localUses](const usize idx)noexcept{ return localUses[idx].subresources; },
@@ -312,8 +312,8 @@ void InsertMergedTextureUse(
                 cellWrite,
                 false
             });
-        }
-    );
+        }))
+        return;
 }
 
 };
@@ -588,7 +588,6 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
     const b8 computeOnlyQueue = m_creationDesc.queueType == CommandQueue::Compute;
     const b8 rayTracingStageAvailable = m_context.extensions.khrRayTracingPipeline;
 
-    // Pass 1: inspect pre-dispatch states and enqueue all required barriers before mutating dirtyWrite.
     for(__hidden_state_tracking_barriers::MergedBufferUse& use : bufferUses){
         Buffer& buffer = *use.buffer;
         const ResourceStates::Mask targetState = (use.isWrite ? ResourceStates::UnorderedAccess : ResourceStates::Unknown) | use.readStates;
@@ -747,7 +746,6 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
         retainResource(&texture);
     }
 
-    // Pass 2: update tracked states (read-only first, then writes so overlapping writes dominate).
     for(const b8 passWrite : { false, true }){
         for(const __hidden_state_tracking_barriers::MergedBufferUse& use : bufferUses){
             if(use.isWrite != passWrite || !use.updateState)

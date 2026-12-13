@@ -905,7 +905,6 @@ public:
                     break;
                 }
                 if(ta.type && !ta.type->name.empty() && metaSymbols.hasTypeSymbol(ta.type->name) == false){
-                    // May be an alias imported from an #include
                     needsIncludedTemplates = true;
                     break;
                 }
@@ -1405,9 +1404,7 @@ b8 ShaderMetadataExtractor::IsValidStageName(const MStringView slangStage)noexce
 }
 
 b8 ShaderMetadataExtractor::IsShaderCookAttributeName(const MStringView attrName)noexcept{
-    return attrName == KeywordSemantics::s_ShaderOpt
-        || attrName == KeywordSemantics::s_ShaderDefine
-        || attrName == KeywordSemantics::s_ShaderName;
+    return attrName == KeywordSemantics::s_ShaderOpt || attrName == KeywordSemantics::s_ShaderDefine || attrName == KeywordSemantics::s_ShaderName;
 }
 
 b8 ShaderMetadataExtractor::TryParseNumThreadsAttribute(

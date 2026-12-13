@@ -42,6 +42,9 @@ extern b8 EnableFloatingTraps();
 [cpp_name("::NWB::Tests::MathCases::RunDoubleComparison")]
 extern b8 RunDoubleComparison(in auto compare, in VectorDouble left, in VectorDouble right);
 
+[cpp_name("::NWB::Tests::MathCases::RunDoubleReduction")]
+extern VectorDouble RunDoubleReduction(in auto reduction, in u32 kind, in VectorDouble left, in VectorDouble right);
+
 [cpp_name("::NWB::Tests::MathCases::CompareRegisters<&::VectorDouble3Equal>")]
 extern b8 CompareDouble3Floats(in VectorDouble left, in VectorDouble right);
 

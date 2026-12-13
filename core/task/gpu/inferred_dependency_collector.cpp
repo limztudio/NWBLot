@@ -65,6 +65,48 @@ void GpuInferredDependencyCollector::appendRaw(const GpuTaskDependencyEdge& edge
     ensureRawEdge(edge);
 }
 
+void GpuInferredDependencyCollector::appendInferred(const GpuTaskDependencyEdge& edge){
+    FOUNDATION_ASSERT(edge.hazard != GpuTaskHazardType::Explicit);
+
+    u32 rawEdgeIndex = 0u;
+    ensureRawEdge(edge, &rawEdgeIndex);
+    RawEdgeMeta& pair = m_rawEdgeMeta[rawEdgeIndex];
+    b8 indexed = pair.firstInferred == s_IndexedInferredEdges;
+    if(!indexed){
+        usize reasonCount = 0u;
+        for(u32 index = pair.firstInferred; index != s_InvalidEdgeIndex; index = m_nextInferredEdges[index]){
+            const GpuTaskDependencyEdge& previous = m_inferredEdges[index];
+            if(previous.resource == edge.resource && previous.resourceVersion == edge.resourceVersion && previous.hazard == edge.hazard)
+                return;
+            ++reasonCount;
+        }
+        if(reasonCount == s_InlineInferredReasonCount){
+            if(m_inferredEdgeIndices.empty())
+                m_inferredEdgeIndices.reserve(m_expectedEdgeCount / 2u + 1u);
+            for(u32 index = pair.firstInferred; index != s_InvalidEdgeIndex; index = m_nextInferredEdges[index]){
+                if(!m_inferredEdgeIndices.insert(index).second)
+                    FOUNDATION_FATAL_ASSERT_MSG(false, "Inferred dependency promotion requires unique existing reasons");
+            }
+            pair.firstInferred = s_IndexedInferredEdges;
+            indexed = true;
+        }
+    }
+    FOUNDATION_FATAL_ASSERT_MSG(m_inferredEdges.size() < s_IndexedInferredEdges, "GpuInferredDependencyCollector inferred edge index overflow");
+    const u32 index = static_cast<u32>(m_inferredEdges.size());
+    m_inferredEdges.push_back(edge);
+    if(indexed && !m_inferredEdgeIndices.insert(index).second){
+        m_inferredEdges.pop_back();
+        return;
+    }
+    if(pair.firstInferred == s_InvalidEdgeIndex)
+        ++m_inferredEdgeCount;
+    m_nextInferredEdges.push_back(indexed ? s_InvalidEdgeIndex : pair.firstInferred);
+    if(!indexed)
+        pair.firstInferred = index;
+    if(edge.hazard == GpuTaskHazardType::VersionDependency || edge.hazard == GpuTaskHazardType::VersionLifetime)
+        ++m_resourceVersionEdgeCount;
+}
+
 void GpuInferredDependencyCollector::ensureRawEdge(const GpuTaskDependencyEdge& edge, u32* const outRawEdgeIndex){
     const u32 consumer = edge.consumer.index;
     const u32 producer = edge.producer.index;
@@ -138,48 +180,6 @@ void GpuInferredDependencyCollector::ensureRawEdge(const GpuTaskDependencyEdge& 
     }
     if(outRawEdgeIndex)
         *outRawEdgeIndex = rawIndex;
-}
-
-void GpuInferredDependencyCollector::appendInferred(const GpuTaskDependencyEdge& edge){
-    FOUNDATION_ASSERT(edge.hazard != GpuTaskHazardType::Explicit);
-
-    u32 rawEdgeIndex = 0u;
-    ensureRawEdge(edge, &rawEdgeIndex);
-    RawEdgeMeta& pair = m_rawEdgeMeta[rawEdgeIndex];
-    b8 indexed = pair.firstInferred == s_IndexedInferredEdges;
-    if(!indexed){
-        usize reasonCount = 0u;
-        for(u32 index = pair.firstInferred; index != s_InvalidEdgeIndex; index = m_nextInferredEdges[index]){
-            const GpuTaskDependencyEdge& previous = m_inferredEdges[index];
-            if(previous.resource == edge.resource && previous.resourceVersion == edge.resourceVersion && previous.hazard == edge.hazard)
-                return;
-            ++reasonCount;
-        }
-        if(reasonCount == s_InlineInferredReasonCount){
-            if(m_inferredEdgeIndices.empty())
-                m_inferredEdgeIndices.reserve(m_expectedEdgeCount / 2u + 1u);
-            for(u32 index = pair.firstInferred; index != s_InvalidEdgeIndex; index = m_nextInferredEdges[index]){
-                if(!m_inferredEdgeIndices.insert(index).second)
-                    FOUNDATION_FATAL_ASSERT_MSG(false, "Inferred dependency promotion requires unique existing reasons");
-            }
-            pair.firstInferred = s_IndexedInferredEdges;
-            indexed = true;
-        }
-    }
-    FOUNDATION_FATAL_ASSERT_MSG(m_inferredEdges.size() < s_IndexedInferredEdges, "GpuInferredDependencyCollector inferred edge index overflow");
-    const u32 index = static_cast<u32>(m_inferredEdges.size());
-    m_inferredEdges.push_back(edge);
-    if(indexed && !m_inferredEdgeIndices.insert(index).second){
-        m_inferredEdges.pop_back();
-        return;
-    }
-    if(pair.firstInferred == s_InvalidEdgeIndex)
-        ++m_inferredEdgeCount;
-    m_nextInferredEdges.push_back(indexed ? s_InvalidEdgeIndex : pair.firstInferred);
-    if(!indexed)
-        pair.firstInferred = index;
-    if(edge.hazard == GpuTaskHazardType::VersionDependency || edge.hazard == GpuTaskHazardType::VersionLifetime)
-        ++m_resourceVersionEdgeCount;
 }
 
 

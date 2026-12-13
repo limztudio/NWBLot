@@ -202,13 +202,11 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticAccumulatorDecayTask
             if(!hasWork)
                 return GpuGraphPassGuardResult::Skip;
             return GpuGraphPassGuardResult::Proceed;
-        }
-    );
+        });
     decayPass.setDiscarded(
         lambda[mut timingRef]() -> void{
             DiscardGpuTimingMeasure(timingRef);
-        }
-    );
+        });
     return decayPass.submitBatch(
         lambda[mut rtRef, mut targetsRef, mut timingRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             DiscardGpuTimingMeasure(timingRef);
@@ -221,8 +219,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticAccumulatorDecayTask
                 warning("RendererSystem: graph-owned caustic accumulator decay pass failed");
             }
             return true;
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareSoftwareCausticsTask(
@@ -250,14 +247,12 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareSoftwareCausticsTask(
                 rtRef.confirmCausticAccumulatorBootstrapClear();
             if(dispatchedRef)
                 rtRef.confirmRayTraceContextReadSubmission(token);
-        }
-    );
+        });
     swPass.setDiscarded(
         lambda[mut timingRef, mut dispatchedRef]() -> void{
             dispatchedRef = false;
             DiscardGpuTimingMeasure(timingRef);
-        }
-    );
+        });
     return swPass.submitBatch(
         lambda[mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             dispatchedRef = false;
@@ -272,8 +267,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareSoftwareCausticsTask(
                     warning("RendererSystem: software caustic render pass failed");
             }
             return true;
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
@@ -359,8 +353,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
             lambda[mut timingRef, mut dispatchedRef]() -> void{
                 dispatchedRef = false;
                 DiscardGpuTimingMeasure(timingRef);
-            }
-        );
+            });
         const auto fastTaskResult = fastPass.submitBatch(
             lambda[mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                 dispatchedRef = false;
@@ -377,8 +370,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
                         dispatchedRef = true;
                 }
                 return true;
-            }
-        );
+            });
         if(!fastTaskResult.has_value())
             return MakeUnexpected(Failure());
 
@@ -400,14 +392,12 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
                     rtRef.confirmCausticAccumulatorBootstrapClear();
                 if(dispatchedRef)
                     rtRef.confirmRayTraceContextReadSubmission(token);
-            }
-        );
+            });
         deferredPass.setDiscarded(
             lambda[mut timingRef, mut dispatchedRef]() -> void{
                 dispatchedRef = false;
                 DiscardGpuTimingMeasure(timingRef);
-            }
-        );
+            });
         return deferredPass.submitBatch(
             lambda[mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                 if(!deferredLightingResources.valid())
@@ -425,8 +415,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
                     dispatchedRef = deferredOk;
                 }
                 return true;
-            }
-        );
+            });
     }
 
     GpuGraphComputePass hwPass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
@@ -437,14 +426,12 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
                 rtRef.confirmCausticAccumulatorBootstrapClear();
             if(dispatchedRef)
                 rtRef.confirmRayTraceContextReadSubmission(token);
-        }
-    );
+        });
     hwPass.setDiscarded(
         lambda[mut timingRef, mut dispatchedRef]() -> void{
             dispatchedRef = false;
             DiscardGpuTimingMeasure(timingRef);
-        }
-    );
+        });
     return hwPass.submitBatch(
         lambda[mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             dispatchedRef = false;
@@ -459,8 +446,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
                     warning("RendererSystem: hardware caustic render pass failed");
             }
             return true;
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareCausticGeometryDownsampleTask(
@@ -483,13 +469,11 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticGeometryDownsampleTa
             if(!producerDispatchedRef)
                 return GpuGraphPassGuardResult::Skip;
             return GpuGraphPassGuardResult::Proceed;
-        }
-    );
+        });
     geometryPass.setDiscarded(
         lambda[mut timingRef]() -> void{
             DiscardGpuTimingMeasure(timingRef);
-        }
-    );
+        });
     return geometryPass.submitBatch(
         lambda[mut rtRef, mut targetsRef, mut timingRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             mut GraphicsRuntime gfx = rtRef.graphics();
@@ -499,8 +483,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticGeometryDownsampleTa
                 return false;
             }
             return FinishSplitGpuTimingMarker(timingRef);
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveTask(

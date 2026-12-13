@@ -24,8 +24,6 @@ namespace Tests::FontAtlasCases{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-
-
 [[nodiscard]] inline b8 VerifyFontAtlasAllocationUnwindContracts(){
     static_assert(!noexcept(Impl::ValidateFontAtlasGroupGuardedOverlap(
         DeclVal<const Span<const Impl::FontAtlasGlyph>&>(),

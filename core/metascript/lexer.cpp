@@ -567,28 +567,6 @@ Token Lexer::readCharLiteral()noexcept{
     return tok;
 }
 
-Token Lexer::makeToken(TokenType::Enum type, usize length)noexcept{
-    Token tok;
-    tok.type = type;
-    tok.text = m_source.substr(m_current, length);
-    tok.line = m_line;
-    tok.column = m_column;
-
-    for(usize i = 0u; i < length; ++i)
-        advance();
-
-    return tok;
-}
-
-Token Lexer::makeErrorToken(MStringView message, const u32 line, const u32 column)noexcept{
-    Token tok;
-    tok.type = TokenType::Error;
-    tok.text = message;
-    tok.line = line;
-    tok.column = column;
-    return tok;
-}
-
 b8 Lexer::consumeUnicodeEscape(
     const MChar esc,
     const u32 startLine,
@@ -612,6 +590,28 @@ b8 Lexer::consumeUnicodeEscape(
         return false;
     }
     return true;
+}
+
+Token Lexer::makeToken(TokenType::Enum type, usize length)noexcept{
+    Token tok;
+    tok.type = type;
+    tok.text = m_source.substr(m_current, length);
+    tok.line = m_line;
+    tok.column = m_column;
+
+    for(usize i = 0u; i < length; ++i)
+        advance();
+
+    return tok;
+}
+
+Token Lexer::makeErrorToken(MStringView message, const u32 line, const u32 column)noexcept{
+    Token tok;
+    tok.type = TokenType::Error;
+    tok.text = message;
+    tok.line = line;
+    tok.column = column;
+    return tok;
 }
 
 MChar Lexer::advance()noexcept{

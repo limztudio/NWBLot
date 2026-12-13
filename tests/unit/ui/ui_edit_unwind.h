@@ -85,7 +85,8 @@ struct CapturedEditModelState{
             return false;
     }
     const auto comp = model.composition();
-    return model.text() == AStringView(expected.text)
+    return
+        model.text() == AStringView(expected.text)
         && model.stamp() == expected.stamp
         && model.anchor() == expected.anchor
         && model.caret() == expected.caret
@@ -102,7 +103,8 @@ struct CapturedEditModelState{
         && comp.anchor == expected.compAnchor
         && comp.caret == expected.compCaret
         && comp.replacementStart == expected.replacementStart
-        && comp.replacementEnd == expected.replacementEnd;
+        && comp.replacementEnd == expected.replacementEnd
+    ;
 }
 
 template<typename SetupFn, typename MutateFn, typename RecoverFn>
@@ -212,8 +214,7 @@ template<typename SetupFn, typename MutateFn, typename RecoverFn>
             if(!model.undo() || model.text() != AStringView(expectedUndo) || model.canUndo())
                 return false;
             return model.redo() && model.redo() && model.text().size() == (100u - 16u + 260u);
-        }
-    );
+        });
 }
 
 [[nodiscard]] inline b8 ReplaceSelectionMaxRecordsEvictUnwindCase(){
@@ -264,8 +265,7 @@ template<typename SetupFn, typename MutateFn, typename RecoverFn>
         },
         [](Impl::Ui::EditModel& model, ::ArenaBase&){
             return model.eraseAroundSelection(4u, 4u) && model.text().size() == 56u && model.undo() && model.text().size() == 64u;
-        }
-    );
+        });
 }
 
 [[nodiscard]] inline b8 SetTextExtendedAndSelfAliasedUnwindCases(){
@@ -281,8 +281,7 @@ template<typename SetupFn, typename MutateFn, typename RecoverFn>
         [](Impl::Ui::EditModel& model, ::ArenaBase& support){
             AString<::ArenaBase> longText(512u, 's', support);
             return model.setText(AStringView(longText)) && !model.composition().active;
-        }
-    );
+        });
     const b8 selfAliasedReplaceOk = SweepEditModelOom(
         1u,
         [](Tests::NthFailArena&, Impl::Ui::EditModel& model, ::ArenaBase& support){
@@ -294,8 +293,7 @@ template<typename SetupFn, typename MutateFn, typename RecoverFn>
         },
         [](Impl::Ui::EditModel& model, ::ArenaBase&){
             return model.replaceSelection(model.text()) && model.text().size() == 256u && !model.composition().active;
-        }
-    );
+        });
     const b8 selfAliasedSetTextOk = SweepEditModelOom(
         0u,
         [](Tests::NthFailArena&, Impl::Ui::EditModel& model, ::ArenaBase& support){
@@ -307,8 +305,7 @@ template<typename SetupFn, typename MutateFn, typename RecoverFn>
         },
         [](Impl::Ui::EditModel& model, ::ArenaBase&){
             return model.setText(model.text()) && model.text().size() == 128u && !model.composition().active;
-        }
-    );
+        });
     return extendedOk && selfAliasedReplaceOk && selfAliasedSetTextOk;
 }
 
@@ -325,8 +322,7 @@ template<typename SetupFn, typename MutateFn, typename RecoverFn>
         [](Impl::Ui::EditModel& model, ::ArenaBase& support){
             AString<::ArenaBase> longComp(512u, 'u', support);
             return model.updateComposition(AStringView(longComp), 10u, 20u, Span<const Impl::Ui::EditPreeditClause>{}) && model.composition().text == AStringView(longComp);
-        }
-    );
+        });
 
     const b8 undoRedoOk = SweepEditModelOom(
         0u,
@@ -340,8 +336,7 @@ template<typename SetupFn, typename MutateFn, typename RecoverFn>
         },
         [](Impl::Ui::EditModel& model, ::ArenaBase&){
             return !model.canRedo() && model.undo() && model.redo() && model.text().size() == 96u;
-        }
-    );
+        });
 
     return compOk && undoRedoOk;
 }

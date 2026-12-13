@@ -72,8 +72,7 @@ struct BufferSetupSubmissionData{
             .destinationOffsetBytes = submissionData.setupDesc.destOffsetBytes,
             .finalState = GraphicsModuleDetail::SetupUploadGraph::FinalState(submissionData.uploadDesc.initialState),
             .acceptedToken = &submissionData.uploadToken,
-        }
-    );
+        });
     if(!taskResult)
         return MakeUnexpected(Failure{});
     const GpuTaskId task = *taskResult;

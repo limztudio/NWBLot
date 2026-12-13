@@ -944,8 +944,7 @@ b8 CollectExternalPathsFromMetascriptValue(
                         lambda[mut output](in StringView bufPathText) -> b8{
                             output.addPath(bufPathText);
                             return true;
-                        }
-                    );
+                        });
                     if(!gltfOk){
                         output.disableCache();
                         canUseCache = false;
@@ -958,8 +957,7 @@ b8 CollectExternalPathsFromMetascriptValue(
                         lambda[mut output](in StringView mtlPathText) -> b8{
                             output.addPath(mtlPathText);
                             return true;
-                        }
-                    );
+                        });
                     if(!objOk){
                         output.disableCache();
                         canUseCache = false;

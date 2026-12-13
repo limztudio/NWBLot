@@ -254,38 +254,32 @@ void BuildReservedDefineViews(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-AStringView AdhdShaderCompilerVersionTag()noexcept{
+AStringView AdhdShaderCompilerVersionTag(){
     __hidden_adhd_shader_bridge::AdhdCompilerVersionTagCache& cache = __hidden_adhd_shader_bridge::QueryAdhdCompilerVersionTagCache();
     UniqueLock<Futex> guard(cache.lock);
     if(!cache.initialized){
         cache.tagLength = 0u;
         cache.tagBuffer[0u] = '\0';
-        try{
-            Core::Alloc::ScratchArena scratchArena;
-            b8 resolved = true;
-            Sha256Digest producerDigest{};
-            Core::Assets::AssetProducerFingerprint::Resolve(scratchArena, resolved, producerDigest);
-            if(resolved){
-                static constexpr AStringView s_VersionPrefix(NWB_ADHD_COMPILER_VERSION);
-                static_assert(s_VersionPrefix.size() + 1u + Sha256Digest::s_HexTextLength < __hidden_adhd_shader_bridge::s_AdhdVersionTagCapacity);
-                usize cursor = 0u;
-                if(!s_VersionPrefix.empty()){
-                    FOUNDATION_MEMCPY(cache.tagBuffer.data(), cache.tagBuffer.size(), s_VersionPrefix.data(), s_VersionPrefix.size());
-                    cursor += s_VersionPrefix.size();
-                }
-                cache.tagBuffer[cursor++] = '+';
-                for(u32 i = 0u; i < Sha256Digest::s_ByteCount; ++i){
-                    const u8 byte = producerDigest.bytes[i];
-                    cache.tagBuffer[cursor++] = __hidden_adhd_shader_bridge::s_HexDigits[(byte >> 4u) & 0x0Fu];
-                    cache.tagBuffer[cursor++] = __hidden_adhd_shader_bridge::s_HexDigits[byte & 0x0Fu];
-                }
-                cache.tagBuffer[cursor] = '\0';
-                cache.tagLength = cursor;
+        Core::Alloc::ScratchArena scratchArena;
+        b8 resolved = true;
+        Sha256Digest producerDigest{};
+        Core::Assets::AssetProducerFingerprint::Resolve(scratchArena, resolved, producerDigest);
+        if(resolved){
+            static constexpr AStringView s_VersionPrefix(NWB_ADHD_COMPILER_VERSION);
+            static_assert(s_VersionPrefix.size() + 1u + Sha256Digest::s_HexTextLength < __hidden_adhd_shader_bridge::s_AdhdVersionTagCapacity);
+            usize cursor = 0u;
+            if(!s_VersionPrefix.empty()){
+                FOUNDATION_MEMCPY(cache.tagBuffer.data(), cache.tagBuffer.size(), s_VersionPrefix.data(), s_VersionPrefix.size());
+                cursor += s_VersionPrefix.size();
             }
-        }
-        catch(...){
-            cache.tagLength = 0u;
-            cache.tagBuffer[0u] = '\0';
+            cache.tagBuffer[cursor++] = '+';
+            for(u32 i = 0u; i < Sha256Digest::s_ByteCount; ++i){
+                const u8 byte = producerDigest.bytes[i];
+                cache.tagBuffer[cursor++] = __hidden_adhd_shader_bridge::s_HexDigits[(byte >> 4u) & 0x0Fu];
+                cache.tagBuffer[cursor++] = __hidden_adhd_shader_bridge::s_HexDigits[byte & 0x0Fu];
+            }
+            cache.tagBuffer[cursor] = '\0';
+            cache.tagLength = cursor;
         }
         cache.initialized = true;
     }
@@ -516,7 +510,7 @@ namespace __hidden_adhd_shader_bridge{
     return macroDefs;
 }
 
-} // namespace __hidden_adhd_shader_bridge
+};
 
 
 b8 ExtractAdhdShaderMetadataViews(

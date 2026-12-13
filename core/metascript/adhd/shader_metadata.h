@@ -64,17 +64,19 @@ inline constexpr Array<ShaderCapabilityInfo, 14u> s_ShaderCapabilityTable = {{
     { ShaderCapabilityBit::SpvCooperativeVectorTrainingNV, "spvCooperativeVectorTrainingNV", true, true  },
 }};
 
-enum class SourceDirectiveKind : u8{
-    Relative = 0u,
-    Standard = 1u,
-    Macro = 2u,
-    Unsupported = 3u,
+namespace SourceDirectiveKind{
+    enum Enum : u8{
+        Relative = 0u,
+        Standard = 1u,
+        Macro = 2u,
+        Unsupported = 3u,
+    };
 };
 
 struct ScannedSourceDirective{
     MString name;
     MString rawLine;
-    SourceDirectiveKind kind = SourceDirectiveKind::Relative;
+    SourceDirectiveKind::Enum kind = SourceDirectiveKind::Relative;
     b8 isSlangHeader = false;
 
 

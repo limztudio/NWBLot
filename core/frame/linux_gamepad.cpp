@@ -100,10 +100,7 @@ static void EmitAxisIfChanged(
 }
 
 static b8 IsGamepadButtonCode(const u16 code)noexcept{
-    return (code >= BTN_JOYSTICK && code < BTN_DIGI)
-        || (code >= BTN_WHEEL && code < KEY_OK)
-        || (code >= BTN_DPAD_UP && code <= BTN_GRIPR2)
-        || (code >= BTN_TRIGGER_HAPPY1 && code <= BTN_TRIGGER_HAPPY40);
+    return (code >= BTN_JOYSTICK && code < BTN_DIGI) || (code >= BTN_WHEEL && code < KEY_OK) || (code >= BTN_DPAD_UP && code <= BTN_GRIPR2) || (code >= BTN_TRIGGER_HAPPY1 && code <= BTN_TRIGGER_HAPPY40);
 }
 
 static b8 IsGamepadDevice(const i32 fd)noexcept{
@@ -156,21 +153,6 @@ LinuxGamepadPoller::~LinuxGamepadPoller()noexcept{
         m_inotifyWatch = -1;
         m_inotifyFd = -1;
     }
-}
-
-void LinuxGamepadPoller::closeSlot(const u32 index)noexcept{
-    SlotState& slot = m_slots[index];
-    if(slot.fd >= 0){
-        ::close(slot.fd);
-        slot.fd = -1;
-    }
-}
-
-void LinuxGamepadPoller::releaseSlot(InputDispatcher& input, const u32 index){
-    SlotState& slot = m_slots[index];
-    slot.hatX = 0;
-    slot.hatY = 0;
-    ReleaseGamepadButtonsAndAxes(input, index, slot.buttons, slot.axes);
 }
 
 void LinuxGamepadPoller::poll(InputDispatcher& input, const f32 delta, const b8 allowInput){
@@ -287,6 +269,21 @@ void LinuxGamepadPoller::releaseAll(InputDispatcher& input){
         if(m_slots[i].connected)
             releaseSlot(input, i);
     }
+}
+
+void LinuxGamepadPoller::closeSlot(const u32 index)noexcept{
+    SlotState& slot = m_slots[index];
+    if(slot.fd >= 0){
+        ::close(slot.fd);
+        slot.fd = -1;
+    }
+}
+
+void LinuxGamepadPoller::releaseSlot(InputDispatcher& input, const u32 index){
+    SlotState& slot = m_slots[index];
+    slot.hatX = 0;
+    slot.hatY = 0;
+    ReleaseGamepadButtonsAndAxes(input, index, slot.buttons, slot.axes);
 }
 
 

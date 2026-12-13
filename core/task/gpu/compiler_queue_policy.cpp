@@ -129,10 +129,12 @@ TopologySharingLut TopologySharingLut::Build(const GpuPhysicalQueueTopology& top
 }
 
 [[nodiscard]] b8 ResourceNodeSharesQueuePairConcurrently(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphDetail::GpuGraphResourceNode& resource, const GpuPhysicalQueueTopology& topology, const GpuPhysicalQueueInfo& sourceQueue, const GpuPhysicalQueueInfo& destinationQueue)noexcept{
-    return sourceQueue.familyIndex != destinationQueue.familyIndex
+    return
+        sourceQueue.familyIndex != destinationQueue.familyIndex
         && ResourceNodeUsesConcurrentQueueSharing(graph, resource, topology)
         && ResourceNodeSharingAdmitsQueue(graph, resource, topology, sourceQueue)
-        && ResourceNodeSharingAdmitsQueue(graph, resource, topology, destinationQueue);
+        && ResourceNodeSharingAdmitsQueue(graph, resource, topology, destinationQueue)
+    ;
 }
 
 [[nodiscard]] b8 IsValidQueueTopology(const GpuPhysicalQueueTopology& topology)noexcept{

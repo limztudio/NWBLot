@@ -2191,1655 +2191,6 @@ void EmitPushConstantUnpackExpr(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const u32 indent)const{
-    m_lineTracker.emitLine(out, decl.span);
-    const TypeRef* effectiveType = (decl.varType && !decl.varType->isAuto) ? decl.varType : decl.inferredAutoType;
-    EmitCodegenIndent(out, indent);
-    if(decl.isSpecConst){
-        out.append("[[vk::constant_id(");
-        AppendUnsignedDecimal(out, decl.specConstId);
-        out.append(")]] const ");
-    }
-    else{
-        out.append("static const ");
-    }
-    if(effectiveType)
-        m_typeEmitter.emitType(out, *effectiveType);
-    out.push_back(' ');
-    out.append(decl.name.data(), decl.name.size());
-    out.append(" = ");
-    if(decl.expr){
-        m_exprEmitter.emitExpr(out, *decl.expr);
-    }
-    else if(decl.isCtorInit && effectiveType){
-        const MStringView baseType = m_symbols.resolveBaseTypeName(effectiveType->name);
-        if(baseType == "Optional" && decl.arguments.empty()){
-            out.append("none");
-        }
-        else if(baseType == "Array" && decl.arguments.empty()){
-            out.append("{}");
-        }
-        else if(!SlangSemantics::MapBuiltinValueType(baseType).empty()){
-            m_exprEmitter.emitBuiltinConstructExpr(out, baseType, decl.arguments);
-        }
-        else{
-            m_typeEmitter.emitType(out, *effectiveType);
-            out.push_back('(');
-            for(usize i = 0u; i < decl.arguments.size(); ++i){
-                if(i > 0u)
-                    out.append(", ");
-                if(decl.arguments[i])
-                    m_exprEmitter.emitExpr(out, *decl.arguments[i]);
-            }
-            out.push_back(')');
-        }
-    }
-    out.append(";\r\n");
-}
-
-void SlangDeclEmitter::emitEnumDecl(MString& out, const EnumDecl& decl, const u32 indent)const{
-    const MStringView slangScalar = SlangSemantics::MapScalarType(decl.sizeTypeName);
-    EmitCodegenIndent(out, indent);
-    out.append("enum ");
-    out.append(decl.name.data(), decl.name.size());
-    out.append(" : ");
-    out.append(slangScalar.data(), slangScalar.size());
-    out.append("{\r\n");
-
-    usize flagBitIndex = 0u;
-    for(const EnumEntry& entry : decl.entries){
-        EmitCodegenIndent(out, indent + 1u);
-        out.append(entry.name.data(), entry.name.size());
-        if(entry.valueExpr){
-            out.append(" = ");
-            m_exprEmitter.emitExpr(out, *entry.valueExpr);
-        }
-        else if(decl.isFlag){
-            out.append(" = (").append(slangScalar.data(), slangScalar.size()).append("(1) << ");
-            AppendUnsignedDecimal(out, flagBitIndex++);
-            out.append("u)");
-        }
-        out.append(",\r\n");
-    }
-
-    EmitCodegenIndent(out, indent);
-    out.append("};\r\n");
-
-    if(decl.isFlag){
-        OperatorSemantics::ForEachBitwiseFlagOperator([&](const MStringView sym){
-            EmitCodegenIndent(out, indent);
-            out.append(decl.name.data(), decl.name.size());
-            out.append(" operator");
-            out.append(sym.data(), sym.size());
-            out.push_back('(');
-            out.append(decl.name.data(), decl.name.size());
-            out.append(" a, ");
-            out.append(decl.name.data(), decl.name.size());
-            out.append(" b){ return ");
-            out.append(decl.name.data(), decl.name.size());
-            out.push_back('(');
-            out.append(slangScalar.data(), slangScalar.size());
-            out.append("(a) ");
-            out.append(sym.data(), sym.size());
-            out.push_back(' ');
-            out.append(slangScalar.data(), slangScalar.size());
-            out.append("(b)); }\r\n");
-        });
-        EmitCodegenIndent(out, indent);
-        out.append(decl.name.data(), decl.name.size());
-        out.append(" operator~(");
-        out.append(decl.name.data(), decl.name.size());
-        out.append(" a){ return ");
-        out.append(decl.name.data(), decl.name.size());
-        out.append("(~");
-        out.append(slangScalar.data(), slangScalar.size());
-        out.append("(a)); }\r\n");
-        OperatorSemantics::ForEachBitwiseFlagOperator([&](const MStringView sym){
-            EmitCodegenIndent(out, indent);
-            out.append("void operator");
-            out.append(sym.data(), sym.size());
-            out.append("=(inout ");
-            out.append(decl.name.data(), decl.name.size());
-            out.append(" a, ");
-            out.append(decl.name.data(), decl.name.size());
-            out.append(" b){ a = (a ");
-            out.append(sym.data(), sym.size());
-            out.append(" b); }\r\n");
-        });
-    }
-    out.append("\r\n");
-}
-
-void SlangDeclEmitter::emitTypeAliasDecl(MString& out, const TypeAliasDecl& decl, const u32 indent)const{
-    EmitCodegenIndent(out, indent);
-    out.append("typealias ");
-    out.append(decl.name.data(), decl.name.size());
-    m_typeEmitter.emitTemplateParams(out, decl.templateParams);
-    out.append(" = ");
-    if(decl.aliasedType)
-        m_typeEmitter.emitType(out, *decl.aliasedType);
-    m_typeEmitter.emitTemplateWhereClauses(out, decl.templateParams);
-    out.append(";\r\n\r\n");
-}
-
-void SlangDeclEmitter::emitInterfaceDecl(MString& out, const InterfaceDecl& decl, const u32 indent)const{
-    EmitCodegenIndent(out, indent);
-    out.append("interface ");
-    out.append(decl.name.data(), decl.name.size());
-    m_typeEmitter.emitTemplateParams(out, decl.templateParams);
-    if(!decl.baseInterfaces.empty()){
-        out.append(" : ");
-        for(usize i = 0u; i < decl.baseInterfaces.size(); ++i){
-            if(i > 0u)
-                out.append(", ");
-            if(decl.baseInterfaces[i])
-                m_typeEmitter.emitType(out, *decl.baseInterfaces[i]);
-        }
-    }
-    m_typeEmitter.emitTemplateWhereClauses(out, decl.templateParams);
-    out.append("{\r\n");
-
-    for(const MethodDecl* method : decl.methods){
-        if(method)
-            emitMethodDecl(out, nullptr, *method, false, indent + 1u);
-    }
-
-    EmitCodegenIndent(out, indent);
-    out.append("};\r\n\r\n");
-    m_lineTracker.resetToGenerated(out);
-}
-
-void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl, const b8 onlyDefaulted, const u32 indent)const{
-    const auto& fields = (decl.templateParams.empty() && !decl.orderedFields.empty()) ? decl.orderedFields : decl.fields;
-    for(const FieldDecl* field : fields){
-        if(!field || field->isStatic || !field->type)
-            continue;
-        if(!field->defaultExpr && !field->hasCtorInit){
-            if(onlyDefaulted)
-                continue;
-            EmitCodegenIndent(out, indent);
-            out.append("this.");
-            out.append(field->name.data(), field->name.size());
-            out.append(" = ");
-            m_typeEmitter.emitTypeDefaultValue(out, *field->type);
-            out.append(";\r\n");
-            continue;
-        }
-        EmitCodegenIndent(out, indent);
-        out.append("this.");
-        out.append(field->name.data(), field->name.size());
-        out.append(" = ");
-        if(field->defaultExpr){
-            m_exprEmitter.emitExpr(out, *field->defaultExpr);
-        }
-        else{
-            const MStringView baseFieldType = m_symbols.resolveBaseTypeName(field->type->name);
-            if(baseFieldType == "Optional" && field->ctorArgs.empty()){
-                out.append("none");
-            }
-            else if(baseFieldType == "Array" && field->ctorArgs.empty()){
-                m_typeEmitter.emitTypeDefaultValue(out, *field->type);
-            }
-            else if(!SlangSemantics::MapBuiltinValueType(baseFieldType).empty()){
-                m_exprEmitter.emitBuiltinConstructExpr(out, baseFieldType, field->ctorArgs);
-            }
-            else{
-                m_typeEmitter.emitTypeForAccess(out, *field->type, field->isConst ? ParamPassingMode::In : ParamPassingMode::Mut, field->isGloballyCoherent);
-                out.push_back('(');
-                for(usize i = 0u; i < field->ctorArgs.size(); ++i){
-                    if(i > 0u)
-                        out.append(", ");
-                    if(field->ctorArgs[i])
-                        m_exprEmitter.emitExpr(out, *field->ctorArgs[i]);
-                }
-                out.push_back(')');
-            }
-        }
-        out.append(";\r\n");
-    }
-}
-
-void SlangDeclEmitter::emitClassOperatorWrappers(
-    MString& out,
-    const ClassDecl& decl,
-    const MStringView emittedStructName,
-    const u32 indent
-)const{
-    const auto emitTemplateInstantiatedArgs = [&](MString& dst){
-        if(decl.templateParams.empty())
-            return;
-        dst.push_back('<');
-        for(usize ti = 0u; ti < decl.templateParams.size(); ++ti){
-            if(ti > 0u)
-                dst.append(", ");
-            dst.append(decl.templateParams[ti].name.data(), decl.templateParams[ti].name.size());
-        }
-        dst.push_back('>');
-    };
-
-    MVector<MString> emittedOpKeys(m_arena);
-    const auto buildOpSigKey = [&](const MethodDecl& opMethod) -> MString{
-        MString key(m_arena);
-        key.append(opMethod.name.data(), opMethod.name.size());
-        key.push_back('#');
-        AppendUnsignedDecimal(key, static_cast<u32>(opMethod.params.size()));
-        key.push_back('(');
-        if(opMethod.params.size() == 1u && opMethod.params[0].type)
-            m_typeEmitter.emitType(key, *opMethod.params[0].type);
-        key.push_back(')');
-        return key;
-    };
-    const auto hasMatchingConstOperator = [&](const MethodDecl& cand, const MStringView sigKey) -> b8{
-        if(cand.isConst)
-            return false;
-        for(const MethodDecl* other : decl.methods){
-            if(!other || other == &cand || other->isExtern || !other->isGpuReachable || !other->isOperator || !other->isConst)
-                continue;
-            if(buildOpSigKey(*other) == sigKey)
-                return true;
-        }
-        return false;
-    };
-
-    for(const MethodDecl* method : decl.methods){
-        if(!method || method->isExtern || !method->isGpuReachable || !method->isOperator || method->name == OperatorSemantics::s_SubscriptSymbol)
-            continue;
-        const MStringView helperName = __hidden_adhd_slang_decl_emitter::FormatSlangOperatorHelperName(method->name, method->params.size());
-        if(helperName.empty())
-            continue;
-        const MString opKey = buildOpSigKey(*method);
-        if(hasMatchingConstOperator(*method, MStringView(opKey.data(), opKey.size())))
-            continue;
-        b8 alreadyEmitted = false;
-        for(const MString& existing : emittedOpKeys){
-            if(existing == opKey){
-                alreadyEmitted = true;
-                break;
-            }
-        }
-        if(alreadyEmitted)
-            continue;
-        emittedOpKeys.push_back(opKey);
-
-        const OperatorTokenInfo* opInfo = OperatorSemantics::FindOperatorBySymbol(method->name);
-        const b8 isUnary = (method->params.empty());
-        const b8 isCompoundAssign = (opInfo && opInfo->isAssignment);
-        const b8 lhsInout = isCompoundAssign || !method->isConst;
-        const b8 returnsVoid = !method->returnType || (!method->returnType->isFuncType && m_symbols.resolveBaseTypeName(method->returnType->name) == BuiltinTypeSemantics::VoidTypeName());
-
-        EmitCodegenIndent(out, indent);
-        if(isUnary)
-            out.append("__prefix ");
-        if(method->returnType)
-            m_typeEmitter.emitType(out, *method->returnType);
-        else
-            out.append("void");
-        out.append(" operator");
-        out.append(method->name.data(), method->name.size());
-        m_typeEmitter.emitTemplateParams(out, decl.templateParams);
-        out.push_back('(');
-        if(lhsInout)
-            out.append("inout ");
-        out.append(emittedStructName.data(), emittedStructName.size());
-        emitTemplateInstantiatedArgs(out);
-        out.append(" __adhd_lhs");
-        if(method->params.size() == 1u && method->params[0].type){
-            out.append(", ");
-            if(method->params[0].mode == ParamPassingMode::Mut)
-                out.append("inout ");
-            else if(method->params[0].mode == ParamPassingMode::Out)
-                out.append("out ");
-            m_typeEmitter.emitType(out, *method->params[0].type);
-            out.append(" __adhd_rhs");
-        }
-        out.push_back(')');
-        m_typeEmitter.emitTemplateWhereClauses(out, decl.templateParams);
-        out.append("{ ");
-        if(!returnsVoid)
-            out.append("return ");
-        out.append("__adhd_lhs.");
-        out.append(helperName.data(), helperName.size());
-        if(isUnary)
-            out.append("()");
-        else
-            out.append("(__adhd_rhs)");
-        out.append("; }\r\n");
-    }
-    if(!emittedOpKeys.empty())
-        out.append("\r\n");
-}
-
-void SlangDeclEmitter::emitClassDecl(MString& out, const ClassDecl& decl, const u32 indent, const b8 isCoherentVariant)const{
-    if(isCoherentVariant)
-        m_lineTracker.resetToGenerated(out);
-    else
-        m_lineTracker.emitLine(out, decl.span);
-    EmitCodegenIndent(out, indent);
-    MString emittedName(m_arena);
-    if(isCoherentVariant)
-        emittedName.append("__AdhdCoherent_");
-    emittedName.append(decl.name.data(), decl.name.size());
-    out.append("struct ");
-    out.append(emittedName.data(), emittedName.size());
-    m_typeEmitter.emitTemplateParams(out, decl.templateParams);
-    if(!decl.implementedInterfaces.empty()){
-        out.append(" : ");
-        for(usize i = 0u; i < decl.implementedInterfaces.size(); ++i){
-            if(i > 0u)
-                out.append(", ");
-            if(decl.implementedInterfaces[i])
-                m_typeEmitter.emitType(out, *decl.implementedInterfaces[i]);
-        }
-    }
-    m_typeEmitter.emitTemplateWhereClauses(out, decl.templateParams);
-    out.append("{\r\n");
-
-    u32 nextAutoLocation = 0u;
-    const auto& fields = (decl.templateParams.empty() && !decl.orderedFields.empty()) ? decl.orderedFields : decl.fields;
-
-    for(const FieldDecl* field : fields){
-        if(!field || field->isStatic || !field->type)
-            continue;
-        if(!isCoherentVariant)
-            m_lineTracker.emitLine(out, field->span);
-        EmitCodegenIndent(out, indent + 1u);
-        if(!isCoherentVariant && decl.isGpuStageIo && !KeywordSemantics::IsSystemValueSemantic(field->shaderSemantic)){
-            out.append("[[vk::location(");
-            AppendUnsignedDecimal(out, nextAutoLocation++);
-            out.append(")]] ");
-        }
-        m_typeEmitter.emitShaderFieldOrParamQualifiers(out, field->shaderInterpolationMask);
-        const ParamPassingMode::Enum fieldAccessMode = field->isConst ? ParamPassingMode::In : ParamPassingMode::Mut;
-        const b8 isCoherentField = isCoherentVariant
-            ? (!field->isConst && GpuPartitionAnalyzer::ContainsGpuHandleField(*field->type, m_symbols, true))
-            : field->isGloballyCoherent;
-        m_typeEmitter.emitTypeForAccess(out, *field->type, fieldAccessMode, isCoherentField);
-        out.push_back(' ');
-        out.append(field->name.data(), field->name.size());
-        if(!isCoherentVariant && !field->shaderSemantic.empty()){
-            out.append(" : ");
-            out.append(field->shaderSemantic.data(), field->shaderSemantic.size());
-        }
-        out.append(";\r\n");
-    }
-
-    if(SlangTypeEmitter::HasSynthesizedDefaultCtor(decl)){
-        if(!isCoherentVariant)
-            m_lineTracker.resetToGenerated(out);
-        if(!fields.empty())
-            out.append("\r\n");
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("__init(){\r\n");
-        emitFieldDefaultInits(out, decl, false, indent + 2u);
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("}\r\n");
-    }
-
-    const auto shouldSkipDuplicateSubscript = [&](const MethodDecl& cand) -> b8{
-        if(!cand.isOperator || cand.name != OperatorSemantics::s_SubscriptSymbol || cand.isConst)
-            return false;
-        for(const MethodDecl* other : decl.methods){
-            if(!other || other == &cand || other->isExtern || !other->isGpuReachable || !other->isOperator || other->name != OperatorSemantics::s_SubscriptSymbol || !other->isConst)
-                continue;
-            if(__hidden_adhd_slang_decl_emitter::SubscriptParamsEquivalent(cand, *other, m_symbols))
-                return true;
-        }
-        return false;
-    };
-
-    for(const MethodDecl* method : decl.methods){
-        if(!method || method->isExtern || !method->isGpuReachable)
-            continue;
-        if(isCoherentVariant && (method->isDestructor || method->isSynthesizedMaterialMethod))
-            continue;
-        if(shouldSkipDuplicateSubscript(*method))
-            continue;
-        if(!fields.empty())
-            out.append("\r\n");
-        emitMethodDecl(out, &decl, *method, method->hasBody, indent + 1u);
-    }
-
-    EmitCodegenIndent(out, indent);
-    out.append("};\r\n\r\n");
-
-    emitClassOperatorWrappers(out, decl, MStringView(emittedName.data(), emittedName.size()), indent);
-
-    m_lineTracker.resetToGenerated(out);
-}
-
-void SlangDeclEmitter::emitCallableBodyOrDecl(
-    MString& out,
-    const ClassDecl* const ownerClass,
-    const MethodDecl& method,
-    const b8 emitBody,
-    const b8 trailingBlankLine,
-    const u32 indent
-)const{
-    if(!emitBody){
-        out.append(";\r\n");
-        m_lineTracker.resetToGenerated(out);
-        return;
-    }
-    out.append("{\r\n");
-    m_exprEmitter.setOwnerClass(ownerClass);
-    m_stmtEmitter.emitStatementList(out, method.body, indent + 1u);
-    m_exprEmitter.setOwnerClass(nullptr);
-    m_lineTracker.resetToGenerated(out);
-    EmitCodegenIndent(out, indent);
-    out.append("}\r\n");
-    if(trailingBlankLine)
-        out.append("\r\n");
-}
-
-void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const ownerClass, const MethodDecl& method, const b8 emitBody, const u32 indent)const{
-    m_lineTracker.emitLine(out, method.span);
-    EmitCodegenIndent(out, indent);
-    if(method.isConstructor){
-        out.append("__init");
-        m_typeEmitter.emitParamList(out, method.params);
-        if(!emitBody){
-            out.append(";\r\n");
-            m_lineTracker.resetToGenerated(out);
-            return;
-        }
-        out.append("{\r\n");
-        if(ownerClass)
-            emitFieldDefaultInits(out, *ownerClass, true, indent + 1u);
-        m_stmtEmitter.emitStatementList(out, method.body, indent + 1u);
-        m_lineTracker.resetToGenerated(out);
-        EmitCodegenIndent(out, indent);
-        out.append("}\r\n");
-        return;
-    }
-
-    if(method.isOperator){
-        if(method.name == OperatorSemantics::s_SubscriptSymbol){
-            const auto isMutableSubscript = [](const MethodDecl& m)noexcept -> b8{
-                return m.returnType && m.returnType->refMode == ParamPassingMode::Mut;
-            };
-            const MethodDecl* getMethod = &method;
-            const MethodDecl* setMethod = isMutableSubscript(method) ? &method : nullptr;
-            if(ownerClass){
-                for(const MethodDecl* other : ownerClass->methods){
-                    if(!other || other->isExtern || !other->isGpuReachable || !other->isOperator || other->name != OperatorSemantics::s_SubscriptSymbol)
-                        continue;
-                    if(!__hidden_adhd_slang_decl_emitter::SubscriptParamsEquivalent(method, *other, m_symbols))
-                        continue;
-                    if(other->isConst && (!getMethod->isConst || other == &method))
-                        getMethod = other;
-                    if(isMutableSubscript(*other))
-                        setMethod = other;
-                }
-            }
-            MString methodSig(m_arena);
-            m_typeEmitter.emitParamList(methodSig, getMethod->params);
-            out.append("__subscript");
-            out.append(methodSig.data(), methodSig.size());
-            out.append(" -> ");
-            if(getMethod->returnType)
-                m_typeEmitter.emitType(out, *getMethod->returnType);
-            else
-                out.append("void");
-            if(!emitBody){
-                out.append(setMethod ? " { get; set; }\r\n" : " { get; }\r\n");
-                m_lineTracker.resetToGenerated(out);
-                return;
-            }
-            out.append("\r\n");
-            EmitCodegenIndent(out, indent);
-            out.append("{\r\n");
-            if(!getMethod->isConst){
-                EmitCodegenIndent(out, indent + 1u);
-                out.append("[mutating]\r\n");
-            }
-            EmitCodegenIndent(out, indent + 1u);
-            out.append("get\r\n");
-            EmitCodegenIndent(out, indent + 1u);
-            out.append("{\r\n");
-            m_exprEmitter.setOwnerClass(ownerClass);
-            m_stmtEmitter.emitStatementList(out, getMethod->body, indent + 2u);
-            m_exprEmitter.setOwnerClass(nullptr);
-            m_lineTracker.resetToGenerated(out);
-            EmitCodegenIndent(out, indent + 1u);
-            out.append("}\r\n");
-            if(setMethod && setMethod->hasBody){
-                if(setMethod->isConst){
-                    EmitCodegenIndent(out, indent + 1u);
-                    out.append("[nonmutating]\r\n");
-                }
-                EmitCodegenIndent(out, indent + 1u);
-                out.append("set(__adhd_new_value)\r\n");
-                EmitCodegenIndent(out, indent + 1u);
-                out.append("{\r\n");
-                for(usize pi = 0u; pi < getMethod->params.size() && pi < setMethod->params.size(); ++pi){
-                    const ParamDecl& gp = getMethod->params[pi];
-                    const ParamDecl& sp = setMethod->params[pi];
-                    if(!gp.name.empty() && !sp.name.empty() && gp.name != sp.name && sp.type){
-                        EmitCodegenIndent(out, indent + 2u);
-                        out.append("const ");
-                        m_typeEmitter.emitType(out, *sp.type);
-                        out.push_back(' ');
-                        out.append(sp.name.data(), sp.name.size());
-                        out.append(" = ");
-                        out.append(gp.name.data(), gp.name.size());
-                        out.append(";\r\n");
-                    }
-                }
-                m_exprEmitter.setOwnerClass(ownerClass);
-                m_stmtEmitter.setSubscriptRewriteReturnAsSet(true);
-                m_stmtEmitter.emitStatementList(out, setMethod->body, indent + 2u);
-                m_stmtEmitter.setSubscriptRewriteReturnAsSet(false);
-                m_exprEmitter.setOwnerClass(nullptr);
-                m_lineTracker.resetToGenerated(out);
-                EmitCodegenIndent(out, indent + 1u);
-                out.append("}\r\n");
-            }
-            EmitCodegenIndent(out, indent);
-            out.append("}\r\n");
-            return;
-        }
-
-        const MStringView helperName = __hidden_adhd_slang_decl_emitter::FormatSlangOperatorHelperName(method.name, method.params.size());
-        if((ownerClass != nullptr || !emitBody) && !method.isConst)
-            out.append("[mutating] ");
-        if(method.returnType)
-            m_typeEmitter.emitType(out, *method.returnType);
-        else
-            out.append("void");
-        out.push_back(' ');
-        if(!helperName.empty())
-            out.append(helperName.data(), helperName.size());
-        else
-            out.append(method.name.data(), method.name.size());
-        m_typeEmitter.emitParamList(out, method.params);
-        emitCallableBodyOrDecl(out, ownerClass, method, emitBody, false, indent);
-        return;
-    }
-
-    if(method.isStatic)
-        out.append("static ");
-    else if((ownerClass != nullptr || !emitBody) && !method.isConst)
-        out.append("[mutating] ");
-
-    const SlangCallableRegistry* const callReg = m_exprEmitter.callableRegistry();
-    const SlangMethodFuncInfo* const funcInfo = callReg ? callReg->findMethodFuncInfo(&method) : nullptr;
-    const auto findFuncBinding = [&](const usize paramIndex)noexcept -> const SlangMethodFuncParamBinding*{
-        if(!funcInfo)
-            return nullptr;
-        for(const SlangMethodFuncParamBinding& b : funcInfo->bindings){
-            if(b.paramIndex == paramIndex)
-                return &b;
-        }
-        return nullptr;
-    };
-
-    if(method.returnType)
-        m_typeEmitter.emitType(out, *method.returnType);
-    else
-        out.append("void");
-    out.push_back(' ');
-    out.append(method.name.data(), method.name.size());
-    if(funcInfo && !funcInfo->bindings.empty()){
-        MString extraTps(m_arena);
-        for(usize bi = 0u; bi < funcInfo->bindings.size(); ++bi){
-            if(bi > 0u)
-                extraTps.append(", ");
-            const SlangMethodFuncParamBinding& b = funcInfo->bindings[bi];
-            extraTps.append(b.genericParamName.data(), b.genericParamName.size());
-            extraTps.append(" : ");
-            extraTps.append(b.constraintTypeText.data(), b.constraintTypeText.size());
-        }
-        m_typeEmitter.emitTemplateParams(out, method.templateParams, MStringView(extraTps.data(), extraTps.size()));
-    }
-    else{
-        m_typeEmitter.emitTemplateParams(out, method.templateParams);
-    }
-    const b8 emitKernelSemParams = !SymbolTable::IsShaderEntrypoint(method)
-        && !(ownerClass && ownerClass->isGpuPipeline && method.access == AccessSpecifier::Public)
-        && method.deducedKernelSemanticMask != KernelSemanticBit::None;
-    const auto appendNormalParams = [&](b8& needComma){
-        if(!funcInfo || funcInfo->bindings.empty()){
-            if(!method.params.empty()){
-                MString plist(m_arena);
-                m_typeEmitter.emitParamList(plist, method.params);
-                if(plist.size() > 2u){
-                    if(needComma)
-                        out.append(", ");
-                    needComma = true;
-                    out.append(plist.data() + 1u, plist.size() - 2u);
-                }
-            }
-            return;
-        }
-        for(usize pi = 0u; pi < method.params.size(); ++pi){
-            if(needComma)
-                out.append(", ");
-            needComma = true;
-            if(const SlangMethodFuncParamBinding* fb = findFuncBinding(pi)){
-                out.append("in ");
-                out.append(fb->genericParamName.data(), fb->genericParamName.size());
-                if(!method.params[pi].name.empty()){
-                    out.push_back(' ');
-                    out.append(method.params[pi].name.data(), method.params[pi].name.size());
-                }
-            }
-            else{
-                MString plist(m_arena);
-                m_typeEmitter.emitParamList(plist, Span<const ParamDecl>(&method.params[pi], 1u));
-                if(plist.size() > 2u)
-                    out.append(plist.data() + 1u, plist.size() - 2u);
-            }
-        }
-    };
-    if(emitKernelSemParams){
-        out.push_back('(');
-        b8 needComma = false;
-        __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, method.deducedKernelSemanticMask, needComma);
-        appendNormalParams(needComma);
-        out.push_back(')');
-    }
-    else if(funcInfo && !funcInfo->bindings.empty()){
-        out.push_back('(');
-        b8 needComma = false;
-        appendNormalParams(needComma);
-        out.push_back(')');
-    }
-    else{
-        m_typeEmitter.emitParamList(out, method.params);
-    }
-    m_typeEmitter.emitTemplateWhereClauses(out, method.templateParams);
-    emitCallableBodyOrDecl(out, ownerClass, method, emitBody, ownerClass == nullptr, indent);
-}
-
-void SlangDeclEmitter::emitMaterialInterfaceLoadHelper(
-    MString& out,
-    const ClassDecl& interfaceClass,
-    const MStringView activeNs,
-    const MStringView localNs,
-    const u32 indent
-)const{
-    MVector<ParseError> unusedErrors(m_arena);
-    ExtractedMaterialInterface extracted(m_arena);
-    if(!MaterialMetadataExtractor::ExtractInterface(interfaceClass, m_symbols, m_arena, extracted, unusedErrors))
-        return;
-
-    auto qualifyDeclName = [&](const MStringView declNs, const MStringView name) -> MString{
-        MString res(m_arena);
-        if(!declNs.empty() && declNs != activeNs){
-            res.append(declNs.data(), declNs.size());
-            res.append("::");
-        }
-        res.append(name.data(), name.size());
-        return res;
-    };
-    auto effectiveDeclNs = [&](const auto* decl) -> MStringView{
-        if(!decl)
-            return {};
-        return decl->isImported ? decl->cppNamespace : localNs;
-    };
-
-    MaterialMetadataExtractor::ResolvedMaterialBindings bindings;
-    if(!MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols, bindings) || !bindings.contextClass)
-        return;
-
-    const ClassDecl* matCtxCls = bindings.contextClass;
-    const ClassDecl* instDataCls = bindings.instanceClass;
-    const MethodDecl* loadInstFn = bindings.instanceLoader;
-    if(extracted.hasMutableBlocks && !instDataCls)
-        return;
-
-    for(const ExtractedMaterialBlock& blk : extracted.blocks){
-        for(const ExtractedMaterialField& field : blk.fields){
-            const MethodDecl* loadFn = MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType);
-            if(!loadFn || !loadFn->isGpuReachable)
-                return;
-        }
-    }
-
-    const MString matCtxName = qualifyDeclName(effectiveDeclNs(matCtxCls), matCtxCls->name);
-    const MString instDataName = instDataCls ? qualifyDeclName(effectiveDeclNs(instDataCls), instDataCls->name) : MString(m_arena);
-
-    m_lineTracker.resetToGenerated(out);
-
-    auto emitLoadBody = [&](const b8 hasInstanceParam){
-        EmitCodegenIndent(out, indent + 1u);
-        out.append(interfaceClass.name.data(), interfaceClass.name.size());
-        out.append(" __adhd_mat;\r\n");
-
-        for(const ExtractedMaterialBlock& blk : extracted.blocks){
-            const MString blkTypeName = qualifyDeclName(effectiveDeclNs(blk.blockClassDecl), MStringView(blk.className.data(), blk.className.size()));
-            EmitCodegenIndent(out, indent + 1u);
-            out.append(blkTypeName.data(), blkTypeName.size());
-            out.append(" __adhd_blk_");
-            out.append(blk.name.data(), blk.name.size());
-            out.append(";\r\n");
-
-            for(const ExtractedMaterialField& field : blk.fields){
-                const b8 isConstBlk = (blk.blockClass == MaterialBlockClassKind::MaterialConstant);
-                const MethodDecl* loadFn = MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType);
-                const MString qualLoadFn = qualifyDeclName(effectiveDeclNs(loadFn), loadFn->name);
-                const u32 absOffset = blk.storageByteBegin + field.offset;
-
-                EmitCodegenIndent(out, indent + 1u);
-                out.append("__adhd_blk_");
-                out.append(blk.name.data(), blk.name.size());
-                out.push_back('.');
-                out.append(field.name.data(), field.name.size());
-                out.append(" = ");
-                if(MaterialMetadataExtractor::IsResourceFieldType(field.fieldType) && field.decl && field.decl->type){
-                    m_typeEmitter.emitType(out, *field.decl->type);
-                    out.append("::__make(");
-                    out.append(qualLoadFn.data(), qualLoadFn.size());
-                    out.append("(material, ");
-                    AppendUnsignedDecimal(out, absOffset);
-                    out.append("u));\r\n");
-                }
-                else{
-                    out.append(qualLoadFn.data(), qualLoadFn.size());
-                    out.append("(material, ");
-                    if(!isConstBlk && hasInstanceParam)
-                        out.append("instance, ");
-                    AppendUnsignedDecimal(out, absOffset);
-                    out.append("u);\r\n");
-                }
-            }
-
-            EmitCodegenIndent(out, indent + 1u);
-            out.append("__adhd_mat.");
-            out.append(blk.name.data(), blk.name.size());
-            out.append(" = __adhd_blk_");
-            out.append(blk.name.data(), blk.name.size());
-            out.append(";\r\n");
-        }
-
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("return __adhd_mat;\r\n");
-    };
-
-    if(extracted.hasMutableBlocks){
-        EmitCodegenIndent(out, indent);
-        out.append(interfaceClass.name.data(), interfaceClass.name.size());
-        out.append(" __adhd_material_load_");
-        out.append(interfaceClass.name.data(), interfaceClass.name.size());
-        out.push_back('(');
-        out.append(matCtxName.data(), matCtxName.size());
-        out.append(" material, ");
-        out.append(instDataName.data(), instDataName.size());
-        out.append(" instance)\r\n");
-        EmitCodegenIndent(out, indent);
-        out.append("{\r\n");
-        emitLoadBody(true);
-        EmitCodegenIndent(out, indent);
-        out.append("}\r\n\r\n");
-
-        if(loadInstFn && loadInstFn->isGpuReachable){
-            const MString qualLoadInst = qualifyDeclName(effectiveDeclNs(loadInstFn), loadInstFn->name);
-            EmitCodegenIndent(out, indent);
-            out.append(interfaceClass.name.data(), interfaceClass.name.size());
-            out.append(" __adhd_material_load_");
-            out.append(interfaceClass.name.data(), interfaceClass.name.size());
-            out.push_back('(');
-            out.append(matCtxName.data(), matCtxName.size());
-            out.append(" material)\r\n");
-            EmitCodegenIndent(out, indent);
-            out.append("{\r\n");
-            EmitCodegenIndent(out, indent + 1u);
-            out.append("return __adhd_material_load_");
-            out.append(interfaceClass.name.data(), interfaceClass.name.size());
-            out.append("(material, ");
-            out.append(qualLoadInst.data(), qualLoadInst.size());
-            out.append("(material));\r\n");
-            EmitCodegenIndent(out, indent);
-            out.append("}\r\n\r\n");
-        }
-    }
-    else{
-        EmitCodegenIndent(out, indent);
-        out.append(interfaceClass.name.data(), interfaceClass.name.size());
-        out.append(" __adhd_material_load_");
-        out.append(interfaceClass.name.data(), interfaceClass.name.size());
-        out.push_back('(');
-        out.append(matCtxName.data(), matCtxName.size());
-        out.append(" material)\r\n");
-        EmitCodegenIndent(out, indent);
-        out.append("{\r\n");
-        emitLoadBody(false);
-        EmitCodegenIndent(out, indent);
-        out.append("}\r\n\r\n");
-    }
-}
-
-void SlangDeclEmitter::buildCallableRegistry(
-    const TranslationUnit& unit,
-    const MStringView namespacePath,
-    SlangCallableRegistry& outRegistry
-)const{
-    const auto effectiveDeclNs = [&](const auto* const decl)noexcept -> MStringView{
-        if(!decl)
-            return namespacePath;
-        return decl->cppNamespace.empty() ? namespacePath : decl->cppNamespace;
-    };
-
-    const auto typeRefUsesTemplateParamName = [](const auto& selfType, const TypeRef* const tr, const MStringView tpName, const u32 depth)noexcept -> b8{
-        if(!tr || depth > 16u)
-            return false;
-        if(tr->name == tpName)
-            return true;
-        if(tr->isFuncType){
-            if(tr->funcReturnType && selfType(selfType, tr->funcReturnType, tpName, depth + 1u))
-                return true;
-            for(const FuncParamType& fp : tr->funcParams){
-                if(fp.type && selfType(selfType, fp.type, tpName, depth + 1u))
-                    return true;
-            }
-        }
-        for(const TypeArg& ta : tr->templateArgs){
-            if(ta.type && selfType(selfType, ta.type, tpName, depth + 1u))
-                return true;
-            if(ta.constantExpr){
-                const auto exprUsesTp = [](const auto& selfExpr, const Expr* const e, const MStringView name)noexcept -> b8{
-                    if(!e)
-                        return false;
-                    if(e->kind == ExprKind::Identifier && e->text == name)
-                        return true;
-                    if(e->lhs && selfExpr(selfExpr, e->lhs, name))
-                        return true;
-                    if(e->rhs && selfExpr(selfExpr, e->rhs, name))
-                        return true;
-                    for(const Expr* const a : e->arguments){
-                        if(a && selfExpr(selfExpr, a, name))
-                            return true;
-                    }
-                    return false;
-                };
-                if(exprUsesTp(exprUsesTp, ta.constantExpr, tpName))
-                    return true;
-            }
-        }
-        return false;
-    };
-
-    const auto appendConformedInterfaceUnique = [&](MVector<SlangCallableConformedInterface>& dst, const MStringView ifaceText){
-        for(const SlangCallableConformedInterface& existing : dst){
-            if(MStringView(existing.interfaceTypeText.data(), existing.interfaceTypeText.size()) == ifaceText)
-                return;
-        }
-        SlangCallableConformedInterface& added = dst.emplace_back(m_arena);
-        added.interfaceTypeText.assign(ifaceText.data(), ifaceText.size());
-    };
-
-    const auto registerFuncSig = [&](
-        const TypeRef* const returnType,
-        const Span<const ParamDecl> params,
-        const Span<const TemplateParamDecl> ownerTps,
-        const Span<const TemplateParamDecl> instTps,
-        const Span<const TypeArg> instArgs,
-        MString& outInterfaceText
-    ) -> usize{
-        MVector<TemplateParamDecl> refTps(m_arena);
-        if(instTps.empty()){
-            for(const TemplateParamDecl& tp : ownerTps){
-                b8 used = returnType && typeRefUsesTemplateParamName(typeRefUsesTemplateParamName, returnType, tp.name, 0u);
-                if(!used){
-                    for(const ParamDecl& p : params){
-                        if(p.type && typeRefUsesTemplateParamName(typeRefUsesTemplateParamName, p.type, tp.name, 0u)){
-                            used = true;
-                            break;
-                        }
-                    }
-                }
-                if(used)
-                    refTps.push_back(tp);
-            }
-        }
-
-        const MStringView prevNs = m_typeEmitter.activeEmitNamespace();
-        m_typeEmitter.setActiveEmitNamespace({});
-        if(!instTps.empty())
-            m_typeEmitter.setActiveTemplateContext(instTps, instArgs);
-
-        MVector<ParamDecl> normParams(m_arena);
-        normParams.reserve(params.size());
-        for(const ParamDecl& p : params){
-            ParamDecl np = p;
-            if(np.mode == ParamPassingMode::None)
-                np.mode = ParamPassingMode::In;
-            np.name = {};
-            np.shaderSemantic = {};
-            normParams.push_back(np);
-        }
-
-        MString key(m_arena);
-        m_typeEmitter.emitTemplateParams(key, Span<const TemplateParamDecl>(refTps.data(), refTps.size()), {}, namespacePath, true);
-        key.push_back('|');
-        if(returnType)
-            m_typeEmitter.emitType(key, *returnType, namespacePath, true);
-        else
-            key.append("void");
-        m_typeEmitter.emitParamList(key, Span<const ParamDecl>(normParams.data(), normParams.size()), namespacePath, true);
-
-        if(!instTps.empty())
-            m_typeEmitter.clearActiveTemplateContext();
-        m_typeEmitter.setActiveEmitNamespace(prevNs);
-
-        usize matchedIdx = 0u;
-        b8 found = false;
-        for(usize si = 0u; si < outRegistry.funcSigs.size(); ++si){
-            const SlangFuncSigEntry& existing = outRegistry.funcSigs[si];
-            if(MStringView(existing.key.data(), existing.key.size()) == MStringView(key.data(), key.size())){
-                matchedIdx = si;
-                found = true;
-                break;
-            }
-        }
-        if(!found){
-            matchedIdx = outRegistry.funcSigs.size();
-            SlangFuncSigEntry& created = outRegistry.funcSigs.emplace_back(m_arena);
-            created.name.append("__AdhdFunc_");
-            AppendUnsignedDecimal(created.name, static_cast<u32>(matchedIdx));
-            created.returnType = returnType;
-            created.params.reserve(normParams.size());
-            for(usize pi = 0u; pi < normParams.size(); ++pi){
-                ParamDecl cp = normParams[pi];
-                MString pName(m_arena);
-                pName.append("__adhd_p");
-                AppendUnsignedDecimal(pName, static_cast<u32>(pi));
-                cp.name = InternArenaString(m_arena, MStringView(pName.data(), pName.size()));
-                created.params.push_back(cp);
-            }
-            created.genericParams = refTps;
-            created.instTemplateParams = instTps;
-            created.instTemplateArgs = instArgs;
-            created.key = key;
-        }
-
-        const SlangFuncSigEntry& matched = outRegistry.funcSigs[matchedIdx];
-        outInterfaceText.clear();
-        outInterfaceText.append(matched.name.data(), matched.name.size());
-        if(!matched.genericParams.empty()){
-            outInterfaceText.push_back('<');
-            for(usize ti = 0u; ti < matched.genericParams.size(); ++ti){
-                if(ti > 0u) outInterfaceText.append(", ");
-                const MStringView tname = matched.genericParams[ti].name;
-                outInterfaceText.append(tname.data(), tname.size());
-            }
-            outInterfaceText.push_back('>');
-        }
-        return matchedIdx;
-    };
-
-    const auto registerMethodFuncParams = [&](
-        const Span<const TemplateParamDecl> ownerContainerTps,
-        const ClassDecl* const ownerCls,
-        const MethodDecl& m
-    ){
-        if(m.isExtern || !m.isGpuReachable || SymbolTable::IsShaderEntrypoint(m))
-            return;
-        if(ownerCls && ownerCls->isGpuPipeline && (m.access == AccessSpecifier::Public || GpuPartitionAnalyzer::FindGpuPipelinePatchConstantMethod(*ownerCls) == &m))
-            return;
-        MVector<TemplateParamDecl> ownerTps(m_arena);
-        for(const TemplateParamDecl& tp : ownerContainerTps)
-            ownerTps.push_back(tp);
-        for(const TemplateParamDecl& tp : m.templateParams)
-            ownerTps.push_back(tp);
-
-        SlangMethodFuncInfo* methodInfo = nullptr;
-        for(usize pi = 0u; pi < m.params.size(); ++pi){
-            const ParamDecl& p = m.params[pi];
-            const TypeRef* unw = p.type ? m_symbols.unwrapTypeAlias(p.type) : nullptr;
-            if(!unw || !unw->isFuncType)
-                continue;
-            if(!methodInfo){
-                methodInfo = &outRegistry.methodFuncInfos.emplace_back(m_arena);
-                methodInfo->method = &m;
-            }
-            MVector<ParamDecl> sigParams(m_arena);
-            sigParams.reserve(unw->funcParams.size());
-            for(const FuncParamType& fp : unw->funcParams){
-                ParamDecl sp;
-                sp.mode = (fp.mode == ParamPassingMode::None) ? ParamPassingMode::In : fp.mode;
-                sp.type = fp.type;
-                sigParams.push_back(sp);
-            }
-            MString ifaceText(m_arena);
-            const usize sigIdx = registerFuncSig(
-                unw->funcReturnType,
-                Span<const ParamDecl>(sigParams.data(), sigParams.size()),
-                Span<const TemplateParamDecl>(ownerTps.data(), ownerTps.size()),
-                {},
-                {},
-                ifaceText
-            );
-            SlangMethodFuncParamBinding& binding = methodInfo->bindings.emplace_back(m_arena);
-            binding.paramIndex = pi;
-            binding.genericParamName.append("__AdhdF");
-            AppendUnsignedDecimal(binding.genericParamName, static_cast<u32>(pi));
-            binding.constraintTypeText = ifaceText;
-            binding.funcSigIndex = sigIdx;
-        }
-    };
-
-    for(const InterfaceDecl* iface : unit.interfaces){
-        if(!iface || !iface->isGpuReachable || iface->isExtern)
-            continue;
-        for(const MethodDecl* m : iface->methods){
-            if(m) registerMethodFuncParams(iface->templateParams, nullptr, *m);
-        }
-    }
-    for(const ClassDecl* cls : unit.classes){
-        if(!cls || !cls->isGpuReachable || cls->isExtern || cls->isGpuPipeline)
-            continue;
-        for(const MethodDecl* m : cls->methods){
-            if(m) registerMethodFuncParams(cls->templateParams, cls, *m);
-        }
-    }
-    for(const MethodDecl* fn : unit.freeFunctions){
-        if(fn) registerMethodFuncParams({}, nullptr, *fn);
-    }
-
-    struct CallableCollector{
-        MetaArena& arena;
-        const SymbolTable& symbols;
-        const SlangTypeEmitter& typeEmitter;
-        SlangCallableRegistry& outRegistry;
-        decltype(effectiveDeclNs)& getEffectiveDeclNs;
-        decltype(appendConformedInterfaceUnique)& appendIface;
-        decltype(registerFuncSig)& regFuncSig;
-
-        void collectExpr(
-            const Expr& expr,
-            const ClassDecl* const ownerCls,
-            const MStringView curNs,
-            const Span<const TemplateParamDecl> ownerTps,
-            const i32 instIdx,
-            const Span<const TemplateParamDecl> instTps,
-            const Span<const TypeArg> instArgs,
-            const b8 conformancePass
-        )const{
-            if(!conformancePass){
-                if(expr.kind == ExprKind::Lambda){
-                    if(!outRegistry.findLambda(&expr, instIdx)){
-                        SlangLambdaFunctorEntry& lam = outRegistry.lambdas.emplace_back(arena);
-                        lam.expr = &expr;
-                        lam.instIndex = instIdx;
-                        lam.ownerClass = ownerCls;
-                        lam.name.append("__AdhdLambda_");
-                        AppendUnsignedDecimal(lam.name, static_cast<u32>(outRegistry.lambdas.size() - 1u));
-                        lam.declNamespace.assign(curNs.data(), curNs.size());
-                        for(const TemplateParamDecl& tp : ownerTps)
-                            lam.ownerTemplateParams.push_back(tp);
-                        lam.instTemplateParams = instTps;
-                        lam.instTemplateArgs = instArgs;
-
-                        MString ifaceText(arena);
-                        (void)regFuncSig(
-                            expr.lambdaReturnType,
-                            Span<const ParamDecl>(expr.lambdaParams.data(), expr.lambdaParams.size()),
-                            ownerTps,
-                            instTps,
-                            instArgs,
-                            ifaceText
-                        );
-                        appendIface(lam.conformedInterfaces, MStringView(ifaceText.data(), ifaceText.size()));
-                    }
-                }
-                else if(expr.kind == ExprKind::Identifier && expr.resolvedCallee){
-                    const MethodDecl* const targetFn = expr.resolvedCallee;
-                    if(!outRegistry.findFreeFnWrapper(targetFn)){
-                        const MStringView fnNs = getEffectiveDeclNs(targetFn);
-                        SlangFreeFnWrapperEntry& fw = outRegistry.freeFnWrappers.emplace_back(arena);
-                        fw.fn = targetFn;
-                        fw.name.append("__AdhdFnWrap_");
-                        AppendUnsignedDecimal(fw.name, static_cast<u32>(outRegistry.freeFnWrappers.size() - 1u));
-                        fw.declNamespace.assign(curNs.data(), curNs.size());
-                        fw.calleeNamespace.assign(fnNs.data(), fnNs.size());
-
-                        MString ifaceText(arena);
-                        (void)regFuncSig(
-                            targetFn->returnType,
-                            targetFn->params,
-                            {},
-                            {},
-                            {},
-                            ifaceText
-                        );
-                        appendIface(fw.conformedInterfaces, MStringView(ifaceText.data(), ifaceText.size()));
-                    }
-                }
-            }
-            else if(expr.kind == ExprKind::Call && expr.resolvedCallee){
-                if(const SlangMethodFuncInfo* calleeInfo = outRegistry.findMethodFuncInfo(expr.resolvedCallee)){
-                    const MethodDecl& targetCallee = *expr.resolvedCallee;
-                    MVector<TemplateParamDecl> calleeTps(arena);
-                    MVector<TypeArg> calleeArgs(arena);
-                    if(targetCallee.declaringClass && !targetCallee.declaringClass->templateParams.empty() && expr.lhs){
-                        const Span<const TemplateParamDecl> clsTps = targetCallee.declaringClass->templateParams;
-                        if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
-                            const TypeRef* recvRaw = expr.lhs->lhs->cachedTypeRef;
-                            if(!instTps.empty()){
-                                if(const TypeRef* subRecv = symbols.substituteTypeParams(*recvRaw, instTps, instArgs))
-                                    recvRaw = subRecv;
-                            }
-                            const TypeRef* recvUnw = symbols.unwrapTypeAlias(recvRaw);
-                            const TypeRef* recvEff = recvUnw ? recvUnw : recvRaw;
-                            if(recvEff){
-                                for(usize ti = 0u; ti < clsTps.size() && ti < recvEff->templateArgs.size(); ++ti){
-                                    calleeTps.push_back(clsTps[ti]);
-                                    calleeArgs.push_back(recvEff->templateArgs[ti]);
-                                }
-                            }
-                        }
-                        else if(expr.lhs->kind == ExprKind::ScopeAccess && !expr.lhs->callTemplateArgs.empty()){
-                            for(usize ti = 0u; ti < clsTps.size() && ti < expr.lhs->callTemplateArgs.size(); ++ti){
-                                calleeTps.push_back(clsTps[ti]);
-                                calleeArgs.push_back(expr.lhs->callTemplateArgs[ti]);
-                            }
-                        }
-                    }
-                    const Span<const TypeArg> callTargs = !expr.callTemplateArgs.empty() ? expr.callTemplateArgs : expr.deducedTemplateArgs;
-                    for(usize ti = 0u; ti < targetCallee.templateParams.size() && ti < callTargs.size(); ++ti){
-                        calleeTps.push_back(targetCallee.templateParams[ti]);
-                        calleeArgs.push_back(callTargs[ti]);
-                    }
-
-                    for(const SlangMethodFuncParamBinding& binding : calleeInfo->bindings){
-                        if(binding.paramIndex >= expr.arguments.size() || !expr.arguments[binding.paramIndex]
-                            || binding.funcSigIndex >= outRegistry.funcSigs.size()){
-                            continue;
-                        }
-                        const SlangFuncSigEntry& sig = outRegistry.funcSigs[binding.funcSigIndex];
-                        MString concreteIfaceText(arena);
-                        concreteIfaceText.append(sig.name.data(), sig.name.size());
-                        if(!sig.genericParams.empty()){
-                            const MStringView prevNs = typeEmitter.activeEmitNamespace();
-                            typeEmitter.setActiveEmitNamespace(curNs);
-                            if(!instTps.empty())
-                                typeEmitter.setActiveTemplateContext(instTps, instArgs);
-                            concreteIfaceText.push_back('<');
-                            for(usize gi = 0u; gi < sig.genericParams.size(); ++gi){
-                                if(gi > 0u)
-                                    concreteIfaceText.append(", ");
-                                const TemplateParamDecl& gp = sig.genericParams[gi];
-                                const TypeArg* matchedArg = nullptr;
-                                for(usize ci = 0u; ci < calleeTps.size() && ci < calleeArgs.size(); ++ci){
-                                    if(calleeTps[ci].name == gp.name){
-                                        matchedArg = &calleeArgs[ci];
-                                        break;
-                                    }
-                                }
-                                if(matchedArg)
-                                    typeEmitter.emitTypeArg(concreteIfaceText, *matchedArg);
-                                else
-                                    concreteIfaceText.append(gp.name.data(), gp.name.size());
-                            }
-                            concreteIfaceText.push_back('>');
-                            if(!instTps.empty())
-                                typeEmitter.clearActiveTemplateContext();
-                            typeEmitter.setActiveEmitNamespace(prevNs);
-                        }
-
-                        const Expr* resolvedArg = expr.arguments[binding.paramIndex];
-                        MVector<const Stmt*> visitedDecls(arena);
-                        while(resolvedArg
-                            && resolvedArg->kind == ExprKind::Identifier
-                            && resolvedArg->resolvedLocalDecl
-                            && resolvedArg->resolvedLocalDecl->expr){
-                            b8 alreadyVisited = false;
-                            for(const Stmt* const seen : visitedDecls){
-                                if(seen == resolvedArg->resolvedLocalDecl){
-                                    alreadyVisited = true;
-                                    break;
-                                }
-                            }
-                            if(alreadyVisited)
-                                break;
-                            visitedDecls.push_back(resolvedArg->resolvedLocalDecl);
-                            resolvedArg = resolvedArg->resolvedLocalDecl->expr;
-                        }
-
-                        if(resolvedArg && resolvedArg->kind == ExprKind::Lambda){
-                            SlangLambdaFunctorEntry* matchedLam = nullptr;
-                            for(SlangLambdaFunctorEntry& lam : outRegistry.lambdas){
-                                if(lam.expr == resolvedArg && lam.instIndex == instIdx){
-                                    matchedLam = &lam;
-                                    break;
-                                }
-                            }
-                            if(!matchedLam && instIdx != -1){
-                                for(SlangLambdaFunctorEntry& lam : outRegistry.lambdas){
-                                    if(lam.expr == resolvedArg && lam.instIndex == -1){
-                                        matchedLam = &lam;
-                                        break;
-                                    }
-                                }
-                            }
-                            if(matchedLam)
-                                appendIface(matchedLam->conformedInterfaces, MStringView(concreteIfaceText.data(), concreteIfaceText.size()));
-                        }
-                        else if(resolvedArg && resolvedArg->kind == ExprKind::Identifier && resolvedArg->resolvedCallee){
-                            for(SlangFreeFnWrapperEntry& fw : outRegistry.freeFnWrappers){
-                                if(fw.fn == resolvedArg->resolvedCallee){
-                                    appendIface(fw.conformedInterfaces, MStringView(concreteIfaceText.data(), concreteIfaceText.size()));
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if(expr.kind == ExprKind::Lambda){
-                for(const Stmt* s : expr.lambdaBody){
-                    if(s){
-                        const Stmt* arr[1] = { s };
-                        collectStmts(Span<const Stmt* const>(arr, 1u), ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                    }
-                }
-            }
-            if(expr.lhs)
-                collectExpr(*expr.lhs, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-            if(expr.rhs)
-                collectExpr(*expr.rhs, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-            for(const Expr* a : expr.arguments){
-                if(a)
-                    collectExpr(*a, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-            }
-        }
-
-        void collectStmts(
-            const Span<const Stmt* const> stmts,
-            const ClassDecl* const ownerCls,
-            const MStringView curNs,
-            const Span<const TemplateParamDecl> ownerTps,
-            const i32 instIdx,
-            const Span<const TemplateParamDecl> instTps,
-            const Span<const TypeArg> instArgs,
-            const b8 conformancePass
-        )const{
-            for(const Stmt* s : stmts){
-                if(!s) continue;
-                if(s->initStmt){
-                    const Stmt* arr[1] = { s->initStmt };
-                    collectStmts(Span<const Stmt* const>(arr, 1u), ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                }
-                if(s->condition) collectExpr(*s->condition, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                if(s->stepExpr) collectExpr(*s->stepExpr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                if(s->expr) collectExpr(*s->expr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                for(const Expr* a : s->arguments){
-                    if(a) collectExpr(*a, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                }
-                if(!s->statements.empty())
-                    collectStmts(s->statements, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                if(!s->elseStatements.empty())
-                    collectStmts(s->elseStatements, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                for(const SwitchCase& sc : s->switchCases){
-                    if(sc.matchExpr) collectExpr(*sc.matchExpr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                    if(!sc.statements.empty())
-                        collectStmts(sc.statements, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                }
-            }
-        }
-    };
-
-    const CallableCollector collector{
-        m_arena,
-        m_symbols,
-        m_typeEmitter,
-        outRegistry,
-        effectiveDeclNs,
-        appendConformedInterfaceUnique,
-        registerFuncSig
-    };
-
-    const auto traverseAllCallableRoots = [&](const b8 conformancePass){
-        for(const ClassDecl* cls : unit.classes){
-            if(!cls || !cls->isGpuReachable || (cls->isExtern && !cls->isSlangStruct) || cls->isMaterialPatch())
-                continue;
-            if(cls->isGpuPipeline && !cls->templateParams.empty())
-                continue;
-            const MStringView clsNs = effectiveDeclNs(cls);
-            for(const FieldDecl* f : cls->fields){
-                if(f && f->defaultExpr)
-                    collector.collectExpr(*f->defaultExpr, cls, clsNs, cls->templateParams, -1, {}, {}, conformancePass);
-                if(f){
-                    for(const Expr* a : f->ctorArgs){
-                        if(a) collector.collectExpr(*a, cls, clsNs, cls->templateParams, -1, {}, {}, conformancePass);
-                    }
-                }
-            }
-            for(const MethodDecl* m : cls->methods){
-                if(!m || !m->isGpuReachable || m->isExtern || !m->hasBody || m->isSynthesizedMaterialMethod)
-                    continue;
-                MVector<TemplateParamDecl> combinedTps(m_arena);
-                for(const TemplateParamDecl& tp : cls->templateParams) combinedTps.push_back(tp);
-                for(const TemplateParamDecl& tp : m->templateParams) combinedTps.push_back(tp);
-                collector.collectStmts(m->body, cls, clsNs, Span<const TemplateParamDecl>(combinedTps.data(), combinedTps.size()), -1, {}, {}, conformancePass);
-            }
-        }
-        for(const MethodDecl* fn : unit.freeFunctions){
-            if(!fn || !fn->isGpuReachable || fn->isExtern || !fn->hasBody)
-                continue;
-            if(fn->isGpuKernel && !fn->templateParams.empty())
-                continue;
-            const MStringView fnNs = effectiveDeclNs(fn);
-            collector.collectStmts(fn->body, nullptr, fnNs, fn->templateParams, -1, {}, {}, conformancePass);
-        }
-        for(usize ii = 0u; ii < unit.gpuTemplateInstantiations.size(); ++ii){
-            const GpuTemplateInstantiation* inst = unit.gpuTemplateInstantiations[ii];
-            if(!inst || inst->isImported)
-                continue;
-            if(unit.emitOnlyProgrammaticGpuEntrypoints && !inst->isProgrammatic)
-                continue;
-            if(inst->concreteKernel && inst->templateKernel && inst->concreteKernel->hasBody){
-                collector.collectStmts(
-                    inst->concreteKernel->body,
-                    nullptr,
-                    namespacePath,
-                    {},
-                    static_cast<i32>(ii),
-                    inst->templateKernel->templateParams,
-                    inst->templateArgs,
-                    conformancePass
-                );
-            }
-            if(inst->concretePipeline && inst->templatePipeline){
-                for(const MethodDecl* cm : inst->concretePipeline->methods){
-                    if(cm && cm->hasBody){
-                        collector.collectStmts(
-                            cm->body,
-                            inst->concretePipeline,
-                            namespacePath,
-                            {},
-                            static_cast<i32>(ii),
-                            inst->templatePipeline->templateParams,
-                            inst->templateArgs,
-                            conformancePass
-                        );
-                    }
-                }
-            }
-        }
-    };
-
-    traverseAllCallableRoots(false);
-    traverseAllCallableRoots(true);
-}
-
-void SlangDeclEmitter::emitGlobalFuncSigInterfaces(
-    MString& out,
-    const SlangCallableRegistry& registry,
-    const MStringView rootNamespacePath
-)const{
-    if(registry.funcSigs.empty())
-        return;
-    const MStringView prevNs = m_typeEmitter.activeEmitNamespace();
-    m_typeEmitter.setActiveEmitNamespace({});
-    m_lineTracker.resetToGenerated(out);
-
-    for(const SlangFuncSigEntry& sig : registry.funcSigs){
-        if(!sig.instTemplateParams.empty())
-            m_typeEmitter.setActiveTemplateContext(sig.instTemplateParams, sig.instTemplateArgs);
-        out.append("interface ");
-        out.append(sig.name.data(), sig.name.size());
-        m_typeEmitter.emitTemplateParams(out, Span<const TemplateParamDecl>(sig.genericParams.data(), sig.genericParams.size()), {}, rootNamespacePath, true);
-        out.append("\r\n{\r\n    ");
-        if(sig.returnType)
-            m_typeEmitter.emitType(out, *sig.returnType, rootNamespacePath, true);
-        else
-            out.append("void");
-        out.append(" __call");
-        m_typeEmitter.emitParamList(out, Span<const ParamDecl>(sig.params.data(), sig.params.size()), rootNamespacePath, true);
-        out.append(";\r\n};\r\n\r\n");
-        if(!sig.instTemplateParams.empty())
-            m_typeEmitter.clearActiveTemplateContext();
-    }
-
-    m_typeEmitter.setActiveEmitNamespace(prevNs);
-}
-
-void SlangDeclEmitter::emitCallableDeclsForNamespace(
-    MString& out,
-    const SlangCallableRegistry& registry,
-    const MStringView targetNs,
-    const u32 indent
-)const{
-    const MStringView prevNs = m_typeEmitter.activeEmitNamespace();
-    m_typeEmitter.setActiveEmitNamespace(targetNs);
-    m_lineTracker.resetToGenerated(out);
-
-    const auto emitSemanticFieldDecls = [&](const u8 semMask, const u32 fieldIndent){
-        if((semMask & KernelSemanticBit::DispatchThreadId) != 0u){
-            EmitCodegenIndent(out, fieldIndent);
-            out.append("uint3 __adhd_tid;\r\n");
-        }
-        if((semMask & KernelSemanticBit::GroupThreadId) != 0u){
-            EmitCodegenIndent(out, fieldIndent);
-            out.append("uint3 __adhd_gtid;\r\n");
-        }
-        if((semMask & KernelSemanticBit::GroupId) != 0u){
-            EmitCodegenIndent(out, fieldIndent);
-            out.append("uint3 __adhd_gid;\r\n");
-        }
-        if((semMask & KernelSemanticBit::GroupIndex) != 0u){
-            EmitCodegenIndent(out, fieldIndent);
-            out.append("uint __adhd_gidx;\r\n");
-        }
-    };
-
-    const auto appendSemInitBody = [&](const u8 semMask, const u32 bodyIndent){
-        if((semMask & KernelSemanticBit::DispatchThreadId) != 0u){ EmitCodegenIndent(out, bodyIndent); out.append("__adhd_tid = __in_tid;\r\n"); }
-        if((semMask & KernelSemanticBit::GroupThreadId) != 0u){ EmitCodegenIndent(out, bodyIndent); out.append("__adhd_gtid = __in_gtid;\r\n"); }
-        if((semMask & KernelSemanticBit::GroupId) != 0u){ EmitCodegenIndent(out, bodyIndent); out.append("__adhd_gid = __in_gid;\r\n"); }
-        if((semMask & KernelSemanticBit::GroupIndex) != 0u){ EmitCodegenIndent(out, bodyIndent); out.append("__adhd_gidx = __in_gidx;\r\n"); }
-    };
-    const auto appendSemCtorParams = [&](const u8 semMask, b8& needParamComma){
-        if((semMask & KernelSemanticBit::DispatchThreadId) != 0u){ if(needParamComma) out.append(", "); needParamComma = true; out.append("uint3 __in_tid"); }
-        if((semMask & KernelSemanticBit::GroupThreadId) != 0u){ if(needParamComma) out.append(", "); needParamComma = true; out.append("uint3 __in_gtid"); }
-        if((semMask & KernelSemanticBit::GroupId) != 0u){ if(needParamComma) out.append(", "); needParamComma = true; out.append("uint3 __in_gid"); }
-        if((semMask & KernelSemanticBit::GroupIndex) != 0u){ if(needParamComma) out.append(", "); needParamComma = true; out.append("uint __in_gidx"); }
-    };
-
-    for(const SlangFreeFnWrapperEntry& fw : registry.freeFnWrappers){
-        if(!fw.fn || MStringView(fw.declNamespace.data(), fw.declNamespace.size()) != targetNs)
-            continue;
-        const MethodDecl& fn = *fw.fn;
-        const u8 fnSemMask = (!fn.isConstructor && !fn.isSlangExtern && !SymbolTable::IsShaderEntrypoint(fn))
-            ? fn.deducedKernelSemanticMask
-            : KernelSemanticBit::None;
-        EmitCodegenIndent(out, indent);
-        out.append("struct ");
-        out.append(fw.name.data(), fw.name.size());
-        if(!fw.conformedInterfaces.empty()){
-            out.append(" : ");
-            for(usize ii = 0u; ii < fw.conformedInterfaces.size(); ++ii){
-                if(ii > 0u) out.append(", ");
-                out.append(fw.conformedInterfaces[ii].interfaceTypeText.data(), fw.conformedInterfaces[ii].interfaceTypeText.size());
-            }
-        }
-        out.append("\r\n");
-        EmitCodegenIndent(out, indent);
-        out.append("{\r\n");
-        emitSemanticFieldDecls(fnSemMask, indent + 1u);
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("__init(");
-        b8 needCtorComma = false;
-        appendSemCtorParams(fnSemMask, needCtorComma);
-        out.append(")\r\n");
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("{\r\n");
-        appendSemInitBody(fnSemMask, indent + 2u);
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("}\r\n");
-        EmitCodegenIndent(out, indent + 1u);
-        if(fn.returnType)
-            m_typeEmitter.emitType(out, *fn.returnType);
-        else
-            out.append("void");
-        out.append(" __call");
-        m_typeEmitter.emitParamList(out, fn.params);
-        out.append("\r\n");
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("{\r\n");
-        EmitCodegenIndent(out, indent + 2u);
-        const b8 returnsVoid = !fn.returnType || m_symbols.resolveBaseTypeName(fn.returnType->name) == BuiltinTypeSemantics::VoidTypeName();
-        if(!returnsVoid)
-            out.append("return ");
-        const MStringView calleeNs(fw.calleeNamespace.data(), fw.calleeNamespace.size());
-        if(fn.isSlangExtern && !fn.slangExportName.empty()){
-            out.append(fn.slangExportName.data(), fn.slangExportName.size());
-        }
-        else{
-            if(!calleeNs.empty() && calleeNs != targetNs){
-                out.append(calleeNs.data(), calleeNs.size());
-                out.append("::");
-            }
-            out.append(fn.name.data(), fn.name.size());
-        }
-        out.push_back('(');
-        b8 needArgComma = false;
-        __hidden_adhd_slang_decl_emitter::AppendKernelSemanticArgs(out, fnSemMask, needArgComma);
-        for(const ParamDecl& p : fn.params){
-            if(needArgComma) out.append(", ");
-            needArgComma = true;
-            out.append(p.name.data(), p.name.size());
-        }
-        out.append(");\r\n");
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("}\r\n");
-        EmitCodegenIndent(out, indent);
-        out.append("};\r\n\r\n");
-    }
-
-    for(const SlangLambdaFunctorEntry& lam : registry.lambdas){
-        if(!lam.expr || MStringView(lam.declNamespace.data(), lam.declNamespace.size()) != targetNs)
-            continue;
-        const Expr& expr = *lam.expr;
-        if(!lam.instTemplateParams.empty())
-            m_typeEmitter.setActiveTemplateContext(lam.instTemplateParams, lam.instTemplateArgs);
-
-        const auto emitCaptureFieldType = [&](const LambdaCapture& cap){
-            if(!cap.capturedType)
-                return;
-            const TypeRef* unw = m_symbols.unwrapTypeAlias(cap.capturedType);
-            const TypeRef& eff = unw ? *unw : *cap.capturedType;
-            const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(m_symbols.resolveBaseTypeName(eff.name));
-            if(cap.capturedSourceIsConst && (hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Ptr)){
-                const TypeRef* elemType = !eff.templateArgs.empty() ? eff.templateArgs[0].type : nullptr;
-                m_typeEmitter.emitGpuHandleType(out, hk, ParamPassingMode::In, elemType);
-            }
-            else{
-                m_typeEmitter.emitType(out, *cap.capturedType);
-            }
-        };
-
-        EmitCodegenIndent(out, indent);
-        out.append("struct ");
-        out.append(lam.name.data(), lam.name.size());
-        const Span<const TemplateParamDecl> lamOwnerTps(lam.ownerTemplateParams.data(), lam.ownerTemplateParams.size());
-        if(lam.instIndex == -1 && !lamOwnerTps.empty())
-            m_typeEmitter.emitTemplateParams(out, lamOwnerTps);
-        if(!lam.conformedInterfaces.empty()){
-            out.append(" : ");
-            for(usize ii = 0u; ii < lam.conformedInterfaces.size(); ++ii){
-                if(ii > 0u) out.append(", ");
-                out.append(lam.conformedInterfaces[ii].interfaceTypeText.data(), lam.conformedInterfaces[ii].interfaceTypeText.size());
-            }
-        }
-        if(lam.instIndex == -1 && !lamOwnerTps.empty())
-            m_typeEmitter.emitTemplateWhereClauses(out, lamOwnerTps);
-        out.append("\r\n");
-        EmitCodegenIndent(out, indent);
-        out.append("{\r\n");
-
-        for(const LambdaCapture& cap : expr.lambdaCaptures){
-            if(cap.isGlobalConstant || !cap.capturedType)
-                continue;
-            EmitCodegenIndent(out, indent + 1u);
-            emitCaptureFieldType(cap);
-            out.push_back(' ');
-            if(cap.isThisCapture)
-                out.append("__adhd_this");
-            else
-                out.append(cap.name.data(), cap.name.size());
-            out.append(";\r\n");
-        }
-        emitSemanticFieldDecls(expr.lambdaKernelSemanticMask, indent + 1u);
-
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("__init(");
-        b8 needCtorComma = false;
-        for(usize ci = 0u; ci < expr.lambdaCaptures.size(); ++ci){
-            const LambdaCapture& cap = expr.lambdaCaptures[ci];
-            if(cap.isGlobalConstant || !cap.capturedType)
-                continue;
-            if(needCtorComma) out.append(", ");
-            needCtorComma = true;
-            emitCaptureFieldType(cap);
-            out.append(" __in_cap_");
-            AppendUnsignedDecimal(out, static_cast<u32>(ci));
-        }
-        appendSemCtorParams(expr.lambdaKernelSemanticMask, needCtorComma);
-        out.append(")\r\n");
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("{\r\n");
-        for(usize ci = 0u; ci < expr.lambdaCaptures.size(); ++ci){
-            const LambdaCapture& cap = expr.lambdaCaptures[ci];
-            if(cap.isGlobalConstant || !cap.capturedType)
-                continue;
-            EmitCodegenIndent(out, indent + 2u);
-            if(cap.isThisCapture)
-                out.append("__adhd_this");
-            else
-                out.append(cap.name.data(), cap.name.size());
-            out.append(" = __in_cap_");
-            AppendUnsignedDecimal(out, static_cast<u32>(ci));
-            out.append(";\r\n");
-        }
-        appendSemInitBody(expr.lambdaKernelSemanticMask, indent + 2u);
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("}\r\n");
-
-        EmitCodegenIndent(out, indent + 1u);
-        if(expr.lambdaReturnType)
-            m_typeEmitter.emitType(out, *expr.lambdaReturnType);
-        else
-            out.append("void");
-        out.append(" __call");
-        m_typeEmitter.emitParamList(out, expr.lambdaParams);
-        out.append("\r\n");
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("{\r\n");
-
-        m_exprEmitter.setOwnerClass(lam.ownerClass);
-        m_exprEmitter.setLambdaThisRemap(true);
-        m_exprEmitter.setActiveCallableInstIndex(lam.instIndex);
-        m_exprEmitter.setGroupSharedRemap(nullptr);
-        m_exprEmitter.setForRangeRemap(nullptr);
-        m_stmtEmitter.emitStatementList(out, expr.lambdaBody, indent + 2u);
-        m_exprEmitter.setLambdaThisRemap(false);
-        m_exprEmitter.setActiveCallableInstIndex(-1);
-        m_exprEmitter.setOwnerClass(nullptr);
-
-        m_lineTracker.resetToGenerated(out);
-        EmitCodegenIndent(out, indent + 1u);
-        out.append("}\r\n");
-        EmitCodegenIndent(out, indent);
-        out.append("};\r\n\r\n");
-
-        if(!lam.instTemplateParams.empty())
-            m_typeEmitter.clearActiveTemplateContext();
-    }
-
-    m_typeEmitter.setActiveEmitNamespace(prevNs);
-}
-
-void SlangDeclEmitter::recordCompiledEntrypoint(const MStringView entryPoint, const u32 capabilityMask)const{
-    if(!m_outMetadata)
-        return;
-    CompiledShaderEntrypointInfo& info = m_outMetadata->entrypoints.emplace_back(m_arena);
-    info.entryPoint.assign(entryPoint.data(), entryPoint.size());
-    info.capabilityMask = capabilityMask;
-}
-
 MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringView namespacePath, CompiledSlangMetadata* const outMetadata)const{
     m_stmtEmitter.resetCounters();
     m_outMetadata = outMetadata;
@@ -4690,263 +3041,50 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
     return out;
 }
 
-void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const TranslationUnit& unit, const MStringView namespacePath)const{
-    struct DispatchSite{
-        const InterfaceDecl* iface = nullptr;
-        const MethodDecl* method = nullptr;
-        DispatchInterfaceStatefulMode statefulMode = DispatchInterfaceStatefulMode::Stateless;
-    };
-    MVector<DispatchSite> sites(m_arena);
-    const auto recordSite = [&](const InterfaceDecl* const iface, const MethodDecl* const method, const DispatchInterfaceStatefulMode statefulMode){
-        if(!iface || !method)
-            return;
-        for(const DispatchSite& existing : sites){
-            if(existing.iface == iface && existing.method == method && existing.statefulMode == statefulMode)
-                return;
-        }
-        sites.push_back(DispatchSite{ iface, method, statefulMode });
-    };
-
-    const auto scanStmt = [&](const auto& selfStmt, const auto& selfExpr, const Stmt& stmt) -> void{
-        if(stmt.initStmt) selfStmt(selfStmt, selfExpr, *stmt.initStmt);
-        if(stmt.condition) selfExpr(selfExpr, selfStmt, *stmt.condition);
-        if(stmt.stepExpr) selfExpr(selfExpr, selfStmt, *stmt.stepExpr);
-        if(stmt.expr) selfExpr(selfExpr, selfStmt, *stmt.expr);
-        for(const Expr* arg : stmt.arguments){
-            if(arg) selfExpr(selfExpr, selfStmt, *arg);
-        }
-        for(const Stmt* s : stmt.statements){
-            if(s) selfStmt(selfStmt, selfExpr, *s);
-        }
-        for(const Stmt* s : stmt.elseStatements){
-            if(s) selfStmt(selfStmt, selfExpr, *s);
-        }
-        for(const SwitchCase& sc : stmt.switchCases){
-            if(sc.matchExpr) selfExpr(selfExpr, selfStmt, *sc.matchExpr);
-            for(const Stmt* s : sc.statements){
-                if(s) selfStmt(selfStmt, selfExpr, *s);
-            }
-        }
-    };
-    const auto scanExpr = [&](const auto& selfExpr, const auto& selfStmt, const Expr& expr) -> void{
-        if(expr.isGpuDispatchInterface() && expr.resolvedDispatchInterface && expr.resolvedCallee)
-            recordSite(expr.resolvedDispatchInterface, expr.resolvedCallee, SlangTypeEmitter::ResolveDispatchInterfaceStatefulMode(expr, m_symbols));
-        if(expr.lhs) selfExpr(selfExpr, selfStmt, *expr.lhs);
-        if(expr.rhs) selfExpr(selfExpr, selfStmt, *expr.rhs);
-        for(const Expr* arg : expr.arguments){
-            if(arg) selfExpr(selfExpr, selfStmt, *arg);
-        }
-        for(const Stmt* s : expr.lambdaBody){
-            if(s) selfStmt(selfStmt, selfExpr, *s);
-        }
-    };
-
-    for(const Stmt* gc : unit.globalConstants){
-        if(gc && gc->isGpuReachable && !gc->isExtern)
-            scanStmt(scanStmt, scanExpr, *gc);
+void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const u32 indent)const{
+    m_lineTracker.emitLine(out, decl.span);
+    const TypeRef* effectiveType = (decl.varType && !decl.varType->isAuto) ? decl.varType : decl.inferredAutoType;
+    EmitCodegenIndent(out, indent);
+    if(decl.isSpecConst){
+        out.append("[[vk::constant_id(");
+        AppendUnsignedDecimal(out, decl.specConstId);
+        out.append(")]] const ");
     }
-    for(const ClassDecl* cls : unit.classes){
-        if(!cls || !cls->isGpuReachable || (cls->isExtern && !cls->isSlangStruct))
-            continue;
-        for(const FieldDecl* f : cls->fields){
-            if(f && f->defaultExpr)
-                scanExpr(scanExpr, scanStmt, *f->defaultExpr);
-        }
-        for(const MethodDecl* m : cls->methods){
-            if(!m || !m->isGpuReachable || m->isExtern)
-                continue;
-            for(const Stmt* s : m->body){
-                if(s) scanStmt(scanStmt, scanExpr, *s);
-            }
-        }
+    else{
+        out.append("static const ");
     }
-    for(const MethodDecl* fn : unit.freeFunctions){
-        if(!fn || !fn->isGpuReachable || fn->isExtern)
-            continue;
-        for(const Stmt* s : fn->body){
-            if(s) scanStmt(scanStmt, scanExpr, *s);
-        }
+    if(effectiveType)
+        m_typeEmitter.emitType(out, *effectiveType);
+    out.push_back(' ');
+    out.append(decl.name.data(), decl.name.size());
+    out.append(" = ");
+    if(decl.expr){
+        m_exprEmitter.emitExpr(out, *decl.expr);
     }
-    for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
-        if(!inst || inst->isImported)
-            continue;
-        if(unit.emitOnlyProgrammaticGpuEntrypoints && !inst->isProgrammatic)
-            continue;
-        if(inst->concreteKernel){
-            for(const Stmt* s : inst->concreteKernel->body){
-                if(s) scanStmt(scanStmt, scanExpr, *s);
-            }
+    else if(decl.isCtorInit && effectiveType){
+        const MStringView baseType = m_symbols.resolveBaseTypeName(effectiveType->name);
+        if(baseType == "Optional" && decl.arguments.empty()){
+            out.append("none");
         }
-        if(inst->concretePipeline){
-            for(const MethodDecl* cm : inst->concretePipeline->methods){
-                if(!cm)
-                    continue;
-                for(const Stmt* s : cm->body){
-                    if(s) scanStmt(scanStmt, scanExpr, *s);
-                }
-            }
+        else if(baseType == "Array" && decl.arguments.empty()){
+            out.append("{}");
         }
-    }
-
-    if(sites.empty())
-        return;
-
-    m_lineTracker.resetToGenerated(out);
-    for(const DispatchSite& site : sites){
-        const InterfaceDecl& iface = *site.iface;
-        const MethodDecl& method = *site.method;
-        const b8 isVoidReturn = !method.returnType || m_symbols.resolveBaseTypeName(method.returnType->name) == BuiltinTypeSemantics::VoidTypeName();
-        const MString helperName = SlangTypeEmitter::FormatDispatchInterfaceHelperName(iface, method, m_symbols, m_arena, site.statefulMode);
-
-        if(isVoidReturn)
-            out.append("void ");
+        else if(!SlangSemantics::MapBuiltinValueType(baseType).empty()){
+            m_exprEmitter.emitBuiltinConstructExpr(out, baseType, decl.arguments);
+        }
         else{
-            m_typeEmitter.emitType(out, *method.returnType, namespacePath, true);
-            out.push_back(' ');
-        }
-        out.append(helperName.data(), helperName.size());
-        out.append("(uint __dispatchId");
-        if(site.statefulMode == DispatchInterfaceStatefulMode::ReadOnlyRaw)
-            out.append(", in __AdhdGpuRawBuffer __stateBuf, uint __byteOffset");
-        else if(site.statefulMode == DispatchInterfaceStatefulMode::ReadWriteRawConst)
-            out.append(", in __AdhdGpuRWRawBuffer __stateBuf, uint __byteOffset");
-        else if(site.statefulMode == DispatchInterfaceStatefulMode::ReadWriteRawMut)
-            out.append(", inout __AdhdGpuRWRawBuffer __stateBuf, uint __byteOffset");
-        if(!isVoidReturn){
-            out.append(", in ");
-            m_typeEmitter.emitType(out, *method.returnType, namespacePath, true);
-            out.append(" __fallback");
-        }
-        for(usize pi = 0u; pi < method.params.size(); ++pi){
-            const ParamDecl& p = method.params[pi];
-            out.append(", ");
-            if(p.mode == ParamPassingMode::Mut || (p.mode == ParamPassingMode::Out && p.type && GpuPartitionAnalyzer::ContainsGpuHandleField(*p.type, m_symbols, false)))
-                out.append("inout ");
-            else if(p.mode == ParamPassingMode::Out)
-                out.append("out ");
-            else if(p.mode == ParamPassingMode::In)
-                out.append("in ");
-            if(p.type)
-                m_typeEmitter.emitTypeForAccess(out, *p.type, p.mode, p.isGloballyCoherent, namespacePath, true);
-            out.push_back(' ');
-            if(!p.name.empty())
-                out.append(p.name.data(), p.name.size());
-            else{
-                out.append("__p");
-                AppendUnsignedDecimal(out, static_cast<u32>(pi));
-            }
-        }
-        out.append("){\r\n");
-
-        const ResolvedInterfaceDispatchTable* matchedTable = nullptr;
-        for(const ResolvedInterfaceDispatchTable& table : unit.interfaceDispatchTables){
-            if(table.iface == &iface && !table.entries.empty()){
-                matchedTable = &table;
-                break;
-            }
-        }
-
-        if(!matchedTable){
-            if(!isVoidReturn)
-                out.append("    return __fallback;\r\n");
-            out.append("}\r\n\r\n");
-            continue;
-        }
-
-        auto appendForwardedArgs = [&](){
+            m_typeEmitter.emitType(out, *effectiveType);
             out.push_back('(');
-            for(usize pi = 0u; pi < method.params.size(); ++pi){
-                if(pi > 0u)
+            for(usize i = 0u; i < decl.arguments.size(); ++i){
+                if(i > 0u)
                     out.append(", ");
-                const ParamDecl& p = method.params[pi];
-                if(!p.name.empty())
-                    out.append(p.name.data(), p.name.size());
-                else{
-                    out.append("__p");
-                    AppendUnsignedDecimal(out, static_cast<u32>(pi));
-                }
+                if(decl.arguments[i])
+                    m_exprEmitter.emitExpr(out, *decl.arguments[i]);
             }
             out.push_back(')');
-        };
-
-        out.append("    switch(__dispatchId){\r\n");
-        for(const ResolvedInterfaceDispatchEntry& entry : matchedTable->entries){
-            if(!entry.implClass)
-                continue;
-            const ClassDecl& implCls = *entry.implClass;
-            const MStringView implNs = implCls.isImported
-                ? implCls.cppNamespace
-                : (!implCls.cppNamespace.empty() ? implCls.cppNamespace : namespacePath);
-            b8 hasNonStaticFields = false;
-            for(const FieldDecl* f : implCls.fields){
-                if(f && !f->isStatic){
-                    hasNonStaticFields = true;
-                    break;
-                }
-            }
-            const auto appendQualImplName = [&](){
-                if(!implNs.empty()){
-                    out.append(implNs.data(), implNs.size());
-                    out.append("::");
-                }
-                out.append(implCls.name.data(), implCls.name.size());
-            };
-            out.append("    case ");
-            AppendUnsignedDecimal(out, entry.dispatchId);
-            out.append("u:{\r\n        ");
-            appendQualImplName();
-            out.append(" __impl = ");
-            if(site.statefulMode != DispatchInterfaceStatefulMode::Stateless && hasNonStaticFields){
-                out.append("__stateBuf.load<");
-                appendQualImplName();
-                out.append(">(__byteOffset);\r\n        ");
-            }
-            else if(SlangTypeEmitter::HasExplicitDefaultCtor(implCls) || SlangTypeEmitter::HasSynthesizedDefaultCtor(implCls)){
-                appendQualImplName();
-                out.append("();\r\n        ");
-            }
-            else{
-                out.append("{};\r\n        ");
-            }
-            const b8 writeBack = (site.statefulMode == DispatchInterfaceStatefulMode::ReadWriteRawMut && !method.isConst && hasNonStaticFields);
-            if(writeBack){
-                if(!isVoidReturn){
-                    m_typeEmitter.emitType(out, *method.returnType, namespacePath, true);
-                    out.append(" __adhd_ret = __impl.");
-                    out.append(method.name.data(), method.name.size());
-                    appendForwardedArgs();
-                    out.append(";\r\n        __stateBuf.store<");
-                    appendQualImplName();
-                    out.append(">(__byteOffset, __impl);\r\n        return __adhd_ret;\r\n");
-                }
-                else{
-                    out.append("__impl.");
-                    out.append(method.name.data(), method.name.size());
-                    appendForwardedArgs();
-                    out.append(";\r\n        __stateBuf.store<");
-                    appendQualImplName();
-                    out.append(">(__byteOffset, __impl);\r\n        break;\r\n");
-                }
-            }
-            else{
-                if(!isVoidReturn)
-                    out.append("return ");
-                out.append("__impl.");
-                out.append(method.name.data(), method.name.size());
-                appendForwardedArgs();
-                out.append(";\r\n");
-                if(isVoidReturn)
-                    out.append("        break;\r\n");
-            }
-            out.append("    }\r\n");
         }
-        out.append("    default:\r\n        ");
-        if(isVoidReturn)
-            out.append("break;\r\n");
-        else
-            out.append("return __fallback;\r\n");
-        out.append("    }\r\n}\r\n\r\n");
     }
+    out.append(";\r\n");
 }
 
 void SlangDeclEmitter::emitShaderGlobalDecl(MString& out, const ShaderGlobalDecl& decl, const u32 indent)const{
@@ -4971,6 +3109,620 @@ void SlangDeclEmitter::emitShaderGlobalDecl(MString& out, const ShaderGlobalDecl
     out.push_back(' ');
     out.append(decl.name.data(), decl.name.size());
     out.append(";\r\n");
+}
+
+void SlangDeclEmitter::emitEnumDecl(MString& out, const EnumDecl& decl, const u32 indent)const{
+    const MStringView slangScalar = SlangSemantics::MapScalarType(decl.sizeTypeName);
+    EmitCodegenIndent(out, indent);
+    out.append("enum ");
+    out.append(decl.name.data(), decl.name.size());
+    out.append(" : ");
+    out.append(slangScalar.data(), slangScalar.size());
+    out.append("{\r\n");
+
+    usize flagBitIndex = 0u;
+    for(const EnumEntry& entry : decl.entries){
+        EmitCodegenIndent(out, indent + 1u);
+        out.append(entry.name.data(), entry.name.size());
+        if(entry.valueExpr){
+            out.append(" = ");
+            m_exprEmitter.emitExpr(out, *entry.valueExpr);
+        }
+        else if(decl.isFlag){
+            out.append(" = (").append(slangScalar.data(), slangScalar.size()).append("(1) << ");
+            AppendUnsignedDecimal(out, flagBitIndex++);
+            out.append("u)");
+        }
+        out.append(",\r\n");
+    }
+
+    EmitCodegenIndent(out, indent);
+    out.append("};\r\n");
+
+    if(decl.isFlag){
+        OperatorSemantics::ForEachBitwiseFlagOperator([&](const MStringView sym){
+            EmitCodegenIndent(out, indent);
+            out.append(decl.name.data(), decl.name.size());
+            out.append(" operator");
+            out.append(sym.data(), sym.size());
+            out.push_back('(');
+            out.append(decl.name.data(), decl.name.size());
+            out.append(" a, ");
+            out.append(decl.name.data(), decl.name.size());
+            out.append(" b){ return ");
+            out.append(decl.name.data(), decl.name.size());
+            out.push_back('(');
+            out.append(slangScalar.data(), slangScalar.size());
+            out.append("(a) ");
+            out.append(sym.data(), sym.size());
+            out.push_back(' ');
+            out.append(slangScalar.data(), slangScalar.size());
+            out.append("(b)); }\r\n");
+        });
+        EmitCodegenIndent(out, indent);
+        out.append(decl.name.data(), decl.name.size());
+        out.append(" operator~(");
+        out.append(decl.name.data(), decl.name.size());
+        out.append(" a){ return ");
+        out.append(decl.name.data(), decl.name.size());
+        out.append("(~");
+        out.append(slangScalar.data(), slangScalar.size());
+        out.append("(a)); }\r\n");
+        OperatorSemantics::ForEachBitwiseFlagOperator([&](const MStringView sym){
+            EmitCodegenIndent(out, indent);
+            out.append("void operator");
+            out.append(sym.data(), sym.size());
+            out.append("=(inout ");
+            out.append(decl.name.data(), decl.name.size());
+            out.append(" a, ");
+            out.append(decl.name.data(), decl.name.size());
+            out.append(" b){ a = (a ");
+            out.append(sym.data(), sym.size());
+            out.append(" b); }\r\n");
+        });
+    }
+    out.append("\r\n");
+}
+
+void SlangDeclEmitter::emitTypeAliasDecl(MString& out, const TypeAliasDecl& decl, const u32 indent)const{
+    EmitCodegenIndent(out, indent);
+    out.append("typealias ");
+    out.append(decl.name.data(), decl.name.size());
+    m_typeEmitter.emitTemplateParams(out, decl.templateParams);
+    out.append(" = ");
+    if(decl.aliasedType)
+        m_typeEmitter.emitType(out, *decl.aliasedType);
+    m_typeEmitter.emitTemplateWhereClauses(out, decl.templateParams);
+    out.append(";\r\n\r\n");
+}
+
+void SlangDeclEmitter::emitInterfaceDecl(MString& out, const InterfaceDecl& decl, const u32 indent)const{
+    EmitCodegenIndent(out, indent);
+    out.append("interface ");
+    out.append(decl.name.data(), decl.name.size());
+    m_typeEmitter.emitTemplateParams(out, decl.templateParams);
+    if(!decl.baseInterfaces.empty()){
+        out.append(" : ");
+        for(usize i = 0u; i < decl.baseInterfaces.size(); ++i){
+            if(i > 0u)
+                out.append(", ");
+            if(decl.baseInterfaces[i])
+                m_typeEmitter.emitType(out, *decl.baseInterfaces[i]);
+        }
+    }
+    m_typeEmitter.emitTemplateWhereClauses(out, decl.templateParams);
+    out.append("{\r\n");
+
+    for(const MethodDecl* method : decl.methods){
+        if(method)
+            emitMethodDecl(out, nullptr, *method, false, indent + 1u);
+    }
+
+    EmitCodegenIndent(out, indent);
+    out.append("};\r\n\r\n");
+    m_lineTracker.resetToGenerated(out);
+}
+
+void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl, const b8 onlyDefaulted, const u32 indent)const{
+    const auto& fields = (decl.templateParams.empty() && !decl.orderedFields.empty()) ? decl.orderedFields : decl.fields;
+    for(const FieldDecl* field : fields){
+        if(!field || field->isStatic || !field->type)
+            continue;
+        if(!field->defaultExpr && !field->hasCtorInit){
+            if(onlyDefaulted)
+                continue;
+            EmitCodegenIndent(out, indent);
+            out.append("this.");
+            out.append(field->name.data(), field->name.size());
+            out.append(" = ");
+            m_typeEmitter.emitTypeDefaultValue(out, *field->type);
+            out.append(";\r\n");
+            continue;
+        }
+        EmitCodegenIndent(out, indent);
+        out.append("this.");
+        out.append(field->name.data(), field->name.size());
+        out.append(" = ");
+        if(field->defaultExpr){
+            m_exprEmitter.emitExpr(out, *field->defaultExpr);
+        }
+        else{
+            const MStringView baseFieldType = m_symbols.resolveBaseTypeName(field->type->name);
+            if(baseFieldType == "Optional" && field->ctorArgs.empty()){
+                out.append("none");
+            }
+            else if(baseFieldType == "Array" && field->ctorArgs.empty()){
+                m_typeEmitter.emitTypeDefaultValue(out, *field->type);
+            }
+            else if(!SlangSemantics::MapBuiltinValueType(baseFieldType).empty()){
+                m_exprEmitter.emitBuiltinConstructExpr(out, baseFieldType, field->ctorArgs);
+            }
+            else{
+                m_typeEmitter.emitTypeForAccess(out, *field->type, field->isConst ? ParamPassingMode::In : ParamPassingMode::Mut, field->isGloballyCoherent);
+                out.push_back('(');
+                for(usize i = 0u; i < field->ctorArgs.size(); ++i){
+                    if(i > 0u)
+                        out.append(", ");
+                    if(field->ctorArgs[i])
+                        m_exprEmitter.emitExpr(out, *field->ctorArgs[i]);
+                }
+                out.push_back(')');
+            }
+        }
+        out.append(";\r\n");
+    }
+}
+
+void SlangDeclEmitter::emitClassOperatorWrappers(
+    MString& out,
+    const ClassDecl& decl,
+    const MStringView emittedStructName,
+    const u32 indent
+)const{
+    const auto emitTemplateInstantiatedArgs = [&](MString& dst){
+        if(decl.templateParams.empty())
+            return;
+        dst.push_back('<');
+        for(usize ti = 0u; ti < decl.templateParams.size(); ++ti){
+            if(ti > 0u)
+                dst.append(", ");
+            dst.append(decl.templateParams[ti].name.data(), decl.templateParams[ti].name.size());
+        }
+        dst.push_back('>');
+    };
+
+    MVector<MString> emittedOpKeys(m_arena);
+    const auto buildOpSigKey = [&](const MethodDecl& opMethod) -> MString{
+        MString key(m_arena);
+        key.append(opMethod.name.data(), opMethod.name.size());
+        key.push_back('#');
+        AppendUnsignedDecimal(key, static_cast<u32>(opMethod.params.size()));
+        key.push_back('(');
+        if(opMethod.params.size() == 1u && opMethod.params[0].type)
+            m_typeEmitter.emitType(key, *opMethod.params[0].type);
+        key.push_back(')');
+        return key;
+    };
+    const auto hasMatchingConstOperator = [&](const MethodDecl& cand, const MStringView sigKey) -> b8{
+        if(cand.isConst)
+            return false;
+        for(const MethodDecl* other : decl.methods){
+            if(!other || other == &cand || other->isExtern || !other->isGpuReachable || !other->isOperator || !other->isConst)
+                continue;
+            if(buildOpSigKey(*other) == sigKey)
+                return true;
+        }
+        return false;
+    };
+
+    for(const MethodDecl* method : decl.methods){
+        if(!method || method->isExtern || !method->isGpuReachable || !method->isOperator || method->name == OperatorSemantics::s_SubscriptSymbol)
+            continue;
+        const MStringView helperName = __hidden_adhd_slang_decl_emitter::FormatSlangOperatorHelperName(method->name, method->params.size());
+        if(helperName.empty())
+            continue;
+        const MString opKey = buildOpSigKey(*method);
+        if(hasMatchingConstOperator(*method, MStringView(opKey.data(), opKey.size())))
+            continue;
+        b8 alreadyEmitted = false;
+        for(const MString& existing : emittedOpKeys){
+            if(existing == opKey){
+                alreadyEmitted = true;
+                break;
+            }
+        }
+        if(alreadyEmitted)
+            continue;
+        emittedOpKeys.push_back(opKey);
+
+        const OperatorTokenInfo* opInfo = OperatorSemantics::FindOperatorBySymbol(method->name);
+        const b8 isUnary = (method->params.empty());
+        const b8 isCompoundAssign = (opInfo && opInfo->isAssignment);
+        const b8 lhsInout = isCompoundAssign || !method->isConst;
+        const b8 returnsVoid = !method->returnType || (!method->returnType->isFuncType && m_symbols.resolveBaseTypeName(method->returnType->name) == BuiltinTypeSemantics::VoidTypeName());
+
+        EmitCodegenIndent(out, indent);
+        if(isUnary)
+            out.append("__prefix ");
+        if(method->returnType)
+            m_typeEmitter.emitType(out, *method->returnType);
+        else
+            out.append("void");
+        out.append(" operator");
+        out.append(method->name.data(), method->name.size());
+        m_typeEmitter.emitTemplateParams(out, decl.templateParams);
+        out.push_back('(');
+        if(lhsInout)
+            out.append("inout ");
+        out.append(emittedStructName.data(), emittedStructName.size());
+        emitTemplateInstantiatedArgs(out);
+        out.append(" __adhd_lhs");
+        if(method->params.size() == 1u && method->params[0].type){
+            out.append(", ");
+            if(method->params[0].mode == ParamPassingMode::Mut)
+                out.append("inout ");
+            else if(method->params[0].mode == ParamPassingMode::Out)
+                out.append("out ");
+            m_typeEmitter.emitType(out, *method->params[0].type);
+            out.append(" __adhd_rhs");
+        }
+        out.push_back(')');
+        m_typeEmitter.emitTemplateWhereClauses(out, decl.templateParams);
+        out.append("{ ");
+        if(!returnsVoid)
+            out.append("return ");
+        out.append("__adhd_lhs.");
+        out.append(helperName.data(), helperName.size());
+        if(isUnary)
+            out.append("()");
+        else
+            out.append("(__adhd_rhs)");
+        out.append("; }\r\n");
+    }
+    if(!emittedOpKeys.empty())
+        out.append("\r\n");
+}
+
+void SlangDeclEmitter::emitClassDecl(MString& out, const ClassDecl& decl, const u32 indent, const b8 isCoherentVariant)const{
+    if(isCoherentVariant)
+        m_lineTracker.resetToGenerated(out);
+    else
+        m_lineTracker.emitLine(out, decl.span);
+    EmitCodegenIndent(out, indent);
+    MString emittedName(m_arena);
+    if(isCoherentVariant)
+        emittedName.append("__AdhdCoherent_");
+    emittedName.append(decl.name.data(), decl.name.size());
+    out.append("struct ");
+    out.append(emittedName.data(), emittedName.size());
+    m_typeEmitter.emitTemplateParams(out, decl.templateParams);
+    if(!decl.implementedInterfaces.empty()){
+        out.append(" : ");
+        for(usize i = 0u; i < decl.implementedInterfaces.size(); ++i){
+            if(i > 0u)
+                out.append(", ");
+            if(decl.implementedInterfaces[i])
+                m_typeEmitter.emitType(out, *decl.implementedInterfaces[i]);
+        }
+    }
+    m_typeEmitter.emitTemplateWhereClauses(out, decl.templateParams);
+    out.append("{\r\n");
+
+    u32 nextAutoLocation = 0u;
+    const auto& fields = (decl.templateParams.empty() && !decl.orderedFields.empty()) ? decl.orderedFields : decl.fields;
+
+    for(const FieldDecl* field : fields){
+        if(!field || field->isStatic || !field->type)
+            continue;
+        if(!isCoherentVariant)
+            m_lineTracker.emitLine(out, field->span);
+        EmitCodegenIndent(out, indent + 1u);
+        if(!isCoherentVariant && decl.isGpuStageIo && !KeywordSemantics::IsSystemValueSemantic(field->shaderSemantic)){
+            out.append("[[vk::location(");
+            AppendUnsignedDecimal(out, nextAutoLocation++);
+            out.append(")]] ");
+        }
+        m_typeEmitter.emitShaderFieldOrParamQualifiers(out, field->shaderInterpolationMask);
+        const ParamPassingMode::Enum fieldAccessMode = field->isConst ? ParamPassingMode::In : ParamPassingMode::Mut;
+        const b8 isCoherentField = isCoherentVariant
+            ? (!field->isConst && GpuPartitionAnalyzer::ContainsGpuHandleField(*field->type, m_symbols, true))
+            : field->isGloballyCoherent;
+        m_typeEmitter.emitTypeForAccess(out, *field->type, fieldAccessMode, isCoherentField);
+        out.push_back(' ');
+        out.append(field->name.data(), field->name.size());
+        if(!isCoherentVariant && !field->shaderSemantic.empty()){
+            out.append(" : ");
+            out.append(field->shaderSemantic.data(), field->shaderSemantic.size());
+        }
+        out.append(";\r\n");
+    }
+
+    if(SlangTypeEmitter::HasSynthesizedDefaultCtor(decl)){
+        if(!isCoherentVariant)
+            m_lineTracker.resetToGenerated(out);
+        if(!fields.empty())
+            out.append("\r\n");
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("__init(){\r\n");
+        emitFieldDefaultInits(out, decl, false, indent + 2u);
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("}\r\n");
+    }
+
+    const auto shouldSkipDuplicateSubscript = [&](const MethodDecl& cand) -> b8{
+        if(!cand.isOperator || cand.name != OperatorSemantics::s_SubscriptSymbol || cand.isConst)
+            return false;
+        for(const MethodDecl* other : decl.methods){
+            if(!other || other == &cand || other->isExtern || !other->isGpuReachable || !other->isOperator || other->name != OperatorSemantics::s_SubscriptSymbol || !other->isConst)
+                continue;
+            if(__hidden_adhd_slang_decl_emitter::SubscriptParamsEquivalent(cand, *other, m_symbols))
+                return true;
+        }
+        return false;
+    };
+
+    for(const MethodDecl* method : decl.methods){
+        if(!method || method->isExtern || !method->isGpuReachable)
+            continue;
+        if(isCoherentVariant && (method->isDestructor || method->isSynthesizedMaterialMethod))
+            continue;
+        if(shouldSkipDuplicateSubscript(*method))
+            continue;
+        if(!fields.empty())
+            out.append("\r\n");
+        emitMethodDecl(out, &decl, *method, method->hasBody, indent + 1u);
+    }
+
+    EmitCodegenIndent(out, indent);
+    out.append("};\r\n\r\n");
+
+    emitClassOperatorWrappers(out, decl, MStringView(emittedName.data(), emittedName.size()), indent);
+
+    m_lineTracker.resetToGenerated(out);
+}
+
+void SlangDeclEmitter::emitCallableBodyOrDecl(
+    MString& out,
+    const ClassDecl* const ownerClass,
+    const MethodDecl& method,
+    const b8 emitBody,
+    const b8 trailingBlankLine,
+    const u32 indent
+)const{
+    if(!emitBody){
+        out.append(";\r\n");
+        m_lineTracker.resetToGenerated(out);
+        return;
+    }
+    out.append("{\r\n");
+    m_exprEmitter.setOwnerClass(ownerClass);
+    m_stmtEmitter.emitStatementList(out, method.body, indent + 1u);
+    m_exprEmitter.setOwnerClass(nullptr);
+    m_lineTracker.resetToGenerated(out);
+    EmitCodegenIndent(out, indent);
+    out.append("}\r\n");
+    if(trailingBlankLine)
+        out.append("\r\n");
+}
+
+void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const ownerClass, const MethodDecl& method, const b8 emitBody, const u32 indent)const{
+    m_lineTracker.emitLine(out, method.span);
+    EmitCodegenIndent(out, indent);
+    if(method.isConstructor){
+        out.append("__init");
+        m_typeEmitter.emitParamList(out, method.params);
+        if(!emitBody){
+            out.append(";\r\n");
+            m_lineTracker.resetToGenerated(out);
+            return;
+        }
+        out.append("{\r\n");
+        if(ownerClass)
+            emitFieldDefaultInits(out, *ownerClass, true, indent + 1u);
+        m_stmtEmitter.emitStatementList(out, method.body, indent + 1u);
+        m_lineTracker.resetToGenerated(out);
+        EmitCodegenIndent(out, indent);
+        out.append("}\r\n");
+        return;
+    }
+
+    if(method.isOperator){
+        if(method.name == OperatorSemantics::s_SubscriptSymbol){
+            const auto isMutableSubscript = [](const MethodDecl& m)noexcept -> b8{
+                return m.returnType && m.returnType->refMode == ParamPassingMode::Mut;
+            };
+            const MethodDecl* getMethod = &method;
+            const MethodDecl* setMethod = isMutableSubscript(method) ? &method : nullptr;
+            if(ownerClass){
+                for(const MethodDecl* other : ownerClass->methods){
+                    if(!other || other->isExtern || !other->isGpuReachable || !other->isOperator || other->name != OperatorSemantics::s_SubscriptSymbol)
+                        continue;
+                    if(!__hidden_adhd_slang_decl_emitter::SubscriptParamsEquivalent(method, *other, m_symbols))
+                        continue;
+                    if(other->isConst && (!getMethod->isConst || other == &method))
+                        getMethod = other;
+                    if(isMutableSubscript(*other))
+                        setMethod = other;
+                }
+            }
+            MString methodSig(m_arena);
+            m_typeEmitter.emitParamList(methodSig, getMethod->params);
+            out.append("__subscript");
+            out.append(methodSig.data(), methodSig.size());
+            out.append(" -> ");
+            if(getMethod->returnType)
+                m_typeEmitter.emitType(out, *getMethod->returnType);
+            else
+                out.append("void");
+            if(!emitBody){
+                out.append(setMethod ? " { get; set; }\r\n" : " { get; }\r\n");
+                m_lineTracker.resetToGenerated(out);
+                return;
+            }
+            out.append("\r\n");
+            EmitCodegenIndent(out, indent);
+            out.append("{\r\n");
+            if(!getMethod->isConst){
+                EmitCodegenIndent(out, indent + 1u);
+                out.append("[mutating]\r\n");
+            }
+            EmitCodegenIndent(out, indent + 1u);
+            out.append("get\r\n");
+            EmitCodegenIndent(out, indent + 1u);
+            out.append("{\r\n");
+            m_exprEmitter.setOwnerClass(ownerClass);
+            m_stmtEmitter.emitStatementList(out, getMethod->body, indent + 2u);
+            m_exprEmitter.setOwnerClass(nullptr);
+            m_lineTracker.resetToGenerated(out);
+            EmitCodegenIndent(out, indent + 1u);
+            out.append("}\r\n");
+            if(setMethod && setMethod->hasBody){
+                if(setMethod->isConst){
+                    EmitCodegenIndent(out, indent + 1u);
+                    out.append("[nonmutating]\r\n");
+                }
+                EmitCodegenIndent(out, indent + 1u);
+                out.append("set(__adhd_new_value)\r\n");
+                EmitCodegenIndent(out, indent + 1u);
+                out.append("{\r\n");
+                for(usize pi = 0u; pi < getMethod->params.size() && pi < setMethod->params.size(); ++pi){
+                    const ParamDecl& gp = getMethod->params[pi];
+                    const ParamDecl& sp = setMethod->params[pi];
+                    if(!gp.name.empty() && !sp.name.empty() && gp.name != sp.name && sp.type){
+                        EmitCodegenIndent(out, indent + 2u);
+                        out.append("const ");
+                        m_typeEmitter.emitType(out, *sp.type);
+                        out.push_back(' ');
+                        out.append(sp.name.data(), sp.name.size());
+                        out.append(" = ");
+                        out.append(gp.name.data(), gp.name.size());
+                        out.append(";\r\n");
+                    }
+                }
+                m_exprEmitter.setOwnerClass(ownerClass);
+                m_stmtEmitter.setSubscriptRewriteReturnAsSet(true);
+                m_stmtEmitter.emitStatementList(out, setMethod->body, indent + 2u);
+                m_stmtEmitter.setSubscriptRewriteReturnAsSet(false);
+                m_exprEmitter.setOwnerClass(nullptr);
+                m_lineTracker.resetToGenerated(out);
+                EmitCodegenIndent(out, indent + 1u);
+                out.append("}\r\n");
+            }
+            EmitCodegenIndent(out, indent);
+            out.append("}\r\n");
+            return;
+        }
+
+        const MStringView helperName = __hidden_adhd_slang_decl_emitter::FormatSlangOperatorHelperName(method.name, method.params.size());
+        if((ownerClass != nullptr || !emitBody) && !method.isConst)
+            out.append("[mutating] ");
+        if(method.returnType)
+            m_typeEmitter.emitType(out, *method.returnType);
+        else
+            out.append("void");
+        out.push_back(' ');
+        if(!helperName.empty())
+            out.append(helperName.data(), helperName.size());
+        else
+            out.append(method.name.data(), method.name.size());
+        m_typeEmitter.emitParamList(out, method.params);
+        emitCallableBodyOrDecl(out, ownerClass, method, emitBody, false, indent);
+        return;
+    }
+
+    if(method.isStatic)
+        out.append("static ");
+    else if((ownerClass != nullptr || !emitBody) && !method.isConst)
+        out.append("[mutating] ");
+
+    const SlangCallableRegistry* const callReg = m_exprEmitter.callableRegistry();
+    const SlangMethodFuncInfo* const funcInfo = callReg ? callReg->findMethodFuncInfo(&method) : nullptr;
+    const auto findFuncBinding = [&](const usize paramIndex)noexcept -> const SlangMethodFuncParamBinding*{
+        if(!funcInfo)
+            return nullptr;
+        for(const SlangMethodFuncParamBinding& b : funcInfo->bindings){
+            if(b.paramIndex == paramIndex)
+                return &b;
+        }
+        return nullptr;
+    };
+
+    if(method.returnType)
+        m_typeEmitter.emitType(out, *method.returnType);
+    else
+        out.append("void");
+    out.push_back(' ');
+    out.append(method.name.data(), method.name.size());
+    if(funcInfo && !funcInfo->bindings.empty()){
+        MString extraTps(m_arena);
+        for(usize bi = 0u; bi < funcInfo->bindings.size(); ++bi){
+            if(bi > 0u)
+                extraTps.append(", ");
+            const SlangMethodFuncParamBinding& b = funcInfo->bindings[bi];
+            extraTps.append(b.genericParamName.data(), b.genericParamName.size());
+            extraTps.append(" : ");
+            extraTps.append(b.constraintTypeText.data(), b.constraintTypeText.size());
+        }
+        m_typeEmitter.emitTemplateParams(out, method.templateParams, MStringView(extraTps.data(), extraTps.size()));
+    }
+    else{
+        m_typeEmitter.emitTemplateParams(out, method.templateParams);
+    }
+    const b8 emitKernelSemParams = !SymbolTable::IsShaderEntrypoint(method)
+        && !(ownerClass && ownerClass->isGpuPipeline && method.access == AccessSpecifier::Public)
+        && method.deducedKernelSemanticMask != KernelSemanticBit::None;
+    const auto appendNormalParams = [&](b8& needComma){
+        if(!funcInfo || funcInfo->bindings.empty()){
+            if(!method.params.empty()){
+                MString plist(m_arena);
+                m_typeEmitter.emitParamList(plist, method.params);
+                if(plist.size() > 2u){
+                    if(needComma)
+                        out.append(", ");
+                    needComma = true;
+                    out.append(plist.data() + 1u, plist.size() - 2u);
+                }
+            }
+            return;
+        }
+        for(usize pi = 0u; pi < method.params.size(); ++pi){
+            if(needComma)
+                out.append(", ");
+            needComma = true;
+            if(const SlangMethodFuncParamBinding* fb = findFuncBinding(pi)){
+                out.append("in ");
+                out.append(fb->genericParamName.data(), fb->genericParamName.size());
+                if(!method.params[pi].name.empty()){
+                    out.push_back(' ');
+                    out.append(method.params[pi].name.data(), method.params[pi].name.size());
+                }
+            }
+            else{
+                MString plist(m_arena);
+                m_typeEmitter.emitParamList(plist, Span<const ParamDecl>(&method.params[pi], 1u));
+                if(plist.size() > 2u)
+                    out.append(plist.data() + 1u, plist.size() - 2u);
+            }
+        }
+    };
+    if(emitKernelSemParams){
+        out.push_back('(');
+        b8 needComma = false;
+        __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, method.deducedKernelSemanticMask, needComma);
+        appendNormalParams(needComma);
+        out.push_back(')');
+    }
+    else if(funcInfo && !funcInfo->bindings.empty()){
+        out.push_back('(');
+        b8 needComma = false;
+        appendNormalParams(needComma);
+        out.push_back(')');
+    }
+    else{
+        m_typeEmitter.emitParamList(out, method.params);
+    }
+    m_typeEmitter.emitTemplateWhereClauses(out, method.templateParams);
+    emitCallableBodyOrDecl(out, ownerClass, method, emitBody, ownerClass == nullptr, indent);
 }
 
 void SlangDeclEmitter::emitShaderStageHeader(
@@ -5431,6 +4183,1258 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
             continue;
         emitWrapperFn(*method, false);
     }
+}
+
+void SlangDeclEmitter::emitMaterialInterfaceLoadHelper(
+    MString& out,
+    const ClassDecl& interfaceClass,
+    const MStringView activeNs,
+    const MStringView localNs,
+    const u32 indent
+)const{
+    MVector<ParseError> unusedErrors(m_arena);
+    ExtractedMaterialInterface extracted(m_arena);
+    if(!MaterialMetadataExtractor::ExtractInterface(interfaceClass, m_symbols, m_arena, extracted, unusedErrors))
+        return;
+
+    auto qualifyDeclName = [&](const MStringView declNs, const MStringView name) -> MString{
+        MString res(m_arena);
+        if(!declNs.empty() && declNs != activeNs){
+            res.append(declNs.data(), declNs.size());
+            res.append("::");
+        }
+        res.append(name.data(), name.size());
+        return res;
+    };
+    auto effectiveDeclNs = [&](const auto* decl) -> MStringView{
+        if(!decl)
+            return {};
+        return decl->isImported ? decl->cppNamespace : localNs;
+    };
+
+    MaterialMetadataExtractor::ResolvedMaterialBindings bindings;
+    if(!MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols, bindings) || !bindings.contextClass)
+        return;
+
+    const ClassDecl* matCtxCls = bindings.contextClass;
+    const ClassDecl* instDataCls = bindings.instanceClass;
+    const MethodDecl* loadInstFn = bindings.instanceLoader;
+    if(extracted.hasMutableBlocks && !instDataCls)
+        return;
+
+    for(const ExtractedMaterialBlock& blk : extracted.blocks){
+        for(const ExtractedMaterialField& field : blk.fields){
+            const MethodDecl* loadFn = MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType);
+            if(!loadFn || !loadFn->isGpuReachable)
+                return;
+        }
+    }
+
+    const MString matCtxName = qualifyDeclName(effectiveDeclNs(matCtxCls), matCtxCls->name);
+    const MString instDataName = instDataCls ? qualifyDeclName(effectiveDeclNs(instDataCls), instDataCls->name) : MString(m_arena);
+
+    m_lineTracker.resetToGenerated(out);
+
+    auto emitLoadBody = [&](const b8 hasInstanceParam){
+        EmitCodegenIndent(out, indent + 1u);
+        out.append(interfaceClass.name.data(), interfaceClass.name.size());
+        out.append(" __adhd_mat;\r\n");
+
+        for(const ExtractedMaterialBlock& blk : extracted.blocks){
+            const MString blkTypeName = qualifyDeclName(effectiveDeclNs(blk.blockClassDecl), MStringView(blk.className.data(), blk.className.size()));
+            EmitCodegenIndent(out, indent + 1u);
+            out.append(blkTypeName.data(), blkTypeName.size());
+            out.append(" __adhd_blk_");
+            out.append(blk.name.data(), blk.name.size());
+            out.append(";\r\n");
+
+            for(const ExtractedMaterialField& field : blk.fields){
+                const b8 isConstBlk = (blk.blockClass == MaterialBlockClassKind::MaterialConstant);
+                const MethodDecl* loadFn = MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType);
+                const MString qualLoadFn = qualifyDeclName(effectiveDeclNs(loadFn), loadFn->name);
+                const u32 absOffset = blk.storageByteBegin + field.offset;
+
+                EmitCodegenIndent(out, indent + 1u);
+                out.append("__adhd_blk_");
+                out.append(blk.name.data(), blk.name.size());
+                out.push_back('.');
+                out.append(field.name.data(), field.name.size());
+                out.append(" = ");
+                if(MaterialMetadataExtractor::IsResourceFieldType(field.fieldType) && field.decl && field.decl->type){
+                    m_typeEmitter.emitType(out, *field.decl->type);
+                    out.append("::__make(");
+                    out.append(qualLoadFn.data(), qualLoadFn.size());
+                    out.append("(material, ");
+                    AppendUnsignedDecimal(out, absOffset);
+                    out.append("u));\r\n");
+                }
+                else{
+                    out.append(qualLoadFn.data(), qualLoadFn.size());
+                    out.append("(material, ");
+                    if(!isConstBlk && hasInstanceParam)
+                        out.append("instance, ");
+                    AppendUnsignedDecimal(out, absOffset);
+                    out.append("u);\r\n");
+                }
+            }
+
+            EmitCodegenIndent(out, indent + 1u);
+            out.append("__adhd_mat.");
+            out.append(blk.name.data(), blk.name.size());
+            out.append(" = __adhd_blk_");
+            out.append(blk.name.data(), blk.name.size());
+            out.append(";\r\n");
+        }
+
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("return __adhd_mat;\r\n");
+    };
+
+    if(extracted.hasMutableBlocks){
+        EmitCodegenIndent(out, indent);
+        out.append(interfaceClass.name.data(), interfaceClass.name.size());
+        out.append(" __adhd_material_load_");
+        out.append(interfaceClass.name.data(), interfaceClass.name.size());
+        out.push_back('(');
+        out.append(matCtxName.data(), matCtxName.size());
+        out.append(" material, ");
+        out.append(instDataName.data(), instDataName.size());
+        out.append(" instance)\r\n");
+        EmitCodegenIndent(out, indent);
+        out.append("{\r\n");
+        emitLoadBody(true);
+        EmitCodegenIndent(out, indent);
+        out.append("}\r\n\r\n");
+
+        if(loadInstFn && loadInstFn->isGpuReachable){
+            const MString qualLoadInst = qualifyDeclName(effectiveDeclNs(loadInstFn), loadInstFn->name);
+            EmitCodegenIndent(out, indent);
+            out.append(interfaceClass.name.data(), interfaceClass.name.size());
+            out.append(" __adhd_material_load_");
+            out.append(interfaceClass.name.data(), interfaceClass.name.size());
+            out.push_back('(');
+            out.append(matCtxName.data(), matCtxName.size());
+            out.append(" material)\r\n");
+            EmitCodegenIndent(out, indent);
+            out.append("{\r\n");
+            EmitCodegenIndent(out, indent + 1u);
+            out.append("return __adhd_material_load_");
+            out.append(interfaceClass.name.data(), interfaceClass.name.size());
+            out.append("(material, ");
+            out.append(qualLoadInst.data(), qualLoadInst.size());
+            out.append("(material));\r\n");
+            EmitCodegenIndent(out, indent);
+            out.append("}\r\n\r\n");
+        }
+    }
+    else{
+        EmitCodegenIndent(out, indent);
+        out.append(interfaceClass.name.data(), interfaceClass.name.size());
+        out.append(" __adhd_material_load_");
+        out.append(interfaceClass.name.data(), interfaceClass.name.size());
+        out.push_back('(');
+        out.append(matCtxName.data(), matCtxName.size());
+        out.append(" material)\r\n");
+        EmitCodegenIndent(out, indent);
+        out.append("{\r\n");
+        emitLoadBody(false);
+        EmitCodegenIndent(out, indent);
+        out.append("}\r\n\r\n");
+    }
+}
+
+void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const TranslationUnit& unit, const MStringView namespacePath)const{
+    struct DispatchSite{
+        const InterfaceDecl* iface = nullptr;
+        const MethodDecl* method = nullptr;
+        DispatchInterfaceStatefulMode::Enum statefulMode = DispatchInterfaceStatefulMode::Stateless;
+    };
+    MVector<DispatchSite> sites(m_arena);
+    const auto recordSite = [&](const InterfaceDecl* const iface, const MethodDecl* const method, const DispatchInterfaceStatefulMode::Enum statefulMode){
+        if(!iface || !method)
+            return;
+        for(const DispatchSite& existing : sites){
+            if(existing.iface == iface && existing.method == method && existing.statefulMode == statefulMode)
+                return;
+        }
+        sites.push_back(DispatchSite{ iface, method, statefulMode });
+    };
+
+    const auto scanStmt = [&](const auto& selfStmt, const auto& selfExpr, const Stmt& stmt) -> void{
+        if(stmt.initStmt) selfStmt(selfStmt, selfExpr, *stmt.initStmt);
+        if(stmt.condition) selfExpr(selfExpr, selfStmt, *stmt.condition);
+        if(stmt.stepExpr) selfExpr(selfExpr, selfStmt, *stmt.stepExpr);
+        if(stmt.expr) selfExpr(selfExpr, selfStmt, *stmt.expr);
+        for(const Expr* arg : stmt.arguments){
+            if(arg) selfExpr(selfExpr, selfStmt, *arg);
+        }
+        for(const Stmt* s : stmt.statements){
+            if(s) selfStmt(selfStmt, selfExpr, *s);
+        }
+        for(const Stmt* s : stmt.elseStatements){
+            if(s) selfStmt(selfStmt, selfExpr, *s);
+        }
+        for(const SwitchCase& sc : stmt.switchCases){
+            if(sc.matchExpr) selfExpr(selfExpr, selfStmt, *sc.matchExpr);
+            for(const Stmt* s : sc.statements){
+                if(s) selfStmt(selfStmt, selfExpr, *s);
+            }
+        }
+    };
+    const auto scanExpr = [&](const auto& selfExpr, const auto& selfStmt, const Expr& expr) -> void{
+        if(expr.isGpuDispatchInterface() && expr.resolvedDispatchInterface && expr.resolvedCallee)
+            recordSite(expr.resolvedDispatchInterface, expr.resolvedCallee, SlangTypeEmitter::ResolveDispatchInterfaceStatefulMode(expr, m_symbols));
+        if(expr.lhs) selfExpr(selfExpr, selfStmt, *expr.lhs);
+        if(expr.rhs) selfExpr(selfExpr, selfStmt, *expr.rhs);
+        for(const Expr* arg : expr.arguments){
+            if(arg) selfExpr(selfExpr, selfStmt, *arg);
+        }
+        for(const Stmt* s : expr.lambdaBody){
+            if(s) selfStmt(selfStmt, selfExpr, *s);
+        }
+    };
+
+    for(const Stmt* gc : unit.globalConstants){
+        if(gc && gc->isGpuReachable && !gc->isExtern)
+            scanStmt(scanStmt, scanExpr, *gc);
+    }
+    for(const ClassDecl* cls : unit.classes){
+        if(!cls || !cls->isGpuReachable || (cls->isExtern && !cls->isSlangStruct))
+            continue;
+        for(const FieldDecl* f : cls->fields){
+            if(f && f->defaultExpr)
+                scanExpr(scanExpr, scanStmt, *f->defaultExpr);
+        }
+        for(const MethodDecl* m : cls->methods){
+            if(!m || !m->isGpuReachable || m->isExtern)
+                continue;
+            for(const Stmt* s : m->body){
+                if(s) scanStmt(scanStmt, scanExpr, *s);
+            }
+        }
+    }
+    for(const MethodDecl* fn : unit.freeFunctions){
+        if(!fn || !fn->isGpuReachable || fn->isExtern)
+            continue;
+        for(const Stmt* s : fn->body){
+            if(s) scanStmt(scanStmt, scanExpr, *s);
+        }
+    }
+    for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
+        if(!inst || inst->isImported)
+            continue;
+        if(unit.emitOnlyProgrammaticGpuEntrypoints && !inst->isProgrammatic)
+            continue;
+        if(inst->concreteKernel){
+            for(const Stmt* s : inst->concreteKernel->body){
+                if(s) scanStmt(scanStmt, scanExpr, *s);
+            }
+        }
+        if(inst->concretePipeline){
+            for(const MethodDecl* cm : inst->concretePipeline->methods){
+                if(!cm)
+                    continue;
+                for(const Stmt* s : cm->body){
+                    if(s) scanStmt(scanStmt, scanExpr, *s);
+                }
+            }
+        }
+    }
+
+    if(sites.empty())
+        return;
+
+    m_lineTracker.resetToGenerated(out);
+    for(const DispatchSite& site : sites){
+        const InterfaceDecl& iface = *site.iface;
+        const MethodDecl& method = *site.method;
+        const b8 isVoidReturn = !method.returnType || m_symbols.resolveBaseTypeName(method.returnType->name) == BuiltinTypeSemantics::VoidTypeName();
+        const MString helperName = SlangTypeEmitter::FormatDispatchInterfaceHelperName(iface, method, m_symbols, m_arena, site.statefulMode);
+
+        if(isVoidReturn)
+            out.append("void ");
+        else{
+            m_typeEmitter.emitType(out, *method.returnType, namespacePath, true);
+            out.push_back(' ');
+        }
+        out.append(helperName.data(), helperName.size());
+        out.append("(uint __dispatchId");
+        if(site.statefulMode == DispatchInterfaceStatefulMode::ReadOnlyRaw)
+            out.append(", in __AdhdGpuRawBuffer __stateBuf, uint __byteOffset");
+        else if(site.statefulMode == DispatchInterfaceStatefulMode::ReadWriteRawConst)
+            out.append(", in __AdhdGpuRWRawBuffer __stateBuf, uint __byteOffset");
+        else if(site.statefulMode == DispatchInterfaceStatefulMode::ReadWriteRawMut)
+            out.append(", inout __AdhdGpuRWRawBuffer __stateBuf, uint __byteOffset");
+        if(!isVoidReturn){
+            out.append(", in ");
+            m_typeEmitter.emitType(out, *method.returnType, namespacePath, true);
+            out.append(" __fallback");
+        }
+        for(usize pi = 0u; pi < method.params.size(); ++pi){
+            const ParamDecl& p = method.params[pi];
+            out.append(", ");
+            if(p.mode == ParamPassingMode::Mut || (p.mode == ParamPassingMode::Out && p.type && GpuPartitionAnalyzer::ContainsGpuHandleField(*p.type, m_symbols, false)))
+                out.append("inout ");
+            else if(p.mode == ParamPassingMode::Out)
+                out.append("out ");
+            else if(p.mode == ParamPassingMode::In)
+                out.append("in ");
+            if(p.type)
+                m_typeEmitter.emitTypeForAccess(out, *p.type, p.mode, p.isGloballyCoherent, namespacePath, true);
+            out.push_back(' ');
+            if(!p.name.empty())
+                out.append(p.name.data(), p.name.size());
+            else{
+                out.append("__p");
+                AppendUnsignedDecimal(out, static_cast<u32>(pi));
+            }
+        }
+        out.append("){\r\n");
+
+        const ResolvedInterfaceDispatchTable* matchedTable = nullptr;
+        for(const ResolvedInterfaceDispatchTable& table : unit.interfaceDispatchTables){
+            if(table.iface == &iface && !table.entries.empty()){
+                matchedTable = &table;
+                break;
+            }
+        }
+
+        if(!matchedTable){
+            if(!isVoidReturn)
+                out.append("    return __fallback;\r\n");
+            out.append("}\r\n\r\n");
+            continue;
+        }
+
+        auto appendForwardedArgs = [&](){
+            out.push_back('(');
+            for(usize pi = 0u; pi < method.params.size(); ++pi){
+                if(pi > 0u)
+                    out.append(", ");
+                const ParamDecl& p = method.params[pi];
+                if(!p.name.empty())
+                    out.append(p.name.data(), p.name.size());
+                else{
+                    out.append("__p");
+                    AppendUnsignedDecimal(out, static_cast<u32>(pi));
+                }
+            }
+            out.push_back(')');
+        };
+
+        out.append("    switch(__dispatchId){\r\n");
+        for(const ResolvedInterfaceDispatchEntry& entry : matchedTable->entries){
+            if(!entry.implClass)
+                continue;
+            const ClassDecl& implCls = *entry.implClass;
+            const MStringView implNs = implCls.isImported
+                ? implCls.cppNamespace
+                : (!implCls.cppNamespace.empty() ? implCls.cppNamespace : namespacePath);
+            b8 hasNonStaticFields = false;
+            for(const FieldDecl* f : implCls.fields){
+                if(f && !f->isStatic){
+                    hasNonStaticFields = true;
+                    break;
+                }
+            }
+            const auto appendQualImplName = [&](){
+                if(!implNs.empty()){
+                    out.append(implNs.data(), implNs.size());
+                    out.append("::");
+                }
+                out.append(implCls.name.data(), implCls.name.size());
+            };
+            out.append("    case ");
+            AppendUnsignedDecimal(out, entry.dispatchId);
+            out.append("u:{\r\n        ");
+            appendQualImplName();
+            out.append(" __impl = ");
+            if(site.statefulMode != DispatchInterfaceStatefulMode::Stateless && hasNonStaticFields){
+                out.append("__stateBuf.load<");
+                appendQualImplName();
+                out.append(">(__byteOffset);\r\n        ");
+            }
+            else if(SlangTypeEmitter::HasExplicitDefaultCtor(implCls) || SlangTypeEmitter::HasSynthesizedDefaultCtor(implCls)){
+                appendQualImplName();
+                out.append("();\r\n        ");
+            }
+            else{
+                out.append("{};\r\n        ");
+            }
+            const b8 writeBack = (site.statefulMode == DispatchInterfaceStatefulMode::ReadWriteRawMut && !method.isConst && hasNonStaticFields);
+            if(writeBack){
+                if(!isVoidReturn){
+                    m_typeEmitter.emitType(out, *method.returnType, namespacePath, true);
+                    out.append(" __adhd_ret = __impl.");
+                    out.append(method.name.data(), method.name.size());
+                    appendForwardedArgs();
+                    out.append(";\r\n        __stateBuf.store<");
+                    appendQualImplName();
+                    out.append(">(__byteOffset, __impl);\r\n        return __adhd_ret;\r\n");
+                }
+                else{
+                    out.append("__impl.");
+                    out.append(method.name.data(), method.name.size());
+                    appendForwardedArgs();
+                    out.append(";\r\n        __stateBuf.store<");
+                    appendQualImplName();
+                    out.append(">(__byteOffset, __impl);\r\n        break;\r\n");
+                }
+            }
+            else{
+                if(!isVoidReturn)
+                    out.append("return ");
+                out.append("__impl.");
+                out.append(method.name.data(), method.name.size());
+                appendForwardedArgs();
+                out.append(";\r\n");
+                if(isVoidReturn)
+                    out.append("        break;\r\n");
+            }
+            out.append("    }\r\n");
+        }
+        out.append("    default:\r\n        ");
+        if(isVoidReturn)
+            out.append("break;\r\n");
+        else
+            out.append("return __fallback;\r\n");
+        out.append("    }\r\n}\r\n\r\n");
+    }
+}
+
+void SlangDeclEmitter::buildCallableRegistry(
+    const TranslationUnit& unit,
+    const MStringView namespacePath,
+    SlangCallableRegistry& outRegistry
+)const{
+    const auto effectiveDeclNs = [&](const auto* const decl)noexcept -> MStringView{
+        if(!decl)
+            return namespacePath;
+        return decl->cppNamespace.empty() ? namespacePath : decl->cppNamespace;
+    };
+
+    const auto typeRefUsesTemplateParamName = [](const auto& selfType, const TypeRef* const tr, const MStringView tpName, const u32 depth)noexcept -> b8{
+        if(!tr || depth > 16u)
+            return false;
+        if(tr->name == tpName)
+            return true;
+        if(tr->isFuncType){
+            if(tr->funcReturnType && selfType(selfType, tr->funcReturnType, tpName, depth + 1u))
+                return true;
+            for(const FuncParamType& fp : tr->funcParams){
+                if(fp.type && selfType(selfType, fp.type, tpName, depth + 1u))
+                    return true;
+            }
+        }
+        for(const TypeArg& ta : tr->templateArgs){
+            if(ta.type && selfType(selfType, ta.type, tpName, depth + 1u))
+                return true;
+            if(ta.constantExpr){
+                const auto exprUsesTp = [](const auto& selfExpr, const Expr* const e, const MStringView name)noexcept -> b8{
+                    if(!e)
+                        return false;
+                    if(e->kind == ExprKind::Identifier && e->text == name)
+                        return true;
+                    if(e->lhs && selfExpr(selfExpr, e->lhs, name))
+                        return true;
+                    if(e->rhs && selfExpr(selfExpr, e->rhs, name))
+                        return true;
+                    for(const Expr* const a : e->arguments){
+                        if(a && selfExpr(selfExpr, a, name))
+                            return true;
+                    }
+                    return false;
+                };
+                if(exprUsesTp(exprUsesTp, ta.constantExpr, tpName))
+                    return true;
+            }
+        }
+        return false;
+    };
+
+    const auto appendConformedInterfaceUnique = [&](MVector<SlangCallableConformedInterface>& dst, const MStringView ifaceText){
+        for(const SlangCallableConformedInterface& existing : dst){
+            if(MStringView(existing.interfaceTypeText.data(), existing.interfaceTypeText.size()) == ifaceText)
+                return;
+        }
+        SlangCallableConformedInterface& added = dst.emplace_back(m_arena);
+        added.interfaceTypeText.assign(ifaceText.data(), ifaceText.size());
+    };
+
+    const auto registerFuncSig = [&](
+        const TypeRef* const returnType,
+        const Span<const ParamDecl> params,
+        const Span<const TemplateParamDecl> ownerTps,
+        const Span<const TemplateParamDecl> instTps,
+        const Span<const TypeArg> instArgs,
+        MString& outInterfaceText,
+        usize* const outSigIdx = nullptr
+    ) -> void{
+        MVector<TemplateParamDecl> refTps(m_arena);
+        if(instTps.empty()){
+            for(const TemplateParamDecl& tp : ownerTps){
+                b8 used = returnType && typeRefUsesTemplateParamName(typeRefUsesTemplateParamName, returnType, tp.name, 0u);
+                if(!used){
+                    for(const ParamDecl& p : params){
+                        if(p.type && typeRefUsesTemplateParamName(typeRefUsesTemplateParamName, p.type, tp.name, 0u)){
+                            used = true;
+                            break;
+                        }
+                    }
+                }
+                if(used)
+                    refTps.push_back(tp);
+            }
+        }
+
+        const MStringView prevNs = m_typeEmitter.activeEmitNamespace();
+        m_typeEmitter.setActiveEmitNamespace({});
+        if(!instTps.empty())
+            m_typeEmitter.setActiveTemplateContext(instTps, instArgs);
+
+        MVector<ParamDecl> normParams(m_arena);
+        normParams.reserve(params.size());
+        for(const ParamDecl& p : params){
+            ParamDecl np = p;
+            if(np.mode == ParamPassingMode::None)
+                np.mode = ParamPassingMode::In;
+            np.name = {};
+            np.shaderSemantic = {};
+            normParams.push_back(np);
+        }
+
+        MString key(m_arena);
+        m_typeEmitter.emitTemplateParams(key, Span<const TemplateParamDecl>(refTps.data(), refTps.size()), {}, namespacePath, true);
+        key.push_back('|');
+        if(returnType)
+            m_typeEmitter.emitType(key, *returnType, namespacePath, true);
+        else
+            key.append("void");
+        m_typeEmitter.emitParamList(key, Span<const ParamDecl>(normParams.data(), normParams.size()), namespacePath, true);
+
+        if(!instTps.empty())
+            m_typeEmitter.clearActiveTemplateContext();
+        m_typeEmitter.setActiveEmitNamespace(prevNs);
+
+        usize matchedIdx = 0u;
+        b8 found = false;
+        for(usize si = 0u; si < outRegistry.funcSigs.size(); ++si){
+            const SlangFuncSigEntry& existing = outRegistry.funcSigs[si];
+            if(MStringView(existing.key.data(), existing.key.size()) == MStringView(key.data(), key.size())){
+                matchedIdx = si;
+                found = true;
+                break;
+            }
+        }
+        if(!found){
+            matchedIdx = outRegistry.funcSigs.size();
+            SlangFuncSigEntry& created = outRegistry.funcSigs.emplace_back(m_arena);
+            created.name.append("__AdhdFunc_");
+            AppendUnsignedDecimal(created.name, static_cast<u32>(matchedIdx));
+            created.returnType = returnType;
+            created.params.reserve(normParams.size());
+            for(usize pi = 0u; pi < normParams.size(); ++pi){
+                ParamDecl cp = normParams[pi];
+                MString pName(m_arena);
+                pName.append("__adhd_p");
+                AppendUnsignedDecimal(pName, static_cast<u32>(pi));
+                cp.name = InternArenaString(m_arena, MStringView(pName.data(), pName.size()));
+                created.params.push_back(cp);
+            }
+            created.genericParams = refTps;
+            created.instTemplateParams = instTps;
+            created.instTemplateArgs = instArgs;
+            created.key = key;
+        }
+
+        const SlangFuncSigEntry& matched = outRegistry.funcSigs[matchedIdx];
+        outInterfaceText.clear();
+        outInterfaceText.append(matched.name.data(), matched.name.size());
+        if(!matched.genericParams.empty()){
+            outInterfaceText.push_back('<');
+            for(usize ti = 0u; ti < matched.genericParams.size(); ++ti){
+                if(ti > 0u) outInterfaceText.append(", ");
+                const MStringView tname = matched.genericParams[ti].name;
+                outInterfaceText.append(tname.data(), tname.size());
+            }
+            outInterfaceText.push_back('>');
+        }
+        if(outSigIdx)
+            *outSigIdx = matchedIdx;
+    };
+
+    const auto registerMethodFuncParams = [&](
+        const Span<const TemplateParamDecl> ownerContainerTps,
+        const ClassDecl* const ownerCls,
+        const MethodDecl& m
+    ){
+        if(m.isExtern || !m.isGpuReachable || SymbolTable::IsShaderEntrypoint(m))
+            return;
+        if(ownerCls && ownerCls->isGpuPipeline && (m.access == AccessSpecifier::Public || GpuPartitionAnalyzer::FindGpuPipelinePatchConstantMethod(*ownerCls) == &m))
+            return;
+        MVector<TemplateParamDecl> ownerTps(m_arena);
+        for(const TemplateParamDecl& tp : ownerContainerTps)
+            ownerTps.push_back(tp);
+        for(const TemplateParamDecl& tp : m.templateParams)
+            ownerTps.push_back(tp);
+
+        SlangMethodFuncInfo* methodInfo = nullptr;
+        for(usize pi = 0u; pi < m.params.size(); ++pi){
+            const ParamDecl& p = m.params[pi];
+            const TypeRef* unw = p.type ? m_symbols.unwrapTypeAlias(p.type) : nullptr;
+            if(!unw || !unw->isFuncType)
+                continue;
+            if(!methodInfo){
+                methodInfo = &outRegistry.methodFuncInfos.emplace_back(m_arena);
+                methodInfo->method = &m;
+            }
+            MVector<ParamDecl> sigParams(m_arena);
+            sigParams.reserve(unw->funcParams.size());
+            for(const FuncParamType& fp : unw->funcParams){
+                ParamDecl sp;
+                sp.mode = (fp.mode == ParamPassingMode::None) ? ParamPassingMode::In : fp.mode;
+                sp.type = fp.type;
+                sigParams.push_back(sp);
+            }
+            MString ifaceText(m_arena);
+            usize sigIdx = 0u;
+            registerFuncSig(
+                unw->funcReturnType,
+                Span<const ParamDecl>(sigParams.data(), sigParams.size()),
+                Span<const TemplateParamDecl>(ownerTps.data(), ownerTps.size()),
+                {},
+                {},
+                ifaceText,
+                &sigIdx
+            );
+            SlangMethodFuncParamBinding& binding = methodInfo->bindings.emplace_back(m_arena);
+            binding.paramIndex = pi;
+            binding.genericParamName.append("__AdhdF");
+            AppendUnsignedDecimal(binding.genericParamName, static_cast<u32>(pi));
+            binding.constraintTypeText = ifaceText;
+            binding.funcSigIndex = sigIdx;
+        }
+    };
+
+    for(const InterfaceDecl* iface : unit.interfaces){
+        if(!iface || !iface->isGpuReachable || iface->isExtern)
+            continue;
+        for(const MethodDecl* m : iface->methods){
+            if(m) registerMethodFuncParams(iface->templateParams, nullptr, *m);
+        }
+    }
+    for(const ClassDecl* cls : unit.classes){
+        if(!cls || !cls->isGpuReachable || cls->isExtern || cls->isGpuPipeline)
+            continue;
+        for(const MethodDecl* m : cls->methods){
+            if(m) registerMethodFuncParams(cls->templateParams, cls, *m);
+        }
+    }
+    for(const MethodDecl* fn : unit.freeFunctions){
+        if(fn) registerMethodFuncParams({}, nullptr, *fn);
+    }
+
+    struct CallableCollector{
+        MetaArena& arena;
+        const SymbolTable& symbols;
+        const SlangTypeEmitter& typeEmitter;
+        SlangCallableRegistry& outRegistry;
+        decltype(effectiveDeclNs)& getEffectiveDeclNs;
+        decltype(appendConformedInterfaceUnique)& appendIface;
+        decltype(registerFuncSig)& regFuncSig;
+
+        void collectExpr(
+            const Expr& expr,
+            const ClassDecl* const ownerCls,
+            const MStringView curNs,
+            const Span<const TemplateParamDecl> ownerTps,
+            const i32 instIdx,
+            const Span<const TemplateParamDecl> instTps,
+            const Span<const TypeArg> instArgs,
+            const b8 conformancePass
+        )const{
+            if(!conformancePass){
+                if(expr.kind == ExprKind::Lambda){
+                    if(!outRegistry.findLambda(&expr, instIdx)){
+                        SlangLambdaFunctorEntry& lam = outRegistry.lambdas.emplace_back(arena);
+                        lam.expr = &expr;
+                        lam.instIndex = instIdx;
+                        lam.ownerClass = ownerCls;
+                        lam.name.append("__AdhdLambda_");
+                        AppendUnsignedDecimal(lam.name, static_cast<u32>(outRegistry.lambdas.size() - 1u));
+                        lam.declNamespace.assign(curNs.data(), curNs.size());
+                        for(const TemplateParamDecl& tp : ownerTps)
+                            lam.ownerTemplateParams.push_back(tp);
+                        lam.instTemplateParams = instTps;
+                        lam.instTemplateArgs = instArgs;
+
+                        MString ifaceText(arena);
+                        regFuncSig(
+                            expr.lambdaReturnType,
+                            Span<const ParamDecl>(expr.lambdaParams.data(), expr.lambdaParams.size()),
+                            ownerTps,
+                            instTps,
+                            instArgs,
+                            ifaceText
+                        );
+                        appendIface(lam.conformedInterfaces, MStringView(ifaceText.data(), ifaceText.size()));
+                    }
+                }
+                else if(expr.kind == ExprKind::Identifier && expr.resolvedCallee){
+                    const MethodDecl* const targetFn = expr.resolvedCallee;
+                    if(!outRegistry.findFreeFnWrapper(targetFn)){
+                        const MStringView fnNs = getEffectiveDeclNs(targetFn);
+                        SlangFreeFnWrapperEntry& fw = outRegistry.freeFnWrappers.emplace_back(arena);
+                        fw.fn = targetFn;
+                        fw.name.append("__AdhdFnWrap_");
+                        AppendUnsignedDecimal(fw.name, static_cast<u32>(outRegistry.freeFnWrappers.size() - 1u));
+                        fw.declNamespace.assign(curNs.data(), curNs.size());
+                        fw.calleeNamespace.assign(fnNs.data(), fnNs.size());
+
+                        MString ifaceText(arena);
+                        regFuncSig(
+                            targetFn->returnType,
+                            targetFn->params,
+                            {},
+                            {},
+                            {},
+                            ifaceText
+                        );
+                        appendIface(fw.conformedInterfaces, MStringView(ifaceText.data(), ifaceText.size()));
+                    }
+                }
+            }
+            else if(expr.kind == ExprKind::Call && expr.resolvedCallee){
+                if(const SlangMethodFuncInfo* calleeInfo = outRegistry.findMethodFuncInfo(expr.resolvedCallee)){
+                    const MethodDecl& targetCallee = *expr.resolvedCallee;
+                    MVector<TemplateParamDecl> calleeTps(arena);
+                    MVector<TypeArg> calleeArgs(arena);
+                    if(targetCallee.declaringClass && !targetCallee.declaringClass->templateParams.empty() && expr.lhs){
+                        const Span<const TemplateParamDecl> clsTps = targetCallee.declaringClass->templateParams;
+                        if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
+                            const TypeRef* recvRaw = expr.lhs->lhs->cachedTypeRef;
+                            if(!instTps.empty()){
+                                if(const TypeRef* subRecv = symbols.substituteTypeParams(*recvRaw, instTps, instArgs))
+                                    recvRaw = subRecv;
+                            }
+                            const TypeRef* recvUnw = symbols.unwrapTypeAlias(recvRaw);
+                            const TypeRef* recvEff = recvUnw ? recvUnw : recvRaw;
+                            if(recvEff){
+                                for(usize ti = 0u; ti < clsTps.size() && ti < recvEff->templateArgs.size(); ++ti){
+                                    calleeTps.push_back(clsTps[ti]);
+                                    calleeArgs.push_back(recvEff->templateArgs[ti]);
+                                }
+                            }
+                        }
+                        else if(expr.lhs->kind == ExprKind::ScopeAccess && !expr.lhs->callTemplateArgs.empty()){
+                            for(usize ti = 0u; ti < clsTps.size() && ti < expr.lhs->callTemplateArgs.size(); ++ti){
+                                calleeTps.push_back(clsTps[ti]);
+                                calleeArgs.push_back(expr.lhs->callTemplateArgs[ti]);
+                            }
+                        }
+                    }
+                    const Span<const TypeArg> callTargs = !expr.callTemplateArgs.empty() ? expr.callTemplateArgs : expr.deducedTemplateArgs;
+                    for(usize ti = 0u; ti < targetCallee.templateParams.size() && ti < callTargs.size(); ++ti){
+                        calleeTps.push_back(targetCallee.templateParams[ti]);
+                        calleeArgs.push_back(callTargs[ti]);
+                    }
+
+                    for(const SlangMethodFuncParamBinding& binding : calleeInfo->bindings){
+                        if(binding.paramIndex >= expr.arguments.size() || !expr.arguments[binding.paramIndex]
+                            || binding.funcSigIndex >= outRegistry.funcSigs.size()){
+                            continue;
+                        }
+                        const SlangFuncSigEntry& sig = outRegistry.funcSigs[binding.funcSigIndex];
+                        MString concreteIfaceText(arena);
+                        concreteIfaceText.append(sig.name.data(), sig.name.size());
+                        if(!sig.genericParams.empty()){
+                            const MStringView prevNs = typeEmitter.activeEmitNamespace();
+                            typeEmitter.setActiveEmitNamespace(curNs);
+                            if(!instTps.empty())
+                                typeEmitter.setActiveTemplateContext(instTps, instArgs);
+                            concreteIfaceText.push_back('<');
+                            for(usize gi = 0u; gi < sig.genericParams.size(); ++gi){
+                                if(gi > 0u)
+                                    concreteIfaceText.append(", ");
+                                const TemplateParamDecl& gp = sig.genericParams[gi];
+                                const TypeArg* matchedArg = nullptr;
+                                for(usize ci = 0u; ci < calleeTps.size() && ci < calleeArgs.size(); ++ci){
+                                    if(calleeTps[ci].name == gp.name){
+                                        matchedArg = &calleeArgs[ci];
+                                        break;
+                                    }
+                                }
+                                if(matchedArg)
+                                    typeEmitter.emitTypeArg(concreteIfaceText, *matchedArg);
+                                else
+                                    concreteIfaceText.append(gp.name.data(), gp.name.size());
+                            }
+                            concreteIfaceText.push_back('>');
+                            if(!instTps.empty())
+                                typeEmitter.clearActiveTemplateContext();
+                            typeEmitter.setActiveEmitNamespace(prevNs);
+                        }
+
+                        const Expr* resolvedArg = expr.arguments[binding.paramIndex];
+                        MVector<const Stmt*> visitedDecls(arena);
+                        while(resolvedArg
+                            && resolvedArg->kind == ExprKind::Identifier
+                            && resolvedArg->resolvedLocalDecl
+                            && resolvedArg->resolvedLocalDecl->expr){
+                            b8 alreadyVisited = false;
+                            for(const Stmt* const seen : visitedDecls){
+                                if(seen == resolvedArg->resolvedLocalDecl){
+                                    alreadyVisited = true;
+                                    break;
+                                }
+                            }
+                            if(alreadyVisited)
+                                break;
+                            visitedDecls.push_back(resolvedArg->resolvedLocalDecl);
+                            resolvedArg = resolvedArg->resolvedLocalDecl->expr;
+                        }
+
+                        if(resolvedArg && resolvedArg->kind == ExprKind::Lambda){
+                            SlangLambdaFunctorEntry* matchedLam = nullptr;
+                            for(SlangLambdaFunctorEntry& lam : outRegistry.lambdas){
+                                if(lam.expr == resolvedArg && lam.instIndex == instIdx){
+                                    matchedLam = &lam;
+                                    break;
+                                }
+                            }
+                            if(!matchedLam && instIdx != -1){
+                                for(SlangLambdaFunctorEntry& lam : outRegistry.lambdas){
+                                    if(lam.expr == resolvedArg && lam.instIndex == -1){
+                                        matchedLam = &lam;
+                                        break;
+                                    }
+                                }
+                            }
+                            if(matchedLam)
+                                appendIface(matchedLam->conformedInterfaces, MStringView(concreteIfaceText.data(), concreteIfaceText.size()));
+                        }
+                        else if(resolvedArg && resolvedArg->kind == ExprKind::Identifier && resolvedArg->resolvedCallee){
+                            for(SlangFreeFnWrapperEntry& fw : outRegistry.freeFnWrappers){
+                                if(fw.fn == resolvedArg->resolvedCallee){
+                                    appendIface(fw.conformedInterfaces, MStringView(concreteIfaceText.data(), concreteIfaceText.size()));
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if(expr.kind == ExprKind::Lambda){
+                for(const Stmt* s : expr.lambdaBody){
+                    if(s){
+                        const Stmt* arr[1] = { s };
+                        collectStmts(Span<const Stmt* const>(arr, 1u), ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                    }
+                }
+            }
+            if(expr.lhs)
+                collectExpr(*expr.lhs, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+            if(expr.rhs)
+                collectExpr(*expr.rhs, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+            for(const Expr* a : expr.arguments){
+                if(a)
+                    collectExpr(*a, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+            }
+        }
+
+        void collectStmts(
+            const Span<const Stmt* const> stmts,
+            const ClassDecl* const ownerCls,
+            const MStringView curNs,
+            const Span<const TemplateParamDecl> ownerTps,
+            const i32 instIdx,
+            const Span<const TemplateParamDecl> instTps,
+            const Span<const TypeArg> instArgs,
+            const b8 conformancePass
+        )const{
+            for(const Stmt* s : stmts){
+                if(!s) continue;
+                if(s->initStmt){
+                    const Stmt* arr[1] = { s->initStmt };
+                    collectStmts(Span<const Stmt* const>(arr, 1u), ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                }
+                if(s->condition) collectExpr(*s->condition, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                if(s->stepExpr) collectExpr(*s->stepExpr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                if(s->expr) collectExpr(*s->expr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                for(const Expr* a : s->arguments){
+                    if(a) collectExpr(*a, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                }
+                if(!s->statements.empty())
+                    collectStmts(s->statements, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                if(!s->elseStatements.empty())
+                    collectStmts(s->elseStatements, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                for(const SwitchCase& sc : s->switchCases){
+                    if(sc.matchExpr) collectExpr(*sc.matchExpr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                    if(!sc.statements.empty())
+                        collectStmts(sc.statements, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                }
+            }
+        }
+    };
+
+    const CallableCollector collector{
+        m_arena,
+        m_symbols,
+        m_typeEmitter,
+        outRegistry,
+        effectiveDeclNs,
+        appendConformedInterfaceUnique,
+        registerFuncSig
+    };
+
+    const auto traverseAllCallableRoots = [&](const b8 conformancePass){
+        for(const ClassDecl* cls : unit.classes){
+            if(!cls || !cls->isGpuReachable || (cls->isExtern && !cls->isSlangStruct) || cls->isMaterialPatch())
+                continue;
+            if(cls->isGpuPipeline && !cls->templateParams.empty())
+                continue;
+            const MStringView clsNs = effectiveDeclNs(cls);
+            for(const FieldDecl* f : cls->fields){
+                if(f && f->defaultExpr)
+                    collector.collectExpr(*f->defaultExpr, cls, clsNs, cls->templateParams, -1, {}, {}, conformancePass);
+                if(f){
+                    for(const Expr* a : f->ctorArgs){
+                        if(a) collector.collectExpr(*a, cls, clsNs, cls->templateParams, -1, {}, {}, conformancePass);
+                    }
+                }
+            }
+            for(const MethodDecl* m : cls->methods){
+                if(!m || !m->isGpuReachable || m->isExtern || !m->hasBody || m->isSynthesizedMaterialMethod)
+                    continue;
+                MVector<TemplateParamDecl> combinedTps(m_arena);
+                for(const TemplateParamDecl& tp : cls->templateParams) combinedTps.push_back(tp);
+                for(const TemplateParamDecl& tp : m->templateParams) combinedTps.push_back(tp);
+                collector.collectStmts(m->body, cls, clsNs, Span<const TemplateParamDecl>(combinedTps.data(), combinedTps.size()), -1, {}, {}, conformancePass);
+            }
+        }
+        for(const MethodDecl* fn : unit.freeFunctions){
+            if(!fn || !fn->isGpuReachable || fn->isExtern || !fn->hasBody)
+                continue;
+            if(fn->isGpuKernel && !fn->templateParams.empty())
+                continue;
+            const MStringView fnNs = effectiveDeclNs(fn);
+            collector.collectStmts(fn->body, nullptr, fnNs, fn->templateParams, -1, {}, {}, conformancePass);
+        }
+        for(usize ii = 0u; ii < unit.gpuTemplateInstantiations.size(); ++ii){
+            const GpuTemplateInstantiation* inst = unit.gpuTemplateInstantiations[ii];
+            if(!inst || inst->isImported)
+                continue;
+            if(unit.emitOnlyProgrammaticGpuEntrypoints && !inst->isProgrammatic)
+                continue;
+            if(inst->concreteKernel && inst->templateKernel && inst->concreteKernel->hasBody){
+                collector.collectStmts(
+                    inst->concreteKernel->body,
+                    nullptr,
+                    namespacePath,
+                    {},
+                    static_cast<i32>(ii),
+                    inst->templateKernel->templateParams,
+                    inst->templateArgs,
+                    conformancePass
+                );
+            }
+            if(inst->concretePipeline && inst->templatePipeline){
+                for(const MethodDecl* cm : inst->concretePipeline->methods){
+                    if(cm && cm->hasBody){
+                        collector.collectStmts(
+                            cm->body,
+                            inst->concretePipeline,
+                            namespacePath,
+                            {},
+                            static_cast<i32>(ii),
+                            inst->templatePipeline->templateParams,
+                            inst->templateArgs,
+                            conformancePass
+                        );
+                    }
+                }
+            }
+        }
+    };
+
+    traverseAllCallableRoots(false);
+    traverseAllCallableRoots(true);
+}
+
+void SlangDeclEmitter::emitGlobalFuncSigInterfaces(
+    MString& out,
+    const SlangCallableRegistry& registry,
+    const MStringView rootNamespacePath
+)const{
+    if(registry.funcSigs.empty())
+        return;
+    const MStringView prevNs = m_typeEmitter.activeEmitNamespace();
+    m_typeEmitter.setActiveEmitNamespace({});
+    m_lineTracker.resetToGenerated(out);
+
+    for(const SlangFuncSigEntry& sig : registry.funcSigs){
+        if(!sig.instTemplateParams.empty())
+            m_typeEmitter.setActiveTemplateContext(sig.instTemplateParams, sig.instTemplateArgs);
+        out.append("interface ");
+        out.append(sig.name.data(), sig.name.size());
+        m_typeEmitter.emitTemplateParams(out, Span<const TemplateParamDecl>(sig.genericParams.data(), sig.genericParams.size()), {}, rootNamespacePath, true);
+        out.append("\r\n{\r\n    ");
+        if(sig.returnType)
+            m_typeEmitter.emitType(out, *sig.returnType, rootNamespacePath, true);
+        else
+            out.append("void");
+        out.append(" __call");
+        m_typeEmitter.emitParamList(out, Span<const ParamDecl>(sig.params.data(), sig.params.size()), rootNamespacePath, true);
+        out.append(";\r\n};\r\n\r\n");
+        if(!sig.instTemplateParams.empty())
+            m_typeEmitter.clearActiveTemplateContext();
+    }
+
+    m_typeEmitter.setActiveEmitNamespace(prevNs);
+}
+
+void SlangDeclEmitter::emitCallableDeclsForNamespace(
+    MString& out,
+    const SlangCallableRegistry& registry,
+    const MStringView targetNs,
+    const u32 indent
+)const{
+    const MStringView prevNs = m_typeEmitter.activeEmitNamespace();
+    m_typeEmitter.setActiveEmitNamespace(targetNs);
+    m_lineTracker.resetToGenerated(out);
+
+    const auto emitSemanticFieldDecls = [&](const u8 semMask, const u32 fieldIndent){
+        if((semMask & KernelSemanticBit::DispatchThreadId) != 0u){
+            EmitCodegenIndent(out, fieldIndent);
+            out.append("uint3 __adhd_tid;\r\n");
+        }
+        if((semMask & KernelSemanticBit::GroupThreadId) != 0u){
+            EmitCodegenIndent(out, fieldIndent);
+            out.append("uint3 __adhd_gtid;\r\n");
+        }
+        if((semMask & KernelSemanticBit::GroupId) != 0u){
+            EmitCodegenIndent(out, fieldIndent);
+            out.append("uint3 __adhd_gid;\r\n");
+        }
+        if((semMask & KernelSemanticBit::GroupIndex) != 0u){
+            EmitCodegenIndent(out, fieldIndent);
+            out.append("uint __adhd_gidx;\r\n");
+        }
+    };
+
+    const auto appendSemInitBody = [&](const u8 semMask, const u32 bodyIndent){
+        if((semMask & KernelSemanticBit::DispatchThreadId) != 0u){ EmitCodegenIndent(out, bodyIndent); out.append("__adhd_tid = __in_tid;\r\n"); }
+        if((semMask & KernelSemanticBit::GroupThreadId) != 0u){ EmitCodegenIndent(out, bodyIndent); out.append("__adhd_gtid = __in_gtid;\r\n"); }
+        if((semMask & KernelSemanticBit::GroupId) != 0u){ EmitCodegenIndent(out, bodyIndent); out.append("__adhd_gid = __in_gid;\r\n"); }
+        if((semMask & KernelSemanticBit::GroupIndex) != 0u){ EmitCodegenIndent(out, bodyIndent); out.append("__adhd_gidx = __in_gidx;\r\n"); }
+    };
+    const auto appendSemCtorParams = [&](const u8 semMask, b8& needParamComma){
+        if((semMask & KernelSemanticBit::DispatchThreadId) != 0u){ if(needParamComma) out.append(", "); needParamComma = true; out.append("uint3 __in_tid"); }
+        if((semMask & KernelSemanticBit::GroupThreadId) != 0u){ if(needParamComma) out.append(", "); needParamComma = true; out.append("uint3 __in_gtid"); }
+        if((semMask & KernelSemanticBit::GroupId) != 0u){ if(needParamComma) out.append(", "); needParamComma = true; out.append("uint3 __in_gid"); }
+        if((semMask & KernelSemanticBit::GroupIndex) != 0u){ if(needParamComma) out.append(", "); needParamComma = true; out.append("uint __in_gidx"); }
+    };
+
+    for(const SlangFreeFnWrapperEntry& fw : registry.freeFnWrappers){
+        if(!fw.fn || MStringView(fw.declNamespace.data(), fw.declNamespace.size()) != targetNs)
+            continue;
+        const MethodDecl& fn = *fw.fn;
+        const u8 fnSemMask = (!fn.isConstructor && !fn.isSlangExtern && !SymbolTable::IsShaderEntrypoint(fn))
+            ? fn.deducedKernelSemanticMask
+            : KernelSemanticBit::None;
+        EmitCodegenIndent(out, indent);
+        out.append("struct ");
+        out.append(fw.name.data(), fw.name.size());
+        if(!fw.conformedInterfaces.empty()){
+            out.append(" : ");
+            for(usize ii = 0u; ii < fw.conformedInterfaces.size(); ++ii){
+                if(ii > 0u) out.append(", ");
+                out.append(fw.conformedInterfaces[ii].interfaceTypeText.data(), fw.conformedInterfaces[ii].interfaceTypeText.size());
+            }
+        }
+        out.append("\r\n");
+        EmitCodegenIndent(out, indent);
+        out.append("{\r\n");
+        emitSemanticFieldDecls(fnSemMask, indent + 1u);
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("__init(");
+        b8 needCtorComma = false;
+        appendSemCtorParams(fnSemMask, needCtorComma);
+        out.append(")\r\n");
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("{\r\n");
+        appendSemInitBody(fnSemMask, indent + 2u);
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("}\r\n");
+        EmitCodegenIndent(out, indent + 1u);
+        if(fn.returnType)
+            m_typeEmitter.emitType(out, *fn.returnType);
+        else
+            out.append("void");
+        out.append(" __call");
+        m_typeEmitter.emitParamList(out, fn.params);
+        out.append("\r\n");
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("{\r\n");
+        EmitCodegenIndent(out, indent + 2u);
+        const b8 returnsVoid = !fn.returnType || m_symbols.resolveBaseTypeName(fn.returnType->name) == BuiltinTypeSemantics::VoidTypeName();
+        if(!returnsVoid)
+            out.append("return ");
+        const MStringView calleeNs(fw.calleeNamespace.data(), fw.calleeNamespace.size());
+        if(fn.isSlangExtern && !fn.slangExportName.empty()){
+            out.append(fn.slangExportName.data(), fn.slangExportName.size());
+        }
+        else{
+            if(!calleeNs.empty() && calleeNs != targetNs){
+                out.append(calleeNs.data(), calleeNs.size());
+                out.append("::");
+            }
+            out.append(fn.name.data(), fn.name.size());
+        }
+        out.push_back('(');
+        b8 needArgComma = false;
+        __hidden_adhd_slang_decl_emitter::AppendKernelSemanticArgs(out, fnSemMask, needArgComma);
+        for(const ParamDecl& p : fn.params){
+            if(needArgComma) out.append(", ");
+            needArgComma = true;
+            out.append(p.name.data(), p.name.size());
+        }
+        out.append(");\r\n");
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("}\r\n");
+        EmitCodegenIndent(out, indent);
+        out.append("};\r\n\r\n");
+    }
+
+    for(const SlangLambdaFunctorEntry& lam : registry.lambdas){
+        if(!lam.expr || MStringView(lam.declNamespace.data(), lam.declNamespace.size()) != targetNs)
+            continue;
+        const Expr& expr = *lam.expr;
+        if(!lam.instTemplateParams.empty())
+            m_typeEmitter.setActiveTemplateContext(lam.instTemplateParams, lam.instTemplateArgs);
+
+        const auto emitCaptureFieldType = [&](const LambdaCapture& cap){
+            if(!cap.capturedType)
+                return;
+            const TypeRef* unw = m_symbols.unwrapTypeAlias(cap.capturedType);
+            const TypeRef& eff = unw ? *unw : *cap.capturedType;
+            const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(m_symbols.resolveBaseTypeName(eff.name));
+            if(cap.capturedSourceIsConst && (hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Ptr)){
+                const TypeRef* elemType = !eff.templateArgs.empty() ? eff.templateArgs[0].type : nullptr;
+                m_typeEmitter.emitGpuHandleType(out, hk, ParamPassingMode::In, elemType);
+            }
+            else{
+                m_typeEmitter.emitType(out, *cap.capturedType);
+            }
+        };
+
+        EmitCodegenIndent(out, indent);
+        out.append("struct ");
+        out.append(lam.name.data(), lam.name.size());
+        const Span<const TemplateParamDecl> lamOwnerTps(lam.ownerTemplateParams.data(), lam.ownerTemplateParams.size());
+        if(lam.instIndex == -1 && !lamOwnerTps.empty())
+            m_typeEmitter.emitTemplateParams(out, lamOwnerTps);
+        if(!lam.conformedInterfaces.empty()){
+            out.append(" : ");
+            for(usize ii = 0u; ii < lam.conformedInterfaces.size(); ++ii){
+                if(ii > 0u) out.append(", ");
+                out.append(lam.conformedInterfaces[ii].interfaceTypeText.data(), lam.conformedInterfaces[ii].interfaceTypeText.size());
+            }
+        }
+        if(lam.instIndex == -1 && !lamOwnerTps.empty())
+            m_typeEmitter.emitTemplateWhereClauses(out, lamOwnerTps);
+        out.append("\r\n");
+        EmitCodegenIndent(out, indent);
+        out.append("{\r\n");
+
+        for(const LambdaCapture& cap : expr.lambdaCaptures){
+            if(cap.isGlobalConstant || !cap.capturedType)
+                continue;
+            EmitCodegenIndent(out, indent + 1u);
+            emitCaptureFieldType(cap);
+            out.push_back(' ');
+            if(cap.isThisCapture)
+                out.append("__adhd_this");
+            else
+                out.append(cap.name.data(), cap.name.size());
+            out.append(";\r\n");
+        }
+        emitSemanticFieldDecls(expr.lambdaKernelSemanticMask, indent + 1u);
+
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("__init(");
+        b8 needCtorComma = false;
+        for(usize ci = 0u; ci < expr.lambdaCaptures.size(); ++ci){
+            const LambdaCapture& cap = expr.lambdaCaptures[ci];
+            if(cap.isGlobalConstant || !cap.capturedType)
+                continue;
+            if(needCtorComma) out.append(", ");
+            needCtorComma = true;
+            emitCaptureFieldType(cap);
+            out.append(" __in_cap_");
+            AppendUnsignedDecimal(out, static_cast<u32>(ci));
+        }
+        appendSemCtorParams(expr.lambdaKernelSemanticMask, needCtorComma);
+        out.append(")\r\n");
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("{\r\n");
+        for(usize ci = 0u; ci < expr.lambdaCaptures.size(); ++ci){
+            const LambdaCapture& cap = expr.lambdaCaptures[ci];
+            if(cap.isGlobalConstant || !cap.capturedType)
+                continue;
+            EmitCodegenIndent(out, indent + 2u);
+            if(cap.isThisCapture)
+                out.append("__adhd_this");
+            else
+                out.append(cap.name.data(), cap.name.size());
+            out.append(" = __in_cap_");
+            AppendUnsignedDecimal(out, static_cast<u32>(ci));
+            out.append(";\r\n");
+        }
+        appendSemInitBody(expr.lambdaKernelSemanticMask, indent + 2u);
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("}\r\n");
+
+        EmitCodegenIndent(out, indent + 1u);
+        if(expr.lambdaReturnType)
+            m_typeEmitter.emitType(out, *expr.lambdaReturnType);
+        else
+            out.append("void");
+        out.append(" __call");
+        m_typeEmitter.emitParamList(out, expr.lambdaParams);
+        out.append("\r\n");
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("{\r\n");
+
+        m_exprEmitter.setOwnerClass(lam.ownerClass);
+        m_exprEmitter.setLambdaThisRemap(true);
+        m_exprEmitter.setActiveCallableInstIndex(lam.instIndex);
+        m_exprEmitter.setGroupSharedRemap(nullptr);
+        m_exprEmitter.setForRangeRemap(nullptr);
+        m_stmtEmitter.emitStatementList(out, expr.lambdaBody, indent + 2u);
+        m_exprEmitter.setLambdaThisRemap(false);
+        m_exprEmitter.setActiveCallableInstIndex(-1);
+        m_exprEmitter.setOwnerClass(nullptr);
+
+        m_lineTracker.resetToGenerated(out);
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("}\r\n");
+        EmitCodegenIndent(out, indent);
+        out.append("};\r\n\r\n");
+
+        if(!lam.instTemplateParams.empty())
+            m_typeEmitter.clearActiveTemplateContext();
+    }
+
+    m_typeEmitter.setActiveEmitNamespace(prevNs);
+}
+
+void SlangDeclEmitter::recordCompiledEntrypoint(const MStringView entryPoint, const u32 capabilityMask)const{
+    if(!m_outMetadata)
+        return;
+    CompiledShaderEntrypointInfo& info = m_outMetadata->entrypoints.emplace_back(m_arena);
+    info.entryPoint.assign(entryPoint.data(), entryPoint.size());
+    info.capabilityMask = capabilityMask;
 }
 
 

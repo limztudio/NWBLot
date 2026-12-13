@@ -125,16 +125,14 @@ class ObjectGeometryCacheGraph : NoCopy{
                 in MaterialPassDrawItem drawItem = decodePayload.deref().draw;
                 in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
                 meshSystemRef.confirmObjectGeometryCache(drawItem.meshKey, mesh.sourceBuffers, mesh.objectGeometryCache, mesh.runtimeMesh);
-            }
-        );
+            });
         return decodePass.submitBatch(
             lambda[mut materialSystemRef, in decodePayload](mut GpuKernelCommandContext cmdContext, in GpuTaskRecordContext recordContext) -> b8{
                 const ViewportState viewport = ViewportState();
                 in ObjectGeometryDecodePayload payload = decodePayload.deref();
                 MaterialPassDrawContext context(cmdContext.commandList(), viewport, payload.frameBindings, MaterialPipelinePass::Opaque, true);
                 return materialSystemRef.recordObjectGeometryDecode(context, payload.draw);
-            }
-        );
+            });
     }
 
     public b8 prepare(

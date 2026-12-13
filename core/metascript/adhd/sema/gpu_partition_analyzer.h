@@ -262,9 +262,7 @@ public:
         const ParamDecl& param,
         const SymbolTable& symbols
     )noexcept{
-        return param.type != nullptr
-            && !param.isShaderRecord
-            && !IsGpuPipelineStageIoParam(pipeline, stageMethod, paramIndex, param, symbols);
+        return param.type != nullptr && !param.isShaderRecord && !IsGpuPipelineStageIoParam(pipeline, stageMethod, paramIndex, param, symbols);
     }
 
     [[nodiscard]] static MStringView EffectivePipelineStageName(const MethodDecl& method)noexcept{
@@ -272,12 +270,7 @@ public:
     }
 
     [[nodiscard]] static constexpr b8 IsRayTracingStageName(const MStringView stageName)noexcept{
-        return stageName == "raygeneration"
-            || stageName == "miss"
-            || stageName == "closesthit"
-            || stageName == "anyhit"
-            || stageName == "intersection"
-            || stageName == "callable";
+        return stageName == "raygeneration" || stageName == "miss" || stageName == "closesthit" || stageName == "anyhit" || stageName == "intersection" || stageName == "callable";
     }
 
     [[nodiscard]] static const MethodDecl* FindGpuPipelineMethodByName(

@@ -428,8 +428,7 @@ class GpuGraphGraphicsPass : IGpuGraphPass, IGpuGraphicsSpecializationTarget, No
             lambda[in stateConfig, in launchFn](mut GpuGraphicsCommandContext cmdContext, in StringView resolvedVariant) -> void{
                 stateConfig.apply(cmdContext);
                 launchFn(cmdContext, resolvedVariant);
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitWithIndirect<const usize N, IndirectT, LaunchFnT>(
@@ -446,8 +445,7 @@ class GpuGraphGraphicsPass : IGpuGraphPass, IGpuGraphicsSpecializationTarget, No
             lambda[in stateConfig, in launchFn](mut GpuGraphicsCommandContext cmdContext, in StringView resolvedVariant, in ResolvedIndirectBuffer resolvedIndirect) -> void{
                 stateConfig.apply(cmdContext);
                 launchFn(cmdContext, resolvedVariant, resolvedIndirect);
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitBatch<BodyFnT>(in BodyFnT bodyFn){
@@ -456,8 +454,7 @@ class GpuGraphGraphicsPass : IGpuGraphPass, IGpuGraphicsSpecializationTarget, No
             lambda[in stateConfig, in bodyFn](mut GpuGraphicsCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
                 stateConfig.apply(cmdContext);
                 return bodyFn(cmdContext, context);
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(
@@ -470,8 +467,7 @@ class GpuGraphGraphicsPass : IGpuGraphPass, IGpuGraphicsSpecializationTarget, No
             lambda[in stateConfig, in bodyFn](mut GpuGraphicsCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
                 stateConfig.apply(cmdContext);
                 return bodyFn(cmdContext, context);
-            }
-        );
+            });
     }
 }
 
@@ -799,8 +795,7 @@ class GpuGraphRayTracingPass : IGpuGraphPass, IGpuRayTracingSpecializationTarget
                 else
                     cmdContext.clearRayTracingShaderLoadOptions();
                 launchFn(cmdContext, resolvedVariant);
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitWithIndirect<const usize N, IndirectT, LaunchFnT>(
@@ -825,8 +820,7 @@ class GpuGraphRayTracingPass : IGpuGraphPass, IGpuRayTracingSpecializationTarget
                 else
                     cmdContext.clearRayTracingShaderLoadOptions();
                 launchFn(cmdContext, resolvedVariant, resolvedIndirect);
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitBatch<BodyFnT>(in BodyFnT bodyFn){
@@ -843,8 +837,7 @@ class GpuGraphRayTracingPass : IGpuGraphPass, IGpuRayTracingSpecializationTarget
                 else
                     cmdContext.clearRayTracingShaderLoadOptions();
                 return bodyFn(cmdContext, context);
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(
@@ -865,8 +858,7 @@ class GpuGraphRayTracingPass : IGpuGraphPass, IGpuRayTracingSpecializationTarget
                 else
                     cmdContext.clearRayTracingShaderLoadOptions();
                 return bodyFn(cmdContext, context);
-            }
-        );
+            });
     }
 }
 

@@ -21,8 +21,6 @@ const u64 s_UiRadioScrollNegZeroF64Bits = 0x8000000000000000u;
 
 
 class UiRadioGroupLoanTests : RadioGroupFixture{
-
-
 }
 
 

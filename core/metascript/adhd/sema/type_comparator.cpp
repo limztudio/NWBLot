@@ -99,10 +99,12 @@ b8 TypeComparator::areTemplateArgListsEqual(const Span<const TypeArg> a, const S
 }
 
 b8 TypeComparator::doTemplateParamHeaderMatch(const TemplateParamDecl& a, const TemplateParamDecl& b, const b8 checkName)const noexcept{
-    return (!checkName || a.name == b.name)
+    return
+        (!checkName || a.name == b.name)
         && (a.constValueType != nullptr) == (b.constValueType != nullptr)
         && (!a.constValueType || areEquivalent(a.constValueType, b.constValueType))
-        && a.interfaceBounds.size() == b.interfaceBounds.size();
+        && a.interfaceBounds.size() == b.interfaceBounds.size()
+    ;
 }
 
 b8 TypeComparator::doTemplateParamBoundsMatch(const TemplateParamDecl& a, const TemplateParamDecl& b)const noexcept{

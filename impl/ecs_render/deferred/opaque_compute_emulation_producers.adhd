@@ -84,8 +84,7 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
         const auto added = computePass.submitBatch(
             lambda[in sharedPayload](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                 return sharedPayload.deref().record(cmdCtx.commandList());
-            }
-        );
+            });
         if(!added.has_value())
             warning("RendererSystem: could not declare opaque compute-emulation producer");
         return added;
@@ -128,8 +127,7 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
         const auto added = computePass.submitBatch(
             lambda[in sharedPayload](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                 return sharedPayload.deref().record(cmdCtx.commandList());
-            }
-        );
+            });
         if(!added.has_value())
             warning("RendererSystem: could not declare opaque CSG receiver compute-emulation producer");
         return added;

@@ -22,8 +22,6 @@ enum<u8> RadioCallbackPhase{ None, Generation, Revision, RowCount, Key, Lookup, 
 enum<u8> RadioSourceMutation{ SelectIdentical, SelectAba, Reset, Reconcile, Apply, SourceRevision, SourceGeneration, SourceCount, GuardFailure }
 
 class UiProgressBuilderTests : WidgetFixture{
-
-
     public void setup(){
         this.setUpWidgetBase();
         if(HasFatalTestFailure())
@@ -260,8 +258,6 @@ class ChoiceSource : IListDataSource{
 
 
 class UiRadioGroupBuilderTests : RadioGroupFixture{
-
-
     public Expected<RadioGroupChoicePlacement> findChoice(in u64 keyValue)const{ return this.tryChoice(keyValue, this.m_state); }
     public void verifyTemporaryLabelsOwned(in DrawSnapshot actual){
         PaintBuilder reference;

@@ -104,8 +104,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                             parentLinksChanged = true;
                         }
                     }
-                }
-            );
+                });
         }
         if(hasSceneParentCandidates){
             const u64 curSpVer = world.componentMutationVersion<SceneParentComponent>();
@@ -139,8 +138,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                             sp.parent = s_InvalidEntityId;
                             parentLinksChanged = true;
                         }
-                    }
-                );
+                    });
                 if(spHasNamed)
                     hasNamedPhysicsParents = true;
                 scratch.cachedSceneParentHasNamedPhysics = spHasNamed;
@@ -193,8 +191,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                             if(SyncComponentEntityTag(entity, rb.entityTag, needTagRecovery, world, scopedNames, syncedRigidBodyTags, anyTagErased))
                                 anyTagMutated = true;
                         }
-                    }
-                );
+                    });
 
                 world.view<ColliderComponent>().each(
                     lambda[in needTagRecovery, mut world, mut scopedNames, mut syncedColliderTags, mut anyTagMutated, mut anyTagErased](
@@ -208,8 +205,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                             if(SyncComponentEntityTag(entity, col.entityTag, needTagRecovery, world, scopedNames, syncedColliderTags, anyTagErased))
                                 anyTagMutated = true;
                         }
-                    }
-                );
+                    });
                 scratch.tagPrepassRbMutationVersion = curRbMutVer;
                 scratch.tagPrepassColMutationVersion = curColMutVer;
                 scratch.tagPrepassVersionsValid = true;
@@ -285,8 +281,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                                 }
                                 scratch.syncedParentNames.insert_or_assign(entity, pp.parentEntityName);
                             }
-                        }
-                    );
+                        });
                 }
                 if(hasSceneParentCandidates && scratch.cachedSceneParentHasNamedPhysics){
                     scratch.unresolvedNamedSceneParents.clear();
@@ -307,8 +302,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                                     parentLinksChanged = true;
                                 }
                             }
-                        }
-                    );
+                        });
                 }
             }
         }
@@ -675,8 +669,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                 }
                 PushDrivenKinematicEntry(entity, rb.runtimeBodyId, hasParentNow, scratch.drivenKinematicEntries, outHasDrivenKinematic);
             }
-        }
-    );
+        });
 
     in Optional<mut AssetManager> assetsRef = assetManager;
     in CollisionLayerMatrix layerMatrixRef = collisionLayerMatrix;
@@ -732,8 +725,7 @@ void SyncEcsEntitiesToPhysicsWorld(
         ) -> void{
             ++visitedColWithXf;
             syncOne(entity, col, xf, true, true);
-        }
-    );
+        });
 
     if(!scratch.deferredAttachedColliderEntities.empty()){
         while(!scratch.deferredAttachedColliderEntities.empty()){
@@ -978,8 +970,7 @@ void SyncEcsEntitiesToPhysicsWorld(
             );
             if(needsDeferredRetry)
                 scratch.deferredRefJointEntities.push_back(entity);
-        }
-    );
+        });
 
     for(u32 pass = 0u; pass < 2u && !scratch.deferredRefJointEntities.empty(); ++pass){
         scratch.deferredRefJointNextScratch.clear();

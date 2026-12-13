@@ -102,8 +102,7 @@ b8 ReadOptionalSceneFloat3Field(
         lambda[in nwbFilePath, in diagnosticPrefix, in fieldLabel, mut parsedOk, mut parsedValue](in MetascriptValue fieldValue) -> void{
             if(!ReadSceneFloatListValue(nwbFilePath, fieldValue, diagnosticPrefix, fieldLabel, s_SceneFloat3ComponentCount, parsedValue))
                 parsedOk = false;
-        }
-    );
+        });
     if(!parsedOk)
         return false;
     if(found)
@@ -154,8 +153,7 @@ b8 ParseDecomposedTransformData(
             lambda[in nwbFilePath, in diagnosticPrefix, mut parsedOk, mut parsedRotation](in MetascriptValue fieldValue) -> void{
                 if(!ParseSceneQuaternionValue(nwbFilePath, fieldValue, diagnosticPrefix, s_TransformRotationField, parsedRotation))
                     parsedOk = false;
-            }
-        );
+            });
         if(!parsedOk)
             return false;
         outRotation = parsedRotation;
@@ -339,8 +337,7 @@ Expected<LightComponent> ParseLightComponentData(in Path nwbFilePath, in Metascr
                 return;
             }
             enableCaustics = parsed.value();
-        }
-    );
+        });
     if(!enableCausticsParsed)
         return MakeUnexpected(Failure());
     component.enableCaustics = enableCaustics;

@@ -408,7 +408,8 @@ public:
     }
     template<GpuContiguousPodContainer Container>
     void writeBufferPadded4(Buffer& buffer, const Container& data, const u64 destOffsetBytes = 0){
-        (void)tryWriteBufferPadded4(buffer, data, destOffsetBytes);
+        if(!tryWriteBufferPadded4(buffer, data, destOffsetBytes))
+            return;
     }
     void clearBufferUInt(Buffer& buffer, u32 clearValue);
     void copyBuffer(Buffer& dest, u64 destOffsetBytes, Buffer& src, u64 srcOffsetBytes, u64 dataSizeBytes);

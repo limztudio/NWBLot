@@ -251,8 +251,7 @@ Expected<VehicleComponentCookEntry> ParseVehicleComponentCookMetadata(in Name vi
                 if(key == "write_back_to_skeleton") return ReadPhysicsBoolValue(fileRef, fieldVal, s_VehicleComponentDiagnosticPrefix, key, entry.component.writeBackToSkeleton);
                 outHandled = false;
                 return true;
-            }
-        );
+            });
         if(!ok)
             return MakeUnexpected(Failure());
         CopyVehicleRigDataToComponent(rigData, entry.component);
@@ -308,8 +307,7 @@ Expected<RagdollComponentCookEntry> ParseRagdollComponentCookMetadata(in Name vi
                 if(key == "auto_generate_from_skeleton") return ReadPhysicsBoolValue(fileRef, fieldVal, s_RagdollComponentDiagnosticPrefix, key, entry.component.autoGenerateFromSkeleton);
                 outHandled = false;
                 return true;
-            }
-        );
+            });
         if(!ok)
             return MakeUnexpected(Failure());
         CopyRagdollRigDataToComponent(rigData, entry.component);
@@ -761,8 +759,7 @@ Expected<ArticulationComponentCookEntry> ParseArticulationComponentCookMetadata(
                     return ReadPhysicsBoolValue(fileRef, fieldVal, s_ArticulationComponentDiagnosticPrefix, key, entry.component.createImportedCollisionProxies);
                 outHandled = false;
                 return true;
-            }
-        );
+            });
         if(!ok)
             return MakeUnexpected(Failure());
         CopyArticulationRigDataToComponent(rigData, entry.component);
@@ -809,8 +806,7 @@ Expected<SoftBodyComponentCookEntry> ParseSoftBodyComponentCookMetadata(in Name 
                 }
                 outHandled = false;
                 return true;
-            }
-        );
+            });
         if(!ok)
             return MakeUnexpected(Failure());
     }

@@ -247,8 +247,10 @@ Expected<Optional<GpuHostSignalToken>> Device::createHostSignalForCpuTask(const 
             {
                 NothrowScopedLock lock(anchor->mutex);
                 if(anchor->device){
-                    if(executed)
-                        (void)anchor->device->signalHostSignal(token);
+                    if(executed){
+                        if(!anchor->device->signalHostSignal(token))
+                            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to signal host signal for bridged CPU task"));
+                    }
                     else
                         anchor->device->cancelHostSignal(token);
                 }
@@ -327,18 +329,14 @@ b8 Device::attachSubmissionCompletionTask(const QueueSubmissionToken& token, con
     if(!externalHandle.valid() || externalHandle.domainIdentity != m_context.cpuScheduler.domainIdentity())
         return false;
 
-    if(!token.valid()){
-        (void)m_context.cpuScheduler.completeExternalTask(externalHandle, false);
-        return true;
-    }
+    if(!token.valid())
+        return m_context.cpuScheduler.completeExternalTask(externalHandle, false);
 
     if(!matchesPhysicalQueueIdentity(token.queue, token.physicalQueueIndex, token.deviceGeneration))
         return false;
 
-    if(isSubmissionTokenComplete(token)){
-        (void)m_context.cpuScheduler.completeExternalTask(externalHandle, false);
-        return true;
-    }
+    if(isSubmissionTokenComplete(token))
+        return m_context.cpuScheduler.completeExternalTask(externalHandle, false);
 
     b8 watcherRejected = false;
     b8 alreadyObservedComplete = false;
@@ -369,12 +367,11 @@ b8 Device::attachSubmissionCompletionTask(const QueueSubmissionToken& token, con
         }
     }
 
-    if(alreadyObservedComplete){
-        (void)m_context.cpuScheduler.completeExternalTask(externalHandle, false);
-        return true;
-    }
+    if(alreadyObservedComplete)
+        return m_context.cpuScheduler.completeExternalTask(externalHandle, false);
     if(watcherRejected){
-        (void)m_context.cpuScheduler.completeExternalTask(externalHandle, true);
+        if(!m_context.cpuScheduler.completeExternalTask(externalHandle, true))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to cancel completion watcher external task after rejection"));
         return false;
     }
     return true;
@@ -386,7 +383,8 @@ Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> Device::createSubmissionCom
         return MakeUnexpected(external.error());
 
     if(!attachSubmissionCompletionTask(token, *external)){
-        (void)m_context.cpuScheduler.completeExternalTask(*external, true);
+        if(!m_context.cpuScheduler.completeExternalTask(*external, true))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to cancel unattached submission completion task"));
         return MakeUnexpected(CpuTaskAdmissionError::InvalidDependencies);
     }
     return *external;
@@ -414,8 +412,10 @@ void Device::drainCompletionWatcherForQueue(const u16 physicalQueueIndex, const 
 
         if(batchCount == 0u)
             return;
-        for(usize idx = 0u; idx < batchCount; ++idx)
-            (void)m_context.cpuScheduler.completeExternalTask(batch[idx], false);
+        for(usize idx = 0u; idx < batchCount; ++idx){
+            if(!m_context.cpuScheduler.completeExternalTask(batch[idx], false))
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to complete drained watcher external task"));
+        }
     }
 }
 
@@ -437,8 +437,10 @@ void Device::completionWatcherLoop()noexcept{
             }
             if(batchCount == 0u)
                 return;
-            for(usize idx = 0u; idx < batchCount; ++idx)
-                (void)m_context.cpuScheduler.completeExternalTask(batch[idx], true);
+            for(usize idx = 0u; idx < batchCount; ++idx){
+                if(!m_context.cpuScheduler.completeExternalTask(batch[idx], true))
+                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to cancel watcher external task during shutdown"));
+            }
         }
     };
 
@@ -565,8 +567,10 @@ void Device::shutdownCompletionWatcher()noexcept{
         }
         if(batchCount == 0u)
             return;
-        for(usize idx = 0u; idx < batchCount; ++idx)
-            (void)m_context.cpuScheduler.completeExternalTask(batch[idx], true);
+        for(usize idx = 0u; idx < batchCount; ++idx){
+            if(!m_context.cpuScheduler.completeExternalTask(batch[idx], true))
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to cancel residual watcher external task"));
+        }
     }
 }
 

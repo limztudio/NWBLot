@@ -450,18 +450,6 @@ void CppTypeEmitter::emitParamListCpp(MString& out, const Span<const ParamDecl> 
     out.push_back(')');
 }
 
-void CppTypeEmitter::appendTemplateParamDeclCpp(MString& out, const TemplateParamDecl& param)const{
-    if(param.constValueType){
-        emitTypeCpp(out, *param.constValueType);
-        out.push_back(' ');
-        out.append(param.name.data(), param.name.size());
-    }
-    else{
-        out.append("typename ");
-        out.append(param.name.data(), param.name.size());
-    }
-}
-
 void CppTypeEmitter::emitTemplateHeaderCpp(MString& out, const Span<const TemplateParamDecl> params)const{
     if(params.empty())
         return;
@@ -623,6 +611,18 @@ void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerCla
         out.append("noexcept(false)");
     if(isDeclarationInClass && (method.isOverride || isOverrideDestructor))
         out.append(" override");
+}
+
+void CppTypeEmitter::appendTemplateParamDeclCpp(MString& out, const TemplateParamDecl& param)const{
+    if(param.constValueType){
+        emitTypeCpp(out, *param.constValueType);
+        out.push_back(' ');
+        out.append(param.name.data(), param.name.size());
+    }
+    else{
+        out.append("typename ");
+        out.append(param.name.data(), param.name.size());
+    }
 }
 
 

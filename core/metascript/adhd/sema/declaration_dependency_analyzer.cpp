@@ -69,17 +69,6 @@ void SortDeclsTopologicallyIndexed(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DeclarationDependencyAnalyzer::classDependsOnClassByValue(const ClassDecl& cls, const MStringView targetClassName, const u32 depth)const noexcept{
-    if(cls.concreteBase && cls.concreteBase->name == targetClassName)
-        return true;
-    for(const FieldDecl* field : cls.fields){
-        if(field && field->type && typeRefReferencesSymbolByValue(*field->type, targetClassName, depth))
-            return true;
-    }
-    return false;
-}
-
-
 b8 DeclarationDependencyAnalyzer::typeRefReferencesSymbol(const TypeRef& type, const MStringView targetName, const u32 depth)const noexcept{
     if(depth > 16u)
         return false;
@@ -269,6 +258,16 @@ void DeclarationDependencyAnalyzer::collectExternalForwardDeclClasses(
         if(targ.type)
             collectExternalForwardDeclClasses(*targ.type, outerTemplateParams, innerTemplateParams, childInAssetContext || (targ.type->refMode != ParamPassingMode::None), depth + 1u, outNames);
     }
+}
+
+b8 DeclarationDependencyAnalyzer::classDependsOnClassByValue(const ClassDecl& cls, const MStringView targetClassName, const u32 depth)const noexcept{
+    if(cls.concreteBase && cls.concreteBase->name == targetClassName)
+        return true;
+    for(const FieldDecl* field : cls.fields){
+        if(field && field->type && typeRefReferencesSymbolByValue(*field->type, targetClassName, depth))
+            return true;
+    }
+    return false;
 }
 
 

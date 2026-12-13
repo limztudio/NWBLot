@@ -803,11 +803,13 @@ void EmitCpuMaterialInterfaceLoadHelperCpp(
     }
 }
 
-enum class PipelineBindKind : u8{
-    Compute = 0u,
-    Graphics = 1u,
-    Meshlet = 2u,
-    RayTracing = 3u,
+namespace PipelineBindKind{
+    enum Enum : u8{
+        Compute = 0u,
+        Graphics = 1u,
+        Meshlet = 2u,
+        RayTracing = 3u,
+    };
 };
 
 void EmitGpuBindKernelCallCpp(
@@ -1509,8 +1511,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
                 Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()),
                 [&](){
                     emitGpuKernelStruct(out, *inst->concreteKernel, unit.shaderVirtualFilePath, inst);
-                }
-            );
+                });
         }
         else if(inst->concretePipeline && inst->templatePipeline){
             emitGpuTemplateInOwnerNs(
@@ -1520,8 +1521,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
                 Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()),
                 [&](){
                     emitGpuPipelineStruct(out, *inst->concretePipeline, unit.shaderVirtualFilePath, inst, allClassInstantiations);
-                }
-            );
+                });
         }
     }
 
@@ -1640,8 +1640,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
                     m_sourceEmitter.setActiveTemplateContext(inst->templateKernel->templateParams, inst->templateArgs, {});
                     m_sourceEmitter.emitGpuKernelCpuRunnerImpl(out, *inst->concreteKernel, nullptr, inst);
                     m_sourceEmitter.setActiveTemplateContext(prevParams, prevArgs, prevOrderedFields);
-                }
-            );
+                });
         }
         else if(inst->concretePipeline && inst->templatePipeline
             && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*inst->concretePipeline, m_symbols, nullptr, inst->templatePipeline->templateParams, inst->templateArgs)){
@@ -1658,8 +1657,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
                         m_sourceEmitter.setActiveTemplateContext(inst->templatePipeline->templateParams, inst->templateArgs, {});
                         m_sourceEmitter.emitGpuKernelCpuRunnerImpl(out, *computeMethod, inst->concretePipeline, inst);
                         m_sourceEmitter.setActiveTemplateContext(prevParams, prevArgs, prevOrderedFields);
-                    }
-                );
+                    });
             }
         }
     }
@@ -2928,7 +2926,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         const MStringView extraTemplateParams,
         const MStringView variantFn,
         const MStringView defaultFn,
-        const __hidden_adhd_header_emitter::PipelineBindKind bindKind,
+        const __hidden_adhd_header_emitter::PipelineBindKind::Enum bindKind,
         const b8 isIndirect,
         const MStringView typedLeadParams,
         const MStringView directForwardLeadArgs,
@@ -3004,8 +3002,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             [&](){
                 out.append(directForwardLeadArgs);
                 emitMergedArgs(false, true);
-            }
-        );
+            });
         out.append("\r\n");
 
         out.append("private:\r\n    template<typename GraphPassT").append(extraTemplateParams).append(">\r\n");
@@ -3061,8 +3058,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             [&](){
                 out.append(directForwardLeadArgs);
                 emitMergedArgs(false, true);
-            }
-        );
+            });
         out.append("\r\n");
     };
 

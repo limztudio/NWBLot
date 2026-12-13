@@ -63,8 +63,6 @@ class UiTextAreaScrollLifetimeTests : TextAreaFixture{
 
 
 class UiTextAreaViewTests : MultilineViewFixture{
-
-
     public b8 prepareDense(){
         return PrepareUiTextAreaViewDense(this);
     }

@@ -20,9 +20,6 @@ namespace Tests::GlobalCases{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-
-
-
 struct AllocationThrowingCopy{
     AllocationThrowingCopy() = default;
     AllocationThrowingCopy(const AllocationThrowingCopy&){ throw AllocationException(); }

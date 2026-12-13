@@ -7,9 +7,8 @@
 
 #include <core/alloc/scratch.h>
 #include <core/assets/manager.h>
+#include <core/common/log.h>
 #include <core/graphics/runtime/runtime.h>
-#include <core/graphics/vulkan/backend_core_context.h>
-#include <core/graphics/vulkan/backend_pipeline_state.h>
 #include <core/perf/timing.h>
 #include <core/task/cpu/scheduler.h>
 #include <core/task/gpu/scheduler.h>
@@ -368,7 +367,8 @@ template<typename BindFnT, typename CompleteFnT, typename FlushFnT>
         return false;
     const Core::CpuTaskHandle extHandle = extRes.value();
     if(!bindFn(extHandle, sched)){
-        (void)sched.completeExternalTask(extHandle, true);
+        if(!sched.completeExternalTask(extHandle, true))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("EcsGraphics: Failed to cancel external task after bind failure"));
         return false;
     }
 
@@ -382,12 +382,14 @@ template<typename BindFnT, typename CompleteFnT, typename FlushFnT>
         deps.size()
     );
     if(!contRes.has_value()){
-        (void)sched.completeExternalTask(extHandle, true);
+        if(!sched.completeExternalTask(extHandle, true))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("EcsGraphics: Failed to cancel external task after continuation submit failure"));
         return false;
     }
 
     if(!flushFn()){
-        (void)sched.completeExternalTask(extHandle, true);
+        if(!sched.completeExternalTask(extHandle, true))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("EcsGraphics: Failed to cancel external task after flush failure"));
         sched.wait(contRes.value());
         return false;
     }
@@ -437,7 +439,8 @@ public:
     }
 
     ~HeadlessGraphicsRuntimeFixture()noexcept{
-        (void)m_graphics.destroy();
+        if(!m_graphics.destroy())
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("EcsGraphics: Failed to destroy headless graphics runtime"));
     }
 
 
@@ -511,3 +514,4 @@ private:
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

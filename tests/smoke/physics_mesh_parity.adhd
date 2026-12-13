@@ -555,8 +555,7 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
             lambda[](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
                 cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
                 cfg.dirty = true;
-            }
-        );
+            });
 
         mut MeshSystem meshSystem = world.addSystem<MeshSystem>(world);
         mut SoftBodyMeshSystem softBodyMeshSystem = world.addSystem<SoftBodyMeshSystem>(world, graphics, context.assetManager, meshSystem, context.shaderPathResolver);

@@ -59,8 +59,7 @@ void AssignComponentsToBucketsLpt(
                 if(compScores[lhs] != compScores[rhs])
                     return compScores[lhs] > compScores[rhs];
                 return lhs < rhs;
-            }
-        );
+            });
     }
 
     Array<u32, 256u> binOffsets;

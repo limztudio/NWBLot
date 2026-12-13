@@ -7,6 +7,8 @@
 
 #include "packet_runtime.h"
 
+#include <core/common/log.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -187,7 +189,8 @@ public:
             ? scope->submit(Forward<Func>(function), options, &dependency, 1u)
             : cpuScheduler->submit(Forward<Func>(function), options, &dependency, 1u);
         if(!result){
-            (void)cpuScheduler->completeExternalTask(dependency, true);
+            if(!cpuScheduler->completeExternalTask(dependency, true))
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskScheduler: Failed to cancel external task dependency after submission failure"));
             return MakeUnexpected(result.error());
         }
         return result;

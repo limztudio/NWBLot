@@ -823,14 +823,14 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
 
             if(expr.isGpuDispatchInterfaceStateful && expr.lhs && expr.lhs->lhs && expr.lhs->lhs->arguments.size() >= 3u){
                 if(expr.isGpuDispatchInterfaceMutable){
-                    out.append("const ::Span<::u8> __adhd_state_rw(::__hidden_gpu_span::ResolveCpuRawSpan(");
+                    out.append("const ::Span<::u8> __adhd_state_rw(::GpuSpanDetail::ResolveCpuRawSpan(");
                     if(expr.lhs->lhs->arguments[1])
                         emitExpr(out, *expr.lhs->lhs->arguments[1]);
                     out.append(")); ");
                     out.append("const ::Span<const ::u8> __adhd_state_ro(__adhd_state_rw.data(), __adhd_state_rw.size()); ");
                 }
                 else{
-                    out.append("const ::Span<const ::u8> __adhd_state_ro(::__hidden_gpu_span::ResolveCpuRawSpan(static_cast<const ::std::remove_reference_t<decltype(");
+                    out.append("const ::Span<const ::u8> __adhd_state_ro(::GpuSpanDetail::ResolveCpuRawSpan(static_cast<const ::std::remove_reference_t<decltype(");
                     if(expr.lhs->lhs->arguments[1])
                         emitExpr(out, *expr.lhs->lhs->arguments[1]);
                     out.append(")>&>(");
@@ -1418,8 +1418,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 return false;
             };
 
-            enum class WriteBackStageKind : u8{ None, Span, Buffer, Raw };
-            const auto classifyWriteBackStageKind = [&](const Expr* const arg, const usize paramIdx) -> WriteBackStageKind{
+            struct WriteBackStageKind{ enum Enum : u8{ None, Span, Buffer, Raw }; };
+            const auto classifyWriteBackStageKind = [&](const Expr* const arg, const usize paramIdx) -> WriteBackStageKind::Enum{
                 if(!arg || !arg->cachedTypeRef || isCpuRunKind || cmdExpr == nullptr)
                     return WriteBackStageKind::None;
                 const GpuPipelineMergedParam* const meta = (paramIdx < paramMeta.size()) ? &paramMeta[paramIdx] : nullptr;
@@ -1516,7 +1516,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     }
                     return;
                 }
-                if(const WriteBackStageKind wbKind = classifyWriteBackStageKind(&arg, paramIdx); wbKind != WriteBackStageKind::None && meta){
+                if(const WriteBackStageKind::Enum wbKind = classifyWriteBackStageKind(&arg, paramIdx); wbKind != WriteBackStageKind::None && meta){
                     const TypeRef* expUnw = meta->type ? m_symbols.unwrapTypeAlias(meta->type) : nullptr;
                     const MStringView uploadInitial = (meta->mode == ParamPassingMode::Out) ? MStringView("false") : MStringView("true");
                     out.append("([&__adhd_cmd](auto& __adhd_c)").append(lambdaExceptionSpec()).append("{ return __adhd_cmd");
@@ -1583,7 +1583,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 if(!arg)
                     return;
                 if(hasCmdScope && argUsesCmdAdaptation(arg, paramIdx)){
-                    const WriteBackStageKind wbKind = classifyWriteBackStageKind(arg, paramIdx);
+                    const WriteBackStageKind::Enum wbKind = classifyWriteBackStageKind(arg, paramIdx);
                     if(wbKind != WriteBackStageKind::None){
                         out.append("__adhd_gp_wb_");
                         AppendUnsignedDecimal(out, static_cast<u32>(rawArgIdx));
@@ -1684,7 +1684,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 ? (argStartCursor + 1u + indirectScalarCount)
                 : (argStartCursor + typedCastArgCount);
 
-            const auto emitCommitWriteBackForArg = [&](const WriteBackStageKind wbKind, const usize i){
+            const auto emitCommitWriteBackForArg = [&](const WriteBackStageKind::Enum wbKind, const usize i){
                 out.append("__adhd_cmd.");
                 if(wbKind == WriteBackStageKind::Span)
                     out.append("commitWriteBackSpan");
@@ -1708,7 +1708,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
                 out.append("return false; } ");
                 for(usize i = firstParamArgIdx; i < expr.arguments.size(); ++i){
-                    if(const WriteBackStageKind wbKind = classifyWriteBackStageKind(expr.arguments[i], i - firstParamArgIdx); wbKind != WriteBackStageKind::None)
+                    if(const WriteBackStageKind::Enum wbKind = classifyWriteBackStageKind(expr.arguments[i], i - firstParamArgIdx); wbKind != WriteBackStageKind::None)
                         emitCommitWriteBackForArg(wbKind, i);
                 }
                 out.append("return true; ");
@@ -1724,7 +1724,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         out.append("1u");
                     out.append("); ");
                 }
-                out.append("const ::u64 __adhd_total = ::__hidden_gpu_span::GridInvocationCount(");
+                out.append("const ::u64 __adhd_total = ::GpuSpanDetail::GridInvocationCount(");
                 for(usize ci = 0u; ci < count; ++ci){
                     if(ci > 0u)
                         out.append(", ");
@@ -2005,7 +2005,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     const MStringView boundName(boundArgNames[pi].data(), boundArgNames[pi].size());
                     if(!rawArg || !argUsesCmdAdaptation(rawArg, pi))
                         continue;
-                    if(const WriteBackStageKind wbKind = classifyWriteBackStageKind(rawArg, pi); wbKind != WriteBackStageKind::None){
+                    if(const WriteBackStageKind::Enum wbKind = classifyWriteBackStageKind(rawArg, pi); wbKind != WriteBackStageKind::None){
                         out.append("auto __adhd_gp_wb_");
                         AppendUnsignedDecimal(out, static_cast<u32>(i));
                         out.append(" = ");
@@ -2079,7 +2079,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     const usize pIdx = i - firstParamArgIdx;
                     if(!argUsesCmdAdaptation(expr.arguments[i], pIdx))
                         continue;
-                    if(const WriteBackStageKind wbKind = classifyWriteBackStageKind(expr.arguments[i], pIdx); wbKind != WriteBackStageKind::None){
+                    if(const WriteBackStageKind::Enum wbKind = classifyWriteBackStageKind(expr.arguments[i], pIdx); wbKind != WriteBackStageKind::None){
                         out.append("auto __adhd_gp_wb_");
                         AppendUnsignedDecimal(out, static_cast<u32>(i));
                         out.append(" = ");

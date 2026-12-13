@@ -30,8 +30,6 @@ class UiPaintSdfAssetFactorySample{
 
 
 class UiPaintSdfTests : PaintTextFixture{
-
-
     public b8 prepareSingleSdfPage(in SharedSdfAtlasPage page){
         return this.m_builder.prepareSdfPages(Array<SharedSdfAtlasPage, 1u>(page));
     }

@@ -31,6 +31,9 @@ NWB_ADHD_BEGIN
 namespace __hidden_adhd_type_utils{
 
 
+using namespace BuiltinTableDetail;
+
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
@@ -1442,8 +1445,7 @@ private:
                 [&](const MStringView base) -> const ClassDecl*{
                     const auto candIt = slangCandidates.find(base);
                     return candIt != slangCandidates.end() ? candIt->second : nullptr;
-                }
-            );
+                });
         };
 
         for(const ClassDecl* cls : classes){
@@ -3185,7 +3187,7 @@ const BuiltinGenericTypeInfo* FindBuiltinGenericType(const MStringView name)noex
 }
 
 b8 FindBuiltinBinaryHashMemberSuffix(const MStringView name, MStringView& outMemberSuffix)noexcept{
-    if(const BuiltinBinaryHashTypeInfo* info = __hidden_adhd_type_utils::FindBuiltinByAdhdName(__hidden_adhd_type_utils::s_BuiltinBinaryHashTypes, name)){
+    if(const BuiltinBinaryHashTypeInfo* info = __hidden_adhd_type_utils::FindBuiltinByAdhdName(BuiltinTableDetail::s_BuiltinBinaryHashTypes, name)){
         outMemberSuffix = info->memberSuffix;
         return true;
     }
@@ -3193,7 +3195,7 @@ b8 FindBuiltinBinaryHashMemberSuffix(const MStringView name, MStringView& outMem
 }
 
 const BuiltinNwbValueTypeInfo* FindBuiltinNwbValueType(const MStringView name)noexcept{
-    return __hidden_adhd_type_utils::FindBuiltinByAdhdName(__hidden_adhd_type_utils::s_BuiltinNwbValueTypes, name);
+    return __hidden_adhd_type_utils::FindBuiltinByAdhdName(BuiltinTableDetail::s_BuiltinNwbValueTypes, name);
 }
 
 const BuiltinUnalignedVectorInfo* FindBuiltinUnalignedVectorType(const MStringView name)noexcept{
@@ -3214,11 +3216,7 @@ b8 IsValidBuiltinVectorOrMatrixCtorArity(const MStringView baseTypeName, const u
     if(SymbolTable::IsSimdRegisterMatrixType(baseTypeName))
         return argCount == 0u || argCount == 1u || argCount == 3u || argCount == 4u || argCount == 9u || argCount == 12u || argCount == 16u;
     const auto hasValidLaneArity = [argCount](const u32 lanes, const u32 altCtorArity, const b8 allowTwoArg)noexcept -> b8{
-        return argCount == 0u
-            || argCount == 1u
-            || (allowTwoArg && argCount == 2u)
-            || argCount == lanes
-            || (altCtorArity > 0u && argCount == altCtorArity);
+        return argCount == 0u || argCount == 1u || (allowTwoArg && argCount == 2u) || argCount == lanes || (altCtorArity > 0u && argCount == altCtorArity);
     };
     if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(baseTypeName))
         return hasValidLaneArity(vecInfo->lanes, vecInfo->altCtorArity, vecInfo->lanes == 4u);
@@ -3317,7 +3315,7 @@ const BuiltinFieldInfo* FindBuiltinField(const MStringView receiverTypeName, con
 const BuiltinFunctionArgRuleInfo* FindBuiltinFunctionArgRule(const BuiltinFunctionArgRule::Enum rule)noexcept{
     const usize idx = static_cast<usize>(rule);
     if(idx < static_cast<usize>(BuiltinFunctionArgRule::StaticCount))
-        return &__hidden_adhd_type_utils::s_BuiltinFunctionArgRules[idx];
+        return &BuiltinTableDetail::s_BuiltinFunctionArgRules[idx];
     return __hidden_adhd_type_utils::GetCoreExternRegistry().findArgRule(rule);
 }
 

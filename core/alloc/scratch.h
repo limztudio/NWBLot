@@ -222,7 +222,7 @@ public:
         : Base(allocationLog, ArenaMemoryReservation::Separate, true)
         , m_initSize(initSize)
     {}
-    ~ScratchArena()noexcept override{
+    virtual ~ScratchArena()noexcept override{
         for(usize i = 0u; i < s_BucketCount; ++i){
             for(auto* chunk : { m_active[i], m_cached[i] }){
                 while(chunk){
@@ -237,7 +237,7 @@ public:
 
 
 public:
-    [[nodiscard]] FOUNDATION_INLINE void* allocate(usize align, usize size)override{
+    [[nodiscard]] virtual FOUNDATION_INLINE void* allocate(usize align, usize size)override{
         FOUNDATION_ASSERT_MSG(IsValidAlignment(align), FOUNDATION_TEXT("ScratchArena alignment must be a non-zero power of two up to s_MaxAlignSize"));
         if(!IsValidAlignment(align)) [[unlikely]]
             return nullptr;
@@ -260,7 +260,7 @@ public:
         return p;
     }
 
-    [[nodiscard]] FOUNDATION_INLINE void* reallocate(void* p, usize align, usize size)override{
+    [[nodiscard]] virtual FOUNDATION_INLINE void* reallocate(void* p, usize align, usize size)override{
         FOUNDATION_ASSERT_MSG(IsValidAlignment(align), FOUNDATION_TEXT("ScratchArena alignment must be a non-zero power of two up to s_MaxAlignSize"));
         if(!IsValidAlignment(align)) [[unlikely]]
             return nullptr;
@@ -304,7 +304,7 @@ public:
         return next;
     }
 
-    FOUNDATION_INLINE void deallocate(void* p, usize align, usize size)noexcept override{
+    virtual FOUNDATION_INLINE void deallocate(void* p, usize align, usize size)noexcept override{
         FOUNDATION_ASSERT_MSG(IsValidAlignment(align), FOUNDATION_TEXT("ScratchArena alignment must be a non-zero power of two up to s_MaxAlignSize"));
         if(!IsValidAlignment(align) || size == 0u)
             return;

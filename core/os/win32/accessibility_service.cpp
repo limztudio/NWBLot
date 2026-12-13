@@ -23,7 +23,7 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_win32_accessibility{
+namespace Win32AccessibilityDetail{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -300,7 +300,7 @@ protected:
 
 
 public:
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObject)override{
+    virtual HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObject)override{
         if(!ppvObject)
             return E_POINTER;
         *ppvObject = nullptr;
@@ -313,11 +313,11 @@ public:
         return S_OK;
     }
 
-    ULONG STDMETHODCALLTYPE AddRef()override{
+    virtual ULONG STDMETHODCALLTYPE AddRef()override{
         return m_refCount.fetch_add(1u, MemoryOrder::relaxed) + 1u;
     }
 
-    ULONG STDMETHODCALLTYPE Release()override{
+    virtual ULONG STDMETHODCALLTYPE Release()override{
         const u32 remaining = m_refCount.fetch_sub(1u, MemoryOrder::acq_rel) - 1u;
         if(remaining == 0u)
             delete static_cast<Derived*>(this);
@@ -393,13 +393,13 @@ public:
         , m_nodeId(nodeId)
     {}
 
-    HRESULT STDMETHODCALLTYPE get_ProviderOptions(enum ProviderOptions* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_ProviderOptions(enum ProviderOptions* pRetVal)override{
         return GetServerSideProviderOptions(pRetVal);
     }
 
-    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID patternId, IUnknown** pRetVal)override;
+    virtual HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID patternId, IUnknown** pRetVal)override;
 
-    HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID propertyId, VARIANT* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID propertyId, VARIANT* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         VariantInit(pRetVal);
@@ -474,16 +474,16 @@ public:
         });
     }
 
-    HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = nullptr;
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE Navigate(enum NavigateDirection direction, IRawElementProviderFragment** pRetVal)override;
+    virtual HRESULT STDMETHODCALLTYPE Navigate(enum NavigateDirection direction, IRawElementProviderFragment** pRetVal)override;
 
-    HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = nullptr;
@@ -506,7 +506,7 @@ public:
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE get_BoundingRectangle(struct UiaRect* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_BoundingRectangle(struct UiaRect* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = {};
@@ -533,28 +533,28 @@ public:
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = nullptr;
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE SetFocus()override{
+    virtual HRESULT STDMETHODCALLTYPE SetFocus()override{
         return enqueueSimpleAction(AccessibilityActionKind::Focus, 0.0);
     }
 
-    HRESULT STDMETHODCALLTYPE get_FragmentRoot(IRawElementProviderFragmentRoot** pRetVal)override;
+    virtual HRESULT STDMETHODCALLTYPE get_FragmentRoot(IRawElementProviderFragmentRoot** pRetVal)override;
 
-    HRESULT STDMETHODCALLTYPE Invoke()override{
+    virtual HRESULT STDMETHODCALLTYPE Invoke()override{
         return enqueueSimpleAction(AccessibilityActionKind::Invoke, 0.0);
     }
 
-    HRESULT STDMETHODCALLTYPE Toggle()override{
+    virtual HRESULT STDMETHODCALLTYPE Toggle()override{
         return enqueueSimpleAction(AccessibilityActionKind::Toggle, 0.0);
     }
 
-    HRESULT STDMETHODCALLTYPE get_ToggleState(enum ToggleState* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_ToggleState(enum ToggleState* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         return WithAliveUiaNode(*m_shared, m_nodeId, [&](const SharedUiaState&, const AccessibilityNodeData& node)noexcept -> HRESULT {
@@ -563,19 +563,19 @@ public:
         });
     }
 
-    HRESULT STDMETHODCALLTYPE Select()override{
+    virtual HRESULT STDMETHODCALLTYPE Select()override{
         return enqueueSimpleAction(AccessibilityActionKind::Select, 0.0);
     }
 
-    HRESULT STDMETHODCALLTYPE AddToSelection()override{
+    virtual HRESULT STDMETHODCALLTYPE AddToSelection()override{
         return enqueueSimpleAction(AccessibilityActionKind::Select, 0.0);
     }
 
-    HRESULT STDMETHODCALLTYPE RemoveFromSelection()override{
+    virtual HRESULT STDMETHODCALLTYPE RemoveFromSelection()override{
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE get_IsSelected(BOOL* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_IsSelected(BOOL* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         return WithAliveUiaNode(*m_shared, m_nodeId, [&](const SharedUiaState&, const AccessibilityNodeData& node)noexcept -> HRESULT {
@@ -584,7 +584,7 @@ public:
         });
     }
 
-    HRESULT STDMETHODCALLTYPE get_SelectionContainer(IRawElementProviderSimple** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_SelectionContainer(IRawElementProviderSimple** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = nullptr;
@@ -605,15 +605,15 @@ public:
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE Expand()override{
+    virtual HRESULT STDMETHODCALLTYPE Expand()override{
         return enqueueSimpleAction(AccessibilityActionKind::Expand, 0.0);
     }
 
-    HRESULT STDMETHODCALLTYPE Collapse()override{
+    virtual HRESULT STDMETHODCALLTYPE Collapse()override{
         return enqueueSimpleAction(AccessibilityActionKind::Collapse, 0.0);
     }
 
-    HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(enum ExpandCollapseState* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(enum ExpandCollapseState* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         return WithAliveUiaNode(*m_shared, m_nodeId, [&](const SharedUiaState&, const AccessibilityNodeData& node)noexcept -> HRESULT {
@@ -641,9 +641,9 @@ public:
         , m_nodeId(nodeId)
     {}
 
-    HRESULT STDMETHODCALLTYPE SetValue(double val)override;
+    virtual HRESULT STDMETHODCALLTYPE SetValue(double val)override;
 
-    HRESULT STDMETHODCALLTYPE get_Value(double* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_Value(double* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         return WithAliveUiaNode(*m_shared, m_nodeId, [&](const SharedUiaState&, const AccessibilityNodeData& node)noexcept -> HRESULT {
@@ -652,7 +652,7 @@ public:
         });
     }
 
-    HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         return WithAliveUiaNode(*m_shared, m_nodeId, [&](const SharedUiaState&, const AccessibilityNodeData& node)noexcept -> HRESULT {
@@ -661,7 +661,7 @@ public:
         });
     }
 
-    HRESULT STDMETHODCALLTYPE get_Maximum(double* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_Maximum(double* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         return WithAliveUiaNode(*m_shared, m_nodeId, [&](const SharedUiaState&, const AccessibilityNodeData& node)noexcept -> HRESULT {
@@ -670,7 +670,7 @@ public:
         });
     }
 
-    HRESULT STDMETHODCALLTYPE get_Minimum(double* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_Minimum(double* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         return WithAliveUiaNode(*m_shared, m_nodeId, [&](const SharedUiaState&, const AccessibilityNodeData& node)noexcept -> HRESULT {
@@ -679,7 +679,7 @@ public:
         });
     }
 
-    HRESULT STDMETHODCALLTYPE get_LargeChange(double* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_LargeChange(double* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         return WithAliveUiaNode(*m_shared, m_nodeId, [&](const SharedUiaState&, const AccessibilityNodeData& node)noexcept -> HRESULT {
@@ -689,7 +689,7 @@ public:
         });
     }
 
-    HRESULT STDMETHODCALLTYPE get_SmallChange(double* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_SmallChange(double* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         return WithAliveUiaNode(*m_shared, m_nodeId, [&](const SharedUiaState&, const AccessibilityNodeData& node)noexcept -> HRESULT {
@@ -710,7 +710,7 @@ public:
         , m_nodeId(nodeId)
     {}
 
-    HRESULT STDMETHODCALLTYPE SetValue(LPCWSTR val)override{
+    virtual HRESULT STDMETHODCALLTYPE SetValue(LPCWSTR val)override{
         if(!val)
             return E_INVALIDARG;
         const auto parsed = ParsePrefixF64(MakeNotNull(val));
@@ -731,13 +731,13 @@ public:
         });
     }
 
-    HRESULT STDMETHODCALLTYPE get_Value(BSTR* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_Value(BSTR* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         return ReadNodeTextAsBstr(*m_shared, m_nodeId, NodeTextField::Value, pRetVal);
     }
 
-    HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         return WithAliveUiaNode(*m_shared, m_nodeId, [&](const SharedUiaState&, const AccessibilityNodeData& node)noexcept -> HRESULT {
@@ -759,18 +759,18 @@ public:
         : UiaComObjectBase(shared)
     {}
 
-    HRESULT STDMETHODCALLTYPE get_ProviderOptions(enum ProviderOptions* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_ProviderOptions(enum ProviderOptions* pRetVal)override{
         return GetServerSideProviderOptions(pRetVal);
     }
 
-    HRESULT STDMETHODCALLTYPE GetPatternProvider([[maybe_unused]] PATTERNID patternId, IUnknown** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE GetPatternProvider([[maybe_unused]] PATTERNID patternId, IUnknown** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = nullptr;
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID propertyId, VARIANT* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID propertyId, VARIANT* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         VariantInit(pRetVal);
@@ -785,12 +785,12 @@ public:
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = nullptr;
         HWND hwnd = nullptr;
-        __hidden_win32_accessibility::UiaHostProviderFromHwndFn hostProviderFromHwnd = nullptr;
+        Win32AccessibilityDetail::UiaHostProviderFromHwndFn hostProviderFromHwnd = nullptr;
         {
             const FutexGuard lock = AcquireFutex(m_shared->mutex);
             if(!m_shared->alive || !m_shared->hwnd || !m_shared->hostProviderFromHwnd)
@@ -801,7 +801,7 @@ public:
         return hostProviderFromHwnd(hwnd, pRetVal);
     }
 
-    HRESULT STDMETHODCALLTYPE Navigate(enum NavigateDirection direction, IRawElementProviderFragment** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE Navigate(enum NavigateDirection direction, IRawElementProviderFragment** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = nullptr;
@@ -821,14 +821,14 @@ public:
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = nullptr;
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE get_BoundingRectangle(struct UiaRect* pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_BoundingRectangle(struct UiaRect* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = {};
@@ -852,18 +852,18 @@ public:
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = nullptr;
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE SetFocus()override{
+    virtual HRESULT STDMETHODCALLTYPE SetFocus()override{
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE get_FragmentRoot(IRawElementProviderFragmentRoot** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE get_FragmentRoot(IRawElementProviderFragmentRoot** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = static_cast<IRawElementProviderFragmentRoot*>(this);
@@ -871,7 +871,7 @@ public:
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE ElementProviderFromPoint(double x, double y, IRawElementProviderFragment** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE ElementProviderFromPoint(double x, double y, IRawElementProviderFragment** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = nullptr;
@@ -913,7 +913,7 @@ public:
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE GetFocus(IRawElementProviderFragment** pRetVal)override{
+    virtual HRESULT STDMETHODCALLTYPE GetFocus(IRawElementProviderFragment** pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
         *pRetVal = nullptr;
@@ -1112,14 +1112,14 @@ Win32AccessibilityService::Win32AccessibilityService(Alloc::GlobalArena& arena, 
     : TrackedAccessibilityService(arena)
     , m_nativeWindowHandle(nativeWindowHandle)
 {
-    m_shared = new (s_NoThrow) __hidden_win32_accessibility::SharedUiaState();
+    m_shared = new (s_NoThrow) Win32AccessibilityDetail::SharedUiaState();
     if(m_shared){
         m_shared->hwnd = static_cast<HWND>(nativeWindowHandle.get());
         m_shared->owner = this;
-        m_rootProvider = new (s_NoThrow) __hidden_win32_accessibility::Win32UiaRootProvider(m_shared);
+        m_rootProvider = new (s_NoThrow) Win32AccessibilityDetail::Win32UiaRootProvider(m_shared);
     }
 
-    m_notificationActivityBstr = reinterpret_cast<wchar*>(SysAllocString(__hidden_win32_accessibility::s_NotificationActivityId));
+    m_notificationActivityBstr = reinterpret_cast<wchar*>(SysAllocString(Win32AccessibilityDetail::s_NotificationActivityId));
 
     HMODULE lib = LoadLibraryW(L"uiautomationcore.dll");
     if(lib){
@@ -1132,7 +1132,7 @@ Win32AccessibilityService::Win32AccessibilityService(Alloc::GlobalArena& arena, 
         m_raiseNotificationEventProc = reinterpret_cast<void*>(GetProcAddress(lib, "UiaRaiseNotificationEvent"));
         m_disconnectProviderProc = reinterpret_cast<void*>(GetProcAddress(lib, "UiaDisconnectProvider"));
         if(m_shared)
-            m_shared->hostProviderFromHwnd = reinterpret_cast<__hidden_win32_accessibility::UiaHostProviderFromHwndFn>(m_hostProviderFromHwndProc);
+            m_shared->hostProviderFromHwnd = reinterpret_cast<Win32AccessibilityDetail::UiaHostProviderFromHwndFn>(m_hostProviderFromHwndProc);
         m_uiaAvailable = m_returnRawElementProviderProc != nullptr && m_rootProvider != nullptr;
     }
 }
@@ -1142,8 +1142,8 @@ Win32AccessibilityService::~Win32AccessibilityService()noexcept{
         const FutexGuard lock = AcquireFutex(m_shared->mutex);
         m_shared->alive = false;
         m_shared->owner = nullptr;
-        m_shared->rootFirstChildIdx = __hidden_win32_accessibility::s_InvalidUiaNodeIdx;
-        m_shared->rootLastChildIdx = __hidden_win32_accessibility::s_InvalidUiaNodeIdx;
+        m_shared->rootFirstChildIdx = Win32AccessibilityDetail::s_InvalidUiaNodeIdx;
+        m_shared->rootLastChildIdx = Win32AccessibilityDetail::s_InvalidUiaNodeIdx;
         m_shared->nodes.clear();
         m_shared->textStorage.clear();
         m_shared->nodeIndexById.clear();
@@ -1155,7 +1155,7 @@ Win32AccessibilityService::~Win32AccessibilityService()noexcept{
     }
     if(m_rootProvider){
         if(m_disconnectProviderProc){
-            const auto disconnect = reinterpret_cast<__hidden_win32_accessibility::UiaDisconnectProviderFn>(m_disconnectProviderProc);
+            const auto disconnect = reinterpret_cast<Win32AccessibilityDetail::UiaDisconnectProviderFn>(m_disconnectProviderProc);
             disconnect(m_rootProvider);
         }
         m_rootProvider->Release();
@@ -1184,16 +1184,12 @@ AccessibilityCapabilities Win32AccessibilityService::capabilities()const noexcep
     };
 }
 
-IRawElementProviderSimple* Win32AccessibilityService::rootProvider()noexcept{
-    return m_rootProvider;
-}
-
 Optional<isize> Win32AccessibilityService::handleObjectMessage(const usize wParam, const isize lParam)noexcept{
     if(!isOwnerThread() || !m_uiaAvailable || !m_rootProvider || !m_returnRawElementProviderProc)
         return {};
     if(static_cast<long>(lParam) != static_cast<long>(UiaRootObjectId))
         return {};
-    const auto returnProvider = reinterpret_cast<__hidden_win32_accessibility::UiaReturnRawElementProviderFn>(m_returnRawElementProviderProc);
+    const auto returnProvider = reinterpret_cast<Win32AccessibilityDetail::UiaReturnRawElementProviderFn>(m_returnRawElementProviderProc);
     const LRESULT result = returnProvider(
         static_cast<HWND>(m_nativeWindowHandle.get()),
         static_cast<WPARAM>(wParam),
@@ -1203,16 +1199,8 @@ Optional<isize> Win32AccessibilityService::handleObjectMessage(const usize wPara
     return Optional<isize>(static_cast<isize>(result));
 }
 
-void Win32AccessibilityService::raiseFocusChangedEvent(const u64 previousFocus, const u64 focusedId)noexcept{
-    if(previousFocus != focusedId && focusedId != 0u && m_raiseAutomationEventProc){
-        IRawElementProviderFragment* focusedFragment = nullptr;
-        if(SUCCEEDED(__hidden_win32_accessibility::MakeNodeFragment(m_shared, focusedId, &focusedFragment)) && focusedFragment){
-            const auto raiseEvent = reinterpret_cast<__hidden_win32_accessibility::UiaRaiseAutomationEventFn>(m_raiseAutomationEventProc);
-            IRawElementProviderSimple* const simple = static_cast<__hidden_win32_accessibility::Win32UiaNodeProvider*>(focusedFragment);
-            raiseEvent(simple, UIA_AutomationFocusChangedEventId);
-            focusedFragment->Release();
-        }
-    }
+IRawElementProviderSimple* Win32AccessibilityService::rootProvider()noexcept{
+    return m_rootProvider;
 }
 
 void Win32AccessibilityService::onTreePublished(
@@ -1236,37 +1224,37 @@ void Win32AccessibilityService::onTreePublished(
     m_shared->stagingNodeIndexById.clear();
     if(!nodes.empty())
         m_shared->stagingNodeIndexById.reserve(nodes.size());
-    m_shared->stagingLinks.assign(nodes.size(), __hidden_win32_accessibility::UiaNodeLinks{});
+    m_shared->stagingLinks.assign(nodes.size(), Win32AccessibilityDetail::UiaNodeLinks{});
     for(usize i = 0u; i < nodes.size(); ++i){
         if(!m_shared->stagingNodeIndexById.try_emplace(nodes[i].id, static_cast<u32>(i)).second){
             FOUNDATION_ASSERT(false);
             continue;
         }
     }
-    u32 stagedRootFirst = __hidden_win32_accessibility::s_InvalidUiaNodeIdx;
-    u32 stagedRootLast = __hidden_win32_accessibility::s_InvalidUiaNodeIdx;
+    u32 stagedRootFirst = Win32AccessibilityDetail::s_InvalidUiaNodeIdx;
+    u32 stagedRootLast = Win32AccessibilityDetail::s_InvalidUiaNodeIdx;
     for(usize i = 0u; i < nodes.size(); ++i){
         const u32 idx = static_cast<u32>(i);
         const u64 parentId = nodes[i].parentId;
-        u32 parentIdx = __hidden_win32_accessibility::s_InvalidUiaNodeIdx;
+        u32 parentIdx = Win32AccessibilityDetail::s_InvalidUiaNodeIdx;
         if(parentId != 0u && parentId != nodes[i].id){
             const auto foundParent = m_shared->stagingNodeIndexById.find(parentId);
             if(foundParent != m_shared->stagingNodeIndexById.end())
                 parentIdx = foundParent.value();
         }
         m_shared->stagingLinks[i].parentIdx = parentIdx;
-        if(parentIdx == __hidden_win32_accessibility::s_InvalidUiaNodeIdx){
+        if(parentIdx == Win32AccessibilityDetail::s_InvalidUiaNodeIdx){
             m_shared->stagingLinks[i].prevSiblingIdx = stagedRootLast;
-            if(stagedRootLast == __hidden_win32_accessibility::s_InvalidUiaNodeIdx)
+            if(stagedRootLast == Win32AccessibilityDetail::s_InvalidUiaNodeIdx)
                 stagedRootFirst = idx;
             else
                 m_shared->stagingLinks[stagedRootLast].nextSiblingIdx = idx;
             stagedRootLast = idx;
         }
         else{
-            __hidden_win32_accessibility::UiaNodeLinks& pLinks = m_shared->stagingLinks[parentIdx];
+            Win32AccessibilityDetail::UiaNodeLinks& pLinks = m_shared->stagingLinks[parentIdx];
             m_shared->stagingLinks[i].prevSiblingIdx = pLinks.lastChildIdx;
-            if(pLinks.lastChildIdx == __hidden_win32_accessibility::s_InvalidUiaNodeIdx)
+            if(pLinks.lastChildIdx == Win32AccessibilityDetail::s_InvalidUiaNodeIdx)
                 pLinks.firstChildIdx = idx;
             else
                 m_shared->stagingLinks[pLinks.lastChildIdx].nextSiblingIdx = idx;
@@ -1293,12 +1281,12 @@ void Win32AccessibilityService::onTreePublished(
 
     if(!m_uiaAvailable || !m_rootProvider || !m_clientsAreListeningProc)
         return;
-    const auto clientsListening = reinterpret_cast<__hidden_win32_accessibility::UiaClientsAreListeningFn>(m_clientsAreListeningProc);
+    const auto clientsListening = reinterpret_cast<Win32AccessibilityDetail::UiaClientsAreListeningFn>(m_clientsAreListeningProc);
     if(!clientsListening())
         return;
 
     if(previousNodeCount != nodes.size() && m_raiseStructureChangedEventProc){
-        const auto raiseStructure = reinterpret_cast<__hidden_win32_accessibility::UiaRaiseStructureChangedEventFn>(m_raiseStructureChangedEventProc);
+        const auto raiseStructure = reinterpret_cast<Win32AccessibilityDetail::UiaRaiseStructureChangedEventFn>(m_raiseStructureChangedEventProc);
         raiseStructure(m_rootProvider, StructureChangeType_ChildrenInvalidated, nullptr, 0);
     }
     raiseFocusChangedEvent(previousFocus, focusedId);
@@ -1326,7 +1314,7 @@ void Win32AccessibilityService::onFocusUpdated(const u64 focusedId){
 
     if(!m_uiaAvailable || !m_rootProvider || !m_clientsAreListeningProc)
         return;
-    const auto clientsListening = reinterpret_cast<__hidden_win32_accessibility::UiaClientsAreListeningFn>(m_clientsAreListeningProc);
+    const auto clientsListening = reinterpret_cast<Win32AccessibilityDetail::UiaClientsAreListeningFn>(m_clientsAreListeningProc);
     if(!clientsListening())
         return;
     raiseFocusChangedEvent(previousFocus, focusedId);
@@ -1335,17 +1323,29 @@ void Win32AccessibilityService::onFocusUpdated(const u64 focusedId){
 void Win32AccessibilityService::onAnnouncement(const AStringView text, const AccessibilityLiveMode::Enum politeness){
     if(!m_uiaAvailable || !m_rootProvider || !m_clientsAreListeningProc || !m_raiseNotificationEventProc || !m_notificationActivityBstr)
         return;
-    const auto clientsListening = reinterpret_cast<__hidden_win32_accessibility::UiaClientsAreListeningFn>(m_clientsAreListeningProc);
+    const auto clientsListening = reinterpret_cast<Win32AccessibilityDetail::UiaClientsAreListeningFn>(m_clientsAreListeningProc);
     if(!clientsListening())
         return;
-    BSTR display = __hidden_win32_accessibility::AllocBstrFromUtf8(text);
+    BSTR display = Win32AccessibilityDetail::AllocBstrFromUtf8(text);
     if(display){
-        const auto raiseNotification = reinterpret_cast<__hidden_win32_accessibility::UiaRaiseNotificationEventFn>(m_raiseNotificationEventProc);
+        const auto raiseNotification = reinterpret_cast<Win32AccessibilityDetail::UiaRaiseNotificationEventFn>(m_raiseNotificationEventProc);
         const enum NotificationProcessing processing = politeness == AccessibilityLiveMode::Assertive
             ? NotificationProcessing_ImportantMostRecent
             : NotificationProcessing_All;
         raiseNotification(m_rootProvider, NotificationKind_Other, processing, display, reinterpret_cast<BSTR>(m_notificationActivityBstr));
         SysFreeString(display);
+    }
+}
+
+void Win32AccessibilityService::raiseFocusChangedEvent(const u64 previousFocus, const u64 focusedId)noexcept{
+    if(previousFocus != focusedId && focusedId != 0u && m_raiseAutomationEventProc){
+        IRawElementProviderFragment* focusedFragment = nullptr;
+        if(SUCCEEDED(Win32AccessibilityDetail::MakeNodeFragment(m_shared, focusedId, &focusedFragment)) && focusedFragment){
+            const auto raiseEvent = reinterpret_cast<Win32AccessibilityDetail::UiaRaiseAutomationEventFn>(m_raiseAutomationEventProc);
+            IRawElementProviderSimple* const simple = static_cast<Win32AccessibilityDetail::Win32UiaNodeProvider*>(focusedFragment);
+            raiseEvent(simple, UIA_AutomationFocusChangedEventId);
+            focusedFragment->Release();
+        }
     }
 }
 

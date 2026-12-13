@@ -115,8 +115,7 @@ class PrefixSceneUploadBuilder : NoCopy{
                 if(frameMarker)
                     commandList.endMarker();
                 return true;
-            }
-        );
+            });
         const auto setupTask = this.m_graph.addBarrierTask(setupDesc, GpuTaskCommandRequirements(), setupHooks);
         if(!setupTask.has_value())
             return MakeUnexpected(Failure());

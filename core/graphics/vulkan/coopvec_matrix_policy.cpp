@@ -23,18 +23,6 @@ b8 CooperativeVectorMatrixPolicy::IsComponentTypeSupported(const VkComponentType
     return false;
 }
 
-b8 CooperativeVectorMatrixPolicy::IsLowerPrecisionFloat(const VkComponentTypeKHR componentType)noexcept{
-    switch(componentType){
-    case VK_COMPONENT_TYPE_FLOAT_E4M3_NV:
-    case VK_COMPONENT_TYPE_FLOAT_E5M2_NV:
-    case VK_COMPONENT_TYPE_FLOAT16_KHR:
-    case VK_COMPONENT_TYPE_BFLOAT16_KHR:
-        return true;
-    default:
-        return false;
-    }
-}
-
 b8 CooperativeVectorMatrixPolicy::IsFloat8(const VkComponentTypeKHR componentType)noexcept{
     return componentType == VK_COMPONENT_TYPE_FLOAT_E4M3_NV || componentType == VK_COMPONENT_TYPE_FLOAT_E5M2_NV;
 }
@@ -76,37 +64,6 @@ Expected<CooperativeVectorMatrixPolicy::StandardMatrixLayout> CooperativeVectorM
     return StandardMatrixLayout{ stride, byteSize };
 }
 
-Expected<usize> CooperativeVectorMatrixPolicy::QueryOptimalLayoutSize(const VulkanContext& context, const VkComponentTypeKHR componentType, const VkCooperativeVectorMatrixLayoutNV layout, const u32 numRows, const u32 numColumns)noexcept{
-    const auto publicComponentType = VulkanDetail::ConvertCoopVecDataType(componentType);
-    const usize elementByteSize = GetCooperativeVectorDataTypeSize(publicComponentType);
-    const auto rowByteSize = TryMultiply<usize>(static_cast<usize>(numColumns), elementByteSize);
-    if(!rowByteSize || AddOverflows<usize>(*rowByteSize, elementByteSize))
-        return MakeUnexpected(Failure{});
-    const usize srcStride = *rowByteSize + elementByteSize;
-    const auto precedingRowsByteSize = TryMultiply<usize>(static_cast<usize>(numRows - 1u), srcStride);
-    if(!precedingRowsByteSize || AddOverflows<usize>(*precedingRowsByteSize, *rowByteSize))
-        return MakeUnexpected(Failure{});
-
-    usize queriedByteSize = 0u;
-    auto queryInfo = VulkanDetail::MakeVkStruct<VkConvertCooperativeVectorMatrixInfoNV>(VK_STRUCTURE_TYPE_CONVERT_COOPERATIVE_VECTOR_MATRIX_INFO_NV);
-    queryInfo.srcSize = *precedingRowsByteSize + *rowByteSize;
-    queryInfo.srcData.hostAddress = nullptr;
-    queryInfo.pDstSize = &queriedByteSize;
-    queryInfo.dstData.hostAddress = nullptr;
-    queryInfo.srcComponentType = componentType;
-    queryInfo.dstComponentType = componentType;
-    queryInfo.numRows = numRows;
-    queryInfo.numColumns = numColumns;
-    queryInfo.srcLayout = VK_COOPERATIVE_VECTOR_MATRIX_LAYOUT_ROW_MAJOR_NV;
-    queryInfo.srcStride = srcStride;
-    queryInfo.dstLayout = layout;
-    queryInfo.dstStride = 0u;
-
-    if(context.deviceDispatch.vkConvertCooperativeVectorMatrixNV(context.device, &queryInfo) != VK_SUCCESS || queriedByteSize == 0u)
-        return MakeUnexpected(Failure{});
-    return queriedByteSize;
-}
-
 Expected<CooperativeVectorMatrixPolicy::MatrixLayout> CooperativeVectorMatrixPolicy::ResolveMatrixLayout(const VulkanContext& context, const CooperativeVectorMatrixLayoutDesc& layoutDesc, const u32 numRows, const u32 numColumns)noexcept{
     MatrixLayout resolved;
     resolved.componentType = VulkanDetail::ConvertCoopVecDataType(layoutDesc.type);
@@ -146,6 +103,49 @@ Expected<CooperativeVectorMatrixPolicy::DeviceAddressRange> CooperativeVectorMat
         return MakeUnexpected(Failure{});
 
     return DeviceAddressRange{ address, static_cast<u64>(requiredByteSize) };
+}
+
+b8 CooperativeVectorMatrixPolicy::IsLowerPrecisionFloat(const VkComponentTypeKHR componentType)noexcept{
+    switch(componentType){
+    case VK_COMPONENT_TYPE_FLOAT_E4M3_NV:
+    case VK_COMPONENT_TYPE_FLOAT_E5M2_NV:
+    case VK_COMPONENT_TYPE_FLOAT16_KHR:
+    case VK_COMPONENT_TYPE_BFLOAT16_KHR:
+        return true;
+    default:
+        return false;
+    }
+}
+
+Expected<usize> CooperativeVectorMatrixPolicy::QueryOptimalLayoutSize(const VulkanContext& context, const VkComponentTypeKHR componentType, const VkCooperativeVectorMatrixLayoutNV layout, const u32 numRows, const u32 numColumns)noexcept{
+    const auto publicComponentType = VulkanDetail::ConvertCoopVecDataType(componentType);
+    const usize elementByteSize = GetCooperativeVectorDataTypeSize(publicComponentType);
+    const auto rowByteSize = TryMultiply<usize>(static_cast<usize>(numColumns), elementByteSize);
+    if(!rowByteSize || AddOverflows<usize>(*rowByteSize, elementByteSize))
+        return MakeUnexpected(Failure{});
+    const usize srcStride = *rowByteSize + elementByteSize;
+    const auto precedingRowsByteSize = TryMultiply<usize>(static_cast<usize>(numRows - 1u), srcStride);
+    if(!precedingRowsByteSize || AddOverflows<usize>(*precedingRowsByteSize, *rowByteSize))
+        return MakeUnexpected(Failure{});
+
+    usize queriedByteSize = 0u;
+    auto queryInfo = VulkanDetail::MakeVkStruct<VkConvertCooperativeVectorMatrixInfoNV>(VK_STRUCTURE_TYPE_CONVERT_COOPERATIVE_VECTOR_MATRIX_INFO_NV);
+    queryInfo.srcSize = *precedingRowsByteSize + *rowByteSize;
+    queryInfo.srcData.hostAddress = nullptr;
+    queryInfo.pDstSize = &queriedByteSize;
+    queryInfo.dstData.hostAddress = nullptr;
+    queryInfo.srcComponentType = componentType;
+    queryInfo.dstComponentType = componentType;
+    queryInfo.numRows = numRows;
+    queryInfo.numColumns = numColumns;
+    queryInfo.srcLayout = VK_COOPERATIVE_VECTOR_MATRIX_LAYOUT_ROW_MAJOR_NV;
+    queryInfo.srcStride = srcStride;
+    queryInfo.dstLayout = layout;
+    queryInfo.dstStride = 0u;
+
+    if(context.deviceDispatch.vkConvertCooperativeVectorMatrixNV(context.device, &queryInfo) != VK_SUCCESS || queriedByteSize == 0u)
+        return MakeUnexpected(Failure{});
+    return queriedByteSize;
 }
 
 

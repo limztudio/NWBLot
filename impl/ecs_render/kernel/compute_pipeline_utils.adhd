@@ -60,8 +60,7 @@ void ConfigureRendererComputeAutoAcquire<SubsystemT>(
                 shaderSystem.assetManager(),
                 shaderSystem.shaderPathResolver()
             );
-        }
-    );
+        });
 }
 
 

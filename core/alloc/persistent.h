@@ -51,13 +51,13 @@ public:
 
 public:
     PersistentArena(const Name& allocationLog, usize maxSize);
-    ~PersistentArena()noexcept override;
+    virtual ~PersistentArena()noexcept override;
 
 
 public:
-    [[nodiscard]] void* allocate(usize align, usize size)override;
-    [[nodiscard]] void* reallocate(void* p, usize align, usize size)override;
-    void deallocate(void* p, usize align, usize size)noexcept override;
+    [[nodiscard]] virtual void* allocate(usize align, usize size)override;
+    [[nodiscard]] virtual void* reallocate(void* p, usize align, usize size)override;
+    virtual void deallocate(void* p, usize align, usize size)noexcept override;
 
 
 private:

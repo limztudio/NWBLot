@@ -677,10 +677,7 @@ public:
     {}
 
     [[nodiscard]] constexpr b8 usesStaticClassArena()const noexcept{
-        return isArenaOwner
-            && assetTypeName.empty()
-            && systemTypeName.empty()
-            && subsystemTypeName.empty();
+        return isArenaOwner && assetTypeName.empty() && systemTypeName.empty() && subsystemTypeName.empty();
     }
 
     [[nodiscard]] constexpr b8 canBorrowMotherArena()const noexcept{
@@ -721,11 +718,7 @@ public:
 }
 
 [[nodiscard]] constexpr b8 ShouldEmitCallableInHeader(const ClassDecl* const ownerClass, const MethodDecl& callable)noexcept{
-    return callable.hasBody
-        && ((ownerClass && !ownerClass->templateParams.empty())
-            || !callable.templateParams.empty()
-            || callable.isInline
-            || callable.hasSynthesizedArenaParams);
+    return callable.hasBody && ((ownerClass && !ownerClass->templateParams.empty()) || !callable.templateParams.empty() || callable.isInline || callable.hasSynthesizedArenaParams);
 }
 
 
@@ -974,25 +967,24 @@ template<typename DeclT>
 }
 
 [[nodiscard]] constexpr b8 HasShaderFieldAttrs(const FieldDecl& field)noexcept{
-    return !field.shaderSemantic.empty()
-        || field.shaderInterpolationMask != 0u
-        || !field.vertexFormat.empty()
-        || field.hasVertexBufferIndex
-        || field.isVertexInstanced;
+    return !field.shaderSemantic.empty() || field.shaderInterpolationMask != 0u || !field.vertexFormat.empty() || field.hasVertexBufferIndex || field.isVertexInstanced;
 }
 
 [[nodiscard]] constexpr b8 HasShaderParamAttrs(const ParamDecl& param)noexcept{
-    return !param.shaderSemantic.empty()
+    return
+        !param.shaderSemantic.empty()
         || param.isGloballyCoherent
         || param.isShaderPayload
         || param.isShaderRecord
         || param.isPatchConstantInput
         || param.geometryInputPrimitive != GeometryInputPrimitiveKind::None
-        || param.shaderInterpolationMask != 0u;
+        || param.shaderInterpolationMask != 0u
+    ;
 }
 
 [[nodiscard]] constexpr b8 HasShaderMethodAttrs(const MethodDecl& method, const b8 includeGpuKernel = false)noexcept{
-    return !method.shaderStage.empty()
+    return
+        !method.shaderStage.empty()
         || (includeGpuKernel && method.isGpuKernel)
         || method.hasNumThreads
         || !method.outputTopology.empty()
@@ -1004,7 +996,8 @@ template<typename DeclT>
         || !method.maxVertexCountText.empty()
         || !method.geometryInstanceCountText.empty()
         || method.isEarlyDepthStencil
-        || !method.returnSemantic.empty();
+        || !method.returnSemantic.empty()
+    ;
 }
 
 

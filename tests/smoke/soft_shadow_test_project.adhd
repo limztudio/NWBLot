@@ -158,7 +158,6 @@ class SoftShadowScene{
 
 [arena]
 class SoftShadowTestSmokeProject : IProjectEntryCallbacks{
-
     public SoftShadowTestSmokeProject(mut NotNullUniquePtr<World> world, mut ProjectRuntimeContext context){
         this.m_context = context;
         this.m_world = TakeSmokeWorld(world);

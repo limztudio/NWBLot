@@ -95,9 +95,7 @@ namespace __hidden_simd_lane_zero_analysis{
 
 [[nodiscard]] b8 IsNonNegativeFiniteFloatLiteral(const Expr& expr, const SymbolTable* const symbols)noexcept{
     const Expr& unwrapped = SimdConstantAnalysis::UnwrapConstScalarExpr(expr, symbols);
-    return (unwrapped.kind == ExprKind::FloatLiteral || unwrapped.kind == ExprKind::DoubleLiteral)
-        && !unwrapped.text.empty()
-        && unwrapped.text.front() != '-';
+    return (unwrapped.kind == ExprKind::FloatLiteral || unwrapped.kind == ExprKind::DoubleLiteral) && !unwrapped.text.empty() && unwrapped.text.front() != '-';
 }
 
 [[nodiscard]] b8 IsPositiveFiniteFloatLiteral(const Expr& expr, const SymbolTable* const symbols)noexcept{

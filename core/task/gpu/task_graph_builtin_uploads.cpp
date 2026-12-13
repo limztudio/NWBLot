@@ -373,8 +373,7 @@ Expected<GpuTaskId> GpuTaskGraph::addUploadBufferTask(const GpuTaskDesc& desc, c
             payload.finalState = uploadDesc.finalState;
             payload.hooks = uploadDesc.hooks;
             payload.acceptedToken = uploadDesc.acceptedToken;
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> GpuTaskGraph::addUploadTextureTask(const GpuTaskDesc& desc, const GpuUploadTextureTaskDesc& uploadDesc){
@@ -432,8 +431,7 @@ Expected<GpuTaskId> GpuTaskGraph::addUploadTextureTask(const GpuTaskDesc& desc, 
             payload.finalState = uploadDesc.finalState;
             payload.acceptedToken = uploadDesc.acceptedToken;
             payload.aspect = uploadDesc.aspect;
-        }
-    );
+        });
 }
 
 

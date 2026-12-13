@@ -541,8 +541,7 @@ void AppendEcsFluidComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
         scratch,
         lambda[in projector, in useProjector, in fluidCol, mut scratch, mut sink, mut budget](in FluidVolume resolvedVol) -> void{
             AppendEcsFluidDebugLineItem(resolvedVol, projector, useProjector, fluidCol, scratch, sink, budget);
-        }
-    );
+        });
 }
 
 void AppendEcsForceFieldComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
@@ -565,8 +564,7 @@ void AppendEcsForceFieldComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
         scratch,
         lambda[in projector, in useProjector, in fieldCol, mut sink, mut budget](in ForceField resolvedField) -> void{
             AppendEcsForceFieldDebugLineItem(resolvedField, projector, useProjector, fieldCol, sink, budget);
-        }
-    );
+        });
 }
 
 

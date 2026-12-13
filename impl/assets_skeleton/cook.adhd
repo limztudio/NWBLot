@@ -122,8 +122,7 @@ Expected<SkeletonCookJoint> ParseSkeletonCookJoint(in Path nwbFilePath, in Metas
                 return;
             }
             localBindPose = matrixResult.value();
-        }
-    );
+        });
     if(!poseOk)
         return MakeUnexpected(Failure());
     joint.localBindPose = localBindPose;

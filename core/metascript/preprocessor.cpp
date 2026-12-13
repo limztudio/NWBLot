@@ -210,30 +210,6 @@ Preprocessor::Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, 
 #endif
 }
 
-
-void Preprocessor::rebuildMacroFilter()noexcept{
-    m_macroFilter.firstCharMask.fill(0u);
-    if(m_macros.empty()){
-        m_macroFilter.minLen = 0u;
-        m_macroFilter.maxLen = 0u;
-        return;
-    }
-    usize minLen = Limit<usize>::s_Max;
-    usize maxLen = 0u;
-    for(auto it = m_macros.begin(); it != m_macros.end(); ++it){
-        const MString& name = it.key();
-        if(name.empty())
-            continue;
-        m_macroFilter.firstCharMask[static_cast<u8>(name[0])] = 1u;
-        if(name.size() < minLen)
-            minLen = name.size();
-        if(name.size() > maxLen)
-            maxLen = name.size();
-    }
-    m_macroFilter.minLen = minLen == Limit<usize>::s_Max ? 0u : minLen;
-    m_macroFilter.maxLen = maxLen;
-}
-
 void Preprocessor::defineObjectMacro(const MStringView name, const MStringView body){
     if(const auto existing = m_macros.find(name); existing != m_macros.end() && existing.value().isFunctionLike && m_functionMacroCount > 0u)
         --m_functionMacroCount;
@@ -273,6 +249,38 @@ b8 Preprocessor::process(const MStringView source, MString& outProcessed){
 
 b8 Preprocessor::includeAdditionalModule(const MStringView modulePath, MString& outProcessed, MString& outResolvedKey, b8& outFreshlyLoaded){
     return m_includes.processExternalModule(*this, modulePath, outProcessed, outResolvedKey, outFreshlyLoaded);
+}
+
+void Preprocessor::rebuildMacroFilter()noexcept{
+    m_macroFilter.firstCharMask.fill(0u);
+    if(m_macros.empty()){
+        m_macroFilter.minLen = 0u;
+        m_macroFilter.maxLen = 0u;
+        return;
+    }
+    usize minLen = Limit<usize>::s_Max;
+    usize maxLen = 0u;
+    for(auto it = m_macros.begin(); it != m_macros.end(); ++it){
+        const MString& name = it.key();
+        if(name.empty())
+            continue;
+        m_macroFilter.firstCharMask[static_cast<u8>(name[0])] = 1u;
+        if(name.size() < minLen)
+            minLen = name.size();
+        if(name.size() > maxLen)
+            maxLen = name.size();
+    }
+    m_macroFilter.minLen = minLen == Limit<usize>::s_Max ? 0u : minLen;
+    m_macroFilter.maxLen = maxLen;
+}
+
+void Preprocessor::recordMacroDefiningFile(const MStringView currentFileKey){
+    if(currentFileKey.empty() || currentFileKey == PreprocessorSemantics::s_RootFileKey)
+        return;
+    if(m_macroDefiningFileSet.find(currentFileKey) != m_macroDefiningFileSet.end())
+        return;
+    m_macroDefiningFileSet.emplace(MString(currentFileKey.data(), currentFileKey.size(), m_arena), 1u);
+    m_macroDefiningFiles.emplace_back(currentFileKey.data(), currentFileKey.size(), m_arena);
 }
 
 b8 Preprocessor::processInternal(const MStringView source, const u32 depth, const MStringView currentFileKey, MString& outProcessed){
@@ -707,15 +715,6 @@ b8 Preprocessor::handleDefine(const MStringView rest, const u32 line){
     m_macros.insert_or_assign(Move(key), Move(macro));
     rebuildMacroFilter();
     return true;
-}
-
-void Preprocessor::recordMacroDefiningFile(const MStringView currentFileKey){
-    if(currentFileKey.empty() || currentFileKey == PreprocessorSemantics::s_RootFileKey)
-        return;
-    if(m_macroDefiningFileSet.find(currentFileKey) != m_macroDefiningFileSet.end())
-        return;
-    m_macroDefiningFileSet.emplace(MString(currentFileKey.data(), currentFileKey.size(), m_arena), 1u);
-    m_macroDefiningFiles.emplace_back(currentFileKey.data(), currentFileKey.size(), m_arena);
 }
 
 b8 Preprocessor::handleUndef(const MStringView rest, const u32 line){

@@ -176,6 +176,115 @@ namespace __hidden_adhd_type_checker{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+MStringView ResolveScopedVarBaseType(const SymbolTable& symbols, const ScopedVarInfo& var)noexcept{
+    if(!var.inferredTypeName.empty())
+        return var.inferredTypeName;
+    if(var.type)
+        return symbols.resolveBaseTypeName(var.type->name);
+    return {};
+}
+
+namespace __hidden_adhd_type_checker{
+
+[[nodiscard]] const Expr* SubstituteAttrExpr(
+    const Expr* const srcExpr,
+    const Span<const TemplateParamDecl> subParams,
+    const Span<const TypeArg> subArgs,
+    MetaArena& arena
+){
+    if(!srcExpr)
+        return nullptr;
+    if(subParams.empty() || subArgs.empty())
+        return srcExpr;
+
+    const auto subTypeFn = [&](const TypeRef* const t) -> TypeRef*{
+        return CloneTypeRef(arena, t);
+    };
+    const auto subConstFn = [&](const MStringView ident, Span<const MStringView>) -> Expr*{
+        for(usize pi = 0u; pi < subParams.size() && pi < subArgs.size(); ++pi){
+            if(subParams[pi].name == ident && subParams[pi].constValueType && subArgs[pi].constantExpr)
+                return CloneExprAst(arena, *subArgs[pi].constantExpr);
+        }
+        return nullptr;
+    };
+    MVector<MStringView> emptyShadow(arena);
+    return CloneExprAstWithSubstitution(arena, *srcExpr, subTypeFn, subConstFn, emptyShadow);
+}
+
+[[nodiscard]] b8 CheckAttrExprTemplateParamDependency(
+    const Expr* const expr,
+    const ClassDecl* const enclosingClass,
+    const MethodDecl* const enclosingMethod,
+    const SymbolTable& symbols,
+    MetaArena& arena,
+    MVector<ParseError>& errors,
+    const SourceSpan span,
+    const MStringView expectedKind,
+    b8& outIsDependent
+){
+    if(!expr)
+        return true;
+    const auto walk = [&](const auto& self, const Expr* const e) -> b8{
+        if(!e)
+            return true;
+        if(e->kind == ExprKind::Identifier){
+            const TemplateParamDecl* tp = nullptr;
+            if(enclosingMethod){
+                for(const TemplateParamDecl& mtp : enclosingMethod->templateParams){
+                    if(mtp.name == e->text){
+                        tp = &mtp;
+                        break;
+                    }
+                }
+            }
+            if(!tp && enclosingClass){
+                for(const TemplateParamDecl& ctp : enclosingClass->templateParams){
+                    if(ctp.name == e->text){
+                        tp = &ctp;
+                        break;
+                    }
+                }
+            }
+            if(tp){
+                if(!tp->constValueType){
+                    ReportAdhdDiagnostic(arena, errors, span, "named constant in shader stage or pipeline attribute must refer to a 'const' template parameter, not a template type parameter");
+                    return false;
+                }
+                const TypeRef* unw = symbols.unwrapTypeAlias(tp->constValueType);
+                const MStringView baseType = symbols.resolveBaseTypeName(unw ? unw->name : tp->constValueType->name);
+                if(expectedKind == "int" && !BuiltinTypeSemantics::IsIntegerScalarType(baseType)){
+                    ReportAdhdDiagnostic(arena, errors, span, "named attribute constant must refer to a 'const' integer scalar");
+                    return false;
+                }
+                if(expectedKind == "bool" && baseType != "b8"){
+                    ReportAdhdDiagnostic(arena, errors, span, "named attribute constant must refer to a 'const b8'");
+                    return false;
+                }
+                if(expectedKind == "float" && !BuiltinTypeSemantics::IsFloatScalarType(baseType) && !BuiltinTypeSemantics::IsIntegerScalarType(baseType)){
+                    ReportAdhdDiagnostic(arena, errors, span, "named attribute constant must refer to a numeric 'const' scalar");
+                    return false;
+                }
+                outIsDependent = true;
+                return true;
+            }
+        }
+        if(!self(self, e->lhs) || !self(self, e->rhs))
+            return false;
+        for(const Expr* arg : e->arguments){
+            if(!self(self, arg))
+                return false;
+        }
+        for(const TypeArg& ta : e->callTemplateArgs){
+            if(!self(self, ta.constantExpr))
+                return false;
+        }
+        return true;
+    };
+    return walk(walk, expr);
+}
+
+}
+
 const ScopedVarInfo* TypeChecker::FindScopedVar(const Span<const ScopedVarInfo> scope, const MStringView name, usize* const outIndex)noexcept{
     for(usize i = scope.size(); i > 0u; --i){
         if(scope[i - 1u].name == name){
@@ -212,30 +321,6 @@ b8 TypeChecker::DoesSynthesizedClassCtorPassArena(const ClassDecl& ctorCls, cons
     if(!ctorCls.assetTypeName.empty() && (IsLiteralConstObjectType(firstArgBaseType) || IsStringLikeType(firstArgBaseType)))
         return false;
     return true;
-}
-
-b8 TypeChecker::HasNonImportedInstantiation(const TranslationUnit& unit, const ClassDecl& owner)noexcept{
-    for(const ClassTemplateInstantiation* inst : unit.templateInstantiations){
-        if(inst && !inst->isImported && inst->templateDecl == &owner)
-            return true;
-    }
-    return false;
-}
-
-b8 TypeChecker::checkClassFieldInitializers(ClassDecl& owner, MVector<ParseError>& errors){
-    b8 ok = true;
-    MethodDecl fieldCtx(m_arena);
-    for(FieldDecl* f : owner.fields){
-        if(!f)
-            continue;
-        if(f->defaultExpr && !checkExpr(&owner, {}, false, fieldCtx, *f->defaultExpr, errors))
-            ok = false;
-        for(Expr* arg : f->ctorArgs){
-            if(arg && !checkExpr(&owner, {}, false, fieldCtx, *arg, errors))
-                ok = false;
-        }
-    }
-    return ok;
 }
 
 b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>& errors){
@@ -1052,107 +1137,6 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     return ok;
 }
 
-b8 TypeChecker::instantiateGpuForCalls(TranslationUnit& unit, MVector<ParseError>& errors){
-    b8 ok = true;
-    HashSet<const MethodDecl*, MetaArena> checkedImports(m_arena);
-    for(usize ci = 0u; ci < m_gpuForCalls.size(); ++ci){
-        const GpuForCall call = m_gpuForCalls[ci];
-        if(call.target->isImported && call.target->hasBody && !call.target->isGpuKernel && checkedImports.insert(call.target).second){
-            if(!checkMethodBody(call.owner, *call.target, errors))
-                ok = false;
-        }
-    }
-
-    const auto collectArgs = [&](const GpuForCall& call, MVector<TypeArg>& args){
-        if(call.owner && !call.owner->templateParams.empty()){
-            const TypeRef* receiver = m_symbols.unwrapTypeAlias(call.receiver);
-            if(receiver){
-                for(const TypeArg& arg : receiver->templateArgs)
-                    args.push_back(arg);
-            }
-            else if(call.callerOwner == call.owner){
-                for(const TemplateParamDecl& param : call.owner->templateParams){
-                    TypeArg arg;
-                    if(param.constValueType){
-                        arg.constantExpr = AllocateAstNode<Expr>(m_arena);
-                        arg.constantExpr->kind = ExprKind::Identifier;
-                        arg.constantExpr->text = param.name;
-                    }
-                    else{
-                        arg.type = AllocateAstNode<TypeRef>(m_arena);
-                        arg.type->name = param.name;
-                    }
-                    args.push_back(arg);
-                }
-            }
-        }
-        for(const TypeArg& arg : EffectiveCallTemplateArgs(*call.call))
-            args.push_back(arg);
-    };
-    MVector<const MethodDecl*> path(m_arena);
-    for(MethodDecl* kernel : m_synthesizedGpuKernels){
-        if(!kernel->gpuForOwner || kernel->templateParams.empty())
-            continue;
-        const auto specialize = [&](const auto& self, const GpuForCall& call, const Span<const TypeArg> args) -> void{
-            if(args.size() != kernel->templateParams.size()){
-                reportError(errors, call.call->span, "cannot deduce all template arguments for 'gpu_for'");
-                ok = false;
-                return;
-            }
-            if(!call.caller){
-                if(!findOrSynthesizeGpuTemplateInstantiation(kernel, nullptr, args, call.call->span, errors))
-                    ok = false;
-                return;
-            }
-            for(const MethodDecl* prev : path){
-                if(prev == call.caller)
-                    return;
-            }
-            path.push_back(call.caller);
-            MVector<TemplateParamDecl> outer(m_arena);
-            if(call.callerOwner)
-                outer = call.callerOwner->templateParams;
-            for(const TemplateParamDecl& p : call.caller->templateParams)
-                outer.push_back(p);
-            for(const GpuForCall& parent : m_gpuForCalls){
-                if(parent.target != call.caller)
-                    continue;
-                MVector<TypeArg> bindings(m_arena);
-                collectArgs(parent, bindings);
-                if(bindings.size() != outer.size()){
-                    reportError(errors, parent.call->span, "cannot deduce enclosing template arguments for 'gpu_for'");
-                    ok = false;
-                    continue;
-                }
-                MVector<TypeArg> concrete(m_arena);
-                for(TypeArg arg : args){
-                    if(arg.type)
-                        arg.type = CloneTypeRef(m_arena, m_symbols.substituteTypeParams(*arg.type, outer, bindings));
-                    if(arg.constantExpr && arg.constantExpr->kind == ExprKind::Identifier){
-                        for(usize i = 0u; i < outer.size(); ++i){
-                            if(outer[i].name == arg.constantExpr->text && bindings[i].constantExpr){
-                                arg.constantExpr = bindings[i].constantExpr;
-                                break;
-                            }
-                        }
-                    }
-                    concrete.push_back(arg);
-                }
-                self(self, parent, concrete);
-            }
-            path.pop_back();
-        };
-        for(const GpuForCall& call : m_gpuForCalls){
-            if(kernel->gpuForOwner != call.target)
-                continue;
-            MVector<TypeArg> args(m_arena);
-            collectArgs(call, args);
-            specialize(specialize, call, args);
-        }
-    }
-    return checkPendingGpuTemplateInstantiationBodies(unit, errors) && ok;
-}
-
 b8 TypeChecker::collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, MVector<ParseError>& errors){
     b8 ok = true;
     m_activeUnit = &unit;
@@ -1445,6 +1429,236 @@ b8 TypeChecker::collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, 
     return ok;
 }
 
+const GpuTemplateInstantiation* TypeChecker::findOrSynthesizeGpuTemplateInstantiation(
+    MethodDecl* const kernel,
+    ClassDecl* const pipeline,
+    const Span<const TypeArg> args,
+    const SourceSpan span,
+    MVector<ParseError>& errors
+){
+    if(!kernel && !pipeline)
+        return nullptr;
+    const Span<const TemplateParamDecl> tmplParams = kernel
+        ? Span<const TemplateParamDecl>(kernel->templateParams.data(), kernel->templateParams.size())
+        : Span<const TemplateParamDecl>(pipeline->templateParams.data(), pipeline->templateParams.size());
+    const MStringView targetName = kernel ? kernel->name : pipeline->name;
+
+    MVector<TypeArg> canonArgs(m_arena);
+    canonArgs.reserve(args.size());
+    for(const TypeArg& ta : args){
+        TypeArg copy;
+        copy.type = ta.type ? CloneTypeRef(m_arena, ta.type) : nullptr;
+        copy.constantExpr = ta.constantExpr ? CloneExprAst(m_arena, *ta.constantExpr) : nullptr;
+        canonArgs.push_back(copy);
+    }
+    if(!canonicalizeGpuTemplateArgs(canonArgs, tmplParams, span, errors))
+        return nullptr;
+
+    const MStringView targetQual = kernel
+        ? (kernel->isImported ? kernel->cppNamespace : m_symbols.translationUnit().cppNamespace)
+        : (pipeline->isImported ? pipeline->cppNamespace : m_symbols.translationUnit().cppNamespace);
+    const Span<const TypeArg> canonView(canonArgs.data(), canonArgs.size());
+    if(const GpuTemplateInstantiation* const existing = m_symbols.findGpuTemplateInstantiationQualified(targetQual, targetName, canonView)){
+        if((kernel && existing->concreteKernel) || (pipeline && existing->concretePipeline))
+            return existing;
+    }
+    if(!m_activeUnit)
+        return nullptr;
+
+    MString canonicalSig(m_arena);
+    MStringView canonErr;
+    if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(canonView, m_arena, canonicalSig, canonErr, &m_symbols)){
+        reportError(errors, span, canonErr.empty() ? MStringView("non-canonical argument for implicit GPU template instantiation") : canonErr);
+        return nullptr;
+    }
+
+    GpuTemplateInstantiation* const inst = AllocateAstNode<GpuTemplateInstantiation>(m_arena);
+    inst->targetQualifier = targetQual;
+    inst->targetName = targetName;
+    inst->templateArgs = Move(canonArgs);
+    inst->span = span;
+    inst->isImported = false;
+    inst->canonicalArgSig = InternArenaString(m_arena, MStringView(canonicalSig.data(), canonicalSig.size()));
+    const MString mangledSuffix = ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(inst->canonicalArgSig, m_arena);
+    inst->mangledSuffix = InternArenaString(m_arena, MStringView(mangledSuffix.data(), mangledSuffix.size()));
+    const MString mangledEntryBase = ShaderMetadataExtractor::FormatGpuTemplateEntryBase(inst->targetName, inst->mangledSuffix, m_arena);
+    inst->mangledEntryBase = InternArenaString(m_arena, MStringView(mangledEntryBase.data(), mangledEntryBase.size()));
+
+    m_activeUnit->gpuTemplateInstantiations.push_back(inst);
+
+    const b8 prevRecordHeaders = m_recordGlobalHeaders;
+    m_recordGlobalHeaders = true;
+    const b8 concretized = concretizeGpuTemplateInstantiation(*m_activeUnit, *inst, kernel, pipeline, &m_localResolvedGpuVirtualNames, errors);
+    m_recordGlobalHeaders = prevRecordHeaders;
+    if(!concretized){
+        m_activeUnit->gpuTemplateInstantiations.pop_back();
+        return nullptr;
+    }
+    return inst;
+}
+
+void TypeChecker::buildCallArgHints(const ClassDecl* ownerClass, const MethodDecl* method, const Span<const Expr* const> args, const Span<const ScopedVarInfo> scope, MVector<MStringView>& outArgTypes, MVector<u8>& outArgIsMut)const{
+    outArgTypes.clear();
+    outArgIsMut.clear();
+    outArgTypes.reserve(args.size());
+    outArgIsMut.reserve(args.size());
+    for(const Expr* arg : args){
+        b8 isMut = arg && arg->isMutArg;
+        if(!isMut && arg && method){
+            if(arg->kind == ExprKind::Identifier){
+                if(FindScopedVar(scope, arg->text) != nullptr && !isReceiverConst(ownerClass, *method, *arg, scope))
+                    isMut = true;
+            }
+            else if(arg->kind == ExprKind::ThisMember || arg->kind == ExprKind::MemberAccess || arg->kind == ExprKind::Index){
+                if(!isReceiverConst(ownerClass, *method, *arg, scope))
+                    isMut = true;
+            }
+        }
+        outArgIsMut.push_back(isMut ? 1u : 0u);
+        outArgTypes.push_back(arg ? inferExprTypeName(ownerClass, method, *arg, scope) : MStringView{});
+    }
+}
+
+MStringView TypeChecker::resolveScopedVarBaseType(const ScopedVarInfo& var)const noexcept{
+    return ResolveScopedVarBaseType(m_symbols, var);
+}
+
+b8 TypeChecker::isThisConstInScope(const MethodDecl& method, const Span<const ScopedVarInfo> scope)const noexcept{
+    const ScopedVarInfo* lambdaThis = m_inLambda ? FindScopedVar(scope, KeywordSemantics::s_This) : nullptr;
+    return method.isConst || (lambdaThis && lambdaThis->isConst);
+}
+
+b8 TypeChecker::validateThisAccess(const ClassDecl* ownerClass, const SourceSpan span, const Span<const ScopedVarInfo> scope, MVector<ParseError>& errors)const{
+    if(!ownerClass){
+        reportError(errors, span, "'this' cannot be used in a free function");
+        return false;
+    }
+    if(m_inLambda && !FindScopedVar(scope, KeywordSemantics::s_This)){
+        reportError(errors, span, "accessing 'this' inside a lambda requires capturing 'in this' or 'mut this'");
+        return false;
+    }
+    return true;
+}
+
+b8 TypeChecker::isConstructibleTypeName(const MStringView calleeName, const MStringView baseCallee)const noexcept{
+    if(m_symbols.findClass(baseCallee) != nullptr || m_symbols.findTypeAlias(calleeName) != nullptr)
+        return true;
+    if(m_symbols.hasTypeSymbol(baseCallee))
+        return false;
+    if(const BuiltinObjectTypeInfo* objInfo = FindBuiltinObjectType(baseCallee))
+        return !objInfo->isAbstract;
+    return BuiltinTypeSemantics::IsNumericScalarType(baseCallee)
+        || SymbolTable::IsSimdType(baseCallee)
+        || SymbolTable::IsArenaBackedContainer(baseCallee)
+        || m_symbols.isSelfDefaultedType(baseCallee);
+}
+
+b8 TypeChecker::isRvalueTemporaryExpr(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, const Span<const ScopedVarInfo> scope)const noexcept{
+    if(IsAlwaysRvalueExprKind(expr.kind))
+        return true;
+    const TypeRef* retType = inferExprTypeRef(ownerClass, method, expr, scope);
+    return m_symbols.resolveRefMode(retType) == ParamPassingMode::None && BorrowLifetimeAnalyzer(*this).isTemporaryOwnerExpr(ownerClass, method, expr, scope);
+}
+
+const MethodDecl* TypeChecker::resolveCustomOperator(
+    const ClassDecl* ownerClass,
+    const MethodDecl* method,
+    const TypeRef* lhsTypeRef,
+    const MStringView lhsBaseType,
+    const MStringView opSym,
+    const usize arity,
+    const b8 recvIsConst,
+    const ClassDecl** outDeclaringClass
+)const noexcept{
+    if(outDeclaringClass)
+        *outDeclaringClass = nullptr;
+    if(opSym.empty())
+        return nullptr;
+    if(const ClassDecl* cls = m_symbols.findClass(lhsBaseType)){
+        if(outDeclaringClass)
+            *outDeclaringClass = cls;
+        return m_symbols.findClassOperator(*cls, opSym, &arity, recvIsConst, !m_symbols.canAccessPrivateMembers(*cls, ownerClass));
+    }
+    if(lhsTypeRef && m_symbols.findInterface(lhsBaseType))
+        return m_symbols.findInterfaceMethod(*lhsTypeRef, opSym, &arity);
+    if(const TemplateParamDecl* tp = FindTemplateParam(ownerClass, method, lhsBaseType)){
+        for(const TypeRef* boundRef : tp->interfaceBounds){
+            if(!boundRef)
+                continue;
+            if(const MethodDecl* boundOp = m_symbols.findInterfaceMethod(*boundRef, opSym, &arity))
+                return boundOp;
+        }
+    }
+    return nullptr;
+}
+
+MStringView TypeChecker::resolveScopeAccessEnumTypeName(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, const Span<const ScopedVarInfo> scope, const ClassDecl** outAccessedClass, const FieldDecl** outAccessedField)const noexcept{
+    if(outAccessedClass)
+        *outAccessedClass = nullptr;
+    if(outAccessedField)
+        *outAccessedField = nullptr;
+    if(expr.scopeChain.empty())
+        return {};
+
+    const MStringView rootName = expr.scopeChain[0];
+    if(KeywordSemantics::IsThisKeyword(expr.text)){
+        if(ownerClass){
+            if(const FieldDecl* field = SymbolTable::FindClassField(*ownerClass, rootName); field && field->type){
+                const MStringView fieldTypeName = m_symbols.resolveBaseTypeName(field->type->name);
+                if(m_symbols.isEnumType(fieldTypeName))
+                    return fieldTypeName;
+            }
+        }
+        return {};
+    }
+    if(expr.lhs){
+        const TypeRef* lhsTypeRef = nullptr;
+        const MStringView lhsBase = inferExprBaseType(ownerClass, method, *expr.lhs, scope, &lhsTypeRef);
+        if(const ClassDecl* targetCls = m_symbols.findClass(lhsBase)){
+            if(const FieldDecl* field = SymbolTable::FindClassField(*targetCls, rootName); field && field->type){
+                if(outAccessedClass)
+                    *outAccessedClass = targetCls;
+                if(outAccessedField)
+                    *outAccessedField = field;
+                const TypeRef* ft = m_symbols.substituteTypeParams(field->type, targetCls->templateParams, lhsTypeRef);
+                const MStringView fieldTypeName = ft ? m_symbols.resolveBaseTypeName(ft->name) : MStringView{};
+                if(!fieldTypeName.empty() && m_symbols.isEnumType(fieldTypeName))
+                    return fieldTypeName;
+            }
+        }
+        else if(!m_symbols.hasTypeSymbol(lhsBase)){
+            if(const BuiltinFieldInfo* bf = FindBuiltinField(lhsBase, rootName)){
+                const MStringView bfTypeName = m_symbols.resolveBaseTypeName(bf->fieldTypeName);
+                if(!bfTypeName.empty() && m_symbols.isEnumType(bfTypeName))
+                    return bfTypeName;
+            }
+        }
+        return {};
+    }
+    if(const ScopedVarInfo* local = FindScopedVar(scope, rootName)){
+        const MStringView localTypeName = resolveScopedVarBaseType(*local);
+        if(!localTypeName.empty() && m_symbols.isEnumType(localTypeName))
+            return localTypeName;
+        return {};
+    }
+    if(const Stmt* gc = m_symbols.findGlobalConstant(rootName); gc && gc->varType){
+        const MStringView gcTypeName = m_symbols.resolveBaseTypeName(gc->varType->name);
+        if(!gcTypeName.empty() && m_symbols.isEnumType(gcTypeName))
+            return gcTypeName;
+        return {};
+    }
+    if(expr.scopeChain.size() >= 3u && !expr.lhs && !KeywordSemantics::IsThisKeyword(expr.text)){
+        const usize n = expr.scopeChain.size();
+        const MStringView qual = SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), n - 3u), expr.hasLeadingScope, m_arena);
+        if(const EnumDecl* variantEnum = m_symbols.findGpuVariantEnumQualified(qual, expr.scopeChain[n - 3u], expr.scopeChain[n - 2u]))
+            return variantEnum->name;
+    }
+    const MStringView resolvedRoot = m_symbols.resolveBaseTypeName(rootName);
+    if(!resolvedRoot.empty() && m_symbols.isEnumType(resolvedRoot))
+        return resolvedRoot;
+    return {};
+}
+
 void TypeChecker::recordRequiredHeader(const MStringView header)noexcept{
     if(!m_recordGlobalHeaders || !m_activeUnit || header.empty())
         return;
@@ -1687,278 +1901,130 @@ b8 TypeChecker::checkBuiltinVectorOrMatrixCtorCall(
     return ok;
 }
 
-void TypeChecker::buildCallArgHints(const ClassDecl* ownerClass, const MethodDecl* method, const Span<const Expr* const> args, const Span<const ScopedVarInfo> scope, MVector<MStringView>& outArgTypes, MVector<u8>& outArgIsMut)const{
-    outArgTypes.clear();
-    outArgIsMut.clear();
-    outArgTypes.reserve(args.size());
-    outArgIsMut.reserve(args.size());
-    for(const Expr* arg : args){
-        b8 isMut = arg && arg->isMutArg;
-        if(!isMut && arg && method){
-            if(arg->kind == ExprKind::Identifier){
-                if(FindScopedVar(scope, arg->text) != nullptr && !isReceiverConst(ownerClass, *method, *arg, scope))
-                    isMut = true;
-            }
-            else if(arg->kind == ExprKind::ThisMember || arg->kind == ExprKind::MemberAccess || arg->kind == ExprKind::Index){
-                if(!isReceiverConst(ownerClass, *method, *arg, scope))
-                    isMut = true;
-            }
-        }
-        outArgIsMut.push_back(isMut ? 1u : 0u);
-        outArgTypes.push_back(arg ? inferExprTypeName(ownerClass, method, *arg, scope) : MStringView{});
-    }
-}
-
-MStringView ResolveScopedVarBaseType(const SymbolTable& symbols, const ScopedVarInfo& var)noexcept{
-    if(!var.inferredTypeName.empty())
-        return var.inferredTypeName;
-    if(var.type)
-        return symbols.resolveBaseTypeName(var.type->name);
-    return {};
-}
-
-
-MStringView TypeChecker::resolveScopedVarBaseType(const ScopedVarInfo& var)const noexcept{
-    return ResolveScopedVarBaseType(m_symbols, var);
-}
-
-b8 TypeChecker::isThisConstInScope(const MethodDecl& method, const Span<const ScopedVarInfo> scope)const noexcept{
-    const ScopedVarInfo* lambdaThis = m_inLambda ? FindScopedVar(scope, KeywordSemantics::s_This) : nullptr;
-    return method.isConst || (lambdaThis && lambdaThis->isConst);
-}
-
-b8 TypeChecker::validateThisAccess(const ClassDecl* ownerClass, const SourceSpan span, const Span<const ScopedVarInfo> scope, MVector<ParseError>& errors)const{
-    if(!ownerClass){
-        reportError(errors, span, "'this' cannot be used in a free function");
-        return false;
-    }
-    if(m_inLambda && !FindScopedVar(scope, KeywordSemantics::s_This)){
-        reportError(errors, span, "accessing 'this' inside a lambda requires capturing 'in this' or 'mut this'");
-        return false;
-    }
-    return true;
-}
-
-b8 TypeChecker::isConstructibleTypeName(const MStringView calleeName, const MStringView baseCallee)const noexcept{
-    if(m_symbols.findClass(baseCallee) != nullptr || m_symbols.findTypeAlias(calleeName) != nullptr)
-        return true;
-    if(m_symbols.hasTypeSymbol(baseCallee))
-        return false;
-    if(const BuiltinObjectTypeInfo* objInfo = FindBuiltinObjectType(baseCallee))
-        return !objInfo->isAbstract;
-    return BuiltinTypeSemantics::IsNumericScalarType(baseCallee)
-        || SymbolTable::IsSimdType(baseCallee)
-        || SymbolTable::IsArenaBackedContainer(baseCallee)
-        || m_symbols.isSelfDefaultedType(baseCallee);
-}
-
-b8 TypeChecker::isRvalueTemporaryExpr(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, const Span<const ScopedVarInfo> scope)const noexcept{
-    if(IsAlwaysRvalueExprKind(expr.kind))
-        return true;
-    const TypeRef* retType = inferExprTypeRef(ownerClass, method, expr, scope);
-    return m_symbols.resolveRefMode(retType) == ParamPassingMode::None && BorrowLifetimeAnalyzer(*this).isTemporaryOwnerExpr(ownerClass, method, expr, scope);
-}
-
-const MethodDecl* TypeChecker::resolveCustomOperator(
-    const ClassDecl* ownerClass,
-    const MethodDecl* method,
-    const TypeRef* lhsTypeRef,
-    const MStringView lhsBaseType,
-    const MStringView opSym,
-    const usize arity,
-    const b8 recvIsConst,
-    const ClassDecl** outDeclaringClass
-)const noexcept{
-    if(outDeclaringClass)
-        *outDeclaringClass = nullptr;
-    if(opSym.empty())
-        return nullptr;
-    if(const ClassDecl* cls = m_symbols.findClass(lhsBaseType)){
-        if(outDeclaringClass)
-            *outDeclaringClass = cls;
-        return m_symbols.findClassOperator(*cls, opSym, &arity, recvIsConst, !m_symbols.canAccessPrivateMembers(*cls, ownerClass));
-    }
-    if(lhsTypeRef && m_symbols.findInterface(lhsBaseType))
-        return m_symbols.findInterfaceMethod(*lhsTypeRef, opSym, &arity);
-    if(const TemplateParamDecl* tp = FindTemplateParam(ownerClass, method, lhsBaseType)){
-        for(const TypeRef* boundRef : tp->interfaceBounds){
-            if(!boundRef)
-                continue;
-            if(const MethodDecl* boundOp = m_symbols.findInterfaceMethod(*boundRef, opSym, &arity))
-                return boundOp;
-        }
-    }
-    return nullptr;
-}
-
-MStringView TypeChecker::resolveScopeAccessEnumTypeName(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, const Span<const ScopedVarInfo> scope, const ClassDecl** outAccessedClass, const FieldDecl** outAccessedField)const noexcept{
-    if(outAccessedClass)
-        *outAccessedClass = nullptr;
-    if(outAccessedField)
-        *outAccessedField = nullptr;
-    if(expr.scopeChain.empty())
-        return {};
-
-    const MStringView rootName = expr.scopeChain[0];
-    if(KeywordSemantics::IsThisKeyword(expr.text)){
-        if(ownerClass){
-            if(const FieldDecl* field = SymbolTable::FindClassField(*ownerClass, rootName); field && field->type){
-                const MStringView fieldTypeName = m_symbols.resolveBaseTypeName(field->type->name);
-                if(m_symbols.isEnumType(fieldTypeName))
-                    return fieldTypeName;
-            }
-        }
-        return {};
-    }
-    if(expr.lhs){
-        const TypeRef* lhsTypeRef = nullptr;
-        const MStringView lhsBase = inferExprBaseType(ownerClass, method, *expr.lhs, scope, &lhsTypeRef);
-        if(const ClassDecl* targetCls = m_symbols.findClass(lhsBase)){
-            if(const FieldDecl* field = SymbolTable::FindClassField(*targetCls, rootName); field && field->type){
-                if(outAccessedClass)
-                    *outAccessedClass = targetCls;
-                if(outAccessedField)
-                    *outAccessedField = field;
-                const TypeRef* ft = m_symbols.substituteTypeParams(field->type, targetCls->templateParams, lhsTypeRef);
-                const MStringView fieldTypeName = ft ? m_symbols.resolveBaseTypeName(ft->name) : MStringView{};
-                if(!fieldTypeName.empty() && m_symbols.isEnumType(fieldTypeName))
-                    return fieldTypeName;
-            }
-        }
-        else if(!m_symbols.hasTypeSymbol(lhsBase)){
-            if(const BuiltinFieldInfo* bf = FindBuiltinField(lhsBase, rootName)){
-                const MStringView bfTypeName = m_symbols.resolveBaseTypeName(bf->fieldTypeName);
-                if(!bfTypeName.empty() && m_symbols.isEnumType(bfTypeName))
-                    return bfTypeName;
-            }
-        }
-        return {};
-    }
-    if(const ScopedVarInfo* local = FindScopedVar(scope, rootName)){
-        const MStringView localTypeName = resolveScopedVarBaseType(*local);
-        if(!localTypeName.empty() && m_symbols.isEnumType(localTypeName))
-            return localTypeName;
-        return {};
-    }
-    if(const Stmt* gc = m_symbols.findGlobalConstant(rootName); gc && gc->varType){
-        const MStringView gcTypeName = m_symbols.resolveBaseTypeName(gc->varType->name);
-        if(!gcTypeName.empty() && m_symbols.isEnumType(gcTypeName))
-            return gcTypeName;
-        return {};
-    }
-    if(expr.scopeChain.size() >= 3u && !expr.lhs && !KeywordSemantics::IsThisKeyword(expr.text)){
-        const usize n = expr.scopeChain.size();
-        const MStringView qual = SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), n - 3u), expr.hasLeadingScope, m_arena);
-        if(const EnumDecl* variantEnum = m_symbols.findGpuVariantEnumQualified(qual, expr.scopeChain[n - 3u], expr.scopeChain[n - 2u]))
-            return variantEnum->name;
-    }
-    const MStringView resolvedRoot = m_symbols.resolveBaseTypeName(rootName);
-    if(!resolvedRoot.empty() && m_symbols.isEnumType(resolvedRoot))
-        return resolvedRoot;
-    return {};
-}
-
-namespace __hidden_adhd_type_checker{
-
-[[nodiscard]] const Expr* SubstituteAttrExpr(
-    const Expr* const srcExpr,
-    const Span<const TemplateParamDecl> subParams,
-    const Span<const TypeArg> subArgs,
-    MetaArena& arena
-){
-    if(!srcExpr)
-        return nullptr;
-    if(subParams.empty() || subArgs.empty())
-        return srcExpr;
-
-    const auto subTypeFn = [&](const TypeRef* const t) -> TypeRef*{
-        return CloneTypeRef(arena, t);
-    };
-    const auto subConstFn = [&](const MStringView ident, Span<const MStringView>) -> Expr*{
-        for(usize pi = 0u; pi < subParams.size() && pi < subArgs.size(); ++pi){
-            if(subParams[pi].name == ident && subParams[pi].constValueType && subArgs[pi].constantExpr)
-                return CloneExprAst(arena, *subArgs[pi].constantExpr);
-        }
-        return nullptr;
-    };
-    MVector<MStringView> emptyShadow(arena);
-    return CloneExprAstWithSubstitution(arena, *srcExpr, subTypeFn, subConstFn, emptyShadow);
-}
-
-[[nodiscard]] b8 CheckAttrExprTemplateParamDependency(
-    const Expr* const expr,
-    const ClassDecl* const enclosingClass,
-    const MethodDecl* const enclosingMethod,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    MVector<ParseError>& errors,
-    const SourceSpan span,
-    const MStringView expectedKind,
-    b8& outIsDependent
-){
-    if(!expr)
-        return true;
-    const auto walk = [&](const auto& self, const Expr* const e) -> b8{
-        if(!e)
+b8 TypeChecker::HasNonImportedInstantiation(const TranslationUnit& unit, const ClassDecl& owner)noexcept{
+    for(const ClassTemplateInstantiation* inst : unit.templateInstantiations){
+        if(inst && !inst->isImported && inst->templateDecl == &owner)
             return true;
-        if(e->kind == ExprKind::Identifier){
-            const TemplateParamDecl* tp = nullptr;
-            if(enclosingMethod){
-                for(const TemplateParamDecl& mtp : enclosingMethod->templateParams){
-                    if(mtp.name == e->text){
-                        tp = &mtp;
-                        break;
-                    }
-                }
-            }
-            if(!tp && enclosingClass){
-                for(const TemplateParamDecl& ctp : enclosingClass->templateParams){
-                    if(ctp.name == e->text){
-                        tp = &ctp;
-                        break;
-                    }
-                }
-            }
-            if(tp){
-                if(!tp->constValueType){
-                    ReportAdhdDiagnostic(arena, errors, span, "named constant in shader stage or pipeline attribute must refer to a 'const' template parameter, not a template type parameter");
-                    return false;
-                }
-                const TypeRef* unw = symbols.unwrapTypeAlias(tp->constValueType);
-                const MStringView baseType = symbols.resolveBaseTypeName(unw ? unw->name : tp->constValueType->name);
-                if(expectedKind == "int" && !BuiltinTypeSemantics::IsIntegerScalarType(baseType)){
-                    ReportAdhdDiagnostic(arena, errors, span, "named attribute constant must refer to a 'const' integer scalar");
-                    return false;
-                }
-                if(expectedKind == "bool" && baseType != "b8"){
-                    ReportAdhdDiagnostic(arena, errors, span, "named attribute constant must refer to a 'const b8'");
-                    return false;
-                }
-                if(expectedKind == "float" && !BuiltinTypeSemantics::IsFloatScalarType(baseType) && !BuiltinTypeSemantics::IsIntegerScalarType(baseType)){
-                    ReportAdhdDiagnostic(arena, errors, span, "named attribute constant must refer to a numeric 'const' scalar");
-                    return false;
-                }
-                outIsDependent = true;
-                return true;
-            }
-        }
-        if(!self(self, e->lhs) || !self(self, e->rhs))
-            return false;
-        for(const Expr* arg : e->arguments){
-            if(!self(self, arg))
-                return false;
-        }
-        for(const TypeArg& ta : e->callTemplateArgs){
-            if(!self(self, ta.constantExpr))
-                return false;
-        }
-        return true;
-    };
-    return walk(walk, expr);
+    }
+    return false;
 }
 
-} // namespace __hidden_adhd_type_checker
+b8 TypeChecker::checkClassFieldInitializers(ClassDecl& owner, MVector<ParseError>& errors){
+    b8 ok = true;
+    MethodDecl fieldCtx(m_arena);
+    for(FieldDecl* f : owner.fields){
+        if(!f)
+            continue;
+        if(f->defaultExpr && !checkExpr(&owner, {}, false, fieldCtx, *f->defaultExpr, errors))
+            ok = false;
+        for(Expr* arg : f->ctorArgs){
+            if(arg && !checkExpr(&owner, {}, false, fieldCtx, *arg, errors))
+                ok = false;
+        }
+    }
+    return ok;
+}
 
+b8 TypeChecker::instantiateGpuForCalls(TranslationUnit& unit, MVector<ParseError>& errors){
+    b8 ok = true;
+    HashSet<const MethodDecl*, MetaArena> checkedImports(m_arena);
+    for(usize ci = 0u; ci < m_gpuForCalls.size(); ++ci){
+        const GpuForCall call = m_gpuForCalls[ci];
+        if(call.target->isImported && call.target->hasBody && !call.target->isGpuKernel && checkedImports.insert(call.target).second){
+            if(!checkMethodBody(call.owner, *call.target, errors))
+                ok = false;
+        }
+    }
+
+    const auto collectArgs = [&](const GpuForCall& call, MVector<TypeArg>& args){
+        if(call.owner && !call.owner->templateParams.empty()){
+            const TypeRef* receiver = m_symbols.unwrapTypeAlias(call.receiver);
+            if(receiver){
+                for(const TypeArg& arg : receiver->templateArgs)
+                    args.push_back(arg);
+            }
+            else if(call.callerOwner == call.owner){
+                for(const TemplateParamDecl& param : call.owner->templateParams){
+                    TypeArg arg;
+                    if(param.constValueType){
+                        arg.constantExpr = AllocateAstNode<Expr>(m_arena);
+                        arg.constantExpr->kind = ExprKind::Identifier;
+                        arg.constantExpr->text = param.name;
+                    }
+                    else{
+                        arg.type = AllocateAstNode<TypeRef>(m_arena);
+                        arg.type->name = param.name;
+                    }
+                    args.push_back(arg);
+                }
+            }
+        }
+        for(const TypeArg& arg : EffectiveCallTemplateArgs(*call.call))
+            args.push_back(arg);
+    };
+    MVector<const MethodDecl*> path(m_arena);
+    for(MethodDecl* kernel : m_synthesizedGpuKernels){
+        if(!kernel->gpuForOwner || kernel->templateParams.empty())
+            continue;
+        const auto specialize = [&](const auto& self, const GpuForCall& call, const Span<const TypeArg> args) -> void{
+            if(args.size() != kernel->templateParams.size()){
+                reportError(errors, call.call->span, "cannot deduce all template arguments for 'gpu_for'");
+                ok = false;
+                return;
+            }
+            if(!call.caller){
+                if(!findOrSynthesizeGpuTemplateInstantiation(kernel, nullptr, args, call.call->span, errors))
+                    ok = false;
+                return;
+            }
+            for(const MethodDecl* prev : path){
+                if(prev == call.caller)
+                    return;
+            }
+            path.push_back(call.caller);
+            MVector<TemplateParamDecl> outer(m_arena);
+            if(call.callerOwner)
+                outer = call.callerOwner->templateParams;
+            for(const TemplateParamDecl& p : call.caller->templateParams)
+                outer.push_back(p);
+            for(const GpuForCall& parent : m_gpuForCalls){
+                if(parent.target != call.caller)
+                    continue;
+                MVector<TypeArg> bindings(m_arena);
+                collectArgs(parent, bindings);
+                if(bindings.size() != outer.size()){
+                    reportError(errors, parent.call->span, "cannot deduce enclosing template arguments for 'gpu_for'");
+                    ok = false;
+                    continue;
+                }
+                MVector<TypeArg> concrete(m_arena);
+                for(TypeArg arg : args){
+                    if(arg.type)
+                        arg.type = CloneTypeRef(m_arena, m_symbols.substituteTypeParams(*arg.type, outer, bindings));
+                    if(arg.constantExpr && arg.constantExpr->kind == ExprKind::Identifier){
+                        for(usize i = 0u; i < outer.size(); ++i){
+                            if(outer[i].name == arg.constantExpr->text && bindings[i].constantExpr){
+                                arg.constantExpr = bindings[i].constantExpr;
+                                break;
+                            }
+                        }
+                    }
+                    concrete.push_back(arg);
+                }
+                self(self, parent, concrete);
+            }
+            path.pop_back();
+        };
+        for(const GpuForCall& call : m_gpuForCalls){
+            if(kernel->gpuForOwner != call.target)
+                continue;
+            MVector<TypeArg> args(m_arena);
+            collectArgs(call, args);
+            specialize(specialize, call, args);
+        }
+    }
+    return checkPendingGpuTemplateInstantiationBodies(unit, errors) && ok;
+}
 
 b8 TypeChecker::evaluateAttrIntExpr(
     const Expr* const attrExpr,
@@ -2337,8 +2403,8 @@ b8 TypeChecker::canonicalizeGpuTemplateArgs(
     for(usize i = 0u; i < args.size(); ++i){
         TypeArg& ta = args[i];
         const TypeRef* expectedConstType = (i < tmplParams.size()) ? tmplParams[i].constValueType : nullptr;
-        if(expectedConstType && ta.type)
-            (void)NormalizeConstantTemplateArg(ta, m_arena, nullptr, nullptr, m_symbols);
+        if(expectedConstType && ta.type && !NormalizeConstantTemplateArg(ta, m_arena, nullptr, nullptr, m_symbols))
+            return false;
         if(ta.type)
             ta.type = canonicalizeType(canonicalizeType, ta.type, 0u);
         else if(ta.constantExpr)
@@ -2900,151 +2966,6 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
     return ok;
 }
 
-const GpuTemplateInstantiation* TypeChecker::findOrSynthesizeGpuTemplateInstantiation(
-    MethodDecl* const kernel,
-    ClassDecl* const pipeline,
-    const Span<const TypeArg> args,
-    const SourceSpan span,
-    MVector<ParseError>& errors
-){
-    if(!kernel && !pipeline)
-        return nullptr;
-    const Span<const TemplateParamDecl> tmplParams = kernel
-        ? Span<const TemplateParamDecl>(kernel->templateParams.data(), kernel->templateParams.size())
-        : Span<const TemplateParamDecl>(pipeline->templateParams.data(), pipeline->templateParams.size());
-    const MStringView targetName = kernel ? kernel->name : pipeline->name;
-
-    MVector<TypeArg> canonArgs(m_arena);
-    canonArgs.reserve(args.size());
-    for(const TypeArg& ta : args){
-        TypeArg copy;
-        copy.type = ta.type ? CloneTypeRef(m_arena, ta.type) : nullptr;
-        copy.constantExpr = ta.constantExpr ? CloneExprAst(m_arena, *ta.constantExpr) : nullptr;
-        canonArgs.push_back(copy);
-    }
-    if(!canonicalizeGpuTemplateArgs(canonArgs, tmplParams, span, errors))
-        return nullptr;
-
-    const MStringView targetQual = kernel
-        ? (kernel->isImported ? kernel->cppNamespace : m_symbols.translationUnit().cppNamespace)
-        : (pipeline->isImported ? pipeline->cppNamespace : m_symbols.translationUnit().cppNamespace);
-    const Span<const TypeArg> canonView(canonArgs.data(), canonArgs.size());
-    if(const GpuTemplateInstantiation* const existing = m_symbols.findGpuTemplateInstantiationQualified(targetQual, targetName, canonView)){
-        if((kernel && existing->concreteKernel) || (pipeline && existing->concretePipeline))
-            return existing;
-    }
-    if(!m_activeUnit)
-        return nullptr;
-
-    MString canonicalSig(m_arena);
-    MStringView canonErr;
-    if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(canonView, m_arena, canonicalSig, canonErr, &m_symbols)){
-        reportError(errors, span, canonErr.empty() ? MStringView("non-canonical argument for implicit GPU template instantiation") : canonErr);
-        return nullptr;
-    }
-
-    GpuTemplateInstantiation* const inst = AllocateAstNode<GpuTemplateInstantiation>(m_arena);
-    inst->targetQualifier = targetQual;
-    inst->targetName = targetName;
-    inst->templateArgs = Move(canonArgs);
-    inst->span = span;
-    inst->isImported = false;
-    inst->canonicalArgSig = InternArenaString(m_arena, MStringView(canonicalSig.data(), canonicalSig.size()));
-    const MString mangledSuffix = ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(inst->canonicalArgSig, m_arena);
-    inst->mangledSuffix = InternArenaString(m_arena, MStringView(mangledSuffix.data(), mangledSuffix.size()));
-    const MString mangledEntryBase = ShaderMetadataExtractor::FormatGpuTemplateEntryBase(inst->targetName, inst->mangledSuffix, m_arena);
-    inst->mangledEntryBase = InternArenaString(m_arena, MStringView(mangledEntryBase.data(), mangledEntryBase.size()));
-
-    m_activeUnit->gpuTemplateInstantiations.push_back(inst);
-
-    const b8 prevRecordHeaders = m_recordGlobalHeaders;
-    m_recordGlobalHeaders = true;
-    const b8 concretized = concretizeGpuTemplateInstantiation(*m_activeUnit, *inst, kernel, pipeline, &m_localResolvedGpuVirtualNames, errors);
-    m_recordGlobalHeaders = prevRecordHeaders;
-    if(!concretized){
-        m_activeUnit->gpuTemplateInstantiations.pop_back();
-        return nullptr;
-    }
-    return inst;
-}
-
-b8 TypeChecker::checkPendingGpuTemplateInstantiationBodies(TranslationUnit& unit, MVector<ParseError>& errors){
-    b8 ok = true;
-    b8 progress = true;
-    while(progress){
-        progress = false;
-        const usize count = unit.gpuTemplateInstantiations.size();
-        for(usize i = 0u; i < count; ++i){
-            GpuTemplateInstantiation* const inst = unit.gpuTemplateInstantiations[i];
-            if(!inst || !m_checkedGpuInstantiations.insert(inst).second)
-                continue;
-            progress = true;
-            const b8 prevRecordHeaders = m_recordGlobalHeaders;
-            m_recordGlobalHeaders = !inst->isImported;
-            if(inst->concreteKernel){
-                if(!checkCallableSignature(nullptr, *inst->concreteKernel, errors))
-                    ok = false;
-                if(!inst->isImported && inst->concreteKernel->hasGpuCpuThreshold){
-                    if(inst->concreteKernel->gpuCpuThresholdExpr){
-                        i64 evalVal = 0;
-                        if(!TryEvaluateExprConstant(inst->concreteKernel->gpuCpuThresholdExpr, m_symbols, 0u, nullptr, evalVal) || evalVal < 0){
-                            reportError(errors, inst->span, "'[cpu_threshold(...)]' on GPU kernel instantiation must evaluate to a non-negative integer constant");
-                            ok = false;
-                        }
-                    }
-                    m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
-                        inst->span,
-                        inst->concreteKernel,
-                        nullptr,
-                        inst->templateKernel ? Span<const TemplateParamDecl>(inst->templateKernel->templateParams.data(), inst->templateKernel->templateParams.size()) : Span<const TemplateParamDecl>{},
-                        [&](){ MVector<TypeArg> c(m_arena); for(const TypeArg& ta : inst->templateArgs) c.push_back(ta); return c; }(),
-                        "'[cpu_threshold(...)]' on GPU kernel instantiation uses shader-only intrinsics or unsupported resource types and cannot execute on CPU"
-                    });
-                }
-                if(inst->concreteKernel->hasBody){
-                    if(!m_parallelValidator.validateMethod(*inst->concreteKernel, errors))
-                        ok = false;
-                    if(!checkMethodBody(nullptr, *inst->concreteKernel, errors))
-                        ok = false;
-                }
-            }
-            if(inst->concretePipeline){
-                if(!inst->isImported && inst->concretePipeline->hasGpuCpuThreshold){
-                    if(inst->concretePipeline->gpuCpuThresholdExpr){
-                        i64 evalVal = 0;
-                        if(!TryEvaluateExprConstant(inst->concretePipeline->gpuCpuThresholdExpr, m_symbols, 0u, nullptr, evalVal) || evalVal < 0){
-                            reportError(errors, inst->span, "'[cpu_threshold(...)]' on GPU pipeline instantiation must evaluate to a non-negative integer constant");
-                            ok = false;
-                        }
-                    }
-                    m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
-                        inst->span,
-                        nullptr,
-                        inst->concretePipeline,
-                        inst->templatePipeline ? Span<const TemplateParamDecl>(inst->templatePipeline->templateParams.data(), inst->templatePipeline->templateParams.size()) : Span<const TemplateParamDecl>{},
-                        [&](){ MVector<TypeArg> c(m_arena); for(const TypeArg& ta : inst->templateArgs) c.push_back(ta); return c; }(),
-                        "'[cpu_threshold(...)]' on GPU pipeline instantiation compute stage uses shader-only intrinsics or unsupported resource types and cannot execute on CPU"
-                    });
-                }
-                for(MethodDecl* cm : inst->concretePipeline->methods){
-                    if(!cm)
-                        continue;
-                    if(!checkCallableSignature(inst->concretePipeline, *cm, errors))
-                        ok = false;
-                    if(cm->hasBody){
-                        if(!m_parallelValidator.validateMethod(*cm, errors))
-                            ok = false;
-                        if(!checkMethodBody(inst->concretePipeline, *cm, errors))
-                            ok = false;
-                    }
-                }
-            }
-            m_recordGlobalHeaders = prevRecordHeaders;
-        }
-    }
-    return ok;
-}
-
 b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<ParseError>& errors){
     b8 ok = true;
 
@@ -3164,6 +3085,83 @@ b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<Pa
     }
 
     m_recordGlobalHeaders = false;
+    return ok;
+}
+
+b8 TypeChecker::checkPendingGpuTemplateInstantiationBodies(TranslationUnit& unit, MVector<ParseError>& errors){
+    b8 ok = true;
+    b8 progress = true;
+    while(progress){
+        progress = false;
+        const usize count = unit.gpuTemplateInstantiations.size();
+        for(usize i = 0u; i < count; ++i){
+            GpuTemplateInstantiation* const inst = unit.gpuTemplateInstantiations[i];
+            if(!inst || !m_checkedGpuInstantiations.insert(inst).second)
+                continue;
+            progress = true;
+            const b8 prevRecordHeaders = m_recordGlobalHeaders;
+            m_recordGlobalHeaders = !inst->isImported;
+            if(inst->concreteKernel){
+                if(!checkCallableSignature(nullptr, *inst->concreteKernel, errors))
+                    ok = false;
+                if(!inst->isImported && inst->concreteKernel->hasGpuCpuThreshold){
+                    if(inst->concreteKernel->gpuCpuThresholdExpr){
+                        i64 evalVal = 0;
+                        if(!TryEvaluateExprConstant(inst->concreteKernel->gpuCpuThresholdExpr, m_symbols, 0u, nullptr, evalVal) || evalVal < 0){
+                            reportError(errors, inst->span, "'[cpu_threshold(...)]' on GPU kernel instantiation must evaluate to a non-negative integer constant");
+                            ok = false;
+                        }
+                    }
+                    m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
+                        inst->span,
+                        inst->concreteKernel,
+                        nullptr,
+                        inst->templateKernel ? Span<const TemplateParamDecl>(inst->templateKernel->templateParams.data(), inst->templateKernel->templateParams.size()) : Span<const TemplateParamDecl>{},
+                        [&](){ MVector<TypeArg> c(m_arena); for(const TypeArg& ta : inst->templateArgs) c.push_back(ta); return c; }(),
+                        "'[cpu_threshold(...)]' on GPU kernel instantiation uses shader-only intrinsics or unsupported resource types and cannot execute on CPU"
+                    });
+                }
+                if(inst->concreteKernel->hasBody){
+                    if(!m_parallelValidator.validateMethod(*inst->concreteKernel, errors))
+                        ok = false;
+                    if(!checkMethodBody(nullptr, *inst->concreteKernel, errors))
+                        ok = false;
+                }
+            }
+            if(inst->concretePipeline){
+                if(!inst->isImported && inst->concretePipeline->hasGpuCpuThreshold){
+                    if(inst->concretePipeline->gpuCpuThresholdExpr){
+                        i64 evalVal = 0;
+                        if(!TryEvaluateExprConstant(inst->concretePipeline->gpuCpuThresholdExpr, m_symbols, 0u, nullptr, evalVal) || evalVal < 0){
+                            reportError(errors, inst->span, "'[cpu_threshold(...)]' on GPU pipeline instantiation must evaluate to a non-negative integer constant");
+                            ok = false;
+                        }
+                    }
+                    m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
+                        inst->span,
+                        nullptr,
+                        inst->concretePipeline,
+                        inst->templatePipeline ? Span<const TemplateParamDecl>(inst->templatePipeline->templateParams.data(), inst->templatePipeline->templateParams.size()) : Span<const TemplateParamDecl>{},
+                        [&](){ MVector<TypeArg> c(m_arena); for(const TypeArg& ta : inst->templateArgs) c.push_back(ta); return c; }(),
+                        "'[cpu_threshold(...)]' on GPU pipeline instantiation compute stage uses shader-only intrinsics or unsupported resource types and cannot execute on CPU"
+                    });
+                }
+                for(MethodDecl* cm : inst->concretePipeline->methods){
+                    if(!cm)
+                        continue;
+                    if(!checkCallableSignature(inst->concretePipeline, *cm, errors))
+                        ok = false;
+                    if(cm->hasBody){
+                        if(!m_parallelValidator.validateMethod(*cm, errors))
+                            ok = false;
+                        if(!checkMethodBody(inst->concretePipeline, *cm, errors))
+                            ok = false;
+                    }
+                }
+            }
+            m_recordGlobalHeaders = prevRecordHeaders;
+        }
+    }
     return ok;
 }
 

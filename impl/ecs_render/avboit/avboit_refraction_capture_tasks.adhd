@@ -318,8 +318,7 @@ Expected<GpuTaskId> DeclareRefractionCaptureCaps(
                 targetsRef.avboit.refractionFramebuffer.valid(), targetsRef.bindless.slotsBufferDescriptor.valid(), receiverIndices.empty()))
                 return false;
             return csgSystemRef.renderRefractionIntervalCaps(cmdContext.commandList(), targetsRef, csgResourcesCopy, workRect, receiverIndices);
-        }
-    );
+        });
 }
 
 Expected<GpuTaskId> DeclareAvboitRefractionCapture(
@@ -519,8 +518,7 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
                         conservativeGeometryScissor,
                         cmdCtx.commandList()
                     );
-                }
-            );
+                });
         }
         else{
             GpuGraphGraphicsPass graphicsDrawPass(graph, desc, materialSystem.graphics(), materialSystem.graphicsPipelineCache());
@@ -540,8 +538,7 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
                         conservativeGeometryScissor,
                         cmdCtx.commandList()
                     );
-                }
-            );
+                });
         }
         if(!drawTask.has_value()){
             dependency = GpuTaskId();

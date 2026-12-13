@@ -78,8 +78,6 @@ class UiNumericEditBuilderPlainHost : IEditBoxHost{
 }
 
 class UiNumericEditBuilderTests : NumericFixture{
-
-
     public void usePlainHost(mut UiNumericEditBuilderPlainHost host){
         this.m_builder.setEditHost(host);
     }
@@ -130,8 +128,6 @@ class UiNumericEditLoanMutationSource : ComboSource{
 }
 
 class UiNumericEditLoanTests : NumericFixture{
-
-
     public void armPublishInteger(){
         this.m_host.onPublishInteger = Optional<mut IntegerEditModel>(this.m_integer);
     }
@@ -180,8 +176,6 @@ class UiNumericSelectionEpochSource : ComboSource{
 }
 
 class UiPaintGlyphTests : PaintTextFixture{
-
-
     public b8 prepareSingleGlyphPage(in SharedGlyphPage page){ return this.m_builder.prepareGlyphPages(Array<SharedGlyphPage, 1u>(page)); }
 }
 

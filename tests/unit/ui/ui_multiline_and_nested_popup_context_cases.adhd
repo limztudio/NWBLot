@@ -58,8 +58,6 @@ class UiMultilineTextBytes<const usize Count>{
 }
 
 class UiMultilineViewTests : MultilineViewFixture{
-
-
     public Expected<TextLayout, TextLayoutStatus> buildLayout(in StringView text){
         ShapeRequest request;
         request.text = text;
@@ -102,8 +100,6 @@ class UiNestedPopupContextPopupDeclaration{
 }
 
 class UiNestedPopupContextTests : ContextTestFixture{
-
-
     public b8 begin(in u64 generation){
         return this.m_context.beginFrame(generation) && this.m_context.beginRoot(WidgetRoot(1401u, 1u));
     }

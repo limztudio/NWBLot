@@ -596,7 +596,11 @@ void SlangStmtEmitter::emitDiagnosticStmt(MString& out, const Stmt& stmt, const 
     out.append(": ");
     if(fmtExpr){
         usize unusedCount = 0u;
-        (void)SlangTypeEmitter::FormatPrintfMessage(fmtExpr->text, Span<const SlangPrintfValueInfo>(valueInfos.data(), valueInfos.size()), &out, unusedCount);
+        const usize savedLen = out.size();
+        if(!SlangTypeEmitter::FormatPrintfMessage(fmtExpr->text, Span<const SlangPrintfValueInfo>(valueInfos.data(), valueInfos.size()), &out, unusedCount)){
+            out.resize(savedLen);
+            out.append("assertion failed");
+        }
     }
     else{
         out.append("assertion failed");

@@ -770,8 +770,7 @@ void PhysicsWorld::overlapShapeCollectImpl(
                 if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
                     return true;
                 return this.evalOverlapShapeCollectCandidate(shapeIdx, queryViewRef, queryPos, queryRot, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, qSphereRef, qCapRef, collectorRef, queryKind, queryHullAttempted, queryHull, stopped);
-            }
-        );
+            });
         if(stopped)
             return;
     }
@@ -783,8 +782,7 @@ void PhysicsWorld::overlapShapeCollectImpl(
         reqNodeFlags,
         lambda[in this, in queryViewRef, in queryPos, in queryRot, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, in qSphereRef, in qCapRef, in collectorRef, mut queryKind, mut queryHullAttempted, mut queryHull, mut stopped](in u32 shapeIdx) -> b8{
             return this.evalOverlapShapeCollectCandidate(shapeIdx, queryViewRef, queryPos, queryRot, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, qSphereRef, qCapRef, collectorRef, queryKind, queryHullAttempted, queryHull, stopped);
-        }
-    );
+        });
 }
 
 void PhysicsWorld::overlapShapeCollectByIdImpl(

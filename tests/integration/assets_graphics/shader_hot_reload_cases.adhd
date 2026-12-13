@@ -62,7 +62,6 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
     OverrideAssetBinarySource overrides(testArena.arena, fallback);
     Vector<Name> reloadedIds;
 
-    // 1. No changes initially.
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 0u);
     EXPECT_TRUE(reloadedIds.empty());
     EXPECT_EQ(overrides.overrideCount(), 0u);
@@ -76,7 +75,6 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
     TestValueSlot<AssetByteBuffer> readSlot;
     mut AssetByteBuffer assetBinary = readSlot.constructIn(testArena);
 
-    // 2. Edit included helper (different content and byte length): triggers 1 reload with -g1 source filename debug info.
     ASSERT_TRUE(WriteGraphicsFixtureText(helperPath, s_HotReloadHelperModified));
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
     ASSERT_EQ(reloadedIds.size(), 1u);
@@ -103,7 +101,6 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
         validBytesV1.push_back(b);
     EXPECT_EQ(logger.errorCount(), 0u);
 
-    // 3. Syntax error: poll returns 0, prior valid override bytes preserved, and immediate re-poll does not spin.
     ASSERT_TRUE(WriteGraphicsFixtureText(computePath, s_HotReloadComputeSyntaxError));
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 0u);
     EXPECT_TRUE(reloadedIds.empty());
@@ -120,7 +117,6 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
     EXPECT_TRUE(reloadedIds.empty());
     EXPECT_EQ(logger.errorCount(), errorsAfterSyntaxError);
 
-    // 4. Fix shader with updated valid code: poll returns 1 reload and produces distinct valid SPIR-V.
     ASSERT_TRUE(WriteGraphicsFixtureText(computePath, s_HotReloadComputeFixed));
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
     ASSERT_EQ(reloadedIds.size(), 1u);
@@ -186,14 +182,12 @@ void VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits(){
     OverrideAssetBinarySource overrides(testArena.arena, fallback);
     Vector<Name> reloadedIds;
 
-    // 1. CPU-only edit on a co-located file produces 0 hot-reload builds/overrides.
     ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, colocatedCpuEdit));
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 0u);
     EXPECT_TRUE(reloadedIds.empty());
     EXPECT_EQ(overrides.overrideCount(), 0u);
     EXPECT_EQ(logger.errorCount(), 0u);
 
-    // 2. GPU edit in the same file triggers 1 hot-reload build/override.
     ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, colocatedGpuEdit));
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
     ASSERT_EQ(reloadedIds.size(), 1u);
@@ -201,7 +195,6 @@ void VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits(){
     EXPECT_EQ(overrides.overrideCount(), 1u);
     EXPECT_EQ(logger.errorCount(), 0u);
 
-    // 3. Lowered-Slang L2 cook cache returns identical SPIR-V across CPU-only edits.
     ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, colocatedV1));
     ShaderCompilerRequest req;
     req.shaderName = "assets/shaders/colocated_cpu_gpu/ColocatedProbePipeline_compute";
@@ -391,13 +384,11 @@ void VerifyAssetsGraphics_ShaderHotReloaderPrunesCpuOnlyIncludedHeaders(){
     OverrideAssetBinarySource overrides(testArena.arena, fallback);
     Vector<Name> reloadedIds;
 
-    // 1. Editing CPU-only included header produces 0 hot-reload builds/overrides.
     ASSERT_TRUE(WriteGraphicsFixtureText(cpuHelperPath, cpuHelperV2));
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 0u);
     EXPECT_TRUE(reloadedIds.empty());
     EXPECT_EQ(overrides.overrideCount(), 0u);
 
-    // 2. Editing GPU-reachable included header triggers 1 hot-reload build/override.
     ASSERT_TRUE(WriteGraphicsFixtureText(gpuHelperPath, gpuHelperV2));
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
     ASSERT_EQ(reloadedIds.size(), 1u);
@@ -412,3 +403,4 @@ NWB_ADHD_GTEST(AssetsGraphics, ShaderHotReloaderPrunesCpuOnlyIncludedHeaders, Ve
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

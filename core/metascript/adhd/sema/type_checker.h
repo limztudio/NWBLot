@@ -226,7 +226,7 @@ private:
         MStringView& outErrorMsg
     )const;
     [[nodiscard]] b8 validateInterfaceDispatchTables(TranslationUnit& unit, MVector<ParseError>& errors);
-    [[nodiscard]] b8 checkMaterialHostIntrinsicCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::MaterialIntrinsicKind intrinsicKind, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkMaterialHostIntrinsicCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::MaterialIntrinsicKind::Enum intrinsicKind, MVector<ParseError>& errors);
     [[nodiscard]] b8 validateThreadgroupDimensions(
         const Array<Expr*, 3u>& dimExprs,
         SourceSpan span,

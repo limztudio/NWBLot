@@ -128,7 +128,7 @@ public:
 
     [[nodiscard]] b8 hit()const noexcept{ return m_hit; }
 
-    void* allocate(usize align, usize size)override{
+    virtual void* allocate(usize align, usize size)override{
         if(shouldFail()){
             if(m_throwOnFailure)
                 throw AllocationException{};
@@ -137,7 +137,7 @@ public:
         return m_backing.allocate(align, size);
     }
 
-    void* reallocate(void* memory, usize align, usize size)override{
+    virtual void* reallocate(void* memory, usize align, usize size)override{
         if(shouldFail()){
             if(m_throwOnFailure)
                 throw AllocationException{};

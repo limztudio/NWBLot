@@ -45,6 +45,12 @@ FOUNDATION_NOINLINE b8 RunDoubleComparison(Compare compare, const SIMDVectorDoub
     return compare(left, right);
 }
 
+template<typename Reduction>
+FOUNDATION_NOINLINE SIMDVectorDouble RunDoubleReduction(Reduction reduction, const u32 kind, const SIMDVectorDouble left, const SIMDVectorDouble right)noexcept{
+#pragma STDC FENV_ACCESS ON
+    return reduction(kind, left, right);
+}
+
 inline void ReadFrustumPlanes(const BoundingFrustum& frustum, Array<Float4, CollisionDetail::s_FrustumPlaneCount>& output)noexcept{
     SIMDVectorSingle planeNear{};
     SIMDVectorSingle planeFar{};
@@ -109,8 +115,7 @@ template<typename Handler>
 #if defined(FOUNDATION_HAS_NEON64)
     const uint64x2_t low = vshrq_n_u64(SIMDVectorDoubleDetail::GetLowBits(comparison), 63u);
     const uint64x2_t high = vshrq_n_u64(SIMDVectorDoubleDetail::GetHighBits(comparison), 63u);
-    return static_cast<u32>(vgetq_lane_u64(low, 0) | (vgetq_lane_u64(low, 1) << 1u)
-        | (vgetq_lane_u64(high, 0) << 2u) | (vgetq_lane_u64(high, 1) << 3u));
+    return static_cast<u32>(vgetq_lane_u64(low, 0) | (vgetq_lane_u64(low, 1) << 1u) | (vgetq_lane_u64(high, 0) << 2u) | (vgetq_lane_u64(high, 1) << 3u));
 #else
     return VectorDoubleMoveMask(comparison);
 #endif

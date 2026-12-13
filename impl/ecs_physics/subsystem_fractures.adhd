@@ -501,8 +501,7 @@ void WriteBackEcsFracturePoses(
                 else if(!allSleeping)
                     fracIt.value().wroteSleepingPose = false;
             }
-        }
-    );
+        });
 }
 
 

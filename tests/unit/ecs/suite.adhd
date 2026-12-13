@@ -80,8 +80,7 @@ class CountingSystem{
                 if(!entityId.valid() && position.x == i32.min)
                     return;
                 ++position.x;
-            }
-        );
+            });
         return Expected<void, CpuTaskAdmissionError>();
     }
 }
@@ -142,7 +141,7 @@ class RejectingRangeSystem{
     public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta){
         CpuTaskOptions options = CpuTaskOptions();
         options.target = cast<CpuTaskTarget>(cast<u8>(CpuTaskTarget::MainThread) + 1u);
-        return ParallelForCpuTaskForTest(world.taskScope(), 
+        return ParallelForCpuTaskForTest(world.taskScope(),
             cast<usize>(0u),
             cast<usize>(1u),
             1u,
@@ -235,7 +234,7 @@ void VerifyEcs_ParallelEachNestedInTaskBatchCompletes(){
     }
 
     TestAtomic<u32> visits(0u);
-    const b8 outerParallelOk = ParallelForCpuTaskForTest(world.taskScope(), 
+    const b8 outerParallelOk = ParallelForCpuTaskForTest(world.taskScope(),
         cast<usize>(0u),
         s_EcsTestNestedOuterCount,
         lambda[mut world, mut visits](in usize outerIndex) -> void{
@@ -251,8 +250,7 @@ void VerifyEcs_ParallelEachNestedInTaskBatchCompletes(){
                         if(!entityId.valid() && position.x == i32.min)
                             return;
                         visits.fetch_add(1u, MemoryOrder::relaxed);
-                    }
-                );
+                    });
             }
         }
     ).has_value();
@@ -327,16 +325,14 @@ void VerifyEcs_SystemDependentsProceedWithoutWaitingForUnrelatedWork(){
             while(!dependentCompleted.load(MemoryOrder::acquire) && DurationInMS<u64>(TimerNow(), begin) < s_EcsTestSystemCompletionTimeoutMS)
                 SleepMS(s_EcsTestPollIntervalMS);
             independentObservedCompletion.store(dependentCompleted.load(MemoryOrder::acquire), MemoryOrder::release);
-        }
-    );
+        });
     ScheduledSystem dependent(
         positionType,
         AccessMode::Read,
         lambda[mut value, mut dependentCompleted]() -> void{
             EXPECT_EQ(value, 5);
             dependentCompleted.store(true, MemoryOrder::release);
-        }
-    );
+        });
 
     SystemScheduler scheduler(testArena);
     RegisterScheduledSystem(scheduler, writer);
@@ -418,11 +414,9 @@ void VerifyEcs_DependentSystemObservesAllNestedQueryTasks(){
                         if(!entityId.valid() && position.x == i32.min)
                             return;
                         position.y = position.x + 1;
-                    }
-                );
+                    });
             }
-        }
-    );
+        });
     ScheduledSystem reader(
         positionType,
         AccessMode::Read,
@@ -433,10 +427,8 @@ void VerifyEcs_DependentSystemObservesAllNestedQueryTasks(){
                         return;
                     EXPECT_EQ(position.y, position.x + 1);
                     ++observed;
-                }
-            );
-        }
-    );
+                });
+        });
 
     SystemScheduler scheduler(testArena);
     RegisterScheduledSystem(scheduler, writer);
@@ -459,27 +451,24 @@ void VerifyEcs_SystemCompletionIncludesAsynchronousDescendants(){
         positionType,
         AccessMode::Write,
         lambda[mut world, mut value]() -> void{
-            const TaskSubmitResult cpuTaskAdmission = SubmitCpuTaskForTest(world.taskScope(), 
+            const TaskSubmitResult cpuTaskAdmission = SubmitCpuTaskForTest(world.taskScope(),
                 lambda[mut world, mut value]() -> void{
                     SleepMS(s_EcsTestEntityWaitIntervalMS);
-                    const TaskSubmitResult secondCpuTaskAdmission = SubmitCpuTaskForTest(world.taskScope(), 
+                    const TaskSubmitResult secondCpuTaskAdmission = SubmitCpuTaskForTest(world.taskScope(),
                         lambda[mut value]() -> void{ value.store(41, MemoryOrder::release); }
                     );
                     ASSERT_TRUE(secondCpuTaskAdmission.has_value());
                     EXPECT_TRUE(secondCpuTaskAdmission.value().valid());
-                }
-            );
+                });
             ASSERT_TRUE(cpuTaskAdmission.has_value());
             EXPECT_TRUE(cpuTaskAdmission.value().valid());
-        }
-    );
+        });
     ScheduledSystem reader(
         positionType,
         AccessMode::Read,
         lambda[mut value, mut observed]() -> void{
             observed = value.load(MemoryOrder::acquire);
-        }
-    );
+        });
 
     SystemScheduler scheduler(testArena);
     RegisterScheduledSystem(scheduler, writer);
@@ -498,7 +487,7 @@ void VerifyEcs_WorldClearDoesNotWaitForUnrelatedSchedulerTasks(){
     TestAtomic<b8> started(false);
     TestAtomic<b8> release(false);
     TestAtomic<b8> completed(false);
-    const TaskSubmitResult cpuTaskAdmission = SubmitCpuTaskForTest(unrelatedTasks, 
+    const TaskSubmitResult cpuTaskAdmission = SubmitCpuTaskForTest(unrelatedTasks,
         lambda[mut started, mut release, mut completed]() -> void{
             started.store(true, MemoryOrder::release);
             started.notify_all();
@@ -506,8 +495,7 @@ void VerifyEcs_WorldClearDoesNotWaitForUnrelatedSchedulerTasks(){
             while(!release.load(MemoryOrder::acquire) && DurationInMS<u64>(TimerNow(), begin) < s_EcsTestSystemCompletionTimeoutMS)
                 SleepMS(s_EcsTestPollIntervalMS);
             completed.store(true, MemoryOrder::release);
-        }
-    );
+        });
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     EXPECT_TRUE(cpuTaskAdmission.value().valid());
     started.wait(false, MemoryOrder::acquire);
@@ -584,15 +572,13 @@ void VerifyEcs_EmptyViewDoesNotAllocateComponentPools(){
             if(!entityId.valid() && position.x == i32.min)
                 return;
             ++singleViewCount;
-        }
-    );
+        });
     testWorld.world.view<PositionComponent, VelocityComponent>().each(
         lambda[mut multiViewCount](in EntityID entityId, mut PositionComponent position, mut VelocityComponent velocity) -> void{
             if(!entityId.valid() && position.x == i32.min && velocity.x == i32.min)
                 return;
             ++multiViewCount;
-        }
-    );
+        });
     const auto singleView = testWorld.world.view<PositionComponent>();
     const usize singleChunks = (singleView.candidateCount() + 63u) / 64u;
     parallel_for(usize chunkIndex = 0u; chunkIndex < singleChunks; ++chunkIndex){
@@ -605,8 +591,7 @@ void VerifyEcs_EmptyViewDoesNotAllocateComponentPools(){
                 if(!entityId.valid() && position.x == i32.min)
                     return;
                 ++singleViewCount;
-            }
-        );
+            });
     }
     const auto multiView = testWorld.world.view<PositionComponent, VelocityComponent>();
     const usize multiChunks = (multiView.candidateCount() + 63u) / 64u;
@@ -620,8 +605,7 @@ void VerifyEcs_EmptyViewDoesNotAllocateComponentPools(){
                 if(!entityId.valid() && position.x == i32.min && velocity.x == i32.min)
                     return;
                 ++multiViewCount;
-            }
-        );
+            });
     }
 
     EXPECT_EQ(singleViewCount, 0u);
@@ -765,8 +749,7 @@ void VerifyEcs_ComponentPoolsPreserveSparseTypeLookupAndWorldIsolation(){
             EXPECT_EQ(TestValueAddress(component), expectedFirstAddress);
             EXPECT_EQ(component.value, 17u);
             ++visits;
-        }
-    );
+        });
     EXPECT_EQ(visits, 1u);
 
     firstEntity.addComponent<PoolSlotComponent<31>>().value = 53u;
@@ -794,8 +777,7 @@ void VerifyEcs_DuplicateComponentAddIsStable(){
             if(!entityId.valid() && position.x == i32.min)
                 return;
             ++viewCount;
-        }
-    );
+        });
     EXPECT_EQ(viewCount, 1u);
 }
 

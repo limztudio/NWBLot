@@ -289,17 +289,6 @@ b8 StmtParser::rejectStatementAttributes(const Span<const ParsedAttribute> attri
     return false;
 }
 
-Stmt* StmtParser::parseSimpleKeywordStatement(const StmtKind::Enum kind, const SourceSpan span, const Span<const ParsedAttribute> attributes, const MStringView rejectAttrMsg, const MStringView missingSemiMsg){
-    if(!rejectStatementAttributes(attributes, span, rejectAttrMsg))
-        return nullptr;
-    if(!m_cursor.expect(TokenType::Semicolon, missingSemiMsg))
-        return nullptr;
-    Stmt* stmt = AllocateAstNode<Stmt>(m_cursor.arena());
-    stmt->kind = kind;
-    stmt->span = span;
-    return stmt;
-}
-
 Expr* StmtParser::expectParenthesizedExpr(const MStringView missingLeftParenMsg, const MStringView missingRightParenMsg){
     if(!m_cursor.expect(TokenType::LeftParen, missingLeftParenMsg))
         return nullptr;
@@ -314,6 +303,17 @@ Expr* StmtParser::expectParenthesizedExpr(const MStringView missingLeftParenMsg,
     return expr;
 }
 
+Stmt* StmtParser::parseSimpleKeywordStatement(const StmtKind::Enum kind, const SourceSpan span, const Span<const ParsedAttribute> attributes, const MStringView rejectAttrMsg, const MStringView missingSemiMsg){
+    if(!rejectStatementAttributes(attributes, span, rejectAttrMsg))
+        return nullptr;
+    if(!m_cursor.expect(TokenType::Semicolon, missingSemiMsg))
+        return nullptr;
+    Stmt* stmt = AllocateAstNode<Stmt>(m_cursor.arena());
+    stmt->kind = kind;
+    stmt->span = span;
+    return stmt;
+}
+
 b8 StmtParser::parseScopedBodyStatements(MVector<Stmt*>& outStatements){
     if(m_cursor.check(TokenType::LeftBrace))
         return parseBlockStatements(outStatements);
@@ -322,66 +322,6 @@ b8 StmtParser::parseScopedBodyStatements(MVector<Stmt*>& outStatements){
     if(!bodyStmt)
         return false;
     outStatements.push_back(bodyStmt);
-    return true;
-}
-
-b8 StmtParser::applyBranchHintAttributes(const Span<const ParsedAttribute> attributes, BranchHintKind::Enum& outHint){
-    outHint = BranchHintKind::None;
-    for(const ParsedAttribute& attr : attributes){
-        BranchHintKind::Enum kind = BranchHintKind::None;
-        if(attr.name == KeywordSemantics::s_Branch)
-            kind = BranchHintKind::Branch;
-        else if(attr.name == KeywordSemantics::s_Flatten)
-            kind = BranchHintKind::Flatten;
-        else{
-            m_cursor.error(attr.line, attr.column, "unsupported attribute on branch statement; expected 'branch' or 'flatten'");
-            return false;
-        }
-        if(!attr.arguments.empty()){
-            m_cursor.error(attr.line, attr.column, "'[branch]' and '[flatten]' do not accept arguments");
-            return false;
-        }
-        if(outHint != BranchHintKind::None){
-            m_cursor.error(attr.line, attr.column, "'[branch]' and '[flatten]' cannot be combined on the same statement");
-            return false;
-        }
-        outHint = kind;
-    }
-    return true;
-}
-
-b8 StmtParser::applyLoopHintAttributes(const Span<const ParsedAttribute> attributes, LoopHintKind::Enum& outHint, MStringView& outUnrollCount){
-    outHint = LoopHintKind::None;
-    outUnrollCount = {};
-    for(const ParsedAttribute& attr : attributes){
-        LoopHintKind::Enum kind = LoopHintKind::None;
-        if(attr.name == KeywordSemantics::s_Unroll){
-            kind = LoopHintKind::Unroll;
-            if(!attr.arguments.empty()){
-                if(attr.arguments.size() != 1u || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)){
-                    m_cursor.error(attr.line, attr.column, "'[unroll(...)]' expects zero arguments or one positive integer count/constant");
-                    return false;
-                }
-                outUnrollCount = attr.arguments[0].text;
-            }
-        }
-        else if(attr.name == KeywordSemantics::s_Loop){
-            kind = LoopHintKind::Loop;
-            if(!attr.arguments.empty()){
-                m_cursor.error(attr.line, attr.column, "'[loop]' does not accept arguments");
-                return false;
-            }
-        }
-        else{
-            m_cursor.error(attr.line, attr.column, "unsupported attribute on loop statement; expected 'unroll' or 'loop'");
-            return false;
-        }
-        if(outHint != LoopHintKind::None){
-            m_cursor.error(attr.line, attr.column, "'[unroll]' and '[loop]' cannot be combined on the same loop");
-            return false;
-        }
-        outHint = kind;
-    }
     return true;
 }
 
@@ -971,6 +911,66 @@ Stmt* StmtParser::parseReturnStatement(const SourceSpan span){
     }
 
     return stmt;
+}
+
+b8 StmtParser::applyBranchHintAttributes(const Span<const ParsedAttribute> attributes, BranchHintKind::Enum& outHint){
+    outHint = BranchHintKind::None;
+    for(const ParsedAttribute& attr : attributes){
+        BranchHintKind::Enum kind = BranchHintKind::None;
+        if(attr.name == KeywordSemantics::s_Branch)
+            kind = BranchHintKind::Branch;
+        else if(attr.name == KeywordSemantics::s_Flatten)
+            kind = BranchHintKind::Flatten;
+        else{
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on branch statement; expected 'branch' or 'flatten'");
+            return false;
+        }
+        if(!attr.arguments.empty()){
+            m_cursor.error(attr.line, attr.column, "'[branch]' and '[flatten]' do not accept arguments");
+            return false;
+        }
+        if(outHint != BranchHintKind::None){
+            m_cursor.error(attr.line, attr.column, "'[branch]' and '[flatten]' cannot be combined on the same statement");
+            return false;
+        }
+        outHint = kind;
+    }
+    return true;
+}
+
+b8 StmtParser::applyLoopHintAttributes(const Span<const ParsedAttribute> attributes, LoopHintKind::Enum& outHint, MStringView& outUnrollCount){
+    outHint = LoopHintKind::None;
+    outUnrollCount = {};
+    for(const ParsedAttribute& attr : attributes){
+        LoopHintKind::Enum kind = LoopHintKind::None;
+        if(attr.name == KeywordSemantics::s_Unroll){
+            kind = LoopHintKind::Unroll;
+            if(!attr.arguments.empty()){
+                if(attr.arguments.size() != 1u || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)){
+                    m_cursor.error(attr.line, attr.column, "'[unroll(...)]' expects zero arguments or one positive integer count/constant");
+                    return false;
+                }
+                outUnrollCount = attr.arguments[0].text;
+            }
+        }
+        else if(attr.name == KeywordSemantics::s_Loop){
+            kind = LoopHintKind::Loop;
+            if(!attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[loop]' does not accept arguments");
+                return false;
+            }
+        }
+        else{
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on loop statement; expected 'unroll' or 'loop'");
+            return false;
+        }
+        if(outHint != LoopHintKind::None){
+            m_cursor.error(attr.line, attr.column, "'[unroll]' and '[loop]' cannot be combined on the same loop");
+            return false;
+        }
+        outHint = kind;
+    }
+    return true;
 }
 
 

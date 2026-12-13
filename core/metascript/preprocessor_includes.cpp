@@ -49,51 +49,6 @@ b8 PreprocessorIncludes::containsOffset(const usize offset)const noexcept{
     return false;
 }
 
-void PreprocessorIncludes::recordIncludeParent(const MStringView childKey, const MStringView parentKey){
-    if(childKey.empty())
-        return;
-    const MStringView normalizedParent = (parentKey == PreprocessorSemantics::s_RootFileKey) ? MStringView{} : parentKey;
-    auto it = m_includeParents.find(childKey);
-    if(it == m_includeParents.end()){
-        auto [insertedIt, inserted] = m_includeParents.emplace(
-            MString(childKey.data(), childKey.size(), m_arena),
-            MVector<MString>(m_arena)
-        );
-        it = insertedIt;
-    }
-    MVector<MString>& parents = it.value();
-    for(const MString& existing : parents){
-        if(MStringView(existing.data(), existing.size()) == normalizedParent)
-            return;
-    }
-    parents.emplace_back(normalizedParent.data(), normalizedParent.size(), m_arena);
-}
-
-Span<const MString> PreprocessorIncludes::includeParents(const MStringView resolvedKey)const noexcept{
-    const auto it = m_includeParents.find(resolvedKey);
-    if(it == m_includeParents.end())
-        return {};
-    return {it.value().data(), it.value().size()};
-}
-
-const PreprocessorIncludes::IncludedByteRange* PreprocessorIncludes::findIncludedByteRangeAtOffset(const usize offset)const noexcept{
-    usize lo = 0u;
-    usize hi = m_includedByteRanges.size();
-    while(lo < hi){
-        const usize mid = lo + (hi - lo) / 2u;
-        if(m_includedByteRanges[mid].endOffset <= offset)
-            lo = mid + 1u;
-        else
-            hi = mid;
-    }
-    for(usize idx = lo; idx < m_includedByteRanges.size(); ++idx){
-        const IncludedByteRange& range = m_includedByteRanges[idx];
-        if(offset >= range.startOffset && offset < range.endOffset && range.resolvedFileIndex < m_resolvedIncludedFiles.size())
-            return &range;
-    }
-    return nullptr;
-}
-
 MStringView PreprocessorIncludes::includedFileAtOffset(const usize offset)const noexcept{
     if(const IncludedByteRange* range = findIncludedByteRangeAtOffset(offset))
         return MStringView(m_resolvedIncludedFiles[range->resolvedFileIndex].data(), m_resolvedIncludedFiles[range->resolvedFileIndex].size());
@@ -131,6 +86,13 @@ MStringView PreprocessorIncludes::resolveNamespaceAtOffset(const usize offset)co
     return m_includeResolver->resolveIncludeNamespace(fileKey);
 }
 
+
+Span<const MString> PreprocessorIncludes::includeParents(const MStringView resolvedKey)const noexcept{
+    const auto it = m_includeParents.find(resolvedKey);
+    if(it == m_includeParents.end())
+        return {};
+    return {it.value().data(), it.value().size()};
+}
 
 b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, const u32 line, const u32 depth, const MStringView currentFileKey, MString& outProcessed){
     MString expandedRest(m_arena);
@@ -308,6 +270,44 @@ b8 PreprocessorIncludes::processExternalModule(
     m_includedByteRanges.push_back(recordedRange);
     m_topLevelByteRanges.push_back(recordedRange);
     return true;
+}
+
+void PreprocessorIncludes::recordIncludeParent(const MStringView childKey, const MStringView parentKey){
+    if(childKey.empty())
+        return;
+    const MStringView normalizedParent = (parentKey == PreprocessorSemantics::s_RootFileKey) ? MStringView{} : parentKey;
+    auto it = m_includeParents.find(childKey);
+    if(it == m_includeParents.end()){
+        auto [insertedIt, inserted] = m_includeParents.emplace(
+            MString(childKey.data(), childKey.size(), m_arena),
+            MVector<MString>(m_arena)
+        );
+        it = insertedIt;
+    }
+    MVector<MString>& parents = it.value();
+    for(const MString& existing : parents){
+        if(MStringView(existing.data(), existing.size()) == normalizedParent)
+            return;
+    }
+    parents.emplace_back(normalizedParent.data(), normalizedParent.size(), m_arena);
+}
+
+const PreprocessorIncludes::IncludedByteRange* PreprocessorIncludes::findIncludedByteRangeAtOffset(const usize offset)const noexcept{
+    usize lo = 0u;
+    usize hi = m_includedByteRanges.size();
+    while(lo < hi){
+        const usize mid = lo + (hi - lo) / 2u;
+        if(m_includedByteRanges[mid].endOffset <= offset)
+            lo = mid + 1u;
+        else
+            hi = mid;
+    }
+    for(usize idx = lo; idx < m_includedByteRanges.size(); ++idx){
+        const IncludedByteRange& range = m_includedByteRanges[idx];
+        if(offset >= range.startOffset && offset < range.endOffset && range.resolvedFileIndex < m_resolvedIncludedFiles.size())
+            return &range;
+    }
+    return nullptr;
 }
 
 

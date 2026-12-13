@@ -606,8 +606,7 @@ void WriteBackEcsVehicleWheelPoses(
                 vehState.wroteSleepingPose = true;
             else if(!isSleeping)
                 vehState.wroteSleepingPose = false;
-        }
-    );
+        });
 }
 
 void ApplyInterpolatedCharacterTransformsToEcs(
@@ -637,8 +636,7 @@ void ApplyInterpolatedCharacterTransformsToEcs(
             const Transform3D prevXf(VectorSingle(syncState.prevPosition), VectorSingle(syncState.prevRotation));
             const Transform3D currXf(VectorSingle(syncState.currPosition), VectorSingle(syncState.currRotation));
             WriteWorldPoseBackToEntityTransform(entity, InterpolatePhysicsTransform(prevXf, currXf, alpha), hasAnyPhysicsParents, world, poseCache);
-        }
-    );
+        });
 }
 
 

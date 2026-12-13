@@ -828,14 +828,12 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                     lambda[mut this, in entity, in editRevision](in QueueSubmissionToken token) -> void{
                         if(token.valid())
                             this.confirmEntityUpload(entity, editRevision);
-                    }
-                );
+                    });
                 entityHooks.setDiscarded(
                     lambda[mut this]() -> void{
                         this.m_frameSynced = false;
                         this.m_deformPipelinesBeginFrameDone = false;
-                    }
-                );
+                    });
             }
 
             if(it.value().pendingTopologyUpload){
@@ -1052,18 +1050,15 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         posPass.setAccepted(
             lambda[mut this](in QueueSubmissionToken token) -> void{
                 this.notifyPendingExternalParticlesConsumed(token);
-            }
-        );
+            });
         posPass.setDiscarded(
             lambda[mut this]() -> void{
                 this.discardPendingExternalParticles();
-            }
-        );
+            });
         const Expected<GpuTaskId> posTask = posPass.submitBatch(
             lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
                 return RecordSoftBodyDeformPositionsBatch(cmdCtx, Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems));
-            }
-        );
+            });
         if(!posTask.has_value())
             return MakeUnexpected(Failure());
 
@@ -1079,8 +1074,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         const Expected<GpuTaskId> midTask = midPass.submitBatch(
             lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
                 return RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(cmdCtx, Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems));
-            }
-        );
+            });
         if(!midTask.has_value())
             return MakeUnexpected(Failure());
 
@@ -1096,18 +1090,15 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         latePass.setAccepted(
             lambda[mut this](in QueueSubmissionToken token) -> void{
                 this.completePendingGpuDeformBatch(token.valid());
-            }
-        );
+            });
         latePass.setDiscarded(
             lambda[mut this]() -> void{
                 this.completePendingGpuDeformBatch(false);
-            }
-        );
+            });
         const Expected<GpuTaskId> lateTask = latePass.submitBatch(
             lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
                 return RecordSoftBodyDeformRepackAndLocalBoundsBatch(cmdCtx, Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems));
-            }
-        );
+            });
         if(!lateTask.has_value())
             return MakeUnexpected(Failure());
         return Optional<GpuTaskId>(lateTask.value());
@@ -1147,3 +1138,4 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -446,8 +446,7 @@ b8 BeginTestbedPickOrGrab(
                 if(bXf.has_value())
                     TryPickTestbedSphere(rayOrigin, rayDir, VectorSingle(bXf.value().position), 0.22f, ent, TestbedGrabTargetKind::RagdollBone, cast<u32>(bi), bestDist, bestEntity, bestKind, bestSubIndex, bestHitPt);
             }
-        }
-    );
+        });
 
     const auto artView = world.view<ArticulationComponent>();
     artView.each(
@@ -456,8 +455,7 @@ b8 BeginTestbedPickOrGrab(
                 return;
             for(usize li = 0u; li < ac.articulation.linkStates.size(); ++li)
                 TryPickTestbedSphere(rayOrigin, rayDir, VectorSingle(ac.articulation.linkStates[li].worldTransform.position), 0.24f, ent, TestbedGrabTargetKind::ArticulationLink, cast<u32>(li), bestDist, bestEntity, bestKind, bestSubIndex, bestHitPt);
-        }
-    );
+        });
 
     mut PhysicsSystem physicsSysRef = physicsSystem.value();
     const auto softView = world.view<SoftBodyComponent>();
@@ -468,16 +466,14 @@ b8 BeginTestbedPickOrGrab(
             physicsSysRef.syncSoftBodyGpuToCpu(ent);
             for(usize pi = 0u; pi < sbc.softBody.particles.size(); ++pi)
                 TryPickTestbedSphere(rayOrigin, rayDir, VectorSingle(sbc.softBody.particles[pi].position), 0.18f, ent, TestbedGrabTargetKind::SoftBodyParticle, cast<u32>(pi), bestDist, bestEntity, bestKind, bestSubIndex, bestHitPt);
-        }
-    );
+        });
 
     const auto charView = world.view<CharacterControllerComponent>();
     charView.each(
         lambda[in rayOrigin, in rayDir, mut bestDist, mut bestEntity, mut bestKind, mut bestSubIndex, mut bestHitPt](in EntityID ent, in CharacterControllerComponent cc) -> void{
             if(cc.enabled)
                 TryPickTestbedSphere(rayOrigin, rayDir, VectorSingle(cc.controller.position), Max(0.35f, cc.def.radius + 0.1f), ent, TestbedGrabTargetKind::None, 0u, bestDist, bestEntity, bestKind, bestSubIndex, bestHitPt);
-        }
-    );
+        });
 
     if(!bestEntity.valid() || !world.alive(bestEntity))
         return false;

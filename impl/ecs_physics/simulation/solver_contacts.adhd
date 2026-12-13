@@ -776,8 +776,7 @@ void CollectActiveAwakeJointIds(
             outJointIds,
             lambda[](in u32 lhs, in u32 rhs) -> b8{
                 return lhs < rhs;
-            }
-        );
+            });
     }
 }
 

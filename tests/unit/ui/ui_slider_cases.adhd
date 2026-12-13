@@ -51,20 +51,14 @@ class UiSliderBehaviorTests{
 
 
 class UiSliderBuilderTests : SliderFixture{
-
-
 }
 
 
 class UiSliderInputTests : SliderFixture{
-
-
 }
 
 
 class UiSliderLifetimeTests : SliderFixture{
-
-
 }
 
 

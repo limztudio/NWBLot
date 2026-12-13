@@ -234,8 +234,7 @@ void PhysicsWorld::wakeOverlappingSleepingBodies(in Aabb3D worldBox, in u32 igno
                     wakeTargets.push_back(otherBody);
             }
             return true;
-        }
-    );
+        });
     this.drainWakeTargetsFrom(wakeBase, false);
 }
 

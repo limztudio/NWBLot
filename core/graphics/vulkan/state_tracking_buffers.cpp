@@ -402,14 +402,10 @@ void CommandList::ensureReadOnlyBufferState(Buffer& buffer, const ResourceStates
         flushPendingBufferCopies();
 
     const auto pieceAlreadySatisfies = [requiredReadBit](const ResourceStates::Mask oldState)noexcept -> b8{
-        return oldState != ResourceStates::Unknown
-            && (oldState & requiredReadBit) == requiredReadBit
-            && !VulkanDetail::HasBufferDeviceWriteState(oldState);
+        return oldState != ResourceStates::Unknown && (oldState & requiredReadBit) == requiredReadBit && !VulkanDetail::HasBufferDeviceWriteState(oldState);
     };
     const auto computeTargetState = [requiredReadBit](const ResourceStates::Mask oldState)noexcept -> ResourceStates::Mask{
-        return (oldState != ResourceStates::Unknown && !VulkanDetail::HasBufferDeviceWriteState(oldState))
-            ? (oldState | requiredReadBit)
-            : requiredReadBit;
+        return (oldState != ResourceStates::Unknown && !VulkanDetail::HasBufferDeviceWriteState(oldState)) ? (oldState | requiredReadBit) : requiredReadBit;
     };
 
     const ResourceStates::Mask permanentState = m_stateTracker.getPermanentBufferState(&buffer);

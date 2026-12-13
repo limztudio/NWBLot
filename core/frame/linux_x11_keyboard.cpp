@@ -50,6 +50,17 @@ void X11KeyboardInput::configure(::Display& display)noexcept{
     m_detectableAutoRepeat = XkbSetDetectableAutoRepeat(&display, True, &detectableAutoRepeat) != False && detectableAutoRepeat != False;
 }
 
+void X11KeyboardInput::synchronize(::Display* const display){
+    Array<char, s_KeyStateCount / s_BitsPerByte> keymap;
+    if(XQueryKeymap(display, keymap.data()) == 0){
+        FOUNDATION_MEMSET(m_keyStates.data(), 0, sizeof(m_keyStates));
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame X11 physical key-state query failed"));
+        return;
+    }
+    for(usize keycode = 0u; keycode < s_KeyStateCount; ++keycode)
+        m_keyStates[keycode] = (static_cast<u8>(keymap[keycode / s_BitsPerByte]) & (1u << (keycode % s_BitsPerByte))) != 0u;
+}
+
 void X11KeyboardInput::focusLost()noexcept{
     m_keyStates.fill(false);
 }
@@ -65,15 +76,41 @@ b8 X11KeyboardInput::isRetiredDuplicate(const XKeyEvent& event)const noexcept{
     );
 }
 
-void X11KeyboardInput::synchronize(::Display* const display){
-    Array<char, s_KeyStateCount / s_BitsPerByte> keymap;
-    if(XQueryKeymap(display, keymap.data()) == 0){
-        FOUNDATION_MEMSET(m_keyStates.data(), 0, sizeof(m_keyStates));
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame X11 physical key-state query failed"));
+void X11KeyboardInput::process(Frame& frame, const XKeyEvent& event, const b8 dispatchText){
+    const u32 keycode = static_cast<u32>(event.keycode);
+    const u32 timestamp = static_cast<u32>(event.time);
+    const u32 serial = static_cast<u32>(event.serial);
+    const u64 receivedAtMs = DurationInMS<u64>(TimerNow());
+    const b8 released = event.type == KeyRelease;
+    if(m_filteredKeyHistory.isForwardedDuplicate(keycode, released, timestamp, serial, event.send_event != False, receivedAtMs)){
+        if(dispatchText && !released)
+            Dispatch(frame, event, InputAction::Press, true, false);
         return;
     }
-    for(usize keycode = 0u; keycode < s_KeyStateCount; ++keycode)
-        m_keyStates[keycode] = (static_cast<u8>(keymap[keycode / s_BitsPerByte]) & (1u << (keycode % s_BitsPerByte))) != 0u;
+    if(event.type == KeyPress){
+        if(!dispatchText)
+            m_filteredKeyHistory.recordFiltered(keycode, false, timestamp, serial, receivedAtMs);
+        i32 action = InputAction::Press;
+        if(keycode > 0u && keycode < s_KeyStateCount){
+            action = m_keyStates[keycode] ? InputAction::Repeat : InputAction::Press;
+            m_keyStates[keycode] = true;
+        }
+        Dispatch(frame, event, action, dispatchText);
+        return;
+    }
+    if(!dispatchText)
+        m_filteredKeyHistory.recordFiltered(keycode, true, timestamp, serial, receivedAtMs);
+    const auto& frameData = frame.data<Common::LinuxFrame>();
+    ::Display* const display = static_cast<::Display*>(frameData.nativeDisplay());
+    if(!m_detectableAutoRepeat && XEventsQueued(display, QueuedAfterReading) > 0){
+        XEvent nextEvent{};
+        XPeekEvent(display, &nextEvent);
+        if(nextEvent.type == KeyPress && nextEvent.xkey.keycode == event.keycode && nextEvent.xkey.time == event.time)
+            return;
+    }
+    if(keycode < s_KeyStateCount)
+        m_keyStates[keycode] = false;
+    Dispatch(frame, event, InputAction::Release, false);
 }
 
 i32 X11KeyboardInput::TranslateModifiers(u32 state)noexcept{
@@ -134,43 +171,6 @@ void X11KeyboardInput::Dispatch(Frame& frame, const XKeyEvent& keyEvent, i32 act
         if(!textInput || !DispatchX11TextInputKey(*textInput, translatedEvent))
             X11KeyboardInput::DispatchText(frame.input(), translatedEvent, mods);
     }
-}
-
-void X11KeyboardInput::process(Frame& frame, const XKeyEvent& event, const b8 dispatchText){
-    const u32 keycode = static_cast<u32>(event.keycode);
-    const u32 timestamp = static_cast<u32>(event.time);
-    const u32 serial = static_cast<u32>(event.serial);
-    const u64 receivedAtMs = DurationInMS<u64>(TimerNow());
-    const b8 released = event.type == KeyRelease;
-    if(m_filteredKeyHistory.isForwardedDuplicate(keycode, released, timestamp, serial, event.send_event != False, receivedAtMs)){
-        if(dispatchText && !released)
-            Dispatch(frame, event, InputAction::Press, true, false);
-        return;
-    }
-    if(event.type == KeyPress){
-        if(!dispatchText)
-            m_filteredKeyHistory.recordFiltered(keycode, false, timestamp, serial, receivedAtMs);
-        i32 action = InputAction::Press;
-        if(keycode > 0u && keycode < s_KeyStateCount){
-            action = m_keyStates[keycode] ? InputAction::Repeat : InputAction::Press;
-            m_keyStates[keycode] = true;
-        }
-        Dispatch(frame, event, action, dispatchText);
-        return;
-    }
-    if(!dispatchText)
-        m_filteredKeyHistory.recordFiltered(keycode, true, timestamp, serial, receivedAtMs);
-    const auto& frameData = frame.data<Common::LinuxFrame>();
-    ::Display* const display = static_cast<::Display*>(frameData.nativeDisplay());
-    if(!m_detectableAutoRepeat && XEventsQueued(display, QueuedAfterReading) > 0){
-        XEvent nextEvent{};
-        XPeekEvent(display, &nextEvent);
-        if(nextEvent.type == KeyPress && nextEvent.xkey.keycode == event.keycode && nextEvent.xkey.time == event.time)
-            return;
-    }
-    if(keycode < s_KeyStateCount)
-        m_keyStates[keycode] = false;
-    Dispatch(frame, event, InputAction::Release, false);
 }
 
 

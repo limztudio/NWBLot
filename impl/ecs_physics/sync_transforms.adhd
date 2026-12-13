@@ -403,8 +403,7 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
                 if(rawDepth == 0u)
                     return;
                 PushEntityToDepthBucket(scratch.cachedNonRbPhysicsChildBuckets, rawDepth, entity, maxChildDepth);
-            }
-        );
+            });
         scratch.cachedNonRbPhysicsChildMaxDepth = maxChildDepth;
     }
 

@@ -441,10 +441,7 @@ public:
     }
 
     [[nodiscard]] static constexpr b8 IsCpuTaskSchedulerOrScopeType(const MStringView adhdTypeName, const MStringView cppExportName = {})noexcept{
-        return adhdTypeName == s_CpuTaskSchedulerType
-            || adhdTypeName == s_CpuTaskScopeType
-            || cppExportName == s_CpuTaskSchedulerCppName
-            || cppExportName == s_CpuTaskScopeCppName;
+        return adhdTypeName == s_CpuTaskSchedulerType || adhdTypeName == s_CpuTaskScopeType || cppExportName == s_CpuTaskSchedulerCppName || cppExportName == s_CpuTaskScopeCppName;
     }
 
     [[nodiscard]] static constexpr b8 IsProhibitedManualCpuTaskMethod(const MStringView methodName)noexcept{
@@ -684,9 +681,7 @@ public:
     [[nodiscard]] static constexpr b8 IsSystemValueSemantic(const MStringView semantic)noexcept{
         if(semantic.size() < 3u)
             return false;
-        return (semantic[0] == 'S' || semantic[0] == 's')
-            && (semantic[1] == 'V' || semantic[1] == 'v')
-            && semantic[2] == '_';
+        return (semantic[0] == 'S' || semantic[0] == 's') && (semantic[1] == 'V' || semantic[1] == 'v') && semantic[2] == '_';
     }
 };
 
@@ -698,3 +693,4 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -277,17 +277,6 @@ ArenaMemoryTracker::~ArenaMemoryTracker()noexcept{
     }
 }
 
-void ArenaMemoryTracker::attachToOwnerSlow()noexcept{
-    if(!m_owner)
-        return;
-
-    NothrowScopedLock lock(m_owner->mutex);
-    if(!m_attached){
-        m_owner->attach(*this);
-        m_attached = true;
-    }
-}
-
 void ArenaMemoryTracker::releaseRetainedMemory()noexcept{
     if(m_reservation == ArenaMemoryReservation::FollowsUsage){
         ArenaMemoryShardTable* const table = m_storage.shardTable.load(MemoryOrder::acquire);
@@ -451,6 +440,17 @@ ArenaMemoryStats ArenaMemoryTracker::snapshot()const noexcept{
     stats.reservedBytes = m_storage.reservedBytes.load(MemoryOrder::relaxed);
     stats.peakUsedBytes = m_peakUsedBytes.load(MemoryOrder::relaxed);
     return stats;
+}
+
+void ArenaMemoryTracker::attachToOwnerSlow()noexcept{
+    if(!m_owner)
+        return;
+
+    NothrowScopedLock lock(m_owner->mutex);
+    if(!m_attached){
+        m_owner->attach(*this);
+        m_attached = true;
+    }
 }
 
 

@@ -69,7 +69,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     }
                 }
                 if(m_emitter.m_inGpuCpuCoroutine && BuiltinTypeSemantics::IsGpuGroupSyncBuiltinName(callee)){
-                    out.append(m_emitter.m_inGpuCpuWaveCoroutine ? "co_await ::__hidden_gpu_span::CpuBarrierAwaiter<__AdhdWaveMask>{}" : "co_await ::std::suspend_always{}");
+                    out.append(m_emitter.m_inGpuCpuWaveCoroutine ? "co_await ::GpuSpanDetail::CpuBarrierAwaiter<__AdhdWaveMask>{}" : "co_await ::std::suspend_always{}");
                     return true;
                 }
                 if(BuiltinTypeSemantics::IsGpuMemoryBarrierOnlyBuiltinName(callee)){
@@ -97,7 +97,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     out.append("u)");
                 };
                 if(callee == "WaveIsFirstLane" && expr.arguments.empty()){
-                    out.append("(co_await ::__hidden_gpu_span::WaveFirstLane(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
+                    out.append("(co_await ::GpuSpanDetail::WaveFirstLane(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
                     AppendUnsignedDecimal(out, siteId);
                     out.append("u)))");
                     return true;
@@ -112,7 +112,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 };
                 for(const WaveBoolDesc& wb : s_WaveBoolOps){
                     if(callee == wb.name && expr.arguments.size() == 1u && expr.arguments[0]){
-                        out.append("(co_await ::__hidden_gpu_span::WaveBoolOp<");
+                        out.append("(co_await ::GpuSpanDetail::WaveBoolOp<");
                         AppendUnsignedDecimal(out, wb.mode);
                         out.append(">(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
                         AppendUnsignedDecimal(out, siteId);
@@ -123,14 +123,14 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     }
                 }
                 if(callee == "WaveReadLaneFirst" && expr.arguments.size() == 1u && expr.arguments[0]){
-                    appendWaveSitePrefix("co_await ::__hidden_gpu_span::WaveReadFirst");
+                    appendWaveSitePrefix("co_await ::GpuSpanDetail::WaveReadFirst");
                     out.append(", ");
                     out.append(valueArg);
                     out.append("))");
                     return true;
                 }
                 if(callee == "WaveReadLaneAt" && expr.arguments.size() == 2u && expr.arguments[0] && expr.arguments[1]){
-                    appendWaveSitePrefix("co_await ::__hidden_gpu_span::WaveReadAt<WaveSize>");
+                    appendWaveSitePrefix("co_await ::GpuSpanDetail::WaveReadAt<WaveSize>");
                     out.append(", ");
                     out.append(valueArg);
                     out.append(", static_cast<::u32>(");
@@ -139,7 +139,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     return true;
                 }
                 if(callee == "QuadReadLaneAt" && expr.arguments.size() == 2u && expr.arguments[0] && expr.arguments[1]){
-                    appendWaveSitePrefix("co_await ::__hidden_gpu_span::QuadReadLane<WaveSize>");
+                    appendWaveSitePrefix("co_await ::GpuSpanDetail::QuadReadLane<WaveSize>");
                     out.append(", ");
                     out.append(valueArg);
                     out.append(", static_cast<::u32>(");
@@ -155,7 +155,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 };
                 for(const QuadAcrossDesc& qa : s_QuadAcrossOps){
                     if(callee == qa.name && expr.arguments.size() == 1u && expr.arguments[0]){
-                        appendWaveSitePrefix("co_await ::__hidden_gpu_span::QuadReadAcross<WaveSize>");
+                        appendWaveSitePrefix("co_await ::GpuSpanDetail::QuadReadAcross<WaveSize>");
                         out.append(", ");
                         out.append(valueArg);
                         out.append(", ");
@@ -181,7 +181,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                         u32 opCode = wl.floatOp;
                         if(IsIntSimdType(expr.resolvedSimdType))
                             opCode = IsSignedIntSimdType(expr.resolvedSimdType) ? wl.signedIntOp : wl.unsignedIntOp;
-                        out.append("(co_await ::__hidden_gpu_span::").append(wl.helperFn.data(), wl.helperFn.size()).append("<");
+                        out.append("(co_await ::GpuSpanDetail::").append(wl.helperFn.data(), wl.helperFn.size()).append("<");
                         AppendUnsignedDecimal(out, opCode);
                         out.append(">(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
                         AppendUnsignedDecimal(out, siteId);

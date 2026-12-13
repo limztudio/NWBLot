@@ -556,8 +556,7 @@ void ModelSystem::updateModelObjectTransforms(){
             count,
             lambda[in world](in EntityID entity, in ModelObjectComponent object, mut TransformComponent transform) -> void{
                 UpdateNonStaticModelObjectTransform(world, object, transform);
-            }
-        );
+            });
         return;
     }
     parallel_for(usize chunkIndex = 0u; chunkIndex < chunkCount; ++chunkIndex){
@@ -568,8 +567,7 @@ void ModelSystem::updateModelObjectTransforms(){
             last,
             lambda[in world](in EntityID entity, in ModelObjectComponent object, mut TransformComponent transform) -> void{
                 UpdateNonStaticModelObjectTransform(world, object, transform);
-            }
-        );
+            });
     }
 }
 

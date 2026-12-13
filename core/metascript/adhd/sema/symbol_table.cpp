@@ -24,6 +24,73 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+namespace __hidden_adhd_symbol_table{
+
+template<typename EntryT, typename FnFilter, typename FnEffNs, typename FnIsLocal, typename FnResult>
+[[nodiscard]] auto FindNamespaceChainedEntry(
+    const HashMap<MStringView, usize, MetaArena, MStringViewHash>& headMap,
+    const MVector<usize>& nextVec,
+    const MVector<EntryT>& entries,
+    const MStringView unitNs,
+    const MStringView qualifier,
+    const MStringView name,
+    b8* const outAmbiguous,
+    FnFilter&& filter,
+    FnEffNs&& getEffNs,
+    FnIsLocal&& isLocalEntry,
+    FnResult&& getResult
+)noexcept -> decltype(getResult(entries[0])){
+    using ResultT = decltype(getResult(entries[0]));
+    if(outAmbiguous)
+        *outAmbiguous = false;
+    const auto headIt = headMap.find(name);
+    if(headIt == headMap.end())
+        return ResultT{};
+    ResultT singleMatch{};
+    ResultT localMatch{};
+    usize matchCount = 0u;
+    for(usize idx = headIt->second; idx != Limit<usize>::s_Max; idx = nextVec[idx]){
+        if(idx >= entries.size())
+            continue;
+        const EntryT& entry = entries[idx];
+        if(!filter(entry))
+            continue;
+        const MStringView effNs = getEffNs(entry);
+        if(!qualifier.empty() && !SymbolTable::NamespaceMatchesSuffix(effNs, qualifier))
+            continue;
+        if(!localMatch && (isLocalEntry(entry) || effNs == unitNs))
+            localMatch = getResult(entry);
+        singleMatch = getResult(entry);
+        ++matchCount;
+    }
+    if(matchCount == 1u)
+        return singleMatch;
+    if(qualifier.empty() && localMatch)
+        return localMatch;
+    if(matchCount > 1u && outAmbiguous)
+        *outAmbiguous = true;
+    return ResultT{};
+}
+
+}
+
+static b8 IsSelfDefaultedClassImpl(const ClassDecl& cls, const ClassDecl* callerClass)noexcept{
+    if(cls.isExtern && cls.isAbstract)
+        return false;
+    if(cls.isExtern && cls.isSelfDefaulted)
+        return true;
+    b8 hasAnyCtor = false;
+    for(const MethodDecl* m : cls.methods){
+        if(m && m->isConstructor){
+            hasAnyCtor = true;
+            const b8 allowsZeroArgs = m->params.empty() || (m->hasDefaultArgs && m->minArgCount == 0u);
+            if(allowsZeroArgs && (callerClass == &cls || m->access == AccessSpecifier::Public))
+                return true;
+        }
+    }
+    return !hasAnyCtor;
+}
+
 b8 SymbolTable::IsArenaBackedContainer(const MStringView typeName)noexcept{
     return MatchObjectOrGenericType(
         typeName,
@@ -104,6 +171,24 @@ b8 SymbolTable::IsStringSwitchType(const MStringView typeName)noexcept{
     return false;
 }
 
+b8 SymbolTable::IsShaderEntrypoint(const MethodDecl& method)noexcept{
+    return !method.shaderStage.empty() || method.isGpuKernel;
+}
+
+b8 SymbolTable::IsValidShaderStageName(const MStringView stage)noexcept{
+    return ShaderMetadataExtractor::IsValidStageName(stage);
+}
+
+b8 SymbolTable::IsShaderOpaqueHandleType(const MStringView baseTypeName)noexcept{
+    if(baseTypeName.empty())
+        return false;
+    return IsShaderOnlyBuiltinType(baseTypeName)
+        && !BuiltinTypeSemantics::IsScalarType(baseTypeName)
+        && !IsUnalignedVectorType(baseTypeName)
+        && baseTypeName != "RayDesc"
+        && baseTypeName != "BuiltInTriangleIntersectionAttributes";
+}
+
 b8 SymbolTable::NamespaceMatchesSuffix(const MStringView declNs, MStringView qualifier)noexcept{
     if(qualifier.empty())
         return true;
@@ -150,6 +235,26 @@ b8 SymbolTable::TryExtractGpuTargetExpr(const Expr& arg, MStringView& outQualifi
         return !outName.empty();
     }
     return false;
+}
+
+ShaderGlobalDecl* SymbolTable::findShaderGlobal(const MStringView name)const noexcept{
+    return findShaderGlobalQualified({}, name);
+}
+
+ShaderGlobalDecl* SymbolTable::findShaderGlobalQualified(const MStringView qualifier, const MStringView name, b8* const outAmbiguous)const noexcept{
+    return __hidden_adhd_symbol_table::FindNamespaceChainedEntry(
+        m_shaderGlobalHead,
+        m_shaderGlobalNext,
+        m_shaderGlobalEntries,
+        m_unit.cppNamespace,
+        qualifier,
+        name,
+        outAmbiguous,
+        [](const ShaderGlobalEntry&)noexcept{ return true; },
+        [](const ShaderGlobalEntry& e)noexcept{ return e.cppNamespace; },
+        [](const ShaderGlobalEntry& e)noexcept{ return !e.isImported; },
+        [](const ShaderGlobalEntry& e)noexcept -> ShaderGlobalDecl*{ return e.decl; }
+    );
 }
 
 const FieldDecl* SymbolTable::FindClassField(const ClassDecl& classDecl, const MStringView name)noexcept{
@@ -475,7 +580,10 @@ b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors, const 
             }
 
             const b8 isImportedEnum = (pipeline ? pipeline->isImported : (kernel ? kernel->isImported : true));
-            (void)insertTypeEntry(fullEnumAdhdName, TypeSymbolEntry{ TypeSymbolKind::EnumDeclKind, ed, cppNamespace, isImportedEnum });
+            if(!insertTypeEntry(fullEnumAdhdName, TypeSymbolEntry{ TypeSymbolKind::EnumDeclKind, ed, cppNamespace, isImportedEnum })){
+                ok = false;
+                continue;
+            }
             m_gpuVariantEnumOwners.emplace(ed, GpuVariantEnumOwner{ pipeline, kernel });
             info.axisEntries.push_back(GpuVariantAxisEntry{ pax.defineName, enumSimpleName, ed });
             info.sortedAxisEnums.push_back(ed);
@@ -580,169 +688,6 @@ void SymbolTable::registerFreeFunction(MethodDecl* const fn){
     while(m_freeFunctionNext[tail] != s_InvalidCallableIndex)
         tail = m_freeFunctionNext[tail];
     m_freeFunctionNext[tail] = idx;
-}
-
-void SymbolTable::registerGpuSpecConstantsClass(
-    const MStringView targetName,
-    const MStringView cppStructSimpleName,
-    const MStringView cppNamespace,
-    const b8 isImported,
-    const MStringView requiredHeader,
-    const Span<const Stmt* const> specConsts,
-    const Span<const TemplateParamDecl> templateParams
-){
-    if(targetName.empty() || specConsts.empty())
-        return;
-    const MStringView specClassAdhdName = JoinScopedCppName(m_arena, targetName, "SpecConstants");
-    const MStringView effNs = isImported ? cppNamespace : m_unit.cppNamespace;
-    const auto headIt = m_typeHead.find(specClassAdhdName);
-    if(headIt != m_typeHead.end()){
-        for(usize idx = headIt->second; idx != s_InvalidCallableIndex; idx = m_typeNext[idx]){
-            const TypeSymbolEntry& prev = m_typeEntries[idx];
-            const MStringView prevEffNs = prev.isImported ? prev.cppNamespace : m_unit.cppNamespace;
-            if(prevEffNs == effNs)
-                return;
-        }
-    }
-
-    MString qualStruct(m_arena);
-    if(!effNs.empty()){
-        qualStruct.append("::");
-        qualStruct.append(effNs.data(), effNs.size());
-        qualStruct.append("::");
-    }
-    qualStruct.append(cppStructSimpleName.data(), cppStructSimpleName.size());
-    const MStringView cppStructQualName = InternArenaString(m_arena, MStringView(qualStruct.data(), qualStruct.size()));
-
-    ClassDecl* specCls = AllocateAstNode<ClassDecl>(m_arena);
-    specCls->name = specClassAdhdName;
-    specCls->cppNamespace = effNs;
-    specCls->cppExportName = JoinScopedCppName(m_arena, cppStructQualName, "SpecConstants");
-    specCls->cppOwnerTemplateExportName = cppStructQualName;
-    specCls->cppNestedMemberName = "SpecConstants";
-    specCls->requiredHeader = requiredHeader;
-    specCls->isImported = isImported;
-    specCls->isGpuSpecConstants = true;
-    specCls->isExtern = true;
-    specCls->isSelfDefaulted = true;
-    specCls->emitsBraceFieldInit = true;
-    specCls->isBinarySerializable = true;
-    specCls->templateParams.reserve(templateParams.size());
-    for(const TemplateParamDecl& tp : templateParams)
-        specCls->templateParams.push_back(tp);
-    specCls->fields.reserve(specConsts.size());
-    specCls->orderedFields.reserve(specConsts.size());
-    for(const Stmt* gc : specConsts){
-        if(!gc)
-            continue;
-        FieldDecl* f = AllocateAstNode<FieldDecl>(m_arena);
-        f->declaringClass = specCls;
-        f->access = AccessSpecifier::Public;
-        f->name = gc->name;
-        f->type = gc->varType;
-        f->defaultExpr = gc->expr;
-        f->span = gc->span;
-        f->originalIndex = specCls->fields.size();
-        specCls->fields.push_back(f);
-        specCls->orderedFields.push_back(f);
-    }
-    const usize newIdx = m_typeEntries.size();
-    m_typeEntries.push_back(TypeSymbolEntry{ TypeSymbolKind::ClassDeclKind, specCls, effNs, isImported });
-    m_typeNext.push_back(headIt != m_typeHead.end() ? headIt->second : s_InvalidCallableIndex);
-    if(headIt != m_typeHead.end())
-        headIt.value() = newIdx;
-    else
-        m_typeHead.emplace(specClassAdhdName, newIdx);
-}
-
-namespace __hidden_adhd_symbol_table{
-
-template<typename EntryT, typename FnFilter, typename FnEffNs, typename FnIsLocal, typename FnResult>
-[[nodiscard]] auto FindNamespaceChainedEntry(
-    const HashMap<MStringView, usize, MetaArena, MStringViewHash>& headMap,
-    const MVector<usize>& nextVec,
-    const MVector<EntryT>& entries,
-    const MStringView unitNs,
-    const MStringView qualifier,
-    const MStringView name,
-    b8* const outAmbiguous,
-    FnFilter&& filter,
-    FnEffNs&& getEffNs,
-    FnIsLocal&& isLocalEntry,
-    FnResult&& getResult
-)noexcept -> decltype(getResult(entries[0])){
-    using ResultT = decltype(getResult(entries[0]));
-    if(outAmbiguous)
-        *outAmbiguous = false;
-    const auto headIt = headMap.find(name);
-    if(headIt == headMap.end())
-        return ResultT{};
-    ResultT singleMatch{};
-    ResultT localMatch{};
-    usize matchCount = 0u;
-    for(usize idx = headIt->second; idx != Limit<usize>::s_Max; idx = nextVec[idx]){
-        if(idx >= entries.size())
-            continue;
-        const EntryT& entry = entries[idx];
-        if(!filter(entry))
-            continue;
-        const MStringView effNs = getEffNs(entry);
-        if(!qualifier.empty() && !SymbolTable::NamespaceMatchesSuffix(effNs, qualifier))
-            continue;
-        if(!localMatch && (isLocalEntry(entry) || effNs == unitNs))
-            localMatch = getResult(entry);
-        singleMatch = getResult(entry);
-        ++matchCount;
-    }
-    if(matchCount == 1u)
-        return singleMatch;
-    if(qualifier.empty() && localMatch)
-        return localMatch;
-    if(matchCount > 1u && outAmbiguous)
-        *outAmbiguous = true;
-    return ResultT{};
-}
-
-} // namespace __hidden_adhd_symbol_table
-
-const SymbolTable::TypeSymbolEntry* SymbolTable::findTypeEntry(
-    const MStringView qualifier,
-    const MStringView name,
-    const TypeSymbolKind::Enum* const requiredKind,
-    b8* const outAmbiguous
-)const noexcept{
-    const auto resolveInChain = [&](const MStringView lookupQual, const MStringView lookupName)noexcept -> const TypeSymbolEntry*{
-        return __hidden_adhd_symbol_table::FindNamespaceChainedEntry(
-            m_typeHead,
-            m_typeNext,
-            m_typeEntries,
-            m_unit.cppNamespace,
-            lookupQual,
-            lookupName,
-            outAmbiguous,
-            [requiredKind](const TypeSymbolEntry& e)noexcept{ return !requiredKind || e.kind == *requiredKind; },
-            [this](const TypeSymbolEntry& e)noexcept{ return e.isImported ? e.cppNamespace : m_unit.cppNamespace; },
-            [](const TypeSymbolEntry& e)noexcept{ return !e.isImported; },
-            [](const TypeSymbolEntry& e)noexcept -> const TypeSymbolEntry*{ return &e; }
-        );
-    };
-
-    if(const TypeSymbolEntry* direct = resolveInChain(qualifier, name))
-        return direct;
-
-    if(qualifier.empty()){
-        usize splitPos = name.rfind("::");
-        while(splitPos != MStringView::npos){
-            const MStringView splitQual = (splitPos == 0u) ? MStringView("::") : name.substr(0u, splitPos);
-            const MStringView splitLeaf = name.substr(splitPos + 2u);
-            if(const TypeSymbolEntry* qualifiedHit = resolveInChain(splitQual, splitLeaf))
-                return qualifiedHit;
-            if(splitPos == 0u)
-                break;
-            splitPos = name.substr(0u, splitPos).rfind("::");
-        }
-    }
-    return nullptr;
 }
 
 EnumDecl* SymbolTable::findEnum(const MStringView name)const noexcept{
@@ -874,44 +819,6 @@ Stmt* SymbolTable::findGlobalConstantQualified(const MStringView qualifier, cons
     );
 }
 
-ShaderGlobalDecl* SymbolTable::findShaderGlobal(const MStringView name)const noexcept{
-    return findShaderGlobalQualified({}, name);
-}
-
-ShaderGlobalDecl* SymbolTable::findShaderGlobalQualified(const MStringView qualifier, const MStringView name, b8* const outAmbiguous)const noexcept{
-    return __hidden_adhd_symbol_table::FindNamespaceChainedEntry(
-        m_shaderGlobalHead,
-        m_shaderGlobalNext,
-        m_shaderGlobalEntries,
-        m_unit.cppNamespace,
-        qualifier,
-        name,
-        outAmbiguous,
-        [](const ShaderGlobalEntry&)noexcept{ return true; },
-        [](const ShaderGlobalEntry& e)noexcept{ return e.cppNamespace; },
-        [](const ShaderGlobalEntry& e)noexcept{ return !e.isImported; },
-        [](const ShaderGlobalEntry& e)noexcept -> ShaderGlobalDecl*{ return e.decl; }
-    );
-}
-
-b8 SymbolTable::IsShaderEntrypoint(const MethodDecl& method)noexcept{
-    return !method.shaderStage.empty() || method.isGpuKernel;
-}
-
-b8 SymbolTable::IsValidShaderStageName(const MStringView stage)noexcept{
-    return ShaderMetadataExtractor::IsValidStageName(stage);
-}
-
-b8 SymbolTable::IsShaderOpaqueHandleType(const MStringView baseTypeName)noexcept{
-    if(baseTypeName.empty())
-        return false;
-    return IsShaderOnlyBuiltinType(baseTypeName)
-        && !BuiltinTypeSemantics::IsScalarType(baseTypeName)
-        && !IsUnalignedVectorType(baseTypeName)
-        && baseTypeName != "RayDesc"
-        && baseTypeName != "BuiltInTriangleIntersectionAttributes";
-}
-
 b8 SymbolTable::hasMultipleFreeFunctions(const MStringView name)const noexcept{
     const auto it = m_freeFunctionHead.find(name);
     return it != m_freeFunctionHead.end() && m_freeFunctionNext[it->second] != s_InvalidCallableIndex;
@@ -956,34 +863,6 @@ b8 SymbolTable::hasMultipleClassMethods(const ClassDecl& classDecl, const MStrin
             return false;
     }
     return false;
-}
-
-void SymbolTable::countInterfaceMethodsUpToTwo(const TypeRef& ifaceType, const MStringView methodName, const u32 depth, u32& inOutCount)const noexcept{
-    if(depth > 16u || inOutCount >= 2u)
-        return;
-    const TypeRef* resolvedIface = unwrapTypeAlias(&ifaceType);
-    if(!resolvedIface)
-        return;
-    const InterfaceDecl* iface = findInterface(resolvedIface->name);
-    if(!iface)
-        return;
-    for(const MethodDecl* method : iface->methods){
-        if(method && method->name == methodName){
-            ++inOutCount;
-            if(inOutCount >= 2u)
-                return;
-        }
-    }
-    for(const TypeRef* baseType : iface->baseInterfaces){
-        if(!baseType)
-            continue;
-        const TypeRef* subBase = substituteTypeParams(baseType, iface->templateParams, resolvedIface);
-        if(!subBase)
-            continue;
-        countInterfaceMethodsUpToTwo(*subBase, methodName, depth + 1u, inOutCount);
-        if(inOutCount >= 2u)
-            return;
-    }
 }
 
 b8 SymbolTable::hasMultipleInterfaceMethods(const TypeRef& ifaceType, const MStringView methodName, const u32 depth)const noexcept{
@@ -1181,23 +1060,6 @@ MStringView SymbolTable::resolveBaseTypeName(MStringView typeName)const noexcept
         typeName = aliasDecl->aliasedType->name;
     }
     return typeName;
-}
-
-static b8 IsSelfDefaultedClassImpl(const ClassDecl& cls, const ClassDecl* callerClass)noexcept{
-    if(cls.isExtern && cls.isAbstract)
-        return false;
-    if(cls.isExtern && cls.isSelfDefaulted)
-        return true;
-    b8 hasAnyCtor = false;
-    for(const MethodDecl* m : cls.methods){
-        if(m && m->isConstructor){
-            hasAnyCtor = true;
-            const b8 allowsZeroArgs = m->params.empty() || (m->hasDefaultArgs && m->minArgCount == 0u);
-            if(allowsZeroArgs && (callerClass == &cls || m->access == AccessSpecifier::Public))
-                return true;
-        }
-    }
-    return !hasAnyCtor;
 }
 
 b8 SymbolTable::isSelfDefaultedType(const MStringView typeName, const ClassDecl* callerClass)const noexcept{
@@ -1508,6 +1370,147 @@ const GpuTemplateInstantiation* SymbolTable::findGpuTemplateInstantiationQualifi
         }
         if(comparator.areTemplateArgListsEqual(Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()), args))
             return inst;
+    }
+    return nullptr;
+}
+
+void SymbolTable::registerGpuSpecConstantsClass(
+    const MStringView targetName,
+    const MStringView cppStructSimpleName,
+    const MStringView cppNamespace,
+    const b8 isImported,
+    const MStringView requiredHeader,
+    const Span<const Stmt* const> specConsts,
+    const Span<const TemplateParamDecl> templateParams
+){
+    if(targetName.empty() || specConsts.empty())
+        return;
+    const MStringView specClassAdhdName = JoinScopedCppName(m_arena, targetName, "SpecConstants");
+    const MStringView effNs = isImported ? cppNamespace : m_unit.cppNamespace;
+    const auto headIt = m_typeHead.find(specClassAdhdName);
+    if(headIt != m_typeHead.end()){
+        for(usize idx = headIt->second; idx != s_InvalidCallableIndex; idx = m_typeNext[idx]){
+            const TypeSymbolEntry& prev = m_typeEntries[idx];
+            const MStringView prevEffNs = prev.isImported ? prev.cppNamespace : m_unit.cppNamespace;
+            if(prevEffNs == effNs)
+                return;
+        }
+    }
+
+    MString qualStruct(m_arena);
+    if(!effNs.empty()){
+        qualStruct.append("::");
+        qualStruct.append(effNs.data(), effNs.size());
+        qualStruct.append("::");
+    }
+    qualStruct.append(cppStructSimpleName.data(), cppStructSimpleName.size());
+    const MStringView cppStructQualName = InternArenaString(m_arena, MStringView(qualStruct.data(), qualStruct.size()));
+
+    ClassDecl* specCls = AllocateAstNode<ClassDecl>(m_arena);
+    specCls->name = specClassAdhdName;
+    specCls->cppNamespace = effNs;
+    specCls->cppExportName = JoinScopedCppName(m_arena, cppStructQualName, "SpecConstants");
+    specCls->cppOwnerTemplateExportName = cppStructQualName;
+    specCls->cppNestedMemberName = "SpecConstants";
+    specCls->requiredHeader = requiredHeader;
+    specCls->isImported = isImported;
+    specCls->isGpuSpecConstants = true;
+    specCls->isExtern = true;
+    specCls->isSelfDefaulted = true;
+    specCls->emitsBraceFieldInit = true;
+    specCls->isBinarySerializable = true;
+    specCls->templateParams.reserve(templateParams.size());
+    for(const TemplateParamDecl& tp : templateParams)
+        specCls->templateParams.push_back(tp);
+    specCls->fields.reserve(specConsts.size());
+    specCls->orderedFields.reserve(specConsts.size());
+    for(const Stmt* gc : specConsts){
+        if(!gc)
+            continue;
+        FieldDecl* f = AllocateAstNode<FieldDecl>(m_arena);
+        f->declaringClass = specCls;
+        f->access = AccessSpecifier::Public;
+        f->name = gc->name;
+        f->type = gc->varType;
+        f->defaultExpr = gc->expr;
+        f->span = gc->span;
+        f->originalIndex = specCls->fields.size();
+        specCls->fields.push_back(f);
+        specCls->orderedFields.push_back(f);
+    }
+    const usize newIdx = m_typeEntries.size();
+    m_typeEntries.push_back(TypeSymbolEntry{ TypeSymbolKind::ClassDeclKind, specCls, effNs, isImported });
+    m_typeNext.push_back(headIt != m_typeHead.end() ? headIt->second : s_InvalidCallableIndex);
+    if(headIt != m_typeHead.end())
+        headIt.value() = newIdx;
+    else
+        m_typeHead.emplace(specClassAdhdName, newIdx);
+}
+
+void SymbolTable::countInterfaceMethodsUpToTwo(const TypeRef& ifaceType, const MStringView methodName, const u32 depth, u32& inOutCount)const noexcept{
+    if(depth > 16u || inOutCount >= 2u)
+        return;
+    const TypeRef* resolvedIface = unwrapTypeAlias(&ifaceType);
+    if(!resolvedIface)
+        return;
+    const InterfaceDecl* iface = findInterface(resolvedIface->name);
+    if(!iface)
+        return;
+    for(const MethodDecl* method : iface->methods){
+        if(method && method->name == methodName){
+            ++inOutCount;
+            if(inOutCount >= 2u)
+                return;
+        }
+    }
+    for(const TypeRef* baseType : iface->baseInterfaces){
+        if(!baseType)
+            continue;
+        const TypeRef* subBase = substituteTypeParams(baseType, iface->templateParams, resolvedIface);
+        if(!subBase)
+            continue;
+        countInterfaceMethodsUpToTwo(*subBase, methodName, depth + 1u, inOutCount);
+        if(inOutCount >= 2u)
+            return;
+    }
+}
+
+const SymbolTable::TypeSymbolEntry* SymbolTable::findTypeEntry(
+    const MStringView qualifier,
+    const MStringView name,
+    const TypeSymbolKind::Enum* const requiredKind,
+    b8* const outAmbiguous
+)const noexcept{
+    const auto resolveInChain = [&](const MStringView lookupQual, const MStringView lookupName)noexcept -> const TypeSymbolEntry*{
+        return __hidden_adhd_symbol_table::FindNamespaceChainedEntry(
+            m_typeHead,
+            m_typeNext,
+            m_typeEntries,
+            m_unit.cppNamespace,
+            lookupQual,
+            lookupName,
+            outAmbiguous,
+            [requiredKind](const TypeSymbolEntry& e)noexcept{ return !requiredKind || e.kind == *requiredKind; },
+            [this](const TypeSymbolEntry& e)noexcept{ return e.isImported ? e.cppNamespace : m_unit.cppNamespace; },
+            [](const TypeSymbolEntry& e)noexcept{ return !e.isImported; },
+            [](const TypeSymbolEntry& e)noexcept -> const TypeSymbolEntry*{ return &e; }
+        );
+    };
+
+    if(const TypeSymbolEntry* direct = resolveInChain(qualifier, name))
+        return direct;
+
+    if(qualifier.empty()){
+        usize splitPos = name.rfind("::");
+        while(splitPos != MStringView::npos){
+            const MStringView splitQual = (splitPos == 0u) ? MStringView("::") : name.substr(0u, splitPos);
+            const MStringView splitLeaf = name.substr(splitPos + 2u);
+            if(const TypeSymbolEntry* qualifiedHit = resolveInChain(splitQual, splitLeaf))
+                return qualifiedHit;
+            if(splitPos == 0u)
+                break;
+            splitPos = name.substr(0u, splitPos).rfind("::");
+        }
     }
     return nullptr;
 }

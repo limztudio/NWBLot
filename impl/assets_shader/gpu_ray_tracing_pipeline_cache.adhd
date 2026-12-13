@@ -277,8 +277,7 @@ class GpuRayTracingPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         this.m_shaderInvalidationListenerId = this.m_graphics.registerShaderInvalidationListener(
             lambda[mut this](in Name shaderAssetId) -> u32{
                 return this.invalidateShader(shaderAssetId);
-            }
-        );
+            });
     }
 
     public ~GpuRayTracingPipelineCache(){
@@ -731,8 +730,7 @@ class GpuRayTracingPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
                 in ShaderLoadOptions loadOpts
             ) -> Expected<ShaderHandle>{
                 return fn(shaderId, varName, stageType, loadOpts);
-            }
-        );
+            });
         if(!res.has_value())
             return Optional<RayTracingShaderTableHandle>();
         return Optional<RayTracingShaderTableHandle>(res.value());

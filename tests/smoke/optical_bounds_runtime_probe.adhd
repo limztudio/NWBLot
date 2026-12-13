@@ -435,7 +435,6 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
 
-    // 1. Verify GpuOwnedDualBuffer<u32> creation + dirty-range + capacity retention resize + release on real Vulkan device
     const Array<u32, 4u> seed(1u, 2u, 3u, 4u);
     Expected<GpuOwnedDualBuffer<u32>> typedDualRes = CreateOwnedGpuDualBufferFromData<u32>(device, Span<u32>(seed), Name("tests/optical_bounds/typed_dual"));
     if(!typedDualRes.has_value() || !typedDualRes.value().valid() || typedDualRes.value().size() != 4u || !typedDualRes.value().isCpuDirty()){
@@ -463,7 +462,6 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
     }
     typedDualRes.value().release(heap);
 
-    // 1b. Verify GpuOwnedDualTexture2D<f32x4> CPU write -> GPU sync -> GPU readback -> CPU verify
     Expected<GpuOwnedDualTexture2D<f32x4>> dualTexRes = CreateOwnedGpuDualTexture2D<f32x4>(device, 4u, 4u, Format::RGBA32_FLOAT, Name("tests/optical_bounds/dual_tex2d"));
     if(!dualTexRes.has_value() || !dualTexRes.value().valid()){
         error("OpticalBoundsProbe: CreateOwnedGpuDualTexture2D failed");
@@ -501,7 +499,6 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
     }
     dualTexRes.value().release(heap);
 
-    // 2. Verify real Vulkan execution with auto-staged Vector<u8> (GpuRawBuffer) + coherent GpuOwnedDualRawBuffer
     CoherentOpticalProbeScenario cohData;
     Expected<GpuOwnedDualBuffer<NwbRuntimeMeshBounds>> localValidRes = CreateOwnedGpuDualBuffer<NwbRuntimeMeshBounds>(device, 1u, Name("tests/optical_bounds/coherent_local_valid"));
     Expected<GpuOwnedDualBuffer<NwbRuntimeMeshBounds>> localInvalidRes = CreateOwnedGpuDualBuffer<NwbRuntimeMeshBounds>(device, 1u, Name("tests/optical_bounds/coherent_local_invalid"));

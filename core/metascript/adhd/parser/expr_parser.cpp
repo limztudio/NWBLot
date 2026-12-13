@@ -62,9 +62,7 @@ namespace __hidden_adhd_expr_parser{
     ExprKind::Enum litKind = ExprKind::IntegerLiteral;
     if(TryMapLiteralTokenToExprKind(type, litKind))
         return true;
-    return OperatorSemantics::IsPrefixUnaryOperatorToken(type)
-        && !OperatorSemantics::IsIncrementOrDecrementOperatorToken(type)
-        && OperatorSemantics::BinaryOperatorPrecedence(type) == 0u;
+    return OperatorSemantics::IsPrefixUnaryOperatorToken(type) && !OperatorSemantics::IsIncrementOrDecrementOperatorToken(type) && OperatorSemantics::BinaryOperatorPrecedence(type) == 0u;
 }
 
 
@@ -76,6 +74,82 @@ namespace __hidden_adhd_expr_parser{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+Expr* ExprParser::parseAttributeArgExpr(const ParsedAttributeArg& arg){
+    if(arg.kind == TokenType::StringLiteral)
+        return nullptr;
+    if(arg.hasStartCheckpoint){
+        const ParserCursor::Checkpoint saved = m_cursor.save();
+        ParserCursor::Checkpoint parseCp = arg.startCheckpoint;
+        parseCp.errorCount = saved.errorCount;
+        m_cursor.restore(parseCp);
+        Expr* parsed = nullptr;
+        {
+            ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
+            parsed = parseExpression();
+        }
+        const TokenType::Enum afterType = m_cursor.current().type;
+        const b8 ok = parsed != nullptr
+            && (afterType == TokenType::Comma || afterType == TokenType::RightParen || afterType == TokenType::RightBracket || afterType == TokenType::EndOfFile);
+        m_cursor.restore(saved);
+        return ok ? parsed : nullptr;
+    }
+    if(arg.text.empty())
+        return nullptr;
+    Expr* node = AllocateAstNode<Expr>(m_cursor.arena());
+    node->span = SourceSpan{arg.line, arg.column, arg.fileIndex};
+    if(arg.kind == TokenType::IntegerLiteral)
+        node->kind = ExprKind::IntegerLiteral;
+    else if(arg.kind == TokenType::FloatLiteral)
+        node->kind = ExprKind::FloatLiteral;
+    else if(arg.kind == TokenType::DoubleLiteral)
+        node->kind = ExprKind::DoubleLiteral;
+    else if(arg.kind == TokenType::Identifier)
+        node->kind = KeywordSemantics::IsBoolLiteralText(arg.text) ? ExprKind::BoolLiteral : ExprKind::Identifier;
+    else
+        return nullptr;
+    node->text = arg.text;
+    return node;
+}
+
+Expr* ExprParser::parseTemplateConstantArgTail(Expr* left){
+    if(!left)
+        return nullptr;
+    for(;;){
+        if(m_cursor.check(TokenType::ColonColon)){
+            if(left->kind == ExprKind::Identifier)
+                left = parseScopeAccessChain(nullptr, {}, left->text, left->span);
+            else
+                left = parseScopeAccessChain(left, {}, {}, left->span);
+            if(!left)
+                return nullptr;
+            continue;
+        }
+        if(m_cursor.match(TokenType::Dot)){
+            if(!m_cursor.check(TokenType::Identifier)){
+                m_cursor.errorExpected("expected member name after '.'");
+                return nullptr;
+            }
+            const Token memberTok = m_cursor.current();
+            m_cursor.advance();
+            if(m_cursor.check(TokenType::ColonColon)){
+                left = parseScopeAccessChain(left, {}, memberTok.text, SourceSpan{memberTok.line, memberTok.column, memberTok.fileIndex});
+                if(!left)
+                    return nullptr;
+                continue;
+            }
+            Expr* node = AllocateAstNode<Expr>(m_cursor.arena());
+            node->kind = ExprKind::MemberAccess;
+            node->lhs = left;
+            node->text = memberTok.text;
+            node->span = SourceSpan{memberTok.line, memberTok.column, memberTok.fileIndex};
+            left = node;
+            continue;
+        }
+        break;
+    }
+    return parseBinaryTailFromPrecedence(left, 1u, true);
+}
 
 b8 ExprParser::parseArgumentList(MVector<Expr*>& outArgs, const usize gpuTargetArgIdx){
     if(!m_cursor.expect(TokenType::LeftParen, "expected '(' before argument list"))
@@ -208,45 +282,6 @@ Expr* ExprParser::parseBinaryTailFromPrecedence(Expr* left, const u8 minPreceden
         left = __hidden_adhd_expr_parser::MakeBinaryExpr(m_cursor.arena(), opTok, left, right);
     }
     return left;
-}
-
-Expr* ExprParser::parseTemplateConstantArgTail(Expr* left){
-    if(!left)
-        return nullptr;
-    for(;;){
-        if(m_cursor.check(TokenType::ColonColon)){
-            if(left->kind == ExprKind::Identifier)
-                left = parseScopeAccessChain(nullptr, {}, left->text, left->span);
-            else
-                left = parseScopeAccessChain(left, {}, {}, left->span);
-            if(!left)
-                return nullptr;
-            continue;
-        }
-        if(m_cursor.match(TokenType::Dot)){
-            if(!m_cursor.check(TokenType::Identifier)){
-                m_cursor.errorExpected("expected member name after '.'");
-                return nullptr;
-            }
-            const Token memberTok = m_cursor.current();
-            m_cursor.advance();
-            if(m_cursor.check(TokenType::ColonColon)){
-                left = parseScopeAccessChain(left, {}, memberTok.text, SourceSpan{memberTok.line, memberTok.column, memberTok.fileIndex});
-                if(!left)
-                    return nullptr;
-                continue;
-            }
-            Expr* node = AllocateAstNode<Expr>(m_cursor.arena());
-            node->kind = ExprKind::MemberAccess;
-            node->lhs = left;
-            node->text = memberTok.text;
-            node->span = SourceSpan{memberTok.line, memberTok.column, memberTok.fileIndex};
-            left = node;
-            continue;
-        }
-        break;
-    }
-    return parseBinaryTailFromPrecedence(left, 1u, true);
 }
 
 Expr* ExprParser::parseUnary(){
@@ -671,43 +706,6 @@ Expr* ExprParser::parseLambda(const SourceSpan span){
     if(!m_stmtParser || !m_stmtParser->parseBlockStatements(node->lambdaBody))
         return nullptr;
 
-    return node;
-}
-
-Expr* ExprParser::parseAttributeArgExpr(const ParsedAttributeArg& arg){
-    if(arg.kind == TokenType::StringLiteral)
-        return nullptr;
-    if(arg.hasStartCheckpoint){
-        const ParserCursor::Checkpoint saved = m_cursor.save();
-        ParserCursor::Checkpoint parseCp = arg.startCheckpoint;
-        parseCp.errorCount = saved.errorCount;
-        m_cursor.restore(parseCp);
-        Expr* parsed = nullptr;
-        {
-            ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
-            parsed = parseExpression();
-        }
-        const TokenType::Enum afterType = m_cursor.current().type;
-        const b8 ok = parsed != nullptr
-            && (afterType == TokenType::Comma || afterType == TokenType::RightParen || afterType == TokenType::RightBracket || afterType == TokenType::EndOfFile);
-        m_cursor.restore(saved);
-        return ok ? parsed : nullptr;
-    }
-    if(arg.text.empty())
-        return nullptr;
-    Expr* node = AllocateAstNode<Expr>(m_cursor.arena());
-    node->span = SourceSpan{arg.line, arg.column, arg.fileIndex};
-    if(arg.kind == TokenType::IntegerLiteral)
-        node->kind = ExprKind::IntegerLiteral;
-    else if(arg.kind == TokenType::FloatLiteral)
-        node->kind = ExprKind::FloatLiteral;
-    else if(arg.kind == TokenType::DoubleLiteral)
-        node->kind = ExprKind::DoubleLiteral;
-    else if(arg.kind == TokenType::Identifier)
-        node->kind = KeywordSemantics::IsBoolLiteralText(arg.text) ? ExprKind::BoolLiteral : ExprKind::Identifier;
-    else
-        return nullptr;
-    node->text = arg.text;
     return node;
 }
 

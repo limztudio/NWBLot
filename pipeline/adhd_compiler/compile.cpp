@@ -645,17 +645,17 @@ public:
 inline void EmitIncludeResolveError(const IncludeResolveError& err){
     if(err.kind == ResolveErrorKind::ResolveFailed){
         NWB_LOGGER_ERROR(
-            FOUNDATION_TEXT("AdhdCompiler: failed to resolve include '{}' from '{}': {}"),
-            ConvertString(err.pathText),
-            ConvertString(err.auxText),
-            ConvertString(err.error.message())
+            FOUNDATION_TEXT("AdhdCompiler: failed to resolve include '{}' from '{}': {}")
+            , ConvertString(err.pathText)
+            , ConvertString(err.auxText)
+            , ConvertString(err.error.message())
         );
     }
     else if(err.kind == ResolveErrorKind::ReadFailed){
         NWB_LOGGER_ERROR(
-            FOUNDATION_TEXT("AdhdCompiler: failed to read include '{}': {}"),
-            ConvertString(err.pathText),
-            ConvertString(err.error.message())
+            FOUNDATION_TEXT("AdhdCompiler: failed to read include '{}': {}")
+            , ConvertString(err.pathText)
+            , ConvertString(err.error.message())
         );
     }
 }
@@ -1103,9 +1103,9 @@ public:
         auto identity = ResolvePathOutputIdentity(inputPath, m_arena);
         if(!identity){
             NWB_LOGGER_ERROR(
-                FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}"),
-                PathToString<tchar>(inputPath),
-                ConvertString(identity.error().message())
+                FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}")
+                , PathToString<tchar>(inputPath)
+                , ConvertString(identity.error().message())
             );
             return false;
         }
@@ -1121,9 +1121,9 @@ public:
         auto identity = ResolvePathOutputIdentity(outputPath, m_arena);
         if(!identity){
             NWB_LOGGER_ERROR(
-                FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}"),
-                PathToString<tchar>(outputPath),
-                ConvertString(identity.error().message())
+                FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}")
+                , PathToString<tchar>(outputPath)
+                , ConvertString(identity.error().message())
             );
             return false;
         }
@@ -1144,9 +1144,9 @@ public:
         auto identity = ResolvePathOutputIdentity(candidatePath, m_arena);
         if(!identity){
             NWB_LOGGER_ERROR(
-                FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}"),
-                PathToString<tchar>(candidatePath),
-                ConvertString(identity.error().message())
+                FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}")
+                , PathToString<tchar>(candidatePath)
+                , ConvertString(identity.error().message())
             );
             return true;
         }
@@ -1186,18 +1186,18 @@ private:
             const auto same = existingIdentities[existingIdx].sameAs(candidateIdentity);
             if(!same){
                 NWB_LOGGER_ERROR(
-                    FOUNDATION_TEXT("AdhdCompiler: failed to compare '{}' and '{}': {}"),
-                    PathToString<tchar>(candidatePath),
-                    PathToString<tchar>(existingPaths[existingIdx]),
-                    ConvertString(same.error().message())
+                    FOUNDATION_TEXT("AdhdCompiler: failed to compare '{}' and '{}': {}")
+                    , PathToString<tchar>(candidatePath)
+                    , PathToString<tchar>(existingPaths[existingIdx])
+                    , ConvertString(same.error().message())
                 );
                 return true;
             }
             if(*same){
                 NWB_LOGGER_ERROR(
-                    FOUNDATION_TEXT("AdhdCompiler: paths '{}' and '{}' have the same output name"),
-                    PathToString<tchar>(candidatePath),
-                    PathToString<tchar>(existingPaths[existingIdx])
+                    FOUNDATION_TEXT("AdhdCompiler: paths '{}' and '{}' have the same output name")
+                    , PathToString<tchar>(candidatePath)
+                    , PathToString<tchar>(existingPaths[existingIdx])
                 );
                 return true;
             }
@@ -1442,7 +1442,6 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
                 entryAxisIndicesList.push_back(Move(thisEntryAxes));
         }
         if(hasMacroNameInList(Span<const MString>(effectiveMacros.data(), effectiveMacros.size()), options.meshEmulationDefine)){
-            // Check whether effectiveMacros already defines meshEmulationDefine=1
             for(const MString& existing : effectiveMacros){
                 const MStringView existingView(existing.data(), existing.size());
                 const usize eqPos = existingView.find('=');
@@ -1619,7 +1618,6 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
                 return;
             }
 
-            // Generate a greedy 2-way pairwise covering array across multi-value axes so cross-axis interactions stay verified.
             MVector<usize> multiAxes(fileArena);
             for(const usize axisIdx : subsetAxes){
                 if(nonCliVariantAxes[axisIdx].values.size() > 1u)
@@ -1713,10 +1711,10 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
                 }
             }
             NWB_LOGGER_WARNING(
-                FOUNDATION_TEXT("AdhdCompiler: shader variant combination count exceeds full Cartesian limit ({}) for '{}'; verifying {} pairwise 2-way variants"),
-                s_MaxFullCartesianShaderVariants,
-                ConvertString(virtualPath),
-                pairwiseCount
+                FOUNDATION_TEXT("AdhdCompiler: shader variant combination count exceeds full Cartesian limit ({}) for '{}'; verifying {} pairwise 2-way variants")
+                , s_MaxFullCartesianShaderVariants
+                , ConvertString(virtualPath)
+                , pairwiseCount
             );
         };
 

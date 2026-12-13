@@ -152,8 +152,7 @@ b8 GpuTaskScheduler::executeGraph(
         outFailedPacket,
         [&](const GpuNativePacketRecorder& recorder){
             return submitGraphWithinDeviceOperation(compiledGraph, recorder, desc, scratchArena, graph, recordedGraph, transaction, outFailedPacket);
-        }
-    );
+        });
     if(!executed)
         graph.cancelPendingTaskCompletionBindings();
     return executed;
@@ -174,8 +173,7 @@ b8 GpuTaskScheduler::executeAcceptedFrontierTask(
         outFailedPacket,
         [&](const GpuNativePacketRecorder& recorder){
             return recordAndSubmitAcceptedFrontierTask(compiledGraph, recorder, task, scratchArena, graph, recordedGraph, transaction, outFailedPacket);
-        }
-    );
+        });
 }
 
 b8 GpuTaskScheduler::executeTask(
@@ -194,8 +192,7 @@ b8 GpuTaskScheduler::executeTask(
         outFailedPacket,
         [&](const GpuNativePacketRecorder& recorder){
             return recordAndSubmitTask(compiledGraph, recorder, task, acceptedCallback, scratchArena, graph, recordedGraph, transaction, outFailedPacket);
-        }
-    );
+        });
 }
 
 b8 GpuTaskScheduler::compileGraph(

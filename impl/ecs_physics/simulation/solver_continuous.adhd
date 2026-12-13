@@ -120,8 +120,7 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, in Span<
                                 candShapeA.push_back(shapeIdxA);
                                 candShapeB.push_back(shapeIdxB);
                                 return true;
-                            }
-                        );
+                            });
                     }
                 }
             }
@@ -142,8 +141,7 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, in Span<
             candOrder,
             lambda[in pairKeySpan](in usize lhs, in usize rhs) -> b8{
                 return pairKeySpan[lhs] < pairKeySpan[rhs];
-            }
-        );
+            });
     }
 
     u64 prevPairKey = u64.max;

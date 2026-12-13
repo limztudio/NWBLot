@@ -263,10 +263,8 @@ UniquePtr<NWB::Impl::ShaderHotReloader> InitLoaderShaderHotReloader(
     includeDirs.reserve(4u + options.shaderHotReloadIncludeDirs.size());
     seenGenericKeys.reserve(4u + options.shaderHotReloadIncludeDirs.size());
 
-    // 1. Repository root
     AppendShaderHotReloadDirectory(arena, repoRoot, false, includeDirs, seenGenericKeys);
 
-    // 2. Explicit CLI --shader-hot-reload-include roots
     for(const auto& rawInclude : options.shaderHotReloadIncludeDirs){
         const AStringView includeView(rawInclude.data(), rawInclude.size());
         if(includeView.empty())
@@ -275,7 +273,6 @@ UniquePtr<NWB::Impl::ShaderHotReloader> InitLoaderShaderHotReloader(
         AppendShaderHotReloadDirectory(arena, ::Path<::ArenaBase>(arena, TStringView(nativeInclude)), true, includeDirs, seenGenericKeys);
     }
 
-    // 3. Auto-collected project target, module & asset roots from CMake
     AppendShaderHotReloadIncludeDirsFromFile(arena, includesListPath, includeDirs, seenGenericKeys);
 
     Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena> shaderFiles(arena);
@@ -316,8 +313,8 @@ b8 ProjectTickCallback(void* userData, const f32 delta){
                     NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: waitForIdle failed during shader hot-reload invalidation"));
                 else{
                     for(const Name& shaderId : updateContext.reloadedShaderIds){
-                        (void)updateContext.graphics->notifyShaderInvalidated(shaderId);
-                        NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: hot-reloaded shader '{}'"), ConvertString(shaderId.resolvedText()));
+                        const u32 invalidatedCount = updateContext.graphics->notifyShaderInvalidated(shaderId);
+                        NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: hot-reloaded shader '{}' ({} cache entries invalidated)"), ConvertString(shaderId.resolvedText()), invalidatedCount);
                     }
                 }
             }

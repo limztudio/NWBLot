@@ -986,8 +986,7 @@ void VehicleController::finishVehicleStep(
                         swRay,
                         lambda[in swShapes, in swOtherIdx](in ShapeId sId) -> b8{
                             return !(sId.index < swShapes.size() && swShapes[sId.index].bodyId == swOtherIdx);
-                        }
-                    );
+                        });
                 }
                 else{
                     swHit = world.rayCastClosest(swRay);

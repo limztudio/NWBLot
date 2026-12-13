@@ -719,8 +719,7 @@ b8 ShadowSoftwareBvhBuildChain::declare(
         const auto buildTaskResult = buildPass.submitBatch(
             lambda[mut rtRef, in build](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                 return rtRef.recordPreparedMeshSwBvhBuildAfterGraphClears(cmdCtx.commandList(), build);
-            }
-        );
+            });
         if(!buildTaskResult.has_value()){
             warning("RendererSystem: could not declare pure software BVH build callback");
             return false;

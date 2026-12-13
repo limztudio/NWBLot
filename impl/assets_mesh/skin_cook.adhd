@@ -79,8 +79,7 @@ b8 ParseSkinInfluenceMetadataEntry(
             jointsIsList = value.isList();
             if(jointsIsList)
                 jointList = value.listView();
-        }
-    );
+        });
 
     b8 foundWeights = false;
     b8 weightsIsList = false;
@@ -92,8 +91,7 @@ b8 ParseSkinInfluenceMetadataEntry(
             weightsIsList = value.isList();
             if(weightsIsList)
                 weightList = value.listView();
-        }
-    );
+        });
 
     if(!foundJoints || !foundWeights){
         error("{} meta '{}': influences[{}] requires 'joints' and 'weights'", metaKind, nwbFilePath, influenceIndex);
@@ -171,8 +169,7 @@ b8 ParseSkinInfluenceMetadataInto(
             listValid = value.isList();
             if(listValid)
                 list = value.listView();
-        }
-    );
+        });
     if(!listValid){
         error("{} meta '{}': field '{}' must be a list", metaKind, nwbFilePath, s_SkinInfluencesField);
         return false;

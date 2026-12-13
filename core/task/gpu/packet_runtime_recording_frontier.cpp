@@ -766,47 +766,43 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                         }
                     }
                     if(!parallelSubmitError){
-                        try{
-                            for(usize serialIndex = 0u; serialIndex < serialCount; ++serialIndex){
-                                const u32 packetIndex = serialPacketIndices[serialIndex];
-                                const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
-                                serialAbortPacketIndex = packetIndex;
-                                const usize batchSlot = parallelCount + serialIndex;
-                                const PreclaimedPacketRecording serialPreclaimed{
-                                    .lease = preclaimedBatch.leaseAt(batchSlot),
-                                    .access = preclaimedBatch.accessAt(batchSlot),
-                                    .deferComplete = true,
-                                };
-                                if(!recordPacket(
-                                    graph,
-                                    declarationAccess,
-                                    compiledGraph,
-                                    planAccess,
-                                    artifactOperation,
-                                    packet,
-                                    0u,
-                                    0u,
-                                    serialStateFanInScratchArena,
-                                    *serialScratch,
-                                    outRecordedGraph,
-                                    nullptr,
-                                    &serialAbort,
-                                    preclaimedBatch.claimed() ? &serialPreclaimed : nullptr
-                                )){
-                                    serialFailedPacket = packet;
-                                    nextParallelIndex.store(parallelCount, MemoryOrder::release);
-                                    break;
-                                }
-                                frontierResults[batchSlot] = 1u;
-                            }
-                            if(!serialFailedPacket.valid())
-                                runParallelWork();
-                        }
-                        catch(...){
+                        const auto stopParallelWork = ScopeExit([&]()noexcept{
                             nextParallelIndex.store(parallelCount, MemoryOrder::release);
-                            parallelScope.wait();
-                            throw;
+                        });
+                        for(usize serialIndex = 0u; serialIndex < serialCount; ++serialIndex){
+                            const u32 packetIndex = serialPacketIndices[serialIndex];
+                            const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
+                            serialAbortPacketIndex = packetIndex;
+                            const usize batchSlot = parallelCount + serialIndex;
+                            const PreclaimedPacketRecording serialPreclaimed{
+                                .lease = preclaimedBatch.leaseAt(batchSlot),
+                                .access = preclaimedBatch.accessAt(batchSlot),
+                                .deferComplete = true,
+                            };
+                            if(!recordPacket(
+                                graph,
+                                declarationAccess,
+                                compiledGraph,
+                                planAccess,
+                                artifactOperation,
+                                packet,
+                                0u,
+                                0u,
+                                serialStateFanInScratchArena,
+                                *serialScratch,
+                                outRecordedGraph,
+                                nullptr,
+                                &serialAbort,
+                                preclaimedBatch.claimed() ? &serialPreclaimed : nullptr
+                            )){
+                                serialFailedPacket = packet;
+                                nextParallelIndex.store(parallelCount, MemoryOrder::release);
+                                break;
+                            }
+                            frontierResults[batchSlot] = 1u;
                         }
+                        if(!serialFailedPacket.valid())
+                            runParallelWork();
                     }
                     parallelScope.wait();
                 }

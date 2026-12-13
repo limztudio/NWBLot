@@ -92,7 +92,8 @@ namespace Tests::GpuUploadStagingUnitHelpers{
 
     Core::GpuTaskScheduler gpuScheduler(*device);
     ScopeExit detachScheduler([&]()noexcept{
-        (void)gpuScheduler.detachDevice(*device);
+        if(!gpuScheduler.detachDevice(*device))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuUploadStagingUnitHelpers: Failed to detach device from scheduler"));
     });
 
     Core::GpuTaskGraph graph(session.allocator.getObjectArena());
@@ -286,7 +287,8 @@ namespace Tests::GpuUploadStagingUnitHelpers{
 
     Core::GpuTaskScheduler gpuScheduler(*device);
     ScopeExit detachScheduler([&]()noexcept{
-        (void)gpuScheduler.detachDevice(*device);
+        if(!gpuScheduler.detachDevice(*device))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuUploadStagingUnitHelpers: Failed to detach device from scheduler"));
     });
 
     {
@@ -343,8 +345,8 @@ namespace Tests::GpuUploadStagingUnitHelpers{
         return false;
     b8 hostSignalFired = false;
     ScopeExit ensureHostSignalFired([&]()noexcept{
-        if(!hostSignalFired)
-            (void)device->signalHostSignal(*hostSignal);
+        if(!hostSignalFired && !device->signalHostSignal(*hostSignal))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuUploadStagingUnitHelpers: Failed to signal host signal on exit"));
     });
 
     Core::QueueSubmissionToken uploadToken1;
@@ -484,3 +486,4 @@ NWB_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

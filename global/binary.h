@@ -426,18 +426,18 @@ template<typename Container, typename ValueContainer>
             return true;
     }();
     if constexpr(IsSame_V<ValueType, u8> && requires(ValueContainer& c, const u8* p){ c.assign(p, p); }){
-        return s_CommonIsNothrow && s_ReserveIsNothrow
-            && noexcept(DeclVal<ValueContainer&>().assign(DeclVal<const u8*>(), DeclVal<const u8*>()))
-        ;
+        return s_CommonIsNothrow && s_ReserveIsNothrow && noexcept(DeclVal<ValueContainer&>().assign(DeclVal<const u8*>(), DeclVal<const u8*>())) ;
     }
     else if constexpr(IsDefaultConstructible_V<ValueType> && requires(ValueContainer& c, usize n){ c.resize(n); c.data(); }){
-        return s_CommonIsNothrow && s_ReserveIsNothrow
+        return
+            s_CommonIsNothrow && s_ReserveIsNothrow
             && noexcept(DeclVal<ValueContainer&>().resize(DeclVal<const usize&>()))
             && noexcept(FOUNDATION_MEMCPY(DeclVal<ValueContainer&>().data(), DeclVal<const usize&>(), DeclVal<const Container&>().data() + DeclVal<usize&>(), DeclVal<const usize&>()))
         ;
     }
     else{
-        return s_CommonIsNothrow && s_ReserveIsNothrow && noexcept(ValueType{}) && IsNothrowDestructible_V<ValueType>
+        return
+            s_CommonIsNothrow && s_ReserveIsNothrow && noexcept(ValueType{}) && IsNothrowDestructible_V<ValueType>
             && noexcept(FOUNDATION_MEMCPY(&DeclVal<ValueType&>(), sizeof(ValueType), DeclVal<const Container&>().data() + DeclVal<usize&>(), sizeof(ValueType)))
             && noexcept(DeclVal<ValueContainer&>().push_back(DeclVal<ValueType&>()))
         ;

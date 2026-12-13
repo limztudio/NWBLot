@@ -50,8 +50,7 @@ Optional<TriangleFilterCallback> PhysicsWorld::makeEffectiveTriangleFilter(in u3
             if(triOpt.has_value() && !triOpt.value()(sId, leafIdx))
                 return false;
             return subOpt.value()(sId, subShapeIdx, leafIdx);
-        }
-    );
+        });
 }
 
 b8 PhysicsWorld::unwrapScaledShapeForQuery(in Shape inShape, mut Shape outLeafShape, mut VectorSingle outScale, mut VectorSingle outInvScale)const{
@@ -572,8 +571,7 @@ RayCastHit PhysicsWorld::rayCastClosestImpl(in RayCastInput input, in Optional<S
             if(best.hit && best.fraction <= 0.0f)
                 outStop = true;
             return nextFrac;
-        }
-    );
+        });
     return best;
 }
 
@@ -621,8 +619,7 @@ b8 PhysicsWorld::rayCastAnyImpl(in RayCastInput input, in Optional<ShapeQueryFil
                 return 0.0f;
             }
             return nextFrac;
-        }
-    );
+        });
     return anyHit;
 }
 
@@ -685,8 +682,7 @@ void PhysicsWorld::rayCastCollectImpl(in RayCastInput input, in Optional<ShapeQu
         lambda[in this, in inputRef, in filterRef, in origin, in translation, in collectorRef, mut curMaxFrac](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
             curMaxFrac = treeMaxFrac;
             return this.evalRayCastCollectShape(shapeIdx, inputRef, filterRef, origin, translation, collectorRef, curMaxFrac, outStop);
-        }
-    );
+        });
 }
 
 

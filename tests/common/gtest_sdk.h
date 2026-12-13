@@ -59,11 +59,11 @@ template<typename Exception, typename Action>
 template<typename Fixture>
 class HostedTestFixture : public ::testing::Test{
 protected:
-    void SetUp()override{
+    virtual void SetUp()override{
         if constexpr(requires{ m_fixture.setup(); })
             m_fixture.setup();
     }
-    void TearDown()override{
+    virtual void TearDown()override{
         if constexpr(requires{ m_fixture.teardown(); })
             m_fixture.teardown();
     }

@@ -883,8 +883,7 @@ Optional<TriangleFilterCallback> MakeEffectiveLeafTriangleFilter(
             if(triOpt.has_value() && !triOpt.value()(sId, leafIdx))
                 return false;
             return subOpt.value()(sId, s_NullIndex, leafIdx);
-        }
-    );
+        });
 }
 
 b8 TrySweepExtendedShapePairDetailed(

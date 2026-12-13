@@ -47,7 +47,7 @@ void SourceEmitter::emitWaveScopeGuardIfNeeded(MString& out, const Span<const St
         return;
     const u32 siteId = ++m_gpuCpuWaveSiteCounter;
     emitIndent(out, indent);
-    out.append("::__hidden_gpu_span::CpuWaveScopeGuard __adhd_wg_");
+    out.append("::GpuSpanDetail::CpuWaveScopeGuard __adhd_wg_");
     AppendUnsignedDecimal(out, siteId);
     out.append("(__adhd_wave_key, ");
     AppendUnsignedDecimal(out, siteId);
@@ -79,7 +79,7 @@ void SourceEmitter::emitWaveLoopBegin(
     out.append("{\r\n");
     ++outLoopIndent;
     emitIndent(out, outLoopIndent);
-    out.append("::__hidden_gpu_span::CpuWaveLoopGuard __adhd_wlg_");
+    out.append("::GpuSpanDetail::CpuWaveLoopGuard __adhd_wlg_");
     AppendUnsignedDecimal(out, outLoopSiteId);
     out.append("(__adhd_wave_key, ");
     AppendUnsignedDecimal(out, outLoopSiteId);
@@ -943,7 +943,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     rangeBaseName = m_symbols.resolveBaseTypeName(rUnw ? rUnw->name : stmt.gpuForRangeExpr->cachedTypeRef->name);
                 }
                 emitIndent(out, indent + 1u);
-                out.append("const ::u32 __adhd_gf_cnt_0 = ::__hidden_gpu_span::GpuForTripCount(0u, __adhd_gf_range");
+                out.append("const ::u32 __adhd_gf_cnt_0 = ::GpuSpanDetail::GpuForTripCount(0u, __adhd_gf_range");
                 if(BuiltinTypeSemantics::IsGpuDualSpanTypeName(rangeBaseName))
                     out.append(".gpu.count");
                 else if(BuiltinTypeSemantics::ClassifyGpuHandleType(rangeBaseName) == GpuHandleKind::Span)
@@ -974,7 +974,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         appendAxisCppType(axisTypeRefs[axis]);
                         out.append(" __adhd_gf_step_");
                         AppendUnsignedDecimal(out, axis);
-                        out.append(" = ::__hidden_gpu_span::GpuForStride<");
+                        out.append(" = ::GpuSpanDetail::GpuForStride<");
                         appendAxisCppType(axisTypeRefs[axis]);
                         out.append(">(");
                         emitExpr(out, *stmt.gpuForSteps[axis]);
@@ -983,7 +983,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     emitIndent(out, indent + 1u);
                     out.append("const ::u32 __adhd_gf_cnt_");
                     AppendUnsignedDecimal(out, axis);
-                    out.append(" = ::__hidden_gpu_span::GpuForTripCount(");
+                    out.append(" = ::GpuSpanDetail::GpuForTripCount(");
                     if(hasStart){
                         out.append("__adhd_gf_start_");
                         AppendUnsignedDecimal(out, axis);
@@ -1313,7 +1313,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 emitGpuCmdTarget();
                 out.append(");\r\n");
                 emitIndent(out, indent + 1u);
-                out.append("const ::u64 __adhd_gf_total = ::__hidden_gpu_span::GridInvocationCount(");
+                out.append("const ::u64 __adhd_gf_total = ::GpuSpanDetail::GridInvocationCount(");
                 emitAxisCountArgs(false);
                 out.append(");\r\n");
                 emitIndent(out, indent + 1u);

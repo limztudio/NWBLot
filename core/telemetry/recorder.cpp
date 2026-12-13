@@ -102,12 +102,6 @@ void Recorder::clear()noexcept{
     clearUnlocked();
 }
 
-void Recorder::clearUnlocked()noexcept{
-    for(auto& slot : m_events)
-        recycleSlotUnlocked(Move(slot));
-    m_events.clear();
-}
-
 CaptureOptions Recorder::captureOptions()const noexcept{
     NothrowScopedLock lock(m_mutex);
     return m_capture;
@@ -313,6 +307,12 @@ const EventRecord* Recorder::eventAt(const usize index)const noexcept{
         return nullptr;
 
     return &m_events[index]->record;
+}
+
+void Recorder::clearUnlocked()noexcept{
+    for(auto& slot : m_events)
+        recycleSlotUnlocked(Move(slot));
+    m_events.clear();
 }
 
 b8 Recorder::appendOwnedPayloadUnlocked(const EventHeader& header, TelemetryBytes&& payload){

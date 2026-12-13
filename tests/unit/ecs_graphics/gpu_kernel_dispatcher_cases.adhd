@@ -142,8 +142,7 @@ Expected<GpuTaskId> TryAddWave6MeshIndirectAndRayTracingTasksForCompilation(
             BufferHandle indirectBuf;
             ctx.bindMeshletPipeline(Name(), Name("unit.mesh"), Name("unit.frag"), variantName, 0ull);
             ctx.dispatchMeshIndirect(indirectBuf, 0u, 1u);
-        }
-    );
+        });
 }
 
 void TryRecordWave6RayTracingContextForCompilation(
@@ -317,8 +316,7 @@ void VerifyGraphicsRuntimeShaderInvalidationBus(){
             ++observerCalls;
             lastObservedShader = shaderAssetId;
             return 0u;
-        }
-    );
+        });
 
     const Name projectCustomCompute("my_project/shaders/custom_cs");
     const Name projectVs("my_project/shaders/surface_vs");
@@ -1585,8 +1583,7 @@ void VerifyWave4ADispatcherAndReadbackGuards(){
                 const Expected<GpuTaskId> subRes = gPass.submitBatch(
                     lambda[](mut GpuKernelCommandContext kctx, in GpuTaskRecordContext recCtx) -> b8{
                         return true;
-                    }
-                );
+                    });
                 ASSERT_TRUE(subRes.has_value());
             }
 

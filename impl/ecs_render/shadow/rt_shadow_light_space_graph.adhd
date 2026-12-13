@@ -132,8 +132,7 @@ Expected<GpuTaskId> DeclareLightSpaceShadowDiagnostics(in LightSpaceShadowGraphI
                 diagnosticsRef.readback.attachToken(token);
                 diagnosticsRef.acceptedFrame = frameIndex;
             }
-        }
-    );
+        });
     GpuReadbackBufferTaskDesc readbackDesc;
     readbackDesc
         .setSource(context)
@@ -382,8 +381,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     const auto drawCullResult = cullPass.submitBatch(
         lambda[in frozenSnapshot](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             return LightSpaceShadowRecorder().cull(frozenSnapshot.deref().snapshot, cmdCtx);
-        }
-    );
+        });
     if(!drawCullResult.has_value()){
         result.drawCull = GpuTaskId();
         return MakeUnexpected(Failure());
@@ -421,8 +419,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     const auto opaqueCaptureResult = opaquePass.submitBatch(
         lambda[in frozenSnapshot](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             return LightSpaceShadowRecorder().captureAllViews(frozenSnapshot.deref().snapshot, false, cmdCtx);
-        }
-    );
+        });
     if(!opaqueCaptureResult.has_value()){
         result.opaqueCapture = GpuTaskId();
         return MakeUnexpected(Failure());
@@ -455,8 +452,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     const auto transparentCaptureResult = transparentPass.submitBatch(
         lambda[in frozenSnapshot](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             return LightSpaceShadowRecorder().captureAllViews(frozenSnapshot.deref().snapshot, true, cmdCtx);
-        }
-    );
+        });
     if(!transparentCaptureResult.has_value()){
         result.transparentCapture = GpuTaskId();
         return MakeUnexpected(Failure());

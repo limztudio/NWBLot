@@ -69,8 +69,6 @@ class MemoryImageBinarySource : IAssetBinarySource{
 }
 
 class UiImageBuilderTests : WidgetFixture{
-
-
     public void setup(){
         this.setUpWidgetBase();
         if(HasFatalTestFailure())

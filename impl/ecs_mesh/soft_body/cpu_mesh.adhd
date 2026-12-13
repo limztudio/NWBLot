@@ -202,8 +202,7 @@ void ExtractSoftBodyCachedSourceMesh(
                     outCached.posHasAttr[cast<usize>(posIdx)] = 1u;
                 }
             }
-        }
-    );
+        });
 }
 
 void WriteSoftBodyLocalPositions(

@@ -1003,7 +1003,7 @@ void HeaderEmitter::emitMaterialHostHelpersCpp(MString& out, const ClassDecl& de
         out.append("    [[nodiscard]] constexpr ::u32 materialConstantByteSize()const noexcept{ return s_MaterialConstantByteSize; }\r\n");
         out.append("    [[nodiscard]] constexpr ::u32 materialMutableByteSize()const noexcept{ return s_MaterialMutableByteSize; }\r\n");
 
-        auto emitRegionPack = [&](const MStringView fnName, const MaterialBlockClassKind kind, const MStringView sizeConstName, const u32 regionBytes){
+        auto emitRegionPack = [&](const MStringView fnName, const MaterialBlockClassKind::Enum kind, const MStringView sizeConstName, const u32 regionBytes){
             out.append("    [[nodiscard]] ::b8 ").append(fnName).append("(const ::Span<::u8> outBytes)const noexcept{\r\n");
             out.append("        if(outBytes.size() < ").append(sizeConstName).append(")\r\n            return false;\r\n");
             if(regionBytes == 0u){
@@ -1022,7 +1022,7 @@ void HeaderEmitter::emitMaterialHostHelpersCpp(MString& out, const ClassDecl& de
             }
             out.append("        return true;\r\n    }\r\n");
         };
-        auto emitRegionUnpack = [&](const MStringView fnName, const MaterialBlockClassKind kind, const MStringView sizeConstName, const u32 regionBytes){
+        auto emitRegionUnpack = [&](const MStringView fnName, const MaterialBlockClassKind::Enum kind, const MStringView sizeConstName, const u32 regionBytes){
             out.append("    [[nodiscard]] ::b8 ").append(fnName).append("(const ::Span<const ::u8> inBytes)noexcept{\r\n");
             out.append("        if(inBytes.size() < ").append(sizeConstName).append(")\r\n            return false;\r\n");
             if(regionBytes == 0u){

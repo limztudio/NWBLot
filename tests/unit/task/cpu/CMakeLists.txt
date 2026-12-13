@@ -1,5 +1,5 @@
 nwb_declare_static_library(nwb_cpu_task_cleanup_case_types)
-nwb_target_adhd_sources(nwb_cpu_task_cleanup_case_types NAMESPACE "__hidden_cpu_task_cleanup_tests" SOURCES "${CMAKE_CURRENT_LIST_DIR}/cleanup_case_types.adhd")
+nwb_target_adhd_sources(nwb_cpu_task_cleanup_case_types NAMESPACE "CpuTaskCleanupFailureTests" SOURCES "${CMAKE_CURRENT_LIST_DIR}/cleanup_case_types.adhd")
 
 nwb_declare_gtest_executable(nwb_cpu_task_tests)
 nwb_target_adhd_sources(nwb_cpu_task_tests NAMESPACE "CpuTaskSchedulerTestSupport" SOURCES "${CMAKE_CURRENT_LIST_DIR}/scheduler_test_config.adhd")

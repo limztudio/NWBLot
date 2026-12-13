@@ -550,10 +550,7 @@ template<typename SliceT>
 }
 
 [[nodiscard]] inline b8 ValidateClearTextureRectUIntWireFields(const GpuCommandIrClearTextureRectUIntRecord& wire)noexcept{
-    return wire.destinationSubresources.numMipLevels != 0u
-        && wire.destinationSubresources.numArraySlices != 0u
-        && wire.clearRect.maxX > wire.clearRect.minX
-        && wire.clearRect.maxY > wire.clearRect.minY;
+    return wire.destinationSubresources.numMipLevels != 0u && wire.destinationSubresources.numArraySlices != 0u && wire.clearRect.maxX > wire.clearRect.minX && wire.clearRect.maxY > wire.clearRect.minY;
 }
 
 [[nodiscard]] inline b8 ValidateUploadBlobRange(

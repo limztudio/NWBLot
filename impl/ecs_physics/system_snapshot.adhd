@@ -33,40 +33,33 @@ void PhysicsSystem::shiftOrigin(in VectorDouble delta){
                         localOpt.value().position = f32x4(VectorSingle(localOpt.value().position) + negDelta, 0.0f);
                 }
             }
-        }
-    );
+        });
 
     world.view<CharacterControllerComponent>().each(
         lambda[in negDelta](in EntityID entity, mut CharacterControllerComponent cc) -> void{
             cc.controller.shiftOrigin(negDelta);
-        }
-    );
+        });
     world.view<VehicleComponent>().each(
         lambda[in negDelta](in EntityID entity, mut VehicleComponent vc) -> void{
             vc.controller.shiftOrigin(negDelta);
-        }
-    );
+        });
     world.view<RagdollComponent>().each(
         lambda[in negDelta](in EntityID entity, mut RagdollComponent rc) -> void{
             rc.instance.shiftOrigin(negDelta);
-        }
-    );
+        });
     world.view<ArticulationComponent>().each(
         lambda[in negDelta](in EntityID entity, mut ArticulationComponent ac) -> void{
             ac.articulation.shiftOrigin(negDelta);
-        }
-    );
+        });
     world.view<SoftBodyComponent>().each(
         lambda[in negDelta](in EntityID entity, mut SoftBodyComponent sb) -> void{
             sb.softBody.shiftOrigin(negDelta);
-        }
-    );
+        });
     this.m_gpuDispatcher.invalidateAllSoftBodyGpuInstances();
     world.view<FractureComponent>().each(
         lambda[in negDelta](in EntityID entity, mut FractureComponent fc) -> void{
             fc.cluster.shiftOrigin(negDelta);
-        }
-    );
+        });
 
     for(usize i = 0u; i < this.m_bodyTransformSnapshots.size(); ++i){
         mut EcsBodyTransformSnapshot snap = this.m_bodyTransformSnapshots[i];
@@ -174,8 +167,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
                     fvc.volume.waveHeights = restoredFluid.waveHeights;
                     fvc.volume.waveVelocities = restoredFluid.waveVelocities;
                 }
-            }
-        );
+            });
     }
     this.m_syncScratch.jointFastCache.clear();
     this.m_syncScratch.hierarchyCacheValid = false;
@@ -221,8 +213,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
             cfg.gpuDispatchThreshold = restoredGpuThresh;
             cfg.enableWarmStarting = restoredWarm;
             cfg.dirty = false;
-        }
-    );
+        });
 
     const usize bodyCount = this.m_physicsWorld.m_bodies.size();
     const usize shapeCount = this.m_physicsWorld.m_shapes.size();

@@ -85,6 +85,14 @@ ToolCliParseResult ToolCli::parse(const ConsoleArguments& arguments){
     }
 }
 
+i32 ToolCli::validationExit(const AStringView name, const AStringView message)const{
+    return resultFor(CLI::ValidationError(AInteropString(name), AInteropString(message))).exitLogged();
+}
+
+void ToolCli::printHelp(const b8 toError)const{
+    (toError ? FOUNDATION_CERR : FOUNDATION_COUT) << m_app.help();
+}
+
 ToolCliParseResult ToolCli::resultFor(const CLI::ParseError& error)const{
     AInteropOutputStringStream output;
     AInteropOutputStringStream errors;
@@ -96,14 +104,6 @@ ToolCliParseResult ToolCli::resultFor(const CLI::ParseError& error)const{
     result.m_stdout = Move(output).str();
     result.m_stderr = Move(errors).str();
     return result;
-}
-
-i32 ToolCli::validationExit(const AStringView name, const AStringView message)const{
-    return resultFor(CLI::ValidationError(AInteropString(name), AInteropString(message))).exitLogged();
-}
-
-void ToolCli::printHelp(const b8 toError)const{
-    (toError ? FOUNDATION_CERR : FOUNDATION_COUT) << m_app.help();
 }
 
 

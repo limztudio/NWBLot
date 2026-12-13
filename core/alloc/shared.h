@@ -72,7 +72,7 @@ public:
         , value(Forward<Args>(args)...)
     {}
 
-    void destroy()noexcept override{
+    virtual void destroy()noexcept override{
         const Pool owner = Move(m_owner);
         DestroyArenaObject(owner->arena, this);
     }

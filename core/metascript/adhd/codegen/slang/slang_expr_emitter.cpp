@@ -186,6 +186,22 @@ b8 SlangExprEmitter::IsPureArrayReceiverExpr(const Expr* e)noexcept{
     return false;
 }
 
+MStringView SlangExprEmitter::HalfUpdateName(const Expr& expr, const SymbolTable& symbols)noexcept{
+    if(expr.kind != ExprKind::Binary || !expr.lhs || !expr.rhs)
+        return {};
+    MStringView name;
+    switch(expr.op){
+    case TokenType::PlusEqual:  name = "__adhd_half_add"; break;
+    case TokenType::MinusEqual: name = "__adhd_half_sub"; break;
+    case TokenType::StarEqual:  name = "__adhd_half_mul"; break;
+    case TokenType::SlashEqual: name = "__adhd_half_div"; break;
+    default: return {};
+    }
+    if(expr.lhs->resolvedSimdType == "VectorHalf" || __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.lhs, symbols, nullptr) == "f16")
+        return name;
+    return {};
+}
+
 void SlangExprEmitter::emitCallableTypeName(MString& out, const Expr& initExpr)const{
     if(!m_callableRegistry)
         return;
@@ -222,24 +238,155 @@ void SlangExprEmitter::emitCallableTypeName(MString& out, const Expr& initExpr)c
     }
 }
 
-MStringView SlangExprEmitter::HalfUpdateName(const Expr& expr, const SymbolTable& symbols)noexcept{
-    if(expr.kind != ExprKind::Binary || !expr.lhs || !expr.rhs)
-        return {};
-    MStringView name;
-    switch(expr.op){
-    case TokenType::PlusEqual:  name = "__adhd_half_add"; break;
-    case TokenType::MinusEqual: name = "__adhd_half_sub"; break;
-    case TokenType::StarEqual:  name = "__adhd_half_mul"; break;
-    case TokenType::SlashEqual: name = "__adhd_half_div"; break;
-    default: return {};
-    }
-    if(expr.lhs->resolvedSimdType == "VectorHalf" || __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.lhs, symbols, nullptr) == "f16")
-        return name;
-    return {};
-}
-
 void SlangExprEmitter::emitExpr(MString& out, const Expr& expr, const b8 omitOuterBinaryParens)const{
     emitExprImpl(out, expr, omitOuterBinaryParens, true);
+}
+
+void SlangExprEmitter::emitBuiltinConstructExpr(MString& out, const MStringView baseType, const Span<const Expr* const> arguments)const{
+    const SymbolTable& symbols = m_typeEmitter.symbols();
+    const MStringView slangBuiltinType = SlangSemantics::MapBuiltinValueType(baseType);
+    if(slangBuiltinType.empty())
+        return;
+
+    const __hidden_adhd_slang_expr_emitter::SlangValueShape dstShape = __hidden_adhd_slang_expr_emitter::InferSlangBaseTypeShape(baseType);
+    if(dstShape.isMatrix && arguments.size() == 1u && arguments[0]){
+        const __hidden_adhd_slang_expr_emitter::SlangValueShape s0 = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[0], symbols, &m_typeEmitter);
+        if(!s0.isVector && !s0.isMatrix){
+            out.append(dstShape.isDouble ? "__adhd_mat_splat_d" : "__adhd_mat_splat_f");
+            out.append(dstShape.matRows == 3u ? (dstShape.matCols == 3u ? "3x3(" : "3x4(") : "4x4(");
+            emitExpr(out, *arguments[0]);
+            out.push_back(')');
+            return;
+        }
+        if(s0.isMatrix && dstShape.matRows == 4u && s0.matRows == 3u && (s0.matCols == 3u || s0.matCols == 4u)){
+            out.append(dstShape.isDouble ? "__adhd_mat_promote_d" : "__adhd_mat_promote_f");
+            out.append(s0.matCols == 3u ? "3x3(" : "3x4(");
+            emitExpr(out, *arguments[0]);
+            out.push_back(')');
+            return;
+        }
+    }
+
+    if(!dstShape.isMixed && dstShape.isVector && dstShape.lanes == 4u && !arguments.empty() && arguments[0]){
+        const __hidden_adhd_slang_expr_emitter::SlangValueShape s0 = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[0], symbols, &m_typeEmitter);
+        if(s0.isVector && s0.isMixed && arguments.size() <= 2u){
+            const b8 sameVecType = (dstShape.isDouble == s0.isDouble && !dstShape.isInt && !dstShape.isHalf);
+            if(!sameVecType){
+                out.append(slangBuiltinType.data(), slangBuiltinType.size());
+                out.push_back('(');
+            }
+            out.push_back('(');
+            emitExprImpl(out, *arguments[0], false, false);
+            out.append(").__toVec4(");
+            if(arguments.size() == 2u && arguments[1])
+                emitExpr(out, *arguments[1]);
+            out.push_back(')');
+            if(!sameVecType)
+                out.push_back(')');
+            return;
+        }
+    }
+
+    out.append(slangBuiltinType.data(), slangBuiltinType.size());
+    out.push_back('(');
+
+    if(dstShape.isMatrix){
+        if(arguments.empty()){
+            out.push_back('0');
+        }
+        else if(arguments.size() == 1u && arguments[0]){
+            emitExpr(out, *arguments[0]);
+        }
+        else if(dstShape.matRows == 4u && arguments.size() == 3u && arguments[0] && __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[0], symbols, &m_typeEmitter).isVector){
+            for(usize i = 0u; i < 3u; ++i){
+                if(i > 0u)
+                    out.append(", ");
+                if(arguments[i])
+                    emitExpr(out, *arguments[i]);
+            }
+            out.append(", ");
+            __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, 4u, dstShape.isDouble, false);
+            out.append(dstShape.isDouble ? "(0.0, 0.0, 0.0, 1.0)" : "(0.0f, 0.0f, 0.0f, 1.0f)");
+        }
+        else{
+            for(usize i = 0u; i < arguments.size(); ++i){
+                if(i > 0u)
+                    out.append(", ");
+                if(arguments[i])
+                    emitExpr(out, *arguments[i]);
+            }
+        }
+        out.push_back(')');
+        return;
+    }
+
+    if(dstShape.isVector && dstShape.isMixed){
+        for(usize i = 0u; i < arguments.size(); ++i){
+            if(i > 0u)
+                out.append(", ");
+            if(arguments[i])
+                emitExprImpl(out, *arguments[i], false, false);
+        }
+        out.push_back(')');
+        return;
+    }
+
+    if(dstShape.isVector){
+        if(arguments.empty()){
+            out.push_back('0');
+        }
+        else if(arguments.size() == 1u && arguments[0]){
+            const __hidden_adhd_slang_expr_emitter::SlangValueShape s0 = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[0], symbols, &m_typeEmitter);
+            if(!s0.isVector && !s0.isMatrix){
+                emitExpr(out, *arguments[0]);
+            }
+            else if(s0.lanes < dstShape.lanes){
+                emitExprImpl(out, *arguments[0], false, false);
+                __hidden_adhd_slang_expr_emitter::AppendSlangZeroPadArgs(out, dstShape.lanes - s0.lanes, dstShape.isDouble, dstShape.isInt, dstShape.isHalf);
+            }
+            else if(s0.lanes > dstShape.lanes){
+                out.push_back('(');
+                emitExprImpl(out, *arguments[0], false, false);
+                out.append(dstShape.lanes == 2u ? ").xy" : ").xyz");
+            }
+            else{
+                emitExprImpl(out, *arguments[0], false, false);
+            }
+        }
+        else if(arguments.size() == 2u && arguments[0] && arguments[1]){
+            const __hidden_adhd_slang_expr_emitter::SlangValueShape s0 = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[0], symbols, &m_typeEmitter);
+            const __hidden_adhd_slang_expr_emitter::SlangValueShape s1 = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[1], symbols, &m_typeEmitter);
+            if(dstShape.lanes == 4u && s0.isVector && s0.lanes == 4u && !s1.isVector){
+                out.push_back('(');
+                emitExprImpl(out, *arguments[0], false, false);
+                out.append(").xyz, ");
+                emitExpr(out, *arguments[1]);
+            }
+            else{
+                emitExprImpl(out, *arguments[0], false, false);
+                out.append(", ");
+                emitExprImpl(out, *arguments[1], false, false);
+            }
+        }
+        else{
+            for(usize i = 0u; i < arguments.size(); ++i){
+                if(i > 0u)
+                    out.append(", ");
+                if(arguments[i])
+                    emitExprImpl(out, *arguments[i], false, false);
+            }
+        }
+        out.push_back(')');
+        return;
+    }
+
+    for(usize i = 0u; i < arguments.size(); ++i){
+        if(i > 0u)
+            out.append(", ");
+        if(arguments[i])
+            emitExpr(out, *arguments[i]);
+    }
+    out.push_back(')');
 }
 
 void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOuterBinaryParens, const b8 padRegSwizzle)const{
@@ -725,13 +872,15 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
         usize totalStateSize = 0u;
         usize totalStateAlign = 1u;
         if(expr.callTemplateArgs.size() == 1u && expr.callTemplateArgs[0].type){
-            (void)GpuPartitionAnalyzer::ComputeGpuTypeLayout(
+            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(
                 *expr.callTemplateArgs[0].type,
                 m_typeEmitter.symbols(),
                 GpuDataLayoutKind::Scalar,
                 totalStateSize,
                 totalStateAlign
-            );
+            )){
+                totalStateSize = 0u;
+            }
         }
         AppendUnsignedDecimal(out, static_cast<u32>(totalStateSize));
         out.push_back('u');
@@ -1316,153 +1465,6 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
         needArgComma = true;
         if(expr.arguments[i])
             emitExpr(out, *expr.arguments[i]);
-    }
-    out.push_back(')');
-}
-
-void SlangExprEmitter::emitBuiltinConstructExpr(MString& out, const MStringView baseType, const Span<const Expr* const> arguments)const{
-    const SymbolTable& symbols = m_typeEmitter.symbols();
-    const MStringView slangBuiltinType = SlangSemantics::MapBuiltinValueType(baseType);
-    if(slangBuiltinType.empty())
-        return;
-
-    const __hidden_adhd_slang_expr_emitter::SlangValueShape dstShape = __hidden_adhd_slang_expr_emitter::InferSlangBaseTypeShape(baseType);
-    if(dstShape.isMatrix && arguments.size() == 1u && arguments[0]){
-        const __hidden_adhd_slang_expr_emitter::SlangValueShape s0 = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[0], symbols, &m_typeEmitter);
-        if(!s0.isVector && !s0.isMatrix){
-            out.append(dstShape.isDouble ? "__adhd_mat_splat_d" : "__adhd_mat_splat_f");
-            out.append(dstShape.matRows == 3u ? (dstShape.matCols == 3u ? "3x3(" : "3x4(") : "4x4(");
-            emitExpr(out, *arguments[0]);
-            out.push_back(')');
-            return;
-        }
-        if(s0.isMatrix && dstShape.matRows == 4u && s0.matRows == 3u && (s0.matCols == 3u || s0.matCols == 4u)){
-            out.append(dstShape.isDouble ? "__adhd_mat_promote_d" : "__adhd_mat_promote_f");
-            out.append(s0.matCols == 3u ? "3x3(" : "3x4(");
-            emitExpr(out, *arguments[0]);
-            out.push_back(')');
-            return;
-        }
-    }
-
-    if(!dstShape.isMixed && dstShape.isVector && dstShape.lanes == 4u && !arguments.empty() && arguments[0]){
-        const __hidden_adhd_slang_expr_emitter::SlangValueShape s0 = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[0], symbols, &m_typeEmitter);
-        if(s0.isVector && s0.isMixed && arguments.size() <= 2u){
-            const b8 sameVecType = (dstShape.isDouble == s0.isDouble && !dstShape.isInt && !dstShape.isHalf);
-            if(!sameVecType){
-                out.append(slangBuiltinType.data(), slangBuiltinType.size());
-                out.push_back('(');
-            }
-            out.push_back('(');
-            emitExprImpl(out, *arguments[0], false, false);
-            out.append(").__toVec4(");
-            if(arguments.size() == 2u && arguments[1])
-                emitExpr(out, *arguments[1]);
-            out.push_back(')');
-            if(!sameVecType)
-                out.push_back(')');
-            return;
-        }
-    }
-
-    out.append(slangBuiltinType.data(), slangBuiltinType.size());
-    out.push_back('(');
-
-    if(dstShape.isMatrix){
-        if(arguments.empty()){
-            out.push_back('0');
-        }
-        else if(arguments.size() == 1u && arguments[0]){
-            emitExpr(out, *arguments[0]);
-        }
-        else if(dstShape.matRows == 4u && arguments.size() == 3u && arguments[0] && __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[0], symbols, &m_typeEmitter).isVector){
-            for(usize i = 0u; i < 3u; ++i){
-                if(i > 0u)
-                    out.append(", ");
-                if(arguments[i])
-                    emitExpr(out, *arguments[i]);
-            }
-            out.append(", ");
-            __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, 4u, dstShape.isDouble, false);
-            out.append(dstShape.isDouble ? "(0.0, 0.0, 0.0, 1.0)" : "(0.0f, 0.0f, 0.0f, 1.0f)");
-        }
-        else{
-            for(usize i = 0u; i < arguments.size(); ++i){
-                if(i > 0u)
-                    out.append(", ");
-                if(arguments[i])
-                    emitExpr(out, *arguments[i]);
-            }
-        }
-        out.push_back(')');
-        return;
-    }
-
-    if(dstShape.isVector && dstShape.isMixed){
-        for(usize i = 0u; i < arguments.size(); ++i){
-            if(i > 0u)
-                out.append(", ");
-            if(arguments[i])
-                emitExprImpl(out, *arguments[i], false, false);
-        }
-        out.push_back(')');
-        return;
-    }
-
-    if(dstShape.isVector){
-        if(arguments.empty()){
-            out.push_back('0');
-        }
-        else if(arguments.size() == 1u && arguments[0]){
-            const __hidden_adhd_slang_expr_emitter::SlangValueShape s0 = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[0], symbols, &m_typeEmitter);
-            if(!s0.isVector && !s0.isMatrix){
-                emitExpr(out, *arguments[0]);
-            }
-            else if(s0.lanes < dstShape.lanes){
-                emitExprImpl(out, *arguments[0], false, false);
-                __hidden_adhd_slang_expr_emitter::AppendSlangZeroPadArgs(out, dstShape.lanes - s0.lanes, dstShape.isDouble, dstShape.isInt, dstShape.isHalf);
-            }
-            else if(s0.lanes > dstShape.lanes){
-                out.push_back('(');
-                emitExprImpl(out, *arguments[0], false, false);
-                out.append(dstShape.lanes == 2u ? ").xy" : ").xyz");
-            }
-            else{
-                emitExprImpl(out, *arguments[0], false, false);
-            }
-        }
-        else if(arguments.size() == 2u && arguments[0] && arguments[1]){
-            const __hidden_adhd_slang_expr_emitter::SlangValueShape s0 = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[0], symbols, &m_typeEmitter);
-            const __hidden_adhd_slang_expr_emitter::SlangValueShape s1 = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[1], symbols, &m_typeEmitter);
-            if(dstShape.lanes == 4u && s0.isVector && s0.lanes == 4u && !s1.isVector){
-                out.push_back('(');
-                emitExprImpl(out, *arguments[0], false, false);
-                out.append(").xyz, ");
-                emitExpr(out, *arguments[1]);
-            }
-            else{
-                emitExprImpl(out, *arguments[0], false, false);
-                out.append(", ");
-                emitExprImpl(out, *arguments[1], false, false);
-            }
-        }
-        else{
-            for(usize i = 0u; i < arguments.size(); ++i){
-                if(i > 0u)
-                    out.append(", ");
-                if(arguments[i])
-                    emitExprImpl(out, *arguments[i], false, false);
-            }
-        }
-        out.push_back(')');
-        return;
-    }
-
-    for(usize i = 0u; i < arguments.size(); ++i){
-        if(i > 0u)
-            out.append(", ");
-        if(arguments[i])
-            emitExpr(out, *arguments[i]);
     }
     out.push_back(')');
 }

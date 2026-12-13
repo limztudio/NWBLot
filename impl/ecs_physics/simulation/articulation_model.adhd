@@ -1593,8 +1593,7 @@ class Articulation{
                         cands.push_back(shapeIdx);
                     }
                     return true;
-                }
-            );
+                });
         }
         world.queryAwakeShapesAabb(
             qMin,
@@ -1608,8 +1607,7 @@ class Articulation{
                     cands.push_back(shapeIdx);
                 }
                 return true;
-            }
-        );
+            });
     }
 
     private void computeClampedTangentImpulseDelta(

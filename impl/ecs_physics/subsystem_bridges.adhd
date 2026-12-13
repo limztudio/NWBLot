@@ -110,8 +110,7 @@ void StepEcsPhysicsSubsystemBridges(
                             EnsureEnvVectorSlot<FluidVolume>(slotIdx, scratch.envFluidStepScratch);
                             StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, world, physicsWorld, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, scratch.envFluidStepScratch[slotIdx]);
                         }
-                    }
-                );
+                    });
             }
             if(hasFields){
                 const u32 gravEpoch = ResetWorldForceFieldGravityOverrideEpoch(physicsWorld);
@@ -135,8 +134,7 @@ void StepEcsPhysicsSubsystemBridges(
                             EnsureEnvVectorSlot<ForceField>(slotIdx, scratch.envForceFieldStepScratch);
                             StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, gravEpoch, world, physicsWorld, scratch, scratch.envForceFieldSlotCache[slotIdx], scratch.envForceFieldStepScratch[slotIdx]);
                         }
-                    }
-                );
+                    });
             }
         }
         if(cacheEnvFields){
@@ -281,8 +279,7 @@ void StepEcsPhysicsSubsystemBridges(
                     const Transform3D worldXf(VectorSingle(cc.controller.position), SafeNormalizeQuat(VectorSingle(cc.controller.rotation)));
                     WriteWorldPoseBackToEntityTransform(entity, worldXf, hasAnyPhysicsParents, world, scratch.writeBackPoseCache);
                 }
-            }
-        );
+            });
         const usize activeCharCount = scratch.activeCharacterEntitiesScratch.size();
         if(activeCharCount >= 2u && dt > 0.0f){
             scratch.characterPairwiseEntriesScratch.clear();
@@ -541,8 +538,7 @@ void StepEcsPhysicsSubsystemBridges(
                     vehEvState.prevGear = vc.controller.currentGear;
                     vehEvState.prevGroundedWheelCount = groundedCount;
                 }
-            }
-        );
+            });
         if(isFinalStep)
             PruneRemovedEcsVehicleSyncStates(world, physicsWorld, scratch.vehicleEventSyncStates, scratch.deadRagdolls, false);
     }
@@ -696,8 +692,7 @@ void StepEcsPhysicsSubsystemBridges(
                     if(rc.mode == RagdollMode::Articulation && !rc.instance.articulation.stepBreakEvents.empty())
                         DrainEcsArticulationBreakEvents(entity, Span<ArticulationJointBreakEvent>(rc.instance.articulation.stepBreakEvents.data(), rc.instance.articulation.stepBreakEvents.size()), true, scratch.frameArticulationJointBreakEvents);
                 }
-            }
-        );
+            });
         scratch.lastRagdollTopologyVersion = physicsWorld.m_topologyVersion;
         scratch.hasRagdollTopology = true;
         if(isFinalStep)
@@ -988,8 +983,7 @@ void StepEcsPhysicsSubsystemBridges(
                             MarkStaticBodyMoved(proxyId, scratch.movedStaticBodyFlags, scratch.movedStaticBodyIndices);
                     }
                 }
-            }
-        );
+            });
         const usize activeArtCount = scratch.activeArticulationEntitiesScratch.size();
         if(activeArtCount >= 2u && dt > 0.0f){
             scratch.articulationPairwiseEntriesScratch.clear();
@@ -1315,8 +1309,7 @@ void StepEcsPhysicsSubsystemBridges(
                     impEv.event = imp;
                     scratch.frameSoftBodyImpactEvents.push_back(impEv);
                 }
-            }
-        );
+            });
         const usize activeSoftCount = scratch.softBodyPairwiseEntriesScratch.size();
         if(activeSoftCount >= 2u && dt > 0.0f){
             for(usize i = 0u; i < activeSoftCount; ++i){
@@ -1694,8 +1687,7 @@ void StepEcsPhysicsSubsystemBridges(
                                                         flatNorm.push_back(nVal);
                                                         flatIdx.push_back(baseV + c);
                                                     }
-                                                }
-                                            );
+                                                });
                                             if(!flatPos.empty() && flatIdx.size() >= 3u){
                                                 const Span<f32x3u> posSpan(flatPos.data(), flatPos.size());
                                                 const Span<u32> idxSpan(flatIdx.data(), flatIdx.size());
@@ -1765,8 +1757,7 @@ void StepEcsPhysicsSubsystemBridges(
                             scratch.fractureChunkSyncEntitiesScratch.push_back(entity);
                     }
                 }
-            }
-        );
+            });
         FlushPendingFractureChunkEntitySyncs(world, physicsWorld, activeFractures, scratch.fractureChunkSyncEntitiesScratch, scratch.fractureChunkEntityToBody);
         if(isFinalStep)
             PruneRemovedEcsComponentMap<FractureComponent, Name>(world, scratch.failedFractureAssets, scratch.deadRagdolls);

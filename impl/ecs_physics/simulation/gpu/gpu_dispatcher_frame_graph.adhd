@@ -429,8 +429,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             const Expected<GpuTaskId> compTaskRes = computePass.submitBatch(
                 lambda[in this, in opIdx](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext recordContext) -> b8{
                     return this.executeDeferredComputeOp(opIdx, ctx);
-                }
-            );
+                });
             if(!compTaskRes.has_value()){
                 failed = true;
                 break;

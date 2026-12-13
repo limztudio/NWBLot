@@ -84,12 +84,13 @@ NWB_ADHD_BEGIN
     case ExprKind::Index:
         return !expr.isMutArg && expr.lhs && expr.rhs && SimdExpressionAnalysis::IsPureSimdAddressExpr(*expr.lhs) && SimdExpressionAnalysis::IsPureSimdAddressExpr(*expr.rhs);
     case ExprKind::Unary:
-        return !expr.isMutArg && !expr.isPostfix
+        return
+            !expr.isMutArg && !expr.isPostfix
             && (expr.op == TokenType::Minus || expr.op == TokenType::Plus || expr.op == TokenType::Tilde || expr.op == TokenType::Bang)
-            && expr.lhs && SimdExpressionAnalysis::IsPureSimdAddressExpr(*expr.lhs);
+            && expr.lhs && SimdExpressionAnalysis::IsPureSimdAddressExpr(*expr.lhs)
+        ;
     case ExprKind::Cast:
-        return !expr.isMutArg && expr.targetType && expr.targetType->refMode == ParamPassingMode::None
-            && expr.targetType->templateArgs.empty() && expr.lhs && SimdExpressionAnalysis::IsPureSimdAddressExpr(*expr.lhs);
+        return !expr.isMutArg && expr.targetType && expr.targetType->refMode == ParamPassingMode::None && expr.targetType->templateArgs.empty() && expr.lhs && SimdExpressionAnalysis::IsPureSimdAddressExpr(*expr.lhs);
     default:
         return false;
     }

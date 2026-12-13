@@ -301,8 +301,7 @@ Expected<UiSkinPalette> ParseUiSkinPalette(in Path path, in MetascriptValue asse
                     rgbaItems = fieldVal.listView();
                     isRgbaList = rgbaItems.size() == cast<usize>(s_UiSkinRgbaComponentCount);
                 }
-            }
-        );
+            });
         if(!ValidateUiSkinPaletteChannelList(path, name, isRgbaList))
             return MakeUnexpected(Failure());
         Array<f32, 4> components = Array<f32, 4>();
@@ -342,8 +341,7 @@ Expected<UiSkinTypography> ParseUiSkinTypography(in Path path, in MetascriptValu
             }
             result.defaultFontSize = defaultFontSizeResult.value();
             typographyOk = ValidateUiSkinDefaultFontSizeValue(path, result.defaultFontSize);
-        }
-    );
+        });
     if(!ValidateUiSkinTypographyPresent(path, found) || !typographyOk)
         return MakeUnexpected(Failure());
     return result;

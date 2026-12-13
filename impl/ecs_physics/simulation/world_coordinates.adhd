@@ -285,8 +285,7 @@ void PhysicsWorld::rayCastCollectDouble(in RayCastDoubleInput input, in RayCastD
         localIn,
         lambda[in this, in collectorRef](in RayCastHit h) -> f32{
             return this.invokeRayCastDoubleCollector(collectorRef, this.toDoubleRayCastHit(h));
-        }
-    );
+        });
 }
 
 void PhysicsWorld::shapeCastCollectDouble(in ShapeProxy queryProxy, in ShapeCastDoubleInput input, in ShapeCastDoubleCollectorCallback collector)const{
@@ -299,8 +298,7 @@ void PhysicsWorld::shapeCastCollectDouble(in ShapeProxy queryProxy, in ShapeCast
         localIn,
         lambda[in this, in collectorRef](in ShapeCastHit h) -> f32{
             return this.invokeShapeCastDoubleCollector(collectorRef, this.toDoubleShapeCastHit(h));
-        }
-    );
+        });
 }
 
 ClosestPointDoubleHit PhysicsWorld::closestPointDouble(in VectorDouble worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors)const{

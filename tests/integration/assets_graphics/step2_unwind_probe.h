@@ -28,11 +28,6 @@ namespace Tests::AssetsGraphicsStep2Probe{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-
-
-
-
-
 [[nodiscard]] inline b8 VerifyFindOrBuildMaterialTypedLayoutOom(
     const Impl::MaterialInterfaceEntry& entryA,
     const Name nameA,
@@ -63,12 +58,7 @@ namespace Tests::AssetsGraphicsStep2Probe{
         if(!threw && built){
             if(hit || failHits == 0u)
                 return false;
-            return cache.entries.size() == 2u
-                && cache.lookup.size() == 2u
-                && cache.entries[0u].layoutHash == committedHash
-                && cache.entries[0u].interfacePath == committedPath
-                && cache.entries[1u].layoutHash != 0u
-            ;
+            return cache.entries.size() == 2u && cache.lookup.size() == 2u && cache.entries[0u].layoutHash == committedHash && cache.entries[0u].interfacePath == committedPath && cache.entries[1u].layoutHash != 0u ;
         }
 
         if(!hit)

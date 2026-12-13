@@ -381,8 +381,7 @@ b8 TrySolveIslandsFusedCpu(
             activeJointIds,
             lambda[](in u32 lhs, in u32 rhs) -> b8{
                 return lhs < rhs;
-            }
-        );
+            });
     }
     world.m_cpuScratch.parAllAwakeDynamic = !anyKin;
 
@@ -817,24 +816,21 @@ b8 TrySolveIslandsFusedCpu(
                     if(lhs.point.y != rhs.point.y)
                         return lhs.point.y < rhs.point.y;
                     return lhs.point.z < rhs.point.z;
-                }
-            );
+                });
         }
         if(prevBreakCount == 0u && world.m_jointBreakEvents.size() > 1u){
             SortSequence<JointBreakEvent>(
                 world.m_jointBreakEvents,
                 lambda[](in JointBreakEvent lhs, in JointBreakEvent rhs) -> b8{
                     return lhs.jointId.index < rhs.jointId.index;
-                }
-            );
+                });
         }
         if(prevBrokenCount == 0u && outBrokenJointIds.size() > 1u){
             SortSequence<u32>(
                 outBrokenJointIds,
                 lambda[](in u32 lhs, in u32 rhs) -> b8{
                     return lhs < rhs;
-                }
-            );
+                });
         }
     }
 

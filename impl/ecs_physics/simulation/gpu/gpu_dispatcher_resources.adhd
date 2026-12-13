@@ -37,8 +37,7 @@ void PhysicsGpuDispatcherState::installPipelineAutoAcquire(){
                 this.m_assetManager.value(),
                 this.m_shaderPathResolver
             );
-        }
-    );
+        });
 }
 
 b8 PhysicsGpuDispatcherState::ensurePipelineCacheInitialized(){

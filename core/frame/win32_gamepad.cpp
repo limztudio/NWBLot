@@ -105,28 +105,6 @@ Win32GamepadPoller::~Win32GamepadPoller()noexcept{
     }
 }
 
-b8 Win32GamepadPoller::ensureLoaded()noexcept{
-    if(m_getStateProc)
-        return true;
-    if(m_loadAttempted)
-        return false;
-    m_loadAttempted = true;
-
-    HMODULE lib = LoadLibraryW(L"xinput1_4.dll");
-    if(!lib)
-        return false;
-
-    void* const proc = reinterpret_cast<void*>(GetProcAddress(lib, "XInputGetState"));
-    if(!proc){
-        FreeLibrary(lib);
-        return false;
-    }
-
-    m_xinputLibrary = static_cast<void*>(lib);
-    m_getStateProc = proc;
-    return true;
-}
-
 void Win32GamepadPoller::poll(InputDispatcher& input, const f32 delta, const b8 allowInput){
     using namespace __hidden_win32_gamepad;
 
@@ -210,6 +188,28 @@ void Win32GamepadPoller::releaseAll(InputDispatcher& input){
             slot.hasPacketNumber = false;
         }
     }
+}
+
+b8 Win32GamepadPoller::ensureLoaded()noexcept{
+    if(m_getStateProc)
+        return true;
+    if(m_loadAttempted)
+        return false;
+    m_loadAttempted = true;
+
+    HMODULE lib = LoadLibraryW(L"xinput1_4.dll");
+    if(!lib)
+        return false;
+
+    void* const proc = reinterpret_cast<void*>(GetProcAddress(lib, "XInputGetState"));
+    if(!proc){
+        FreeLibrary(lib);
+        return false;
+    }
+
+    m_xinputLibrary = static_cast<void*>(lib);
+    m_getStateProc = proc;
+    return true;
 }
 
 

@@ -220,8 +220,7 @@ Expected<SamplerCookEntry> ParseSamplerCookMetadata(
         s_SamplerMetaDiagnosticPrefix,
         lambda[in nwbFilePath](in Name virtualPath, in MetascriptValue asset) -> Expected<SamplerCookEntry>{
             return ParseSamplerCookMetadataValue(virtualPath, nwbFilePath, asset);
-        }
-    );
+        });
 }
 
 Expected<Sampler> BuildSamplerAsset(in SamplerCookEntry samplerEntry){

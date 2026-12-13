@@ -211,6 +211,24 @@ Expected<ResourceStates::Mask> GpuInitialStateHandoffValidation::permanentTextur
     return result;
 }
 
+Expected<ResourceStates::Mask> GpuInitialStateHandoffValidation::permanentBufferState(Buffer* const buffer)const noexcept{
+    ResourceStates::Mask result = ResourceStates::Unknown;
+    if(m_permanentBuffersIndexed && buffer){
+        return __hidden_gpu_packet_runtime_initial_state_validation::FindPermanentState(m_states.m_permanentBufferStates, *m_permanentBufferIndex, buffer, [](const auto& state)noexcept{ return state.buffer; }
+        );
+    }
+    for(const auto& state : m_states.m_permanentBufferStates){
+        if(state.buffer != buffer)
+            continue;
+        if(state.state == ResourceStates::Unknown)
+            return MakeUnexpected(Failure{});
+        if(result != ResourceStates::Unknown && result != state.state)
+            return MakeUnexpected(Failure{});
+        result = state.state;
+    }
+    return result;
+}
+
 b8 GpuInitialStateHandoffValidation::hasExplicitTextureRange(Texture* const texture, const TextureSubresourceSet& range)const noexcept{
     if(!texture || range.numMipLevels == 0u || range.numArraySlices == 0u)
         return false;
@@ -308,24 +326,6 @@ b8 GpuInitialStateHandoffValidation::hasExplicitBufferRange(Buffer* const buffer
         return coveredEnd >= targetEnd;
     }
     return false;
-}
-
-Expected<ResourceStates::Mask> GpuInitialStateHandoffValidation::permanentBufferState(Buffer* const buffer)const noexcept{
-    ResourceStates::Mask result = ResourceStates::Unknown;
-    if(m_permanentBuffersIndexed && buffer){
-        return __hidden_gpu_packet_runtime_initial_state_validation::FindPermanentState(m_states.m_permanentBufferStates, *m_permanentBufferIndex, buffer, [](const auto& state)noexcept{ return state.buffer; }
-        );
-    }
-    for(const auto& state : m_states.m_permanentBufferStates){
-        if(state.buffer != buffer)
-            continue;
-        if(state.state == ResourceStates::Unknown)
-            return MakeUnexpected(Failure{});
-        if(result != ResourceStates::Unknown && result != state.state)
-            return MakeUnexpected(Failure{});
-        result = state.state;
-    }
-    return result;
 }
 
 

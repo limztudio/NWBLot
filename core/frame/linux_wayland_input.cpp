@@ -123,23 +123,6 @@ void WaylandFrameInput::OnSeatCapabilities(void* data, wl_seat* seat, u32 capabi
     }
 }
 
-void WaylandFrameInput::clearKeyboardFocus(const b8 destroyKeyboardDevice){
-    m_keyboardFocused = false;
-    m_inputSerial = 0u;
-    if(ITextInputService* const textInput = m_frame.tryTextInput()){
-        if(!SetWaylandTextInputKeyboardFocus(*textInput, false))
-            FOUNDATION_FATAL_ASSERT(false);
-    }
-    if(IClipboardService* const clipboard = m_frame.tryClipboard())
-        SetWaylandClipboardKeyboardFocus(*clipboard, false);
-    if(destroyKeyboardDevice)
-        destroyKeyboard();
-    else
-        stopKeyRepeat();
-    m_frame.data<Common::LinuxFrame>().setActive(false);
-    m_frame.input().windowFocusUpdate(false);
-}
-
 void WaylandFrameInput::OnSeatName([[maybe_unused]] void* data, [[maybe_unused]] wl_seat* seat, [[maybe_unused]] const char* name)noexcept{}
 
 void WaylandFrameInput::OnKeyboardKeymap(void* data, [[maybe_unused]] wl_keyboard* keyboard, u32 format, i32 fd, u32 size){
@@ -433,6 +416,23 @@ i32 GetWaylandKeyboardModifiers(xkb_state* const state)noexcept{
         mods |= InputModifier::NumLock;
 
     return mods;
+}
+
+void WaylandFrameInput::clearKeyboardFocus(const b8 destroyKeyboardDevice){
+    m_keyboardFocused = false;
+    m_inputSerial = 0u;
+    if(ITextInputService* const textInput = m_frame.tryTextInput()){
+        if(!SetWaylandTextInputKeyboardFocus(*textInput, false))
+            FOUNDATION_FATAL_ASSERT(false);
+    }
+    if(IClipboardService* const clipboard = m_frame.tryClipboard())
+        SetWaylandClipboardKeyboardFocus(*clipboard, false);
+    if(destroyKeyboardDevice)
+        destroyKeyboard();
+    else
+        stopKeyRepeat();
+    m_frame.data<Common::LinuxFrame>().setActive(false);
+    m_frame.input().windowFocusUpdate(false);
 }
 
 void WaylandFrameInput::dispatchTextInput(const u32 keycode, const i32 scancode, const i32 mods){

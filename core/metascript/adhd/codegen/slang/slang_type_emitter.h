@@ -25,11 +25,13 @@ struct SlangPrintfValueInfo{
     MStringView slangVectorType;
 };
 
-enum class DispatchInterfaceStatefulMode : u8{
-    Stateless = 0u,
-    ReadOnlyRaw = 1u,
-    ReadWriteRawConst = 2u,
-    ReadWriteRawMut = 3u
+namespace DispatchInterfaceStatefulMode{
+    enum Enum : u8{
+        Stateless = 0u,
+        ReadOnlyRaw = 1u,
+        ReadWriteRawConst = 2u,
+        ReadWriteRawMut = 3u
+    };
 };
 
 class SlangTypeEmitter final{
@@ -74,8 +76,8 @@ public:
     [[nodiscard]] static b8 HasSynthesizedDefaultCtor(const ClassDecl& decl)noexcept;
     [[nodiscard]] static MStringView GpuHandleDefaultInitArgs(GpuHandleKind::Enum hk)noexcept;
     static void EmitGpuHandleDefaultInitializer(MString& out, GpuHandleKind::Enum hk);
-    [[nodiscard]] static MString FormatDispatchInterfaceHelperName(const InterfaceDecl& iface, const MethodDecl& method, const SymbolTable& symbols, MetaArena& arena, DispatchInterfaceStatefulMode statefulMode = DispatchInterfaceStatefulMode::Stateless);
-    [[nodiscard]] static DispatchInterfaceStatefulMode ResolveDispatchInterfaceStatefulMode(const Expr& expr, const SymbolTable& symbols)noexcept;
+    [[nodiscard]] static MString FormatDispatchInterfaceHelperName(const InterfaceDecl& iface, const MethodDecl& method, const SymbolTable& symbols, MetaArena& arena, DispatchInterfaceStatefulMode::Enum statefulMode = DispatchInterfaceStatefulMode::Stateless);
+    [[nodiscard]] static DispatchInterfaceStatefulMode::Enum ResolveDispatchInterfaceStatefulMode(const Expr& expr, const SymbolTable& symbols)noexcept;
 
     void appendGpuHandleMangledSuffix(MString& out, const TypeRef& elemType)const;
     void emitGpuHandleType(MString& out, GpuHandleKind::Enum kind, ParamPassingMode::Enum mode, const TypeRef* elemType, MStringView qualifyNamespace = {}, b8 isGloballyCoherent = false)const;

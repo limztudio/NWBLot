@@ -149,14 +149,14 @@ inline void GpuWriteTrivialRecordBytes(const RecordT& record, BytesVecT& outByte
     static_assert(std::is_trivially_copyable_v<RecordT>, "Ray-tracing SBT record payload must be trivially copyable");
     outBytes.resize(sizeof(RecordT));
     if constexpr (sizeof(RecordT) > 0u)
-        std::memcpy(outBytes.data(), &record, sizeof(RecordT));
+        FOUNDATION_MEMCPY(outBytes.data(), outBytes.size(), &record, sizeof(RecordT));
 }
 
 template<typename BytesVecT>
 inline void GpuAssignByteSpanToVector(::Span<const ::u8> bytes, BytesVecT& outBytes){
     outBytes.resize(bytes.size());
     if(!bytes.empty())
-        std::memcpy(outBytes.data(), bytes.data(), bytes.size());
+        FOUNDATION_MEMCPY(outBytes.data(), outBytes.size(), bytes.data(), bytes.size());
 }
 
 template<typename ShaderTableT, typename BytesVecT>
@@ -299,7 +299,8 @@ inline void GpuDeclaredPopulateRayTracingShaderTableDesc(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-}
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

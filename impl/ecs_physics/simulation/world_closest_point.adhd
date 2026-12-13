@@ -608,8 +608,7 @@ ClosestPointHit PhysicsWorld::closestPointImpl(
                     return best.distance;
                 this.evalClosestPointCandidate(shapeIdx, worldPoint, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, best);
                 return best.distance;
-            }
-        );
+            });
     }
     if(!best.hit || best.distance > 0.0f){
         const VectorSingle rVec(best.distance, best.distance, best.distance, 0.0f);
@@ -623,8 +622,7 @@ ClosestPointHit PhysicsWorld::closestPointImpl(
             reqNodeFlags,
             lambda[in this, in worldPoint, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, mut best](in u32 shapeIdx) -> b8{
                 return this.evalClosestPointCandidate(shapeIdx, worldPoint, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, best);
-            }
-        );
+            });
     }
     return best;
 }

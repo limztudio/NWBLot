@@ -1056,7 +1056,6 @@ void VerifyAssetsGraphics_ShaderCookPrunesDependenciesWritesSidecarAndPreservesC
     ASSERT_TRUE(WriteGraphicsFixtureText(gpuHelperPath, gpuHelperV1));
     ASSERT_TRUE(WriteGraphicsFixtureText(colocShaderPath, shaderSource));
 
-    // 1. Cold cook creates shader_gpu_deps/*.deps and prunes cpu_only_helper.adhd from shader_dependencies.list.
     ASSERT_TRUE(CookSingleShaderRootWithConfiguration(testArena, root, outputFirst, assetRoot, colocShaderPath, "dbg"));
 
     const GraphicsTestPath sidecarDir = JoinGraphicsPath(cacheRoot, "shader_gpu_deps");
@@ -1085,7 +1084,6 @@ void VerifyAssetsGraphics_ShaderCookPrunesDependenciesWritesSidecarAndPreservesC
     const u64 checksumFirst = recordsFirst.value()[0u].sourceChecksum;
     const u64 bytecodeFirst = recordsFirst.value()[0u].bytecodeChecksum;
 
-    // 2. Editing cpu_only_helper.adhd + warm cook hits sidecar and L1 cache with identical checksums.
     ASSERT_TRUE(WriteGraphicsFixtureText(cpuHelperPath, cpuHelperV2));
     ASSERT_TRUE(CookSingleShaderRootWithConfiguration(testArena, root, outputSecond, assetRoot, colocShaderPath, "dbg"));
 
@@ -1100,7 +1098,6 @@ void VerifyAssetsGraphics_ShaderCookPrunesDependenciesWritesSidecarAndPreservesC
     EXPECT_EQ(recordsSecond.value()[0u].sourceChecksum, checksumFirst);
     EXPECT_EQ(recordsSecond.value()[0u].bytecodeChecksum, bytecodeFirst);
 
-    // 3. Editing gpu_only_helper.adhd invalidates sidecar and recompiles.
     ASSERT_TRUE(WriteGraphicsFixtureText(gpuHelperPath, gpuHelperV2));
     ASSERT_TRUE(CookSingleShaderRootWithConfiguration(testArena, root, outputThird, assetRoot, colocShaderPath, "dbg"));
 

@@ -559,7 +559,7 @@ public:
 };
 
 
-namespace __hidden_gpu_span{
+namespace GpuSpanDetail{
     template<typename ValueT>
     inline constexpr b8 s_IsFloatFilterableTexel =
         std::is_same_v<ValueT, f32>
@@ -1974,7 +1974,7 @@ namespace __hidden_gpu_span{
             return expected;
         }
     };
-}
+};
 
 
 template<typename T>
@@ -2005,9 +2005,9 @@ struct GpuCpuRawBuffer{
     template<typename ContainerT>
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuRawBuffer>)
         && (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<const u8>>)
-        && requires(const ContainerT& c){ __hidden_gpu_span::ResolveCpuRawSpan(c); }
+        && requires(const ContainerT& c){ GpuSpanDetail::ResolveCpuRawSpan(c); }
     constexpr GpuCpuRawBuffer(const ContainerT& c)noexcept
-        : data(__hidden_gpu_span::ResolveCpuRawSpan(c))
+        : data(GpuSpanDetail::ResolveCpuRawSpan(c))
     {}
 
 
@@ -2050,10 +2050,10 @@ struct GpuCpuRWRawBuffer{
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuRWRawBuffer>)
         && (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<u8>>)
         && requires(ContainerT& c){
-            { __hidden_gpu_span::ResolveCpuRawSpan(c) } -> std::convertible_to<Span<u8>>;
+            { GpuSpanDetail::ResolveCpuRawSpan(c) } -> std::convertible_to<Span<u8>>;
         }
     constexpr GpuCpuRWRawBuffer(ContainerT& c, const bool inParallel = false)noexcept
-        : data(__hidden_gpu_span::ResolveCpuRawSpan(c))
+        : data(GpuSpanDetail::ResolveCpuRawSpan(c))
         , isParallel(inParallel)
     {}
 
@@ -2156,7 +2156,7 @@ struct GpuCpuRWRawBuffer{
 
 
 template<typename T>
-struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>, T>{
+struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>, T>{
     using ValueT = std::remove_const_t<T>;
 
     Span<T> texels{};
@@ -2239,8 +2239,8 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
         if(!valid())
             return ValueT{};
         if constexpr(requires{ coord.z; }){
-            const GpuCpuTexture2D<T> mv = mipView(__hidden_gpu_span::ClampCoordToU32(coord.z));
-            return mv.valid() ? mv.texels[mv.indexOf(__hidden_gpu_span::ClampCoordToU32(coord.x), __hidden_gpu_span::ClampCoordToU32(coord.y))] : ValueT{};
+            const GpuCpuTexture2D<T> mv = mipView(GpuSpanDetail::ClampCoordToU32(coord.z));
+            return mv.valid() ? mv.texels[mv.indexOf(GpuSpanDetail::ClampCoordToU32(coord.x), GpuSpanDetail::ClampCoordToU32(coord.y))] : ValueT{};
         }
         else{
             return texels[indexOfCoord(coord)];
@@ -2257,7 +2257,7 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
     }
     template<typename CoordT>
     [[nodiscard]] constexpr usize indexOfCoord(const CoordT& coord)const noexcept{
-        return indexOf(__hidden_gpu_span::ClampCoordToU32(coord.x), __hidden_gpu_span::ClampCoordToU32(coord.y));
+        return indexOf(GpuSpanDetail::ClampCoordToU32(coord.x), GpuSpanDetail::ClampCoordToU32(coord.y));
     }
 
     template<typename UvT>
@@ -2267,24 +2267,24 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
         const auto fetchTexel = [&](const i32 ix, const i32 iy)noexcept -> ValueT{
             u32 cx = 0u;
             u32 cy = 0u;
-            if(!__hidden_gpu_span::ApplyAddressMode1D(ix, width, sampler.addressU, cx)
-                || !__hidden_gpu_span::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
-                return __hidden_gpu_span::BorderTexelValue<ValueT>(sampler.borderColor);
+            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx)
+                || !GpuSpanDetail::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
+                return GpuSpanDetail::BorderTexelValue<ValueT>(sampler.borderColor);
             return texels[indexOf(cx, cy)];
         };
         i32 x0 = 0;
         i32 y0 = 0;
         i32 zUnused = 0;
-        if constexpr(__hidden_gpu_span::s_IsFloatFilterableTexel<ValueT>){
+        if constexpr(GpuSpanDetail::s_IsFloatFilterableTexel<ValueT>){
             if(sampler.filter == GpuCpuFilterMode::Linear){
                 f32 tx = 0.0f;
                 f32 ty = 0.0f;
                 f32 tzUnused = 0.0f;
-                __hidden_gpu_span::ComputeLinearTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), 0.0f, width, height, 1u, x0, y0, zUnused, tx, ty, tzUnused);
-                return __hidden_gpu_span::BilinearFilter(fetchTexel(x0, y0), fetchTexel(x0 + 1, y0), fetchTexel(x0, y0 + 1), fetchTexel(x0 + 1, y0 + 1), tx, ty);
+                GpuSpanDetail::ComputeLinearTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), 0.0f, width, height, 1u, x0, y0, zUnused, tx, ty, tzUnused);
+                return GpuSpanDetail::BilinearFilter(fetchTexel(x0, y0), fetchTexel(x0 + 1, y0), fetchTexel(x0, y0 + 1), fetchTexel(x0 + 1, y0 + 1), tx, ty);
             }
         }
-        __hidden_gpu_span::ComputeNearestTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), 0.0f, width, height, 1u, x0, y0, zUnused);
+        GpuSpanDetail::ComputeNearestTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), 0.0f, width, height, 1u, x0, y0, zUnused);
         return fetchTexel(x0, y0);
     }
 
@@ -2302,7 +2302,7 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
 
     template<typename UvT>
     [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const UvT& uv, const f32 lod)const noexcept{
-        return __hidden_gpu_span::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture2D<T>& mv)noexcept{
+        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture2D<T>& mv)noexcept{
             return mv.sampleSingleMip(sampler, uv);
         });
     }
@@ -2314,7 +2314,7 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
 
     template<typename UvT, typename GradXT, typename GradYT>
     [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& sampler, const UvT& uv, const GradXT& ddx, const GradYT& ddy)const noexcept{
-        return sampleLevel(sampler, uv, __hidden_gpu_span::ComputeGradLod2D(ddx, ddy, width, height, sampler.mipLodBias));
+        return sampleLevel(sampler, uv, GpuSpanDetail::ComputeGradLod2D(ddx, ddy, width, height, sampler.mipLodBias));
     }
 
     template<typename UvT, typename GradXT, typename GradYT>
@@ -2339,34 +2339,34 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
         const auto fetchScalar = [&](const i32 ix, const i32 iy)noexcept -> f32{
             u32 cx = 0u;
             u32 cy = 0u;
-            if(!__hidden_gpu_span::ApplyAddressMode1D(ix, width, sampler.addressU, cx)
-                || !__hidden_gpu_span::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
+            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx)
+                || !GpuSpanDetail::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
                 return sampler.borderColor.x;
-            return __hidden_gpu_span::ExtractFloatChannel0(texels[indexOf(cx, cy)]);
+            return GpuSpanDetail::ExtractFloatChannel0(texels[indexOf(cx, cy)]);
         };
         i32 x0 = 0;
         i32 y0 = 0;
         i32 zUnused = 0;
         if(sampler.filter == GpuCpuFilterMode::Point){
-            __hidden_gpu_span::ComputeNearestTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), 0.0f, width, height, 1u, x0, y0, zUnused);
+            GpuSpanDetail::ComputeNearestTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), 0.0f, width, height, 1u, x0, y0, zUnused);
             const f32 s = fetchScalar(x0, y0);
-            const SIMDVectorSingle passBits = __hidden_gpu_span::ApplyCompareOp4(sampler.compareOp, VectorReplicate(cmpValue), VectorSet(s, s, s, s));
+            const SIMDVectorSingle passBits = GpuSpanDetail::ApplyCompareOp4(sampler.compareOp, VectorReplicate(cmpValue), VectorSet(s, s, s, s));
             return VectorGetX(passBits);
         }
         f32 tx = 0.0f;
         f32 ty = 0.0f;
         f32 tzUnused = 0.0f;
-        __hidden_gpu_span::ComputeLinearTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), 0.0f, width, height, 1u, x0, y0, zUnused, tx, ty, tzUnused);
+        GpuSpanDetail::ComputeLinearTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), 0.0f, width, height, 1u, x0, y0, zUnused, tx, ty, tzUnused);
         const SIMDVectorSingle samples = VectorSet(
             fetchScalar(x0, y0),
             fetchScalar(x0 + 1, y0),
             fetchScalar(x0, y0 + 1),
             fetchScalar(x0 + 1, y0 + 1)
         );
-        const SIMDVectorSingle passBits = __hidden_gpu_span::ApplyCompareOp4(sampler.compareOp, VectorReplicate(cmpValue), samples);
+        const SIMDVectorSingle passBits = GpuSpanDetail::ApplyCompareOp4(sampler.compareOp, VectorReplicate(cmpValue), samples);
         Float4U taps{};
         StoreFloat(passBits, taps);
-        return __hidden_gpu_span::BilinearFilter(taps.x, taps.y, taps.z, taps.w, tx, ty);
+        return GpuSpanDetail::BilinearFilter(taps.x, taps.y, taps.z, taps.w, tx, ty);
     }
 
     template<typename UvT>
@@ -2377,13 +2377,13 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
     template<u32 Channel, typename UvT>
     [[nodiscard]] auto gatherChannel(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
         if(!valid())
-            return __hidden_gpu_span::PackGatherVec4<Channel>(ValueT{}, ValueT{}, ValueT{}, ValueT{});
+            return GpuSpanDetail::PackGatherVec4<Channel>(ValueT{}, ValueT{}, ValueT{}, ValueT{});
         const auto fetchTexel = [&](const i32 ix, const i32 iy)noexcept -> ValueT{
             u32 cx = 0u;
             u32 cy = 0u;
-            if(!__hidden_gpu_span::ApplyAddressMode1D(ix, width, sampler.addressU, cx)
-                || !__hidden_gpu_span::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
-                return __hidden_gpu_span::BorderTexelValue<ValueT>(sampler.borderColor);
+            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx)
+                || !GpuSpanDetail::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
+                return GpuSpanDetail::BorderTexelValue<ValueT>(sampler.borderColor);
             return texels[indexOf(cx, cy)];
         };
         i32 x0 = 0;
@@ -2392,8 +2392,8 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
         f32 tx = 0.0f;
         f32 ty = 0.0f;
         f32 tzUnused = 0.0f;
-        __hidden_gpu_span::ComputeLinearTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), 0.0f, width, height, 1u, x0, y0, zUnused, tx, ty, tzUnused);
-        return __hidden_gpu_span::PackGatherVec4<Channel>(fetchTexel(x0, y0 + 1), fetchTexel(x0 + 1, y0 + 1), fetchTexel(x0 + 1, y0), fetchTexel(x0, y0));
+        GpuSpanDetail::ComputeLinearTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), 0.0f, width, height, 1u, x0, y0, zUnused, tx, ty, tzUnused);
+        return GpuSpanDetail::PackGatherVec4<Channel>(fetchTexel(x0, y0 + 1), fetchTexel(x0 + 1, y0 + 1), fetchTexel(x0 + 1, y0), fetchTexel(x0, y0));
     }
 
     template<typename UvT> [[nodiscard]] auto gatherRed(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return gatherChannel<0u>(s, uv); }
@@ -2408,7 +2408,7 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
 
 
 template<typename T>
-struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D<T>, T>{
+struct GpuCpuTexture3D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture3D<T>, T>{
     using ValueT = std::remove_const_t<T>;
 
     Span<T> texels{};
@@ -2428,16 +2428,16 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
         , height(inHeight)
         , depth(inDepth)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
-        , slicePitchTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
+        , slicePitchTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
     constexpr GpuCpuTexture3D(T* const inData, const u32 inWidth, const u32 inHeight, const u32 inDepth, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
-        : texels(inData, static_cast<usize>(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels)) * static_cast<usize>(inDepth))
+        : texels(inData, static_cast<usize>(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels)) * static_cast<usize>(inDepth))
         , mipLevels(inMips)
         , width(inWidth)
         , height(inHeight)
         , depth(inDepth)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
-        , slicePitchTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
+        , slicePitchTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
     template<typename ContainerT>
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
@@ -2450,7 +2450,7 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
         , height(inHeight)
         , depth(inDepth)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
-        , slicePitchTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
+        , slicePitchTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
     template<typename U>
     requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
@@ -2498,7 +2498,7 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
         if(static_cast<usize>(lvl.offsetTexels) >= texels.size() || lvl.width == 0u || lvl.height == 0u || lvl.depthOrSlices == 0u)
             return GpuCpuTexture3D<T>{};
         const u32 pitch = lvl.rowPitchTexels != 0u ? lvl.rowPitchTexels : lvl.width;
-        const u32 slice = lvl.slicePitchTexels != 0u ? lvl.slicePitchTexels : __hidden_gpu_span::ComputeDefaultSlicePitchTexels(lvl.width, lvl.height, pitch, 0u);
+        const u32 slice = lvl.slicePitchTexels != 0u ? lvl.slicePitchTexels : GpuSpanDetail::ComputeDefaultSlicePitchTexels(lvl.width, lvl.height, pitch, 0u);
         const usize avail = texels.size() - static_cast<usize>(lvl.offsetTexels);
         return GpuCpuTexture3D<T>(Span<T>(texels.data() + lvl.offsetTexels, avail), lvl.width, lvl.height, lvl.depthOrSlices, pitch, slice);
     }
@@ -2507,8 +2507,8 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
         if(!valid())
             return ValueT{};
         if constexpr(requires{ coord.w; }){
-            const GpuCpuTexture3D<T> mv = mipView(__hidden_gpu_span::ClampCoordToU32(coord.w));
-            return mv.valid() ? mv.texels[mv.indexOf(__hidden_gpu_span::ClampCoordToU32(coord.x), __hidden_gpu_span::ClampCoordToU32(coord.y), __hidden_gpu_span::ClampCoordToU32(coord.z))] : ValueT{};
+            const GpuCpuTexture3D<T> mv = mipView(GpuSpanDetail::ClampCoordToU32(coord.w));
+            return mv.valid() ? mv.texels[mv.indexOf(GpuSpanDetail::ClampCoordToU32(coord.x), GpuSpanDetail::ClampCoordToU32(coord.y), GpuSpanDetail::ClampCoordToU32(coord.z))] : ValueT{};
         }
         else{
             return texels[indexOfCoord(coord)];
@@ -2522,13 +2522,11 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
         const u32 cx = (width > 0u && x < width) ? x : (width > 0u ? width - 1u : 0u);
         const u32 cy = (height > 0u && y < height) ? y : (height > 0u ? height - 1u : 0u);
         const u32 cz = (depth > 0u && z < depth) ? z : (depth > 0u ? depth - 1u : 0u);
-        return static_cast<usize>(cz) * static_cast<usize>(slicePitchTexels)
-            + static_cast<usize>(cy) * static_cast<usize>(rowPitchTexels)
-            + static_cast<usize>(cx);
+        return static_cast<usize>(cz) * static_cast<usize>(slicePitchTexels) + static_cast<usize>(cy) * static_cast<usize>(rowPitchTexels) + static_cast<usize>(cx);
     }
     template<typename CoordT>
     [[nodiscard]] constexpr usize indexOfCoord(const CoordT& coord)const noexcept{
-        return indexOf(__hidden_gpu_span::ClampCoordToU32(coord.x), __hidden_gpu_span::ClampCoordToU32(coord.y), __hidden_gpu_span::ClampCoordToU32(coord.z));
+        return indexOf(GpuSpanDetail::ClampCoordToU32(coord.x), GpuSpanDetail::ClampCoordToU32(coord.y), GpuSpanDetail::ClampCoordToU32(coord.z));
     }
 
     template<typename UvT>
@@ -2539,29 +2537,29 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
             u32 cx = 0u;
             u32 cy = 0u;
             u32 cz = 0u;
-            if(!__hidden_gpu_span::ApplyAddressMode1D(ix, width, sampler.addressU, cx)
-                || !__hidden_gpu_span::ApplyAddressMode1D(iy, height, sampler.addressV, cy)
-                || !__hidden_gpu_span::ApplyAddressMode1D(iz, depth, sampler.addressW, cz))
-                return __hidden_gpu_span::BorderTexelValue<ValueT>(sampler.borderColor);
+            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx)
+                || !GpuSpanDetail::ApplyAddressMode1D(iy, height, sampler.addressV, cy)
+                || !GpuSpanDetail::ApplyAddressMode1D(iz, depth, sampler.addressW, cz))
+                return GpuSpanDetail::BorderTexelValue<ValueT>(sampler.borderColor);
             return texels[indexOf(cx, cy, cz)];
         };
         i32 x0 = 0;
         i32 y0 = 0;
         i32 z0 = 0;
-        if constexpr(__hidden_gpu_span::s_IsFloatFilterableTexel<ValueT>){
+        if constexpr(GpuSpanDetail::s_IsFloatFilterableTexel<ValueT>){
             if(sampler.filter == GpuCpuFilterMode::Linear){
                 f32 tx = 0.0f;
                 f32 ty = 0.0f;
                 f32 tz = 0.0f;
-                __hidden_gpu_span::ComputeLinearTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), static_cast<f32>(uv.z), width, height, depth, x0, y0, z0, tx, ty, tz);
-                return __hidden_gpu_span::TrilinearFilter(
+                GpuSpanDetail::ComputeLinearTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), static_cast<f32>(uv.z), width, height, depth, x0, y0, z0, tx, ty, tz);
+                return GpuSpanDetail::TrilinearFilter(
                     fetchTexel(x0, y0, z0),     fetchTexel(x0 + 1, y0, z0),     fetchTexel(x0, y0 + 1, z0),     fetchTexel(x0 + 1, y0 + 1, z0),
                     fetchTexel(x0, y0, z0 + 1), fetchTexel(x0 + 1, y0, z0 + 1), fetchTexel(x0, y0 + 1, z0 + 1), fetchTexel(x0 + 1, y0 + 1, z0 + 1),
                     tx, ty, tz
                 );
             }
         }
-        __hidden_gpu_span::ComputeNearestTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), static_cast<f32>(uv.z), width, height, depth, x0, y0, z0);
+        GpuSpanDetail::ComputeNearestTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), static_cast<f32>(uv.z), width, height, depth, x0, y0, z0);
         return fetchTexel(x0, y0, z0);
     }
 
@@ -2579,7 +2577,7 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
 
     template<typename UvT>
     [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const UvT& uv, const f32 lod)const noexcept{
-        return __hidden_gpu_span::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture3D<T>& mv)noexcept{
+        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture3D<T>& mv)noexcept{
             return mv.sampleSingleMip(sampler, uv);
         });
     }
@@ -2591,7 +2589,7 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
 
     template<typename UvT, typename GradXT, typename GradYT>
     [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& sampler, const UvT& uv, const GradXT& ddx, const GradYT& ddy)const noexcept{
-        return sampleLevel(sampler, uv, __hidden_gpu_span::ComputeGradLod3D(ddx, ddy, width, height, depth, sampler.mipLodBias));
+        return sampleLevel(sampler, uv, GpuSpanDetail::ComputeGradLod3D(ddx, ddy, width, height, depth, sampler.mipLodBias));
     }
 
     template<typename UvT, typename GradXT, typename GradYT>
@@ -2612,7 +2610,7 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
 
 
 template<typename T>
-struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2DArray<T>, T>{
+struct GpuCpuTexture2DArray : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2DArray<T>, T>{
     using ValueT = std::remove_const_t<T>;
 
     Span<T> texels{};
@@ -2632,16 +2630,16 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
         , height(inHeight)
         , arraySize(inArraySize)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
-        , slicePitchTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
+        , slicePitchTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
     constexpr GpuCpuTexture2DArray(T* const inData, const u32 inWidth, const u32 inHeight, const u32 inArraySize, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
-        : texels(inData, static_cast<usize>(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels)) * static_cast<usize>(inArraySize))
+        : texels(inData, static_cast<usize>(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels)) * static_cast<usize>(inArraySize))
         , mipLevels(inMips)
         , width(inWidth)
         , height(inHeight)
         , arraySize(inArraySize)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
-        , slicePitchTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
+        , slicePitchTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
     template<typename ContainerT>
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
@@ -2654,7 +2652,7 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
         , height(inHeight)
         , arraySize(inArraySize)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
-        , slicePitchTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
+        , slicePitchTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
     template<typename U>
     requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
@@ -2703,7 +2701,7 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
         if(static_cast<usize>(lvl.offsetTexels) >= texels.size() || lvl.width == 0u || lvl.height == 0u || slices == 0u)
             return GpuCpuTexture2DArray<T>{};
         const u32 pitch = lvl.rowPitchTexels != 0u ? lvl.rowPitchTexels : lvl.width;
-        const u32 slice = lvl.slicePitchTexels != 0u ? lvl.slicePitchTexels : __hidden_gpu_span::ComputeDefaultSlicePitchTexels(lvl.width, lvl.height, pitch, 0u);
+        const u32 slice = lvl.slicePitchTexels != 0u ? lvl.slicePitchTexels : GpuSpanDetail::ComputeDefaultSlicePitchTexels(lvl.width, lvl.height, pitch, 0u);
         const usize avail = texels.size() - static_cast<usize>(lvl.offsetTexels);
         return GpuCpuTexture2DArray<T>(Span<T>(texels.data() + lvl.offsetTexels, avail), lvl.width, lvl.height, slices, pitch, slice);
     }
@@ -2712,8 +2710,8 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
         if(!valid())
             return ValueT{};
         if constexpr(requires{ coord.w; }){
-            const GpuCpuTexture2DArray<T> mv = mipView(__hidden_gpu_span::ClampCoordToU32(coord.w));
-            return mv.valid() ? mv.texels[mv.indexOf(__hidden_gpu_span::ClampCoordToU32(coord.x), __hidden_gpu_span::ClampCoordToU32(coord.y), __hidden_gpu_span::ClampCoordToU32(coord.z))] : ValueT{};
+            const GpuCpuTexture2DArray<T> mv = mipView(GpuSpanDetail::ClampCoordToU32(coord.w));
+            return mv.valid() ? mv.texels[mv.indexOf(GpuSpanDetail::ClampCoordToU32(coord.x), GpuSpanDetail::ClampCoordToU32(coord.y), GpuSpanDetail::ClampCoordToU32(coord.z))] : ValueT{};
         }
         else{
             return texels[indexOfCoord(coord)];
@@ -2727,13 +2725,11 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
         const u32 cx = (width > 0u && x < width) ? x : (width > 0u ? width - 1u : 0u);
         const u32 cy = (height > 0u && y < height) ? y : (height > 0u ? height - 1u : 0u);
         const u32 cs = (arraySize > 0u && slice < arraySize) ? slice : (arraySize > 0u ? arraySize - 1u : 0u);
-        return static_cast<usize>(cs) * static_cast<usize>(slicePitchTexels)
-            + static_cast<usize>(cy) * static_cast<usize>(rowPitchTexels)
-            + static_cast<usize>(cx);
+        return static_cast<usize>(cs) * static_cast<usize>(slicePitchTexels) + static_cast<usize>(cy) * static_cast<usize>(rowPitchTexels) + static_cast<usize>(cx);
     }
     template<typename CoordT>
     [[nodiscard]] constexpr usize indexOfCoord(const CoordT& coord)const noexcept{
-        return indexOf(__hidden_gpu_span::ClampCoordToU32(coord.x), __hidden_gpu_span::ClampCoordToU32(coord.y), __hidden_gpu_span::ClampCoordToU32(coord.z));
+        return indexOf(GpuSpanDetail::ClampCoordToU32(coord.x), GpuSpanDetail::ClampCoordToU32(coord.y), GpuSpanDetail::ClampCoordToU32(coord.z));
     }
     [[nodiscard]] GpuCpuTexture2D<T> sliceView(const u32 slice)const noexcept{
         if(!valid())
@@ -2773,7 +2769,7 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
 
     template<typename UvT>
     [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const UvT& uv, const f32 lod)const noexcept{
-        return __hidden_gpu_span::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture2DArray<T>& mv)noexcept{
+        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture2DArray<T>& mv)noexcept{
             return mv.sampleSingleMip(sampler, uv);
         });
     }
@@ -2785,7 +2781,7 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
 
     template<typename UvT, typename GradXT, typename GradYT>
     [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& sampler, const UvT& uv, const GradXT& ddx, const GradYT& ddy)const noexcept{
-        return sampleLevel(sampler, uv, __hidden_gpu_span::ComputeGradLod2D(ddx, ddy, width, height, sampler.mipLodBias));
+        return sampleLevel(sampler, uv, GpuSpanDetail::ComputeGradLod2D(ddx, ddy, width, height, sampler.mipLodBias));
     }
 
     template<typename UvT, typename GradXT, typename GradYT>
@@ -2815,13 +2811,13 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
         return sampleCmpLevelZero(sampler, uv, cmpValue);
     }
 
-    template<typename UvT> [[nodiscard]] auto gatherRed(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return valid() ? sliceView(clampSliceIndex(static_cast<f32>(uv.z))).gatherRed(s, Float2U(static_cast<f32>(uv.x), static_cast<f32>(uv.y))) : __hidden_gpu_span::PackGatherVec4<0u>(ValueT{}, ValueT{}, ValueT{}, ValueT{}); }
+    template<typename UvT> [[nodiscard]] auto gatherRed(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return valid() ? sliceView(clampSliceIndex(static_cast<f32>(uv.z))).gatherRed(s, Float2U(static_cast<f32>(uv.x), static_cast<f32>(uv.y))) : GpuSpanDetail::PackGatherVec4<0u>(ValueT{}, ValueT{}, ValueT{}, ValueT{}); }
     template<typename UvT> [[nodiscard]] auto gatherRedUniform(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return gatherRed(s, uv); }
-    template<typename UvT> [[nodiscard]] auto gatherGreen(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return valid() ? sliceView(clampSliceIndex(static_cast<f32>(uv.z))).gatherGreen(s, Float2U(static_cast<f32>(uv.x), static_cast<f32>(uv.y))) : __hidden_gpu_span::PackGatherVec4<1u>(ValueT{}, ValueT{}, ValueT{}, ValueT{}); }
+    template<typename UvT> [[nodiscard]] auto gatherGreen(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return valid() ? sliceView(clampSliceIndex(static_cast<f32>(uv.z))).gatherGreen(s, Float2U(static_cast<f32>(uv.x), static_cast<f32>(uv.y))) : GpuSpanDetail::PackGatherVec4<1u>(ValueT{}, ValueT{}, ValueT{}, ValueT{}); }
     template<typename UvT> [[nodiscard]] auto gatherGreenUniform(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return gatherGreen(s, uv); }
-    template<typename UvT> [[nodiscard]] auto gatherBlue(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return valid() ? sliceView(clampSliceIndex(static_cast<f32>(uv.z))).gatherBlue(s, Float2U(static_cast<f32>(uv.x), static_cast<f32>(uv.y))) : __hidden_gpu_span::PackGatherVec4<2u>(ValueT{}, ValueT{}, ValueT{}, ValueT{}); }
+    template<typename UvT> [[nodiscard]] auto gatherBlue(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return valid() ? sliceView(clampSliceIndex(static_cast<f32>(uv.z))).gatherBlue(s, Float2U(static_cast<f32>(uv.x), static_cast<f32>(uv.y))) : GpuSpanDetail::PackGatherVec4<2u>(ValueT{}, ValueT{}, ValueT{}, ValueT{}); }
     template<typename UvT> [[nodiscard]] auto gatherBlueUniform(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return gatherBlue(s, uv); }
-    template<typename UvT> [[nodiscard]] auto gatherAlpha(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return valid() ? sliceView(clampSliceIndex(static_cast<f32>(uv.z))).gatherAlpha(s, Float2U(static_cast<f32>(uv.x), static_cast<f32>(uv.y))) : __hidden_gpu_span::PackGatherVec4<3u>(ValueT{}, ValueT{}, ValueT{}, ValueT{}); }
+    template<typename UvT> [[nodiscard]] auto gatherAlpha(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return valid() ? sliceView(clampSliceIndex(static_cast<f32>(uv.z))).gatherAlpha(s, Float2U(static_cast<f32>(uv.x), static_cast<f32>(uv.y))) : GpuSpanDetail::PackGatherVec4<3u>(ValueT{}, ValueT{}, ValueT{}, ValueT{}); }
     template<typename UvT> [[nodiscard]] auto gatherAlphaUniform(const GpuCpuSampler& s, const UvT& uv)const noexcept{ return gatherAlpha(s, uv); }
 };
 
@@ -2843,14 +2839,14 @@ struct GpuCpuTextureCube{
         , mipLevels(inMips)
         , faceSize(inFaceSize)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inFaceSize)
-        , faceStrideTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
+        , faceStrideTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
     constexpr GpuCpuTextureCube(T* const inData, const u32 inFaceSize, const u32 inRowPitchTexels = 0u, const u32 inFaceStrideTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
-        : texels(inData, static_cast<usize>(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels)) * 6u)
+        : texels(inData, static_cast<usize>(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels)) * 6u)
         , mipLevels(inMips)
         , faceSize(inFaceSize)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inFaceSize)
-        , faceStrideTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
+        , faceStrideTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
     template<typename ContainerT>
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
@@ -2861,7 +2857,7 @@ struct GpuCpuTextureCube{
         , mipLevels(inMips)
         , faceSize(inFaceSize)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inFaceSize)
-        , faceStrideTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
+        , faceStrideTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
     template<typename U>
     requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
@@ -2907,7 +2903,7 @@ struct GpuCpuTextureCube{
         if(static_cast<usize>(lvl.offsetTexels) >= texels.size() || lvl.width == 0u)
             return GpuCpuTextureCube<T>{};
         const u32 pitch = lvl.rowPitchTexels != 0u ? lvl.rowPitchTexels : lvl.width;
-        const u32 stride = lvl.slicePitchTexels != 0u ? lvl.slicePitchTexels : __hidden_gpu_span::ComputeDefaultSlicePitchTexels(lvl.width, lvl.width, pitch, 0u);
+        const u32 stride = lvl.slicePitchTexels != 0u ? lvl.slicePitchTexels : GpuSpanDetail::ComputeDefaultSlicePitchTexels(lvl.width, lvl.width, pitch, 0u);
         const usize avail = texels.size() - static_cast<usize>(lvl.offsetTexels);
         return GpuCpuTextureCube<T>(Span<T>(texels.data() + lvl.offsetTexels, avail), lvl.width, pitch, stride);
     }
@@ -2970,14 +2966,14 @@ struct GpuCpuTextureCube{
     template<typename DirT> [[nodiscard]] ValueT sampleUniform(const GpuCpuSampler& s, const DirT& dir)const noexcept{ return sample(s, dir); }
     template<typename DirT>
     [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& s, const DirT& dir, const f32 lod)const noexcept{
-        return __hidden_gpu_span::SampleMipFiltered<ValueT>(*this, s, lod, [&](const GpuCpuTextureCube<T>& mv)noexcept{
+        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, s, lod, [&](const GpuCpuTextureCube<T>& mv)noexcept{
             return mv.sampleSingleMip(s, dir);
         });
     }
     template<typename DirT> [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& s, const DirT& dir, const f32 lod)const noexcept{ return sampleLevel(s, dir, lod); }
     template<typename DirT, typename GradXT, typename GradYT>
     [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& s, const DirT& dir, const GradXT& ddx, const GradYT& ddy)const noexcept{
-        return sampleLevel(s, dir, __hidden_gpu_span::ComputeGradLod3D(ddx, ddy, faceSize, faceSize, faceSize, s.mipLodBias));
+        return sampleLevel(s, dir, GpuSpanDetail::ComputeGradLod3D(ddx, ddy, faceSize, faceSize, faceSize, s.mipLodBias));
     }
     template<typename DirT, typename GradXT, typename GradYT> [[nodiscard]] ValueT sampleGradUniform(const GpuCpuSampler& s, const DirT& dir, const GradXT& dx, const GradYT& dy)const noexcept{ return sampleGrad(s, dir, dx, dy); }
     template<typename DirT> [[nodiscard]] ValueT sampleBias(const GpuCpuSampler& s, const DirT& dir, const f32 bias)const noexcept{ return sampleLevel(s, dir, bias + s.mipLodBias); }
@@ -2995,7 +2991,7 @@ struct GpuCpuTextureCube{
     template<u32 Channel, typename DirT>
     [[nodiscard]] auto gatherChannel(const GpuCpuSampler& sampler, const DirT& dir)const noexcept{
         if(!valid())
-            return __hidden_gpu_span::PackGatherVec4<Channel>(ValueT{}, ValueT{}, ValueT{}, ValueT{});
+            return GpuSpanDetail::PackGatherVec4<Channel>(ValueT{}, ValueT{}, ValueT{}, ValueT{});
         u32 face = 0u;
         Float2U uv{};
         ProjectDirection(dir, face, uv);
@@ -3238,7 +3234,7 @@ struct GpuCpuMappedPtr{
 
 
 template<typename T>
-struct GpuCpuTexture1D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture1D<T>, T>{
+struct GpuCpuTexture1D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture1D<T>, T>{
     using ValueT = std::remove_const_t<T>;
 
     Span<T> texels{};
@@ -3306,17 +3302,17 @@ struct GpuCpuTexture1D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture1D
     template<typename CoordT>
     [[nodiscard]] constexpr usize indexOfCoord(const CoordT& coord)const noexcept{
         if constexpr(requires{ coord.x; })
-            return indexOf(__hidden_gpu_span::ClampCoordToU32(coord.x));
+            return indexOf(GpuSpanDetail::ClampCoordToU32(coord.x));
         else
-            return indexOf(__hidden_gpu_span::ClampCoordToU32(coord));
+            return indexOf(GpuSpanDetail::ClampCoordToU32(coord));
     }
     template<typename CoordT>
     [[nodiscard]] ValueT load(const CoordT& coord)const noexcept{
         if(!valid())
             return ValueT{};
         if constexpr(requires{ coord.y; }){
-            const GpuCpuTexture1D<T> mv = mipView(__hidden_gpu_span::ClampCoordToU32(coord.y));
-            return mv.valid() ? mv.texels[mv.indexOf(__hidden_gpu_span::ClampCoordToU32(coord.x))] : ValueT{};
+            const GpuCpuTexture1D<T> mv = mipView(GpuSpanDetail::ClampCoordToU32(coord.y));
+            return mv.valid() ? mv.texels[mv.indexOf(GpuSpanDetail::ClampCoordToU32(coord.x))] : ValueT{};
         }
         else{
             return texels[indexOfCoord(coord)];
@@ -3330,25 +3326,25 @@ struct GpuCpuTexture1D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture1D
             return ValueT{};
         const auto fetchTexel = [&](const i32 ix)noexcept -> ValueT{
             u32 cx = 0u;
-            if(!__hidden_gpu_span::ApplyAddressMode1D(ix, width, sampler.addressU, cx))
-                return __hidden_gpu_span::BorderTexelValue<ValueT>(sampler.borderColor);
+            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx))
+                return GpuSpanDetail::BorderTexelValue<ValueT>(sampler.borderColor);
             return texels[indexOf(cx)];
         };
         i32 x0 = 0;
         i32 yUnused = 0;
         i32 zUnused = 0;
-        if constexpr(__hidden_gpu_span::s_IsFloatFilterableTexel<ValueT>){
+        if constexpr(GpuSpanDetail::s_IsFloatFilterableTexel<ValueT>){
             if(sampler.filter == GpuCpuFilterMode::Linear){
                 f32 tx = 0.0f;
                 f32 tyUnused = 0.0f;
                 f32 tzUnused = 0.0f;
-                __hidden_gpu_span::ComputeLinearTexelCoords3D(u, 0.0f, 0.0f, width, 1u, 1u, x0, yUnused, zUnused, tx, tyUnused, tzUnused);
+                GpuSpanDetail::ComputeLinearTexelCoords3D(u, 0.0f, 0.0f, width, 1u, 1u, x0, yUnused, zUnused, tx, tyUnused, tzUnused);
                 ValueT out{};
-                __hidden_gpu_span::StoreFilterFloatVec(VectorLerp(__hidden_gpu_span::LoadFilterFloatVec(fetchTexel(x0)), __hidden_gpu_span::LoadFilterFloatVec(fetchTexel(x0 + 1)), tx), out);
+                GpuSpanDetail::StoreFilterFloatVec(VectorLerp(GpuSpanDetail::LoadFilterFloatVec(fetchTexel(x0)), GpuSpanDetail::LoadFilterFloatVec(fetchTexel(x0 + 1)), tx), out);
                 return out;
             }
         }
-        __hidden_gpu_span::ComputeNearestTexelCoords3D(u, 0.0f, 0.0f, width, 1u, 1u, x0, yUnused, zUnused);
+        GpuSpanDetail::ComputeNearestTexelCoords3D(u, 0.0f, 0.0f, width, 1u, 1u, x0, yUnused, zUnused);
         return fetchTexel(x0);
     }
 
@@ -3357,7 +3353,7 @@ struct GpuCpuTexture1D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture1D
     }
     [[nodiscard]] ValueT sampleUniform(const GpuCpuSampler& s, const f32 u)const noexcept{ return sample(s, u); }
     [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const f32 u, const f32 lod)const noexcept{
-        return __hidden_gpu_span::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture1D<T>& mv)noexcept{
+        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture1D<T>& mv)noexcept{
             return mv.sampleSingleMip(sampler, u);
         });
     }
@@ -3378,25 +3374,25 @@ struct GpuCpuTexture1D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture1D
             return 0.0f;
         const auto fetchScalar = [&](const i32 ix)noexcept -> f32{
             u32 cx = 0u;
-            if(!__hidden_gpu_span::ApplyAddressMode1D(ix, width, sampler.addressU, cx))
+            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx))
                 return sampler.borderColor.x;
-            return __hidden_gpu_span::ExtractFloatChannel0(texels[indexOf(cx)]);
+            return GpuSpanDetail::ExtractFloatChannel0(texels[indexOf(cx)]);
         };
         i32 x0 = 0;
         i32 yUnused = 0;
         i32 zUnused = 0;
         if(sampler.filter == GpuCpuFilterMode::Point){
-            __hidden_gpu_span::ComputeNearestTexelCoords3D(u, 0.0f, 0.0f, width, 1u, 1u, x0, yUnused, zUnused);
+            GpuSpanDetail::ComputeNearestTexelCoords3D(u, 0.0f, 0.0f, width, 1u, 1u, x0, yUnused, zUnused);
             const f32 s = fetchScalar(x0);
-            const SIMDVectorSingle passBits = __hidden_gpu_span::ApplyCompareOp4(sampler.compareOp, VectorReplicate(cmpValue), VectorSet(s, s, s, s));
+            const SIMDVectorSingle passBits = GpuSpanDetail::ApplyCompareOp4(sampler.compareOp, VectorReplicate(cmpValue), VectorSet(s, s, s, s));
             return VectorGetX(passBits);
         }
         f32 tx = 0.0f;
         f32 tyUnused = 0.0f;
         f32 tzUnused = 0.0f;
-        __hidden_gpu_span::ComputeLinearTexelCoords3D(u, 0.0f, 0.0f, width, 1u, 1u, x0, yUnused, zUnused, tx, tyUnused, tzUnused);
+        GpuSpanDetail::ComputeLinearTexelCoords3D(u, 0.0f, 0.0f, width, 1u, 1u, x0, yUnused, zUnused, tx, tyUnused, tzUnused);
         const SIMDVectorSingle samples = VectorSet(fetchScalar(x0), fetchScalar(x0 + 1), 0.0f, 0.0f);
-        const SIMDVectorSingle passBits = __hidden_gpu_span::ApplyCompareOp4(sampler.compareOp, VectorReplicate(cmpValue), samples);
+        const SIMDVectorSingle passBits = GpuSpanDetail::ApplyCompareOp4(sampler.compareOp, VectorReplicate(cmpValue), samples);
         return VectorGetX(VectorLerp(passBits, VectorSplatY(passBits), tx));
     }
     [[nodiscard]] f32 sampleCmpLevelZeroUniform(const GpuCpuSamplerComparison& s, const f32 u, const f32 cmpValue)const noexcept{ return sampleCmpLevelZero(s, u, cmpValue); }
@@ -3468,9 +3464,9 @@ struct GpuCpuTexture2DMS{
     [[nodiscard]] constexpr ValueT load(const CoordT& coord, const i32 sampleIndex = 0)const noexcept{
         if(!valid())
             return ValueT{};
-        const u32 cx = Min<u32>(__hidden_gpu_span::ClampCoordToU32(coord.x), width - 1u);
-        const u32 cy = Min<u32>(__hidden_gpu_span::ClampCoordToU32(coord.y), height - 1u);
-        const u32 cs = Min<u32>(__hidden_gpu_span::ClampCoordToU32(sampleIndex), sampleCount - 1u);
+        const u32 cx = Min<u32>(GpuSpanDetail::ClampCoordToU32(coord.x), width - 1u);
+        const u32 cy = Min<u32>(GpuSpanDetail::ClampCoordToU32(coord.y), height - 1u);
+        const u32 cs = Min<u32>(GpuSpanDetail::ClampCoordToU32(sampleIndex), sampleCount - 1u);
         const usize idx = (static_cast<usize>(cy) * static_cast<usize>(rowPitchTexels) + static_cast<usize>(cx)) * static_cast<usize>(sampleCount) + static_cast<usize>(cs);
         return (idx < texels.size()) ? texels[idx] : ValueT{};
     }
@@ -3530,15 +3526,15 @@ struct GpuCpuTextureCubeArray{
         , faceSize(inFaceSize)
         , cubeCount(inCubeCount)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inFaceSize)
-        , faceStrideTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
+        , faceStrideTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
     constexpr GpuCpuTextureCubeArray(T* const inData, const u32 inFaceSize, const u32 inCubeCount, const u32 inRowPitchTexels = 0u, const u32 inFaceStrideTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
-        : texels(inData, static_cast<usize>(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels)) * 6u * static_cast<usize>(inCubeCount))
+        : texels(inData, static_cast<usize>(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels)) * 6u * static_cast<usize>(inCubeCount))
         , mipLevels(inMips)
         , faceSize(inFaceSize)
         , cubeCount(inCubeCount)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inFaceSize)
-        , faceStrideTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
+        , faceStrideTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
     template<typename ContainerT>
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
@@ -3550,7 +3546,7 @@ struct GpuCpuTextureCubeArray{
         , faceSize(inFaceSize)
         , cubeCount(inCubeCount)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inFaceSize)
-        , faceStrideTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
+        , faceStrideTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
     template<typename U>
     requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
@@ -3607,7 +3603,7 @@ struct GpuCpuTextureCubeArray{
         if(static_cast<usize>(lvl.offsetTexels) >= texels.size() || lvl.width == 0u || cubes == 0u)
             return GpuCpuTextureCubeArray<T>{};
         const u32 pitch = lvl.rowPitchTexels != 0u ? lvl.rowPitchTexels : lvl.width;
-        const u32 stride = lvl.slicePitchTexels != 0u ? lvl.slicePitchTexels : __hidden_gpu_span::ComputeDefaultSlicePitchTexels(lvl.width, lvl.width, pitch, 0u);
+        const u32 stride = lvl.slicePitchTexels != 0u ? lvl.slicePitchTexels : GpuSpanDetail::ComputeDefaultSlicePitchTexels(lvl.width, lvl.width, pitch, 0u);
         const usize avail = texels.size() - static_cast<usize>(lvl.offsetTexels);
         return GpuCpuTextureCubeArray<T>(Span<T>(texels.data() + lvl.offsetTexels, avail), lvl.width, cubes, pitch, stride);
     }
@@ -3636,14 +3632,14 @@ struct GpuCpuTextureCubeArray{
     template<typename Coord4T> [[nodiscard]] ValueT sampleUniform(const GpuCpuSampler& s, const Coord4T& c)const noexcept{ return sample(s, c); }
     template<typename Coord4T>
     [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& s, const Coord4T& c, const f32 lod)const noexcept{
-        return __hidden_gpu_span::SampleMipFiltered<ValueT>(*this, s, lod, [&](const GpuCpuTextureCubeArray<T>& mv)noexcept{
+        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, s, lod, [&](const GpuCpuTextureCubeArray<T>& mv)noexcept{
             return mv.sampleSingleMip(s, c);
         });
     }
     template<typename Coord4T> [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& s, const Coord4T& c, const f32 lod)const noexcept{ return sampleLevel(s, c, lod); }
     template<typename Coord4T, typename GradXT, typename GradYT>
     [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& s, const Coord4T& c, const GradXT& ddx, const GradYT& ddy)const noexcept{
-        return sampleLevel(s, c, __hidden_gpu_span::ComputeGradLod3D(ddx, ddy, faceSize, faceSize, faceSize, s.mipLodBias));
+        return sampleLevel(s, c, GpuSpanDetail::ComputeGradLod3D(ddx, ddy, faceSize, faceSize, faceSize, s.mipLodBias));
     }
     template<typename Coord4T, typename GradXT, typename GradYT> [[nodiscard]] ValueT sampleGradUniform(const GpuCpuSampler& s, const Coord4T& c, const GradXT& dx, const GradYT& dy)const noexcept{ return sampleGrad(s, c, dx, dy); }
     template<typename Coord4T> [[nodiscard]] ValueT sampleBias(const GpuCpuSampler& s, const Coord4T& c, const f32 bias)const noexcept{ return sampleLevel(s, c, bias + s.mipLodBias); }
@@ -3658,7 +3654,7 @@ struct GpuCpuTextureCubeArray{
     template<u32 Channel, typename Coord4T>
     [[nodiscard]] auto gatherChannel(const GpuCpuSampler& sampler, const Coord4T& c)const noexcept{
         if(!valid())
-            return __hidden_gpu_span::PackGatherVec4<Channel>(ValueT{}, ValueT{}, ValueT{}, ValueT{});
+            return GpuSpanDetail::PackGatherVec4<Channel>(ValueT{}, ValueT{}, ValueT{}, ValueT{});
         return cubeSliceView(static_cast<f32>(c.w)).template gatherChannel<Channel>(sampler, Float3U(static_cast<f32>(c.x), static_cast<f32>(c.y), static_cast<f32>(c.z)));
     }
     template<typename Coord4T> [[nodiscard]] auto gatherRed(const GpuCpuSampler& s, const Coord4T& c)const noexcept{ return gatherChannel<0u>(s, c); }
@@ -3874,7 +3870,7 @@ public:
 
     struct TextureEntry{
         u32 slot = 0xffffffffu;
-        u8 dimKind = 0u; // 1:1D, 2:2D, 3:3D, 4:2DArray, 5:2DMS, 6:Cube, 7:CubeArray
+        u8 dimKind = 0u;
         b8 isWritable = false;
         const void* typeTag = nullptr;
         usize elemAlign = 1u;
@@ -4686,10 +4682,7 @@ template<typename T>
         return true;
     else if constexpr(requires(const BaseT& v){ v.x; }){
         using CompT = std::remove_cv_t<decltype(BaseT::x)>;
-        return std::is_same_v<CompT, u8>
-            || std::is_same_v<CompT, u16>
-            || std::is_same_v<CompT, u32>
-            || std::is_same_v<CompT, u64>;
+        return std::is_same_v<CompT, u8> || std::is_same_v<CompT, u16> || std::is_same_v<CompT, u32> || std::is_same_v<CompT, u64>;
     }
     else
         return false;
@@ -5139,8 +5132,9 @@ public:
     AdhdGpuComputeScopeAutoFlushGuard(const AdhdGpuComputeScopeAutoFlushGuard&) = delete;
     AdhdGpuComputeScopeAutoFlushGuard& operator=(const AdhdGpuComputeScopeAutoFlushGuard&) = delete;
     ~AdhdGpuComputeScopeAutoFlushGuard()noexcept{
-        if(m_scope.hasUnsubmittedTasks())
-            (void)m_scope.flushAsync();
+        if(m_scope.hasUnsubmittedTasks() && !m_scope.flushAsync()){
+            FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("AdhdGpuComputeScopeAutoFlushGuard: flushAsync failed"));
+        }
     }
 
 private:

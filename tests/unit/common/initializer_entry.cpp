@@ -9,7 +9,7 @@
 
 
 int main(int argc, char** argv){
-    return __hidden_common_initializer_tests::RunInitializerTests(NWB::Tests::NarrowGoogleTestArguments{argc, argv});
+    return NWB::Tests::CommonInitializerTests::RunInitializerTests(NWB::Tests::NarrowGoogleTestArguments{argc, argv});
 }
 
 

@@ -52,11 +52,11 @@ VectorDouble CurrentReduction(in u32 kind, in VectorDouble input, in VectorDoubl
 b8 ObserveReductionByIndex(in u32 kind, in VectorDouble input, in VectorDouble multiplier, mut VectorDouble expected, mut i32 expectedFlags, mut VectorDouble actual, mut i32 actualFlags){
     if(!ClearFloatingPointExceptions(s_FeAllExcept).has_value())
         return false;
-    expected = ReferenceReduction(kind, input, multiplier);
+    expected = RunDoubleReduction(ReferenceReduction, kind, input, multiplier);
     expectedFlags = TestFloatingPointExceptions(s_FeAllExcept);
     if(!ClearFloatingPointExceptions(s_FeAllExcept).has_value())
         return false;
-    actual = CurrentReduction(kind, input, multiplier);
+    actual = RunDoubleReduction(CurrentReduction, kind, input, multiplier);
     actualFlags = TestFloatingPointExceptions(s_FeAllExcept);
     return true;
 }

@@ -341,8 +341,7 @@ class GpuGraphComputePass : IGpuGraphPass, IGpuKernelSpecializationTarget, NoCop
                 else
                     cmdContext.clearShaderLoadOptions();
                 launchFn(cmdContext, resolvedVariant);
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitWithIndirect<const usize N, IndirectT, LaunchFnT>(
@@ -362,8 +361,7 @@ class GpuGraphComputePass : IGpuGraphPass, IGpuKernelSpecializationTarget, NoCop
                 else
                     cmdContext.clearShaderLoadOptions();
                 launchFn(cmdContext, resolvedVariant, resolvedIndirect);
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitBatch<BodyFnT>(in BodyFnT bodyFn){
@@ -375,8 +373,7 @@ class GpuGraphComputePass : IGpuGraphPass, IGpuKernelSpecializationTarget, NoCop
                 else
                     cmdContext.clearShaderLoadOptions();
                 return bodyFn(cmdContext, context);
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(
@@ -392,8 +389,7 @@ class GpuGraphComputePass : IGpuGraphPass, IGpuKernelSpecializationTarget, NoCop
                 else
                     cmdContext.clearShaderLoadOptions();
                 return bodyFn(cmdContext, context);
-            }
-        );
+            });
     }
 }
 

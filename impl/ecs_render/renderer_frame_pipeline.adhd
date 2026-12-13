@@ -178,8 +178,7 @@ class RendererFramePipeline : NoCopy{
                         removed += entry.feature.value().invalidateShaderPipelines(shaderAssetId);
                 }
                 return removed;
-            }
-        );
+            });
         this.m_attachedRuntimeMeshGraphHost = false;
         const Optional<mut MeshSystem> meshSystem = world.borrowSystem<MeshSystem>();
         if(meshSystem.has_value()){

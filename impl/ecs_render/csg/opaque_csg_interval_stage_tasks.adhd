@@ -172,8 +172,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
                     return false;
             }
             return true;
-        }
-    );
+        });
     if(!receiverSpanTaskResult.has_value()){
         tasks.receiverSpanTask = GpuTaskId();
         warning("RendererSystem: could not declare opaque CSG receiver-span task");
@@ -213,8 +212,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
                     return false;
             }
             return true;
-        }
-    );
+        });
     if(!intervalCombineTaskResult.has_value()){
         tasks.intervalCombineTask = GpuTaskId();
         warning("RendererSystem: could not declare opaque CSG interval-combine task");
@@ -385,8 +383,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
         const auto intervalSampleComputeEmulationTaskResult = emulationPass.submitBatch(
             lambda[in emulationShared](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                 return emulationShared.deref().record(cmdCtx.commandList());
-            }
-        );
+            });
         if(!intervalSampleComputeEmulationTaskResult.has_value()){
             tasks.intervalSampleComputeEmulationTask = GpuTaskId();
             warning("RendererSystem: could not declare opaque CSG interval-sample compute-emulation producer");
@@ -431,8 +428,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
     const auto intervalSampleTaskResult = intervalSamplePass.submitBatch(
         lambda[in sampleShared](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             return sampleShared.deref().record(cmdCtx.commandList());
-        }
-    );
+        });
     if(!intervalSampleTaskResult.has_value()){
         tasks.intervalSampleTask = GpuTaskId();
         warning("RendererSystem: could not declare opaque CSG interval-sample task");

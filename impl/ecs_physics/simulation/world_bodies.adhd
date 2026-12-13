@@ -1694,8 +1694,7 @@ void PhysicsWorld::explode(in ExplosionDef def){
                 }
             }
             return true;
-        }
-    );
+        });
 
     for(usize i = 0u; i < hitBodyIds.size(); ++i){
         const u32 bodyIdx = hitBodyIds[i];

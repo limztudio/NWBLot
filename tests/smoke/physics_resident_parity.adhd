@@ -130,8 +130,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
                 cfg.fixedDeltaTime = fixedDt;
                 cfg.interpolateTransforms = true;
                 cfg.dirty = true;
-            }
-        );
+            });
         {
             Entity cfgCpu = cpuWorld.createEntity();
             mut PhysicsWorldConfigComponent cfg = cfgCpu.addComponent<PhysicsWorldConfigComponent>();
@@ -217,8 +216,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
                 cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
                 cfg.fixedDeltaTime = fixedDt;
                 cfg.dirty = true;
-            }
-        );
+            });
         {
             Entity cfgCpu = cpuWorld.createEntity();
             mut PhysicsWorldConfigComponent cfg = cfgCpu.addComponent<PhysicsWorldConfigComponent>();
@@ -310,8 +308,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
                 cfg.fixedDeltaTime = fixedDt;
                 cfg.interpolateTransforms = true;
                 cfg.dirty = true;
-            }
-        );
+            });
 
         Entity sceneRoot = gpuWorld.createEntity();
         sceneRoot.addComponent<TransformComponent>().position = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
@@ -402,8 +399,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
                 cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
                 cfg.fixedDeltaTime = fixedDt;
                 cfg.dirty = true;
-            }
-        );
+            });
 
         Entity floorEnt = gpuWorld.createEntity();
         floorEnt.addComponent<TransformComponent>().position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
@@ -502,8 +498,7 @@ b8 RunGpuParityWave5C4ZeroReadbackUnblockSubtest(
                 cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
                 cfg.fixedDeltaTime = fixedDt;
                 cfg.dirty = true;
-            }
-        );
+            });
 
         Vector<f32x3u> patchPosA;
         patchPosA.reserve(4u);
@@ -568,15 +563,13 @@ b8 RunGpuParityWave5C4ZeroReadbackUnblockSubtest(
                     sawLowerDynY = true;
                     lastObservedDynY = pos.y;
                 }
-            }
-        );
+            });
 
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
             lambda[](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
                 cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
                 cfg.dirty = true;
-            }
-        );
+            });
 
         Entity dynBall = SpawnSmokeGpuResidentBodyEntity(gpuWorld, VectorSingle(3.0f, 2.0f, 0.0f, 0.0f), VectorSingle(0.0f), true, VectorSingle(0.5f, 0.5f, 0.5f, 0.0f), 0.5f, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
         dynBall.getComponent<RigidBodyComponent>().gravityScale = 1.0f;

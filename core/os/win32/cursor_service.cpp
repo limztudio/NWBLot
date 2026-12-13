@@ -81,6 +81,18 @@ CursorCapabilities Win32CursorService::capabilities()const noexcept{
     };
 }
 
+Optional<isize> Win32CursorService::handleSetCursorMessage(const usize wParam, const isize lParam)noexcept{
+    if(!isOwnerThread())
+        return {};
+    const HWND window = static_cast<HWND>(m_nativeWindowHandle.get());
+    if(wParam != 0u && reinterpret_cast<HWND>(wParam) != window)
+        return {};
+    if(LOWORD(static_cast<DWORD>(lParam)) != HTCLIENT)
+        return {};
+    ::SetCursor(static_cast<HCURSOR>(m_cursors[static_cast<usize>(currentCursor())]));
+    return Optional<isize>(TRUE);
+}
+
 b8 Win32CursorService::applyNativeCursor(const CursorShape::Enum shape)noexcept{
     const HWND window = static_cast<HWND>(m_nativeWindowHandle.get());
     if(!IsWindow(window))
@@ -92,18 +104,6 @@ b8 Win32CursorService::applyNativeCursor(const CursorShape::Enum shape)noexcept{
             ::SetCursor(static_cast<HCURSOR>(m_cursors[static_cast<usize>(shape)]));
     }
     return true;
-}
-
-Optional<isize> Win32CursorService::handleSetCursorMessage(const usize wParam, const isize lParam)noexcept{
-    if(!isOwnerThread())
-        return {};
-    const HWND window = static_cast<HWND>(m_nativeWindowHandle.get());
-    if(wParam != 0u && reinterpret_cast<HWND>(wParam) != window)
-        return {};
-    if(LOWORD(static_cast<DWORD>(lParam)) != HTCLIENT)
-        return {};
-    ::SetCursor(static_cast<HCURSOR>(m_cursors[static_cast<usize>(currentCursor())]));
-    return Optional<isize>(TRUE);
 }
 
 Optional<isize> DispatchWin32CursorMessage(ICursorService& service, const u32 message, const usize wParam, const isize lParam)noexcept{

@@ -235,8 +235,7 @@ b8 DeclareAvboitRasterRecordPhase(
         const auto computeEmulationTaskResult = computeEmulationPass.submitBatch(
             lambda[in emulationShared](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                 return emulationShared.deref().record(cmdCtx.commandList());
-            }
-        );
+            });
         if(!computeEmulationTaskResult.has_value()){
             stageOutputs.computeEmulationTask = GpuTaskId();
             warning("RendererSystem: could not declare AVBOIT compute-emulation producer");
@@ -307,8 +306,7 @@ b8 DeclareAvboitRasterRecordPhase(
                 sharedTaskResult = sharedComputePass.submitBatch(
                     lambda[mut gfxRef, mut materialSystemRef, in targetsRef, mut sharedTimingRef, in sharedPass, in frameBindings, in sharedInstanceCount, in sharedMaterialTypedByteCount, in streamsUploaded, in sharedPlan, in drawIndex, in beginTiming, in finishTiming, in sharedPhase](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                         return AvboitSharedComputeEmulation().record(gfxRef, materialSystemRef, targetsRef, sharedTimingRef, sharedPass, frameBindings, sharedInstanceCount, sharedMaterialTypedByteCount, streamsUploaded, sharedPlan, drawIndex, beginTiming, finishTiming, sharedPhase, cmdCtx.commandList());
-                    }
-                );
+                    });
             }
             else{
                 GpuGraphGraphicsPass sharedGraphicsPass(graph, desc, graphics, materialSystem.graphicsPipelineCache());
@@ -319,8 +317,7 @@ b8 DeclareAvboitRasterRecordPhase(
                 sharedTaskResult = sharedGraphicsPass.submitBatch(
                     lambda[mut gfxRef, mut materialSystemRef, in targetsRef, mut sharedTimingRef, in sharedPass, in frameBindings, in sharedInstanceCount, in sharedMaterialTypedByteCount, in streamsUploaded, in sharedPlan, in drawIndex, in beginTiming, in finishTiming, in sharedPhase](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                         return AvboitSharedComputeEmulation().record(gfxRef, materialSystemRef, targetsRef, sharedTimingRef, sharedPass, frameBindings, sharedInstanceCount, sharedMaterialTypedByteCount, streamsUploaded, sharedPlan, drawIndex, beginTiming, finishTiming, sharedPhase, cmdCtx.commandList());
-                    }
-                );
+                    });
             }
             if(!sharedTaskResult.has_value()){
                 stageOutputs.sharedComputeEmulationTasks[phaseIndex] = GpuTaskId();
@@ -368,8 +365,7 @@ b8 DeclareAvboitRasterRecordPhase(
     const auto rasterTaskResult = rasterPass.submitBatch(
         lambda[in rasterShared](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             return rasterShared.deref().record(cmdCtx.commandList());
-        }
-    );
+        });
     if(!rasterTaskResult.has_value()){
         stageOutputs.rasterTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred AVBOIT raster graph task");
@@ -616,14 +612,12 @@ Expected<GpuTaskId> DeclareAvboitComputeEffectTask(
         lambda[mut feedbackRef, in sample](in QueueSubmissionToken token) -> void{
             feedbackRef.acceptSubmission(sample.deref().attribution(), token);
             sample.deref().reset();
-        }
-    );
+        });
     effectPass.setDiscarded(
         lambda[mut feedbackRef, in sample]() -> void{
             feedbackRef.discardRecording(sample.deref().attribution());
             sample.deref().reset();
-        }
-    );
+        });
     mut RendererAvboitSystem avboitSystemRef = avboitSystem;
     mut AvboitFrameTargets targetsRef = targets;
     in GpuTimingScopeDefinition scopeRef = scope;
@@ -647,8 +641,7 @@ Expected<GpuTaskId> DeclareAvboitComputeEffectTask(
                 sample.deref().record(s_NoGpuTimingSampleAttribution);
             }
             return true;
-        }
-    );
+        });
 }
 
 Expected<AvboitDepthWarpStageResult> AvboitComputeEffectChainBuilder::declareDepthWarp(mut AvboitDepthWarpStageInputs inputs){

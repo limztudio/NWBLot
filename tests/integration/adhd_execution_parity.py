@@ -134,14 +134,14 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
 using namespace NWB::Execution;
 int main(){
     static_assert(sizeof(Half3) == 6u);
-    static_assert(::__hidden_gpu_span::GpuForStride<u32>(-1) == 0u);
-    static_assert(::__hidden_gpu_span::GpuForStride<i32>(0xffffffffu) == 0);
-    static_assert(::__hidden_gpu_span::GpuForStride<u32>(1) == 1u);
-    static_assert(::__hidden_gpu_span::GpuForTripCount(-7, 3u, 3, true) == 4u);
-    static_assert(::__hidden_gpu_span::GpuForTripCount(5u, -3, 1, false) == 0u);
-    static_assert(::__hidden_gpu_span::GpuForTripCount(-1, -1, 1, true) == 1u);
-    static_assert(::__hidden_gpu_span::GpuForTripCount(0ull, 0xffffffffull, 1u, false) == 0xffffffffu);
-    static_assert(::__hidden_gpu_span::GpuForTripCount(0ull, 0xffffffffffffffffull, 0xffffffffffffffffull, true) == 2u);
+    static_assert(::GpuSpanDetail::GpuForStride<u32>(-1) == 0u);
+    static_assert(::GpuSpanDetail::GpuForStride<i32>(0xffffffffu) == 0);
+    static_assert(::GpuSpanDetail::GpuForStride<u32>(1) == 1u);
+    static_assert(::GpuSpanDetail::GpuForTripCount(-7, 3u, 3, true) == 4u);
+    static_assert(::GpuSpanDetail::GpuForTripCount(5u, -3, 1, false) == 0u);
+    static_assert(::GpuSpanDetail::GpuForTripCount(-1, -1, 1, true) == 1u);
+    static_assert(::GpuSpanDetail::GpuForTripCount(0ull, 0xffffffffull, 1u, false) == 0xffffffffu);
+    static_assert(::GpuSpanDetail::GpuForTripCount(0ull, 0xffffffffffffffffull, 0xffffffffffffffffull, true) == 2u);
     assert(Substituted() == 2u);
     assert(CheckBounds(-1) == 0u);
     assert(CheckBounds(65) == 2u);

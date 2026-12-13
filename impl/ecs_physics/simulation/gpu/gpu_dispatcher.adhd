@@ -1631,8 +1631,7 @@ class PhysicsGpuDispatcherState{
                         if(!isMultiHit && hasBest)
                             return bestFrac;
                         return curMaxFrac;
-                    }
-                );
+                    });
             }
 
             if(hasBest){
@@ -1959,8 +1958,7 @@ class PhysicsGpuDispatcherState{
                             if(hasBest)
                                 return bestDist;
                             return maxDist;
-                        }
-                    );
+                        });
                 }
             }
 
@@ -2243,8 +2241,7 @@ class PhysicsGpuDispatcherState{
                             if(hasBest)
                                 return bestFrac;
                             return curMaxFrac;
-                        }
-                    );
+                        });
                 }
             }
 

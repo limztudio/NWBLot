@@ -25,7 +25,7 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_win32_accessibility{
+namespace Win32AccessibilityDetail{
     struct SharedUiaState;
 };
 
@@ -65,7 +65,7 @@ private:
 
 private:
     NotNull<void*> m_nativeWindowHandle;
-    __hidden_win32_accessibility::SharedUiaState* m_shared = nullptr;
+    Win32AccessibilityDetail::SharedUiaState* m_shared = nullptr;
     IRawElementProviderSimple* m_rootProvider = nullptr;
     void* m_uiaLibrary = nullptr;
     void* m_returnRawElementProviderProc = nullptr;

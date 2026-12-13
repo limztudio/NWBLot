@@ -331,7 +331,6 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleIsInfinite(S
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// Integer SIMD relational comparisons (32-bit x4 and 64-bit x4 signed/unsigned) & BoolN mask conversions
 
 
 FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorGreaterInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{

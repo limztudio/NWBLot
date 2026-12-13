@@ -272,14 +272,12 @@ b8 AddReflectionDispatch(
                 feedbackShared.value().deref().accept(token, IsReflectionHardwareSceneReady(hardwareEnabled, hardwarePrepReady));
             if(stageCopy == ReflectionDispatchStage::Classify && !hardware)
                 LogFallbackReflectionResolveIfNeeded(traceMode, fallbackDispatchLogged);
-        }
-    );
+        });
     dispatchPass.setDiscarded(
         lambda[in feedbackShared]() -> void{
             if(feedbackShared.has_value())
                 feedbackShared.value().deref().discard();
-        }
-    );
+        });
     const b8 buildArgsCsgVariant = resources.buildArgsCsgVariant;
     const GpuConstant<ReflectionFrameParameters> frameParameters = resources.frameParametersDescriptor;
     const u32 dispatchWidth = resources.parameters.width;
@@ -304,8 +302,7 @@ b8 AddReflectionDispatch(
                 );
             }
             return dispatchOk;
-        }
-    );
+        });
     if(!added.has_value()){
         dependency = GpuTaskId();
         return false;
@@ -333,8 +330,7 @@ Expected<GpuTaskId> AddReflectionOpticalHardwareStage(
             if(!hardwarePrepReady)
                 return GpuGraphPassGuardResult::Skip;
             return GpuGraphPassGuardResult::Proceed;
-        }
-    );
+        });
     stagePass.setAccepted(
         lambda[in hardwarePrepReady, mut hardwareDispatchLogged, in dispatchCopy, in stageCopy](in QueueSubmissionToken token) -> void{
             if(!hardwarePrepReady)
@@ -346,13 +342,11 @@ Expected<GpuTaskId> AddReflectionOpticalHardwareStage(
                 ConfirmReflectionTimingEnd(timing, token);
                 LogHardwareReflectionResolveIfNeeded(hardwareDispatchLogged);
             }
-        }
-    );
+        });
     stagePass.setDiscarded(
         lambda[in dispatchCopy]() -> void{
             DiscardReflectionDispatchTiming(dispatchCopy);
-        }
-    );
+        });
     mut GraphicsRuntime graphicsRef = graphics;
     mut GpuKernelPipelineCache cacheRef = kernelPipelineCache;
     return stagePass.submitBatch(
@@ -378,8 +372,7 @@ Expected<GpuTaskId> AddReflectionOpticalHardwareStage(
                 fastStage,
                 !fastStage
             );
-        }
-    );
+        });
 }
 
 Expected<ReflectionGraphResult> DeclareReflectionTasks(
@@ -552,8 +545,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                         if(!sliceHardwarePrepReady)
                             return GpuGraphPassGuardResult::Skip;
                         return GpuGraphPassGuardResult::Proceed;
-                    }
-                );
+                    });
                 slicePass.setAccepted(
                     lambda[in sliceHardwarePrepReady, mut sliceRaytracingSystem, mut sliceHardwareDispatchLogged, in dispatchCopy, in slice, in sliceCount](in QueueSubmissionToken token) -> void{
                         if(!sliceHardwarePrepReady)
@@ -565,13 +557,11 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                         if(IsFinalReflectionCsgHardwareSlice(slice, sliceCount))
                             ConfirmReflectionTimingEnd(timing, token);
                         LogHardwareReflectionResolveIfNeeded(sliceHardwareDispatchLogged);
-                    }
-                );
+                    });
                 slicePass.setDiscarded(
                     lambda[in dispatchCopy]() -> void{
                         DiscardReflectionDispatchTiming(dispatchCopy);
-                    }
-                );
+                    });
                 mut GraphicsRuntime sliceGraphics = graphics;
                 mut GpuKernelPipelineCache sliceCache = reflectionSystem.kernelPipelineCache();
                 const auto dependencyResult4 = slicePass.submitBatch(
@@ -590,8 +580,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                             slice == 0u,
                             IsFinalReflectionCsgHardwareSlice(slice, sliceCount)
                         );
-                    }
-                );
+                    });
                 if(!dependencyResult4.has_value())
                     return MakeUnexpected(Failure());
                 dependency = dependencyResult4.value();

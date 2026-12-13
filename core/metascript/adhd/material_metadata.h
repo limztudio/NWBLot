@@ -26,58 +26,62 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum class MaterialBlockClassKind : u8{
-    None = 0u,
-    MaterialConstant = 1u,
-    MaterialMutable = 2u,
+namespace MaterialBlockClassKind{
+    enum Enum : u8{
+        None = 0u,
+        MaterialConstant = 1u,
+        MaterialMutable = 2u,
+    };
 };
 
-enum class MaterialFieldType : u32{
-    None = 0u,
-    b8 = 1u,
-    b8x2 = 2u,
-    b8x3 = 3u,
-    b8x4 = 4u,
-    i8 = 5u,
-    i8x2 = 6u,
-    i8x3 = 7u,
-    i8x4 = 8u,
-    u8 = 9u,
-    u8x2 = 10u,
-    u8x3 = 11u,
-    u8x4 = 12u,
-    i16 = 13u,
-    i16x2 = 14u,
-    i16x3 = 15u,
-    i16x4 = 16u,
-    u16 = 17u,
-    u16x2 = 18u,
-    u16x3 = 19u,
-    u16x4 = 20u,
-    i32 = 21u,
-    i32x2 = 22u,
-    i32x3 = 23u,
-    i32x4 = 24u,
-    u32 = 25u,
-    u32x2 = 26u,
-    u32x3 = 27u,
-    u32x4 = 28u,
-    f16 = 29u,
-    f16x2 = 30u,
-    f16x3 = 31u,
-    f16x4 = 32u,
-    f32 = 33u,
-    f32x2 = 34u,
-    f32x3 = 35u,
-    f32x4 = 36u,
-    SampledImage2D = 37u,
-    Sampler = 38u,
+namespace MaterialFieldType{
+    enum Enum : u32{
+        None = 0u,
+        b8 = 1u,
+        b8x2 = 2u,
+        b8x3 = 3u,
+        b8x4 = 4u,
+        i8 = 5u,
+        i8x2 = 6u,
+        i8x3 = 7u,
+        i8x4 = 8u,
+        u8 = 9u,
+        u8x2 = 10u,
+        u8x3 = 11u,
+        u8x4 = 12u,
+        i16 = 13u,
+        i16x2 = 14u,
+        i16x3 = 15u,
+        i16x4 = 16u,
+        u16 = 17u,
+        u16x2 = 18u,
+        u16x3 = 19u,
+        u16x4 = 20u,
+        i32 = 21u,
+        i32x2 = 22u,
+        i32x3 = 23u,
+        i32x4 = 24u,
+        u32 = 25u,
+        u32x2 = 26u,
+        u32x3 = 27u,
+        u32x4 = 28u,
+        f16 = 29u,
+        f16x2 = 30u,
+        f16x3 = 31u,
+        f16x4 = 32u,
+        f32 = 33u,
+        f32x2 = 34u,
+        f32x3 = 35u,
+        f32x4 = 36u,
+        SampledImage2D = 37u,
+        Sampler = 38u,
+    };
 };
 
 struct ExtractedMaterialField{
     MString name;
     MString typeName;
-    MaterialFieldType fieldType = MaterialFieldType::None;
+    MaterialFieldType::Enum fieldType = MaterialFieldType::None;
     u32 offset = 0u;
     u32 byteSize = 0u;
     Array<u32, 4u> defaultWords = {{ 0u, 0u, 0u, 0u }};
@@ -94,7 +98,7 @@ public:
 struct ExtractedMaterialBlock{
     MString name;
     MString className;
-    MaterialBlockClassKind blockClass = MaterialBlockClassKind::None;
+    MaterialBlockClassKind::Enum blockClass = MaterialBlockClassKind::None;
     u32 storageByteBegin = 0u;
     u32 byteSize = 0u;
     MVector<ExtractedMaterialField> fields;
@@ -134,22 +138,22 @@ public:
 
 
 public:
-    [[nodiscard]] static constexpr b8 IsNumericFieldType(const MaterialFieldType fieldType)noexcept{
+    [[nodiscard]] static constexpr b8 IsNumericFieldType(const MaterialFieldType::Enum fieldType)noexcept{
         const u32 raw = static_cast<u32>(fieldType);
         return raw >= s_FirstNumericFieldId && raw <= s_LastNumericFieldId;
     }
 
-    [[nodiscard]] static constexpr b8 IsResourceFieldType(const MaterialFieldType fieldType)noexcept{
+    [[nodiscard]] static constexpr b8 IsResourceFieldType(const MaterialFieldType::Enum fieldType)noexcept{
         return fieldType == MaterialFieldType::SampledImage2D || fieldType == MaterialFieldType::Sampler;
     }
 
-    [[nodiscard]] static constexpr u32 FieldComponentCount(const MaterialFieldType fieldType)noexcept{
+    [[nodiscard]] static constexpr u32 FieldComponentCount(const MaterialFieldType::Enum fieldType)noexcept{
         if(!IsNumericFieldType(fieldType))
             return 0u;
         return ((static_cast<u32>(fieldType) - s_FirstNumericFieldId) % s_ComponentsPerValueType) + 1u;
     }
 
-    [[nodiscard]] static constexpr u32 FieldScalarByteSize(const MaterialFieldType fieldType)noexcept{
+    [[nodiscard]] static constexpr u32 FieldScalarByteSize(const MaterialFieldType::Enum fieldType)noexcept{
         if(!IsNumericFieldType(fieldType))
             return 0u;
         const u32 groupIndex = (static_cast<u32>(fieldType) - s_FirstNumericFieldId) / s_ComponentsPerValueType;
@@ -171,13 +175,13 @@ public:
         }
     }
 
-    [[nodiscard]] static constexpr u32 FieldByteSize(const MaterialFieldType fieldType)noexcept{
+    [[nodiscard]] static constexpr u32 FieldByteSize(const MaterialFieldType::Enum fieldType)noexcept{
         if(IsResourceFieldType(fieldType))
             return s_WordBytes;
         return FieldComponentCount(fieldType) * FieldScalarByteSize(fieldType);
     }
 
-    [[nodiscard]] static constexpr u32 FieldAlignment(const MaterialFieldType fieldType)noexcept{
+    [[nodiscard]] static constexpr u32 FieldAlignment(const MaterialFieldType::Enum fieldType)noexcept{
         if(IsResourceFieldType(fieldType))
             return s_WordBytes;
         return FieldScalarByteSize(fieldType);
@@ -190,7 +194,7 @@ public:
         b8 ambiguousInstanceLoader = false;
     };
 
-    [[nodiscard]] static b8 TryAlignFieldOffset(u32 byteOffset, MaterialFieldType fieldType, u32& outOffset)noexcept;
+    [[nodiscard]] static b8 TryAlignFieldOffset(u32 byteOffset, MaterialFieldType::Enum fieldType, u32& outOffset)noexcept;
     [[nodiscard]] static b8 TryAlignBlockByteSize(u32 byteSize, u32& outAlignedByteSize)noexcept;
     [[nodiscard]] static u64 ComputeTypedLayoutHash(const ExtractedMaterialInterface& extracted)noexcept;
     [[nodiscard]] static b8 ResolveMaterialBindings(
@@ -201,8 +205,8 @@ public:
     [[nodiscard]] static MethodDecl* FindMaterialFieldLoader(
         const SymbolTable& symbols,
         const ResolvedMaterialBindings& bindings,
-        MaterialBlockClassKind blockClass,
-        MaterialFieldType fieldType,
+        MaterialBlockClassKind::Enum blockClass,
+        MaterialFieldType::Enum fieldType,
         b8* outAmbiguous = nullptr
     )noexcept;
 
@@ -258,11 +262,11 @@ public:
         }
         return true;
     }
-    [[nodiscard]] static b8 TryClassifyTypeName(MStringView baseTypeName, MaterialFieldType& outFieldType)noexcept;
+    [[nodiscard]] static b8 TryClassifyTypeName(MStringView baseTypeName, MaterialFieldType::Enum& outFieldType)noexcept;
     [[nodiscard]] static b8 TryClassifyFieldType(
         const TypeRef* typeRef,
         const SymbolTable& symbols,
-        MaterialFieldType& outFieldType,
+        MaterialFieldType::Enum& outFieldType,
         MStringView* outErrorMsg = nullptr
     )noexcept;
 
@@ -334,3 +338,4 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

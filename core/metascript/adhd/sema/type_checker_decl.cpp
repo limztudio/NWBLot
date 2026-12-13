@@ -117,11 +117,7 @@ void NormalizeAdhdCppTypeName(MetaArena& arena, const MStringView raw, MString& 
     if(hk != GpuHandleKind::None){
         if(hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Span)
             return !isParam || mode == ParamPassingMode::Mut || mode == ParamPassingMode::Out;
-        return hk == GpuHandleKind::RWRawBuffer
-            || hk == GpuHandleKind::RWTexture2D
-            || hk == GpuHandleKind::RWTexture3D
-            || hk == GpuHandleKind::RWTexture2DArray
-            || hk == GpuHandleKind::RWTexture1D;
+        return hk == GpuHandleKind::RWRawBuffer || hk == GpuHandleKind::RWTexture2D || hk == GpuHandleKind::RWTexture3D || hk == GpuHandleKind::RWTexture2DArray || hk == GpuHandleKind::RWTexture1D;
     }
     if(baseName == "RWStructuredBuffer"
         || baseName == "RWByteAddressBuffer"
@@ -149,9 +145,7 @@ void NormalizeAdhdCppTypeName(MetaArena& arena, const MStringView raw, MString& 
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
     const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(hk != GpuHandleKind::None){
-        return hk == GpuHandleKind::Buffer
-            || hk == GpuHandleKind::Span
-            || hk == GpuHandleKind::Ptr;
+        return hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Span || hk == GpuHandleKind::Ptr;
     }
     if(baseName == "Array" && effective.templateArgs.size() >= 1u && effective.templateArgs[0].type)
         return IsValidConstFieldTarget(*effective.templateArgs[0].type, symbols, depth + 1u);
@@ -445,11 +439,13 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
 }
 
 [[nodiscard]] b8 IsPerPrimitiveSystemSemantic(const MStringView semantic)noexcept{
-    return KeywordSemantics::EqualsAsciiIgnoreCase(semantic, "sv_cullprimitive")
+    return
+        KeywordSemantics::EqualsAsciiIgnoreCase(semantic, "sv_cullprimitive")
         || KeywordSemantics::EqualsAsciiIgnoreCase(semantic, "sv_primitiveid")
         || KeywordSemantics::EqualsAsciiIgnoreCase(semantic, "sv_rendertargetarrayindex")
         || KeywordSemantics::EqualsAsciiIgnoreCase(semantic, "sv_viewportarrayindex")
-        || KeywordSemantics::EqualsAsciiIgnoreCase(semantic, "sv_shadingrate");
+        || KeywordSemantics::EqualsAsciiIgnoreCase(semantic, "sv_shadingrate")
+    ;
 }
 
 [[nodiscard]] b8 ValidateNoPerPrimitiveSemanticsInVertexStruct(
@@ -624,13 +620,15 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
     return true;
 }
 
-enum class TessDomainDeduceStatus : u8{
-    NotFound = 0u,
-    FoundValid,
-    FoundInvalid,
+namespace TessDomainDeduceStatus{
+    enum Enum : u8{
+        NotFound = 0u,
+        FoundValid,
+        FoundInvalid,
+    };
 };
 
-[[nodiscard]] TessDomainDeduceStatus TryDeduceTessDomainFromType(
+[[nodiscard]] TessDomainDeduceStatus::Enum TryDeduceTessDomainFromType(
     const TypeRef& typeRef,
     const SymbolTable& symbols,
     MStringView& outDomain,
@@ -665,7 +663,7 @@ enum class TessDomainDeduceStatus : u8{
         }
         MStringView nestedDomain;
         MStringView nestedErr;
-        const TessDomainDeduceStatus nestedStatus = TryDeduceTessDomainFromType(*f->type, symbols, nestedDomain, nestedErr, depth + 1u);
+        const TessDomainDeduceStatus::Enum nestedStatus = TryDeduceTessDomainFromType(*f->type, symbols, nestedDomain, nestedErr, depth + 1u);
         if(nestedStatus != TessDomainDeduceStatus::NotFound){
             outDomain = nestedDomain;
             outError = nestedErr;
@@ -2068,7 +2066,8 @@ void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
     }
     const Span<const TemplateParamDecl> pipeTmplParams(pipeline.templateParams.data(), pipeline.templateParams.size());
     if(msMethod){
-        (void)__hidden_adhd_type_checker_decl::DeduceMeshOutputTopology(*msMethod, &pipeline, m_symbols, m_arena, nullptr);
+        if(!__hidden_adhd_type_checker_decl::DeduceMeshOutputTopology(*msMethod, &pipeline, m_symbols, m_arena, nullptr))
+            msMethod->outputTopology = "point";
         for(ParamDecl& p : msMethod->params)
             p.isShaderPayload = false;
         if(ampMethod){
@@ -2191,8 +2190,10 @@ void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
             }
         }
     }
-    if(gsMethod)
-        (void)__hidden_adhd_type_checker_decl::DeduceGeometryStageInputPrimitive(*gsMethod, &pipeline, m_symbols, m_arena, nullptr);
+    if(gsMethod){
+        if(!__hidden_adhd_type_checker_decl::DeduceGeometryStageInputPrimitive(*gsMethod, &pipeline, m_symbols, m_arena, nullptr))
+            return;
+    }
     if(msMethod && fsMethod){
         const TypeRef* meshVertType = GpuPartitionAnalyzer::FindGpuPipelineMeshOutputElementType(pipeline, "OutputVertices", m_symbols);
         const TypeRef* meshPrimType = GpuPartitionAnalyzer::FindGpuPipelineMeshOutputElementType(pipeline, "OutputPrimitives", m_symbols);

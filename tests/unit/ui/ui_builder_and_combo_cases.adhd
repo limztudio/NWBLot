@@ -28,8 +28,6 @@ enum<u8> UiComboBehaviorCallbackMutation{ Select, Open, Close, Generation, Revis
 type UiComboBuilderTests = ComboFixture;
 
 class UiBuilderSkinPaletteTests : WidgetFixture{
-
-
     public void configureReplacementSkin(mut UiSkin replacement, in UiSkinPalette palette, in f32 defaultFontSize){
         Vector<UiSkinRegion> regions;
         for(in UiSkinRegion region : this.m_skin.regions())
@@ -116,8 +114,6 @@ class UiBuilderTests : ContextTestFixture{
 
 
 class UiBuilderTextShapingTests : WidgetFixture{
-
-
     public void addEditRegion(){
         Vector<UiSkinRegion> regions;
         for(in UiSkinRegion region : this.m_skin.regions())
@@ -226,8 +222,6 @@ class UiComboBehaviorSource : IListDataSource{
 
 
 class UiComboBuilderLabelLookupSource : ComboSource{
-
-
     public Expected<u64> indexOf(in u64 key)const override{
         auto found = this.baseIndexOf(key);
         if(found.has_value() && this.lookupCalls.value() >= 3u)

@@ -403,13 +403,11 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
                 lambda[mut this, in entity, in editRevision](in QueueSubmissionToken token) -> void{
                     if(token.valid())
                         this.confirmEntityUpload(entity, editRevision);
-                }
-            );
+                });
             hooks.setDiscarded(
                 lambda[mut this]() -> void{
                     this.m_frameSynced = false;
-                }
-            );
+                });
             if(!DeclareRuntimeMeshDynamicTopologyUploads(
                 graph,
                 it.value().gpu,

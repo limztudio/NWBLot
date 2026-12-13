@@ -83,40 +83,6 @@ using __hidden_posix_callstack_capture::AppendCallstackFrame;
 using __hidden_posix_callstack_capture::CaptureFramePointerCallstack;
 
 
-#if defined(FOUNDATION_PLATFORM_LINUX) && !defined(FOUNDATION_PLATFORM_ANDROID)
-b8 PosixCallstackCapture::CaptureEhFrame(CrashDetail::CrashDumpRequestOptions& options, const u64 alignmentInstructionPointer)noexcept{
-    Array<void*, CrashDetail::s_MaxCallstackFrames> unwoundAddresses;
-    const int unwoundFrameCount = backtrace(unwoundAddresses.data(), static_cast<int>(CrashDetail::s_MaxCallstackFrames));
-    if(unwoundFrameCount <= 0)
-        return false;
-
-    if(alignmentInstructionPointer != 0u){
-        for(int i = 0; i < unwoundFrameCount; ++i){
-            if(static_cast<u64>(reinterpret_cast<usize>(unwoundAddresses[i])) != alignmentInstructionPointer)
-                continue;
-
-            for(usize frame = static_cast<usize>(i); frame < static_cast<usize>(unwoundFrameCount); ++frame)
-                AppendCallstackFrame(options, static_cast<u64>(reinterpret_cast<usize>(unwoundAddresses[frame])));
-            return options.callstackFrameCount != 0u;
-        }
-
-        AppendCallstackFrame(options, alignmentInstructionPointer);
-        return true;
-    }
-
-    for(int i = 0; i < unwoundFrameCount; ++i)
-        AppendCallstackFrame(options, static_cast<u64>(reinterpret_cast<usize>(unwoundAddresses[i])));
-    return options.callstackFrameCount != 0u;
-}
-
-void PosixCallstackCapture::WarmUp()noexcept{
-    Array<void*, CrashDetail::s_MaxCallstackFrames> warmUpAddresses;
-    const int warmedFrameCount = backtrace(warmUpAddresses.data(), static_cast<int>(CrashDetail::s_MaxCallstackFrames));
-    if(warmedFrameCount <= 0)
-        return;
-}
-#endif
-
 void PosixCallstackCapture::CaptureCurrent(CrashDetail::CrashDumpRequestOptions& outOptions, const void* const stackPointer, const void* const framePointer, const void* const instructionPointer)noexcept{
     outOptions.stackPointer = static_cast<u64>(reinterpret_cast<usize>(stackPointer));
     outOptions.framePointer = static_cast<u64>(reinterpret_cast<usize>(framePointer));
@@ -192,6 +158,40 @@ void PosixCallstackCapture::SignalHandler(const int signalNumber, siginfo_t* sig
     CrashDetail::NotifyCrashHandler(CrashDetail::CrashReasonKind::Terminate, 0u, options);
     abort();
 }
+
+#if defined(FOUNDATION_PLATFORM_LINUX) && !defined(FOUNDATION_PLATFORM_ANDROID)
+b8 PosixCallstackCapture::CaptureEhFrame(CrashDetail::CrashDumpRequestOptions& options, const u64 alignmentInstructionPointer)noexcept{
+    Array<void*, CrashDetail::s_MaxCallstackFrames> unwoundAddresses;
+    const int unwoundFrameCount = backtrace(unwoundAddresses.data(), static_cast<int>(CrashDetail::s_MaxCallstackFrames));
+    if(unwoundFrameCount <= 0)
+        return false;
+
+    if(alignmentInstructionPointer != 0u){
+        for(int i = 0; i < unwoundFrameCount; ++i){
+            if(static_cast<u64>(reinterpret_cast<usize>(unwoundAddresses[i])) != alignmentInstructionPointer)
+                continue;
+
+            for(usize frame = static_cast<usize>(i); frame < static_cast<usize>(unwoundFrameCount); ++frame)
+                AppendCallstackFrame(options, static_cast<u64>(reinterpret_cast<usize>(unwoundAddresses[frame])));
+            return options.callstackFrameCount != 0u;
+        }
+
+        AppendCallstackFrame(options, alignmentInstructionPointer);
+        return true;
+    }
+
+    for(int i = 0; i < unwoundFrameCount; ++i)
+        AppendCallstackFrame(options, static_cast<u64>(reinterpret_cast<usize>(unwoundAddresses[i])));
+    return options.callstackFrameCount != 0u;
+}
+
+void PosixCallstackCapture::WarmUp()noexcept{
+    Array<void*, CrashDetail::s_MaxCallstackFrames> warmUpAddresses;
+    const int warmedFrameCount = backtrace(warmUpAddresses.data(), static_cast<int>(CrashDetail::s_MaxCallstackFrames));
+    if(warmedFrameCount <= 0)
+        return;
+}
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -87,7 +87,8 @@ static void SignalHandler(i32)noexcept{
     const int writeFd = s_ExitPipeFds[1u];
     if(writeFd >= 0){
         const char wakeByte = 1;
-        [[maybe_unused]] const ssize_t ignored = write(writeFd, &wakeByte, sizeof(wakeByte));
+        if(write(writeFd, &wakeByte, sizeof(wakeByte)) < 0)
+            return;
     }
 }
 
@@ -873,6 +874,73 @@ static void RequestCompleted([[maybe_unused]] void* serverContext, [[maybe_unuse
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+ServerHttpHandler::ServerHttpHandler(Server& server, LogArena& arena)
+    : m_server(server)
+    , m_telemetryIngestConfig(arena)
+    , m_crashUploadToken(arena)
+    , m_readinessToken(arena)
+{}
+
+ServerHttpHandler::~ServerHttpHandler()noexcept{
+    stop();
+}
+
+void ServerHttpHandler::configure(const AStringView crashUploadToken, const AStringView readinessToken){
+    m_crashUploadToken.assign(crashUploadToken.data(), crashUploadToken.size());
+    m_readinessToken.assign(readinessToken.data(), readinessToken.size());
+}
+
+b8 ServerHttpHandler::start(const u16 port){
+    sockaddr_in listenAddress = {};
+    listenAddress.sin_family = AF_INET;
+    listenAddress.sin_port = htons(port);
+    listenAddress.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    m_daemon = MHD_start_daemon(MHD_USE_INTERNAL_POLLING_THREAD
+        , 0u
+        , nullptr
+        , nullptr
+        , &ServerHttpHandler::RequestCallback
+        , this
+        , MHD_OPTION_SOCK_ADDR_LEN
+        , static_cast<socklen_t>(sizeof(listenAddress))
+        , &listenAddress
+        , MHD_OPTION_NOTIFY_COMPLETED
+        , &LoggerServerImpl::RequestCompleted
+        , nullptr
+        , MHD_OPTION_END
+    );
+
+    if(!m_daemon)
+        return false;
+    u16 resolvedPort = port;
+    if(const MHD_DaemonInfo* bindInfo = MHD_get_daemon_info(m_daemon, MHD_DAEMON_INFO_BIND_PORT)){
+        if(bindInfo->port != 0u)
+            resolvedPort = bindInfo->port;
+    }
+    if(resolvedPort == 0u){
+        if(const MHD_DaemonInfo* listenInfo = MHD_get_daemon_info(m_daemon, MHD_DAEMON_INFO_LISTEN_FD)){
+            sockaddr_in boundAddr = {};
+            socklen_t boundLen = static_cast<socklen_t>(sizeof(boundAddr));
+            if(getsockname(listenInfo->listen_fd, reinterpret_cast<sockaddr*>(&boundAddr), &boundLen) == 0)
+                resolvedPort = ntohs(boundAddr.sin_port);
+        }
+    }
+    if(resolvedPort == 0u){
+        stop();
+        return false;
+    }
+    m_boundPort = resolvedPort;
+    return true;
+}
+
+void ServerHttpHandler::stop()noexcept{
+    if(m_daemon){
+        MHD_stop_daemon(m_daemon);
+        m_daemon = nullptr;
+    }
+    m_boundPort = 0u;
+}
+
 MHD_Result ServerHttpHandler::RequestCallback(void* serverContext, MHD_Connection* connection, const char* url, const char* method, [[maybe_unused]] const char* version, const char* uploadData, size_t* uploadDataSizeAddress, void** connectionContextAddress){
     if(!serverContext || !connection || !url || !method || !uploadDataSizeAddress || !connectionContextAddress)
         return MHD_NO;
@@ -1003,73 +1071,6 @@ MHD_Result ServerHttpHandler::RequestCallback(void* serverContext, MHD_Connectio
     }
 
     return LoggerServerImpl::FinishConnectionUpload(*thisPtr, *connection, info, connectionContext, responseStatus);
-}
-
-ServerHttpHandler::ServerHttpHandler(Server& server, LogArena& arena)
-    : m_server(server)
-    , m_telemetryIngestConfig(arena)
-    , m_crashUploadToken(arena)
-    , m_readinessToken(arena)
-{}
-
-ServerHttpHandler::~ServerHttpHandler()noexcept{
-    stop();
-}
-
-void ServerHttpHandler::configure(const AStringView crashUploadToken, const AStringView readinessToken){
-    m_crashUploadToken.assign(crashUploadToken.data(), crashUploadToken.size());
-    m_readinessToken.assign(readinessToken.data(), readinessToken.size());
-}
-
-b8 ServerHttpHandler::start(const u16 port){
-    sockaddr_in listenAddress = {};
-    listenAddress.sin_family = AF_INET;
-    listenAddress.sin_port = htons(port);
-    listenAddress.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    m_daemon = MHD_start_daemon(MHD_USE_INTERNAL_POLLING_THREAD
-        , 0u
-        , nullptr
-        , nullptr
-        , &ServerHttpHandler::RequestCallback
-        , this
-        , MHD_OPTION_SOCK_ADDR_LEN
-        , static_cast<socklen_t>(sizeof(listenAddress))
-        , &listenAddress
-        , MHD_OPTION_NOTIFY_COMPLETED
-        , &LoggerServerImpl::RequestCompleted
-        , nullptr
-        , MHD_OPTION_END
-    );
-
-    if(!m_daemon)
-        return false;
-    u16 resolvedPort = port;
-    if(const MHD_DaemonInfo* bindInfo = MHD_get_daemon_info(m_daemon, MHD_DAEMON_INFO_BIND_PORT)){
-        if(bindInfo->port != 0u)
-            resolvedPort = bindInfo->port;
-    }
-    if(resolvedPort == 0u){
-        if(const MHD_DaemonInfo* listenInfo = MHD_get_daemon_info(m_daemon, MHD_DAEMON_INFO_LISTEN_FD)){
-            sockaddr_in boundAddr = {};
-            socklen_t boundLen = static_cast<socklen_t>(sizeof(boundAddr));
-            if(getsockname(listenInfo->listen_fd, reinterpret_cast<sockaddr*>(&boundAddr), &boundLen) == 0)
-                resolvedPort = ntohs(boundAddr.sin_port);
-        }
-    }
-    if(resolvedPort == 0u){
-        stop();
-        return false;
-    }
-    m_boundPort = resolvedPort;
-    return true;
-}
-
-void ServerHttpHandler::stop()noexcept{
-    if(m_daemon){
-        MHD_stop_daemon(m_daemon);
-        m_daemon = nullptr;
-    }
-    m_boundPort = 0u;
 }
 
 b8 ServerHttpHandler::crashUploadAuthorized(MHD_Connection& connection)const noexcept{

@@ -36,13 +36,15 @@ NWB_ADHD_BEGIN
         return false;
     if(!TryGetStorageOrRegSimdInfo(srcType, outSrc) || !TryGetStorageOrRegSimdInfo(dstType, outDst))
         return false;
-    return !outSrc.isMatrix && !outDst.isMatrix
+    return
+        !outSrc.isMatrix && !outDst.isMatrix
         && outSrc.lanes == outDst.lanes
         && outSrc.isDouble == outDst.isDouble
         && outSrc.isInt == outDst.isInt
         && outSrc.isSigned == outDst.isSigned
         && !outSrc.loadFn.empty()
-        && !outDst.storeFn.empty();
+        && !outDst.storeFn.empty()
+    ;
 }
 
 b8 SourceEmitter::isDirectSimdRegExpr(const Expr& expr)const noexcept{

@@ -235,8 +235,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     presentPass.setAccepted(
         lambda[in presentContributor, in outputLayerFrameGeneration](in QueueSubmissionToken token) -> void{
             AcceptDeferredOutputLayer(presentContributor, outputLayerFrameGeneration, token);
-        }
-    );
+        });
     mut RendererDeferredSystem deferredSystemRef = this.m_deferredSystem;
     mut GraphicsRuntime graphicsRef = this.m_graphics;
     mut DeferredFrameTargets presentTargetsRef = inputs.targets;
@@ -276,8 +275,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
                 asyncFinalTiming.reset();
             }
             return recorded;
-        }
-    );
+        });
     if(!presentTaskResult.has_value()){
         result.presentTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred-present graph task");

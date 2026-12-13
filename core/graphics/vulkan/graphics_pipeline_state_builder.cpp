@@ -48,6 +48,39 @@ VkPipelineRasterizationStateCreateInfo GraphicsPipelineStateBuilder::BuildPipeli
     return rasterizer;
 }
 
+Expected<GraphicsPipelineFixedState> GraphicsPipelineStateBuilder::BuildGraphicsPipelineFixedState(
+    const FramebufferInfo& fbinfo,
+    const RenderState& renderState,
+    const Span<const VkDynamicState> dynamicStates,
+    TStringView operationName,
+    Alloc::ScratchArena& scratchArena
+){
+    GraphicsPipelineFixedState state(scratchArena);
+    state.viewportState = MakeVkStruct<VkPipelineViewportStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO);
+    state.viewportState.viewportCount = 1;
+    state.viewportState.scissorCount = 1;
+
+    const auto multisampling = ConfigurePipelineMultisampleState(fbinfo.sampleCount, renderState.blendState.alphaToCoverageEnable, operationName);
+    if(!multisampling)
+        return MakeUnexpected(Failure{});
+    state.multisampling = *multisampling;
+
+    ConfigurePipelineDepthStencilState(renderState.depthStencilState, state.depthStencil);
+
+    state.colorBlending = BuildPipelineColorBlendState(fbinfo, renderState.blendState, state.blendAttachments);
+
+    state.dynamicState = MakeVkStruct<VkPipelineDynamicStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO);
+    state.dynamicState.dynamicStateCount = static_cast<u32>(dynamicStates.size());
+    state.dynamicState.pDynamicStates = dynamicStates.data();
+
+    auto rendering = BuildPipelineRenderingInfo(fbinfo, operationName, scratchArena);
+    if(!rendering)
+        return MakeUnexpected(Failure{});
+    state.renderingInfo = rendering->info;
+    state.colorFormats = Move(rendering->colorFormats);
+    return state;
+}
+
 VkPipelineColorBlendStateCreateInfo GraphicsPipelineStateBuilder::BuildPipelineColorBlendState(const FramebufferInfo& fbinfo, const BlendState& blendState, PipelineColorBlendAttachmentVector& outBlendAttachments){
     const usize colorFormatCount = fbinfo.colorFormats.size();
     outBlendAttachments.clear();
@@ -83,39 +116,6 @@ void GraphicsPipelineStateBuilder::ConfigurePipelineDepthStencilState(const Dept
     outState.stencilTestEnable = state.stencilEnable ? VK_TRUE : VK_FALSE;
     outState.front = ConvertStencilOpState(state, state.frontFaceStencil);
     outState.back = ConvertStencilOpState(state, state.backFaceStencil);
-}
-
-Expected<GraphicsPipelineFixedState> GraphicsPipelineStateBuilder::BuildGraphicsPipelineFixedState(
-    const FramebufferInfo& fbinfo,
-    const RenderState& renderState,
-    const Span<const VkDynamicState> dynamicStates,
-    TStringView operationName,
-    Alloc::ScratchArena& scratchArena
-){
-    GraphicsPipelineFixedState state(scratchArena);
-    state.viewportState = MakeVkStruct<VkPipelineViewportStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO);
-    state.viewportState.viewportCount = 1;
-    state.viewportState.scissorCount = 1;
-
-    const auto multisampling = ConfigurePipelineMultisampleState(fbinfo.sampleCount, renderState.blendState.alphaToCoverageEnable, operationName);
-    if(!multisampling)
-        return MakeUnexpected(Failure{});
-    state.multisampling = *multisampling;
-
-    ConfigurePipelineDepthStencilState(renderState.depthStencilState, state.depthStencil);
-
-    state.colorBlending = BuildPipelineColorBlendState(fbinfo, renderState.blendState, state.blendAttachments);
-
-    state.dynamicState = MakeVkStruct<VkPipelineDynamicStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO);
-    state.dynamicState.dynamicStateCount = static_cast<u32>(dynamicStates.size());
-    state.dynamicState.pDynamicStates = dynamicStates.data();
-
-    auto rendering = BuildPipelineRenderingInfo(fbinfo, operationName, scratchArena);
-    if(!rendering)
-        return MakeUnexpected(Failure{});
-    state.renderingInfo = rendering->info;
-    state.colorFormats = Move(rendering->colorFormats);
-    return state;
 }
 
 Expected<PipelineRenderingInfo> GraphicsPipelineStateBuilder::BuildPipelineRenderingInfo(const FramebufferInfo& fbinfo, TStringView operationName, Alloc::ScratchArena& scratchArena){

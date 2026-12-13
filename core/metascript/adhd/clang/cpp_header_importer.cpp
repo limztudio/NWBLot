@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "cpp_header_importer.h"
 #include "cpp_header_importer_internal.h"
 #include "clang_importer_build_config.h"
 
@@ -530,9 +531,7 @@ namespace CppHeaderImportDetail{
 
 b8 IsClangCursorNothrow(const CXCursor cursor)noexcept{
     const int excSpec = ::clang_getCursorExceptionSpecificationType(cursor);
-    return excSpec == CXCursor_ExceptionSpecificationKind_BasicNoexcept
-        || excSpec == CXCursor_ExceptionSpecificationKind_DynamicNone
-        || excSpec == CXCursor_ExceptionSpecificationKind_NoThrow;
+    return excSpec == CXCursor_ExceptionSpecificationKind_BasicNoexcept || excSpec == CXCursor_ExceptionSpecificationKind_DynamicNone || excSpec == CXCursor_ExceptionSpecificationKind_NoThrow;
 }
 
 b8 IsClangTypeConstLValueRef(const CXType type)noexcept{

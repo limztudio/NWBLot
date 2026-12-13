@@ -17,7 +17,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_adhd_ast_clone{
+namespace AstCloneDetail{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -273,7 +273,7 @@ template<typename SubTypeFn, typename SubConstIdentFn>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-}
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -283,14 +283,14 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     MVector<MStringView> shadowed(arena);
     const auto subType = [&arena](const TypeRef* const t) -> TypeRef*{ return CloneTypeRef(arena, t); };
     const auto subConst = [](MStringView, Span<const MStringView>) -> Expr*{ return nullptr; };
-    return __hidden_adhd_ast_clone::CloneExprImpl(arena, src, subType, subConst, shadowed);
+    return AstCloneDetail::CloneExprImpl(arena, src, subType, subConst, shadowed);
 }
 
 [[nodiscard]] inline Stmt* CloneStmtAst(MetaArena& arena, const Stmt& src){
     MVector<MStringView> shadowed(arena);
     const auto subType = [&arena](const TypeRef* const t) -> TypeRef*{ return CloneTypeRef(arena, t); };
     const auto subConst = [](MStringView, Span<const MStringView>) -> Expr*{ return nullptr; };
-    return __hidden_adhd_ast_clone::CloneStmtImpl(arena, src, subType, subConst, shadowed);
+    return AstCloneDetail::CloneStmtImpl(arena, src, subType, subConst, shadowed);
 }
 
 template<typename SubTypeFn, typename SubConstIdentFn>
@@ -301,7 +301,7 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     SubConstIdentFn&& subConstIdent,
     MVector<MStringView>& shadowedLocals
 ){
-    return __hidden_adhd_ast_clone::CloneExprImpl(arena, src, subType, subConstIdent, shadowedLocals);
+    return AstCloneDetail::CloneExprImpl(arena, src, subType, subConstIdent, shadowedLocals);
 }
 
 template<typename SubTypeFn, typename SubConstIdentFn>
@@ -312,7 +312,7 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     SubConstIdentFn&& subConstIdent,
     MVector<MStringView>& shadowedLocals
 ){
-    return __hidden_adhd_ast_clone::CloneStmtImpl(arena, src, subType, subConstIdent, shadowedLocals);
+    return AstCloneDetail::CloneStmtImpl(arena, src, subType, subConstIdent, shadowedLocals);
 }
 
 
@@ -323,3 +323,4 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

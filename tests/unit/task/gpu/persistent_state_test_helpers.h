@@ -196,8 +196,7 @@ struct GraphStateResetScope final : NoCopy{
             .requiredCapabilities = capabilities,
             .requiresPrimaryGraphicsQueue = requiresPrimaryGraphicsQueue,
             .externalQueue = externalQueue,
-        }
-    );
+        });
     if(!task)
         return false;
 
@@ -275,8 +274,7 @@ struct GraphStateResetScope final : NoCopy{
             .requiredCapabilities = capabilities,
             .requiresPrimaryGraphicsQueue = requiresPrimaryGraphicsQueue,
             .externalQueue = expectedIncompatibleQueue,
-        }
-    );
+        });
     if(!task)
         return false;
 
@@ -337,7 +335,8 @@ struct GraphStateResetScope final : NoCopy{
     Core::GraphicsArena& arena = session.allocator.getObjectArena();
     Core::GpuTaskScheduler scheduler(*device);
     ScopeExit detachScheduler([&]()noexcept{
-        (void)scheduler.detachDevice(*device);
+        if(!scheduler.detachDevice(*device))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuPersistentStateUnitHelpers: Failed to detach device from scheduler"));
     });
 
     Core::GpuTaskGraph graph(arena);
@@ -540,7 +539,8 @@ struct GraphStateResetScope final : NoCopy{
     Core::GraphicsArena& arena = session.allocator.getObjectArena();
     Core::GpuTaskScheduler scheduler(*device);
     ScopeExit detachScheduler([&]()noexcept{
-        (void)scheduler.detachDevice(*device);
+        if(!scheduler.detachDevice(*device))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuPersistentStateUnitHelpers: Failed to detach device from scheduler"));
     });
 
     if(!WriteBufferPatternFrame(scheduler, arena, *gpuBuf, 0x3C3C5A5Au, concurrentSharing, Core::GpuQueueCapability::Compute | Core::GpuQueueCapability::Transfer, false))
@@ -573,7 +573,8 @@ struct GraphStateResetScope final : NoCopy{
     Core::GraphicsArena& arena = session.allocator.getObjectArena();
     Core::GpuTaskScheduler scheduler(*device);
     ScopeExit detachScheduler([&]()noexcept{
-        (void)scheduler.detachDevice(*device);
+        if(!scheduler.detachDevice(*device))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuPersistentStateUnitHelpers: Failed to detach device from scheduler"));
     });
 
     if(ReadBufferPatternFrame(*device, scheduler, arena, *freshBuf, *rbBuf, s_BufBytes, Core::ResourceQueueSharing::Exclusive, Core::GpuQueueCapability::Graphics | Core::GpuQueueCapability::Transfer, true, 0u))
@@ -685,7 +686,8 @@ struct GraphStateResetScope final : NoCopy{
     Core::GraphicsArena& arena = session.allocator.getObjectArena();
     Core::GpuTaskScheduler scheduler(*device);
     ScopeExit detachScheduler([&]()noexcept{
-        (void)scheduler.detachDevice(*device);
+        if(!scheduler.detachDevice(*device))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuPersistentStateUnitHelpers: Failed to detach device from scheduler"));
     });
 
     const u64 instanceIdA = (*bufA)->getResourceInstanceId();
@@ -775,3 +777,4 @@ NWB_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

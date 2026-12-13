@@ -41,8 +41,6 @@ class UiWheelInputTests{
 
 
 class UiWindowSkinTests : WidgetFixture{
-
-
     public void configureAlternateTheme(){
         RegionVector regions;
         for(in UiSkinRegion region : this.m_skin.regions())
@@ -255,9 +253,6 @@ void VerifyUiWindowBehaviorTests_OverflowingResizeRejectsBoundsAndGestureBaselin
     EXPECT_FLOAT_EQ(state.bounds.height, 140.0f);
     EXPECT_EQ(state.resizeGesture.id.sequence, 0u);
 }
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

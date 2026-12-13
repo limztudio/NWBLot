@@ -65,7 +65,7 @@ public:
 };
 
 
-[[nodiscard]] AStringView AdhdShaderCompilerVersionTag()noexcept;
+[[nodiscard]] AStringView AdhdShaderCompilerVersionTag();
 [[nodiscard]] AStringView SlangCompilerBuildTag()noexcept;
 [[nodiscard]] Span<const AStringView> Spirv15BaselineCapabilities()noexcept;
 [[nodiscard]] AStringView SpirvTargetProfileForCapabilities(u32 capabilityMask)noexcept;

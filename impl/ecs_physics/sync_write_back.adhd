@@ -760,8 +760,7 @@ void WriteBackPhysicsTransformsToEcs(
                     return;
                 }
                 PushEntityToDepthBucket(scratch.writeBackDepthBuckets, depth, entity, maxDeferredDepth);
-            }
-        );
+            });
     }
 
     scratch.prevAwakeWriteBackBodyIndices.swap(scratch.nextAwakeWriteBackBodyIndices);

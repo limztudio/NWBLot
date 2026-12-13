@@ -8,6 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <core/common/log.h>
 #include <core/graphics/backend_selection.h>
 #include <core/graphics/backend_selection/backend.h>
 #include <core/graphics/runtime/runtime_standalone_graph.h>
@@ -68,7 +69,8 @@ public:
     }
 
     ~HeadlessDeviceSession()noexcept{
-        (void)backend.destroy();
+        if(!backend.destroy())
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GraphicsUnitHelpers: Failed to destroy headless device backend"));
     }
 
     [[nodiscard]] Core::GraphicsBackend::Device* device()const noexcept{ return backend.getDevice(); }
@@ -288,11 +290,11 @@ public:
 
     Core::CpuTaskScheduler foreignScheduler(0u);
     if(auto foreignExt = foreignScheduler.createExternalTask()){
-        if(device->createHostSignalForCpuTask(*foreignExt)){
-            (void)foreignScheduler.completeExternalTask(*foreignExt, false);
+        const b8 attachedForeign = device->createHostSignalForCpuTask(*foreignExt).has_value();
+        if(!foreignScheduler.completeExternalTask(*foreignExt, false))
             return false;
-        }
-        (void)foreignScheduler.completeExternalTask(*foreignExt, false);
+        if(attachedForeign)
+            return false;
     }
 
     Core::CpuTaskScope scope(session.cpuScheduler);

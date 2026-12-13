@@ -134,8 +134,7 @@ template<typename Visitor>
         &visitor,
         [](void* const user, const Name assetType, const Name virtualPath, const Span<const u8> payloadBytes) -> b8{
             return (*static_cast<Decay_T<Visitor>*>(user))(assetType, virtualPath, payloadBytes);
-        }
-    );
+        });
 }
 
 #define NWB_REGISTER_ASSET_VOLUME_PREPARE(prepareFn) \

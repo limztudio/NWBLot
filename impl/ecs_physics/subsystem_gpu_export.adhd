@@ -593,8 +593,7 @@ b8 AllEnabledSoftBodiesGpuCoexistEligible(mut World world, in b8 wantSoftBodyImp
             hasAnyEnabled = true;
             if(sb.dirty || !CanGpuHandleSoftBody(sb.softBody, wantSoftBodyImpactEvents))
                 eligible = false;
-        }
-    );
+        });
     if(!eligible)
         return false;
     if(hasAnyEnabled && !allEnvGpuSupported)
@@ -625,8 +624,7 @@ b8 AllEnabledFracturesGpuCoexistEligible(mut World world, in PhysicsWorld physic
                 || !fc.cluster.anchoredBodies.empty();
             if(!anyClusterLive)
                 eligible = false;
-        }
-    );
+        });
     return eligible;
 }
 
@@ -653,8 +651,7 @@ b8 AllEnabledRagdollsGpuCoexistEligible(mut World world){
                 || !rc.boneEntityNames.empty()
             )
                 eligible = false;
-        }
-    );
+        });
     return eligible;
 }
 
@@ -676,8 +673,7 @@ b8 AllEnabledArticulationsGpuCoexistEligible(mut World world){
                 || !ac.proxyEntityNames.empty()
             )
                 eligible = false;
-        }
-    );
+        });
     return eligible;
 }
 

@@ -205,8 +205,7 @@ struct TextureUploadBatchSubmissionData{
                 .finalState = submissionData.setupDesc.finalState,
                 .aspect = region.aspect,
                 .acceptedToken = regionIndex + 1u == submissionData.setupDesc.regionCount ? &submissionData.uploadToken : nullptr,
-            }
-        );
+            });
         if(!uploadTaskResult)
             return MakeUnexpected(Failure{});
         const GpuTaskId uploadTask = *uploadTaskResult;

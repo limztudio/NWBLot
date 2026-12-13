@@ -388,8 +388,7 @@ b8 RendererCsgSystem::dispatchCsgIntervalPeels(
         s_TimingScopeCsgIntervalPeel,
         lambda[](mut GpuKernelCommandContext ctx, in CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
             return GpuDispatchGroups(ctx, CsgIntervalPeelPipeline, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
-        }
-    );
+        });
 }
 
 b8 RendererCsgSystem::dispatchCsgReceiverSpanBuild(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources){
@@ -406,8 +405,7 @@ b8 RendererCsgSystem::dispatchCsgReceiverSpanBuild(mut CommandList commandList, 
         s_TimingScopeCsgReceiverSpanBuild,
         lambda[](mut GpuKernelCommandContext ctx, in CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
             return GpuDispatchGroups(ctx, CsgReceiverSpanBuildPipeline, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
-        }
-    );
+        });
 }
 
 b8 RendererCsgSystem::dispatchCsgIntervalCombine(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources){
@@ -424,8 +422,7 @@ b8 RendererCsgSystem::dispatchCsgIntervalCombine(mut CommandList commandList, mu
         s_TimingScopeCsgIntervalCombine,
         lambda[](mut GpuKernelCommandContext ctx, in CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
             return GpuDispatchGroups(ctx, CsgIntervalCombinePipeline, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
-        }
-    );
+        });
 }
 
 b8 RendererCsgSystem::renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources){

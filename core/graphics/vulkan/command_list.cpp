@@ -695,7 +695,8 @@ b8 CommandList::addSubmissionObserver(const InplaceFunction<64u, void(QueueSubmi
         .onDiscarded = [](void* context)noexcept{ Observer::Finish(context, {}); },
     }))
         return false;
-    (void)entry.release();
+    if(!entry.release())
+        return false;
     return true;
 }
 

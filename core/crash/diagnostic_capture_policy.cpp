@@ -14,39 +14,6 @@
 NWB_CRASH_BEGIN
 
 
-b8 DiagnosticCapturePolicy::Allows(const CrashCapturePolicy& policy, const AStringView event, const AStringView category)noexcept{
-    if(category == DiagnosticEventCategory::s_Assert)
-        return policy.captureAssertions;
-    if(category == DiagnosticEventCategory::s_FatalAssert)
-        return policy.captureFatalAssertions;
-    if(event == DiagnosticEventName::s_Error)
-        return policy.captureLoggerErrors;
-    if(event == DiagnosticEventName::s_Fatal)
-        return policy.captureLoggerFatals;
-
-    return true;
-}
-
-u64 DiagnosticCapturePolicy::SiteHash(const DiagnosticEventRecord& record)noexcept{
-    u64 hash = s_Fnv64OffsetBasis;
-    if(!record.event.empty())
-        hash = UpdateFnv64TextExact(hash, record.event);
-    if(!record.category.empty())
-        hash = UpdateFnv64TextExact(hash, record.category);
-    if(!record.expression.empty())
-        hash = UpdateFnv64TextExact(hash, record.expression);
-    if(!record.message.empty())
-        hash = UpdateFnv64TextExact(hash, record.message);
-    if(!record.file.empty())
-        hash = UpdateFnv64TextExact(hash, record.file);
-    hash = UpdateFnv64(hash, Span<const u8>(reinterpret_cast<const u8*>(&record.line), sizeof(record.line)));
-    return hash;
-}
-
-b8 DiagnosticCapturePolicy::CanSuppressDuplicate(const CrashDumpResult& result)noexcept{
-    return result.requestAccepted() && result.status != CrashDumpStatus::PackageWriteFailed;
-}
-
 b8 DiagnosticCapturePolicy::Reserve(const DiagnosticEventRecord& record, const AStringView event, const AStringView category)noexcept{
     NothrowScopedLock lock(CrashDetail::g_State.mutex);
     if(!CrashDetail::g_State.installed)
@@ -89,6 +56,39 @@ b8 DiagnosticCapturePolicy::Reserve(const DiagnosticEventRecord& record, const A
     if(matchingSite)
         ++matchingSite->captureCount;
     return true;
+}
+
+b8 DiagnosticCapturePolicy::CanSuppressDuplicate(const CrashDumpResult& result)noexcept{
+    return result.requestAccepted() && result.status != CrashDumpStatus::PackageWriteFailed;
+}
+
+b8 DiagnosticCapturePolicy::Allows(const CrashCapturePolicy& policy, const AStringView event, const AStringView category)noexcept{
+    if(category == DiagnosticEventCategory::s_Assert)
+        return policy.captureAssertions;
+    if(category == DiagnosticEventCategory::s_FatalAssert)
+        return policy.captureFatalAssertions;
+    if(event == DiagnosticEventName::s_Error)
+        return policy.captureLoggerErrors;
+    if(event == DiagnosticEventName::s_Fatal)
+        return policy.captureLoggerFatals;
+
+    return true;
+}
+
+u64 DiagnosticCapturePolicy::SiteHash(const DiagnosticEventRecord& record)noexcept{
+    u64 hash = s_Fnv64OffsetBasis;
+    if(!record.event.empty())
+        hash = UpdateFnv64TextExact(hash, record.event);
+    if(!record.category.empty())
+        hash = UpdateFnv64TextExact(hash, record.category);
+    if(!record.expression.empty())
+        hash = UpdateFnv64TextExact(hash, record.expression);
+    if(!record.message.empty())
+        hash = UpdateFnv64TextExact(hash, record.message);
+    if(!record.file.empty())
+        hash = UpdateFnv64TextExact(hash, record.file);
+    hash = UpdateFnv64(hash, Span<const u8>(reinterpret_cast<const u8*>(&record.line), sizeof(record.line)));
+    return hash;
 }
 
 

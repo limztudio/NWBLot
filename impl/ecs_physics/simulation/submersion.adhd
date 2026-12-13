@@ -1635,8 +1635,7 @@ void GatherDynamicEnvironmentCandidateBodyIds(
                 return true;
             candBodyIds.push_back(bodyIdx);
             return true;
-        }
-    );
+        });
 }
 
 b8 TryBuildFluidQueryAabb(in FluidVolume fluid, in VectorSingle surfNorm, mut Aabb3D outQueryBox){

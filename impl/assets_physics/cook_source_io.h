@@ -340,8 +340,7 @@ template<typename PathArenaT, typename RawFn, typename Fn>
         &ctx,
         [](void* user, const AStringView resolvedPath) -> b8{
             return (*static_cast<CallbackCtx*>(user)->fn)(resolvedPath);
-        }
-    );
+        });
 }
 
 template<typename PathArenaT, typename Fn>

@@ -574,26 +574,6 @@ Expected<VolumeFileSystem::FileRecord> VolumeFileSystem::readFileRecordLocked(co
     return itr.value();
 }
 
-void VolumeFileSystem::unmountLocked()noexcept{
-    m_immutableReadOnly.store(false, MemoryOrder::release);
-    closeReadMappingsLocked();
-
-    m_mounted = false;
-    m_writable = false;
-    m_writtenMetadataBytes = 0u;
-
-    m_volumeName.clear();
-    m_mountDirectory.clear();
-
-    m_segmentSize = 0;
-    m_metadataBytes = 0;
-    m_nextFreeOffset = 0;
-    m_maxSegments = 0;
-
-    m_segmentPaths.clear();
-    m_files.clear();
-}
-
 void VolumeFileSystem::openReadMappingsLocked()noexcept{
     closeReadMappingsLocked();
     if(m_segmentPaths.empty())
@@ -684,6 +664,26 @@ void VolumeFileSystem::closeReadMappingsLocked()noexcept{
         entry.mappedBytes = 0u;
     }
     m_readMappings.clear();
+}
+
+void VolumeFileSystem::unmountLocked()noexcept{
+    m_immutableReadOnly.store(false, MemoryOrder::release);
+    closeReadMappingsLocked();
+
+    m_mounted = false;
+    m_writable = false;
+    m_writtenMetadataBytes = 0u;
+
+    m_volumeName.clear();
+    m_mountDirectory.clear();
+
+    m_segmentSize = 0;
+    m_metadataBytes = 0;
+    m_nextFreeOffset = 0;
+    m_maxSegments = 0;
+
+    m_segmentPaths.clear();
+    m_files.clear();
 }
 
 

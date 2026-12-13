@@ -58,7 +58,6 @@ const f32 s_FlickerMaxSpinDelta = 1.0f / 15.0f;
 
 [arena]
 class FlickerTestSmokeProject : IProjectEntryCallbacks{
-
     public FlickerTestSmokeProject(mut NotNullUniquePtr<World> world, mut ProjectRuntimeContext context){
         this.m_context = context;
         this.m_world = TakeSmokeWorld(world);

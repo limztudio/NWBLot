@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "texture_image_policy.h"
 #include "command_validation.h"
+#include "texture_image_policy.h"
 #include "vulkan_viewport_policy.h"
 #include "backend.h"
 #include "buffer_resource_detail.h"

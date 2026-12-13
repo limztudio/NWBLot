@@ -363,8 +363,7 @@ ShapeCastHit PhysicsWorld::shapeCastClosestShapeImpl(in ShapeId queryShapeId, in
                     return curMaxFraction;
                 evalCand(candShapeIdx);
                 return best.fraction;
-            }
-        );
+            });
     }
     if(best.fraction > 0.0f){
         const VectorSingle c0Min = castCenterOrigin - castHalfExtent;
@@ -381,8 +380,7 @@ ShapeCastHit PhysicsWorld::shapeCastClosestShapeImpl(in ShapeId queryShapeId, in
             lambda[in evalCand, mut best](in u32 candShapeIdx) -> b8{
                 evalCand(candShapeIdx);
                 return best.fraction > 0.0f;
-            }
-        );
+            });
     }
     return best;
 }
@@ -479,8 +477,7 @@ void PhysicsWorld::shapeCastCollectShapeImpl(
                     return curMaxFrac;
                 evalCand(candShapeIdx);
                 return curMaxFrac;
-            }
-        );
+            });
     }
     if(!stopped && curMaxFrac > 0.0f){
         const VectorSingle c0Min = castCenterOrigin - castHalfExtent;
@@ -497,8 +494,7 @@ void PhysicsWorld::shapeCastCollectShapeImpl(
             lambda[in evalCand, mut stopped, mut curMaxFrac](in u32 candShapeIdx) -> b8{
                 evalCand(candShapeIdx);
                 return !stopped && curMaxFrac > 0.0f;
-            }
-        );
+            });
     }
 }
 
@@ -512,8 +508,7 @@ b8 PhysicsWorld::shapeCastAnyShape(in ShapeId queryShapeId, in ShapeCastInput in
         lambda[mut hitAny](in ShapeCastHit hit) -> f32{
             hitAny = true;
             return 0.0f;
-        }
-    );
+        });
     return hitAny;
 }
 
@@ -527,8 +522,7 @@ b8 PhysicsWorld::shapeCastAnyShape(in ShapeId queryShapeId, in ShapeCastInput in
         lambda[mut hitAny](in ShapeCastHit hit) -> f32{
             hitAny = true;
             return 0.0f;
-        }
-    );
+        });
     return hitAny;
 }
 

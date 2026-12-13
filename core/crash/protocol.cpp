@@ -69,8 +69,7 @@ b8 CrashProtocol::IsCurrentCrashRequest(const CrashRequest& request)noexcept{
 b8 CrashProtocol::CrashAckMatchesRequest(const CrashAck& ack, const CrashRequest& request)noexcept{
     const AStringView ackId = FixedBufferView(ack.crashId);
     const AStringView requestId = FixedBufferView(request.crashId);
-    return ack.magic == s_AckMagic && ack.version == s_RequestVersion && ack.packageWritten <= 1u
-        && !ackId.empty() && ackId.size() < ack.crashId.size() && requestId.size() < request.crashId.size() && ackId == requestId;
+    return ack.magic == s_AckMagic && ack.version == s_RequestVersion && ack.packageWritten <= 1u && !ackId.empty() && ackId.size() < ack.crashId.size() && requestId.size() < request.crashId.size() && ackId == requestId;
 }
 
 

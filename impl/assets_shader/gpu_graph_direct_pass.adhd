@@ -202,8 +202,7 @@ class GpuGraphDirectPassTask<CacheT : IGpuSpillSubmissionRecorder, ContextT : IG
                     return this.recordPassBody(cmdContext, graphics, commandList, recordContext);
                 }
                 return this.recordPassBody(cmdContext, graphics, commandList, recordContext);
-            }
-        );
+            });
     }
 
     public void accepted(in QueueSubmissionToken token){
@@ -1032,8 +1031,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             lambda[in launchFn](mut ContextT cmdContext, in StringView resolvedVariant, in GpuTaskRecordContext context) -> b8{
                 launchFn(cmdContext, resolvedVariant);
                 return true;
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitWithIndirect<const usize N, IndirectT, LaunchFnT>(
@@ -1060,8 +1058,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             lambda[in resolvedIndirect, in launchFn](mut ContextT cmdContext, in StringView resolvedVariant, in GpuTaskRecordContext context) -> b8{
                 launchFn(cmdContext, resolvedVariant, resolvedIndirect);
                 return true;
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitBatch<BodyFnT>(in BodyFnT bodyFn){
@@ -1072,8 +1069,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             false,
             lambda[in bodyFn](mut ContextT cmdContext, in StringView resolvedVariant, in GpuTaskRecordContext context) -> b8{
                 return bodyFn(cmdContext, context);
-            }
-        );
+            });
     }
 
     public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(
@@ -1092,8 +1088,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             false,
             lambda[in bodyFn](mut ContextT cmdContext, in StringView resolvedVariant, in GpuTaskRecordContext context) -> b8{
                 return bodyFn(cmdContext, context);
-            }
-        );
+            });
     }
 }
 

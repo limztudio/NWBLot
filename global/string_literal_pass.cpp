@@ -36,7 +36,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace{
+namespace __hidden_string_literal_pass{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -63,9 +63,7 @@ struct TargetSectionFormat{
 }
 
 [[nodiscard]] bool IsEligibleLinkage(const llvm::GlobalValue::LinkageTypes Linkage)noexcept{
-    return Linkage == llvm::GlobalValue::LinkOnceODRLinkage
-        || Linkage == llvm::GlobalValue::InternalLinkage
-        || Linkage == llvm::GlobalValue::PrivateLinkage;
+    return Linkage == llvm::GlobalValue::LinkOnceODRLinkage || Linkage == llvm::GlobalValue::InternalLinkage || Linkage == llvm::GlobalValue::PrivateLinkage;
 }
 
 void SwapBytesByWidth(std::vector<uint8_t> &Bytes, const size_t Width)noexcept{
@@ -304,8 +302,7 @@ struct LiteralPoolKey{
             llvm::Constant::getNullValue(PrefixTy),
             EncodedPayload,
             llvm::Constant::getNullValue(TailTy)
-        }
-    );
+        });
 
     auto *RecordGV = new llvm::GlobalVariable(
         M,
@@ -407,21 +404,20 @@ extern "C" LLVM_ABI_NOT_EXPORTED ::llvm::PassPluginLibraryInfo LLVM_ATTRIBUTE_WE
                 [](llvm::ModulePassManager &MPM, llvm::OptimizationLevel, llvm::ThinOrFullLTOPhase Phase){
                     if(Phase == llvm::ThinOrFullLTOPhase::ThinLTOPreLink || Phase == llvm::ThinOrFullLTOPhase::FullLTOPreLink)
                         return;
-                    MPM.addPass(StringLiteralObfuscationPass());
-                }
-            );
+                    MPM.addPass(__hidden_string_literal_pass::StringLiteralObfuscationPass());
+                });
             PB.registerPipelineParsingCallback(
                 [](llvm::StringRef Name, llvm::ModulePassManager &MPM, llvm::ArrayRef<llvm::PassBuilder::PipelineElement>){
                     if(Name == "nwb-obfuscate-string-literals"){
-                        MPM.addPass(StringLiteralObfuscationPass());
+                        MPM.addPass(__hidden_string_literal_pass::StringLiteralObfuscationPass());
                         return true;
                     }
                     return false;
-                }
-            );
+                });
         }
     };
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

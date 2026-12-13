@@ -111,8 +111,7 @@ static b8 TransferVolumeBytes(const AStringView volumeName, const AStringView op
             )
         ){
             return transferChunk(volumeName, segmentPaths, segmentIndex, streamOffset, streamChunkSize, chunkBytes, bytes);
-        }
-    );
+        });
 }
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)

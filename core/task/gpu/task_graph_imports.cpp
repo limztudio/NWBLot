@@ -205,8 +205,7 @@ namespace __hidden_gpu_task_graph_imports{
                 );
                 outUses.push_back(mergedUse);
                 return true;
-            }
-        );
+            });
     }
 
     for(GpuTaskResourceUse& existing : outUses){

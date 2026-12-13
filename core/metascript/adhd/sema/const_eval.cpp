@@ -365,14 +365,16 @@ b8 IsBoolValuedConstExpr(const Expr* const expr, const SymbolTable& symbols)noex
     if(expr->kind == ExprKind::Unary && expr->op == TokenType::Bang)
         return true;
     if(expr->kind == ExprKind::Binary){
-        return expr->op == TokenType::EqualEqual
+        return
+            expr->op == TokenType::EqualEqual
             || expr->op == TokenType::BangEqual
             || expr->op == TokenType::Less
             || expr->op == TokenType::LessEqual
             || expr->op == TokenType::Greater
             || expr->op == TokenType::GreaterEqual
             || expr->op == TokenType::AmpersandAmpersand
-            || expr->op == TokenType::PipePipe;
+            || expr->op == TokenType::PipePipe
+        ;
     }
     if(expr->kind == ExprKind::Cast && expr->targetType){
         const TypeRef* unw = symbols.unwrapTypeAlias(expr->targetType);
@@ -406,8 +408,7 @@ b8 IsConcreteConstTemplateArgExpr(const Expr* const expr, const SymbolTable& sym
     switch(expr->kind){
     case ExprKind::Identifier:{
         const Stmt* globalConst = symbols.findGlobalConstant(expr->text);
-        return (globalConst && !globalConst->isSpecConst && __hidden_adhd_const_eval::IsValidConstTemplateArgGlobal(globalConst, symbols))
-            || FindBuiltinGlobalConstant(expr->text) != nullptr;
+        return (globalConst && !globalConst->isSpecConst && __hidden_adhd_const_eval::IsValidConstTemplateArgGlobal(globalConst, symbols)) || FindBuiltinGlobalConstant(expr->text) != nullptr;
     }
     case ExprKind::ScopeAccess:
         return IsValidScopedEnumTemplateArg(expr, symbols);
@@ -416,8 +417,7 @@ b8 IsConcreteConstTemplateArgExpr(const Expr* const expr, const SymbolTable& sym
             return false;
         return IsConcreteConstTemplateArgExpr(expr->lhs ? expr->lhs : expr->rhs, symbols, depth + 1u);
     case ExprKind::Binary:
-        return IsConcreteConstTemplateArgExpr(expr->lhs, symbols, depth + 1u)
-            && IsConcreteConstTemplateArgExpr(expr->rhs, symbols, depth + 1u);
+        return IsConcreteConstTemplateArgExpr(expr->lhs, symbols, depth + 1u) && IsConcreteConstTemplateArgExpr(expr->rhs, symbols, depth + 1u);
     case ExprKind::Cast:
         return IsConcreteConstTemplateArgExpr(expr->lhs, symbols, depth + 1u);
     default:
@@ -491,8 +491,7 @@ b8 HasDependentConstTemplateParam(const Expr* const expr, const ClassDecl* const
         return HasDependentConstTemplateParam(expr->lhs ? expr->lhs : expr->rhs, ownerClass, method, depth + 1u);
     case ExprKind::Binary:
     case ExprKind::Index:
-        return HasDependentConstTemplateParam(expr->lhs, ownerClass, method, depth + 1u)
-            || HasDependentConstTemplateParam(expr->rhs, ownerClass, method, depth + 1u);
+        return HasDependentConstTemplateParam(expr->lhs, ownerClass, method, depth + 1u) || HasDependentConstTemplateParam(expr->rhs, ownerClass, method, depth + 1u);
     case ExprKind::MemberAccess:
     case ExprKind::ScopeAccess:
     case ExprKind::Cast:
@@ -529,8 +528,7 @@ b8 IsValidConstTemplateArgExpr(const Expr* const expr, const ClassDecl* const ow
             return false;
         return IsValidConstTemplateArgExpr(expr->lhs ? expr->lhs : expr->rhs, ownerClass, method, symbols, depth + 1u);
     case ExprKind::Binary:
-        return IsValidConstTemplateArgExpr(expr->lhs, ownerClass, method, symbols, depth + 1u)
-            && IsValidConstTemplateArgExpr(expr->rhs, ownerClass, method, symbols, depth + 1u);
+        return IsValidConstTemplateArgExpr(expr->lhs, ownerClass, method, symbols, depth + 1u) && IsValidConstTemplateArgExpr(expr->rhs, ownerClass, method, symbols, depth + 1u);
     case ExprKind::Cast:
         return IsValidConstTemplateArgExpr(expr->lhs, ownerClass, method, symbols, depth + 1u);
     default:

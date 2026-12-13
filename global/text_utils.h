@@ -307,14 +307,15 @@ template<typename CharT>
 }
 
 [[nodiscard]] inline constexpr b8 IsUnicodeWhitespace(const u32 scalar)noexcept{
-    return (scalar >= 0x09u && scalar <= 0x0du) || scalar == 0x20u || scalar == 0x85u || scalar == 0xa0u
+    return
+        (scalar >= 0x09u && scalar <= 0x0du) || scalar == 0x20u || scalar == 0x85u || scalar == 0xa0u
         || scalar == 0x1680u || (scalar >= 0x2000u && scalar <= 0x200au) || scalar == 0x2028u || scalar == 0x2029u
-        || scalar == 0x202fu || scalar == 0x205fu || scalar == 0x3000u;
+        || scalar == 0x202fu || scalar == 0x205fu || scalar == 0x3000u
+    ;
 }
 
 [[nodiscard]] inline constexpr b8 IsAsciiPunctuation(const u32 scalar)noexcept{
-    return (scalar >= 0x21u && scalar <= 0x2fu) || (scalar >= 0x3au && scalar <= 0x40u)
-        || (scalar >= 0x5bu && scalar <= 0x60u) || (scalar >= 0x7bu && scalar <= 0x7eu);
+    return (scalar >= 0x21u && scalar <= 0x2fu) || (scalar >= 0x3au && scalar <= 0x40u) || (scalar >= 0x5bu && scalar <= 0x60u) || (scalar >= 0x7bu && scalar <= 0x7eu);
 }
 
 template<typename StringT>

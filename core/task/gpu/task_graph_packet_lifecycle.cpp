@@ -389,11 +389,13 @@ b8 GpuTaskGraph::completePacketRecordingBatch(
             return false;
         const b8 valid = validatePacketTasksWithinLock(planAccess, packet, [&](const GpuTaskNode& task)noexcept{
             const u16 lifecycleWord = task.loadLifecycleWord();
-            return GpuTaskNode::DecodeLifecycleState(lifecycleWord) == TaskLifecycleState::Recording
+            return
+                GpuTaskNode::DecodeLifecycleState(lifecycleWord) == TaskLifecycleState::Recording
                 && task.lifecycleAttemptGeneration == lease.m_recordingAttemptGeneration
                 && task.recordingClaimGeneration == lease.m_claimGeneration
                 && !GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord)
-                && (!task.recordPayload || GpuTaskNode::DecodeRecordThunkCompleted(lifecycleWord));
+                && (!task.recordPayload || GpuTaskNode::DecodeRecordThunkCompleted(lifecycleWord))
+            ;
         });
         if(!valid)
             return false;

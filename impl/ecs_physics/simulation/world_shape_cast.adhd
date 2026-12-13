@@ -782,8 +782,7 @@ ShapeCastHit PhysicsWorld::shapeCastClosestImplWithMaxFraction(
                     return curMaxFraction;
                 this.evalShapeCastClosestCandidate(shapeIdx, effectiveViewRef, normOriginPos, normOriginRot, endRot, inputRef, filterRef, trans, best);
                 return best.fraction;
-            }
-        );
+            });
     }
     if(best.fraction > 0.0f){
         const VectorSingle c0Min = castCenterOrigin - castHalfExtent;
@@ -799,8 +798,7 @@ ShapeCastHit PhysicsWorld::shapeCastClosestImplWithMaxFraction(
             reqNodeFlags,
             lambda[in this, in effectiveViewRef, in normOriginPos, in normOriginRot, in endRot, in inputRef, in filterRef, in trans, mut best](in u32 shapeIdx) -> b8{
                 return this.evalShapeCastClosestCandidate(shapeIdx, effectiveViewRef, normOriginPos, normOriginRot, endRot, inputRef, filterRef, trans, best);
-            }
-        );
+            });
     }
 
     return best;
@@ -883,8 +881,7 @@ b8 PhysicsWorld::shapeCastAnyImpl(
                 if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
                     return true;
                 return this.evalShapeCastAnyCandidate(shapeIdx, effectiveProxyRef, normOriginPos, normOriginRot, endRot, inputRef, filterRef, trans, anyHit);
-            }
-        );
+            });
         if(anyHit)
             return true;
     }
@@ -896,8 +893,7 @@ b8 PhysicsWorld::shapeCastAnyImpl(
         reqNodeFlags,
         lambda[in this, in effectiveProxyRef, in normOriginPos, in normOriginRot, in endRot, in inputRef, in filterRef, in trans, mut anyHit](in u32 shapeIdx) -> b8{
             return this.evalShapeCastAnyCandidate(shapeIdx, effectiveProxyRef, normOriginPos, normOriginRot, endRot, inputRef, filterRef, trans, anyHit);
-        }
-    );
+        });
     return anyHit;
 }
 
@@ -1004,8 +1000,7 @@ void PhysicsWorld::shapeCastCollectViewImpl(
                 if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
                     return true;
                 return this.evalShapeCastCollectCandidate(shapeIdx, effectiveViewRef, normOriginPos, normOriginRot, endRot, inputRef, filterRef, trans, collectorRef, curMaxFrac, stopped);
-            }
-        );
+            });
         if(stopped || curMaxFrac <= 0.0f)
             return;
     }
@@ -1017,8 +1012,7 @@ void PhysicsWorld::shapeCastCollectViewImpl(
         reqNodeFlags,
         lambda[in this, in effectiveViewRef, in normOriginPos, in normOriginRot, in endRot, in inputRef, in filterRef, in trans, in collectorRef, mut curMaxFrac, mut stopped](in u32 shapeIdx) -> b8{
             return this.evalShapeCastCollectCandidate(shapeIdx, effectiveViewRef, normOriginPos, normOriginRot, endRot, inputRef, filterRef, trans, collectorRef, curMaxFrac, stopped);
-        }
-    );
+        });
 }
 
 void PhysicsWorld::shapeCastCollectImpl(

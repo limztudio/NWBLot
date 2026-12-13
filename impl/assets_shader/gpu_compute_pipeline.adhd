@@ -35,8 +35,7 @@ class GpuKernelPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         this.m_shaderInvalidationListenerId = this.m_graphics.registerShaderInvalidationListener(
             lambda[mut this](in Name shaderAssetId) -> u32{
                 return this.invalidateShader(shaderAssetId);
-            }
-        );
+            });
     }
 
     public ~GpuKernelPipelineCache(){

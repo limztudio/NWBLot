@@ -265,6 +265,7 @@ void VerifyRenderFeatureStagePassChainingAndValidation(){
         resources
     );
     EXPECT_FALSE(invalidTaskRes.has_value());
+    EXPECT_EQ(logger.sawMessageContainingUtf8("returned an invalid task id"), s_RuntimeWarningsEnabled);
 
     graph.reset();
     const Expected<GpuTaskId> seedRes3 = graph.addPayloadTask(seedDesc, RendererFeatureLifecycleSeedPayload());
@@ -280,7 +281,7 @@ void VerifyRenderFeatureStagePassChainingAndValidation(){
         resources
     );
     EXPECT_FALSE(failDeclareRes.has_value());
-    EXPECT_GT(logger.messageCount(), 0u);
+    EXPECT_EQ(logger.sawMessageContainingUtf8("failed to declare graph passes"), s_RuntimeWarningsEnabled);
 }
 
 NWB_ADHD_GTEST(EcsGraphics, RenderFeatureStagePassChainingAndValidation, VerifyRenderFeatureStagePassChainingAndValidation)

@@ -64,9 +64,9 @@ static_assert(size_of<CsgCapFillPushConstants>() == size_of<u32>() * 2u, "CSG ca
 static_assert(is_trivially_copyable<CsgCapFillPushConstants>(), "CSG cap fill push constants must stay trivially copyable");
 static_assert(align_of<NwbCsgReceiverRange>() >= align_of<f32x4>(), "NwbCsgReceiverRange must stay SIMD-aligned");
 static_assert(align_of<NwbCsgCutter>() >= align_of<f32x4>(), "NwbCsgCutter must stay SIMD-aligned");
-static_assert(align_of<CsgReceiverCpuBounds>() >= align_of<f32x4>(), "CsgReceiverCpuBounds must stay SIMD-friendly");
-static_assert(is_standard_layout<CsgReceiverCpuBounds>(), "CsgReceiverCpuBounds must stay cache-friendly");
-static_assert(is_trivially_copyable<CsgReceiverCpuBounds>(), "CsgReceiverCpuBounds must stay cheap to pass by value");
+static_assert(align_of<NwbCsgBounds>() >= align_of<f32x4>(), "NwbCsgBounds must stay SIMD-friendly");
+static_assert(is_standard_layout<NwbCsgBounds>(), "NwbCsgBounds must stay cache-friendly");
+static_assert(is_trivially_copyable<NwbCsgBounds>(), "NwbCsgBounds must stay cheap to pass by value");
 static_assert(is_standard_layout<NwbCsgReceiverRange>(), "NwbCsgReceiverRange must stay GPU-uploadable");
 static_assert(is_trivially_copyable<NwbCsgReceiverRange>(), "NwbCsgReceiverRange must stay GPU-uploadable");
 static_assert(is_standard_layout<NwbCsgCutter>(), "NwbCsgCutter must stay GPU-uploadable");

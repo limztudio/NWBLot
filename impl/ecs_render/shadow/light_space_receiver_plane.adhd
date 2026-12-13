@@ -6,7 +6,7 @@
 #define NWB_LIGHT_SPACE_CSG_ENABLED 0
 #endif
 
-#include "light_space_resources.adhd"
+#include "light_space_view.adhd"
 #include "light_space_receiver.adhd"
 #include "constants.adhd"
 #include "impl/assets_graphics/common/math.adhd"

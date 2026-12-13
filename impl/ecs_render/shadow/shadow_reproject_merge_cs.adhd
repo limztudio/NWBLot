@@ -15,9 +15,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
+[gpu_pipeline, no_param_spill]
 class ShadowReprojectMergePipeline{
-    [numthreads(s_ShaderShadowReprojectMergeGroupSize, s_ShaderShadowReprojectMergeGroupSize, 1)]
+    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
     public void compute(
         [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuTexture2DArray<f32x4> softTrace,

@@ -688,6 +688,10 @@ b8 SlangHeaderImporter::ImportHeaders(
     __hidden_slang_header_importer::SlangImportCollector* collector = nullptr;
     b8 ok = true;
 
+    MStringMap<u8> seenSlangFiles(arena);
+    for(const MString& existing : outUnit.resolvedSlangFiles)
+        seenSlangFiles.emplace(existing, 1u);
+
     for(const ImportedSlangHeader& hdr : options.headers){
         SlangLoadedModule loaded(arena);
         MString errMsg(arena);
@@ -697,8 +701,10 @@ b8 SlangHeaderImporter::ImportHeaders(
             continue;
         }
 
-        for(const MString& dep : loaded.dependencies)
+        for(const MString& dep : loaded.dependencies){
             CacheDetail::AddExistingUnique(outUnit.resolvedIncludedFiles, seenResolvedFiles, dep);
+            CacheDetail::AddExistingUnique(outUnit.resolvedSlangFiles, seenSlangFiles, dep);
+        }
 
         if(!loaded.module)
             continue;

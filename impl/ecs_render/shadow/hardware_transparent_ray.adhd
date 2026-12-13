@@ -30,23 +30,11 @@ b8 NwbHwShadowBuildRay(in NwbHardwareTransparentShadowParams params, in Deferred
         cast<i32>(Min(halfPixel.y * params.receiverFactor, params.height - 1u)),
         0
     );
-    if(deferredResources.gbufferDepth.load(texel).x >= s_ShaderSwShadowBackgroundDepth)
+    if(deferredResources.gbufferDepth.load(texel).x >= s_SceneBackgroundDepth)
         return false;
 
-    const VectorSingle worldPositionSample = VectorSingle(deferredResources.gbufferWorldPosition.load(texel));
-    const VectorSingle normalSample = VectorSingle(deferredResources.gbufferNormal.load(texel));
-    const VectorSingle worldPosition = VectorSingle(
-        cast<f32>(cast<f16>(worldPositionSample.x)),
-        cast<f32>(cast<f16>(worldPositionSample.y)),
-        cast<f32>(cast<f16>(worldPositionSample.z)),
-        0.0f
-    );
-    const VectorSingle normal = NwbGBufferDecodeNormal(VectorHalf(
-        cast<f16>(normalSample.x),
-        cast<f16>(normalSample.y),
-        cast<f16>(normalSample.z),
-        0.0h
-    ));
+    const VectorSingle worldPosition = NwbGBufferQuantizeWorldPositionSample(VectorSingle(deferredResources.gbufferWorldPosition.load(texel)));
+    const VectorSingle normal = NwbGBufferDecodeNormalSample(VectorSingle(deferredResources.gbufferNormal.load(texel)));
 
     const f32x2u jitter = NwbShadowLowDiscrepancy2D(
         halfPixel,

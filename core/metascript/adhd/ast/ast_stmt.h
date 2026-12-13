@@ -91,6 +91,16 @@ namespace GpuForArgAdaptKind{
         DualTextureCube = 14u,
         DualAccelStruct = 15u,
         BareThisValue = 16u,
+        WriteBackBool = 17u,
+        WriteBackVector = 18u,
+    };
+};
+
+struct GpuForWriteOnlyKind{
+    enum Enum : u8{
+        None = 0u,
+        FullStatic = 1u,
+        CheckExtent1D = 2u,
     };
 };
 
@@ -128,11 +138,13 @@ struct Stmt{
     Array<Expr*, 3u> gpuForCounts{};
     Array<Expr*, 3u> gpuForStarts{};
     Array<Expr*, 3u> gpuForSteps{};
-    Array<const TypeRef*, 3u> gpuForAxisTypes{};
+    Array<TypeRef*, 3u> gpuForAxisTypes{};
     Array<b8, 3u> gpuForNeedsStartParam{};
     Array<b8, 3u> gpuForNeedsStepParam{};
     Array<b8, 3u> gpuForInclusiveBound{};
     MVector<u8> gpuForArgAdaptKind;
+    MVector<u8> gpuForArgWriteOnly;
+    MVector<u8> gpuForArgVecLanes;
     u8 gpuForDim = 1u;
 
     [[nodiscard]] u8 effectiveGpuForDim()const noexcept{
@@ -152,7 +164,9 @@ struct Stmt{
     MStringView shaderOptLevel;
     MVector<ShaderDefineAxis> shaderDefines;
     Array<MStringView, 3u> gpuNumThreads{};
+    Array<Expr*, 3u> gpuNumThreadExprs{};
     MStringView gpuWaveSizeText;
+    Expr* gpuWaveSizeExpr = nullptr;
     u32 gpuWaveSize = 0u;
 
     ParallelCoreKind::Enum parallelCore = ParallelCoreKind::Any;
@@ -162,8 +176,8 @@ struct Stmt{
     MStringView loopUnrollCount;
     BranchHintKind::Enum branchHint = BranchHintKind::None;
 
-    u32 vkConstantId = 0u;
-    b8 hasVkConstantId = false;
+    u32 specConstId = 0u;
+    b8 isSpecConst = false;
     b8 isConst = false;
     b8 isGroupShared = false;
     b8 isCtorInit = false;
@@ -180,11 +194,24 @@ struct Stmt{
     b8 gpuCpuThresholdParallel = false;
     b8 hasShaderOpt = false;
     b8 gpuForUsesGraphPass = false;
+    b8 gpuForHasCpuConsumer = false;
+    b8 gpuForUsesCpuTaskScope = false;
+    b8 gpuForUsesGraphScope = false;
+    b8 gpuForIsRange = false;
+    b8 gpuForIsIndirect = false;
+    b8 gpuForRangeArgMerged = false;
+    ParamPassingMode::Enum gpuForRangeElemMode = ParamPassingMode::In;
     b8 isGpuReachable = false;
     b8 isGpuOnly = false;
+    b8 noParamSpill = false;
     b8 isSynthesizedAxisDecl = false;
     Expr* gpuCpuThresholdExpr = nullptr;
     Expr* gpuShaderVariantExpr = nullptr;
+    Expr* gpuForIndirectBuf = nullptr;
+    Expr* gpuForIndirectOffset = nullptr;
+    Expr* gpuForRangeExpr = nullptr;
+    MStringView gpuForRangeElemName;
+    TypeRef* gpuForRangeElemType = nullptr;
 
 
 public:
@@ -193,6 +220,8 @@ public:
         , elseStatements(arena)
         , arguments(arena)
         , gpuForArgAdaptKind(arena)
+        , gpuForArgWriteOnly(arena)
+        , gpuForArgVecLanes(arena)
         , switchCases(arena)
         , parallelDependencies(arena)
         , shaderDefines(arena)

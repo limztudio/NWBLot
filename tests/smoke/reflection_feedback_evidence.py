@@ -3,6 +3,7 @@ import math
 import re
 
 from reflection_feedback_image_analysis import LIT_FEEDBACK_2, LIT_FLOOR, LIT_HYBRID, LIT_ONSCREEN, LIT_OPAQUE_GLASS
+from reflection_marker_parser import parse_integer_marker_records
 from reflection_smoke import DEFAULT_RAY_BUDGET, SmokeFailure
 
 LIT_OFFSCREEN = "offscreen"
@@ -79,22 +80,14 @@ class ReflectionFeedbackEvidence:
 
     @staticmethod
     def parse_feedback(log_text):
-        result = []
-        for line in log_text.splitlines():
-            if LIT_REFLECTIONSMOKEFEEDBACK not in line:
-                continue
-            sample = {}
-            for field in line.split(LIT_REFLECTIONSMOKEFEEDBACK, 1)[1].strip().split():
-                match = re.fullmatch(r"([a-z_]+)=([0-9]+)", field)
-                if not match or match[1] in sample:
-                    raise SmokeFailure("malformed completed feedback field")
-                sample[match[1]] = int(match[2])
-            if set(sample) != set(FEEDBACK_FIELDS):
-                raise SmokeFailure("completed feedback metadata is missing fields")
-            result.append(sample)
-        if not result:
-            raise SmokeFailure("no completed feedback observation was published")
-        return result
+        return parse_integer_marker_records(
+            log_text,
+            LIT_REFLECTIONSMOKEFEEDBACK,
+            FEEDBACK_FIELDS,
+            malformed_message="malformed completed feedback field",
+            fields_message="completed feedback metadata is missing fields",
+            empty_message="no completed feedback observation was published",
+        )
 
     @staticmethod
     def validate_feedback(log_text, statistics, spec):

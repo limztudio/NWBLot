@@ -136,7 +136,7 @@ Each parse call clears the previous document contents and diagnostics. A failed 
 
 Use `isInteger()`, `isMap()`, and the other `is*()` predicates before calling the corresponding `as*()` accessors. These accessors assert their required types. `toDouble()` accepts either numeric type. `Value::findField(name)` requires a map and returns `nullptr` for a missing field.
 
-For programmatic construction, `field(name)` promotes `Null` to a map and creates missing `Null` fields; `append(Value&&)` promotes `Null` to a list. `makeMap()`, `makeList()`, and the `set*()` methods replace the current value. `copyStringList(out)` first validates that every element is a string, then appends copies to the output container; it returns `false` for an incompatible value.
+For programmatic construction, `field(name)` promotes `Null` to a map and creates missing `Null` fields; `append(Value&&)` promotes `Null` to a list. `makeMap()`, `makeList()`, and the `set*()` methods replace the current value.
 
 The source buffer needs to remain valid only during the synchronous parse. Parsed text, keys, reference paths, declarations, and diagnostics are copied into the supplied arena. Keep the arena alive for the document and every value or copied string allocated from it. Views and pointers returned by the API borrow their underlying storage and can be invalidated by mutation, reparsing, or destruction.
 
@@ -169,7 +169,7 @@ MetaScript handles syntax and generic value operations. File access, UTF-8 BOM r
 | `adhd/clang/` | Vendored static `libclang` C++ header importer (`cpp_header_importer.*`, `_internal.h`, `_formatter.cpp`, `_record_builder.cpp`, `_type_mapper.cpp`, `cpp_extern_trait_resolver.*`) and `CppImporterSemantics` rules/filters in `cpp_header_importer_internal.h`. |
 | `adhd/slang/` | Vendored `nwb::slang` (`libslang-compiler`) Slang header importer & extern resolver (`slang_runtime.*`, `slang_header_importer.*`, `slang_extern_resolver.*`, `slang_type_mapper.*`) supporting `extern "*.slang"` / `*.slangi` and `--emit-slang-externs`. |
 | `adhd/codegen/cpp/` | C++ codegen backend (`cpp_backend.*`, `cpp_portability_checker.*`, `codegen_symbols.h`, `header_emitter*`, `source_emitter*`, SIMD/reflection/serialization emitters). Works with `GpuPartitionAnalyzer` to emit `.adhd.h`/`.adhd.cpp` (including `<Kernel>GpuKernel` / `<Pipeline>` dispatch wrappers and `gpu_for` lowering) while rejecting shader-only constructs leaked into CPU paths. |
-| `adhd/codegen/slang/` | GPU shader & portable Slang backend (`slang_backend.*`, `slang_semantics.h`, `slang_portability_checker.*`, `slang_type_emitter.*`, `slang_expr_emitter.*`, `slang_stmt_emitter.*`, `slang_decl_emitter.*`). Automatically emits self-contained `.adhd.slangi` modules from GPU-reachable declarations (`[gpu_kernel]`, `gpu_for`, `[gpu_pipeline]`, `[shader(...)]`) while rejecting CPU-only constructs in GPU paths. |
+| `adhd/codegen/slang/` | GPU shader & portable Slang backend (`slang_backend.*`, `slang_semantics.h`, `slang_portability_checker.*`, `slang_type_emitter.*`, `slang_expr_emitter.*`, `slang_stmt_emitter.*`, `slang_decl_emitter.*`). Automatically emits self-contained `.adhd.slangi` modules from GPU-reachable declarations (`[gpu_kernel]`, `gpu_for`, `[gpu_pipeline]`) while rejecting CPU-only constructs in GPU paths. |
 | `*.adhd`, `adhd/**/*.adhd` | Per-header `.adhd` `extern` mirror declarations collected by `export_core_prelude.adhd`. |
 
 ## Build and tests

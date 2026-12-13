@@ -231,7 +231,7 @@ void VerifyAdhdCompiler_Phase2TypedAtomicsTexturesAndGpuSpanRangeFor(){
     EXPECT_NE(slang.find("SampleBias("), usize.max);
     EXPECT_NE(slang.find("SampleCmpLevelZero("), usize.max);
     EXPECT_NE(slang.find("InterlockedAdd64("), usize.max);
-    EXPECT_NE(slang.find("InterlockedAddF32("), usize.max);
+    EXPECT_NE(slang.find("InterlockedAdd(__fb["), usize.max);
 }
 
 void VerifyAdhdCompiler_Phase3CpuHalfSmallVectorsAndSimdVectorCompare(){

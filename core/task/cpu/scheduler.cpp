@@ -63,6 +63,8 @@ CpuTaskScheduler::Execution::~Execution()noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u64 CpuTaskScheduler::s_ProcessMainThreadIdentity = CpuTaskScheduler::ProcessMainThreadIdentity();
+
 u64 CpuTaskScheduler::AllocateDomainIdentity()noexcept{
     static Atomic<u64> s_Next{ 1u };
     return NextNonWrappingIdentity(s_Next);
@@ -73,8 +75,13 @@ u64 CpuTaskScheduler::AllocateThreadIdentity()noexcept{
     return NextNonWrappingIdentity(s_Next);
 }
 
+u64 CpuTaskScheduler::ProcessMainThreadIdentity()noexcept{
+    static const u64 s_Identity = CurrentThreadIdentity();
+    return s_Identity;
+}
+
 CpuTaskScheduler& SharedCpuTaskScheduler(){
-    static CpuTaskScheduler s_Shared;
+    static CpuTaskScheduler s_Shared(CpuTaskScheduler::SharedSchedulerTag{});
     return s_Shared;
 }
 
@@ -98,9 +105,18 @@ CpuTaskScheduler::CpuTaskScheduler(const u32 workerCount)
     : CpuTaskScheduler(WorkerConfig(workerCount))
 {}
 
+CpuTaskScheduler::CpuTaskScheduler(const SharedSchedulerTag)
+    : CpuTaskScheduler(CpuTaskSchedulerConfig{}, ProcessMainThreadIdentity())
+{}
+
 CpuTaskScheduler::CpuTaskScheduler(const CpuTaskSchedulerConfig& config)
+    : CpuTaskScheduler(config, CurrentThreadIdentity())
+{}
+
+CpuTaskScheduler::CpuTaskScheduler(const CpuTaskSchedulerConfig& config, const u64 mainThreadIdentity)
     : m_domainIdentity(AllocateDomainIdentity())
-    , m_mainThreadIdentity(CurrentThreadIdentity())
+    , m_mainThreadIdentity(mainThreadIdentity)
+    , m_lifetimeAnchor(::new LifetimeAnchor(this, m_domainIdentity))
     , m_arena(TaskArenaScope::s_CpuTaskScheduler)
     , m_placements(m_arena)
     , m_slabs(m_arena)
@@ -115,7 +131,7 @@ CpuTaskScheduler::CpuTaskScheduler(const CpuTaskSchedulerConfig& config)
     , m_slots(m_arena)
     , m_workers(m_arena)
 {
-    auto placementResult = QueryCpuWorkerPlacements();
+    auto placementResult = QueryProcessCpuWorkerPlacements();
     InteropVector<CpuWorkerPlacement> topology = placementResult ? Move(*placementResult) : InteropVector<CpuWorkerPlacement>{};
     Sort(topology.begin(), topology.end(), [](const CpuWorkerPlacement& lhs, const CpuWorkerPlacement& rhs)noexcept{
         return lhs.performanceClass > rhs.performanceClass;
@@ -155,7 +171,15 @@ CpuTaskScheduler::CpuTaskScheduler(const CpuTaskSchedulerConfig& config)
     }
 }
 
+void CpuTaskScheduler::detachLifetimeAnchor()noexcept{
+    if(m_lifetimeAnchor.m_anchor){
+        NothrowScopedLock lock(m_lifetimeAnchor.m_anchor->mutex);
+        m_lifetimeAnchor.m_anchor->scheduler = nullptr;
+    }
+}
+
 CpuTaskScheduler::~CpuTaskScheduler()noexcept(false){
+    ScopeExit detachAnchor([this]()noexcept{ detachLifetimeAnchor(); });
     if(UncaughtExceptionCount() > 0){
         drain();
         return;
@@ -700,7 +724,7 @@ void CpuTaskScheduler::enqueueLocked(const u32 index, TaskMeta& meta)noexcept{
 
 u16 CpuTaskScheduler::eligibleQueueMaskLocked(const CpuAffinity::Enum affinity, const b8 mainThread, const b8 executing, const b8 cooperative)const noexcept{
     u16 costMask = mainThread ? static_cast<u16>(1u << s_MainThreadTargetSlot) : 0u;
-    if(!(mainThread && m_workerCount != 0u && !cooperative) && (mainThread || executing)){
+    if(!(mainThread && m_workerCount != 0u && !cooperative) && (mainThread || executing || m_workerCount == 0u)){
         costMask |= static_cast<u16>(1u << CpuTaskCost::Any);
         if(cooperative || affinity == CpuAffinity::Any || affinity == CpuAffinity::Performance || m_busyPerformance >= m_statistics.performanceWorkers)
             costMask |= static_cast<u16>(1u << CpuTaskCost::Heavy);

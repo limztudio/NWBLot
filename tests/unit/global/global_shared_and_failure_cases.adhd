@@ -772,7 +772,29 @@ NWB_ADHD_GTEST(NoexceptFailureTests, HexAppendCapacityAndOutputFailuresPreserveP
 NWB_ADHD_GTEST(NoexceptFailureTests, FixedVectorRemovalSupportsCopyOnlyAndEmptyZeroCapacity, VerifyNoexceptFailureTests_FixedVectorRemovalSupportsCopyOnlyAndEmptyZeroCapacity)
 NWB_ADHD_GTEST(NoexceptFailureTests, FixedVectorRemovalReleasesResourcesAndRetainsSizeOnResetFailure, VerifyNoexceptFailureTests_FixedVectorRemovalReleasesResourcesAndRetainsSizeOnResetFailure)
 NWB_ADHD_GTEST(NoexceptFailureTests, FixedVectorElementAssignmentFailurePropagatesWithoutPublishingFullSize, VerifyNoexceptFailureTests_FixedVectorElementAssignmentFailurePropagatesWithoutPublishingFullSize)
+void VerifyGlobal_LowestSetBitAndCountTrailingZerosParity(){
+    const u32 z32 = 0u;
+    const u32 v32A = 0x18u;
+    const u32 v32Hi = 0x80000000u;
+    EXPECT_EQ(LowestSetBit(z32), 0u);
+    EXPECT_EQ(LowestSetBit(v32A), 0x8u);
+    EXPECT_EQ(LowestSetBit(v32Hi), 0x80000000u);
+    EXPECT_EQ(CountTrailingZeros(1u), 0);
+    EXPECT_EQ(CountTrailingZeros(v32A), 3);
+    EXPECT_EQ(CountTrailingZeros(v32Hi), 31);
+
+    const u64 z64 = cast<u64>(0u);
+    const u64 bit40 = cast<u64>(1u) << 40u;
+    const u64 bit40And48 = bit40 | (cast<u64>(1u) << 48u);
+    EXPECT_EQ(LowestSetBit(z64), z64);
+    EXPECT_EQ(LowestSetBit(bit40), bit40);
+    EXPECT_EQ(LowestSetBit(bit40And48), bit40);
+    EXPECT_EQ(CountTrailingZeros(bit40), 40);
+    EXPECT_EQ(CountTrailingZeros(bit40And48), 40);
+}
+
 NWB_ADHD_GTEST(NoexceptFailureTests, FixedVectorElementSwapFailurePropagatesWithoutSwappingSizes, VerifyNoexceptFailureTests_FixedVectorElementSwapFailurePropagatesWithoutSwappingSizes)
+NWB_ADHD_GTEST(Global, LowestSetBitAndCountTrailingZerosParity, VerifyGlobal_LowestSetBitAndCountTrailingZerosParity)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

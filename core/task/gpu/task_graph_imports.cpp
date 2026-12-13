@@ -5,6 +5,7 @@
 #include "task_graph.h"
 
 #include <core/graphics/backend_selection/backend.h>
+#include <core/graphics/rhi/resource_range_partition.h>
 
 #include <global/allocation_size.h>
 #include <global/hash_utils.h>
@@ -20,6 +21,201 @@ NWB_CORE_BEGIN
 
 
 namespace __hidden_gpu_task_graph_imports{
+
+
+[[nodiscard]] static b8 CombineResourceUse(
+    GpuTaskResourceUse& dst,
+    const GpuTaskResourceUse& incoming,
+    const b8 isTexture
+)noexcept{
+    if(isTexture){
+        ResourceStates::Mask combinedState = ResourceStates::Unknown;
+        if(!TryCombineTextureResourceStates(dst.requiredState, incoming.requiredState, combinedState))
+            return false;
+        dst.requiredState = combinedState;
+    }
+    else{
+        dst.requiredState = dst.requiredState | incoming.requiredState;
+    }
+    if(dst.access != incoming.access)
+        dst.access = GpuTaskResourceAccess::ReadWrite;
+    return true;
+}
+
+[[nodiscard]] static b8 InsertMergedGraphResourceUse(
+    Vector<GpuTaskResourceUse, Alloc::ScratchArena>& outUses,
+    Alloc::ScratchArena& scratchArena,
+    const GpuTaskGraphDeclarationReadView& declarations,
+    const GpuTaskResourceUse& incoming
+){
+    if(!declarations.validResource(incoming.resource)){
+        outUses.push_back(incoming);
+        return true;
+    }
+    const GpuGraphResourceType::Enum resType = declarations.resourceTypeAt(incoming.resource.index);
+    const b8 isTexture = (resType == GpuGraphResourceType::Texture);
+    if(resType == GpuGraphResourceType::Buffer){
+        const Buffer* const buf = declarations.bufferForResource(incoming.resource);
+        const u64 wholeByteSize = buf ? buf->getCreationDescription().byteSize : 0u;
+        const auto resolveRange = [&](const BufferRange& r)noexcept -> BufferRange{
+            if(wholeByteSize != 0u)
+                return r.resolve(buf->getCreationDescription());
+            return r;
+        };
+        const BufferRange incResolved = resolveRange(incoming.range.bufferRange);
+        b8 anyOverlap = false;
+        for(GpuTaskResourceUse& existing : outUses){
+            if(existing.resource != incoming.resource)
+                continue;
+            const BufferRange exResolved = resolveRange(existing.range.bufferRange);
+            if(exResolved == incResolved)
+                return CombineResourceUse(existing, incoming, false);
+            if(exResolved.intersect(incResolved).hasExtent())
+                anyOverlap = true;
+        }
+        if(!anyOverlap){
+            outUses.push_back(incoming);
+            return true;
+        }
+
+        Vector<GpuTaskResourceUse, Alloc::ScratchArena> localUses(scratchArena);
+        for(usize i = outUses.size(); i > 0u; --i){
+            if(outUses[i - 1u].resource == incoming.resource){
+                GpuTaskResourceUse copy = outUses[i - 1u];
+                copy.range.bufferRange = resolveRange(copy.range.bufferRange);
+                localUses.push_back(copy);
+                outUses.erase(outUses.begin() + (i - 1u));
+            }
+        }
+        GpuTaskResourceUse incCopy = incoming;
+        incCopy.range.bufferRange = incResolved;
+        localUses.push_back(incCopy);
+
+        b8 hasPendingEmit = false;
+        u64 pendingBegin = 0u;
+        u64 pendingEnd = 0u;
+        GpuTaskResourceUse pendingUse{};
+        const auto flushPending = [&]()noexcept{
+            if(!hasPendingEmit)
+                return;
+            const u64 segLen = pendingEnd - pendingBegin;
+            if(pendingBegin == 0u && wholeByteSize != 0u && segLen == wholeByteSize)
+                pendingUse.range.bufferRange = BufferRange{};
+            else
+                pendingUse.range.bufferRange = BufferRange(pendingBegin, segLen);
+            outUses.push_back(pendingUse);
+            hasPendingEmit = false;
+        };
+
+        if(!PartitionBufferIntervals(
+            scratchArena,
+            localUses.size(),
+            [&localUses](const usize idx)noexcept{ return localUses[idx].range.bufferRange; },
+            [&](const u64 segBegin, const u64 segEnd, const Span<const u32> activeIndices) -> b8{
+                GpuTaskResourceUse mergedUse = localUses[activeIndices[0u]];
+                for(usize ai = 1u; ai < activeIndices.size(); ++ai){
+                    if(!CombineResourceUse(mergedUse, localUses[activeIndices[ai]], false))
+                        return false;
+                }
+                if(
+                    hasPendingEmit
+                    && pendingEnd == segBegin
+                    && pendingUse.access == mergedUse.access
+                    && pendingUse.requiredState == mergedUse.requiredState
+                ){
+                    pendingEnd = segEnd;
+                    return true;
+                }
+                flushPending();
+                pendingBegin = segBegin;
+                pendingEnd = segEnd;
+                pendingUse = mergedUse;
+                hasPendingEmit = true;
+                return true;
+            }
+        ))
+            return false;
+
+        flushPending();
+        return true;
+    }
+
+    if(isTexture){
+        const Texture* const tex = declarations.textureForResource(incoming.resource);
+        const auto resolveSub = [&](const TextureSubresourceSet& s)noexcept -> TextureSubresourceSet{
+            return tex ? s.resolve(tex->getCreationDescription(), TextureSubresourceMipResolve::Range) : s;
+        };
+        const TextureSubresourceSet incSub = resolveSub(incoming.range.textureSubresources);
+        b8 anyOverlap = false;
+        for(GpuTaskResourceUse& existing : outUses){
+            if(existing.resource != incoming.resource)
+                continue;
+            const TextureSubresourceSet exSub = resolveSub(existing.range.textureSubresources);
+            if(exSub == incSub)
+                return CombineResourceUse(existing, incoming, true);
+            if(
+                exSub.hasExtent()
+                && incSub.hasExtent()
+                && static_cast<u64>(exSub.baseMipLevel) < incSub.mipEnd()
+                && static_cast<u64>(incSub.baseMipLevel) < exSub.mipEnd()
+                && static_cast<u64>(exSub.baseArraySlice) < incSub.arrayEnd()
+                && static_cast<u64>(incSub.baseArraySlice) < exSub.arrayEnd()
+            )
+                anyOverlap = true;
+        }
+        if(!anyOverlap){
+            outUses.push_back(incoming);
+            return true;
+        }
+
+        Vector<GpuTaskResourceUse, Alloc::ScratchArena> localUses(scratchArena);
+        for(usize i = outUses.size(); i > 0u; --i){
+            if(outUses[i - 1u].resource == incoming.resource){
+                GpuTaskResourceUse copy = outUses[i - 1u];
+                copy.range.textureSubresources = resolveSub(copy.range.textureSubresources);
+                localUses.push_back(copy);
+                outUses.erase(outUses.begin() + (i - 1u));
+            }
+        }
+        GpuTaskResourceUse incCopy = incoming;
+        incCopy.range.textureSubresources = incSub;
+        localUses.push_back(incCopy);
+
+        return PartitionTextureSubresourceRects(
+            scratchArena,
+            localUses.size(),
+            [&localUses](const usize idx)noexcept{ return localUses[idx].range.textureSubresources; },
+            [&](const u64 m0, const u64 m1, const u64 s0, const u64 s1, const Span<const u32> activeIndices) -> b8{
+                GpuTaskResourceUse mergedUse = localUses[activeIndices[0u]];
+                for(usize ai = 1u; ai < activeIndices.size(); ++ai){
+                    if(!CombineResourceUse(mergedUse, localUses[activeIndices[ai]], true))
+                        return false;
+                }
+                const MipLevel numMips = (m1 == Limit<u64>::s_Max)
+                    ? TextureSubresourceSet::s_AllMipLevels
+                    : static_cast<MipLevel>(Min<u64>(m1 - m0, static_cast<u64>(Limit<u32>::s_Max - 1u)));
+                const ArraySlice numSlices = (s1 == Limit<u64>::s_Max)
+                    ? TextureSubresourceSet::s_AllArraySlices
+                    : static_cast<ArraySlice>(Min<u64>(s1 - s0, static_cast<u64>(Limit<u32>::s_Max - 1u)));
+                mergedUse.range.textureSubresources = TextureSubresourceSet(
+                    static_cast<MipLevel>(m0),
+                    numMips,
+                    static_cast<ArraySlice>(s0),
+                    numSlices
+                );
+                outUses.push_back(mergedUse);
+                return true;
+            }
+        );
+    }
+
+    for(GpuTaskResourceUse& existing : outUses){
+        if(existing.resource == incoming.resource)
+            return CombineResourceUse(existing, incoming, false);
+    }
+    outUses.push_back(incoming);
+    return true;
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -80,11 +276,11 @@ Expected<GpuGraphResourceId> GpuTaskGraph::importResource(const GpuGraphResource
     return appendResourceWithinMutation(desc, nullptr, {}, mutation, &lookupHint);
 }
 
-Expected<GpuGraphResourceId> GpuTaskGraph::importTexture(const TextureHandle& texture, const GpuGraphResourceDesc& desc){
-    DeclarationMutationScope mutation(*this);
-    if(!mutation.valid())
-        return MakeUnexpected(Failure{});
-
+Expected<GpuGraphResourceId> GpuTaskGraph::importTextureWithinMutation(
+    const TextureHandle& texture,
+    const GpuGraphResourceDesc& desc,
+    const DeclarationMutationScope& mutation
+){
     if(!texture || !desc.identity || desc.markerLabel.empty() || desc.type != GpuGraphResourceType::Texture)
         return MakeUnexpected(Failure{});
     if(!texture->descriptionMatchesCreation())
@@ -116,11 +312,18 @@ Expected<GpuGraphResourceId> GpuTaskGraph::importTexture(const TextureHandle& te
     return appendResourceWithinMutation(resolvedDesc, &queueAdmission, ResourceBinding{ .texture = &texture, .deviceGeneration = texture->getDeviceGeneration() }, mutation, &lookupHint);
 }
 
-Expected<GpuGraphResourceId> GpuTaskGraph::importBuffer(const BufferHandle& buffer, const GpuGraphResourceDesc& desc){
+Expected<GpuGraphResourceId> GpuTaskGraph::importTexture(const TextureHandle& texture, const GpuGraphResourceDesc& desc){
     DeclarationMutationScope mutation(*this);
     if(!mutation.valid())
         return MakeUnexpected(Failure{});
+    return importTextureWithinMutation(texture, desc, mutation);
+}
 
+Expected<GpuGraphResourceId> GpuTaskGraph::importBufferWithinMutation(
+    const BufferHandle& buffer,
+    const GpuGraphResourceDesc& desc,
+    const DeclarationMutationScope& mutation
+){
     if(!buffer || !buffer->descriptionMatchesCreation() || !desc.identity || desc.markerLabel.empty() || desc.type != GpuGraphResourceType::Buffer)
         return MakeUnexpected(Failure{});
 
@@ -147,6 +350,51 @@ Expected<GpuGraphResourceId> GpuTaskGraph::importBuffer(const BufferHandle& buff
     }
 
     return appendResourceWithinMutation(resolvedDesc, &queueAdmission, ResourceBinding{ .buffer = &buffer, .deviceGeneration = buffer->getDeviceGeneration() }, mutation, &lookupHint);
+}
+
+Expected<GpuGraphResourceId> GpuTaskGraph::importBuffer(const BufferHandle& buffer, const GpuGraphResourceDesc& desc){
+    DeclarationMutationScope mutation(*this);
+    if(!mutation.valid())
+        return MakeUnexpected(Failure{});
+    return importBufferWithinMutation(buffer, desc, mutation);
+}
+
+Expected<GpuGraphResourceId> GpuTaskGraph::ensureTextureImported(const TextureHandle& texture, const GpuGraphResourceDesc& fallbackDesc){
+    if(!texture)
+        return MakeUnexpected(Failure{});
+
+    DeclarationMutationScope mutation(*this);
+    if(!mutation.valid())
+        return MakeUnexpected(Failure{});
+
+    const ResourceImportMatch match = m_resourceImportIndexes.findResourceImportMatch(
+        m_resources,
+        nullptr,
+        { texture.get(), GpuGraphResourceType::Texture }
+    );
+    if(match.index != GpuGraphResourceImportIndex::s_InvalidImportIndex)
+        return GpuGraphResourceId{ .generation = m_generation, .index = match.index };
+
+    return importTextureWithinMutation(texture, fallbackDesc, mutation);
+}
+
+Expected<GpuGraphResourceId> GpuTaskGraph::ensureBufferImported(const BufferHandle& buffer, const GpuGraphResourceDesc& fallbackDesc){
+    if(!buffer)
+        return MakeUnexpected(Failure{});
+
+    DeclarationMutationScope mutation(*this);
+    if(!mutation.valid())
+        return MakeUnexpected(Failure{});
+
+    const ResourceImportMatch match = m_resourceImportIndexes.findResourceImportMatch(
+        m_resources,
+        nullptr,
+        { buffer.get(), GpuGraphResourceType::Buffer }
+    );
+    if(match.index != GpuGraphResourceImportIndex::s_InvalidImportIndex)
+        return GpuGraphResourceId{ .generation = m_generation, .index = match.index };
+
+    return importBufferWithinMutation(buffer, fallbackDesc, mutation);
 }
 
 
@@ -287,11 +535,51 @@ b8 GpuTaskGraph::declarePresentEndpoint(const GpuPresentEndpoint& endpoint){
 b8 GpuTaskGraph::collectBindlessResourceUsesImpl(
     const GpuDescriptorHeap& heap,
     const Span<const GpuResourceBinding> bindings,
-    void(*const mergeFn)(void* userData, const GpuTaskResourceUse& use),
-    void* const userData
+    const Buffer* const indirectBuffer,
+    const BufferRange indirectRange,
+    const Span<const GpuTaskResourceUse> existingUses,
+    Vector<GpuTaskResourceUse, Alloc::ScratchArena>& outUses
 )const{
-    if(!mergeFn)
+    const GpuTaskGraphDeclarationReadView declarations(*this);
+    if(!declarations.valid())
         return false;
+
+    Alloc::ScratchArena scratchArena(s_DeclarationScratchArena);
+    outUses.clear();
+    outUses.reserve(existingUses.size() + bindings.size() + (indirectBuffer ? 1u : 0u));
+    for(const GpuTaskResourceUse& existing : existingUses){
+        if(!__hidden_gpu_task_graph_imports::InsertMergedGraphResourceUse(outUses, scratchArena, declarations, existing))
+            return false;
+    }
+
+    if(indirectBuffer){
+        const ResourcePointerKey indirectKey{ indirectBuffer, GpuGraphResourceType::Buffer };
+        const ResourceImportMatch indirectMatch = m_resourceImportIndexes.findResourceImportMatch(m_resources, nullptr, indirectKey);
+        if(indirectMatch.index == GpuGraphResourceImportIndex::s_InvalidImportIndex)
+            return false;
+        const BufferDesc& indirectDesc = indirectBuffer->getCreationDescription();
+        if(
+            !indirectRange.hasExtent()
+            || indirectRange.byteOffset >= indirectDesc.byteSize
+            || (indirectRange.byteSize != BufferRange::s_AllBytes && indirectRange.byteSize > indirectDesc.byteSize - indirectRange.byteOffset)
+        )
+            return false;
+        const BufferRange resolvedIndirect = indirectRange.resolve(indirectDesc);
+        if(!resolvedIndirect.hasExtent())
+            return false;
+        GpuTaskResourceRange indirectResourceRange{};
+        if(resolvedIndirect.byteOffset != 0u || resolvedIndirect.byteSize != indirectDesc.byteSize)
+            indirectResourceRange.bufferRange = resolvedIndirect;
+        const GpuTaskResourceUse indirectUse{
+            .resource = GpuGraphResourceId{ .generation = m_generation, .index = indirectMatch.index },
+            .range = indirectResourceRange,
+            .requiredState = ResourceStates::IndirectArgument,
+            .access = GpuTaskResourceAccess::Read,
+        };
+        if(!__hidden_gpu_task_graph_imports::InsertMergedGraphResourceUse(outUses, scratchArena, declarations, indirectUse))
+            return false;
+    }
+
     if(bindings.empty())
         return true;
 
@@ -299,18 +587,22 @@ b8 GpuTaskGraph::collectBindlessResourceUsesImpl(
     for(const GpuResourceBinding& binding : bindings){
         if(binding.kind == GpuResourceKind::Sampler || binding.kind == GpuResourceKind::SamplerComparison)
             continue;
-        if(binding.slot == Limit<u32>::s_Max)
+        if(binding.kind == GpuResourceKind::DeviceAddress){
+            if(binding.deviceAddress == 0u)
+                continue;
+        }
+        else if(binding.kind == GpuResourceKind::IndirectBuffer){
+            if(binding.slot == Limit<u32>::s_Max && binding.deviceAddress == 0u)
+                continue;
+        }
+        else if(binding.slot == Limit<u32>::s_Max){
             continue;
+        }
         ++expectedResolvedCount;
     }
     if(expectedResolvedCount == 0u)
         return true;
 
-    const GpuTaskGraphDeclarationReadView declarations(*this);
-    if(!declarations.valid())
-        return false;
-
-    Alloc::ScratchArena scratchArena(s_DeclarationScratchArena);
     Vector<GpuDescriptorHeap::ResolvedBindlessResource, Alloc::ScratchArena> resolved(scratchArena);
     if(!heap.resolveBindlessResources(bindings, resolved))
         return false;
@@ -367,9 +659,100 @@ b8 GpuTaskGraph::collectBindlessResourceUsesImpl(
             .requiredState = entry.targetState,
             .access = access,
         };
-        mergeFn(userData, use);
+        if(!__hidden_gpu_task_graph_imports::InsertMergedGraphResourceUse(outUses, scratchArena, declarations, use))
+            return false;
     }
     return true;
+}
+
+Expected<b8> GpuTaskGraph::hasPendingResourceHazard(const GpuDescriptorHeap& heap, const Span<const GpuResourceBinding> bindings)const{
+    const GpuTaskGraphDeclarationReadView declarations(*this);
+    if(!declarations.valid())
+        return MakeUnexpected(Failure{});
+    const usize taskCount = declarations.taskCount();
+    if(taskCount == 0u || bindings.empty())
+        return false;
+
+    Alloc::ScratchArena scratchArena(s_DeclarationScratchArena);
+    Vector<GpuDescriptorHeap::ResolvedBindlessResource, Alloc::ScratchArena> resolved(scratchArena);
+    if(!heap.resolveBindlessResources(bindings, resolved))
+        return MakeUnexpected(Failure{});
+
+    struct CandidateUse{
+        GpuGraphResourceId resource;
+        GpuGraphResourceType::Enum type = GpuGraphResourceType::Buffer;
+        BufferRange bufferRange{};
+        TextureSubresourceSet textureSubresources{};
+        b8 isWrite = false;
+    };
+    Vector<CandidateUse, Alloc::ScratchArena> candidateUses(scratchArena);
+    candidateUses.reserve(resolved.size());
+    for(const GpuDescriptorHeap::ResolvedBindlessResource& entry : resolved){
+        ResourcePointerKey pointerKey{};
+        CandidateUse candidate{};
+        if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Buffer && entry.buffer){
+            pointerKey = ResourcePointerKey{ entry.buffer.get(), GpuGraphResourceType::Buffer };
+            candidate.type = GpuGraphResourceType::Buffer;
+            candidate.bufferRange = entry.bufferRange.resolve(entry.buffer->getCreationDescription());
+            candidate.isWrite = entry.isWrite;
+        }
+        else if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Texture && entry.texture){
+            pointerKey = ResourcePointerKey{ entry.texture.get(), GpuGraphResourceType::Texture };
+            candidate.type = GpuGraphResourceType::Texture;
+            candidate.textureSubresources = entry.textureSubresources.resolve(entry.texture->getCreationDescription(), TextureSubresourceMipResolve::Range);
+            candidate.isWrite = entry.isWrite;
+        }
+        else if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct && entry.accelStruct){
+            pointerKey = ResourcePointerKey{ entry.accelStruct.get(), GpuGraphResourceType::AccelStruct };
+            candidate.type = GpuGraphResourceType::AccelStruct;
+            candidate.isWrite = false;
+        }
+        else{
+            continue;
+        }
+
+        const ResourceImportMatch match = m_resourceImportIndexes.findResourceImportMatch(m_resources, nullptr, pointerKey);
+        if(match.index == GpuGraphResourceImportIndex::s_InvalidImportIndex)
+            continue;
+        candidate.resource = GpuGraphResourceId{ .generation = m_generation, .index = match.index };
+        candidateUses.push_back(candidate);
+    }
+    if(candidateUses.empty())
+        return false;
+
+    for(usize ti = 0u; ti < taskCount; ++ti){
+        const GpuTaskGraphTaskView task = declarations.taskAt(ti);
+        for(usize ui = 0u; ui < task.resourceUseCount; ++ui){
+            const GpuTaskResourceUse& prior = task.resourceUses[ui];
+            for(const CandidateUse& candidate : candidateUses){
+                if(candidate.resource != prior.resource)
+                    continue;
+                if(prior.access == GpuTaskResourceAccess::Read && !candidate.isWrite)
+                    continue;
+                if(candidate.type == GpuGraphResourceType::Buffer){
+                    const Buffer* const buf = declarations.bufferForResource(candidate.resource);
+                    const BufferRange priorRange = buf ? prior.range.bufferRange.resolve(buf->getCreationDescription()) : prior.range.bufferRange;
+                    if(!priorRange.overlaps(candidate.bufferRange))
+                        continue;
+                }
+                else if(candidate.type == GpuGraphResourceType::Texture){
+                    const Texture* const tex = declarations.textureForResource(candidate.resource);
+                    const TextureSubresourceSet priorSub = tex ? prior.range.textureSubresources.resolve(tex->getCreationDescription(), TextureSubresourceMipResolve::Range) : prior.range.textureSubresources;
+                    if(
+                        !priorSub.hasExtent()
+                        || !candidate.textureSubresources.hasExtent()
+                        || static_cast<u64>(priorSub.baseMipLevel) >= candidate.textureSubresources.mipEnd()
+                        || static_cast<u64>(candidate.textureSubresources.baseMipLevel) >= priorSub.mipEnd()
+                        || static_cast<u64>(priorSub.baseArraySlice) >= candidate.textureSubresources.arrayEnd()
+                        || static_cast<u64>(candidate.textureSubresources.baseArraySlice) >= priorSub.arrayEnd()
+                    )
+                        continue;
+                }
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 

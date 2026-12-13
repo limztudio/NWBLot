@@ -73,7 +73,10 @@ class ShaderVariantCookJob{
 
 class ShaderVariantCookResult{
     public Vector<u8> payload;
+    public Vector<u8> compiledBytecode;
+    public Vector<Path> gpuDependencies;
     public u64 bytecodeChecksum = 0u;
+    public b8 compiledFresh = false;
     public u8 ok = 0u;
 }
 
@@ -194,9 +197,31 @@ AssetMetadataParseResult ParseGraphicsDocumentMetadata(mut AssetDocumentMetadata
     return AssetMetadataParseResult::Unsupported;
 }
 
-b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView variant, in ShaderDefineCombo defines, in Path cachePath, in u64 compilerFingerprint, in b8 emitDebugInfo, mut Vector<u8> bytecode){
+void AppendUniqueNormalizedGpuDep(in Path rawDep, mut HashSet<String> seenPruned, mut Vector<Path> prunedDeps){
+    Path normDep = rawDep.lexicallyNormal();
+    const Expected<Path, ErrorCode> absDep = AbsolutePath(rawDep);
+    if(absDep.has_value())
+        normDep = absDep.value().lexicallyNormal();
+    if(seenPruned.insert(NativePathComparisonKey(normDep)).second)
+        AppendOwnedPath(prunedDeps, normDep);
+}
+
+b8 ReadOrCompileShaderVariant(
+    in PreparedShaderEntry prepared,
+    in Path repoRoot,
+    in StringView variant,
+    in ShaderDefineCombo defines,
+    in Path cachePath,
+    in u64 compilerFingerprint,
+    in b8 emitDebugInfo,
+    mut Vector<u8> bytecode,
+    mut b8 outCompiledFresh,
+    mut Vector<Path> outGpuDependencies
+){
     in ShaderCookEntry entry = prepared.entry;
     bytecode.clear();
+    outGpuDependencies.clear();
+    outCompiledFresh = false;
     const ShaderVariantCacheReadStatus status = ReadCachedShaderVariantBytecode(entry.name, entry.stage, entry.entryPoint, cachePath, bytecode);
     if(status == ShaderVariantCacheReadStatus::Error)
         return false;
@@ -217,13 +242,18 @@ b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView var
     request.programmaticInstantiation = entry.programmaticInstantiation;
     request.emitOnlyProgrammaticGpuEntrypoints = entry.emitOnlyProgrammaticGpuEntrypoints;
     request.sourcePath = prepared.sourcePath;
+    request.repoRoot = repoRoot;
     request.outputPath = cachePath;
     request.optimizationLevel = entry.optimizationLevel;
     request.compilerFingerprint = compilerFingerprint;
     request.emitDebugInfo = emitDebugInfo;
     request.useLoweredSlangCache = true;
+    request.publishOutputFile = prepared.usedGpuDepSidecar;
     request.includeDirectories = prepared.includeDirectories;
-    return CompileSlangShaderVariant(request, bytecode);
+    if(!CompileSlangShaderVariant(request, bytecode, outGpuDependencies))
+        return false;
+    outCompiledFresh = true;
+    return true;
 }
 
 b8 PlanShaderVariantCookJob(
@@ -368,6 +398,14 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
         }
     }
 
+    Vector<Vector<Path>> finalPreparedDeps;
+    finalPreparedDeps.reserve(metadata.preparedPlan.preparedEntries.size());
+    for(in PreparedShaderEntry prepared : metadata.preparedPlan.preparedEntries){
+        AppendArenaElement<Vector<Path>>(finalPreparedDeps);
+        mut Vector<Path> dstDeps = finalPreparedDeps[finalPreparedDeps.size() - 1u];
+        dstDeps = prepared.dependencies;
+    }
+
     if(!uniqueJobs.empty()){
         Vector<ShaderVariantCookResult> uniqueResults;
         uniqueResults.reserve(uniqueJobs.size());
@@ -389,18 +427,27 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
             return lhs < rhs;
         });
 
+        const Path cookRepoRoot(context.preparation.resolvedPaths.repoRoot);
         parallel_for(usize orderIdx = 0u; orderIdx < uniqueCount; ++orderIdx){
             const usize idx = scheduleOrder[orderIdx];
             in ShaderVariantUniqueJob uniqueJob = uniqueJobs[idx];
             in PreparedShaderEntry prepared = metadata.preparedPlan.preparedEntries[uniqueJob.preparedIndex];
             mut ShaderVariantCookResult result = uniqueResults[idx];
             Vector<u8> bytecode;
-            if(ReadOrCompileShaderVariant(prepared, StringView(uniqueJob.variant), uniqueJob.defines, uniqueJob.cachePath, fingerprint, emitDebugInfo, bytecode)){
+            b8 compiledFresh = false;
+            Vector<Path> gpuDeps;
+            if(ReadOrCompileShaderVariant(prepared, cookRepoRoot, StringView(uniqueJob.variant), uniqueJob.defines, uniqueJob.cachePath, fingerprint, emitDebugInfo, bytecode, compiledFresh, gpuDeps)){
                 result.bytecodeChecksum = UpdateFnv64(s_Fnv64OffsetBasis, Span<u8>(bytecode));
                 Vector<u8> localPayload;
                 const AssetPayloadEncodeFailure failure = EncodeAssetPayload(prepared.entry.entryPoint, bytecode, localPayload);
                 if(failure == AssetPayloadEncodeFailure::None){
                     result.payload = localPayload;
+                    result.compiledFresh = compiledFresh;
+                    if(compiledFresh){
+                        if(!prepared.usedGpuDepSidecar)
+                            result.compiledBytecode = bytecode;
+                        result.gpuDependencies = gpuDeps;
+                    }
                     result.ok = 1u;
                 }
                 else
@@ -411,6 +458,110 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
             if(uniqueResults[i].ok == 0u)
                 return false;
         }
+
+        ShaderChecksumRoots postRoots;
+        if(!BuildGraphicsCookShaderChecksumRoots(context.preparation.resolvedPaths, postRoots))
+            return false;
+        ShaderSourceFileCache postCache;
+        for(usize preparedIndex = 0u; preparedIndex < metadata.preparedPlan.preparedEntries.size(); ++preparedIndex){
+            in PreparedShaderEntry prepared = metadata.preparedPlan.preparedEntries[preparedIndex];
+            if(prepared.usedGpuDepSidecar)
+                continue;
+
+            Vector<usize> matchingUniqueIndices;
+            b8 allCompiledFresh = true;
+            for(usize u = 0u; u < uniqueJobs.size(); ++u){
+                if(uniqueJobs[u].preparedIndex != preparedIndex)
+                    continue;
+                matchingUniqueIndices.push_back(u);
+                if(!uniqueResults[u].compiledFresh)
+                    allCompiledFresh = false;
+            }
+            if(matchingUniqueIndices.empty() || !allCompiledFresh)
+                continue;
+
+            Vector<Path> prunedDeps;
+            HashSet<String> seenPruned;
+            AppendUniqueNormalizedGpuDep(prepared.sourcePath, seenPruned, prunedDeps);
+            for(in usize u : matchingUniqueIndices){
+                for(in Path rawDep : uniqueResults[u].gpuDependencies)
+                    AppendUniqueNormalizedGpuDep(rawDep, seenPruned, prunedDeps);
+            }
+
+            Vector<Path> prunedIncludeDirs = prepared.fullIncludeDirectories;
+            if(!PruneUnusedShaderIncludeDirectories(prunedDeps, prunedIncludeDirs))
+                return false;
+            const Expected<u64> prunedDepChecksum = ComputePreparedShaderDependencyChecksum(
+                prunedDeps,
+                prunedIncludeDirs,
+                prepared.topologyHash,
+                prepared.materialInterfaceSources,
+                postRoots,
+                postCache
+            );
+            if(!prunedDepChecksum.has_value())
+                return false;
+
+            finalPreparedDeps[preparedIndex] = prunedDeps;
+
+            const b8 savedSidecar = SaveShaderGpuDepSidecar(
+                context.preparation.resolvedPaths,
+                prepared.entry,
+                prepared.sourcePath,
+                prepared.supportsCsgClipVariant,
+                prepared.supportsAvboitCsgClipVariant,
+                prunedDeps,
+                Span<ShaderInterfaceDispatchTable>(prepared.dispatchTables),
+                prepared.fullIncludeDirectories,
+                Span<ShaderInterfaceDispatchTable>(metadata.shaderDispatchTables),
+                postRoots,
+                postCache
+            );
+
+            const Expected<Optional<Name>, NameTextError> stageName = ToName(prepared.entry.stage);
+            if(!stageName.has_value() || !stageName.value().has_value()){
+                error("GraphicsCook: invalid stage '{}' publishing SPIR-V cache for '{}'", prepared.entry.stage, prepared.entry.name);
+                return false;
+            }
+            const ShaderType shaderType = ShaderTypeFromArchiveStageName(stageName.value().value());
+            const b8 publishPrunedKey = savedSidecar && prunedDepChecksum.value() != prepared.dependencyChecksum;
+
+            for(in usize u : matchingUniqueIndices){
+                Path targetCachePath = uniqueJobs[u].cachePath;
+                if(publishPrunedKey){
+                    const u64 prunedSourceChecksum = ComputeShaderSourceChecksum(prepared.entry, StringView(uniqueJobs[u].variant), prunedDepChecksum.value(), fingerprint, emitDebugInfo);
+                    String prunedHex;
+                    AppendHexU64(prunedSourceChecksum, prunedHex);
+                    targetCachePath = BuildShaderVariantBytecodeCachePath(context.preparation.resolvedPaths.cacheDirectory, prunedHex);
+                }
+                if(!uniqueResults[u].compiledBytecode.empty()){
+                    if(!PublishVerifiedSpirvFile(targetCachePath, prepared.entry.entryPoint, shaderType, uniqueResults[u].compiledBytecode, true))
+                        return false;
+                    uniqueResults[u].compiledBytecode.clear();
+                }
+            }
+            if(publishPrunedKey){
+                for(mut ShaderVariantCookJob job : jobs){
+                    if(uniqueJobs[job.uniqueJobIndex].preparedIndex == preparedIndex)
+                        job.sourceChecksum = ComputeShaderSourceChecksum(prepared.entry, StringView(job.variant), prunedDepChecksum.value(), fingerprint, emitDebugInfo);
+                }
+            }
+        }
+        for(usize u = 0u; u < uniqueJobs.size(); ++u){
+            if(!uniqueResults[u].compiledFresh || uniqueResults[u].compiledBytecode.empty())
+                continue;
+            in PreparedShaderEntry fallbackPrepared = metadata.preparedPlan.preparedEntries[uniqueJobs[u].preparedIndex];
+            const Expected<Optional<Name>, NameTextError> stageName = ToName(fallbackPrepared.entry.stage);
+            if(!stageName.has_value() || !stageName.value().has_value()){
+                error("GraphicsCook: invalid stage '{}' publishing fallback SPIR-V cache for '{}'", fallbackPrepared.entry.stage, fallbackPrepared.entry.name);
+                return false;
+            }
+            const ShaderType shaderType = ShaderTypeFromArchiveStageName(stageName.value().value());
+            if(!PublishVerifiedSpirvFile(uniqueJobs[u].cachePath, fallbackPrepared.entry.entryPoint, shaderType, uniqueResults[u].compiledBytecode, true))
+                return false;
+            uniqueResults[u].compiledBytecode.clear();
+        }
+
         for(in ShaderVariantCookJob job : jobs){
             in ShaderVariantCookResult result = uniqueResults[job.uniqueJobIndex];
             const u64 cookKey = BuildShaderVariantCookKeyHash(job.virtualPath.hash(), job.sourceChecksum, result.bytecodeChecksum);
@@ -456,9 +607,10 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
     Vector<String> orderedDepPaths;
     for(in auto sourcePath : context.preparation.resolvedPaths.shaderSources)
         RecordCookShaderDependencyPath(StringView(PathToString(sourcePath)), StringView(cachePrefix), StringView(cachePrefixSlash), seenDepPaths, orderedDepPaths);
-    for(in PreparedShaderEntry prepared : metadata.preparedPlan.preparedEntries){
+    for(usize preparedIndex = 0u; preparedIndex < metadata.preparedPlan.preparedEntries.size(); ++preparedIndex){
+        in PreparedShaderEntry prepared = metadata.preparedPlan.preparedEntries[preparedIndex];
         RecordCookShaderDependencyPath(StringView(PathToString(prepared.sourcePath)), StringView(cachePrefix), StringView(cachePrefixSlash), seenDepPaths, orderedDepPaths);
-        for(in auto depPath : prepared.dependencies)
+        for(in auto depPath : finalPreparedDeps[preparedIndex])
             RecordCookShaderDependencyPath(StringView(PathToString(depPath)), StringView(cachePrefix), StringView(cachePrefixSlash), seenDepPaths, orderedDepPaths);
     }
     for(in CsgShapeCookEntry shape : metadata.csgShapeEntries)

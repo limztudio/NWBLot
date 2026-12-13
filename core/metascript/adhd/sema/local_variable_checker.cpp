@@ -29,7 +29,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
     if(stmt.isGroupShared){
         const bool isSupportedGsStage = m_checker.m_inGpuContext && (ownerClass != nullptr
             ? (method.name == "compute" || method.name == "mesh" || method.name == "amplification")
-            : (method.isGpuKernel || method.shaderStage == "compute" || method.shaderStage == "mesh" || method.shaderStage == "amplification"));
+            : method.isGpuKernel);
         if(!isSupportedGsStage){
             m_checker.reportError(errors, stmt.span, "'[groupshared]' local variable is only allowed inside '[gpu_kernel]', compute, mesh, or amplification shader entrypoints");
             ok = false;
@@ -81,12 +81,15 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 ok = false;
             }
         }
-        b8 isSelfDefaultedVar = m_checker.m_symbols.isSelfDefaultedType(stmt.varType->name, ownerClass);
+        b8 isSelfDefaultedVar = m_checker.m_symbols.isSelfDefaultedType(*stmt.varType, ownerClass);
         if(isSelfDefaultedVar && !m_checker.m_symbols.hasTypeSymbol(baseVarTypeName) && IsFixedArrayContainerType(baseVarTypeName)){
             if(const TypeRef* unwrappedArr = m_checker.m_symbols.unwrapTypeAlias(stmt.varType); unwrappedArr && !unwrappedArr->templateArgs.empty() && unwrappedArr->templateArgs[0].type){
                 const TypeRef* elemRef = unwrappedArr->templateArgs[0].type;
                 const MStringView elemBase = m_checker.m_symbols.resolveBaseTypeName(elemRef->name);
-                if(m_checker.m_symbols.resolveRefMode(elemRef) != ParamPassingMode::None || (m_checker.m_symbols.findClass(elemBase) && !m_checker.m_symbols.isSelfDefaultedType(elemBase, ownerClass)))
+                const b8 elemHasClass = !elemRef->nestedMemberName.empty()
+                    ? (m_checker.m_symbols.findClassForTypeRef(*elemRef) != nullptr)
+                    : (m_checker.m_symbols.findClass(elemBase) != nullptr);
+                if(m_checker.m_symbols.resolveRefMode(elemRef) != ParamPassingMode::None || (elemHasClass && !m_checker.m_symbols.isSelfDefaultedType(*elemRef, ownerClass)))
                     isSelfDefaultedVar = false;
             }
         }
@@ -258,6 +261,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             b8 ambiguous = false;
             info.callableFunction = m_checker.m_symbols.findUniqueFreeFunction(stmt.expr->text, ambiguous);
             if(info.callableFunction){
+                stmt.expr->resolvedCallee = info.callableFunction;
                 stmt.expr->isNamespaceScopedSymbol = true;
                 stmt.expr->resolvedCppNamespace = info.callableFunction->cppNamespace;
             }

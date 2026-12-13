@@ -65,7 +65,6 @@ namespace LoggerCrashSymbolicateDetail{
 
 namespace CrashNames = ::NWB::Core::Crash::PackageNames;
 
-inline constexpr usize s_DecimalTextBufferCapacity = ::NWB::Log::s_CrashSymbolicateInternalDecimalTextBufferCapacity;
 inline constexpr usize s_CrashReportReserveBytes = ::NWB::Log::s_CrashSymbolicateInternalCrashReportReserveBytes;
 inline constexpr AStringView s_HexAddressPrefix = ::NWB::Log::s_CrashSymbolicateInternalHexAddressPrefix;
 inline constexpr AStringView s_CallstackSectionHeader = ::NWB::Log::s_CrashSymbolicateInternalCallstackSectionHeader;

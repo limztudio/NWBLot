@@ -9,28 +9,28 @@
 
 
 class DeferredFrameTailResult{
-    public DeferredTailGpuTaskId historyCopyTask = DeferredTailGpuTaskId();
-    public DeferredTailGpuTaskId recoveryTask = DeferredTailGpuTaskId();
+    public GpuTaskId historyCopyTask = GpuTaskId();
+    public GpuTaskId recoveryTask = GpuTaskId();
 }
 
 
 class DeferredLightingStageResult{
-    public DeferredTailGpuTaskId lightingTask = DeferredTailGpuTaskId();
-    public DeferredTailGpuTaskId historySlotsUploadTask = DeferredTailGpuTaskId();
+    public GpuTaskId lightingTask = GpuTaskId();
+    public GpuTaskId historySlotsUploadTask = GpuTaskId();
 }
 
 
 class DeferredGraphSuffixResult{
-    public DeferredTailGpuTaskId compositeTask = DeferredTailGpuTaskId();
-    public DeferredTailGpuTaskId presentTask = DeferredTailGpuTaskId();
-    public DeferredTailGpuTaskId overlayTask = DeferredTailGpuTaskId();
-    public DeferredTailGpuTaskId frameTimingEndTask = DeferredTailGpuTaskId();
+    public GpuTaskId compositeTask = GpuTaskId();
+    public GpuTaskId presentTask = GpuTaskId();
+    public GpuTaskId overlayTask = GpuTaskId();
+    public GpuTaskId frameTimingEndTask = GpuTaskId();
     public b8 overlayRequired = false;
 }
 
 
 class OpaqueUploadChainResult{
-    public DeferredTailGpuTaskId csgUploadTask = DeferredTailGpuTaskId();
+    public GpuTaskId csgUploadTask = GpuTaskId();
     public b8 materialDrawBuffersUploaded = false;
     public b8 csgFrameBuffersUploaded = false;
     public b8 hasCsgFrameGpuWork = false;
@@ -38,15 +38,15 @@ class OpaqueUploadChainResult{
 
 
 class OpaqueSharedComputeEmulationChainResult{
-    public DeferredTailGpuTaskId completionTask;
+    public GpuTaskId completionTask;
     public usize taskCount;
 
     public OpaqueSharedComputeEmulationChainResult(){
-        this.completionTask = DeferredTailGpuTaskId();
+        this.completionTask = GpuTaskId();
         this.taskCount = 0u;
     }
 
-    public OpaqueSharedComputeEmulationChainResult(in DeferredTailGpuTaskId completionTask, in usize taskCount){
+    public OpaqueSharedComputeEmulationChainResult(in GpuTaskId completionTask, in usize taskCount){
         this.completionTask = completionTask;
         this.taskCount = taskCount;
     }

@@ -180,18 +180,27 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
         }
         else if(stmt.isCtorInit){
             const MStringView baseVarType = effectiveVarType ? m_symbols.resolveBaseTypeName(effectiveVarType->name) : MStringView{};
-            ConstructorArgumentEmitter(*this).emit(
-                out,
-                baseVarType,
-                stmt.arguments,
-                varUsesScratch ? varInjectedArena : MStringView{},
-                false,
-                true
-            );
-            out.append(";\r\n");
+            if(m_inGpuCpuRunner && effectiveVarType && BuiltinTypeSemantics::ClassifyGpuHandleType(baseVarType) != GpuHandleKind::None){
+                out.append(" = ");
+                emitCpuHandleConstructorExpr(out, *effectiveVarType, Span<const Expr* const>(stmt.arguments.data(), stmt.arguments.size()), stmt.isConst);
+                out.append(";\r\n");
+            }
+            else{
+                ConstructorArgumentEmitter(*this).emit(
+                    out,
+                    baseVarType,
+                    stmt.arguments,
+                    varUsesScratch ? varInjectedArena : MStringView{},
+                    false,
+                    true
+                );
+                out.append(";\r\n");
+            }
         }
         else if(stmt.expr){
             const MStringView effectiveBaseType = effectiveVarType ? m_symbols.resolveBaseTypeName(effectiveVarType->name) : MStringView{};
+            const b8 prevConstInit = m_inCpuConstHandleInit;
+            m_inCpuConstHandleInit = stmt.isConst;
             if(varUsesScratch && stmt.expr->kind == ExprKind::StringLiteral && !effectiveBaseType.empty() && SymbolTable::IsArenaBackedContainer(effectiveBaseType)){
                 if(stmt.arenaFirstInit || IsArenaFirstCtorType(effectiveBaseType)){
                     out.push_back('(');
@@ -227,6 +236,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 emitExpr(out, *stmt.expr);
                 out.append(";\r\n");
             }
+            m_inCpuConstHandleInit = prevConstInit;
         }
         else if(varUsesScratch){
             if(effectiveVarType && TypeLayoutAnalyzer(m_symbols).isFixedArrayNeedingArenaDefaultInit(*effectiveVarType)){
@@ -503,11 +513,11 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 }
                 return nullptr;
             };
-            const auto isAxisSigned = [&](const TypeRef* const axisType) -> b8{
-                if(!axisType)
+            const auto isSignedTypeRef = [&](const TypeRef* const tRef) -> b8{
+                if(!tRef)
                     return false;
-                const TypeRef* unw = m_symbols.unwrapTypeAlias(axisType);
-                const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : axisType->name);
+                const TypeRef* unw = m_symbols.unwrapTypeAlias(tRef);
+                const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : tRef->name);
                 const BuiltinScalarTypeInfo* info = BuiltinTypeSemantics::FindBuiltinScalarType(baseName);
                 return info && info->isSigned;
             };
@@ -526,35 +536,20 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     || adaptKind == GpuForArgAdaptKind::OwnedDualTextureWrite
                     || adaptKind == GpuForArgAdaptKind::AutoStageSpan
                     || adaptKind == GpuForArgAdaptKind::AutoStageWriteBackSpan
-                    || adaptKind == GpuForArgAdaptKind::WriteBackScalar;
+                    || adaptKind == GpuForArgAdaptKind::WriteBackScalar
+                    || adaptKind == GpuForArgAdaptKind::WriteBackBool
+                    || adaptKind == GpuForArgAdaptKind::WriteBackVector;
             };
             const auto isWriteBackKind = [](const u8 adaptKind)noexcept -> b8{
                 return adaptKind == GpuForArgAdaptKind::AutoStageWriteBackSpan
-                    || adaptKind == GpuForArgAdaptKind::WriteBackScalar;
+                    || adaptKind == GpuForArgAdaptKind::WriteBackScalar
+                    || adaptKind == GpuForArgAdaptKind::WriteBackBool
+                    || adaptKind == GpuForArgAdaptKind::WriteBackVector;
             };
-            const auto isOwnedDualKind = [](const u8 adaptKind)noexcept -> b8{
-                return adaptKind == GpuForArgAdaptKind::OwnedDualSpanRead
-                    || adaptKind == GpuForArgAdaptKind::OwnedDualSpanWrite
-                    || adaptKind == GpuForArgAdaptKind::OwnedDualRawRead
-                    || adaptKind == GpuForArgAdaptKind::OwnedDualRawWrite
-                    || adaptKind == GpuForArgAdaptKind::OwnedDualTextureRead
-                    || adaptKind == GpuForArgAdaptKind::OwnedDualTextureWrite;
-            };
-            const auto isOwnedDualWriteKind = [](const u8 adaptKind)noexcept -> b8{
-                return adaptKind == GpuForArgAdaptKind::OwnedDualSpanWrite
-                    || adaptKind == GpuForArgAdaptKind::OwnedDualRawWrite
-                    || adaptKind == GpuForArgAdaptKind::OwnedDualTextureWrite;
-            };
-            const auto ownedDualGraphSuffix = [](const u8 adaptKind)noexcept -> MStringView{
-                switch(adaptKind){
-                case GpuForArgAdaptKind::OwnedDualSpanRead:
-                case GpuForArgAdaptKind::OwnedDualSpanWrite:    return ").gpuSpan()";
-                case GpuForArgAdaptKind::OwnedDualRawRead:      return ").readOnlyGpuRaw()";
-                case GpuForArgAdaptKind::OwnedDualRawWrite:     return ").gpuRaw()";
-                case GpuForArgAdaptKind::OwnedDualTextureRead:  return ").gpuSrv()";
-                case GpuForArgAdaptKind::OwnedDualTextureWrite: return ").gpuUav()";
-                default:                                        return {};
-                }
+            const auto argWriteOnlyKind = [&](const usize ai)noexcept -> u8{
+                return ai < stmt.gpuForArgWriteOnly.size()
+                    ? stmt.gpuForArgWriteOnly[ai]
+                    : static_cast<u8>(GpuForWriteOnlyKind::None);
             };
             const auto resolveSpanElemType = [&](const usize ai) -> const TypeRef*{
                 if(!stmt.synthesizedGpuKernel || ai >= stmt.synthesizedGpuKernel->params.size())
@@ -565,33 +560,103 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     return kpUnw->templateArgs[0].type;
                 return nullptr;
             };
+            const auto findActiveGpuForDep = [&](const MStringView depName)noexcept -> const Stmt*{
+                for(usize si = m_activeScopeGpuForTasks.size(); si > 0u; --si){
+                    const Stmt* s = m_activeScopeGpuForTasks[si - 1u];
+                    if(s && s->name == depName)
+                        return s;
+                }
+                return nullptr;
+            };
+
+            const SourceEmitter::IndirectBufferAdaptKind::Enum indirectAdapt = stmt.gpuForIsIndirect
+                ? classifyIndirectBufferAdaptKind(stmt.gpuForIndirectBuf)
+                : SourceEmitter::IndirectBufferAdaptKind::None;
 
             Array<const TypeRef*, 3u> axisTypeRefs{};
             Array<b8, 3u> axisSigned{};
+            Array<b8, 3u> boundSigned{};
             b8 anyCustomBounds = false;
             b8 anyAxisSigned = false;
-            for(u8 axis = 0u; axis < dim; ++axis){
-                axisTypeRefs[axis] = resolveAxisTypeRef(axis);
-                axisSigned[axis] = isAxisSigned(axisTypeRefs[axis]);
-                if(axisSigned[axis])
-                    anyAxisSigned = true;
-                const b8 hasStart = stmt.gpuForNeedsStartParam[axis] && stmt.gpuForStarts[axis] != nullptr;
-                const b8 hasStep = stmt.gpuForNeedsStepParam[axis] && stmt.gpuForSteps[axis] != nullptr;
-                if(hasStart || hasStep || stmt.gpuForInclusiveBound[axis])
-                    anyCustomBounds = true;
+            b8 anyBoundSigned = false;
+            if(!stmt.gpuForIsIndirect && !stmt.gpuForIsRange){
+                for(u8 axis = 0u; axis < dim; ++axis){
+                    axisTypeRefs[axis] = resolveAxisTypeRef(axis);
+                    axisSigned[axis] = isSignedTypeRef(axisTypeRefs[axis]);
+                    if(axisSigned[axis])
+                        anyAxisSigned = true;
+                    boundSigned[axis] = stmt.gpuForCounts[axis] && isSignedTypeRef(stmt.gpuForCounts[axis]->cachedTypeRef);
+                    if(boundSigned[axis])
+                        anyBoundSigned = true;
+                    const b8 hasStart = stmt.gpuForNeedsStartParam[axis] && stmt.gpuForStarts[axis] != nullptr;
+                    const b8 hasStep = stmt.gpuForNeedsStepParam[axis] && stmt.gpuForSteps[axis] != nullptr;
+                    if(hasStart || hasStep || stmt.gpuForInclusiveBound[axis])
+                        anyCustomBounds = true;
+                }
             }
             b8 hasAnyCmdAdaptedArg = false;
+            b8 hasAnyWriteBackArg = false;
             for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
                 const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
                     ? stmt.gpuForArgAdaptKind[ai]
                     : GpuForArgAdaptKind::None;
-                if(isCmdAdaptedKind(adaptKind)){
+                if(isCmdAdaptedKind(adaptKind))
                     hasAnyCmdAdaptedArg = true;
-                    break;
-                }
+                if(isWriteBackKind(adaptKind))
+                    hasAnyWriteBackArg = true;
             }
             const b8 hasVariantDispatch = (stmt.gpuShaderVariantExpr != nullptr) || !stmt.shaderDefines.empty();
-            const b8 needsBlock = anyCustomBounds || stmt.hasGpuCpuThreshold || anyAxisSigned || hasAnyCmdAdaptedArg || stmt.gpuForUsesGraphPass || hasVariantDispatch;
+            const b8 needsBlock = anyCustomBounds
+                || stmt.hasGpuCpuThreshold
+                || anyAxisSigned
+                || anyBoundSigned
+                || hasAnyCmdAdaptedArg
+                || stmt.gpuForUsesGraphPass
+                || hasVariantDispatch
+                || stmt.gpuForHasCpuConsumer
+                || !stmt.parallelDependencies.empty()
+                || !stmt.name.empty()
+                || stmt.gpuForIsIndirect
+                || stmt.gpuForIsRange
+                || indirectAdapt != SourceEmitter::IndirectBufferAdaptKind::None;
+
+            const auto boundScopeIt = m_gpuForBoundScopeVars.find(&stmt);
+            const MStringView preboundScopeVar = (boundScopeIt != m_gpuForBoundScopeVars.end())
+                ? MStringView(boundScopeIt->second.data(), boundScopeIt->second.size())
+                : MStringView{};
+            const auto emitGpuCmdTarget = [&](){
+                if(!preboundScopeVar.empty())
+                    out.append(preboundScopeVar.data(), preboundScopeVar.size());
+                else if(stmt.gpuCommandExpr)
+                    emitExpr(out, *stmt.gpuCommandExpr);
+            };
+
+            if(!stmt.name.empty() && stmt.gpuForUsesGraphPass){
+                emitIndent(out, indent);
+                out.append("::NWB::Core::GpuTaskId __adhd_gpu_task_");
+                out.append(stmt.name.data(), stmt.name.size());
+                out.append("{};\r\n");
+            }
+            if(!stmt.name.empty() && stmt.gpuForHasCpuConsumer){
+                emitIndent(out, indent);
+                out.append("::NWB::Core::CpuTaskHandle __adhd_task_");
+                out.append(stmt.name.data(), stmt.name.size());
+                out.append("{};\r\n");
+            }
+
+            const b8 useBoundRawArgs = stmt.hasGpuCpuThreshold && stmt.gpuCpuThresholdExpr != nullptr;
+            const auto emitArgExprOrRange = [&](const usize ai, const Expr& arg){
+                if(stmt.gpuForIsRange && !stmt.gpuForRangeArgMerged && ai + 1u == stmt.arguments.size()){
+                    out.append("__adhd_gf_range");
+                }
+                else if(useBoundRawArgs){
+                    out.append("__adhd_gf_raw_");
+                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                }
+                else{
+                    emitExpr(out, arg);
+                }
+            };
 
             const auto emitVariantArg = [&](){
                 out.append("::StringView(");
@@ -628,6 +693,40 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 out.push_back(')');
             };
 
+            const auto emitWaitOnCpuDeps = [&](const u32 waitIndent){
+                if(stmt.parallelDependencies.empty())
+                    return;
+                b8 hasGpuForDep = false;
+                for(const MStringView depName : stmt.parallelDependencies){
+                    if(findActiveGpuForDep(depName) != nullptr){
+                        hasGpuForDep = true;
+                        break;
+                    }
+                }
+                if(hasGpuForDep)
+                    ParallelStatementEmitter(*this).emitFlushActiveGpuScopes(out, waitIndent);
+                for(const MStringView depName : stmt.parallelDependencies){
+                    emitIndent(out, waitIndent);
+                    out.append("s_AdhdTaskScheduler.wait(__adhd_task_");
+                    out.append(depName.data(), depName.size());
+                    out.append(");\r\n");
+                }
+            };
+
+            const auto resolveArgVecBaseName = [&](const Expr* const a)noexcept -> MStringView{
+                if(!a)
+                    return {};
+                if(!a->resolvedSimdType.empty())
+                    return a->resolvedSimdType;
+                if(!a->resolvedUnalignedType.empty())
+                    return a->resolvedUnalignedType;
+                if(a->cachedTypeRef){
+                    const TypeRef* aUnw = m_symbols.unwrapTypeAlias(a->cachedTypeRef);
+                    return m_symbols.resolveBaseTypeName(aUnw ? aUnw->name : a->cachedTypeRef->name);
+                }
+                return {};
+            };
+
             auto emitGpuForArg = [&](const usize ai, const b8 useCpuView, const MStringView cmdVarName, const b8 useBoundVar) -> void{
                 const Expr* arg = stmt.arguments[ai];
                 if(!arg)
@@ -635,14 +734,8 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
                     ? stmt.gpuForArgAdaptKind[ai]
                     : GpuForArgAdaptKind::None;
+                const u8 writeOnlyKind = argWriteOnlyKind(ai);
                 if(useBoundVar && !useCpuView){
-                    if(stmt.gpuForUsesGraphPass && isOwnedDualKind(adaptKind)){
-                        out.append("(__adhd_gf_dual_");
-                        AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                        const MStringView suf = ownedDualGraphSuffix(adaptKind);
-                        out.append(suf.data(), suf.size());
-                        return;
-                    }
                     if(isWriteBackKind(adaptKind)){
                         out.append("__adhd_gf_wb_");
                         AppendUnsignedDecimal(out, static_cast<u32>(ai));
@@ -664,47 +757,66 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 case GpuForArgAdaptKind::DualTextureCube:
                 case GpuForArgAdaptKind::DualAccelStruct:
                     out.push_back('(');
-                    emitExpr(out, *arg);
+                    emitArgExprOrRange(ai, *arg);
                     out.append(useCpuView ? ").cpu" : ").gpu");
                     return;
                 case GpuForArgAdaptKind::DualRawRead:
                     out.push_back('(');
-                    emitExpr(out, *arg);
+                    emitArgExprOrRange(ai, *arg);
                     out.append(useCpuView ? ").readOnlyCpu()" : ").readOnlyGpu()");
                     return;
                 case GpuForArgAdaptKind::DualRawWrite:
                     out.push_back('(');
-                    emitExpr(out, *arg);
+                    emitArgExprOrRange(ai, *arg);
                     out.append(useCpuView ? ").cpu" : ").gpu");
                     return;
                 case GpuForArgAdaptKind::OwnedDualSpanRead:
                 case GpuForArgAdaptKind::OwnedDualRawRead:
                 case GpuForArgAdaptKind::OwnedDualTextureRead:
                     out.push_back('(');
-                    emitExpr(out, *arg);
+                    emitArgExprOrRange(ai, *arg);
                     if(useCpuView){
                         out.append(").acquireCpuRead()");
                     }
                     else{
-                        out.append(").acquireGpuRead(");
+                        out.append(stmt.gpuForUsesGraphPass ? ").prepareGraphRead(" : ").acquireGpuRead(");
                         out.append(cmdVarName.data(), cmdVarName.size());
                         out.push_back(')');
                     }
                     return;
                 case GpuForArgAdaptKind::OwnedDualSpanWrite:
                 case GpuForArgAdaptKind::OwnedDualRawWrite:
-                case GpuForArgAdaptKind::OwnedDualTextureWrite:
+                case GpuForArgAdaptKind::OwnedDualTextureWrite:{
+                    const b8 isSpanWrite = (adaptKind == GpuForArgAdaptKind::OwnedDualSpanWrite);
+                    if(isSpanWrite && writeOnlyKind == GpuForWriteOnlyKind::CheckExtent1D){
+                        out.push_back('[');
+                        if(useCpuView)
+                            out.append("__adhd_gf_cnt_0");
+                        else
+                            out.append("&").append(cmdVarName).append(", __adhd_gf_cnt_0");
+                        out.append("](auto& __adhd_d)").append(lambdaExceptionSpec()).append(" -> decltype(auto){ return __adhd_d.");
+                        if(useCpuView)
+                            out.append("acquireCpuWrite(");
+                        else
+                            out.append(stmt.gpuForUsesGraphPass ? "prepareGraphWrite(" : "acquireGpuWrite(").append(cmdVarName).append(", ");
+                        out.append("static_cast<::usize>(__adhd_gf_cnt_0) >= __adhd_d.gpuSpan().size()); }(");
+                        emitArgExprOrRange(ai, *arg);
+                        out.push_back(')');
+                        return;
+                    }
+                    const char* const overwriteLiteral = (writeOnlyKind == GpuForWriteOnlyKind::FullStatic) ? "true" : "false";
                     out.push_back('(');
-                    emitExpr(out, *arg);
+                    emitArgExprOrRange(ai, *arg);
                     if(useCpuView){
-                        out.append(").acquireCpuWrite(false)");
+                        out.append(").acquireCpuWrite(").append(overwriteLiteral).push_back(')');
                     }
                     else{
-                        out.append(").acquireGpuWrite(");
+                        out.append(stmt.gpuForUsesGraphPass ? ").prepareGraphWrite(" : ").acquireGpuWrite(");
                         out.append(cmdVarName.data(), cmdVarName.size());
-                        out.append(", false)");
+                        out.append(", ").append(overwriteLiteral).push_back(')');
                     }
                     return;
+                }
                 case GpuForArgAdaptKind::AutoStageSpan:{
                     if(const TypeRef* elemType = resolveSpanElemType(ai)){
                         out.append("([");
@@ -723,11 +835,11 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         if(!useCpuView)
                             out.push_back(')');
                         out.append("; }(");
-                        emitExpr(out, *arg);
+                        emitArgExprOrRange(ai, *arg);
                         out.append("))");
                         return;
                     }
-                    emitExpr(out, *arg);
+                    emitArgExprOrRange(ai, *arg);
                     return;
                 }
                 case GpuForArgAdaptKind::AutoStageWriteBackSpan:{
@@ -736,23 +848,33 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                             out.append("([](auto& __adhd_c)").append(lambdaExceptionSpec()).append("{ return ::Span<");
                             m_typeEmitter.emitTypeCpp(out, *elemType);
                             out.append(">(__adhd_c.data(), __adhd_c.size()); }(");
-                            emitExpr(out, *arg);
+                            emitArgExprOrRange(ai, *arg);
                             out.append("))");
                         }
                         else{
-                            out.append("([&").append(cmdVarName).append("](auto& __adhd_c)").append(lambdaExceptionSpec()).append("{ return ");
+                            out.append("([&").append(cmdVarName);
+                            if(writeOnlyKind == GpuForWriteOnlyKind::CheckExtent1D)
+                                out.append(", __adhd_gf_cnt_0");
+                            out.append("](auto& __adhd_c)").append(lambdaExceptionSpec()).append("{ return ");
                             out.append(cmdVarName.data(), cmdVarName.size());
                             out.append(!m_activeTemplateParams.empty() ? ".template stageWriteBackSpan<" : ".stageWriteBackSpan<");
                             m_typeEmitter.emitTypeCpp(out, *elemType);
                             out.append(">(::Span<");
                             m_typeEmitter.emitTypeCpp(out, *elemType);
-                            out.append(">(__adhd_c.data(), __adhd_c.size())); }(");
-                            emitExpr(out, *arg);
+                            out.append(">(__adhd_c.data(), __adhd_c.size()), ");
+                            if(writeOnlyKind == GpuForWriteOnlyKind::FullStatic)
+                                out.append("false");
+                            else if(writeOnlyKind == GpuForWriteOnlyKind::CheckExtent1D)
+                                out.append("static_cast<::usize>(__adhd_gf_cnt_0) < __adhd_c.size()");
+                            else
+                                out.append("true");
+                            out.append("); }(");
+                            emitArgExprOrRange(ai, *arg);
                             out.append("))");
                         }
                         return;
                     }
-                    emitExpr(out, *arg);
+                    emitArgExprOrRange(ai, *arg);
                     return;
                 }
                 case GpuForArgAdaptKind::WriteBackScalar:{
@@ -761,7 +883,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                             out.append("::Span<");
                             m_typeEmitter.emitTypeCpp(out, *elemType);
                             out.append(">(&(");
-                            emitExpr(out, *arg);
+                            emitArgExprOrRange(ai, *arg);
                             out.append("), 1u)");
                         }
                         else{
@@ -771,16 +893,76 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                             out.append(">(::Span<");
                             m_typeEmitter.emitTypeCpp(out, *elemType);
                             out.append(">(&(");
-                            emitExpr(out, *arg);
-                            out.append("), 1u))");
+                            emitArgExprOrRange(ai, *arg);
+                            out.append("), 1u), true)");
                         }
                         return;
                     }
-                    emitExpr(out, *arg);
+                    emitArgExprOrRange(ai, *arg);
+                    return;
+                }
+                case GpuForArgAdaptKind::WriteBackBool:{
+                    if(useCpuView){
+                        out.append("::Span<::u32>(&__adhd_gf_bool_cpu_");
+                        AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                        out.append(", 1u)");
+                    }
+                    else{
+                        out.append(cmdVarName.data(), cmdVarName.size());
+                        out.append(".stageWriteBackBool(::Span<::b8>(&(");
+                        emitArgExprOrRange(ai, *arg);
+                        out.append("), 1u), true)");
+                    }
+                    return;
+                }
+                case GpuForArgAdaptKind::WriteBackVector:{
+                    if(const TypeRef* laneType = resolveSpanElemType(ai)){
+                        const u8 lanes = ai < stmt.gpuForArgVecLanes.size() ? stmt.gpuForArgVecLanes[ai] : 4u;
+                        const MStringView argBase = resolveArgVecBaseName(arg);
+                        if(SymbolTable::IsSimdRegisterVectorType(argBase)){
+                            const b8 isDoubleVec = (argBase == BuiltinTypeSemantics::VectorDoubleTypeName());
+                            if(useCpuView){
+                                out.append(isDoubleVec ? "::Span<::f64>(__adhd_gf_vec_cpu_" : "::Span<::f32>(__adhd_gf_vec_cpu_");
+                                AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                                out.append(".raw, 4u)");
+                            }
+                            else{
+                                out.append(cmdVarName.data(), cmdVarName.size());
+                                out.append(isDoubleVec ? ".stageWriteBackSimdDouble4(" : ".stageWriteBackSimdFloat4(");
+                                emitArgExprOrRange(ai, *arg);
+                                out.append(", true)");
+                            }
+                        }
+                        else{
+                            if(useCpuView){
+                                out.append("::Span<");
+                                m_typeEmitter.emitTypeCpp(out, *laneType);
+                                out.append(">((");
+                                emitArgExprOrRange(ai, *arg);
+                                out.append(").raw, ");
+                                AppendUnsignedDecimal(out, lanes);
+                                out.append("u)");
+                            }
+                            else{
+                                out.append(cmdVarName.data(), cmdVarName.size());
+                                out.append(!m_activeTemplateParams.empty() ? ".template stageWriteBackSpan<" : ".stageWriteBackSpan<");
+                                m_typeEmitter.emitTypeCpp(out, *laneType);
+                                out.append(">(::Span<");
+                                m_typeEmitter.emitTypeCpp(out, *laneType);
+                                out.append(">((");
+                                emitArgExprOrRange(ai, *arg);
+                                out.append(").raw, ");
+                                AppendUnsignedDecimal(out, lanes);
+                                out.append("u), true)");
+                            }
+                        }
+                        return;
+                    }
+                    emitArgExprOrRange(ai, *arg);
                     return;
                 }
                 default:
-                    emitExpr(out, *arg);
+                    emitArgExprOrRange(ai, *arg);
                     return;
                 }
             };
@@ -789,7 +971,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 emitIndent(out, indent);
                 out.append(stmt.synthesizedGpuKernel->name.data(), stmt.synthesizedGpuKernel->name.size());
                 out.append("GpuKernel::Dispatch(");
-                emitExpr(out, *stmt.gpuCommandExpr);
+                emitGpuCmdTarget();
                 for(u8 axis = 0u; axis < dim; ++axis){
                     const Expr* cnt = stmt.gpuForCounts[axis];
                     out.append(", static_cast<::u32>(");
@@ -809,107 +991,131 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
 
             emitIndent(out, indent);
             out.append("{\r\n");
-            for(u8 axis = 0u; axis < dim; ++axis){
-                const b8 hasStart = stmt.gpuForNeedsStartParam[axis] && stmt.gpuForStarts[axis] != nullptr;
-                const b8 hasStep = stmt.gpuForNeedsStepParam[axis] && stmt.gpuForSteps[axis] != nullptr;
-                const b8 isSigned = axisSigned[axis];
-                const MStringView calcType = isSigned ? MStringView("::i64") : MStringView("::u64");
-                const MStringView calcZero = isSigned ? MStringView("0ll") : MStringView("0ull");
-                if(hasStart){
-                    emitIndent(out, indent + 1u);
-                    out.append("const ");
-                    appendAxisCppType(axisTypeRefs[axis]);
-                    out.append(" __adhd_gf_start_");
-                    AppendUnsignedDecimal(out, axis);
-                    out.append(" = static_cast<");
-                    appendAxisCppType(axisTypeRefs[axis]);
-                    out.append(">(");
-                    emitExpr(out, *stmt.gpuForStarts[axis]);
-                    out.append(");\r\n");
-                }
-                if(hasStep){
-                    emitIndent(out, indent + 1u);
-                    out.append("const ");
-                    appendAxisCppType(axisTypeRefs[axis]);
-                    out.append(" __adhd_gf_step_");
-                    AppendUnsignedDecimal(out, axis);
-                    out.append(" = static_cast<");
-                    appendAxisCppType(axisTypeRefs[axis]);
-                    out.append(">(");
-                    emitExpr(out, *stmt.gpuForSteps[axis]);
-                    out.append(");\r\n");
-                }
+
+            if(stmt.gpuForIsRange && stmt.gpuForRangeExpr){
                 emitIndent(out, indent + 1u);
-                out.append("const ").append(calcType).append(" __adhd_gf_end_");
-                AppendUnsignedDecimal(out, axis);
-                out.append(" = static_cast<").append(calcType).append(">(");
-                if(stmt.gpuForCounts[axis])
-                    emitExpr(out, *stmt.gpuForCounts[axis]);
-                else
-                    out.append(calcZero.data(), calcZero.size());
+                out.append("auto&& __adhd_gf_range = (");
+                emitExpr(out, *stmt.gpuForRangeExpr);
                 out.append(");\r\n");
 
-                const b8 isInclusive = stmt.gpuForInclusiveBound[axis];
-                const auto appendStartCalcExpr = [&](){
+                MStringView rangeBaseName;
+                if(stmt.gpuForRangeExpr->cachedTypeRef){
+                    const TypeRef* rUnw = m_symbols.unwrapTypeAlias(stmt.gpuForRangeExpr->cachedTypeRef);
+                    rangeBaseName = m_symbols.resolveBaseTypeName(rUnw ? rUnw->name : stmt.gpuForRangeExpr->cachedTypeRef->name);
+                }
+                emitIndent(out, indent + 1u);
+                out.append("const ::u32 __adhd_gf_cnt_0 = static_cast<::u32>(__adhd_gf_range");
+                if(BuiltinTypeSemantics::IsGpuDualSpanTypeName(rangeBaseName))
+                    out.append(".gpu.count");
+                else if(BuiltinTypeSemantics::ClassifyGpuHandleType(rangeBaseName) == GpuHandleKind::Span)
+                    out.append(".count");
+                else
+                    out.append(".size()");
+                out.append(");\r\n");
+            }
+            else if(!stmt.gpuForIsIndirect){
+                for(u8 axis = 0u; axis < dim; ++axis){
+                    const b8 hasStart = stmt.gpuForNeedsStartParam[axis] && stmt.gpuForStarts[axis] != nullptr;
+                    const b8 hasStep = stmt.gpuForNeedsStepParam[axis] && stmt.gpuForSteps[axis] != nullptr;
+                    const b8 isSignedCalc = axisSigned[axis] || boundSigned[axis];
+                    const MStringView calcType = isSignedCalc ? MStringView("::i64") : MStringView("::u64");
+                    const MStringView calcZero = isSignedCalc ? MStringView("0ll") : MStringView("0ull");
                     if(hasStart){
-                        out.append("static_cast<").append(calcType).append(">(__adhd_gf_start_");
+                        emitIndent(out, indent + 1u);
+                        out.append("const ");
+                        appendAxisCppType(axisTypeRefs[axis]);
+                        out.append(" __adhd_gf_start_");
                         AppendUnsignedDecimal(out, axis);
-                        out.push_back(')');
+                        out.append(" = static_cast<");
+                        appendAxisCppType(axisTypeRefs[axis]);
+                        out.append(">(");
+                        emitExpr(out, *stmt.gpuForStarts[axis]);
+                        out.append(");\r\n");
+                    }
+                    if(hasStep){
+                        emitIndent(out, indent + 1u);
+                        out.append("const ");
+                        appendAxisCppType(axisTypeRefs[axis]);
+                        out.append(" __adhd_gf_step_");
+                        AppendUnsignedDecimal(out, axis);
+                        out.append(" = static_cast<");
+                        appendAxisCppType(axisTypeRefs[axis]);
+                        out.append(">(");
+                        emitExpr(out, *stmt.gpuForSteps[axis]);
+                        out.append(");\r\n");
+                    }
+                    emitIndent(out, indent + 1u);
+                    out.append("const ").append(calcType).append(" __adhd_gf_end_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(" = static_cast<").append(calcType).append(">(");
+                    if(stmt.gpuForCounts[axis])
+                        emitExpr(out, *stmt.gpuForCounts[axis]);
+                    else
+                        out.append(calcZero.data(), calcZero.size());
+                    out.append(");\r\n");
+
+                    const b8 isInclusive = stmt.gpuForInclusiveBound[axis];
+                    const auto appendStartCalcExpr = [&](){
+                        if(hasStart){
+                            out.append("static_cast<").append(calcType).append(">(__adhd_gf_start_");
+                            AppendUnsignedDecimal(out, axis);
+                            out.push_back(')');
+                        }
+                        else{
+                            out.append(calcZero.data(), calcZero.size());
+                        }
+                    };
+                    emitIndent(out, indent + 1u);
+                    out.append("const ::u64 __adhd_gf_trips_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(" = (");
+                    if(hasStep){
+                        out.append("static_cast<").append(calcType).append(">(__adhd_gf_step_");
+                        AppendUnsignedDecimal(out, axis);
+                        out.append(") <= ").append(calcZero).append(" || ");
+                    }
+                    out.append("__adhd_gf_end_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(isInclusive ? " < " : " <= ");
+                    appendStartCalcExpr();
+                    out.append(") ? 0ull : ");
+                    if(!hasStep){
+                        if(isInclusive){
+                            out.append("((static_cast<::u64>(__adhd_gf_end_");
+                            AppendUnsignedDecimal(out, axis);
+                            out.append(") - static_cast<::u64>(");
+                            appendStartCalcExpr();
+                            out.append(")) + 1ull);\r\n");
+                        }
+                        else{
+                            out.append("(static_cast<::u64>(__adhd_gf_end_");
+                            AppendUnsignedDecimal(out, axis);
+                            out.append(") - static_cast<::u64>(");
+                            appendStartCalcExpr();
+                            out.append("));\r\n");
+                        }
                     }
                     else{
-                        out.append(calcZero.data(), calcZero.size());
-                    }
-                };
-                emitIndent(out, indent + 1u);
-                out.append("const ::u64 __adhd_gf_trips_");
-                AppendUnsignedDecimal(out, axis);
-                out.append(" = (");
-                if(hasStep){
-                    out.append("static_cast<").append(calcType).append(">(__adhd_gf_step_");
-                    AppendUnsignedDecimal(out, axis);
-                    out.append(") <= ").append(calcZero).append(" || ");
-                }
-                out.append("__adhd_gf_end_");
-                AppendUnsignedDecimal(out, axis);
-                out.append(isInclusive ? " < " : " <= ");
-                appendStartCalcExpr();
-                out.append(") ? 0ull : ");
-                if(!hasStep){
-                    if(isInclusive){
-                        out.append("((static_cast<::u64>(__adhd_gf_end_");
+                        out.append("((((static_cast<::u64>(__adhd_gf_end_");
                         AppendUnsignedDecimal(out, axis);
                         out.append(") - static_cast<::u64>(");
                         appendStartCalcExpr();
+                        out.append("))");
+                        if(!isInclusive)
+                            out.append(" - 1ull");
+                        out.append(") / static_cast<::u64>(__adhd_gf_step_");
+                        AppendUnsignedDecimal(out, axis);
                         out.append(")) + 1ull);\r\n");
                     }
-                    else{
-                        out.append("(static_cast<::u64>(__adhd_gf_end_");
-                        AppendUnsignedDecimal(out, axis);
-                        out.append(") - static_cast<::u64>(");
-                        appendStartCalcExpr();
-                        out.append("));\r\n");
-                    }
-                }
-                else{
-                    out.append("((((static_cast<::u64>(__adhd_gf_end_");
+                    emitIndent(out, indent + 1u);
+                    out.append("const ::u32 __adhd_gf_cnt_");
                     AppendUnsignedDecimal(out, axis);
-                    out.append(") - static_cast<::u64>(");
-                    appendStartCalcExpr();
-                    out.append("))");
-                    if(!isInclusive)
-                        out.append(" - 1ull");
-                    out.append(") / static_cast<::u64>(__adhd_gf_step_");
+                    out.append(" = (__adhd_gf_trips_");
                     AppendUnsignedDecimal(out, axis);
-                    out.append(")) + 1ull);\r\n");
+                    out.append(" > 0xffffffffull) ? 0xffffffffu : static_cast<::u32>(__adhd_gf_trips_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(");\r\n");
                 }
-                emitIndent(out, indent + 1u);
-                out.append("const ::u32 __adhd_gf_cnt_");
-                AppendUnsignedDecimal(out, axis);
-                out.append(" = (__adhd_gf_trips_");
-                AppendUnsignedDecimal(out, axis);
-                out.append(" > 0xffffffffull) ? 0xffffffffu : static_cast<::u32>(__adhd_gf_trips_");
-                AppendUnsignedDecimal(out, axis);
-                out.append(");\r\n");
             }
 
             auto emitGpuForTrailingArgs = [&](const b8 useCpuView, const MStringView cmdVarName, const b8 useBoundVar) -> void{
@@ -917,14 +1123,16 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     out.append(", ");
                     emitGpuForArg(ai, useCpuView, cmdVarName, useBoundVar);
                 }
-                for(u8 axis = 0u; axis < dim; ++axis){
-                    if(stmt.gpuForNeedsStartParam[axis] && stmt.gpuForStarts[axis] != nullptr){
-                        out.append(", __adhd_gf_start_");
-                        AppendUnsignedDecimal(out, axis);
-                    }
-                    if(stmt.gpuForNeedsStepParam[axis] && stmt.gpuForSteps[axis] != nullptr){
-                        out.append(", __adhd_gf_step_");
-                        AppendUnsignedDecimal(out, axis);
+                if(!stmt.gpuForIsIndirect && !stmt.gpuForIsRange){
+                    for(u8 axis = 0u; axis < dim; ++axis){
+                        if(stmt.gpuForNeedsStartParam[axis] && stmt.gpuForStarts[axis] != nullptr){
+                            out.append(", __adhd_gf_start_");
+                            AppendUnsignedDecimal(out, axis);
+                        }
+                        if(stmt.gpuForNeedsStepParam[axis] && stmt.gpuForSteps[axis] != nullptr){
+                            out.append(", __adhd_gf_step_");
+                            AppendUnsignedDecimal(out, axis);
+                        }
                     }
                 }
             };
@@ -936,65 +1144,86 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     AppendUnsignedDecimal(out, axis);
                 }
             };
+            auto emitCommitWriteBackCall = [&](const u8 adaptKind, const usize ai, const MStringView cmdVar){
+                out.append(cmdVar.data(), cmdVar.size());
+                out.append(adaptKind == GpuForArgAdaptKind::WriteBackBool ? ".commitWriteBackBool(__adhd_gf_wb_" : ".commitWriteBackSpan(__adhd_gf_wb_");
+                AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                out.append(");");
+            };
             auto emitGpuDispatch = [&](const u32 callIndent) -> void{
                 const auto emitDispatchFnName = [&](){
                     out.append(stmt.synthesizedGpuKernel->name.data(), stmt.synthesizedGpuKernel->name.size());
-                    if(stmt.gpuForUsesGraphPass)
-                        out.append(hasVariantDispatch ? "GpuKernel::GraphDispatchVariant(" : "GpuKernel::GraphDispatch(");
+                    if(stmt.gpuForIsIndirect){
+                        if(stmt.gpuForUsesGraphPass)
+                            out.append(hasVariantDispatch ? "GpuKernel::GraphDispatchIndirectVariant(" : "GpuKernel::GraphDispatchIndirect(");
+                        else
+                            out.append(hasVariantDispatch ? "GpuKernel::DispatchIndirectVariant(" : "GpuKernel::DispatchIndirect(");
+                    }
+                    else{
+                        if(stmt.gpuForUsesGraphPass)
+                            out.append(hasVariantDispatch ? "GpuKernel::GraphDispatchVariant(" : "GpuKernel::GraphDispatch(");
+                        else
+                            out.append(hasVariantDispatch ? "GpuKernel::DispatchVariant(" : "GpuKernel::Dispatch(");
+                    }
+                };
+                const auto emitIndirectArgsInDispatch = [&](){
+                    out.append(", ");
+                    if(indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::OwnedDual)
+                        out.append("__adhd_gf_ind_buf");
+                    else if(indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::Dual){
+                        out.push_back('(');
+                        emitExpr(out, *stmt.gpuForIndirectBuf);
+                        out.append(").gpu");
+                    }
+                    else if(indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::DualRaw){
+                        out.push_back('(');
+                        emitExpr(out, *stmt.gpuForIndirectBuf);
+                        out.append(").readOnlyGpu()");
+                    }
+                    else if(stmt.gpuForIndirectBuf)
+                        emitExpr(out, *stmt.gpuForIndirectBuf);
+                    out.append(", static_cast<::u32>(");
+                    if(stmt.gpuForIndirectOffset)
+                        emitExpr(out, *stmt.gpuForIndirectOffset);
                     else
-                        out.append(hasVariantDispatch ? "GpuKernel::DispatchVariant(" : "GpuKernel::Dispatch(");
+                        out.append("0u");
+                    out.push_back(')');
                 };
 
-                if(stmt.gpuForUsesGraphPass || hasAnyCmdAdaptedArg){
+                const b8 needsInnerCmdScope = stmt.gpuForUsesGraphPass
+                    || hasAnyCmdAdaptedArg
+                    || indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::OwnedDual;
+                if(needsInnerCmdScope){
                     emitIndent(out, callIndent);
                     out.append("{\r\n");
-                    emitIndent(out, callIndent + 1u);
-                    out.append("auto& __adhd_gf_cmd = (");
-                    emitExpr(out, *stmt.gpuCommandExpr);
-                    out.append(");\r\n");
+                    if(!useBoundRawArgs){
+                        emitIndent(out, callIndent + 1u);
+                        out.append("auto& __adhd_gf_cmd = (");
+                        emitGpuCmdTarget();
+                        out.append(");\r\n");
+                    }
+                    if(indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::OwnedDual && stmt.gpuForIndirectBuf){
+                        emitIndent(out, callIndent + 1u);
+                        out.append("decltype(auto) __adhd_gf_ind_buf = (");
+                        emitExpr(out, *stmt.gpuForIndirectBuf);
+                        out.append(stmt.gpuForUsesGraphPass ? ").prepareGraphRead(__adhd_gf_cmd);\r\n" : ").acquireGpuRead(__adhd_gf_cmd);\r\n");
+                    }
                     for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
                         const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
                             ? stmt.gpuForArgAdaptKind[ai]
                             : GpuForArgAdaptKind::None;
-                        if(stmt.gpuForUsesGraphPass && isOwnedDualKind(adaptKind) && stmt.arguments[ai]){
-                            emitIndent(out, callIndent + 1u);
-                            out.append("auto& __adhd_gf_dual_");
-                            AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                            out.append(" = (");
-                            emitExpr(out, *stmt.arguments[ai]);
-                            out.append("); __adhd_gf_cmd.addBeforeLaunchHook([__adhd_gf_p_");
-                            AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                            out.append(" = &__adhd_gf_dual_");
-                            AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                            out.append("](auto& __adhd_cmd)").append(lambdaExceptionSpec()).append("{ (void)__adhd_gf_p_");
-                            AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                            if(isOwnedDualWriteKind(adaptKind)){
-                                out.append("->acquireGpuWrite(__adhd_cmd, false); }); __adhd_gf_cmd.addAcceptedHook([__adhd_gf_p_");
-                                AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                out.append(" = &__adhd_gf_dual_");
-                                AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                out.append("](const auto& __adhd_tok)").append(lambdaExceptionSpec()).append("{ __adhd_gf_p_");
-                                AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                out.append("->attachGpuWriteToken(__adhd_tok); });\r\n");
-                            }
-                            else{
-                                out.append("->acquireGpuRead(__adhd_cmd); });\r\n");
-                            }
-                        }
-                        else if(isWriteBackKind(adaptKind)){
+                        if(isWriteBackKind(adaptKind)){
                             emitIndent(out, callIndent + 1u);
                             out.append("auto __adhd_gf_wb_");
                             AppendUnsignedDecimal(out, static_cast<u32>(ai));
                             out.append(" = ");
                             emitGpuForArg(ai, false, "__adhd_gf_cmd", false);
+                            out.append(";");
                             if(stmt.gpuForUsesGraphPass){
-                                out.append("; __adhd_gf_cmd.commitWriteBackSpan(__adhd_gf_wb_");
-                                AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                out.append(");\r\n");
+                                out.push_back(' ');
+                                emitCommitWriteBackCall(adaptKind, ai, "__adhd_gf_cmd");
                             }
-                            else{
-                                out.append(";\r\n");
-                            }
+                            out.append("\r\n");
                         }
                         else if(isCmdAdaptedKind(adaptKind)){
                             emitIndent(out, callIndent + 1u);
@@ -1005,16 +1234,38 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                             out.append(";\r\n");
                         }
                     }
+                    if(stmt.gpuForUsesGraphPass){
+                        for(const MStringView depName : stmt.parallelDependencies){
+                            const Stmt* depGpu = findActiveGpuForDep(depName);
+                            if(depGpu && depGpu->gpuForUsesGraphPass){
+                                emitIndent(out, callIndent + 1u);
+                                out.append("if(__adhd_gpu_task_");
+                                out.append(depName.data(), depName.size());
+                                out.append(".valid()) __adhd_gf_cmd.addTaskDependency(__adhd_gpu_task_");
+                                out.append(depName.data(), depName.size());
+                                out.append(");\r\n");
+                            }
+                            else{
+                                emitIndent(out, callIndent + 1u);
+                                out.append("(void)__adhd_gf_cmd.addCpuTaskDependency(__adhd_task_");
+                                out.append(depName.data(), depName.size());
+                                out.append(", ::NWB::Core::GpuCpuDependencyStage::Execute);\r\n");
+                            }
+                        }
+                    }
                     emitIndent(out, callIndent + 1u);
                     if(stmt.gpuForUsesGraphPass)
-                        out.append("(void)");
+                        out.append(stmt.name.empty() ? "(void)" : "const auto __adhd_gf_task_res = ");
                     emitDispatchFnName();
                     out.append("__adhd_gf_cmd");
                     if(hasVariantDispatch){
                         out.append(", ");
                         emitVariantArg();
                     }
-                    emitAxisCountArgs(true);
+                    if(stmt.gpuForIsIndirect)
+                        emitIndirectArgsInDispatch();
+                    else
+                        emitAxisCountArgs(true);
                     emitGpuForTrailingArgs(false, "__adhd_gf_cmd", true);
                     out.append(");\r\n");
                     if(!stmt.gpuForUsesGraphPass){
@@ -1024,10 +1275,102 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                                 : GpuForArgAdaptKind::None;
                             if(isWriteBackKind(adaptKind)){
                                 emitIndent(out, callIndent + 1u);
-                                out.append("__adhd_gf_cmd.commitWriteBackSpan(__adhd_gf_wb_");
-                                AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                out.append(");\r\n");
+                                emitCommitWriteBackCall(adaptKind, ai, "__adhd_gf_cmd");
+                                out.append("\r\n");
                             }
+                        }
+                    }
+                    else{
+                        if(!stmt.name.empty()){
+                            emitIndent(out, callIndent + 1u);
+                            out.append("if(__adhd_gf_task_res.has_value()) __adhd_gpu_task_");
+                            out.append(stmt.name.data(), stmt.name.size());
+                            out.append(" = __adhd_gf_task_res.value();\r\n");
+                        }
+                        if(!stmt.name.empty() && stmt.gpuForHasCpuConsumer){
+                            emitIndent(out, callIndent + 1u);
+                            out.append("if(__adhd_gf_task_res.has_value()){\r\n");
+                            emitIndent(out, callIndent + 2u);
+                            out.append("const auto __adhd_gf_ext_res = s_AdhdTaskScheduler.createExternalTask();\r\n");
+                            emitIndent(out, callIndent + 2u);
+                            out.append("if(__adhd_gf_ext_res.has_value()){\r\n");
+                            emitIndent(out, callIndent + 3u);
+                            out.append("const ::NWB::Core::CpuTaskHandle __adhd_gf_gpu_done = __adhd_gf_ext_res.value();\r\n");
+                            emitIndent(out, callIndent + 3u);
+                            out.append("if(__adhd_gf_cmd.bindTaskCompletion(__adhd_gf_task_res.value(), __adhd_gf_gpu_done, s_AdhdTaskScheduler)){\r\n");
+                            if(hasAnyWriteBackArg){
+                                emitIndent(out, callIndent + 4u);
+                                out.append("const auto __adhd_gf_wb_batch = __adhd_gf_cmd.writeBackBatch();\r\n");
+                                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
+                                    const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
+                                        ? stmt.gpuForArgAdaptKind[ai]
+                                        : GpuForArgAdaptKind::None;
+                                    if(!isWriteBackKind(adaptKind))
+                                        continue;
+                                    emitIndent(out, callIndent + 4u);
+                                    out.append("const ::u32 __adhd_gf_wb_idx_");
+                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                                    out.append(" = __adhd_gf_wb_");
+                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                                    out.append(".entryIndex;\r\n");
+                                    emitIndent(out, callIndent + 4u);
+                                    out.append("const ::b8 __adhd_gf_wb_ok_");
+                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                                    out.append(" = __adhd_gf_wb_");
+                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                                    out.append(".valid;\r\n");
+                                }
+                            }
+                            emitIndent(out, callIndent + 4u);
+                            out.append("const ::Array<::NWB::Core::CpuTaskHandle, 1u> __adhd_gf_done_deps = { __adhd_gf_gpu_done };\r\n");
+                            emitIndent(out, callIndent + 4u);
+                            out.append("__adhd_task_");
+                            out.append(stmt.name.data(), stmt.name.size());
+                            out.append(" = __adhd_task_scope.submitChecked([");
+                            if(hasAnyWriteBackArg){
+                                out.append("__adhd_gf_wb_batch");
+                                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
+                                    const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
+                                        ? stmt.gpuForArgAdaptKind[ai]
+                                        : GpuForArgAdaptKind::None;
+                                    if(!isWriteBackKind(adaptKind))
+                                        continue;
+                                    out.append(", __adhd_gf_wb_idx_");
+                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                                    out.append(", __adhd_gf_wb_ok_");
+                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                                }
+                            }
+                            out.append("]()noexcept{\r\n");
+                            if(hasAnyWriteBackArg){
+                                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
+                                    const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
+                                        ? stmt.gpuForArgAdaptKind[ai]
+                                        : GpuForArgAdaptKind::None;
+                                    if(!isWriteBackKind(adaptKind))
+                                        continue;
+                                    emitIndent(out, callIndent + 5u);
+                                    out.append("if(__adhd_gf_wb_ok_");
+                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                                    out.append(") (void)__adhd_gf_wb_batch.applyEntry(__adhd_gf_wb_idx_");
+                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                                    out.append(");\r\n");
+                                }
+                            }
+                            emitIndent(out, callIndent + 4u);
+                            out.append("}, ::NWB::Core::CpuTaskOptions{}, __adhd_gf_done_deps.data(), 1u);\r\n");
+                            emitIndent(out, callIndent + 3u);
+                            out.append("}\r\n");
+                            emitIndent(out, callIndent + 3u);
+                            out.append("else{\r\n");
+                            emitIndent(out, callIndent + 4u);
+                            out.append("(void)s_AdhdTaskScheduler.completeExternalTask(__adhd_gf_gpu_done, true);\r\n");
+                            emitIndent(out, callIndent + 3u);
+                            out.append("}\r\n");
+                            emitIndent(out, callIndent + 2u);
+                            out.append("}\r\n");
+                            emitIndent(out, callIndent + 1u);
+                            out.append("}\r\n");
                         }
                     }
                     emitIndent(out, callIndent);
@@ -1036,18 +1379,45 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 else{
                     emitIndent(out, callIndent);
                     emitDispatchFnName();
-                    emitExpr(out, *stmt.gpuCommandExpr);
+                    if(useBoundRawArgs)
+                        out.append("__adhd_gf_cmd");
+                    else
+                        emitGpuCmdTarget();
                     if(hasVariantDispatch){
                         out.append(", ");
                         emitVariantArg();
                     }
-                    emitAxisCountArgs(true);
+                    if(stmt.gpuForIsIndirect)
+                        emitIndirectArgsInDispatch();
+                    else
+                        emitAxisCountArgs(true);
                     emitGpuForTrailingArgs(false, {}, false);
                     out.append(");\r\n");
                 }
             };
 
+            if(!stmt.gpuForUsesGraphPass)
+                emitWaitOnCpuDeps(indent + 1u);
+
             if(stmt.hasGpuCpuThreshold && stmt.gpuCpuThresholdExpr){
+                if(stmt.gpuCommandExpr){
+                    emitIndent(out, indent + 1u);
+                    out.append("auto& __adhd_gf_cmd = (");
+                    emitGpuCmdTarget();
+                    out.append(");\r\n");
+                }
+                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
+                    if(!stmt.arguments[ai])
+                        continue;
+                    if(stmt.gpuForIsRange && !stmt.gpuForRangeArgMerged && ai + 1u == stmt.arguments.size())
+                        continue;
+                    emitIndent(out, indent + 1u);
+                    out.append("[[maybe_unused]] decltype(auto) __adhd_gf_raw_");
+                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                    out.append(" = (");
+                    emitExpr(out, *stmt.arguments[ai]);
+                    out.append(");\r\n");
+                }
                 emitIndent(out, indent + 1u);
                 out.append("const ::u64 __adhd_gf_total = ");
                 for(u8 axis = 0u; axis < dim; ++axis){
@@ -1059,10 +1429,229 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 }
                 out.append(";\r\n");
 
+                b8 hasHandleParams = false;
+                for(usize pi = 0u; pi < stmt.synthesizedGpuKernel->params.size(); ++pi){
+                    const TypeRef* pType = stmt.synthesizedGpuKernel->params[pi].type;
+                    if(pType && GpuPartitionAnalyzer::CountGpuHandleLeaves(*pType, m_symbols) > 0u){
+                        hasHandleParams = true;
+                        break;
+                    }
+                }
+
                 emitIndent(out, indent + 1u);
                 out.append("if(__adhd_gf_total < static_cast<::u64>(");
                 emitExpr(out, *stmt.gpuCpuThresholdExpr);
-                out.append(")){\r\n");
+                out.append(")");
+                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
+                    const Expr* arg = stmt.arguments[ai];
+                    if(!arg)
+                        continue;
+                    const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
+                        ? stmt.gpuForArgAdaptKind[ai]
+                        : GpuForArgAdaptKind::None;
+                    if(adaptKind == GpuForArgAdaptKind::OwnedDualSpanRead
+                        || adaptKind == GpuForArgAdaptKind::OwnedDualSpanWrite
+                        || adaptKind == GpuForArgAdaptKind::OwnedDualRawRead
+                        || adaptKind == GpuForArgAdaptKind::OwnedDualRawWrite
+                        || adaptKind == GpuForArgAdaptKind::OwnedDualTextureRead
+                        || adaptKind == GpuForArgAdaptKind::OwnedDualTextureWrite){
+                        out.append(" && !::AdhdIsGpuDirty(");
+                        emitArgExprOrRange(ai, *arg);
+                        out.push_back(')');
+                    }
+                    else if(adaptKind == GpuForArgAdaptKind::AutoStageSpan
+                        || adaptKind == GpuForArgAdaptKind::AutoStageWriteBackSpan){
+                        if(const TypeRef* elemType = resolveSpanElemType(ai)){
+                            out.append(" && !::AdhdHasPendingWriteBack<");
+                            m_typeEmitter.emitTypeCpp(out, *elemType);
+                            out.append(">(__adhd_gf_cmd, ::Span<const ");
+                            m_typeEmitter.emitTypeCpp(out, *elemType);
+                            out.append(">((");
+                            emitArgExprOrRange(ai, *arg);
+                            out.append(").data(), (");
+                            emitArgExprOrRange(ai, *arg);
+                            out.append(").size()))");
+                        }
+                    }
+                    else if(adaptKind == GpuForArgAdaptKind::WriteBackScalar){
+                        if(const TypeRef* elemType = resolveSpanElemType(ai)){
+                            out.append(" && !::AdhdHasPendingWriteBack<");
+                            m_typeEmitter.emitTypeCpp(out, *elemType);
+                            out.append(">(__adhd_gf_cmd, ::Span<const ");
+                            m_typeEmitter.emitTypeCpp(out, *elemType);
+                            out.append(">(&(");
+                            emitArgExprOrRange(ai, *arg);
+                            out.append("), 1u))");
+                        }
+                    }
+                    else if(adaptKind == GpuForArgAdaptKind::WriteBackBool){
+                        out.append(" && !::AdhdHasPendingWriteBack<::b8>(__adhd_gf_cmd, ::Span<const ::b8>(&(");
+                        emitArgExprOrRange(ai, *arg);
+                        out.append("), 1u))");
+                    }
+                    else if(adaptKind == GpuForArgAdaptKind::WriteBackVector){
+                        const MStringView argBase = resolveArgVecBaseName(arg);
+                        if(SymbolTable::IsSimdRegisterVectorType(argBase)){
+                            const b8 isDoubleVec = (argBase == BuiltinTypeSemantics::VectorDoubleTypeName());
+                            out.append(isDoubleVec ? " && !::AdhdHasPendingWriteBackSimdDouble4(__adhd_gf_cmd, " : " && !::AdhdHasPendingWriteBackSimdFloat4(__adhd_gf_cmd, ");
+                            emitArgExprOrRange(ai, *arg);
+                            out.push_back(')');
+                        }
+                        else if(const TypeRef* laneType = resolveSpanElemType(ai)){
+                            const u8 lanes = ai < stmt.gpuForArgVecLanes.size() ? stmt.gpuForArgVecLanes[ai] : 4u;
+                            out.append(" && !::AdhdHasPendingWriteBack<");
+                            m_typeEmitter.emitTypeCpp(out, *laneType);
+                            out.append(">(__adhd_gf_cmd, ::Span<const ");
+                            m_typeEmitter.emitTypeCpp(out, *laneType);
+                            out.append(">((");
+                            emitArgExprOrRange(ai, *arg);
+                            out.append(").raw, ");
+                            AppendUnsignedDecimal(out, lanes);
+                            out.append("u))");
+                        }
+                    }
+                }
+                if(stmt.gpuForUsesGraphPass){
+                    for(const MStringView depName : stmt.parallelDependencies){
+                        const Stmt* depGpu = findActiveGpuForDep(depName);
+                        if(depGpu && depGpu->gpuForUsesGraphPass){
+                            out.append(" && !__adhd_gpu_task_");
+                            out.append(depName.data(), depName.size());
+                            out.append(".valid()");
+                        }
+                    }
+                    if(hasHandleParams){
+                        out.append(" && !__adhd_gf_cmd.hasUpstreamGraphDependencies(");
+                        out.append(stmt.synthesizedGpuKernel->name.data(), stmt.synthesizedGpuKernel->name.size());
+                        out.append("GpuKernel::CollectResources(");
+                        u32 preArgCount = 0u;
+                        for(usize ai = 0u; ai < stmt.arguments.size() && ai < stmt.synthesizedGpuKernel->params.size(); ++ai){
+                            const TypeRef* pType = stmt.synthesizedGpuKernel->params[ai].type;
+                            if(!pType || GpuPartitionAnalyzer::CountGpuHandleLeaves(*pType, m_symbols) == 0u)
+                                continue;
+                            if(preArgCount++ > 0u)
+                                out.append(", ");
+                            const Expr* arg = stmt.arguments[ai];
+                            const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
+                                ? stmt.gpuForArgAdaptKind[ai]
+                                : GpuForArgAdaptKind::None;
+                            switch(adaptKind){
+                            case GpuForArgAdaptKind::BareThisValue:
+                                out.append("(*this)");
+                                break;
+                            case GpuForArgAdaptKind::OwnedDualSpanRead:
+                            case GpuForArgAdaptKind::OwnedDualSpanWrite:
+                                out.push_back('(');
+                                if(arg) emitArgExprOrRange(ai, *arg);
+                                out.append(").gpuSpan()");
+                                break;
+                            case GpuForArgAdaptKind::OwnedDualRawRead:
+                                out.push_back('(');
+                                if(arg) emitArgExprOrRange(ai, *arg);
+                                out.append(").readOnlyGpuRaw()");
+                                break;
+                            case GpuForArgAdaptKind::OwnedDualRawWrite:
+                                out.push_back('(');
+                                if(arg) emitArgExprOrRange(ai, *arg);
+                                out.append(").gpuRaw()");
+                                break;
+                            case GpuForArgAdaptKind::OwnedDualTextureRead:
+                                out.push_back('(');
+                                if(arg) emitArgExprOrRange(ai, *arg);
+                                out.append(").gpuSrv()");
+                                break;
+                            case GpuForArgAdaptKind::OwnedDualTextureWrite:
+                                out.push_back('(');
+                                if(arg) emitArgExprOrRange(ai, *arg);
+                                out.append(").gpuUav()");
+                                break;
+                            case GpuForArgAdaptKind::DualSpan:
+                            case GpuForArgAdaptKind::DualBuffer:
+                            case GpuForArgAdaptKind::DualTextureCube:
+                            case GpuForArgAdaptKind::DualAccelStruct:
+                            case GpuForArgAdaptKind::DualRawWrite:
+                                out.push_back('(');
+                                if(arg) emitArgExprOrRange(ai, *arg);
+                                out.append(").gpu");
+                                break;
+                            case GpuForArgAdaptKind::DualRawRead:
+                                out.push_back('(');
+                                if(arg) emitArgExprOrRange(ai, *arg);
+                                out.append(").readOnlyGpu()");
+                                break;
+                            case GpuForArgAdaptKind::AutoStageSpan:
+                            case GpuForArgAdaptKind::AutoStageWriteBackSpan:{
+                                if(const TypeRef* elemType = resolveSpanElemType(ai)){
+                                    out.append("::AdhdFindResidentSpan<");
+                                    m_typeEmitter.emitTypeCpp(out, *elemType);
+                                    out.append(">(__adhd_gf_cmd, ::Span<const ");
+                                    m_typeEmitter.emitTypeCpp(out, *elemType);
+                                    out.append(">((");
+                                    if(arg) emitArgExprOrRange(ai, *arg);
+                                    out.append(").data(), (");
+                                    if(arg) emitArgExprOrRange(ai, *arg);
+                                    out.append(").size()))");
+                                }
+                                break;
+                            }
+                            case GpuForArgAdaptKind::WriteBackScalar:
+                            case GpuForArgAdaptKind::WriteBackBool:
+                            case GpuForArgAdaptKind::WriteBackVector:{
+                                const TypeRef* elemType = resolveSpanElemType(ai);
+                                out.append("::GpuSpan<");
+                                if(elemType)
+                                    m_typeEmitter.emitTypeCpp(out, *elemType);
+                                else
+                                    out.append("::u32");
+                                out.append(">{}");
+                                break;
+                            }
+                            default:
+                                if(arg) emitArgExprOrRange(ai, *arg);
+                                break;
+                            }
+                        }
+                        out.append("))");
+                    }
+                    else{
+                        out.append(" && !__adhd_gf_cmd.hasUpstreamGraphDependencies(::GpuResourceBindings<0u>{})");
+                    }
+                }
+                out.append("){\r\n");
+
+                if(stmt.gpuForUsesGraphPass)
+                    emitWaitOnCpuDeps(indent + 2u);
+
+                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
+                    const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
+                        ? stmt.gpuForArgAdaptKind[ai]
+                        : GpuForArgAdaptKind::None;
+                    if(adaptKind == GpuForArgAdaptKind::WriteBackBool && stmt.arguments[ai]){
+                        emitIndent(out, indent + 2u);
+                        out.append("::u32 __adhd_gf_bool_cpu_");
+                        AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                        out.append(" = (");
+                        emitArgExprOrRange(ai, *stmt.arguments[ai]);
+                        out.append(") ? 1u : 0u;\r\n");
+                    }
+                    else if(adaptKind == GpuForArgAdaptKind::WriteBackVector && stmt.arguments[ai]){
+                        const Expr* arg = stmt.arguments[ai];
+                        const MStringView argBase = resolveArgVecBaseName(arg);
+                        if(SymbolTable::IsSimdRegisterVectorType(argBase)){
+                            const b8 isDoubleVec = (argBase == BuiltinTypeSemantics::VectorDoubleTypeName());
+                            emitIndent(out, indent + 2u);
+                            out.append(isDoubleVec ? "::Double4 __adhd_gf_vec_cpu_" : "::Float4 __adhd_gf_vec_cpu_");
+                            AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                            out.append("{}; ");
+                            out.append(isDoubleVec ? "::StoreDouble(" : "::StoreFloat(");
+                            emitArgExprOrRange(ai, *arg);
+                            out.append(", __adhd_gf_vec_cpu_");
+                            AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                            out.append(");\r\n");
+                        }
+                    }
+                }
+
                 emitIndent(out, indent + 2u);
                 out.append(stmt.synthesizedGpuKernel->name.data(), stmt.synthesizedGpuKernel->name.size());
                 if(stmt.gpuCpuThresholdParallel){
@@ -1076,6 +1665,41 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 }
                 emitGpuForTrailingArgs(true, {}, false);
                 out.append(");\r\n");
+
+                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
+                    const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
+                        ? stmt.gpuForArgAdaptKind[ai]
+                        : GpuForArgAdaptKind::None;
+                    if(adaptKind == GpuForArgAdaptKind::WriteBackBool && stmt.arguments[ai]){
+                        emitIndent(out, indent + 2u);
+                        out.append("(");
+                        emitArgExprOrRange(ai, *stmt.arguments[ai]);
+                        out.append(") = (__adhd_gf_bool_cpu_");
+                        AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                        out.append(" != 0u);\r\n");
+                    }
+                    else if(adaptKind == GpuForArgAdaptKind::WriteBackVector && stmt.arguments[ai]){
+                        const Expr* arg = stmt.arguments[ai];
+                        const MStringView argBase = resolveArgVecBaseName(arg);
+                        if(SymbolTable::IsSimdRegisterVectorType(argBase)){
+                            const b8 isDoubleVec = (argBase == BuiltinTypeSemantics::VectorDoubleTypeName());
+                            emitIndent(out, indent + 2u);
+                            out.append("(");
+                            emitArgExprOrRange(ai, *arg);
+                            out.append(isDoubleVec ? ") = ::LoadDouble(__adhd_gf_vec_cpu_" : ") = ::LoadFloat(__adhd_gf_vec_cpu_");
+                            AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                            out.append(");\r\n");
+                        }
+                    }
+                }
+                if(!stmt.name.empty() && stmt.gpuForUsesGraphPass){
+                    emitIndent(out, indent + 2u);
+                    out.append("const auto __adhd_gf_cpu_bar = __adhd_gf_cmd.submitCpuCompletedBarrier();\r\n");
+                    emitIndent(out, indent + 2u);
+                    out.append("if(__adhd_gf_cpu_bar.has_value()) __adhd_gpu_task_");
+                    out.append(stmt.name.data(), stmt.name.size());
+                    out.append(" = __adhd_gf_cpu_bar.value();\r\n");
+                }
                 emitIndent(out, indent + 1u);
                 out.append("}\r\n");
                 emitIndent(out, indent + 1u);

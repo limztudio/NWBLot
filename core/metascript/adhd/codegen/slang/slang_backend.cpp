@@ -16,6 +16,16 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 SlangBackend::CheckPortability(
+    const TranslationUnit& unit,
+    const SymbolTable& symbols,
+    MetaArena& arena,
+    MVector<ParseError>& errors
+){
+    SlangPortabilityChecker portabilityChecker(arena, symbols);
+    return portabilityChecker.checkTranslationUnit(unit, errors);
+}
+
 b8 SlangBackend::Emit(
     const TranslationUnit& unit,
     const SymbolTable& symbols,
@@ -25,8 +35,7 @@ b8 SlangBackend::Emit(
     MVector<ParseError>& errors,
     CompiledSlangMetadata* const outMetadata
 ){
-    SlangPortabilityChecker portabilityChecker(arena, symbols);
-    if(!portabilityChecker.checkTranslationUnit(unit, errors))
+    if(!CheckPortability(unit, symbols, arena, errors))
         return false;
 
     SlangDeclEmitter declEmitter(arena, symbols);

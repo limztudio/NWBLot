@@ -22,8 +22,6 @@ class LightSpaceCaptureVertexPipeline{
         [semantic("SV_StartInstanceLocation")] in u32 primitiveBase,
         in GpuBuffer<LightSpaceViewGpu> views,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        mut GpuBuffer<u32> counts,
-        mut GpuBuffer<u32> events,
         in NwbLightSpaceCaptureParams params
     ){
         NwbLightSpaceCaptureVertex output;

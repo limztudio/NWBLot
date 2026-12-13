@@ -83,38 +83,6 @@ b8 FluidRayHitsTriangleStrict(
     return Vector3Dot(e2, qvec).x * invDet > 0.0f;
 }
 
-u64 FluidHashMixU64(in u64 h, in u64 val){
-    u64 x = h ^ val;
-    x *= cast<u64>(0x9e3779b97f4a7c15u);
-    x ^= x >> 30u;
-    x *= cast<u64>(0xbf58476d1ce4e5b9u);
-    x ^= x >> 27u;
-    return x;
-}
-
-u64 FluidHashVec4(in u64 seed, in VectorSingle v){
-    u64 h = FluidHashMixU64(seed, cast<u64>(bit_cast<u32>(v.x)));
-    h = FluidHashMixU64(h, cast<u64>(bit_cast<u32>(v.y)));
-    h = FluidHashMixU64(h, cast<u64>(bit_cast<u32>(v.z)));
-    return FluidHashMixU64(h, cast<u64>(bit_cast<u32>(v.w)));
-}
-
-u64 FluidHashVec4Sig(in Vector<f32x4> pts){
-    const usize n = pts.size();
-    u64 h = FluidHashMixU64(cast<u64>(0xcbf29ce484222325u), cast<u64>(n));
-    for(usize i = 0u; i < n; ++i)
-        h = FluidHashVec4(h, VectorSingle(pts[i]));
-    return h;
-}
-
-u64 FluidHashU32Sig(in Vector<u32> idx){
-    const usize n = idx.size();
-    u64 h = FluidHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(n));
-    for(usize i = 0u; i < n; ++i)
-        h = FluidHashMixU64(h, cast<u64>(idx[i]));
-    return h;
-}
-
 f32 FluidStepDynamicWaveVelSpan(
     in Vector<f32> waveHeights,
     mut Span<f32> waveVelocities,
@@ -342,11 +310,11 @@ class FluidVolume{
 
     public u64 computeGerstnerWaveSignature()const{
         const usize n = this.gerstnerWaves.size();
-        u64 h = FluidHashMixU64(cast<u64>(0x517cc1b727220a95u), cast<u64>(n));
+        u64 h = PhysicsHashMixU64(cast<u64>(0x517cc1b727220a95u), cast<u64>(n));
         for(usize wi = 0u; wi < n; ++wi){
             in FluidGerstnerWave w = this.gerstnerWaves[wi];
-            h = FluidHashVec4(h, VectorSingle(w.directionAndSteepness));
-            h = FluidHashVec4(h, VectorSingle(w.amplitude, w.wavelength, w.speed, w.phase));
+            h = PhysicsHashMixVec4(h, VectorSingle(w.directionAndSteepness));
+            h = PhysicsHashMixVec4(h, VectorSingle(w.amplitude, w.wavelength, w.speed, w.phase));
         }
         return h;
     }
@@ -370,7 +338,7 @@ class FluidVolume{
         }
 
         if(this.shape == FluidVolumeShape::ConvexHull && !this.hullVertices.empty()){
-            const u64 sig = FluidHashVec4Sig(this.hullVertices);
+            const u64 sig = PhysicsHashVec4Sig(this.hullVertices);
             if(
                 !this.m_cachedLocalAabbValid
                 || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::ConvexHull)
@@ -393,7 +361,7 @@ class FluidVolume{
             }
         }
         else if(this.shape == FluidVolumeShape::Mesh && !this.meshVertices.empty()){
-            const u64 vertSig = FluidHashVec4Sig(this.meshVertices);
+            const u64 vertSig = PhysicsHashVec4Sig(this.meshVertices);
             if(
                 !this.m_cachedLocalAabbValid
                 || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::Mesh)
@@ -416,7 +384,7 @@ class FluidVolume{
             }
             const usize triCount = this.meshIndices.size() / 3u;
             if(triCount >= 8u){
-                const u64 bvhSig = FluidHashMixU64(vertSig, FluidHashU32Sig(this.meshIndices));
+                const u64 bvhSig = PhysicsHashMixU64(vertSig, PhysicsHashU32Sig(this.meshIndices));
                 if(
                     !this.m_cachedBvhValid
                     || this.m_cachedBvhShape != cast<u8>(FluidVolumeShape::Mesh)
@@ -453,7 +421,7 @@ class FluidVolume{
             }
         }
         else if(this.shape == FluidVolumeShape::SplineRiver && this.riverPoints.size() >= 2u){
-            const u64 riverSig = FluidHashVec4Sig(this.riverPoints);
+            const u64 riverSig = PhysicsHashVec4Sig(this.riverPoints);
             if(
                 !this.m_cachedLocalAabbValid
                 || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::SplineRiver)
@@ -648,7 +616,7 @@ class FluidVolume{
                 && FluidVec3BitEqual(VectorSingle(this.m_cachedGerstnerSurfNorm), surfNorm);
         }
         if(this.shape == FluidVolumeShape::ConvexHull && !this.hullVertices.empty()){
-            const u64 hullSig = FluidHashVec4Sig(this.hullVertices);
+            const u64 hullSig = PhysicsHashVec4Sig(this.hullVertices);
             return this.m_cachedLocalAabbValid
                 && this.m_cachedLocalAabbShape == cast<u8>(FluidVolumeShape::ConvexHull)
                 && this.m_cachedLocalAabbCount == this.hullVertices.size()
@@ -656,7 +624,7 @@ class FluidVolume{
         }
         if(this.shape == FluidVolumeShape::Mesh && this.meshIndices.size() >= 3u){
             const usize triCount = this.meshIndices.size() / 3u;
-            const u64 meshSig = FluidHashMixU64(FluidHashVec4Sig(this.meshVertices), FluidHashU32Sig(this.meshIndices));
+            const u64 meshSig = PhysicsHashMixU64(PhysicsHashVec4Sig(this.meshVertices), PhysicsHashU32Sig(this.meshIndices));
             return this.m_cachedBvhValid
                 && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::Mesh)
                 && this.m_cachedBvhCount == triCount
@@ -665,7 +633,7 @@ class FluidVolume{
         }
         if(this.shape == FluidVolumeShape::SplineRiver && this.riverPoints.size() >= 2u){
             const usize segCount = this.riverPoints.size() - 1u;
-            const u64 riverSig = FluidHashVec4Sig(this.riverPoints);
+            const u64 riverSig = PhysicsHashVec4Sig(this.riverPoints);
             return this.m_cachedBvhValid
                 && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::SplineRiver)
                 && this.m_cachedBvhCount == segCount
@@ -1264,7 +1232,7 @@ class FluidVolume{
                     }
                 }
                 else{
-                    gotHullAabb = this.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::ConvexHull), this.hullVertices.size(), FluidHashVec4Sig(this.hullVertices), hMin, hMax);
+                    gotHullAabb = this.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::ConvexHull), this.hullVertices.size(), PhysicsHashVec4Sig(this.hullVertices), hMin, hMax);
                 }
                 if(!gotHullAabb){
                     hMin = VectorSingle(this.hullVertices[0u], 0.0f);
@@ -1321,7 +1289,7 @@ class FluidVolume{
                 && !this.m_cachedBvhNodes.empty()
             );
             if(useMeshBvh && !trustPreparedCache){
-                const u64 meshSig = FluidHashMixU64(FluidHashVec4Sig(this.meshVertices), FluidHashU32Sig(this.meshIndices));
+                const u64 meshSig = PhysicsHashMixU64(PhysicsHashVec4Sig(this.meshVertices), PhysicsHashU32Sig(this.meshIndices));
                 useMeshBvh = (this.m_cachedBvhSig == meshSig);
             }
             if(useMeshBvh){
@@ -1443,7 +1411,7 @@ class FluidVolume{
                 && !this.m_cachedBvhNodes.empty()
             );
             if(useRiverBvh && !trustPreparedCache){
-                const u64 riverSig = FluidHashVec4Sig(this.riverPoints);
+                const u64 riverSig = PhysicsHashVec4Sig(this.riverPoints);
                 useRiverBvh = (this.m_cachedBvhSig == riverSig);
             }
             if(useRiverBvh){
@@ -3612,7 +3580,7 @@ b8 TryBuildFluidQueryAabb(in FluidVolume fluid, in VectorSingle surfNorm, mut Aa
             return false;
         const VectorSingle xPos = VectorSingle(fluid.shapeTransform.position);
         const VectorSingle xRot = fluid.normalizedShapeRotation();
-        const u64 hullSig = FluidHashVec4Sig(fluid.hullVertices);
+        const u64 hullSig = PhysicsHashVec4Sig(fluid.hullVertices);
         VectorSingle hMin(0.0f);
         VectorSingle hMax(0.0f);
         if(!fluid.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::ConvexHull), fluid.hullVertices.size(), hullSig, hMin, hMax))
@@ -3628,7 +3596,7 @@ b8 TryBuildFluidQueryAabb(in FluidVolume fluid, in VectorSingle surfNorm, mut Aa
             return false;
         const VectorSingle xPos = VectorSingle(fluid.shapeTransform.position);
         const VectorSingle xRot = fluid.normalizedShapeRotation();
-        const u64 vertSig = FluidHashVec4Sig(fluid.meshVertices);
+        const u64 vertSig = PhysicsHashVec4Sig(fluid.meshVertices);
         VectorSingle mMin(0.0f);
         VectorSingle mMax(0.0f);
         if(!fluid.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::Mesh), fluid.meshVertices.size(), vertSig, mMin, mMax))
@@ -3642,7 +3610,7 @@ b8 TryBuildFluidQueryAabb(in FluidVolume fluid, in VectorSingle surfNorm, mut Aa
     if(fluid.shape == FluidVolumeShape::SplineRiver){
         if(fluid.riverPoints.size() < 2u)
             return false;
-        const u64 riverSig = FluidHashVec4Sig(fluid.riverPoints);
+        const u64 riverSig = PhysicsHashVec4Sig(fluid.riverPoints);
         VectorSingle bMin(0.0f);
         VectorSingle bMax(0.0f);
         if(!fluid.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::SplineRiver), fluid.riverPoints.size(), riverSig, bMin, bMax))
@@ -4067,44 +4035,44 @@ VectorSingle ResolveFluidSampleImpactNormal(in FluidVolume fluid, in VectorSingl
 u64 ComputeFluidStaticEnvSignature(in FluidVolume fluid, in VectorSingle grav){
     if(!fluid.enabled || fluid.hasSurfaceCallback() || fluid.hasDynamicWaveGrid() || fluid.shape == FluidVolumeShape::GerstnerOcean || fluid.waveAmplitude != 0.0f)
         return 0u;
-    u64 h = FluidHashMixU64(cast<u64>(0x243f6a8885a308d3u), cast<u64>(fluid.shape) + 1u);
-    h = FluidHashVec4(h, VectorSingle(fluid.surfaceNormalOffset));
-    h = FluidHashVec4(h, VectorSingle(fluid.bounds.lowerBound));
-    h = FluidHashVec4(h, VectorSingle(fluid.bounds.upperBound));
-    h = FluidHashVec4(h, VectorSingle(fluid.obbCenter));
-    h = FluidHashVec4(h, VectorSingle(fluid.obbHalfExtents));
-    h = FluidHashVec4(h, VectorSingle(fluid.obbRotation));
-    h = FluidHashVec4(h, VectorSingle(fluid.shapeTransform.position));
-    h = FluidHashVec4(h, VectorSingle(fluid.shapeTransform.rotation));
-    h = FluidHashMixU64(h, FluidHashVec4Sig(fluid.hullVertices));
-    h = FluidHashMixU64(h, FluidHashVec4Sig(fluid.hullPlanes));
-    h = FluidHashMixU64(h, FluidHashVec4Sig(fluid.meshVertices));
-    h = FluidHashMixU64(h, FluidHashU32Sig(fluid.meshIndices));
-    h = FluidHashMixU64(h, FluidHashVec4Sig(fluid.riverPoints));
-    h = FluidHashVec4(h, VectorSingle(fluid.riverHalfWidth, fluid.riverDepth, fluid.riverFlowSpeed, fluid.sleepWrenchTolerance));
-    h = FluidHashVec4(h, VectorSingle(fluid.flowVelocity));
-    h = FluidHashVec4(h, VectorSingle(fluid.density, fluid.linearDrag, fluid.angularDrag, fluid.quadraticDrag));
-    h = FluidHashVec4(h, VectorSingle(fluid.liftCoeff, fluid.addedMassCoeff, 0.0f, 0.0f));
-    h = FluidHashMixU64(h, cast<u64>(fluid.filter.categoryBits));
-    h = FluidHashMixU64(h, cast<u64>(fluid.filter.maskBits));
-    h = FluidHashMixU64(h, cast<u64>(cast<u32>(fluid.filter.groupIndex)));
-    h = FluidHashVec4(h, VectorSingle(grav, 0.0f));
+    u64 h = PhysicsHashMixU64(cast<u64>(0x243f6a8885a308d3u), cast<u64>(fluid.shape) + 1u);
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.surfaceNormalOffset));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.bounds.lowerBound));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.bounds.upperBound));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.obbCenter));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.obbHalfExtents));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.obbRotation));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.shapeTransform.position));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.shapeTransform.rotation));
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(fluid.hullVertices));
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(fluid.hullPlanes));
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(fluid.meshVertices));
+    h = PhysicsHashMixU64(h, PhysicsHashU32Sig(fluid.meshIndices));
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(fluid.riverPoints));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.riverHalfWidth, fluid.riverDepth, fluid.riverFlowSpeed, fluid.sleepWrenchTolerance));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.flowVelocity));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.density, fluid.linearDrag, fluid.angularDrag, fluid.quadraticDrag));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.liftCoeff, fluid.addedMassCoeff, 0.0f, 0.0f));
+    h = PhysicsHashMixU64(h, cast<u64>(fluid.filter.categoryBits));
+    h = PhysicsHashMixU64(h, cast<u64>(fluid.filter.maskBits));
+    h = PhysicsHashMixU64(h, cast<u64>(cast<u32>(fluid.filter.groupIndex)));
+    h = PhysicsHashMixVec4(h, VectorSingle(grav, 0.0f));
     if(h == 0u)
         h = 1u;
     return h;
 }
 
 u64 ComputeSleepingBodyFluidPoseSig(in Body body, in BodySim sim, in BodyState state){
-    u64 h = FluidHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(body.headShapeId));
-    h = FluidHashMixU64(h, cast<u64>(body.shapeCount));
-    h = FluidHashVec4(h, VectorSingle(sim.transform.position));
-    h = FluidHashVec4(h, VectorSingle(sim.transform.rotation));
-    h = FluidHashVec4(h, VectorSingle(sim.centerInvMass));
-    h = FluidHashVec4(h, VectorSingle(sim.localCenterMinExtent));
-    h = FluidHashVec4(h, VectorSingle(sim.center0MaxExtent));
-    h = FluidHashVec4(h, VectorSingle(sim.gravityScale, sim.invInertiaWorld.m01, sim.invInertiaWorld.m11, sim.invInertiaWorld.m22));
-    h = FluidHashVec4(h, VectorSingle(state.linearVelocity));
-    return FluidHashVec4(h, VectorSingle(state.angularVelocity));
+    u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(body.headShapeId));
+    h = PhysicsHashMixU64(h, cast<u64>(body.shapeCount));
+    h = PhysicsHashMixVec4(h, VectorSingle(sim.transform.position));
+    h = PhysicsHashMixVec4(h, VectorSingle(sim.transform.rotation));
+    h = PhysicsHashMixVec4(h, VectorSingle(sim.centerInvMass));
+    h = PhysicsHashMixVec4(h, VectorSingle(sim.localCenterMinExtent));
+    h = PhysicsHashMixVec4(h, VectorSingle(sim.center0MaxExtent));
+    h = PhysicsHashMixVec4(h, VectorSingle(sim.gravityScale, sim.invInertiaWorld.m01, sim.invInertiaWorld.m11, sim.invInertiaWorld.m22));
+    h = PhysicsHashMixVec4(h, VectorSingle(state.linearVelocity));
+    return PhysicsHashMixVec4(h, VectorSingle(state.angularVelocity));
 }
 
 f32 ComputeFluidSubBudgetWeight(

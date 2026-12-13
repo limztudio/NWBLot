@@ -22,7 +22,7 @@ type InstanceGpuDataVector = Vector<NwbMeshInstanceData>;
 
 class MeshResources : MoveOnly{
     public RuntimeMeshBuffers buffers;
-    public CsgReceiverCpuBounds csgLocalBounds;
+    public NwbCsgBounds csgLocalBounds;
     public Name meshName = s_NameNone;
     public BufferHandle emulationVertexBuffer;
     public ObjectGeometryCacheState objectGeometryCache;
@@ -103,7 +103,7 @@ class MeshBlasGraphState{
 
 class MeshRayTracingResourceSnapshot{
     public Span<u32> solidTriangleWords;
-    public CsgReceiverCpuBounds csgLocalBounds;
+    public NwbCsgBounds csgLocalBounds;
     public RayTracingAccelStructHandle blas;
     public BufferHandle positionBuffer;
     public BufferHandle triangleIndexBuffer;

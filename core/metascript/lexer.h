@@ -107,6 +107,7 @@ struct Token{
 
 class Lexer final{
 public:
+    Lexer()noexcept = default;
     explicit Lexer(const MStringView source)noexcept
         : m_source(source)
     {}

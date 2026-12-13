@@ -93,7 +93,6 @@ public:
 
 
 private:
-    [[nodiscard]] b8 prepareSubmission(Span<CommandList* const> commandLists, Vector<QueueSubmissionToken, Alloc::ScratchArena>& waitTokens);
     [[nodiscard]] b8 prepareSubmissionAfterCommandListValidation(Span<CommandList* const> commandLists, Vector<QueueSubmissionToken, Alloc::ScratchArena>& waitTokens);
     [[nodiscard]] b8 prepareSubmissionState(Vector<QueueSubmissionToken, Alloc::ScratchArena>& waitTokens);
     [[nodiscard]] ScopeEndpointValidationResult::Enum validateScopePublicationEndpoints(Span<CommandList* const> commandLists)noexcept;

@@ -41,7 +41,7 @@ Expected<LightSpacePlan> TryBuildLightSpacePlan(in SoftwareShadowSettings settin
         u32 viewCount = 1u;
         if(point){
             resolution = settings.pointResolution;
-            viewCount = s_PointLightViewCount;
+            viewCount = s_ShaderLightSpaceCubeFaceCount;
         }
         const u64 pixelsPerView = cast<u64>(resolution) * cast<u64>(resolution);
         const u64 pixels = cast<u64>(outPlan.totalPixels) + pixelsPerView * cast<u64>(viewCount);
@@ -102,13 +102,13 @@ Expected<LightSpacePlan> TryBuildLightSpacePlan(in SoftwareShadowSettings settin
 u32 LightSpaceCasterDrawCount(in u32 meshletCount){
     if(meshletCount == 0u)
         return 1u;
-    return DivideUp(meshletCount, s_LightSpaceMeshletsPerDraw);
+    return DivideUp(meshletCount, s_ShaderLightSpaceMeshletsPerDraw);
 }
 
 b8 LightSpaceCasterEligibleForCapturePass(in b8 casterTransparent, in b8 casterCsg, in b8 passTransparent, in u32 indexCount, in u32 csgFlags){
     if((casterTransparent || casterCsg) != passTransparent || indexCount == 0u)
         return false;
-    if((csgFlags & s_LightSpaceCsgShadowFlagHwCompose) != 0u && !casterCsg)
+    if((csgFlags & s_ShaderCsgShadowFlagHwCompose) != 0u && !casterCsg)
         return false;
     return true;
 }
@@ -134,7 +134,7 @@ NwbCsgRayInstance BuildLightSpaceCsgInstanceGpu(
     instance.worldToObjectRow0 = f32x4(worldToObject[0u]);
     instance.worldToObjectRow1 = f32x4(worldToObject[1u]);
     instance.worldToObjectRow2 = f32x4(worldToObject[2u]);
-    instance.primitiveCount = meshletPrimitiveIndexCount / s_LightSpaceTriangleCornerCount;
+    instance.primitiveCount = meshletPrimitiveIndexCount / s_RaytraceTriangleCornerCount;
     instance.runtimeBounds = runtimeBounds;
     if(!hardware)
         instance.meshRoot = swBvhNodes;
@@ -218,11 +218,11 @@ Expected<LightSpacePlan> TryBuildLightSpacePlanForSceneLights(
 u32 ResolveLightSpaceCsgFlags(in b8 hasCsg, in b8 hardwareSupported, in b8 hasOrdinaryTransparent){
     u32 flags = 0u;
     if(hasCsg){
-        flags = s_LightSpaceCsgShadowFlagEnabled;
+        flags = s_ShaderCsgShadowFlagEnabled;
         if(hardwareSupported)
-            flags |= s_LightSpaceCsgShadowFlagHwCompose;
+            flags |= s_ShaderCsgShadowFlagHwCompose;
         if(!hasOrdinaryTransparent)
-            flags |= s_LightSpaceCsgShadowFlagNoOrdinaryTransparent;
+            flags |= s_ShaderCsgShadowFlagNoOrdinaryTransparent;
     }
     return flags;
 }

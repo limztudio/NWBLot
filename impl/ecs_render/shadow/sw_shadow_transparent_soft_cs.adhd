@@ -21,7 +21,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_define("NWB_SW_TRANSPARENT_ADAPTIVE", "0", "1")]
+[gpu_pipeline, shader_define("NWB_SW_TRANSPARENT_ADAPTIVE", "0", "1"), no_param_spill]
 class SwShadowTransparentSoftPipeline{
     [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
     public void compute(

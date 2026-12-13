@@ -3,6 +3,7 @@
 
 
 #include "lambda_capture_analyzer.h"
+#include "type_comparator.h"
 #include "type_resolver.h"
 
 
@@ -44,6 +45,56 @@ b8 LambdaCaptureAnalyzer::bindFuncTarget(const TypeRef* const targetType, Expr* 
                     ReportAdhdDiagnostic(m_arena, errors, rhs->span, "'Func' capture byte capacity mismatch between source and target");
                     return false;
                 }
+            }
+            if(v->callableFunction && (!v->type || v->type->isAuto)){
+                rhs->resolvedCallee = v->callableFunction;
+                rhs->wrapInFuncType = funcType;
+            }
+        }
+        else if(!m_symbols.findGlobalConstant(rhs->text)){
+            b8 ambiguous = false;
+            MethodDecl* fn = m_symbols.findUniqueFreeFunction(rhs->text, ambiguous);
+            if(!fn && ambiguous){
+                MVector<MethodDecl*> overloads(m_arena);
+                m_symbols.collectFreeFunctionOverloads(rhs->text, overloads);
+                const TypeComparator comparator(m_symbols);
+                MVector<MethodDecl*> matches(m_arena);
+                for(MethodDecl* const cand : overloads){
+                    if(!cand || cand->params.size() != funcType->funcParams.size())
+                        continue;
+                    b8 match = true;
+                    for(usize pi = 0u; pi < funcType->funcParams.size(); ++pi){
+                        if(cand->params[pi].mode != funcType->funcParams[pi].mode
+                            || !comparator.areEquivalentIgnoringRefMode(cand->params[pi].type, funcType->funcParams[pi].type)){
+                            match = false;
+                            break;
+                        }
+                    }
+                    if(match && !comparator.areEquivalent(cand->returnType, funcType->funcReturnType))
+                        match = false;
+                    if(match)
+                        matches.push_back(cand);
+                }
+                if(matches.size() == 1u){
+                    fn = matches[0];
+                }
+                else{
+                    ReportAdhdDiagnostic(
+                        m_arena,
+                        errors,
+                        rhs->span,
+                        matches.empty()
+                            ? "no overload of free function matches target 'Func' signature"
+                            : "ambiguous overloaded free function conversion to 'Func'"
+                    );
+                    return false;
+                }
+            }
+            if(fn){
+                rhs->resolvedCallee = fn;
+                rhs->wrapInFuncType = funcType;
+                rhs->isNamespaceScopedSymbol = true;
+                rhs->resolvedCppNamespace = fn->cppNamespace;
             }
         }
         return true;

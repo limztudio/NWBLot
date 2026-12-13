@@ -34,18 +34,11 @@ b8 GpuTaskGraph::packetsReadyForSubmission(const GpuCompiledGraph& compiledGraph
     const usize rangeEnd = static_cast<usize>(range.first.index) + range.packetCount;
     for(usize packetIndex = range.first.index; packetIndex < rangeEnd; ++packetIndex){
         const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
-        const GpuCompiledPacketView packetView = planAccess.packetWithTasks(packet);
-        if(!packetView.valid())
+        const b8 valid = validatePacketTasksWithinLock(planAccess, packet, [&](const GpuTaskNode& task)noexcept{
+            return task.lifecycleState() == TaskLifecycleState::Recorded && task.lifecycleAttemptGeneration == recordingAttemptGeneration;
+        });
+        if(!valid)
             return false;
-        const GpuSubmissionPacket& packetPlan = *packetView.plan;
-        const GpuTaskId* const tasks = packetView.tasks;
-        for(usize taskIndex = 0u; taskIndex < packetPlan.taskCount; ++taskIndex){
-            if(!validTask(tasks[taskIndex]))
-                return false;
-            const GpuTaskNode& task = m_tasks[tasks[taskIndex].index];
-            if(task.lifecycleState() != TaskLifecycleState::Recorded || task.lifecycleAttemptGeneration != recordingAttemptGeneration)
-                return false;
-        }
     }
     return true;
 }
@@ -91,32 +84,18 @@ usize GpuTaskGraph::beginPacketSubmissionBatch(
         if(!outLease || outLease->valid())
             break;
         const GpuCompiledPacketView packetView = planAccess.packetWithTasks(packet);
-        if(!packetView.valid())
+        const b8 packetValid = validatePacketTasksWithinLock(planAccess, packet, [&](const GpuTaskNode& task)noexcept{
+            const u16 lifecycleWord = task.loadLifecycleWord();
+            return GpuTaskNode::DecodeLifecycleState(lifecycleWord) == TaskLifecycleState::Recorded
+                && task.lifecycleAttemptGeneration == recordingAttemptGeneration
+                && task.recordingClaimGeneration == 0u
+                && task.submissionClaimGeneration == 0u
+                && !GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord);
+        });
+        if(!packetValid)
             break;
         const GpuSubmissionPacket& packetPlan = *packetView.plan;
         const GpuTaskId* const tasks = packetView.tasks;
-
-        b8 packetValid = true;
-        for(usize taskIndex = 0u; taskIndex < packetPlan.taskCount; ++taskIndex){
-            if(!validTask(tasks[taskIndex])){
-                packetValid = false;
-                break;
-            }
-            const GpuTaskNode& task = m_tasks[tasks[taskIndex].index];
-            const u16 lifecycleWord = task.loadLifecycleWord();
-            if(
-                GpuTaskNode::DecodeLifecycleState(lifecycleWord) != TaskLifecycleState::Recorded
-                || task.lifecycleAttemptGeneration != recordingAttemptGeneration
-                || task.recordingClaimGeneration != 0u
-                || task.submissionClaimGeneration != 0u
-                || GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord)
-            ){
-                packetValid = false;
-                break;
-            }
-        }
-        if(!packetValid)
-            break;
 
         const u64 claimGeneration = AllocateGeneration();
         FOUNDATION_ASSERT(claimGeneration != 0u);

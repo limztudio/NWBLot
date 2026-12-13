@@ -78,10 +78,6 @@ namespace ShaderType{
         return shaderType < kCount;
     }
 
-    [[nodiscard]] inline constexpr usize ToIndex(const Enum shaderType)noexcept{
-        return static_cast<usize>(shaderType);
-    }
-
     [[nodiscard]] inline constexpr Mask ToMask(const Enum shaderType)noexcept{
         switch(shaderType){
             case VertexStage: return Vertex;

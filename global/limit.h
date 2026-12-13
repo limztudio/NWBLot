@@ -30,8 +30,6 @@ inline constexpr i16 s_MaxI16 = Limit<i16>::s_Max;
 
 inline constexpr u16 s_MaxU16 = Limit<u16>::s_Max;
 
-inline constexpr i32 s_MaxI32 = Limit<i32>::s_Max;
-
 inline constexpr u32 s_MaxU32 = Limit<u32>::s_Max;
 
 inline constexpr f32 s_MaxF32 = Limit<f32>::s_Max;

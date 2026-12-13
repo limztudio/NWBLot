@@ -14,11 +14,23 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ParallelGraphValidator::validateBlock(const Span<const Stmt* const> statements, MVector<ParseError>& errors){
-    MVector<MStringView> declaredTaskNames(m_arena);
+b8 ParallelGraphValidator::validateBlock(const Span<Stmt* const> statements, MVector<ParseError>& errors){
+    struct DeclaredTask{
+        MStringView name;
+        Stmt* stmt = nullptr;
+    };
+    MVector<DeclaredTask> declaredTasks(m_arena);
     b8 ok = true;
 
-    const auto validateExprLambdas = [&](const auto& self, const Expr* expr) -> void{
+    const auto findDeclaredTask = [&](const MStringView targetName) -> Stmt*{
+        for(const DeclaredTask& existing : declaredTasks){
+            if(existing.name == targetName)
+                return existing.stmt;
+        }
+        return nullptr;
+    };
+
+    const auto validateExprLambdas = [&](const auto& self, Expr* const expr) -> void{
         if(!expr)
             return;
         if(expr->kind == ExprKind::Lambda){
@@ -27,11 +39,11 @@ b8 ParallelGraphValidator::validateBlock(const Span<const Stmt* const> statement
         }
         self(self, expr->lhs);
         self(self, expr->rhs);
-        for(const Expr* arg : expr->arguments)
+        for(Expr* const arg : expr->arguments)
             self(self, arg);
     };
 
-    for(const Stmt* stmt : statements){
+    for(Stmt* const stmt : statements){
         if(!stmt)
             continue;
 
@@ -40,51 +52,52 @@ b8 ParallelGraphValidator::validateBlock(const Span<const Stmt* const> statement
         validateExprLambdas(validateExprLambdas, stmt->expr);
         validateExprLambdas(validateExprLambdas, stmt->condition);
         validateExprLambdas(validateExprLambdas, stmt->stepExpr);
-        for(const Expr* arg : stmt->arguments)
+        validateExprLambdas(validateExprLambdas, stmt->gpuCommandExpr);
+        validateExprLambdas(validateExprLambdas, stmt->gpuForIndirectBuf);
+        validateExprLambdas(validateExprLambdas, stmt->gpuForIndirectOffset);
+        validateExprLambdas(validateExprLambdas, stmt->gpuForRangeExpr);
+        for(Expr* const arg : stmt->arguments)
             validateExprLambdas(validateExprLambdas, arg);
 
         switch(stmt->kind){
-        case StmtKind::ParallelBlock:{
-            if(!stmt->name.empty()){
-                for(const MStringView& existing : declaredTaskNames){
-                    if(existing == stmt->name){
-                        ReportAdhdDiagnostic(m_arena, errors, stmt->span, "duplicate 'parallel' task name in the same scope");
-                        ok = false;
-                        break;
-                    }
-                }
+        case StmtKind::ParallelBlock:
+        case StmtKind::GpuFor:{
+            if(stmt->kind == StmtKind::GpuFor)
+                stmt->gpuForHasCpuConsumer = false;
+
+            if(!stmt->name.empty() && findDeclaredTask(stmt->name) != nullptr){
+                ReportAdhdDiagnostic(m_arena, errors, stmt->span, "duplicate task name in the same scope");
+                ok = false;
             }
 
             for(usize dIdx = 0u; dIdx < stmt->parallelDependencies.size(); ++dIdx){
                 const MStringView dep = stmt->parallelDependencies[dIdx];
                 for(usize prevD = 0u; prevD < dIdx; ++prevD){
                     if(stmt->parallelDependencies[prevD] == dep){
-                        ReportAdhdDiagnostic(m_arena, errors, stmt->span, "duplicate task dependency in 'parallel' block");
+                        ReportAdhdDiagnostic(m_arena, errors, stmt->span, "duplicate task dependency");
                         ok = false;
                         break;
                     }
                 }
                 if(!stmt->name.empty() && dep == stmt->name){
-                    ReportAdhdDiagnostic(m_arena, errors, stmt->span, "'parallel' task cannot depend on itself");
+                    ReportAdhdDiagnostic(m_arena, errors, stmt->span, "task cannot depend on itself");
                     ok = false;
                     continue;
                 }
 
-                b8 foundDep = false;
-                for(const MStringView& existing : declaredTaskNames){
-                    if(existing == dep){
-                        foundDep = true;
-                        break;
-                    }
-                }
-                if(!foundDep){
-                    ReportAdhdDiagnostic(m_arena, errors, stmt->span, "'parallel' task dependency must reference an earlier 'parallel' task in the same scope");
+                Stmt* const depStmt = findDeclaredTask(dep);
+                if(!depStmt){
+                    ReportAdhdDiagnostic(m_arena, errors, stmt->span, "task dependency must reference an earlier 'parallel' or 'gpu_for' task in the same scope");
                     ok = false;
+                }
+                else if(depStmt->kind == StmtKind::GpuFor){
+                    if(stmt->kind == StmtKind::ParallelBlock || stmt->hasGpuCpuThreshold)
+                        depStmt->gpuForHasCpuConsumer = true;
                 }
             }
 
             if(!stmt->name.empty())
-                declaredTaskNames.push_back(stmt->name);
+                declaredTasks.push_back(DeclaredTask{ stmt->name, stmt });
             if(!validateBlock(stmt->statements, errors))
                 ok = false;
             break;
@@ -132,16 +145,13 @@ b8 ParallelGraphValidator::validateBlock(const Span<const Stmt* const> statement
                             break;
                         }
                     }
-                    b8 foundTask = false;
-                    for(const MStringView& existing : declaredTaskNames){
-                        if(existing == arg->text){
-                            foundTask = true;
-                            break;
-                        }
-                    }
+                    Stmt* const foundTask = findDeclaredTask(arg->text);
                     if(!foundTask){
-                        ReportAdhdDiagnostic(m_arena, errors, stmt->span, "'wait' target must reference an earlier 'parallel' task in the same scope");
+                        ReportAdhdDiagnostic(m_arena, errors, stmt->span, "'wait' target must reference an earlier 'parallel' or 'gpu_for' task in the same scope");
                         ok = false;
+                    }
+                    else if(foundTask->kind == StmtKind::GpuFor){
+                        foundTask->gpuForHasCpuConsumer = true;
                     }
                 }
             }

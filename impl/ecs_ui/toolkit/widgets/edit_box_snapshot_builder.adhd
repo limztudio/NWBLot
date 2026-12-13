@@ -9,17 +9,9 @@
 
 
 Expected<usize> ResolveMappedDisplayByte(in Span<EditCaretMapping> stops, in usize committedByte){
-    usize low = 0u;
-    usize high = stops.size();
-    while(low < high){
-        const usize mid = low + (high - low) / 2u;
-        if(stops[mid].committedByte < committedByte)
-            low = mid + 1u;
-        else
-            high = mid;
-    }
-    if(low < stops.size() && stops[low].committedByte == committedByte)
-        return stops[low].displayByte;
+    const Optional<usize> idx = TryFindLowerBoundCommittedByteIndex<EditCaretMapping>(stops, committedByte);
+    if(idx.has_value())
+        return stops[idx.value()].displayByte;
     return MakeUnexpected(Failure());
 }
 

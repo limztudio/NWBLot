@@ -158,7 +158,7 @@ b8 TryInvertCsgReceiverLocalToWorld(in b8 hasTransform, in MatrixSingle localToW
 }
 
 void LoadCsgReceiverWorldBoundsValuesFromMatrix(
-    in CsgReceiverCpuBounds receiverBounds,
+    in NwbCsgBounds receiverBounds,
     in b8 hasTransform,
     in MatrixSingle localToWorld,
     mut b8 outValid,
@@ -193,7 +193,7 @@ void LoadCsgReceiverWorldBoundsValuesFromMatrix(
 }
 
 void LoadCsgReceiverWorldBoundsValuesFromTransform(
-    in CsgReceiverCpuBounds receiverBounds,
+    in NwbCsgBounds receiverBounds,
     in b8 hasTransform,
     in VectorSingle position,
     in VectorSingle rotation,

@@ -3,7 +3,9 @@
 
 
 [cpp_header("<core/graphics/rhi/foundation.h>"), cpp_name("::NWB::Core::GraphicsAllocator")]
-extern class GraphicsAllocator;
+extern class GraphicsAllocator{
+    mut GlobalAllocator getObjectArena();
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

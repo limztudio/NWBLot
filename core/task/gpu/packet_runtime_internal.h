@@ -78,35 +78,6 @@ private:
 
 
 private:
-    [[nodiscard]] b8 recordPacketRangeInCompileOrder(
-        const GpuTaskGraph& graph,
-        const GpuCompiledGraph& compiledGraph,
-        const GpuSubmissionPacketRange& range,
-        Alloc::ScratchArena& scratchArena,
-        GpuRecordedGraph& outRecordedGraph,
-        GpuSubmissionPacketId* outFailedPacket = nullptr,
-        GpuCommandIrCapture* outCommandIrCapture = nullptr
-    )const;
-    [[nodiscard]] b8 recordTaskRangeInCompileOrder(
-        const GpuTaskGraph& graph,
-        const GpuCompiledGraph& compiledGraph,
-        GpuTaskId firstTask,
-        GpuTaskId lastTask,
-        Alloc::ScratchArena& scratchArena,
-        GpuRecordedGraph& outRecordedGraph,
-        GpuSubmissionPacketId* outFailedPacket = nullptr,
-        GpuCommandIrCapture* outCommandIrCapture = nullptr
-    )const;
-    [[nodiscard]] b8 recordPacketRangeInReadyFrontiers(
-        const GpuTaskGraph& graph,
-        const GpuCompiledGraph& compiledGraph,
-        const GpuSubmissionPacketRange& range,
-        CpuTaskScheduler& cpuScheduler,
-        Alloc::ScratchArena& scratchArena,
-        GpuRecordedGraph& outRecordedGraph,
-        GpuSubmissionPacketId* outFailedPacket = nullptr,
-        GpuCommandIrCapture* outCommandIrCapture = nullptr
-    )const;
     [[nodiscard]] b8 recordPacketRangeInCompileOrderWithAccess(
         const GpuTaskGraph& graph,
         const GpuTaskGraph::DeclarationReadView& declarationAccess,
@@ -134,30 +105,6 @@ private:
         GpuCommandIrCapture* outCommandIrCapture = nullptr,
         b8 alreadyPrepared = false
     )const;
-
-
-private:
-    template<typename Fn>
-    [[nodiscard]] static b8 WithExclusiveRecordingAccess(
-        const GpuTaskGraph& graph,
-        const GpuCompiledGraph& compiledGraph,
-        Fn&& fn,
-        GpuRecordedGraph& outRecordedGraph,
-        GpuSubmissionPacketId* const outFailedPacket
-    ){
-        if(outFailedPacket)
-            *outFailedPacket = {};
-        GpuRecordedGraph::ArtifactOperation artifactOperation(outRecordedGraph, GpuRecordedGraph::ArtifactOperationMode::Exclusive);
-        if(!artifactOperation.valid())
-            return false;
-        GpuCompiledGraph::ReadView planAccess(compiledGraph);
-        if(!planAccess.valid())
-            return false;
-        GpuTaskGraph::DeclarationReadView declarationAccess = GpuTaskGraph::DeclarationReadView::TryAcquire(graph);
-        if(!declarationAccess.valid())
-            return false;
-        return fn(declarationAccess, planAccess, artifactOperation);
-    }
 
 
 private:

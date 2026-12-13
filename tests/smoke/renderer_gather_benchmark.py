@@ -19,7 +19,7 @@ from renderer_gather_measurement import GatherMeasurement
 from experiment_statistics import PairedExperimentAnalysis
 from smoke_volume_identity import file_identity
 from window_capture_smoke import (STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, build_launch_environment, create_capture_backend,
-    run_self_exiting_smoke_process, window_capture_source_paths, write_json, write_status,)
+    run_self_exiting_smoke_process, window_capture_source_paths, write_json,)
 from window_capture_validation import validate_expected_log_text
 
 from renderer_gather_contract import (
@@ -39,7 +39,6 @@ from renderer_gather_contract import (
     LIT_RENDERERS,
     LIT_TRANSPARENT_RENDERERS,
     LIT_SCOPE,
-    LIT_UTF_8,
     LIT_BLOCK,
     LIT_POSITION,
     LIT_ARM,
@@ -52,8 +51,6 @@ from renderer_gather_contract import (
     LIT_EXECUTABLE,
     LIT_VK,
     LIT_RENDERER_GATHER_BENCHMARK,
-    LIT_PROCESS_TAIL_TXT,
-    LIT_RUNTIME_LOG,
     LIT_RUNTIME_SIGNATURE,
     LIT_STORE_TRUE,
     LIT_RESOURCES,

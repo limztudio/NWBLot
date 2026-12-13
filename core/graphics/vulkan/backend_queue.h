@@ -184,7 +184,6 @@ public:
 
 private:
     void registerCommandBuffer(TrackedCommandBuffer& commandBuffer)noexcept;
-    [[nodiscard]] b8 validateCommandBufferSubmissionState(const TrackedCommandBuffer& commandBuffer)const;
     void transitionCommandBufferState(TrackedCommandBuffer& commandBuffer, TrackedCommandBufferArenaState::Enum nextState);
     void commitCommandBufferStateTransition(TrackedCommandBuffer& commandBuffer, TrackedCommandBufferArenaState::Enum nextState)noexcept;
     void unregisterCommandBuffer(TrackedCommandBuffer& commandBuffer)noexcept;

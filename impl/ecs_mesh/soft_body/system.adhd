@@ -412,10 +412,10 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             found.value().entity,
             found.value().cpu.editRevision,
             found.value().cpu.contentRevision,
-            Span<u32>(found.value().cpu.solidTriangleWords),
-            found.value().cpu.localBounds,
-            cast<u32>(found.value().cpu.meshlets.size()),
-            cast<u32>(found.value().cpu.meshletPrimitiveIndices.size())
+            Span<u32>(found.value().cpu.buffers.solidTriangleWords),
+            found.value().cpu.buffers.localBounds,
+            cast<u32>(found.value().cpu.buffers.meshlets.size()),
+            cast<u32>(found.value().cpu.buffers.meshletPrimitiveIndices.size())
         );
         if(!desc.valid())
             return MakeUnexpected(RenderableMeshResolution::Unavailable);
@@ -478,9 +478,9 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         item.meshGpu = entry.gpu;
         item.deformGpu = entry.deform;
         item.entity = entity;
-        item.renderVertexCount = cast<u32>(entry.cpu.positions.size());
-        item.cornerCount = cast<u32>(entry.cpu.triangleIndices.size());
-        item.meshletCount = cast<u32>(entry.cpu.meshlets.size());
+        item.renderVertexCount = cast<u32>(entry.cpu.buffers.positions.size());
+        item.cornerCount = cast<u32>(entry.cpu.buffers.triangleIndices.size());
+        item.meshletCount = cast<u32>(entry.cpu.buffers.meshlets.size());
         item.worldToLocal = BuildSoftBodyDeformTransformParams(sb.isWorldSpaceBaked(), xf);
 
         u64 nextRev = entry.cpu.contentRevision + 1u;
@@ -495,7 +495,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             item.particleOffset = extGpuDesc.particleOffset;
             item.externalReadyToken = extGpuDesc.readyToken;
             if(extGpuDesc.hasWorldBounds)
-                entry.cpu.localBounds = ComputeSoftBodyLocalBoundsFromWorldAabb(sb.isWorldSpaceBaked(), xf, VectorSingle(extGpuDesc.worldBoundsMin), VectorSingle(extGpuDesc.worldBoundsMax));
+                entry.cpu.buffers.localBounds = ComputeSoftBodyLocalBoundsFromWorldAabb(sb.isWorldSpaceBaked(), xf, VectorSingle(extGpuDesc.worldBoundsMin), VectorSingle(extGpuDesc.worldBoundsMax));
             entry.lastDeformSignature = ComputeSoftBodyDeformSignature(sb, xf, extGpuDesc.gpuDeformRevision, true);
         }
         else{
@@ -508,7 +508,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             }
             item.usesExternalParticles = false;
             item.particleOffset = particleOffset;
-            entry.cpu.localBounds = entry.cpu.computeLocalBoundsFromParticles(sb, xf);
+            entry.cpu.buffers.localBounds = entry.cpu.computeLocalBoundsFromParticles(sb, xf);
             entry.lastDeformSignature = ComputeSoftBodyDeformSignature(sb, xf, 0u, false);
         }
 

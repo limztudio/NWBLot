@@ -58,12 +58,6 @@ const u32 s_ShaderMeshInstanceGeometrySlotCount = 12u;
 const u32 s_ShaderMeshInstanceCsgContextHeapSlot = 6u;
 const u32 s_ShaderMeshInstanceFloatCount = s_ShaderMeshInstanceGeometrySlotFloatOffset + s_ShaderMeshInstanceGeometrySlotCount;
 
-const u32 s_ShaderMeshRasterColorLocation = 0u;
-const u32 s_ShaderMeshRasterNormalLocation = 1u;
-const u32 s_ShaderMeshRasterTangentLocation = 2u;
-const u32 s_ShaderMeshRasterUv0Location = 3u;
-const u32 s_ShaderMeshRasterWorldPositionLocation = 4u;
-
 const u32 s_ShaderMeshGbufferBaseColorLocation = 0u;
 const u32 s_ShaderMeshGbufferNormalLocation = 1u;
 const u32 s_ShaderMeshGbufferWorldPositionLocation = 2u;
@@ -72,12 +66,6 @@ const u32 s_ShaderMeshGbufferTargetCount = 4u;
 
 const u32 s_ShaderMeshEmulationVertexBufferIndex = 0u;
 const u32 s_ShaderMeshEmulationVertexByteSize = 64u;
-const u32 s_ShaderMeshEmulationVertexPositionLocation = 0u;
-const u32 s_ShaderMeshEmulationVertexNormalLocation = 1u;
-const u32 s_ShaderMeshEmulationVertexTangentLocation = 2u;
-const u32 s_ShaderMeshEmulationVertexUv0Location = 3u;
-const u32 s_ShaderMeshEmulationVertexColorLocation = 4u;
-const u32 s_ShaderMeshEmulationVertexWorldPositionLocation = 5u;
 const u32 s_ShaderMeshEmulationVertexPositionByteOffset = 0u;
 const u32 s_ShaderMeshEmulationVertexNormalByteOffset = 16u;
 const u32 s_ShaderMeshEmulationVertexTangentByteOffset = 24u;

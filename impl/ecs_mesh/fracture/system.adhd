@@ -36,67 +36,20 @@ class FractureMeshBuildScratch{
 }
 
 class FractureRuntimeMeshCpuState{
-    public Vector<f32x3u> positions;
-    public Vector<f16x4u> normals;
-    public Vector<f16x4u> tangents;
-    public Vector<f32x2u> uv0;
-    public Vector<f16x4u> colors;
-    public Vector<MeshletDesc> meshlets;
-    public Vector<MeshletBounds> meshletBounds;
-    public Vector<u8> meshletPositionRefDeltas;
-    public Vector<u8> meshletAttributeRefDeltas;
-    public Vector<MeshletLocalVertexRef> meshletLocalVertexRefs;
-    public Vector<u8> meshletPrimitiveIndices;
-    public Vector<u32> solidTriangleWords;
-    public Vector<u32> triangleIndices;
-    public Vector<AttribGpu> triangleAttributes;
+    public RuntimeMeshDynamicCpuBuffers buffers;
     public Vector<MeshletPositionStreamRef> meshletPositionStreamRefs;
     public Vector<u32> meshletPositionRefElementOffsets;
-    public Vector<NwbRuntimeMeshBounds> meshletLocalBounds;
-    public NwbRuntimeMeshBounds localBounds;
     public u32 editRevision = 0u;
     public b8 valid = false;
 
     public RuntimeMeshDynamicCpuUploadView asUploadView()const{
-        RuntimeMeshDynamicCpuUploadView view;
-        view.editRevision = cast<u64>(this.editRevision);
-        view.positions = Span<f32x3u>(this.positions);
-        view.normals = Span<f16x4u>(this.normals);
-        view.tangents = Span<f16x4u>(this.tangents);
-        view.uv0 = Span<f32x2u>(this.uv0);
-        view.colors = Span<f16x4u>(this.colors);
-        view.meshlets = Span<MeshletDesc>(this.meshlets);
-        view.meshletBounds = Span<MeshletBounds>(this.meshletBounds);
-        view.meshletPositionRefDeltas = Span<u8>(this.meshletPositionRefDeltas);
-        view.meshletAttributeRefDeltas = Span<u8>(this.meshletAttributeRefDeltas);
-        view.meshletLocalVertexRefs = Span<MeshletLocalVertexRef>(this.meshletLocalVertexRefs);
-        view.meshletPrimitiveIndices = Span<u8>(this.meshletPrimitiveIndices);
-        view.triangleIndices = Span<u32>(this.triangleIndices);
-        view.triangleAttributes = Span<AttribGpu>(this.triangleAttributes);
-        view.meshletLocalBounds = Span<NwbRuntimeMeshBounds>(this.meshletLocalBounds);
-        view.localBounds = this.localBounds;
-        return view;
+        return this.buffers.asUploadView(cast<u64>(this.editRevision));
     }
 
     public void reset(){
-        this.positions.clear();
-        this.normals.clear();
-        this.tangents.clear();
-        this.uv0.clear();
-        this.colors.clear();
-        this.meshlets.clear();
-        this.meshletBounds.clear();
-        this.meshletPositionRefDeltas.clear();
-        this.meshletAttributeRefDeltas.clear();
-        this.meshletLocalVertexRefs.clear();
-        this.meshletPrimitiveIndices.clear();
-        this.solidTriangleWords.clear();
-        this.triangleIndices.clear();
-        this.triangleAttributes.clear();
+        this.buffers.clear();
         this.meshletPositionStreamRefs.clear();
         this.meshletPositionRefElementOffsets.clear();
-        this.meshletLocalBounds.clear();
-        this.localBounds = NwbRuntimeMeshBounds();
         this.editRevision = 0u;
         this.valid = false;
     }
@@ -114,99 +67,99 @@ class FractureRuntimeMeshCpuState{
         if(vertCount == 0u || triCount == 0u)
             return false;
 
-        this.positions.resize(vertCount);
-        this.normals.resize(vertCount);
-        this.tangents.resize(vertCount);
-        this.uv0.resize(vertCount);
-        this.colors.assign(vertCount, MakeHalf4U(1.0f, 1.0f, 1.0f, 1.0f));
+        this.buffers.positions.resize(vertCount);
+        this.buffers.normals.resize(vertCount);
+        this.buffers.tangents.resize(vertCount);
+        this.buffers.uv0.resize(vertCount);
+        this.buffers.colors.assign(vertCount, MakeHalf4U(1.0f, 1.0f, 1.0f, 1.0f));
 
         const b8 hasNorm = chunkMesh.normals.size() == vertCount;
         const b8 hasTan = chunkMesh.tangents.size() == vertCount;
         const b8 hasUv = chunkMesh.uv0.size() == vertCount;
         for(usize vi = 0u; vi < vertCount; ++vi){
-            this.positions[vi] = chunkMesh.positions[vi];
+            this.buffers.positions[vi] = chunkMesh.positions[vi];
             VectorSingle n(0.0f, 1.0f, 0.0f, 0.0f);
             if(hasNorm)
                 n = SafeNormalizeVec3(VectorSingle(chunkMesh.normals[vi], 0.0f), n);
-            this.normals[vi] = MakeHalf4U(n.x, n.y, n.z, 0.0f);
+            this.buffers.normals[vi] = MakeHalf4U(n.x, n.y, n.z, 0.0f);
 
             if(hasTan){
                 const f32x4 t = chunkMesh.tangents[vi];
                 const VectorSingle tU = SafeNormalizeVec3(VectorSingle(t.x, t.y, t.z, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-                this.tangents[vi] = MakeHalf4U(tU.x, tU.y, tU.z, t.w);
+                this.buffers.tangents[vi] = MakeHalf4U(tU.x, tU.y, tU.z, t.w);
             }
             else{
                 VectorSingle tU(1.0f, 0.0f, 0.0f, 0.0f);
                 VectorSingle tB(0.0f, 0.0f, 1.0f, 0.0f);
                 ComputeTangentBasisFromUnitNormal(n, tU, tB);
-                this.tangents[vi] = MakeHalf4U(tU.x, tU.y, tU.z, 1.0f);
+                this.buffers.tangents[vi] = MakeHalf4U(tU.x, tU.y, tU.z, 1.0f);
             }
             if(hasUv)
-                this.uv0[vi] = chunkMesh.uv0[vi];
+                this.buffers.uv0[vi] = chunkMesh.uv0[vi];
             else
-                this.uv0[vi] = f32x2u(0.0f, 0.0f);
+                this.buffers.uv0[vi] = f32x2u(0.0f, 0.0f);
         }
 
         if(!BuildIndexedRuntimeMeshlets(
             s_FractureMeshMetaKind,
             s_FractureMeshContextName,
             "FractureMesh",
-            Span<f32x3u>(this.positions),
-            Span<f16x4u>(this.normals),
-            Span<f32x2u>(this.uv0),
+            Span<f32x3u>(this.buffers.positions),
+            Span<f16x4u>(this.buffers.normals),
+            Span<f32x2u>(this.buffers.uv0),
             Span<u32>(chunkMesh.indices),
             scratch.meshletScratch,
-            this.meshlets,
-            this.meshletBounds,
+            this.buffers.meshlets,
+            this.buffers.meshletBounds,
             this.meshletPositionStreamRefs,
-            this.meshletLocalVertexRefs,
-            this.meshletPrimitiveIndices,
+            this.buffers.meshletLocalVertexRefs,
+            this.buffers.meshletPrimitiveIndices,
             this.meshletPositionRefElementOffsets,
-            this.meshletPositionRefDeltas,
-            this.meshletAttributeRefDeltas,
-            this.triangleIndices,
-            this.triangleAttributes
+            this.buffers.meshletPositionRefDeltas,
+            this.buffers.meshletAttributeRefDeltas,
+            this.buffers.triangleIndices,
+            this.buffers.triangleAttributes
         ))
             return false;
 
-        const usize cornerTotal = this.meshletPrimitiveIndices.size();
+        const usize cornerTotal = this.buffers.meshletPrimitiveIndices.size();
 
         scratch.cachedFaceNormals.resize(triCount);
         for(usize ti = 0u; ti < triCount; ++ti){
             const usize base = ti * 3u;
-            const u32 i0 = this.triangleIndices[base];
-            const u32 i1 = this.triangleIndices[base + 1u];
-            const u32 i2 = this.triangleIndices[base + 2u];
-            const VectorSingle p0(this.positions[i0], 0.0f);
-            const VectorSingle p1(this.positions[i1], 0.0f);
-            const VectorSingle p2(this.positions[i2], 0.0f);
+            const u32 i0 = this.buffers.triangleIndices[base];
+            const u32 i1 = this.buffers.triangleIndices[base + 1u];
+            const u32 i2 = this.buffers.triangleIndices[base + 2u];
+            const VectorSingle p0(this.buffers.positions[i0], 0.0f);
+            const VectorSingle p1(this.buffers.positions[i1], 0.0f);
+            const VectorSingle p2(this.buffers.positions[i2], 0.0f);
             const VectorSingle faceN = SafeNormalizeVec3(Vector3Cross(p1 - p0, p2 - p0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             scratch.cachedFaceNormals[ti] = f32x4(faceN, 0.0f);
         }
 
         const usize expectedSolidWords = ExpectedMeshletSolidTriangleWordCount(cast<u32>(cornerTotal));
-        if(!PrepareSolidTopologyCache(vertCount, Span<u32>(this.triangleIndices), scratch.solidTopologyCache))
+        if(!PrepareSolidTopologyCache(vertCount, Span<u32>(this.buffers.triangleIndices), scratch.solidTopologyCache))
             return false;
         if(!FinalizeMeshSolidTriangleWordsWithCache(
-            Span<f32x3u>(this.positions),
-            Span<u32>(this.triangleIndices),
+            Span<f32x3u>(this.buffers.positions),
+            Span<u32>(this.buffers.triangleIndices),
             scratch.solidTopologyCache,
             scratch.solidTopologyScratch,
-            this.solidTriangleWords
+            this.buffers.solidTriangleWords
         ))
             return false;
-        if(this.solidTriangleWords.size() != expectedSolidWords)
+        if(this.buffers.solidTriangleWords.size() != expectedSolidWords)
             return false;
 
         ComputeIndexedRuntimeMeshletBounds(
-            Span<f32x3u>(this.positions),
+            Span<f32x3u>(this.buffers.positions),
             Span<MeshletPositionStreamRef>(this.meshletPositionStreamRefs),
             Span<f32x4>(scratch.cachedFaceNormals),
             Span<u32>(this.meshletPositionRefElementOffsets),
-            Span<MeshletDesc>(this.meshlets),
-            this.meshletBounds,
-            this.meshletLocalBounds,
-            this.localBounds
+            Span<MeshletDesc>(this.buffers.meshlets),
+            this.buffers.meshletBounds,
+            this.buffers.meshletLocalBounds,
+            this.buffers.localBounds
         );
         this.valid = true;
         return true;
@@ -304,10 +257,10 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
             found.value().entity,
             cast<u64>(found.value().cpu.editRevision),
             cast<u64>(found.value().cpu.editRevision),
-            Span<u32>(found.value().cpu.solidTriangleWords),
-            found.value().cpu.localBounds,
-            cast<u32>(found.value().cpu.meshlets.size()),
-            cast<u32>(found.value().cpu.meshletPrimitiveIndices.size())
+            Span<u32>(found.value().cpu.buffers.solidTriangleWords),
+            found.value().cpu.buffers.localBounds,
+            cast<u32>(found.value().cpu.buffers.meshlets.size()),
+            cast<u32>(found.value().cpu.buffers.meshletPrimitiveIndices.size())
         );
         if(!desc.valid())
             return MakeUnexpected(RenderableMeshResolution::Unavailable);

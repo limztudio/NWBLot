@@ -2,7 +2,6 @@ nwb_declare_static_library(nwb_assets)
 nwb_target_sources(nwb_assets PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/auto_registration.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/binary_payload_io.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/metadata_fields.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/module.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/paths.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/registry.cpp"

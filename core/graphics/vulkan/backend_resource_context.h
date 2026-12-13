@@ -75,35 +75,11 @@ namespace VulkanDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace PipelineStencilFaceMode{
-    static constexpr u8 s_PipelineStencilFaceModeDepthOnlyBase = 0u;
-    enum Enum : u8{
-        DepthOnly = s_PipelineStencilFaceModeDepthOnlyBase,
-        IncludeStencilFaces,
-    };
-};
-
 namespace IndirectDrawIndexMode{
     static constexpr u8 s_IndirectDrawIndexModeNonIndexedBase = 0u;
     enum Enum : u8{
         NonIndexed = s_IndirectDrawIndexModeNonIndexedBase,
         Indexed,
-    };
-};
-
-namespace BufferImageCopyRequiredSize{
-    static constexpr u8 s_BufferImageCopyRequiredSizeTouchedBytesBase = 0u;
-    enum Enum : u8{
-        TouchedBytes = s_BufferImageCopyRequiredSizeTouchedBytesBase,
-        PaddedSlices,
-    };
-};
-
-namespace BufferImageCopyPitchFields{
-    static constexpr u8 s_BufferImageCopyPitchFieldsOmitImplicitBase = 0u;
-    enum Enum : u8{
-        OmitImplicit = s_BufferImageCopyPitchFieldsOmitImplicitBase,
-        EmitExplicit,
     };
 };
 

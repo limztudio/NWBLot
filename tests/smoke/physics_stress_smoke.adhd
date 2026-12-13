@@ -137,23 +137,6 @@ StringView ResolveBackendLabel(in ExecutionBackendUsed backend){
     return "None";
 }
 
-void SortPhysicsStepSamples(mut Vector<f64> values){
-    const usize count = values.size();
-    usize gap = count / 2u;
-    while(gap > 0u){
-        for(usize i = gap; i < count; ++i){
-            const f64 current = values[i];
-            usize j = i;
-            while(j >= gap && values[j - gap] > current){
-                values[j] = values[j - gap];
-                j -= gap;
-            }
-            values[j] = current;
-        }
-        gap /= 2u;
-    }
-}
-
 b8 VerifyExpectedPhysicsBackend(
     in StringView caseName,
     in b8 useGpuDispatcher,
@@ -249,7 +232,7 @@ b8 RunPhysicsStressCase(
         return false;
     }
 
-    SortPhysicsStepSamples(samplesMs);
+    SortSamples(samplesMs, samplesMs.size());
     usize p50Idx = (samplesMs.size() * 50u) / 100u;
     if(p50Idx >= samplesMs.size())
         p50Idx = samplesMs.size() - 1u;

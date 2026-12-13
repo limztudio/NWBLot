@@ -16,12 +16,6 @@
 type OsServiceHook = Func<128u, void()>;
 type OsSessionHook = Func<128u, void(in TextInputSessionToken)>;
 type ClipboardChannelEnum = ClipboardChannel;
-type ClipboardOperationEnum = ClipboardOperation;
-type ClipboardPollResultEnum = ClipboardPollResult;
-type ClipboardStatusEnum = ClipboardStatus;
-type TextInputCancelReasonEnum = TextInputCancelReason;
-type TextInputChangeCauseEnum = TextInputChangeCause;
-type TextInputPollResultEnum = TextInputPollResult;
 type ClipboardAdmissionEnum = ClipboardAdmission;
 type TextInputAdmissionEnum = TextInputAdmission;
 type TextInputDeletionBasisEnum = TextInputDeletionBasis;
@@ -294,8 +288,6 @@ TextInputChangeCause MakeInvalidChangeCause(){ return cast<TextInputChangeCause>
 void FillGlobalString(mut String target, in usize count, in u8 byteValue){ target.assign(count, cast<u8>(byteValue)); }
 
 void AssignGlobalString(mut String target, in StringView value){ target.assign(value); }
-
-void AppendByteGlobalString(mut String target, in u8 value){ target.push_back(cast<u8>(value)); }
 
 void VerifyTextInputSelection_ReverseSelectionHasTheSameOuterByteLimits(){
     SelectionTextInputContext ctx = SelectionTextInputContext();

@@ -38,7 +38,7 @@ static_assert(GpuParamsByteSize(DeferredCompositePipeline) == size_of<u32>() * 7
 static_assert(GpuParamsByteSize(DeferredDebugLinePipeline) == size_of<f32x4x4>() + size_of<u32>() * 2u);
 
 GraphicsPipelineDesc BuildDeferredDebugLineOverlayDesc(){
-    GraphicsPipelineDesc desc = GpuBuildPipelineDesc<GraphicsPipelineDesc>(DeferredDebugLinePipeline);
+    GraphicsPipelineDesc desc = GpuBuildPipelineDesc(DeferredDebugLinePipeline);
     desc.renderState.depthStencilState.disableDepthTest();
     return desc;
 }
@@ -223,7 +223,7 @@ b8 RendererDeferredSystem::createDeferredPresentPipeline(mut Framebuffer present
     if(!this.m_shaderSystem.hasSubsystem<DeferredSubsystem>())
         return false;
 
-    const GraphicsPipelineDesc pipelineDesc = GpuBuildPipelineDesc<GraphicsPipelineDesc>(DeferredCompositePipeline);
+    const GraphicsPipelineDesc pipelineDesc = GpuBuildPipelineDesc(DeferredCompositePipeline);
     const Expected<GraphicsPipelineHandle> presentPipelineResult = this.m_graphicsPipelineCache.acquireDeclaredGraphics<ShaderArchivePathResolver>(
         vsId,
         psId,
@@ -267,7 +267,7 @@ b8 CreateDeferredDebugLinePipelineVariant(
             psId,
             s_ShaderArchiveDefaultVariant,
             declaredKey,
-            GpuBuildPipelineDesc<GraphicsPipelineDesc>(DeferredDebugLinePipeline),
+            GpuBuildPipelineDesc(DeferredDebugLinePipeline),
             framebufferInfo,
             shaderSystem.assetManager(),
             shaderSystem.shaderPathResolver()
@@ -334,10 +334,8 @@ b8 RendererDeferredSystem::ensureDeferredDebugLineVertexBuffer(in usize required
 b8 RendererDeferredSystem::renderDeferredPresent(mut CommandList commandList, mut DeferredFrameTargets targets, in AcquiredPresentationFrame presentationFrame, in GpuDescriptorHandle outputLayerImage){
     assert(presentationFrame.valid());
     mut Framebuffer presentationFramebuffer = presentationFrame.framebuffer.deref();
-    const FramebufferInfo framebufferInfo = FramebufferInfo(presentationFramebuffer.getFramebufferInfo());
-    const u64 stateKey = CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(DeferredCompositePipeline), framebufferInfo);
     assert(presentationFramebuffer.getDescription().colorAttachments.size() == 1u);
-    assert(this.m_graphicsPipelineCache.findGraphics(GpuShaderId(DeferredCompositePipeline, "vertex"), GpuShaderId(DeferredCompositePipeline, "fragment"), s_ShaderArchiveDefaultVariant, stateKey).has_value());
+    assert(this.m_graphicsPipelineCache.findGraphics(GpuShaderId(DeferredCompositePipeline, "vertex"), GpuShaderId(DeferredCompositePipeline, "fragment"), s_ShaderArchiveDefaultVariant, CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(DeferredCompositePipeline), FramebufferInfo(presentationFramebuffer.getFramebufferInfo()))).has_value());
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeDeferredPresent, this.m_graphics.getDevice(), commandList);
 
@@ -359,11 +357,13 @@ b8 RendererDeferredSystem::renderDeferredPresent(mut CommandList commandList, mu
     GpuGraphicsCommandContext ctx(this.m_graphics, this.m_graphicsPipelineCache, commandList);
     ctx.setFramebuffer(presentationFrame.framebuffer);
     ctx.setViewport(viewportState);
-    GpuDraw(
+    const b8 drawOk = GpuDraw(
         ctx,
         DeferredCompositePipeline,
         s_FullscreenTriangleVertexCount,
         1u,
+        0u,
+        0u,
         GpuTexture2D<f32x4>(targets.bindless.slots.compositeColor),
         GpuSampler(targets.bindless.slots.sampler),
         presentationMode,
@@ -373,7 +373,7 @@ b8 RendererDeferredSystem::renderDeferredPresent(mut CommandList commandList, mu
         TryToGpuTexture2D<f32x4>(outputLayerImage)
     );
     ctx.endRenderPass();
-    return ctx.lastBindSucceeded() && !commandList.isRenderPassActive() && !ctx.hasCommandRecordingFailed();
+    return drawOk && !commandList.isRenderPassActive();
 }
 
 b8 ExecuteDeferredDebugLineRenderPass(
@@ -410,18 +410,18 @@ b8 ExecuteDeferredDebugLineRenderPass(
         ctx.clearStateKey();
     else
         ctx.setStateKey(DeferredDebugLineOverlayStateKey(fbInfo));
-    GpuDraw(ctx, DeferredDebugLinePipeline, primaryCount, 1u, viewProj, vertices, 0u);
-    if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed()){
+    if(!GpuDraw(ctx, DeferredDebugLinePipeline, primaryCount, 1u, 0u, 0u, viewProj, vertices, 0u)){
         ctx.endRenderPass();
         return false;
     }
+    b8 drawOk = true;
     if(overlayCount > 0u){
         ctx.setStateKey(DeferredDebugLineOverlayStateKey(fbInfo));
-        GpuDraw(ctx, DeferredDebugLinePipeline, overlayCount, 1u, viewProj, vertices, overlayFirstVertex);
+        drawOk = GpuDraw(ctx, DeferredDebugLinePipeline, overlayCount, 1u, 0u, 0u, viewProj, vertices, overlayFirstVertex);
     }
 
     ctx.endRenderPass();
-    return ctx.lastBindSucceeded() && !commandList.isRenderPassActive() && !ctx.hasCommandRecordingFailed();
+    return drawOk && !commandList.isRenderPassActive();
 }
 
 b8 RendererDeferredSystem::renderDeferredDebugLines(

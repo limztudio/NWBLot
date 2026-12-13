@@ -10,7 +10,7 @@
 #endif
 #endif
 
-#include "light_space_resources.adhd"
+#include "light_space_view.adhd"
 #include "impl/assets_graphics/common/math.adhd"
 #ifndef NWB_CSG_RAY_UNIFORM_CONTEXT
 #define NWB_CSG_RAY_UNIFORM_CONTEXT 0

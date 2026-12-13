@@ -192,7 +192,7 @@ Expected<GraphicsPipelineHandle> Device::createGraphicsPipeline(const GraphicsPi
         VK_DYNAMIC_STATE_STENCIL_WRITE_MASK,
         VK_DYNAMIC_STATE_STENCIL_REFERENCE,
     }};
-    const auto fixedState = VulkanDetail::GraphicsPipelineStateBuilder::BuildGraphicsPipelineFixedState(fbinfo, desc.renderState, VulkanDetail::PipelineStencilFaceMode::IncludeStencilFaces, dynamicStates, s_OperationName, scratchArena);
+    const auto fixedState = VulkanDetail::GraphicsPipelineStateBuilder::BuildGraphicsPipelineFixedState(fbinfo, desc.renderState, dynamicStates, s_OperationName, scratchArena);
     if(!fixedState)
         return MakeUnexpected(Failure{});
 

@@ -76,18 +76,6 @@ extern b8 FormatAdhdProgrammaticPipelineEntryPoint(
     mut String outEntryPoint
 );
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ExtractAdhdShaderMetadataWithDefines")]
-extern b8 ExtractAdhdShaderMetadataWithDefines(
-    in Path sourcePath,
-    in Path repoRoot,
-    in StringView virtualSourcePath,
-    in Span<ShaderMacroDefinition> defines,
-    in Span<StringView> reservedDefines,
-    in StringView meshComputeEmulationDefine,
-    mut Vector<AdhdExtractedShaderEntry> outEntries,
-    mut String outErrorMessage
-);
-
 [cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ExtractAdhdShaderMetadata")]
 extern b8 ExtractAdhdShaderMetadata(
     in Path sourcePath,
@@ -102,15 +90,18 @@ extern b8 ExtractAdhdShaderMetadata(
 [cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::CompileAdhdShaderToSlang")]
 extern b8 CompileAdhdShaderToSlang(
     in Path sourcePath,
+    in Path repoRoot,
     in StringView entryPoint,
     in Span<Path> includeDirectories,
     in Span<ShaderMacroDefinition> defines,
+    in Span<StringView> reservedDefines,
     in Span<ShaderInterfaceDispatchTable> dispatchTables,
     in Span<ShaderProgrammaticInstantiation> programmaticInstantiations,
     in b8 emitOnlyProgrammaticGpuEntrypoints,
     mut String outSlangSource,
     mut u32 outCapabilityMask,
     mut b8 outHasExternalIncludes,
+    mut Vector<Path> outGpuDependencies,
     mut String outErrorMessage
 );
 

@@ -38,90 +38,6 @@ const StringView s_PhysicsShaderDefaultVariant = "default";
 const u64 s_SoftBodyGpuCacheStaleEpochs = 256u;
 const usize s_PhysicsGpuExportRingSlots = 3u;
 
-static_assert(GpuParamsByteSize(BroadphaseEmitPairsKernel) <= 128u, "BroadphaseEmitPairsKernel push exceeds limit");
-static_assert(GpuParamsByteSize(BroadphaseFinalizeIndirectKernel) <= 128u, "BroadphaseFinalizeIndirectKernel push exceeds limit");
-static_assert(GpuParamsByteSize(BroadphaseFinalizeLargeIndirectKernel) <= 128u, "BroadphaseFinalizeLargeIndirectKernel push exceeds limit");
-static_assert(GpuParamsByteSize(BroadphaseGridClearKernel) <= 128u, "BroadphaseGridClearKernel push exceeds limit");
-static_assert(GpuParamsByteSize(BroadphaseGridEmitLargePairsPipeline) <= 128u, "BroadphaseGridEmitLargePairsPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(BroadphaseGridEmitPairsPipeline) <= 128u, "BroadphaseGridEmitPairsPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(BroadphaseGridInsertKernel) <= 128u, "BroadphaseGridInsertKernel push exceeds limit");
-static_assert(GpuParamsByteSize(BroadphaseUpdateAabbsKernel) <= 128u, "BroadphaseUpdateAabbsKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ExportRenderTransformsBodyOutPatchKernel) <= 128u, "ExportRenderTransformsBodyOutPatchKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ExportRenderTransformsBodyPosePatchKernel) <= 128u, "ExportRenderTransformsBodyPosePatchKernel push exceeds limit");
-static_assert(GpuParamsByteSize(EnvApplyExplosionKernel) <= 128u, "EnvApplyExplosionKernel push exceeds limit");
-static_assert(GpuParamsByteSize(EnvApplyFluidBuoyancyKernel) <= 128u, "EnvApplyFluidBuoyancyKernel push exceeds limit");
-static_assert(GpuParamsByteSize(EnvApplyForceFieldsKernel) <= 128u, "EnvApplyForceFieldsKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentCommitStepKernel) <= 128u, "ResidentCommitStepKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentContactBuildPipeline) <= 128u, "ResidentContactBuildPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentContactClearKernel) <= 128u, "ResidentContactClearKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentContactPrefixColorsKernel) <= 128u, "ResidentContactPrefixColorsKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentContactScatterKernel) <= 128u, "ResidentContactScatterKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentContactStoreWarmKernel) <= 128u, "ResidentContactStoreWarmKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentIntegrateSubstepKernel) <= 128u, "ResidentIntegrateSubstepKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentPatchKinematicVelocitiesKernel) <= 128u, "ResidentPatchKinematicVelocitiesKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentPropagateSleepWakePipeline) <= 128u, "ResidentPropagateSleepWakePipeline push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentSleepInitKernel) <= 128u, "ResidentSleepInitKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentSyncPosesKernel) <= 128u, "ResidentSyncPosesKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentToiApplyKernel) <= 128u, "ResidentToiApplyKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentToiBuildBodySimsKernel) <= 128u, "ResidentToiBuildBodySimsKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentToiDynApplyKernel) <= 128u, "ResidentToiDynApplyKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentToiDynClaimKernel) <= 128u, "ResidentToiDynClaimKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentToiDynClearKernel) <= 128u, "ResidentToiDynClearKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentToiDynWorkgroupPipeline) <= 128u, "ResidentToiDynWorkgroupPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentToiEmitPairsPipeline) <= 128u, "ResidentToiEmitPairsPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentToiFinalizeIndirectKernel) <= 128u, "ResidentToiFinalizeIndirectKernel push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentToiReducePipeline) <= 128u, "ResidentToiReducePipeline push exceeds limit");
-static_assert(GpuParamsByteSize(ResidentWakeBodiesKernel) <= 128u, "ResidentWakeBodiesKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftAeroDragKernel) <= 128u, "SoftAeroDragKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftBackstopKernel) <= 128u, "SoftBackstopKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftBendingColorKernel) <= 128u, "SoftBendingColorKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftCollideWorldPipeline) <= 128u, "SoftCollideWorldPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(SoftComputeStatsPipeline) <= 128u, "SoftComputeStatsPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(SoftDistanceColorKernel) <= 128u, "SoftDistanceColorKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftGoalsKernel) <= 128u, "SoftGoalsKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftPairApplyDeltaKernel) <= 128u, "SoftPairApplyDeltaKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftPairClearDeltaKernel) <= 128u, "SoftPairClearDeltaKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftPairEdgeEdgePipeline) <= 128u, "SoftPairEdgeEdgePipeline push exceeds limit");
-static_assert(GpuParamsByteSize(SoftPairParticleSolveKernel) <= 128u, "SoftPairParticleSolveKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftPairPointTriPipeline) <= 128u, "SoftPairPointTriPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(SoftPredictKernel) <= 128u, "SoftPredictKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftPressureApplyKernel) <= 128u, "SoftPressureApplyKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftPressureMergePipeline) <= 128u, "SoftPressureMergePipeline push exceeds limit");
-static_assert(GpuParamsByteSize(SoftPressureReducePipeline) <= 128u, "SoftPressureReducePipeline push exceeds limit");
-static_assert(GpuParamsByteSize(SoftSelfClearKernel) <= 128u, "SoftSelfClearKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftSelfInsertKernel) <= 128u, "SoftSelfInsertKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftSelfSolveKernel) <= 128u, "SoftSelfSolveKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftShapeMatchApplyKernel) <= 128u, "SoftShapeMatchApplyKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftShapeMatchMergePipeline) <= 128u, "SoftShapeMatchMergePipeline push exceeds limit");
-static_assert(GpuParamsByteSize(SoftShapeMatchReducePipeline) <= 128u, "SoftShapeMatchReducePipeline push exceeds limit");
-static_assert(GpuParamsByteSize(SoftTethersKernel) <= 128u, "SoftTethersKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftVelUpdateKernel) <= 128u, "SoftVelUpdateKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SoftVolumeColorKernel) <= 128u, "SoftVolumeColorKernel push exceeds limit");
-static_assert(GpuParamsByteSize(LbvhBitonicSortLocalPipeline) <= 128u, "LbvhBitonicSortLocalPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(LbvhBuildTreeKernel) <= 128u, "LbvhBuildTreeKernel push exceeds limit");
-static_assert(GpuParamsByteSize(LbvhClearBoundsKernel) <= 128u, "LbvhClearBoundsKernel push exceeds limit");
-static_assert(GpuParamsByteSize(LbvhComputeBoundsPipeline) <= 128u, "LbvhComputeBoundsPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(LbvhComputeMortonKernel) <= 128u, "LbvhComputeMortonKernel push exceeds limit");
-static_assert(GpuParamsByteSize(LbvhQueryPairsKernel) <= 128u, "LbvhQueryPairsKernel push exceeds limit");
-static_assert(GpuParamsByteSize(LbvhRadixHistogramPipeline) <= 128u, "LbvhRadixHistogramPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(LbvhRadixScanPipeline) <= 128u, "LbvhRadixScanPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(LbvhRadixScatterPipeline) <= 128u, "LbvhRadixScatterPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(LbvhRefitAabbsPipeline) <= 128u, "LbvhRefitAabbsPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(NarrowphaseBulletToiPipeline) <= 128u, "NarrowphaseBulletToiPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(NarrowphasePipeline<PhysicsNarrowphaseProfile::Primitive>) <= 128u, "NarrowphasePipeline<Primitive> push exceeds limit");
-static_assert(GpuParamsByteSize(NarrowphasePipeline<PhysicsNarrowphaseProfile::Complex>) <= 128u, "NarrowphasePipeline<Complex> push exceeds limit");
-static_assert(GpuParamsByteSize(NarrowphasePipeline<PhysicsNarrowphaseProfile::Mesh>) <= 128u, "NarrowphasePipeline<Mesh> push exceeds limit");
-static_assert(GpuParamsByteSize(NarrowphasePipeline<PhysicsNarrowphaseProfile::Terrain>) <= 128u, "NarrowphasePipeline<Terrain> push exceeds limit");
-static_assert(GpuParamsByteSize(SolverContactsPipeline<false>) <= 128u, "SolverContactsPipeline<false> push exceeds limit");
-static_assert(GpuParamsByteSize(SolverContactsPipeline<true>) <= 128u, "SolverContactsPipeline<true> push exceeds limit");
-static_assert(GpuParamsByteSize(SolverFinalizeBodiesKernel) <= 128u, "SolverFinalizeBodiesKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SolverIntegratePositionsKernel) <= 128u, "SolverIntegratePositionsKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SolverIntegrateVelocitiesKernel) <= 128u, "SolverIntegrateVelocitiesKernel push exceeds limit");
-static_assert(GpuParamsByteSize(SolverJointsPipeline) <= 128u, "SolverJointsPipeline push exceeds limit");
-static_assert(GpuParamsByteSize(SpatialQueryKernel<PhysicsSpatialQueryProfile::StandardNoMesh>) <= 128u, "SpatialQueryKernel<StandardNoMesh> push exceeds limit");
-static_assert(GpuParamsByteSize(SpatialQueryKernel<PhysicsSpatialQueryProfile::StandardMesh>) <= 128u, "SpatialQueryKernel<StandardMesh> push exceeds limit");
-static_assert(GpuParamsByteSize(SpatialQueryKernel<PhysicsSpatialQueryProfile::ShapeOp>) <= 128u, "SpatialQueryKernel<ShapeOp> push exceeds limit");
-static_assert(GpuParamsByteSize(SpatialQueryKernel<PhysicsSpatialQueryProfile::RotShapeCast>) <= 128u, "SpatialQueryKernel<RotShapeCast> push exceeds limit");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -151,14 +67,6 @@ class PhysicsGpuTypedSlot<T>{
     public in GpuBuffer<T> handle()const{
         return this.owned.handle();
     }
-
-    public GpuSpan<T> span(in u32 elementCount, in u32 offsetElements)const{
-        return GpuSpan<T>(this.owned.handle(), elementCount, offsetElements * cast<u32>(size_of<T>()));
-    }
-
-    public GpuSpan<T> span(in u32 elementCount)const{
-        return GpuSpan<T>(this.owned.handle(), elementCount, 0u);
-    }
 }
 
 class PhysicsGpuAtomicSlot<T>{
@@ -185,21 +93,13 @@ class PhysicsGpuAtomicSlot<T>{
     public in GpuRWRawBuffer rawHandle()const{
         return this.rawDescriptor.handle;
     }
-
-    public GpuSpan<T> span(in u32 elementCount, in u32 offsetElements)const{
-        return GpuSpan<T>(this.owned.handle(), elementCount, offsetElements * cast<u32>(size_of<T>()));
-    }
-
-    public GpuSpan<T> span(in u32 elementCount)const{
-        return GpuSpan<T>(this.owned.handle(), elementCount, 0u);
-    }
 }
 
-class PhysicsGpuReadOnlyRawSlot{
-    public GpuOwnedBuffer<GpuRawBuffer> owned;
+class PhysicsGpuRawSlot<HandleT>{
+    public GpuOwnedBuffer<HandleT> owned;
     public u32 byteCapacity = 0u;
 
-    public b8 hasValidSrv()const{
+    public b8 hasValidView()const{
         return this.owned.valid();
     }
 
@@ -211,41 +111,12 @@ class PhysicsGpuReadOnlyRawSlot{
         return this.owned.buffer;
     }
 
-    public in GpuRawBuffer handle()const{
-        return this.owned.handle();
-    }
-}
-
-class PhysicsGpuRWRawSlot{
-    public GpuOwnedBuffer<GpuRWRawBuffer> owned;
-    public u32 byteCapacity = 0u;
-
-    public b8 hasValidUav()const{
-        return this.owned.valid();
-    }
-
-    public b8 hasAnyStorage()const{
-        return this.owned.buffer.valid() || this.owned.descriptor.valid();
-    }
-
-    public in BufferHandle buffer()const{
-        return this.owned.buffer;
-    }
-
-    public in GpuRWRawBuffer handle()const{
+    public in HandleT handle()const{
         return this.owned.handle();
     }
 }
 
 const usize s_PhysicsEventReadbackRingSlots = 6u;
-
-Expected<Name> BuildPhysicsIndexedName(in Name baseName, in u64 index){
-    CompactString text;
-    if(!text.append(baseName.c_str()) || !text.append("#"))
-        return MakeUnexpected(Failure());
-    AppendUnsignedU64Text(text, index);
-    return ParseName(text.view());
-}
 
 Expected<Name> BuildPhysicsIndexedSuffixName(in Name baseName, in StringView suffix, in u64 index){
     CompactString text;
@@ -253,6 +124,10 @@ Expected<Name> BuildPhysicsIndexedSuffixName(in Name baseName, in StringView suf
         return MakeUnexpected(Failure());
     AppendUnsignedU64Text(text, index);
     return ParseName(text.view());
+}
+
+Expected<Name> BuildPhysicsIndexedName(in Name baseName, in u64 index){
+    return BuildPhysicsIndexedSuffixName(baseName, "#", index);
 }
 
 class PhysicsGpuReadbackSlotState{
@@ -302,6 +177,18 @@ class PhysicsGpuReadbackSlotState{
                 return Optional<u32>(cast<u32>(i));
         }
         return Optional<u32>();
+    }
+
+    public usize findOldestSlot()const{
+        usize bestIdx = 0u;
+        u64 bestSeq = this.sequences[0u];
+        for(usize i = 1u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if(this.sequences[i] < bestSeq){
+                bestIdx = i;
+                bestSeq = this.sequences[i];
+            }
+        }
+        return bestIdx;
     }
 
     public Optional<usize> findOldestSeqSlot(in Array<b8, s_PhysicsEventReadbackRingSlots> eligibleMask, in b8 skipSuperseded)const{
@@ -470,10 +357,7 @@ class PhysicsGpuEventReadbackRing{
             return Optional<u32>(cast<u32>(oldestReady.value()));
         }
 
-        Array<b8, s_PhysicsEventReadbackRingSlots> allMask;
-        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
-            allMask[i] = true;
-        const usize oldestPendingIdx = this.m_slots.findOldestSeqSlot(allMask, false).value();
+        const usize oldestPendingIdx = this.m_slots.findOldestSlot();
         if(this.m_counters[oldestPendingIdx].token().valid() && !device.waitForSubmissionToken(this.m_counters[oldestPendingIdx].token()))
             return Optional<u32>();
         if(this.m_events[oldestPendingIdx].token().valid() && !device.waitForSubmissionToken(this.m_events[oldestPendingIdx].token()))
@@ -491,13 +375,17 @@ class PhysicsGpuEventReadbackRing{
         return this.m_slots.countFree(pendingMask, readyMask);
     }
 
+    private void clearSlotData(in usize idx){
+        this.m_counters[idx].cancel();
+        this.m_events[idx].cancel();
+        this.m_maxEvents[idx] = 0u;
+    }
+
     public void discardSlot(in u32 slotIdx){
         const usize idx = cast<usize>(slotIdx);
         if(idx >= s_PhysicsEventReadbackRingSlots)
             return;
-        this.m_counters[idx].cancel();
-        this.m_events[idx].cancel();
-        this.m_maxEvents[idx] = 0u;
+        this.clearSlotData(idx);
         this.m_slots.clearDiscarded(slotIdx);
     }
 
@@ -726,19 +614,20 @@ class PhysicsGpuBodyOutReadbackRing{
             outMask[i] = this.m_handles[i].pending() && this.m_handles[i].isReady(device);
     }
 
-    private void cancelAndClearSlot(in usize idx){
+    private void clearSlotData(in usize idx){
         this.m_handles[idx].cancel();
         this.m_counts[idx] = 0u;
         this.m_slotToBodyIds[idx].clear();
+    }
+
+    private void cancelAndClearSlot(in usize idx){
+        this.clearSlotData(idx);
         this.m_slots.clearSlot(idx);
     }
 
     public void resetTracking(){
-        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
-            this.m_handles[i].cancel();
-            this.m_counts[i] = 0u;
-            this.m_slotToBodyIds[i].clear();
-        }
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
+            this.clearSlotData(i);
         this.m_slots.resetAll();
     }
 
@@ -791,10 +680,7 @@ class PhysicsGpuBodyOutReadbackRing{
             return Optional<u32>(cast<u32>(oldestReady.value()));
         }
 
-        Array<b8, s_PhysicsEventReadbackRingSlots> allMask;
-        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
-            allMask[i] = true;
-        const usize oldestPendingIdx = this.m_slots.findOldestSeqSlot(allMask, false).value();
+        const usize oldestPendingIdx = this.m_slots.findOldestSlot();
         if(this.m_handles[oldestPendingIdx].token().valid() && !device.waitForSubmissionToken(this.m_handles[oldestPendingIdx].token()))
             return Optional<u32>();
         this.cancelAndClearSlot(oldestPendingIdx);
@@ -814,9 +700,7 @@ class PhysicsGpuBodyOutReadbackRing{
         const usize idx = cast<usize>(slotIdx);
         if(idx >= s_PhysicsEventReadbackRingSlots)
             return;
-        this.m_handles[idx].cancel();
-        this.m_counts[idx] = 0u;
-        this.m_slotToBodyIds[idx].clear();
+        this.clearSlotData(idx);
         this.m_slots.clearDiscarded(slotIdx);
     }
 
@@ -931,14 +815,7 @@ class PhysicsGpuColorSlice{
 }
 
 class PhysicsCollisionBufferGroup{
-    public BufferHandle bodyPoseBuffer;
-    public BufferHandle shapeBuffer;
-    public BufferHandle counterBuffer;
     public BufferHandle indirectArgsBuffer;
-    public BufferHandle geomArenaBuffer;
-    public BufferHandle meshNodeBuffer;
-    public BufferHandle meshTriBuffer;
-    public BufferHandle nonCollideHashBuffer;
 
     public GpuBuffer<GpuPhysicsBodyPose> bodyPoses;
     public GpuBuffer<GpuPhysicsShapeProxy> shapes;
@@ -1002,7 +879,7 @@ b8 IsGpuBulletToiSupportedShape(in Shape shape, in Vector<HullShape> hullShapes)
     return IsGpuBakeableShape(shape, hullShapes);
 }
 
-void RecordLbvhBuildCommands(
+b8 RecordLbvhBuildCommands(
     mut GpuKernelCommandContext ctx,
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbsBuf,
     in GpuBuffer<u32> mortonBuf,
@@ -1021,27 +898,24 @@ void RecordLbvhBuildCommands(
     if(useRadix)
         mortonItemCount = shapeCount;
 
-    GpuBuffer<u32> mortonMut = mortonBuf;
-    GpuBuffer<u32> mortonTempMut = mortonTempBuf;
-    GpuBuffer<u32> radixHistMut = radixHistBuf;
-    GpuBuffer<GpuPhysicsLbvhNode> lbvhNodesMut = lbvhNodesBuf;
-    GpuBuffer<u32> lbvhMetaMut = lbvhMetaBuf;
 
     if(useGpuBounds){
-        GpuDispatch(ctx, LbvhClearBoundsKernel, 1u, lbvhMetaMut);
-        GpuDispatchGroups(ctx, LbvhComputeBoundsPipeline, ComputeDispatchGroups(shapeCount), 1u, 1u, shapeAabbsBuf, lbvhMetaMut, shapeCount);
+        if(!GpuDispatch(ctx, LbvhClearBoundsKernel, 1u, lbvhMetaBuf))
+            return false;
+        if(!GpuDispatchGroups(ctx, LbvhComputeBoundsPipeline, ComputeDispatchGroups(shapeCount), 1u, 1u, shapeAabbsBuf, lbvhMetaBuf, shapeCount))
+            return false;
     }
 
     u32 useGpuBoundsFlag = 0u;
     if(useGpuBounds)
         useGpuBoundsFlag = 1u;
-    GpuDispatch(
+    if(!GpuDispatch(
         ctx,
         LbvhComputeMortonKernel,
         mortonItemCount,
         shapeAabbsBuf,
-        lbvhMetaMut,
-        mortonMut,
+        lbvhMetaBuf,
+        mortonBuf,
         shapeCount,
         useGpuBoundsFlag,
         sceneMin.x,
@@ -1050,40 +924,48 @@ void RecordLbvhBuildCommands(
         invExtent.x,
         invExtent.y,
         invExtent.z
-    );
+    ))
+        return false;
 
     if(shapeCount >= 2u){
         if(!useRadix){
-            GpuDispatchGroups(ctx, LbvhBitonicSortLocalPipeline, 1u, 1u, 1u, mortonMut, paddedCount);
+            if(!GpuDispatchGroups(ctx, LbvhBitonicSortLocalPipeline, 1u, 1u, 1u, mortonBuf, paddedCount))
+                return false;
         }
         else{
             const u32 numBlocks = (shapeCount + s_GpuLbvhRadixBlockSize - 1u) / s_GpuLbvhRadixBlockSize;
             for(u32 pass = 0u; pass < 4u; ++pass){
                 const u32 shift = pass * 8u;
-                GpuBuffer<u32> curSrc = mortonMut;
-                GpuBuffer<u32> curDst = mortonTempMut;
+                GpuBuffer<u32> curSrc = mortonBuf;
+                GpuBuffer<u32> curDst = mortonTempBuf;
                 if((pass & 1u) != 0u){
-                    curSrc = mortonTempMut;
-                    curDst = mortonMut;
+                    curSrc = mortonTempBuf;
+                    curDst = mortonBuf;
                 }
 
-                GpuDispatchGroups(ctx, LbvhRadixHistogramPipeline, numBlocks, 1u, 1u, curSrc, radixHistMut, shapeCount, shift, numBlocks);
+                if(!GpuDispatchGroups(ctx, LbvhRadixHistogramPipeline, numBlocks, 1u, 1u, curSrc, radixHistBuf, shapeCount, shift, numBlocks))
+                    return false;
 
                 if(numBlocks <= 16u){
-                    GpuDispatchGroups(ctx, LbvhRadixScanPipeline, 1u, 1u, 1u, radixHistMut, numBlocks, 0u);
+                    if(!GpuDispatchGroups(ctx, LbvhRadixScanPipeline, 1u, 1u, 1u, radixHistBuf, numBlocks, 0u))
+                        return false;
                 }
                 else{
-                    GpuDispatchGroups(ctx, LbvhRadixScanPipeline, 256u, 1u, 1u, radixHistMut, numBlocks, 1u);
-                    GpuDispatchGroups(ctx, LbvhRadixScanPipeline, 1u, 1u, 1u, radixHistMut, numBlocks, 2u);
+                    if(!GpuDispatchGroups(ctx, LbvhRadixScanPipeline, 256u, 1u, 1u, radixHistBuf, numBlocks, 1u))
+                        return false;
+                    if(!GpuDispatchGroups(ctx, LbvhRadixScanPipeline, 1u, 1u, 1u, radixHistBuf, numBlocks, 2u))
+                        return false;
                 }
 
-                GpuDispatchGroups(ctx, LbvhRadixScatterPipeline, numBlocks, 1u, 1u, curSrc, curDst, radixHistMut, shapeCount, shift, numBlocks);
+                if(!GpuDispatchGroups(ctx, LbvhRadixScatterPipeline, numBlocks, 1u, 1u, curSrc, curDst, radixHistBuf, shapeCount, shift, numBlocks))
+                    return false;
             }
         }
     }
 
-    GpuDispatch(ctx, LbvhBuildTreeKernel, shapeCount, shapeAabbsBuf, mortonMut, lbvhNodesMut, lbvhMetaMut, shapeCount);
-    GpuDispatchGroups(ctx, LbvhRefitAabbsPipeline, ComputeDispatchGroups(shapeCount), 1u, 1u, lbvhNodesMut, lbvhMetaMut, shapeCount);
+    if(!GpuDispatch(ctx, LbvhBuildTreeKernel, shapeCount, shapeAabbsBuf, mortonBuf, lbvhNodesBuf, lbvhMetaBuf, shapeCount))
+        return false;
+    return GpuDispatchGroups(ctx, LbvhRefitAabbsPipeline, ComputeDispatchGroups(shapeCount), 1u, 1u, lbvhNodesBuf, lbvhMetaBuf, shapeCount);
 }
 
 b8 CollectGpuBulletToiCandidatePairs(
@@ -1289,26 +1171,11 @@ void BuildNonCollideBodyPairHashTable(
     outHashMask = (cast<u32>(outHashTable.size()) / 2u) - 1u;
 }
 
-u64 HashGpuU32x4Mix(in u64 hIn, in u32 x, in u32 y, in u32 z, in u32 w){
-    const u64 a = (cast<u64>(x) << 32u) | cast<u64>(y);
-    const u64 b = (cast<u64>(z) << 32u) | cast<u64>(w);
-    const u64 h1 = (hIn ^ a) * s_Fnv64Prime;
-    return (h1 ^ b) * s_Fnv64Prime;
-}
-
-u64 HashGpuF32x4Mix(in u64 hIn, in VectorSingle v){
-    return HashGpuU32x4Mix(hIn, bit_cast<u32>(v.x), bit_cast<u32>(v.y), bit_cast<u32>(v.z), bit_cast<u32>(v.w));
-}
-
-u64 HashGpuF32x3U32Mix(in u64 hIn, in f32x3u v, in u32 w){
-    return HashGpuU32x4Mix(hIn, bit_cast<u32>(v.x), bit_cast<u32>(v.y), bit_cast<u32>(v.z), w);
-}
-
 u64 HashGpuF32x4Span(in Span<f32x4> data){
     u64 h = s_Fnv64OffsetBasis;
     h = (h ^ cast<u64>(data.size())) * s_Fnv64Prime;
     for(usize i = 0u; i < data.size(); ++i)
-        h = HashGpuF32x4Mix(h, VectorSingle(data[i]));
+        h = PhysicsHashMixVec4(h, VectorSingle(data[i]));
     return h;
 }
 
@@ -1317,8 +1184,8 @@ u64 HashGpuGerstnerWaves(in Span<GpuPhysicsFluidGerstnerWave> waves){
     h = (h ^ cast<u64>(waves.size())) * s_Fnv64Prime;
     for(usize i = 0u; i < waves.size(); ++i){
         in GpuPhysicsFluidGerstnerWave w = waves[i];
-        h = HashGpuF32x4Mix(h, VectorSingle(w.directionAndSteepness));
-        h = HashGpuF32x4Mix(h, VectorSingle(w.ampWavelenSpeedPhase));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.directionAndSteepness));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.ampWavelenSpeedPhase));
     }
     return h;
 }
@@ -1340,12 +1207,6 @@ void AppendGpuBytesF32(mut Vector<u8> dst, in f32 v){
     AppendGpuBytesU32(dst, bit_cast<u32>(v));
 }
 
-void AppendGpuBytesF32x3u(mut Vector<u8> dst, in f32x3u v){
-    AppendGpuBytesF32(dst, v.x);
-    AppendGpuBytesF32(dst, v.y);
-    AppendGpuBytesF32(dst, v.z);
-}
-
 void AppendGpuBytesF32x4(mut Vector<u8> dst, in VectorSingle v){
     AppendGpuBytesF32(dst, v.x);
     AppendGpuBytesF32(dst, v.y);
@@ -1359,92 +1220,20 @@ void AppendGpuBytesPad16(mut Vector<u8> dst){
         dst.resize(dst.size() + (16u - rem), 0u);
 }
 
-void AppendGpuHeightfieldHeaderBytes(mut Vector<u8> dst, in GpuPhysicsHeightfieldHeader hdr){
-    AppendGpuBytesF32x3u(dst, hdr.origin);
-    AppendGpuBytesF32(dst, hdr.maxY);
-    AppendGpuBytesF32x3u(dst, hdr.scale);
-    AppendGpuBytesF32(dst, hdr.minY);
-    AppendGpuBytesU32(dst, hdr.cols);
-    AppendGpuBytesU32(dst, hdr.rows);
-    AppendGpuBytesU32(dst, hdr.flags);
-    AppendGpuBytesF32(dst, hdr.thickness);
-}
-
-void AppendGpuSdfHeaderBytes(mut Vector<u8> dst, in GpuPhysicsSdfHeader hdr){
-    AppendGpuBytesF32x3u(dst, hdr.boundsMin);
-    AppendGpuBytesU32(dst, hdr.dimX);
-    AppendGpuBytesF32x3u(dst, hdr.boundsMax);
-    AppendGpuBytesU32(dst, hdr.dimY);
-    AppendGpuBytesF32x3u(dst, hdr.invCellSize);
-    AppendGpuBytesU32(dst, hdr.dimZFlags);
-    AppendGpuBytesF32x3u(dst, hdr.cellSize);
-    AppendGpuBytesF32(dst, hdr.margin);
-}
-
-void AppendGpuJointRevoluteAuxBytes(mut Vector<u8> dst, in GpuPhysicsJointRevoluteAux aux){
-    AppendGpuBytesF32(dst, aux.baseAngle);
-    AppendGpuBytesF32(dst, aux.rawAngle);
-    AppendGpuBytesF32(dst, aux.hasContinuousAngle);
-    AppendGpuBytesF32(dst, aux.continuousAngle);
-}
-
-void AppendGpuJointGearAuxBytes(mut Vector<u8> dst, in GpuPhysicsJointGearAux aux){
-    AppendGpuBytesF32(dst, aux.phaseError0);
-    AppendGpuBytesF32(dst, aux.currentError);
-    AppendGpuBytesU32(dst, aux.pad0);
-    AppendGpuBytesU32(dst, aux.pad1);
-}
-
-void AppendGpuJointSphericalAuxBytes(mut Vector<u8> dst, in GpuPhysicsJointSphericalAux aux){
-    AppendGpuBytesF32x4(dst, VectorSingle(aux.targetOrientation));
-    AppendGpuBytesF32x4(dst, VectorSingle(aux.slerpSoftnessMaxTorque));
-    AppendGpuBytesF32x3u(dst, aux.slerpImpulse);
-    AppendGpuBytesF32(dst, aux.slerpActiveFlag);
-}
-
-void AppendGpuJointSixDofHeaderBytes(mut Vector<u8> dst, in GpuPhysicsJointSixDofHeader hdr){
-    AppendGpuBytesU32(dst, hdr.swingLimitMode);
-    AppendGpuBytesF32(dst, hdr.swingLimitY);
-    AppendGpuBytesF32(dst, hdr.swingLimitZ);
-    AppendGpuBytesF32(dst, hdr.swingImpulse);
-    AppendGpuJointSphericalAuxBytes(dst, hdr.slerp);
-}
-
-void AppendGpuJointSixDofAxisBytes(mut Vector<u8> dst, in GpuPhysicsJointSixDofAxis ax){
-    AppendGpuBytesU32(dst, ax.bits);
-    AppendGpuBytesF32(dst, ax.lowerLimit);
-    AppendGpuBytesF32(dst, ax.upperLimit);
-    AppendGpuBytesF32(dst, ax.motorTargetVelocity);
-    AppendGpuBytesF32x3u(dst, ax.springSoftness);
-    AppendGpuBytesF32(dst, ax.motorTargetPosition);
-    AppendGpuBytesF32(dst, ax.maxMotorForce);
-    AppendGpuBytesF32(dst, ax.springHertz);
-    AppendGpuBytesF32(dst, ax.pad0);
-    AppendGpuBytesF32(dst, ax.pad1);
-    AppendGpuBytesF32x4(dst, VectorSingle(ax.impulses));
-}
-
-void AppendGpuJointPathHeaderBytes(mut Vector<u8> dst, in GpuPhysicsJointPathHeader hdr){
-    AppendGpuBytesU32(dst, hdr.numPoints);
-    AppendGpuBytesU32(dst, hdr.numSegs);
-    AppendGpuBytesF32(dst, hdr.totalLen);
-    AppendGpuBytesU32(dst, hdr.flags);
-}
-
 u64 HashGpuForceFields(in Span<GpuPhysicsForceField> fields){
     u64 h = s_Fnv64OffsetBasis;
     h = (h ^ cast<u64>(fields.size())) * s_Fnv64Prime;
     for(usize i = 0u; i < fields.size(); ++i){
         in GpuPhysicsForceField f = fields[i];
-        h = HashGpuF32x4Mix(h, VectorSingle(f.originOrDirStrength));
-        h = HashGpuF32x4Mix(h, VectorSingle(f.axisRadius));
-        h = HashGpuF32x4Mix(h, VectorSingle(f.minDistFalloffTurb));
-        h = HashGpuF32x3U32Mix(h, f.boundsMin, f.packedMeta);
-        h = HashGpuF32x4Mix(h, VectorSingle(f.boundsMaxSuction));
-        h = HashGpuF32x4Mix(h, VectorSingle(f.shapeCenterOrCapA));
-        h = HashGpuF32x4Mix(h, VectorSingle(f.shapeRotOrCapB));
-        h = HashGpuF32x3U32Mix(h, f.shapeHalfExtents, f.vecGridOffset);
-        h = HashGpuU32x4Mix(h, f.filterCategoryBits, f.filterMaskBits, bit_cast<u32>(f.filterGroupIndex), f.vecGridDims);
+        h = PhysicsHashMixVec4(h, VectorSingle(f.originOrDirStrength));
+        h = PhysicsHashMixVec4(h, VectorSingle(f.axisRadius));
+        h = PhysicsHashMixVec4(h, VectorSingle(f.minDistFalloffTurb));
+        h = PhysicsHashMixF32x3U32(h, f.boundsMin, f.packedMeta);
+        h = PhysicsHashMixVec4(h, VectorSingle(f.boundsMaxSuction));
+        h = PhysicsHashMixVec4(h, VectorSingle(f.shapeCenterOrCapA));
+        h = PhysicsHashMixVec4(h, VectorSingle(f.shapeRotOrCapB));
+        h = PhysicsHashMixF32x3U32(h, f.shapeHalfExtents, f.vecGridOffset);
+        h = PhysicsHashMixU32x4(h, f.filterCategoryBits, f.filterMaskBits, bit_cast<u32>(f.filterGroupIndex), f.vecGridDims);
     }
     return h;
 }
@@ -1454,21 +1243,21 @@ u64 HashGpuFluidVolumes(in Span<GpuPhysicsFluidVolume> fluids){
     h = (h ^ cast<u64>(fluids.size())) * s_Fnv64Prime;
     for(usize i = 0u; i < fluids.size(); ++i){
         in GpuPhysicsFluidVolume fl = fluids[i];
-        h = HashGpuF32x4Mix(h, VectorSingle(fl.surfaceNormalOffset));
-        h = HashGpuF32x3U32Mix(h, fl.boundsMin, fl.shapeType);
-        h = HashGpuF32x4Mix(h, VectorSingle(fl.boundsMaxDensity));
-        h = HashGpuF32x4Mix(h, VectorSingle(fl.flowVelLinDrag));
-        h = HashGpuF32x4Mix(h, VectorSingle(fl.dragLiftWaveAmpFreq));
-        h = HashGpuU32x4Mix(h, bit_cast<u32>(fl.waveSpeed), bit_cast<u32>(fl.angularDrag), bit_cast<u32>(fl.addedMassCoeff), fl.enabledFlag);
-        h = HashGpuF32x4Mix(h, VectorSingle(fl.obbCenterSplash));
-        h = HashGpuF32x4Mix(h, VectorSingle(fl.obbRotation));
-        h = HashGpuF32x3U32Mix(h, fl.obbHalfExtents, fl.gerstnerPack);
-        h = HashGpuU32x4Mix(h, fl.filterCategoryBits, fl.filterMaskBits, bit_cast<u32>(fl.filterGroupIndex), fl.fluidIndex);
+        h = PhysicsHashMixVec4(h, VectorSingle(fl.surfaceNormalOffset));
+        h = PhysicsHashMixF32x3U32(h, fl.boundsMin, fl.shapeType);
+        h = PhysicsHashMixVec4(h, VectorSingle(fl.boundsMaxDensity));
+        h = PhysicsHashMixVec4(h, VectorSingle(fl.flowVelLinDrag));
+        h = PhysicsHashMixVec4(h, VectorSingle(fl.dragLiftWaveAmpFreq));
+        h = PhysicsHashMixU32x4(h, bit_cast<u32>(fl.waveSpeed), bit_cast<u32>(fl.angularDrag), bit_cast<u32>(fl.addedMassCoeff), fl.enabledFlag);
+        h = PhysicsHashMixVec4(h, VectorSingle(fl.obbCenterSplash));
+        h = PhysicsHashMixVec4(h, VectorSingle(fl.obbRotation));
+        h = PhysicsHashMixF32x3U32(h, fl.obbHalfExtents, fl.gerstnerPack);
+        h = PhysicsHashMixU32x4(h, fl.filterCategoryBits, fl.filterMaskBits, bit_cast<u32>(fl.filterGroupIndex), fl.fluidIndex);
     }
     return h;
 }
 
-void DispatchBroadphaseUpdateAabbsKernel(
+b8 DispatchBroadphaseUpdateAabbsKernel(
     mut GpuKernelCommandContext ctx,
     in GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
     in GpuBuffer<GpuPhysicsShapeProxy> shapeBuf,
@@ -1477,11 +1266,11 @@ void DispatchBroadphaseUpdateAabbsKernel(
     in u32 offset
 ){
     const GpuSpan<GpuPhysicsShapeProxy> shapeProxies(shapeBuf, count, offset * cast<u32>(size_of<GpuPhysicsShapeProxy>()));
-    GpuSpan<GpuPhysicsShapeAabb> shapeAabbs(shapeAabbBuf, count, offset * cast<u32>(size_of<GpuPhysicsShapeAabb>()));
-    GpuDispatch(ctx, BroadphaseUpdateAabbsKernel, count, bodyPoses, shapeProxies, shapeAabbs);
+    const GpuSpan<GpuPhysicsShapeAabb> shapeAabbs(shapeAabbBuf, count, offset * cast<u32>(size_of<GpuPhysicsShapeAabb>()));
+    return GpuDispatch(ctx, BroadphaseUpdateAabbsKernel, count, bodyPoses, shapeProxies, shapeAabbs);
 }
 
-void DispatchSolverIntegrateVelocitiesKernel(
+b8 DispatchSolverIntegrateVelocitiesKernel(
     mut GpuKernelCommandContext ctx,
     in GpuBuffer<GpuPhysicsBodySim> bodySimBuf,
     in GpuBuffer<GpuPhysicsBodyState> bodyStateBuf,
@@ -1492,8 +1281,8 @@ void DispatchSolverIntegrateVelocitiesKernel(
     in VectorSingle gravity
 ){
     const GpuSpan<GpuPhysicsBodySim> sims(bodySimBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodySim>()));
-    GpuSpan<GpuPhysicsBodyState> states(bodyStateBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodyState>()));
-    GpuDispatch(
+    const GpuSpan<GpuPhysicsBodyState> states(bodyStateBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodyState>()));
+    return GpuDispatch(
         ctx,
         SolverIntegrateVelocitiesKernel,
         count,
@@ -1507,7 +1296,7 @@ void DispatchSolverIntegrateVelocitiesKernel(
     );
 }
 
-void DispatchSolverIntegratePositionsKernel(
+b8 DispatchSolverIntegratePositionsKernel(
     mut GpuKernelCommandContext ctx,
     in GpuBuffer<GpuPhysicsBodySim> bodySimBuf,
     in GpuBuffer<GpuPhysicsBodyState> bodyStateBuf,
@@ -1516,11 +1305,11 @@ void DispatchSolverIntegratePositionsKernel(
     in f32 deltaTime
 ){
     const GpuSpan<GpuPhysicsBodySim> sims(bodySimBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodySim>()));
-    GpuSpan<GpuPhysicsBodyState> states(bodyStateBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodyState>()));
-    GpuDispatch(ctx, SolverIntegratePositionsKernel, count, sims, states, deltaTime);
+    const GpuSpan<GpuPhysicsBodyState> states(bodyStateBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodyState>()));
+    return GpuDispatch(ctx, SolverIntegratePositionsKernel, count, sims, states, deltaTime);
 }
 
-void DispatchSolverFinalizeBodiesKernel(
+b8 DispatchSolverFinalizeBodiesKernel(
     mut GpuKernelCommandContext ctx,
     in GpuBuffer<GpuPhysicsBodySim> bodySimBuf,
     in GpuBuffer<GpuPhysicsBodyState> bodyStateBuf,
@@ -1534,8 +1323,8 @@ void DispatchSolverFinalizeBodiesKernel(
 ){
     const GpuSpan<GpuPhysicsBodySim> sims(bodySimBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodySim>()));
     const GpuSpan<GpuPhysicsBodyState> states(bodyStateBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodyState>()));
-    GpuSpan<GpuPhysicsBodyOut> outs(bodyOutBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodyOut>()));
-    GpuDispatch(
+    const GpuSpan<GpuPhysicsBodyOut> outs(bodyOutBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodyOut>()));
+    return GpuDispatch(
         ctx,
         SolverFinalizeBodiesKernel,
         count,
@@ -1572,21 +1361,15 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
 ){
     const b8 useSpatialHash = !useLbvh && (shapeCount > 64u);
 
-    if(!skipBroadphaseBuild && updateAabbCount > 0u)
-        DispatchBroadphaseUpdateAabbsKernel(ctx, buffers.bodyPoses, buffers.shapes, buffers.shapeAabbs, updateAabbCount, updateAabbOffset);
+    if(!skipBroadphaseBuild && updateAabbCount > 0u){
+        if(!DispatchBroadphaseUpdateAabbsKernel(ctx, buffers.bodyPoses, buffers.shapes, buffers.shapeAabbs, updateAabbCount, updateAabbOffset))
+            return false;
+    }
 
-    GpuBuffer<GpuPhysicsShapeAabb> shapeAabbsMut = buffers.shapeAabbs;
-    GpuBuffer<GpuPhysicsBroadphasePair> pairsMut = buffers.pairs;
-    GpuBuffer<GpuPhysicsBroadphasePair> surfacePairsMut = buffers.surfacePairs;
-    GpuRWRawBuffer countersRawMut = buffers.countersRaw;
-    GpuBuffer<u32> gridMut = buffers.grid;
-    GpuBuffer<u32> largeListMut = buffers.largeList;
-    GpuBuffer<u32> indirectArgsMut = buffers.indirectArgs;
-    GpuBuffer<GpuPhysicsNarrowphaseManifold> manifoldsMut = buffers.manifolds;
 
     if(useLbvh){
         if(!skipBroadphaseBuild){
-            RecordLbvhBuildCommands(
+            if(!RecordLbvhBuildCommands(
                 ctx,
                 buffers.shapeAabbs,
                 buffers.lbvhMorton,
@@ -1599,11 +1382,12 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
                 lbvhSceneMin,
                 lbvhInvExtent,
                 useGpuLbvhBounds
-            );
+            ))
+                return false;
         }
 
         if(awakeShapeCount > 0u){
-            GpuDispatch(
+            if(!GpuDispatch(
                 ctx,
                 LbvhQueryPairsKernel,
                 awakeShapeCount,
@@ -1611,24 +1395,27 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
                 buffers.shapes,
                 buffers.lbvhNodes,
                 buffers.nonCollideHash,
-                pairsMut,
-                surfacePairsMut,
-                countersRawMut,
+                buffers.pairs,
+                buffers.surfacePairs,
+                buffers.countersRaw,
                 awakeShapeOffset,
                 shapeCount,
                 buffers.nonCollideHashMask,
                 maxPairs
-            );
+            ))
+                return false;
         }
     }
     else if(useSpatialHash){
         if(!skipBroadphaseBuild){
-            GpuDispatch(ctx, BroadphaseGridClearKernel, gridTableSize, gridMut, largeListMut);
-            GpuDispatch(ctx, BroadphaseGridInsertKernel, shapeCount, shapeAabbsMut, gridMut, largeListMut, shapeCount, awakeShapeOffset, gridTableSize, invCellSize);
+            if(!GpuDispatch(ctx, BroadphaseGridClearKernel, gridTableSize, buffers.grid, buffers.largeList))
+                return false;
+            if(!GpuDispatch(ctx, BroadphaseGridInsertKernel, shapeCount, buffers.shapeAabbs, buffers.grid, buffers.largeList, shapeCount, awakeShapeOffset, gridTableSize, invCellSize))
+                return false;
         }
 
         if(awakeShapeCount > 0u){
-            GpuDispatchGroups(
+            if(!GpuDispatchGroups(
                 ctx,
                 BroadphaseGridEmitPairsPipeline,
                 ComputeDispatchGroups(awakeShapeCount),
@@ -1636,12 +1423,12 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
                 1u,
                 buffers.shapeAabbs,
                 buffers.shapes,
-                gridMut,
-                largeListMut,
+                buffers.grid,
+                buffers.largeList,
                 buffers.nonCollideHash,
-                pairsMut,
-                surfacePairsMut,
-                countersRawMut,
+                buffers.pairs,
+                buffers.surfacePairs,
+                buffers.countersRaw,
                 awakeShapeCount,
                 awakeShapeOffset,
                 shapeCount,
@@ -1649,49 +1436,54 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
                 invCellSize,
                 buffers.nonCollideHashMask,
                 maxPairs
-            );
-            GpuDispatch(ctx, BroadphaseFinalizeLargeIndirectKernel, 1u, largeListMut, indirectArgsMut, shapeCount, awakeShapeCount);
-            GpuDispatchIndirect(
+            ))
+                return false;
+            if(!GpuDispatch(ctx, BroadphaseFinalizeLargeIndirectKernel, 1u, buffers.largeList, buffers.indirectArgs, shapeCount, awakeShapeCount))
+                return false;
+            if(!GpuDispatchIndirect(
                 ctx,
                 BroadphaseGridEmitLargePairsPipeline,
                 buffers.indirectArgsBuffer,
                 GpuIndirectSlotByteOffset(s_GpuBpIndirectLargeGridSlot),
                 buffers.shapeAabbs,
                 buffers.shapes,
-                largeListMut,
+                buffers.largeList,
                 buffers.nonCollideHash,
-                pairsMut,
-                surfacePairsMut,
-                countersRawMut,
+                buffers.pairs,
+                buffers.surfacePairs,
+                buffers.countersRaw,
                 awakeShapeCount,
                 awakeShapeOffset,
                 shapeCount,
                 buffers.nonCollideHashMask,
                 maxPairs
-            );
+            ))
+                return false;
         }
     }
     else if(awakeShapeCount > 0u){
-        GpuDispatch(
+        if(!GpuDispatch(
             ctx,
             BroadphaseEmitPairsKernel,
             awakeShapeCount,
             buffers.shapeAabbs,
             buffers.shapes,
             buffers.nonCollideHash,
-            pairsMut,
-            surfacePairsMut,
-            countersRawMut,
+            buffers.pairs,
+            buffers.surfacePairs,
+            buffers.countersRaw,
             awakeShapeOffset,
             shapeCount,
             buffers.nonCollideHashMask,
             maxPairs
-        );
+        ))
+            return false;
     }
 
-    GpuDispatch(ctx, BroadphaseFinalizeIndirectKernel, 1u, countersRawMut, indirectArgsMut, maxPairs);
+    if(!GpuDispatch(ctx, BroadphaseFinalizeIndirectKernel, 1u, buffers.countersRaw, buffers.indirectArgs, maxPairs))
+        return false;
 
-    GpuDispatchIndirect(
+    b8 lastOk = GpuDispatchIndirect(
         ctx,
         NarrowphasePipeline<PhysicsNarrowphaseProfile::Primitive>,
         buffers.indirectArgsBuffer,
@@ -1702,14 +1494,16 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
         buffers.meshNodes,
         buffers.shapes,
         buffers.meshTris,
-        pairsMut,
+        buffers.pairs,
         buffers.geomArena,
-        manifoldsMut,
-        countersRawMut
+        buffers.manifolds,
+        buffers.countersRaw
     );
+    if(!lastOk)
+        return false;
 
     if(hasComplexShapes){
-        GpuDispatchIndirect(
+        if(!GpuDispatchIndirect(
             ctx,
             NarrowphasePipeline<PhysicsNarrowphaseProfile::Complex>,
             buffers.indirectArgsBuffer,
@@ -1720,13 +1514,14 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
             buffers.meshNodes,
             buffers.shapes,
             buffers.meshTris,
-            pairsMut,
+            buffers.pairs,
             buffers.geomArena,
-            manifoldsMut,
-            countersRawMut
-        );
+            buffers.manifolds,
+            buffers.countersRaw
+        ))
+            return false;
 
-        GpuDispatchIndirect(
+        if(!GpuDispatchIndirect(
             ctx,
             NarrowphasePipeline<PhysicsNarrowphaseProfile::Mesh>,
             buffers.indirectArgsBuffer,
@@ -1737,12 +1532,13 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
             buffers.meshNodes,
             buffers.shapes,
             buffers.meshTris,
-            surfacePairsMut,
+            buffers.surfacePairs,
             buffers.geomArena,
-            manifoldsMut,
-            countersRawMut
-        );
-        GpuDispatchIndirect(
+            buffers.manifolds,
+            buffers.countersRaw
+        ))
+            return false;
+        lastOk = GpuDispatchIndirect(
             ctx,
             NarrowphasePipeline<PhysicsNarrowphaseProfile::Terrain>,
             buffers.indirectArgsBuffer,
@@ -1753,14 +1549,14 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
             buffers.meshNodes,
             buffers.shapes,
             buffers.meshTris,
-            surfacePairsMut,
+            buffers.surfacePairs,
             buffers.geomArena,
-            manifoldsMut,
-            countersRawMut
+            buffers.manifolds,
+            buffers.countersRaw
         );
     }
 
-    return ctx.lastBindSucceeded();
+    return lastOk;
 }
 
 class PhysicsBulletToiComputeParams{
@@ -1772,8 +1568,7 @@ b8 RecordGpuBulletToiCompute(mut GpuKernelCommandContext ctx, in PhysicsBulletTo
     if(params.pairCount == 0u)
         return false;
 
-    GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifoldsMut = params.buffers.toiManifolds;
-    GpuDispatchGroups(
+    return GpuDispatchGroups(
         ctx,
         NarrowphaseBulletToiPipeline,
         ComputeDispatchGroups(params.pairCount),
@@ -1787,10 +1582,9 @@ b8 RecordGpuBulletToiCompute(mut GpuKernelCommandContext ctx, in PhysicsBulletTo
         params.buffers.meshTris,
         params.buffers.toiPairs,
         params.buffers.geomArena,
-        toiManifoldsMut,
+        params.buffers.toiManifolds,
         GpuBuffer<GpuPhysicsToiCounters>(s_NullIndex)
     );
-    return ctx.lastBindSucceeded();
 }
 
 class PhysicsResidentFreeStepComputeParams{
@@ -1812,33 +1606,30 @@ b8 RecordGpuResidentFreeStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
     if(params.bodyCount == 0u)
         return false;
 
-    GpuBuffer<GpuPhysicsBodySim> bodySimsMut = params.resBodySims;
-    GpuBuffer<GpuPhysicsBodyState> bodyStatesMut = params.resBodyStates;
-    GpuBuffer<GpuPhysicsBodyOut> bodyOutsMut = params.resBodyOuts;
-    GpuBuffer<f32x4> prevPosesMut = params.resPrevPoses;
     if(params.applyKinPatches && params.kinematicPatchCount > 0u && params.kinematicPatchHandle.valid()){
         const GpuSpan<GpuPhysicsKinematicVelocityPatch> patchSpan(params.kinematicPatchHandle, params.kinematicPatchCount, 0u);
         GpuBuffer<GpuPhysicsBodyPose> noPoses(s_NullIndex);
-        GpuDispatch(
+        if(!GpuDispatch(
             ctx,
             ResidentPatchKinematicVelocitiesKernel,
             params.kinematicPatchCount,
             patchSpan,
-            bodyStatesMut,
+            params.resBodyStates,
             noPoses,
             params.bodyCount,
             0u,
             params.dt
-        );
+        ))
+            return false;
     }
-    GpuDispatch(
+    return GpuDispatch(
         ctx,
         ResidentIntegrateSubstepKernel,
         params.bodyCount,
-        bodySimsMut,
-        bodyStatesMut,
-        bodyOutsMut,
-        prevPosesMut,
+        params.resBodySims,
+        params.resBodyStates,
+        params.resBodyOuts,
+        params.resPrevPoses,
         0u,
         params.subStepCount,
         params.dt,
@@ -1847,10 +1638,9 @@ b8 RecordGpuResidentFreeStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
         params.gravity.y,
         params.gravity.z
     );
-    return ctx.lastBindSucceeded();
 }
 
-void DispatchSolverContactsIndirectImpl<const b8 BlockSolver>(
+b8 DispatchSolverContactsIndirectImpl<const b8 BlockSolver>(
     mut GpuKernelCommandContext ctx,
     in BufferHandle colorIndirectBuffer,
     in u32 indirectSlot,
@@ -1860,14 +1650,14 @@ void DispatchSolverContactsIndirectImpl<const b8 BlockSolver>(
     in f32 restitutionThreshold,
     in u32 colorSlice,
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsContactConstraint> constraints,
-    mut GpuBuffer<GpuPhysicsContactImpulseOut> impulseOuts,
-    mut GpuBuffer<u32> colorMeta,
-    mut GpuBuffer<f32x4> totalImpulses,
+    in GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    in GpuBuffer<GpuPhysicsContactConstraint> constraints,
+    in GpuBuffer<GpuPhysicsContactImpulseOut> impulseOuts,
+    in GpuBuffer<u32> colorMeta,
+    in GpuBuffer<f32x4> totalImpulses,
     in GpuBuffer<f32x4> contactAux
 ){
-    GpuDispatchIndirect(
+    return GpuDispatchIndirect(
         ctx,
         SolverContactsPipeline<BlockSolver>,
         colorIndirectBuffer,
@@ -1889,7 +1679,7 @@ void DispatchSolverContactsIndirectImpl<const b8 BlockSolver>(
     );
 }
 
-void DispatchSolverContactsIndirect(
+b8 DispatchSolverContactsIndirect(
     mut GpuKernelCommandContext ctx,
     in b8 enableBlockSolver,
     in BufferHandle colorIndirectBuffer,
@@ -1900,25 +1690,23 @@ void DispatchSolverContactsIndirect(
     in f32 restitutionThreshold,
     in u32 colorSlice,
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsContactConstraint> constraints,
-    mut GpuBuffer<GpuPhysicsContactImpulseOut> impulseOuts,
-    mut GpuBuffer<u32> colorMeta,
-    mut GpuBuffer<f32x4> totalImpulses,
+    in GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    in GpuBuffer<GpuPhysicsContactConstraint> constraints,
+    in GpuBuffer<GpuPhysicsContactImpulseOut> impulseOuts,
+    in GpuBuffer<u32> colorMeta,
+    in GpuBuffer<f32x4> totalImpulses,
     in GpuBuffer<f32x4> contactAux
 ){
     if(enableBlockSolver){
-        DispatchSolverContactsIndirectImpl<true>(
+        return DispatchSolverContactsIndirectImpl<true>(
             ctx, colorIndirectBuffer, indirectSlot, passMode, flags, invH, restitutionThreshold, colorSlice,
             bodySims, bodyStates, constraints, impulseOuts, colorMeta, totalImpulses, contactAux
         );
     }
-    else{
-        DispatchSolverContactsIndirectImpl<false>(
-            ctx, colorIndirectBuffer, indirectSlot, passMode, flags, invH, restitutionThreshold, colorSlice,
-            bodySims, bodyStates, constraints, impulseOuts, colorMeta, totalImpulses, contactAux
-        );
-    }
+    return DispatchSolverContactsIndirectImpl<false>(
+        ctx, colorIndirectBuffer, indirectSlot, passMode, flags, invH, restitutionThreshold, colorSlice,
+        bodySims, bodyStates, constraints, impulseOuts, colorMeta, totalImpulses, contactAux
+    );
 }
 
 class PhysicsResidentFullStepComputeParams{
@@ -1997,7 +1785,7 @@ class PhysicsResidentFullStepComputeParams{
     public u32 extraVelIters = 1u;
     public u32 jointProjectIters = 4u;
 
-    public void dispatchIndirectContactPass(
+    public b8 dispatchIndirectContactPass(
         mut GpuKernelCommandContext ctx,
         in u32 passMode,
         in f32 invH,
@@ -2029,12 +1817,10 @@ class PhysicsResidentFullStepComputeParams{
                 totalImpulses = this.contactTotalImp;
         }
 
-        GpuBuffer<GpuPhysicsContactConstraint> constraintsMut = this.constraints;
-        GpuBuffer<u32> colorMetaMut = this.colorMeta;
 
         if(this.maxPairs > 192u){
             for(u32 c = 0u; c < s_GpuResWideColorCount; ++c){
-                DispatchSolverContactsIndirect(
+                if(!DispatchSolverContactsIndirect(
                     ctx,
                     this.enableBlockSolver,
                     this.colorIndirectBuffer,
@@ -2046,16 +1832,17 @@ class PhysicsResidentFullStepComputeParams{
                     c,
                     bodySims,
                     bodyStates,
-                    constraintsMut,
+                    this.constraints,
                     impulseOuts,
-                    colorMetaMut,
+                    this.colorMeta,
                     totalImpulses,
                     contactAux
-                );
+                ))
+                    return false;
             }
         }
 
-        DispatchSolverContactsIndirect(
+        return DispatchSolverContactsIndirect(
             ctx,
             this.enableBlockSolver,
             this.colorIndirectBuffer,
@@ -2067,15 +1854,15 @@ class PhysicsResidentFullStepComputeParams{
             0u,
             bodySims,
             bodyStates,
-            constraintsMut,
+            this.constraints,
             impulseOuts,
-            colorMetaMut,
+            this.colorMeta,
             totalImpulses,
             contactAux
         );
     }
 
-    public void dispatchResidentJointPass(
+    public b8 dispatchResidentJointPass(
         mut GpuKernelCommandContext ctx,
         in u32 passMode,
         in f32 h,
@@ -2083,7 +1870,7 @@ class PhysicsResidentFullStepComputeParams{
         in u32 baseFlags
     )const{
         if(this.jointCount == 0u)
-            return;
+            return true;
 
         GpuRWRawBuffer jointAux(s_NullIndex);
         if(this.hasJointAux && this.jointAuxHandle.valid())
@@ -2105,13 +1892,12 @@ class PhysicsResidentFullStepComputeParams{
         const u32 overflowOffset = this.jointColorSlices[s_OverflowColorIndex].offset;
         const b8 hasOverflow = overflowCount > 0u;
 
-        GpuBuffer<GpuPhysicsJointConstraint> jointConstraintsMut = this.jointConstraintsHandle;
 
         for(u32 c = 0u; c < s_OverflowColorIndex; ++c){
             const u32 count = this.jointColorSlices[c].count;
             if(count == 0u)
                 continue;
-            GpuDispatchGroups(
+            if(!GpuDispatchGroups(
                 ctx,
                 SolverJointsPipeline,
                 ComputeDispatchGroups(count),
@@ -2127,17 +1913,18 @@ class PhysicsResidentFullStepComputeParams{
                 0u,
                 bodySims,
                 bodyStates,
-                jointConstraintsMut,
+                this.jointConstraintsHandle,
                 jointOuts,
                 refreshMeta,
                 jointAux,
                 events,
                 prepCounters
-            );
+            ))
+                return false;
         }
 
         if(hasOverflow){
-            GpuDispatchGroups(
+            if(!GpuDispatchGroups(
                 ctx,
                 SolverJointsPipeline,
                 1u,
@@ -2153,17 +1940,19 @@ class PhysicsResidentFullStepComputeParams{
                 0u,
                 bodySims,
                 bodyStates,
-                jointConstraintsMut,
+                this.jointConstraintsHandle,
                 jointOuts,
                 refreshMeta,
                 jointAux,
                 events,
                 prepCounters
-            );
+            ))
+                return false;
         }
+        return true;
     }
 
-    public void dispatchSleepWakePropagationHops(
+    public b8 dispatchSleepWakePropagationHops(
         mut GpuKernelCommandContext ctx,
         in b8 isSleepCoherency,
         in b8 hasShapes,
@@ -2180,29 +1969,25 @@ class PhysicsResidentFullStepComputeParams{
             swJoints = this.jointConstraintsHandle;
         const b8 singleWgSleepWake = (pairsCap + this.jointCount) <= 4096u;
 
-        GpuBuffer<GpuPhysicsBodyOut> bodyOutsMut = this.bodyOuts;
-        GpuBuffer<GpuPhysicsBodyState> bodyStatesMut = this.bodyStates;
-        GpuRWRawBuffer bodyMaskWakeRawMut = this.bodyMaskWakeRaw;
-        GpuRWRawBuffer prepCountersRawMut = this.prepCountersRaw;
-        GpuBuffer<u32> colorIndirectMut = this.colorIndirect;
 
         if(isSleepCoherency){
             u32 hasConstraintsVal = 0u;
             if(hasShapes)
                 hasConstraintsVal = 1u;
-            GpuDispatch(
+            if(!GpuDispatch(
                 ctx,
                 ResidentSleepInitKernel,
                 this.awakeCount,
-                bodyOutsMut,
-                bodyMaskWakeRawMut,
-                prepCountersRawMut,
-                colorIndirectMut,
+                this.bodyOuts,
+                this.bodyMaskWakeRaw,
+                this.prepCountersRaw,
+                this.colorIndirect,
                 this.awakeCount,
                 pairsCap,
                 this.jointCount,
                 hasConstraintsVal
-            );
+            ))
+                return false;
         }
 
         u32 baseFlags = 0u;
@@ -2223,7 +2008,7 @@ class PhysicsResidentFullStepComputeParams{
                 hopFlags = baseFlags | s_GpuResSleepWakeFlagSingleWgFused;
                 hopIdx = 0u;
             }
-            GpuDispatchIndirect(
+            if(!GpuDispatchIndirect(
                 ctx,
                 ResidentPropagateSleepWakePipeline,
                 this.colorIndirectBuffer,
@@ -2235,13 +2020,14 @@ class PhysicsResidentFullStepComputeParams{
                 hopIdx,
                 swConstraints,
                 swJoints,
-                bodyStatesMut,
-                bodyMaskWakeRawMut,
-                prepCountersRawMut
-            );
+                this.bodyStates,
+                this.bodyMaskWakeRaw,
+                this.prepCountersRaw
+            ))
+                return false;
         }
         if(!singleWgSleepWake && this.awakeCount > multiWgHops){
-            GpuDispatchGroups(
+            if(!GpuDispatchGroups(
                 ctx,
                 ResidentPropagateSleepWakePipeline,
                 1u,
@@ -2254,11 +2040,13 @@ class PhysicsResidentFullStepComputeParams{
                 multiWgHops,
                 swConstraints,
                 swJoints,
-                bodyStatesMut,
-                bodyMaskWakeRawMut,
-                prepCountersRawMut
-            );
+                this.bodyStates,
+                this.bodyMaskWakeRaw,
+                this.prepCountersRaw
+            ))
+                return false;
         }
+        return true;
     }
 }
 
@@ -2277,59 +2065,38 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
 
     const b8 applyKinPatches = params.applyKinPatches && params.kinematicPatchCount > 0u && params.kinematicPatchHandle.valid();
 
-    GpuBuffer<GpuPhysicsBodyPose> colBodyPosesMut = params.colBufs.bodyPoses;
-    GpuBuffer<GpuPhysicsBodySim> solverBodySimsMut = params.solverBodySims;
-    GpuBuffer<GpuPhysicsBodyState> bodyStatesMut = params.bodyStates;
-    GpuBuffer<GpuPhysicsBodyOut> bodyOutsMut = params.bodyOuts;
-    GpuBuffer<GpuPhysicsWarmCacheEntry> warmPrevMut = params.warmPrev;
-    GpuBuffer<GpuPhysicsContactConstraint> rawConstraintsMut = params.rawConstraints;
-    GpuBuffer<GpuPhysicsContactConstraint> constraintsMut = params.constraints;
-    GpuBuffer<f32x4> resRawContactAuxMut = params.resRawContactAux;
-    GpuBuffer<f32x4> resContactAuxMut = params.resContactAux;
-    GpuBuffer<GpuPhysicsContactMetaFeat> rawMetaFeatsMut = params.rawMetaFeats;
-    GpuBuffer<GpuPhysicsContactMetaFeat> sortedMetaFeatsMut = params.sortedMetaFeats;
-    GpuBuffer<f32x4> contactTotalImpMut = params.contactTotalImp;
-    GpuBuffer<GpuPhysicsContactImpulseOut> contactImpOutMut = params.contactImpOut;
-    GpuBuffer<GpuPhysicsPrepCounters> prepCountersMut = params.prepCounters;
-    GpuRWRawBuffer prepCountersRawMut = params.prepCountersRaw;
-    GpuBuffer<u32> colorMetaMut = params.colorMeta;
-    GpuBuffer<u32> colorIndirectMut = params.colorIndirect;
-    GpuBuffer<GpuPhysicsBodyMaskWake> bodyMaskWakeMut = params.bodyMaskWake;
-    GpuRWRawBuffer bodyMaskWakeRawMut = params.bodyMaskWakeRaw;
-    GpuBuffer<GpuPhysicsEvent> eventRingMut = params.eventRing;
-    GpuBuffer<GpuPhysicsJointConstraint> jointConstraintsMut = params.jointConstraintsHandle;
-    GpuBuffer<GpuPhysicsJointImpulseOut> jointImpulseOutMut = params.jointImpulseOutHandle;
-    GpuBuffer<f32x4> prevPosesMut = params.prevPoses;
 
     if(hasShapes && params.syncAwakePosesBeforeCollision){
-        GpuDispatch(
+        if(!GpuDispatch(
             ctx,
             ResidentSyncPosesKernel,
             params.awakeCount,
             params.solverBodySims,
             params.bodyOuts,
-            colBodyPosesMut,
+            params.colBufs.bodyPoses,
             0u,
             params.awakeBodyOffset,
             params.dt
-        );
+        ))
+            return false;
     }
     if(applyKinPatches){
         const GpuSpan<GpuPhysicsKinematicVelocityPatch> patchSpan(params.kinematicPatchHandle, params.kinematicPatchCount, 0u);
         GpuBuffer<GpuPhysicsBodyPose> kinBodyPoses(s_NullIndex);
         if(hasShapes)
-            kinBodyPoses = colBodyPosesMut;
-        GpuDispatch(
+            kinBodyPoses = params.colBufs.bodyPoses;
+        if(!GpuDispatch(
             ctx,
             ResidentPatchKinematicVelocitiesKernel,
             params.kinematicPatchCount,
             patchSpan,
-            bodyStatesMut,
+            params.bodyStates,
             kinBodyPoses,
             params.awakeCount,
             params.awakeBodyOffset,
             params.dt
-        );
+        ))
+            return false;
     }
 
     if(hasShapes){
@@ -2380,14 +2147,14 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             clearBpCounters = params.colBufs.counters;
             clearMaxPairs = params.maxPairs;
         }
-        GpuDispatch(
+        if(!GpuDispatch(
             ctx,
             ResidentContactClearKernel,
             clearCount,
-            prepCountersMut,
-            colorMetaMut,
-            colorIndirectMut,
-            bodyMaskWakeMut,
+            params.prepCounters,
+            params.colorMeta,
+            params.colorIndirect,
+            params.bodyMaskWake,
             clearWarmNextBuf,
             clearBpCounters,
             params.awakeCount,
@@ -2396,7 +2163,8 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             clearMaxPairs,
             params.prevWarmGen,
             params.curWarmGen
-        );
+        ))
+            return false;
     }
 
     if(hasShapes){
@@ -2406,7 +2174,7 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
         if(params.warmStartContacts && params.enableWarmStarting)
             buildFlags |= s_GpuResPrepFlagEnableWarmStarting;
 
-        GpuDispatchIndirect(
+        if(!GpuDispatchIndirect(
             ctx,
             ResidentContactBuildPipeline,
             params.colorIndirectBuffer,
@@ -2424,28 +2192,30 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             params.shapeMats,
             params.solverBodySims,
             params.bodyStates,
-            warmPrevMut,
-            prepCountersRawMut,
-            bodyMaskWakeRawMut,
-            rawConstraintsMut,
-            rawMetaFeatsMut,
-            eventRingMut,
-            resRawContactAuxMut
-        );
+            params.warmPrev,
+            params.prepCountersRaw,
+            params.bodyMaskWakeRaw,
+            params.rawConstraints,
+            params.rawMetaFeats,
+            params.eventRing,
+            params.resRawContactAux
+        ))
+            return false;
 
-        GpuDispatch(
+        if(!GpuDispatch(
             ctx,
             ResidentContactPrefixColorsKernel,
             1u,
-            prepCountersMut,
-            colorMetaMut,
-            colorIndirectMut,
+            params.prepCounters,
+            params.colorMeta,
+            params.colorIndirect,
             params.awakeCount,
             params.maxPairs,
             params.jointCount
-        );
+        ))
+            return false;
 
-        GpuDispatchIndirect(
+        if(!GpuDispatchIndirect(
             ctx,
             ResidentContactScatterKernel,
             params.colorIndirectBuffer,
@@ -2453,46 +2223,50 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             params.prepCounters,
             params.colorMeta,
             params.rawConstraints,
-            constraintsMut,
+            params.constraints,
             params.rawMetaFeats,
-            sortedMetaFeatsMut,
-            contactTotalImpMut,
+            params.sortedMetaFeats,
+            params.contactTotalImp,
             params.resRawContactAux,
-            resContactAuxMut
-        );
+            params.resContactAux
+        ))
+            return false;
     }
 
     if(hasShapes || hasJoints){
-        params.dispatchSleepWakePropagationHops(ctx, false, hasShapes, hasJoints);
+        if(!params.dispatchSleepWakePropagationHops(ctx, false, hasShapes, hasJoints))
+            return false;
 
         if(hasShapes && !hasJoints){
-            GpuDispatchIndirect(
+            if(!GpuDispatchIndirect(
                 ctx,
                 ResidentWakeBodiesKernel,
                 params.colorIndirectBuffer,
                 GpuIndirectSlotByteOffset(s_GpuResIndirectWakeBodiesSlot),
-                solverBodySimsMut,
-                bodyStatesMut,
+                params.solverBodySims,
+                params.bodyStates,
                 params.bodyMaskWake,
-                prepCountersRawMut,
-                eventRingMut,
+                params.prepCountersRaw,
+                params.eventRing,
                 params.awakeCount,
                 params.maxEvents
-            );
+            ))
+                return false;
         }
         else{
-            GpuDispatch(
+            if(!GpuDispatch(
                 ctx,
                 ResidentWakeBodiesKernel,
                 params.awakeCount,
-                solverBodySimsMut,
-                bodyStatesMut,
+                params.solverBodySims,
+                params.bodyStates,
                 params.bodyMaskWake,
-                prepCountersRawMut,
-                eventRingMut,
+                params.prepCountersRaw,
+                params.eventRing,
                 params.awakeCount,
                 params.maxEvents
-            );
+            ))
+                return false;
         }
     }
 
@@ -2503,7 +2277,7 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
 
         GpuBuffer<GpuPhysicsJointImpulseOut> jointOuts(s_NullIndex);
 
-        GpuDispatchGroups(
+        if(!GpuDispatchGroups(
             ctx,
             SolverJointsPipeline,
             ComputeDispatchGroups(params.jointCount),
@@ -2517,15 +2291,16 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             0.0f,
             0.0f,
             0u,
-            solverBodySimsMut,
-            bodyStatesMut,
-            jointConstraintsMut,
+            params.solverBodySims,
+            params.bodyStates,
+            params.jointConstraintsHandle,
             jointOuts,
             params.jointRefreshMetaHandle,
             jointAux,
-            eventRingMut,
-            prepCountersRawMut
-        );
+            params.eventRing,
+            params.prepCountersRaw
+        ))
+            return false;
     }
 
     u32 blockFlag = 0u;
@@ -2536,7 +2311,7 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
     if(!params.hasHitEvents && !params.hasRestitution)
         skipTotalImpFlag = s_GpuSolverFlagSkipTotalImpulse;
     for(u32 subStep = 0u; subStep < params.subStepCount; ++subStep){
-        DispatchSolverIntegrateVelocitiesKernel(
+        if(!DispatchSolverIntegrateVelocitiesKernel(
             ctx,
             params.solverBodySims,
             params.bodyStates,
@@ -2545,19 +2320,25 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             h,
             params.maxLinearVelocity,
             VectorSingle(params.gravity)
-        );
+        ))
+            return false;
 
         if(hasShapes){
-            if((subStep > 0u || params.warmStartContacts) && params.enableWarmStarting)
-                params.dispatchIndirectContactPass(ctx, s_GpuSolverModeWarmStart, invH, s_GpuSolverFlagWarmStart | skipTotalImpFlag);
-            else if(!params.enableWarmStarting && subStep > 0u)
-                params.dispatchIndirectContactPass(ctx, s_GpuSolverModeWarmStart, invH, skipTotalImpFlag);
+            if((subStep > 0u || params.warmStartContacts) && params.enableWarmStarting){
+                if(!params.dispatchIndirectContactPass(ctx, s_GpuSolverModeWarmStart, invH, s_GpuSolverFlagWarmStart | skipTotalImpFlag))
+                    return false;
+            }
+            else if(!params.enableWarmStarting && subStep > 0u){
+                if(!params.dispatchIndirectContactPass(ctx, s_GpuSolverModeWarmStart, invH, skipTotalImpFlag))
+                    return false;
+            }
         }
         if(hasJoints && (params.enableWarmStarting || subStep > 0u)){
             u32 jWarmFlag = 0u;
             if(params.enableWarmStarting)
                 jWarmFlag = s_GpuSolverFlagWarmStart;
-            params.dispatchResidentJointPass(ctx, s_GpuSolverModeWarmStart, h, invH, jWarmFlag);
+            if(!params.dispatchResidentJointPass(ctx, s_GpuSolverModeWarmStart, h, invH, jWarmFlag))
+                return false;
         }
 
         const u32 velPassCount = Max(params.extraVelIters, 1u);
@@ -2566,30 +2347,40 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
                 u32 biasFlags = 0u;
                 if(subStep == 0u && velIter == 0u)
                     biasFlags = s_GpuSolverFlagFirstSubstep;
-                params.dispatchIndirectContactPass(ctx, s_GpuSolverModeSolveBias, invH, biasFlags | blockFlag | skipTotalImpFlag);
+                if(!params.dispatchIndirectContactPass(ctx, s_GpuSolverModeSolveBias, invH, biasFlags | blockFlag | skipTotalImpFlag))
+                    return false;
             }
-            if(hasJoints)
-                params.dispatchResidentJointPass(ctx, s_GpuSolverModeSolveBias, h, invH, 0u);
+            if(hasJoints){
+                if(!params.dispatchResidentJointPass(ctx, s_GpuSolverModeSolveBias, h, invH, 0u))
+                    return false;
+            }
         }
 
-        DispatchSolverIntegratePositionsKernel(
+        if(!DispatchSolverIntegratePositionsKernel(
             ctx,
             params.solverBodySims,
             params.bodyStates,
             params.awakeCount,
             0u,
             h
-        );
+        ))
+            return false;
 
-        if(hasShapes)
-            params.dispatchIndirectContactPass(ctx, s_GpuSolverModeRelax, invH, blockFlag | skipTotalImpFlag);
-        if(hasJoints)
-            params.dispatchResidentJointPass(ctx, s_GpuSolverModeRelax, h, invH, 0u);
+        if(hasShapes){
+            if(!params.dispatchIndirectContactPass(ctx, s_GpuSolverModeRelax, invH, blockFlag | skipTotalImpFlag))
+                return false;
+        }
+        if(hasJoints){
+            if(!params.dispatchResidentJointPass(ctx, s_GpuSolverModeRelax, h, invH, 0u))
+                return false;
+        }
     }
 
     if(hasShapes){
-        if(params.hasRestitution)
-            params.dispatchIndirectContactPass(ctx, s_GpuSolverModeRestitution, invH, 0u);
+        if(params.hasRestitution){
+            if(!params.dispatchIndirectContactPass(ctx, s_GpuSolverModeRestitution, invH, 0u))
+                return false;
+        }
 
         {
             u32 expFlags = s_GpuSolverFlagIndirectSlice | skipTotalImpFlag;
@@ -2603,7 +2394,7 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
                 totalImpulses = params.contactTotalImp;
             GpuBuffer<f32x4> contactAux(s_NullIndex);
 
-            DispatchSolverContactsIndirect(
+            if(!DispatchSolverContactsIndirect(
                 ctx,
                 params.enableBlockSolver,
                 params.colorIndirectBuffer,
@@ -2615,20 +2406,20 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
                 cast<u32>(s_GraphColorCount),
                 bodySims,
                 bodyStates,
-                constraintsMut,
-                contactImpOutMut,
-                colorMetaMut,
+                params.constraints,
+                params.contactImpOut,
+                params.colorMeta,
                 totalImpulses,
                 contactAux
-            );
+            ))
+                return false;
         }
 
         {
             u32 warmFlags = 0u;
             if(params.hasHitEvents)
                 warmFlags = s_GpuResPrepFlagHasHitEvents;
-            GpuRWRawBuffer warmNextRawMut = params.warmNextRaw;
-            GpuDispatchIndirect(
+            if(!GpuDispatchIndirect(
                 ctx,
                 ResidentContactStoreWarmKernel,
                 params.colorIndirectBuffer,
@@ -2636,31 +2427,34 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
                 params.constraints,
                 params.contactImpOut,
                 params.sortedMetaFeats,
-                warmNextRawMut,
-                prepCountersRawMut,
-                eventRingMut,
+                params.warmNextRaw,
+                params.prepCountersRaw,
+                params.eventRing,
                 params.shapeMats,
                 params.solverBodySims,
                 params.warmCap,
                 params.maxEvents,
                 warmFlags,
                 params.hitEventThreshold
-            );
+            ))
+                return false;
         }
     }
 
     if(hasJoints){
         if(params.hasJointProjection){
             const u32 projCount = Max(params.jointProjectIters, 1u);
-            for(u32 projIter = 0u; projIter < projCount; ++projIter)
-                params.dispatchResidentJointPass(ctx, s_GpuSolverModeProject, h, invH, 0u);
+            for(u32 projIter = 0u; projIter < projCount; ++projIter){
+                if(!params.dispatchResidentJointPass(ctx, s_GpuSolverModeProject, h, invH, 0u))
+                    return false;
+            }
         }
 
         GpuBuffer<GpuPhysicsBodySim> bodySims(s_NullIndex);
         GpuBuffer<GpuPhysicsBodyState> bodyStates(s_NullIndex);
         GpuRWRawBuffer jointAux(s_NullIndex);
 
-        GpuDispatchGroups(
+        if(!GpuDispatchGroups(
             ctx,
             SolverJointsPipeline,
             ComputeDispatchGroups(params.jointCount),
@@ -2676,30 +2470,34 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             params.maxEvents,
             bodySims,
             bodyStates,
-            jointConstraintsMut,
-            jointImpulseOutMut,
+            params.jointConstraintsHandle,
+            params.jointImpulseOutHandle,
             params.jointRefreshMetaHandle,
             jointAux,
-            eventRingMut,
-            prepCountersRawMut
-        );
+            params.eventRing,
+            params.prepCountersRaw
+        ))
+            return false;
     }
 
-    DispatchSolverFinalizeBodiesKernel(
+    if(!DispatchSolverFinalizeBodiesKernel(
         ctx,
         params.solverBodySims,
         params.bodyStates,
-        bodyOutsMut,
+        params.bodyOuts,
         params.awakeCount,
         0u,
         0u,
         params.dt,
         0.0f,
         VectorSingle(0.0f)
-    );
+    ))
+        return false;
 
-    if(params.enableSleep && (hasShapes || hasJoints))
-        params.dispatchSleepWakePropagationHops(ctx, true, hasShapes, hasJoints);
+    if(params.enableSleep && (hasShapes || hasJoints)){
+        if(!params.dispatchSleepWakePropagationHops(ctx, true, hasShapes, hasJoints))
+            return false;
+    }
 
     {
         f32 sleepTimeout = 0.0f;
@@ -2707,22 +2505,22 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             sleepTimeout = params.timeToSleep;
         GpuBuffer<GpuPhysicsBodyMaskWake> commitBodyMaskWake(s_NullIndex);
         if(params.enableSleep && (hasShapes || hasJoints))
-            commitBodyMaskWake = bodyMaskWakeMut;
+            commitBodyMaskWake = params.bodyMaskWake;
         GpuBuffer<GpuPhysicsBodyPose> commitBodyPoses(s_NullIndex);
         if(hasShapes)
-            commitBodyPoses = colBodyPosesMut;
-        GpuDispatch(
+            commitBodyPoses = params.colBufs.bodyPoses;
+        return GpuDispatch(
             ctx,
             ResidentCommitStepKernel,
             params.awakeCount,
-            solverBodySimsMut,
-            bodyStatesMut,
-            bodyOutsMut,
+            params.solverBodySims,
+            params.bodyStates,
+            params.bodyOuts,
             commitBodyPoses,
-            eventRingMut,
-            prepCountersRawMut,
+            params.eventRing,
+            params.prepCountersRaw,
             commitBodyMaskWake,
-            prevPosesMut,
+            params.prevPoses,
             0u,
             params.awakeBodyOffset,
             params.awakeCount,
@@ -2731,11 +2529,9 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             sleepTimeout
         );
     }
-
-    return ctx.lastBindSucceeded();
 }
 
-void DispatchResidentToiResolvePasses(
+b8 DispatchResidentToiResolvePasses(
     mut GpuKernelCommandContext ctx,
     in u32 bulletCount,
     in u32 resCount,
@@ -2758,21 +2554,10 @@ void DispatchResidentToiResolvePasses(
     in GpuBuffer<f32x4> prevPoses
 ){
     if(bulletCount == 0u)
-        return;
+        return true;
 
-    GpuBuffer<GpuPhysicsBodySim> bodySimsMut = bodySims;
-    GpuBuffer<GpuPhysicsBodyState> bodyStatesMut = bodyStates;
-    GpuBuffer<GpuPhysicsBodyOut> bodyOutsMut = bodyOuts;
-    GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifoldsMut = toiManifolds;
-    GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetasMut = bulletMetas;
-    GpuRWRawBuffer prepCountersMut = prepCounters;
-    GpuBuffer<GpuPhysicsEvent> eventsMut = events;
-    GpuBuffer<u32> claimsMut = claims;
-    GpuBuffer<GpuPhysicsToiCounters> toiCountersMut = toiCounters;
-    GpuRWRawBuffer toiCountersRwMut = toiCountersRw;
-    GpuBuffer<f32x4> prevPosesMut = prevPoses;
 
-    GpuDispatchGroups(
+    if(!GpuDispatchGroups(
         ctx,
         ResidentToiReducePipeline,
         bulletCount,
@@ -2782,94 +2567,99 @@ void DispatchResidentToiResolvePasses(
         0u,
         resCount,
         maxEvents,
-        bodyOutsMut,
-        toiManifoldsMut,
-        bulletMetasMut,
+        bodyOuts,
+        toiManifolds,
+        bulletMetas,
         shapeMats,
         shapes,
-        prepCountersMut,
-        eventsMut,
-        toiCountersRwMut
-    );
+        prepCounters,
+        events,
+        toiCountersRw
+    ))
+        return false;
 
-    GpuDispatch(
+    if(!GpuDispatch(
         ctx,
         ResidentToiApplyKernel,
         bulletCount,
-        bodySimsMut,
-        bodyStatesMut,
-        bodyOutsMut,
-        toiManifoldsMut,
-        bulletMetasMut,
+        bodySims,
+        bodyStates,
+        bodyOuts,
+        toiManifolds,
+        bulletMetas,
         shapeMats,
         shapes,
-        prepCountersMut,
-        eventsMut,
-        prevPosesMut,
+        prepCounters,
+        events,
+        prevPoses,
         0u,
         resCount,
         maxEvents,
         dt,
         restitutionThreshold,
         hitEventThreshold
-    );
+    ))
+        return false;
 
     if(bulletCount > s_GpuWorkgroupSize){
         const u32 dynRounds = Min(bulletCount, 8u);
         for(u32 round = 0u; round < dynRounds; ++round){
-            GpuDispatch(
+            if(!GpuDispatch(
                 ctx,
                 ResidentToiDynClearKernel,
                 bulletCount,
-                toiManifoldsMut,
-                bulletMetasMut,
+                toiManifolds,
+                bulletMetas,
                 shapeMats,
                 shapes,
-                claimsMut,
-                toiCountersMut,
+                claims,
+                toiCounters,
                 0u,
                 resCount
-            );
-            GpuDispatch(
+            ))
+                return false;
+            if(!GpuDispatch(
                 ctx,
                 ResidentToiDynClaimKernel,
                 bulletCount,
-                toiManifoldsMut,
-                bulletMetasMut,
+                toiManifolds,
+                bulletMetas,
                 shapeMats,
                 shapes,
-                claimsMut,
-                toiCountersMut,
+                claims,
+                toiCounters,
                 0u,
                 resCount
-            );
-            GpuDispatch(
+            ))
+                return false;
+            if(!GpuDispatch(
                 ctx,
                 ResidentToiDynApplyKernel,
                 bulletCount,
-                bodySimsMut,
-                bodyStatesMut,
-                bodyOutsMut,
-                toiManifoldsMut,
-                bulletMetasMut,
+                bodySims,
+                bodyStates,
+                bodyOuts,
+                toiManifolds,
+                bulletMetas,
                 shapeMats,
                 shapes,
-                prepCountersMut,
-                eventsMut,
-                claimsMut,
-                toiCountersRwMut,
-                prevPosesMut,
+                prepCounters,
+                events,
+                claims,
+                toiCountersRw,
+                prevPoses,
                 0u,
                 resCount,
                 maxEvents,
                 dt,
                 restitutionThreshold,
                 hitEventThreshold
-            );
+            ))
+                return false;
         }
     }
 
-    GpuDispatchGroups(
+    return GpuDispatchGroups(
         ctx,
         ResidentToiDynWorkgroupPipeline,
         1u,
@@ -2882,18 +2672,18 @@ void DispatchResidentToiResolvePasses(
         dt,
         restitutionThreshold,
         hitEventThreshold,
-        bodySimsMut,
-        bodyStatesMut,
-        bodyOutsMut,
-        toiManifoldsMut,
-        bulletMetasMut,
+        bodySims,
+        bodyStates,
+        bodyOuts,
+        toiManifolds,
+        bulletMetas,
         shapeMats,
         shapes,
-        prepCountersMut,
-        eventsMut,
-        claimsMut,
-        toiCountersMut,
-        prevPosesMut
+        prepCounters,
+        events,
+        claims,
+        toiCounters,
+        prevPoses
     );
 }
 
@@ -2941,8 +2731,7 @@ class PhysicsResidentBulletToiFastComputeParams{
 
 b8 RecordGpuResidentBulletToiFastCompute(mut GpuKernelCommandContext ctx, in PhysicsResidentBulletToiFastComputeParams params){
     const u32 totalToiBodies = params.awakeBodyOffset + params.resCount;
-    GpuBuffer<GpuPhysicsToiBodySweep> toiSweepsMut = params.toiBodySweeps;
-    GpuDispatch(
+    if(!GpuDispatch(
         ctx,
         ResidentToiBuildBodySimsKernel,
         totalToiBodies,
@@ -2951,16 +2740,13 @@ b8 RecordGpuResidentBulletToiFastCompute(mut GpuKernelCommandContext ctx, in Phy
         params.bodyPoses,
         params.prevPoses,
         params.bodyMaxRadius,
-        toiSweepsMut,
+        params.toiBodySweeps,
         params.awakeBodyOffset,
         params.dt
-    );
+    ))
+        return false;
 
-    GpuBuffer<GpuPhysicsBroadphasePair> toiPairsMut = params.toiPairs;
-    GpuRWRawBuffer toiCountersRwMut = params.toiCountersRw;
-    GpuRWRawBuffer prepCountersRwMut = params.prepCountersRw;
-    GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetasMut = params.bulletMetas;
-    GpuDispatchGroups(
+    if(!GpuDispatchGroups(
         ctx,
         ResidentToiEmitPairsPipeline,
         params.bulletCount,
@@ -2976,29 +2762,29 @@ b8 RecordGpuResidentBulletToiFastCompute(mut GpuKernelCommandContext ctx, in Phy
         params.shapes,
         params.shapeAabbs,
         params.lbvhNodes,
-        toiPairsMut,
+        params.toiPairs,
         params.bulletInputs,
         params.bulletShapeIndices,
-        toiCountersRwMut,
-        prepCountersRwMut,
+        params.toiCountersRw,
+        params.prepCountersRw,
         params.nonCollideHash,
         params.bodyMaxRadius,
         params.toiBodySweeps,
-        bulletMetasMut
-    );
+        params.bulletMetas
+    ))
+        return false;
 
-    GpuBuffer<u32> toiIndirectMut = params.toiIndirectHandle;
-    GpuDispatch(
+    if(!GpuDispatch(
         ctx,
         ResidentToiFinalizeIndirectKernel,
         1u,
-        toiCountersRwMut,
-        toiIndirectMut,
+        params.toiCountersRw,
+        params.toiIndirectHandle,
         params.maxToiPairs
-    );
+    ))
+        return false;
 
-    GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifoldsMut = params.toiManifolds;
-    GpuDispatchIndirect(
+    if(!GpuDispatchIndirect(
         ctx,
         NarrowphaseBulletToiPipeline,
         params.toiIndirectBuf,
@@ -3011,11 +2797,12 @@ b8 RecordGpuResidentBulletToiFastCompute(mut GpuKernelCommandContext ctx, in Phy
         params.meshTris,
         params.toiPairs,
         params.geomArena,
-        toiManifoldsMut,
+        params.toiManifolds,
         params.toiCounters
-    );
+    ))
+        return false;
 
-    DispatchResidentToiResolvePasses(
+    if(!DispatchResidentToiResolvePasses(
         ctx,
         params.bulletCount,
         params.resCount,
@@ -3036,22 +2823,20 @@ b8 RecordGpuResidentBulletToiFastCompute(mut GpuKernelCommandContext ctx, in Phy
         params.toiCounters,
         params.toiCountersRw,
         params.prevPoses
-    );
+    ))
+        return false;
 
-    GpuBuffer<GpuPhysicsBodyPose> syncPosesMut = params.bodyPoses;
-    GpuDispatch(
+    return GpuDispatch(
         ctx,
         ResidentSyncPosesKernel,
         params.resCount,
         params.solverBodySims,
         params.bodyOuts,
-        syncPosesMut,
+        params.bodyPoses,
         0u,
         params.awakeBodyOffset,
         params.dt
     );
-
-    return ctx.lastBindSucceeded();
 }
 
 class PhysicsSoftBodyStepComputeParams{
@@ -3144,11 +2929,6 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
     if(params.needPosTmp)
         altPos = params.posHandles[1u - params.startPosIdx];
 
-    GpuBuffer<GpuPhysicsSoftParticleState> stateBufMut = params.stateBuf;
-    GpuBuffer<f32x4> shapeOutMut = params.shapeOut;
-    GpuBuffer<f32x4> pressureGradMut = params.pressureGrad;
-    GpuBuffer<u32> scHeadsMut = params.scHeads;
-    GpuBuffer<u32> scNextMut = params.scNext;
 
     const u32 subSteps = Max(params.subSteps, 1u);
     const u32 solverIters = Max(params.solverIters, 1u);
@@ -3165,23 +2945,24 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
     const u32 pGroups = ComputeDispatchGroups(params.particleCount);
 
     if(params.useResidentAwakeShapes){
-        DispatchBroadphaseUpdateAabbsKernel(
+        if(!DispatchBroadphaseUpdateAabbsKernel(
             ctx,
             params.resPoses,
             params.resShapes,
             params.resAabbs,
             params.resAwakeShapeCount,
             params.resAwakeShapeOffset
-        );
+        ))
+            return false;
     }
 
     for(u32 sub = 0u; sub < subSteps; ++sub){
-        GpuDispatch(
+        if(!GpuDispatch(
             ctx,
             SoftPredictKernel,
             params.particleCount,
             curPos,
-            stateBufMut,
+            params.stateBuf,
             params.fields,
             params.fluids,
             params.gerstnerWaves,
@@ -3196,16 +2977,17 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
             params.gravity.x,
             params.gravity.y,
             params.gravity.z
-        );
+        ))
+            return false;
 
         if(params.wantAero && params.surfTriCount > 0u){
-            GpuDispatch(
+            if(!GpuDispatch(
                 ctx,
                 SoftAeroDragKernel,
                 params.particleCount,
                 curPos,
                 altPos,
-                stateBufMut,
+                params.stateBuf,
                 params.aeroRanges,
                 params.aeroList,
                 params.surfTris,
@@ -3215,17 +2997,14 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
                 params.windVelocity.x,
                 params.windVelocity.y,
                 params.windVelocity.z
-            );
+            ))
+                return false;
 
             const GpuBuffer<f32x4> prevPosHandle = curPos;
             curPos = altPos;
             altPos = prevPosHandle;
         }
 
-        GpuBuffer<GpuPhysicsSoftConstraint> distConsMut = params.distCons;
-        GpuBuffer<GpuPhysicsSoftConstraint> volConsMut = params.volCons;
-        GpuBuffer<GpuPhysicsSoftConstraint> bendConsMut = params.bendCons;
-        GpuBuffer<GpuPhysicsSoftConstraint> tetherConsMut = params.tetherCons;
 
         for(u32 it = 0u; it < solverIters; ++it){
             u32 resetLambdaFlag = 0u;
@@ -3235,26 +3014,29 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
                 in SoftBodyColorSlice sl = params.distSlices[ci];
                 if(sl.count == 0u)
                     continue;
-                GpuDispatch(ctx, SoftDistanceColorKernel, sl.count, curPos, distConsMut, sl.offset, resetLambdaFlag, invH);
+                if(!GpuDispatch(ctx, SoftDistanceColorKernel, sl.count, curPos, params.distCons, sl.offset, resetLambdaFlag, invH))
+                    return false;
             }
 
             for(usize ci = 0u; ci < params.volSlices.size(); ++ci){
                 in SoftBodyColorSlice sl = params.volSlices[ci];
                 if(sl.count == 0u)
                     continue;
-                GpuDispatch(ctx, SoftVolumeColorKernel, sl.count, curPos, volConsMut, sl.offset, resetLambdaFlag, invH);
+                if(!GpuDispatch(ctx, SoftVolumeColorKernel, sl.count, curPos, params.volCons, sl.offset, resetLambdaFlag, invH))
+                    return false;
             }
 
             for(usize ci = 0u; ci < params.bendSlices.size(); ++ci){
                 in SoftBodyColorSlice sl = params.bendSlices[ci];
                 if(sl.count == 0u)
                     continue;
-                GpuDispatch(ctx, SoftBendingColorKernel, sl.count, curPos, bendConsMut, sl.offset, resetLambdaFlag, invH);
+                if(!GpuDispatch(ctx, SoftBendingColorKernel, sl.count, curPos, params.bendCons, sl.offset, resetLambdaFlag, invH))
+                    return false;
             }
 
             if(params.wantPressure){
                 if(params.particleCount <= s_GpuSoftReduceSingleWgMaxParticles){
-                    GpuDispatchGroups(
+                    if(!GpuDispatchGroups(
                         ctx,
                         SoftPressureReducePipeline,
                         1u,
@@ -3270,13 +3052,14 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
                         params.aeroRanges,
                         params.aeroList,
                         params.surfTris,
-                        pressureGradMut,
-                        shapeOutMut
-                    );
+                        params.pressureGrad,
+                        params.shapeOut
+                    ))
+                        return false;
                 }
                 else{
                     const u32 wgCount = Min(pGroups, s_GpuSoftReduceMaxWorkgroups);
-                    GpuDispatchGroups(
+                    if(!GpuDispatchGroups(
                         ctx,
                         SoftPressureReducePipeline,
                         wgCount,
@@ -3292,10 +3075,11 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
                         params.aeroRanges,
                         params.aeroList,
                         params.surfTris,
-                        pressureGradMut,
-                        shapeOutMut
-                    );
-                    GpuDispatchGroups(
+                        params.pressureGrad,
+                        params.shapeOut
+                    ))
+                        return false;
+                    if(!GpuDispatchGroups(
                         ctx,
                         SoftPressureMergePipeline,
                         1u,
@@ -3305,42 +3089,56 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
                         resetLambdaFlag,
                         params.pressureTargetVol,
                         pressureAlphaTilde,
-                        shapeOutMut
-                    );
+                        params.shapeOut
+                    ))
+                        return false;
                 }
-                GpuDispatch(ctx, SoftPressureApplyKernel, params.particleCount, curPos, pressureGradMut, shapeOutMut);
+                if(!GpuDispatch(ctx, SoftPressureApplyKernel, params.particleCount, curPos, params.pressureGrad, params.shapeOut))
+                    return false;
             }
 
             for(usize ci = 0u; ci < params.tetherSlices.size(); ++ci){
                 in SoftBodyColorSlice sl = params.tetherSlices[ci];
                 if(sl.count == 0u)
                     continue;
-                GpuDispatch(ctx, SoftTethersKernel, sl.count, curPos, tetherConsMut, sl.offset, resetLambdaFlag, invH);
+                if(!GpuDispatch(ctx, SoftTethersKernel, sl.count, curPos, params.tetherCons, sl.offset, resetLambdaFlag, invH))
+                    return false;
             }
         }
 
-        if(params.goalCount > 0u)
-            GpuDispatch(ctx, SoftGoalsKernel, params.goalCount, curPos, stateBufMut, params.goals, params.particleCount, h);
+        if(params.goalCount > 0u){
+            if(!GpuDispatch(ctx, SoftGoalsKernel, params.goalCount, curPos, params.stateBuf, params.goals, params.particleCount, h))
+                return false;
+        }
 
         if(params.wantShapeMatch){
             if(params.particleCount <= s_GpuSoftReduceSingleWgMaxParticles){
-                GpuDispatchGroups(ctx, SoftShapeMatchReducePipeline, 1u, 1u, 1u, params.particleCount, 1u, 0u, curPos, params.restRel, shapeOutMut);
+                if(!GpuDispatchGroups(ctx, SoftShapeMatchReducePipeline, 1u, 1u, 1u, params.particleCount, 1u, 0u, curPos, params.restRel, params.shapeOut))
+                    return false;
             }
             else{
                 const u32 wgCount = Min(pGroups, s_GpuSoftReduceMaxWorkgroups);
-                GpuDispatchGroups(ctx, SoftShapeMatchReducePipeline, wgCount, 1u, 1u, params.particleCount, wgCount, 1u, curPos, params.restRel, shapeOutMut);
-                GpuDispatchGroups(ctx, SoftShapeMatchMergePipeline, 1u, 1u, 1u, wgCount, curPos, shapeOutMut);
+                if(!GpuDispatchGroups(ctx, SoftShapeMatchReducePipeline, wgCount, 1u, 1u, params.particleCount, wgCount, 1u, curPos, params.restRel, params.shapeOut))
+                    return false;
+                if(!GpuDispatchGroups(ctx, SoftShapeMatchMergePipeline, 1u, 1u, 1u, wgCount, curPos, params.shapeOut))
+                    return false;
             }
-            GpuDispatch(ctx, SoftShapeMatchApplyKernel, params.particleCount, curPos, params.restRel, shapeOutMut, params.shapeMatchBlend, shapeCompDt2);
+            if(!GpuDispatch(ctx, SoftShapeMatchApplyKernel, params.particleCount, curPos, params.restRel, params.shapeOut, params.shapeMatchBlend, shapeCompDt2))
+                return false;
         }
 
-        if(params.backstopCount > 0u)
-            GpuDispatch(ctx, SoftBackstopKernel, params.particleCount, curPos, params.backstops, params.bsRanges);
+        if(params.backstopCount > 0u){
+            if(!GpuDispatch(ctx, SoftBackstopKernel, params.particleCount, curPos, params.backstops, params.bsRanges))
+                return false;
+        }
 
         if(params.wantSelfCollide){
-            GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, scHeadsMut);
-            GpuDispatch(ctx, SoftSelfInsertKernel, params.particleCount, curPos, scHeadsMut, scNextMut, params.scTableSize - 1u, selfMinDist);
-            GpuDispatch(ctx, SoftSelfSolveKernel, params.particleCount, curPos, altPos, stateBufMut, params.adjRanges, params.adjList, scHeadsMut, scNextMut, params.particleCount, params.scTableSize - 1u, selfMinDist, selfStiff, selfFric);
+            if(!GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, params.scHeads))
+                return false;
+            if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.particleCount, curPos, params.scHeads, params.scNext, params.scTableSize - 1u, selfMinDist))
+                return false;
+            if(!GpuDispatch(ctx, SoftSelfSolveKernel, params.particleCount, curPos, altPos, params.stateBuf, params.adjRanges, params.adjList, params.scHeads, params.scNext, params.particleCount, params.scTableSize - 1u, selfMinDist, selfStiff, selfFric))
+                return false;
 
             const GpuBuffer<f32x4> prevPosHandle = curPos;
             curPos = altPos;
@@ -3348,7 +3146,7 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
         }
 
         if(params.worldShapeCount > 0u){
-            GpuDispatchGroups(
+            if(!GpuDispatchGroups(
                 ctx,
                 SoftCollideWorldPipeline,
                 pGroups,
@@ -3364,17 +3162,18 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
                 params.surfaceRestitution,
                 params.particleRadius,
                 curPos,
-                stateBufMut,
+                params.stateBuf,
                 params.worldShapes,
                 params.worldPoses,
                 params.hullVerts,
                 params.worldAabbs,
                 params.meshNodes,
                 params.meshTris
-            );
+            ))
+                return false;
         }
         if(params.useResidentAwakeShapes){
-            GpuDispatchGroups(
+            if(!GpuDispatchGroups(
                 ctx,
                 SoftCollideWorldPipeline,
                 pGroups,
@@ -3390,27 +3189,27 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
                 params.surfaceRestitution,
                 params.particleRadius,
                 curPos,
-                stateBufMut,
+                params.stateBuf,
                 params.resShapes,
                 params.resPoses,
                 params.hullVerts,
                 params.resAabbs,
                 params.meshNodes,
                 params.meshTris
-            );
+            ))
+                return false;
         }
 
         {
             u32 clearExtForceFlag = 0u;
             if(sub + 1u == subSteps)
                 clearExtForceFlag = 1u;
-            GpuDispatch(ctx, SoftVelUpdateKernel, params.particleCount, curPos, stateBufMut, clearExtForceFlag, invH);
+            if(!GpuDispatch(ctx, SoftVelUpdateKernel, params.particleCount, curPos, params.stateBuf, clearExtForceFlag, invH))
+                return false;
         }
     }
 
-    GpuBuffer<f32x4> statsBufMut = params.statsBuf;
-    GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.particleCount, curPos, stateBufMut, statsBufMut);
-    return ctx.lastBindSucceeded();
+    return GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.particleCount, curPos, params.stateBuf, params.statsBuf);
 }
 
 class PhysicsSoftBodyPairwiseCollideComputeParams{
@@ -3450,32 +3249,33 @@ b8 RecordGpuSoftBodyPairwiseCollideCompute(mut GpuKernelCommandContext ctx, in P
         return false;
 
     const u32 tableMask = params.scTableSize - 1u;
-    GpuBuffer<f32x4> posAOutMut = params.posAOut;
-    GpuBuffer<f32x4> posBOutMut = params.posBOut;
-    GpuBuffer<f32x4> statsAMut = params.statsA;
-    GpuBuffer<f32x4> statsBMut = params.statsB;
-    GpuBuffer<u32> scHeadsMut = params.scHeads;
-    GpuBuffer<u32> scNextMut = params.scNext;
-    GpuBuffer<i32> deltasAMut = params.deltasA;
-    GpuBuffer<i32> deltasBMut = params.deltasB;
 
-    GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, scHeadsMut);
-    GpuDispatch(ctx, SoftSelfInsertKernel, params.pCountB, params.posBIn, scHeadsMut, scNextMut, tableMask, params.minDist);
-    GpuDispatch(ctx, SoftPairParticleSolveKernel, params.pCountA, params.posAIn, posAOutMut, params.stateA, params.posBIn, params.stateB, scHeadsMut, scNextMut, params.pCountB, tableMask, params.minDist, params.stiffness, params.friction);
+    if(!GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, params.scHeads))
+        return false;
+    if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.pCountB, params.posBIn, params.scHeads, params.scNext, tableMask, params.minDist))
+        return false;
+    if(!GpuDispatch(ctx, SoftPairParticleSolveKernel, params.pCountA, params.posAIn, params.posAOut, params.stateA, params.posBIn, params.stateB, params.scHeads, params.scNext, params.pCountB, tableMask, params.minDist, params.stiffness, params.friction))
+        return false;
 
-    GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, scHeadsMut);
-    GpuDispatch(ctx, SoftSelfInsertKernel, params.pCountA, params.posAIn, scHeadsMut, scNextMut, tableMask, params.minDist);
-    GpuDispatch(ctx, SoftPairParticleSolveKernel, params.pCountB, params.posBIn, posBOutMut, params.stateB, params.posAIn, params.stateA, scHeadsMut, scNextMut, params.pCountA, tableMask, params.minDist, params.stiffness, params.friction);
+    if(!GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, params.scHeads))
+        return false;
+    if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.pCountA, params.posAIn, params.scHeads, params.scNext, tableMask, params.minDist))
+        return false;
+    if(!GpuDispatch(ctx, SoftPairParticleSolveKernel, params.pCountB, params.posBIn, params.posBOut, params.stateB, params.posAIn, params.stateA, params.scHeads, params.scNext, params.pCountA, tableMask, params.minDist, params.stiffness, params.friction))
+        return false;
 
     const b8 hasGeomPasses = (params.surfTriCountB > 0u) || (params.surfTriCountA > 0u) || (params.edgeCountA > 0u && params.edgeCountB > 0u);
     if(hasGeomPasses){
-        GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountA, posAOutMut, params.stateA, statsAMut);
-        GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountB, posBOutMut, params.stateB, statsBMut);
+        if(!GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountA, params.posAOut, params.stateA, params.statsA))
+            return false;
+        if(!GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountB, params.posBOut, params.stateB, params.statsB))
+            return false;
     }
 
     if(params.surfTriCountB > 0u){
-        GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountB * 4u, deltasBMut);
-        GpuDispatchGroups(
+        if(!GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountB * 4u, params.deltasB))
+            return false;
+        if(!GpuDispatchGroups(
             ctx,
             SoftPairPointTriPipeline,
             ComputeDispatchGroups(params.pCountA),
@@ -3487,21 +3287,24 @@ b8 RecordGpuSoftBodyPairwiseCollideCompute(mut GpuKernelCommandContext ctx, in P
             params.minDist,
             params.stiffness,
             params.friction,
-            posAOutMut,
+            params.posAOut,
             params.stateA,
-            posBOutMut,
+            params.posBOut,
             params.stateB,
             params.surfTrisB,
-            statsAMut,
-            statsBMut,
-            deltasBMut
-        );
-        GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountB, posBOutMut, deltasBMut);
+            params.statsA,
+            params.statsB,
+            params.deltasB
+        ))
+            return false;
+        if(!GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountB, params.posBOut, params.deltasB))
+            return false;
     }
 
     if(params.surfTriCountA > 0u){
-        GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountA * 4u, deltasAMut);
-        GpuDispatchGroups(
+        if(!GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountA * 4u, params.deltasA))
+            return false;
+        if(!GpuDispatchGroups(
             ctx,
             SoftPairPointTriPipeline,
             ComputeDispatchGroups(params.pCountB),
@@ -3513,26 +3316,32 @@ b8 RecordGpuSoftBodyPairwiseCollideCompute(mut GpuKernelCommandContext ctx, in P
             params.minDist,
             params.stiffness,
             params.friction,
-            posBOutMut,
+            params.posBOut,
             params.stateB,
-            posAOutMut,
+            params.posAOut,
             params.stateA,
             params.surfTrisA,
-            statsBMut,
-            statsAMut,
-            deltasAMut
-        );
-        GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountA, posAOutMut, deltasAMut);
+            params.statsB,
+            params.statsA,
+            params.deltasA
+        ))
+            return false;
+        if(!GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountA, params.posAOut, params.deltasA))
+            return false;
     }
 
     if(params.edgeCountA > 0u && params.edgeCountB > 0u){
         if(params.surfTriCountB > 0u || params.surfTriCountA > 0u){
-            GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountA, posAOutMut, params.stateA, statsAMut);
-            GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountB, posBOutMut, params.stateB, statsBMut);
+            if(!GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountA, params.posAOut, params.stateA, params.statsA))
+                return false;
+            if(!GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountB, params.posBOut, params.stateB, params.statsB))
+                return false;
         }
-        GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountA * 4u, deltasAMut);
-        GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountB * 4u, deltasBMut);
-        GpuDispatchGroups(
+        if(!GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountA * 4u, params.deltasA))
+            return false;
+        if(!GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountB * 4u, params.deltasB))
+            return false;
+        if(!GpuDispatchGroups(
             ctx,
             SoftPairEdgeEdgePipeline,
             ComputeDispatchGroups(params.edgeCountA),
@@ -3545,24 +3354,27 @@ b8 RecordGpuSoftBodyPairwiseCollideCompute(mut GpuKernelCommandContext ctx, in P
             params.minDist,
             params.stiffness,
             params.friction,
-            posAOutMut,
+            params.posAOut,
             params.stateA,
             params.distConsA,
-            statsAMut,
-            deltasAMut,
-            posBOutMut,
+            params.statsA,
+            params.deltasA,
+            params.posBOut,
             params.stateB,
             params.distConsB,
-            statsBMut,
-            deltasBMut
-        );
-        GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountA, posAOutMut, deltasAMut);
-        GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountB, posBOutMut, deltasBMut);
+            params.statsB,
+            params.deltasB
+        ))
+            return false;
+        if(!GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountA, params.posAOut, params.deltasA))
+            return false;
+        if(!GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountB, params.posBOut, params.deltasB))
+            return false;
     }
 
-    GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountA, posAOutMut, params.stateA, statsAMut);
-    GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountB, posBOutMut, params.stateB, statsBMut);
-    return ctx.lastBindSucceeded();
+    if(!GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountA, params.posAOut, params.stateA, params.statsA))
+        return false;
+    return GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountB, params.posBOut, params.stateB, params.statsB);
 }
 
 class PhysicsApplyEnvironmentComputeParams{
@@ -3590,22 +3402,19 @@ b8 RecordGpuApplyEnvironmentCompute(mut GpuKernelCommandContext ctx, in PhysicsA
     if(params.awakeCount == 0u)
         return true;
 
-    GpuBuffer<GpuPhysicsBodySim> bodySimsMut = params.bodySims;
-    GpuBuffer<GpuPhysicsBodyState> bodyStatesMut = params.bodyStates;
-    GpuBuffer<GpuPhysicsEvent> envEventsMut = params.envEvents;
-    GpuRWRawBuffer envCountersMut = params.envCounters;
 
+    b8 lastOk = true;
     if(params.fieldCount > 0u){
-        GpuDispatch(
+        lastOk = GpuDispatch(
             ctx,
             EnvApplyForceFieldsKernel,
             params.awakeCount,
-            bodySimsMut,
-            bodyStatesMut,
+            params.bodySims,
+            params.bodyStates,
             params.fields,
             params.bodyFilters,
-            envEventsMut,
-            envCountersMut,
+            params.envEvents,
+            params.envCounters,
             params.bodyVolumes,
             params.vecGrids,
             params.fieldCount,
@@ -3616,21 +3425,23 @@ b8 RecordGpuApplyEnvironmentCompute(mut GpuKernelCommandContext ctx, in PhysicsA
             params.gravity.y,
             params.gravity.z
         );
+        if(!lastOk)
+            return false;
     }
 
     if(params.fluidCount > 0u){
-        GpuDispatch(
+        lastOk = GpuDispatch(
             ctx,
             EnvApplyFluidBuoyancyKernel,
             params.awakeCount,
-            bodySimsMut,
-            bodyStatesMut,
+            params.bodySims,
+            params.bodyStates,
             params.fluids,
             params.bodyVolumes,
             params.gerstnerWaves,
             params.bodyFilters,
-            envEventsMut,
-            envCountersMut,
+            params.envEvents,
+            params.envCounters,
             params.fluidCount,
             params.envMaxEvents,
             params.timeSec,
@@ -3641,7 +3452,7 @@ b8 RecordGpuApplyEnvironmentCompute(mut GpuKernelCommandContext ctx, in PhysicsA
         );
     }
 
-    return ctx.lastBindSucceeded();
+    return lastOk;
 }
 
 class PhysicsApplyExplosionComputeParams{
@@ -3665,17 +3476,14 @@ b8 RecordGpuApplyExplosionCompute(mut GpuKernelCommandContext ctx, in PhysicsApp
     if(params.awakeCount == 0u)
         return true;
 
-    GpuBuffer<GpuPhysicsBodySim> bodySimsMut = params.bodySims;
-    GpuBuffer<GpuPhysicsBodyState> bodyStatesMut = params.bodyStates;
-    GpuBuffer<GpuPhysicsBodyOut> bodyOutsMut = params.bodyOuts;
 
-    GpuDispatch(
+    return GpuDispatch(
         ctx,
         EnvApplyExplosionKernel,
         params.awakeCount,
-        bodySimsMut,
-        bodyStatesMut,
-        bodyOutsMut,
+        params.bodySims,
+        params.bodyStates,
+        params.bodyOuts,
         params.bodyFilters,
         params.bodyVolumes,
         params.categoryBits,
@@ -3688,7 +3496,6 @@ b8 RecordGpuApplyExplosionCompute(mut GpuKernelCommandContext ctx, in PhysicsApp
         params.pos.y,
         params.pos.z
     );
-    return ctx.lastBindSucceeded();
 }
 
 class PhysicsBatchSpatialQueryComputeParams{
@@ -3729,14 +3536,14 @@ class PhysicsBatchSpatialQueryComputeParams{
     public f32x4 lbvhInvExtent(1.0f, 1.0f, 1.0f, 0.0f);
 }
 
-void DispatchSpatialQueryProfile<const PhysicsSpatialQueryProfile Profile>(
+b8 DispatchSpatialQueryProfile<const PhysicsSpatialQueryProfile Profile>(
     mut GpuKernelCommandContext ctx,
     in PhysicsBatchSpatialQueryComputeParams params,
     in u32 queryLbvhBit,
-    mut GpuBuffer<GpuPhysicsSpatialQueryResult> resultsMut,
-    mut GpuBuffer<GpuPhysicsSpatialQueryResult> multiHitMut
+    in GpuBuffer<GpuPhysicsSpatialQueryResult> resultsHandle,
+    in GpuBuffer<GpuPhysicsSpatialQueryResult> multiHitHandle
 ){
-    GpuDispatch(
+    return GpuDispatch(
         ctx,
         SpatialQueryKernel<Profile>,
         params.queryCount,
@@ -3749,12 +3556,12 @@ void DispatchSpatialQueryProfile<const PhysicsSpatialQueryProfile Profile>(
         params.shapes,
         params.lbvhNodes,
         params.queriesHandle,
-        resultsMut,
+        resultsHandle,
         params.geomArena,
         params.meshNodesHandle,
         params.meshTrisHandle,
         params.auxHandle,
-        multiHitMut,
+        multiHitHandle,
         params.queryShapeHandle
     );
 }
@@ -3764,29 +3571,29 @@ b8 RecordGpuBatchSpatialQueryCompute(mut GpuKernelCommandContext ctx, in Physics
         return false;
 
     const b8 doResidentSync = params.rebuildSceneAccel && params.residentSyncCount > 0u;
-    GpuBuffer<GpuPhysicsBodyPose> bodyPosesMut = params.bodyPoses;
-    GpuBuffer<GpuPhysicsSpatialQueryResult> resultsMut = params.resultsHandle;
-    GpuBuffer<GpuPhysicsSpatialQueryResult> multiHitMut = params.multiHitHandle;
     if(doResidentSync){
-        GpuDispatch(
+        if(!GpuDispatch(
             ctx,
             ResidentSyncPosesKernel,
             params.residentSyncCount,
             params.residentBodySims,
             params.residentBodyOuts,
-            bodyPosesMut,
+            params.bodyPoses,
             0u,
             params.residentPoseOffset,
             0.0f
-        );
+        ))
+            return false;
     }
 
     if(params.rebuildSceneAccel && params.shapeCount > 0u){
-        if(params.updateAabbCount > 0u)
-            DispatchBroadphaseUpdateAabbsKernel(ctx, params.bodyPoses, params.shapes, params.shapeAabbs, params.updateAabbCount, params.updateAabbOffset);
+        if(params.updateAabbCount > 0u){
+            if(!DispatchBroadphaseUpdateAabbsKernel(ctx, params.bodyPoses, params.shapes, params.shapeAabbs, params.updateAabbCount, params.updateAabbOffset))
+                return false;
+        }
 
         if(params.useLbvh && params.shapeCount >= 2u && params.lbvhPaddedCount >= 2u){
-            RecordLbvhBuildCommands(
+            if(!RecordLbvhBuildCommands(
                 ctx,
                 params.shapeAabbs,
                 params.lbvhMorton,
@@ -3799,7 +3606,8 @@ b8 RecordGpuBatchSpatialQueryCompute(mut GpuKernelCommandContext ctx, in Physics
                 VectorSingle(params.lbvhSceneMin),
                 VectorSingle(params.lbvhInvExtent),
                 params.useGpuLbvhBounds
-            );
+            ))
+                return false;
         }
     }
 
@@ -3807,18 +3615,24 @@ b8 RecordGpuBatchSpatialQueryCompute(mut GpuKernelCommandContext ctx, in Physics
     if(params.useLbvh && params.shapeCount >= 2u)
         queryLbvhBit = 1u;
 
+    b8 lastOk = true;
     if(params.hasStandardQueries){
         if(params.queryHasMesh)
-            DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::StandardMesh>(ctx, params, queryLbvhBit, resultsMut, multiHitMut);
+            lastOk = DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::StandardMesh>(ctx, params, queryLbvhBit, params.resultsHandle, params.multiHitHandle);
         else
-            DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::StandardNoMesh>(ctx, params, queryLbvhBit, resultsMut, multiHitMut);
+            lastOk = DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::StandardNoMesh>(ctx, params, queryLbvhBit, params.resultsHandle, params.multiHitHandle);
+        if(!lastOk)
+            return false;
     }
-    if(params.hasShapeQueries)
-        DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::ShapeOp>(ctx, params, queryLbvhBit, resultsMut, multiHitMut);
+    if(params.hasShapeQueries){
+        lastOk = DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::ShapeOp>(ctx, params, queryLbvhBit, params.resultsHandle, params.multiHitHandle);
+        if(!lastOk)
+            return false;
+    }
     if(params.hasRotShapeQueries)
-        DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::RotShapeCast>(ctx, params, queryLbvhBit, resultsMut, multiHitMut);
+        lastOk = DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::RotShapeCast>(ctx, params, queryLbvhBit, params.resultsHandle, params.multiHitHandle);
 
-    return ctx.lastBindSucceeded();
+    return lastOk;
 }
 
 b8 RecordExportRenderTransformsDispatchesBody(
@@ -3840,12 +3654,12 @@ b8 RecordExportRenderTransformsDispatchesBody(
     in u32 resCount,
     in u32 poseBindCount
 ){
-    GpuBuffer<f32x4> outFloat4Mut = outFloat4;
+    b8 lastOk = true;
     if(resCount > 0u && resBodyCount > 0u){
         const GpuSpan<GpuPhysicsRenderTransformBinding> resBindSpan(bindings, resCount, bindBase * cast<u32>(size_of<GpuPhysicsRenderTransformBinding>()));
         const GpuSpan<GpuPhysicsBodyOut> bodyOutSpan(resOuts, resBodyCount, 0u);
         const GpuSpan<GpuPhysicsBodySim> bodySimSpan(resSims, resBodyCount, 0u);
-        GpuDispatch(
+        lastOk = GpuDispatch(
             ctx,
             ExportRenderTransformsBodyOutPatchKernel,
             resCount,
@@ -3853,29 +3667,31 @@ b8 RecordExportRenderTransformsDispatchesBody(
             bodyOutSpan,
             bodySimSpan,
             resPrevPoses,
-            outFloat4Mut,
+            outFloat4,
             exportMode,
             strideFloat4,
             baseFloat4Offset,
             interpAlpha
         );
+        if(!lastOk)
+            return false;
     }
     if(poseBindCount > 0u && poseCount > 0u){
         const GpuSpan<GpuPhysicsRenderTransformBinding> poseBindSpan(bindings, poseBindCount, (bindBase + resCount) * cast<u32>(size_of<GpuPhysicsRenderTransformBinding>()));
         const GpuSpan<GpuPhysicsExportPose> bodyPoseSpan(exportPoses, poseCount, poseBase * cast<u32>(size_of<GpuPhysicsExportPose>()));
-        GpuDispatch(
+        lastOk = GpuDispatch(
             ctx,
             ExportRenderTransformsBodyPosePatchKernel,
             poseBindCount,
             poseBindSpan,
             bodyPoseSpan,
-            outFloat4Mut,
+            outFloat4,
             exportMode,
             strideFloat4,
             baseFloat4Offset
         );
     }
-    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
+    return lastOk;
 }
 
 class PhysicsBatchExportTargetInput{
@@ -4496,13 +4312,11 @@ class PhysicsDeferredBufferUpload{
     public u64 slabOffsetBytes = 0u;
     public u64 byteSize = 0u;
     public ResourceStates finalState = ResourceStates::UnorderedAccess;
-    public Name identityBase;
 }
 
 class PhysicsDeferredBufferClear{
     public BufferHandle destination;
     public u32 clearValue = 0u;
-    public Name identityBase;
 }
 
 class PhysicsDeferredBufferUse{
@@ -4514,7 +4328,6 @@ class PhysicsDeferredBufferUse{
 
 class PhysicsDeferredGpuOp{
     public PhysicsDeferredOpKind kind = PhysicsDeferredOpKind::UploadOnly;
-    public Name taskIdentityBase;
     public StringView markerLabel = "";
     public usize uploadBegin = 0u;
     public usize uploadCount = 0u;
@@ -4861,7 +4674,7 @@ class PhysicsGpuDispatcherState{
     private PhysicsGpuTypedSlot<u32> m_indirectArgsSlot;
     private PhysicsGpuTypedSlot<u32> m_gridSlot;
     private PhysicsGpuTypedSlot<u32> m_largeListSlot;
-    private PhysicsGpuReadOnlyRawSlot m_geomArenaSlot;
+    private PhysicsGpuRawSlot<GpuRawBuffer> m_geomArenaSlot;
     private PhysicsGpuTypedSlot<GpuPhysicsMeshBvhNode> m_meshNodeSlot;
     private PhysicsGpuTypedSlot<GpuPhysicsMeshTriangle> m_meshTriSlot;
     private PhysicsGpuTypedSlot<GpuPhysicsNarrowphaseManifold> m_manifoldSlot;
@@ -4906,7 +4719,7 @@ class PhysicsGpuDispatcherState{
     private PhysicsGpuTypedSlot<GpuPhysicsEvent> m_resEventRingSlot;
     private PhysicsGpuTypedSlot<GpuPhysicsJointConstraint> m_resJointConstraintSlot;
     private PhysicsGpuTypedSlot<GpuPhysicsJointRefreshMeta> m_resJointRefreshMetaSlot;
-    private PhysicsGpuRWRawSlot m_resJointAuxSlot;
+    private PhysicsGpuRawSlot<GpuRWRawBuffer> m_resJointAuxSlot;
     private PhysicsGpuTypedSlot<GpuPhysicsJointImpulseOut> m_resJointImpulseOutSlot;
     private PhysicsGpuTypedSlot<GpuPhysicsBulletToiMeta> m_resBulletMetaSlot;
     private PhysicsGpuTypedSlot<f32x4> m_resBodyMaxRadiusSlot;
@@ -4934,7 +4747,7 @@ class PhysicsGpuDispatcherState{
     private PhysicsGpuTypedSlot<u32> m_softBsRangeSlot;
     private PhysicsGpuTypedSlot<GpuPhysicsFluidGerstnerWave> m_gerstnerWaveSlot;
     private PhysicsGpuTypedSlot<GpuPhysicsBodyFilter> m_envBodyFilterSlot;
-    private PhysicsGpuRWRawSlot m_envSplashCounterSlot;
+    private PhysicsGpuRawSlot<GpuRWRawBuffer> m_envSplashCounterSlot;
     private PhysicsGpuTypedSlot<GpuPhysicsEvent> m_envSplashEventSlot;
 
     private GpuPhysicalQueueId m_computeQueue;
@@ -5975,7 +5788,7 @@ class PhysicsGpuDispatcherState{
             this.retireTypedSlotStorage<u32>(heap, this.m_indirectArgsSlot);
             this.retireTypedSlotStorage<u32>(heap, this.m_gridSlot);
             this.retireTypedSlotStorage<u32>(heap, this.m_largeListSlot);
-            this.retireReadOnlyRawSlotStorage(heap, this.m_geomArenaSlot);
+            this.retireRawSlotStorage<GpuRawBuffer>(heap, this.m_geomArenaSlot);
             this.retireTypedSlotStorage<GpuPhysicsMeshBvhNode>(heap, this.m_meshNodeSlot);
             this.retireTypedSlotStorage<GpuPhysicsMeshTriangle>(heap, this.m_meshTriSlot);
             this.retireTypedSlotStorage<GpuPhysicsNarrowphaseManifold>(heap, this.m_manifoldSlot);
@@ -6025,7 +5838,7 @@ class PhysicsGpuDispatcherState{
             this.retireTypedSlotStorage<GpuPhysicsEvent>(heap, this.m_resEventRingSlot);
             this.retireTypedSlotStorage<GpuPhysicsJointConstraint>(heap, this.m_resJointConstraintSlot);
             this.retireTypedSlotStorage<GpuPhysicsJointRefreshMeta>(heap, this.m_resJointRefreshMetaSlot);
-            this.retireRWRawSlotStorage(heap, this.m_resJointAuxSlot);
+            this.retireRawSlotStorage<GpuRWRawBuffer>(heap, this.m_resJointAuxSlot);
             this.retireTypedSlotStorage<GpuPhysicsJointImpulseOut>(heap, this.m_resJointImpulseOutSlot);
             this.retireTypedSlotStorage<GpuPhysicsBulletToiMeta>(heap, this.m_resBulletMetaSlot);
             this.retireTypedSlotStorage<f32x4>(heap, this.m_resBodyMaxRadiusSlot);
@@ -6058,7 +5871,7 @@ class PhysicsGpuDispatcherState{
             }
             this.m_softTopoCacheSlots.clear();
             this.retireTypedSlotStorage<GpuPhysicsBodyFilter>(heap, this.m_envBodyFilterSlot);
-            this.retireRWRawSlotStorage(heap, this.m_envSplashCounterSlot);
+            this.retireRawSlotStorage<GpuRWRawBuffer>(heap, this.m_envSplashCounterSlot);
             this.retireTypedSlotStorage<GpuPhysicsEvent>(heap, this.m_envSplashEventSlot);
             this.m_resEventReadbackRing.discardPending();
             this.m_envSplashReadbackRing.discardPending();
@@ -6084,7 +5897,7 @@ class PhysicsGpuDispatcherState{
         ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_indirectArgsSlot);
         ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_gridSlot);
         ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_largeListSlot);
-        ReleasePhysicsGpuReadOnlyRawSlot(heap, this.m_geomArenaSlot);
+        ReleasePhysicsGpuRawSlot<GpuRawBuffer>(heap, this.m_geomArenaSlot);
         ReleasePhysicsGpuTypedSlot<GpuPhysicsMeshBvhNode>(heap, this.m_meshNodeSlot);
         ReleasePhysicsGpuTypedSlot<GpuPhysicsMeshTriangle>(heap, this.m_meshTriSlot);
         ReleasePhysicsGpuTypedSlot<GpuPhysicsNarrowphaseManifold>(heap, this.m_manifoldSlot);
@@ -6135,7 +5948,7 @@ class PhysicsGpuDispatcherState{
         ReleasePhysicsGpuTypedSlot<GpuPhysicsEvent>(heap, this.m_resEventRingSlot);
         ReleasePhysicsGpuTypedSlot<GpuPhysicsJointConstraint>(heap, this.m_resJointConstraintSlot);
         ReleasePhysicsGpuTypedSlot<GpuPhysicsJointRefreshMeta>(heap, this.m_resJointRefreshMetaSlot);
-        ReleasePhysicsGpuRWRawSlot(heap, this.m_resJointAuxSlot);
+        ReleasePhysicsGpuRawSlot<GpuRWRawBuffer>(heap, this.m_resJointAuxSlot);
         ReleasePhysicsGpuTypedSlot<GpuPhysicsJointImpulseOut>(heap, this.m_resJointImpulseOutSlot);
         ReleasePhysicsGpuTypedSlot<GpuPhysicsBulletToiMeta>(heap, this.m_resBulletMetaSlot);
         ReleasePhysicsGpuTypedSlot<f32x4>(heap, this.m_resBodyMaxRadiusSlot);
@@ -6187,7 +6000,7 @@ class PhysicsGpuDispatcherState{
         }
         this.m_softBodyInstances.clear();
         ReleasePhysicsGpuTypedSlot<GpuPhysicsBodyFilter>(heap, this.m_envBodyFilterSlot);
-        ReleasePhysicsGpuRWRawSlot(heap, this.m_envSplashCounterSlot);
+        ReleasePhysicsGpuRawSlot<GpuRWRawBuffer>(heap, this.m_envSplashCounterSlot);
         ReleasePhysicsGpuTypedSlot<GpuPhysicsEvent>(heap, this.m_envSplashEventSlot);
         this.m_resEventReadbackRing.release();
         this.m_envSplashReadbackRing.release();
@@ -6478,7 +6291,7 @@ class PhysicsGpuDispatcherState{
         slot.capacity = 0u;
     }
 
-    private void retireReadOnlyRawSlotStorage(mut GpuDescriptorHeap heap, mut PhysicsGpuReadOnlyRawSlot slot){
+    private void retireRawSlotStorage<HandleT>(mut GpuDescriptorHeap heap, mut PhysicsGpuRawSlot<HandleT> slot){
         if(!slot.hasAnyStorage())
             return;
         const b8 hasPending = !this.m_pendingDeferredOps.empty();
@@ -6489,26 +6302,7 @@ class PhysicsGpuDispatcherState{
             entry.retireAfterToken = this.m_lastComputeToken;
             entry.waitForPendingDeferredBatch = hasPending;
             this.m_retiredComputeBuffers.push_back(entry);
-            slot.owned = GpuOwnedBuffer<GpuRawBuffer>();
-        }
-        else{
-            slot.owned.release(heap);
-        }
-        slot.byteCapacity = 0u;
-    }
-
-    private void retireRWRawSlotStorage(mut GpuDescriptorHeap heap, mut PhysicsGpuRWRawSlot slot){
-        if(!slot.hasAnyStorage())
-            return;
-        const b8 hasPending = !this.m_pendingDeferredOps.empty();
-        if(hasPending || this.m_lastComputeToken.valid()){
-            RetiredPhysicsGpuComputeBuffer entry;
-            entry.buffer = slot.owned.buffer;
-            entry.descriptor = slot.owned.descriptor.descriptor;
-            entry.retireAfterToken = this.m_lastComputeToken;
-            entry.waitForPendingDeferredBatch = hasPending;
-            this.m_retiredComputeBuffers.push_back(entry);
-            slot.owned = GpuOwnedBuffer<GpuRWRawBuffer>();
+            slot.owned = GpuOwnedBuffer<HandleT>();
         }
         else{
             slot.owned.release(heap);
@@ -6954,19 +6748,20 @@ class PhysicsGpuDispatcherState{
         return AllocatePhysicsGpuAtomicBuffer<T>(graphics, heap, this.nextUniqueBufferDebugName(debugName), newCap, slot);
     }
 
-    private b8 ensureReadOnlyRawBuffer(
+    private b8 ensureRawBuffer<HandleT>(
         mut GraphicsRuntime graphics,
         mut Device device,
         mut GpuDescriptorHeap heap,
         in Name debugName,
         in u32 requiredBytes,
-        mut PhysicsGpuReadOnlyRawSlot slot
+        in b8 isReadWrite,
+        mut PhysicsGpuRawSlot<HandleT> slot
     ){
         if(!this.m_retiredComputeBuffers.empty())
             this.reclaimRetiredComputeBuffers(device, heap);
 
         const u32 targetBytes = AlignUp<u32>(Max(requiredBytes, 64u), 16u);
-        if(slot.hasValidSrv() && slot.byteCapacity >= targetBytes)
+        if(slot.hasValidView() && slot.byteCapacity >= targetBytes)
             return true;
 
         if(slot.hasAnyStorage() && !this.m_pendingDeferredOps.empty()){
@@ -6975,33 +6770,8 @@ class PhysicsGpuDispatcherState{
         }
 
         const u32 newCap = Max(targetBytes, slot.byteCapacity * 2u);
-        this.retireReadOnlyRawSlotStorage(heap, slot);
-        return AllocatePhysicsGpuReadOnlyRawBuffer(graphics, heap, this.nextUniqueBufferDebugName(debugName), newCap, slot);
-    }
-
-    private b8 ensureRWRawBuffer(
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
-        in Name debugName,
-        in u32 requiredBytes,
-        mut PhysicsGpuRWRawSlot slot
-    ){
-        if(!this.m_retiredComputeBuffers.empty())
-            this.reclaimRetiredComputeBuffers(device, heap);
-
-        const u32 targetBytes = AlignUp<u32>(Max(requiredBytes, 64u), 16u);
-        if(slot.hasValidUav() && slot.byteCapacity >= targetBytes)
-            return true;
-
-        if(slot.hasAnyStorage() && !this.m_pendingDeferredOps.empty()){
-            if(!this.flushPendingFrameGraphTasksStandalone())
-                return false;
-        }
-
-        const u32 newCap = Max(targetBytes, slot.byteCapacity * 2u);
-        this.retireRWRawSlotStorage(heap, slot);
-        return AllocatePhysicsGpuRWRawBuffer(graphics, heap, this.nextUniqueBufferDebugName(debugName), newCap, slot);
+        this.retireRawSlotStorage<HandleT>(heap, slot);
+        return AllocatePhysicsGpuRawBuffer<HandleT>(graphics, heap, this.nextUniqueBufferDebugName(debugName), newCap, isReadWrite, slot);
     }
 
     private void recordComputeToken(in QueueSubmissionToken token){
@@ -7297,8 +7067,7 @@ class PhysicsGpuDispatcherState{
         in BufferHandle dst,
         in Span<u8> bytes,
         in u64 dstOffsetBytes,
-        in ResourceStates finalState,
-        in Name identityBase
+        in ResourceStates finalState
     ){
         if(!dst.valid())
             return false;
@@ -7319,7 +7088,6 @@ class PhysicsGpuDispatcherState{
         entry.slabOffsetBytes = slabOffset;
         entry.byteSize = alignedByteSize;
         entry.finalState = finalState;
-        entry.identityBase = identityBase;
         this.m_deferredUploads.push_back(entry);
         return true;
     }
@@ -7328,25 +7096,22 @@ class PhysicsGpuDispatcherState{
         in BufferHandle dst,
         in Span<T> data,
         in u64 dstOffsetBytes,
-        in ResourceStates finalState,
-        in Name identityBase
+        in ResourceStates finalState
     ){
         if(data.empty())
             return true;
-        return this.appendDeferredUploadRaw(dst, PodArrayBytes<T>(data), dstOffsetBytes, finalState, identityBase);
+        return this.appendDeferredUploadRaw(dst, PodArrayBytes<T>(data), dstOffsetBytes, finalState);
     }
 
     private void appendDeferredClear(
         in BufferHandle dst,
-        in u32 clearValue,
-        in Name identityBase
+        in u32 clearValue
     ){
         if(!dst.valid())
             return;
         PhysicsDeferredBufferClear entry;
         entry.destination = dst;
         entry.clearValue = clearValue;
-        entry.identityBase = identityBase;
         this.m_deferredClears.push_back(entry);
     }
 
@@ -7376,17 +7141,17 @@ class PhysicsGpuDispatcherState{
     ){
         if(uploadHulls){
             const Span<u8> geomSpan(this.m_cachedGeomArenaBytes.data() + cast<usize>(hullUpOff), this.m_cachedGeomArenaBytes.size() - cast<usize>(hullUpOff));
-            if(!this.appendDeferredUploadRaw(this.m_geomArenaSlot.buffer(), geomSpan, cast<u64>(hullUpOff), ResourceStates::Common, Name("physics/gpu/up_geom_arena")))
+            if(!this.appendDeferredUploadRaw(this.m_geomArenaSlot.buffer(), geomSpan, cast<u64>(hullUpOff), ResourceStates::Common))
                 return false;
         }
         if(uploadNodes){
             const Span<GpuPhysicsMeshBvhNode> nodeSpan(this.m_cachedMeshNodes.data() + cast<usize>(nodeUpOff), this.m_cachedMeshNodes.size() - cast<usize>(nodeUpOff));
-            if(!this.appendDeferredUploadTyped<GpuPhysicsMeshBvhNode>(this.m_meshNodeSlot.buffer(), nodeSpan, cast<u64>(nodeUpOff) * cast<u64>(size_of<GpuPhysicsMeshBvhNode>()), ResourceStates::UnorderedAccess, Name("physics/gpu/up_mesh_nodes")))
+            if(!this.appendDeferredUploadTyped<GpuPhysicsMeshBvhNode>(this.m_meshNodeSlot.buffer(), nodeSpan, cast<u64>(nodeUpOff) * cast<u64>(size_of<GpuPhysicsMeshBvhNode>()), ResourceStates::UnorderedAccess))
                 return false;
         }
         if(uploadTris){
             const Span<GpuPhysicsMeshTriangle> triSpan(this.m_cachedMeshTris.data() + cast<usize>(triUpOff), this.m_cachedMeshTris.size() - cast<usize>(triUpOff));
-            if(!this.appendDeferredUploadTyped<GpuPhysicsMeshTriangle>(this.m_meshTriSlot.buffer(), triSpan, cast<u64>(triUpOff) * cast<u64>(size_of<GpuPhysicsMeshTriangle>()), ResourceStates::UnorderedAccess, Name("physics/gpu/up_mesh_tris")))
+            if(!this.appendDeferredUploadTyped<GpuPhysicsMeshTriangle>(this.m_meshTriSlot.buffer(), triSpan, cast<u64>(triUpOff) * cast<u64>(size_of<GpuPhysicsMeshTriangle>()), ResourceStates::UnorderedAccess))
                 return false;
         }
         return true;
@@ -8702,7 +8467,7 @@ class PhysicsGpuDispatcherState{
                             hfHdr.rows = hf.rows;
                             hfHdr.flags = hfFlags;
                             hfHdr.thickness = hf.thickness;
-                            AppendGpuHeightfieldHeaderBytes(this.m_cachedGeomArenaBytes, hfHdr);
+                            AppendTriviallyCopyableVector(this.m_cachedGeomArenaBytes, PodBytes(hfHdr));
                             for(usize hi = 0u; hi < cast<usize>(sampleCount); ++hi)
                                 AppendGpuBytesF32(this.m_cachedGeomArenaBytes, hf.heights[hi]);
                             AppendGpuBytesPad16(this.m_cachedGeomArenaBytes);
@@ -8761,7 +8526,7 @@ class PhysicsGpuDispatcherState{
                             sdfHdr.dimZFlags = dimZFlags;
                             sdfHdr.cellSize = f32x3u(sdf.cellSize.x, sdf.cellSize.y, sdf.cellSize.z);
                             sdfHdr.margin = sdf.margin;
-                            AppendGpuSdfHeaderBytes(this.m_cachedGeomArenaBytes, sdfHdr);
+                            AppendTriviallyCopyableVector(this.m_cachedGeomArenaBytes, PodBytes(sdfHdr));
                             for(usize di = 0u; di < sampleCount; ++di)
                                 AppendGpuBytesF32(this.m_cachedGeomArenaBytes, sdf.distances[di]);
                             AppendGpuBytesPad16(this.m_cachedGeomArenaBytes);
@@ -8787,7 +8552,7 @@ class PhysicsGpuDispatcherState{
             this.m_staticGeomValid = true;
         }
 
-        const b8 prevGeomValid = this.m_geomArenaSlot.hasValidSrv();
+        const b8 prevGeomValid = this.m_geomArenaSlot.hasValidView();
         const u32 prevGeomCap = this.m_geomArenaSlot.byteCapacity;
         const b8 prevNodeValid = this.m_meshNodeSlot.hasValidUav();
         const u32 prevNodeCap = this.m_meshNodeSlot.capacity;
@@ -8795,7 +8560,7 @@ class PhysicsGpuDispatcherState{
         const u32 prevTriCap = this.m_meshTriSlot.capacity;
 
         mut Device device = graphics.getDevice();
-        if(!this.ensureReadOnlyRawBuffer(graphics, device, heap, Name("physics/gpu/geom_arena"), Max(cast<u32>(this.m_cachedGeomArenaBytes.size()), 64u), this.m_geomArenaSlot))
+        if(!this.ensureRawBuffer<GpuRawBuffer>(graphics, device, heap, Name("physics/gpu/geom_arena"), Max(cast<u32>(this.m_cachedGeomArenaBytes.size()), 64u), false, this.m_geomArenaSlot))
             return false;
         if(!this.ensureTypedBuffer<GpuPhysicsMeshBvhNode>(graphics, device, heap, Name("physics/gpu/mesh_nodes"), Max(cast<u32>(this.m_cachedMeshNodes.size()), 1u), false, this.m_meshNodeSlot))
             return false;
@@ -9072,14 +8837,7 @@ class PhysicsGpuDispatcherState{
         mut PhysicsCollisionBufferGroup outBufs
     )const{
         outBufs = PhysicsCollisionBufferGroup();
-        outBufs.bodyPoseBuffer = this.m_bodyPoseSlot.buffer();
-        outBufs.shapeBuffer = this.m_shapeSlot.buffer();
-        outBufs.counterBuffer = this.m_counterSlot.buffer();
         outBufs.indirectArgsBuffer = this.m_indirectArgsSlot.buffer();
-        outBufs.geomArenaBuffer = this.m_geomArenaSlot.buffer();
-        outBufs.meshNodeBuffer = this.m_meshNodeSlot.buffer();
-        outBufs.meshTriBuffer = this.m_meshTriSlot.buffer();
-        outBufs.nonCollideHashBuffer = this.m_nonCollideHashSlot.buffer();
 
         outBufs.bodyPoses = this.m_bodyPoseSlot.handle();
         outBufs.shapes = this.m_shapeSlot.handle();
@@ -9093,7 +8851,7 @@ class PhysicsGpuDispatcherState{
             outBufs.grid = this.m_gridSlot.handle();
             outBufs.largeList = this.m_largeListSlot.handle();
         }
-        if(this.m_geomArenaSlot.hasValidSrv())
+        if(this.m_geomArenaSlot.hasValidView())
             outBufs.geomArena = this.m_geomArenaSlot.handle();
         outBufs.meshNodes = this.m_meshNodeSlot.handle();
         outBufs.meshTris = this.m_meshTriSlot.handle();
@@ -9149,12 +8907,6 @@ class PhysicsGpuDispatcherState{
             }
             sId = nextSId;
         }
-    }
-
-    public u32 residentBodyIdAtSlot(in u32 resSlot)const{
-        if(cast<usize>(resSlot) < this.m_residentSlotToBodyIdScratch.size())
-            return this.m_residentSlotToBodyIdScratch[resSlot];
-        return s_NullIndex;
     }
 
     public Span<u32> residentSlotToBodyIdSpan()const{
@@ -9373,7 +9125,6 @@ class PhysicsGpuDispatcherState{
         const Timer tDispatchStart = TimerNow();
         PhysicsDeferredGpuOp op;
         op.kind = PhysicsDeferredOpKind::ResidentFreeStep;
-        op.taskIdentityBase = Name("physics/gpu/resident_free_step");
         op.markerLabel = "Physics Resident Free Step";
         op.uploadBegin = this.m_deferredUploads.size();
         op.clearBegin = this.m_deferredClears.size();
@@ -9381,15 +9132,15 @@ class PhysicsGpuDispatcherState{
 
         if(!hasLiveResidentBodies){
             if(
-                !this.appendDeferredUploadTyped<GpuPhysicsBodySim>(this.m_solverBodySimSlot.buffer(), initSimsSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_sims"))
-                || !this.appendDeferredUploadTyped<GpuPhysicsBodyState>(this.m_bodyStateSlot.buffer(), initStatesSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_states"))
+                !this.appendDeferredUploadTyped<GpuPhysicsBodySim>(this.m_solverBodySimSlot.buffer(), initSimsSpan, 0u, ResourceStates::UnorderedAccess)
+                || !this.appendDeferredUploadTyped<GpuPhysicsBodyState>(this.m_bodyStateSlot.buffer(), initStatesSpan, 0u, ResourceStates::UnorderedAccess)
             ){
                 this.m_pendingResidentKinematicPatches.clear();
                 return false;
             }
         }
         if(!kinPatchSpan.empty()){
-            if(!this.appendDeferredUploadTyped<GpuPhysicsKinematicVelocityPatch>(kinPatchBuf, kinPatchSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_kin_patches"))){
+            if(!this.appendDeferredUploadTyped<GpuPhysicsKinematicVelocityPatch>(kinPatchBuf, kinPatchSpan, 0u, ResourceStates::UnorderedAccess)){
                 this.m_pendingResidentKinematicPatches.clear();
                 return false;
             }
@@ -9483,7 +9234,6 @@ class PhysicsGpuDispatcherState{
         world.m_lastStats.ccdMs = 0.0f;
         world.m_lastStats.gpuUploadMs = 0.0f;
         world.m_lastStats.gpuDispatchMs = 0.0f;
-        world.m_lastStats.gpuReadbackMs = 0.0f;
         world.flushDirtyBodyMasses();
         const u32 awakeCount = world.awakeBodyCount();
         if(awakeCount == 0u){
@@ -9638,7 +9388,7 @@ class PhysicsGpuDispatcherState{
                 && this.m_resSortedMetaFeatSlot.hasValidUav()
                 && this.m_contactTotalImpulseSlot.hasValidUav()
                 && this.m_contactImpulseOutSlot.hasValidUav()
-                && (!this.m_resHasComplexShapes || (this.m_geomArenaSlot.hasValidSrv() && this.m_meshNodeSlot.hasValidUav() && this.m_meshTriSlot.hasValidUav()))
+                && (!this.m_resHasComplexShapes || (this.m_geomArenaSlot.hasValidView() && this.m_meshNodeSlot.hasValidUav() && this.m_meshTriSlot.hasValidUav()))
             )
         ;
 
@@ -9894,7 +9644,7 @@ class PhysicsGpuDispatcherState{
             && this.m_resJointConstraintSlot.hasValidUav()
             && this.m_resJointRefreshMetaSlot.hasValidUav()
             && this.m_resJointImpulseOutSlot.hasValidUav()
-            && (!this.m_resJointHasAux || this.m_resJointAuxSlot.hasValidUav())
+            && (!this.m_resJointHasAux || this.m_resJointAuxSlot.hasValidView())
         ;
         b8 uploadJoints = false;
         Span<GpuPhysicsJointConstraint> jointConstraintSpan;
@@ -9911,7 +9661,7 @@ class PhysicsGpuDispatcherState{
                     if(!this.ensureTypedBuffer<GpuPhysicsJointImpulseOut>(graphics, device, heap, Name("physics/gpu/res_joint_impulses"), this.m_resJointCount, false, this.m_resJointImpulseOutSlot))
                         return false;
                     if(this.m_resJointHasAux){
-                        if(!this.ensureRWRawBuffer(graphics, device, heap, Name("physics/gpu/res_joint_aux"), Max(cast<u32>(this.m_resJointAuxScratch.size()), 64u), this.m_resJointAuxSlot))
+                        if(!this.ensureRawBuffer<GpuRWRawBuffer>(graphics, device, heap, Name("physics/gpu/res_joint_aux"), Max(cast<u32>(this.m_resJointAuxScratch.size()), 64u), true, this.m_resJointAuxSlot))
                             return false;
                         jointAuxSpan = Span<u8>(this.m_resJointAuxScratch.data(), this.m_resJointAuxScratch.size());
                     }
@@ -10060,7 +9810,6 @@ class PhysicsGpuDispatcherState{
 
         PhysicsDeferredGpuOp op;
         op.kind = PhysicsDeferredOpKind::ResidentFullStep;
-        op.taskIdentityBase = Name("physics/gpu/resident_full_step");
         op.markerLabel = "Physics Resident Full Step";
         op.uploadBegin = rollbackUp;
         op.clearBegin = rollbackClr;
@@ -10069,28 +9818,28 @@ class PhysicsGpuDispatcherState{
         b8 prepOk = true;
         if(!hasLiveResidentBodies){
             prepOk =
-                this.appendDeferredUploadTyped<GpuPhysicsBodySim>(this.m_solverBodySimSlot.buffer(), initSimsSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_sims"))
-                && this.appendDeferredUploadTyped<GpuPhysicsBodyState>(this.m_bodyStateSlot.buffer(), initStatesSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_states"))
+                this.appendDeferredUploadTyped<GpuPhysicsBodySim>(this.m_solverBodySimSlot.buffer(), initSimsSpan, 0u, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsBodyState>(this.m_bodyStateSlot.buffer(), initStatesSpan, 0u, ResourceStates::UnorderedAccess)
             ;
         }
         if(prepOk && !kinPatchSpan.empty())
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsKinematicVelocityPatch>(kinPatchBuf, kinPatchSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_kin_patches"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsKinematicVelocityPatch>(kinPatchBuf, kinPatchSpan, 0u, ResourceStates::UnorderedAccess);
 
         const b8 uploadCollision = hasShapes && !warmCollision;
         if(prepOk && uploadCollision){
             const u64 poseStride = cast<u64>(size_of<GpuPhysicsBodyPose>());
             const u64 shapeStride = cast<u64>(size_of<GpuPhysicsShapeProxy>());
             prepOk =
-                this.appendDeferredUploadTyped<GpuPhysicsBodyPose>(this.m_bodyPoseSlot.buffer(), staticPoseSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_static_poses"))
-                && this.appendDeferredUploadTyped<GpuPhysicsBodyPose>(this.m_bodyPoseSlot.buffer(), sleepingPoseSpan, cast<u64>(this.m_resStaticBodyCount) * poseStride, ResourceStates::UnorderedAccess, Name("physics/gpu/up_sleeping_poses"))
-                && this.appendDeferredUploadTyped<GpuPhysicsBodyPose>(this.m_bodyPoseSlot.buffer(), awakePoseSpan, cast<u64>(this.m_resAwakeBodyOffset) * poseStride, ResourceStates::UnorderedAccess, Name("physics/gpu/up_awake_poses"))
-                && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_shapeSlot.buffer(), staticShapeSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_static_shapes"))
-                && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_shapeSlot.buffer(), sleepingShapeSpan, cast<u64>(cast<u32>(this.m_cachedStaticShapes.size())) * shapeStride, ResourceStates::UnorderedAccess, Name("physics/gpu/up_sleeping_shapes"))
-                && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_shapeSlot.buffer(), awakeShapeSpan, cast<u64>(this.m_resAwakeShapeOffset) * shapeStride, ResourceStates::UnorderedAccess, Name("physics/gpu/up_awake_shapes"))
-                && this.appendDeferredUploadTyped<GpuPhysicsShapeMaterial>(this.m_shapeMatSlot.buffer(), shapeMatSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_shape_mats"))
+                this.appendDeferredUploadTyped<GpuPhysicsBodyPose>(this.m_bodyPoseSlot.buffer(), staticPoseSpan, 0u, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsBodyPose>(this.m_bodyPoseSlot.buffer(), sleepingPoseSpan, cast<u64>(this.m_resStaticBodyCount) * poseStride, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsBodyPose>(this.m_bodyPoseSlot.buffer(), awakePoseSpan, cast<u64>(this.m_resAwakeBodyOffset) * poseStride, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_shapeSlot.buffer(), staticShapeSpan, 0u, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_shapeSlot.buffer(), sleepingShapeSpan, cast<u64>(cast<u32>(this.m_cachedStaticShapes.size())) * shapeStride, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_shapeSlot.buffer(), awakeShapeSpan, cast<u64>(this.m_resAwakeShapeOffset) * shapeStride, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsShapeMaterial>(this.m_shapeMatSlot.buffer(), shapeMatSpan, 0u, ResourceStates::UnorderedAccess)
             ;
             if(prepOk && !nonCollideSpan.empty() && this.m_nonCollideHashSlot.hasValidUav())
-                prepOk = this.appendDeferredUploadTyped<u32>(this.m_nonCollideHashSlot.buffer(), nonCollideSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_non_collide"));
+                prepOk = this.appendDeferredUploadTyped<u32>(this.m_nonCollideHashSlot.buffer(), nonCollideSpan, 0u, ResourceStates::UnorderedAccess);
             if(prepOk && this.m_staticGeomDirtyUpload){
                 const b8 uploadHulls = this.m_cachedGeomArenaBytes.size() > cast<usize>(hullUpOff);
                 const b8 uploadNodes = this.m_cachedMeshNodes.size() > cast<usize>(nodeUpOff);
@@ -10100,11 +9849,11 @@ class PhysicsGpuDispatcherState{
         }
         if(prepOk && uploadJoints && this.m_resJointCount > 0u){
             prepOk =
-                this.appendDeferredUploadTyped<GpuPhysicsJointConstraint>(this.m_resJointConstraintSlot.buffer(), jointConstraintSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_joint_constraints"))
-                && this.appendDeferredUploadTyped<GpuPhysicsJointRefreshMeta>(this.m_resJointRefreshMetaSlot.buffer(), jointRefreshMetaSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_joint_refresh"))
+                this.appendDeferredUploadTyped<GpuPhysicsJointConstraint>(this.m_resJointConstraintSlot.buffer(), jointConstraintSpan, 0u, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsJointRefreshMeta>(this.m_resJointRefreshMetaSlot.buffer(), jointRefreshMetaSpan, 0u, ResourceStates::UnorderedAccess)
             ;
-            if(prepOk && this.m_resJointHasAux && !jointAuxSpan.empty() && this.m_resJointAuxSlot.hasValidUav())
-                prepOk = this.appendDeferredUploadTyped<u8>(this.m_resJointAuxSlot.buffer(), jointAuxSpan, 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_joint_aux"));
+            if(prepOk && this.m_resJointHasAux && !jointAuxSpan.empty() && this.m_resJointAuxSlot.hasValidView())
+                prepOk = this.appendDeferredUploadTyped<u8>(this.m_resJointAuxSlot.buffer(), jointAuxSpan, 0u, ResourceStates::UnorderedAccess);
         }
         if(!prepOk){
             this.m_deferredUploads.resize(rollbackUp);
@@ -10116,7 +9865,7 @@ class PhysicsGpuDispatcherState{
         }
 
         if(hasShapes)
-            this.appendDeferredClear(this.m_counterSlot.buffer(), 0u, Name("physics/gpu/clr_counters"));
+            this.appendDeferredClear(this.m_counterSlot.buffer(), 0u);
 
         op.fullStepParams.extraVelIters = resVelIters;
         op.fullStepParams.jointProjectIters = resProjIters;
@@ -10156,7 +9905,7 @@ class PhysicsGpuDispatcherState{
             op.fullStepParams.jointConstraintsHandle = this.m_resJointConstraintSlot.handle();
             op.fullStepParams.jointRefreshMetaHandle = this.m_resJointRefreshMetaSlot.handle();
             op.fullStepParams.jointImpulseOutHandle = this.m_resJointImpulseOutSlot.handle();
-            if(this.m_resJointHasAux && this.m_resJointAuxSlot.hasValidUav()){
+            if(this.m_resJointHasAux && this.m_resJointAuxSlot.hasValidView()){
                 op.fullStepParams.jointAuxHandle = this.m_resJointAuxSlot.handle();
                 op.fullStepParams.hasJointAux = true;
             }
@@ -10251,7 +10000,7 @@ class PhysicsGpuDispatcherState{
             }
             if(!this.m_nonCollideHashScratch.empty() && this.m_nonCollideHashSlot.hasValidUav())
                 this.appendDeferredUse(this.m_nonCollideHashSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
-            if(this.m_geomArenaSlot.hasValidSrv())
+            if(this.m_geomArenaSlot.hasValidView())
                 this.appendDeferredUse(this.m_geomArenaSlot.buffer(), ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
             if(this.m_meshNodeSlot.hasValidUav())
                 this.appendDeferredUse(this.m_meshNodeSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
@@ -10262,7 +10011,7 @@ class PhysicsGpuDispatcherState{
             this.appendDeferredUse(this.m_resJointConstraintSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
             this.appendDeferredUse(this.m_resJointRefreshMetaSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
             this.appendDeferredUse(this.m_resJointImpulseOutSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
-            if(this.m_resJointHasAux && this.m_resJointAuxSlot.hasValidUav())
+            if(this.m_resJointHasAux && this.m_resJointAuxSlot.hasValidView())
                 this.appendDeferredUse(this.m_resJointAuxSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
         }
 
@@ -10700,7 +10449,7 @@ class PhysicsGpuDispatcherState{
             if(this.m_meshTriSlot.hasValidUav())
                 meshTrisHandle = this.m_meshTriSlot.handle();
             GpuRawBuffer geomArenaHandle;
-            if(this.m_geomArenaSlot.hasValidSrv())
+            if(this.m_geomArenaSlot.hasValidView())
                 geomArenaHandle = this.m_geomArenaSlot.handle();
 
             const usize rollbackUp = this.m_deferredUploads.size();
@@ -10710,7 +10459,6 @@ class PhysicsGpuDispatcherState{
 
             PhysicsDeferredGpuOp op;
             op.kind = PhysicsDeferredOpKind::BulletToiFast;
-            op.taskIdentityBase = Name("physics/gpu/bullet_toi_fast");
             op.markerLabel = "Physics Bullet TOI Fast";
             op.uploadBegin = rollbackUp;
             op.clearBegin = rollbackClr;
@@ -10719,12 +10467,12 @@ class PhysicsGpuDispatcherState{
             b8 prepOk = true;
             if(needUploadBulletInput){
                 prepOk =
-                    this.appendDeferredUploadTyped<GpuPhysicsBulletToiInput>(this.m_resBulletInputSlot.buffer(), Span<GpuPhysicsBulletToiInput>(this.m_resBulletInputScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_bullet_input"))
-                    && this.appendDeferredUploadTyped<u32>(this.m_resBulletShapeIdxSlot.buffer(), Span<u32>(this.m_resBulletShapeIdxScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_bullet_shape_idx"))
+                    this.appendDeferredUploadTyped<GpuPhysicsBulletToiInput>(this.m_resBulletInputSlot.buffer(), Span<GpuPhysicsBulletToiInput>(this.m_resBulletInputScratch), 0u, ResourceStates::UnorderedAccess)
+                    && this.appendDeferredUploadTyped<u32>(this.m_resBulletShapeIdxSlot.buffer(), Span<u32>(this.m_resBulletShapeIdxScratch), 0u, ResourceStates::UnorderedAccess)
                 ;
             }
             if(prepOk && needUploadMaxRad)
-                prepOk = this.appendDeferredUploadTyped<f32x4>(this.m_resBodyMaxRadiusSlot.buffer(), Span<f32x4>(this.m_resBodyMaxRadiusScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_max_rad"));
+                prepOk = this.appendDeferredUploadTyped<f32x4>(this.m_resBodyMaxRadiusSlot.buffer(), Span<f32x4>(this.m_resBodyMaxRadiusScratch), 0u, ResourceStates::UnorderedAccess);
             if(prepOk)
                 prepOk = this.appendDeferredStaticGeomTailUploads(hullUpOff, nodeUpOff, triUpOff, uploadHulls, uploadNodes, uploadTris);
             if(!prepOk){
@@ -10735,7 +10483,7 @@ class PhysicsGpuDispatcherState{
                 return false;
             }
 
-            this.appendDeferredClear(this.m_toiCounterSlot.buffer(), 0u, Name("physics/gpu/clr_toi_counter"));
+            this.appendDeferredClear(this.m_toiCounterSlot.buffer(), 0u);
 
             op.bulletToiFastParams.toiIndirectBuf = this.m_toiIndirectSlot.buffer();
             op.bulletToiFastParams.solverBodySims = this.m_solverBodySimSlot.handle();
@@ -11421,7 +11169,7 @@ class PhysicsGpuDispatcherState{
                     && this.addPhysicsBufferUse(graph, this.m_bodyOutSlot.buffer(), "Physics body outs", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector)
                     && this.addPhysicsBufferUse(graph, this.m_resToiBodyClaimSlot.buffer(), "Physics TOI claims", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector)
                     && this.addPhysicsBufferUse(graph, this.m_toiCounterSlot.buffer(), "Physics TOI counters", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector);
-                if(usesOk && this.m_geomArenaSlot.hasValidSrv())
+                if(usesOk && this.m_geomArenaSlot.hasValidView())
                     usesOk = this.addPhysicsBufferUse(graph, this.m_geomArenaSlot.buffer(), "Physics geom arena", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, collector);
                 if(usesOk && this.m_meshNodeSlot.hasValidUav())
                     usesOk = this.addPhysicsBufferUse(graph, this.m_meshNodeSlot.buffer(), "Physics mesh nodes", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector);
@@ -11501,7 +11249,7 @@ class PhysicsGpuDispatcherState{
                     ](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext recordContext) -> b8{
                         if(!RecordGpuBulletToiCompute(ctx, toiParams))
                             return false;
-                        DispatchResidentToiResolvePasses(
+                        if(!DispatchResidentToiResolvePasses(
                             ctx,
                             bulletMetaCount,
                             resCount,
@@ -11522,22 +11270,22 @@ class PhysicsGpuDispatcherState{
                             toiCountersH,
                             toiCountersRwH,
                             prevPosesFb
-                        );
+                        ))
+                            return false;
                         if(syncFbPosesValid){
-                            GpuBuffer<GpuPhysicsBodyPose> syncFbPoses = bodyPosesH;
-                            GpuDispatch(
+                            return GpuDispatch(
                                 ctx,
                                 ResidentSyncPosesKernel,
                                 resCount,
                                 bodySimsH,
                                 bodyOutsH,
-                                syncFbPoses,
+                                bodyPosesH,
                                 0u,
                                 awakeBodyOff,
                                 dt
                             );
                         }
-                        return ctx.lastBindSucceeded();
+                        return !ctx.hasCommandRecordingFailed();
                     }
                 );
                 if(!compTaskRes.has_value())
@@ -12887,10 +12635,10 @@ class PhysicsGpuDispatcherState{
             return pending;
         const u32 extraHullUpOff = cast<u32>(this.m_cachedGeomArenaBytes.size());
         if(!extraQueryHullVerts.empty()){
-            const b8 prevGeomValid = this.m_geomArenaSlot.hasValidSrv();
+            const b8 prevGeomValid = this.m_geomArenaSlot.hasValidView();
             const u32 prevGeomCap = this.m_geomArenaSlot.byteCapacity;
             const u32 neededGeomBytes = extraHullUpOff + cast<u32>(extraQueryHullVerts.size()) * cast<u32>(size_of<f32x4>());
-            if(!this.ensureReadOnlyRawBuffer(graphics, device, heap, Name("physics/gpu/geom_arena"), neededGeomBytes, this.m_geomArenaSlot))
+            if(!this.ensureRawBuffer<GpuRawBuffer>(graphics, device, heap, Name("physics/gpu/geom_arena"), neededGeomBytes, false, this.m_geomArenaSlot))
                 return pending;
             if(!prevGeomValid || this.m_geomArenaSlot.byteCapacity != prevGeomCap)
                 this.m_geomArenaUploadedBytes = 0u;
@@ -13302,7 +13050,7 @@ class PhysicsGpuDispatcherState{
         }
 
         GpuRawBuffer queryGeomArenaHandle;
-        if(this.m_geomArenaSlot.hasValidSrv())
+        if(this.m_geomArenaSlot.hasValidView())
             queryGeomArenaHandle = this.m_geomArenaSlot.handle();
 
         this.m_pipelineCache.deref().beginFrame();
@@ -14673,20 +14421,19 @@ class PhysicsGpuDispatcherState{
 
         PhysicsDeferredGpuOp op;
         op.kind = PhysicsDeferredOpKind::UploadOnly;
-        op.taskIdentityBase = Name("physics/gpu/upload_awake");
         op.markerLabel = "Physics Upload Awake Bodies";
         op.uploadBegin = rollbackUp;
         op.clearBegin = rollbackClr;
         op.useBegin = rollbackUse;
 
         b8 prepOk =
-            this.appendDeferredUploadTyped<GpuPhysicsBodySim>(this.m_solverBodySimSlot.buffer(), Span<GpuPhysicsBodySim>(this.m_gpuSimsScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_sims"))
-            && this.appendDeferredUploadTyped<GpuPhysicsBodyState>(this.m_bodyStateSlot.buffer(), Span<GpuPhysicsBodyState>(this.m_solverStatesScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_states"))
-            && this.appendDeferredUploadTyped<GpuPhysicsBodyOut>(this.m_bodyOutSlot.buffer(), Span<GpuPhysicsBodyOut>(this.m_outBodiesScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_body_outs"))
+            this.appendDeferredUploadTyped<GpuPhysicsBodySim>(this.m_solverBodySimSlot.buffer(), Span<GpuPhysicsBodySim>(this.m_gpuSimsScratch), 0u, ResourceStates::UnorderedAccess)
+            && this.appendDeferredUploadTyped<GpuPhysicsBodyState>(this.m_bodyStateSlot.buffer(), Span<GpuPhysicsBodyState>(this.m_solverStatesScratch), 0u, ResourceStates::UnorderedAccess)
+            && this.appendDeferredUploadTyped<GpuPhysicsBodyOut>(this.m_bodyOutSlot.buffer(), Span<GpuPhysicsBodyOut>(this.m_outBodiesScratch), 0u, ResourceStates::UnorderedAccess)
         ;
         if(prepOk && updateColPoses && !this.m_gpuColPosesScratch.empty()){
             const u64 awakeColPoseOff = cast<u64>(this.m_resAwakeBodyOffset) * cast<u64>(cast<u32>(size_of<GpuPhysicsBodyPose>()));
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsBodyPose>(this.m_bodyPoseSlot.buffer(), Span<GpuPhysicsBodyPose>(this.m_gpuColPosesScratch), awakeColPoseOff, ResourceStates::UnorderedAccess, Name("physics/gpu/up_col_poses"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsBodyPose>(this.m_bodyPoseSlot.buffer(), Span<GpuPhysicsBodyPose>(this.m_gpuColPosesScratch), awakeColPoseOff, ResourceStates::UnorderedAccess);
         }
         if(!prepOk){
             this.m_deferredUploads.resize(rollbackUp);
@@ -15415,7 +15162,7 @@ class PhysicsGpuDispatcherState{
                     ))
                         return false;
                 }
-                return ctx.lastBindSucceeded();
+                return true;
             }
         );
         if(!addRes.has_value() || !addRes.value().valid()){
@@ -16120,7 +15867,6 @@ class PhysicsGpuDispatcherState{
 
         PhysicsDeferredGpuOp op;
         op.kind = PhysicsDeferredOpKind::SoftBodyStep;
-        op.taskIdentityBase = Name("physics/gpu/soft_body_step");
         op.markerLabel = "Physics Soft Body Step";
         op.uploadBegin = rollbackUp;
         op.clearBegin = rollbackClr;
@@ -16129,68 +15875,68 @@ class PhysicsGpuDispatcherState{
         b8 prepOk = true;
         if(needUploadParticles){
             prepOk =
-                this.appendDeferredUploadTyped<f32x4>(inst.posSlots[startPosIdx].buffer(), Span<f32x4>(this.m_softParticlePosScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_pos"))
-                && this.appendDeferredUploadTyped<GpuPhysicsSoftParticleState>(inst.stateSlot.buffer(), Span<GpuPhysicsSoftParticleState>(this.m_softParticleStateScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_state"))
+                this.appendDeferredUploadTyped<f32x4>(inst.posSlots[startPosIdx].buffer(), Span<f32x4>(this.m_softParticlePosScratch), 0u, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsSoftParticleState>(inst.stateSlot.buffer(), Span<GpuPhysicsSoftParticleState>(this.m_softParticleStateScratch), 0u, ResourceStates::UnorderedAccess)
             ;
         }
         if(prepOk && uploadDistCons)
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.distConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.distCons), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_dist"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.distConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.distCons), 0u, ResourceStates::UnorderedAccess);
         if(prepOk && uploadVolCons)
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.volConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.volCons), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_vol"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.volConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.volCons), 0u, ResourceStates::UnorderedAccess);
         if(prepOk && uploadBendCons)
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.bendConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.bendCons), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_bend"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.bendConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.bendCons), 0u, ResourceStates::UnorderedAccess);
         if(prepOk && uploadTetherCons)
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.tetherConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.tetherCons), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_tether"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.tetherConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.tetherCons), 0u, ResourceStates::UnorderedAccess);
         if(prepOk && goalCount > 0u)
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftGoal>(this.m_softGoalSlot.buffer(), Span<GpuPhysicsSoftGoal>(this.m_softGoalsScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_goals"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftGoal>(this.m_softGoalSlot.buffer(), Span<GpuPhysicsSoftGoal>(this.m_softGoalsScratch), 0u, ResourceStates::UnorderedAccess);
         if(prepOk && backstopCount > 0u){
             prepOk =
-                this.appendDeferredUploadTyped<GpuPhysicsSoftBackstop>(this.m_softBackstopSlot.buffer(), Span<GpuPhysicsSoftBackstop>(this.m_softBackstopsGroupedScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_bs"))
-                && this.appendDeferredUploadTyped<u32>(this.m_softBsRangeSlot.buffer(), Span<u32>(this.m_softBsRangeScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_bs_range"))
+                this.appendDeferredUploadTyped<GpuPhysicsSoftBackstop>(this.m_softBackstopSlot.buffer(), Span<GpuPhysicsSoftBackstop>(this.m_softBackstopsGroupedScratch), 0u, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<u32>(this.m_softBsRangeSlot.buffer(), Span<u32>(this.m_softBsRangeScratch), 0u, ResourceStates::UnorderedAccess)
             ;
         }
         if(prepOk && uploadAdj){
-            prepOk = this.appendDeferredUploadTyped<u32>(tCache.adjRangeSlot.buffer(), Span<u32>(tCache.adjRange), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_adj_range"));
+            prepOk = this.appendDeferredUploadTyped<u32>(tCache.adjRangeSlot.buffer(), Span<u32>(tCache.adjRange), 0u, ResourceStates::UnorderedAccess);
             if(prepOk && !tCache.adjList.empty())
-                prepOk = this.appendDeferredUploadTyped<u32>(tCache.adjListSlot.buffer(), Span<u32>(tCache.adjList), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_adj_list"));
+                prepOk = this.appendDeferredUploadTyped<u32>(tCache.adjListSlot.buffer(), Span<u32>(tCache.adjList), 0u, ResourceStates::UnorderedAccess);
         }
         if(prepOk && uploadAero){
-            prepOk = this.appendDeferredUploadTyped<u32>(tCache.aeroRangeSlot.buffer(), Span<u32>(tCache.aeroRange), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_aero_range"));
+            prepOk = this.appendDeferredUploadTyped<u32>(tCache.aeroRangeSlot.buffer(), Span<u32>(tCache.aeroRange), 0u, ResourceStates::UnorderedAccess);
             if(prepOk && !tCache.aeroList.empty())
-                prepOk = this.appendDeferredUploadTyped<u32>(tCache.aeroListSlot.buffer(), Span<u32>(tCache.aeroList), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_aero_list"));
+                prepOk = this.appendDeferredUploadTyped<u32>(tCache.aeroListSlot.buffer(), Span<u32>(tCache.aeroList), 0u, ResourceStates::UnorderedAccess);
         }
         if(prepOk && uploadSurfTris)
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftSurfaceTri>(tCache.surfTriSlot.buffer(), Span<GpuPhysicsSoftSurfaceTri>(tCache.surfTris), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_surf_tris"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftSurfaceTri>(tCache.surfTriSlot.buffer(), Span<GpuPhysicsSoftSurfaceTri>(tCache.surfTris), 0u, ResourceStates::UnorderedAccess);
         if(prepOk && uploadRestRel)
-            prepOk = this.appendDeferredUploadTyped<f32x4>(tCache.restRelSlot.buffer(), Span<f32x4>(tCache.restRel), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_rest_rel"));
+            prepOk = this.appendDeferredUploadTyped<f32x4>(tCache.restRelSlot.buffer(), Span<f32x4>(tCache.restRel), 0u, ResourceStates::UnorderedAccess);
         if(prepOk && initShapeOutNow){
             Array<f32x4, 2u> initShapeOut;
             initShapeOut[0u] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
             const VectorSingle smQ = SafeNormalizeQuat(softBody.snapshotShapeMatchQuat());
             initShapeOut[1u] = f32x4(smQ.x, smQ.y, smQ.z, smQ.w);
-            prepOk = this.appendDeferredUploadTyped<f32x4>(inst.shapeOutSlot.buffer(), Span<f32x4>(initShapeOut.data(), 2u), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_shape_out"));
+            prepOk = this.appendDeferredUploadTyped<f32x4>(inst.shapeOutSlot.buffer(), Span<f32x4>(initShapeOut.data(), 2u), 0u, ResourceStates::UnorderedAccess);
         }
         if(prepOk && fieldCount > 0u){
             this.m_envFieldsGpuValid = false;
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsForceField>(this.m_forceFieldSlot.buffer(), Span<GpuPhysicsForceField>(this.m_forceFieldsScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_fields"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsForceField>(this.m_forceFieldSlot.buffer(), Span<GpuPhysicsForceField>(this.m_forceFieldsScratch), 0u, ResourceStates::UnorderedAccess);
             if(prepOk && vecGridVec4Count > 0u){
                 this.m_envVecGridGpuValid = false;
-                prepOk = this.appendDeferredUploadTyped<f32x4>(this.m_forceFieldVecGridSlot.buffer(), Span<f32x4>(this.m_forceFieldVecGridScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_vec_grids"));
+                prepOk = this.appendDeferredUploadTyped<f32x4>(this.m_forceFieldVecGridSlot.buffer(), Span<f32x4>(this.m_forceFieldVecGridScratch), 0u, ResourceStates::UnorderedAccess);
             }
         }
         if(prepOk && fluidCount > 0u){
             this.m_envFluidsGpuValid = false;
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsFluidVolume>(this.m_fluidVolumeSlot.buffer(), Span<GpuPhysicsFluidVolume>(this.m_fluidVolumesScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_fluids"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsFluidVolume>(this.m_fluidVolumeSlot.buffer(), Span<GpuPhysicsFluidVolume>(this.m_fluidVolumesScratch), 0u, ResourceStates::UnorderedAccess);
         }
         if(prepOk && waveVec4Count > 0u){
             this.m_envWavesGpuValid = false;
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWaveSlot.buffer(), Span<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWavesScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_waves"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWaveSlot.buffer(), Span<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWavesScratch), 0u, ResourceStates::UnorderedAccess);
         }
         if(prepOk && worldShapeCount > 0u){
             prepOk =
-                this.appendDeferredUploadTyped<GpuPhysicsBodyPose>(this.m_softWorldPoseSlot.buffer(), Span<GpuPhysicsBodyPose>(this.m_softWorldPosesScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_world_poses"))
-                && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_softWorldShapeSlot.buffer(), Span<GpuPhysicsShapeProxy>(this.m_softWorldShapesScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_world_shapes"))
-                && this.appendDeferredUploadTyped<GpuPhysicsShapeAabb>(this.m_softWorldAabbSlot.buffer(), Span<GpuPhysicsShapeAabb>(this.m_softWorldAabbsScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_world_aabbs"))
+                this.appendDeferredUploadTyped<GpuPhysicsBodyPose>(this.m_softWorldPoseSlot.buffer(), Span<GpuPhysicsBodyPose>(this.m_softWorldPosesScratch), 0u, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_softWorldShapeSlot.buffer(), Span<GpuPhysicsShapeProxy>(this.m_softWorldShapesScratch), 0u, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsShapeAabb>(this.m_softWorldAabbSlot.buffer(), Span<GpuPhysicsShapeAabb>(this.m_softWorldAabbsScratch), 0u, ResourceStates::UnorderedAccess)
             ;
         }
         if(prepOk)
@@ -16267,7 +16013,7 @@ class PhysicsGpuDispatcherState{
             op.softBodyParams.resAabbs = this.m_shapeAabbSlot.handle();
         }
         if(anyWorldShapes){
-            if(this.m_geomArenaSlot.hasValidSrv())
+            if(this.m_geomArenaSlot.hasValidView())
                 op.softBodyParams.hullVerts = this.m_geomArenaSlot.handle();
             if(this.m_meshNodeSlot.hasValidUav())
                 op.softBodyParams.meshNodes = this.m_meshNodeSlot.handle();
@@ -16376,7 +16122,7 @@ class PhysicsGpuDispatcherState{
             this.appendDeferredUse(this.m_shapeAabbSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
         }
         if(anyWorldShapes){
-            if(this.m_geomArenaSlot.hasValidSrv())
+            if(this.m_geomArenaSlot.hasValidView())
                 this.appendDeferredUse(this.m_geomArenaSlot.buffer(), ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
             if(this.m_meshNodeSlot.hasValidUav())
                 this.appendDeferredUse(this.m_meshNodeSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
@@ -16593,7 +16339,6 @@ class PhysicsGpuDispatcherState{
 
         PhysicsDeferredGpuOp op;
         op.kind = PhysicsDeferredOpKind::SoftBodyPairwiseCollide;
-        op.taskIdentityBase = Name("physics/gpu/soft_body_pairwise");
         op.markerLabel = "Physics Soft Body Pairwise Collide";
         op.uploadBegin = rollbackUp;
         op.clearBegin = rollbackClr;
@@ -16601,13 +16346,13 @@ class PhysicsGpuDispatcherState{
 
         b8 prepOk = true;
         if(uploadDistA)
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCacheA.distConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCacheA.distCons), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_pair_dist_a"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCacheA.distConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCacheA.distCons), 0u, ResourceStates::UnorderedAccess);
         if(prepOk && uploadSurfA)
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftSurfaceTri>(tCacheA.surfTriSlot.buffer(), Span<GpuPhysicsSoftSurfaceTri>(tCacheA.surfTris), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_pair_surf_a"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftSurfaceTri>(tCacheA.surfTriSlot.buffer(), Span<GpuPhysicsSoftSurfaceTri>(tCacheA.surfTris), 0u, ResourceStates::UnorderedAccess);
         if(prepOk && uploadDistB)
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCacheB.distConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCacheB.distCons), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_pair_dist_b"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCacheB.distConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCacheB.distCons), 0u, ResourceStates::UnorderedAccess);
         if(prepOk && uploadSurfB)
-            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftSurfaceTri>(tCacheB.surfTriSlot.buffer(), Span<GpuPhysicsSoftSurfaceTri>(tCacheB.surfTris), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_soft_pair_surf_b"));
+            prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftSurfaceTri>(tCacheB.surfTriSlot.buffer(), Span<GpuPhysicsSoftSurfaceTri>(tCacheB.surfTris), 0u, ResourceStates::UnorderedAccess);
         if(!prepOk){
             this.m_deferredUploads.resize(rollbackUp);
             this.m_deferredClears.resize(rollbackClr);
@@ -17076,23 +16821,23 @@ class PhysicsGpuDispatcherState{
         b8 ok = true;
         if(needUploadInit){
             ok =
-                this.appendDeferredUploadTyped<GpuPhysicsBodySim>(this.m_solverBodySimSlot.buffer(), Span<GpuPhysicsBodySim>(this.m_gpuSimsScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_sims"))
-                && this.appendDeferredUploadTyped<GpuPhysicsBodyState>(this.m_bodyStateSlot.buffer(), Span<GpuPhysicsBodyState>(this.m_solverStatesScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_states"))
-                && this.appendDeferredUploadTyped<GpuPhysicsBodyOut>(this.m_bodyOutSlot.buffer(), Span<GpuPhysicsBodyOut>(this.m_outBodiesScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_body_outs"))
+                this.appendDeferredUploadTyped<GpuPhysicsBodySim>(this.m_solverBodySimSlot.buffer(), Span<GpuPhysicsBodySim>(this.m_gpuSimsScratch), 0u, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsBodyState>(this.m_bodyStateSlot.buffer(), Span<GpuPhysicsBodyState>(this.m_solverStatesScratch), 0u, ResourceStates::UnorderedAccess)
+                && this.appendDeferredUploadTyped<GpuPhysicsBodyOut>(this.m_bodyOutSlot.buffer(), Span<GpuPhysicsBodyOut>(this.m_outBodiesScratch), 0u, ResourceStates::UnorderedAccess)
             ;
         }
         if(ok && uploadFilters)
-            ok = this.appendDeferredUploadTyped<GpuPhysicsBodyFilter>(this.m_envBodyFilterSlot.buffer(), Span<GpuPhysicsBodyFilter>(this.m_envBodyFilterScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_env_filters"));
+            ok = this.appendDeferredUploadTyped<GpuPhysicsBodyFilter>(this.m_envBodyFilterSlot.buffer(), Span<GpuPhysicsBodyFilter>(this.m_envBodyFilterScratch), 0u, ResourceStates::UnorderedAccess);
         if(ok && uploadVols)
-            ok = this.appendDeferredUploadTyped<f32x4>(this.m_fluidBodyVolSlot.buffer(), Span<f32x4>(this.m_fluidBodyVolScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_env_vols"));
+            ok = this.appendDeferredUploadTyped<f32x4>(this.m_fluidBodyVolSlot.buffer(), Span<f32x4>(this.m_fluidBodyVolScratch), 0u, ResourceStates::UnorderedAccess);
         if(ok && uploadFields)
-            ok = this.appendDeferredUploadTyped<GpuPhysicsForceField>(this.m_forceFieldSlot.buffer(), Span<GpuPhysicsForceField>(this.m_forceFieldsScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_env_fields"));
+            ok = this.appendDeferredUploadTyped<GpuPhysicsForceField>(this.m_forceFieldSlot.buffer(), Span<GpuPhysicsForceField>(this.m_forceFieldsScratch), 0u, ResourceStates::UnorderedAccess);
         if(ok && uploadVecGrid)
-            ok = this.appendDeferredUploadTyped<f32x4>(this.m_forceFieldVecGridSlot.buffer(), Span<f32x4>(this.m_forceFieldVecGridScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_env_vec_grids"));
+            ok = this.appendDeferredUploadTyped<f32x4>(this.m_forceFieldVecGridSlot.buffer(), Span<f32x4>(this.m_forceFieldVecGridScratch), 0u, ResourceStates::UnorderedAccess);
         if(ok && uploadFluids)
-            ok = this.appendDeferredUploadTyped<GpuPhysicsFluidVolume>(this.m_fluidVolumeSlot.buffer(), Span<GpuPhysicsFluidVolume>(this.m_fluidVolumesScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_env_fluids"));
+            ok = this.appendDeferredUploadTyped<GpuPhysicsFluidVolume>(this.m_fluidVolumeSlot.buffer(), Span<GpuPhysicsFluidVolume>(this.m_fluidVolumesScratch), 0u, ResourceStates::UnorderedAccess);
         if(ok && uploadWaves)
-            ok = this.appendDeferredUploadTyped<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWaveSlot.buffer(), Span<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWavesScratch), 0u, ResourceStates::UnorderedAccess, Name("physics/gpu/up_env_waves"));
+            ok = this.appendDeferredUploadTyped<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWaveSlot.buffer(), Span<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWavesScratch), 0u, ResourceStates::UnorderedAccess);
         return ok;
     }
 
@@ -17211,7 +16956,7 @@ class PhysicsGpuDispatcherState{
         u32 envMaxEvents = 0u;
         if(fluidCount > 0u){
             envMaxEvents = Max(awakeCount * Max(fluidCount + 1u, 2u), 64u);
-            if(!this.ensureRWRawBuffer(graphics, device, heap, Name("physics/gpu/env_splash_counters"), cast<u32>(size_of<GpuPhysicsPrepCounters>()), this.m_envSplashCounterSlot))
+            if(!this.ensureRawBuffer<GpuRWRawBuffer>(graphics, device, heap, Name("physics/gpu/env_splash_counters"), cast<u32>(size_of<GpuPhysicsPrepCounters>()), true, this.m_envSplashCounterSlot))
                 return false;
             if(!this.ensureTypedBuffer<GpuPhysicsEvent>(graphics, device, heap, Name("physics/gpu/env_splash_events"), envMaxEvents, false, this.m_envSplashEventSlot))
                 return false;
@@ -17279,7 +17024,6 @@ class PhysicsGpuDispatcherState{
 
         PhysicsDeferredGpuOp op;
         op.kind = PhysicsDeferredOpKind::ApplyEnvironment;
-        op.taskIdentityBase = Name("physics/gpu/apply_environment");
         op.markerLabel = "Physics Apply Environment";
         op.uploadBegin = rollbackUp;
         op.clearBegin = rollbackClr;
@@ -17293,7 +17037,7 @@ class PhysicsGpuDispatcherState{
             return false;
         }
         if(fluidCount > 0u)
-            this.appendDeferredClear(this.m_envSplashCounterSlot.buffer(), 0u, Name("physics/gpu/clr_env_splash"));
+            this.appendDeferredClear(this.m_envSplashCounterSlot.buffer(), 0u);
 
         op.envParams.bodySims = this.m_solverBodySimSlot.handle();
         op.envParams.bodyStates = this.m_bodyStateSlot.handle();
@@ -17442,7 +17186,6 @@ class PhysicsGpuDispatcherState{
 
         PhysicsDeferredGpuOp op;
         op.kind = PhysicsDeferredOpKind::ApplyExplosion;
-        op.taskIdentityBase = Name("physics/gpu/apply_explosion");
         op.markerLabel = "Physics Apply Explosion";
         op.uploadBegin = rollbackUp;
         op.clearBegin = rollbackClr;
@@ -17602,12 +17345,6 @@ class PhysicsGpuDispatcher : MoveOnly{
         if(!this.m_state.valid())
             return false;
         return this.m_state.deref().stepWorldGpu(world, dt, subStepCount);
-    }
-
-    public u32 residentBodyIdAtSlot(in u32 resSlot)const{
-        if(!this.m_state.valid())
-            return s_NullIndex;
-        return this.m_state.deref().residentBodyIdAtSlot(resSlot);
     }
 
     public Span<u32> residentSlotToBodyIdSpan()const{
@@ -19308,7 +19045,7 @@ void AppendGpuJointAuxData(
         revAux.rawAngle = rawAngle0;
         revAux.hasContinuousAngle = 1.0f;
         revAux.continuousAngle = baseAngle;
-        AppendGpuJointRevoluteAuxBytes(inOutAuxBytes, revAux);
+        AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(revAux));
         inOutNeedReadback = true;
     }
     else if(joint.type == JointType::Gear || joint.type == JointType::RackAndPinion){
@@ -19316,7 +19053,7 @@ void AppendGpuJointAuxData(
         GpuPhysicsJointGearAux gearAux;
         gearAux.phaseError0 = joint.accumulatedPhaseError;
         gearAux.currentError = joint.accumulatedPhaseError;
-        AppendGpuJointGearAuxBytes(inOutAuxBytes, gearAux);
+        AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(gearAux));
         inOutNeedReadback = true;
     }
     else if(joint.type == JointType::Spherical){
@@ -19331,7 +19068,7 @@ void AppendGpuJointAuxData(
                 if(warmStart)
                     sphAux.slerpImpulse = f32x3u(extra.slerpImpulse.x, extra.slerpImpulse.y, extra.slerpImpulse.z);
                 sphAux.slerpActiveFlag = 1.0f;
-                AppendGpuJointSphericalAuxBytes(inOutAuxBytes, sphAux);
+                AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(sphAux));
                 inOutNeedReadback = true;
             }
         }
@@ -19358,7 +19095,7 @@ void AppendGpuJointAuxData(
             if(warmStart && slerpFlag != 0.0f)
                 sixHdr.slerp.slerpImpulse = f32x3u(extra.slerpImpulse.x, extra.slerpImpulse.y, extra.slerpImpulse.z);
             sixHdr.slerp.slerpActiveFlag = slerpFlag;
-            AppendGpuJointSixDofHeaderBytes(inOutAuxBytes, sixHdr);
+            AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(sixHdr));
             for(usize k = 0u; k < 6u; ++k){
                 in SixDofAxisConfig cfg = extra.sixDofAxes[k];
                 u32 bits = cast<u32>(cfg.motion) & 3u;
@@ -19381,7 +19118,7 @@ void AppendGpuJointAuxData(
                 axData.springHertz = Max(cfg.springHertz, 0.0f);
                 if(warmStart)
                     axData.impulses = f32x4(extra.sixDofLowerImpulses[k], extra.sixDofUpperImpulses[k], extra.sixDofMotorImpulses[k], extra.sixDofSpringImpulses[k]);
-                AppendGpuJointSixDofAxisBytes(inOutAuxBytes, axData);
+                AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(axData));
             }
             inOutNeedReadback = true;
         }
@@ -19403,7 +19140,7 @@ void AppendGpuJointAuxData(
                 pathHdr.numSegs = numSegs;
                 pathHdr.totalLen = extra.pathTotalLen;
                 pathHdr.flags = pathFlags;
-                AppendGpuJointPathHeaderBytes(inOutAuxBytes, pathHdr);
+                AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(pathHdr));
                 for(u32 pi = 0u; pi < numPts; ++pi){
                     f32 cumLen = extra.pathTotalLen;
                     if(pi < cast<u32>(extra.pathSegCumLens.size()))
@@ -19435,12 +19172,7 @@ void ReleasePhysicsGpuAtomicSlot<T>(mut GpuDescriptorHeap heap, mut PhysicsGpuAt
     slot.capacity = 0u;
 }
 
-void ReleasePhysicsGpuReadOnlyRawSlot(mut GpuDescriptorHeap heap, mut PhysicsGpuReadOnlyRawSlot slot){
-    slot.owned.release(heap);
-    slot.byteCapacity = 0u;
-}
-
-void ReleasePhysicsGpuRWRawSlot(mut GpuDescriptorHeap heap, mut PhysicsGpuRWRawSlot slot){
+void ReleasePhysicsGpuRawSlot<HandleT>(mut GpuDescriptorHeap heap, mut PhysicsGpuRawSlot<HandleT> slot){
     slot.owned.release(heap);
     slot.byteCapacity = 0u;
 }
@@ -19532,60 +19264,54 @@ b8 AllocatePhysicsGpuAtomicBuffer<T>(
     return true;
 }
 
-b8 AllocatePhysicsGpuReadOnlyRawBuffer(
-    mut GraphicsRuntime graphics,
+Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterPhysicsRawSlotDescriptor(
     mut GpuDescriptorHeap heap,
-    in Name debugName,
-    in u32 targetByteCount,
-    mut PhysicsGpuReadOnlyRawSlot slot
+    in BufferHandle buf,
+    in GpuRawBuffer _tag
 ){
-    BufferDesc desc;
-    desc
-        .setDebugName(debugName)
-        .setByteSize(cast<u64>(targetByteCount))
-        .setCanHaveRawViews(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .enableAutomaticStateTracking(ResourceStates::Common)
-    ;
-    const Expected<BufferHandle> bufferResult = graphics.createBuffer(desc);
-    if(!bufferResult.has_value())
-        return false;
-
-    const Expected<GpuOwnedBuffer<GpuRawBuffer>> ownedResult = WrapOwnedGpuBuffer<GpuRawBuffer>(
-        bufferResult.value(),
-        RegisterGpuRawBuffer(heap, bufferResult.value())
-    );
-    if(!ownedResult.has_value())
-        return false;
-
-    slot.owned = ownedResult.value();
-    slot.byteCapacity = targetByteCount;
-    return true;
+    return RegisterGpuRawBuffer(heap, buf);
 }
 
-b8 AllocatePhysicsGpuRWRawBuffer(
+Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterPhysicsRawSlotDescriptor(
+    mut GpuDescriptorHeap heap,
+    in BufferHandle buf,
+    in GpuRWRawBuffer _tag
+){
+    return RegisterGpuRWRawBuffer(heap, buf);
+}
+
+b8 AllocatePhysicsGpuRawBuffer<HandleT>(
     mut GraphicsRuntime graphics,
     mut GpuDescriptorHeap heap,
     in Name debugName,
     in u32 targetByteCount,
-    mut PhysicsGpuRWRawSlot slot
+    in b8 isReadWrite,
+    mut PhysicsGpuRawSlot<HandleT> slot
 ){
     BufferDesc desc;
     desc
         .setDebugName(debugName)
         .setByteSize(cast<u64>(targetByteCount))
         .setCanHaveRawViews(true)
-        .setCanHaveUAVs(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
     ;
+    if(isReadWrite){
+        desc
+            .setCanHaveUAVs(true)
+            .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
+        ;
+    }
+    else{
+        desc.enableAutomaticStateTracking(ResourceStates::Common);
+    }
     const Expected<BufferHandle> bufferResult = graphics.createBuffer(desc);
     if(!bufferResult.has_value())
         return false;
 
-    const Expected<GpuOwnedBuffer<GpuRWRawBuffer>> ownedResult = WrapOwnedGpuBuffer<GpuRWRawBuffer>(
+    const HandleT tagHandle = HandleT();
+    const Expected<GpuOwnedBuffer<HandleT>> ownedResult = WrapOwnedGpuBuffer<HandleT>(
         bufferResult.value(),
-        RegisterGpuRWRawBuffer(heap, bufferResult.value())
+        RegisterPhysicsRawSlotDescriptor(heap, bufferResult.value(), tagHandle)
     );
     if(!ownedResult.has_value())
         return false;

@@ -69,6 +69,7 @@ Buffer::Buffer(const VulkanContext& context, VulkanAllocator& allocator, const B
 
 Buffer::~Buffer()noexcept{
     const VkBuffer registeredNativeBuffer = m_buffer;
+    m_allocator.unregisterBufferDeviceAddress(*this);
 
     {
         NothrowScopedLock bindingLock(m_memoryBindingMutex);
@@ -204,6 +205,8 @@ Expected<BufferHandle> Device::createBuffer(const BufferDesc& d){
             buffer->m_deviceAddress = m_context.deviceDispatch.vkGetBufferDeviceAddress(m_context.device, &addressInfo);
         }
         buffer->m_gpuReady.store(true, MemoryOrder::release);
+        if(buffer->m_deviceAddress != 0u)
+            m_allocator.registerBufferDeviceAddress(*buffer);
     }
 
     return buffer;

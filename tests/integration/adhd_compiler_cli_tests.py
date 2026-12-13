@@ -135,7 +135,7 @@ def validate_spirv(
     spirv_val = resolve_spirv_val(compiler)
     if spirv_val is None:
         return
-    val_res = run_subprocess_captured([str(spirv_val), '--target-env', target_env, str(spv_path)], cwd=spv_path.parent)
+    val_res = run_subprocess_captured([str(spirv_val), '--target-env', target_env, '--scalar-block-layout', str(spv_path)], cwd=spv_path.parent)
     if val_res.returncode != 0:
         desc = label or spv_path.name
         suffix = f"\n{extra_context}" if extra_context else ""
@@ -568,7 +568,7 @@ def run_slang_extern_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> No
 
     consumer = slang_src / "consumer.adhd"
     consumer.write_text(
-        '[shader("compute"), numthreads(1, 1, 1)]\n'
+        '[gpu_kernel(1, 1, 1)]\n'
         "void main(){\n"
         "    NativePacket pkt;\n"
         "    pkt.count = kNativeScale;\n"
@@ -624,7 +624,7 @@ def run_slang_extern_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> No
     standalone = slang_src / "standalone.adhd"
     standalone.write_text(
         '#include "emitted.slang.extern.adhd"\n'
-        '[shader("compute"), numthreads(1, 1, 1)]\n'
+        '[gpu_kernel(1, 1, 1)]\n'
         "void main(){\n"
         "    const f32 v = NativeCompute(1.0f, NativeMode::On);\n"
         "    if(v < 0.0f)\n"
@@ -658,8 +658,10 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     )
     ps_file = shader_dir / "overlay_ps.adhd"
     ps_file.write_text(
-        "[shader(\"fragment\")]\r\n"
-        "f32x4 main(){ return f32x4(1.0f); }\r\n",
+        "[gpu_pipeline]\r\n"
+        "class OverlayPipe{\r\n"
+        "    public f32x4 fragment(){ return f32x4(1.0f); }\r\n"
+        "}\r\n",
         encoding="utf-8",
     )
 
@@ -751,7 +753,7 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     bad_generated_inc = src_root / "bad_generated_inc_cs.adhd"
     bad_generated_inc.write_text(
         "#include_generated \"foo/generated/bar.adhd\"\r\n"
-        "[shader(\"compute\"), numthreads(1, 1, 1)]\r\n"
+        "[gpu_kernel(1, 1, 1)]\r\n"
         "void main(){}\r\n",
         encoding="utf-8",
     )
@@ -763,7 +765,7 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     bad_missing_inc = src_root / "bad_missing_inc_cs.adhd"
     bad_missing_inc.write_text(
         "#include \"does_not_exist.adhd\"\r\n"
-        "[shader(\"compute\"), numthreads(1, 1, 1)]\r\n"
+        "[gpu_kernel(1, 1, 1)]\r\n"
         "void main(){}\r\n",
         encoding="utf-8",
     )
@@ -774,7 +776,7 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     bad_regular_gen_inc = src_root / "bad_regular_gen_inc_cs.adhd"
     bad_regular_gen_inc.write_text(
         "#include \"foo/generated/missing.adhd\"\r\n"
-        "[shader(\"compute\"), numthreads(1, 1, 1)]\r\n"
+        "[gpu_kernel(1, 1, 1)]\r\n"
         "void main(){}\r\n",
         encoding="utf-8",
     )
@@ -785,10 +787,11 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     # Verify failure on prohibited shader cook attributes
     bad_shader = src_root / "bad_cook.adhd"
     for bad_text, expected_diag in (
-        ("[shader(\"compute\"), shader_mesh_compute_shadow(true)]\r\nvoid main(){}\r\n", "'shader_mesh_compute_shadow' attribute is prohibited"),
-        ("[shader(\"compute\"), shader_ray_query]\r\nvoid main(){}\r\n", "'shader_ray_query' attribute is prohibited"),
-        ("[shader(\"compute\"), require(spvGroupNonUniform)]\r\nvoid main(){}\r\n", "'require' attribute is prohibited"),
-        ("[shader(\"compute\"), shader_name(\"impl/bad/cs\")]\r\nvoid main(){}\r\n", "'[shader_name]' attribute is prohibited in adhd"),
+        ("[shader(\"compute\"), numthreads(1, 1, 1)]\r\nvoid main(){}\r\n", "'[shader(...)]' is retired"),
+        ("[gpu_kernel(1, 1, 1), shader_mesh_compute_shadow(true)]\r\nvoid main(){}\r\n", "'shader_mesh_compute_shadow' attribute is prohibited"),
+        ("[gpu_kernel(1, 1, 1), shader_ray_query]\r\nvoid main(){}\r\n", "'shader_ray_query' attribute is prohibited"),
+        ("[gpu_kernel(1, 1, 1), require(spvGroupNonUniform)]\r\nvoid main(){}\r\n", "'require' attribute is prohibited"),
+        ("[gpu_kernel(1, 1, 1), shader_name(\"impl/bad/cs\")]\r\nvoid main(){}\r\n", "'[shader_name]' attribute is prohibited in adhd"),
     ):
         bad_shader.write_text(bad_text, encoding="utf-8")
         res_bad = run_adhd_compiler(compiler, ['--input', str(bad_shader), '--emit-shader-list', str(list_out), '-I', str(src_root)], cwd=root)
@@ -1000,6 +1003,10 @@ def compile_slang_spirv(
     work_dir = cwd or slangi_path.parent
     dest = out_path or (work_dir / f"{entry}.spv")
     cmd: list[str | pathlib.Path] = [slangc, "-lang", "slang", slangi_path, "-target", target]
+    if target in ("spirv", "spirv-asm"):
+        for flag in ("-matrix-layout-row-major", "-fvk-use-scalar-layout"):
+            if flag not in extra_args:
+                cmd.append(flag)
     if emit_directly:
         cmd.extend(["-emit-spirv-directly", "-fvk-use-entrypoint-name"])
     if profile is not None:
@@ -1015,6 +1022,94 @@ def compile_slang_spirv(
     if validate and target == "spirv":
         validate_spirv(dest, compiler=compiler, target_env=target_env, label=label or f"{entry} ({stage})", extra_context=extra_context)
     return dest, res
+
+
+def make_mock_spec_guard_cpp() -> str:
+    return (
+        "struct MockSpecGuard final{\n"
+        "    ::u32* popCounter = nullptr;\n"
+        "    explicit MockSpecGuard(::u32* p = nullptr)noexcept : popCounter(p){}\n"
+        "    MockSpecGuard(const MockSpecGuard&) = delete;\n"
+        "    MockSpecGuard& operator=(const MockSpecGuard&) = delete;\n"
+        "    MockSpecGuard(MockSpecGuard&& o)noexcept : popCounter(o.popCounter){ o.popCounter = nullptr; }\n"
+        "    MockSpecGuard& operator=(MockSpecGuard&& o)noexcept{\n"
+        "        if(this != &o){\n"
+        "            if(popCounter) ++(*popCounter);\n"
+        "            popCounter = o.popCounter;\n"
+        "            o.popCounter = nullptr;\n"
+        "        }\n"
+        "        return *this;\n"
+        "    }\n"
+        "    ~MockSpecGuard(){ if(popCounter) ++(*popCounter); }\n"
+        "};\n\n"
+    )
+
+
+def make_mock_wb_handles_cpp(prefix: str, *, include_bool: bool = True) -> str:
+    parts = [
+        "template<typename T>\n",
+        f"struct {prefix}WbHandle final{{\n",
+        "    ::GpuSpan<T> span{};\n",
+        "    ::b8 valid = false;\n",
+        "    ::b8 uploadInitial = true;\n",
+        "};\n\n",
+    ]
+    if include_bool:
+        parts.extend([
+            f"struct {prefix}BoolWbHandle final{{\n",
+            "    ::GpuSpan<::u32> span{};\n",
+            "    ::b8 valid = false;\n",
+            "    ::b8 uploadInitial = true;\n",
+            "};\n\n",
+        ])
+    return "".join(parts)
+
+
+def make_mock_resident_methods_cpp(forward_to: str = "") -> str:
+    if forward_to:
+        return (
+            f"    template<typename T>\n"
+            f"    ::GpuSpan<T> findResidentSpan(const ::Span<const T> s)const noexcept{{ return {forward_to}findResidentSpan<T>(s); }}\n"
+            f"    template<typename T>\n"
+            f"    ::GpuBuffer<T> findResidentBuffer(const ::Span<const T> s)const noexcept{{ return {forward_to}findResidentBuffer<T>(s); }}\n"
+            f"    ::GpuRawBuffer findResidentRaw(const ::Span<const ::u8> s)const noexcept{{ return {forward_to}findResidentRaw(s); }}\n"
+            f"    template<typename T>\n"
+            f"    ::b8 hasPendingWriteBack(const ::Span<const T> s)const noexcept{{ return {forward_to}hasPendingWriteBack<T>(s); }}\n"
+            f"    ::b8 hasPendingWriteBackRaw(const ::Span<const ::u8> s)const noexcept{{ return {forward_to}hasPendingWriteBackRaw(s); }}\n"
+        )
+    return (
+        "    template<typename T>\n"
+        "    ::GpuSpan<T> findResidentSpan(const ::Span<const T>)const noexcept{ return {}; }\n"
+        "    template<typename T>\n"
+        "    ::GpuBuffer<T> findResidentBuffer(const ::Span<const T>)const noexcept{ return {}; }\n"
+        "    ::GpuRawBuffer findResidentRaw(const ::Span<const ::u8>)const noexcept{ return {}; }\n"
+        "    template<typename T>\n"
+        "    ::b8 hasPendingWriteBack(const ::Span<const T>)const noexcept{ return false; }\n"
+        "    ::b8 hasPendingWriteBackRaw(const ::Span<const ::u8>)const noexcept{ return false; }\n"
+    )
+
+
+def make_mock_resident_adhd() -> str:
+    return (
+        "    GpuSpan<T> findResidentSpan<T>(in Span<T> s)const;\r\n"
+        "    GpuBuffer<T> findResidentBuffer<T>(in Span<T> s)const;\r\n"
+        "    GpuRawBuffer findResidentRaw(in Span<u8> s)const;\r\n"
+        "    b8 hasPendingWriteBack<T>(in Span<T> s)const;\r\n"
+        "    b8 hasPendingWriteBackRaw(in Span<u8> s)const;\r\n"
+    )
+
+
+def make_mock_wb_handles_adhd(header: str, prefix: str, *, include_bool: bool = True) -> str:
+    parts = [
+        f'[cpp_header("{header}"), cpp_name("::{prefix}WbHandle")]\r\n',
+        f"extern class {prefix}WbHandle<T>{{ GpuSpan<T> span; b8 valid; b8 uploadInitial; }}\r\n",
+    ]
+    if include_bool:
+        parts.extend([
+            f'[cpp_header("{header}"), cpp_name("::{prefix}BoolWbHandle")]\r\n',
+            f"extern class {prefix}BoolWbHandle{{ GpuSpan<u32> span; b8 valid; b8 uploadInitial; }}\r\n",
+        ])
+    return "".join(parts)
 
 
 def compile_and_run_cxx(
@@ -1106,8 +1201,10 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         "    public u32 dispatchCalls = 0u;\n"
         "    public u32 lastGroupX = 0u;\n"
         "    public u32 lastCountX = 0u;\n"
-        "    public void bindKernel(in Name shaderAssetId, in StringView variantName){\n"
+        "    public void bindKernel(in Name shaderAssetId, in StringView variantName, in u32 requiredWaveSize){\n"
         "    }\n"
+        "    public b8 lastBindSucceeded()const{ return true; }\n"
+        "    public b8 hasCommandRecordingFailed()const{ return false; }\n"
         "    public void declareKernelResources<BindingsT>(in BindingsT bindings){\n"
         "    }\n"
         "    public void setPushConstants<ParamsT>(in ParamsT p){\n"
@@ -1278,8 +1375,10 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
             "    u32 lastGroupX = 0u;\n"
             "    u32 lastGroupY = 0u;\n"
             "    u32 lastGroupZ = 0u;\n"
-            "    void bindKernel(const ::Name&, ::AStringView){\n"
+            "    void bindKernel(const ::Name&, ::AStringView, const ::u32){\n"
             "    }\n"
+            "    ::b8 lastBindSucceeded()const{ return true; }\n"
+            "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
             "    template<usize N>\n"
             "    void declareKernelResources(const ::GpuResourceBindings<N>&){\n"
             "    }\n"
@@ -1336,11 +1435,11 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         (
             "compute_stage.adhd",
             "class PushData{ public f16 scale = 0.0h; public u32 count = 0u; }\n"
-            "[push_constant] ConstantBuffer<PushData> g_Push;\n"
-            "[vk_binding(0, 0)] RWStructuredBuffer<u32> g_Out;\n"
             "[groupshared] Array<u32, 8> s_Cache;\n"
-            "[shader(\"compute\"), numthreads(8, 1, 1)]\n"
-            "void ComputeMain([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, [semantic(\"SV_GroupIndex\")] in u32 gidx){\n"
+            "[gpu_kernel(8, 1, 1)]\n"
+            "void ComputeMain(in PushData g_Push, mut GpuSpan<u32> g_Out){\n"
+            "    const u32x3u tid = GpuIndex3();\n"
+            "    const u32 gidx = GpuGroupIndex();\n"
             "    f16 acc = 1.0h;\n"
             "    [unroll(2)]\n"
             "    for(u32 i = 0u; i < 2u; ++i){\n"
@@ -1357,64 +1456,65 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         (
             "graphics_stages.adhd",
             "class PushData{ public u32 texIdx = 0u; public f32 alphaCutoff = 0.5f; }\n"
-            "class VsIn{ [vk_location(0)] public f32x3u pos; [vk_location(1)] public f32x2u uv; }\n"
-            "class VsOut{ [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f); [vk_location(0)] public f32x2u uv; }\n"
-            "[push_constant] ConstantBuffer<PushData> g_Push;\n"
-            "[vk_binding(0, 0)] UnboundedArray<Texture2D<f32x4>> g_Textures;\n"
-            "[vk_binding(1, 0)] SamplerState g_Sampler;\n"
-            "[shader(\"vertex\")]\n"
-            "VsOut VertexMain(in VsIn input){\n"
-            "    VsOut vout;\n"
-            "    vout.svPos = f32x4(input.pos.x, input.pos.y, input.pos.z, 1.0f);\n"
-            "    vout.uv = input.uv;\n"
-            "    return vout;\n"
-            "}\n"
-            "[shader(\"fragment\"), earlydepthstencil]\n"
-            "f32x4 FragmentMain(in VsOut fin){\n"
-            "    const f32x4 color = g_Textures[NonUniformResourceIndex(g_Push.texIdx)].Sample(g_Sampler, fin.uv);\n"
-            "    [branch]\n"
-            "    if(color.a < g_Push.alphaCutoff){\n"
-            "        discard;\n"
+            "class VsIn{ public f32x3u pos; public f32x2u uv; }\n"
+            "class VsOut{ [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f); public f32x2u uv; }\n"
+            "[gpu_pipeline]\n"
+            "class GraphicsStagesPipe{\n"
+            "    public VsOut vertex(in VsIn input){\n"
+            "        VsOut vout;\n"
+            "        vout.svPos = f32x4(input.pos.x, input.pos.y, input.pos.z, 1.0f);\n"
+            "        vout.uv = input.uv;\n"
+            "        return vout;\n"
             "    }\n"
-            "    return color;\n"
+            "    [earlydepthstencil]\n"
+            "    public f32x4 fragment(in VsOut fin, in PushData g_Push, in Array<GpuTexture2D<f32x4>, 4> g_Textures, in GpuSampler g_Sampler){\n"
+            "        const f32x4 color = g_Textures[NonUniformResourceIndex(g_Push.texIdx)].sample(g_Sampler, fin.uv);\n"
+            "        [branch]\n"
+            "        if(color.a < g_Push.alphaCutoff){\n"
+            "            discard;\n"
+            "        }\n"
+            "        return color;\n"
+            "    }\n"
             "}\n",
-            (("vertex", "VertexMain", []), ("fragment", "FragmentMain", [])),
+            (("vertex", "GraphicsStagesPipe_vertex", []), ("fragment", "GraphicsStagesPipe_fragment", [])),
         ),
         (
             "mesh_stage.adhd",
             "class MeshPayload{ public u32 baseVertex = 0u; }\n"
-            "class MeshVertex{ [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f); [vk_location(0)] public f16x4 color = f16x4(0.0h); }\n"
-            "[shader(\"mesh\"), numthreads(1, 1, 1)]\n"
-            "void MeshMain(out OutputVertices<MeshVertex, 3> verts, out OutputIndices<u32x3u, 1> tris, in MeshPayload p){\n"
-            "    SetMeshOutputCounts(3u, 1u);\n"
-            "    MeshVertex v;\n"
-            "    v.svPos = f32x4(0.0f, 0.0f, 0.0f, 1.0f);\n"
-            "    v.color = f16x4(1.0h, 0.5h, 0.25h, 1.0h);\n"
-            "    [loop]\n"
-            "    for(u32 i = 0u; i < 3u; ++i){\n"
-            "        verts[i] = v;\n"
+            "class MeshVertex{ [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f); public f16x4 color = f16x4(0.0h); }\n"
+            "[gpu_pipeline]\n"
+            "class MeshStagePipe{\n"
+            "    [numthreads(1, 1, 1)]\n"
+            "    public void mesh(out OutputVertices<MeshVertex, 3> verts, out OutputIndices<u32x3u, 1> tris, in MeshPayload p){\n"
+            "        SetMeshOutputCounts(3u, 1u);\n"
+            "        MeshVertex v;\n"
+            "        v.svPos = f32x4(0.0f, 0.0f, 0.0f, 1.0f);\n"
+            "        v.color = f16x4(1.0h, 0.5h, 0.25h, 1.0h);\n"
+            "        [loop]\n"
+            "        for(u32 i = 0u; i < 3u; ++i){\n"
+            "            verts[i] = v;\n"
+            "        }\n"
+            "        tris[0] = u32x3u(p.baseVertex, p.baseVertex + 1u, p.baseVertex + 2u);\n"
             "    }\n"
-            "    tris[0] = u32x3u(p.baseVertex, p.baseVertex + 1u, p.baseVertex + 2u);\n"
             "}\n",
-            (("mesh", "MeshMain", ["-capability", "spirv_1_5"]),),
+            (("mesh", "MeshStagePipe_mesh", ["-capability", "spirv_1_5"]),),
         ),
         (
             "rayquery_stage.adhd",
-            "[vk_binding(0, 0)] RaytracingAccelerationStructure g_Tlas;\n"
-            "[vk_binding(1, 0)] RWByteAddressBuffer g_Out;\n"
-            "[shader(\"compute\"), numthreads(1, 1, 1)]\n"
-            "void RayQueryMain([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n"
+            "[gpu_kernel(1, 1, 1)]\n"
+            "void RayQueryMain(in GpuAccelStruct g_Tlas, mut GpuRWRawBuffer g_Out){\n"
+            "    const u32x3u tid = GpuIndex3();\n"
             "    RayDesc ray;\n"
             "    ray.Origin = f32x3u(0.0f, 0.0f, 0.0f);\n"
             "    ray.TMin = 0.001f;\n"
             "    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\n"
             "    ray.TMax = 100.0f;\n"
             "    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q;\n"
-            "    q.TraceRayInline(g_Tlas, RAY_FLAG_NONE, 255u, ray);\n"
+            "    q.TraceRayInline(g_Tlas.get(), RAY_FLAG_NONE, 255u, ray);\n"
             "    while(q.Proceed()){\n"
             "    }\n"
             "    if(q.CommittedStatus() == COMMITTED_TRIANGLE_HIT){\n"
-            "        g_Out.Store(tid.x * 4u, 1u);\n"
+            "        g_Out.storeU32(tid.x * 4u, 1u);\n"
             "    }\n"
             "}\n",
             (("compute", "RayQueryMain", ["-capability", "spirv_1_5+spvRayQueryKHR"]),),
@@ -1437,23 +1537,21 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
         for stage_name, entry_name, extra_args in invocations:
             spv_stage = stage_out / f"{adhd_file.stem}_{entry_name}.spv"
-            slangc_cmd = [
-                str(slangc),
-                "-lang", "slang",
-                str(emitted_slang),
-                "-I", str(stage_out),
-                "-target", "spirv",
-                *extra_args,
-                "-stage", stage_name,
-                "-entry", entry_name,
-                "-o", str(spv_stage),
-            ]
-            spv_res = run_subprocess_captured(slangc_cmd, cwd=stage_out)
-            if spv_res.returncode != 0 or not spv_stage.is_file() or spv_stage.stat().st_size == 0:
-                raise AssertionError(
-                    f"slangc SPIR-V compilation failed for {filename} ({stage_name}:{entry_name}):\n"
-                    f"{spv_res.stdout}\n{spv_res.stderr}\nEmitted Slang:\n{emitted_slang.read_text(encoding='utf-8')}"
-                )
+            has_explicit_cap = "-capability" in extra_args
+            compile_slang_spirv(
+                compiler,
+                emitted_slang,
+                stage_name,
+                entry_name,
+                out_path=spv_stage,
+                profile=None,
+                capability=None if has_explicit_cap else "spirv_1_5",
+                extra_args=["-I", str(stage_out), *extra_args],
+                cwd=stage_out,
+                validate=False,
+                label=f"{filename} ({stage_name}:{entry_name})",
+                extra_context=f"Emitted Slang:\n{emitted_slang.read_text(encoding='utf-8')}",
+            )
 
     shared_simd_src = slang_src / "shared_math_simd.adhd"
     shared_simd_src.write_text(
@@ -1518,25 +1616,23 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     phase1_shader = slang_src / "phase1_shader_features.adhd"
     phase1_shader.write_text(
         "class PushLayout{\r\n"
-        "    [row_major] public f32x4x4 model = f32x4x4(0.0f);\r\n"
+        "    public f32x4x4 model = f32x4x4(0.0f);\r\n"
         "    public f32 gain = 1.0f;\r\n"
+        "    public u32x3u pad = u32x3u(0u);\r\n"
         "}\r\n"
         "class Phase1VsOut{\r\n"
         "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
-        "    [nointerpolation, vk_location(0)] public u32 flatId = 0u;\r\n"
-        "    [noperspective, vk_location(1)] public f32x2u linUv = f32x2u(0.0f);\r\n"
-        "    [sample, vk_location(2)] public f32 sampleWeight = 1.0f;\r\n"
-        "    [centroid, vk_location(3)] public f32x2u centroidUv = f32x2u(0.0f);\r\n"
+        "    [nointerpolation] public u32 flatId = 0u;\r\n"
+        "    [noperspective] public f32x2u linUv = f32x2u(0.0f);\r\n"
+        "    [sample] public f32 sampleWeight = 1.0f;\r\n"
+        "    [centroid] public f32x2u centroidUv = f32x2u(0.0f);\r\n"
         "}\r\n"
-        "[push_constant] ConstantBuffer<PushLayout, Std140DataLayout> g_Push;\r\n"
-        "[vk_binding(0, 0)] StructuredBuffer<f32x4, Std430DataLayout> g_In;\r\n"
-        "[globallycoherent, vk_binding(1, 0)] RWStructuredBuffer<u32, ScalarDataLayout> g_Out;\r\n"
-        "[vk_binding(2, 0)] RaytracingAccelerationStructure g_Tlas;\r\n"
-        "VectorSingle TransformWithRowMajor([row_major] in MatrixSingle mat, in VectorSingle v){\r\n"
+        "VectorSingle TransformWithRowMajor(in MatrixSingle mat, in VectorSingle v){\r\n"
         "    return Mul(mat, v);\r\n"
         "}\r\n"
-        "[shader(\"compute\"), numthreads(4, 1, 1)]\r\n"
-        "void main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\r\n"
+        "[gpu_kernel(4, 1, 1)]\r\n"
+        "void main(in PushLayout g_Push, in GpuBuffer<f32x4> g_In, [globallycoherent] mut GpuSpan<u32> g_Out, in GpuAccelStruct g_Tlas){\r\n"
+        "    const u32x3u tid = GpuIndex3();\r\n"
         "    const VectorSingle v = TransformWithRowMajor(MatrixSingle(g_Push.model), VectorSingle(g_In[tid.x]));\r\n"
         "    const b8x4 cmp = v < VectorSingle(1.0f);\r\n"
         "    const VectorHalf hv = Normalize(VectorHalf(f16x3(1.0h, 2.0h, 3.0h)).xyz) + VectorHalf(0.5h);\r\n"
@@ -1547,7 +1643,7 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         "    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n"
         "    ray.TMax = 100.0f;\r\n"
         "    RayQuery<RAY_FLAG_NONE> q;\r\n"
-        "    q.TraceRayInline(g_Tlas, RAY_FLAG_NONE, 255u, ray);\r\n"
+        "    q.TraceRayInline(g_Tlas.get(), RAY_FLAG_NONE, 255u, ray);\r\n"
         "    while(q.Proceed()){\r\n"
         "        if(q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE){\r\n"
         "            const f32 candT = q.CandidateTriangleRayT();\r\n"
@@ -1562,10 +1658,12 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         "        g_Out[tid.x] = cast<u32>(o2w[0].x >= -1000.0f);\r\n"
         "    }\r\n"
         "}\r\n"
-        "[shader(\"vertex\")]\r\n"
-        "Phase1VsOut VsMain(){\r\n"
-        "    Phase1VsOut o;\r\n"
-        "    return o;\r\n"
+        "[gpu_pipeline]\r\n"
+        "class Phase1Pipe{\r\n"
+        "    public Phase1VsOut vertex(){\r\n"
+        "        Phase1VsOut o;\r\n"
+        "        return o;\r\n"
+        "    }\r\n"
         "}\r\n\r\n",
         encoding="utf-8",
     )
@@ -1575,29 +1673,24 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     phase1_slangi = stage_out / "phase1_shader_features.adhd.slangi"
     for p1_stage, p1_entry, p1_cap in (
         ("compute", "main", "spirv_1_5+spvRayQueryKHR"),
-        ("vertex", "VsMain", "spirv_1_5"),
+        ("vertex", "Phase1Pipe_vertex", "spirv_1_5"),
     ):
         phase1_spv = stage_out / f"phase1_shader_features_{p1_entry}.spv"
         compile_slang_spirv(compiler, phase1_slangi, p1_stage, p1_entry, out_path=phase1_spv, capability=p1_cap, extra_args=['-I', str(stage_out)], cwd=stage_out, validate=False)
 
     phase1_cook_shader = slang_src / "phase1_cook_foundation.adhd"
     phase1_cook_shader.write_text(
-        "const u32 s_RoBind = 0u;\r\n"
-        "const u32 s_Set = 0u;\r\n"
-        "const u32 s_OutBind = 1u;\r\n"
         "const u32 s_GroupSize = 32u;\r\n"
-        "[vk_binding(s_RoBind, s_Set)] ByteAddressBuffer g_Ro;\r\n"
-        "[vk_binding(s_RoBind, s_Set)] RWByteAddressBuffer g_AliasRw;\r\n"
-        "[vk_binding(s_OutBind, s_Set)] RWByteAddressBuffer g_Out;\r\n"
-        "[shader(\"compute\"), numthreads(s_GroupSize, 1, 1)]\r\n"
-        "void CookFoundationMain([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\r\n"
-        "    const f32x4u rawF = AsFloat(g_Ro.Load4(tid.x * 16u));\r\n"
+        "[gpu_kernel(s_GroupSize, 1, 1)]\r\n"
+        "void CookFoundationMain(in GpuRawBuffer g_Ro, mut GpuRWRawBuffer g_AliasRw, out GpuRWRawBuffer g_Out){\r\n"
+        "    const u32x3u tid = GpuIndex3();\r\n"
+        "    const f32x4u rawF = AsFloat(g_Ro.loadU32x4(tid.x * 16u));\r\n"
         "    const u32x4u rawU = AsUInt(rawF);\r\n"
         "    const i32x4u rawI = AsInt(rawF);\r\n"
         "    const f32 sum = WaveActiveSum(rawF.x + cast<f32>(rawU.y) + cast<f32>(rawI.z));\r\n"
         "    if(WaveIsFirstLane()){\r\n"
-        "        g_Out.Store(tid.x * 4u, AsUInt(sum));\r\n"
-        "        g_AliasRw.Store(0u, rawU.x);\r\n"
+        "        g_Out.storeU32(tid.x * 4u, AsUInt(sum));\r\n"
+        "        g_AliasRw.storeU32(0u, rawU.x);\r\n"
         "    }\r\n"
         "}\r\n\r\n",
         encoding="utf-8",
@@ -1616,9 +1709,13 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         ("bad_storage_swiz.adhd", "f32 Bad(in f32x4 a){ const f32x2u s = a.xy; return s.x; }\r\n\r\n"),
         ("bad_half_storage.adhd", "[gpu_kernel] void Bad(mut GpuSpan<f16x4> s){ const f16x4 b = s[0] + s[0]; }\r\n\r\n"),
         ("bad_gpu_vec.adhd", "[gpu_kernel] void BadGpu(){ Vector<u32> v; v.push_back(1u); }\r\n\r\n"),
-        ("bad_cpu_vector_half.adhd", "void BadCpu(in VectorHalf h){}\r\n\r\n"),
+        ("bad_cpu_vector_half.adhd", "void BadCpu(in VectorHalf h){ Vector<u32> hostOnly; }\r\n\r\n"),
         ("bad_old_pixel.adhd", "[shader(\"pixel\")] f32x4 OldPixel(){ return f32x4(1.0f); }\r\n\r\n"),
-        ("bad_old_f16x3u.adhd", "[shader(\"compute\"), numthreads(1,1,1)] void OldVec(){ const f16x3u v = f16x3u(1.0h); }\r\n\r\n"),
+        ("bad_old_shader.adhd", "[shader(\"compute\"), numthreads(1, 1, 1)] void OldCompute(){}\r\n\r\n"),
+        ("bad_old_vk_binding.adhd", "[vk_binding(0, 0)] RWStructuredBuffer<u32> g_Bad;\r\n\r\n"),
+        ("bad_old_push_constant.adhd", "class BadPc{ public u32 x = 0u; }\r\n[push_constant] ConstantBuffer<BadPc> g_BadPc;\r\n\r\n"),
+        ("bad_old_unbounded.adhd", "UnboundedArray<Texture2D<f32x4>> g_BadTex;\r\n\r\n"),
+        ("bad_old_f16x3u.adhd", "[gpu_kernel(1, 1, 1)] void OldVec(){ const f16x3u v = f16x3u(1.0h); }\r\n\r\n"),
     )
     for bad_name, bad_code in bad_cases:
         bad_path = slang_src / bad_name
@@ -1829,15 +1926,26 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
             "    u32 spillOffset = 0u;\n"
             "    u32 gx = 0u, gy = 0u, gz = 0u;\n"
             "    struct SpillRef final{ u32 slot = 0u; u32 byteOffset = 0u; };\n"
-            "    void bindKernel(const ::Name id, ::AStringView variant){ boundShaderId = id; boundVariant = std::string(variant); }\n"
+            "    void bindKernel(const ::Name id, ::AStringView variant, const ::u32){ boundShaderId = id; boundVariant = std::string(variant); }\n"
             "    void bindGraphicsPipeline(const ::Name vsId, const ::Name fsId, ::AStringView variant, const ::u64){\n"
             "        boundVertexShaderId = vsId;\n"
             "        boundFragmentShaderId = fsId;\n"
             "        boundVariant = std::string(variant);\n"
             "    }\n"
+            "    template<typename PipelineT>\n"
+            "    void bindDeclaredGraphicsPipeline(const ::AStringView variant){\n"
+            "        bindGraphicsPipeline(PipelineT::s_VertexShaderAssetId, PipelineT::s_FragmentShaderAssetId, variant, PipelineT::s_StateKey);\n"
+            "    }\n"
+            "    ::b8 lastBindSucceeded()const{ return true; }\n"
+            "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
             "    template<usize N>\n"
             "    void declareKernelResources(const ::GpuResourceBindings<N>& b){\n"
             "        resources.assign(b.begin(), b.end());\n"
+            "    }\n"
+            "    template<usize N, typename I>\n"
+            "    I declareKernelResourcesWithIndirect(const ::GpuResourceBindings<N>& b, const I& ib){\n"
+            "        resources.assign(b.begin(), b.end());\n"
+            "        return ib;\n"
             "    }\n"
             "    template<typename P>\n"
             "    SpillRef uploadKernelParams(const P&){\n"
@@ -1853,7 +1961,7 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
             "    void setPushConstants(const P&){\n"
             "    }\n"
             "    void dispatch(u32 x, u32 y, u32 z){ gx = x; gy = y; gz = z; }\n"
-            "    void dispatchIndirect(u32 buf, u32 offset){ indirectCalled = true; indirectBuf = buf; indirectOffset = offset; }\n"
+            "    void dispatchIndirect(const ::GpuRawBuffer& buf, u32 offset){ indirectCalled = true; indirectBuf = buf.slot; indirectOffset = offset; }\n"
             "    void draw(u32, u32, u32, u32){ drawCount += 1u; }\n"
             "    void drawIndexed(u32, u32, u32, i32, u32){ indexedDrawCount += 1u; }\n"
             "};\n\n"
@@ -1917,11 +2025,11 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
             "    assert(ctxNext.resources[6].slot == 15u && ctxNext.resources[6].kind == ::GpuResourceKind::RawBuffer);\n"
             "    assert(ctxNext.resources[7].slot == 16u && ctxNext.resources[7].kind == ::GpuResourceKind::AccelStruct);\n"
             "    NWB::Impl::Demo::NextGenCsGpuKernel::DispatchIndirect(\n"
-            "        ctxNext, 777u, 64u, mat, ::GpuRawBuffer(15u), ::GpuAccelStruct(16u), ::Float3U(0.0f, 0.0f, 0.0f)\n"
+            "        ctxNext, ::GpuRawBuffer(777u), 64u, mat, ::GpuRawBuffer(15u), ::GpuAccelStruct(16u), ::Float3U(0.0f, 0.0f, 0.0f)\n"
             "    );\n"
             "    assert(ctxNext.indirectCalled && ctxNext.indirectBuf == 777u && ctxNext.indirectOffset == 64u);\n\n"
-            "    NWB::Impl::Demo::DrawPipe::Draw(ctxNext, NWB::Impl::Demo::DrawPipe::Pass::Alpha, 3u, 1u, 1.0f, 2.0f);\n"
-            "    NWB::Impl::Demo::DrawPipe::DrawIndexed(ctxNext, 6u, 1u, 0u, 0, 1.0f, 2.0f);\n"
+            "    NWB::Impl::Demo::DrawPipe::Draw(ctxNext, NWB::Impl::Demo::DrawPipe::Pass::Alpha, 3u, 1u, 0u, 0u, 1.0f, 2.0f);\n"
+            "    NWB::Impl::Demo::DrawPipe::DrawIndexed(ctxNext, 6u, 1u, 0u, 0, 0u, 1.0f, 2.0f);\n"
             "    assert(ctxNext.boundVertexShaderId == ::Name(\"impl/demo/seamless_fx/DrawPipe_vertex\"));\n"
             "    assert(ctxNext.boundFragmentShaderId == ::Name(\"impl/demo/seamless_fx/DrawPipe_fragment\"));\n"
             "    assert(ctxNext.drawCount == 1u && ctxNext.indexedDrawCount == 1u);\n\n"
@@ -1968,7 +2076,7 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
         "}\r\n"
         "class Wave4VertOut{\r\n"
         "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
-        "    [vk_location(0u), semantic(\"TEXCOORD0\")] public f32x2u uv = f32x2u(0.0f);\r\n"
+        "    [semantic(\"TEXCOORD0\")] public f32x2u uv = f32x2u(0.0f);\r\n"
         "}\r\n"
         "class Wave4PrimOut{\r\n"
         "    [semantic(\"SV_PrimitiveID\")] public u32 primId = 0u;\r\n"
@@ -2101,15 +2209,31 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
             "    u32 gx = 0u, gy = 0u, gz = 0u;\n"
             "    u32 indirectBuf = 0u, indirectOff = 0u;\n"
             "    u32 drawCount = 0u, indexedCount = 0u, meshCount = 0u;\n"
-            "    void bindKernel(const ::Name id, ::AStringView v){ csId = id; variant = std::string(v); }\n"
+            "    void bindKernel(const ::Name id, ::AStringView v, const ::u32){ csId = id; variant = std::string(v); }\n"
             "    void bindGraphicsPipeline(const ::Name vs, const ::Name fs, ::AStringView v, const ::u64){ vsId = vs; fsId = fs; variant = std::string(v); }\n"
             "    void bindMeshletPipeline(const ::Name a, const ::Name ms, const ::Name fs, ::AStringView v, const ::u64){ asId = a; msId = ms; fsId = fs; variant = std::string(v); }\n"
+            "    template<typename P>\n"
+            "    void bindDeclaredGraphicsPipeline(const ::AStringView v){\n"
+            "        bindGraphicsPipeline(P::s_VertexShaderAssetId, P::s_FragmentShaderAssetId, v, P::s_StateKey);\n"
+            "    }\n"
+            "    template<typename P>\n"
+            "    void bindDeclaredMeshletPipeline(const ::AStringView v){\n"
+            "        ::Name a;\n"
+            "        if constexpr (P::s_HasAmplificationStage) a = P::s_AmplificationShaderAssetId;\n"
+            "        ::Name f;\n"
+            "        if constexpr (P::s_HasFragmentStage) f = P::s_FragmentShaderAssetId;\n"
+            "        bindMeshletPipeline(a, P::s_MeshShaderAssetId, f, v, P::s_StateKey);\n"
+            "    }\n"
+            "    ::b8 lastBindSucceeded()const{ return true; }\n"
+            "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
             "    template<usize N>\n"
             "    void declareKernelResources(const ::GpuResourceBindings<N>& b){ resources.assign(b.begin(), b.end()); }\n"
+            "    template<usize N, typename I>\n"
+            "    I declareKernelResourcesWithIndirect(const ::GpuResourceBindings<N>& b, const I& ib){ resources.assign(b.begin(), b.end()); return ib; }\n"
             "    template<typename P>\n"
             "    void setPushConstants(const P&){}\n"
             "    void dispatch(u32 x, u32 y, u32 z){ gx = x; gy = y; gz = z; }\n"
-            "    void dispatchIndirect(u32 b, u32 o){ indirectBuf = b; indirectOff = o; }\n"
+            "    void dispatchIndirect(const ::GpuRawBuffer& b, u32 o){ indirectBuf = b.slot; indirectOff = o; }\n"
             "    void draw(u32, u32, u32, u32){ ++drawCount; }\n"
             "    void drawIndexed(u32, u32, u32, i32, u32){ ++indexedCount; }\n"
             "    void dispatchMesh(u32 x, u32 y, u32 z){ ++meshCount; gx = x; gy = y; gz = z; }\n"
@@ -2135,12 +2259,12 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
             "    assert(cmd.resources[2].kind == ::GpuResourceKind::RWTexture2DArray && cmd.resources[2].access == ::GpuResourceAccess::ReadWrite);\n"
             "    NWB::Impl::Wave4::TiledGsCsGpuKernel::DispatchIndirect(\n"
             "        cmd, NWB::Impl::Wave4::TiledGsCsGpuKernel::Pass::Fast,\n"
-            "        88u, 12u, tex, smp, rwArr, rawIn, rawOut\n"
+            "        ::GpuRawBuffer(88u), 12u, tex, smp, rwArr, rawIn, rawOut\n"
             "    );\n"
             "    assert(cmd.variant == \"PASS=fast\" && cmd.indirectBuf == 88u && cmd.indirectOff == 12u);\n\n"
             "    // 2. Verify typed pipeline Draw, DrawIndexed, DispatchMesh + vertex attribute metadata\n"
-            "    NWB::Impl::Wave4::Wave4GfxPipe::Draw(cmd, NWB::Impl::Wave4::Wave4GfxPipe::Mode::Wire, 3u, 1u, 1.0f, tex, smp, 0.5f);\n"
-            "    NWB::Impl::Wave4::Wave4GfxPipe::DrawIndexed(cmd, NWB::Impl::Wave4::Wave4GfxPipe::Mode::Opaque, 6u, 1u, 0u, 0, 1.0f, tex, smp, 0.5f);\n"
+            "    NWB::Impl::Wave4::Wave4GfxPipe::Draw(cmd, NWB::Impl::Wave4::Wave4GfxPipe::Mode::Wire, 3u, 1u, 0u, 0u, 1.0f, tex, smp, 0.5f);\n"
+            "    NWB::Impl::Wave4::Wave4GfxPipe::DrawIndexed(cmd, NWB::Impl::Wave4::Wave4GfxPipe::Mode::Opaque, 6u, 1u, 0u, 0, 0u, 1.0f, tex, smp, 0.5f);\n"
             "    assert(cmd.vsId == ::Name(\"impl/wave4/wave4_fx/Wave4GfxPipe_vertex\") && cmd.fsId == ::Name(\"impl/wave4/wave4_fx/Wave4GfxPipe_fragment\"));\n"
             "    assert(cmd.drawCount == 1u && cmd.indexedCount == 1u);\n"
             "    NWB::Impl::Wave4::Wave4MeshPipe::DispatchMesh(cmd, NWB::Impl::Wave4::Wave4MeshPipe::Lod::L1, 3u, 2u, 1u, 1.0f);\n"
@@ -2204,7 +2328,7 @@ def run_seamless_wave5_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
     sg_child_adhd = gpu_dir / "sg_child.adhd"
     sg_child_adhd.write_text(
         "#include \"impl/wave5/common/slots.adhd\"\r\n"
-        "[vk_binding(s_Wave5BindIdx, s_Wave5BindSet)] RWStructuredBuffer<u32> g_Wave5RawOut;\r\n",
+        "u32 Wave5SlotVal(){ return OffsetSlot(1u); }\r\n",
         encoding="utf-8",
     )
 
@@ -2230,10 +2354,9 @@ def run_seamless_wave5_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
         "#include \"impl/wave5/gpu/sg_child.adhd\"\r\n"
         "[gpu_pipeline]\r\n"
         "class Wave5DepthPipe{\r\n"
-        "    public Wave5VertOut vertex(in Wave5VertIn v, [row_major] in MatrixSingle mvp){\r\n"
+        "    public Wave5VertOut vertex(in Wave5VertIn v, in MatrixSingle mvp){\r\n"
         "        Wave5VertOut o;\r\n"
-        "        o.svPos = f32x4(Mul(VectorSingle(v.pos, 1.0f), mvp));\r\n"
-        "        g_Wave5RawOut[OffsetSlot(0u)] = 1u;\r\n"
+        "        o.svPos = f32x4(Mul(VectorSingle(v.pos, cast<f32>(Wave5SlotVal())), mvp));\r\n"
         "        return o;\r\n"
         "    }\r\n"
         "}\r\n"
@@ -2327,15 +2450,33 @@ def run_seamless_wave5_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
             "    u32 indCount = 0u;\n"
             "    u32 idxIndCount = 0u;\n"
             "    u32 meshCount = 0u;\n"
-            "    void bindKernel(const ::Name, ::AStringView){}\n"
+            "    void bindKernel(const ::Name, ::AStringView, const ::u32){}\n"
             "    void bindGraphicsPipeline(const ::Name vs, const ::Name fs, ::AStringView, const ::u64){ vsId = vs; fsId = fs; }\n"
             "    void bindMeshletPipeline(const ::Name a, const ::Name ms, const ::Name fs, ::AStringView, const ::u64){ asId = a; msId = ms; fsId = fs; }\n"
+            "    template<typename P>\n"
+            "    void bindDeclaredGraphicsPipeline(const ::AStringView v){\n"
+            "        ::Name f;\n"
+            "        if constexpr (P::s_HasFragmentStage) f = P::s_FragmentShaderAssetId;\n"
+            "        bindGraphicsPipeline(P::s_VertexShaderAssetId, f, v, P::s_StateKey);\n"
+            "    }\n"
+            "    template<typename P>\n"
+            "    void bindDeclaredMeshletPipeline(const ::AStringView v){\n"
+            "        ::Name a;\n"
+            "        if constexpr (P::s_HasAmplificationStage) a = P::s_AmplificationShaderAssetId;\n"
+            "        ::Name f;\n"
+            "        if constexpr (P::s_HasFragmentStage) f = P::s_FragmentShaderAssetId;\n"
+            "        bindMeshletPipeline(a, P::s_MeshShaderAssetId, f, v, P::s_StateKey);\n"
+            "    }\n"
+            "    ::b8 lastBindSucceeded()const{ return true; }\n"
+            "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
             "    template<usize N>\n"
             "    void declareKernelResources(const ::GpuResourceBindings<N>&){}\n"
+            "    template<usize N, typename I>\n"
+            "    I declareKernelResourcesWithIndirect(const ::GpuResourceBindings<N>&, const I& ib){ return ib; }\n"
             "    template<typename P>\n"
             "    void setPushConstants(const P&){}\n"
-            "    void drawIndirect(u32, u32, u32 dc){ indCount += dc; }\n"
-            "    void drawIndexedIndirect(u32, u32, u32 dc){ idxIndCount += dc; }\n"
+            "    void drawIndirect(const ::GpuRawBuffer&, u32, u32 dc){ indCount += dc; }\n"
+            "    void drawIndexedIndirect(const ::GpuRawBuffer&, u32, u32 dc){ idxIndCount += dc; }\n"
             "    void dispatchMesh(u32, u32, u32){ ++meshCount; }\n"
             "};\n\n"
             "int main(){\n"
@@ -2346,8 +2487,8 @@ def run_seamless_wave5_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
             "    static_assert(!NWB::Impl::Wave5::Wave5AmpMeshPipe::s_HasFragmentStage);\n"
             "    MockCmd5 cmd;\n"
             "    ::SIMDMatrix idMat = ::MatrixIdentity();\n"
-            "    NWB::Impl::Wave5::Wave5DepthPipe::DrawIndirect(cmd, 1u, 0u, 2u, idMat);\n"
-            "    NWB::Impl::Wave5::Wave5DepthPipe::DrawIndexedIndirect(cmd, 2u, 4u, 3u, idMat);\n"
+            "    NWB::Impl::Wave5::Wave5DepthPipe::DrawIndirect(cmd, ::GpuRawBuffer(1u), 0u, 2u, idMat);\n"
+            "    NWB::Impl::Wave5::Wave5DepthPipe::DrawIndexedIndirect(cmd, ::GpuRawBuffer(2u), 4u, 3u, idMat);\n"
             "    assert(cmd.vsId == ::Name(\"impl/wave5/gpu/wave5_pipe/Wave5DepthPipe_vertex\") && cmd.fsId == ::Name());\n"
             "    assert(cmd.indCount == 2u && cmd.idxIndCount == 3u);\n"
             "    NWB::Impl::Wave5::Wave5AmpMeshPipe::DispatchMesh(cmd, 1u, 1u, 1u, 4.0f);\n"
@@ -2397,13 +2538,16 @@ def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root
         "class MockCmdHl{\r\n"
         "    public u32 dispatchCount = 0u;\r\n"
         "    public u32 gx = 0u;\r\n"
-        "    public void bindKernel(in Name id, in StringView v){}\r\n"
-        "    public void bindMeshletPipeline(in Name asId, in Name ms, in Name fs, in StringView v, in u64 sk){}\r\n"
-        "    public void bindRayTracingPipeline(in Name rgen, in Name miss, in Name chit, in Name ahit, in Name isect, in Name callId, in StringView v, in u64 sk){}\r\n"
+        "    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n"
+        "    public void bindDeclaredMeshletPipeline<PipelineT>(in StringView v){}\r\n"
+        "    public void bindDeclaredRayTracingPipeline<PipelineT>(in StringView v){}\r\n"
+        "    public b8 lastBindSucceeded()const{ return true; }\r\n"
+        "    public b8 hasCommandRecordingFailed()const{ return false; }\r\n"
         "    public void declareKernelResources<B>(in B b){}\r\n"
+        "    public I declareKernelResourcesWithIndirect<B, I>(in B b, in I ib){ return ib; }\r\n"
         "    public void setPushConstants<P>(in P p){}\r\n"
         "    public void dispatch(in u32 x, in u32 y, in u32 z){ ++this.dispatchCount; this.gx = x; }\r\n"
-        "    public void dispatchMeshIndirect(in u32 buf, in u32 off, in u32 dc){}\r\n"
+        "    public void dispatchMeshIndirect(in GpuRawBuffer buf, in u32 off, in u32 dc){}\r\n"
         "    public void dispatchRays(in u32 w, in u32 h, in u32 d){}\r\n"
         "}\r\n"
         "void FreeSpanHelper(in u32 idx, mut GpuSpan<u32> outSpan, in u32 extra){\r\n"
@@ -2467,8 +2611,8 @@ def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root
         "    HostCompRunCpu(st, factor);\r\n"
         "    return st.dst[idx];\r\n"
         "}\r\n"
-        "void HostLaunchMeshAndRays(mut MockCmdHl cmd, in GpuAccelStruct tlas, mut GpuRWTexture2D<f32x4> rtOut){\r\n"
-        "    GpuDispatchMeshIndirect(cmd, HlMeshIndPipe, 77u, 16u, 3u, 2.0f);\r\n"
+        "void HostLaunchMeshAndRays(mut MockCmdHl cmd, in GpuRawBuffer indBuf, in GpuAccelStruct tlas, mut GpuRWTexture2D<f32x4> rtOut){\r\n"
+        "    GpuDispatchMeshIndirect(cmd, HlMeshIndPipe, indBuf, 16u, 3u, 2.0f);\r\n"
         "    GpuDispatchRaysVariant(cmd, HlRtPipe, HlRtPipe::Rt::Hq, 64u, 32u, 1u, tlas, rtOut);\r\n"
         "}\r\n",
         encoding="utf-8",
@@ -2513,17 +2657,37 @@ def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root
             "    u32 dispatchCount = 0u, gx = 0u, gy = 0u, gz = 0u;\n"
             "    u32 meshIndCount = 0u, meshIndBuf = 0u, meshIndOff = 0u, meshIndDrawCount = 0u;\n"
             "    u32 rtCount = 0u, rw = 0u, rh = 0u, rd = 0u;\n"
-            "    void bindKernel(const ::Name, ::AStringView v){ variant = std::string(v); }\n"
+            "    void bindKernel(const ::Name, ::AStringView v, const ::u32){ variant = std::string(v); }\n"
             "    void bindMeshletPipeline(const ::Name, const ::Name ms, const ::Name fs, ::AStringView v, const ::u64){ msId = ms; fsId = fs; variant = std::string(v); }\n"
             "    void bindRayTracingPipeline(const ::Name rg, const ::Name mi, const ::Name ch, const ::Name, const ::Name, const ::Name, ::AStringView v, const ::u64){\n"
             "        rgenId = rg; missId = mi; chitId = ch; variant = std::string(v);\n"
             "    }\n"
+            "    template<typename P>\n"
+            "    void bindDeclaredMeshletPipeline(const ::AStringView v){\n"
+            "        ::Name f;\n"
+            "        if constexpr (P::s_HasFragmentStage) f = P::s_FragmentShaderAssetId;\n"
+            "        bindMeshletPipeline(::Name(), P::s_MeshShaderAssetId, f, v, P::s_StateKey);\n"
+            "    }\n"
+            "    template<typename P>\n"
+            "    void bindDeclaredRayTracingPipeline(const ::AStringView v){\n"
+            "        ::Name mi, ch, ah, isect, cb;\n"
+            "        if constexpr (P::s_HasMissStage) mi = P::s_MissShaderAssetId;\n"
+            "        if constexpr (P::s_HasClosestHitStage) ch = P::s_ClosesthitShaderAssetId;\n"
+            "        if constexpr (P::s_HasAnyHitStage) ah = P::s_AnyhitShaderAssetId;\n"
+            "        if constexpr (P::s_HasIntersectionStage) isect = P::s_IntersectionShaderAssetId;\n"
+            "        if constexpr (P::s_HasCallableStage) cb = P::s_CallableShaderAssetId;\n"
+            "        bindRayTracingPipeline(P::s_RaygenerationShaderAssetId, mi, ch, ah, isect, cb, v, P::s_StateKey);\n"
+            "    }\n"
+            "    ::b8 lastBindSucceeded()const{ return true; }\n"
+            "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
             "    template<usize N>\n"
             "    void declareKernelResources(const ::GpuResourceBindings<N>& b){ resources.assign(b.begin(), b.end()); }\n"
+            "    template<usize N, typename I>\n"
+            "    I declareKernelResourcesWithIndirect(const ::GpuResourceBindings<N>& b, const I& ib){ resources.assign(b.begin(), b.end()); return ib; }\n"
             "    template<typename P>\n"
             "    void setPushConstants(const P&){}\n"
             "    void dispatch(u32 x, u32 y, u32 z){ ++dispatchCount; gx = x; gy = y; gz = z; }\n"
-            "    void dispatchMeshIndirect(u32 b, u32 o, u32 dc){ ++meshIndCount; meshIndBuf = b; meshIndOff = o; meshIndDrawCount = dc; }\n"
+            "    void dispatchMeshIndirect(const ::GpuRawBuffer& b, u32 o, u32 dc){ ++meshIndCount; meshIndBuf = b.slot; meshIndOff = o; meshIndDrawCount = dc; }\n"
             "    void dispatchRays(u32 w, u32 h, u32 d){ ++rtCount; rw = w; rh = h; rd = d; }\n"
             "};\n\n"
             "int main(){\n"
@@ -2550,7 +2714,7 @@ def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root
             "    assert(adhdCmd.dispatchCount == 1u && adhdCmd.gx == 1u);\n"
             "    assert(dualWords[2] == 0u && dualWords[5] == 0u);\n\n"
             "    SpyCmdHl spy;\n"
-            "    NWB::Impl::HighLeverage::HlMeshIndPipe::DispatchMeshIndirect(spy, 77u, 16u, 3u, 2.0f);\n"
+            "    NWB::Impl::HighLeverage::HlMeshIndPipe::DispatchMeshIndirect(spy, ::GpuRawBuffer(77u), 16u, 3u, 2.0f);\n"
             "    assert(spy.msId == ::Name(\"hl_fx/HlMeshIndPipe_mesh\") && spy.fsId == ::Name(\"hl_fx/HlMeshIndPipe_fragment\"));\n"
             "    assert(spy.meshIndCount == 1u && spy.meshIndBuf == 77u && spy.meshIndOff == 16u && spy.meshIndDrawCount == 3u);\n\n"
             "    ::GpuRWTexture2D<Float4> rtOut(10u);\n"
@@ -2578,7 +2742,9 @@ def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root
     bad_stride_adhd = src_root / "bad_stride.adhd"
     bad_stride_adhd.write_text(
         "class BadStrideCmd{\r\n"
-        "    public void bindKernel(in Name id, in StringView v){}\r\n"
+        "    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n"
+        "    public b8 lastBindSucceeded()const{ return true; }\r\n"
+        "    public b8 hasCommandRecordingFailed()const{ return false; }\r\n"
         "    public void declareKernelResources<B>(in B b){}\r\n"
         "    public void setPushConstants<P>(in P p){}\r\n"
         "    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n"
@@ -2641,7 +2807,9 @@ def run_seamless_wave1_extensions_e2e_cli_tests(compiler: pathlib.Path, root: pa
         "    public u32 uploadCount = 0u;\r\n"
         "    public u32 lastUploadBytes = 0u;\r\n"
         "    public u32 gx = 0u;\r\n"
-        "    public void bindKernel(in Name id, in StringView v){}\r\n"
+        "    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n"
+        "    public b8 lastBindSucceeded()const{ return true; }\r\n"
+        "    public b8 hasCommandRecordingFailed()const{ return false; }\r\n"
         "    public void declareKernelResources<B>(in B b){}\r\n"
         "    public void setPushConstants<P>(in P p){}\r\n"
         "    public void dispatch(in u32 x, in u32 y, in u32 z){ ++this.dispatchCount; this.gx = x; }\r\n"
@@ -2792,7 +2960,9 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
         "    public u32 uploadBufCount = 0u;\r\n"
         "    public u32 uploadRawCount = 0u;\r\n"
         "    public u32 uploadConstCount = 0u;\r\n"
-        "    public void bindKernel(in Name id, in StringView v){}\r\n"
+        "    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n"
+        "    public b8 lastBindSucceeded()const{ return true; }\r\n"
+        "    public b8 hasCommandRecordingFailed()const{ return false; }\r\n"
         "    public void declareKernelResources<B>(in B b){}\r\n"
         "    public void setPushConstants<P>(in P p){}\r\n"
         "    public void dispatch(in u32 x, in u32 y, in u32 z){ ++this.dispatchCount; }\r\n"
@@ -2932,12 +3102,12 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
         "        ownedOut[i] = ownedIn[i] + addArr[i];\r\n"
         "    }\r\n"
         "    if(cmd.dispatchCount != 1u || ownedOut.readCpu()[2u] != 105u){ return 11u; }\r\n"
-        "    // Above threshold triggers GPU branch: auto-stages Array<u32, 4u> and syncs dirty ownedOut\r\n"
+        "    // Above threshold triggers GPU branch: auto-stages Array<u32, 4u>; unconditional full write infers overwriteAll = true and skips upload sync of dirty ownedOut\r\n"
         "    [numthreads(4, 1, 1), cpu_threshold(4u)]\r\n"
         "    gpu_for(cmd, u32 i = 0u; i < 4u; ++i){\r\n"
         "        ownedOut[i] = ownedIn[i] + addArr[i];\r\n"
         "    }\r\n"
-        "    if(cmd.dispatchCount != 2u || cmd.uploadSpanCount != 1u || cmd.syncCount != 3u){ return 12u; }\r\n"
+        "    if(cmd.dispatchCount != 2u || cmd.uploadSpanCount != 1u || cmd.syncCount != 2u){ return 12u; }\r\n"
         "    if(ownedOut.isCpuDirty() || !ownedOut.isGpuDirty()){ return 13u; }\r\n"
         "    return 0u;\r\n"
         "}\r\n",
@@ -2983,7 +3153,9 @@ def run_language_cpu_ergonomics_e2e_cli_tests(compiler: pathlib.Path, root: path
     erg_adhd = sub_dir / "erg_fx.adhd"
     erg_adhd.write_text(
         "class ErgCmdMock{\r\n"
-        "    public void bindKernel(in Name id, in StringView v){}\r\n"
+        "    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n"
+        "    public b8 lastBindSucceeded()const{ return true; }\r\n"
+        "    public b8 hasCommandRecordingFailed()const{ return false; }\r\n"
         "    public void declareKernelResources<B>(in B b){}\r\n"
         "    public void setPushConstants<P>(in P p){}\r\n"
         "    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n"
@@ -3486,7 +3658,7 @@ def run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path
         "    std::string boundVariant;\n"
         "    u32 dispatchX = 0u;\n"
         "    u32 drawCount = 0u;\n\n"
-        "    void bindKernel(const ::Name id, const ::StringView variant){\n"
+        "    void bindKernel(const ::Name id, const ::StringView variant, const ::u32){\n"
         "        boundId = id;\n"
         "        boundVariant = std::string(variant);\n"
         "    }\n"
@@ -3495,6 +3667,12 @@ def run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path
         "        boundFsId = fsId;\n"
         "        boundVariant = std::string(variant);\n"
         "    }\n"
+        "    template<typename PipelineT>\n"
+        "    void bindDeclaredGraphicsPipeline(const ::AStringView variant){\n"
+        "        bindGraphicsPipeline(PipelineT::s_VertexShaderAssetId, PipelineT::s_FragmentShaderAssetId, variant, PipelineT::s_StateKey);\n"
+        "    }\n"
+        "    ::b8 lastBindSucceeded()const{ return true; }\n"
+        "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
         "    template<usize N>\n"
         "    void declareKernelResources(const ::GpuResourceBindings<N>&){}\n"
         "    template<typename P>\n"
@@ -3535,7 +3713,7 @@ def run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path
         "#include \"impl/w1b/shaders.adhd\"\r\n"
         "[cpp_header(\"mock_w1b_cmd.h\"), cpp_name(\"::MockW1BCmd\")]\r\n"
         "extern class MockW1BCmd{\r\n"
-        "    void bindKernel(in Name id, in StringView v);\r\n"
+        "    void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize);\r\n"
         "    void bindGraphicsPipeline(in Name vsId, in Name fsId, in StringView v, in u64 sk);\r\n"
         "};\r\n"
         "ModeKernel::Mode FlipMode(in ModeKernel::Mode m){\r\n"
@@ -3558,7 +3736,7 @@ def run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path
         "    GpuDispatchVariant(cmd, ModeKernel, nextMode, 64u, outWords, 9u);\r\n"
         "}\r\n"
         "void DrawAsymTyped(mut MockW1BCmd cmd){\r\n"
-        "    GpuDrawVariant(cmd, AsymGfxPipe, AsymGfxPipe::FsAlpha::V1, AsymGfxPipe::Shared::V0, AsymGfxPipe::VsSkin::V1, 3u, 1u, 1.0f, 2.0f);\r\n"
+        "    GpuDrawVariant(cmd, AsymGfxPipe, AsymGfxPipe::FsAlpha::V1, AsymGfxPipe::Shared::V0, AsymGfxPipe::VsSkin::V1, 3u, 1u, 0u, 0u, 1.0f, 2.0f);\r\n"
         "}\r\n",
         encoding="utf-8",
     )
@@ -3672,7 +3850,7 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
         "    std::string boundVariant;\n"
         "    u32 dispatchX = 0u;\n"
         "    u32 drawCount = 0u;\n\n"
-        "    void bindKernel(const ::Name id, const ::StringView variant){\n"
+        "    void bindKernel(const ::Name id, const ::StringView variant, const ::u32){\n"
         "        boundId = id;\n"
         "        boundVariant = std::string(variant);\n"
         "    }\n"
@@ -3681,6 +3859,12 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
         "        boundFsId = fsId;\n"
         "        boundVariant = std::string(variant);\n"
         "    }\n"
+        "    template<typename PipelineT>\n"
+        "    void bindDeclaredGraphicsPipeline(const ::AStringView variant){\n"
+        "        bindGraphicsPipeline(PipelineT::s_VertexShaderAssetId, PipelineT::s_FragmentShaderAssetId, variant, PipelineT::s_StateKey);\n"
+        "    }\n"
+        "    ::b8 lastBindSucceeded()const{ return true; }\n"
+        "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
         "    template<usize N>\n"
         "    void declareKernelResources(const ::GpuResourceBindings<N>&){}\n"
         "    template<typename P>\n"
@@ -3744,7 +3928,7 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
         "#include \"impl/w1c/shaders.adhd\"\r\n"
         "[cpp_header(\"mock_w1c_cmd.h\"), cpp_name(\"::MockW1CCmd\")]\r\n"
         "extern class MockW1CCmd{\r\n"
-        "    void bindKernel(in Name id, in StringView v);\r\n"
+        "    void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize);\r\n"
         "    void bindGraphicsPipeline(in Name vsId, in Name fsId, in StringView v, in u64 sk);\r\n"
         "};\r\n"
         "StringView KernelVariantNoTmpl(in ScaleKernel::Mode m){\r\n"
@@ -3760,7 +3944,7 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
         "    GpuDispatchVariant(cmd, ScaleKernel<f32, 32>, ScaleKernel::Mode::V1, 64u, buf, 3.0f);\r\n"
         "}\r\n"
         "void DrawGfxF32x4(mut MockW1CCmd cmd){\r\n"
-        "    GpuDrawVariant(cmd, GfxPipe<f32x4>, GfxPipe::Quality::High, 3u, 1u, VectorSingle(1.0f, 1.0f, 1.0f, 1.0f));\r\n"
+        "    GpuDrawVariant(cmd, GfxPipe<f32x4>, GfxPipe::Quality::High, 3u, 1u, 0u, 0u, VectorSingle(1.0f, 1.0f, 1.0f, 1.0f));\r\n"
         "}\r\n"
         "void RunScaleCpuF32(in u32 n, mut Span<f32> buf, in f32 s){\r\n"
         "    GpuRunCpu(ScaleKernel<f32, 32>, n, buf, s);\r\n"
@@ -4002,6 +4186,32 @@ def run_wave2_declarative_pipeline_state_e2e_cli_tests(compiler: pathlib.Path, r
         "    void bindRayTracingPipeline(const ::Name rg, const ::Name mi, const ::Name ch, const ::Name, const ::Name, const ::Name, const ::StringView, const ::u64 sk){\n"
         "        boundRgenId = rg; boundMissId = mi; boundChitId = ch; boundRtKey = sk;\n"
         "    }\n"
+        "    template<typename P>\n"
+        "    void bindDeclaredGraphicsPipeline(const ::StringView v){\n"
+        "        ::Name f;\n"
+        "        if constexpr (P::s_HasFragmentStage) f = P::s_FragmentShaderAssetId;\n"
+        "        bindGraphicsPipeline(P::s_VertexShaderAssetId, f, v, P::s_StateKey);\n"
+        "    }\n"
+        "    template<typename P>\n"
+        "    void bindDeclaredMeshletPipeline(const ::StringView v){\n"
+        "        ::Name a;\n"
+        "        if constexpr (P::s_HasAmplificationStage) a = P::s_AmplificationShaderAssetId;\n"
+        "        ::Name f;\n"
+        "        if constexpr (P::s_HasFragmentStage) f = P::s_FragmentShaderAssetId;\n"
+        "        bindMeshletPipeline(a, P::s_MeshShaderAssetId, f, v, P::s_StateKey);\n"
+        "    }\n"
+        "    template<typename P>\n"
+        "    void bindDeclaredRayTracingPipeline(const ::StringView v){\n"
+        "        ::Name mi, ch, ah, isect, cb;\n"
+        "        if constexpr (P::s_HasMissStage) mi = P::s_MissShaderAssetId;\n"
+        "        if constexpr (P::s_HasClosestHitStage) ch = P::s_ClosesthitShaderAssetId;\n"
+        "        if constexpr (P::s_HasAnyHitStage) ah = P::s_AnyhitShaderAssetId;\n"
+        "        if constexpr (P::s_HasIntersectionStage) isect = P::s_IntersectionShaderAssetId;\n"
+        "        if constexpr (P::s_HasCallableStage) cb = P::s_CallableShaderAssetId;\n"
+        "        bindRayTracingPipeline(P::s_RaygenerationShaderAssetId, mi, ch, ah, isect, cb, v, P::s_StateKey);\n"
+        "    }\n"
+        "    ::b8 lastBindSucceeded()const{ return true; }\n"
+        "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
         "    template<usize N>\n"
         "    void declareKernelResources(const ::GpuResourceBindings<N>&){}\n"
         "    template<typename P>\n"
@@ -4115,7 +4325,7 @@ def run_wave2_declarative_pipeline_state_e2e_cli_tests(compiler: pathlib.Path, r
         "    void dispatchRays(in u32 w, in u32 h, in u32 d);\r\n"
         "}\r\n"
         "void DispatchAll(mut MockW2Cmd cmd, in GpuAccelStruct tlas, mut GpuRWTexture2D<f32x4> rtOut){\r\n"
-        "    GpuDraw(cmd, W2GfxPipe, 4u, 2u, 1.5f);\r\n"
+        "    GpuDraw(cmd, W2GfxPipe, 4u, 2u, 0u, 0u, 1.5f);\r\n"
         "    GpuDispatchMesh(cmd, W2MeshPipe, 2u, 1u, 1u, 2.0f);\r\n"
         "    GpuDispatchRays(cmd, W2RtPipe, 16u, 8u, 1u, tlas, rtOut);\r\n"
         "}\r\n",
@@ -4236,9 +4446,6 @@ def run_wave3a_raytracing_intrinsics_and_indirect_e2e_cli_tests(compiler: pathli
         "#pragma once\n"
         "#include <global/name.h>\n"
         "#include <global/gpu_span.h>\n"
-        "struct MockW3AIndirectBuf final{\n"
-        "    u32 id = 77u;\n"
-        "};\n"
         "struct MockW3ACmd final{\n"
         "    ::Name boundRgen, boundMiss, boundChit, boundAhit, boundIsect, boundCall;\n"
         "    ::u64 boundKey = 0u;\n"
@@ -4249,13 +4456,27 @@ def run_wave3a_raytracing_intrinsics_and_indirect_e2e_cli_tests(compiler: pathli
         "    void bindRayTracingPipeline(const ::Name rg, const ::Name mi, const ::Name ch, const ::Name ah, const ::Name is, const ::Name cb, const ::StringView, const ::u64 sk){\n"
         "        boundRgen = rg; boundMiss = mi; boundChit = ch; boundAhit = ah; boundIsect = is; boundCall = cb; boundKey = sk;\n"
         "    }\n"
+        "    template<typename P>\n"
+        "    void bindDeclaredRayTracingPipeline(const ::StringView v){\n"
+        "        ::Name mi, ch, ah, is, cb;\n"
+        "        if constexpr (P::s_HasMissStage) mi = P::s_MissShaderAssetId;\n"
+        "        if constexpr (P::s_HasClosestHitStage) ch = P::s_ClosesthitShaderAssetId;\n"
+        "        if constexpr (P::s_HasAnyHitStage) ah = P::s_AnyhitShaderAssetId;\n"
+        "        if constexpr (P::s_HasIntersectionStage) is = P::s_IntersectionShaderAssetId;\n"
+        "        if constexpr (P::s_HasCallableStage) cb = P::s_CallableShaderAssetId;\n"
+        "        bindRayTracingPipeline(P::s_RaygenerationShaderAssetId, mi, ch, ah, is, cb, v, P::s_StateKey);\n"
+        "    }\n"
+        "    ::b8 lastBindSucceeded()const{ return true; }\n"
+        "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
         "    template<usize N>\n"
         "    void declareKernelResources(const ::GpuResourceBindings<N>&){}\n"
+        "    template<usize N, typename I>\n"
+        "    I declareKernelResourcesWithIndirect(const ::GpuResourceBindings<N>&, const I& ib){ return ib; }\n"
         "    template<typename P>\n"
         "    void setPushConstants(const P&){}\n"
         "    void dispatchRays(::u32, ::u32, ::u32){ ++rtCount; }\n"
-        "    void dispatchRaysIndirect(const MockW3AIndirectBuf& buf, const ::u32 offsetBytes){\n"
-        "        ++rtIndirectCount; lastIndirectBufId = buf.id; lastIndirectOffset = offsetBytes;\n"
+        "    void dispatchRaysIndirect(const ::GpuRawBuffer& buf, const ::u32 offsetBytes){\n"
+        "        ++rtIndirectCount; lastIndirectBufId = buf.slot; lastIndirectOffset = offsetBytes;\n"
         "    }\n"
         "};\n",
         encoding="utf-8",
@@ -4334,19 +4555,16 @@ def run_wave3a_raytracing_intrinsics_and_indirect_e2e_cli_tests(compiler: pathli
         "        data.tint = f32x4(cast<f32>(idx.x), 0.5f, 0.25f, 1.0f);\r\n"
         "    }\r\n"
         "}\r\n"
-        "[cpp_header(\"mock_w3a_rhi.h\"), cpp_name(\"::MockW3AIndirectBuf\")]\r\n"
-        "extern class MockW3AIndirectBuf{\r\n"
-        "    u32 id;\r\n"
-        "};\r\n"
         "[cpp_header(\"mock_w3a_rhi.h\"), cpp_name(\"::MockW3ACmd\")]\r\n"
         "extern class MockW3ACmd{\r\n"
         "    void bindRayTracingPipeline(in Name rg, in Name mi, in Name ch, in Name ah, in Name isect, in Name cb, in StringView v, in u64 sk);\r\n"
         "    void declareKernelResources<B>(in B b);\r\n"
+        "    I declareKernelResourcesWithIndirect<B, I>(in B b, in I ib);\r\n"
         "    void setPushConstants<P>(in P p);\r\n"
         "    void dispatchRays(in u32 w, in u32 h, in u32 d);\r\n"
-        "    void dispatchRaysIndirect(in MockW3AIndirectBuf buf, in u32 off);\r\n"
+        "    void dispatchRaysIndirect(in GpuRawBuffer buf, in u32 off);\r\n"
         "}\r\n"
-        "void DispatchW3A(mut MockW3ACmd cmd, in MockW3AIndirectBuf ibuf, in GpuAccelStruct tlas, mut GpuRWTexture2D<f32x4> rtOut){\r\n"
+        "void DispatchW3A(mut MockW3ACmd cmd, in GpuRawBuffer ibuf, in GpuAccelStruct tlas, mut GpuRWTexture2D<f32x4> rtOut){\r\n"
         "    GpuDispatchRays(cmd, W3ARtPipe, 8u, 4u, 1u, tlas, rtOut, 1.0f);\r\n"
         "    GpuDispatchRaysIndirect(cmd, W3ARtPipe, ibuf, 64u, tlas, rtOut, 2.0f);\r\n"
         "}\r\n",
@@ -4391,8 +4609,7 @@ def run_wave3a_raytracing_intrinsics_and_indirect_e2e_cli_tests(compiler: pathli
             "int main(){\n"
             "    using namespace NWB::Impl::Wave3A;\n"
             "    MockW3ACmd cmd;\n"
-            "    MockW3AIndirectBuf ibuf;\n"
-            "    ibuf.id = 99u;\n"
+            "    ::GpuRawBuffer ibuf(99u);\n"
             "    ::GpuAccelStruct tlas(9u);\n"
             "    ::GpuRWTexture2D<Float4> rtOut(10u);\n"
             "    DispatchW3A(cmd, ibuf, tlas, rtOut);\n"
@@ -4430,6 +4647,15 @@ def run_wave3b_mesh_amp_perprimitive_e2e_cli_tests(compiler: pathlib.Path, root:
         "    void bindMeshletPipeline(const ::Name asId, const ::Name msId, const ::Name fsId, const ::StringView, const ::u64 sk){\n"
         "        boundAmp = asId; boundMesh = msId; boundFrag = fsId; boundKey = sk;\n"
         "    }\n"
+        "    template<typename P>\n"
+        "    void bindDeclaredMeshletPipeline(const ::StringView v){\n"
+        "        ::Name a, f;\n"
+        "        if constexpr (P::s_HasAmplificationStage) a = P::s_AmplificationShaderAssetId;\n"
+        "        if constexpr (P::s_HasFragmentStage) f = P::s_FragmentShaderAssetId;\n"
+        "        bindMeshletPipeline(a, P::s_MeshShaderAssetId, f, v, P::s_StateKey);\n"
+        "    }\n"
+        "    ::b8 lastBindSucceeded()const{ return true; }\n"
+        "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
         "    template<usize N>\n"
         "    void declareKernelResources(const ::GpuResourceBindings<N>&){}\n"
         "    template<typename P>\n"
@@ -4678,6 +4904,17 @@ def run_wave3c_tess_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         "    void bindGraphicsPipeline(const ::Name vs, const ::Name hs, const ::Name ds, const ::Name gs, const ::Name fs, const ::StringView, const ::u64 sk){\n"
         "        boundVs = vs; boundHs = hs; boundDs = ds; boundGs = gs; boundFs = fs; boundKey = sk;\n"
         "    }\n"
+        "    template<typename P>\n"
+        "    void bindDeclaredGraphicsPipeline(const ::StringView v){\n"
+        "        ::Name hs, ds, gs, fs;\n"
+        "        if constexpr (P::s_HasHullStage) hs = P::s_HullShaderAssetId;\n"
+        "        if constexpr (P::s_HasDomainStage) ds = P::s_DomainShaderAssetId;\n"
+        "        if constexpr (P::s_HasGeometryStage) gs = P::s_GeometryShaderAssetId;\n"
+        "        if constexpr (P::s_HasFragmentStage) fs = P::s_FragmentShaderAssetId;\n"
+        "        bindGraphicsPipeline(P::s_VertexShaderAssetId, hs, ds, gs, fs, v, P::s_StateKey);\n"
+        "    }\n"
+        "    ::b8 lastBindSucceeded()const{ return true; }\n"
+        "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
         "    template<usize N>\n"
         "    void declareKernelResources(const ::GpuResourceBindings<N>&){}\n"
         "    template<typename P>\n"
@@ -4791,28 +5028,16 @@ def run_wave3c_tess_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         "    }\r\n"
         "    public f32x4 fragment(in W3CDSOut fin){ return f32x4(fin.uv.x, fin.uv.y, fin.weight, 1.0f); }\r\n"
         "}\r\n"
-        "W3CPatchConstTri StandaloneW3CPatchConst(in InputPatch<W3CVSOut, 3> patch, [semantic(\"SV_PrimitiveID\")] in u32 primId){\r\n"
-        "    W3CPatchConstTri pc;\r\n"
-        "    const f32 lv = Max(1.0f, cast<f32>(primId & 1u) * 0.01f + 2.0f);\r\n"
-        "    pc.edges[0u] = lv; pc.edges[1u] = lv; pc.edges[2u] = lv;\r\n"
-        "    pc.inside = lv;\r\n"
-        "    pc.weight = patch[0u].uv.x;\r\n"
-        "    return pc;\r\n"
-        "}\r\n"
-        "[shader(\"hull\"), partitioning(\"integer\"), outputtopology(\"triangle_cw\"), outputcontrolpoints(3), patchconstantfunc(\"StandaloneW3CPatchConst\")]\r\n"
-        "W3CHSOut StandaloneW3CHull(in InputPatch<W3CVSOut, 3> patch, [semantic(\"SV_OutputControlPointID\")] in u32 cpId){\r\n"
-        "    W3CHSOut o; o.pos = patch[cpId].pos; o.uv = patch[cpId].uv; return o;\r\n"
-        "}\r\n"
-        "[shader(\"domain\")]\r\n"
-        "W3CDSOut StandaloneW3CDomain(in W3CPatchConstTri pc, [semantic(\"SV_DomainLocation\")] in f32x3u bary, in OutputPatch<W3CHSOut, 3> patch){\r\n"
-        "    W3CDSOut o; o.pos = f32x4(VectorSingle(patch[0u].pos) * bary.x); o.uv = patch[0u].uv; o.weight = pc.weight; return o;\r\n"
-        "}\r\n"
-        "[shader(\"geometry\"), maxvertexcount(2)]\r\n"
-        "void StandaloneW3CLineGeom(in Array<W3CDSOut, 2> seg, mut LineStream<W3CGSOut> stream){\r\n"
-        "    for(u32 i = 0u; i < 2u; ++i){\r\n"
-        "        W3CGSOut o; o.pos = seg[i].pos; o.uv = seg[i].uv; o.weight = seg[i].weight; stream.Append(o);\r\n"
+        "[gpu_pipeline]\r\n"
+        "class W3CLineGeomPipe{\r\n"
+        "    public W3CDSOut vertex(in W3CVertIn vin){ W3CDSOut o; o.pos = vin.pos; o.uv = vin.uv; o.weight = 1.0f; return o; }\r\n"
+        "    [maxvertexcount(2)]\r\n"
+        "    public void geometry(in Array<W3CDSOut, 2> seg, mut LineStream<W3CGSOut> stream){\r\n"
+        "        for(u32 i = 0u; i < 2u; ++i){\r\n"
+        "            W3CGSOut o; o.pos = seg[i].pos; o.uv = seg[i].uv; o.weight = seg[i].weight; stream.Append(o);\r\n"
+        "        }\r\n"
+        "        stream.RestartStrip();\r\n"
         "    }\r\n"
-        "    stream.RestartStrip();\r\n"
         "}\r\n"
         "[cpp_header(\"mock_w3c_rhi.h\"), cpp_name(\"::MockW3CCmd\")]\r\n"
         "extern class MockW3CCmd{\r\n"
@@ -4822,7 +5047,7 @@ def run_wave3c_tess_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         "    void draw(in u32 vc, in u32 ic, in u32 fv, in u32 fi);\r\n"
         "}\r\n"
         "void DrawW3C(mut MockW3CCmd cmd, in f32 tessLevel){\r\n"
-        "    GpuDraw(cmd, W3CTriTessGeomPipe, 3u, 1u, tessLevel);\r\n"
+        "    GpuDraw(cmd, W3CTriTessGeomPipe, 3u, 1u, 0u, 0u, tessLevel);\r\n"
         "}\r\n",
         encoding="utf-8",
     )
@@ -4853,9 +5078,8 @@ def run_wave3c_tess_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         ("hull", "W3CQuadTessPipe_hull"),
         ("domain", "W3CQuadTessPipe_domain"),
         ("fragment", "W3CQuadTessPipe_fragment"),
-        ("hull", "StandaloneW3CHull"),
-        ("domain", "StandaloneW3CDomain"),
-        ("geometry", "StandaloneW3CLineGeom"),
+        ("vertex", "W3CLineGeomPipe_vertex"),
+        ("geometry", "W3CLineGeomPipe_geometry"),
     ):
         spv_out = shaders_out / f"{entry}.spv"
         spvasm_out = shaders_out / f"{entry}.spvasm"
@@ -4864,11 +5088,11 @@ def run_wave3c_tess_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         spvasm_by_entry[entry] = spvasm_out.read_text(encoding="utf-8", errors="replace")
         validate_spirv(spv_out, compiler=compiler, label=f"{entry} ({stage})", extra_context=spvasm_by_entry[entry])
 
-    for hull_entry in ("W3CTriTessGeomPipe_hull", "W3CQuadTessPipe_hull", "StandaloneW3CHull"):
+    for hull_entry in ("W3CTriTessGeomPipe_hull", "W3CQuadTessPipe_hull"):
         asm = spvasm_by_entry[hull_entry]
         if "OpCapability Tessellation" not in asm or "BuiltIn TessLevelOuter" not in asm or "BuiltIn TessLevelInner" not in asm:
             raise AssertionError(f"Missing tessellation capabilities/builtins in {hull_entry}:\n{asm}")
-    for dom_entry in ("W3CTriTessGeomPipe_domain", "W3CQuadTessPipe_domain", "StandaloneW3CDomain"):
+    for dom_entry in ("W3CTriTessGeomPipe_domain", "W3CQuadTessPipe_domain"):
         asm = spvasm_by_entry[dom_entry]
         if "OpCapability Tessellation" not in asm:
             raise AssertionError(f"Missing Tessellation capability in {dom_entry}:\n{asm}")
@@ -4879,10 +5103,10 @@ def run_wave3c_tess_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
     for snippet in ("OpCapability Geometry", "OutputVertices 3", "Invocations 2"):
         if snippet not in tri_geom_asm:
             raise AssertionError(f"Expected {snippet!r} in W3CTriTessGeomPipe_geometry:\n{tri_geom_asm}")
-    line_geom_asm = spvasm_by_entry["StandaloneW3CLineGeom"]
+    line_geom_asm = spvasm_by_entry["W3CLineGeomPipe_geometry"]
     for snippet in ("OpCapability Geometry", "InputLines", "OutputLineStrip", "OutputVertices 2"):
         if snippet not in line_geom_asm:
-            raise AssertionError(f"Expected {snippet!r} in StandaloneW3CLineGeom:\n{line_geom_asm}")
+            raise AssertionError(f"Expected {snippet!r} in W3CLineGeomPipe_geometry:\n{line_geom_asm}")
 
     clang_exe = resolve_cxx_compiler()
     if clang_exe is not None:
@@ -4960,7 +5184,9 @@ def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: p
         "    u32 uploadedSpans = 0u;\n"
         "    std::vector<u8> uploadBacking;\n"
         "    struct SpillRef final{ u32 slot = 0u; u32 byteOffset = 0u; };\n"
-        "    void bindKernel(const ::Name id, ::AStringView variant){ boundShaderId = id; boundVariant = std::string(variant); }\n"
+        "    void bindKernel(const ::Name id, ::AStringView variant, const ::u32){ boundShaderId = id; boundVariant = std::string(variant); }\n"
+        "    ::b8 lastBindSucceeded()const{ return true; }\n"
+        "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
         "    template<usize N>\n"
         "    void declareKernelResources(const ::GpuResourceBindings<N>&){}\n"
         "    template<typename P>\n"
@@ -4977,7 +5203,7 @@ def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: p
         "        return ::GpuSpan<T>(401u, static_cast<u32>(values.size()), 0u);\n"
         "    }\n"
         "    template<typename T>\n"
-        "    MockW4WriteBackHandle<T> stageWriteBackSpan(const ::Span<T> dst){\n"
+        "    MockW4WriteBackHandle<T> stageWriteBackSpan(const ::Span<T> dst, const ::b8 /*uploadInitial*/){\n"
         "        ++stagedWriteBacks;\n"
         "        MockW4WriteBackHandle<T> h;\n"
         "        h.span = ::GpuSpan<T>(501u + stagedWriteBacks, static_cast<u32>(dst.size()), 0u);\n"
@@ -4990,31 +5216,27 @@ def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: p
         "    void commitWriteBackSpan(const MockW4WriteBackHandle<T>& h){\n"
         "        if(h.valid) ++committedWriteBacks;\n"
         "    }\n"
-        "};\n\n"
+        + make_mock_resident_methods_cpp()
+        + "};\n\n"
         "struct MockW4GraphPass final{\n"
         "    MockW4Cmd cmd;\n"
         "    u32 submitCount = 0u;\n"
         "    std::string lastVariant;\n"
-        "    u32 beforeHooks = 0u;\n"
-        "    u32 acceptedHooks = 0u;\n"
-        "    template<typename FnT>\n"
-        "    void addBeforeLaunchHook(FnT&&){ ++beforeHooks; }\n"
-        "    template<typename FnT>\n"
-        "    void addAcceptedHook(FnT&&){ ++acceptedHooks; }\n"
         "    template<typename T>\n"
         "    ::GpuSpan<T> uploadReadOnlySpan(const ::Span<const T> values){\n"
         "        return cmd.uploadReadOnlySpan<T>(values);\n"
         "    }\n"
         "    template<typename T>\n"
-        "    MockW4WriteBackHandle<T> stageWriteBackSpan(const ::Span<T> dst){\n"
-        "        return cmd.stageWriteBackSpan<T>(dst);\n"
+        "    MockW4WriteBackHandle<T> stageWriteBackSpan(const ::Span<T> dst, const ::b8 uploadInitial){\n"
+        "        return cmd.stageWriteBackSpan<T>(dst, uploadInitial);\n"
         "    }\n"
         "    template<typename T>\n"
         "    void commitWriteBackSpan(const MockW4WriteBackHandle<T>& h){\n"
         "        if(submitCount != 0u) throw 1;\n"
         "        cmd.commitWriteBackSpan<T>(h);\n"
         "    }\n"
-        "    template<usize N, typename LaunchFnT>\n"
+        + make_mock_resident_methods_cpp("cmd.")
+        + "    template<usize N, typename LaunchFnT>\n"
         "    bool submit(const ::GpuResourceBindings<N>&, const ::StringView variantName, LaunchFnT&& launchFn){\n"
         "        ++submitCount;\n"
         "        lastVariant = std::string(variantName);\n"
@@ -5034,22 +5256,22 @@ def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: p
         "}\r\n"
         "[cpp_header(\"mock_w4_rhi.h\"), cpp_name(\"::MockW4Cmd\")]\r\n"
         "extern class MockW4Cmd{\r\n"
-        "    void bindKernel(in Name id, in StringView v);\r\n"
+        "    void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize);\r\n"
         "    void declareKernelResources<B>(in B b);\r\n"
         "    void setPushConstants<P>(in P p);\r\n"
         "    void dispatch(in u32 gx, in u32 gy, in u32 gz);\r\n"
         "    GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> values);\r\n"
-        "    MockW4WriteBackHandle<T> stageWriteBackSpan<T>(mut Span<T> dst);\r\n"
+        "    MockW4WriteBackHandle<T> stageWriteBackSpan<T>(mut Span<T> dst, in b8 uploadInitial);\r\n"
         "    void commitWriteBackSpan<T>(in MockW4WriteBackHandle<T> handle);\r\n"
-        "}\r\n"
+        + make_mock_resident_adhd()
+        + "}\r\n"
         "[cpp_header(\"mock_w4_rhi.h\"), cpp_name(\"::MockW4GraphPass\")]\r\n"
         "extern class MockW4GraphPass{\r\n"
-        "    void addBeforeLaunchHook<FnT>(in FnT fn);\r\n"
-        "    void addAcceptedHook<FnT>(in FnT fn);\r\n"
         "    GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> values);\r\n"
-        "    MockW4WriteBackHandle<T> stageWriteBackSpan<T>(mut Span<T> dst);\r\n"
+        "    MockW4WriteBackHandle<T> stageWriteBackSpan<T>(mut Span<T> dst, in b8 uploadInitial);\r\n"
         "    void commitWriteBackSpan<T>(in MockW4WriteBackHandle<T> handle);\r\n"
-        "    b8 submit<const usize N, LaunchFnT>(in GpuResourceBindings<N> b, in StringView v, in LaunchFnT fn);\r\n"
+        + make_mock_resident_adhd()
+        + "    b8 submit<const usize N, LaunchFnT>(in GpuResourceBindings<N> b, in StringView v, in LaunchFnT fn);\r\n"
         "}\r\n",
         encoding="utf-8",
     )
@@ -5391,7 +5613,8 @@ def run_wave5a_gpu_hardware_features_e2e_cli_tests(compiler: pathlib.Path, root:
             "    using namespace NWB;\n"
             "    assert(W5E2EPtrWaveQuadKernelGpuKernel::s_WaveSize == 32u);\n"
             "    assert(W5E2ECpuWaveQuadCasKernelGpuKernel::s_WaveSize == 16u);\n"
-            "    assert(!W5E2EPtrWaveQuadKernelGpuKernel::s_SupportsCpuRun);\n"
+            "    assert(W5E2EPtrWaveQuadKernelGpuKernel::s_SupportsCpuRun);\n"
+            "    assert(!W5E2ECoopVecKernelGpuKernel::s_SupportsCpuRun);\n"
             "    std::vector<::u32> outBallot(16u, 0u);\n"
             "    std::vector<::u32> outPSum(16u, 0u);\n"
             "    std::vector<::u32> outPProd(16u, 0u);\n"
@@ -5483,19 +5706,14 @@ def run_wave5b_textures_and_multi_tlas_e2e_cli_tests(compiler: pathlib.Path, roo
         "    if(rqB.Proceed()){ hits += 2u; }\r\n"
         "    outHits[GpuIndex()] = hits;\r\n"
         "}\r\n"
-        "[vk_binding(0, 3)] Texture1D<f32x4> g_NativeTex1D;\r\n"
-        "[vk_binding(1, 3)] RWTexture1D<u32> g_NativeRwTex1D;\r\n"
-        "[vk_binding(2, 3)] Texture2DMS<f32x4> g_NativeTex2DMS;\r\n"
-        "[vk_binding(3, 3)] TextureCubeArray<f32x4> g_NativeTexCubeArr;\r\n"
-        "[vk_binding(4, 3)] SamplerState g_NativeSampler;\r\n"
-        "[vk_binding(5, 3)] RWStructuredBuffer<f32x4> g_NativeOut;\r\n"
-        "[shader(\"compute\"), numthreads(8, 1, 1)]\r\n"
-        "void W5BE2ENativeTexGlobalsKernel([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\r\n"
-        "    const f32x4 t1 = g_NativeTex1D.SampleLevel(g_NativeSampler, 0.5f, 0.0f);\r\n"
-        "    const f32x4 ms = g_NativeTex2DMS.Load(i32x2u(0, 0), 0);\r\n"
-        "    const f32x4 ca = g_NativeTexCubeArr.SampleLevel(g_NativeSampler, f32x4u(1.0f, 0.0f, 0.0f, 0.0f), 0.0f);\r\n"
-        "    const f32x4 gr = g_NativeTexCubeArr.GatherRed(g_NativeSampler, f32x4u(0.0f, 1.0f, 0.0f, 0.0f));\r\n"
-        "    g_NativeRwTex1D.Store(tid.x, g_NativeRwTex1D.Load(tid.x) + 1u);\r\n"
+        "[gpu_kernel(8, 1, 1)]\r\n"
+        "void W5BE2ENativeTexGlobalsKernel(in GpuTexture1D<f32x4> g_NativeTex1D, mut GpuRWTexture1D<u32> g_NativeRwTex1D, in GpuTexture2DMS<f32x4> g_NativeTex2DMS, in GpuTextureCubeArray<f32x4> g_NativeTexCubeArr, in GpuSampler g_NativeSampler, mut GpuSpan<f32x4> g_NativeOut){\r\n"
+        "    const u32x3u tid = GpuIndex3();\r\n"
+        "    const f32x4 t1 = g_NativeTex1D.sampleLevel(g_NativeSampler, 0.5f, 0.0f);\r\n"
+        "    const f32x4 ms = g_NativeTex2DMS.load(i32x2u(0, 0), 0);\r\n"
+        "    const f32x4 ca = g_NativeTexCubeArr.sampleLevel(g_NativeSampler, f32x4u(1.0f, 0.0f, 0.0f, 0.0f), 0.0f);\r\n"
+        "    const f32x4 gr = g_NativeTexCubeArr.gatherRed(g_NativeSampler, f32x4u(0.0f, 1.0f, 0.0f, 0.0f));\r\n"
+        "    g_NativeRwTex1D.store(tid.x, g_NativeRwTex1D.load(tid.x) + 1u);\r\n"
         "    g_NativeOut[tid.x] = f32x4(VectorSingle(t1) + VectorSingle(ms) + VectorSingle(ca) + VectorSingle(gr));\r\n"
         "}\r\n",
         encoding="utf-8",
@@ -5540,13 +5758,13 @@ def run_wave5c_spec_constants_and_wavesize_e2e_cli_tests(compiler: pathlib.Path,
         "    u32 constantID;\r\n"
         "    u32 rawBits()const;\r\n"
         "}\r\n"
-        "[vk_constant_id(5)]\r\n"
+        "[spec_const]\r\n"
         "const u32 c_Mode = 7u;\r\n"
-        "[vk_constant_id(2)]\r\n"
+        "[spec_const]\r\n"
         "const b8 c_Enable = true;\r\n"
-        "[vk_constant_id(9)]\r\n"
+        "[spec_const]\r\n"
         "const f32 c_Gain = 2.5f;\r\n"
-        "[vk_constant_id(12)]\r\n"
+        "[spec_const]\r\n"
         "const i32 c_Offset = -3;\r\n"
         "u32 HelperReadSpec(in u32 x){\r\n"
         "    if(c_Enable)\r\n"
@@ -5583,33 +5801,32 @@ def run_wave5c_spec_constants_and_wavesize_e2e_cli_tests(compiler: pathlib.Path,
         "        outWords[GpuIndex()] = c_Mode;\r\n"
         "    }\r\n"
         "}\r\n"
+        "class WaveAwareMockGuard{\r\n"
+        "    private mut WaveAwareMockCmd m_owner;\r\n"
+        "    public WaveAwareMockGuard(mut WaveAwareMockCmd owner){ this.m_owner = owner; }\r\n"
+        "    public ~WaveAwareMockGuard(){ this.m_owner.restoredCount = this.m_owner.restoredCount + 1u; }\r\n"
+        "}\r\n"
         "class WaveAwareMockCmd{\r\n"
-        "    public u32 twoArgCalls = 0u;\r\n"
-        "    public u32 threeArgCalls = 0u;\r\n"
+        "    public u32 bindCalls = 0u;\r\n"
         "    public u32 lastWaveSize = 0u;\r\n"
-        "    public void bindKernel(in Name id, in StringView v){\r\n"
-        "        this.twoArgCalls = this.twoArgCalls + 1u;\r\n"
+        "    public u32 pushedCount = 0u;\r\n"
+        "    public u32 restoredCount = 0u;\r\n"
+        "    public WaveAwareMockGuard pushSpecializations(in Span<ShaderSpecialization> specs){\r\n"
+        "        this.pushedCount = this.pushedCount + cast<u32>(specs.size());\r\n"
+        "        return WaveAwareMockGuard(this);\r\n"
         "    }\r\n"
         "    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){\r\n"
-        "        this.threeArgCalls = this.threeArgCalls + 1u;\r\n"
+        "        this.bindCalls = this.bindCalls + 1u;\r\n"
         "        this.lastWaveSize = requiredWaveSize;\r\n"
         "    }\r\n"
-        "    public void declareKernelResources<B>(in B b){}\r\n"
-        "    public void setPushConstants<P>(in P p){}\r\n"
-        "    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n"
-        "}\r\n"
-        "class LegacyMockCmd5C{\r\n"
-        "    public u32 twoArgCalls = 0u;\r\n"
-        "    public void bindKernel(in Name id, in StringView v){\r\n"
-        "        this.twoArgCalls = this.twoArgCalls + 1u;\r\n"
-        "    }\r\n"
+        "    public b8 lastBindSucceeded()const{ return true; }\r\n"
+        "    public b8 hasCommandRecordingFailed()const{ return false; }\r\n"
         "    public void declareKernelResources<B>(in B b){}\r\n"
         "    public void setPushConstants<P>(in P p){}\r\n"
         "    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n"
         "}\r\n"
         "u32 Verify5CHostValues(\r\n"
         "    mut WaveAwareMockCmd waveCmd,\r\n"
-        "    mut LegacyMockCmd5C legacyCmd,\r\n"
         "    mut GpuSpan<u32> outWords,\r\n"
         "    mut GpuSpan<f32> outFloats\r\n"
         "){\r\n"
@@ -5618,27 +5835,34 @@ def run_wave5c_spec_constants_and_wavesize_e2e_cli_tests(compiler: pathlib.Path,
         "    const u32 vw = GpuWaveSize(W5CE2EPipe, \"vertex\");\r\n"
         "    const u32 fw = GpuWaveSize(W5CE2EPipe, \"fragment\");\r\n"
         "    const u32 cw = GpuWaveSize(W5CE2EPipe, \"compute\");\r\n"
+        "    const u32 enableId = GpuSpecConstId(c_Enable);\r\n"
+        "    const u32 gainId = GpuSpecConstId(c_Gain);\r\n"
         "    const u32 modeId = GpuSpecConstId(c_Mode);\r\n"
+        "    const u32 offsetId = GpuSpecConstId(c_Offset);\r\n"
         "    const ShaderSpecialization singleDef = GpuSpecConst(c_Mode);\r\n"
         "    const ShaderSpecialization singleOv = GpuSpecConst(c_Mode, 11u);\r\n"
-        "    const auto defSpecs = GpuBuildSpecializations<ShaderSpecialization>(W5CE2ESpecKernel);\r\n"
-        "    const auto ovSpecs = GpuBuildSpecializations<ShaderSpecialization>(W5CE2ESpecKernel, false, 19u, 4.0f, -5);\r\n"
-        "    GpuDispatch(waveCmd, W5CE2ESpecKernel, 8u, outWords, outFloats);\r\n"
+        "    const auto defSpecs = GpuBuildSpecializations(W5CE2ESpecKernel);\r\n"
+        "    const auto ovSpecs = GpuBuildSpecializations(W5CE2ESpecKernel, false, 4.0f, 19u, -5);\r\n"
+        "    W5CE2ESpecKernel::SpecConstants spec;\r\n"
+        "    spec.c_Enable = false;\r\n"
+        "    spec.c_Gain = 4.0f;\r\n"
+        "    spec.c_Mode = 19u;\r\n"
+        "    spec.c_Offset = -5;\r\n"
+        "    GpuDispatch(waveCmd, W5CE2ESpecKernel, spec, 8u, outWords, outFloats);\r\n"
         "    GpuDispatch(waveCmd, W5CE2EDefaultWaveKernel, 8u, outWords);\r\n"
         "    GpuDispatchGroups(waveCmd, W5CE2EPipe, 1u, 1u, 1u, outWords);\r\n"
-        "    GpuDispatch(legacyCmd, W5CE2ESpecKernel, 8u, outWords, outFloats);\r\n"
         "    if(kw != 32u || dw != 0u || vw != 64u || fw != 32u || cw != 16u)\r\n"
         "        return 1u;\r\n"
-        "    if(modeId != 5u || singleDef.constantID != 5u || singleDef.rawBits() != 7u || singleOv.rawBits() != 11u)\r\n"
+        "    if((modeId & 0x80000000u) != 0u || singleDef.constantID != modeId || singleDef.rawBits() != 7u || singleOv.rawBits() != 11u)\r\n"
         "        return 2u;\r\n"
-        "    if(defSpecs.size() != 4u || defSpecs[0u].constantID != 2u || defSpecs[0u].rawBits() != 1u || defSpecs[1u].constantID != 5u || defSpecs[1u].rawBits() != 7u || defSpecs[2u].constantID != 9u || defSpecs[2u].rawBits() != bit_cast<u32>(2.5f) || defSpecs[3u].constantID != 12u || defSpecs[3u].rawBits() != cast<u32>(-3))\r\n"
+        "    if(enableId == gainId || enableId == modeId || enableId == offsetId || modeId == gainId || modeId == offsetId || gainId == offsetId)\r\n"
+        "        return 7u;\r\n"
+        "    if(defSpecs.size() != 4u || defSpecs[0u].constantID != enableId || defSpecs[0u].rawBits() != 1u || defSpecs[1u].constantID != gainId || defSpecs[1u].rawBits() != bit_cast<u32>(2.5f) || defSpecs[2u].constantID != modeId || defSpecs[2u].rawBits() != 7u || defSpecs[3u].constantID != offsetId || defSpecs[3u].rawBits() != cast<u32>(-3))\r\n"
         "        return 3u;\r\n"
-        "    if(ovSpecs[0u].rawBits() != 0u || ovSpecs[1u].rawBits() != 19u || ovSpecs[2u].rawBits() != bit_cast<u32>(4.0f) || ovSpecs[3u].rawBits() != cast<u32>(-5))\r\n"
+        "    if(ovSpecs[0u].rawBits() != 0u || ovSpecs[1u].rawBits() != bit_cast<u32>(4.0f) || ovSpecs[2u].rawBits() != 19u || ovSpecs[3u].rawBits() != cast<u32>(-5))\r\n"
         "        return 4u;\r\n"
-        "    if(waveCmd.threeArgCalls != 2u || waveCmd.twoArgCalls != 1u || waveCmd.lastWaveSize != 16u)\r\n"
+        "    if(waveCmd.bindCalls != 3u || waveCmd.lastWaveSize != 16u || waveCmd.pushedCount != 4u || waveCmd.restoredCount != 1u)\r\n"
         "        return 5u;\r\n"
-        "    if(legacyCmd.twoArgCalls != 1u)\r\n"
-        "        return 6u;\r\n"
         "    return 0u;\r\n"
         "}\r\n",
         encoding="utf-8",
@@ -5647,6 +5871,15 @@ def run_wave5c_spec_constants_and_wavesize_e2e_cli_tests(compiler: pathlib.Path,
     result = run_adhd_compiler(compiler, ['--input', str(adhd_file), '--output', str(shaders_out)], cwd=root)
     if result.returncode != 0:
         raise AssertionError(f"wave5c CLI compile failed:\n{result.stdout}\n{result.stderr}")
+
+    bad_retired = shaders_out / "bad_retired_spec.adhd"
+    bad_retired.write_text("[vk_constant_id(0)]\r\nconst u32 c_Bad = 1u;\r\n", encoding="utf-8")
+    if run_adhd_compiler(compiler, ['--input', str(bad_retired), '--output', str(shaders_out)], cwd=root).returncode == 0:
+        raise AssertionError("expected retired [vk_constant_id] to fail CLI compilation")
+    bad_arg = shaders_out / "bad_spec_arg.adhd"
+    bad_arg.write_text("[spec_const(1)]\r\nconst u32 c_Bad = 1u;\r\n", encoding="utf-8")
+    if run_adhd_compiler(compiler, ['--input', str(bad_arg), '--output', str(shaders_out)], cwd=root).returncode == 0:
+        raise AssertionError("expected parameterized [spec_const(1)] to fail CLI compilation")
 
     slangi = shaders_out / "wave5c_spec_wavesize.adhd.slangi"
     header = shaders_out / "wave5c_spec_wavesize.adhd.h"
@@ -5674,7 +5907,6 @@ def run_wave5c_spec_constants_and_wavesize_e2e_cli_tests(compiler: pathlib.Path,
             "int main(){\n"
             "    using namespace NWB;\n"
             "    WaveAwareMockCmd waveCmd{};\n"
-            "    LegacyMockCmd5C legacyCmd{};\n"
             "    ::GpuSpan<::u32> outWords{};\n"
             "    ::GpuSpan<::f32> outFloats{};\n"
             "    assert(W5CE2ESpecKernelGpuKernel::s_WaveSize == 32u);\n"
@@ -5685,8 +5917,19 @@ def run_wave5c_spec_constants_and_wavesize_e2e_cli_tests(compiler: pathlib.Path,
             "    assert(W5CE2EPipe::s_FragmentWaveSize == 32u);\n"
             "    assert(W5CE2EPipe::s_ComputeWaveSize == 16u);\n"
             "    assert(W5CE2EPipe::s_SpecConstCount == 2u);\n"
-            "    const ::u32 rc = Verify5CHostValues(waveCmd, legacyCmd, outWords, outFloats);\n"
+            "    const ::u32 rc = Verify5CHostValues(waveCmd, outWords, outFloats);\n"
             "    assert(rc == 0u);\n"
+            "    ::u32 cpuWords[4] = {};\n"
+            "    ::f32 cpuFloats[4] = {};\n"
+            "    W5CE2ESpecKernelGpuKernel::RunCpu(4u, ::Span<::u32>(cpuWords, 4u), ::Span<::f32>(cpuFloats, 4u));\n"
+            "    assert(cpuWords[2] == 9u && cpuFloats[2] == -0.5f);\n"
+            "    W5CE2ESpecKernelGpuKernel::SpecConstants cpuSpec{};\n"
+            "    cpuSpec.c_Enable = false;\n"
+            "    cpuSpec.c_Gain = 4.0f;\n"
+            "    cpuSpec.c_Mode = 19u;\n"
+            "    cpuSpec.c_Offset = -5;\n"
+            "    W5CE2ESpecKernelGpuKernel::RunCpu(cpuSpec, 4u, ::Span<::u32>(cpuWords, 4u), ::Span<::f32>(cpuFloats, 4u));\n"
+            "    assert(cpuWords[2] == 2u && cpuFloats[2] == -1.0f);\n"
             "    return rc == 0u ? 0 : static_cast<int>(rc);\n"
             "}\n",
             encoding="utf-8",
@@ -5905,10 +6148,19 @@ def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         raise AssertionError("generated Slang leaked C++ host patch helpers")
 
     spv_out = shaders_out / "WaMaterialLoadKernel.spv"
-    res = run_subprocess_captured([str(slangc), '-lang', 'slang', str(slangi), '-target', 'spirv', '-emit-spirv-directly', '-fvk-use-entrypoint-name', '-profile', 'spirv_1_5', '-stage', 'compute', '-entry', 'WaMaterialLoadKernel', '-o', str(spv_out)], cwd=shaders_out)
-    if res.returncode != 0 or not spv_out.is_file() or spv_out.stat().st_size == 0:
-        raise AssertionError(f"wave_a slangc SPIR-V compile failed:\n{res.stdout}\n{res.stderr}\n{slang_text}")
-    validate_spirv(spv_out, compiler=compiler, label="wave_a")
+    compile_slang_spirv(
+        compiler,
+        slangi,
+        "compute",
+        "WaMaterialLoadKernel",
+        out_path=spv_out,
+        emit_directly=True,
+        profile="spirv_1_5",
+        cwd=shaders_out,
+        validate=True,
+        label="wave_a",
+        extra_context=slang_text,
+    )
 
     clang_exe = resolve_cxx_compiler()
     if clang_exe is not None:
@@ -6084,9 +6336,18 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
 
     disp_slangi = disp_out / "disp_kernel.adhd.slangi"
     disp_spv = disp_out / "DispatchOpKernel.spv"
-    spv_res = run_subprocess_captured([str(slangc), '-lang', 'slang', str(disp_slangi), '-target', 'spirv', '-emit-spirv-directly', '-fvk-use-entrypoint-name', '-profile', 'spirv_1_5', '-stage', 'compute', '-entry', 'DispatchOpKernel', '-o', str(disp_spv)], cwd=disp_out)
-    if spv_res.returncode != 0 or not disp_spv.is_file() or disp_spv.stat().st_size == 0:
-        raise AssertionError(f"wave_c1 slangc SPIR-V compile failed for disp_kernel:\n{spv_res.stdout}\n{spv_res.stderr}")
+    compile_slang_spirv(
+        compiler,
+        disp_slangi,
+        "compute",
+        "DispatchOpKernel",
+        out_path=disp_spv,
+        emit_directly=True,
+        profile="spirv_1_5",
+        cwd=disp_out,
+        validate=False,
+        label="wave_c1 disp_kernel",
+    )
 
     # 2. Programmatic --gpu-instantiate + --emit-only-programmatic-gpu -> slangc SPIR-V
     prog_iface = wc1_src / "prog_iface.adhd"
@@ -6257,6 +6518,151 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
     print("PASS: wave_c1 interface dispatch and instantiation e2e CLI tests")
 
 
+def run_colocation_and_boundary_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    work = root / "colocation_boundary"
+    work.mkdir(parents=True, exist_ok=True)
+
+    # 1. Non-default [shader_define] variant failure caught at build time under --no-emit-slang.
+    bad_var_src = work / "bad_variant.adhd"
+    bad_var_out = work / "bad_variant_out"
+    bad_var_out.mkdir(parents=True, exist_ok=True)
+    bad_var_src.write_text(
+        '[gpu_kernel(32), shader_define("USE_BAD", "0", "1")]\n'
+        'void BadVarKernel(mut GpuSpan<u32> outWords){\n'
+        '#if USE_BAD\n'
+        '    Vector<u32> hostVec;\n'
+        '    hostVec.push_back(1u);\n'
+        '    outWords[GpuIndex()] = hostVec[0u];\n'
+        '#else\n'
+        '    outWords[GpuIndex()] = 1u;\n'
+        '#endif\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    bad_var_res = run_adhd_compiler(
+        compiler,
+        ['--input', str(bad_var_src), '--output', str(bad_var_out), '--no-emit-slang'],
+        cwd=work,
+    )
+    bad_var_diag = bad_var_res.stdout + bad_var_res.stderr
+    if bad_var_res.returncode == 0 or "[variant USE_BAD=1]" not in bad_var_diag:
+        raise AssertionError(f"Expected [variant USE_BAD=1] failure under --no-emit-slang, got rc={bad_var_res.returncode}:\n{bad_var_diag}")
+
+    # 2. Mesh compute shadow validation failure caught when --mesh-emulation-define is supplied.
+    bad_mesh_src = work / "bad_mesh_shadow.adhd"
+    bad_mesh_out = work / "bad_mesh_shadow_out"
+    bad_mesh_out.mkdir(parents=True, exist_ok=True)
+    bad_mesh_src.write_text(
+        'class BadMeshVert{ [semantic("SV_Position")] public f32x4 svPos = f32x4(0.0f); }\n'
+        '[gpu_pipeline]\n'
+        'class BadMeshShadowPipe{\n'
+        '#if NWB_MESH_SHADER_EMULATION_COMPUTE\n'
+        '    [numthreads(32, 1, 1)]\n'
+        '    public void compute(mut GpuSpan<u32> outWords){\n'
+        '        Vector<u32> illegal;\n'
+        '        outWords[GpuIndex()] = cast<u32>(illegal.size());\n'
+        '    }\n'
+        '#else\n'
+        '    [numthreads(1, 1, 1)]\n'
+        '    public void mesh(out OutputVertices<BadMeshVert, 3> verts, out OutputIndices<u32x3u, 1> tris){\n'
+        '        SetMeshOutputCounts(3u, 1u);\n'
+        '    }\n'
+        '#endif\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    bad_mesh_res = run_adhd_compiler(
+        compiler,
+        [
+            '--input', str(bad_mesh_src),
+            '--output', str(bad_mesh_out),
+            '--no-emit-slang',
+            '--reserved-shader-define', 'NWB_MESH_SHADER_EMULATION_COMPUTE',
+            '--mesh-emulation-define', 'NWB_MESH_SHADER_EMULATION_COMPUTE',
+        ],
+        cwd=work,
+    )
+    bad_mesh_diag = bad_mesh_res.stdout + bad_mesh_res.stderr
+    if bad_mesh_res.returncode == 0 or "[variant NWB_MESH_SHADER_EMULATION_COMPUTE=1]" not in bad_mesh_diag:
+        raise AssertionError(f"Expected mesh compute shadow variant failure, got rc={bad_mesh_res.returncode}:\n{bad_mesh_diag}")
+
+    # 3. --depfile includes conditional #include from non-default [shader_define] variant branch.
+    alt_inc_dir = work / "var_inc"
+    alt_inc_dir.mkdir(parents=True, exist_ok=True)
+    alt_only = alt_inc_dir / "alt_only.adhd"
+    alt_only.write_text("u32 AltOnlyHelper(in u32 x){ return x + 9u; }\n", encoding="utf-8")
+    cond_var_src = alt_inc_dir / "cond_var_shader.adhd"
+    cond_var_src.write_text(
+        '#if ALT_INC\n'
+        '#include "alt_only.adhd"\n'
+        '#endif\n'
+        '[gpu_kernel(32), shader_define("ALT_INC", "0", "1")]\n'
+        'void CondDepKernel(mut GpuSpan<u32> outWords){\n'
+        '#if ALT_INC\n'
+        '    outWords[GpuIndex()] = AltOnlyHelper(GpuIndex());\n'
+        '#else\n'
+        '    outWords[GpuIndex()] = GpuIndex();\n'
+        '#endif\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    cond_var_out = work / "cond_var_out"
+    cond_var_out.mkdir(parents=True, exist_ok=True)
+    cond_depfile = work / "cond_var_shader.d"
+    cond_var_res = run_adhd_compiler(
+        compiler,
+        [
+            '--input', str(cond_var_src),
+            '--output', str(cond_var_out),
+            '--depfile', str(cond_depfile),
+            '--no-emit-slang',
+            '-I', str(alt_inc_dir),
+        ],
+        cwd=work,
+    )
+    if cond_var_res.returncode != 0:
+        raise AssertionError(f"Expected conditional variant depfile compile to succeed:\n{cond_var_res.stdout}\n{cond_var_res.stderr}")
+    depfile_text = cond_depfile.read_text(encoding="utf-8")
+    if "alt_only.adhd" not in depfile_text:
+        raise AssertionError(f"Expected alt_only.adhd in depfile:\n{depfile_text}")
+
+    # 4. Standalone GPU helper auto-partitions cleanly and is excluded from --emit-shader-list.
+    helper_dir = work / "helper_discover"
+    helper_dir.mkdir(parents=True, exist_ok=True)
+    gpu_helper = helper_dir / "gpu_helper.adhd"
+    gpu_helper.write_text("f32 ReadHelperBuf(in GpuBuffer<f32> b, in u32 idx){ return b[idx]; }\n", encoding="utf-8")
+    real_shader = helper_dir / "real_shader.adhd"
+    real_shader.write_text(
+        '#include "gpu_helper.adhd"\n'
+        '[gpu_kernel(32)]\n'
+        'void DiscoverKernel(in GpuBuffer<f32> b, mut GpuSpan<f32> outB){ outB[GpuIndex()] = ReadHelperBuf(b, GpuIndex()); }\n',
+        encoding="utf-8",
+    )
+    helper_out = work / "helper_out"
+    helper_out.mkdir(parents=True, exist_ok=True)
+    helper_res = run_adhd_compiler(
+        compiler,
+        ['--input', str(gpu_helper), '--input', str(real_shader), '--output', str(helper_out), '--no-emit-slang', '-I', str(helper_dir)],
+        cwd=work,
+    )
+    if helper_res.returncode != 0:
+        raise AssertionError(f"Standalone GPU helper batch failed:\n{helper_res.stdout}\n{helper_res.stderr}")
+
+    shader_list_out = work / "discovered_shaders.list"
+    emit_list_res = run_adhd_compiler(
+        compiler,
+        ['--input', str(gpu_helper), '--input', str(real_shader), '--emit-shader-list', str(shader_list_out), '-I', str(helper_dir)],
+        cwd=work,
+    )
+    if emit_list_res.returncode != 0:
+        raise AssertionError(f"--emit-shader-list failed:\n{emit_list_res.stdout}\n{emit_list_res.stderr}")
+    shader_list_lines = [line.strip() for line in shader_list_out.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if not any(line.endswith("real_shader.adhd") for line in shader_list_lines) or any(line.endswith("gpu_helper.adhd") for line in shader_list_lines):
+        raise AssertionError(f"Unexpected shader list contents: {shader_list_lines}")
+
+    print("PASS: colocation and boundary CLI tests")
+
+
 def run_const_fields_and_auto_attributes_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     work = root / "const_auto_attrs"
@@ -6289,9 +6695,11 @@ def run_const_fields_and_auto_attributes_cli_tests(compiler: pathlib.Path, root:
         "void ReadAutoPodCs(in RoParams p, mut GpuSpan<f32x4> outColors){\r\n"
         "    outColors[0u] = p.items[0u].color;\r\n"
         "}\r\n"
-        "[shader(\"fragment\")]\r\n"
-        "f32x4 AutoTarget0Frag(){\r\n"
-        "    return f32x4(0.25f, 0.5f, 0.75f, 1.0f);\r\n"
+        "[gpu_pipeline]\r\n"
+        "class AutoTarget0Pipe{\r\n"
+        "    public f32x4 fragment(){\r\n"
+        "        return f32x4(0.25f, 0.5f, 0.75f, 1.0f);\r\n"
+        "    }\r\n"
         "}\r\n",
         encoding="utf-8",
     )
@@ -6304,9 +6712,9 @@ def run_const_fields_and_auto_attributes_cli_tests(compiler: pathlib.Path, root:
     if "struct AutoPod{" not in slangi_text or ("__AdhdGpuBufferRO<NWB::Impl::AutoAttrs::AutoPod> items;" not in slangi_text and "__AdhdGpuBufferRO<AutoPod> items;" not in slangi_text):
         raise AssertionError(f"Expected auto AutoPod Slang struct and const GpuBuffer RO type in:\n{slangi_text}")
     if "SV_Target0" not in slangi_text:
-        raise AssertionError(f"Expected automatic SV_Target0 on standalone f32x4 fragment in:\n{slangi_text}")
+        raise AssertionError(f"Expected automatic SV_Target0 on pipeline f32x4 fragment in:\n{slangi_text}")
 
-    for stage, entry in (("compute", "ReadAutoPodCs"), ("fragment", "AutoTarget0Frag")):
+    for stage, entry in (("compute", "ReadAutoPodCs"), ("fragment", "AutoTarget0Pipe_fragment")):
         spv_out = shaders_out / f"{entry}.spv"
         spvasm_out = shaders_out / f"{entry}.spvasm"
         for target, out_file in (("spirv", spv_out), ("spirv-asm", spvasm_out)):
@@ -6316,12 +6724,12 @@ def run_const_fields_and_auto_attributes_cli_tests(compiler: pathlib.Path, root:
     prohibited_cases = (
         ("ro_attr", "class S{ [readonly] public GpuBuffer<u32> ro; }\r\n", "'[readonly]' attribute is prohibited in adhd"),
         ("slang_struct_attr", "[cpp_header(\"auto_pod.h\"), cpp_name(\"::AutoPod\"), slang_struct]\r\nextern class Bad{ f32x4 x; };\r\n", "'[slang_struct]' attribute is prohibited in adhd"),
-        ("domain_attr", "class PC{ [semantic(\"SV_TessFactor\")] public Array<f32, 3u> e; [semantic(\"SV_InsideTessFactor\")] public f32 i = 1.0f; }\r\nclass V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\n[shader(\"domain\"), domain(\"tri\")] V F(in PC pc, [semantic(\"SV_DomainLocation\")] in f32x3u b, in OutputPatch<V, 3u> p){ return p[0u]; }\r\n", "'[domain(...)]' attribute is prohibited in adhd"),
-        ("geom_prim_attr", "class V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\n[shader(\"geometry\"), maxvertexcount(3u)] void G([triangle] in Array<V, 3u> v, mut TriangleStream<V> s){}\r\n", "are prohibited in adhd"),
-        ("mesh_topo_attr", "class V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\n[shader(\"mesh\"), outputtopology(\"triangle\"), numthreads(1, 1, 1)] void M(out OutputVertices<V, 3u> v, out OutputIndices<u32x3u, 1u> t){ SetMeshOutputCounts(3u, 1u); }\r\n", "'[outputtopology(...)]' attribute is prohibited on 'mesh' stage in adhd"),
+        ("domain_attr", "class PC{ [semantic(\"SV_TessFactor\")] public Array<f32, 3u> e; [semantic(\"SV_InsideTessFactor\")] public f32 i = 1.0f; }\r\nclass V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\n[gpu_pipeline]\r\nclass BadDomPipe{ public V vertex(){ V v; return v; } [domain(\"tri\")] public V domain(in PC pc, [semantic(\"SV_DomainLocation\")] in f32x3u b, in OutputPatch<V, 3u> p){ return p[0u]; } }\r\n", "'[domain(...)]' attribute is prohibited in adhd"),
+        ("geom_prim_attr", "class V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\n[gpu_pipeline]\r\nclass BadGeomPipe{ public V vertex(){ V v; return v; } [maxvertexcount(3u)] public void geometry([triangle] in Array<V, 3u> v, mut TriangleStream<V> s){} }\r\n", "are prohibited in adhd"),
+        ("mesh_topo_attr", "class V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\n[gpu_pipeline]\r\nclass BadMeshPipe{ [outputtopology(\"triangle\"), numthreads(1, 1, 1)] public void mesh(out OutputVertices<V, 3u> v, out OutputIndices<u32x3u, 1u> t){ SetMeshOutputCounts(3u, 1u); } }\r\n", "'[outputtopology(...)]' attribute is prohibited on 'mesh' stage in adhd"),
         ("rt_payload_attr", "[gpu_pipeline, ray_tracing(max_payload_size = 16u)] class RtBad{ public void raygeneration(){} }\r\n", "'ray_tracing(max_payload_size = ...)' is prohibited in adhd"),
         ("rt_proc_attr", "[gpu_pipeline, ray_hit_group(name = \"hg\", intersection = true, procedural = true)] class RtBad{ public void raygeneration(){} public void intersection(){} }\r\n", "'ray_hit_group(procedural = ...)' is prohibited in adhd"),
-        ("frag_target0_attr", "[shader(\"fragment\"), return_semantic(\"SV_Target0\")] f32x4 F(){ return f32x4(1.0f); }\r\n", "'[return_semantic(\"SV_Target0\")]' is prohibited"),
+        ("frag_target0_attr", "[gpu_pipeline]\r\nclass BadFragPipe{ [return_semantic(\"SV_Target0\")] public f32x4 fragment(){ return f32x4(1.0f); } }\r\n", "'[return_semantic(\"SV_Target0\")]' is prohibited"),
         ("natural_vert_fmt", "class BadV{ [semantic(\"POSITION\"), vertex_format(\"RGBA32_FLOAT\")] public f32x4u pos; }\r\n", "'[vertex_format(...)]' is prohibited when it matches the field's natural format"),
     )
     for case_name, src_text, expected_err in prohibited_cases:
@@ -6335,6 +6743,1377 @@ def run_const_fields_and_auto_attributes_cli_tests(compiler: pathlib.Path, root:
             raise AssertionError(f"Expected failure {expected_err!r} for {case_name}, got rc={neg_res.returncode}:\n{combined}")
 
     print("PASS: const fields and auto-decidable attributes CLI tests")
+
+
+def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+
+    work = root / "group2_unification_e2e"
+    src_root = work / "src"
+    g2_dir = src_root / "impl" / "g2"
+    out_dir = work / "out"
+    shaders_out = out_dir / "impl" / "g2"
+    g2_dir.mkdir(parents=True)
+    shaders_out.mkdir(parents=True)
+
+    (out_dir / "mock_g2_rhi.h").write_text(
+        "#pragma once\n"
+        "#include <core/task/gpu/types.h>\n"
+        "#include <global/expected.h>\n"
+        "#include <global/gpu_span.h>\n"
+        "#include <global/name.h>\n"
+        "#include <string>\n"
+        "#include <vector>\n\n"
+        + make_mock_wb_handles_cpp("MockG2", include_bool=True)
+        + "struct MockG2Cmd final{\n"
+        "    ::u32 dispatchCount = 0u;\n"
+        "    ::u32 indirectResourceCalls = 0u;\n"
+        "    ::u32 indirectDispatches = 0u;\n"
+        "    ::u32 uploadSpanCount = 0u;\n"
+        "    std::vector<::b8> uploadInitialHistory;\n"
+        "    ::u32 committedCount = 0u;\n"
+        "    std::vector<::GpuResourceBinding> lastResources;\n"
+        "    void bindKernel(const ::Name, ::AStringView, const ::u32){}\n"
+        "    ::b8 lastBindSucceeded()const{ return true; }\n"
+        "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
+        "    template<::usize N>\n"
+        "    void declareKernelResources(const ::GpuResourceBindings<N>& b){ lastResources.assign(b.begin(), b.end()); }\n"
+        "    template<::usize N, typename I>\n"
+        "    I declareKernelResourcesWithIndirect(const ::GpuResourceBindings<N>& b, const I& ib){\n"
+        "        lastResources.assign(b.begin(), b.end());\n"
+        "        ++indirectResourceCalls;\n"
+        "        return ib;\n"
+        "    }\n"
+        "    template<typename P>\n"
+        "    void setPushConstants(const P&){}\n"
+        "    template<typename P>\n"
+        "    ::u32 uploadKernelParams(const P&){ return 400u; }\n"
+        "    void dispatch(::u32, ::u32, ::u32){ ++dispatchCount; }\n"
+        "    void dispatchIndirect(const ::GpuRawBuffer&, ::u32){ ++indirectDispatches; }\n"
+        "    template<typename T>\n"
+        "    ::GpuSpan<T> uploadReadOnlySpan(const ::Span<const T> s){\n"
+        "        ++uploadSpanCount;\n"
+        "        return ::GpuSpan<T>(201u, static_cast<::u32>(s.size()), 0u);\n"
+        "    }\n"
+        "    template<typename T>\n"
+        "    MockG2WbHandle<T> stageWriteBackSpan(const ::Span<T> s, const ::b8 uploadInitial){\n"
+        "        uploadInitialHistory.push_back(uploadInitial);\n"
+        "        MockG2WbHandle<T> h;\n"
+        "        h.span = ::GpuSpan<T>(301u, static_cast<::u32>(s.size()), 0u);\n"
+        "        h.valid = !s.empty();\n"
+        "        h.uploadInitial = uploadInitial;\n"
+        "        return h;\n"
+        "    }\n"
+        "    template<typename T>\n"
+        "    void commitWriteBackSpan(const MockG2WbHandle<T>& h){ if(h.valid) ++committedCount; }\n"
+        "    MockG2WbHandle<::f32> stageWriteBackSimdFloat4(const ::SIMDVectorSingle&, const ::b8 uploadInitial){\n"
+        "        uploadInitialHistory.push_back(uploadInitial);\n"
+        "        MockG2WbHandle<::f32> h;\n"
+        "        h.span = ::GpuSpan<::f32>(360u, 4u, 0u);\n"
+        "        h.valid = true;\n"
+        "        h.uploadInitial = uploadInitial;\n"
+        "        return h;\n"
+        "    }\n"
+        "    MockG2WbHandle<::f64> stageWriteBackSimdDouble4(const ::SIMDVectorDouble&, const ::b8 uploadInitial){\n"
+        "        uploadInitialHistory.push_back(uploadInitial);\n"
+        "        MockG2WbHandle<::f64> h;\n"
+        "        h.span = ::GpuSpan<::f64>(361u, 4u, 0u);\n"
+        "        h.valid = true;\n"
+        "        h.uploadInitial = uploadInitial;\n"
+        "        return h;\n"
+        "    }\n"
+        "    ::b8 hasPendingWriteBackSimdFloat4(const ::SIMDVectorSingle&)const noexcept{ return false; }\n"
+        "    ::b8 hasPendingWriteBackSimdDouble4(const ::SIMDVectorDouble&)const noexcept{ return false; }\n"
+        "    MockG2BoolWbHandle stageWriteBackBool(const ::Span<::b8> s, const ::b8 uploadInitial){\n"
+        "        uploadInitialHistory.push_back(uploadInitial);\n"
+        "        MockG2BoolWbHandle h;\n"
+        "        h.span = ::GpuSpan<::u32>(350u, static_cast<::u32>(s.size()), 0u);\n"
+        "        h.valid = !s.empty();\n"
+        "        h.uploadInitial = uploadInitial;\n"
+        "        return h;\n"
+        "    }\n"
+        "    void commitWriteBackBool(const MockG2BoolWbHandle& h){ if(h.valid) ++committedCount; }\n"
+        + make_mock_resident_methods_cpp()
+        + "};\n\n"
+        "struct MockG2GraphPass final{\n"
+        "    MockG2Cmd cmd;\n"
+        "    ::b8 upstreamDeps = false;\n"
+        "    mutable ::u32 hasUpstreamCalls = 0u;\n"
+        "    ::u32 depCount = 0u;\n"
+        "    ::u32 cpuBarriers = 0u;\n"
+        "    ::u32 submits = 0u;\n"
+        "    ::u32 indirectSubmits = 0u;\n"
+        "    void addTaskDependency(const ::NWB::Core::GpuTaskId& dep){ if(dep.valid()) ++depCount; }\n"
+        "    template<::usize N>\n"
+        "    ::b8 hasUpstreamGraphDependencies(const ::GpuResourceBindings<N>&)const{\n"
+        "        ++hasUpstreamCalls;\n"
+        "        return upstreamDeps;\n"
+        "    }\n"
+        "    ::Expected<::NWB::Core::GpuTaskId> submitCpuCompletedBarrier(){ ++cpuBarriers; return ::NWB::Core::GpuTaskId{ 1ull, cpuBarriers }; }\n"
+        "    template<::usize N, typename FnT>\n"
+        "    ::Expected<::NWB::Core::GpuTaskId> submit(const ::GpuResourceBindings<N>&, const ::StringView var, FnT&& fn){\n"
+        "        ++submits;\n"
+        "        fn(cmd, var);\n"
+        "        return ::NWB::Core::GpuTaskId{ 1ull, submits };\n"
+        "    }\n"
+        "    template<::usize N, typename IndT, typename FnT>\n"
+        "    ::Expected<::NWB::Core::GpuTaskId> submitWithIndirect(const ::GpuResourceBindings<N>&, const IndT& ib, const ::StringView var, FnT&& fn){\n"
+        "        ++indirectSubmits;\n"
+        "        fn(cmd, var, ib);\n"
+        "        return ::NWB::Core::GpuTaskId{ 1ull, indirectSubmits };\n"
+        "    }\n"
+        "    template<typename T>\n"
+        "    ::GpuSpan<T> uploadReadOnlySpan(const ::Span<const T> s){ return cmd.uploadReadOnlySpan<T>(s); }\n"
+        "    template<typename T>\n"
+        "    MockG2WbHandle<T> stageWriteBackSpan(const ::Span<T> s, const ::b8 u){ return cmd.stageWriteBackSpan<T>(s, u); }\n"
+        "    template<typename T>\n"
+        "    void commitWriteBackSpan(const MockG2WbHandle<T>& h){ cmd.commitWriteBackSpan<T>(h); }\n"
+        "    MockG2WbHandle<::f32> stageWriteBackSimdFloat4(const ::SIMDVectorSingle& v, const ::b8 u){ return cmd.stageWriteBackSimdFloat4(v, u); }\n"
+        "    MockG2WbHandle<::f64> stageWriteBackSimdDouble4(const ::SIMDVectorDouble& v, const ::b8 u){ return cmd.stageWriteBackSimdDouble4(v, u); }\n"
+        "    ::b8 hasPendingWriteBackSimdFloat4(const ::SIMDVectorSingle& v)const noexcept{ return cmd.hasPendingWriteBackSimdFloat4(v); }\n"
+        "    ::b8 hasPendingWriteBackSimdDouble4(const ::SIMDVectorDouble& v)const noexcept{ return cmd.hasPendingWriteBackSimdDouble4(v); }\n"
+        "    MockG2BoolWbHandle stageWriteBackBool(const ::Span<::b8> s, const ::b8 u){ return cmd.stageWriteBackBool(s, u); }\n"
+        "    void commitWriteBackBool(const MockG2BoolWbHandle& h){ cmd.commitWriteBackBool(h); }\n"
+        + make_mock_resident_methods_cpp("cmd.")
+        + "};\n",
+        encoding="utf-8",
+    )
+
+    mock_adhd = g2_dir / "mock_g2.adhd"
+    mock_adhd.write_text(
+        make_mock_wb_handles_adhd("mock_g2_rhi.h", "MockG2", include_bool=True)
+        + "[cpp_header(\"mock_g2_rhi.h\"), cpp_name(\"::MockG2Cmd\")]\r\n"
+        "extern class MockG2Cmd{\r\n"
+        "    void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize);\r\n"
+        "    void declareKernelResources<B>(in B b);\r\n"
+        "    I declareKernelResourcesWithIndirect<B, I>(in B b, in I ib);\r\n"
+        "    void setPushConstants<P>(in P p);\r\n"
+        "    void dispatch(in u32 x, in u32 y, in u32 z);\r\n"
+        "    void dispatchIndirect(in GpuRawBuffer b, in u32 off);\r\n"
+        "    GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> s);\r\n"
+        "    MockG2WbHandle<T> stageWriteBackSpan<T>(mut Span<T> d, in b8 uploadInitial);\r\n"
+        "    void commitWriteBackSpan<T>(in MockG2WbHandle<T> h);\r\n"
+        "    MockG2WbHandle<f32> stageWriteBackSimdFloat4(mut VectorSingle v, in b8 uploadInitial);\r\n"
+        "    MockG2WbHandle<f64> stageWriteBackSimdDouble4(mut VectorDouble v, in b8 uploadInitial);\r\n"
+        "    b8 hasPendingWriteBackSimdFloat4(in VectorSingle v)const;\r\n"
+        "    b8 hasPendingWriteBackSimdDouble4(in VectorDouble v)const;\r\n"
+        "    MockG2BoolWbHandle stageWriteBackBool(mut Span<b8> d, in b8 uploadInitial);\r\n"
+        "    void commitWriteBackBool(in MockG2BoolWbHandle h);\r\n"
+        + make_mock_resident_adhd()
+        + "}\r\n"
+        "[cpp_header(\"mock_g2_rhi.h\"), cpp_name(\"::MockG2GraphPass\")]\r\n"
+        "extern class MockG2GraphPass{\r\n"
+        "    void addTaskDependency(in GpuTaskId dep);\r\n"
+        "    b8 hasUpstreamGraphDependencies<const usize N>(in GpuResourceBindings<N> b)const;\r\n"
+        "    Expected<GpuTaskId> submitCpuCompletedBarrier();\r\n"
+        "    Expected<GpuTaskId> submit<const usize N, FnT>(in GpuResourceBindings<N> b, in StringView v, in FnT f);\r\n"
+        "    Expected<GpuTaskId> submitWithIndirect<const usize N, IndT, FnT>(in GpuResourceBindings<N> b, in IndT ib, in StringView v, in FnT f);\r\n"
+        "    GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> s);\r\n"
+        "    MockG2WbHandle<T> stageWriteBackSpan<T>(mut Span<T> d, in b8 uploadInitial);\r\n"
+        "    void commitWriteBackSpan<T>(in MockG2WbHandle<T> h);\r\n"
+        "    MockG2WbHandle<f32> stageWriteBackSimdFloat4(mut VectorSingle v, in b8 uploadInitial);\r\n"
+        "    MockG2WbHandle<f64> stageWriteBackSimdDouble4(mut VectorDouble v, in b8 uploadInitial);\r\n"
+        "    b8 hasPendingWriteBackSimdFloat4(in VectorSingle v)const;\r\n"
+        "    b8 hasPendingWriteBackSimdDouble4(in VectorDouble v)const;\r\n"
+        "    MockG2BoolWbHandle stageWriteBackBool(mut Span<b8> d, in b8 uploadInitial);\r\n"
+        "    void commitWriteBackBool(in MockG2BoolWbHandle h);\r\n"
+        + make_mock_resident_adhd()
+        + "}\r\n",
+        encoding="utf-8",
+    )
+
+    g2_adhd = g2_dir / "group2_fx.adhd"
+    g2_adhd.write_text(
+        "#include \"impl/g2/mock_g2.adhd\"\r\n\r\n"
+        "class GpuOwnedDualRawBuffer{\r\n"
+        "    private GpuRawBuffer m_ro;\r\n"
+        "    public void setSlot(in u32 slot){ this.m_ro = GpuRawBuffer(slot); }\r\n"
+        "    public GpuRawBuffer acquireGpuRead(mut MockG2Cmd c)const{ return this.m_ro; }\r\n"
+        "    public GpuRawBuffer prepareGraphRead(mut MockG2GraphPass p)const{ return this.m_ro; }\r\n"
+        "}\r\n\r\n"
+        "class G2RedStruct{\r\n"
+        "    public u32 total = 0u;\r\n"
+        "    public f32 weight = 1.0f;\r\n"
+        "}\r\n\r\n"
+        "[gpu_kernel(4)]\r\n"
+        "void G2Stage5Kernel(in Ptr<u32> roPtr, in GpuSpan<u32> inVals, mut GpuSpan<u32> mutVals, out GpuSpan<u32> outVals){\r\n"
+        "    const u32 idx = GpuIndex();\r\n"
+        "    const u32 v = roPtr[idx] + inVals[idx];\r\n"
+        "    mutVals[idx] = mutVals[idx] + v;\r\n"
+        "    outVals[idx] = v * 2u;\r\n"
+        "}\r\n\r\n"
+        "class G2Runner{\r\n"
+        "    public void addToAcc(in u32 v, mut f32 acc){ acc += cast<f32>(v); }\r\n\r\n"
+        "    public void runRangeIndirectAndReductions(\r\n"
+        "        mut MockG2Cmd cmd,\r\n"
+        "        mut MockG2GraphPass pass,\r\n"
+        "        in Vector<u32> inVec,\r\n"
+        "        mut Vector<u32> uncondVec,\r\n"
+        "        mut Vector<u32> condVec,\r\n"
+        "        mut Vector<u32> rangeMutVec,\r\n"
+        "        in GpuOwnedDualRawBuffer indDualRaw,\r\n"
+        "        mut u32 prodOut,\r\n"
+        "        mut f64 sumF64,\r\n"
+        "        mut f16 sumF16,\r\n"
+        "        mut VectorSingle sumVecF,\r\n"
+        "        mut VectorDouble sumVecD,\r\n"
+        "        mut G2RedStruct redStruct,\r\n"
+        "        mut b8 anyBig,\r\n"
+        "        mut b8 allNonZero,\r\n"
+        "        mut f32 methAcc,\r\n"
+        "        in u64 thr\r\n"
+        "    ){\r\n"
+        "        // Range gpu_for on host Vector\r\n"
+        "        [numthreads(4, 1, 1), cpu_threshold(thr)]\r\n"
+        "        gpu_for(cmd, mut auto elem : rangeMutVec){\r\n"
+        "            elem = elem + 10u;\r\n"
+        "        }\r\n\r\n"
+        "        // Write-only inference + expanded reductions + this.addToAcc via cpu_threshold on MockG2GraphPass\r\n"
+        "        [numthreads(4, 1, 1), cpu_threshold(thr)]\r\n"
+        "        gpu_for stepThr(pass, u32 i = 0u; i < 4u; ++i){\r\n"
+        "            const u32 v = inVec[i];\r\n"
+        "            uncondVec[i] = v * 3u;\r\n"
+        "            if(i >= 1u){ condVec[i] = v + 1u; }\r\n"
+        "            prodOut *= (v + 1u);\r\n"
+        "            sumF64 += cast<f64>(v);\r\n"
+        "            sumF16 += cast<f16>(1.0f);\r\n"
+        "            sumVecF += VectorSingle(cast<f32>(v), 1.0f, 0.5f, 0.25f);\r\n"
+        "            sumVecD += VectorDouble(cast<f64>(v), 2.0, 0.5, 0.25);\r\n"
+        "            redStruct.total += v;\r\n"
+        "            redStruct.weight *= 2.0f;\r\n"
+        "            anyBig = anyBig || (v >= 3u);\r\n"
+        "            allNonZero = allNonZero && (v > 0u);\r\n"
+        "            this.addToAcc(v, methAcc);\r\n"
+        "        }\r\n\r\n"
+        "        // Indirect gpu_for with GpuOwnedDualRawBuffer adaptation\r\n"
+        "        gpu_for(pass, indirect(indDualRaw, 0u), u32 i) : stepThr {\r\n"
+        "            condVec[i] = condVec[i] + 5u;\r\n"
+        "        }\r\n"
+        "    }\r\n\r\n"
+        "    public b8 runStage5GraphDispatch(\r\n"
+        "        mut MockG2GraphPass pass,\r\n"
+        "        in Ptr<u32> roPtr,\r\n"
+        "        in Vector<u32> hostIn,\r\n"
+        "        mut Vector<u32> hostMut,\r\n"
+        "        mut Vector<u32> hostOut\r\n"
+        "    ){\r\n"
+        "        const Expected<GpuTaskId> tid = GpuGraphDispatch(pass, G2Stage5Kernel, 4u, roPtr, hostIn, hostMut, hostOut);\r\n"
+        "        return tid.has_value() && tid.value().valid();\r\n"
+        "    }\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    comp_res = run_adhd_compiler(
+        compiler,
+        [
+            '--input', str(mock_adhd),
+            '--input', str(g2_adhd),
+            '--output', str(shaders_out),
+            '--namespace', 'NWB::Impl::G2E2E',
+            '-I', str(src_root),
+            '--cpp-include-dir', str(out_dir),
+            '--cpp-include-dir', str(REPO_ROOT),
+        ],
+        cwd=work,
+    )
+    if comp_res.returncode != 0:
+        raise AssertionError(f"group2_fx compile failed:\n{comp_res.stdout}\n{comp_res.stderr}")
+
+    slangi = shaders_out / "group2_fx.adhd.slangi"
+    slang_text = slangi.read_text(encoding="utf-8", errors="replace")
+    entries = re.findall(r"\[shader\(\"compute\"\)\]\s*(?:\[[^\]]+\]\s*)*void\s+([A-Za-z0-9_]+)\s*\(", slang_text)
+    if len(entries) != 4:
+        raise AssertionError(f"Expected 4 compute entry points in group2_fx, got {entries!r}")
+
+    slangc_caps = [
+        "-capability", "SPV_KHR_non_semantic_info",
+        "-capability", "SPV_GOOGLE_user_type",
+        "-capability", "spvGroupNonUniform",
+        "-capability", "spvGroupNonUniformBallot",
+        "-capability", "spvGroupNonUniformVote",
+        "-capability", "spvGroupNonUniformArithmetic",
+        "-capability", "spvGroupNonUniformQuad",
+        "-capability", "spvAtomicFloat32AddEXT",
+        "-capability", "spvAtomicFloat32MinMaxEXT",
+        "-capability", "spvInt64Atomics",
+        "-capability", "spvShaderNonUniform",
+    ]
+    for entry in entries:
+        spv_out = shaders_out / f"{entry}.spv"
+        compile_slang_spirv(
+            compiler,
+            slangi,
+            'compute',
+            entry,
+            out_path=spv_out,
+            emit_directly=True,
+            profile='spirv_1_5',
+            extra_args=[*slangc_caps],
+            cwd=shaders_out,
+            label=entry,
+        )
+
+    clang_exe = resolve_cxx_compiler()
+    if clang_exe is not None:
+        driver_cpp = out_dir / "g2_driver.cpp"
+        driver_exe = out_dir / "g2_driver"
+        driver_cpp.write_text(
+            '#include "impl/g2/group2_fx.adhd.h"\n'
+            '#include "mock_g2_rhi.h"\n'
+            "#include <cassert>\n"
+            "#include <cmath>\n"
+            "#include <new>\n"
+            "#include <vector>\n\n"
+            "struct TestArenaG2 final{\n"
+            "    void* allocate(usize alignment, usize bytes){ return ::operator new(bytes, std::align_val_t(alignment)); }\n"
+            "    void deallocate(void* ptr, usize alignment, usize){ ::operator delete(ptr, std::align_val_t(alignment)); }\n"
+            "};\n\n"
+            "int main(){\n"
+            "    using namespace NWB::Impl::G2E2E;\n"
+            "    TestArenaG2 arena;\n"
+            "    G2Runner runner;\n"
+            "    MockG2Cmd cmd;\n"
+            "    MockG2GraphPass pass;\n"
+            "    GpuOwnedDualRawBuffer indDual;\n"
+            "    indDual.setSlot(99u);\n\n"
+            "    ::Vector<::u32, TestArenaG2> inVec(arena);\n"
+            "    inVec.push_back(1u); inVec.push_back(2u); inVec.push_back(3u); inVec.push_back(4u);\n"
+            "    ::Vector<::u32, TestArenaG2> uncondVec(4u, 0u, arena);\n"
+            "    ::Vector<::u32, TestArenaG2> condVec(4u, 0u, arena);\n"
+            "    ::Vector<::u32, TestArenaG2> rangeVec(4u, 5u, arena);\n"
+            "    ::u32 prodOut = 1u;\n"
+            "    ::f64 sumF64 = 0.0;\n"
+            "    ::Float16 sumF16 = ::Float16(0.0f);\n"
+            "    ::SIMDVectorSingle sumVecF = ::VectorZero();\n"
+            "    ::SIMDVectorDouble sumVecD = ::VectorDoubleZero();\n"
+            "    G2RedStruct redStruct;\n"
+            "    ::b8 anyBig = false;\n"
+            "    ::b8 allNonZero = true;\n"
+            "    ::f32 methAcc = 0.0f;\n\n"
+            "    // 1. High threshold with upstreamDeps == false -> runs CPU fallback + submitCpuCompletedBarrier(); indirect gpu_for depends on stepThr\n"
+            "    runner.runRangeIndirectAndReductions(\n"
+            "        cmd, pass, inVec, uncondVec, condVec, rangeVec, indDual,\n"
+            "        prodOut, sumF64, sumF16, sumVecF, sumVecD, redStruct, anyBig, allNonZero, methAcc, 1024ull\n"
+            "    );\n"
+            "    assert(cmd.dispatchCount == 0u);\n"
+            "    assert(pass.hasUpstreamCalls == 1u);\n"
+            "    assert(pass.cpuBarriers == 1u);\n"
+            "    assert(pass.depCount == 1u);\n"
+            "    assert(pass.submits == 0u);\n"
+            "    assert(pass.indirectSubmits == 1u);\n"
+            "    assert(pass.cmd.indirectResourceCalls == 1u);\n"
+            "    assert(pass.cmd.indirectDispatches == 1u);\n"
+            "    for(u32 i = 0u; i < 4u; ++i){\n"
+            "        assert(rangeVec[i] == 15u);\n"
+            "        assert(uncondVec[i] == (i + 1u) * 3u);\n"
+            "    }\n"
+            "    assert(condVec[0] == 0u && condVec[1] == 3u && condVec[2] == 4u && condVec[3] == 5u);\n"
+            "    assert(prodOut == 2u * 3u * 4u * 5u);\n"
+            "    assert(std::fabs(sumF64 - 10.0) < 1e-9);\n"
+            "    assert(std::fabs(static_cast<float>(sumF16) - 4.0f) < 1e-2f);\n"
+            "    assert(std::fabs(::VectorGetX(sumVecF) - 10.0f) < 1e-4f && std::fabs(::VectorGetY(sumVecF) - 4.0f) < 1e-4f);\n"
+            "    assert(std::fabs(::VectorDoubleGetX(sumVecD) - 10.0) < 1e-9 && std::fabs(::VectorDoubleGetY(sumVecD) - 8.0) < 1e-9);\n"
+            "    assert(redStruct.total == 10u && std::fabs(redStruct.weight - 16.0f) < 1e-4f);\n"
+            "    assert(anyBig && allNonZero);\n"
+            "    assert(std::fabs(methAcc - 10.0f) < 1e-4f);\n\n"
+            "    // 2. High threshold with upstreamDeps == true -> forces GPU graph submission instead of CPU barrier!\n"
+            "    pass.upstreamDeps = true;\n"
+            "    pass.cmd.uploadInitialHistory.clear();\n"
+            "    runner.runRangeIndirectAndReductions(\n"
+            "        cmd, pass, inVec, uncondVec, condVec, rangeVec, indDual,\n"
+            "        prodOut, sumF64, sumF16, sumVecF, sumVecD, redStruct, anyBig, allNonZero, methAcc, 1024ull\n"
+            "    );\n"
+            "    assert(pass.hasUpstreamCalls == 2u);\n"
+            "    assert(pass.cpuBarriers == 1u);\n"
+            "    assert(pass.depCount == 2u);\n"
+            "    assert(pass.submits == 1u);\n"
+            "    assert(pass.indirectSubmits == 2u);\n"
+            "    assert(!pass.cmd.uploadInitialHistory.empty() && pass.cmd.uploadInitialHistory[0] == false); // uncondVec write-only inference!\n\n"
+            "    // 3. Stage 5 GpuGraphDispatch with Ptr<u32> DeviceAddress + mut/out host Vector auto-staging\n"
+            "    ::GpuPtr<::u32> roPtr(0x12340000ull);\n"
+            "    ::Vector<::u32, TestArenaG2> mutVec(4u, 7u, arena);\n"
+            "    ::Vector<::u32, TestArenaG2> outVec(4u, 9u, arena);\n"
+            "    pass.cmd.uploadInitialHistory.clear();\n"
+            "    assert(runner.runStage5GraphDispatch(pass, roPtr, inVec, mutVec, outVec));\n"
+            "    assert(pass.submits == 2u);\n"
+            "    assert(pass.cmd.uploadInitialHistory.size() == 2u);\n"
+            "    assert(pass.cmd.uploadInitialHistory[0] == true && pass.cmd.uploadInitialHistory[1] == false);\n"
+            "    assert(pass.cmd.lastResources.size() == 4u);\n"
+            "    assert(pass.cmd.lastResources[0].kind == ::GpuResourceKind::DeviceAddress && pass.cmd.lastResources[0].deviceAddress == 0x12340000ull);\n"
+            "    return 0;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        compile_and_run_cxx([driver_cpp, shaders_out / 'mock_g2.adhd.cpp', shaders_out / 'group2_fx.adhd.cpp'], out_dir, driver_exe, run_cwd=out_dir, label='C++ harness')
+
+    print("PASS: group2 cpu-gpu unification e2e CLI tests")
+
+
+def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+
+    work = root / "group3_e2e"
+    src_root = work / "src"
+    g3_dir = src_root / "impl" / "g3"
+    shared_dir = src_root / "impl" / "g3_shared"
+    out_dir = work / "out"
+    shaders_out = out_dir / "impl" / "g3"
+    shared_out = out_dir / "impl" / "g3_shared"
+    g3_dir.mkdir(parents=True)
+    shared_dir.mkdir(parents=True)
+    shaders_out.mkdir(parents=True)
+    shared_out.mkdir(parents=True)
+
+    (out_dir / "mock_g3_rhi.h").write_text(
+        "#pragma once\n"
+        "#include <global/gpu_span.h>\n"
+        "#include <global/name.h>\n"
+        "#include <vector>\n\n"
+        + make_mock_spec_guard_cpp()
+        + "struct MockG3Cmd final{\n"
+        "    ::b8 nextBindOk = true;\n"
+        "    ::u32 dispatchCount = 0u;\n"
+        "    ::u32 lastGroupX = 0u;\n"
+        "    std::vector<::u32> dispatchedGroupsX;\n"
+        "    ::u32 drawCount = 0u;\n"
+        "    ::u32 rtCount = 0u;\n"
+        "    ::u32 specPushCount = 0u;\n"
+        "    ::u32 specPopCount = 0u;\n"
+        "    std::vector<char> lastVariant;\n"
+        "    void bindKernel(const ::Name, const ::StringView v, const ::u32){ lastVariant.assign(v.begin(), v.end()); }\n"
+        "    void bindGraphicsPipeline(const ::Name, const ::Name, const ::StringView v, const ::u64){\n"
+        "        lastVariant.assign(v.begin(), v.end());\n"
+        "    }\n"
+        "    void bindGraphicsPipeline(const ::Name, const ::Name, const ::Name, const ::Name, const ::Name, const ::StringView v, const ::u64){\n"
+        "        lastVariant.assign(v.begin(), v.end());\n"
+        "    }\n"
+        "    void bindRayTracingPipeline(const ::Name, const ::Name, const ::Name, const ::Name, const ::Name, const ::Name, const ::StringView v, const ::u64){\n"
+        "        lastVariant.assign(v.begin(), v.end());\n"
+        "    }\n"
+        "    template<typename P>\n"
+        "    void bindDeclaredGraphicsPipeline(const ::StringView v){\n"
+        "        if constexpr (P::s_HasHullStage || P::s_HasDomainStage || P::s_HasGeometryStage){\n"
+        "            ::Name hs, ds, gs, fs;\n"
+        "            if constexpr (P::s_HasHullStage) hs = P::s_HullShaderAssetId;\n"
+        "            if constexpr (P::s_HasDomainStage) ds = P::s_DomainShaderAssetId;\n"
+        "            if constexpr (P::s_HasGeometryStage) gs = P::s_GeometryShaderAssetId;\n"
+        "            if constexpr (P::s_HasFragmentStage) fs = P::s_FragmentShaderAssetId;\n"
+        "            bindGraphicsPipeline(P::s_VertexShaderAssetId, hs, ds, gs, fs, v, P::s_StateKey);\n"
+        "        }\n"
+        "        else{\n"
+        "            ::Name fs;\n"
+        "            if constexpr (P::s_HasFragmentStage) fs = P::s_FragmentShaderAssetId;\n"
+        "            bindGraphicsPipeline(P::s_VertexShaderAssetId, fs, v, P::s_StateKey);\n"
+        "        }\n"
+        "    }\n"
+        "    template<typename P>\n"
+        "    void bindDeclaredRayTracingPipeline(const ::StringView v){\n"
+        "        ::Name mi, ch, ah, is, cb;\n"
+        "        if constexpr (P::s_HasMissStage) mi = P::s_MissShaderAssetId;\n"
+        "        if constexpr (P::s_HasClosestHitStage) ch = P::s_ClosesthitShaderAssetId;\n"
+        "        if constexpr (P::s_HasAnyHitStage) ah = P::s_AnyhitShaderAssetId;\n"
+        "        if constexpr (P::s_HasIntersectionStage) is = P::s_IntersectionShaderAssetId;\n"
+        "        if constexpr (P::s_HasCallableStage) cb = P::s_CallableShaderAssetId;\n"
+        "        bindRayTracingPipeline(P::s_RaygenerationShaderAssetId, mi, ch, ah, is, cb, v, P::s_StateKey);\n"
+        "    }\n"
+        "    ::b8 lastBindSucceeded()const{ return nextBindOk; }\n"
+        "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
+        "    template<typename S>\n"
+        "    MockSpecGuard pushSpecializations(const S&){ ++specPushCount; return MockSpecGuard(&specPopCount); }\n"
+        "    template<::usize N>\n"
+        "    void declareKernelResources(const ::GpuResourceBindings<N>&){}\n"
+        "    template<typename P>\n"
+        "    void setPushConstants(const P&){}\n"
+        "    void dispatch(const ::u32 x, const ::u32, const ::u32){ ++dispatchCount; lastGroupX = x; dispatchedGroupsX.push_back(x); }\n"
+        "    void draw(const ::u32, const ::u32, const ::u32, const ::u32){ ++drawCount; }\n"
+        "    void dispatchRays(const ::u32, const ::u32, const ::u32){ ++rtCount; }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+
+    mock_adhd = g3_dir / "mock_g3.adhd"
+    mock_adhd.write_text(
+        "[cpp_header(\"mock_g3_rhi.h\"), cpp_name(\"::MockG3Cmd\")]\r\n"
+        "extern class MockG3Cmd{\r\n"
+        "    b8 nextBindOk;\r\n"
+        "    void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize);\r\n"
+        "    void bindGraphicsPipeline(in Name vs, in Name hs, in Name ds, in Name gs, in Name fs, in StringView v, in u64 sk);\r\n"
+        "    void bindRayTracingPipeline(in Name rg, in Name mi, in Name ch, in Name ah, in Name isect, in Name cb, in StringView v, in u64 sk);\r\n"
+        "    b8 lastBindSucceeded()const;\r\n"
+        "    void declareKernelResources<B>(in B b);\r\n"
+        "    void setPushConstants<P>(in P p);\r\n"
+        "    void dispatch(in u32 x, in u32 y, in u32 z);\r\n"
+        "    void draw(in u32 vc, in u32 ic, in u32 fv, in u32 fi);\r\n"
+        "    void dispatchRays(in u32 w, in u32 h, in u32 d);\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    shared_adhd = shared_dir / "shared_stage.adhd"
+    shared_adhd.write_text(
+        "class G3VertIn{\r\n"
+        "    [semantic(\"POSITION\")] public f32x3u pos = f32x3u(0.0f);\r\n"
+        "}\r\n"
+        "class G3VertOut{\r\n"
+        "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
+        "}\r\n"
+        "[gpu_pipeline]\r\n"
+        "class G3SharedVertPipe{\r\n"
+        "    public G3VertOut vertex(in G3VertIn vi, in f32 scale){\r\n"
+        "        G3VertOut o;\r\n"
+        "        o.svPos = f32x4(vi.pos.x * scale, vi.pos.y, vi.pos.z, 1.0f);\r\n"
+        "        return o;\r\n"
+        "    }\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    g3_adhd = g3_dir / "group3_e2e.adhd"
+    g3_adhd.write_text(
+        "#include \"impl/g3/mock_g3.adhd\"\r\n"
+        "#include \"impl/g3_shared/shared_stage.adhd\"\r\n\r\n"
+        "[spec_const] const u32 kG3Mul = 2u;\r\n"
+        "[spec_const] const u32 kG3Add = 3u;\r\n\r\n"
+        "class G3MatrixBox{\r\n"
+        "    public f32x4x4 xform = f32x4x4(1.0f);\r\n"
+        "}\r\n\r\n"
+        "[gpu_kernel(16), no_param_spill]\r\n"
+        "void G3SpecCpuMatKernel(mut GpuBuffer<u32> outBuf, in u32 baseVal){\r\n"
+        "    const u32 i = GpuIndex();\r\n"
+        "    if(outBuf.valid())\r\n"
+        "        outBuf[i] = (outBuf[i] + baseVal) * kG3Mul + kG3Add;\r\n"
+        "}\r\n\r\n"
+        "[gpu_kernel(32), no_param_spill]\r\n"
+        "void G3RowMajorMatKernel(mut GpuSpan<f32> outVec, in G3MatrixBox box, in VectorSingle vec){\r\n"
+        "    const u32 i = GpuIndex();\r\n"
+        "    if(i < outVec.size()){\r\n"
+        "        const f32x4 r = f32x4(Mul(MatrixSingle(box.xform), vec));\r\n"
+        "        outVec[i] = r.x * cast<f32>(kG3Mul);\r\n"
+        "    }\r\n"
+        "}\r\n\r\n"
+        "[\r\n"
+        "    gpu_kernel(32),\r\n"
+        "    shader_define(\"AXIS_00\", \"off\", \"on\"),\r\n"
+        "    shader_define(\"AXIS_01\", \"off\", \"on\"),\r\n"
+        "    shader_define(\"AXIS_02\", \"off\", \"on\"),\r\n"
+        "    shader_define(\"AXIS_03\", \"off\", \"on\"),\r\n"
+        "    shader_define(\"AXIS_04\", \"off\", \"on\"),\r\n"
+        "    shader_define(\"AXIS_05\", \"off\", \"on\"),\r\n"
+        "    shader_define(\"AXIS_06\", \"off\", \"on\"),\r\n"
+        "    shader_define(\"AXIS_07\", \"off\", \"on\"),\r\n"
+        "    shader_define(\"AXIS_08\", \"off\", \"on\"),\r\n"
+        "    shader_define(\"AXIS_09\", \"off\", \"on\"),\r\n"
+        "    shader_define(\"AXIS_10\", \"off\", \"on\")\r\n"
+        "]\r\n"
+        "void G3OverflowKernel(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = 1u; }\r\n\r\n"
+        "[gpu_pipeline, no_param_spill]\r\n"
+        "class G3DefaultCompPipe{\r\n"
+        "    public void compute(mut GpuSpan<u32> buf, in u32 val){\r\n"
+        "        const u32 i = GpuIndex();\r\n"
+        "        if(i < buf.size())\r\n"
+        "            buf[i] = buf[i] + val;\r\n"
+        "    }\r\n"
+        "}\r\n\r\n"
+        "[\r\n"
+        "    gpu_pipeline,\r\n"
+        "    use_stage(G3SharedVertPipe, \"vertex\"),\r\n"
+        "    topology(\"TriangleList\"),\r\n"
+        "    rt_formats(\"RGBA8_UNORM\")\r\n"
+        "]\r\n"
+        "class G3BorrowedGfxPipe{\r\n"
+        "    public f32x4 fragment(in G3VertOut vo, in f32 scale){\r\n"
+        "        return f32x4(vo.svPos.x * scale, 0.5f, 0.25f, 1.0f);\r\n"
+        "    }\r\n"
+        "}\r\n\r\n"
+        "class G3MissRecord{\r\n"
+        "    public f32x4 bg = f32x4(0.2f, 0.4f, 0.6f, 1.0f);\r\n"
+        "}\r\n"
+        "class G3HitRecord{\r\n"
+        "    public f32x4 tint = f32x4(1.0f, 0.8f, 0.2f, 1.0f);\r\n"
+        "    public f32 rough = 0.25f;\r\n"
+        "    public u32 matId = 7u;\r\n"
+        "    public u32 flags = 1u;\r\n"
+        "    public f32 opacity = 1.0f;\r\n"
+        "}\r\n"
+        "class G3Payload{\r\n"
+        "    public f32x4 color = f32x4(0.0f);\r\n"
+        "}\r\n"
+        "[\r\n"
+        "    gpu_pipeline,\r\n"
+        "    ray_tracing(max_recursion_depth = 2u),\r\n"
+        "    ray_hit_group(name = \"HgMain\", closest_hit = \"hitMain\"),\r\n"
+        "    ray_hit_group(name = \"HgAlt\", closest_hit = \"hitAlt\")\r\n"
+        "]\r\n"
+        "class G3MultiRtSbtPipe{\r\n"
+        "    public void raygeneration(in GpuAccelStruct tlas, mut GpuRWTexture2D<f32x4> img){\r\n"
+        "        RayDesc ray;\r\n"
+        "        ray.Origin = f32x3u(0.0f);\r\n"
+        "        ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n"
+        "        ray.TMin = 0.001f;\r\n"
+        "        ray.TMax = 100.0f;\r\n"
+        "        G3Payload p;\r\n"
+        "        TraceRay(tlas.get(), RAY_FLAG_NONE, 0xFFu, 0u, 1u, 0u, ray, p);\r\n"
+        "        img[u32x2u(0u, 0u)] = p.color;\r\n"
+        "    }\r\n"
+        "    [ray_stage(\"miss\")]\r\n"
+        "    public void missSky(mut G3Payload p, [shader_record] in G3MissRecord rec){\r\n"
+        "        p.color = rec.bg;\r\n"
+        "    }\r\n"
+        "    [ray_stage(\"miss\")]\r\n"
+        "    public void missBlack(mut G3Payload p){\r\n"
+        "        p.color = f32x4(WorldRayDirection().x, 0.0f, 0.0f, 1.0f);\r\n"
+        "    }\r\n"
+        "    [ray_stage(\"closesthit\")]\r\n"
+        "    public void hitMain(mut G3Payload p, in BuiltInTriangleIntersectionAttributes a, [shader_record] in G3HitRecord rec){\r\n"
+        "        p.color = f32x4(VectorSingle(rec.tint) * (RayTCurrent() + a.barycentrics.x));\r\n"
+        "    }\r\n"
+        "    [ray_stage(\"closesthit\")]\r\n"
+        "    public void hitAlt(mut G3Payload p, in BuiltInTriangleIntersectionAttributes a){\r\n"
+        "        p.color = f32x4(WorldRayOrigin().x, a.barycentrics.y, 0.0f, 1.0f);\r\n"
+        "    }\r\n"
+        "}\r\n\r\n"
+        "class G3HostDriver{\r\n"
+        "    public b8 launchAll(mut MockG3Cmd cmd, in GpuSpan<u32> roSpan, in GpuSpan<f32> roFloat, in GpuAccelStruct tlas, in GpuRWTexture2D<f32x4> rtOut, mut Span<u32> cpuData){\r\n"
+        "        G3SpecCpuMatKernel::SpecConstants specs;\r\n"
+        "        specs.kG3Mul = 5u;\r\n"
+        "        specs.kG3Add = 11u;\r\n"
+        "        GpuRunCpu(G3SpecCpuMatKernel, specs, 4u, cpuData, 2u);\r\n"
+        "        const GpuBuffer<u32> specBuf(14u);\r\n"
+        "        const b8 okSpec = GpuDispatch(cmd, G3SpecCpuMatKernel, specs, 16u, specBuf, 2u);\r\n\r\n"
+        "        G3MatrixBox box;\r\n"
+        "        const b8 ok1 = GpuDispatch(cmd, G3RowMajorMatKernel, 64u, roFloat, box, VectorSingle(1.0f, 2.0f, 3.0f, 1.0f));\r\n"
+        "        const b8 ok2 = GpuDispatch(cmd, G3DefaultCompPipe, 130u, roSpan, 9u);\r\n"
+        "        const b8 ok3 = GpuDispatchVariant(cmd, G3OverflowKernel, G3OverflowKernel::Axis00::On, G3OverflowKernel::Axis01::Off, G3OverflowKernel::Axis02::On, G3OverflowKernel::Axis03::Off, G3OverflowKernel::Axis04::On, G3OverflowKernel::Axis05::Off, G3OverflowKernel::Axis06::On, G3OverflowKernel::Axis07::Off, G3OverflowKernel::Axis08::On, G3OverflowKernel::Axis09::Off, G3OverflowKernel::Axis10::On, 32u, roSpan);\r\n"
+        "        const b8 ok4 = GpuDraw(cmd, G3BorrowedGfxPipe, 3u, 1u, 0u, 0u, 1.5f);\r\n"
+        "        const b8 ok5 = GpuDispatchRays(cmd, G3MultiRtSbtPipe, 2u, 2u, 1u, tlas, rtOut);\r\n"
+        "        const auto vAttrs = GpuBuildVertexAttributes(G3SharedVertPipe, 0u);\r\n"
+        "        const auto fbInfo = GpuBuildFramebufferInfo(G3BorrowedGfxPipe);\r\n"
+        "        return okSpec && ok1 && ok2 && ok3 && ok4 && ok5 && vAttrs.size() == 1u && !fbInfo.colorFormats.empty();\r\n"
+        "    }\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    for inp_path, ns, o_dir in (
+        (mock_adhd, 'NWB::Impl::G3E2E', shaders_out),
+        (shared_adhd, 'NWB::Impl', shared_out),
+        (g3_adhd, 'NWB::Impl::G3E2E', shaders_out),
+    ):
+        comp_res = run_adhd_compiler(
+            compiler,
+            [
+                '--input', str(inp_path),
+                '--output', str(o_dir),
+                '--namespace', ns,
+                '-I', str(src_root),
+                '--cpp-include-dir', str(out_dir),
+                '--cpp-include-dir', str(REPO_ROOT),
+            ],
+            cwd=work,
+        )
+        if comp_res.returncode != 0:
+            raise AssertionError(f"group3 compile failed for {inp_path.name}:\n{comp_res.stdout}\n{comp_res.stderr}")
+
+    shared_slangi = shared_out / "shared_stage.adhd.slangi"
+    slangi = shaders_out / "group3_e2e.adhd.slangi"
+    slangc_caps = [
+        "-capability", "spvRayQueryKHR",
+        "-capability", "SPV_KHR_non_semantic_info",
+        "-capability", "SPV_GOOGLE_user_type",
+        "-capability", "spvDerivativeControl",
+        "-capability", "spvImageQuery",
+        "-capability", "spvImageGatherExtended",
+        "-capability", "spvSparseResidency",
+        "-capability", "spvMinLod",
+        "-capability", "spvFragmentFullyCoveredEXT",
+        "-capability", "spvShaderNonUniform",
+    ]
+    for src_slangi, stage, entry, validate_spv in (
+        (slangi, "compute", "G3SpecCpuMatKernel", True),
+        (slangi, "compute", "G3RowMajorMatKernel", True),
+        (slangi, "compute", "G3OverflowKernel", True),
+        (slangi, "compute", "G3DefaultCompPipe_compute", True),
+        (shared_slangi, "vertex", "G3SharedVertPipe_vertex", True),
+        (slangi, "fragment", "G3BorrowedGfxPipe_fragment", True),
+        (slangi, "raygeneration", "G3MultiRtSbtPipe_raygeneration", True),
+        (slangi, "miss", "G3MultiRtSbtPipe_missSky", True),
+        (slangi, "miss", "G3MultiRtSbtPipe_missBlack", True),
+        (slangi, "closesthit", "G3MultiRtSbtPipe_hitMain", True),
+        (slangi, "closesthit", "G3MultiRtSbtPipe_hitAlt", True),
+    ):
+        compile_slang_spirv(
+            compiler,
+            src_slangi,
+            stage,
+            entry,
+            out_path=shaders_out / f"{entry}.spv",
+            emit_directly=True,
+            profile='spirv_1_5',
+            extra_args=['-warnings-as-errors', 'all', *slangc_caps],
+            cwd=shaders_out,
+            validate=validate_spv,
+            label=entry,
+        )
+
+    clang_exe = resolve_cxx_compiler()
+    if clang_exe is not None:
+        driver_cpp = out_dir / "g3_driver.cpp"
+        driver_exe = out_dir / "g3_driver"
+        driver_cpp.write_text(
+            '#include "impl/g3/group3_e2e.adhd.h"\n'
+            '#include "mock_g3_rhi.h"\n'
+            "#include <cassert>\n"
+            "#include <cstddef>\n\n"
+            "int main(){\n"
+            "    using namespace NWB::Impl::G3E2E;\n"
+            "    MockG3Cmd cmd;\n"
+            "    ::GpuSpan<::u32> roSpan(10u, 256u, 0u);\n"
+            "    ::GpuSpan<::f32> roFloat(11u, 64u, 0u);\n"
+            "    ::GpuAccelStruct tlas(12u);\n"
+            "    ::GpuRWTexture2D<Float4> rtOut(13u);\n"
+            "    ::u32 arr[4] = { 1u, 2u, 3u, 4u };\n"
+            "    ::Span<::u32> cpuData(arr, 4u);\n\n"
+            "    G3HostDriver drv;\n"
+            "    assert(drv.launchAll(cmd, roSpan, roFloat, tlas, rtOut, cpuData));\n"
+            "    // SpecConstants custom launch on CPU & GPU pushSpecializations RAII guard\n"
+            "    assert(arr[0] == 26u && arr[1] == 31u && arr[2] == 36u && arr[3] == 41u);\n"
+            "    assert(cmd.specPushCount == 1u && cmd.specPopCount == 1u);\n"
+            "    // Dispatches: SpecCpuMat(16->1), RowMajorMat(64->2), DefaultCompPipe(130->ceil(130/64)=3), OverflowKernel(32->1)\n"
+            "    assert(cmd.dispatchCount == 4u && cmd.dispatchedGroupsX.size() == 4u);\n"
+            "    assert(cmd.dispatchedGroupsX[0] == 1u && cmd.dispatchedGroupsX[1] == 2u && cmd.dispatchedGroupsX[2] == 3u && cmd.dispatchedGroupsX[3] == 1u);\n"
+            "    assert(cmd.drawCount == 1u);\n"
+            "    assert(cmd.rtCount == 1u);\n\n"
+            "    // >1024 variant overflow GpuVariantString VariantName (case-preserving + constexpr)\n"
+            "    constexpr ::GpuVariantString overVar = G3OverflowKernelGpuKernel::VariantName(\n"
+            "        G3OverflowKernelGpuKernel::Axis00::On,\n"
+            "        G3OverflowKernelGpuKernel::Axis01::Off,\n"
+            "        G3OverflowKernelGpuKernel::Axis02::On,\n"
+            "        G3OverflowKernelGpuKernel::Axis03::Off,\n"
+            "        G3OverflowKernelGpuKernel::Axis04::On,\n"
+            "        G3OverflowKernelGpuKernel::Axis05::Off,\n"
+            "        G3OverflowKernelGpuKernel::Axis06::On,\n"
+            "        G3OverflowKernelGpuKernel::Axis07::Off,\n"
+            "        G3OverflowKernelGpuKernel::Axis08::On,\n"
+            "        G3OverflowKernelGpuKernel::Axis09::Off,\n"
+            "        G3OverflowKernelGpuKernel::Axis10::On\n"
+            "    );\n"
+            "    assert(overVar.view().find(\"AXIS_00=on\") != AStringView::npos);\n"
+            "    assert(overVar.view().find(\"AXIS_10=on\") != AStringView::npos);\n"
+            "    const ::AStringView overSv = overVar;\n"
+            "    assert(overSv == overVar.view());\n\n"
+            "    // Multi-shader RT + [shader_record] metadata\n"
+            "    static_assert(G3MultiRtSbtPipe::s_MissShaderCount == 2u);\n"
+            "    static_assert(G3MultiRtSbtPipe::s_HitGroupCount == 2u);\n"
+            "    static_assert(sizeof(G3MultiRtSbtPipe::MissSkyRecord) == sizeof(::Float4));\n"
+            "    static_assert(sizeof(G3MultiRtSbtPipe::HitMainRecord) == 32u);\n"
+            "    assert(G3MultiRtSbtPipe::s_HitGroups[0].closestHitShaderId != G3MultiRtSbtPipe::s_HitGroups[1].closestHitShaderId);\n\n"
+            "    // [use_stage] shares the borrowed vertex shader asset ID\n"
+            "    static_assert(G3BorrowedGfxPipe::s_VertexShaderAssetId == ::NWB::Impl::G3SharedVertPipe::s_VertexShaderAssetId);\n\n"
+            "    // b8 launch failure propagation when bindGraphicsPipeline fails\n"
+            "    cmd.nextBindOk = false;\n"
+            "    assert(!G3BorrowedGfxPipe::Draw(cmd, 3u, 1u, 0u, 0u, 1.0f));\n"
+            "    assert(cmd.drawCount == 1u);\n"
+            "    return 0;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        compile_and_run_cxx(
+            [driver_cpp, shared_out / 'shared_stage.adhd.cpp', shaders_out / 'mock_g3.adhd.cpp', shaders_out / 'group3_e2e.adhd.cpp'],
+            out_dir,
+            driver_exe,
+            run_cwd=out_dir,
+            label='C++ harness',
+        )
+
+    print("PASS: group3 attributes ergonomics and rt sbt e2e CLI tests")
+
+
+def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    work = root / "group4_e2e"
+    src_root = work / "src"
+    g4_dir = src_root / "impl" / "g4"
+    out_dir = work / "out"
+    shaders_out = out_dir / "impl" / "g4"
+    g4_dir.mkdir(parents=True)
+    shaders_out.mkdir(parents=True)
+
+    (out_dir / "mock_g4_rhi.h").write_text(
+        "#pragma once\n"
+        "#include <global/gpu_span.h>\n"
+        "#include <global/name.h>\n"
+        "#include <vector>\n\n"
+        + make_mock_spec_guard_cpp()
+        + make_mock_wb_handles_cpp("MockG4", include_bool=False)
+        + "struct MockG4Cmd final{\n"
+        "    ::u32 dispatchCount = 0u;\n"
+        "    ::u32 lastGroupX = 0u;\n"
+        "    ::u32 specPushCount = 0u;\n"
+        "    ::u32 specPopCount = 0u;\n"
+        "    ::u32 resourceDeclCount = 0u;\n"
+        "    ::u32 stageWriteBackCount = 0u;\n"
+        "    ::u32 commitWriteBackCount = 0u;\n"
+        "    ::u32 uploadRawCount = 0u;\n"
+        "    ::u32 uploadConstantCount = 0u;\n"
+        "    void bindKernel(const ::Name, const ::StringView, const ::u32){}\n"
+        "    ::b8 lastBindSucceeded()const{ return true; }\n"
+        "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
+        "    template<typename S>\n"
+        "    MockSpecGuard pushSpecializations(const S&){ ++specPushCount; return MockSpecGuard(&specPopCount); }\n"
+        "    template<::usize N>\n"
+        "    void declareKernelResources(const ::GpuResourceBindings<N>&){ ++resourceDeclCount; }\n"
+        "    template<typename P>\n"
+        "    void setPushConstants(const P&){}\n"
+        "    void dispatch(const ::u32 x, const ::u32, const ::u32){ ++dispatchCount; lastGroupX = x; }\n"
+        + make_mock_resident_methods_cpp()
+        + "    template<typename T>\n"
+        "    MockG4WbHandle<T> stageWriteBackSpan(const ::Span<T>& dst, const ::b8 uploadInitial){\n"
+        "        ++stageWriteBackCount;\n"
+        "        MockG4WbHandle<T> h;\n"
+        "        h.span = ::GpuSpan<T>(401u + stageWriteBackCount, static_cast<::u32>(dst.size()), 0u);\n"
+        "        h.valid = !dst.empty();\n"
+        "        h.uploadInitial = uploadInitial;\n"
+        "        return h;\n"
+        "    }\n"
+        "    template<typename T>\n"
+        "    void commitWriteBackSpan(const MockG4WbHandle<T>& h){ if(h.valid) ++commitWriteBackCount; }\n"
+        "    ::GpuRawBuffer uploadReadOnlyRaw(const ::Span<const ::u8>&){\n"
+        "        ++uploadRawCount;\n"
+        "        return ::GpuRawBuffer(501u + uploadRawCount);\n"
+        "    }\n"
+        "    template<typename T>\n"
+        "    ::GpuConstant<T> uploadConstant(const T&){\n"
+        "        ++uploadConstantCount;\n"
+        "        return ::GpuConstant<T>(601u + uploadConstantCount);\n"
+        "    }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+
+    mock_adhd = g4_dir / "mock_g4.adhd"
+    mock_adhd.write_text(
+        make_mock_wb_handles_adhd("mock_g4_rhi.h", "MockG4", include_bool=False)
+        + "[cpp_header(\"mock_g4_rhi.h\"), cpp_name(\"::MockG4Cmd\")]\r\n"
+        "extern class MockG4Cmd{\r\n"
+        "    u32 dispatchCount;\r\n"
+        "    u32 lastGroupX;\r\n"
+        "    void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize);\r\n"
+        "    b8 lastBindSucceeded()const;\r\n"
+        "    void declareKernelResources<B>(in B b);\r\n"
+        "    void setPushConstants<P>(in P p);\r\n"
+        "    void dispatch(in u32 x, in u32 y, in u32 z);\r\n"
+        + make_mock_resident_adhd()
+        + "    MockG4WbHandle<T> stageWriteBackSpan<T>(mut Span<T> s, in b8 upload);\r\n"
+        "    void commitWriteBackSpan<T>(in MockG4WbHandle<T> h);\r\n"
+        "    GpuRawBuffer uploadReadOnlyRaw(in Span<u8> s);\r\n"
+        "    GpuConstant<T> uploadConstant<T>(in T c);\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    g4_adhd = g4_dir / "group4_e2e.adhd"
+    g4_adhd.write_text(
+        "#include \"impl/g4/mock_g4.adhd\"\r\n\r\n"
+        "[spec_const] const u32 kG4Mul = 2u;\r\n\r\n"
+        "interface IG4Op{\r\n"
+        "    f32 apply(in f32 x);\r\n"
+        "    f32 currentScale()const;\r\n"
+        "}\r\n"
+        "class G4OpState : IG4Op{\r\n"
+        "    public f32 scale = 2.0f;\r\n"
+        "    public f32 bias = 1.0f;\r\n"
+        "    public f32 apply(in f32 x)override{\r\n"
+        "        this.scale = this.scale + 1.0f;\r\n"
+        "        return x * this.scale + this.bias;\r\n"
+        "    }\r\n"
+        "    public f32 currentScale()const override{ return this.scale; }\r\n"
+        "}\r\n"
+        "class G4MutArr{\r\n"
+        "    public Array<u32, 4u> slots;\r\n"
+        "    public mut u32 operator[](in u32 i){ return this.slots[i]; }\r\n"
+        "    public in u32 operator[](in u32 i)const{ return this.slots[i]; }\r\n"
+        "}\r\n"
+        "class G4Box<T>{\r\n"
+        "    public GpuBuffer<T> items;\r\n"
+        "}\r\n"
+        "class G4Table{\r\n"
+        "    public GpuBuffer<u32> rwBuf;\r\n"
+        "    public GpuRWRawBuffer rawOut;\r\n"
+        "    public GpuRWTexture2D<f32x4> texOut;\r\n"
+        "    public GpuTexture1D<f32> tex1d;\r\n"
+        "}\r\n"
+        "T G4LoadAtTmpl<T>(in GpuBuffer<T> b, in u32 idx){ return b[idx]; }\r\n"
+        "u32x4u G4ReadVecU(in GpuRawBuffer raw, in u32 off){ return raw.loadU32x4(off); }\r\n"
+        "G4Box<u32> G4LoadBox(in GpuRawBuffer raw){ return raw.load<G4Box<u32>>(0u); }\r\n\r\n"
+        "[gpu_kernel(16)]\r\n"
+        "void G4ParityKernel(mut GpuSpan<f32> outVals, mut GpuSpan<u32> outWords, mut GpuRWRawBuffer stateBuf){\r\n"
+        "    const u32 idx = GpuIndex();\r\n"
+        "    const f32x3_i32 mi(1.0f, 2.0f, 3.0f, 4);\r\n"
+        "    const f32x3_u32 mu(1.0f, 2.0f, 3.0f, 5u);\r\n"
+        "    const u32 al = cast<u32>(align_of<f32x3_u32>());\r\n"
+        "    Array<u32, 4u> a;\r\n"
+        "    a.fill(6u);\r\n"
+        "    a[0u] = 10u;\r\n"
+        "    G4MutArr ma;\r\n"
+        "    ma[2u] = a.front() + a.back() + a.at(1u) + al;\r\n"
+        "    const f32 factor = 2.0f;\r\n"
+        "    const i32 miW = mi.w;\r\n"
+        "    const Func<16, f32(in f32)> fn = lambda[in factor, in miW](in f32 x) -> f32{ return x * factor + cast<f32>(miW); };\r\n"
+        "    const f32 arg = fn(cast<f32>(mu.w));\r\n"
+        "    const u32 stride = GpuInterfaceStateByteSize<G4OpState>();\r\n"
+        "    const f32 iv = GpuDispatchInterface<IG4Op>(0u, stateBuf, idx * stride, 0.0f).apply(arg);\r\n"
+        "    outVals[idx] = iv;\r\n"
+        "    for(mut u32 w : outWords){\r\n"
+        "        if(idx == 0u)\r\n"
+        "            w = ma[2u];\r\n"
+        "    }\r\n"
+        "}\r\n\r\n"
+        "[gpu_kernel(16), cpu_threshold(8u)]\r\n"
+        "void G4AutoKernel<T>(mut GpuSpan<u32> outVals, in GpuConstant<G4Table> tbl, in GpuRawBuffer rawVec, in GpuRawBuffer rawBox, in T mulVal){\r\n"
+        "    const u32 idx = GpuIndex();\r\n"
+        "    if(idx >= outVals.size())\r\n"
+        "        return;\r\n"
+        "    G4Table t = tbl.loadUniform();\r\n"
+        "    const u32x4u vu = G4ReadVecU(rawVec, 0u);\r\n"
+        "    const G4Box<u32> box = G4LoadBox(rawBox);\r\n"
+        "    const u32 p1d = cast<u32>(t.tex1d.load(i32x2u(0, 0)));\r\n"
+        "    const u32 v = (vu.x + G4LoadAtTmpl<u32>(box.items, 0u) + kG4Mul + p1d) * cast<u32>(mulVal);\r\n"
+        "    outVals[idx] = v + idx;\r\n"
+        "    t.rwBuf[idx] = v;\r\n"
+        "    t.rawOut.storeU32(idx * 4u, v + 1u);\r\n"
+        "    t.texOut.store(u32x2u(idx, 0u), f32x4(cast<f32>(v), 1.0f, 2.0f, 3.0f));\r\n"
+        "}\r\n"
+        "gpu_instantiate G4AutoKernel<u32>;\r\n\r\n"
+        "[gpu_pipeline, cpu_threshold(8u)]\r\n"
+        "class G4AutoPipe{\r\n"
+        "    [numthreads(4, 1, 1)]\r\n"
+        "    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<u32> outVals, in u32 addVal){\r\n"
+        "        if(tid.x < outVals.size())\r\n"
+        "            outVals[tid.x] = outVals[tid.x] + addVal;\r\n"
+        "    }\r\n"
+        "}\r\n\r\n"
+        "class G4HostDriver{\r\n"
+        "    public b8 runCpuParity(mut Span<f32> outVals, mut Span<u32> outWords, mut Span<u8> stateBytes, out f32 unpackedScale){\r\n"
+        "        G4OpState op;\r\n"
+        "        op.scale = 3.0f;\r\n"
+        "        op.bias = 5.0f;\r\n"
+        "        GpuRegisterCpuInterface<IG4Op, G4OpState>(0u);\r\n"
+        "        const u32 stride = GpuInterfaceStateByteSize<G4OpState>();\r\n"
+        "        if(stateBytes.size() < outVals.size() * stride)\r\n"
+        "            return false;\r\n"
+        "        for(u32 i = 0u; i < outVals.size(); ++i){\r\n"
+        "            if(!GpuPackInterfaceState(op, stateBytes, i * stride))\r\n"
+        "                return false;\r\n"
+        "        }\r\n"
+        "        GpuRunCpu(G4ParityKernel, outVals.size(), outVals, outWords, stateBytes);\r\n"
+        "        G4OpState afterOp;\r\n"
+        "        if(!GpuUnpackInterfaceState(stateBytes, 0u, afterOp))\r\n"
+        "            return false;\r\n"
+        "        unpackedScale = afterOp.scale;\r\n"
+        "        return true;\r\n"
+        "    }\r\n"
+        "    public b8 runDispatchAuto(mut MockG4Cmd cmd, mut Span<u32> outCpu, in G4Table tbl, in Span<u8> rawVec, in Span<u8> rawBox){\r\n"
+        "        G4AutoKernel<u32>::SpecConstants sp;\r\n"
+        "        sp.kG4Mul = 4u;\r\n"
+        "        const b8 okSmallK = GpuDispatchAuto(cmd, G4AutoKernel<u32>, sp, 4u, outCpu, tbl, rawVec, rawBox, 3u);\r\n"
+        "        const b8 okSmallP = GpuDispatchAuto(cmd, G4AutoPipe, 4u, outCpu, 10u);\r\n"
+        "        const b8 okLargeK = GpuDispatchAuto(cmd, G4AutoKernel<u32>, sp, 16u, outCpu, tbl, rawVec, rawBox, 3u);\r\n"
+        "        const b8 okLargeP = GpuDispatchAuto(cmd, G4AutoPipe, 16u, outCpu, 10u);\r\n"
+        "        return okSmallK && okSmallP && okLargeK && okLargeP;\r\n"
+        "    }\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    for inp_path, ns, o_dir in (
+        (mock_adhd, 'NWB::Impl::G4E2E', shaders_out),
+        (g4_adhd, 'NWB::Impl::G4E2E', shaders_out),
+    ):
+        comp_res = run_adhd_compiler(
+            compiler,
+            [
+                '--input', str(inp_path),
+                '--output', str(o_dir),
+                '--namespace', ns,
+                '-I', str(src_root),
+                '--cpp-include-dir', str(out_dir),
+                '--cpp-include-dir', str(REPO_ROOT),
+            ],
+            cwd=work,
+        )
+        if comp_res.returncode != 0:
+            raise AssertionError(f"group4 compile failed for {inp_path.name}:\n{comp_res.stdout}\n{comp_res.stderr}")
+
+    slangi = shaders_out / "group4_e2e.adhd.slangi"
+    slangi_text = slangi.read_text(encoding="utf-8")
+    tmpl_match = re.search(r"void\s+(G4AutoKernel\w+)\(", slangi_text)
+    if tmpl_match is None:
+        raise AssertionError("group4_e2e.adhd.slangi missing instantiated G4AutoKernel entrypoint")
+    auto_kernel_entry = tmpl_match.group(1)
+
+    for entry in ("G4ParityKernel", auto_kernel_entry, "G4AutoPipe_compute"):
+        compile_slang_spirv(
+            compiler,
+            slangi,
+            "compute",
+            entry,
+            out_path=shaders_out / f"{entry}.spv",
+            emit_directly=True,
+            profile='spirv_1_5',
+            extra_args=['-capability', 'spvShaderNonUniform'],
+            cwd=shaders_out,
+            validate=True,
+            label=entry,
+        )
+
+    clang_exe = resolve_cxx_compiler()
+    if clang_exe is not None:
+        driver_cpp = out_dir / "g4_driver.cpp"
+        driver_exe = out_dir / "g4_driver"
+        driver_cpp.write_text(
+            '#include "impl/g4/group4_e2e.adhd.h"\n'
+            '#include "mock_g4_rhi.h"\n'
+            "#include <cassert>\n"
+            "#include <cmath>\n\n"
+            "int main(){\n"
+            "    using namespace NWB::Impl::G4E2E;\n\n"
+            "    ::f32 pOutVals[1] = { 0.0f };\n"
+            "    ::u32 pOutWords[2] = { 0u, 0u };\n"
+            "    ::u8 pState[64] = {};\n"
+            "    ::f32 unpackedScale = 0.0f;\n"
+            "    G4HostDriver drv;\n"
+            "    assert(drv.runCpuParity(::Span<::f32>(pOutVals, 1u), ::Span<::u32>(pOutWords, 2u), ::Span<::u8>(pState, sizeof(pState)), unpackedScale));\n"
+            "    // fn(5.0) = 5.0 * 2.0 + 4.0 = 14.0; op.apply(14.0): scale becomes 4.0, return 14.0 * 4.0 + 5.0 = 61.0\n"
+            "    assert(std::fabs(unpackedScale - 4.0f) < 1e-4f);\n"
+            "    assert(std::fabs(pOutVals[0] - 61.0f) < 1e-4f);\n"
+            "    // ma[2] = 10 + 6 + 6 + 16 = 38\n"
+            "    assert(pOutWords[0] == 38u && pOutWords[1] == 38u);\n\n"
+            "    // Populate GpuCpuBindlessTable for GpuDispatchAuto CPU fast-path\n"
+            "    ::u32 boxItemData[4] = { 5u, 0u, 0u, 0u };\n"
+            "    ::u32 vecData[4] = { 7u, 8u, 9u, 10u };\n"
+            "    ::u32 rwBufData[4] = {};\n"
+            "    ::u8 rawOutData[32] = {};\n"
+            "    ::Float4 texOutData[4] = {};\n"
+            "    ::f32 tex1dData[2] = { 3.0f, 0.0f };\n"
+            "    G4Box<::u32> boxSlot{};\n"
+            "    boxSlot.items = ::GpuBuffer<::u32>(20u);\n"
+            "    G4Table tblHost{};\n"
+            "    tblHost.rwBuf = ::GpuBuffer<::u32>(21u);\n"
+            "    tblHost.rawOut = ::GpuRWRawBuffer(22u);\n"
+            "    tblHost.texOut = ::GpuRWTexture2D<::Float4>(23u);\n"
+            "    tblHost.tex1d = ::GpuTexture1D<::f32>(24u);\n"
+            "    ::GpuCpuBindlessTable bindless;\n"
+            "    bindless.bindBuffer(20u, ::Span<::u32>(boxItemData, 4u));\n"
+            "    bindless.bindBuffer<::u32>(21u, ::Span<::u32>(rwBufData, 4u));\n"
+            "    bindless.bindRawBuffer(22u, ::Span<::u8>(rawOutData, sizeof(rawOutData)));\n"
+            "    bindless.bindTexture2D(23u, ::GpuCpuTexture2D<::Float4>(::Span<::Float4>(texOutData, 4u), 4u, 1u, 4u));\n"
+            "    bindless.bindTexture1D(24u, ::GpuCpuTexture1D<const ::f32>(::Span<const ::f32>(tex1dData, 2u), 2u));\n"
+            "    ::u32 autoOut[16] = {};\n"
+            "    MockG4Cmd cmd;\n"
+            "    {\n"
+            "        ::GpuCpuBindlessScope scope(bindless);\n"
+            "        assert(drv.runDispatchAuto(cmd, ::Span<::u32>(autoOut, 16u), tblHost, ::Span<::u8>(reinterpret_cast<::u8*>(vecData), sizeof(vecData)), ::Span<::u8>(reinterpret_cast<::u8*>(&boxSlot), sizeof(boxSlot))));\n"
+            "    }\n"
+            "    // v = (7 + 5 + 4 + 3) * 3 = 57; outVals[i] = 57 + i + 10 (after G4AutoPipe)\n"
+            "    assert(rwBufData[0] == 57u && rwBufData[3] == 57u);\n"
+            "    assert(autoOut[0] == 67u && autoOut[1] == 68u && autoOut[2] == 69u && autoOut[3] == 70u);\n"
+            "    assert(std::fabs(texOutData[2].x - 57.0f) < 1e-4f);\n"
+            "    ::u32 rawWord0 = 0u;\n"
+            "    std::memcpy(&rawWord0, rawOutData, sizeof(rawWord0));\n"
+            "    assert(rawWord0 == 58u);\n"
+            "    // Only the count == 16u calls fell back to GPU (2 dispatches total: G4AutoKernel + G4AutoPipe)\n"
+            "    assert(cmd.dispatchCount == 2u);\n"
+            "    assert(cmd.specPushCount == 1u && cmd.specPopCount == 1u);\n"
+            "    assert(cmd.resourceDeclCount == 2u);\n"
+            "    assert(cmd.stageWriteBackCount == 2u && cmd.commitWriteBackCount == 2u);\n"
+            "    assert(cmd.uploadRawCount == 2u && cmd.uploadConstantCount == 1u);\n"
+            "    return 0;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        compile_and_run_cxx(
+            [driver_cpp, shaders_out / 'mock_g4.adhd.cpp', shaders_out / 'group4_e2e.adhd.cpp'],
+            out_dir,
+            driver_exe,
+            run_cwd=out_dir,
+            label='C++ harness',
+        )
+
+    print("PASS: group4 parity, runcpu portability, and dispatch auto e2e CLI tests")
+
+
+def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    work = root / "buckets1_to_3_e2e"
+    src_root = work / "src"
+    reg_dir = src_root / "impl" / "reg"
+    out_dir = work / "out"
+    shaders_out = out_dir / "impl" / "reg"
+    reg_dir.mkdir(parents=True)
+    shaders_out.mkdir(parents=True)
+
+    (out_dir / "mock_reg_rhi.h").write_text(
+        "#pragma once\n"
+        "#include <global/gpu_span.h>\n"
+        "#include <global/name.h>\n\n"
+        "struct MockRegCmd final{\n"
+        "    ::u32 bindCount = 0u;\n"
+        "    ::u32 pushConstCount = 0u;\n"
+        "    ::u32 drawCount = 0u;\n"
+        "    ::u32 drawIndexedCount = 0u;\n"
+        "    ::u32 dispatchCount = 0u;\n"
+        "    ::u32 lastStartVertex = 0u;\n"
+        "    ::u32 lastDrawStartInstance = 0u;\n"
+        "    ::u32 lastStartIndex = 0u;\n"
+        "    ::i32 lastBaseVertex = 0;\n"
+        "    ::u32 lastIndexedStartInstance = 0u;\n"
+        "    void bindKernel(const ::Name, const ::StringView, const ::u32){ ++bindCount; }\n"
+        "    void bindGraphicsPipeline(const ::Name, const ::Name, const ::StringView, const ::u64){ ++bindCount; }\n"
+        "    template<typename P>\n"
+        "    void bindDeclaredGraphicsPipeline(const ::StringView v){\n"
+        "        bindGraphicsPipeline(P::s_VertexShaderAssetId, P::s_FragmentShaderAssetId, v, P::s_StateKey);\n"
+        "    }\n"
+        "    ::b8 lastBindSucceeded()const{ return true; }\n"
+        "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
+        "    template<::usize N>\n"
+        "    void declareKernelResources(const ::GpuResourceBindings<N>&){}\n"
+        "    template<typename P>\n"
+        "    void setPushConstants(const P&){ ++pushConstCount; }\n"
+        "    void draw(const ::u32, const ::u32, const ::u32 sv, const ::u32 si){\n"
+        "        ++drawCount;\n"
+        "        lastStartVertex = sv;\n"
+        "        lastDrawStartInstance = si;\n"
+        "    }\n"
+        "    void drawIndexed(const ::u32, const ::u32, const ::u32 si, const ::i32 bv, const ::u32 sin){\n"
+        "        ++drawIndexedCount;\n"
+        "        lastStartIndex = si;\n"
+        "        lastBaseVertex = bv;\n"
+        "        lastIndexedStartInstance = sin;\n"
+        "    }\n"
+        "    void dispatch(const ::u32, const ::u32, const ::u32){ ++dispatchCount; }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+
+    mock_adhd = reg_dir / "mock_reg.adhd"
+    mock_adhd.write_text(
+        "[cpp_header(\"mock_reg_rhi.h\"), cpp_name(\"::MockRegCmd\")]\r\n"
+        "extern class MockRegCmd{\r\n"
+        "    u32 bindCount;\r\n"
+        "    u32 pushConstCount;\r\n"
+        "    u32 drawCount;\r\n"
+        "    u32 drawIndexedCount;\r\n"
+        "    u32 dispatchCount;\r\n"
+        "    u32 lastStartVertex;\r\n"
+        "    u32 lastDrawStartInstance;\r\n"
+        "    u32 lastStartIndex;\r\n"
+        "    i32 lastBaseVertex;\r\n"
+        "    u32 lastIndexedStartInstance;\r\n"
+        "    void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize);\r\n"
+        "    void bindGraphicsPipeline(in Name vsId, in Name fsId, in StringView v, in u64 sk);\r\n"
+        "    b8 lastBindSucceeded()const;\r\n"
+        "    void declareKernelResources<B>(in B b);\r\n"
+        "    void setPushConstants<P>(in P p);\r\n"
+        "    void draw(in u32 vc, in u32 ic, in u32 sv, in u32 si);\r\n"
+        "    void drawIndexed(in u32 ic, in u32 inc, in u32 si, in i32 bv, in u32 sin);\r\n"
+        "    void dispatch(in u32 x, in u32 y, in u32 z);\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    reg_adhd = reg_dir / "buckets_reg_e2e.adhd"
+    reg_adhd.write_text(
+        "#include \"impl/reg/mock_reg.adhd\"\r\n\r\n"
+        "class RegHandleBox{\r\n"
+        "    public GpuBuffer<u32> buf;\r\n"
+        "    public u32 bias = 0u;\r\n"
+        "    public u32 addBias(in u32 idx)const{ return this.buf[idx] + this.bias; }\r\n"
+        "}\r\n"
+        "class RegCpuHandleBox{\r\n"
+        "    public Span<u32> buf;\r\n"
+        "    public u32 bias = 0u;\r\n"
+        "}\r\n"
+        "class RegVertIn{\r\n"
+        "    [semantic(\"POSITION\")] public f32x3u pos = f32x3u(0.0f);\r\n"
+        "}\r\n"
+        "class RegVertOut{\r\n"
+        "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
+        "}\r\n\r\n"
+        "[gpu_pipeline]\r\n"
+        "class RegWavesGfxPipe{\r\n"
+        "    public RegVertOut vertex(in RegVertIn v, in f32 tint){\r\n"
+        "        RegVertOut o;\r\n"
+        "        o.svPos = f32x4(v.pos.x + tint, v.pos.y, v.pos.z, 1.0f);\r\n"
+        "        return o;\r\n"
+        "    }\r\n"
+        "    [wavesize(32)]\r\n"
+        "    public f32x4 fragment(in RegVertOut v, in f32 tint){\r\n"
+        "        return f32x4(v.svPos.x, tint, 0.0f, 1.0f);\r\n"
+        "    }\r\n"
+        "}\r\n\r\n"
+        "[gpu_pipeline]\r\n"
+        "class RegZeroCompPipe{\r\n"
+        "    [numthreads(4, 1, 1)]\r\n"
+        "    public void compute(mut GpuSpan<u32> outVals, in u32 add){\r\n"
+        "        const u32 idx = GpuIndex();\r\n"
+        "        if(idx < outVals.size())\r\n"
+        "            outVals[idx] = outVals[idx] + add;\r\n"
+        "    }\r\n"
+        "}\r\n\r\n"
+        "[gpu_kernel(4)]\r\n"
+        "void RegHandleMethodE2E(mut GpuSpan<u32> outVals, in RegHandleBox box){\r\n"
+        "    const u32 idx = GpuIndex();\r\n"
+        "    if(idx < outVals.size())\r\n"
+        "        outVals[idx] = box.addBias(idx);\r\n"
+        "}\r\n\r\n"
+        "[gpu_kernel(8)]\r\n"
+        "void RegBarrierParityE2E(mut GpuSpan<u32> vals){\r\n"
+        "    [groupshared] Array<u32, 8u> gs;\r\n"
+        "    const u32 lid = GpuLocalIndex();\r\n"
+        "    const u32 idx = GpuIndex();\r\n"
+        "    u32 loaded = 0u;\r\n"
+        "    if(idx < vals.size()){ loaded = vals[idx]; }\r\n"
+        "    gs[lid] = loaded;\r\n"
+        "    GroupMemoryBarrierWithGroupSync();\r\n"
+        "    if(idx < vals.size()){\r\n"
+        "        u32 peer = gs[0u];\r\n"
+        "        if(lid + 1u < 5u){ peer = gs[lid + 1u]; }\r\n"
+        "        vals[idx] = gs[lid] + peer;\r\n"
+        "    }\r\n"
+        "}\r\n\r\n"
+        "[gpu_kernel(8)]\r\n"
+        "void RegBuiltinsE2E(mut GpuSpan<u32> outU, mut GpuSpan<f32> outF){\r\n"
+        "    const u32 idx = GpuIndex();\r\n"
+        "    if(idx >= outU.size())\r\n"
+        "        return;\r\n"
+        "    const u32 lsb = LowestSetBit(idx + 0x18u);\r\n"
+        "    const i32 ctz = CountTrailingZeros(idx + 0x18u);\r\n"
+        "    const u32 pop = CountSetBits(lsb);\r\n"
+        "    f32x3x3u m = f32x3x3u();\r\n"
+        "    m._11 = 2.0f; m._12 = 1.0f; m._13 = 0.0f;\r\n"
+        "    m._21 = 1.0f; m._22 = 3.0f; m._23 = 1.0f;\r\n"
+        "    m._31 = 0.0f; m._32 = 1.0f; m._33 = 2.0f;\r\n"
+        "    const f32x3x3u inv3 = Inverse(m);\r\n"
+        "    const f32x3x4 m34 = MatrixIdentity<f32x3x4>();\r\n"
+        "    const f32 det4 = MatrixDeterminant(MatrixIdentity<MatrixSingle>()).x;\r\n"
+        "    outU[idx] = lsb + cast<u32>(ctz) + pop;\r\n"
+        "    outF[idx] = Round(cast<f32>(idx) + 1.5f) + inv3._11 + m34._11 + det4;\r\n"
+        "}\r\n\r\n"
+        "class RegE2EDriver{\r\n"
+        "    public void runCpuChecks(mut Span<u32> methodOut, in RegCpuHandleBox cpuBox, mut Span<u32> barrierVals){\r\n"
+        "        GpuRunCpu(RegHandleMethodE2E, methodOut.size(), methodOut, cpuBox);\r\n"
+        "        GpuRunCpu(RegBarrierParityE2E, barrierVals.size(), barrierVals);\r\n"
+        "    }\r\n"
+        "    public b8 checkZeroShortCircuits(mut MockRegCmd cmd, mut GpuSpan<u32> roSpan){\r\n"
+        "        const b8 d0 = GpuDraw(cmd, RegWavesGfxPipe, 0u, 1u, 7u, 9u, 1.0f);\r\n"
+        "        const b8 d1 = GpuDrawIndexed(cmd, RegWavesGfxPipe, 0u, 1u, 3u, 4, 5u, 1.0f);\r\n"
+        "        const b8 c0 = GpuDispatchGroups(cmd, RegZeroCompPipe, 0u, 1u, 1u, roSpan, 1u);\r\n"
+        "        return d0 && d1 && c0;\r\n"
+        "    }\r\n"
+        "    public b8 launchOffsets(mut MockRegCmd cmd){\r\n"
+        "        const b8 d0 = GpuDraw(cmd, RegWavesGfxPipe, 3u, 2u, 11u, 22u, 1.0f);\r\n"
+        "        const b8 d1 = GpuDrawIndexed(cmd, RegWavesGfxPipe, 6u, 2u, 5u, -3, 17u, 1.0f);\r\n"
+        "        return d0 && d1;\r\n"
+        "    }\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    for inp_path, ns, o_dir in (
+        (mock_adhd, 'NWB::Impl::RegE2E', shaders_out),
+        (reg_adhd, 'NWB::Impl::RegE2E', shaders_out),
+    ):
+        comp_res = run_adhd_compiler(
+            compiler,
+            [
+                '--input', str(inp_path),
+                '--output', str(o_dir),
+                '--namespace', ns,
+                '-I', str(src_root),
+                '--cpp-include-dir', str(out_dir),
+                '--cpp-include-dir', str(REPO_ROOT),
+            ],
+            cwd=work,
+        )
+        if comp_res.returncode != 0:
+            raise AssertionError(f"buckets1_to_3 compile failed for {inp_path.name}:\n{comp_res.stdout}\n{comp_res.stderr}")
+
+    slangi = shaders_out / "buckets_reg_e2e.adhd.slangi"
+    slangi_text = slangi.read_text(encoding="utf-8")
+    barrier_idx = slangi_text.find("void RegBarrierParityE2E")
+    if barrier_idx < 0:
+        raise AssertionError("buckets_reg_e2e.adhd.slangi missing RegBarrierParityE2E")
+    next_shader_idx = slangi_text.find("[shader(", barrier_idx + 1)
+    barrier_body = slangi_text[barrier_idx:] if next_shader_idx < 0 else slangi_text[barrier_idx:next_shader_idx]
+    if ".__adhd_count_x" in barrier_body:
+        raise AssertionError("RegBarrierParityE2E unexpectedly contains automatic early return before GroupMemoryBarrierWithGroupSync")
+
+    slangc_caps = [
+        "-capability", "spvShaderNonUniform",
+    ]
+    for stage, entry in (
+        ("compute", "RegHandleMethodE2E"),
+        ("compute", "RegBarrierParityE2E"),
+        ("compute", "RegBuiltinsE2E"),
+        ("vertex", "RegWavesGfxPipe_vertex"),
+        ("fragment", "RegWavesGfxPipe_fragment"),
+        ("compute", "RegZeroCompPipe_compute"),
+    ):
+        compile_slang_spirv(
+            compiler,
+            slangi,
+            stage,
+            entry,
+            out_path=shaders_out / f"{entry}.spv",
+            emit_directly=True,
+            profile='spirv_1_5',
+            extra_args=['-warnings-as-errors', 'all', *slangc_caps],
+            cwd=shaders_out,
+            validate=True,
+            label=entry,
+        )
+
+    clang_exe = resolve_cxx_compiler()
+    if clang_exe is not None:
+        driver_cpp = out_dir / "reg_driver.cpp"
+        driver_exe = out_dir / "reg_driver"
+        driver_cpp.write_text(
+            '#include "impl/reg/buckets_reg_e2e.adhd.h"\n'
+            '#include "mock_reg_rhi.h"\n'
+            "#include <cassert>\n\n"
+            "int main(){\n"
+            "    using namespace NWB::Impl::RegE2E;\n\n"
+            "    static_assert(RegWavesGfxPipe::s_FragmentWaveSize == 32u);\n"
+            "    static_assert(RegWavesGfxPipe::s_VertexWaveSize == 0u);\n\n"
+            "    ::u32 boxData[4] = { 2u, 4u, 6u, 8u };\n"
+            "    ::u32 methodOut[4] = {};\n"
+            "    RegCpuHandleBox cpuBox{};\n"
+            "    cpuBox.buf = ::Span<::u32>(boxData, 4u);\n"
+            "    cpuBox.bias = 10u;\n\n"
+            "    ::u32 barrierVals[5] = { 10u, 20u, 30u, 40u, 50u };\n"
+            "    RegE2EDriver drv;\n"
+            "    drv.runCpuChecks(::Span<::u32>(methodOut, 4u), cpuBox, ::Span<::u32>(barrierVals, 5u));\n"
+            "    assert(methodOut[0] == 12u && methodOut[1] == 14u && methodOut[2] == 16u && methodOut[3] == 18u);\n"
+            "    assert(barrierVals[0] == 30u && barrierVals[1] == 50u && barrierVals[2] == 70u && barrierVals[3] == 90u && barrierVals[4] == 60u);\n\n"
+            "    MockRegCmd cmd;\n"
+            "    ::GpuSpan<::u32> dummySpan(1u, 16u, 0u);\n"
+            "    assert(drv.checkZeroShortCircuits(cmd, dummySpan));\n"
+            "    assert(cmd.bindCount == 0u && cmd.pushConstCount == 0u);\n"
+            "    assert(cmd.drawCount == 0u && cmd.drawIndexedCount == 0u && cmd.dispatchCount == 0u);\n\n"
+            "    assert(drv.launchOffsets(cmd));\n"
+            "    assert(cmd.drawCount == 1u && cmd.drawIndexedCount == 1u);\n"
+            "    assert(cmd.lastStartVertex == 11u && cmd.lastDrawStartInstance == 22u);\n"
+            "    assert(cmd.lastStartIndex == 5u && cmd.lastBaseVertex == -3 && cmd.lastIndexedStartInstance == 17u);\n"
+            "    return 0;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        compile_and_run_cxx(
+            [driver_cpp, shaders_out / 'mock_reg.adhd.cpp', shaders_out / 'buckets_reg_e2e.adhd.cpp'],
+            out_dir,
+            driver_exe,
+            run_cwd=out_dir,
+            label='C++ harness',
+        )
+
+    print("PASS: buckets 1-3 regressions e2e CLI tests")
 
 
 def main() -> None:
@@ -6681,6 +8460,11 @@ def main() -> None:
             ("run_wave_a_material_host_e2e_cli_tests", lambda case_root: run_wave_a_material_host_e2e_cli_tests(compiler, case_root)),
             ("run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests", lambda case_root: run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler, case_root)),
             ("run_const_fields_and_auto_attributes_cli_tests", lambda case_root: run_const_fields_and_auto_attributes_cli_tests(compiler, case_root)),
+            ("run_colocation_and_boundary_cli_tests", lambda case_root: run_colocation_and_boundary_cli_tests(compiler, case_root)),
+            ("run_group2_cpu_gpu_unification_e2e_cli_tests", lambda case_root: run_group2_cpu_gpu_unification_e2e_cli_tests(compiler, case_root)),
+            ("run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests", lambda case_root: run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler, case_root)),
+            ("run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests", lambda case_root: run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler, case_root)),
+            ("run_buckets1_to_3_regressions_e2e_cli_tests", lambda case_root: run_buckets1_to_3_regressions_e2e_cli_tests(compiler, case_root)),
         ]
         max_workers = min(8, os.cpu_count() or 4)
         with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:

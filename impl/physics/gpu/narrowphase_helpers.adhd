@@ -2,6 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "gjk_epa_helpers.adhd"
+
+
 GpuPhysicsNarrowphaseManifold NwbPhysicsMakeEmptyManifold(){
     GpuPhysicsNarrowphaseManifold m;
     m.pairInfo = u32x4(0u, 0u, 0u, 0u);
@@ -112,7 +115,6 @@ void NwbPhysicsReduceManifoldTo4(
     mut GpuPhysicsNarrowphaseManifold result
 ){
     const VectorSingle wOriginA3 = VectorSingle(worldOriginA.xyz, 0.0f);
-    const VectorSingle nLocal3 = VectorSingle(clipRefNLocal.xyz, 0.0f);
     const VectorSingle nWorld3 = VectorSingle(clipRefNWorld.xyz, 0.0f);
     const VectorSingle bPosA3 = VectorSingle(bodyPosA.xyz, 0.0f);
     const VectorSingle bPosB3 = VectorSingle(bodyPosB.xyz, 0.0f);

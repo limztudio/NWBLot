@@ -4,7 +4,6 @@ file(GLOB _nwb_ecs_mesh_skinning_adhd_sources CONFIGURE_DEPENDS LIST_DIRECTORIES
 
 nwb_declare_static_library(nwb_ecs_mesh_skinning)
 nwb_target_adhd_sources(nwb_ecs_mesh_skinning
-    SHADERS
     NAMESPACE "NWB::Impl"
     SOURCES
         ${_nwb_ecs_mesh_skinning_adhd_sources}

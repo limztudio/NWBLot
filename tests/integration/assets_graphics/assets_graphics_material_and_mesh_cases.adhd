@@ -1009,10 +1009,10 @@ void VerifyAssetsGraphics_ObjectGeometryMetadataRejectsRetiredVertexSourceSelect
 
     Vector<ObjectGeometryCase> cases = Vector<ObjectGeometryCase>();
     cases.reserve(4u);
-    cases.push_back(ObjectGeometryCase("mesh", "[shader(\"mesh\"), numthreads(1, 1, 1)]\nvoid main(){}\n", true));
-    cases.push_back(ObjectGeometryCase("fragment", "[shader(\"fragment\")]\nvoid main(){}\n", true));
-    cases.push_back(ObjectGeometryCase("mesh_object_vertex", "[shader(\"mesh\"), numthreads(1, 1, 1), mesh_object_vertex(\"object_vs.adhd\")]\nvoid main(){}\n", false));
-    cases.push_back(ObjectGeometryCase("mesh_object_cull", "[shader(\"mesh\"), numthreads(1, 1, 1), mesh_object_cull(\"object_cull_cs.adhd\")]\nvoid main(){}\n", false));
+    cases.push_back(ObjectGeometryCase("mesh", "[gpu_pipeline]\nclass TestMesh{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n", true));
+    cases.push_back(ObjectGeometryCase("fragment", "[gpu_pipeline]\nclass TestFrag{\n    public void fragment(){}\n}\n", true));
+    cases.push_back(ObjectGeometryCase("mesh_object_vertex", "[gpu_pipeline, mesh_object_vertex(\"object_vs.adhd\")]\nclass TestBadVert{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n", false));
+    cases.push_back(ObjectGeometryCase("mesh_object_cull", "[gpu_pipeline, mesh_object_cull(\"object_cull_cs.adhd\")]\nclass TestBadCull{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n", false));
 
     for(in ObjectGeometryCase testCase : cases){
         const ScopedTestTrace traceType(testCase.m_shaderType);

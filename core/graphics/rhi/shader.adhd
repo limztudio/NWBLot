@@ -98,9 +98,6 @@ extern b8 IsShaderTypeValid(in auto a0);
 [cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderType::ToEnum")]
 extern ShaderType ToEnum(in auto a0);
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderType::ToIndex")]
-extern usize ToIndex(in auto a0);
-
 [cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderType::ToMask")]
 extern ShaderTypeMask ToMask(in auto a0);
 

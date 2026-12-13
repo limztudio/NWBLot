@@ -1,3 +1,5 @@
+set(NWB_ADHD_EXCLUDE_FROM_SHADER_DISCOVERY ON)
+
 if(TARGET nwb_impl_adhd_headers)
     set(NWB_ADHD_HEADER_BUNDLE nwb_impl_adhd_headers)
 endif()

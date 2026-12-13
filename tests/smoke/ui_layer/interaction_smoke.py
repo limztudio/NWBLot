@@ -20,7 +20,7 @@ if str(SMOKE_DIRECTORY) not in sys.path:
 from window_capture_image_codec import Bmp24Codec  # noqa: E402
 from window_capture_logs import wait_for_log_message  # noqa: E402
 from window_capture_smoke import (  # noqa: E402
-    run_smoke_main, SmokeFailure, )
+    ensure_process_running, run_smoke_main, SmokeFailure, )
 import native_input
 from smoke_arguments import parse_ui_smoke_args
 from fixture_launch import DISPLAY_MARKER_TIMEOUT_SECONDS, UiFixtureRunBase, run_ui_fixture

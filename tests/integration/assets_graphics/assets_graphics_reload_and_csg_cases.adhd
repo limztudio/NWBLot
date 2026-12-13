@@ -14,7 +14,6 @@
 
 const StringView s_BuildInputAssetsANwb = "assets/a.nwb";
 const StringView s_CsgAuthoredDefine = "AUTHORED";
-const StringView s_CsgModulePath = "project/csg/module";
 const StringView s_RendererComponentMetadata = "renderer_component asset;\nasset.material = \"project/materials/glass\";\nasset.visible = 1;\nasset.optical_volume_coincidence = \"shared_group\";\nasset.optical_volume_group = \"lens_assembly\";\nasset.optical_volume_priority = 4;\nasset.optical_boundary_mode = \"closed_priority\";\nasset.optical_medium_priority = 9;\n";
 
 
@@ -571,7 +570,7 @@ void VerifyAssetsGraphics_CsgProjectShapesCompileWithIntervalsAndSdfFallback(){
 
     ASSERT_TRUE(WriteGraphicsFixtureText(
         probeShaderPath,
-        "#include \"impl/ecs_render/shadow/csg_shadow_resources.adhd\"\n[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    const NwbCsgCutter cutter = NwbCsgShadowLoadCutter(GpuBuffer<u32>(0u), tid.x);\n    Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;\n    u32 count = 0u;\n    NwbCsgResolveCutterIntervals(cutter, VectorSingle(0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.0f, 10.0f, intervals, count);\n    VectorSingle normal = VectorSingle(0.0f);\n    NwbCsgCutterCapNormal(cutter, VectorSingle(0.0f), normal);\n    NwbCsgCutterNormalUnique(cutter, VectorSingle(0.0f));\n}\n"
+        "#include \"impl/ecs_render/shadow/csg_shadow_resources.adhd\"\n[gpu_kernel(1, 1, 1)]\nvoid main(){\n    const u32 tid = GpuIndex();\n    const NwbCsgCutter cutter = NwbCsgShadowLoadCutter(GpuBuffer<u32>(0u), tid);\n    Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;\n    u32 count = 0u;\n    NwbCsgResolveCutterIntervals(cutter, VectorSingle(0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.0f, 10.0f, intervals, count);\n    VectorSingle normal = VectorSingle(0.0f);\n    NwbCsgCutterCapNormal(cutter, VectorSingle(0.0f), normal);\n    NwbCsgCutterNormalUnique(cutter, VectorSingle(0.0f));\n}\n"
     ));
 
     TestValueSlot<CsgShapeCookEntryVector> entriesStorage;

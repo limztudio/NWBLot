@@ -102,12 +102,64 @@ namespace __hidden_adhd_decl_parser_class{
     return true;
 }
 
+[[nodiscard]] b8 ParseBoolOrExprAttrArg(const ParsedAttributeArg& arg, ExprParser& exprParser, b8& outValue, Expr*& outExpr){
+    outExpr = nullptr;
+    if(!arg.isExpression && ParseBoolAttrArg(arg, outValue))
+        return true;
+    Expr* parsed = exprParser.parseAttributeArgExpr(arg);
+    if(parsed){
+        outExpr = parsed;
+        return true;
+    }
+    return false;
+}
+
+[[nodiscard]] b8 ParseU32OrExprAttrArg(const ParsedAttributeArg& arg, ExprParser& exprParser, u32& outValue, Expr*& outExpr, const u32 maxAllowed = Limit<u32>::s_Max){
+    outExpr = nullptr;
+    if(!arg.isExpression && arg.kind == TokenType::IntegerLiteral){
+        if(!ParseUnsignedU32AttrArg(arg, outValue))
+            return false;
+        return outValue <= maxAllowed;
+    }
+    Expr* parsed = exprParser.parseAttributeArgExpr(arg);
+    if(parsed){
+        outExpr = parsed;
+        return true;
+    }
+    return false;
+}
+
+[[nodiscard]] b8 ParseI32OrExprAttrArg(const ParsedAttributeArg& arg, ExprParser& exprParser, i32& outValue, Expr*& outExpr){
+    outExpr = nullptr;
+    if(!arg.isExpression && arg.kind == TokenType::IntegerLiteral)
+        return ParseSignedI32AttrArg(arg, outValue);
+    Expr* parsed = exprParser.parseAttributeArgExpr(arg);
+    if(parsed){
+        outExpr = parsed;
+        return true;
+    }
+    return false;
+}
+
+[[nodiscard]] b8 ParseF32OrExprAttrArg(const ParsedAttributeArg& arg, ExprParser& exprParser, f32& outValue, Expr*& outExpr){
+    outExpr = nullptr;
+    if(!arg.isExpression && (arg.kind == TokenType::IntegerLiteral || arg.kind == TokenType::FloatLiteral || arg.kind == TokenType::DoubleLiteral))
+        return ParseFloatAttrArg(arg, outValue);
+    Expr* parsed = exprParser.parseAttributeArgExpr(arg);
+    if(parsed){
+        outExpr = parsed;
+        return true;
+    }
+    return false;
+}
+
 [[nodiscard]] b8 ParsePipelineStateClassAttribute(
     const ParsedAttribute& attr,
     ClassDecl& decl,
     b8& seenAlphaToCoverage,
     b8& expectedAlphaToCoverage,
-    ParserCursor& cursor
+    ParserCursor& cursor,
+    ExprParser& exprParser
 ){
     GpuPipelineStateDesc& ps = decl.pipelineState;
 
@@ -142,8 +194,8 @@ namespace __hidden_adhd_decl_parser_class{
                     return false;
                 }
                 u32 pts = 0u;
-                if(!ParseUnsignedU32AttrArg(arg, pts)){
-                    cursor.error(attr.line, attr.column, "'patch_control_points' must be an unsigned integer");
+                if(!ParseU32OrExprAttrArg(arg, exprParser, pts, ps.patchControlPointsExpr)){
+                    cursor.error(attr.line, attr.column, "'patch_control_points' must be an unsigned integer or constant expression");
                     return false;
                 }
                 ps.patchControlPoints = pts;
@@ -198,36 +250,36 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "front_ccw"){
                 bit = 1u << 2u;
-                if(!ParseBoolAttrArg(arg, ps.frontCounterClockwise)){
-                    cursor.error(attr.line, attr.column, "'raster(front_ccw = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, ps.frontCounterClockwise, ps.frontCounterClockwiseExpr)){
+                    cursor.error(attr.line, attr.column, "'raster(front_ccw = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
             }
             else if(arg.name == "depth_clip"){
                 bit = 1u << 3u;
-                if(!ParseBoolAttrArg(arg, ps.depthClipEnable)){
-                    cursor.error(attr.line, attr.column, "'raster(depth_clip = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, ps.depthClipEnable, ps.depthClipEnableExpr)){
+                    cursor.error(attr.line, attr.column, "'raster(depth_clip = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
             }
             else if(arg.name == "depth_bias"){
                 bit = 1u << 4u;
-                if(!ParseSignedI32AttrArg(arg, ps.depthBias)){
-                    cursor.error(attr.line, attr.column, "'raster(depth_bias = ...)' expects a signed 32-bit integer");
+                if(!ParseI32OrExprAttrArg(arg, exprParser, ps.depthBias, ps.depthBiasExpr)){
+                    cursor.error(attr.line, attr.column, "'raster(depth_bias = ...)' expects a signed 32-bit integer or constant expression");
                     return false;
                 }
             }
             else if(arg.name == "depth_bias_clamp"){
                 bit = 1u << 5u;
-                if(!ParseFloatAttrArg(arg, ps.depthBiasClamp)){
-                    cursor.error(attr.line, attr.column, "'raster(depth_bias_clamp = ...)' expects a finite floating-point number");
+                if(!ParseF32OrExprAttrArg(arg, exprParser, ps.depthBiasClamp, ps.depthBiasClampExpr)){
+                    cursor.error(attr.line, attr.column, "'raster(depth_bias_clamp = ...)' expects a finite floating-point number or constant expression");
                     return false;
                 }
             }
             else if(arg.name == "slope_scaled_depth_bias"){
                 bit = 1u << 6u;
-                if(!ParseFloatAttrArg(arg, ps.slopeScaledDepthBias)){
-                    cursor.error(attr.line, attr.column, "'raster(slope_scaled_depth_bias = ...)' expects a finite floating-point number");
+                if(!ParseF32OrExprAttrArg(arg, exprParser, ps.slopeScaledDepthBias, ps.slopeScaledDepthBiasExpr)){
+                    cursor.error(attr.line, attr.column, "'raster(slope_scaled_depth_bias = ...)' expects a finite floating-point number or constant expression");
                     return false;
                 }
             }
@@ -281,15 +333,15 @@ namespace __hidden_adhd_decl_parser_class{
             u32 bit = 0u;
             if(arg.name == "test"){
                 bit = 1u << 0u;
-                if(!ParseBoolAttrArg(arg, ps.depthTestEnable)){
-                    cursor.error(attr.line, attr.column, "'depth_stencil(test = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, ps.depthTestEnable, ps.depthTestEnableExpr)){
+                    cursor.error(attr.line, attr.column, "'depth_stencil(test = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
             }
             else if(arg.name == "write"){
                 bit = 1u << 1u;
-                if(!ParseBoolAttrArg(arg, ps.depthWriteEnable)){
-                    cursor.error(attr.line, attr.column, "'depth_stencil(write = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, ps.depthWriteEnable, ps.depthWriteEnableExpr)){
+                    cursor.error(attr.line, attr.column, "'depth_stencil(write = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
             }
@@ -300,16 +352,16 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "stencil"){
                 bit = 1u << 3u;
-                if(!ParseBoolAttrArg(arg, ps.stencilEnable)){
-                    cursor.error(attr.line, attr.column, "'depth_stencil(stencil = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, ps.stencilEnable, ps.stencilEnableExpr)){
+                    cursor.error(attr.line, attr.column, "'depth_stencil(stencil = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
             }
             else if(arg.name == "stencil_read_mask"){
                 bit = 1u << 4u;
                 u32 v = 0u;
-                if(!ParseUnsignedU32AttrArg(arg, v) || v > 0xFFu){
-                    cursor.error(attr.line, attr.column, "'stencil_read_mask' expects an integer 0..255");
+                if(!ParseU32OrExprAttrArg(arg, exprParser, v, ps.stencilReadMaskExpr, 0xFFu)){
+                    cursor.error(attr.line, attr.column, "'stencil_read_mask' expects an integer 0..255 or constant expression");
                     return false;
                 }
                 ps.stencilReadMask = static_cast<u8>(v);
@@ -317,8 +369,8 @@ namespace __hidden_adhd_decl_parser_class{
             else if(arg.name == "stencil_write_mask"){
                 bit = 1u << 5u;
                 u32 v = 0u;
-                if(!ParseUnsignedU32AttrArg(arg, v) || v > 0xFFu){
-                    cursor.error(attr.line, attr.column, "'stencil_write_mask' expects an integer 0..255");
+                if(!ParseU32OrExprAttrArg(arg, exprParser, v, ps.stencilWriteMaskExpr, 0xFFu)){
+                    cursor.error(attr.line, attr.column, "'stencil_write_mask' expects an integer 0..255 or constant expression");
                     return false;
                 }
                 ps.stencilWriteMask = static_cast<u8>(v);
@@ -326,16 +378,16 @@ namespace __hidden_adhd_decl_parser_class{
             else if(arg.name == "stencil_ref"){
                 bit = 1u << 6u;
                 u32 v = 0u;
-                if(!ParseUnsignedU32AttrArg(arg, v) || v > 0xFFu){
-                    cursor.error(attr.line, attr.column, "'stencil_ref' expects an integer 0..255");
+                if(!ParseU32OrExprAttrArg(arg, exprParser, v, ps.stencilRefValueExpr, 0xFFu)){
+                    cursor.error(attr.line, attr.column, "'stencil_ref' expects an integer 0..255 or constant expression");
                     return false;
                 }
                 ps.stencilRefValue = static_cast<u8>(v);
             }
             else if(arg.name == "dynamic_stencil_ref"){
                 bit = 1u << 7u;
-                if(!ParseBoolAttrArg(arg, ps.dynamicStencilRef)){
-                    cursor.error(attr.line, attr.column, "'depth_stencil(dynamic_stencil_ref = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, ps.dynamicStencilRef, ps.dynamicStencilRefExpr)){
+                    cursor.error(attr.line, attr.column, "'depth_stencil(dynamic_stencil_ref = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
             }
@@ -392,8 +444,6 @@ namespace __hidden_adhd_decl_parser_class{
         }
         GpuPipelineBlendTargetState bt;
         u32 seenMask = 0u;
-        b8 attrHasA2C = false;
-        b8 attrA2CVal = false;
         for(const ParsedAttributeArg& arg : attr.arguments){
             if(arg.name.empty()){
                 cursor.error(attr.line, attr.column, "'[blend(...)]' requires named arguments (e.g. 'target = 0, enable = true')");
@@ -402,15 +452,15 @@ namespace __hidden_adhd_decl_parser_class{
             u32 bit = 0u;
             if(arg.name == "target"){
                 bit = 1u << 0u;
-                if(!ParseUnsignedU32AttrArg(arg, bt.targetIndex) || bt.targetIndex >= s_MaxGpuRenderTargets){
-                    cursor.error(attr.line, attr.column, "'blend(target = ...)' expects integer 0..7");
+                if(!ParseU32OrExprAttrArg(arg, exprParser, bt.targetIndex, bt.targetIndexExpr, s_MaxGpuRenderTargets - 1u)){
+                    cursor.error(attr.line, attr.column, "'blend(target = ...)' expects integer 0..7 or constant expression");
                     return false;
                 }
             }
             else if(arg.name == "enable"){
                 bit = 1u << 1u;
-                if(!ParseBoolAttrArg(arg, bt.blendEnable)){
-                    cursor.error(attr.line, attr.column, "'blend(enable = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, bt.blendEnable, bt.blendEnableExpr)){
+                    cursor.error(attr.line, attr.column, "'blend(enable = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
             }
@@ -466,11 +516,11 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "alpha_to_coverage"){
                 bit = 1u << 9u;
-                if(!ParseBoolAttrArg(arg, attrA2CVal)){
-                    cursor.error(attr.line, attr.column, "'blend(alpha_to_coverage = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, bt.alphaToCoverageEnable, bt.alphaToCoverageEnableExpr)){
+                    cursor.error(attr.line, attr.column, "'blend(alpha_to_coverage = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
-                attrHasA2C = true;
+                bt.hasAlphaToCoverageEnable = true;
             }
             else{
                 cursor.error(attr.line, attr.column, "unknown named argument in '[blend(...)]'");
@@ -482,20 +532,27 @@ namespace __hidden_adhd_decl_parser_class{
             }
             seenMask |= bit;
         }
-        for(const GpuPipelineBlendTargetState& prev : ps.blendTargets){
-            if(prev.targetIndex == bt.targetIndex){
-                cursor.error(attr.line, attr.column, "duplicate '[blend(target = ...)]' render target index on the same pipeline");
-                return false;
+        if(!bt.targetIndexExpr){
+            for(const GpuPipelineBlendTargetState& prev : ps.blendTargets){
+                if(!prev.targetIndexExpr && prev.targetIndex == bt.targetIndex){
+                    cursor.error(attr.line, attr.column, "duplicate '[blend(target = ...)]' render target index on the same pipeline");
+                    return false;
+                }
             }
         }
-        if(attrHasA2C){
-            if(seenAlphaToCoverage && expectedAlphaToCoverage != attrA2CVal){
-                cursor.error(attr.line, attr.column, "conflicting 'alpha_to_coverage' values across '[blend(...)]' attributes");
-                return false;
+        if(bt.hasAlphaToCoverageEnable){
+            if(bt.alphaToCoverageEnableExpr){
+                ps.alphaToCoverageEnableExpr = bt.alphaToCoverageEnableExpr;
             }
-            seenAlphaToCoverage = true;
-            expectedAlphaToCoverage = attrA2CVal;
-            ps.alphaToCoverageEnable = attrA2CVal;
+            else{
+                if(seenAlphaToCoverage && expectedAlphaToCoverage != bt.alphaToCoverageEnable){
+                    cursor.error(attr.line, attr.column, "conflicting 'alpha_to_coverage' values across '[blend(...)]' attributes");
+                    return false;
+                }
+                seenAlphaToCoverage = true;
+                expectedAlphaToCoverage = bt.alphaToCoverageEnable;
+                ps.alphaToCoverageEnable = bt.alphaToCoverageEnable;
+            }
         }
         ps.blendTargets.push_back(bt);
         ps.hasBlend = true;
@@ -546,8 +603,11 @@ namespace __hidden_adhd_decl_parser_class{
             return false;
         }
         u32 sc = 0u;
-        if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !ParseUnsignedU32AttrArg(attr.arguments[0], sc)
-            || (sc != 1u && sc != 2u && sc != 4u && sc != 8u && sc != 16u)){
+        if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !ParseU32OrExprAttrArg(attr.arguments[0], exprParser, sc, ps.sampleCountExpr)){
+            cursor.error(attr.line, attr.column, "'[sample_count(N)]' expects one of 1, 2, 4, 8, or 16, or a constant expression");
+            return false;
+        }
+        if(!ps.sampleCountExpr && (sc != 1u && sc != 2u && sc != 4u && sc != 8u && sc != 16u)){
             cursor.error(attr.line, attr.column, "'[sample_count(N)]' expects one of 1, 2, 4, 8, or 16");
             return false;
         }
@@ -583,36 +643,36 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "max_recursion_depth"){
                 bit = 1u << 2u;
-                if(!ParseUnsignedU32AttrArg(arg, ps.maxRecursionDepth)){
-                    cursor.error(attr.line, attr.column, "'ray_tracing(max_recursion_depth = ...)' expects unsigned integer");
+                if(!ParseU32OrExprAttrArg(arg, exprParser, ps.maxRecursionDepth, ps.maxRecursionDepthExpr)){
+                    cursor.error(attr.line, attr.column, "'ray_tracing(max_recursion_depth = ...)' expects unsigned integer or constant expression");
                     return false;
                 }
             }
             else if(arg.name == "allow_opacity_micromaps"){
                 bit = 1u << 3u;
-                if(!ParseBoolAttrArg(arg, ps.allowOpacityMicromaps)){
-                    cursor.error(attr.line, attr.column, "'ray_tracing(allow_opacity_micromaps = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, ps.allowOpacityMicromaps, ps.allowOpacityMicromapsExpr)){
+                    cursor.error(attr.line, attr.column, "'ray_tracing(allow_opacity_micromaps = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
             }
             else if(arg.name == "allow_cluster_as"){
                 bit = 1u << 4u;
-                if(!ParseBoolAttrArg(arg, ps.allowClusterAccelerationStructures)){
-                    cursor.error(attr.line, attr.column, "'ray_tracing(allow_cluster_as = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, ps.allowClusterAccelerationStructures, ps.allowClusterAccelerationStructuresExpr)){
+                    cursor.error(attr.line, attr.column, "'ray_tracing(allow_cluster_as = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
             }
             else if(arg.name == "allow_spheres"){
                 bit = 1u << 5u;
-                if(!ParseBoolAttrArg(arg, ps.allowSpheres)){
-                    cursor.error(attr.line, attr.column, "'ray_tracing(allow_spheres = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, ps.allowSpheres, ps.allowSpheresExpr)){
+                    cursor.error(attr.line, attr.column, "'ray_tracing(allow_spheres = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
             }
             else if(arg.name == "allow_lss"){
                 bit = 1u << 6u;
-                if(!ParseBoolAttrArg(arg, ps.allowLinearSweptSpheres)){
-                    cursor.error(attr.line, attr.column, "'ray_tracing(allow_lss = ...)' expects 'true' or 'false'");
+                if(!ParseBoolOrExprAttrArg(arg, exprParser, ps.allowLinearSweptSpheres, ps.allowLinearSweptSpheresExpr)){
+                    cursor.error(attr.line, attr.column, "'ray_tracing(allow_lss = ...)' expects 'true', 'false', or a constant expression");
                     return false;
                 }
             }
@@ -653,22 +713,31 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "closest_hit"){
                 bit = 1u << 1u;
-                if(!ParseBoolAttrArg(arg, hg.hasClosestHit)){
-                    cursor.error(attr.line, attr.column, "'ray_hit_group(closest_hit = ...)' expects 'true' or 'false'");
+                if(ParseStringAttrArg(arg, hg.closestHitMethod)){
+                    hg.hasClosestHit = true;
+                }
+                else if(!ParseBoolOrExprAttrArg(arg, exprParser, hg.hasClosestHit, hg.closestHitExpr)){
+                    cursor.error(attr.line, attr.column, "'ray_hit_group(closest_hit = ...)' expects 'true', 'false', a method name string, or a constant expression");
                     return false;
                 }
             }
             else if(arg.name == "any_hit"){
                 bit = 1u << 2u;
-                if(!ParseBoolAttrArg(arg, hg.hasAnyHit)){
-                    cursor.error(attr.line, attr.column, "'ray_hit_group(any_hit = ...)' expects 'true' or 'false'");
+                if(ParseStringAttrArg(arg, hg.anyHitMethod)){
+                    hg.hasAnyHit = true;
+                }
+                else if(!ParseBoolOrExprAttrArg(arg, exprParser, hg.hasAnyHit, hg.anyHitExpr)){
+                    cursor.error(attr.line, attr.column, "'ray_hit_group(any_hit = ...)' expects 'true', 'false', a method name string, or a constant expression");
                     return false;
                 }
             }
             else if(arg.name == "intersection"){
                 bit = 1u << 3u;
-                if(!ParseBoolAttrArg(arg, hg.hasIntersection)){
-                    cursor.error(attr.line, attr.column, "'ray_hit_group(intersection = ...)' expects 'true' or 'false'");
+                if(ParseStringAttrArg(arg, hg.intersectionMethod)){
+                    hg.hasIntersection = true;
+                }
+                else if(!ParseBoolOrExprAttrArg(arg, exprParser, hg.hasIntersection, hg.intersectionExpr)){
+                    cursor.error(attr.line, attr.column, "'ray_hit_group(intersection = ...)' expects 'true', 'false', a method name string, or a constant expression");
                     return false;
                 }
             }
@@ -687,6 +756,36 @@ namespace __hidden_adhd_decl_parser_class{
             seenMask |= bit;
         }
         ps.rayHitGroups.push_back(hg);
+        return true;
+    }
+
+    if(attr.name == KeywordSemantics::s_UseStage){
+        if(attr.arguments.empty() || attr.arguments.size() > 2u){
+            cursor.error(attr.line, attr.column, "'[use_stage(TargetPipeline[, \"stage\"])]' expects 1 or 2 arguments");
+            return false;
+        }
+        const ParsedAttributeArg& targetArg = attr.arguments[0];
+        if(!targetArg.name.empty() || targetArg.kind != TokenType::Identifier || targetArg.text.empty()){
+            cursor.error(attr.line, attr.column, "'[use_stage(TargetPipeline[, \"stage\"])]' expects a pipeline type name as its first argument");
+            return false;
+        }
+        MStringView stageName;
+        if(attr.arguments.size() == 2u){
+            const ParsedAttributeArg& stageArg = attr.arguments[1];
+            if(!stageArg.name.empty() || !ParseStringAttrArg(stageArg, stageName)){
+                cursor.error(attr.line, attr.column, "'[use_stage(TargetPipeline, \"stage\")]' expects a shader stage string literal as its second argument");
+                return false;
+            }
+            if(!SymbolTable::IsValidShaderStageName(stageName) || stageName == "compute"){
+                cursor.error(attr.line, attr.column, "'[use_stage(...)]' specifies an unsupported or non-borrowable shader stage (cannot borrow 'compute')");
+                return false;
+            }
+        }
+        ClassDecl::GpuPipelineStageBorrow borrow;
+        borrow.targetPipelineName = targetArg.text;
+        borrow.explicitStageName = stageName;
+        borrow.span = SourceSpan{ attr.line, attr.column, decl.span.fileIndex };
+        decl.borrowedStages.push_back(borrow);
         return true;
     }
 
@@ -820,6 +919,26 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             decl->isGpuPipeline = true;
             matchedAttr = true;
         }
+        if(!matchedAttr && attr.name == KeywordSemantics::s_CpuThreshold){
+            if(isExtern){
+                m_cursor.error(attr.line, attr.column, "'[cpu_threshold(...)]' on classes is only permitted on an authored '[gpu_pipeline]'");
+                return nullptr;
+            }
+            MStringView threshErr;
+            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_cursor.arena(), decl->hasGpuCpuThreshold, decl->gpuCpuThresholdParallel, decl->gpuCpuThresholdExpr, threshErr)){
+                m_cursor.error(attr.line, attr.column, threshErr);
+                return nullptr;
+            }
+            matchedAttr = true;
+        }
+        if(!matchedAttr && attr.name == KeywordSemantics::s_NoParamSpill){
+            if(isExtern || decl->noParamSpill || !attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[no_param_spill]' takes no arguments and may appear once on an authored '[gpu_pipeline]'");
+                return nullptr;
+            }
+            decl->noParamSpill = true;
+            matchedAttr = true;
+        }
         if(!matchedAttr && attr.name == KeywordSemantics::s_MaterialConstant){
             if(isExtern || decl->isMaterialConstant || !attr.arguments.empty()){
                 m_cursor.error(attr.line, attr.column, "'[material_constant]' takes no arguments and may appear once on an authored class");
@@ -874,8 +993,9 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             || attr.name == KeywordSemantics::s_SampleCount
             || attr.name == KeywordSemantics::s_RayTracing
             || attr.name == KeywordSemantics::s_RayHitGroup
+            || attr.name == KeywordSemantics::s_UseStage
         )){
-            if(!__hidden_adhd_decl_parser_class::ParsePipelineStateClassAttribute(attr, *decl, seenBlendAlphaToCoverage, expectedBlendAlphaToCoverage, m_cursor))
+            if(!__hidden_adhd_decl_parser_class::ParsePipelineStateClassAttribute(attr, *decl, seenBlendAlphaToCoverage, expectedBlendAlphaToCoverage, m_cursor, m_exprParser))
                 return nullptr;
             if(!seenPipelineStateAttr){
                 seenPipelineStateAttr = true;
@@ -890,6 +1010,14 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     }
     if(seenPipelineStateAttr && (isExtern || !decl->isGpuPipeline)){
         m_cursor.error(firstPipelineStateAttrSpan.line, firstPipelineStateAttrSpan.column, "pipeline state attributes are only allowed on '[gpu_pipeline]' classes");
+        return nullptr;
+    }
+    if(decl->noParamSpill && !decl->isGpuPipeline){
+        m_cursor.error(span.line, span.column, "'[no_param_spill]' on classes is only permitted on '[gpu_pipeline]'");
+        return nullptr;
+    }
+    if(decl->hasGpuCpuThreshold && !decl->isGpuPipeline){
+        m_cursor.error(span.line, span.column, "'[cpu_threshold(...)]' on classes is only permitted on '[gpu_pipeline]'");
         return nullptr;
     }
     ApplyExternBindingAttrs(*decl, extAttrs);
@@ -1387,7 +1515,7 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
         }
         if(!matchedAttr){
             const char* ioErr = nullptr;
-            if(TryParseShaderIoAttribute(attr, !isMemberStatic, field->shaderSemantic, field->vkLocationText, field->hasVkLocation, field->shaderInterpolationMask, field->isRowMajor, ioErr)){
+            if(TryParseShaderIoAttribute(attr, !isMemberStatic, field->shaderSemantic, field->shaderInterpolationMask, ioErr)){
                 matchedAttr = true;
             }
             else if(ioErr){
@@ -1396,16 +1524,16 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
             }
         }
         if(!matchedAttr){
-            m_cursor.error(attr.line, attr.column, "unsupported attribute on field; expected 'transient', 'reflect', 'semantic(\"...\")', 'vk_location(...)', 'vertex_format(\"...\")', 'vertex_stream(N)', 'vertex_instanced', 'row_major', 'globallycoherent', or interpolation qualifier");
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on field; expected 'transient', 'reflect', 'semantic(\"...\")', 'vertex_format(\"...\")', 'vertex_stream(N)', 'vertex_instanced', 'globallycoherent', or interpolation qualifier");
             return false;
         }
     }
-    if((!field->shaderSemantic.empty() || field->hasVkLocation || field->isRowMajor || field->isGloballyCoherent || field->isConst || field->shaderInterpolationMask != 0u
+    if((!field->shaderSemantic.empty() || field->isGloballyCoherent || field->isConst || field->shaderInterpolationMask != 0u
         || !field->vertexFormat.empty() || field->hasVertexBufferIndex || field->isVertexInstanced)
         && (field->isReflect || field->isTransient)){
         m_cursor.error(span.line, span.column, field->isConst
             ? "'const' GPU handle fields cannot be combined with '[reflect]' or '[transient]'"
-            : "shader field attributes ('semantic', 'vk_location', 'vertex_*', 'row_major', 'globallycoherent', interpolation qualifiers) cannot be combined with 'reflect' or 'transient'");
+            : "shader field attributes ('semantic', 'vertex_*', 'globallycoherent', interpolation qualifiers) cannot be combined with 'reflect' or 'transient'");
         return false;
     }
     if(field->isConst && field->isGloballyCoherent){

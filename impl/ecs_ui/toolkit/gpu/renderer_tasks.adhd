@@ -553,13 +553,14 @@ b8 RecordGpuRaster(in UiRasterPassParams payload, mut GpuGraphicsCommandContext 
         }
         if(!ResolvePaintParams(frame.deref(), draw, effects, payload.sampledScratchHandle, push))
             return false;
-        GpuDrawIndexed(
+        if(!GpuDrawIndexed(
             ctx,
             UiPaintPipeline,
             draw.indexCount,
             1u,
             draw.firstIndex,
             0,
+            0u,
             push.scale,
             push.translate,
             push.vertices,
@@ -571,8 +572,7 @@ b8 RecordGpuRaster(in UiRasterPassParams payload, mut GpuGraphicsCommandContext 
             push.effects,
             push.effectIndex,
             push.clipMaskIndex
-        );
-        if(!ctx.lastBindSucceeded())
+        ))
             return false;
         hasDraw = true;
     }
@@ -597,16 +597,17 @@ b8 RecordGpuOutput(in UiOutputPassParams payload, mut GpuGraphicsCommandContext 
     viewport.addViewport(Viewport(0.0f, cast<f32>(target.width), 0.0f, cast<f32>(target.height), 0.0f, 1.0f));
     ctx.setFramebuffer(payload.acquired.framebuffer);
     ctx.setViewport(viewport);
-    GpuDraw(
+    if(!GpuDraw(
         ctx,
         UiOutputPipeline,
         s_GpuFullscreenTriangleVertexCount,
         1u,
+        0u,
+        0u,
         frame.deref().m_target.deref().m_color.handle(),
         resources.m_sampler.handle(),
         payload.presentationMode
-    );
-    if(!ctx.lastBindSucceeded())
+    ))
         return false;
     ctx.endRenderPass();
     return !ctx.hasCommandRecordingFailed();

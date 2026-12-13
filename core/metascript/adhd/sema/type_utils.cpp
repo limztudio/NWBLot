@@ -294,7 +294,6 @@ private:
     struct BuiltinSlangStructField{
         MStringView name{};
         TypeRef* type = nullptr;
-        b8 isRowMajor = false;
         b8 isConst = false;
     };
 
@@ -324,7 +323,7 @@ private:
     };
 
     static inline constexpr u32 s_BinaryCacheMagic = 0x4E574250u;
-    static inline constexpr u32 s_BinaryCacheVersion = 22u;
+    static inline constexpr u32 s_BinaryCacheVersion = 23u;
 
     [[nodiscard]] static u64 ComputeBinaryCacheSchemaSignature()noexcept{
         u64 sig = s_Fnv64OffsetBasis;
@@ -842,6 +841,10 @@ public:
             selfExpr(selfExpr, selfStmt, selfType, s->gpuCommandExpr, depth + 1u);
             selfExpr(selfExpr, selfStmt, selfType, s->gpuCpuThresholdExpr, depth + 1u);
             selfExpr(selfExpr, selfStmt, selfType, s->gpuShaderVariantExpr, depth + 1u);
+            selfExpr(selfExpr, selfStmt, selfType, s->gpuForIndirectBuf, depth + 1u);
+            selfExpr(selfExpr, selfStmt, selfType, s->gpuForIndirectOffset, depth + 1u);
+            selfExpr(selfExpr, selfStmt, selfType, s->gpuForRangeExpr, depth + 1u);
+            selfType(selfExpr, selfStmt, selfType, s->gpuForRangeElemType, depth + 1u);
         };
         const auto walkTemplateParams = [&](const Span<const TemplateParamDecl> params) -> void{
             for(const TemplateParamDecl& tp : params){
@@ -984,7 +987,6 @@ public:
                 dstField->name = InternArenaString(arena, f.name);
                 dstField->access = AccessSpecifier::Public;
                 dstField->type = CloneTypeRef(arena, f.type, true);
-                dstField->isRowMajor = f.isRowMajor;
                 dstField->isConst = f.isConst;
                 dst->fields.push_back(dstField);
                 dst->orderedFields.push_back(dstField);
@@ -1515,7 +1517,6 @@ private:
                     rec.fields.push_back(BuiltinSlangStructField{
                         ownString(field->name),
                         cloneTypeRef(field->type),
-                        field->isRowMajor,
                         field->isConst
                     });
                 }
@@ -2184,6 +2185,7 @@ private:
                 || !reader.readBool(rm.returnsReference)
                 || !reader.readValue(retArgRefModeByte)
                 || !reader.readBool(rm.allowsCppUnwind)
+                || !reader.readValue(rm.retainedArgMask)
             ){
                 resetRegistryState();
                 return false;
@@ -2514,7 +2516,6 @@ private:
                 i32 fieldTypeIdx = -1;
                 if(!reader.readStringRef(m_sourceText, f.name)
                     || !reader.readValue(fieldTypeIdx)
-                    || !reader.readBool(f.isRowMajor)
                     || !reader.readBool(f.isConst)
                 ){
                     resetRegistryState();
@@ -2744,6 +2745,7 @@ private:
             writer.writeBool(rm.returnsReference);
             writer.writeValue(static_cast<u8>(rm.returnTypeArgRefMode));
             writer.writeBool(rm.allowsCppUnwind);
+            writer.writeValue(rm.retainedArgMask);
         }
 
         writer.writeValue(static_cast<u32>(m_receiverSignatures.size()));
@@ -2899,7 +2901,6 @@ private:
                 writer.writeString(f.name);
                 const i32 fieldTypeIdx = f.type ? typeRefIndices.find(f.type)->second : -1;
                 writer.writeValue(fieldTypeIdx);
-                writer.writeBool(f.isRowMajor);
                 writer.writeBool(f.isConst);
             }
         }

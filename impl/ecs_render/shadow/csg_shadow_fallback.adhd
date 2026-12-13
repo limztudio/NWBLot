@@ -6,11 +6,10 @@
 #define NWB_LIGHT_SPACE_OCCLUDER 0
 #endif
 #ifndef NWB_CSG_RAY_HARDWARE
-#error "Select the CSG ray collector before including shadow geometry"
+#define NWB_CSG_RAY_HARDWARE 0
 #endif
 
 #include "sw_binding_slots.adhd"
-#define NWB_CSG_RAY_SW_STACK_SIZE s_ShaderSwShadowMeshStackSize
 
 #include "csg_shadow_resources.adhd"
 #include "csg_shadow_diagnostics.adhd"
@@ -175,16 +174,12 @@ u32 NwbCsgShadowRayInstanceOptics(
     visitor.optics.crossingCount = 0u;
 #if NWB_CSG_RAY_HARDWARE
 #if NWB_CSG_RAY_RETAINED_POSE
-    failure = NwbCsgRayCollectCrossings(tlas, contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
+    failure = NwbCsgRayCollectCrossingsHw(tlas, contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
 #else
-    failure = NwbCsgRayCollectCrossings(tlas, contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
+    failure = NwbCsgRayCollectCrossingsHw(tlas, contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
 #endif
 #else
-#if NWB_CSG_RAY_RETAINED_POSE
-    failure = NwbCsgRayCollectCrossings(contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
-#else
-    failure = NwbCsgRayCollectCrossings(contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
-#endif
+    failure = NwbCsgRayCollectCrossingsSw<s_ShaderSwShadowMeshStackSize, NwbCsgShadowRayOpenVisitor>(contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
 #endif
     if(failure != 0u)
         return failure;
@@ -276,11 +271,7 @@ VectorHalf NwbCsgShadowRayVisibility(
         const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
 #endif
 #else
-#if NWB_CSG_RAY_RETAINED_POSE
-        const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(contextSlot, materialSlot, contextSlots.meshInstances.slot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
-#else
-        const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(contextSlot, materialSlot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
-#endif
+        const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary<s_ShaderSwShadowMeshStackSize>(contextSlot, materialSlot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
 #endif
         if(boundary.failure != 0u)
             return NwbCsgShadowRayFailure(csgContext, boundary.failure);

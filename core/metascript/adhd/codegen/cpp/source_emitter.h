@@ -6,6 +6,7 @@
 
 
 #include "../codegen_common.h"
+#include "../../sema/gpu_partition_analyzer.h"
 #include "cpp_type_emitter.h"
 #include "simd_codegen_utils.h"
 
@@ -30,6 +31,9 @@ public:
         , m_symbols(symbols)
         , m_typeEmitter(symbols)
         , m_activeLocalVarDecls(arena)
+        , m_activeScopeGpuForTasks(arena)
+        , m_activeGpuComputeScopes(arena)
+        , m_gpuForBoundScopeVars(arena)
     {}
 
 
@@ -79,6 +83,7 @@ public:
         enum Enum : u8{
             None,
             Add,
+            Mul,
             And,
             Or,
             Xor,
@@ -89,14 +94,85 @@ public:
         };
     };
     [[nodiscard]] static CpuAtomicOp::Enum TryClassifyCpuAtomicOp(MStringView opName)noexcept;
-    void emitGpuCpuHelperMethods(MString& out, const ClassDecl* ownerPipeline, const MVector<const MethodDecl*>& helpers, b8 runnerUsesWaveSync = false)const;
+    [[nodiscard]] static constexpr MStringView CpuTextureCppTypePrefix(const GpuHandleKind::Enum hk)noexcept{
+        if(hk == GpuHandleKind::Texture1D || hk == GpuHandleKind::RWTexture1D)
+            return "::GpuCpuTexture1D<";
+        if(hk == GpuHandleKind::Texture2DMS)
+            return "::GpuCpuTexture2DMS<";
+        if(hk == GpuHandleKind::Texture3D || hk == GpuHandleKind::RWTexture3D)
+            return "::GpuCpuTexture3D<";
+        if(hk == GpuHandleKind::Texture2DArray || hk == GpuHandleKind::RWTexture2DArray)
+            return "::GpuCpuTexture2DArray<";
+        if(hk == GpuHandleKind::TextureCube)
+            return "::GpuCpuTextureCube<";
+        if(hk == GpuHandleKind::TextureCubeArray)
+            return "::GpuCpuTextureCubeArray<";
+        return "::GpuCpuTexture2D<";
+    }
+    [[nodiscard]] static constexpr b8 IsReadOnlyGpuTextureKind(const GpuHandleKind::Enum hk)noexcept{
+        return hk == GpuHandleKind::Texture1D
+            || hk == GpuHandleKind::Texture2D
+            || hk == GpuHandleKind::Texture3D
+            || hk == GpuHandleKind::Texture2DArray
+            || hk == GpuHandleKind::Texture2DMS
+            || hk == GpuHandleKind::TextureCube
+            || hk == GpuHandleKind::TextureCubeArray;
+    }
+    [[nodiscard]] static constexpr MStringView CpuBindlessTextureResolverName(const GpuHandleKind::Enum hk)noexcept{
+        if(hk == GpuHandleKind::Texture1D || hk == GpuHandleKind::RWTexture1D)
+            return "resolveTexture1D<";
+        if(hk == GpuHandleKind::Texture2DMS)
+            return "resolveTexture2DMS<";
+        if(hk == GpuHandleKind::Texture3D || hk == GpuHandleKind::RWTexture3D)
+            return "resolveTexture3D<";
+        if(hk == GpuHandleKind::Texture2DArray || hk == GpuHandleKind::RWTexture2DArray)
+            return "resolveTexture2DArray<";
+        if(hk == GpuHandleKind::TextureCube)
+            return "resolveTextureCube<";
+        if(hk == GpuHandleKind::TextureCubeArray)
+            return "resolveTextureCubeArray<";
+        return "resolveTexture2D<";
+    }
+    struct IndirectBufferAdaptKind final{
+        enum Enum : u8{
+            None = 0u,
+            Dual = 1u,
+            DualRaw = 2u,
+            OwnedDual = 3u,
+        };
+    };
+    struct ActiveGpuComputeScopeEntry final{
+        const Stmt* localDecl = nullptr;
+        const FieldDecl* fieldDecl = nullptr;
+        MStringView paramName;
+        MString boundVarName;
+    };
+    [[nodiscard]] IndirectBufferAdaptKind::Enum classifyIndirectBufferAdaptKind(const Expr* ibArg)const noexcept;
+    void emitCpuBindlessHandleResolveCpp(
+        MString& out,
+        const TypeRef& handleType,
+        MStringView slotOrAddrExpr,
+        MStringView countExpr,
+        MStringView byteOffsetExpr,
+        MStringView allowMutCond,
+        MStringView isParallelExpr
+    )const;
+    void emitCpuMirrorToHandleExprCpp(
+        MString& out,
+        const TypeRef& tr,
+        MStringView allowMutCond,
+        MStringView srcExpr,
+        MStringView isParallelExpr
+    )const;
+    void emitGpuCpuHelperMethods(MString& out, const ClassDecl* ownerPipeline, const MVector<CpuRunnerHelperSpec>& helpers, b8 runnerUsesWaveSync = false, b8 runnerUsesSpecConsts = false)const;
     void emitCpuRunnerTypeCpp(MString& out, const TypeRef& type, b8 isMut)const;
-    void emitCpuRunnerHandleStructDefs(MString& out, const MethodDecl& kernel, Span<const MethodDecl* const> helpers, const ClassDecl* ownerPipeline)const;
+    void emitCpuRunnerHandleStructDefs(MString& out, const MethodDecl& kernel, Span<const CpuRunnerHelperSpec> helpers, const ClassDecl* ownerPipeline)const;
+    void emitCpuHandleConstructorExpr(MString& out, const TypeRef& handleType, Span<const Expr* const> args, b8 isReadOnlyContext)const;
     void emitParallelForIndexLambda(MString& out)const;
-    void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, CpuRunnerEmitKind::Enum kind, const ClassDecl* ownerPipeline = nullptr, const GpuTemplateInstantiation* gpuTemplateInst = nullptr)const;
+    void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, CpuRunnerEmitKind::Enum kind, const ClassDecl* ownerPipeline = nullptr, const GpuTemplateInstantiation* gpuTemplateInst = nullptr, b8 withSpecConst = false)const;
     void emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel, const ClassDecl* ownerPipeline = nullptr, const GpuTemplateInstantiation* gpuTemplateInst = nullptr)const;
     void emitGpuKernelCpuRunner(MString& out, const MethodDecl& kernel, const ClassDecl* ownerPipeline = nullptr)const;
-    void emitMethodBodyBlock(MString& out, const MethodDecl& method, u32 indent)const;
+    void emitMethodBodyBlock(MString& out, const MethodDecl& method, u32 indent, const TypeRef* overrideReturnType = nullptr)const;
     void emitConstructorNotNullInitializers(MString& out, Span<const FieldDecl* const> orderedFields, const MethodDecl& ctor)const;
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;
     void beginLineTracking(const TranslationUnit* unit, MStringView generatedFilename)const noexcept{
@@ -187,6 +263,7 @@ private:
 private:
     mutable const ClassDecl* m_activeOwnerClass = nullptr;
     mutable b8 m_activeOwnerNeedsArena = false;
+    mutable Span<const TemplateParamDecl> m_activeCallableTemplateParams{};
     mutable Span<const TemplateParamDecl> m_activeTemplateParams{};
     mutable Span<const TypeArg> m_activeTemplateArgs{};
     mutable Span<const FieldDecl* const> m_activeOrderedFields{};
@@ -196,11 +273,13 @@ private:
     mutable b8 m_inGpuCpuWaveCoroutine = false;
     mutable b8 m_inGpuCpuHasHelperGroupShared = false;
     mutable b8 m_inGpuCpuRunnerUsesWaveSync = false;
+    mutable b8 m_inGpuCpuUsesSpecConst = false;
+    mutable b8 m_inCpuConstHandleInit = false;
     mutable u32 m_gpuCpuWaveSiteCounter = 0u;
     mutable b8 m_allowsCppUnwind = false;
     mutable b8 m_inConditionalNoexcept = false;
     mutable b8 m_emittingScalarSimd = false;
-    mutable const MVector<const MethodDecl*>* m_cpuRunnerHelpers = nullptr;
+    mutable const MVector<CpuRunnerHelperSpec>* m_cpuRunnerHelpers = nullptr;
     mutable const ClassDecl* m_cpuRunnerPipeline = nullptr;
     mutable const HashMap<const Stmt*, MString, MetaArena>* m_cpuRunnerGroupSharedRemap = nullptr;
     mutable const MStringMap<MString>* m_noexceptLocalSubstitutions = nullptr;
@@ -208,10 +287,11 @@ private:
     mutable const Expr* m_wrappedAssignOwnerSubExpr = nullptr;
     mutable MStringView m_wrappedAssignOwnerSubName;
     struct CpuRunnerEmitScope;
-    [[nodiscard]] b8 collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* ownerPipeline, MVector<const MethodDecl*>& outHelpers)const noexcept;
+    [[nodiscard]] b8 collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* ownerPipeline, MVector<CpuRunnerHelperSpec>& outHelpers)const noexcept;
     [[nodiscard]] b8 instantiatedStatementsNeedScratchArena(Span<const Stmt* const> statements)const;
     [[nodiscard]] b8 instantiatedExprNeedsScratchArena(const Expr* expr)const;
     mutable const TypeRef* m_activeCallerArenaReturnType = nullptr;
+    mutable const TypeRef* m_activeReturnType = nullptr;
     mutable u32 m_parallelWorkerDepth = 0u;
     mutable b8 m_hasActiveTaskScope = false;
     mutable u32 m_taskGuardCounter = 0u;
@@ -219,6 +299,10 @@ private:
     mutable TokenType::Enum m_unfusedLogicOp = TokenType::EndOfFile;
     mutable const MVector<const Expr*>* m_skippedCtorAssignExprs = nullptr;
     mutable MVector<const Stmt*> m_activeLocalVarDecls;
+    mutable MVector<const Stmt*> m_activeScopeGpuForTasks;
+    mutable MVector<ActiveGpuComputeScopeEntry> m_activeGpuComputeScopes;
+    mutable HashMap<const Stmt*, MString, MetaArena> m_gpuForBoundScopeVars;
+    mutable u32 m_gpuScopeGuardCounter = 0u;
     mutable Span<const Stmt* const> m_remainingBlockStatements;
     mutable LineDirectiveTracker m_lineTracker;
     mutable u32 m_suppressLineDirectivesDepth = 0u;

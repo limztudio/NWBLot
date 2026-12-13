@@ -12,7 +12,6 @@ import sys
 import tempfile
 
 from reflection_optical_reference import DENSE_CASES
-from reflection_image_analysis import ReflectionImageAnalysis
 from reflection_optical_image_evidence import ReflectionOpticalImageEvidence
 from reflection_optical_evidence import (ReflectionOpticalEvidence,
     LIT_HARDWARE, LIT_OPTICAL_CSG_CAP, LIT_OPTICAL_CSG_DENSE, LIT_OPTICAL_CSG_GROUP_ENTRY,
@@ -44,7 +43,6 @@ LIT_MIRRORED = "mirrored"
 LIT_OPTICAL = "optical_"
 LIT_BMP = ".bmp"
 LIT_LOG = ".log"
-LIT_UTF_8 = "utf-8"
 
 
 @dataclass(frozen=True)

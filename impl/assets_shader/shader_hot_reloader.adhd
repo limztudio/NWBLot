@@ -158,7 +158,23 @@ b8 ExpandHotReloadEntryVariantCombos(
     return true;
 }
 
+void AppendUniqueHotReloadDependencies(
+    in Vector<Path> additions,
+    mut HashSet<String> seenKeys,
+    mut Vector<Path> outDeps
+){
+    for(in Path dep : additions){
+        Path normalized = dep.lexicallyNormal();
+        const Expected<Path, ErrorCode> absDep = AbsolutePath(dep);
+        if(absDep.has_value())
+            normalized = absDep.value().lexicallyNormal();
+        if(seenKeys.insert(NativePathComparisonKey(normalized)).second)
+            AppendOwnedPath(outDeps, normalized);
+    }
+}
+
 b8 PrepareShaderHotReloadVariant(
+    in Path repoRoot,
     in Path sourcePath,
     in Vector<Path> includeDirectories,
     in Span<ShaderInterfaceDispatchTable> dispatchTables,
@@ -175,6 +191,7 @@ b8 PrepareShaderHotReloadVariant(
     mut u32 outCapabilityMask,
     mut u64 outLoweredHash,
     mut b8 outSelfContained,
+    mut Vector<Path> outGpuDependencies,
     mut String outAdhdError
 ){
     outVariant.clear();
@@ -184,6 +201,7 @@ b8 PrepareShaderHotReloadVariant(
     outCapabilityMask = 0u;
     outLoweredHash = 0u;
     outSelfContained = false;
+    outGpuDependencies.clear();
     outAdhdError.clear();
 
     const Expected<String> canonicalVariant = BuildCanonicalShaderVariantName(combo);
@@ -208,15 +226,18 @@ b8 PrepareShaderHotReloadVariant(
     b8 hasExternalIncludes = false;
     if(!CompileAdhdShaderToSlang(
         sourcePath,
+        repoRoot,
         entry.entryPoint,
         Span<Path>(includeDirectories),
         Span<ShaderMacroDefinition>(outArguments),
+        Span<StringView>(s_ReservedShaderDefines),
         dispatchTables,
         Span<ShaderProgrammaticInstantiation>(programmaticInsts),
         entry.emitOnlyProgrammaticGpuEntrypoints,
         outLoweredSlang,
         outCapabilityMask,
         hasExternalIncludes,
+        outGpuDependencies,
         outAdhdError
     ))
         return false;
@@ -245,9 +266,14 @@ void CaptureShaderHotReloadLoweredHashes(
     in Span<ShaderOwnedMacroDefinition> optionalVariantDefines,
     in b8 emitDebugInfo,
     in u64 compilerFingerprint,
-    mut HashMap<Name, u64> outHashes
+    mut HashMap<Name, u64> outHashes,
+    mut Vector<Path> outPrunedDependencies,
+    mut b8 outAllVariantsCompiled
 ){
     outHashes.clear();
+    outPrunedDependencies.clear();
+    outAllVariantsCompiled = false;
+
     Vector<ShaderCookEntry> entries;
     if(isProgrammatic){
         entries.push_back(programmaticEntry);
@@ -263,17 +289,26 @@ void CaptureShaderHotReloadLoweredHashes(
     u32 capabilityMask = 0u;
     u64 loweredHash = 0u;
     b8 selfContained = false;
+    Vector<Path> variantGpuDeps;
+    HashSet<String> seenPrunedDeps;
     String adhdError;
     Vector<ShaderDefineCombo> combos;
+    b8 compiledAll = !entries.empty();
+    usize compiledVariantCount = 0u;
     for(in ShaderCookEntry entry : entries){
         const Expected<Optional<Name>, NameTextError> parsedShader = ToName(entry.name);
         const Expected<Optional<Name>, NameTextError> parsedStage = ToName(entry.archiveStage);
-        if(!parsedShader.has_value() || !parsedShader.value().has_value() || !parsedStage.has_value() || !parsedStage.value().has_value())
+        if(!parsedShader.has_value() || !parsedShader.value().has_value() || !parsedStage.has_value() || !parsedStage.value().has_value()){
+            compiledAll = false;
             continue;
-        if(!ExpandHotReloadEntryVariantCombos(entry, optionalVariantDefines, combos))
+        }
+        if(!ExpandHotReloadEntryVariantCombos(entry, optionalVariantDefines, combos)){
+            compiledAll = false;
             continue;
+        }
         for(in ShaderDefineCombo combo : combos){
             if(!PrepareShaderHotReloadVariant(
+                repoRoot,
                 sourcePath,
                 includeDirectories,
                 dispatchTables,
@@ -290,13 +325,19 @@ void CaptureShaderHotReloadLoweredHashes(
                 capabilityMask,
                 loweredHash,
                 selfContained,
+                variantGpuDeps,
                 adhdError
-            ))
+            )){
+                compiledAll = false;
                 continue;
+            }
+            ++compiledVariantCount;
+            AppendUniqueHotReloadDependencies(variantGpuDeps, seenPrunedDeps, outPrunedDependencies);
             if(selfContained)
                 outHashes.insert_or_assign(virtualPath, loweredHash);
         }
     }
+    outAllVariantsCompiled = compiledAll && compiledVariantCount > 0u;
 }
 
 b8 CompileShaderSourceOverrides(
@@ -311,9 +352,11 @@ b8 CompileShaderSourceOverrides(
     in u64 compilerFingerprint,
     mut HashMap<Name, u64> inOutLoweredHashes,
     mut Vector<u8> scratchBytecode,
-    mut Vector<ShaderHotReloadStagedPayload> outStaged
+    mut Vector<ShaderHotReloadStagedPayload> outStaged,
+    mut Vector<Path> outPrunedDependencies
 ){
     outStaged.clear();
+    outPrunedDependencies.clear();
     Vector<ShaderCookEntry> entries;
     if(isProgrammatic){
         entries.push_back(programmaticEntry);
@@ -331,6 +374,8 @@ b8 CompileShaderSourceOverrides(
     u32 capabilityMask = 0u;
     u64 loweredHash = 0u;
     b8 selfContained = false;
+    Vector<Path> variantGpuDeps;
+    HashSet<String> seenPrunedDeps;
     String adhdError;
     Vector<ShaderDefineCombo> combos;
 
@@ -351,6 +396,7 @@ b8 CompileShaderSourceOverrides(
 
         for(in ShaderDefineCombo combo : combos){
             if(!PrepareShaderHotReloadVariant(
+                repoRoot,
                 sourcePath,
                 includeDirectories,
                 dispatchTables,
@@ -367,12 +413,14 @@ b8 CompileShaderSourceOverrides(
                 capabilityMask,
                 loweredHash,
                 selfContained,
+                variantGpuDeps,
                 adhdError
             )){
                 if(!adhdError.empty())
                     error("Shader compile failed for '{}' (variant '{}'):\n{}", entry.name, variant, adhdError);
                 return false;
             }
+            AppendUniqueHotReloadDependencies(variantGpuDeps, seenPrunedDeps, outPrunedDependencies);
 
             if(selfContained){
                 const auto existingHash = inOutLoweredHashes.find(virtualPath);
@@ -390,6 +438,7 @@ b8 CompileShaderSourceOverrides(
             request.programmaticInstantiation = entry.programmaticInstantiation;
             request.emitOnlyProgrammaticGpuEntrypoints = entry.emitOnlyProgrammaticGpuEntrypoints;
             request.sourcePath = sourcePath;
+            request.repoRoot = repoRoot;
             request.optimizationLevel = entry.optimizationLevel;
             request.compilerFingerprint = compilerFingerprint;
             request.emitDebugInfo = emitDebugInfo;
@@ -442,6 +491,34 @@ class ShaderHotReloader : NoCopy{
         this.m_compilerFingerprint = 0u;
         this.m_emitDebugInfo = true;
         this.m_initialized = false;
+    }
+
+    private void finalizeWatchedSource(mut ShaderHotReloadWatchedSource watched){
+        GatherShaderHotReloadDependencies(
+            watched.sourcePath,
+            watched.programmaticEntry.programmaticInstantiation,
+            this.m_includeDirectories,
+            Span<ShaderInterfaceDispatchTable>(this.m_dispatchTables),
+            watched.dependencies,
+            watched.dispatchTables
+        );
+        Vector<Path> unusedPrunedDeps;
+        b8 unusedAllCompiled = false;
+        CaptureShaderHotReloadLoweredHashes(
+            this.m_repoRoot,
+            watched.sourcePath,
+            this.m_includeDirectories,
+            Span<ShaderInterfaceDispatchTable>(watched.dispatchTables),
+            watched.isProgrammatic,
+            watched.programmaticEntry,
+            Span<ShaderOwnedMacroDefinition>(watched.optionalVariantDefines),
+            this.m_emitDebugInfo,
+            this.m_compilerFingerprint,
+            watched.lastLoweredSlangHashes,
+            unusedPrunedDeps,
+            unusedAllCompiled
+        );
+        CaptureShaderDiskFileStamps(watched.dependencies, watched.stamps);
     }
 
     public b8 init(
@@ -497,27 +574,7 @@ class ShaderHotReloader : NoCopy{
             mut ShaderHotReloadWatchedSource watched = this.m_watchedSources[this.m_watchedSources.size() - 1u];
             watched.sourcePath = normalizedSource;
             watched.isProgrammatic = false;
-            GatherShaderHotReloadDependencies(
-                normalizedSource,
-                watched.programmaticEntry.programmaticInstantiation,
-                this.m_includeDirectories,
-                Span<ShaderInterfaceDispatchTable>(this.m_dispatchTables),
-                watched.dependencies,
-                watched.dispatchTables
-            );
-            CaptureShaderDiskFileStamps(watched.dependencies, watched.stamps);
-            CaptureShaderHotReloadLoweredHashes(
-                this.m_repoRoot,
-                normalizedSource,
-                this.m_includeDirectories,
-                Span<ShaderInterfaceDispatchTable>(watched.dispatchTables),
-                false,
-                watched.programmaticEntry,
-                Span<ShaderOwnedMacroDefinition>(),
-                this.m_emitDebugInfo,
-                this.m_compilerFingerprint,
-                watched.lastLoweredSlangHashes
-            );
+            this.finalizeWatchedSource(watched);
         }
 
         HashSet<String> seenProgrammaticNames;
@@ -540,27 +597,7 @@ class ShaderHotReloader : NoCopy{
             watched.isProgrammatic = true;
             watched.programmaticEntry = progEntry;
             watched.optionalVariantDefines = prog.optionalVariantDefines;
-            GatherShaderHotReloadDependencies(
-                normalizedSource,
-                watched.programmaticEntry.programmaticInstantiation,
-                this.m_includeDirectories,
-                Span<ShaderInterfaceDispatchTable>(this.m_dispatchTables),
-                watched.dependencies,
-                watched.dispatchTables
-            );
-            CaptureShaderDiskFileStamps(watched.dependencies, watched.stamps);
-            CaptureShaderHotReloadLoweredHashes(
-                this.m_repoRoot,
-                normalizedSource,
-                this.m_includeDirectories,
-                Span<ShaderInterfaceDispatchTable>(watched.dispatchTables),
-                true,
-                watched.programmaticEntry,
-                Span<ShaderOwnedMacroDefinition>(watched.optionalVariantDefines),
-                this.m_emitDebugInfo,
-                this.m_compilerFingerprint,
-                watched.lastLoweredSlangHashes
-            );
+            this.finalizeWatchedSource(watched);
         }
 
         this.m_initialized = true;
@@ -575,6 +612,7 @@ class ShaderHotReloader : NoCopy{
         HashSet<Name> seenReloaded;
         Vector<ShaderDiskFileStamp> currentStamps;
         Vector<ShaderHotReloadStagedPayload> staged;
+        Vector<Path> prunedDeps;
         Vector<Path> refreshedDeps;
         Vector<ShaderInterfaceDispatchTable> refreshedTables;
 
@@ -582,6 +620,19 @@ class ShaderHotReloader : NoCopy{
             mut ShaderHotReloadWatchedSource watched = this.m_watchedSources[i];
             if(!HaveShaderDiskFileStampsChanged(watched.dependencies, watched.stamps, currentStamps))
                 continue;
+
+            const b8 gathered = GatherShaderHotReloadDependencies(
+                watched.sourcePath,
+                watched.programmaticEntry.programmaticInstantiation,
+                this.m_includeDirectories,
+                Span<ShaderInterfaceDispatchTable>(this.m_dispatchTables),
+                refreshedDeps,
+                refreshedTables
+            );
+            if(gathered){
+                watched.dispatchTables = refreshedTables;
+                watched.dependencies = refreshedDeps;
+            }
 
             if(!CompileShaderSourceOverrides(
                 this.m_repoRoot,
@@ -595,10 +646,14 @@ class ShaderHotReloader : NoCopy{
                 this.m_compilerFingerprint,
                 watched.lastLoweredSlangHashes,
                 this.m_scratchBytecode,
-                staged
+                staged,
+                prunedDeps
             )){
                 error("ShaderHotReloader: compilation failed for '{}'; preserving previous valid shader binary", watched.sourcePath);
-                watched.stamps = currentStamps;
+                if(gathered)
+                    CaptureShaderDiskFileStamps(watched.dependencies, watched.stamps);
+                else
+                    watched.stamps = currentStamps;
                 continue;
             }
 
@@ -609,18 +664,8 @@ class ShaderHotReloader : NoCopy{
                     outReloadedShaderIds.push_back(item.shaderName);
             }
 
-            if(GatherShaderHotReloadDependencies(
-                watched.sourcePath,
-                watched.programmaticEntry.programmaticInstantiation,
-                this.m_includeDirectories,
-                Span<ShaderInterfaceDispatchTable>(this.m_dispatchTables),
-                refreshedDeps,
-                refreshedTables
-            )){
-                watched.dependencies = refreshedDeps;
-                watched.dispatchTables = refreshedTables;
+            if(gathered)
                 CaptureShaderDiskFileStamps(watched.dependencies, watched.stamps);
-            }
             else
                 watched.stamps = currentStamps;
         }

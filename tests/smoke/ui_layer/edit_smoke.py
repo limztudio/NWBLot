@@ -11,7 +11,7 @@ from edit_native import EditNativeInput
 from edit_probe import CARET_RGB, TOLERANCE, caret_probe_position, caret_required, model, observe_edit, snapshot_from_logs
 from interaction_smoke import parse_args
 from probe_common import center
-from window_capture_smoke import run_smoke_main
+from window_capture_smoke import SmokeFailure, run_smoke_main
 from checkpoint_report import CHECKPOINT_SETTLE_SECONDS
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
 

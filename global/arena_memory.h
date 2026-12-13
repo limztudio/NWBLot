@@ -64,16 +64,6 @@ public:
     void releaseRetainedMemory()noexcept;
     void reset(u64 reservedBytes = 0u)noexcept;
 
-    void addReservedBytes(const u64 bytes)noexcept{
-        if(bytes != 0u && m_reservation == ArenaMemoryReservation::Separate)
-            m_storage.reservedBytes.fetch_add(bytes, MemoryOrder::relaxed);
-    }
-
-    void removeReservedBytes(const u64 bytes)noexcept{
-        if(bytes != 0u && m_reservation == ArenaMemoryReservation::Separate)
-            m_storage.reservedBytes.fetch_sub(bytes, MemoryOrder::relaxed);
-    }
-
     void addReservedBytesSingleThread(const u64 bytes)noexcept{
         if(bytes != 0u && m_reservation == ArenaMemoryReservation::Separate)
             m_storage.reservedBytes.store(m_storage.reservedBytes.load(MemoryOrder::relaxed) + bytes, MemoryOrder::relaxed);

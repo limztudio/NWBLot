@@ -316,7 +316,7 @@ u32 CountFrameReceiverCutters(
     in EntityID entity,
     in CsgResolvedReceiver resolved,
     in b8 transparent,
-    in CsgReceiverCpuBounds bounds,
+    in NwbCsgBounds bounds,
     in CsgReceiverPass pass
 ){
     if(!ShouldEvaluateCsgPassCutters(transparent, resolved.receiver.affectOpaquePass, resolved.receiver.affectTransparentPass, pass))

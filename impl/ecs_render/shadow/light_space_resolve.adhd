@@ -17,7 +17,7 @@
 #define NWB_CSG_RAY_HARDWARE 0
 #endif
 
-#include "light_space_resources.adhd"
+#include "light_space_view.adhd"
 #include "csg_shadow_resources.adhd"
 #include "shadow_heap_resources.adhd"
 #include "sw_binding_slots.adhd"

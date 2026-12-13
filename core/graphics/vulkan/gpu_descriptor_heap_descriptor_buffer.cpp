@@ -69,7 +69,6 @@ b8 GpuDescriptorHeap::commitDescriptorWriteLocked(
     return true;
 }
 
-
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
@@ -250,6 +249,84 @@ b8 GpuDescriptorHeap::write(const GpuDescriptorHandle handle, const DescriptorWr
     return true;
 }
 
+b8 GpuDescriptorHeap::resolveBdaBinding(
+    const GpuResourceBinding& binding,
+    const ResourceStates::Mask targetState,
+    const GpuResourceAccess::Enum access,
+    const b8 isWrite,
+    ResolvedBindlessResource& outEntry
+)const noexcept{
+    BufferHandle bdaBuffer;
+    u64 bdaOffset = 0u;
+    if(!m_device.resolveBufferDeviceAddress(binding.deviceAddress, bdaBuffer, bdaOffset) || !bdaBuffer)
+        return false;
+    const u64 fullSize = bdaBuffer->m_creationDesc.byteSize;
+    if(bdaOffset > fullSize || binding.byteOffset > fullSize - bdaOffset)
+        return false;
+    const u64 effectiveOffset = bdaOffset + binding.byteOffset;
+    const u64 remainingBytes = fullSize - effectiveOffset;
+    if(binding.byteSize > remainingBytes)
+        return false;
+    const u64 resolvedSize = binding.byteSize != 0u ? binding.byteSize : remainingBytes;
+    if(resolvedSize == 0u)
+        return false;
+
+    outEntry = ResolvedBindlessResource{};
+    outEntry.kind = ResolvedBindlessResource::Kind::Buffer;
+    outEntry.buffer = Move(bdaBuffer);
+    outEntry.bufferRange = BufferRange(effectiveOffset, resolvedSize);
+    outEntry.targetState = targetState;
+    outEntry.access = access;
+    outEntry.isWrite = isWrite;
+    return true;
+}
+
+b8 GpuDescriptorHeap::resolveBufferSlotLocked(
+    const u32 slot,
+    const b8 allowStorage,
+    const b8 allowSampled,
+    const b8 allowUniform,
+    const u64 extraByteOffset,
+    const u64 extraByteSize,
+    BufferHandle& outBuffer,
+    BufferRange& outRange
+)const noexcept{
+    if(
+        slot >= m_resourceSlots.slotStates.size()
+        || slot >= m_resourceSlots.allocatedClasses.size()
+        || slot >= m_resourceDescriptorBuffers.size()
+        || slot >= m_resourceDescriptorBufferRanges.size()
+        || m_resourceSlots.slotStates[slot] != SlotState::Live
+    )
+        return false;
+
+    const GpuDescriptorClass::Enum allocatedClass = static_cast<GpuDescriptorClass::Enum>(m_resourceSlots.allocatedClasses[slot]);
+    const b8 classMatches = (allowStorage && allocatedClass == GpuDescriptorClass::StorageBuffer)
+        || (allowSampled && allocatedClass == GpuDescriptorClass::SampledBuffer)
+        || (allowUniform && allocatedClass == GpuDescriptorClass::UniformBuffer);
+    if(!classMatches)
+        return false;
+
+    const BufferHandle& buffer = m_resourceDescriptorBuffers[slot];
+    if(!buffer)
+        return false;
+
+    BufferRange effectiveRange = m_resourceDescriptorBufferRanges[slot];
+    if(extraByteOffset != 0u || extraByteSize != 0u){
+        const BufferRange baseRange = effectiveRange.resolve(buffer->m_creationDesc);
+        if(extraByteOffset > baseRange.byteSize || extraByteSize > baseRange.byteSize - extraByteOffset)
+            return false;
+        const u64 resolvedSize = extraByteSize != 0u ? extraByteSize : (baseRange.byteSize - extraByteOffset);
+        if(resolvedSize == 0u)
+            return false;
+        effectiveRange = BufferRange(baseRange.byteOffset + extraByteOffset, resolvedSize);
+    }
+
+    outBuffer = buffer;
+    outRange = effectiveRange;
+    return true;
+}
+
 b8 GpuDescriptorHeap::resolveBindlessResources(
     const Span<const GpuResourceBinding> bindings,
     Vector<ResolvedBindlessResource, Alloc::ScratchArena>& outResolved
@@ -263,9 +340,57 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
 
     outResolved.reserve(outResolved.size() + bindings.size());
     for(const GpuResourceBinding& binding : bindings){
-        if(binding.slot == Limit<u32>::s_Max)
-            continue;
         if(binding.kind == GpuResourceKind::Sampler || binding.kind == GpuResourceKind::SamplerComparison)
+            continue;
+
+        if(binding.kind == GpuResourceKind::DeviceAddress){
+            if(binding.deviceAddress == 0u)
+                continue;
+            const b8 isWrite = (binding.access == GpuResourceAccess::Write || binding.access == GpuResourceAccess::ReadWrite);
+            ResolvedBindlessResource entry{};
+            if(!resolveBdaBinding(
+                binding,
+                isWrite ? ResourceStates::UnorderedAccess : ResourceStates::ShaderResource,
+                binding.access,
+                isWrite,
+                entry
+            ))
+                return false;
+            outResolved.push_back(Move(entry));
+            continue;
+        }
+
+        if(binding.kind == GpuResourceKind::IndirectBuffer){
+            if(binding.deviceAddress != 0u){
+                ResolvedBindlessResource entry{};
+                if(!resolveBdaBinding(binding, ResourceStates::IndirectArgument, GpuResourceAccess::Read, false, entry))
+                    return false;
+                outResolved.push_back(Move(entry));
+                continue;
+            }
+            if(binding.slot == Limit<u32>::s_Max)
+                continue;
+            ResolvedBindlessResource entry{};
+            if(!resolveBufferSlotLocked(
+                binding.slot,
+                true,
+                true,
+                true,
+                binding.byteOffset,
+                binding.byteSize,
+                entry.buffer,
+                entry.bufferRange
+            ))
+                return false;
+            entry.kind = ResolvedBindlessResource::Kind::Buffer;
+            entry.targetState = ResourceStates::IndirectArgument;
+            entry.access = GpuResourceAccess::Read;
+            entry.isWrite = false;
+            outResolved.push_back(Move(entry));
+            continue;
+        }
+
+        if(binding.slot == Limit<u32>::s_Max)
             continue;
 
         if(binding.kind == GpuResourceKind::AccelStruct){
@@ -293,8 +418,6 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
         if(
             binding.slot >= m_resourceSlots.slotStates.size()
             || binding.slot >= m_resourceSlots.allocatedClasses.size()
-            || binding.slot >= m_resourceDescriptorBuffers.size()
-            || binding.slot >= m_resourceDescriptorTextures.size()
             || m_resourceSlots.slotStates[binding.slot] != SlotState::Live
         )
             return false;
@@ -332,6 +455,8 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
             : (isWrite ? ResourceStates::UnorderedAccess : ResourceStates::ShaderResource);
 
         if(isTextureKind){
+            if(binding.slot >= m_resourceDescriptorTextures.size() || binding.slot >= m_resourceDescriptorTextureSubresources.size())
+                return false;
             const b8 classMatches = isRWTextureKind
                 ? (allocatedClass == GpuDescriptorClass::StorageImage)
                 : DescriptorClassPolicy::IsSampledImageClass(allocatedClass);
@@ -351,35 +476,38 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
             continue;
         }
 
-        const b8 bufferClassMatches = binding.kind == GpuResourceKind::ConstantBuffer
-            ? (allocatedClass == GpuDescriptorClass::UniformBuffer)
-            : (allocatedClass == GpuDescriptorClass::StorageBuffer || allocatedClass == GpuDescriptorClass::SampledBuffer);
-        if(!bufferClassMatches)
-            return false;
-
-        const BufferHandle& buffer = m_resourceDescriptorBuffers[binding.slot];
-        if(!buffer)
-            return false;
-        BufferRange effectiveRange = m_resourceDescriptorBufferRanges[binding.slot];
-        if(binding.byteOffset != 0u || binding.byteSize != 0u){
-            const BufferRange baseRange = effectiveRange.resolve(buffer->m_creationDesc);
-            if(binding.byteOffset > baseRange.byteSize || binding.byteSize > baseRange.byteSize - binding.byteOffset)
-                return false;
-            const u64 resolvedSize = binding.byteSize != 0u ? binding.byteSize : (baseRange.byteSize - binding.byteOffset);
-            if(resolvedSize == 0u)
-                return false;
-            effectiveRange = BufferRange(baseRange.byteOffset + binding.byteOffset, resolvedSize);
-        }
+        const b8 isUniform = (binding.kind == GpuResourceKind::ConstantBuffer);
         ResolvedBindlessResource entry{};
+        if(!resolveBufferSlotLocked(
+            binding.slot,
+            !isUniform,
+            !isUniform,
+            isUniform,
+            binding.byteOffset,
+            binding.byteSize,
+            entry.buffer,
+            entry.bufferRange
+        ))
+            return false;
         entry.kind = ResolvedBindlessResource::Kind::Buffer;
-        entry.buffer = buffer;
-        entry.bufferRange = effectiveRange;
         entry.targetState = targetState;
         entry.access = access;
         entry.isWrite = isWrite;
         outResolved.push_back(Move(entry));
     }
     return true;
+}
+
+b8 GpuDescriptorHeap::resolveBufferSlot(const u32 slot, BufferHandle& outBuffer, BufferRange& outRange)const noexcept{
+    outBuffer.reset();
+    outRange = s_EntireBuffer;
+    if(slot == Limit<u32>::s_Max)
+        return false;
+
+    ScopedLock lock(m_mutex);
+    if(!m_initialized.load(MemoryOrder::relaxed))
+        return false;
+    return resolveBufferSlotLocked(slot, true, true, true, 0u, 0u, outBuffer, outRange);
 }
 
 

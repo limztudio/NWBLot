@@ -14,7 +14,6 @@
 #include <impl/ecs_ui/components.adhd>
 #include <impl/ecs_ui/edit_clipboard_controller.adhd>
 #include <impl/ecs_ui/layer_system.adhd>
-#include <impl/ecs_ui/paint_context.adhd>
 #include <impl/ecs_ui/skin_selection.adhd>
 #include <impl/ecs_ui/text_edit_session.adhd>
 #include <impl/ecs_ui/toolkit/context.adhd>

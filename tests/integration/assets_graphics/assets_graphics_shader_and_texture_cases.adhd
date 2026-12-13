@@ -338,11 +338,11 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsRetiredGenericTypeAndStageField()
     }
     EXPECT_TRUE(GraphicsRemoveFile(retiredMetaPath).has_value());
 
-    const StringView validShader = "[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main(){}\n";
+    const StringView validShader = "[gpu_kernel(1, 1, 1)]\nvoid main(){}\n";
     Vector<StringView> invalidShaders = Vector<StringView>();
     invalidShaders.reserve(3u);
     invalidShaders.push_back("void main(){}\n");
-    invalidShaders.push_back("[shader(\"invalid_stage\"), numthreads(1, 1, 1)]\nvoid main(){}\n");
+    invalidShaders.push_back("[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main(){}\n");
     invalidShaders.push_back("[shader_opt(\"maximal\")]\nvoid main(){}\n");
 
     for(in StringView badShader : invalidShaders){
@@ -382,7 +382,7 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsObsoleteProfilesAndInvalidConditi
     for(in ShaderRayQueryMetadataCase testCase : cases){
         const ScopedTestTrace trace(testCase.m_fields);
         TestAString source = TestAString();
-        source.append("[shader(\"compute\"), numthreads(1, 1, 1)");
+        source.append("[gpu_kernel(1, 1, 1)");
         source.append(testCase.m_fields);
         source.append("]\nvoid main(){}\n");
         ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(source)));
@@ -396,29 +396,29 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsObsoleteProfilesAndInvalidConditi
     nonMeshStages.push_back("raygeneration");
     for(in StringView stage : nonMeshStages){
         TestAString source = TestAString();
-        source.append("[shader(\"");
+        source.append("[gpu_pipeline, shader_mesh_compute_shadow(true)]\nclass TestPipe{\n    public void ");
         source.append(stage);
-        source.append("\"), shader_mesh_compute_shadow(true)]\nvoid main(){}\n");
+        source.append("(){}\n}\n");
         ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(source)));
         EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
     }
-    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"mesh\"), numthreads(1, 1, 1), shader_mesh_compute_shadow(false)]\nvoid main(){}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[gpu_pipeline, shader_mesh_compute_shadow(false)]\nclass TestPipe{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n"));
     EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
-    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"mesh\"), numthreads(1, 1, 1)]\nvoid main(){}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[gpu_pipeline]\nclass TestPipe{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n"));
     Vector<ShaderCookEntry> withoutShadow;
     ASSERT_TRUE(ExtractAdhdShaderCookEntries(Path(shaderPath), Path(root), "", withoutShadow));
     ASSERT_EQ(withoutShadow.size(), 1u);
     EXPECT_TRUE(withoutShadow[0u].meshComputeShadowEntryPoint.empty());
 
-    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "#ifdef NWB_MESH_SHADER_EMULATION_COMPUTE\n[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid CustomComputeShadow(){}\n#else\n[shader(\"mesh\"), numthreads(1, 1, 1)]\nvoid CustomMeshEntry(){}\n#endif\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[gpu_pipeline]\nclass CustomMeshPipeline{\n#ifdef NWB_MESH_SHADER_EMULATION_COMPUTE\n    [numthreads(1, 1, 1)]\n    public void compute(){}\n#else\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n#endif\n}\n"));
     Vector<ShaderCookEntry> withShadow;
     ASSERT_TRUE(ExtractAdhdShaderCookEntries(Path(shaderPath), Path(root), "", withShadow));
     ASSERT_EQ(withShadow.size(), 1u);
-    EXPECT_EQ(StringView(withShadow[0u].meshComputeShadowEntryPoint), "CustomComputeShadow");
+    EXPECT_EQ(StringView(withShadow[0u].meshComputeShadowEntryPoint), "CustomMeshPipeline_compute");
     ShaderCookEntry shadowCookEntry;
     ASSERT_TRUE(BuildMeshComputeShadowCookEntry(withShadow[0u], shadowCookEntry));
     EXPECT_EQ(shadowCookEntry.archiveStage, s_MeshComputeArchiveStageText);
-    EXPECT_EQ(StringView(shadowCookEntry.entryPoint), "CustomComputeShadow");
+    EXPECT_EQ(StringView(shadowCookEntry.entryPoint), "CustomMeshPipeline_compute");
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
 }
 
@@ -433,7 +433,7 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsEngineTransportDefinesAndRecovers
     const GraphicsTestPath root = rootResult.value();
 
     const GraphicsTestPath shaderPath = JoinGraphicsPath(root, "shader.adhd");
-    const StringView validSource = "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"PROJECT_QUALITY\", \"0\", \"1\")]\nvoid main(){}\n";
+    const StringView validSource = "[gpu_kernel(1, 1, 1), shader_define(\"PROJECT_QUALITY\", \"0\", \"1\")]\nvoid main(){}\n";
 
     Vector<StringView> transportNames = Vector<StringView>();
     transportNames.reserve(1u);
@@ -454,7 +454,7 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsEngineTransportDefinesAndRecovers
             ASSERT_FALSE(validParsed.value().defineValues.empty());
 
             TestAString obsoleteSource = TestAString();
-            obsoleteSource.append("[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"");
+            obsoleteSource.append("[gpu_kernel(1, 1, 1), shader_define(\"");
             obsoleteSource.append(transportName);
             obsoleteSource.append("\", \"");
             obsoleteSource.append(retiredValue);
@@ -487,7 +487,7 @@ void VerifyAssetsGraphics_InvalidShaderDefineNamePrecedesInvalidValueShape(){
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
     const GraphicsTestPath shaderPath = JoinGraphicsPath(root, "shader.adhd");
-    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"9BAD\", \"1\")]\nvoid main(){}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[gpu_kernel(1, 1, 1), shader_define(\"9BAD\", \"1\")]\nvoid main(){}\n"));
     EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
     EXPECT_TRUE(SawCapturedError(logger, "ASCII identifier"));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
@@ -513,14 +513,14 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsDefinesThatCannotRoundTripVariant
     invalidDefinesList.push_back("\"PROJECT_QUALITY\", \" 1\"");
     invalidDefinesList.push_back("\"PROJECT_QUALITY\", \"1 \"");
 
-    const StringView validSource = "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"PROJECT_QUALITY\", \"1\")]\nvoid main(){}\n";
+    const StringView validSource = "[gpu_kernel(1, 1, 1), shader_define(\"PROJECT_QUALITY\", \"1\")]\nvoid main(){}\n";
     for(in StringView invalidDefineArgs : invalidDefinesList){
         const ScopedTestTrace traceDefines(invalidDefineArgs);
         ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, validSource));
         ASSERT_TRUE(CanExtractTestShaderEntry(shaderPath, root, testArena));
 
         TestAString invalidSource = TestAString();
-        invalidSource.append("[shader(\"compute\"), numthreads(1, 1, 1), shader_define(");
+        invalidSource.append("[gpu_kernel(1, 1, 1), shader_define(");
         invalidSource.append(invalidDefineArgs);
         invalidSource.append(")]\nvoid main(){}\n");
         ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(invalidSource)));
@@ -1179,10 +1179,12 @@ void VerifyAssetsGraphics_UnifiedCpuAndGpuFileCooksWithCppExternInterop(){
     request.entryPoint = "UnifiedInteropKernel";
     request.variantName = "default";
     request.sourcePath = Path(sourcePath);
+    request.repoRoot = GraphicsRepoPath();
     request.outputPath = Path(outputPath);
 
     Vector<u8> spvBytecode;
-    ASSERT_TRUE(CompileSlangShaderVariant(request, spvBytecode));
+    Vector<Path> gpuDeps;
+    ASSERT_TRUE(CompileSlangShaderVariant(request, spvBytecode, gpuDeps));
     EXPECT_FALSE(spvBytecode.empty());
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());

@@ -907,7 +907,6 @@ class EcsPhysicsSyncScratch{
     public b8 hierarchyCacheValid = false;
     public b8 cachedHasAnyPhysicsParents = false;
     public b8 cachedHasDynamicBodyWithParent = false;
-    public b8 cachedHasNonRbChildOfDynamicBody = false;
     public b8 hasSyncedPhysicsEntityCounts = false;
     public b8 syncedSceneEntityNameVersionValid = false;
     public Vector<EcsCharacterPairwiseEntry> characterPairwiseEntriesScratch;
@@ -1263,34 +1262,6 @@ b8 EntityHasRigidBodyAncestor(in EntityID entity, in World world){
     return false;
 }
 
-b8 EntityHasDynamicRigidBodyAncestor(in EntityID entity, in World world){
-    EntityID slow = entity;
-    EntityID fast = entity;
-    b8 fastActive = true;
-    while(true){
-        EntityID parent = s_InvalidEntityId;
-        if(!AdvancePhysicsOrSceneParent(slow, world, parent))
-            return false;
-        if(world.hasComponent<RigidBodyComponent>(parent)){
-            in RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(parent);
-            if(rb.type != BodyType::Static && rb.isEnabled)
-                return true;
-        }
-        slow = parent;
-        if(fastActive){
-            EntityID fastNext1 = s_InvalidEntityId;
-            EntityID fastNext2 = s_InvalidEntityId;
-            if(!AdvancePhysicsOrSceneParent(fast, world, fastNext1) || !AdvancePhysicsOrSceneParent(fastNext1, world, fastNext2))
-                fastActive = false;
-            else
-                fast = fastNext2;
-            if(fastActive && fast == slow)
-                return false;
-        }
-    }
-    return false;
-}
-
 b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scratch){
     const u64 physParentVer = world.componentMutationVersion<PhysicsParentComponent>();
     const u64 sceneParentVer = world.componentMutationVersion<SceneParentComponent>();
@@ -1350,13 +1321,12 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
     const b8 hasLocalXf = world.view<LocalTransformComponent>().candidateCount() > 0u;
     b8 hasAny = hasPhysParent;
     b8 hasDynamicBodyWithParent = false;
-    b8 hasNonRbChildOfDynamicBody = false;
     if(hasPhysParent || (hasSceneParent && hasLocalXf)){
         b8 disableCache = false;
         u32 maxChildDepth = 0u;
         mut World worldMut = world;
         world.view<LocalTransformComponent, TransformComponent>().each(
-            lambda[mut worldMut, mut scratch, mut hasAny, mut hasDynamicBodyWithParent, mut hasNonRbChildOfDynamicBody, mut maxChildDepth, mut disableCache](
+            lambda[mut worldMut, mut scratch, mut hasAny, mut hasDynamicBodyWithParent, mut maxChildDepth, mut disableCache](
                 in EntityID entity,
                 in LocalTransformComponent local,
                 in TransformComponent xf
@@ -1373,8 +1343,6 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
                     hasDynamicBodyWithParent = true;
                     return;
                 }
-                if(!hasNonRbChildOfDynamicBody && EntityHasDynamicRigidBodyAncestor(entity, worldMut))
-                    hasNonRbChildOfDynamicBody = true;
                 const u32 rawDepth = ResolvePhysicsParentDepthChecked(entity, worldMut, disableCache);
                 if(rawDepth == 0u)
                     return;
@@ -1386,7 +1354,6 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
 
     scratch.cachedHasAnyPhysicsParents = hasAny;
     scratch.cachedHasDynamicBodyWithParent = hasDynamicBodyWithParent;
-    scratch.cachedHasNonRbChildOfDynamicBody = hasNonRbChildOfDynamicBody;
     scratch.hierarchyCacheValid = true;
     return hasAny;
 }
@@ -3231,45 +3198,30 @@ b8 ResolveOrCreateCachedMeshGeometry(
     return true;
 }
 
-u64 MixColliderAssetSignatureHash(in u64 hIn, in u64 val){
-    return hIn ^ (val + 0x9E3779B97F4A7C15u + (hIn << 6u) + (hIn >> 2u));
-}
-
-u64 MixColliderF32Hash(in u64 hIn, in f32 v){
-    return MixColliderAssetSignatureHash(hIn, cast<u64>(bit_cast<u32>(v)));
-}
-
-u64 MixColliderVec4Hash(in u64 hIn, in VectorSingle v){
-    u64 h = MixColliderF32Hash(hIn, v.x);
-    h = MixColliderF32Hash(h, v.y);
-    h = MixColliderF32Hash(h, v.z);
-    return MixColliderF32Hash(h, v.w);
-}
-
 u64 MixColliderSurfaceMaterialHash(in u64 hIn, in SurfaceMaterial m){
-    u64 h = MixColliderF32Hash(hIn, m.friction);
-    h = MixColliderF32Hash(h, m.staticFriction);
-    h = MixColliderF32Hash(h, m.restitution);
-    h = MixColliderF32Hash(h, m.rollingResistance);
-    h = MixColliderF32Hash(h, m.tangentSpeed);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(m.frictionCombineMode));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(m.restitutionCombineMode));
-    h = MixColliderVec4Hash(h, VectorSingle(m.surfaceVelocity));
-    h = MixColliderVec4Hash(h, VectorSingle(m.anisotropicFriction));
-    return MixColliderVec4Hash(h, VectorSingle(m.frictionDirection));
+    u64 h = PhysicsHashMixF32(hIn, m.friction);
+    h = PhysicsHashMixF32(h, m.staticFriction);
+    h = PhysicsHashMixF32(h, m.restitution);
+    h = PhysicsHashMixF32(h, m.rollingResistance);
+    h = PhysicsHashMixF32(h, m.tangentSpeed);
+    h = PhysicsHashMixU64(h, cast<u64>(m.frictionCombineMode));
+    h = PhysicsHashMixU64(h, cast<u64>(m.restitutionCombineMode));
+    h = PhysicsHashMixVec4(h, VectorSingle(m.surfaceVelocity));
+    h = PhysicsHashMixVec4(h, VectorSingle(m.anisotropicFriction));
+    return PhysicsHashMixVec4(h, VectorSingle(m.frictionDirection));
 }
 
 u64 ComputeEcsHeightfieldOverridesHash(in ColliderShapeEntry entry, in Span<SurfaceMaterial> resolvedMaterials){
-    u64 h = MixColliderAssetSignatureHash(0x9E3779B97F4A7C15u, cast<u64>(entry.heightfieldFlipDiagonal));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(resolvedMaterials.size()));
+    u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, cast<u64>(entry.heightfieldFlipDiagonal));
+    h = PhysicsHashMixU64(h, cast<u64>(resolvedMaterials.size()));
     for(usize i = 0u; i < resolvedMaterials.size(); ++i)
         h = MixColliderSurfaceMaterialHash(h, resolvedMaterials[i]);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(entry.heightfieldCellMaterialIndices.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(entry.heightfieldCellMaterialIndices.size()));
     for(usize i = 0u; i < entry.heightfieldCellMaterialIndices.size(); ++i)
-        h = MixColliderAssetSignatureHash(h, cast<u64>(entry.heightfieldCellMaterialIndices[i]));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(entry.heightfieldCellHoles.size()));
+        h = PhysicsHashMixU64(h, cast<u64>(entry.heightfieldCellMaterialIndices[i]));
+    h = PhysicsHashMixU64(h, cast<u64>(entry.heightfieldCellHoles.size()));
     for(usize i = 0u; i < entry.heightfieldCellHoles.size(); ++i)
-        h = MixColliderAssetSignatureHash(h, cast<u64>(entry.heightfieldCellHoles[i]));
+        h = PhysicsHashMixU64(h, cast<u64>(entry.heightfieldCellHoles[i]));
     return h;
 }
 
@@ -3280,13 +3232,13 @@ u64 ComputeEcsMeshEntryTopologySignature(
     in b8 cullBackfaces,
     in b8 isMirrored
 ){
-    u64 h = MixColliderAssetSignatureHash(0xD6E8FEB86659FD93u, cast<u64>(vertexCount));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(indices.size()));
-    h = MixColliderF32Hash(h, skinRadius);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(cullBackfaces));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(isMirrored));
+    u64 h = PhysicsHashMixU64(0xD6E8FEB86659FD93u, cast<u64>(vertexCount));
+    h = PhysicsHashMixU64(h, cast<u64>(indices.size()));
+    h = PhysicsHashMixF32(h, skinRadius);
+    h = PhysicsHashMixU64(h, cast<u64>(cullBackfaces));
+    h = PhysicsHashMixU64(h, cast<u64>(isMirrored));
     for(usize i = 0u; i < indices.size(); ++i)
-        h = MixColliderAssetSignatureHash(h, cast<u64>(indices[i]));
+        h = PhysicsHashMixU64(h, cast<u64>(indices[i]));
     if(h == 0u)
         h = 1u;
     return h;
@@ -3930,21 +3882,21 @@ u64 ComputeEcsChainOverridesHash(
     in SurfaceMaterial overrideDefaultMat,
     in Span<SurfaceMaterial> resolvedMaterials
 ){
-    u64 h = MixColliderAssetSignatureHash(0x9E3779B97F4A7C15u, cast<u64>(entry.chainClosed));
-    h = MixColliderF32Hash(h, entry.chainRadius);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(hasOverrideDefaultMat));
+    u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, cast<u64>(entry.chainClosed));
+    h = PhysicsHashMixF32(h, entry.chainRadius);
+    h = PhysicsHashMixU64(h, cast<u64>(hasOverrideDefaultMat));
     if(hasOverrideDefaultMat)
         h = MixColliderSurfaceMaterialHash(h, overrideDefaultMat);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(entry.chainHasGhostStart));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(entry.chainHasGhostEnd));
-    h = MixColliderVec4Hash(h, VectorSingle(entry.chainGhostStart));
-    h = MixColliderVec4Hash(h, VectorSingle(entry.chainGhostEnd));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(resolvedMaterials.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(entry.chainHasGhostStart));
+    h = PhysicsHashMixU64(h, cast<u64>(entry.chainHasGhostEnd));
+    h = PhysicsHashMixVec4(h, VectorSingle(entry.chainGhostStart));
+    h = PhysicsHashMixVec4(h, VectorSingle(entry.chainGhostEnd));
+    h = PhysicsHashMixU64(h, cast<u64>(resolvedMaterials.size()));
     for(usize i = 0u; i < resolvedMaterials.size(); ++i)
         h = MixColliderSurfaceMaterialHash(h, resolvedMaterials[i]);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(entry.chainSegmentMaterialIndices.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(entry.chainSegmentMaterialIndices.size()));
     for(usize i = 0u; i < entry.chainSegmentMaterialIndices.size(); ++i)
-        h = MixColliderAssetSignatureHash(h, cast<u64>(entry.chainSegmentMaterialIndices[i]));
+        h = PhysicsHashMixU64(h, cast<u64>(entry.chainSegmentMaterialIndices[i]));
     return h;
 }
 
@@ -6825,51 +6777,51 @@ void PruneRemovedPhysicsEntities(
 }
 
 u64 ComputeEcsInlineMeshHash(in Span<f32x4> vertices, in Span<u32> indices){
-    u64 h = MixColliderAssetSignatureHash(0x243F6A8885A308D3u, cast<u64>(vertices.size()));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(indices.size()));
+    u64 h = PhysicsHashMixU64(0x243F6A8885A308D3u, cast<u64>(vertices.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(indices.size()));
     for(usize vi = 0u; vi < vertices.size(); ++vi)
-        h = MixColliderVec4Hash(h, VectorSingle(vertices[vi]));
+        h = PhysicsHashMixVec4(h, VectorSingle(vertices[vi]));
     for(usize ii = 0u; ii < indices.size(); ++ii)
-        h = MixColliderAssetSignatureHash(h, cast<u64>(indices[ii]));
+        h = PhysicsHashMixU64(h, cast<u64>(indices[ii]));
     return h;
 }
 
 u64 MixColliderCompoundSubShapeInlineSignatureWithDepth(in u64 hIn, in CompoundSubShapeEntry sub, in u32 depth){
-    u64 h = MixColliderAssetSignatureHash(hIn, cast<u64>(sub.shapeType));
-    h = MixColliderVec4Hash(h, VectorSingle(sub.localPosition));
-    h = MixColliderVec4Hash(h, VectorSingle(sub.localRotation));
-    h = MixColliderVec4Hash(h, VectorSingle(sub.center));
-    h = MixColliderVec4Hash(h, VectorSingle(sub.center2));
-    h = MixColliderVec4Hash(h, VectorSingle(sub.halfExtents));
-    h = MixColliderF32Hash(h, sub.radius);
-    h = MixColliderF32Hash(h, sub.topRadius);
-    h = MixColliderF32Hash(h, sub.cylinderHalfHeight);
-    h = MixColliderF32Hash(h, sub.skinRadius);
-    h = MixColliderVec4Hash(h, VectorSingle(sub.planeNormalOffset));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(sub.isBox));
-    h = MixColliderF32Hash(h, sub.density);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(sub.overrideMaterial));
+    u64 h = PhysicsHashMixU64(hIn, cast<u64>(sub.shapeType));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.localPosition));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.localRotation));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.center));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.center2));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.halfExtents));
+    h = PhysicsHashMixF32(h, sub.radius);
+    h = PhysicsHashMixF32(h, sub.topRadius);
+    h = PhysicsHashMixF32(h, sub.cylinderHalfHeight);
+    h = PhysicsHashMixF32(h, sub.skinRadius);
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.planeNormalOffset));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.isBox));
+    h = PhysicsHashMixF32(h, sub.density);
+    h = PhysicsHashMixU64(h, cast<u64>(sub.overrideMaterial));
     if(sub.overrideMaterial)
         h = MixColliderSurfaceMaterialHash(h, sub.material);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(sub.cullBackfaces));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(sub.heightfieldRows));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(sub.heightfieldCols));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(sub.heightfieldHeights.size()));
-    h = MixColliderVec4Hash(h, VectorSingle(sub.heightfieldScale));
-    h = MixColliderF32Hash(h, sub.heightfieldThickness);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(sub.heightfieldFlipDiagonal));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(sub.heightfieldCellHoles.size()));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(sub.scaledChildType));
-    h = MixColliderVec4Hash(h, VectorSingle(sub.scaledFactor));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(sub.compoundSubShapes.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.cullBackfaces));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.heightfieldRows));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.heightfieldCols));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.heightfieldHeights.size()));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.heightfieldScale));
+    h = PhysicsHashMixF32(h, sub.heightfieldThickness);
+    h = PhysicsHashMixU64(h, cast<u64>(sub.heightfieldFlipDiagonal));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.heightfieldCellHoles.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.scaledChildType));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.scaledFactor));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.compoundSubShapes.size()));
     if(depth < 7u){
         for(usize i = 0u; i < sub.compoundSubShapes.size(); ++i)
             h = MixColliderCompoundSubShapeInlineSignatureWithDepth(h, sub.compoundSubShapes[i], depth + 1u);
     }
-    h = MixColliderAssetSignatureHash(h, cast<u64>(sub.hullPoints.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.hullPoints.size()));
     for(usize i = 0u; i < sub.hullPoints.size(); ++i)
-        h = MixColliderVec4Hash(h, VectorSingle(sub.hullPoints[i]));
-    return MixColliderAssetSignatureHash(h, ComputeEcsInlineMeshHash(
+        h = PhysicsHashMixVec4(h, VectorSingle(sub.hullPoints[i]));
+    return PhysicsHashMixU64(h, ComputeEcsInlineMeshHash(
         Span<f32x4>(sub.meshVertices.data(), sub.meshVertices.size()),
         Span<u32>(sub.meshIndices.data(), sub.meshIndices.size())
     ));
@@ -6880,77 +6832,77 @@ u64 MixColliderCompoundSubShapeInlineSignature(in u64 hIn, in CompoundSubShapeEn
 }
 
 u64 MixColliderShapeEntryInlineSignature(in u64 hIn, in ColliderShapeEntry e){
-    u64 h = MixColliderAssetSignatureHash(hIn, cast<u64>(e.shapeType));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.isBox));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.updateBodyMass));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.autoConvexDecompose));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.enablePostSolveEvents));
-    h = MixColliderVec4Hash(h, VectorSingle(e.center));
-    h = MixColliderVec4Hash(h, VectorSingle(e.center2));
-    h = MixColliderVec4Hash(h, VectorSingle(e.halfExtents));
-    h = MixColliderVec4Hash(h, VectorSingle(e.localRotation));
-    h = MixColliderF32Hash(h, e.radius);
-    h = MixColliderF32Hash(h, e.skinRadius);
-    h = MixColliderF32Hash(h, e.cylinderHalfHeight);
-    h = MixColliderF32Hash(h, e.topRadius);
-    h = MixColliderVec4Hash(h, VectorSingle(e.planeNormalOffset));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.hullPoints.size()));
+    u64 h = PhysicsHashMixU64(hIn, cast<u64>(e.shapeType));
+    h = PhysicsHashMixU64(h, cast<u64>(e.isBox));
+    h = PhysicsHashMixU64(h, cast<u64>(e.updateBodyMass));
+    h = PhysicsHashMixU64(h, cast<u64>(e.autoConvexDecompose));
+    h = PhysicsHashMixU64(h, cast<u64>(e.enablePostSolveEvents));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.center));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.center2));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.halfExtents));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.localRotation));
+    h = PhysicsHashMixF32(h, e.radius);
+    h = PhysicsHashMixF32(h, e.skinRadius);
+    h = PhysicsHashMixF32(h, e.cylinderHalfHeight);
+    h = PhysicsHashMixF32(h, e.topRadius);
+    h = PhysicsHashMixVec4(h, VectorSingle(e.planeNormalOffset));
+    h = PhysicsHashMixU64(h, cast<u64>(e.hullPoints.size()));
     for(usize i = 0u; i < e.hullPoints.size(); ++i)
-        h = MixColliderVec4Hash(h, VectorSingle(e.hullPoints[i]));
-    h = MixColliderAssetSignatureHash(h, ComputeEcsInlineMeshHash(
+        h = PhysicsHashMixVec4(h, VectorSingle(e.hullPoints[i]));
+    h = PhysicsHashMixU64(h, ComputeEcsInlineMeshHash(
         Span<f32x4>(e.meshVertices.data(), e.meshVertices.size()),
         Span<u32>(e.meshIndices.data(), e.meshIndices.size())
     ));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.heightfieldRows));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.heightfieldCols));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.heightfieldHeights.size()));
-    h = MixColliderVec4Hash(h, VectorSingle(e.heightfieldScale));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.heightfieldFlipDiagonal));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.heightfieldCellHoles.size()));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.chainClosed));
-    h = MixColliderF32Hash(h, e.chainRadius);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.chainPoints.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldRows));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldCols));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldHeights.size()));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.heightfieldScale));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldFlipDiagonal));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldCellHoles.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainClosed));
+    h = PhysicsHashMixF32(h, e.chainRadius);
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainPoints.size()));
     for(usize i = 0u; i < e.chainPoints.size(); ++i)
-        h = MixColliderVec4Hash(h, VectorSingle(e.chainPoints[i]));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.chainMaterials.size()));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.chainSegmentMaterialIndices.size()));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.chainHasGhostStart));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.chainHasGhostEnd));
-    h = MixColliderVec4Hash(h, VectorSingle(e.chainGhostStart));
-    h = MixColliderVec4Hash(h, VectorSingle(e.chainGhostEnd));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.compoundSubShapes.size()));
+        h = PhysicsHashMixVec4(h, VectorSingle(e.chainPoints[i]));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainMaterials.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainSegmentMaterialIndices.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainHasGhostStart));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainHasGhostEnd));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.chainGhostStart));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.chainGhostEnd));
+    h = PhysicsHashMixU64(h, cast<u64>(e.compoundSubShapes.size()));
     for(usize i = 0u; i < e.compoundSubShapes.size(); ++i)
         h = MixColliderCompoundSubShapeInlineSignature(h, e.compoundSubShapes[i]);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.scaledChildType));
-    h = MixColliderVec4Hash(h, VectorSingle(e.scaledFactor));
-    h = MixColliderVec4Hash(h, VectorSingle(e.sdfBoundsMin));
-    h = MixColliderVec4Hash(h, VectorSingle(e.sdfBoundsMax));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.sdfDimX));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.sdfDimY));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.sdfDimZ));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.sdfDistances.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.scaledChildType));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.scaledFactor));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.sdfBoundsMin));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.sdfBoundsMax));
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfDimX));
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfDimY));
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfDimZ));
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfDistances.size()));
     for(usize i = 0u; i < e.sdfDistances.size(); ++i)
-        h = MixColliderF32Hash(h, e.sdfDistances[i]);
-    h = MixColliderF32Hash(h, e.sdfMargin);
-    h = MixColliderF32Hash(h, e.sdfPadding);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.sdfIsClosed));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.sdfBuildFromMesh));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.vhacdMaxHulls));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.vhacdMaxRecursionDepth));
-    h = MixColliderF32Hash(h, e.vhacdConcavityThreshold);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.vhacdMaxVerticesPerHull));
-    h = MixColliderF32Hash(h, e.vhacdMinVolumeRatio);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.vhacdEnableArbitraryPlanes));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.vhacdEnableHullMerging));
-    h = MixColliderF32Hash(h, e.vhacdMergeVolumeTolerance);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.syncCsgCuts));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.syncSkinnedMesh));
-    return MixColliderAssetSignatureHash(h, cast<u64>(e.useMeshComponentFallback));
+        h = PhysicsHashMixF32(h, e.sdfDistances[i]);
+    h = PhysicsHashMixF32(h, e.sdfMargin);
+    h = PhysicsHashMixF32(h, e.sdfPadding);
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfIsClosed));
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfBuildFromMesh));
+    h = PhysicsHashMixU64(h, cast<u64>(e.vhacdMaxHulls));
+    h = PhysicsHashMixU64(h, cast<u64>(e.vhacdMaxRecursionDepth));
+    h = PhysicsHashMixF32(h, e.vhacdConcavityThreshold);
+    h = PhysicsHashMixU64(h, cast<u64>(e.vhacdMaxVerticesPerHull));
+    h = PhysicsHashMixF32(h, e.vhacdMinVolumeRatio);
+    h = PhysicsHashMixU64(h, cast<u64>(e.vhacdEnableArbitraryPlanes));
+    h = PhysicsHashMixU64(h, cast<u64>(e.vhacdEnableHullMerging));
+    h = PhysicsHashMixF32(h, e.vhacdMergeVolumeTolerance);
+    h = PhysicsHashMixU64(h, cast<u64>(e.syncCsgCuts));
+    h = PhysicsHashMixU64(h, cast<u64>(e.syncSkinnedMesh));
+    return PhysicsHashMixU64(h, cast<u64>(e.useMeshComponentFallback));
 }
 
 u64 ComputeColliderInlineFailureSignature(in ColliderComponent col){
     u64 h = MixColliderShapeEntryInlineSignature(0x9E3779B97F4A7C15u, col.primaryShape);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(col.extraShapes.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(col.extraShapes.size()));
     for(usize i = 0u; i < col.extraShapes.size(); ++i)
         h = MixColliderShapeEntryInlineSignature(h, col.extraShapes[i]);
     if(h == 0u)
@@ -7013,25 +6965,25 @@ AssetRef<Mesh> ResolveEcsShapeEntryFallbackMeshAsset(in EntityID entity, in Coll
 }
 
 u64 ComputeEcsColliderFallbackSignature(in EntityID entity, in ColliderComponent col, in World world){
-    u64 h = MixColliderAssetSignatureHash(0x9E3779B97F4A7C15u, FoldNameHash64(ResolveEcsShapeEntryFallbackMeshAsset(entity, col.primaryShape, world).name().hash()));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(col.extraShapes.size()));
+    u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, FoldNameHash64(ResolveEcsShapeEntryFallbackMeshAsset(entity, col.primaryShape, world).name().hash()));
+    h = PhysicsHashMixU64(h, cast<u64>(col.extraShapes.size()));
     for(usize i = 0u; i < col.extraShapes.size(); ++i)
-        h = MixColliderAssetSignatureHash(h, FoldNameHash64(ResolveEcsShapeEntryFallbackMeshAsset(entity, col.extraShapes[i], world).name().hash()));
+        h = PhysicsHashMixU64(h, FoldNameHash64(ResolveEcsShapeEntryFallbackMeshAsset(entity, col.extraShapes[i], world).name().hash()));
     if(h == 0u)
         h = 1u;
     return h;
 }
 
 u64 MixColliderCompoundSubShapeAssetSignatureWithDepth(in u64 hIn, in CompoundSubShapeEntry sub, in u32 depth){
-    u64 h = MixColliderAssetSignatureHash(hIn, FoldNameHash64(sub.meshAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(sub.convexHullAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(sub.collisionMeshAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(sub.chainAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(sub.sdfAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(sub.heightfieldAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(sub.compoundShapeAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(sub.compoundHullAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(sub.materialAsset.name().hash()));
+    u64 h = PhysicsHashMixU64(hIn, FoldNameHash64(sub.meshAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.convexHullAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.collisionMeshAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.chainAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.sdfAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.heightfieldAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.compoundShapeAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.compoundHullAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.materialAsset.name().hash()));
     if(depth < 7u){
         for(usize i = 0u; i < sub.compoundSubShapes.size(); ++i)
             h = MixColliderCompoundSubShapeAssetSignatureWithDepth(h, sub.compoundSubShapes[i], depth + 1u);
@@ -7040,37 +6992,37 @@ u64 MixColliderCompoundSubShapeAssetSignatureWithDepth(in u64 hIn, in CompoundSu
 }
 
 u64 MixColliderShapeEntryAssetSignature(in u64 hIn, in ColliderShapeEntry e){
-    u64 h = MixColliderAssetSignatureHash(hIn, cast<u64>(e.shapeType));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.autoConvexDecompose));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.useMeshComponentFallback));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.scaledChildType));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.meshVertices.size()));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.meshIndices.size()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(e.meshAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(e.convexHullAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(e.compoundHullAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(e.collisionMeshAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(e.heightfieldAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(e.sdfAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(e.chainAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(e.compoundShapeAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, FoldNameHash64(e.materialAsset.name().hash()));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.heightfieldMaterialAssets.size()));
+    u64 h = PhysicsHashMixU64(hIn, cast<u64>(e.shapeType));
+    h = PhysicsHashMixU64(h, cast<u64>(e.autoConvexDecompose));
+    h = PhysicsHashMixU64(h, cast<u64>(e.useMeshComponentFallback));
+    h = PhysicsHashMixU64(h, cast<u64>(e.scaledChildType));
+    h = PhysicsHashMixU64(h, cast<u64>(e.meshVertices.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.meshIndices.size()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.meshAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.convexHullAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.compoundHullAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.collisionMeshAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.heightfieldAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.sdfAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.chainAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.compoundShapeAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.materialAsset.name().hash()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldMaterialAssets.size()));
     for(usize i = 0u; i < e.heightfieldMaterialAssets.size(); ++i)
-        h = MixColliderAssetSignatureHash(h, FoldNameHash64(e.heightfieldMaterialAssets[i].name().hash()));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.chainMaterialAssets.size()));
+        h = PhysicsHashMixU64(h, FoldNameHash64(e.heightfieldMaterialAssets[i].name().hash()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainMaterialAssets.size()));
     for(usize i = 0u; i < e.chainMaterialAssets.size(); ++i)
-        h = MixColliderAssetSignatureHash(h, FoldNameHash64(e.chainMaterialAssets[i].name().hash()));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(e.compoundSubShapes.size()));
+        h = PhysicsHashMixU64(h, FoldNameHash64(e.chainMaterialAssets[i].name().hash()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.compoundSubShapes.size()));
     for(usize i = 0u; i < e.compoundSubShapes.size(); ++i)
         h = MixColliderCompoundSubShapeAssetSignatureWithDepth(h, e.compoundSubShapes[i], 0u);
     return h;
 }
 
 u64 ComputeColliderAssetFailureSignature(in ColliderComponent col, in u64 fallbackMeshSig){
-    u64 h = MixColliderAssetSignatureHash(0x9E3779B97F4A7C15u, fallbackMeshSig);
+    u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, fallbackMeshSig);
     h = MixColliderShapeEntryAssetSignature(h, col.primaryShape);
-    h = MixColliderAssetSignatureHash(h, cast<u64>(col.extraShapes.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(col.extraShapes.size()));
     for(usize i = 0u; i < col.extraShapes.size(); ++i)
         h = MixColliderShapeEntryAssetSignature(h, col.extraShapes[i]);
     if(h == 0u)
@@ -8648,17 +8600,17 @@ void GatherActiveEcsCsgCutters(
             gc.shapeType = cutter.shapeType;
             gc.worldToShape = f32x3x4(worldToShape);
             gc.params = ReadCsgShapeInlineParameters(resolvedBytes);
-            globalSig = MixColliderAssetSignatureHash(globalSig, FoldNameHash64(gc.receiverGroup.hash()));
-            globalSig = MixColliderAssetSignatureHash(globalSig, FoldNameHash64(gc.shapeType.hash()));
-            globalSig = MixColliderVec4Hash(globalSig, worldToShape[0u]);
-            globalSig = MixColliderVec4Hash(globalSig, worldToShape[1u]);
-            globalSig = MixColliderVec4Hash(globalSig, worldToShape[2u]);
-            globalSig = MixColliderVec4Hash(globalSig, VectorSingle(gc.params.parameter0));
-            globalSig = MixColliderVec4Hash(globalSig, VectorSingle(gc.params.parameter1));
+            globalSig = PhysicsHashMixU64(globalSig, FoldNameHash64(gc.receiverGroup.hash()));
+            globalSig = PhysicsHashMixU64(globalSig, FoldNameHash64(gc.shapeType.hash()));
+            globalSig = PhysicsHashMixVec4(globalSig, worldToShape[0u]);
+            globalSig = PhysicsHashMixVec4(globalSig, worldToShape[1u]);
+            globalSig = PhysicsHashMixVec4(globalSig, worldToShape[2u]);
+            globalSig = PhysicsHashMixVec4(globalSig, VectorSingle(gc.params.parameter0));
+            globalSig = PhysicsHashMixVec4(globalSig, VectorSingle(gc.params.parameter1));
             outCutters.push_back(gc);
         }
     );
-    globalSig = MixColliderAssetSignatureHash(globalSig, cast<u64>(outCutters.size()));
+    globalSig = PhysicsHashMixU64(globalSig, cast<u64>(outCutters.size()));
     if(globalSig == 0u)
         globalSig = 1u;
     outGlobalCutterSignature = globalSig;
@@ -8722,12 +8674,12 @@ EntityID ResolveSkinnedColliderSkeletonEntity(
 }
 
 u64 MixJointMatrixVectorHash(in u64 hIn, in Vector<SkeletonJointMatrix> joints){
-    u64 h = MixColliderAssetSignatureHash(hIn, cast<u64>(joints.size()));
+    u64 h = PhysicsHashMixU64(hIn, cast<u64>(joints.size()));
     for(usize ji = 0u; ji < joints.size(); ++ji){
         const MatrixSingle jm(joints[ji]);
-        h = MixColliderVec4Hash(h, jm[0u]);
-        h = MixColliderVec4Hash(h, jm[1u]);
-        h = MixColliderVec4Hash(h, jm[2u]);
+        h = PhysicsHashMixVec4(h, jm[0u]);
+        h = PhysicsHashMixVec4(h, jm[1u]);
+        h = PhysicsHashMixVec4(h, jm[2u]);
     }
     return h;
 }
@@ -8743,22 +8695,22 @@ u64 ComputeEcsEntitySkinInputSignature(
     if(!binding.skin.valid())
         return 0u;
     const EntityID skelEnt = ResolveSkinnedColliderSkeletonEntity(entity, binding, scopedNames, world);
-    u64 h = MixColliderAssetSignatureHash(0x9E3779B97F4A7C15u, FoldNameHash64(binding.skin.name().hash()));
-    h = MixColliderAssetSignatureHash(h, cast<u64>(skelEnt.id));
+    u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, FoldNameHash64(binding.skin.name().hash()));
+    h = PhysicsHashMixU64(h, cast<u64>(skelEnt.id));
     if(skelEnt.valid() && world.alive(skelEnt) && world.hasComponent<SkeletonJointPaletteComponent>(skelEnt)){
         in SkeletonJointPaletteComponent pal = world.getComponent<SkeletonJointPaletteComponent>(skelEnt);
-        h = MixColliderAssetSignatureHash(h, 1u);
-        h = MixColliderAssetSignatureHash(h, cast<u64>(pal.skinningMode));
+        h = PhysicsHashMixU64(h, 1u);
+        h = PhysicsHashMixU64(h, cast<u64>(pal.skinningMode));
         h = MixJointMatrixVectorHash(h, pal.joints);
     }
     else if(skelEnt.valid() && world.alive(skelEnt) && world.hasComponent<SkeletonPoseComponent>(skelEnt)){
         in SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(skelEnt);
-        h = MixColliderAssetSignatureHash(h, 2u);
-        h = MixColliderAssetSignatureHash(h, cast<u64>(pose.skinningMode));
+        h = PhysicsHashMixU64(h, 2u);
+        h = PhysicsHashMixU64(h, cast<u64>(pose.skinningMode));
         h = MixJointMatrixVectorHash(h, pose.localJoints);
-        h = MixColliderAssetSignatureHash(h, cast<u64>(pose.parentJoints.size()));
+        h = PhysicsHashMixU64(h, cast<u64>(pose.parentJoints.size()));
         for(usize pi = 0u; pi < pose.parentJoints.size(); ++pi)
-            h = MixColliderAssetSignatureHash(h, cast<u64>(pose.parentJoints[pi]));
+            h = PhysicsHashMixU64(h, cast<u64>(pose.parentJoints[pi]));
     }
     if(h == 0u)
         h = 1u;
@@ -9228,27 +9180,27 @@ b8 RebuildSingleColliderEntryCsg(
     }
 
     u64 cutterSig = 0x9E3779B97F4A7C15u;
-    cutterSig = MixColliderAssetSignatureHash(cutterSig, cast<u64>(scratch.csgLocalCutsScratch.size()));
+    cutterSig = PhysicsHashMixU64(cutterSig, cast<u64>(scratch.csgLocalCutsScratch.size()));
     for(usize ci = 0u; ci < scratch.csgLocalCutsScratch.size(); ++ci){
         in CsgDeformCutDesc cut = scratch.csgLocalCutsScratch[ci];
-        cutterSig = MixColliderAssetSignatureHash(cutterSig, FoldNameHash64(cut.shape.shapeType.hash()));
+        cutterSig = PhysicsHashMixU64(cutterSig, FoldNameHash64(cut.shape.shapeType.hash()));
         const MatrixSingle m(cut.shape.worldToShape);
-        cutterSig = MixColliderVec4Hash(cutterSig, m[0u]);
-        cutterSig = MixColliderVec4Hash(cutterSig, m[1u]);
-        cutterSig = MixColliderVec4Hash(cutterSig, m[2u]);
-        cutterSig = MixColliderVec4Hash(cutterSig, VectorSingle(cut.shape.parameter0));
-        cutterSig = MixColliderVec4Hash(cutterSig, VectorSingle(cut.shape.parameter1));
+        cutterSig = PhysicsHashMixVec4(cutterSig, m[0u]);
+        cutterSig = PhysicsHashMixVec4(cutterSig, m[1u]);
+        cutterSig = PhysicsHashMixVec4(cutterSig, m[2u]);
+        cutterSig = PhysicsHashMixVec4(cutterSig, VectorSingle(cut.shape.parameter0));
+        cutterSig = PhysicsHashMixVec4(cutterSig, VectorSingle(cut.shape.parameter1));
     }
     if(cutterSig == 0u)
         cutterSig = 1u;
 
     const AssetRef<Mesh> fallbackMesh = ResolveEcsShapeEntryFallbackMeshAsset(entity, entry, world);
     u64 baseSig = 0xD6E8FEB86659FD93u;
-    baseSig = MixColliderAssetSignatureHash(baseSig, FoldNameHash64(collisionMeshName.hash()));
-    baseSig = MixColliderAssetSignatureHash(baseSig, FoldNameHash64(primaryMeshName.hash()));
-    baseSig = MixColliderAssetSignatureHash(baseSig, FoldNameHash64(fallbackMesh.name().hash()));
-    baseSig = MixColliderAssetSignatureHash(baseSig, inlineMeshHash);
-    baseSig = MixColliderAssetSignatureHash(baseSig, skinInputSig);
+    baseSig = PhysicsHashMixU64(baseSig, FoldNameHash64(collisionMeshName.hash()));
+    baseSig = PhysicsHashMixU64(baseSig, FoldNameHash64(primaryMeshName.hash()));
+    baseSig = PhysicsHashMixU64(baseSig, FoldNameHash64(fallbackMesh.name().hash()));
+    baseSig = PhysicsHashMixU64(baseSig, inlineMeshHash);
+    baseSig = PhysicsHashMixU64(baseSig, skinInputSig);
     if(baseSig == 0u)
         baseSig = 1u;
 
@@ -9575,12 +9527,12 @@ b8 ApplySkinnedVerticesToSingleMeshShape(
     if(!expectedMesh.valid())
         expectedMesh = fallbackMesh;
 
-    u64 entrySig = MixColliderAssetSignatureHash(skinInputSig, FoldNameHash64(expectedMesh.name().hash()));
-    entrySig = MixColliderVec4Hash(entrySig, signedScale);
-    entrySig = MixColliderVec4Hash(entrySig, VectorSingle(entry.localRotation));
-    entrySig = MixColliderVec4Hash(entrySig, VectorSingle(entry.center));
-    entrySig = MixColliderF32Hash(entrySig, entry.skinRadius);
-    entrySig = MixColliderAssetSignatureHash(entrySig, cast<u64>(entry.cullBackfaces));
+    u64 entrySig = PhysicsHashMixU64(skinInputSig, FoldNameHash64(expectedMesh.name().hash()));
+    entrySig = PhysicsHashMixVec4(entrySig, signedScale);
+    entrySig = PhysicsHashMixVec4(entrySig, VectorSingle(entry.localRotation));
+    entrySig = PhysicsHashMixVec4(entrySig, VectorSingle(entry.center));
+    entrySig = PhysicsHashMixF32(entrySig, entry.skinRadius);
+    entrySig = PhysicsHashMixU64(entrySig, cast<u64>(entry.cullBackfaces));
     if(entrySig == 0u)
         entrySig = 1u;
 

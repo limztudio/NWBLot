@@ -388,16 +388,19 @@ b8 GpuCommandIrCapture::append(const GpuCommandIrBuiltinTaskRecord& record){
 
     if(!appendCommandBytes(record))
         return false;
+    finalizeAppendedRecord(record.task.generation, record.packet.generation);
+    return true;
+}
+
+void GpuCommandIrCapture::finalizeAppendedRecord(const u64 graphGeneration, const u64 planGeneration)noexcept{
     m_recordEndOffsets.push_back(m_commandBytes.size());
     m_blobEndOffsets.push_back(m_blobBytes.size());
     m_recordSerials.push_back(m_nextSerial++);
-
     if(m_graphGeneration == 0u)
-        m_graphGeneration = record.task.generation;
+        m_graphGeneration = graphGeneration;
     if(m_planGeneration == 0u)
-        m_planGeneration = record.packet.generation;
+        m_planGeneration = planGeneration;
     writeStreamHeader();
-    return true;
 }
 
 b8 GpuCommandIrCapture::appendCommandBytes(const GpuCommandIrBuiltinTaskRecord& record){

@@ -196,6 +196,8 @@ Preprocessor::Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, 
     , m_errors(errors)
     , m_macros(0, TransparentStringHash<MString>(), TransparentStringEqual<MString>(), arena)
     , m_includes(arena, errors, includeResolver, allowNwbInclude)
+    , m_macroDefiningFileSet(0, TransparentStringHash<MString>(), TransparentStringEqual<MString>(), arena)
+    , m_macroDefiningFiles(arena)
 {
 #if defined(NWB_DEBUG) && NWB_DEBUG
     defineObjectMacro(PreprocessorSemantics::s_DebugConfigMacro, PreprocessorSemantics::s_DefaultDefinedMacroBody);
@@ -605,10 +607,18 @@ b8 Preprocessor::handleDirective(const MStringView directiveLine, const u32 line
     if(!parentActive)
         return true;
 
-    if(kind == PreprocessorDirectiveKind::Define)
-        return handleDefine(rest, line);
-    if(kind == PreprocessorDirectiveKind::Undef)
-        return handleUndef(rest, line);
+    if(kind == PreprocessorDirectiveKind::Define){
+        if(!handleDefine(rest, line))
+            return false;
+        recordMacroDefiningFile(currentFileKey);
+        return true;
+    }
+    if(kind == PreprocessorDirectiveKind::Undef){
+        if(!handleUndef(rest, line))
+            return false;
+        recordMacroDefiningFile(currentFileKey);
+        return true;
+    }
     if(kind == PreprocessorDirectiveKind::Include){
         if(m_metadataScanMode)
             return true;
@@ -697,6 +707,15 @@ b8 Preprocessor::handleDefine(const MStringView rest, const u32 line){
     m_macros.insert_or_assign(Move(key), Move(macro));
     rebuildMacroFilter();
     return true;
+}
+
+void Preprocessor::recordMacroDefiningFile(const MStringView currentFileKey){
+    if(currentFileKey.empty() || currentFileKey == PreprocessorSemantics::s_RootFileKey)
+        return;
+    if(m_macroDefiningFileSet.find(currentFileKey) != m_macroDefiningFileSet.end())
+        return;
+    m_macroDefiningFileSet.emplace(MString(currentFileKey.data(), currentFileKey.size(), m_arena), 1u);
+    m_macroDefiningFiles.emplace_back(currentFileKey.data(), currentFileKey.size(), m_arena);
 }
 
 b8 Preprocessor::handleUndef(const MStringView rest, const u32 line){

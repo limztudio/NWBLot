@@ -21,7 +21,6 @@ const StringView s_CrashSymbolicateAndroidTombstonePresentLine = "android_tombst
 const StringView s_CrashSymbolicateAndroidTombstoneNoFramesDetail = "detail=tombstone attached, but no native frame lines were recognized; native symbols are required for full decoding\n";
 const StringView s_CrashSymbolicateAndroidTombstoneFramesDetail = "detail=tombstone native frame lines copied; native symbol store is required for offline address resolution\n";
 const StringView s_CrashSymbolicateAndroidTombstoneCallstackSectionHeader = "\n[tombstone_callstack]\n";
-const usize s_CrashSymbolicateInternalDecimalTextBufferCapacity = 32u;
 const usize s_CrashSymbolicateInternalCrashReportReserveBytes = 4096u;
 const StringView s_CrashSymbolicateInternalHexAddressPrefix = "0x";
 const StringView s_CrashSymbolicateInternalSymbolStorePresentText = "present";

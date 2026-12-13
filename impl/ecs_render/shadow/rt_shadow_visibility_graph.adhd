@@ -182,7 +182,7 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
 ){
 
     const b8 hardwareTransparentTrace = rayTracingPlan.hardwareTransparentTrace;
-    const b8 csgShadow = rayTracingPlan.lightSpaceReady() && (rayTracingPlan.lightSpace.deref().snapshot.csgFlags & s_CsgShadowFlagEnabled) != 0u;
+    const b8 csgShadow = rayTracingPlan.lightSpaceReady() && (rayTracingPlan.lightSpace.deref().snapshot.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u;
     const b8 hardwareCsgShadow = hardwareShadowSupported && csgShadow;
 
     this.m_deferredShadowVisibilityOpaqueTask = GpuTaskId();
@@ -223,7 +223,7 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
     const ShadowVisibilityRouteSelection routeSelection = ResolveShadowVisibilityRouteSelection(
         preparedSoftTransparentFoldCandidate, rayTracingPlan.combinedSoftUpsample, rayTracingPlan.combinedSoftWaveletReady,
         rayTracingPlan.opaqueTemporalMergeReady, rayTracingPlan.transparentTemporalMergeReady, rayTracingPlan.combinedSoftTemporalReady,
-        s_ShadowWaveletResolvePassCount, s_ShadowWaveletTransparentResolvePassCount
+        s_ShaderShadowResolvePassCount, s_ShaderShadowResolveTransparentPassCount
     );
     const b8 splitSoftTransparentFold = routeSelection.splitSoftTransparentFold;
     this.m_deferredShadowCombinedUpsample = routeSelection.combinedSoftUpsample;
@@ -409,6 +409,37 @@ void ShadowVisibilityMergeValidator::validate(in GpuCompiledGraphReadView compil
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 ImportShadowHardwareTransparentScratchBuffers(
+    mut GpuTaskGraph graph,
+    in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
+    in b8 appendResourceUses,
+    mut ShadowVisibilityResourcePlan result
+){
+    Array<BufferHandle, 3u> buffers;
+    buffers[0u] = rayTracingResources.hardwareTransparentCrossingsBuffer;
+    buffers[1u] = rayTracingResources.hardwareTransparentOverflowListBuffer;
+    buffers[2u] = rayTracingResources.hardwareTransparentOverflowArgsBuffer;
+    for(usize index = 0u; index < buffers.size(); ++index){
+        in BufferHandle buffer = buffers[index];
+        if(!buffer.valid())
+            return false;
+        in BufferDesc bufferDesc = buffer.deref().getCreationDescription();
+        if(bufferDesc.debugName == s_NameNone)
+            return false;
+        GpuGraphResourceDesc scratchDesc = BufferResourceDesc(bufferDesc.debugName, s_HardwareTransparentScratchLabel);
+        scratchDesc.setInitialState(bufferDesc.initialState);
+        const auto hardwareTransparentScratchResult = graph.importBuffer(buffer, scratchDesc);
+        if(!hardwareTransparentScratchResult.has_value()){
+            result.hardwareTransparentScratch[index] = GpuGraphResourceId();
+            return false;
+        }
+        result.hardwareTransparentScratch[index] = hardwareTransparentScratchResult.value();
+        if(appendResourceUses)
+            result.resourceUses.push_back(ReadWriteUse(result.hardwareTransparentScratch[index], ResourceStates::UnorderedAccess));
+    }
+    return true;
+}
+
 b8 ShadowVisibilityResourcePlanner::prepare(in ShadowVisibilityResourceInputs inputs, mut ShadowVisibilityResourcePlan result){
     const auto worldPosition = inputs.worldPosition;
     const auto normal = inputs.normal;
@@ -446,23 +477,8 @@ b8 ShadowVisibilityResourcePlanner::prepare(in ShadowVisibilityResourceInputs in
             result.sceneTlas = sceneTlasResult.value();
         }
         if(hardwareTransparentTrace){
-            const Array<BufferHandle, 3u> buffers(inputs.rayTracingResources.hardwareTransparentCrossingsBuffer, inputs.rayTracingResources.hardwareTransparentOverflowListBuffer, inputs.rayTracingResources.hardwareTransparentOverflowArgsBuffer);
-            for(usize index = 0u; index < buffers.size(); ++index){
-                in BufferHandle buffer = buffers[index];
-                if(!buffer.valid())
-                    return false;
-                in BufferDesc bufferDesc = buffer.deref().getCreationDescription();
-                if(bufferDesc.debugName == s_NameNone)
-                    return false;
-                GpuGraphResourceDesc scratchDesc = BufferResourceDesc(bufferDesc.debugName, s_HardwareTransparentScratchLabel);
-                scratchDesc.setInitialState(bufferDesc.initialState);
-                const auto hardwareTransparentScratchResult = this.m_graph.importBuffer(buffer, scratchDesc);
-                if(!hardwareTransparentScratchResult.has_value()){
-                    result.hardwareTransparentScratch[index] = GpuGraphResourceId();
-                    return false;
-                }
-                result.hardwareTransparentScratch[index] = hardwareTransparentScratchResult.value();
-            }
+            if(!ImportShadowHardwareTransparentScratchBuffers(this.m_graph, inputs.rayTracingResources, false, result))
+                return false;
         }
         if(!traceGeometryStatesGraphOwned){
             for(in GpuGraphResourceId resource : inputs.traceGeometryResources){
@@ -525,24 +541,8 @@ b8 ShadowVisibilityResourcePlanner::prepare(in ShadowVisibilityResourceInputs in
             result.resourceUses.push_back(ReadUse(result.sceneTlas, ResourceStates::AccelStructRead));
     }
     if(hardwareTransparentTrace){
-        const Array<BufferHandle, 3u> buffers( inputs.rayTracingResources.hardwareTransparentCrossingsBuffer, inputs.rayTracingResources.hardwareTransparentOverflowListBuffer, inputs.rayTracingResources.hardwareTransparentOverflowArgsBuffer);
-        for(usize index = 0u; index < buffers.size(); ++index){
-            in BufferHandle buffer = buffers[index];
-            if(!buffer.valid())
-                return false;
-            in BufferDesc bufferDesc = buffer.deref().getCreationDescription();
-            if(bufferDesc.debugName == s_NameNone)
-                return false;
-            GpuGraphResourceDesc scratchDesc = BufferResourceDesc(bufferDesc.debugName, s_HardwareTransparentScratchLabel);
-            scratchDesc.setInitialState(bufferDesc.initialState);
-            const auto hardwareTransparentScratchResult = this.m_graph.importBuffer(buffer, scratchDesc);
-            if(!hardwareTransparentScratchResult.has_value()){
-                result.hardwareTransparentScratch[index] = GpuGraphResourceId();
-                return false;
-            }
-            result.hardwareTransparentScratch[index] = hardwareTransparentScratchResult.value();
-            result.resourceUses.push_back(ReadWriteUse(result.hardwareTransparentScratch[index], ResourceStates::UnorderedAccess));
-        }
+        if(!ImportShadowHardwareTransparentScratchBuffers(this.m_graph, inputs.rayTracingResources, true, result))
+            return false;
         for(in GpuTaskResourceUse use : inputs.hardwareSceneReads.uses)
             result.resourceUses.push_back(use);
     }

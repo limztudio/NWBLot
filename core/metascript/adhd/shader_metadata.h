@@ -85,13 +85,14 @@ public:
     {}
 };
 
+class SymbolTable;
+
 struct ShaderStageMappingInfo{
     MStringView slangStage;
     MStringView archiveStage;
 };
 
 struct ShaderCookAttrs{
-    MStringView stage;
     MStringView optLevel;
     MVector<ShaderDefineAxis> defines;
     b8 hasOpt = false;
@@ -125,7 +126,6 @@ struct ExtractedShaderEntry{
     MString meshComputeShadowEntryPoint;
     MString optimizationLevel;
     MVector<ExtractedShaderDefine> defines;
-    b8 isStandaloneShaderStage = false;
 
 
 public:
@@ -183,6 +183,15 @@ public:
         MStringView& outErrorMsg
     )noexcept;
 
+    [[nodiscard]] static b8 TryParseCpuThresholdAttribute(
+        const ParsedAttribute& attr,
+        MetaArena& arena,
+        b8& inOutHasThreshold,
+        b8& outParallel,
+        Expr*& outExpr,
+        MStringView& outErrorMsg
+    )noexcept;
+
     [[nodiscard]] static b8 TryParseStageBehaviorAttribute(
         const ParsedAttribute& attr,
         ShaderStageBehaviorAttrs& attrs,
@@ -233,6 +242,13 @@ public:
         b8* outOverflow = nullptr
     );
 
+    static void CollectPipelinePreparedVariantAxes(
+        const ClassDecl& pipeline,
+        MetaArena& arena,
+        MVector<PreparedVariantAxisInfo>& outAxes,
+        b8* outOverflow = nullptr
+    );
+
     static void EmitPipelineVariantEnumsAndSelectorsCpp(
         MString& out,
         const ClassDecl& pipeline,
@@ -274,9 +290,15 @@ public:
         MetaArena& arena,
         MStringView ownerClassName,
         MStringView callableName,
-        SourceSpan span,
-        u32 seq
+        u32 localSeq,
+        u32 overloadIndex = 0u
     );
+
+    [[nodiscard]] static u32 ComputeCallableOverloadIndex(
+        const TranslationUnit& unit,
+        const ClassDecl* ownerClass,
+        const MethodDecl& method
+    )noexcept;
 
     [[nodiscard]] static MString ComputeDefaultVirtualShaderName(
         MStringView sourceRelPath,
@@ -288,7 +310,8 @@ public:
         Span<const TypeArg> args,
         MetaArena& arena,
         MString& outCanonicalSig,
-        MStringView& outErrorMsg
+        MStringView& outErrorMsg,
+        const SymbolTable* symbols = nullptr
     );
 
     [[nodiscard]] static MString FormatGpuTemplateMangledSuffix(

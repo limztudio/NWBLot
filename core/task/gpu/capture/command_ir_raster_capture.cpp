@@ -328,14 +328,7 @@ b8 GpuCommandIrCapture::appendRasterBytes(
         computeHeapOwner->recordIndex = m_recordEndOffsets.size();
         m_owners->computeHeapOwners.push_back(Move(*computeHeapOwner));
     }
-    m_recordEndOffsets.push_back(m_commandBytes.size());
-    m_blobEndOffsets.push_back(m_blobBytes.size());
-    m_recordSerials.push_back(m_nextSerial++);
-    if(m_graphGeneration == 0u)
-        m_graphGeneration = task.generation;
-    if(m_planGeneration == 0u)
-        m_planGeneration = packet.generation;
-    writeStreamHeader();
+    finalizeAppendedRecord(task.generation, packet.generation);
     return true;
 }
 

@@ -141,9 +141,11 @@ NwbRayTraceCsgBoundaryCheck NwbRayTraceCsgCheckedBoundary(in NwbRayTraceGeometry
 }
 #endif
 
-NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
 #if NWB_CSG_RAY_HARDWARE
+NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
     in GpuAccelStruct tlas,
+#else
+NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit<const u32 StackSize>(
 #endif
     in u32 contextSlot,
     in u32 materialSlot,
@@ -156,9 +158,11 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
     , in b8 requestCertificate
 #endif
 ){
-    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundary(
 #if NWB_CSG_RAY_HARDWARE
+    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundary(
         tlas,
+#else
+    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundary<StackSize>(
 #endif
         contextSlot,
         materialSlot,
@@ -193,9 +197,11 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
     return geometry;
 }
 
-void NwbRayTraceCsgClosestGeometryHit(
 #if NWB_CSG_RAY_HARDWARE
+void NwbRayTraceCsgClosestGeometryHit(
     in GpuAccelStruct tlas,
+#else
+void NwbRayTraceCsgClosestGeometryHit<const u32 StackSize>(
 #endif
     in u32 contextSlot,
     in u32 materialSlot,
@@ -211,9 +217,11 @@ void NwbRayTraceCsgClosestGeometryHit(
         const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
         if(!NwbCsgRayBoundsIntersect(instance, root, origin, direction, minimum, closest.distance))
             continue;
-        const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(
 #if NWB_CSG_RAY_HARDWARE
+        const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(
             tlas,
+#else
+        const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit<StackSize>(
 #endif
             contextSlot,
             materialSlot,

@@ -15,10 +15,10 @@
 
 
 class NwbMeshGBufferOutput{
-    [vk_location(s_ShaderMeshGbufferBaseColorLocation), semantic("SV_Target0")] public f32x4 baseColor = f32x4(0.0f);
-    [vk_location(s_ShaderMeshGbufferNormalLocation), semantic("SV_Target1")] public f32x4 normal = f32x4(0.0f);
-    [vk_location(s_ShaderMeshGbufferWorldPositionLocation), semantic("SV_Target2")] public f32x4 worldPosition = f32x4(0.0f);
-    [vk_location(s_ShaderMeshGbufferSpecularRoughnessLocation), semantic("SV_Target3")] public f32x4 specularRoughness = f32x4(0.0f);
+    [semantic("SV_Target0")] public f32x4 baseColor = f32x4(0.0f);
+    [semantic("SV_Target1")] public f32x4 normal = f32x4(0.0f);
+    [semantic("SV_Target2")] public f32x4 worldPosition = f32x4(0.0f);
+    [semantic("SV_Target3")] public f32x4 specularRoughness = f32x4(0.0f);
 #if NWB_CSG_ENABLED || NWB_GBUFFER_OUTPUT_DEPTH
     [semantic("SV_Depth")] public f32 depth = 0.0f;
 #endif

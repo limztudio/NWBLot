@@ -22,10 +22,7 @@ NWB_ADHD_BEGIN
     const ParsedAttribute& attr,
     b8 allowIoAttributes,
     MStringView& inOutSemantic,
-    MStringView& inOutVkLocation,
-    b8& inOutHasVkLocation,
     u8& inOutInterpMask,
-    b8& inOutRowMajor,
     const char*& outErrorMsg
 )noexcept;
 

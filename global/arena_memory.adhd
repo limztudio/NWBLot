@@ -43,13 +43,11 @@ extern class ArenaMemoryStats{
 
 [cpp_name("::ArenaMemoryTracker")]
 extern class ArenaMemoryTracker{
-    void addReservedBytes(...);
     Name ownerName(...)const;
     void recordAllocation(...);
     void recordDeallocation(...);
     void recordReallocation(...);
     void releaseRetainedMemory(...);
-    void removeReservedBytes(...);
     void reset(...);
     ArenaMemoryStats snapshot(...)const;
 };

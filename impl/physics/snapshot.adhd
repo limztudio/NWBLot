@@ -21,12 +21,8 @@ const u32 s_DeltaSnapshotMagic = 0x4442574eu;
 const u32 s_DeltaSnapshotVersion = 1u;
 const u32 s_SubsystemsSnapshotMagic = 0x50535353u;
 const u32 s_SubsystemsSnapshotVersion = 7u;
-const u32 s_SubsystemsDeltaSnapshotMagic = 0x50535344u;
-const u32 s_SubsystemsDeltaSnapshotVersion = 1u;
 const u32 s_FullSnapshotMagic = 0x50534657u;
 const u32 s_FullSnapshotVersion = 3u;
-const u32 s_FullDeltaSnapshotMagic = 0x50534644u;
-const u32 s_FullDeltaSnapshotVersion = 1u;
 const u32 s_SnapshotMaxElements = 16777216u;
 
 
@@ -4459,10 +4455,8 @@ b8 CreatePhysicsWorldDeltaSnapshot(in PhysicsWorld world, in Span<u8> baseSnapsh
     return true;
 }
 
-b8 ReadDeltaSnapshotHeaderWithMagic(
+b8 ReadDeltaSnapshotHeader(
     in Span<u8> bytes,
-    in u32 expectedMagic,
-    in u32 expectedVersion,
     mut SnapshotByteReader r,
     mut u64 outBaseHash,
     mut u64 outTargetHash
@@ -4471,16 +4465,7 @@ b8 ReadDeltaSnapshotHeaderWithMagic(
     u32 version = 0u;
     if(!r.readU32(bytes, magic) || !r.readU32(bytes, version) || !r.readU64(bytes, outBaseHash) || !r.readU64(bytes, outTargetHash))
         return false;
-    return magic == expectedMagic && version == expectedVersion;
-}
-
-b8 ReadDeltaSnapshotHeader(
-    in Span<u8> bytes,
-    mut SnapshotByteReader r,
-    mut u64 outBaseHash,
-    mut u64 outTargetHash
-){
-    return ReadDeltaSnapshotHeaderWithMagic(bytes, s_DeltaSnapshotMagic, s_DeltaSnapshotVersion, r, outBaseHash, outTargetHash);
+    return magic == s_DeltaSnapshotMagic && version == s_DeltaSnapshotVersion;
 }
 
 b8 SnapApplyWorldBlobDelta<ReadFn>(in Span<u8> bytes, mut SnapshotByteReader r, in ReadFn readSection, mut PhysicsWorld tmp){
@@ -7769,10 +7754,9 @@ u64 ComputePhysicsSubsystemsStateHash(in PhysicsSubsystemsBundle bundle){
     return hashSink.hash;
 }
 
-b8 ReadFullPhysicsSnapshotBodyWithSpansFiltered(
+b8 ReadFullPhysicsSnapshotBodyWithSpans(
     in Span<u8> bytes,
     in usize payloadEnd,
-    in u32 skipPoolMask,
     in SnapshotWorldProvenance prov,
     mut SnapshotByteReader ioR,
     mut PhysicsWorld outWorld,
@@ -7785,7 +7769,7 @@ b8 ReadFullPhysicsSnapshotBodyWithSpansFiltered(
         return false;
     if(magic != s_FullSnapshotMagic || version != s_FullSnapshotVersion)
         return false;
-    if(!ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(bytes, skipPoolMask, prov, ioR, outWorld, outSpans))
+    if(!ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(bytes, 0u, prov, ioR, outWorld, outSpans))
         return false;
     if(!ReadPhysicsSubsystemsPayload(bytes, ioR, outBundle))
         return false;
@@ -7804,7 +7788,7 @@ b8 ReadFullPhysicsSnapshotWithSpans(
 ){
     if(!VerifyWorldSnapshotChecksumAndProvenance(bytes, outR, outPayloadEnd, outPayloadHash, outProv))
         return false;
-    return ReadFullPhysicsSnapshotBodyWithSpansFiltered(bytes, outPayloadEnd, 0u, outProv, outR, outWorld, outSpans, outBundle);
+    return ReadFullPhysicsSnapshotBodyWithSpans(bytes, outPayloadEnd, outProv, outR, outWorld, outSpans, outBundle);
 }
 
 b8 SerializeFullPhysicsSnapshot(in PhysicsWorld world, in PhysicsSubsystemsBundle bundle, mut Vector<u8> outBytes){
@@ -7852,438 +7836,6 @@ u64 ComputeFullPhysicsStateHash(in PhysicsWorld world, in PhysicsSubsystemsBundl
     if(!SerializePhysicsSubsystemsPayload(bundle, hashSink))
         return 0u;
     return hashSink.hash;
-}
-
-b8 SnapByteVecsEqual(in Vector<u8> a, in Vector<u8> b){
-    if(a.size() != b.size())
-        return false;
-    for(usize i = 0u; i < a.size(); ++i){
-        if(a[i] != b[i])
-            return false;
-    }
-    return true;
-}
-
-b8 SnapByteVecEqualsSlice(in Vector<u8> a, in Vector<u8> b, in usize bStart, in usize bLen){
-    if(a.size() != bLen)
-        return false;
-    for(usize i = 0u; i < bLen; ++i){
-        if(a[i] != b[bStart + i])
-            return false;
-    }
-    return true;
-}
-
-b8 SnapEmitBlobDelta<T, WriteFn>(
-    in T baseObj,
-    in T curObj,
-    in WriteFn writeObj,
-    mut Vector<u8> baseBuf,
-    mut DeltaSnapshotScratch sc,
-    mut SnapshotDirectByteWriter w
-){
-    baseBuf.clear();
-    {
-        SnapshotRawByteWriter bw(baseBuf);
-        if(!writeObj(baseObj, bw))
-            return false;
-    }
-    sc.curBuf.clear();
-    {
-        SnapshotRawByteWriter cw(sc.curBuf);
-        if(!writeObj(curObj, cw))
-            return false;
-    }
-    if(SnapByteVecsEqual(baseBuf, sc.curBuf)){
-        w.writeU8(0u);
-        return true;
-    }
-    w.writeU8(1u);
-    w.writeBytes(Span<u8>(sc.curBuf));
-    return true;
-}
-
-b8 SnapApplyBlobDelta<T, ReadFn>(
-    in Span<u8> bytes,
-    in ReadFn readObj,
-    mut SnapshotByteReader r,
-    mut T ioObj
-){
-    u8 changed = 0u;
-    if(!r.readU8(bytes, changed))
-        return false;
-    if(changed == 0u)
-        return true;
-    if(changed != 1u)
-        return false;
-    return readObj(bytes, r, ioObj);
-}
-
-b8 SnapEmitVectorBlobDelta<T, WriteFn>(
-    in Vector<T> baseV,
-    in Vector<T> curV,
-    in WriteFn writeElem,
-    mut Vector<u8> baseBuf,
-    mut DeltaSnapshotScratch sc,
-    mut SnapshotDirectByteWriter w
-){
-    if(baseV.size() == curV.size()){
-        sc.dirtyIndices.clear();
-        sc.elemBlobs.clear();
-        sc.elemStarts.clear();
-        sc.elemLens.clear();
-        sc.elemStarts.reserve(curV.size());
-        sc.elemLens.reserve(curV.size());
-        for(usize i = 0u; i < curV.size(); ++i){
-            baseBuf.clear();
-            {
-                SnapshotRawByteWriter bw(baseBuf);
-                if(!writeElem(baseV[i], bw))
-                    return false;
-            }
-            const usize start = sc.elemBlobs.size();
-            {
-                SnapshotRawByteWriter cw(sc.elemBlobs);
-                if(!writeElem(curV[i], cw))
-                    return false;
-            }
-            const usize len = sc.elemBlobs.size() - start;
-            if(start > cast<usize>(0xFFFFFFFFu) || len > cast<usize>(0xFFFFFFFFu))
-                return false;
-            sc.elemStarts.push_back(cast<u32>(start));
-            sc.elemLens.push_back(cast<u32>(len));
-            if(!SnapByteVecEqualsSlice(baseBuf, sc.elemBlobs, start, len))
-                sc.dirtyIndices.push_back(cast<u32>(i));
-        }
-        if(sc.dirtyIndices.empty()){
-            w.writeU8(0u);
-            return true;
-        }
-        if(sc.dirtyIndices.size() * 2u < curV.size()){
-            w.writeU8(1u);
-            if(!w.writeCount(sc.dirtyIndices.size()))
-                return false;
-            for(usize k = 0u; k < sc.dirtyIndices.size(); ++k){
-                const u32 idx = sc.dirtyIndices[k];
-                w.writeU32(idx);
-                const usize start = cast<usize>(sc.elemStarts[idx]);
-                const usize len = cast<usize>(sc.elemLens[idx]);
-                if(len > 0u)
-                    w.writeBytes(Span<u8>(sc.elemBlobs.data() + start, len));
-            }
-            return true;
-        }
-        w.writeU8(2u);
-        if(!w.writeCount(curV.size()))
-            return false;
-        if(!sc.elemBlobs.empty())
-            w.writeBytes(Span<u8>(sc.elemBlobs));
-        return true;
-    }
-    w.writeU8(2u);
-    if(!w.writeCount(curV.size()))
-        return false;
-    for(usize i = 0u; i < curV.size(); ++i){
-        sc.curBuf.clear();
-        {
-            SnapshotRawByteWriter ew(sc.curBuf);
-            if(!writeElem(curV[i], ew))
-                return false;
-        }
-        w.writeBytes(Span<u8>(sc.curBuf));
-    }
-    return true;
-}
-
-b8 SnapApplyVectorBlobDelta<T, ReadFn>(
-    in Span<u8> bytes,
-    in usize minBytesPerItem,
-    in ReadFn readElem,
-    mut SnapshotByteReader r,
-    mut Vector<T> ioV
-){
-    u8 mode = 0u;
-    if(!r.readU8(bytes, mode))
-        return false;
-    if(mode == 0u)
-        return true;
-    if(mode == 1u){
-        u32 cnt = 0u;
-        if(!r.readCount(bytes, minBytesPerItem + 4u, cnt))
-            return false;
-        for(u32 k = 0u; k < cnt; ++k){
-            u32 idx = 0u;
-            if(!r.readU32(bytes, idx) || cast<usize>(idx) >= ioV.size())
-                return false;
-            if(!readElem(bytes, r, ioV[idx]))
-                return false;
-        }
-        return true;
-    }
-    if(mode == 2u){
-        u32 cnt = 0u;
-        if(!r.readCount(bytes, minBytesPerItem, cnt))
-            return false;
-        ioV.clear();
-        ioV.resize(cnt);
-        for(u32 i = 0u; i < cnt; ++i){
-            if(!readElem(bytes, r, ioV[i]))
-                return false;
-        }
-        return true;
-    }
-    return false;
-}
-
-b8 SerializePhysicsSubsystemsDeltaPayload(
-    in PhysicsSubsystemsBundle baseBundle,
-    in PhysicsSubsystemsBundle bundle,
-    mut DeltaSnapshotScratch sc,
-    mut SnapshotDirectByteWriter w
-){
-    Vector<u8> baseBuf;
-    return
-        SnapEmitBlobDelta(baseBundle.environment, bundle.environment, lambda[](in PhysicsEnvironment e, mut SnapshotRawByteWriter sw) -> b8{ return SnapWritePhysicsEnvironment(e, sw); }, baseBuf, sc, w)
-        && SnapEmitVectorBlobDelta(baseBundle.softBodies, bundle.softBodies, lambda[](in SoftBody s, mut SnapshotRawByteWriter sw) -> b8{ return SnapWriteSoftBody(s, sw); }, baseBuf, sc, w)
-        && SnapEmitVectorBlobDelta(baseBundle.vehicles, bundle.vehicles, lambda[](in VehicleController v, mut SnapshotRawByteWriter sw) -> b8{ return SnapWriteVehicleController(v, sw); }, baseBuf, sc, w)
-        && SnapEmitVectorBlobDelta(baseBundle.ragdolls, bundle.ragdolls, lambda[](in RagdollInstance rg, mut SnapshotRawByteWriter sw) -> b8{ return SnapWriteRagdollInstance(rg, sw); }, baseBuf, sc, w)
-        && SnapEmitVectorBlobDelta(baseBundle.characters, bundle.characters, lambda[](in CharacterController c, mut SnapshotRawByteWriter sw) -> b8{ return SnapWriteCharacterController(c, sw); }, baseBuf, sc, w)
-        && SnapEmitVectorBlobDelta(baseBundle.articulations, bundle.articulations, lambda[](in Articulation a, mut SnapshotRawByteWriter sw) -> b8{ return SnapWriteArticulation(a, sw); }, baseBuf, sc, w)
-        && SnapEmitVectorBlobDelta(baseBundle.fractureClusters, bundle.fractureClusters, lambda[](in FractureClusterBody f, mut SnapshotRawByteWriter sw) -> b8{ return SnapWriteFractureClusterBody(f, sw); }, baseBuf, sc, w)
-        && SnapEmitVectorBlobDelta(baseBundle.fractureBondGraphs, bundle.fractureBondGraphs, lambda[](in FractureBondGraph g, mut SnapshotRawByteWriter sw) -> b8{ return SnapWriteFractureBondGraph(g, sw); }, baseBuf, sc, w)
-        && SnapEmitVectorBlobDelta(baseBundle.fractureCollections, bundle.fractureCollections, lambda[](in FractureCollection c, mut SnapshotRawByteWriter sw) -> b8{ return SnapWriteFractureCollection(c, sw); }, baseBuf, sc, w)
-    ;
-}
-
-b8 ApplyPhysicsSubsystemsDeltaPayload(
-    in Span<u8> deltaBytes,
-    mut SnapshotByteReader r,
-    mut PhysicsSubsystemsBundle ioBundle
-){
-    return
-        SnapApplyBlobDelta(deltaBytes, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsEnvironment e) -> b8{ return SnapReadPhysicsEnvironment(b, sr, e); }, r, ioBundle.environment)
-        && SnapApplyVectorBlobDelta(deltaBytes, 32u, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut SoftBody s) -> b8{ return SnapReadSoftBody(b, sr, s); }, r, ioBundle.softBodies)
-        && SnapApplyVectorBlobDelta(deltaBytes, 32u, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut VehicleController v) -> b8{ return SnapReadVehicleController(b, sr, v); }, r, ioBundle.vehicles)
-        && SnapApplyVectorBlobDelta(deltaBytes, 16u, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut RagdollInstance rg) -> b8{ return SnapReadRagdollInstance(b, sr, rg); }, r, ioBundle.ragdolls)
-        && SnapApplyVectorBlobDelta(deltaBytes, 64u, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut CharacterController c) -> b8{ return SnapReadCharacterController(b, sr, c); }, r, ioBundle.characters)
-        && SnapApplyVectorBlobDelta(deltaBytes, 32u, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut Articulation a) -> b8{ return SnapReadArticulation(b, sr, a); }, r, ioBundle.articulations)
-        && SnapApplyVectorBlobDelta(deltaBytes, 32u, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut FractureClusterBody f) -> b8{ return SnapReadFractureClusterBody(b, sr, f); }, r, ioBundle.fractureClusters)
-        && SnapApplyVectorBlobDelta(deltaBytes, 8u, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut FractureBondGraph g) -> b8{ return SnapReadFractureBondGraph(b, sr, g); }, r, ioBundle.fractureBondGraphs)
-        && SnapApplyVectorBlobDelta(deltaBytes, 12u, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut FractureCollection c) -> b8{ return SnapReadFractureCollection(b, sr, c); }, r, ioBundle.fractureCollections)
-    ;
-}
-
-b8 CreatePhysicsSubsystemsDeltaSnapshot(
-    in PhysicsSubsystemsBundle bundle,
-    in Span<u8> baseSnapshotBytes,
-    mut Vector<u8> outDeltaBytes
-){
-    outDeltaBytes.clear();
-    SnapshotByteReader baseR;
-    usize basePayloadEnd = 0u;
-    if(!VerifySnapshotChecksumAndInitReader(baseSnapshotBytes, 24u, baseR, basePayloadEnd))
-        return false;
-    PhysicsSubsystemsBundle baseBundle;
-    if(!ReadPhysicsSubsystemsPayload(baseSnapshotBytes, baseR, baseBundle) || baseR.cursor != basePayloadEnd)
-        return false;
-
-    const u64 baseHash = ComputePhysicsSubsystemsStateHash(baseBundle);
-    const u64 targetHash = ComputePhysicsSubsystemsStateHash(bundle);
-    if(baseHash == 0u || targetHash == 0u)
-        return false;
-
-    DeltaSnapshotScratch sc;
-    outDeltaBytes.reserve(1024u);
-    SnapshotDirectByteWriter w(outDeltaBytes);
-    w.writeU32(s_SubsystemsDeltaSnapshotMagic);
-    w.writeU32(s_SubsystemsDeltaSnapshotVersion);
-    w.writeU64(baseHash);
-    w.writeU64(targetHash);
-    if(!SerializePhysicsSubsystemsDeltaPayload(baseBundle, bundle, sc, w))
-        return false;
-    w.writeU64(w.m_hash);
-    return true;
-}
-
-b8 ApplyPhysicsSubsystemsDeltaSnapshot(in Span<u8> deltaBytes, mut PhysicsSubsystemsBundle bundle){
-    SnapshotByteReader r;
-    usize payloadEnd = 0u;
-    if(!VerifySnapshotChecksumAndInitReader(deltaBytes, 32u, r, payloadEnd))
-        return false;
-    u64 baseHash = 0u;
-    u64 targetHash = 0u;
-    if(!ReadDeltaSnapshotHeaderWithMagic(deltaBytes, s_SubsystemsDeltaSnapshotMagic, s_SubsystemsDeltaSnapshotVersion, r, baseHash, targetHash))
-        return false;
-    if(ComputePhysicsSubsystemsStateHash(bundle) != baseHash)
-        return false;
-
-    PhysicsSubsystemsBundle tmp = bundle;
-    if(!ApplyPhysicsSubsystemsDeltaPayload(deltaBytes, r, tmp) || r.cursor != payloadEnd)
-        return false;
-    if(ComputePhysicsSubsystemsStateHash(tmp) != targetHash)
-        return false;
-    PreservePhysicsSubsystemsCallbacks(bundle, tmp);
-    bundle = tmp;
-    return true;
-}
-
-b8 RestorePhysicsSubsystemsDeltaSnapshot(
-    in Span<u8> baseSnapshotBytes,
-    in Span<u8> deltaBytes,
-    mut PhysicsSubsystemsBundle bundle
-){
-    SnapshotByteReader r;
-    usize payloadEnd = 0u;
-    if(!VerifySnapshotChecksumAndInitReader(deltaBytes, 32u, r, payloadEnd))
-        return false;
-    u64 baseHash = 0u;
-    u64 targetHash = 0u;
-    if(!ReadDeltaSnapshotHeaderWithMagic(deltaBytes, s_SubsystemsDeltaSnapshotMagic, s_SubsystemsDeltaSnapshotVersion, r, baseHash, targetHash))
-        return false;
-
-    SnapshotByteReader baseR;
-    usize basePayloadEnd = 0u;
-    if(!VerifySnapshotChecksumAndInitReader(baseSnapshotBytes, 24u, baseR, basePayloadEnd))
-        return false;
-    PhysicsSubsystemsBundle tmp;
-    if(!ReadPhysicsSubsystemsPayload(baseSnapshotBytes, baseR, tmp) || baseR.cursor != basePayloadEnd)
-        return false;
-    if(ComputePhysicsSubsystemsStateHash(tmp) != baseHash)
-        return false;
-
-    if(!ApplyPhysicsSubsystemsDeltaPayload(deltaBytes, r, tmp) || r.cursor != payloadEnd)
-        return false;
-    if(ComputePhysicsSubsystemsStateHash(tmp) != targetHash)
-        return false;
-    PreservePhysicsSubsystemsCallbacks(bundle, tmp);
-    bundle = tmp;
-    return true;
-}
-
-b8 CreateFullPhysicsDeltaSnapshot(
-    in PhysicsWorld world,
-    in PhysicsSubsystemsBundle bundle,
-    in Span<u8> baseFullSnapshotBytes,
-    mut Vector<u8> outDeltaBytes
-){
-    outDeltaBytes.clear();
-    if(world.m_inStep)
-        return false;
-
-    SnapshotByteReader baseR;
-    usize basePayloadEnd = 0u;
-    u64 baseHash = 0u;
-    SnapshotWorldProvenance baseProv;
-    if(!VerifyWorldSnapshotChecksumAndProvenance(baseFullSnapshotBytes, baseR, basePayloadEnd, baseHash, baseProv))
-        return false;
-    PhysicsWorld baseWorld;
-    SnapshotWorldSectionSpans baseSpans;
-    PhysicsSubsystemsBundle baseBundle;
-    const u32 skipPoolMask = ComputeMatchingPoolSkipMask(baseProv, world);
-    if(!ReadFullPhysicsSnapshotBodyWithSpansFiltered(baseFullSnapshotBytes, basePayloadEnd, skipPoolMask, baseProv, baseR, baseWorld, baseSpans, baseBundle))
-        return false;
-
-    const u64 targetHash = ComputeFullPhysicsStateHash(world, bundle);
-    if(baseHash == 0u || targetHash == 0u)
-        return false;
-
-    DeltaSnapshotScratch sc;
-    outDeltaBytes.reserve(1024u);
-    SnapshotDirectByteWriter w(outDeltaBytes);
-    w.writeU32(s_FullDeltaSnapshotMagic);
-    w.writeU32(s_FullDeltaSnapshotVersion);
-    w.writeU64(baseHash);
-    w.writeU64(targetHash);
-    if(!WritePhysicsWorldDeltaBody(baseFullSnapshotBytes, baseSpans, baseProv, baseWorld, world, sc, w))
-        return false;
-    if(!SerializePhysicsSubsystemsDeltaPayload(baseBundle, bundle, sc, w))
-        return false;
-    w.writeU64(w.m_hash);
-    return true;
-}
-
-b8 FinalizeFullDeltaRestore(
-    in Span<u8> deltaBytes,
-    in usize payloadEnd,
-    in u64 targetHash,
-    in b8 preserveGeometry,
-    mut SnapshotByteReader r,
-    mut PhysicsWorld tmpWorld,
-    mut PhysicsSubsystemsBundle tmpBundle,
-    mut PhysicsWorld world,
-    mut PhysicsSubsystemsBundle bundle
-){
-    u32 restoredPoolMask = 0u;
-    if(
-        !ApplyPhysicsWorldDeltaBody(deltaBytes, preserveGeometry, r, world, restoredPoolMask, tmpWorld)
-        || !ApplyPhysicsSubsystemsDeltaPayload(deltaBytes, r, tmpBundle)
-        || r.cursor != payloadEnd
-        || !ValidateRestoredPhysicsWorld(tmpWorld)
-        || ComputeFullPhysicsStateHash(tmpWorld, tmpBundle) != targetHash
-    ){
-        if(preserveGeometry)
-            RestoreUnchangedPhysicsWorldGeometryPools(tmpWorld, world, restoredPoolMask);
-        return false;
-    }
-
-    PreservePhysicsSubsystemsCallbacks(bundle, tmpBundle);
-    CommitRestoredPhysicsWorld(tmpWorld, world);
-    RemapPhysicsSubsystemsBundleWorldIndex(world.m_worldIndex, tmpBundle);
-    bundle = tmpBundle;
-    return true;
-}
-
-b8 ApplyFullPhysicsDeltaSnapshot(in Span<u8> deltaBytes, mut PhysicsWorld world, mut PhysicsSubsystemsBundle bundle){
-    if(world.m_inStep)
-        return false;
-    SnapshotByteReader r;
-    usize payloadEnd = 0u;
-    if(!VerifySnapshotChecksumAndInitReader(deltaBytes, 32u, r, payloadEnd))
-        return false;
-    u64 baseHash = 0u;
-    u64 targetHash = 0u;
-    if(!ReadDeltaSnapshotHeaderWithMagic(deltaBytes, s_FullDeltaSnapshotMagic, s_FullDeltaSnapshotVersion, r, baseHash, targetHash))
-        return false;
-    if(ComputeFullPhysicsStateHash(world, bundle) != baseHash)
-        return false;
-
-    PhysicsWorld tmpWorld;
-    ClonePhysicsWorldNonGeometryStateForDelta(world, tmpWorld);
-    SwapAllPhysicsWorldGeometryPools(world, tmpWorld);
-    PhysicsSubsystemsBundle tmpBundle = bundle;
-    return FinalizeFullDeltaRestore(deltaBytes, payloadEnd, targetHash, true, r, tmpWorld, tmpBundle, world, bundle);
-}
-
-b8 RestoreFullPhysicsDeltaSnapshot(
-    in Span<u8> baseFullSnapshotBytes,
-    in Span<u8> deltaBytes,
-    mut PhysicsWorld world,
-    mut PhysicsSubsystemsBundle bundle
-){
-    if(world.m_inStep)
-        return false;
-    SnapshotByteReader r;
-    usize payloadEnd = 0u;
-    if(!VerifySnapshotChecksumAndInitReader(deltaBytes, 32u, r, payloadEnd))
-        return false;
-    u64 baseHash = 0u;
-    u64 targetHash = 0u;
-    if(!ReadDeltaSnapshotHeaderWithMagic(deltaBytes, s_FullDeltaSnapshotMagic, s_FullDeltaSnapshotVersion, r, baseHash, targetHash))
-        return false;
-
-    SnapshotByteReader baseR;
-    usize basePayloadEnd = 0u;
-    u64 basePayloadHash = 0u;
-    SnapshotWorldProvenance unusedProv;
-    PhysicsWorld tmpWorld;
-    SnapshotWorldSectionSpans unusedSpans;
-    PhysicsSubsystemsBundle tmpBundle;
-    if(!ReadFullPhysicsSnapshotWithSpans(baseFullSnapshotBytes, baseR, basePayloadEnd, basePayloadHash, unusedProv, tmpWorld, unusedSpans, tmpBundle))
-        return false;
-    if(basePayloadHash != baseHash)
-        return false;
-
-    return FinalizeFullDeltaRestore(deltaBytes, payloadEnd, targetHash, false, r, tmpWorld, tmpBundle, world, bundle);
 }
 
 

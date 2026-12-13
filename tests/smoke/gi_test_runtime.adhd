@@ -4,7 +4,6 @@
 
 #include <loader/project_entry.adhd>
 #include <loader/runtime_constants.adhd>
-#include <loader/project_entry.adhd>
 #include "gi_test_scenes.adhd"
 
 

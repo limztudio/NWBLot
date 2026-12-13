@@ -101,15 +101,6 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             }
             if(!reportedUnqualifiedMember && isMutationTarget){
                 if(shaderGlobalDecl){
-                    const MStringView sgBase = shaderGlobalDecl->type ? m_symbols.resolveBaseTypeName(shaderGlobalDecl->type->name) : MStringView{};
-                    if(shaderGlobalDecl->kind == ShaderGlobalKind::PushConstant){
-                        reportError(errors, expr.span, "cannot mutate 'push_constant' shader resource");
-                        ok = false;
-                    }
-                    else if(shaderGlobalDecl->kind == ShaderGlobalKind::Binding && !SymbolTable::IsShaderWritableResourceType(sgBase, shaderGlobalDecl->type)){
-                        reportError(errors, expr.span, "cannot mutate read-only shader resource");
-                        ok = false;
-                    }
                 }
                 else if(m_symbols.findGlobalConstant(expr.text) || HasConstValueTemplateParam(ownerClass, &method, expr.text)){
                     reportError(errors, expr.span, "cannot mutate 'const' variable");
@@ -188,16 +179,15 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 ok = false;
             }
             const b8 hadVarOrMemberLhs = KeywordSemantics::IsThisKeyword(expr.text) || (expr.lhs != nullptr);
-            if(!hadVarOrMemberLhs && expr.scopeChain.size() == 3u){
-                const EnumDecl* variantEnum = m_symbols.findGpuVariantEnum(expr.scopeChain[0], expr.scopeChain[1]);
-                if(!variantEnum){
-                    reportError(errors, expr.span, "invalid scope resolution '::'; unknown GPU shader variant enum axis");
-                    ok = false;
-                }
-                else{
+            if(!hadVarOrMemberLhs && expr.scopeChain.size() >= 3u){
+                const usize scSize = expr.scopeChain.size();
+                const MStringView varQual = SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), scSize - 3u), expr.hasLeadingScope, m_arena);
+                b8 varAmbiguous = false;
+                const EnumDecl* variantEnum = m_symbols.findGpuVariantEnumQualified(varQual, expr.scopeChain[scSize - 3u], expr.scopeChain[scSize - 2u], &varAmbiguous);
+                if(variantEnum){
                     expr.resolvedCppNamespace = variantEnum->cppNamespace;
                     recordRequiredHeader(variantEnum->requiredHeader);
-                    const MStringView entryName = expr.scopeChain[2];
+                    const MStringView entryName = expr.scopeChain[scSize - 1u];
                     const EnumEntry* matchedEntry = nullptr;
                     for(const EnumEntry& entry : variantEnum->entries){
                         if(entry.name == entryName){
@@ -212,10 +202,17 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                     else if(!variantEnum->cppExportName.empty()){
                         expr.resolvedCppExportName = JoinScopedCppName(m_arena, variantEnum->cppExportName, entryName);
                     }
+                    expr.text = {};
+                    expr.lhs = nullptr;
+                    break;
                 }
-                expr.text = {};
-                expr.lhs = nullptr;
-                break;
+                if(varAmbiguous){
+                    reportError(errors, expr.span, "ambiguous GPU shader variant enum axis across namespaces; qualify with 'Namespace::'");
+                    ok = false;
+                    expr.text = {};
+                    expr.lhs = nullptr;
+                    break;
+                }
             }
             const ClassDecl* accessedCls = nullptr;
             const FieldDecl* accessedField = nullptr;
@@ -229,15 +226,31 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             expr.text = {};
             expr.lhs = nullptr;
 
-            if(const EnumDecl* enumDecl = m_symbols.findEnum(expr.scopeChain[0])){
+            const EnumDecl* qualifiedEnumDecl = nullptr;
+            if(!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u){
+                const usize scSize = expr.scopeChain.size();
+                if(scSize == 2u && !expr.hasLeadingScope)
+                    qualifiedEnumDecl = m_symbols.findEnum(expr.scopeChain[0]);
+                else
+                    qualifiedEnumDecl = m_symbols.findEnumQualified(
+                        SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), scSize - 2u), expr.hasLeadingScope, m_arena),
+                        expr.scopeChain[scSize - 2u]
+                    );
+            }
+            else if(expr.scopeChain.size() >= 1u){
+                qualifiedEnumDecl = m_symbols.findEnum(expr.scopeChain[0]);
+            }
+
+            if(qualifiedEnumDecl){
+                const EnumDecl* const enumDecl = qualifiedEnumDecl;
                 expr.resolvedCppNamespace = enumDecl->cppNamespace;
                 recordRequiredHeader(enumDecl->requiredHeader);
-                if(expr.scopeChain.size() != 2u){
+                if(expr.scopeChain.size() < 2u){
                     reportError(errors, expr.span, "invalid enum/flag scope access; expected 'TypeName::Entry'");
                     ok = false;
                 }
                 else{
-                    const MStringView entryName = expr.scopeChain[1];
+                    const MStringView entryName = expr.scopeChain.back();
                     const EnumEntry* matchedEntry = nullptr;
                     for(const EnumEntry& entry : enumDecl->entries){
                         if(entry.name == entryName){
@@ -311,47 +324,67 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 expr.resolvedCppNamespace = m_symbols.findTypeNamespace(expr.scopeChain[0]);
             }
             else if(
-                const GpuVariantTargetInfo* vt = (!hadVarOrMemberLhs && expr.scopeChain.size() == 2u && isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0]))
-                    ? m_symbols.findGpuVariantTarget(expr.scopeChain[0])
+                const GpuVariantTargetInfo* vt = (!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u
+                    && (expr.scopeChain.size() > 2u || expr.hasLeadingScope || isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0])))
+                    ? m_symbols.findGpuVariantTargetQualified(
+                        SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), expr.scopeChain.size() - 2u), expr.hasLeadingScope, m_arena),
+                        expr.scopeChain[expr.scopeChain.size() - 2u])
                     : nullptr;
                 vt && (
-                    expr.scopeChain[1] == "VariantName"
-                    || m_symbols.findGpuVariantStage(*vt, expr.scopeChain[1]) != nullptr
+                    expr.scopeChain.back() == "VariantName"
+                    || m_symbols.findGpuVariantStage(*vt, expr.scopeChain.back()) != nullptr
                 )
             ){
+                const MStringView memberName = expr.scopeChain.back();
                 recordRequiredHeader(vt->requiredHeader);
                 expr.resolvedCppNamespace = vt->cppNamespace;
-                expr.resolvedCppExportName = JoinScopedCppName(m_arena, vt->cppStructQualName, expr.scopeChain[1]);
-                if(expr.scopeChain[1] == "VariantName"){
+                expr.resolvedCppExportName = JoinScopedCppName(m_arena, vt->cppStructQualName, memberName);
+                if(memberName == "VariantName"){
                     if(vt->sortedAxisEnums.empty()){
                         reportError(errors, expr.span, "GPU shader target does not declare any '[shader_define]' variant axes");
                         ok = false;
                     }
                     else if(vt->overflow){
-                        reportError(errors, expr.span, "GPU shader variant combination count exceeds limit for typed VariantName selector");
-                        ok = false;
+                        recordBuiltinTypeHeader("GpuVariantString");
                     }
                 }
-                else if(const GpuVariantStageInfo* st = m_symbols.findGpuVariantStage(*vt, expr.scopeChain[1]); st && st->overflow){
-                    reportError(errors, expr.span, "GPU pipeline stage variant combination count exceeds limit for typed VariantName selector");
-                    ok = false;
+                else if(const GpuVariantStageInfo* st = m_symbols.findGpuVariantStage(*vt, memberName); st && st->overflow){
+                    recordBuiltinTypeHeader("GpuVariantString");
                 }
             }
             else if(
-                const ClassDecl* staticCls = (!hadVarOrMemberLhs && expr.scopeChain.size() == 2u && isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0]))
-                    ? m_symbols.findClass(m_symbols.resolveBaseTypeName(expr.scopeChain[0]))
+                const ClassDecl* scopedTypeCls = (!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u
+                    && (expr.scopeChain.size() > 2u || expr.hasLeadingScope || isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0])))
+                    ? m_symbols.findClassQualified(
+                        SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), expr.scopeChain.size() - 2u), expr.hasLeadingScope, m_arena),
+                        JoinScopedCppName(m_arena, expr.scopeChain[expr.scopeChain.size() - 2u], expr.scopeChain.back()))
+                    : nullptr;
+                scopedTypeCls != nullptr
+            ){
+                recordRequiredHeader(scopedTypeCls->requiredHeader);
+                expr.resolvedCppNamespace = scopedTypeCls->cppNamespace;
+                expr.resolvedExportClass = scopedTypeCls;
+                if(!scopedTypeCls->cppExportName.empty())
+                    expr.resolvedCppExportName = scopedTypeCls->cppExportName;
+            }
+            else if(
+                const ClassDecl* staticCls = (!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u
+                    && (expr.scopeChain.size() > 2u || expr.hasLeadingScope || isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0])))
+                    ? m_symbols.findClassQualified(
+                        SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), expr.scopeChain.size() - 2u), expr.hasLeadingScope, m_arena),
+                        expr.scopeChain.size() == 2u && !expr.hasLeadingScope ? m_symbols.resolveBaseTypeName(expr.scopeChain[0]) : expr.scopeChain[expr.scopeChain.size() - 2u])
                     : nullptr;
                 staticCls && (
                     [&]()noexcept{
-                        if(const FieldDecl* sf = SymbolTable::FindClassField(*staticCls, expr.scopeChain[1]); sf && sf->isStatic)
+                        if(const FieldDecl* sf = SymbolTable::FindClassField(*staticCls, expr.scopeChain.back()); sf && sf->isStatic)
                             return true;
-                        return m_symbols.findClassMethod(*staticCls, expr.scopeChain[1], nullptr, false, false, {}, {}, true) != nullptr;
+                        return m_symbols.findClassMethod(*staticCls, expr.scopeChain.back(), nullptr, false, false, {}, {}, true) != nullptr;
                     }()
                 )
             ){
                 recordRequiredHeader(staticCls->requiredHeader);
                 expr.resolvedCppNamespace = staticCls->cppNamespace;
-                if(const FieldDecl* staticField = SymbolTable::FindClassField(*staticCls, expr.scopeChain[1]); staticField && staticField->isStatic){
+                if(const FieldDecl* staticField = SymbolTable::FindClassField(*staticCls, expr.scopeChain.back()); staticField && staticField->isStatic){
                     if(!m_symbols.canAccessMember(*staticCls, ownerClass, staticField->declaringClass, staticField->access)){
                         reportError(errors, expr.span, "cannot access 'private' or 'protected' field outside of its declaring class");
                         ok = false;
@@ -360,7 +393,33 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                         recordBuiltinTypeHeader(staticField->type->name);
                     if(!staticCls->cppExportName.empty())
                         expr.resolvedCppExportName = JoinScopedCppName(m_arena, staticCls->cppExportName, staticField->name);
+                    else if(expr.scopeChain.size() > 2u || expr.hasLeadingScope){
+                        const MStringView effNs = staticCls->isImported ? staticCls->cppNamespace : m_symbols.unitCppNamespace();
+                        MString fq(m_arena);
+                        if(!effNs.empty()){
+                            fq.append("::");
+                            fq.append(effNs.data(), effNs.size());
+                            fq.append("::");
+                        }
+                        fq.append(staticCls->name.data(), staticCls->name.size());
+                        fq.append("::");
+                        fq.append(staticField->name.data(), staticField->name.size());
+                        expr.resolvedCppExportName = InternArenaString(m_arena, MStringView(fq.data(), fq.size()));
+                    }
                 }
+            }
+            else if(
+                const Stmt* scopedConst = (!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u)
+                    ? m_symbols.findGlobalConstantQualified(
+                        SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), expr.scopeChain.size() - 1u), expr.hasLeadingScope, m_arena),
+                        expr.scopeChain.back())
+                    : nullptr;
+                scopedConst != nullptr
+            ){
+                recordRequiredHeader(scopedConst->requiredHeader);
+                expr.resolvedCppNamespace = scopedConst->cppNamespace;
+                if(!scopedConst->cppExportName.empty())
+                    expr.resolvedCppExportName = scopedConst->cppExportName;
             }
             else{
                 reportError(errors, expr.span, "invalid scope resolution '::'; only 'enum' and 'flag' types and variables support '::' access in adhd");
@@ -441,7 +500,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                     ok = false;
                 }
             }
-            else if(const ClassDecl* foundCls = m_symbols.findClass(baseType);
+            else if(const ClassDecl* foundCls = (!lhsTypeRef || lhsTypeRef->nestedMemberName.empty()) ? m_symbols.findClass(baseType) : m_symbols.findClassForTypeRef(*lhsTypeRef);
                 foundCls || (baseType == "ConstantBuffer" && lhsTypeRef && !lhsTypeRef->templateArgs.empty() && lhsTypeRef->templateArgs[0].type)){
                 const TypeRef* effectiveLhsTypeRef = lhsTypeRef;
                 const ClassDecl* targetCls = foundCls;
@@ -853,13 +912,8 @@ b8 TypeChecker::isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& m
                 return localRefMode == ParamPassingMode::In;
             return false;
         }
-        if(const ShaderGlobalDecl* sg = m_symbols.findShaderGlobal(recv.text)){
-            if(sg->kind == ShaderGlobalKind::PushConstant)
-                return true;
-            if(sg->kind == ShaderGlobalKind::GroupShared)
-                return false;
-            return !SymbolTable::IsShaderWritableResourceType(sg->type ? m_symbols.resolveBaseTypeName(sg->type->name) : MStringView{}, sg->type);
-        }
+        if(m_symbols.findShaderGlobal(recv.text))
+            return false;
         if(m_symbols.findGlobalConstant(recv.text))
             return true;
     }
@@ -894,13 +948,8 @@ b8 TypeChecker::isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& m
 b8 TypeChecker::isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, const Span<const ScopedVarInfo> scope)const noexcept{
     switch(expr.kind){
     case ExprKind::Identifier:{
-        if(const ShaderGlobalDecl* sg = m_symbols.findShaderGlobal(expr.text)){
-            if(sg->kind == ShaderGlobalKind::GroupShared)
-                return true;
-            if(sg->kind == ShaderGlobalKind::Binding && sg->type)
-                return SymbolTable::IsShaderWritableResourceType(m_symbols.resolveBaseTypeName(sg->type->name), sg->type);
-            return false;
-        }
+        if(m_symbols.findShaderGlobal(expr.text))
+            return true;
         const ScopedVarInfo* local = FindScopedVar(scope, expr.text);
         return local != nullptr && !isReceiverConst(ownerClass, method, expr, scope);
     }
@@ -986,6 +1035,8 @@ b8 TypeChecker::isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, cons
                     return mutLhs;
                 if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(objType, expr.lhs->text); recvInfo && recvInfo->returnsReference)
                     return recvInfo->isMutating && mutLhs;
+                if(objType == "Array" && (expr.lhs->text == "front" || expr.lhs->text == "back" || expr.lhs->text == "at"))
+                    return mutLhs;
                 if(FindSpecialMethodSemantics(expr.lhs->text) == SpecialMethodKind::Deref && IsSmartPointerDerefType(objType))
                     return !isReceiverConst(ownerClass, method, *expr.lhs->lhs, scope) && !BorrowLifetimeAnalyzer(*this).isTemporaryOwnerExpr(ownerClass, &method, *expr.lhs->lhs, scope);
                 if(IsStringByteAccessorMethod(objType, expr.lhs->text) && HasMutableStringElements(objType))

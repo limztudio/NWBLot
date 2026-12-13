@@ -21,6 +21,7 @@ NWB_ADHD_BEGIN
 void HeaderPreambleEmitter::Emit(
     MString& out,
     const TranslationUnit& unit,
+    const SymbolTable& symbols,
     const MStringView namespacePath,
     const Span<const NamespacePreambleConfig> namespacePreambles,
     const SubsystemCodegenConfig& subsystemConfig
@@ -64,7 +65,15 @@ void HeaderPreambleEmitter::Emit(
     }
     else{
         b8 hasGpuWrappers = false;
+        b8 hasGpuSpecConsts = false;
         b8 hasMaterialHostStructs = false;
+        b8 hasInterfaceStateHelpers = false;
+        for(const Stmt* gc : unit.globalConstants){
+            if(gc && gc->isSpecConst){
+                hasGpuSpecConsts = true;
+                break;
+            }
+        }
         for(const ClassDecl* cls : unit.classes){
             if(!cls || cls->isExtern)
                 continue;
@@ -72,6 +81,8 @@ void HeaderPreambleEmitter::Emit(
                 hasGpuWrappers = true;
             if(!cls->isImported && !cls->isGpuOnly && (cls->isMaterialStruct() || cls->isMaterialPatch()))
                 hasMaterialHostStructs = true;
+            if(!cls->isImported && GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(*cls, symbols))
+                hasInterfaceStateHelpers = true;
         }
         if(!hasGpuWrappers){
             for(const MethodDecl* fn : unit.freeFunctions){
@@ -104,10 +115,10 @@ void HeaderPreambleEmitter::Emit(
         }
         if((!unit.interfaceDispatchTables.empty() || unit.usesGpuInterfaceDispatch) && !hasGlobalHdr("<global/gpu_interface_dispatch.h>"))
             appendInclude("<global/gpu_interface_dispatch.h>");
-        if(hasMaterialHostStructs && !hasGpuWrappers){
+        if((hasMaterialHostStructs || hasInterfaceStateHelpers) && !hasGpuWrappers){
             if(!hasGlobalHdr("<cstring>"))
                 appendInclude("<cstring>");
-            if(!hasGlobalHdr("<global/optional.h>"))
+            if(hasMaterialHostStructs && !hasGlobalHdr("<global/optional.h>"))
                 appendInclude("<global/optional.h>");
             if(!hasGlobalHdr("<global/span.h>"))
                 appendInclude("<global/span.h>");
@@ -129,6 +140,8 @@ void HeaderPreambleEmitter::Emit(
                 appendInclude("<type_traits>");
             if(!hasGlobalHdr("<global/array.h>"))
                 appendInclude("<global/array.h>");
+            if(!hasGlobalHdr("<global/compact_string.h>"))
+                appendInclude("<global/compact_string.h>");
             if(!hasGlobalHdr("<global/gpu_span.h>"))
                 appendInclude("<global/gpu_span.h>");
             if(!hasGlobalHdr("<global/name.h>"))
@@ -139,6 +152,8 @@ void HeaderPreambleEmitter::Emit(
                 appendInclude("<global/span.h>");
         }
         emitPreambleGroup(PreambleHeaderGroup::CoreBase);
+        if(hasGpuWrappers && hasGpuSpecConsts && !hasGlobalHdr("<core/graphics/rhi/shader.h>"))
+            appendInclude("<core/graphics/rhi/shader.h>");
         for(const MStringView hdr : unit.requiredGlobalHeaders){
             if(!hdr.starts_with(ContractSemantics::s_GlobalIncludePrefix))
                 appendInclude(hdr);

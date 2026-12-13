@@ -249,22 +249,23 @@ Expected<GpuUploadAllocation> GpuTaskGraph::allocateUploadData(const usize byteS
     return allocateUploadDataWithinMutation(byteSize, alignment, mutation);
 }
 
-Expected<GpuUploadBlobId> GpuTaskGraph::copyUploadData(const void* const data, const usize byteSize, const usize alignment){
-    DeclarationMutationScope mutation(*this);
-    if(!mutation.valid() || !data)
-        return MakeUnexpected(Failure{});
-
-    const Expected<GpuUploadAllocation> allocated = allocateUploadDataWithinMutation(byteSize, alignment, mutation);
+static Expected<GpuUploadBlobId> CopyUploadDataImpl(
+    Device* const uploadDevice,
+    const void* const data,
+    const usize byteSize,
+    const usize paddedByteSize,
+    const Expected<GpuUploadAllocation>& allocated
+){
     if(!allocated)
         return MakeUnexpected(allocated.error());
 
     constexpr usize s_ParallelCopyThreshold = 1024u * 1024u;
     constexpr usize s_ParallelCopyChunkSize = 256u * 1024u;
-    if(m_uploadDevice != nullptr && byteSize >= s_ParallelCopyThreshold && m_uploadDevice->getCpuScheduler().isParallelEnabled()){
+    if(uploadDevice != nullptr && byteSize >= s_ParallelCopyThreshold && uploadDevice->getCpuScheduler().isParallelEnabled()){
         const auto dstBytes = MakeNotNull(static_cast<u8*>(allocated->data));
         const auto srcBytes = MakeNotNull(static_cast<const u8*>(data));
         const usize chunkCount = DivideUp(byteSize, s_ParallelCopyChunkSize);
-        const auto copied = m_uploadDevice->getCpuScheduler().parallelFor(static_cast<usize>(0), chunkCount, [&](const usize chunkIndex)noexcept{
+        const auto copied = uploadDevice->getCpuScheduler().parallelFor(static_cast<usize>(0), chunkCount, [&](const usize chunkIndex)noexcept{
             const usize chunkOffset = chunkIndex * s_ParallelCopyChunkSize;
             const usize chunkBytes = Min(s_ParallelCopyChunkSize, byteSize - chunkOffset);
             FOUNDATION_MEMCPY(dstBytes.get() + chunkOffset, chunkBytes, srcBytes.get() + chunkOffset, chunkBytes);
@@ -275,7 +276,33 @@ Expected<GpuUploadBlobId> GpuTaskGraph::copyUploadData(const void* const data, c
     else
         FOUNDATION_MEMCPY(allocated->data, byteSize, data, byteSize);
 
+    if(paddedByteSize > byteSize)
+        FOUNDATION_MEMSET(static_cast<u8*>(allocated->data) + byteSize, 0, paddedByteSize - byteSize);
+
     return allocated->blob;
+}
+
+Expected<GpuUploadBlobId> GpuTaskGraph::copyUploadData(const void* const data, const usize byteSize, const usize alignment){
+    DeclarationMutationScope mutation(*this);
+    if(!mutation.valid() || !data)
+        return MakeUnexpected(Failure{});
+
+    const Expected<GpuUploadAllocation> allocated = allocateUploadDataWithinMutation(byteSize, alignment, mutation);
+    return CopyUploadDataImpl(m_uploadDevice, data, byteSize, byteSize, allocated);
+}
+
+Expected<GpuUploadBlobId> GpuTaskGraph::copyUploadDataPadded4(const void* const data, const usize byteSize, const usize alignment){
+    DeclarationMutationScope mutation(*this);
+    if(!mutation.valid() || !data || byteSize == 0u)
+        return MakeUnexpected(Failure{});
+
+    const auto paddedByteSize = AlignUpPowerOfTwoChecked(byteSize, static_cast<usize>(sizeof(u32)));
+    if(!paddedByteSize)
+        return MakeUnexpected(Failure{});
+
+    const usize effectiveAlignment = Max<usize>(alignment, alignof(u32));
+    const Expected<GpuUploadAllocation> allocated = allocateUploadDataWithinMutation(*paddedByteSize, effectiveAlignment, mutation);
+    return CopyUploadDataImpl(m_uploadDevice, data, byteSize, *paddedByteSize, allocated);
 }
 
 const GpuTaskGraphDetail::GpuGraphResourceNode* GpuTaskGraph::validateUploadTaskInputsWithinMutation(

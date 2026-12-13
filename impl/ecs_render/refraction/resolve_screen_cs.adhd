@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1")]
+[gpu_pipeline, shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1"), no_param_spill]
 class RefractionResolveScreenPipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
     public void compute(

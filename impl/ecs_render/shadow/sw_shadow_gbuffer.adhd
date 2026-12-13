@@ -25,19 +25,15 @@ GpuBuffer<NwbSceneLight> NwbSwShadowSceneLights(in GpuConstant<DeferredBindlessR
 }
 
 b8 NwbSwShadowIsBackground(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){
-    return NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferDepth.load(texel).x >= s_ShaderSwShadowBackgroundDepth;
+    return NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferDepth.load(texel).x >= s_SceneBackgroundDepth;
 }
 
 VectorSingle NwbSwShadowLoadWorldPosition(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){
-    const VectorSingle sampled = VectorSingle(NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferWorldPosition.load(texel));
-    const VectorHalf worldPositionSample = VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
-    return VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
+    return NwbGBufferQuantizeWorldPositionSample(VectorSingle(NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferWorldPosition.load(texel)));
 }
 
 VectorSingle NwbSwShadowLoadNormal(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){
-    const VectorSingle sampled = VectorSingle(NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferNormal.load(texel));
-    const VectorHalf normalSample = VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
-    return NwbGBufferDecodeNormal(normalSample);
+    return NwbGBufferDecodeNormalSample(VectorSingle(NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferNormal.load(texel)));
 }
 
 

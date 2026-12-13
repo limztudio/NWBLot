@@ -371,66 +371,66 @@ void SyncForceFieldVectorSamples(
 }
 
 u64 ComputeEcsFluidVolumeContentSignature(in FluidVolume vol){
-    u64 h = FluidHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(vol.shape));
-    h = FluidHashMixU64(h, cast<u64>(vol.enabled));
-    h = FluidHashMixU64(h, cast<u64>(vol.enableDynamicWaveGrid));
-    h = FluidHashMixU64(h, cast<u64>(vol.waveGridDimX));
-    h = FluidHashMixU64(h, cast<u64>(vol.waveGridDimZ));
-    h = FluidHashMixU64(h, cast<u64>(vol.waveHeights.size()));
-    h = FluidHashMixU64(h, cast<u64>(vol.waveVelocities.size()));
-    h = FluidHashMixU64(h, cast<u64>(vol.hasSurfaceCallback()));
-    h = FluidHashMixU64(h, cast<u64>(vol.filter.categoryBits));
-    h = FluidHashMixU64(h, cast<u64>(vol.filter.maskBits));
-    h = FluidHashMixU64(h, cast<u64>(bit_cast<u32>(vol.filter.groupIndex)));
-    h = FluidHashVec4(h, VectorSingle(vol.surfaceNormalOffset));
-    h = FluidHashVec4(h, VectorSingle(vol.bounds.lowerBound));
-    h = FluidHashVec4(h, VectorSingle(vol.bounds.upperBound));
-    h = FluidHashVec4(h, VectorSingle(vol.obbCenter));
-    h = FluidHashVec4(h, VectorSingle(vol.obbHalfExtents));
-    h = FluidHashVec4(h, VectorSingle(vol.obbRotation));
-    h = FluidHashVec4(h, VectorSingle(vol.shapeTransform.position));
-    h = FluidHashVec4(h, VectorSingle(vol.shapeTransform.rotation));
-    h = FluidHashVec4(h, VectorSingle(vol.flowVelocity));
-    h = FluidHashVec4(h, VectorSingle(vol.waveGridOrigin));
-    h = FluidHashVec4(h, VectorSingle(vol.waveGridCellSize, vol.waveGridSpeed, vol.waveDamping, vol.waveMaxAmplitude));
-    h = FluidHashVec4(h, VectorSingle(vol.waveImpulseScale, vol.riverHalfWidth, vol.riverDepth, vol.riverFlowSpeed));
-    h = FluidHashVec4(h, VectorSingle(vol.density, vol.linearDrag, vol.angularDrag, vol.quadraticDrag));
-    h = FluidHashVec4(h, VectorSingle(vol.liftCoeff, vol.addedMassCoeff, vol.waveAmplitude, vol.waveFrequency));
-    h = FluidHashVec4(h, VectorSingle(vol.waveSpeed, vol.sleepWrenchTolerance, 0.0f, 0.0f));
-    h = FluidHashMixU64(h, vol.computeGerstnerWaveSignature());
-    h = FluidHashMixU64(h, FluidHashVec4Sig(vol.hullVertices));
-    h = FluidHashMixU64(h, FluidHashVec4Sig(vol.hullPlanes));
-    h = FluidHashMixU64(h, FluidHashVec4Sig(vol.meshVertices));
-    h = FluidHashMixU64(h, FluidHashU32Sig(vol.meshIndices));
-    h = FluidHashMixU64(h, FluidHashVec4Sig(vol.riverPoints));
+    u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(vol.shape));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.enabled));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.enableDynamicWaveGrid));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.waveGridDimX));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.waveGridDimZ));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.waveHeights.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.waveVelocities.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.hasSurfaceCallback()));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.filter.categoryBits));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.filter.maskBits));
+    h = PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(vol.filter.groupIndex)));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.surfaceNormalOffset));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.bounds.lowerBound));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.bounds.upperBound));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.obbCenter));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.obbHalfExtents));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.obbRotation));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.shapeTransform.position));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.shapeTransform.rotation));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.flowVelocity));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.waveGridOrigin));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.waveGridCellSize, vol.waveGridSpeed, vol.waveDamping, vol.waveMaxAmplitude));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.waveImpulseScale, vol.riverHalfWidth, vol.riverDepth, vol.riverFlowSpeed));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.density, vol.linearDrag, vol.angularDrag, vol.quadraticDrag));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.liftCoeff, vol.addedMassCoeff, vol.waveAmplitude, vol.waveFrequency));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.waveSpeed, vol.sleepWrenchTolerance, 0.0f, 0.0f));
+    h = PhysicsHashMixU64(h, vol.computeGerstnerWaveSignature());
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(vol.hullVertices));
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(vol.hullPlanes));
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(vol.meshVertices));
+    h = PhysicsHashMixU64(h, PhysicsHashU32Sig(vol.meshIndices));
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(vol.riverPoints));
     return h;
 }
 
 u64 ComputeEcsForceFieldScalarSignature(in ForceField fld){
-    u64 h = FluidHashMixU64(cast<u64>(0x517cc1b727220a95u), cast<u64>(fld.type));
-    h = FluidHashMixU64(h, cast<u64>(fld.shape));
-    h = FluidHashMixU64(h, cast<u64>(fld.falloffMode));
-    h = FluidHashMixU64(h, cast<u64>(fld.useBounds));
-    h = FluidHashMixU64(h, cast<u64>(fld.enableOcclusion));
-    h = FluidHashMixU64(h, cast<u64>(fld.enabled));
-    h = FluidHashMixU64(h, cast<u64>(fld.vectorFieldDimX));
-    h = FluidHashMixU64(h, cast<u64>(fld.vectorFieldDimY));
-    h = FluidHashMixU64(h, cast<u64>(fld.vectorFieldDimZ));
-    h = FluidHashMixU64(h, cast<u64>(fld.vectorFieldSamples.size()));
-    h = FluidHashMixU64(h, cast<u64>(fld.filter.categoryBits));
-    h = FluidHashMixU64(h, cast<u64>(fld.filter.maskBits));
-    h = FluidHashMixU64(h, cast<u64>(bit_cast<u32>(fld.filter.groupIndex)));
-    h = FluidHashVec4(h, VectorSingle(fld.bounds.lowerBound));
-    h = FluidHashVec4(h, VectorSingle(fld.bounds.upperBound));
-    h = FluidHashVec4(h, VectorSingle(fld.obbCenter));
-    h = FluidHashVec4(h, VectorSingle(fld.obbHalfExtents));
-    h = FluidHashVec4(h, VectorSingle(fld.obbRotation));
-    h = FluidHashVec4(h, VectorSingle(fld.capsulePointA));
-    h = FluidHashVec4(h, VectorSingle(fld.capsulePointB));
-    h = FluidHashVec4(h, VectorSingle(fld.originOrDirection));
-    h = FluidHashVec4(h, VectorSingle(fld.axis));
-    h = FluidHashVec4(h, VectorSingle(fld.capsuleRadius, fld.strength, fld.minDistance, fld.radius));
-    h = FluidHashVec4(h, VectorSingle(fld.falloffPower, fld.inwardSuction, fld.turbulenceAmplitude, fld.turbulenceFrequency));
+    u64 h = PhysicsHashMixU64(cast<u64>(0x517cc1b727220a95u), cast<u64>(fld.type));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.shape));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.falloffMode));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.useBounds));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.enableOcclusion));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.enabled));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.vectorFieldDimX));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.vectorFieldDimY));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.vectorFieldDimZ));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.vectorFieldSamples.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.filter.categoryBits));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.filter.maskBits));
+    h = PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(fld.filter.groupIndex)));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.bounds.lowerBound));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.bounds.upperBound));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.obbCenter));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.obbHalfExtents));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.obbRotation));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.capsulePointA));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.capsulePointB));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.originOrDirection));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.axis));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.capsuleRadius, fld.strength, fld.minDistance, fld.radius));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.falloffPower, fld.inwardSuction, fld.turbulenceAmplitude, fld.turbulenceFrequency));
     return h;
 }
 
@@ -2423,109 +2423,109 @@ void EmitEcsFractureSplitEvents(
 }
 
 u64 HashEcsFilterSig(in u64 seed, in Filter f){
-    u64 h = FluidHashMixU64(seed, cast<u64>(f.categoryBits));
-    h = FluidHashMixU64(h, cast<u64>(f.maskBits));
-    return FluidHashMixU64(h, cast<u64>(bit_cast<u32>(f.groupIndex)));
+    u64 h = PhysicsHashMixU64(seed, cast<u64>(f.categoryBits));
+    h = PhysicsHashMixU64(h, cast<u64>(f.maskBits));
+    return PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(f.groupIndex)));
 }
 
 u64 HashEcsNameSig(in u64 seed, in Name n){
-    return FluidHashMixU64(seed, FoldNameHash64(n.hash()));
+    return PhysicsHashMixU64(seed, FoldNameHash64(n.hash()));
 }
 
 u64 ComputeEcsCharacterLiveSyncSignature(in CharacterControllerComponent cc, in VectorSingle worldScale){
     in CharacterControllerDef d = cc.def;
-    u64 h = FluidHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(d.shapeType));
-    h = FluidHashMixU64(h, cast<u64>(d.maxCollisionIterations));
-    h = FluidHashMixU64(h, cast<u64>(d.maxConstraintIterations));
-    h = FluidHashMixU64(h, cast<u64>(d.enableGroundFriction));
-    h = FluidHashMixU64(h, cast<u64>(d.enableRotationalSweep));
-    h = FluidHashMixU64(h, cast<u64>(d.hitSensors));
-    h = FluidHashMixU64(h, cast<u64>(d.stickToFloor));
-    h = FluidHashMixU64(h, cast<u64>(d.pushDynamicBodies));
-    h = FluidHashMixU64(h, cast<u64>(d.applyStandingWeight));
-    h = FluidHashMixU64(h, cast<u64>(d.followPlatformPitchRoll));
-    h = FluidHashMixU64(h, cast<u64>(d.enableGravityAndSlopeSlide));
-    h = FluidHashMixU64(h, cast<u64>(d.inheritPlatformVelocity));
-    h = FluidHashMixU64(h, cast<u64>(d.enableAirborneStepUp));
+    u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(d.shapeType));
+    h = PhysicsHashMixU64(h, cast<u64>(d.maxCollisionIterations));
+    h = PhysicsHashMixU64(h, cast<u64>(d.maxConstraintIterations));
+    h = PhysicsHashMixU64(h, cast<u64>(d.enableGroundFriction));
+    h = PhysicsHashMixU64(h, cast<u64>(d.enableRotationalSweep));
+    h = PhysicsHashMixU64(h, cast<u64>(d.hitSensors));
+    h = PhysicsHashMixU64(h, cast<u64>(d.stickToFloor));
+    h = PhysicsHashMixU64(h, cast<u64>(d.pushDynamicBodies));
+    h = PhysicsHashMixU64(h, cast<u64>(d.applyStandingWeight));
+    h = PhysicsHashMixU64(h, cast<u64>(d.followPlatformPitchRoll));
+    h = PhysicsHashMixU64(h, cast<u64>(d.enableGravityAndSlopeSlide));
+    h = PhysicsHashMixU64(h, cast<u64>(d.inheritPlatformVelocity));
+    h = PhysicsHashMixU64(h, cast<u64>(d.enableAirborneStepUp));
     h = HashEcsFilterSig(h, d.filter);
     h = HashEcsNameSig(h, cc.collisionLayer);
     h = HashEcsNameSig(h, cc.customHullAsset.name());
     h = HashEcsNameSig(h, cc.customCompoundAsset.name());
-    h = FluidHashMixU64(h, cast<u64>(d.customHullGeometryId.index));
-    h = FluidHashMixU64(h, cast<u64>(d.customHullGeometryId.generation));
-    h = FluidHashMixU64(h, cast<u64>(d.customCompoundGeometryId.index));
-    h = FluidHashMixU64(h, cast<u64>(d.customCompoundGeometryId.generation));
-    h = FluidHashVec4(h, VectorSingle(d.radius, d.halfHeight, d.skinWidth, d.maxSlopeAngleRad));
-    h = FluidHashVec4(h, VectorSingle(d.stepUpHeight, d.stepDownHeight, d.maxStrength, d.mass));
-    h = FluidHashVec4(h, VectorSingle(d.predictiveContactDistance, d.characterFriction, d.characterRestitution, d.gravityScale));
-    h = FluidHashVec4(h, VectorSingle(d.slopeSlideAcceleration, d.swimSubmersionThreshold, d.swimLinearDamping, 0.0f));
-    h = FluidHashVec4(h, VectorSingle(d.boxHalfExtents));
-    h = FluidHashVec4(h, VectorSingle(d.customShapeScale));
-    h = FluidHashVec4(h, VectorSingle(d.up));
-    h = FluidHashVec4(h, VectorSetW(worldScale, 0.0f));
+    h = PhysicsHashMixU64(h, cast<u64>(d.customHullGeometryId.index));
+    h = PhysicsHashMixU64(h, cast<u64>(d.customHullGeometryId.generation));
+    h = PhysicsHashMixU64(h, cast<u64>(d.customCompoundGeometryId.index));
+    h = PhysicsHashMixU64(h, cast<u64>(d.customCompoundGeometryId.generation));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.radius, d.halfHeight, d.skinWidth, d.maxSlopeAngleRad));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.stepUpHeight, d.stepDownHeight, d.maxStrength, d.mass));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.predictiveContactDistance, d.characterFriction, d.characterRestitution, d.gravityScale));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.slopeSlideAcceleration, d.swimSubmersionThreshold, d.swimLinearDamping, 0.0f));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.boxHalfExtents));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.customShapeScale));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.up));
+    h = PhysicsHashMixVec4(h, VectorSetW(worldScale, 0.0f));
     return h;
 }
 
 u64 ComputeEcsVehicleLiveSyncSignature(in VehicleComponent vc, in VectorSingle signedScale){
     in VehicleEngineDef eng = vc.engine;
-    u64 h = FluidHashMixU64(cast<u64>(0x517cc1b727220a95u), cast<u64>(vc.wheels.size()));
-    h = FluidHashMixU64(h, cast<u64>(eng.gearCount));
-    h = FluidHashMixU64(h, cast<u64>(eng.archetype));
-    h = FluidHashMixU64(h, cast<u64>(eng.centerDifferentialMode));
-    h = FluidHashMixU64(h, cast<u64>(eng.axleDifferentialMode));
-    h = FluidHashMixU64(h, cast<u64>(eng.subSteps));
-    h = FluidHashMixU64(h, cast<u64>(eng.useAckermanSteering));
-    h = FluidHashMixU64(h, cast<u64>(eng.automaticTransmission));
-    h = FluidHashMixU64(h, cast<u64>(eng.useTorqueConverter));
-    h = FluidHashMixU64(h, cast<u64>(eng.enableAbs));
-    h = FluidHashMixU64(h, cast<u64>(eng.enableTcs));
-    h = FluidHashMixU64(h, cast<u64>(eng.enableEsp));
-    h = FluidHashMixU64(h, cast<u64>(eng.torqueCurvePoints.size()));
+    u64 h = PhysicsHashMixU64(cast<u64>(0x517cc1b727220a95u), cast<u64>(vc.wheels.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.gearCount));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.archetype));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.centerDifferentialMode));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.axleDifferentialMode));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.subSteps));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.useAckermanSteering));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.automaticTransmission));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.useTorqueConverter));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.enableAbs));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.enableTcs));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.enableEsp));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.torqueCurvePoints.size()));
     h = HashEcsFilterSig(h, vc.queryFilter);
     h = HashEcsNameSig(h, vc.collisionLayer);
-    h = FluidHashVec4(h, VectorSetW(signedScale, 0.0f));
-    h = FluidHashVec4(h, VectorSingle(eng.maxTorque, eng.idleRpm, eng.maxRpm, eng.revLimiterRpm));
-    h = FluidHashVec4(h, VectorSingle(eng.shiftUpRpm, eng.shiftDownRpm, eng.finalDriveRatio, eng.reverseRatio));
-    h = FluidHashVec4(h, VectorSingle(eng.differentialBias, eng.torsenBiasRatio, eng.centerDiffFrontSplit, eng.differentialLockTorque));
-    h = FluidHashVec4(h, VectorSingle(eng.clutchStrength, eng.torqueConverterStallRpm, eng.torqueConverterMaxTorqueRatio, eng.engineInertia));
-    h = FluidHashVec4(h, VectorSingle(eng.dragCoeff, eng.downforceCoeff, eng.frontalArea, eng.airDensity));
-    h = FluidHashVec4(h, VectorSingle(eng.ambientWindVelocity));
-    h = FluidHashVec4(h, VectorSingle(eng.chassisForwardAxis));
-    h = FluidHashVec4(h, VectorSingle(eng.chassisUpAxis));
-    h = FluidHashVec4(h, VectorSingle(eng.steerSlewRateRadPerSec, eng.rearSteerRatio, eng.motorcycleLeanGain, eng.motorcycleLeanMaxRad));
-    h = FluidHashVec4(h, VectorSingle(eng.trackWidth, eng.wheelbase, eng.espStrength, eng.espMaxBrakeTorque));
-    h = FluidHashVec4(h, VectorSingle(eng.steerSelfCenteringGain, eng.trailerBrakeForce, eng.motorcycleCasterAngleRad, eng.motorcycleTrail));
-    h = FluidHashVec4(h, VectorSingle(eng.motorcycleCounterSteerGain, eng.motorcycleGyroGain, eng.forwardGearRatios[0u], eng.forwardGearRatios[1u]));
-    h = FluidHashVec4(h, VectorSingle(eng.forwardGearRatios[2u], eng.forwardGearRatios[3u], eng.forwardGearRatios[4u], eng.forwardGearRatios[5u]));
-    h = FluidHashVec4(h, VectorSingle(eng.forwardGearRatios[6u], eng.forwardGearRatios[7u], eng.forwardGearRatios[8u], eng.forwardGearRatios[9u]));
-    h = FluidHashVec4(h, VectorSingle(eng.axleTorqueSplits[0u], eng.axleTorqueSplits[1u], eng.axleTorqueSplits[2u], eng.axleTorqueSplits[3u]));
-    h = FluidHashVec4(h, VectorSingle(eng.axleTorqueSplits[4u], eng.axleTorqueSplits[5u], eng.axleTorqueSplits[6u], eng.axleTorqueSplits[7u]));
-    h = FluidHashVec4(h, VectorSingle(eng.engineBrakingTorque, eng.stallRpm, 0.0f, 0.0f));
+    h = PhysicsHashMixVec4(h, VectorSetW(signedScale, 0.0f));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.maxTorque, eng.idleRpm, eng.maxRpm, eng.revLimiterRpm));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.shiftUpRpm, eng.shiftDownRpm, eng.finalDriveRatio, eng.reverseRatio));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.differentialBias, eng.torsenBiasRatio, eng.centerDiffFrontSplit, eng.differentialLockTorque));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.clutchStrength, eng.torqueConverterStallRpm, eng.torqueConverterMaxTorqueRatio, eng.engineInertia));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.dragCoeff, eng.downforceCoeff, eng.frontalArea, eng.airDensity));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.ambientWindVelocity));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.chassisForwardAxis));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.chassisUpAxis));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.steerSlewRateRadPerSec, eng.rearSteerRatio, eng.motorcycleLeanGain, eng.motorcycleLeanMaxRad));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.trackWidth, eng.wheelbase, eng.espStrength, eng.espMaxBrakeTorque));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.steerSelfCenteringGain, eng.trailerBrakeForce, eng.motorcycleCasterAngleRad, eng.motorcycleTrail));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.motorcycleCounterSteerGain, eng.motorcycleGyroGain, eng.forwardGearRatios[0u], eng.forwardGearRatios[1u]));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.forwardGearRatios[2u], eng.forwardGearRatios[3u], eng.forwardGearRatios[4u], eng.forwardGearRatios[5u]));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.forwardGearRatios[6u], eng.forwardGearRatios[7u], eng.forwardGearRatios[8u], eng.forwardGearRatios[9u]));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.axleTorqueSplits[0u], eng.axleTorqueSplits[1u], eng.axleTorqueSplits[2u], eng.axleTorqueSplits[3u]));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.axleTorqueSplits[4u], eng.axleTorqueSplits[5u], eng.axleTorqueSplits[6u], eng.axleTorqueSplits[7u]));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.engineBrakingTorque, eng.stallRpm, 0.0f, 0.0f));
     for(usize ti = 0u; ti < eng.torqueCurvePoints.size(); ++ti){
         const f32x2u pt = eng.torqueCurvePoints[ti];
-        h = FluidHashVec4(h, VectorSingle(pt.x, pt.y, 0.0f, 0.0f));
+        h = PhysicsHashMixVec4(h, VectorSingle(pt.x, pt.y, 0.0f, 0.0f));
     }
     for(usize wi = 0u; wi < vc.wheels.size(); ++wi){
         in VehicleWheelDef w = vc.wheels[wi];
-        h = FluidHashVec4(h, VectorSingle(w.attachmentPoint));
-        h = FluidHashVec4(h, VectorSingle(w.suspensionDirection));
-        h = FluidHashVec4(h, VectorSingle(w.axleAxis));
-        h = FluidHashVec4(h, VectorSingle(w.forwardAxis));
-        h = FluidHashVec4(h, VectorSingle(w.suspensionRestLength, w.suspensionMaxTravel, w.suspensionStiffness, w.suspensionDamping));
-        h = FluidHashVec4(h, VectorSingle(w.wheelRadius, w.wheelWidth, w.wheelChamfer, w.wheelInertia));
-        h = FluidHashVec4(h, VectorSingle(w.maxSteerAngleRad, w.rearSteerRatio, w.camberAngleRad, w.toeAngleRad));
-        h = FluidHashVec4(h, VectorSingle(w.driveFraction, w.maxBrakeTorque, w.maxHandbrakeTorque, w.frictionMultiplier));
-        h = FluidHashVec4(h, VectorSingle(w.loadSensitivity, w.nominalWheelLoad, w.rollingResistanceCoeff, w.longitudinalStiffness));
-        h = FluidHashVec4(h, VectorSingle(w.lateralStiffness, w.pacejkaShapeC, w.pacejkaCurvatureE, w.pacejkaShapeCLat));
-        h = FluidHashVec4(h, VectorSingle(w.pacejkaCurvatureELat, w.relaxationLengthLong, w.relaxationLengthLat, w.selfAligningTrail));
-        h = FluidHashVec4(h, VectorSingle(w.antiRollStiffness, w.camberGainPerMeter, w.toeGainPerMeter, w.casterAngleRad));
-        h = FluidHashVec4(h, VectorSingle(w.sidewallStiffness, w.optimalTireTemp, w.tireHeatRate, w.tireCoolRate));
-        h = FluidHashVec4(h, VectorSingle(w.tireWearRate, 0.0f, 0.0f, 0.0f));
-        h = FluidHashMixU64(h, cast<u64>(bit_cast<u32>(w.axleIndex)));
-        h = FluidHashMixU64(h, cast<u64>(bit_cast<u32>(w.antiRollPairIndex)));
-        h = FluidHashMixU64(h, cast<u64>(bit_cast<u32>(w.trackSide)));
-        h = FluidHashMixU64(h, cast<u64>(w.wheelCastMode));
-        h = FluidHashMixU64(h, cast<u64>(w.isSteerable) | (cast<u64>(w.isDriven) << 1u) | (cast<u64>(w.handbrakeAffected) << 2u) | (cast<u64>(w.attachedToTrailer) << 3u) | (cast<u64>(w.enableTireThermalWear) << 4u));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.attachmentPoint));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.suspensionDirection));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.axleAxis));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.forwardAxis));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.suspensionRestLength, w.suspensionMaxTravel, w.suspensionStiffness, w.suspensionDamping));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.wheelRadius, w.wheelWidth, w.wheelChamfer, w.wheelInertia));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.maxSteerAngleRad, w.rearSteerRatio, w.camberAngleRad, w.toeAngleRad));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.driveFraction, w.maxBrakeTorque, w.maxHandbrakeTorque, w.frictionMultiplier));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.loadSensitivity, w.nominalWheelLoad, w.rollingResistanceCoeff, w.longitudinalStiffness));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.lateralStiffness, w.pacejkaShapeC, w.pacejkaCurvatureE, w.pacejkaShapeCLat));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.pacejkaCurvatureELat, w.relaxationLengthLong, w.relaxationLengthLat, w.selfAligningTrail));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.antiRollStiffness, w.camberGainPerMeter, w.toeGainPerMeter, w.casterAngleRad));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.sidewallStiffness, w.optimalTireTemp, w.tireHeatRate, w.tireCoolRate));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.tireWearRate, 0.0f, 0.0f, 0.0f));
+        h = PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(w.axleIndex)));
+        h = PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(w.antiRollPairIndex)));
+        h = PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(w.trackSide)));
+        h = PhysicsHashMixU64(h, cast<u64>(w.wheelCastMode));
+        h = PhysicsHashMixU64(h, cast<u64>(w.isSteerable) | (cast<u64>(w.isDriven) << 1u) | (cast<u64>(w.handbrakeAffected) << 2u) | (cast<u64>(w.attachedToTrailer) << 3u) | (cast<u64>(w.enableTireThermalWear) << 4u));
     }
     return h;
 }
@@ -2537,41 +2537,41 @@ void ComputeEcsArticulationLiveSignatures(
     mut u64 outLiveSig,
     mut u64 outConstraintsSig
 ){
-    u64 h = FluidHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(ac.links.size()));
-    h = FluidHashMixU64(h, cast<u64>(ac.subSteps));
-    h = FluidHashMixU64(h, cast<u64>(ac.solverIterations));
-    h = FluidHashMixU64(h, cast<u64>(ac.enableContactCoupling));
-    h = FluidHashMixU64(h, cast<u64>(ac.overrideContactFriction));
-    h = FluidHashMixU64(h, cast<u64>(ac.enableSelfCollision));
-    h = FluidHashMixU64(h, cast<u64>(ac.enableCcd));
-    h = FluidHashMixU64(h, cast<u64>(ac.enableSleep));
+    u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(ac.links.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(ac.subSteps));
+    h = PhysicsHashMixU64(h, cast<u64>(ac.solverIterations));
+    h = PhysicsHashMixU64(h, cast<u64>(ac.enableContactCoupling));
+    h = PhysicsHashMixU64(h, cast<u64>(ac.overrideContactFriction));
+    h = PhysicsHashMixU64(h, cast<u64>(ac.enableSelfCollision));
+    h = PhysicsHashMixU64(h, cast<u64>(ac.enableCcd));
+    h = PhysicsHashMixU64(h, cast<u64>(ac.enableSleep));
     h = HashEcsNameSig(h, ac.materialAsset.name());
     h = HashEcsNameSig(h, ac.collisionLayer);
     h = HashEcsFilterSig(h, ac.contactFilter);
-    h = FluidHashVec4(h, VectorSetW(signedScale, 0.0f));
-    h = FluidHashVec4(h, VectorSetW(absScale, 0.0f));
-    h = FluidHashVec4(h, VectorSingle(ac.contactRestitution, ac.contactFriction, ac.selfCollisionMargin, ac.ccdMotionThreshold));
-    h = FluidHashVec4(h, VectorSingle(ac.sleepLinearThreshold, ac.sleepAngularThreshold, ac.sleepTimeThreshold, 0.0f));
+    h = PhysicsHashMixVec4(h, VectorSetW(signedScale, 0.0f));
+    h = PhysicsHashMixVec4(h, VectorSetW(absScale, 0.0f));
+    h = PhysicsHashMixVec4(h, VectorSingle(ac.contactRestitution, ac.contactFriction, ac.selfCollisionMargin, ac.ccdMotionThreshold));
+    h = PhysicsHashMixVec4(h, VectorSingle(ac.sleepLinearThreshold, ac.sleepAngularThreshold, ac.sleepTimeThreshold, 0.0f));
 
     for(usize i = 0u; i < ac.links.size(); ++i){
         in ArticulationLinkDef s = ac.links[i];
-        h = FluidHashMixU64(h, cast<u64>(s.proxyBodyId.index));
-        h = FluidHashMixU64(h, cast<u64>(s.proxyBodyId.generation));
-        h = FluidHashMixU64(h, cast<u64>(s.jointType));
-        h = FluidHashMixU64(h, cast<u64>(s.limitDofMask));
-        h = FluidHashMixU64(h, cast<u64>(s.driveDofMask));
-        h = FluidHashMixU64(h, cast<u64>(s.enableLimit) | (cast<u64>(s.enableDrive) << 1u) | (cast<u64>(s.useImplicitDrive) << 2u) | (cast<u64>(s.useEllipticConeLimit) << 3u) | (cast<u64>(s.useQuatDrive) << 4u));
-        h = FluidHashVec4(h, VectorSingle(s.limitStiffness, s.limitDamping, s.jointDamping, s.jointFriction));
-        h = FluidHashVec4(h, VectorSingle(s.lowerLimits));
-        h = FluidHashVec4(h, VectorSingle(s.upperLimits));
-        h = FluidHashVec4(h, VectorSingle(s.driveTargetPos3));
-        h = FluidHashVec4(h, VectorSingle(s.driveTargetVel3));
-        h = FluidHashVec4(h, VectorSingle(s.limitRestitution, s.screwPitch, s.breakForce, s.breakTorque));
-        h = FluidHashVec4(h, VectorSingle(s.driveStiffness3));
-        h = FluidHashVec4(h, VectorSingle(s.driveDamping3));
-        h = FluidHashVec4(h, VectorSingle(s.driveMaxForce3));
-        h = FluidHashVec4(h, VectorSingle(s.armature));
-        h = FluidHashVec4(h, VectorSingle(s.driveTargetQuat));
+        h = PhysicsHashMixU64(h, cast<u64>(s.proxyBodyId.index));
+        h = PhysicsHashMixU64(h, cast<u64>(s.proxyBodyId.generation));
+        h = PhysicsHashMixU64(h, cast<u64>(s.jointType));
+        h = PhysicsHashMixU64(h, cast<u64>(s.limitDofMask));
+        h = PhysicsHashMixU64(h, cast<u64>(s.driveDofMask));
+        h = PhysicsHashMixU64(h, cast<u64>(s.enableLimit) | (cast<u64>(s.enableDrive) << 1u) | (cast<u64>(s.useImplicitDrive) << 2u) | (cast<u64>(s.useEllipticConeLimit) << 3u) | (cast<u64>(s.useQuatDrive) << 4u));
+        h = PhysicsHashMixVec4(h, VectorSingle(s.limitStiffness, s.limitDamping, s.jointDamping, s.jointFriction));
+        h = PhysicsHashMixVec4(h, VectorSingle(s.lowerLimits));
+        h = PhysicsHashMixVec4(h, VectorSingle(s.upperLimits));
+        h = PhysicsHashMixVec4(h, VectorSingle(s.driveTargetPos3));
+        h = PhysicsHashMixVec4(h, VectorSingle(s.driveTargetVel3));
+        h = PhysicsHashMixVec4(h, VectorSingle(s.limitRestitution, s.screwPitch, s.breakForce, s.breakTorque));
+        h = PhysicsHashMixVec4(h, VectorSingle(s.driveStiffness3));
+        h = PhysicsHashMixVec4(h, VectorSingle(s.driveDamping3));
+        h = PhysicsHashMixVec4(h, VectorSingle(s.driveMaxForce3));
+        h = PhysicsHashMixVec4(h, VectorSingle(s.armature));
+        h = PhysicsHashMixVec4(h, VectorSingle(s.driveTargetQuat));
     }
     outLiveSig = h;
 
@@ -2585,51 +2585,51 @@ void ComputeEcsArticulationLiveSignatures(
         outConstraintsSig = ch;
         return;
     }
-    ch = FluidHashMixU64(ch, cast<u64>(mimicN));
-    ch = FluidHashMixU64(ch, cast<u64>(tendonN));
-    ch = FluidHashMixU64(ch, cast<u64>(spatialN));
-    ch = FluidHashMixU64(ch, cast<u64>(loopN));
-    ch = FluidHashMixU64(ch, cast<u64>(rbN));
-    ch = FluidHashVec4(ch, VectorSetW(signedScale, 0.0f));
-    ch = FluidHashVec4(ch, VectorSetW(absScale, 0.0f));
+    ch = PhysicsHashMixU64(ch, cast<u64>(mimicN));
+    ch = PhysicsHashMixU64(ch, cast<u64>(tendonN));
+    ch = PhysicsHashMixU64(ch, cast<u64>(spatialN));
+    ch = PhysicsHashMixU64(ch, cast<u64>(loopN));
+    ch = PhysicsHashMixU64(ch, cast<u64>(rbN));
+    ch = PhysicsHashMixVec4(ch, VectorSetW(signedScale, 0.0f));
+    ch = PhysicsHashMixVec4(ch, VectorSetW(absScale, 0.0f));
     for(usize i = 0u; i < mimicN; ++i){
         in ArticulationMimicConstraint mc = ac.mimicConstraints[i];
-        ch = FluidHashMixU64(ch, cast<u64>(mc.linkIndex) | (cast<u64>(mc.dofIndex) << 16u) | (cast<u64>(mc.targetLinkIndex) << 32u) | (cast<u64>(mc.targetDofIndex) << 48u));
-        ch = FluidHashVec4(ch, VectorSingle(mc.gearRatio, mc.offset, mc.compliance, cast<f32>(mc.enabled)));
+        ch = PhysicsHashMixU64(ch, cast<u64>(mc.linkIndex) | (cast<u64>(mc.dofIndex) << 16u) | (cast<u64>(mc.targetLinkIndex) << 32u) | (cast<u64>(mc.targetDofIndex) << 48u));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(mc.gearRatio, mc.offset, mc.compliance, cast<f32>(mc.enabled)));
     }
     for(usize i = 0u; i < tendonN; ++i){
         in ArticulationTendonConstraint tc = ac.tendonConstraints[i];
-        ch = FluidHashMixU64(ch, cast<u64>(tc.linkIndices.size()) | (cast<u64>(tc.isEquality) << 16u) | (cast<u64>(tc.enabled) << 17u));
-        ch = FluidHashVec4(ch, VectorSingle(tc.restLength, tc.lowerLimit, tc.upperLimit, tc.compliance));
+        ch = PhysicsHashMixU64(ch, cast<u64>(tc.linkIndices.size()) | (cast<u64>(tc.isEquality) << 16u) | (cast<u64>(tc.enabled) << 17u));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(tc.restLength, tc.lowerLimit, tc.upperLimit, tc.compliance));
         for(usize k = 0u; k < tc.linkIndices.size(); ++k)
-            ch = FluidHashMixU64(ch, cast<u64>(tc.linkIndices[k]) ^ (cast<u64>(tc.dofIndices[k]) << 20u) ^ (cast<u64>(bit_cast<u32>(tc.coefficients[k])) << 32u));
+            ch = PhysicsHashMixU64(ch, cast<u64>(tc.linkIndices[k]) ^ (cast<u64>(tc.dofIndices[k]) << 20u) ^ (cast<u64>(bit_cast<u32>(tc.coefficients[k])) << 32u));
     }
     for(usize i = 0u; i < spatialN; ++i){
         in ArticulationSpatialTendon st = ac.spatialTendons[i];
-        ch = FluidHashMixU64(ch, cast<u64>(st.attachments.size()) | (cast<u64>(st.isEquality) << 16u) | (cast<u64>(st.enabled) << 17u));
-        ch = FluidHashVec4(ch, VectorSingle(st.restLength, st.lowerLimit, st.upperLimit, st.stiffness));
-        ch = FluidHashVec4(ch, VectorSingle(st.damping, st.compliance, 0.0f, 0.0f));
+        ch = PhysicsHashMixU64(ch, cast<u64>(st.attachments.size()) | (cast<u64>(st.isEquality) << 16u) | (cast<u64>(st.enabled) << 17u));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(st.restLength, st.lowerLimit, st.upperLimit, st.stiffness));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(st.damping, st.compliance, 0.0f, 0.0f));
         for(usize k = 0u; k < st.attachments.size(); ++k){
-            ch = FluidHashMixU64(ch, cast<u64>(st.attachments[k].linkIndex));
-            ch = FluidHashVec4(ch, VectorSingle(st.attachments[k].localPoint));
+            ch = PhysicsHashMixU64(ch, cast<u64>(st.attachments[k].linkIndex));
+            ch = PhysicsHashMixVec4(ch, VectorSingle(st.attachments[k].localPoint));
         }
     }
     for(usize i = 0u; i < loopN; ++i){
         in ArticulationLoopConstraint lc = ac.loopConstraints[i];
-        ch = FluidHashMixU64(ch, cast<u64>(lc.linkIndexA) | (cast<u64>(lc.linkIndexB) << 16u) | (cast<u64>(lc.lockOrientation) << 32u) | (cast<u64>(lc.enabled) << 33u));
-        ch = FluidHashVec4(ch, VectorSingle(lc.localAnchorA));
-        ch = FluidHashVec4(ch, VectorSingle(lc.localAnchorB));
-        ch = FluidHashVec4(ch, VectorSingle(lc.relOrientation));
-        ch = FluidHashVec4(ch, VectorSingle(lc.compliance, 0.0f, 0.0f, 0.0f));
+        ch = PhysicsHashMixU64(ch, cast<u64>(lc.linkIndexA) | (cast<u64>(lc.linkIndexB) << 16u) | (cast<u64>(lc.lockOrientation) << 32u) | (cast<u64>(lc.enabled) << 33u));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(lc.localAnchorA));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(lc.localAnchorB));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(lc.relOrientation));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(lc.compliance, 0.0f, 0.0f, 0.0f));
     }
     for(usize i = 0u; i < rbN; ++i){
         in ArticulationRigidBodyConstraint rc = ac.rigidBodyConstraints[i];
-        ch = FluidHashMixU64(ch, cast<u64>(rc.linkIndex) | (cast<u64>(rc.bodyId.index) << 16u) | (cast<u64>(rc.lockOrientation) << 48u) | (cast<u64>(rc.enabled) << 49u));
-        ch = FluidHashMixU64(ch, cast<u64>(rc.bodyId.generation));
-        ch = FluidHashVec4(ch, VectorSingle(rc.localAnchorLink));
-        ch = FluidHashVec4(ch, VectorSingle(rc.localAnchorBody));
-        ch = FluidHashVec4(ch, VectorSingle(rc.relOrientation));
-        ch = FluidHashVec4(ch, VectorSingle(rc.compliance, 0.0f, 0.0f, 0.0f));
+        ch = PhysicsHashMixU64(ch, cast<u64>(rc.linkIndex) | (cast<u64>(rc.bodyId.index) << 16u) | (cast<u64>(rc.lockOrientation) << 48u) | (cast<u64>(rc.enabled) << 49u));
+        ch = PhysicsHashMixU64(ch, cast<u64>(rc.bodyId.generation));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(rc.localAnchorLink));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(rc.localAnchorBody));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(rc.relOrientation));
+        ch = PhysicsHashMixVec4(ch, VectorSingle(rc.compliance, 0.0f, 0.0f, 0.0f));
     }
     outConstraintsSig = ch;
 }
@@ -2896,20 +2896,6 @@ void FinalizeEcsFluidStepEvents(
         scratch.ecsFluidSplashScratch.clear();
     }
     PruneUnseenFluidEntitiesMap(scratch.seenFluidIdsThisStep, scratch.activeFluidEntitiesById, scratch.staleFluidIdsScratch);
-}
-
-b8 IsGpuSupportedFluidVolume(in FluidVolume fl){
-    if(fl.hasSurfaceCallback() || fl.hasDynamicWaveGrid())
-        return false;
-    return fl.shape == FluidVolumeShape::HalfSpacePlane
-        || fl.shape == FluidVolumeShape::BoxAabb
-        || fl.shape == FluidVolumeShape::Sphere
-        || fl.shape == FluidVolumeShape::Obb
-        || fl.shape == FluidVolumeShape::GerstnerOcean;
-}
-
-b8 IsGpuSupportedForceField(in ForceField field){
-    return !field.enableOcclusion;
 }
 
 b8 IsSoftBodyPoseNonIdentity(in VectorSingle pos, in VectorSingle rot, in VectorSingle signedScale){
@@ -4191,14 +4177,14 @@ void StepEcsPhysicsSubsystemBridges(
         b8 softEnvGpuSupported = true;
         if(gpuSoftReady){
             for(usize fli = 0u; fli < envScratch.fluids.size(); ++fli){
-                if(envScratch.fluids[fli].enabled && !IsGpuSupportedFluidVolume(envScratch.fluids[fli])){
+                if(envScratch.fluids[fli].enabled && !CanGpuHandleGpuFluidVolume(envScratch.fluids[fli])){
                     softEnvGpuSupported = false;
                     break;
                 }
             }
             if(softEnvGpuSupported){
                 for(usize ffi = 0u; ffi < envScratch.forceFields.size(); ++ffi){
-                    if(envScratch.forceFields[ffi].enabled && !IsGpuSupportedForceField(envScratch.forceFields[ffi])){
+                    if(envScratch.forceFields[ffi].enabled && !CanGpuHandleGpuForceField(envScratch.forceFields[ffi])){
                         softEnvGpuSupported = false;
                         break;
                     }

@@ -41,18 +41,6 @@ public:
     using MapType = MStringMap<Value>;
 
 
-private:
-    template<typename Container>
-    static constexpr b8 s_CanAppendString = requires(Container& c, usize n){ c.reserve(n); } && requires(Container& c, const MStringView text){ c.emplace_back(text); };
-    template<typename Container>
-    static constexpr b8 s_CanAppendArenaString = requires(Container& c, usize n){ c.reserve(n); }
-        && requires(Container& c){ c.get_allocator().arena(); }
-        && requires(Container& c, const MStringView text, typename Container::value_type::allocator_type allocator){
-            c.emplace_back(text, allocator);
-        }
-    ;
-
-
 public:
     [[nodiscard]] static Value Reference(MStringView val, MetaArena& arena);
 
@@ -162,77 +150,6 @@ public:
     }
 
     void append(Value&& val);
-
-    template<typename Container>
-    [[nodiscard]] b8 copyStringList(Container& outList)const noexcept([]()consteval noexcept{
-        using SourceIterator = typename ListType::const_iterator;
-        constexpr b8 s_ReadSourceNoThrow = noexcept(DeclVal<const Value&>().isList())
-            && noexcept(DeclVal<const Value&>().asList())
-            && noexcept(DeclVal<const ListType&>().begin())
-            && noexcept(DeclVal<const ListType&>().end())
-            && IsNothrowDestructible_V<SourceIterator>
-            && noexcept(static_cast<b8>(DeclVal<SourceIterator&>() != DeclVal<SourceIterator&>()))
-            && noexcept(++DeclVal<SourceIterator&>())
-            && noexcept(*DeclVal<SourceIterator&>())
-            && noexcept(DeclVal<const Value&>().isString())
-            && noexcept(DeclVal<const Value&>().asString())
-            && IsNothrowDestructible_V<MStringView>
-        ;
-        constexpr b8 s_ReadOffsetNoThrow = noexcept(DeclVal<void(*)(usize)noexcept>()(DeclVal<Container&>().size()));
-        if constexpr(s_CanAppendArenaString<Container>){
-            using ArenaReference = decltype(DeclVal<Container&>().get_allocator().arena());
-            return
-                s_ReadSourceNoThrow && s_ReadOffsetNoThrow
-                && noexcept(DeclVal<Container&>().get_allocator().arena())
-                && noexcept(DeclVal<Container&>().reserve(DeclVal<const usize&>() + DeclVal<const ListType&>().size()))
-                && noexcept(DeclVal<Container&>().emplace_back(DeclVal<const MStringView&>(), DeclVal<ArenaReference>()))
-            ;
-        }
-        else if constexpr(s_CanAppendString<Container>){
-            return s_ReadSourceNoThrow && s_ReadOffsetNoThrow && noexcept(DeclVal<Container&>().reserve(DeclVal<const usize&>() + DeclVal<const ListType&>().size())) && noexcept(DeclVal<Container&>().emplace_back(DeclVal<const MStringView&>()));
-        }
-        else{
-            return
-                s_ReadSourceNoThrow && s_ReadOffsetNoThrow
-                && noexcept(DeclVal<Container&>().resize(DeclVal<const usize&>() + DeclVal<const ListType&>().size()))
-                && noexcept(DeclVal<Container&>()[DeclVal<const usize&>() + DeclVal<usize&>()].assign(DeclVal<const MStringView&>()))
-            ;
-        }
-    }()){
-        if(!isList())
-            return false;
-        const auto& list = asList();
-        for(const auto& elem : list){
-            if(!elem.isString())
-                return false;
-        }
-
-        const usize listOffset = outList.size();
-        if constexpr(s_CanAppendArenaString<Container>){
-            auto& arena = outList.get_allocator().arena();
-            outList.reserve(listOffset + list.size());
-            for(const auto& elem : list){
-                const MStringView text = elem.asString();
-                outList.emplace_back(text, arena);
-            }
-        }
-        else if constexpr(s_CanAppendString<Container>){
-            outList.reserve(listOffset + list.size());
-            for(const auto& elem : list){
-                const MStringView text = elem.asString();
-                outList.emplace_back(text);
-            }
-        }
-        else{
-            outList.resize(listOffset + list.size());
-            for(usize i = 0u; i < list.size(); ++i){
-                const auto& elem = list[i];
-                const MStringView text = elem.asString();
-                outList[listOffset + i].assign(text);
-            }
-        }
-        return true;
-    }
 
 
 private:

@@ -21,12 +21,14 @@ class ShaderCompilerRequest{
     public Optional<ShaderProgrammaticInstantiation> programmaticInstantiation;
     public b8 emitOnlyProgrammaticGpuEntrypoints = false;
     public Path sourcePath;
+    public Path repoRoot;
     public Path outputPath;
     public Vector<Path> includeDirectories;
     public ShaderOptimizationLevel optimizationLevel = ShaderOptimizationLevel::Default;
     public u64 compilerFingerprint = 0u;
     public b8 emitDebugInfo = false;
     public b8 useLoweredSlangCache = false;
+    public b8 publishOutputFile = true;
 }
 
 

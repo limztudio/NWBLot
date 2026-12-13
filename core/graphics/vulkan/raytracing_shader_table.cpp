@@ -84,21 +84,25 @@ Expected<RayTracingShaderTableHandle> RayTracingPipeline::createShaderTable(){
 
 ShaderTable::ShaderTable(const VulkanContext& context, Device& device)noexcept
     : RefCounter<GraphicsResource>(context.cpuScheduler)
-    , m_missGroupIndices(context.objectArena)
-    , m_hitGroupIndices(context.objectArena)
-    , m_callableGroupIndices(context.objectArena)
+    , m_missRecords(context.objectArena)
+    , m_hitRecords(context.objectArena)
+    , m_callableRecords(context.objectArena)
     , m_context(context)
     , m_device(device)
 {}
 
 ShaderTable::~ShaderTable()noexcept{}
 
-b8 ShaderTable::setRayGenerationShader(const AStringView exportName){
+b8 ShaderTable::setRayGenerationShader(const AStringView exportName, const Span<const u8> recordData){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("set ray generation shader");
     constexpr TStringView s_RecordName = FOUNDATION_TEXT("ray generation");
+    if(recordData.size() > Limit<u32>::s_Max){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to set ray generation shader: inline record data exceeds u32 range"));
+        return false;
+    }
     ScopedLock lock(m_mutex);
 
-    const auto preflight = preflightShaderRecord(exportName, ShaderTableRecordKind::RayGeneration, 1u, s_OperationName, s_RecordName);
+    const auto preflight = preflightShaderRecord(exportName, ShaderTableRecordKind::RayGeneration, 1u, static_cast<u32>(recordData.size()), s_OperationName, s_RecordName);
     if(!preflight)
         return false;
     auto allocation = allocateSBTBuffer(*preflight, s_OperationName, s_RecordName);
@@ -116,50 +120,56 @@ b8 ShaderTable::setRayGenerationShader(const AStringView exportName){
     const auto recordBytes = MakeNotNull(static_cast<u8*>(*mapped) + static_cast<usize>(newOffset));
     FOUNDATION_MEMSET(recordBytes.get(), 0, static_cast<usize>(preflight->recordByteSize));
     const auto handle = MakeNotNull(m_pipeline->m_shaderGroupHandles.data() + preflight->handleOffset);
-    FOUNDATION_MEMCPY(recordBytes.get(), preflight->handleSizeAligned, handle.get(), preflight->handleSize);
+    FOUNDATION_MEMCPY(recordBytes.get(), preflight->recordStride, handle.get(), preflight->handleSize);
+    if(!recordData.empty())
+        FOUNDATION_MEMCPY(recordBytes.get() + preflight->handleSize, preflight->recordStride - preflight->handleSize, recordData.data(), recordData.size());
     m_device.unmapBuffer(*newBuffer);
 
     m_raygenBuffer = Move(newBuffer);
     m_raygenOffset = newOffset;
+    m_raygenStride = preflight->recordStride;
     return true;
 }
 
-Expected<u32> ShaderTable::addMissShader(const AStringView exportName){
+Expected<u32> ShaderTable::addMissShader(const AStringView exportName, const Span<const u8> recordData){
     ScopedLock lock(m_mutex);
-    return appendShaderRecord(exportName, ShaderTableRecordKind::Miss, FOUNDATION_TEXT("add miss shader"), FOUNDATION_TEXT("miss"), FOUNDATION_TEXT("miss shader"), m_missGroupIndices, m_missBuffer, m_missOffset, m_missCount);
+    return appendShaderRecord(exportName, recordData, ShaderTableRecordKind::Miss, FOUNDATION_TEXT("add miss shader"), FOUNDATION_TEXT("miss"), FOUNDATION_TEXT("miss shader"), m_missRecords, m_missBuffer, m_missOffset, m_missStride, m_missCount);
 }
 
-Expected<u32> ShaderTable::addHitGroup(const AStringView exportName){
+Expected<u32> ShaderTable::addHitGroup(const AStringView exportName, const Span<const u8> recordData){
     ScopedLock lock(m_mutex);
-    return appendShaderRecord(exportName, ShaderTableRecordKind::HitGroup, FOUNDATION_TEXT("add hit group"), FOUNDATION_TEXT("hit"), FOUNDATION_TEXT("hit group"), m_hitGroupIndices, m_hitBuffer, m_hitOffset, m_hitCount);
+    return appendShaderRecord(exportName, recordData, ShaderTableRecordKind::HitGroup, FOUNDATION_TEXT("add hit group"), FOUNDATION_TEXT("hit"), FOUNDATION_TEXT("hit group"), m_hitRecords, m_hitBuffer, m_hitOffset, m_hitStride, m_hitCount);
 }
 
-Expected<u32> ShaderTable::addCallableShader(const AStringView exportName){
+Expected<u32> ShaderTable::addCallableShader(const AStringView exportName, const Span<const u8> recordData){
     ScopedLock lock(m_mutex);
-    return appendShaderRecord(exportName, ShaderTableRecordKind::Callable, FOUNDATION_TEXT("add callable shader"), FOUNDATION_TEXT("callable"), FOUNDATION_TEXT("callable shader"), m_callableGroupIndices, m_callableBuffer, m_callableOffset, m_callableCount);
+    return appendShaderRecord(exportName, recordData, ShaderTableRecordKind::Callable, FOUNDATION_TEXT("add callable shader"), FOUNDATION_TEXT("callable"), FOUNDATION_TEXT("callable shader"), m_callableRecords, m_callableBuffer, m_callableOffset, m_callableStride, m_callableCount);
 }
 
 void ShaderTable::clearMissShaders()noexcept{
     NothrowScopedLock lock(m_mutex);
     m_missBuffer.reset();
-    m_missGroupIndices.clear();
+    m_missRecords.clear();
     m_missOffset = 0u;
+    m_missStride = 0u;
     m_missCount = 0u;
 }
 
 void ShaderTable::clearHitShaders()noexcept{
     NothrowScopedLock lock(m_mutex);
     m_hitBuffer.reset();
-    m_hitGroupIndices.clear();
+    m_hitRecords.clear();
     m_hitOffset = 0u;
+    m_hitStride = 0u;
     m_hitCount = 0u;
 }
 
 void ShaderTable::clearCallableShaders()noexcept{
     NothrowScopedLock lock(m_mutex);
     m_callableBuffer.reset();
-    m_callableGroupIndices.clear();
+    m_callableRecords.clear();
     m_callableOffset = 0u;
+    m_callableStride = 0u;
     m_callableCount = 0u;
 }
 
@@ -179,22 +189,26 @@ ShaderTable::DispatchSnapshot ShaderTable::captureDispatchSnapshot()const noexce
     snapshot.rayGeneration.buffer = m_raygenBuffer;
     snapshot.rayGeneration.offset = m_raygenOffset;
     snapshot.rayGeneration.recordCount = m_raygenBuffer ? 1u : 0u;
+    snapshot.rayGeneration.recordStride = m_raygenStride;
     snapshot.rayGeneration.selectedGroupCount = m_raygenBuffer ? 1u : 0u;
 
     snapshot.miss.buffer = m_missBuffer;
     snapshot.miss.offset = m_missOffset;
     snapshot.miss.recordCount = m_missCount;
-    snapshot.miss.selectedGroupCount = m_missGroupIndices.size();
+    snapshot.miss.recordStride = m_missStride;
+    snapshot.miss.selectedGroupCount = m_missRecords.size();
 
     snapshot.hit.buffer = m_hitBuffer;
     snapshot.hit.offset = m_hitOffset;
     snapshot.hit.recordCount = m_hitCount;
-    snapshot.hit.selectedGroupCount = m_hitGroupIndices.size();
+    snapshot.hit.recordStride = m_hitStride;
+    snapshot.hit.selectedGroupCount = m_hitRecords.size();
 
     snapshot.callable.buffer = m_callableBuffer;
     snapshot.callable.offset = m_callableOffset;
     snapshot.callable.recordCount = m_callableCount;
-    snapshot.callable.selectedGroupCount = m_callableGroupIndices.size();
+    snapshot.callable.recordStride = m_callableStride;
+    snapshot.callable.selectedGroupCount = m_callableRecords.size();
 
     return snapshot;
 }
@@ -236,24 +250,41 @@ Expected<u32> ShaderTable::findGroupIndex(const AStringView exportName, const Sh
     return MakeUnexpected(Failure{});
 }
 
-Expected<ShaderTable::ShaderRecordPreflight> ShaderTable::preflightShaderRecord(const AStringView exportName, const ShaderTableRecordKind::Enum expectedKind, const u32 recordCount, TStringView operationName, TStringView exportKind)const{
+Expected<ShaderTable::ShaderRecordPreflight> ShaderTable::preflightShaderRecord(
+    const AStringView exportName,
+    const ShaderTableRecordKind::Enum expectedKind,
+    const u32 recordCount,
+    const u32 maxInlineDataBytes,
+    TStringView operationName,
+    TStringView exportKind
+)const{
     const auto groupIndex = findGroupIndex(exportName, expectedKind, operationName, exportKind);
     if(!groupIndex)
         return MakeUnexpected(Failure{});
     const auto handleLayout = VulkanDetail::ComputeRayTracingHandleLayout(m_context, operationName);
     if(!handleLayout)
         return MakeUnexpected(Failure{});
+    if(maxInlineDataBytes > Limit<u32>::s_Max - handleLayout->handleSize){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: inline SBT record data size overflows"), operationName);
+        return MakeUnexpected(Failure{});
+    }
+    const auto recordStride = AlignUpChecked<u32>(handleLayout->handleSize + maxInlineDataBytes, handleLayout->handleAlignment);
+    if(!recordStride || *recordStride == 0u){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: shader table record stride alignment overflows"), operationName);
+        return MakeUnexpected(Failure{});
+    }
     ShaderRecordPreflight preflight;
     preflight.groupIndex = *groupIndex;
     preflight.handleSize = handleLayout->handleSize;
     preflight.handleSizeAligned = handleLayout->handleSizeAligned;
+    preflight.recordStride = Max<u32>(handleLayout->handleSizeAligned, *recordStride);
     preflight.baseAlignment = handleLayout->baseAlignment;
     const u32 maxShaderGroupStride = m_context.rayTracingPipelineProperties.maxShaderGroupStride;
-    if(maxShaderGroupStride == 0u || preflight.handleSizeAligned > maxShaderGroupStride){
+    if(maxShaderGroupStride == 0u || preflight.recordStride > maxShaderGroupStride){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: shader table stride exceeds the device limit"), operationName);
         return MakeUnexpected(Failure{});
     }
-    const auto recordByteSize = VulkanDetail::ComputeShaderTableByteSize(recordCount, preflight.handleSizeAligned, operationName);
+    const auto recordByteSize = VulkanDetail::ComputeShaderTableByteSize(recordCount, preflight.recordStride, operationName);
     if(!recordByteSize)
         return MakeUnexpected(Failure{});
     preflight.recordByteSize = *recordByteSize;
@@ -308,31 +339,44 @@ Expected<ShaderTable::ShaderTableAllocation> ShaderTable::allocateSBTBuffer(cons
 
 Expected<u32> ShaderTable::appendShaderRecord(
     const AStringView exportName,
+    const Span<const u8> recordData,
     const ShaderTableRecordKind::Enum expectedKind,
     TStringView operationName,
     TStringView recordName,
     TStringView exportKind,
-    GraphicsVector<u32>& groupIndices,
+    GraphicsVector<ShaderTableRecordEntry>& records,
     BufferHandle& buffer,
     u64& offset,
+    u32& stride,
     u32& count
 ){
     if(count == Limit<u32>::s_Max){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: shader table record count exceeds u32 range"), operationName);
         return MakeUnexpected(Failure{});
     }
-    FOUNDATION_ASSERT(groupIndices.size() == count);
+    if(recordData.size() > Limit<u32>::s_Max){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: inline record data exceeds u32 range"), operationName);
+        return MakeUnexpected(Failure{});
+    }
+    FOUNDATION_ASSERT(records.size() == count);
     FOUNDATION_ASSERT((count == 0u && !buffer && offset == 0u) || (count != 0u && buffer));
+
+    u32 maxInlineBytes = static_cast<u32>(recordData.size());
+    for(const ShaderTableRecordEntry& entry : records){
+        if(entry.inlineData.size() > maxInlineBytes)
+            maxInlineBytes = static_cast<u32>(entry.inlineData.size());
+    }
 
     const u32 recordIndex = count;
     const u32 newCount = recordIndex + 1u;
-    const auto preflight = preflightShaderRecord(exportName, expectedKind, newCount, operationName, exportKind);
+    const auto preflight = preflightShaderRecord(exportName, expectedKind, newCount, maxInlineBytes, operationName, exportKind);
     if(!preflight)
         return MakeUnexpected(Failure{});
 
-    GraphicsVector<u32> candidateGroupIndices(m_context.objectArena);
-    candidateGroupIndices.reserve(newCount);
-    for(const u32 groupIndex : groupIndices){
+    GraphicsVector<ShaderTableRecordEntry> candidateRecords(m_context.objectArena);
+    candidateRecords.reserve(newCount);
+    for(const ShaderTableRecordEntry& entry : records){
+        const u32 groupIndex = entry.groupIndex;
         FOUNDATION_ASSERT(
             groupIndex < m_pipeline->m_shaderGroups.size()
             && m_pipeline->m_shaderGroups[groupIndex].groupIndex == groupIndex
@@ -343,9 +387,21 @@ Expected<u32> ShaderTable::appendShaderRecord(
             static_cast<usize>(preflight->handleSize) <= m_pipeline->m_shaderGroupHandles.size()
             && static_cast<usize>(groupIndex) * static_cast<usize>(preflight->handleSize) <= m_pipeline->m_shaderGroupHandles.size() - static_cast<usize>(preflight->handleSize)
         );
-        candidateGroupIndices.push_back(groupIndex);
+        ShaderTableRecordEntry copyEntry(m_context.objectArena);
+        copyEntry.groupIndex = groupIndex;
+        if(!entry.inlineData.empty()){
+            copyEntry.inlineData.resize(entry.inlineData.size());
+            FOUNDATION_MEMCPY(copyEntry.inlineData.data(), copyEntry.inlineData.size(), entry.inlineData.data(), entry.inlineData.size());
+        }
+        candidateRecords.push_back(Move(copyEntry));
     }
-    candidateGroupIndices.push_back(preflight->groupIndex);
+    ShaderTableRecordEntry newEntry(m_context.objectArena);
+    newEntry.groupIndex = preflight->groupIndex;
+    if(!recordData.empty()){
+        newEntry.inlineData.resize(recordData.size());
+        FOUNDATION_MEMCPY(newEntry.inlineData.data(), newEntry.inlineData.size(), recordData.data(), recordData.size());
+    }
+    candidateRecords.push_back(Move(newEntry));
 
     auto allocation = allocateSBTBuffer(*preflight, operationName, recordName);
     if(!allocation)
@@ -362,17 +418,20 @@ Expected<u32> ShaderTable::appendShaderRecord(
     const auto newRecordBytes = MakeNotNull(static_cast<u8*>(*newMapped) + static_cast<usize>(newOffset));
     FOUNDATION_MEMSET(newRecordBytes.get(), 0, static_cast<usize>(preflight->recordByteSize));
     usize recordOffset = 0u;
-    for(const u32 groupIndex : candidateGroupIndices){
-        const usize handleOffset = static_cast<usize>(groupIndex) * static_cast<usize>(preflight->handleSize);
+    for(const ShaderTableRecordEntry& rec : candidateRecords){
+        const usize handleOffset = static_cast<usize>(rec.groupIndex) * static_cast<usize>(preflight->handleSize);
         const auto handle = MakeNotNull(m_pipeline->m_shaderGroupHandles.data() + handleOffset);
-        FOUNDATION_MEMCPY(newRecordBytes.get() + recordOffset, preflight->handleSizeAligned, handle.get(), preflight->handleSize);
-        recordOffset += preflight->handleSizeAligned;
+        FOUNDATION_MEMCPY(newRecordBytes.get() + recordOffset, preflight->recordStride, handle.get(), preflight->handleSize);
+        if(!rec.inlineData.empty())
+            FOUNDATION_MEMCPY(newRecordBytes.get() + recordOffset + preflight->handleSize, preflight->recordStride - preflight->handleSize, rec.inlineData.data(), rec.inlineData.size());
+        recordOffset += preflight->recordStride;
     }
     m_device.unmapBuffer(*newBuffer);
 
-    groupIndices = Move(candidateGroupIndices);
+    records = Move(candidateRecords);
     buffer = Move(newBuffer);
     offset = newOffset;
+    stride = preflight->recordStride;
     count = newCount;
     return recordIndex;
 }

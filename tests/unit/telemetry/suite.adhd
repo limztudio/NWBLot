@@ -15,17 +15,10 @@
 type MemorySourceEnum = MemorySource;
 type LogTypeEnum = LogType;
 type EventKindEnum = EventKind;
-type CaptureFlagMask = TelemetryCaptureFlag;
 type PerfTimingSourceEnum = PerfTimingSource;
-type FrameGraphNodeKindEnum = FrameGraphNodeKind;
-type FrameGraphEdgeKindEnum = FrameGraphEdgeKind;
 type FrameGraphQueueClassEnum = FrameGraphQueueClass;
-type FrameGraphQueueAssignmentReasonEnum = FrameGraphQueueAssignmentReason;
-type FrameGraphQueueAssignmentModifierMask = FrameGraphQueueAssignmentModifier;
-type FrameGraphQueueAssignmentAcceptanceEnum = FrameGraphQueueAssignmentAcceptance;
 type FrameGraphTaskPacketizationDecisionEnum = FrameGraphTaskPacketizationDecision;
 type TelemetryRecorder = Recorder;
-type CaptureFlag = TelemetryCaptureFlag;
 type PerfSession = Session;
 type PerfSessionReport = SessionReport;
 type TelemetryCaptureSession = CaptureSession;
@@ -164,10 +157,6 @@ b8 RecordTestFrameGraph(mut TelemetryRecorder recorder, mut ScratchStorage scrat
     return RecordFrameGraph(recorder, scratchArena, frameIndex, nodes, edges, physicalQueueRuntimeStatistics, packetSubmissionStatistics, streamId);
 }
 
-b8 RecordSessionFrameGraph(mut CaptureSession session, mut ScratchStorage scratchArena, in FrameGraphNodeDescs nodes, in FrameGraphEdgeDescs edges, in FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics, in FrameGraphPacketSubmissionStatisticsRecords packetSubmissionStatistics){
-    return session.recordFrameGraph(scratchArena, nodes, edges, physicalQueueRuntimeStatistics, packetSubmissionStatistics);
-}
-
 Expected<FrameGraphPayload> ParseTestFrameGraphPayload(mut HeapStorage arena, mut ScratchStorage scratchArena, in TelemetryBytes payload){
     return ParseFrameGraphPayload(arena, scratchArena, ByteOutputView(payload));
 }
@@ -197,12 +186,6 @@ Array<MemorySourceEnum, 3> Suite_MakeAllMemorySources(){
     sources[1u] = MemorySource::Arena;
     sources[2u] = MemorySource::HeapBacking;
     return sources;
-}
-
-TelemetryCaptureOptions MakeCaptureOptions(in CaptureFlagMask flags){
-    TelemetryCaptureOptions options = TelemetryCaptureOptions();
-    options.flags = flags;
-    return options;
 }
 
 PerfCaptureOptions MakePerfMemoryCaptureOptions(){
@@ -311,10 +294,6 @@ PerfSessionRecordResult RecordTestPerfSessionReport(mut TelemetryRecorder record
 
 PerfSessionRecordResult RecordTestPerfSessionReport(mut TelemetryRecorder recorder, in PerfSessionReport report){
     return RecordPerfSessionReport(recorder, report, 0u);
-}
-
-b8 EncodeTestEvent(in EventRecord event, mut TelemetryBytes outBytes){
-    return EncodeEvent(event, outBytes);
 }
 
 b8 EncodeTestEventStream(in EventView events, mut TelemetryBytes outBytes){

@@ -6,7 +6,6 @@ from pathlib import Path
 import subprocess
 import sys
 
-from reflection_image_analysis import ReflectionImageAnalysis
 from reflection_statistics import ReflectionStatistics
 import reflection_feedback_image_analysis as feedback_image_analysis
 from reflection_feedback_image_analysis import (
@@ -61,7 +60,6 @@ LIT_MUTATION_FRESH = "mutation_fresh"
 LIT_DIAGNOSTICS_OFF = "diagnostics_off_"
 LIT_BMP = ".bmp"
 LIT_LOG = ".log"
-LIT_UTF_8 = "utf-8"
 LIT_IMAGES = "images"
 LIT_SCOPE = "scope"
 LIT_LONG_MISS_BASELINE = "long_miss_baseline"

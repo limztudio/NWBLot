@@ -8,9 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type ShadowGpuTaskId = GpuTaskId;
-type ShadowGpuGraphResourceId = GpuGraphResourceId;
-type ShadowBufferHandle = BufferHandle;
 const Name s_HardwareShadowCrossings = "hardware_shadow_crossings";
 const Name s_HardwareShadowOverflowList = "hardware_shadow_overflow_list";
 const Name s_HardwareShadowOverflowArgs = "hardware_shadow_overflow_args";
@@ -165,31 +162,31 @@ class ShadowPreparePacketValidationResult{
 }
 
 class ShadowPrepareUploadTasks{
-    public ShadowGpuTaskId bindlessSlots = ShadowGpuTaskId();
-    public ShadowGpuTaskId rayTraceMaterialContextSlots = ShadowGpuTaskId();
-    public ShadowGpuTaskId csgTraceContext = ShadowGpuTaskId();
-    public ShadowGpuTaskId causticEmissionTargets = ShadowGpuTaskId();
-    public ShadowGpuTaskId surfelFrameConstants = ShadowGpuTaskId();
-    public ShadowGpuTaskId shadowInstanceMaterial = ShadowGpuTaskId();
-    public ShadowGpuTaskId shadowInstance = ShadowGpuTaskId();
-    public ShadowGpuTaskId shadowMaterialTyped = ShadowGpuTaskId();
-    public ShadowGpuTaskId sceneBvhNodes = ShadowGpuTaskId();
-    public ShadowGpuTaskId sceneBvhInstances = ShadowGpuTaskId();
-    public ShadowGpuTaskId tlasInstances = ShadowGpuTaskId();
+    public GpuTaskId bindlessSlots = GpuTaskId();
+    public GpuTaskId rayTraceMaterialContextSlots = GpuTaskId();
+    public GpuTaskId csgTraceContext = GpuTaskId();
+    public GpuTaskId causticEmissionTargets = GpuTaskId();
+    public GpuTaskId surfelFrameConstants = GpuTaskId();
+    public GpuTaskId shadowInstanceMaterial = GpuTaskId();
+    public GpuTaskId shadowInstance = GpuTaskId();
+    public GpuTaskId shadowMaterialTyped = GpuTaskId();
+    public GpuTaskId sceneBvhNodes = GpuTaskId();
+    public GpuTaskId sceneBvhInstances = GpuTaskId();
+    public GpuTaskId tlasInstances = GpuTaskId();
 }
 
 class ShadowPrepareUploadChain{
     public ShadowPrepareUploadTasks tasks = ShadowPrepareUploadTasks();
-    public ShadowGpuTaskId completionTask = ShadowGpuTaskId();
-    public ShadowGpuGraphResourceId csgTraceContext = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId causticEmissionTargets = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId surfelFrameConstants = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId shadowInstanceMaterials = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId shadowInstances = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId shadowMaterialTyped = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId sceneBvhNodes = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId sceneBvhInstances = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId tlasInstanceBuffer = ShadowGpuGraphResourceId();
+    public GpuTaskId completionTask = GpuTaskId();
+    public GpuGraphResourceId csgTraceContext = GpuGraphResourceId();
+    public GpuGraphResourceId causticEmissionTargets = GpuGraphResourceId();
+    public GpuGraphResourceId surfelFrameConstants = GpuGraphResourceId();
+    public GpuGraphResourceId shadowInstanceMaterials = GpuGraphResourceId();
+    public GpuGraphResourceId shadowInstances = GpuGraphResourceId();
+    public GpuGraphResourceId shadowMaterialTyped = GpuGraphResourceId();
+    public GpuGraphResourceId sceneBvhNodes = GpuGraphResourceId();
+    public GpuGraphResourceId sceneBvhInstances = GpuGraphResourceId();
+    public GpuGraphResourceId tlasInstanceBuffer = GpuGraphResourceId();
     public Vector<GpuExternalCompletionId> pendingContextReadCompletions = Vector<GpuExternalCompletionId>();
     public NwbRayTraceMaterialContextSlots rayTraceMaterialContextSlots;
     public usize rayTraceMaterialContextSlotsBufferIdentity = 0u;
@@ -208,37 +205,37 @@ class ShadowPrepareUploadChain{
 }
 
 class SoftShadowLightSpaceMaps{
-    public ShadowGpuTaskId shadowTraceDependency = ShadowGpuTaskId();
-    public ShadowGpuGraphResourceId csgShadowContext = ShadowGpuGraphResourceId();
+    public GpuTaskId shadowTraceDependency = GpuTaskId();
+    public GpuGraphResourceId csgShadowContext = GpuGraphResourceId();
 }
 
 class SoftShadowSplitTasks{
-    public ShadowGpuTaskId opaque = ShadowGpuTaskId();
-    public ShadowGpuTaskId opaqueFirstWavelet = ShadowGpuTaskId();
-    public ShadowGpuTaskId opaqueResolve = ShadowGpuTaskId();
-    public ShadowGpuTaskId transparentTrace = ShadowGpuTaskId();
-    public ShadowGpuTaskId transparentTemporalMerge = ShadowGpuTaskId();
-    public ShadowGpuTaskId transparentFirstWavelet = ShadowGpuTaskId();
-    public ShadowGpuTaskId fold = ShadowGpuTaskId();
-    public ShadowGpuTaskId diagnostics = ShadowGpuTaskId();
+    public GpuTaskId opaque = GpuTaskId();
+    public GpuTaskId opaqueFirstWavelet = GpuTaskId();
+    public GpuTaskId opaqueResolve = GpuTaskId();
+    public GpuTaskId transparentTrace = GpuTaskId();
+    public GpuTaskId transparentTemporalMerge = GpuTaskId();
+    public GpuTaskId transparentFirstWavelet = GpuTaskId();
+    public GpuTaskId fold = GpuTaskId();
+    public GpuTaskId diagnostics = GpuTaskId();
 }
 
 class LightSpaceShadowGraph{
-    public ShadowGpuGraphResourceId counts = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId events = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId views = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId drawArguments = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId depth = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId csgContext = ShadowGpuGraphResourceId();
-    public ShadowGpuGraphResourceId csgOpaqueDepth = ShadowGpuGraphResourceId();
-    public ShadowGpuTaskId viewUpload = ShadowGpuTaskId();
-    public ShadowGpuTaskId countsClear = ShadowGpuTaskId();
-    public ShadowGpuTaskId viewFit = ShadowGpuTaskId();
-    public ShadowGpuTaskId drawCull = ShadowGpuTaskId();
-    public ShadowGpuTaskId opaqueCapture = ShadowGpuTaskId();
-    public ShadowGpuTaskId transparentCapture = ShadowGpuTaskId();
-    public ShadowGpuTaskId shade = ShadowGpuTaskId();
-    public ShadowGpuTaskId ready = ShadowGpuTaskId();
+    public GpuGraphResourceId counts = GpuGraphResourceId();
+    public GpuGraphResourceId events = GpuGraphResourceId();
+    public GpuGraphResourceId views = GpuGraphResourceId();
+    public GpuGraphResourceId drawArguments = GpuGraphResourceId();
+    public GpuGraphResourceId depth = GpuGraphResourceId();
+    public GpuGraphResourceId csgContext = GpuGraphResourceId();
+    public GpuGraphResourceId csgOpaqueDepth = GpuGraphResourceId();
+    public GpuTaskId viewUpload = GpuTaskId();
+    public GpuTaskId countsClear = GpuTaskId();
+    public GpuTaskId viewFit = GpuTaskId();
+    public GpuTaskId drawCull = GpuTaskId();
+    public GpuTaskId opaqueCapture = GpuTaskId();
+    public GpuTaskId transparentCapture = GpuTaskId();
+    public GpuTaskId shade = GpuTaskId();
+    public GpuTaskId ready = GpuTaskId();
 
     public b8 valid()const{
         return this.counts.valid() && this.events.valid() && this.views.valid() && this.depth.valid() && this.ready.valid();
@@ -246,14 +243,14 @@ class LightSpaceShadowGraph{
 }
 
 class PreparedShadowVisibilityTasks{
-    public ShadowGpuTaskId terminal = ShadowGpuTaskId();
-    public ShadowGpuTaskId opaque = ShadowGpuTaskId();
-    public ShadowGpuTaskId opaqueFirstWavelet = ShadowGpuTaskId();
-    public ShadowGpuTaskId opaqueResolve = ShadowGpuTaskId();
-    public ShadowGpuTaskId transparentTrace = ShadowGpuTaskId();
-    public ShadowGpuTaskId transparentTemporalMerge = ShadowGpuTaskId();
-    public ShadowGpuTaskId transparentFirstWavelet = ShadowGpuTaskId();
-    public ShadowGpuTaskId diagnostics = ShadowGpuTaskId();
+    public GpuTaskId terminal = GpuTaskId();
+    public GpuTaskId opaque = GpuTaskId();
+    public GpuTaskId opaqueFirstWavelet = GpuTaskId();
+    public GpuTaskId opaqueResolve = GpuTaskId();
+    public GpuTaskId transparentTrace = GpuTaskId();
+    public GpuTaskId transparentTemporalMerge = GpuTaskId();
+    public GpuTaskId transparentFirstWavelet = GpuTaskId();
+    public GpuTaskId diagnostics = GpuTaskId();
     public b8 combinedUpsample = false;
     public b8 combinedWavelet = false;
     public b8 combinedTemporal = false;
@@ -386,7 +383,7 @@ void ResetSoftShadowTemporalHistoryState(
     outSoftShadowHistoryFrontIsA = 1u;
 }
 
-ShadowGpuTaskId SelectOpaqueShadowCompletion(in b8 combinedTemporal, in b8 combinedUpsample, in ShadowGpuTaskId opaque, in ShadowGpuTaskId firstWavelet, in ShadowGpuTaskId resolve){
+GpuTaskId SelectOpaqueShadowCompletion(in b8 combinedTemporal, in b8 combinedUpsample, in GpuTaskId opaque, in GpuTaskId firstWavelet, in GpuTaskId resolve){
     if(combinedTemporal)
         return opaque;
     if(combinedUpsample)

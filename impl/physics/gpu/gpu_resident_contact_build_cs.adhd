@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void ResidentContactClearKernel(
     out GpuBuffer<GpuPhysicsPrepCounters> prepCounters,
     out GpuBuffer<u32> colorMeta,
@@ -80,7 +80,7 @@ void ResidentContactClearKernel(
     }
 }
 
-[gpu_pipeline, shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal"), no_param_spill]
 class ResidentContactBuildPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -238,7 +238,7 @@ class ResidentContactBuildPipeline{
                                     if(candMask == 0u)
                                         break;
                                     const u32 rotMask = ((candMask >> colorRot) | (candMask << (s_ShaderPhysicsOverflowColorIndex - colorRot))) & kParallelColorMask;
-                                    const u32 c = (LowestSetBit(rotMask) + colorRot) % s_ShaderPhysicsOverflowColorIndex;
+                                    const u32 c = (cast<u32>(CountTrailingZeros(rotMask)) + colorRot) % s_ShaderPhysicsOverflowColorIndex;
                                     const u32 bit = 1u << c;
                                     triedMask |= bit;
                                     const u32 prevFirst = bodyMaskWake.atomicOr(colorOffFirst, bit);
@@ -263,7 +263,7 @@ class ResidentContactBuildPipeline{
                                     if(candMask == 0u)
                                         break;
                                     const u32 rotMask = ((candMask >> colorRot) | (candMask << (s_ShaderPhysicsOverflowColorIndex - colorRot))) & kParallelColorMask;
-                                    const u32 c = (LowestSetBit(rotMask) + colorRot) % s_ShaderPhysicsOverflowColorIndex;
+                                    const u32 c = (cast<u32>(CountTrailingZeros(rotMask)) + colorRot) % s_ShaderPhysicsOverflowColorIndex;
                                     const u32 bit = 1u << c;
                                     const u32 prevS = bodyMaskWake.atomicOr(colorOffSingle, bit);
                                     if((prevS & bit) == 0u){
@@ -591,7 +591,7 @@ class ResidentContactBuildPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void ResidentContactPrefixColorsKernel(
     mut GpuBuffer<GpuPhysicsPrepCounters> prepCounters,
     mut GpuBuffer<u32> colorMeta,

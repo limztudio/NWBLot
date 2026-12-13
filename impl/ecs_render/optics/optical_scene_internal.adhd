@@ -162,26 +162,22 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
                 expectedBytes
             ))
                 return false;
-            const GpuRawBuffer sourceScene = snapshot.sourceDescriptor;
-            const GpuBuffer<NwbOpticalRuntimeInput> runtimeInputs = snapshot.inputDescriptor;
-            GpuRWRawBuffer outputScene = snapshot.outputDescriptor;
             u32 staticComplete = 0u;
             if(snapshot.staticBoundsComplete)
                 staticComplete = 1u;
-            GpuDispatchGroups(
+            return GpuDispatchGroups(
                 ctx,
                 OpticalBoundsFinalizePipeline,
                 1u,
                 1u,
                 1u,
-                sourceScene,
-                runtimeInputs,
-                outputScene,
+                snapshot.sourceDescriptor,
+                snapshot.inputDescriptor,
+                snapshot.outputDescriptor,
                 snapshot.instanceCount,
                 cast<u32>(snapshot.inputs.size()),
                 staticComplete
             );
-            return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
         }
     );
     if(!computeTaskResult.has_value())

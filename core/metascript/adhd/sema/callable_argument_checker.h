@@ -24,7 +24,8 @@ public:
         ClassDecl* ownerClass, Span<ScopedVarInfo> scope, const MethodDecl* targetCallable, const ClassDecl* targetOwnerCls,
         const TypeRef* recvTypeRef, const BuiltinReceiverSignatureInfo* builtinReceiverSignature, b8 builtinReceiverIsConst, b8 calleeSignatureKnown, Span<const TypeArg> callTemplateArgs,
         const TypeRef* invokedFuncType, const ScopedVarInfo* localCallable,
-        MStringView calledMemberName, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors
+        MStringView calledMemberName, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors,
+        const BuiltinReceiverMethodInfo* builtinReceiverMethod = nullptr
     );
 
 private:

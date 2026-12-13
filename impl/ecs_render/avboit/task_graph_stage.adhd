@@ -11,67 +11,67 @@
 
 
 class RendererAvboitTaskGraphStageState{
-    public AvboitGraphTaskId m_clearFirstTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_clearTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_transparentCsgIntervalClearFirstTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_transparentCsgIntervalClearTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_preTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_csgReceiverSpanTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_csgIntervalCombineTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_occupancyStreamTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_occupancyComputeEmulationTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_occupancyReusedGeometryProducer = AvboitGraphTaskId();
-    public Array<AvboitGraphTaskId, s_SharedComputeEmulationMaximumPhaseCount> m_occupancySharedComputeEmulationTasks;
+    public GpuTaskId m_clearFirstTask = GpuTaskId();
+    public GpuTaskId m_clearTask = GpuTaskId();
+    public GpuTaskId m_transparentCsgIntervalClearFirstTask = GpuTaskId();
+    public GpuTaskId m_transparentCsgIntervalClearTask = GpuTaskId();
+    public GpuTaskId m_preTask = GpuTaskId();
+    public GpuTaskId m_csgReceiverSpanTask = GpuTaskId();
+    public GpuTaskId m_csgIntervalCombineTask = GpuTaskId();
+    public GpuTaskId m_occupancyStreamTask = GpuTaskId();
+    public GpuTaskId m_occupancyComputeEmulationTask = GpuTaskId();
+    public GpuTaskId m_occupancyReusedGeometryProducer = GpuTaskId();
+    public Array<GpuTaskId, s_SharedComputeEmulationMaximumPhaseCount> m_occupancySharedComputeEmulationTasks;
     public usize m_occupancySharedComputeEmulationTaskCount = 0u;
-    public AvboitGraphTaskId m_occupancyTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_depthWarpTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_extinctionStreamTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_extinctionComputeEmulationTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_extinctionReusedGeometryProducer = AvboitGraphTaskId();
-    public Array<AvboitGraphTaskId, s_SharedComputeEmulationMaximumPhaseCount> m_extinctionSharedComputeEmulationTasks;
+    public GpuTaskId m_occupancyTask = GpuTaskId();
+    public GpuTaskId m_depthWarpTask = GpuTaskId();
+    public GpuTaskId m_extinctionStreamTask = GpuTaskId();
+    public GpuTaskId m_extinctionComputeEmulationTask = GpuTaskId();
+    public GpuTaskId m_extinctionReusedGeometryProducer = GpuTaskId();
+    public Array<GpuTaskId, s_SharedComputeEmulationMaximumPhaseCount> m_extinctionSharedComputeEmulationTasks;
     public usize m_extinctionSharedComputeEmulationTaskCount = 0u;
-    public AvboitGraphTaskId m_extinctionTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_integrationTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_accumulationStreamTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_accumulationComputeEmulationTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_accumulationReusedGeometryProducer = AvboitGraphTaskId();
-    public Array<AvboitGraphTaskId, s_SharedComputeEmulationMaximumPhaseCount> m_accumulationSharedComputeEmulationTasks;
+    public GpuTaskId m_extinctionTask = GpuTaskId();
+    public GpuTaskId m_integrationTask = GpuTaskId();
+    public GpuTaskId m_accumulationStreamTask = GpuTaskId();
+    public GpuTaskId m_accumulationComputeEmulationTask = GpuTaskId();
+    public GpuTaskId m_accumulationReusedGeometryProducer = GpuTaskId();
+    public Array<GpuTaskId, s_SharedComputeEmulationMaximumPhaseCount> m_accumulationSharedComputeEmulationTasks;
     public usize m_accumulationSharedComputeEmulationTaskCount = 0u;
-    public AvboitGraphTaskId m_accumulationTask = AvboitGraphTaskId();
-    public AvboitGraphTaskId m_accumulationFinalizeTask = AvboitGraphTaskId();
+    public GpuTaskId m_accumulationTask = GpuTaskId();
+    public GpuTaskId m_accumulationFinalizeTask = GpuTaskId();
 
     public void reset(){
-        this.m_clearFirstTask = AvboitGraphTaskId();
-        this.m_clearTask = AvboitGraphTaskId();
-        this.m_transparentCsgIntervalClearFirstTask = AvboitGraphTaskId();
-        this.m_transparentCsgIntervalClearTask = AvboitGraphTaskId();
-        this.m_preTask = AvboitGraphTaskId();
-        this.m_csgReceiverSpanTask = AvboitGraphTaskId();
-        this.m_csgIntervalCombineTask = AvboitGraphTaskId();
-        this.m_occupancyStreamTask = AvboitGraphTaskId();
-        this.m_occupancyComputeEmulationTask = AvboitGraphTaskId();
-        this.m_occupancyReusedGeometryProducer = AvboitGraphTaskId();
+        this.m_clearFirstTask = GpuTaskId();
+        this.m_clearTask = GpuTaskId();
+        this.m_transparentCsgIntervalClearFirstTask = GpuTaskId();
+        this.m_transparentCsgIntervalClearTask = GpuTaskId();
+        this.m_preTask = GpuTaskId();
+        this.m_csgReceiverSpanTask = GpuTaskId();
+        this.m_csgIntervalCombineTask = GpuTaskId();
+        this.m_occupancyStreamTask = GpuTaskId();
+        this.m_occupancyComputeEmulationTask = GpuTaskId();
+        this.m_occupancyReusedGeometryProducer = GpuTaskId();
         for(usize i = 0u; i < s_SharedComputeEmulationMaximumPhaseCount; ++i)
-            this.m_occupancySharedComputeEmulationTasks[i] = AvboitGraphTaskId();
+            this.m_occupancySharedComputeEmulationTasks[i] = GpuTaskId();
         this.m_occupancySharedComputeEmulationTaskCount = 0u;
-        this.m_occupancyTask = AvboitGraphTaskId();
-        this.m_depthWarpTask = AvboitGraphTaskId();
-        this.m_extinctionStreamTask = AvboitGraphTaskId();
-        this.m_extinctionComputeEmulationTask = AvboitGraphTaskId();
-        this.m_extinctionReusedGeometryProducer = AvboitGraphTaskId();
+        this.m_occupancyTask = GpuTaskId();
+        this.m_depthWarpTask = GpuTaskId();
+        this.m_extinctionStreamTask = GpuTaskId();
+        this.m_extinctionComputeEmulationTask = GpuTaskId();
+        this.m_extinctionReusedGeometryProducer = GpuTaskId();
         for(usize i = 0u; i < s_SharedComputeEmulationMaximumPhaseCount; ++i)
-            this.m_extinctionSharedComputeEmulationTasks[i] = AvboitGraphTaskId();
+            this.m_extinctionSharedComputeEmulationTasks[i] = GpuTaskId();
         this.m_extinctionSharedComputeEmulationTaskCount = 0u;
-        this.m_extinctionTask = AvboitGraphTaskId();
-        this.m_integrationTask = AvboitGraphTaskId();
-        this.m_accumulationStreamTask = AvboitGraphTaskId();
-        this.m_accumulationComputeEmulationTask = AvboitGraphTaskId();
-        this.m_accumulationReusedGeometryProducer = AvboitGraphTaskId();
+        this.m_extinctionTask = GpuTaskId();
+        this.m_integrationTask = GpuTaskId();
+        this.m_accumulationStreamTask = GpuTaskId();
+        this.m_accumulationComputeEmulationTask = GpuTaskId();
+        this.m_accumulationReusedGeometryProducer = GpuTaskId();
         for(usize i = 0u; i < s_SharedComputeEmulationMaximumPhaseCount; ++i)
-            this.m_accumulationSharedComputeEmulationTasks[i] = AvboitGraphTaskId();
+            this.m_accumulationSharedComputeEmulationTasks[i] = GpuTaskId();
         this.m_accumulationSharedComputeEmulationTaskCount = 0u;
-        this.m_accumulationTask = AvboitGraphTaskId();
-        this.m_accumulationFinalizeTask = AvboitGraphTaskId();
+        this.m_accumulationTask = GpuTaskId();
+        this.m_accumulationFinalizeTask = GpuTaskId();
     }
 
     public RendererTaskGraphTransparencyStage transparencyStage()const{
@@ -110,7 +110,7 @@ class RendererAvboitTaskGraphValidation{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-AvboitGraphTaskId SelectAvboitTransparencyCompletionTask(in AvboitGraphTaskId accumulationFinalizeTask, in AvboitGraphTaskId occupancyTask){
+GpuTaskId SelectAvboitTransparencyCompletionTask(in GpuTaskId accumulationFinalizeTask, in GpuTaskId occupancyTask){
     if(accumulationFinalizeTask.valid())
         return accumulationFinalizeTask;
     return occupancyTask;

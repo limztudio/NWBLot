@@ -23,11 +23,8 @@ endif()
 unset(_nwb_fbx_to_nwb_exe)
 unset(_nwb_fbx_to_nwb_integration_timeout_seconds)
 
-nwb_declare_static_library(nwb_fbx_skin_test_names)
-nwb_target_adhd_sources(nwb_fbx_skin_test_names NAMESPACE "NWB::Tests::FbxSkinCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/skin_name_cases.adhd")
-
 nwb_declare_gtest_executable(nwb_fbx_skin_tests)
 nwb_target_adhd_sources(nwb_fbx_skin_tests NAMESPACE "NWB::Tests::FbxSkinCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/skin_tests.adhd")
-target_link_libraries(nwb_fbx_skin_tests PRIVATE nwb_fbx_to_nwb_lib nwb_fbx_skin_test_names)
+target_link_libraries(nwb_fbx_skin_tests PRIVATE nwb_fbx_to_nwb_lib)
 
 target_include_directories(nwb_fbx_skin_tests BEFORE PRIVATE "$<TARGET_PROPERTY:nwb_fbx_to_nwb_lib,INTERFACE_INCLUDE_DIRECTORIES>")

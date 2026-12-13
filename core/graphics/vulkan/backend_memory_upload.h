@@ -90,6 +90,7 @@ private:
     Futex m_memoryBindingMutex;
     Atomic<b8> m_retainedStateKnown = false;
     Atomic<b8> m_nativeIdentityRegistered{ false };
+    Atomic<b8> m_deviceAddressRegistered{ false };
     Atomic<b8> m_gpuReady{ false };
 
     const b8 m_creationInitialStateKnown;

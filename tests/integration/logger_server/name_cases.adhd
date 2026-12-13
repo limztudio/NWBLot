@@ -3,7 +3,6 @@
 
 
 const Name s_LoggerCrashFixtureNameTestsMinidumpBoundaryScratch = "tests/minidump_boundary/scratch";
-const Name s_LoggerCrashTestNameTestsIntegrationLoggerServerProducerContractsScratch = "tests/integration/logger_server/producer_contracts/scratch";
 const Name s_LoggerCrashTestNameTestsIntegrationLoggerServerArchiveScratch = "tests/integration/logger_server/archive_scratch";
 const Name s_LoggerCrashTestNameTestsIntegrationLoggerServerAssertChildInstall = "tests/integration/logger_server/assert_child_install";
 const Name s_LoggerCrashTestNameTestsIntegrationLoggerServerRecoverableErrorInstall = "tests/integration/logger_server/recoverable_error_install";

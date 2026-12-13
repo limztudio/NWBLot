@@ -17,9 +17,6 @@ extern class AllocationIdentity{
     b8 owns<T>(in Vector<T> storage)const;
 }
 
-[cpp_header("<global/containers.h>"), cpp_name("::AllocationIdentityOf")]
-extern AllocationIdentity AllocationIdentityOf<T>(in Vector<T> storage);
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

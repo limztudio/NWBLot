@@ -26,7 +26,7 @@ Expected<void, CpuTaskAdmissionError::Enum> CpuTaskScheduler::parallelRange(cons
     const Execution* const activeExec = s_Execution;
     const b8 inScheduler = activeExec && &activeExec->scheduler == this;
     const b8 mainThread = isMainThread();
-    const b8 runFirstInline = (mainThread || inScheduler) && (options.target != CpuTaskTarget::MainThread || mainThread);
+    const b8 runFirstInline = (mainThread || inScheduler || m_workerCount == 0u) && (options.target != CpuTaskTarget::MainThread || mainThread);
     const usize workerIndex = inScheduler ? activeExec->workerIndex : 0u;
     const CpuAffinity::Enum affinity = inScheduler ? activeExec->affinity : CpuAffinity::Any;
 

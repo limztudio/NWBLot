@@ -88,6 +88,7 @@ template<typename SubTypeFn, typename SubConstIdentFn>
         shadowedLocals.pop_back();
     dst->op = src.op;
     dst->isPostfix = src.isPostfix;
+    dst->hasLeadingScope = src.hasLeadingScope;
     dst->isMutArg = src.isMutArg;
     dst->useAdhdSwap = src.useAdhdSwap;
     dst->isRetainedArg = src.isRetainedArg;
@@ -132,6 +133,15 @@ template<typename SubTypeFn, typename SubConstIdentFn>
         dst->gpuCpuThresholdExpr = CloneExprImpl(arena, *src.gpuCpuThresholdExpr, subType, subConstIdent, shadowedLocals);
     if(src.gpuShaderVariantExpr)
         dst->gpuShaderVariantExpr = CloneExprImpl(arena, *src.gpuShaderVariantExpr, subType, subConstIdent, shadowedLocals);
+    if(src.gpuForIndirectBuf)
+        dst->gpuForIndirectBuf = CloneExprImpl(arena, *src.gpuForIndirectBuf, subType, subConstIdent, shadowedLocals);
+    if(src.gpuForIndirectOffset)
+        dst->gpuForIndirectOffset = CloneExprImpl(arena, *src.gpuForIndirectOffset, subType, subConstIdent, shadowedLocals);
+    if(src.gpuForRangeExpr)
+        dst->gpuForRangeExpr = CloneExprImpl(arena, *src.gpuForRangeExpr, subType, subConstIdent, shadowedLocals);
+    dst->gpuForRangeElemName = src.gpuForRangeElemName;
+    dst->gpuForRangeElemType = src.gpuForRangeElemType ? subType(src.gpuForRangeElemType) : nullptr;
+    dst->gpuForRangeElemMode = src.gpuForRangeElemMode;
 
     dst->gpuForDim = src.gpuForDim;
     for(usize axis = 0u; axis < 3u; ++axis){
@@ -147,10 +157,20 @@ template<typename SubTypeFn, typename SubConstIdentFn>
             dst->gpuForStarts[axis] = CloneExprImpl(arena, *src.gpuForStarts[axis], subType, subConstIdent, shadowedLocals);
         if(src.gpuForSteps[axis])
             dst->gpuForSteps[axis] = CloneExprImpl(arena, *src.gpuForSteps[axis], subType, subConstIdent, shadowedLocals);
+        dst->gpuForAxisTypes[axis] = src.gpuForAxisTypes[axis] ? subType(src.gpuForAxisTypes[axis]) : nullptr;
         dst->gpuForNeedsStartParam[axis] = src.gpuForNeedsStartParam[axis];
         dst->gpuForNeedsStepParam[axis] = src.gpuForNeedsStepParam[axis];
         dst->gpuForInclusiveBound[axis] = src.gpuForInclusiveBound[axis];
     }
+    dst->gpuForArgAdaptKind.reserve(src.gpuForArgAdaptKind.size());
+    for(const u8 k : src.gpuForArgAdaptKind)
+        dst->gpuForArgAdaptKind.push_back(k);
+    dst->gpuForArgWriteOnly.reserve(src.gpuForArgWriteOnly.size());
+    for(const u8 w : src.gpuForArgWriteOnly)
+        dst->gpuForArgWriteOnly.push_back(w);
+    dst->gpuForArgVecLanes.reserve(src.gpuForArgVecLanes.size());
+    for(const u8 l : src.gpuForArgVecLanes)
+        dst->gpuForArgVecLanes.push_back(l);
 
     const usize savedBlockShadow = shadowedLocals.size();
     dst->statements.reserve(src.statements.size());
@@ -205,7 +225,13 @@ template<typename SubTypeFn, typename SubConstIdentFn>
             copySd.values.push_back(val);
     }
     dst->gpuNumThreads = src.gpuNumThreads;
+    for(usize axis = 0u; axis < 3u; ++axis){
+        if(src.gpuNumThreadExprs[axis])
+            dst->gpuNumThreadExprs[axis] = CloneExprImpl(arena, *src.gpuNumThreadExprs[axis], subType, subConstIdent, shadowedLocals);
+    }
     dst->gpuWaveSizeText = src.gpuWaveSizeText;
+    if(src.gpuWaveSizeExpr)
+        dst->gpuWaveSizeExpr = CloneExprImpl(arena, *src.gpuWaveSizeExpr, subType, subConstIdent, shadowedLocals);
     dst->gpuWaveSize = src.gpuWaveSize;
     dst->parallelCore = src.parallelCore;
     dst->parallelPriority = src.parallelPriority;
@@ -213,8 +239,8 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->loopHint = src.loopHint;
     dst->loopUnrollCount = src.loopUnrollCount;
     dst->branchHint = src.branchHint;
-    dst->vkConstantId = src.vkConstantId;
-    dst->hasVkConstantId = src.hasVkConstantId;
+    dst->specConstId = src.specConstId;
+    dst->isSpecConst = src.isSpecConst;
     dst->isConst = src.isConst;
     dst->isGroupShared = src.isGroupShared;
     dst->isCtorInit = src.isCtorInit;
@@ -227,6 +253,14 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->hasGpuCpuThreshold = src.hasGpuCpuThreshold;
     dst->gpuCpuThresholdParallel = src.gpuCpuThresholdParallel;
     dst->hasShaderOpt = src.hasShaderOpt;
+    dst->gpuForUsesGraphPass = src.gpuForUsesGraphPass;
+    dst->gpuForHasCpuConsumer = src.gpuForHasCpuConsumer;
+    dst->gpuForUsesCpuTaskScope = src.gpuForUsesCpuTaskScope;
+    dst->gpuForUsesGraphScope = src.gpuForUsesGraphScope;
+    dst->gpuForIsRange = src.gpuForIsRange;
+    dst->gpuForIsIndirect = src.gpuForIsIndirect;
+    dst->gpuForRangeArgMerged = src.gpuForRangeArgMerged;
+    dst->noParamSpill = src.noParamSpill;
     dst->isSynthesizedAxisDecl = src.isSynthesizedAxisDecl;
 
     if(src.kind == StmtKind::VarDecl && !src.name.empty())
@@ -257,6 +291,17 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     const auto subType = [&arena](const TypeRef* const t) -> TypeRef*{ return CloneTypeRef(arena, t); };
     const auto subConst = [](MStringView, Span<const MStringView>) -> Expr*{ return nullptr; };
     return __hidden_adhd_ast_clone::CloneStmtImpl(arena, src, subType, subConst, shadowed);
+}
+
+template<typename SubTypeFn, typename SubConstIdentFn>
+[[nodiscard]] inline Expr* CloneExprAstWithSubstitution(
+    MetaArena& arena,
+    const Expr& src,
+    SubTypeFn&& subType,
+    SubConstIdentFn&& subConstIdent,
+    MVector<MStringView>& shadowedLocals
+){
+    return __hidden_adhd_ast_clone::CloneExprImpl(arena, src, subType, subConstIdent, shadowedLocals);
 }
 
 template<typename SubTypeFn, typename SubConstIdentFn>

@@ -9,17 +9,17 @@
 
 
 class SurfelGiLifecycleResult{
-    public SurfelGiGpuTaskId preparationTask = SurfelGiGpuTaskId();
-    public SurfelGiGpuTaskId initializationLifecycleTask = SurfelGiGpuTaskId();
-    public SurfelGiGpuTaskId snapshotCopyTask = SurfelGiGpuTaskId();
-    public SurfelGiGpuTaskId dependency = SurfelGiGpuTaskId();
+    public GpuTaskId preparationTask = GpuTaskId();
+    public GpuTaskId initializationLifecycleTask = GpuTaskId();
+    public GpuTaskId snapshotCopyTask = GpuTaskId();
+    public GpuTaskId dependency = GpuTaskId();
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SurfelReadbackSubmissionMatches(in SurfelGiQueueSubmissionToken accepted, in SurfelGiQueueSubmissionToken candidate){
+b8 SurfelReadbackSubmissionMatches(in QueueSubmissionToken accepted, in QueueSubmissionToken candidate){
     return accepted.valid() && candidate.valid() && accepted.queue == candidate.queue && accepted.value == candidate.value && accepted.matchesPhysicalQueue(candidate.physicalQueueIndex, candidate.deviceGeneration);
 }
 

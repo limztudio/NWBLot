@@ -122,7 +122,7 @@ Expected<MeshletPipelineHandle> Device::createMeshletPipeline(const MeshletPipel
     auto rasterizer = VulkanDetail::GraphicsPipelineStateBuilder::BuildPipelineRasterizationState(desc.renderState.rasterState, VulkanDetail::ConvertFillMode(desc.renderState.rasterState.fillMode), desc.renderState.rasterState.depthClipEnable ? VK_FALSE : VK_TRUE);
 
     const Array<VkDynamicState, 4> dynamicStates = {{ VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_BLEND_CONSTANTS, VK_DYNAMIC_STATE_STENCIL_REFERENCE }};
-    const auto fixedState = VulkanDetail::GraphicsPipelineStateBuilder::BuildGraphicsPipelineFixedState(fbinfo, desc.renderState, VulkanDetail::PipelineStencilFaceMode::IncludeStencilFaces, dynamicStates, s_OperationName, scratchArena);
+    const auto fixedState = VulkanDetail::GraphicsPipelineStateBuilder::BuildGraphicsPipelineFixedState(fbinfo, desc.renderState, dynamicStates, s_OperationName, scratchArena);
     if(!fixedState)
         return MakeUnexpected(Failure{});
 
@@ -197,15 +197,7 @@ void CommandList::setMeshletState(const MeshletState& state){
         if(pipelineChanged){
             invalidateGraphicsDrawValidationCache();
             m_currentMeshletState.pipeline = state.pipeline;
-            if(state.pipeline){
-                auto& pipeline = *MakeNotNull(state.pipeline);
-                updateActivePushConstantPipeline(s_PipelineKindMeshlet, pipeline.pipelineLayout, pipeline.pushConstantByteSize, GpuQueueCapability::Graphics);
-                m_context.deviceDispatch.vkCmdBindPipeline(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.m_pipeline);
-                retainResource(&pipeline);
-                setRasterDynamicState(pipeline.m_desc.renderState, state.blendConstantColor, state.dynamicStencilRefValue);
-            }
-            else
-                updateActivePushConstantPipeline(s_PipelineKindNone, VK_NULL_HANDLE, 0u, GpuQueueCapability::None);
+            applyRasterPipelineAndDynamicState(state.pipeline, true, state.blendConstantColor, false, state.dynamicStencilRefValue, false, false);
 
             if(updateViewport || updateScissor)
                 setViewportState(state.viewport, updateViewport, updateScissor);
@@ -231,7 +223,9 @@ void CommandList::setMeshletState(const MeshletState& state){
 
     if(state.indirectParams){
         auto& indirect = *MakeNotNull(state.indirectParams);
-        setBufferStateValidated(indirect, ResourceStates::IndirectArgument, false, BufferRange(0u, indirect.m_creationDesc.byteSize));
+        ensureReadOnlyBufferState(indirect, ResourceStates::IndirectArgument, BufferRange(0u, indirect.m_creationDesc.byteSize));
+        if(m_commandRecordingFailed)
+            return;
     }
     if(!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty()){
         commitBarriers();
@@ -266,23 +260,15 @@ void CommandList::setMeshletState(const MeshletState& state){
     m_dirtyPipelineStateMask |= s_DirtyMeshletState;
     m_hasBoundMeshletState = true;
 
-    if(state.pipeline){
-        auto& pipeline = *MakeNotNull(state.pipeline);
-        updateActivePushConstantPipeline(s_PipelineKindMeshlet, pipeline.pipelineLayout, pipeline.pushConstantByteSize, GpuQueueCapability::Graphics);
-        if(pipelineChanged){
-            m_context.deviceDispatch.vkCmdBindPipeline(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.m_pipeline);
-            retainResource(&pipeline);
-            setRasterDynamicState(pipeline.m_desc.renderState, state.blendConstantColor, state.dynamicStencilRefValue);
-        }
-        else{
-            if(blendConstantsChanged)
-                setGraphicsBlendConstantsIfChanged(state.blendConstantColor);
-            if(pipeline.m_desc.renderState.depthStencilState.dynamicStencilRef && dynamicStencilRefChanged)
-                setGraphicsStencilReferenceIfChanged(state.dynamicStencilRefValue);
-        }
-    }
-    else
-        updateActivePushConstantPipeline(s_PipelineKindNone, VK_NULL_HANDLE, 0u, GpuQueueCapability::None);
+    applyRasterPipelineAndDynamicState(
+        state.pipeline,
+        pipelineChanged,
+        state.blendConstantColor,
+        blendConstantsChanged,
+        state.dynamicStencilRefValue,
+        dynamicStencilRefChanged,
+        true
+    );
 
     if(updateViewport || updateScissor)
         setViewportState(state.viewport, updateViewport, updateScissor);

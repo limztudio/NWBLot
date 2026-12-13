@@ -304,11 +304,5 @@ template<typename PathT>
 }
 
 
-template<typename ArenaT>
-[[nodiscard]] inline usize NativePathSize(const Path<ArenaT>& path)noexcept{ return path.native().size(); }
-
-inline constexpr b8 s_NativePathUsesChar = IsSame_V<Path<ArenaBase>::value_type, char>;
-
-
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

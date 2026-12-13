@@ -11,10 +11,10 @@
 
 class PreparedMeshBlasBuild{
     public Name meshName = Name();
-    public RayTraceBufferHandle positionBuffer = RayTraceBufferHandle();
-    public RayTraceBufferHandle triangleIndexBuffer = RayTraceBufferHandle();
-    public RayTraceAccelStructHandle blas = RayTraceAccelStructHandle();
-    public RayTraceBufferHandle blasBackingBuffer = RayTraceBufferHandle();
+    public BufferHandle positionBuffer = BufferHandle();
+    public BufferHandle triangleIndexBuffer = BufferHandle();
+    public RayTracingAccelStructHandle blas = RayTracingAccelStructHandle();
+    public BufferHandle blasBackingBuffer = BufferHandle();
     public u64 runtimeMeshVersion = 0u;
     public u64 geometryContentRevision = 0u;
     public u64 acceptedGeometryContentRevision = 0u;
@@ -33,17 +33,17 @@ class PreparedMeshBlasBuild{
 
 class PreparedMeshSwBvhBuild{
     public Name meshName = Name();
-    public RayTraceBufferHandle positionBuffer = RayTraceBufferHandle();
-    public RayTraceBufferHandle triangleIndexBuffer = RayTraceBufferHandle();
-    public RayTraceBufferHandle nodeBuffer = RayTraceBufferHandle();
-    public RayTraceBufferHandle parentBuffer = RayTraceBufferHandle();
-    public RayTraceBufferHandle sortKeysBuffer = RayTraceBufferHandle();
-    public RayTraceBufferHandle sortPayloadBuffer = RayTraceBufferHandle();
-    public RayTraceBufferHandle visitCounterBuffer = RayTraceBufferHandle();
-    public RayTraceDescriptorHandle positionHeapHandle = RayTraceDescriptorHandle();
-    public RayTraceDescriptorHandle triangleIndexHeapHandle = RayTraceDescriptorHandle();
-    public RayTraceDescriptorHandle nodeHeapHandle = RayTraceDescriptorHandle();
-    public RayTraceDescriptorHandle parentHeapHandle = RayTraceDescriptorHandle();
+    public BufferHandle positionBuffer = BufferHandle();
+    public BufferHandle triangleIndexBuffer = BufferHandle();
+    public BufferHandle nodeBuffer = BufferHandle();
+    public BufferHandle parentBuffer = BufferHandle();
+    public BufferHandle sortKeysBuffer = BufferHandle();
+    public BufferHandle sortPayloadBuffer = BufferHandle();
+    public BufferHandle visitCounterBuffer = BufferHandle();
+    public GpuDescriptorHandle positionHeapHandle = GpuDescriptorHandle();
+    public GpuDescriptorHandle triangleIndexHeapHandle = GpuDescriptorHandle();
+    public GpuDescriptorHandle nodeHeapHandle = GpuDescriptorHandle();
+    public GpuDescriptorHandle parentHeapHandle = GpuDescriptorHandle();
     public GpuTypedDescriptor<GpuBuffer<u32>> sortKeysHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> sortPayloadHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> visitCounterHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
@@ -70,14 +70,14 @@ class PreparedMeshSwBvhBuild{
 
 class PreparedSceneSwBvhMesh{
     public Name meshName = Name();
-    public RayTraceBufferHandle nodeBuffer = RayTraceBufferHandle();
-    public RayTraceBufferHandle positionBuffer = RayTraceBufferHandle();
-    public RayTraceBufferHandle triangleIndexBuffer = RayTraceBufferHandle();
-    public RayTraceBufferHandle attributeBuffer = RayTraceBufferHandle();
-    public RayTraceDescriptorHandle nodeHeapHandle = RayTraceDescriptorHandle();
-    public RayTraceDescriptorHandle positionHeapHandle = RayTraceDescriptorHandle();
-    public RayTraceDescriptorHandle triangleIndexHeapHandle = RayTraceDescriptorHandle();
-    public RayTraceDescriptorHandle attributeHeapHandle = RayTraceDescriptorHandle();
+    public BufferHandle nodeBuffer = BufferHandle();
+    public BufferHandle positionBuffer = BufferHandle();
+    public BufferHandle triangleIndexBuffer = BufferHandle();
+    public BufferHandle attributeBuffer = BufferHandle();
+    public GpuDescriptorHandle nodeHeapHandle = GpuDescriptorHandle();
+    public GpuDescriptorHandle positionHeapHandle = GpuDescriptorHandle();
+    public GpuDescriptorHandle triangleIndexHeapHandle = GpuDescriptorHandle();
+    public GpuDescriptorHandle attributeHeapHandle = GpuDescriptorHandle();
     public u64 runtimeMeshVersion = 0u;
     public u64 geometryContentRevision = 0u;
     public usize nodeByteSize = 0u;

@@ -207,7 +207,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             else if(expr.rhs->kind == ExprKind::Identifier){
                 const ScopedVarInfo* rhsLocal = m_checker.FindScopedVar(scope, expr.rhs->text);
                 const Expr* const rhsLambda = rhsLocal ? rhsLocal->lambdaExpr : nullptr;
-                const MethodDecl* const rhsFunction = rhsLocal ? rhsLocal->callableFunction : nullptr;
+                MethodDecl* const rhsFunction = rhsLocal ? rhsLocal->callableFunction : nullptr;
                 mutableLocal->lambdaExpr = rhsLambda;
                 mutableLocal->callableFunction = rhsFunction;
                 if(!rhsLocal && tracksCallable && !m_checker.m_symbols.findGlobalConstant(expr.rhs->text)){

@@ -95,39 +95,15 @@ void CollectSpirvCapabilitiesForMask(u32 capabilityMask, Vector<AStringView, ::A
     AString<::ArenaBase>& outEntryPoint
 );
 
-[[nodiscard]] b8 ExtractAdhdShaderMetadataWithDefinesViews(
+[[nodiscard]] b8 ExtractAdhdShaderMetadataViews(
     TStringView sourcePathText,
     TStringView repoRootText,
     AStringView virtualSourcePath,
-    Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
     Span<const AStringView> reservedDefines,
     AStringView meshComputeEmulationDefine,
     Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
     AString<::ArenaBase>& outErrorMessage
 );
-
-template<typename SourcePathArenaT, typename RepoPathArenaT>
-[[nodiscard]] inline b8 ExtractAdhdShaderMetadataWithDefines(
-    const ::Path<SourcePathArenaT>& sourcePath,
-    const ::Path<RepoPathArenaT>& repoRoot,
-    const AStringView virtualSourcePath,
-    const Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
-    const Span<const AStringView> reservedDefines,
-    const AStringView meshComputeEmulationDefine,
-    Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
-    AString<::ArenaBase>& outErrorMessage
-){
-    return ExtractAdhdShaderMetadataWithDefinesViews(
-        sourcePath.native(),
-        repoRoot.native(),
-        virtualSourcePath,
-        defines,
-        reservedDefines,
-        meshComputeEmulationDefine,
-        outEntries,
-        outErrorMessage
-    );
-}
 
 template<typename SourcePathArenaT, typename RepoPathArenaT>
 [[nodiscard]] inline b8 ExtractAdhdShaderMetadata(
@@ -139,11 +115,10 @@ template<typename SourcePathArenaT, typename RepoPathArenaT>
     Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
     AString<::ArenaBase>& outErrorMessage
 ){
-    return ExtractAdhdShaderMetadataWithDefinesViews(
+    return ExtractAdhdShaderMetadataViews(
         sourcePath.native(),
         repoRoot.native(),
         virtualSourcePath,
-        Span<const ShaderBinaryPayload::ShaderMacroDefinition>{},
         reservedDefines,
         meshComputeEmulationDefine,
         outEntries,
@@ -153,15 +128,18 @@ template<typename SourcePathArenaT, typename RepoPathArenaT>
 
 [[nodiscard]] b8 CompileAdhdShaderToSlang(
     const ::Path<::ArenaBase>& sourcePath,
+    const ::Path<::ArenaBase>& repoRoot,
     AStringView entryPoint,
     Span<const ::Path<::ArenaBase>> includeDirectories,
     Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
+    Span<const AStringView> reservedDefines,
     Span<const ShaderBinaryPayload::ShaderInterfaceDispatchTable> dispatchTables,
     Span<const ShaderBinaryPayload::ShaderProgrammaticInstantiation> programmaticInstantiations,
     b8 emitOnlyProgrammaticGpuEntrypoints,
     AString<::ArenaBase>& outSlangSource,
     u32& outCapabilityMask,
     b8& outHasExternalIncludes,
+    Vector<::Path<::ArenaBase>, ::ArenaBase>& outGpuDependencies,
     AString<::ArenaBase>& outErrorMessage
 );
 

@@ -49,6 +49,7 @@ public:
     using IncludedSet = MStringMap<b8>;
     using IncludedList = MVector<MString>;
     using IncludedRangeList = MVector<IncludedByteRange>;
+    using IncludeParentMap = MStringMap<MVector<MString>>;
 
 
 public:
@@ -68,11 +69,13 @@ public:
     [[nodiscard]] Span<const MString> includedFiles()const noexcept{ return {m_includedFiles.data(), m_includedFiles.size()}; }
     [[nodiscard]] Span<const MString> includedFileResolvedKeys()const noexcept{ return {m_includedFileResolvedKeys.data(), m_includedFileResolvedKeys.size()}; }
     [[nodiscard]] Span<const MString> resolvedIncludedFiles()const noexcept{ return {m_resolvedIncludedFiles.data(), m_resolvedIncludedFiles.size()}; }
+    [[nodiscard]] Span<const MString> includeParents(MStringView resolvedKey)const noexcept;
     [[nodiscard]] b8 process(Preprocessor& owner, MStringView rest, u32 line, u32 depth, MStringView currentFileKey, MString& outProcessed);
     [[nodiscard]] b8 processExternalModule(Preprocessor& owner, MStringView modulePath, MString& outProcessed, MString& outResolvedKey, b8& outFreshlyLoaded);
 
 
 private:
+    void recordIncludeParent(MStringView childKey, MStringView parentKey);
     [[nodiscard]] const IncludedByteRange* findIncludedByteRangeAtOffset(usize offset)const noexcept;
 
 private:
@@ -83,6 +86,7 @@ private:
     IncludedList m_includedFiles;
     IncludedList m_includedFileResolvedKeys;
     IncludedList m_resolvedIncludedFiles;
+    IncludeParentMap m_includeParents;
     IncludedRangeList m_includedByteRanges;
     IncludedRangeList m_topLevelByteRanges;
     b8 m_allowNwbInclude = true;

@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SpatialQueryKernel<const PhysicsSpatialQueryProfile Profile>(
     in u32 shapeCount,
     in u32 queryBaseOffset,

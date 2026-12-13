@@ -54,7 +54,7 @@ class RendererFramePipeline : NoCopy{
     private mut World m_world;
     private mut GraphicsRuntime m_graphics;
     private mut AssetManager m_assetManager;
-    private RendererShaderPathResolveCallback m_shaderPathResolver;
+    private ShaderArchivePathResolver m_shaderPathResolver;
     private CsgShapeRegistry m_csgShapeRegistry;
     private u64 m_frameGraphSourceFrameIndex = u64.max;
     private String m_frameGraphRendererLabel;
@@ -144,7 +144,7 @@ class RendererFramePipeline : NoCopy{
     private u64 m_shaderPrimaryInvalidationListenerId;
     private b8 m_attachedRuntimeMeshGraphHost;
 
-    public RendererFramePipeline(mut World world, mut GraphicsRuntime graphics, mut AssetManager assetManager, in RendererShaderPathResolveCallback shaderPathResolver){
+    public RendererFramePipeline(mut World world, mut GraphicsRuntime graphics, mut AssetManager assetManager, in ShaderArchivePathResolver shaderPathResolver){
         this.m_world = world;
         this.m_graphics = graphics;
         this.m_assetManager = assetManager;

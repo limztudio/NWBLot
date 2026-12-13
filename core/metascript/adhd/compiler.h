@@ -33,11 +33,13 @@ public:
 struct CompiledSlangMetadata{
     b8 hasExternalIncludes = false;
     MVector<CompiledShaderEntrypointInfo> entrypoints;
+    MVector<MString> gpuDependencies;
 
 
 public:
     explicit CompiledSlangMetadata(MetaArena& arena)noexcept
         : entrypoints(arena)
+        , gpuDependencies(arena)
     {}
 };
 
@@ -122,6 +124,7 @@ struct CompileOptions{
     MString* outEmittedSlangExterns = nullptr;
     b8 enableAutoProjectCppIncludes = true;
     b8 emitCpp = true;
+    b8 emitSlang = true;
     b8 emitOnlyProgrammaticGpuEntrypoints = false;
 };
 

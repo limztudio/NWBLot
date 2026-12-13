@@ -25,7 +25,7 @@ struct ScopedVarInfo{
     MStringView referenceOwnerName;
     const TypeRef* type = nullptr;
     const Expr* lambdaExpr = nullptr;
-    const MethodDecl* callableFunction = nullptr;
+    MethodDecl* callableFunction = nullptr;
     const Stmt* declStmt = nullptr;
     ParamPassingMode::Enum mode = ParamPassingMode::None;
     u32 declaredParallelDepth = 0u;
@@ -77,11 +77,23 @@ public:
         , m_recordedTypeHeaders(arena)
         , m_synthesizedGpuKernels(arena)
         , m_activeComputeGroupSharedNames(arena)
+        , m_visibleGpuTasks(arena)
+        , m_localResolvedGpuVirtualNames(arena)
+        , m_checkedGpuInstantiations(arena)
+        , m_pendingCpuRunChecks(arena)
     {}
 
 
 public:
     [[nodiscard]] b8 checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>& errors);
+    [[nodiscard]] b8 collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, MVector<ParseError>& errors);
+    [[nodiscard]] const GpuTemplateInstantiation* findOrSynthesizeGpuTemplateInstantiation(
+        MethodDecl* kernel,
+        ClassDecl* pipeline,
+        Span<const TypeArg> args,
+        SourceSpan span,
+        MVector<ParseError>& errors
+    );
     void buildCallArgHints(const ClassDecl* ownerClass, const MethodDecl* method, Span<const Expr* const> args, Span<const ScopedVarInfo> scope, MVector<MStringView>& outArgTypes, MVector<u8>& outArgIsMut)const;
     [[nodiscard]] MetaArena& arena()const noexcept{ return m_arena; }
 
@@ -183,29 +195,134 @@ private:
     [[nodiscard]] b8 checkGpuLoadMaterialCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkGpuDispatchInterfaceCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkCpuInterfaceRegistryCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::GpuKernelCallKind::Enum callKind, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkInterfaceStateIntrinsicCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::GpuKernelCallKind::Enum callKind, MVector<ParseError>& errors);
+    struct GpuVariantScopeCallMatch final{
+        const GpuVariantTargetInfo* target = nullptr;
+        const GpuVariantStageInfo* stage = nullptr;
+        [[nodiscard]] b8 overflow()const noexcept{ return stage ? stage->overflow : (target ? target->overflow : false); }
+        [[nodiscard]] explicit operator bool()const noexcept{ return target != nullptr; }
+    };
+    [[nodiscard]] GpuVariantScopeCallMatch resolveGpuVariantScopeCall(
+        MStringView qual,
+        MStringView targetName,
+        MStringView memberName
+    )const noexcept;
+    [[nodiscard]] b8 deduceGpuHostIntrinsicTemplateArgs(
+        const ClassDecl* ownerClass,
+        const MethodDecl& enclosingMethod,
+        Span<const ScopedVarInfo> scope,
+        Expr::GpuKernelCallKind::Enum callKind,
+        const Expr::GpuKernelCallKindDesc& kindDesc,
+        const Expr& callExpr,
+        usize targetArgIdx,
+        MStringView targetQual,
+        MStringView targetName,
+        MethodDecl* kernel,
+        ClassDecl* pipeline,
+        Span<const TemplateParamDecl> targetTmplParams,
+        MVector<TypeArg>& outDeducedArgs,
+        MStringView& outErrorMsg
+    )const;
     [[nodiscard]] b8 validateInterfaceDispatchTables(TranslationUnit& unit, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkMaterialHostIntrinsicCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::MaterialIntrinsicKind intrinsicKind, MVector<ParseError>& errors);
-    [[nodiscard]] b8 validateThreadgroupDimensions(const Array<MStringView, 3u>& dims, SourceSpan span, MVector<ParseError>& errors, const ClassDecl* enclosingClass = nullptr, const MethodDecl* enclosingMethod = nullptr)const;
-    [[nodiscard]] b8 validateWaveSizeAttribute(MStringView waveSizeText, SourceSpan span, u32& outWaveSize, MVector<ParseError>& errors, const ClassDecl* enclosingClass = nullptr, const MethodDecl* enclosingMethod = nullptr)const;
+    [[nodiscard]] b8 validateThreadgroupDimensions(
+        const Array<Expr*, 3u>& dimExprs,
+        SourceSpan span,
+        MVector<ParseError>& errors,
+        const ClassDecl* enclosingClass = nullptr,
+        const MethodDecl* enclosingMethod = nullptr,
+        Array<u32, 3u>* outResolvedDims = nullptr,
+        b8* outAllKnown = nullptr
+    )const;
+    [[nodiscard]] b8 validateWaveSizeAttribute(const Expr* waveSizeExpr, SourceSpan span, u32& outWaveSize, MVector<ParseError>& errors, const ClassDecl* enclosingClass = nullptr, const MethodDecl* enclosingMethod = nullptr)const;
     void prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const;
+    [[nodiscard]] b8 resolveGpuPipelineBorrowedStages(ClassDecl& pipeline, MVector<ParseError>& errors, MVector<const ClassDecl*>& visiting)const;
     [[nodiscard]] b8 validateTessAndGeometryMethodAttrs(const ClassDecl* pipeline, const MethodDecl& method, MStringView stageName, SourceSpan errorSpan, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 validateGpuPipelineStageParamAttribute(const ClassDecl& pipeline, const MethodDecl& stageMethod, const ParamDecl& param, SourceSpan errorSpan, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 validateGpuPipelineMeshAndFragment(ClassDecl& pipeline, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 validateGpuPipelineState(ClassDecl& pipeline, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 evaluateAttrIntExpr(
+        const Expr* attrExpr,
+        const ClassDecl* enclosingClass,
+        const MethodDecl* enclosingMethod,
+        Span<const TemplateParamDecl> subParams,
+        Span<const TypeArg> subArgs,
+        SourceSpan span,
+        i64& outVal,
+        b8& outDependent,
+        MVector<ParseError>& errors
+    )const;
+    [[nodiscard]] b8 evaluateAttrBoolExpr(
+        const Expr* attrExpr,
+        const ClassDecl* enclosingClass,
+        const MethodDecl* enclosingMethod,
+        Span<const TemplateParamDecl> subParams,
+        Span<const TypeArg> subArgs,
+        SourceSpan span,
+        b8& outVal,
+        b8& outDependent,
+        MVector<ParseError>& errors
+    )const;
+    [[nodiscard]] b8 evaluateAttrFloatExpr(
+        const Expr* attrExpr,
+        const ClassDecl* enclosingClass,
+        const MethodDecl* enclosingMethod,
+        Span<const TemplateParamDecl> subParams,
+        Span<const TypeArg> subArgs,
+        SourceSpan span,
+        f32& outVal,
+        b8& outDependent,
+        MVector<ParseError>& errors
+    )const;
+    [[nodiscard]] b8 evaluatePipelineStateExprs(
+        GpuPipelineStateDesc& ps,
+        const ClassDecl* enclosingClass,
+        Span<const TemplateParamDecl> subParams,
+        Span<const TypeArg> subArgs,
+        SourceSpan span,
+        b8 allowDependent,
+        MVector<ParseError>& errors
+    )const;
+    [[nodiscard]] b8 canonicalizeGpuTemplateArgs(
+        MVector<TypeArg>& args,
+        Span<const TemplateParamDecl> tmplParams,
+        SourceSpan span,
+        MVector<ParseError>& errors
+    )const;
+    [[nodiscard]] b8 concretizeGpuTemplateInstantiation(
+        TranslationUnit& unit,
+        GpuTemplateInstantiation& inst,
+        MethodDecl* kernel,
+        ClassDecl* pipeline,
+        MVector<MString>* localResolvedVirtualNames,
+        MVector<ParseError>& errors
+    );
     [[nodiscard]] b8 finalizeGpuPipelineRayTracingSizes(TranslationUnit& unit, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 finalizeGpuPipelineAmplificationPayloads(TranslationUnit& unit, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkPendingGpuTemplateInstantiationBodies(TranslationUnit& unit, MVector<ParseError>& errors);
 
+    [[nodiscard]] const TypeRef* inferGpuKernelCallTypeRef(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] MStringView inferExprTypeNameFastPrefix(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] MStringView inferExprTypeNameFallbackSuffix(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] MStringView inferExprTypeName(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] const TypeRef* inferExprTypeRefUncached(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] const TypeRef* inferExprTypeRef(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] MStringView inferExprBaseType(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope, const TypeRef** outTypeRef = nullptr)const noexcept;
+    [[nodiscard]] b8 isGpuGraphPassExpr(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& arg0, Span<const ScopedVarInfo> scope, MStringView* outCmdBase = nullptr)const noexcept;
 
 
 private:
+    struct PendingCpuRunCheck{
+        SourceSpan span{};
+        const MethodDecl* kernel = nullptr;
+        const ClassDecl* pipeline = nullptr;
+        Span<const TemplateParamDecl> tmplParams{};
+        MVector<TypeArg> tmplArgs;
+        MStringView errorMessage{};
+    };
+
     MetaArena& m_arena;
     SymbolTable& m_symbols;
     LayoutOptimizer m_layoutOptimizer;
@@ -214,12 +331,17 @@ private:
     HashMap<MStringView, u8, MetaArena, MStringViewHash> m_recordedTypeHeaders;
     MVector<MethodDecl*> m_synthesizedGpuKernels;
     MVector<MStringView> m_activeComputeGroupSharedNames;
+    MVector<Stmt*> m_visibleGpuTasks;
+    MVector<MString> m_localResolvedGpuVirtualNames;
+    HashSet<const GpuTemplateInstantiation*, MetaArena> m_checkedGpuInstantiations;
+    MVector<PendingCpuRunCheck> m_pendingCpuRunChecks;
     TranslationUnit* m_activeUnit = nullptr;
     const TypeRef* m_activeLambdaReturnType = nullptr;
     u32 m_parallelDepth = 0u;
     u32 m_loopDepth = 0u;
     u32 m_switchDepth = 0u;
     u32 m_gpuForCounter = 0u;
+    u32 m_gpuForHelperCounter = 0u;
     b8 m_inGpuContext = false;
     b8 m_inLambda = false;
     b8 m_activeLambdaMutatesContainer = false;

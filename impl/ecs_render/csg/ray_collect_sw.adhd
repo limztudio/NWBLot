@@ -5,15 +5,11 @@
 #include "ray_geometry.adhd"
 #include "impl/ecs_render/bvh/ray_iterator.adhd"
 
-#ifndef NWB_CSG_RAY_SW_STACK_SIZE
-#error "The software CSG collector requires an explicit mesh traversal stack capacity"
-#endif
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbCsgRayCollection NwbCsgRayCollectCrossings<T : NwbCsgRayOpenVisitor>(
+NwbCsgRayCollection NwbCsgRayCollectCrossingsSw<const u32 StackSize, T : NwbCsgRayOpenVisitor>(
     in u32 contextSlot,
     in u32 materialSlot,
     in u32 instanceIndex,
@@ -31,8 +27,8 @@ NwbCsgRayCollection NwbCsgRayCollectCrossings<T : NwbCsgRayOpenVisitor>(
     NwbCsgRayCollection result;
     const NwbCsgRayInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
-    NwbBvhRayIterator<NWB_CSG_RAY_SW_STACK_SIZE> iterator;
-    NwbBvhRayBeginWalk<NWB_CSG_RAY_SW_STACK_SIZE>(
+    NwbBvhRayIterator<StackSize> iterator;
+    NwbBvhRayBeginWalk<StackSize>(
         material.nodes,
         NwbCsgRayTransformPoint(instance, worldOrigin),
         NwbCsgRayTransformVector(instance, worldDirection),
@@ -42,7 +38,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossings<T : NwbCsgRayOpenVisitor>(
     );
     const NwbWoopRay woopRay = NwbMakeWoopRay(VectorSingle(iterator.origin, 0.0f), VectorSingle(iterator.direction, 0.0f));
     u32 primitive = 0u;
-    while(NwbBvhRayNextLeaf<NWB_CSG_RAY_SW_STACK_SIZE, true>(iterator, primitive)){
+    while(NwbBvhRayNextLeaf<StackSize, true>(iterator, primitive)){
         const b8 closed = NwbCsgRayPrimitiveClosed(contextSlot, membershipOffset, primitive);
         const NwbCsgRayTriangleHit triangle = NwbCsgRayIntersectTriangleWoop(material, primitive, closed, woopRay);
         if(triangle.failure != 0u){

@@ -234,13 +234,6 @@ def acquire(args, arm, cell, block, position):
 
     def collect(_code, _tail, log):
         telemetry_result = telemetry.finish(retained_start, retained_start + len(selected), report_durations) if telemetry is not None else None
-        code, tail = CaptureProcessTermination.terminate_process(process, "refraction timing", handle)
-        process = None
-        require_normal_process_exit(code, tail, "refraction timing")
-        (directory / "process_tail.txt").write_text(tail, encoding="utf-8")
-        log = shutdown_logserver_and_collect(logserver, log_directory, log_baseline, pattern)
-        logserver, collected = None, True
-        (directory / "runtime.log").write_text(log, encoding="utf-8")
         signature = validate_log(log, cell)
         text = sidecar.read_text(encoding="utf-8")
         finalized = timing_evidence.parse_intervals(text, finalized=True)

@@ -26,6 +26,11 @@ inline constexpr u64 s_MaxGpuHandleArrayExtent = 1024u;
 [[nodiscard]] inline b8 TryEvaluateExprConstant(const Expr* const expr, const SymbolTable& symbols, i64& outVal)noexcept{
     return TryEvaluateExprConstant(expr, symbols, 0u, nullptr, outVal);
 }
+[[nodiscard]] b8 TryEvaluateFloatExprConstant(const Expr* expr, const SymbolTable& symbols, u32 depth, f64& outVal)noexcept;
+[[nodiscard]] inline b8 TryEvaluateFloatExprConstant(const Expr* const expr, const SymbolTable& symbols, f64& outVal)noexcept{
+    return TryEvaluateFloatExprConstant(expr, symbols, 0u, outVal);
+}
+[[nodiscard]] b8 IsBoolValuedConstExpr(const Expr* expr, const SymbolTable& symbols)noexcept;
 [[nodiscard]] b8 IsConcreteConstTemplateArgExpr(const Expr* expr, const SymbolTable& symbols, u32 depth = 0u)noexcept;
 [[nodiscard]] b8 AreConstantTemplateArgsEquivalent(const Expr* a, const Expr* b, const SymbolTable& symbols)noexcept;
 [[nodiscard]] b8 AreConstantTemplateArgsEquivalent(const TypeArg& a, const TypeArg& b, const SymbolTable& symbols)noexcept;

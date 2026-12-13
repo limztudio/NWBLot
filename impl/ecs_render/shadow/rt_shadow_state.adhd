@@ -16,9 +16,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShadowRtGroupSize = s_ShaderShadowRtGroupSize;
-const u32 s_ShadowReprojectMergeGroupSize = s_ShaderShadowReprojectMergeGroupSize;
-
 static_assert(s_ShaderSwShadowSoftTemporalSpp >= 1u && s_ShaderSwShadowSoftTemporalSpp <= s_ShaderSwShadowSoftSpp, "temporal soft-shadow sample budget must be within the bootstrap budget");
 
 

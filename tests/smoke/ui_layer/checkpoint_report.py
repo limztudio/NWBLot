@@ -2,12 +2,6 @@ from __future__ import annotations
 
 import time
 
-from window_capture_smoke import SmokeFailure
-
-LIT_STAGE = "stage"
-LIT_CAPTURE = "capture"
-LIT_NATIVE_WINDOW = "native_window"
-
 CHECKPOINT_SETTLE_SECONDS = 0.25
 CHECKPOINT_STAGE_TIMEOUT_SECONDS = 10.0
 CHECKPOINT_POLL_SECONDS = 0.1

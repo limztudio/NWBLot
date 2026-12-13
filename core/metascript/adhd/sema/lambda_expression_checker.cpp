@@ -30,6 +30,8 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             ok = false;
         }
         if(KeywordSemantics::IsThisKeyword(cap.name)){
+            cap.isThisCapture = true;
+            cap.capturedSourceIsConst = (cap.mode != ParamPassingMode::Mut);
             if(!ownerClass){
                 m_checker.reportError(errors, cap.span, "cannot capture 'this' in a free function");
                 ok = false;
@@ -37,6 +39,29 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             else if(cap.mode == ParamPassingMode::Mut && m_checker.isThisConstInScope(method, scope)){
                 m_checker.reportError(errors, cap.span, "cannot capture 'this' as 'mut' inside a 'const' method or 'in this' lambda");
                 ok = false;
+            }
+            if(ownerClass){
+                TypeRef* thisCapRef = AllocateAstNode<TypeRef>(m_checker.m_arena);
+                thisCapRef->name = ownerClass->name;
+                thisCapRef->span = cap.span;
+                for(const TemplateParamDecl& tp : ownerClass->templateParams){
+                    TypeArg ta;
+                    if(tp.constValueType){
+                        Expr* ce = AllocateAstNode<Expr>(m_checker.m_arena);
+                        ce->kind = ExprKind::Identifier;
+                        ce->text = tp.name;
+                        ce->span = cap.span;
+                        ta.constantExpr = ce;
+                    }
+                    else{
+                        TypeRef* tr = AllocateAstNode<TypeRef>(m_checker.m_arena);
+                        tr->name = tp.name;
+                        tr->span = cap.span;
+                        ta.type = tr;
+                    }
+                    thisCapRef->templateArgs.push_back(ta);
+                }
+                cap.capturedType = thisCapRef;
             }
             ScopedVarInfo thisCapVar;
             thisCapVar.name = cap.name;
@@ -48,7 +73,10 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         }
         const ScopedVarInfo* outer = m_checker.FindScopedVar(scope, cap.name);
         const Stmt* globalConst = outer ? nullptr : m_checker.m_symbols.findGlobalConstant(cap.name);
+        cap.resolvedDecl = outer ? outer->declStmt : globalConst;
         cap.isGlobalConstant = (globalConst != nullptr);
+        cap.capturedType = outer ? outer->type : (globalConst ? globalConst->varType : nullptr);
+        cap.capturedSourceIsConst = (outer && (outer->isConst || outer->mode == ParamPassingMode::In)) || (globalConst != nullptr);
         cap.isNotNullLocal = outer && ((!outer->isParam && outer->mode != ParamPassingMode::None) || m_checker.m_symbols.resolveRefMode(outer->type) != ParamPassingMode::None);
         if(!outer && !globalConst){
             m_checker.reportError(errors, cap.span, "unknown variable in lambda capture list");

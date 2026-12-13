@@ -303,21 +303,25 @@ b8 PrepareEcsUiEditView(in EditModel model, mut TextLayoutBuilder layoutBuilder,
     return layout.has_value() && view.adoptLayout(layout.value());
 }
 
-b8 BeginEcsUiRootFrame(mut UiEditBoxHostTests self){
-    ++self.m_generation;
-    if(!self.m_context.beginFrame(self.m_generation)){
+b8 BeginEcsUiFrameState(mut u64 generation, mut Context context, mut UiEditBoxHost host, in f32 width, in f32 height){
+    ++generation;
+    if(!context.beginFrame(generation)){
         return false;
     }
     DisplayMetrics metrics = DisplayMetrics();
-    metrics.logicalWidth = s_EcsUiViewportWidth;
-    metrics.logicalHeight = s_EcsUiViewportHeight;
+    metrics.logicalWidth = width;
+    metrics.logicalHeight = height;
     metrics.pixelScaleX = 1.0f;
     metrics.pixelScaleY = 1.0f;
-    self.m_host.beginFrame(self.m_generation, metrics);
+    host.beginFrame(generation, metrics);
     WidgetRoot rootSurface = WidgetRoot();
     rootSurface.value = 17u;
     rootSurface.generation = 1u;
-    return self.m_context.beginRoot(rootSurface);
+    return context.beginRoot(rootSurface);
+}
+
+b8 BeginEcsUiRootFrame(mut UiEditBoxHostTests self){
+    return BeginEcsUiFrameState(self.m_generation, self.m_context, self.m_host, s_EcsUiViewportWidth, s_EcsUiViewportHeight);
 }
 
 b8 BeginEcsUiEditFrame(mut UiEditBoxHostTests self){

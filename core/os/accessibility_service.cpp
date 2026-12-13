@@ -84,8 +84,6 @@ b8 TrackedAccessibilityService::publishTree(
     m_publishedVersion = version;
     m_publishedFocusedId = focusedId;
     m_publishedNodeCount = nodes.size();
-    m_scaleX = scaleX;
-    m_scaleY = scaleY;
 
     onTreePublished(nodes, textStorage, focusedId, version, scaleX, scaleY);
     return true;

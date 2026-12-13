@@ -55,7 +55,7 @@ class PopupToolsNativeInput(ComboNativeInput):
         elif self.backend.user32.WindowFromPoint(observed) == self.handle:
             super().pointer(*self.requested_pointer)
 
-    def _wait_for_capture(self, expected_owner, deadline, phase):
+    def _wait_for_capture(self, expected_owner, deadline, phase, *, context="popup tools", include_window_details=False):
         while True:
             self.maintain_pointer()
             observed_owner = self.capture_owner()
@@ -63,7 +63,9 @@ class PopupToolsNativeInput(ComboNativeInput):
                 return
             remaining = deadline - time.monotonic()
             if remaining <= 0.0:
-                raise SmokeFailure(f"popup tools {phase} did not acknowledge capture: expected {expected_owner!r}, observed {observed_owner!r}")
+                if include_window_details:
+                    raise SmokeFailure(f"{context} {phase} did not acknowledge capture: expected owner {expected_owner!r}, observed {observed_owner!r}, fixture {self.handle:#x}, native window {self.observe_window()}")
+                raise SmokeFailure(f"{context} {phase} did not acknowledge capture: expected {expected_owner!r}, observed {observed_owner!r}")
             time.sleep(min(CAPTURE_POLL_SECONDS, remaining))
 
     def confirmed_button(self, down, x, y, *, deadline, secondary=False):

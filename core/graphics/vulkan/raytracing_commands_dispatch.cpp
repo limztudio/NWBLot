@@ -99,11 +99,11 @@ void CommandList::setRayTracingState(const RayTracingState& state){
     retainResource(state.indirectParams);
 
     if(!shaderTable){
-        updateActivePushConstantPipeline(s_PipelineKindNone, VK_NULL_HANDLE, 0u, GpuQueueCapability::None);
+        updateActivePushConstantPipeline(VK_NULL_HANDLE, 0u, GpuQueueCapability::None);
         return;
     }
 
-    updateActivePushConstantPipeline(s_PipelineKindRayTracing, pipeline->pipelineLayout, pipeline->pushConstantByteSize, GpuQueueCapability::Compute);
+    updateActivePushConstantPipeline(pipeline->pipelineLayout, pipeline->pushConstantByteSize, GpuQueueCapability::Compute);
     retainResource(shaderTable);
 
     m_context.deviceDispatch.vkCmdBindPipeline(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR, pipeline->m_pipeline);
@@ -137,6 +137,7 @@ b8 CommandList::resolveShaderTableRegions(
         return false;
     }
     const u32 handleSizeAligned = handleLayout->handleSizeAligned;
+    const u32 handleAlignment = handleLayout->handleAlignment;
     const u32 baseAlignment = handleLayout->baseAlignment;
     const u32 maxShaderGroupStride = m_context.rayTracingPipelineProperties.maxShaderGroupStride;
     if(maxShaderGroupStride == 0u || handleSizeAligned > maxShaderGroupStride){
@@ -147,12 +148,15 @@ b8 CommandList::resolveShaderTableRegions(
     const auto buildRegion = [&](const ShaderTable::DispatchRegionSnapshot& regionSnapshot, const b8 required)noexcept -> Expected<VkStridedDeviceAddressRegionKHR>{
         Buffer* const buffer = regionSnapshot.buffer.get();
         if(!buffer){
-            if(required || regionSnapshot.offset != 0u || regionSnapshot.recordCount != 0u || regionSnapshot.selectedGroupCount != 0u)
+            if(required || regionSnapshot.offset != 0u || regionSnapshot.recordCount != 0u || regionSnapshot.recordStride != 0u || regionSnapshot.selectedGroupCount != 0u)
                 return MakeUnexpected(Failure{});
             return VkStridedDeviceAddressRegionKHR{};
         }
         if(
             regionSnapshot.recordCount == 0u
+            || regionSnapshot.recordStride < handleSizeAligned
+            || regionSnapshot.recordStride > maxShaderGroupStride
+            || (regionSnapshot.recordStride % handleAlignment) != 0u
             || regionSnapshot.selectedGroupCount != static_cast<usize>(regionSnapshot.recordCount)
             || (required && regionSnapshot.recordCount != 1u)
             || &buffer->m_context != &m_context
@@ -174,7 +178,7 @@ b8 CommandList::resolveShaderTableRegions(
         )
             return MakeUnexpected(Failure{});
 
-        const u64 regionSize = static_cast<u64>(regionSnapshot.recordCount) * handleSizeAligned;
+        const u64 regionSize = static_cast<u64>(regionSnapshot.recordCount) * regionSnapshot.recordStride;
         if(!VulkanDetail::IsBufferRangeInBounds(creationDesc, regionSnapshot.offset, regionSize) || regionSnapshot.offset > Limit<u64>::s_Max - buffer->m_deviceAddress)
             return MakeUnexpected(Failure{});
 
@@ -182,7 +186,7 @@ b8 CommandList::resolveShaderTableRegions(
         if(deviceAddress % baseAlignment != 0u || regionSize > Limit<u64>::s_Max - deviceAddress)
             return MakeUnexpected(Failure{});
 
-        return VkStridedDeviceAddressRegionKHR{ deviceAddress, handleSizeAligned, regionSize };
+        return VkStridedDeviceAddressRegionKHR{ deviceAddress, regionSnapshot.recordStride, regionSize };
     };
 
     const auto raygenRegion = buildRegion(snapshot.rayGeneration, true);

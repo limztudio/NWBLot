@@ -6,6 +6,7 @@ from reflection_optical_smoke import OpticalCapture
 from reflection_optical_evidence import ReflectionOpticalEvidence
 from reflection_roughness_smoke import CaptureSpec
 from reflection_history_evidence import ReflectionHistoryEvidence
+from reflection_marker_parser import parse_integer_marker_records
 from window_capture_smoke import SmokeFailure
 
 LIT_CONTEXT_CAPTURES_COMPLETE = "ReflectionCsgContext: complete captures=5"
@@ -28,20 +29,13 @@ CAPTURE_FIELDS = ("phase", "source_frame", "completed_frames")
 class ReflectionCsgContextEvidence:
     @staticmethod
     def records(log_text, marker, fields):
-        result = []
-        for line in log_text.splitlines():
-            if marker not in line:
-                continue
-            record = {}
-            for field in line.split(marker, 1)[1].strip().split():
-                match = re.fullmatch(r"([a-z_]+)=([0-9]+)", field)
-                if not match or match[1] in record:
-                    raise SmokeFailure("malformed context transition source metadata")
-                record[match[1]] = int(match[2])
-            if set(record) != set(fields):
-                raise SmokeFailure("context transition source metadata lacks exact fields")
-            result.append(record)
-        return result
+        return parse_integer_marker_records(
+            log_text,
+            marker,
+            fields,
+            malformed_message="malformed context transition source metadata",
+            fields_message="context transition source metadata lacks exact fields",
+        )
 
     @staticmethod
     def validate_ordinary_packets(log_text, statistics, history):

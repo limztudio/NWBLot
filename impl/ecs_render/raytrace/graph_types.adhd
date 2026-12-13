@@ -8,11 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type RefitGraphTaskId = GpuTaskId;
-type PreparedGraphUploadId = GpuUploadBlobId;
-type RayTraceBufferHandle = BufferHandle;
-type RayTraceAccelStructHandle = RayTracingAccelStructHandle;
-type RayTraceDescriptorHandle = GpuDescriptorHandle;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -22,20 +17,20 @@ const u32 s_PreparedGraphInvalidIndex = 0xffffffffu;
 
 
 class SoftwareSceneRefitGraphTasks{
-    public RefitGraphTaskId inputUpload = RefitGraphTaskId();
-    public RefitGraphTaskId refit = RefitGraphTaskId();
+    public GpuTaskId inputUpload = GpuTaskId();
+    public GpuTaskId refit = GpuTaskId();
 }
 
 class PreparedShadowMaterialContextUploads{
-    public PreparedGraphUploadId instanceMaterial = PreparedGraphUploadId(0u, s_PreparedGraphInvalidIndex);
-    public PreparedGraphUploadId instance = PreparedGraphUploadId(0u, s_PreparedGraphInvalidIndex);
-    public PreparedGraphUploadId materialTyped = PreparedGraphUploadId(0u, s_PreparedGraphInvalidIndex);
+    public GpuUploadBlobId instanceMaterial = GpuUploadBlobId(0u, s_PreparedGraphInvalidIndex);
+    public GpuUploadBlobId instance = GpuUploadBlobId(0u, s_PreparedGraphInvalidIndex);
+    public GpuUploadBlobId materialTyped = GpuUploadBlobId(0u, s_PreparedGraphInvalidIndex);
 }
 
 
 class PreparedSceneBvhUploads{
-    public PreparedGraphUploadId node = PreparedGraphUploadId(0u, s_PreparedGraphInvalidIndex);
-    public PreparedGraphUploadId instance = PreparedGraphUploadId(0u, s_PreparedGraphInvalidIndex);
+    public GpuUploadBlobId node = GpuUploadBlobId(0u, s_PreparedGraphInvalidIndex);
+    public GpuUploadBlobId instance = GpuUploadBlobId(0u, s_PreparedGraphInvalidIndex);
 }
 
 

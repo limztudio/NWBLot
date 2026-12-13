@@ -180,27 +180,11 @@ class StructuralTreeTests : WidgetFixture{
     }
 
     public Point rowCenter(in u64 key){
-        const auto root = TryMakeWidgetId(this.treeId(), s_WidgetPartRows);
-        EXPECT_TRUE(root.has_value());
-        const auto part = TryMakeWidgetPartId(root.value(), key);
-        EXPECT_TRUE(part.has_value());
-        const auto tgt = this.tryTarget(part.value());
-        EXPECT_TRUE(tgt.has_value());
-        if(!tgt.has_value())
-            return Point();
-        return CenterUiRect(tgt.value().rectangle);
+        return this.partCenter(this.treeId(), s_WidgetPartRows, key);
     }
 
     public Point toggleCenter(in u64 key){
-        const auto root = TryMakeWidgetId(this.treeId(), s_WidgetPartTreeToggle);
-        EXPECT_TRUE(root.has_value());
-        const auto part = TryMakeWidgetPartId(root.value(), key);
-        EXPECT_TRUE(part.has_value());
-        const auto tgt = this.tryTarget(part.value());
-        EXPECT_TRUE(tgt.has_value());
-        if(!tgt.has_value())
-            return Point();
-        return CenterUiRect(tgt.value().rectangle);
+        return this.partCenter(this.treeId(), s_WidgetPartTreeToggle, key);
     }
 }
 
@@ -301,39 +285,15 @@ class StructuralTableTests : WidgetFixture{
     }
 
     public Point rowCenter(in u64 key){
-        const auto root = TryMakeWidgetId(this.tableId(), s_WidgetPartRows);
-        EXPECT_TRUE(root.has_value());
-        const auto part = TryMakeWidgetPartId(root.value(), key);
-        EXPECT_TRUE(part.has_value());
-        const auto tgt = this.tryTarget(part.value());
-        EXPECT_TRUE(tgt.has_value());
-        if(!tgt.has_value())
-            return Point();
-        return CenterUiRect(tgt.value().rectangle);
+        return this.partCenter(this.tableId(), s_WidgetPartRows, key);
     }
 
     public Point headerCenter(in u64 colKey){
-        const auto root = TryMakeWidgetId(this.tableId(), s_WidgetPartTableHeader);
-        EXPECT_TRUE(root.has_value());
-        const auto part = TryMakeWidgetPartId(root.value(), colKey);
-        EXPECT_TRUE(part.has_value());
-        const auto tgt = this.tryTarget(part.value());
-        EXPECT_TRUE(tgt.has_value());
-        if(!tgt.has_value())
-            return Point();
-        return CenterUiRect(tgt.value().rectangle);
+        return this.partCenter(this.tableId(), s_WidgetPartTableHeader, colKey);
     }
 
     public Point resizeCenter(in u64 colKey){
-        const auto root = TryMakeWidgetId(this.tableId(), s_WidgetPartTableResize);
-        EXPECT_TRUE(root.has_value());
-        const auto part = TryMakeWidgetPartId(root.value(), colKey);
-        EXPECT_TRUE(part.has_value());
-        const auto tgt = this.tryTarget(part.value());
-        EXPECT_TRUE(tgt.has_value());
-        if(!tgt.has_value())
-            return Point();
-        return CenterUiRect(tgt.value().rectangle);
+        return this.partCenter(this.tableId(), s_WidgetPartTableResize, colKey);
     }
 }
 

@@ -70,6 +70,7 @@ extern class CompilerTranslationUnit{
     AstPointerList<CompilerClassTemplateInstantiation> templateInstantiations;
     HeapStorageVector<GlobalString> includedAdhdFiles;
     HeapStorageVector<GlobalString> resolvedIncludedFiles;
+    b8 hasGpuCode;
 };
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Core::Metascript::Adhd::TypeArg")]
@@ -134,6 +135,12 @@ extern class AstPointerList<T>{
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::BorrowAstNode")]
 extern Optional<in T> BorrowAstNode<T>(in AstPointerList<T> list, in usize index);
 
+[cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Core::Metascript::Adhd::CompiledSlangMetadata")]
+extern class CompilerSlangMetadata{
+    b8 hasExternalIncludes;
+    HeapStorageVector<GlobalString> gpuDependencies;
+};
+
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Core::Metascript::Adhd::CompileResult")]
 extern class CompileResult{
     CompilerTranslationUnit unit;
@@ -141,6 +148,7 @@ extern class CompileResult{
     GlobalString generatedHeader;
     GlobalString generatedSource;
     GlobalString generatedSlang;
+    CompilerSlangMetadata slangMetadata;
     HeapStorageVector<MetascriptParseError> errors;
 };
 
@@ -150,6 +158,7 @@ extern class CompilerOptions{
     StringView virtualFilePath;
     StringView customNamespace;
     b8 emitCpp;
+    b8 emitSlang;
 };
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::SetCompilerResolver")]

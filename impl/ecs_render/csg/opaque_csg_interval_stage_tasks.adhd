@@ -168,8 +168,10 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
             if(!computeInputs.csgIntervalSnapshot.captured)
                 return false;
             const OpaqueIntervalReadiness readiness = ResolveOpaqueIntervalReadiness(computeInputs);
-            if(readiness.state.csgResourcesReady && readiness.csgFrameData.hasWork() && readiness.state.csgReceiverSurfaceDrawResourcesReady)
-                csgSystem.dispatchCsgReceiverSpanBuild(cmdContext.commandList(), csgTargets, readiness.csgFrameData, computeInputs.csgResources);
+            if(readiness.state.csgResourcesReady && readiness.csgFrameData.hasWork() && readiness.state.csgReceiverSurfaceDrawResourcesReady){
+                if(!csgSystem.dispatchCsgReceiverSpanBuild(cmdContext.commandList(), csgTargets, readiness.csgFrameData, computeInputs.csgResources))
+                    return false;
+            }
             return true;
         }
     );
@@ -207,8 +209,10 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
             if(!computeInputs.csgIntervalSnapshot.captured)
                 return false;
             const OpaqueIntervalReadiness readiness = ResolveOpaqueIntervalReadiness(computeInputs);
-            if(readiness.state.csgResourcesReady && readiness.csgFrameData.hasWork() && readiness.state.csgReceiverSurfaceDrawResourcesReady)
-                csgSystem.dispatchCsgIntervalCombine(cmdContext.commandList(), csgTargets, readiness.csgFrameData, computeInputs.csgResources);
+            if(readiness.state.csgResourcesReady && readiness.csgFrameData.hasWork() && readiness.state.csgReceiverSurfaceDrawResourcesReady){
+                if(!csgSystem.dispatchCsgIntervalCombine(cmdContext.commandList(), csgTargets, readiness.csgFrameData, computeInputs.csgResources))
+                    return false;
+            }
             return true;
         }
     );
@@ -509,8 +513,12 @@ b8 OpaqueCsgIntervalSampleGraphTask::record(mut CommandList commands)const{
                 this.inputs.materialSystem.drawRecorder().renderMaterialPassDrawItems(csgDrawContext, csgDrawItems);
             }
         }
-        if(csgFrameData.hasWork() && csgReceiverSurfaceDrawResourcesReady)
-            this.inputs.csgSystem.renderCsgIntervalCaps(commands, this.inputs.targets, csgFrameData, this.inputs.csgResources);
+        if(csgFrameData.hasWork() && csgReceiverSurfaceDrawResourcesReady){
+            if(!this.inputs.csgSystem.renderCsgIntervalCaps(commands, this.inputs.targets, csgFrameData, this.inputs.csgResources)){
+                commands.endRenderPass();
+                return false;
+            }
+        }
     }
     commands.endRenderPass();
     return true;

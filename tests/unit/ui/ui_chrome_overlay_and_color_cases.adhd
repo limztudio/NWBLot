@@ -142,29 +142,15 @@ class ChromeMenuBarTests : WidgetFixture{
     }
 
     public Point menuItemCenter(in u64 key){
-        const auto root = TryMakeWidgetId(this.menuBarId(), s_WidgetPartMenuItem);
-        EXPECT_TRUE(root.has_value());
-        const auto part = TryMakeWidgetPartId(root.value(), key);
-        EXPECT_TRUE(part.has_value());
-        const auto tgt = this.tryTarget(part.value());
-        EXPECT_TRUE(tgt.has_value());
-        if(!tgt.has_value())
-            return Point();
-        return CenterUiRect(tgt.value().rectangle);
+        return this.partCenter(this.menuBarId(), s_WidgetPartMenuItem, key);
     }
 
     public Point dropdownRowCenter(in u64 key){
         const auto listId = TryMakeWidgetId(this.menuBarId(), s_WidgetPartRows);
         EXPECT_TRUE(listId.has_value());
-        const auto rowRoot = TryMakeWidgetId(listId.value(), s_WidgetPartRows);
-        EXPECT_TRUE(rowRoot.has_value());
-        const auto part = TryMakeWidgetPartId(rowRoot.value(), key);
-        EXPECT_TRUE(part.has_value());
-        const auto tgt = this.tryTarget(part.value());
-        EXPECT_TRUE(tgt.has_value());
-        if(!tgt.has_value())
+        if(!listId.has_value())
             return Point();
-        return CenterUiRect(tgt.value().rectangle);
+        return this.partCenter(listId.value(), s_WidgetPartRows, key);
     }
 }
 
@@ -251,15 +237,7 @@ class ChromeToastTests : WidgetFixture{
     }
 
     public Point closeCenter(in u64 toastId){
-        const auto root = TryMakeWidgetId(this.toastWidgetId(), s_WidgetPartToastClose);
-        EXPECT_TRUE(root.has_value());
-        const auto part = TryMakeWidgetPartId(root.value(), toastId);
-        EXPECT_TRUE(part.has_value());
-        const auto tgt = this.tryTarget(part.value());
-        EXPECT_TRUE(tgt.has_value());
-        if(!tgt.has_value())
-            return Point();
-        return CenterUiRect(tgt.value().rectangle);
+        return this.partCenter(this.toastWidgetId(), s_WidgetPartToastClose, toastId);
     }
 }
 

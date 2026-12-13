@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
+[gpu_pipeline, no_param_spill]
 class RefractionFinalizeTilesPipeline{
     [numthreads(1, 1, 1)]
     public void compute(mut GpuBuffer<u32> tileArguments, in u32 width, in u32 height){

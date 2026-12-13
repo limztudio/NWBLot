@@ -4,6 +4,8 @@
 
 #include "adhd_shader_bridge.h"
 
+#include <core/alloc/scratch.h>
+#include <core/assets/asset_producer_fingerprint.h>
 #include <core/metascript/adhd/bridge_utils.h>
 #include <core/metascript/adhd/compiler.h>
 #include <core/metascript/adhd/shader_metadata.h>
@@ -35,7 +37,21 @@ namespace __hidden_adhd_shader_bridge{
 inline constexpr Name s_BridgeArenaName("impl/assets_shader/adhd_shader_bridge");
 inline constexpr usize s_MaxSlangGlobalSessionSlots = 8u;
 inline constexpr usize s_SlangBuildTagCapacity = 256u;
+inline constexpr usize s_AdhdVersionTagCapacity = 128u;
+inline constexpr char s_HexDigits[] = "0123456789abcdef";
 using MetaPath = ::Path<Core::Metascript::MetaArena>;
+
+struct AdhdCompilerVersionTagCache final : NoCopy{
+    Futex lock;
+    Array<char, s_AdhdVersionTagCapacity> tagBuffer = {};
+    usize tagLength = 0u;
+    b8 initialized = false;
+};
+
+[[nodiscard]] AdhdCompilerVersionTagCache& QueryAdhdCompilerVersionTagCache()noexcept{
+    static AdhdCompilerVersionTagCache s_Cache;
+    return s_Cache;
+}
 
 struct SlangGlobalSessionPool final : NoCopy{
     Futex lock;
@@ -186,6 +202,47 @@ void AppendPreDiagnosticError(const AStringView message, AString<::ArenaBase>& o
     outDiagnostics.append(message.data(), message.size());
 }
 
+void ResolveRepoRelativeVirtualPath(
+    const AStringView repoRootText,
+    const AStringView virtualSourcePath,
+    const Core::Metascript::MString& sourceGeneric,
+    Core::Metascript::MetaArena& metaArena,
+    Core::Metascript::MString& outRepoGeneric,
+    Core::Metascript::MStringView& outRelPath
+){
+    outRepoGeneric.clear();
+    outRelPath = Core::Metascript::MStringView(sourceGeneric.data(), sourceGeneric.size());
+    const b8 hasVirtualSourcePath = !virtualSourcePath.empty();
+    if(hasVirtualSourcePath)
+        outRelPath = Core::Metascript::MStringView(virtualSourcePath.data(), virtualSourcePath.size());
+    if(repoRootText.empty())
+        return;
+
+    const MetaPath localRepoPath(metaArena, repoRootText);
+    const auto resolvedRepo = ResolveComparisonPath(localRepoPath);
+    const MetaPath& effectiveRepoPath = resolvedRepo ? *resolvedRepo : localRepoPath;
+    outRepoGeneric = PathToGenericString<Core::Metascript::MChar>(metaArena, effectiveRepoPath);
+    while(outRepoGeneric.size() > 1u && outRepoGeneric.back() == '/')
+        outRepoGeneric.pop_back();
+    if(!outRepoGeneric.empty() && !hasVirtualSourcePath && outRelPath.size() > outRepoGeneric.size() + 1u){
+        const Core::Metascript::MStringView prefix(outRepoGeneric.data(), outRepoGeneric.size());
+        if(SameGenericPrefixText(outRelPath.substr(0u, prefix.size()), prefix) && outRelPath[prefix.size()] == '/')
+            outRelPath.remove_prefix(prefix.size() + 1u);
+    }
+}
+
+void BuildReservedDefineViews(
+    const Span<const AStringView> reservedDefines,
+    Core::Metascript::MVector<Core::Metascript::MStringView>& outViews
+){
+    outViews.clear();
+    outViews.reserve(reservedDefines.size());
+    for(const AStringView def : reservedDefines){
+        if(!def.empty())
+            outViews.push_back(Core::Metascript::MStringView(def.data(), def.size()));
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -197,7 +254,41 @@ void AppendPreDiagnosticError(const AStringView message, AString<::ArenaBase>& o
 
 
 AStringView AdhdShaderCompilerVersionTag()noexcept{
-    return AStringView(NWB_ADHD_COMPILER_VERSION);
+    __hidden_adhd_shader_bridge::AdhdCompilerVersionTagCache& cache = __hidden_adhd_shader_bridge::QueryAdhdCompilerVersionTagCache();
+    UniqueLock<Futex> guard(cache.lock);
+    if(!cache.initialized){
+        cache.tagLength = 0u;
+        cache.tagBuffer[0u] = '\0';
+        try{
+            Core::Alloc::ScratchArena scratchArena;
+            b8 resolved = true;
+            Sha256Digest producerDigest{};
+            Core::Assets::AssetProducerFingerprint::Resolve(scratchArena, resolved, producerDigest);
+            if(resolved){
+                static constexpr AStringView s_VersionPrefix(NWB_ADHD_COMPILER_VERSION);
+                static_assert(s_VersionPrefix.size() + 1u + Sha256Digest::s_HexTextLength < __hidden_adhd_shader_bridge::s_AdhdVersionTagCapacity);
+                usize cursor = 0u;
+                if(!s_VersionPrefix.empty()){
+                    FOUNDATION_MEMCPY(cache.tagBuffer.data(), cache.tagBuffer.size(), s_VersionPrefix.data(), s_VersionPrefix.size());
+                    cursor += s_VersionPrefix.size();
+                }
+                cache.tagBuffer[cursor++] = '+';
+                for(u32 i = 0u; i < Sha256Digest::s_ByteCount; ++i){
+                    const u8 byte = producerDigest.bytes[i];
+                    cache.tagBuffer[cursor++] = __hidden_adhd_shader_bridge::s_HexDigits[(byte >> 4u) & 0x0Fu];
+                    cache.tagBuffer[cursor++] = __hidden_adhd_shader_bridge::s_HexDigits[byte & 0x0Fu];
+                }
+                cache.tagBuffer[cursor] = '\0';
+                cache.tagLength = cursor;
+            }
+        }
+        catch(...){
+            cache.tagLength = 0u;
+            cache.tagBuffer[0u] = '\0';
+        }
+        cache.initialized = true;
+    }
+    return AStringView(cache.tagBuffer.data(), cache.tagLength);
 }
 
 AStringView SlangCompilerBuildTag()noexcept{
@@ -427,11 +518,10 @@ namespace __hidden_adhd_shader_bridge{
 } // namespace __hidden_adhd_shader_bridge
 
 
-b8 ExtractAdhdShaderMetadataWithDefinesViews(
+b8 ExtractAdhdShaderMetadataViews(
     const TStringView sourcePathText,
     const TStringView repoRootText,
     const AStringView virtualSourcePath,
-    const Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
     const Span<const AStringView> reservedDefines,
     const AStringView meshComputeEmulationDefine,
     Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
@@ -460,26 +550,17 @@ b8 ExtractAdhdShaderMetadataWithDefinesViews(
 
     MVector<MStringView> includeDirsGeneric(metaArena);
     MString repoGeneric(metaArena);
-    MStringView relPath(sourceGeneric.data(), sourceGeneric.size());
-    const b8 hasVirtualSourcePath = !virtualSourcePath.empty();
-    if(hasVirtualSourcePath)
-        relPath = MStringView(virtualSourcePath.data(), virtualSourcePath.size());
-    if(!repoRootText.empty()){
-        const __hidden_adhd_shader_bridge::MetaPath localRepoPath(metaArena, repoRootText);
-        const auto resolvedRepo = ResolveComparisonPath(localRepoPath);
-        const __hidden_adhd_shader_bridge::MetaPath& effectiveRepoPath = resolvedRepo ? *resolvedRepo : localRepoPath;
-        repoGeneric = PathToGenericString<MChar>(metaArena, effectiveRepoPath);
-        while(repoGeneric.size() > 1u && repoGeneric.back() == '/')
-            repoGeneric.pop_back();
-        if(!repoGeneric.empty()){
-            includeDirsGeneric.push_back(MStringView(repoGeneric.data(), repoGeneric.size()));
-            if(!hasVirtualSourcePath && relPath.size() > repoGeneric.size() + 1u){
-                const MStringView prefix(repoGeneric.data(), repoGeneric.size());
-                if(SameGenericPrefixText(relPath.substr(0u, prefix.size()), prefix) && relPath[prefix.size()] == '/')
-                    relPath.remove_prefix(prefix.size() + 1u);
-            }
-        }
-    }
+    MStringView relPath;
+    __hidden_adhd_shader_bridge::ResolveRepoRelativeVirtualPath(
+        repoRootText,
+        virtualSourcePath,
+        sourceGeneric,
+        metaArena,
+        repoGeneric,
+        relPath
+    );
+    if(!repoGeneric.empty())
+        includeDirsGeneric.push_back(MStringView(repoGeneric.data(), repoGeneric.size()));
 
     const MString parentDirGeneric = PathToGenericString<MChar>(metaArena, effectiveSourcePath.parentPath());
     Adhd::AdhdBridgeIncludeResolver resolver(
@@ -488,15 +569,9 @@ b8 ExtractAdhdShaderMetadataWithDefinesViews(
         metaArena
     );
 
-    const MVector<MString> macroDefs = __hidden_adhd_shader_bridge::BuildMacroDefinitions(metaArena, defines);
     MVector<MStringView> reservedDefineViews(metaArena);
-    reservedDefineViews.reserve(reservedDefines.size());
-    for(const AStringView def : reservedDefines){
-        if(!def.empty())
-            reservedDefineViews.push_back(MStringView(def.data(), def.size()));
-    }
+    __hidden_adhd_shader_bridge::BuildReservedDefineViews(reservedDefines, reservedDefineViews);
     Adhd::ShaderMetadataOptions metaOpts;
-    metaOpts.macroDefinitions = Span<const MString>(macroDefs.data(), macroDefs.size());
     metaOpts.reservedDefines = Span<const MStringView>(reservedDefineViews.data(), reservedDefineViews.size());
     metaOpts.meshComputeEmulationDefine = MStringView(meshComputeEmulationDefine.data(), meshComputeEmulationDefine.size());
     metaOpts.includeResolver = &resolver;
@@ -516,7 +591,7 @@ b8 ExtractAdhdShaderMetadataWithDefinesViews(
     if(extracted.empty()){
         outErrorMessage.assign("ADHD shader source '");
         outErrorMessage.append(sourceGeneric.data(), sourceGeneric.size());
-        outErrorMessage.append("' declares no [shader(...)], [gpu_kernel], [gpu_pipeline], or gpu_for entrypoints");
+        outErrorMessage.append("' declares no [gpu_kernel], [gpu_pipeline], or gpu_for entrypoints");
         return false;
     }
 
@@ -551,15 +626,18 @@ b8 ExtractAdhdShaderMetadataWithDefinesViews(
 
 b8 CompileAdhdShaderToSlang(
     const ::Path<::ArenaBase>& sourcePath,
+    const ::Path<::ArenaBase>& repoRoot,
     const AStringView entryPoint,
     const Span<const ::Path<::ArenaBase>> includeDirectories,
     const Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
+    const Span<const AStringView> reservedDefines,
     const Span<const ShaderBinaryPayload::ShaderInterfaceDispatchTable> dispatchTables,
     const Span<const ShaderBinaryPayload::ShaderProgrammaticInstantiation> programmaticInstantiations,
     const b8 emitOnlyProgrammaticGpuEntrypoints,
     AString<::ArenaBase>& outSlangSource,
     u32& outCapabilityMask,
     b8& outHasExternalIncludes,
+    Vector<::Path<::ArenaBase>, ::ArenaBase>& outGpuDependencies,
     AString<::ArenaBase>& outErrorMessage
 ){
     using namespace Core::Metascript;
@@ -567,6 +645,7 @@ b8 CompileAdhdShaderToSlang(
     outSlangSource.clear();
     outCapabilityMask = 0u;
     outHasExternalIncludes = false;
+    outGpuDependencies.clear();
     outErrorMessage.clear();
 
     MetaArena metaArena(__hidden_adhd_shader_bridge::s_BridgeArenaName);
@@ -585,14 +664,54 @@ b8 CompileAdhdShaderToSlang(
     ))
         return false;
 
+    MString repoGeneric(metaArena);
+    MStringView relPath;
+    __hidden_adhd_shader_bridge::ResolveRepoRelativeVirtualPath(
+        repoRoot.native(),
+        AStringView{},
+        sourceGeneric,
+        metaArena,
+        repoGeneric,
+        relPath
+    );
+
+    MVector<MString> includeDirsStorage(metaArena);
+    includeDirsStorage.reserve(includeDirectories.size() + 1u);
+    for(const ::Path<::ArenaBase>& dir : includeDirectories){
+        if(dir.empty())
+            continue;
+        MString dirGeneric = PathToGenericString<MChar>(metaArena, dir);
+        if(!dirGeneric.empty())
+            includeDirsStorage.push_back(Move(dirGeneric));
+    }
+    if(!repoGeneric.empty()){
+        const MStringView repoView(repoGeneric.data(), repoGeneric.size());
+        b8 hasRepo = false;
+        for(const MString& existing : includeDirsStorage){
+            if(SameGenericPrefixText(MStringView(existing.data(), existing.size()), repoView)){
+                hasRepo = true;
+                break;
+            }
+        }
+        if(!hasRepo)
+            includeDirsStorage.emplace_back(repoGeneric.data(), repoGeneric.size(), metaArena);
+    }
+
+    MVector<MStringView> includeDirViews(metaArena);
+    includeDirViews.reserve(includeDirsStorage.size());
+    for(const MString& dir : includeDirsStorage)
+        includeDirViews.emplace_back(dir.data(), dir.size());
+
     const MString parentDirGeneric = PathToGenericString<MChar>(metaArena, effectiveSourcePath.parentPath());
     Adhd::AdhdBridgeIncludeResolver resolver(
         MStringView(parentDirGeneric.data(), parentDirGeneric.size()),
-        includeDirectories,
+        Span<const MStringView>(includeDirViews.data(), includeDirViews.size()),
         metaArena
     );
 
     const MVector<MString> macroDefs = __hidden_adhd_shader_bridge::BuildMacroDefinitions(metaArena, defines);
+    MVector<MStringView> reservedDefineViews(metaArena);
+    __hidden_adhd_shader_bridge::BuildReservedDefineViews(reservedDefines, reservedDefineViews);
 
     MVector<MString> slangIncludeDirs(metaArena);
     slangIncludeDirs.reserve(1u + resolver.includeDirs().size());
@@ -657,13 +776,15 @@ b8 CompileAdhdShaderToSlang(
 
     Adhd::Compiler::CompileOptions options;
     options.source = MStringView(sourceText.data(), sourceText.size());
-    options.virtualFilePath = MStringView(sourceGeneric.data(), sourceGeneric.size());
+    options.virtualFilePath = relPath;
+    options.shaderVirtualFilePath = relPath;
     options.includeResolver = &resolver;
     options.macroDefinitions = Span<const MString>(macroDefs.data(), macroDefs.size());
     options.cppIncludeDirectories = Span<const MString>(slangIncludeDirs.data(), slangIncludeDirs.size());
     options.cppDefines = Span<const MString>(macroDefs.data(), macroDefs.size());
     options.slangIncludeDirectories = Span<const MString>(slangIncludeDirs.data(), slangIncludeDirs.size());
     options.slangDefines = Span<const MString>(macroDefs.data(), macroDefs.size());
+    options.reservedShaderDefines = Span<const MStringView>(reservedDefineViews.data(), reservedDefineViews.size());
     options.interfaceDispatchTables = Span<const Adhd::Compiler::InterfaceDispatchTable>(compilerTables.data(), compilerTables.size());
     options.programmaticGpuInstantiations = Span<const Adhd::Compiler::ProgrammaticGpuInstantiation>(compilerInsts.data(), compilerInsts.size());
     options.enableAutoProjectCppIncludes = true;
@@ -689,6 +810,29 @@ b8 CompileAdhdShaderToSlang(
             continue;
         outCapabilityMask |= info.capabilityMask;
     }
+
+    ::ArenaBase& outArena = outGpuDependencies.get_allocator().arena();
+    MStringMap<u8> seenGpuDeps(metaArena);
+    const auto appendGpuDep = [&](const MStringView rawPath){
+        if(rawPath.empty())
+            return;
+        const __hidden_adhd_shader_bridge::MetaPath rawMetaPath(metaArena, rawPath);
+        const auto resolvedDep = ResolveComparisonPath(rawMetaPath);
+        ::Path<::ArenaBase> depPath = resolvedDep
+            ? ::Path<::ArenaBase>(outArena, PathToGenericString<MChar>(metaArena, *resolvedDep))
+            : ::Path<::ArenaBase>(outArena, AStringView(rawPath.data(), rawPath.size())).lexicallyNormal();
+        const MString depGeneric = PathToGenericString<MChar>(metaArena, depPath);
+        if(depGeneric.empty())
+            return;
+        const MStringView depKey(depGeneric.data(), depGeneric.size());
+        if(seenGpuDeps.find(depKey) != seenGpuDeps.end())
+            return;
+        seenGpuDeps.emplace(MString(depKey.data(), depKey.size(), metaArena), 1u);
+        outGpuDependencies.emplace_back(Move(depPath));
+    };
+    appendGpuDep(MStringView(sourceGeneric.data(), sourceGeneric.size()));
+    for(const MString& dep : result.slangMetadata.gpuDependencies)
+        appendGpuDep(MStringView(dep.data(), dep.size()));
 
     outSlangSource.assign(result.generatedSlang.data(), result.generatedSlang.size());
     return true;
@@ -772,7 +916,7 @@ b8 CompileSlangSourceToSpirv(
     }
 
     if(sessionDesc.defaultMatrixLayoutMode == SLANG_MATRIX_LAYOUT_MODE_UNKNOWN)
-        sessionDesc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
+        sessionDesc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_ROW_MAJOR;
 
     const __hidden_adhd_shader_bridge::MetaPath sourceParent = localSourcePath.parentPath();
     MVector<MString> searchPathStrings(metaArena);

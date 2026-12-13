@@ -452,15 +452,15 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> l
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(GpuParamsByteSize(LightSpaceCapturePixelPipeline) == GpuParamsByteSize(LightSpaceCaptureVertexPipeline));
 static_assert(GpuParamsByteSize(LightSpaceResolveHwPipeline) == GpuParamsByteSize(LightSpaceResolvePipeline) + size_of<GpuAccelStruct>());
 
 b8 AreLightSpaceCapturePipelinesReady(in GpuGraphicsPipelineCache graphicsPipelineCache){
-    const FramebufferInfo fbInfo = GpuBuildFramebufferInfo<FramebufferInfo>(LightSpaceCaptureVertexPipeline);
-    const Name vsId = GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex");
-    const Name psId = GpuShaderId(LightSpaceCapturePixelPipeline, "fragment");
-    return graphicsPipelineCache.findGraphics(vsId, s_NameNone, s_ShaderArchiveDefaultVariant, CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(LightSpaceCaptureVertexPipeline), fbInfo)).has_value()
-        && graphicsPipelineCache.findGraphics(vsId, psId, s_ShaderArchiveDefaultVariant, CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(LightSpaceCapturePixelPipeline), fbInfo)).has_value();
+    const FramebufferInfo fbInfo = GpuBuildFramebufferInfo(LightSpaceCaptureVertexPipeline);
+    const Name opaqueVsId = GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex");
+    const Name transparentVsId = GpuShaderId(LightSpaceCapturePixelPipeline, "vertex");
+    const Name transparentPsId = GpuShaderId(LightSpaceCapturePixelPipeline, "fragment");
+    return graphicsPipelineCache.findGraphics(opaqueVsId, s_NameNone, s_ShaderArchiveDefaultVariant, CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(LightSpaceCaptureVertexPipeline), fbInfo)).has_value()
+        && graphicsPipelineCache.findGraphics(transparentVsId, transparentPsId, s_ShaderArchiveDefaultVariant, CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(LightSpaceCapturePixelPipeline), fbInfo)).has_value();
 }
 
 b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
@@ -498,17 +498,18 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
         state.m_pipelineFailed = true;
         return false;
     }
-    const Name vsId = GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex");
-    const FramebufferInfo fbInfo = GpuBuildFramebufferInfo<FramebufferInfo>(LightSpaceCaptureVertexPipeline);
+    const FramebufferInfo fbInfo = GpuBuildFramebufferInfo(LightSpaceCaptureVertexPipeline);
     for(u32 transparentIndex = 0u; transparentIndex < 2u; ++transparentIndex){
         const b8 transparent = transparentIndex != 0u;
+        Name vsId = GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex");
         Name psId = s_NameNone;
         u64 declaredKey = GpuPipelineStateKey(LightSpaceCaptureVertexPipeline);
-        GraphicsPipelineDesc desc = GpuBuildPipelineDesc<GraphicsPipelineDesc>(LightSpaceCaptureVertexPipeline);
+        GraphicsPipelineDesc desc = GpuBuildPipelineDesc(LightSpaceCaptureVertexPipeline);
         if(transparent){
+            vsId = GpuShaderId(LightSpaceCapturePixelPipeline, "vertex");
             psId = GpuShaderId(LightSpaceCapturePixelPipeline, "fragment");
             declaredKey = GpuPipelineStateKey(LightSpaceCapturePixelPipeline);
-            desc = GpuBuildPipelineDesc<GraphicsPipelineDesc>(LightSpaceCapturePixelPipeline);
+            desc = GpuBuildPipelineDesc(LightSpaceCapturePixelPipeline);
         }
         const u64 stateKey = CombinePipelineStateKeyWithFramebuffer(declaredKey, fbInfo);
         if(this.m_graphicsPipelineCache.findGraphics(vsId, psId, s_ShaderArchiveDefaultVariant, stateKey).has_value())

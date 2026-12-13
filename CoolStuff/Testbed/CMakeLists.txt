@@ -7,7 +7,7 @@ file(GLOB _nwb_testbed_adhd_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false "${
 list(REMOVE_ITEM _nwb_testbed_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/project_entry.adhd"
 )
-nwb_target_adhd_sources(testbed SHADERS NAMESPACE "NWB::Testbed" SOURCES ${_nwb_testbed_adhd_sources})
+nwb_target_adhd_sources(testbed NAMESPACE "NWB::Testbed" SOURCES ${_nwb_testbed_adhd_sources})
 unset(_nwb_testbed_adhd_sources)
 nwb_target_adhd_sources(testbed NAMESPACE "NWB" SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/project_entry.adhd"

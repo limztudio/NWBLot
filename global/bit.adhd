@@ -17,12 +17,6 @@ extern u32 BitWidthLowU32(in u32 a0, in u32 a1);
 [cpp_name("::ComputeSobol2U32")]
 extern u64 ComputeSobol2U32(in u32 a0);
 
-[cpp_name("::CountSetBits")]
-extern i32 CountSetBits(in isize a0);
-
-[cpp_name("::CountTrailingZeros")]
-extern i32 CountTrailingZeros(in isize a0);
-
 [cpp_name("::DifferentF64Bits")]
 extern b8 DifferentF64Bits(in f64 a0, in f64 a1);
 

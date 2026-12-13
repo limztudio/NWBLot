@@ -135,7 +135,8 @@ b8 CallableArgumentChecker::check(
     const MStringView calledMemberName,
     MethodDecl& method,
     MVector<Expr*>& arguments,
-    MVector<ParseError>& errors
+    MVector<ParseError>& errors,
+    const BuiltinReceiverMethodInfo* const builtinReceiverMethod
 ){
     b8 ok = true;
     const SourceSpan errSpan = !arguments.empty() && arguments[0] ? arguments[0]->span : method.span;
@@ -171,6 +172,7 @@ b8 CallableArgumentChecker::check(
             : ((builtinFnInfo && i < builtinFnInfo->argRules.size()) ? FindBuiltinFunctionArgRule(builtinFnInfo->argRules[i]) : nullptr);
         const b8 retainsBorrow = targetCallable ? (i < targetCallable->params.size() && targetCallable->params[i].retainsBorrow)
             : builtinReceiverSignature ? (i < builtinReceiverSignature->arity && (builtinReceiverSignature->retainedArgMask & (1u << i)) != 0u)
+            : builtinReceiverMethod ? (i < 32u && (builtinReceiverMethod->retainedArgMask & (1u << i)) != 0u)
             : builtinFnInfo && i < builtinFnInfo->arity && (builtinFnInfo->retainedArgMask & (1u << i)) != 0u;
         if(retainsBorrow){
             arg->isRetainedArg = true;
@@ -321,10 +323,20 @@ b8 CallableArgumentChecker::check(
         m_checker.markSimdResultWrapperAdaptation(expectedParamTypeRef, *arg);
         if(builtinFnInfo && (builtinFnInfo->returnRule == BuiltinFunctionReturnRule::PromoteSimd || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::MatrixMultiply || builtinFnInfo->rejectsSimdStorage)){
             const MStringView actualArgType = m_checker.inferExprBaseType(ownerClass, &method, *arg, scope);
+            if(calledMemberName == "Inverse" && !actualArgType.empty() && !TypeChecker::FindTemplateParam(ownerClass, &method, actualArgType)){
+                const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(actualArgType);
+                if(!matInfo || (matInfo->elemCount != 9u && matInfo->elemCount != 16u)){
+                    m_checker.reportError(errors, arg->span, "'Inverse' requires a square 3x3 or 4x4 matrix type");
+                    ok = false;
+                }
+            }
             const b8 isBoolVecMaskForMaskFn =
                 (calledMemberName == "All" || calledMemberName == "Any" || calledMemberName == "Select")
                 && (actualArgType == "b8x2" || actualArgType == "b8x3" || actualArgType == "b8x4");
-            if(!isBoolVecMaskForMaskFn && SymbolTable::IsSimdOrUnalignedStorageType(actualArgType)){
+            const b8 isSquare3x3ForInverse =
+                (calledMemberName == "Inverse")
+                && (actualArgType == "f32x3x3u" || actualArgType == "f64x3x3" || actualArgType == "f64x3x3u");
+            if(!isBoolVecMaskForMaskFn && !isSquare3x3ForInverse && SymbolTable::IsSimdOrUnalignedStorageType(actualArgType)){
                 m_checker.reportError(errors, arg->span, "SIMD math intrinsics require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                 ok = false;
             }
@@ -345,7 +357,8 @@ b8 CallableArgumentChecker::check(
             }
             b8 typeMismatch = exactTypeMismatch
                 || (builtinArgRule->requiresStringLike && isKnownAdhdType && !(builtinArgRule->isMut ? IsOwningStringType(actualArgType) : IsStringLikeType(actualArgType)))
-                || (builtinArgRule->requiresIntegerScalar && isKnownAdhdType && !BuiltinTypeSemantics::IsIntegerScalarType(actualArgType));
+                || (builtinArgRule->requiresIntegerScalar && isKnownAdhdType && !BuiltinTypeSemantics::IsIntegerScalarType(actualArgType))
+                || (builtinArgRule->requiresUnsignedIntegerScalar && isKnownAdhdType && !BuiltinTypeSemantics::IsUnsignedIntegerScalarType(actualArgType));
             if(const BuiltinContainerArgConstraintInfo* constraint = FindContainerArgConstraint(builtinArgRule->rule); !typeMismatch && constraint){
                 if(constraint->isExactElementCheck){
                     const TypeRef* containerType = actualRef ? m_checker.m_symbols.unwrapTypeAlias(actualRef) : nullptr;

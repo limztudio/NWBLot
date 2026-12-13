@@ -8,7 +8,7 @@ import time
 from checkpoint_report import CHECKPOINT_POLL_SECONDS, CHECKPOINT_STAGE_TIMEOUT_SECONDS
 from fixture_environment import build_fixture_environment
 from native_input import NativeInput
-from probe_common import center
+from probe_common import center, text_hash
 from window_capture_image_codec import Bmp24Codec
 from window_capture_logs import wait_for_log_message
 from window_capture_smoke import (STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, build_launch_environment, collect_log_delta, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed,
@@ -17,6 +17,10 @@ from window_capture_termination import CaptureProcessTermination, LIT_GRACEFUL_E
 from window_capture_validation import validate_expected_log_text
 
 DISPLAY_MARKER_TIMEOUT_SECONDS = 15.0
+CLIPBOARD_VERIFY_TIMEOUT_SECONDS = 5.0
+CLIPBOARD_VERIFY_POLL_SECONDS = 0.05
+CLIPBOARD_READ_MAXIMUM_TIMEOUT_SECONDS = 2.0
+CLIPBOARD_READ_MINIMUM_TIMEOUT_SECONDS = 0.1
 
 
 @dataclass
@@ -140,6 +144,22 @@ class UiFixtureRunBase:
             self.write_report(False)
             raise SmokeFailure(f"{failure_label} displayed-state gate '{name}' failed: {self.failure_report}")
         raise SmokeFailure(f"{failure_label} displayed-state gate '{name}' failed: {report}")
+
+    def require_clipboard(self, text, *, process_label, failure_message, normalize_windows_newlines=False):
+        expected = text.replace("\n", "\r\n") if (normalize_windows_newlines and self.native.windows) else text
+        deadline, observed = min(self.deadline, time.monotonic() + CLIPBOARD_VERIFY_TIMEOUT_SECONDS), None
+        while time.monotonic() < deadline:
+            ensure_process_running(self.process, process_label)
+            observed = self.native.clipboard.read_text(timeout=min(CLIPBOARD_READ_MAXIMUM_TIMEOUT_SECONDS, max(CLIPBOARD_READ_MINIMUM_TIMEOUT_SECONDS, deadline - time.monotonic())))
+            if observed == expected:
+                self.stages[-1]["os_clipboard"] = {"expected": expected, "observed": observed, "passed": True}
+                self.write_report(False)
+                return
+            time.sleep(CLIPBOARD_VERIFY_POLL_SECONDS)
+        self.failure_report = {"stage": self.stages[-1]["stage"], "os_clipboard": {"expected": expected, "observed_bytes": len(observed.encode("utf-8")) if observed is not None else None,
+            "observed_hash": text_hash(observed) if observed is not None else None, "passed": False}}
+        self.write_report(False)
+        raise SmokeFailure(f"{failure_message}: {self.failure_report}")
 
 
 def run_ui_fixture(args, *, fixture, display_marker, driver_type, log_name, label, window_label=None, process_label=None, missing_window_message=None, raw_windows=False, restore_pointer=False,

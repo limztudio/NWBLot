@@ -2,6 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "gjk_epa_helpers.adhd"
+#include "impl/physics/shared/spatial_query_common.adhd"
+
+
 b8 NwbPhysicsQueryRayAabbFast(
     in VectorSingle origin,
     in VectorSingle invDir,

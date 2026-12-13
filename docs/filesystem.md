@@ -18,13 +18,13 @@ Projects configure graphics and storage before device initialization through the
 #include <loader/project_entry.h>
 #include <core/graphics/runtime/runtime.h>
 #include <core/filesystem/volume_file_system.h>
-#include <impl/assets_graphics/bindless/runtime_abi.adhd.h>
+#include <core/graphics/rhi/gpu_descriptor_heap.h>
 
 PROJECT_BEGIN
 
 namespace __hidden_project_startup{
 static b8 ConfigureRuntime(NWB::ProjectStartupContext& context)noexcept{
-    if(!context.graphics.setBindlessHeapAbi(NWB::Impl::AssetsGraphicsBindless::MakeGpuDescriptorHeapAbi()))
+    if(!context.graphics.setBindlessHeapAbi(NWB::Core::s_DefaultBindlessHeapAbi))
         return false;
 
     context.filesystemFactory = +[](NWB::Core::Alloc::GlobalArena& arena, const NWB::Core::Filesystem::VolumeMountDesc& desc)

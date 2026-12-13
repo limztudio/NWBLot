@@ -55,7 +55,7 @@ b8 CppPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MVec
             if(!field)
                 continue;
             if(HasShaderFieldAttrs(*field)){
-                ReportAdhdDiagnostic(m_arena, errors, field->span, "shader field attributes ('semantic', 'vk_location', 'vertex_*', interpolation qualifiers) can only be used in GPU/shader types");
+                ReportAdhdDiagnostic(m_arena, errors, field->span, "shader field attributes ('semantic', 'vertex_*', interpolation qualifiers) can only be used in GPU/shader types");
                 ok = false;
             }
             if(field->type && !checkTypeRef(*field->type, field->span, errors))
@@ -143,7 +143,7 @@ b8 CppPortabilityChecker::checkCallable(const MethodDecl& method, MVector<ParseE
 
     for(const ParamDecl& param : method.params){
         if(HasShaderParamAttrs(param)){
-            ReportAdhdDiagnostic(m_arena, errors, param.span, "shader parameter attributes ('semantic', 'vk_location', 'row_major', 'globallycoherent', interpolation qualifiers) can only be used in GPU/shader callables");
+            ReportAdhdDiagnostic(m_arena, errors, param.span, "shader parameter attributes ('semantic', 'globallycoherent', interpolation qualifiers) can only be used in GPU/shader callables");
             ok = false;
         }
         if(param.type && !checkTypeRef(*param.type, param.span, errors))
@@ -179,6 +179,12 @@ b8 CppPortabilityChecker::checkStmt(const Stmt& stmt, MVector<ParseError>& error
     }
     if(stmt.kind == StmtKind::GpuFor){
         if(stmt.gpuCommandExpr && !checkExpr(*stmt.gpuCommandExpr, errors))
+            ok = false;
+        if(stmt.gpuForIndirectBuf && !checkExpr(*stmt.gpuForIndirectBuf, errors))
+            ok = false;
+        if(stmt.gpuForIndirectOffset && !checkExpr(*stmt.gpuForIndirectOffset, errors))
+            ok = false;
+        if(stmt.gpuForRangeExpr && !checkExpr(*stmt.gpuForRangeExpr, errors))
             ok = false;
         const u8 dim = stmt.effectiveGpuForDim();
         for(u8 axis = 0u; axis < dim; ++axis){
@@ -286,8 +292,8 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
     }
     else if(expr.kind == ExprKind::Identifier && !expr.isBuiltinConstant){
         if(const Stmt* gc = m_symbols.findGlobalConstant(expr.text)){
-            if(gc->hasVkConstantId){
-                ReportAdhdDiagnostic(m_arena, errors, expr.span, "'[vk_constant_id]' specialization constant cannot be used in CPU code");
+            if(gc->isSpecConst){
+                ReportAdhdDiagnostic(m_arena, errors, expr.span, "'[spec_const]' specialization constant cannot be used directly in CPU code; read via 'GpuSpecConst', 'GpuSpecConstId', or 'GpuRunCpu'");
                 ok = false;
             }
             else if(gc->isExtern && gc->isSlangExtern && !gc->isCppExtern()){
@@ -383,8 +389,10 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
     const b8 skipArg0 =
         expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConstId
         || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConst;
+    const b8 skipGpuTargetArg = expr.isGpuHostIntrinsic();
+    const usize gpuTargetIdx = skipGpuTargetArg ? expr.gpuTargetArgIndex() : Limit<usize>::s_Max;
     for(usize ai = 0u; ai < expr.arguments.size(); ++ai){
-        if(skipArg0 && ai == 0u)
+        if((skipArg0 && ai == 0u) || (skipGpuTargetArg && ai == gpuTargetIdx))
             continue;
         if(expr.arguments[ai] && !checkExpr(*expr.arguments[ai], errors))
             ok = false;

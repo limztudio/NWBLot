@@ -166,17 +166,9 @@ Expected<usize> TryHitEditWordCaretGeometry(in Span<EditCaretLine> lines, in Spa
 }
 
 Expected<EditBoxCaretStop> TryFindEditCaretStopByCommittedByte(in Span<EditBoxCaretStop> stops, in usize committedByte){
-    usize low = 0u;
-    usize high = stops.size();
-    while(low < high){
-        const usize mid = low + (high - low) / 2u;
-        if(stops[mid].committedByte < committedByte)
-            low = mid + 1u;
-        else
-            high = mid;
-    }
-    if(low < stops.size() && stops[low].committedByte == committedByte)
-        return stops[low];
+    const Optional<usize> idx = TryFindLowerBoundCommittedByteIndex<EditBoxCaretStop>(stops, committedByte);
+    if(idx.has_value())
+        return stops[idx.value()];
     return MakeUnexpected(Failure());
 }
 

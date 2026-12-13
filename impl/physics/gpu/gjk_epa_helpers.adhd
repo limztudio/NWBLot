@@ -698,7 +698,7 @@ b8 NwbPhysicsEpaMakeFace(
     outNormalDist = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
 
     b8 flipped = false;
-    if(!NwbPhysicsEpaComputeFacePlane(verts[i0In], verts[i1In], verts[i2In], interior, outNormalDist, flipped))
+    if(!NwbPhysicsEpaComputeFacePlane(VectorSingle(verts[i0In]), VectorSingle(verts[i1In]), VectorSingle(verts[i2In]), interior, outNormalDist, flipped))
         return false;
     if(flipped){
         f1 = i2In;
@@ -1008,7 +1008,7 @@ b8 NwbPhysicsRunEpaCached(
 
         u32 killMask = visMask;
         while(killMask != 0u){
-            const u32 fi = LowestSetBit(killMask);
+            const u32 fi = cast<u32>(CountTrailingZeros(killMask));
             killMask &= (killMask - 1u);
             facePackedIdxAlive[fi] &= 0x00ffffffu;
         }

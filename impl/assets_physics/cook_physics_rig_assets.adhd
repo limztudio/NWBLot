@@ -1915,6 +1915,75 @@ b8 ParseRigRagdollAutoGenParamsMap(in Path file, in MetascriptValue mapVal, in S
     });
 }
 
+b8 TryParseRigSourceSkeletonField(
+    in Path file,
+    in StringView key,
+    in MetascriptValue fieldVal,
+    in StringView prefix,
+    mut b8 hasSourceSkeleton,
+    mut StringView sourceSkeleton,
+    mut VectorSingle rootPos,
+    mut VectorSingle rootRot,
+    mut u32 rootRotCount,
+    mut b8 hasRootTransformFields,
+    mut b8 outHandled,
+    mut b8 outOk
+){
+    outHandled = false;
+    outOk = false;
+    if(key == "source_skeleton"){
+        outHandled = true;
+        const Expected<StringView> res = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+        if(!res.has_value())
+            return false;
+        sourceSkeleton = res.value();
+        hasSourceSkeleton = true;
+        outOk = true;
+        return true;
+    }
+    if(key == "root_position"){
+        outHandled = true;
+        hasRootTransformFields = true;
+        outOk = DecodePhysicsFloat3Value(file, fieldVal, prefix, key, rootPos);
+        return outOk;
+    }
+    b8 rootRotOk = false;
+    if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "root_rotation", "root_rotation_euler", "root_rotation_euler_degrees", rootRotCount, rootRot, rootRotOk)){
+        outHandled = true;
+        hasRootTransformFields = true;
+        outOk = rootRotOk;
+        return outOk;
+    }
+    if(key == "joint_overrides"){
+        outHandled = true;
+        if(!fieldVal.isMap()){
+            error("{} '{}': field 'joint_overrides' must be a map", prefix, PathToString(file));
+            return false;
+        }
+        outOk = true;
+        return true;
+    }
+    return false;
+}
+
+b8 ValidateRigSourceSkeletonRequirements(
+    in Path file,
+    in StringView prefix,
+    in b8 hasSourceSkeleton,
+    in b8 hasRootTransformFields,
+    in b8 hasJointOverrides
+){
+    if(!hasSourceSkeleton && hasRootTransformFields){
+        error("{} '{}': 'root_position'/'root_rotation' require 'source_skeleton'", prefix, PathToString(file));
+        return false;
+    }
+    if(!hasSourceSkeleton && hasJointOverrides){
+        error("{} '{}': 'joint_overrides' requires 'source_skeleton'", prefix, PathToString(file));
+        return false;
+    }
+    return true;
+}
+
 b8 ParseRigRagdollDataFromMapWithExtra(
     in Path file,
     in MetascriptValue mapVal,
@@ -2020,26 +2089,10 @@ b8 ParseRigRagdollDataFromMapWithExtra(
             }
             return true;
         }
-        if(key == "source_skeleton"){
-            const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!srcRes.has_value()) return false;
-            sourceSkeleton = srcRes.value();
-            hasSourceSkeleton = true;
-            return true;
-        }
-        if(key == "root_position"){ hasRootTransformFields = true; return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, rootPos); }
-        b8 rootRotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "root_rotation", "root_rotation_euler", "root_rotation_euler_degrees", rootRotCount, rootRot, rootRotOk)){
-            hasRootTransformFields = true;
-            return rootRotOk;
-        }
-        if(key == "joint_overrides"){
-            if(!fieldVal.isMap()){
-                error("{} '{}': field 'joint_overrides' must be a map", prefix, PathToString(file));
-                return false;
-            }
-            return true;
-        }
+        b8 skelHandled = false;
+        b8 skelOk = false;
+        if(TryParseRigSourceSkeletonField(file, key, fieldVal, prefix, hasSourceSkeleton, sourceSkeleton, rootPos, rootRot, rootRotCount, hasRootTransformFields, skelHandled, skelOk) || skelHandled)
+            return skelOk;
         b8 extraHandled = false;
         if(!onExtraField(key, fieldVal, extraHandled))
             return false;
@@ -2054,15 +2107,9 @@ b8 ParseRigRagdollDataFromMapWithExtra(
         error("{} '{}': 'source_skeleton' cannot be combined with explicit 'bones'", prefix, PathToString(file));
         return false;
     }
-    if(!hasSourceSkeleton && hasRootTransformFields){
-        error("{} '{}': 'root_position'/'root_rotation' require 'source_skeleton'", prefix, PathToString(file));
-        return false;
-    }
     const Optional<in MetascriptValue> overridesOpt = mapVal.borrowField("joint_overrides");
-    if(!hasSourceSkeleton && overridesOpt.has_value()){
-        error("{} '{}': 'joint_overrides' requires 'source_skeleton'", prefix, PathToString(file));
+    if(!ValidateRigSourceSkeletonRequirements(file, prefix, hasSourceSkeleton, hasRootTransformFields, overridesOpt.has_value()))
         return false;
-    }
 
     if(hasSourceSkeleton){
         RigSkeletonLoadResult skel;
@@ -2605,26 +2652,10 @@ b8 ParseRigArticulationDataFromMapWithExtra(
             hasMjcfXml = true;
             return true;
         }
-        if(key == "source_skeleton"){
-            const Expected<StringView> res = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!res.has_value()) return false;
-            sourceSkeleton = res.value();
-            hasSourceSkeleton = true;
-            return true;
-        }
-        if(key == "root_position"){ hasRootTransformFields = true; return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, rootPos); }
-        b8 rootRotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "root_rotation", "root_rotation_euler", "root_rotation_euler_degrees", rootRotCount, rootRot, rootRotOk)){
-            hasRootTransformFields = true;
-            return rootRotOk;
-        }
-        if(key == "joint_overrides"){
-            if(!fieldVal.isMap()){
-                error("{} '{}': field 'joint_overrides' must be a map", prefix, PathToString(file));
-                return false;
-            }
-            return true;
-        }
+        b8 skelHandled = false;
+        b8 skelOk = false;
+        if(TryParseRigSourceSkeletonField(file, key, fieldVal, prefix, hasSourceSkeleton, sourceSkeleton, rootPos, rootRot, rootRotCount, hasRootTransformFields, skelHandled, skelOk) || skelHandled)
+            return skelOk;
         b8 extraHandled = false;
         if(!onExtraField(key, fieldVal, extraHandled))
             return false;
@@ -2646,15 +2677,9 @@ b8 ParseRigArticulationDataFromMapWithExtra(
         error("{} '{}': 'links', 'source_skeleton', 'urdf_file', 'urdf_xml', 'mjcf_file', and 'mjcf_xml' are mutually exclusive", prefix, PathToString(file));
         return false;
     }
-    if(!hasSourceSkeleton && hasRootTransformFields){
-        error("{} '{}': 'root_position'/'root_rotation' require 'source_skeleton'", prefix, PathToString(file));
-        return false;
-    }
     const Optional<in MetascriptValue> overridesOpt = mapVal.borrowField("joint_overrides");
-    if(!hasSourceSkeleton && overridesOpt.has_value()){
-        error("{} '{}': 'joint_overrides' requires 'source_skeleton'", prefix, PathToString(file));
+    if(!ValidateRigSourceSkeletonRequirements(file, prefix, hasSourceSkeleton, hasRootTransformFields, overridesOpt.has_value()))
         return false;
-    }
 
     if(hasExplicitIsFixedBase)
         outData.isFixedBase = explicitIsFixedBase;

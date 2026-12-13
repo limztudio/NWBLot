@@ -2,6 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "solver_body_helpers.adhd"
+#include "impl/physics/shared/contact_solver_common.adhd"
+
+
 u32 NwbPhysicsResHashShapePair(in u32 shapeA, in u32 shapeB, in u32 manifoldSubKey, in u32 mask){
     const u32 lo = Min(shapeA, shapeB);
     const u32 hi = Max(shapeA, shapeB);

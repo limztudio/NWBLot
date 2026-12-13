@@ -35,6 +35,31 @@ public:
 
 
 public:
+    struct GpuPushConstantSimdStorage final{
+        MStringView unalignedType;
+        MStringView loadFn;
+        MStringView storeFn;
+    };
+
+    [[nodiscard]] static b8 TryResolveGpuPushConstantSimdStorage(
+        MStringView baseName,
+        MString& ownedTypeBuf,
+        GpuPushConstantSimdStorage& out
+    );
+
+    [[nodiscard]] static b8 EmitGpuScalarFieldTransferCpp(
+        MString& out,
+        const SymbolTable& symbols,
+        const TypeRef& typeRef,
+        usize constOff,
+        MStringView dynOffExpr,
+        MStringView fieldExpr,
+        MStringView indentStr,
+        b8 isPack,
+        u32 depth,
+        MetaArena& arena
+    );
+
     [[nodiscard]] MString emitHeader(const TranslationUnit& unit, MStringView namespacePath)const;
 
 
@@ -48,6 +73,7 @@ private:
     void emitClassMethodsCpp(MString& out, const ClassDecl& decl, Span<const FieldDecl* const> orderedFields, b8 forceInlineBody, b8 classNeedsArena)const;
     void emitClassFieldsCpp(MString& out, const ClassDecl& decl, Span<const FieldDecl* const> orderedFields)const;
     void emitMaterialHostHelpersCpp(MString& out, const ClassDecl& decl)const;
+    void emitInterfaceStateHelpersCpp(MString& out, const ClassDecl& decl)const;
     void emitGpuKernelStruct(MString& out, const MethodDecl& kernel, MStringView shaderVirtualPath, const GpuTemplateInstantiation* gpuTemplateInst = nullptr)const;
     void emitGpuPipelineStruct(MString& out, const ClassDecl& pipeline, MStringView shaderVirtualPath, const GpuTemplateInstantiation* gpuTemplateInst = nullptr, Span<const ClassTemplateInstantiation* const> classInstantiations = {})const;
     void emitTemplateSpecializationBindings(MString& out, Span<const TemplateParamDecl> params, Span<const TypeArg> args, MStringView trailingText)const;

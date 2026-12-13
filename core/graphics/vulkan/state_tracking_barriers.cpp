@@ -7,6 +7,7 @@
 #include "state_tracking_detail.h"
 #include "queue_barrier_scope_policy.h"
 
+#include <core/graphics/rhi/resource_range_partition.h>
 #include <core/common/log.h>
 
 #include <global/containers.h>
@@ -127,6 +128,192 @@ namespace __hidden_state_tracking_barriers{
         && lhs.baseArraySlice == rhs.baseArraySlice
         && lhs.numArraySlices == rhs.numArraySlices
     ;
+}
+
+[[nodiscard]] b8 SubresourcesOverlap(const TextureSubresourceSet& lhs, const TextureSubresourceSet& rhs)noexcept{
+    return lhs.hasExtent()
+        && rhs.hasExtent()
+        && static_cast<u64>(lhs.baseMipLevel) < rhs.mipEnd()
+        && static_cast<u64>(rhs.baseMipLevel) < lhs.mipEnd()
+        && static_cast<u64>(lhs.baseArraySlice) < rhs.arrayEnd()
+        && static_cast<u64>(rhs.baseArraySlice) < lhs.arrayEnd();
+}
+
+struct MergedBufferUse{
+    Buffer* buffer = nullptr;
+    BufferRange range{};
+    ResourceStates::Mask readStates = ResourceStates::Unknown;
+    b8 isWrite = false;
+    b8 updateState = false;
+};
+
+struct MergedTextureUse{
+    Texture* texture = nullptr;
+    TextureSubresourceSet subresources{};
+    ResourceStates::Mask readStates = ResourceStates::Unknown;
+    b8 isWrite = false;
+    b8 updateState = false;
+};
+
+void InsertMergedBufferUse(
+    Vector<MergedBufferUse, Alloc::ScratchArena>& bufferUses,
+    Alloc::ScratchArena& scratchArena,
+    Buffer* const targetBuffer,
+    const BufferRange incomingRange,
+    const ResourceStates::Mask incomingTargetState,
+    const b8 incomingIsWrite
+){
+    if(!targetBuffer || !incomingRange.hasExtent())
+        return;
+
+    const ResourceStates::Mask incomingReadStates = incomingIsWrite ? ResourceStates::Unknown : incomingTargetState;
+    b8 anyOverlap = false;
+    for(MergedBufferUse& existing : bufferUses){
+        if(existing.buffer != targetBuffer)
+            continue;
+        if(existing.range == incomingRange){
+            existing.isWrite = existing.isWrite || incomingIsWrite;
+            existing.readStates |= incomingReadStates;
+            return;
+        }
+        if(existing.range.intersect(incomingRange).hasExtent())
+            anyOverlap = true;
+    }
+    if(!anyOverlap){
+        bufferUses.push_back(MergedBufferUse{
+            targetBuffer,
+            incomingRange,
+            incomingReadStates,
+            incomingIsWrite,
+            false
+        });
+        return;
+    }
+
+    Vector<MergedBufferUse, Alloc::ScratchArena> localUses(scratchArena);
+    for(usize i = bufferUses.size(); i > 0u; --i){
+        if(bufferUses[i - 1u].buffer == targetBuffer){
+            localUses.push_back(bufferUses[i - 1u]);
+            bufferUses.erase(bufferUses.begin() + (i - 1u));
+        }
+    }
+    localUses.push_back(MergedBufferUse{ targetBuffer, incomingRange, incomingReadStates, incomingIsWrite, false });
+
+    b8 hasPendingEmit = false;
+    MergedBufferUse pendingEmit{};
+    (void)PartitionBufferIntervals(
+        scratchArena,
+        localUses.size(),
+        [&localUses](const usize idx)noexcept{ return localUses[idx].range; },
+        [&](const u64 segBegin, const u64 segEnd, const Span<const u32> activeIndices){
+            b8 segWrite = false;
+            ResourceStates::Mask segReadStates = ResourceStates::Unknown;
+            for(const u32 idx : activeIndices){
+                const MergedBufferUse& u = localUses[idx];
+                segWrite = segWrite || u.isWrite;
+                segReadStates |= u.readStates;
+            }
+            if(
+                hasPendingEmit
+                && pendingEmit.range.end() == segBegin
+                && pendingEmit.isWrite == segWrite
+                && pendingEmit.readStates == segReadStates
+            ){
+                pendingEmit.range.byteSize += (segEnd - segBegin);
+                return;
+            }
+            if(hasPendingEmit)
+                bufferUses.push_back(pendingEmit);
+            pendingEmit = MergedBufferUse{
+                targetBuffer,
+                BufferRange(segBegin, segEnd - segBegin),
+                segReadStates,
+                segWrite,
+                false
+            };
+            hasPendingEmit = true;
+        }
+    );
+    if(hasPendingEmit)
+        bufferUses.push_back(pendingEmit);
+}
+
+void InsertMergedTextureUse(
+    Vector<MergedTextureUse, Alloc::ScratchArena>& textureUses,
+    Alloc::ScratchArena& scratchArena,
+    Texture* const texture,
+    const TextureSubresourceSet& resolvedSubresources,
+    const ResourceStates::Mask incomingTargetState,
+    const b8 incomingIsWrite
+){
+    if(!texture || !VulkanDetail::IsTextureSubresourceRangeValid(resolvedSubresources))
+        return;
+
+    const ResourceStates::Mask incomingReadStates = incomingIsWrite ? ResourceStates::Unknown : incomingTargetState;
+    b8 anyOverlap = false;
+    for(MergedTextureUse& existing : textureUses){
+        if(existing.texture != texture)
+            continue;
+        if(SubresourcesEqual(existing.subresources, resolvedSubresources)){
+            existing.isWrite = existing.isWrite || incomingIsWrite;
+            existing.readStates |= incomingReadStates;
+            return;
+        }
+        if(SubresourcesOverlap(existing.subresources, resolvedSubresources))
+            anyOverlap = true;
+    }
+    if(!anyOverlap){
+        textureUses.push_back(MergedTextureUse{
+            texture,
+            resolvedSubresources,
+            incomingReadStates,
+            incomingIsWrite,
+            false
+        });
+        return;
+    }
+
+    Vector<MergedTextureUse, Alloc::ScratchArena> localUses(scratchArena);
+    for(usize i = textureUses.size(); i > 0u; --i){
+        if(textureUses[i - 1u].texture == texture){
+            localUses.push_back(textureUses[i - 1u]);
+            textureUses.erase(textureUses.begin() + (i - 1u));
+        }
+    }
+    localUses.push_back(MergedTextureUse{ texture, resolvedSubresources, incomingReadStates, incomingIsWrite, false });
+
+    (void)PartitionTextureSubresourceRects(
+        scratchArena,
+        localUses.size(),
+        [&localUses](const usize idx)noexcept{ return localUses[idx].subresources; },
+        [&](const u64 m0, const u64 m1, const u64 s0, const u64 s1, const Span<const u32> activeIndices){
+            b8 cellWrite = false;
+            ResourceStates::Mask cellReadStates = ResourceStates::Unknown;
+            for(const u32 idx : activeIndices){
+                const MergedTextureUse& u = localUses[idx];
+                cellWrite = cellWrite || u.isWrite;
+                cellReadStates |= u.readStates;
+            }
+            const MipLevel numMips = (m1 == Limit<u64>::s_Max)
+                ? TextureSubresourceSet::s_AllMipLevels
+                : static_cast<MipLevel>(Min<u64>(m1 - m0, static_cast<u64>(Limit<u32>::s_Max - 1u)));
+            const ArraySlice numSlices = (s1 == Limit<u64>::s_Max)
+                ? TextureSubresourceSet::s_AllArraySlices
+                : static_cast<ArraySlice>(Min<u64>(s1 - s0, static_cast<u64>(Limit<u32>::s_Max - 1u)));
+            textureUses.push_back(MergedTextureUse{
+                texture,
+                TextureSubresourceSet(
+                    static_cast<MipLevel>(m0),
+                    numMips,
+                    static_cast<ArraySlice>(s0),
+                    numSlices
+                ),
+                cellReadStates,
+                cellWrite,
+                false
+            });
+        }
+    );
 }
 
 };
@@ -311,8 +498,8 @@ void CommandList::setAccelStructState(RayTracingAccelStruct* accelStructResource
         setBufferState(as.m_buffer.get(), stateBits, forceMemoryDependency);
 }
 
-void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, const Span<const GpuResourceBinding> bindings){
-    if(bindings.empty())
+void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, const Span<const GpuResourceBinding> bindings, Buffer* const indirectBuffer, const BufferRange indirectRange){
+    if(bindings.empty() && !indirectBuffer)
         return;
 
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("transition bindless resources");
@@ -328,32 +515,35 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
 
     Alloc::ScratchArena scratchArena(VulkanArenaScope::s_DescriptorBindingArena);
     Vector<GpuDescriptorHeap::ResolvedBindlessResource, Alloc::ScratchArena> resolved(scratchArena);
-    if(!heap.resolveBindlessResources(bindings, resolved)){
+    if(!bindings.empty() && !heap.resolveBindlessResources(bindings, resolved)){
         rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("failed to resolve bindless descriptor resources"));
         return;
     }
-    if(resolved.empty())
+    if(resolved.empty() && !indirectBuffer)
         return;
 
-    struct MergedBufferUse{
-        Buffer* buffer = nullptr;
-        BufferRange range{};
-        ResourceStates::Mask readStates = ResourceStates::Unknown;
-        b8 isWrite = false;
-        b8 updateState = false;
-    };
-    struct MergedTextureUse{
-        Texture* texture = nullptr;
-        TextureSubresourceSet subresources{};
-        ResourceStates::Mask readStates = ResourceStates::Unknown;
-        b8 isWrite = false;
-        b8 updateState = false;
-    };
-
-    Vector<MergedBufferUse, Alloc::ScratchArena> bufferUses(scratchArena);
-    Vector<MergedTextureUse, Alloc::ScratchArena> textureUses(scratchArena);
-    bufferUses.reserve(resolved.size());
+    Vector<__hidden_state_tracking_barriers::MergedBufferUse, Alloc::ScratchArena> bufferUses(scratchArena);
+    Vector<__hidden_state_tracking_barriers::MergedTextureUse, Alloc::ScratchArena> textureUses(scratchArena);
+    bufferUses.reserve(resolved.size() + (indirectBuffer ? 1u : 0u));
     textureUses.reserve(resolved.size());
+
+    if(indirectBuffer && indirectBuffer->m_creationDesc.byteSize > 0u){
+        if(!VulkanStateTrackingDetail::IsBufferStateRangeValid(indirectRange, indirectBuffer->m_creationDesc)){
+            rejectCommandRecording(s_OperationName, VulkanStateTrackingDetail::s_ByteRangeOutsideBufferReason);
+            return;
+        }
+        const BufferRange resolvedIndirectRange = indirectRange.resolve(indirectBuffer->m_creationDesc);
+        if(resolvedIndirectRange.hasExtent()){
+            __hidden_state_tracking_barriers::InsertMergedBufferUse(
+                bufferUses,
+                scratchArena,
+                indirectBuffer,
+                resolvedIndirectRange,
+                ResourceStates::IndirectArgument,
+                false
+            );
+        }
+    }
 
     for(const GpuDescriptorHeap::ResolvedBindlessResource& entry : resolved){
         if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Buffer || entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct){
@@ -368,25 +558,14 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
             if(!targetRange.hasExtent())
                 continue;
 
-            b8 merged = false;
-            for(MergedBufferUse& existing : bufferUses){
-                if(existing.buffer == targetBuffer && existing.range == targetRange){
-                    existing.isWrite = existing.isWrite || entry.isWrite;
-                    if(!entry.isWrite)
-                        existing.readStates |= entry.targetState;
-                    merged = true;
-                    break;
-                }
-            }
-            if(!merged){
-                bufferUses.push_back(MergedBufferUse{
-                    targetBuffer,
-                    targetRange,
-                    entry.isWrite ? ResourceStates::Unknown : entry.targetState,
-                    entry.isWrite,
-                    false
-                });
-            }
+            __hidden_state_tracking_barriers::InsertMergedBufferUse(
+                bufferUses,
+                scratchArena,
+                targetBuffer,
+                targetRange,
+                entry.targetState,
+                entry.isWrite
+            );
             if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct && entry.accelStruct)
                 retainResource(entry.accelStruct.get());
             continue;
@@ -395,28 +574,14 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
         if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Texture && entry.texture){
             Texture* const texture = entry.texture.get();
             const TextureSubresourceSet resolvedSubresources = entry.textureSubresources.resolve(texture->m_creationDesc, TextureSubresourceMipResolve::Range);
-            if(!VulkanDetail::IsTextureSubresourceRangeValid(resolvedSubresources))
-                continue;
-
-            b8 merged = false;
-            for(MergedTextureUse& existing : textureUses){
-                if(existing.texture == texture && __hidden_state_tracking_barriers::SubresourcesEqual(existing.subresources, resolvedSubresources)){
-                    existing.isWrite = existing.isWrite || entry.isWrite;
-                    if(!entry.isWrite)
-                        existing.readStates |= entry.targetState;
-                    merged = true;
-                    break;
-                }
-            }
-            if(!merged){
-                textureUses.push_back(MergedTextureUse{
-                    texture,
-                    resolvedSubresources,
-                    entry.isWrite ? ResourceStates::Unknown : entry.targetState,
-                    entry.isWrite,
-                    false
-                });
-            }
+            __hidden_state_tracking_barriers::InsertMergedTextureUse(
+                textureUses,
+                scratchArena,
+                texture,
+                resolvedSubresources,
+                entry.targetState,
+                entry.isWrite
+            );
         }
     }
 
@@ -424,9 +589,9 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
     const b8 rayTracingStageAvailable = m_context.extensions.khrRayTracingPipeline;
 
     // Pass 1: inspect pre-dispatch states and enqueue all required barriers before mutating dirtyWrite.
-    for(MergedBufferUse& use : bufferUses){
+    for(__hidden_state_tracking_barriers::MergedBufferUse& use : bufferUses){
         Buffer& buffer = *use.buffer;
-        const ResourceStates::Mask targetState = use.isWrite ? ResourceStates::UnorderedAccess : use.readStates;
+        const ResourceStates::Mask targetState = (use.isWrite ? ResourceStates::UnorderedAccess : ResourceStates::Unknown) | use.readStates;
         const ResourceStates::Mask permanentState = m_stateTracker.getPermanentBufferState(&buffer);
         if(permanentState != ResourceStates::Unknown){
             if(!use.isWrite && !VulkanDetail::HasBufferDeviceWriteState(permanentState) && (permanentState & targetState) == targetState){
@@ -500,7 +665,7 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
         retainResource(&buffer);
     }
 
-    for(MergedTextureUse& use : textureUses){
+    for(__hidden_state_tracking_barriers::MergedTextureUse& use : textureUses){
         Texture& texture = *use.texture;
         const ResourceStates::Mask targetState = use.isWrite ? ResourceStates::UnorderedAccess : use.readStates;
         const ResourceStates::Mask permanentState = m_stateTracker.getPermanentTextureState(&texture);
@@ -584,13 +749,13 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
 
     // Pass 2: update tracked states (read-only first, then writes so overlapping writes dominate).
     for(const b8 passWrite : { false, true }){
-        for(const MergedBufferUse& use : bufferUses){
+        for(const __hidden_state_tracking_barriers::MergedBufferUse& use : bufferUses){
             if(use.isWrite != passWrite || !use.updateState)
                 continue;
-            const ResourceStates::Mask targetState = use.isWrite ? ResourceStates::UnorderedAccess : use.readStates;
+            const ResourceStates::Mask targetState = (use.isWrite ? ResourceStates::UnorderedAccess : ResourceStates::Unknown) | use.readStates;
             m_stateTracker.beginTrackingTransientBuffer(*use.buffer, targetState, use.range, false, use.isWrite);
         }
-        for(const MergedTextureUse& use : textureUses){
+        for(const __hidden_state_tracking_barriers::MergedTextureUse& use : textureUses){
             if(use.isWrite != passWrite || !use.updateState)
                 continue;
             const ResourceStates::Mask targetState = use.isWrite ? ResourceStates::UnorderedAccess : use.readStates;

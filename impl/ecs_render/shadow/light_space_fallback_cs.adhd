@@ -13,7 +13,7 @@
 #endif
 #define NWB_CSG_RAY_HARDWARE 0
 
-#include "light_space_resources.adhd"
+#include "light_space_view.adhd"
 #include "shadow_heap_resources.adhd"
 #include "sw_binding_slots.adhd"
 #include "light_space_deferred.adhd"

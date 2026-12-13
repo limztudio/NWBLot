@@ -141,7 +141,7 @@ void CommandList::setComputeState(const ComputeState& state){
     retainResource(state.indirectParams);
 
     auto& pipeline = *MakeNotNull(state.pipeline);
-    updateActivePushConstantPipeline(s_PipelineKindCompute, pipeline.pipelineLayout, pipeline.pushConstantByteSize, GpuQueueCapability::Compute);
+    updateActivePushConstantPipeline(pipeline.pipelineLayout, pipeline.pushConstantByteSize, GpuQueueCapability::Compute);
     retainResource(&pipeline);
     if(bindPipeline)
         m_context.deviceDispatch.vkCmdBindPipeline(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.m_pipeline);
@@ -168,20 +168,11 @@ void CommandList::dispatch(u32 groupsX, u32 groupsY, u32 groupsZ){
 }
 
 b8 CommandList::transitionAndCommitIndirectArgumentBuffer(Buffer& buffer, const u64 offsetBytes, const u64 sizeBytes){
-    const BufferRange indirectRange(offsetBytes, sizeBytes);
-    const ResourceStates::Mask currentState = m_stateTracker.getBufferState(&buffer, indirectRange);
-    const ResourceStates::Mask targetState = (
-        currentState != ResourceStates::Unknown
-        && !VulkanDetail::HasBufferDeviceWriteState(currentState)
-        && (currentState & (ResourceStates::ShaderResource | ResourceStates::ConstantBuffer)) != ResourceStates::Unknown
-    )
-        ? (currentState | ResourceStates::IndirectArgument)
-        : ResourceStates::IndirectArgument;
-
-    setBufferState(&buffer, targetState, false, indirectRange);
+    ensureReadOnlyBufferState(buffer, ResourceStates::IndirectArgument, BufferRange(offsetBytes, sizeBytes));
     if(m_commandRecordingFailed)
         return false;
-    commitBarriers();
+    if(!m_pendingBufferBarriers.empty() || !m_pendingImageBarriers.empty())
+        commitBarriers();
     return !m_commandRecordingFailed;
 }
 

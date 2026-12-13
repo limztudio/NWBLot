@@ -209,9 +209,27 @@ public:
         Span<const GpuResourceBinding> bindings,
         Vector<ResolvedBindlessResource, Alloc::ScratchArena>& outResolved
     )const;
+    [[nodiscard]] b8 resolveBufferSlot(u32 slot, BufferHandle& outBuffer, BufferRange& outRange)const noexcept;
 
 
 private:
+    [[nodiscard]] b8 resolveBdaBinding(
+        const GpuResourceBinding& binding,
+        ResourceStates::Mask targetState,
+        GpuResourceAccess::Enum access,
+        b8 isWrite,
+        ResolvedBindlessResource& outEntry
+    )const noexcept;
+    [[nodiscard]] b8 resolveBufferSlotLocked(
+        u32 slot,
+        b8 allowStorage,
+        b8 allowSampled,
+        b8 allowUniform,
+        u64 extraByteOffset,
+        u64 extraByteSize,
+        BufferHandle& outBuffer,
+        BufferRange& outRange
+    )const noexcept;
     [[nodiscard]] SlotAllocator& allocatorForClass(GpuDescriptorClass::Enum descriptorClass)noexcept;
     template<typename HandleT, typename ResourceT>
     [[nodiscard]] b8 commitDescriptorWriteLocked(

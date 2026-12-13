@@ -19,17 +19,6 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 GpuTaskGraph::applyCompiledBarrier(
-    const GpuCompiledGraph& compiledGraph,
-    const GpuCompiledGraph::ReadView& planAccess,
-    const GpuPacketRecordingAccess& recordingAccess,
-    const GpuTaskId& task,
-    const GpuCompiledBarrier& barrier,
-    CommandList& commandList
-)const{
-    return applyCompiledBarriers(compiledGraph, planAccess, recordingAccess, task, Span<const GpuCompiledBarrier>(&barrier, 1u), commandList);
-}
-
 b8 GpuTaskGraph::applyCompiledBarriers(
     const GpuCompiledGraph& compiledGraph,
     const GpuCompiledGraph::ReadView& planAccess,

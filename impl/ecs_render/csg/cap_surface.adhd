@@ -18,15 +18,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbCsgCapFillPixelInput{
-    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
-    [vk_location(s_ShaderDeferredFullscreenUvLocation), semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 NwbMeshSurface NwbCsgCapSurface(in u32 csgContextHeapSlot, in NwbCsgIntervalCapPixel cap, in NwbCsgReceiverRange receiver, in VectorSingle incidentDirection){
     NwbShadowHit hit;
     hit.meshInstanceIndex = receiver.materialContext.z;

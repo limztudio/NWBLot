@@ -349,10 +349,10 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
     if(!visitsResult.has_value())
         return MakeUnexpected(Failure());
 
-    GpuBuffer<NwbBvhNode> sceneNodesHandle = snapshot.deref().sceneDescriptor.handle;
+    const GpuBuffer<NwbBvhNode> sceneNodesHandle = snapshot.deref().sceneDescriptor.handle;
     const GpuBuffer<NwbSceneRefitInstance> refitInputsHandle = snapshot.deref().inputDescriptor;
-    GpuBuffer<u32> parentsHandle = snapshot.deref().parentDescriptor;
-    GpuBuffer<u32> visitCountersHandle = snapshot.deref().visitCounterDescriptor;
+    const GpuBuffer<u32> parentsHandle = snapshot.deref().parentDescriptor;
+    const GpuBuffer<u32> visitCountersHandle = snapshot.deref().visitCounterDescriptor;
     Vector<GpuTaskResourceUse> meshNodeUses;
     meshNodeUses.reserve(snapshot.deref().meshNodes.size());
     HashSet<u32> seenMeshNodes;

@@ -497,10 +497,17 @@ public:
     void beginTrackingBufferState(Buffer& buffer, ResourceStates::Mask stateBits, BufferRange range = s_EntireBuffer){
         beginTrackingBufferState(&buffer, stateBits, range);
     }
-    void transitionBindlessResources(const GpuDescriptorHeap& heap, Span<const GpuResourceBinding> bindings);
+    void transitionBindlessResources(const GpuDescriptorHeap& heap, Span<const GpuResourceBinding> bindings, Buffer* indirectBuffer = nullptr, BufferRange indirectRange = s_EntireBuffer);
+    void transitionBindlessResources(const GpuDescriptorHeap& heap, const Span<const GpuResourceBinding> bindings, Buffer& indirectBuffer, const BufferRange indirectRange = s_EntireBuffer){
+        transitionBindlessResources(heap, bindings, &indirectBuffer, indirectRange);
+    }
     template<usize N>
-    void transitionBindlessResources(const GpuDescriptorHeap& heap, const GpuResourceBindings<N>& bindings){
-        transitionBindlessResources(heap, Span<const GpuResourceBinding>(bindings.data(), bindings.size()));
+    void transitionBindlessResources(const GpuDescriptorHeap& heap, const GpuResourceBindings<N>& bindings, Buffer* const indirectBuffer = nullptr, const BufferRange indirectRange = s_EntireBuffer){
+        transitionBindlessResources(heap, Span<const GpuResourceBinding>(bindings.data(), bindings.size()), indirectBuffer, indirectRange);
+    }
+    template<usize N>
+    void transitionBindlessResources(const GpuDescriptorHeap& heap, const GpuResourceBindings<N>& bindings, Buffer& indirectBuffer, const BufferRange indirectRange = s_EntireBuffer){
+        transitionBindlessResources(heap, Span<const GpuResourceBinding>(bindings.data(), bindings.size()), &indirectBuffer, indirectRange);
     }
     void seedBufferState(Buffer* buffer, ResourceStates::Mask stateBits, BufferRange range = s_EntireBuffer);
     void seedBufferState(Buffer& buffer, ResourceStates::Mask stateBits, BufferRange range = s_EntireBuffer){
@@ -601,7 +608,9 @@ private:
     void setGraphicsStencilReferenceIfChanged(u8 stencilRef)noexcept;
     [[nodiscard]] b8 transitionAndCommitIndirectArgumentBuffer(Buffer& buffer, u64 offsetBytes, u64 sizeBytes);
     void clearDirtyPipelineStates(u8 keepMask = 0u)noexcept;
-    void updateActivePushConstantPipeline(u8 pipelineKind, VkPipelineLayout layout, u32 pushConstantBytes, GpuQueueCapability::Mask capability)noexcept;
+    void updateActivePushConstantPipeline(VkPipelineLayout layout, u32 pushConstantBytes, GpuQueueCapability::Mask capability)noexcept;
+    template<typename PipelineT>
+    void applyRasterPipelineAndDynamicState(PipelineT* pipeline, b8 pipelineChanged, const Color& blendConstantColor, b8 blendConstantsChanged, u8 dynamicStencilRefValue, b8 dynamicStencilRefChanged, b8 updateDynamicStateOnBind)noexcept;
     void setBufferStateValidated(Buffer& buffer, ResourceStates::Mask stateBits, b8 forceMemoryDependency, const BufferRange& resolvedRange);
     void queueWriteBufferCopyAndBarrier(Buffer& buffer, VkBuffer srcVkBuf, u64 stagingOffset, u64 destOffsetBytes, u64 dataSize, ResourceStates::Mask permanentState);
     void setCopyDestBufferState(Buffer& buffer, const BufferRange& resolvedRange, ResourceStates::Mask stateBits = ResourceStates::CopyDest);
@@ -836,11 +845,6 @@ private:
     static constexpr u8 s_DirtyComputeState = 1u << 1u;
     static constexpr u8 s_DirtyMeshletState = 1u << 2u;
     static constexpr u8 s_DirtyRayTracingState = 1u << 3u;
-    static constexpr u8 s_PipelineKindNone = 0u;
-    static constexpr u8 s_PipelineKindGraphics = 1u;
-    static constexpr u8 s_PipelineKindCompute = 2u;
-    static constexpr u8 s_PipelineKindMeshlet = 3u;
-    static constexpr u8 s_PipelineKindRayTracing = 4u;
 
 
 private:
@@ -871,7 +875,6 @@ private:
     b8 m_hasPendingBufferCopies = false;
     u8 m_recordingFastCapabilityMask = 0u;
     u8 m_dirtyPipelineStateMask = 0u;
-    u8 m_activePipelineKind = s_PipelineKindNone;
     GpuQueueCapability::Mask m_activePipelineRequiredCapability = GpuQueueCapability::None;
     u32 m_activePipelinePushConstantBytes = 0u;
     u32 m_barrierBatchDepth = 0u;
@@ -916,6 +919,38 @@ private:
     HashMap<TextureSubresourceStateKey, GpuPhysicalQueueId, Alloc::GlobalArena, TextureSubresourceStateKeyHasher, TextureSubresourceStateKeyEqualTo> m_textureOwnershipReleaseDestinations;
     HashMap<NotNull<Buffer*>, Vector<BufferOwnershipRelease, Alloc::GlobalArena>, Alloc::GlobalArena, Hasher<NotNull<Buffer*>>, EqualTo<NotNull<Buffer*>>> m_bufferOwnershipReleaseDestinations;
 };
+
+template<typename PipelineT>
+inline void CommandList::applyRasterPipelineAndDynamicState(
+    PipelineT* const pipelinePtr,
+    const b8 pipelineChanged,
+    const Color& blendConstantColor,
+    const b8 blendConstantsChanged,
+    const u8 dynamicStencilRefValue,
+    const b8 dynamicStencilRefChanged,
+    const b8 updateDynamicStateOnUnchanged
+)noexcept{
+    if(!pipelinePtr){
+        updateActivePushConstantPipeline(VK_NULL_HANDLE, 0u, GpuQueueCapability::None);
+        return;
+    }
+
+    auto& pipeline = *MakeNotNull(pipelinePtr);
+    updateActivePushConstantPipeline(pipeline.pipelineLayout, pipeline.pushConstantByteSize, GpuQueueCapability::Graphics);
+    if(pipelineChanged){
+        retainResource(&pipeline);
+        m_context.deviceDispatch.vkCmdBindPipeline(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.m_pipeline);
+        setRasterDynamicState(pipeline.m_desc.renderState, blendConstantColor, dynamicStencilRefValue);
+        return;
+    }
+
+    if(updateDynamicStateOnUnchanged){
+        if(blendConstantsChanged)
+            setGraphicsBlendConstantsIfChanged(blendConstantColor);
+        if(pipeline.m_desc.renderState.depthStencilState.dynamicStencilRef && dynamicStencilRefChanged)
+            setGraphicsStencilReferenceIfChanged(dynamicStencilRefValue);
+    }
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

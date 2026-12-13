@@ -149,7 +149,12 @@ void CommandList::setResourceStatesForFramebufferValidated(Framebuffer& framebuf
 void CommandList::setResourceStatesForGraphicsBuffers(const GraphicsBufferStateTable& requiredBufferStates){
     for(u32 entryIndex = 0u; entryIndex < requiredBufferStates.count; ++entryIndex){
         auto& buffer = *MakeNotNull(requiredBufferStates.entries[entryIndex].buffer);
-        setBufferStateValidated(buffer, requiredBufferStates.entries[entryIndex].state, false, BufferRange(0u, buffer.m_creationDesc.byteSize));
+        const ResourceStates::Mask requiredState = requiredBufferStates.entries[entryIndex].state;
+        const BufferRange fullRange(0u, buffer.m_creationDesc.byteSize);
+        if(!VulkanDetail::HasBufferDeviceWriteState(requiredState))
+            ensureReadOnlyBufferState(buffer, requiredState, fullRange);
+        else
+            setBufferStateValidated(buffer, requiredState, false, fullRange);
         if(m_commandRecordingFailed)
             return;
     }

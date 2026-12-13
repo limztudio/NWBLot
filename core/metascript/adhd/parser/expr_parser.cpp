@@ -92,23 +92,46 @@ b8 ExprParser::parseArgumentList(MVector<Expr*>& outArgs, const usize gpuTargetA
                 }
             }
             Expr* arg = nullptr;
-            if(argIndex == gpuTargetArgIdx && m_cursor.check(TokenType::Identifier) && m_cursor.peekNextToken().type == TokenType::Less){
+            if(argIndex == gpuTargetArgIdx
+                && (m_cursor.check(TokenType::Identifier)
+                    || (m_cursor.check(TokenType::ColonColon) && m_cursor.peekNextToken().type == TokenType::Identifier))){
                 const ParserCursor::Checkpoint cp = m_cursor.save();
-                const Token targetTok = m_cursor.current();
-                const SourceSpan targetSpan{targetTok.line, targetTok.column, targetTok.fileIndex};
+                const b8 hasLeadingScope = m_cursor.match(TokenType::ColonColon);
+                const Token firstTok = m_cursor.current();
+                const SourceSpan targetSpan{firstTok.line, firstTok.column, firstTok.fileIndex};
+                MVector<MStringView> segs(m_cursor.arena());
+                segs.push_back(firstTok.text);
                 m_cursor.advance();
+                while(m_cursor.check(TokenType::ColonColon) && m_cursor.peekNextToken().type == TokenType::Identifier){
+                    m_cursor.advance();
+                    segs.push_back(m_cursor.current().text);
+                    m_cursor.advance();
+                }
                 MVector<TypeArg> targetTargs(m_cursor.arena());
                 b8 parsedTargetTemplateArgs = false;
-                {
+                if(m_cursor.check(TokenType::Less)){
                     const ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
                     parsedTargetTemplateArgs =
                         m_typeParser.parseTypeArgList(targetTargs)
                         && !m_typeParser.hasPendingRightAngles()
                         && (m_cursor.check(TokenType::Comma) || m_cursor.check(TokenType::RightParen));
                 }
-                if(parsedTargetTemplateArgs){
-                    arg = __hidden_adhd_expr_parser::MakeTokenExpr(m_cursor.arena(), ExprKind::Identifier, targetTok, targetSpan);
-                    arg->callTemplateArgs = Move(targetTargs);
+                if((parsedTargetTemplateArgs || hasLeadingScope || segs.size() > 1u)
+                    && (m_cursor.check(TokenType::Comma) || m_cursor.check(TokenType::RightParen))){
+                    if(!hasLeadingScope && segs.size() == 1u){
+                        arg = __hidden_adhd_expr_parser::MakeTokenExpr(m_cursor.arena(), ExprKind::Identifier, firstTok, targetSpan);
+                    }
+                    else{
+                        Expr* scopeNode = AllocateAstNode<Expr>(m_cursor.arena());
+                        scopeNode->kind = ExprKind::ScopeAccess;
+                        scopeNode->hasLeadingScope = hasLeadingScope;
+                        scopeNode->span = targetSpan;
+                        for(const MStringView seg : segs)
+                            scopeNode->scopeChain.push_back(seg);
+                        arg = scopeNode;
+                    }
+                    if(parsedTargetTemplateArgs)
+                        arg->callTemplateArgs = Move(targetTargs);
                 }
                 else{
                     m_cursor.restore(cp);
@@ -319,12 +342,14 @@ Expr* ExprParser::parsePostfix(){
             MVector<TypeArg> targs(m_cursor.arena());
             b8 parsedCallTargs = false;
             b8 parsedScopedCall = false;
+            const b8 canHaveScopedTemplateArgs = expr->kind == ExprKind::Identifier
+                || (expr->kind == ExprKind::ScopeAccess && !expr->lhs && expr->text.empty() && !expr->scopeChain.empty() && expr->callTemplateArgs.empty());
             {
                 const ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
                 if(m_typeParser.parseTypeArgList(targs) && !m_typeParser.hasPendingRightAngles()){
                     if(m_cursor.check(TokenType::LeftParen))
                         parsedCallTargs = true;
-                    else if(expr->kind == ExprKind::Identifier && m_cursor.check(TokenType::ColonColon))
+                    else if(canHaveScopedTemplateArgs && m_cursor.check(TokenType::ColonColon))
                         parsedScopedCall = true;
                 }
             }
@@ -334,11 +359,24 @@ Expr* ExprParser::parsePostfix(){
                 continue;
             }
             if(parsedScopedCall){
-                Expr* scopeNode = parseScopeAccessChain(nullptr, {}, expr->text, expr->span);
-                if(!scopeNode)
-                    return nullptr;
-                scopeNode->callTemplateArgs = Move(targs);
-                expr = scopeNode;
+                if(expr->kind == ExprKind::Identifier){
+                    Expr* scopeNode = parseScopeAccessChain(nullptr, {}, expr->text, expr->span);
+                    if(!scopeNode)
+                        return nullptr;
+                    scopeNode->callTemplateArgs = Move(targs);
+                    expr = scopeNode;
+                }
+                else{
+                    while(m_cursor.match(TokenType::ColonColon)){
+                        if(!m_cursor.check(TokenType::Identifier)){
+                            m_cursor.errorExpected("expected identifier after '::'");
+                            return nullptr;
+                        }
+                        expr->scopeChain.push_back(m_cursor.current().text);
+                        m_cursor.advance();
+                    }
+                    expr->callTemplateArgs = Move(targs);
+                }
                 continue;
             }
             m_cursor.restore(cp);
@@ -633,6 +671,43 @@ Expr* ExprParser::parseLambda(const SourceSpan span){
     if(!m_stmtParser || !m_stmtParser->parseBlockStatements(node->lambdaBody))
         return nullptr;
 
+    return node;
+}
+
+Expr* ExprParser::parseAttributeArgExpr(const ParsedAttributeArg& arg){
+    if(arg.kind == TokenType::StringLiteral)
+        return nullptr;
+    if(arg.hasStartCheckpoint){
+        const ParserCursor::Checkpoint saved = m_cursor.save();
+        ParserCursor::Checkpoint parseCp = arg.startCheckpoint;
+        parseCp.errorCount = saved.errorCount;
+        m_cursor.restore(parseCp);
+        Expr* parsed = nullptr;
+        {
+            ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
+            parsed = parseExpression();
+        }
+        const TokenType::Enum afterType = m_cursor.current().type;
+        const b8 ok = parsed != nullptr
+            && (afterType == TokenType::Comma || afterType == TokenType::RightParen || afterType == TokenType::RightBracket || afterType == TokenType::EndOfFile);
+        m_cursor.restore(saved);
+        return ok ? parsed : nullptr;
+    }
+    if(arg.text.empty())
+        return nullptr;
+    Expr* node = AllocateAstNode<Expr>(m_cursor.arena());
+    node->span = SourceSpan{arg.line, arg.column, arg.fileIndex};
+    if(arg.kind == TokenType::IntegerLiteral)
+        node->kind = ExprKind::IntegerLiteral;
+    else if(arg.kind == TokenType::FloatLiteral)
+        node->kind = ExprKind::FloatLiteral;
+    else if(arg.kind == TokenType::DoubleLiteral)
+        node->kind = ExprKind::DoubleLiteral;
+    else if(arg.kind == TokenType::Identifier)
+        node->kind = KeywordSemantics::IsBoolLiteralText(arg.text) ? ExprKind::BoolLiteral : ExprKind::Identifier;
+    else
+        return nullptr;
+    node->text = arg.text;
     return node;
 }
 

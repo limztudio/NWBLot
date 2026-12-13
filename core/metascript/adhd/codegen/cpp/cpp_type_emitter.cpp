@@ -111,11 +111,13 @@ void CppTypeEmitter::emitConstantExprCpp(MString& out, const Expr& expr, const u
         }
         [[nodiscard]] b8 tryEmitScopeHead(MString& dst, const Expr& e)const{
             const MStringView head = e.scopeChain[0];
-            if(e.scopeChain.size() == 3u){
-                if(const EnumDecl* variantEnum = self.m_symbols.findGpuVariantEnum(e.scopeChain[0], e.scopeChain[1]); variantEnum && !variantEnum->cppExportName.empty()){
+            if(e.scopeChain.size() >= 3u){
+                const usize scSize = e.scopeChain.size();
+                const MStringView qual = SymbolTable::JoinScopeQualifier(Span<const MStringView>(e.scopeChain.data(), scSize - 3u), e.hasLeadingScope, self.m_symbols.arena());
+                if(const EnumDecl* variantEnum = self.m_symbols.findGpuVariantEnumQualified(qual, e.scopeChain[scSize - 3u], e.scopeChain[scSize - 2u]); variantEnum && !variantEnum->cppExportName.empty()){
                     dst.append(variantEnum->cppExportName.data(), variantEnum->cppExportName.size());
                     dst.append("::");
-                    dst.append(e.scopeChain[2].data(), e.scopeChain[2].size());
+                    dst.append(e.scopeChain[scSize - 1u].data(), e.scopeChain[scSize - 1u].size());
                     return false;
                 }
             }
@@ -239,6 +241,15 @@ void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ign
         out.append(enumDecl->isFlag ? "::Flag" : "::Enum");
         return;
     }
+    if(const ClassDecl* nestedCls = !type.nestedMemberName.empty() ? m_symbols.findClassForTypeRef(type) : nullptr){
+        if(!nestedCls->cppOwnerTemplateExportName.empty() && !nestedCls->cppNestedMemberName.empty()){
+            out.append(nestedCls->cppOwnerTemplateExportName.data(), nestedCls->cppOwnerTemplateExportName.size());
+            if(!type.templateArgs.empty())
+                emitTypeArgListCpp(out, type.templateArgs);
+            out.append("::").append(nestedCls->cppNestedMemberName.data(), nestedCls->cppNestedMemberName.size());
+            return;
+        }
+    }
     if(m_symbols.hasTypeSymbol(name)){
         MStringView cppExport;
         const ClassDecl* cls = m_symbols.findClass(name);
@@ -248,6 +259,12 @@ void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ign
             cppExport = aliasDecl->cppExportName;
         else if(const InterfaceDecl* iface = m_symbols.findInterface(name))
             cppExport = iface->cppExportName;
+        if(cls && !type.templateArgs.empty() && !cls->cppOwnerTemplateExportName.empty() && !cls->cppNestedMemberName.empty()){
+            out.append(cls->cppOwnerTemplateExportName.data(), cls->cppOwnerTemplateExportName.size());
+            emitTypeArgListCpp(out, type.templateArgs);
+            out.append("::").append(cls->cppNestedMemberName.data(), cls->cppNestedMemberName.size());
+            return;
+        }
         if(!cppExport.empty())
             out.append(cppExport.data(), cppExport.size());
         else
@@ -259,6 +276,10 @@ void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ign
         }
         if(!type.templateArgs.empty())
             emitTypeArgListCpp(out, type.templateArgs);
+        if(!type.nestedMemberName.empty()){
+            out.append("::");
+            out.append(type.nestedMemberName.data(), type.nestedMemberName.size());
+        }
         return;
     }
     if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(name); genericInfo && (genericInfo->inlineLayoutKind == InlineLayoutKind::Expected || genericInfo->inlineLayoutKind == InlineLayoutKind::Optional) && !type.templateArgs.empty() && type.templateArgs[0].type){
@@ -295,6 +316,10 @@ void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ign
         out.append(mappedBuiltin.data(), mappedBuiltin.size());
         if(!type.templateArgs.empty())
             emitTypeArgListCpp(out, type.templateArgs);
+        if(!type.nestedMemberName.empty()){
+            out.append("::");
+            out.append(type.nestedMemberName.data(), type.nestedMemberName.size());
+        }
         return;
     }
 

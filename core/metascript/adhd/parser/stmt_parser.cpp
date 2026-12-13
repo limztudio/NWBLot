@@ -619,11 +619,14 @@ Stmt* StmtParser::parseForOrParallelFor(const SourceSpan span, const b8 isParall
 
 Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttribute> attributes){
     Array<MStringView, 3u> gpuNumThreads{ "64", "1", "1" };
+    Array<Expr*, 3u> gpuNumThreadExprs{};
     b8 hasGpuNumThreads = false;
     MStringView gpuWaveSizeText;
+    Expr* gpuWaveSizeExpr = nullptr;
     b8 gpuHasWaveSize = false;
     b8 hasGpuCpuThreshold = false;
     b8 gpuCpuThresholdParallel = false;
+    b8 noParamSpill = false;
     Expr* gpuCpuThresholdExpr = nullptr;
     Expr* gpuShaderVariantExpr = nullptr;
     ShaderCookAttrs cookAttrs(m_cursor.arena());
@@ -638,6 +641,8 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 m_cursor.error(attr.line, attr.column, ntErr);
                 return nullptr;
             }
+            for(usize i = 0u; i < 3u && i < attr.arguments.size(); ++i)
+                gpuNumThreadExprs[i] = m_exprParser.parseAttributeArgExpr(attr.arguments[i]);
             hasGpuNumThreads = true;
             continue;
         }
@@ -654,36 +659,16 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 return nullptr;
             }
             gpuWaveSizeText = attr.arguments[0].text;
+            gpuWaveSizeExpr = m_exprParser.parseAttributeArgExpr(attr.arguments[0]);
             gpuHasWaveSize = true;
             continue;
         }
-        if(attr.name == "cpu_threshold"){
-            if(hasGpuCpuThreshold){
-                m_cursor.error(attr.line, attr.column, "duplicate '[cpu_threshold(...)]' attribute on 'gpu_for'");
+        if(attr.name == KeywordSemantics::s_CpuThreshold){
+            MStringView threshErr;
+            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_cursor.arena(), hasGpuCpuThreshold, gpuCpuThresholdParallel, gpuCpuThresholdExpr, threshErr)){
+                m_cursor.error(attr.line, attr.column, threshErr);
                 return nullptr;
             }
-            if(attr.arguments.empty() || attr.arguments.size() > 2u){
-                m_cursor.error(attr.line, attr.column, "'[cpu_threshold(N[, parallel])]' expects 1 or 2 arguments");
-                return nullptr;
-            }
-            if(attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier){
-                m_cursor.error(attr.line, attr.column, "'[cpu_threshold(...)]' threshold must be an integer literal or identifier");
-                return nullptr;
-            }
-            gpuCpuThresholdExpr = AllocateAstNode<Expr>(m_cursor.arena());
-            gpuCpuThresholdExpr->kind = (attr.arguments[0].kind == TokenType::IntegerLiteral)
-                ? ExprKind::IntegerLiteral
-                : ExprKind::Identifier;
-            gpuCpuThresholdExpr->text = attr.arguments[0].text;
-            gpuCpuThresholdExpr->span = SourceSpan{ attr.line, attr.column, attr.fileIndex };
-            if(attr.arguments.size() == 2u){
-                if(attr.arguments[1].kind != TokenType::Identifier || attr.arguments[1].text != KeywordSemantics::s_Parallel){
-                    m_cursor.error(attr.line, attr.column, "'[cpu_threshold(...)]' optional second argument must be 'parallel'");
-                    return nullptr;
-                }
-                gpuCpuThresholdParallel = true;
-            }
-            hasGpuCpuThreshold = true;
             continue;
         }
         if(attr.name == "shader_variant"){
@@ -706,6 +691,14 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
             gpuShaderVariantExpr->span = SourceSpan{ attr.line, attr.column, attr.fileIndex };
             continue;
         }
+        if(attr.name == KeywordSemantics::s_NoParamSpill){
+            if(noParamSpill || !attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[no_param_spill]' takes no arguments and may appear once on 'gpu_for'");
+                return nullptr;
+            }
+            noParamSpill = true;
+            continue;
+        }
         b8 matchedCookAttr = false;
         MString cookErrMsg(m_cursor.arena());
         if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, cookAttrs, m_cursor.arena(), cookErrMsg, matchedCookAttr, m_reservedShaderDefines)){
@@ -714,8 +707,14 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
         }
         if(matchedCookAttr)
             continue;
-        m_cursor.error(attr.line, attr.column, "'gpu_for' only accepts '[numthreads(x, y, z)]', '[wavesize(N)]', '[cpu_threshold(N[, parallel])]', '[shader_opt(...)]', '[shader_define(...)]', and '[shader_variant(...)]'");
+        m_cursor.error(attr.line, attr.column, "'gpu_for' only accepts '[numthreads(x, y, z)]', '[wavesize(N)]', '[cpu_threshold(N[, parallel])]', '[shader_opt(...)]', '[shader_define(...)]', '[shader_variant(...)]', and '[no_param_spill]'");
         return nullptr;
+    }
+
+    MStringView taskName;
+    if(m_cursor.check(TokenType::Identifier) && m_cursor.peekNextToken().type == TokenType::LeftParen){
+        taskName = m_cursor.current().text;
+        m_cursor.advance();
     }
 
     if(!m_cursor.expect(TokenType::LeftParen, "expected '(' after 'gpu_for'"))
@@ -731,64 +730,151 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
     Stmt* stmt = AllocateAstNode<Stmt>(m_cursor.arena());
     stmt->kind = StmtKind::GpuFor;
     stmt->span = span;
+    stmt->name = taskName;
     stmt->gpuCommandExpr = cmdExpr;
 
     u8 dim = 0u;
-    while(true){
-        if(dim >= 3u){
-            m_cursor.errorExpected("'gpu_for' supports at most 3 loop axes (x, y, z)");
+    if(m_cursor.checkIdentifier("indirect") && m_cursor.peekNextToken().type == TokenType::LeftParen){
+        if(hasGpuCpuThreshold){
+            m_cursor.error(span.line, span.column, "'[cpu_threshold(...)]' cannot be used on indirect 'gpu_for'");
             return nullptr;
         }
-        TypeRef* indexType = m_typeParser.parseType(false, true);
-        if(!indexType)
-            return nullptr;
-
-        if(!m_cursor.check(TokenType::Identifier)){
-            m_cursor.errorExpected("expected loop variable name in 'gpu_for'");
-            return nullptr;
-        }
-        const MStringView indexName = m_cursor.current().text;
         m_cursor.advance();
-
-        if(!m_cursor.expect(TokenType::Equal, "expected '=' to initialize 'gpu_for' index variable"))
+        m_cursor.advance();
+        Expr* bufExpr = m_exprParser.parseExpression();
+        if(!bufExpr)
             return nullptr;
-
-        Expr* initExpr = m_exprParser.parseExpression();
-        if(!initExpr)
+        Expr* offsetExpr = nullptr;
+        if(m_cursor.match(TokenType::Comma)){
+            offsetExpr = m_exprParser.parseExpression();
+            if(!offsetExpr)
+                return nullptr;
+        }
+        if(!m_cursor.expect(TokenType::RightParen, "expected ')' after indirect dispatch arguments in 'gpu_for'"))
             return nullptr;
+        stmt->gpuForIsIndirect = true;
+        stmt->gpuForIndirectBuf = bufExpr;
+        stmt->gpuForIndirectOffset = offsetExpr;
 
-        if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after 'gpu_for' initializer"))
-            return nullptr;
+        while(m_cursor.match(TokenType::Comma)){
+            if(dim >= 3u){
+                m_cursor.errorExpected("'gpu_for' supports at most 3 loop axes (x, y, z)");
+                return nullptr;
+            }
+            TypeRef* indexType = m_typeParser.parseType(false, true);
+            if(!indexType)
+                return nullptr;
+            if(!m_cursor.check(TokenType::Identifier)){
+                m_cursor.errorExpected("expected loop variable name in indirect 'gpu_for'");
+                return nullptr;
+            }
+            const MStringView indexName = m_cursor.current().text;
+            m_cursor.advance();
 
-        Expr* condExpr = m_exprParser.parseExpression();
-        if(!condExpr)
-            return nullptr;
+            Expr* zeroExpr = AllocateAstNode<Expr>(m_cursor.arena());
+            zeroExpr->kind = ExprKind::IntegerLiteral;
+            zeroExpr->text = "0";
+            zeroExpr->span = span;
 
-        if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after 'gpu_for' condition"))
-            return nullptr;
+            Stmt* initStmt = AllocateAstNode<Stmt>(m_cursor.arena());
+            initStmt->kind = StmtKind::VarDecl;
+            initStmt->varType = indexType;
+            initStmt->name = indexName;
+            initStmt->expr = zeroExpr;
+            initStmt->span = span;
 
-        Expr* stepExpr = m_exprParser.parseExpression();
-        if(!stepExpr)
-            return nullptr;
+            stmt->gpuForInitStmts[dim] = initStmt;
+            ++dim;
+        }
+        if(dim == 0u)
+            dim = 1u;
+    }
+    else{
+        while(true){
+            if(dim >= 3u){
+                m_cursor.errorExpected("'gpu_for' supports at most 3 loop axes (x, y, z)");
+                return nullptr;
+            }
+            const ParamPassingMode::Enum elemMode = MatchParamPassingMode(m_cursor);
+            TypeRef* indexType = m_typeParser.parseType(false, true);
+            if(!indexType)
+                return nullptr;
 
-        Stmt* initStmt = AllocateAstNode<Stmt>(m_cursor.arena());
-        initStmt->kind = StmtKind::VarDecl;
-        initStmt->varType = indexType;
-        initStmt->name = indexName;
-        initStmt->expr = initExpr;
-        initStmt->span = span;
+            if(!m_cursor.check(TokenType::Identifier)){
+                m_cursor.errorExpected("expected loop variable name in 'gpu_for'");
+                return nullptr;
+            }
+            const MStringView indexName = m_cursor.current().text;
+            m_cursor.advance();
 
-        stmt->gpuForInitStmts[dim] = initStmt;
-        stmt->gpuForConditions[dim] = condExpr;
-        stmt->gpuForStepExprs[dim] = stepExpr;
-        ++dim;
+            if(dim == 0u && m_cursor.match(TokenType::Colon)){
+                Expr* rangeExpr = m_exprParser.parseExpression();
+                if(!rangeExpr)
+                    return nullptr;
+                stmt->gpuForIsRange = true;
+                stmt->gpuForRangeElemMode = (elemMode == ParamPassingMode::None) ? ParamPassingMode::In : elemMode;
+                stmt->gpuForRangeElemType = indexType;
+                stmt->gpuForRangeElemName = indexName;
+                stmt->gpuForRangeExpr = rangeExpr;
+                dim = 1u;
+                break;
+            }
+            if(elemMode != ParamPassingMode::None){
+                m_cursor.error(span.line, span.column, "indexed 'gpu_for' axis cannot specify 'in', 'mut', or 'out' before the index type");
+                return nullptr;
+            }
 
-        if(!m_cursor.match(TokenType::Comma))
-            break;
+            if(!m_cursor.expect(TokenType::Equal, "expected '=' to initialize 'gpu_for' index variable"))
+                return nullptr;
+
+            Expr* initExpr = m_exprParser.parseExpression();
+            if(!initExpr)
+                return nullptr;
+
+            if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after 'gpu_for' initializer"))
+                return nullptr;
+
+            Expr* condExpr = m_exprParser.parseExpression();
+            if(!condExpr)
+                return nullptr;
+
+            if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after 'gpu_for' condition"))
+                return nullptr;
+
+            Expr* stepExpr = m_exprParser.parseExpression();
+            if(!stepExpr)
+                return nullptr;
+
+            Stmt* initStmt = AllocateAstNode<Stmt>(m_cursor.arena());
+            initStmt->kind = StmtKind::VarDecl;
+            initStmt->varType = indexType;
+            initStmt->name = indexName;
+            initStmt->expr = initExpr;
+            initStmt->span = span;
+
+            stmt->gpuForInitStmts[dim] = initStmt;
+            stmt->gpuForConditions[dim] = condExpr;
+            stmt->gpuForStepExprs[dim] = stepExpr;
+            ++dim;
+
+            if(!m_cursor.match(TokenType::Comma))
+                break;
+        }
     }
 
     if(!m_cursor.expect(TokenType::RightParen, "expected ')' after 'gpu_for' loop axis"))
         return nullptr;
+
+    if(m_cursor.match(TokenType::Colon)){
+        do{
+            if(!m_cursor.check(TokenType::Identifier)){
+                m_cursor.errorExpected("expected task dependency name after ':' or ',' in 'gpu_for'");
+                return nullptr;
+            }
+            stmt->parallelDependencies.push_back(m_cursor.current().text);
+            m_cursor.advance();
+        }while(m_cursor.match(TokenType::Comma));
+    }
 
     if(!hasGpuNumThreads){
         if(dim == 2u)
@@ -798,8 +884,10 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
     }
     stmt->gpuForDim = dim;
     stmt->gpuNumThreads = gpuNumThreads;
+    stmt->gpuNumThreadExprs = gpuNumThreadExprs;
     stmt->hasGpuNumThreads = hasGpuNumThreads;
     stmt->gpuWaveSizeText = gpuWaveSizeText;
+    stmt->gpuWaveSizeExpr = gpuWaveSizeExpr;
     stmt->gpuHasWaveSize = gpuHasWaveSize;
     stmt->hasGpuCpuThreshold = hasGpuCpuThreshold;
     stmt->gpuCpuThresholdParallel = gpuCpuThresholdParallel;
@@ -808,6 +896,7 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
     stmt->hasShaderOpt = cookAttrs.hasOpt;
     stmt->shaderDefines = Move(cookAttrs.defines);
     stmt->gpuShaderVariantExpr = gpuShaderVariantExpr;
+    stmt->noParamSpill = noParamSpill;
 
     if(!parseScopedBodyStatements(stmt->statements))
         return nullptr;

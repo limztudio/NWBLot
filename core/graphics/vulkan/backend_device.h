@@ -174,6 +174,9 @@ public:
         return isBufferReadyForGpuUse(&bufferResource, requiredUsage);
     }
     [[nodiscard]] Expected<BufferHandle> createHandleForNativeBuffer(ObjectType objectType, Object nativeBufferHandle, const BufferDesc& desc, const NativeBufferProvenance& nativeProvenance);
+    [[nodiscard]] b8 resolveBufferDeviceAddress(u64 deviceAddress, BufferHandle& outBuffer, u64& outByteOffset)const noexcept{
+        return m_allocator.resolveBufferDeviceAddress(deviceAddress, outBuffer, outByteOffset);
+    }
     [[nodiscard]] Expected<ShaderHandle> createShader(const ShaderDesc& d, const void* binary, usize binarySize);
     template<GpuContiguousPodContainer Container>
     [[nodiscard]] Expected<ShaderHandle> createShader(const ShaderDesc& d, const Container& binary){

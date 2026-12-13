@@ -22,25 +22,7 @@ NWB_LOG_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_clipboard_text{
-[[nodiscard]] Expected<usize> ComputeTerminatedClipboardByteCount(const usize characterCount, const usize charByteSize)noexcept{
-    if(charByteSize == 0u || characterCount > (Limit<usize>::s_Max / charByteSize) - 1u)
-        return MakeUnexpected(Failure{});
-    return (characterCount + 1u) * charByteSize;
-}
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 namespace FrameDetail{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-using __hidden_clipboard_text::ComputeTerminatedClipboardByteCount;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -69,9 +51,9 @@ Expected<ClipboardText, ClipboardTextFailure> BuildClipboardText(const MessageDe
         if(!AddBinaryReserveBytes(characterCount, message.first().size()) || !AddBinaryReserveBytes(characterCount, s_ClipboardLineBreakCharacterCount))
             return MakeUnexpected(ClipboardTextFailure{ .operation = "count_clipboard_text", .code = MakeErrorCode(ErrorCondition::value_too_large), });
     }
-    const auto byteSize = ComputeTerminatedClipboardByteCount(characterCount, sizeof(tchar));
+    const auto byteSize = ClipboardByteCount(characterCount);
     if(!byteSize)
-        return MakeUnexpected(ClipboardTextFailure{ .operation = "size_clipboard_text", .code = MakeErrorCode(ErrorCondition::value_too_large), });
+        return MakeUnexpected(ClipboardTextFailure{ .operation = "size_clipboard_text", .code = byteSize.error(), });
     const HGLOBAL nativeMemory = GlobalAlloc(GMEM_MOVEABLE, *byteSize);
     if(!nativeMemory)
         return MakeUnexpected(ClipboardTextFailure{ .operation = "allocate_clipboard_text", .code = LastSystemError(), });

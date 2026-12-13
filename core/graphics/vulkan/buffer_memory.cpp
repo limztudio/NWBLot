@@ -301,40 +301,43 @@ b8 Device::bindBufferMemory(Buffer& buffer, Heap& heap, u64 offset){
     memoryRequirements.memoryRequirements.size = bindingRequirements->size;
     memoryRequirements.memoryRequirements.alignment = bindingRequirements->alignment;
 
-    ScopedLock heapLock(memoryHeap.m_bindingMutex);
-    if(memoryHeap.m_desc.type != HeapType::DeviceLocal && !memoryHeap.m_mappedMemory){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to bind buffer memory: CPU-visible heap is not mapped"));
-        return false;
-    }
-    const auto bindingRange = validateHeapMemoryBinding(memoryHeap, memoryRequirements.memoryRequirements, dedicatedRequirements, offset, VulkanDetail::HeapBindingResourceClass::Buffer, FOUNDATION_TEXT("bind buffer memory"), VulkanArenaScope::s_BufferResourceLabel);
-    if(!bindingRange)
-        return false;
+    {
+        ScopedLock heapLock(memoryHeap.m_bindingMutex);
+        if(memoryHeap.m_desc.type != HeapType::DeviceLocal && !memoryHeap.m_mappedMemory){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to bind buffer memory: CPU-visible heap is not mapped"));
+            return false;
+        }
+        const auto bindingRange = validateHeapMemoryBinding(memoryHeap, memoryRequirements.memoryRequirements, dedicatedRequirements, offset, VulkanDetail::HeapBindingResourceClass::Buffer, FOUNDATION_TEXT("bind buffer memory"), VulkanArenaScope::s_BufferResourceLabel);
+        if(!bindingRange)
+            return false;
 
-    const Heap::BindingReservation reservation{
-        .owner = MakeNotNull<const void*>(&buffer),
-        .range = *bindingRange,
-        .resourceClass = VulkanDetail::HeapBindingResourceClass::Buffer,
-    };
-    memoryHeap.m_bindingReservations.push_back(reservation);
+        const Heap::BindingReservation reservation{
+            .owner = MakeNotNull<const void*>(&buffer),
+            .range = *bindingRange,
+            .resourceClass = VulkanDetail::HeapBindingResourceClass::Buffer,
+        };
+        memoryHeap.m_bindingReservations.push_back(reservation);
 
-    const VkResult res = m_allocator.bindHeapBufferMemory(buffer, memoryHeap, offset);
-    if(res != VK_SUCCESS){
-        memoryHeap.m_bindingReservations.pop_back();
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to bind buffer memory: {}"), ResultToString(res));
-        return false;
+        const VkResult res = m_allocator.bindHeapBufferMemory(buffer, memoryHeap, offset);
+        if(res != VK_SUCCESS){
+            memoryHeap.m_bindingReservations.pop_back();
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to bind buffer memory: {}"), ResultToString(res));
+            return false;
+        }
+        buffer.m_heapBindingRange = *bindingRange;
+        if(memoryHeap.m_desc.type != HeapType::DeviceLocal){
+            buffer.m_mappedMemory = static_cast<u8*>(memoryHeap.m_mappedMemory) + bindingRange->localOffset;
+            buffer.m_persistentlyMapped = true;
+        }
+        buffer.m_boundHeap = Move(retainedHeap);
     }
     if(m_context.extensions.bufferDeviceAddress){
         VkBufferDeviceAddressInfo addressInfo{};
         addressInfo.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
         addressInfo.buffer = buffer.m_buffer;
         buffer.m_deviceAddress = m_context.deviceDispatch.vkGetBufferDeviceAddress(m_context.device, &addressInfo);
+        m_allocator.registerBufferDeviceAddress(buffer);
     }
-    buffer.m_heapBindingRange = *bindingRange;
-    if(memoryHeap.m_desc.type != HeapType::DeviceLocal){
-        buffer.m_mappedMemory = static_cast<u8*>(memoryHeap.m_mappedMemory) + bindingRange->localOffset;
-        buffer.m_persistentlyMapped = true;
-    }
-    buffer.m_boundHeap = Move(retainedHeap);
 
     return true;
 }

@@ -57,7 +57,7 @@ void NwbPhysicsExportResolveResidentPose(
     outLinVel = resolvedVel;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void ExportRenderTransformsBodyOutPatchKernel(
     in GpuSpan<GpuPhysicsRenderTransformBinding> bindings,
     in GpuSpan<GpuPhysicsBodyOut> bodyOuts,
@@ -111,7 +111,7 @@ void ExportRenderTransformsBodyOutPatchKernel(
     outFloat4[baseIdx + 2u] = row2;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void ExportRenderTransformsBodyPosePatchKernel(
     in GpuSpan<GpuPhysicsRenderTransformBinding> bindings,
     in GpuSpan<GpuPhysicsExportPose> exportPoses,

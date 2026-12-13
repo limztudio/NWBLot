@@ -10406,7 +10406,6 @@ void SolveStepCpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
     world.m_lastStats.ccdMs = 0.0f;
     world.m_lastStats.gpuUploadMs = 0.0f;
     world.m_lastStats.gpuDispatchMs = 0.0f;
-    world.m_lastStats.gpuReadbackMs = 0.0f;
     world.flushDirtyBodyMasses();
     world.ensureCpuBroadphaseSynced();
 

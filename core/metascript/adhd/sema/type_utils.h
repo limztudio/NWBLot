@@ -112,6 +112,7 @@ namespace BuiltinFunctionArgRule{
         MatrixDoubleArg,
         MutMatrixSingleArg,
         MutMatrixDoubleArg,
+        UnsignedInteger,
         StaticCount,
     };
 };
@@ -335,6 +336,7 @@ struct BuiltinReceiverMethodInfo{
     b8 returnsFirstTypeArg = false;
     b8 returnsReceiverType = false;
     b8 isShaderOnly = false;
+    u32 retainedArgMask = 0u;
 };
 
 struct BuiltinReceiverSignatureInfo{
@@ -371,6 +373,7 @@ struct BuiltinFunctionArgRuleInfo{
     b8 isMut = false;
     b8 requiresStringLike = false;
     b8 requiresIntegerScalar = false;
+    b8 requiresUnsignedIntegerScalar = false;
 };
 
 struct BuiltinFunctionInfo{
@@ -692,6 +695,42 @@ void ComputeSequentialExternClassLayout(
         outSize = 8u;
         outAlign = 8u;
     }
+}
+
+template<typename OnMethodFn, typename OnImplicitDefaultFn>
+[[nodiscard]] inline b8 VisitNonStaticDefaultCtorClassFields(
+    const Span<const FieldDecl* const> fields,
+    const SymbolTable& symbols,
+    OnMethodFn&& onMethod,
+    OnImplicitDefaultFn&& onImplicitDefault
+){
+    for(const FieldDecl* const field : fields){
+        if(!field || field->isStatic || !field->type)
+            continue;
+        if(symbols.resolveRefMode(field->type) != ParamPassingMode::None)
+            continue;
+        const TypeRef* const checkType = UnwrapArrayElementType(symbols, field->type);
+        if(!checkType)
+            continue;
+        const MStringView baseFieldType = symbols.resolveBaseTypeName(checkType->name);
+        const ClassDecl* const fieldCls = symbols.findClass(baseFieldType);
+        if(!fieldCls)
+            continue;
+        b8 fieldHasUserCtor = false;
+        for(const MethodDecl* const method : fieldCls->methods){
+            if(!method || !method->isConstructor)
+                continue;
+            fieldHasUserCtor = true;
+            const b8 matches = field->hasCtorInit
+                ? (field->ctorArgs.size() >= method->minArgCount && field->ctorArgs.size() <= method->params.size())
+                : (field->defaultExpr != nullptr || method->minArgCount == 0u);
+            if(matches && !onMethod(*method))
+                return false;
+        }
+        if(!fieldHasUserCtor && !fieldCls->isExtern && !onImplicitDefault(*fieldCls))
+            return false;
+    }
+    return true;
 }
 
 

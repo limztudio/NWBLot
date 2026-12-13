@@ -12,7 +12,7 @@
 
 [align(4)]
 class NwbShadowCombinedTemporalParams{
-    [row_major] public f32x4x4u prevWorldToClip = f32x4x4u();
+    public f32x4x4u prevWorldToClip = f32x4x4u();
     public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
     public u32 lightSlotCount = 0u;
     public u32 historyValid = 0u;
@@ -20,7 +20,7 @@ class NwbShadowCombinedTemporalParams{
 
 [align(4)]
 class NwbSwTransparentSoftParams{
-    [row_major] public f32x4x4u prevWorldToClip = f32x4x4u();
+    public f32x4x4u prevWorldToClip = f32x4x4u();
     public u32 width = 0u;
     public u32 height = 0u;
     public u32 instanceCount = 0u;
@@ -118,7 +118,7 @@ class NwbShadowGeometryDownsampleParams{
 
 [align(4)]
 class NwbShadowReprojectMergeParams{
-    [row_major] public f32x4x4u prevWorldToClip = f32x4x4u();
+    public f32x4x4u prevWorldToClip = f32x4x4u();
     public u32 width = 0u;
     public u32 height = 0u;
     public u32 halfWidth = 0u;

@@ -3,6 +3,7 @@
 
 
 #include "task_graph.h"
+#include "packet_runtime.h"
 
 #include <global/atomic.h>
 #include <global/atomic_identity.h>
@@ -136,6 +137,8 @@ GpuTaskGraph::~GpuTaskGraph()noexcept(false){
     }
     FOUNDATION_FATAL_ASSERT_MSG(teardownValid, "GpuTaskGraph destruction requires in-flight task work to resolve first");
 
+    cancelPendingTaskCompletionBindings();
+
     const b8 taskPayloadsDestroyed = UncaughtExceptionCount() != 0 ? destroyTaskPayloadsWithoutCallbacks() : destroyTaskPayloads();
     if(!taskPayloadsDestroyed)
         FOUNDATION_FATAL_ASSERT_MSG(false, "GpuTaskGraph destruction requires in-flight task work to resolve first");
@@ -190,6 +193,91 @@ b8 GpuTaskGraph::setNormalExecutionPrelude(const GpuTaskId& task){
     m_normalExecutionPrelude = task;
     bumpDeclarationRevision();
     return true;
+}
+
+b8 GpuTaskGraph::bindTaskCompletion(const GpuTaskId task, const CpuTaskHandle completionTask, CpuTaskScheduler& cpuScheduler){
+    if(!completionTask.valid() || completionTask.domainIdentity != cpuScheduler.domainIdentity())
+        return false;
+
+    DeclarationMutationScope mutation(*this);
+    if(!mutation.valid() || !validTask(task))
+        return false;
+
+    CpuTaskScheduler::LifetimeAnchorHandle schedulerAnchor = cpuScheduler.lifetimeAnchor();
+    if(!schedulerAnchor.valid())
+        return false;
+
+    NothrowScopedLock lock(m_lifecycleMutex);
+    m_taskCompletionBindings.push_back(BoundTaskCompletion{
+        .task = task,
+        .completionTask = completionTask,
+        .schedulerAnchor = Move(schedulerAnchor),
+    });
+    return true;
+}
+
+void GpuTaskGraph::takeTaskCompletionBindingsForPacketRange(
+    const GpuCompiledGraph::ReadView& planAccess,
+    const GpuSubmissionPacketRange& normalRange,
+    Vector<GpuTaskGraphTaskCompletionBinding, Alloc::ScratchArena>& outBindings,
+    CpuTaskScheduler& expectedScheduler
+)noexcept{
+    Alloc::ScratchArena scratch(s_DeclarationScratchArena);
+    Vector<BoundTaskCompletion, Alloc::ScratchArena> taken(scratch);
+    const usize rangeEnd = static_cast<usize>(normalRange.first.index) + normalRange.packetCount;
+    {
+        NothrowScopedLock lock(m_lifecycleMutex);
+        if(m_taskCompletionBindings.empty())
+            return;
+        taken.reserve(m_taskCompletionBindings.size());
+        usize keepCount = 0u;
+        for(usize i = 0u; i < m_taskCompletionBindings.size(); ++i){
+            BoundTaskCompletion& entry = m_taskCompletionBindings[i];
+            const GpuCompiledTaskView taskView = planAccess.findTask(entry.task);
+            const b8 inRange = taskView.valid()
+                && taskView.plan->packet.valid()
+                && taskView.plan->packet.index >= normalRange.first.index
+                && static_cast<usize>(taskView.plan->packet.index) < rangeEnd;
+            if(inRange){
+                taken.push_back(Move(entry));
+            }
+            else{
+                if(keepCount != i)
+                    m_taskCompletionBindings[keepCount] = Move(entry);
+                ++keepCount;
+            }
+        }
+        m_taskCompletionBindings.erase(m_taskCompletionBindings.begin() + keepCount, m_taskCompletionBindings.end());
+    }
+
+    const u64 expectedDomainIdentity = expectedScheduler.domainIdentity();
+    outBindings.reserve(outBindings.size() + taken.size());
+    for(const BoundTaskCompletion& entry : taken){
+        if(
+            entry.schedulerAnchor.matchesScheduler(expectedScheduler)
+            && entry.completionTask.valid()
+            && entry.completionTask.domainIdentity == expectedDomainIdentity
+        ){
+            outBindings.push_back(GpuTaskGraphTaskCompletionBinding{ .task = entry.task, .completionTask = entry.completionTask });
+        }
+        else{
+            (void)entry.schedulerAnchor.tryCompleteExternalTask(entry.completionTask, true);
+        }
+    }
+}
+
+void GpuTaskGraph::CompleteCanceledTaskCompletionBindings(const Span<const BoundTaskCompletion> bindings)noexcept{
+    for(const BoundTaskCompletion& entry : bindings)
+        (void)entry.schedulerAnchor.tryCompleteExternalTask(entry.completionTask, true);
+}
+
+void GpuTaskGraph::cancelPendingTaskCompletionBindings()noexcept{
+    GraphicsVector<BoundTaskCompletion> pending(m_taskCompletionBindings.get_allocator());
+    {
+        NothrowScopedLock lock(m_lifecycleMutex);
+        pending.swap(m_taskCompletionBindings);
+    }
+    CompleteCanceledTaskCompletionBindings(Span<const BoundTaskCompletion>(pending.data(), pending.size()));
 }
 
 

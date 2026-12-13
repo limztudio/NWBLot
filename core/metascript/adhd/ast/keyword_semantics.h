@@ -7,6 +7,8 @@
 
 #include "ast_common.h"
 
+#include <global/text_utils.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -147,6 +149,7 @@ public:
     inline static constexpr MStringView s_Semantic = "semantic";
     inline static constexpr MStringView s_VkLocation = "vk_location";
     inline static constexpr MStringView s_VkConstantId = "vk_constant_id";
+    inline static constexpr MStringView s_SpecConst = "spec_const";
     inline static constexpr MStringView s_GroupShared = "groupshared";
     inline static constexpr MStringView s_VkBinding = "vk_binding";
     inline static constexpr MStringView s_PushConstant = "push_constant";
@@ -162,6 +165,8 @@ public:
     inline static constexpr MStringView s_Sample = "sample";
     inline static constexpr MStringView s_PerPrimitive = "perprimitive";
     inline static constexpr MStringView s_GpuKernel = "gpu_kernel";
+    inline static constexpr MStringView s_CpuThreshold = "cpu_threshold";
+    inline static constexpr MStringView s_NoParamSpill = "no_param_spill";
     inline static constexpr MStringView s_GpuPipeline = "gpu_pipeline";
     inline static constexpr MStringView s_GpuInstantiate = "gpu_instantiate";
     inline static constexpr MStringView s_GpuFor = "gpu_for";
@@ -177,6 +182,9 @@ public:
     inline static constexpr MStringView s_VertexInstanced = "vertex_instanced";
     inline static constexpr MStringView s_RayTracing = "ray_tracing";
     inline static constexpr MStringView s_RayHitGroup = "ray_hit_group";
+    inline static constexpr MStringView s_RayStage = "ray_stage";
+    inline static constexpr MStringView s_ShaderRecord = "shader_record";
+    inline static constexpr MStringView s_UseStage = "use_stage";
     inline static constexpr MStringView s_MaterialConstant = "material_constant";
     inline static constexpr MStringView s_MaterialMutable = "material_mutable";
     inline static constexpr MStringView s_MaterialInterface = "material_interface";
@@ -667,6 +675,18 @@ public:
                 return true;
         }
         return false;
+    }
+
+    [[nodiscard]] static constexpr b8 EqualsAsciiIgnoreCase(const MStringView a, const MStringView b)noexcept{
+        return ::EqualsAsciiIgnoreCase(a, b);
+    }
+
+    [[nodiscard]] static constexpr b8 IsSystemValueSemantic(const MStringView semantic)noexcept{
+        if(semantic.size() < 3u)
+            return false;
+        return (semantic[0] == 'S' || semantic[0] == 's')
+            && (semantic[1] == 'V' || semantic[1] == 'v')
+            && semantic[2] == '_';
     }
 };
 

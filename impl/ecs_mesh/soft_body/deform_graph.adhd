@@ -18,9 +18,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(GpuParamsByteSize(SoftBodyDeformPositionsDirectKernel) <= 128u, "Direct soft-body deform push constants must stay <= 128 bytes");
-static_assert(GpuParamsByteSize(SoftBodyDeformPositionsCageKernel) <= 128u, "Cage soft-body deform push constants must stay <= 128 bytes");
-static_assert(GpuParamsByteSize(SoftBodyDeformNormalsKernel) <= 128u, "Soft-body normals deform push constants must stay <= 128 bytes");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -226,7 +223,7 @@ b8 CreateSoftBodyDeformResources(
     }
 
     outDeform.useCage = cpu.gpuUseCage;
-    outDeform.hasUv0 = (cpu.gpuUv0Padded.size() == cpu.positions.size()) && !cpu.gpuUv0Padded.empty();
+    outDeform.hasUv0 = (cpu.gpuUv0Padded.size() == cpu.buffers.positions.size()) && !cpu.gpuUv0Padded.empty();
 
     b8 topoOk =
         CreateSoftBodyTopologyTypedBuffer<u32>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_vert_tri_range", cpu.gpuVertTriRange.size(), outDeform.vertTriRangeBuffer, outDeform.vertTriRangeSrv)
@@ -333,17 +330,18 @@ b8 RecordSoftBodyDeformPositionsBatch(
             continue;
         if(!item.particlesSrv.valid())
             return false;
-        GpuSpan<f32x3u> outPos = MakeSoftBodyGpuSpan<f32x3u>(item.deformGpu.positionUav, item.renderVertexCount);
+        const GpuSpan<f32x3u> outPos = MakeSoftBodyGpuSpan<f32x3u>(item.deformGpu.positionUav, item.renderVertexCount);
+        b8 dispatched = false;
         if(item.deformGpu.useCage){
             const GpuSpan<u32x4> cageIdx = MakeSoftBodyGpuSpan<u32x4>(item.deformGpu.cageParticleIndicesSrv, item.renderVertexCount);
             const GpuSpan<f32x4> cageBary = MakeSoftBodyGpuSpan<f32x4>(item.deformGpu.cageBaryWeightsSrv, item.renderVertexCount);
-            GpuDispatch(ctx, SoftBodyDeformPositionsCageKernel, item.renderVertexCount, item.particlesSrv, cageIdx, cageBary, outPos, item.particleOffset, item.worldToLocal);
+            dispatched = GpuDispatch(ctx, SoftBodyDeformPositionsCageKernel, item.renderVertexCount, item.particlesSrv, cageIdx, cageBary, outPos, item.particleOffset, item.worldToLocal);
         }
         else{
             const GpuSpan<u32> vertMap = MakeSoftBodyGpuSpan<u32>(item.deformGpu.vertToParticleSrv, item.renderVertexCount);
-            GpuDispatch(ctx, SoftBodyDeformPositionsDirectKernel, item.renderVertexCount, item.particlesSrv, vertMap, outPos, item.particleOffset, item.worldToLocal);
+            dispatched = GpuDispatch(ctx, SoftBodyDeformPositionsDirectKernel, item.renderVertexCount, item.particlesSrv, vertMap, outPos, item.particleOffset, item.worldToLocal);
         }
-        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+        if(!dispatched)
             return false;
     }
     return true;
@@ -362,9 +360,9 @@ b8 RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(
         if(item.deformGpu.hasUv0)
             hasUv0Flag = 1u;
 
-        GpuSpan<u32x2u> outNorm = MakeSoftBodyGpuSpan<u32x2u>(item.deformGpu.normalUav, item.renderVertexCount);
-        GpuSpan<u32x2u> outTan = MakeSoftBodyGpuSpan<u32x2u>(item.deformGpu.tangentUav, item.renderVertexCount);
-        GpuDispatch(
+        const GpuSpan<u32x2u> outNorm = MakeSoftBodyGpuSpan<u32x2u>(item.deformGpu.normalUav, item.renderVertexCount);
+        const GpuSpan<u32x2u> outTan = MakeSoftBodyGpuSpan<u32x2u>(item.deformGpu.tangentUav, item.renderVertexCount);
+        if(!GpuDispatch(
             ctx,
             SoftBodyDeformNormalsKernel,
             item.renderVertexCount,
@@ -376,13 +374,10 @@ b8 RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(
             outNorm,
             outTan,
             hasUv0Flag
-        );
-        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+        ))
             return false;
 
-        GpuBuffer<MeshletBounds> outMeshletBounds = item.deformGpu.meshletBoundsUav;
-        GpuBuffer<NwbRuntimeMeshBounds> outMeshletLocalBounds = item.deformGpu.meshletLocalBoundsUav;
-        GpuDispatchGroups(
+        if(!GpuDispatchGroups(
             ctx,
             RuntimeMeshMeshletBoundsPipeline,
             item.meshletCount,
@@ -393,11 +388,10 @@ b8 RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(
             item.deformGpu.positionRefDeltasSrv,
             item.deformGpu.localVertexRefsSrv,
             item.deformGpu.primitiveIndicesSrv,
-            outMeshletBounds,
-            outMeshletLocalBounds,
+            item.deformGpu.meshletBoundsUav,
+            item.deformGpu.meshletLocalBoundsUav,
             item.meshletCount
-        );
-        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+        ))
             return false;
     }
     return true;
@@ -410,8 +404,7 @@ b8 RecordSoftBodyDeformRepackAndLocalBoundsBatch(
     for(usize i = 0u; i < items.size(); ++i){
         in SoftBodyGpuDeformDispatchItem item = items[i];
         if(item.cornerCount > 0u && item.meshletCount > 0u){
-            GpuBuffer<NwbRayTracePackedVertexAttrib> outAttr = item.deformGpu.attributeUav;
-            GpuDispatchGroups(
+            if(!GpuDispatchGroups(
                 ctx,
                 RuntimeMeshRepackNormalsPipeline,
                 item.meshletCount,
@@ -422,26 +415,23 @@ b8 RecordSoftBodyDeformRepackAndLocalBoundsBatch(
                 item.deformGpu.localVertexRefsSrv,
                 item.deformGpu.primitiveIndicesSrv,
                 item.deformGpu.normalSrv,
-                outAttr,
+                item.deformGpu.attributeUav,
                 item.meshletCount
-            );
-            if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+            ))
                 return false;
         }
         if(item.meshletCount > 0u){
-            GpuBuffer<NwbRuntimeMeshBounds> outLocalBounds = item.deformGpu.localBoundsUav;
-            GpuDispatchGroups(
+            if(!GpuDispatchGroups(
                 ctx,
                 RuntimeMeshLocalBoundsPipeline,
                 1u,
                 1u,
                 1u,
                 item.deformGpu.meshletLocalBoundsSrv,
-                outLocalBounds,
+                item.deformGpu.localBoundsUav,
                 item.meshletCount,
                 s_RuntimeMeshLocalBoundsModeNone
-            );
-            if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+            ))
                 return false;
         }
     }

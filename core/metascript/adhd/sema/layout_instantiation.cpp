@@ -165,9 +165,7 @@ void TemplateInstantiationCollector::collectTemplateInstantiationsInExpr(const E
         if(targ.type)
             collectTemplateInstantiationsInType(*targ.type, unit);
     }
-    const Span<const TypeArg> effectiveTemplateArgs = !expr.callTemplateArgs.empty()
-        ? Span<const TypeArg>(expr.callTemplateArgs)
-        : Span<const TypeArg>(expr.deducedTemplateArgs);
+    const Span<const TypeArg> effectiveTemplateArgs = EffectiveCallTemplateArgs(expr);
     if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::Identifier){
         if(!effectiveTemplateArgs.empty()){
             if(const ClassDecl* cls = m_symbols.findClass(expr.lhs->text)){
@@ -396,15 +394,12 @@ void TemplateInstantiationCollector::instantiateClassTemplate(const ClassDecl& t
         clonedField->defaultExpr = origField->defaultExpr;
         clonedField->span = origField->span;
         clonedField->shaderSemantic = origField->shaderSemantic;
-        clonedField->vkLocationText = origField->vkLocationText;
         clonedField->vertexFormat = origField->vertexFormat;
         clonedField->originalIndex = origField->originalIndex;
         clonedField->vertexBufferIndex = origField->vertexBufferIndex;
         clonedField->shaderInterpolationMask = origField->shaderInterpolationMask;
-        clonedField->hasVkLocation = origField->hasVkLocation;
         clonedField->hasVertexBufferIndex = origField->hasVertexBufferIndex;
         clonedField->isVertexInstanced = origField->isVertexInstanced;
-        clonedField->isRowMajor = origField->isRowMajor;
         clonedField->isGloballyCoherent = origField->isGloballyCoherent;
         clonedField->isConst = origField->isConst;
         clonedField->hasCtorInit = origField->hasCtorInit;

@@ -2,10 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#ifndef NWB_CSG_RAY_HARDWARE
+#define NWB_CSG_RAY_HARDWARE 0
+#endif
+
 #ifndef NWB_CSG_RAY_STRICT_NORMALS
 #define NWB_CSG_RAY_STRICT_NORMALS 1
 #endif
 
+#include "sw_binding_slots.adhd"
 #include "caustic_trace.adhd"
 #include "impl/ecs_render/raytrace/surface_reconstruct.adhd"
 #include "impl/ecs_render/csg/ray_collect.adhd"
@@ -47,7 +52,7 @@ b8 NwbCausticWalkCsgRefractiveCrossings<T : INwbCausticBoundaryVisitor>(
 #if NWB_CSG_RAY_HARDWARE
             const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(tlas, contextSlot, config.instanceMaterials.slot, instance, origin, direction, nextMinimum, maximum);
 #else
-            const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(contextSlot, config.instanceMaterials.slot, instance, origin, direction, nextMinimum, maximum);
+            const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit<s_ShaderCausticSwMeshStackSize>(contextSlot, config.instanceMaterials.slot, instance, origin, direction, nextMinimum, maximum);
 #endif
             result.physicalQueries += geometry.physicalQueries;
             if(geometry.failure != 0u){
@@ -97,7 +102,7 @@ NwbCausticHit NwbCausticCsgInstanceClosest(
 #if NWB_CSG_RAY_HARDWARE
     const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(tlas, contextSlot, materialSlot, instance, origin, direction, minimum, maximum);
 #else
-    const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(contextSlot, materialSlot, instance, origin, direction, minimum, maximum);
+    const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit<s_ShaderCausticSwMeshStackSize>(contextSlot, materialSlot, instance, origin, direction, minimum, maximum);
 #endif
     hit.failure = geometry.failure;
     if(hit.failure != 0u || !geometry.hit)

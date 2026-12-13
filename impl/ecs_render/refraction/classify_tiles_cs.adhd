@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
+[gpu_pipeline, no_param_spill]
 class RefractionClassifyTilesPipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
     public void compute(

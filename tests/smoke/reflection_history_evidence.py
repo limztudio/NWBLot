@@ -1,5 +1,6 @@
 import re
 
+from reflection_marker_parser import parse_integer_marker_records
 from window_capture_smoke import SmokeFailure
 
 
@@ -24,23 +25,14 @@ HISTORY_FIELDS = (LIT_SEQUENCE, LIT_GENERATION, LIT_GRAPHICS_FRAME, LIT_EPOCH, L
 class ReflectionHistoryEvidence:
     @staticmethod
     def parse_history(log_text):
-        history = []
-        for line in log_text.splitlines():
-            if LIT_REFLECTIONSMOKEHISTORY not in line:
-                continue
-            fields = line.split(LIT_REFLECTIONSMOKEHISTORY, 1)[1].strip().split()
-            sample = {}
-            for field in fields:
-                match = re.fullmatch(r"([a-z_]+)=([0-9]+)", field)
-                if not match or match[1] in sample:
-                    raise SmokeFailure("malformed completed reflection history field")
-                sample[match[1]] = int(match[2])
-            if set(sample) != set(HISTORY_FIELDS):
-                raise SmokeFailure("completed history metadata is missing fields")
-            history.append(sample)
-        if not history:
-            raise SmokeFailure("no completed reflection history was published")
-        return history
+        return parse_integer_marker_records(
+            log_text,
+            LIT_REFLECTIONSMOKEHISTORY,
+            HISTORY_FIELDS,
+            malformed_message="malformed completed reflection history field",
+            fields_message="completed history metadata is missing fields",
+            empty_message="no completed reflection history was published",
+        )
 
     @staticmethod
     def validate_history(log_text, statistics, spec):

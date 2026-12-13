@@ -137,7 +137,7 @@ Expected<GpuTaskId> DeclareLightSpaceShadowDiagnostics(in LightSpaceShadowGraphI
     GpuReadbackBufferTaskDesc readbackDesc;
     readbackDesc
         .setSource(context)
-        .setSourceOffsetBytes(cast<u64>(s_CsgShadowRayFailureOffset))
+        .setSourceOffsetBytes(cast<u64>(s_ShaderCsgShadowRayFailureOffset))
         .setStagingBuffer(readbackBuffer)
         .setDataSizeBytes(cast<u64>(sizeof(u32)))
         .setHooks(diagnosticHooks)
@@ -162,7 +162,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     result.events = eventsResult.value();
     result.views = viewsResult.value();
     result.depth = depthResult.value();
-    const b8 csg = (snapshot.csgFlags & s_CsgShadowFlagEnabled) != 0u;
+    const b8 csg = (snapshot.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u;
     if(csg){
         const auto csgContextResult = ImportExternalBuffer(graph, snapshot.csgContext, Name(s_LightSpaceGraphCsgContext), "CSG Shadow Context", ResourceStates::Common, ResourceStates::Common);
         const auto csgOpaqueDepthResult = ImportExternalBuffer(graph, snapshot.csgOpaqueDepth, Name(s_LightSpaceGraphCsgDepth), "CSG Shadow Depth", ResourceStates::Common, ResourceStates::Common);
@@ -198,7 +198,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         if(!snapshot.diagnostics.has_value() || snapshot.csgContextBytes.size() < size_of<NwbCsgRayContextHeader>())
             return MakeUnexpected(Failure());
         const b8 initialize = !snapshot.diagnostics.value().contextInitialized.valid();
-        const usize prefixBytes = ResolveLightSpaceCsgContextUploadPrefixBytes(initialize, snapshot.csgContextBytes.size(), s_CsgShadowRayFailureOffset);
+        const usize prefixBytes = ResolveLightSpaceCsgContextUploadPrefixBytes(initialize, snapshot.csgContextBytes.size(), s_ShaderCsgShadowRayFailureOffset);
         const auto csgBytesResult = graph.copyUploadBytes<u32>(snapshot.csgContextBytes.subspan(0u, prefixBytes));
         if(!csgBytesResult.has_value())
             return MakeUnexpected(Failure());
@@ -215,7 +215,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
             return MakeUnexpected(Failure());
         csgUpload = csgUploadResult.value();
         if(!initialize){
-            const u32 payloadOffset = s_CsgShadowRayFailureOffset + sizeof(u32);
+            const u32 payloadOffset = s_ShaderCsgShadowRayFailureOffset + sizeof(u32);
             const auto payloadResult = graph.copyUploadBytes<u32>(snapshot.csgContextBytes.subspan(payloadOffset));
             if(!payloadResult.has_value())
                 return MakeUnexpected(Failure());
@@ -278,7 +278,6 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     ;
     in b8 shadowPreparedRef = inputs.shadowPrepared;
     const FrozenLightSpaceShadowHandle frozenSnapshot = inputs.snapshot;
-    GpuBuffer<LightSpaceViewGpu> viewBuffer = snapshot.viewsDescriptor;
     GpuBuffer<u32> viewCsgContext = GpuBuffer<u32>();
     if(csg)
         viewCsgContext = snapshot.csgContextDescriptor;
@@ -306,7 +305,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         DivideUp(snapshot.plan.viewCount, s_ShaderLightSpaceViewGroupSize),
         1u,
         1u,
-        viewBuffer,
+        snapshot.viewsDescriptor,
         snapshot.deferredResourcesDescriptor,
         snapshot.materialContextDescriptor,
         snapshot.sceneRootDescriptor,
@@ -494,8 +493,6 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         shadeCsgContext = snapshot.csgContextDescriptor;
         shadeCsgOpaqueDepth = snapshot.csgOpaqueDepthDescriptor;
     }
-    GpuBuffer<u32> countsBuffer = snapshot.countsDescriptor;
-    GpuBuffer<u32> eventsBuffer = snapshot.eventsDescriptor;
     NwbLightSpaceShadeParams shadeParams;
     shadeParams.totalPixels = snapshot.plan.totalPixels;
     shadeParams.viewCount = snapshot.plan.viewCount;
@@ -531,8 +528,8 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         shadeGroupsY,
         1u,
         snapshot.viewsDescriptor,
-        countsBuffer,
-        eventsBuffer,
+        snapshot.countsDescriptor,
+        snapshot.eventsDescriptor,
         snapshot.materialContextDescriptor,
         shadeCsgContext,
         shadeCsgOpaqueDepth,

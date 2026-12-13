@@ -12,7 +12,6 @@
 
 const StringView s_RendererAssetOwnerName = "RendererSystem";
 const StringView s_ShaderArchiveDefaultVariant = "default";
-type RendererShaderPathResolveCallback = ShaderArchivePathResolver;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -21,10 +20,10 @@ type RendererShaderPathResolveCallback = ShaderArchivePathResolver;
 class RendererShaderSystem : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut AssetManager m_assetManager;
-    private mut RendererShaderPathResolveCallback m_shaderPathResolver;
+    private mut ShaderArchivePathResolver m_shaderPathResolver;
     private ActiveSceneSubsystemsRef m_activeSceneSubsystems;
 
-    public RendererShaderSystem(mut GraphicsRuntime graphics, mut AssetManager assetManager, mut RendererShaderPathResolveCallback shaderPathResolver){
+    public RendererShaderSystem(mut GraphicsRuntime graphics, mut AssetManager assetManager, mut ShaderArchivePathResolver shaderPathResolver){
         this.m_graphics = graphics;
         this.m_assetManager = assetManager;
         this.m_shaderPathResolver = shaderPathResolver;
@@ -55,17 +54,7 @@ class RendererShaderSystem : NoCopy{
         in Name debugName,
         mut ShaderHandle outShader
     ){
-        return Load<TShader, ShaderArchivePathResolver>(shaderAssetName, variantName, debugName, s_RendererAssetOwnerName, this.m_graphics, this.m_assetManager, this.m_shaderPathResolver, Optional<Name>(), outShader);
-    }
-
-    public b8 loadShader<TShader : IShader>(
-        in Name shaderAssetName,
-        in StringView variantName,
-        in Name debugName,
-        in Name archiveStageName,
-        mut ShaderHandle outShader
-    ){
-        return Load<TShader, ShaderArchivePathResolver>(shaderAssetName, variantName, debugName, s_RendererAssetOwnerName, this.m_graphics, this.m_assetManager, this.m_shaderPathResolver, Optional<Name>(archiveStageName), outShader);
+        return Load<TShader, ShaderArchivePathResolver>(shaderAssetName, variantName, debugName, s_RendererAssetOwnerName, this.m_graphics, this.m_assetManager, this.m_shaderPathResolver, Optional<Name>(), ShaderLoadOptions(), outShader);
     }
 
     public b8 hasShaderArchiveStage(in Name shaderAssetName, in StringView variantName, in Name stageName)const{

@@ -578,7 +578,7 @@ b8 IsCsgReceiverSurfacePassActive(in b8 csgClipActive, in MaterialPipelinePass p
 
 MaterialPipelineKey BuildMaterialPassPipelineKey(
     in Name materialName,
-    in MaterialFramebufferInfo framebufferInfo,
+    in FramebufferInfo framebufferInfo,
     in MaterialPipelinePass pass,
     in b8 materialTwoSided,
     in b8 csgClipActive,
@@ -1131,7 +1131,7 @@ b8 RendererMaterialSystem::createComputeEmulationResources(){
     }
 
     if(!this.m_materialState.m_emulationInputLayout.valid()){
-        const auto attributes = GpuBuildVertexAttributes<VertexAttributeDesc, Format>(MeshEmulationVertexPipeline, s_ShaderMeshEmulationVertexBufferIndex);
+        const auto attributes = GpuBuildVertexAttributes(MeshEmulationVertexPipeline, s_ShaderMeshEmulationVertexBufferIndex);
 
         mut Device device = this.m_graphics.getDevice();
         auto emulationInputLayoutResult = device.createInputLayout(attributes);

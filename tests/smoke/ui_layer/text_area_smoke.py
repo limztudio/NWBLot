@@ -7,7 +7,7 @@ import sys
 import time
 
 from caret_capture import wait_for_caret_phase
-from probe_common import center, text_hash
+from probe_common import center
 from text_area_native import TextAreaNativeInput
 from text_area_probe import document_fields, observe_text_area, snapshot_from_logs
 from window_smoke import parse_args
@@ -15,9 +15,6 @@ from window_capture_image_codec import Bmp24Codec
 from window_capture_smoke import run_smoke_main, SmokeFailure, SmokeSkip, collect_log_delta, ensure_process_running
 from checkpoint_report import CHECKPOINT_POLL_SECONDS, CHECKPOINT_STAGE_TIMEOUT_SECONDS
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
-
-LIT_CLIPBOARD_READ_MAXIMUM_TIMEOUT_SECONDS = 2.0
-LIT_CLIPBOARD_READ_MINIMUM_TIMEOUT_SECONDS = 0.1
 
 LIT_SCROLL = "scroll"
 LIT_ENABLED = "enabled"
@@ -39,7 +36,6 @@ LIT_EXPECTED = "expected"
 LIT_STAGE = "stage"
 LIT_CAPTURE = "capture"
 LIT_NATIVE_WINDOW = "native_window"
-LIT_OS_CLIPBOARD = "os_clipboard"
 LIT_UTF_8 = "utf-8"
 LIT_X = "x"
 LIT_Y = "y"
@@ -68,8 +64,6 @@ INITIAL = "abcdef\nx\nabcdef\n한국어"
 LONG_LINE = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl"
 LONG_DOCUMENT = (LONG_LINE + "\n") * 16 + "tail"
 MODEL_EPOCHS = ("model_revision", "external_revision", "selection_generation")
-CLIPBOARD_VERIFY_TIMEOUT_SECONDS = 5.0
-CLIPBOARD_VERIFY_POLL_SECONDS = 0.05
 
 
 def scroll_matches(state, expected):
@@ -165,20 +159,12 @@ class TextAreaRun(UiFixtureRunBase):
         raise SmokeFailure(f"TextArea displayed-state gate '{name}' failed: {self.failure_report}")
 
     def require_clipboard(self, text):
-        expected = text.replace("\n", "\r\n") if self.native.windows else text
-        deadline, observed = min(self.deadline, time.monotonic() + CLIPBOARD_VERIFY_TIMEOUT_SECONDS), None
-        while time.monotonic() < deadline:
-            ensure_process_running(self.process, "during TextArea OS clipboard verification")
-            observed = self.native.clipboard.read_text(timeout=min(LIT_CLIPBOARD_READ_MAXIMUM_TIMEOUT_SECONDS, max(LIT_CLIPBOARD_READ_MINIMUM_TIMEOUT_SECONDS, deadline - time.monotonic())))
-            if observed == expected:
-                self.stages[-1][LIT_OS_CLIPBOARD] = {LIT_EXPECTED: expected, "observed": observed, LIT_PASSED: True}
-                self.write_report(False)
-                return
-            time.sleep(CLIPBOARD_VERIFY_POLL_SECONDS)
-        self.failure_report = {LIT_STAGE: self.stages[-1][LIT_STAGE], LIT_OS_CLIPBOARD: {LIT_EXPECTED: expected, "observed_bytes": len(observed.encode(LIT_UTF_8)) if observed is not None else None,
-            "observed_hash": text_hash(observed) if observed is not None else None, LIT_PASSED: False}}
-        self.write_report(False)
-        raise SmokeFailure(f"TextArea OS clipboard gate failed: {self.failure_report}")
+        super().require_clipboard(
+            text,
+            process_label="during TextArea OS clipboard verification",
+            failure_message="TextArea OS clipboard gate failed",
+            normalize_windows_newlines=True,
+        )
 
     def write_report(self, passed):
         self.write_smoke_report("text_area.json", passed, include_failure=True, marker_count_per_gate=57, caret_phase_waits=self.caret_phase_waits,

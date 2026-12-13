@@ -686,8 +686,14 @@ void SlangTypeEmitter::emitTypeArgList(MString& out, const Span<const TypeArg> a
     out.push_back('>');
 }
 
-void SlangTypeEmitter::emitTemplateParams(MString& out, const Span<const TemplateParamDecl> params)const{
-    if(params.empty())
+void SlangTypeEmitter::emitTemplateParams(
+    MString& out,
+    const Span<const TemplateParamDecl> params,
+    const MStringView extraParams,
+    const MStringView qualifyNamespace,
+    const b8 atGlobalScope
+)const{
+    if(params.empty() && extraParams.empty())
         return;
     out.push_back('<');
     for(usize i = 0u; i < params.size(); ++i){
@@ -698,15 +704,20 @@ void SlangTypeEmitter::emitTemplateParams(MString& out, const Span<const Templat
             out.append("let ");
             out.append(tp.name.data(), tp.name.size());
             out.append(" : ");
-            emitType(out, *tp.constValueType);
+            emitType(out, *tp.constValueType, qualifyNamespace, atGlobalScope);
         }
         else{
             out.append(tp.name.data(), tp.name.size());
             if(tp.interfaceBounds.size() == 1u && tp.interfaceBounds[0]){
                 out.append(" : ");
-                emitType(out, *tp.interfaceBounds[0]);
+                emitType(out, *tp.interfaceBounds[0], qualifyNamespace, atGlobalScope);
             }
         }
+    }
+    if(!extraParams.empty()){
+        if(!params.empty())
+            out.append(", ");
+        out.append(extraParams.data(), extraParams.size());
     }
     out.push_back('>');
 }
@@ -726,7 +737,7 @@ void SlangTypeEmitter::emitTemplateWhereClauses(MString& out, const Span<const T
     }
 }
 
-void SlangTypeEmitter::emitShaderFieldOrParamQualifiers(MString& out, const u8 interpMask, const b8 isRowMajor)const{
+void SlangTypeEmitter::emitShaderFieldOrParamQualifiers(MString& out, const u8 interpMask)const{
     if((interpMask & ShaderInterpolationFlags::NoInterpolation) != 0u)
         out.append("nointerpolation ");
     if((interpMask & ShaderInterpolationFlags::NoPerspective) != 0u)
@@ -737,11 +748,9 @@ void SlangTypeEmitter::emitShaderFieldOrParamQualifiers(MString& out, const u8 i
         out.append("sample ");
     if((interpMask & ShaderInterpolationFlags::PerPrimitive) != 0u)
         out.append("perprimitive ");
-    if(isRowMajor)
-        out.append("row_major ");
 }
 
-void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> params, const MStringView qualifyNamespace)const{
+void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> params, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
     out.push_back('(');
     for(usize i = 0u; i < params.size(); ++i){
         if(i > 0u)
@@ -753,13 +762,13 @@ void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> p
         if((paramBase == "OutputVertices" || paramBase == "OutputIndices" || paramBase == "OutputPrimitives")
             && pEff && pEff->templateArgs.size() >= 2u && pEff->templateArgs[0].type){
             out.append(paramBase == "OutputVertices" ? "out vertices " : (paramBase == "OutputIndices" ? "out indices " : "out primitives "));
-            emitType(out, *pEff->templateArgs[0].type, qualifyNamespace);
+            emitType(out, *pEff->templateArgs[0].type, qualifyNamespace, atGlobalScope);
             if(!p.name.empty()){
                 out.push_back(' ');
                 out.append(p.name.data(), p.name.size());
             }
             out.push_back('[');
-            emitTypeArg(out, pEff->templateArgs[1], qualifyNamespace);
+            emitTypeArg(out, pEff->templateArgs[1], qualifyNamespace, atGlobalScope);
             out.push_back(']');
             continue;
         }
@@ -775,13 +784,13 @@ void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> p
             default: break;
             }
             out.append(primPrefix.data(), primPrefix.size());
-            emitType(out, *pEff->templateArgs[0].type, qualifyNamespace);
+            emitType(out, *pEff->templateArgs[0].type, qualifyNamespace, atGlobalScope);
             if(!p.name.empty()){
                 out.push_back(' ');
                 out.append(p.name.data(), p.name.size());
             }
             out.push_back('[');
-            emitTypeArg(out, pEff->templateArgs[1], qualifyNamespace);
+            emitTypeArg(out, pEff->templateArgs[1], qualifyNamespace, atGlobalScope);
             out.push_back(']');
             continue;
         }
@@ -796,12 +805,7 @@ void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> p
             }
             continue;
         }
-        if(p.hasVkLocation){
-            out.append("[[vk::location(");
-            emitConstantToken(out, p.vkLocationText, qualifyNamespace);
-            out.append(")]] ");
-        }
-        emitShaderFieldOrParamQualifiers(out, p.shaderInterpolationMask, p.isRowMajor);
+        emitShaderFieldOrParamQualifiers(out, p.shaderInterpolationMask);
         if(p.mode == ParamPassingMode::Mut || (p.mode == ParamPassingMode::Out && p.type && GpuPartitionAnalyzer::ContainsGpuHandleField(*p.type, m_symbols, false)))
             out.append("inout ");
         else if(p.mode == ParamPassingMode::Out)
@@ -811,7 +815,7 @@ void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> p
         if(p.isShaderPayload)
             out.append("payload ");
         if(p.type)
-            emitTypeForAccess(out, *p.type, p.mode, p.isGloballyCoherent, qualifyNamespace);
+            emitTypeForAccess(out, *p.type, p.mode, p.isGloballyCoherent, qualifyNamespace, atGlobalScope);
         if(!p.name.empty()){
             out.push_back(' ');
             out.append(p.name.data(), p.name.size());
@@ -899,7 +903,10 @@ void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)co
     }
     if(const MStringView vec = SlangSemantics::MapVectorType(baseName); !vec.empty()){
         out.append(vec.data(), vec.size());
-        out.append("(0)");
+        if(const BuiltinSimdVectorInfo* simdInfo = FindBuiltinSimdVectorType(baseName); simdInfo && simdInfo->isMixed)
+            out.append("()");
+        else
+            out.append("(0)");
         return;
     }
     if(const MStringView mat = SlangSemantics::MapMatrixType(baseName); !mat.empty()){
@@ -930,7 +937,8 @@ MString SlangTypeEmitter::FormatDispatchInterfaceHelperName(
     const InterfaceDecl& iface,
     const MethodDecl& method,
     const SymbolTable& symbols,
-    MetaArena& arena
+    MetaArena& arena,
+    const DispatchInterfaceStatefulMode statefulMode
 ){
     u32 overloadIndex = 0u;
     u32 totalOverloads = 0u;
@@ -962,7 +970,28 @@ MString SlangTypeEmitter::FormatDispatchInterfaceHelperName(
         helper.push_back('_');
         AppendUnsignedDecimal(helper, overloadIndex);
     }
+    if(statefulMode == DispatchInterfaceStatefulMode::ReadOnlyRaw)
+        helper.append("_sro");
+    else if(statefulMode == DispatchInterfaceStatefulMode::ReadWriteRawConst)
+        helper.append("_srw_ro");
+    else if(statefulMode == DispatchInterfaceStatefulMode::ReadWriteRawMut)
+        helper.append("_srw_rw");
     return helper;
+}
+
+DispatchInterfaceStatefulMode SlangTypeEmitter::ResolveDispatchInterfaceStatefulMode(const Expr& expr, const SymbolTable& symbols)noexcept{
+    if(!expr.isGpuDispatchInterfaceStateful)
+        return DispatchInterfaceStatefulMode::Stateless;
+    if(expr.lhs && expr.lhs->lhs && expr.lhs->lhs->arguments.size() >= 2u && expr.lhs->lhs->arguments[1]){
+        const TypeRef* sbType = expr.lhs->lhs->arguments[1]->cachedTypeRef;
+        if(sbType){
+            const TypeRef* unw = symbols.unwrapTypeAlias(sbType);
+            const MStringView baseName = symbols.resolveBaseTypeName(unw ? unw->name : sbType->name);
+            if(BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) == GpuHandleKind::RWRawBuffer)
+                return expr.isGpuDispatchInterfaceMutable ? DispatchInterfaceStatefulMode::ReadWriteRawMut : DispatchInterfaceStatefulMode::ReadWriteRawConst;
+        }
+    }
+    return DispatchInterfaceStatefulMode::ReadOnlyRaw;
 }
 
 

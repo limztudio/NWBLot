@@ -2,9 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShaderUiRasterUvLocation = 0u;
-const u32 s_ShaderUiRasterColorLocation = 1u;
-const u32 s_ShaderUiRasterLogicalPosLocation = 2u;
 const u32 s_ShaderUiColorTargetLocation = 0u;
 const u32 s_ShaderUiPaintParamsByteSize = 64u;
 

@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/deferred/gbuffer_layout.adhd>
+#include <impl/ecs_render/mesh/runtime_constants.adhd>
 #include "case_types.adhd"
 
 
@@ -64,18 +64,18 @@ const Name s_CodecScratchArena = s_IntegrationAssetsGraphicsCodec;
 const Name s_BuildScratchArena = s_IntegrationAssetsGraphicsBuild;
 
 
-const StringView s_UnboundProbeBody = "class NwbUnboundMaterialPixelOutput{\n    [vk_location(NWB_MESH_GBUFFER_BASE_COLOR_LOCATION), semantic(\"SV_Target0\")] public f32x4 baseColor = f32x4(0.0f);\n    [vk_location(NWB_MESH_GBUFFER_NORMAL_LOCATION), semantic(\"SV_Target1\")] public f32x4 normal = f32x4(0.0f);\n    [vk_location(NWB_MESH_GBUFFER_WORLD_POSITION_LOCATION), semantic(\"SV_Target2\")] public f32x4 worldPosition = f32x4(0.0f);\n    }\n\n    [gpu_pipeline]\n    class NwbProbeMaterialPixelPipeline{\n    public NwbUnboundMaterialPixelOutput fragment(){\n    NwbUnboundMaterialPixelOutput output;\n    output.baseColor = f32x4(1.0f, 1.0f, 1.0f, 0.0f);\n    output.normal = f32x4(0.5f, 0.5f, 1.0f, 0.0f);\n    output.worldPosition = f32x4(0.0f, 0.0f, 0.0f, 0.0f);\n    return output;\n    }\n    }\n\n    ";
+const StringView s_UnboundProbeBody = "class NwbUnboundMaterialPixelOutput{\n    [semantic(\"SV_Target0\")] public f32x4 baseColor = f32x4(0.0f);\n    [semantic(\"SV_Target1\")] public f32x4 normal = f32x4(0.0f);\n    [semantic(\"SV_Target2\")] public f32x4 worldPosition = f32x4(0.0f);\n    }\n\n    [gpu_pipeline]\n    class NwbProbeMaterialPixelPipeline{\n    public NwbUnboundMaterialPixelOutput fragment(){\n    NwbUnboundMaterialPixelOutput output;\n    output.baseColor = f32x4(1.0f, 1.0f, 1.0f, 0.0f);\n    output.normal = f32x4(0.5f, 0.5f, 1.0f, 0.0f);\n    output.worldPosition = f32x4(0.0f, 0.0f, 0.0f, 0.0f);\n    return output;\n    }\n    }\n\n    ";
 
 
-const StringView s_StandaloneShaderProbeSource = "class NwbStandalonePixelOutput{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n\n[shader(\"fragment\")]\nNwbStandalonePixelOutput main(){\n    NwbStandalonePixelOutput output;\n    output.color = f32x4(1.0f, 1.0f, 1.0f, 1.0f);\n    return output;\n}\n\n";
+const StringView s_StandaloneShaderProbeSource = "class NwbStandalonePixelOutput{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n\n[gpu_pipeline]\nclass NwbStandalonePixelPipeline{\n    public NwbStandalonePixelOutput fragment(){\n        NwbStandalonePixelOutput output;\n        output.color = f32x4(1.0f, 1.0f, 1.0f, 1.0f);\n        return output;\n    }\n}\n\n";
 
 const StringView s_BomCompilerProbeIncludeSource = "\xEF\xBB\xBF\nf32x4 NwbBomCompilerProbeColor(){\n    return f32x4(0.1f, 0.2f, 0.3f, 1.0f);\n}\n\n";
 
-const StringView s_BomCompilerProbeSource = "\xEF\xBB\xBF#include \"external/includes/bom_compiler_probe_include.adhd\"\n\nclass NwbBomCompilerProbeOutput{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n\n[shader(\"fragment\")]\nNwbBomCompilerProbeOutput main(){\n    NwbBomCompilerProbeOutput output;\n    output.color = NwbBomCompilerProbeColor();\n    return output;\n}\n\n";
+const StringView s_BomCompilerProbeSource = "\xEF\xBB\xBF#include \"external/includes/bom_compiler_probe_include.adhd\"\n\nclass NwbBomCompilerProbeOutput{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n\n[gpu_pipeline]\nclass NwbBomCompilerProbePipeline{\n    public NwbBomCompilerProbeOutput fragment(){\n        NwbBomCompilerProbeOutput output;\n        output.color = NwbBomCompilerProbeColor();\n        return output;\n    }\n}\n\n";
 
-const StringView s_ExactEntryPointShaderProbeSource = "class NwbExactEntryPointPixelOutput{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n\n[shader(\"fragment\")]\nNwbExactEntryPointPixelOutput MainCase(){\n    NwbExactEntryPointPixelOutput output;\n    output.color = f32x4(1.0f, 1.0f, 1.0f, 1.0f);\n    return output;\n}\n\n";
+const StringView s_ExactEntryPointShaderProbeSource = "class NwbExactEntryPointPixelOutput{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n\n[gpu_pipeline]\nclass MainCase{\n    public NwbExactEntryPointPixelOutput fragment(){\n        NwbExactEntryPointPixelOutput output;\n        output.color = f32x4(1.0f, 1.0f, 1.0f, 1.0f);\n        return output;\n    }\n}\n\n";
 
-const StringView s_BomCleanupRegressionSource = "\xEF\xBB\xBF#error BOM_CLEANUP_REGRESSION\n[shader(\"fragment\")]\nvoid main(){}\n";
+const StringView s_BomCleanupRegressionSource = "\xEF\xBB\xBF#error BOM_CLEANUP_REGRESSION\n[gpu_kernel(1, 1, 1)]\nvoid main(){}\n";
 
 const StringView s_MaterialPixelShaderPath = "project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment";
 

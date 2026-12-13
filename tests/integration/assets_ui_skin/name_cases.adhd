@@ -27,7 +27,6 @@ const Name s_UiTestWindowResize = "window.resize";
 const Name s_UiTestPanelNormal = "panel.normal";
 const Name s_UiTestProjectOther = "project/other";
 
-const Name s_OneOffNameTestsIntegrationAssetsUiSkinToolkitContract = "tests/integration/assets_ui_skin/toolkit_contract";
 const Name s_OneOffNameTestsIntegrationAssetsUiSkinCook = "tests/integration/assets_ui_skin/cook";
 
 

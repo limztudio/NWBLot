@@ -69,8 +69,6 @@ private:
     u64 m_publishedFocusedId = 0u;
     usize m_publishedNodeCount = 0u;
     usize m_announcementCount = 0u;
-    f32 m_scaleX = 1.0f;
-    f32 m_scaleY = 1.0f;
 };
 
 

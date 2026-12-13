@@ -433,21 +433,18 @@ b8 DispatchSkinningDeformationPlan(
         || !attributeSkins || !skinInfluences || !jointPalette)
         return false;
 
-    GpuBuffer<f32x3u> outSkinnedPosition = plan.bindlessHandles.skinnedPosition;
-    GpuBuffer<u32x2u> outSkinnedNormal = plan.bindlessHandles.skinnedNormal;
-    GpuBuffer<u32x2u> outSkinnedTangent = plan.bindlessHandles.skinnedTangent;
-    GpuDispatchGroups(
+    return GpuDispatchGroups(
         ctx,
         SkinningDeformPipeline,
         plan.meshletCount,
         1u,
         1u,
         plan.bindlessHandles.restPosition,
-        outSkinnedPosition,
+        plan.bindlessHandles.skinnedPosition,
         plan.bindlessHandles.restNormal,
-        outSkinnedNormal,
+        plan.bindlessHandles.skinnedNormal,
         plan.bindlessHandles.restTangent,
-        outSkinnedTangent,
+        plan.bindlessHandles.skinnedTangent,
         plan.bindlessHandles.meshletDesc,
         plan.bindlessHandles.positionRefDeltas,
         plan.bindlessHandles.attributeRefDeltas,
@@ -459,7 +456,6 @@ b8 DispatchSkinningDeformationPlan(
         plan.jointCount,
         plan.skinningMode
     );
-    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 b8 DispatchSkinningBoundsPlan(
@@ -480,9 +476,7 @@ b8 DispatchSkinningBoundsPlan(
     if(!skinnedPosition || !meshletDesc || !meshletPositionRefDeltas || !meshletLocalVertexRefs || !meshletPrimitiveIndices || !meshletBounds || !meshletLocalBounds)
         return false;
 
-    GpuBuffer<MeshletBounds> outMeshletBounds = plan.bindlessHandles.meshletBounds;
-    GpuBuffer<NwbRuntimeMeshBounds> outMeshletLocalBounds = plan.bindlessHandles.meshletLocalBounds;
-    GpuDispatchGroups(
+    return GpuDispatchGroups(
         ctx,
         RuntimeMeshMeshletBoundsPipeline,
         plan.meshletCount,
@@ -493,11 +487,10 @@ b8 DispatchSkinningBoundsPlan(
         plan.bindlessHandles.positionRefDeltas,
         plan.bindlessHandles.localVertexRefs,
         plan.bindlessHandles.primitiveIndices,
-        outMeshletBounds,
-        outMeshletLocalBounds,
+        plan.bindlessHandles.meshletBounds,
+        plan.bindlessHandles.meshletLocalBounds,
         plan.meshletCount
     );
-    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 b8 DispatchSkinningRepackPlan(
@@ -511,8 +504,7 @@ b8 DispatchSkinningRepackPlan(
     if(!skinnedNormal || !meshletAttributeRefDeltas || !attributeBuffer)
         return false;
 
-    GpuBuffer<NwbRayTracePackedVertexAttrib> outAttributes = plan.bindlessHandles.attributeBuffer;
-    GpuDispatchGroups(
+    return GpuDispatchGroups(
         ctx,
         RuntimeMeshRepackNormalsPipeline,
         plan.meshletCount,
@@ -523,10 +515,9 @@ b8 DispatchSkinningRepackPlan(
         plan.bindlessHandles.localVertexRefs,
         plan.bindlessHandles.primitiveIndices,
         plan.bindlessHandles.skinnedNormal,
-        outAttributes,
+        plan.bindlessHandles.attributeBuffer,
         plan.meshletCount
     );
-    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 b8 MeshSkinningSystem::recordGraphOwnedSkinningDeformationBatch(in Span<MeshSkinningGraphDispatchPlan> plans, in GpuTaskRecordContext context, mut GpuKernelCommandContext ctx){
@@ -574,9 +565,7 @@ b8 MeshSkinningSystem::recordGraphOwnedSkinningLocalBoundsBatch(in Span<MeshSkin
         if(!context.declarations.borrowBuffer(plan.meshletLocalBoundsResource).has_value()
             || !context.declarations.borrowBuffer(plan.localBoundsResource).has_value())
             return false;
-        GpuBuffer<NwbRuntimeMeshBounds> outLocalBounds = plan.localBounds;
-        GpuDispatchGroups(ctx, RuntimeMeshLocalBoundsPipeline, 1u, 1u, 1u, plan.meshletLocalBounds, outLocalBounds, plan.meshletCount, modeFlags);
-        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+        if(!GpuDispatchGroups(ctx, RuntimeMeshLocalBoundsPipeline, 1u, 1u, 1u, plan.meshletLocalBounds, plan.localBounds, plan.meshletCount, modeFlags))
             return false;
     }
     return true;

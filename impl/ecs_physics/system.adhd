@@ -4127,7 +4127,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 b8 allFluidsGpuSupported = true;
                 if(fluidCheckView.candidateCount() > 0u){
                     for(in auto row : fluidCheckView){
-                        if(Get<1>(row).enabled && Get<1>(row).volume.enabled && !IsGpuSupportedFluidVolume(Get<1>(row).volume)){
+                        if(Get<1>(row).enabled && Get<1>(row).volume.enabled && !CanGpuHandleGpuFluidVolume(Get<1>(row).volume)){
                             allFluidsGpuSupported = false;
                             break;
                         }
@@ -4136,7 +4136,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 b8 allFieldsGpuSupported = true;
                 if(allFluidsGpuSupported && fieldCheckView.candidateCount() > 0u){
                     for(in auto row : fieldCheckView){
-                        if(Get<1>(row).enabled && Get<1>(row).field.enabled && !IsGpuSupportedForceField(Get<1>(row).field)){
+                        if(Get<1>(row).enabled && Get<1>(row).field.enabled && !CanGpuHandleGpuForceField(Get<1>(row).field)){
                             allFieldsGpuSupported = false;
                             break;
                         }

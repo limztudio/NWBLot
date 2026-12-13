@@ -122,10 +122,13 @@ public:
     [[nodiscard]] Span<const MString> includedFiles()const noexcept{ return m_includes.includedFiles(); }
     [[nodiscard]] Span<const MString> includedFileResolvedKeys()const noexcept{ return m_includes.includedFileResolvedKeys(); }
     [[nodiscard]] Span<const MString> resolvedIncludedFiles()const noexcept{ return m_includes.resolvedIncludedFiles(); }
+    [[nodiscard]] Span<const MString> includeParents(MStringView resolvedKey)const noexcept{ return m_includes.includeParents(resolvedKey); }
+    [[nodiscard]] Span<const MString> macroDefiningFiles()const noexcept{ return {m_macroDefiningFiles.data(), m_macroDefiningFiles.size()}; }
 
 
 private:
     void rebuildMacroFilter()noexcept;
+    void recordMacroDefiningFile(MStringView currentFileKey);
     [[nodiscard]] b8 processInternal(MStringView source, u32 depth, MStringView currentFileKey, MString& outProcessed);
     [[nodiscard]] b8 handleDirective(MStringView directiveLine, u32 line, u32 depth, MStringView currentFileKey, Vector<ConditionalFrame, Alloc::ScratchArena>& condStack, MString& outProcessed);
     [[nodiscard]] b8 handleDefine(MStringView rest, u32 line);
@@ -140,6 +143,8 @@ private:
     MacroMap m_macros;
     MacroFilter m_macroFilter;
     PreprocessorIncludes m_includes;
+    MStringMap<u8> m_macroDefiningFileSet;
+    MVector<MString> m_macroDefiningFiles;
     u32 m_functionMacroCount = 0u;
     b8 m_metadataScanMode = false;
     b8 m_includeScanMode = false;

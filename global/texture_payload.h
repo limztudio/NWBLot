@@ -361,59 +361,6 @@ template<typename MipVectorT>
     return true;
 }
 
-template<typename MipT>
-[[nodiscard]] inline Expected<u64, MipChainLayoutError> ValidateMipChainLayout(
-    const Span<const MipT> mipLevels,
-    const TexturePayloadFormat::Enum payloadFormat,
-    const TextureDimension::Enum dimension,
-    const u32 width,
-    const u32 height,
-    const u32 depth
-)noexcept{
-    const auto mipCountResult = ComputeCompleteMipCount(dimension, width, height, depth);
-    if(!mipCountResult)
-        return MakeUnexpected(MipChainLayoutError{ .failure = MipChainLayoutFailure::InvalidMipChain });
-    if(mipLevels.size() != *mipCountResult)
-        return MakeUnexpected(MipChainLayoutError{ .failure = MipChainLayoutFailure::MipCountMismatch });
-
-    u32 expectedWidth = width;
-    u32 expectedHeight = height;
-    u32 expectedDepth = depth;
-    u64 expectedOffsetBytes = 0u;
-    for(usize mipIndex = 0u; mipIndex < mipLevels.size(); ++mipIndex){
-        const u32 mipIndexU32 = static_cast<u32>(mipIndex);
-        const MipT& mip = mipLevels[mipIndex];
-        const auto planeLayoutResult = ComputeMipPlaneBlockLayout(payloadFormat, expectedWidth, expectedHeight);
-        if(!planeLayoutResult)
-            return MakeUnexpected(MipChainLayoutError{ .failure = MipChainLayoutFailure::BlockLayoutOverflow, .mipIndex = mipIndexU32 });
-        const auto sliceCountResult = ComputeMipSliceCount(dimension, expectedDepth);
-        if(!sliceCountResult)
-            return MakeUnexpected(MipChainLayoutError{ .failure = MipChainLayoutFailure::SliceCountInvalid, .mipIndex = mipIndexU32 });
-        if(planeLayoutResult->planeByteCount > Limit<u64>::s_Max / *sliceCountResult)
-            return MakeUnexpected(MipChainLayoutError{ .failure = MipChainLayoutFailure::ByteSizeOverflow, .mipIndex = mipIndexU32 });
-        const u64 expectedSizeBytes = planeLayoutResult->planeByteCount * *sliceCountResult;
-
-        if(mip.width != expectedWidth || mip.height != expectedHeight)
-            return MakeUnexpected(MipChainLayoutError{ .failure = MipChainLayoutFailure::ResolutionMismatch, .mipIndex = mipIndexU32 });
-        if(mip.blockCountX != planeLayoutResult->blocksX || mip.blockCountY != planeLayoutResult->blocksY)
-            return MakeUnexpected(MipChainLayoutError{ .failure = MipChainLayoutFailure::BlockGridMismatch, .mipIndex = mipIndexU32 });
-        if(mip.sliceCount != *sliceCountResult)
-            return MakeUnexpected(MipChainLayoutError{ .failure = MipChainLayoutFailure::SliceCountMismatch, .mipIndex = mipIndexU32 });
-        if(mip.offsetBytes != expectedOffsetBytes || mip.sizeBytes != expectedSizeBytes)
-            return MakeUnexpected(MipChainLayoutError{ .failure = MipChainLayoutFailure::ByteRangeMismatch, .mipIndex = mipIndexU32 });
-        if(expectedSizeBytes > Limit<u64>::s_Max - expectedOffsetBytes)
-            return MakeUnexpected(MipChainLayoutError{ .failure = MipChainLayoutFailure::OffsetOverflow, .mipIndex = mipIndexU32 });
-
-        expectedOffsetBytes += expectedSizeBytes;
-        expectedWidth = NextMipExtent(expectedWidth);
-        expectedHeight = NextMipExtent(expectedHeight);
-        if(dimension == TextureDimension::Texture3D)
-            expectedDepth = NextMipExtent(expectedDepth);
-    }
-
-    return expectedOffsetBytes;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -331,6 +331,15 @@ public:
 public:
     u32 addReference()noexcept{ return m_referenceCount.fetch_add(1, MemoryOrder::relaxed) + 1; }
 
+    [[nodiscard]] b8 tryAddReference()noexcept{
+        u32 current = m_referenceCount.load(MemoryOrder::relaxed);
+        while(current != 0u){
+            if(m_referenceCount.compare_exchange_weak(current, current + 1u, MemoryOrder::acquire, MemoryOrder::relaxed))
+                return true;
+        }
+        return false;
+    }
+
     u32 release()noexcept{
         u32 old = m_referenceCount.fetch_sub(1, MemoryOrder::release);
         if(old == 1){

@@ -95,10 +95,6 @@ b8 NwbMeshletCulled(in NwbMeshDrawPushConstants push, in NwbMeshletCullContext c
     return NwbMeshletBackfaceCull(NwbMeshCameraPosition(viewHeapSlot), center, context.radius, coneAxis, cast<f16>(NwbMeshUnpackConeCutoff(context.bounds.conePacked)));
 }
 
-b8 NwbMeshletCulled(in NwbMeshDrawPushConstants push, in u32 meshletIndex, in NwbMeshInstanceData instance){
-    return NwbMeshletCulled(push, NwbMeshBuildMeshletCullContext(meshletIndex, instance), instance);
-}
-
 #if NWB_CSG_ENABLED
 b8 NwbMeshCsgFullyRemovedCullEnabled(in NwbMeshDrawPushConstants push){
     return NwbMeshDispatchFlagEnabled(push, s_ShaderMeshDispatchFlagCsgMeshletFullyRemovedCull);

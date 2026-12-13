@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_LogServerValueFrameLinuxConsoleUpdateIntervalMilliseconds = 50u;
 const StringView s_LogServerValueFrameWinLifecycleDiagnosticCategory = "logger_window_lifecycle";
 const StringView s_LogServerValueFrameWinMessagesDiagnosticCategory = "logger_window_messages";
 const StringView s_LogServerValueFrameWinLayoutDiagnosticCategory = "logger_window_layout";

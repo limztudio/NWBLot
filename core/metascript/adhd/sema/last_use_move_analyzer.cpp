@@ -164,6 +164,9 @@ void ScanStmtForMoveBatch(
         }
         ScanExprForMoveBatch(stmt->gpuCpuThresholdExpr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
         ScanExprForMoveBatch(stmt->gpuShaderVariantExpr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+        ScanExprForMoveBatch(stmt->gpuForIndirectBuf, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+        ScanExprForMoveBatch(stmt->gpuForIndirectOffset, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+        ScanExprForMoveBatch(stmt->gpuForRangeExpr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
     }
     else{
         if(stmt->initStmt)
@@ -251,8 +254,17 @@ void ScanExprForMoveBatch(
 
     ScanExprForMoveBatch(expr->lhs, candidateNames, activeMask, symbols, inOutRefMask, inOutPreventMask);
     ScanExprForMoveBatch(expr->rhs, candidateNames, activeMask, symbols, inOutRefMask, inOutPreventMask);
-    for(const Expr* arg : expr->arguments)
-        ScanExprForMoveBatch(arg, candidateNames, activeMask, symbols, inOutRefMask, inOutPreventMask);
+    for(const Expr* arg : expr->arguments){
+        if(arg && arg->isRetainedArg){
+            u64 argRefs = 0ull;
+            ScanExprForMoveBatch(arg, candidateNames, activeMask, symbols, argRefs, inOutPreventMask);
+            inOutRefMask |= argRefs;
+            inOutPreventMask |= argRefs;
+        }
+        else{
+            ScanExprForMoveBatch(arg, candidateNames, activeMask, symbols, inOutRefMask, inOutPreventMask);
+        }
+    }
 }
 
 struct MoveBatchCandidate{
@@ -326,7 +338,7 @@ void LastUseMoveAnalyzer::analyze(const Span<Stmt* const> statements, const Span
             const MStringView localBaseType = cand.baseType;
             Stmt* lastStmt = statements[cand.lastUseIndex];
             auto tryMarkLastUseValueOrIdent = [&](Expr* candidate)noexcept{
-                if(!candidate || candidate->isMutArg || candidate->wrapInNotNull)
+                if(!candidate || candidate->isMutArg || candidate->isRetainedArg || candidate->wrapInNotNull)
                     return;
                 if(candidate->kind == ExprKind::Identifier && candidate->text == local.name){
                     candidate->moveAtLastUse = true;

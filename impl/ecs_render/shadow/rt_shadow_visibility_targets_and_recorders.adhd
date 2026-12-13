@@ -380,33 +380,22 @@ b8 SoftShadowTemporalMergeRecorder::record(
         historyValid,
         this.m_targets.shadowReceiverFactor
     );
-    GpuTexture2DArray<f32x4> softTrace = resources.softTraceHandle;
-    GpuTexture2DArray<f32x4> historyIn = resources.historyInHandle;
-    GpuTexture2DArray<f32x4> momentsIn = resources.momentsInHandle;
-    GpuTexture2D<f32x4> geometryCurr = this.m_targets.bindless.shadowSoftGeometry;
-    GpuTexture2D<f32x4> geometryPrev = this.m_targets.bindless.shadowSoftGeometryPrev;
-    GpuTexture2D<f32x4> worldPosition = this.m_targets.bindless.slots.gbufferWorldPosition;
-    GpuRWTexture2DArray<f32x4> historyOut = resources.historyOutStorage;
-    GpuRWTexture2DArray<f32x4> momentsOut = resources.momentsOutStorage;
-
-    mut GpuKernelCommandContext ctx = this.m_cmdCtx;
-    GpuDispatchGroups(
-        ctx,
+    return GpuDispatchGroups(
+        this.m_cmdCtx,
         ShadowReprojectMergePipeline,
         this.m_groupsX,
         this.m_groupsY,
         1u,
-        softTrace,
-        historyIn,
-        momentsIn,
-        geometryCurr,
-        geometryPrev,
-        worldPosition,
-        historyOut,
-        momentsOut,
+        resources.softTraceHandle,
+        resources.historyInHandle,
+        resources.momentsInHandle,
+        this.m_targets.bindless.shadowSoftGeometry,
+        this.m_targets.bindless.shadowSoftGeometryPrev,
+        this.m_targets.bindless.slots.gbufferWorldPosition,
+        resources.historyOutStorage,
+        resources.momentsOutStorage,
         params
     );
-    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 b8 RecordSoftwareAdaptiveShadow(
@@ -432,13 +421,13 @@ b8 RecordSoftwareAdaptiveShadow(
     const b8 graphOwnsAdaptivePlan = plan.has_value() && plan.value().enabled;
     const b8 compact = graphOwnsAdaptivePlan && plan.value().compact;
 
-    GpuConstant<DeferredBindlessResourceSlots> deferredResources = targets.bindless.slotsBufferDescriptor;
-    GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots = state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
-    GpuRWTexture2DArray<f32x4> coarseStorage = targets.bindless.shadowCoarseTransmittanceStorage;
-    GpuRWTexture2DArray<f32x4> visibilityStorage = targets.bindless.shadowVisibilityStorage;
-    GpuBuffer<u32> edgeCounter = state.shadow.m_swShadowEdgeCounterHeapHandle.handle;
-    GpuBuffer<u32> edgeList = state.shadow.m_swShadowEdgeListHeapHandle.handle;
-    GpuBuffer<u32> indirectArgs = state.shadow.m_swShadowIndirectArgsHeapHandle.handle;
+    const GpuConstant<DeferredBindlessResourceSlots> deferredResources = targets.bindless.slotsBufferDescriptor;
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots = state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
+    const GpuRWTexture2DArray<f32x4> coarseStorage = targets.bindless.shadowCoarseTransmittanceStorage;
+    const GpuRWTexture2DArray<f32x4> visibilityStorage = targets.bindless.shadowVisibilityStorage;
+    const GpuBuffer<u32> edgeCounter = state.shadow.m_swShadowEdgeCounterHeapHandle.handle;
+    const GpuBuffer<u32> edgeList = state.shadow.m_swShadowEdgeListHeapHandle.handle;
+    const GpuBuffer<u32> indirectArgs = state.shadow.m_swShadowIndirectArgsHeapHandle.handle;
 
     const NwbSwShadowTransparentCoarseParams coarseParams = MakeSwShadowTransparentCoarseParams(
         coarseWidth,
@@ -452,8 +441,7 @@ b8 RecordSoftwareAdaptiveShadow(
         AppendShadowKernelResource(coarseBindings, coarseCount, coarseStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
         ctx.declareKernelResources(coarseBindings);
     }
-    GpuDispatchGroups(ctx, SwShadowTransparentCoarsePipeline, coarseGroupsX, coarseGroupsY, 1u, deferredResources, materialContextSlots, coarseStorage, coarseParams);
-    if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+    if(!GpuDispatchGroups(ctx, SwShadowTransparentCoarsePipeline, coarseGroupsX, coarseGroupsY, 1u, deferredResources, materialContextSlots, coarseStorage, coarseParams))
         return false;
 
     if(compact){
@@ -474,14 +462,12 @@ b8 RecordSoftwareAdaptiveShadow(
             AppendShadowKernelResource(classifyBindings, classifyCount, edgeList.slot, GpuResourceKind::RWRawBuffer, GpuResourceAccess::Write);
             ctx.declareKernelResources(classifyBindings);
         }
-        GpuDispatchGroups(ctx, SwShadowTransparentClassifyPipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, coarseStorage, visibilityStorage, edgeCounter, edgeList, classifyParams);
-        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+        if(!GpuDispatchGroups(ctx, SwShadowTransparentClassifyPipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, coarseStorage, visibilityStorage, edgeCounter, edgeList, classifyParams))
             return false;
 
         const u32 traceGroupSize = cast<u32>(s_ShaderSwShadowTraceGroup);
         const u32 edgeCapacity = state.shadow.m_swShadowEdgeListCapacity;
-        GpuDispatchGroups(ctx, SwShadowTransparentBuildArgsPipeline, 1u, 1u, 1u, traceGroupSize, edgeCapacity, edgeCounter, indirectArgs);
-        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+        if(!GpuDispatchGroups(ctx, SwShadowTransparentBuildArgsPipeline, 1u, 1u, 1u, traceGroupSize, edgeCapacity, edgeCounter, indirectArgs))
             return false;
 
         const u32 instanceCount = state.sceneBvh.m_sceneBvhInstanceCount;
@@ -494,8 +480,7 @@ b8 RecordSoftwareAdaptiveShadow(
             AppendShadowKernelResource(traceBindings, traceCount, visibilityStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::ReadWrite);
             ctx.declareKernelResources(traceBindings);
         }
-        GpuDispatchIndirect(ctx, SwShadowTransparentIndirectPipeline, state.shadow.m_swShadowIndirectArgsBuffer, 0u, instanceCount, traceGroupSize, deferredResources, materialContextSlots, edgeCounter, edgeList, visibilityStorage);
-        return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
+        return GpuDispatchIndirect(ctx, SwShadowTransparentIndirectPipeline, state.shadow.m_swShadowIndirectArgsBuffer, 0u, instanceCount, traceGroupSize, deferredResources, materialContextSlots, edgeCounter, edgeList, visibilityStorage);
     }
     else{
         const NwbSwShadowTransparentResolveParams resolveParams = MakeSwShadowTransparentResolveParams(
@@ -513,8 +498,7 @@ b8 RecordSoftwareAdaptiveShadow(
             AppendShadowKernelResource(resolveBindings, resolveCount, visibilityStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::ReadWrite);
             ctx.declareKernelResources(resolveBindings);
         }
-        GpuDispatchGroups(ctx, SwShadowTransparentResolvePipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, materialContextSlots, coarseStorage, visibilityStorage, resolveParams);
-        return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
+        return GpuDispatchGroups(ctx, SwShadowTransparentResolvePipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, materialContextSlots, coarseStorage, visibilityStorage, resolveParams);
     }
 }
 
@@ -528,11 +512,11 @@ b8 RecordSoftwareTransparentShadowTrace(
     GpuTexture2DArray<f32x4> momentsIn = targets.bindless.transparentMomentsB;
     if(inputs.historyFrontIsA)
         momentsIn = targets.bindless.transparentMomentsA;
-    GpuConstant<DeferredBindlessResourceSlots> deferredResources = targets.bindless.slotsBufferDescriptor;
-    GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots = state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
-    GpuRWTexture2DArray<f32x4> outputStorage = targets.bindless.transparentSoftHalfStorage;
-    GpuTexture2D<f32x4> geometryCurr = targets.bindless.shadowSoftGeometry;
-    GpuTexture2D<f32x4> geometryPrev = targets.bindless.shadowSoftGeometryPrev;
+    const GpuConstant<DeferredBindlessResourceSlots> deferredResources = targets.bindless.slotsBufferDescriptor;
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots = state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
+    const GpuRWTexture2DArray<f32x4> outputStorage = targets.bindless.transparentSoftHalfStorage;
+    const GpuTexture2D<f32x4> geometryCurr = targets.bindless.shadowSoftGeometry;
+    const GpuTexture2D<f32x4> geometryPrev = targets.bindless.shadowSoftGeometryPrev;
 
     const NwbSwTransparentSoftParams traceParams = MakeSwTransparentSoftParams(
         LoadFloat(state.softShadow.m_prevWorldToClip),
@@ -557,7 +541,7 @@ b8 RecordSoftwareTransparentShadowTrace(
     if(samplingHistoryUsable)
         adaptiveVariant = SwShadowTransparentSoftPipeline::NwbSwTransparentAdaptive::V1;
     ctx.declareKernelResources(traceBindings);
-    GpuDispatchGroupsVariant(
+    return GpuDispatchGroupsVariant(
         ctx,
         SwShadowTransparentSoftPipeline,
         adaptiveVariant,
@@ -572,7 +556,6 @@ b8 RecordSoftwareTransparentShadowTrace(
         momentsIn,
         traceParams
     );
-    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 

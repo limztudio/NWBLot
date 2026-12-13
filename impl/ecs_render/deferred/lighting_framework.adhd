@@ -52,7 +52,7 @@ NwbBxdfSurface NwbBxdfLoadSurface(in DeferredBindlessResourceSlots resources, in
     const VectorSingle normalSample = VectorSingle(resources.gbufferNormal.loadUniform(texel));
     const VectorSingle worldSample = VectorSingle(resources.gbufferWorldPosition.loadUniform(texel));
     const VectorSingle worldPosition = VectorSingle(worldSample.xyz, 0.0f);
-    const VectorSingle normal = NwbGBufferDecodeNormal(VectorHalf(cast<f16>(normalSample.x), cast<f16>(normalSample.y), cast<f16>(normalSample.z), 0.0h));
+    const VectorSingle normal = NwbGBufferDecodeNormalSample(normalSample);
     const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.sceneShading);
     const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - worldPosition, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorHalf indirect = NwbBxdfResolvedIndirect(resources, pixel, normal);

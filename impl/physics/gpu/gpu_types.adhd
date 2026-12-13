@@ -547,6 +547,15 @@ class GpuPhysicsJointPathHeader{
     public u32 flags = 0u;
 }
 
+static_assert(size_of<GpuPhysicsHeightfieldHeader>() == 48u, "GpuPhysicsHeightfieldHeader must stay 48 bytes");
+static_assert(size_of<GpuPhysicsSdfHeader>() == 64u, "GpuPhysicsSdfHeader must stay 64 bytes");
+static_assert(size_of<GpuPhysicsJointRevoluteAux>() == 16u, "GpuPhysicsJointRevoluteAux must stay 16 bytes");
+static_assert(size_of<GpuPhysicsJointGearAux>() == 16u, "GpuPhysicsJointGearAux must stay 16 bytes");
+static_assert(size_of<GpuPhysicsJointSphericalAux>() == 48u, "GpuPhysicsJointSphericalAux must stay 48 bytes");
+static_assert(size_of<GpuPhysicsJointSixDofHeader>() == 64u, "GpuPhysicsJointSixDofHeader must stay 64 bytes");
+static_assert(size_of<GpuPhysicsJointSixDofAxis>() == 64u, "GpuPhysicsJointSixDofAxis must stay 64 bytes");
+static_assert(size_of<GpuPhysicsJointPathHeader>() == 16u, "GpuPhysicsJointPathHeader must stay 16 bytes");
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

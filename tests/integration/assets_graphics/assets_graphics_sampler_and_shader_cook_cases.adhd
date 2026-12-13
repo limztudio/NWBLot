@@ -21,9 +21,10 @@ const StringView s_SamplerTestMetadata = "sampler asset;\n\nasset.min_filter = \
 
 const StringView s_CompilerProbeIncludeFilename = "bom_compiler_probe_include.adhd";
 const StringView s_ShaderStageCs = "cs";
-const StringView s_ExactEntryPointShaderPath = "project/shaders/exact_entry_point_ps/MainCase";
-const StringView s_ProjectShadersStandalonePs = "project/shaders/standalone_ps";
-const StringView s_ShaderMainCase = "MainCase";
+const StringView s_ExactEntryPointShaderPath = "project/shaders/exact_entry_point_ps/MainCase_fragment";
+const StringView s_ProjectShadersStandalonePs = "project/shaders/standalone_ps/NwbStandalonePixelPipeline_fragment";
+const StringView s_ShaderMainCase = "MainCase_fragment";
+const StringView s_StandalonePipelineFragmentEntry = "NwbStandalonePixelPipeline_fragment";
 
 
 b8 WriteStandaloneShaderProbe(in GraphicsTestPath assetRoot){
@@ -496,7 +497,7 @@ void VerifyAssetsGraphics_ConcreteShaderAdmissionRejectsWrongStageAndPreservesLo
     const GraphicsTestPath standalonePath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "standalone_ps.adhd");
     const GraphicsTestPath computePathSource = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "stage_cs.adhd");
     ASSERT_TRUE(WriteStandaloneShaderProbe(assetRoot));
-    ASSERT_TRUE(WriteGraphicsFixtureText(computePathSource, "[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid MainC(){}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(computePathSource, "[gpu_kernel(1, 1, 1)]\nvoid MainC(){}\n"));
     {
         Vector<Path> shaderSources;
         shaderSources.emplace_back(standalonePath);
@@ -640,7 +641,7 @@ void VerifyAssetsGraphics_GatherIndependentShaderBuildsWithoutSources(){
         ASSERT_TRUE(BuildSingleAssetRootWithShaders(testArena, root, secondBuilt, secondAssetRoot, Span<Path>(secondShaders)));
     }
 
-    ASSERT_TRUE(WriteGraphicsFixtureText(firstShader, "class NwbStandaloneGreenOutput{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n\n[shader(\"fragment\")]\nNwbStandaloneGreenOutput main(){\n    NwbStandaloneGreenOutput output;\n    output.color = f32x4(0.0f, 1.0f, 0.0f, 1.0f);\n    return output;\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(firstShader, "class NwbStandaloneGreenOutput{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n\n[gpu_pipeline]\nclass NwbStandalonePixelPipeline{\n    public NwbStandaloneGreenOutput fragment(){\n        NwbStandaloneGreenOutput output;\n        output.color = f32x4(0.0f, 1.0f, 0.0f, 1.0f);\n        return output;\n    }\n}\n"));
     {
         Vector<Path> conflictShaders;
         conflictShaders.emplace_back(firstShader);
@@ -801,7 +802,7 @@ void VerifyAssetsGraphics_ShaderCookRebuildsTruncatedMalformedAndWrongStageBytec
     const GraphicsTestPath computeAssets = JoinGraphicsPath(computeRoot, s_AssetsDirectory);
     const GraphicsTestPath computeOutput = JoinGraphicsPath(computeRoot, "cooked");
     const GraphicsTestPath computeShaderSource = JoinGraphicsPath2(computeAssets, s_ShadersDirectory, "cache_stage_cs.adhd");
-    ASSERT_TRUE(WriteGraphicsFixtureText(computeShaderSource, "[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main(){}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(computeShaderSource, "[gpu_kernel(1, 1, 1)]\nvoid main(){}\n"));
     ASSERT_TRUE(CookSingleShaderRoot(testArena, computeRoot, computeOutput, computeAssets, computeShaderSource));
     const Expected<Name> computePathResult = BuildVirtualPathName(Name(s_AssetCaseProjectShadersCacheStageCs), s_DefaultVariant, Name(s_ShaderStageCs));
     ASSERT_TRUE(computePathResult.has_value());
@@ -836,16 +837,16 @@ void VerifyAssetsGraphics_ShaderCookRebuildsTruncatedMalformedAndWrongStageBytec
         ASSERT_TRUE(GraphicsWriteBinaryFile(loweredCachePath, corrupted));
         ASSERT_TRUE(CookSingleShaderRoot(testArena, root, outputDirectory, assetRoot, standalonePath));
         ASSERT_TRUE(ReadTestBinaryFile(bytecodeCachePath, repaired));
-        const Expected<StringView, SpirvLookupError> resolvedEntryPoint = ResolveSpirvBytesEntryPoint(repaired, s_ShaderEntryMain, ShaderTypeMask::Pixel);
+        const Expected<StringView, SpirvLookupError> resolvedEntryPoint = ResolveSpirvBytesEntryPoint(repaired, s_StandalonePipelineFragmentEntry, ShaderTypeMask::Pixel);
         ASSERT_TRUE(resolvedEntryPoint.has_value());
-        EXPECT_EQ(resolvedEntryPoint.value(), s_ShaderEntryMain);
+        EXPECT_EQ(resolvedEntryPoint.value(), s_StandalonePipelineFragmentEntry);
         ASSERT_TRUE(ReadTestBinaryFile(loweredCachePath, repairedLowered));
-        const Expected<StringView, SpirvLookupError> resolvedLoweredEntryPoint = ResolveSpirvBytesEntryPoint(repairedLowered, s_ShaderEntryMain, ShaderTypeMask::Pixel);
+        const Expected<StringView, SpirvLookupError> resolvedLoweredEntryPoint = ResolveSpirvBytesEntryPoint(repairedLowered, s_StandalonePipelineFragmentEntry, ShaderTypeMask::Pixel);
         ASSERT_TRUE(resolvedLoweredEntryPoint.has_value());
-        EXPECT_EQ(resolvedLoweredEntryPoint.value(), s_ShaderEntryMain);
+        EXPECT_EQ(resolvedLoweredEntryPoint.value(), s_StandalonePipelineFragmentEntry);
         const Expected<PixelShaderAsset> pixelAssetResult = LoadCookedPixelShader(testArena, outputDirectory, pixelPath, 2u);
         ASSERT_TRUE(pixelAssetResult.has_value());
-        EXPECT_EQ(StringView(pixelAssetResult.value().entryPoint()), s_ShaderEntryMain);
+        EXPECT_EQ(StringView(pixelAssetResult.value().entryPoint()), s_StandalonePipelineFragmentEntry);
     }
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());
@@ -874,7 +875,7 @@ void VerifyAssetsGraphics_ShaderCookCompilesSlangExternAndTracksChecksum(){
     ASSERT_TRUE(WriteGraphicsFixtureText(nativeManual, "#pragma once\nfloat NwbNativeBoostImpl(float v){ return v + 1.0f; }\n"));
     ASSERT_TRUE(WriteGraphicsFixtureText(
         computeSource,
-        "extern \"native_helper.slang\";\n[slang_header(\"native_manual.slang\"), slang_name(\"NwbNativeBoostImpl\")]\nextern f32 NativeBoost(in f32 v);\n[vk_binding(0, 0)] RWStructuredBuffer<f32> g_Out;\n[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    g_Out[tid.x] = NativeBoost(NwbNativeScale(cast<f32>(tid.x)));\n}\n"
+        "extern \"native_helper.slang\";\n[slang_header(\"native_manual.slang\"), slang_name(\"NwbNativeBoostImpl\")]\nextern f32 NativeBoost(in f32 v);\n[gpu_kernel(1, 1, 1)]\nvoid main(out GpuSpan<f32> outBuf){\n    const u32 tid = GpuIndex();\n    outBuf[tid] = NativeBoost(NwbNativeScale(cast<f32>(tid)));\n}\n"
     ));
 
     ShaderCookPathVector includeDirectories(testArena.arena);
@@ -977,6 +978,93 @@ void VerifyAssetsGraphics_ShaderCookSharesFlatCacheAcrossConfigurationsAndAssetR
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());
 }
 
+void VerifyAssetsGraphics_ShaderCookPrunesDependenciesWritesSidecarAndPreservesChecksums(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    TestArena testArena = TestArena();
+    const Expected<CookCase> cookCaseResult = PrepareCookCase(testArena, "shader_cook_pruned_sidecar");
+    ASSERT_TRUE(cookCaseResult.has_value());
+    const CookCase cookCase = cookCaseResult.value();
+    const GraphicsTestPath root = cookCase.root;
+    const GraphicsTestPath outputFirst = JoinGraphicsPath(root, "cooked_first");
+    const GraphicsTestPath outputSecond = JoinGraphicsPath(root, "cooked_second");
+    const GraphicsTestPath outputThird = JoinGraphicsPath(root, "cooked_third");
+    const GraphicsTestPath cacheRoot = JoinGraphicsPath(root, s_CacheDirectory);
+
+    const GraphicsTestPath assetRoot = JoinGraphicsPath(root, s_AssetsDirectory);
+    const GraphicsTestPath shadersDir = JoinGraphicsPath(assetRoot, s_ShadersDirectory);
+    const GraphicsTestPath cpuHelperPath = JoinGraphicsPath(shadersDir, "cpu_only_helper.adhd");
+    const GraphicsTestPath gpuHelperPath = JoinGraphicsPath(shadersDir, "gpu_only_helper.adhd");
+    const GraphicsTestPath colocShaderPath = JoinGraphicsPath(shadersDir, "coloc_cook_cs.adhd");
+
+    const StringView cpuHelperV1 = "u32 CpuOnlyCompute(in u32 n){\n    Vector<u32> vals;\n    vals.push_back(n);\n    return vals[0u] + 5u;\n}\n";
+    const StringView cpuHelperV2 = "u32 CpuOnlyCompute(in u32 n){\n    Vector<u32> vals;\n    vals.push_back(n);\n    vals.push_back(77u);\n    return vals[0u] + cast<u32>(vals.size()) + 123u;\n}\n";
+    const StringView gpuHelperV1 = "u32 GpuHelperValue(in u32 tid){ return tid + 1u; }\n";
+    const StringView gpuHelperV2 = "u32 GpuHelperValue(in u32 tid){ return tid + 99u; }\n";
+    const StringView shaderSource = "#include <assets/shaders/cpu_only_helper.adhd>\n#include <assets/shaders/gpu_only_helper.adhd>\n\nu32 HostCallerSummary(in u32 n){ return CpuOnlyCompute(n); }\n\n[gpu_kernel(32)]\nvoid ColocPrunedKernel(mut GpuSpan<u32> outWords){\n    const u32 tid = GpuIndex();\n    outWords[tid] = GpuHelperValue(tid);\n}\n";
+
+    ASSERT_TRUE(WriteGraphicsFixtureText(cpuHelperPath, cpuHelperV1));
+    ASSERT_TRUE(WriteGraphicsFixtureText(gpuHelperPath, gpuHelperV1));
+    ASSERT_TRUE(WriteGraphicsFixtureText(colocShaderPath, shaderSource));
+
+    // 1. Cold cook creates shader_gpu_deps/*.deps and prunes cpu_only_helper.adhd from shader_dependencies.list.
+    ASSERT_TRUE(CookSingleShaderRootWithConfiguration(testArena, root, outputFirst, assetRoot, colocShaderPath, "dbg"));
+
+    const GraphicsTestPath sidecarDir = JoinGraphicsPath(cacheRoot, "shader_gpu_deps");
+    const Expected<b8, ErrorCode> sidecarDirExists = GraphicsFileExists(sidecarDir);
+    ASSERT_TRUE(sidecarDirExists.has_value());
+    EXPECT_TRUE(sidecarDirExists.value());
+
+    const auto sidecarEntries = RecursiveDirectoryIteratorCreate(Path(sidecarDir));
+    ASSERT_TRUE(sidecarEntries.has_value());
+    usize depsFileCount = 0u;
+    for(in DirectoryEntry entry : sidecarEntries.value()){
+        const auto regular = entry.isRegularFile();
+        if(regular.has_value() && regular.value() && entry.path().extensionView() == PlatformTextLiteral(".deps"))
+            ++depsFileCount;
+    }
+    EXPECT_GE(depsFileCount, 1u);
+
+    String depListFirst;
+    ASSERT_TRUE(GraphicsReadTextFile(JoinGraphicsPath2(root, "built_dbg", "shader_dependencies.list"), depListFirst).has_value());
+    EXPECT_NE(StringView(depListFirst).find("gpu_only_helper.adhd"), usize.max);
+    EXPECT_EQ(StringView(depListFirst).find("cpu_only_helper.adhd"), usize.max);
+
+    const Expected<ShaderArchiveRecordVector> recordsFirst = LoadShaderArchiveRecords(testArena, outputFirst);
+    ASSERT_TRUE(recordsFirst.has_value());
+    ASSERT_EQ(recordsFirst.value().size(), 1u);
+    const u64 checksumFirst = recordsFirst.value()[0u].sourceChecksum;
+    const u64 bytecodeFirst = recordsFirst.value()[0u].bytecodeChecksum;
+
+    // 2. Editing cpu_only_helper.adhd + warm cook hits sidecar and L1 cache with identical checksums.
+    ASSERT_TRUE(WriteGraphicsFixtureText(cpuHelperPath, cpuHelperV2));
+    ASSERT_TRUE(CookSingleShaderRootWithConfiguration(testArena, root, outputSecond, assetRoot, colocShaderPath, "dbg"));
+
+    String depListSecond;
+    ASSERT_TRUE(GraphicsReadTextFile(JoinGraphicsPath2(root, "built_dbg", "shader_dependencies.list"), depListSecond).has_value());
+    EXPECT_NE(StringView(depListSecond).find("gpu_only_helper.adhd"), usize.max);
+    EXPECT_EQ(StringView(depListSecond).find("cpu_only_helper.adhd"), usize.max);
+
+    const Expected<ShaderArchiveRecordVector> recordsSecond = LoadShaderArchiveRecords(testArena, outputSecond);
+    ASSERT_TRUE(recordsSecond.has_value());
+    ASSERT_EQ(recordsSecond.value().size(), 1u);
+    EXPECT_EQ(recordsSecond.value()[0u].sourceChecksum, checksumFirst);
+    EXPECT_EQ(recordsSecond.value()[0u].bytecodeChecksum, bytecodeFirst);
+
+    // 3. Editing gpu_only_helper.adhd invalidates sidecar and recompiles.
+    ASSERT_TRUE(WriteGraphicsFixtureText(gpuHelperPath, gpuHelperV2));
+    ASSERT_TRUE(CookSingleShaderRootWithConfiguration(testArena, root, outputThird, assetRoot, colocShaderPath, "dbg"));
+
+    const Expected<ShaderArchiveRecordVector> recordsThird = LoadShaderArchiveRecords(testArena, outputThird);
+    ASSERT_TRUE(recordsThird.has_value());
+    ASSERT_EQ(recordsThird.value().size(), 1u);
+    EXPECT_NE(recordsThird.value()[0u].sourceChecksum, checksumFirst);
+    EXPECT_NE(recordsThird.value()[0u].bytecodeChecksum, bytecodeFirst);
+
+    EXPECT_EQ(logger.errorCount(), 0u);
+    EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1001,6 +1089,7 @@ NWB_ADHD_GTEST(AssetsGraphics, ShaderCookPreservesExactEntryPoint, VerifyAssetsG
 NWB_ADHD_GTEST(AssetsGraphics, ShaderCookRebuildsTruncatedMalformedAndWrongStageBytecodeCaches, VerifyAssetsGraphics_ShaderCookRebuildsTruncatedMalformedAndWrongStageBytecodeCaches)
 NWB_ADHD_GTEST(AssetsGraphics, ShaderCookCompilesSlangExternAndTracksChecksum, VerifyAssetsGraphics_ShaderCookCompilesSlangExternAndTracksChecksum)
 NWB_ADHD_GTEST(AssetsGraphics, ShaderCookSharesFlatCacheAcrossConfigurationsAndAssetRoots, VerifyAssetsGraphics_ShaderCookSharesFlatCacheAcrossConfigurationsAndAssetRoots)
+NWB_ADHD_GTEST(AssetsGraphics, ShaderCookPrunesDependenciesWritesSidecarAndPreservesChecksums, VerifyAssetsGraphics_ShaderCookPrunesDependenciesWritesSidecarAndPreservesChecksums)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

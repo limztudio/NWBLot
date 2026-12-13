@@ -73,10 +73,7 @@ b8 TryParseShaderIoAttribute(
     const ParsedAttribute& attr,
     const b8 allowIoAttributes,
     MStringView& inOutSemantic,
-    MStringView& inOutVkLocation,
-    b8& inOutHasVkLocation,
     u8& inOutInterpMask,
-    b8& inOutRowMajor,
     const char*& outErrorMsg
 )noexcept{
     outErrorMsg = nullptr;
@@ -89,13 +86,8 @@ b8 TryParseShaderIoAttribute(
         return true;
     }
     if(attr.name == KeywordSemantics::s_VkLocation){
-        if(!allowIoAttributes || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)){
-            outErrorMsg = "'[vk_location(index)]' expects one integer or identifier argument";
-            return false;
-        }
-        inOutVkLocation = attr.arguments[0].text;
-        inOutHasVkLocation = true;
-        return true;
+        outErrorMsg = "'[vk_location(...)]' is retired; stage IO locations are assigned automatically by field order";
+        return false;
     }
     auto requireNoArgs = [&]()noexcept -> b8{
         if(!attr.arguments.empty()){
@@ -106,10 +98,8 @@ b8 TryParseShaderIoAttribute(
     };
     u8 bit = 0u;
     if(attr.name == KeywordSemantics::s_RowMajor){
-        if(!requireNoArgs())
-            return false;
-        inOutRowMajor = true;
-        return true;
+        outErrorMsg = "'[row_major]' is retired; ADHD shaders use row-major matrix layout by default";
+        return false;
     }
     if(attr.name == KeywordSemantics::s_NoInterpolation)
         bit = ShaderInterpolationFlags::NoInterpolation;
@@ -254,6 +244,14 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto, const 
     else if(m_cursor.check(TokenType::Less)){
         if(!parseTypeArgList(type->templateArgs))
             return nullptr;
+        while(m_pendingRightAngles == 0u && m_cursor.check(TokenType::ColonColon) && m_cursor.peekNextToken().type == TokenType::Identifier){
+            m_cursor.advance();
+            const MStringView memberName = m_cursor.current().text;
+            m_cursor.advance();
+            type->nestedMemberName = type->nestedMemberName.empty()
+                ? memberName
+                : JoinScopedCppName(m_cursor.arena(), type->nestedMemberName, memberName);
+        }
     }
 
     if(m_pendingRightAngles == 0u){
@@ -456,13 +454,21 @@ b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, const b8 allowAuto,
                     param.isGloballyCoherent = true;
                     continue;
                 }
+                if(attr.name == KeywordSemantics::s_ShaderRecord){
+                    if(isExtern || param.isShaderRecord || !attr.arguments.empty()){
+                        m_cursor.error(attr.line, attr.column, "'[shader_record]' takes no arguments and may appear once on an RT stage parameter");
+                        return false;
+                    }
+                    param.isShaderRecord = true;
+                    continue;
+                }
                 if(KeywordSemantics::IsProhibitedGeometryInputPrimitiveAttr(attr.name)){
                     m_cursor.error(attr.line, attr.column, "'[point]'/'[line]'/'[triangle]'/'[lineadj]'/'[triangleadj]' attributes are prohibited in adhd; geometry input primitive is decided automatically from the input 'Array<T, N>' count");
                     return false;
                 }
                 const char* ioErr = nullptr;
-                if(!TryParseShaderIoAttribute(attr, true, param.shaderSemantic, param.vkLocationText, param.hasVkLocation, param.shaderInterpolationMask, param.isRowMajor, ioErr)){
-                    m_cursor.error(attr.line, attr.column, ioErr ? ioErr : "unsupported attribute on parameter; expected 'semantic(\"...\")', 'vk_location(...)', 'row_major', or interpolation qualifier");
+                if(!TryParseShaderIoAttribute(attr, true, param.shaderSemantic, param.shaderInterpolationMask, ioErr)){
+                    m_cursor.error(attr.line, attr.column, ioErr ? ioErr : "unsupported attribute on parameter; expected 'semantic(\"...\")' or interpolation qualifier");
                     return false;
                 }
             }

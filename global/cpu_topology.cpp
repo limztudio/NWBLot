@@ -18,6 +18,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <sched.h>
+#include <unistd.h>
 #endif
 
 
@@ -172,14 +173,22 @@ static constexpr usize s_MaxCpuAffinityBytes = 1024u * 1024u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] Expected<InteropVector<usize>> QueryLinuxAffinity(){
+[[nodiscard]] Expected<InteropVector<usize>> QueryLinuxAffinity(const b8 processScope){
     InteropVector<usize> affinityWords;
     usize byteCount = sizeof(cpu_set_t);
     while(byteCount <= s_MaxCpuAffinityBytes){
         affinityWords.assign((byteCount + sizeof(usize) - 1u) / sizeof(usize), 0u);
         const usize storageBytes = affinityWords.size() * sizeof(usize);
-        if(::sched_getaffinity(0, storageBytes, reinterpret_cast<cpu_set_t*>(affinityWords.data())) == 0)
+        const auto cpuSet = reinterpret_cast<cpu_set_t*>(affinityWords.data());
+        if(processScope){
+            if(::sched_getaffinity(::getpid(), storageBytes, cpuSet) == 0)
+                return affinityWords;
+            if(errno == ESRCH && ::sched_getaffinity(0, storageBytes, cpuSet) == 0)
+                return affinityWords;
+        }
+        else if(::sched_getaffinity(0, storageBytes, cpuSet) == 0){
             return affinityWords;
+        }
         if(errno != EINVAL)
             return MakeUnexpected(Failure{});
         byteCount *= 2u;
@@ -201,9 +210,9 @@ static constexpr usize s_MaxCpuAffinityBytes = 1024u * 1024u;
 }
 
 
-[[nodiscard]] Expected<InteropVector<CpuWorkerPlacement>> QueryLinuxPlacements(){
+[[nodiscard]] Expected<InteropVector<CpuWorkerPlacement>> QueryLinuxPlacements(const b8 processScope){
     InteropVector<CpuWorkerPlacement> placements;
-    const auto affinityWords = QueryLinuxAffinity();
+    const auto affinityWords = QueryLinuxAffinity(processScope);
     if(!affinityWords)
         return MakeUnexpected(affinityWords.error());
     const usize byteCount = affinityWords->size() * sizeof(usize);
@@ -239,6 +248,25 @@ static constexpr usize s_MaxCpuAffinityBytes = 1024u * 1024u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+Expected<InteropVector<CpuWorkerPlacement>> QueryPlacements(const b8 processScope){
+#if defined(FOUNDATION_PLATFORM_WINDOWS)
+    (void)processScope;
+    auto placements = QueryWindowsPlacements();
+#elif defined(FOUNDATION_PLATFORM_LINUX)
+    auto placements = QueryLinuxPlacements(processScope);
+#else
+    (void)processScope;
+    return MakeUnexpected(Failure{});
+#endif
+#if defined(FOUNDATION_PLATFORM_WINDOWS) || defined(FOUNDATION_PLATFORM_LINUX)
+    if(!placements)
+        return MakeUnexpected(placements.error());
+    ClassifyPlacements(*placements);
+    return placements;
+#endif
+}
+
+
 };
 
 
@@ -246,19 +274,12 @@ static constexpr usize s_MaxCpuAffinityBytes = 1024u * 1024u;
 
 
 Expected<InteropVector<CpuWorkerPlacement>> QueryCpuWorkerPlacements(){
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-    auto placements = __hidden_cpu_topology::QueryWindowsPlacements();
-#elif defined(FOUNDATION_PLATFORM_LINUX)
-    auto placements = __hidden_cpu_topology::QueryLinuxPlacements();
-#else
-    return MakeUnexpected(Failure{});
-#endif
-#if defined(FOUNDATION_PLATFORM_WINDOWS) || defined(FOUNDATION_PLATFORM_LINUX)
-    if(!placements)
-        return MakeUnexpected(placements.error());
-    __hidden_cpu_topology::ClassifyPlacements(*placements);
-    return placements;
-#endif
+    return __hidden_cpu_topology::QueryPlacements(false);
+}
+
+
+Expected<InteropVector<CpuWorkerPlacement>> QueryProcessCpuWorkerPlacements(){
+    return __hidden_cpu_topology::QueryPlacements(true);
 }
 
 
@@ -275,7 +296,7 @@ b8 SetCurrentThreadCpuPlacement(const CpuWorkerPlacement& placement){
 #elif defined(FOUNDATION_PLATFORM_LINUX)
     if(placement.processorGroup != 0u)
         return false;
-    auto affinityWords = __hidden_cpu_topology::QueryLinuxAffinity();
+    auto affinityWords = __hidden_cpu_topology::QueryLinuxAffinity(true);
     if(!affinityWords)
         return false;
     const usize byteCount = affinityWords->size() * sizeof(usize);

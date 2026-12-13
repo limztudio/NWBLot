@@ -22,7 +22,6 @@ const Name s_CsgCutterBufferName = "ecs_render/csg_cutters";
 const f32 s_MinClipWForWorkRegion = 0.000001f;
 const i32 s_WorkRegionPixelPadding = 2;
 const u32 s_BoxCornerCount = 8u;
-type CsgReceiverCpuBounds = NwbCsgBounds;
 const usize s_TransparentCsgIntervalResourceUseCapacity = 20u;
 const usize s_TransparentCsgMaterialResourceSetUseCapacity = 2u;
 const usize s_OpaqueCsgMaterialBufferResourceUseCount = 2u;

@@ -133,20 +133,7 @@ b8 DeclareEcsUiPopupEdit(mut UiPopupInputTests self, in StringView key, in Rect 
 }
 
 b8 BeginEcsUiPopupPreparedFrame(mut UiPopupInputTests self){
-    ++self.m_generation;
-    if(!self.m_context.beginFrame(self.m_generation)){
-        return false;
-    }
-    DisplayMetrics metrics = DisplayMetrics();
-    metrics.logicalWidth = self.m_viewport.width;
-    metrics.logicalHeight = self.m_viewport.height;
-    metrics.pixelScaleX = 1.0f;
-    metrics.pixelScaleY = 1.0f;
-    self.m_host.beginFrame(self.m_generation, metrics);
-    WidgetRoot rootSurface = WidgetRoot();
-    rootSurface.value = 17u;
-    rootSurface.generation = 1u;
-    return self.m_context.beginRoot(rootSurface);
+    return BeginEcsUiFrameState(self.m_generation, self.m_context, self.m_host, self.m_viewport.width, self.m_viewport.height);
 }
 
 b8 BeginEcsUiPopupBaseFrame(mut UiPopupInputTests self){

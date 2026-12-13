@@ -96,8 +96,8 @@ class AvboitUploadedStreamState{
 }
 
 class AvboitGeometryPreparationResult{
-    public AvboitGeometryResourceSetId materialGeometrySet = AvboitGeometryResourceSetId();
-    public AvboitGeometryResourceSetId materialSampledTextureSet = AvboitGeometryResourceSetId();
+    public GpuGraphResourceSetId materialGeometrySet = GpuGraphResourceSetId();
+    public GpuGraphResourceSetId materialSampledTextureSet = GpuGraphResourceSetId();
     public b8 geometryOwned = false;
     public b8 sampledTexturesCollected = false;
 }

@@ -74,6 +74,9 @@ private:
     [[nodiscard]] b8 tryRegisterTextureNativeIdentity(Texture& texture);
     void unregisterTextureNativeIdentity(VkImage nativeImage, Texture& texture)noexcept;
     [[nodiscard]] b8 isTextureNativeIdentityRegistered(VkImage nativeImage, const Texture& texture)const noexcept;
+    void registerBufferDeviceAddress(Buffer& buffer);
+    void unregisterBufferDeviceAddress(Buffer& buffer)noexcept;
+    [[nodiscard]] b8 resolveBufferDeviceAddress(u64 deviceAddress, BufferHandle& outBuffer, u64& outByteOffset)const noexcept;
 
 
 private:

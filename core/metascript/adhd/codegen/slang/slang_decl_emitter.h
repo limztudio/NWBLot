@@ -37,7 +37,7 @@ public:
 
 private:
     void emitGlobalConstDecl(MString& out, const Stmt& decl, u32 indent)const;
-    void emitShaderGlobalDecl(MString& out, const ShaderGlobalDecl& decl, b8 isAliasedBinding, u32 indent)const;
+    void emitShaderGlobalDecl(MString& out, const ShaderGlobalDecl& decl, u32 indent)const;
     void emitEnumDecl(MString& out, const EnumDecl& decl, u32 indent)const;
     void emitTypeAliasDecl(MString& out, const TypeAliasDecl& decl, u32 indent)const;
     void emitInterfaceDecl(MString& out, const InterfaceDecl& decl, u32 indent)const;
@@ -47,12 +47,14 @@ private:
     void emitCallableBodyOrDecl(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, b8 emitBody, b8 trailingBlankLine, u32 indent)const;
     void emitMethodDecl(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, b8 emitBody, u32 indent)const;
     void emitShaderStageHeader(MString& out, const MethodDecl& method, MStringView stageName, MStringView patchConstOverride, MStringView namespacePath)const;
-    void emitShaderEntrypoint(MString& out, const MethodDecl& method, MStringView namespacePath)const;
     void emitGpuKernel(MString& out, const MethodDecl& method, MStringView namespacePath)const;
     void emitGpuPipelineStruct(MString& out, const ClassDecl& pipeline, u32 indent)const;
     void emitGpuPipelineEntrypoints(MString& out, const ClassDecl& pipeline, MStringView namespacePath)const;
     void emitMaterialInterfaceLoadHelper(MString& out, const ClassDecl& interfaceClass, MStringView activeNs, MStringView localNs, u32 indent)const;
     void emitDispatchInterfaceHelpers(MString& out, const TranslationUnit& unit, MStringView namespacePath)const;
+    void buildCallableRegistry(const TranslationUnit& unit, MStringView namespacePath, SlangCallableRegistry& outRegistry)const;
+    void emitGlobalFuncSigInterfaces(MString& out, const SlangCallableRegistry& registry, MStringView rootNamespacePath)const;
+    void emitCallableDeclsForNamespace(MString& out, const SlangCallableRegistry& registry, MStringView targetNs, u32 indent)const;
     void recordCompiledEntrypoint(MStringView entryPoint, u32 capabilityMask)const;
 
 

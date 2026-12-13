@@ -3,7 +3,6 @@
 
 
 #include "smoke_world.adhd"
-#include <impl/assets_graphics/bindless/runtime_abi.adhd>
 #include <loader/runtime_constants.adhd>
 
 

@@ -37,7 +37,6 @@ bld/
 [Ll]ogs/
 __build_obj/
 __asset_cache/
-__build_ci/
 __exec/
 __cmake/
 __artifacts/

@@ -289,10 +289,6 @@ extern class GpuTaskRecordContext{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/compiled_graph.h>"), cpp_name("::NWB::Core::CaptureGpuTaskCommandsIfEnabled")]
-extern b8 CaptureGpuTaskCommandsIfEnabled(in GpuTaskRecordContext context, in Func<b8(mut GpuCommandIrCapture)> capture);
-
-
 [cpp_header("<core/task/gpu/compiled_graph.h>"), cpp_name("::NWB::Core::GpuTaskGraphCompileStatistics::s_OwnershipTransferRouteCount")]
 extern const usize s_OwnershipTransferRouteCount;
 [cpp_header("<core/task/gpu/compiled_graph.h>"), cpp_name("::NWB::Core::GpuTaskGraphCompileStatistics::s_PacketizationDecisionCount")]

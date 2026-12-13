@@ -85,9 +85,12 @@ public:
     [[nodiscard]] static constexpr b8 StageSupportsThreadGroupSemantics(const MStringView stage)noexcept{
         return stage == "compute" || stage == "mesh" || stage == "amplification";
     }
-    [[nodiscard]] static b8 IsShaderWritableResourceType(MStringView baseTypeName, const TypeRef* typeRef = nullptr)noexcept;
     [[nodiscard]] static b8 IsShaderOpaqueHandleType(MStringView baseTypeName)noexcept;
+    [[nodiscard]] static b8 NamespaceMatchesSuffix(MStringView declNs, MStringView qualifier)noexcept;
+    [[nodiscard]] static MStringView JoinScopeQualifier(Span<const MStringView> segments, b8 hasLeadingScope, MetaArena& arena);
+    [[nodiscard]] static b8 TryExtractGpuTargetExpr(const Expr& arg, MStringView& outQualifier, MStringView& outName, MetaArena& arena);
     [[nodiscard]] ShaderGlobalDecl* findShaderGlobal(MStringView name)const noexcept;
+    [[nodiscard]] ShaderGlobalDecl* findShaderGlobalQualified(MStringView qualifier, MStringView name, b8* outAmbiguous = nullptr)const noexcept;
     [[nodiscard]] static const FieldDecl* FindClassField(const ClassDecl& classDecl, MStringView name)noexcept;
     [[nodiscard]] b8 canAccessMember(const ClassDecl& receiver, const ClassDecl* caller, const ClassDecl* declaringClass, AccessSpecifier::Enum access)const noexcept;
     [[nodiscard]] b8 canAccessPrivateMembers(const ClassDecl& target, const ClassDecl* caller)const noexcept;
@@ -98,9 +101,15 @@ public:
     explicit SymbolTable(MetaArena& arena, TranslationUnit& unit)noexcept
         : m_arena(arena)
         , m_unit(unit)
-        , m_typeMap(arena)
-        , m_globalConstantMap(arena)
-        , m_shaderGlobalMap(arena)
+        , m_typeEntries(arena)
+        , m_typeHead(arena)
+        , m_typeNext(arena)
+        , m_globalConstantEntries(arena)
+        , m_globalConstantHead(arena)
+        , m_globalConstantNext(arena)
+        , m_shaderGlobalEntries(arena)
+        , m_shaderGlobalHead(arena)
+        , m_shaderGlobalNext(arena)
         , m_freeFunctions(arena)
         , m_freeFunctionHead(arena)
         , m_freeFunctionNext(arena)
@@ -110,6 +119,7 @@ public:
         , m_classMethodNext(arena)
         , m_gpuVariantTargets(arena)
         , m_gpuVariantTargetMap(arena)
+        , m_gpuVariantTargetNext(arena)
         , m_gpuVariantEnumOwners(arena)
     {}
 
@@ -121,13 +131,17 @@ public:
     void registerFreeFunction(MethodDecl* fn);
 
     [[nodiscard]] EnumDecl* findEnum(MStringView name)const noexcept;
+    [[nodiscard]] EnumDecl* findEnumQualified(MStringView qualifier, MStringView name, b8* outAmbiguous = nullptr)const noexcept;
     [[nodiscard]] InterfaceDecl* findInterface(MStringView name)const noexcept;
     [[nodiscard]] ClassDecl* findClass(MStringView name)const noexcept;
+    [[nodiscard]] ClassDecl* findClassQualified(MStringView qualifier, MStringView name, b8* outAmbiguous = nullptr)const noexcept;
+    [[nodiscard]] ClassDecl* findClassForTypeRef(const TypeRef& typeRef)const noexcept;
     [[nodiscard]] TypeAliasDecl* findTypeAlias(MStringView name)const noexcept;
     [[nodiscard]] MethodDecl* findFreeFunction(MStringView name, const usize* preferredArgCount = nullptr, Span<const MStringView> argTypeNames = {}, Span<const u8> argIsMut = {})const noexcept;
     void collectFreeFunctionOverloads(MStringView name, MVector<MethodDecl*>& outMethods)const;
     [[nodiscard]] MethodDecl* findUniqueFreeFunction(MStringView name, b8& outAmbiguous)const noexcept;
     [[nodiscard]] Stmt* findGlobalConstant(MStringView name)const noexcept;
+    [[nodiscard]] Stmt* findGlobalConstantQualified(MStringView qualifier, MStringView name, b8* outAmbiguous = nullptr)const noexcept;
     [[nodiscard]] b8 hasMultipleFreeFunctions(MStringView name)const noexcept;
     [[nodiscard]] b8 hasMultipleClassMethods(const ClassDecl& classDecl, MStringView name, b8 staticOnly = false)const noexcept;
     [[nodiscard]] b8 hasMultipleInterfaceMethods(const TypeRef& ifaceType, MStringView methodName, u32 depth = 0u)const noexcept;
@@ -162,11 +176,14 @@ public:
     [[nodiscard]] ParamPassingMode::Enum resolveRefMode(const TypeRef* type)const noexcept;
     [[nodiscard]] MStringView resolveBaseTypeName(MStringView typeName)const noexcept;
     [[nodiscard]] b8 isSelfDefaultedType(MStringView typeName, const ClassDecl* callerClass = nullptr)const noexcept;
+    [[nodiscard]] b8 isSelfDefaultedType(const TypeRef& typeRef, const ClassDecl* callerClass = nullptr)const noexcept;
     [[nodiscard]] b8 isSmallValueType(MStringView typeName)const noexcept;
     [[nodiscard]] b8 isBorrowViewType(MStringView typeName)const noexcept;
     [[nodiscard]] b8 isMutableGenericBorrowView(const TypeRef* type)const noexcept;
     [[nodiscard]] b8 isNonThreadSafeContainer(MStringView typeName)const noexcept;
     [[nodiscard]] MStringView findTypeNamespace(MStringView name)const noexcept;
+    [[nodiscard]] MStringView unitCppNamespace()const noexcept{ return m_unit.cppNamespace; }
+    [[nodiscard]] const TranslationUnit& unit()const noexcept{ return m_unit; }
     [[nodiscard]] b8 hasTypeSymbol(MStringView name)const noexcept;
     [[nodiscard]] b8 isEnumType(MStringView name)const noexcept;
     [[nodiscard]] b8 isInterfaceOrAbstractType(MStringView name)const noexcept;
@@ -178,11 +195,22 @@ public:
     [[nodiscard]] const BuiltinReceiverMethodInfo* findInheritedBuiltinReceiverMethod(const ClassDecl* cls, const InterfaceDecl* iface, MStringView methodName)const noexcept;
     [[nodiscard]] MStringView resolveRoleScopeMemberType(MStringView scopeName, MStringView memberName, b8 allowStaticFields)const noexcept;
     [[nodiscard]] const GpuVariantTargetInfo* findGpuVariantTarget(MStringView targetName)const noexcept;
+    [[nodiscard]] const GpuVariantTargetInfo* findGpuVariantTargetQualified(MStringView qualifier, MStringView targetName, b8* outAmbiguous = nullptr)const noexcept;
     [[nodiscard]] EnumDecl* findGpuVariantEnum(MStringView targetName, MStringView axisEnumName)const noexcept;
+    [[nodiscard]] EnumDecl* findGpuVariantEnumQualified(MStringView qualifier, MStringView targetName, MStringView axisEnumName, b8* outAmbiguous = nullptr)const noexcept;
     [[nodiscard]] const GpuVariantStageInfo* findGpuVariantStage(const GpuVariantTargetInfo& target, MStringView stageOrSelector)const noexcept;
     [[nodiscard]] const GpuVariantEnumOwner* findGpuVariantOwnerForEnum(const EnumDecl* enumDecl)const noexcept;
-    [[nodiscard]] MethodDecl* findGpuKernel(MStringView name)const noexcept;
-    [[nodiscard]] const GpuTemplateInstantiation* findGpuTemplateInstantiation(MStringView targetName, Span<const TypeArg> args)const noexcept;
+    [[nodiscard]] MethodDecl* findGpuKernelQualified(MStringView qualifier, MStringView name, b8* outAmbiguous = nullptr)const noexcept;
+    [[nodiscard]] const GpuTemplateInstantiation* findGpuTemplateInstantiationQualified(MStringView qualifier, MStringView targetName, Span<const TypeArg> args)const noexcept;
+    void registerGpuSpecConstantsClass(
+        MStringView targetName,
+        MStringView cppStructSimpleName,
+        MStringView cppNamespace,
+        b8 isImported,
+        MStringView requiredHeader,
+        Span<const Stmt* const> specConsts,
+        Span<const TemplateParamDecl> templateParams = {}
+    );
 
 
 private:
@@ -199,6 +227,19 @@ private:
         TypeSymbolKind::Enum kind = TypeSymbolKind::EnumDeclKind;
         void* decl = nullptr;
         MStringView cppNamespace;
+        b8 isImported = false;
+    };
+
+    struct GlobalConstantEntry{
+        Stmt* decl = nullptr;
+        MStringView cppNamespace;
+        b8 isImported = false;
+    };
+
+    struct ShaderGlobalEntry{
+        ShaderGlobalDecl* decl = nullptr;
+        MStringView cppNamespace;
+        b8 isImported = false;
     };
 
     struct ClassMethodKey{
@@ -221,14 +262,21 @@ private:
 
 private:
     void countInterfaceMethodsUpToTwo(const TypeRef& ifaceType, MStringView methodName, u32 depth, u32& inOutCount)const noexcept;
+    [[nodiscard]] const TypeSymbolEntry* findTypeEntry(MStringView qualifier, MStringView name, const TypeSymbolKind::Enum* requiredKind = nullptr, b8* outAmbiguous = nullptr)const noexcept;
 
 
 private:
     MetaArena& m_arena;
     TranslationUnit& m_unit;
-    HashMap<MStringView, TypeSymbolEntry, MetaArena, MStringViewHash> m_typeMap;
-    HashMap<MStringView, Stmt*, MetaArena, MStringViewHash> m_globalConstantMap;
-    HashMap<MStringView, ShaderGlobalDecl*, MetaArena, MStringViewHash> m_shaderGlobalMap;
+    MVector<TypeSymbolEntry> m_typeEntries;
+    HashMap<MStringView, usize, MetaArena, MStringViewHash> m_typeHead;
+    MVector<usize> m_typeNext;
+    MVector<GlobalConstantEntry> m_globalConstantEntries;
+    HashMap<MStringView, usize, MetaArena, MStringViewHash> m_globalConstantHead;
+    MVector<usize> m_globalConstantNext;
+    MVector<ShaderGlobalEntry> m_shaderGlobalEntries;
+    HashMap<MStringView, usize, MetaArena, MStringViewHash> m_shaderGlobalHead;
+    MVector<usize> m_shaderGlobalNext;
     MVector<MethodDecl*> m_freeFunctions;
     HashMap<MStringView, usize, MetaArena, MStringViewHash> m_freeFunctionHead;
     MVector<usize> m_freeFunctionNext;
@@ -238,6 +286,7 @@ private:
     MVector<usize> m_classMethodNext;
     MVector<GpuVariantTargetInfo> m_gpuVariantTargets;
     HashMap<MStringView, usize, MetaArena, MStringViewHash> m_gpuVariantTargetMap;
+    MVector<usize> m_gpuVariantTargetNext;
     HashMap<const EnumDecl*, GpuVariantEnumOwner, MetaArena> m_gpuVariantEnumOwners;
 };
 

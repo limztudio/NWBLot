@@ -21,7 +21,6 @@ from window_capture_smoke import SmokeFailure, SmokeSkip, build_launch_environme
 LIT_PYTHON_FILE_GLOB = "*.py"
 
 LIT_NWB_REFLECTION_CPU_GPU_TIMING_FILE = "NWB_REFLECTION_CPU_GPU_TIMING_FILE"
-LIT_UTF_8 = "utf-8"
 LIT_REFLECTION_CPU_DIAGNOSTIC = "reflection CPU diagnostic"
 LIT_PROCESS_TAIL_TXT = "process_tail.txt"
 LIT_RUNTIME_LOG = "runtime.log"

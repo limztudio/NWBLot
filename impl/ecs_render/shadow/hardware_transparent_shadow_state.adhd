@@ -11,9 +11,9 @@
 
 
 class HardwareTransparentShadowState{
-    public ShadowBufferHandle m_crossingsBuffer = ShadowBufferHandle();
-    public ShadowBufferHandle m_overflowListBuffer = ShadowBufferHandle();
-    public ShadowBufferHandle m_overflowArgsBuffer = ShadowBufferHandle();
+    public BufferHandle m_crossingsBuffer = BufferHandle();
+    public BufferHandle m_overflowListBuffer = BufferHandle();
+    public BufferHandle m_overflowArgsBuffer = BufferHandle();
     public GpuDescriptorTracker m_descriptors;
     public GpuBuffer<u32> m_crossings;
     public GpuBuffer<u32> m_overflowList;

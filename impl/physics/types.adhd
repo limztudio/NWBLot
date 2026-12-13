@@ -874,7 +874,6 @@ class WorldStepStats{
     public f32 ccdMs = 0.0f;
     public f32 gpuUploadMs = 0.0f;
     public f32 gpuDispatchMs = 0.0f;
-    public f32 gpuReadbackMs = 0.0f;
 }
 
 class PenetrationResult{

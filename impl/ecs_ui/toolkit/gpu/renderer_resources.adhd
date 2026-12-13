@@ -67,11 +67,11 @@ b8 GpuRendererState::createResources(){
     if(!samplerResult.has_value())
         return false;
     resources.deref().m_sampler = samplerResult.value();
-    const FramebufferInfo targetInfo = GpuBuildFramebufferInfo<FramebufferInfo>(UiPaintPipeline);
+    const FramebufferInfo targetInfo = GpuBuildFramebufferInfo(UiPaintPipeline);
     const Name paintVsId = GpuShaderId(UiPaintPipeline, "vertex");
     const Name paintPsId = GpuShaderId(UiPaintPipeline, "fragment");
     for(usize modeIndex = 0u; modeIndex < s_PaintBlendModeCount; ++modeIndex){
-        GraphicsPipelineDesc baseDesc = GpuBuildPipelineDesc<GraphicsPipelineDesc>(UiPaintPipeline);
+        GraphicsPipelineDesc baseDesc = GpuBuildPipelineDesc(UiPaintPipeline);
         baseDesc.setRenderState(PaintRenderStateForBlendMode(cast<PaintBlendMode>(modeIndex)));
         const Expected<GraphicsPipelineHandle> acquired = resources.deref().m_pipelineCache.acquireGraphics(
             paintVsId, paintPsId, s_DefaultVariant, cast<u64>(modeIndex), baseDesc, targetInfo, this.m_assets, this.m_resolver
@@ -90,7 +90,7 @@ b8 GpuRendererState::prepareOutputPipeline(in FramebufferInfo info){
     const Optional<GraphicsPipelineHandle> existing = this.m_resources.deref().m_pipelineCache.findGraphics(outputVsId, outputPsId, s_DefaultVariant, stateKey);
     if(existing.has_value() && existing.value().deref().getFramebufferInfo() == info)
         return true;
-    const GraphicsPipelineDesc description = GpuBuildPipelineDesc<GraphicsPipelineDesc>(UiOutputPipeline);
+    const GraphicsPipelineDesc description = GpuBuildPipelineDesc(UiOutputPipeline);
     const Expected<GraphicsPipelineHandle> acquired = this.m_resources.deref().m_pipelineCache.acquireDeclaredGraphics(
         outputVsId, outputPsId, s_DefaultVariant, GpuPipelineStateKey(UiOutputPipeline), description, info, this.m_assets, this.m_resolver
     );

@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/deferred/gbuffer_layout.adhd>
+#include <impl/ecs_render/mesh/runtime_constants.adhd>
 #include <impl/ecs_render/csg/format_private.adhd>
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_render/deferred/deferred_system.adhd>

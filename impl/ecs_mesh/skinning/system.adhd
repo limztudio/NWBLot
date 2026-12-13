@@ -17,7 +17,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type MeshSkinningShaderPathResolveCallback = ShaderArchivePathResolver;
 type MeshSkinningRuntimeResourceMap = HashMap<u64, MeshSkinningRuntimeResources>;
 
 class CachedSkinningSkeletonPoseEntry{
@@ -61,7 +60,7 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     private mut GraphicsRuntime m_graphics;
     private mut AssetManager m_assetManager;
     private mut IRuntimeMeshRegistry m_runtimeMeshRegistry;
-    private MeshSkinningShaderPathResolveCallback m_shaderPathResolver;
+    private ShaderArchivePathResolver m_shaderPathResolver;
     public MeshSkinningRuntimeCache m_runtimeMeshCache;
     private ActiveSceneSubsystems m_defaultSceneSubsystems;
     private ActiveSceneSubsystemsRef m_activeSceneSubsystems;
@@ -86,7 +85,7 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         mut GraphicsRuntime graphics,
         mut AssetManager assetManager,
         mut IRuntimeMeshRegistry runtimeMeshRegistry,
-        in MeshSkinningShaderPathResolveCallback shaderPathResolver
+        in ShaderArchivePathResolver shaderPathResolver
     ){
         this.m_world = world;
         this.m_graphics = graphics;
@@ -169,7 +168,7 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_kernelPipelineCache.setAutoAcquire(lambda[mut this](in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
             if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<SkinningSubsystem>())
                 return MakeUnexpected(Failure());
-            return this.m_kernelPipelineCache.acquire<MeshSkinningShaderPathResolveCallback>(
+            return this.m_kernelPipelineCache.acquire<ShaderArchivePathResolver>(
                 shaderAssetId,
                 variantName,
                 includeAccelStruct,

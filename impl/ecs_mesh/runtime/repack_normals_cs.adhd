@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal"), no_param_spill]
 class RuntimeMeshRepackNormalsPipeline{
     [numthreads(s_RuntimeMeshRepackGroupSizeX, 1, 1)]
     public void compute(

@@ -1480,73 +1480,6 @@ void VerifyPhysicsEdgeCases_ShapeMutatorsCustomMassAndExtendedJoints(){
     }
 }
 
-void SetupEquivalenceScenarioWorld(mut PhysicsWorld w, mut Vector<BodyId> outBodyIds){
-    BodyDef gDef;
-    gDef.type = BodyType::Static;
-    gDef.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
-    const BodyId ground = w.createBody(gDef).value();
-    ShapeDef gSd;
-    ASSERT_TRUE(w.createHullShape(ground, gSd, MakeBoxHull(20.0f, 0.5f, 20.0f, 0.0f).value()).has_value());
-
-    const HullShape box = MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value();
-    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
-
-    for(u32 i = 0u; i < 2u; ++i){
-        BodyDef bd;
-        bd.type = BodyType::Dynamic;
-        bd.position = f32x4(-5.0f, 0.5f + cast<f32>(i) * 1.0f, 0.0f, 0.0f);
-        const BodyId bId = w.createBody(bd).value();
-        ShapeDef sd;
-        sd.material.friction = 0.6f;
-        ASSERT_TRUE(w.createHullShape(bId, sd, box).has_value());
-        outBodyIds.push_back(bId);
-    }
-
-    {
-        BodyDef bRest;
-        bRest.type = BodyType::Dynamic;
-        bRest.position = f32x4(0.0f, 0.5f, 0.0f, 0.0f);
-        const BodyId idRest = w.createBody(bRest).value();
-        ShapeDef sdRest;
-        sdRest.material.restitution = 0.4f;
-        ASSERT_TRUE(w.createHullShape(idRest, sdRest, box).has_value());
-        outBodyIds.push_back(idRest);
-
-        BodyDef bBall;
-        bBall.type = BodyType::Dynamic;
-        bBall.position = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
-        const BodyId idBall = w.createBody(bBall).value();
-        ShapeDef sdBall;
-        sdBall.material.restitution = 0.6f;
-        ASSERT_TRUE(w.createSphereShape(idBall, sdBall, sphere).has_value());
-        outBodyIds.push_back(idBall);
-    }
-
-    {
-        BodyDef jDefA;
-        jDefA.type = BodyType::Dynamic;
-        jDefA.position = f32x4(5.0f, 4.0f, 0.0f, 0.0f);
-        const BodyId jA = w.createBody(jDefA).value();
-        ShapeDef jSd;
-        ASSERT_TRUE(w.createSphereShape(jA, jSd, sphere).has_value());
-        outBodyIds.push_back(jA);
-
-        BodyDef jDefB;
-        jDefB.type = BodyType::Dynamic;
-        jDefB.position = f32x4(6.5f, 4.0f, 0.0f, 0.0f);
-        const BodyId jB = w.createBody(jDefB).value();
-        ASSERT_TRUE(w.createSphereShape(jB, jSd, sphere).has_value());
-        outBodyIds.push_back(jB);
-
-        JointDef jd;
-        jd.settings.type = JointType::Distance;
-        jd.bodyIdA = jA;
-        jd.bodyIdB = jB;
-        jd.settings.length = 1.5f;
-        ASSERT_TRUE(w.createJoint(jd).has_value());
-    }
-}
-
 void VerifyPhysicsEdgeCases_SphericalConeImpulseAndBreakTorque(){
     PhysicsWorld physWorld;
     BodyDef bDefA;
@@ -11301,25 +11234,25 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
     TransformComponent identityXf;
     SoftBodyTopologyBuildScratch topoScratch;
     ASSERT_TRUE(meshBuilder.rebuildTopologyWithScratch(rawSb, identityXf, s_NameNone, topoScratch));
-    for(usize i = 0u; i < meshBuilder.uv0.size(); ++i){
-        meshBuilder.uv0[i] = f32x2u(0.05f + 0.08f * cast<f32>(i), 0.1f + 0.07f * cast<f32>(i));
-        meshBuilder.colors[i] = MakeHalf4U(0.1f + 0.08f * cast<f32>(i), 0.9f - 0.05f * cast<f32>(i), 0.5f, 1.0f);
+    for(usize i = 0u; i < meshBuilder.buffers.uv0.size(); ++i){
+        meshBuilder.buffers.uv0[i] = f32x2u(0.05f + 0.08f * cast<f32>(i), 0.1f + 0.07f * cast<f32>(i));
+        meshBuilder.buffers.colors[i] = MakeHalf4U(0.1f + 0.08f * cast<f32>(i), 0.9f - 0.05f * cast<f32>(i), 0.5f, 1.0f);
     }
 
     Mesh sourceMesh(Name("unit/physics/wave4c_source_mesh"));
     sourceMesh.setPayload(
-        meshBuilder.positions,
-        meshBuilder.normals,
-        meshBuilder.tangents,
-        meshBuilder.uv0,
-        meshBuilder.colors,
-        meshBuilder.meshlets,
-        meshBuilder.meshletBounds,
-        meshBuilder.meshletPositionRefDeltas,
-        meshBuilder.meshletAttributeRefDeltas,
-        meshBuilder.meshletLocalVertexRefs,
-        meshBuilder.meshletPrimitiveIndices,
-        meshBuilder.solidTriangleWords
+        meshBuilder.buffers.positions,
+        meshBuilder.buffers.normals,
+        meshBuilder.buffers.tangents,
+        meshBuilder.buffers.uv0,
+        meshBuilder.buffers.colors,
+        meshBuilder.buffers.meshlets,
+        meshBuilder.buffers.meshletBounds,
+        meshBuilder.buffers.meshletPositionRefDeltas,
+        meshBuilder.buffers.meshletAttributeRefDeltas,
+        meshBuilder.buffers.meshletLocalVertexRefs,
+        meshBuilder.buffers.meshletPrimitiveIndices,
+        meshBuilder.buffers.solidTriangleWords
     );
     ASSERT_TRUE(sourceMesh.validatePayload());
 
@@ -11353,10 +11286,10 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
     const u32 pCenter = srcPosToParticle[4u];
     const u32 expectedCenterSrc = sb.particleSourceIndices[pCenter];
     ASSERT_LT(expectedCenterSrc, sourceMesh.positionStream().size());
-    EXPECT_NEAR(softCpu.uv0[pCenter].x, sourceMesh.uv0Stream()[expectedCenterSrc].x, 1.0e-5f);
-    EXPECT_NEAR(softCpu.uv0[pCenter].y, sourceMesh.uv0Stream()[expectedCenterSrc].y, 1.0e-5f);
-    EXPECT_EQ(softCpu.colors[pCenter].x, sourceMesh.colorStream()[expectedCenterSrc].x);
-    EXPECT_EQ(softCpu.colors[pCenter].y, sourceMesh.colorStream()[expectedCenterSrc].y);
+    EXPECT_NEAR(softCpu.buffers.uv0[pCenter].x, sourceMesh.uv0Stream()[expectedCenterSrc].x, 1.0e-5f);
+    EXPECT_NEAR(softCpu.buffers.uv0[pCenter].y, sourceMesh.uv0Stream()[expectedCenterSrc].y, 1.0e-5f);
+    EXPECT_EQ(softCpu.buffers.colors[pCenter].x, sourceMesh.colorStream()[expectedCenterSrc].x);
+    EXPECT_EQ(softCpu.buffers.colors[pCenter].y, sourceMesh.colorStream()[expectedCenterSrc].y);
 
     {
         PhysicsWorld stepWorld;
@@ -11388,8 +11321,8 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
     for(usize pi = 0u; pi < sb.particles.size(); ++pi){
         const u32 mappedSrc = sb.particleSourceIndices[pi];
         ASSERT_LT(mappedSrc, sourceMesh.positionStream().size());
-        EXPECT_NEAR(softCpu.uv0[pi].x, sourceMesh.uv0Stream()[mappedSrc].x, 1.0e-5f);
-        EXPECT_EQ(softCpu.colors[pi].x, sourceMesh.colorStream()[mappedSrc].x);
+        EXPECT_NEAR(softCpu.buffers.uv0[pi].x, sourceMesh.uv0Stream()[mappedSrc].x, 1.0e-5f);
+        EXPECT_EQ(softCpu.buffers.colors[pi].x, sourceMesh.colorStream()[mappedSrc].x);
     }
 
     {
@@ -11418,24 +11351,24 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
         EXPECT_EQ(softCpu.editRevision, editBeforeDeform);
         EXPECT_GT(softCpu.contentRevision, contentBeforeDeform);
         for(usize pi = 0u; pi < sb.particles.size(); ++pi){
-            EXPECT_NEAR(softCpu.positions[pi].x, expectedLocal[pi].x, 1.0e-4f);
-            EXPECT_NEAR(softCpu.positions[pi].y, expectedLocal[pi].y, 1.0e-4f);
-            EXPECT_NEAR(softCpu.positions[pi].z, expectedLocal[pi].z, 1.0e-4f);
+            EXPECT_NEAR(softCpu.buffers.positions[pi].x, expectedLocal[pi].x, 1.0e-4f);
+            EXPECT_NEAR(softCpu.buffers.positions[pi].y, expectedLocal[pi].y, 1.0e-4f);
+            EXPECT_NEAR(softCpu.buffers.positions[pi].z, expectedLocal[pi].z, 1.0e-4f);
         }
-        EXPECT_TRUE(softCpu.localBounds.valid());
-        EXPECT_TRUE(softCpu.localBounds.finite());
-        EXPECT_EQ(softCpu.meshletBounds.size(), softCpu.meshlets.size());
-        EXPECT_EQ(softCpu.triangleAttributes.size(), softCpu.meshletPrimitiveIndices.size());
+        EXPECT_TRUE(softCpu.buffers.localBounds.valid());
+        EXPECT_TRUE(softCpu.buffers.localBounds.finite());
+        EXPECT_EQ(softCpu.buffers.meshletBounds.size(), softCpu.buffers.meshlets.size());
+        EXPECT_EQ(softCpu.buffers.triangleAttributes.size(), softCpu.buffers.meshletPrimitiveIndices.size());
 
         SoftBody subnormalSb = sb;
         subnormalSb.setWorldSpaceBaked(false);
         for(usize pi = 0u; pi < subnormalSb.particles.size(); ++pi)
             subnormalSb.particles[pi].position = f32x4(1.0e-42f, -1.0e-42f, 0.0f, 0.0f);
         ASSERT_TRUE(softCpu.updateDeformation(subnormalSb, identityXf));
-        EXPECT_FLOAT_EQ(softCpu.localBounds.minBounds.x, 0.0f);
-        EXPECT_FLOAT_EQ(softCpu.localBounds.maxBounds.x, 0.0f);
-        EXPECT_FLOAT_EQ(softCpu.localBounds.minBounds.y, 0.0f);
-        EXPECT_FLOAT_EQ(softCpu.localBounds.maxBounds.y, 0.0f);
+        EXPECT_FLOAT_EQ(softCpu.buffers.localBounds.minBounds.x, 0.0f);
+        EXPECT_FLOAT_EQ(softCpu.buffers.localBounds.maxBounds.x, 0.0f);
+        EXPECT_FLOAT_EQ(softCpu.buffers.localBounds.minBounds.y, 0.0f);
+        EXPECT_FLOAT_EQ(softCpu.buffers.localBounds.maxBounds.y, 0.0f);
     }
 
     {
@@ -11444,11 +11377,11 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
         EXPECT_TRUE(softCpu.needsTopologyRebuild(sb, identityXf, sourceMesh.virtualPath()));
         ASSERT_TRUE(softCpu.rebuildTopologyFromCachedSourceWithScratch(sb, identityXf, cachedSource, sourceMesh.virtualPath(), topoScratch));
         EXPECT_TRUE(softCpu.emptySurface);
-        EXPECT_TRUE(softCpu.meshlets.empty());
-        EXPECT_TRUE(softCpu.positions.empty());
-        EXPECT_TRUE(softCpu.triangleIndices.empty());
-        EXPECT_TRUE(softCpu.solidTriangleWords.empty());
-        EXPECT_TRUE(softCpu.localBounds.valid());
+        EXPECT_TRUE(softCpu.buffers.meshlets.empty());
+        EXPECT_TRUE(softCpu.buffers.positions.empty());
+        EXPECT_TRUE(softCpu.buffers.triangleIndices.empty());
+        EXPECT_TRUE(softCpu.buffers.solidTriangleWords.empty());
+        EXPECT_TRUE(softCpu.buffers.localBounds.valid());
     }
 
     {
@@ -12288,18 +12221,18 @@ void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
         SoftBodyTopologyBuildScratch yzTopoScratch;
         yzSb.setWorldSpaceBaked(true);
         ASSERT_TRUE(cpuPos.rebuildTopologyWithScratch(yzSb, TransformComponent(), s_NameNone, yzTopoScratch));
-        EXPECT_NEAR(cpuPos.uv0[1u].x, 1.0f, 1.0e-4f);
-        EXPECT_NEAR(cpuPos.uv0[2u].y, 1.0f, 1.0e-4f);
+        EXPECT_NEAR(cpuPos.buffers.uv0[1u].x, 1.0f, 1.0e-4f);
+        EXPECT_NEAR(cpuPos.buffers.uv0[2u].y, 1.0f, 1.0e-4f);
         EXPECT_TRUE(cpuPos.needsTopologyRebuild(yzSb, mirrorXf, s_NameNone));
         SoftBodyRuntimeMeshCpuState cpuMir;
         ASSERT_TRUE(cpuMir.rebuildTopologyWithScratch(yzSb, mirrorXf, s_NameNone, yzTopoScratch));
-        const VectorSingle pPos0(cpuPos.positions[cpuPos.triangleIndices[0u]].x, cpuPos.positions[cpuPos.triangleIndices[0u]].y, cpuPos.positions[cpuPos.triangleIndices[0u]].z, 0.0f);
-        const VectorSingle pPos1(cpuPos.positions[cpuPos.triangleIndices[1u]].x, cpuPos.positions[cpuPos.triangleIndices[1u]].y, cpuPos.positions[cpuPos.triangleIndices[1u]].z, 0.0f);
-        const VectorSingle pPos2(cpuPos.positions[cpuPos.triangleIndices[2u]].x, cpuPos.positions[cpuPos.triangleIndices[2u]].y, cpuPos.positions[cpuPos.triangleIndices[2u]].z, 0.0f);
+        const VectorSingle pPos0(cpuPos.buffers.positions[cpuPos.buffers.triangleIndices[0u]].x, cpuPos.buffers.positions[cpuPos.buffers.triangleIndices[0u]].y, cpuPos.buffers.positions[cpuPos.buffers.triangleIndices[0u]].z, 0.0f);
+        const VectorSingle pPos1(cpuPos.buffers.positions[cpuPos.buffers.triangleIndices[1u]].x, cpuPos.buffers.positions[cpuPos.buffers.triangleIndices[1u]].y, cpuPos.buffers.positions[cpuPos.buffers.triangleIndices[1u]].z, 0.0f);
+        const VectorSingle pPos2(cpuPos.buffers.positions[cpuPos.buffers.triangleIndices[2u]].x, cpuPos.buffers.positions[cpuPos.buffers.triangleIndices[2u]].y, cpuPos.buffers.positions[cpuPos.buffers.triangleIndices[2u]].z, 0.0f);
         const VectorSingle nPos = Cross(pPos1 - pPos0, pPos2 - pPos0);
-        const VectorSingle pMir0(cpuMir.positions[cpuMir.triangleIndices[0u]].x, cpuMir.positions[cpuMir.triangleIndices[0u]].y, cpuMir.positions[cpuMir.triangleIndices[0u]].z, 0.0f);
-        const VectorSingle pMir1(cpuMir.positions[cpuMir.triangleIndices[1u]].x, cpuMir.positions[cpuMir.triangleIndices[1u]].y, cpuMir.positions[cpuMir.triangleIndices[1u]].z, 0.0f);
-        const VectorSingle pMir2(cpuMir.positions[cpuMir.triangleIndices[2u]].x, cpuMir.positions[cpuMir.triangleIndices[2u]].y, cpuMir.positions[cpuMir.triangleIndices[2u]].z, 0.0f);
+        const VectorSingle pMir0(cpuMir.buffers.positions[cpuMir.buffers.triangleIndices[0u]].x, cpuMir.buffers.positions[cpuMir.buffers.triangleIndices[0u]].y, cpuMir.buffers.positions[cpuMir.buffers.triangleIndices[0u]].z, 0.0f);
+        const VectorSingle pMir1(cpuMir.buffers.positions[cpuMir.buffers.triangleIndices[1u]].x, cpuMir.buffers.positions[cpuMir.buffers.triangleIndices[1u]].y, cpuMir.buffers.positions[cpuMir.buffers.triangleIndices[1u]].z, 0.0f);
+        const VectorSingle pMir2(cpuMir.buffers.positions[cpuMir.buffers.triangleIndices[2u]].x, cpuMir.buffers.positions[cpuMir.buffers.triangleIndices[2u]].y, cpuMir.buffers.positions[cpuMir.buffers.triangleIndices[2u]].z, 0.0f);
         const VectorSingle nMir = Cross(pMir1 - pMir0, pMir2 - pMir0);
         EXPECT_GT(nPos.x, 0.0f);
         EXPECT_LT(nMir.x, 0.0f);
@@ -14602,18 +14535,18 @@ void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
         SoftBodyTopologyBuildScratch cageTopoScratch;
         ASSERT_TRUE(tmpCpu.rebuildTopologyWithScratch(tmpBuildSb, idXf, s_NameNone, cageTopoScratch));
         cageMesh.setPayload(
-            tmpCpu.positions,
-            tmpCpu.normals,
-            tmpCpu.tangents,
-            tmpCpu.uv0,
-            tmpCpu.colors,
-            tmpCpu.meshlets,
-            tmpCpu.meshletBounds,
-            tmpCpu.meshletPositionRefDeltas,
-            tmpCpu.meshletAttributeRefDeltas,
-            tmpCpu.meshletLocalVertexRefs,
-            tmpCpu.meshletPrimitiveIndices,
-            tmpCpu.solidTriangleWords
+            tmpCpu.buffers.positions,
+            tmpCpu.buffers.normals,
+            tmpCpu.buffers.tangents,
+            tmpCpu.buffers.uv0,
+            tmpCpu.buffers.colors,
+            tmpCpu.buffers.meshlets,
+            tmpCpu.buffers.meshletBounds,
+            tmpCpu.buffers.meshletPositionRefDeltas,
+            tmpCpu.buffers.meshletAttributeRefDeltas,
+            tmpCpu.buffers.meshletLocalVertexRefs,
+            tmpCpu.buffers.meshletPrimitiveIndices,
+            tmpCpu.buffers.solidTriangleWords
         );
         ASSERT_TRUE(cageMesh.validatePayload());
         SoftBodyCachedSourceMesh cachedCage;
@@ -15627,8 +15560,8 @@ void VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh(){
         ASSERT_TRUE(cpu.rebuildTopologyFromCachedSourceWithScratch(sb, idXf, src, Name("unit/physics/wave3_cage_zero_w"), zeroWTopoScratch));
         ASSERT_TRUE(cpu.updateDeformation(sb, idXf));
         b8 foundZeroWeightRestPos = false;
-        for(usize pi = 0u; pi < cpu.positions.size(); ++pi){
-            if(Abs(cpu.positions[pi].x - 3.5f) < 1.0e-3f && Abs(cpu.positions[pi].y - 4.5f) < 1.0e-3f && Abs(cpu.positions[pi].z - 5.5f) < 1.0e-3f)
+        for(usize pi = 0u; pi < cpu.buffers.positions.size(); ++pi){
+            if(Abs(cpu.buffers.positions[pi].x - 3.5f) < 1.0e-3f && Abs(cpu.buffers.positions[pi].y - 4.5f) < 1.0e-3f && Abs(cpu.buffers.positions[pi].z - 5.5f) < 1.0e-3f)
                 foundZeroWeightRestPos = true;
         }
         EXPECT_TRUE(foundZeroWeightRestPos);
@@ -17290,9 +17223,9 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
         for(usize ci = 0u; ci < chunkMeshes.size(); ++ci){
             if(chunkMeshes[ci].indices.size() >= 3u){
                 EXPECT_TRUE(fracCpu.buildFromChunkMeshWithScratch(chunkMeshes[ci], fracScratch));
-                EXPECT_GT(fracCpu.meshlets.size(), 0u);
-                EXPECT_GT(fracCpu.solidTriangleWords.size(), 0u);
-                EXPECT_TRUE(fracCpu.localBounds.valid());
+                EXPECT_GT(fracCpu.buffers.meshlets.size(), 0u);
+                EXPECT_GT(fracCpu.buffers.solidTriangleWords.size(), 0u);
+                EXPECT_TRUE(fracCpu.buffers.localBounds.valid());
                 break;
             }
         }
@@ -17983,8 +17916,8 @@ void VerifySoftBodyGpuDeformKernelsCpuParallelParity(){
     ++sb.deformVersion;
     ASSERT_TRUE(cpuState.updateDeformation(sb, xf));
 
-    const u32 vCount = cast<u32>(cpuState.positions.size());
-    const u32 cCount = cast<u32>(cpuState.triangleIndices.size());
+    const u32 vCount = cast<u32>(cpuState.buffers.positions.size());
+    const u32 cCount = cast<u32>(cpuState.buffers.triangleIndices.size());
     Vector<f32x4> packedParticles(sb.particles.size());
     for(usize i = 0u; i < sb.particles.size(); ++i){
         in SoftBodyParticle p = sb.particles[i];
@@ -18008,9 +17941,9 @@ void VerifySoftBodyGpuDeformKernelsCpuParallelParity(){
         xfParams
     );
     for(u32 i = 0u; i < vCount; ++i){
-        EXPECT_NEAR(gpuPos[i].x, cpuState.positions[i].x, 1.0e-5f);
-        EXPECT_NEAR(gpuPos[i].y, cpuState.positions[i].y, 1.0e-5f);
-        EXPECT_NEAR(gpuPos[i].z, cpuState.positions[i].z, 1.0e-5f);
+        EXPECT_NEAR(gpuPos[i].x, cpuState.buffers.positions[i].x, 1.0e-5f);
+        EXPECT_NEAR(gpuPos[i].y, cpuState.buffers.positions[i].y, 1.0e-5f);
+        EXPECT_NEAR(gpuPos[i].z, cpuState.buffers.positions[i].z, 1.0e-5f);
     }
 
     Vector<u32> triListOrZero = cpuState.gpuVertTriList;
@@ -18031,14 +17964,14 @@ void VerifySoftBodyGpuDeformKernelsCpuParallelParity(){
         gpuPos,
         cpuState.gpuVertTriRange,
         triListOrZero,
-        cpuState.triangleIndices,
+        cpuState.buffers.triangleIndices,
         uvOrZero,
         gpuNorm,
         gpuTan,
         hasUv0
     );
     for(u32 i = 0u; i < vCount; ++i){
-        const f16x4u refN = cpuState.normals[i];
+        const f16x4u refN = cpuState.buffers.normals[i];
         const f32x2u xy = NwbUnpackHalf2x16(gpuNorm[i].x);
         const f32x2u zw = NwbUnpackHalf2x16(gpuNorm[i].y);
         EXPECT_NEAR(xy.x, F16ToF32(refN.x), 2.0e-3f);
@@ -18047,7 +17980,7 @@ void VerifySoftBodyGpuDeformKernelsCpuParallelParity(){
         EXPECT_NEAR(zw.y, F16ToF32(refN.w), 2.0e-3f);
     }
 
-    const u32 meshletCount = cast<u32>(cpuState.meshlets.size());
+    const u32 meshletCount = cast<u32>(cpuState.buffers.meshlets.size());
     Vector<MeshletBounds> gpuMeshletBounds(meshletCount);
     Vector<NwbRuntimeMeshBounds> gpuMeshletLocalBounds(meshletCount);
     GpuRunCpuParallel(
@@ -18056,7 +17989,7 @@ void VerifySoftBodyGpuDeformKernelsCpuParallelParity(){
         1u,
         1u,
         gpuPos,
-        cpuState.meshlets,
+        cpuState.buffers.meshlets,
         cpuState.paddedPositionRefDeltas(),
         cpuState.packedLocalVertexRefs(),
         cpuState.paddedPrimitiveIndices(),
@@ -18076,12 +18009,12 @@ void VerifySoftBodyGpuDeformKernelsCpuParallelParity(){
         s_RuntimeMeshLocalBoundsModeNone
     );
     EXPECT_TRUE((gpuLocalBounds[0u].flags & s_RuntimeMeshBoundsFlagValid) != 0u);
-    EXPECT_NEAR(gpuLocalBounds[0u].minBounds.x, cpuState.localBounds.minBounds.x, 1.0e-5f);
-    EXPECT_NEAR(gpuLocalBounds[0u].minBounds.y, cpuState.localBounds.minBounds.y, 1.0e-5f);
-    EXPECT_NEAR(gpuLocalBounds[0u].minBounds.z, cpuState.localBounds.minBounds.z, 1.0e-5f);
-    EXPECT_NEAR(gpuLocalBounds[0u].maxBounds.x, cpuState.localBounds.maxBounds.x, 1.0e-5f);
-    EXPECT_NEAR(gpuLocalBounds[0u].maxBounds.y, cpuState.localBounds.maxBounds.y, 1.0e-5f);
-    EXPECT_NEAR(gpuLocalBounds[0u].maxBounds.z, cpuState.localBounds.maxBounds.z, 1.0e-5f);
+    EXPECT_NEAR(gpuLocalBounds[0u].minBounds.x, cpuState.buffers.localBounds.minBounds.x, 1.0e-5f);
+    EXPECT_NEAR(gpuLocalBounds[0u].minBounds.y, cpuState.buffers.localBounds.minBounds.y, 1.0e-5f);
+    EXPECT_NEAR(gpuLocalBounds[0u].minBounds.z, cpuState.buffers.localBounds.minBounds.z, 1.0e-5f);
+    EXPECT_NEAR(gpuLocalBounds[0u].maxBounds.x, cpuState.buffers.localBounds.maxBounds.x, 1.0e-5f);
+    EXPECT_NEAR(gpuLocalBounds[0u].maxBounds.y, cpuState.buffers.localBounds.maxBounds.y, 1.0e-5f);
+    EXPECT_NEAR(gpuLocalBounds[0u].maxBounds.z, cpuState.buffers.localBounds.maxBounds.z, 1.0e-5f);
 
     Vector<NwbRayTracePackedVertexAttrib> gpuAttribs(cCount);
     GpuRunCpuParallel(
@@ -18089,7 +18022,7 @@ void VerifySoftBodyGpuDeformKernelsCpuParallelParity(){
         meshletCount,
         1u,
         1u,
-        cpuState.meshlets,
+        cpuState.buffers.meshlets,
         cpuState.paddedAttributeRefDeltas(),
         cpuState.packedLocalVertexRefs(),
         cpuState.paddedPrimitiveIndices(),
@@ -18098,7 +18031,7 @@ void VerifySoftBodyGpuDeformKernelsCpuParallelParity(){
         meshletCount
     );
     for(u32 i = 0u; i < cCount; ++i){
-        const u32 vIdx = cpuState.triangleIndices[i];
+        const u32 vIdx = cpuState.buffers.triangleIndices[i];
         EXPECT_EQ(gpuAttribs[i].packedNormal.x, gpuNorm[vIdx].x);
         EXPECT_EQ(gpuAttribs[i].packedNormal.y, gpuNorm[vIdx].y);
     }

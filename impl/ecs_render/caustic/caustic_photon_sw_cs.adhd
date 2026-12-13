@@ -17,7 +17,6 @@
 #include "caustic_trace.adhd"
 #if NWB_RT_CSG_ENABLED
 #define NWB_CSG_RAY_HARDWARE 0
-#define NWB_CSG_RAY_SW_STACK_SIZE s_ShaderCausticSwMeshStackSize
 #include "csg_hit.adhd"
 #endif
 
@@ -335,6 +334,21 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
         return closest;
     }
 
+    private b8 walkRefractiveOverflowInstances<VisitorT : INwbCausticBoundaryVisitor>(
+        in VectorSingle origin,
+        in VectorSingle direction,
+        in f32 minimum,
+        in f32 maximum,
+        mut VisitorT visitor,
+        mut NwbOpticalTraceResult result
+    )const{
+        [loop] for(u32 instance = 0u; instance < this.instanceCount; ++instance){
+            if(!NwbCausticSwInstanceWalk<VisitorT>(this.materialContext, instance, origin, direction, minimum, maximum, visitor, result))
+                return false;
+        }
+        return true;
+    }
+
 #if !NWB_RT_CSG_ENABLED
     public NwbCausticHit traceBounceZero(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
         return this.traceClosest(origin, direction, tMin, tMax);
@@ -367,10 +381,8 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
             return false;
         if(sceneOverflow){
             visitor = NwbCausticMakeCollectVisitor(config, origin, direction, reverse, tolerance);
-            [loop] for(u32 instance = 0u; instance < this.instanceCount; ++instance){
-                if(!NwbCausticSwInstanceWalk<NwbCausticCollectVisitor>(this.materialContext, instance, origin, direction, minimum, maximum, visitor, result))
-                    return false;
-            }
+            if(!this.walkRefractiveOverflowInstances<NwbCausticCollectVisitor>(origin, direction, minimum, maximum, visitor, result))
+                return false;
         }
 #if NWB_RT_CSG_ENABLED
         if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCollectVisitor>(config, this.materialContext.csgContext.slot, origin, direction, minimum, maximum, visitor, result))
@@ -404,10 +416,8 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
             return false;
         if(sceneOverflow){
             visitor = NwbCausticMakeCheckBoundaryVisitor(config, origin, direction, expectedInstance, hasFirst, firstEvent, candidateCount, boundary, outOptical);
-            [loop] for(u32 instance = 0u; instance < this.instanceCount; ++instance){
-                if(!NwbCausticSwInstanceWalk<NwbCausticCheckBoundaryVisitor>(this.materialContext, instance, origin, direction, minimum, maximum, visitor, result))
-                    return false;
-            }
+            if(!this.walkRefractiveOverflowInstances<NwbCausticCheckBoundaryVisitor>(origin, direction, minimum, maximum, visitor, result))
+                return false;
         }
 #if NWB_RT_CSG_ENABLED
         if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCheckBoundaryVisitor>(config, this.materialContext.csgContext.slot, origin, direction, minimum, maximum, visitor, result))
@@ -455,7 +465,6 @@ class CausticPhotonSwPipeline{
 }
 
 #if NWB_RT_CSG_ENABLED
-#undef NWB_CSG_RAY_SW_STACK_SIZE
 #undef NWB_CSG_RAY_HARDWARE
 #endif
 #undef NWB_CAUSTIC_PHOTON_TRANSPORT

@@ -10,7 +10,6 @@
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/value_storage.adhd>
-#include <tests/common/ecs_test_world.adhd>
 #include <tests/common/test_context.adhd>
 #include <impl/assets_mesh/asset.adhd>
 #include <impl/ecs_csg/module.adhd>
@@ -31,7 +30,6 @@
 #include <impl/ecs_render/avboit/avboit_refraction_capture_tasks.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_prepare_uploads_and_context.adhd>
 #include <impl/assets_shader/cook_types.adhd>
-#include <impl/ecs_render/material/task_graph_opaque_compute_emulation_plan.adhd>
 #include <impl/ecs_render/mesh/instance_gpu_data.adhd>
 #include <impl/ecs_render/mesh/mesh_geometry_buffer_policy.adhd>
 #include <impl/ecs_render/mesh/mesh_system.adhd>
@@ -55,7 +53,6 @@ type SuiteOptionalPhysicalQueueInfo = Optional<GpuPhysicalQueueInfo>;
 type SuiteSharedPhaseTaskArray = Array<GpuTaskId, s_SharedComputeEmulationMaximumPhaseCount>;
 type ComputeOutputTestArena = HeapStorage;
 type SuiteGpuGraphResourceSetId = GpuGraphResourceSetId;
-type SuiteGpuPhysicalQueueInfo = GpuPhysicalQueueInfo;
 type SuiteGpuTaskId = GpuTaskId;
 const Name s_CsgShadowReceiverGroup = s_EcsGraphicsNameTestsCsgShadowGroup;
 const Name s_CsgShadowOtherGroup = s_EcsGraphicsNameTestsCsgShadowOther;
@@ -1544,7 +1541,7 @@ void VerifyCsgShadowSnapshot_FrameCacheRejectsPendingRuntimeAttachmentWithUnchan
 }
 
 void VerifyEcsGraphics_CsgNonFiniteReceiverBoundsDisableAabbCulling(){
-    CsgReceiverCpuBounds posedReceiverBounds = CsgReceiverCpuBounds();
+    NwbCsgBounds posedReceiverBounds = NwbCsgBounds();
     posedReceiverBounds.minBounds = f32x3u(-1.0f, -1.0f, -1.0f);
     posedReceiverBounds.minFlags = cast<i32>(s_ShaderCsgBoundsValidFlag);
     posedReceiverBounds.maxBounds = f32x3u(1.0f, 1.0f, 1.0f);

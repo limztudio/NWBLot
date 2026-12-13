@@ -21,7 +21,7 @@ b8 NwbCsgRayPrepareHardwareRay(in u32 contextSlot, in u32 materialSlot, in u32 i
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbCsgRayCollection NwbCsgRayCollectCrossings<T : NwbCsgRayOpenVisitor>(
+NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
     in GpuAccelStruct tlas,
     in u32 contextSlot,
     in u32 materialSlot,

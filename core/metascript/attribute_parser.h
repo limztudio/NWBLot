@@ -21,6 +21,12 @@ struct ParsedAttributeArg{
     MStringView name;
     MStringView text;
     TokenType::Enum kind = TokenType::Identifier;
+    b8 isExpression = false;
+    u32 line = 1;
+    u32 column = 1;
+    u32 fileIndex = 0;
+    ParserCursor::Checkpoint startCheckpoint{};
+    b8 hasStartCheckpoint = false;
 };
 
 

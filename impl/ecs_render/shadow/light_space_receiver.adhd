@@ -105,7 +105,7 @@ b8 NwbLightSpaceLoadReceiver<const b8 allowBackground>(
     outPositionError = VectorSingle(0.0f);
     outNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     const f32 depth = deferred.gbufferDepth.load(texel).x;
-    outBackground = allowBackground && depth >= s_ShaderSwShadowBackgroundDepth;
+    outBackground = allowBackground && depth >= s_SceneBackgroundDepth;
     b8 receiverValid = true;
 #if NWB_LIGHT_SPACE_CSG_ENABLED
     if(!outBackground)

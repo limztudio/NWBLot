@@ -352,7 +352,7 @@ VectorHalf NwbRefractionResolveHardware(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1"), shader_define("NWB_REFRACTION_DIAGNOSTICS", "0", "1"), shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
+[gpu_pipeline, shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1"), shader_define("NWB_REFRACTION_DIAGNOSTICS", "0", "1"), shader_define("NWB_RT_CSG_ENABLED", "0", "1"), no_param_spill]
 class RefractionResolveHwPipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
     public void compute(
@@ -388,6 +388,7 @@ class RefractionResolveHwPipeline{
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
 #if NWB_REFRACTION_DIAGNOSTICS
         NwbRefractionInitializeDiagnostics(groupIndex);
+#endif
         u32x2u pixel = u32x2u(0u, 0u);
         if(NwbRefractionResolvePixel(tileList, tileArguments, width, height, groupId, groupThreadId, pixel)){
             NwbRefractionEntry entry;
@@ -421,40 +422,8 @@ class RefractionResolveHwPipeline{
                 outputImage.store(pixel, f32x4(0.0f));
             }
         }
+#if NWB_REFRACTION_DIAGNOSTICS
         NwbRefractionFlushDiagnostics(diagnostics, groupIndex);
-#else
-        u32x2u pixel = u32x2u(0u, 0u);
-        if(!NwbRefractionResolvePixel(tileList, tileArguments, width, height, groupId, groupThreadId, pixel))
-            return;
-        NwbRefractionEntry entry;
-        if(!NwbRefractionLoadEntry(viewData, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
-            outputImage.store(pixel, f32x4(0.0f));
-            return;
-        }
-        const VectorHalf resolved = NwbRefractionResolveHardware(
-            tlas,
-            viewData,
-            view.slot,
-            materialContext,
-            refractionDepth,
-            refractionInstance,
-            avboitAccumColor,
-            avboitAccumExtinction,
-            avboitForegroundExtinction,
-            opaqueColor,
-            opaqueReflection,
-            gbufferDepth,
-            gbufferWorldPosition,
-            sceneShading,
-            lightList,
-            width,
-            height,
-            flags,
-            certifiedInstanceIndex,
-            pixel,
-            entry
-        );
-        outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
 #endif
     }
 }

@@ -84,7 +84,7 @@ class ReflectionStatistics{
     public u64 feedbackEpoch = 0u;
     public u64 feedbackStartGraphicsFrame = 0u;
     public u64 screenIterations = 0u;
-    public ReadbackQueueToken acceptedToken = ReadbackQueueToken();
+    public QueueSubmissionToken acceptedToken = QueueSubmissionToken();
     public u32 frameIndex = 0u;
     public u32 width = 0u;
     public u32 height = 0u;

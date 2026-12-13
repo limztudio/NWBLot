@@ -179,23 +179,6 @@ template<typename PathArenaT, typename Visitor>
     return visitor(document);
 }
 
-namespace Detail{
-
-[[nodiscard]] b8 CheckPairedSourceExtensionNative(TStringView nwbFilePathText, AStringView sourcePath, AStringView expectedExtension, AStringView diagnosticPrefix, Alloc::ScratchArena& scratchArena);
-
-}
-
-template<typename PathArenaT>
-[[nodiscard]] inline b8 CheckPairedSourceExtension(const ::Path<PathArenaT>& nwbFilePath, const AStringView sourcePath, const AStringView expectedExtension, const AStringView diagnosticPrefix, Alloc::ScratchArena& scratchArena){
-    return Detail::CheckPairedSourceExtensionNative(nwbFilePath.native(), sourcePath, expectedExtension, diagnosticPrefix, scratchArena);
-}
-
-template<typename PathArenaT>
-[[nodiscard]] inline b8 CheckMetadataSourceExtension(const ::Path<PathArenaT>& file, const AStringView source, const AStringView extension, const AStringView prefix){
-    Alloc::ScratchArena scratch;
-    return CheckPairedSourceExtension(file, source, extension, prefix, scratch);
-}
-
 template<typename PathArenaT, typename MetadataValue>
 [[nodiscard]] inline Expected<NotNull<const MetadataValue*>> FindMetadataListField(const ::Path<PathArenaT>& nwbFilePath, const MetadataValue& object, const AStringView diagnosticPrefix, const AStringView fieldName){
     const auto* fieldValue = object.findField(fieldName);

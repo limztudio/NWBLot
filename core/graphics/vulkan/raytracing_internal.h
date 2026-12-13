@@ -193,6 +193,7 @@ struct RayDispatchLimits{
 struct RayTracingHandleLayout{
     u32 handleSize = 0u;
     u32 handleSizeAligned = 0u;
+    u32 handleAlignment = 0u;
     u32 baseAlignment = 0u;
 };
 

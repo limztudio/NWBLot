@@ -179,7 +179,7 @@ class PresentationPacingRing{
         Array<f64, 4096u> sorted;
         for(usize i = 0u; i < this.m_count; ++i)
             sorted[i] = this.m_samples[(this.m_head + s_PresentationPacingRingCapacity - this.m_count + i) % s_PresentationPacingRingCapacity].wallMsPerPresentation;
-        SortPresentationSamples(sorted, this.m_count);
+        SortSamples(sorted, this.m_count);
         summary.samples = this.m_count;
         usize p50Index = (this.m_count * 50u) / 100u;
         if(p50Index >= this.m_count)
@@ -375,10 +375,13 @@ class FpsProbe{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SortPresentationSamples(mut Array<f64, 4096u> values, in usize count){
-    usize gap = count / 2u;
+void SortSamples(mut Span<f64> values, in usize count){
+    usize limit = count;
+    if(values.size() < limit)
+        limit = values.size();
+    usize gap = limit / 2u;
     while(gap > 0u){
-        for(usize i = gap; i < count; ++i){
+        for(usize i = gap; i < limit; ++i){
             const f64 current = values[i];
             usize j = i;
             while(j >= gap && values[j - gap] > current){

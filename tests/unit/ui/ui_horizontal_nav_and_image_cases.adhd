@@ -141,7 +141,7 @@ class ImageLoaderTests{
         return this.m_logger.sawErrorContainingUtf8(substring);
     }
     public b8 payloadDisjointFromSource(in SharedImageSource image)const{
-        const usize payloadOffset = s_TextureHeaderBinaryBytes + 2u * s_TextureMipLevelBinaryBytes;
+        const usize payloadOffset = s_HeaderBinaryByteSize + 2u * s_MipLevelBinaryByteSize;
         return TestDataAddress(image.deref().texture().payloadBytes()) != TestDataAddress(this.m_source.m_binary) + payloadOffset;
     }
 }
@@ -295,15 +295,15 @@ static_assert(!ImageFixtureMoveAssignable<ImageSource>());
 
 Vector<u8> MakeImageTextureBinary(in u8 seed){
     Vector<u8> bytes;
-    bytes.reserve(s_TextureHeaderBinaryBytes + 2u * s_TextureMipLevelBinaryBytes + 32u);
-    AppendPOD(bytes, s_TextureBinaryMagic);
-    AppendPOD(bytes, s_TextureBinaryVersion);
+    bytes.reserve(s_HeaderBinaryByteSize + 2u * s_MipLevelBinaryByteSize + 32u);
+    AppendPOD(bytes, s_TextureMagic);
+    AppendPOD(bytes, s_TextureVersion);
     AppendPOD(bytes, cast<u32>(TexturePayloadDimension::Texture2D));
     AppendPOD(bytes, 2u);
     AppendPOD(bytes, 1u);
     AppendPOD(bytes, 1u);
     AppendPOD(bytes, 2u);
-    AppendPOD(bytes, cast<u32>(TextureAlphaMode::EmbeddedLdr) | (255u << s_TextureAlphaInfoConstantShift));
+    AppendPOD(bytes, cast<u32>(TextureAlphaMode::EmbeddedLdr) | (255u << s_AlphaInfoConstantShift));
     AppendPOD(bytes, cast<u32>(TexturePayloadFormat::UastcLdr4x4));
     AppendPOD(bytes, cast<u64>(32u));
     for(u32 mip = 0u; mip < 2u; ++mip){

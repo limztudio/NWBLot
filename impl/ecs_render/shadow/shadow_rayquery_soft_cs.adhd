@@ -49,7 +49,7 @@ class ShadowRayquerySoftPipeline{
         const u32 lightCount = Min(NwbSceneLightCount(deferredResources.sceneShading), s_ShaderMaxSceneLights);
         const GpuBuffer<NwbSceneLight> lights = deferredResources.lightList;
 
-        if(depthTex.load(texel).x >= s_ShaderSwShadowBackgroundDepth){
+        if(depthTex.load(texel).x >= s_SceneBackgroundDepth){
             for(u32 i = 0u; i < lightCount; ++i){
                 const f32 slot = lights[i].params.z;
                 if(slot < 0.0f)
@@ -59,20 +59,8 @@ class ShadowRayquerySoftPipeline{
             return;
         }
 
-        const VectorSingle worldPositionSample = VectorSingle(worldPositionTex.load(texel));
-        const VectorSingle normalSample = VectorSingle(normalTex.load(texel));
-        const VectorSingle worldPosition = VectorSingle(
-            cast<f32>(cast<f16>(worldPositionSample.x)),
-            cast<f32>(cast<f16>(worldPositionSample.y)),
-            cast<f32>(cast<f16>(worldPositionSample.z)),
-            0.0f
-        );
-        const VectorSingle normal = NwbGBufferDecodeNormal(VectorHalf(
-            cast<f16>(normalSample.x),
-            cast<f16>(normalSample.y),
-            cast<f16>(normalSample.z),
-            0.0h
-        ));
+        const VectorSingle worldPosition = NwbGBufferQuantizeWorldPositionSample(VectorSingle(worldPositionTex.load(texel)));
+        const VectorSingle normal = NwbGBufferDecodeNormalSample(VectorSingle(normalTex.load(texel)));
         for(u32 i = 0u; i < lightCount; ++i){
             const NwbSceneLight light = lights[i];
             const f32 slot = light.params.z;

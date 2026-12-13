@@ -244,8 +244,8 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
                 const b8 csgReady = spanCsgResources.frameReady(frame);
                 if(!EvaluateTransparentCsgIntervalReadiness(spanBuffersUploaded, spanTargets.framebuffer.valid(), spanSnapshot.hasReceiverSurfaceDrawItems, frame.hasWork(), frameReady, csgReady, spanSnapshot.receiverSurfaceDrawResourcesReady))
                     DiscardGpuTimingMeasure(spanIntervalsTiming);
-                else
-                    spanCsgSystem.dispatchCsgReceiverSpanBuild(cmdContext.commandList(), spanTargets, frame, spanCsgResources);
+                else if(!spanCsgSystem.dispatchCsgReceiverSpanBuild(cmdContext.commandList(), spanTargets, frame, spanCsgResources))
+                    return false;
                 return true;
             }
         );
@@ -322,9 +322,11 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
                 if(!EvaluateTransparentCsgIntervalReadiness(combineBuffersUploaded, combineTargets.framebuffer.valid(), combineSnapshot.hasReceiverSurfaceDrawItems, frame.hasWork(), frameReady, csgReady, combineSnapshot.receiverSurfaceDrawResourcesReady))
                     DiscardGpuTimingMeasure(combineIntervalsTiming);
                 else{
-                    combineCsgSystem.dispatchCsgIntervalCombine(cmdContext.commandList(), combineTargets, frame, combineCsgResources);
+                    const b8 dispatched = combineCsgSystem.dispatchCsgIntervalCombine(cmdContext.commandList(), combineTargets, frame, combineCsgResources);
                     combineIntervalsTiming.value().finishTiming(cmdContext.commandList());
                     combineIntervalsTiming.reset();
+                    if(!dispatched)
+                        return false;
                 }
                 return true;
             }

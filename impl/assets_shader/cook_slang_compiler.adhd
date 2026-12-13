@@ -16,7 +16,9 @@ const Array<StringView, s_CommonCompilerArgumentCount> s_CommonCompilerArguments
     s_SlangTargetArgument, s_SlangTargetSpirv,
     s_SlangEmitSpirvDirectlyArgument,
     s_SlangUseEntryPointNameArgument,
-    s_SlangWarningsAsErrorsArgument, s_SlangWarningsAsErrorsAll
+    s_SlangWarningsAsErrorsArgument, s_SlangWarningsAsErrorsAll,
+    s_SlangMatrixLayoutRowMajorArgument,
+    s_SlangUseScalarLayoutArgument
 );
 
 
@@ -49,6 +51,8 @@ Expected<u64> ComputeSlangCompilerFingerprint(){
     if(!ValidateNonEmptyCompilerVersionText("slang", buildTag))
         return MakeUnexpected(Failure());
     const StringView adhdVersion = AdhdShaderCompilerVersionTag();
+    if(!ValidateNonEmptyCompilerVersionText("adhd", adhdVersion))
+        return MakeUnexpected(Failure());
     fingerprint = UpdateFnv64TextExact(fingerprint, adhdVersion);
     return ShaderSourceFingerprint().finalizeCompilerFingerprint(buildTag, s_CommonCompilerArguments, Spirv15BaselineCapabilities(), BuildSlangStageMappings(), fingerprint);
 }
@@ -269,7 +273,7 @@ b8 CompileLoweredSlangVariantValidated(
         );
         loweredCachePath = BuildLoweredSlangCachePath(parent, loweredChecksum);
         if(ReadVerifiedSpirvBytecodeFile(loweredCachePath, request.entryPoint, shaderType, bytecode)){
-            if(!PublishVerifiedSpirvFile(request.outputPath, request.entryPoint, shaderType, bytecode, true)){
+            if(request.publishOutputFile && !PublishVerifiedSpirvFile(request.outputPath, request.entryPoint, shaderType, bytecode, true)){
                 bytecode.clear();
                 return false;
             }
@@ -282,15 +286,16 @@ b8 CompileLoweredSlangVariantValidated(
         return false;
     if(canUseL2Cache)
         PublishVerifiedSpirvFile(loweredCachePath, request.entryPoint, shaderType, bytecode, false);
-    if(!PublishVerifiedSpirvFile(request.outputPath, request.entryPoint, shaderType, bytecode, true)){
+    if(request.publishOutputFile && !PublishVerifiedSpirvFile(request.outputPath, request.entryPoint, shaderType, bytecode, true)){
         bytecode.clear();
         return false;
     }
     return true;
 }
 
-b8 CompileSlangShaderVariant(in ShaderCompilerRequest request, mut Vector<u8> bytecode){
+b8 CompileSlangShaderVariant(in ShaderCompilerRequest request, mut Vector<u8> bytecode, mut Vector<Path> outGpuDependencies){
     bytecode.clear();
+    outGpuDependencies.clear();
     const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(request.shaderName, request.sourcePath.empty(), request.outputPath.empty(), true, request.entryPoint, request.stage, cast<u8>(request.optimizationLevel), BuildSlangStageMappings());
     if(!validated.has_value())
         return false;
@@ -303,15 +308,18 @@ b8 CompileSlangShaderVariant(in ShaderCompilerRequest request, mut Vector<u8> by
         programmaticInsts.push_back(request.programmaticInstantiation.value());
     if(!CompileAdhdShaderToSlang(
         request.sourcePath,
+        request.repoRoot,
         request.entryPoint,
         Span<Path>(request.includeDirectories),
         request.defines,
+        Span<StringView>(s_ReservedShaderDefines),
         request.dispatchTables,
         Span<ShaderProgrammaticInstantiation>(programmaticInsts),
         request.emitOnlyProgrammaticGpuEntrypoints,
         loweredSlang,
         capabilityMask,
         hasExternalIncludes,
+        outGpuDependencies,
         adhdError
     )){
         error("Shader compile failed for '{}' (variant '{}'):\n{}", request.shaderName, request.variantName, adhdError);

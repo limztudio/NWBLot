@@ -7,6 +7,7 @@
 
 #include "bit.h"
 #include "compile.h"
+#include "simd/macro.h"
 #include "type.h"
 
 #include <algorithm>
@@ -122,8 +123,62 @@ template<typename T>
 
 template<typename T>
 [[nodiscard]] FOUNDATION_INLINE T Round(const T value)noexcept(IsArithmetic_V<T>){
-    using std::round;
-    return static_cast<T>(round(value));
+    if constexpr(IsSame_V<T, f32>){
+#if defined(FOUNDATION_HAS_SSE4)
+        return _mm_cvtss_f32(_mm_round_ss(_mm_setzero_ps(), _mm_set_ss(value), _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC));
+#elif defined(FOUNDATION_HAS_NEON64)
+        return vrndns_f32(value);
+#else
+        const u32 bits = BitCast<u32>(value);
+        const u32 magnitude = bits & 0x7FFFFFFFu;
+        const u32 sign = bits & 0x80000000u;
+        const u32 exponent = magnitude >> 23u;
+        if(exponent == 0xFFu && (magnitude & 0x007FFFFFu) != 0u)
+            return value + value;
+        if(exponent >= 150u)
+            return value;
+        if(exponent < 127u)
+            return BitCast<f32>(sign | (magnitude > 0x3F000000u ? 0x3F800000u : 0u));
+
+        const u32 unit = u32{ 1u } << (150u - exponent);
+        const u32 fraction = magnitude & (unit - 1u);
+        u32 integer = magnitude & ~(unit - 1u);
+        const u32 halfway = unit >> 1u;
+        if(fraction > halfway || (fraction == halfway && (integer & unit) != 0u))
+            integer += unit;
+        return BitCast<f32>(sign | integer);
+#endif
+    }
+    else if constexpr(IsSame_V<T, f64>){
+#if defined(FOUNDATION_HAS_SSE4)
+        return _mm_cvtsd_f64(_mm_round_sd(_mm_setzero_pd(), _mm_set_sd(value), _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC));
+#elif defined(FOUNDATION_HAS_NEON64)
+        return vget_lane_f64(vrndn_f64(vdup_n_f64(value)), 0);
+#else
+        const u64 bits = BitCast<u64>(value);
+        const u64 magnitude = bits & 0x7FFFFFFFFFFFFFFFull;
+        const u64 sign = bits & 0x8000000000000000ull;
+        const u64 exponent = magnitude >> 52u;
+        if(exponent == 0x7FFull && (magnitude & 0x000FFFFFFFFFFFFFull) != 0ull)
+            return value + value;
+        if(exponent >= 1075ull)
+            return value;
+        if(exponent < 1023ull)
+            return BitCast<f64>(sign | (magnitude > 0x3FE0000000000000ull ? 0x3FF0000000000000ull : 0ull));
+
+        const u64 unit = u64{ 1ull } << (1075ull - exponent);
+        const u64 fraction = magnitude & (unit - 1ull);
+        u64 integer = magnitude & ~(unit - 1ull);
+        const u64 halfway = unit >> 1ull;
+        if(fraction > halfway || (fraction == halfway && (integer & unit) != 0ull))
+            integer += unit;
+        return BitCast<f64>(sign | integer);
+#endif
+    }
+    else{
+        using std::nearbyint;
+        return static_cast<T>(nearbyint(value));
+    }
 }
 
 template<typename T>

@@ -131,64 +131,35 @@ b8 DeclParser::parseShaderGlobalDecl(
     const MStringView importedSourceFile
 ){
     if(isExtern){
-        m_cursor.error(span.line, span.column, "shader global variables ('groupshared', 'vk_binding', 'push_constant') cannot be marked 'extern'");
+        m_cursor.error(span.line, span.column, "shader global '[groupshared]' variables cannot be marked 'extern'");
         return false;
     }
 
-    b8 hasKind = false;
-    ShaderGlobalKind::Enum kind = ShaderGlobalKind::GroupShared;
-    MStringView bindingText;
-    MStringView setText;
-    b8 isGloballyCoherent = false;
+    b8 hasGroupShared = false;
 
     for(const ParsedAttribute& attr : attributes){
         if(attr.name == KeywordSemantics::s_GroupShared){
-            if(hasKind){
-                m_cursor.error(attr.line, attr.column, "'groupshared', 'vk_binding', and 'push_constant' cannot be combined on the same declaration");
+            if(hasGroupShared){
+                m_cursor.error(attr.line, attr.column, "duplicate '[groupshared]' attribute on shader global declaration");
                 return false;
             }
             if(!attr.arguments.empty()){
                 m_cursor.error(attr.line, attr.column, "'[groupshared]' does not accept arguments");
                 return false;
             }
-            kind = ShaderGlobalKind::GroupShared;
-            hasKind = true;
+            hasGroupShared = true;
         }
         else if(attr.name == KeywordSemantics::s_PushConstant){
-            if(hasKind){
-                m_cursor.error(attr.line, attr.column, "'groupshared', 'vk_binding', and 'push_constant' cannot be combined on the same declaration");
-                return false;
-            }
-            if(!attr.arguments.empty()){
-                m_cursor.error(attr.line, attr.column, "'[push_constant]' does not accept arguments");
-                return false;
-            }
-            kind = ShaderGlobalKind::PushConstant;
-            hasKind = true;
+            m_cursor.error(attr.line, attr.column, "'[push_constant]' is retired; pass scalar/struct parameters directly to '[gpu_kernel]' or '[gpu_pipeline]' methods");
+            return false;
         }
         else if(attr.name == KeywordSemantics::s_VkBinding){
-            if(hasKind){
-                m_cursor.error(attr.line, attr.column, "'groupshared', 'vk_binding', and 'push_constant' cannot be combined on the same declaration");
-                return false;
-            }
-            if(attr.arguments.size() != 2u
-                || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)
-                || (attr.arguments[1].kind != TokenType::IntegerLiteral && attr.arguments[1].kind != TokenType::Identifier)
-            ){
-                m_cursor.error(attr.line, attr.column, "'[vk_binding(binding, set)]' expects two integer or identifier arguments");
-                return false;
-            }
-            kind = ShaderGlobalKind::Binding;
-            bindingText = attr.arguments[0].text;
-            setText = attr.arguments[1].text;
-            hasKind = true;
+            m_cursor.error(attr.line, attr.column, "'[vk_binding(...)]' is retired; pass typed GPU handles ('GpuSpan<T>', 'GpuBuffer<T>', 'GpuTexture2D<T>', etc.) as '[gpu_kernel]' or '[gpu_pipeline]' parameters");
+            return false;
         }
         else if(attr.name == KeywordSemantics::s_GloballyCoherent){
-            if(!attr.arguments.empty()){
-                m_cursor.error(attr.line, attr.column, "'[globallycoherent]' does not accept arguments");
-                return false;
-            }
-            isGloballyCoherent = true;
+            m_cursor.error(attr.line, attr.column, "'[globallycoherent]' is only permitted on GPU kernel/pipeline parameters or GPU struct fields; file-scope '[vk_binding]' globals are retired");
+            return false;
         }
         else{
             m_cursor.error(attr.line, attr.column, "unsupported attribute on shader global declaration");
@@ -196,18 +167,18 @@ b8 DeclParser::parseShaderGlobalDecl(
         }
     }
 
-    if(!hasKind){
-        m_cursor.error(span.line, span.column, "'[globallycoherent]' requires '[vk_binding(binding, set)]' on the same declaration");
-        return false;
-    }
-    if(isGloballyCoherent && kind != ShaderGlobalKind::Binding){
-        m_cursor.error(span.line, span.column, "'[globallycoherent]' can only be used with '[vk_binding(binding, set)]'");
+    if(!hasGroupShared){
+        m_cursor.error(span.line, span.column, "file-scope shader global requires '[groupshared]'");
         return false;
     }
 
     TypeRef* varType = m_typeParser.parseType(false, false);
     if(!varType)
         return false;
+    if(varType->name == "UnboundedArray"){
+        m_cursor.error(span.line, span.column, "'UnboundedArray' globals are retired; use typed GPU handles ('GpuSpan<T>', 'GpuBuffer<T>', 'GpuTexture2D<T>', etc.)");
+        return false;
+    }
 
     if(!m_cursor.check(TokenType::Identifier)){
         m_cursor.errorExpected("expected shader global variable name");
@@ -225,17 +196,13 @@ b8 DeclParser::parseShaderGlobalDecl(
         return false;
 
     ShaderGlobalDecl* decl = AllocateAstNode<ShaderGlobalDecl>(m_cursor.arena());
-    decl->kind = kind;
     decl->type = varType;
     decl->name = name;
-    decl->bindingText = bindingText;
-    decl->setText = setText;
     decl->span = span;
     decl->cppNamespace = importedNamespace;
     decl->importedTopInclude = importedTopInclude;
     decl->importedSourceFile = importedSourceFile;
     decl->isImported = isImported;
-    decl->isGloballyCoherent = isGloballyCoherent;
     outUnit.shaderGlobals.push_back(decl);
     return true;
 }
@@ -412,12 +379,36 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
                 return false;
             }
         }
+        const b8 hasLeadingScope = m_cursor.match(TokenType::ColonColon);
         if(!m_cursor.check(TokenType::Identifier)){
             m_cursor.errorExpected("expected '[gpu_kernel]' or '[gpu_pipeline]' name after 'gpu_instantiate'");
             return false;
         }
+        MVector<MStringView> targetSegs(m_cursor.arena());
+        targetSegs.push_back(m_cursor.current().text);
+        m_cursor.advance();
+        while(m_cursor.check(TokenType::ColonColon)){
+            m_cursor.advance();
+            if(!m_cursor.check(TokenType::Identifier)){
+                m_cursor.errorExpected("expected identifier after '::' in 'gpu_instantiate'");
+                return false;
+            }
+            targetSegs.push_back(m_cursor.current().text);
+            m_cursor.advance();
+        }
         GpuTemplateInstantiation* inst = AllocateAstNode<GpuTemplateInstantiation>(m_cursor.arena());
-        inst->targetName = m_cursor.current().text;
+        inst->targetName = targetSegs.back();
+        if(hasLeadingScope || targetSegs.size() > 1u){
+            MString qualBuf(m_cursor.arena());
+            if(hasLeadingScope)
+                qualBuf.append("::");
+            for(usize si = 0u; si + 1u < targetSegs.size(); ++si){
+                if(si > 0u)
+                    qualBuf.append("::");
+                qualBuf.append(targetSegs[si].data(), targetSegs[si].size());
+            }
+            inst->targetQualifier = InternArenaString(m_cursor.arena(), MStringView(qualBuf.data(), qualBuf.size()));
+        }
         inst->shaderOptLevel = cookAttrs.optLevel;
         inst->hasShaderOpt = cookAttrs.hasOpt;
         inst->span = span;
@@ -425,7 +416,6 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         inst->cppNamespace = isImported ? importedNamespace : MStringView{};
         inst->requiredHeader = isImported && !importedTopInclude.empty() ? InternAngleBracketHeader(m_cursor.arena(), importedTopInclude) : MStringView{};
         inst->importedSourceFile = isImported ? importedSourceFile : MStringView{};
-        m_cursor.advance();
 
         if(!m_typeParser.parseTypeArgList(inst->templateArgs) || m_typeParser.hasPendingRightAngles()){
             m_typeParser.resetPendingRightAngles();
@@ -537,40 +527,39 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
 
     if(m_cursor.matchIdentifier(KeywordSemantics::s_Const)){
         ExternBindingAttrs extAttrs;
-        b8 hasVkConstantId = false;
-        u32 vkConstantId = 0u;
+        b8 isSpecConst = false;
         for(const ParsedAttribute& attr : attributes){
             b8 matchedExtern = false;
             if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedExtern))
                 return false;
             if(!matchedExtern){
                 if(!isExtern && attr.name == KeywordSemantics::s_VkConstantId){
-                    if(hasVkConstantId){
-                        m_cursor.error(attr.line, attr.column, "duplicate '[vk_constant_id]' attribute on constant declaration");
+                    m_cursor.error(attr.line, attr.column, "'[vk_constant_id(...)]' is retired; use '[spec_const]' (constant IDs are assigned automatically)");
+                    return false;
+                }
+                if(!isExtern && attr.name == KeywordSemantics::s_SpecConst){
+                    if(isSpecConst){
+                        m_cursor.error(attr.line, attr.column, "duplicate '[spec_const]' attribute on constant declaration");
                         return false;
                     }
-                    u64 parsedId = 0u;
-                    if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::IntegerLiteral
-                        || !LiteralDecoder::TryParseUnsignedIntegerLiteral(attr.arguments[0].text, parsedId)
-                        || parsedId > Limit<u32>::s_Max){
-                        m_cursor.error(attr.line, attr.column, "'[vk_constant_id(id)]' expects one non-negative 32-bit integer literal argument");
+                    if(!attr.arguments.empty()){
+                        m_cursor.error(attr.line, attr.column, "'[spec_const]' does not accept arguments (constant IDs are assigned automatically)");
                         return false;
                     }
-                    hasVkConstantId = true;
-                    vkConstantId = static_cast<u32>(parsedId);
+                    isSpecConst = true;
                     continue;
                 }
                 m_cursor.error(span.line, span.column, isExtern
                     ? "unsupported attribute on 'extern const' declaration; only extern name/header attributes are permitted"
-                    : "attributes are not permitted on file-level 'const' declarations; only '[vk_constant_id(id)]' is supported");
+                    : "attributes are not permitted on file-level 'const' declarations; only '[spec_const]' is supported");
                 return false;
             }
         }
         Stmt* stmt = m_stmtParser.parseConstDeclaration(span, isExtern);
         if(!stmt)
             return false;
-        stmt->hasVkConstantId = hasVkConstantId;
-        stmt->vkConstantId = vkConstantId;
+        stmt->isSpecConst = isSpecConst;
+        stmt->specConstId = 0u;
         stmt->cppNamespace = importedNamespace;
         ApplyExternBindingAttrs(*stmt, extAttrs);
         stmt->importedTopInclude = importedTopInclude;
@@ -652,6 +641,11 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
     for(const ParsedAttribute& attr : attributes){
         if(attr.name == KeywordSemantics::s_GroupShared || attr.name == KeywordSemantics::s_VkBinding || attr.name == KeywordSemantics::s_PushConstant || attr.name == KeywordSemantics::s_GloballyCoherent)
             return parseShaderGlobalDecl(outUnit, span, attributes, isExtern, isImported, importedNamespace, importedTopInclude, importedSourceFile);
+    }
+
+    if(m_cursor.check(TokenType::Identifier) && m_cursor.current().text == "UnboundedArray"){
+        m_cursor.error(span.line, span.column, "'UnboundedArray' globals are retired; use typed GPU handles ('GpuSpan<T>', 'GpuBuffer<T>', 'GpuTexture2D<T>', etc.)");
+        return false;
     }
 
     MethodDecl* callable = parseFreeOrOutOfLineCallable(span, attributes, isExtern, isImported);

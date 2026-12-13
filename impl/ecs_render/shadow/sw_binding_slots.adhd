@@ -30,8 +30,6 @@ const u32 s_ShaderSwShadowEdgeRecordWords = 2u;
 const u32 s_ShaderSwShadowOccluderOpaque = 0u;
 const u32 s_ShaderSwShadowOccluderTransparent = 1u;
 
-const f32 s_ShaderSwShadowBackgroundDepth = s_SceneBackgroundDepth;
-
 const u32 s_ShaderSwShadowSoftSpp = 3u;
 const u32 s_ShaderSwShadowSoftTemporalSpp = 3u;
 

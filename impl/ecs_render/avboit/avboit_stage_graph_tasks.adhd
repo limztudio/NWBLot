@@ -71,8 +71,8 @@ b8 AreAllAvboitClearResourcesValid(
 Expected<GpuTaskId> FrameGraphAvboitStage::declare(in FrameGraphAvboitStageInputs inputs, in FrameGraphAvboitStageTiming timing, mut ObjectGeometryCacheGraph objectGeometry){
 
     AvboitPreGraphTaskPayload avboitPrePayload(this.m_avboitSystem, inputs.targets, timing.preTimingTicket, timing.transparentCsgIntervalsTiming);
-    TransparentCsgIntervalRecordInputs avboitCsgReceiverSpanPayload(TransparentCsgIntervalPass::ReceiverSpan, this.m_materialSystem.drawRecorder(), this.m_csgSystem, inputs.targets, timing.preTimingTicket, timing.transparentCsgIntervalsTiming);
-    TransparentCsgIntervalRecordInputs avboitCsgIntervalCombinePayload(TransparentCsgIntervalPass::Combine, this.m_materialSystem.drawRecorder(), this.m_csgSystem, inputs.targets, timing.preTimingTicket, timing.transparentCsgIntervalsTiming);
+    TransparentCsgIntervalRecordInputs avboitCsgReceiverSpanPayload(this.m_csgSystem, inputs.targets, timing.preTimingTicket, timing.transparentCsgIntervalsTiming);
+    TransparentCsgIntervalRecordInputs avboitCsgIntervalCombinePayload(this.m_csgSystem, inputs.targets, timing.preTimingTicket, timing.transparentCsgIntervalsTiming);
     avboitPrePayload.hasTransparentRenderers = inputs.hasTransparentRenderers;
     avboitPrePayload.frameBindings = inputs.frameBindings;
     avboitPrePayload.csgResources = inputs.csgResources;

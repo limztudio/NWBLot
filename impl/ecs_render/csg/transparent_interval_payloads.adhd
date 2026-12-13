@@ -7,18 +7,12 @@
 #include <impl/ecs_render/csg/csg_system.adhd>
 #include <impl/ecs_render/csg/renderer_csg_types.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
-#include <impl/ecs_render/material/material_pass_draw_recorder.adhd>
 #include <impl/ecs_render/material/renderer_draw_types.adhd>
 #include <impl/ecs_render/shared/renderer_frame_bindings.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-enum<u8> TransparentCsgIntervalPass{
-    ReceiverSpan,
-    Combine,
-}
 
 class TransparentCsgIntervalGraphSnapshot{
     private MaterialPassDrawItems m_drawItems;
@@ -101,9 +95,6 @@ class AvboitPreGraphTaskPayload{
 
 
 class TransparentCsgIntervalRecordInputs{
-    private TransparentCsgIntervalPass m_pass;
-
-    private mut MaterialPassDrawRecorder m_drawRecorder;
     public mut RendererCsgSystem csgSystem;
     public mut DeferredFrameTargets targets;
     public mut GpuTimingSubmissionTicket timingTicket;
@@ -114,15 +105,11 @@ class TransparentCsgIntervalRecordInputs{
     public b8 csgFrameBuffersUploaded = false;
 
     public TransparentCsgIntervalRecordInputs(
-        in TransparentCsgIntervalPass pass,
-        mut MaterialPassDrawRecorder drawRecorder,
         mut RendererCsgSystem csgSystemIn,
         mut DeferredFrameTargets targetsIn,
         mut GpuTimingSubmissionTicket timingTicketIn,
         mut Optional<GpuTimingMeasure> transparentCsgIntervalsTimingIn
     ){
-        this.m_pass = pass;
-        this.m_drawRecorder = drawRecorder;
         this.csgSystem = csgSystemIn;
         this.targets = targetsIn;
         this.timingTicket = timingTicketIn;

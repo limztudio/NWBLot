@@ -26,13 +26,10 @@ LIT_MAXIMUM_CAPTURE_TIMEOUT_SECONDS = 600.0
 
 LIT_LOADER_PROJECT_STARTUP_COMPLETE = "Loader: project startup complete"
 LIT_PASSED_CASES = "passed_cases"
-LIT_UTF_8 = "utf-8"
 LIT_EXECUTABLE = "executable"
 LIT_WORKING_DIRECTORY = "working_directory"
 LIT_LOGSERVER_EXECUTABLE = "logserver_executable"
 LIT_AVBOIT_DEPTH_WARP_PROBE = "AVBOIT depth-warp probe"
-LIT_PROCESS_TAIL_TXT = "process_tail.txt"
-LIT_RUNTIME_LOG = "runtime.log"
 LIT_RESULT_JSON = "result.json"
 LIT_SCHEMA = "schema"
 LIT_PASSED = "passed"

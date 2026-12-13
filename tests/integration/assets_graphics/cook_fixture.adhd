@@ -772,12 +772,14 @@ b8 CompileTestCsgComputeShader(
     request.variantName = s_DefaultVariant;
     request.dispatchTables = dispatchTables;
     request.sourcePath = sourcePath;
+    request.repoRoot = GraphicsRepoPath();
     request.outputPath = outputPath;
     request.includeDirectories.reserve(2u);
     request.includeDirectories.push_back(Path(StringView(PathToString(fixtureRoot))));
     request.includeDirectories.push_back(GraphicsRepoPath());
     Vector<u8> bytecode;
-    if(!CompileSlangShaderVariant(request, bytecode))
+    Vector<Path> gpuDeps;
+    if(!CompileSlangShaderVariant(request, bytecode, gpuDeps))
         return false;
     return !bytecode.empty();
 }

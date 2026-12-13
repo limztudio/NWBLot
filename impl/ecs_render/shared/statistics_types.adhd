@@ -8,20 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type ReadbackQueueToken = QueueSubmissionToken;
-type AvboitGeometryResourceSetId = GpuGraphResourceSetId;
-type AvboitGraphResourceId = GpuGraphResourceId;
-type AvboitGraphTaskId = GpuTaskId;
-type CausticGraphTaskId = GpuTaskId;
-type CausticGraphResourceId = GpuGraphResourceId;
-type CausticLabelView = StringView;
-type CsgGraphTaskId = GpuTaskId;
-type CsgGraphResourceSetId = GpuGraphResourceSetId;
-type DeferredTailGpuTaskId = GpuTaskId;
-type DeferredGraphResourceId = GpuGraphResourceId;
-type DeferredGraphTextureRange = TextureSubresourceSet;
-type SurfelGiGpuTaskId = GpuTaskId;
-type SurfelGiQueueSubmissionToken = QueueSubmissionToken;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -29,14 +15,14 @@ type SurfelGiQueueSubmissionToken = QueueSubmissionToken;
 
 class StatisticsPendingReadback{
     public StatisticsReservationKey key;
-    public ReadbackQueueToken token;
+    public QueueSubmissionToken token;
 
     public StatisticsPendingReadback(){
         this.key = StatisticsReservationKey();
-        this.token = ReadbackQueueToken();
+        this.token = QueueSubmissionToken();
     }
 
-    public StatisticsPendingReadback(in StatisticsReservationKey key, in ReadbackQueueToken token){
+    public StatisticsPendingReadback(in StatisticsReservationKey key, in QueueSubmissionToken token){
         this.key = key;
         this.token = token;
     }

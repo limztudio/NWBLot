@@ -11,6 +11,25 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+Optional<usize> TryFindLowerBoundCommittedByteIndex<StopT>(in Span<StopT> stops, in usize committedByte){
+    usize low = 0u;
+    usize high = stops.size();
+    while(low < high){
+        const usize mid = low + (high - low) / 2u;
+        if(stops[mid].committedByte < committedByte)
+            low = mid + 1u;
+        else
+            high = mid;
+    }
+    if(low < stops.size() && stops[low].committedByte == committedByte)
+        return Optional<usize>(low);
+    return Optional<usize>();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 const Color s_EditBoxSelectionColor = Color(0.20f, 0.40f, 0.78f, 0.75f);
 const Color s_EditBoxInactiveSelectionColor = Color(0.28f, 0.31f, 0.38f, 0.55f);
 const Color s_EditBoxCaretColor = Color(0.95f, 0.97f, 1.0f, 1.0f);

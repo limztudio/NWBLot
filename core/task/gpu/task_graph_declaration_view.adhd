@@ -111,7 +111,6 @@ extern class GpuTaskGraphResourceVersionView{
 
 [cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphResourceView")]
 extern class GpuTaskGraphResourceView{
-    Span<GpuTaskGraphInitialOwnerHandoffSourceView> initialOwnerHandoffSourcesSpan()const;
     GpuGraphResourceId id;
     Name identity;
     StringView markerLabel;

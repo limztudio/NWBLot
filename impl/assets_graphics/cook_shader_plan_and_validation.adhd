@@ -17,6 +17,9 @@
 
 
 const u64 s_InitialShaderArchiveIndexPlannedFileCount = 1u;
+const u32 s_ShaderGpuDepSidecarVersion = 2u;
+const StringView s_ShaderGpuDepSidecarDirectory = "shader_gpu_deps";
+const StringView s_ShaderGpuDepSidecarExtension = ".deps";
 
 b8 ValidateNonEmptyMaterialShaderVariant(in StringView materialVirtualPath, in StringView shaderVariant){
     if(!shaderVariant.empty())
@@ -163,14 +166,546 @@ b8 PruneUnusedShaderIncludeDirectories(in Vector<Path> dependencies, mut Vector<
     return true;
 }
 
+b8 BuildGraphicsCookShaderChecksumRoots(in CookResolvedPaths paths, mut ShaderChecksumRoots outRoots){
+    outRoots.aliases.clear();
+    if(!outRoots.append(paths.repoRoot, s_DependencyRepoRootAlias) || !outRoots.append(paths.cacheDirectory, s_DependencyGeneratedCacheRootAlias))
+        return false;
+    for(usize rootIndex = 0u; rootIndex < paths.assetRoots.size(); ++rootIndex){
+        if(paths.assetRoots[rootIndex].path.empty())
+            continue;
+        String rootAlias("asset_root_");
+        AppendUnsignedDecimal(rootAlias, rootIndex);
+        if(!outRoots.append(paths.assetRoots[rootIndex].path, StringView(rootAlias)))
+            return false;
+    }
+    return true;
+}
+
+Expected<u64> ComputePreparedShaderDependencyChecksum(
+    in Vector<Path> dependencies,
+    in Vector<Path> includeDirectories,
+    in u64 topologyHash,
+    in Vector<Path> materialInterfaceSources,
+    in ShaderChecksumRoots roots,
+    mut ShaderSourceFileCache fileCache
+){
+    const Expected<DependencyChecksum> dependency = ComputeShaderDependencyChecksumCached(dependencies, includeDirectories, roots, fileCache);
+    if(!dependency.has_value())
+        return MakeUnexpected(Failure());
+    u64 checksum = dependency.value().checksum;
+    Fnv64AppendValue(checksum, topologyHash);
+    if(!materialInterfaceSources.empty()){
+        Vector<Path> noIncludes;
+        const Expected<DependencyChecksum> schema = ComputeShaderDependencyChecksumCached(materialInterfaceSources, noIncludes, roots, fileCache);
+        if(!schema.has_value())
+            return MakeUnexpected(Failure());
+        Fnv64AppendValue(checksum, schema.value().checksum);
+    }
+    return checksum;
+}
+
+b8 TryResolveAliasedDependencyPath(in ShaderChecksumRoots roots, in StringView aliasedPath, mut Path outPath){
+    outPath.clear();
+    if(aliasedPath.empty())
+        return false;
+    usize slashPos = aliasedPath.size();
+    for(usize i = 0u; i < aliasedPath.size(); ++i){
+        if(aliasedPath[i] == '/'){
+            slashPos = i;
+            break;
+        }
+    }
+    const StringView aliasKey = aliasedPath.substr(0u, slashPos);
+    StringView relText = "";
+    if(slashPos < aliasedPath.size()){
+        if(slashPos + 1u >= aliasedPath.size())
+            return false;
+        relText = aliasedPath.substr(slashPos + 1u);
+    }
+    for(in ShaderDependencyRoot alias : roots.aliases){
+        if(StringView(alias.key) == aliasKey){
+            if(relText.empty())
+                outPath = alias.root;
+            else
+                outPath = alias.root / Path(relText);
+            return true;
+        }
+    }
+    return false;
+}
+
+Expected<u64> ComputeShaderSidecarEnvironmentFingerprint(
+    in Vector<Path> validatedImplicitRoots,
+    in Span<ShaderInterfaceDispatchTable> allDispatchTables,
+    in ShaderChecksumRoots roots
+){
+    u64 hash = s_Fnv64OffsetBasis;
+    Fnv64AppendValue(hash, validatedImplicitRoots.size());
+    for(in Path root : validatedImplicitRoots){
+        const Expected<String> canonicalRoot = roots.canonicalPath(root, false);
+        if(canonicalRoot.has_value()){
+            hash = UpdateFnv64TextExact(hash, StringView(canonicalRoot.value()));
+        }
+        else{
+            const Expected<Path, ErrorCode> absRoot = AbsolutePath(root);
+            if(!absRoot.has_value())
+                return MakeUnexpected(Failure());
+            String rootText = PathToString(absRoot.value().lexicallyNormal());
+            NormalizePathSlashes(rootText);
+            hash = UpdateFnv64TextExact(hash, StringView(rootText));
+        }
+    }
+
+    Vector<usize> sortedTableIndices;
+    sortedTableIndices.reserve(allDispatchTables.size());
+    for(usize ti = 0u; ti < allDispatchTables.size(); ++ti)
+        sortedTableIndices.push_back(ti);
+    SortSequence<usize>(sortedTableIndices, lambda[in allDispatchTables](in usize lhs, in usize rhs) -> b8{
+        return allDispatchTables[lhs].interfaceName < allDispatchTables[rhs].interfaceName;
+    });
+    Fnv64AppendValue(hash, sortedTableIndices.size());
+    for(in usize ti : sortedTableIndices){
+        in ShaderInterfaceDispatchTable tbl = allDispatchTables[ti];
+        hash = UpdateFnv64TextExact(hash, StringView(tbl.interfaceName));
+        Vector<usize> sortedEntryIndices;
+        sortedEntryIndices.reserve(tbl.entries.size());
+        for(usize ei = 0u; ei < tbl.entries.size(); ++ei)
+            sortedEntryIndices.push_back(ei);
+        SortSequence<usize>(sortedEntryIndices, lambda[in tbl](in usize lhs, in usize rhs) -> b8{
+            in ShaderInterfaceDispatchEntry a = tbl.entries[lhs];
+            in ShaderInterfaceDispatchEntry b = tbl.entries[rhs];
+            if(a.dispatchId != b.dispatchId)
+                return a.dispatchId < b.dispatchId;
+            if(a.className != b.className)
+                return a.className < b.className;
+            return a.sourcePath < b.sourcePath;
+        });
+        Fnv64AppendValue(hash, sortedEntryIndices.size());
+        for(in usize ei : sortedEntryIndices){
+            in ShaderInterfaceDispatchEntry entry = tbl.entries[ei];
+            Fnv64AppendValue(hash, entry.dispatchId);
+            hash = UpdateFnv64TextExact(hash, StringView(entry.className));
+            hash = UpdateFnv64TextExact(hash, StringView(entry.sourcePath));
+        }
+    }
+    return hash;
+}
+
+Expected<Path> BuildShaderGpuDepSidecarPath(
+    in CookResolvedPaths paths,
+    in ShaderCookEntry entry,
+    in Path sourcePath,
+    in b8 supportsCsgClipVariant,
+    in b8 supportsAvboitCsgClipVariant,
+    in u64 envFingerprint,
+    in ShaderChecksumRoots roots
+){
+    if(paths.cacheDirectory.empty())
+        return MakeUnexpected(Failure());
+    const Expected<String> canonicalSource = roots.canonicalPath(sourcePath, true);
+    if(!canonicalSource.has_value())
+        return MakeUnexpected(Failure());
+
+    u64 hash = s_Fnv64OffsetBasis;
+    Fnv64AppendValue(hash, s_ShaderGpuDepSidecarVersion);
+    Fnv64AppendValue(hash, envFingerprint);
+    const StringView compilerTag = AdhdShaderCompilerVersionTag();
+    if(compilerTag.empty())
+        return MakeUnexpected(Failure());
+    hash = UpdateFnv64TextExact(hash, compilerTag);
+    hash = UpdateFnv64TextExact(hash, StringView(canonicalSource.value()));
+    hash = UpdateFnv64TextExact(hash, StringView(entry.name));
+    hash = UpdateFnv64TextExact(hash, StringView(entry.archiveStage));
+    hash = UpdateFnv64TextExact(hash, StringView(entry.entryPoint));
+
+    Vector<StringView> defineKeys;
+    defineKeys.reserve(entry.defineValues.size());
+    for(in auto kv : entry.defineValues)
+        defineKeys.push_back(StringView(kv.first));
+    SortSequence<StringView>(defineKeys, lambda[](in StringView lhs, in StringView rhs) -> b8{ return lhs < rhs; });
+    Fnv64AppendValue(hash, defineKeys.size());
+    for(in StringView key : defineKeys){
+        hash = UpdateFnv64TextExact(hash, key);
+        in ShaderDefineEntry defEntry = entry.defineValues.at(String(key));
+        Vector<StringView> values;
+        values.reserve(defEntry.values.size());
+        for(in String v : defEntry.values)
+            values.push_back(StringView(v));
+        SortSequence<StringView>(values, lambda[](in StringView lhs, in StringView rhs) -> b8{ return lhs < rhs; });
+        Fnv64AppendValue(hash, values.size());
+        for(in StringView v : values)
+            hash = UpdateFnv64TextExact(hash, v);
+    }
+
+    Vector<StringView> implicitKeys;
+    implicitKeys.reserve(entry.implicitDefines.size());
+    for(in auto kv : entry.implicitDefines)
+        implicitKeys.push_back(StringView(kv.first));
+    SortSequence<StringView>(implicitKeys, lambda[](in StringView lhs, in StringView rhs) -> b8{ return lhs < rhs; });
+    Fnv64AppendValue(hash, implicitKeys.size());
+    for(in StringView key : implicitKeys){
+        hash = UpdateFnv64TextExact(hash, key);
+        hash = UpdateFnv64TextExact(hash, StringView(entry.implicitDefines.at(String(key))));
+    }
+
+    if(entry.emitOnlyProgrammaticGpuEntrypoints)
+        Fnv64AppendValue(hash, cast<u8>(1u));
+    else
+        Fnv64AppendValue(hash, cast<u8>(0u));
+    if(supportsCsgClipVariant)
+        Fnv64AppendValue(hash, cast<u8>(1u));
+    else
+        Fnv64AppendValue(hash, cast<u8>(0u));
+    if(supportsAvboitCsgClipVariant)
+        Fnv64AppendValue(hash, cast<u8>(1u));
+    else
+        Fnv64AppendValue(hash, cast<u8>(0u));
+
+    if(entry.programmaticInstantiation.has_value()){
+        in ShaderProgrammaticInstantiation inst = entry.programmaticInstantiation.value();
+        Fnv64AppendValue(hash, cast<u8>(1u));
+        hash = UpdateFnv64TextExact(hash, StringView(inst.targetName));
+        Fnv64AppendValue(hash, inst.templateArgs.size());
+        for(in String arg : inst.templateArgs)
+            hash = UpdateFnv64TextExact(hash, StringView(arg));
+        Fnv64AppendValue(hash, inst.extraModulePaths.size());
+        for(in String mod : inst.extraModulePaths)
+            hash = UpdateFnv64TextExact(hash, StringView(mod));
+        hash = UpdateFnv64TextExact(hash, StringView(inst.shaderCustomName));
+        Fnv64AppendValue(hash, cast<u8>(inst.optimizationLevel));
+        if(inst.hasShaderOpt)
+            Fnv64AppendValue(hash, cast<u8>(1u));
+        else
+            Fnv64AppendValue(hash, cast<u8>(0u));
+    }
+    else
+        Fnv64AppendValue(hash, cast<u8>(0u));
+
+    String fileName;
+    AppendHexU64(hash, fileName);
+    fileName += s_ShaderGpuDepSidecarExtension;
+    return paths.cacheDirectory / Path(s_ShaderGpuDepSidecarDirectory) / Path(StringView(fileName));
+}
+
+b8 SplitSidecarTabField(in StringView line, mut usize cursor, mut StringView outField){
+    if(cursor > line.size())
+        return false;
+    usize tabPos = line.size();
+    for(usize i = cursor; i < line.size(); ++i){
+        if(line[i] == '\t'){
+            tabPos = i;
+            break;
+        }
+    }
+    outField = line.substr(cursor, tabPos - cursor);
+    cursor = tabPos + 1u;
+    return true;
+}
+
+b8 TryLoadShaderGpuDepSidecar(
+    in CookResolvedPaths paths,
+    in ShaderCookEntry entry,
+    in Path sourcePath,
+    in b8 supportsCsgClipVariant,
+    in b8 supportsAvboitCsgClipVariant,
+    in Vector<Path> validatedImplicitRoots,
+    in Span<ShaderInterfaceDispatchTable> allDispatchTables,
+    in ShaderChecksumRoots roots,
+    mut ShaderSourceFileCache fileCache,
+    mut Vector<Path> outDependencies,
+    mut Vector<ShaderInterfaceDispatchTable> outDispatchTables
+){
+    outDependencies.clear();
+    outDispatchTables.clear();
+
+    const Expected<u64> envFp = ComputeShaderSidecarEnvironmentFingerprint(validatedImplicitRoots, allDispatchTables, roots);
+    if(!envFp.has_value())
+        return false;
+    const Expected<Path> sidecarPath = BuildShaderGpuDepSidecarPath(paths, entry, sourcePath, supportsCsgClipVariant, supportsAvboitCsgClipVariant, envFp.value(), roots);
+    if(!sidecarPath.has_value())
+        return false;
+    const Expected<b8, ErrorCode> exists = FileExists(sidecarPath.value());
+    if(!exists.has_value() || !exists.value())
+        return false;
+    String content;
+    if(!ReadTextFile(sidecarPath.value(), content).has_value())
+        return false;
+    const Expected<String> expectedCanonicalSource = roots.canonicalPath(sourcePath, true);
+    if(!expectedCanonicalSource.has_value())
+        return false;
+
+    b8 seenVersion = false;
+    b8 seenCompiler = false;
+    b8 seenEnv = false;
+    b8 seenSource = false;
+    b8 seenEntry = false;
+    b8 seenTopology = false;
+    u64 parsedTopologyHash = 0u;
+    Vector<ShaderInterfaceDispatchTable> loadedTables;
+    HashSet<String> seenInterfaces;
+    Vector<Path> loadedDeps;
+    HashSet<String> seenDeps;
+    String scratchText;
+
+    const StringView view(content);
+    usize pos = 0u;
+    while(pos < view.size()){
+        usize lineEnd = pos;
+        while(lineEnd < view.size() && view[lineEnd] != '\n')
+            ++lineEnd;
+        StringView line = view.substr(pos, lineEnd - pos);
+        if(!line.empty() && line.back() == '\r')
+            line.remove_suffix(1u);
+        pos = lineEnd + 1u;
+        if(line.empty())
+            continue;
+
+        usize cursor = 0u;
+        StringView tag = "";
+        if(!SplitSidecarTabField(line, cursor, tag))
+            return false;
+
+        if(tag == "version"){
+            StringView val = "";
+            if(!SplitSidecarTabField(line, cursor, val) || cursor <= line.size())
+                return false;
+            const Expected<u64> ver = ParseU64(val);
+            if(!ver.has_value() || ver.value() != cast<u64>(s_ShaderGpuDepSidecarVersion))
+                return false;
+            seenVersion = true;
+        }
+        else if(tag == "compiler"){
+            StringView val = "";
+            if(!SplitSidecarTabField(line, cursor, val) || cursor <= line.size())
+                return false;
+            if(val != AdhdShaderCompilerVersionTag())
+                return false;
+            seenCompiler = true;
+        }
+        else if(tag == "env"){
+            StringView hexVal = "";
+            if(!SplitSidecarTabField(line, cursor, hexVal) || cursor <= line.size())
+                return false;
+            const Expected<u64> parsedEnv = ParseHexU64(hexVal);
+            if(!parsedEnv.has_value() || parsedEnv.value() != envFp.value())
+                return false;
+            seenEnv = true;
+        }
+        else if(tag == "source"){
+            StringView val = "";
+            if(!SplitSidecarTabField(line, cursor, val) || cursor <= line.size())
+                return false;
+            if(val != StringView(expectedCanonicalSource.value()))
+                return false;
+            seenSource = true;
+        }
+        else if(tag == "entry"){
+            StringView nameField = "";
+            StringView stageField = "";
+            StringView epField = "";
+            if(!SplitSidecarTabField(line, cursor, nameField)
+                || !SplitSidecarTabField(line, cursor, stageField)
+                || !SplitSidecarTabField(line, cursor, epField)
+                || cursor <= line.size())
+                return false;
+            if(nameField != StringView(entry.name)
+                || stageField != StringView(entry.archiveStage)
+                || epField != StringView(entry.entryPoint))
+                return false;
+            seenEntry = true;
+        }
+        else if(tag == "topology"){
+            StringView hexVal = "";
+            if(!SplitSidecarTabField(line, cursor, hexVal) || cursor <= line.size())
+                return false;
+            const Expected<u64> parsed = ParseHexU64(hexVal);
+            if(!parsed.has_value())
+                return false;
+            parsedTopologyHash = parsed.value();
+            seenTopology = true;
+        }
+        else if(tag == "dispatch"){
+            StringView ifaceName = "";
+            if(!SplitSidecarTabField(line, cursor, ifaceName) || cursor <= line.size() || ifaceName.empty())
+                return false;
+            b8 foundTable = false;
+            for(in ShaderInterfaceDispatchTable tbl : allDispatchTables){
+                if(StringView(tbl.interfaceName) == ifaceName){
+                    if(seenInterfaces.insert(String(ifaceName)).second)
+                        loadedTables.push_back(tbl);
+                    foundTable = true;
+                    break;
+                }
+            }
+            if(!foundTable)
+                return false;
+        }
+        else if(tag == "dep"){
+            StringView fnvHex = "";
+            StringView sizeDec = "";
+            StringView aliasedPath = "";
+            if(!SplitSidecarTabField(line, cursor, fnvHex)
+                || !SplitSidecarTabField(line, cursor, sizeDec)
+                || !SplitSidecarTabField(line, cursor, aliasedPath)
+                || cursor <= line.size())
+                return false;
+            const Expected<u64> expectedFnv = ParseHexU64(fnvHex);
+            const Expected<u64> expectedSize = ParseU64(sizeDec);
+            if(!expectedFnv.has_value() || !expectedSize.has_value())
+                return false;
+            Path resolvedPath;
+            if(!TryResolveAliasedDependencyPath(roots, aliasedPath, resolvedPath))
+                return false;
+            const Expected<b8> candidate = CheckShaderIncludeCandidateCached(resolvedPath, fileCache);
+            if(!candidate.has_value() || !candidate.value())
+                return false;
+            const Expected<usize> fileIdx = EnsureShaderSourceFileEntryCached(resolvedPath, false, fileCache, scratchText);
+            if(!fileIdx.has_value())
+                return false;
+            in ShaderCachedSourceFile cached = fileCache.files[fileIdx.value()];
+            if(cached.byteSize != expectedSize.value() || cached.contentFnv64 != expectedFnv.value())
+                return false;
+            const Expected<Path, ErrorCode> absDep = AbsolutePath(resolvedPath);
+            if(!absDep.has_value())
+                return false;
+            const Path normDep = absDep.value().lexicallyNormal();
+            if(seenDeps.insert(NativePathComparisonKey(normDep)).second)
+                AppendOwnedPath(loadedDeps, normDep);
+        }
+        else
+            return false;
+    }
+
+    if(!seenVersion || !seenCompiler || !seenEnv || !seenSource || !seenEntry || !seenTopology || loadedDeps.empty())
+        return false;
+
+    const Expected<u64> actualTopology = ComputeShaderCompositionTopologyHash(
+        Span<ShaderInterfaceDispatchTable>(loadedTables),
+        entry.programmaticInstantiation,
+        entry.emitOnlyProgrammaticGpuEntrypoints,
+        roots
+    );
+    if(!actualTopology.has_value() || actualTopology.value() != parsedTopologyHash)
+        return false;
+
+    outDependencies = loadedDeps;
+    outDispatchTables = loadedTables;
+    return true;
+}
+
+b8 SaveShaderGpuDepSidecar(
+    in CookResolvedPaths paths,
+    in ShaderCookEntry entry,
+    in Path sourcePath,
+    in b8 supportsCsgClipVariant,
+    in b8 supportsAvboitCsgClipVariant,
+    in Vector<Path> dependencies,
+    in Span<ShaderInterfaceDispatchTable> dispatchTables,
+    in Vector<Path> validatedImplicitRoots,
+    in Span<ShaderInterfaceDispatchTable> allDispatchTables,
+    in ShaderChecksumRoots roots,
+    mut ShaderSourceFileCache fileCache
+){
+    const Expected<u64> envFp = ComputeShaderSidecarEnvironmentFingerprint(validatedImplicitRoots, allDispatchTables, roots);
+    if(!envFp.has_value())
+        return false;
+    const Expected<Path> sidecarPath = BuildShaderGpuDepSidecarPath(paths, entry, sourcePath, supportsCsgClipVariant, supportsAvboitCsgClipVariant, envFp.value(), roots);
+    if(!sidecarPath.has_value())
+        return false;
+    const Expected<String> canonicalSource = roots.canonicalPath(sourcePath, true);
+    if(!canonicalSource.has_value())
+        return false;
+    const Expected<u64> topologyHash = ComputeShaderCompositionTopologyHash(
+        dispatchTables,
+        entry.programmaticInstantiation,
+        entry.emitOnlyProgrammaticGpuEntrypoints,
+        roots
+    );
+    if(!topologyHash.has_value())
+        return false;
+
+    String text;
+    text.append("version\t");
+    AppendUnsignedDecimal(text, cast<usize>(s_ShaderGpuDepSidecarVersion));
+    text.push_back('\n');
+
+    text.append("compiler\t");
+    text.append(AdhdShaderCompilerVersionTag());
+    text.push_back('\n');
+
+    text.append("env\t");
+    AppendHexU64(envFp.value(), text);
+    text.push_back('\n');
+
+    text.append("source\t");
+    text.append(canonicalSource.value());
+    text.push_back('\n');
+
+    text.append("entry\t");
+    text.append(entry.name);
+    text.push_back('\t');
+    text.append(entry.archiveStage);
+    text.push_back('\t');
+    text.append(entry.entryPoint);
+    text.push_back('\n');
+
+    text.append("topology\t");
+    AppendHexU64(topologyHash.value(), text);
+    text.push_back('\n');
+
+    Vector<StringView> ifaceNames;
+    ifaceNames.reserve(dispatchTables.size());
+    for(in ShaderInterfaceDispatchTable tbl : dispatchTables)
+        ifaceNames.push_back(StringView(tbl.interfaceName));
+    SortSequence<StringView>(ifaceNames, lambda[](in StringView lhs, in StringView rhs) -> b8{ return lhs < rhs; });
+    for(in StringView ifaceName : ifaceNames){
+        text.append("dispatch\t");
+        text.append(ifaceName);
+        text.push_back('\n');
+    }
+
+    String scratchText;
+    for(in Path dep : dependencies){
+        const Expected<String> canonicalDep = roots.canonicalPath(dep, false);
+        if(!canonicalDep.has_value())
+            return false;
+        const Expected<Path, ErrorCode> absDep = AbsolutePath(dep);
+        if(!absDep.has_value())
+            return false;
+        const Expected<usize> fileIdx = EnsureShaderSourceFileEntryCached(absDep.value().lexicallyNormal(), false, fileCache, scratchText);
+        if(!fileIdx.has_value())
+            return false;
+        in ShaderCachedSourceFile cached = fileCache.files[fileIdx.value()];
+        text.append("dep\t");
+        AppendHexU64(cached.contentFnv64, text);
+        text.push_back('\t');
+        AppendUnsignedDecimal(text, cast<usize>(cached.byteSize));
+        text.push_back('\t');
+        text.append(canonicalDep.value());
+        text.push_back('\n');
+    }
+
+    const Expected<void, ErrorCode> ensured = EnsureDirectories(sidecarPath.value().parentPath());
+    if(!ensured.has_value()){
+        warning("GraphicsCook: failed to create GPU dependency sidecar directory '{}': {}", sidecarPath.value().parentPath(), ErrorCodeMessage(ensured.error()));
+        return false;
+    }
+    if(!StagedFileWriter(sidecarPath.value()).writeTextAtomic(StringView(text))){
+        warning("GraphicsCook: failed to write GPU dependency sidecar '{}'", sidecarPath.value());
+        return false;
+    }
+    return true;
+}
+
 b8 PrepareShaderSource(
     in CookResolvedPaths paths,
     in Vector<Path> validatedImplicitRoots,
     in Span<ShaderInterfaceDispatchTable> allDispatchTables,
+    in ShaderChecksumRoots checksumRoots,
     mut ShaderSourceFileCache fileCache,
     mut PreparedShaderEntry target
 ){
-    mut ShaderCookEntry entry = target.entry;
+    in ShaderCookEntry entry = target.entry;
     const Expected<Path, ErrorCode> source = ResolveAbsolutePath(Path(paths.repoRoot), StringView(entry.source));
     if(!source.has_value()){
         error("Failed to resolve source path '{}' for entry '{}': {}", entry.source, entry.name, ErrorCodeMessage(source.error()));
@@ -195,25 +730,49 @@ b8 PrepareShaderSource(
         error("Shader source is not a regular file for entry '{}': '{}'", entry.name, target.sourcePath);
         return false;
     }
+    target.fullIncludeDirectories.clear();
+    target.fullIncludeDirectories.reserve(validatedImplicitRoots.size());
+    target.includeDirectories.clear();
     target.includeDirectories.reserve(validatedImplicitRoots.size());
-    for(in Path root : validatedImplicitRoots)
+    for(in Path root : validatedImplicitRoots){
+        AppendOwnedPath(target.fullIncludeDirectories, root);
         AppendOwnedPath(target.includeDirectories, root);
-    if(!MergeShaderCompositionDependenciesCached(
+    }
+    if(TryLoadShaderGpuDepSidecar(
+        paths,
+        target.entry,
         target.sourcePath,
-        target.entry.programmaticInstantiation,
-        target.includeDirectories,
+        target.supportsCsgClipVariant,
+        target.supportsAvboitCsgClipVariant,
+        validatedImplicitRoots,
         allDispatchTables,
+        checksumRoots,
         fileCache,
         target.dependencies,
         target.dispatchTables
-    ))
-        return false;
+    )){
+        target.usedGpuDepSidecar = true;
+    }
+    else{
+        target.usedGpuDepSidecar = false;
+        if(!MergeShaderCompositionDependenciesCached(
+            target.sourcePath,
+            target.entry.programmaticInstantiation,
+            target.includeDirectories,
+            allDispatchTables,
+            fileCache,
+            target.dependencies,
+            target.dispatchTables
+        ))
+            return false;
+    }
     return ValidateShaderReservedImplicitDefines(entry.name, entry.defineValues.contains(s_CsgClipImplicitDefineName));
 }
 
 b8 PrepareShaderMaterialDependencies(
     in CookResolvedPaths paths,
     in Span<MaterialInterfaceEntry> interfaces,
+    in ShaderChecksumRoots checksumRoots,
     mut ShaderSourceFileCache fileCache,
     mut HashMap<String, b8> nonInterfaceCache,
     mut PreparedShaderEntry target
@@ -231,40 +790,69 @@ b8 PrepareShaderMaterialDependencies(
         return false;
     target.materialTypedBindingInterface = material.value().interfaceName;
     target.materialTypedBindingInterfacePath.assign(StringView(material.value().interfacePath));
+    target.materialInterfaceSources.clear();
+    target.materialInterfaceSources.reserve(material.value().interfaceSources.size());
+    for(in Path ifaceSrc : material.value().interfaceSources)
+        AppendOwnedPath(target.materialInterfaceSources, ifaceSrc);
     if(!PruneUnusedShaderIncludeDirectories(target.dependencies, target.includeDirectories))
         return false;
-    ShaderChecksumRoots roots;
-    if(!roots.append(paths.repoRoot, s_DependencyRepoRootAlias) || !roots.append(paths.cacheDirectory, s_DependencyGeneratedCacheRootAlias))
-        return false;
-    for(usize rootIndex = 0u; rootIndex < paths.assetRoots.size(); ++rootIndex){
-        if(paths.assetRoots[rootIndex].path.empty())
-            continue;
-        String rootAlias("asset_root_");
-        AppendUnsignedDecimal(rootAlias, rootIndex);
-        if(!roots.append(paths.assetRoots[rootIndex].path, StringView(rootAlias)))
-            return false;
-    }
-    const Expected<DependencyChecksum> dependency = ComputeShaderDependencyChecksumCached(target.dependencies, target.includeDirectories, roots, fileCache);
-    if(!dependency.has_value())
-        return false;
-    target.dependencyChecksum = dependency.value().checksum;
     const Expected<u64> topologyHash = ComputeShaderCompositionTopologyHash(
         Span<ShaderInterfaceDispatchTable>(target.dispatchTables),
         target.entry.programmaticInstantiation,
         target.entry.emitOnlyProgrammaticGpuEntrypoints,
-        roots
+        checksumRoots
     );
     if(!topologyHash.has_value())
         return false;
-    Fnv64AppendValue(target.dependencyChecksum, topologyHash.value());
-    if(!material.value().interfaceSources.empty()){
-        Vector<Path> noIncludes;
-        const Expected<DependencyChecksum> schema = ComputeShaderDependencyChecksumCached(material.value().interfaceSources, noIncludes, roots, fileCache);
-        if(!schema.has_value())
-            return false;
-        Fnv64AppendValue(target.dependencyChecksum, schema.value().checksum);
-    }
+    target.topologyHash = topologyHash.value();
+    const Expected<u64> checksum = ComputePreparedShaderDependencyChecksum(
+        target.dependencies,
+        target.includeDirectories,
+        target.topologyHash,
+        target.materialInterfaceSources,
+        checksumRoots,
+        fileCache
+    );
+    if(!checksum.has_value())
+        return false;
+    target.dependencyChecksum = checksum.value();
     return true;
+}
+
+b8 FinalizePreparedShaderEntry(
+    in CookResolvedPaths paths,
+    in Vector<Path> validatedImplicitRoots,
+    in Span<ShaderInterfaceDispatchTable> allDispatchTables,
+    in Span<MaterialInterfaceEntry> interfaces,
+    in HashSet<ShaderStageKey> materialKeys,
+    in HashSet<ShaderStageKey> avboitKeys,
+    in ShaderChecksumRoots checksumRoots,
+    mut ShaderSourceFileCache fileCache,
+    mut HashMap<String, b8> nonInterfaceCache,
+    mut PreparedShaderPlan plan,
+    mut PreparedShaderEntry target
+){
+    const Expected<b8, NameTextError> clip = SupportsClipVariant(materialKeys, target.entry);
+    const Expected<b8, NameTextError> avboit = SupportsClipVariant(avboitKeys, target.entry);
+    if(!clip.has_value() || !avboit.has_value()){
+        if(!clip.has_value())
+            error("GraphicsCook: invalid CSG clip shader identity for entry '{}' (failure {})", target.entry.name, cast<u32>(clip.error()));
+        else
+            error("GraphicsCook: invalid AVBOIT clip shader identity for entry '{}' (failure {})", target.entry.name, cast<u32>(avboit.error()));
+        return false;
+    }
+    target.supportsCsgClipVariant = clip.value();
+    target.supportsAvboitCsgClipVariant = avboit.value();
+    if(!PrepareShaderSource(paths, validatedImplicitRoots, allDispatchTables, checksumRoots, fileCache, target)
+        || !PrepareShaderMaterialDependencies(paths, interfaces, checksumRoots, fileCache, nonInterfaceCache, target))
+        return false;
+    const Expected<u64> variants = CountShaderVariants(target.entry);
+    if(!variants.has_value())
+        return false;
+    target.variantCount = variants.value();
+    if((clip.value() || avboit.value()) && !TryAddCsgClipVariantCount(target.entry.name, variants.value(), target.variantCount))
+        return false;
+    return AddPlannedFileCount(target.variantCount, plan.plannedFileCount);
 }
 
 Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
@@ -303,45 +891,55 @@ Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
     ShaderSourceFileCache fileCache;
     HashMap<String, b8> nonInterfaceCache;
     Vector<Path> validatedImplicitRoots;
+    ShaderChecksumRoots checksumRoots;
     if(!entries.empty()){
         if(!BuildShaderIncludeDirectories(implicitRoots, entries[0u], validatedImplicitRoots))
             return MakeUnexpected(Failure());
+        if(!BuildGraphicsCookShaderChecksumRoots(paths, checksumRoots))
+            return MakeUnexpected(Failure());
     }
-    for(mut ShaderCookEntry entry : entries){
+    for(in ShaderCookEntry entry : entries){
         AppendArenaElement<PreparedShaderEntry>(plan.preparedEntries);
         mut PreparedShaderEntry target = plan.preparedEntries[plan.preparedEntries.size() - 1u];
         target.entry = entry;
-        if(!PrepareShaderSource(paths, validatedImplicitRoots, allDispatchTables, fileCache, target)
-            || !PrepareShaderMaterialDependencies(paths, interfaces, fileCache, nonInterfaceCache, target))
+        if(!FinalizePreparedShaderEntry(
+            paths,
+            validatedImplicitRoots,
+            allDispatchTables,
+            interfaces,
+            materialKeys,
+            avboitKeys.value(),
+            checksumRoots,
+            fileCache,
+            nonInterfaceCache,
+            plan,
+            target
+        ))
             return MakeUnexpected(Failure());
-        const Expected<b8, NameTextError> clip = SupportsClipVariant(materialKeys, target.entry);
-        const Expected<b8, NameTextError> avboit = SupportsClipVariant(avboitKeys.value(), target.entry);
-        if(!clip.has_value() || !avboit.has_value()){
-            if(!clip.has_value())
-                error("GraphicsCook: invalid CSG clip shader identity for entry '{}' (failure {})", target.entry.name, cast<u32>(clip.error()));
-            else
-                error("GraphicsCook: invalid AVBOIT clip shader identity for entry '{}' (failure {})", target.entry.name, cast<u32>(avboit.error()));
-            return MakeUnexpected(Failure());
-        }
-        target.supportsCsgClipVariant = clip.value();
-        target.supportsAvboitCsgClipVariant = avboit.value();
-        const Expected<u64> variants = CountShaderVariants(target.entry);
-        if(!variants.has_value())
-            return MakeUnexpected(Failure());
-        target.variantCount = variants.value();
-        if((clip.value() || avboit.value()) && !TryAddCsgClipVariantCount(target.entry.name, variants.value(), target.variantCount))
-            return MakeUnexpected(Failure());
-        if(!AddPlannedFileCount(target.variantCount, plan.plannedFileCount))
-            return MakeUnexpected(Failure());
-        if(target.entry.archiveStage == ArchiveStageTextFromShaderType(ShaderType::MeshStage) && !target.entry.meshComputeShadowEntryPoint.empty()){
-            PreparedShaderEntry shadow = target;
-            if(!BuildMeshComputeShadowCookEntry(target.entry, shadow.entry)){
-                error("GraphicsCook: failed to build mesh-compute shadow entry for '{}'", target.entry.name);
+
+        if(entry.archiveStage == ArchiveStageTextFromShaderType(ShaderType::MeshStage) && !entry.meshComputeShadowEntryPoint.empty()){
+            ShaderCookEntry shadowEntry;
+            if(!BuildMeshComputeShadowCookEntry(entry, shadowEntry)){
+                error("GraphicsCook: failed to build mesh-compute shadow entry for '{}'", entry.name);
                 return MakeUnexpected(Failure());
             }
-            if(!AddPlannedFileCount(shadow.variantCount, plan.plannedFileCount))
+            AppendArenaElement<PreparedShaderEntry>(plan.preparedEntries);
+            mut PreparedShaderEntry shadowTarget = plan.preparedEntries[plan.preparedEntries.size() - 1u];
+            shadowTarget.entry = shadowEntry;
+            if(!FinalizePreparedShaderEntry(
+                paths,
+                validatedImplicitRoots,
+                allDispatchTables,
+                interfaces,
+                materialKeys,
+                avboitKeys.value(),
+                checksumRoots,
+                fileCache,
+                nonInterfaceCache,
+                plan,
+                shadowTarget
+            ))
                 return MakeUnexpected(Failure());
-            AppendOwned<PreparedShaderEntry>(plan.preparedEntries, shadow);
         }
     }
     return plan;

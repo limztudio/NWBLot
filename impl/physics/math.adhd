@@ -799,6 +799,49 @@ void FillUnitBoxTriangleIndices(mut Array<u32, 36u> outIndices){
     outIndices[33u] = 1u; outIndices[34u] = 7u; outIndices[35u] = 5u;
 }
 
+u64 PhysicsHashMixU64(in u64 h, in u64 val){
+    u64 x = h ^ val;
+    x *= cast<u64>(0x9e3779b97f4a7c15u);
+    x ^= x >> 30u;
+    x *= cast<u64>(0xbf58476d1ce4e5b9u);
+    x ^= x >> 27u;
+    return x;
+}
+
+u64 PhysicsHashMixF32(in u64 h, in f32 v){
+    return PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(v)));
+}
+
+u64 PhysicsHashMixU32x4(in u64 hIn, in u32 x, in u32 y, in u32 z, in u32 w){
+    const u64 a = (cast<u64>(x) << 32u) | cast<u64>(y);
+    const u64 b = (cast<u64>(z) << 32u) | cast<u64>(w);
+    return PhysicsHashMixU64(PhysicsHashMixU64(hIn, a), b);
+}
+
+u64 PhysicsHashMixVec4(in u64 hIn, in VectorSingle v){
+    return PhysicsHashMixU32x4(hIn, bit_cast<u32>(v.x), bit_cast<u32>(v.y), bit_cast<u32>(v.z), bit_cast<u32>(v.w));
+}
+
+u64 PhysicsHashMixF32x3U32(in u64 hIn, in f32x3u v, in u32 w){
+    return PhysicsHashMixU32x4(hIn, bit_cast<u32>(v.x), bit_cast<u32>(v.y), bit_cast<u32>(v.z), w);
+}
+
+u64 PhysicsHashVec4Sig(in Vector<f32x4> pts){
+    const usize n = pts.size();
+    u64 h = PhysicsHashMixU64(cast<u64>(0xcbf29ce484222325u), cast<u64>(n));
+    for(usize i = 0u; i < n; ++i)
+        h = PhysicsHashMixVec4(h, VectorSingle(pts[i]));
+    return h;
+}
+
+u64 PhysicsHashU32Sig(in Vector<u32> idx){
+    const usize n = idx.size();
+    u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(n));
+    for(usize i = 0u; i < n; ++i)
+        h = PhysicsHashMixU64(h, cast<u64>(idx[i]));
+    return h;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

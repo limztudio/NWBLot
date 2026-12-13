@@ -21,6 +21,8 @@
 #include <core/metascript/arena_names.h>
 #include <core/metascript/preprocessor_semantics.h>
 
+#include <global/algorithm.h>
+
 #include <cstdio>
 
 
@@ -228,9 +230,13 @@ void RewriteStmt(Stmt* const stmt, const ModuleRenameMaps& maps, MVector<MString
 
     const usize savedShadowCount = shadows.size();
     RewriteTypeRef(stmt->varType, maps, shadows, arena);
+    RewriteTypeRef(stmt->gpuForRangeElemType, maps, shadows, arena);
     RewriteExpr(stmt->gpuCommandExpr, maps, shadows, false, arena);
     RewriteExpr(stmt->gpuCpuThresholdExpr, maps, shadows, false, arena);
     RewriteExpr(stmt->gpuShaderVariantExpr, maps, shadows, false, arena);
+    RewriteExpr(stmt->gpuForIndirectBuf, maps, shadows, false, arena);
+    RewriteExpr(stmt->gpuForIndirectOffset, maps, shadows, false, arena);
+    RewriteExpr(stmt->gpuForRangeExpr, maps, shadows, false, arena);
     for(Expr* arg : stmt->arguments)
         RewriteExpr(arg, maps, shadows, false, arena);
 
@@ -252,6 +258,11 @@ void RewriteStmt(Stmt* const stmt, const ModuleRenameMaps& maps, MVector<MString
         RewriteExpr(e, maps, shadows, false, arena);
     for(Expr* e : stmt->gpuForStepExprs)
         RewriteExpr(e, maps, shadows, false, arena);
+    for(TypeRef* axisType : stmt->gpuForAxisTypes)
+        RewriteTypeRef(axisType, maps, shadows, arena);
+    for(Expr* e : stmt->gpuNumThreadExprs)
+        RewriteExpr(e, maps, shadows, false, arena);
+    RewriteExpr(stmt->gpuWaveSizeExpr, maps, shadows, false, arena);
 
     RewriteStmtList(stmt->statements, maps, shadows, arena);
     RewriteStmtList(stmt->elseStatements, maps, shadows, arena);
@@ -288,10 +299,13 @@ void RewriteMethodDecl(MethodDecl& method, const ClassDecl* const ownerClass, co
         if(!p.name.empty())
             shadows.push_back(p.name);
     }
-    if(!method.patchConstantFunc.empty()){
-        if(const auto it = maps.freeFnRenames.find(method.patchConstantFunc); it != maps.freeFnRenames.end())
-            method.patchConstantFunc = it.value();
-    }
+    for(Expr* e : method.numThreadExprs)
+        RewriteExpr(e, maps, shadows, false, arena);
+    RewriteExpr(method.waveSizeExpr, maps, shadows, false, arena);
+    RewriteExpr(method.outputControlPointsExpr, maps, shadows, false, arena);
+    RewriteExpr(method.maxTessFactorExpr, maps, shadows, false, arena);
+    RewriteExpr(method.maxVertexCountExpr, maps, shadows, false, arena);
+    RewriteExpr(method.geometryInstanceCountExpr, maps, shadows, false, arena);
     RewriteStmtList(method.body, maps, shadows, arena);
     shadows.resize(savedShadowCount);
 }
@@ -577,6 +591,40 @@ void RewriteMethodDecl(MethodDecl& method, const ClassDecl* const ownerClass, co
                 RewriteTemplateParamsAndPushShadows(cls->templateParams, maps, shadows, arena);
                 for(TypeRef* implIface : cls->implementedInterfaces)
                     RewriteTypeRef(implIface, maps, shadows, arena);
+                RewriteExpr(cls->gpuCpuThresholdExpr, maps, shadows, false, arena);
+                {
+                    GpuPipelineStateDesc& ps = cls->pipelineState;
+                    RewriteExpr(ps.patchControlPointsExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.frontCounterClockwiseExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.depthClipEnableExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.depthBiasExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.depthBiasClampExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.slopeScaledDepthBiasExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.depthTestEnableExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.depthWriteEnableExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.stencilEnableExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.stencilReadMaskExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.stencilWriteMaskExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.stencilRefValueExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.dynamicStencilRefExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.alphaToCoverageEnableExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.sampleCountExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.maxRecursionDepthExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.allowOpacityMicromapsExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.allowClusterAccelerationStructuresExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.allowSpheresExpr, maps, shadows, false, arena);
+                    RewriteExpr(ps.allowLinearSweptSpheresExpr, maps, shadows, false, arena);
+                    for(GpuPipelineBlendTargetState& bt : ps.blendTargets){
+                        RewriteExpr(bt.targetIndexExpr, maps, shadows, false, arena);
+                        RewriteExpr(bt.blendEnableExpr, maps, shadows, false, arena);
+                        RewriteExpr(bt.alphaToCoverageEnableExpr, maps, shadows, false, arena);
+                    }
+                    for(GpuPipelineRayHitGroupState& hg : ps.rayHitGroups){
+                        RewriteExpr(hg.closestHitExpr, maps, shadows, false, arena);
+                        RewriteExpr(hg.anyHitExpr, maps, shadows, false, arena);
+                        RewriteExpr(hg.intersectionExpr, maps, shadows, false, arena);
+                    }
+                }
                 for(FieldDecl* f : cls->fields){
                     if(!f)
                         continue;
@@ -762,6 +810,136 @@ void RewriteMethodDecl(MethodDecl& method, const ClassDecl* const ownerClass, co
     }
 
     return true;
+}
+
+void CollectGpuDependencies(
+    const TranslationUnit& unit,
+    const Preprocessor& preprocessor,
+    MetaArena& arena,
+    MVector<MString>& outGpuDependencies
+){
+    outGpuDependencies.clear();
+
+    MStringMap<u8> gpuDepSet(arena);
+    MVector<MString> queue(arena);
+    const auto seedDep = [&](const MStringView path){
+        if(path.empty() || path == PreprocessorSemantics::s_RootFileKey)
+            return;
+        if(gpuDepSet.find(path) != gpuDepSet.end())
+            return;
+        gpuDepSet.emplace(MString(path.data(), path.size(), arena), 1u);
+        queue.emplace_back(path.data(), path.size(), arena);
+    };
+
+    for(const EnumDecl* ed : unit.enums){
+        if(ed && ed->isGpuReachable)
+            seedDep(ed->importedSourceFile);
+    }
+    for(const TypeAliasDecl* ta : unit.typeAliases){
+        if(ta && ta->isGpuReachable)
+            seedDep(ta->importedSourceFile);
+    }
+    for(const Stmt* st : unit.globalConstants){
+        if(st && st->isGpuReachable)
+            seedDep(st->importedSourceFile);
+    }
+    for(const ShaderGlobalDecl* sg : unit.shaderGlobals){
+        if(sg && sg->isGpuReachable)
+            seedDep(sg->importedSourceFile);
+    }
+    for(const MethodDecl* fn : unit.freeFunctions){
+        if(fn && fn->isGpuReachable)
+            seedDep(fn->importedSourceFile);
+    }
+    for(const MethodDecl* m : unit.outOfLineMethods){
+        if(m && m->isGpuReachable)
+            seedDep(m->importedSourceFile);
+    }
+    for(const InterfaceDecl* id : unit.interfaces){
+        if(!id)
+            continue;
+        if(id->isGpuReachable)
+            seedDep(id->importedSourceFile);
+        for(const MethodDecl* m : id->methods){
+            if(m && m->isGpuReachable)
+                seedDep(m->importedSourceFile);
+        }
+    }
+    for(const ClassDecl* cls : unit.classes){
+        if(!cls)
+            continue;
+        if(cls->isGpuReachable)
+            seedDep(cls->importedSourceFile);
+        for(const MethodDecl* m : cls->methods){
+            if(m && m->isGpuReachable)
+                seedDep(m->importedSourceFile);
+        }
+    }
+    for(const ClassTemplateInstantiation* inst : unit.templateInstantiations){
+        if(inst && inst->templateDecl && inst->templateDecl->isGpuReachable)
+            seedDep(inst->templateDecl->importedSourceFile);
+    }
+    for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
+        if(!inst)
+            continue;
+        seedDep(inst->importedSourceFile);
+        if(inst->templateKernel)
+            seedDep(inst->templateKernel->importedSourceFile);
+        if(inst->templatePipeline)
+            seedDep(inst->templatePipeline->importedSourceFile);
+        if(inst->concreteKernel)
+            seedDep(inst->concreteKernel->importedSourceFile);
+        if(inst->concretePipeline){
+            seedDep(inst->concretePipeline->importedSourceFile);
+            for(const MethodDecl* m : inst->concretePipeline->methods){
+                if(m && m->isGpuReachable)
+                    seedDep(m->importedSourceFile);
+            }
+        }
+    }
+    for(const ResolvedInterfaceDispatchTable& tbl : unit.interfaceDispatchTables){
+        if(!tbl.iface || !tbl.iface->isGpuReachable)
+            continue;
+        seedDep(tbl.iface->importedSourceFile);
+        for(const ResolvedInterfaceDispatchEntry& entry : tbl.entries){
+            if(entry.implClass)
+                seedDep(entry.implClass->importedSourceFile);
+        }
+    }
+
+    for(const MString& key : unit.injectedModuleResolvedKeys)
+        seedDep(MStringView(key.data(), key.size()));
+    for(const MString& slangFile : unit.resolvedSlangFiles)
+        seedDep(MStringView(slangFile.data(), slangFile.size()));
+    for(const MString& macroFile : preprocessor.macroDefiningFiles())
+        seedDep(MStringView(macroFile.data(), macroFile.size()));
+
+    for(usize qIdx = 0u; qIdx < queue.size(); ++qIdx){
+        const MStringView cur(queue[qIdx].data(), queue[qIdx].size());
+        const Span<const MString> parents = preprocessor.includeParents(cur);
+        b8 connected = false;
+        for(const MString& p : parents){
+            const MStringView pv(p.data(), p.size());
+            if(pv.empty() || gpuDepSet.find(pv) != gpuDepSet.end()){
+                connected = true;
+                break;
+            }
+        }
+        if(connected)
+            continue;
+        for(const MString& p : parents){
+            const MStringView pv(p.data(), p.size());
+            if(!pv.empty())
+                seedDep(pv);
+        }
+    }
+
+    outGpuDependencies.reserve(queue.size());
+    for(MString& dep : queue)
+        outGpuDependencies.push_back(Move(dep));
+    Sort(outGpuDependencies.begin(), outGpuDependencies.end(), [](const MString& lhs, const MString& rhs)noexcept{
+        return MStringView(lhs.data(), lhs.size()) < MStringView(rhs.data(), rhs.size());
+    });
 }
 
 
@@ -1076,8 +1254,15 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     }
 
     if(outResult.unit.hasGpuCode){
-        if(!SlangBackend::Emit(outResult.unit, outResult.symbols, namespacePath, arena, outResult.generatedSlang, outResult.errors, &outResult.slangMetadata))
-            return false;
+        if(options.emitSlang){
+            if(!SlangBackend::Emit(outResult.unit, outResult.symbols, namespacePath, arena, outResult.generatedSlang, outResult.errors, &outResult.slangMetadata))
+                return false;
+            __hidden_adhd_compiler::CollectGpuDependencies(outResult.unit, preprocessor, arena, outResult.slangMetadata.gpuDependencies);
+        }
+        else{
+            if(!SlangBackend::CheckPortability(outResult.unit, outResult.symbols, arena, outResult.errors))
+                return false;
+        }
     }
 
     return outResult.errors.empty();

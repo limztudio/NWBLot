@@ -242,13 +242,10 @@ function(_nwb_collect_adhd_compiler_contract_args out_var)
 endfunction()
 
 function(nwb_target_adhd_sources target_name)
-    cmake_parse_arguments(PARSE_ARGV 1 ADHD "SHADERS;SMOKE_SHADERS" "NAMESPACE;EXPORT_HEADERS_TO" "SOURCES")
+    cmake_parse_arguments(PARSE_ARGV 1 ADHD "SMOKE_SHADERS;NO_SHADERS;EMIT_SLANG" "NAMESPACE" "SOURCES")
 
     if(DEFINED ADHD_UNPARSED_ARGUMENTS AND NOT "${ADHD_UNPARSED_ARGUMENTS}" STREQUAL "")
         message(FATAL_ERROR "nwb_target_adhd_sources: unparsed arguments '${ADHD_UNPARSED_ARGUMENTS}'; pass files under SOURCES")
-    endif()
-    if(ADHD_SHADERS AND ADHD_SMOKE_SHADERS)
-        message(FATAL_ERROR "nwb_target_adhd_sources: specify at most one of SHADERS or SMOKE_SHADERS")
     endif()
 
     _nwb_expand_unique_file_patterns(adhd_sources ${ADHD_SOURCES})
@@ -258,23 +255,22 @@ function(nwb_target_adhd_sources target_name)
     target_include_directories(${target_name} PUBLIC "${out_root}")
 
     set(_export_bundle "")
-    if(DEFINED ADHD_EXPORT_HEADERS_TO AND NOT "${ADHD_EXPORT_HEADERS_TO}" STREQUAL "")
-        set(_export_bundle "${ADHD_EXPORT_HEADERS_TO}")
-    elseif(DEFINED NWB_ADHD_HEADER_EXPORT_BUNDLE AND NOT "${NWB_ADHD_HEADER_EXPORT_BUNDLE}" STREQUAL "")
+    if(DEFINED NWB_ADHD_HEADER_EXPORT_BUNDLE AND NOT "${NWB_ADHD_HEADER_EXPORT_BUNDLE}" STREQUAL "")
         set(_export_bundle "${NWB_ADHD_HEADER_EXPORT_BUNDLE}")
     endif()
     if(_export_bundle AND TARGET "${_export_bundle}")
         target_include_directories(${_export_bundle} INTERFACE "${out_root}")
     endif()
 
-    if(ADHD_SHADERS OR ADHD_SMOKE_SHADERS)
+    if(ADHD_SMOKE_SHADERS)
         foreach(_adhd_src IN LISTS adhd_sources)
             get_filename_component(_adhd_src_abs "${_adhd_src}" ABSOLUTE)
-            if(ADHD_SMOKE_SHADERS)
-                set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SMOKE_SHADER_CANDIDATE_FILES "${_adhd_src_abs}")
-            else()
-                set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_CANDIDATE_FILES "${_adhd_src_abs}")
-            endif()
+            set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SMOKE_SHADER_CANDIDATE_FILES "${_adhd_src_abs}")
+        endforeach()
+    elseif(NOT ADHD_NO_SHADERS AND NOT NWB_ADHD_EXCLUDE_FROM_SHADER_DISCOVERY)
+        foreach(_adhd_src IN LISTS adhd_sources)
+            get_filename_component(_adhd_src_abs "${_adhd_src}" ABSOLUTE)
+            set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_CANDIDATE_FILES "${_adhd_src_abs}")
         endforeach()
     endif()
 
@@ -318,8 +314,17 @@ function(nwb_target_adhd_sources target_name)
             target_include_directories(${target_name} PUBLIC "${out_dir}")
             set(gen_h "${out_dir}/${adhd_stem}.adhd.h")
             set(gen_cpp "${out_dir}/${adhd_stem}.adhd.cpp")
+            set(gen_slangi "${out_dir}/${adhd_stem}.adhd.slangi")
+            cmake_path(NORMAL_PATH gen_h)
+            cmake_path(NORMAL_PATH gen_cpp)
+            set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_ACTIVE_GEN_FILES "${gen_h}" "${gen_cpp}")
             target_sources(${target_name} PUBLIC "$<BUILD_INTERFACE:${gen_h}>" PRIVATE "${gen_cpp}")
             list(APPEND gen_headers "${gen_h}")
+            if(ADHD_EMIT_SLANG)
+                cmake_path(NORMAL_PATH gen_slangi)
+                set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_ACTIVE_GEN_FILES "${gen_slangi}")
+                list(APPEND gen_headers "${gen_slangi}")
+            endif()
 
             string(MD5 _dir_id "${out_dir}")
             if(NOT DEFINED _nwb_adhd_dir_path_${_dir_id})
@@ -328,12 +333,14 @@ function(nwb_target_adhd_sources target_name)
                 set(_nwb_adhd_dir_labels_${_dir_id} "")
                 set(_nwb_adhd_dir_headers_${_dir_id} "")
                 set(_nwb_adhd_dir_sources_${_dir_id} "")
+                set(_nwb_adhd_dir_slangis_${_dir_id} "")
                 list(APPEND _nwb_adhd_dir_ids "${_dir_id}")
             endif()
             list(APPEND _nwb_adhd_dir_files_${_dir_id} "${adhd_abs}")
             list(APPEND _nwb_adhd_dir_labels_${_dir_id} "${adhd_file}")
             list(APPEND _nwb_adhd_dir_headers_${_dir_id} "${gen_h}")
             list(APPEND _nwb_adhd_dir_sources_${_dir_id} "${gen_cpp}")
+            list(APPEND _nwb_adhd_dir_slangis_${_dir_id} "${gen_slangi}")
         endforeach()
 
         set(_nwb_adhd_batch_limit 48)
@@ -362,6 +369,7 @@ function(nwb_target_adhd_sources target_name)
                     list(GET _nwb_adhd_dir_labels_${_dir_id} ${_idx} _f_label)
                     list(GET _nwb_adhd_dir_headers_${_dir_id} ${_idx} _f_h)
                     list(GET _nwb_adhd_dir_sources_${_dir_id} ${_idx} _f_cpp)
+                    list(GET _nwb_adhd_dir_slangis_${_dir_id} ${_idx} _f_slangi)
                     if(_idx EQUAL _offset)
                         set(_first_label "${_f_label}")
                         set(_first_header "${_f_h}")
@@ -369,8 +377,16 @@ function(nwb_target_adhd_sources target_name)
                     list(APPEND _batch_inputs "${_f_abs}")
                     list(APPEND _batch_input_args --input "${_f_abs}")
                     list(APPEND _batch_outputs "${_f_h}" "${_f_cpp}")
+                    if(ADHD_EMIT_SLANG)
+                        list(APPEND _batch_outputs "${_f_slangi}")
+                    endif()
                     math(EXPR _idx "${_idx} + 1")
                 endwhile()
+
+                set(_batch_slang_flags "--no-emit-slang")
+                if(ADHD_EMIT_SLANG)
+                    set(_batch_slang_flags "")
+                endif()
 
                 if(_count EQUAL 1)
                     set(_batch_depfile "${_first_header}.d")
@@ -380,10 +396,12 @@ function(nwb_target_adhd_sources target_name)
                     set(_batch_depfile "${_dir_out}/${gen_target}_batch_${_nwb_adhd_batch_serial}.adhd.d")
                     set(_batch_comment "Compiling ${_count} adhd sources for ${target_name}")
                 endif()
+                cmake_path(NORMAL_PATH _batch_depfile)
+                set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_ACTIVE_GEN_FILES "${_batch_depfile}")
 
                 add_custom_command(
                     OUTPUT ${_batch_outputs}
-                    COMMAND $<TARGET_FILE:nwb_adhd_compiler> ${_batch_input_args} -o "${_dir_out}" --depfile "${_batch_depfile}" --no-emit-slang -I "${CMAKE_CURRENT_LIST_DIR}" -I "${PROJECT_SOURCE_DIR}" ${extra_args} "$<TARGET_PROPERTY:${target_name},NWB_ADHD_DEFINITION_ARGUMENTS>"
+                    COMMAND $<TARGET_FILE:nwb_adhd_compiler> ${_batch_input_args} -o "${_dir_out}" --depfile "${_batch_depfile}" ${_batch_slang_flags} -I "${CMAKE_CURRENT_LIST_DIR}" -I "${PROJECT_SOURCE_DIR}" ${extra_args} "$<TARGET_PROPERTY:${target_name},NWB_ADHD_DEFINITION_ARGUMENTS>"
                     COMMAND_EXPAND_LISTS
                     DEPFILE "${_batch_depfile}"
                     DEPENDS nwb_adhd_compiler ${_core_prelude_adhd_files} ${_batch_inputs} "${namespace_map_file}"
@@ -429,8 +447,37 @@ function(_nwb_write_sorted_unique_property_file property_name output_file)
     _nwb_write_file_if_changed("${_content}" "${output_file}")
 endfunction()
 
+function(_nwb_prune_stale_adhd_gen_files)
+    set(_gen_root "${CMAKE_BINARY_DIR}/adhd_gen")
+    if(NOT EXISTS "${_gen_root}")
+        return()
+    endif()
+    get_property(_active_files GLOBAL PROPERTY _NWB_ADHD_ACTIVE_GEN_FILES)
+    foreach(_active_path IN LISTS _active_files)
+        cmake_path(NORMAL_PATH _active_path)
+        string(MD5 _path_hash "${_active_path}")
+        set(_nwb_active_gen_${_path_hash} 1)
+    endforeach()
+    file(GLOB_RECURSE _existing_gen_files LIST_DIRECTORIES FALSE
+        "${_gen_root}/*.adhd.h"
+        "${_gen_root}/*.adhd.cpp"
+        "${_gen_root}/*.adhd.slangi"
+        "${_gen_root}/*.adhd.d"
+        "${_gen_root}/*.adhd.h.d"
+    )
+    foreach(_existing_path IN LISTS _existing_gen_files)
+        cmake_path(NORMAL_PATH _existing_path)
+        string(MD5 _path_hash "${_existing_path}")
+        if(NOT DEFINED _nwb_active_gen_${_path_hash})
+            file(REMOVE "${_existing_path}")
+        endif()
+    endforeach()
+endfunction()
+
 function(nwb_finalize_adhd_namespaces)
     _nwb_write_sorted_unique_property_file(_NWB_ADHD_NAMESPACE_ENTRIES "${CMAKE_BINARY_DIR}/adhd_namespaces.txt")
+    _nwb_prune_stale_adhd_gen_files()
+    set_property(GLOBAL PROPERTY _NWB_ADHD_NAMESPACES_FINALIZED TRUE)
 endfunction()
 
 function(_nwb_emit_adhd_shader_list_target property_name candidates_list shaders_list target_name comment_label)
@@ -447,13 +494,14 @@ function(_nwb_emit_adhd_shader_list_target property_name candidates_list shaders
         endif()
     endif()
     _nwb_collect_adhd_compiler_contract_args(_shader_contract_args)
+    set(_namespace_map_file "${CMAKE_BINARY_DIR}/adhd_namespaces.txt")
     if(_candidate_files)
         list(REMOVE_DUPLICATES _candidate_files)
         add_custom_command(
             OUTPUT "${shaders_list}"
-            COMMAND $<TARGET_FILE:nwb_adhd_compiler> --input-list "${candidates_list}" --emit-shader-list "${shaders_list}" --depfile "${shaders_list}.d" ${_include_args} ${_shader_contract_args}
+            COMMAND $<TARGET_FILE:nwb_adhd_compiler> --input-list "${candidates_list}" --emit-shader-list "${shaders_list}" --depfile "${shaders_list}.d" --namespace-map "${_namespace_map_file}" ${_include_args} ${_shader_contract_args}
             DEPFILE "${shaders_list}.d"
-            DEPENDS nwb_adhd_compiler "${candidates_list}" ${_candidate_files}
+            DEPENDS nwb_adhd_compiler "${candidates_list}" "${_namespace_map_file}" ${_candidate_files}
             COMMENT "${comment_label}"
             VERBATIM
         )
@@ -476,6 +524,10 @@ function(nwb_register_shader_hot_reload_include_dir dir_path)
 endfunction()
 
 function(nwb_finalize_adhd_shaders)
+    get_property(_namespaces_finalized GLOBAL PROPERTY _NWB_ADHD_NAMESPACES_FINALIZED)
+    if(NOT _namespaces_finalized OR NOT EXISTS "${CMAKE_BINARY_DIR}/adhd_namespaces.txt")
+        message(FATAL_ERROR "nwb_finalize_adhd_shaders requires nwb_finalize_adhd_namespaces() to be called first")
+    endif()
     set(_shaders_list "${CMAKE_BINARY_DIR}/adhd_shaders.list")
     set(_shader_includes_list "${CMAKE_BINARY_DIR}/adhd_shader_includes.list")
     set(_smoke_shaders_list "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list")

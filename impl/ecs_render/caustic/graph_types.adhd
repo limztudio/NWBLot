@@ -49,10 +49,10 @@ const Name s_CausticsNameRenderSoftwareCausticsResolveTimingClose = "render.soft
 
 
 class CausticsStagePrefixResult{
-    public CausticGraphTaskId causticIrradianceClearTask = CausticGraphTaskId();
-    public CausticGraphTaskId causticAccumulatorBootstrapClearTask = CausticGraphTaskId();
-    public CausticGraphTaskId causticAccumulatorDecayTask = CausticGraphTaskId();
-    public CausticGraphTaskId photonDependencyTask = CausticGraphTaskId();
+    public GpuTaskId causticIrradianceClearTask = GpuTaskId();
+    public GpuTaskId causticAccumulatorBootstrapClearTask = GpuTaskId();
+    public GpuTaskId causticAccumulatorDecayTask = GpuTaskId();
+    public GpuTaskId photonDependencyTask = GpuTaskId();
     public b8 graphOwnsAccumulatorBootstrapClear = false;
 }
 
@@ -63,8 +63,8 @@ class CausticsStageTargetNaming{
     public Name resolveHalf;
     public Name resolveGeometry;
     public Name sceneGeometryDomain;
-    public CausticLabelView sceneGeometryDomainLabel;
-    public CausticLabelView importWarnText;
+    public StringView sceneGeometryDomainLabel;
+    public StringView importWarnText;
 
     public CausticsStageTargetNaming(){
         this.accumulator = Name();
@@ -72,11 +72,11 @@ class CausticsStageTargetNaming{
         this.resolveHalf = Name();
         this.resolveGeometry = Name();
         this.sceneGeometryDomain = Name();
-        this.sceneGeometryDomainLabel = CausticLabelView();
-        this.importWarnText = CausticLabelView();
+        this.sceneGeometryDomainLabel = StringView();
+        this.importWarnText = StringView();
     }
 
-    public CausticsStageTargetNaming(in Name accumulator, in Name history, in Name resolveHalf, in Name resolveGeometry, in Name sceneGeometryDomain, in CausticLabelView sceneGeometryDomainLabel, in CausticLabelView importWarnText){
+    public CausticsStageTargetNaming(in Name accumulator, in Name history, in Name resolveHalf, in Name resolveGeometry, in Name sceneGeometryDomain, in StringView sceneGeometryDomainLabel, in StringView importWarnText){
         this.accumulator = accumulator;
         this.history = history;
         this.resolveHalf = resolveHalf;
@@ -89,21 +89,21 @@ class CausticsStageTargetNaming{
 
 
 class CausticsStageTargets{
-    public CausticGraphResourceId causticAccumulator;
-    public CausticGraphResourceId causticHistory;
-    public CausticGraphResourceId causticResolveHalf;
-    public CausticGraphResourceId causticResolveGeometry;
-    public CausticGraphResourceId sceneGeometryDomain;
+    public GpuGraphResourceId causticAccumulator;
+    public GpuGraphResourceId causticHistory;
+    public GpuGraphResourceId causticResolveHalf;
+    public GpuGraphResourceId causticResolveGeometry;
+    public GpuGraphResourceId sceneGeometryDomain;
 
     public CausticsStageTargets(){
-        this.causticAccumulator = CausticGraphResourceId();
-        this.causticHistory = CausticGraphResourceId();
-        this.causticResolveHalf = CausticGraphResourceId();
-        this.causticResolveGeometry = CausticGraphResourceId();
-        this.sceneGeometryDomain = CausticGraphResourceId();
+        this.causticAccumulator = GpuGraphResourceId();
+        this.causticHistory = GpuGraphResourceId();
+        this.causticResolveHalf = GpuGraphResourceId();
+        this.causticResolveGeometry = GpuGraphResourceId();
+        this.sceneGeometryDomain = GpuGraphResourceId();
     }
 
-    public CausticsStageTargets(in CausticGraphResourceId causticAccumulator, in CausticGraphResourceId causticHistory, in CausticGraphResourceId causticResolveHalf, in CausticGraphResourceId causticResolveGeometry, in CausticGraphResourceId sceneGeometryDomain){
+    public CausticsStageTargets(in GpuGraphResourceId causticAccumulator, in GpuGraphResourceId causticHistory, in GpuGraphResourceId causticResolveHalf, in GpuGraphResourceId causticResolveGeometry, in GpuGraphResourceId sceneGeometryDomain){
         this.causticAccumulator = causticAccumulator;
         this.causticHistory = causticHistory;
         this.causticResolveHalf = causticResolveHalf;

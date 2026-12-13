@@ -89,14 +89,6 @@ namespace DiagnosticKind{
     };
 };
 
-namespace ShaderGlobalKind{
-    enum Enum : u8{
-        GroupShared,
-        Binding,
-        PushConstant,
-    };
-};
-
 namespace LoopHintKind{
     enum Enum : u8{
         None = 0u,

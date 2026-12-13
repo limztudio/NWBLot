@@ -40,7 +40,6 @@ extern class ToolCli{
     ToolCliOption addText(in StringView names, mut String value, in StringView description);
     ToolCliOption addTexts(in StringView names, mut Vector<String> value, in StringView description);
     ToolCliOption addFlag(in StringView names, mut b8 value, in StringView description);
-    ToolCliOption addF32(in StringView names, mut f32 value, in StringView description);
     ToolCliOption addF64(in StringView names, mut f64 value, in StringView description);
     ToolCliOption addU32(in StringView names, mut u32 value, in StringView description);
     ToolCliParseResult parse(in ConsoleArguments arguments);

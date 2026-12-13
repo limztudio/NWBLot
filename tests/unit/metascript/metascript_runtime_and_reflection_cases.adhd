@@ -27,7 +27,6 @@ const StringView s_MetaRuntimeItemsField = s_MetascriptValueItemsField;
 const usize s_MetaRuntimeInitialCount = s_MetascriptValueInitialCount;
 const Array<usize, 3u> s_ReallocationSourceIndices(0u, 3u, 7u);
 const StringView s_MetaRuntimeAssetVariable = "asset";
-const StringView s_MetaRuntimeNameField = "name";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

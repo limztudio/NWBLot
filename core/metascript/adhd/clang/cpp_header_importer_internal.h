@@ -136,7 +136,7 @@ public:
         "delete",
     }};
 
-    inline static constexpr Array<CppCanonicalContainerMapEntry, 50> s_CanonicalContainers = {{
+    inline static constexpr Array<CppCanonicalContainerMapEntry, 56> s_CanonicalContainers = {{
         { "std", "vector",                    "Vector" },
         { "std", "array",                     "Array" },
         { "std", "span",                      "Span" },
@@ -169,6 +169,12 @@ public:
         { "",    "GpuCpuTexture3D",           "GpuCpuTexture3D" },
         { "",    "GpuCpuTexture2DArray",      "GpuCpuTexture2DArray" },
         { "",    "GpuCpuTextureCube",         "GpuCpuTextureCube" },
+        { "",    "GpuCpuTexture1D",           "GpuCpuTexture1D" },
+        { "",    "GpuCpuTexture2DMS",         "GpuCpuTexture2DMS" },
+        { "",    "GpuCpuTextureCubeArray",    "GpuCpuTextureCubeArray" },
+        { "",    "GpuCpuPtr",                 "GpuCpuPtr" },
+        { "",    "GpuCpuBindlessTable",       "GpuCpuBindlessTable" },
+        { "",    "GpuCpuBindlessScope",       "GpuCpuBindlessScope" },
         { "",    "GpuBuffer",                 "GpuBuffer" },
         { "",    "GpuConstant",               "GpuConstant" },
         { "",    "GpuTexture2D",              "GpuTexture2D" },

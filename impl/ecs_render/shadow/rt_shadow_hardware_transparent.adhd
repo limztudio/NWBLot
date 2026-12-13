@@ -195,7 +195,7 @@ b8 RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut GpuKernelComm
             {
                 GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentGather, device, commandList);
 
-                GpuDispatchGroups(
+                if(!GpuDispatchGroups(
                     ctx,
                     HardwareTransparentGatherPipeline,
                     groupsX,
@@ -208,14 +208,13 @@ b8 RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut GpuKernelComm
                     state.m_overflowArgs,
                     params,
                     this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle
-                );
-                if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+                ))
                     return false;
             }
             {
                 GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentEvaluate, device, commandList);
 
-                GpuDispatchGroups(
+                if(!GpuDispatchGroups(
                     ctx,
                     HardwareTransparentEvaluatePipeline,
                     groupsX,
@@ -226,14 +225,13 @@ b8 RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut GpuKernelComm
                     state.m_crossings,
                     targets.bindless.transparentSoftHalfStorage,
                     params
-                );
-                if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+                ))
                     return false;
             }
             {
                 GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentContinuation, device, commandList);
 
-                GpuDispatchIndirect(
+                if(!GpuDispatchIndirect(
                     ctx,
                     HardwareTransparentOverflowPipeline,
                     state.m_overflowArgsBuffer,
@@ -245,8 +243,7 @@ b8 RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut GpuKernelComm
                     targets.bindless.transparentSoftHalfStorage,
                     params,
                     this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle
-                );
-                if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+                ))
                     return false;
             }
         }

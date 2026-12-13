@@ -70,8 +70,12 @@ b8 PopulateCsgClipDefineCombo(
 void CollectMaterialStageClipShaderKeys(in Span<MaterialCookEntry> materials, in ShaderType stage, mut HashSet<ShaderStageKey> keys){
     const Name stageName = ArchiveStageNameFromShaderType(stage);
     for(in MaterialCookEntry material : materials){
-        if(material.stageShaders.contains(stage))
-            InsertCsgClipShaderStageKey(material.stageShaders.at(stage).name(), stageName, keys);
+        if(material.stageShaders.contains(stage)){
+            const Name shaderName = material.stageShaders.at(stage).name();
+            InsertCsgClipShaderStageKey(shaderName, stageName, keys);
+            if(stage == ShaderType::MeshStage)
+                InsertCsgClipShaderStageKey(shaderName, s_MeshComputeArchiveStageName, keys);
+        }
     }
 }
 

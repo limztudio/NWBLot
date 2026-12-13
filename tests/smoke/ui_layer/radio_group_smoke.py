@@ -6,7 +6,7 @@ import sys
 import time
 
 from radio_group_native import RadioGroupNativeInput
-from radio_group_probe import observe_radio_group, snapshot_from_logs
+from radio_group_probe import LIT_LOGICAL_EXTENT, observe_radio_group, snapshot_from_logs
 from window_smoke import parse_args
 from window_capture_smoke import run_smoke_main
 from checkpoint_report import CHECKPOINT_SETTLE_SECONDS

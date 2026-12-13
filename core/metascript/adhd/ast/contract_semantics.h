@@ -281,6 +281,25 @@ public:
                 emit(entry.headerText);
         }
     }
+
+    [[nodiscard]] static constexpr MStringView FindGpuRuntimeDescriptorQualifiedName(const MStringView baseName)noexcept{
+        struct Entry{ MStringView base; MStringView qual; };
+        constexpr Array<Entry, 8u> s_Descriptors = {{
+            { "RenderState", "::NWB::Core::RenderState" },
+            { "FramebufferInfo", "::NWB::Core::FramebufferInfo" },
+            { "GraphicsPipelineDesc", "::NWB::Core::GraphicsPipelineDesc" },
+            { "MeshletPipelineDesc", "::NWB::Core::MeshletPipelineDesc" },
+            { "ShaderSpecialization", "::NWB::Core::ShaderSpecialization" },
+            { "VertexAttributeDesc", "::NWB::Core::VertexAttributeDesc" },
+            { "GpuRayTracingPipelineStateConfig", "::GpuRayTracingPipelineStateConfig" },
+            { "GpuResourceBindings", "::GpuResourceBindings" },
+        }};
+        for(const Entry& e : s_Descriptors){
+            if(e.base == baseName)
+                return e.qual;
+        }
+        return {};
+    }
 };
 
 

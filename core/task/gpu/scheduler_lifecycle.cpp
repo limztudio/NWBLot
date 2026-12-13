@@ -126,6 +126,22 @@ b8 GpuTaskScheduler::wait(const QueueSubmissionToken& token)const{
     return operation.m_admitted && device().waitForSubmissionToken(token);
 }
 
+b8 GpuTaskScheduler::wait(const GpuGraphSubmissionTransaction& transaction)const{
+    DeviceOperation operation(*this);
+    if(!operation.m_admitted)
+        return false;
+
+    Alloc::ScratchArena scratchArena(Name("core/task/gpu/graph_wait"));
+    Vector<QueueSubmissionToken, Alloc::ScratchArena> queueTokens(scratchArena);
+    if(!transaction.copyLatestAcceptedQueueTokens(queueTokens))
+        return false;
+    for(const QueueSubmissionToken& token : queueTokens){
+        if(token.valid() && !device().waitForSubmissionToken(token))
+            return false;
+    }
+    return true;
+}
+
 Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> GpuTaskScheduler::createCompletionTask(const QueueSubmissionToken& token, CpuTaskScope* const scope)const{
     DeviceOperation operation(*this);
     if(!operation.m_admitted)

@@ -2,12 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::MatrixDeterminant")]
-extern VectorSingle MatrixDeterminant(in MatrixSingle a0);
-
-[cpp_name("::MatrixDoubleDeterminant")]
-extern VectorDouble MatrixDoubleDeterminant(in MatrixDouble a0);
-
 [cpp_name("::MatrixDoubleIsInfinite")]
 extern b8 MatrixDoubleIsInfinite(in MatrixDouble a0);
 

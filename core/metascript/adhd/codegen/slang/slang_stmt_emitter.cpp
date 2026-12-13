@@ -109,7 +109,11 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         if(stmt.isConst)
             out.append("const ");
         if(effectiveType){
-            if(stmt.isConst && (varHk == GpuHandleKind::Buffer || varHk == GpuHandleKind::Span || varHk == GpuHandleKind::Ptr)){
+            if((effectiveType->isAuto || (stmt.isConst && effOrUnwrapped.isFuncType))
+                && stmt.expr && (stmt.expr->kind == ExprKind::Lambda || (stmt.expr->kind == ExprKind::Identifier && stmt.expr->resolvedCallee))){
+                m_exprEmitter.emitCallableTypeName(out, *stmt.expr);
+            }
+            else if(stmt.isConst && (varHk == GpuHandleKind::Buffer || varHk == GpuHandleKind::Span || varHk == GpuHandleKind::Ptr)){
                 const TypeRef* elemType = !effOrUnwrapped.templateArgs.empty() ? effOrUnwrapped.templateArgs[0].type : nullptr;
                 m_typeEmitter.emitGpuHandleType(out, varHk, ParamPassingMode::In, elemType);
             }
@@ -202,6 +206,16 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
     }
     case StmtKind::Return:{
         EmitCodegenIndent(out, indent);
+        if(m_subscriptRewriteReturnAsSet){
+            if(stmt.expr){
+                out.push_back('(');
+                m_exprEmitter.emitExpr(out, *stmt.expr);
+                out.append(") = __adhd_new_value;\r\n");
+                EmitCodegenIndent(out, indent);
+            }
+            out.append("return;\r\n");
+            break;
+        }
         out.append("return");
         if(stmt.expr){
             out.push_back(' ');
@@ -236,28 +250,78 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
     case StmtKind::ForRange:{
         const TypeRef* containerType = stmt.expr ? symbols.unwrapTypeAlias(stmt.expr->cachedTypeRef) : nullptr;
         const MStringView containerBase = containerType ? symbols.resolveBaseTypeName(containerType->name) : MStringView{};
-        const b8 isGpuSpanRange = (containerBase == "GpuSpan");
+        const b8 isGpuSpanRange = (BuiltinTypeSemantics::ClassifyGpuHandleType(containerBase) == GpuHandleKind::Span);
         const TypeRef* elemType = (containerType && !containerType->templateArgs.empty() && containerType->templateArgs[0].type)
             ? containerType->templateArgs[0].type
             : stmt.varType;
+        const b8 isMutRange = (stmt.rangeMode == ParamPassingMode::Mut);
         const u32 idxId = m_forRangeCounter++;
         MString idxName(m_arena);
         idxName.append("__adhd_idx_");
         AppendUnsignedDecimal(idxName, idxId);
 
-        const b8 cacheRangeExpr = (containerType != nullptr) && stmt.expr && stmt.expr->kind != ExprKind::Identifier;
+        const b8 cacheRangeExpr = (containerType != nullptr)
+            && stmt.expr
+            && stmt.expr->kind != ExprKind::Identifier
+            && (!isMutRange || isGpuSpanRange);
         MString cachedRangeName(m_arena);
         if(cacheRangeExpr){
             cachedRangeName.append("__adhd_rng_");
             AppendUnsignedDecimal(cachedRangeName, idxId);
             EmitCodegenIndent(out, indent);
-            out.append("const ");
-            m_typeEmitter.emitType(out, *containerType);
+            out.append(isMutRange ? "" : "const ");
+            if(isGpuSpanRange)
+                m_typeEmitter.emitGpuHandleType(out, GpuHandleKind::Span, stmt.rangeMode, elemType);
+            else
+                m_typeEmitter.emitType(out, *containerType);
             out.push_back(' ');
             out.append(cachedRangeName.data(), cachedRangeName.size());
             out.append(" = ");
             m_exprEmitter.emitExpr(out, *stmt.expr);
             out.append(";\r\n");
+        }
+
+        MString mutArrayBaseExpr(m_arena);
+        if(isMutRange && !isGpuSpanRange && stmt.expr){
+            u32 subCounter = 0u;
+            const auto buildMutArrayBase = [&](const auto& self, const Expr& e) -> void{
+                if(e.kind == ExprKind::MemberAccess && e.lhs){
+                    self(self, *e.lhs);
+                    mutArrayBaseExpr.push_back('.');
+                    mutArrayBaseExpr.append(e.text.data(), e.text.size());
+                    return;
+                }
+                if(e.kind == ExprKind::Index && e.lhs && e.rhs){
+                    self(self, *e.lhs);
+                    mutArrayBaseExpr.push_back('[');
+                    if(e.rhs->kind == ExprKind::IntegerLiteral || (e.rhs->kind == ExprKind::Identifier && e.rhs->isBuiltinConstant)){
+                        m_exprEmitter.emitExpr(mutArrayBaseExpr, *e.rhs);
+                    }
+                    else{
+                        MString subName(m_arena);
+                        subName.append("__adhd_rng_sub_");
+                        AppendUnsignedDecimal(subName, idxId);
+                        subName.push_back('_');
+                        AppendUnsignedDecimal(subName, subCounter++);
+                        EmitCodegenIndent(out, indent);
+                        out.append("const ");
+                        if(e.rhs->cachedTypeRef)
+                            m_typeEmitter.emitType(out, *e.rhs->cachedTypeRef);
+                        else
+                            out.append("uint");
+                        out.push_back(' ');
+                        out.append(subName.data(), subName.size());
+                        out.append(" = ");
+                        m_exprEmitter.emitExpr(out, *e.rhs);
+                        out.append(";\r\n");
+                        mutArrayBaseExpr.append(subName.data(), subName.size());
+                    }
+                    mutArrayBaseExpr.push_back(']');
+                    return;
+                }
+                m_exprEmitter.emitExpr(mutArrayBaseExpr, e);
+            };
+            buildMutArrayBase(buildMutArrayBase, *stmt.expr);
         }
 
         __hidden_adhd_slang_stmt_emitter::EmitLoopHint(out, stmt.loopHint, stmt.loopUnrollCount, indent);
@@ -289,31 +353,56 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         out.append(idxName.data(), idxName.size());
         out.append("){\r\n");
 
-        EmitCodegenIndent(out, indent + 1u);
-        if(stmt.rangeMode == ParamPassingMode::In)
-            out.append("const ");
-        if(elemType && !elemType->isAuto)
-            m_typeEmitter.emitType(out, *elemType);
-        out.push_back(' ');
-        out.append(stmt.name.data(), stmt.name.size());
-        out.append(" = ");
-        if(cacheRangeExpr){
-            out.append(cachedRangeName.data(), cachedRangeName.size());
+        if(isMutRange){
+            MString mappedExpr(m_arena);
+            mappedExpr.append("((");
+            if(cacheRangeExpr){
+                mappedExpr.append(cachedRangeName.data(), cachedRangeName.size());
+            }
+            else if(!mutArrayBaseExpr.empty()){
+                mappedExpr.append(mutArrayBaseExpr.data(), mutArrayBaseExpr.size());
+            }
+            else if(stmt.expr){
+                m_exprEmitter.emitExpr(mappedExpr, *stmt.expr);
+            }
+            mappedExpr.append(")[");
+            mappedExpr.append(idxName.data(), idxName.size());
+            mappedExpr.append("])");
+            m_forRangeRemap.insert_or_assign(&stmt, Move(mappedExpr));
+            m_exprEmitter.setForRangeRemap(&m_forRangeRemap);
         }
         else{
-            out.push_back('(');
-            if(stmt.expr)
-                m_exprEmitter.emitExpr(out, *stmt.expr);
-            out.push_back(')');
+            EmitCodegenIndent(out, indent + 1u);
+            if(stmt.rangeMode == ParamPassingMode::In)
+                out.append("const ");
+            if(elemType && !elemType->isAuto)
+                m_typeEmitter.emitType(out, *elemType);
+            out.push_back(' ');
+            out.append(stmt.name.data(), stmt.name.size());
+            out.append(" = ");
+            if(cacheRangeExpr){
+                out.append(cachedRangeName.data(), cachedRangeName.size());
+            }
+            else{
+                out.push_back('(');
+                if(stmt.expr)
+                    m_exprEmitter.emitExpr(out, *stmt.expr);
+                out.push_back(')');
+            }
+            out.push_back('[');
+            out.append(idxName.data(), idxName.size());
+            out.append("];\r\n");
         }
-        out.push_back('[');
-        out.append(idxName.data(), idxName.size());
-        out.append("];\r\n");
 
         const u32 prevOuterContinueFlag = m_activeSwitchOuterContinueFlagId;
         m_activeSwitchOuterContinueFlagId = 0u;
         emitStatementList(out, stmt.statements, indent + 1u);
         m_activeSwitchOuterContinueFlagId = prevOuterContinueFlag;
+        if(isMutRange){
+            m_forRangeRemap.erase(&stmt);
+            if(m_forRangeRemap.empty())
+                m_exprEmitter.setForRangeRemap(nullptr);
+        }
         EmitCodegenIndent(out, indent);
         out.append("}\r\n");
         break;

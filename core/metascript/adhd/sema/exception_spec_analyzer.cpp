@@ -743,6 +743,12 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
         }
         if(stmt.gpuCpuThresholdExpr)
             analyzeExpr(ownerClass, method, *stmt.gpuCpuThresholdExpr, scope, currentNode, graph);
+        if(stmt.gpuForIndirectBuf)
+            analyzeExpr(ownerClass, method, *stmt.gpuForIndirectBuf, scope, currentNode, graph);
+        if(stmt.gpuForIndirectOffset)
+            analyzeExpr(ownerClass, method, *stmt.gpuForIndirectOffset, scope, currentNode, graph);
+        if(stmt.gpuForRangeExpr)
+            analyzeExpr(ownerClass, method, *stmt.gpuForRangeExpr, scope, currentNode, graph);
         for(Expr* arg : stmt.arguments){
             if(arg)
                 analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);
@@ -1274,37 +1280,18 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                 graph.addDep(graph.findClassDefaultCtorNode(&base), clsDefaultNode);
         }
         const Span<const FieldDecl* const> fields = cls->orderedFields.empty() ? cls->fields : cls->orderedFields;
-        for(const FieldDecl* field : fields){
-            if(!field || field->isStatic || !field->type)
-                continue;
-            if(m_symbols.resolveRefMode(field->type) != ParamPassingMode::None)
-                continue;
-            const TypeRef* checkType = UnwrapArrayElementType(m_symbols, field->type);
-            if(!checkType)
-                continue;
-            const MStringView baseFieldType = m_symbols.resolveBaseTypeName(checkType->name);
-            if(const ClassDecl* fieldCls = m_symbols.findClass(baseFieldType)){
-                b8 fieldHasUserCtor = false;
-                for(const MethodDecl* method : fieldCls->methods){
-                    if(!method || !method->isConstructor)
-                        continue;
-                    fieldHasUserCtor = true;
-                    if(field->hasCtorInit){
-                        const usize argCount = field->ctorArgs.size();
-                        if(argCount >= method->minArgCount && argCount <= method->params.size())
-                            recordMethodDep(method, clsDefaultNode, graph);
-                    }
-                    else if(field->defaultExpr){
-                        recordMethodDep(method, clsDefaultNode, graph);
-                    }
-                    else if(method->minArgCount == 0u){
-                        recordMethodDep(method, clsDefaultNode, graph);
-                    }
-                }
-                if(!fieldHasUserCtor && !fieldCls->isExtern)
-                    graph.addDep(graph.findClassDefaultCtorNode(fieldCls), clsDefaultNode);
+        (void)VisitNonStaticDefaultCtorClassFields(
+            fields,
+            m_symbols,
+            [&](const MethodDecl& method){
+                recordMethodDep(&method, clsDefaultNode, graph);
+                return true;
+            },
+            [&](const ClassDecl& fieldCls){
+                graph.addDep(graph.findClassDefaultCtorNode(&fieldCls), clsDefaultNode);
+                return true;
             }
-        }
+        );
     }
 
     for(ClassDecl* cls : nonExternClasses){

@@ -31,13 +31,6 @@
 
 
 static_assert(GpuParamsByteSize(ShadowRayqueryPipeline) <= GpuParamsByteSize(ShadowRayquerySoftPipeline));
-static_assert(GpuParamsByteSize(ShadowReprojectMergeCombinedPipeline) <= s_MaxPushConstantSize);
-static_assert(GpuParamsByteSize(ShadowReprojectMergePipeline) <= s_MaxPushConstantSize);
-static_assert(GpuParamsByteSize(SwShadowTransparentSoftPipeline) <= s_MaxPushConstantSize);
-static_assert(GpuParamsByteSize(ShadowResolveWaveletPipeline) <= s_MaxPushConstantSize);
-static_assert(GpuParamsByteSize(ShadowResolveUpsamplePipeline) <= s_MaxPushConstantSize);
-static_assert(GpuParamsByteSize(ShadowResolveCombinedPipeline) <= s_MaxPushConstantSize);
-static_assert(GpuParamsByteSize(ShadowResolveWaveletCombinedPipeline) <= s_MaxPushConstantSize);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

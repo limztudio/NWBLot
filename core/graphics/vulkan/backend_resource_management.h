@@ -418,7 +418,6 @@ private:
     );
     void seedResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state);
     [[nodiscard]] TextureSubresourceState getResolvedTransientTextureSubresourceState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;
-    [[nodiscard]] b8 isTextureSubresourceDirtyWrite(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;
     void markTextureSubresourcesDirtyWrite(Texture& texture, const TextureSubresourceSet& resolvedSubresources, b8 dirtyWrite);
     struct RecentBufferCacheEntry{
         Buffer* key = nullptr;
@@ -472,7 +471,6 @@ private:
     [[nodiscard]] BufferRangeStates* findBufferRangesCachedMutable(Buffer& buffer)noexcept;
     [[nodiscard]] ResourceStates::Mask getBufferStateFromRanges(Buffer& buffer, const BufferRangeStates* ranges, const BufferRange& resolvedRange)const noexcept;
     [[nodiscard]] b8 hasExplicitBufferStateFromRanges(const BufferRangeStates* ranges, const BufferRange& resolvedRange, b8 requireKnown = false)const noexcept;
-    [[nodiscard]] b8 isBufferRangeDirtyWriteFromRanges(const BufferRangeStates* ranges, const BufferRange& resolvedRange)const noexcept;
     [[nodiscard]] static const BufferRangeState* FindFirstPotentiallyOverlappingRange(const BufferRangeStates& ranges, u64 byteOffset)noexcept;
     void beginTrackingTransientBuffer(Buffer& buffer, ResourceStates::Mask state, BufferRange range = s_EntireBuffer, b8 seedOnly = false, b8 dirtyWrite = false);
     void beginTrackingTransientBufferWithRanges(Buffer& buffer, ResourceStates::Mask state, const BufferRange& resolvedRange, b8 seedOnly, BufferRangeStates* existingRanges, b8 dirtyWrite = false);

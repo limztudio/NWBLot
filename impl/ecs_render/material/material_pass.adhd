@@ -642,7 +642,7 @@ b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPip
     resources.objectGeometryVertexShaderName = objectVsId;
     resources.objectGeometryDecodeShaderName = decodeId;
     if(!this.m_materialState.m_objectGeometryInputLayout.valid()){
-        const auto attributes = GpuBuildVertexAttributes<VertexAttributeDesc, Format>(MeshObjectVertexPipeline, s_ShaderMeshEmulationVertexBufferIndex);
+        const auto attributes = GpuBuildVertexAttributes(MeshObjectVertexPipeline, s_ShaderMeshEmulationVertexBufferIndex);
         auto objectGeometryInputLayoutResult = device.createInputLayout(attributes);
         if(objectGeometryInputLayoutResult.has_value())
             this.m_materialState.m_objectGeometryInputLayout = objectGeometryInputLayoutResult.value();
@@ -675,12 +675,13 @@ b8 RendererMaterialSystem::recordObjectGeometryDecode(in MaterialPassDrawContext
     push.draw = meshPush;
     push.emulationOutput = u32x4(cache.indexByteOffset, 0u, 0u, 0u);
     GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
+    b8 dispatchOk = false;
     {
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeMeshDispatch, this.m_graphics.getDevice(), commandList);
 
-        GpuDispatchGroups(ctx, MeshObjectDecodePipeline, ComputeObjectGeometryDecodeGroupCount(mesh.meshletCount), 1u, 1u, push);
+        dispatchOk = GpuDispatchGroups(ctx, MeshObjectDecodePipeline, ComputeObjectGeometryDecodeGroupCount(mesh.meshletCount), 1u, 1u, push);
     }
-    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
+    return dispatchOk;
 }
 
 

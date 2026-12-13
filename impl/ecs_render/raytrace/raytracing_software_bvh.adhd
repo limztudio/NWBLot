@@ -229,15 +229,15 @@ b8 SoftwareBvhBuilder::bvhBitonicSort(mut CommandList commandList, in u32 padded
         return false;
 
     GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
-    GpuBuffer<u32> keys = this.m_state.m_bvhSortKeysHeapHandle.handle;
-    GpuBuffer<u32> payloads = this.m_state.m_bvhSortPayloadHeapHandle.handle;
+    const GpuBuffer<u32> keys = this.m_state.m_bvhSortKeysHeapHandle.handle;
+    const GpuBuffer<u32> payloads = this.m_state.m_bvhSortPayloadHeapHandle.handle;
 
     const u32 globalGroupCount = groupCount >> 1u;
     for(in BvhSortStep step : sortSteps){
         u32 dispatchGroups = groupCount;
         if(step.mode == s_BvhSortModeGlobal && globalGroupCount != 0u)
             dispatchGroups = globalGroupCount;
-        GpuDispatchGroups(
+        if(!GpuDispatchGroups(
             ctx,
             BvhBitonicSortPipeline,
             dispatchGroups,
@@ -248,8 +248,7 @@ b8 SoftwareBvhBuilder::bvhBitonicSort(mut CommandList commandList, in u32 padded
             step.compareDistance,
             step.sequenceSize,
             step.mode
-        );
-        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+        ))
             return false;
     }
     return true;
@@ -474,14 +473,14 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
 
     const GpuBuffer<f32x3u> positions(positionHeapSlot);
     const GpuBuffer<u32> indices(triangleIndexHeapSlot);
-    GpuBuffer<u32> keys = this.m_state.m_bvhSortKeysHeapHandle.handle;
-    GpuBuffer<u32> payloads = this.m_state.m_bvhSortPayloadHeapHandle.handle;
-    GpuBuffer<NwbBvhNode> nodes(nodeHeapHandle.slot());
-    GpuBuffer<u32> parents(parentHeapHandle.slot());
-    GpuBuffer<u32> visitCounters = this.m_state.m_bvhVisitCounterHeapHandle.handle;
+    const GpuBuffer<u32> keys = this.m_state.m_bvhSortKeysHeapHandle.handle;
+    const GpuBuffer<u32> payloads = this.m_state.m_bvhSortPayloadHeapHandle.handle;
+    const GpuBuffer<NwbBvhNode> nodes(nodeHeapHandle.slot());
+    const GpuBuffer<u32> parents(parentHeapHandle.slot());
+    const GpuBuffer<u32> visitCounters = this.m_state.m_bvhVisitCounterHeapHandle.handle;
 
     GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
-    GpuDispatchGroups(
+    if(!GpuDispatchGroups(
         ctx,
         BvhMortonPipeline,
         dispatchPlan.mortonGroups,
@@ -494,8 +493,7 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
         primitiveCount,
         f32x3u(aabbMin),
         f32x3u(aabbMax)
-    );
-    if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+    ))
         return false;
 
     {
@@ -506,25 +504,21 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
     }
 
     if(dispatchPlan.hasTopologyDispatch()){
-        const GpuBuffer<u32> readKeys = this.m_state.m_bvhSortKeysHeapHandle.handle;
-        GpuDispatchGroups(
+        if(!GpuDispatchGroups(
             ctx,
             BvhTopologyPipeline,
             dispatchPlan.topologyGroups,
             1u,
             1u,
-            readKeys,
+            keys,
             nodes,
             parents,
             primitiveCount
-        );
-        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+        ))
             return false;
     }
 
-    const GpuBuffer<u32> readPayloads = this.m_state.m_bvhSortPayloadHeapHandle.handle;
-    const GpuBuffer<u32> readParents = parents;
-    GpuDispatchGroups(
+    return GpuDispatchGroups(
         ctx,
         BvhFitPipeline,
         dispatchPlan.fitGroups,
@@ -532,14 +526,13 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
         1u,
         positions,
         indices,
-        readPayloads,
+        payloads,
         nodes,
-        readParents,
+        parents,
         visitCounters,
         primitiveCount,
         s_ShaderBvhBuildModeFull
     );
-    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 b8 SoftwareBvhBuilder::refitMeshSwBvhPrepared(
@@ -558,12 +551,12 @@ b8 SoftwareBvhBuilder::refitMeshSwBvhPrepared(
     const GpuBuffer<f32x3u> positions(positionHeapSlot);
     const GpuBuffer<u32> indices(triangleIndexHeapSlot);
     const GpuBuffer<u32> readPayloads = this.m_state.m_bvhSortPayloadHeapHandle.handle;
-    GpuBuffer<NwbBvhNode> nodes(nodeHeapHandle.slot());
+    const GpuBuffer<NwbBvhNode> nodes(nodeHeapHandle.slot());
     const GpuBuffer<u32> readParents(parentHeapHandle.slot());
-    GpuBuffer<u32> visitCounters = this.m_state.m_bvhVisitCounterHeapHandle.handle;
+    const GpuBuffer<u32> visitCounters = this.m_state.m_bvhVisitCounterHeapHandle.handle;
 
     GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
-    GpuDispatchGroups(
+    return GpuDispatchGroups(
         ctx,
         BvhFitPipeline,
         ResolveBvhMeshRefitGroups(primitiveCount),
@@ -578,7 +571,6 @@ b8 SoftwareBvhBuilder::refitMeshSwBvhPrepared(
         primitiveCount,
         s_BvhBuildModeRefit
     );
-    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 

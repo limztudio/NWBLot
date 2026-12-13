@@ -525,10 +525,101 @@ private:
         Array<TaskHandle, s_QueueCount> unrelatedAnchors{};
     };
 
+    struct LifetimeAnchor final{
+        mutable Futex mutex;
+        CpuTaskScheduler* scheduler = nullptr;
+        u64 domainIdentity = 0u;
+        Atomic<u32> refCount{ 1u };
+
+        explicit LifetimeAnchor(CpuTaskScheduler* const owner, const u64 domain)noexcept
+            : scheduler(owner)
+            , domainIdentity(domain)
+        {}
+    };
+
+
+public:
+    class LifetimeAnchorHandle final{
+    public:
+        LifetimeAnchorHandle()noexcept = default;
+        explicit LifetimeAnchorHandle(LifetimeAnchor* const anchor)noexcept
+            : m_anchor(anchor)
+        {}
+        LifetimeAnchorHandle(const LifetimeAnchorHandle& rhs)noexcept
+            : m_anchor(rhs.m_anchor)
+        {
+            if(m_anchor)
+                m_anchor->refCount.fetch_add(1u, MemoryOrder::relaxed);
+        }
+        LifetimeAnchorHandle(LifetimeAnchorHandle&& rhs)noexcept
+            : m_anchor(rhs.m_anchor)
+        {
+            rhs.m_anchor = nullptr;
+        }
+        ~LifetimeAnchorHandle()noexcept{
+            reset();
+        }
+
+        LifetimeAnchorHandle& operator=(const LifetimeAnchorHandle& rhs)noexcept{
+            if(this != &rhs){
+                LifetimeAnchorHandle copy(rhs);
+                swap(copy);
+            }
+            return *this;
+        }
+        LifetimeAnchorHandle& operator=(LifetimeAnchorHandle&& rhs)noexcept{
+            if(this != &rhs){
+                reset();
+                m_anchor = rhs.m_anchor;
+                rhs.m_anchor = nullptr;
+            }
+            return *this;
+        }
+
+        void swap(LifetimeAnchorHandle& rhs)noexcept{
+            LifetimeAnchor* const tmp = m_anchor;
+            m_anchor = rhs.m_anchor;
+            rhs.m_anchor = tmp;
+        }
+
+        void reset()noexcept{
+            if(m_anchor){
+                if(m_anchor->refCount.fetch_sub(1u, MemoryOrder::acq_rel) == 1u)
+                    ::delete m_anchor;
+                m_anchor = nullptr;
+            }
+        }
+
+        [[nodiscard]] b8 valid()const noexcept{ return m_anchor != nullptr; }
+
+        [[nodiscard]] b8 matchesScheduler(const CpuTaskScheduler& expected)const noexcept{
+            if(!m_anchor || m_anchor->domainIdentity != expected.domainIdentity())
+                return false;
+            NothrowScopedLock lock(m_anchor->mutex);
+            return m_anchor->scheduler == &expected;
+        }
+
+        [[nodiscard]] b8 tryCompleteExternalTask(const TaskHandle handle, const b8 canceled = false)const noexcept{
+            if(!m_anchor || !handle.valid() || handle.domainIdentity != m_anchor->domainIdentity)
+                return false;
+            NothrowScopedLock lock(m_anchor->mutex);
+            if(!m_anchor->scheduler)
+                return false;
+            return m_anchor->scheduler->completeExternalTask(handle, canceled);
+        }
+
+    private:
+        friend class CpuTaskScheduler;
+        LifetimeAnchor* m_anchor = nullptr;
+    };
+
 
 private:
+    struct SharedSchedulerTag final{};
+
     static u64 AllocateDomainIdentity()noexcept;
     static u64 AllocateThreadIdentity()noexcept;
+    [[nodiscard]] static u64 ProcessMainThreadIdentity()noexcept;
     [[nodiscard]] static FOUNDATION_INLINE u64 CurrentThreadIdentity()noexcept{
         thread_local const u64 s_Identity = AllocateThreadIdentity();
         return s_Identity;
@@ -536,6 +627,12 @@ private:
     static CpuTaskSchedulerConfig WorkerConfig(u32 workerCount)noexcept;
     static usize QueueIndex(const CpuTaskOptions& options)noexcept;
     static usize QueueIndex(CpuTaskCost::Enum cost, CpuTaskPriority::Enum priority, CpuTaskTarget::Enum target)noexcept;
+
+    explicit CpuTaskScheduler(SharedSchedulerTag);
+    explicit CpuTaskScheduler(const CpuTaskSchedulerConfig& config, u64 mainThreadIdentity);
+    friend CpuTaskScheduler& SharedCpuTaskScheduler();
+
+    static const u64 s_ProcessMainThreadIdentity;
 
 
 public:
@@ -581,6 +678,7 @@ public:
     void setProfiling(b8 enabled, u64 frameIndex = 0u);
     [[nodiscard]] usize readProfileEvents(CpuTaskProfileEvent* output, usize capacity)noexcept;
     [[nodiscard]] u64 domainIdentity()const noexcept{ return m_domainIdentity; }
+    [[nodiscard]] LifetimeAnchorHandle lifetimeAnchor()const noexcept{ return m_lifetimeAnchor; }
 
     [[nodiscard]] u32 workerThreadCount()const noexcept{ return m_workerCount; }
 
@@ -632,12 +730,10 @@ private:
     );
     void beginAbortAndNotifyNoexcept()noexcept;
     void runWaitSchedulerLoop();
-    template<b8 Validate>
-    void runWaitTaskLoop(TaskHandle handle)noexcept(!Validate);
+    void runWaitTaskLoop(TaskHandle handle);
     template<b8 Validate>
     void runWaitScopeLoop(CpuTaskScope& scope)noexcept(!Validate);
     void drainSchedulerNoexcept()noexcept;
-    void drainTaskNoexcept(TaskHandle handle)noexcept;
     void drainScopeNoexcept(CpuTaskScope& scope)noexcept;
     void retireNodeLocked(TaskHandle handle, TaskMeta& meta, TaskHandle& outParentHandle, TaskMeta*& outParentToRetire, TaskPayload*& outParentPayload, b8& outMadeReady, b8& outScopeCompleted, b8& outHandleWaited)noexcept;
     void retire(TaskHandle handle, TaskMeta& first, TaskPayload& firstPayload)noexcept;
@@ -649,7 +745,6 @@ private:
     void waitWorkerSlot(usize slotIndex)noexcept;
     void waitJoinEpoch(u32 expectedEpoch)noexcept;
     void workerLoop(const StopToken& stop, usize workerIndex);
-    void drainTask(TaskHandle handle)noexcept;
     void validateWaitLocked(TaskHandle handle, const CpuTaskScope* scope);
     void waitScope(CpuTaskScope& scope);
     [[nodiscard]] b8 isMainThread()const noexcept{ return CurrentThreadIdentity() == m_mainThreadIdentity; }
@@ -664,11 +759,13 @@ private:
     [[nodiscard]] ProfileSample prepareProfileLocked(CpuTaskProfileKind::Enum kind, TaskHandle task, CpuTaskProfileLabel label, usize workerIndex, CpuAffinity::Enum affinity)const noexcept;
     void finishProfileLocked(const ProfileSample& sample, Timer end)noexcept;
     void beginLockedSearch();
+    void detachLifetimeAnchor()noexcept;
 
 
 private:
     alignas(64) const u64 m_domainIdentity;
     const u64 m_mainThreadIdentity;
+    LifetimeAnchorHandle m_lifetimeAnchor;
     Alloc::GlobalArena m_arena;
     Vector<CpuWorkerPlacement, Alloc::GlobalArena> m_placements;
     u32 m_workerCount = 0u;

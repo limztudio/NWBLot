@@ -11,7 +11,9 @@
 #include "../../sema/const_eval.h"
 #include "../../sema/declaration_dependency_analyzer.h"
 #include "../../sema/gpu_partition_analyzer.h"
+#include "../../sema/layout_optimizer.h"
 #include "../../sema/type_comparator.h"
+#include "../../sema/type_layout_analyzer.h"
 
 #include <core/metascript/literal_decoder.h>
 
@@ -151,44 +153,6 @@ void EmitColorMaskCpp(MString& out, const MStringView maskType, const u8 mask){
     out.push_back(')');
 }
 
-[[nodiscard]] b8 TryResolveGpuPushConstantSimdStorage(
-    const MStringView baseName,
-    MString& ownedTypeBuf,
-    GpuPushConstantSimdStorage& out
-){
-    if(baseName == "VectorSingle"){
-        out = GpuPushConstantSimdStorage{ "::Float4U", {}, "::StoreFloat" };
-        return true;
-    }
-    if(baseName == "VectorDouble"){
-        out = GpuPushConstantSimdStorage{ "::Double4U", {}, "::StoreDouble" };
-        return true;
-    }
-    if(baseName == "MatrixSingle"){
-        out = GpuPushConstantSimdStorage{ "::Float44U", {}, "::StoreFloat" };
-        return true;
-    }
-    if(baseName == "MatrixDouble"){
-        out = GpuPushConstantSimdStorage{ "::Double44U", {}, "::StoreDouble" };
-        return true;
-    }
-    if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(baseName); vecInfo && !vecInfo->isMixed && !vecInfo->loadCppFunc.empty() && !vecInfo->storeCppFunc.empty()){
-        ownedTypeBuf.assign("::");
-        ownedTypeBuf.append(vecInfo->cppExportName.data(), vecInfo->cppExportName.size());
-        ownedTypeBuf.push_back('U');
-        out = GpuPushConstantSimdStorage{ MStringView(ownedTypeBuf.data(), ownedTypeBuf.size()), vecInfo->loadCppFunc, vecInfo->storeCppFunc };
-        return true;
-    }
-    if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(baseName); matInfo && matInfo->byteAlign > 8u && !matInfo->loadCppFunc.empty() && !matInfo->storeCppFunc.empty()){
-        ownedTypeBuf.assign("::");
-        ownedTypeBuf.append(matInfo->cppExportName.data(), matInfo->cppExportName.size());
-        ownedTypeBuf.push_back('U');
-        out = GpuPushConstantSimdStorage{ MStringView(ownedTypeBuf.data(), ownedTypeBuf.size()), matInfo->loadCppFunc, matInfo->storeCppFunc };
-        return true;
-    }
-    return false;
-}
-
 void EmitGpuPushConstantFieldCpp(
     MString& out,
     const CppTypeEmitter& typeEmitter,
@@ -218,11 +182,32 @@ void EmitGpuPushConstantFieldCpp(
         break;
     }
     MString ownedTypeBuf(out.get_allocator().arena());
-    GpuPushConstantSimdStorage simdStorage{};
-    if(TryResolveGpuPushConstantSimdStorage(info.baseName, ownedTypeBuf, simdStorage)){
+    HeaderEmitter::GpuPushConstantSimdStorage simdStorage{};
+    if(HeaderEmitter::TryResolveGpuPushConstantSimdStorage(info.baseName, ownedTypeBuf, simdStorage)){
         out.append("        ").append(simdStorage.unalignedType).push_back(' ');
         out.append(name.data(), name.size()).append("{};\r\n");
         return;
+    }
+    usize gpuSize = 0u;
+    usize gpuAlign = 1u;
+    usize cppSize = 0u;
+    usize cppAlign = 1u;
+    if(GpuPartitionAnalyzer::ComputeGpuTypeLayout(*type, symbols, GpuDataLayoutKind::Scalar, gpuSize, gpuAlign)
+        && gpuSize > 0u)
+    {
+        LayoutOptimizer(symbols.arena(), symbols).resolveTypeSizeAndAlign(*type, cppSize, cppAlign);
+        if(cppAlign > gpuAlign || cppSize != gpuSize){
+            out.append("        ");
+            if(gpuAlign > 1u){
+                out.append("alignas(");
+                AppendUnsignedDecimal(out, static_cast<u32>(gpuAlign));
+                out.append(") ");
+            }
+            out.append("::u8 ").append(name.data(), name.size()).push_back('[');
+            AppendUnsignedDecimal(out, static_cast<u32>(gpuSize));
+            out.append("]{};\r\n");
+            return;
+        }
     }
     out.append("        ");
     typeEmitter.emitTypeCpp(out, *type);
@@ -259,8 +244,8 @@ void EmitGpuPushConstantPackStmtCpp(
         break;
     }
     MString ownedTypeBuf(out.get_allocator().arena());
-    GpuPushConstantSimdStorage simdStorage{};
-    if(TryResolveGpuPushConstantSimdStorage(info.baseName, ownedTypeBuf, simdStorage)){
+    HeaderEmitter::GpuPushConstantSimdStorage simdStorage{};
+    if(HeaderEmitter::TryResolveGpuPushConstantSimdStorage(info.baseName, ownedTypeBuf, simdStorage)){
         out.append("        ").append(simdStorage.storeFn).push_back('(');
         if(!simdStorage.loadFn.empty())
             out.append(simdStorage.loadFn).append("(").append(name).append(")");
@@ -268,6 +253,53 @@ void EmitGpuPushConstantPackStmtCpp(
             out.append(name.data(), name.size());
         out.append(", __adhd_params.").append(name).append(");\r\n");
         return;
+    }
+    usize gpuSize = 0u;
+    usize gpuAlign = 1u;
+    usize cppSize = 0u;
+    usize cppAlign = 1u;
+    if(GpuPartitionAnalyzer::ComputeGpuTypeLayout(*type, symbols, GpuDataLayoutKind::Scalar, gpuSize, gpuAlign)
+        && gpuSize > 0u)
+    {
+        LayoutOptimizer(symbols.arena(), symbols).resolveTypeSizeAndAlign(*type, cppSize, cppAlign);
+        if(cppSize != gpuSize){
+            MString packBody(symbols.arena());
+            if(HeaderEmitter::EmitGpuScalarFieldTransferCpp(
+                packBody,
+                symbols,
+                *type,
+                0u,
+                {},
+                name,
+                "            ",
+                true,
+                0u,
+                symbols.arena()
+            )){
+                out.append("        {\r\n            ::u8* const __adhd_base = __adhd_params.").append(name.data(), name.size()).append(";\r\n");
+                out.append(packBody.data(), packBody.size());
+                out.append("        }\r\n");
+                return;
+            }
+            out.append("        static_assert(sizeof(").append(name.data(), name.size()).append(") == ");
+            AppendUnsignedDecimal(out, static_cast<u32>(gpuSize));
+            out.append("u, \"ADHD GPU push constant size mismatch\");\r\n");
+            out.append("        ::std::memcpy(__adhd_params.").append(name.data(), name.size()).append(", &(").append(name.data(), name.size()).append("), ");
+            AppendUnsignedDecimal(out, static_cast<u32>(gpuSize));
+            out.append("u);\r\n");
+            return;
+        }
+        if(cppAlign > gpuAlign){
+            out.append("        static_assert(sizeof(__adhd_params.").append(name.data(), name.size()).append(") == ");
+            AppendUnsignedDecimal(out, static_cast<u32>(gpuSize));
+            out.append("u && sizeof(").append(name.data(), name.size()).append(") == ");
+            AppendUnsignedDecimal(out, static_cast<u32>(gpuSize));
+            out.append("u, \"ADHD GPU push constant byte layout mismatch\");\r\n");
+            out.append("        ::std::memcpy(__adhd_params.").append(name.data(), name.size()).append(", &(").append(name.data(), name.size()).append("), ");
+            AppendUnsignedDecimal(out, static_cast<u32>(gpuSize));
+            out.append("u);\r\n");
+            return;
+        }
     }
     out.append("        __adhd_params.").append(name).append(" = ").append(name).append(";\r\n");
 }
@@ -293,7 +325,7 @@ void EmitGpuPushConstantPackStmtCpp(
     case GpuHandleKind::RawBuffer: return "RawBuffer";
     case GpuHandleKind::RWRawBuffer: return "RWRawBuffer";
     case GpuHandleKind::AccelStruct: return "AccelStruct";
-    case GpuHandleKind::Ptr: return "Buffer";
+    case GpuHandleKind::Ptr: return "DeviceAddress";
     case GpuHandleKind::None:
     default: return "Buffer";
     }
@@ -315,8 +347,6 @@ void WalkGpuParamHandleLeaves(
     const TypeRef& effective = unwrapped ? *unwrapped : *type;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
     const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
-    if(hk == GpuHandleKind::Ptr)
-        return;
     if(hk != GpuHandleKind::None){
         onLeaf(exprPath, hk, topParamMode);
         return;
@@ -404,7 +434,7 @@ void EmitGpuResourceMetadataAndCollect(
         WalkGpuParamHandleLeaves(symbols, p.type, p.name, p.mode, [&](const MStringView leafPath, const GpuHandleKind::Enum hk, const ParamPassingMode::Enum mode){
             const MStringView kindName = MapGpuHandleResourceKindCpp(hk);
             const b8 isInherentlyWritable = (hk == GpuHandleKind::RWTexture2D || hk == GpuHandleKind::RWTexture3D || hk == GpuHandleKind::RWTexture2DArray || hk == GpuHandleKind::RWTexture1D || hk == GpuHandleKind::RWRawBuffer);
-            const b8 isWritableBufOrSpan = (hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Span);
+            const b8 isWritableBufOrSpan = (hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Span || hk == GpuHandleKind::Ptr);
             const char* accessName = "Read";
             if(mode == ParamPassingMode::Out && (isInherentlyWritable || isWritableBufOrSpan))
                 accessName = "Write";
@@ -412,12 +442,20 @@ void EmitGpuResourceMetadataAndCollect(
                 accessName = "ReadWrite";
             out.append("        __adhd_bindings[");
             AppendUnsignedDecimal(out, bindIdx++);
-            out.append("u] = ::GpuResourceBinding{ ").append(leafPath).append(".slot, ::GpuResourceKind::")
-                .append(kindName).append(", ::GpuResourceAccess::")
-                .append(accessName);
-            if(hk == GpuHandleKind::Span)
-                out.append(", static_cast<::u64>(").append(leafPath).append(".byteOffset), ").append(leafPath).append(".byteSize()");
-            out.append(" };\r\n");
+            if(hk == GpuHandleKind::Ptr){
+                out.append("u] = ::GpuResourceBinding{ ::Limit<::u32>::s_Max, ::GpuResourceKind::DeviceAddress, ::GpuResourceAccess::")
+                    .append(accessName).append(", 0ull, 0ull, ").append(leafPath).append(".address };\r\n");
+            }
+            else if(hk == GpuHandleKind::Span){
+                out.append("u] = ::GpuResourceBinding{ (").append(leafPath).append(".count != 0u ? ").append(leafPath).append(".slot : ::Limit<::u32>::s_Max), ::GpuResourceKind::")
+                    .append(kindName).append(", ::GpuResourceAccess::")
+                    .append(accessName).append(", static_cast<::u64>(").append(leafPath).append(".byteOffset), ").append(leafPath).append(".byteSize() };\r\n");
+            }
+            else{
+                out.append("u] = ::GpuResourceBinding{ ").append(leafPath).append(".slot, ::GpuResourceKind::")
+                    .append(kindName).append(", ::GpuResourceAccess::")
+                    .append(accessName).append(" };\r\n");
+            }
         }, arena);
     }
     out.append("        return __adhd_bindings;\r\n");
@@ -461,10 +499,13 @@ void EmitGpuSpecConstantsBlockCpp(
     const SymbolTable& symbols,
     const MethodDecl* const kernel,
     const ClassDecl* const pipeline,
-    MetaArena& arena
+    MetaArena& arena,
+    b8* const outHasSpecConsts = nullptr
 ){
     MVector<const Stmt*> specConsts(arena);
-    GpuPartitionAnalyzer::CollectReferencedVkConstantDecls(kernel, pipeline, symbols, arena, specConsts);
+    GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(kernel, pipeline, symbols, arena, specConsts);
+    if(outHasSpecConsts)
+        *outHasSpecConsts = !specConsts.empty();
 
     out.append("    static constexpr ::u32 s_SpecConstCount = ");
     AppendUnsignedDecimal(out, static_cast<u32>(specConsts.size()));
@@ -485,7 +526,7 @@ void EmitGpuSpecConstantsBlockCpp(
         out.append(";\r\n");
     }
     out.append("    };\r\n");
-    out.append("    template<typename SpecEntryT>\r\n");
+    out.append(specConsts.empty() ? "    template<typename SpecEntryT>\r\n" : "    template<typename SpecEntryT = ::NWB::Core::ShaderSpecialization>\r\n");
     out.append("    [[nodiscard]] static ::Array<SpecEntryT, s_SpecConstCount> BuildSpecializations(const SpecConstants& spec)noexcept{\r\n");
     if(specConsts.empty()){
         out.append("        (void)spec;\r\n");
@@ -501,7 +542,7 @@ void EmitGpuSpecConstantsBlockCpp(
             out.append("u] = SpecEntryT::");
             out.append(MapVkSpecConstFactoryName(effType, symbols));
             out.append("(");
-            AppendUnsignedDecimal(out, gc->vkConstantId);
+            AppendUnsignedDecimal(out, gc->specConstId);
             out.append("u, spec.");
             out.append(gc->name.data(), gc->name.size());
             out.append(");\r\n");
@@ -588,6 +629,9 @@ void CollectCpuMaterialLoadRequests(
         for(const Expr* arg : stmt->arguments)
             selfExpr(selfExpr, selfStmt, arg);
         selfExpr(selfExpr, selfStmt, stmt->gpuCommandExpr);
+        selfExpr(selfExpr, selfStmt, stmt->gpuForIndirectBuf);
+        selfExpr(selfExpr, selfStmt, stmt->gpuForIndirectOffset);
+        selfExpr(selfExpr, selfStmt, stmt->gpuForRangeExpr);
         for(const Expr* s : stmt->gpuForStarts)
             selfExpr(selfExpr, selfStmt, s);
         for(const Expr* s : stmt->gpuForSteps)
@@ -649,9 +693,11 @@ void CollectCpuMaterialLoadRequests(
     for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
         if(!inst || inst->isImported)
             continue;
-        if(inst->concreteKernel && GpuPartitionAnalyzer::SupportsCpuKernelRun(*inst->concreteKernel, symbols))
+        if(inst->concreteKernel && inst->templateKernel
+            && GpuPartitionAnalyzer::SupportsCpuKernelRun(*inst->concreteKernel, symbols, nullptr, inst->templateKernel->templateParams, inst->templateArgs))
             walkCallable(*inst->concreteKernel);
-        if(inst->concretePipeline && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*inst->concretePipeline, symbols)){
+        if(inst->concretePipeline && inst->templatePipeline
+            && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*inst->concretePipeline, symbols, nullptr, inst->templatePipeline->templateParams, inst->templateArgs)){
             if(const MethodDecl* cm = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*inst->concretePipeline, "compute"))
                 walkCallable(*cm);
         }
@@ -757,22 +803,20 @@ void EmitCpuMaterialInterfaceLoadHelperCpp(
     }
 }
 
+enum class PipelineBindKind : u8{
+    Compute = 0u,
+    Graphics = 1u,
+    Meshlet = 2u,
+    RayTracing = 3u,
+};
+
 void EmitGpuBindKernelCallCpp(
     MString& out,
     const MStringView assetIdExpr,
     const MStringView variantExpr,
     const MStringView waveSizeExpr
 ){
-    out.append("        if constexpr (requires(CommandListT& __adhd_cmd){ __adhd_cmd.bindKernel(")
-        .append(assetIdExpr).append(", ").append(variantExpr).append(", ").append(waveSizeExpr).append("); }){\r\n");
-    out.append("            if(").append(waveSizeExpr).append(" != 0u)\r\n");
-    out.append("                cmd.bindKernel(").append(assetIdExpr).append(", ").append(variantExpr).append(", ").append(waveSizeExpr).append(");\r\n");
-    out.append("            else\r\n");
-    out.append("                cmd.bindKernel(").append(assetIdExpr).append(", ").append(variantExpr).append(");\r\n");
-    out.append("        }\r\n");
-    out.append("        else{\r\n");
-    out.append("            cmd.bindKernel(").append(assetIdExpr).append(", ").append(variantExpr).append(");\r\n");
-    out.append("        }\r\n");
+    out.append("        cmd.bindKernel(").append(assetIdExpr).append(", ").append(variantExpr).append(", ").append(waveSizeExpr).append(");\r\n");
 }
 
 void EmitGpuBindPushConstantsCall(MString& out){
@@ -783,6 +827,86 @@ void EmitGpuBindPushConstantsCall(MString& out){
     out.append("        else{\r\n");
     out.append("            cmd.setPushConstants(__adhd_params);\r\n");
     out.append("        }\r\n");
+}
+void EmitGpuReturnLaunchStatusCpp(MString& out){
+    out.append("        return cmd.lastBindSucceeded() && !cmd.hasCommandRecordingFailed();\r\n");
+}
+void EmitGpuBailIfBindFailedCpp(MString& out){
+    out.append("        if(!cmd.lastBindSucceeded() || cmd.hasCommandRecordingFailed())\r\n");
+    out.append("            return false;\r\n");
+}
+
+template<typename EmitSigFn, typename EmitFwdFn>
+void EmitGpuLaunchWrapperFamilyCpp(
+    MString& out,
+    const MStringView extraTemplateParams,
+    const MStringView targetTemplateParam,
+    const MStringView targetArgName,
+    const MStringView returnType,
+    const MStringView fnName,
+    const MStringView variantFnName,
+    const Span<const MString> variantEnumNames,
+    const b8 hasSpecConsts,
+    const EmitSigFn& emitSigParamsFn,
+    const EmitFwdFn& emitForwardArgsFn
+){
+    const b8 emitTypedVariants = !variantEnumNames.empty();
+    const auto emitVariantExpr = [&](const b8 hasVariants){
+        if(!hasVariants){
+            out.append("::StringView(\"default\")");
+            return;
+        }
+        out.append("VariantName(");
+        EmitGpuVariantArgs(out, variantEnumNames, false);
+        out.push_back(')');
+    };
+
+    out.append("    template<typename ").append(targetTemplateParam).append(extraTemplateParams).append(">\r\n");
+    out.append("    static ").append(returnType).append(" ").append(fnName).append("(").append(targetTemplateParam).append("& ").append(targetArgName).append(", ");
+    emitSigParamsFn();
+    out.append("){\r\n        return ").append(variantFnName).append("(").append(targetArgName).append(", ");
+    emitVariantExpr(false);
+    out.append(", ");
+    emitForwardArgsFn();
+    out.append(");\r\n    }\r\n");
+
+    if(emitTypedVariants){
+        out.append("\r\n    template<typename ").append(targetTemplateParam).append(extraTemplateParams).append(">\r\n");
+        out.append("    static ").append(returnType).append(" ").append(fnName).append("(").append(targetTemplateParam).append("& ").append(targetArgName).append(", ");
+        EmitGpuVariantArgs(out, variantEnumNames, true);
+        out.append(", ");
+        emitSigParamsFn();
+        out.append("){\r\n        return ").append(variantFnName).append("(").append(targetArgName).append(", ");
+        emitVariantExpr(true);
+        out.append(", ");
+        emitForwardArgsFn();
+        out.append(");\r\n    }\r\n");
+    }
+
+    if(!hasSpecConsts)
+        return;
+
+    const auto emitSpecGuardOverload = [&](const b8 hasVariants){
+        out.append("\r\n    template<typename ").append(targetTemplateParam).append(extraTemplateParams).append(">\r\n");
+        out.append("    static ").append(returnType).append(" ").append(fnName).append("(").append(targetTemplateParam).append("& ").append(targetArgName).append(", ");
+        if(hasVariants){
+            EmitGpuVariantArgs(out, variantEnumNames, true);
+            out.append(", ");
+        }
+        out.append("const SpecConstants& spec, ");
+        emitSigParamsFn();
+        out.append("){\r\n");
+        out.append("        auto __adhd_specs = BuildSpecializations<::NWB::Core::ShaderSpecialization>(spec);\r\n");
+        out.append("        [[maybe_unused]] auto __adhd_specGuard = ").append(targetArgName).append(".pushSpecializations(::Span<::NWB::Core::ShaderSpecialization>(__adhd_specs.data(), __adhd_specs.size()));\r\n");
+        out.append("        return ").append(variantFnName).append("(").append(targetArgName).append(", ");
+        emitVariantExpr(hasVariants);
+        out.append(", ");
+        emitForwardArgsFn();
+        out.append(");\r\n    }\r\n");
+    };
+    emitSpecGuardOverload(false);
+    if(emitTypedVariants)
+        emitSpecGuardOverload(true);
 }
 
 
@@ -832,7 +956,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
     out.reserve(s_AdhdEmitReserveBytes);
 
 
-    HeaderPreambleEmitter::Emit(out, unit, namespacePath, m_namespacePreambles, m_subsystemConfig);
+    HeaderPreambleEmitter::Emit(out, unit, m_symbols, namespacePath, m_namespacePreambles, m_subsystemConfig);
 
     for(const EnumDecl* enumDecl : unit.enums){
         if(enumDecl && !enumDecl->isImported && !enumDecl->isExtern)
@@ -1191,6 +1315,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         unit.templateInstantiations.data(),
         unit.templateInstantiations.size()
     );
+    MVector<const ClassDecl*> concretePipelines(m_arena);
     for(const ClassDecl* classDecl : decls.sortedClasses){
         if(!classDecl || classDecl->isImported || classDecl->isExtern || !classDecl->isGpuPipeline)
             continue;
@@ -1206,7 +1331,25 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             out.append("struct ").append(classDecl->name).append(";\r\n\r\n");
             continue;
         }
-        emitGpuPipelineStruct(out, *classDecl, unit.shaderVirtualFilePath, nullptr, allClassInstantiations);
+        concretePipelines.push_back(classDecl);
+    }
+    if(!concretePipelines.empty()){
+        HashSet<const ClassDecl*, MetaArena> emittedPipelines(m_arena);
+        HashSet<const ClassDecl*, MetaArena> activePipelines(m_arena);
+        auto emitPipelineTopo = [&](auto& self, const ClassDecl* cls) -> void{
+            if(!cls || emittedPipelines.find(cls) != emittedPipelines.end() || activePipelines.find(cls) != activePipelines.end())
+                return;
+            activePipelines.emplace(cls);
+            for(const ClassDecl::GpuPipelineStageBorrow& borrow : cls->borrowedStages){
+                if(borrow.resolvedTarget && !borrow.resolvedTarget->isImported && !borrow.resolvedTarget->isExtern)
+                    self(self, borrow.resolvedTarget);
+            }
+            activePipelines.erase(cls);
+            emittedPipelines.emplace(cls);
+            emitGpuPipelineStruct(out, *cls, unit.shaderVirtualFilePath, nullptr, allClassInstantiations);
+        };
+        for(const ClassDecl* cls : concretePipelines)
+            emitPipelineTopo(emitPipelineTopo, cls);
     }
     for(const MethodDecl* fn : unit.freeFunctions){
         if(!fn || fn->isImported || fn->isExtern || !fn->isGpuKernel)
@@ -1400,7 +1543,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             if(!method || method->isImported || method->isExtern || method->isGpuOnly || !method->hasBody)
                 continue;
             const b8 deferredToOutOfClass = method->hasSynthesizedArenaParams
-                || (!method->isConstructor && (method->isInline || !method->templateParams.empty()) && MethodContainsGpuFor(*method));
+                || ((method->isInline || !method->templateParams.empty()) && MethodContainsGpuFor(*method));
             if(!deferredToOutOfClass)
                 continue;
             m_sourceEmitter.emitOutOfClassCallable(out, classDecl, *method, true, true, false);
@@ -1544,7 +1687,19 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     out.append("u;\r\n");
     out.append("    static constexpr ::b8 s_UsesParamSpill = ").append(useSpill ? "true" : "false").append(";\r\n");
     out.append("    static constexpr ::b8 s_SupportsCpuRun = ").append(supportsCpuRun ? "true" : "false").append(";\r\n");
-    __hidden_adhd_header_emitter::EmitGpuSpecConstantsBlockCpp(out, m_typeEmitter, m_symbols, &kernel, nullptr, m_arena);
+    out.append("    static constexpr ::b8 s_HasDefaultCpuThreshold = ").append(kernel.hasGpuCpuThreshold ? "true" : "false").append(";\r\n");
+    out.append("    static constexpr ::u64 s_DefaultCpuThreshold = ");
+    if(kernel.hasGpuCpuThreshold && kernel.gpuCpuThresholdExpr){
+        out.append("static_cast<::u64>(");
+        m_typeEmitter.emitConstantExprCpp(out, *kernel.gpuCpuThresholdExpr);
+        out.append(");\r\n");
+    }
+    else{
+        out.append("0ull;\r\n");
+    }
+    out.append("    static constexpr ::b8 s_DefaultCpuThresholdParallel = ").append((kernel.hasGpuCpuThreshold && kernel.gpuCpuThresholdParallel) ? "true" : "false").append(";\r\n");
+    b8 kernelHasSpecConsts = false;
+    __hidden_adhd_header_emitter::EmitGpuSpecConstantsBlockCpp(out, m_typeEmitter, m_symbols, &kernel, nullptr, m_arena, &kernelHasSpecConsts);
 
     MVector<__hidden_adhd_header_emitter::GpuParamView> paramViews(m_arena);
     paramViews.reserve(kernel.params.size());
@@ -1561,15 +1716,16 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     );
 
     MVector<MString> variantEnumNames(m_arena);
-    b8 variantOverflow = false;
     if(gpuTemplateInst){
-        MString dummyVariantDecl(m_arena);
-        ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(dummyVariantDecl, kernelDefines, m_arena, &variantEnumNames, &variantOverflow);
+        MVector<PreparedVariantAxisInfo> preparedAxes(m_arena);
+        ShaderMetadataExtractor::CollectPreparedVariantAxes(kernelDefines, m_arena, preparedAxes);
+        variantEnumNames.reserve(preparedAxes.size());
+        for(PreparedVariantAxisInfo& axis : preparedAxes)
+            variantEnumNames.push_back(Move(axis.enumName));
     }
     else{
-        ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(out, kernelDefines, m_arena, &variantEnumNames, &variantOverflow);
+        ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(out, kernelDefines, m_arena, &variantEnumNames);
     }
-    const b8 emitTypedVariantOverloads = !variantEnumNames.empty() && !variantOverflow;
 
     out.append("    struct Params final{\r\n");
     out.append("        ::u32 __adhd_count_x = 0u;\r\n");
@@ -1579,7 +1735,8 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
         out.append("        ::u32 __adhd_count_z = 0u;\r\n");
     for(const ParamDecl& p : kernel.params)
         __hidden_adhd_header_emitter::EmitGpuPushConstantFieldCpp(out, m_typeEmitter, m_symbols, p.type, p.name);
-    out.append("    };\r\n\r\n");
+    out.append("    };\r\n");
+    out.append("    static_assert(sizeof(Params) == s_ParamsByteSize, \"ADHD GPU Params layout diverged from Slang ScalarDataLayout\");\r\n\r\n");
 
     const auto emitParamTail = [&](const b8 withTypes, const b8 leadingComma){
         for(usize pi = 0u; pi < kernel.params.size(); ++pi){
@@ -1587,7 +1744,7 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
             if(leadingComma || pi > 0u)
                 out.append(", ");
             if(withTypes && p.type){
-                m_typeEmitter.emitParamTypeCpp(out, p.mode, *p.type, true, false);
+                m_typeEmitter.emitParamTypeCpp(out, ParamPassingMode::In, *p.type, true, false);
                 out.push_back(' ');
             }
             out.append(p.name.data(), p.name.size());
@@ -1629,6 +1786,7 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     const auto emitWildcardPackAndBind = [&](){
         emitDeclareKernelResources();
         __hidden_adhd_header_emitter::EmitGpuBindKernelCallCpp(out, "s_ShaderAssetId", "variantName", "s_WaveSize");
+        __hidden_adhd_header_emitter::EmitGpuBailIfBindFailedCpp(out);
         out.append("        const Params __adhd_params = Pack(0xffffffffu");
         if(dim >= 2u) out.append(", 0xffffffffu");
         if(dim >= 3u) out.append(", 0xffffffffu");
@@ -1643,30 +1801,26 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
         const MStringView variantFnName,
         const auto& emitArgsFn
     ){
-        out.append("\r\n    template<typename CommandListT").append(extraTemplateParams).append(">\r\n");
-        out.append("    static void ").append(fnName).append("(CommandListT& cmd, ");
-        emitArgsFn(true);
-        out.append("){\r\n        ").append(variantFnName).append("(cmd, ::StringView(\"default\"), ");
-        emitArgsFn(false);
-        out.append(");\r\n    }\r\n");
-
-        if(emitTypedVariantOverloads){
-            out.append("\r\n    template<typename CommandListT").append(extraTemplateParams).append(">\r\n");
-            out.append("    static void ").append(fnName).append("(CommandListT& cmd, ");
-            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(variantEnumNames.data(), variantEnumNames.size()), true);
-            out.append(", ");
-            emitArgsFn(true);
-            out.append("){\r\n        ").append(variantFnName).append("(cmd, VariantName(");
-            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(variantEnumNames.data(), variantEnumNames.size()), false);
-            out.append("), ");
-            emitArgsFn(false);
-            out.append(");\r\n    }\r\n");
-        }
+        out.append("\r\n");
+        __hidden_adhd_header_emitter::EmitGpuLaunchWrapperFamilyCpp(
+            out,
+            extraTemplateParams,
+            "CommandListT",
+            "cmd",
+            "::b8",
+            fnName,
+            variantFnName,
+            Span<const MString>(variantEnumNames.data(), variantEnumNames.size()),
+            kernelHasSpecConsts,
+            [&](){ emitArgsFn(true); },
+            [&](){ emitArgsFn(false); }
+        );
     };
     const auto emitKernelGraphOverloads = [&](
         const MStringView extraTemplateParams,
         const MStringView variantFnName,
         const MStringView fnName,
+        const b8 isIndirect,
         const auto& emitArgsFn,
         const auto& emitLeadForwardArgsFn
     ){
@@ -1677,24 +1831,30 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
         out.append("    template<typename GraphPassT").append(extraTemplateParams).append(">\r\n");
         out.append("    static auto Graph").append(variantFnName).append("(GraphPassT& pass, const ::StringView variantName, ");
         emitArgsFn(true);
-        out.append("){\r\n        return pass.submit(CollectResources(");
-        __hidden_adhd_header_emitter::EmitGpuHandleArgNames(
-            out,
-            m_symbols,
-            Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
-            m_arena
-        );
-        out.append("), variantName, [=](auto& __adhd_cmd, const ::StringView __adhd_variant){\r\n");
-        for(const ParamDecl& p : kernel.params){
-            if(p.mode == ParamPassingMode::Mut || p.mode == ParamPassingMode::Out)
-                out.append("            auto __adhd_m_").append(p.name).append(" = ").append(p.name).append(";\r\n");
+        if(isIndirect){
+            out.append("){\r\n        return pass.submitWithIndirect(CollectResources(");
+            __hidden_adhd_header_emitter::EmitGpuHandleArgNames(
+                out,
+                m_symbols,
+                Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
+                m_arena
+            );
+            out.append("), __adhd_indirectBuffer, variantName, [=](auto& __adhd_cmd, const ::StringView __adhd_variant, const auto& __adhd_indirect){\r\n");
+        }
+        else{
+            out.append("){\r\n        return pass.submit(CollectResources(");
+            __hidden_adhd_header_emitter::EmitGpuHandleArgNames(
+                out,
+                m_symbols,
+                Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
+                m_arena
+            );
+            out.append("), variantName, [=](auto& __adhd_cmd, const ::StringView __adhd_variant){\r\n");
         }
         out.append("            ").append(variantFnName).append("(__adhd_cmd, __adhd_variant, ");
         emitLeadForwardArgsFn();
         for(const ParamDecl& p : kernel.params){
             out.append(", ");
-            if(p.mode == ParamPassingMode::Mut || p.mode == ParamPassingMode::Out)
-                out.append("__adhd_m_");
             out.append(p.name.data(), p.name.size());
         }
         out.append(");\r\n        });\r\n    }\r\n");
@@ -1703,31 +1863,29 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
             out.append("\r\npublic:\r\n");
         else
             out.append("\r\n");
-        out.append("    template<typename GraphPassT").append(extraTemplateParams).append(">\r\n");
-        out.append("    static auto Graph").append(fnName).append("(GraphPassT& pass, ");
-        emitArgsFn(true);
-        out.append("){\r\n        return Graph").append(variantFnName).append("(pass, ::StringView(\"default\"), ");
-        emitArgsFn(false);
-        out.append(");\r\n    }\r\n");
-
-        if(emitTypedVariantOverloads){
-            out.append("\r\n    template<typename GraphPassT").append(extraTemplateParams).append(">\r\n");
-            out.append("    static auto Graph").append(fnName).append("(GraphPassT& pass, ");
-            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(variantEnumNames.data(), variantEnumNames.size()), true);
-            out.append(", ");
-            emitArgsFn(true);
-            out.append("){\r\n        return Graph").append(variantFnName).append("(pass, VariantName(");
-            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(variantEnumNames.data(), variantEnumNames.size()), false);
-            out.append("), ");
-            emitArgsFn(false);
-            out.append(");\r\n    }\r\n");
-        }
+        MString graphFnName(m_arena);
+        graphFnName.append("Graph").append(fnName);
+        MString graphVariantFnName(m_arena);
+        graphVariantFnName.append("Graph").append(variantFnName);
+        __hidden_adhd_header_emitter::EmitGpuLaunchWrapperFamilyCpp(
+            out,
+            extraTemplateParams,
+            "GraphPassT",
+            "pass",
+            "auto",
+            MStringView(graphFnName.data(), graphFnName.size()),
+            MStringView(graphVariantFnName.data(), graphVariantFnName.size()),
+            Span<const MString>(variantEnumNames.data(), variantEnumNames.size()),
+            kernelHasSpecConsts,
+            [&](){ emitArgsFn(true); },
+            [&](){ emitArgsFn(false); }
+        );
     };
 
     if(!isSyntheticGpuFor)
         out.append("private:\r\n");
     out.append("    template<typename CommandListT>\r\n");
-    out.append("    static void DispatchVariant(CommandListT& cmd, const ::StringView variantName, ");
+    out.append("    static ::b8 DispatchVariant(CommandListT& cmd, const ::StringView variantName, ");
     emitPackSignatureArgs(true);
     out.append("){\r\n");
     out.append("        if(countX == 0u");
@@ -1735,9 +1893,10 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
         out.append(" || countY == 0u");
     if(dim >= 3u)
         out.append(" || countZ == 0u");
-    out.append(")\r\n            return;\r\n");
+    out.append(")\r\n            return true;\r\n");
     emitDeclareKernelResources();
     __hidden_adhd_header_emitter::EmitGpuBindKernelCallCpp(out, "s_ShaderAssetId", "variantName", "s_WaveSize");
+    __hidden_adhd_header_emitter::EmitGpuBailIfBindFailedCpp(out);
     out.append("        const Params __adhd_params = Pack(");
     emitPackSignatureArgs(false);
     out.append(");\r\n");
@@ -1750,18 +1909,19 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
         ? "        const ::u32 groupZ = (countZ + s_ThreadGroupSizeZ - 1u) / s_ThreadGroupSizeZ;\r\n"
         : "        constexpr ::u32 groupZ = 1u;\r\n");
     out.append("        cmd.dispatch(groupX, groupY, groupZ);\r\n");
+    __hidden_adhd_header_emitter::EmitGpuReturnLaunchStatusCpp(out);
     out.append("    }\r\n");
     if(!isSyntheticGpuFor)
         out.append("public:\r\n");
     emitKernelDefaultAndTypedOverloads({}, "Dispatch", "DispatchVariant", emitPackSignatureArgs);
-    emitKernelGraphOverloads({}, "DispatchVariant", "Dispatch", emitPackSignatureArgs, [&](){
+    emitKernelGraphOverloads({}, "DispatchVariant", "Dispatch", false, emitPackSignatureArgs, [&](){
         out.append("countX");
         if(dim >= 2u) out.append(", countY");
         if(dim >= 3u) out.append(", countZ");
     });
 
     const auto emitIndirectArgs = [&](const b8 withTypes){
-        out.append(withTypes ? "const IndirectBufferT& indirectBuffer, const ::u32 byteOffset" : "indirectBuffer, byteOffset");
+        out.append(withTypes ? "const IndirectBufferT& __adhd_indirectBuffer, const ::u32 byteOffset" : "__adhd_indirectBuffer, byteOffset");
         emitParamTail(withTypes, true);
     };
     if(!isSyntheticGpuFor)
@@ -1769,17 +1929,33 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     else
         out.append("\r\n");
     out.append("    template<typename CommandListT, typename IndirectBufferT>\r\n");
-    out.append("    static void DispatchIndirectVariant(CommandListT& cmd, const ::StringView variantName, ");
+    out.append("    static ::b8 DispatchIndirectVariant(CommandListT& cmd, const ::StringView variantName, ");
     emitIndirectArgs(true);
     out.append("){\r\n");
-    emitWildcardPackAndBind();
-    out.append("        cmd.dispatchIndirect(indirectBuffer, byteOffset);\r\n");
+    out.append("        const auto __adhd_indirect = cmd.declareKernelResourcesWithIndirect(CollectResources(");
+    __hidden_adhd_header_emitter::EmitGpuHandleArgNames(
+        out,
+        m_symbols,
+        Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
+        m_arena
+    );
+    out.append("), __adhd_indirectBuffer);\r\n");
+    __hidden_adhd_header_emitter::EmitGpuBindKernelCallCpp(out, "s_ShaderAssetId", "variantName", "s_WaveSize");
+    __hidden_adhd_header_emitter::EmitGpuBailIfBindFailedCpp(out);
+    out.append("        const Params __adhd_params = Pack(0xffffffffu");
+    if(dim >= 2u) out.append(", 0xffffffffu");
+    if(dim >= 3u) out.append(", 0xffffffffu");
+    emitParamTail(false, true);
+    out.append(");\r\n");
+    __hidden_adhd_header_emitter::EmitGpuBindPushConstantsCall(out);
+    out.append("        cmd.dispatchIndirect(__adhd_indirect, byteOffset);\r\n");
+    __hidden_adhd_header_emitter::EmitGpuReturnLaunchStatusCpp(out);
     out.append("    }\r\n");
     if(!isSyntheticGpuFor)
         out.append("public:\r\n");
     emitKernelDefaultAndTypedOverloads(", typename IndirectBufferT", "DispatchIndirect", "DispatchIndirectVariant", emitIndirectArgs);
-    emitKernelGraphOverloads(", typename IndirectBufferT", "DispatchIndirectVariant", "DispatchIndirect", emitIndirectArgs, [&](){
-        out.append("indirectBuffer, byteOffset");
+    emitKernelGraphOverloads(", typename IndirectBufferT", "DispatchIndirectVariant", "DispatchIndirect", true, emitIndirectArgs, [&](){
+        out.append("__adhd_indirect, byteOffset");
     });
 
     const auto emitGroupArgs = [&](const b8 withTypes){
@@ -1795,7 +1971,7 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     else
         out.append("\r\n");
     out.append("    template<typename CommandListT>\r\n");
-    out.append("    static void DispatchGroupsVariant(CommandListT& cmd, const ::StringView variantName, ");
+    out.append("    static ::b8 DispatchGroupsVariant(CommandListT& cmd, const ::StringView variantName, ");
     emitGroupArgs(true);
     out.append("){\r\n");
     out.append("        if(groupX == 0u");
@@ -1803,16 +1979,17 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
         out.append(" || groupY == 0u");
     if(dim >= 3u)
         out.append(" || groupZ == 0u");
-    out.append(")\r\n            return;\r\n");
+    out.append(")\r\n            return true;\r\n");
     emitWildcardPackAndBind();
     out.append("        cmd.dispatch(groupX, ");
     out.append(dim >= 2u ? "groupY, " : "1u, ");
     out.append(dim >= 3u ? "groupZ);\r\n" : "1u);\r\n");
+    __hidden_adhd_header_emitter::EmitGpuReturnLaunchStatusCpp(out);
     out.append("    }\r\n");
     if(!isSyntheticGpuFor)
         out.append("public:\r\n");
     emitKernelDefaultAndTypedOverloads({}, "DispatchGroups", "DispatchGroupsVariant", emitGroupArgs);
-    emitKernelGraphOverloads({}, "DispatchGroupsVariant", "DispatchGroups", emitGroupArgs, [&](){
+    emitKernelGraphOverloads({}, "DispatchGroupsVariant", "DispatchGroups", false, emitGroupArgs, [&](){
         out.append("groupX");
         if(dim >= 2u) out.append(", groupY");
         if(dim >= 3u) out.append(", groupZ");
@@ -1847,11 +2024,13 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         if(!unionDefines.empty())
             out.append(" : public ").append(gpuTemplateInst->templatePipeline->name).append("Variants");
         out.append("{\r\n");
+        out.append("    using SelfT = ").append(gpuTemplateInst->templatePipeline->name).append(";\r\n");
 
         emitTemplateSpecializationBindings(out, pipeTmplParams, pipeTmplArgs, "public:\r\n");
     }
     else{
         out.append("struct ").append(pipeline.name).append(" final{\r\n");
+        out.append("    using SelfT = ").append(pipeline.name).append(";\r\n");
     }
 
     b8 hasVertexStage = false;
@@ -1870,23 +2049,60 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     b8 hasCallableStage = false;
     const MethodDecl* computeStageMethod = nullptr;
 
+    const auto markPipelineStageFlag = [&](const MStringView stageName)noexcept -> void{
+        if(stageName == "vertex") hasVertexStage = true;
+        else if(stageName == "hull") hasHullStage = true;
+        else if(stageName == "domain") hasDomainStage = true;
+        else if(stageName == "geometry") hasGeometryStage = true;
+        else if(stageName == "fragment") hasFragmentStage = true;
+        else if(stageName == "mesh") hasMeshStage = true;
+        else if(stageName == "amplification") hasAmplificationStage = true;
+        else if(stageName == "raygeneration") hasRayGenerationStage = true;
+        else if(stageName == "closesthit") hasClosestHitStage = true;
+        else if(stageName == "anyhit") hasAnyHitStage = true;
+        else if(stageName == "miss") hasMissStage = true;
+        else if(stageName == "intersection") hasIntersectionStage = true;
+        else if(stageName == "callable") hasCallableStage = true;
+    };
+
+    struct EmittedPipelineStageMeta final{
+        MStringView methodName;
+        MStringView effStage;
+        MString capName;
+        MString entryName;
+        MString assetName;
+        u32 waveSize = 0u;
+    };
+    MVector<EmittedPipelineStageMeta> emittedStages(m_arena);
+    const auto hasNamedMethod = [&](const MStringView methodName)noexcept -> b8{
+        for(const EmittedPipelineStageMeta& s : emittedStages){
+            if(s.methodName == methodName)
+                return true;
+        }
+        return false;
+    };
+    const auto findStageMeta = [&](const MStringView methodName, const MStringView fallbackEffStage)noexcept -> const EmittedPipelineStageMeta*{
+        if(!methodName.empty()){
+            for(const EmittedPipelineStageMeta& s : emittedStages){
+                if(s.methodName == methodName)
+                    return &s;
+            }
+        }
+        if(!fallbackEffStage.empty()){
+            for(const EmittedPipelineStageMeta& s : emittedStages){
+                if(s.effStage == fallbackEffStage)
+                    return &s;
+            }
+        }
+        return nullptr;
+    };
+
     for(const MethodDecl* method : pipeline.methods){
         if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
             continue;
-        if(method->name == "vertex"){ hasVertexStage = true; }
-        else if(method->name == "hull") hasHullStage = true;
-        else if(method->name == "domain") hasDomainStage = true;
-        else if(method->name == "geometry") hasGeometryStage = true;
-        else if(method->name == "fragment") hasFragmentStage = true;
-        else if(method->name == "mesh") hasMeshStage = true;
-        else if(method->name == "amplification") hasAmplificationStage = true;
-        else if(method->name == "compute"){ hasComputeStage = true; computeStageMethod = method; }
-        else if(method->name == "raygeneration") hasRayGenerationStage = true;
-        else if(method->name == "closesthit") hasClosestHitStage = true;
-        else if(method->name == "anyhit") hasAnyHitStage = true;
-        else if(method->name == "miss") hasMissStage = true;
-        else if(method->name == "intersection") hasIntersectionStage = true;
-        else if(method->name == "callable") hasCallableStage = true;
+        const MStringView effStage = GpuPartitionAnalyzer::EffectivePipelineStageName(*method);
+        if(method->name == "compute"){ hasComputeStage = true; computeStageMethod = method; }
+        else markPipelineStageFlag(effStage);
 
         MString entryName(m_arena);
         entryName.append(pipeline.name.data(), pipeline.name.size());
@@ -1906,11 +2122,48 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
 
         MString capName(m_arena);
         ShaderMetadataExtractor::AppendCapitalizedStageName(capName, method->name);
+        const u32 waveSize = method->hasWaveSize ? method->waveSize : 0u;
         out.append("    static constexpr const char* s_").append(capName).append("EntryName = \"").append(entryName).append("\";\r\n");
         out.append("    static constexpr ::Name s_").append(capName).append("ShaderAssetId = ::Name(\"").append(assetName).append("\");\r\n");
         out.append("    static constexpr ::u32 s_").append(capName).append("WaveSize = ");
-        AppendUnsignedDecimal(out, method->hasWaveSize ? method->waveSize : 0u);
+        AppendUnsignedDecimal(out, waveSize);
         out.append("u;\r\n");
+        for(const ParamDecl& p : method->params){
+            if(p.isShaderRecord && p.type){
+                out.append("    using ").append(capName).append("Record = ");
+                m_typeEmitter.emitTypeCpp(out, *p.type);
+                out.append(";\r\n");
+                break;
+            }
+        }
+
+        emittedStages.push_back(EmittedPipelineStageMeta{
+            method->name,
+            effStage,
+            Move(capName),
+            Move(entryName),
+            Move(assetName),
+            waveSize
+        });
+    }
+
+    for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
+        if(!borrow.resolvedTarget || borrow.resolvedStageName.empty())
+            continue;
+        if(borrow.resolvedStageName == "compute"){
+            hasComputeStage = true;
+            computeStageMethod = borrow.resolvedMethod;
+        }
+        else{
+            markPipelineStageFlag(borrow.resolvedStageName);
+        }
+        MString qualTarget(m_arena);
+        m_typeEmitter.appendQualifiedName(qualTarget, borrow.resolvedTarget->cppNamespace, borrow.resolvedTarget->name);
+        MString capName(m_arena);
+        ShaderMetadataExtractor::AppendCapitalizedStageName(capName, borrow.resolvedStageName);
+        out.append("    static constexpr const char* s_").append(capName).append("EntryName = ").append(qualTarget).append("::s_").append(capName).append("EntryName;\r\n");
+        out.append("    static constexpr ::Name s_").append(capName).append("ShaderAssetId = ").append(qualTarget).append("::s_").append(capName).append("ShaderAssetId;\r\n");
+        out.append("    static constexpr ::u32 s_").append(capName).append("WaveSize = ").append(qualTarget).append("::s_").append(capName).append("WaveSize;\r\n");
     }
 
     out.append("    static constexpr ::b8 s_HasVertexStage = ").append(hasVertexStage ? "true" : "false").append(";\r\n");
@@ -1927,11 +2180,52 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     out.append("    static constexpr ::b8 s_HasMissStage = ").append(hasMissStage ? "true" : "false").append(";\r\n");
     out.append("    static constexpr ::b8 s_HasIntersectionStage = ").append(hasIntersectionStage ? "true" : "false").append(";\r\n");
     out.append("    static constexpr ::b8 s_HasCallableStage = ").append(hasCallableStage ? "true" : "false").append(";\r\n");
+    if(!hasVertexStage) out.append("    static constexpr ::Name s_VertexShaderAssetId = ::Name();\r\n    static constexpr ::u32 s_VertexWaveSize = 0u;\r\n");
+    if(!hasHullStage) out.append("    static constexpr ::Name s_HullShaderAssetId = ::Name();\r\n    static constexpr ::u32 s_HullWaveSize = 0u;\r\n");
+    if(!hasDomainStage) out.append("    static constexpr ::Name s_DomainShaderAssetId = ::Name();\r\n    static constexpr ::u32 s_DomainWaveSize = 0u;\r\n");
+    if(!hasGeometryStage) out.append("    static constexpr ::Name s_GeometryShaderAssetId = ::Name();\r\n    static constexpr ::u32 s_GeometryWaveSize = 0u;\r\n");
+    if(!hasFragmentStage) out.append("    static constexpr ::Name s_FragmentShaderAssetId = ::Name();\r\n    static constexpr ::u32 s_FragmentWaveSize = 0u;\r\n");
+    if(!hasAmplificationStage) out.append("    static constexpr ::Name s_AmplificationShaderAssetId = ::Name();\r\n    static constexpr ::u32 s_AmplificationWaveSize = 0u;\r\n");
+    if(!hasMeshStage) out.append("    static constexpr ::Name s_MeshShaderAssetId = ::Name();\r\n    static constexpr ::u32 s_MeshWaveSize = 0u;\r\n");
+    if(!hasComputeStage) out.append("    static constexpr ::u32 s_ComputeWaveSize = 0u;\r\n");
+    if(!hasRayGenerationStage) out.append("    static constexpr ::Name s_RaygenerationShaderAssetId = ::Name();\r\n    static constexpr ::u32 s_RaygenerationWaveSize = 0u;\r\n");
+    const auto emitRtCanonicalFallback = [&](const b8 hasStage, const MStringView canonicalMethodName, const MStringView canonicalCap){
+        if(!hasStage){
+            out.append("    static constexpr ::Name s_").append(canonicalCap).append("ShaderAssetId = ::Name();\r\n");
+            out.append("    static constexpr ::u32 s_").append(canonicalCap).append("WaveSize = 0u;\r\n");
+        }
+        else if(!hasNamedMethod(canonicalMethodName)){
+            if(const EmittedPipelineStageMeta* firstMeta = findStageMeta({}, canonicalMethodName)){
+                out.append("    static constexpr ::Name s_").append(canonicalCap).append("ShaderAssetId = s_").append(firstMeta->capName).append("ShaderAssetId;\r\n");
+                out.append("    static constexpr ::u32 s_").append(canonicalCap).append("WaveSize = s_").append(firstMeta->capName).append("WaveSize;\r\n");
+            }
+        }
+    };
+    emitRtCanonicalFallback(hasMissStage, "miss", "Miss");
+    emitRtCanonicalFallback(hasClosestHitStage, "closesthit", "Closesthit");
+    emitRtCanonicalFallback(hasAnyHitStage, "anyhit", "Anyhit");
+    emitRtCanonicalFallback(hasIntersectionStage, "intersection", "Intersection");
+    emitRtCanonicalFallback(hasCallableStage, "callable", "Callable");
     const b8 supportsComputeCpuRun = hasComputeStage && computeStageMethod && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(pipeline, m_symbols, nullptr, pipeTmplParams, pipeTmplArgs);
     if(hasComputeStage)
         out.append("    static constexpr ::b8 s_SupportsCpuRun = ").append(supportsComputeCpuRun ? "true" : "false").append(";\r\n");
+    out.append("    static constexpr ::b8 s_HasDefaultCpuThreshold = ").append(pipeline.hasGpuCpuThreshold ? "true" : "false").append(";\r\n");
+    out.append("    static constexpr ::u64 s_DefaultCpuThreshold = ");
+    if(pipeline.hasGpuCpuThreshold && pipeline.gpuCpuThresholdExpr){
+        out.append("static_cast<::u64>(");
+        m_typeEmitter.emitConstantExprCpp(out, *pipeline.gpuCpuThresholdExpr);
+        out.append(");\r\n");
+    }
+    else{
+        out.append("0ull;\r\n");
+    }
+    out.append("    static constexpr ::b8 s_DefaultCpuThresholdParallel = ").append((pipeline.hasGpuCpuThreshold && pipeline.gpuCpuThresholdParallel) ? "true" : "false").append(";\r\n");
+    const u8 computeDim = computeStageMethod ? GpuPartitionAnalyzer::ComputeThreadgroupDim(*computeStageMethod) : 1u;
     if(computeStageMethod){
         __hidden_adhd_header_emitter::EmitThreadGroupSizeConstants(out, m_typeEmitter, "s_ComputeThreadGroupSize", computeStageMethod->numThreads);
+        out.append("    static constexpr ::u32 s_ComputeDimension = ");
+        AppendUnsignedDecimal(out, computeDim);
+        out.append("u;\r\n");
     }
 
     MVector<GpuPipelineMergedParam> mergedParams(m_arena);
@@ -1943,7 +2237,8 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     AppendUnsignedDecimal(out, static_cast<u32>(paramsByteSize));
     out.append("u;\r\n");
     out.append("    static constexpr ::b8 s_UsesParamSpill = ").append(useSpill ? "true" : "false").append(";\r\n");
-    __hidden_adhd_header_emitter::EmitGpuSpecConstantsBlockCpp(out, m_typeEmitter, m_symbols, nullptr, &pipeline, m_arena);
+    b8 pipeHasSpecConsts = false;
+    __hidden_adhd_header_emitter::EmitGpuSpecConstantsBlockCpp(out, m_typeEmitter, m_symbols, nullptr, &pipeline, m_arena, &pipeHasSpecConsts);
 
     MVector<__hidden_adhd_header_emitter::GpuParamView> paramViews(m_arena);
     paramViews.reserve(mergedParams.size());
@@ -1960,15 +2255,16 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     );
 
     MVector<MString> pipeVariantEnums(m_arena);
-    b8 pipeVariantOverflow = false;
     if(gpuTemplateInst){
-        MString dummyVariantDecl(m_arena);
-        ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(dummyVariantDecl, pipeline, m_arena, &pipeVariantEnums, &pipeVariantOverflow);
+        MVector<PreparedVariantAxisInfo> preparedAxes(m_arena);
+        ShaderMetadataExtractor::CollectPipelinePreparedVariantAxes(pipeline, m_arena, preparedAxes);
+        pipeVariantEnums.reserve(preparedAxes.size());
+        for(PreparedVariantAxisInfo& axis : preparedAxes)
+            pipeVariantEnums.push_back(Move(axis.enumName));
     }
     else{
-        ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(out, pipeline, m_arena, &pipeVariantEnums, &pipeVariantOverflow);
+        ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(out, pipeline, m_arena, &pipeVariantEnums);
     }
-    const b8 emitTypedPipeVariants = !pipeVariantEnums.empty() && !pipeVariantOverflow;
 
     struct VertAttrEntry final{
         MStringView semantic;
@@ -2025,17 +2321,18 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
                 ? f->vertexFormat
                 : BuiltinTypeSemantics::TryMapAdhdVertexTypeToRhiFormat(fBase);
             u32 fieldBytes = 0u;
-            if(f->shaderSemantic.empty() || fmt.empty() || (hasExplicitVertexLayout && !BuiltinTypeSemantics::TryGetRhiVertexFormatByteSize(fmt, fieldBytes))){
+            if(fmt.empty() || (hasExplicitVertexLayout && !BuiltinTypeSemantics::TryGetRhiVertexFormatByteSize(fmt, fieldBytes))){
                 allValid = false;
                 break;
             }
+            const MStringView semanticName = f->shaderSemantic.empty() ? f->name : f->shaderSemantic;
             const u32 streamIdx = f->hasVertexBufferIndex ? f->vertexBufferIndex : 0u;
             usize offsetVal = f->resolvedOffset;
             if(hasExplicitVertexLayout){
                 offsetVal = static_cast<usize>(streamOffsets[streamIdx]);
                 streamOffsets[streamIdx] += fieldBytes;
             }
-            vertAttrs.push_back(VertAttrEntry{ f->shaderSemantic, fmt, offsetVal, static_cast<u32>(vertTotalSize), streamIdx, f->hasVertexBufferIndex, f->isVertexInstanced });
+            vertAttrs.push_back(VertAttrEntry{ semanticName, fmt, offsetVal, static_cast<u32>(vertTotalSize), streamIdx, f->hasVertexBufferIndex, f->isVertexInstanced });
         }
         if(!allValid){
             vertAttrs.clear();
@@ -2334,13 +2631,58 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             out.append("        return fbInfo;\r\n");
             out.append("    }\r\n\r\n");
         }
+        else{
+            out.append("    template<typename FramebufferInfoT>\r\n");
+            out.append("    [[nodiscard]] static FramebufferInfoT BuildFramebufferInfo()noexcept{\r\n");
+            out.append("        return FramebufferInfoT{};\r\n");
+            out.append("    }\r\n\r\n");
+        }
+        if(vertAttrs.empty()){
+            out.append("    static constexpr ::u32 s_VertexAttributeCount = 0u;\r\n");
+            out.append("    static constexpr ::u32 s_VertexStride = 0u;\r\n");
+            out.append("    template<typename InputLayoutHandleT, typename VertexAttributeDescT, typename FormatEnumT, typename DeviceT>\r\n");
+            out.append("    [[nodiscard]] static InputLayoutHandleT CreateInputLayout(DeviceT&)noexcept{\r\n");
+            out.append("        return InputLayoutHandleT{};\r\n");
+            out.append("    }\r\n\r\n");
+        }
+        else{
+            out.append("    template<typename InputLayoutHandleT, typename VertexAttributeDescT, typename FormatEnumT, typename DeviceT>\r\n");
+            out.append("    [[nodiscard]] static InputLayoutHandleT CreateInputLayout(DeviceT& device)noexcept{\r\n");
+            out.append("        const auto attrs = BuildVertexAttributes<VertexAttributeDescT, FormatEnumT>();\r\n");
+            out.append("        const auto ilRes = device.createInputLayout(attrs.data(), static_cast<::u32>(attrs.size()));\r\n");
+            out.append("        return ilRes.has_value() ? ilRes.value() : InputLayoutHandleT{};\r\n");
+            out.append("    }\r\n\r\n");
+        }
     }
     else if(hasRayGenerationStage){
+        MVector<const EmittedPipelineStageMeta*> missStages(m_arena);
+        MVector<const EmittedPipelineStageMeta*> callableStages(m_arena);
+        for(const EmittedPipelineStageMeta& st : emittedStages){
+            if(st.effStage == "miss")
+                missStages.push_back(&st);
+            else if(st.effStage == "callable")
+                callableStages.push_back(&st);
+        }
+
         MVector<GpuPipelineRayHitGroupState> effectiveHitGroups(m_arena);
         if(!ps.rayHitGroups.empty()){
             effectiveHitGroups.reserve(ps.rayHitGroups.size());
-            for(const GpuPipelineRayHitGroupState& hg : ps.rayHitGroups)
+            for(GpuPipelineRayHitGroupState hg : ps.rayHitGroups){
+                if(hg.hasClosestHit && hg.closestHitMethod.empty()){
+                    if(const EmittedPipelineStageMeta* m = findStageMeta({}, "closesthit"))
+                        hg.closestHitMethod = m->methodName;
+                }
+                if(hg.hasAnyHit && hg.anyHitMethod.empty()){
+                    if(const EmittedPipelineStageMeta* m = findStageMeta({}, "anyhit"))
+                        hg.anyHitMethod = m->methodName;
+                }
+                if(hg.hasIntersection && hg.intersectionMethod.empty()){
+                    if(const EmittedPipelineStageMeta* m = findStageMeta({}, "intersection"))
+                        hg.intersectionMethod = m->methodName;
+                }
+                hg.isProcedural = hg.hasIntersection || !hg.intersectionMethod.empty();
                 effectiveHitGroups.push_back(hg);
+            }
         }
         else if(hasClosestHitStage || hasAnyHitStage || hasIntersectionStage){
             GpuPipelineRayHitGroupState defHg;
@@ -2349,6 +2691,12 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             defHg.hasAnyHit = hasAnyHitStage;
             defHg.hasIntersection = hasIntersectionStage;
             defHg.isProcedural = hasIntersectionStage;
+            if(const EmittedPipelineStageMeta* m = findStageMeta({}, "closesthit"))
+                defHg.closestHitMethod = m->methodName;
+            if(const EmittedPipelineStageMeta* m = findStageMeta({}, "anyhit"))
+                defHg.anyHitMethod = m->methodName;
+            if(const EmittedPipelineStageMeta* m = findStageMeta({}, "intersection"))
+                defHg.intersectionMethod = m->methodName;
             effectiveHitGroups.push_back(defHg);
         }
 
@@ -2362,6 +2710,12 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         stateHash = __hidden_adhd_header_emitter::Fnv1a64MixBool(stateHash, ps.allowClusterAccelerationStructures);
         stateHash = __hidden_adhd_header_emitter::Fnv1a64MixBool(stateHash, ps.allowSpheres);
         stateHash = __hidden_adhd_header_emitter::Fnv1a64MixBool(stateHash, ps.allowLinearSweptSpheres);
+        stateHash = UpdateFnv64U32LittleEndian(stateHash, static_cast<u32>(missStages.size()));
+        for(const EmittedPipelineStageMeta* ms : missStages)
+            stateHash = __hidden_adhd_header_emitter::Fnv1a64MixString(stateHash, ms->methodName);
+        stateHash = UpdateFnv64U32LittleEndian(stateHash, static_cast<u32>(callableStages.size()));
+        for(const EmittedPipelineStageMeta* cs : callableStages)
+            stateHash = __hidden_adhd_header_emitter::Fnv1a64MixString(stateHash, cs->methodName);
         stateHash = UpdateFnv64U32LittleEndian(stateHash, static_cast<u32>(effectiveHitGroups.size()));
         for(const GpuPipelineRayHitGroupState& hg : effectiveHitGroups){
             stateHash = __hidden_adhd_header_emitter::Fnv1a64MixString(stateHash, hg.exportName);
@@ -2369,6 +2723,9 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             stateHash = __hidden_adhd_header_emitter::Fnv1a64MixBool(stateHash, hg.hasAnyHit);
             stateHash = __hidden_adhd_header_emitter::Fnv1a64MixBool(stateHash, hg.hasIntersection);
             stateHash = __hidden_adhd_header_emitter::Fnv1a64MixBool(stateHash, hg.isProcedural);
+            stateHash = __hidden_adhd_header_emitter::Fnv1a64MixString(stateHash, hg.closestHitMethod);
+            stateHash = __hidden_adhd_header_emitter::Fnv1a64MixString(stateHash, hg.anyHitMethod);
+            stateHash = __hidden_adhd_header_emitter::Fnv1a64MixString(stateHash, hg.intersectionMethod);
         }
 
         out.append("    static constexpr ::b8 s_HasDeclaredPipelineState = ").append(hasDeclaredRtState ? "true" : "false").append(";\r\n");
@@ -2388,12 +2745,51 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         out.append("    static constexpr ::b8 s_AllowClusterAccelerationStructures = ").append(ps.allowClusterAccelerationStructures ? "true" : "false").append(";\r\n");
         out.append("    static constexpr ::b8 s_AllowSpheres = ").append(ps.allowSpheres ? "true" : "false").append(";\r\n");
         out.append("    static constexpr ::b8 s_AllowLinearSweptSpheres = ").append(ps.allowLinearSweptSpheres ? "true" : "false").append(";\r\n");
+        out.append("    struct RayShaderEntry final{\r\n");
+        out.append("        const char* exportName;\r\n");
+        out.append("        ::Name assetId;\r\n");
+        out.append("        ::u32 waveSize;\r\n");
+        out.append("    };\r\n");
+        out.append("    static constexpr ::u32 s_MissShaderCount = ");
+        AppendUnsignedDecimal(out, static_cast<u32>(missStages.size()));
+        out.append("u;\r\n");
+        if(!missStages.empty()){
+            out.append("    static constexpr RayShaderEntry s_MissShaders[s_MissShaderCount] = {\r\n");
+            for(usize mi = 0u; mi < missStages.size(); ++mi){
+                const EmittedPipelineStageMeta* ms = missStages[mi];
+                out.append("        RayShaderEntry{ \"").append(ms->methodName).append("\", s_").append(ms->capName).append("ShaderAssetId, s_").append(ms->capName).append("WaveSize }");
+                if(mi + 1u < missStages.size())
+                    out.push_back(',');
+                out.append("\r\n");
+            }
+            out.append("    };\r\n");
+        }
+        out.append("    static constexpr ::u32 s_CallableShaderCount = ");
+        AppendUnsignedDecimal(out, static_cast<u32>(callableStages.size()));
+        out.append("u;\r\n");
+        if(!callableStages.empty()){
+            out.append("    static constexpr RayShaderEntry s_CallableShaders[s_CallableShaderCount] = {\r\n");
+            for(usize ci = 0u; ci < callableStages.size(); ++ci){
+                const EmittedPipelineStageMeta* cs = callableStages[ci];
+                out.append("        RayShaderEntry{ \"").append(cs->methodName).append("\", s_").append(cs->capName).append("ShaderAssetId, s_").append(cs->capName).append("WaveSize }");
+                if(ci + 1u < callableStages.size())
+                    out.push_back(',');
+                out.append("\r\n");
+            }
+            out.append("    };\r\n");
+        }
         out.append("    struct HitGroupInfo final{\r\n");
         out.append("        const char* exportName;\r\n");
         out.append("        ::b8 hasClosestHit;\r\n");
         out.append("        ::b8 hasAnyHit;\r\n");
         out.append("        ::b8 hasIntersection;\r\n");
         out.append("        ::b8 isProcedural;\r\n");
+        out.append("        ::Name closestHitShaderId;\r\n");
+        out.append("        ::Name anyHitShaderId;\r\n");
+        out.append("        ::Name intersectionShaderId;\r\n");
+        out.append("        ::u32 closestHitWaveSize;\r\n");
+        out.append("        ::u32 anyHitWaveSize;\r\n");
+        out.append("        ::u32 intersectionWaveSize;\r\n");
         out.append("    };\r\n");
         out.append("    static constexpr ::u32 s_HitGroupCount = ");
         AppendUnsignedDecimal(out, static_cast<u32>(effectiveHitGroups.size()));
@@ -2402,11 +2798,21 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             out.append("    static constexpr HitGroupInfo s_HitGroups[s_HitGroupCount] = {\r\n");
             for(usize hi = 0u; hi < effectiveHitGroups.size(); ++hi){
                 const GpuPipelineRayHitGroupState& hg = effectiveHitGroups[hi];
+                const EmittedPipelineStageMeta* chitMeta = hg.hasClosestHit ? findStageMeta(hg.closestHitMethod, "closesthit") : nullptr;
+                const EmittedPipelineStageMeta* ahitMeta = hg.hasAnyHit ? findStageMeta(hg.anyHitMethod, "anyhit") : nullptr;
+                const EmittedPipelineStageMeta* isectMeta = hg.hasIntersection ? findStageMeta(hg.intersectionMethod, "intersection") : nullptr;
                 out.append("        HitGroupInfo{ \"").append(hg.exportName).append("\", ")
                     .append(hg.hasClosestHit ? "true" : "false").append(", ")
                     .append(hg.hasAnyHit ? "true" : "false").append(", ")
                     .append(hg.hasIntersection ? "true" : "false").append(", ")
-                    .append(hg.isProcedural ? "true" : "false").append(" }");
+                    .append(hg.isProcedural ? "true" : "false").append(", ");
+                if(chitMeta) out.append("s_").append(chitMeta->capName).append("ShaderAssetId, "); else out.append("::Name(), ");
+                if(ahitMeta) out.append("s_").append(ahitMeta->capName).append("ShaderAssetId, "); else out.append("::Name(), ");
+                if(isectMeta) out.append("s_").append(isectMeta->capName).append("ShaderAssetId, "); else out.append("::Name(), ");
+                if(chitMeta) out.append("s_").append(chitMeta->capName).append("WaveSize, "); else out.append("0u, ");
+                if(ahitMeta) out.append("s_").append(ahitMeta->capName).append("WaveSize, "); else out.append("0u, ");
+                if(isectMeta) out.append("s_").append(isectMeta->capName).append("WaveSize"); else out.append("0u");
+                out.append(" }");
                 if(hi + 1u < effectiveHitGroups.size())
                     out.push_back(',');
                 out.append("\r\n");
@@ -2443,7 +2849,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
                 out.append(", ");
             const GpuPipelineMergedParam& mp = mergedParams[i];
             if(withTypes && mp.type){
-                m_typeEmitter.emitParamTypeCpp(out, mp.mode, *mp.type, true, false);
+                m_typeEmitter.emitParamTypeCpp(out, ParamPassingMode::In, *mp.type, true, false);
                 out.push_back(' ');
             }
             out.append(mp.name.data(), mp.name.size());
@@ -2454,7 +2860,8 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         out.append("    struct Params final{\r\n");
         for(const GpuPipelineMergedParam& mp : mergedParams)
             __hidden_adhd_header_emitter::EmitGpuPushConstantFieldCpp(out, m_typeEmitter, m_symbols, mp.type, mp.name);
-        out.append("    };\r\n\r\n");
+        out.append("    };\r\n");
+        out.append("    static_assert(sizeof(Params) == s_ParamsByteSize, \"ADHD GPU Params layout diverged from Slang ScalarDataLayout\");\r\n\r\n");
 
         out.append("    [[nodiscard]] static Params Pack(");
         emitMergedArgs(true, false);
@@ -2480,18 +2887,31 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         const MStringView extraTemplateParams,
         const MStringView variantFn,
         const MStringView defaultFn,
-        const MStringView bindFn,
-        const MStringView bindLeadArgs,
-        const b8 passStateKey,
+        const __hidden_adhd_header_emitter::PipelineBindKind bindKind,
+        const b8 isIndirect,
         const MStringView typedLeadParams,
-        const MStringView forwardLeadArgs,
-        const MStringView drawCallStmt
+        const MStringView directForwardLeadArgs,
+        const MStringView graphForwardLeadArgs,
+        const MStringView drawCallStmt,
+        const MStringView preZeroCheckStmt = {}
     ){
         out.append("private:\r\n    template<typename CommandListT").append(extraTemplateParams).append(">\r\n");
-        out.append("    static void ").append(variantFn).append("(CommandListT& cmd, const ::StringView variantName, ").append(typedLeadParams);
+        out.append("    static ::b8 ").append(variantFn).append("(CommandListT& cmd, const ::StringView variantName, ").append(typedLeadParams);
         emitMergedArgs(true, true);
         out.append("){\r\n");
-        if(resourceCount > 0u){
+        if(!preZeroCheckStmt.empty())
+            out.append("        ").append(preZeroCheckStmt).append("\r\n");
+        if(isIndirect){
+            out.append("        const auto __adhd_indirect = cmd.declareKernelResourcesWithIndirect(CollectResources(");
+            __hidden_adhd_header_emitter::EmitGpuHandleArgNames(
+                out,
+                m_symbols,
+                Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
+                m_arena
+            );
+            out.append("), __adhd_indirectBuffer);\r\n");
+        }
+        else if(resourceCount > 0u){
             out.append("        cmd.declareKernelResources(CollectResources(");
             __hidden_adhd_header_emitter::EmitGpuHandleArgNames(
                 out,
@@ -2501,237 +2921,274 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             );
             out.append("));\r\n");
         }
-        if(bindFn == "bindKernel"){
-            __hidden_adhd_header_emitter::EmitGpuBindKernelCallCpp(out, bindLeadArgs, "variantName", "s_ComputeWaveSize");
+        switch(bindKind){
+        case __hidden_adhd_header_emitter::PipelineBindKind::Compute:
+            __hidden_adhd_header_emitter::EmitGpuBindKernelCallCpp(out, "s_ComputeShaderAssetId", "variantName", "s_ComputeWaveSize");
+            break;
+        case __hidden_adhd_header_emitter::PipelineBindKind::Graphics:
+            out.append("        cmd.template bindDeclaredGraphicsPipeline<SelfT>(variantName);\r\n");
+            break;
+        case __hidden_adhd_header_emitter::PipelineBindKind::Meshlet:
+            out.append("        cmd.template bindDeclaredMeshletPipeline<SelfT>(variantName);\r\n");
+            break;
+        case __hidden_adhd_header_emitter::PipelineBindKind::RayTracing:
+            out.append("        cmd.template bindDeclaredRayTracingPipeline<SelfT>(variantName);\r\n");
+            break;
         }
-        else{
-            out.append("        cmd.").append(bindFn).append("(").append(bindLeadArgs).append(", variantName");
-            if(passStateKey)
-                out.append(", s_StateKey");
-            out.append(");\r\n");
-        }
+        __hidden_adhd_header_emitter::EmitGpuBailIfBindFailedCpp(out);
         if(!mergedParams.empty()){
             out.append("        BindPushConstants(cmd");
             emitMergedArgs(false, true);
             out.append(");\r\n");
         }
-        out.append("        ").append(drawCallStmt).append("\r\n    }\r\n\r\n");
+        out.append("        ").append(drawCallStmt).append("\r\n");
+        __hidden_adhd_header_emitter::EmitGpuReturnLaunchStatusCpp(out);
+        out.append("    }\r\n\r\n");
 
-        out.append("public:\r\n    template<typename CommandListT").append(extraTemplateParams).append(">\r\n");
-        out.append("    static void ").append(defaultFn).append("(CommandListT& cmd, ").append(typedLeadParams);
-        emitMergedArgs(true, true);
-        out.append("){\r\n        ").append(variantFn).append("(cmd, ::StringView(\"default\"), ").append(forwardLeadArgs);
-        emitMergedArgs(false, true);
-        out.append(");\r\n    }\r\n\r\n");
-
-        if(emitTypedPipeVariants){
-            out.append("    template<typename CommandListT").append(extraTemplateParams).append(">\r\n");
-            out.append("    static void ").append(defaultFn).append("(CommandListT& cmd, ");
-            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(pipeVariantEnums.data(), pipeVariantEnums.size()), true);
-            out.append(", ").append(typedLeadParams);
-            emitMergedArgs(true, true);
-            out.append("){\r\n        ").append(variantFn).append("(cmd, VariantName(");
-            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(pipeVariantEnums.data(), pipeVariantEnums.size()), false);
-            out.append("), ").append(forwardLeadArgs);
-            emitMergedArgs(false, true);
-            out.append(");\r\n    }\r\n\r\n");
-        }
+        out.append("public:\r\n");
+        __hidden_adhd_header_emitter::EmitGpuLaunchWrapperFamilyCpp(
+            out,
+            extraTemplateParams,
+            "CommandListT",
+            "cmd",
+            "::b8",
+            defaultFn,
+            variantFn,
+            Span<const MString>(pipeVariantEnums.data(), pipeVariantEnums.size()),
+            pipeHasSpecConsts,
+            [&](){
+                out.append(typedLeadParams);
+                emitMergedArgs(true, true);
+            },
+            [&](){
+                out.append(directForwardLeadArgs);
+                emitMergedArgs(false, true);
+            }
+        );
+        out.append("\r\n");
 
         out.append("private:\r\n    template<typename GraphPassT").append(extraTemplateParams).append(">\r\n");
         out.append("    static auto Graph").append(variantFn).append("(GraphPassT& pass, const ::StringView variantName, ").append(typedLeadParams);
         emitMergedArgs(true, true);
-        out.append("){\r\n        return pass.submit(CollectResources(");
-        __hidden_adhd_header_emitter::EmitGpuHandleArgNames(
-            out,
-            m_symbols,
-            Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
-            m_arena
-        );
-        out.append("), variantName, [=](auto& __adhd_cmd, const ::StringView __adhd_variant){\r\n");
-        for(const GpuPipelineMergedParam& mp : mergedParams){
-            if(mp.mode == ParamPassingMode::Mut || mp.mode == ParamPassingMode::Out)
-                out.append("            auto __adhd_m_").append(mp.name).append(" = ").append(mp.name).append(";\r\n");
+        if(isIndirect){
+            out.append("){\r\n        return pass.submitWithIndirect(CollectResources(");
+            __hidden_adhd_header_emitter::EmitGpuHandleArgNames(
+                out,
+                m_symbols,
+                Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
+                m_arena
+            );
+            out.append("), __adhd_indirectBuffer, variantName, [=](auto& __adhd_cmd, const ::StringView __adhd_variant, const auto& __adhd_indirect){\r\n");
         }
-        out.append("            ").append(variantFn).append("(__adhd_cmd, __adhd_variant, ").append(forwardLeadArgs);
+        else{
+            out.append("){\r\n        return pass.submit(CollectResources(");
+            __hidden_adhd_header_emitter::EmitGpuHandleArgNames(
+                out,
+                m_symbols,
+                Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
+                m_arena
+            );
+            out.append("), variantName, [=](auto& __adhd_cmd, const ::StringView __adhd_variant){\r\n");
+        }
+        out.append("            ").append(variantFn).append("(__adhd_cmd, __adhd_variant, ");
+        out.append(graphForwardLeadArgs);
         for(const GpuPipelineMergedParam& mp : mergedParams){
             out.append(", ");
-            if(mp.mode == ParamPassingMode::Mut || mp.mode == ParamPassingMode::Out)
-                out.append("__adhd_m_");
             out.append(mp.name.data(), mp.name.size());
         }
         out.append(");\r\n        });\r\n    }\r\n\r\n");
 
-        out.append("public:\r\n    template<typename GraphPassT").append(extraTemplateParams).append(">\r\n");
-        out.append("    static auto Graph").append(defaultFn).append("(GraphPassT& pass, ").append(typedLeadParams);
-        emitMergedArgs(true, true);
-        out.append("){\r\n        return Graph").append(variantFn).append("(pass, ::StringView(\"default\"), ").append(forwardLeadArgs);
-        emitMergedArgs(false, true);
-        out.append(");\r\n    }\r\n\r\n");
-
-        if(emitTypedPipeVariants){
-            out.append("    template<typename GraphPassT").append(extraTemplateParams).append(">\r\n");
-            out.append("    static auto Graph").append(defaultFn).append("(GraphPassT& pass, ");
-            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(pipeVariantEnums.data(), pipeVariantEnums.size()), true);
-            out.append(", ").append(typedLeadParams);
-            emitMergedArgs(true, true);
-            out.append("){\r\n        return Graph").append(variantFn).append("(pass, VariantName(");
-            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(pipeVariantEnums.data(), pipeVariantEnums.size()), false);
-            out.append("), ").append(forwardLeadArgs);
-            emitMergedArgs(false, true);
-            out.append(");\r\n    }\r\n\r\n");
-        }
+        out.append("public:\r\n");
+        MString graphDefaultFn(m_arena);
+        graphDefaultFn.append("Graph").append(defaultFn);
+        MString graphVariantFn(m_arena);
+        graphVariantFn.append("Graph").append(variantFn);
+        __hidden_adhd_header_emitter::EmitGpuLaunchWrapperFamilyCpp(
+            out,
+            extraTemplateParams,
+            "GraphPassT",
+            "pass",
+            "auto",
+            MStringView(graphDefaultFn.data(), graphDefaultFn.size()),
+            MStringView(graphVariantFn.data(), graphVariantFn.size()),
+            Span<const MString>(pipeVariantEnums.data(), pipeVariantEnums.size()),
+            pipeHasSpecConsts,
+            [&](){
+                out.append(typedLeadParams);
+                emitMergedArgs(true, true);
+            },
+            [&](){
+                out.append(directForwardLeadArgs);
+                emitMergedArgs(false, true);
+            }
+        );
+        out.append("\r\n");
     };
 
     if(hasVertexStage){
-        MString gfxBindLeadArgs(m_arena);
-        if(hasHullStage || hasDomainStage || hasGeometryStage){
-            gfxBindLeadArgs
-                .append("s_VertexShaderAssetId, ")
-                .append(hasHullStage ? "s_HullShaderAssetId, " : "::Name(), ")
-                .append(hasDomainStage ? "s_DomainShaderAssetId, " : "::Name(), ")
-                .append(hasGeometryStage ? "s_GeometryShaderAssetId, " : "::Name(), ")
-                .append(hasFragmentStage ? "s_FragmentShaderAssetId" : "::Name()");
-        }
-        else{
-            gfxBindLeadArgs
-                .append("s_VertexShaderAssetId, ")
-                .append(hasFragmentStage ? "s_FragmentShaderAssetId" : "::Name()");
-        }
         emitPipelineLaunchPair(
             {},
             "DrawVariant",
             "Draw",
-            "bindGraphicsPipeline",
-            MStringView(gfxBindLeadArgs.data(), gfxBindLeadArgs.size()),
-            true,
-            "const ::u32 vertexCount, const ::u32 instanceCount",
-            "vertexCount, instanceCount",
-            "cmd.draw(vertexCount, instanceCount, 0u, 0u);"
+            __hidden_adhd_header_emitter::PipelineBindKind::Graphics,
+            false,
+            "const ::u32 __adhd_vertexCount, const ::u32 __adhd_instanceCount, const ::u32 __adhd_startVertex, const ::u32 __adhd_startInstance",
+            "__adhd_vertexCount, __adhd_instanceCount, __adhd_startVertex, __adhd_startInstance",
+            "__adhd_vertexCount, __adhd_instanceCount, __adhd_startVertex, __adhd_startInstance",
+            "cmd.draw(__adhd_vertexCount, __adhd_instanceCount, __adhd_startVertex, __adhd_startInstance);",
+            "if(__adhd_vertexCount == 0u || __adhd_instanceCount == 0u) return true;"
         );
         emitPipelineLaunchPair(
             {},
             "DrawIndexedVariant",
             "DrawIndexed",
-            "bindGraphicsPipeline",
-            MStringView(gfxBindLeadArgs.data(), gfxBindLeadArgs.size()),
-            true,
-            "const ::u32 indexCount, const ::u32 instanceCount, const ::u32 startIndex, const ::i32 baseVertex",
-            "indexCount, instanceCount, startIndex, baseVertex",
-            "cmd.drawIndexed(indexCount, instanceCount, startIndex, baseVertex, 0u);"
+            __hidden_adhd_header_emitter::PipelineBindKind::Graphics,
+            false,
+            "const ::u32 __adhd_indexCount, const ::u32 __adhd_instanceCount, const ::u32 __adhd_startIndex, const ::i32 __adhd_baseVertex, const ::u32 __adhd_startInstance",
+            "__adhd_indexCount, __adhd_instanceCount, __adhd_startIndex, __adhd_baseVertex, __adhd_startInstance",
+            "__adhd_indexCount, __adhd_instanceCount, __adhd_startIndex, __adhd_baseVertex, __adhd_startInstance",
+            "cmd.drawIndexed(__adhd_indexCount, __adhd_instanceCount, __adhd_startIndex, __adhd_baseVertex, __adhd_startInstance);",
+            "if(__adhd_indexCount == 0u || __adhd_instanceCount == 0u) return true;"
         );
         emitPipelineLaunchPair(
             ", typename IndirectBufferT",
             "DrawIndirectVariant",
             "DrawIndirect",
-            "bindGraphicsPipeline",
-            MStringView(gfxBindLeadArgs.data(), gfxBindLeadArgs.size()),
+            __hidden_adhd_header_emitter::PipelineBindKind::Graphics,
             true,
-            "const IndirectBufferT& indirectBuffer, const ::u32 byteOffset, const ::u32 drawCount",
-            "indirectBuffer, byteOffset, drawCount",
-            "cmd.drawIndirect(indirectBuffer, byteOffset, drawCount);"
+            "const IndirectBufferT& __adhd_indirectBuffer, const ::u32 __adhd_byteOffset, const ::u32 __adhd_drawCount",
+            "__adhd_indirectBuffer, __adhd_byteOffset, __adhd_drawCount",
+            "__adhd_indirect, __adhd_byteOffset, __adhd_drawCount",
+            "cmd.drawIndirect(__adhd_indirect, __adhd_byteOffset, __adhd_drawCount);"
         );
         emitPipelineLaunchPair(
             ", typename IndirectBufferT",
             "DrawIndexedIndirectVariant",
             "DrawIndexedIndirect",
-            "bindGraphicsPipeline",
-            MStringView(gfxBindLeadArgs.data(), gfxBindLeadArgs.size()),
+            __hidden_adhd_header_emitter::PipelineBindKind::Graphics,
             true,
-            "const IndirectBufferT& indirectBuffer, const ::u32 byteOffset, const ::u32 drawCount",
-            "indirectBuffer, byteOffset, drawCount",
-            "cmd.drawIndexedIndirect(indirectBuffer, byteOffset, drawCount);"
+            "const IndirectBufferT& __adhd_indirectBuffer, const ::u32 __adhd_byteOffset, const ::u32 __adhd_drawCount",
+            "__adhd_indirectBuffer, __adhd_byteOffset, __adhd_drawCount",
+            "__adhd_indirect, __adhd_byteOffset, __adhd_drawCount",
+            "cmd.drawIndexedIndirect(__adhd_indirect, __adhd_byteOffset, __adhd_drawCount);"
         );
     }
 
     if(hasMeshStage){
-        MString meshBindLeadArgs(m_arena);
-        meshBindLeadArgs
-            .append(hasAmplificationStage ? "s_AmplificationShaderAssetId" : "::Name()")
-            .append(", s_MeshShaderAssetId, ")
-            .append(hasFragmentStage ? "s_FragmentShaderAssetId" : "::Name()");
         emitPipelineLaunchPair(
             {},
             "DispatchMeshVariant",
             "DispatchMesh",
-            "bindMeshletPipeline",
-            MStringView(meshBindLeadArgs.data(), meshBindLeadArgs.size()),
-            true,
-            "const ::u32 groupX, const ::u32 groupY, const ::u32 groupZ",
-            "groupX, groupY, groupZ",
-            "cmd.dispatchMesh(groupX, groupY, groupZ);"
+            __hidden_adhd_header_emitter::PipelineBindKind::Meshlet,
+            false,
+            "const ::u32 __adhd_groupX, const ::u32 __adhd_groupY, const ::u32 __adhd_groupZ",
+            "__adhd_groupX, __adhd_groupY, __adhd_groupZ",
+            "__adhd_groupX, __adhd_groupY, __adhd_groupZ",
+            "cmd.dispatchMesh(__adhd_groupX, __adhd_groupY, __adhd_groupZ);",
+            "if(__adhd_groupX == 0u || __adhd_groupY == 0u || __adhd_groupZ == 0u) return true;"
         );
         emitPipelineLaunchPair(
             ", typename IndirectBufferT",
             "DispatchMeshIndirectVariant",
             "DispatchMeshIndirect",
-            "bindMeshletPipeline",
-            MStringView(meshBindLeadArgs.data(), meshBindLeadArgs.size()),
+            __hidden_adhd_header_emitter::PipelineBindKind::Meshlet,
             true,
-            "const IndirectBufferT& indirectBuffer, const ::u32 byteOffset, const ::u32 drawCount",
-            "indirectBuffer, byteOffset, drawCount",
-            "cmd.dispatchMeshIndirect(indirectBuffer, byteOffset, drawCount);"
+            "const IndirectBufferT& __adhd_indirectBuffer, const ::u32 __adhd_byteOffset, const ::u32 __adhd_drawCount",
+            "__adhd_indirectBuffer, __adhd_byteOffset, __adhd_drawCount",
+            "__adhd_indirect, __adhd_byteOffset, __adhd_drawCount",
+            "cmd.dispatchMeshIndirect(__adhd_indirect, __adhd_byteOffset, __adhd_drawCount);"
         );
     }
 
     if(hasRayGenerationStage){
-        MString rtBindLeadArgs(m_arena);
-        rtBindLeadArgs
-            .append("s_RaygenerationShaderAssetId, ")
-            .append(hasMissStage ? "s_MissShaderAssetId" : "::Name()")
-            .append(", ")
-            .append(hasClosestHitStage ? "s_ClosesthitShaderAssetId" : "::Name()")
-            .append(", ")
-            .append(hasAnyHitStage ? "s_AnyhitShaderAssetId" : "::Name()")
-            .append(", ")
-            .append(hasIntersectionStage ? "s_IntersectionShaderAssetId" : "::Name()")
-            .append(", ")
-            .append(hasCallableStage ? "s_CallableShaderAssetId" : "::Name()");
         emitPipelineLaunchPair(
             {},
             "DispatchRaysVariant",
             "DispatchRays",
-            "bindRayTracingPipeline",
-            MStringView(rtBindLeadArgs.data(), rtBindLeadArgs.size()),
-            true,
-            "const ::u32 width, const ::u32 height, const ::u32 depth",
-            "width, height, depth",
-            "if(width != 0u && height != 0u && depth != 0u) cmd.dispatchRays(width, height, depth);"
+            __hidden_adhd_header_emitter::PipelineBindKind::RayTracing,
+            false,
+            "const ::u32 __adhd_width, const ::u32 __adhd_height, const ::u32 __adhd_depth",
+            "__adhd_width, __adhd_height, __adhd_depth",
+            "__adhd_width, __adhd_height, __adhd_depth",
+            "cmd.dispatchRays(__adhd_width, __adhd_height, __adhd_depth);",
+            "if(__adhd_width == 0u || __adhd_height == 0u || __adhd_depth == 0u) return true;"
         );
         emitPipelineLaunchPair(
             ", typename IndirectBufferT",
             "DispatchRaysIndirectVariant",
             "DispatchRaysIndirect",
-            "bindRayTracingPipeline",
-            MStringView(rtBindLeadArgs.data(), rtBindLeadArgs.size()),
+            __hidden_adhd_header_emitter::PipelineBindKind::RayTracing,
             true,
-            "const IndirectBufferT& indirectBuffer, const ::u32 byteOffset",
-            "indirectBuffer, byteOffset",
-            "cmd.dispatchRaysIndirect(indirectBuffer, byteOffset);"
+            "const IndirectBufferT& __adhd_indirectBuffer, const ::u32 __adhd_byteOffset",
+            "__adhd_indirectBuffer, __adhd_byteOffset",
+            "__adhd_indirect, __adhd_byteOffset",
+            "cmd.dispatchRaysIndirect(__adhd_indirect, __adhd_byteOffset);"
         );
     }
 
     if(hasComputeStage){
+        MString elemTypedParams(m_arena);
+        MString elemForwardArgs(m_arena);
+        MString elemZeroCheck(m_arena);
+        MString elemDispatchStmt(m_arena);
+        elemTypedParams.append("const ::u32 __adhd_countX");
+        elemForwardArgs.append("__adhd_countX");
+        elemZeroCheck.append("if(__adhd_countX == 0u");
+        elemDispatchStmt.append("const ::u32 __adhd_groupX = (__adhd_countX + s_ComputeThreadGroupSizeX - 1u) / s_ComputeThreadGroupSizeX; ");
+        if(computeDim >= 2u){
+            elemTypedParams.append(", const ::u32 __adhd_countY");
+            elemForwardArgs.append(", __adhd_countY");
+            elemZeroCheck.append(" || __adhd_countY == 0u");
+            elemDispatchStmt.append("const ::u32 __adhd_groupY = (__adhd_countY + s_ComputeThreadGroupSizeY - 1u) / s_ComputeThreadGroupSizeY; ");
+        }
+        else{
+            elemDispatchStmt.append("constexpr ::u32 __adhd_groupY = 1u; ");
+        }
+        if(computeDim >= 3u){
+            elemTypedParams.append(", const ::u32 __adhd_countZ");
+            elemForwardArgs.append(", __adhd_countZ");
+            elemZeroCheck.append(" || __adhd_countZ == 0u");
+            elemDispatchStmt.append("const ::u32 __adhd_groupZ = (__adhd_countZ + s_ComputeThreadGroupSizeZ - 1u) / s_ComputeThreadGroupSizeZ; ");
+        }
+        else{
+            elemDispatchStmt.append("constexpr ::u32 __adhd_groupZ = 1u; ");
+        }
+        elemZeroCheck.append(") return true;");
+        elemDispatchStmt.append("cmd.dispatch(__adhd_groupX, __adhd_groupY, __adhd_groupZ);");
+        emitPipelineLaunchPair(
+            {},
+            "DispatchVariant",
+            "Dispatch",
+            __hidden_adhd_header_emitter::PipelineBindKind::Compute,
+            false,
+            MStringView(elemTypedParams.data(), elemTypedParams.size()),
+            MStringView(elemForwardArgs.data(), elemForwardArgs.size()),
+            MStringView(elemForwardArgs.data(), elemForwardArgs.size()),
+            MStringView(elemDispatchStmt.data(), elemDispatchStmt.size()),
+            MStringView(elemZeroCheck.data(), elemZeroCheck.size())
+        );
         emitPipelineLaunchPair(
             {},
             "DispatchGroupsVariant",
             "DispatchGroups",
-            "bindKernel",
-            "s_ComputeShaderAssetId",
+            __hidden_adhd_header_emitter::PipelineBindKind::Compute,
             false,
-            "const ::u32 groupX, const ::u32 groupY, const ::u32 groupZ",
-            "groupX, groupY, groupZ",
-            "if(groupX != 0u && groupY != 0u && groupZ != 0u) cmd.dispatch(groupX, groupY, groupZ);"
+            "const ::u32 __adhd_groupX, const ::u32 __adhd_groupY, const ::u32 __adhd_groupZ",
+            "__adhd_groupX, __adhd_groupY, __adhd_groupZ",
+            "__adhd_groupX, __adhd_groupY, __adhd_groupZ",
+            "cmd.dispatch(__adhd_groupX, __adhd_groupY, __adhd_groupZ);",
+            "if(__adhd_groupX == 0u || __adhd_groupY == 0u || __adhd_groupZ == 0u) return true;"
         );
         emitPipelineLaunchPair(
             ", typename IndirectBufferT",
             "DispatchIndirectVariant",
             "DispatchIndirect",
-            "bindKernel",
-            "s_ComputeShaderAssetId",
-            false,
-            "const IndirectBufferT& indirectBuffer, const ::u32 byteOffset",
-            "indirectBuffer, byteOffset",
-            "cmd.dispatchIndirect(indirectBuffer, byteOffset);"
+            __hidden_adhd_header_emitter::PipelineBindKind::Compute,
+            true,
+            "const IndirectBufferT& __adhd_indirectBuffer, const ::u32 __adhd_byteOffset",
+            "__adhd_indirectBuffer, __adhd_byteOffset",
+            "__adhd_indirect, __adhd_byteOffset",
+            "cmd.dispatchIndirect(__adhd_indirect, __adhd_byteOffset);"
         );
         if(supportsComputeCpuRun){
             out.append("\r\n");
@@ -2786,13 +3243,42 @@ void HeaderEmitter::emitTemplateSpecializationBindings(
 }
 
 b8 HeaderEmitter::MethodContainsGpuFor(const MethodDecl& method)noexcept{
-    const auto stmtHasGpuFor = [&](const auto& self, const Stmt* const stmt)noexcept -> b8{
+    auto exprHasGpuFor = [&](const auto& selfExpr, const auto& selfStmt, const Expr* const expr)noexcept -> b8{
+        if(!expr)
+            return false;
+        if(expr->kind == ExprKind::Lambda){
+            for(const Stmt* const s : expr->lambdaBody){
+                if(selfStmt(selfStmt, s))
+                    return true;
+            }
+        }
+        if(selfExpr(selfExpr, selfStmt, expr->lhs))
+            return true;
+        if(selfExpr(selfExpr, selfStmt, expr->rhs))
+            return true;
+        for(const Expr* const a : expr->arguments){
+            if(selfExpr(selfExpr, selfStmt, a))
+                return true;
+        }
+        return false;
+    };
+    auto stmtHasGpuFor = [&](const auto& self, const Stmt* const stmt)noexcept -> b8{
         if(!stmt)
             return false;
         if(stmt->kind == StmtKind::GpuFor)
             return true;
         if(self(self, stmt->initStmt))
             return true;
+        if(exprHasGpuFor(exprHasGpuFor, self, stmt->expr))
+            return true;
+        if(exprHasGpuFor(exprHasGpuFor, self, stmt->condition))
+            return true;
+        if(exprHasGpuFor(exprHasGpuFor, self, stmt->stepExpr))
+            return true;
+        for(const Expr* const a : stmt->arguments){
+            if(exprHasGpuFor(exprHasGpuFor, self, a))
+                return true;
+        }
         for(const Stmt* const s : stmt->statements){
             if(self(self, s))
                 return true;
@@ -2802,6 +3288,8 @@ b8 HeaderEmitter::MethodContainsGpuFor(const MethodDecl& method)noexcept{
                 return true;
         }
         for(const SwitchCase& c : stmt->switchCases){
+            if(exprHasGpuFor(exprHasGpuFor, self, c.matchExpr))
+                return true;
             for(const Stmt* const s : c.statements){
                 if(self(self, s))
                     return true;

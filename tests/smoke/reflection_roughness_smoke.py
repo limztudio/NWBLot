@@ -7,7 +7,6 @@ import json
 import subprocess
 import sys
 
-from reflection_image_analysis import ReflectionImageAnalysis
 from reflection_history_evidence import ReflectionHistoryEvidence, LIT_TEMPORAL, LIT_ROUGH_DEFORM, LIT_REFLECTIONSMOKEHISTORY
 from reflection_roughness_image_evidence import ReflectionRoughnessImageEvidence
 from reflection_smoke import capture_environment, run_reflection_capture
@@ -44,7 +43,6 @@ LIT_CAMERA_SETTLED = "camera_settled"
 LIT_DEFORM_BIND = "deform_bind"
 LIT_HARDWARE = "hardware"
 LIT_BMP = ".bmp"
-LIT_UTF_8 = "utf-8"
 LIT_NORMALIZED_REFERENCE_ERROR = "normalized_reference_error"
 LIT_LIMITATIONS = "limitations"
 

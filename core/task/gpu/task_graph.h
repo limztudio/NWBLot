@@ -35,6 +35,7 @@ NWB_CORE_BEGIN
 
 
 struct GpuCompiledBarrier;
+struct GpuTaskGraphTaskCompletionBinding;
 
 class GpuNativePacketRecorder;
 class GpuGraphSubmissionTransaction;
@@ -209,6 +210,11 @@ private:
         usize size = 0u;
         usize used = 0u;
     };
+    struct BoundTaskCompletion{
+        GpuTaskId task;
+        CpuTaskHandle completionTask;
+        CpuTaskScheduler::LifetimeAnchorHandle schedulerAnchor;
+    };
     using ImportIdentityIndex = HashMap<NameHash, u32, GraphicsArena>;
     using PipelinePointerIndex = HashMap<PipelinePointerKey, u32, GraphicsArena, PipelinePointerHasher, PipelinePointerEqual>;
 
@@ -308,6 +314,7 @@ public:
         , m_overalignedUploadBlobs(arena)
         , m_uploadStagingSlices(arena)
         , m_markerText(arena)
+        , m_taskCompletionBindings(arena)
         , m_payloadPoolBlocks(arena)
         , m_generation(AllocateGeneration())
         , m_declarationRevision(AllocateGeneration())
@@ -350,6 +357,7 @@ public:
     }
 
     [[nodiscard]] Expected<GpuUploadBlobId> copyUploadData(const void* data, usize byteSize, usize alignment = alignof(u8));
+    [[nodiscard]] Expected<GpuUploadBlobId> copyUploadDataPadded4(const void* data, usize byteSize, usize alignment = alignof(u32));
 
     [[nodiscard]] Expected<GpuUploadBlobId> copyAlignedUploadBytes(const BinaryByteView bytes, const usize alignment){
         return copyUploadData(bytes.data(), bytes.size(), alignment);
@@ -361,6 +369,14 @@ public:
         if(elements.size() > Limit<usize>::s_Max / sizeof(T))
             return MakeUnexpected(Failure{});
         return copyUploadData(elements.data(), elements.size() * sizeof(T), alignof(T));
+    }
+
+    template<typename T>
+    [[nodiscard]] Expected<GpuUploadBlobId> copyUploadElementsPadded4(const Span<const T> elements){
+        static_assert(IsTriviallyCopyable_V<T>, "GPU upload elements must be trivially copyable");
+        if(elements.empty() || elements.size() > Limit<usize>::s_Max / sizeof(T))
+            return MakeUnexpected(Failure{});
+        return copyUploadDataPadded4(elements.data(), elements.size() * sizeof(T), Max<usize>(alignof(T), 4u));
     }
 
     template<typename T>
@@ -448,6 +464,8 @@ public:
     [[nodiscard]] Expected<GpuGraphResourceId> importResource(const GpuGraphResourceDesc& desc);
     [[nodiscard]] Expected<GpuGraphResourceId> importTexture(const TextureHandle& texture, const GpuGraphResourceDesc& desc);
     [[nodiscard]] Expected<GpuGraphResourceId> importBuffer(const BufferHandle& buffer, const GpuGraphResourceDesc& desc);
+    [[nodiscard]] Expected<GpuGraphResourceId> ensureTextureImported(const TextureHandle& texture, const GpuGraphResourceDesc& fallbackDesc);
+    [[nodiscard]] Expected<GpuGraphResourceId> ensureBufferImported(const BufferHandle& buffer, const GpuGraphResourceDesc& fallbackDesc);
     [[nodiscard]] Expected<GpuGraphResourceId> importAccelStruct(const RayTracingAccelStructHandle& accelStruct, const GpuGraphResourceDesc& desc);
     [[nodiscard]] Expected<GpuGraphResourceId> importHazardDomain(const GpuGraphResourceDesc& desc);
     [[nodiscard]] Expected<GpuGraphResourceVersionId> declareResourceVersion(const GpuGraphResourceVersionDesc& desc){
@@ -462,52 +480,72 @@ public:
     [[nodiscard]] Expected<GpuExternalCompletionId> importExternalCompletion(const GpuExternalCompletionDesc& desc);
     [[nodiscard]] Expected<GpuExternalCompletionId> importHostSignalCompletion(const Name& identity, AStringView markerLabel, const GpuHostSignalToken& hostSignal);
     [[nodiscard]] Expected<GpuExternalCompletionId> importCpuTaskCompletion(const Name& identity, AStringView markerLabel, CpuTaskHandle cpuTask, GpuCpuDependencyStage::Enum stage = GpuCpuDependencyStage::Execute);
+    [[nodiscard]] b8 bindTaskCompletion(GpuTaskId task, CpuTaskHandle completionTask, CpuTaskScheduler& cpuScheduler);
     [[nodiscard]] b8 declarePresentEndpoint(const GpuPresentEndpoint& endpoint);
 
     template<typename VectorT>
     [[nodiscard]] b8 collectBindlessResourceUses(
         const GpuDescriptorHeap& heap,
         const Span<const GpuResourceBinding> bindings,
-        VectorT& outUses
+        VectorT& outUses,
+        const Buffer* const indirectBuffer = nullptr,
+        const BufferRange indirectRange = s_EntireBuffer
     )const{
-        return collectBindlessResourceUsesImpl(
+        Alloc::ScratchArena scratchArena(s_DeclarationScratchArena);
+        Vector<GpuTaskResourceUse, Alloc::ScratchArena> merged(scratchArena);
+        if(!collectBindlessResourceUsesImpl(
             heap,
             bindings,
-            [](void* const userData, const GpuTaskResourceUse& use){
-                auto& targetUses = *static_cast<VectorT*>(userData);
-                for(usize i = 0u; i < targetUses.size(); ++i){
-                    GpuTaskResourceUse& existing = targetUses[i];
-                    if(
-                        existing.resource == use.resource
-                        && existing.range.bufferRange.byteOffset == use.range.bufferRange.byteOffset
-                        && existing.range.bufferRange.byteSize == use.range.bufferRange.byteSize
-                        && existing.range.textureSubresources.baseMipLevel == use.range.textureSubresources.baseMipLevel
-                        && existing.range.textureSubresources.numMipLevels == use.range.textureSubresources.numMipLevels
-                        && existing.range.textureSubresources.baseArraySlice == use.range.textureSubresources.baseArraySlice
-                        && existing.range.textureSubresources.numArraySlices == use.range.textureSubresources.numArraySlices
-                    ){
-                        if(existing.access != use.access)
-                            existing.access = GpuTaskResourceAccess::ReadWrite;
-                        if(use.requiredState == ResourceStates::UnorderedAccess || existing.requiredState == ResourceStates::UnorderedAccess)
-                            existing.requiredState = ResourceStates::UnorderedAccess;
-                        else
-                            existing.requiredState = existing.requiredState | use.requiredState;
-                        return;
-                    }
-                }
-                targetUses.push_back(use);
-            },
-            &outUses
-        );
+            indirectBuffer,
+            indirectRange,
+            Span<const GpuTaskResourceUse>(outUses.data(), outUses.size()),
+            merged
+        ))
+            return false;
+        outUses.clear();
+        outUses.reserve(merged.size());
+        for(const GpuTaskResourceUse& use : merged)
+            outUses.push_back(use);
+        return true;
+    }
+
+    template<typename VectorT>
+    [[nodiscard]] b8 collectBindlessResourceUses(
+        const GpuDescriptorHeap& heap,
+        const Span<const GpuResourceBinding> bindings,
+        VectorT& outUses,
+        const Buffer& indirectBuffer,
+        const BufferRange indirectRange = s_EntireBuffer
+    )const{
+        return collectBindlessResourceUses(heap, bindings, outUses, &indirectBuffer, indirectRange);
     }
 
     template<usize N, typename VectorT>
     [[nodiscard]] b8 collectBindlessResourceUses(
         const GpuDescriptorHeap& heap,
         const GpuResourceBindings<N>& bindings,
-        VectorT& outUses
+        VectorT& outUses,
+        const Buffer* const indirectBuffer = nullptr,
+        const BufferRange indirectRange = s_EntireBuffer
     )const{
-        return collectBindlessResourceUses(heap, Span<const GpuResourceBinding>(bindings.data(), N), outUses);
+        return collectBindlessResourceUses(heap, Span<const GpuResourceBinding>(bindings.data(), N), outUses, indirectBuffer, indirectRange);
+    }
+
+    template<usize N, typename VectorT>
+    [[nodiscard]] b8 collectBindlessResourceUses(
+        const GpuDescriptorHeap& heap,
+        const GpuResourceBindings<N>& bindings,
+        VectorT& outUses,
+        const Buffer& indirectBuffer,
+        const BufferRange indirectRange = s_EntireBuffer
+    )const{
+        return collectBindlessResourceUses(heap, Span<const GpuResourceBinding>(bindings.data(), N), outUses, &indirectBuffer, indirectRange);
+    }
+
+    [[nodiscard]] Expected<b8> hasPendingResourceHazard(const GpuDescriptorHeap& heap, Span<const GpuResourceBinding> bindings)const;
+    template<usize N>
+    [[nodiscard]] Expected<b8> hasPendingResourceHazard(const GpuDescriptorHeap& heap, const GpuResourceBindings<N>& bindings)const{
+        return hasPendingResourceHazard(heap, Span<const GpuResourceBinding>(bindings.data(), N));
     }
 
     [[nodiscard]] b8 tryReset();
@@ -855,14 +893,6 @@ private:
 
 
 private:
-    [[nodiscard]] b8 applyCompiledBarrier(
-        const GpuCompiledGraph& compiledGraph,
-        const GpuCompiledGraph::ReadView& planAccess,
-        const GpuPacketRecordingAccess& recordingAccess,
-        const GpuTaskId& task,
-        const GpuCompiledBarrier& barrier,
-        CommandList& commandList
-    )const;
     [[nodiscard]] b8 applyCompiledBarriers(
         const GpuCompiledGraph& compiledGraph,
         const GpuCompiledGraph::ReadView& planAccess,
@@ -884,6 +914,19 @@ private:
     [[nodiscard]] b8 validForDeviceGeneration(u16 deviceGeneration)const noexcept;
     [[nodiscard]] b8 validTask(const GpuTaskId& id)const noexcept{
         return id.valid() && id.generation == m_generation && id.index < m_tasks.size();
+    }
+    template<typename Fn>
+    [[nodiscard]] b8 validatePacketTasksWithinLock(const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, Fn&& validateTask)const noexcept{
+        const GpuCompiledPacketView packetView = planAccess.packetWithTasks(packet);
+        if(!packetView.valid())
+            return false;
+        const GpuSubmissionPacket& packetPlan = *packetView.plan;
+        const GpuTaskId* const tasks = packetView.tasks;
+        for(usize taskIndex = 0u; taskIndex < packetPlan.taskCount; ++taskIndex){
+            if(!validTask(tasks[taskIndex]) || !validateTask(m_tasks[tasks[taskIndex].index]))
+                return false;
+        }
+        return true;
     }
 
     [[nodiscard]] b8 validResource(const GpuGraphResourceId& id)const noexcept{
@@ -969,12 +1012,32 @@ private:
         const DeclarationMutationScope& mutation,
         const GpuUploadBlobNode*& outSource
     )const noexcept;
+    [[nodiscard]] Expected<GpuGraphResourceId> importTextureWithinMutation(
+        const TextureHandle& texture,
+        const GpuGraphResourceDesc& desc,
+        const DeclarationMutationScope& mutation
+    );
+    [[nodiscard]] Expected<GpuGraphResourceId> importBufferWithinMutation(
+        const BufferHandle& buffer,
+        const GpuGraphResourceDesc& desc,
+        const DeclarationMutationScope& mutation
+    );
     [[nodiscard]] b8 collectBindlessResourceUsesImpl(
         const GpuDescriptorHeap& heap,
         Span<const GpuResourceBinding> bindings,
-        void(*mergeFn)(void* userData, const GpuTaskResourceUse& use),
-        void* userData
+        const Buffer* indirectBuffer,
+        BufferRange indirectRange,
+        Span<const GpuTaskResourceUse> existingUses,
+        Vector<GpuTaskResourceUse, Alloc::ScratchArena>& outUses
     )const;
+    void takeTaskCompletionBindingsForPacketRange(
+        const GpuCompiledGraph::ReadView& planAccess,
+        const GpuSubmissionPacketRange& normalRange,
+        Vector<GpuTaskGraphTaskCompletionBinding, Alloc::ScratchArena>& outBindings,
+        CpuTaskScheduler& expectedScheduler
+    )noexcept;
+    static void CompleteCanceledTaskCompletionBindings(Span<const BoundTaskCompletion> bindings)noexcept;
+    void cancelPendingTaskCompletionBindings()noexcept;
 
 
     [[nodiscard]] MarkerLabelRange appendMarkerLabel(AStringView text);
@@ -1031,6 +1094,7 @@ private:
     GraphicsVector<GpuUploadStagingSlice> m_uploadStagingSlices;
     GraphicsBytes m_markerText;
     GpuPresentEndpoint m_presentEndpoint;
+    GraphicsVector<BoundTaskCompletion> m_taskCompletionBindings;
     usize m_uploadBlobStorageByteSize = 0u;
     GraphicsVector<TaskPayloadPoolBlock> m_payloadPoolBlocks;
     usize m_payloadPoolCurrentBlock = 0u;

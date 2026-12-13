@@ -1,5 +1,6 @@
 import re
 
+from reflection_marker_parser import parse_integer_marker_records
 from window_capture_smoke import SmokeFailure
 
 LIT_PHASE = "Phase"
@@ -34,21 +35,13 @@ FIELDS = { LIT_PHASE: {LIT_INDEX, LIT_RADIUS, LIT_SEED, LIT_GRAPHICS_FRAME}, LIT
 class ReflectionSpatialOwnerEvidence:
     @staticmethod
     def records(text, kind):
-        result = []
-        prefix = "ReflectionSpatialOwner" + kind + ":"
-        for line in text.splitlines():
-            if prefix not in line:
-                continue
-            item = {}
-            for field in line.split(prefix, 1)[1].split():
-                match = re.fullmatch(r"([a-z_]+)=([0-9]+)", field)
-                if not match or match[1] in item:
-                    raise SmokeFailure("malformed or duplicate owner evidence field")
-                item[match[1]] = int(match[2])
-            if set(item) != FIELDS[kind]:
-                raise SmokeFailure("missing or unexpected owner evidence field")
-            result.append(item)
-        return result
+        return parse_integer_marker_records(
+            text,
+            "ReflectionSpatialOwner" + kind + ":",
+            FIELDS[kind],
+            malformed_message="malformed or duplicate owner evidence field",
+            fields_message="missing or unexpected owner evidence field",
+        )
 
     @staticmethod
     def validate_owner_evidence(text, selection, history, statistics):

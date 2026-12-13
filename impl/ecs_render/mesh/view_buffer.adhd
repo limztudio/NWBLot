@@ -10,8 +10,8 @@
 
 
 class NwbMeshViewBuffer{
-    [row_major] public f32x4x4 worldToClip = f32x4x4(0.0f);
-    [row_major] public f32x4x4 clipToWorld = f32x4x4(0.0f);
+    public f32x4x4 worldToClip = f32x4x4(0.0f);
+    public f32x4x4 clipToWorld = f32x4x4(0.0f);
     public f32x4 cameraPosition = f32x4(0.0f);
     public Array<f32x4, s_ShaderMeshViewFrustumPlaneCount> frustumPlanes;
 }

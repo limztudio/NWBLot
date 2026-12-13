@@ -147,13 +147,16 @@ b8 GpuTaskScheduler::executeGraph(
     GpuTimingRecorder* const timingRecorder,
     GpuSubmissionPacketId* const outFailedPacket
 )const{
-    return executeWithinDeviceOperation(
+    const b8 executed = executeWithinDeviceOperation(
         timingRecorder,
         outFailedPacket,
         [&](const GpuNativePacketRecorder& recorder){
             return submitGraphWithinDeviceOperation(compiledGraph, recorder, desc, scratchArena, graph, recordedGraph, transaction, outFailedPacket);
         }
     );
+    if(!executed)
+        graph.cancelPendingTaskCompletionBindings();
+    return executed;
 }
 
 b8 GpuTaskScheduler::executeAcceptedFrontierTask(

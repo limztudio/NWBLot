@@ -1772,6 +1772,68 @@ void VerifyCpuTaskSchedulerTests_QueryStatusTracksPendingCompletedCanceledAndInv
     }
 }
 
+void VerifyCpuTaskRangeTests_ExternalZeroWorkerRangeCompletesInline(){
+    DeadlineGuard deadline(false, s_TestTimeoutMS);
+    Array<u32, 8> hits = Array<u32, 8>();
+    for(usize i = 0u; i < 8u; ++i){
+        hits[i] = 0u;
+    }
+    Atomic<u32> hitCount(0u);
+    CpuTaskScheduler scheduler(0u);
+    Atomic<b8> done(false);
+    Thread producer(lambda[mut scheduler, mut hits, mut hitCount, mut done]() -> void{
+        const auto rangeAdmission = ParallelForCpuTaskForTest(scheduler, 0u, 8u, 1u, lambda[mut hits, mut hitCount](in usize index) -> void{
+            hits[index] += 1u;
+            hitCount.fetch_add(1u, MemoryOrder::relaxed);
+        });
+        EXPECT_TRUE(rangeAdmission.has_value());
+        done.store(true, MemoryOrder::release);
+    });
+    producer.join();
+    EXPECT_TRUE(done.load(MemoryOrder::acquire));
+    EXPECT_EQ(hitCount.load(MemoryOrder::acquire), 8u);
+    for(usize i = 0u; i < 8u; ++i){
+        EXPECT_EQ(hits[i], 1u);
+    }
+}
+
+void VerifyCpuTaskSchedulerTests_NestedAutomaticSchedulerOnPinnedWorkerPreservesFullWorkerCount(){
+    DeadlineGuard deadline(false, s_TestTimeoutMS);
+    const TestSchedulerConfig automaticConfig = TestSchedulerConfig();
+    CpuTaskScheduler outer(automaticConfig);
+    const u32 expectedWorkers = outer.workerThreadCount();
+    u32 innerWorkers = 0u;
+    u32 sharedWorkersFromWorker = 0u;
+    Array<u32, 8> hits = Array<u32, 8>();
+    for(usize i = 0u; i < 8u; ++i){
+        hits[i] = 0u;
+    }
+    Atomic<u32> hitCount(0u);
+    b8 innerRangeOk = false;
+
+    const auto taskAdmission = SubmitCpuTaskForTest(outer, lambda[in automaticConfig, mut innerWorkers, mut sharedWorkersFromWorker, mut hits, mut hitCount, mut innerRangeOk]() -> void{
+        CpuTaskScheduler inner(automaticConfig);
+        innerWorkers = inner.workerThreadCount();
+        sharedWorkersFromWorker = SharedCpuTaskScheduler().workerThreadCount();
+        innerRangeOk = ParallelForCpuTaskForTest(inner, 0u, 8u, 1u, lambda[mut hits, mut hitCount](in usize index) -> void{
+            hits[index] += 1u;
+            hitCount.fetch_add(1u, MemoryOrder::relaxed);
+        }).has_value();
+    });
+    ASSERT_TRUE(taskAdmission.has_value());
+    outer.wait(taskAdmission.value());
+
+    EXPECT_EQ(innerWorkers, expectedWorkers);
+    EXPECT_EQ(sharedWorkersFromWorker, expectedWorkers);
+    EXPECT_TRUE(innerRangeOk);
+    EXPECT_EQ(hitCount.load(MemoryOrder::acquire), 8u);
+    for(usize i = 0u; i < 8u; ++i){
+        EXPECT_EQ(hits[i], 1u);
+    }
+    EXPECT_EQ(SharedCpuTaskScheduler().workerThreadCount(), expectedWorkers);
+    SharedCpuTaskScheduler().pumpMainThread();
+}
+
 void VerifyCpuTaskSchedulerTests_SubmitDetachedDoesNotParentOrInheritActiveScope(){
     DeadlineGuard deadline(false, s_TestTimeoutMS);
     EXPECT_TRUE(VerifySubmitDetachedDoesNotParentOrInheritActiveScope());
@@ -1785,6 +1847,7 @@ NWB_ADHD_GTEST(CpuTaskRangeTests, SingleChunkJoinsAllSubmittedDescendants, Verif
 NWB_ADHD_GTEST(CpuTaskRangeTests, SingleChunkKeepsItsCallingWorkersIdentity, VerifyCpuTaskRangeTests_SingleChunkKeepsItsCallingWorkersIdentity)
 NWB_ADHD_GTEST(CpuTaskRangeTests, ExternalSingleChunkUsesAWorkerInsteadOfTheProducer, VerifyCpuTaskRangeTests_ExternalSingleChunkUsesAWorkerInsteadOfTheProducer)
 NWB_ADHD_GTEST(CpuTaskRangeTests, ExternalMainThreadRangeWaitsForTheOwner, VerifyCpuTaskRangeTests_ExternalMainThreadRangeWaitsForTheOwner)
+NWB_ADHD_GTEST(CpuTaskRangeTests, ExternalZeroWorkerRangeCompletesInline, VerifyCpuTaskRangeTests_ExternalZeroWorkerRangeCompletesInline)
 NWB_ADHD_GTEST(CpuTaskRangeTests, InvalidBatchOptionsPublishNoTasks, VerifyCpuTaskRangeTests_InvalidBatchOptionsPublishNoTasks)
 NWB_ADHD_GTEST(CpuTaskRangeTests, InlineFailureRetiresSubmittedDescendantsBeforeTerminalHandling, VerifyCpuTaskRangeTests_InlineFailureRetiresSubmittedDescendantsBeforeTerminalHandling)
 
@@ -1812,6 +1875,7 @@ NWB_ADHD_GTEST(CpuTaskSchedulerTests, ExternalTaskCompletesWorkerAndMainThreadCo
 NWB_ADHD_GTEST(CpuTaskSchedulerTests, ExternalTaskFanInCancellationAndDrainDoNotDeadlock, VerifyCpuTaskSchedulerTests_ExternalTaskFanInCancellationAndDrainDoNotDeadlock)
 NWB_ADHD_GTEST(CpuTaskSchedulerTests, QueryStatusTracksPendingCompletedCanceledAndInvalidHandles, VerifyCpuTaskSchedulerTests_QueryStatusTracksPendingCompletedCanceledAndInvalidHandles)
 NWB_ADHD_GTEST(CpuTaskSchedulerTests, SubmitDetachedDoesNotParentOrInheritActiveScope, VerifyCpuTaskSchedulerTests_SubmitDetachedDoesNotParentOrInheritActiveScope)
+NWB_ADHD_GTEST(CpuTaskSchedulerTests, NestedAutomaticSchedulerOnPinnedWorkerPreservesFullWorkerCount, VerifyCpuTaskSchedulerTests_NestedAutomaticSchedulerOnPinnedWorkerPreservesFullWorkerCount)
 
 NWB_ADHD_GTEST(CpuTaskSubmissionTests, CallableConstructionFailurePublishesNoSchedulerOrScopeWork, VerifyCpuTaskSubmissionTests_CallableConstructionFailurePublishesNoSchedulerOrScopeWork)
 NWB_ADHD_GTEST(CpuTaskSubmissionTests, ExpectedAdmissionErrorsPreservePublicationAndCancellationBoundaries, VerifyCpuTaskSubmissionTests_ExpectedAdmissionErrorsPreservePublicationAndCancellationBoundaries)

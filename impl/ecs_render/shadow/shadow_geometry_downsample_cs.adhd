@@ -35,26 +35,15 @@ class ShadowGeometryDownsamplePipeline{
             Min(cast<i32>(halfTexel.y * params.receiverFactor), cast<i32>(params.height) - 1)
         );
 
-        const f32 depth = depthTex.load(i32x3u(full.x, full.y, 0)).x;
+        const i32x3u fullTexel = i32x3u(full.x, full.y, 0);
+        const f32 depth = depthTex.load(fullTexel).x;
         if(depth >= s_SceneBackgroundDepth){
             outputStorage.store(halfTexel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
             return;
         }
 
-        const VectorSingle worldSample = VectorSingle(worldPositionTex.load(i32x3u(full.x, full.y, 0)));
-        const VectorSingle world = VectorSingle(
-            cast<f32>(cast<f16>(worldSample.x)),
-            cast<f32>(cast<f16>(worldSample.y)),
-            cast<f32>(cast<f16>(worldSample.z)),
-            0.0f
-        );
-        const VectorSingle normalSample = VectorSingle(normalTex.load(i32x3u(full.x, full.y, 0)));
-        const VectorSingle normal = NwbGBufferDecodeNormal(VectorHalf(
-            cast<f16>(normalSample.x),
-            cast<f16>(normalSample.y),
-            cast<f16>(normalSample.z),
-            0.0h
-        ));
+        const VectorSingle world = NwbGBufferQuantizeWorldPositionSample(VectorSingle(worldPositionTex.load(fullTexel)));
+        const VectorSingle normal = NwbGBufferDecodeNormalSample(VectorSingle(normalTex.load(fullTexel)));
         const f32x2u octNormal = NwbOctEncodeNormal(normal);
         const VectorSingle cameraPos = NwbSceneCameraPosition(sceneShading);
         const f32 cameraDistance = Length((world - VectorSingle(cameraPos.xyz, 0.0f)).xyz);

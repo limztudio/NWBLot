@@ -38,12 +38,27 @@ b8 TypeComparator::areEquivalentWithSubst(const TypeRef* actual, const TypeRef* 
         }
     }
 
-    if(actual->name != pattern->name || (!ignoreTopLevelRefMode && actual->refMode != pattern->refMode) || actual->isAuto != pattern->isAuto || actual->isFuncType != pattern->isFuncType || actual->templateArgs.size() != pattern->templateArgs.size())
+    b8 namesMatch = (actual->name == pattern->name && actual->nestedMemberName == pattern->nestedMemberName);
+    if(!namesMatch && !actual->isFuncType && !pattern->isFuncType && !actual->isAuto && !pattern->isAuto){
+        if(const ClassDecl* ca = m_symbols.findClassForTypeRef(*actual); ca && ca == m_symbols.findClassForTypeRef(*pattern))
+            namesMatch = true;
+        else if(actual->nestedMemberName.empty() && pattern->nestedMemberName.empty()){
+            if(const EnumDecl* ea = m_symbols.findEnum(actual->name); ea && ea == m_symbols.findEnum(pattern->name))
+                namesMatch = true;
+            else if(const InterfaceDecl* ia = m_symbols.findInterface(actual->name); ia && ia == m_symbols.findInterface(pattern->name))
+                namesMatch = true;
+        }
+    }
+    if(!namesMatch || (!ignoreTopLevelRefMode && actual->refMode != pattern->refMode) || actual->isAuto != pattern->isAuto || actual->isFuncType != pattern->isFuncType || actual->templateArgs.size() != pattern->templateArgs.size())
         return false;
     for(usize i = 0u; i < actual->templateArgs.size(); ++i){
         const TypeArg& ta = actual->templateArgs[i];
         const TypeArg& tb = pattern->templateArgs[i];
-        if(!AreConstantTemplateArgsEquivalent(ta.constantExpr, tb.constantExpr, m_symbols) || !areEquivalentWithSubst(ta.type, tb.type, ifaceParams, ifaceArgs))
+        if(ta.constantExpr || tb.constantExpr){
+            if(!AreConstantTemplateArgsEquivalent(ta, tb, m_symbols))
+                return false;
+        }
+        else if(!areEquivalentWithSubst(ta.type, tb.type, ifaceParams, ifaceArgs))
             return false;
     }
     if(actual->isFuncType){

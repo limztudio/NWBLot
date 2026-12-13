@@ -3015,17 +3015,6 @@ b8 GenerateFractureMeshesFromChunks(
 }
 
 
-class UnifiedFractureChunk{
-    public FractureChunkMesh mesh;
-    public FractureChunkSpec physicsSpec;
-}
-
-class UnifiedFractureResult{
-    public Vector<UnifiedFractureChunk> chunks;
-    public Vector<FractureNeighborPair> neighborPairs;
-    public f32 totalVolume = 0.0f;
-}
-
 void AccumulateHullVerticesNearOtherHull(
     in HullShape srcHull,
     in VectorSingle srcCenter,
@@ -3191,98 +3180,6 @@ void BuildChunkCandidatePairsWithBvh(
             outPackedPairs.push_back(hi | cast<u64>(candJs[k]));
     }
 }
-
-Expected<UnifiedFractureResult> GenerateUnifiedMeshFracture(
-    in Span<f32x3u> positions,
-    in Span<f32x3u> normals,
-    in Span<u32> indices,
-    in Span<f32x2u> uv0,
-    in FracturePatternParams params,
-    in f32 interiorUvScale
-){
-    if(positions.empty() || indices.size() < 3u || params.hullRadius < 0.0f)
-        return MakeUnexpected(Failure());
-
-    Vector<FractureChunkMesh> chunkMeshes;
-    if(!GenerateVoronoiFractureMeshes(positions, indices, uv0, normals, params, interiorUvScale, chunkMeshes))
-        return MakeUnexpected(Failure());
-
-    UnifiedFractureResult result;
-    result.chunks.reserve(chunkMeshes.size());
-    Vector<f32x4> localPts;
-    FractureChunkSpecScratch specScratch;
-    for(usize ci = 0u; ci < chunkMeshes.size(); ++ci){
-        mut FractureChunkMesh cm = chunkMeshes[ci];
-        if(cm.positions.size() < 4u)
-            continue;
-        localPts.resize(cm.positions.size());
-        for(usize vi = 0u; vi < cm.positions.size(); ++vi){
-            const f32x3u p = cm.positions[vi];
-            localPts[vi] = f32x4(p.x, p.y, p.z, 0.0f);
-        }
-        FractureChunkSpec spec;
-        if(!BuildCenteredChunkSpecFromLocalPtsWithScratch(Span<f32x4>(localPts), params.hullRadius, cm.cellIndex, specScratch, spec))
-            continue;
-
-        result.chunks.push_back(UnifiedFractureChunk());
-        mut UnifiedFractureChunk uc = result.chunks[result.chunks.size() - 1u];
-        uc.mesh.swapContents(cm);
-        uc.mesh.localCentroid = spec.localCentroid;
-        uc.mesh.volume = spec.volume;
-        uc.physicsSpec = spec;
-        result.totalVolume += spec.volume;
-    }
-
-    if(result.chunks.empty() || result.totalVolume <= 1.0e-7f)
-        return MakeUnexpected(Failure());
-
-    const f32 invTotalVol = 1.0f / result.totalVolume;
-    const usize count = result.chunks.size();
-    for(usize ci = 0u; ci < count; ++ci){
-        const f32 frac = result.chunks[ci].physicsSpec.volume * invTotalVol;
-        result.chunks[ci].physicsSpec.massFraction = frac;
-        result.chunks[ci].mesh.massFraction = frac;
-    }
-
-    if(count <= 16u){
-        for(usize i = 0u; i < count; ++i){
-            for(usize j = i + 1u; j < count; ++j){
-                FractureNeighborPair pair;
-                if(TryComputeChunkPairAdjacency(result.chunks[i].physicsSpec, result.chunks[j].physicsSpec, pair)){
-                    pair.chunkA = cast<u32>(i);
-                    pair.chunkB = cast<u32>(j);
-                    result.neighborPairs.push_back(pair);
-                }
-            }
-        }
-    }
-    else{
-        Vector<f32x4> chunkMins(count);
-        Vector<f32x4> chunkMaxs(count);
-        for(usize ci = 0u; ci < count; ++ci){
-            VectorSingle pMin(0.0f);
-            VectorSingle pMax(0.0f);
-            ComputePaddedChunkAdjacencyBounds(result.chunks[ci].physicsSpec, pMin, pMax);
-            chunkMins[ci] = f32x4(pMin, 0.0f);
-            chunkMaxs[ci] = f32x4(pMax, 0.0f);
-        }
-        Vector<u64> candPairs;
-        BuildChunkCandidatePairsWithBvh(chunkMins, chunkMaxs, candPairs);
-        for(usize pi = 0u; pi < candPairs.size(); ++pi){
-            const u32 i = cast<u32>(candPairs[pi] >> 32u);
-            const u32 j = cast<u32>(candPairs[pi] & cast<u64>(0xFFFFFFFFu));
-            FractureNeighborPair pair;
-            if(TryComputeChunkPairAdjacency(result.chunks[i].physicsSpec, result.chunks[j].physicsSpec, pair)){
-                pair.chunkA = i;
-                pair.chunkB = j;
-                result.neighborPairs.push_back(pair);
-            }
-        }
-    }
-
-    return result;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -5285,91 +5182,6 @@ BodyId ResolveClusterDetachedBodyForShape(in FractureClusterBody cluster, in Sha
         return BodyId();
     }
     return BodyId();
-}
-
-u32 StepFractureClusterFromWorldHits(
-    in f32 impulseThreshold,
-    in f32 damageRadius,
-    in b8 allowSecondaryFracture,
-    in FracturePatternParams secondaryParams,
-    in f32 outwardBurstSpeed,
-    mut PhysicsWorld world,
-    mut FractureClusterBody cluster,
-    mut Vector<FractureSplitEvent> outEvents
-){
-    const Span<ContactHitEvent> hits = world.contactHitEvents();
-    if(hits.empty())
-        return 0u;
-
-    const f32 safeThreshold = Max(0.0f, impulseThreshold);
-    u32 totalBroken = 0u;
-    for(usize hi = 0u; hi < hits.size(); ++hi){
-        in ContactHitEvent hit = hits[hi];
-        ShapeId targetShape = hit.shapeIdA;
-        ShapeId otherShape = hit.shapeIdB;
-        b8 isDetachedTarget = false;
-        BodyId targetBody = ResolveClusterTargetBodyForShape(cluster, targetShape);
-        if(!targetBody.valid()){
-            targetShape = hit.shapeIdB;
-            otherShape = hit.shapeIdA;
-            targetBody = ResolveClusterTargetBodyForShape(cluster, targetShape);
-        }
-        if(!targetBody.valid() && allowSecondaryFracture){
-            targetShape = hit.shapeIdA;
-            otherShape = hit.shapeIdB;
-            targetBody = ResolveClusterDetachedBodyForShape(cluster, targetShape);
-            if(!targetBody.valid()){
-                targetShape = hit.shapeIdB;
-                otherShape = hit.shapeIdA;
-                targetBody = ResolveClusterDetachedBodyForShape(cluster, targetShape);
-            }
-            if(targetBody.valid())
-                isDetachedTarget = true;
-        }
-        if(!targetBody.valid() || !world.isValidBody(targetBody))
-            continue;
-
-        f32 otherMass = 0.0f;
-        if(otherShape.valid() && world.isValidShape(otherShape) && otherShape.index < cast<u32>(world.m_shapes.size())){
-            const BodyId otherBody = world.makeBodyId(world.m_shapes[otherShape.index].bodyId);
-            const Expected<f32> otherMassRes = world.tryGetBodyMass(otherBody);
-            if(otherMassRes.has_value())
-                otherMass = otherMassRes.value();
-        }
-        if(otherMass <= 0.0f){
-            const Expected<f32> targetMassRes = world.tryGetBodyMass(targetBody);
-            if(targetMassRes.has_value())
-                otherMass = Max(1.0f, targetMassRes.value());
-        }
-        if(otherMass <= 0.0f)
-            otherMass = Max(1.0f, cluster.totalMass);
-
-        f32 effThreshold = safeThreshold;
-        if(isDetachedTarget && cluster.enableProgressiveHierarchy){
-            const Optional<usize> diOpt = cluster.resolveDetachedBodyIndex(targetBody);
-            if(diOpt.has_value() && diOpt.value() < cluster.detachedSourceChunkIndices.size()){
-                const u32 cIdx = cluster.detachedSourceChunkIndices[diOpt.value()];
-                if(cast<usize>(cIdx) < cluster.chunkToCollectionNode.size()){
-                    const u32 colIdx = cluster.chunkToCollectionNode[cIdx];
-                    if(cast<usize>(colIdx) < cluster.hierarchyCollection.nodes.size() && !cluster.hierarchyCollection.nodes[colIdx].isLeaf && cluster.hierarchyCollection.nodes[colIdx].childIndices.size() >= 2u)
-                        effThreshold = safeThreshold * Clamp(cluster.hierarchySplitImpulseRatio, 0.05f, 1.0f);
-                }
-            }
-        }
-
-        const f32 impactImpulse = Max(hit.normalImpulse(), hit.approachSpeed() * otherMass);
-        if(impactImpulse < effThreshold)
-            continue;
-
-        if(isDetachedTarget){
-            if(cluster.fractureDetachedBody(targetBody, hit.position(), impactImpulse, secondaryParams, outwardBurstSpeed, world, outEvents))
-                ++totalBroken;
-        }
-        else{
-            totalBroken += cluster.applyImpactDamageToBody(targetBody, hit.position(), impactImpulse, damageRadius, world, outEvents);
-        }
-    }
-    return totalBroken;
 }
 
 

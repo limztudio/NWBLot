@@ -10,9 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShadowWaveletResolvePassCount = s_ShaderShadowResolvePassCount;
-const u32 s_ShadowWaveletTransparentResolvePassCount = s_ShaderShadowResolveTransparentPassCount;
-
 SoftShadowResolvePassResources MakeSoftShadowPassResources(
     in TexturePtr input,
     in TexturePtr moments,
@@ -75,7 +72,7 @@ SoftShadowResolveDispatch BuildOpaqueSoftShadowDispatch(in SoftShadowResolveOpti
     opaqueDispatch.temporalMomentsValid = options.temporalActive;
     opaqueDispatch.firstWaveletWritesHalfA = false;
     opaqueDispatch.fold = SoftShadowUpsampleFold::Overwrite;
-    opaqueDispatch.waveletPassCount = s_ShadowWaveletResolvePassCount;
+    opaqueDispatch.waveletPassCount = s_ShaderShadowResolvePassCount;
     return opaqueDispatch;
 }
 
@@ -124,7 +121,7 @@ SoftShadowResolveDispatch BuildTransparentSoftShadowDispatch(in SoftShadowResolv
     transparentDispatch.temporalMomentsValid = options.temporalActive;
     transparentDispatch.firstWaveletWritesHalfA = true;
     transparentDispatch.fold = SoftShadowUpsampleFold::Multiply;
-    transparentDispatch.waveletPassCount = s_ShadowWaveletTransparentResolvePassCount;
+    transparentDispatch.waveletPassCount = s_ShaderShadowResolveTransparentPassCount;
     return transparentDispatch;
 }
 

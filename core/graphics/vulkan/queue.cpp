@@ -138,35 +138,6 @@ void Queue::registerCommandBuffer(TrackedCommandBuffer& commandBuffer)noexcept{
     UpdateAtomicMaxRelaxed(m_highWaterCommandBufferCount, currentCount);
 }
 
-b8 Queue::validateCommandBufferSubmissionState(const TrackedCommandBuffer& commandBuffer)const{
-    if(&commandBuffer.m_queue != this || &commandBuffer.m_context != &m_context){
-        NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Cannot submit a command buffer through a foreign queue or context"));
-        return false;
-    }
-    if(commandBuffer.m_arenaState != TrackedCommandBufferArenaState::Leased){
-        NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Native submission requires a leased command buffer"));
-        return false;
-    }
-    if(m_leasedCommandBufferCount.load(MemoryOrder::relaxed) == 0u){
-        NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Native submission observed an empty leased command-buffer count"));
-        return false;
-    }
-    if(commandBuffer.m_recordingWorkerIndex == 0u){
-        if(m_directLeasedCommandBufferCount.load(MemoryOrder::relaxed) != 0u)
-            return true;
-        NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Native submission observed an empty direct leased command-buffer count"));
-        return false;
-    }
-
-    const WorkerCommandArena* const workerArena = commandBuffer.m_workerCommandArena
-        ? static_cast<const WorkerCommandArena*>(commandBuffer.m_workerCommandArena)
-        : findWorkerCommandArena(commandBuffer.m_recordingWorkerDomain, commandBuffer.m_recordingWorkerIndex);
-    if(workerArena && workerArena->leasedCommandBufferCount.load(MemoryOrder::relaxed) != 0u)
-        return true;
-    NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Native submission could not validate its worker command-buffer arena"));
-    return false;
-}
-
 void Queue::transitionCommandBufferState(TrackedCommandBuffer& commandBuffer, const TrackedCommandBufferArenaState::Enum nextState){
     if(&commandBuffer.m_queue != this || &commandBuffer.m_context != &m_context){
         NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Cannot transition a command buffer through a foreign queue"));

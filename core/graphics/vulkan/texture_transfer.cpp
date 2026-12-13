@@ -113,9 +113,7 @@ struct ResolvedTextureUploadPlan{
         mipExtent,
         copyAspect->formatLayout,
         static_cast<u64>(rowPitch),
-        static_cast<u64>(depthPitch),
-        VulkanDetail::BufferImageCopyRequiredSize::PaddedSlices,
-        VulkanDetail::BufferImageCopyPitchFields::EmitExplicit
+        static_cast<u64>(depthPitch)
     );
     if(!copyLayout){
         outErrorReason = FOUNDATION_TEXT("source pitches do not define a valid buffer-image copy layout");

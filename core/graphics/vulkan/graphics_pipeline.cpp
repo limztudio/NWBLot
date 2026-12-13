@@ -185,7 +185,7 @@ void CommandList::beginRenderPass(Framebuffer& framebuffer, const RenderPassPara
     retainResource(&framebuffer);
     clearDirtyPipelineStates();
     invalidateGraphicsDrawValidationCache();
-    updateActivePushConstantPipeline(s_PipelineKindNone, VK_NULL_HANDLE, 0u, GpuQueueCapability::None);
+    updateActivePushConstantPipeline(VK_NULL_HANDLE, 0u, GpuQueueCapability::None);
     m_graphicsBuffersValidatedInPass = false;
     m_renderPassActive = true;
     m_renderPassFramebuffer = &framebuffer;
@@ -384,15 +384,7 @@ void CommandList::setGraphicsState(const GraphicsState& state){
 
         if(pipelineChanged){
             m_currentGraphicsState.pipeline = state.pipeline;
-            if(state.pipeline){
-                auto& pipeline = *MakeNotNull(state.pipeline);
-                updateActivePushConstantPipeline(s_PipelineKindGraphics, pipeline.pipelineLayout, pipeline.pushConstantByteSize, GpuQueueCapability::Graphics);
-                retainResource(&pipeline);
-                m_context.deviceDispatch.vkCmdBindPipeline(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.m_pipeline);
-                setRasterDynamicState(pipeline.m_desc.renderState, state.blendConstantColor, state.dynamicStencilRefValue);
-            }
-            else
-                updateActivePushConstantPipeline(s_PipelineKindNone, VK_NULL_HANDLE, 0u, GpuQueueCapability::None);
+            applyRasterPipelineAndDynamicState(state.pipeline, true, state.blendConstantColor, false, state.dynamicStencilRefValue, false, false);
 
             if(updateViewport || updateScissor)
                 setViewportState(state.viewport, updateViewport, updateScissor);
@@ -472,23 +464,15 @@ void CommandList::setGraphicsState(const GraphicsState& state){
     m_hasBoundGraphicsState = true;
     m_graphicsBuffersValidatedInPass = m_renderPassActive;
 
-    if(state.pipeline){
-        auto& pipeline = *MakeNotNull(state.pipeline);
-        updateActivePushConstantPipeline(s_PipelineKindGraphics, pipeline.pipelineLayout, pipeline.pushConstantByteSize, GpuQueueCapability::Graphics);
-        if(pipelineChanged){
-            retainResource(&pipeline);
-            m_context.deviceDispatch.vkCmdBindPipeline(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.m_pipeline);
-            setRasterDynamicState(pipeline.m_desc.renderState, state.blendConstantColor, state.dynamicStencilRefValue);
-        }
-        else{
-            if(blendConstantsChanged)
-                setGraphicsBlendConstantsIfChanged(state.blendConstantColor);
-            if(pipeline.m_desc.renderState.depthStencilState.dynamicStencilRef && dynamicStencilRefChanged)
-                setGraphicsStencilReferenceIfChanged(state.dynamicStencilRefValue);
-        }
-    }
-    else
-        updateActivePushConstantPipeline(s_PipelineKindNone, VK_NULL_HANDLE, 0u, GpuQueueCapability::None);
+    applyRasterPipelineAndDynamicState(
+        state.pipeline,
+        pipelineChanged,
+        state.blendConstantColor,
+        blendConstantsChanged,
+        state.dynamicStencilRefValue,
+        dynamicStencilRefChanged,
+        true
+    );
 
     if(updateViewport || updateScissor)
         setViewportState(state.viewport, updateViewport, updateScissor);

@@ -22,7 +22,7 @@ import math
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Mapping, Optional, Sequence
+from typing import List, Mapping, Optional, Sequence
 
 LIT_WAIT_POLL_SECONDS = 0.25
 LIT_TIMING_STABLE_SECONDS = 0.1

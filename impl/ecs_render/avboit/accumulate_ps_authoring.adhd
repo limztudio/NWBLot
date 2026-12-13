@@ -25,20 +25,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type NwbAvboitAccumulatePixelInput = NwbMeshPixelInput;
-
 class NwbAvboitAccumulatePixelOutput{
-    [vk_location(s_ShaderAvboitAccumColorLocation), semantic("SV_Target0")] public f32x4 accumColor = f32x4(0.0f);
-    [vk_location(s_ShaderAvboitAccumExtinctionLocation), semantic("SV_Target1")] public f32x4 accumExtinction = f32x4(0.0f);
-    [vk_location(s_ShaderAvboitAccumForegroundColorLocation), semantic("SV_Target2")] public f32x4 foregroundColor = f32x4(0.0f);
-    [vk_location(s_ShaderAvboitAccumForegroundExtinctionLocation), semantic("SV_Target3")] public f32x4 foregroundExtinction = f32x4(0.0f);
+    [semantic("SV_Target0")] public f32x4 accumColor = f32x4(0.0f);
+    [semantic("SV_Target1")] public f32x4 accumExtinction = f32x4(0.0f);
+    [semantic("SV_Target2")] public f32x4 foregroundColor = f32x4(0.0f);
+    [semantic("SV_Target3")] public f32x4 foregroundExtinction = f32x4(0.0f);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbAvboitAccumulatePixelInput input, in NwbAvboitDrawPushConstants push){
+NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbMeshPixelInput input, in NwbAvboitDrawPushConstants push){
     const DeferredBindlessResourceSlots resources = NwbAvboitDeferredBindlessResources(push);
     const NwbMeshMaterialContext materialContext = NwbAvboitMaterialContext(push);
     const b8 refractionCapture = NwbAvboitRefractionCapture(push);
@@ -135,7 +133,7 @@ NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMateria
 
 [gpu_pipeline]
 class NwbAvboitAccumulatePipeline<TProvider : INwbMaterialSurfaceProvider>{
-    public NwbAvboitAccumulatePixelOutput fragment(in NwbAvboitAccumulatePixelInput input, in NwbAvboitDrawPushConstants push){
+    public NwbAvboitAccumulatePixelOutput fragment(in NwbMeshPixelInput input, in NwbAvboitDrawPushConstants push){
         const TProvider provider = TProvider();
         return NwbAvboitAccumulatePsMain<TProvider>(provider, input, push);
     }

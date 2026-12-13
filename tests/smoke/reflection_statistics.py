@@ -1,5 +1,4 @@
-import re
-
+from reflection_marker_parser import parse_integer_marker_records
 from window_capture_smoke import SmokeFailure
 
 
@@ -45,24 +44,14 @@ COUNTER_FIELDS = STATISTICS_FIELDS[-8:]
 class ReflectionStatistics:
     @staticmethod
     def parse_statistics(log_text):
-        samples = []
-        prefix = LIT_REFLECTIONSMOKESTATISTICS
-        for line in log_text.splitlines():
-            if prefix not in line:
-                continue
-            fields = line.split(prefix, 1)[1].split()
-            if len(fields) != len(STATISTICS_FIELDS):
-                raise SmokeFailure("completed reflection statistics have missing or duplicate fields")
-            sample = {}
-            for field in fields:
-                match = re.fullmatch(r"([a-z_]+)=([0-9]+)", field)
-                if not match or match[1] not in STATISTICS_FIELDS or match[1] in sample:
-                    raise SmokeFailure("completed reflection statistics contain a malformed field")
-                sample[match[1]] = int(match[2])
-            samples.append(sample)
-        if not samples:
-            raise SmokeFailure("no completed reflection statistics were published")
-        return samples
+        return parse_integer_marker_records(
+            log_text,
+            LIT_REFLECTIONSMOKESTATISTICS,
+            STATISTICS_FIELDS,
+            malformed_message="completed reflection statistics contain a malformed field",
+            fields_message="completed reflection statistics have missing or duplicate fields",
+            empty_message="no completed reflection statistics were published",
+        )
 
     @staticmethod
     def validate_statistics(samples, case, mode, budget=DEFAULT_RAY_BUDGET, allow_zero_samples=False, extent=(960, 720)):

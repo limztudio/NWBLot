@@ -18,17 +18,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_CsgShadowRayFailureOffset = s_ShaderCsgShadowRayFailureOffset;
-const u32 s_CsgShadowFlagNoOrdinaryTransparent = s_ShaderCsgShadowFlagNoOrdinaryTransparent;
-const u32 s_CsgShadowFlagHwCompose = s_ShaderCsgShadowFlagHwCompose;
-const u32 s_CsgShadowFlagEnabled = s_ShaderCsgShadowFlagEnabled;
-const u32 s_CsgShadowFlagCurrentReceiverCaps = s_ShaderCsgShadowFlagCurrentReceiverCaps;
-
 static_assert(is_standard_layout<NwbCsgRayInstance>());
 static_assert(is_trivially_copyable<NwbCsgRayInstance>());
 static_assert(is_standard_layout<NwbCsgRayContextHeader>());
 static_assert(is_trivially_copyable<NwbCsgRayContextHeader>());
-static_assert(offset_of<NwbCsgRayContextHeader>(rayFailureFlags) == s_CsgShadowRayFailureOffset);
+static_assert(offset_of<NwbCsgRayContextHeader>(rayFailureFlags) == s_ShaderCsgShadowRayFailureOffset);
 static_assert(size_of<u32>() == s_ShaderCsgRayMembershipWordBytes);
 
 

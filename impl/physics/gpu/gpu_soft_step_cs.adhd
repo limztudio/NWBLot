@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SoftPredictKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftParticleState> states,
@@ -102,7 +102,7 @@ void SoftPredictKernel(
     states[tid] = st;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SoftDistanceColorKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
@@ -150,7 +150,61 @@ void SoftDistanceColorKernel(
         particles[i1] = VectorSingle(x1.xyz, p1.w);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+void NwbPhysicsRunSoftQuadColorConstraint(
+    mut GpuBuffer<f32x4> particles,
+    mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
+    in u32 constraintOffset,
+    in u32 resetLambdaFlag,
+    in f32 invDeltaTime,
+    in b8 isBending
+){
+    const u32 tid = GpuIndex();
+    const u32 idx = constraintOffset + tid;
+    const f32 invDt2 = invDeltaTime * invDeltaTime;
+    const b8 resetLambda = (resetLambdaFlag != 0u);
+    GpuPhysicsSoftConstraint c = constraints[idx];
+    const VectorSingle restCompLambda = c.restCompLambdaPad;
+    f32 prevLambda = restCompLambda.z;
+    if(resetLambda)
+        prevLambda = 0.0f;
+    const VectorSingle p0 = particles[c.indices.x];
+    const VectorSingle p1 = particles[c.indices.y];
+    const VectorSingle p2 = particles[c.indices.z];
+    const VectorSingle p3 = particles[c.indices.w];
+    const f32 w0 = Max(p0.w, 0.0f);
+    const f32 w1 = Max(p1.w, 0.0f);
+    const f32 w2 = Max(p2.w, 0.0f);
+    const f32 w3 = Max(p3.w, 0.0f);
+    VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
+    VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
+    VectorSingle x2 = VectorSingle(p2.xyz, 0.0f);
+    VectorSingle x3 = VectorSingle(p3.xyz, 0.0f);
+    f32 lambdaVal = prevLambda;
+    b8 solved = false;
+    if(isBending)
+        solved = NwbPhysicsSolveSoftDihedralBendingValues(restCompLambda.x, restCompLambda.y, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, lambdaVal);
+    else
+        solved = NwbPhysicsSolveSoftVolumeValues(restCompLambda.x, restCompLambda.y, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, lambdaVal);
+    if(!solved){
+        if(resetLambda){
+            c.restCompLambdaPad = VectorSingle(restCompLambda.x, restCompLambda.y, 0.0f, restCompLambda.w);
+            constraints[idx] = c;
+        }
+        return;
+    }
+    c.restCompLambdaPad = VectorSingle(restCompLambda.x, restCompLambda.y, lambdaVal, restCompLambda.w);
+    constraints[idx] = c;
+    if(w0 > 0.0f)
+        particles[c.indices.x] = VectorSingle(x0.xyz, p0.w);
+    if(w1 > 0.0f)
+        particles[c.indices.y] = VectorSingle(x1.xyz, p1.w);
+    if(w2 > 0.0f)
+        particles[c.indices.z] = VectorSingle(x2.xyz, p2.w);
+    if(w3 > 0.0f)
+        particles[c.indices.w] = VectorSingle(x3.xyz, p3.w);
+}
+
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SoftVolumeColorKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
@@ -158,48 +212,10 @@ void SoftVolumeColorKernel(
     in u32 resetLambdaFlag,
     in f32 invDeltaTime
 ){
-    const u32 tid = GpuIndex();
-    const u32 idx = constraintOffset + tid;
-    const f32 invDt2 = invDeltaTime * invDeltaTime;
-    const b8 resetLambda = (resetLambdaFlag != 0u);
-    GpuPhysicsSoftConstraint vc = constraints[idx];
-    const VectorSingle vcRestCompLambda = vc.restCompLambdaPad;
-    f32 prevLambda = vcRestCompLambda.z;
-    if(resetLambda)
-        prevLambda = 0.0f;
-    const VectorSingle p0 = particles[vc.indices.x];
-    const VectorSingle p1 = particles[vc.indices.y];
-    const VectorSingle p2 = particles[vc.indices.z];
-    const VectorSingle p3 = particles[vc.indices.w];
-    const f32 w0 = Max(p0.w, 0.0f);
-    const f32 w1 = Max(p1.w, 0.0f);
-    const f32 w2 = Max(p2.w, 0.0f);
-    const f32 w3 = Max(p3.w, 0.0f);
-    VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
-    VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
-    VectorSingle x2 = VectorSingle(p2.xyz, 0.0f);
-    VectorSingle x3 = VectorSingle(p3.xyz, 0.0f);
-    f32 lambdaVal = prevLambda;
-    if(!NwbPhysicsSolveSoftVolumeValues(vcRestCompLambda.x, vcRestCompLambda.y, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, lambdaVal)){
-        if(resetLambda){
-            vc.restCompLambdaPad = VectorSingle(vcRestCompLambda.x, vcRestCompLambda.y, 0.0f, vcRestCompLambda.w);
-            constraints[idx] = vc;
-        }
-        return;
-    }
-    vc.restCompLambdaPad = VectorSingle(vcRestCompLambda.x, vcRestCompLambda.y, lambdaVal, vcRestCompLambda.w);
-    constraints[idx] = vc;
-    if(w0 > 0.0f)
-        particles[vc.indices.x] = VectorSingle(x0.xyz, p0.w);
-    if(w1 > 0.0f)
-        particles[vc.indices.y] = VectorSingle(x1.xyz, p1.w);
-    if(w2 > 0.0f)
-        particles[vc.indices.z] = VectorSingle(x2.xyz, p2.w);
-    if(w3 > 0.0f)
-        particles[vc.indices.w] = VectorSingle(x3.xyz, p3.w);
+    NwbPhysicsRunSoftQuadColorConstraint(particles, constraints, constraintOffset, resetLambdaFlag, invDeltaTime, false);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SoftBendingColorKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
@@ -207,48 +223,10 @@ void SoftBendingColorKernel(
     in u32 resetLambdaFlag,
     in f32 invDeltaTime
 ){
-    const u32 tid = GpuIndex();
-    const u32 idx = constraintOffset + tid;
-    const f32 invDt2 = invDeltaTime * invDeltaTime;
-    const b8 resetLambda = (resetLambdaFlag != 0u);
-    GpuPhysicsSoftConstraint bc = constraints[idx];
-    const VectorSingle bcRestAngleCompLambda = bc.restCompLambdaPad;
-    f32 prevLambda = bcRestAngleCompLambda.z;
-    if(resetLambda)
-        prevLambda = 0.0f;
-    const VectorSingle p0 = particles[bc.indices.x];
-    const VectorSingle p1 = particles[bc.indices.y];
-    const VectorSingle p2 = particles[bc.indices.z];
-    const VectorSingle p3 = particles[bc.indices.w];
-    const f32 w0 = Max(p0.w, 0.0f);
-    const f32 w1 = Max(p1.w, 0.0f);
-    const f32 w2 = Max(p2.w, 0.0f);
-    const f32 w3 = Max(p3.w, 0.0f);
-    VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
-    VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
-    VectorSingle x2 = VectorSingle(p2.xyz, 0.0f);
-    VectorSingle x3 = VectorSingle(p3.xyz, 0.0f);
-    f32 lambdaVal = prevLambda;
-    if(!NwbPhysicsSolveSoftDihedralBendingValues(bcRestAngleCompLambda.x, bcRestAngleCompLambda.y, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, lambdaVal)){
-        if(resetLambda){
-            bc.restCompLambdaPad = VectorSingle(bcRestAngleCompLambda.x, bcRestAngleCompLambda.y, 0.0f, bcRestAngleCompLambda.w);
-            constraints[idx] = bc;
-        }
-        return;
-    }
-    bc.restCompLambdaPad = VectorSingle(bcRestAngleCompLambda.x, bcRestAngleCompLambda.y, lambdaVal, bcRestAngleCompLambda.w);
-    constraints[idx] = bc;
-    if(w0 > 0.0f)
-        particles[bc.indices.x] = VectorSingle(x0.xyz, p0.w);
-    if(w1 > 0.0f)
-        particles[bc.indices.y] = VectorSingle(x1.xyz, p1.w);
-    if(w2 > 0.0f)
-        particles[bc.indices.z] = VectorSingle(x2.xyz, p2.w);
-    if(w3 > 0.0f)
-        particles[bc.indices.w] = VectorSingle(x3.xyz, p3.w);
+    NwbPhysicsRunSoftQuadColorConstraint(particles, constraints, constraintOffset, resetLambdaFlag, invDeltaTime, true);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SoftAeroDragKernel(
     in GpuBuffer<f32x4> particles,
     out GpuBuffer<f32x4> particlesOut,
@@ -302,7 +280,7 @@ void SoftAeroDragKernel(
     particlesOut[tid] = VectorSingle((VectorSingle(posInvMass.xyz, 0.0f) + totalDisp).xyz, posInvMass.w);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SoftVelUpdateKernel(
     in GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftParticleState> states,
@@ -323,7 +301,7 @@ void SoftVelUpdateKernel(
     states[tid] = st;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SoftGoalsKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftParticleState> states,
@@ -351,7 +329,7 @@ void SoftGoalsKernel(
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SoftTethersKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,

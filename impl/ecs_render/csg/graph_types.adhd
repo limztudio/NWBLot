@@ -44,28 +44,28 @@ const Name s_RenderNameRenderAvboitTransparentCsgIntervalClear = "render.avboit.
 const Name s_RenderNameRenderAvboitTransparentCsgReceiverEventCountClear = "render.avboit.transparent_csg.receiver_event_count_clear";
 
 class TransparentCsgIntervalProducerResult{
-    public CsgGraphTaskId uploadTask = CsgGraphTaskId();
-    public CsgGraphResourceSetId materialGeometrySet = CsgGraphResourceSetId();
-    public CsgGraphResourceSetId materialSampledTextureSet = CsgGraphResourceSetId();
+    public GpuTaskId uploadTask = GpuTaskId();
+    public GpuGraphResourceSetId materialGeometrySet = GpuGraphResourceSetId();
+    public GpuGraphResourceSetId materialSampledTextureSet = GpuGraphResourceSetId();
 }
 
 
 class OpaqueCsgIntervalStageTasks{
-    public CsgGraphTaskId receiverSpanTask = CsgGraphTaskId();
-    public CsgGraphTaskId intervalCombineTask = CsgGraphTaskId();
-    public CsgGraphTaskId intervalSampleComputeEmulationTask = CsgGraphTaskId();
-    public CsgGraphTaskId intervalSampleTask = CsgGraphTaskId();
+    public GpuTaskId receiverSpanTask = GpuTaskId();
+    public GpuTaskId intervalCombineTask = GpuTaskId();
+    public GpuTaskId intervalSampleComputeEmulationTask = GpuTaskId();
+    public GpuTaskId intervalSampleTask = GpuTaskId();
 }
 
 
 class OpaqueCsgIntervalClearResult{
-    public CsgGraphTaskId clearTask = CsgGraphTaskId();
-    public CsgGraphTaskId clearFirstTask = CsgGraphTaskId();
+    public GpuTaskId clearTask = GpuTaskId();
+    public GpuTaskId clearFirstTask = GpuTaskId();
 }
 
 
 class FrameGraphTransparentCsgTaskResult{
-    public CsgGraphTaskId intervalCompletionTask = CsgGraphTaskId();
+    public GpuTaskId intervalCompletionTask = GpuTaskId();
     public b8 intervalOutputsGraphOwned = false;
 }
 

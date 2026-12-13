@@ -283,10 +283,6 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
     return result;
 }
 
-NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersection(in VectorSingle v0, in VectorSingle v1, in VectorSingle v2, in VectorSingle origin, in VectorSingle direction, in b8 closed){
-    return NwbCsgRayTriangleIntersectionWoop(v0, v1, v2, NwbMakeWoopRay(origin, direction), closed);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

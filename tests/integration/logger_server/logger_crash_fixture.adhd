@@ -39,7 +39,7 @@ extern class CrashIngestResult{
 extern CrashIngestResult ProcessCrashUpload(mut HeapStorage storage, in Path archive, in CrashIngestConfig config);
 
 const u32 s_ShutdownMessageCount = 32u;
-const StringView s_TestSourceFilename = "suite.adhd.cpp";
+const StringView s_TestSourceFilename = "suite.adhd";
 const StringView s_ApplicationName = "logserver_crash_tests";
 const StringView s_ApplicationVersion = "1";
 const StringView s_WindowsExceptionCategory = "windows_exception";

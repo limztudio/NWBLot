@@ -55,7 +55,7 @@ Expected<RayTracingHandleLayout> ComputeRayTracingHandleLayout(const VulkanConte
         return MakeUnexpected(Failure{});
     }
 
-    return RayTracingHandleLayout{ handleSize, *handleSizeAligned, baseAlignment };
+    return RayTracingHandleLayout{ handleSize, *handleSizeAligned, handleAlignment, baseAlignment };
 }
 
 

@@ -3,7 +3,7 @@
 
 
 #include <impl/ecs_render/renderer_frame_pipeline.adhd>
-#include <impl/ecs_render/avboit/frame_graph_avboit_stage.adhd>
+#include <impl/ecs_render/avboit/avboit_stage_internal_types.adhd>
 #include <impl/ecs_render/caustic/hardware_caustics_stage_builder.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_target_builder.adhd>
 #include <impl/ecs_render/deferred/frame_tail_builder.adhd>
@@ -349,7 +349,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
             return;
         }
         mut LightSpaceShadowSnapshot lightSpaceSnapshot = rayTracingShadowVisibilityPlan.lightSpace.deref().snapshot;
-        lightSpaceSnapshot.csgFlags |= s_CsgShadowFlagCurrentReceiverCaps;
+        lightSpaceSnapshot.csgFlags |= s_ShaderCsgShadowFlagCurrentReceiverCaps;
         lightSpaceSnapshot.receiverView = frameBindings.meshView.buffer;
         lightSpaceSnapshot.receiverViewDescriptor = frameBindings.meshView.heapHandle.handle;
         lightSpaceSnapshot.receiverCsgSampleStateDescriptor = csgResources.intervalSampleStateHeapHandle.handle;

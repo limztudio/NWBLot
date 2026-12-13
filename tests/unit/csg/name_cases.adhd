@@ -11,10 +11,7 @@ const Name s_CsgInputNameProjectCsgGroupB = "project/csg/group_b";
 const Name s_CsgInputNameProjectCsgSlab = "project/csg/slab";
 const Name s_CsgInputNameProjectCsgOversized = "project/csg/oversized";
 const Name s_CsgLookupNameProjectCsgOversized = "project/csg/oversized";
-const Name s_CsgInputNameProjectCsgCustom = "project/csg/custom";
 const Name s_OneOffNameTestsCsgScratch = "tests/csg/scratch";
-const StringView s_CsgEngineBoxPath = "engine/csg/box";
-const StringView s_CsgEnginePlanePath = "engine/csg/plane";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

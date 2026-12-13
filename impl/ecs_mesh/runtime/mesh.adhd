@@ -164,6 +164,65 @@ class RuntimeMeshDynamicCpuUploadView{
     public NwbRuntimeMeshBounds localBounds;
 }
 
+class RuntimeMeshDynamicCpuBuffers{
+    public Vector<f32x3u> positions;
+    public Vector<f16x4u> normals;
+    public Vector<f16x4u> tangents;
+    public Vector<f32x2u> uv0;
+    public Vector<f16x4u> colors;
+    public Vector<MeshletDesc> meshlets;
+    public Vector<MeshletBounds> meshletBounds;
+    public Vector<u8> meshletPositionRefDeltas;
+    public Vector<u8> meshletAttributeRefDeltas;
+    public Vector<MeshletLocalVertexRef> meshletLocalVertexRefs;
+    public Vector<u8> meshletPrimitiveIndices;
+    public Vector<u32> solidTriangleWords;
+    public Vector<u32> triangleIndices;
+    public Vector<AttribGpu> triangleAttributes;
+    public Vector<NwbRuntimeMeshBounds> meshletLocalBounds;
+    public NwbRuntimeMeshBounds localBounds;
+
+    public RuntimeMeshDynamicCpuUploadView asUploadView(in u64 editRevision)const{
+        RuntimeMeshDynamicCpuUploadView view;
+        view.editRevision = editRevision;
+        view.positions = Span<f32x3u>(this.positions);
+        view.normals = Span<f16x4u>(this.normals);
+        view.tangents = Span<f16x4u>(this.tangents);
+        view.uv0 = Span<f32x2u>(this.uv0);
+        view.colors = Span<f16x4u>(this.colors);
+        view.meshlets = Span<MeshletDesc>(this.meshlets);
+        view.meshletBounds = Span<MeshletBounds>(this.meshletBounds);
+        view.meshletPositionRefDeltas = Span<u8>(this.meshletPositionRefDeltas);
+        view.meshletAttributeRefDeltas = Span<u8>(this.meshletAttributeRefDeltas);
+        view.meshletLocalVertexRefs = Span<MeshletLocalVertexRef>(this.meshletLocalVertexRefs);
+        view.meshletPrimitiveIndices = Span<u8>(this.meshletPrimitiveIndices);
+        view.triangleIndices = Span<u32>(this.triangleIndices);
+        view.triangleAttributes = Span<AttribGpu>(this.triangleAttributes);
+        view.meshletLocalBounds = Span<NwbRuntimeMeshBounds>(this.meshletLocalBounds);
+        view.localBounds = this.localBounds;
+        return view;
+    }
+
+    public void clear(){
+        this.positions.clear();
+        this.normals.clear();
+        this.tangents.clear();
+        this.uv0.clear();
+        this.colors.clear();
+        this.meshlets.clear();
+        this.meshletBounds.clear();
+        this.meshletPositionRefDeltas.clear();
+        this.meshletAttributeRefDeltas.clear();
+        this.meshletLocalVertexRefs.clear();
+        this.meshletPrimitiveIndices.clear();
+        this.solidTriangleWords.clear();
+        this.triangleIndices.clear();
+        this.triangleAttributes.clear();
+        this.meshletLocalBounds.clear();
+        this.localBounds = NwbRuntimeMeshBounds();
+    }
+}
+
 class RuntimeMeshDesc{
     public RuntimeMeshBuffers buffers;
     public NwbRuntimeMeshBounds localBounds;

@@ -40,6 +40,7 @@ public:
 
 
 [[nodiscard]] Expected<InteropVector<CpuWorkerPlacement>> QueryCpuWorkerPlacements();
+[[nodiscard]] Expected<InteropVector<CpuWorkerPlacement>> QueryProcessCpuWorkerPlacements();
 [[nodiscard]] b8 SetCurrentThreadCpuPlacement(const CpuWorkerPlacement& placement);
 
 [[nodiscard]] u32 QueryCpuCoreCount(CpuAffinity::Enum type);

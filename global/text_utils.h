@@ -63,36 +63,6 @@ inline constexpr CharT ToAsciiUpper(CharT c)noexcept(IsArithmetic_V<CharT>){
     return IsAsciiLower(c) ? static_cast<CharT>(c - (static_cast<CharT>('a') - static_cast<CharT>('A'))) : c;
 }
 
-template<typename StringT>
-inline void ToAsciiLowerInPlace(StringT& inOutText)noexcept(IsNothrowRangeFor<StringT, decltype([](auto& ch)noexcept(noexcept(ch = ToAsciiLower(ch))){ ch = ToAsciiLower(ch); })>()){
-    for(auto& ch : inOutText)
-        ch = ToAsciiLower(ch);
-}
-
-template<typename StringT>
-[[nodiscard]] inline StringT UnquoteMatchingAsciiQuotes(StringT text)noexcept([]()consteval noexcept{
-    using First = const Decay_T<decltype(DeclVal<StringT&>().front())>;
-    using Last = const Decay_T<decltype(DeclVal<StringT&>().back())>;
-    return
-        noexcept(TrimInPlace(DeclVal<StringT&>())) && noexcept(static_cast<b8>(DeclVal<StringT&>().size() >= 2u))
-        && noexcept(DeclVal<void(*)(First)noexcept>()(DeclVal<StringT&>().front())) && noexcept(DeclVal<void(*)(Last)noexcept>()(DeclVal<StringT&>().back()))
-        && noexcept(static_cast<b8>((DeclVal<First&>() == static_cast<First>('"') && DeclVal<Last&>() == static_cast<Last>('"')) || (DeclVal<First&>() == static_cast<First>('\'') && DeclVal<Last&>() == static_cast<Last>('\''))))
-        && noexcept(DeclVal<StringT&>().erase(DeclVal<StringT&>().size() - 1u)) && noexcept(DeclVal<StringT&>().erase(0u, 1u))
-        && IsNothrowDestructible_V<First> && IsNothrowDestructible_V<Last> && IsNothrowMoveConstructible_V<StringT> && IsNothrowDestructible_V<StringT>
-    ;
-}()){
-    TrimInPlace(text);
-    if(text.size() >= 2u){
-        const auto first = text.front();
-        const auto last = text.back();
-        if((first == static_cast<decltype(first)>('"') && last == static_cast<decltype(last)>('"')) || (first == static_cast<decltype(first)>('\'') && last == static_cast<decltype(last)>('\''))){
-            text.erase(text.size() - 1u);
-            text.erase(0u, 1u);
-        }
-    }
-    return text;
-}
-
 template<typename CharT>
 [[nodiscard]] inline constexpr b8 IsAsciiDigit(CharT ch)noexcept(IsArithmetic_V<CharT>){
     return ch >= static_cast<CharT>('0') && ch <= static_cast<CharT>('9');

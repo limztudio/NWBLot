@@ -318,8 +318,7 @@ Expected<GpuTaskId> DeclareRefractionCaptureCaps(
             if(!CanRecordRefractionCaptureCapTask(csgResourcesCopy.refractionCapFillPipeline.valid(), csgResourcesCopy.bindingValid(),
                 targetsRef.avboit.refractionFramebuffer.valid(), targetsRef.bindless.slotsBufferDescriptor.valid(), receiverIndices.empty()))
                 return false;
-            csgSystemRef.renderRefractionIntervalCaps(cmdContext.commandList(), targetsRef, csgResourcesCopy, workRect, receiverIndices);
-            return true;
+            return csgSystemRef.renderRefractionIntervalCaps(cmdContext.commandList(), targetsRef, csgResourcesCopy, workRect, receiverIndices);
         }
     );
 }

@@ -6,10 +6,16 @@
 
 #include "codegen/codegen_common.h"
 #include "parser/decl_parser.h"
+#include "sema/const_eval.h"
+#include "sema/gpu_partition_analyzer.h"
+#include "sema/symbol_table.h"
+#include "sema/type_checker.h"
+#include "sema/type_comparator.h"
 #include "../literal_decoder.h"
 #include "../preprocessor.h"
 
 #include <global/filesystem/path_identity.h>
+#include <global/hash_utils.h>
 #include <global/source_text.h>
 #include <global/text_trim_parse.h>
 #include <global/text_utils.h>
@@ -315,6 +321,112 @@ void PrepareVariantAxes(
     }
 }
 
+template<typename EmitFormatBodyFn>
+void EmitOverflowVariantSelectorCpp(
+    MString& out,
+    const PreparedVariantAxes& prep,
+    const Span<const MString> paramEnumTypes,
+    const MStringView selectorName,
+    EmitFormatBodyFn&& emitFormatBody,
+    MetaArena& arena
+){
+    for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+        const ShaderDefineAxis& axis = *prep.sortedAxes[ai];
+        out.append("\r\n    static constexpr ::Array<::StringView, ");
+        AppendUnsignedDecimal(out, static_cast<u32>(axis.values.size()));
+        out.append("u> s_").append(selectorName).append("AxisValues_");
+        AppendUnsignedDecimal(out, static_cast<u32>(ai));
+        out.append(" = { ");
+        for(usize vi = 0u; vi < axis.values.size(); ++vi){
+            if(vi > 0u)
+                out.append(", ");
+            MString sig(axis.name.data(), axis.name.size(), arena);
+            sig.push_back('=');
+            sig.append(axis.values[vi].data(), axis.values[vi].size());
+            out.append("::StringView(");
+            AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
+            out.push_back(')');
+        }
+        out.append(" };");
+    }
+    out.append("\r\n\r\n    template<::usize BufN>\r\n    [[nodiscard]] static constexpr ::StringView Format").append(selectorName).append("(char (&outBuf)[BufN], ");
+    for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+        if(ai > 0u)
+            out.append(", ");
+        const MString& enumTypeName = (ai < paramEnumTypes.size()) ? paramEnumTypes[ai] : prep.enumNames[ai];
+        out.append("const ").append(enumTypeName).push_back(' ');
+        out.append(prep.paramNames[ai].data(), prep.paramNames[ai].size());
+    }
+    out.append(")noexcept{\r\n");
+    out.append("        ::usize pos = 0u;\r\n");
+    out.append("        const auto appendSv = [&](const ::StringView s)noexcept -> ::b8{\r\n");
+    out.append("            if(pos + s.size() > BufN)\r\n");
+    out.append("                return false;\r\n");
+    out.append("            for(::usize i = 0u; i < s.size(); ++i)\r\n");
+    out.append("                outBuf[pos++] = s[i];\r\n");
+    out.append("            return true;\r\n");
+    out.append("        };\r\n");
+    out.append("        const auto appendCh = [&](const char ch)noexcept -> ::b8{\r\n");
+    out.append("            if(pos + 1u > BufN)\r\n");
+    out.append("                return false;\r\n");
+    out.append("            outBuf[pos++] = ch;\r\n");
+    out.append("            return true;\r\n");
+    out.append("        };\r\n");
+    for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+        out.append("        const ::usize __idx").append(prep.paramNames[ai]).append(" = static_cast<::usize>(").append(prep.paramNames[ai]).append(");\r\n");
+        out.append("        if(__idx").append(prep.paramNames[ai]).append(" >= ");
+        AppendUnsignedDecimal(out, static_cast<u32>(prep.sortedAxes[ai]->values.size()));
+        out.append("u)\r\n            return ::StringView();\r\n");
+    }
+    emitFormatBody(out);
+    out.append("        return ::StringView(outBuf, pos);\r\n    }\r\n");
+
+    out.append("\r\n    [[nodiscard]] static constexpr ::GpuVariantString ").append(selectorName).append("(");
+    for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+        if(ai > 0u)
+            out.append(", ");
+        const MString& enumTypeName = (ai < paramEnumTypes.size()) ? paramEnumTypes[ai] : prep.enumNames[ai];
+        out.append("const ").append(enumTypeName).push_back(' ');
+        out.append(prep.paramNames[ai].data(), prep.paramNames[ai].size());
+    }
+    out.append(")noexcept{\r\n");
+    out.append("        char __adhd_var_buf[::GpuVariantString::s_MaxLength]{};\r\n");
+    out.append("        return ::GpuVariantString(Format").append(selectorName).append("(__adhd_var_buf");
+    for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai)
+        out.append(", ").append(prep.paramNames[ai].data(), prep.paramNames[ai].size());
+    out.append("));\r\n    }\r\n\r\n");
+}
+
+void EmitIsDefaultVariantCpp(
+    MString& out,
+    const PreparedVariantAxes& prep,
+    const Span<const MString> paramEnumTypes
+){
+    if(prep.sortedAxes.empty()){
+        out.append("\r\n    [[nodiscard]] static constexpr ::b8 IsDefaultVariant()noexcept{ return true; }\r\n");
+        return;
+    }
+    out.append("\r\n    [[nodiscard]] static constexpr ::b8 IsDefaultVariant(");
+    for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+        if(ai > 0u)
+            out.append(", ");
+        const MString& enumTypeName = (ai < paramEnumTypes.size()) ? paramEnumTypes[ai] : prep.enumNames[ai];
+        out.append("const ").append(enumTypeName).push_back(' ');
+        out.append(prep.paramNames[ai].data(), prep.paramNames[ai].size());
+    }
+    out.append(")noexcept{\r\n        return ");
+    for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+        if(ai > 0u)
+            out.append(" && ");
+        const MString& enumTypeName = (ai < paramEnumTypes.size()) ? paramEnumTypes[ai] : prep.enumNames[ai];
+        out.push_back('(');
+        out.append(prep.paramNames[ai].data(), prep.paramNames[ai].size());
+        out.append(" == ").append(enumTypeName).append("::").append(prep.memberNamesByAxis[ai][0]);
+        out.push_back(')');
+    }
+    out.append(";\r\n    }\r\n");
+}
+
 void EmitEnumDeclsAndSelectorFromPrepared(
     MString& out,
     const PreparedVariantAxes& prep,
@@ -340,8 +452,21 @@ void EmitEnumDeclsAndSelectorFromPrepared(
         }
     }
 
-    if(prep.overflow)
+    if(selectorName == "VariantName")
+        EmitIsDefaultVariantCpp(out, prep, paramEnumTypes);
+
+    if(prep.overflow){
+        EmitOverflowVariantSelectorCpp(out, prep, paramEnumTypes, selectorName, [&](MString& dst){
+            for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+                if(ai > 0u)
+                    dst.append("        if(!appendCh(';')) return ::StringView();\r\n");
+                dst.append("        if(!appendSv(s_").append(selectorName).append("AxisValues_");
+                AppendUnsignedDecimal(dst, static_cast<u32>(ai));
+                dst.append("[__idx").append(prep.paramNames[ai]).append("])) return ::StringView();\r\n");
+            }
+        }, arena);
         return;
+    }
 
     if(prep.sortedAxes.empty()){
         out.append("\r\n    [[nodiscard]] static constexpr ::StringView ").append(selectorName).append("()noexcept{ return ::StringView(\"default\"); }\r\n");
@@ -432,14 +557,55 @@ public:
     {}
 };
 
+[[nodiscard]] b8 IsBoolConstantExprWithSymbols(const Expr& expr, const SymbolTable& symbols)noexcept{
+    if(IsBoolConstTemplateArgExpr(&expr))
+        return true;
+    if(expr.kind == ExprKind::Identifier){
+        if(const Stmt* gc = symbols.findGlobalConstant(expr.text)){
+            const TypeRef* t = (gc->varType && !gc->varType->isAuto) ? gc->varType : gc->inferredAutoType;
+            const TypeRef* tu = t ? symbols.unwrapTypeAlias(t) : nullptr;
+            const MStringView base = symbols.resolveBaseTypeName(tu ? tu->name : (t ? t->name : MStringView{}));
+            return base == "b8";
+        }
+    }
+    return false;
+}
+
 [[nodiscard]] b8 TryFormatCanonicalGpuConstantExpr(
     const Expr& expr,
+    const SymbolTable* const symbols,
     MString& out,
     MStringView& outErrorMsg
 ){
     if(expr.kind == ExprKind::BoolLiteral){
         out.append(expr.text.data(), expr.text.size());
         return true;
+    }
+    if(expr.kind == ExprKind::ScopeAccess && !expr.lhs && !expr.scopeChain.empty()
+        && (!symbols || IsValidScopedEnumTemplateArg(&expr, *symbols))){
+        for(usize i = 0u; i < expr.scopeChain.size(); ++i){
+            if(i > 0u)
+                out.append("::");
+            out.append(expr.scopeChain[i].data(), expr.scopeChain[i].size());
+        }
+        return true;
+    }
+    if(symbols){
+        i64 evalVal = 0;
+        if(TryEvaluateExprConstant(&expr, *symbols, 0u, nullptr, evalVal)){
+            if(IsBoolConstantExprWithSymbols(expr, *symbols)){
+                out.append(evalVal != 0 ? "true" : "false");
+                return true;
+            }
+            if(evalVal < 0){
+                out.push_back('-');
+                AppendUnsignedDecimal(out, static_cast<usize>(0u - static_cast<u64>(evalVal)));
+            }
+            else{
+                AppendUnsignedDecimal(out, static_cast<usize>(evalVal));
+            }
+            return true;
+        }
     }
     if(expr.kind == ExprKind::IntegerLiteral){
         u64 val = 0u;
@@ -461,40 +627,38 @@ public:
         AppendUnsignedDecimal(out, static_cast<usize>(val));
         return true;
     }
-    if(expr.kind == ExprKind::ScopeAccess && !expr.lhs && !expr.scopeChain.empty()){
-        for(usize i = 0u; i < expr.scopeChain.size(); ++i){
-            if(i > 0u)
-                out.append("::");
-            out.append(expr.scopeChain[i].data(), expr.scopeChain[i].size());
-        }
-        return true;
-    }
-    outErrorMsg = "'gpu_instantiate' constant arguments must be integer literals, booleans, or scoped enum members";
+    outErrorMsg = "'gpu_instantiate' constant arguments must evaluate to compile-time integer, boolean, or scoped enum values";
     return false;
 }
 
 [[nodiscard]] b8 TryFormatCanonicalGpuTypeRef(
     const TypeRef& type,
+    const SymbolTable* const symbols,
     MString& out,
     MStringView& outErrorMsg
 ){
-    if(type.refMode != ParamPassingMode::None || type.isFuncType || type.isAuto || type.name.empty()){
+    const TypeRef* effectiveType = &type;
+    if(symbols){
+        if(const TypeRef* unw = symbols->unwrapTypeAlias(&type))
+            effectiveType = unw;
+    }
+    if(effectiveType->refMode != ParamPassingMode::None || effectiveType->isFuncType || effectiveType->isAuto || effectiveType->name.empty()){
         outErrorMsg = "'gpu_instantiate' type arguments must be canonical concrete types";
         return false;
     }
-    out.append(type.name.data(), type.name.size());
-    if(!type.templateArgs.empty()){
+    out.append(effectiveType->name.data(), effectiveType->name.size());
+    if(!effectiveType->templateArgs.empty()){
         out.push_back('<');
-        for(usize i = 0u; i < type.templateArgs.size(); ++i){
+        for(usize i = 0u; i < effectiveType->templateArgs.size(); ++i){
             if(i > 0u)
                 out.push_back(',');
-            const TypeArg& ta = type.templateArgs[i];
+            const TypeArg& ta = effectiveType->templateArgs[i];
             if(ta.type){
-                if(!TryFormatCanonicalGpuTypeRef(*ta.type, out, outErrorMsg))
+                if(!TryFormatCanonicalGpuTypeRef(*ta.type, symbols, out, outErrorMsg))
                     return false;
             }
             else if(ta.constantExpr){
-                if(!TryFormatCanonicalGpuConstantExpr(*ta.constantExpr, out, outErrorMsg))
+                if(!TryFormatCanonicalGpuConstantExpr(*ta.constantExpr, symbols, out, outErrorMsg))
                     return false;
             }
             else{
@@ -523,12 +687,20 @@ public:
     outOwners.clear();
 
     if(!expandIncludes){
-        const b8 mightContainShaderDecl =
+        b8 mightContainShaderDecl =
             sourceText.find("shader") != MStringView::npos
             || sourceText.find("gpu_kernel") != MStringView::npos
             || sourceText.find("gpu_pipeline") != MStringView::npos
             || sourceText.find("gpu_for") != MStringView::npos
             || sourceText.find("gpu_instantiate") != MStringView::npos;
+        if(!mightContainShaderDecl && sourceText.find("Gpu") != MStringView::npos){
+            for(const GpuHostIntrinsicInfo& info : s_GpuHostIntrinsics){
+                if(!info.name.empty() && sourceText.find(info.name) != MStringView::npos){
+                    mightContainShaderDecl = true;
+                    break;
+                }
+            }
+        }
         if(!mightContainShaderDecl)
             return true;
     }
@@ -574,31 +746,142 @@ public:
         return false;
     }
 
-    MStringMap<const MethodDecl*> templateKernels(arena);
-    MStringMap<const ClassDecl*> templatePipelines(arena);
-    for(const MethodDecl* fn : unit.freeFunctions){
-        if(fn && fn->isGpuKernel && !fn->templateParams.empty() && !fn->name.empty())
-            templateKernels.try_emplace(MString(fn->name.data(), fn->name.size(), arena), fn);
+    SymbolTable metaSymbols(arena, unit);
+    {
+        MVector<ParseError> symErrs(arena);
+        if(!metaSymbols.build(unit, symErrs)){
+            if(!expandIncludes && includeResolver != nullptr){
+                outEntries.clear();
+                outOwners.clear();
+                outErrors.clear();
+                return ExtractFromSourceImpl(
+                    sourceText,
+                    sourceRelPath,
+                    arena,
+                    macroDefinitions,
+                    reservedDefines,
+                    outEntries,
+                    outOwners,
+                    outErrors,
+                    includeResolver,
+                    true
+                );
+            }
+            for(ParseError& e : symErrs)
+                outErrors.push_back(Move(e));
+            return false;
+        }
     }
-    for(const ClassDecl* cls : unit.classes){
-        if(cls && cls->isGpuPipeline && !cls->templateParams.empty() && !cls->name.empty())
-            templatePipelines.try_emplace(MString(cls->name.data(), cls->name.size(), arena), cls);
-    }
+
+    auto hasTemplatedGpuHostCalls = [&](b8& outNeedsIncludes) -> b8{
+        outNeedsIncludes = false;
+        b8 anyCallNeedsInst = false;
+        auto exprCheck = [&](const auto& self, const auto& stmtSelf, const Expr* const e) -> void{
+            if(!e)
+                return;
+            if(e->kind == ExprKind::Call && e->lhs && e->lhs->kind == ExprKind::Identifier){
+                if(const GpuHostIntrinsicInfo* info = FindGpuHostIntrinsic(e->lhs->text)){
+                    const usize tIdx = Expr::GetGpuKernelCallKindDesc(info->kind).isTargetArg0 ? 0u : 1u;
+                    if(tIdx < e->arguments.size() && e->arguments[tIdx]){
+                        const Expr* targ = e->arguments[tIdx];
+                        MStringView tQual;
+                        MStringView tName;
+                        if(SymbolTable::TryExtractGpuTargetExpr(*targ, tQual, tName, arena)){
+                            const MethodDecl* foundK = metaSymbols.findGpuKernelQualified(tQual, tName);
+                            const ClassDecl* foundC = metaSymbols.findClassQualified(tQual, tName);
+                            const bool knownTmpl = (foundK && !foundK->templateParams.empty())
+                                || (foundC && foundC->isGpuPipeline && !foundC->templateParams.empty());
+                            if(knownTmpl){
+                                if(targ->callTemplateArgs.empty()){
+                                    if(info->kind != Expr::GpuKernelCallKind::VariantName)
+                                        anyCallNeedsInst = true;
+                                }
+                                else if(!metaSymbols.findGpuTemplateInstantiationQualified(tQual, tName, Span<const TypeArg>(targ->callTemplateArgs.data(), targ->callTemplateArgs.size())))
+                                    anyCallNeedsInst = true;
+                            }
+                            else if(!targ->callTemplateArgs.empty() || (!foundK && !foundC)){
+                                outNeedsIncludes = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if(e->kind == ExprKind::Lambda){
+                for(const Stmt* ls : e->lambdaBody)
+                    stmtSelf(stmtSelf, ls);
+            }
+            self(self, stmtSelf, e->lhs);
+            self(self, stmtSelf, e->rhs);
+            for(const Expr* a : e->arguments)
+                self(self, stmtSelf, a);
+        };
+        auto stmtCheck = [&](const auto& self, const Stmt* const s) -> void{
+            if(!s)
+                return;
+            self(self, s->initStmt);
+            exprCheck(exprCheck, self, s->expr);
+            exprCheck(exprCheck, self, s->condition);
+            exprCheck(exprCheck, self, s->stepExpr);
+            for(const Expr* a : s->arguments) exprCheck(exprCheck, self, a);
+            for(const Stmt* cs : s->statements) self(self, cs);
+            for(const Stmt* cs : s->elseStatements) self(self, cs);
+            for(const SwitchCase& sc : s->switchCases){
+                exprCheck(exprCheck, self, sc.matchExpr);
+                for(const Stmt* cs : sc.statements) self(self, cs);
+            }
+        };
+        for(const MethodDecl* fn : unit.freeFunctions){
+            if(!fn || fn->isImported || fn->isExtern || !fn->hasBody)
+                continue;
+            for(const Stmt* s : fn->body) stmtCheck(stmtCheck, s);
+        }
+        for(const ClassDecl* cls : unit.classes){
+            if(!cls || cls->isImported || cls->isExtern)
+                continue;
+            for(const MethodDecl* m : cls->methods){
+                if(!m || m->isImported || m->isExtern || !m->hasBody)
+                    continue;
+                for(const Stmt* s : m->body) stmtCheck(stmtCheck, s);
+            }
+        }
+        for(const MethodDecl* om : unit.outOfLineMethods){
+            if(!om || om->isImported || om->isExtern || !om->hasBody)
+                continue;
+            for(const Stmt* s : om->body) stmtCheck(stmtCheck, s);
+        }
+        return anyCallNeedsInst;
+    };
 
     if(!expandIncludes && includeResolver != nullptr){
         b8 needsIncludedTemplates = false;
         for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
             if(!inst || inst->isImported || inst->targetName.empty())
                 continue;
-            const MString key(inst->targetName.data(), inst->targetName.size(), arena);
-            if(templateKernels.find(key) == templateKernels.end()
-                && templatePipelines.find(key) == templatePipelines.end())
+            const MethodDecl* foundK = metaSymbols.findGpuKernelQualified(inst->targetQualifier, inst->targetName);
+            const ClassDecl* foundC = metaSymbols.findClassQualified(inst->targetQualifier, inst->targetName);
+            if((!foundK || foundK->templateParams.empty())
+                && (!foundC || !foundC->isGpuPipeline || foundC->templateParams.empty()))
             {
                 needsIncludedTemplates = true;
                 break;
             }
+            for(const TypeArg& ta : inst->templateArgs){
+                if(ta.constantExpr && ta.constantExpr->kind != ExprKind::IntegerLiteral && ta.constantExpr->kind != ExprKind::BoolLiteral){
+                    needsIncludedTemplates = true;
+                    break;
+                }
+                if(ta.type && !ta.type->name.empty() && metaSymbols.hasTypeSymbol(ta.type->name) == false){
+                    // May be an alias imported from an #include
+                    needsIncludedTemplates = true;
+                    break;
+                }
+            }
+            if(needsIncludedTemplates)
+                break;
         }
-        if(needsIncludedTemplates){
+        b8 callNeedsIncludes = false;
+        const b8 callNeedsInst = hasTemplatedGpuHostCalls(callNeedsIncludes);
+        if(needsIncludedTemplates || callNeedsIncludes || callNeedsInst){
             outEntries.clear();
             outOwners.clear();
             outErrors.clear();
@@ -617,6 +900,16 @@ public:
         }
     }
 
+    {
+        b8 unusedNeedsIncludes = false;
+        if(hasTemplatedGpuHostCalls(unusedNeedsIncludes)){
+            unit.shaderVirtualFilePath = defaultVirtualName;
+            TypeChecker tc(arena, metaSymbols);
+            if(!tc.collectImplicitGpuTemplateInstantiations(unit, outErrors))
+                return false;
+        }
+    }
+
     MStringMap<u8> seenEntryNames(arena);
     const auto appendShaderEntry = [&](
         const MStringView customName,
@@ -626,8 +919,7 @@ public:
         const MStringView optLevel,
         const Span<const ShaderDefineAxis> defines,
         const u32 errLine,
-        const u32 errCol,
-        const b8 isStandaloneShaderStage = false
+        const u32 errCol
     ) -> b8{
         const ShaderStageMappingInfo* stageInfo = __hidden_adhd_shader_metadata::LookupStageMapping(stageName);
         if(!stageInfo){
@@ -656,7 +948,6 @@ public:
                 dstAxis.values.emplace_back(v.data(), v.size(), arena);
             entry.defines.push_back(Move(dstAxis));
         }
-        entry.isStandaloneShaderStage = isStandaloneShaderStage;
         outEntries.push_back(Move(entry));
         ExtractedOwnerMeta ownerMeta(arena);
         ownerMeta.ownerPipelineClass.assign(ownerPipelineClass.data(), ownerPipelineClass.size());
@@ -664,9 +955,32 @@ public:
         return true;
     };
 
+    MVector<const MethodDecl*> visitedOutOfLine(arena);
+    const auto hasVisitedOutOfLine = [&](const MethodDecl* const om)noexcept -> b8{
+        for(const MethodDecl* prev : visitedOutOfLine){
+            if(prev == om)
+                return true;
+        }
+        return false;
+    };
     const auto findOutOfLineBody = [&](const ClassDecl& cls, const MethodDecl& m)noexcept -> const MethodDecl*{
+        const TypeComparator comparator(metaSymbols);
         for(const MethodDecl* om : unit.outOfLineMethods){
-            if(om && om->hasBody && om->ownerClassName == cls.name && om->name == m.name && om->isImported == m.isImported)
+            if(!om || !om->hasBody || om->ownerClassName != cls.name || om->name != m.name || om->isImported != m.isImported)
+                continue;
+            if(hasVisitedOutOfLine(om))
+                continue;
+            if(om->params.size() != m.params.size() || om->isConst != m.isConst)
+                continue;
+            b8 exactTypes = true;
+            for(usize pi = 0u; pi < m.params.size(); ++pi){
+                if(m.params[pi].mode != om->params[pi].mode
+                    || !comparator.areEquivalent(m.params[pi].type, om->params[pi].type)){
+                    exactTypes = false;
+                    break;
+                }
+            }
+            if(exactTypes)
                 return om;
         }
         return nullptr;
@@ -676,7 +990,8 @@ public:
         for(const MethodDecl* m : cls.methods){
             if(!m || m->access != AccessSpecifier::Public || m->isConstructor || m->isDestructor || m->isOperator)
                 continue;
-            if(!ShaderMetadataExtractor::IsValidStageName(m->name))
+            const MStringView effStage = !m->shaderStage.empty() ? m->shaderStage : m->name;
+            if(!ShaderMetadataExtractor::IsValidStageName(effStage))
                 continue;
             if(!m->hasBody && !findOutOfLineBody(cls, *m))
                 continue;
@@ -692,11 +1007,10 @@ public:
     for(const MethodDecl* fn : unit.freeFunctions){
         if(!fn || fn->isImported || fn->isExtern || !fn->templateParams.empty())
             continue;
-        if(!fn->isGpuKernel && fn->shaderStage.empty())
+        if(!fn->isGpuKernel)
             continue;
-        const MStringView stageName = fn->isGpuKernel ? MStringView("compute") : fn->shaderStage;
+        const MStringView stageName = MStringView("compute");
         const MStringView optLevel = fn->hasShaderOpt ? fn->shaderOptLevel : MStringView{};
-        const b8 isStandaloneStage = !fn->isGpuKernel && !fn->shaderStage.empty();
         if(!appendShaderEntry(
             {},
             {},
@@ -705,8 +1019,7 @@ public:
             optLevel,
             Span<const ShaderDefineAxis>(fn->shaderDefines.data(), fn->shaderDefines.size()),
             fn->span.line,
-            fn->span.column,
-            isStandaloneStage
+            fn->span.column
         ))
             return false;
     }
@@ -727,16 +1040,16 @@ public:
                 ? m->shaderOptLevel
                 : (cls->hasShaderOpt ? cls->shaderOptLevel : MStringView{});
             collectStageDefinesForMethod(*cls, *m, stageDefines);
+            const MStringView effStage = !m->shaderStage.empty() ? m->shaderStage : m->name;
             if(!appendShaderEntry(
                 {},
                 cls->name,
-                m->name,
+                effStage,
                 MStringView(epName.data(), epName.size()),
                 resolvedOpt,
                 Span<const ShaderDefineAxis>(stageDefines.data(), stageDefines.size()),
                 m->span.line,
-                m->span.column,
-                false
+                m->span.column
             ))
                 return false;
         }
@@ -751,7 +1064,8 @@ public:
             Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()),
             arena,
             canonicalSig,
-            canonErr
+            canonErr,
+            &metaSymbols
         )){
             cursor.error(inst->span.line, inst->span.column, canonErr);
             return false;
@@ -766,10 +1080,8 @@ public:
             arena
         );
 
-        const MString targetKey(inst->targetName.data(), inst->targetName.size(), arena);
-        const auto kernelIt = templateKernels.find(targetKey);
-        if(kernelIt != templateKernels.end()){
-            const MethodDecl* const k = kernelIt.value();
+        const MethodDecl* const k = metaSymbols.findGpuKernelQualified(inst->targetQualifier, inst->targetName);
+        if(k && !k->templateParams.empty()){
             const MString resolvedAssetName = ShaderMetadataExtractor::ResolveGpuTemplateKernelAssetName(
                 inst->shaderCustomName,
                 MStringView(mangledEntryBase.data(), mangledEntryBase.size()),
@@ -787,19 +1099,17 @@ public:
                 resolvedOpt,
                 Span<const ShaderDefineAxis>(k->shaderDefines.data(), k->shaderDefines.size()),
                 inst->span.line,
-                inst->span.column,
-                false
+                inst->span.column
             ))
                 return false;
             continue;
         }
 
-        const auto pipelineIt = templatePipelines.find(targetKey);
-        if(pipelineIt == templatePipelines.end()){
+        const ClassDecl* const p = metaSymbols.findClassQualified(inst->targetQualifier, inst->targetName);
+        if(!p || !p->isGpuPipeline || p->templateParams.empty()){
             cursor.error(inst->span.line, inst->span.column, "'gpu_instantiate' references unknown template kernel or pipeline");
             return false;
         }
-        const ClassDecl* const p = pipelineIt.value();
         collectPipelineStageMethods(*p, stageMethods);
         const MStringView mangledBaseView(mangledEntryBase.data(), mangledEntryBase.size());
         for(const MethodDecl* st : stageMethods){
@@ -818,16 +1128,16 @@ public:
             epName.push_back('_');
             epName.append(st->name.data(), st->name.size());
             collectStageDefinesForMethod(*p, *st, stageDefines);
+            const MStringView effStage = !st->shaderStage.empty() ? st->shaderStage : st->name;
             if(!appendShaderEntry(
                 MStringView(resolvedAssetName.data(), resolvedAssetName.size()),
                 mangledBaseView,
-                st->name,
+                effStage,
                 MStringView(epName.data(), epName.size()),
                 resolvedOpt,
                 Span<const ShaderDefineAxis>(stageDefines.data(), stageDefines.size()),
                 inst->span.line,
-                inst->span.column,
-                false
+                inst->span.column
             ))
                 return false;
         }
@@ -836,6 +1146,8 @@ public:
     struct PendingGpuForEntry{
         MStringView ownerClass;
         MStringView callableName;
+        u32 overloadIndex = 0u;
+        u32 localSeq = 0u;
         u32 line = 1u;
         u32 column = 1u;
         MStringView optLevel;
@@ -844,75 +1156,88 @@ public:
     MVector<PendingGpuForEntry> classGpuFors(arena);
     MVector<PendingGpuForEntry> freeFnGpuFors(arena);
 
-    auto collectGpuForFromStmt = [&](const auto& self, const Stmt* const stmt, const MStringView ownerClass, const MStringView callableName, MVector<PendingGpuForEntry>& dst) -> void{
+    auto collectGpuForFromStmt = [&](const auto& self, const auto& scanExpr, const Stmt* const stmt, const MStringView ownerClass, const MStringView callableName, const u32 overloadIndex, u32& inOutLocalSeq, MVector<PendingGpuForEntry>& dst) -> void{
         if(!stmt)
             return;
         if(stmt->kind == StmtKind::GpuFor){
-            PendingGpuForEntry gf{ ownerClass, callableName, stmt->span.line, stmt->span.column, stmt->hasShaderOpt ? stmt->shaderOptLevel : MStringView{}, MVector<ShaderDefineAxis>(arena) };
+            PendingGpuForEntry gf{ ownerClass, callableName, overloadIndex, inOutLocalSeq++, stmt->span.line, stmt->span.column, stmt->hasShaderOpt ? stmt->shaderOptLevel : MStringView{}, MVector<ShaderDefineAxis>(arena) };
             gf.defines.reserve(stmt->shaderDefines.size());
             for(const ShaderDefineAxis& ax : stmt->shaderDefines)
                 gf.defines.push_back(ax);
             dst.push_back(Move(gf));
             return;
         }
-        self(self, stmt->initStmt, ownerClass, callableName, dst);
+        self(self, scanExpr, stmt->initStmt, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
+        scanExpr(scanExpr, stmt->expr, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
+        scanExpr(scanExpr, stmt->condition, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
+        scanExpr(scanExpr, stmt->stepExpr, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
+        for(const Expr* a : stmt->arguments)
+            scanExpr(scanExpr, a, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
         for(const Stmt* s : stmt->statements)
-            self(self, s, ownerClass, callableName, dst);
+            self(self, scanExpr, s, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
         for(const Stmt* s : stmt->elseStatements)
-            self(self, s, ownerClass, callableName, dst);
+            self(self, scanExpr, s, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
         for(const SwitchCase& sc : stmt->switchCases){
+            scanExpr(scanExpr, sc.matchExpr, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
             for(const Stmt* s : sc.statements)
-                self(self, s, ownerClass, callableName, dst);
+                self(self, scanExpr, s, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
         }
     };
-    const auto collectGpuForFromBody = [&](const Span<Stmt* const> body, const MStringView ownerClass, const MStringView callableName, MVector<PendingGpuForEntry>& dst){
+    auto collectGpuForFromExpr = [&](const auto& self, const Expr* const expr, const MStringView ownerClass, const MStringView callableName, const u32 overloadIndex, u32& inOutLocalSeq, MVector<PendingGpuForEntry>& dst) -> void{
+        if(!expr)
+            return;
+        if(expr->kind == ExprKind::Lambda){
+            for(const Stmt* s : expr->lambdaBody)
+                collectGpuForFromStmt(collectGpuForFromStmt, self, s, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
+        }
+        self(self, expr->lhs, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
+        self(self, expr->rhs, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
+        for(const Expr* a : expr->arguments)
+            self(self, a, ownerClass, callableName, overloadIndex, inOutLocalSeq, dst);
+    };
+    const auto collectGpuForFromBody = [&](const Span<Stmt* const> body, const MStringView ownerClass, const MStringView callableName, const u32 overloadIndex, MVector<PendingGpuForEntry>& dst){
+        u32 localSeq = 0u;
         for(const Stmt* s : body)
-            collectGpuForFromStmt(collectGpuForFromStmt, s, ownerClass, callableName, dst);
+            collectGpuForFromStmt(collectGpuForFromStmt, collectGpuForFromExpr, s, ownerClass, callableName, overloadIndex, localSeq, dst);
     };
 
-    MVector<const MethodDecl*> visitedOutOfLine(arena);
-    const auto hasVisitedOutOfLine = [&](const MethodDecl* const om)noexcept -> b8{
-        for(const MethodDecl* prev : visitedOutOfLine){
-            if(prev == om)
-                return true;
-        }
-        return false;
-    };
     for(const ClassDecl* cls : unit.classes){
-        if(!cls || cls->isImported || cls->isExtern)
+        if(!cls || cls->isImported || cls->isExtern || !cls->templateParams.empty())
             continue;
         for(const MethodDecl* m : cls->methods){
-            if(!m || m->isImported || m->isExtern)
+            if(!m || m->isImported || m->isExtern || !m->templateParams.empty())
                 continue;
+            const u32 overloadIndex = ShaderMetadataExtractor::ComputeCallableOverloadIndex(unit, cls, *m);
             if(m->hasBody){
-                collectGpuForFromBody(Span<Stmt* const>(m->body.data(), m->body.size()), cls->name, m->name, classGpuFors);
+                collectGpuForFromBody(Span<Stmt* const>(m->body.data(), m->body.size()), cls->name, m->name, overloadIndex, classGpuFors);
             }
             else if(const MethodDecl* om = findOutOfLineBody(*cls, *m)){
                 visitedOutOfLine.push_back(om);
-                collectGpuForFromBody(Span<Stmt* const>(om->body.data(), om->body.size()), cls->name, m->name, classGpuFors);
+                collectGpuForFromBody(Span<Stmt* const>(om->body.data(), om->body.size()), cls->name, m->name, overloadIndex, classGpuFors);
             }
         }
     }
     for(const MethodDecl* om : unit.outOfLineMethods){
-        if(!om || om->isImported || om->isExtern || !om->hasBody || hasVisitedOutOfLine(om))
+        if(!om || om->isImported || om->isExtern || !om->hasBody || !om->templateParams.empty() || !om->ownerTemplateParams.empty() || hasVisitedOutOfLine(om))
             continue;
-        collectGpuForFromBody(Span<Stmt* const>(om->body.data(), om->body.size()), om->ownerClassName, om->name, classGpuFors);
+        const u32 overloadIndex = ShaderMetadataExtractor::ComputeCallableOverloadIndex(unit, nullptr, *om);
+        collectGpuForFromBody(Span<Stmt* const>(om->body.data(), om->body.size()), om->ownerClassName, om->name, overloadIndex, classGpuFors);
     }
     for(const MethodDecl* fn : unit.freeFunctions){
-        if(!fn || fn->isImported || fn->isExtern || !fn->hasBody)
+        if(!fn || fn->isImported || fn->isExtern || !fn->hasBody || !fn->templateParams.empty())
             continue;
-        collectGpuForFromBody(Span<Stmt* const>(fn->body.data(), fn->body.size()), {}, fn->name, freeFnGpuFors);
+        const u32 overloadIndex = ShaderMetadataExtractor::ComputeCallableOverloadIndex(unit, nullptr, *fn);
+        collectGpuForFromBody(Span<Stmt* const>(fn->body.data(), fn->body.size()), {}, fn->name, overloadIndex, freeFnGpuFors);
     }
 
-    u32 gpuForSeq = 0u;
     const auto emitGpuForEntries = [&](const MVector<PendingGpuForEntry>& list) -> b8{
         for(const PendingGpuForEntry& gf : list){
             const MString epName = ShaderMetadataExtractor::FormatGpuForKernelName(
                 arena,
                 gf.ownerClass,
                 gf.callableName,
-                SourceSpan{ gf.line, gf.column },
-                gpuForSeq++
+                gf.localSeq,
+                gf.overloadIndex
             );
             if(!appendShaderEntry(
                 {},
@@ -1066,6 +1391,45 @@ b8 ShaderMetadataExtractor::TryParseNumThreadsAttribute(
     return true;
 }
 
+b8 ShaderMetadataExtractor::TryParseCpuThresholdAttribute(
+    const ParsedAttribute& attr,
+    MetaArena& arena,
+    b8& inOutHasThreshold,
+    b8& outParallel,
+    Expr*& outExpr,
+    MStringView& outErrorMsg
+)noexcept{
+    if(inOutHasThreshold){
+        outErrorMsg = "duplicate '[cpu_threshold(...)]' attribute";
+        return false;
+    }
+    if(attr.arguments.empty() || attr.arguments.size() > 2u || AttributeParser::HasNamedArguments(attr)){
+        outErrorMsg = "'[cpu_threshold(N[, parallel])]' expects 1 or 2 arguments";
+        return false;
+    }
+    if(attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier){
+        outErrorMsg = "'[cpu_threshold(...)]' threshold must be an integer literal or identifier";
+        return false;
+    }
+    Expr* expr = AllocateAstNode<Expr>(arena);
+    expr->kind = (attr.arguments[0].kind == TokenType::IntegerLiteral)
+        ? ExprKind::IntegerLiteral
+        : ExprKind::Identifier;
+    expr->text = attr.arguments[0].text;
+    expr->span = SourceSpan{ attr.line, attr.column, attr.fileIndex };
+    outParallel = false;
+    if(attr.arguments.size() == 2u){
+        if(attr.arguments[1].kind != TokenType::Identifier || attr.arguments[1].text != KeywordSemantics::s_Parallel){
+            outErrorMsg = "'[cpu_threshold(...)]' optional second argument must be 'parallel'";
+            return false;
+        }
+        outParallel = true;
+    }
+    outExpr = expr;
+    inOutHasThreshold = true;
+    return true;
+}
+
 b8 ShaderMetadataExtractor::TryParseStageBehaviorAttribute(
     const ParsedAttribute& attr,
     ShaderStageBehaviorAttrs& attrs,
@@ -1215,7 +1579,7 @@ b8 ShaderMetadataExtractor::ValidateCookAttributes(
     u32& outCol
 ){
     if(attrs.hasAnyCookAttr && !isShaderEntryOwner){
-        outErrorMsg.assign("shader cook attributes ('shader_opt', 'shader_define') require '[shader(\"...\")]', '[gpu_kernel]', or '[gpu_pipeline]'");
+        outErrorMsg.assign("shader cook attributes ('shader_opt', 'shader_define') require '[gpu_kernel]' or '[gpu_pipeline]'");
         outLine = attrs.cookAttrLine;
         outCol = attrs.cookAttrColumn;
         return false;
@@ -1286,26 +1650,19 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
         return false;
     }
 
-    MVector<usize> unmatchedStandaloneMeshIndices(arena);
     for(usize meshIdx = 0u; meshIdx < outEntries.size(); ++meshIdx){
         ExtractedShaderEntry& meshEntry = outEntries[meshIdx];
         if(meshEntry.stage != "mesh")
             continue;
         const __hidden_adhd_shader_metadata::ExtractedOwnerMeta& meshOwner = primaryOwners[meshIdx];
+        if(meshOwner.ownerPipelineClass.empty())
+            continue;
 
         b8 stillMesh = false;
         for(usize sIdx = 0u; sIdx < shadowEntries.size(); ++sIdx){
             const ExtractedShaderEntry& sEntry = shadowEntries[sIdx];
             const __hidden_adhd_shader_metadata::ExtractedOwnerMeta& sOwner = shadowOwners[sIdx];
-            if(sEntry.stage != "mesh")
-                continue;
-            if(!meshOwner.ownerPipelineClass.empty()){
-                if(sOwner.ownerPipelineClass == meshOwner.ownerPipelineClass){
-                    stillMesh = true;
-                    break;
-                }
-            }
-            else if(sOwner.ownerPipelineClass.empty() && (sEntry.name == meshEntry.name || sEntry.entryPoint == meshEntry.entryPoint)){
+            if(sEntry.stage == "mesh" && sOwner.ownerPipelineClass == meshOwner.ownerPipelineClass){
                 stillMesh = true;
                 break;
             }
@@ -1313,61 +1670,13 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
         if(stillMesh)
             continue;
 
-        const ExtractedShaderEntry* matchedCompute = nullptr;
         for(usize sIdx = 0u; sIdx < shadowEntries.size(); ++sIdx){
             const ExtractedShaderEntry& sEntry = shadowEntries[sIdx];
             const __hidden_adhd_shader_metadata::ExtractedOwnerMeta& sOwner = shadowOwners[sIdx];
-            if(sEntry.stage != "cs")
-                continue;
-            if(!meshOwner.ownerPipelineClass.empty()){
-                if(sOwner.ownerPipelineClass == meshOwner.ownerPipelineClass){
-                    matchedCompute = &sEntry;
-                    break;
-                }
+            if(sEntry.stage == "cs" && sOwner.ownerPipelineClass == meshOwner.ownerPipelineClass){
+                meshEntry.meshComputeShadowEntryPoint.assign(sEntry.entryPoint.data(), sEntry.entryPoint.size());
+                break;
             }
-            else if(sOwner.ownerPipelineClass.empty()){
-                b8 existedAsComputeInPrimary = false;
-                for(const ExtractedShaderEntry& pEntry : outEntries){
-                    if(pEntry.stage == "cs" && pEntry.name == sEntry.name && pEntry.entryPoint == sEntry.entryPoint){
-                        existedAsComputeInPrimary = true;
-                        break;
-                    }
-                }
-                if(existedAsComputeInPrimary)
-                    continue;
-                if(sEntry.name == meshEntry.name || sEntry.entryPoint == meshEntry.entryPoint){
-                    matchedCompute = &sEntry;
-                    break;
-                }
-            }
-        }
-        if(matchedCompute)
-            meshEntry.meshComputeShadowEntryPoint.assign(matchedCompute->entryPoint.data(), matchedCompute->entryPoint.size());
-        else if(meshOwner.ownerPipelineClass.empty())
-            unmatchedStandaloneMeshIndices.push_back(meshIdx);
-    }
-
-    if(unmatchedStandaloneMeshIndices.size() == 1u){
-        MVector<usize> newStandaloneShadowComputeIndices(arena);
-        for(usize sIdx = 0u; sIdx < shadowEntries.size(); ++sIdx){
-            const ExtractedShaderEntry& sEntry = shadowEntries[sIdx];
-            const __hidden_adhd_shader_metadata::ExtractedOwnerMeta& sOwner = shadowOwners[sIdx];
-            if(sEntry.stage != "cs" || !sOwner.ownerPipelineClass.empty())
-                continue;
-            b8 existedAsComputeInPrimary = false;
-            for(const ExtractedShaderEntry& pEntry : outEntries){
-                if(pEntry.stage == "cs" && pEntry.name == sEntry.name && pEntry.entryPoint == sEntry.entryPoint){
-                    existedAsComputeInPrimary = true;
-                    break;
-                }
-            }
-            if(!existedAsComputeInPrimary)
-                newStandaloneShadowComputeIndices.push_back(sIdx);
-        }
-        if(newStandaloneShadowComputeIndices.size() == 1u){
-            ExtractedShaderEntry& meshEntry = outEntries[unmatchedStandaloneMeshIndices[0u]];
-            const ExtractedShaderEntry& shadowCompute = shadowEntries[newStandaloneShadowComputeIndices[0u]];
-            meshEntry.meshComputeShadowEntryPoint.assign(shadowCompute.entryPoint.data(), shadowCompute.entryPoint.size());
         }
     }
 
@@ -1663,6 +1972,9 @@ b8 ShaderMetadataExtractor::ScanInterfaceDispatchUsages(
             selfExpr(selfExpr, selfStmt, s->gpuCommandExpr, depth + 1u);
             selfExpr(selfExpr, selfStmt, s->gpuCpuThresholdExpr, depth + 1u);
             selfExpr(selfExpr, selfStmt, s->gpuShaderVariantExpr, depth + 1u);
+            selfExpr(selfExpr, selfStmt, s->gpuForIndirectBuf, depth + 1u);
+            selfExpr(selfExpr, selfStmt, s->gpuForIndirectOffset, depth + 1u);
+            selfExpr(selfExpr, selfStmt, s->gpuForRangeExpr, depth + 1u);
         };
         const auto walkMethod = [&](const MethodDecl* const m) -> void{
             if(!m)
@@ -1795,9 +2107,10 @@ MString ShaderMetadataExtractor::FormatGpuForKernelName(
     MetaArena& arena,
     const MStringView ownerClassName,
     const MStringView callableName,
-    const SourceSpan span,
-    const u32 seq
+    const u32 localSeq,
+    const u32 overloadIndex
 ){
+    static constexpr char s_HexDigits[] = "0123456789abcdef";
     MString out(arena);
     out.reserve(64u);
     out.append("GpuFor_");
@@ -1805,17 +2118,100 @@ MString ShaderMetadataExtractor::FormatGpuForKernelName(
         out.append(ownerClassName.data(), ownerClassName.size());
         out.push_back('_');
     }
-    if(!callableName.empty())
-        out.append(callableName.data(), callableName.size());
-    else
+    if(!callableName.empty()){
+        for(const char ch : callableName){
+            if(IsAsciiIdentifierChar(ch)){
+                out.push_back(ch);
+            }
+            else{
+                const u8 byte = static_cast<u8>(ch);
+                out.append("_x");
+                out.push_back(s_HexDigits[(byte >> 4u) & 0xfu]);
+                out.push_back(s_HexDigits[byte & 0xfu]);
+            }
+        }
+    }
+    else{
         out.append("Fn");
-    out.append("_L");
-    AppendUnsignedDecimal(out, span.line);
-    out.append("_C");
-    AppendUnsignedDecimal(out, span.column);
+    }
+    if(overloadIndex > 0u){
+        out.append("_O");
+        AppendUnsignedDecimal(out, overloadIndex);
+    }
     out.push_back('_');
-    AppendUnsignedDecimal(out, seq);
+    AppendUnsignedDecimal(out, localSeq);
     return out;
+}
+
+u32 ShaderMetadataExtractor::ComputeCallableOverloadIndex(
+    const TranslationUnit& unit,
+    const ClassDecl* const ownerClass,
+    const MethodDecl& method
+)noexcept{
+    if(ownerClass && !ownerClass->isImported){
+        u32 idx = 0u;
+        for(const MethodDecl* cm : ownerClass->methods){
+            if(!cm || cm->isImported || cm->isExtern || !cm->templateParams.empty())
+                continue;
+            if(cm == &method)
+                return idx;
+            if(cm->name == method.name)
+                ++idx;
+        }
+        u32 fallbackIdx = 0u;
+        for(const MethodDecl* cm : ownerClass->methods){
+            if(!cm || cm->isImported || cm->isExtern || !cm->templateParams.empty())
+                continue;
+            if(cm->name == method.name && cm->params.size() == method.params.size() && cm->isConst == method.isConst){
+                b8 exactTypes = true;
+                for(usize pi = 0u; pi < method.params.size(); ++pi){
+                    const TypeRef* mt = method.params[pi].type;
+                    const TypeRef* ct = cm->params[pi].type;
+                    if(mt && ct && mt->name != ct->name){
+                        exactTypes = false;
+                        break;
+                    }
+                }
+                if(exactTypes)
+                    return fallbackIdx;
+            }
+            if(cm->name == method.name)
+                ++fallbackIdx;
+        }
+        return idx;
+    }
+    const MStringView ownerName = ownerClass ? ownerClass->name : method.ownerClassName;
+    if(!ownerName.empty()){
+        u32 idx = 0u;
+        for(const MethodDecl* om : unit.outOfLineMethods){
+            if(!om || om->isImported || om->isExtern || !om->hasBody || !om->templateParams.empty() || !om->ownerTemplateParams.empty())
+                continue;
+            if(om == &method)
+                return idx;
+            if(om->ownerClassName == ownerName && om->name == method.name){
+                b8 sigMatch = (om->params.size() == method.params.size() && om->isConst == method.isConst
+                    && om->span.fileIndex == method.span.fileIndex && om->span.line == method.span.line && om->span.column == method.span.column);
+                for(usize pi = 0u; sigMatch && pi < method.params.size(); ++pi){
+                    if(om->params[pi].mode != method.params[pi].mode)
+                        sigMatch = false;
+                }
+                if(sigMatch)
+                    return idx;
+                ++idx;
+            }
+        }
+        return idx;
+    }
+    u32 idx = 0u;
+    for(const MethodDecl* fn : unit.freeFunctions){
+        if(!fn || fn->isImported || fn->isExtern || !fn->hasBody || !fn->templateParams.empty())
+            continue;
+        if(fn == &method)
+            return idx;
+        if(fn->name == method.name)
+            ++idx;
+    }
+    return idx;
 }
 
 MString ShaderMetadataExtractor::ComputeDefaultVirtualShaderName(
@@ -1839,7 +2235,8 @@ b8 ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(
     const Span<const TypeArg> args,
     [[maybe_unused]] MetaArena& arena,
     MString& outCanonicalSig,
-    MStringView& outErrorMsg
+    MStringView& outErrorMsg,
+    const SymbolTable* const symbols
 ){
     outCanonicalSig.clear();
     if(args.empty()){
@@ -1851,11 +2248,11 @@ b8 ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(
             outCanonicalSig.push_back(',');
         const TypeArg& ta = args[i];
         if(ta.type){
-            if(!__hidden_adhd_shader_metadata::TryFormatCanonicalGpuTypeRef(*ta.type, outCanonicalSig, outErrorMsg))
+            if(!__hidden_adhd_shader_metadata::TryFormatCanonicalGpuTypeRef(*ta.type, symbols, outCanonicalSig, outErrorMsg))
                 return false;
         }
         else if(ta.constantExpr){
-            if(!__hidden_adhd_shader_metadata::TryFormatCanonicalGpuConstantExpr(*ta.constantExpr, outCanonicalSig, outErrorMsg))
+            if(!__hidden_adhd_shader_metadata::TryFormatCanonicalGpuConstantExpr(*ta.constantExpr, symbols, outCanonicalSig, outErrorMsg))
                 return false;
         }
         else{
@@ -1870,11 +2267,7 @@ MString ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(
     const MStringView canonicalArgSig,
     MetaArena& arena
 ){
-    u32 hash = 2166136261u;
-    for(const MChar ch : canonicalArgSig){
-        hash ^= static_cast<u32>(static_cast<u8>(ch));
-        hash *= 16777619u;
-    }
+    const u32 hash = ComputeFnv32TextHash(canonicalArgSig);
 
     MString stem(arena);
     b8 lastUnderscore = false;
@@ -1977,6 +2370,12 @@ void ShaderMetadataExtractor::CollectPipelineUnionDefines(
 ){
     outDefines.clear();
     __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(pipeline.shaderDefines.data(), pipeline.shaderDefines.size()));
+    for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
+        if(!borrow.resolvedTarget || !borrow.resolvedMethod)
+            continue;
+        __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedTarget->shaderDefines.data(), borrow.resolvedTarget->shaderDefines.size()));
+        __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedMethod->shaderDefines.data(), borrow.resolvedMethod->shaderDefines.size()));
+    }
     for(const MethodDecl* method : pipeline.methods){
         if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
             continue;
@@ -1991,13 +2390,24 @@ void ShaderMetadataExtractor::CollectPipelineStageDefines(
 ){
     outDefines.clear();
     __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(pipeline.shaderDefines.data(), pipeline.shaderDefines.size()));
+    for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
+        if(!borrow.resolvedTarget || !borrow.resolvedMethod)
+            continue;
+        const MStringView eff = !borrow.resolvedStageName.empty()
+            ? borrow.resolvedStageName
+            : GpuPartitionAnalyzer::EffectivePipelineStageName(*borrow.resolvedMethod);
+        if(eff == stageName || borrow.resolvedMethod->name == stageName){
+            __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedTarget->shaderDefines.data(), borrow.resolvedTarget->shaderDefines.size()));
+            __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedMethod->shaderDefines.data(), borrow.resolvedMethod->shaderDefines.size()));
+        }
+    }
     for(const MethodDecl* method : pipeline.methods){
         if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
             continue;
-        if(method->name != stageName)
+        const MStringView eff = GpuPartitionAnalyzer::EffectivePipelineStageName(*method);
+        if(eff != stageName && method->name != stageName)
             continue;
         __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(method->shaderDefines.data(), method->shaderDefines.size()));
-        break;
     }
 }
 
@@ -2027,6 +2437,17 @@ void ShaderMetadataExtractor::CollectPreparedVariantAxes(
             info.values.push_back(v);
         outAxes.push_back(Move(info));
     }
+}
+
+void ShaderMetadataExtractor::CollectPipelinePreparedVariantAxes(
+    const ClassDecl& pipeline,
+    MetaArena& arena,
+    MVector<PreparedVariantAxisInfo>& outAxes,
+    b8* const outOverflow
+){
+    MVector<ShaderDefineAxis> unionDefines(arena);
+    CollectPipelineUnionDefines(pipeline, unionDefines);
+    CollectPreparedVariantAxes(Span<const ShaderDefineAxis>(unionDefines.data(), unionDefines.size()), arena, outAxes, outOverflow);
 }
 
 void ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(
@@ -2065,6 +2486,7 @@ void ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(
 
     struct StageVariantSet{
         MStringView stageName;
+        MStringView effStageName;
         MVector<ShaderDefineAxis> defines;
         __hidden_adhd_shader_metadata::PreparedVariantAxes prep;
 
@@ -2074,40 +2496,50 @@ void ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(
         {}
     };
     MVector<StageVariantSet> stageSets(arena);
-    stageSets.reserve(stageMethods.size());
+    stageSets.reserve(stageMethods.size() + pipeline.borrowedStages.size());
+    for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
+        if(!borrow.resolvedTarget || !borrow.resolvedMethod || borrow.resolvedStageName.empty())
+            continue;
+        StageVariantSet s(arena);
+        s.stageName = borrow.resolvedStageName;
+        s.effStageName = borrow.resolvedStageName;
+        CollectPipelineStageDefines(pipeline, borrow.resolvedStageName, s.defines);
+        if(!s.defines.empty())
+            __hidden_adhd_shader_metadata::PrepareVariantAxes(Span<const ShaderDefineAxis>(s.defines.data(), s.defines.size()), arena, s.prep);
+        stageSets.push_back(Move(s));
+    }
     for(const MethodDecl* m : stageMethods){
         StageVariantSet s(arena);
         s.stageName = m->name;
+        s.effStageName = !m->shaderStage.empty() ? m->shaderStage : m->name;
         CollectPipelineStageDefines(pipeline, m->name, s.defines);
         if(!s.defines.empty())
             __hidden_adhd_shader_metadata::PrepareVariantAxes(Span<const ShaderDefineAxis>(s.defines.data(), s.defines.size()), arena, s.prep);
         stageSets.push_back(Move(s));
     }
 
+    const auto preparedAxesMatch = [](const __hidden_adhd_shader_metadata::PreparedVariantAxes& a, const __hidden_adhd_shader_metadata::PreparedVariantAxes& b)noexcept -> b8{
+        if(a.sortedAxes.size() != b.sortedAxes.size())
+            return false;
+        for(usize ai = 0u; ai < a.sortedAxes.size(); ++ai){
+            const ShaderDefineAxis& axA = *a.sortedAxes[ai];
+            const ShaderDefineAxis& axB = *b.sortedAxes[ai];
+            if(axA.name != axB.name || axA.values.size() != axB.values.size())
+                return false;
+            for(usize vi = 0u; vi < axA.values.size(); ++vi){
+                if(axA.values[vi] != axB.values[vi])
+                    return false;
+            }
+        }
+        return true;
+    };
+
     b8 allMatchUnion = !stageSets.empty();
     for(const StageVariantSet& ss : stageSets){
-        if(ss.prep.sortedAxes.size() != unionPrep.sortedAxes.size()){
+        if(!preparedAxesMatch(ss.prep, unionPrep)){
             allMatchUnion = false;
             break;
         }
-        for(usize ai = 0u; ai < unionPrep.sortedAxes.size(); ++ai){
-            const ShaderDefineAxis& uAx = *unionPrep.sortedAxes[ai];
-            const ShaderDefineAxis& sAx = *ss.prep.sortedAxes[ai];
-            if(uAx.name != sAx.name || uAx.values.size() != sAx.values.size()){
-                allMatchUnion = false;
-                break;
-            }
-            for(usize vi = 0u; vi < uAx.values.size(); ++vi){
-                if(uAx.values[vi] != sAx.values[vi]){
-                    allMatchUnion = false;
-                    break;
-                }
-            }
-            if(!allMatchUnion)
-                break;
-        }
-        if(!allMatchUnion)
-            break;
     }
 
     if(!unionPrep.sortedAxes.empty()){
@@ -2127,14 +2559,36 @@ void ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(
                 out.append("    };\r\n");
             }
 
+            __hidden_adhd_shader_metadata::EmitIsDefaultVariantCpp(out, unionPrep, {});
+
+            const auto findStageSet = [&](const MStringView name) -> const StageVariantSet*{
+                for(const StageVariantSet& ss : stageSets){
+                    if(ss.stageName == name || ss.effStageName == name)
+                        return &ss;
+                }
+                return nullptr;
+            };
+            constexpr MStringView kRtStageNames[6u] = { "raygeneration", "miss", "closesthit", "anyhit", "intersection", "callable" };
+            StageVariantSet rtAgg[6u] = {
+                StageVariantSet(arena), StageVariantSet(arena), StageVariantSet(arena),
+                StageVariantSet(arena), StageVariantSet(arena), StageVariantSet(arena)
+            };
+            const StageVariantSet* rtStageSets[6u] = {};
+            const StageVariantSet* baseRtSet = nullptr;
+            for(usize si = 0u; si < 6u; ++si){
+                if(findStageSet(kRtStageNames[si])){
+                    rtAgg[si].stageName = kRtStageNames[si];
+                    rtAgg[si].effStageName = kRtStageNames[si];
+                    CollectPipelineStageDefines(pipeline, kRtStageNames[si], rtAgg[si].defines);
+                    if(!rtAgg[si].defines.empty())
+                        __hidden_adhd_shader_metadata::PrepareVariantAxes(Span<const ShaderDefineAxis>(rtAgg[si].defines.data(), rtAgg[si].defines.size()), arena, rtAgg[si].prep);
+                    rtStageSets[si] = &rtAgg[si];
+                    if(!baseRtSet)
+                        baseRtSet = &rtAgg[si];
+                }
+            }
+
             if(!unionPrep.overflow){
-                auto findStageSet = [&](const MStringView name) -> const StageVariantSet*{
-                    for(const StageVariantSet& ss : stageSets){
-                        if(ss.stageName == name)
-                            return &ss;
-                    }
-                    return nullptr;
-                };
                 auto formatStageSigForCombo = [&](const StageVariantSet& ss, const usize comboIdx) -> MString{
                     if(ss.prep.sortedAxes.empty())
                         return MString("default", arena);
@@ -2194,12 +2648,6 @@ void ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(
                 const StageVariantSet* const dsSet = findStageSet("domain");
                 const StageVariantSet* const gsSet = findStageSet("geometry");
                 const StageVariantSet* const fsSet = findStageSet("fragment");
-                const StageVariantSet* const rgenSet = findStageSet("raygeneration");
-                const StageVariantSet* const missSet = findStageSet("miss");
-                const StageVariantSet* const chitSet = findStageSet("closesthit");
-                const StageVariantSet* const ahitSet = findStageSet("anyhit");
-                const StageVariantSet* const isectSet = findStageSet("intersection");
-                const StageVariantSet* const callSet = findStageSet("callable");
 
                 out.append("        switch(idx){\r\n");
                 for(usize comboIdx = 0u; comboIdx < unionPrep.totalCombos; ++comboIdx){
@@ -2252,15 +2700,7 @@ void ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(
                             composite.append(fragSig.data(), fragSig.size());
                         }
                     }
-                    else if(rgenSet || missSet || chitSet || ahitSet || isectSet || callSet){
-                        const StageVariantSet* const rtStageSets[6u] = { rgenSet, missSet, chitSet, ahitSet, isectSet, callSet };
-                        const StageVariantSet* baseRtSet = nullptr;
-                        for(const StageVariantSet* const st : rtStageSets){
-                            if(st){
-                                baseRtSet = st;
-                                break;
-                            }
-                        }
+                    else if(baseRtSet){
                         const MString baseSig = formatStageSigForCombo(*baseRtSet, comboIdx);
                         MString rtSigs[6u] = {
                             MString(arena), MString(arena), MString(arena),
@@ -2295,6 +2735,105 @@ void ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(
                     out.append(");\r\n");
                 }
                 out.append("        default: return ::StringView();\r\n        }\r\n    }\r\n\r\n");
+            }
+            else{
+                const auto emitCompositeOverflowBody = [&](MString& dst){
+                    const auto emitAppendStageSig = [&](const StageVariantSet* const ss, const StageVariantSet* const fallbackSs){
+                        const StageVariantSet* const active = ss ? ss : fallbackSs;
+                        if(!active || active->prep.sortedAxes.empty()){
+                            dst.append("        if(!appendSv(::StringView(\"default\"))) return ::StringView();\r\n");
+                            return;
+                        }
+                        for(usize sai = 0u; sai < active->prep.sortedAxes.size(); ++sai){
+                            if(sai > 0u)
+                                dst.append("        if(!appendCh(';')) return ::StringView();\r\n");
+                            const ShaderDefineAxis* sax = active->prep.sortedAxes[sai];
+                            for(usize uai = 0u; uai < unionPrep.sortedAxes.size(); ++uai){
+                                if(unionPrep.sortedAxes[uai]->name == sax->name){
+                                    dst.append("        if(!appendSv(s_VariantNameAxisValues_");
+                                    AppendUnsignedDecimal(dst, static_cast<u32>(uai));
+                                    dst.append("[__idx").append(unionPrep.paramNames[uai]).append("])) return ::StringView();\r\n");
+                                    break;
+                                }
+                            }
+                        }
+                    };
+                    const auto stageAxesMatch = [&](const StageVariantSet* const a, const StageVariantSet* const b, const StageVariantSet* const fallback)noexcept -> b8{
+                        const StageVariantSet* const effA = a ? a : fallback;
+                        const StageVariantSet* const effB = b ? b : fallback;
+                        if(!effA || !effB)
+                            return effA == effB;
+                        return preparedAxesMatch(effA->prep, effB->prep);
+                    };
+
+                    const StageVariantSet* const meshSet = findStageSet("mesh");
+                    const StageVariantSet* const ampSet = findStageSet("amplification");
+                    const StageVariantSet* const vsSet = findStageSet("vertex");
+                    const StageVariantSet* const hsSet = findStageSet("hull");
+                    const StageVariantSet* const dsSet = findStageSet("domain");
+                    const StageVariantSet* const gsSet = findStageSet("geometry");
+                    const StageVariantSet* const fsSet = findStageSet("fragment");
+
+                    if(meshSet){
+                        if(stageAxesMatch(ampSet, meshSet, meshSet)){
+                            emitAppendStageSig(meshSet, meshSet);
+                            if(!stageAxesMatch(meshSet, fsSet, meshSet)){
+                                dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                                emitAppendStageSig(fsSet, meshSet);
+                            }
+                        }
+                        else{
+                            emitAppendStageSig(ampSet, meshSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(meshSet, meshSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(fsSet, meshSet);
+                        }
+                    }
+                    else if(vsSet){
+                        if(stageAxesMatch(vsSet, hsSet, vsSet) && stageAxesMatch(vsSet, dsSet, vsSet) && stageAxesMatch(vsSet, gsSet, vsSet)){
+                            emitAppendStageSig(vsSet, vsSet);
+                            if(!stageAxesMatch(vsSet, fsSet, vsSet)){
+                                dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                                emitAppendStageSig(fsSet, vsSet);
+                            }
+                        }
+                        else{
+                            emitAppendStageSig(vsSet, vsSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(hsSet, vsSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(dsSet, vsSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(gsSet, vsSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(fsSet, vsSet);
+                        }
+                    }
+                    else if(baseRtSet){
+                        b8 allRtEqual = true;
+                        for(usize si = 1u; si < 6u; ++si){
+                            if(!stageAxesMatch(rtStageSets[si], rtStageSets[0], baseRtSet)){
+                                allRtEqual = false;
+                                break;
+                            }
+                        }
+                        if(allRtEqual){
+                            emitAppendStageSig(rtStageSets[0], baseRtSet);
+                        }
+                        else{
+                            for(usize si = 0u; si < 6u; ++si){
+                                if(si > 0u)
+                                    dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                                emitAppendStageSig(rtStageSets[si], baseRtSet);
+                            }
+                        }
+                    }
+                    else if(!stageSets.empty()){
+                        emitAppendStageSig(&stageSets[0], &stageSets[0]);
+                    }
+                };
+                __hidden_adhd_shader_metadata::EmitOverflowVariantSelectorCpp(out, unionPrep, {}, "VariantName", emitCompositeOverflowBody, arena);
             }
         }
     }

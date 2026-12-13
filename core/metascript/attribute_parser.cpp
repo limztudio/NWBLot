@@ -64,7 +64,7 @@ b8 AttributeParser::parseAttributeItem(MVector<ParsedAttribute>& outAttributes){
     attr.fileIndex = m_cursor.current().fileIndex;
     m_cursor.advance();
 
-    if(attr.name != "shader_define" && attr.name != "blend" && attr.name != "ray_hit_group"){
+    if(attr.name != "shader_define" && attr.name != "blend" && attr.name != "ray_hit_group" && attr.name != "use_stage"){
         for(const ParsedAttribute& existing : outAttributes){
             if(existing.name == attr.name){
                 m_cursor.error(attr.line, attr.column, "duplicate attribute in '[...]' list");
@@ -86,33 +86,120 @@ b8 AttributeParser::parseAttributeItem(MVector<ParsedAttribute>& outAttributes){
                 m_cursor.advance();
             }
 
-            const b8 hasMinus = m_cursor.match(TokenType::Minus);
-            const Token& tok = m_cursor.current();
-            if(hasMinus){
-                if(tok.type != TokenType::IntegerLiteral && tok.type != TokenType::FloatLiteral && tok.type != TokenType::DoubleLiteral){
-                    m_cursor.errorExpected("expected numeric literal after '-' in attribute argument");
-                    return false;
-                }
-                MChar* const buf = static_cast<MChar*>(m_cursor.arena().allocate(tok.text.size() + 1u, alignof(MChar)));
-                buf[0] = '-';
-                for(usize ci = 0u; ci < tok.text.size(); ++ci)
-                    buf[1u + ci] = tok.text[ci];
-                attr.arguments.push_back(ParsedAttributeArg{argName, MStringView(buf, tok.text.size() + 1u), tok.type});
+            if(m_cursor.check(TokenType::StringLiteral)){
+                const Token& cur = m_cursor.current();
+                ParsedAttributeArg strArg{};
+                strArg.name = argName;
+                strArg.text = cur.text;
+                strArg.kind = TokenType::StringLiteral;
+                strArg.line = cur.line;
+                strArg.column = cur.column;
+                strArg.fileIndex = cur.fileIndex;
+                attr.arguments.push_back(strArg);
+                m_cursor.advance();
             }
             else{
-                if(
-                    tok.type != TokenType::StringLiteral
-                    && tok.type != TokenType::Identifier
-                    && tok.type != TokenType::IntegerLiteral
-                    && tok.type != TokenType::FloatLiteral
-                    && tok.type != TokenType::DoubleLiteral
-                ){
+                const ParserCursor::Checkpoint argCp = m_cursor.save();
+                usize tokCount = 0u;
+                b8 simpleMinusNumber = false;
+                u32 nestedParens = 0u;
+                MString exprText(m_cursor.arena());
+                TokenType::Enum prevKind = TokenType::EndOfFile;
+                while(!m_cursor.check(TokenType::EndOfFile)){
+                    const Token& cur = m_cursor.current();
+                    if(nestedParens == 0u && (cur.type == TokenType::Comma || cur.type == TokenType::RightParen || cur.type == TokenType::RightBracket || cur.type == TokenType::Semicolon || cur.type == TokenType::LeftBrace))
+                        break;
+                    if(cur.type == TokenType::LeftParen)
+                        ++nestedParens;
+                    else if(cur.type == TokenType::RightParen){
+                        if(nestedParens == 0u)
+                            break;
+                        --nestedParens;
+                    }
+                    if(cur.type == TokenType::StringLiteral){
+                        m_cursor.error(cur.line, cur.column, "unexpected string literal inside expression attribute argument");
+                        return false;
+                    }
+                    if(!exprText.empty() && prevKind != TokenType::ColonColon && cur.type != TokenType::ColonColon)
+                        exprText.push_back(' ');
+                    exprText.append(cur.text.data(), cur.text.size());
+                    if(tokCount == 0u && cur.type == TokenType::Minus){
+                        const Token& nx = m_cursor.peekNextToken();
+                        if(nx.type == TokenType::IntegerLiteral || nx.type == TokenType::FloatLiteral || nx.type == TokenType::DoubleLiteral)
+                            simpleMinusNumber = true;
+                    }
+                    prevKind = cur.type;
+                    ++tokCount;
+                    m_cursor.advance();
+                }
+                if(tokCount == 0u){
                     m_cursor.errorExpected("expected attribute argument (string, identifier, or number)");
                     return false;
                 }
-                attr.arguments.push_back(ParsedAttributeArg{argName, tok.text, tok.type});
+                if(tokCount == 1u || (tokCount == 2u && simpleMinusNumber)){
+                    m_cursor.restore(argCp);
+                    const b8 hasMinus = m_cursor.match(TokenType::Minus);
+                    const Token& tok = m_cursor.current();
+                    if(hasMinus){
+                        if(tok.type != TokenType::IntegerLiteral && tok.type != TokenType::FloatLiteral && tok.type != TokenType::DoubleLiteral){
+                            m_cursor.errorExpected("expected numeric literal after '-' in attribute argument");
+                            return false;
+                        }
+                        MChar* const buf = static_cast<MChar*>(m_cursor.arena().allocate(alignof(MChar), tok.text.size() + 1u));
+                        buf[0] = '-';
+                        for(usize ci = 0u; ci < tok.text.size(); ++ci)
+                            buf[1u + ci] = tok.text[ci];
+                        ParsedAttributeArg numArg{};
+                        numArg.name = argName;
+                        numArg.text = MStringView(buf, tok.text.size() + 1u);
+                        numArg.kind = tok.type;
+                        numArg.line = argCp.current.line;
+                        numArg.column = argCp.current.column;
+                        numArg.fileIndex = argCp.current.fileIndex;
+                        numArg.startCheckpoint = argCp;
+                        numArg.hasStartCheckpoint = true;
+                        attr.arguments.push_back(numArg);
+                    }
+                    else{
+                        if(
+                            tok.type != TokenType::Identifier
+                            && tok.type != TokenType::IntegerLiteral
+                            && tok.type != TokenType::FloatLiteral
+                            && tok.type != TokenType::DoubleLiteral
+                        ){
+                            m_cursor.errorExpected("expected attribute argument (string, identifier, or number)");
+                            return false;
+                        }
+                        ParsedAttributeArg litArg{};
+                        litArg.name = argName;
+                        litArg.text = tok.text;
+                        litArg.kind = tok.type;
+                        litArg.line = argCp.current.line;
+                        litArg.column = argCp.current.column;
+                        litArg.fileIndex = argCp.current.fileIndex;
+                        litArg.startCheckpoint = argCp;
+                        litArg.hasStartCheckpoint = true;
+                        attr.arguments.push_back(litArg);
+                    }
+                    m_cursor.advance();
+                }
+                else{
+                    MChar* const buf = static_cast<MChar*>(m_cursor.arena().allocate(alignof(MChar), exprText.size()));
+                    for(usize ci = 0u; ci < exprText.size(); ++ci)
+                        buf[ci] = exprText[ci];
+                    ParsedAttributeArg exprArg{};
+                    exprArg.name = argName;
+                    exprArg.text = MStringView(buf, exprText.size());
+                    exprArg.kind = TokenType::Identifier;
+                    exprArg.isExpression = true;
+                    exprArg.line = argCp.current.line;
+                    exprArg.column = argCp.current.column;
+                    exprArg.fileIndex = argCp.current.fileIndex;
+                    exprArg.startCheckpoint = argCp;
+                    exprArg.hasStartCheckpoint = true;
+                    attr.arguments.push_back(exprArg);
+                }
             }
-            m_cursor.advance();
 
             if(m_cursor.check(TokenType::RightParen))
                 break;

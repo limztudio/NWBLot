@@ -2,6 +2,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "ray_geometry.adhd"
+
+#ifndef NWB_CSG_RAY_HARDWARE
+#define NWB_CSG_RAY_HARDWARE 0
+#endif
+
+#if NWB_CSG_RAY_HARDWARE == 1
+#include "ray_collect_hw.adhd"
+#elif NWB_CSG_RAY_HARDWARE == 0
+#include "ray_collect_sw.adhd"
+#else
+#error "NWB_CSG_RAY_HARDWARE must be 0 or 1"
+#endif
+
 #ifndef NWB_CSG_RAY_RETAINED_POSE
 #define NWB_CSG_RAY_RETAINED_POSE 0
 #endif
@@ -199,14 +213,18 @@ NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
 }
 #endif
 
-NwbCsgRayResolution NwbCsgRayResolveBoundary(
 #if NWB_CSG_RAY_HARDWARE
+NwbCsgRayResolution NwbCsgRayResolveBoundary(
     in GpuAccelStruct tlas,
-#endif
     in u32 contextSlot,
     in u32 materialSlot,
 #if NWB_CSG_RAY_RETAINED_POSE
     in u32 instanceHeapSlot,
+#endif
+#else
+NwbCsgRayResolution NwbCsgRayResolveBoundary<const u32 StackSize>(
+    in u32 contextSlot,
+    in u32 materialSlot,
 #endif
     in u32 instanceIndex,
     in VectorSingle origin,
@@ -255,16 +273,12 @@ NwbCsgRayResolution NwbCsgRayResolveBoundary(
 #endif
 #if NWB_CSG_RAY_HARDWARE
 #if NWB_CSG_RAY_RETAINED_POSE
-    const NwbCsgRayCollection collection = NwbCsgRayCollectCrossings(tlas, contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
+    const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsHw(tlas, contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
 #else
-    const NwbCsgRayCollection collection = NwbCsgRayCollectCrossings(tlas, contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
+    const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsHw(tlas, contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
 #endif
 #else
-#if NWB_CSG_RAY_RETAINED_POSE
-    const NwbCsgRayCollection collection = NwbCsgRayCollectCrossings(contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
-#else
-    const NwbCsgRayCollection collection = NwbCsgRayCollectCrossings(contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
-#endif
+    const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsSw<StackSize, NwbCsgRayNearestOpenVisitor>(contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
 #endif
     result.physicalQueries = collection.physicalQueries;
     result.boundary.failure = collection.failure;

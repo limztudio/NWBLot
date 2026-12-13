@@ -226,20 +226,8 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             matchedAttr = true;
         }
         if(attr.name == KeywordSemantics::s_Shader){
-            if(!allowShaderAttributes || decl.isExtern){
-                m_cursor.error(attr.line, attr.column, "'[shader(...)]' is only permitted on authored free shader functions");
-                return false;
-            }
-            if(decl.isGpuKernel || !decl.shaderStage.empty()){
-                m_cursor.error(attr.line, attr.column, "'[shader(...)]' cannot be duplicated or combined with '[gpu_kernel]'");
-                return false;
-            }
-            if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || !SymbolTable::IsValidShaderStageName(attr.arguments[0].text)){
-                m_cursor.error(attr.line, attr.column, "'[shader(\"...\")]' expects one stage name (e.g. \"compute\", \"vertex\", \"fragment\", \"mesh\")");
-                return false;
-            }
-            decl.shaderStage = attr.arguments[0].text;
-            matchedAttr = true;
+            m_cursor.error(attr.line, attr.column, "'[shader(...)]' is retired; use '[gpu_kernel]' for compute kernels, '[gpu_pipeline]' for graphics/mesh/raytracing/compute pipelines, or 'gpu_for' for inline compute loops");
+            return false;
         }
         if(attr.name == KeywordSemantics::s_MaterialLoader){
             if(!allowShaderAttributes || decl.isExtern || !attr.arguments.empty() || decl.isMaterialLoader){
@@ -247,7 +235,7 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
                 return false;
             }
             if(decl.isGpuKernel || !decl.shaderStage.empty()){
-                m_cursor.error(attr.line, attr.column, "'[material_loader]' cannot be combined with '[shader(...)]' or '[gpu_kernel]'");
+                m_cursor.error(attr.line, attr.column, "'[material_loader]' cannot be combined with '[gpu_kernel]'");
                 return false;
             }
             decl.isMaterialLoader = true;
@@ -259,7 +247,7 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
                 return false;
             }
             if(decl.isGpuKernel || !decl.shaderStage.empty() || decl.hasNumThreads){
-                m_cursor.error(attr.line, attr.column, "'[gpu_kernel]' cannot be duplicated or combined with '[shader(...)]' or '[numthreads(...)]'");
+                m_cursor.error(attr.line, attr.column, "'[gpu_kernel]' cannot be duplicated or combined with '[numthreads(...)]'");
                 return false;
             }
             if(attr.arguments.size() > 3u){
@@ -275,6 +263,7 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
                     return false;
                 }
                 decl.numThreads[i] = attr.arguments[i].text;
+                decl.numThreadExprs[i] = m_exprParser.parseAttributeArgExpr(attr.arguments[i]);
             }
             decl.gpuKernelDim = attr.arguments.size() == 2u ? 2u : (attr.arguments.size() == 3u ? 3u : 1u);
             decl.isGpuKernel = true;
@@ -282,10 +271,10 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             decl.shaderStage = "compute";
             matchedAttr = true;
         }
-        const b8 allowStageAttrs = (allowShaderAttributes || allowPipelineStageAttributes) && !decl.isExtern;
+        const b8 allowStageAttrs = allowPipelineStageAttributes && !decl.isExtern;
         if(attr.name == KeywordSemantics::s_NumThreads){
             if(!allowStageAttrs){
-                m_cursor.error(attr.line, attr.column, "'[numthreads(...)]' is only permitted on authored free shader functions or '[gpu_pipeline]' stage methods");
+                m_cursor.error(attr.line, attr.column, "'[numthreads(...)]' is only permitted on '[gpu_pipeline]' stage methods");
                 return false;
             }
             if(decl.isGpuKernel){
@@ -297,12 +286,14 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
                 m_cursor.error(attr.line, attr.column, ntErr);
                 return false;
             }
+            for(usize i = 0u; i < 3u && i < attr.arguments.size(); ++i)
+                decl.numThreadExprs[i] = m_exprParser.parseAttributeArgExpr(attr.arguments[i]);
             decl.hasNumThreads = true;
             matchedAttr = true;
         }
         if(attr.name == KeywordSemantics::s_WaveSize){
-            if(!allowStageAttrs){
-                m_cursor.error(attr.line, attr.column, "'[wavesize(...)]' is only permitted on authored GPU kernel/shader functions or '[gpu_pipeline]' stage methods");
+            if(!(allowShaderAttributes || allowPipelineStageAttributes) || decl.isExtern){
+                m_cursor.error(attr.line, attr.column, "'[wavesize(...)]' is only permitted on authored GPU kernel functions or '[gpu_pipeline]' stage methods");
                 return false;
             }
             if(decl.hasWaveSize){
@@ -317,6 +308,7 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
                 return false;
             }
             decl.waveSizeText = attr.arguments[0].text;
+            decl.waveSizeExpr = m_exprParser.parseAttributeArgExpr(attr.arguments[0]);
             decl.hasWaveSize = true;
             matchedAttr = true;
         }
@@ -328,14 +320,24 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
         }
         if(matchedStageBehavior){
             if(!allowStageAttrs){
-                m_cursor.error(attr.line, attr.column, "shader stage behavior attributes are only permitted on authored free shader functions or '[gpu_pipeline]' stage methods");
+                m_cursor.error(attr.line, attr.column, "shader stage behavior attributes are only permitted on '[gpu_pipeline]' stage methods");
                 return false;
+            }
+            if(attr.arguments.size() == 1u){
+                if(attr.name == KeywordSemantics::s_OutputControlPoints)
+                    decl.outputControlPointsExpr = m_exprParser.parseAttributeArgExpr(attr.arguments[0]);
+                else if(attr.name == KeywordSemantics::s_MaxTessFactor)
+                    decl.maxTessFactorExpr = m_exprParser.parseAttributeArgExpr(attr.arguments[0]);
+                else if(attr.name == KeywordSemantics::s_MaxVertexCount)
+                    decl.maxVertexCountExpr = m_exprParser.parseAttributeArgExpr(attr.arguments[0]);
+                else if(attr.name == KeywordSemantics::s_Instance)
+                    decl.geometryInstanceCountExpr = m_exprParser.parseAttributeArgExpr(attr.arguments[0]);
             }
             matchedAttr = true;
         }
         if(attr.name == KeywordSemantics::s_EarlyDepthStencil){
             if(!allowStageAttrs || !attr.arguments.empty()){
-                m_cursor.error(attr.line, attr.column, "'[earlydepthstencil]' takes no arguments and is only permitted on authored free shader functions or '[gpu_pipeline]' stage methods");
+                m_cursor.error(attr.line, attr.column, "'[earlydepthstencil]' takes no arguments and is only permitted on '[gpu_pipeline]' stage methods");
                 return false;
             }
             decl.isEarlyDepthStencil = true;
@@ -343,10 +345,53 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
         }
         if(attr.name == KeywordSemantics::s_ReturnSemantic){
             if(!allowStageAttrs || attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
-                m_cursor.error(attr.line, attr.column, "'[return_semantic(\"...\")]' expects one non-empty string literal argument on authored free shader functions or '[gpu_pipeline]' stage methods");
+                m_cursor.error(attr.line, attr.column, "'[return_semantic(\"...\")]' expects one non-empty string literal argument on '[gpu_pipeline]' stage methods");
                 return false;
             }
             decl.returnSemantic = attr.arguments[0].text;
+            matchedAttr = true;
+        }
+        if(!matchedAttr && attr.name == KeywordSemantics::s_RayStage){
+            if(!allowPipelineStageAttributes || allowShaderAttributes || decl.isExtern){
+                m_cursor.error(attr.line, attr.column, "'[ray_stage(...)]' is only permitted on 'public' methods inside '[gpu_pipeline]'");
+                return false;
+            }
+            if(!decl.shaderStage.empty()){
+                m_cursor.error(attr.line, attr.column, "duplicate '[ray_stage(...)]' attribute on pipeline method");
+                return false;
+            }
+            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr)
+                || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty())
+            {
+                m_cursor.error(attr.line, attr.column, "'[ray_stage(...)]' expects one string literal stage name ('miss', 'closesthit', 'anyhit', 'intersection', or 'callable')");
+                return false;
+            }
+            const MStringView rtStage = attr.arguments[0].text;
+            if(rtStage != "miss" && rtStage != "closesthit" && rtStage != "anyhit" && rtStage != "intersection" && rtStage != "callable"){
+                m_cursor.error(attr.line, attr.column, "'[ray_stage(...)]' stage must be 'miss', 'closesthit', 'anyhit', 'intersection', or 'callable'");
+                return false;
+            }
+            decl.shaderStage = rtStage;
+            matchedAttr = true;
+        }
+        if(!matchedAttr && attr.name == KeywordSemantics::s_CpuThreshold){
+            if(!allowShaderAttributes || decl.isExtern){
+                m_cursor.error(attr.line, attr.column, "'[cpu_threshold(...)]' on functions is only permitted on an authored '[gpu_kernel]'");
+                return false;
+            }
+            MStringView threshErr;
+            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_cursor.arena(), decl.hasGpuCpuThreshold, decl.gpuCpuThresholdParallel, decl.gpuCpuThresholdExpr, threshErr)){
+                m_cursor.error(attr.line, attr.column, threshErr);
+                return false;
+            }
+            matchedAttr = true;
+        }
+        if(!matchedAttr && attr.name == KeywordSemantics::s_NoParamSpill){
+            if(!allowShaderAttributes || decl.isExtern || decl.noParamSpill || !attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[no_param_spill]' takes no arguments and may appear once on an authored '[gpu_kernel]'");
+                return false;
+            }
+            decl.noParamSpill = true;
             matchedAttr = true;
         }
         if(!matchedAttr && attr.arguments.empty() && attr.name == "reflect"){
@@ -371,10 +416,17 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
     decl.maxVertexCountText = stageBehaviorAttrs.maxVertexCountText;
     decl.geometryInstanceCountText = stageBehaviorAttrs.geometryInstanceCountText;
 
+    if(decl.noParamSpill && !decl.isGpuKernel){
+        m_cursor.error(decl.span.line, decl.span.column, "'[no_param_spill]' on functions is only permitted on '[gpu_kernel]'");
+        return false;
+    }
+    if(decl.hasGpuCpuThreshold && !decl.isGpuKernel){
+        m_cursor.error(decl.span.line, decl.span.column, "'[cpu_threshold(...)]' on functions is only permitted on '[gpu_kernel]'");
+        return false;
+    }
+
     if(!decl.outputTopology.empty()){
-        if((allowPipelineStageAttributes && !allowShaderAttributes && decl.name == "mesh")
-            || decl.shaderStage == "mesh")
-        {
+        if(allowPipelineStageAttributes && !allowShaderAttributes && decl.name == "mesh"){
             m_cursor.error(decl.span.line, decl.span.column, "'[outputtopology(...)]' attribute is prohibited on 'mesh' stage in adhd; mesh output topology is decided automatically from 'OutputIndices<T, N>'");
             return false;
         }
@@ -391,10 +443,7 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
     }
 
     if(shaderCookAttrs.hasAnyCookAttr){
-        const b8 isPipelineStageOwner = allowPipelineStageAttributes && ShaderMetadataExtractor::IsValidStageName(decl.name);
-        shaderCookAttrs.stage = !decl.shaderStage.empty()
-            ? decl.shaderStage
-            : (isPipelineStageOwner ? decl.name : MStringView{});
+        const b8 isPipelineStageOwner = allowPipelineStageAttributes && ShaderMetadataExtractor::IsValidStageName(!decl.shaderStage.empty() ? decl.shaderStage : decl.name);
         MString cookErr(m_cursor.arena());
         u32 cookErrLine = decl.span.line;
         u32 cookErrCol = decl.span.column;

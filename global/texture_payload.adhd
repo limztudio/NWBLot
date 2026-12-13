@@ -148,9 +148,6 @@ extern u32 NextMipExtent(in isize a0);
 [cpp_header("<global/texture_payload.h>"), cpp_name("::TextureFormat::PayloadFormatText")]
 extern StringView PayloadFormatText(in TexturePayloadFormat a0);
 
-[cpp_header("<global/texture_payload.h>"), cpp_name("::TextureFormat::ValidateMipChainLayout")]
-extern Expected<u64, TextureMipChainLayoutError> ValidateMipChainLayout(in auto a0, in auto a1, in auto a2, in isize a3, in isize a4, in isize a5);
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

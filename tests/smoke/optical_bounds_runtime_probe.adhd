@@ -334,7 +334,7 @@ class CoherentOpticalProbeTask{
         this.data.localValid.syncToGpu(commands);
         this.data.localInvalid.syncToGpu(commands);
 
-        GpuDispatchGroups(
+        if(!GpuDispatchGroups(
             ctx,
             OpticalBoundsFinalizePipeline,
             1u,
@@ -346,8 +346,9 @@ class CoherentOpticalProbeTask{
             this.data.instanceCount,
             this.data.runtimeCount,
             this.data.staticComplete
-        );
-        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+        ))
+            return false;
+        if(ctx.hasCommandRecordingFailed())
             return false;
         if(!this.data.outputScene.scheduleReadback(this.graphics.getDevice(), commands))
             return false;

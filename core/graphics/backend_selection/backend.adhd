@@ -132,6 +132,7 @@ extern class Device{
     Expected<MemoryRequirements> getBufferMemoryRequirements(...);
     b8 bindBufferMemory(...);
     b8 isBufferReadyForGpuUse(...)const;
+    b8 resolveBufferDeviceAddress(in u64 deviceAddress, out BufferHandle outBuffer, out u64 outByteOffset)const;
     Expected<ShaderHandle> createShader(...);
     Expected<ShaderHandle> createShaderSpecialization(...);
     Expected<SamplerHandle> createSampler(...);
@@ -223,6 +224,7 @@ extern class GpuDescriptorHeap{
     mut BindingLayoutHandle getAccelStructLayout(...)const;
     b8 hasAccelStructLayout(...)const;
     u32 getRegisterSlot(...)const;
+    b8 resolveBufferSlot(in u32 slot, out BufferHandle outBuffer, out BufferRange outRange)const;
 };
 
 [cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::GpuDescriptorHeap::PendingRecordingLease")]

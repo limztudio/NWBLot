@@ -231,6 +231,9 @@ b8 SlangExternResolver::ResolveTranslationUnit(
     MStringMap<u8> seenResolvedFiles(arena);
     for(const MString& existing : unit.resolvedIncludedFiles)
         seenResolvedFiles.emplace(existing, 1u);
+    MStringMap<u8> seenSlangFiles(arena);
+    for(const MString& existing : unit.resolvedSlangFiles)
+        seenSlangFiles.emplace(existing, 1u);
 
     for(const MStringView hdr : headersToLoad){
         __hidden_slang_extern_resolver::LoadedHeaderEntry entry(arena);
@@ -240,8 +243,10 @@ b8 SlangExternResolver::ResolveTranslationUnit(
             outErrors.push_back(ParseError{ 1u, 1u, Move(errMsg) });
             return false;
         }
-        for(const MString& dep : entry.mod.dependencies)
+        for(const MString& dep : entry.mod.dependencies){
             CacheDetail::AddExistingUnique(unit.resolvedIncludedFiles, seenResolvedFiles, dep);
+            CacheDetail::AddExistingUnique(unit.resolvedSlangFiles, seenSlangFiles, dep);
+        }
         loadedHeaders.push_back(Move(entry));
     }
 

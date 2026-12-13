@@ -64,37 +64,6 @@ void GpuTimingSubmissionTicket::discard(){
     m_resolved = true;
 }
 
-b8 GpuTimingSubmissionTicket::prepareSubmission(const Span<CommandList* const> commandLists, Vector<QueueSubmissionToken, Alloc::ScratchArena>& waitTokens){
-    const usize initialWaitTokenCount = waitTokens.size();
-    if(!prepareSubmissionState(waitTokens))
-        return false;
-
-    if(commandLists.empty()){
-        waitTokens.resize(initialWaitTokenCount);
-        discardPreparedSubmission();
-        return false;
-    }
-
-    for(CommandList* const commandList : commandLists){
-        if(!commandList || !commandList->hasCommandBuffer()){
-            waitTokens.resize(initialWaitTokenCount);
-            discardPreparedSubmission();
-            return false;
-        }
-    }
-
-    const ScopeEndpointValidationResult::Enum endpointValidation = validateScopePublicationEndpoints(commandLists);
-    if(endpointValidation == ScopeEndpointValidationResult::Valid)
-        return true;
-
-    waitTokens.resize(initialWaitTokenCount);
-    if(endpointValidation == ScopeEndpointValidationResult::RetryableBatchMismatch)
-        rollbackPreparedSubmission();
-    else
-        discardPreparedSubmission();
-    return false;
-}
-
 b8 GpuTimingSubmissionTicket::prepareSubmissionAfterCommandListValidation(const Span<CommandList* const> commandLists, Vector<QueueSubmissionToken, Alloc::ScratchArena>& waitTokens){
     const usize initialWaitTokenCount = waitTokens.size();
     if(!prepareSubmissionState(waitTokens))

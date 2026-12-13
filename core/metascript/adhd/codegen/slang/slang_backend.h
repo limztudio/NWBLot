@@ -29,6 +29,13 @@ namespace SlangBackend{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 CheckPortability(
+    const TranslationUnit& unit,
+    const SymbolTable& symbols,
+    MetaArena& arena,
+    MVector<ParseError>& errors
+);
+
 [[nodiscard]] b8 Emit(
     const TranslationUnit& unit,
     const SymbolTable& symbols,

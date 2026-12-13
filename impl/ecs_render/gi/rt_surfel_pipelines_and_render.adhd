@@ -331,28 +331,28 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
 
     const u32 poolCapacity = this.m_rayTracingState.surfelGi.m_surfelPoolCapacity;
     const GpuConstant<NwbSurfelConstants> constantsBuffer = this.m_rayTracingState.surfelGi.m_surfelConstantsHeapHandle.handle;
-    GpuBuffer<NwbSurfel> poolHandle = this.m_rayTracingState.surfelGi.m_surfelPoolHeapHandle.handle;
-    GpuBuffer<u32> poolWordsHandle(this.m_rayTracingState.surfelGi.m_surfelPoolHeapHandle.handle.slot);
-    GpuBuffer<f32x4> guidePoolHandle = this.m_rayTracingState.surfelGi.m_surfelGuidePoolHeapHandle.handle;
-    GpuBuffer<u32> cellHeadHandle = this.m_rayTracingState.surfelGi.m_surfelCellHeadHeapHandle.handle;
-    GpuBuffer<u32> counterHandle = this.m_rayTracingState.surfelGi.m_surfelCounterHeapHandle.handle;
-    GpuBuffer<u32> freeListHandle = this.m_rayTracingState.surfelGi.m_surfelFreeListHeapHandle.handle;
+    const GpuBuffer<NwbSurfel> poolHandle = this.m_rayTracingState.surfelGi.m_surfelPoolHeapHandle.handle;
+    const GpuBuffer<u32> poolWordsHandle(this.m_rayTracingState.surfelGi.m_surfelPoolHeapHandle.handle.slot);
+    const GpuBuffer<f32x4> guidePoolHandle = this.m_rayTracingState.surfelGi.m_surfelGuidePoolHeapHandle.handle;
+    const GpuBuffer<u32> cellHeadHandle = this.m_rayTracingState.surfelGi.m_surfelCellHeadHeapHandle.handle;
+    const GpuBuffer<u32> counterHandle = this.m_rayTracingState.surfelGi.m_surfelCounterHeapHandle.handle;
+    const GpuBuffer<u32> freeListHandle = this.m_rayTracingState.surfelGi.m_surfelFreeListHeapHandle.handle;
     const GpuBuffer<NwbSurfel> snapshotPoolHandle = this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotHeapHandle.handle;
     const GpuBuffer<u32> snapshotCellHeadHandle = this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle.handle;
-    GpuBuffer<u32> traceIndirectArgsHandle = this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsHeapHandle.handle;
+    const GpuBuffer<u32> traceIndirectArgsHandle = this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsHeapHandle.handle;
     const GpuConstant<NwbSceneShadingBuffer> sceneShadingHandle = targets.bindless.slots.sceneShading;
     const GpuBuffer<NwbSceneLight> lightListHandle = targets.bindless.slots.lightList;
     const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlotsHandle = this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
     const GpuTexture2D<f32x4> worldPositionTex(targets.bindless.slots.gbufferWorldPosition.slot);
     const GpuTexture2D<f32x4> normalTex(targets.bindless.slots.gbufferNormal.slot);
     const GpuTexture2D<f32x4> halfIrradianceTex(targets.bindless.surfelIrradianceHalf.slot);
-    GpuRWTexture2D<f32x4> halfIrradianceStorage(targets.bindless.surfelIrradianceHalfStorage.slot);
-    GpuRWTexture2D<f32x4> fullIrradianceStorage(targets.bindless.surfelIrradianceStorage.slot);
+    const GpuRWTexture2D<f32x4> halfIrradianceStorage(targets.bindless.surfelIrradianceHalfStorage.slot);
+    const GpuRWTexture2D<f32x4> fullIrradianceStorage(targets.bindless.surfelIrradianceStorage.slot);
 
     if(phase == SurfelGraphPhase::AgeFree){
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelAgeFree, this.m_graphics.getDevice(), commandList);
 
-        GpuDispatchGroups(
+        return GpuDispatchGroups(
             cmdContext,
             SurfelAgeFreePipeline,
             DivideUp(poolCapacity, cast<u32>(s_ShaderSurfelLinearGroupSize)),
@@ -363,13 +363,12 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             counterHandle,
             freeListHandle
         );
-        return cmdContext.lastBindSucceeded() && !cmdContext.hasCommandRecordingFailed();
     }
 
     if(phase == SurfelGraphPhase::HashBuild){
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelHashBuild, this.m_graphics.getDevice(), commandList);
 
-        GpuDispatchGroups(
+        return GpuDispatchGroups(
             cmdContext,
             SurfelHashBuildPipeline,
             DivideUp(poolCapacity, cast<u32>(s_ShaderSurfelLinearGroupSize)),
@@ -379,13 +378,12 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             poolHandle,
             cellHeadHandle
         );
-        return cmdContext.lastBindSucceeded() && !cmdContext.hasCommandRecordingFailed();
     }
 
     if(phase == SurfelGraphPhase::Spawn){
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelSpawn, this.m_graphics.getDevice(), commandList);
 
-        GpuDispatchGroups(
+        return GpuDispatchGroups(
             cmdContext,
             SurfelSpawnPipeline,
             ResolveSurfelSpawnDispatchGroup(targets.width, cast<u32>(s_ShaderSurfelGroupSize)),
@@ -403,11 +401,10 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             counterHandle,
             freeListHandle
         );
-        return cmdContext.lastBindSucceeded() && !cmdContext.hasCommandRecordingFailed();
     }
 
     if(phase == SurfelGraphPhase::TraceBuildArgs){
-        GpuDispatchGroups(
+        return GpuDispatchGroups(
             cmdContext,
             SurfelTraceBuildArgsPipeline,
             s_ShaderSurfelTraceBuildArgsDispatchGroupCountX,
@@ -417,7 +414,6 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             counterHandle,
             traceIndirectArgsHandle
         );
-        return cmdContext.lastBindSucceeded() && !cmdContext.hasCommandRecordingFailed();
     }
 
     if(phase == SurfelGraphPhase::Trace){
@@ -431,7 +427,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             SurfelTraceHwPipeline::NwbGiCsgEnabled hwCsgVariant = SurfelTraceHwPipeline::NwbGiCsgEnabled::V0;
             if(useCsgTrace)
                 hwCsgVariant = SurfelTraceHwPipeline::NwbGiCsgEnabled::V1;
-            GpuDispatchIndirectVariant(
+            return GpuDispatchIndirectVariant(
                 cmdContext,
                 SurfelTraceHwPipeline,
                 hwCsgVariant,
@@ -449,49 +445,49 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
                 this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle
             );
         }
-        else{
-            SurfelTracePipeline::NwbGiCsgEnabled swCsgVariant = SurfelTracePipeline::NwbGiCsgEnabled::V0;
-            if(useCsgTrace)
-                swCsgVariant = SurfelTracePipeline::NwbGiCsgEnabled::V1;
-            GpuDispatchIndirectVariant(
-                cmdContext,
-                SurfelTracePipeline,
-                swCsgVariant,
-                this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer,
-                0u,
-                constantsBuffer,
-                snapshotPoolHandle,
-                snapshotCellHeadHandle,
-                sceneShadingHandle,
-                lightListHandle,
-                materialContextSlotsHandle,
-                poolHandle,
-                guidePoolHandle,
-                counterHandle
-            );
-        }
-        return cmdContext.lastBindSucceeded() && !cmdContext.hasCommandRecordingFailed();
+        SurfelTracePipeline::NwbGiCsgEnabled swCsgVariant = SurfelTracePipeline::NwbGiCsgEnabled::V0;
+        if(useCsgTrace)
+            swCsgVariant = SurfelTracePipeline::NwbGiCsgEnabled::V1;
+        return GpuDispatchIndirectVariant(
+            cmdContext,
+            SurfelTracePipeline,
+            swCsgVariant,
+            this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer,
+            0u,
+            constantsBuffer,
+            snapshotPoolHandle,
+            snapshotCellHeadHandle,
+            sceneShadingHandle,
+            lightListHandle,
+            materialContextSlotsHandle,
+            poolHandle,
+            guidePoolHandle,
+            counterHandle
+        );
     }
 
     if(phase == SurfelGraphPhase::Resolve){
         const SurfelGiResolveSize resolveSize = MakeSurfelGiResolveSize(targets.width, targets.height, targets.surfelResolveFactor);
-        GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelResolve, this.m_graphics.getDevice(), commandList);
+        b8 dispatched = false;
+        {
+            GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelResolve, this.m_graphics.getDevice(), commandList);
 
-        const u32 groupSize = cast<u32>(s_ShaderSurfelResolveGroupSize);
-        GpuDispatchGroups(
-            cmdContext,
-            SurfelResolvePipeline,
-            DivideUp(resolveSize.width, groupSize),
-            DivideUp(resolveSize.height, groupSize),
-            1u,
-            constantsBuffer,
-            poolHandle,
-            cellHeadHandle,
-            worldPositionTex,
-            normalTex,
-            halfIrradianceStorage
-        );
-        if(!cmdContext.lastBindSucceeded() || cmdContext.hasCommandRecordingFailed())
+            const u32 groupSize = cast<u32>(s_ShaderSurfelResolveGroupSize);
+            dispatched = GpuDispatchGroups(
+                cmdContext,
+                SurfelResolvePipeline,
+                DivideUp(resolveSize.width, groupSize),
+                DivideUp(resolveSize.height, groupSize),
+                1u,
+                constantsBuffer,
+                poolHandle,
+                cellHeadHandle,
+                worldPositionTex,
+                normalTex,
+                halfIrradianceStorage
+            );
+        }
+        if(!dispatched)
             return false;
         LogSurfelGiResolveDispatchIfNeeded(targets.surfelResolveFactor, targets.width, targets.height, resolveSize, this.m_rayTracingState.surfelGi.m_surfelResolveDispatchLogged);
         return true;
@@ -504,7 +500,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelUpsample, this.m_graphics.getDevice(), commandList);
 
         const u32 groupSize = cast<u32>(s_ShaderSurfelUpsampleGroupSize);
-        GpuDispatchGroups(
+        if(!GpuDispatchGroups(
             cmdContext,
             SurfelUpsamplePipeline,
             DivideUp(targets.width, groupSize),
@@ -515,8 +511,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             normalTex,
             halfIrradianceTex,
             fullIrradianceStorage
-        );
-        if(!cmdContext.lastBindSucceeded() || cmdContext.hasCommandRecordingFailed())
+        ))
             return false;
     }
 

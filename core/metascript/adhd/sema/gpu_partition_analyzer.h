@@ -41,7 +41,6 @@ struct GpuPipelineMergedParam{
     MStringView name;
     SourceSpan span;
     GpuHandleKind::Enum handleKind = GpuHandleKind::None;
-    b8 isRowMajor = false;
     b8 isGloballyCoherent = false;
 };
 
@@ -54,6 +53,12 @@ struct GpuHandleLeafOptions{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+struct CpuRunnerHelperSpec{
+    const MethodDecl* method = nullptr;
+    Span<const TypeArg> templateArgs{};
+};
 
 
 class GpuPartitionAnalyzer final{
@@ -82,6 +87,8 @@ public:
         MetaArena& arena
     );
 
+    [[nodiscard]] static u8 ComputeThreadgroupDim(const MethodDecl& method)noexcept;
+
     [[nodiscard]] static b8 ValidateGpuTypeAbiLayout(
         const TypeRef& typeRef,
         const SymbolTable& symbols,
@@ -91,12 +98,28 @@ public:
         u32 depth = 0u
     );
 
+    [[nodiscard]] static b8 CanEmitInterfaceStateHelpers(
+        const ClassDecl& decl,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static b8 IsCpuRunnerTemplatedParamType(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static b8 AreTemplateArgSpansEqual(
+        Span<const TypeArg> a,
+        Span<const TypeArg> b,
+        const SymbolTable& symbols
+    )noexcept;
+
     [[nodiscard]] static GpuComputeSemanticKind::Enum ClassifyGpuComputeSemantic(MStringView semantic)noexcept;
 
     [[nodiscard]] static b8 SupportsCpuKernelRun(
         const MethodDecl& kernel,
         const SymbolTable& symbols,
-        MVector<const MethodDecl*>* outCpuHelpers = nullptr,
+        MVector<CpuRunnerHelperSpec>* outCpuHelpers = nullptr,
         Span<const TemplateParamDecl> activeTemplateParams = {},
         Span<const TypeArg> activeTemplateArgs = {}
     )noexcept;
@@ -104,7 +127,15 @@ public:
     [[nodiscard]] static b8 SupportsCpuPipelineComputeRun(
         const ClassDecl& pipeline,
         const SymbolTable& symbols,
-        MVector<const MethodDecl*>* outCpuHelpers = nullptr,
+        MVector<CpuRunnerHelperSpec>* outCpuHelpers = nullptr,
+        Span<const TemplateParamDecl> activeTemplateParams = {},
+        Span<const TypeArg> activeTemplateArgs = {}
+    )noexcept;
+
+    [[nodiscard]] static b8 SupportsCpuMethodBody(
+        const ClassDecl& ownerClass,
+        const MethodDecl& method,
+        const SymbolTable& symbols,
         Span<const TemplateParamDecl> activeTemplateParams = {},
         Span<const TypeArg> activeTemplateArgs = {}
     )noexcept;
@@ -231,6 +262,36 @@ public:
         const SymbolTable& symbols
     )noexcept;
 
+    [[nodiscard]] static b8 IsGpuPipelinePushParam(
+        const ClassDecl& pipeline,
+        const MethodDecl& stageMethod,
+        const usize paramIndex,
+        const ParamDecl& param,
+        const SymbolTable& symbols
+    )noexcept{
+        return param.type != nullptr
+            && !param.isShaderRecord
+            && !IsGpuPipelineStageIoParam(pipeline, stageMethod, paramIndex, param, symbols);
+    }
+
+    [[nodiscard]] static MStringView EffectivePipelineStageName(const MethodDecl& method)noexcept{
+        return !method.shaderStage.empty() ? method.shaderStage : method.name;
+    }
+
+    [[nodiscard]] static constexpr b8 IsRayTracingStageName(const MStringView stageName)noexcept{
+        return stageName == "raygeneration"
+            || stageName == "miss"
+            || stageName == "closesthit"
+            || stageName == "anyhit"
+            || stageName == "intersection"
+            || stageName == "callable";
+    }
+
+    [[nodiscard]] static const MethodDecl* FindGpuPipelineMethodByName(
+        const ClassDecl& pipeline,
+        MStringView methodName
+    )noexcept;
+
     [[nodiscard]] static const MethodDecl* FindGpuPipelineStageMethod(
         const ClassDecl& pipeline,
         MStringView stageName
@@ -251,19 +312,56 @@ public:
         const SymbolTable& symbols
     )noexcept;
 
+    template<typename Fn>
+    static void ForEachGpuPipelineStage(
+        const ClassDecl& pipeline,
+        Fn&& fn,
+        const b8 includePatchConstant = false
+    ){
+        for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
+            if(!borrow.resolvedTarget || !borrow.resolvedMethod)
+                continue;
+            const MStringView stageName = !borrow.resolvedStageName.empty()
+                ? borrow.resolvedStageName
+                : EffectivePipelineStageName(*borrow.resolvedMethod);
+            fn(*borrow.resolvedTarget, *borrow.resolvedMethod, stageName);
+        }
+        const MethodDecl* const patchConstMethod = includePatchConstant ? FindGpuPipelinePatchConstantMethod(pipeline) : nullptr;
+        for(const MethodDecl* m : pipeline.methods){
+            const b8 isPublicStage = m && m->access == AccessSpecifier::Public && !m->isConstructor && !m->isDestructor && !m->isOperator;
+            const b8 isPatchConst = includePatchConstant && m && (m == patchConstMethod);
+            if(!isPublicStage && !isPatchConst)
+                continue;
+            fn(pipeline, *m, EffectivePipelineStageName(*m));
+        }
+    }
+
     static void CollectGpuPipelineMergedParams(
         const ClassDecl& pipeline,
         const SymbolTable& symbols,
         MVector<GpuPipelineMergedParam>& outParams
     );
 
-    static void CollectReferencedVkConstantDecls(
+    [[nodiscard]] static b8 ComputeGpuPipelineParamOffsets(
+        Span<const GpuPipelineMergedParam> params,
+        const SymbolTable& symbols,
+        MVector<usize>& outOffsets,
+        usize& outTotalSize
+    );
+
+    static void CollectReferencedSpecConstDecls(
         const MethodDecl* kernel,
         const ClassDecl* pipeline,
         const SymbolTable& symbols,
         MetaArena& arena,
         MVector<const Stmt*>& outDecls
     );
+
+    [[nodiscard]] static b8 GlobalConstDependsOnSpecConst(
+        const Stmt& gc,
+        const SymbolTable& symbols,
+        MetaArena& arena
+    )noexcept;
 
     [[nodiscard]] static b8 ValidateGpuRecursion(
         const TranslationUnit& unit,

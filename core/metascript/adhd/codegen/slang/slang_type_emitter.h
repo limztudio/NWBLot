@@ -25,6 +25,13 @@ struct SlangPrintfValueInfo{
     MStringView slangVectorType;
 };
 
+enum class DispatchInterfaceStatefulMode : u8{
+    Stateless = 0u,
+    ReadOnlyRaw = 1u,
+    ReadWriteRawConst = 2u,
+    ReadWriteRawMut = 3u
+};
+
 class SlangTypeEmitter final{
 public:
     explicit SlangTypeEmitter(const SymbolTable& symbols)noexcept
@@ -67,7 +74,8 @@ public:
     [[nodiscard]] static b8 HasSynthesizedDefaultCtor(const ClassDecl& decl)noexcept;
     [[nodiscard]] static MStringView GpuHandleDefaultInitArgs(GpuHandleKind::Enum hk)noexcept;
     static void EmitGpuHandleDefaultInitializer(MString& out, GpuHandleKind::Enum hk);
-    [[nodiscard]] static MString FormatDispatchInterfaceHelperName(const InterfaceDecl& iface, const MethodDecl& method, const SymbolTable& symbols, MetaArena& arena);
+    [[nodiscard]] static MString FormatDispatchInterfaceHelperName(const InterfaceDecl& iface, const MethodDecl& method, const SymbolTable& symbols, MetaArena& arena, DispatchInterfaceStatefulMode statefulMode = DispatchInterfaceStatefulMode::Stateless);
+    [[nodiscard]] static DispatchInterfaceStatefulMode ResolveDispatchInterfaceStatefulMode(const Expr& expr, const SymbolTable& symbols)noexcept;
 
     void appendGpuHandleMangledSuffix(MString& out, const TypeRef& elemType)const;
     void emitGpuHandleType(MString& out, GpuHandleKind::Enum kind, ParamPassingMode::Enum mode, const TypeRef* elemType, MStringView qualifyNamespace = {}, b8 isGloballyCoherent = false)const;
@@ -79,10 +87,10 @@ public:
     void emitTypeForAccess(MString& out, const TypeRef& type, ParamPassingMode::Enum mode, b8 isGloballyCoherent, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitTypeArg(MString& out, const TypeArg& arg, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitTypeArgList(MString& out, Span<const TypeArg> args, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
-    void emitTemplateParams(MString& out, Span<const TemplateParamDecl> params)const;
+    void emitTemplateParams(MString& out, Span<const TemplateParamDecl> params, MStringView extraParams = {}, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitTemplateWhereClauses(MString& out, Span<const TemplateParamDecl> params)const;
-    void emitParamList(MString& out, Span<const ParamDecl> params, MStringView qualifyNamespace = {})const;
-    void emitShaderFieldOrParamQualifiers(MString& out, u8 interpMask, b8 isRowMajor)const;
+    void emitParamList(MString& out, Span<const ParamDecl> params, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
+    void emitShaderFieldOrParamQualifiers(MString& out, u8 interpMask)const;
     void emitTypeDefaultValue(MString& out, const TypeRef& type)const;
 
 

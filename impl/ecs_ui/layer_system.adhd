@@ -23,19 +23,8 @@
 
 
 const StringView s_UiLayerSystemOwnerName = "UiLayerSystem";
-type UiGpuRenderer = GpuRenderer;
-type UiInputKeyBinding = InputKeyBinding;
-type UiPaintBuilder = PaintBuilder;
-type UiTextService = TextService;
-type UiContext = Context;
-type UiBuilder = Builder;
 type UiLiveRootVector = Vector<UiLiveRoot>;
 type UiWidgetRootVector = Vector<WidgetRoot>;
-type UiDisplayMetrics = DisplayMetrics;
-type UiPoint = Point;
-type UiInputEvent = InputEvent;
-type UiPointerInput = PointerInput;
-type UiGpuCommandRecordingMode = GpuCommandRecordingMode;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -55,17 +44,17 @@ class UiLayerSystem : IRenderPass, IInputEventHandler{
     private ActiveSceneSubsystemsRef m_activeSceneSubsystems;
     private UiSkinSelectionState m_skinSelection;
     private UniquePtr<UiSkin> m_skinAsset;
-    private UiPaintBuilder m_paint;
-    private UiTextService m_text;
-    private UiContext m_context;
+    private PaintBuilder m_paint;
+    private TextService m_text;
+    private Context m_context;
     private UiEditBoxHost m_editHost;
-    private UiBuilder m_ui;
+    private Builder m_ui;
     private GamepadNavigationAdapter m_gamepad;
     private UiLiveRootVector m_liveRoots;
     private UiWidgetRootVector m_rootIdentities;
-    private UiGpuRenderer m_renderer;
-    private UiDisplayMetrics m_display;
-    private UiPoint m_pointer;
+    private GpuRenderer m_renderer;
+    private DisplayMetrics m_display;
+    private Point m_pointer;
     private u64 m_frameGeneration = 0u;
     private u64 m_lastPublishedA11yRevision = 0u;
     private u64 m_lastAnnouncedA11yGeneration = 0u;
@@ -109,8 +98,8 @@ class UiLayerSystem : IRenderPass, IInputEventHandler{
         this.m_assetManager = assetManager;
         this.m_skinSelection = MakeUiSkinSelectionState(skin);
         this.m_editHost = UiEditBoxHost(this.m_context, textInput, clipboard);
-        this.m_ui = UiBuilder(this.m_context, this.m_paint, this.m_text);
-        this.m_renderer = UiGpuRenderer(graphics, assetManager, shaderPathResolver);
+        this.m_ui = Builder(this.m_context, this.m_paint, this.m_text);
+        this.m_renderer = GpuRenderer(graphics, assetManager, shaderPathResolver);
         this.m_presentation = presentation;
         this.writeAccess<UiPaintComponent>();
         this.m_ui.setEditHost(this.m_editHost);
@@ -131,7 +120,7 @@ class UiLayerSystem : IRenderPass, IInputEventHandler{
         this.m_activeSceneSubsystems = subsystems;
         this.m_renderer.setActiveSceneSubsystems(subsystems);
     }
-    public void setGpuCommandRecordingMode(in UiGpuCommandRecordingMode mode){ this.m_renderer.setCommandRecordingMode(mode); }
+    public void setGpuCommandRecordingMode(in GpuCommandRecordingMode mode){ this.m_renderer.setCommandRecordingMode(mode); }
 
     public CpuTaskOptions taskOptions()const override;
     public void prepare(mut World world)override;
@@ -142,9 +131,9 @@ class UiLayerSystem : IRenderPass, IInputEventHandler{
     public void render(in FramebufferPtr framebuffer)override;
     public void displayScaleChanged(in f32 scaleX, in f32 scaleY)override;
 
-    public b8 setInputBindings(in Span<UiInputKeyBinding> bindings);
-    public b8 dispatchInputEvent(in UiInputEvent event, mut b8 outBlockText);
-    public b8 dispatchPointerInput(in UiPointerInput input, mut b8 outConsumed);
+    public b8 setInputBindings(in Span<InputKeyBinding> bindings);
+    public b8 dispatchInputEvent(in InputEvent event, mut b8 outBlockText);
+    public b8 dispatchPointerInput(in PointerInput input, mut b8 outConsumed);
     public void cancelPointerDevice(in u64 device);
     public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 mods)override;
     public b8 keyboardCharInput(in u32 unicode, in i32 mods)override;
@@ -168,10 +157,10 @@ class UiLayerSystem : IRenderPass, IInputEventHandler{
     private void synchronizeAccessibility();
     private void synchronizeGamepadOutputs(in b8 consumed, in WidgetId prevFocus, in WidgetId prevHover, in WidgetId prevCapture);
     private void pollAccessibilityActions();
-    private void routeInput(in UiInputEvent event);
-    private b8 routeInput(in UiInputEvent event, mut b8 outBlockText);
-    private void routePointerInput(in UiPointerInput input);
-    private b8 routePointerInput(in UiPointerInput input, mut b8 outConsumed);
+    private void routeInput(in InputEvent event);
+    private b8 routeInput(in InputEvent event, mut b8 outBlockText);
+    private void routePointerInput(in PointerInput input);
+    private b8 routePointerInput(in PointerInput input, mut b8 outConsumed);
     private b8 routeInputCore(in WidgetId previousCapture, in Expected<InputEvent> normalized, in b8 pointerMode, mut b8 outBlockText, mut b8 outConsumed);
     private void synchronizeNativeInput();
     private void abandonPendingFrame();
@@ -305,7 +294,7 @@ void UiLayerSystem::displayScaleChanged(in f32 scaleX, in f32 scaleY){
     this.m_display.pixelScaleY = scaleY;
 }
 
-b8 UiLayerSystem::setInputBindings(in Span<UiInputKeyBinding> bindings){
+b8 UiLayerSystem::setInputBindings(in Span<InputKeyBinding> bindings){
     this.synchronizeNativeInput();
     return this.m_context.input().setBindings(bindings);
 }
@@ -548,12 +537,12 @@ b8 UiLayerSystem::wantsPointer()const{
     return this.m_resourcesReady && this.m_context.input().wantsPointer();
 }
 
-b8 UiLayerSystem::dispatchInputEvent(in UiInputEvent event, mut b8 outBlockText){
+b8 UiLayerSystem::dispatchInputEvent(in InputEvent event, mut b8 outBlockText){
     this.synchronizeNativeInput();
     return this.routeInput(event, outBlockText);
 }
 
-b8 UiLayerSystem::dispatchPointerInput(in UiPointerInput input, mut b8 outConsumed){
+b8 UiLayerSystem::dispatchPointerInput(in PointerInput input, mut b8 outConsumed){
     this.synchronizeNativeInput();
     return this.routePointerInput(input, outConsumed);
 }
@@ -596,24 +585,24 @@ b8 UiLayerSystem::routeInputCore(in WidgetId previousCapture, in Expected<InputE
     return true;
 }
 
-void UiLayerSystem::routeInput(in UiInputEvent event){
+void UiLayerSystem::routeInput(in InputEvent event){
     b8 unusedBlockText = false;
     this.routeInput(event, unusedBlockText);
 }
 
-b8 UiLayerSystem::routeInput(in UiInputEvent event, mut b8 outBlockText){
+b8 UiLayerSystem::routeInput(in InputEvent event, mut b8 outBlockText){
     this.m_editHost.collectNative();
     const WidgetId previousCapture = this.m_context.input().capture();
     b8 unusedConsumed = false;
     return this.routeInputCore(previousCapture, this.m_context.input().queue(event), false, outBlockText, unusedConsumed);
 }
 
-void UiLayerSystem::routePointerInput(in UiPointerInput input){
+void UiLayerSystem::routePointerInput(in PointerInput input){
     b8 unusedConsumed = false;
     this.routePointerInput(input, unusedConsumed);
 }
 
-b8 UiLayerSystem::routePointerInput(in UiPointerInput input, mut b8 outConsumed){
+b8 UiLayerSystem::routePointerInput(in PointerInput input, mut b8 outConsumed){
     this.m_editHost.collectNative();
     const WidgetId previousCapture = this.m_context.input().capture();
     b8 unusedBlockText = false;

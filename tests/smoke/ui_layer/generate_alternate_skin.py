@@ -56,7 +56,7 @@ def generate(work_directory, output_directory, converter):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tex-conv", type=Path, default=REPO / "__exec/windows/arm64/full/opt/tex_conv.exe")
+    parser.add_argument("--tex-conv", type=Path, default=REPO / "__exec/windows/arm64/full/fin/tex_conv.exe")
     parser.add_argument("--work-directory", type=Path, default=REPO / "__artifacts/custom_ui/alternate_skin")
     parser.add_argument("--output-directory", type=Path, default=OUTPUT)
     args = parser.parse_args()

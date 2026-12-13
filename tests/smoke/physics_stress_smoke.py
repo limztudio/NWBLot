@@ -28,7 +28,6 @@ LIT_MAXIMUM_TIMEOUT_SECONDS = 600.0
 LIT_PHYSICS_STRESS_SMOKE = "Physics stress smoke"
 LIT_LOADER_PROJECT_STARTUP_COMPLETE = "Loader: project startup complete"
 LIT_SHUTDOWN = "PhysicsStressSmoke: shutdown completed=1"
-LIT_UTF_8 = "utf-8"
 
 CASE_PATTERN = re.compile(
     r"PhysicsStressSmoke:\s+case=(\S+)\s+dyn_bodies=(\d+)\s+total_bodies=(\d+)\s+awake=(\d+)\s+"

@@ -6,7 +6,7 @@ import sys
 import time
 
 from slider_native import SliderNativeInput
-from slider_probe import bits_value, f32, observe_slider, snapshot_from_logs, value_bits
+from slider_probe import LIT_LOGICAL_EXTENT, bits_value, f32, observe_slider, snapshot_from_logs, value_bits
 from window_smoke import parse_args
 from window_capture_smoke import run_smoke_main
 from checkpoint_report import CHECKPOINT_SETTLE_SECONDS

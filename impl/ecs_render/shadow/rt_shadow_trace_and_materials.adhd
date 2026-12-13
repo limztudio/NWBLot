@@ -123,8 +123,8 @@ RayTracingShadowVisibilityGraphPlanSnapshot RendererRayTracingSystem::snapshotSh
     snapshot.combinedSoftUpsample = CanUseCombinedSoftShadowUpsample(
         softTransparentFoldReady,
         this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value(),
-        s_ShadowWaveletResolvePassCount,
-        s_ShadowWaveletTransparentResolvePassCount
+        s_ShaderShadowResolvePassCount,
+        s_ShaderShadowResolveTransparentPassCount
     );
     snapshot.combinedSoftWaveletReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveWaveletCombinedPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && state.softShadow.m_softShadowTemporalReady && state.softShadow.m_softTransparentTemporalReady;
@@ -228,16 +228,22 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
             targets.height,
             this.m_rayTracingState.sceneBvh.m_sceneBvhInstanceCount
         );
-        GpuConstant<DeferredBindlessResourceSlots> deferredResources = targets.bindless.slotsBufferDescriptor;
-        GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots = this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
-        GpuRWTexture2DArray<f32x4> visibilityStorage = targets.bindless.shadowVisibilityStorage;
         GpuResourceBindings<8u> opaqueBindings;
         usize opaqueCount = 0u;
         PopulateSwShadowCommonKernelResources(this.m_rayTracingState, targets, opaqueBindings, opaqueCount);
-        AppendShadowKernelResource(opaqueBindings, opaqueCount, visibilityStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
+        AppendShadowKernelResource(opaqueBindings, opaqueCount, targets.bindless.shadowVisibilityStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
         cmdCtx.declareKernelResources(opaqueBindings);
-        GpuDispatchGroups(cmdCtx, SwShadowOpaquePrepassPipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, materialContextSlots, visibilityStorage, opaqueParams);
-        if(!cmdCtx.lastBindSucceeded() || cmdCtx.hasCommandRecordingFailed())
+        if(!GpuDispatchGroups(
+            cmdCtx,
+            SwShadowOpaquePrepassPipeline,
+            fullGroupsX,
+            fullGroupsY,
+            1u,
+            targets.bindless.slotsBufferDescriptor,
+            this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle,
+            targets.bindless.shadowVisibilityStorage,
+            opaqueParams
+        ))
             return MakeUnexpected(Failure());
     }
 
@@ -258,7 +264,7 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
                 if(!LightSpaceShadowRecorder().resolve(lightSpace.value(), frameIndex, softSampleCount, targets.bindless.shadowSoftHalfAStorage, false, this.m_graphics, this.m_kernelPipelineCache, commandList, this.m_graphics.gpuTiming()))
                     return MakeUnexpected(Failure());
                 LightSpaceShadowLogReporter().reportCsgDispatch(
-                    (lightSpace.value().csgFlags & s_CsgShadowFlagEnabled) != 0u,
+                    (lightSpace.value().csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u,
                     false,
                     lightSpace.value().instanceCount,
                     this.m_lightSpaceShadow.m_csgDispatchLogged
@@ -274,16 +280,22 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
                     softSampleCount,
                     targets.shadowReceiverFactor
                 );
-                GpuConstant<DeferredBindlessResourceSlots> deferredResources = targets.bindless.slotsBufferDescriptor;
-                GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots = this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
-                GpuRWTexture2DArray<f32x4> softHalfStorage = targets.bindless.shadowSoftHalfAStorage;
                 GpuResourceBindings<8u> softBindings;
                 usize softCount = 0u;
                 PopulateSwShadowCommonKernelResources(this.m_rayTracingState, targets, softBindings, softCount);
-                AppendShadowKernelResource(softBindings, softCount, softHalfStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
+                AppendShadowKernelResource(softBindings, softCount, targets.bindless.shadowSoftHalfAStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
                 cmdCtx.declareKernelResources(softBindings);
-                GpuDispatchGroups(cmdCtx, SwShadowSoftOpaquePipeline, softGroupsX, softGroupsY, 1u, deferredResources, materialContextSlots, softHalfStorage, softTraceParams);
-                if(!cmdCtx.lastBindSucceeded() || cmdCtx.hasCommandRecordingFailed())
+                if(!GpuDispatchGroups(
+                    cmdCtx,
+                    SwShadowSoftOpaquePipeline,
+                    softGroupsX,
+                    softGroupsY,
+                    1u,
+                    targets.bindless.slotsBufferDescriptor,
+                    this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle,
+                    targets.bindless.shadowSoftHalfAStorage,
+                    softTraceParams
+                ))
                     return MakeUnexpected(Failure());
             }
         }
@@ -328,7 +340,7 @@ b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolvePhase(
     if(!CanRenderSoftOpaqueShadowResolvePhase(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softTransparentReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask,
         this.m_rayTracingState.softShadow.m_softShadowTemporalReady, phase))
         return false;
-    const u32 groupSize = SelectShadowTraceGroupSize(hardwareShadowSupported, cast<u32>(s_ShadowRtGroupSize), cast<u32>(s_ShaderSwShadowGroupSize));
+    const u32 groupSize = SelectShadowTraceGroupSize(hardwareShadowSupported, cast<u32>(s_ShaderShadowRtGroupSize), cast<u32>(s_ShaderSwShadowGroupSize));
     const ShadowDispatchGrid2D softGrid = ResolveSoftShadowDispatchGrid(targets.width, targets.height, targets.shadowReceiverFactor, groupSize);
     SoftShadowDenoiseDispatchOptions denoiseOptions;
     denoiseOptions.dispatchOpaqueResolve = true;
@@ -339,7 +351,7 @@ b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolvePhase(
 b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolveTail(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex, in b8 hardwareShadowSupported){
     if(!CanRenderSplitSoftOpaqueShadow(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softTransparentReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask))
         return false;
-    const u32 groupSize = SelectShadowTraceGroupSize(hardwareShadowSupported, cast<u32>(s_ShadowRtGroupSize), cast<u32>(s_ShaderSwShadowGroupSize));
+    const u32 groupSize = SelectShadowTraceGroupSize(hardwareShadowSupported, cast<u32>(s_ShaderShadowRtGroupSize), cast<u32>(s_ShaderSwShadowGroupSize));
     const ShadowDispatchGrid2D softGrid = ResolveSoftShadowDispatchGrid(targets.width, targets.height, targets.shadowReceiverFactor, groupSize);
     SoftShadowDenoiseDispatchOptions denoiseOptions;
     denoiseOptions.dispatchOpaqueResolveTail = true;

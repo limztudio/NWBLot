@@ -371,11 +371,15 @@ concept RayTracingPipelineApi = DescribedResourceApi<T, RayTracingPipelineDesc> 
 };
 
 template<typename T>
-concept RayTracingShaderTableApi = requires(T& shaderTable, AStringView exportName){
+concept RayTracingShaderTableApi = requires(T& shaderTable, AStringView exportName, Span<const u8> recordData){
     { shaderTable.setRayGenerationShader(exportName) }->SameAs<b8>;
+    { shaderTable.setRayGenerationShader(exportName, recordData) }->SameAs<b8>;
     { shaderTable.addMissShader(exportName) }->SameAs<Expected<u32>>;
+    { shaderTable.addMissShader(exportName, recordData) }->SameAs<Expected<u32>>;
     { shaderTable.addHitGroup(exportName) }->SameAs<Expected<u32>>;
+    { shaderTable.addHitGroup(exportName, recordData) }->SameAs<Expected<u32>>;
     { shaderTable.addCallableShader(exportName) }->SameAs<Expected<u32>>;
+    { shaderTable.addCallableShader(exportName, recordData) }->SameAs<Expected<u32>>;
     shaderTable.clearMissShaders();
     shaderTable.clearHitShaders();
     shaderTable.clearCallableShaders();

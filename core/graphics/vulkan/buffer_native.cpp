@@ -263,6 +263,7 @@ Expected<BufferHandle> Device::createHandleForNativeBuffer(const ObjectType obje
         NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to create buffer handle for native buffer: a live wrapper already exists"));
         return MakeUnexpected(Failure{});
     }
+    m_allocator.registerBufferDeviceAddress(*buffer);
 
     return buffer;
 }

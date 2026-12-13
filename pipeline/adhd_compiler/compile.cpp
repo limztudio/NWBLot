@@ -1258,6 +1258,8 @@ public:
     {}
 };
 
+inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
+
 [[nodiscard]] inline b8 CompileSingleAdhdInput(
     const AdhdCompileOptions& options,
     const Span<const Core::Metascript::MStringView> reservedDefineViews,
@@ -1338,42 +1340,95 @@ public:
         preErrors,
         preMetaOpts
     );
-    b8 isStandaloneShaderFile = preOk && !preEntries.empty();
-    if(isStandaloneShaderFile){
-        for(const Adhd::ExtractedShaderEntry& e : preEntries){
-            if(!e.isStandaloneShaderStage){
-                isStandaloneShaderFile = false;
-                break;
-            }
-        }
-    }
 
     MVector<MString> effectiveMacros(fileArena);
     effectiveMacros.reserve(options.macroDefinitions.size() + 8u);
     for(const MString& m : options.macroDefinitions)
         effectiveMacros.emplace_back(m.data(), m.size(), fileArena);
+
+    struct VariantDefineAxis{
+        MStringView name;
+        MVector<MStringView> values;
+
+        explicit VariantDefineAxis(MetaArena& arena)noexcept
+            : values(arena)
+        {}
+    };
+    MVector<VariantDefineAxis> nonCliVariantAxes(fileArena);
+    b8 needsMeshEmulationShadowCheck = false;
+    const auto hasMacroNameInList = [](const Span<const MString> list, const MStringView defName)noexcept -> b8{
+        for(const MString& existing : list){
+            const MStringView existingView(existing.data(), existing.size());
+            const usize eqPos = existingView.find('=');
+            const MStringView existingName = (eqPos == MStringView::npos) ? existingView : existingView.substr(0u, eqPos);
+            if(existingName == defName)
+                return true;
+        }
+        return false;
+    };
+    MVector<MVector<usize>> entryAxisIndicesList(fileArena);
     if(preOk && !preEntries.empty()){
-        const auto hasMacroName = [&](const MStringView defName)noexcept -> b8{
-            for(const MString& existing : effectiveMacros){
-                const MStringView existingView(existing.data(), existing.size());
-                const usize eqPos = existingView.find('=');
-                const MStringView existingName = (eqPos == MStringView::npos) ? existingView : existingView.substr(0u, eqPos);
-                if(existingName == defName)
-                    return true;
-            }
-            return false;
-        };
+        const Span<const MString> cliMacros(options.macroDefinitions.data(), options.macroDefinitions.size());
+        MStringMap<usize> axisIndexByName(fileArena);
         for(const Adhd::ExtractedShaderEntry& e : preEntries){
+            if(!e.meshComputeShadowEntryPoint.empty()
+                && !options.meshEmulationDefine.empty()
+                && !hasMacroNameInList(cliMacros, options.meshEmulationDefine))
+                needsMeshEmulationShadowCheck = true;
+            MVector<usize> thisEntryAxes(fileArena);
             for(const Adhd::ExtractedShaderDefine& axis : e.defines){
                 if(axis.name.empty() || axis.values.empty())
                     continue;
                 const MStringView axisNameView(axis.name.data(), axis.name.size());
-                if(hasMacroName(axisNameView))
+                if(hasMacroNameInList(cliMacros, axisNameView))
                     continue;
-                MString defEntry(axis.name.data(), axis.name.size(), fileArena);
-                defEntry.push_back('=');
-                defEntry.append(axis.values[0].data(), axis.values[0].size());
-                effectiveMacros.push_back(Move(defEntry));
+                usize axisIdx = usize(-1);
+                if(const auto existingIt = axisIndexByName.find(axisNameView); existingIt != axisIndexByName.end()){
+                    axisIdx = existingIt.value();
+                    VariantDefineAxis& existingAxis = nonCliVariantAxes[axisIdx];
+                    for(const MString& v : axis.values){
+                        const MStringView vv(v.data(), v.size());
+                        b8 dupVal = false;
+                        for(const MStringView ev : existingAxis.values){
+                            if(ev == vv){
+                                dupVal = true;
+                                break;
+                            }
+                        }
+                        if(!dupVal)
+                            existingAxis.values.push_back(vv);
+                    }
+                }
+                else{
+                    axisIdx = nonCliVariantAxes.size();
+                    axisIndexByName.emplace(MString(axisNameView.data(), axisNameView.size(), fileArena), axisIdx);
+                    VariantDefineAxis& axisInfo = nonCliVariantAxes.emplace_back(fileArena);
+                    axisInfo.name = axisNameView;
+                    axisInfo.values.reserve(axis.values.size());
+                    for(const MString& v : axis.values)
+                        axisInfo.values.emplace_back(v.data(), v.size());
+
+                    MString defEntry(axis.name.data(), axis.name.size(), fileArena);
+                    defEntry.push_back('=');
+                    defEntry.append(axis.values[0].data(), axis.values[0].size());
+                    effectiveMacros.push_back(Move(defEntry));
+                }
+                thisEntryAxes.push_back(axisIdx);
+            }
+            if(!thisEntryAxes.empty())
+                entryAxisIndicesList.push_back(Move(thisEntryAxes));
+        }
+        if(hasMacroNameInList(Span<const MString>(effectiveMacros.data(), effectiveMacros.size()), options.meshEmulationDefine)){
+            // Check whether effectiveMacros already defines meshEmulationDefine=1
+            for(const MString& existing : effectiveMacros){
+                const MStringView existingView(existing.data(), existing.size());
+                const usize eqPos = existingView.find('=');
+                const MStringView existingName = (eqPos == MStringView::npos) ? existingView : existingView.substr(0u, eqPos);
+                const MStringView existingVal = (eqPos == MStringView::npos) ? MStringView("1") : existingView.substr(eqPos + 1u);
+                if(existingName == options.meshEmulationDefine && existingVal == "1"){
+                    needsMeshEmulationShadowCheck = false;
+                    break;
+                }
             }
         }
     }
@@ -1401,26 +1456,312 @@ public:
     compileOpts.outEmittedSlangExterns = outSlangExterns;
 
     compileOpts.includeResolver = &resolver;
-    compileOpts.emitCpp = !isStandaloneShaderFile;
+    compileOpts.emitCpp = true;
+    compileOpts.emitSlang = !options.noEmitSlang;
 
     Adhd::CompileResult attemptResult(fileArena);
     const b8 ok = Adhd::Compiler::Compile(compileOpts, fileArena, attemptResult);
-    if(ok){
-        outOutput.resolvedIncludedFiles = Move(attemptResult.unit.resolvedIncludedFiles);
-        outOutput.generatedHeader = Move(attemptResult.generatedHeader);
-        outOutput.generatedSource = Move(attemptResult.generatedSource);
-        outOutput.generatedSlang = Move(attemptResult.generatedSlang);
-        if(isStandaloneShaderFile){
-            outOutput.generatedHeader.assign("// limztudio@gmail.com\r\n#pragma once\r\n// Standalone ADHD shader source (compiled via Slang).\r\n");
-            outOutput.generatedSource.assign("// limztudio@gmail.com\r\n// Standalone ADHD shader source (compiled via Slang).\r\n");
-        }
-        return true;
+    if(!ok){
+        outOutput.errors = Move(attemptResult.errors);
+        return false;
     }
-    outOutput.errors = Move(attemptResult.errors);
-    return false;
-}
 
-inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
+    outOutput.resolvedIncludedFiles = Move(attemptResult.unit.resolvedIncludedFiles);
+    outOutput.generatedHeader = Move(attemptResult.generatedHeader);
+    outOutput.generatedSource = Move(attemptResult.generatedSource);
+    outOutput.generatedSlang = Move(attemptResult.generatedSlang);
+
+    if(!options.emitOnlyProgrammaticGpu){
+        struct VariantMacroSet{
+            MString label;
+            MVector<MString> macros;
+
+            explicit VariantMacroSet(MetaArena& arena)noexcept
+                : label(arena)
+                , macros(arena)
+            {}
+        };
+        MVector<VariantMacroSet> extraVariants(fileArena);
+
+        const auto buildVariantMacros = [&](const Span<const usize> axisChoices, const MStringView extraOverrideName, const MStringView extraOverrideValue, VariantMacroSet& outSet){
+            outSet.macros.reserve(options.macroDefinitions.size() + nonCliVariantAxes.size() + 1u);
+            for(const MString& m : options.macroDefinitions){
+                const MStringView mv(m.data(), m.size());
+                const usize eqPos = mv.find('=');
+                const MStringView mName = (eqPos == MStringView::npos) ? mv : mv.substr(0u, eqPos);
+                if(!extraOverrideName.empty() && mName == extraOverrideName)
+                    continue;
+                outSet.macros.emplace_back(m.data(), m.size(), fileArena);
+            }
+            for(usize ai = 0u; ai < nonCliVariantAxes.size(); ++ai){
+                const VariantDefineAxis& axis = nonCliVariantAxes[ai];
+                const usize choiceIdx = (ai < axisChoices.size()) ? axisChoices[ai] : 0u;
+                const MStringView val = axis.values[choiceIdx];
+                if(!extraOverrideName.empty() && axis.name == extraOverrideName)
+                    continue;
+                MString defEntry(axis.name.data(), axis.name.size(), fileArena);
+                defEntry.push_back('=');
+                defEntry.append(val.data(), val.size());
+                outSet.macros.push_back(Move(defEntry));
+                if(choiceIdx > 0u){
+                    if(!outSet.label.empty())
+                        outSet.label.append(", ");
+                    outSet.label.append(axis.name.data(), axis.name.size());
+                    outSet.label.push_back('=');
+                    outSet.label.append(val.data(), val.size());
+                }
+            }
+            if(!extraOverrideName.empty()){
+                MString defEntry(extraOverrideName.data(), extraOverrideName.size(), fileArena);
+                defEntry.push_back('=');
+                defEntry.append(extraOverrideValue.data(), extraOverrideValue.size());
+                outSet.macros.push_back(Move(defEntry));
+                if(!outSet.label.empty())
+                    outSet.label.append(", ");
+                outSet.label.append(extraOverrideName.data(), extraOverrideName.size());
+                outSet.label.push_back('=');
+                outSet.label.append(extraOverrideValue.data(), extraOverrideValue.size());
+            }
+        };
+
+        static constexpr usize s_MaxFullCartesianShaderVariants = 32u;
+        MStringMap<u8> seenVariantKeys(fileArena);
+        {
+            MVector<usize> baseChoices(fileArena);
+            baseChoices.resize(nonCliVariantAxes.size(), 0u);
+            VariantMacroSet baseSet(fileArena);
+            buildVariantMacros(Span<const usize>(baseChoices.data(), baseChoices.size()), MStringView{}, MStringView{}, baseSet);
+            MString baseKey(fileArena);
+            for(const MString& m : baseSet.macros){
+                if(!baseKey.empty())
+                    baseKey.push_back(';');
+                baseKey.append(m.data(), m.size());
+            }
+            seenVariantKeys.emplace(Move(baseKey), 1u);
+        }
+        const auto addUniqueVariantChoices = [&](const Span<const usize> choices, const MStringView extraOverrideName, const MStringView extraOverrideValue){
+            VariantMacroSet cand(fileArena);
+            buildVariantMacros(choices, extraOverrideName, extraOverrideValue, cand);
+            MString key(fileArena);
+            for(const MString& m : cand.macros){
+                if(!key.empty())
+                    key.push_back(';');
+                key.append(m.data(), m.size());
+            }
+            if(seenVariantKeys.find(MStringView(key.data(), key.size())) != seenVariantKeys.end())
+                return;
+            seenVariantKeys.emplace(Move(key), 1u);
+            extraVariants.push_back(Move(cand));
+        };
+
+        auto appendCombinationsForSubset = [&](const Span<const usize> subsetAxes){
+            b8 hasMultiValueAxis = false;
+            usize totalCombos = 1u;
+            b8 exceedsFullCartesian = false;
+            for(const usize axisIdx : subsetAxes){
+                const usize valCount = nonCliVariantAxes[axisIdx].values.size();
+                if(valCount > 1u)
+                    hasMultiValueAxis = true;
+                if(valCount > s_MaxFullCartesianShaderVariants || totalCombos > s_MaxFullCartesianShaderVariants / valCount)
+                    exceedsFullCartesian = true;
+                else
+                    totalCombos *= valCount;
+            }
+            if(!hasMultiValueAxis)
+                return;
+
+            MVector<usize> choices(fileArena);
+            choices.resize(nonCliVariantAxes.size(), 0u);
+            if(!exceedsFullCartesian && totalCombos <= s_MaxFullCartesianShaderVariants){
+                for(usize comboIdx = 1u; comboIdx < totalCombos; ++comboIdx){
+                    usize rem = comboIdx;
+                    for(usize ai = subsetAxes.size(); ai > 0u; --ai){
+                        const usize axisIdx = subsetAxes[ai - 1u];
+                        const usize base = nonCliVariantAxes[axisIdx].values.size();
+                        choices[axisIdx] = rem % base;
+                        rem /= base;
+                    }
+                    addUniqueVariantChoices(Span<const usize>(choices.data(), choices.size()), MStringView{}, MStringView{});
+                }
+                return;
+            }
+
+            // Generate a greedy 2-way pairwise covering array across multi-value axes so cross-axis interactions stay verified.
+            MVector<usize> multiAxes(fileArena);
+            for(const usize axisIdx : subsetAxes){
+                if(nonCliVariantAxes[axisIdx].values.size() > 1u)
+                    multiAxes.push_back(axisIdx);
+            }
+            usize pairwiseCount = 0u;
+            if(multiAxes.size() == 1u){
+                const usize axisIdx = multiAxes[0];
+                for(usize vi = 1u; vi < nonCliVariantAxes[axisIdx].values.size(); ++vi){
+                    choices[axisIdx] = vi;
+                    addUniqueVariantChoices(Span<const usize>(choices.data(), choices.size()), MStringView{}, MStringView{});
+                    ++pairwiseCount;
+                }
+            }
+            else if(multiAxes.size() >= 2u){
+                struct UncoveredPair{
+                    usize posA = 0u;
+                    usize valA = 0u;
+                    usize posB = 0u;
+                    usize valB = 0u;
+                    b8 covered = false;
+                };
+                MVector<UncoveredPair> pairs(fileArena);
+                for(usize pa = 0u; pa < multiAxes.size(); ++pa){
+                    const usize nA = nonCliVariantAxes[multiAxes[pa]].values.size();
+                    for(usize pb = pa + 1u; pb < multiAxes.size(); ++pb){
+                        const usize nB = nonCliVariantAxes[multiAxes[pb]].values.size();
+                        for(usize va = 0u; va < nA; ++va){
+                            for(usize vb = 0u; vb < nB; ++vb){
+                                if(va == 0u && vb == 0u)
+                                    continue;
+                                pairs.push_back(UncoveredPair{ pa, va, pb, vb, false });
+                            }
+                        }
+                    }
+                }
+                MVector<usize> rowVals(fileArena);
+                rowVals.resize(multiAxes.size(), 0u);
+                MVector<u8> assigned(fileArena);
+                assigned.resize(multiAxes.size(), 0u);
+                while(true){
+                    usize seedIdx = usize(-1);
+                    for(usize pi = 0u; pi < pairs.size(); ++pi){
+                        if(!pairs[pi].covered){
+                            seedIdx = pi;
+                            break;
+                        }
+                    }
+                    if(seedIdx == usize(-1))
+                        break;
+                    for(usize p = 0u; p < multiAxes.size(); ++p){
+                        rowVals[p] = 0u;
+                        assigned[p] = 0u;
+                    }
+                    rowVals[pairs[seedIdx].posA] = pairs[seedIdx].valA;
+                    assigned[pairs[seedIdx].posA] = 1u;
+                    rowVals[pairs[seedIdx].posB] = pairs[seedIdx].valB;
+                    assigned[pairs[seedIdx].posB] = 1u;
+                    for(usize p = 0u; p < multiAxes.size(); ++p){
+                        if(assigned[p])
+                            continue;
+                        const usize valCount = nonCliVariantAxes[multiAxes[p]].values.size();
+                        usize bestVal = 0u;
+                        usize bestGain = 0u;
+                        for(usize candVal = 0u; candVal < valCount; ++candVal){
+                            usize gain = 0u;
+                            for(const UncoveredPair& up : pairs){
+                                if(up.covered)
+                                    continue;
+                                if(up.posA == p && up.valA == candVal && assigned[up.posB] && rowVals[up.posB] == up.valB)
+                                    ++gain;
+                                else if(up.posB == p && up.valB == candVal && assigned[up.posA] && rowVals[up.posA] == up.valA)
+                                    ++gain;
+                            }
+                            if(gain > bestGain){
+                                bestGain = gain;
+                                bestVal = candVal;
+                            }
+                        }
+                        rowVals[p] = bestVal;
+                        assigned[p] = 1u;
+                    }
+                    for(UncoveredPair& up : pairs){
+                        if(!up.covered && rowVals[up.posA] == up.valA && rowVals[up.posB] == up.valB)
+                            up.covered = true;
+                    }
+                    for(usize p = 0u; p < multiAxes.size(); ++p)
+                        choices[multiAxes[p]] = rowVals[p];
+                    addUniqueVariantChoices(Span<const usize>(choices.data(), choices.size()), MStringView{}, MStringView{});
+                    ++pairwiseCount;
+                }
+            }
+            NWB_LOGGER_WARNING(
+                FOUNDATION_TEXT("AdhdCompiler: shader variant combination count exceeds full Cartesian limit ({}) for '{}'; verifying {} pairwise 2-way variants"),
+                s_MaxFullCartesianShaderVariants,
+                ConvertString(virtualPath),
+                pairwiseCount
+            );
+        };
+
+        for(const MVector<usize>& entryAxes : entryAxisIndicesList)
+            appendCombinationsForSubset(Span<const usize>(entryAxes.data(), entryAxes.size()));
+
+        if(needsMeshEmulationShadowCheck)
+            addUniqueVariantChoices(Span<const usize>(), options.meshEmulationDefine, "1");
+
+        if(!extraVariants.empty()){
+            MStringMap<u8> seenResolvedIncludes(fileArena);
+            for(const MString& existingInc : outOutput.resolvedIncludedFiles)
+                seenResolvedIncludes.emplace(MString(existingInc.data(), existingInc.size(), fileArena), 1u);
+
+            for(const VariantMacroSet& variantSet : extraVariants){
+                MetaArena variantArena(s_CompileWorkerArena);
+                MVector<IncludeResolveError> variantResolverErrors(variantArena);
+                FilesystemIncludeResolver variantResolver(
+                    MStringView(inputParentText.data(), inputParentText.size()),
+                    resolvedIncludeDirs,
+                    activeNamespaceMap,
+                    includeCache,
+                    variantArena,
+                    resolverErrors ? &variantResolverErrors : nullptr
+                );
+
+                MVector<MString> variantMacroCopies(variantArena);
+                variantMacroCopies.reserve(variantSet.macros.size());
+                for(const MString& m : variantSet.macros)
+                    variantMacroCopies.emplace_back(m.data(), m.size(), variantArena);
+
+                Adhd::Compiler::CompileOptions variantOpts = compileOpts;
+                variantOpts.macroDefinitions = variantMacroCopies;
+                variantOpts.includeResolver = &variantResolver;
+                variantOpts.emitCpp = false;
+                variantOpts.emitSlang = false;
+                variantOpts.outEmittedCppExterns = nullptr;
+                variantOpts.outEmittedSlangExterns = nullptr;
+
+                Adhd::CompileResult variantResult(variantArena);
+                const b8 vOk = Adhd::Compiler::Compile(variantOpts, variantArena, variantResult);
+                for(const MString& vInc : variantResult.unit.resolvedIncludedFiles){
+                    const MStringView vIncView(vInc.data(), vInc.size());
+                    if(seenResolvedIncludes.find(vIncView) == seenResolvedIncludes.end()){
+                        seenResolvedIncludes.emplace(MString(vIncView.data(), vIncView.size(), fileArena), 1u);
+                        outOutput.resolvedIncludedFiles.emplace_back(vIncView.data(), vIncView.size(), fileArena);
+                    }
+                }
+                if(!vOk){
+                    if(resolverErrors){
+                        for(const IncludeResolveError& rErr : variantResolverErrors){
+                            IncludeResolveError copiedErr(fileArena);
+                            copiedErr.kind = rErr.kind;
+                            copiedErr.pathText.assign(rErr.pathText.data(), rErr.pathText.size());
+                            copiedErr.auxText.assign(rErr.auxText.data(), rErr.auxText.size());
+                            copiedErr.error = rErr.error;
+                            resolverErrors->push_back(Move(copiedErr));
+                        }
+                    }
+                    outOutput.errors.clear();
+                    outOutput.errors.reserve(variantResult.errors.size());
+                    for(const ParseError& pErr : variantResult.errors){
+                        MString msg(fileArena);
+                        msg.reserve(12u + variantSet.label.size() + pErr.message.size());
+                        msg.append("[variant ");
+                        msg.append(variantSet.label.data(), variantSet.label.size());
+                        msg.append("] ");
+                        msg.append(pErr.message.data(), pErr.message.size());
+                        outOutput.errors.push_back(ParseError{ pErr.line, pErr.column, Move(msg) });
+                    }
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
+}
 
 template<typename WorkerFn>
 inline void RunParallelWorkers(const usize workCount, Core::Metascript::MetaArena& arena, WorkerFn&& workerFn){

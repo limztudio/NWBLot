@@ -197,7 +197,7 @@ b8 SoftShadowSplitResourceUseBuilder::build(in SoftShadowSplitResourceInputs inp
 
     uses.opaqueResolveCount = 0u;
     if(!route.combinedSoftUpsample){
-        if(s_ShadowWaveletResolvePassCount == 1u)
+        if(s_ShaderShadowResolvePassCount == 1u)
             uses.opaqueResolve[uses.opaqueResolveCount++] = ReadUse(shadowSoftHalfB, ResourceStates::ShaderResource);
         else{
             uses.opaqueResolve[uses.opaqueResolveCount++] = ReadWriteUse(shadowSoftHalfA, ResourceStates::UnorderedAccess);
@@ -293,7 +293,7 @@ b8 SoftShadowSplitResourceUseBuilder::build(in SoftShadowSplitResourceInputs inp
     uses.transparentFoldCount = 0u;
     if(route.combinedSoftUpsample)
         uses.transparentFold[uses.transparentFoldCount++] = ReadUse(shadowSoftHalfB, ResourceStates::ShaderResource);
-    if(s_ShadowWaveletTransparentResolvePassCount == 1u)
+    if(s_ShaderShadowResolveTransparentPassCount == 1u)
         uses.transparentFold[uses.transparentFoldCount++] = ReadUse(shadowSoftHalfA, ResourceStates::ShaderResource);
     else{
         uses.transparentFold[uses.transparentFoldCount++] = ReadWriteUse(shadowSoftHalfA, ResourceStates::UnorderedAccess);
@@ -345,7 +345,7 @@ Expected<SoftShadowLightSpaceMaps> SoftShadowSplitTaskChainBuilder::declareLight
         return MakeUnexpected(Failure());
     in LightSpaceShadowSnapshot lightSpaceSnapshot = inputs.rayTracingPlan.lightSpace.deref().snapshot;
     in SoftShadowSplitRoute route = inputs.route;
-    if((lightSpaceSnapshot.csgFlags & s_CsgShadowFlagCurrentReceiverCaps) != 0u){
+    if((lightSpaceSnapshot.csgFlags & s_ShaderCsgShadowFlagCurrentReceiverCaps) != 0u){
         const GpuTaskGraphDeclarationReadView declarations(this.m_graph);
         const GpuGraphResourceId receiverView = declarations.findImportedBuffer(lightSpaceSnapshot.receiverView);
         const GpuGraphResourceId receiverCapState = declarations.findImportedBuffer(lightSpaceSnapshot.receiverCsgSampleState);

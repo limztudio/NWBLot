@@ -103,9 +103,6 @@ struct GpuTaskGraphResourceView{
     ResourceQueueSharing::Mask queueSharing = ResourceQueueSharing::Exclusive;
     b8 hasQueueAdmission = false;
     b8 hasBackendResource = false;
-    [[nodiscard]] Span<const GpuTaskGraphInitialOwnerHandoffSourceView> initialOwnerHandoffSourcesSpan()const noexcept{
-        return initialOwnerHandoffSources ? Span<const GpuTaskGraphInitialOwnerHandoffSourceView>(initialOwnerHandoffSources, initialOwnerHandoffSourceCount) : Span<const GpuTaskGraphInitialOwnerHandoffSourceView>();
-    }
 };
 
 struct GpuTaskGraphResourceVersionView{

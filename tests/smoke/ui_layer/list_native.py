@@ -24,28 +24,34 @@ class ListNativeInput(EditNativeInput):
             return
         super().key(name, down, repeat=repeat, shift=shift, control=control)
 
-    def wheel(self, steps, x, y):
+    def _wheel(self, steps, x, y, *, horizontal=False):
+        label = "horizontal wheel" if horizontal else "list wheel"
         if not math.isfinite(steps) or steps != int(steps) or abs(steps) > 200:
-            raise ValueError("native list wheel steps must be an integer between -200 and 200")
+            raise ValueError(f"native {label} steps must be an integer between -200 and 200")
         self.pointer(x, y)
         if self.windows:
             point = self.backend.POINT(int(x), int(y))
             if not self.backend.user32.ClientToScreen(ctypes.c_void_p(self.handle), ctypes.byref(point)):
-                raise SmokeFailure("ClientToScreen failed for the positioned list wheel event")
+                raise SmokeFailure(f"ClientToScreen failed for the positioned {label} event")
             delta = int(steps) * WIN32_WHEEL_DELTA
-            self._post(0x020A, (delta & WIN32_WORD_MASK) << 16, ((int(point.y) & WIN32_WORD_MASK) << 16) | (int(point.x) & WIN32_WORD_MASK))
+            message = 0x020E if horizontal else 0x020A
+            self._post(message, (delta & WIN32_WORD_MASK) << 16, ((int(point.y) & WIN32_WORD_MASK) << 16) | (int(point.x) & WIN32_WORD_MASK))
         else:
+            button = (7 if steps > 0 else 6) if horizontal else (4 if steps > 0 else 5)
             for _ in range(abs(int(steps))):
                 for down in (True, False):
                     event = LinuxXEvent()
                     event.xbutton.type = self.backend.BUTTON_PRESS if down else self.backend.BUTTON_RELEASE
                     self.backend._fill_input_event_prefix(event.xbutton, self.handle, int(x), int(y))
-                    event.xbutton.button = 4 if steps > 0 else 5
+                    event.xbutton.button = button
                     mask = self.backend.BUTTON_PRESS_MASK if down else self.backend.BUTTON_RELEASE_MASK
                     if not self.backend.x11.XSendEvent(self.backend.display, self.handle, False, mask, ctypes.byref(event)):
-                        raise SmokeFailure("failed to send the X11 list wheel event")
+                        raise SmokeFailure(f"failed to send the X11 {label} event")
             self.backend.x11.XFlush(self.backend.display)
         time.sleep(POINTER_SETTLE_SECONDS)
+
+    def wheel(self, steps, x, y):
+        self._wheel(steps, x, y, horizontal=False)
 
     def drag(self, start, end):
         self.button(True, *start)

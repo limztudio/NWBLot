@@ -389,7 +389,6 @@ void CommandList::abortRecordingAttemptWithoutCallbacks()noexcept{
     resetPendingBufferCopies();
     invalidateGraphicsDrawValidationCache();
     clearDirtyPipelineStates();
-    m_activePipelineKind = s_PipelineKindNone;
     m_activePipelineLayout = VK_NULL_HANDLE;
     m_activePipelinePushConstantBytes = 0u;
     m_activePipelineRequiredCapability = GpuQueueCapability::None;
@@ -461,8 +460,7 @@ void CommandList::clearDirtyPipelineStates(const u8 keepMask)noexcept{
     m_dirtyPipelineStateMask &= keepMask;
 }
 
-void CommandList::updateActivePushConstantPipeline(const u8 pipelineKind, const VkPipelineLayout layout, const u32 pushConstantBytes, const GpuQueueCapability::Mask capability)noexcept{
-    m_activePipelineKind = pipelineKind;
+void CommandList::updateActivePushConstantPipeline(const VkPipelineLayout layout, const u32 pushConstantBytes, const GpuQueueCapability::Mask capability)noexcept{
     m_activePipelineLayout = layout;
     m_activePipelinePushConstantBytes = pushConstantBytes;
     m_activePipelineRequiredCapability = capability;
@@ -481,7 +479,6 @@ void CommandList::clearStateInternal(){
 
     clearDirtyPipelineStates();
     invalidateGraphicsDrawValidationCache();
-    m_activePipelineKind = s_PipelineKindNone;
     m_activePipelineLayout = VK_NULL_HANDLE;
     m_activePipelinePushConstantBytes = 0u;
     m_activePipelineRequiredCapability = GpuQueueCapability::None;

@@ -239,9 +239,13 @@ b8 TypeChecker::checkTemplateArgTypes(const Span<TypeArg> templateArgs, const Cl
                     if(const Stmt* constant = m_symbols.findGlobalConstant(expr->text))
                         recordRequiredHeader(constant->requiredHeader);
                 }
-                else if(expr->kind == ExprKind::ScopeAccess && expr->scopeChain.size() == 3u){
-                    if(const EnumDecl* enumDecl = m_symbols.findGpuVariantEnum(expr->scopeChain[0], expr->scopeChain[1]))
+                else if(expr->kind == ExprKind::ScopeAccess && expr->scopeChain.size() >= 3u){
+                    const usize n = expr->scopeChain.size();
+                    const MStringView qual = SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr->scopeChain.data(), n - 3u), expr->hasLeadingScope, m_arena);
+                    if(const EnumDecl* enumDecl = m_symbols.findGpuVariantEnumQualified(qual, expr->scopeChain[n - 3u], expr->scopeChain[n - 2u]))
                         recordRequiredHeader(enumDecl->requiredHeader);
+                    else if(const EnumDecl* e2 = m_symbols.findEnum(m_symbols.resolveBaseTypeName(SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr->scopeChain.data(), n - 1u), expr->hasLeadingScope, m_arena))))
+                        recordRequiredHeader(e2->requiredHeader);
                 }
                 else if(expr->kind == ExprKind::ScopeAccess && !expr->scopeChain.empty()){
                     if(const EnumDecl* enumDecl = m_symbols.findEnum(m_symbols.resolveBaseTypeName(expr->scopeChain[0])))
@@ -310,7 +314,9 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
             }
         }
     }
-    const ClassDecl* targetCls = m_symbols.findClass(typeRef.name);
+    const ClassDecl* targetCls = m_symbols.findClassForTypeRef(typeRef);
+    if(!targetCls && !typeRef.nestedMemberName.empty())
+        targetCls = m_symbols.findClass(typeRef.name);
     const InterfaceDecl* targetIface = targetCls ? nullptr : m_symbols.findInterface(typeRef.name);
     const b8 hasTypeSym = (targetCls != nullptr) || (targetIface != nullptr) || (targetAlias != nullptr) || (m_symbols.findEnum(typeRef.name) != nullptr);
     const BuiltinGenericTypeInfo* genericInfo = hasTypeSym ? nullptr : FindBuiltinGenericType(typeRef.name);

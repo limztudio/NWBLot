@@ -53,6 +53,27 @@ extern class HeadlessVulkanDeviceFixture : NoCopy{
     mut Device device()const;
 };
 
+[cpp_header("<tests/unit/ecs_graphics/hot_reload_test_helpers.h>"), cpp_name("::NWB::Tests::EcsGraphics::CompiledTestShaderLibraryView")]
+extern class CompiledTestShaderLibraryView{
+    CompiledTestShaderLibraryView();
+    ComputePipelineHandle createBindlessComputePipeline(mut Device device, in BindingLayoutHandle pushLayout, in Name shaderId, in b8 includeAccelStruct)const;
+};
+
+[cpp_header("<tests/unit/ecs_graphics/hot_reload_test_helpers.h>"), cpp_name("::NWB::Tests::EcsGraphics::CompiledTestShaderLibrary")]
+extern class CompiledTestShaderLibrary : NoCopy{
+    CompiledTestShaderLibrary();
+    b8 initialized()const;
+    CompiledTestShaderLibraryView view()const;
+    ComputePipelineHandle createBindlessComputePipeline(mut Device device, in BindingLayoutHandle pushLayout, in Name shaderId, in b8 includeAccelStruct)const;
+};
+
+[cpp_header("<tests/unit/ecs_graphics/hot_reload_test_helpers.h>"), cpp_name("::NWB::Tests::EcsGraphics::ExecuteAsyncExternalCompletionTest")]
+extern b8 ExecuteAsyncExternalCompletionTest(
+    in Func<64u, b8(in CpuTaskHandle, mut CpuTaskScheduler)> bindFn,
+    in Func<64u, void()> onCompleteFn,
+    in Func<64u, b8()> flushFn
+);
+
 [cpp_header("<tests/unit/ecs_graphics/hot_reload_test_helpers.h>"), cpp_name("::NWB::Tests::EcsGraphics::HeadlessGraphicsRuntimeFixture")]
 extern class HeadlessGraphicsRuntimeFixture : NoCopy{
     HeadlessGraphicsRuntimeFixture();

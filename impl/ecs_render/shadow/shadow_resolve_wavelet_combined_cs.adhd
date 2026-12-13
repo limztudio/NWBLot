@@ -21,7 +21,7 @@ const u32 s_CombinedShadowWaveletTileTexels = s_CombinedShadowWaveletTileSide * 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
+[gpu_pipeline, no_param_spill]
 class ShadowResolveWaveletCombinedPipeline{
     private VectorHalf combinedShadowWaveletGeometry(in GpuTexture2D<f32x4> geometry, in i32x2u texel)const{
         const VectorSingle sampled = VectorSingle(geometry.load(i32x3u(texel.x, texel.y, 0)));

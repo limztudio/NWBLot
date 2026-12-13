@@ -114,14 +114,7 @@ b8 GpuCommandIrCapture::appendUpload(GpuCommandIrBuiltinTaskRecord record, const
     const u8* const source = sourceOffset ? m_commandBytes.data() + *sourceOffset : bytes.data();
     FOUNDATION_MEMCPY(m_blobBytes.data() + oldBlobSize, bytes.size(), source, bytes.size());
 
-    m_recordEndOffsets.push_back(m_commandBytes.size());
-    m_blobEndOffsets.push_back(m_blobBytes.size());
-    m_recordSerials.push_back(m_nextSerial++);
-    if(m_graphGeneration == 0u)
-        m_graphGeneration = record.task.generation;
-    if(m_planGeneration == 0u)
-        m_planGeneration = record.packet.generation;
-    writeStreamHeader();
+    finalizeAppendedRecord(record.task.generation, record.packet.generation);
     return true;
 }
 

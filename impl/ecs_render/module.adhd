@@ -23,7 +23,7 @@
 class RendererSystem : IRenderPass, IFrameGraphContributor{
     private RendererFramePipeline m_pipeline;
 
-    public RendererSystem(mut World world, mut GraphicsRuntime graphics, mut AssetManager assetManager, in RendererShaderPathResolveCallback shaderPathResolver){
+    public RendererSystem(mut World world, mut GraphicsRuntime graphics, mut AssetManager assetManager, in ShaderArchivePathResolver shaderPathResolver){
         this.m_pipeline = RendererFramePipeline(world, graphics, assetManager, shaderPathResolver);
         this.readAccess<ActiveCameraComponent>();
         this.readAccess<TransformComponent>();

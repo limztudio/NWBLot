@@ -9,23 +9,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type OpticalGpuGraphResourceId = GpuGraphResourceId;
-type OpticalGpuTaskId = GpuTaskId;
-type OpticalBufferHandle = BufferHandle;
-type OpticalFinalizeHandle = RayTracingOpticalBoundsFinalizeHandle;
-type OpticalUploadHandle = RayTracingOpticalSceneUploadHandle;
-type OpticalUploadControlHandle = RayTracingOpticalUploadControlHandle;
 
 const Name s_RenderNameRenderRaytraceOpticalSceneReady = "render.raytrace.optical_scene_ready";
 const Name s_RenderNameRenderRaytraceOpticalSceneUpload = "render.raytrace.optical_scene_upload";
 const Name s_RenderNameRenderRaytraceOpticalBoundsFinalize = "render.raytrace.optical_bounds_finalize";
 
 class RayTracingOpticalSceneSnapshot{
-    public OpticalBufferHandle buffer = OpticalBufferHandle();
-    public OpticalBufferHandle uploadBuffer = OpticalBufferHandle();
-    public OpticalFinalizeHandle finalize = OpticalFinalizeHandle();
-    public OpticalUploadHandle upload = OpticalUploadHandle();
-    public OpticalUploadControlHandle uploadState = OpticalUploadControlHandle();
+    public BufferHandle buffer = BufferHandle();
+    public BufferHandle uploadBuffer = BufferHandle();
+    public RayTracingOpticalBoundsFinalizeHandle finalize = RayTracingOpticalBoundsFinalizeHandle();
+    public RayTracingOpticalSceneUploadHandle upload = RayTracingOpticalSceneUploadHandle();
+    public RayTracingOpticalUploadControlHandle uploadState = RayTracingOpticalUploadControlHandle();
     public GpuRawBuffer descriptor;
     public u32 transparentCount = 0u;
     public b8 boundsComplete = false;
@@ -37,8 +31,8 @@ class RayTracingOpticalSceneSnapshot{
 }
 
 class RayTracingOpticalSceneGraphBuffer{
-    public OpticalGpuGraphResourceId resource = OpticalGpuGraphResourceId();
-    public OpticalGpuTaskId uploadTask = OpticalGpuTaskId();
+    public GpuGraphResourceId resource = GpuGraphResourceId();
+    public GpuTaskId uploadTask = GpuTaskId();
     public b8 reused = false;
 
     public b8 valid()const{

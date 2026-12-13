@@ -255,6 +255,38 @@ u32 MergeIslandsInWorld(
     return bigId;
 }
 
+u32 IslandLinkItemId(in ContactLink link){
+    return link.contactId;
+}
+
+u32 IslandLinkItemId(in JointLink link){
+    return link.jointId;
+}
+
+void UnlinkFromIslandSwapPop<LinkT, ItemT>(
+    mut Vector<Island> islands,
+    mut Vector<SolverSet> sets,
+    in u32 islandId,
+    mut ItemT item,
+    mut Vector<LinkT> links,
+    mut Vector<ItemT> items
+){
+    const u32 idx = item.islandIndex;
+    if(idx < links.size()){
+        const u32 lastIdx = cast<u32>(links.size() - 1u);
+        if(idx != lastIdx){
+            const LinkT movedLink = links[lastIdx];
+            links[idx] = movedLink;
+            items[IslandLinkItemId(movedLink)].islandIndex = idx;
+        }
+        links.pop_back();
+    }
+
+    item.islandId = s_NullIndex;
+    item.islandIndex = s_NullIndex;
+    MarkIslandDirtySplit(islands, sets, islandId);
+}
+
 void UnlinkContactFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> sets, mut Vector<Contact> contacts, in u32 contactId){
     mut Contact contact = contacts[contactId];
     const u32 islandId = contact.islandId;
@@ -265,20 +297,7 @@ void UnlinkContactFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> s
     }
 
     mut Island island = islands[islandId];
-    const u32 idx = contact.islandIndex;
-    if(idx < island.contacts.size()){
-        const u32 lastIdx = cast<u32>(island.contacts.size() - 1u);
-        if(idx != lastIdx){
-            const ContactLink movedLink = island.contacts[lastIdx];
-            island.contacts[idx] = movedLink;
-            contacts[movedLink.contactId].islandIndex = idx;
-        }
-        island.contacts.pop_back();
-    }
-
-    contact.islandId = s_NullIndex;
-    contact.islandIndex = s_NullIndex;
-    MarkIslandDirtySplit(islands, sets, islandId);
+    UnlinkFromIslandSwapPop<ContactLink, Contact>(islands, sets, islandId, contact, island.contacts, contacts);
 }
 
 void UnlinkJointFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> sets, mut Vector<Joint> joints, in u32 jointId){
@@ -291,20 +310,7 @@ void UnlinkJointFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> set
     }
 
     mut Island island = islands[islandId];
-    const u32 idx = joint.islandIndex;
-    if(idx < island.joints.size()){
-        const u32 lastIdx = cast<u32>(island.joints.size() - 1u);
-        if(idx != lastIdx){
-            const JointLink movedLink = island.joints[lastIdx];
-            island.joints[idx] = movedLink;
-            joints[movedLink.jointId].islandIndex = idx;
-        }
-        island.joints.pop_back();
-    }
-
-    joint.islandId = s_NullIndex;
-    joint.islandIndex = s_NullIndex;
-    MarkIslandDirtySplit(islands, sets, islandId);
+    UnlinkFromIslandSwapPop<JointLink, Joint>(islands, sets, islandId, joint, island.joints, joints);
 }
 
 b8 MergeIslandBodyComponents(in u32 a, in u32 b, mut Vector<u32> parents, mut Vector<u8> ranks){

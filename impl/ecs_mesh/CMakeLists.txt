@@ -27,7 +27,6 @@ target_link_libraries(nwb_ecs_mesh PUBLIC nwb_ecs_mesh_components nwb_ecs nwb_as
 
 nwb_declare_static_library(nwb_ecs_mesh_runtime_shaders)
 nwb_target_adhd_sources(nwb_ecs_mesh_runtime_shaders
-    SHADERS
     NAMESPACE "NWB::Impl"
     SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/runtime/bounds_constants.adhd"

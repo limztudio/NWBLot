@@ -8,11 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type MaterialFramebufferInfo = FramebufferInfo;
-type MaterialGraphicsPipelineHandle = GraphicsPipelineHandle;
-type MaterialMeshletPipelineHandle = MeshletPipelineHandle;
-type MaterialComputePipelineHandle = ComputePipelineHandle;
-type MaterialShaderHandle = ShaderHandle;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -21,7 +16,7 @@ type MaterialShaderHandle = ShaderHandle;
 class MaterialPipelineKey{
     public Name material = Name();
     public u64 csgShapeRegistryRevision = 0u;
-    public MaterialFramebufferInfo framebufferInfo = MaterialFramebufferInfo();
+    public FramebufferInfo framebufferInfo = FramebufferInfo();
     public MaterialPipelinePass pass = MaterialPipelinePass::Opaque;
     public b8 twoSided = false;
     public MaterialPipelineCsgMode csgMode = MaterialPipelineCsgMode::None;
@@ -31,12 +26,12 @@ class MaterialPipelineKey{
 }
 
 class MaterialPipelineResources{
-    public MaterialGraphicsPipelineHandle indexedPipeline = MaterialGraphicsPipelineHandle();
-    public MaterialGraphicsPipelineHandle emulationPipeline = MaterialGraphicsPipelineHandle();
-    public MaterialMeshletPipelineHandle meshletPipeline = MaterialMeshletPipelineHandle();
-    public MaterialComputePipelineHandle computePipeline = MaterialComputePipelineHandle();
-    public MaterialComputePipelineHandle objectGeometryDecodePipeline = MaterialComputePipelineHandle();
-    public MaterialShaderHandle objectGeometryVertexShader = MaterialShaderHandle();
+    public GraphicsPipelineHandle indexedPipeline = GraphicsPipelineHandle();
+    public GraphicsPipelineHandle emulationPipeline = GraphicsPipelineHandle();
+    public MeshletPipelineHandle meshletPipeline = MeshletPipelineHandle();
+    public ComputePipelineHandle computePipeline = ComputePipelineHandle();
+    public ComputePipelineHandle objectGeometryDecodePipeline = ComputePipelineHandle();
+    public ShaderHandle objectGeometryVertexShader = ShaderHandle();
     public Name objectGeometryVertexShaderName = Name();
     public Name objectGeometryDecodeShaderName = Name();
     public Name pixelShaderName = Name();

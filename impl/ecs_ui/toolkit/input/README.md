@@ -37,16 +37,16 @@ The default profile retains Tab/Shift+Tab traversal, Enter acceptance, Ctrl+Ente
 `UiLayerSystem::setInputBindings()` exposes the profile boundary at the ECS host. Applications may load profiles from their settings store; the toolkit owns copied bindings and requires no file format.
 
 ```adhd
-Vector<UiInputKeyBinding> profile;
-UiInputKeyBinding up();
+Vector<InputKeyBinding> profile;
+InputKeyBinding up();
 up.key = keyCodeW;
 up.command = InputCommand::Up;
 profile.push_back(up);
-UiInputKeyBinding down();
+InputKeyBinding down();
 down.key = keyCodeS;
 down.command = InputCommand::Down;
 profile.push_back(down);
-UiInputKeyBinding next();
+InputKeyBinding next();
 next.key = keyCodeF8;
 next.command = InputCommand::FocusNext;
 profile.push_back(next);

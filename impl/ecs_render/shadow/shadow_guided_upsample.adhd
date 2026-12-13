@@ -169,20 +169,9 @@ void NwbShadowGuidedUpsampleRun(
                 const f16 offsetY = cast<f16>(srcY - cast<f32>(baseTexel.y));
                 const VectorHalf weightsX = NwbShadowResolveSpatialWeights(offsetX);
                 const VectorHalf weightsY = NwbShadowResolveSpatialWeights(offsetY);
-                const VectorSingle centerWorldSample = VectorSingle(worldPosition.load(i32x3u(fullTexel.x, fullTexel.y, 0)));
-                const VectorSingle centerNormalSample = VectorSingle(normal.load(i32x3u(fullTexel.x, fullTexel.y, 0)));
-                const VectorSingle centerWorld = VectorSingle(
-                    cast<f32>(cast<f16>(centerWorldSample.x)),
-                    cast<f32>(cast<f16>(centerWorldSample.y)),
-                    cast<f32>(cast<f16>(centerWorldSample.z)),
-                    0.0f
-                );
-                const VectorSingle centerNormal = NwbGBufferDecodeNormal(VectorHalf(
-                    cast<f16>(centerNormalSample.x),
-                    cast<f16>(centerNormalSample.y),
-                    cast<f16>(centerNormalSample.z),
-                    0.0h
-                ));
+                const i32x3u fullSampleTexel = i32x3u(fullTexel.x, fullTexel.y, 0);
+                const VectorSingle centerWorld = NwbGBufferQuantizeWorldPositionSample(VectorSingle(worldPosition.load(fullSampleTexel)));
+                const VectorSingle centerNormal = NwbGBufferDecodeNormalSample(VectorSingle(normal.load(fullSampleTexel)));
                 const VectorSingle cameraPos = NwbSceneCameraPosition(sceneShading);
                 const f32 centerDist = Length((centerWorld - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
                 const f32 guidedEps = s_ShadowResolveGuidedEpsFrac * centerDist;
@@ -253,7 +242,7 @@ void NwbShadowGuidedUpsampleRun(
         if(!background){
             VectorSingle result = VectorSingle(1.0f);
             if(tapMask != 0u){
-                const u32 anchorTap = LowestSetBit(tapMask);
+                const u32 anchorTap = cast<u32>(CountTrailingZeros(tapMask));
                 const i32 anchorOffX = cast<i32>(anchorTap % cast<u32>(s_ShadowResolveGuidedTapSide)) - s_ShadowResolveGuidedRadius;
                 const i32 anchorOffY = cast<i32>(anchorTap / cast<u32>(s_ShadowResolveGuidedTapSide)) - s_ShadowResolveGuidedRadius;
                 const u32 anchorTileIdx = cast<u32>((relBase.y + anchorOffY) * tileExtent.x + (relBase.x + anchorOffX));

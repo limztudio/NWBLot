@@ -41,7 +41,8 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
 
     const b8 csgSampleStateReady = csgResourcesReady;
     if(deferredResourcesReady && csgSampleStateReady && csgFrameData.hasWork()){
-        this.csgSystem.dispatchCsgIntervalPeels(commands, this.targets, csgFrameData, this.csgResources, this.frameBindings);
+        if(!this.csgSystem.dispatchCsgIntervalPeels(commands, this.targets, csgFrameData, this.csgResources, this.frameBindings))
+            return false;
     }
 
     RenderPassParameters renderPassParameters;

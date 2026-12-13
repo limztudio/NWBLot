@@ -34,24 +34,39 @@ namespace __hidden_adhd_adhd_stmt{
 enum class GpuForReductionKind : u8{
     None = 0u,
     Add,
+    Mul,
     Min,
     Max,
     BitOr,
     BitAnd,
     BitXor,
+    LogicalOr,
+    LogicalAnd,
 };
 
 struct GpuForCaptureInfo{
+    explicit GpuForCaptureInfo(MetaArena& arena)noexcept
+        : memberChain(arena)
+    {}
+
     const ScopedVarInfo* outerVar = nullptr;
     const FieldDecl* ownerField = nullptr;
+    MVector<MStringView> memberChain;
     MStringView rewrittenName;
     MStringView scalarBufName;
     b8 mutated = false;
+    b8 hasRead = false;
+    b8 unconditionalWholeWrite = false;
+    b8 mutatedInHelper = false;
+    u8 writeOnlyKind = GpuForWriteOnlyKind::None;
+    b8 needsIndexedExtentCheck = false;
     GpuForReductionKind reductionKind = GpuForReductionKind::None;
     b8 hasAnyReductionOp = false;
     b8 readOutsideReduction = false;
     b8 hasNonReductionMutation = false;
     b8 isPureReduction = false;
+    u8 vectorLanes = 0u;
+    MStringView vectorLaneBase;
 };
 
 struct GpuForCapturedMethodInfo{
@@ -120,7 +135,31 @@ struct GpuForMethodUsageTrace{
     return bc;
 }
 
+[[nodiscard]] Expr* MakeCastScalarExpr(MetaArena& arena, const MStringView targetBase, Expr* const inner, const SourceSpan span){
+    TypeRef* target = AllocateAstNode<TypeRef>(arena);
+    target->name = targetBase;
+    target->span = span;
+
+    Expr* c = AllocateAstNode<Expr>(arena);
+    c->kind = ExprKind::Cast;
+    c->targetType = target;
+    c->lhs = inner;
+    c->span = span;
+    return c;
+}
+
 [[nodiscard]] Expr* MakeZeroScalarExpr(MetaArena& arena, const MStringView elemBase, const SourceSpan span){
+    if(elemBase == "b8"){
+        Expr* lit = AllocateAstNode<Expr>(arena);
+        lit->kind = ExprKind::BoolLiteral;
+        lit->text = "false";
+        lit->span = span;
+        return lit;
+    }
+    if(elemBase == "f16")
+        return MakeCastScalarExpr(arena, "f16", MakeTypedScalarLiteralExpr(arena, "0.0f", span, true), span);
+    if(elemBase == "f64")
+        return MakeTypedScalarLiteralExpr(arena, "0.0", span, true);
     if(elemBase == "f32")
         return MakeTypedScalarLiteralExpr(arena, "0.0f", span, true);
     if(elemBase == "u64")
@@ -133,6 +172,10 @@ struct GpuForMethodUsageTrace{
 }
 
 [[nodiscard]] Expr* MakeOneScalarExpr(MetaArena& arena, const MStringView elemBase, const SourceSpan span){
+    if(elemBase == "f16")
+        return MakeCastScalarExpr(arena, "f16", MakeTypedScalarLiteralExpr(arena, "1.0f", span, true), span);
+    if(elemBase == "f64")
+        return MakeTypedScalarLiteralExpr(arena, "1.0", span, true);
     if(elemBase == "f32")
         return MakeTypedScalarLiteralExpr(arena, "1.0f", span, true);
     if(elemBase == "u64")
@@ -145,6 +188,22 @@ struct GpuForMethodUsageTrace{
 }
 
 [[nodiscard]] Expr* MakeReductionIdentityExpr(MetaArena& arena, const MStringView elemBase, const GpuForReductionKind kind, const SourceSpan span){
+    if(kind == GpuForReductionKind::LogicalOr){
+        Expr* lit = AllocateAstNode<Expr>(arena);
+        lit->kind = ExprKind::BoolLiteral;
+        lit->text = "false";
+        lit->span = span;
+        return lit;
+    }
+    if(kind == GpuForReductionKind::LogicalAnd){
+        Expr* lit = AllocateAstNode<Expr>(arena);
+        lit->kind = ExprKind::BoolLiteral;
+        lit->text = "true";
+        lit->span = span;
+        return lit;
+    }
+    if(kind == GpuForReductionKind::Mul)
+        return MakeOneScalarExpr(arena, elemBase, span);
     if(kind == GpuForReductionKind::Add || kind == GpuForReductionKind::BitOr || kind == GpuForReductionKind::BitXor)
         return MakeZeroScalarExpr(arena, elemBase, span);
     if(kind == GpuForReductionKind::BitAnd){
@@ -157,6 +216,10 @@ struct GpuForMethodUsageTrace{
         return MakeTypedScalarLiteralExpr(arena, "0xffffffffu", span);
     }
     if(kind == GpuForReductionKind::Min){
+        if(elemBase == "f16")
+            return MakeCastScalarExpr(arena, "f16", MakeTypedScalarLiteralExpr(arena, "65504.0f", span, true), span);
+        if(elemBase == "f64")
+            return MakeTypedBitCastConstantExpr(arena, elemBase, "0x7ff0000000000000ull", span);
         if(elemBase == "f32")
             return MakeTypedBitCastConstantExpr(arena, elemBase, "0x7f800000u", span);
         if(elemBase == "u64")
@@ -168,6 +231,10 @@ struct GpuForMethodUsageTrace{
         return MakeTypedScalarLiteralExpr(arena, "0xffffffffu", span);
     }
     // Max
+    if(elemBase == "f16")
+        return MakeCastScalarExpr(arena, "f16", MakeTypedScalarLiteralExpr(arena, "-65504.0f", span, true), span);
+    if(elemBase == "f64")
+        return MakeTypedBitCastConstantExpr(arena, elemBase, "0xfff0000000000000ull", span);
     if(elemBase == "f32")
         return MakeTypedBitCastConstantExpr(arena, elemBase, "0xff800000u", span);
     if(elemBase == "u64")
@@ -179,52 +246,109 @@ struct GpuForMethodUsageTrace{
     return MakeTypedScalarLiteralExpr(arena, "0u", span);
 }
 
-[[nodiscard]] b8 IsAtomicReductionSupported(const MStringView elemBase, const GpuForReductionKind kind)noexcept{
+[[nodiscard]] b8 TryResolveVectorReductionInfo(const MStringView baseName, u8& outLanes, MStringView& outLaneBase)noexcept{
+    outLanes = 0u;
+    outLaneBase = {};
+    if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(baseName)){
+        if(!unalignedInfo->isHalfFloat && unalignedInfo->laneScalarType != "b8" && unalignedInfo->lanes >= 2u && unalignedInfo->lanes <= 4u){
+            outLanes = unalignedInfo->lanes;
+            outLaneBase = unalignedInfo->laneScalarType;
+            return true;
+        }
+        return false;
+    }
+    if(const BuiltinSimdVectorInfo* simdInfo = FindBuiltinSimdVectorType(baseName)){
+        if(!simdInfo->isMixed && !simdInfo->isShaderOnly && simdInfo->lanes == 4u){
+            outLanes = 4u;
+            outLaneBase = simdInfo->xyzScalarType;
+            return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] Expr* MakeVectorReductionIdentityExpr(
+    MetaArena& arena,
+    const MStringView vecBase,
+    const MStringView laneBase,
+    const u8 lanes,
+    const GpuForReductionKind kind,
+    const SourceSpan span
+){
+    Expr* callee = AllocateAstNode<Expr>(arena);
+    callee->kind = ExprKind::Identifier;
+    callee->text = vecBase;
+    callee->span = span;
+
+    Expr* call = AllocateAstNode<Expr>(arena);
+    call->kind = ExprKind::Call;
+    call->lhs = callee;
+    call->span = span;
+    for(u8 i = 0u; i < lanes; ++i)
+        call->arguments.push_back(MakeReductionIdentityExpr(arena, laneBase, kind, span));
+    return call;
+}
+
+[[nodiscard]] b8 IsAtomicScalarReductionSupported(const MStringView elemBase, const GpuForReductionKind kind)noexcept{
     if(kind == GpuForReductionKind::None)
         return false;
+    if(elemBase == "b8")
+        return kind == GpuForReductionKind::LogicalOr || kind == GpuForReductionKind::LogicalAnd;
     if(elemBase == "u32" || elemBase == "i32" || elemBase == "u64" || elemBase == "i64")
+        return kind != GpuForReductionKind::LogicalOr && kind != GpuForReductionKind::LogicalAnd;
+    if(elemBase == "f32" || elemBase == "f64" || elemBase == "f16")
+        return kind == GpuForReductionKind::Add || kind == GpuForReductionKind::Mul || kind == GpuForReductionKind::Min || kind == GpuForReductionKind::Max;
+    return false;
+}
+
+[[nodiscard]] b8 IsAtomicReductionSupported(const MStringView elemBase, const GpuForReductionKind kind)noexcept{
+    if(IsAtomicScalarReductionSupported(elemBase, kind))
         return true;
-    if(elemBase == "f32")
-        return kind == GpuForReductionKind::Add || kind == GpuForReductionKind::Min || kind == GpuForReductionKind::Max;
+    u8 lanes = 0u;
+    MStringView laneBase;
+    if(TryResolveVectorReductionInfo(elemBase, lanes, laneBase))
+        return IsAtomicScalarReductionSupported(laneBase, kind);
     return false;
 }
 
 [[nodiscard]] b8 SupportsWaveReduction(const MStringView elemBase, const GpuForReductionKind kind)noexcept{
-    return kind != GpuForReductionKind::BitXor
+    if(elemBase == "b8")
+        return kind == GpuForReductionKind::LogicalOr || kind == GpuForReductionKind::LogicalAnd;
+    return (kind == GpuForReductionKind::Add
+            || kind == GpuForReductionKind::Mul
+            || kind == GpuForReductionKind::Min
+            || kind == GpuForReductionKind::Max
+            || kind == GpuForReductionKind::BitOr
+            || kind == GpuForReductionKind::BitAnd
+            || kind == GpuForReductionKind::BitXor)
         && (elemBase == "u32" || elemBase == "i32" || elemBase == "f32");
 }
 
 [[nodiscard]] MStringView ReductionWaveBuiltinName(const GpuForReductionKind kind)noexcept{
     switch(kind){
     case GpuForReductionKind::Add:    return "WaveActiveSum";
+    case GpuForReductionKind::Mul:    return "WaveActiveProduct";
     case GpuForReductionKind::Min:    return "WaveActiveMin";
     case GpuForReductionKind::Max:    return "WaveActiveMax";
     case GpuForReductionKind::BitOr:  return "WaveActiveBitOr";
     case GpuForReductionKind::BitAnd: return "WaveActiveBitAnd";
+    case GpuForReductionKind::BitXor: return "WaveActiveBitXor";
     default:                          return {};
     }
 }
 
 [[nodiscard]] MStringView ReductionAtomicMethodName(const GpuForReductionKind kind)noexcept{
     switch(kind){
-    case GpuForReductionKind::Add:    return "atomicAdd";
-    case GpuForReductionKind::Min:    return "atomicMin";
-    case GpuForReductionKind::Max:    return "atomicMax";
-    case GpuForReductionKind::BitOr:  return "atomicOr";
-    case GpuForReductionKind::BitAnd: return "atomicAnd";
-    case GpuForReductionKind::BitXor: return "atomicXor";
-    default:                          return {};
-    }
-}
-
-[[nodiscard]] MStringView CompoundOpAtomicMethodName(const TokenType::Enum op)noexcept{
-    switch(op){
-    case TokenType::PlusEqual:
-    case TokenType::MinusEqual:     return "atomicAdd";
-    case TokenType::PipeEqual:      return "atomicOr";
-    case TokenType::AmpersandEqual: return "atomicAnd";
-    case TokenType::CaretEqual:     return "atomicXor";
-    default:                        return {};
+    case GpuForReductionKind::Add:        return "atomicAdd";
+    case GpuForReductionKind::Mul:        return "atomicMul";
+    case GpuForReductionKind::Min:        return "atomicMin";
+    case GpuForReductionKind::Max:        return "atomicMax";
+    case GpuForReductionKind::BitOr:      return "atomicOr";
+    case GpuForReductionKind::LogicalOr:  return "atomicOr";
+    case GpuForReductionKind::BitAnd:     return "atomicAnd";
+    case GpuForReductionKind::LogicalAnd: return "atomicAnd";
+    case GpuForReductionKind::BitXor:     return "atomicXor";
+    default:                              return {};
     }
 }
 
@@ -232,11 +356,112 @@ struct GpuForMethodUsageTrace{
     switch(op){
     case TokenType::PlusEqual:
     case TokenType::MinusEqual:     return GpuForReductionKind::Add;
+    case TokenType::StarEqual:      return GpuForReductionKind::Mul;
     case TokenType::PipeEqual:      return GpuForReductionKind::BitOr;
     case TokenType::AmpersandEqual: return GpuForReductionKind::BitAnd;
     case TokenType::CaretEqual:     return GpuForReductionKind::BitXor;
     default:                        return GpuForReductionKind::None;
     }
+}
+
+[[nodiscard]] GpuForReductionKind BinaryOpReductionKind(const TokenType::Enum op)noexcept{
+    switch(op){
+    case TokenType::Plus:               return GpuForReductionKind::Add;
+    case TokenType::Star:               return GpuForReductionKind::Mul;
+    case TokenType::Pipe:               return GpuForReductionKind::BitOr;
+    case TokenType::Ampersand:          return GpuForReductionKind::BitAnd;
+    case TokenType::Caret:              return GpuForReductionKind::BitXor;
+    case TokenType::PipePipe:           return GpuForReductionKind::LogicalOr;
+    case TokenType::AmpersandAmpersand: return GpuForReductionKind::LogicalAnd;
+    default:                            return GpuForReductionKind::None;
+    }
+}
+
+template<typename ExprT>
+[[nodiscard]] b8 TryDecomposeAssignReduction(
+    ExprT& expr,
+    ExprT*& outTargetExpr,
+    GpuForReductionKind& outKind,
+    ExprT*& outOtherOperand,
+    b8& outSubtractRhs
+)noexcept{
+    outTargetExpr = nullptr;
+    outKind = GpuForReductionKind::None;
+    outOtherOperand = nullptr;
+    outSubtractRhs = false;
+    if(expr.kind == ExprKind::Unary && (expr.op == TokenType::PlusPlus || expr.op == TokenType::MinusMinus) && expr.lhs){
+        outTargetExpr = expr.lhs;
+        outKind = GpuForReductionKind::Add;
+        return true;
+    }
+    if(expr.kind != ExprKind::Binary || !expr.lhs || !expr.rhs)
+        return false;
+    const GpuForReductionKind ck = CompoundOpReductionKind(expr.op);
+    if(ck != GpuForReductionKind::None){
+        outTargetExpr = expr.lhs;
+        outKind = ck;
+        outOtherOperand = expr.rhs;
+        outSubtractRhs = (expr.op == TokenType::MinusEqual);
+        return true;
+    }
+    if(expr.op != TokenType::Equal)
+        return false;
+    if(expr.rhs->kind == ExprKind::Call
+        && expr.rhs->lhs
+        && expr.rhs->lhs->kind == ExprKind::Identifier
+        && expr.rhs->callTemplateArgs.empty()
+        && expr.rhs->arguments.size() == 2u
+        && expr.rhs->arguments[0]
+        && expr.rhs->arguments[1])
+    {
+        GpuForReductionKind mmKind = GpuForReductionKind::None;
+        if(expr.rhs->lhs->text == "Min")
+            mmKind = GpuForReductionKind::Min;
+        else if(expr.rhs->lhs->text == "Max")
+            mmKind = GpuForReductionKind::Max;
+        if(mmKind != GpuForReductionKind::None){
+            if(ExprsStructurallyEqual(expr.lhs, expr.rhs->arguments[0])){
+                outTargetExpr = expr.lhs;
+                outKind = mmKind;
+                outOtherOperand = expr.rhs->arguments[1];
+                return true;
+            }
+            if(ExprsStructurallyEqual(expr.lhs, expr.rhs->arguments[1])){
+                outTargetExpr = expr.lhs;
+                outKind = mmKind;
+                outOtherOperand = expr.rhs->arguments[0];
+                return true;
+            }
+        }
+    }
+    if(expr.rhs->kind == ExprKind::Binary && expr.rhs->lhs && expr.rhs->rhs){
+        if(expr.rhs->op == TokenType::Minus){
+            if(ExprsStructurallyEqual(expr.lhs, expr.rhs->lhs)){
+                outTargetExpr = expr.lhs;
+                outKind = GpuForReductionKind::Add;
+                outOtherOperand = expr.rhs->rhs;
+                outSubtractRhs = true;
+                return true;
+            }
+            return false;
+        }
+        const GpuForReductionKind bk = BinaryOpReductionKind(expr.rhs->op);
+        if(bk != GpuForReductionKind::None){
+            if(ExprsStructurallyEqual(expr.lhs, expr.rhs->lhs)){
+                outTargetExpr = expr.lhs;
+                outKind = bk;
+                outOtherOperand = expr.rhs->rhs;
+                return true;
+            }
+            if(ExprsStructurallyEqual(expr.lhs, expr.rhs->rhs)){
+                outTargetExpr = expr.lhs;
+                outKind = bk;
+                outOtherOperand = expr.rhs->lhs;
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 class GpuForCaptureCollector final{
@@ -260,6 +485,7 @@ public:
         , m_outerMethod(outerMethod)
         , m_isConstThis(isConstThis)
         , m_outerScope(outerScope)
+        , m_axisNames(indexNames)
         , m_captures(outCaptures)
         , m_capturedMethods(outCapturedMethods)
         , m_visitingMethods(arena)
@@ -281,6 +507,19 @@ public:
     SourceSpan nonConstMethodSpan{};
     b8 sawUnsupportedTemplateCall = false;
     SourceSpan unsupportedTemplateCallSpan{};
+
+    void addIgnoredLocalName(const MStringView localName){
+        if(!localName.empty() && !ContainsStringView(m_localNames, localName))
+            m_localNames.push_back(localName);
+    }
+
+    void finalizeWriteOnly()noexcept{
+        for(GpuForCaptureInfo& cap : m_captures){
+            cap.writeOnlyKind = (cap.mutated && !cap.hasRead && cap.unconditionalWholeWrite)
+                ? static_cast<u8>(GpuForWriteOnlyKind::FullStatic)
+                : static_cast<u8>(GpuForWriteOnlyKind::None);
+        }
+    }
 
     void scanStmtList(const Span<Stmt* const> stmts){
         const usize savedLocals = m_localNames.size();
@@ -315,26 +554,40 @@ public:
             if(stmt.expr)
                 scanExprStmt(*stmt.expr);
             return;
+        case StmtKind::Continue:
+            if(!m_inCapturedMethod && m_innerLoopDepth == 0u)
+                m_sawEarlyExit = true;
+            return;
         case StmtKind::ParallelCall:
         case StmtKind::Return:
+            if(stmt.kind == StmtKind::Return && !m_inCapturedMethod)
+                m_sawEarlyExit = true;
             if(stmt.expr)
                 scanExpr(*stmt.expr, false);
             return;
-        case StmtKind::If:
+        case StmtKind::If:{
             if(stmt.condition)
                 scanExpr(*stmt.condition, false);
+            const b8 prevBranch = m_inConditionalOrLoopBranch;
+            m_inConditionalOrLoopBranch = true;
             scanStmtList(stmt.statements);
             scanStmtList(stmt.elseStatements);
+            m_inConditionalOrLoopBranch = prevBranch;
             return;
-        case StmtKind::Switch:
+        }
+        case StmtKind::Switch:{
             if(stmt.expr)
                 scanExpr(*stmt.expr, false);
+            const b8 prevBranch = m_inConditionalOrLoopBranch;
+            m_inConditionalOrLoopBranch = true;
             for(const SwitchCase& sc : stmt.switchCases){
                 if(sc.matchExpr)
                     scanExpr(*sc.matchExpr, false);
                 scanStmtList(sc.statements);
             }
+            m_inConditionalOrLoopBranch = prevBranch;
             return;
+        }
         case StmtKind::ForRange:
         case StmtKind::ParallelForRange:{
             const usize savedLocals = m_localNames.size();
@@ -342,7 +595,12 @@ public:
                 scanExpr(*stmt.expr, false);
             if(!stmt.name.empty() && !ContainsStringView(m_localNames, stmt.name))
                 m_localNames.push_back(stmt.name);
+            const b8 prevBranch = m_inConditionalOrLoopBranch;
+            m_inConditionalOrLoopBranch = true;
+            ++m_innerLoopDepth;
             scanStmtList(stmt.statements);
+            --m_innerLoopDepth;
+            m_inConditionalOrLoopBranch = prevBranch;
             while(m_localNames.size() > savedLocals)
                 m_localNames.pop_back();
             return;
@@ -356,17 +614,28 @@ public:
                 scanExpr(*stmt.condition, false);
             if(stmt.stepExpr)
                 scanExpr(*stmt.stepExpr, false);
+            const b8 prevBranch = m_inConditionalOrLoopBranch;
+            m_inConditionalOrLoopBranch = true;
+            ++m_innerLoopDepth;
             scanStmtList(stmt.statements);
+            --m_innerLoopDepth;
+            m_inConditionalOrLoopBranch = prevBranch;
             while(m_localNames.size() > savedLocals)
                 m_localNames.pop_back();
             return;
         }
         case StmtKind::While:
-        case StmtKind::DoWhile:
+        case StmtKind::DoWhile:{
             if(stmt.condition)
                 scanExpr(*stmt.condition, false);
+            const b8 prevBranch = m_inConditionalOrLoopBranch;
+            m_inConditionalOrLoopBranch = true;
+            ++m_innerLoopDepth;
             scanStmtList(stmt.statements);
+            --m_innerLoopDepth;
+            m_inConditionalOrLoopBranch = prevBranch;
             return;
+        }
         case StmtKind::Diagnostic:
             for(const Expr* a : stmt.arguments){
                 if(a)
@@ -379,51 +648,57 @@ public:
     }
 
     void scanExprStmt(const Expr& expr){
-        if(!m_inCapturedMethod){
-            if(expr.kind == ExprKind::Unary
-                && (expr.op == TokenType::PlusPlus || expr.op == TokenType::MinusMinus)
-                && expr.lhs
-                && isSimpleCapturableTarget(*expr.lhs))
-            {
-                if(recordSimpleReduction(*expr.lhs, GpuForReductionKind::Add))
+        const Expr* redTarget = nullptr;
+        GpuForReductionKind redKind = GpuForReductionKind::None;
+        const Expr* redOther = nullptr;
+        b8 redSubtractRhs = false;
+        if(TryDecomposeAssignReduction(expr, redTarget, redKind, redOther, redSubtractRhs)
+            && redTarget
+            && isReductionCapturableTarget(*redTarget))
+        {
+            if(!m_inCapturedMethod || redTarget->kind == ExprKind::ThisMember || unwrapMemberRootIsThis(*redTarget)){
+                if(recordTargetReduction(*redTarget, redKind)){
+                    if(redOther)
+                        scanExpr(*redOther, false);
                     return;
-            }
-            if(expr.kind == ExprKind::Binary && expr.lhs && expr.rhs && isSimpleCapturableTarget(*expr.lhs)){
-                const GpuForReductionKind compoundKind = CompoundOpReductionKind(expr.op);
-                if(compoundKind != GpuForReductionKind::None){
-                    if(recordSimpleReduction(*expr.lhs, compoundKind)){
-                        scanExpr(*expr.rhs, false);
-                        return;
-                    }
-                }
-                if(expr.op == TokenType::Equal
-                    && expr.rhs->kind == ExprKind::Call
-                    && expr.rhs->lhs
-                    && expr.rhs->lhs->kind == ExprKind::Identifier
-                    && expr.rhs->callTemplateArgs.empty()
-                    && expr.rhs->arguments.size() == 2u
-                    && expr.rhs->arguments[0]
-                    && expr.rhs->arguments[1])
-                {
-                    GpuForReductionKind minMaxKind = GpuForReductionKind::None;
-                    if(expr.rhs->lhs->text == "Min")
-                        minMaxKind = GpuForReductionKind::Min;
-                    else if(expr.rhs->lhs->text == "Max")
-                        minMaxKind = GpuForReductionKind::Max;
-                    if(minMaxKind != GpuForReductionKind::None){
-                        const Expr* otherArg = nullptr;
-                        if(ExprsStructurallyEqual(expr.lhs, expr.rhs->arguments[0]))
-                            otherArg = expr.rhs->arguments[1];
-                        else if(ExprsStructurallyEqual(expr.lhs, expr.rhs->arguments[1]))
-                            otherArg = expr.rhs->arguments[0];
-                        if(otherArg && recordSimpleReduction(*expr.lhs, minMaxKind)){
-                            scanExpr(*otherArg, false);
-                            return;
-                        }
-                    }
                 }
             }
         }
+
+        if(!m_inCapturedMethod && !m_inConditionalOrLoopBranch && !m_sawEarlyExit){
+            if(expr.kind == ExprKind::Binary
+                && expr.op == TokenType::Equal
+                && expr.lhs
+                && expr.rhs
+                && expr.lhs->kind == ExprKind::Index
+                && expr.lhs->lhs
+                && expr.lhs->rhs
+                && isWholeCapturableTarget(*expr.lhs->lhs)
+                && m_axisNames.size() == 1u
+                && expr.lhs->rhs->kind == ExprKind::Identifier
+                && expr.lhs->rhs->text == m_axisNames[0])
+            {
+                scanExpr(*expr.rhs, false);
+                recordWholeTargetUnconditionalWrite(*expr.lhs->lhs);
+                return;
+            }
+            if(expr.kind == ExprKind::Call
+                && expr.lhs
+                && expr.lhs->kind == ExprKind::MemberAccess
+                && expr.lhs->text == "store"
+                && expr.lhs->lhs
+                && isWholeCapturableTarget(*expr.lhs->lhs)
+                && expr.arguments.size() == 2u
+                && expr.arguments[0]
+                && expr.arguments[1]
+                && isTopLevelAxisCoordExpr(*expr.arguments[0]))
+            {
+                scanExpr(*expr.arguments[1], false);
+                recordWholeTargetUnconditionalWrite(*expr.lhs->lhs);
+                return;
+            }
+        }
+
         scanExpr(expr, false);
     }
 
@@ -457,10 +732,22 @@ public:
             if(!expr.scopeChain.empty() && KeywordSemantics::IsThisKeyword(expr.scopeChain[0]))
                 return;
             return;
-        case ExprKind::MemberAccess:
+        case ExprKind::MemberAccess:{
+            if(const GpuForCaptureInfo* existingChain = findExistingMemberChainCapture(expr)){
+                if(!existingChain->memberChain.empty()){
+                    if(existingChain->outerVar){
+                        recordChainCapture(existingChain->outerVar, nullptr, existingChain->memberChain, existingChain->rewrittenName, isMutatedUse, false, GpuForReductionKind::None, false);
+                    }
+                    else if(existingChain->ownerField){
+                        recordChainCapture(nullptr, existingChain->ownerField, existingChain->memberChain, existingChain->rewrittenName, isMutatedUse, false, GpuForReductionKind::None, false);
+                    }
+                    return;
+                }
+            }
             if(expr.lhs)
                 scanExpr(*expr.lhs, isMutatedUse);
             return;
+        }
         case ExprKind::Index:
             if(expr.lhs)
                 scanExpr(*expr.lhs, isMutatedUse);
@@ -635,7 +922,10 @@ public:
                             }
                         }
                     }
-                    scanExpr(*expr.lhs, isMutMemberCall);
+                    if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs)
+                        scanExpr(*expr.lhs->lhs, isMutMemberCall);
+                    else
+                        scanExpr(*expr.lhs, isMutMemberCall);
                 }
             }
             const MethodDecl* paramCallee = freeCallee ? freeCallee : classCallee;
@@ -655,11 +945,14 @@ public:
         }
         case ExprKind::Lambda:{
             const usize savedLocals = m_localNames.size();
+            const b8 prevBranch = m_inConditionalOrLoopBranch;
+            m_inConditionalOrLoopBranch = true;
             for(const ParamDecl& p : expr.lambdaParams){
                 if(!p.name.empty() && !ContainsStringView(m_localNames, p.name))
                     m_localNames.push_back(p.name);
             }
             scanStmtList(expr.lambdaBody);
+            m_inConditionalOrLoopBranch = prevBranch;
             while(m_localNames.size() > savedLocals)
                 m_localNames.pop_back();
             return;
@@ -678,7 +971,7 @@ private:
         return nullptr;
     }
 
-    [[nodiscard]] b8 isSimpleCapturableTarget(const Expr& e)const noexcept{
+    [[nodiscard]] b8 isWholeCapturableTarget(const Expr& e)const noexcept{
         if(e.kind == ExprKind::Identifier)
             return !e.text.empty()
                 && !KeywordSemantics::IsThisKeyword(e.text)
@@ -691,13 +984,195 @@ private:
         return false;
     }
 
-    b8 recordSimpleReduction(const Expr& lhsExpr, const GpuForReductionKind redKind){
+    [[nodiscard]] b8 unwrapMemberRootIsThis(const Expr& e)const noexcept{
+        const Expr* cur = &e;
+        while(cur && cur->kind == ExprKind::MemberAccess)
+            cur = cur->lhs;
+        return cur && cur->kind == ExprKind::ThisMember && !cur->text.empty();
+    }
+
+    [[nodiscard]] b8 tryExtractMemberChainTarget(
+        const Expr& e,
+        const ScopedVarInfo*& outOuter,
+        const FieldDecl*& outOwnerField,
+        MVector<MStringView>& outChain
+    )const noexcept{
+        outOuter = nullptr;
+        outOwnerField = nullptr;
+        outChain.clear();
+        if(isWholeCapturableTarget(e)){
+            if(e.kind == ExprKind::Identifier)
+                outOuter = FindOuterVar(e.text);
+            else
+                outOwnerField = SymbolTable::FindClassField(*m_ownerClass, e.text);
+            return outOuter != nullptr || outOwnerField != nullptr;
+        }
+        if(e.kind != ExprKind::MemberAccess)
+            return false;
+        MVector<MStringView> revChain(m_arena);
+        const Expr* cur = &e;
+        while(cur && cur->kind == ExprKind::MemberAccess){
+            if(cur->text.empty())
+                return false;
+            revChain.push_back(cur->text);
+            cur = cur->lhs;
+        }
+        if(!cur || !isWholeCapturableTarget(*cur))
+            return false;
+        const TypeRef* rootType = nullptr;
+        if(cur->kind == ExprKind::Identifier){
+            outOuter = FindOuterVar(cur->text);
+            if(!outOuter)
+                return false;
+            rootType = outOuter->type;
+        }
+        else{
+            outOwnerField = m_ownerClass ? SymbolTable::FindClassField(*m_ownerClass, cur->text) : nullptr;
+            if(!outOwnerField || outOwnerField->isStatic)
+                return false;
+            rootType = outOwnerField->type;
+        }
+        outChain.reserve(revChain.size());
+        for(usize i = revChain.size(); i > 0u; --i)
+            outChain.push_back(revChain[i - 1u]);
+
+        const TypeRef* stepType = rootType;
+        for(const MStringView memName : outChain){
+            if(!stepType)
+                return false;
+            const TypeRef* unw = m_symbols.unwrapTypeAlias(stepType);
+            const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : stepType->name);
+            const ClassDecl* cls = m_symbols.findClass(baseName);
+            if(!cls || cls->isExtern || cls->isGpuPipeline)
+                return false;
+            const FieldDecl* f = SymbolTable::FindClassField(*cls, memName);
+            if(!f || f->isStatic || !f->type)
+                return false;
+            stepType = cls->templateParams.empty()
+                ? f->type
+                : m_symbols.substituteTypeParams(f->type, cls->templateParams, unw);
+        }
+        if(!stepType)
+            return false;
+        const TypeRef* leafUnw = m_symbols.unwrapTypeAlias(stepType);
+        const MStringView leafBase = m_symbols.resolveBaseTypeName(leafUnw ? leafUnw->name : stepType->name);
+        u8 unusedLanes = 0u;
+        MStringView unusedLaneBase;
+        return BuiltinTypeSemantics::IsScalarType(leafBase)
+            || TryResolveVectorReductionInfo(leafBase, unusedLanes, unusedLaneBase);
+    }
+
+    [[nodiscard]] const GpuForCaptureInfo* findExistingMemberChainCapture(const Expr& e)const noexcept{
+        if(e.kind != ExprKind::MemberAccess)
+            return nullptr;
+        MVector<MStringView> revChain(m_arena);
+        const Expr* cur = &e;
+        while(cur && cur->kind == ExprKind::MemberAccess){
+            if(cur->text.empty())
+                return nullptr;
+            revChain.push_back(cur->text);
+            cur = cur->lhs;
+        }
+        if(!cur)
+            return nullptr;
+        const ScopedVarInfo* ov = nullptr;
+        const FieldDecl* of = nullptr;
+        if(cur->kind == ExprKind::Identifier)
+            ov = !ContainsStringView(m_localNames, cur->text) ? FindOuterVar(cur->text) : nullptr;
+        else if(cur->kind == ExprKind::ThisMember && !cur->text.empty() && m_ownerClass)
+            of = SymbolTable::FindClassField(*m_ownerClass, cur->text);
+        if(!ov && !of)
+            return nullptr;
+        for(const GpuForCaptureInfo& cap : m_captures){
+            if(cap.memberChain.size() != revChain.size())
+                continue;
+            const b8 sameRoot = ov
+                ? (cap.outerVar && cap.outerVar->name == ov->name)
+                : (cap.ownerField == of);
+            if(!sameRoot)
+                continue;
+            b8 match = true;
+            for(usize i = 0u; i < cap.memberChain.size(); ++i){
+                if(cap.memberChain[i] != revChain[cap.memberChain.size() - 1u - i]){
+                    match = false;
+                    break;
+                }
+            }
+            if(match)
+                return &cap;
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] b8 isReductionCapturableTarget(const Expr& e)const noexcept{
+        if(isWholeCapturableTarget(e))
+            return true;
+        const ScopedVarInfo* ov = nullptr;
+        const FieldDecl* of = nullptr;
+        MVector<MStringView> chain(m_arena);
+        return tryExtractMemberChainTarget(e, ov, of, chain);
+    }
+
+    [[nodiscard]] b8 isTopLevelAxisCoordExpr(const Expr& e)const noexcept{
+        if(m_axisNames.size() == 1u)
+            return e.kind == ExprKind::Identifier && e.text == m_axisNames[0];
+        if(e.kind != ExprKind::Call
+            || !e.lhs
+            || e.lhs->kind != ExprKind::Identifier
+            || !BuiltinTypeSemantics::IsIntegerVectorConstructorForDims(e.lhs->text, m_axisNames.size())
+            || e.arguments.size() != m_axisNames.size())
+            return false;
+        for(usize i = 0u; i < m_axisNames.size(); ++i){
+            const Expr* arg = e.arguments[i];
+            if(!arg || arg->kind != ExprKind::Identifier || arg->text != m_axisNames[i])
+                return false;
+        }
+        return true;
+    }
+
+    void recordWholeTargetUnconditionalWrite(const Expr& lhsExpr){
+        if(lhsExpr.kind == ExprKind::Identifier){
+            if(const ScopedVarInfo* outer = FindOuterVar(lhsExpr.text)){
+                MVector<MStringView> emptyChain(m_arena);
+                upsertGpuForCapture(outer, nullptr, emptyChain, lhsExpr.text, true, false, GpuForReductionKind::None, true);
+            }
+        }
+        else if(lhsExpr.kind == ExprKind::ThisMember && m_ownerClass){
+            if(const FieldDecl* field = SymbolTable::FindClassField(*m_ownerClass, lhsExpr.text); field && !field->isStatic){
+                MString paramName("__adhd_this_", m_arena);
+                paramName.append(field->name.data(), field->name.size());
+                const MStringView interned = InternArenaString(m_arena, MStringView(paramName.data(), paramName.size()));
+                MVector<MStringView> emptyChain(m_arena);
+                recordFieldTraceRef(field);
+                upsertGpuForCapture(nullptr, field, emptyChain, interned, true, false, GpuForReductionKind::None, true);
+            }
+        }
+    }
+
+    b8 recordTargetReduction(const Expr& lhsExpr, const GpuForReductionKind redKind){
         if(lhsExpr.kind == ExprKind::Identifier)
             return recordCapture(lhsExpr.text, true, true, redKind);
         if(lhsExpr.kind == ExprKind::ThisMember && m_ownerClass){
             const FieldDecl* field = SymbolTable::FindClassField(*m_ownerClass, lhsExpr.text);
             if(field && !field->isStatic)
                 return recordFieldCapture(field, true, true, redKind);
+        }
+        const ScopedVarInfo* ov = nullptr;
+        const FieldDecl* of = nullptr;
+        MVector<MStringView> chain(m_arena);
+        if(tryExtractMemberChainTarget(lhsExpr, ov, of, chain) && !chain.empty()){
+            MString synthName(m_arena);
+            synthName.append(of ? "__adhd_m_this_" : "__adhd_m_");
+            const MStringView rootName = of ? of->name : ov->name;
+            synthName.append(rootName.data(), rootName.size());
+            for(const MStringView mem : chain){
+                synthName.push_back('_');
+                synthName.append(mem.data(), mem.size());
+            }
+            const MStringView interned = InternArenaString(m_arena, MStringView(synthName.data(), synthName.size()));
+            if(of)
+                recordFieldTraceRef(of);
+            return recordChainCapture(ov, of, chain, interned, true, true, redKind, false);
         }
         return false;
     }
@@ -723,7 +1198,8 @@ private:
         const ScopedVarInfo* outer = FindOuterVar(name);
         if(!outer)
             return false;
-        return upsertGpuForCapture(outer, nullptr, name, mutated, fromReduction, redKind);
+        MVector<MStringView> emptyChain(m_arena);
+        return upsertGpuForCapture(outer, nullptr, emptyChain, name, mutated, fromReduction, redKind, false);
     }
 
     void recordCapturedMethod(MethodDecl* const candidate){
@@ -763,6 +1239,17 @@ private:
         info.usesWholeThis = trace.usesWholeThis;
     }
 
+    void recordFieldTraceRef(const FieldDecl* const field){
+        if(!field || m_activeMethodTraces.empty())
+            return;
+        MVector<const FieldDecl*>& refs = m_activeMethodTraces.back().referencedFields;
+        for(const FieldDecl* existingRef : refs){
+            if(existingRef == field)
+                return;
+        }
+        refs.push_back(field);
+    }
+
     b8 recordFieldCapture(
         const FieldDecl* const field,
         const b8 mutated,
@@ -771,44 +1258,66 @@ private:
     ){
         if(!field)
             return false;
-        if(!m_activeMethodTraces.empty()){
-            MVector<const FieldDecl*>& refs = m_activeMethodTraces.back().referencedFields;
-            b8 alreadyRef = false;
-            for(const FieldDecl* existingRef : refs){
-                if(existingRef == field){
-                    alreadyRef = true;
-                    break;
-                }
-            }
-            if(!alreadyRef)
-                refs.push_back(field);
-        }
+        recordFieldTraceRef(field);
+        MVector<MStringView> emptyChain(m_arena);
         for(const GpuForCaptureInfo& existing : m_captures){
-            if(existing.ownerField == field)
-                return upsertGpuForCapture(nullptr, field, existing.rewrittenName, mutated, fromReduction, redKind);
+            if(existing.ownerField == field && existing.memberChain.empty())
+                return upsertGpuForCapture(nullptr, field, emptyChain, existing.rewrittenName, mutated, fromReduction, redKind, false);
         }
         MString paramName("__adhd_this_", m_arena);
         paramName.append(field->name.data(), field->name.size());
         const MStringView interned = InternArenaString(m_arena, MStringView(paramName.data(), paramName.size()));
-        return upsertGpuForCapture(nullptr, field, interned, mutated, fromReduction, redKind);
+        return upsertGpuForCapture(nullptr, field, emptyChain, interned, mutated, fromReduction, redKind, false);
+    }
+
+    b8 recordChainCapture(
+        const ScopedVarInfo* const outerVar,
+        const FieldDecl* const ownerField,
+        const Span<const MStringView> chain,
+        const MStringView rewrittenName,
+        const b8 mutated,
+        const b8 fromReduction,
+        const GpuForReductionKind redKind,
+        const b8 isUnconditionalWrite
+    ){
+        MVector<MStringView> chainCopy(m_arena);
+        chainCopy.reserve(chain.size());
+        for(const MStringView s : chain)
+            chainCopy.push_back(s);
+        return upsertGpuForCapture(outerVar, ownerField, chainCopy, rewrittenName, mutated, fromReduction, redKind, isUnconditionalWrite);
     }
 
 private:
     b8 upsertGpuForCapture(
         const ScopedVarInfo* const outerVar,
         const FieldDecl* const ownerField,
+        const Span<const MStringView> memberChain,
         const MStringView rewrittenName,
         const b8 mutated,
         const b8 fromReduction,
-        const GpuForReductionKind redKind
+        const GpuForReductionKind redKind,
+        const b8 isUnconditionalWrite
     ){
         for(GpuForCaptureInfo& existing : m_captures){
-            const b8 matched = outerVar
+            const b8 matchedRoot = outerVar
                 ? (existing.outerVar && existing.outerVar->name == outerVar->name)
                 : (existing.ownerField == ownerField);
-            if(!matched)
+            if(!matchedRoot || existing.memberChain.size() != memberChain.size())
+                continue;
+            b8 sameChain = true;
+            for(usize i = 0u; i < memberChain.size(); ++i){
+                if(existing.memberChain[i] != memberChain[i]){
+                    sameChain = false;
+                    break;
+                }
+            }
+            if(!sameChain)
                 continue;
             existing.mutated |= mutated;
+            if(m_inCapturedMethod && mutated)
+                existing.mutatedInHelper = true;
+            if(isUnconditionalWrite)
+                existing.unconditionalWholeWrite = true;
             if(fromReduction){
                 if(!existing.hasAnyReductionOp){
                     existing.hasAnyReductionOp = true;
@@ -822,15 +1331,22 @@ private:
                 existing.hasNonReductionMutation = true;
             }
             else{
+                existing.hasRead = true;
                 existing.readOutsideReduction = true;
             }
             return true;
         }
-        GpuForCaptureInfo info;
+        m_captures.emplace_back(m_arena);
+        GpuForCaptureInfo& info = m_captures.back();
         info.outerVar = outerVar;
         info.ownerField = ownerField;
+        info.memberChain.reserve(memberChain.size());
+        for(const MStringView s : memberChain)
+            info.memberChain.push_back(s);
         info.rewrittenName = rewrittenName;
         info.mutated = mutated;
+        info.mutatedInHelper = (m_inCapturedMethod && mutated);
+        info.unconditionalWholeWrite = isUnconditionalWrite;
         if(fromReduction){
             info.hasAnyReductionOp = true;
             info.reductionKind = redKind;
@@ -839,9 +1355,9 @@ private:
             info.hasNonReductionMutation = true;
         }
         else{
+            info.hasRead = true;
             info.readOutsideReduction = true;
         }
-        m_captures.push_back(info);
         return true;
     }
 
@@ -852,7 +1368,11 @@ private:
     const MethodDecl& m_outerMethod;
     b8 m_isConstThis = false;
     b8 m_inCapturedMethod = false;
+    b8 m_inConditionalOrLoopBranch = false;
+    u32 m_innerLoopDepth = 0u;
+    b8 m_sawEarlyExit = false;
     Span<const ScopedVarInfo> m_outerScope;
+    Span<const MStringView> m_axisNames;
     MVector<GpuForCaptureInfo>& m_captures;
     MVector<GpuForCapturedMethodInfo>& m_capturedMethods;
     MVector<MethodDecl*> m_visitingMethods;
@@ -888,6 +1408,7 @@ b8 TypeChecker::checkMethodBody(ClassDecl* ownerClass, MethodDecl& method, MVect
         return true;
 
     b8 ok = true;
+    m_gpuForCounter = 0u;
     MVector<ScopedVarInfo> scope(m_arena);
     for(const ParamDecl& param : method.params){
         if(!param.name.empty() && FindScopedVar(scope, param.name)){
@@ -922,6 +1443,7 @@ b8 TypeChecker::checkMethodBody(ClassDecl* ownerClass, MethodDecl& method, MVect
 
 b8 TypeChecker::checkStatementList(ClassDecl* ownerClass, MethodDecl& method, MVector<Stmt*>& statements, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors){
     const usize savedScopeSize = scope.size();
+    const usize savedGpuTaskCount = m_visibleGpuTasks.size();
     b8 ok = true;
 
     for(Stmt* stmt : statements){
@@ -954,6 +1476,7 @@ b8 TypeChecker::checkStatementList(ClassDecl* ownerClass, MethodDecl& method, MV
             ok = false;
         }
     }
+    m_visibleGpuTasks.resize(savedGpuTaskCount);
     while(scope.size() > savedScopeSize)
         scope.pop_back();
 
@@ -1288,6 +1811,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         const usize saved = scope.size();
         ScopedVarInfo loopVar;
         loopVar.name = stmt.name;
+        loopVar.declStmt = &stmt;
         loopVar.type = elemTypeRef ? elemTypeRef : stmt.varType;
         loopVar.inferredTypeName = resolvedElemName;
         loopVar.mode = stmt.rangeMode;
@@ -1391,6 +1915,16 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             ok = false;
             break;
         }
+        if(!method.templateParams.empty() || !method.ownerTemplateParams.empty() || (ownerClass && !ownerClass->templateParams.empty())){
+            reportError(errors, stmt.span, "'gpu_for' is not supported inside templated classes or templated functions; move the GPU kernel to a '[gpu_kernel]' with 'gpu_instantiate'");
+            ok = false;
+            break;
+        }
+        if(m_inClassArenaContext || (!method.hasBody && !method.isConstructor && !method.isDestructor && !method.isOperator)){
+            reportError(errors, stmt.span, "'gpu_for' is not supported inside field or global variable initializers");
+            ok = false;
+            break;
+        }
         if(!m_activeUnit || !stmt.gpuCommandExpr){
             ok = false;
             break;
@@ -1398,30 +1932,77 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         if(!checkExpr(ownerClass, scope, true, method, *stmt.gpuCommandExpr, errors))
             ok = false;
 
-        if(const TypeRef* cmdType = inferExprTypeRef(ownerClass, &method, *stmt.gpuCommandExpr, scope)){
-            const TypeRef* cmdUnw = m_symbols.unwrapTypeAlias(cmdType);
-            const MStringView cmdBase = m_symbols.resolveBaseTypeName(cmdUnw ? cmdUnw->name : cmdType->name);
-            if(cmdBase == "GpuGraphComputePass" || cmdBase == "GpuGraphDirectPass"){
-                stmt.gpuForUsesGraphPass = true;
+        MStringView cmdBase;
+        if(isGpuGraphPassExpr(ownerClass, &method, *stmt.gpuCommandExpr, scope, &cmdBase)){
+            stmt.gpuForUsesGraphPass = true;
+            if(cmdBase == "GpuGraphComputeScope")
+                stmt.gpuForUsesGraphScope = true;
+        }
+        else if(cmdBase == "GpuTaskGraph"){
+            reportError(errors, stmt.span, "raw 'GpuTaskGraph' cannot be passed directly to 'gpu_for'; use 'GpuGraphComputeScope' or 'GpuGraphComputePass'");
+            ok = false;
+        }
+
+        stmt.gpuForUsesCpuTaskScope = stmt.gpuForHasCpuConsumer;
+        if(!stmt.name.empty() || stmt.gpuForHasCpuConsumer || !stmt.parallelDependencies.empty()){
+            recordRequiredHeader("<global/gpu_span.h>");
+            recordBuiltinTypeHeader("Expected");
+            if(stmt.gpuForUsesGraphPass)
+                recordRequiredHeader("<core/task/gpu/types.h>");
+        }
+        if(stmt.gpuForHasCpuConsumer && !stmt.gpuForUsesGraphPass){
+            reportError(errors, stmt.span, "CPU 'parallel' or 'wait' consumers of a named 'gpu_for' require 'GpuGraphComputeScope' or 'GpuGraphComputePass'");
+            ok = false;
+        }
+        for(const MStringView dep : stmt.parallelDependencies){
+            Stmt* prodGpu = nullptr;
+            for(Stmt* visibleGpu : m_visibleGpuTasks){
+                if(visibleGpu && visibleGpu->name == dep){
+                    prodGpu = visibleGpu;
+                    break;
+                }
             }
-            else if(const ClassDecl* cmdCls = m_symbols.findClass(cmdBase)){
-                const usize submitArity = 3u;
-                const MethodDecl* submitMethod = m_symbols.findClassMethod(*cmdCls, "submit", &submitArity, false, true);
-                if(submitMethod && !submitMethod->isStatic)
-                    stmt.gpuForUsesGraphPass = true;
+            if(!prodGpu){
+                stmt.gpuForUsesCpuTaskScope = true;
+            }
+            else if(!prodGpu->gpuForUsesGraphPass){
+                reportError(errors, stmt.span, "named 'gpu_for' task dependency requires 'GpuGraphComputeScope' or 'GpuGraphComputePass' on the producer task");
+                ok = false;
+            }
+            else if(!stmt.gpuForUsesGraphPass || stmt.hasGpuCpuThreshold){
+                prodGpu->gpuForHasCpuConsumer = true;
+                prodGpu->gpuForUsesCpuTaskScope = true;
+                stmt.gpuForUsesCpuTaskScope = true;
             }
         }
+        if(stmt.gpuForUsesCpuTaskScope)
+            method.usesTaskScope = true;
+        if(!stmt.name.empty())
+            m_visibleGpuTasks.push_back(&stmt);
 
         const auto canCollapseInnerGpuFor = [&](const Stmt& inner) -> b8{
             if(inner.kind != StmtKind::GpuFor)
+                return false;
+            if(!stmt.name.empty()
+                || !stmt.parallelDependencies.empty()
+                || stmt.gpuForIsRange
+                || stmt.gpuForIsIndirect
+                || stmt.gpuForHasCpuConsumer
+                || !inner.name.empty()
+                || !inner.parallelDependencies.empty()
+                || inner.gpuForIsRange
+                || inner.gpuForIsIndirect
+                || inner.gpuForHasCpuConsumer)
                 return false;
             const u8 outerDim = stmt.effectiveGpuForDim();
             const u8 innerDim = inner.effectiveGpuForDim();
             if(static_cast<u32>(outerDim) + static_cast<u32>(innerDim) > 3u)
                 return false;
             if(inner.hasGpuNumThreads
+                || inner.gpuHasWaveSize
                 || inner.hasGpuCpuThreshold
                 || inner.hasShaderOpt
+                || inner.noParamSpill
                 || !inner.shaderDefines.empty()
                 || inner.gpuShaderVariantExpr != nullptr)
                 return false;
@@ -1479,12 +2060,18 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     self(self, sc.statements);
                 if(s->kind == StmtKind::GpuFor){
                     if(s->hasGpuNumThreads
+                        || s->gpuHasWaveSize
                         || s->hasGpuCpuThreshold
                         || s->hasShaderOpt
+                        || s->noParamSpill
                         || !s->shaderDefines.empty()
-                        || s->gpuShaderVariantExpr != nullptr)
+                        || s->gpuShaderVariantExpr != nullptr
+                        || !s->name.empty()
+                        || !s->parallelDependencies.empty()
+                        || s->gpuForIsIndirect
+                        || s->gpuForIsRange)
                     {
-                        reportError(errors, s->span, "nested 'gpu_for' lowered inside an outer 'gpu_for' cannot specify separate dispatch or shader cook attributes");
+                        reportError(errors, s->span, "nested 'gpu_for' lowered inside an outer 'gpu_for' cannot use separate task, indirect, range, or dispatch/cook attributes");
                         ok = false;
                     }
                     if(s->gpuCommandExpr && !ExprsStructurallyEqual(stmt.gpuCommandExpr, s->gpuCommandExpr)){
@@ -1512,6 +2099,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     s->gpuShaderVariantExpr = nullptr;
                     s->gpuCpuThresholdExpr = nullptr;
                     s->hasGpuNumThreads = false;
+                    s->gpuHasWaveSize = false;
                     s->hasGpuCpuThreshold = false;
                     s->hasShaderOpt = false;
                     s->shaderDefines.clear();
@@ -1525,139 +2113,456 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         Array<TypeRef*, 3u> axisIdxTypeRefs{};
         Array<MStringView, 3u> axisIdxBases{};
         MVector<ScopedVarInfo> gpuScope(m_arena);
+        TypeRef* rangeContainerElemType = nullptr;
+        MStringView rangeBufBaseName;
+        MVector<MStringView> rangeIdxIgnoredNames(m_arena);
+        const MStringView rangeBufPlaceholderName = "__adhd_gf_range_buf";
 
-        for(u8 axis = 0u; axis < dim; ++axis){
-            Stmt* initStmt = stmt.gpuForInitStmts[axis];
-            Expr* condExpr = stmt.gpuForConditions[axis];
-            Expr* stepExpr = stmt.gpuForStepExprs[axis];
-            const MStringView idxName = initStmt ? initStmt->name : MStringView{};
-            if(!initStmt || initStmt->kind != StmtKind::VarDecl || idxName.empty() || !initStmt->varType || !initStmt->expr){
-                reportError(errors, stmt.span, "'gpu_for' requires a loop initializer ('u32 i = start; i < count; ++i' or 'i += stride')");
-                ok = false;
-                continue;
-            }
-            if(FindScopedVar(scope, idxName) || ContainsStringView(axisNames, idxName)){
-                reportError(errors, initStmt->span, "duplicate variable or parameter name in scope");
+        if(stmt.gpuForIsIndirect){
+            if(stmt.hasGpuCpuThreshold){
+                reportError(errors, stmt.span, "'[cpu_threshold(...)]' cannot be used on indirect 'gpu_for'");
                 ok = false;
             }
-            axisNames.push_back(idxName);
-
-            if(initStmt->expr && !checkExpr(ownerClass, scope, false, method, *initStmt->expr, errors))
+            if(!stmt.gpuForIndirectBuf || !checkExpr(ownerClass, scope, false, method, *stmt.gpuForIndirectBuf, errors))
                 ok = false;
-            const MStringView startBase = initStmt->expr ? inferExprBaseType(ownerClass, &method, *initStmt->expr, scope) : MStringView{};
-            if(!startBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(startBase)){
-                reportError(errors, initStmt->expr->span, "'gpu_for' start expression must have an integer scalar type");
-                ok = false;
-            }
-            i64 initConstVal = -1;
-            const b8 initIsZero = TryEvaluateExprConstant(initStmt->expr, m_symbols, 0u, nullptr, initConstVal) && initConstVal == 0;
-            stmt.gpuForStarts[axis] = initStmt->expr;
-            stmt.gpuForNeedsStartParam[axis] = !initIsZero;
-
-            TypeRef* idxTypeRef = initStmt->varType;
-            if(idxTypeRef->isAuto){
-                const TypeRef* deduced = inferExprTypeRef(ownerClass, &method, *initStmt->expr, scope);
-                if(deduced){
-                    idxTypeRef = CloneTypeRef(m_arena, deduced);
+            if(stmt.gpuForIndirectBuf){
+                const TypeRef* ibType = inferExprTypeRef(ownerClass, &method, *stmt.gpuForIndirectBuf, scope);
+                const TypeRef* ibUnw = ibType ? m_symbols.unwrapTypeAlias(ibType) : nullptr;
+                const MStringView ibBase = ibUnw ? m_symbols.resolveBaseTypeName(ibUnw->name) : inferExprBaseType(ownerClass, &method, *stmt.gpuForIndirectBuf, scope);
+                if(!ibBase.empty() && !BuiltinTypeSemantics::IsValidGpuIndirectBufferTypeName(ibBase)){
+                    reportError(errors, stmt.gpuForIndirectBuf->span, "indirect 'gpu_for' buffer must be a 'BufferHandle', 'GpuBuffer', 'GpuSpan', 'GpuRawBuffer', 'GpuRWRawBuffer', 'Ptr', or a dual/owned-dual buffer");
+                    ok = false;
                 }
-                else{
+            }
+            if(stmt.gpuForIndirectOffset){
+                if(!checkExpr(ownerClass, scope, false, method, *stmt.gpuForIndirectOffset, errors))
+                    ok = false;
+                const MStringView offBase = inferExprBaseType(ownerClass, &method, *stmt.gpuForIndirectOffset, scope);
+                if(!offBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(offBase)){
+                    reportError(errors, stmt.gpuForIndirectOffset->span, "indirect 'gpu_for' byte offset must be an integer scalar");
+                    ok = false;
+                }
+            }
+            for(u8 axis = 0u; axis < dim; ++axis){
+                Stmt* initStmt = stmt.gpuForInitStmts[axis];
+                if(!initStmt){
+                    if(axis == 0u){
+                        TypeRef* u32Ref = AllocateAstNode<TypeRef>(m_arena);
+                        u32Ref->name = BuiltinTypeSemantics::UInt32ScalarTypeName();
+                        u32Ref->span = stmt.span;
+                        axisNames.push_back("__adhd_gf_idx_0");
+                        axisIdxTypeRefs[0] = u32Ref;
+                        axisIdxBases[0] = BuiltinTypeSemantics::UInt32ScalarTypeName();
+                        ScopedVarInfo idxVar;
+                        idxVar.name = "__adhd_gf_idx_0";
+                        idxVar.type = u32Ref;
+                        idxVar.inferredTypeName = BuiltinTypeSemantics::UInt32ScalarTypeName();
+                        idxVar.isConst = true;
+                        gpuScope.push_back(idxVar);
+                        continue;
+                    }
+                    break;
+                }
+                const MStringView idxName = initStmt->name;
+                if(idxName.empty() || !initStmt->varType){
+                    reportError(errors, initStmt->span, "indirect 'gpu_for' axis requires type and variable name");
+                    ok = false;
+                    continue;
+                }
+                if(FindScopedVar(scope, idxName) || ContainsStringView(axisNames, idxName)){
+                    reportError(errors, initStmt->span, "duplicate variable or parameter name in scope");
+                    ok = false;
+                }
+                axisNames.push_back(idxName);
+                TypeRef* idxTypeRef = initStmt->varType;
+                if(idxTypeRef->isAuto){
                     idxTypeRef = AllocateAstNode<TypeRef>(m_arena);
                     idxTypeRef->name = BuiltinTypeSemantics::UInt32ScalarTypeName();
                     idxTypeRef->span = initStmt->span;
+                    initStmt->inferredAutoType = idxTypeRef;
                 }
-                initStmt->inferredAutoType = idxTypeRef;
+                else if(!checkTypeRef(*idxTypeRef, ownerClass, &method, errors)){
+                    ok = false;
+                }
+                const TypeRef* idxUnw = m_symbols.unwrapTypeAlias(idxTypeRef);
+                const MStringView idxBase = m_symbols.resolveBaseTypeName(idxUnw ? idxUnw->name : idxTypeRef->name);
+                if(!idxBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idxBase)){
+                    reportError(errors, initStmt->span, "'gpu_for' loop variable must have an integer scalar type");
+                    ok = false;
+                }
+                axisIdxTypeRefs[axis] = idxTypeRef;
+                axisIdxBases[axis] = idxBase;
+                ScopedVarInfo idxVar;
+                idxVar.name = idxName;
+                idxVar.type = idxTypeRef;
+                idxVar.inferredTypeName = idxBase;
+                idxVar.isConst = true;
+                gpuScope.push_back(idxVar);
             }
-            else if(!checkTypeRef(*idxTypeRef, ownerClass, &method, errors)){
+        }
+        else if(stmt.gpuForIsRange){
+            const b8 elemMut = (stmt.gpuForRangeElemMode != ParamPassingMode::In);
+            if(!stmt.gpuForRangeExpr || !checkExpr(ownerClass, scope, elemMut, method, *stmt.gpuForRangeExpr, errors))
+                ok = false;
+            if(!stmt.gpuForRangeElemName.empty() && FindScopedVar(scope, stmt.gpuForRangeElemName)){
+                reportError(errors, stmt.span, "duplicate variable or parameter name in scope");
                 ok = false;
             }
-            const TypeRef* idxUnwrapped = m_symbols.unwrapTypeAlias(idxTypeRef);
-            const MStringView idxBase = m_symbols.resolveBaseTypeName(idxUnwrapped ? idxUnwrapped->name : idxTypeRef->name);
-            if(!idxBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idxBase)){
-                reportError(errors, initStmt->span, "'gpu_for' loop variable must have an integer scalar type");
-                ok = false;
-            }
-            axisIdxTypeRefs[axis] = idxTypeRef;
-            axisIdxBases[axis] = idxBase;
-
-            const b8 validCond = condExpr
-                && condExpr->kind == ExprKind::Binary
-                && (condExpr->op == TokenType::Less || condExpr->op == TokenType::LessEqual)
-                && condExpr->lhs != nullptr
-                && condExpr->lhs->kind == ExprKind::Identifier
-                && condExpr->lhs->text == idxName
-                && condExpr->rhs != nullptr;
-            if(!validCond){
-                reportError(errors, condExpr ? condExpr->span : stmt.span, "'gpu_for' condition must be '<index> < <count>' or '<index> <= <last>'");
+            const TypeRef* rangeType = stmt.gpuForRangeExpr
+                ? inferExprTypeRef(ownerClass, &method, *stmt.gpuForRangeExpr, scope)
+                : nullptr;
+            const TypeRef* rangeUnw = rangeType ? m_symbols.unwrapTypeAlias(rangeType) : nullptr;
+            rangeBufBaseName = rangeUnw
+                ? m_symbols.resolveBaseTypeName(rangeUnw->name)
+                : (stmt.gpuForRangeExpr ? inferExprBaseType(ownerClass, &method, *stmt.gpuForRangeExpr, scope) : MStringView{});
+            const b8 isValidRangeContainer =
+                rangeBufBaseName == "GpuSpan"
+                || BuiltinTypeSemantics::IsGpuDualSpanTypeName(rangeBufBaseName)
+                || BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(rangeBufBaseName)
+                || rangeBufBaseName == "Span"
+                || rangeBufBaseName == "Vector"
+                || rangeBufBaseName == "Array"
+                || rangeBufBaseName == "FixedVector";
+            if(!isValidRangeContainer || !rangeUnw || rangeUnw->templateArgs.empty() || !rangeUnw->templateArgs[0].type){
+                reportError(errors, stmt.gpuForRangeExpr ? stmt.gpuForRangeExpr->span : stmt.span, "range-based 'gpu_for' requires a sized container ('GpuSpan', 'GpuDualSpan', 'GpuOwnedDualBuffer', 'Span', 'Vector', 'Array', or 'FixedVector')");
                 ok = false;
             }
             else{
-                stmt.gpuForInclusiveBound[axis] = (condExpr->op == TokenType::LessEqual);
-                stmt.gpuForCounts[axis] = condExpr->rhs;
-                if(!checkExpr(ownerClass, scope, false, method, *condExpr->rhs, errors))
-                    ok = false;
-                const MStringView cntBase = inferExprBaseType(ownerClass, &method, *condExpr->rhs, scope);
-                if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
-                    reportError(errors, condExpr->rhs->span, "'gpu_for' bound must be an integer scalar");
+                const TypeRef* elemUnw = m_symbols.unwrapTypeAlias(rangeUnw->templateArgs[0].type);
+                rangeContainerElemType = CloneTypeRef(m_arena, elemUnw ? elemUnw : rangeUnw->templateArgs[0].type);
+                if(rangeContainerElemType)
+                    rangeContainerElemType->refMode = ParamPassingMode::None;
+                if(stmt.gpuForRangeElemType){
+                    if(stmt.gpuForRangeElemType->isAuto){
+                        stmt.gpuForRangeElemType = CloneTypeRef(m_arena, rangeContainerElemType);
+                    }
+                    else{
+                        if(!checkTypeRef(*stmt.gpuForRangeElemType, ownerClass, &method, errors))
+                            ok = false;
+                        if(rangeContainerElemType && !TypeComparator(m_symbols).areEquivalentIgnoringRefMode(stmt.gpuForRangeElemType, rangeContainerElemType)){
+                            reportError(errors, stmt.span, "range element type in 'gpu_for' does not match container element type");
+                            ok = false;
+                        }
+                    }
+                }
+            }
+            if(elemMut && stmt.gpuForRangeExpr){
+                if((BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(rangeBufBaseName)
+                    || rangeBufBaseName == "Vector"
+                    || rangeBufBaseName == "Array"
+                    || rangeBufBaseName == "FixedVector"
+                    || rangeBufBaseName == "Span")
+                    && !isPotentiallyMutableLvalueExpr(ownerClass, method, *stmt.gpuForRangeExpr, scope))
+                {
+                    reportError(errors, stmt.gpuForRangeExpr->span, "cannot iterate with 'mut' or 'out' over a read-only container in 'gpu_for'");
                     ok = false;
                 }
             }
 
-            const b8 isIncStep = stepExpr
-                && stepExpr->kind == ExprKind::Unary
-                && stepExpr->op == TokenType::PlusPlus
-                && stepExpr->lhs != nullptr
-                && stepExpr->lhs->kind == ExprKind::Identifier
-                && stepExpr->lhs->text == idxName;
-            const b8 isPlusEqStep = stepExpr
-                && stepExpr->kind == ExprKind::Binary
-                && stepExpr->op == TokenType::PlusEqual
-                && stepExpr->lhs != nullptr
-                && stepExpr->lhs->kind == ExprKind::Identifier
-                && stepExpr->lhs->text == idxName
-                && stepExpr->rhs != nullptr;
-            if(!isIncStep && !isPlusEqStep){
-                reportError(errors, stepExpr ? stepExpr->span : stmt.span, "'gpu_for' step must be '++<index>', '<index>++', or '<index> += <stride>'");
-                ok = false;
+            const MStringView ridxName = "__adhd_gf_ridx";
+            TypeRef* u32Ref = AllocateAstNode<TypeRef>(m_arena);
+            u32Ref->name = BuiltinTypeSemantics::UInt32ScalarTypeName();
+            u32Ref->span = stmt.span;
+            axisNames.push_back(ridxName);
+            axisIdxTypeRefs[0] = u32Ref;
+            axisIdxBases[0] = BuiltinTypeSemantics::UInt32ScalarTypeName();
+            ScopedVarInfo idxVar;
+            idxVar.name = ridxName;
+            idxVar.type = u32Ref;
+            idxVar.inferredTypeName = BuiltinTypeSemantics::UInt32ScalarTypeName();
+            idxVar.isConst = true;
+            gpuScope.push_back(idxVar);
+
+            if(stmt.gpuForRangeElemType && !stmt.gpuForRangeElemName.empty()){
+                rangeIdxIgnoredNames.push_back(rangeBufPlaceholderName);
+                if(stmt.gpuForRangeElemMode == ParamPassingMode::In){
+                    Expr* bufId = AllocateAstNode<Expr>(m_arena);
+                    bufId->kind = ExprKind::Identifier;
+                    bufId->text = rangeBufPlaceholderName;
+                    bufId->span = stmt.span;
+
+                    Expr* idxId = AllocateAstNode<Expr>(m_arena);
+                    idxId->kind = ExprKind::Identifier;
+                    idxId->text = ridxName;
+                    idxId->span = stmt.span;
+
+                    Expr* elemLoad = AllocateAstNode<Expr>(m_arena);
+                    elemLoad->kind = ExprKind::Index;
+                    elemLoad->lhs = bufId;
+                    elemLoad->rhs = idxId;
+                    elemLoad->span = stmt.span;
+
+                    Stmt* elemDecl = AllocateAstNode<Stmt>(m_arena);
+                    elemDecl->kind = StmtKind::VarDecl;
+                    elemDecl->isConst = true;
+                    elemDecl->varType = stmt.gpuForRangeElemType;
+                    elemDecl->name = stmt.gpuForRangeElemName;
+                    elemDecl->expr = elemLoad;
+                    elemDecl->span = stmt.span;
+
+                    MVector<Stmt*> rewrittenStmts(m_arena);
+                    rewrittenStmts.reserve(stmt.statements.size() + 1u);
+                    rewrittenStmts.push_back(elemDecl);
+                    for(Stmt* bs : stmt.statements)
+                        rewrittenStmts.push_back(bs);
+                    stmt.statements = Move(rewrittenStmts);
+                }
+                else{
+                    auto makeRangeElemIndexExpr = [&](const SourceSpan useSpan) -> Expr*{
+                        Expr* bufId = AllocateAstNode<Expr>(m_arena);
+                        bufId->kind = ExprKind::Identifier;
+                        bufId->text = rangeBufPlaceholderName;
+                        bufId->span = useSpan;
+
+                        Expr* idxId = AllocateAstNode<Expr>(m_arena);
+                        idxId->kind = ExprKind::Identifier;
+                        idxId->text = ridxName;
+                        idxId->span = useSpan;
+
+                        Expr* elemIdx = AllocateAstNode<Expr>(m_arena);
+                        elemIdx->kind = ExprKind::Index;
+                        elemIdx->lhs = bufId;
+                        elemIdx->rhs = idxId;
+                        elemIdx->span = useSpan;
+                        return elemIdx;
+                    };
+                    auto rewriteRangeElemExpr = [&](const auto& selfExpr, const auto& selfStmt, Expr*& ePtr, MVector<MStringView>& shadowed) -> void{
+                        if(!ePtr)
+                            return;
+                        Expr& e = *ePtr;
+                        if(e.kind == ExprKind::Identifier && e.text == stmt.gpuForRangeElemName && !ContainsStringView(shadowed, e.text)){
+                            ePtr = makeRangeElemIndexExpr(e.span);
+                            return;
+                        }
+                        if(e.lhs) selfExpr(selfExpr, selfStmt, e.lhs, shadowed);
+                        if(e.rhs) selfExpr(selfExpr, selfStmt, e.rhs, shadowed);
+                        for(Expr*& a : e.arguments){
+                            if(a) selfExpr(selfExpr, selfStmt, a, shadowed);
+                        }
+                        if(e.kind == ExprKind::Lambda){
+                            const usize saved = shadowed.size();
+                            b8 capturedRangeElem = false;
+                            for(usize ci = e.lambdaCaptures.size(); ci > 0u; --ci){
+                                if(e.lambdaCaptures[ci - 1u].name == stmt.gpuForRangeElemName){
+                                    e.lambdaCaptures.erase(e.lambdaCaptures.begin() + static_cast<isize>(ci - 1u));
+                                    capturedRangeElem = true;
+                                }
+                            }
+                            if(capturedRangeElem){
+                                const auto ensureLambdaCapture = [&](const MStringView capName, const ParamPassingMode::Enum capMode){
+                                    for(LambdaCapture& lc : e.lambdaCaptures){
+                                        if(lc.name == capName){
+                                            if(capMode == ParamPassingMode::Mut)
+                                                lc.mode = ParamPassingMode::Mut;
+                                            return;
+                                        }
+                                    }
+                                    LambdaCapture lc{};
+                                    lc.name = capName;
+                                    lc.mode = capMode;
+                                    lc.span = e.span;
+                                    e.lambdaCaptures.push_back(lc);
+                                };
+                                ensureLambdaCapture(
+                                    rangeBufPlaceholderName,
+                                    (stmt.gpuForRangeElemMode == ParamPassingMode::In) ? ParamPassingMode::In : ParamPassingMode::Mut
+                                );
+                                if(!ridxName.empty())
+                                    ensureLambdaCapture(ridxName, ParamPassingMode::In);
+                            }
+                            for(const ParamDecl& p : e.lambdaParams){
+                                if(!p.name.empty()) shadowed.push_back(p.name);
+                            }
+                            selfStmt(selfStmt, e.lambdaBody, shadowed);
+                            shadowed.resize(saved);
+                        }
+                    };
+                    auto rewriteRangeElemStmtList = [&](const auto& selfStmt, const Span<Stmt* const> stmts, MVector<MStringView>& shadowed) -> void{
+                        const usize saved = shadowed.size();
+                        for(Stmt* s : stmts){
+                            if(!s) continue;
+                            if(s->kind == StmtKind::VarDecl){
+                                if(s->expr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->expr, shadowed);
+                                for(Expr*& a : s->arguments){ if(a) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, a, shadowed); }
+                                if(!s->name.empty()) shadowed.push_back(s->name);
+                                continue;
+                            }
+                            if(s->kind == StmtKind::ForRange || s->kind == StmtKind::ParallelForRange){
+                                if(s->expr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->expr, shadowed);
+                                const usize innerSaved = shadowed.size();
+                                if(!s->name.empty()) shadowed.push_back(s->name);
+                                selfStmt(selfStmt, s->statements, shadowed);
+                                shadowed.resize(innerSaved);
+                                continue;
+                            }
+                            if(s->kind == StmtKind::ForIndex || s->kind == StmtKind::ParallelForIndex){
+                                const usize innerSaved = shadowed.size();
+                                if(s->initStmt) selfStmt(selfStmt, Span<Stmt* const>(&s->initStmt, 1u), shadowed);
+                                if(s->condition) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->condition, shadowed);
+                                if(s->stepExpr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->stepExpr, shadowed);
+                                selfStmt(selfStmt, s->statements, shadowed);
+                                shadowed.resize(innerSaved);
+                                continue;
+                            }
+                            if(s->expr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->expr, shadowed);
+                            if(s->condition) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->condition, shadowed);
+                            if(s->stepExpr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->stepExpr, shadowed);
+                            for(Expr*& a : s->arguments){ if(a) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, a, shadowed); }
+                            selfStmt(selfStmt, s->statements, shadowed);
+                            selfStmt(selfStmt, s->elseStatements, shadowed);
+                            for(SwitchCase& sc : s->switchCases){
+                                if(sc.matchExpr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, sc.matchExpr, shadowed);
+                                selfStmt(selfStmt, sc.statements, shadowed);
+                            }
+                        }
+                        shadowed.resize(saved);
+                    };
+                    MVector<MStringView> elemShadow(m_arena);
+                    rewriteRangeElemStmtList(rewriteRangeElemStmtList, Span<Stmt* const>(stmt.statements.data(), stmt.statements.size()), elemShadow);
+                }
             }
-            else if(isPlusEqStep){
-                if(!checkExpr(ownerClass, scope, false, method, *stepExpr->rhs, errors))
+        }
+        else{
+            for(u8 axis = 0u; axis < dim; ++axis){
+                Stmt* initStmt = stmt.gpuForInitStmts[axis];
+                Expr* condExpr = stmt.gpuForConditions[axis];
+                Expr* stepExpr = stmt.gpuForStepExprs[axis];
+                const MStringView idxName = initStmt ? initStmt->name : MStringView{};
+                if(!initStmt || initStmt->kind != StmtKind::VarDecl || idxName.empty() || !initStmt->varType || !initStmt->expr){
+                    reportError(errors, stmt.span, "'gpu_for' requires a loop initializer ('u32 i = start; i < count; ++i' or 'i += stride')");
                     ok = false;
-                const MStringView stepBase = inferExprBaseType(ownerClass, &method, *stepExpr->rhs, scope);
-                if(!stepBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(stepBase)){
-                    reportError(errors, stepExpr->rhs->span, "'gpu_for' stride must have an integer scalar type");
+                    continue;
+                }
+                if(FindScopedVar(scope, idxName) || ContainsStringView(axisNames, idxName)){
+                    reportError(errors, initStmt->span, "duplicate variable or parameter name in scope");
                     ok = false;
                 }
-                i64 stepConstVal = -1;
-                if(TryEvaluateExprConstant(stepExpr->rhs, m_symbols, 0u, nullptr, stepConstVal)){
-                    if(stepConstVal <= 0){
-                        reportError(errors, stepExpr->rhs->span, "'gpu_for' stride must be a positive integer");
+                axisNames.push_back(idxName);
+
+                if(initStmt->expr && !checkExpr(ownerClass, scope, false, method, *initStmt->expr, errors))
+                    ok = false;
+                const MStringView startBase = initStmt->expr ? inferExprBaseType(ownerClass, &method, *initStmt->expr, scope) : MStringView{};
+                if(!startBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(startBase)){
+                    reportError(errors, initStmt->expr->span, "'gpu_for' start expression must have an integer scalar type");
+                    ok = false;
+                }
+                i64 initConstVal = -1;
+                const b8 initIsZero = TryEvaluateExprConstant(initStmt->expr, m_symbols, 0u, nullptr, initConstVal) && initConstVal == 0;
+                stmt.gpuForStarts[axis] = initStmt->expr;
+                stmt.gpuForNeedsStartParam[axis] = !initIsZero;
+
+                TypeRef* idxTypeRef = initStmt->varType;
+                if(idxTypeRef->isAuto){
+                    const TypeRef* deduced = inferExprTypeRef(ownerClass, &method, *initStmt->expr, scope);
+                    if(deduced){
+                        idxTypeRef = CloneTypeRef(m_arena, deduced);
+                    }
+                    else{
+                        idxTypeRef = AllocateAstNode<TypeRef>(m_arena);
+                        idxTypeRef->name = BuiltinTypeSemantics::UInt32ScalarTypeName();
+                        idxTypeRef->span = initStmt->span;
+                    }
+                    initStmt->inferredAutoType = idxTypeRef;
+                }
+                else if(!checkTypeRef(*idxTypeRef, ownerClass, &method, errors)){
+                    ok = false;
+                }
+                const TypeRef* idxUnwrapped = m_symbols.unwrapTypeAlias(idxTypeRef);
+                const MStringView idxBase = m_symbols.resolveBaseTypeName(idxUnwrapped ? idxUnwrapped->name : idxTypeRef->name);
+                if(!idxBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idxBase)){
+                    reportError(errors, initStmt->span, "'gpu_for' loop variable must have an integer scalar type");
+                    ok = false;
+                }
+                axisIdxTypeRefs[axis] = idxTypeRef;
+                axisIdxBases[axis] = idxBase;
+
+                const b8 validCond = condExpr
+                    && condExpr->kind == ExprKind::Binary
+                    && (condExpr->op == TokenType::Less || condExpr->op == TokenType::LessEqual)
+                    && condExpr->lhs != nullptr
+                    && condExpr->lhs->kind == ExprKind::Identifier
+                    && condExpr->lhs->text == idxName
+                    && condExpr->rhs != nullptr;
+                if(!validCond){
+                    reportError(errors, condExpr ? condExpr->span : stmt.span, "'gpu_for' condition must be '<index> < <count>' or '<index> <= <last>'");
+                    ok = false;
+                }
+                else{
+                    stmt.gpuForInclusiveBound[axis] = (condExpr->op == TokenType::LessEqual);
+                    stmt.gpuForCounts[axis] = condExpr->rhs;
+                    if(!checkExpr(ownerClass, scope, false, method, *condExpr->rhs, errors))
+                        ok = false;
+                    const MStringView cntBase = inferExprBaseType(ownerClass, &method, *condExpr->rhs, scope);
+                    if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
+                        reportError(errors, condExpr->rhs->span, "'gpu_for' bound must be an integer scalar");
                         ok = false;
                     }
-                    else if(stepConstVal != 1){
-                        stmt.gpuForSteps[axis] = stepExpr->rhs;
+                }
+
+                const b8 isIncStep = stepExpr
+                    && stepExpr->kind == ExprKind::Unary
+                    && stepExpr->op == TokenType::PlusPlus
+                    && stepExpr->lhs != nullptr
+                    && stepExpr->lhs->kind == ExprKind::Identifier
+                    && stepExpr->lhs->text == idxName;
+                Expr* stepAmountExpr = nullptr;
+                if(!isIncStep && stepExpr && stepExpr->kind == ExprKind::Binary && stepExpr->lhs && stepExpr->lhs->kind == ExprKind::Identifier && stepExpr->lhs->text == idxName && stepExpr->rhs){
+                    if(stepExpr->op == TokenType::PlusEqual){
+                        stepAmountExpr = stepExpr->rhs;
+                    }
+                    else if(stepExpr->op == TokenType::Equal && stepExpr->rhs->kind == ExprKind::Binary && stepExpr->rhs->op == TokenType::Plus && stepExpr->rhs->lhs && stepExpr->rhs->rhs){
+                        if(stepExpr->rhs->lhs->kind == ExprKind::Identifier && stepExpr->rhs->lhs->text == idxName)
+                            stepAmountExpr = stepExpr->rhs->rhs;
+                        else if(stepExpr->rhs->rhs->kind == ExprKind::Identifier && stepExpr->rhs->rhs->text == idxName)
+                            stepAmountExpr = stepExpr->rhs->lhs;
+                    }
+                }
+                if(!isIncStep && !stepAmountExpr){
+                    reportError(errors, stepExpr ? stepExpr->span : stmt.span, "'gpu_for' step must be '++<index>', '<index>++', '<index> += <stride>', or '<index> = <index> + <stride>'");
+                    ok = false;
+                }
+                else if(stepAmountExpr){
+                    if(!checkExpr(ownerClass, scope, false, method, *stepAmountExpr, errors))
+                        ok = false;
+                    const MStringView stepBase = inferExprBaseType(ownerClass, &method, *stepAmountExpr, scope);
+                    if(!stepBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(stepBase)){
+                        reportError(errors, stepAmountExpr->span, "'gpu_for' stride must have an integer scalar type");
+                        ok = false;
+                    }
+                    i64 stepConstVal = -1;
+                    if(TryEvaluateExprConstant(stepAmountExpr, m_symbols, 0u, nullptr, stepConstVal)){
+                        if(stepConstVal <= 0){
+                            reportError(errors, stepAmountExpr->span, "'gpu_for' stride must be a positive integer");
+                            ok = false;
+                        }
+                        else if(stepConstVal != 1){
+                            stmt.gpuForSteps[axis] = stepAmountExpr;
+                            stmt.gpuForNeedsStepParam[axis] = true;
+                        }
+                    }
+                    else{
+                        stmt.gpuForSteps[axis] = stepAmountExpr;
                         stmt.gpuForNeedsStepParam[axis] = true;
                     }
                 }
-                else{
-                    stmt.gpuForSteps[axis] = stepExpr->rhs;
-                    stmt.gpuForNeedsStepParam[axis] = true;
-                }
-            }
 
-            ScopedVarInfo idxVar;
-            idxVar.name = idxName;
-            idxVar.type = idxTypeRef;
-            idxVar.inferredTypeName = idxBase;
-            idxVar.isConst = true;
-            gpuScope.push_back(idxVar);
+                ScopedVarInfo idxVar;
+                idxVar.name = idxName;
+                idxVar.type = idxTypeRef;
+                idxVar.inferredTypeName = idxBase;
+                idxVar.isConst = true;
+                gpuScope.push_back(idxVar);
+            }
         }
 
+        Array<u32, 3u> resolvedGpuForDims{ 1u, 1u, 1u };
+        b8 hasResolvedGpuForDims = false;
         if(stmt.hasGpuNumThreads){
-            if(!validateThreadgroupDimensions(stmt.gpuNumThreads, stmt.span, errors))
+            if(!validateThreadgroupDimensions(stmt.gpuNumThreadExprs, stmt.span, errors, ownerClass, &method, &resolvedGpuForDims, &hasResolvedGpuForDims))
                 ok = false;
         }
         if(stmt.gpuHasWaveSize){
-            if(!validateWaveSizeAttribute(stmt.gpuWaveSizeText, stmt.span, stmt.gpuWaveSize, errors))
+            if(!validateWaveSizeAttribute(stmt.gpuWaveSizeExpr, stmt.span, stmt.gpuWaveSize, errors))
                 ok = false;
         }
 
@@ -1695,7 +2600,79 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             captures,
             capturedMethods
         );
+        for(const MStringView ign : rangeIdxIgnoredNames)
+            collector.addIgnoredLocalName(ign);
         collector.scanStmtList(stmt.statements);
+        collector.finalizeWriteOnly();
+        b8 hasCustomStartOrStep = false;
+        for(u8 a = 0u; a < dim; ++a){
+            if(stmt.gpuForNeedsStartParam[a] || stmt.gpuForNeedsStepParam[a]){
+                hasCustomStartOrStep = true;
+                break;
+            }
+        }
+        const auto extractTargetPath = [&](const Expr* const targetExpr, const ScopedVarInfo*& outOuter, const FieldDecl*& outField, MVector<MStringView>& outChain) -> b8{
+            outOuter = nullptr;
+            outField = nullptr;
+            outChain.clear();
+            const Expr* cur = targetExpr;
+            MVector<MStringView> revChain(m_arena);
+            while(cur && cur->kind == ExprKind::MemberAccess && cur->lhs){
+                revChain.push_back(cur->text);
+                cur = cur->lhs;
+            }
+            if(!cur)
+                return false;
+            if(cur->kind == ExprKind::Identifier)
+                outOuter = FindScopedVar(scope, cur->text);
+            else if(cur->kind == ExprKind::ThisMember && ownerClass && !cur->text.empty())
+                outField = SymbolTable::FindClassField(*ownerClass, cur->text);
+            if(!outOuter && !outField)
+                return false;
+            for(usize ci = revChain.size(); ci > 0u; --ci)
+                outChain.push_back(revChain[ci - 1u]);
+            return true;
+        };
+        const auto matchesTargetPath = [&](const Expr* const targetExpr, const __hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap) -> b8{
+            const ScopedVarInfo* tOuter = nullptr;
+            const FieldDecl* tField = nullptr;
+            MVector<MStringView> tChain(m_arena);
+            if(!extractTargetPath(targetExpr, tOuter, tField, tChain))
+                return false;
+            const b8 sameRoot = (tOuter && cap.outerVar && cap.outerVar->name == tOuter->name)
+                || (tField && cap.ownerField == tField);
+            if(!sameRoot || tChain.size() != cap.memberChain.size())
+                return false;
+            for(usize ci = 0u; ci < tChain.size(); ++ci){
+                if(tChain[ci] != cap.memberChain[ci])
+                    return false;
+            }
+            return true;
+        };
+        for(__hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
+            if(cap.writeOnlyKind == GpuForWriteOnlyKind::None)
+                continue;
+            if(stmt.gpuForIsIndirect || hasCustomStartOrStep || dim != 1u){
+                cap.writeOnlyKind = GpuForWriteOnlyKind::None;
+                continue;
+            }
+            if(stmt.gpuForIsRange){
+                if(!stmt.gpuForRangeExpr || !matchesTargetPath(stmt.gpuForRangeExpr, cap))
+                    cap.writeOnlyKind = GpuForWriteOnlyKind::None;
+                continue;
+            }
+            const Expr* const cnt = stmt.gpuForCounts[0];
+            const b8 isSizeCall = cnt
+                && cnt->kind == ExprKind::Call
+                && cnt->arguments.empty()
+                && cnt->lhs
+                && cnt->lhs->kind == ExprKind::MemberAccess
+                && cnt->lhs->text == "size"
+                && cnt->lhs->lhs
+                && matchesTargetPath(cnt->lhs->lhs, cap);
+            if(!isSizeCall)
+                cap.needsIndexedExtentCheck = true;
+        }
         if(collector.sawThisCapture){
             reportError(errors, collector.firstThisSpan, "'gpu_for' does not support capturing this member or method on 'this'");
             ok = false;
@@ -1719,14 +2696,16 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
         }
 
-        const usize gpuForId = m_gpuForCounter++;
+        const u32 localSeq = m_gpuForCounter++;
+        const u32 overloadIndex = ShaderMetadataExtractor::ComputeCallableOverloadIndex(*m_activeUnit, ownerClass, method);
+        const u32 helperUniqueId = m_gpuForHelperCounter++;
         MethodDecl* kernel = AllocateAstNode<MethodDecl>(m_arena);
         const MString kernelNameStr = ShaderMetadataExtractor::FormatGpuForKernelName(
             m_arena,
             ownerClass ? ownerClass->name : MStringView{},
             method.name,
-            stmt.span,
-            gpuForId
+            localSeq,
+            overloadIndex
         );
         kernel->name = InternArenaString(m_arena, MStringView(kernelNameStr.data(), kernelNameStr.size()));
         kernel->span = stmt.span;
@@ -1734,12 +2713,17 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         kernel->hasBody = true;
         kernel->isGpuKernel = true;
         kernel->isGpuForKernel = true;
+        kernel->noParamSpill = stmt.noParamSpill;
         kernel->gpuKernelDim = dim;
         kernel->shaderStage = "compute";
         kernel->hasNumThreads = true;
         kernel->numThreads = stmt.gpuNumThreads;
+        kernel->resolvedNumThreads = resolvedGpuForDims;
+        kernel->hasResolvedNumThreads = hasResolvedGpuForDims;
+        kernel->numThreadExprs = stmt.gpuNumThreadExprs;
         kernel->hasWaveSize = stmt.gpuHasWaveSize;
         kernel->waveSizeText = stmt.gpuWaveSizeText;
+        kernel->waveSizeExpr = stmt.gpuWaveSizeExpr;
         kernel->waveSize = stmt.gpuWaveSize;
         if(stmt.hasShaderOpt)
             kernel->shaderOptLevel = stmt.shaderOptLevel;
@@ -1747,6 +2731,13 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         for(const ShaderDefineAxis& ax : stmt.shaderDefines)
             kernel->shaderDefines.push_back(ax);
         if(stmt.gpuShaderVariantExpr){
+            if(stmt.gpuShaderVariantExpr->kind == ExprKind::Identifier
+                && ownerClass
+                && !FindScopedVar(scope, stmt.gpuShaderVariantExpr->text)
+                && SymbolTable::FindClassField(*ownerClass, stmt.gpuShaderVariantExpr->text))
+            {
+                stmt.gpuShaderVariantExpr->kind = ExprKind::ThisMember;
+            }
             if(!checkExpr(ownerClass, scope, false, method, *stmt.gpuShaderVariantExpr, errors))
                 ok = false;
             const MStringView varBase = inferExprBaseType(ownerClass, &method, *stmt.gpuShaderVariantExpr, scope);
@@ -1772,6 +2763,74 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
 
         stmt.arguments.clear();
         stmt.gpuForArgAdaptKind.clear();
+        stmt.gpuForArgWriteOnly.clear();
+        stmt.gpuForArgVecLanes.clear();
+        stmt.gpuForRangeArgMerged = false;
+
+        if(stmt.gpuForIsRange && stmt.gpuForRangeExpr){
+            const ScopedVarInfo* rOuter = nullptr;
+            const FieldDecl* rOwnerField = nullptr;
+            MVector<MStringView> rMemberChain(m_arena);
+            (void)extractTargetPath(stmt.gpuForRangeExpr, rOuter, rOwnerField, rMemberChain);
+
+            for(__hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
+                const b8 sameTarget = ((rOuter && cap.outerVar && cap.outerVar->name == rOuter->name)
+                    || (rOwnerField && cap.ownerField == rOwnerField))
+                    && rMemberChain.size() == cap.memberChain.size();
+                if(!sameTarget)
+                    continue;
+                b8 chainMatch = true;
+                for(usize ci = 0u; ci < rMemberChain.size(); ++ci){
+                    if(rMemberChain[ci] != cap.memberChain[ci]){
+                        chainMatch = false;
+                        break;
+                    }
+                }
+                if(!chainMatch)
+                    continue;
+                stmt.gpuForRangeArgMerged = true;
+                const b8 elemMut = (stmt.gpuForRangeElemMode != ParamPassingMode::In);
+                cap.mutated |= elemMut;
+                if(stmt.gpuForRangeElemMode == ParamPassingMode::Mut){
+                    cap.hasRead = true;
+                    cap.writeOnlyKind = GpuForWriteOnlyKind::None;
+                }
+                else if(stmt.gpuForRangeElemMode == ParamPassingMode::Out && !cap.hasRead){
+                    cap.writeOnlyKind = GpuForWriteOnlyKind::FullStatic;
+                    cap.needsIndexedExtentCheck = false;
+                }
+                auto renameRangeBufExpr = [&](const auto& selfExpr, const auto& selfStmt, Expr* e) -> void{
+                    if(!e) return;
+                    if(e->kind == ExprKind::Identifier && e->text == rangeBufPlaceholderName){
+                        e->text = cap.rewrittenName;
+                        return;
+                    }
+                    selfExpr(selfExpr, selfStmt, e->lhs);
+                    selfExpr(selfExpr, selfStmt, e->rhs);
+                    for(Expr* a : e->arguments) selfExpr(selfExpr, selfStmt, a);
+                    if(e->kind == ExprKind::Lambda) selfStmt(selfStmt, e->lambdaBody);
+                };
+                auto renameRangeBufStmt = [&](const auto& selfStmt, const Span<Stmt* const> stmts) -> void{
+                    for(Stmt* s : stmts){
+                        if(!s) continue;
+                        if(s->initStmt) selfStmt(selfStmt, Span<Stmt* const>(&s->initStmt, 1u));
+                        renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->expr);
+                        renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->condition);
+                        renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->stepExpr);
+                        for(Expr* a : s->arguments) renameRangeBufExpr(renameRangeBufExpr, selfStmt, a);
+                        selfStmt(selfStmt, s->statements);
+                        selfStmt(selfStmt, s->elseStatements);
+                        for(SwitchCase& sc : s->switchCases){
+                            renameRangeBufExpr(renameRangeBufExpr, selfStmt, sc.matchExpr);
+                            selfStmt(selfStmt, sc.statements);
+                        }
+                    }
+                };
+                renameRangeBufStmt(renameRangeBufStmt, Span<Stmt* const>(stmt.statements.data(), stmt.statements.size()));
+                break;
+            }
+        }
+
         b8 sawNonDualHandleCapture = false;
         MVector<ParamDecl> capturedFieldParams(m_arena);
         ParamDecl bareThisParam;
@@ -1821,7 +2880,31 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 ok = false;
             stmt.arguments.push_back(passThis);
             stmt.gpuForArgAdaptKind.push_back(GpuForArgAdaptKind::BareThisValue);
+            stmt.gpuForArgWriteOnly.push_back(0u);
+            stmt.gpuForArgVecLanes.push_back(0u);
         }
+
+        const auto resolveMemberChainType = [&](const TypeRef* rootType, b8& inOutReadOnly, const Span<const MStringView> chain) -> const TypeRef*{
+            const TypeRef* curType = rootType;
+            for(const MStringView memName : chain){
+                if(!curType)
+                    return nullptr;
+                const TypeRef* unw = m_symbols.unwrapTypeAlias(curType);
+                const MStringView clsName = m_symbols.resolveBaseTypeName(unw ? unw->name : curType->name);
+                const ClassDecl* cls = m_symbols.findClass(clsName);
+                if(!cls)
+                    return nullptr;
+                const FieldDecl* f = SymbolTable::FindClassField(*cls, memName);
+                if(!f || !f->type)
+                    return nullptr;
+                if(f->isConst)
+                    inOutReadOnly = true;
+                curType = cls->templateParams.empty()
+                    ? f->type
+                    : m_symbols.substituteTypeParams(f->type, cls->templateParams, unw);
+            }
+            return curType;
+        };
 
         for(__hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
             if(!cap.outerVar && !cap.ownerField)
@@ -1846,6 +2929,16 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     outerReadOnly = (fieldRefMode == ParamPassingMode::In);
                 else
                     outerReadOnly = isThisConstInScope(method, scope);
+                if(cap.ownerField->isConst)
+                    outerReadOnly = true;
+            }
+
+            if(!cap.memberChain.empty() && rawCapType){
+                rawCapType = resolveMemberChainType(rawCapType, outerReadOnly, Span<const MStringView>(cap.memberChain.data(), cap.memberChain.size()));
+                if(rawCapType){
+                    const TypeRef* cu = m_symbols.unwrapTypeAlias(rawCapType);
+                    capBase = m_symbols.resolveBaseTypeName(cu ? cu->name : rawCapType->name);
+                }
             }
 
             if(!rawCapType && !capBase.empty()){
@@ -2000,9 +3093,32 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 adaptKind = isAutoStageWriteBackSpan ? GpuForArgAdaptKind::AutoStageWriteBackSpan : GpuForArgAdaptKind::AutoStageSpan;
             }
             else if(isWriteBackScalar){
-                TypeRef* elemType = CloneTypeRef(m_arena, rawCapType);
-                if(elemType)
-                    elemType->refMode = ParamPassingMode::None;
+                u8 vecLanes = 0u;
+                MStringView vecLaneBase;
+                const b8 isVectorRed = __hidden_adhd_adhd_stmt::TryResolveVectorReductionInfo(effCapBase, vecLanes, vecLaneBase);
+                const b8 isBoolRed = (effCapBase == "b8");
+
+                TypeRef* elemType = nullptr;
+                if(isBoolRed){
+                    elemType = AllocateAstNode<TypeRef>(m_arena);
+                    elemType->name = BuiltinTypeSemantics::UInt32ScalarTypeName();
+                    elemType->span = stmt.span;
+                    adaptKind = GpuForArgAdaptKind::WriteBackBool;
+                }
+                else if(isVectorRed){
+                    elemType = AllocateAstNode<TypeRef>(m_arena);
+                    elemType->name = vecLaneBase;
+                    elemType->span = stmt.span;
+                    cap.vectorLanes = vecLanes;
+                    cap.vectorLaneBase = vecLaneBase;
+                    adaptKind = GpuForArgAdaptKind::WriteBackVector;
+                }
+                else{
+                    elemType = CloneTypeRef(m_arena, rawCapType);
+                    if(elemType)
+                        elemType->refMode = ParamPassingMode::None;
+                    adaptKind = GpuForArgAdaptKind::WriteBackScalar;
+                }
                 TypeRef* unwrappedGpuSpan = AllocateAstNode<TypeRef>(m_arena);
                 unwrappedGpuSpan->name = "GpuSpan";
                 unwrappedGpuSpan->span = stmt.span;
@@ -2011,16 +3127,24 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 unwrappedGpuSpan->templateArgs.push_back(elemArg);
                 kernelParamType = unwrappedGpuSpan;
                 kernelParamBase = "GpuSpan";
-                adaptKind = GpuForArgAdaptKind::WriteBackScalar;
 
                 MString sBufName("__adhd_scalar_", m_arena);
                 sBufName.append(cap.rewrittenName.data(), cap.rewrittenName.size());
                 cap.scalarBufName = InternArenaString(m_arena, MStringView(sBufName.data(), sBufName.size()));
-                cap.isPureReduction = !cap.hasNonReductionMutation
+                cap.isPureReduction = !cap.mutatedInHelper
+                    && !cap.hasNonReductionMutation
                     && !cap.readOutsideReduction
                     && cap.hasAnyReductionOp
                     && cap.reductionKind != __hidden_adhd_adhd_stmt::GpuForReductionKind::None
                     && __hidden_adhd_adhd_stmt::IsAtomicReductionSupported(effCapBase, cap.reductionKind);
+                if(isVectorRed && !cap.isPureReduction){
+                    reportError(errors, stmt.span, "vector reductions inside 'gpu_for' cannot read or non-atomically assign the reduced vector; accumulate into a local vector first");
+                    ok = false;
+                }
+                if(isBoolRed && !cap.isPureReduction){
+                    reportError(errors, stmt.span, "boolean reductions inside 'gpu_for' must be pure '||' or '&&' reductions without reading or non-atomically assigning the flag");
+                    ok = false;
+                }
             }
             else{
                 kernelParamType = CloneTypeRef(m_arena, rawCapType);
@@ -2093,11 +3217,94 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             passArg->kind = cap.ownerField ? ExprKind::ThisMember : ExprKind::Identifier;
             passArg->text = cap.ownerField ? cap.ownerField->name : cap.outerVar->name;
             passArg->span = stmt.span;
+            for(const MStringView memName : cap.memberChain){
+                Expr* mem = AllocateAstNode<Expr>(m_arena);
+                mem->kind = ExprKind::MemberAccess;
+                mem->lhs = passArg;
+                mem->text = memName;
+                mem->span = stmt.span;
+                passArg = mem;
+            }
             passArg->isMutArg = (capMode == ParamPassingMode::Mut);
             if(!checkExpr(ownerClass, scope, passArg->isMutArg, method, *passArg, errors))
                 ok = false;
             stmt.arguments.push_back(passArg);
             stmt.gpuForArgAdaptKind.push_back(adaptKind);
+            if(cap.writeOnlyKind == GpuForWriteOnlyKind::FullStatic && cap.needsIndexedExtentCheck){
+                b8 provenFull = false;
+                if(isHostContainer && effCapBase == "Array" && capUnwrapped && capUnwrapped->templateArgs.size() >= 2u
+                    && capUnwrapped->templateArgs[1].constantExpr && stmt.gpuForCounts[0])
+                {
+                    i64 arrCountVal = 0;
+                    i64 loopCountVal = 0;
+                    if(TryEvaluateExprConstant(capUnwrapped->templateArgs[1].constantExpr, m_symbols, 0u, nullptr, arrCountVal)
+                        && TryEvaluateExprConstant(stmt.gpuForCounts[0], m_symbols, 0u, nullptr, loopCountVal)
+                        && arrCountVal > 0
+                        && loopCountVal >= 0)
+                    {
+                        const i64 writtenCount = stmt.gpuForInclusiveBound[0] ? (loopCountVal + 1) : loopCountVal;
+                        if(writtenCount >= arrCountVal)
+                            provenFull = true;
+                    }
+                }
+                if(!provenFull){
+                    cap.writeOnlyKind = (isHostContainer || isOwnedDualSpan)
+                        ? static_cast<u8>(GpuForWriteOnlyKind::CheckExtent1D)
+                        : static_cast<u8>(GpuForWriteOnlyKind::None);
+                }
+            }
+            stmt.gpuForArgWriteOnly.push_back(cap.writeOnlyKind);
+            stmt.gpuForArgVecLanes.push_back(cap.vectorLanes);
+        }
+
+        if(stmt.gpuForIsRange && !stmt.gpuForRangeArgMerged && rangeContainerElemType && stmt.gpuForRangeExpr){
+            const b8 rangeMut = (stmt.gpuForRangeElemMode != ParamPassingMode::In);
+            const ParamPassingMode::Enum rMode = rangeMut ? ParamPassingMode::Mut : ParamPassingMode::In;
+            TypeRef* rangeGpuSpan = AllocateAstNode<TypeRef>(m_arena);
+            rangeGpuSpan->name = "GpuSpan";
+            rangeGpuSpan->span = stmt.span;
+            TypeArg rElemArg;
+            rElemArg.type = rangeContainerElemType;
+            rangeGpuSpan->templateArgs.push_back(rElemArg);
+
+            MStringView rParamErr;
+            if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*rangeGpuSpan, rMode, m_symbols, rParamErr)){
+                reportError(errors, stmt.span, rParamErr);
+                ok = false;
+            }
+
+            ParamDecl rkp;
+            rkp.mode = rMode;
+            rkp.type = rangeGpuSpan;
+            rkp.name = rangeBufPlaceholderName;
+            rkp.span = stmt.span;
+            kernel->params.push_back(rkp);
+
+            ScopedVarInfo rgvar;
+            rgvar.name = rangeBufPlaceholderName;
+            rgvar.type = rangeGpuSpan;
+            rgvar.inferredTypeName = "GpuSpan";
+            rgvar.mode = rMode;
+            rgvar.isConst = !rangeMut;
+            rgvar.isParam = true;
+            gpuScope.push_back(rgvar);
+
+            u8 rangeAdaptKind = GpuForArgAdaptKind::None;
+            if(BuiltinTypeSemantics::IsGpuDualSpanTypeName(rangeBufBaseName))
+                rangeAdaptKind = GpuForArgAdaptKind::DualSpan;
+            else if(BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(rangeBufBaseName))
+                rangeAdaptKind = rangeMut ? GpuForArgAdaptKind::OwnedDualSpanWrite : GpuForArgAdaptKind::OwnedDualSpanRead;
+            else if(rangeBufBaseName == "Span" || rangeBufBaseName == "Vector" || rangeBufBaseName == "Array" || rangeBufBaseName == "FixedVector")
+                rangeAdaptKind = rangeMut ? GpuForArgAdaptKind::AutoStageWriteBackSpan : GpuForArgAdaptKind::AutoStageSpan;
+
+            Expr* rangePassExpr = CloneExprAst(m_arena, *stmt.gpuForRangeExpr);
+            rangePassExpr->isMutArg = rangeMut;
+            if(!checkExpr(ownerClass, scope, rangeMut, method, *rangePassExpr, errors))
+                ok = false;
+            stmt.arguments.push_back(rangePassExpr);
+            stmt.gpuForArgAdaptKind.push_back(rangeAdaptKind);
+            stmt.gpuForArgWriteOnly.push_back(stmt.gpuForRangeElemMode == ParamPassingMode::Out ? static_cast<u8>(GpuForWriteOnlyKind::FullStatic) : static_cast<u8>(GpuForWriteOnlyKind::None));
+            stmt.gpuForArgVecLanes.push_back(0u);
         }
 
         if(stmt.hasGpuCpuThreshold && sawNonDualHandleCapture){
@@ -2179,7 +3386,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     continue;
                 cm->isCapturedByGpuFor = true;
                 MString helperName("__adhd_gf_m_", m_arena);
-                appendDec(helperName, gpuForId);
+                appendDec(helperName, helperUniqueId);
                 helperName.push_back('_');
                 appendDec(helperName, mi);
                 helperName.push_back('_');
@@ -2261,7 +3468,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         }
 
         const b8 isOuterThisConst = isThisConstInScope(method, scope);
-        auto rewriteCapturedFieldsInExpr = [&](const auto& self, const auto& stmtWalker, Expr& e, const MethodDecl& curMethod, const Span<const ScopedVarInfo> curScope) -> void{
+        auto rewriteCapturedFieldsInExpr = [&](const auto& self, const auto& stmtWalker, Expr& e, const MethodDecl& curMethod, const Span<const ScopedVarInfo> curScope, const Span<const MStringView> shadowed) -> void{
             if(e.kind == ExprKind::ScopeAccess && !e.scopeChain.empty() && KeywordSemantics::IsThisKeyword(e.scopeChain[0]) && ownerClass){
                 e.scopeChain[0] = ownerClass->name;
                 return;
@@ -2270,7 +3477,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 const usize origArgCount = e.arguments.size();
                 MVector<const __hidden_adhd_adhd_stmt::GpuForCapturedMethodInfo*> matchingMethods(m_arena);
                 for(const __hidden_adhd_adhd_stmt::GpuForCapturedMethodInfo& cm : capturedMethods){
-                    if(!cm.method || cm.method->name != e.lhs->text || cm.method->params.size() != origArgCount)
+                    if(!cm.method || cm.method->name != e.lhs->text || !cm.method->acceptsArgCount(origArgCount))
                         continue;
                     if(!e.callTemplateArgs.empty() && cm.method->templateParams.empty())
                         continue;
@@ -2314,7 +3521,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     e.lhs->text = matchedMethod->rewrittenName;
                     for(Expr* a : e.arguments){
                         if(a)
-                            self(self, stmtWalker, *a, curMethod, curScope);
+                            self(self, stmtWalker, *a, curMethod, curScope, shadowed);
                     }
                     for(const ParamDecl& fp : matchedMethod->extraFieldParams){
                         Expr* extraArg = AllocateAstNode<Expr>(m_arena);
@@ -2346,9 +3553,41 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         e.lhs->scopeChain.push_back(fnName);
                         for(Expr* a : e.arguments){
                             if(a)
-                                self(self, stmtWalker, *a, curMethod, curScope);
+                                self(self, stmtWalker, *a, curMethod, curScope, shadowed);
                         }
                         return;
+                    }
+                }
+            }
+            if(e.kind == ExprKind::MemberAccess){
+                MVector<MStringView> revChain(m_arena);
+                const Expr* cur = &e;
+                while(cur && cur->kind == ExprKind::MemberAccess && !cur->text.empty()){
+                    revChain.push_back(cur->text);
+                    cur = cur->lhs;
+                }
+                if(cur && !revChain.empty()){
+                    for(const __hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
+                        if(cap.memberChain.size() != revChain.size())
+                            continue;
+                        const b8 sameRoot = (cur->kind == ExprKind::Identifier && !ContainsStringView(shadowed, cur->text) && cap.outerVar && cap.outerVar->name == cur->text)
+                            || (cur->kind == ExprKind::ThisMember && cap.ownerField && cap.ownerField->name == cur->text);
+                        if(!sameRoot)
+                            continue;
+                        b8 sameChain = true;
+                        for(usize ci = 0u; ci < cap.memberChain.size(); ++ci){
+                            if(cap.memberChain[ci] != revChain[cap.memberChain.size() - 1u - ci]){
+                                sameChain = false;
+                                break;
+                            }
+                        }
+                        if(sameChain){
+                            e.kind = ExprKind::Identifier;
+                            e.text = cap.rewrittenName;
+                            e.lhs = nullptr;
+                            e.rhs = nullptr;
+                            return;
+                        }
                     }
                 }
             }
@@ -2359,7 +3598,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     return;
                 }
                 for(const __hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
-                    if(cap.ownerField && cap.ownerField->name == e.text){
+                    if(cap.ownerField && cap.memberChain.empty() && cap.ownerField->name == e.text){
                         e.kind = ExprKind::Identifier;
                         e.text = cap.rewrittenName;
                         return;
@@ -2382,40 +3621,145 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 return;
             }
             if(e.lhs)
-                self(self, stmtWalker, *e.lhs, curMethod, curScope);
+                self(self, stmtWalker, *e.lhs, curMethod, curScope, shadowed);
             if(e.rhs)
-                self(self, stmtWalker, *e.rhs, curMethod, curScope);
+                self(self, stmtWalker, *e.rhs, curMethod, curScope, shadowed);
             for(Expr* a : e.arguments){
                 if(a)
-                    self(self, stmtWalker, *a, curMethod, curScope);
+                    self(self, stmtWalker, *a, curMethod, curScope, shadowed);
             }
-            if(e.kind == ExprKind::Lambda)
-                stmtWalker(stmtWalker, e.lambdaBody, curMethod, curScope);
+            if(e.kind == ExprKind::Lambda){
+                MVector<MStringView> lambdaShadow(m_arena);
+                lambdaShadow.reserve(shadowed.size() + e.lambdaParams.size());
+                for(const MStringView sv : shadowed)
+                    lambdaShadow.push_back(sv);
+                MVector<ScopedVarInfo> lambdaScope(m_arena);
+                lambdaScope.reserve(curScope.size() + e.lambdaParams.size());
+                for(const ScopedVarInfo& sv : curScope)
+                    lambdaScope.push_back(sv);
+                for(const ParamDecl& lp : e.lambdaParams){
+                    if(!lp.name.empty())
+                        lambdaShadow.push_back(lp.name);
+                    ScopedVarInfo lsv;
+                    lsv.name = lp.name;
+                    lsv.type = lp.type;
+                    lsv.mode = lp.mode;
+                    lsv.isConst = (lp.mode == ParamPassingMode::In);
+                    lsv.isParam = true;
+                    lambdaScope.push_back(lsv);
+                }
+                stmtWalker(stmtWalker, e.lambdaBody, curMethod, Span<const ScopedVarInfo>(lambdaScope.data(), lambdaScope.size()), lambdaShadow);
+            }
         };
-        auto rewriteCapturedFieldsInStmtList = [&](const auto& self, const Span<Stmt* const> stmts, const MethodDecl& curMethod, const Span<const ScopedVarInfo> curScope) -> void{
+        auto rewriteCapturedFieldsInStmtList = [&](const auto& self, const Span<Stmt* const> stmts, const MethodDecl& curMethod, const Span<const ScopedVarInfo> curScope, MVector<MStringView>& shadowed) -> void{
+            const usize savedShadow = shadowed.size();
+            MVector<ScopedVarInfo> blockScope(m_arena);
+            blockScope.reserve(curScope.size() + stmts.size());
+            for(const ScopedVarInfo& sv : curScope)
+                blockScope.push_back(sv);
+            const auto curShadowSpan = [&]()noexcept -> Span<const MStringView>{
+                return Span<const MStringView>(shadowed.data(), shadowed.size());
+            };
+            const auto curScopeSpan = [&]()noexcept -> Span<const ScopedVarInfo>{
+                return Span<const ScopedVarInfo>(blockScope.data(), blockScope.size());
+            };
+            const auto pushLocalVarDecl = [&](const Stmt& decl){
+                if(!decl.name.empty())
+                    shadowed.push_back(decl.name);
+                ScopedVarInfo lv;
+                lv.name = decl.name;
+                lv.type = (decl.varType && !decl.varType->isAuto) ? decl.varType : decl.inferredAutoType;
+                if(lv.type){
+                    const TypeRef* unw = m_symbols.unwrapTypeAlias(lv.type);
+                    lv.inferredTypeName = m_symbols.resolveBaseTypeName(unw ? unw->name : lv.type->name);
+                }
+                lv.isConst = decl.isConst;
+                blockScope.push_back(lv);
+            };
             for(Stmt* s : stmts){
                 if(!s || s->kind == StmtKind::GpuFor)
                     continue;
+                if(s->kind == StmtKind::VarDecl){
+                    if(s->expr)
+                        rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *s->expr, curMethod, curScopeSpan(), curShadowSpan());
+                    for(Expr* a : s->arguments){
+                        if(a)
+                            rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *a, curMethod, curScopeSpan(), curShadowSpan());
+                    }
+                    pushLocalVarDecl(*s);
+                    continue;
+                }
+                if(s->kind == StmtKind::ForRange || s->kind == StmtKind::ParallelForRange){
+                    if(s->expr)
+                        rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *s->expr, curMethod, curScopeSpan(), curShadowSpan());
+                    const usize innerShadow = shadowed.size();
+                    const usize innerScope = blockScope.size();
+                    if(!s->name.empty())
+                        shadowed.push_back(s->name);
+                    ScopedVarInfo lv;
+                    lv.name = s->name;
+                    lv.type = (s->varType && !s->varType->isAuto) ? s->varType : s->inferredAutoType;
+                    if(lv.type){
+                        const TypeRef* unw = m_symbols.unwrapTypeAlias(lv.type);
+                        lv.inferredTypeName = m_symbols.resolveBaseTypeName(unw ? unw->name : lv.type->name);
+                    }
+                    lv.isConst = (s->rangeMode == ParamPassingMode::In);
+                    blockScope.push_back(lv);
+                    self(self, s->statements, curMethod, curScopeSpan(), shadowed);
+                    blockScope.resize(innerScope);
+                    while(shadowed.size() > innerShadow)
+                        shadowed.pop_back();
+                    continue;
+                }
+                if(s->kind == StmtKind::ForIndex || s->kind == StmtKind::ParallelForIndex){
+                    const usize innerShadow = shadowed.size();
+                    const usize innerScope = blockScope.size();
+                    if(s->initStmt){
+                        if(s->initStmt->kind == StmtKind::VarDecl){
+                            if(s->initStmt->expr)
+                                rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *s->initStmt->expr, curMethod, curScopeSpan(), curShadowSpan());
+                            for(Expr* a : s->initStmt->arguments){
+                                if(a)
+                                    rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *a, curMethod, curScopeSpan(), curShadowSpan());
+                            }
+                            pushLocalVarDecl(*s->initStmt);
+                        }
+                        else{
+                            self(self, Span<Stmt* const>(&s->initStmt, 1u), curMethod, curScopeSpan(), shadowed);
+                        }
+                    }
+                    if(s->condition)
+                        rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *s->condition, curMethod, curScopeSpan(), curShadowSpan());
+                    if(s->stepExpr)
+                        rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *s->stepExpr, curMethod, curScopeSpan(), curShadowSpan());
+                    self(self, s->statements, curMethod, curScopeSpan(), shadowed);
+                    blockScope.resize(innerScope);
+                    while(shadowed.size() > innerShadow)
+                        shadowed.pop_back();
+                    continue;
+                }
                 if(s->expr)
-                    rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *s->expr, curMethod, curScope);
+                    rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *s->expr, curMethod, curScopeSpan(), curShadowSpan());
                 if(s->condition)
-                    rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *s->condition, curMethod, curScope);
+                    rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *s->condition, curMethod, curScopeSpan(), curShadowSpan());
                 if(s->stepExpr)
-                    rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *s->stepExpr, curMethod, curScope);
+                    rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *s->stepExpr, curMethod, curScopeSpan(), curShadowSpan());
                 if(s->initStmt)
-                    self(self, Span<Stmt* const>(&s->initStmt, 1u), curMethod, curScope);
+                    self(self, Span<Stmt* const>(&s->initStmt, 1u), curMethod, curScopeSpan(), shadowed);
                 for(Expr* a : s->arguments){
                     if(a)
-                        rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *a, curMethod, curScope);
+                        rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *a, curMethod, curScopeSpan(), curShadowSpan());
                 }
-                self(self, s->statements, curMethod, curScope);
-                self(self, s->elseStatements, curMethod, curScope);
+                self(self, s->statements, curMethod, curScopeSpan(), shadowed);
+                self(self, s->elseStatements, curMethod, curScopeSpan(), shadowed);
                 for(const SwitchCase& sc : s->switchCases){
                     if(sc.matchExpr)
-                        rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *sc.matchExpr, curMethod, curScope);
-                    self(self, sc.statements, curMethod, curScope);
+                        rewriteCapturedFieldsInExpr(rewriteCapturedFieldsInExpr, self, *sc.matchExpr, curMethod, curScopeSpan(), curShadowSpan());
+                    self(self, sc.statements, curMethod, curScopeSpan(), shadowed);
                 }
             }
+            while(shadowed.size() > savedShadow)
+                shadowed.pop_back();
         };
         MVector<MVector<ScopedVarInfo>> helperScopes(m_arena);
         helperScopes.reserve(synthesizedHelpers.size());
@@ -2437,9 +3781,11 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 hv.isParam = true;
                 hScope.push_back(hv);
             }
-            rewriteCapturedFieldsInStmtList(rewriteCapturedFieldsInStmtList, helper->body, *helper, Span<const ScopedVarInfo>(hScope.data(), hScope.size()));
+            MVector<MStringView> helperShadow(m_arena);
+            rewriteCapturedFieldsInStmtList(rewriteCapturedFieldsInStmtList, helper->body, *helper, Span<const ScopedVarInfo>(hScope.data(), hScope.size()), helperShadow);
         }
-        rewriteCapturedFieldsInStmtList(rewriteCapturedFieldsInStmtList, stmt.statements, *kernel, Span<const ScopedVarInfo>(gpuScope.data(), gpuScope.size()));
+        MVector<MStringView> bodyShadow(m_arena);
+        rewriteCapturedFieldsInStmtList(rewriteCapturedFieldsInStmtList, stmt.statements, *kernel, Span<const ScopedVarInfo>(gpuScope.data(), gpuScope.size()), bodyShadow);
 
         struct ScalarWriteBackPlan{
             MStringView varName;
@@ -2450,6 +3796,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             b8 isPureReduction = false;
             MStringView redVarName;
             MStringView redHasName;
+            u8 vectorLanes = 0u;
+            MStringView vectorLaneBase;
         };
         MVector<ScalarWriteBackPlan> scalarPlans(m_arena);
         b8 anyPureReduction = false;
@@ -2457,6 +3805,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             if(cap.scalarBufName.empty())
                 continue;
             const TypeRef* capType = cap.ownerField ? cap.ownerField->type : cap.outerVar->type;
+            if(!cap.memberChain.empty() && capType){
+                b8 unusedRO = false;
+                capType = resolveMemberChainType(capType, unusedRO, Span<const MStringView>(cap.memberChain.data(), cap.memberChain.size()));
+            }
             TypeRef* elemType = CloneTypeRef(m_arena, capType);
             if(elemType)
                 elemType->refMode = ParamPassingMode::None;
@@ -2471,6 +3823,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             plan.elemType = elemType;
             plan.reductionKind = cap.reductionKind;
             plan.isPureReduction = cap.isPureReduction;
+            plan.vectorLanes = cap.vectorLanes;
+            plan.vectorLaneBase = cap.vectorLaneBase;
             if(plan.isPureReduction){
                 anyPureReduction = true;
                 MString redName("__adhd_red_", m_arena);
@@ -2579,60 +3933,40 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         const ScalarWriteBackPlan* matchedPlan = nullptr;
                         Stmt* updateStmt = nullptr;
 
-                        if(root->kind == ExprKind::Unary
-                            && (root->op == TokenType::PlusPlus || root->op == TokenType::MinusMinus)
-                            && root->lhs
-                            && root->lhs->kind == ExprKind::Identifier)
+                        Expr* redTarget = nullptr;
+                        __hidden_adhd_adhd_stmt::GpuForReductionKind redKind = __hidden_adhd_adhd_stmt::GpuForReductionKind::None;
+                        Expr* redOther = nullptr;
+                        b8 redSubRhs = false;
+                        if(__hidden_adhd_adhd_stmt::TryDecomposeAssignReduction(*root, redTarget, redKind, redOther, redSubRhs)
+                            && redTarget && redTarget->kind == ExprKind::Identifier)
                         {
-                            matchedPlan = findScalarPlan(root->lhs->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
-                            if(matchedPlan && matchedPlan->isPureReduction){
-                                root->lhs->text = matchedPlan->redVarName;
+                            const ScalarWriteBackPlan* candidate = findScalarPlan(redTarget->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
+                            if(candidate && candidate->isPureReduction && candidate->reductionKind == redKind){
+                                matchedPlan = candidate;
+                                if(root->kind == ExprKind::Unary && root->lhs && root->lhs->kind == ExprKind::Identifier){
+                                    root->lhs->text = matchedPlan->redVarName;
+                                }
+                                else if(root->kind == ExprKind::Binary && root->lhs && root->lhs->kind == ExprKind::Identifier && root->rhs){
+                                    root->lhs->text = matchedPlan->redVarName;
+                                    if(root->op == TokenType::Equal){
+                                        if(root->rhs->kind == ExprKind::Call && root->rhs->arguments.size() == 2u){
+                                            if(root->rhs->arguments[0] && root->rhs->arguments[0]->kind == ExprKind::Identifier && root->rhs->arguments[0]->text == candidate->varName)
+                                                root->rhs->arguments[0]->text = matchedPlan->redVarName;
+                                            else if(root->rhs->arguments[1] && root->rhs->arguments[1]->kind == ExprKind::Identifier && root->rhs->arguments[1]->text == candidate->varName)
+                                                root->rhs->arguments[1]->text = matchedPlan->redVarName;
+                                        }
+                                        else if(root->rhs->kind == ExprKind::Binary){
+                                            if(root->rhs->lhs && root->rhs->lhs->kind == ExprKind::Identifier && root->rhs->lhs->text == candidate->varName)
+                                                root->rhs->lhs->text = matchedPlan->redVarName;
+                                            else if(root->rhs->rhs && root->rhs->rhs->kind == ExprKind::Identifier && root->rhs->rhs->text == candidate->varName)
+                                                root->rhs->rhs->text = matchedPlan->redVarName;
+                                        }
+                                    }
+                                }
                                 updateStmt = AllocateAstNode<Stmt>(m_arena);
                                 updateStmt->kind = StmtKind::ExprStmt;
                                 updateStmt->expr = root;
                                 updateStmt->span = s->span;
-                            }
-                        }
-                        else if(root->kind == ExprKind::Binary && root->lhs && root->rhs && root->lhs->kind == ExprKind::Identifier){
-                            const ScalarWriteBackPlan* candidate = findScalarPlan(root->lhs->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
-                            if(candidate && candidate->isPureReduction){
-                                if(__hidden_adhd_adhd_stmt::CompoundOpReductionKind(root->op) == candidate->reductionKind){
-                                    matchedPlan = candidate;
-                                    root->lhs->text = matchedPlan->redVarName;
-                                    updateStmt = AllocateAstNode<Stmt>(m_arena);
-                                    updateStmt->kind = StmtKind::ExprStmt;
-                                    updateStmt->expr = root;
-                                    updateStmt->span = s->span;
-                                }
-                                else if(root->op == TokenType::Equal
-                                    && root->rhs->kind == ExprKind::Call
-                                    && root->rhs->lhs
-                                    && root->rhs->lhs->kind == ExprKind::Identifier
-                                    && root->rhs->arguments.size() == 2u
-                                    && root->rhs->arguments[0]
-                                    && root->rhs->arguments[1])
-                                {
-                                    Expr* const a0 = root->rhs->arguments[0];
-                                    Expr* const a1 = root->rhs->arguments[1];
-                                    if(a0->kind == ExprKind::Identifier && a0->text == root->lhs->text){
-                                        matchedPlan = candidate;
-                                        root->lhs->text = matchedPlan->redVarName;
-                                        a0->text = matchedPlan->redVarName;
-                                        updateStmt = AllocateAstNode<Stmt>(m_arena);
-                                        updateStmt->kind = StmtKind::ExprStmt;
-                                        updateStmt->expr = root;
-                                        updateStmt->span = s->span;
-                                    }
-                                    else if(a1->kind == ExprKind::Identifier && a1->text == root->lhs->text){
-                                        matchedPlan = candidate;
-                                        root->lhs->text = matchedPlan->redVarName;
-                                        a1->text = matchedPlan->redVarName;
-                                        updateStmt = AllocateAstNode<Stmt>(m_arena);
-                                        updateStmt->kind = StmtKind::ExprStmt;
-                                        updateStmt->expr = root;
-                                        updateStmt->span = s->span;
-                                    }
-                                }
                             }
                         }
 
@@ -2674,16 +4008,31 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 rewritePureReductionStmtList(rewritePureReductionStmtList, Span<Stmt* const>(stmt.statements.data(), stmt.statements.size()), shadowed);
             }
 
+            const auto findRootIdentExpr = [](const Expr* ptr)noexcept -> const Expr*{
+                while(ptr && (ptr->kind == ExprKind::MemberAccess || ptr->kind == ExprKind::Index))
+                    ptr = ptr->lhs;
+                return (ptr && ptr->kind == ExprKind::Identifier) ? ptr : nullptr;
+            };
             auto rewriteGeneralScalarExpr = [&](const auto& self, Expr*& ePtr, MVector<MStringView>& shadowed, const b8 isExprRoot) -> void{
                 if(!ePtr)
                     return;
                 Expr& e = *ePtr;
-                if(e.kind == ExprKind::Unary && (e.op == TokenType::PlusPlus || e.op == TokenType::MinusMinus) && e.lhs && e.lhs->kind == ExprKind::Identifier){
+                if(e.kind == ExprKind::Unary && (e.op == TokenType::PlusPlus || e.op == TokenType::MinusMinus) && e.lhs){
+                    if(e.lhs->kind != ExprKind::Identifier){
+                        if(const Expr* rootIdent = findRootIdentExpr(e.lhs)){
+                            if(const ScalarWriteBackPlan* sp = findScalarPlan(rootIdent->text, Span<const MStringView>(shadowed.data(), shadowed.size())); sp && !sp->isPureReduction){
+                                reportError(errors, e.span, "non-atomic mutation of captured host variable inside 'gpu_for' causes a data race; use a reduction/atomic operation on the scalar or write to a buffer/span");
+                                ok = false;
+                                return;
+                            }
+                        }
+                    }
+                    else{
                     const ScalarWriteBackPlan* sp = findScalarPlan(e.lhs->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
                     if(sp && !sp->isPureReduction){
                         const __hidden_adhd_adhd_stmt::GpuForReductionKind redKind = __hidden_adhd_adhd_stmt::GpuForReductionKind::Add;
-                        if(!__hidden_adhd_adhd_stmt::IsAtomicReductionSupported(sp->elemBase, redKind)){
-                            reportError(errors, e.span, "atomic scalar mutation on this type inside 'gpu_for' requires 'u32', 'i32', 'u64', 'i64', or 'f32'");
+                        if(!__hidden_adhd_adhd_stmt::IsAtomicScalarReductionSupported(sp->elemBase, redKind)){
+                            reportError(errors, e.span, "atomic scalar mutation on this type inside 'gpu_for' requires 'u32', 'i32', 'u64', 'i64', 'f32', 'f16', or 'f64'");
                             ok = false;
                             return;
                         }
@@ -2708,30 +4057,64 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         }
                         return;
                     }
+                    }
                 }
-                if(e.kind == ExprKind::Binary && e.lhs && e.lhs->kind == ExprKind::Identifier){
-                    const MStringView atomicMethod = __hidden_adhd_adhd_stmt::CompoundOpAtomicMethodName(e.op);
-                    if(!atomicMethod.empty()){
-                        const ScalarWriteBackPlan* sp = findScalarPlan(e.lhs->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
-                        if(sp && !sp->isPureReduction){
+                if(e.kind == ExprKind::Binary && e.lhs){
+                    if(e.lhs->kind != ExprKind::Identifier){
+                        if(OperatorSemantics::IsCompoundOrSimpleAssignment(e.op)){
+                            if(const Expr* rootIdent = findRootIdentExpr(e.lhs)){
+                                if(const ScalarWriteBackPlan* sp = findScalarPlan(rootIdent->text, Span<const MStringView>(shadowed.data(), shadowed.size())); sp && !sp->isPureReduction){
+                                    reportError(errors, e.span, "non-atomic mutation of captured host variable inside 'gpu_for' causes a data race; use a reduction/atomic operation on the scalar or write to a buffer/span");
+                                    ok = false;
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                    else{
+                    const ScalarWriteBackPlan* sp = findScalarPlan(e.lhs->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
+                    if(sp && !sp->isPureReduction){
+                        Expr* redTarget = nullptr;
+                        __hidden_adhd_adhd_stmt::GpuForReductionKind rk = __hidden_adhd_adhd_stmt::GpuForReductionKind::None;
+                        Expr* redOther = nullptr;
+                        b8 redSubRhs = false;
+                        if(__hidden_adhd_adhd_stmt::TryDecomposeAssignReduction(e, redTarget, rk, redOther, redSubRhs)
+                            && redOther != nullptr)
+                        {
                             if(!isExprRoot){
                                 reportError(errors, e.span, "compound assignment on an atomic-captured 'gpu_for' scalar cannot be used as a value expression");
                                 ok = false;
                                 return;
                             }
-                            const __hidden_adhd_adhd_stmt::GpuForReductionKind rk = __hidden_adhd_adhd_stmt::CompoundOpReductionKind(e.op);
-                            if(!__hidden_adhd_adhd_stmt::IsAtomicReductionSupported(sp->elemBase, rk)){
-                                reportError(errors, e.span, "atomic scalar compound mutation requires 'u32', 'i32', 'u64', 'i64' (or 'f32' for '+=' / '-=')");
+                            if(sp->vectorLanes > 0u || !__hidden_adhd_adhd_stmt::IsAtomicScalarReductionSupported(sp->elemBase, rk)){
+                                reportError(errors, e.span, "atomic scalar compound mutation is not supported for this operator and scalar type");
                                 ok = false;
                                 return;
                             }
-                            if(e.rhs)
-                                self(self, e.rhs, shadowed, false);
-                            Expr* valArg = e.rhs;
-                            if(e.op == TokenType::MinusEqual && valArg)
-                                valArg = buildNegatedScalarExpr(*sp, valArg, e.span);
+                            Expr* mutableVal = redOther;
+                            self(self, mutableVal, shadowed, false);
+                            Expr* valArg = redSubRhs ? buildNegatedScalarExpr(*sp, mutableVal, e.span) : mutableVal;
+                            const MStringView atomicMethod = __hidden_adhd_adhd_stmt::ReductionAtomicMethodName(rk);
                             ePtr = buildScalarAtomicCall(*sp, atomicMethod, valArg, e.span);
                             return;
+                        }
+                        if(OperatorSemantics::IsCompoundOrSimpleAssignment(e.op)){
+                            reportError(errors, e.span, "non-atomic mutation of captured host scalar inside 'gpu_for' causes a data race; use a reduction/atomic operation ('+=', '-=', '*=', '|=', '&=', '^=', 'Min', 'Max', '++', '--') or write to a buffer/span");
+                            ok = false;
+                            return;
+                        }
+                    }
+                    }
+                }
+                if(e.kind == ExprKind::Call){
+                    for(Expr* a : e.arguments){
+                        if(a && a->isMutArg){
+                            if(const Expr* rootIdent = findRootIdentExpr(a)){
+                                if(const ScalarWriteBackPlan* sp = findScalarPlan(rootIdent->text, Span<const MStringView>(shadowed.data(), shadowed.size())); sp && !sp->isPureReduction){
+                                    reportError(errors, a->span, "cannot pass atomic-captured 'gpu_for' scalar as 'mut' or 'out' argument (non-atomic data race)");
+                                    ok = false;
+                                }
+                            }
                         }
                     }
                 }
@@ -2914,7 +4297,9 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 accDecl->isConst = false;
                 accDecl->varType = sp.elemType;
                 accDecl->name = sp.redVarName;
-                accDecl->expr = __hidden_adhd_adhd_stmt::MakeReductionIdentityExpr(m_arena, sp.elemBase, sp.reductionKind, stmt.span);
+                accDecl->expr = (sp.vectorLanes > 0u)
+                    ? __hidden_adhd_adhd_stmt::MakeVectorReductionIdentityExpr(m_arena, sp.elemBase, sp.vectorLaneBase, sp.vectorLanes, sp.reductionKind, stmt.span)
+                    : __hidden_adhd_adhd_stmt::MakeReductionIdentityExpr(m_arena, sp.elemBase, sp.reductionKind, stmt.span);
                 accDecl->span = stmt.span;
                 stmt.statements.push_back(accDecl);
 
@@ -2953,38 +4338,409 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 if(!sp.isPureReduction)
                     continue;
                 const MStringView atomicMethod = __hidden_adhd_adhd_stmt::ReductionAtomicMethodName(sp.reductionKind);
-                const auto makeAtomicEpStmt = [&](Expr* const valExpr) -> Stmt*{
-                    Expr* recv = AllocateAstNode<Expr>(m_arena);
-                    recv->kind = ExprKind::Identifier;
-                    recv->text = sp.scalarBufName;
-                    recv->span = stmt.span;
+                const MStringView atomicElemBase = (sp.vectorLanes > 0u) ? sp.vectorLaneBase : sp.elemBase;
+                const b8 usePortableF32Cas = (atomicElemBase == "f32")
+                    && (sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::Add
+                        || sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::Min
+                        || sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::Max);
+                const auto makeAtomicEpStmt = [&](const u32 bufIndex, Expr* const valExpr) -> Stmt*{
+                    const auto makeIdxLit = [&]() -> Expr*{
+                        MString idxStr(m_arena);
+                        AppendUnsignedDecimal(idxStr, bufIndex);
+                        idxStr.push_back('u');
+                        Expr* elemIdx = AllocateAstNode<Expr>(m_arena);
+                        elemIdx->kind = ExprKind::IntegerLiteral;
+                        elemIdx->text = InternArenaString(m_arena, MStringView(idxStr.data(), idxStr.size()));
+                        elemIdx->span = stmt.span;
+                        return elemIdx;
+                    };
+                    if(!usePortableF32Cas){
+                        Expr* recv = AllocateAstNode<Expr>(m_arena);
+                        recv->kind = ExprKind::Identifier;
+                        recv->text = sp.scalarBufName;
+                        recv->span = stmt.span;
 
-                    Expr* mem = AllocateAstNode<Expr>(m_arena);
-                    mem->kind = ExprKind::MemberAccess;
-                    mem->lhs = recv;
-                    mem->text = atomicMethod;
-                    mem->span = stmt.span;
+                        Expr* mem = AllocateAstNode<Expr>(m_arena);
+                        mem->kind = ExprKind::MemberAccess;
+                        mem->lhs = recv;
+                        mem->text = atomicMethod;
+                        mem->span = stmt.span;
 
-                    Expr* zeroIdx = AllocateAstNode<Expr>(m_arena);
-                    zeroIdx->kind = ExprKind::IntegerLiteral;
-                    zeroIdx->text = "0u";
-                    zeroIdx->span = stmt.span;
+                        Expr* call = AllocateAstNode<Expr>(m_arena);
+                        call->kind = ExprKind::Call;
+                        call->lhs = mem;
+                        call->span = stmt.span;
+                        call->arguments.push_back(makeIdxLit());
+                        call->arguments.push_back(valExpr);
 
-                    Expr* call = AllocateAstNode<Expr>(m_arena);
-                    call->kind = ExprKind::Call;
-                    call->lhs = mem;
-                    call->span = stmt.span;
-                    call->arguments.push_back(zeroIdx);
-                    call->arguments.push_back(valExpr);
+                        Stmt* es = AllocateAstNode<Stmt>(m_arena);
+                        es->kind = StmtKind::ExprStmt;
+                        es->expr = call;
+                        es->span = stmt.span;
+                        return es;
+                    }
 
-                    Stmt* es = AllocateAstNode<Stmt>(m_arena);
-                    es->kind = StmtKind::ExprStmt;
-                    es->expr = call;
-                    es->span = stmt.span;
-                    return es;
+                    const auto makeIdent = [&](const MStringView name) -> Expr*{
+                        Expr* id = AllocateAstNode<Expr>(m_arena);
+                        id->kind = ExprKind::Identifier;
+                        id->text = name;
+                        id->span = stmt.span;
+                        return id;
+                    };
+                    const auto makeF32Type = [&]() -> TypeRef*{
+                        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
+                        tr->name = "f32";
+                        tr->span = stmt.span;
+                        return tr;
+                    };
+                    const auto makeAsUIntCall = [&](const MStringView varName) -> Expr*{
+                        Expr* call = AllocateAstNode<Expr>(m_arena);
+                        call->kind = ExprKind::Call;
+                        call->lhs = makeIdent("AsUInt");
+                        call->span = stmt.span;
+                        call->arguments.push_back(makeIdent(varName));
+                        return call;
+                    };
+                    const auto makeBreakIf = [&](Expr* const condExpr) -> Stmt*{
+                        Stmt* brk = AllocateAstNode<Stmt>(m_arena);
+                        brk->kind = StmtKind::Break;
+                        brk->span = stmt.span;
+
+                        Stmt* ifSt = AllocateAstNode<Stmt>(m_arena);
+                        ifSt->kind = StmtKind::If;
+                        ifSt->condition = condExpr;
+                        ifSt->statements.push_back(brk);
+                        ifSt->span = stmt.span;
+                        return ifSt;
+                    };
+
+                    Stmt* valDecl = AllocateAstNode<Stmt>(m_arena);
+                    valDecl->kind = StmtKind::VarDecl;
+                    valDecl->isConst = true;
+                    valDecl->varType = makeF32Type();
+                    valDecl->name = "__adhd_cas_val";
+                    valDecl->expr = valExpr;
+                    valDecl->span = stmt.span;
+
+                    Expr* bufLoad = AllocateAstNode<Expr>(m_arena);
+                    bufLoad->kind = ExprKind::Index;
+                    bufLoad->lhs = makeIdent(sp.scalarBufName);
+                    bufLoad->rhs = makeIdxLit();
+                    bufLoad->span = stmt.span;
+
+                    Stmt* curDecl = AllocateAstNode<Stmt>(m_arena);
+                    curDecl->kind = StmtKind::VarDecl;
+                    curDecl->isConst = false;
+                    curDecl->varType = makeF32Type();
+                    curDecl->name = "__adhd_cas_cur";
+                    curDecl->expr = bufLoad;
+                    curDecl->span = stmt.span;
+
+                    Stmt* casLoop = AllocateAstNode<Stmt>(m_arena);
+                    casLoop->kind = StmtKind::ForIndex;
+                    casLoop->span = stmt.span;
+
+                    Expr* nextArg = nullptr;
+                    if(sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::Add){
+                        Expr* addExpr = AllocateAstNode<Expr>(m_arena);
+                        addExpr->kind = ExprKind::Binary;
+                        addExpr->op = TokenType::Plus;
+                        addExpr->text = "+";
+                        addExpr->lhs = makeIdent("__adhd_cas_cur");
+                        addExpr->rhs = makeIdent("__adhd_cas_val");
+                        addExpr->span = stmt.span;
+
+                        Stmt* nextDecl = AllocateAstNode<Stmt>(m_arena);
+                        nextDecl->kind = StmtKind::VarDecl;
+                        nextDecl->isConst = true;
+                        nextDecl->varType = makeF32Type();
+                        nextDecl->name = "__adhd_cas_next";
+                        nextDecl->expr = addExpr;
+                        nextDecl->span = stmt.span;
+                        casLoop->statements.push_back(nextDecl);
+
+                        nextArg = makeIdent("__adhd_cas_next");
+                    }
+                    else{
+                        const b8 isMin = (sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::Min);
+                        Expr* cmpExpr = AllocateAstNode<Expr>(m_arena);
+                        cmpExpr->kind = ExprKind::Binary;
+                        cmpExpr->op = isMin ? TokenType::Less : TokenType::Greater;
+                        cmpExpr->text = isMin ? MStringView("<") : MStringView(">");
+                        cmpExpr->lhs = makeIdent("__adhd_cas_val");
+                        cmpExpr->rhs = makeIdent("__adhd_cas_cur");
+                        cmpExpr->span = stmt.span;
+
+                        Expr* notCmp = AllocateAstNode<Expr>(m_arena);
+                        notCmp->kind = ExprKind::Unary;
+                        notCmp->op = TokenType::Bang;
+                        notCmp->text = "!";
+                        notCmp->lhs = cmpExpr;
+                        notCmp->span = stmt.span;
+
+                        casLoop->statements.push_back(makeBreakIf(notCmp));
+                        nextArg = makeIdent("__adhd_cas_val");
+                    }
+
+                    Expr* casMem = AllocateAstNode<Expr>(m_arena);
+                    casMem->kind = ExprKind::MemberAccess;
+                    casMem->lhs = makeIdent(sp.scalarBufName);
+                    casMem->text = "atomicCompareExchange";
+                    casMem->span = stmt.span;
+
+                    Expr* casCall = AllocateAstNode<Expr>(m_arena);
+                    casCall->kind = ExprKind::Call;
+                    casCall->lhs = casMem;
+                    casCall->span = stmt.span;
+                    casCall->arguments.push_back(makeIdxLit());
+                    casCall->arguments.push_back(makeIdent("__adhd_cas_cur"));
+                    casCall->arguments.push_back(nextArg);
+
+                    Stmt* prevDecl = AllocateAstNode<Stmt>(m_arena);
+                    prevDecl->kind = StmtKind::VarDecl;
+                    prevDecl->isConst = true;
+                    prevDecl->varType = makeF32Type();
+                    prevDecl->name = "__adhd_cas_prev";
+                    prevDecl->expr = casCall;
+                    prevDecl->span = stmt.span;
+                    casLoop->statements.push_back(prevDecl);
+
+                    Expr* bitEq = AllocateAstNode<Expr>(m_arena);
+                    bitEq->kind = ExprKind::Binary;
+                    bitEq->op = TokenType::EqualEqual;
+                    bitEq->text = "==";
+                    bitEq->lhs = makeAsUIntCall("__adhd_cas_prev");
+                    bitEq->rhs = makeAsUIntCall("__adhd_cas_cur");
+                    bitEq->span = stmt.span;
+                    casLoop->statements.push_back(makeBreakIf(bitEq));
+
+                    Expr* curAssign = AllocateAstNode<Expr>(m_arena);
+                    curAssign->kind = ExprKind::Binary;
+                    curAssign->op = TokenType::Equal;
+                    curAssign->text = "=";
+                    curAssign->lhs = makeIdent("__adhd_cas_cur");
+                    curAssign->rhs = makeIdent("__adhd_cas_prev");
+                    curAssign->span = stmt.span;
+
+                    Stmt* curAssignStmt = AllocateAstNode<Stmt>(m_arena);
+                    curAssignStmt->kind = StmtKind::ExprStmt;
+                    curAssignStmt->expr = curAssign;
+                    curAssignStmt->span = stmt.span;
+                    casLoop->statements.push_back(curAssignStmt);
+
+                    Stmt* block = AllocateAstNode<Stmt>(m_arena);
+                    block->kind = StmtKind::Block;
+                    block->span = stmt.span;
+                    block->statements.push_back(valDecl);
+                    block->statements.push_back(curDecl);
+                    block->statements.push_back(casLoop);
+                    return block;
                 };
 
-                if(__hidden_adhd_adhd_stmt::SupportsWaveReduction(sp.elemBase, sp.reductionKind)){
+                if(sp.elemBase == "b8"){
+                    Expr* hasRef = AllocateAstNode<Expr>(m_arena);
+                    hasRef->kind = ExprKind::Identifier;
+                    hasRef->text = sp.redHasName;
+                    hasRef->span = stmt.span;
+
+                    Expr* accRef = AllocateAstNode<Expr>(m_arena);
+                    accRef->kind = ExprKind::Identifier;
+                    accRef->text = sp.redVarName;
+                    accRef->span = stmt.span;
+
+                    Expr* waveCondArg = nullptr;
+                    Expr* writeMaskLit = AllocateAstNode<Expr>(m_arena);
+                    writeMaskLit->kind = ExprKind::IntegerLiteral;
+                    writeMaskLit->span = stmt.span;
+                    if(sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::LogicalOr){
+                        Expr* bothTrue = AllocateAstNode<Expr>(m_arena);
+                        bothTrue->kind = ExprKind::Binary;
+                        bothTrue->op = TokenType::AmpersandAmpersand;
+                        bothTrue->text = "&&";
+                        bothTrue->lhs = hasRef;
+                        bothTrue->rhs = accRef;
+                        bothTrue->span = stmt.span;
+                        waveCondArg = bothTrue;
+                        writeMaskLit->text = "1u";
+                    }
+                    else{
+                        Expr* notAcc = AllocateAstNode<Expr>(m_arena);
+                        notAcc->kind = ExprKind::Unary;
+                        notAcc->op = TokenType::Bang;
+                        notAcc->text = "!";
+                        notAcc->lhs = accRef;
+                        notAcc->span = stmt.span;
+
+                        Expr* falsified = AllocateAstNode<Expr>(m_arena);
+                        falsified->kind = ExprKind::Binary;
+                        falsified->op = TokenType::AmpersandAmpersand;
+                        falsified->text = "&&";
+                        falsified->lhs = hasRef;
+                        falsified->rhs = notAcc;
+                        falsified->span = stmt.span;
+                        waveCondArg = falsified;
+                        writeMaskLit->text = "0u";
+                    }
+
+                    Expr* waveAnyId = AllocateAstNode<Expr>(m_arena);
+                    waveAnyId->kind = ExprKind::Identifier;
+                    waveAnyId->text = "WaveActiveAnyTrue";
+                    waveAnyId->span = stmt.span;
+
+                    Expr* waveAnyCall = AllocateAstNode<Expr>(m_arena);
+                    waveAnyCall->kind = ExprKind::Call;
+                    waveAnyCall->lhs = waveAnyId;
+                    waveAnyCall->span = stmt.span;
+                    waveAnyCall->arguments.push_back(waveCondArg);
+
+                    Expr* firstLaneId = AllocateAstNode<Expr>(m_arena);
+                    firstLaneId->kind = ExprKind::Identifier;
+                    firstLaneId->text = "WaveIsFirstLane";
+                    firstLaneId->span = stmt.span;
+
+                    Expr* firstLaneCall = AllocateAstNode<Expr>(m_arena);
+                    firstLaneCall->kind = ExprKind::Call;
+                    firstLaneCall->lhs = firstLaneId;
+                    firstLaneCall->span = stmt.span;
+
+                    Expr* condAnd = AllocateAstNode<Expr>(m_arena);
+                    condAnd->kind = ExprKind::Binary;
+                    condAnd->op = TokenType::AmpersandAmpersand;
+                    condAnd->text = "&&";
+                    condAnd->lhs = waveAnyCall;
+                    condAnd->rhs = firstLaneCall;
+                    condAnd->span = stmt.span;
+
+                    Stmt* ifStmt = AllocateAstNode<Stmt>(m_arena);
+                    ifStmt->kind = StmtKind::If;
+                    ifStmt->condition = condAnd;
+                    ifStmt->statements.push_back(makeAtomicEpStmt(0u, writeMaskLit));
+                    ifStmt->span = stmt.span;
+                    stmt.statements.push_back(ifStmt);
+                }
+                else if(sp.vectorLanes > 0u){
+                    static constexpr MStringView s_VecCompNames[4u] = { "x", "y", "z", "w" };
+                    const b8 useWave = __hidden_adhd_adhd_stmt::SupportsWaveReduction(sp.vectorLaneBase, sp.reductionKind);
+                    Expr* hasRef = AllocateAstNode<Expr>(m_arena);
+                    hasRef->kind = ExprKind::Identifier;
+                    hasRef->text = sp.redHasName;
+                    hasRef->span = stmt.span;
+
+                    Stmt* ifStmt = AllocateAstNode<Stmt>(m_arena);
+                    ifStmt->kind = StmtKind::If;
+                    ifStmt->span = stmt.span;
+                    if(useWave){
+                        MString anyVarStr("__adhd_red_any_", m_arena);
+                        anyVarStr.append(sp.varName.data(), sp.varName.size());
+                        const MStringView anyVarName = InternArenaString(m_arena, MStringView(anyVarStr.data(), anyVarStr.size()));
+
+                        Expr* waveAnyId = AllocateAstNode<Expr>(m_arena);
+                        waveAnyId->kind = ExprKind::Identifier;
+                        waveAnyId->text = "WaveActiveAnyTrue";
+                        waveAnyId->span = stmt.span;
+
+                        Expr* waveAnyCall = AllocateAstNode<Expr>(m_arena);
+                        waveAnyCall->kind = ExprKind::Call;
+                        waveAnyCall->lhs = waveAnyId;
+                        waveAnyCall->span = stmt.span;
+                        waveAnyCall->arguments.push_back(hasRef);
+
+                        TypeRef* b8Type = AllocateAstNode<TypeRef>(m_arena);
+                        b8Type->name = "b8";
+                        b8Type->span = stmt.span;
+
+                        Stmt* anyDecl = AllocateAstNode<Stmt>(m_arena);
+                        anyDecl->kind = StmtKind::VarDecl;
+                        anyDecl->isConst = true;
+                        anyDecl->varType = b8Type;
+                        anyDecl->name = anyVarName;
+                        anyDecl->expr = waveAnyCall;
+                        anyDecl->span = stmt.span;
+                        stmt.statements.push_back(anyDecl);
+
+                        Expr* anyRef = AllocateAstNode<Expr>(m_arena);
+                        anyRef->kind = ExprKind::Identifier;
+                        anyRef->text = anyVarName;
+                        anyRef->span = stmt.span;
+
+                        Expr* firstLaneId = AllocateAstNode<Expr>(m_arena);
+                        firstLaneId->kind = ExprKind::Identifier;
+                        firstLaneId->text = "WaveIsFirstLane";
+                        firstLaneId->span = stmt.span;
+
+                        Expr* firstLaneCall = AllocateAstNode<Expr>(m_arena);
+                        firstLaneCall->kind = ExprKind::Call;
+                        firstLaneCall->lhs = firstLaneId;
+                        firstLaneCall->span = stmt.span;
+
+                        Expr* condAnd = AllocateAstNode<Expr>(m_arena);
+                        condAnd->kind = ExprKind::Binary;
+                        condAnd->op = TokenType::AmpersandAmpersand;
+                        condAnd->text = "&&";
+                        condAnd->lhs = anyRef;
+                        condAnd->rhs = firstLaneCall;
+                        condAnd->span = stmt.span;
+                        ifStmt->condition = condAnd;
+                    }
+                    else{
+                        ifStmt->condition = hasRef;
+                    }
+
+                    for(u8 lane = 0u; lane < sp.vectorLanes; ++lane){
+                        Expr* accRef = AllocateAstNode<Expr>(m_arena);
+                        accRef->kind = ExprKind::Identifier;
+                        accRef->text = sp.redVarName;
+                        accRef->span = stmt.span;
+
+                        Expr* laneMem = AllocateAstNode<Expr>(m_arena);
+                        laneMem->kind = ExprKind::MemberAccess;
+                        laneMem->lhs = accRef;
+                        laneMem->text = s_VecCompNames[lane];
+                        laneMem->span = stmt.span;
+
+                        Expr* atomicArg = laneMem;
+                        if(useWave){
+                            Expr* waveOpId = AllocateAstNode<Expr>(m_arena);
+                            waveOpId->kind = ExprKind::Identifier;
+                            waveOpId->text = __hidden_adhd_adhd_stmt::ReductionWaveBuiltinName(sp.reductionKind);
+                            waveOpId->span = stmt.span;
+
+                            Expr* waveOpCall = AllocateAstNode<Expr>(m_arena);
+                            waveOpCall->kind = ExprKind::Call;
+                            waveOpCall->lhs = waveOpId;
+                            waveOpCall->span = stmt.span;
+                            waveOpCall->arguments.push_back(laneMem);
+
+                            MString waveLaneStr("__adhd_red_wave_", m_arena);
+                            waveLaneStr.append(sp.varName.data(), sp.varName.size());
+                            waveLaneStr.push_back('_');
+                            AppendUnsignedDecimal(waveLaneStr, lane);
+                            const MStringView waveLaneName = InternArenaString(m_arena, MStringView(waveLaneStr.data(), waveLaneStr.size()));
+
+                            TypeRef* laneType = AllocateAstNode<TypeRef>(m_arena);
+                            laneType->name = sp.vectorLaneBase;
+                            laneType->span = stmt.span;
+
+                            Stmt* waveLaneDecl = AllocateAstNode<Stmt>(m_arena);
+                            waveLaneDecl->kind = StmtKind::VarDecl;
+                            waveLaneDecl->isConst = true;
+                            waveLaneDecl->varType = laneType;
+                            waveLaneDecl->name = waveLaneName;
+                            waveLaneDecl->expr = waveOpCall;
+                            waveLaneDecl->span = stmt.span;
+                            stmt.statements.push_back(waveLaneDecl);
+
+                            Expr* waveLaneRef = AllocateAstNode<Expr>(m_arena);
+                            waveLaneRef->kind = ExprKind::Identifier;
+                            waveLaneRef->text = waveLaneName;
+                            waveLaneRef->span = stmt.span;
+                            atomicArg = waveLaneRef;
+                        }
+                        ifStmt->statements.push_back(makeAtomicEpStmt(lane, atomicArg));
+                    }
+                    stmt.statements.push_back(ifStmt);
+                }
+                else if(__hidden_adhd_adhd_stmt::SupportsWaveReduction(sp.elemBase, sp.reductionKind)){
                     MString anyVarStr("__adhd_red_any_", m_arena);
                     anyVarStr.append(sp.varName.data(), sp.varName.size());
                     const MStringView anyVarName = InternArenaString(m_arena, MStringView(anyVarStr.data(), anyVarStr.size()));
@@ -3078,7 +4834,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     Stmt* ifStmt = AllocateAstNode<Stmt>(m_arena);
                     ifStmt->kind = StmtKind::If;
                     ifStmt->condition = condAnd;
-                    ifStmt->statements.push_back(makeAtomicEpStmt(waveRef));
+                    ifStmt->statements.push_back(makeAtomicEpStmt(0u, waveRef));
                     ifStmt->span = stmt.span;
                     stmt.statements.push_back(ifStmt);
                 }
@@ -3096,7 +4852,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     Stmt* ifStmt = AllocateAstNode<Stmt>(m_arena);
                     ifStmt->kind = StmtKind::If;
                     ifStmt->condition = hasRef;
-                    ifStmt->statements.push_back(makeAtomicEpStmt(accRef));
+                    ifStmt->statements.push_back(makeAtomicEpStmt(0u, accRef));
                     ifStmt->span = stmt.span;
                     stmt.statements.push_back(ifStmt);
                 }
@@ -3219,9 +4975,20 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 kernel->body.push_back(bodyStmt);
         }
 
-        if(stmt.hasGpuCpuThreshold && !GpuPartitionAnalyzer::SupportsCpuKernelRun(*kernel, m_symbols)){
-            reportError(errors, stmt.span, "'[cpu_threshold(...)]' on 'gpu_for' body uses shader-only constructs and cannot execute on CPU");
+        if(GpuPartitionAnalyzer::CpuRunnerUsesGroupSync(*kernel, m_symbols, nullptr)){
+            reportError(errors, stmt.span, "'gpu_for' cannot call group-synchronizing barriers ('*WithGroupSync'); use a '[gpu_kernel]' or '[gpu_pipeline]' compute stage instead");
             ok = false;
+        }
+
+        if(stmt.hasGpuCpuThreshold){
+            m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
+                stmt.span,
+                kernel,
+                nullptr,
+                {},
+                MVector<TypeArg>(m_arena),
+                "'[cpu_threshold(...)]' on 'gpu_for' body uses shader-only constructs and cannot execute on CPU"
+            });
         }
 
         stmt.synthesizedGpuKernel = kernel;

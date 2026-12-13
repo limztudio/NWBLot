@@ -12,13 +12,13 @@ class LightSpaceShadowLogReporter{
     public void reportRayFailures(in u32 failureFlags, mut u32 inOutReportedFailures)const{
         const u32 newFailures = failureFlags & ~inOutReportedFailures;
         inOutReportedFailures |= failureFlags;
-        if((newFailures & s_LightSpaceCsgRayFailureUnsupported) != 0u)
+        if((newFailures & s_ShaderCsgRayFailureUnsupported) != 0u)
             warning("RendererSystem: CSG direct-shadow traversal rejected unsupported receiver or cutter geometry; conservative occlusion retained");
-        if((newFailures & s_LightSpaceCsgRayFailureCapacity) != 0u)
+        if((newFailures & s_ShaderCsgRayFailureCapacity) != 0u)
             warning("RendererSystem: CSG direct-shadow traversal exceeded closed-crossing or BVH stack capacity (flags=2); conservative occlusion retained");
-        if((newFailures & s_LightSpaceCsgRayFailureTopology) != 0u)
+        if((newFailures & s_ShaderCsgRayFailureTopology) != 0u)
             warning("RendererSystem: CSG direct-shadow traversal rejected incomplete or invalid solid topology; conservative occlusion retained");
-        if((newFailures & s_LightSpaceCsgRayFailureOpenCapacity) != 0u)
+        if((newFailures & s_ShaderCsgRayFailureOpenCapacity) != 0u)
             warning("RendererSystem: CSG direct-shadow traversal exceeded open-surface capacity (flags=16); conservative occlusion retained");
     }
 

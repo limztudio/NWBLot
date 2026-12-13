@@ -102,7 +102,7 @@ b8 RecordReflectionHardwareIndirectDispatch(
     mut GpuTimingFrameTransaction timing = dispatch.deref().timing.value();
     if(beginTiming && !timing.begin(s_TimingScopeReflectionHardware, graphics.getDevice(), commandList))
         return false;
-    GpuDispatchIndirectVariant(
+    if(!GpuDispatchIndirectVariant(
         ctx,
         ReflectionResolveHwPipeline,
         variant.value(),
@@ -110,8 +110,7 @@ b8 RecordReflectionHardwareIndirectDispatch(
         indirectByteOffset,
         MakeReflectionCsgDispatchPushConstants(resources.frameParametersDescriptor, rayOffset),
         resources.scene.tlas
-    );
-    if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+    ))
         return false;
     if(endTiming)
         return timing.recordEnd(commandList);
@@ -287,14 +286,15 @@ b8 AddReflectionDispatch(
     const u32 dispatchHeight = resources.parameters.height;
     const auto added = dispatchPass.submitBatch(
         lambda[in stageCopy, in buildArgsCsgVariant, in frameParameters, in dispatchWidth, in dispatchHeight](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
+            b8 dispatchOk = false;
             if(stageCopy == ReflectionDispatchStage::BuildArgs){
                 ReflectionBuildArgsPipeline::NwbRtCsgEnabled csgAxis = ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V0;
                 if(buildArgsCsgVariant)
                     csgAxis = ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1;
-                GpuDispatchGroupsVariant(ctx, ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V0, csgAxis, 1u, 1u, 1u, frameParameters);
+                dispatchOk = GpuDispatchGroupsVariant(ctx, ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V0, csgAxis, 1u, 1u, 1u, frameParameters);
             }
             else{
-                GpuDispatchGroups(
+                dispatchOk = GpuDispatchGroups(
                     ctx,
                     ReflectionClassifyPipeline,
                     DivideUpWrapping(dispatchWidth, s_ShaderReflectionClassifyGroupSize),
@@ -303,7 +303,7 @@ b8 AddReflectionDispatch(
                     frameParameters
                 );
             }
-            return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
+            return dispatchOk;
         }
     );
     if(!added.has_value()){

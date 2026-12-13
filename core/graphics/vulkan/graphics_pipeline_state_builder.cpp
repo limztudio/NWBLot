@@ -74,23 +74,20 @@ Expected<VkPipelineMultisampleStateCreateInfo> GraphicsPipelineStateBuilder::Con
     return state;
 }
 
-void GraphicsPipelineStateBuilder::ConfigurePipelineDepthStencilState(const DepthStencilState& state, PipelineStencilFaceMode::Enum stencilFaceMode, VkPipelineDepthStencilStateCreateInfo& outState)noexcept{
+void GraphicsPipelineStateBuilder::ConfigurePipelineDepthStencilState(const DepthStencilState& state, VkPipelineDepthStencilStateCreateInfo& outState)noexcept{
     outState = MakeVkStruct<VkPipelineDepthStencilStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO);
     outState.depthTestEnable = state.depthTestEnable ? VK_TRUE : VK_FALSE;
     outState.depthWriteEnable = state.depthWriteEnable ? VK_TRUE : VK_FALSE;
     outState.depthCompareOp = ConvertCompareOp(state.depthFunc);
     outState.depthBoundsTestEnable = VK_FALSE;
     outState.stencilTestEnable = state.stencilEnable ? VK_TRUE : VK_FALSE;
-    if(stencilFaceMode == PipelineStencilFaceMode::IncludeStencilFaces){
-        outState.front = ConvertStencilOpState(state, state.frontFaceStencil);
-        outState.back = ConvertStencilOpState(state, state.backFaceStencil);
-    }
+    outState.front = ConvertStencilOpState(state, state.frontFaceStencil);
+    outState.back = ConvertStencilOpState(state, state.backFaceStencil);
 }
 
 Expected<GraphicsPipelineFixedState> GraphicsPipelineStateBuilder::BuildGraphicsPipelineFixedState(
     const FramebufferInfo& fbinfo,
     const RenderState& renderState,
-    const PipelineStencilFaceMode::Enum stencilFaceMode,
     const Span<const VkDynamicState> dynamicStates,
     TStringView operationName,
     Alloc::ScratchArena& scratchArena
@@ -105,7 +102,7 @@ Expected<GraphicsPipelineFixedState> GraphicsPipelineStateBuilder::BuildGraphics
         return MakeUnexpected(Failure{});
     state.multisampling = *multisampling;
 
-    ConfigurePipelineDepthStencilState(renderState.depthStencilState, stencilFaceMode, state.depthStencil);
+    ConfigurePipelineDepthStencilState(renderState.depthStencilState, state.depthStencil);
 
     state.colorBlending = BuildPipelineColorBlendState(fbinfo, renderState.blendState, state.blendAttachments);
 

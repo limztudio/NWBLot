@@ -66,7 +66,6 @@ static_assert(static_cast<u8>(Core::Common::LogType::Fatal) == 5u);
 static_assert(static_cast<u8>(Core::Common::LogType::Assert) == 6u);
 
 using CrashBytes = Vector<u8, Core::Alloc::ScratchArena>;
-using CrashText = CrashReportText;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

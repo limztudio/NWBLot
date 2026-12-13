@@ -67,10 +67,6 @@ ToolCliOption ToolCli::addFlag(const AStringView names, b8& output, const AStrin
     return ToolCliOption(*m_app.add_flag(AInteropString(names), output, AInteropString(description)));
 }
 
-ToolCliOption ToolCli::addF32(const AStringView names, f32& output, const AStringView description){
-    return ToolCliOption(*m_app.add_option(AInteropString(names), output, AInteropString(description)));
-}
-
 ToolCliOption ToolCli::addF64(const AStringView names, f64& output, const AStringView description){
     return ToolCliOption(*m_app.add_option(AInteropString(names), output, AInteropString(description)));
 }

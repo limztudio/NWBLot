@@ -5,7 +5,7 @@
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/ui/ui_fixture_paint_and_text_visible.adhd>
 #include <impl/ecs_ui/toolkit/widgets/image_style.adhd>
-#include <impl/ecs_ui/toolkit/widgets/tooltip.adhd>
+#include <impl/ecs_ui/toolkit/widgets/tooltip_style.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

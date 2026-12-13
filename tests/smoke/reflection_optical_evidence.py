@@ -1,5 +1,6 @@
 import re
 
+from reflection_marker_parser import parse_integer_marker_records
 from reflection_statistics import ReflectionStatistics
 from reflection_optical_reference import DENSE_CASES
 from reflection_smoke import DEFAULT_RAY_BUDGET
@@ -111,18 +112,15 @@ class ReflectionOpticalEvidence:
             if key in by_key:
                 raise SmokeFailure("duplicate completed source-frame identity for CSG slice packets")
             by_key[key] = sample
+        records = parse_integer_marker_records(
+            log_text,
+            LIT_REFLECTIONSMOKESLICEPACKETS,
+            SLICE_PACKET_FIELDS,
+            malformed_message="malformed accepted CSG slice-packet observation",
+            fields_message="accepted CSG slice-packet observation lacks exact fields",
+        )
         observations = {}
-        for line in log_text.splitlines():
-            if LIT_REFLECTIONSMOKESLICEPACKETS not in line:
-                continue
-            record = {}
-            for field in line.split(LIT_REFLECTIONSMOKESLICEPACKETS, 1)[1].strip().split():
-                match = re.fullmatch(r"([a-z_]+)=([0-9]+)", field)
-                if not match or match[1] in record:
-                    raise SmokeFailure("malformed accepted CSG slice-packet observation")
-                record[match[1]] = int(match[2])
-            if set(record) != set(SLICE_PACKET_FIELDS):
-                raise SmokeFailure("accepted CSG slice-packet observation lacks exact fields")
+        for record in records:
             if record[LIT_SOURCE_FRAME] in observations:
                 raise SmokeFailure("duplicate accepted CSG slice-packet source frame")
             observations[record[LIT_SOURCE_FRAME]] = record

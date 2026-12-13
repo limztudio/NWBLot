@@ -309,8 +309,9 @@ void LayoutOptimizer::resolveTypeSizeAndAlign(const TypeRef& type, const u32 dep
             outAlign = classDecl->totalAlign;
             return;
         }
-        if(!type.templateArgs.empty() && m_unit){
-            for(const ClassTemplateInstantiation* inst : m_unit->templateInstantiations){
+        if(!type.templateArgs.empty()){
+            const TranslationUnit& tu = m_unit ? *m_unit : m_symbols.translationUnit();
+            for(const ClassTemplateInstantiation* inst : tu.templateInstantiations){
                 if(inst && inst->templateDecl == classDecl && TypeComparator(m_symbols).areTemplateArgListsEqual(inst->templateArgs, type.templateArgs)){
                     outSize = inst->totalSize;
                     outAlign = inst->totalAlign;
@@ -439,6 +440,16 @@ void LayoutOptimizer::recomputeClassLayout(ClassDecl& classDecl, const b8 hasPol
 
     if(!classDecl.systemTypeName.empty() || (classDecl.concreteBase && classDecl.concreteBase->canBorrowMotherArena() && classDecl.concreteBase->needsClassArena))
         classDecl.needsClassArena = true;
+
+    if(keepFieldOrder){
+        classDecl.orderedFields.clear();
+        classDecl.orderedFields.reserve(classDecl.fields.size());
+        for(FieldDecl* field : classDecl.fields){
+            if(!field || !field->type || field->isStatic)
+                continue;
+            classDecl.orderedFields.push_back(field);
+        }
+    }
 
     for(FieldDecl* field : classDecl.orderedFields){
         if(field && field->type)

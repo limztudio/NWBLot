@@ -562,8 +562,37 @@ void BuildSoftBodyDistanceConstraintColors(
     ScatterColoredSoftBodyConstraints<GpuPhysicsSoftConstraint>(scratch.flatVerts, 2u, particleCount, scratch.constraintSrc, outOrdered, outSlices, scratch);
 }
 
-void BuildSoftBodyVolumeConstraintColors(
+b8 TryBuildSoftBodyQuadGpuConstraint(
+    in SoftBodyVolumeConstraint vc,
     in SoftBody softBody,
+    in u32 particleCount,
+    mut SoftBodyColorScratch scratch,
+    mut GpuPhysicsSoftConstraint outGc
+){
+    if(!TryAppendSoftBodyQuadVertices(vc.p0, vc.p1, vc.p2, vc.p3, softBody, particleCount, scratch))
+        return false;
+    outGc.indices = u32x4(vc.p0, vc.p1, vc.p2, vc.p3);
+    outGc.restCompLambdaPad = f32x4(vc.restVolume, vc.compliance, vc.lambda, 0.0f);
+    return true;
+}
+
+b8 TryBuildSoftBodyQuadGpuConstraint(
+    in SoftBodyDihedralBendingConstraint dbc,
+    in SoftBody softBody,
+    in u32 particleCount,
+    mut SoftBodyColorScratch scratch,
+    mut GpuPhysicsSoftConstraint outGc
+){
+    if(!TryAppendSoftBodyQuadVertices(dbc.p0, dbc.p1, dbc.p2, dbc.p3, softBody, particleCount, scratch))
+        return false;
+    outGc.indices = u32x4(dbc.p0, dbc.p1, dbc.p2, dbc.p3);
+    outGc.restCompLambdaPad = f32x4(dbc.restAngle, dbc.compliance, dbc.lambda, 0.0f);
+    return true;
+}
+
+void BuildSoftBodyQuadConstraintColors<ConstraintT>(
+    in SoftBody softBody,
+    in Span<ConstraintT> constraints,
     mut Vector<GpuPhysicsSoftConstraint> outOrdered,
     mut Vector<SoftBodyColorSlice> outSlices,
     mut SoftBodyColorScratch scratch
@@ -571,25 +600,36 @@ void BuildSoftBodyVolumeConstraintColors(
     outOrdered.clear();
     outSlices.clear();
     const u32 particleCount = cast<u32>(softBody.particles.size());
-    if(particleCount < 4u || softBody.volumeConstraints.empty())
+    if(particleCount < 4u || constraints.empty())
         return;
 
     scratch.flatVerts.clear();
     scratch.constraintSrc.clear();
-    scratch.flatVerts.reserve(softBody.volumeConstraints.size() * 4u);
-    scratch.constraintSrc.reserve(softBody.volumeConstraints.size());
+    scratch.flatVerts.reserve(constraints.size() * 4u);
+    scratch.constraintSrc.reserve(constraints.size());
 
-    for(usize i = 0u; i < softBody.volumeConstraints.size(); ++i){
-        in SoftBodyVolumeConstraint vc = softBody.volumeConstraints[i];
-        if(!TryAppendSoftBodyQuadVertices(vc.p0, vc.p1, vc.p2, vc.p3, softBody, particleCount, scratch))
-            continue;
+    for(usize i = 0u; i < constraints.size(); ++i){
         GpuPhysicsSoftConstraint gc;
-        gc.indices = u32x4(vc.p0, vc.p1, vc.p2, vc.p3);
-        gc.restCompLambdaPad = f32x4(vc.restVolume, vc.compliance, vc.lambda, 0.0f);
-        scratch.constraintSrc.push_back(gc);
+        if(TryBuildSoftBodyQuadGpuConstraint(constraints[i], softBody, particleCount, scratch, gc))
+            scratch.constraintSrc.push_back(gc);
     }
 
     ScatterColoredSoftBodyConstraints<GpuPhysicsSoftConstraint>(scratch.flatVerts, 4u, particleCount, scratch.constraintSrc, outOrdered, outSlices, scratch);
+}
+
+void BuildSoftBodyVolumeConstraintColors(
+    in SoftBody softBody,
+    mut Vector<GpuPhysicsSoftConstraint> outOrdered,
+    mut Vector<SoftBodyColorSlice> outSlices,
+    mut SoftBodyColorScratch scratch
+){
+    BuildSoftBodyQuadConstraintColors<SoftBodyVolumeConstraint>(
+        softBody,
+        Span<SoftBodyVolumeConstraint>(softBody.volumeConstraints),
+        outOrdered,
+        outSlices,
+        scratch
+    );
 }
 
 void BuildSoftBodyBendingConstraintColors(
@@ -598,28 +638,13 @@ void BuildSoftBodyBendingConstraintColors(
     mut Vector<SoftBodyColorSlice> outSlices,
     mut SoftBodyColorScratch scratch
 ){
-    outOrdered.clear();
-    outSlices.clear();
-    const u32 particleCount = cast<u32>(softBody.particles.size());
-    if(particleCount < 4u || softBody.dihedralBendingConstraints.empty())
-        return;
-
-    scratch.flatVerts.clear();
-    scratch.constraintSrc.clear();
-    scratch.flatVerts.reserve(softBody.dihedralBendingConstraints.size() * 4u);
-    scratch.constraintSrc.reserve(softBody.dihedralBendingConstraints.size());
-
-    for(usize i = 0u; i < softBody.dihedralBendingConstraints.size(); ++i){
-        in SoftBodyDihedralBendingConstraint dbc = softBody.dihedralBendingConstraints[i];
-        if(!TryAppendSoftBodyQuadVertices(dbc.p0, dbc.p1, dbc.p2, dbc.p3, softBody, particleCount, scratch))
-            continue;
-        GpuPhysicsSoftConstraint gc;
-        gc.indices = u32x4(dbc.p0, dbc.p1, dbc.p2, dbc.p3);
-        gc.restCompLambdaPad = f32x4(dbc.restAngle, dbc.compliance, dbc.lambda, 0.0f);
-        scratch.constraintSrc.push_back(gc);
-    }
-
-    ScatterColoredSoftBodyConstraints<GpuPhysicsSoftConstraint>(scratch.flatVerts, 4u, particleCount, scratch.constraintSrc, outOrdered, outSlices, scratch);
+    BuildSoftBodyQuadConstraintColors<SoftBodyDihedralBendingConstraint>(
+        softBody,
+        Span<SoftBodyDihedralBendingConstraint>(softBody.dihedralBendingConstraints),
+        outOrdered,
+        outSlices,
+        scratch
+    );
 }
 
 void BuildSoftBodyTetherConstraintColors(

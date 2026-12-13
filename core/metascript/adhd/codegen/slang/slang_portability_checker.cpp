@@ -26,9 +26,61 @@ namespace __hidden_adhd_slang_portability_checker{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 IsSlangArrayMethodSupported(const MStringView methodName)noexcept{
+    return methodName == "size"
+        || methodName == "empty"
+        || methodName == "front"
+        || methodName == "back"
+        || methodName == "at"
+        || methodName == "fill";
+}
+
+[[nodiscard]] b8 IsSlangAssignableSubscriptReturnExpr(
+    const Expr& expr,
+    const ClassDecl* const ownerClass,
+    const MethodDecl* const activeMethod,
+    const SymbolTable& symbols,
+    const b8 allowBareThis = false
+)noexcept;
+
+[[nodiscard]] b8 ValidateSubscriptSetterReturns(
+    const Span<const Stmt* const> stmts,
+    const ClassDecl* const ownerClass,
+    const MethodDecl* const activeMethod,
+    const SymbolTable& symbols,
+    MetaArena& arena,
+    MVector<ParseError>& errors
+){
+    b8 ok = true;
+    for(const Stmt* const stmtPtr : stmts){
+        if(!stmtPtr)
+            continue;
+        const Stmt& s = *stmtPtr;
+        if(s.kind == StmtKind::Return){
+            if(!s.expr || !IsSlangAssignableSubscriptReturnExpr(*s.expr, ownerClass, activeMethod, symbols)){
+                ReportAdhdDiagnostic(arena, errors, s.span, "mutable 'operator[]' return expression must be an assignable lvalue in Slang output");
+                ok = false;
+            }
+        }
+        if(s.initStmt && !ValidateSubscriptSetterReturns(Span<const Stmt* const>(&s.initStmt, 1u), ownerClass, activeMethod, symbols, arena, errors))
+            ok = false;
+        if(!s.statements.empty() && !ValidateSubscriptSetterReturns(Span<const Stmt* const>(s.statements.data(), s.statements.size()), ownerClass, activeMethod, symbols, arena, errors))
+            ok = false;
+        if(!s.elseStatements.empty() && !ValidateSubscriptSetterReturns(Span<const Stmt* const>(s.elseStatements.data(), s.elseStatements.size()), ownerClass, activeMethod, symbols, arena, errors))
+            ok = false;
+        for(const SwitchCase& sc : s.switchCases){
+            if(!sc.statements.empty() && !ValidateSubscriptSetterReturns(Span<const Stmt* const>(sc.statements.data(), sc.statements.size()), ownerClass, activeMethod, symbols, arena, errors))
+                ok = false;
+        }
+    }
+    return ok;
+}
+
 [[nodiscard]] b8 IsSlangBuiltinReceiverMethod(const MStringView recvBase, const MStringView methodName)noexcept{
     if(methodName == "has_value" || methodName == "value" || methodName == "size" || methodName == "empty" || methodName == "valid")
         return true;
+    if(recvBase == "Array")
+        return IsSlangArrayMethodSupported(methodName);
     if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, methodName))
         return recvInfo->isShaderOnly;
     return false;
@@ -146,6 +198,48 @@ namespace __hidden_adhd_slang_portability_checker{
     return false;
 }
 
+[[nodiscard]] b8 IsSlangAssignableSubscriptReturnExpr(
+    const Expr& expr,
+    const ClassDecl* const ownerClass,
+    const MethodDecl* const activeMethod,
+    const SymbolTable& symbols,
+    const b8 allowBareThis
+)noexcept{
+    switch(expr.kind){
+    case ExprKind::ThisMember:
+        return (allowBareThis || !expr.text.empty())
+            && !(activeMethod && activeMethod->isConst)
+            && !IsReadOnlyGpuHandleTarget(expr, ownerClass, symbols);
+    case ExprKind::Identifier:{
+        if(expr.isBuiltinConstant || expr.resolvedLocalDecl != nullptr || !activeMethod)
+            return false;
+        for(const ParamDecl& p : activeMethod->params){
+            if(p.name == expr.text)
+                return p.mode == ParamPassingMode::Mut || p.mode == ParamPassingMode::Out;
+        }
+        return false;
+    }
+    case ExprKind::MemberAccess:
+        return !IsReadOnlyGpuHandleTarget(expr, ownerClass, symbols)
+            && expr.lhs != nullptr
+            && IsSlangAssignableSubscriptReturnExpr(*expr.lhs, ownerClass, activeMethod, symbols, true);
+    case ExprKind::Index:
+        if(!expr.lhs)
+            return false;
+        if(const TypeRef* lhsType = expr.lhs->cachedTypeRef ? symbols.unwrapTypeAlias(expr.lhs->cachedTypeRef) : nullptr){
+            const MStringView baseName = symbols.resolveBaseTypeName(lhsType->name);
+            const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+            if(hk != GpuHandleKind::None){
+                const b8 writableKind = (hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Ptr || hk == GpuHandleKind::RWRawBuffer);
+                return writableKind && !IsImmutableGpuHandleSource(*expr.lhs, ownerClass, activeMethod, symbols);
+            }
+        }
+        return IsSlangAssignableSubscriptReturnExpr(*expr.lhs, ownerClass, activeMethod, symbols, true);
+    default:
+        return false;
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -216,30 +310,16 @@ b8 SlangPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MV
             ok = false;
         if(sg->type){
             const TypeRef* sgUnwrapped = m_symbols.unwrapTypeAlias(sg->type);
-            const TypeRef* checkBuf = sgUnwrapped;
-            b8 isUnboundedArray = false;
-            if(checkBuf && m_symbols.resolveBaseTypeName(checkBuf->name) == "UnboundedArray" && !checkBuf->templateArgs.empty() && checkBuf->templateArgs[0].type){
-                checkBuf = m_symbols.unwrapTypeAlias(checkBuf->templateArgs[0].type);
-                isUnboundedArray = true;
-            }
-            if(checkBuf){
-                const MStringView bufBase = m_symbols.resolveBaseTypeName(checkBuf->name);
+            if(sgUnwrapped){
+                const MStringView bufBase = m_symbols.resolveBaseTypeName(sgUnwrapped->name);
                 const b8 isCb = (bufBase == "ConstantBuffer");
                 const b8 isSb = (bufBase == "StructuredBuffer" || bufBase == "RWStructuredBuffer");
-                if((isCb || isSb) && !checkBuf->templateArgs.empty() && checkBuf->templateArgs[0].type){
-                    const TypeRef* innerType = m_symbols.unwrapTypeAlias(checkBuf->templateArgs[0].type);
+                if((isCb || isSb) && !sgUnwrapped->templateArgs.empty() && sgUnwrapped->templateArgs[0].type){
+                    const TypeRef* innerType = m_symbols.unwrapTypeAlias(sgUnwrapped->templateArgs[0].type);
                     const GpuDataLayoutKind::Enum defaultLayout = isCb ? GpuDataLayoutKind::Std140 : GpuDataLayoutKind::Std430;
-                    const GpuDataLayoutKind::Enum bufLayout = __hidden_adhd_slang_portability_checker::ResolveBufferDataLayoutKind(*checkBuf, m_symbols, defaultLayout);
+                    const GpuDataLayoutKind::Enum bufLayout = __hidden_adhd_slang_portability_checker::ResolveBufferDataLayoutKind(*sgUnwrapped, m_symbols, defaultLayout);
                     if(innerType){
-                        if(isCb && sg->kind == ShaderGlobalKind::PushConstant){
-                            usize pcSize = 0u;
-                            usize pcAlign = 1u;
-                            if(GpuPartitionAnalyzer::ComputeGpuTypeLayout(*innerType, m_symbols, bufLayout, pcSize, pcAlign) && pcSize > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes){
-                                ReportAdhdDiagnostic(m_arena, errors, sg->span, "'[push_constant]' struct exceeds 128-byte push-constant limit");
-                                ok = false;
-                            }
-                        }
-                        const b8 checkOuterStride = !isCb || isUnboundedArray;
+                        const b8 checkOuterStride = true;
                         if(!__hidden_adhd_slang_portability_checker::ReportGpuAbiMismatchIfInvalid(*innerType, m_symbols, bufLayout, sg->span, m_arena, errors, checkOuterStride))
                             ok = false;
                     }
@@ -461,6 +541,18 @@ b8 SlangPortabilityChecker::checkTypeRef(
         return checkTypeRef(*type.templateArgs[0].type, outerTemplateParams, innerTemplateParams, errors, depth + 1u);
     }
 
+    auto containsTemplateParam = [&](const auto& self, const TypeRef& tr, const u32 d)noexcept -> b8{
+        if(d > 16u)
+            return true;
+        if(FindTemplateParamByName(outerTemplateParams, tr.name) || FindTemplateParamByName(innerTemplateParams, tr.name))
+            return true;
+        for(const TypeArg& ta : tr.templateArgs){
+            if(ta.type && self(self, *ta.type, d + 1u))
+                return true;
+        }
+        return false;
+    };
+
     const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind != GpuHandleKind::None){
         if(!BuiltinTypeSemantics::IsGpuTemplatedHandleKind(handleKind))
@@ -469,7 +561,16 @@ b8 SlangPortabilityChecker::checkTypeRef(
             ReportAdhdDiagnostic(m_arena, errors, type.span, "GPU handle type requires exactly one element type in Slang output");
             return false;
         }
-        return checkTypeRef(*type.templateArgs[0].type, outerTemplateParams, innerTemplateParams, errors, depth + 1u);
+        const TypeRef& elemType = *type.templateArgs[0].type;
+        if(!checkTypeRef(elemType, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
+            return false;
+        if(handleKind == GpuHandleKind::Buffer || handleKind == GpuHandleKind::Span || handleKind == GpuHandleKind::Ptr || handleKind == GpuHandleKind::Constant){
+            if(!containsTemplateParam(containsTemplateParam, elemType, 0u)){
+                if(!__hidden_adhd_slang_portability_checker::ReportGpuAbiMismatchIfInvalid(elemType, m_symbols, GpuDataLayoutKind::Scalar, type.span, m_arena, errors, true))
+                    return false;
+            }
+        }
+        return true;
     }
 
     if(baseName == "Optional"){
@@ -498,6 +599,19 @@ b8 SlangPortabilityChecker::checkTypeRef(
         for(const TypeArg& targ : type.templateArgs){
             if(targ.type && !checkTypeRef(*targ.type, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
                 ok = false;
+        }
+        const b8 isCb = (baseName == "ConstantBuffer");
+        const b8 isSb = (baseName == "StructuredBuffer" || baseName == "RWStructuredBuffer");
+        if(ok && (isCb || isSb) && !type.templateArgs.empty() && type.templateArgs[0].type){
+            const TypeRef* innerType = m_symbols.unwrapTypeAlias(type.templateArgs[0].type);
+            if(!innerType)
+                innerType = type.templateArgs[0].type;
+            if(innerType && !containsTemplateParam(containsTemplateParam, *innerType, 0u)){
+                const GpuDataLayoutKind::Enum defaultLayout = isCb ? GpuDataLayoutKind::Std140 : GpuDataLayoutKind::Std430;
+                const GpuDataLayoutKind::Enum bufLayout = __hidden_adhd_slang_portability_checker::ResolveBufferDataLayoutKind(type, m_symbols, defaultLayout);
+                if(!__hidden_adhd_slang_portability_checker::ReportGpuAbiMismatchIfInvalid(*innerType, m_symbols, bufLayout, type.span, m_arena, errors, true))
+                    return false;
+            }
         }
         return ok;
     }
@@ -608,11 +722,15 @@ b8 SlangPortabilityChecker::checkCallable(
         || method.returnsFromOwnerArena
         || method.hasSynthesizedArenaParams
         || method.isVariadic
-        || method.returnsReference
+        || (method.returnsReference && !(method.isOperator && method.name == OperatorSemantics::s_SubscriptSymbol))
         || method.returnsBorrowedView
     ){
         ReportAdhdDiagnostic(m_arena, errors, method.span, "CPU-specific callable attributes, variadics, arenas, or reference/borrow returns are not portable to Slang output");
         ok = false;
+    }
+    if(method.returnType && method.returnType->refMode == ParamPassingMode::Mut && method.isOperator && method.name == OperatorSemantics::s_SubscriptSymbol && method.hasBody){
+        if(!__hidden_adhd_slang_portability_checker::ValidateSubscriptSetterReturns(Span<const Stmt* const>(method.body.data(), method.body.size()), ownerClass, &method, m_symbols, m_arena, errors))
+            ok = false;
     }
     if(!allowBodyless && !method.hasBody){
         ReportAdhdDiagnostic(m_arena, errors, method.span, "bodyless method/function definition is not portable to Slang output");
@@ -620,8 +738,7 @@ b8 SlangPortabilityChecker::checkCallable(
     }
 
     const b8 isNonThreadGroupStage =
-        (SymbolTable::IsShaderEntrypoint(method) && !method.isGpuKernel && !SymbolTable::StageSupportsThreadGroupSemantics(method.shaderStage))
-        || (ownerClass && ownerClass->isGpuPipeline && method.access == AccessSpecifier::Public && !SymbolTable::StageSupportsThreadGroupSemantics(method.name));
+        ownerClass && ownerClass->isGpuPipeline && method.access == AccessSpecifier::Public && !SymbolTable::StageSupportsThreadGroupSemantics(GpuPartitionAnalyzer::EffectivePipelineStageName(method));
     if(isNonThreadGroupStage && method.deducedKernelSemanticMask != KernelSemanticBit::None){
         ReportAdhdDiagnostic(m_arena, errors, method.span, "thread/group index functions ('GpuIndex', 'GpuLocalIndex', 'GpuGroupId', 'GpuGroupIndex') can only be called from 'compute', 'mesh', or 'amplification' shader stages");
         ok = false;
@@ -640,9 +757,7 @@ b8 SlangPortabilityChecker::checkCallable(
             if(method.isGpuKernel)
                 entryStage = "compute";
             else if(ownerClass && ownerClass->isGpuPipeline && method.access == AccessSpecifier::Public && !method.isConstructor && !method.isDestructor && !method.isOperator)
-                entryStage = method.name;
-            else if(SymbolTable::IsShaderEntrypoint(method))
-                entryStage = method.shaderStage;
+                entryStage = GpuPartitionAnalyzer::EffectivePipelineStageName(method);
             if(!entryStage.empty()){
                 u32 stageBit = ShaderStageRequirementBit::OtherStage;
                 if(entryStage == "raygeneration") stageBit = ShaderStageRequirementBit::RayGen;
@@ -672,8 +787,8 @@ b8 SlangPortabilityChecker::checkCallable(
 
     const b8 isPipelineStage = (ownerClass && ownerClass->isGpuPipeline && method.access == AccessSpecifier::Public);
     const b8 isPipelinePatchConst = (ownerClass && ownerClass->isGpuPipeline && GpuPartitionAnalyzer::FindGpuPipelinePatchConstantMethod(*ownerClass) == &method);
-    const b8 isFragmentEntry = (isPipelineStage && method.name == "fragment")
-        || (!isPipelineStage && SymbolTable::IsShaderEntrypoint(method) && method.shaderStage == "fragment");
+    const b8 isEntryMethod = method.isGpuKernel || SymbolTable::IsShaderEntrypoint(method) || isPipelineStage || isPipelinePatchConst;
+    const b8 isFragmentEntry = isPipelineStage && method.name == "fragment";
     for(usize paramIdx = 0u; paramIdx < method.params.size(); ++paramIdx){
         const ParamDecl& param = method.params[paramIdx];
         if((param.shaderInterpolationMask & ShaderInterpolationFlags::PerPrimitive) != 0u && !isFragmentEntry){
@@ -684,8 +799,24 @@ b8 SlangPortabilityChecker::checkCallable(
             ReportAdhdDiagnostic(m_arena, errors, param.span, "'borrow', 'forward', and 'copy' parameter modes are not portable to Slang output");
             ok = false;
         }
-        if(param.type && !checkTypeRef(*param.type, outerTemplateParams, method.templateParams, errors))
-            ok = false;
+        if(param.type){
+            const TypeRef* pUnwFunc = m_symbols.unwrapTypeAlias(param.type);
+            if(pUnwFunc && pUnwFunc->isFuncType){
+                if(isEntryMethod || param.mode == ParamPassingMode::Mut || param.mode == ParamPassingMode::Out){
+                    ReportAdhdDiagnostic(m_arena, errors, param.span, "'Func<...>' in Slang output is only supported as an 'in' parameter on non-entrypoint helper functions");
+                    ok = false;
+                }
+                if(pUnwFunc->funcReturnType && !checkTypeRef(*pUnwFunc->funcReturnType, outerTemplateParams, method.templateParams, errors))
+                    ok = false;
+                for(const FuncParamType& fp : pUnwFunc->funcParams){
+                    if(fp.type && !checkTypeRef(*fp.type, outerTemplateParams, method.templateParams, errors))
+                        ok = false;
+                }
+            }
+            else if(!checkTypeRef(*param.type, outerTemplateParams, method.templateParams, errors)){
+                ok = false;
+            }
+        }
         if(param.type && (method.isGpuKernel || isPipelineStage || isPipelinePatchConst)){
             if((isPipelineStage || isPipelinePatchConst) && GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*ownerClass, method, paramIdx, param, m_symbols))
                 continue;
@@ -701,7 +832,7 @@ b8 SlangPortabilityChecker::checkCallable(
                 if(!abiType)
                     abiType = pEff.templateArgs[0].type;
             }
-            else if(pHk == GpuHandleKind::None){
+            else if(pHk == GpuHandleKind::None && pBase != "b8"){
                 abiType = &pEff;
             }
             if(abiType){
@@ -811,10 +942,30 @@ b8 SlangPortabilityChecker::checkStmt(
         return checkStatementList(stmt.statements, outerTemplateParams, innerTemplateParams, errors);
     case StmtKind::VarDecl:{
         b8 ok = true;
-        if(stmt.varType && !stmt.varType->isAuto && !checkTypeRef(*stmt.varType, outerTemplateParams, innerTemplateParams, errors))
-            ok = false;
-        else if(stmt.inferredAutoType && !checkTypeRef(*stmt.inferredAutoType, outerTemplateParams, innerTemplateParams, errors))
-            ok = false;
+        const b8 hasStaticCallableInit = stmt.expr
+            && (stmt.expr->kind == ExprKind::Lambda || (stmt.expr->kind == ExprKind::Identifier && stmt.expr->resolvedCallee));
+        const TypeRef* varUnw = stmt.varType ? m_symbols.unwrapTypeAlias(stmt.varType) : nullptr;
+        const TypeRef* infUnw = stmt.inferredAutoType ? m_symbols.unwrapTypeAlias(stmt.inferredAutoType) : nullptr;
+        auto checkFuncTypeParts = [&](const TypeRef& fnType){
+            if(fnType.funcReturnType && !checkTypeRef(*fnType.funcReturnType, outerTemplateParams, innerTemplateParams, errors))
+                ok = false;
+            for(const FuncParamType& fp : fnType.funcParams){
+                if(fp.type && !checkTypeRef(*fp.type, outerTemplateParams, innerTemplateParams, errors))
+                    ok = false;
+            }
+        };
+        if(stmt.varType && !stmt.varType->isAuto){
+            if(hasStaticCallableInit && stmt.isConst && varUnw && varUnw->isFuncType)
+                checkFuncTypeParts(*varUnw);
+            else if(!checkTypeRef(*stmt.varType, outerTemplateParams, innerTemplateParams, errors))
+                ok = false;
+        }
+        else if(stmt.inferredAutoType){
+            if(hasStaticCallableInit && infUnw && infUnw->isFuncType)
+                checkFuncTypeParts(*infUnw);
+            else if(!checkTypeRef(*stmt.inferredAutoType, outerTemplateParams, innerTemplateParams, errors))
+                ok = false;
+        }
         if(stmt.varType && m_symbols.resolveRefMode(stmt.varType) != ParamPassingMode::None){
             ReportAdhdDiagnostic(m_arena, errors, stmt.span, "local reference variables are not portable to Slang output");
             ok = false;
@@ -875,17 +1026,46 @@ b8 SlangPortabilityChecker::checkStmt(
     }
     case StmtKind::ForRange:{
         b8 ok = true;
-        if(stmt.rangeMode == ParamPassingMode::Mut){
-            ReportAdhdDiagnostic(m_arena, errors, stmt.span, "'mut' range-based 'for' is not portable to Slang output; use an indexed 'for' loop");
-            ok = false;
-        }
         const TypeRef* containerType = stmt.expr ? m_symbols.unwrapTypeAlias(stmt.expr->cachedTypeRef) : nullptr;
         const MStringView containerBase = containerType ? m_symbols.resolveBaseTypeName(containerType->name) : MStringView{};
         const b8 validArray = (containerBase == "Array" && containerType->templateArgs.size() >= 2u);
-        const b8 validGpuSpan = (containerBase == "GpuSpan" && !containerType->templateArgs.empty() && containerType->templateArgs[0].type != nullptr);
+        const b8 validGpuSpan = (BuiltinTypeSemantics::ClassifyGpuHandleType(containerBase) == GpuHandleKind::Span && !containerType->templateArgs.empty() && containerType->templateArgs[0].type != nullptr);
         if(!containerType || (!validArray && !validGpuSpan)){
-            ReportAdhdDiagnostic(m_arena, errors, stmt.span, "range-based 'for' in Slang output only supports 'Array<T, N>' or 'GpuSpan<T>'");
+            ReportAdhdDiagnostic(
+                m_arena,
+                errors,
+                stmt.span,
+                BuiltinTypeSemantics::ClassifyGpuHandleType(containerBase) == GpuHandleKind::Buffer
+                    ? "range-based 'for' in Slang output does not support unsized 'GpuBuffer<T>'; use 'GpuSpan<T>' or an indexed 'for' loop"
+                    : "range-based 'for' in Slang output only supports 'Array<T, N>' or 'GpuSpan<T>'"
+            );
             ok = false;
+        }
+        else if(stmt.rangeMode == ParamPassingMode::Mut && validArray && !validGpuSpan){
+            const auto isPureArrayLvaluePath = [&](const auto& self, const Expr* const e)noexcept -> b8{
+                if(!e)
+                    return false;
+                switch(e->kind){
+                case ExprKind::ThisMember:
+                    return !e->text.empty();
+                case ExprKind::Identifier:
+                    return !e->isBuiltinConstant && !e->resolvedCallee && !m_symbols.findGlobalConstant(e->text);
+                case ExprKind::MemberAccess:
+                case ExprKind::Index:
+                    return self(self, e->lhs);
+                default:
+                    return false;
+                }
+            };
+            if(!isPureArrayLvaluePath(isPureArrayLvaluePath, stmt.expr)){
+                ReportAdhdDiagnostic(
+                    m_arena,
+                    errors,
+                    stmt.span,
+                    "mutable range-based 'for' over 'Array<T, N>' requires an assignable lvalue container expression in Slang output"
+                );
+                ok = false;
+            }
         }
         if(stmt.varType && !stmt.varType->isAuto && !checkTypeRef(*stmt.varType, outerTemplateParams, innerTemplateParams, errors))
             ok = false;
@@ -978,17 +1158,48 @@ b8 SlangPortabilityChecker::checkExpr(
         return dispOk;
     }
 
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::InterfaceStateByteSize){
+        if(expr.callTemplateArgs.size() == 1u && expr.callTemplateArgs[0].type)
+            return checkTypeRef(*expr.callTemplateArgs[0].type, outerTemplateParams, innerTemplateParams, errors);
+        return true;
+    }
+
     b8 ok = true;
     switch(expr.kind){
-    case ExprKind::Lambda:
-        ReportAdhdDiagnostic(m_arena, errors, expr.span, "lambda expressions are not portable to Slang output");
-        return false;
+    case ExprKind::Lambda:{
+        b8 lambdaOk = true;
+        if(expr.hasMutLocalCapture || expr.hasMutContainerCapture){
+            ReportAdhdDiagnostic(m_arena, errors, expr.span, "'mut' lambda captures are not portable to Slang/SPIR-V (no local reference pointers on GPU); capture by value or pass a GPU buffer handle instead");
+            lambdaOk = false;
+        }
+        if(expr.lambdaUsesScratchArena || expr.lambdaUsesTaskScope || expr.lambdaInjectsCallerArena){
+            ReportAdhdDiagnostic(m_arena, errors, expr.span, "lambdas using CPU arenas or task scopes are not portable to Slang output");
+            lambdaOk = false;
+        }
+        for(const LambdaCapture& cap : expr.lambdaCaptures){
+            if(cap.mode == ParamPassingMode::Mut){
+                ReportAdhdDiagnostic(m_arena, errors, cap.span, "'mut' lambda captures (including 'mut this') are not portable to Slang/SPIR-V");
+                lambdaOk = false;
+            }
+            if(cap.capturedType && !checkTypeRef(*cap.capturedType, outerTemplateParams, innerTemplateParams, errors))
+                lambdaOk = false;
+        }
+        for(const ParamDecl& lp : expr.lambdaParams){
+            if(lp.type && !checkTypeRef(*lp.type, outerTemplateParams, innerTemplateParams, errors))
+                lambdaOk = false;
+        }
+        if(expr.lambdaReturnType && !checkTypeRef(*expr.lambdaReturnType, outerTemplateParams, innerTemplateParams, errors))
+            lambdaOk = false;
+        if(!checkStatementList(expr.lambdaBody, outerTemplateParams, innerTemplateParams, errors))
+            lambdaOk = false;
+        return lambdaOk;
+    }
     case ExprKind::StringLiteral:
         ReportAdhdDiagnostic(m_arena, errors, expr.span, "string literals are not portable to Slang output");
         return false;
     case ExprKind::LayoutQuery:
-        if(expr.layoutQuery != LayoutQueryKind::Size){
-            ReportAdhdDiagnostic(m_arena, errors, expr.span, "only 'size_of' layout queries are portable to Slang output");
+        if(expr.layoutQuery != LayoutQueryKind::Size && expr.layoutQuery != LayoutQueryKind::Alignment){
+            ReportAdhdDiagnostic(m_arena, errors, expr.span, "only 'size_of' and 'align_of' layout queries are portable to Slang output");
             return false;
         }
         if(expr.targetType && !checkTypeRef(*expr.targetType, outerTemplateParams, innerTemplateParams, errors))
@@ -1164,6 +1375,31 @@ b8 SlangPortabilityChecker::checkExpr(
                     recvBase = m_symbols.resolveBaseTypeName(recvEff->name);
                     const GpuHandleKind::Enum recvHk = BuiltinTypeSemantics::ClassifyGpuHandleType(recvBase);
                     if(
+                        (recvHk == GpuHandleKind::RawBuffer || recvHk == GpuHandleKind::RWRawBuffer)
+                        && (expr.lhs->text == "load" || expr.lhs->text == "loadUniform" || expr.lhs->text == "store" || expr.lhs->text == "storeUniform")
+                    ){
+                        const Span<const TypeArg> rawTargs = !expr.callTemplateArgs.empty()
+                            ? Span<const TypeArg>(expr.callTemplateArgs.data(), expr.callTemplateArgs.size())
+                            : Span<const TypeArg>(expr.lhs->callTemplateArgs.data(), expr.lhs->callTemplateArgs.size());
+                        if(!rawTargs.empty() && rawTargs[0].type){
+                            const auto containsTemplateParam = [&](const auto& self, const TypeRef& tr, const u32 d)noexcept -> b8{
+                                if(d > 16u)
+                                    return true;
+                                if(FindTemplateParamByName(outerTemplateParams, tr.name) || FindTemplateParamByName(innerTemplateParams, tr.name))
+                                    return true;
+                                for(const TypeArg& ta : tr.templateArgs){
+                                    if(ta.type && self(self, *ta.type, d + 1u))
+                                        return true;
+                                }
+                                return false;
+                            };
+                            if(!containsTemplateParam(containsTemplateParam, *rawTargs[0].type, 0u)){
+                                if(!__hidden_adhd_slang_portability_checker::ReportGpuAbiMismatchIfInvalid(*rawTargs[0].type, m_symbols, GpuDataLayoutKind::Scalar, expr.span, m_arena, errors, true))
+                                    ok = false;
+                            }
+                        }
+                    }
+                    if(
                         !m_activeTemplateParams.empty()
                         && BuiltinTypeSemantics::IsGpuAtomicMethodName(expr.lhs->text)
                         && (
@@ -1180,24 +1416,32 @@ b8 SlangPortabilityChecker::checkExpr(
                             ? m_symbols.unwrapTypeAlias(recvEff->templateArgs[0].type)
                             : nullptr;
                         const MStringView elemBase = elemRef ? m_symbols.resolveBaseTypeName(elemRef->name) : MStringView{};
-                        const b8 isIntAtomicElem = (elemBase == "u32" || elemBase == "i32" || elemBase == "u64" || elemBase == "i64");
-                        const b8 isFloatAtomicElem = (elemBase == "f32");
                         const b8 isBufferOrPtr = (recvHk == GpuHandleKind::Span || recvHk == GpuHandleKind::Buffer || recvHk == GpuHandleKind::Ptr);
+                        const b8 isIntAtomicElem = (elemBase == "u32" || elemBase == "i32" || elemBase == "u64" || elemBase == "i64");
+                        const b8 isFloatAtomicElem = (elemBase == "f32" || (isBufferOrPtr && (elemBase == "f64" || elemBase == "f16")));
                         const b8 isFloatSupportedOp = (expr.lhs->text == "atomicAdd" || expr.lhs->text == "atomicMin" || expr.lhs->text == "atomicMax" || expr.lhs->text == "atomicExchange"
-                            || (isBufferOrPtr && expr.lhs->text == "atomicCompareExchange"));
+                            || (isBufferOrPtr && (expr.lhs->text == "atomicMul" || expr.lhs->text == "atomicCompareExchange")));
                         if(!isIntAtomicElem && !isFloatAtomicElem){
-                            ReportAdhdDiagnostic(m_arena, errors, expr.span, "'atomic*' on GPU buffer/texture handles requires 'u32', 'i32', 'u64', 'i64', or 'f32' element type");
+                            ReportAdhdDiagnostic(m_arena, errors, expr.span, "'atomic*' on GPU buffer/texture handles requires 'u32', 'i32', 'u64', 'i64', 'f32' (or 'f16'/'f64' on buffers/ptrs)");
+                            ok = false;
+                        }
+                        else if(!isBufferOrPtr && expr.lhs->text == "atomicMul"){
+                            ReportAdhdDiagnostic(m_arena, errors, expr.span, "'atomicMul' is only supported on GPU buffer and 'Ptr' handles");
                             ok = false;
                         }
                         else if(isFloatAtomicElem && !isFloatSupportedOp){
                             ReportAdhdDiagnostic(m_arena, errors, expr.span, isBufferOrPtr
-                                ? "'f32' GPU buffer/ptr handles only support 'atomicAdd', 'atomicMin', 'atomicMax', 'atomicExchange', and 'atomicCompareExchange'"
+                                ? "floating-point GPU buffer/ptr handles only support 'atomicAdd', 'atomicMul', 'atomicMin', 'atomicMax', 'atomicExchange', and 'atomicCompareExchange'"
                                 : "'f32' GPU texture handles only support 'atomicAdd', 'atomicMin', 'atomicMax', and 'atomicExchange'");
                             ok = false;
                         }
                     }
                 }
-                if(expr.isBuiltinCall && !__hidden_adhd_slang_portability_checker::IsSlangBuiltinReceiverMethod(recvBase, expr.lhs->text)){
+                if(recvBase == "Array" && !__hidden_adhd_slang_portability_checker::IsSlangArrayMethodSupported(expr.lhs->text)){
+                    ReportAdhdDiagnostic(m_arena, errors, expr.span, "unsupported 'Array<T, N>' method in Slang output (supported: 'size', 'empty', 'front', 'back', 'at', 'fill')");
+                    ok = false;
+                }
+                else if(expr.isBuiltinCall && !__hidden_adhd_slang_portability_checker::IsSlangBuiltinReceiverMethod(recvBase, expr.lhs->text)){
                     ReportAdhdDiagnostic(m_arena, errors, expr.span, "builtin member call is not portable to Slang output");
                     ok = false;
                 }

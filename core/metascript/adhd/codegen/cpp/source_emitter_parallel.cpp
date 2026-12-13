@@ -41,10 +41,20 @@ void AppendTaskOptions(MString& out, const Stmt& stmt){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 IsParallelGpuAutoDispatchExpr(const Expr& expr)noexcept{
+    if(expr.gpuKernelCallKind != Expr::GpuKernelCallKind::DispatchAuto
+        && expr.gpuKernelCallKind != Expr::GpuKernelCallKind::DispatchAutoVariant)
+        return false;
+    return (expr.resolvedGpuKernel && expr.resolvedGpuKernel->gpuCpuThresholdParallel)
+        || (expr.resolvedGpuPipeline && expr.resolvedGpuPipeline->gpuCpuThresholdParallel);
+}
+
 [[nodiscard]] b8 ExprUsesTaskScopeLambda(const Expr* const expr)noexcept{
     if(!expr)
         return false;
-    if((expr->kind == ExprKind::Lambda && expr->lambdaUsesTaskScope) || expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel)
+    if((expr->kind == ExprKind::Lambda && expr->lambdaUsesTaskScope)
+        || expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel
+        || IsParallelGpuAutoDispatchExpr(*expr))
         return true;
     if(ExprUsesTaskScopeLambda(expr->lhs) || ExprUsesTaskScopeLambda(expr->rhs))
         return true;
@@ -67,7 +77,11 @@ void AppendTaskOptions(MString& out, const Stmt& stmt){
 
 ParallelStatementEmitter::BlockTaskScopeTracker::BlockTaskScopeTracker(const SourceEmitter& emitter, const Span<const Stmt* const> statements)noexcept
     : m_emitter(emitter)
+    , m_statements(statements)
     , m_prevHasActiveTaskScope(emitter.m_hasActiveTaskScope)
+    , m_prevGpuForTaskCount(emitter.m_activeScopeGpuForTasks.size())
+    , m_prevGpuComputeScopeCount(emitter.m_activeGpuComputeScopes.size())
+    , m_gpuGuardEpochStart(emitter.m_activeGpuComputeScopes.size())
 {
     if(!emitter.m_hasActiveTaskScope && NeedsLocalTaskScopeInList(statements, m_firstTaskStmtIndex))
         m_pendingLocalScope = true;
@@ -75,6 +89,8 @@ ParallelStatementEmitter::BlockTaskScopeTracker::BlockTaskScopeTracker(const Sou
 
 ParallelStatementEmitter::BlockTaskScopeTracker::~BlockTaskScopeTracker()noexcept{
     m_emitter.m_hasActiveTaskScope = m_prevHasActiveTaskScope;
+    m_emitter.m_activeScopeGpuForTasks.resize(m_prevGpuForTaskCount);
+    m_emitter.m_activeGpuComputeScopes.resize(m_prevGpuComputeScopeCount);
 }
 
 void ParallelStatementEmitter::BlockTaskScopeTracker::beforeStatement(MString& out, const usize index, const u32 indent){
@@ -83,11 +99,73 @@ void ParallelStatementEmitter::BlockTaskScopeTracker::beforeStatement(MString& o
         m_emitter.m_hasActiveTaskScope = true;
         m_pendingLocalScope = false;
     }
+    if(index < m_statements.size()){
+        const Stmt* const s = m_statements[index];
+        if(s && s->kind == StmtKind::GpuFor && s->gpuForUsesGraphScope && s->gpuCommandExpr){
+            const Expr& cmdExpr = *s->gpuCommandExpr;
+            const Stmt* localDecl = nullptr;
+            const FieldDecl* fieldDecl = nullptr;
+            MStringView paramName;
+            b8 canDeduplicate = false;
+            if(cmdExpr.kind == ExprKind::Identifier && !cmdExpr.text.empty()){
+                localDecl = cmdExpr.resolvedLocalDecl;
+                if(!localDecl)
+                    paramName = cmdExpr.text;
+                canDeduplicate = true;
+            }
+            else if(cmdExpr.kind == ExprKind::ThisMember && !cmdExpr.text.empty() && m_emitter.m_activeOwnerClass){
+                fieldDecl = SymbolTable::FindClassField(*m_emitter.m_activeOwnerClass, cmdExpr.text);
+                if(fieldDecl)
+                    canDeduplicate = true;
+            }
+
+            MStringView matchedVar;
+            if(canDeduplicate){
+                for(usize si = m_gpuGuardEpochStart; si < m_emitter.m_activeGpuComputeScopes.size(); ++si){
+                    const SourceEmitter::ActiveGpuComputeScopeEntry& existing = m_emitter.m_activeGpuComputeScopes[si];
+                    if(existing.localDecl == localDecl && existing.fieldDecl == fieldDecl && existing.paramName == paramName){
+                        matchedVar = MStringView(existing.boundVarName.data(), existing.boundVarName.size());
+                        break;
+                    }
+                }
+            }
+
+            if(matchedVar.empty()){
+                const u32 guardId = m_emitter.m_gpuScopeGuardCounter++;
+                MString boundVar("__adhd_gpu_scope_", m_emitter.m_arena);
+                AppendUnsignedDecimal(boundVar, guardId);
+
+                m_emitter.emitIndent(out, indent);
+                out.append("auto& ").append(boundVar).append(" = (");
+                m_emitter.emitExpr(out, cmdExpr);
+                out.append(");\r\n");
+
+                ParallelStatementEmitter(m_emitter).emitGpuComputeScopeFlushGuard(out, MStringView(boundVar.data(), boundVar.size()), indent);
+
+                MString mapCopy(boundVar.data(), boundVar.size(), m_emitter.m_arena);
+                m_emitter.m_gpuForBoundScopeVars.insert_or_assign(s, Move(mapCopy));
+                m_emitter.m_activeGpuComputeScopes.push_back(SourceEmitter::ActiveGpuComputeScopeEntry{
+                    localDecl,
+                    fieldDecl,
+                    paramName,
+                    Move(boundVar)
+                });
+            }
+            else{
+                MString mapCopy(matchedVar.data(), matchedVar.size(), m_emitter.m_arena);
+                m_emitter.m_gpuForBoundScopeVars.insert_or_assign(s, Move(mapCopy));
+            }
+        }
+    }
 }
 
 void ParallelStatementEmitter::BlockTaskScopeTracker::afterStatement(MString& out, const Stmt& stmt, const Span<const Stmt* const> remaining, const u32 indent){
-    if(m_emitter.m_hasActiveTaskScope && stmt.kind == StmtKind::VarDecl && StatementsContainAsyncParallelStmt(remaining))
+    if(stmt.kind == StmtKind::GpuFor && !stmt.name.empty())
+        m_emitter.m_activeScopeGpuForTasks.push_back(&stmt);
+    if(m_emitter.m_hasActiveTaskScope && stmt.kind == StmtKind::VarDecl && StatementsContainAsyncParallelStmt(remaining)){
         ParallelStatementEmitter(m_emitter).emitTaskScopeJoinGuard(out, indent, m_emitter.m_taskGuardCounter++);
+        m_gpuGuardEpochStart = m_emitter.m_activeGpuComputeScopes.size();
+    }
 }
 
 b8 ParallelStatementEmitter::StmtsUseTaskScope(const Span<const Stmt* const> statements, const b8 includeNestedLambdasAndGpuFor)noexcept{
@@ -106,11 +184,15 @@ b8 ParallelStatementEmitter::StmtUsesTaskScope(const Stmt& stmt, const b8 includ
     case StmtKind::ParallelCall:
         return true;
     case StmtKind::GpuFor:
+        if(stmt.gpuForHasCpuConsumer || stmt.gpuForUsesCpuTaskScope)
+            return true;
         if(includeNestedLambdasAndGpuFor && stmt.gpuCpuThresholdParallel)
             return true;
         break;
     case StmtKind::ExprStmt:
-        if(IsParallelWaitCallExpr(stmt.expr) || (stmt.expr && stmt.expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel))
+        if(IsParallelWaitCallExpr(stmt.expr)
+            || (stmt.expr && stmt.expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel)
+            || (stmt.expr && __hidden_adhd_source_emitter_parallel::IsParallelGpuAutoDispatchExpr(*stmt.expr)))
             return true;
         break;
     case StmtKind::Block:
@@ -156,6 +238,10 @@ b8 ParallelStatementEmitter::StatementsContainAsyncParallelStmt(const Span<const
         case StmtKind::ParallelBlock:
         case StmtKind::ParallelCall:
             return true;
+        case StmtKind::GpuFor:
+            if(s->gpuForHasCpuConsumer || s->gpuForUsesCpuTaskScope)
+                return true;
+            break;
         case StmtKind::Block:
         case StmtKind::While:
         case StmtKind::DoWhile:
@@ -217,11 +303,46 @@ void ParallelStatementEmitter::emitTaskScopeDecl(MString& out, const u32 indent)
     out.append("::NWB::Core::CpuTaskScope __adhd_task_scope(s_AdhdTaskScheduler);\r\n");
 }
 
+void ParallelStatementEmitter::emitGpuComputeScopeFlushGuard(MString& out, const MStringView scopeVarName, const u32 indent)const{
+    if(scopeVarName.empty())
+        return;
+    m_emitter.emitIndent(out, indent);
+    const u32 guardId = m_emitter.m_gpuScopeGuardCounter++;
+    if(const ClassDecl* guardCls = m_emitter.m_symbols.findClass("GpuGraphComputeScopeAutoFlushGuard")){
+        out.append("const ");
+        if(!guardCls->cppNamespace.empty()){
+            out.append("::");
+            out.append(guardCls->cppNamespace.data(), guardCls->cppNamespace.size());
+        }
+        out.append("::GpuGraphComputeScopeAutoFlushGuard __adhd_gpu_scope_guard_");
+        AppendUnsignedDecimal(out, guardId);
+        out.push_back('(');
+        out.append(scopeVarName.data(), scopeVarName.size());
+        out.append(");\r\n");
+    }
+    else{
+        out.append("const ::AdhdGpuComputeScopeAutoFlushGuard __adhd_gpu_scope_guard_");
+        AppendUnsignedDecimal(out, guardId);
+        out.push_back('(');
+        out.append(scopeVarName.data(), scopeVarName.size());
+        out.append(");\r\n");
+    }
+}
+
+void ParallelStatementEmitter::emitFlushActiveGpuScopes(MString& out, const u32 indent)const{
+    for(const SourceEmitter::ActiveGpuComputeScopeEntry& entry : m_emitter.m_activeGpuComputeScopes){
+        m_emitter.emitIndent(out, indent);
+        out.append("if(").append(entry.boundVarName).append(".hasUnsubmittedTasks()) (void)").append(entry.boundVarName).append(".flushAsync();\r\n");
+    }
+}
+
 void ParallelStatementEmitter::emitTaskScopeJoinGuard(MString& out, const u32 indent, const u32 guardId)const{
     m_emitter.emitIndent(out, indent);
     out.append("const ::NWB::Core::CpuTaskScope::JoinGuard __adhd_task_guard_");
     AppendUnsignedDecimal(out, guardId);
     out.append("(__adhd_task_scope);\r\n");
+    for(const SourceEmitter::ActiveGpuComputeScopeEntry& entry : m_emitter.m_activeGpuComputeScopes)
+        emitGpuComputeScopeFlushGuard(out, MStringView(entry.boundVarName.data(), entry.boundVarName.size()), indent);
 }
 
 void ParallelStatementEmitter::emitLoopBodyTaskGuardIfNeeded(MString& out, const Span<const Stmt* const> statements, const u32 indent)const{
@@ -232,6 +353,8 @@ void ParallelStatementEmitter::emitLoopBodyTaskGuardIfNeeded(MString& out, const
 b8 ParallelStatementEmitter::tryEmitParallelWaitStmt(MString& out, const Stmt& stmt, const u32 indent)const{
     if(!IsParallelWaitCallExpr(stmt.expr))
         return false;
+
+    emitFlushActiveGpuScopes(out, indent);
 
     if(stmt.expr->arguments.empty()){
         m_emitter.emitIndent(out, indent);
@@ -256,15 +379,18 @@ void ParallelStatementEmitter::emitParallelStmt(MString& out, const Stmt& stmt, 
     const auto emitWorkerStatements = [&](const Stmt* const declToPush){
         const usize prevDecls = m_emitter.m_activeLocalVarDecls.size();
         const TypeRef* prevRet = m_emitter.m_activeCallerArenaReturnType;
+        const TypeRef* prevActiveRet = m_emitter.m_activeReturnType;
         const b8 prevActiveTaskScope = m_emitter.m_hasActiveTaskScope;
         if(declToPush)
             m_emitter.m_activeLocalVarDecls.push_back(declToPush);
         m_emitter.m_activeCallerArenaReturnType = nullptr;
+        m_emitter.m_activeReturnType = nullptr;
         m_emitter.m_hasActiveTaskScope = false;
         ++m_emitter.m_parallelWorkerDepth;
         m_emitter.emitStatementList(out, stmt.statements, indent + 1u);
         --m_emitter.m_parallelWorkerDepth;
         m_emitter.m_hasActiveTaskScope = prevActiveTaskScope;
+        m_emitter.m_activeReturnType = prevActiveRet;
         m_emitter.m_activeCallerArenaReturnType = prevRet;
         m_emitter.m_activeLocalVarDecls.resize(prevDecls);
     };

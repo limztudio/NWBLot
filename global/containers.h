@@ -148,11 +148,6 @@ private:
     const ArenaBase* m_arena;
 };
 
-template<typename T, typename ArenaT>
-[[nodiscard]] constexpr AllocationIdentity AllocationIdentityOf(const Vector<T, ArenaT>& storage)noexcept{
-    return AllocationIdentity(storage.get_allocator().arena());
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

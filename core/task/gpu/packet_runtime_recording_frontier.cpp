@@ -360,26 +360,6 @@ GpuRecordedGraph::PacketRecordingScratch* GpuNativePacketRecorder::prepareOrVali
     return serialScratch;
 }
 
-b8 GpuNativePacketRecorder::recordPacketRangeInCompileOrder(
-    const GpuTaskGraph& graph,
-    const GpuCompiledGraph& compiledGraph,
-    const GpuSubmissionPacketRange& range,
-    Alloc::ScratchArena& scratchArena,
-    GpuRecordedGraph& outRecordedGraph,
-    GpuSubmissionPacketId* const outFailedPacket,
-    GpuCommandIrCapture* const outCommandIrCapture
-)const{
-    return WithExclusiveRecordingAccess(
-        graph,
-        compiledGraph,
-        [&](const GpuTaskGraph::DeclarationReadView& declarationAccess, const GpuCompiledGraph::ReadView& planAccess, const GpuRecordedGraph::ArtifactOperation& artifactOperation){
-            return recordPacketRangeInCompileOrderWithAccess(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, range, scratchArena, outRecordedGraph, outFailedPacket, outCommandIrCapture, false);
-        },
-        outRecordedGraph,
-        outFailedPacket
-    );
-}
-
 b8 GpuNativePacketRecorder::recordPacketRangeInCompileOrderWithAccess(
     const GpuTaskGraph& graph,
     const GpuTaskGraph::DeclarationReadView& declarationAccess,
@@ -413,54 +393,6 @@ b8 GpuNativePacketRecorder::recordPacketRangeInCompileOrderWithAccess(
         return false;
     outRecordedGraph.addRecordingElapsedSeconds(DurationInSeconds<f64>(TimerNow(), recordingOperationBegin), artifactOperation);
     return true;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 GpuNativePacketRecorder::recordTaskRangeInCompileOrder(
-    const GpuTaskGraph& graph,
-    const GpuCompiledGraph& compiledGraph,
-    const GpuTaskId firstTask,
-    const GpuTaskId lastTask,
-    Alloc::ScratchArena& scratchArena,
-    GpuRecordedGraph& outRecordedGraph,
-    GpuSubmissionPacketId* const outFailedPacket,
-    GpuCommandIrCapture* const outCommandIrCapture
-)const{
-    if(outFailedPacket)
-        *outFailedPacket = {};
-    GpuSubmissionPacketRange range;
-    {
-        GpuCompiledGraph::ReadView planAccess(compiledGraph);
-        if(!planAccess.valid())
-            return false;
-        range = planAccess.packetRangeForTasks(firstTask, lastTask);
-    }
-    return recordPacketRangeInCompileOrder(graph, compiledGraph, range, scratchArena, outRecordedGraph, outFailedPacket, outCommandIrCapture);
-}
-
-
-b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiers(
-    const GpuTaskGraph& graph,
-    const GpuCompiledGraph& compiledGraph,
-    const GpuSubmissionPacketRange& range,
-    CpuTaskScheduler& cpuScheduler,
-    Alloc::ScratchArena& scratchArena,
-    GpuRecordedGraph& outRecordedGraph,
-    GpuSubmissionPacketId* const outFailedPacket,
-    GpuCommandIrCapture* const outCommandIrCapture
-)const{
-    return WithExclusiveRecordingAccess(
-        graph,
-        compiledGraph,
-        [&](const GpuTaskGraph::DeclarationReadView& declarationAccess, const GpuCompiledGraph::ReadView& planAccess, const GpuRecordedGraph::ArtifactOperation& artifactOperation){
-            return recordPacketRangeInReadyFrontiersWithAccess(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, range, cpuScheduler, scratchArena, outRecordedGraph, outFailedPacket, outCommandIrCapture, false);
-        },
-        outRecordedGraph,
-        outFailedPacket
-    );
 }
 
 b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(

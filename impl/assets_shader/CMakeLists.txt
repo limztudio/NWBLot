@@ -42,6 +42,9 @@ nwb_target_adhd_sources(nwb_assets_shader_loader
         "${CMAKE_CURRENT_LIST_DIR}/gpu_readback.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu_kernel_dispatcher.adhd"
 )
+target_sources(nwb_assets_shader_loader PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/declared_pipeline_bridge.h"
+)
 target_link_libraries(nwb_assets_shader_loader PUBLIC nwb_assets_graphics_common nwb_assets_shader nwb_graphics nwb_gpu_task)
 
 if(NWB_BUILD_PIPELINE)

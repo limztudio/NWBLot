@@ -322,18 +322,11 @@ b8 GpuTaskGraph::beginPacketRecordingBatch(
         return false;
 
     for(usize packetIndex = 0u; packetIndex < packets.size(); ++packetIndex){
-        const GpuCompiledPacketView packetView = planAccess.packetWithTasks(packets[packetIndex]);
-        if(!packetView.valid())
+        const b8 valid = validatePacketTasksWithinLock(planAccess, packets[packetIndex], [&](const GpuTaskNode& task)noexcept{
+            return task.lifecycleState() == TaskLifecycleState::Declared && task.lifecycleAttemptGeneration == recordingAttemptGeneration;
+        });
+        if(!valid)
             return false;
-        const GpuSubmissionPacket& packetPlan = *packetView.plan;
-        const GpuTaskId* const tasks = packetView.tasks;
-        for(usize taskIndex = 0u; taskIndex < packetPlan.taskCount; ++taskIndex){
-            if(!validTask(tasks[taskIndex]))
-                return false;
-            const GpuTaskNode& task = m_tasks[tasks[taskIndex].index];
-            if(task.lifecycleState() != TaskLifecycleState::Declared || task.lifecycleAttemptGeneration != recordingAttemptGeneration)
-                return false;
-        }
     }
 
     const u32 activeClaimCount = m_activePacketRecordingClaimCount.load(MemoryOrder::relaxed);
@@ -394,22 +387,16 @@ b8 GpuTaskGraph::completePacketRecordingBatch(
         const GpuCompiledPacketView packetView = planAccess.packetWithTasks(packet);
         if(!packetView.valid())
             return false;
-        const GpuSubmissionPacket& packetPlan = *packetView.plan;
-        const GpuTaskId* const tasks = packetView.tasks;
-        for(usize taskIndex = 0u; taskIndex < packetPlan.taskCount; ++taskIndex){
-            if(!validTask(tasks[taskIndex]))
-                return false;
-            const GpuTaskNode& task = m_tasks[tasks[taskIndex].index];
+        const b8 valid = validatePacketTasksWithinLock(planAccess, packet, [&](const GpuTaskNode& task)noexcept{
             const u16 lifecycleWord = task.loadLifecycleWord();
-            if(
-                GpuTaskNode::DecodeLifecycleState(lifecycleWord) != TaskLifecycleState::Recording
-                || task.lifecycleAttemptGeneration != lease.m_recordingAttemptGeneration
-                || task.recordingClaimGeneration != lease.m_claimGeneration
-                || GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord)
-                || (task.recordPayload && !GpuTaskNode::DecodeRecordThunkCompleted(lifecycleWord))
-            )
-                return false;
-        }
+            return GpuTaskNode::DecodeLifecycleState(lifecycleWord) == TaskLifecycleState::Recording
+                && task.lifecycleAttemptGeneration == lease.m_recordingAttemptGeneration
+                && task.recordingClaimGeneration == lease.m_claimGeneration
+                && !GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord)
+                && (!task.recordPayload || GpuTaskNode::DecodeRecordThunkCompleted(lifecycleWord));
+        });
+        if(!valid)
+            return false;
     }
 
     for(usize packetIndex = 0u; packetIndex < packets.size(); ++packetIndex){

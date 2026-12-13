@@ -148,7 +148,7 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(in AssetRef<
     createdMesh.meshletPrimitiveIndexCount = cast<u32>(mesh.meshletPrimitiveIndices().size());
     if(!TryCopyVector<u32>(createdMesh.solidTriangleWords, Span<u32>(mesh.solidTriangleWords())))
         return MakeUnexpected(Failure());
-    const Expected<CsgReceiverCpuBounds> csgLocalBounds = BuildPositionStreamBounds(mesh.positionStream());
+    const Expected<NwbCsgBounds> csgLocalBounds = BuildPositionStreamBounds(mesh.positionStream());
     if(!csgLocalBounds.has_value()){
         error("RendererSystem: mesh '{}' has invalid CSG receiver bounds", meshPath.resolvedText());
         return MakeUnexpected(Failure());

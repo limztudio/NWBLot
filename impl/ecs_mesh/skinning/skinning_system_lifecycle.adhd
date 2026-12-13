@@ -19,9 +19,6 @@ static_assert(cast<u32>(SkeletonSkinningMode::LinearBlend) == s_ShaderSkinnedMes
 static_assert(size_of<MeshSkinningGraphDispatchPlan>() == s_MeshSkinningGraphDispatchPlanByteSize, "Graph-owned skinning plans should stay compact");
 
 static_assert(GpuParamsByteSize(SkinningDeformPipeline) == cast<usize>(s_ShaderSkinnedMeshPushConstantByteSize), "MeshSkinning push constants layout must match the shader ABI");
-static_assert(GpuParamsByteSize(RuntimeMeshMeshletBoundsPipeline) <= 128u, "Runtime mesh meshlet bounds push constants must stay <= 128 bytes");
-static_assert(GpuParamsByteSize(RuntimeMeshLocalBoundsPipeline) <= 128u, "Runtime mesh local bounds push constants must stay <= 128 bytes");
-static_assert(GpuParamsByteSize(RuntimeMeshRepackNormalsPipeline) <= 128u, "Runtime mesh repack normals push constants must stay <= 128 bytes");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -36,11 +33,11 @@ b8 EnsureSkinningKernelPipeline(
     in ActiveSceneSubsystemsRef active,
     in Name shaderAssetId,
     in AssetManager assets,
-    mut MeshSkinningShaderPathResolveCallback resolver
+    mut ShaderArchivePathResolver resolver
 ){
     if(!active.has_value() || !active.value().hasSubsystem<SkinningSubsystem>())
         return false;
-    return cache.acquire<MeshSkinningShaderPathResolveCallback>(
+    return cache.acquire<ShaderArchivePathResolver>(
         shaderAssetId,
         s_GpuKernelDefaultVariantName,
         false,

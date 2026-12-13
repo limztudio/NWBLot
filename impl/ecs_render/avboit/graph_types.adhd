@@ -9,49 +9,49 @@
 
 
 class AvboitClearChainInputs{
-    public AvboitGraphResourceId lowRaster;
-    public AvboitGraphResourceId accumColor;
-    public AvboitGraphResourceId accumExtinction;
-    public AvboitGraphResourceId foregroundColor;
-    public AvboitGraphResourceId foregroundExtinction;
-    public AvboitGraphResourceId transmittance;
-    public AvboitGraphResourceId coverage;
-    public AvboitGraphResourceId depthWarp;
-    public AvboitGraphResourceId control;
-    public AvboitGraphResourceId extinction;
-    public AvboitGraphResourceId extinctionOverflow;
-    public AvboitGraphTaskId uploadTask;
+    public GpuGraphResourceId lowRaster;
+    public GpuGraphResourceId accumColor;
+    public GpuGraphResourceId accumExtinction;
+    public GpuGraphResourceId foregroundColor;
+    public GpuGraphResourceId foregroundExtinction;
+    public GpuGraphResourceId transmittance;
+    public GpuGraphResourceId coverage;
+    public GpuGraphResourceId depthWarp;
+    public GpuGraphResourceId control;
+    public GpuGraphResourceId extinction;
+    public GpuGraphResourceId extinctionOverflow;
+    public GpuTaskId uploadTask;
     public b8 clearTargets;
 
     public AvboitClearChainInputs(){
-        this.lowRaster = AvboitGraphResourceId();
-        this.accumColor = AvboitGraphResourceId();
-        this.accumExtinction = AvboitGraphResourceId();
-        this.foregroundColor = AvboitGraphResourceId();
-        this.foregroundExtinction = AvboitGraphResourceId();
-        this.transmittance = AvboitGraphResourceId();
-        this.coverage = AvboitGraphResourceId();
-        this.depthWarp = AvboitGraphResourceId();
-        this.control = AvboitGraphResourceId();
-        this.extinction = AvboitGraphResourceId();
-        this.extinctionOverflow = AvboitGraphResourceId();
-        this.uploadTask = AvboitGraphTaskId();
+        this.lowRaster = GpuGraphResourceId();
+        this.accumColor = GpuGraphResourceId();
+        this.accumExtinction = GpuGraphResourceId();
+        this.foregroundColor = GpuGraphResourceId();
+        this.foregroundExtinction = GpuGraphResourceId();
+        this.transmittance = GpuGraphResourceId();
+        this.coverage = GpuGraphResourceId();
+        this.depthWarp = GpuGraphResourceId();
+        this.control = GpuGraphResourceId();
+        this.extinction = GpuGraphResourceId();
+        this.extinctionOverflow = GpuGraphResourceId();
+        this.uploadTask = GpuTaskId();
         this.clearTargets = false;
     }
 
     public AvboitClearChainInputs(
-        in AvboitGraphResourceId lowRaster,
-        in AvboitGraphResourceId accumColor,
-        in AvboitGraphResourceId accumExtinction,
-        in AvboitGraphResourceId foregroundColor,
-        in AvboitGraphResourceId foregroundExtinction,
-        in AvboitGraphResourceId transmittance,
-        in AvboitGraphResourceId coverage,
-        in AvboitGraphResourceId depthWarp,
-        in AvboitGraphResourceId control,
-        in AvboitGraphResourceId extinction,
-        in AvboitGraphResourceId extinctionOverflow,
-        in AvboitGraphTaskId uploadTask,
+        in GpuGraphResourceId lowRaster,
+        in GpuGraphResourceId accumColor,
+        in GpuGraphResourceId accumExtinction,
+        in GpuGraphResourceId foregroundColor,
+        in GpuGraphResourceId foregroundExtinction,
+        in GpuGraphResourceId transmittance,
+        in GpuGraphResourceId coverage,
+        in GpuGraphResourceId depthWarp,
+        in GpuGraphResourceId control,
+        in GpuGraphResourceId extinction,
+        in GpuGraphResourceId extinctionOverflow,
+        in GpuTaskId uploadTask,
         in b8 clearTargets
     ){
         this.lowRaster = lowRaster;
@@ -71,26 +71,26 @@ class AvboitClearChainInputs{
 }
 
 class AvboitClearChainResult{
-    public AvboitGraphTaskId clearTask = AvboitGraphTaskId();
+    public GpuTaskId clearTask = GpuTaskId();
 }
 
 
 class AvboitDepthWarpStageResult{
-    public AvboitGraphTaskId completionTask = AvboitGraphTaskId();
+    public GpuTaskId completionTask = GpuTaskId();
 }
 
 class RendererTaskGraphTransparencyStage{
-    public AvboitGraphTaskId firstTask;
-    public AvboitGraphTaskId completionTask;
+    public GpuTaskId firstTask;
+    public GpuTaskId completionTask;
     public b8 hasTransparentTasks;
 
     public RendererTaskGraphTransparencyStage(){
-        this.firstTask = AvboitGraphTaskId();
-        this.completionTask = AvboitGraphTaskId();
+        this.firstTask = GpuTaskId();
+        this.completionTask = GpuTaskId();
         this.hasTransparentTasks = false;
     }
 
-    public RendererTaskGraphTransparencyStage(in AvboitGraphTaskId firstTask, in AvboitGraphTaskId completionTask, in b8 hasTransparentTasks){
+    public RendererTaskGraphTransparencyStage(in GpuTaskId firstTask, in GpuTaskId completionTask, in b8 hasTransparentTasks){
         this.firstTask = firstTask;
         this.completionTask = completionTask;
         this.hasTransparentTasks = hasTransparentTasks;

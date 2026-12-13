@@ -236,6 +236,10 @@ public:
         return *this;
     }
 
+    [[nodiscard]] constexpr Span<const GpuTaskId> dependenciesSpan()const noexcept{
+        return Span<const GpuTaskId>(dependencies, dependencyCount);
+    }
+
     constexpr GpuTaskDesc& setDependency(const GpuTaskId& value)noexcept{ return setDependencies({ &value, 1u }); }
     GpuTaskDesc& setDependency(const GpuTaskId&&) = delete;
 
@@ -243,6 +247,10 @@ public:
         externalDependencies = values.data();
         externalDependencyCount = values.size();
         return *this;
+    }
+
+    [[nodiscard]] constexpr Span<const GpuExternalCompletionId> externalDependenciesSpan()const noexcept{
+        return Span<const GpuExternalCompletionId>(externalDependencies, externalDependencyCount);
     }
 
     constexpr GpuTaskDesc& setResourceUses(const Span<const GpuTaskResourceUse> values)noexcept{

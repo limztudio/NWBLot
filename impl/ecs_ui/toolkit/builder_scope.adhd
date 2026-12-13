@@ -36,7 +36,7 @@
 #include <impl/ecs_ui/toolkit/widgets/combo_style.adhd>
 #include <impl/ecs_ui/toolkit/widgets/control_visual_paint.adhd>
 #include <impl/ecs_ui/toolkit/widgets/search_combo.adhd>
-#include <impl/ecs_ui/toolkit/widgets/tooltip.adhd>
+#include <impl/ecs_ui/toolkit/widgets/tooltip_style.adhd>
 #include <impl/ecs_ui/toolkit/widgets/context_menu.adhd>
 
 

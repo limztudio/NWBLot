@@ -14,13 +14,13 @@
 
 class NwbUiVertexOutput{
     [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
-    [vk_location(s_ShaderUiRasterUvLocation), semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
-    [vk_location(s_ShaderUiRasterColorLocation), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
-    [vk_location(s_ShaderUiRasterLogicalPosLocation), semantic("TEXCOORD1")] public f32x2u logicalPos = f32x2u(0.0f);
+    [semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
+    [semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+    [semantic("TEXCOORD1")] public f32x2u logicalPos = f32x2u(0.0f);
 }
 
 class NwbUiPixelOutput{
-    [vk_location(s_ShaderUiColorTargetLocation), semantic("SV_Target0")] public f32x4 color = f32x4(0.0f);
+    [semantic("SV_Target0")] public f32x4 color = f32x4(0.0f);
 }
 
 

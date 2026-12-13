@@ -223,39 +223,16 @@ b8 TypeLayoutAnalyzer::isClassNothrowDefaultConstructible(const ClassDecl& decl,
         if(!baseHasUserCtor && !base.isExtern && !isClassNothrowDefaultConstructible(base, base.fields, depth + 1u))
             return false;
     }
-    for(const FieldDecl* field : fields){
-        if(!field || field->isStatic || !field->type)
-            continue;
-        if(m_symbols.resolveRefMode(field->type) != ParamPassingMode::None)
-            continue;
-        const TypeRef* checkType = UnwrapArrayElementType(m_symbols, field->type);
-        if(!checkType)
-            continue;
-        const MStringView baseFieldType = m_symbols.resolveBaseTypeName(checkType->name);
-        if(const ClassDecl* fieldCls = m_symbols.findClass(baseFieldType)){
-            b8 fieldHasUserCtor = false;
-            for(const MethodDecl* method : fieldCls->methods){
-                if(!method || !method->isConstructor)
-                    continue;
-                fieldHasUserCtor = true;
-                if(field->hasCtorInit){
-                    const usize argCount = field->ctorArgs.size();
-                    if(argCount >= method->minArgCount && argCount <= method->params.size() && method->allowsCppUnwind)
-                        return false;
-                }
-                else if(field->defaultExpr){
-                    if(method->allowsCppUnwind)
-                        return false;
-                }
-                else if(method->minArgCount == 0u && method->allowsCppUnwind){
-                    return false;
-                }
-            }
-            if(!fieldHasUserCtor && !fieldCls->isExtern && !isClassNothrowDefaultConstructible(*fieldCls, fieldCls->fields, depth + 1u))
-                return false;
+    return VisitNonStaticDefaultCtorClassFields(
+        fields,
+        m_symbols,
+        [](const MethodDecl& method)noexcept{
+            return !method.allowsCppUnwind;
+        },
+        [&](const ClassDecl& fieldCls)noexcept{
+            return isClassNothrowDefaultConstructible(fieldCls, fieldCls.fields, depth + 1u);
         }
-    }
-    return true;
+    );
 }
 
 b8 TypeLayoutAnalyzer::containsSimdRegisterType(const TypeRef& type, const u32 depth)const noexcept{
@@ -493,7 +470,11 @@ b8 TypeLayoutAnalyzer::isOrderIndependentFieldType(const TypeRef& type, const u3
         if(const BuiltinGenericTypeInfo* generic = FindBuiltinGenericType(name)){
             if(!__hidden_adhd_type_layout_analyzer::IsOrderIndependentBuiltinGeneric(*generic, name))
                 return false;
-            for(const TypeArg& targ : unwrapped->templateArgs){
+            const usize checkCount = (generic->paramKind == GenericParamKind::TypeAndCount && !unwrapped->templateArgs.empty())
+                ? 1u
+                : unwrapped->templateArgs.size();
+            for(usize i = 0u; i < checkCount; ++i){
+                const TypeArg& targ = unwrapped->templateArgs[i];
                 if(targ.type && !isOrderIndependentFieldType(*targ.type, depth + 1u))
                     return false;
             }
@@ -510,9 +491,7 @@ b8 TypeLayoutAnalyzer::isOrderIndependentCallInitExpr(const Expr& expr, const u3
     if(m_symbols.findFreeFunction(callee) != nullptr || FindBuiltinFunction(callee) != nullptr)
         return false;
 
-    const Span<const TypeArg> typeArgs = !expr.callTemplateArgs.empty()
-        ? Span<const TypeArg>(expr.callTemplateArgs.data(), expr.callTemplateArgs.size())
-        : Span<const TypeArg>(expr.deducedTemplateArgs.data(), expr.deducedTemplateArgs.size());
+    const Span<const TypeArg> typeArgs = EffectiveCallTemplateArgs(expr);
 
     b8 validTypeCtor = false;
     if(m_symbols.findEnum(callee) || __hidden_adhd_type_layout_analyzer::IsOrderIndependentScalarOrStorageBuiltin(callee)){
@@ -596,6 +575,7 @@ b8 TypeLayoutAnalyzer::isOrderIndependentInitExpr(const Expr* const expr, const 
 
 b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, const Span<const FieldDecl* const> fields)const noexcept{
     if(decl.isSerialize
+        || decl.isGpuStageIo
         || decl.isMaterialStruct()
         || decl.isMaterialPatch()
         || decl.recordAlignment != 0u
@@ -642,7 +622,13 @@ b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, cons
     for(const FieldDecl* field : fields){
         if(!field || field->isStatic)
             continue;
-        if(field->isRowMajor || typeContainsGpuHandle(typeContainsGpuHandle, field->type, 0u))
+        if(!field->shaderSemantic.empty()
+            || !field->vertexFormat.empty()
+            || field->hasVertexBufferIndex
+            || field->isVertexInstanced
+            || field->shaderInterpolationMask != 0u)
+            return true;
+        if(typeContainsGpuHandle(typeContainsGpuHandle, field->type, 0u))
             return true;
     }
 

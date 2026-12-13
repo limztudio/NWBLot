@@ -21,7 +21,7 @@ static_assert(size_of<NwbLightSpaceShadeParams>() == 16u);
 static_assert(size_of<NwbLightSpaceResolveParams>() == 36u);
 static_assert(size_of<NwbLightSpaceFallbackParams>() == 28u);
 
-const usize s_LightSpaceFramebufferCount = s_ShaderSceneShadowSlotCount * s_PointLightViewCount;
+const usize s_LightSpaceFramebufferCount = s_ShaderSceneShadowSlotCount * s_ShaderLightSpaceCubeFaceCount;
 
 class LightSpaceShadowSnapshot{
     public LightSpacePlan plan;

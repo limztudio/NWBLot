@@ -22,6 +22,29 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] static b8 AreCompatibleAlignedUnalignedStorageTypes(
+    const MStringView srcType,
+    const MStringView dstType,
+    StorageVectorSimdInfo& outSrc,
+    StorageVectorSimdInfo& outDst
+)noexcept{
+    if(srcType.empty() || dstType.empty() || srcType == dstType)
+        return false;
+    if(!SymbolTable::IsSimdOrUnalignedStorageType(srcType) || !SymbolTable::IsSimdOrUnalignedStorageType(dstType))
+        return false;
+    if(IsRegisterPromotableSimdType(srcType) || IsRegisterPromotableSimdType(dstType))
+        return false;
+    if(!TryGetStorageOrRegSimdInfo(srcType, outSrc) || !TryGetStorageOrRegSimdInfo(dstType, outDst))
+        return false;
+    return !outSrc.isMatrix && !outDst.isMatrix
+        && outSrc.lanes == outDst.lanes
+        && outSrc.isDouble == outDst.isDouble
+        && outSrc.isInt == outDst.isInt
+        && outSrc.isSigned == outDst.isSigned
+        && !outSrc.loadFn.empty()
+        && !outDst.storeFn.empty();
+}
+
 b8 SourceEmitter::isDirectSimdRegExpr(const Expr& expr)const noexcept{
     if(!IsRegisterPromotableSimdType(expr.resolvedSimdType))
         return false;
@@ -130,6 +153,42 @@ b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u
             }
             return true;
         }
+        const MStringView srcType = !stmt.isCtorInit && stmt.expr ? GetExprVectorOrMatrixType(*stmt.expr) : MStringView{};
+        StorageVectorSimdInfo srcStorageInfo{};
+        if(!stmt.isCtorInit && stmt.expr && AreCompatibleAlignedUnalignedStorageTypes(srcType, baseVarType, srcStorageInfo, dstStorageInfo)){
+            emitIndent(out, indent);
+            if(stmt.isConst){
+                out.append("const ");
+                m_typeEmitter.emitTypeCpp(out, *stmt.varType);
+                out.push_back(' ');
+                out.append(stmt.name.data(), stmt.name.size());
+                out.append(" = ([&]()").append(lambdaExceptionSpec()).append("{ ");
+                m_typeEmitter.emitTypeCpp(out, *stmt.varType);
+                out.append(" __adhd_sv{}; ");
+                out.append(dstStorageInfo.storeFn.data(), dstStorageInfo.storeFn.size());
+                out.push_back('(');
+                out.append(srcStorageInfo.loadFn.data(), srcStorageInfo.loadFn.size());
+                out.push_back('(');
+                emitExpr(out, *stmt.expr);
+                out.append("), __adhd_sv); return __adhd_sv; }());\r\n");
+            }
+            else{
+                m_typeEmitter.emitTypeCpp(out, *stmt.varType);
+                out.push_back(' ');
+                out.append(stmt.name.data(), stmt.name.size());
+                out.append("{};\r\n");
+                emitIndent(out, indent);
+                out.append(dstStorageInfo.storeFn.data(), dstStorageInfo.storeFn.size());
+                out.push_back('(');
+                out.append(srcStorageInfo.loadFn.data(), srcStorageInfo.loadFn.size());
+                out.push_back('(');
+                emitExpr(out, *stmt.expr);
+                out.append("), ");
+                out.append(stmt.name.data(), stmt.name.size());
+                out.append(");\r\n");
+            }
+            return true;
+        }
     }
     return false;
 }
@@ -184,6 +243,27 @@ b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u3
             out.push_back('(');
             out.append(rhsRegStr.data(), rhsRegStr.size());
             out.append(", ");
+            out.append(lhsExprText.data(), lhsExprText.size());
+            out.append(");\r\n");
+            return true;
+        }
+        const MStringView rhsStorageType = GetExprVectorOrMatrixType(rhs);
+        StorageVectorSimdInfo rhsStorageInfo{};
+        if(
+            stmt.expr->op == TokenType::Equal
+            && AreCompatibleAlignedUnalignedStorageTypes(rhsStorageType, lhsStorageType, rhsStorageInfo, lhsStorageInfo)
+        ){
+            MString rhsExprText(m_arena);
+            emitExpr(rhsExprText, rhs);
+            MString lhsExprText(m_arena);
+            emitExpr(lhsExprText, lhs);
+            emitIndent(out, indent);
+            out.append(lhsStorageInfo.storeFn.data(), lhsStorageInfo.storeFn.size());
+            out.push_back('(');
+            out.append(rhsStorageInfo.loadFn.data(), rhsStorageInfo.loadFn.size());
+            out.push_back('(');
+            out.append(rhsExprText.data(), rhsExprText.size());
+            out.append("), ");
             out.append(lhsExprText.data(), lhsExprText.size());
             out.append(");\r\n");
             return true;
@@ -276,6 +356,34 @@ b8 SourceEmitter::tryEmitSimdReturnStmt(MString& out, const Stmt& stmt, const u3
                 out.append(m_inGpuCpuCoroutine ? "co_return __adhd_simd_ret;\r\n" : "return __adhd_simd_ret;\r\n");
                 return true;
             }
+        }
+    }
+    if(m_activeReturnType && stmt.expr && !stmt.expr->wrapInSimdResult && m_symbols.resolveRefMode(m_activeReturnType) == ParamPassingMode::None){
+        const TypeRef* resolvedRet = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size())
+            ? m_symbols.substituteTypeParams(*m_activeReturnType, m_activeTemplateParams, m_activeTemplateArgs)
+            : m_activeReturnType;
+        if(!resolvedRet)
+            resolvedRet = m_activeReturnType;
+        const TypeRef* unwRet = m_symbols.unwrapTypeAlias(resolvedRet);
+        const TypeRef& effRet = unwRet ? *unwRet : *resolvedRet;
+        const MStringView dstBase = m_symbols.resolveBaseTypeName(effRet.name);
+        const MStringView srcBase = GetExprVectorOrMatrixType(*stmt.expr);
+        StorageVectorSimdInfo srcInfo{};
+        StorageVectorSimdInfo dstInfo{};
+        if(AreCompatibleAlignedUnalignedStorageTypes(srcBase, dstBase, srcInfo, dstInfo)){
+            emitIndent(out, indent);
+            m_typeEmitter.emitTypeCpp(out, effRet);
+            out.append(" __adhd_simd_ret{};\r\n");
+            emitIndent(out, indent);
+            out.append(dstInfo.storeFn.data(), dstInfo.storeFn.size());
+            out.push_back('(');
+            out.append(srcInfo.loadFn.data(), srcInfo.loadFn.size());
+            out.push_back('(');
+            emitExpr(out, *stmt.expr);
+            out.append("), __adhd_simd_ret);\r\n");
+            emitIndent(out, indent);
+            out.append(m_inGpuCpuCoroutine ? "co_return __adhd_simd_ret;\r\n" : "return __adhd_simd_ret;\r\n");
+            return true;
         }
     }
     return false;

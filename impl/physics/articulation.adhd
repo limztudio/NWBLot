@@ -8661,15 +8661,6 @@ class Articulation{
         return res;
     }
 
-    public void finalizePairwiseCouplingStep(mut PhysicsWorld world, in f32 dt){
-        this.ensureForwardKinematicsValid();
-        this.computeLinkSpatialVelocitiesInternal();
-        this.commitDofStateOutputs();
-        if(!this.imuSensors.empty() || !this.forceTorqueSensors.empty() || !this.contactSensors.empty())
-            this.updateSensors(world.gravity());
-        this.syncProxyBodies(world, dt);
-    }
-
     public b8 tryGetCachedAggregateAabb(mut Aabb3D outAabb)const{
         if(!this.hasFreshAggregateAabb())
             return false;
@@ -8990,27 +8981,6 @@ class Articulation{
             }
         }
     }
-}
-
-void StepArticulationsWithPairwiseContacts(mut Span<Articulation> articulations, mut PhysicsWorld world, in f32 dt){
-    if(dt <= 0.0f || articulations.empty())
-        return;
-    for(usize i = 0u; i < articulations.size(); ++i)
-        articulations[i].step(world, dt);
-    if(articulations.size() < 2u)
-        return;
-    u32 maxSub = 1u;
-    for(usize i = 0u; i < articulations.size(); ++i)
-        maxSub = Max(maxSub, articulations[i].subSteps);
-    const f32 pairDt = dt / cast<f32>(maxSub);
-    for(u32 st = 0u; st < maxSub; ++st){
-        for(usize a = 0u; a < articulations.size(); ++a){
-            for(usize b = a + 1u; b < articulations.size(); ++b)
-                articulations[a].solvePairwiseContactsWith(articulations[b], world, pairDt);
-        }
-    }
-    for(usize i = 0u; i < articulations.size(); ++i)
-        articulations[i].finalizePairwiseCouplingStep(world, dt);
 }
 
 

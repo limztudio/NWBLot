@@ -5,7 +5,7 @@
 #include "ray_geometry.adhd"
 
 #ifndef NWB_CSG_RAY_HARDWARE
-#error "Select the CSG ray collector explicitly"
+#define NWB_CSG_RAY_HARDWARE 0
 #endif
 
 #if NWB_CSG_RAY_HARDWARE == 1

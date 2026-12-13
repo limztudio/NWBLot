@@ -673,6 +673,7 @@ private:
     [[nodiscard]] b8 appendRasterBytes(GpuTaskId task, GpuSubmissionPacketId packet, GpuPhysicalQueueId queue, BinaryByteView encoded, BinaryByteView blob, GpuCommandIrRasterStateOwner* stateOwner, GpuCommandIrRasterHeapOwner* heapOwner, GpuCommandIrComputeStateOwner* computeStateOwner = nullptr, GpuCommandIrComputeHeapOwner* computeHeapOwner = nullptr);
     [[nodiscard]] GpuCommandIrOwnerAnchor retainDescriptorHeapLease(GpuDescriptorHeap& heap, GraphicsArena& ownerArena);
     void writeStreamHeader()noexcept;
+    void finalizeAppendedRecord(u64 graphGeneration, u64 planGeneration)noexcept;
     void rollbackPrefix(usize recordCount, u64 graphGeneration, u64 planGeneration, u64 attemptGeneration)noexcept;
 
 

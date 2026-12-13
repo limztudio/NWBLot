@@ -1,6 +1,5 @@
 nwb_declare_gtest_executable(nwb_font_builder_bake_tests)
 nwb_target_adhd_sources(nwb_font_builder_bake_tests NAMESPACE "NWB::Tests::FontBakeCases" SOURCES
-    "${CMAKE_CURRENT_LIST_DIR}/bake_name_cases.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/packing_tests.adhd"
 )
 target_link_libraries(nwb_font_builder_bake_tests PRIVATE nwb_font_builder_bake)

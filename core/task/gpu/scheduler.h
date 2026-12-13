@@ -161,6 +161,7 @@ public:
     [[nodiscard]] b8 isInitialized()const noexcept;
     [[nodiscard]] b8 wait()const;
     [[nodiscard]] b8 wait(const QueueSubmissionToken& token)const;
+    [[nodiscard]] b8 wait(const GpuGraphSubmissionTransaction& transaction)const;
     [[nodiscard]] Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> createCompletionTask(const QueueSubmissionToken& token, CpuTaskScope* scope = nullptr)const;
     [[nodiscard]] Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> createTaskCompletionTask(const GpuCompiledGraph::ReadView& planAccess, const GpuGraphSubmissionTransaction& transaction, GpuTaskId task, CpuTaskScope* scope = nullptr)const;
     [[nodiscard]] Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> createGraphCompletionTask(const GpuGraphSubmissionTransaction& transaction, CpuTaskScope* scope = nullptr)const;

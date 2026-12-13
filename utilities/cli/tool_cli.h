@@ -74,7 +74,6 @@ public:
     ToolCliOption addText(AStringView names, AString<::ArenaBase>& output, AStringView description);
     ToolCliOption addTexts(AStringView names, Vector<AString<::ArenaBase>, ::ArenaBase>& output, AStringView description);
     ToolCliOption addFlag(AStringView names, b8& output, AStringView description);
-    ToolCliOption addF32(AStringView names, f32& output, AStringView description);
     ToolCliOption addF64(AStringView names, f64& output, AStringView description);
     ToolCliOption addU32(AStringView names, u32& output, AStringView description);
     [[nodiscard]] ToolCliParseResult parse(const ConsoleArguments& arguments);

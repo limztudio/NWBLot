@@ -30,9 +30,13 @@ public:
 
     private:
         const SourceEmitter& m_emitter;
+        Span<const Stmt* const> m_statements;
         b8 m_prevHasActiveTaskScope = false;
         b8 m_pendingLocalScope = false;
         usize m_firstTaskStmtIndex = 0u;
+        usize m_prevGpuForTaskCount = 0u;
+        usize m_prevGpuComputeScopeCount = 0u;
+        usize m_gpuGuardEpochStart = 0u;
     };
 
 
@@ -40,6 +44,8 @@ public:
     explicit ParallelStatementEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
     void emitTaskSchedulerPrologue(MString& out, u32 indent)const;
     void emitTaskScopeDecl(MString& out, u32 indent)const;
+    void emitGpuComputeScopeFlushGuard(MString& out, MStringView scopeVarName, u32 indent)const;
+    void emitFlushActiveGpuScopes(MString& out, u32 indent)const;
     void emitTaskScopeJoinGuard(MString& out, u32 indent, u32 guardId)const;
     void emitLoopBodyTaskGuardIfNeeded(MString& out, Span<const Stmt* const> statements, u32 indent)const;
     [[nodiscard]] static b8 StmtUsesTaskScope(const Stmt& stmt, b8 includeNestedLambdasAndGpuFor = false)noexcept;

@@ -221,10 +221,6 @@ ResourceStates::Mask StateTracker::getResolvedTransientTextureState(Texture& tex
     return getResolvedTransientTextureSubresourceState(texture, arraySlice, mipLevel).state;
 }
 
-b8 StateTracker::isTextureSubresourceDirtyWrite(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept{
-    return getResolvedTransientTextureSubresourceState(texture, arraySlice, mipLevel).dirtyWrite;
-}
-
 void StateTracker::beginTrackingTransientTexture(Texture& texture, TextureSubresourceSet subresources, ResourceStates::Mask state){
     const TextureSubresourceSet resolvedSubresources = subresources.resolve(texture.m_creationDesc, TextureSubresourceMipResolve::Range);
     beginTrackingResolvedTransientTexture(texture, resolvedSubresources, state);

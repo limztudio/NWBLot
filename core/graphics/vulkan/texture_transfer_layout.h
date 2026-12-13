@@ -29,8 +29,6 @@ public:
         const TextureFormatBlockLayout& formatLayout,
         u64 rowPitch,
         u64 depthPitch,
-        BufferImageCopyRequiredSize::Enum requiredSizeMode,
-        BufferImageCopyPitchFields::Enum pitchFields,
         TStringView operationName = {}
     );
     static Expected<StagingLayout> BuildStagingLayout(Alloc::GlobalArena& arena, const TextureDesc& desc, const TextureFormatBlockLayout& formatLayout, u32 bufferOffsetAlignment);

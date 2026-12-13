@@ -43,21 +43,29 @@ void GpuTaskGraph::ResetCompletionScope::complete()noexcept{
 
 
 b8 GpuTaskGraph::tryReset(){
+    GraphicsVector<BoundTaskCompletion> pendingCompletions(m_taskCompletionBindings.get_allocator());
     ResetCompletionScope resetCompletion(*this);
+    b8 fastResetHandled = false;
     {
         ScopedLock lock(m_lifecycleMutex);
         if(!tryAcquireTeardownWithinLock(true))
             return false;
+        pendingCompletions.swap(m_taskCompletionBindings);
         if(!m_hasDiscardCallbacks && !m_hasNonTrivialTaskPayloads){
             if(m_hasTaskPayloads){
                 rewindTaskPayloadPool();
                 m_hasTaskPayloads = false;
             }
             completeResetWithinLock();
-            return true;
+            fastResetHandled = true;
         }
-        resetCompletion.activateWithinLock();
+        else{
+            resetCompletion.activateWithinLock();
+        }
     }
+    CompleteCanceledTaskCompletionBindings(Span<const BoundTaskCompletion>(pendingCompletions.data(), pendingCompletions.size()));
+    if(fastResetHandled)
+        return true;
 
     if(!m_hasDiscardCallbacks){
         destroyTaskPayloadObjects();
@@ -128,6 +136,7 @@ void GpuTaskGraph::completeResetWithinLock()noexcept{
     m_uploadDevice = nullptr;
     m_uploadBlobStorageByteSize = 0u;
     clearIfNonEmpty(m_markerText);
+    clearIfNonEmpty(m_taskCompletionBindings);
     m_presentEndpoint = {};
     const u64 nextGenerationBlock = AllocateGenerationBlock(2u);
     m_generation = nextGenerationBlock;
@@ -150,6 +159,7 @@ void GpuTaskGraph::completeResetWithinLock()noexcept{
 }
 
 void GpuTaskGraph::completeResetWithoutCallbacks(const b8 payloadsAlreadyDestroyed)noexcept{
+    cancelPendingTaskCompletionBindings();
     if(!payloadsAlreadyDestroyed){
         const b8 taskPayloadsDestroyed = destroyTaskPayloadsWithoutCallbacks();
         FOUNDATION_FATAL_ASSERT_MSG(taskPayloadsDestroyed, "GPU task graph reset cleanup requires terminal task payloads");

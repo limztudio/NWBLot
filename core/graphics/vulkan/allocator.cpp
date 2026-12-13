@@ -498,6 +498,27 @@ b8 VulkanAllocator::isTextureNativeIdentityRegistered(const VkImage nativeImage,
     return m_nativeResources.isTextureRegistered(nativeImage, texture);
 }
 
+void VulkanAllocator::registerBufferDeviceAddress(Buffer& buffer){
+    if(buffer.m_deviceAddress == 0u || buffer.m_creationDesc.byteSize == 0u)
+        return;
+    m_nativeResources.registerBufferDeviceAddress(buffer.m_deviceAddress, buffer.m_creationDesc.byteSize, buffer);
+    buffer.m_deviceAddressRegistered.store(true, MemoryOrder::release);
+}
+
+void VulkanAllocator::unregisterBufferDeviceAddress(Buffer& buffer)noexcept{
+    if(!buffer.m_deviceAddressRegistered.exchange(false, MemoryOrder::acq_rel))
+        return;
+    m_nativeResources.unregisterBufferDeviceAddress(buffer);
+}
+
+b8 VulkanAllocator::resolveBufferDeviceAddress(const u64 deviceAddress, BufferHandle& outBuffer, u64& outByteOffset)const noexcept{
+    Buffer* retained = nullptr;
+    if(!m_nativeResources.resolveBufferDeviceAddress(deviceAddress, retained, outByteOffset) || !retained)
+        return false;
+    outBuffer = BufferHandle(retained, BufferHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

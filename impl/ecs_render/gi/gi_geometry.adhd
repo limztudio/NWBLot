@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "constants.adhd"
 #include "gi_trace_common.adhd"
 #include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
@@ -60,7 +61,7 @@ NwbGiGeometryHit NwbGiCsgGeometryHit(
 #if NWB_CSG_RAY_HARDWARE
     const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
 #else
-    const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
+    const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary<s_ShaderGiSwMeshStackSize>(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
 #endif
     NwbGiGeometryHit geometry = NwbGiEmptyGeometryHit(maximum);
     if(boundary.failure != 0u){
@@ -111,7 +112,7 @@ b8 NwbGiCsgOccluded(
 #if NWB_CSG_RAY_HARDWARE
     const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
 #else
-    const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
+    const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary<s_ShaderGiSwMeshStackSize>(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
 #endif
     if(boundary.failure != 0u){
         NwbGiReportGeometryFailure(counterBuffer, boundary.failure);

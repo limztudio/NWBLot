@@ -119,14 +119,8 @@ extern StringView StripMatchingTrailingByte(in StringView a0, in isize a1, in is
 [cpp_name("::ToAsciiLowerByte")]
 extern u8 ToAsciiLowerByte(in isize a0);
 
-[cpp_name("::ToAsciiLowerInPlace")]
-extern void ToAsciiLowerInPlace(mut String a0);
-
 [cpp_name("::TruncateView<char>")]
 extern StringView TruncateView(in StringView a0, in isize a1);
-
-[cpp_name("::UnquoteMatchingAsciiQuotes")]
-extern String UnquoteMatchingAsciiQuotes(in auto a0);
 
 
 [cpp_header("<global/text_utils.h>"), cpp_name("::TextSubviewOffset")]

@@ -25,6 +25,7 @@ PreprocessorIncludes::PreprocessorIncludes(MetaArena& arena, MVector<ParseError>
     , m_includedFiles(arena)
     , m_includedFileResolvedKeys(arena)
     , m_resolvedIncludedFiles(arena)
+    , m_includeParents(0, TransparentStringHash<MString>(), TransparentStringEqual<MString>(), arena)
     , m_includedByteRanges(arena)
     , m_topLevelByteRanges(arena)
     , m_allowNwbInclude(allowNwbInclude)
@@ -46,6 +47,33 @@ b8 PreprocessorIncludes::containsOffset(const usize offset)const noexcept{
         return offset >= range.startOffset && offset < range.endOffset;
     }
     return false;
+}
+
+void PreprocessorIncludes::recordIncludeParent(const MStringView childKey, const MStringView parentKey){
+    if(childKey.empty())
+        return;
+    const MStringView normalizedParent = (parentKey == PreprocessorSemantics::s_RootFileKey) ? MStringView{} : parentKey;
+    auto it = m_includeParents.find(childKey);
+    if(it == m_includeParents.end()){
+        auto [insertedIt, inserted] = m_includeParents.emplace(
+            MString(childKey.data(), childKey.size(), m_arena),
+            MVector<MString>(m_arena)
+        );
+        it = insertedIt;
+    }
+    MVector<MString>& parents = it.value();
+    for(const MString& existing : parents){
+        if(MStringView(existing.data(), existing.size()) == normalizedParent)
+            return;
+    }
+    parents.emplace_back(normalizedParent.data(), normalizedParent.size(), m_arena);
+}
+
+Span<const MString> PreprocessorIncludes::includeParents(const MStringView resolvedKey)const noexcept{
+    const auto it = m_includeParents.find(resolvedKey);
+    if(it == m_includeParents.end())
+        return {};
+    return {it.value().data(), it.value().size()};
 }
 
 const PreprocessorIncludes::IncludedByteRange* PreprocessorIncludes::findIncludedByteRangeAtOffset(const usize offset)const noexcept{
@@ -182,6 +210,7 @@ b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, co
             m_includedFileResolvedKeys.push_back(MString(resolvedKey.data(), resolvedKey.size(), m_arena));
         }
     }
+    recordIncludeParent(MStringView(resolvedKey.data(), resolvedKey.size()), currentFileKey);
     if(m_includedSet.find(resolvedKey) != m_includedSet.end()){
         m_includeResolver->popIncludeScope();
         return true;
@@ -237,6 +266,7 @@ b8 PreprocessorIncludes::processExternalModule(
     }
     outResolvedKey.assign(resolvedKey.data(), resolvedKey.size());
 
+    recordIncludeParent(MStringView(resolvedKey.data(), resolvedKey.size()), MStringView{});
     if(m_includedSet.find(resolvedKey) != m_includedSet.end()){
         m_includeResolver->popIncludeScope();
         return true;

@@ -3,6 +3,7 @@
 
 
 #include "cap_surface.adhd"
+#include <impl/ecs_render/deferred/composite_pipeline.adhd>
 #include "impl/ecs_render/avboit/binding_slots.adhd"
 #include "impl/ecs_render/avboit/refraction_identity.adhd"
 #include "impl/ecs_render/refraction/ior.adhd"
@@ -13,10 +14,10 @@
 
 
 class NwbCsgRefractionCapFillPixelOutput{
-    [vk_location(s_ShaderAvboitAccumColorLocation), semantic("SV_Target0")] public f32x4 normalIor = f32x4(0.0f);
-    [vk_location(s_ShaderAvboitAccumExtinctionLocation), semantic("SV_Target1")] public f32x4 tintCoverage = f32x4(0.0f);
-    [vk_location(s_ShaderAvboitAccumForegroundColorLocation), semantic("SV_Target2")] public f32x4 instance = f32x4(0.0f);
-    [vk_location(s_ShaderAvboitAccumForegroundExtinctionLocation), semantic("SV_Target3")] public f32x4 specularRoughness = f32x4(0.0f);
+    [semantic("SV_Target0")] public f32x4 normalIor = f32x4(0.0f);
+    [semantic("SV_Target1")] public f32x4 tintCoverage = f32x4(0.0f);
+    [semantic("SV_Target2")] public f32x4 instance = f32x4(0.0f);
+    [semantic("SV_Target3")] public f32x4 specularRoughness = f32x4(0.0f);
     [semantic("SV_Depth")] public f32 depth = 0.0f;
 }
 
@@ -24,9 +25,9 @@ class NwbCsgRefractionCapFillPixelOutput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
+[gpu_pipeline, use_stage(DeferredCompositePipeline, "vertex"), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
 class CsgRefractionCapFillPipeline{
-    public NwbCsgRefractionCapFillPixelOutput fragment(in NwbCsgCapFillPixelInput input, in CsgCapFillPushConstants push){
+    public NwbCsgRefractionCapFillPixelOutput fragment(in NwbFullscreenTriangleVertexOutput input, in CsgCapFillPushConstants push){
         const u32 csgContextHeapSlot = push.csgContext.slot;
         const u32 receiverIndex = push.receiverIndex;
         const NwbCsgIntervalCapPixel cap = NwbCsgSampleNearestIntervalCap(csgContextHeapSlot, VectorSingle(input.position), receiverIndex);

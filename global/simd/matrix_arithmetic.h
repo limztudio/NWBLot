@@ -498,6 +498,70 @@ FOUNDATION_INLINE SIMDMatrixDouble FOUNDATION_SIMD_CALL MatrixDoubleInverse(SIMD
     return result;
 }
 
+[[nodiscard]] FOUNDATION_INLINE Float33U FOUNDATION_SIMD_CALL MatrixInverse(const Float33U& m)noexcept{
+    const SIMDVectorSingle r0 = VectorSet(m._11, m._12, m._13, 0.0f);
+    const SIMDVectorSingle r1 = VectorSet(m._21, m._22, m._23, 0.0f);
+    const SIMDVectorSingle r2 = VectorSet(m._31, m._32, m._33, 0.0f);
+
+    const SIMDVectorSingle c0 = Vector3Cross(r1, r2);
+    const SIMDVectorSingle c1 = Vector3Cross(r2, r0);
+    const SIMDVectorSingle c2 = Vector3Cross(r0, r1);
+
+    const SIMDVectorSingle invDet = VectorReciprocal(Vector3Dot(r0, c0));
+    const SIMDVectorSingle col0 = VectorMultiply(c0, invDet);
+    const SIMDVectorSingle col1 = VectorMultiply(c1, invDet);
+    const SIMDVectorSingle col2 = VectorMultiply(c2, invDet);
+
+    Float33U result{};
+    result._11 = VectorGetX(col0);
+    result._12 = VectorGetX(col1);
+    result._13 = VectorGetX(col2);
+    result._21 = VectorGetY(col0);
+    result._22 = VectorGetY(col1);
+    result._23 = VectorGetY(col2);
+    result._31 = VectorGetZ(col0);
+    result._32 = VectorGetZ(col1);
+    result._33 = VectorGetZ(col2);
+    return result;
+}
+
+template<typename Matrix33T>
+    requires(IsSame_V<Matrix33T, Double33> || IsSame_V<Matrix33T, Double33U>)
+[[nodiscard]] FOUNDATION_INLINE Matrix33T FOUNDATION_SIMD_CALL MatrixDouble33InverseImpl(const Matrix33T& m)noexcept{
+    const SIMDVectorDouble r0 = VectorDoubleSet(m._11, m._12, m._13, 0.0);
+    const SIMDVectorDouble r1 = VectorDoubleSet(m._21, m._22, m._23, 0.0);
+    const SIMDVectorDouble r2 = VectorDoubleSet(m._31, m._32, m._33, 0.0);
+
+    const SIMDVectorDouble c0 = VectorDouble3Cross(r1, r2);
+    const SIMDVectorDouble c1 = VectorDouble3Cross(r2, r0);
+    const SIMDVectorDouble c2 = VectorDouble3Cross(r0, r1);
+
+    const SIMDVectorDouble invDet = VectorDoubleReciprocal(VectorDouble3Dot(r0, c0));
+    const SIMDVectorDouble col0 = VectorDoubleMultiply(c0, invDet);
+    const SIMDVectorDouble col1 = VectorDoubleMultiply(c1, invDet);
+    const SIMDVectorDouble col2 = VectorDoubleMultiply(c2, invDet);
+
+    Matrix33T result{};
+    result._11 = VectorDoubleGetX(col0);
+    result._12 = VectorDoubleGetX(col1);
+    result._13 = VectorDoubleGetX(col2);
+    result._21 = VectorDoubleGetY(col0);
+    result._22 = VectorDoubleGetY(col1);
+    result._23 = VectorDoubleGetY(col2);
+    result._31 = VectorDoubleGetZ(col0);
+    result._32 = VectorDoubleGetZ(col1);
+    result._33 = VectorDoubleGetZ(col2);
+    return result;
+}
+
+[[nodiscard]] FOUNDATION_INLINE Double33 FOUNDATION_SIMD_CALL MatrixInverse(const Double33& m)noexcept{
+    return MatrixDouble33InverseImpl(m);
+}
+
+[[nodiscard]] FOUNDATION_INLINE Double33U FOUNDATION_SIMD_CALL MatrixInverse(const Double33U& m)noexcept{
+    return MatrixDouble33InverseImpl(m);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

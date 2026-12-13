@@ -180,8 +180,15 @@ void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& s
                 || (expr->resolvedGpuKernel && !expr->resolvedGpuKernel->isImported && !expr->resolvedGpuKernel->isExtern))
                 return true;
         }
-        if(expr->kind == ExprKind::ScopeAccess && !expr->scopeChain.empty()){
-            if(const GpuVariantTargetInfo* vt = symbols.findGpuVariantTarget(expr->scopeChain[0])){
+        if(expr->kind == ExprKind::ScopeAccess && expr->scopeChain.size() >= 2u){
+            const usize scSize = expr->scopeChain.size();
+            const MStringView q2 = SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr->scopeChain.data(), scSize - 2u), expr->hasLeadingScope, arena);
+            const GpuVariantTargetInfo* vt = symbols.findGpuVariantTargetQualified(q2, expr->scopeChain[scSize - 2u]);
+            if(!vt && scSize >= 3u){
+                const MStringView q3 = SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr->scopeChain.data(), scSize - 3u), expr->hasLeadingScope, arena);
+                vt = symbols.findGpuVariantTargetQualified(q3, expr->scopeChain[scSize - 3u]);
+            }
+            if(vt){
                 if((vt->pipeline && !vt->pipeline->isImported && !vt->pipeline->isExtern)
                     || (vt->kernel && !vt->kernel->isImported && !vt->kernel->isExtern))
                     return true;

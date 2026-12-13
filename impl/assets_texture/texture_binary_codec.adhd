@@ -30,19 +30,19 @@ class TextureBinaryCodec{
         mut Vector<TextureMipLevel> outMipLevels,
         mut Vector<u8> outPayloadBytes
     )const{
-        if(header.version != s_TextureBinaryVersion){
+        if(header.version != s_TextureVersion){
             error("Texture::loadBinary failed: unsupported texture payload version; recook required");
             return MakeUnexpected(Failure());
         }
-        if((header.alphaInfo & s_TextureAlphaInfoReservedMask) != 0u || header.payloadFormat > cast<u32>(u8.max) || header.dimension > cast<u32>(u8.max)){
+        if((header.alphaInfo & s_AlphaInfoReservedMask) != 0u || header.payloadFormat > cast<u32>(u8.max) || header.dimension > cast<u32>(u8.max)){
             error("Texture::loadBinary failed: invalid texture payload flags");
             return MakeUnexpected(Failure());
         }
 
         const TexturePayloadFormat payloadFormat = cast<TexturePayloadFormat>(cast<u8>(header.payloadFormat));
         const TexturePayloadDimension dimension = cast<TexturePayloadDimension>(cast<u8>(header.dimension));
-        const TextureAlphaMode alphaMode = cast<TextureAlphaMode>(cast<u8>(header.alphaInfo & s_TextureAlphaInfoModeMask));
-        const u8 alphaConstantUnorm8 = cast<u8>((header.alphaInfo & s_TextureAlphaInfoConstantMask) >> s_TextureAlphaInfoConstantShift);
+        const TextureAlphaMode alphaMode = cast<TextureAlphaMode>(cast<u8>(header.alphaInfo & s_AlphaInfoModeMask));
+        const u8 alphaConstantUnorm8 = cast<u8>((header.alphaInfo & s_AlphaInfoConstantMask) >> s_AlphaInfoConstantShift);
         if(
             !IsValidTextureDimension(dimension)
             || !IsValidTexturePayloadFormat(payloadFormat)
@@ -57,11 +57,11 @@ class TextureBinaryCodec{
             return MakeUnexpected(Failure());
         }
 
-        if(cast<u64>(header.mipCount) > cast<u64>(usize.max / s_TextureMipLevelBinaryBytes)){
+        if(cast<u64>(header.mipCount) > cast<u64>(usize.max / s_MipLevelBinaryByteSize)){
             error("Texture::loadBinary failed: mip payload byte size overflows");
             return MakeUnexpected(Failure());
         }
-        const usize mipByteCount = cast<usize>(header.mipCount) * s_TextureMipLevelBinaryBytes;
+        const usize mipByteCount = cast<usize>(header.mipCount) * s_MipLevelBinaryByteSize;
         if(!CanReadBytes(binary, inOutCursor, mipByteCount)){
             error("Texture::loadBinary failed: malformed mip levels payload");
             return MakeUnexpected(Failure());
@@ -132,8 +132,8 @@ class TextureBinaryCodec{
             return false;
         }
 
-        usize reserveBytes = s_TextureHeaderBinaryBytes;
-        if(!AddBinaryRepeatedReserveBytes(reserveBytes, mipLevels.size(), s_TextureMipLevelBinaryBytes) || !AddBinaryReserveBytes(reserveBytes, payloadBytes.size())){
+        usize reserveBytes = s_HeaderBinaryByteSize;
+        if(!AddBinaryRepeatedReserveBytes(reserveBytes, mipLevels.size(), s_MipLevelBinaryByteSize) || !AddBinaryReserveBytes(reserveBytes, payloadBytes.size())){
             error("TextureAssetCodec::serialize failed: cooked payload size overflows");
             outBinary.clear();
             return false;
@@ -143,14 +143,14 @@ class TextureBinaryCodec{
         outBinary.reserve(reserveBytes);
 
         TexturePayloadHeaderBinary header;
-        header.magic = s_TextureBinaryMagic;
-        header.version = s_TextureBinaryVersion;
+        header.magic = s_TextureMagic;
+        header.version = s_TextureVersion;
         header.dimension = cast<u32>(dimension);
         header.width = width;
         header.height = height;
         header.depth = depth;
         header.mipCount = cast<u32>(mipLevels.size());
-        header.alphaInfo = cast<u32>(alphaMode) | (cast<u32>(alphaConstantUnorm8) << s_TextureAlphaInfoConstantShift);
+        header.alphaInfo = cast<u32>(alphaMode) | (cast<u32>(alphaConstantUnorm8) << s_AlphaInfoConstantShift);
         header.payloadFormat = cast<u32>(payloadFormat);
         header.payloadByteCount = cast<u64>(payloadBytes.size());
         AppendPOD(outBinary, header);
@@ -188,7 +188,7 @@ class TextureBinaryCodec{
             return MakeUnexpected(Failure());
         }
         const TexturePayloadHeaderBinary header = headerResult.value();
-        if(header.magic != s_TextureBinaryMagic){
+        if(header.magic != s_TextureMagic){
             error("Texture::loadBinary failed: invalid texture asset format; recook required");
             return MakeUnexpected(Failure());
         }

@@ -101,7 +101,6 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
         in ReflectionDepthPyramidMip destination = pyramid.mips[mipIndex];
         in ReflectionDepthPyramidMip source = pyramid.mips[sourceMipIndex];
         const GpuTexture2D<f32x4> srcTex = ResolveReflectionDepthSource(mipIndex, pyramid.sourceDepth, source.sampled);
-        GpuRWTexture2D<f32x4> writableDst = destination.storage;
 
         const u32 sourceWidth = source.width;
         const u32 sourceHeight = source.height;
@@ -119,7 +118,7 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
             DivideUpWrapping(destinationHeight, s_ShaderReflectionDepthGroupSize),
             1u,
             srcTex,
-            writableDst,
+            destination.storage,
             sourceWidth,
             sourceHeight,
             destinationWidth,
@@ -203,7 +202,6 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
             in ReflectionTemporalState st = temporalState.deref();
             const b8 ready = st.hardwareEnabled && hardwarePrepReady;
             const ReflectionHistoryOutcome outcome = ResolveReflectionHistoryOutcome(st.snapshot.history, ready);
-            GpuRWTexture2D<f32x4> currentRadiance = st.snapshot.current.storage;
             const GpuTexture2D<f32x4> previousRadiance = st.snapshot.previous.sampled;
             const GpuTexture2D<f32x4> opaqueSpecular = st.snapshot.opaqueSpecular;
             u32 previousSampleCount = 0u;
@@ -212,13 +210,13 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
                 previousSampleCount = st.snapshot.history.previousSampleCount;
                 historyValid = 1u;
             }
-            GpuDispatchGroups(
+            return GpuDispatchGroups(
                 ctx,
                 ReflectionTemporalPipeline,
                 DivideUpWrapping(st.width, s_ShaderReflectionTemporalGroupSize),
                 DivideUpWrapping(st.height, s_ShaderReflectionTemporalGroupSize),
                 1u,
-                currentRadiance,
+                st.snapshot.current.storage,
                 previousRadiance,
                 opaqueSpecular,
                 st.width,
@@ -229,7 +227,6 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
                 outcome.sampleIndex,
                 st.snapshot.history.settings.samplingSeed
             );
-            return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
         }
     );
     if(!temporalTask.has_value())
@@ -244,7 +241,6 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
         return MakeUnexpected(Failure());
     const GpuGraphResourceId spatial = spatialResult.value();
     const GpuTexture2D<f32x4> srcRadiance = snapshot.current.sampled;
-    GpuRWTexture2D<f32x4> writableDst = snapshot.spatial.storage;
     const GpuConstant<DeferredBindlessResourceSlots> deferredResources = snapshot.deferredResources;
     const GpuTexture2D<f32x4> opaqueSpecular = snapshot.opaqueSpecular;
     const GpuConstant<NwbMeshViewBuffer> viewConst = snapshot.view;
@@ -268,7 +264,7 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
         DivideUpWrapping(height, s_ShaderReflectionSpatialGroupSize),
         1u,
         srcRadiance,
-        writableDst,
+        snapshot.spatial.storage,
         deferredResources,
         opaqueSpecular,
         viewConst,

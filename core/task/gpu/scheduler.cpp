@@ -105,12 +105,22 @@ b8 GpuTaskScheduler::submitGraphWithinDeviceOperation(
         return false;
 
     GpuTaskSubmissionDetail::TaskCompletionBindings completionBindings(scratchArena);
+    Vector<GpuTaskGraphTaskCompletionBinding, Alloc::ScratchArena> mergedCompletionBindings(scratchArena);
+    if(desc.taskCompletionBindingCount != 0u && !desc.taskCompletionBindings)
+        return false;
+    if(desc.taskCompletionBindingCount != 0u && desc.taskCompletionBindings){
+        mergedCompletionBindings.assign(
+            desc.taskCompletionBindings,
+            desc.taskCompletionBindings + desc.taskCompletionBindingCount
+        );
+    }
+
     struct UnattachedCompletionBindingsGuard final : NoCopy{
         CpuTaskScheduler& cpuScheduler;
-        Span<const GpuTaskGraphTaskCompletionBinding> rawBindings;
+        Vector<GpuTaskGraphTaskCompletionBinding, Alloc::ScratchArena>& rawBindings;
         GpuTaskSubmissionDetail::TaskCompletionBindings* resolvedBindings = nullptr;
 
-        UnattachedCompletionBindingsGuard(CpuTaskScheduler& inScheduler, const Span<const GpuTaskGraphTaskCompletionBinding> inRawBindings)noexcept
+        UnattachedCompletionBindingsGuard(CpuTaskScheduler& inScheduler, Vector<GpuTaskGraphTaskCompletionBinding, Alloc::ScratchArena>& inRawBindings)noexcept
             : cpuScheduler(inScheduler)
             , rawBindings(inRawBindings)
         {}
@@ -119,8 +129,6 @@ b8 GpuTaskScheduler::submitGraphWithinDeviceOperation(
                 resolvedBindings->cancelUnattached(cpuScheduler);
                 return;
             }
-            if(!rawBindings.data())
-                return;
             const u64 domainIdentity = cpuScheduler.domainIdentity();
             for(const GpuTaskGraphTaskCompletionBinding& binding : rawBindings){
                 if(binding.completionTask.valid() && binding.completionTask.domainIdentity == domainIdentity)
@@ -130,7 +138,7 @@ b8 GpuTaskScheduler::submitGraphWithinDeviceOperation(
     };
     UnattachedCompletionBindingsGuard completionGuard(
         device().getCpuScheduler(),
-        Span<const GpuTaskGraphTaskCompletionBinding>(desc.taskCompletionBindings, desc.taskCompletionBindingCount)
+        mergedCompletionBindings
     );
 
     CompositeSubmissionOperationScope compositeScope(graph, transaction, compiledGraph, recordedGraph, outFailedPacket);
@@ -153,17 +161,21 @@ b8 GpuTaskScheduler::submitGraphWithinDeviceOperation(
         }
         normalRange = *range;
         compositeScope.setFailedPacket(normalRange.first);
+        graph.takeTaskCompletionBindingsForPacketRange(planAccess, normalRange, mergedCompletionBindings, device().getCpuScheduler());
+        const Span<const GpuTaskGraphTaskCompletionBinding> completionBindingsSpan(
+            mergedCompletionBindings.data(),
+            mergedCompletionBindings.size()
+        );
         if(
             (desc.taskTimingTicketCount != 0u && !desc.taskTimingTickets)
             || (desc.taskAcceptedCallbackCount != 0u && !desc.taskAcceptedCallbacks)
             || (desc.taskSubmissionHookCount != 0u && !desc.taskSubmissionHooks)
-            || (desc.taskCompletionBindingCount != 0u && !desc.taskCompletionBindings)
             || !completionBindings.resolve(
                 declarationAccess,
                 planAccess,
                 normalRange,
                 device().getCpuScheduler().domainIdentity(),
-                Span<const GpuTaskGraphTaskCompletionBinding>(desc.taskCompletionBindings, desc.taskCompletionBindingCount)
+                completionBindingsSpan
             )
         )
             return false;

@@ -86,8 +86,6 @@ Expected<BufferImageCopyLayout> TextureTransferLayout::BuildBufferImageCopyLayou
     const TextureFormatBlockLayout& formatLayout,
     const u64 rowPitch,
     const u64 depthPitch,
-    const BufferImageCopyRequiredSize::Enum requiredSizeMode,
-    const BufferImageCopyPitchFields::Enum pitchFields,
     TStringView operationName
 ){
     BufferImageCopyLayout outLayout{};
@@ -133,34 +131,16 @@ Expected<BufferImageCopyLayout> TextureTransferLayout::BuildBufferImageCopyLayou
         return MakeUnexpected(Failure{});
     }
 
-    if(requiredSizeMode == BufferImageCopyRequiredSize::PaddedSlices){
-        const auto requiredSize = ComputeStridedRangeByteSize(Max<u32>(extent.depth, 1u), effectiveDepthPitch, packedSlicePitch);
-        if(!requiredSize){
-            if(!operationName.empty())
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: transfer size overflows"), operationName);
-            return MakeUnexpected(Failure{});
-        }
-        outLayout.requiredSize = *requiredSize;
+    const auto requiredSize = ComputeStridedRangeByteSize(Max<u32>(extent.depth, 1u), effectiveDepthPitch, packedSlicePitch);
+    if(!requiredSize){
+        if(!operationName.empty())
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: transfer size overflows"), operationName);
+        return MakeUnexpected(Failure{});
     }
-    else{
-        const u64 depthOffset = static_cast<u64>(extent.depth - 1);
-        if(depthOffset > UINT64_MAX / effectiveDepthPitch){
-            if(!operationName.empty())
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: transfer size overflows"), operationName);
-            return MakeUnexpected(Failure{});
-        }
-        const u64 depthBytes = depthOffset * effectiveDepthPitch;
-        const u64 rowBytes = static_cast<u64>(blockCountY - 1) * effectiveRowPitch;
-        if(depthBytes > UINT64_MAX - rowBytes || depthBytes + rowBytes > UINT64_MAX - naturalRowPitch){
-            if(!operationName.empty())
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: transfer size overflows"), operationName);
-            return MakeUnexpected(Failure{});
-        }
-        outLayout.requiredSize = depthBytes + rowBytes + naturalRowPitch;
-    }
+    outLayout.requiredSize = *requiredSize;
 
-    outLayout.bufferRowLength = pitchFields == BufferImageCopyPitchFields::EmitExplicit || rowPitch != 0 ? static_cast<u32>(bufferRowLength) : 0u;
-    outLayout.bufferImageHeight = pitchFields == BufferImageCopyPitchFields::EmitExplicit || depthPitch != 0 ? static_cast<u32>(bufferImageHeight) : 0u;
+    outLayout.bufferRowLength = static_cast<u32>(bufferRowLength);
+    outLayout.bufferImageHeight = static_cast<u32>(bufferImageHeight);
     return outLayout;
 }
 

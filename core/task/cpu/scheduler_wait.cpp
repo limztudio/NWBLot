@@ -29,8 +29,7 @@ void CpuTaskScheduler::waitJoinEpoch(const u32 expectedEpoch)noexcept{
         m_joinEpoch.wait(expectedEpoch, MemoryOrder::acquire);
 }
 
-template<b8 Validate>
-void CpuTaskScheduler::runWaitTaskLoop(const TaskHandle handle)noexcept(!Validate){
+void CpuTaskScheduler::runWaitTaskLoop(const TaskHandle handle){
     const Execution* const activeExec = s_Execution;
     const b8 executing = activeExec && &activeExec->scheduler == this;
     const usize workerIndex = executing ? activeExec->workerIndex : 0u;
@@ -52,11 +51,9 @@ void CpuTaskScheduler::runWaitTaskLoop(const TaskHandle handle)noexcept(!Validat
     for(;;){
         if(!claims[active].hasWork()){
             UniqueLock lock(m_mutex);
-            if constexpr(Validate){
-                if(!validated){
-                    validateWaitLocked(handle, nullptr);
-                    validated = true;
-                }
+            if(!validated){
+                validateWaitLocked(handle, nullptr);
+                validated = true;
             }
             TaskMeta* awaited = resolveLocked(handle);
             if(!awaited)
@@ -237,7 +234,7 @@ void CpuTaskScheduler::wait(const TaskHandle handle){
     Optional<ProfileMeasure> profile;
     if(m_profileEnabled.load(MemoryOrder::relaxed))
         profile.emplace(*this, CpuTaskProfileKind::HandleJoin, handle);
-    runWaitTaskLoop<true>(handle);
+    runWaitTaskLoop(handle);
 }
 
 void CpuTaskScheduler::wait(){
@@ -257,20 +254,10 @@ void CpuTaskScheduler::drain()noexcept{
     drainSchedulerNoexcept();
 }
 
-void CpuTaskScheduler::drainTask(const TaskHandle handle)noexcept{
-    beginAbortAndNotifyNoexcept();
-    if(handle.valid() && handle.domainIdentity == m_domainIdentity)
-        drainTaskNoexcept(handle);
-}
-
 void CpuTaskScheduler::drainSchedulerNoexcept()noexcept{
     if(m_outstandingAtomic.load(MemoryOrder::acquire) == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
         return;
     runWaitSchedulerLoop();
-}
-
-void CpuTaskScheduler::drainTaskNoexcept(const TaskHandle handle)noexcept{
-    runWaitTaskLoop<false>(handle);
 }
 
 void CpuTaskScheduler::drainScopeNoexcept(CpuTaskScope& scope)noexcept{

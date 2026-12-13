@@ -136,6 +136,21 @@ class WidgetFixture{
     public void expectAccepted<const usize Capacity>(in UiFixtureAcceptedInputState<Capacity> saved)const{
         ExpectAcceptedInput<Capacity>(this.m_context.input(), saved, true, false, false, true);
     }
+    public Point partCenter(in WidgetId parent, in StringView partGroup, in u64 key){
+        const auto root = TryMakeWidgetId(parent, partGroup);
+        EXPECT_TRUE(root.has_value());
+        if(!root.has_value())
+            return Point();
+        const auto part = TryMakeWidgetPartId(root.value(), key);
+        EXPECT_TRUE(part.has_value());
+        if(!part.has_value())
+            return Point();
+        const auto tgt = this.tryTarget(part.value());
+        EXPECT_TRUE(tgt.has_value());
+        if(!tgt.has_value())
+            return Point();
+        return CenterUiRect(tgt.value().rectangle);
+    }
 }
 
 

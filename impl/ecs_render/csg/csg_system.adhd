@@ -103,17 +103,17 @@ class RendererCsgSystem : NoCopy{
     public b8 createCsgIntervalPeelResources(mut DeferredFrameTargets targets, in b8 capFillRequired);
     public b8 createCsgIntervalSampleResources(mut DeferredFrameTargets targets);
     public b8 prepareRefractionIntervalCapResources(in DeferredFrameTargets targets);
-    public void dispatchCsgIntervalPeels(
+    public b8 dispatchCsgIntervalPeels(
         mut CommandList commandList,
         mut DeferredFrameTargets targets,
         in CsgFrameGpuDataView csgFrameData,
         in CsgGraphResourceSnapshot csgResources,
         in MeshFrameBindingSnapshot frameBindings
     );
-    public void dispatchCsgReceiverSpanBuild(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
-    public void dispatchCsgIntervalCombine(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
-    public void renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
-    public void renderRefractionIntervalCaps(mut CommandList commandList, in DeferredFrameTargets targets, in CsgGraphResourceSnapshot csgResources, in Rect workRect, in Span<u32> receiverIndices);
+    public b8 dispatchCsgReceiverSpanBuild(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
+    public b8 dispatchCsgIntervalCombine(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
+    public b8 renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
+    public b8 renderRefractionIntervalCaps(mut CommandList commandList, in DeferredFrameTargets targets, in CsgGraphResourceSnapshot csgResources, in Rect workRect, in Span<u32> receiverIndices);
     public b8 createCsgIntervalSampleStateBuffer();
     public b8 reserveCsgReceiverRangeBufferCapacity(in usize rangeCount);
     public b8 reserveCsgCutterBufferCapacity(in usize cutterCount);
@@ -134,18 +134,18 @@ class RendererCsgSystem : NoCopy{
     public Expected<CsgReceiverClipDrawInfo> resolveCsgReceiverClipDrawInfo(
         in CsgFrameReceiverLookup receiverLookup,
         in CsgReceiverDrawState receiverDrawState,
-        in CsgReceiverCpuBounds receiverBounds
+        in NwbCsgBounds receiverBounds
     )const;
     public Expected<CsgReceiverClipDrawInfo> resolveCsgReceiverClipDrawInfo(
         in CsgFrameReceiverLookup receiverLookup,
         in CsgReceiverDrawState receiverDrawState,
-        in CsgReceiverCpuBounds receiverBounds,
+        in NwbCsgBounds receiverBounds,
         in TransformComponent transform
     )const;
     public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
         in CsgFrameReceiverLookup receiverLookup,
         in CsgReceiverDrawState receiverDrawState,
-        in CsgReceiverCpuBounds receiverBounds,
+        in NwbCsgBounds receiverBounds,
         in u32 frameWidth,
         in u32 frameHeight,
         mut CsgFrameGpuData csgFrameData
@@ -153,7 +153,7 @@ class RendererCsgSystem : NoCopy{
     public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
         in CsgFrameReceiverLookup receiverLookup,
         in CsgReceiverDrawState receiverDrawState,
-        in CsgReceiverCpuBounds receiverBounds,
+        in NwbCsgBounds receiverBounds,
         in TransformComponent transform,
         in u32 frameWidth,
         in u32 frameHeight,
@@ -162,7 +162,7 @@ class RendererCsgSystem : NoCopy{
     public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
         in CsgFrameReceiverLookup receiverLookup,
         in CsgReceiverDrawState receiverDrawState,
-        in CsgReceiverCpuBounds receiverBounds,
+        in NwbCsgBounds receiverBounds,
         in u32 frameWidth,
         in u32 frameHeight,
         in NwbMeshViewBuffer csgWorkRegionMeshViewState,
@@ -171,7 +171,7 @@ class RendererCsgSystem : NoCopy{
     public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
         in CsgFrameReceiverLookup receiverLookup,
         in CsgReceiverDrawState receiverDrawState,
-        in CsgReceiverCpuBounds receiverBounds,
+        in NwbCsgBounds receiverBounds,
         in TransformComponent transform,
         in u32 frameWidth,
         in u32 frameHeight,

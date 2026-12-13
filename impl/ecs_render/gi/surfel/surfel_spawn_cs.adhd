@@ -13,7 +13,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class SurfelSpawnPipeline{
     private u32 findSpawnCoverage(
         [globallycoherent] mut GpuBuffer<NwbSurfel> pool,
@@ -47,9 +46,8 @@ class SurfelSpawnPipeline{
         cellHead.atomicExchange(bucket, head);
     }
 
-    [numthreads(s_ShaderSurfelGroupSize, s_ShaderSurfelGroupSize, 1)]
+    [numthreads(s_ShaderSurfelGroupSize, s_ShaderSurfelGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuConstant<NwbSurfelConstants> constantsBuffer,
         in GpuTexture2D<f32x4> worldPositionTex,
         in GpuTexture2D<f32x4> normalTex,
@@ -62,6 +60,7 @@ class SurfelSpawnPipeline{
         [globallycoherent] mut GpuBuffer<u32> counter,
         [globallycoherent] mut GpuBuffer<u32> freeList
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();
         const u32 screenWidth = constants.screenWidth;
         const u32 screenHeight = constants.screenHeight;

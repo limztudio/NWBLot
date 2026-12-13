@@ -8,12 +8,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class SolverContactsPipeline<const b8 EnableBlockSolver>{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in u32 itemCountParam,
         in u32 itemOffsetParam,
         in u32 mode,
@@ -29,6 +27,8 @@ class SolverContactsPipeline<const b8 EnableBlockSolver>{
         mut GpuBuffer<f32x4> totalImpulses,
         in GpuBuffer<f32x4> contactAux
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         u32 itemCount = itemCountParam;
         u32 itemOffset = itemOffsetParam;
 

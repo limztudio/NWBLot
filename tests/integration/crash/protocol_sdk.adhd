@@ -117,7 +117,7 @@ extern enum RequestReason : u32{
 [cpp_header("<core/crash/internal.h>"), cpp_name("::NWB::Core::Crash::CrashDetail::BuildCrashDumpRequest")]
 extern CrashRequest BuildCrashDumpRequest(in RequestReason reason, in u32 code, in CrashRequestOptions options);
 
-[cpp_header("<tests/integration/crash/protocol_sdk.h>"), cpp_name("::NWB::Tests::CrashProtocolSdk::Runtime")]
+[cpp_name("::NWB::Tests::CrashProtocolSdk::Runtime")]
 extern mut CrashRuntimeState TestCrashState();
 
 [cpp_header("<core/crash/protocol.h>"), cpp_name("::NWB::Core::Crash::CrashDetail::CrashProtocol::IsCurrentCrashRequest")]
@@ -149,28 +149,28 @@ extern const i32 s_TestSegvSignal;
 extern i32 RaiseTestSignal(in i32 value);
 
 
-[cpp_header("<tests/integration/crash/protocol_sdk.h>"), cpp_name("::NWB::Tests::CrashProtocolSdk::DiagnosticSubscription")]
+[cpp_name("::NWB::Tests::CrashProtocolSdk::DiagnosticSubscription")]
 extern class CrashDiagnosticSubscription<Observer>;
 
-[cpp_header("<tests/integration/crash/protocol_sdk.h>"), cpp_name("::NWB::Tests::CrashProtocolSdk::ErrorCategory")]
+[cpp_name("::NWB::Tests::CrashProtocolSdk::ErrorCategory")]
 extern StringView NativeErrorCategory(in ErrorCode error);
-[cpp_header("<tests/integration/crash/protocol_sdk.h>"), cpp_name("::NWB::Tests::CrashProtocolSdk::SetOwnerExecutable")]
+[cpp_name("::NWB::Tests::CrashProtocolSdk::SetOwnerExecutable")]
 extern b8 SetOwnerExecutable(in Path path);
-[cpp_header("<tests/integration/crash/protocol_sdk.h>"), cpp_name("::NWB::Tests::CrashProtocolSdk::ProcessHandleCount")]
+[cpp_name("::NWB::Tests::CrashProtocolSdk::ProcessHandleCount")]
 extern Optional<usize> ProcessHandleCount();
-[cpp_header("<tests/integration/crash/protocol_sdk.h>"), cpp_name("::NWB::Tests::CrashProtocolSdk::Flush")]
+[cpp_name("::NWB::Tests::CrashProtocolSdk::Flush")]
 extern b8 FlushTestCrashReports(mut HeapStorage heap, in CrashUploadSnapshot snapshot);
-[cpp_header("<tests/integration/crash/protocol_sdk.h>"), cpp_name("::NWB::Tests::CrashProtocolSdk::Retain")]
+[cpp_name("::NWB::Tests::CrashProtocolSdk::Retain")]
 extern Expected<void, ErrorCode> RetainTestCrashPackages(mut ScratchStorage scratch, in Path spool, in CrashSpoolRetentionConfig config, in StringView protectedName);
 
 
-[cpp_header("<tests/integration/crash/protocol_sdk.h>"), cpp_name("::NWB::Tests::CrashProtocolSdk::PlatformKind")]
+[cpp_name("::NWB::Tests::CrashProtocolSdk::PlatformKind")]
 extern u32 CurrentCrashPlatformKind();
 [cpp_header("<core/crash/protocol.h>"), cpp_name("::NWB::Core::Crash::CrashDetail::PlatformKind::Windows")]
 extern const u32 s_CrashPlatformWindows;
 [cpp_header("<core/crash/protocol.h>"), cpp_name("::NWB::Core::Crash::CrashDetail::PlatformKind::Linux")]
 extern const u32 s_CrashPlatformLinux;
-[cpp_header("<tests/integration/crash/protocol_sdk.h>"), cpp_name("::NWB::Tests::CrashProtocolSdk::CurrentTestName")]
+[cpp_name("::NWB::Tests::CrashProtocolSdk::CurrentTestName")]
 extern StringView CurrentCrashTestName();
 [cpp_header("<core/crash/package_internal.h>"), cpp_name("::NWB::Core::Crash::CrashDetail::WriteCrashPackage")]
 extern b8 WriteCrashPackage(in CrashRequest request);

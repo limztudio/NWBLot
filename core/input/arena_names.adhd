@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/input/arena_names.h>"), cpp_name("::NWB::Core::InputArenaScope::s_DispatcherArena")]
+[cpp_name("::NWB::Core::InputArenaScope::s_DispatcherArena")]
 extern const Name s_DispatcherArena;
 
 

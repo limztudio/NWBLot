@@ -383,34 +383,61 @@ void ReportMaterialError(MetaArena& arena, MVector<ParseError>& outErrors, const
     return true;
 }
 
-[[nodiscard]] const ClassDecl* ResolveMaterialBlockClassForField(
-    const FieldDecl& field,
+[[nodiscard]] b8 MatchesMaterialLoader(
+    const MethodDecl& fn,
     const SymbolTable& symbols,
-    MaterialBlockClassKind& outBlockClass,
-    MStringView& outErrorMsg
+    const ClassDecl& context,
+    const ClassDecl* instance,
+    const b8 hasByteOffset
 )noexcept{
-    outBlockClass = MaterialBlockClassKind::None;
-    if(!field.type){
-        outErrorMsg = "material interface block field is missing a type";
-        return nullptr;
+    const usize paramCount = hasByteOffset ? (instance ? 3u : 2u) : 1u;
+    if(fn.params.size() != paramCount || !fn.returnType || !fn.hasBody || fn.isExtern || fn.isVariadic || fn.returnsReference
+        || !fn.templateParams.empty() || fn.declaringClass || !fn.ownerClassName.empty() || SymbolTable::IsShaderEntrypoint(fn)
+        || fn.isSynthesizedGpuHelper || (fn.isImported && fn.declaredBodylessInImport))
+        return false;
+
+    for(usize i = 0u; i < paramCount; ++i){
+        const ParamDecl& param = fn.params[i];
+        if(!param.type || param.mode == ParamPassingMode::Mut || param.mode == ParamPassingMode::Out || param.retainsBorrow)
+            return false;
+        const TypeRef* type = symbols.unwrapTypeAlias(param.type);
+        if(!type || type->isFuncType || !type->templateArgs.empty())
+            return false;
+        const ParamPassingMode::Enum mode = symbols.resolveRefMode(param.type);
+        if(mode == ParamPassingMode::Mut || mode == ParamPassingMode::Out)
+            return false;
+        const MStringView expected = i == 0u ? context.name : (i == 1u && instance ? instance->name : BuiltinTypeSemantics::UInt32ScalarTypeName());
+        if(symbols.resolveBaseTypeName(type->name) != expected)
+            return false;
     }
-    const TypeRef* unwrapped = symbols.unwrapTypeAlias(field.type);
-    if(!unwrapped
-        || unwrapped->isFuncType
-        || symbols.resolveRefMode(field.type) != ParamPassingMode::None
-        || symbols.resolveRefMode(unwrapped) != ParamPassingMode::None
-        || !unwrapped->templateArgs.empty()){
-        outErrorMsg = "'[material_interface]' fields must have plain value type referencing a '[material_constant]' or '[material_mutable]' class";
+    return true;
+}
+
+[[nodiscard]] const ClassDecl* ResolveMaterialBlockClassForField(const FieldDecl& field, const SymbolTable& symbols)noexcept{
+    if(field.access != AccessSpecifier::Public || field.isStatic || field.isConst || field.isTransient || field.isReflect
+        || field.defaultExpr || field.hasCtorInit || field.isGloballyCoherent || !field.shaderSemantic.empty()
+        || !field.vertexFormat.empty() || field.hasVertexBufferIndex || field.isVertexInstanced || field.shaderInterpolationMask != 0u)
         return nullptr;
-    }
-    const MStringView baseName = symbols.resolveBaseTypeName(unwrapped->name);
-    const ClassDecl* blockCls = symbols.findClass(baseName);
-    if(!blockCls || (!blockCls->isMaterialConstant && !blockCls->isMaterialMutable)){
-        outErrorMsg = "'[material_interface]' fields must reference a '[material_constant]' or '[material_mutable]' class";
+    const TypeRef* type = symbols.unwrapTypeAlias(field.type);
+    if(!type || type->isFuncType || type->isAuto || type->refMode != ParamPassingMode::None || !type->templateArgs.empty())
         return nullptr;
+    const ClassDecl* block = symbols.findClassForTypeRef(*type);
+    return block && block->isMaterialBlock() ? block : nullptr;
+}
+
+[[nodiscard]] b8 IsMaterialInterface(const ClassDecl& cls, const SymbolTable& symbols)noexcept{
+    if(cls.isExtern || cls.isAbstract || cls.isExtensible || cls.isSerialize || cls.isReflect || cls.isArenaOwner
+        || cls.isGpuPipeline || cls.isGpuStageIo || cls.isGpuSpecConstants || cls.isMaterialBlock() || cls.isMaterialPatch()
+        || cls.isMaterialContext || cls.isMaterialInstance || cls.recordAlignment || !cls.assetTypeName.empty()
+        || !cls.systemTypeName.empty() || !cls.subsystemTypeName.empty() || !cls.componentTypeName.empty()
+        || !cls.templateParams.empty() || !cls.implementedInterfaces.empty() || !cls.friendClasses.empty()
+        || !cls.methods.empty() || cls.fields.empty())
+        return false;
+    for(const FieldDecl* field : cls.fields){
+        if(!field || !ResolveMaterialBlockClassForField(*field, symbols))
+            return false;
     }
-    outBlockClass = blockCls->isMaterialConstant ? MaterialBlockClassKind::MaterialConstant : MaterialBlockClassKind::MaterialMutable;
-    return blockCls;
+    return true;
 }
 
 
@@ -493,13 +520,6 @@ b8 MaterialMetadataExtractor::ResolveMaterialBindings(
     MStringView* const outErrorMsg
 )noexcept{
     outBindings = ResolvedMaterialBindings{};
-    const auto resolveBaseName = [&](const TypeRef* const typeRef)noexcept -> MStringView{
-        if(!typeRef)
-            return {};
-        const TypeRef* unwrapped = symbols.unwrapTypeAlias(typeRef);
-        return symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : typeRef->name);
-    };
-
     const TranslationUnit& unit = symbols.translationUnit();
     for(ClassDecl* cls : unit.classes){
         if(!cls || cls->isExtern)
@@ -528,23 +548,22 @@ b8 MaterialMetadataExtractor::ResolveMaterialBindings(
         return false;
     }
 
+    if(!outBindings.instanceClass)
+        return true;
     for(MethodDecl* fn : unit.freeFunctions){
-        if(!fn || fn->isExtern || !fn->isMaterialLoader || !fn->templateParams.empty() || !fn->returnType)
+        if(!fn || !__hidden_adhd_material_metadata::MatchesMaterialLoader(*fn, symbols, *outBindings.contextClass, nullptr, false))
             continue;
-        if(!outBindings.instanceClass || resolveBaseName(fn->returnType) != outBindings.instanceClass->name)
-            continue;
-        if(fn->params.size() != 1u || fn->params[0].mode == ParamPassingMode::Mut || fn->params[0].mode == ParamPassingMode::Out)
-            continue;
-        if(resolveBaseName(fn->params[0].type) != outBindings.contextClass->name)
+        const TypeRef* result = symbols.unwrapTypeAlias(fn->returnType);
+        if(!result || result->isFuncType || !result->templateArgs.empty() || symbols.resolveRefMode(fn->returnType) != ParamPassingMode::None
+            || symbols.resolveBaseTypeName(result->name) != outBindings.instanceClass->name)
             continue;
         if(outBindings.instanceLoader && outBindings.instanceLoader != fn){
-            if(outErrorMsg)
-                *outErrorMsg = "'GpuLoadMaterial' found multiple '[material_loader]' instance loaders for '[material_context]' -> '[material_instance]'";
-            return false;
+            outBindings.ambiguousInstanceLoader = true;
+            outBindings.instanceLoader = nullptr;
+            break;
         }
         outBindings.instanceLoader = fn;
     }
-
     return true;
 }
 
@@ -552,52 +571,33 @@ MethodDecl* MaterialMetadataExtractor::FindMaterialFieldLoader(
     const SymbolTable& symbols,
     const ResolvedMaterialBindings& bindings,
     const MaterialBlockClassKind blockClass,
-    const MaterialFieldType fieldType
+    const MaterialFieldType fieldType,
+    b8* const outAmbiguous
 )noexcept{
-    if(!bindings.contextClass || fieldType == MaterialFieldType::None)
+    if(outAmbiguous)
+        *outAmbiguous = false;
+    if(!bindings.contextClass || fieldType == MaterialFieldType::None || blockClass == MaterialBlockClassKind::None)
         return nullptr;
-    if(blockClass == MaterialBlockClassKind::MaterialMutable && !bindings.instanceClass)
+    const b8 isMutable = blockClass == MaterialBlockClassKind::MaterialMutable;
+    if(isMutable && !bindings.instanceClass)
         return nullptr;
-
-    const auto resolveBaseName = [&](const TypeRef* const typeRef)noexcept -> MStringView{
-        if(!typeRef)
-            return {};
-        const TypeRef* unwrapped = symbols.unwrapTypeAlias(typeRef);
-        return symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : typeRef->name);
-    };
 
     const MaterialFieldType targetType = IsResourceFieldType(fieldType) ? MaterialFieldType::u32 : fieldType;
-    const MStringView u32Name = BuiltinTypeSemantics::UInt32ScalarTypeName();
-
+    MethodDecl* match = nullptr;
     for(MethodDecl* fn : symbols.translationUnit().freeFunctions){
-        if(!fn || fn->isExtern || !fn->isMaterialLoader || !fn->templateParams.empty() || !fn->returnType)
+        if(!fn || !__hidden_adhd_material_metadata::MatchesMaterialLoader(*fn, symbols, *bindings.contextClass, isMutable ? bindings.instanceClass : nullptr, true))
             continue;
         MaterialFieldType retType = MaterialFieldType::None;
         if(!TryClassifyFieldType(fn->returnType, symbols, retType) || retType != targetType)
             continue;
-        if(blockClass == MaterialBlockClassKind::MaterialConstant){
-            if(fn->params.size() != 2u)
-                continue;
-            if(fn->params[0].mode == ParamPassingMode::Mut || fn->params[0].mode == ParamPassingMode::Out
-                || fn->params[1].mode == ParamPassingMode::Mut || fn->params[1].mode == ParamPassingMode::Out)
-                continue;
-            if(resolveBaseName(fn->params[0].type) == bindings.contextClass->name && resolveBaseName(fn->params[1].type) == u32Name)
-                return fn;
+        if(match && match != fn){
+            if(outAmbiguous)
+                *outAmbiguous = true;
+            return nullptr;
         }
-        else if(blockClass == MaterialBlockClassKind::MaterialMutable){
-            if(fn->params.size() != 3u)
-                continue;
-            if(fn->params[0].mode == ParamPassingMode::Mut || fn->params[0].mode == ParamPassingMode::Out
-                || fn->params[1].mode == ParamPassingMode::Mut || fn->params[1].mode == ParamPassingMode::Out
-                || fn->params[2].mode == ParamPassingMode::Mut || fn->params[2].mode == ParamPassingMode::Out)
-                continue;
-            if(resolveBaseName(fn->params[0].type) == bindings.contextClass->name
-                && resolveBaseName(fn->params[1].type) == bindings.instanceClass->name
-                && resolveBaseName(fn->params[2].type) == u32Name)
-                return fn;
-        }
+        match = fn;
     }
-    return nullptr;
+    return match;
 }
 
 b8 MaterialMetadataExtractor::TryClassifyTypeName(const MStringView baseTypeName, MaterialFieldType& outFieldType)noexcept{
@@ -806,21 +806,7 @@ b8 MaterialMetadataExtractor::ExtractInterface(
     MVector<ParseError>& outErrors
 ){
     if(!interfaceClass.isMaterialInterface){
-        __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, interfaceClass.span, "expected '[material_interface]' on material interface class");
-        return false;
-    }
-    if(interfaceClass.isAbstract){
-        __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, interfaceClass.span, "'[material_interface]' class cannot be abstract");
-        return false;
-    }
-    for(const MethodDecl* m : interfaceClass.methods){
-        if(m && !m->isSynthesizedMaterialMethod){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, m->span, "'[material_interface]' class cannot declare methods");
-            return false;
-        }
-    }
-    if(interfaceClass.fields.empty()){
-        __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, interfaceClass.span, "'[material_interface]' class must declare at least one public block field");
+        __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, interfaceClass.span, "expected a material interface consisting of public material block fields");
         return false;
     }
 
@@ -849,34 +835,21 @@ b8 MaterialMetadataExtractor::ExtractInterface(
             ok = false;
             continue;
         }
-        if(field->access != AccessSpecifier::Public){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "all fields in a '[material_interface]' class must be 'public'");
-            ok = false;
-            continue;
-        }
-        if(field->isStatic || field->isTransient || field->defaultExpr != nullptr){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "'[material_interface]' block fields cannot be static, transient, or carry default initializers");
-            ok = false;
-            continue;
-        }
-
-        MStringView resolveError;
-        MaterialBlockClassKind blockClassKind = MaterialBlockClassKind::None;
-        const ClassDecl* blockCls = __hidden_adhd_material_metadata::ResolveMaterialBlockClassForField(*field, symbols, blockClassKind, resolveError);
+        const ClassDecl* blockCls = __hidden_adhd_material_metadata::ResolveMaterialBlockClassForField(*field, symbols);
         if(!blockCls){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, resolveError);
+            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "material interface fields must be public '[material_constant]' or '[material_mutable]' blocks without initializers");
             ok = false;
             continue;
         }
 
-        const u32 storageBegin = (blockClassKind == MaterialBlockClassKind::MaterialConstant) ? constantCursor : mutableCursor;
+        const u32 storageBegin = blockCls->isMaterialConstant ? constantCursor : mutableCursor;
         ExtractedMaterialBlock extractedBlock(arena);
         if(!ExtractBlock(*blockCls, field->name, storageBegin, symbols, arena, extractedBlock, outErrors)){
             ok = false;
             continue;
         }
 
-        if(blockClassKind == MaterialBlockClassKind::MaterialConstant){
+        if(blockCls->isMaterialConstant){
             if(constantCursor > Limit<u32>::s_Max - extractedBlock.byteSize){
                 __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "material constant storage size overflows u32");
                 return false;
@@ -935,7 +908,7 @@ b8 MaterialMetadataExtractor::ExtractFromTranslationUnit(
     return ok;
 }
 
-b8 MaterialMetadataExtractor::HasLocalMaterialInterfaceAttribute(
+b8 MaterialMetadataExtractor::MayDeclareMaterialInterface(
     const MStringView sourceText,
     MetaArena& arena
 ){
@@ -956,20 +929,35 @@ b8 MaterialMetadataExtractor::HasLocalMaterialInterfaceAttribute(
     for(;;){
         const Token tok = lexer.next();
         if(tok.type == TokenType::EndOfFile)
-            break;
-        if(tok.type == TokenType::LeftBracket){
+            return false;
+        if(tok.type == TokenType::LeftBracket)
             ++bracketDepth;
+        else if(tok.type == TokenType::RightBracket && bracketDepth)
+            --bracketDepth;
+        if(tok.type != TokenType::Identifier)
             continue;
-        }
-        if(tok.type == TokenType::RightBracket){
-            if(bracketDepth > 0u)
-                --bracketDepth;
-            continue;
-        }
-        if(bracketDepth == 1u && tok.type == TokenType::Identifier && tok.text == KeywordSemantics::s_MaterialInterface)
+        if(bracketDepth == 1u && tok.text == KeywordSemantics::s_MaterialInterface)
             return true;
+        if(tok.text != KeywordSemantics::s_Class || lexer.next().type != TokenType::Identifier || lexer.next().type != TokenType::LeftBrace)
+            continue;
+
+        Token access = lexer.next();
+        while(access.type == TokenType::Identifier && KeywordSemantics::ParseAccessSpecifierKeyword(access.text) == AccessSpecifier::Public){
+            const Token type = lexer.next();
+            if(type.type != TokenType::Identifier || type.text == KeywordSemantics::s_Const || BuiltinTypeSemantics::IsBuiltinTypeName(type.text))
+                break;
+            Token field = lexer.next();
+            while(field.type == TokenType::Identifier || field.type == TokenType::ColonColon || field.type == TokenType::Less
+                || field.type == TokenType::Greater || field.type == TokenType::GreaterGreater || field.type == TokenType::Comma
+                || field.type == TokenType::IntegerLiteral)
+                field = lexer.next();
+            if(field.type != TokenType::Semicolon)
+                break;
+            access = lexer.next();
+            if(access.type == TokenType::RightBrace)
+                return true;
+        }
     }
-    return false;
 }
 
 b8 MaterialMetadataExtractor::ExtractFromSource(
@@ -998,7 +986,7 @@ b8 MaterialMetadataExtractor::ExtractFromSource(
     const MStringView activeSource(preprocessedSource.data(), preprocessedSource.size());
     ParserCursor cursor(activeSource, arena, scratchArena, outErrors, &preprocessor);
     DeclParser declParser(cursor, activeSource, &preprocessor);
-    if(!declParser.parseTranslationUnit(unit))
+    if(!declParser.parseTranslationUnit(unit, includeResolver))
         return false;
 
     SymbolTable symbols(arena, unit);
@@ -1008,35 +996,24 @@ b8 MaterialMetadataExtractor::ExtractFromSource(
     return ExtractFromTranslationUnit(unit, symbols, arena, outInterfaces, outErrors, includeImported);
 }
 
-void MaterializeMaterialHostTypes(MetaArena& arena, TranslationUnit& unit){
-    ScopedAstNodePool astPoolScope(unit.astNodePool);
-
-    HashMap<MStringView, ClassDecl*, MetaArena, MStringViewHash> classMap(arena);
-    HashMap<MStringView, const TypeAliasDecl*, MetaArena, MStringViewHash> aliasMap(arena);
-    for(const TypeAliasDecl* ta : unit.typeAliases){
-        if(ta && !ta->name.empty())
-            aliasMap.try_emplace(ta->name, ta);
-    }
-    for(ClassDecl* cls : unit.classes){
-        if(cls && !cls->name.empty())
-            classMap.try_emplace(cls->name, cls);
-    }
-
-    auto resolveAliasClass = [&](const TypeRef* typeRef) -> ClassDecl*{
-        const TypeRef* cur = typeRef;
-        for(u32 depth = 0u; depth < 16u && cur; ++depth){
-            if(cur->isFuncType || cur->refMode != ParamPassingMode::None || !cur->templateArgs.empty())
-                return nullptr;
-            const auto clsIt = classMap.find(cur->name);
-            if(clsIt != classMap.end())
-                return clsIt->second;
-            const auto taIt = aliasMap.find(cur->name);
-            if(taIt == aliasMap.end() || !taIt->second || !taIt->second->aliasedType)
-                return nullptr;
-            cur = taIt->second->aliasedType;
+void ResolveMaterialTypes(MetaArena& arena, TranslationUnit& unit, const SymbolTable& symbols, const b8 synthesizeHostTypes){
+    b8 hasBlocks = false;
+    for(const ClassDecl* cls : unit.classes){
+        if(cls && cls->isMaterialBlock()){
+            hasBlocks = true;
+            break;
         }
-        return nullptr;
-    };
+    }
+    if(!hasBlocks)
+        return;
+
+    ScopedAstNodePool astPoolScope(unit.astNodePool);
+    for(ClassDecl* cls : unit.classes){
+        if(cls && __hidden_adhd_material_metadata::IsMaterialInterface(*cls, symbols))
+            cls->isMaterialInterface = true;
+    }
+    if(!synthesizeHostTypes)
+        return;
 
     auto makeSimpleTypeRef = [&](const MStringView name, const SourceSpan span) -> TypeRef*{
         TypeRef* tr = AllocateAstNode<TypeRef>(arena);
@@ -1101,7 +1078,7 @@ void MaterializeMaterialHostTypes(MetaArena& arena, TranslationUnit& unit){
     };
 
     const usize origClassCount = unit.classes.size();
-    HashMap<MStringView, ClassDecl*, MetaArena, MStringViewHash> mutablePatchByBlock(arena);
+    HashMap<const ClassDecl*, ClassDecl*, MetaArena> mutablePatchByBlock(arena);
 
     const Array<SynthByteSpanParam, 1> s_OutBytesParams = {{ { "outBytes", ParamPassingMode::Mut } }};
     const Array<SynthByteSpanParam, 1> s_InBytesParams = {{ { "inBytes", ParamPassingMode::In } }};
@@ -1125,36 +1102,33 @@ void MaterializeMaterialHostTypes(MetaArena& arena, TranslationUnit& unit){
                 patchNameBuf.append(cls->name.data(), cls->name.size());
                 patchNameBuf.append("Patch");
                 const MStringView patchName(patchNameBuf.data(), patchNameBuf.size());
-                if(classMap.find(patchName) == classMap.end()){
-                    ClassDecl* patchCls = AllocateAstNode<ClassDecl>(arena);
-                    patchCls->name = InternArenaString(arena, patchName);
-                    patchCls->span = cls->span;
-                    patchCls->isMaterialMutablePatch = true;
-                    patchCls->materialSourceClass = cls;
-                    patchCls->isImported = cls->isImported;
-                    patchCls->importedSourceFile = cls->importedSourceFile;
-                    patchCls->cppNamespace = cls->cppNamespace;
-                    patchCls->requiredHeader = cls->requiredHeader;
+                ClassDecl* patchCls = AllocateAstNode<ClassDecl>(arena);
+                patchCls->name = InternArenaString(arena, patchName);
+                patchCls->span = cls->span;
+                patchCls->isMaterialMutablePatch = true;
+                patchCls->materialSourceClass = cls;
+                patchCls->isImported = cls->isImported;
+                patchCls->importedSourceFile = cls->importedSourceFile;
+                patchCls->cppNamespace = cls->cppNamespace;
+                patchCls->requiredHeader = cls->requiredHeader;
 
-                    for(const FieldDecl* srcField : cls->fields){
-                        if(!srcField || srcField->isStatic || !srcField->type)
-                            continue;
-                        FieldDecl* dstField = AllocateAstNode<FieldDecl>(arena);
-                        dstField->name = srcField->name;
-                        dstField->type = makeOptionalTypeRef(srcField->type, srcField->span);
-                        dstField->span = srcField->span;
-                        dstField->access = AccessSpecifier::Public;
-                        patchCls->fields.push_back(dstField);
-                    }
-
-                    addSynthMethod(*patchCls, "materialBlockByteSize", "u32", true, {});
-                    addSynthMethod(*patchCls, "hasAnyOverride", "b8", true, {});
-                    addSynthMethod(*patchCls, "packPatchBytes", "b8", true, Span<const SynthByteSpanParam>(s_PatchBytesParams.data(), s_PatchBytesParams.size()));
-
-                    unit.classes.push_back(patchCls);
-                    classMap.emplace(patchCls->name, patchCls);
-                    mutablePatchByBlock.emplace(cls->name, patchCls);
+                for(const FieldDecl* srcField : cls->fields){
+                    if(!srcField || srcField->isStatic || !srcField->type)
+                        continue;
+                    FieldDecl* dstField = AllocateAstNode<FieldDecl>(arena);
+                    dstField->name = srcField->name;
+                    dstField->type = makeOptionalTypeRef(srcField->type, srcField->span);
+                    dstField->span = srcField->span;
+                    dstField->access = AccessSpecifier::Public;
+                    patchCls->fields.push_back(dstField);
                 }
+
+                addSynthMethod(*patchCls, "materialBlockByteSize", "u32", true, {});
+                addSynthMethod(*patchCls, "hasAnyOverride", "b8", true, {});
+                addSynthMethod(*patchCls, "packPatchBytes", "b8", true, Span<const SynthByteSpanParam>(s_PatchBytesParams.data(), s_PatchBytesParams.size()));
+
+                unit.classes.push_back(patchCls);
+                mutablePatchByBlock.emplace(cls, patchCls);
             }
         }
     }
@@ -1180,10 +1154,10 @@ void MaterializeMaterialHostTypes(MetaArena& arena, TranslationUnit& unit){
         for(const FieldDecl* blkField : cls->fields){
             if(!blkField || blkField->isStatic || !blkField->type)
                 continue;
-            const ClassDecl* blkCls = resolveAliasClass(blkField->type);
+            const ClassDecl* blkCls = __hidden_adhd_material_metadata::ResolveMaterialBlockClassForField(*blkField, symbols);
             if(!blkCls)
                 continue;
-            const auto patchIt = mutablePatchByBlock.find(blkCls->name);
+            const auto patchIt = mutablePatchByBlock.find(blkCls);
             if(patchIt != mutablePatchByBlock.end() && patchIt->second)
                 mutableFields.push_back(MutableFieldPatchPair{ blkField, patchIt->second });
         }
@@ -1193,34 +1167,31 @@ void MaterializeMaterialHostTypes(MetaArena& arena, TranslationUnit& unit){
             patchNameBuf.append(cls->name.data(), cls->name.size());
             patchNameBuf.append("Patch");
             const MStringView patchName(patchNameBuf.data(), patchNameBuf.size());
-            if(classMap.find(patchName) == classMap.end()){
-                ClassDecl* ifacePatch = AllocateAstNode<ClassDecl>(arena);
-                ifacePatch->name = InternArenaString(arena, patchName);
-                ifacePatch->span = cls->span;
-                ifacePatch->isMaterialInterfacePatch = true;
-                ifacePatch->materialSourceClass = cls;
-                ifacePatch->isImported = cls->isImported;
-                ifacePatch->importedSourceFile = cls->importedSourceFile;
-                ifacePatch->cppNamespace = cls->cppNamespace;
-                ifacePatch->requiredHeader = cls->requiredHeader;
+            ClassDecl* ifacePatch = AllocateAstNode<ClassDecl>(arena);
+            ifacePatch->name = InternArenaString(arena, patchName);
+            ifacePatch->span = cls->span;
+            ifacePatch->isMaterialInterfacePatch = true;
+            ifacePatch->materialSourceClass = cls;
+            ifacePatch->isImported = cls->isImported;
+            ifacePatch->importedSourceFile = cls->importedSourceFile;
+            ifacePatch->cppNamespace = cls->cppNamespace;
+            ifacePatch->requiredHeader = cls->requiredHeader;
 
-                for(const MutableFieldPatchPair& pair : mutableFields){
-                    FieldDecl* dstField = AllocateAstNode<FieldDecl>(arena);
-                    dstField->name = pair.field->name;
-                    dstField->type = makeSimpleTypeRef(pair.patchClass->name, pair.field->span);
-                    dstField->span = pair.field->span;
-                    dstField->access = AccessSpecifier::Public;
-                    ifacePatch->fields.push_back(dstField);
-                }
-
-                addSynthMethod(*ifacePatch, "materialTypedLayoutHash", "u64", true, {});
-                addSynthMethod(*ifacePatch, "materialMutableByteSize", "u32", true, {});
-                addSynthMethod(*ifacePatch, "hasAnyOverride", "b8", true, {});
-                addSynthMethod(*ifacePatch, "packMutablePatch", "b8", true, Span<const SynthByteSpanParam>(s_PatchBytesParams.data(), s_PatchBytesParams.size()));
-
-                unit.classes.push_back(ifacePatch);
-                classMap.emplace(ifacePatch->name, ifacePatch);
+            for(const MutableFieldPatchPair& pair : mutableFields){
+                FieldDecl* dstField = AllocateAstNode<FieldDecl>(arena);
+                dstField->name = pair.field->name;
+                dstField->type = makeSimpleTypeRef(pair.patchClass->name, pair.field->span);
+                dstField->span = pair.field->span;
+                dstField->access = AccessSpecifier::Public;
+                ifacePatch->fields.push_back(dstField);
             }
+
+            addSynthMethod(*ifacePatch, "materialTypedLayoutHash", "u64", true, {});
+            addSynthMethod(*ifacePatch, "materialMutableByteSize", "u32", true, {});
+            addSynthMethod(*ifacePatch, "hasAnyOverride", "b8", true, {});
+            addSynthMethod(*ifacePatch, "packMutablePatch", "b8", true, Span<const SynthByteSpanParam>(s_PatchBytesParams.data(), s_PatchBytesParams.size()));
+
+            unit.classes.push_back(ifacePatch);
         }
     }
 }

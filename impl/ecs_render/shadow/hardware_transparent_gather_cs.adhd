@@ -11,7 +11,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class HardwareTransparentGatherPipeline{
     private b8 rayOutsideTransparentBounds(in NwbRayTraceMaterialContextSlots contextSlots, in RayDesc ray)const{
         if(!contextSlots.opticalScene.valid())
@@ -36,9 +35,8 @@ class HardwareTransparentGatherPipeline{
         );
     }
 
-    [numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize, 1)]
+    [numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         mut GpuBuffer<u32> crossings,
@@ -47,6 +45,7 @@ class HardwareTransparentGatherPipeline{
         in NwbHardwareTransparentShadowParams params,
         in GpuAccelStruct tlas
     ){
+        const u32x3u dispatchThreadId = GpuIndex3();
         const u32x2u halfPixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
         const u32x2u extent = NwbHwShadowTraceExtent(params);
         if(halfPixel.x >= extent.x || halfPixel.y >= extent.y)

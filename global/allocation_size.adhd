@@ -2,13 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::AddSize")]
 extern usize AddSize(in isize a0, in isize a1);
 
-[cpp_name("::Alignment")]
 extern usize Alignment(in isize a0, in isize a1);
 
-[cpp_name("::AlignmentPowerOfTwo")]
 extern usize AlignmentPowerOfTwo(in isize a0, in isize a1);
 
 

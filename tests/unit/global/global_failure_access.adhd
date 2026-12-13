@@ -10,122 +10,111 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::GlobalBinaryFailureTests::ThrowingByteContainer")]
+[cpp_name("::GlobalBinaryFailureTests::ThrowingByteContainer")]
 extern class ThrowingByteContainer;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::GlobalBinaryFailureTests::ThrowingLvalueByteContainer")]
+[cpp_name("::GlobalBinaryFailureTests::ThrowingLvalueByteContainer")]
 extern class ThrowingLvalueByteContainer;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::GlobalBinaryFailureTests::ThrowingSizeByteContainer")]
+[cpp_name("::GlobalBinaryFailureTests::ThrowingSizeByteContainer")]
 extern class ThrowingSizeByteContainer;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::HashProbe")]
+[cpp_name("::NoexceptFailureTests::HashProbe")]
 extern class HashProbe;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::ThrowingPlacementCallable")]
+[cpp_name("::NoexceptFailureTests::ThrowingPlacementCallable")]
 extern class ThrowingPlacementCallable;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::ThrowingByteSource")]
+[cpp_name("::NoexceptFailureTests::ThrowingByteSource")]
 extern class ThrowingByteSource;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::ThrowingPodAddress")]
+[cpp_name("::NoexceptFailureTests::ThrowingPodAddress")]
 extern class ThrowingPodAddress;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::ThrowingMutableByteSource")]
+[cpp_name("::NoexceptFailureTests::ThrowingMutableByteSource")]
 extern class ThrowingMutableByteSource;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::ThrowingDiagnosticView")]
+[cpp_name("::NoexceptFailureTests::ThrowingDiagnosticView")]
 extern class ThrowingDiagnosticView;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::ThrowingDiagnosticCleanup")]
+[cpp_name("::NoexceptFailureTests::ThrowingDiagnosticCleanup")]
 extern class ThrowingDiagnosticCleanup;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::StatefulPlacementCallable")]
+[cpp_name("::NoexceptFailureTests::StatefulPlacementCallable")]
 extern class StatefulPlacementCallable;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::FunctionStorage")]
+[cpp_name("::NoexceptFailureTests::FunctionStorage")]
 extern class FunctionStorage;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::ResetPlacements")]
+[cpp_name("::NoexceptFailureTests::ResetPlacements")]
 extern void ResetPlacements();
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::Placements")]
+[cpp_name("::NoexceptFailureTests::Placements")]
 extern u32 Placements();
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::HexFailureTests::ThrowingHexCapacityString")]
+[cpp_name("::HexFailureTests::ThrowingHexCapacityString")]
 extern class ThrowingHexCapacityString{
     CompactString text;
 };
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::HexFailureTests::ThrowingHexAppendString")]
+[cpp_name("::HexFailureTests::ThrowingHexAppendString")]
 extern class ThrowingHexAppendString{
     CompactString text;
 };
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::FixedVectorFailureTests::FixedVectorCopyOnly")]
+[cpp_name("::FixedVectorFailureTests::FixedVectorCopyOnly")]
 extern class FixedVectorCopyOnly;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::FixedVectorFailureTests::EmptyFixed")]
+[cpp_name("::FixedVectorFailureTests::EmptyFixed")]
 extern class EmptyFixed{
     void clear();
     b8 empty()const;
 };
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::FixedVectorFailureTests::FixedVectorNonAssignable")]
+[cpp_name("::FixedVectorFailureTests::FixedVectorNonAssignable")]
 extern class FixedVectorNonAssignable;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::FixedVectorFailureTests::FixedVectorResource")]
+[cpp_name("::FixedVectorFailureTests::FixedVectorResource")]
 extern class FixedVectorResource;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::FixedVectorFailureTests::ThrowingFixedVectorAssignment")]
+[cpp_name("::FixedVectorFailureTests::ThrowingFixedVectorAssignment")]
 extern class ThrowingFixedVectorAssignment{
     u32 value;
 };
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::AssignCaseStorage")]
 extern void AssignCaseStorage(mut auto target, mut auto value);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::MoveCaseValue")]
 extern T MoveCaseValue<T>(mut T value);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NonemptyCallable")]
 extern b8 NonemptyCallable(in auto callable);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::FillCaseBytes")]
 extern void FillCaseBytes(mut Span<u8> output, in usize count, in Span<u8> pattern);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::FillNullDestination")]
 extern void FillNullDestination(in usize count, in Span<u8> pattern);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::PushTestCopy")]
 extern void PushTestCopy(mut auto container, in auto value);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::ReadBinaryText")]
+[cpp_name("::ReadBinaryText")]
 extern Expected<StringView> ReadCaseBinaryText(in BinaryByteView source, in usize count, mut usize cursor);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::WriteF32LittleEndianAt")]
+[cpp_name("::WriteF32LittleEndianAt")]
 extern void WriteProbeFloat(in f32 value, in usize index, mut auto target);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::WatchAppend")]
 extern CaseCleanup WatchAppend(mut auto values, in auto callback);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::SymmetrizeCompactBitMatrix")]
 extern void SymmetrizeCompactBitMatrix(mut auto matrix, in auto offsets, in auto ranges, in usize count, in usize words);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::GlobalFilesystemDetail::MutableReadBuffer")]
+[cpp_name("::GlobalFilesystemDetail::MutableReadBuffer")]
 extern auto ProbeMutableReadBuffer(mut ThrowingMutableByteSource bytes);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::CaseIndexSet")]
 extern class CaseIndexSet{
     void initializeZeros(in Span<u32> flags);
     u32 takeLowest();
     void add(in usize index);
 };
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::CallStoredFunction")]
 extern void CallStoredFunction(mut FunctionStorage value);
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::ThrowTestRuntime")]
 extern void ThrowTestRuntime(in auto text);
 
 

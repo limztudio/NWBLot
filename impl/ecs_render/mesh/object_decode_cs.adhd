@@ -26,10 +26,11 @@ class NwbMeshObjectVertex{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class MeshObjectDecodePipeline{
-    [numthreads(s_MeshShaderGroupSizeX, 1, 1)]
-    public void compute([semantic("SV_GroupThreadID")] in u32x3u groupThreadID, [semantic("SV_GroupID")] in u32x3u groupID, in NwbMeshIndexedPushConstants push){
+    [numthreads(s_MeshShaderGroupSizeX)]
+    public void compute(in NwbMeshIndexedPushConstants push){
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
         const u32 meshletIndex = groupID.x;
         const u32 outputSlot = NwbMeshFrameGeneratedVertexHeapSlot(push.draw);
         GpuBuffer<NwbMeshObjectVertex> objectVertices(outputSlot);

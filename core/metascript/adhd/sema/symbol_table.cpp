@@ -11,6 +11,7 @@
 
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
+#include <core/metascript/adhd/material_metadata.h>
 #include <core/metascript/adhd/shader_metadata.h>
 
 
@@ -197,7 +198,7 @@ b8 SymbolTable::HasCustomAssignOperator(const ClassDecl& classDecl)noexcept{
     return false;
 }
 
-b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors){
+b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors, const b8 synthesizeMaterialHostTypes){
     FOUNDATION_ASSERT(&unit == &m_unit);
     b8 ok = true;
 
@@ -261,6 +262,12 @@ b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors){
     registerTypeSymbols(unit.interfaces, TypeSymbolKind::InterfaceDeclKind);
     registerTypeSymbols(unit.classes, TypeSymbolKind::ClassDeclKind);
     registerTypeSymbols(unit.typeAliases, TypeSymbolKind::TypeAliasDeclKind);
+
+    const usize authoredClassCount = unit.classes.size();
+    if(ok)
+        ResolveMaterialTypes(m_arena, unit, *this, synthesizeMaterialHostTypes);
+    if(unit.classes.size() > authoredClassCount)
+        registerTypeSymbols(Span<ClassDecl* const>(unit.classes.data() + authoredClassCount, unit.classes.size() - authoredClassCount), TypeSymbolKind::ClassDeclKind);
 
     m_indexedClasses.reserve(unit.classes.size());
     usize totalClassMethods = 0u;

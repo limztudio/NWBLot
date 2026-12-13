@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::BoundingDoubleFrustum")]
 extern class BoundingDoubleFrustum{
     f64 bottomSlope;
     f64 farPlane;
@@ -19,7 +18,6 @@ extern class BoundingDoubleFrustum{
     void transform(...)const;
 };
 
-[cpp_name("::BoundingFrustum")]
 extern class BoundingFrustum{
     f32 bottomSlope;
     f32 farPlane;

@@ -396,21 +396,21 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsObsoleteProfilesAndInvalidConditi
     nonMeshStages.push_back("raygeneration");
     for(in StringView stage : nonMeshStages){
         TestAString source = TestAString();
-        source.append("[gpu_pipeline, shader_mesh_compute_shadow(true)]\nclass TestPipe{\n    public void ");
+        source.append("[shader_mesh_compute_shadow(true)]\nclass TestPipe{\n    public void ");
         source.append(stage);
         source.append("(){}\n}\n");
         ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(source)));
         EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
     }
-    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[gpu_pipeline, shader_mesh_compute_shadow(false)]\nclass TestPipe{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader_mesh_compute_shadow(false)]\nclass TestPipe{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n"));
     EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
-    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[gpu_pipeline]\nclass TestPipe{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "class TestPipe{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n"));
     Vector<ShaderCookEntry> withoutShadow;
     ASSERT_TRUE(ExtractAdhdShaderCookEntries(Path(shaderPath), Path(root), "", withoutShadow));
     ASSERT_EQ(withoutShadow.size(), 1u);
     EXPECT_TRUE(withoutShadow[0u].meshComputeShadowEntryPoint.empty());
 
-    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[gpu_pipeline]\nclass CustomMeshPipeline{\n#ifdef NWB_MESH_SHADER_EMULATION_COMPUTE\n    [numthreads(1, 1, 1)]\n    public void compute(){}\n#else\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n#endif\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "class CustomMeshPipeline{\n#ifdef NWB_MESH_SHADER_EMULATION_COMPUTE\n    [numthreads(1, 1, 1)]\n    public void compute(){}\n#else\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n#endif\n}\n"));
     Vector<ShaderCookEntry> withShadow;
     ASSERT_TRUE(ExtractAdhdShaderCookEntries(Path(shaderPath), Path(root), "", withShadow));
     ASSERT_EQ(withShadow.size(), 1u);

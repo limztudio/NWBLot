@@ -9,17 +9,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class HardwareTransparentEvaluatePipeline{
-    [numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize, 1)]
+    [numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuBuffer<u32> crossings,
         mut GpuRWTexture2DArray<f32x4> outputStorage,
         in NwbHardwareTransparentShadowParams params
     ){
+        const u32x3u dispatchThreadId = GpuIndex3();
         const u32x2u halfPixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
         const u32x2u extent = NwbHwShadowTraceExtent(params);
         if(halfPixel.x >= extent.x || halfPixel.y >= extent.y)

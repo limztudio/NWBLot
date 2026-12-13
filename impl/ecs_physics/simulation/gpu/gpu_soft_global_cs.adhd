@@ -175,13 +175,10 @@ void NwbPhysicsSubsysFinalizePressure(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class SoftShapeMatchReducePipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
         in u32 itemCount,
         in u32 workgroupCount,
         in u32 isPartial,
@@ -189,6 +186,9 @@ class SoftShapeMatchReducePipeline{
         in GpuBuffer<f32x4> restRel,
         mut GpuBuffer<f32x4> shapeOut
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
         const u32 tid = dispatchThreadID.x;
         const u32 gtid = groupThreadID.x;
         if(itemCount == 0u)
@@ -244,16 +244,16 @@ class SoftShapeMatchReducePipeline{
     }
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class SoftShapeMatchMergePipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
         in u32 partialCount,
         in GpuBuffer<f32x4> particles,
         mut GpuBuffer<f32x4> shapeOut
     ){
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
         const u32 gtid = groupThreadID.x;
         if(partialCount == 0u || groupID.x != 0u)
             return;
@@ -319,13 +319,10 @@ void SoftShapeMatchApplyKernel(
     particles[tid] = VectorSingle(blended.xyz, posInvMass.w);
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class SoftPressureReducePipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
         in u32 itemCount,
         in u32 workgroupCount,
         in u32 isPartial,
@@ -339,6 +336,9 @@ class SoftPressureReducePipeline{
         out GpuBuffer<f32x4> grads,
         mut GpuBuffer<f32x4> shapeOut
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
         const u32 tid = dispatchThreadID.x;
         const u32 gtid = groupThreadID.x;
         if(itemCount == 0u)
@@ -410,18 +410,18 @@ class SoftPressureReducePipeline{
     }
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class SoftPressureMergePipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
         in u32 partialCount,
         in u32 resetLambda,
         in f32 targetVolume,
         in f32 pressureAlphaTilde,
         mut GpuBuffer<f32x4> shapeOut
     ){
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
         const u32 gtid = groupThreadID.x;
         if(partialCount == 0u || groupID.x != 0u)
             return;
@@ -462,17 +462,17 @@ void SoftPressureApplyKernel(
     particles[tid] = VectorSingle(nextPos.xyz, posInvMass.w);
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class SoftComputeStatsPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
         in u32 particleCount,
         in GpuBuffer<f32x4> particles,
         in GpuBuffer<GpuPhysicsSoftParticleState> states,
         mut GpuBuffer<f32x4> statsOut
     ){
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
         [groupshared] Array<f32x4, s_GpuSubsysWaveSlots> s_StatsMinVel;
         [groupshared] Array<f32x4, s_GpuSubsysWaveSlots> s_StatsMaxFlag;
 

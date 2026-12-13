@@ -3,6 +3,7 @@
 
 
 #include "impl/ecs_render/mesh/runtime_constants.adhd"
+#include "impl/ecs_render/mesh/material_typed_bindings.adhd"
 #include "common.adhd"
 #include "impl/ecs_render/mesh/gbuffer_io.adhd"
 
@@ -23,10 +24,6 @@ NwbMeshMaterialContext NwbAvboitMaterialContext(in NwbAvboitDrawPushConstants pu
 
 NwbMeshSurfaceInputs NwbAvboitSurfaceInputs(in NwbMeshPixelInput pixelInput, in NwbMeshMaterialContext materialContext){
     return NwbBuildMeshSurfaceInputs(pixelInput, materialContext);
-}
-
-NwbMeshInstanceData NwbAvboitLoadMeshInstance(in NwbMeshMaterialContext materialContext){
-    return NwbHeapMeshInstances(materialContext.instanceHeapSlot)[materialContext.meshInstanceIndex];
 }
 
 

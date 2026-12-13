@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::NWB::Core::GpuQueueAssignmentScore")]
+[cpp_name("::NWB::Core::GpuQueueAssignmentScore")]
 extern class GpuQueueAssignmentScore{
     i32 overlap;
     i32 queueLoad;
@@ -12,7 +12,7 @@ extern class GpuQueueAssignmentScore{
     i32 total(...)const;
 };
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::NWB::Core::GpuTaskTimingAssignmentKey")]
+[cpp_name("::NWB::Core::GpuTaskTimingAssignmentKey")]
 extern class GpuTaskTimingAssignmentKey{
     Name task;
     u32 variant;
@@ -20,7 +20,7 @@ extern class GpuTaskTimingAssignmentKey{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::NWB::Core::GpuTaskTimingAssignmentState")]
+[cpp_name("::NWB::Core::GpuTaskTimingAssignmentState")]
 extern class GpuTaskTimingAssignmentState{
     GpuTaskTimingAssignmentKey key;
     u64 lastAcceptedFrameIndex;
@@ -30,7 +30,7 @@ extern class GpuTaskTimingAssignmentState{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::NWB::Core::GpuTaskTimingFeedbackPolicy")]
+[cpp_name("::NWB::Core::GpuTaskTimingFeedbackPolicy")]
 extern class GpuTaskTimingFeedbackPolicy{
     f64 minimumAbsoluteBenefitSeconds;
     f64 minimumRelativeBenefit;
@@ -41,7 +41,7 @@ extern class GpuTaskTimingFeedbackPolicy{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::NWB::Core::GpuTaskTimingHistory")]
+[cpp_name("::NWB::Core::GpuTaskTimingHistory")]
 extern class GpuTaskTimingHistory{
     f64 averageSeconds;
     f64 minimumSeconds;
@@ -50,7 +50,7 @@ extern class GpuTaskTimingHistory{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::NWB::Core::GpuTaskTimingHistoryEntry")]
+[cpp_name("::NWB::Core::GpuTaskTimingHistoryEntry")]
 extern class GpuTaskTimingHistoryEntry{
     GpuTaskTimingKey key;
     GpuTaskTimingHistory history;
@@ -58,13 +58,13 @@ extern class GpuTaskTimingHistoryEntry{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::NWB::Core::GpuTaskTimingHistorySnapshot")]
+[cpp_name("::NWB::Core::GpuTaskTimingHistorySnapshot")]
 extern class GpuTaskTimingHistorySnapshot{
     u16 deviceGeneration(...)const;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::NWB::Core::GpuTaskTimingHistoryStore")]
+[cpp_name("::NWB::Core::GpuTaskTimingHistoryStore")]
 extern class GpuTaskTimingHistoryStore{
     u16 deviceGeneration(...)const;
     usize historyCount(...)const;
@@ -76,7 +76,7 @@ extern class GpuTaskTimingHistoryStore{
     void snapshot(...)const;
 };
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::NWB::Core::GpuTaskTimingKey")]
+[cpp_name("::NWB::Core::GpuTaskTimingKey")]
 extern class GpuTaskTimingKey{
     Name task;
     u32 variant;
@@ -89,27 +89,27 @@ extern class GpuTaskTimingKey{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::NWB::Core::GpuTaskTimingAssignmentKeyFromHistoryKey")]
+[cpp_name("::NWB::Core::GpuTaskTimingAssignmentKeyFromHistoryKey")]
 extern GpuTaskTimingAssignmentKey GpuTaskTimingAssignmentKeyFromHistoryKey(in auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::NWB::Core::s_DefaultGpuTaskTimingHistorySampleCount")]
+[cpp_name("::NWB::Core::s_DefaultGpuTaskTimingHistorySampleCount")]
 extern const u32 s_DefaultGpuTaskTimingHistorySampleCount;
 
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistorySnapshot::find>")]
+[cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistorySnapshot::find>")]
 extern Optional<in GpuTaskTimingHistory> BorrowSnapshotTimingHistory(in borrow GpuTaskTimingHistorySnapshot source, in GpuTaskTimingKey key, in GpuPhysicalQueueId queue);
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistorySnapshot::findAssignment>")]
+[cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistorySnapshot::findAssignment>")]
 extern Optional<in GpuTaskTimingAssignmentState> BorrowSnapshotTimingAssignment(in borrow GpuTaskTimingHistorySnapshot source, in GpuTaskTimingAssignmentKey key);
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistoryStore::find>")]
+[cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistoryStore::find>")]
 extern Optional<in GpuTaskTimingHistory> BorrowStoreTimingHistory(in borrow GpuTaskTimingHistoryStore source, in GpuTaskTimingKey key, in GpuPhysicalQueueId queue);
 
-[cpp_header("<core/task/gpu/timing_feedback.h>"), cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistoryStore::findAssignment>")]
+[cpp_name("::BorrowOptionalResult<&::NWB::Core::GpuTaskTimingHistoryStore::findAssignment>")]
 extern Optional<in GpuTaskTimingAssignmentState> BorrowStoreTimingAssignment(in borrow GpuTaskTimingHistoryStore source, in GpuTaskTimingAssignmentKey key);
 
 

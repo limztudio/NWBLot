@@ -2,13 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::BuildTriangleAreaNormal64")]
 extern VectorDouble BuildTriangleAreaNormal64(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
 
 [cpp_name("::TriangleTests::AreaNormal")]
 extern VectorSingle TriangleAreaNormal(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
 
-[cpp_name("::TriangleAreaNormalLengthSquared")]
 extern VectorDouble TriangleAreaNormalLengthSquared(in VectorDouble a0);
 
 [cpp_name("::TriangleTests::ContainedBy")]
@@ -41,7 +39,6 @@ extern VectorDouble TriangleDoubleSignedArea2D(in VectorDouble a0, in VectorDoub
 [cpp_name("::TriangleTests::EdgeCross2D")]
 extern VectorSingle TriangleEdgeCross2D(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
 
-[cpp_name("::TriangleHasArea")]
 extern b8 TriangleHasArea(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2, in auto a3);
 
 [cpp_name("::TriangleTests::Intersects")]

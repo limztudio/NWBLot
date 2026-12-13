@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/binary.h>"), cpp_name("::BinaryByteView")]
 extern class BinaryByteView{
     usize byteCount;
     u8 operator[](in usize index)const;
@@ -16,7 +15,7 @@ extern class BinaryByteView{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/binary.h>"), cpp_name("::BinaryByteView::FromBytes")]
+[cpp_name("::BinaryByteView::FromBytes")]
 extern BinaryByteView BinaryViewFromBytes(in Span<u8> bytes);
 
 
@@ -31,94 +30,64 @@ extern enum BinaryVectorPayloadFailure : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/binary.h>"), cpp_name("::ClearByteOutput")]
 extern void ClearByteOutput(mut auto output);
 
-[cpp_header("<global/binary.h>"), cpp_name("::ReserveByteOutput")]
 extern void ReserveByteOutput(mut auto output, in usize count);
 
-[cpp_header("<global/binary.h>"), cpp_name("::AppendOutputByte")]
 extern void AppendOutputByte(mut auto output, in u8 value);
 
-[cpp_header("<global/binary.h>"), cpp_name("::ByteOutputSize")]
 extern usize ByteOutputSize(in auto output);
 
-[cpp_header("<global/binary.h>"), cpp_name("::ByteOutputView")]
 extern Span<u8> ByteOutputView(in auto output);
 
-[cpp_name("::AddBinaryRepeatedReserveBytes")]
 extern b8 AddBinaryRepeatedReserveBytes(mut usize a0, in isize a1, in isize a2);
 
-[cpp_name("::AddBinaryReserveBytes")]
 extern b8 AddBinaryReserveBytes(mut usize a0, in isize a1);
 
-[cpp_name("::AddBinaryStringReserveBytes")]
 extern b8 AddBinaryStringReserveBytes(mut usize a0, in StringView a1);
 
-[cpp_name("::AddStringTableTextReserveBytes")]
 extern b8 AddStringTableTextReserveBytes(mut usize a0, in StringView a1);
 
-[cpp_name("::AppendBinaryVectorPayload")]
 extern Expected<void, BinaryVectorPayloadFailure> AppendBinaryVectorPayload(mut auto a0, in auto a1);
 
-[cpp_name("::AppendPOD")]
 extern void AppendPOD(mut auto a0, in auto a1);
 
-[cpp_name("::AppendString")]
 extern b8 AppendString(mut auto a0, in StringView a1);
 
-[cpp_name("::AppendStringTableText")]
 extern Expected<u32> AppendStringTableText(mut auto a0, in StringView a1);
 
-[cpp_header("<global/binary.h>"), cpp_name("::PodArrayBytes")]
 extern Span<u8> PodArrayBytes<T>(in Span<T> values);
 
-[cpp_header("<global/binary.h>"), cpp_name("::PodBytes")]
 extern Span<u8> PodBytes(in auto value);
 
-[cpp_name("::BytesMatch")]
 extern b8 BytesMatch(in auto a0, in auto a1);
 
-[cpp_name("::CanAppendBytes")]
 extern b8 CanAppendBytes(in auto a0, in isize a1);
 
-[cpp_name("::CanReadBytes")]
 extern b8 CanReadBytes(in auto a0, in isize a1, in isize a2);
 
-[cpp_name("::CanStoreValueCount")]
 extern b8 CanStoreValueCount(in auto a0, in isize a1);
 
-[cpp_name("::ComputeBinaryVectorPayloadBytes")]
 extern Expected<usize, BinaryVectorPayloadFailure> ComputeBinaryVectorPayloadBytes<T>(in isize a0);
 
-[cpp_name("::FindBinaryTextOffset")]
 extern Expected<usize> FindBinaryTextOffset(in Span<u8> a0, in StringView a1);
 
-[cpp_name("::ReadBinaryTextSlice")]
 extern Expected<StringView> ReadBinaryTextSlice(in Span<u8> a0, in isize a1, in isize a2);
 
-[cpp_name("::ReadBinaryVectorPayload")]
 extern Expected<void, BinaryVectorPayloadFailure> ReadBinaryVectorPayload(in auto a0, in isize a1, mut usize a2, mut auto a3);
 
-[cpp_name("::ReadPOD")]
 extern Expected<T> ReadPOD<T>(in auto a0, mut usize a1);
 
-[cpp_name("::ReadPartialU32LittleEndian")]
 extern u32 ReadPartialU32LittleEndian(in Span<u8> a0, in isize a1);
 
-[cpp_name("::ReadString")]
 extern Expected<StringView> ReadString(in auto a0, mut usize a1);
 
-[cpp_name("::ReadStringTableText")]
 extern Expected<CompactString> ReadStringTableText(in auto a0, in isize a1, in isize a2, in isize a3);
 
-[cpp_name("::ReadStringTableTextView")]
 extern Expected<StringView> ReadStringTableTextView(in auto a0, in isize a1, in isize a2, in isize a3);
 
-[cpp_name("::ReserveAppendBytesIfSupported")]
 extern void ReserveAppendBytesIfSupported(mut auto a0, in isize a1);
 
-[cpp_name("::SkipBytes")]
 extern b8 SkipBytes(in auto a0, in isize a1, mut usize a2);
 
 

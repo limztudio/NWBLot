@@ -18,7 +18,6 @@ const u32 s_ShaderAvboitCoverageMarkerMaskBin32 = 0x00000001u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class AvboitDepthWarpPipeline{
     private u32 coverageWord(in GpuBuffer<u32> coverageWords, in u32 wordIndex, in u32 virtualSliceCount)const{
         const u32 validSliceCount = Min(s_ShaderAvboitCoverageSlicesPerWord, virtualSliceCount - (wordIndex << s_ShaderAvboitCoverageWordShift));
@@ -97,7 +96,7 @@ class AvboitDepthWarpPipeline{
         return occupiedCount;
     }
 
-    [numthreads(s_ShaderAvboitDepthWarpGroupSizeX, 1, 1)]
+    [numthreads(s_ShaderAvboitDepthWarpGroupSizeX)]
     public void compute(in NwbAvboitPushHeader pushHeader){
         const GpuBuffer<u32> coverageWords = NwbAvboitCoverageWords(pushHeader);
         GpuBuffer<u32> depthWarp = NwbAvboitDepthWarpUav(pushHeader);

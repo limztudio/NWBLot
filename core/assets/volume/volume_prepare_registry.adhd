@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AssetVolumePrepareContext")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AssetVolumePrepareContext")]
 extern class CookVolumePrepareContext{
     CookResolvedPaths resolvedPaths;
     String configurationSafeName;
@@ -11,7 +11,7 @@ extern class CookVolumePrepareContext{
     b8 emitShaderDebugInfo;
 };
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::CookVolumeWriteContext")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::CookVolumeWriteContext")]
 extern class CookVolumeWriteContext{
     CookVolumePrepareContext preparation;
     b8 claim(in Name path);
@@ -19,31 +19,31 @@ extern class CookVolumeWriteContext{
     b8 appendEncodedPayload(in Name path, in Func<64u, b8(mut BinaryUpdateContext)> encoder);
 };
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AppendCookRecord")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AppendCookRecord")]
 extern mut T AppendCookRecord<T>(mut CookVolumeWriteContext context, mut Vector<T> records);
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::GetCookMetadata")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::GetCookMetadata")]
 extern mut T GetCookMetadata<T>(in Name name, mut ParsedAssetMetadata parsed);
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::HasCookMetadata")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::HasCookMetadata")]
 extern b8 HasCookMetadata<T>(in Name name, in ParsedAssetMetadata parsed);
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::CookBucketSize")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::CookBucketSize")]
 extern usize CookBucketSize(in ParsedAssetMetadata parsed, in Name type);
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::VisitCookEntries")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::VisitCookEntries")]
 extern b8 VisitCookEntries<T>(mut ParsedAssetMetadata parsed, in Name type, in Func<64u, b8(mut Span<T>)> visitor);
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AddCookManifestWriter")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AddCookManifestWriter")]
 extern void AddCookManifestWriter<Writer>(mut CookVolumePrepareContext context, in Name extension, in auto metadata);
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::TryCookEntrySpan")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::TryCookEntrySpan")]
 extern Span<T> TryCookEntrySpan<T>(in CookEntryRegistry registry, in Name assetType);
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::VisitCachedBuiltAssetEntriesOfTypes")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::VisitCachedBuiltAssetEntriesOfTypes")]
 extern b8 VisitCachedBuiltAssetEntriesOfTypes(mut CookVolumePrepareContext context, in Span<Name> assetTypes, in auto visitor);
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("NWB_REGISTER_ASSET_VOLUME_PREPARE")]
+[cpp_name("NWB_REGISTER_ASSET_VOLUME_PREPARE")]
 extern registration AssetVolumePrepare(prepareFn);
 
 

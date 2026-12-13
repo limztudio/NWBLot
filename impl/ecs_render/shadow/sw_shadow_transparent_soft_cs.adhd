@@ -21,11 +21,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_define("NWB_SW_TRANSPARENT_ADAPTIVE", "0", "1"), no_param_spill]
+[shader_define("NWB_SW_TRANSPARENT_ADAPTIVE", "0", "1"), no_param_spill]
 class SwShadowTransparentSoftPipeline{
-    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         mut GpuRWTexture2DArray<f32x4> outputStorage,
@@ -34,6 +33,7 @@ class SwShadowTransparentSoftPipeline{
         in GpuTexture2DArray<f32x4> momentsIn,
         in NwbSwTransparentSoftParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         NwbSwShadowSoftTraceConfig config;
         config.width = params.width;
         config.height = params.height;

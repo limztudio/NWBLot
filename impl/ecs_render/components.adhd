@@ -132,13 +132,9 @@ class MaterialInstanceComponent{
     }
 
     public Name materialInterface;
-    [transient]
     private u64 m_typedLayoutHash = 0u;
-    [transient]
     private Vector<u8> m_mutableOverrideBytes;
-    [transient]
     private Vector<u8> m_mutableOverrideMask;
-    [transient]
     private u64 m_revision = 0u;
 }
 

@@ -8,11 +8,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class BvhFitPipeline{
-    [numthreads(s_ShaderBvhBuildGroupSize, 1, 1)]
+    [numthreads(s_ShaderBvhBuildGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuBuffer<f32x3u> positions,
         in GpuBuffer<u32> indices,
         in GpuBuffer<u32> payloads,
@@ -22,6 +20,7 @@ class BvhFitPipeline{
         in u32 primitiveCount,
         in u32 refitMode
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 leaf = dispatchThreadID.x;
         if(leaf >= primitiveCount)
             return;

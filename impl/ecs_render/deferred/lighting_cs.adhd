@@ -10,10 +10,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_opt("none")]
+[shader_opt("none")]
 class DeferredLightingPipeline{
-    [numthreads(s_ShaderDeferredLightingGroupSize, s_ShaderDeferredLightingGroupSize, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuConstant<DeferredBindlessResourceSlots> resourceSlots){
+    [numthreads(s_ShaderDeferredLightingGroupSize, s_ShaderDeferredLightingGroupSize)]
+    public void compute(in GpuConstant<DeferredBindlessResourceSlots> resourceSlots){
+        const u32x3u dispatchThreadID = GpuIndex3();
         DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(resourceSlots);
         const u32x2u dimensions = resources.opaqueColorStorage.getDimensions();
 

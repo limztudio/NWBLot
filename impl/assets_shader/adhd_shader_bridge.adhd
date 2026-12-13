@@ -8,13 +8,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::AdhdExtractedShaderDefine")]
+[cpp_name("::NWB::Impl::AdhdExtractedShaderDefine")]
 extern class AdhdExtractedShaderDefine{
     String name;
     Vector<String> values;
 };
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::AdhdExtractedShaderEntry")]
+[cpp_name("::NWB::Impl::AdhdExtractedShaderEntry")]
 extern class AdhdExtractedShaderEntry{
     String name;
     String archiveStage;
@@ -25,7 +25,7 @@ extern class AdhdExtractedShaderEntry{
     Vector<AdhdExtractedShaderDefine> defines;
 };
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::AdhdScannedSourceDirective")]
+[cpp_name("::NWB::Impl::AdhdScannedSourceDirective")]
 extern class AdhdScannedSourceDirective{
     String name;
     String rawLine;
@@ -33,34 +33,34 @@ extern class AdhdScannedSourceDirective{
     b8 isSlangHeader;
 };
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::AdhdShaderCompilerVersionTag")]
+[cpp_name("::NWB::Impl::AdhdShaderCompilerVersionTag")]
 extern StringView AdhdShaderCompilerVersionTag();
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::SlangCompilerBuildTag")]
+[cpp_name("::NWB::Impl::SlangCompilerBuildTag")]
 extern StringView SlangCompilerBuildTag();
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::Spirv15BaselineCapabilities")]
+[cpp_name("::NWB::Impl::Spirv15BaselineCapabilities")]
 extern Span<StringView> Spirv15BaselineCapabilities();
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::SpirvTargetProfileForCapabilities")]
+[cpp_name("::NWB::Impl::SpirvTargetProfileForCapabilities")]
 extern StringView SpirvTargetProfileForCapabilities(in u32 capabilityMask);
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::CollectSpirvCapabilitiesForMask")]
+[cpp_name("::NWB::Impl::CollectSpirvCapabilitiesForMask")]
 extern void CollectSpirvCapabilitiesForMask(in u32 capabilityMask, mut Vector<StringView> outCapabilities);
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ScanAdhdShaderSourceDirectives")]
+[cpp_name("::NWB::Impl::ScanAdhdShaderSourceDirectives")]
 extern b8 ScanAdhdShaderSourceDirectives(
     in StringView sourceText,
     mut Vector<AdhdScannedSourceDirective> outDirectives
 );
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ScanAdhdInterfaceDispatchUsages")]
+[cpp_name("::NWB::Impl::ScanAdhdInterfaceDispatchUsages")]
 extern b8 ScanAdhdInterfaceDispatchUsages(
     in StringView sourceText,
     mut Vector<String> outInterfaceNames
 );
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ExtractAdhdInterfaceImplClass")]
+[cpp_name("::NWB::Impl::ExtractAdhdInterfaceImplClass")]
 extern b8 ExtractAdhdInterfaceImplClass(
     in Path sourcePath,
     in StringView targetInterfaceName,
@@ -68,7 +68,7 @@ extern b8 ExtractAdhdInterfaceImplClass(
     mut String outErrorMessage
 );
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::FormatAdhdProgrammaticPipelineEntryPoint")]
+[cpp_name("::NWB::Impl::FormatAdhdProgrammaticPipelineEntryPoint")]
 extern b8 FormatAdhdProgrammaticPipelineEntryPoint(
     in StringView targetName,
     in Span<StringView> templateArgs,
@@ -76,7 +76,7 @@ extern b8 FormatAdhdProgrammaticPipelineEntryPoint(
     mut String outEntryPoint
 );
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ExtractAdhdShaderMetadata")]
+[cpp_name("::NWB::Impl::ExtractAdhdShaderMetadata")]
 extern b8 ExtractAdhdShaderMetadata(
     in Path sourcePath,
     in Path repoRoot,
@@ -87,7 +87,7 @@ extern b8 ExtractAdhdShaderMetadata(
     mut String outErrorMessage
 );
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::CompileAdhdShaderToSlang")]
+[cpp_name("::NWB::Impl::CompileAdhdShaderToSlang")]
 extern b8 CompileAdhdShaderToSlang(
     in Path sourcePath,
     in Path repoRoot,
@@ -105,7 +105,7 @@ extern b8 CompileAdhdShaderToSlang(
     mut String outErrorMessage
 );
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::CompileSlangSourceToSpirv")]
+[cpp_name("::NWB::Impl::CompileSlangSourceToSpirv")]
 extern b8 CompileSlangSourceToSpirv(
     in StringView loweredSlang,
     in Path sourcePath,
@@ -129,7 +129,7 @@ extern class OverrideAssetBinarySource : IAssetBinarySource{
     usize overrideCount()const;
 };
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::QueryShaderDiskFileStamp")]
+[cpp_name("::NWB::Impl::QueryShaderDiskFileStamp")]
 extern b8 QueryShaderDiskFileStamp(
     in Path filePath,
     mut u64 outFileSize,

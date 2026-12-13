@@ -10,7 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class SkinningDeformPipeline{
     private u32 selectJoint(in MeshSkinningInfluenceGpu skin, in u32 index)const{
         if(index == 0u)
@@ -376,10 +375,8 @@ class SkinningDeformPipeline{
         skinnedTangent[attributeId] = NwbPackHalf4(tangent);
     }
 
-    [numthreads(s_SkinnedMeshGroupSizeX, 1, 1)]
+    [numthreads(s_SkinnedMeshGroupSizeX)]
     public void compute(
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
         in GpuBuffer<f32x3u> restPosition,
         mut GpuBuffer<f32x3u> skinnedPosition,
         in GpuBuffer<u32x2u> restNormal,
@@ -397,6 +394,8 @@ class SkinningDeformPipeline{
         in u32 jointCount,
         in u32 skinningMode
     ){
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
         const u32 meshletIndex = groupID.x;
         if(meshletIndex >= meshletCount)
             return;

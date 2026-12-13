@@ -18,11 +18,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class ShadowRayquerySoftPipeline{
-    [numthreads(s_ShaderShadowRtGroupSize, s_ShaderShadowRtGroupSize, 1)]
+    [numthreads(s_ShaderShadowRtGroupSize, s_ShaderShadowRtGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuTexture2D<f32x4> worldPositionTex,
         in GpuTexture2D<f32x4> normalTex,
         in GpuTexture2D<f32x4> depthTex,
@@ -31,6 +29,7 @@ class ShadowRayquerySoftPipeline{
         in NwbShadowRqSoftParams params,
         in GpuAccelStruct tlas
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u halfPixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         const u32 halfWidth = (params.width + params.receiverFactor - 1u) / params.receiverFactor;
         const u32 halfHeight = (params.height + params.receiverFactor - 1u) / params.receiverFactor;

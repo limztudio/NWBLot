@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskAdmissionError::Enum")]
+[cpp_name("::NWB::Core::CpuTaskAdmissionError::Enum")]
 extern enum CpuTaskAdmissionError : u8{
     InvalidFunction,
     InvalidDependencies,
@@ -14,27 +14,27 @@ extern enum CpuTaskAdmissionError : u8{
     DependencyCycle
 };
 
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskCost::Enum")]
+[cpp_name("::NWB::Core::CpuTaskCost::Enum")]
 extern enum CpuTaskCost : u8{
     Any,
     Heavy,
     Light
 };
 
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskPriority::Enum")]
+[cpp_name("::NWB::Core::CpuTaskPriority::Enum")]
 extern enum CpuTaskPriority : u8{
     Critical,
     Normal,
     Background
 };
 
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskTarget::Enum")]
+[cpp_name("::NWB::Core::CpuTaskTarget::Enum")]
 extern enum CpuTaskTarget : u8{
     Worker,
     MainThread
 };
 
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskStatus::Enum")]
+[cpp_name("::NWB::Core::CpuTaskStatus::Enum")]
 extern enum CpuTaskStatus : u8{
     Pending,
     Completed,
@@ -46,7 +46,7 @@ extern enum CpuTaskStatus : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskHandle")]
+[cpp_name("::NWB::Core::CpuTaskHandle")]
 extern class CpuTaskHandle{
     u64 domainIdentity;
     u32 index;
@@ -54,7 +54,7 @@ extern class CpuTaskHandle{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskOptions")]
+[cpp_name("::NWB::Core::CpuTaskOptions")]
 extern class CpuTaskOptions{
     CpuTaskProfileLabel profileLabel;
     CpuTaskCost cost;
@@ -62,13 +62,13 @@ extern class CpuTaskOptions{
     CpuTaskTarget target;
 };
 
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskProfileLabel")]
+[cpp_name("::NWB::Core::CpuTaskProfileLabel")]
 extern class CpuTaskProfileLabel{
     u64 value;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskSchedulerConfig")]
+[cpp_name("::NWB::Core::CpuTaskSchedulerConfig")]
 extern class CpuTaskSchedulerConfig{
     usize profileEventCapacity;
     u32 workerCount;
@@ -76,7 +76,7 @@ extern class CpuTaskSchedulerConfig{
     b8 heterogeneous;
 };
 
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskSchedulerStatistics")]
+[cpp_name("::NWB::Core::CpuTaskSchedulerStatistics")]
 extern class CpuTaskSchedulerStatistics{
     u64 completedTasks;
     u64 canceledTasks;
@@ -100,11 +100,11 @@ extern class CpuTaskSchedulerStatistics{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskSchedulerConfig::s_AutomaticWorkerCount")]
+[cpp_name("::NWB::Core::CpuTaskSchedulerConfig::s_AutomaticWorkerCount")]
 extern const u32 s_AutomaticWorkerCount;
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskSchedulerConfig::s_DefaultProfileEventCapacity")]
+[cpp_name("::NWB::Core::CpuTaskSchedulerConfig::s_DefaultProfileEventCapacity")]
 extern const usize s_DefaultProfileEventCapacity;
-[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskHandle::s_InvalidIndex")]
+[cpp_name("::NWB::Core::CpuTaskHandle::s_InvalidIndex")]
 extern const u32 s_InvalidIndex;
 
 

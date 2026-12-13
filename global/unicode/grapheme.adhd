@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/unicode/grapheme.h>"), cpp_name("::GraphemeBoundaryState")]
 extern class GraphemeBoundaryState{
     b8 first;
     b8 indicConsonantRun;
@@ -17,7 +16,6 @@ extern class GraphemeBoundaryState{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/unicode/grapheme.h>"), cpp_name("::BuildGraphemeBoundaries")]
 extern Expected<Vector<usize>> BuildGraphemeBoundaries(in StringView a0);
 
 

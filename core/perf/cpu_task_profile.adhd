@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/perf/cpu_task_profile.h>"), cpp_name("::NWB::Core::Perf::CollectCpuTaskProfile")]
+[cpp_name("::NWB::Core::Perf::CollectCpuTaskProfile")]
 extern void CollectCpuTaskProfile(mut auto a0, mut auto a1);
 
 

@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuPresentEndpoint")]
+[cpp_name("::NWB::Core::GpuPresentEndpoint")]
 extern class GpuPresentEndpoint{
     GpuTaskId producer;
     GpuGraphResourceId backBuffer;
 };
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphDeclarationReadView")]
+[cpp_name("::NWB::Core::GpuTaskGraphDeclarationReadView")]
 extern class GpuTaskGraphDeclarationReadView{
     Optional<GpuPresentEndpoint> findPresentEndpoint()const;
     Optional<QueueSubmissionToken> findCompletionToken(in GpuExternalCompletionId completion)const;
@@ -55,10 +55,10 @@ extern class GpuTaskGraphDeclarationReadView{
     b8 validUploadBlob(...)const;
 };
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::VisitGpuTaskTexture")]
+[cpp_name("::NWB::Core::VisitGpuTaskTexture")]
 extern b8 VisitGpuTaskTexture(in GpuTaskGraphDeclarationReadView declarations, in GpuGraphResourceId resource, in Func<b8(mut RhiTexture)> visit);
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphExternalCompletionView")]
+[cpp_name("::NWB::Core::GpuTaskGraphExternalCompletionView")]
 extern class GpuTaskGraphExternalCompletionView{
     GpuExternalCompletionId id;
     Name identity;
@@ -74,7 +74,7 @@ extern class GpuTaskGraphExternalCompletionView{
     b8 isBound()const;
 };
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphInitialOwnerHandoffSourceView")]
+[cpp_name("::NWB::Core::GpuTaskGraphInitialOwnerHandoffSourceView")]
 extern class GpuTaskGraphInitialOwnerHandoffSourceView{
     GpuTaskResourceRange range;
     GpuPhysicalQueueId sourceQueue;
@@ -83,7 +83,7 @@ extern class GpuTaskGraphInitialOwnerHandoffSourceView{
     QueueSubmissionToken minimumCompletionToken;
 };
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphPipelineView")]
+[cpp_name("::NWB::Core::GpuTaskGraphPipelineView")]
 extern class GpuTaskGraphPipelineView{
     GpuGraphPipelineId id;
     Name identity;
@@ -92,7 +92,7 @@ extern class GpuTaskGraphPipelineView{
     GpuGraphPipelineType type;
 };
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphResourceSetView")]
+[cpp_name("::NWB::Core::GpuTaskGraphResourceSetView")]
 extern class GpuTaskGraphResourceSetView{
     Span<GpuGraphResourceId> membersSpan()const;
     GpuGraphResourceSetId id;
@@ -101,7 +101,7 @@ extern class GpuTaskGraphResourceSetView{
     usize memberCount;
 };
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphResourceVersionView")]
+[cpp_name("::NWB::Core::GpuTaskGraphResourceVersionView")]
 extern class GpuTaskGraphResourceVersionView{
     GpuGraphResourceVersionId id;
     GpuGraphResourceId resource;
@@ -109,7 +109,7 @@ extern class GpuTaskGraphResourceVersionView{
     GpuGraphResourceVersionOrigin origin;
 };
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphResourceView")]
+[cpp_name("::NWB::Core::GpuTaskGraphResourceView")]
 extern class GpuTaskGraphResourceView{
     GpuGraphResourceId id;
     Name identity;
@@ -128,7 +128,7 @@ extern class GpuTaskGraphResourceView{
     b8 hasBackendResource;
 };
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphTaskView")]
+[cpp_name("::NWB::Core::GpuTaskGraphTaskView")]
 extern class GpuTaskGraphTaskView{
     Span<GpuTaskResourceVersionUse> resourceVersionUsesSpan()const;
     b8 hasResourceVersionUses()const;
@@ -157,7 +157,7 @@ extern class GpuTaskGraphTaskView{
     b8 hasAcceptedPayload;
 };
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphTelemetryOptions")]
+[cpp_name("::NWB::Core::GpuTaskGraphTelemetryOptions")]
 extern class GpuTaskGraphTelemetryOptions{
     void setQueueAssignmentTelemetry(in borrow GpuTaskGraphQueueAssignmentTelemetryTracker value);
     void setCompiledPlan(in borrow GpuCompiledGraphReadView value);
@@ -168,7 +168,7 @@ extern class GpuTaskGraphTelemetryOptions{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphDeclarationReadView::TryAcquire")]
+[cpp_name("::NWB::Core::GpuTaskGraphDeclarationReadView::TryAcquire")]
 extern GpuTaskGraphDeclarationReadView GpuTaskGraphDeclarationReadViewTryAcquire(in auto a0);
 
 

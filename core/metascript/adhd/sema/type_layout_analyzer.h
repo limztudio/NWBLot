@@ -40,7 +40,7 @@ public:
     [[nodiscard]] b8 classInheritsMoveOnly(const ClassDecl& decl)const noexcept;
     [[nodiscard]] b8 isOrderIndependentFieldType(const TypeRef& type, u32 depth = 0u)const noexcept;
     [[nodiscard]] b8 isOrderIndependentInitExpr(const Expr* expr, u32 depth = 0u)const noexcept;
-    [[nodiscard]] b8 requiresDeclarationFieldOrder(const ClassDecl& decl, Span<const FieldDecl* const> fields)const noexcept;
+    [[nodiscard]] b8 requiresDeclarationFieldOrder(const ClassDecl& decl, Span<const FieldDecl* const> fields, b8 ignoreRecordAlignment = false)const noexcept;
 
 
 private:

@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/process_execution.h>"), cpp_name("::ProcessExecutionFailure::Enum")]
+[cpp_name("::ProcessExecutionFailure::Enum")]
 extern enum ProcessExecutionFailure : u8{
     InvalidArguments,
     OutputOpenFailed,
@@ -17,10 +17,8 @@ extern enum ProcessExecutionFailure : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/process_execution.h>"), cpp_name("::ExecutableAvailableInPath")]
 extern Expected<b8, ErrorCode> ExecutableAvailableInPath(in StringView a0, in StringView a1);
 
-[cpp_header("<global/process_execution.h>"), cpp_name("::RunProcessRedirectedToFile")]
 extern Expected<i32, ProcessExecutionFailure> RunProcessRedirectedToFile(in auto a0, in StringView a1, in u32 a2 = {});
 
 

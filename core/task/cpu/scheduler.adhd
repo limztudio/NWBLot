@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/cpu/scheduler.h>"), cpp_name("::NWB::Core::CpuTaskScheduler")]
+[cpp_name("::NWB::Core::CpuTaskScheduler")]
 extern class CpuTaskScheduler{
     b8 completeExternalTask(...);
     Expected<CpuTaskHandle, CpuTaskAdmissionError> createExternalTask(...);
@@ -21,7 +21,7 @@ extern class CpuTaskScheduler{
     u32 workerThreadCount(...)const;
 };
 
-[cpp_header("<core/task/cpu/scheduler.h>"), cpp_name("::NWB::Core::CpuTaskScope")]
+[cpp_name("::NWB::Core::CpuTaskScope")]
 extern class CpuTaskScope{
     void cancel(...);
     Expected<CpuTaskHandle, CpuTaskAdmissionError> createExternalTask(...);
@@ -30,7 +30,7 @@ extern class CpuTaskScope{
     void wait(...);
 }
 
-[cpp_header("<core/task/cpu/scheduler.h>"), cpp_name("::NWB::Core::SharedCpuTaskScheduler")]
+[cpp_name("::NWB::Core::SharedCpuTaskScheduler")]
 extern mut CpuTaskScheduler SharedCpuTaskScheduler();
 
 

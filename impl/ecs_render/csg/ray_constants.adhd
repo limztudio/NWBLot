@@ -35,7 +35,6 @@ const u32 s_ShaderCsgRayFailureAmbiguousNormal = 8u;
 const u32 s_ShaderCsgRayFailureOpenCapacity = 16u;
 
 
-[align(4)]
 class NwbCsgRayContextHeader{
     public u32 instanceCount = 0u;
     public u32 rangeByteOffset = 0u;
@@ -47,7 +46,6 @@ class NwbCsgRayContextHeader{
     public u32 rayFailureFlags = 0u;
 }
 
-[align(16)]
 class NwbCsgRayInstance{
     public f32x4 worldToObjectRow0 = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 worldToObjectRow1 = f32x4(0.0f, 1.0f, 0.0f, 0.0f);

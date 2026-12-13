@@ -2,21 +2,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::CpuAccessMode::Enum")]
+[cpp_name("::NWB::Core::CpuAccessMode::Enum")]
 extern enum CpuAccessMode : u8{
     None,
     Read,
     Write
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::HeapType::Enum")]
+[cpp_name("::NWB::Core::HeapType::Enum")]
 extern enum HeapType : u8{
     DeviceLocal,
     Upload,
     Readback
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::ResourceQueueSharing::Mask")]
+[cpp_name("::NWB::Core::ResourceQueueSharing::Mask")]
 extern flag ResourceQueueSharing : u8{
     Exclusive,
     Graphics,
@@ -28,7 +28,7 @@ extern flag ResourceQueueSharing : u8{
     GraphicsAsyncComputeAndTransfer
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::ResourceStates::Mask")]
+[cpp_name("::NWB::Core::ResourceStates::Mask")]
 extern flag ResourceStates : u32{
     Unknown,
     Common,
@@ -56,7 +56,7 @@ extern flag ResourceStates : u32{
     ConvertCoopVecMatrixOutput
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureDimension::Enum")]
+[cpp_name("::NWB::Core::TextureDimension::Enum")]
 extern enum TextureDimension : u8{
     Unknown,
     Texture1D,
@@ -70,7 +70,7 @@ extern enum TextureDimension : u8{
     Texture3D
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureSubresourceMipResolve::Enum")]
+[cpp_name("::NWB::Core::TextureSubresourceMipResolve::Enum")]
 extern enum TextureSubresourceMipResolve : u8{
     Range,
     Single
@@ -80,7 +80,7 @@ extern enum TextureSubresourceMipResolve : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::BufferDesc")]
+[cpp_name("::NWB::Core::BufferDesc")]
 extern class BufferDesc{
     Name debugName;
     u64 byteSize;
@@ -119,7 +119,7 @@ extern class BufferDesc{
     BufferDesc setStructStride(...);
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::BufferHandle")]
+[cpp_name("::NWB::Core::BufferHandle")]
 extern class BufferHandle{
     usize identity()const;
     b8 valid(...)const;
@@ -127,7 +127,7 @@ extern class BufferHandle{
     mut Buffer deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::BufferRange")]
+[cpp_name("::NWB::Core::BufferRange")]
 extern class BufferRange{
     u64 byteOffset;
     u64 byteSize;
@@ -141,34 +141,34 @@ extern class BufferRange{
     BufferRange setByteSize(...);
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::HeapDesc")]
+[cpp_name("::NWB::Core::HeapDesc")]
 extern class HeapDesc{
     u64 capacity;
     Name debugName;
     HeapType type;
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::HeapHandle")]
+[cpp_name("::NWB::Core::HeapHandle")]
 extern class HeapHandle{
     b8 valid(...)const;
     u32 reset(...);
     mut Heap deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::InputLayoutHandle")]
+[cpp_name("::NWB::Core::InputLayoutHandle")]
 extern class InputLayoutHandle{
     b8 valid(...)const;
     u32 reset(...);
     mut InputLayout deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::MemoryRequirements")]
+[cpp_name("::NWB::Core::MemoryRequirements")]
 extern class MemoryRequirements{
     u64 size;
     u64 alignment;
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::ResourceQueueAdmissionSnapshot")]
+[cpp_name("::NWB::Core::ResourceQueueAdmissionSnapshot")]
 extern class ResourceQueueAdmissionSnapshot{
     u32 queueFamilyIndexCount;
     ResourceQueueSharing admittedQueueClasses;
@@ -176,21 +176,21 @@ extern class ResourceQueueAdmissionSnapshot{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::StagingTextureHandle")]
+[cpp_name("::NWB::Core::StagingTextureHandle")]
 extern class StagingTextureHandle{
     b8 valid(...)const;
     u32 reset(...);
     mut StagingTexture deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::StagingTextureMapping")]
+[cpp_name("::NWB::Core::StagingTextureMapping")]
 extern class StagingTextureMapping{
     usize rowPitch;
     Span<u8> readBytes()const;
     Span<u8> writeBytes()const;
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureDesc")]
+[cpp_name("::NWB::Core::TextureDesc")]
 extern class TextureDesc{
     Name name;
     Color clearValue;
@@ -228,7 +228,7 @@ extern class TextureDesc{
     TextureDesc setWidth(...);
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureHandle")]
+[cpp_name("::NWB::Core::TextureHandle")]
 extern class TextureHandle{
     usize identity()const;
     b8 valid(...)const;
@@ -236,7 +236,7 @@ extern class TextureHandle{
     mut RhiTexture deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureSlice")]
+[cpp_name("::NWB::Core::TextureSlice")]
 extern class TextureSlice{
     u32 x;
     u32 y;
@@ -256,7 +256,7 @@ extern class TextureSlice{
     TextureSlice setWidth(...);
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureSubresourceSet")]
+[cpp_name("::NWB::Core::TextureSubresourceSet")]
 extern class TextureSubresourceSet{
     u32 baseMipLevel;
     u32 numMipLevels;
@@ -272,7 +272,7 @@ extern class TextureSubresourceSet{
     TextureSubresourceSet setMipLevels(...);
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::VertexAttributeDesc")]
+[cpp_name("::NWB::Core::VertexAttributeDesc")]
 extern class VertexAttributeDesc{
     Name name;
     u32 arraySize;
@@ -293,20 +293,20 @@ extern class VertexAttributeDesc{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::ResourceStates::HasUnorderedAccess")]
+[cpp_name("::NWB::Core::ResourceStates::HasUnorderedAccess")]
 extern b8 HasUnorderedAccess(in auto a0);
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::ResourceQueueSharing::IsValid")]
+[cpp_name("::NWB::Core::ResourceQueueSharing::IsValid")]
 extern b8 IsResourceQueueSharingValid(in ResourceQueueSharing value);
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureSubresourceSet::RangeEnd")]
+[cpp_name("::NWB::Core::TextureSubresourceSet::RangeEnd")]
 extern u64 TextureSubresourceSetRangeEnd(in isize a0, in isize a1, in isize a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::GpuUploadStagingPoolStatistics")]
+[cpp_name("::NWB::Core::GpuUploadStagingPoolStatistics")]
 extern class GpuUploadStagingPoolStatistics{
     u64 totalChunkCount;
     u64 retiredChunkCount;
@@ -316,27 +316,27 @@ extern class GpuUploadStagingPoolStatistics{
     u64 evictedChunkCount;
 };
 
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureSubresourceSet::s_AllArraySlices")]
+[cpp_name("::NWB::Core::TextureSubresourceSet::s_AllArraySlices")]
 extern const u32 s_AllArraySlices;
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::BufferRange::s_AllBytes")]
+[cpp_name("::NWB::Core::BufferRange::s_AllBytes")]
 extern const u64 s_AllBytes;
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureSlice::s_AllDimensions")]
+[cpp_name("::NWB::Core::TextureSlice::s_AllDimensions")]
 extern const u32 s_AllDimensions;
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureSubresourceSet::s_AllMipLevels")]
+[cpp_name("::NWB::Core::TextureSubresourceSet::s_AllMipLevels")]
 extern const u32 s_AllMipLevels;
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::s_AllSubresources")]
+[cpp_name("::NWB::Core::s_AllSubresources")]
 extern const TextureSubresourceSet s_AllSubresources;
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureSubresourceSet::s_ByteSize")]
+[cpp_name("::NWB::Core::TextureSubresourceSet::s_ByteSize")]
 extern const usize s_TextureSubresourceSetByteSize;
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::BufferRange::s_ByteSize")]
+[cpp_name("::NWB::Core::BufferRange::s_ByteSize")]
 extern const usize s_BufferRangeByteSize;
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::s_EntireBuffer")]
+[cpp_name("::NWB::Core::s_EntireBuffer")]
 extern const BufferRange s_EntireBuffer;
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::ResourceQueueSharing::s_ResourceQueueSharingExclusiveBase")]
+[cpp_name("::NWB::Core::ResourceQueueSharing::s_ResourceQueueSharingExclusiveBase")]
 extern const u8 s_ResourceQueueSharingExclusiveBase;
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::ResourceStates::s_ResourceStatesUnknownBase")]
+[cpp_name("::NWB::Core::ResourceStates::s_ResourceStatesUnknownBase")]
 extern const i32 s_ResourceStatesUnknownBase;
-[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureSubresourceMipResolve::s_TextureSubresourceMipResolveRangeBase")]
+[cpp_name("::NWB::Core::TextureSubresourceMipResolve::s_TextureSubresourceMipResolveRangeBase")]
 extern const u8 s_TextureSubresourceMipResolveRangeBase;
 
 

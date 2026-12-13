@@ -738,7 +738,7 @@ void SlangTypeEmitter::emitTemplateWhereClauses(MString& out, const Span<const T
 }
 
 void SlangTypeEmitter::emitShaderFieldOrParamQualifiers(MString& out, const u8 interpMask)const{
-    if((interpMask & ShaderInterpolationFlags::NoInterpolation) != 0u)
+    if((interpMask & (ShaderInterpolationFlags::NoInterpolation | ShaderInterpolationFlags::DeducedNoInterpolation)) != 0u)
         out.append("nointerpolation ");
     if((interpMask & ShaderInterpolationFlags::NoPerspective) != 0u)
         out.append("noperspective ");

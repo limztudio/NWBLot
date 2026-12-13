@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/expression_parser.h>"), cpp_name("::NWB::Core::Metascript::ExpressionParser")]
+[cpp_name("::NWB::Core::Metascript::ExpressionParser")]
 extern class MetascriptExpressionParser{
     MetascriptValue parseExpression(...);
 };
@@ -11,7 +11,7 @@ extern class MetascriptExpressionParser{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/expression_parser.h>"), cpp_name("::NWB::Core::Metascript::ExpressionParser::s_InitialReferencePathSegmentCount")]
+[cpp_name("::NWB::Core::Metascript::ExpressionParser::s_InitialReferencePathSegmentCount")]
 extern const usize s_InitialReferencePathSegmentCount;
 
 

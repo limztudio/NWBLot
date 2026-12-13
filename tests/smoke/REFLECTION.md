@@ -483,7 +483,7 @@ The shared parameter block is 176 bytes. The diagnostic readback covers 100 byte
 (`s_ShaderReflectionCounterSize`, 25 `u32` counters); the allocated counter buffer
 is 104 bytes (`s_ShaderReflectionCounterBufferBytes`) because it also contains the optical-candidate work counter at byte
 100. Both sizes are defined in `impl/ecs_render/reflection/frame_constants.adhd`.
-The parameter block is declared once as the unified 176-byte `[align(4)] class ReflectionFrameParameters`
+The parameter block is declared once as the unified 176-byte `class ReflectionFrameParameters`
 in `impl/ecs_render/reflection/frame_parameters_types.adhd` and verified by
 `size_of`/`offset_of` `static_assert`s in `reflection_system.adhd`.
 Payload size is a layout fact; timing qualification remains separate.

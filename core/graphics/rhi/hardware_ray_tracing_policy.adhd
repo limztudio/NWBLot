@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/hardware_ray_tracing_policy.h>"), cpp_name("::NWB::Core::HardwareRayTracingPolicy::Enum")]
+[cpp_name("::NWB::Core::HardwareRayTracingPolicy::Enum")]
 extern enum HardwareRayTracingPolicy : u8{
     Disabled,
     Automatic
@@ -12,14 +12,14 @@ extern enum HardwareRayTracingPolicy : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/hardware_ray_tracing_policy.h>"), cpp_name("::NWB::Core::IsValidHardwareRayTracingPolicy")]
+[cpp_name("::NWB::Core::IsValidHardwareRayTracingPolicy")]
 extern b8 IsValidHardwareRayTracingPolicy(in auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/hardware_ray_tracing_policy.h>"), cpp_name("::NWB::Core::HardwareRayTracingPolicy::s_HardwareRayTracingPolicyDisabledBase")]
+[cpp_name("::NWB::Core::HardwareRayTracingPolicy::s_HardwareRayTracingPolicyDisabledBase")]
 extern const u8 s_HardwareRayTracingPolicyDisabledBase;
 
 

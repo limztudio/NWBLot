@@ -9,15 +9,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class SurfelTraceBuildArgsPipeline{
     [numthreads(s_ShaderSurfelTraceBuildArgsGroupSizeX, s_ShaderSurfelTraceBuildArgsGroupSizeY, s_ShaderSurfelTraceBuildArgsGroupSizeZ)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuConstant<NwbSurfelConstants> constantsBuffer,
         in GpuBuffer<u32> counter,
         mut GpuBuffer<u32> traceIndirectArgs
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         if(dispatchThreadID.x != 0u)
             return;
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();

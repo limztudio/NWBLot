@@ -30,7 +30,7 @@ b8 NwbAvboitLoadAcceptedMaterialAlpha<TProvider : INwbMaterialSurfaceProvider>(i
         if(resources.refractionDepth.load(fullTexel).x < s_SceneBackgroundDepth){
             const f32x4 idSample = resources.refractionInstance.load(fullTexel);
             const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(idSample.x, idSample.y));
-            if(primaryEntityId == NwbAvboitLoadMeshInstance(materialContext).entityId)
+            if(primaryEntityId == NwbMeshLoadInstance(materialContext).entityId)
                 return false;
         }
     }

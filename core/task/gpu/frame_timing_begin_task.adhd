@@ -2,23 +2,23 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/frame_timing_begin_task.h>"), cpp_name("::NWB::Core::FrameTimingBeginGraphTask")]
+[cpp_name("::NWB::Core::FrameTimingBeginGraphTask")]
 extern class FrameTimingBeginGraphTask;
 
-[cpp_header("<core/task/gpu/frame_timing_begin_task.h>"), cpp_name("::NWB::Core::AddFrameTimingBeginTask")]
+[cpp_name("::NWB::Core::AddFrameTimingBeginTask")]
 extern Expected<GpuTaskId> AddFrameTimingBeginTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, mut GpuTimingFrameTransaction transaction, mut Device device, in GpuTimingScopeDefinition scope);
 
-[cpp_header("<core/task/gpu/frame_timing_begin_task.h>"), cpp_name("::NWB::Core::FrameTimingEndGraphTask")]
+[cpp_name("::NWB::Core::FrameTimingEndGraphTask")]
 extern class FrameTimingEndGraphTask;
 
-[cpp_header("<core/task/gpu/frame_timing_begin_task.h>"), cpp_name("::NWB::Core::AddFrameTimingEndTask")]
+[cpp_name("::NWB::Core::AddFrameTimingEndTask")]
 extern Expected<GpuTaskId> AddFrameTimingEndTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, mut GpuTimingFrameTransaction transaction);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/frame_timing_begin_task.h>"), cpp_name("::NWB::Core::FrameTimingBeginGraphTask::s_CommandRequirements")]
+[cpp_name("::NWB::Core::FrameTimingBeginGraphTask::s_CommandRequirements")]
 extern const GpuTaskCommandRequirements s_CommandRequirements;
 
 

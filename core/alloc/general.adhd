@@ -6,7 +6,7 @@
 extern usize PersistentArenaStructureAlignedSize(in isize bytes, in auto alignment = {});
 
 
-[cpp_header("<core/alloc/general.h>"), cpp_name("::NWB::Core::Alloc::GlobalArena")]
+[cpp_name("::NWB::Core::Alloc::GlobalArena")]
 extern class GlobalAllocator{
     ArenaMemoryStats memoryStats()const;
 };
@@ -72,12 +72,12 @@ extern class ArenaObjectSlot<T>{
 };
 
 
-[cpp_header("<core/alloc/general.h>"), cpp_name("::NWB::Core::GlobalUniquePtr")]
+[cpp_name("::NWB::Core::GlobalUniquePtr")]
 extern class GlobalUniquePtr<T>{
     b8 valid()const;
     mut T deref()const;
 };
-[cpp_header("<core/alloc/general.h>"), cpp_name("::NWB::Core::MakeGlobalUnique")]
+[cpp_name("::NWB::Core::MakeGlobalUnique")]
 extern GlobalUniquePtr<T> MakeGlobalUnique<T>(...);
 
 

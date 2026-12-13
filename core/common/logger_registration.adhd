@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/common/logger_registration.h>"), cpp_name("::NWB::Core::Common::LogType::Enum")]
+[cpp_name("::NWB::Core::Common::LogType::Enum")]
 extern enum LogType : u8{
     Info,
     EssentialInfo,
@@ -13,7 +13,7 @@ extern enum LogType : u8{
     Assert
 };
 
-[cpp_header("<core/common/logger_registration.h>"), cpp_name("::NWB::Core::Common::LoggerBreakPolicy::Enum")]
+[cpp_name("::NWB::Core::Common::LoggerBreakPolicy::Enum")]
 extern enum LoggerBreakPolicy : u8{
     ReportOnly,
     BreakOnFatal,
@@ -24,10 +24,10 @@ extern enum LoggerBreakPolicy : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/common/logger_registration.h>"), cpp_name("::NWB::Core::Common::ILogger")]
+[cpp_name("::NWB::Core::Common::ILogger")]
 extern class ILogger;
 
-[cpp_header("<core/common/logger_registration.h>"), cpp_name("::NWB::Core::Common::LoggerRegistrationGuard")]
+[cpp_name("::NWB::Core::Common::LoggerRegistrationGuard")]
 extern class LoggerRegistrationGuard;
 
 

@@ -8,7 +8,6 @@ extern const u32 s_DoubleXY;
 extern const u32 s_DoubleXYZ;
 [cpp_name("::VectorDoubleComponentMask::s_DoubleXYZW")]
 extern const u32 s_DoubleXYZW;
-[cpp_name("::s_RoundHalfBias")]
 extern const f32 s_RoundHalfBias;
 [cpp_name("::VectorComponentMask::s_XY")]
 extern const u32 s_XY;

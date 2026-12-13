@@ -816,6 +816,7 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     SourceSpan explicitArenaSpan{};
     b8 seenExplicitReflect = false;
     SourceSpan explicitReflectSpan{};
+    const ParsedAttribute* pipelineAttr = nullptr;
     b8 seenPipelineStateAttr = false;
     SourceSpan firstPipelineStateAttrSpan{};
     b8 seenBlendAlphaToCoverage = false;
@@ -848,7 +849,8 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         if(!matchedAttr && !isExtern && attr.arguments.empty()){
             for(const ClassFlagAttrDesc& entry : s_ClassFlagAttrs){
                 if(attr.name == entry.attrName){
-                    decl->*(entry.field) = true;
+                    if(!entry.isExplicitReflect)
+                        decl->*(entry.field) = true;
                     if(entry.isExplicitArena){ seenExplicitArena = true; explicitArenaSpan = { attr.line, attr.column }; }
                     if(entry.isExplicitReflect){ seenExplicitReflect = true; explicitReflectSpan = { attr.line, attr.column }; }
                     matchedAttr = true;
@@ -912,11 +914,11 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             matchedAttr = true;
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_GpuPipeline){
-            if(isExtern || decl->isGpuPipeline || !attr.arguments.empty()){
+            if(isExtern || pipelineAttr || !attr.arguments.empty()){
                 m_cursor.error(attr.line, attr.column, "'[gpu_pipeline]' takes no arguments and may appear once on an authored class");
                 return nullptr;
             }
-            decl->isGpuPipeline = true;
+            pipelineAttr = &attr;
             matchedAttr = true;
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_CpuThreshold){
@@ -956,12 +958,8 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             matchedAttr = true;
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_MaterialInterface){
-            if(isExtern || decl->isMaterialInterface || !attr.arguments.empty()){
-                m_cursor.error(attr.line, attr.column, "'[material_interface]' takes no arguments and may appear once on an authored class");
-                return nullptr;
-            }
-            decl->isMaterialInterface = true;
-            matchedAttr = true;
+            m_cursor.error(attr.line, attr.column, "'[material_interface]' is retired; material interfaces are inferred from public material block fields");
+            return nullptr;
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_MaterialContext){
             if(isExtern || decl->isMaterialContext || !attr.arguments.empty()){
@@ -1008,31 +1006,7 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             return nullptr;
         }
     }
-    if(seenPipelineStateAttr && (isExtern || !decl->isGpuPipeline)){
-        m_cursor.error(firstPipelineStateAttrSpan.line, firstPipelineStateAttrSpan.column, "pipeline state attributes are only allowed on '[gpu_pipeline]' classes");
-        return nullptr;
-    }
-    if(decl->noParamSpill && !decl->isGpuPipeline){
-        m_cursor.error(span.line, span.column, "'[no_param_spill]' on classes is only permitted on '[gpu_pipeline]'");
-        return nullptr;
-    }
-    if(decl->hasGpuCpuThreshold && !decl->isGpuPipeline){
-        m_cursor.error(span.line, span.column, "'[cpu_threshold(...)]' on classes is only permitted on '[gpu_pipeline]'");
-        return nullptr;
-    }
     ApplyExternBindingAttrs(*decl, extAttrs);
-    if(classCookAttrs.hasAnyCookAttr){
-        MString cookErr(m_cursor.arena());
-        u32 cookErrLine = span.line;
-        u32 cookErrCol = span.column;
-        if(!ShaderMetadataExtractor::ValidateCookAttributes(classCookAttrs, decl->isGpuPipeline, cookErr, cookErrLine, cookErrCol)){
-            m_cursor.error(cookErrLine, cookErrCol, MStringView(cookErr.data(), cookErr.size()));
-            return nullptr;
-        }
-        decl->shaderOptLevel = classCookAttrs.optLevel;
-        decl->shaderDefines = Move(classCookAttrs.defines);
-        decl->hasShaderOpt = classCookAttrs.hasOpt;
-    }
     if(!isExtern){
         if(seenExplicitArena && (!decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty())){
             m_cursor.error(explicitArenaSpan.line, explicitArenaSpan.column, "'arena' attribute is prohibited on 'asset', 'system', 'subsystem', and 'component' classes; arena ownership is decided automatically by the adhd compiler");
@@ -1052,19 +1026,79 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     if(!parseColonTypeList(decl->implementedInterfaces, "expected implemented interface name after ':'", true))
         return nullptr;
 
-    if(decl->isGpuPipeline && (decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isMaterialConstant || decl->isMaterialMutable || decl->isMaterialInterface || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->implementedInterfaces.empty())){
+    if(!isExtern || !m_cursor.match(TokenType::Semicolon)){
+        if(!m_cursor.expect(TokenType::LeftBrace, "expected '{' to start class body"))
+            return nullptr;
+        while(!m_cursor.check(TokenType::RightBrace) && !m_cursor.check(TokenType::EndOfFile)){
+            if(!parseClassMember(*decl))
+                return nullptr;
+        }
+        if(!m_cursor.expect(TokenType::RightBrace, "expected '}' to close class declaration"))
+            return nullptr;
+        while(m_cursor.match(TokenType::Semicolon)){}
+    }
+
+    if(seenExplicitReflect){
+        if(decl->isReflect){
+            m_cursor.error(explicitReflectSpan.line, explicitReflectSpan.column, "'[reflect]' is redundant on a class with a reflected member");
+            return nullptr;
+        }
+        decl->isReflect = true;
+    }
+
+    // Keep bare stage names available to ordinary CPU classes. Only shader syntax
+    // that is visible even to the standalone metadata parser implies a pipeline.
+    if(!isExtern && (seenPipelineStateAttr || classCookAttrs.hasAnyCookAttr || decl->hasGpuCpuThreshold || decl->noParamSpill)){
+        if(!decl->borrowedStages.empty())
+            decl->isGpuPipeline = true;
+        for(const MethodDecl* method : decl->methods){
+            if(method->access == AccessSpecifier::Public && SymbolTable::IsValidShaderStageName(method->name)){
+                decl->isGpuPipeline = true;
+                break;
+            }
+        }
+    }
+    if(pipelineAttr){
+        if(decl->isGpuPipeline){
+            m_cursor.error(pipelineAttr->line, pipelineAttr->column, "'[gpu_pipeline]' is prohibited when shader attributes already identify a pipeline");
+            return nullptr;
+        }
+        decl->isGpuPipeline = true;
+    }
+    if(seenPipelineStateAttr && (isExtern || !decl->isGpuPipeline)){
+        m_cursor.error(firstPipelineStateAttrSpan.line, firstPipelineStateAttrSpan.column, "pipeline state attributes are only allowed on '[gpu_pipeline]' classes");
+        return nullptr;
+    }
+    if(decl->noParamSpill && !decl->isGpuPipeline){
+        m_cursor.error(span.line, span.column, "'[no_param_spill]' on classes is only permitted on '[gpu_pipeline]'");
+        return nullptr;
+    }
+    if(decl->hasGpuCpuThreshold && !decl->isGpuPipeline){
+        m_cursor.error(span.line, span.column, "'[cpu_threshold(...)]' on classes is only permitted on '[gpu_pipeline]'");
+        return nullptr;
+    }
+    if(classCookAttrs.hasAnyCookAttr){
+        MString cookErr(m_cursor.arena());
+        u32 cookErrLine = span.line;
+        u32 cookErrCol = span.column;
+        if(!ShaderMetadataExtractor::ValidateCookAttributes(classCookAttrs, decl->isGpuPipeline, cookErr, cookErrLine, cookErrCol)){
+            m_cursor.error(cookErrLine, cookErrCol, MStringView(cookErr.data(), cookErr.size()));
+            return nullptr;
+        }
+        decl->shaderOptLevel = classCookAttrs.optLevel;
+        decl->shaderDefines = Move(classCookAttrs.defines);
+        decl->hasShaderOpt = classCookAttrs.hasOpt;
+    }
+
+    if(decl->isGpuPipeline && (decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->implementedInterfaces.empty())){
         m_cursor.error(span.line, span.column, "'[gpu_pipeline]' cannot be combined with other class roles, alignment, or base interfaces");
         return nullptr;
     }
-    const u32 materialRoleCount =
-        (decl->isMaterialConstant ? 1u : 0u)
-        + (decl->isMaterialMutable ? 1u : 0u)
-        + (decl->isMaterialInterface ? 1u : 0u);
-    if(materialRoleCount > 1u){
-        m_cursor.error(span.line, span.column, "'[material_constant]', '[material_mutable]', and '[material_interface]' are mutually exclusive");
+    if(decl->isMaterialConstant && decl->isMaterialMutable){
+        m_cursor.error(span.line, span.column, "'[material_constant]' and '[material_mutable]' are mutually exclusive");
         return nullptr;
     }
-    if(materialRoleCount != 0u && (decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
+    if(decl->isMaterialBlock() && (decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
         m_cursor.error(span.line, span.column, "material attributes cannot be combined with other class roles, templates, alignment, or base interfaces");
         return nullptr;
     }
@@ -1081,22 +1115,6 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         m_cursor.error(span.line, span.column, "align is only supported on plain value records");
         return nullptr;
     }
-
-    if(isExtern && m_cursor.match(TokenType::Semicolon)){
-        return decl;
-    }
-
-    if(!m_cursor.expect(TokenType::LeftBrace, "expected '{' to start class body"))
-        return nullptr;
-
-    while(!m_cursor.check(TokenType::RightBrace) && !m_cursor.check(TokenType::EndOfFile)){
-        if(!parseClassMember(*decl))
-            return nullptr;
-    }
-
-    if(!m_cursor.expect(TokenType::RightBrace, "expected '}' to close class declaration"))
-        return nullptr;
-    while(m_cursor.match(TokenType::Semicolon)){}
 
     return decl;
 }
@@ -1188,7 +1206,14 @@ b8 DeclParser::parseClassMethodOrOperatorTail(
     method->allowsCppUnwind = isExtern;
     method->span = span;
 
-    const b8 allowPipelineStageAttrs = classDecl.isGpuPipeline && !isExtern && !isStatic && !isOperator && access == AccessSpecifier::Public;
+    b8 allowPipelineStageAttrs = false;
+    if(!isExtern && !isStatic && !isOperator && access == AccessSpecifier::Public){
+        allowPipelineStageAttrs = SymbolTable::IsValidShaderStageName(name);
+        for(const ParsedAttribute& attr : attributes){
+            if(attr.name == KeywordSemantics::s_RayStage)
+                allowPipelineStageAttrs = true;
+        }
+    }
     if(!applyCallableAttributes(attributes, *method, false, allowPipelineStageAttrs))
         return false;
     method->isSlangExtern = method->isSlangExtern || classDecl.isSlangExtern;
@@ -1206,8 +1231,12 @@ b8 DeclParser::parseClassMethodOrOperatorTail(
     }
     if(!parseMethodParamsAndValidateArity(*method, span))
         return false;
-    if(classDecl.isGpuPipeline && !isExtern){
+    if(allowPipelineStageAttrs){
+        if(HasShaderMethodAttrs(*method) || method->hasShaderOpt || !method->shaderDefines.empty() || method->hasWaveSize)
+            classDecl.isGpuPipeline = true;
         for(const ParamDecl& p : method->params){
+            if(HasShaderParamAttrs(p))
+                classDecl.isGpuPipeline = true;
             if((p.shaderInterpolationMask & ShaderInterpolationFlags::PerPrimitive) != 0u){
                 m_cursor.error(p.span.line, p.span.column, "'[perprimitive]' attribute is prohibited inside '[gpu_pipeline]'; per-primitive fragment input is decided automatically from 'mesh' stage 'OutputPrimitives<T, N>'");
                 return false;
@@ -1546,6 +1575,11 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
     }
     if(field->isReflect && field->isTransient){
         m_cursor.error(span.line, span.column, "'reflect' and 'transient' attributes cannot be combined on the same field");
+        return false;
+    }
+
+    if(field->isTransient && field->access != AccessSpecifier::Public && !classDecl.isSerialize){
+        m_cursor.error(span.line, span.column, "'[transient]' is redundant on a non-public field outside a serialized class");
         return false;
     }
 

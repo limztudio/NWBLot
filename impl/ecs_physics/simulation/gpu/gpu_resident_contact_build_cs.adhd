@@ -80,12 +80,10 @@ void ResidentContactClearKernel(
     }
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class ResidentContactBuildPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in u32 residentBodyCount,
         in u32 flags,
         in u32 maxPairs,
@@ -107,6 +105,8 @@ class ResidentContactBuildPipeline{
         mut GpuBuffer<GpuPhysicsEvent> events,
         out GpuBuffer<f32x4> rawAux
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] u32 s_GroupRawCount;
         [groupshared] u32 s_GroupRawBase;
         [groupshared] Array<u32, s_ShaderPhysicsGraphColorCount> s_ColorCounts;

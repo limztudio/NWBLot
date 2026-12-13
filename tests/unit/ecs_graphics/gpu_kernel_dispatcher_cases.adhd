@@ -194,7 +194,7 @@ b8 TryWave1OwnedDualAndUploadForCompilation(
     mut GpuOwnedDualRawBuffer outRaw = dualRawRes.value();
     GpuDispatch(cmdCtx, Wave1OwnedCoherentTestKernel, cast<u32>(hostData.size()), inDual, hostData, hostBytes, cfgVal, outDual, outRaw);
     const auto collected = GpuCollectResources(Wave1OwnedCoherentTestKernel, inDual, uploadedBuf, uploadedRaw, uploadedConst, outDual, outRaw);
-    [numthreads(4, 1, 1), cpu_threshold(16u)]
+    [numthreads(4), cpu_threshold(16u)]
     gpu_for(cmdCtx, u32 i = 0u; i < cast<u32>(hostData.size()); ++i){
         outDual[i] = inDual[i] + hostData[i];
         outRaw.storeU32(i * 4u, outDual[i]);
@@ -501,15 +501,15 @@ void VerifyAsyncReadbackAndOwnedPrimitives(){
 NWB_ADHD_GTEST(EcsGraphics, AsyncReadbackAndOwnedPrimitives, VerifyAsyncReadbackAndOwnedPrimitives)
 
 
-[gpu_pipeline, shader_define("MODE", "default", "custom")]
+[shader_define("MODE", "default", "custom")]
 class WaveAGraphDispatchPipe{
-    [numthreads(8, 1, 1)]
+    [numthreads(8)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u tid,
         in GpuSpan<u32> src,
         mut GpuSpan<u32> dst,
         in u32 addend
     ){
+        const u32x3u tid = GpuIndex3();
         dst[tid.x] = src[tid.x] + addend;
     }
 }
@@ -1673,7 +1673,7 @@ class Group2CpuGpuRuntimeRunner{
         }
 
         // Indirect gpu_for chained after step2 on real GpuTaskGraph
-        [numthreads(4, 1, 1)]
+        [numthreads(4)]
         gpu_for step3(scope, indirect(indDual, 0u), u32 i) : step2 {
             if(i < hostOut.size())
                 hostOut[i] = hostOut[i] + 2u;
@@ -1698,7 +1698,7 @@ class Group2CpuGpuRuntimeRunner{
         }
 
         // [cpu_threshold] with NO upstream GPU writer -> runs CPU fallback + submitCpuCompletedBarrier
-        [numthreads(4, 1, 1), cpu_threshold(1024u)]
+        [numthreads(4), cpu_threshold(1024u)]
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             thrDual[i] = thrDual[i] + 10u;
         }
@@ -1707,7 +1707,7 @@ class Group2CpuGpuRuntimeRunner{
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             thrDual[i] = i + 50u;
         }
-        [numthreads(4, 1, 1), cpu_threshold(1024u)]
+        [numthreads(4), cpu_threshold(1024u)]
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             thrDual[i] = thrDual[i] + 100u;
         }
@@ -1982,7 +1982,7 @@ class Group4RuntimeRunner{
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             wbVec[i] = i + 20u;
         }
-        [numthreads(4, 1, 1), cpu_threshold(1024u)]
+        [numthreads(4), cpu_threshold(1024u)]
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             wbVec[i] = wbVec[i] + 50u;
         }

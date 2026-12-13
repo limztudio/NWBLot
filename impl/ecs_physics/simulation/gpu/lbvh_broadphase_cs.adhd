@@ -83,16 +83,16 @@ void LbvhClearBoundsKernel(
     lbvhMeta[5u] = infMax;
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class LbvhComputeBoundsPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
         mut GpuBuffer<u32> lbvhMeta,
         in u32 shapeCount
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<u32, 3u> s_BoundsMin;
         [groupshared] Array<u32, 3u> s_BoundsMax;
 
@@ -182,15 +182,15 @@ void LbvhComputeMortonKernel(
     }
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class LbvhBitonicSortLocalPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_GroupID")] in u32x3u groupID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         mut GpuBuffer<u32> mortonBuf,
         in u32 paddedCount
     ){
+        const u32x3u groupID = GpuGroupId3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<u32, s_GpuLbvhLocalSortSize> s_LbvhSortMorton;
         [groupshared] Array<u32, s_GpuLbvhLocalSortSize> s_LbvhSortShape;
 
@@ -237,18 +237,18 @@ class LbvhBitonicSortLocalPipeline{
     }
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class LbvhRadixHistogramPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_GroupID")] in u32x3u groupID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in GpuBuffer<u32> srcMorton,
         out GpuBuffer<u32> radixHist,
         in u32 shapeCount,
         in u32 radixShift,
         in u32 radixNumBlocks
     ){
+        const u32x3u groupID = GpuGroupId3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<u32, 256u> s_RadixHist;
 
         const u32 localTid = groupThreadID.x;
@@ -273,16 +273,16 @@ class LbvhRadixHistogramPipeline{
     }
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class LbvhRadixScanPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_GroupID")] in u32x3u groupID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         mut GpuBuffer<u32> radixHist,
         in u32 radixNumBlocks,
         in u32 radixScanMode
     ){
+        const u32x3u groupID = GpuGroupId3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<u32, 256u> s_RadixHist;
         [groupshared] Array<u32, 256u> s_RadixAux;
 
@@ -398,12 +398,10 @@ class LbvhRadixScanPipeline{
     }
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class LbvhRadixScatterPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_GroupID")] in u32x3u groupID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in GpuBuffer<u32> srcMorton,
         out GpuBuffer<u32> dstMorton,
         in GpuBuffer<u32> radixHist,
@@ -411,6 +409,8 @@ class LbvhRadixScatterPipeline{
         in u32 radixShift,
         in u32 radixNumBlocks
     ){
+        const u32x3u groupID = GpuGroupId3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<u32, s_GpuLbvhLocalSortSize> s_LbvhSortMorton;
         [groupshared] Array<u32, s_GpuLbvhLocalSortSize> s_LbvhSortShape;
         [groupshared] Array<u32, 256u> s_RadixHist;
@@ -595,15 +595,15 @@ void LbvhBuildTreeKernel(
     lbvhMeta[rightChild * 2u + 0u] = tid;
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class LbvhRefitAabbsPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         [globallycoherent] mut GpuBuffer<GpuPhysicsLbvhNode> nodes,
         [globallycoherent] mut GpuBuffer<u32> lbvhMeta,
         in u32 shapeCount
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 tid = dispatchThreadID.x;
         if(tid >= shapeCount || shapeCount < 2u)
             return;

@@ -10,7 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[align(4)]
 class CsgIntervalSampleStateGpuData{
     public u32 workMinX = 0u;
     public u32 workMinY = 0u;
@@ -22,7 +21,6 @@ class CsgIntervalSampleStateGpuData{
     public u32 resourceSlotPadding2 = 0u;
 }
 
-[align(4)]
 class CsgClipContextSlots{
     public GpuBuffer<NwbCsgReceiverRange> receiverRanges;
     public GpuBuffer<NwbCsgCutter> cutters;
@@ -49,7 +47,6 @@ class CsgIntervalDispatchPushConstants{
     public u32 resourceSlotPadding2 = 0u;
 }
 
-[align(4)]
 class CsgCapFillPushConstants{
     public GpuConstant<CsgClipContextSlots> csgContext;
     public u32 receiverIndex = 0xffffffffu;

@@ -2,20 +2,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/common/name_symbol_sidecars.h>"), cpp_name("::NWB::Core::Common::NameSymbolSidecars")]
+[cpp_name("::NWB::Core::Common::NameSymbolSidecars")]
 extern class NameSymbolSidecars;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/common/name_symbol_sidecars.h>"), cpp_name("::NWB::Core::Common::NameSymbolSidecars::DefaultPath")]
+[cpp_name("::NWB::Core::Common::NameSymbolSidecars::DefaultPath")]
 extern Expected<Path> NameSymbolSidecarsDefaultPath();
 
-[cpp_header("<core/common/name_symbol_sidecars.h>"), cpp_name("::NWB::Core::Common::NameSymbolSidecars::LoadDefault")]
+[cpp_name("::NWB::Core::Common::NameSymbolSidecars::LoadDefault")]
 extern Expected<b8, DefaultFileLoadFailure> NameSymbolSidecarsLoadDefault();
 
-[cpp_header("<core/common/name_symbol_sidecars.h>"), cpp_name("::NWB::Core::Common::NameSymbolSidecars::Write")]
+[cpp_name("::NWB::Core::Common::NameSymbolSidecars::Write")]
 extern b8 NameSymbolSidecarsWrite(in Path a0, in StringView a1);
 
 

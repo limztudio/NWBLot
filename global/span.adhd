@@ -2,15 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::s_DynamicExtent")]
 extern const usize s_DynamicExtent;
 
 
-[cpp_header("<global/span.h>"), cpp_name("::HasSpanStorage")]
 extern b8 HasSpanStorage<T>(in Span<T> values);
 
 
-[cpp_header("<global/span.h>"), cpp_name("::SpanOf")]
 extern Span<T> SpanOf<T>(in borrow T value);
 
 

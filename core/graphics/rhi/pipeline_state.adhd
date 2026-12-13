@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::BlendFactor::Enum")]
+[cpp_name("::NWB::Core::BlendFactor::Enum")]
 extern enum BlendFactor : u8{
     Zero,
     One,
@@ -23,7 +23,7 @@ extern enum BlendFactor : u8{
     InvSrc1Alpha
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::BlendOp::Enum")]
+[cpp_name("::NWB::Core::BlendOp::Enum")]
 extern enum BlendOp : u8{
     Add,
     Subtract,
@@ -32,7 +32,7 @@ extern enum BlendOp : u8{
     Max
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::ColorMask::Mask")]
+[cpp_name("::NWB::Core::ColorMask::Mask")]
 extern flag ColorMask : u8{
     None,
     Red,
@@ -42,7 +42,7 @@ extern flag ColorMask : u8{
     All
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::ComparisonFunc::Enum")]
+[cpp_name("::NWB::Core::ComparisonFunc::Enum")]
 extern enum ComparisonFunc : u8{
     Never,
     Less,
@@ -54,20 +54,20 @@ extern enum ComparisonFunc : u8{
     Always
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::RasterCullMode::Enum")]
+[cpp_name("::NWB::Core::RasterCullMode::Enum")]
 extern enum RasterCullMode : u8{
     Back,
     Front,
     None
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::RasterFillMode::Enum")]
+[cpp_name("::NWB::Core::RasterFillMode::Enum")]
 extern enum RasterFillMode : u8{
     Solid,
     Wireframe
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::SamplerAddressMode::Enum")]
+[cpp_name("::NWB::Core::SamplerAddressMode::Enum")]
 extern enum SamplerAddressMode : u8{
     Clamp,
     Wrap,
@@ -76,7 +76,7 @@ extern enum SamplerAddressMode : u8{
     MirrorOnce
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::SamplerReductionType::Enum")]
+[cpp_name("::NWB::Core::SamplerReductionType::Enum")]
 extern enum SamplerReductionType : u8{
     Standard,
     Comparison,
@@ -84,7 +84,7 @@ extern enum SamplerReductionType : u8{
     Maximum
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::StencilOp::Enum")]
+[cpp_name("::NWB::Core::StencilOp::Enum")]
 extern enum StencilOp : u8{
     Keep,
     Zero,
@@ -100,14 +100,14 @@ extern enum StencilOp : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::BlendState")]
+[cpp_name("::NWB::Core::BlendState")]
 extern class BlendState{
     b8 alphaToCoverageEnable;
     Array<BlendStateRenderTarget, 8> targets;
     BlendState setRenderTarget(in isize a0, in BlendStateRenderTarget a1);
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::BlendState::RenderTarget")]
+[cpp_name("::NWB::Core::BlendState::RenderTarget")]
 extern class BlendStateRenderTarget{
     BlendFactor srcBlend;
     BlendFactor destBlend;
@@ -127,7 +127,7 @@ extern class BlendStateRenderTarget{
     BlendStateRenderTarget setColorWriteMask(in ColorMask a0);
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::DepthStencilState::StencilOpDesc")]
+[cpp_name("::NWB::Core::DepthStencilState::StencilOpDesc")]
 extern class DepthStencilOpDesc{
     StencilOp failOp;
     StencilOp depthFailOp;
@@ -135,7 +135,7 @@ extern class DepthStencilOpDesc{
     ComparisonFunc stencilFunc;
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::DepthStencilState")]
+[cpp_name("::NWB::Core::DepthStencilState")]
 extern class DepthStencilState{
     b8 depthTestEnable;
     b8 depthWriteEnable;
@@ -154,7 +154,7 @@ extern class DepthStencilState{
     DepthStencilState setDepthFunc(...);
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::RasterState")]
+[cpp_name("::NWB::Core::RasterState")]
 extern class RasterState{
     RasterFillMode fillMode;
     RasterCullMode cullMode;
@@ -169,7 +169,7 @@ extern class RasterState{
     RasterState setCullNone(...);
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::SamplerDesc")]
+[cpp_name("::NWB::Core::SamplerDesc")]
 extern class SamplerDesc{
     Color borderColor;
     f32 maxAnisotropy;
@@ -185,14 +185,14 @@ extern class SamplerDesc{
     SamplerDesc setAllFilters(...);
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::SamplerHandle")]
+[cpp_name("::NWB::Core::SamplerHandle")]
 extern class SamplerHandle{
     b8 valid(...)const;
     u32 reset(...);
     mut RhiSampler deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::ViewportState")]
+[cpp_name("::NWB::Core::ViewportState")]
 extern class ViewportState{
     FixedVector<Viewport, 16> viewports;
     FixedVector<Rect, 16> scissorRects;
@@ -205,19 +205,19 @@ extern class ViewportState{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::DepthStencilState::s_AllStencilBits")]
+[cpp_name("::NWB::Core::DepthStencilState::s_AllStencilBits")]
 extern const u8 s_AllStencilBits;
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::BlendFactor::s_BlendFactorConstantColorBase")]
+[cpp_name("::NWB::Core::BlendFactor::s_BlendFactorConstantColorBase")]
 extern const u8 s_BlendFactorConstantColorBase;
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::BlendFactor::s_BlendFactorZeroBase")]
+[cpp_name("::NWB::Core::BlendFactor::s_BlendFactorZeroBase")]
 extern const u8 s_BlendFactorZeroBase;
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::BlendOp::s_BlendOpAddBase")]
+[cpp_name("::NWB::Core::BlendOp::s_BlendOpAddBase")]
 extern const u8 s_BlendOpAddBase;
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::ColorMask::s_ColorMaskNoneBase")]
+[cpp_name("::NWB::Core::ColorMask::s_ColorMaskNoneBase")]
 extern const u8 s_ColorMaskNoneBase;
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::ComparisonFunc::s_ComparisonFuncNeverBase")]
+[cpp_name("::NWB::Core::ComparisonFunc::s_ComparisonFuncNeverBase")]
 extern const u8 s_ComparisonFuncNeverBase;
-[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::StencilOp::s_StencilOpKeepBase")]
+[cpp_name("::NWB::Core::StencilOp::s_StencilOpKeepBase")]
 extern const u8 s_StencilOpKeepBase;
 
 

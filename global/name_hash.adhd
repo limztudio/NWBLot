@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/name_hash.h>"), cpp_name("::NameText<char>")]
+[cpp_name("::NameText<char>")]
 extern class NameTextAscii;
 
 [cpp_name("::NameTextError::Enum")]
@@ -15,7 +15,6 @@ extern enum NameTextError : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NameHash")]
 extern class NameHash{
     Array<u64, 8u> qwords;
 };
@@ -24,26 +23,21 @@ extern class NameHash{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/name_hash.h>"), cpp_name("::ComputeNameHash<char>")]
+[cpp_name("::ComputeNameHash<char>")]
 extern Expected<NameHash, NameTextError> ComputeNameHash(in StringView a0);
 
-[cpp_name("::FoldNameHash64")]
 extern u64 FoldNameHash64(in NameHash a0);
 
-[cpp_name("::IsZeroHash")]
 extern b8 IsZeroHash(in NameHash a0);
 
-[cpp_name("::LessNameHash")]
 extern b8 LessNameHash(in NameHash a0, in NameHash a1);
 
-[cpp_name("::UpdateFnv64NameHash")]
 extern u64 UpdateFnv64NameHash(in isize a0, in NameHash a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::s_NameHashLaneCount")]
 extern const u32 s_NameHashLaneCount;
 
 

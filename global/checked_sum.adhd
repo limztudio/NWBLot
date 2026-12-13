@@ -2,10 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/checked_sum.h>"), cpp_name("::TrySumNonzeroU64")]
 extern Expected<u64> TrySumNonzeroU64(in auto a0);
 
-[cpp_header("<global/checked_sum.h>"), cpp_name("::TrySumUnsignedWithU64Limit")]
 extern Expected<T> TrySumUnsignedWithU64Limit<T>(in auto a0);
 
 

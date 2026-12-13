@@ -245,12 +245,10 @@ void ResidentSleepInitKernel(
     }
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class ResidentPropagateSleepWakePipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in u32 flags,
         in u32 residentBodyCount,
         in u32 maxPairs,
@@ -262,6 +260,8 @@ class ResidentPropagateSleepWakePipeline{
         mut GpuRWRawBuffer bodyMaskWake,
         mut GpuRWRawBuffer prepCounters
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] u32 s_WakeSleepHopChanged;
 
         if(!bodyMaskWake.valid() || residentBodyCount == 0u)

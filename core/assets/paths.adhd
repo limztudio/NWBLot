@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::ResolvedAssetRoot")]
+[cpp_name("::NWB::Core::Assets::ResolvedAssetRoot")]
 extern class ResolvedAssetRoot{
     Path path;
     CompactString virtualRoot;
@@ -12,37 +12,37 @@ extern class ResolvedAssetRoot{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::AssetPathsDetail::BuildRelativeAssetPathText")]
+[cpp_name("::NWB::Core::Assets::AssetPathsDetail::BuildRelativeAssetPathText")]
 extern b8 WriteRelativeAssetPathText(in Path relative, mut String output);
 
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::BuildDerivedAssetVirtualPathText")]
+[cpp_name("::NWB::Core::Assets::BuildDerivedAssetVirtualPathText")]
 extern Expected<String> DeriveAssetVirtualPathText(in Path root, in StringView virtualRoot, in Path source);
 
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::ExtractAssetVirtualRoot")]
+[cpp_name("::NWB::Core::Assets::ExtractAssetVirtualRoot")]
 extern Expected<CompactString> ExtractAssetVirtualRoot(in StringView path);
 
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::AssetPathHasExtension")]
+[cpp_name("::NWB::Core::Assets::AssetPathHasExtension")]
 extern b8 AssetPathHasExtension(in Path path, in StringView extension);
 
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::BuildDerivedAssetVirtualPath")]
+[cpp_name("::NWB::Core::Assets::BuildDerivedAssetVirtualPath")]
 extern Expected<Name> BuildDerivedAssetVirtualPath(in Path a0, in StringView a1, in Path a2);
 
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::HasReservedAssetVirtualRoot")]
+[cpp_name("::NWB::Core::Assets::HasReservedAssetVirtualRoot")]
 extern b8 HasReservedAssetVirtualRoot(in StringView a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::s_AssetsDirectoryName")]
+[cpp_name("::NWB::Core::Assets::s_AssetsDirectoryName")]
 extern const StringView s_AssetsDirectoryName;
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::s_EngineVirtualRoot")]
+[cpp_name("::NWB::Core::Assets::s_EngineVirtualRoot")]
 extern const StringView s_EngineVirtualRoot;
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::s_MetadataAssetVariable")]
+[cpp_name("::NWB::Core::Assets::s_MetadataAssetVariable")]
 extern const StringView s_MetadataAssetVariable;
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::s_NwbExtension")]
+[cpp_name("::NWB::Core::Assets::s_NwbExtension")]
 extern const StringView s_NwbExtension;
-[cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::s_ProjectVirtualRoot")]
+[cpp_name("::NWB::Core::Assets::s_ProjectVirtualRoot")]
 extern const StringView s_ProjectVirtualRoot;
 
 

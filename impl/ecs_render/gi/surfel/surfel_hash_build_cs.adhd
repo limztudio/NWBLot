@@ -11,15 +11,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class SurfelHashBuildPipeline{
-    [numthreads(s_ShaderSurfelLinearGroupSize, 1, 1)]
+    [numthreads(s_ShaderSurfelLinearGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuConstant<NwbSurfelConstants> constantsBuffer,
         mut GpuBuffer<NwbSurfel> pool,
         mut GpuBuffer<u32> cellHead
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 surfelIndex = dispatchThreadID.x;
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();
         const u32 poolCapacity = constants.poolCapacity;

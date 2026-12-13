@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/volume/arena_names.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeArenaScope::s_CookArena")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeArenaScope::s_CookArena")]
 extern const Name s_CookArena;
-[cpp_header("<core/assets/volume/arena_names.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeArenaScope::s_PrepareQueueArena")]
+[cpp_name("::NWB::Core::Assets::AssetsVolumeArenaScope::s_PrepareQueueArena")]
 extern const Name s_PrepareQueueArena;
 
 

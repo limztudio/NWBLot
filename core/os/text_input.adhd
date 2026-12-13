@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputAdmission::Enum")]
+[cpp_name("::NWB::Core::TextInputAdmission::Enum")]
 extern enum TextInputAdmission : u8{
     Accepted,
     WrongThread,
@@ -17,7 +17,7 @@ extern enum TextInputAdmission : u8{
     NativeFailure
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputBackend::Enum")]
+[cpp_name("::NWB::Core::TextInputBackend::Enum")]
 extern enum TextInputBackend : u8{
     Unsupported,
     Win32Imm32,
@@ -25,7 +25,7 @@ extern enum TextInputBackend : u8{
     Wayland
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputCancelReason::Enum")]
+[cpp_name("::NWB::Core::TextInputCancelReason::Enum")]
 extern enum TextInputCancelReason : u8{
     FocusLost,
     NativeCancelled,
@@ -33,20 +33,20 @@ extern enum TextInputCancelReason : u8{
     NativeFailure
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputChangeCause::Enum")]
+[cpp_name("::NWB::Core::TextInputChangeCause::Enum")]
 extern enum TextInputChangeCause : u8{
     InputMethod,
     Other
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputDeletionBasis::Enum")]
+[cpp_name("::NWB::Core::TextInputDeletionBasis::Enum")]
 extern enum TextInputDeletionBasis : u8{
     Caret,
     Selection,
     kCount
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputEventKind::Enum")]
+[cpp_name("::NWB::Core::TextInputEventKind::Enum")]
 extern enum TextInputEventKind : u8{
     Commit,
     Preedit,
@@ -54,7 +54,7 @@ extern enum TextInputEventKind : u8{
     Cancelled
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputPollResult::Enum")]
+[cpp_name("::NWB::Core::TextInputPollResult::Enum")]
 extern enum TextInputPollResult : u8{
     InvalidSession,
     Pending,
@@ -66,7 +66,7 @@ extern enum TextInputPollResult : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::ITextInputService")]
+[cpp_name("::NWB::Core::ITextInputService")]
 extern class ITextInputService{
     TextInputSessionToken activeSession(...)const;
     Expected<TextInputSessionToken, TextInputAdmission> begin(...);
@@ -80,7 +80,7 @@ extern class ITextInputService{
     TextInputAdmission updateSurrounding(...);
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputCapabilities")]
+[cpp_name("::NWB::Core::TextInputCapabilities")]
 extern class TextInputCapabilities{
     b8 commit;
     b8 preedit;
@@ -89,7 +89,7 @@ extern class TextInputCapabilities{
     TextInputBackend backend;
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputPreeditClauseStyle::Enum")]
+[cpp_name("::NWB::Core::TextInputPreeditClauseStyle::Enum")]
 extern enum TextInputPreeditClauseStyle : u8{
     Raw,
     Converted,
@@ -98,14 +98,14 @@ extern enum TextInputPreeditClauseStyle : u8{
     kCount
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputPreeditClause")]
+[cpp_name("::NWB::Core::TextInputPreeditClause")]
 extern class TextInputPreeditClause{
     usize beginByte;
     usize endByte;
     TextInputPreeditClauseStyle style;
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputEvent")]
+[cpp_name("::NWB::Core::TextInputEvent")]
 extern class TextInputEvent{
     String text;
     Vector<TextInputPreeditClause> preeditClauses;
@@ -122,7 +122,7 @@ extern class TextInputEvent{
     TextInputDeletionBasis deletionBasis;
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputRect")]
+[cpp_name("::NWB::Core::TextInputRect")]
 extern class TextInputRect{
     i32 x;
     i32 y;
@@ -130,7 +130,7 @@ extern class TextInputRect{
     i32 height;
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputSessionDesc")]
+[cpp_name("::NWB::Core::TextInputSessionDesc")]
 extern class TextInputSessionDesc{
     TextInputRect caret;
     StringView surrounding;
@@ -138,7 +138,7 @@ extern class TextInputSessionDesc{
     usize caretByte;
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::TextInputSessionToken")]
+[cpp_name("::NWB::Core::TextInputSessionToken")]
 extern class TextInputSessionToken{
     u64 service;
     u64 generation;
@@ -149,13 +149,13 @@ extern class TextInputSessionToken{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::s_TextInputMaxEventTextBytes")]
+[cpp_name("::NWB::Core::s_TextInputMaxEventTextBytes")]
 extern const usize s_TextInputMaxEventTextBytes;
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::s_TextInputMaxEvents")]
+[cpp_name("::NWB::Core::s_TextInputMaxEvents")]
 extern const usize s_TextInputMaxEvents;
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::s_TextInputMaxQueuedTextBytes")]
+[cpp_name("::NWB::Core::s_TextInputMaxQueuedTextBytes")]
 extern const usize s_TextInputMaxQueuedTextBytes;
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::s_TextInputMaxSurroundingBytes")]
+[cpp_name("::NWB::Core::s_TextInputMaxSurroundingBytes")]
 extern const usize s_TextInputMaxSurroundingBytes;
 
 

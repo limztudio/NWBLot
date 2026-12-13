@@ -14,7 +14,7 @@ class Wave1CIncludeResolver : MetascriptIIncludeResolver{
         if(includePath == "impl/w1c/shaders.adhd" || includePath == "shaders.adhd"){
             outResolvedKey = GlobalString("/w1c/shaders.adhd", rArena);
             const StringView s_Src =
-                "class VertIn<V>{\r\n    [semantic(\"POSITION\")] public V pos;\r\n    [semantic(\"TEXCOORD0\")] public f32x2u uv = f32x2u(0.0f);\r\n}\r\nclass VertOut<V>{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n    [semantic(\"COLOR0\")] public V color;\r\n}\r\n[gpu_kernel(BLOCK), shader_define(\"MODE\", \"fast\", \"safe\")]\r\nvoid ScaleKernel<T, const u32 BLOCK>(mut GpuSpan<T> outBuf, in T scale){\r\n    const u32 idx = GpuIndex();\r\n    Array<T, 2> tmp;\r\n    tmp[0u] = T(0);\r\n    tmp[1u] = T.max;\r\n    if(idx == 0u && tmp[0u] > tmp[1u])\r\n        return;\r\n    outBuf[idx] = outBuf[idx] * scale;\r\n}\r\ngpu_instantiate ScaleKernel<f32, 32>;\r\n[shader_opt(\"maximal\")] gpu_instantiate ScaleKernel<u32, 64>;\r\n[gpu_pipeline, shader_define(\"QUALITY\", \"low\", \"high\")]\r\nclass GfxPipe<V>{\r\n    public VertOut<V> vertex(in VertIn<V> v, in VectorSingle tint){\r\n        VertOut<V> o;\r\n        o.svPos = f32x4(f32(v.uv.x), f32(v.uv.y), 0.0f, 1.0f);\r\n        o.color = V(VectorSingle(v.pos) + tint);\r\n        return o;\r\n    }\r\n    public f32x4 fragment(in VertOut<V> v, in VectorSingle tint){\r\n        return f32x4(f32(v.color.x), f32(tint.x), 0.0f, 1.0f);\r\n    }\r\n}\r\ngpu_instantiate GfxPipe<f32x4>;\r\n[gpu_pipeline]\r\nclass CompPipe<T, const u32 WG>{\r\n    [numthreads(WG, 1, 1)]\r\n    public void compute(mut GpuSpan<T> outBuf, in T bias){\r\n        const u32 idx = GpuIndex();\r\n        outBuf[idx] = outBuf[idx] + bias;\r\n    }\r\n}\r\ngpu_instantiate CompPipe<i32, 16>;\r\n";
+                "class VertIn<V>{\r\n    [semantic(\"POSITION\")] public V pos;\r\n    [semantic(\"TEXCOORD0\")] public f32x2u uv = f32x2u(0.0f);\r\n}\r\nclass VertOut<V>{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n    [semantic(\"COLOR0\")] public V color;\r\n}\r\n[gpu_kernel(BLOCK), shader_define(\"MODE\", \"fast\", \"safe\")]\r\nvoid ScaleKernel<T, const u32 BLOCK>(mut GpuSpan<T> outBuf, in T scale){\r\n    const u32 idx = GpuIndex();\r\n    Array<T, 2> tmp;\r\n    tmp[0u] = T(0);\r\n    tmp[1u] = T.max;\r\n    if(idx == 0u && tmp[0u] > tmp[1u])\r\n        return;\r\n    outBuf[idx] = outBuf[idx] * scale;\r\n}\r\ngpu_instantiate ScaleKernel<f32, 32>;\r\n[shader_opt(\"maximal\")] gpu_instantiate ScaleKernel<u32, 64>;\r\n[shader_define(\"QUALITY\", \"low\", \"high\")]\r\nclass GfxPipe<V>{\r\n    public VertOut<V> vertex(in VertIn<V> v, in VectorSingle tint){\r\n        VertOut<V> o;\r\n        o.svPos = f32x4(f32(v.uv.x), f32(v.uv.y), 0.0f, 1.0f);\r\n        o.color = V(VectorSingle(v.pos) + tint);\r\n        return o;\r\n    }\r\n    public f32x4 fragment(in VertOut<V> v, in VectorSingle tint){\r\n        return f32x4(f32(v.color.x), f32(tint.x), 0.0f, 1.0f);\r\n    }\r\n}\r\ngpu_instantiate GfxPipe<f32x4>;\r\nclass CompPipe<T, const u32 WG>{\r\n    [numthreads(WG, 1, 1)]\r\n    public void compute(mut GpuSpan<T> outBuf, in T bias){\r\n        const u32 idx = GpuIndex();\r\n        outBuf[idx] = outBuf[idx] + bias;\r\n    }\r\n}\r\ngpu_instantiate CompPipe<i32, 16>;\r\n";
             outContent = GlobalString(s_Src, rArena);
             return true;
         }
@@ -32,7 +32,7 @@ void VerifyAdhdCompiler_Wave1CTemplatedGpuKernelsAndPipelines(){
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
     const StringView sameFileSrc =
-        "class VertIn<V>{\r\n    [semantic(\"POSITION\")] public V pos;\r\n    [semantic(\"TEXCOORD0\")] public f32x2u uv = f32x2u(0.0f);\r\n}\r\nclass VertOut<V>{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n    [semantic(\"COLOR0\")] public V color;\r\n}\r\n[gpu_kernel(BLOCK), shader_define(\"MODE\", \"fast\", \"safe\")]\r\nvoid ScaleKernel<T, const u32 BLOCK>(mut GpuSpan<T> outBuf, in T scale){\r\n    const u32 idx = GpuIndex();\r\n    Array<T, 2> tmp;\r\n    tmp[0u] = T(0);\r\n    tmp[1u] = T.max;\r\n    if(idx == 0u && tmp[0u] > tmp[1u])\r\n        return;\r\n    outBuf[idx] = outBuf[idx] * scale;\r\n}\r\ngpu_instantiate ScaleKernel<f32, 32>;\r\n[shader_opt(\"maximal\")] gpu_instantiate ScaleKernel<u32, 64>;\r\n[gpu_pipeline, shader_define(\"QUALITY\", \"low\", \"high\")]\r\nclass GfxPipe<V>{\r\n    public VertOut<V> vertex(in VertIn<V> v, in VectorSingle tint){\r\n        VertOut<V> o;\r\n        o.svPos = f32x4(f32(v.uv.x), f32(v.uv.y), 0.0f, 1.0f);\r\n        o.color = V(VectorSingle(v.pos) + tint);\r\n        return o;\r\n    }\r\n    public f32x4 fragment(in VertOut<V> v, in VectorSingle tint){\r\n        return f32x4(f32(v.color.x), f32(tint.x), 0.0f, 1.0f);\r\n    }\r\n}\r\ngpu_instantiate GfxPipe<f32x4>;\r\n[gpu_pipeline]\r\nclass CompPipe<T, const u32 WG>{\r\n    [numthreads(WG, 1, 1)]\r\n    public void compute(mut GpuSpan<T> outBuf, in T bias){\r\n        const u32 idx = GpuIndex();\r\n        outBuf[idx] = outBuf[idx] + bias;\r\n    }\r\n}\r\ngpu_instantiate CompPipe<i32, 16>;\r\nclass MockCmd{\r\n    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n    public void bindGraphicsPipeline(in Name vsId, in Name fsId, in StringView v, in u64 sk){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n    public void draw(in u32 vc, in u32 ic, in u32 fv, in u32 fi){}\r\n}\r\nclass MockVertexAttrDesc{\r\n    public void setFormat(in u32 f){}\r\n    public void setBufferIndex(in u32 b){}\r\n    public void setOffset(in u32 o){}\r\n    public void setElementStride(in u32 s){}\r\n    public void setName(in StringView n){}\r\n}\r\nenum<u32> MockRhiFmt{ RG32_FLOAT = 1u, RGBA32_FLOAT = 2u };\r\ntype ScalarAlias = f32;\r\nconst u32 kBlock = 32u;\r\nvoid HostUse(mut MockCmd cmd, mut GpuSpan<f32> fBuf, mut GpuSpan<u32> uBuf, mut Span<f32> cpuF, mut Span<i32> cpuI){\r\n    const StringView v0 = GpuVariantName(ScaleKernel, ScaleKernel::Mode::Safe);\r\n    const StringView v1 = GpuVariantName(ScaleKernel<u32, 64>, ScaleKernel::Mode::Fast);\r\n    const StringView v2 = GpuVariantName(GfxPipe, GfxPipe::Quality::High);\r\n    const auto packed = GpuPackParams(ScaleKernel<ScalarAlias, kBlock>, 4u, fBuf, 2.0f);\r\n    GpuDispatch(cmd, ScaleKernel<ScalarAlias, kBlock>, 4u, fBuf, 2.0f);\r\n    GpuDispatchVariant(cmd, ScaleKernel<u32, 64>, ScaleKernel::Mode::Safe, 4u, uBuf, 3u);\r\n    GpuDrawVariant(cmd, GfxPipe<f32x4>, GfxPipe::Quality::High, 3u, 1u, 0u, 0u, VectorSingle(1.0f, 1.0f, 1.0f, 1.0f));\r\n    GpuRunCpu(ScaleKernel<f32, 32>, 4u, cpuF, 2.0f);\r\n    GpuRunCpu(CompPipe<i32, 16>, 1u, 1u, 1u, cpuI, 5);\r\n    const auto attrs = GpuBuildVertexAttributes<MockVertexAttrDesc, MockRhiFmt>(GfxPipe<f32x4>, 0u);\r\n    if(v0.empty() || v1.empty() || v2.empty() || packed.__adhd_count_x == 0u || attrs.size() == 0u)\r\n        return;\r\n}\r\n";
+        "class VertIn<V>{\r\n    [semantic(\"POSITION\")] public V pos;\r\n    [semantic(\"TEXCOORD0\")] public f32x2u uv = f32x2u(0.0f);\r\n}\r\nclass VertOut<V>{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n    [semantic(\"COLOR0\")] public V color;\r\n}\r\n[gpu_kernel(BLOCK), shader_define(\"MODE\", \"fast\", \"safe\")]\r\nvoid ScaleKernel<T, const u32 BLOCK>(mut GpuSpan<T> outBuf, in T scale){\r\n    const u32 idx = GpuIndex();\r\n    Array<T, 2> tmp;\r\n    tmp[0u] = T(0);\r\n    tmp[1u] = T.max;\r\n    if(idx == 0u && tmp[0u] > tmp[1u])\r\n        return;\r\n    outBuf[idx] = outBuf[idx] * scale;\r\n}\r\ngpu_instantiate ScaleKernel<f32, 32>;\r\n[shader_opt(\"maximal\")] gpu_instantiate ScaleKernel<u32, 64>;\r\n[shader_define(\"QUALITY\", \"low\", \"high\")]\r\nclass GfxPipe<V>{\r\n    public VertOut<V> vertex(in VertIn<V> v, in VectorSingle tint){\r\n        VertOut<V> o;\r\n        o.svPos = f32x4(f32(v.uv.x), f32(v.uv.y), 0.0f, 1.0f);\r\n        o.color = V(VectorSingle(v.pos) + tint);\r\n        return o;\r\n    }\r\n    public f32x4 fragment(in VertOut<V> v, in VectorSingle tint){\r\n        return f32x4(f32(v.color.x), f32(tint.x), 0.0f, 1.0f);\r\n    }\r\n}\r\ngpu_instantiate GfxPipe<f32x4>;\r\nclass CompPipe<T, const u32 WG>{\r\n    [numthreads(WG, 1, 1)]\r\n    public void compute(mut GpuSpan<T> outBuf, in T bias){\r\n        const u32 idx = GpuIndex();\r\n        outBuf[idx] = outBuf[idx] + bias;\r\n    }\r\n}\r\ngpu_instantiate CompPipe<i32, 16>;\r\nclass MockCmd{\r\n    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n    public void bindGraphicsPipeline(in Name vsId, in Name fsId, in StringView v, in u64 sk){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n    public void draw(in u32 vc, in u32 ic, in u32 fv, in u32 fi){}\r\n}\r\nclass MockVertexAttrDesc{\r\n    public void setFormat(in u32 f){}\r\n    public void setBufferIndex(in u32 b){}\r\n    public void setOffset(in u32 o){}\r\n    public void setElementStride(in u32 s){}\r\n    public void setName(in StringView n){}\r\n}\r\nenum<u32> MockRhiFmt{ RG32_FLOAT = 1u, RGBA32_FLOAT = 2u };\r\ntype ScalarAlias = f32;\r\nconst u32 kBlock = 32u;\r\nvoid HostUse(mut MockCmd cmd, mut GpuSpan<f32> fBuf, mut GpuSpan<u32> uBuf, mut Span<f32> cpuF, mut Span<i32> cpuI){\r\n    const StringView v0 = GpuVariantName(ScaleKernel, ScaleKernel::Mode::Safe);\r\n    const StringView v1 = GpuVariantName(ScaleKernel<u32, 64>, ScaleKernel::Mode::Fast);\r\n    const StringView v2 = GpuVariantName(GfxPipe, GfxPipe::Quality::High);\r\n    const auto packed = GpuPackParams(ScaleKernel<ScalarAlias, kBlock>, 4u, fBuf, 2.0f);\r\n    GpuDispatch(cmd, ScaleKernel<ScalarAlias, kBlock>, 4u, fBuf, 2.0f);\r\n    GpuDispatchVariant(cmd, ScaleKernel<u32, 64>, ScaleKernel::Mode::Safe, 4u, uBuf, 3u);\r\n    GpuDrawVariant(cmd, GfxPipe<f32x4>, GfxPipe::Quality::High, 3u, 1u, 0u, 0u, VectorSingle(1.0f, 1.0f, 1.0f, 1.0f));\r\n    GpuRunCpu(ScaleKernel<f32, 32>, 4u, cpuF, 2.0f);\r\n    GpuRunCpu(CompPipe<i32, 16>, 1u, 1u, 1u, cpuI, 5);\r\n    const auto attrs = GpuBuildVertexAttributes<MockVertexAttrDesc, MockRhiFmt>(GfxPipe<f32x4>, 0u);\r\n    if(v0.empty() || v1.empty() || v2.empty() || packed.__adhd_count_x == 0u || attrs.size() == 0u)\r\n        return;\r\n}\r\n";
 
     HeapStorageVector<GlobalString> metaSources(arena.arena);
     HeapStorageVector<GlobalString> metaPaths(arena.arena);
@@ -504,7 +504,7 @@ void VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill(){
         src.append("        words[i] = words[i] * kScale + add + biasAdd;\r\n");
         src.append("    }\r\n");
         src.append("}\r\n");
-        src.append("[gpu_pipeline, no_param_spill]\r\n");
+        src.append("[no_param_spill]\r\n");
         src.append("class DefaultCompPipe{\r\n");
         src.append("    public void compute(mut GpuSpan<u32> buf, in u32 delta){\r\n");
         src.append("        const u32 i = GpuIndex();\r\n");
@@ -567,7 +567,7 @@ void VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill(){
 
         String badP;
         badP.append("class BigP{ public u32x4 a; public u32x4 b; public u32x4 c; public u32x4 d; public u32x4 e; public u32x4 f; public u32x4 g; public u32x4 h; public u32x4 i; }\r\n");
-        badP.append("[gpu_pipeline, no_param_spill] class BadPipe{ public void compute(mut GpuSpan<u32> dst, in BigP p){ dst[GpuIndex()] = p.a.x; } }\r\n");
+        badP.append("[no_param_spill] class BadPipe{ public void compute(mut GpuSpan<u32> dst, in BigP p){ dst[GpuIndex()] = p.a.x; } }\r\n");
         ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badP), "impl/g3/spill_p.adhd", emptyDirs, emptyDirs, "'[no_param_spill]' violated:");
 
         String badTk;
@@ -591,7 +591,7 @@ class Group3NsIncludeResolver : MetascriptIIncludeResolver{
             String nsSrc;
             nsSrc.append("class NsVOut3{ [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f); }\r\n");
             nsSrc.append("class NsVertIn3{ [semantic(\"POSITION\")] public f32x3u pos = f32x3u(0.0f); }\r\n");
-            nsSrc.append("[gpu_pipeline, shader_define(\"PASS\", \"fast\", \"full\")]\r\n");
+            nsSrc.append("[shader_define(\"PASS\", \"fast\", \"full\")]\r\n");
             nsSrc.append("class SharedVert{\r\n");
             nsSrc.append("    public NsVOut3 vertex(in NsVertIn3 vi, in u32 tint){ NsVOut3 o; o.svPos = f32x4(vi.pos.x + cast<f32>(tint), 0.0f, 0.0f, 1.0f); return o; }\r\n");
             nsSrc.append("}\r\n");
@@ -600,7 +600,7 @@ class Group3NsIncludeResolver : MetascriptIIncludeResolver{
             nsSrc.append("    const u32 i = GpuIndex();\r\n");
             nsSrc.append("    dst[i] = val;\r\n");
             nsSrc.append("}\r\n");
-            nsSrc.append("[gpu_pipeline, ray_tracing(max_recursion_depth = 2u), shader_define(\"NSQUAL\", \"low\", \"high\")]\r\n");
+            nsSrc.append("[ray_tracing(max_recursion_depth = 2u), shader_define(\"NSQUAL\", \"low\", \"high\")]\r\n");
             nsSrc.append("class NsRtPipe{\r\n");
             nsSrc.append("    public void raygeneration(in GpuAccelStruct tlas, mut GpuRWTexture2D<f32x4> img){\r\n");
             nsSrc.append("        RayDesc ray;\r\n");
@@ -647,8 +647,7 @@ void VerifyAdhdCompiler_Group3BoilerplateTemplatesVariantsNamespacesAndMultiRt()
         src.append("class VertIn3{ [semantic(\"POSITION\")] public f32x3u pos = f32x3u(0.0f); }\r\n");
         src.append("\r\n");
         src.append("[\r\n");
-        src.append("    gpu_pipeline,\r\n");
-        src.append("    use_stage(Ns::SharedVert, \"vertex\"),\r\n");
+        src.append("    use_stage(Ns::SharedVert),\r\n");
         src.append("    topology(\"TriangleList\"),\r\n");
         src.append("    rt_formats(\"RGBA8_UNORM\")\r\n");
         src.append("]\r\n");
@@ -672,7 +671,6 @@ void VerifyAdhdCompiler_Group3BoilerplateTemplatesVariantsNamespacesAndMultiRt()
         src.append("}\r\n");
         src.append("\r\n");
         src.append("[\r\n");
-        src.append("    gpu_pipeline,\r\n");
         src.append("    rt_formats(\"RGBA8_UNORM\"),\r\n");
         src.append("    sample_count(SAMPLES),\r\n");
         src.append("    depth_stencil(test = DEPTH_TEST)\r\n");
@@ -716,7 +714,6 @@ void VerifyAdhdCompiler_Group3BoilerplateTemplatesVariantsNamespacesAndMultiRt()
         src.append("    public f32x4 val = f32x4(0.0f);\r\n");
         src.append("}\r\n");
         src.append("[\r\n");
-        src.append("    gpu_pipeline,\r\n");
         src.append("    ray_tracing(max_recursion_depth = 2u),\r\n");
         src.append("    ray_hit_group(name = \"PrimaryHg\", closest_hit = \"hitPrimary\", any_hit = \"hitCutout\"),\r\n");
         src.append("    ray_hit_group(name = \"EmissiveHg\", closest_hit = \"hitEmissive\")\r\n");
@@ -828,7 +825,7 @@ void VerifyAdhdCompiler_Group3BoilerplateTemplatesVariantsNamespacesAndMultiRt()
     // 2. Multi-shader RT / [shader_record] / [use_stage] negative validations
     {
         String badRec;
-        badRec.append("class R{ public u32 x; }\r\n[gpu_pipeline] class P{ public void compute([shader_record] in R r){} }\r\n");
+        badRec.append("class R{ public u32 x; }\r\nclass P{ public void compute([shader_record] in R r){} }\r\n");
         ExpectSlangDirCompileFailsWithMessage(
             arena.arena,
             StringView(badRec),
@@ -838,7 +835,7 @@ void VerifyAdhdCompiler_Group3BoilerplateTemplatesVariantsNamespacesAndMultiRt()
             "'[shader_record]' is only permitted on ray-tracing stage methods in '[gpu_pipeline]'"
         );
         String badHg;
-        badHg.append("[gpu_pipeline, ray_tracing(max_recursion_depth = 1u), ray_hit_group(name = \"Hg\", closest_hit = \"nope\")]\r\n");
+        badHg.append("[ray_tracing(max_recursion_depth = 1u), ray_hit_group(name = \"Hg\", closest_hit = \"nope\")]\r\n");
         badHg.append("class P{ public void raygeneration(){} [ray_stage(\"closesthit\")] public void hitA(mut f32x4 p, in BuiltInTriangleIntersectionAttributes a){} }\r\n");
         ExpectSlangDirCompileFailsWithMessage(
             arena.arena,

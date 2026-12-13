@@ -2,41 +2,33 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::JoiningThread")]
 extern class JoiningThread{
     void join();
     b8 request_stop();
 };
 
-[cpp_name("::Latch")]
 extern class Latch{
     void count_down();
     void wait()const;
     void arrive_and_wait();
 };
 
-[cpp_name("::StopToken")]
 extern class StopToken{
     b8 stop_requested()const;
 };
 
-[cpp_name("::Thread")]
 extern class Thread;
 
-[cpp_name("::ThreadId")]
 extern class ThreadId;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/thread.h>"), cpp_name("::CurrentThreadId")]
 extern u32 CurrentThreadId();
 
-[cpp_name("::QueryCurrentThreadId")]
 extern ThreadId QueryCurrentThreadId();
 
-[cpp_header("<global/thread.h>"), cpp_name("::SleepMS")]
 extern void SleepMS(in isize a0);
 
 

@@ -9,11 +9,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class SurfelResolvePipeline{
-    [numthreads(s_ShaderSurfelResolveGroupSize, s_ShaderSurfelResolveGroupSize, 1)]
+    [numthreads(s_ShaderSurfelResolveGroupSize, s_ShaderSurfelResolveGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuConstant<NwbSurfelConstants> constantsBuffer,
         in GpuBuffer<NwbSurfel> pool,
         in GpuBuffer<u32> cellHead,
@@ -21,6 +19,7 @@ class SurfelResolvePipeline{
         in GpuTexture2D<f32x4> normalTex,
         mut GpuRWTexture2D<f32x4> output
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();
         const u32 factor = constants.resolveFactor;
         const u32 screenWidth = constants.screenWidth;

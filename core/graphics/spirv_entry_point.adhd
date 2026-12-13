@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/spirv_entry_point.h>"), cpp_name("::NWB::Core::SpirvEntryPointLookupResult::Enum")]
+[cpp_name("::NWB::Core::SpirvEntryPointLookupResult::Enum")]
 extern enum SpirvEntryPointLookupResult : u8{
     NotFound,
     InvalidSpirv
@@ -12,10 +12,10 @@ extern enum SpirvEntryPointLookupResult : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/spirv_entry_point.h>"), cpp_name("::NWB::Core::IsValidSpirvModuleWords")]
+[cpp_name("::NWB::Core::IsValidSpirvModuleWords")]
 extern b8 IsValidSpirvModuleWords(in auto a0);
 
-[cpp_header("<core/graphics/spirv_entry_point.h>"), cpp_name("::NWB::Core::ResolveSpirvEntryPointName")]
+[cpp_name("::NWB::Core::ResolveSpirvEntryPointName")]
 extern Expected<StringView, SpirvEntryPointLookupResult> ResolveSpirvEntryPointName(in auto a0, in StringView a1, in auto a2);
 
 

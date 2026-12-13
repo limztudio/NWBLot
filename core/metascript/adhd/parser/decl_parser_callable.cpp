@@ -230,16 +230,8 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             return false;
         }
         if(attr.name == KeywordSemantics::s_MaterialLoader){
-            if(!allowShaderAttributes || decl.isExtern || !attr.arguments.empty() || decl.isMaterialLoader){
-                m_cursor.error(attr.line, attr.column, "'[material_loader]' takes no arguments and may appear once on an authored free function");
-                return false;
-            }
-            if(decl.isGpuKernel || !decl.shaderStage.empty()){
-                m_cursor.error(attr.line, attr.column, "'[material_loader]' cannot be combined with '[gpu_kernel]'");
-                return false;
-            }
-            decl.isMaterialLoader = true;
-            matchedAttr = true;
+            m_cursor.error(attr.line, attr.column, "'[material_loader]' is retired; material loaders are inferred from their function signatures");
+            return false;
         }
         if(attr.name == KeywordSemantics::s_GpuKernel){
             if(!allowShaderAttributes || decl.isExtern){
@@ -369,6 +361,10 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             const MStringView rtStage = attr.arguments[0].text;
             if(rtStage != "miss" && rtStage != "closesthit" && rtStage != "anyhit" && rtStage != "intersection" && rtStage != "callable"){
                 m_cursor.error(attr.line, attr.column, "'[ray_stage(...)]' stage must be 'miss', 'closesthit', 'anyhit', 'intersection', or 'callable'");
+                return false;
+            }
+            if(rtStage == decl.name){
+                m_cursor.error(attr.line, attr.column, "'[ray_stage(...)]' is redundant when the method name already identifies the ray stage");
                 return false;
             }
             decl.shaderStage = rtStage;

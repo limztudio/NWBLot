@@ -19,13 +19,13 @@ extern class GpuResourceImportMatch{
     b8 samePointer;
 };
 
-[cpp_header("<core/task/gpu/task_graph_resource_import_index.h>"), cpp_name("::NWB::Core::GpuGraphResourceImportIndex::Publication")]
+[cpp_name("::NWB::Core::GpuGraphResourceImportIndex::Publication")]
 extern class GpuResourceImportPublication{
     b8 identity;
     b8 pointer;
 };
 
-[cpp_header("<core/task/gpu/task_graph_resource_import_index.h>"), cpp_name("::NWB::Core::GpuGraphResourceImportIndex")]
+[cpp_name("::NWB::Core::GpuGraphResourceImportIndex")]
 extern class GpuGraphResourceImportIndex{
     void prepareResourceIndexes(in Span<GpuGraphResourceNode> resources, in GpuResourcePointerKey pointer);
     b8 publishResource(in NameHash identity, in GpuResourcePointerKey pointer, in u32 index, mut GpuResourceImportPublication publication);

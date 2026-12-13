@@ -20,7 +20,6 @@ class NwbFrostRuntimeMaterial{
     public f16x3 sparkle_tint = f16x3(1.0h, 1.0h, 1.0h);
 }
 
-[material_interface]
 class NwbFrostSurfaceInterface{
     public NwbFrostSurfaceMaterial frost;
     public NwbFrostRuntimeMaterial sparkle;

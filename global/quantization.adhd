@@ -2,10 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/quantization.h>"), cpp_name("::QuantizeSNormScalar")]
 extern f32 QuantizeSNormScalar(in auto a0, in auto a1);
 
-[cpp_header("<global/quantization.h>"), cpp_name("::QuantizeUNormScalar")]
 extern f32 QuantizeUNormScalar(in auto a0, in auto a1);
 
 

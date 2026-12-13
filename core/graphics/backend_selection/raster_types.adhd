@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/backend_selection/raster_types.h>"), cpp_name("::NWB::Core::GraphicsBackend::VertexInputBinding")]
+[cpp_name("::NWB::Core::GraphicsBackend::VertexInputBinding")]
 extern class VertexInputBinding{
     u32 slot;
     u32 stride;

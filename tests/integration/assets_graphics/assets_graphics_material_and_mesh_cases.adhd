@@ -146,11 +146,11 @@ void VerifyAssetsGraphics_MaterialInterfaceSchemaValidation(){
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
 
-    ExpectMaterialInterfaceLoadFailure(s_MissingInterfaceAttrSource, "material_interface_missing_attr", "must declare one '[material_interface]' class", testArena, scratch);
-    ExpectMaterialInterfaceLoadFailure(s_MultipleInterfaceClassesSource, "material_interface_multiple", "must declare at most one '[material_interface]' class (found multiple)", testArena, scratch);
+    ExpectMaterialInterfaceLoadFailure(s_MissingInterfaceClassSource, "material_interface_missing_class", "must declare one material interface class", testArena, scratch);
+    ExpectMaterialInterfaceLoadFailure(s_MultipleInterfaceClassesSource, "material_interface_multiple", "must declare at most one material interface class (found multiple)", testArena, scratch);
     ExpectMaterialInterfaceLoadFailure(s_UnsupportedFieldTypeMaterialInterfaceSource, "material_interface_unsupported_field_type", "unsupported type in '[material_constant]' or '[material_mutable]' class", testArena, scratch);
     ExpectMaterialInterfaceLoadFailure(s_DuplicateFieldMaterialInterfaceSource, "material_interface_duplicate_field", "duplicate class member field name", testArena, scratch);
-    ExpectMaterialInterfaceLoadFailure(s_NonBlockFieldMaterialInterfaceSource, "material_interface_non_block_field", "'[material_interface]' fields must reference a '[material_constant]' or '[material_mutable]' class", testArena, scratch);
+    ExpectMaterialInterfaceLoadFailure(s_NonBlockFieldMaterialInterfaceSource, "material_interface_non_block_field", "only public '[material_constant]' or '[material_mutable]' block fields", testArena, scratch);
     ExpectMaterialInterfaceLoadFailure(s_ResourceWithDefaultMaterialInterfaceSource, "material_interface_resource_default", "material resource fields cannot specify default initializers", testArena, scratch);
 
     const Name cacheInterface(s_ProjectMaterialInterfacesTestSurface);
@@ -1012,10 +1012,10 @@ void VerifyAssetsGraphics_ObjectGeometryMetadataRejectsRetiredVertexSourceSelect
 
     Vector<ObjectGeometryCase> cases = Vector<ObjectGeometryCase>();
     cases.reserve(4u);
-    cases.push_back(ObjectGeometryCase("mesh", "[gpu_pipeline]\nclass TestMesh{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n", true));
+    cases.push_back(ObjectGeometryCase("mesh", "class TestMesh{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n", true));
     cases.push_back(ObjectGeometryCase("fragment", "[gpu_pipeline]\nclass TestFrag{\n    public void fragment(){}\n}\n", true));
-    cases.push_back(ObjectGeometryCase("mesh_object_vertex", "[gpu_pipeline, mesh_object_vertex(\"object_vs.adhd\")]\nclass TestBadVert{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n", false));
-    cases.push_back(ObjectGeometryCase("mesh_object_cull", "[gpu_pipeline, mesh_object_cull(\"object_cull_cs.adhd\")]\nclass TestBadCull{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n", false));
+    cases.push_back(ObjectGeometryCase("mesh_object_vertex", "[mesh_object_vertex(\"object_vs.adhd\")]\nclass TestBadVert{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n", false));
+    cases.push_back(ObjectGeometryCase("mesh_object_cull", "[mesh_object_cull(\"object_cull_cs.adhd\")]\nclass TestBadCull{\n    [numthreads(1, 1, 1)]\n    public void mesh(){}\n}\n", false));
 
     for(in ObjectGeometryCase testCase : cases){
         const ScopedTestTrace traceType(testCase.m_shaderType);

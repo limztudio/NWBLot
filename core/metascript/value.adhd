@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/value.h>"), cpp_name("::NWB::Core::Metascript::ValueType::Enum")]
+[cpp_name("::NWB::Core::Metascript::ValueType::Enum")]
 extern enum MetascriptValueType : u8{
     Null,
     Integer,
@@ -17,7 +17,7 @@ extern enum MetascriptValueType : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/value.h>"), cpp_name("::NWB::Core::Metascript::Value")]
+[cpp_name("::NWB::Core::Metascript::Value")]
 extern class MetascriptValue{
     f64 asDouble(...)const;
     mut MetascriptList asList();
@@ -53,7 +53,7 @@ extern class MetascriptValue{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/value.h>"), cpp_name("::NWB::Core::Metascript::Value::ListType")]
+[cpp_name("::NWB::Core::Metascript::Value::ListType")]
 extern class MetascriptList{
     void clear();
     usize size()const;
@@ -64,7 +64,7 @@ extern class MetascriptList{
     mut MetascriptValue operator[](in usize index);
 };
 
-[cpp_header("<core/metascript/value.h>"), cpp_name("::NWB::Core::Metascript::Value::MapType")]
+[cpp_name("::NWB::Core::Metascript::Value::MapType")]
 extern class MetascriptMap{
     usize erase(in StringView key);
 };
@@ -73,7 +73,7 @@ extern class MetascriptMap{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/value.h>"), cpp_name("::NWB::Core::Metascript::ValueType::s_ValueTypeNullBase")]
+[cpp_name("::NWB::Core::Metascript::ValueType::s_ValueTypeNullBase")]
 extern const u8 s_ValueTypeNullBase;
 
 

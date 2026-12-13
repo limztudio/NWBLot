@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/global.h>"), cpp_name("::NWB::Core::Metascript::IMetaReader")]
+[cpp_name("::NWB::Core::Metascript::IMetaReader")]
 extern class IMetaReader;
 
 

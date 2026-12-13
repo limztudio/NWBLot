@@ -62,7 +62,6 @@ extern b8 AabbTransform(in MatrixSingle a0, in VectorSingle a1, in VectorSingle 
 [cpp_name("::AabbTests::Valid")]
 extern b8 AabbValid(in VectorSingle a0, in VectorSingle a1);
 
-[cpp_name("::TryTransformAabb")]
 extern b8 TryTransformAabb(in MatrixSingle a0, in VectorSingle a1, in VectorSingle a2, mut VectorSingle a3, mut VectorSingle a4);
 
 

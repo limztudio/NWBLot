@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::Feature::Enum")]
+[cpp_name("::NWB::Core::Feature::Enum")]
 extern enum Feature : u8{
     LinearSweptSpheres,
     Meshlets,
@@ -27,7 +27,7 @@ extern enum Feature : u8{
     kCount
 };
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::SwapChainOutputMode::Enum")]
+[cpp_name("::NWB::Core::SwapChainOutputMode::Enum")]
 extern enum SwapChainOutputMode : u8{
     SDR,
     HDR10
@@ -37,7 +37,7 @@ extern enum SwapChainOutputMode : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::AdapterInfo")]
+[cpp_name("::NWB::Core::AdapterInfo")]
 extern class AdapterInfo{
     String name;
     u64 dedicatedVideoMemory;
@@ -47,14 +47,14 @@ extern class AdapterInfo{
     b8 hasLUID;
 };
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::CommandListHandle")]
+[cpp_name("::NWB::Core::CommandListHandle")]
 extern class CommandListHandle{
     b8 valid(...)const;
     u32 reset(...);
     mut CommandList deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::CommandListParameters")]
+[cpp_name("::NWB::Core::CommandListParameters")]
 extern class CommandListParameters{
     CommandQueue queueType;
     GpuPhysicalQueueId physicalQueue;
@@ -65,7 +65,7 @@ extern class CommandListParameters{
     CommandListParameters setRecordingWorker(...);
 };
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::DeviceCreationParameters")]
+[cpp_name("::NWB::Core::DeviceCreationParameters")]
 extern class DeviceCreationParameters{
     Vector<String> requiredBackendInstanceExtensions;
     Vector<String> requiredBackendLayers;
@@ -93,14 +93,14 @@ extern class DeviceCreationParameters{
     Path pipelineCacheDirectory;
 };
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::DeviceHandle")]
+[cpp_name("::NWB::Core::DeviceHandle")]
 extern class DeviceHandle{
     b8 valid(...)const;
     u32 reset(...);
     mut Device deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::QueueSubmissionDesc")]
+[cpp_name("::NWB::Core::QueueSubmissionDesc")]
 extern class QueueSubmissionDesc{
     usize waitTokenCount;
     usize waitHostSignalCount;
@@ -111,26 +111,26 @@ extern class QueueSubmissionDesc{
     QueueSubmissionDesc setWaitTokens(...);
 };
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::QueueSubmissionNativeSignal")]
+[cpp_name("::NWB::Core::QueueSubmissionNativeSignal")]
 extern class QueueSubmissionNativeSignal{
     Object semaphore;
     u64 value;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::QueueSubmissionPreSubmitHook")]
+[cpp_name("::NWB::Core::QueueSubmissionPreSubmitHook")]
 extern class QueueSubmissionPreSubmitHook{
     u64 identity;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::QueueSubmissionReceipt")]
+[cpp_name("::NWB::Core::QueueSubmissionReceipt")]
 extern class QueueSubmissionReceipt{
     QueueSubmissionToken token;
     usize timelineWaitCount;
 };
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::SwapChainRuntimeState")]
+[cpp_name("::NWB::Core::SwapChainRuntimeState")]
 extern class SwapChainRuntimeState{
     u32 backBufferWidth;
     u32 backBufferHeight;
@@ -140,7 +140,7 @@ extern class SwapChainRuntimeState{
     b8 swapChainReadbackAvailable;
 };
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::WaveLaneCountRange")]
+[cpp_name("::NWB::Core::WaveLaneCountRange")]
 extern class WaveLaneCountRange{
     u32 minWaveLaneCount;
     u32 maxWaveLaneCount;
@@ -151,15 +151,15 @@ extern class WaveLaneCountRange{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::AdapterInfo::s_LuidByteCount")]
+[cpp_name("::NWB::Core::AdapterInfo::s_LuidByteCount")]
 extern const usize s_LuidByteCount;
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::SwapChainOutputMode::s_SwapChainOutputModeSDRBase")]
+[cpp_name("::NWB::Core::SwapChainOutputMode::s_SwapChainOutputModeSDRBase")]
 extern const u8 s_SwapChainOutputModeSDRBase;
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::AdapterInfo::s_UuidByteCount")]
+[cpp_name("::NWB::Core::AdapterInfo::s_UuidByteCount")]
 extern const usize s_UuidByteCount;
 
 
-[cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::QueueSubmissionPreSubmitHook::Bind")]
+[cpp_name("::NWB::Core::QueueSubmissionPreSubmitHook::Bind")]
 extern QueueSubmissionPreSubmitHook BindQueuePreSubmitHook(in u64 identity, mut auto observer);
 
 

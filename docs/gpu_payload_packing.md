@@ -18,7 +18,7 @@ Preserve live FP32 values, integer widths, required alignment, resource lifetime
 
 `BuildSurfelFrameConstants` is the sole producer of `NwbSurfelConstants` (`cellSize` is stored at byte offset 16). Frame values retain their exact scalar types and conversions. Persistent live and snapshot surfel records have a 96-byte stride and exact signed cell ownership.
 
-The skinning and runtime-mesh shaders take direct bindless handles and live attribute counts directly in their `[gpu_pipeline]` `Params`.
+The skinning and runtime-mesh shaders take direct bindless handles and live attribute counts directly in their pipeline `Params`.
 
 Meshlet bounds use typed structured buffers `GpuBuffer<MeshletBounds>` with a 20-byte `MeshletBounds` stride. CPU types, cooker serialization, static and posed buffer uploads, culling readers, and the posed bounds writer share `size_of<MeshletBounds>()`. The mesh payload admits `MSH8` at its existing header boundary. Skin payloads reference the separate mesh asset cleanly.
 

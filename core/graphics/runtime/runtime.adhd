@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/runtime/runtime.h>"), cpp_name("::NWB::Core::GraphicsRuntime")]
+[cpp_name("::NWB::Core::GraphicsRuntime")]
 extern class GraphicsRuntime{
     AcquiredPresentationFrame acquiredPresentationFrame(...)const;
     mut GraphicsAllocator allocator()const;

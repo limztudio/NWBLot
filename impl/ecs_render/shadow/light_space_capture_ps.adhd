@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, use_stage(LightSpaceCaptureVertexPipeline), raster(cull = "None", depth_clip = true), depth_stencil(test = false, write = false, func = "Less"), depth_format("D32")]
+[use_stage(LightSpaceCaptureVertexPipeline), raster(cull = "None", depth_clip = true), depth_stencil(test = false, write = false, func = "Less"), depth_format("D32")]
 class LightSpaceCapturePixelPipeline{
     public void fragment(
         in NwbLightSpaceCaptureVertex input,

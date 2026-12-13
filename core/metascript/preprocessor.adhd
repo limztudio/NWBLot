@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/preprocessor.h>"), cpp_name("::NWB::Core::Metascript::Preprocessor")]
+[cpp_name("::NWB::Core::Metascript::Preprocessor")]
 extern class MetascriptPreprocessor{
     void defineObjectMacro(...);
     Span<String> includedFiles(...)const;
@@ -12,7 +12,7 @@ extern class MetascriptPreprocessor{
     void undefineMacro(...);
 };
 
-[cpp_header("<core/metascript/preprocessor.h>"), cpp_name("::NWB::Core::Metascript::PreprocessorMacro")]
+[cpp_name("::NWB::Core::Metascript::PreprocessorMacro")]
 extern class MetascriptPreprocessorMacro{
     String name;
     String body;
@@ -24,13 +24,13 @@ extern class MetascriptPreprocessorMacro{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/preprocessor.h>"), cpp_name("::NWB::Core::Metascript::Preprocessor::AppendPreprocessorNumber")]
+[cpp_name("::NWB::Core::Metascript::Preprocessor::AppendPreprocessorNumber")]
 extern usize MetascriptPreprocessorAppendPreprocessorNumber(in StringView a0, in isize a1, in b8 a2, mut String a3);
 
-[cpp_header("<core/metascript/preprocessor.h>"), cpp_name("::NWB::Core::Metascript::Preprocessor::FindRawStringClosing")]
+[cpp_name("::NWB::Core::Metascript::Preprocessor::FindRawStringClosing")]
 extern b8 MetascriptPreprocessorFindRawStringClosing(in StringView a0, in isize a1, in StringView a2, mut usize a3);
 
-[cpp_header("<core/metascript/preprocessor.h>"), cpp_name("::NWB::Core::Metascript::Preprocessor::TryParseRawStringOpening")]
+[cpp_name("::NWB::Core::Metascript::Preprocessor::TryParseRawStringOpening")]
 extern b8 MetascriptPreprocessorTryParseRawStringOpening(in StringView a0, in isize a1, mut auto a2);
 
 

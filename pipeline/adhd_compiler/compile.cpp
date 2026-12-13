@@ -6,6 +6,7 @@
 #include "output_transaction.h"
 
 #include <core/common/log.h>
+#include <core/metascript/adhd/bridge_utils.h>
 #include <core/metascript/adhd/sema/type_utils.h>
 #include <core/metascript/adhd/shader_metadata.h>
 #include <core/metascript/arena_names.h>
@@ -892,7 +893,9 @@ public:
         const NamespaceMap* namespaceMap,
         IncludeFileCache& cache,
         Core::Metascript::MetaArena& arena,
-        Core::Metascript::MVector<IncludeResolveError>* deferredErrors = nullptr
+        Core::Metascript::MVector<IncludeResolveError>* deferredErrors = nullptr,
+        const Core::Metascript::MStringView inputPath = {},
+        const Span<const Core::Metascript::MString> cppIncludeDirs = {}
     )
         : m_arena(arena)
         , m_resolvedParentDirTexts(arena)
@@ -901,6 +904,8 @@ public:
         , m_namespaceMap(namespaceMap)
         , m_cache(cache)
         , m_deferredErrors(deferredErrors)
+        , m_inputPath(inputPath)
+        , m_cppIncludeDirs(cppIncludeDirs)
     {
         m_resolvedParentDirTexts.emplace_back(currentFileDirGeneric.data(), currentFileDirGeneric.size(), arena);
     }
@@ -1018,6 +1023,14 @@ public:
             return {};
         return Core::Metascript::MStringView(it.value().data(), it.value().size());
     }
+    [[nodiscard]] virtual Core::Metascript::MString resolveSiblingCppHeader(
+        const Core::Metascript::MStringView sourceFile,
+        Core::Metascript::MetaArena& arena,
+        Core::Metascript::MString& outDiskPath
+    )const override{
+        return Core::Metascript::Adhd::ResolvePhysicalSiblingCppHeader(*this, sourceFile.empty() ? m_inputPath : sourceFile, m_cppIncludeDirs, arena, outDiskPath);
+    }
+
     [[nodiscard]] virtual Core::Metascript::MString resolveCanonicalIncludePath(const Core::Metascript::MStringView resolvedKey, Core::Metascript::MetaArena& arena)const override{
         using namespace Core::Metascript;
 
@@ -1056,6 +1069,8 @@ private:
     const NamespaceMap* m_namespaceMap = nullptr;
     IncludeFileCache& m_cache;
     Core::Metascript::MVector<IncludeResolveError>* m_deferredErrors = nullptr;
+    Core::Metascript::MStringView m_inputPath;
+    Span<const Core::Metascript::MString> m_cppIncludeDirs;
     b8 m_ignoreAllMissingIncludes = false;
 };
 
@@ -1291,14 +1306,20 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
 
     const Path<MetaArena> parentDir = resolvedInputPath.parentPath();
     MString inputParentText = PathToGenericString<MChar>(fileArena, parentDir);
+    const MString inputPathText = PathToGenericString<MChar>(fileArena, resolvedInputPath);
 
     const MString virtualPath = DeriveVirtualCompilePath(inputPath, resolvedInputPath, inputView, resolvedIncludeDirs, fileArena);
     const MString shaderVirtualPath = DeriveShaderVirtualPath(inputPath, resolvedInputPath, inputView, resolvedIncludeDirs, fileArena);
 
     MVector<MString> cppIncludeDirs(fileArena);
     cppIncludeDirs.reserve(options.cppIncludeDirectories.size() + 1u);
-    for(const MString& dir : options.cppIncludeDirectories)
-        cppIncludeDirs.emplace_back(dir.data(), dir.size(), fileArena);
+    for(const MString& dir : options.cppIncludeDirectories){
+        const auto resolved = ResolveComparisonPath(Path<MetaArena>(fileArena, dir));
+        if(resolved)
+            cppIncludeDirs.push_back(PathToGenericString<MChar>(fileArena, *resolved));
+        else
+            cppIncludeDirs.emplace_back(dir.data(), dir.size(), fileArena);
+    }
     if(!inputParentText.empty())
         cppIncludeDirs.push_back(inputParentText);
 
@@ -1322,7 +1343,9 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
         activeNamespaceMap,
         includeCache,
         fileArena,
-        resolverErrors
+        resolverErrors,
+        MStringView(inputPathText.data(), inputPathText.size()),
+        cppIncludeDirs
     );
 
     Adhd::ShaderMetadataOptions preMetaOpts;
@@ -1452,6 +1475,16 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
     compileOpts.interfaceDispatchTables = interfaceDispatchTables;
     compileOpts.programmaticGpuInstantiations = programmaticGpuInstantiations;
     compileOpts.emitOnlyProgrammaticGpuEntrypoints = options.emitOnlyProgrammaticGpu;
+    MString emittedCppSiblingHeader(fileArena);
+    if(outCppExterns && !options.emitCppExternsPath.empty()){
+        const auto outputPath = ResolveComparisonPath(Path<MetaArena>(fileArena, options.emitCppExternsPath));
+        if(outputPath){
+            const MString genericPath = PathToGenericString<MChar>(fileArena, *outputPath);
+            MString diskPath(fileArena);
+            emittedCppSiblingHeader = resolver.resolveSiblingCppHeader(MStringView(genericPath.data(), genericPath.size()), fileArena, diskPath);
+            compileOpts.emittedCppSiblingHeader = MStringView(emittedCppSiblingHeader.data(), emittedCppSiblingHeader.size());
+        }
+    }
     compileOpts.outEmittedCppExterns = outCppExterns;
     compileOpts.outEmittedSlangExterns = outSlangExterns;
 
@@ -1707,7 +1740,9 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
                     activeNamespaceMap,
                     includeCache,
                     variantArena,
-                    resolverErrors ? &variantResolverErrors : nullptr
+                    resolverErrors ? &variantResolverErrors : nullptr,
+                    MStringView(inputPathText.data(), inputPathText.size()),
+                    cppIncludeDirs
                 );
 
                 MVector<MString> variantMacroCopies(variantArena);

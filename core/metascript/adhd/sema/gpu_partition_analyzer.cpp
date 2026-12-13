@@ -5421,18 +5421,6 @@ b8 GpuPartitionAnalyzer::HasCpuRunnerTemplatedStructParam(
     return false;
 }
 
-GpuComputeSemanticKind::Enum GpuPartitionAnalyzer::ClassifyGpuComputeSemantic(const MStringView semantic)noexcept{
-    if(::EqualsAsciiIgnoreCase(semantic, "SV_DispatchThreadID"))
-        return GpuComputeSemanticKind::DispatchThreadId;
-    if(::EqualsAsciiIgnoreCase(semantic, "SV_GroupID"))
-        return GpuComputeSemanticKind::GroupId;
-    if(::EqualsAsciiIgnoreCase(semantic, "SV_GroupThreadID"))
-        return GpuComputeSemanticKind::GroupThreadId;
-    if(::EqualsAsciiIgnoreCase(semantic, "SV_GroupIndex"))
-        return GpuComputeSemanticKind::GroupIndex;
-    return GpuComputeSemanticKind::None;
-}
-
 namespace __hidden_adhd_gpu_partition{
 
 struct CpuRunnerAnalysisState{
@@ -6131,20 +6119,8 @@ b8 GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(
 
     for(usize pi = 0u; pi < computeMethod->params.size(); ++pi){
         const ParamDecl& p = computeMethod->params[pi];
-        if(!IsGpuPipelineStageIoParam(pipeline, *computeMethod, pi, p, symbols))
-            continue;
-        const GpuComputeSemanticKind::Enum sem = ClassifyGpuComputeSemantic(p.shaderSemantic);
-        if(sem == GpuComputeSemanticKind::None || !p.type)
+        if(IsGpuPipelineStageIoParam(pipeline, *computeMethod, pi, p, symbols))
             return false;
-        const TypeRef* unw = symbols.unwrapTypeAlias(p.type);
-        const MStringView baseName = symbols.resolveBaseTypeName(unw ? unw->name : p.type->name);
-        if(sem == GpuComputeSemanticKind::GroupIndex){
-            if(baseName != "u32")
-                return false;
-        }
-        else if(baseName != "u32" && baseName != "u32x2u" && baseName != "u32x3u"){
-            return false;
-        }
     }
 
     __hidden_adhd_gpu_partition::CpuRunnerAnalysisState state(symbols.arena());

@@ -432,11 +432,10 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
+[shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
 class CausticPhotonSwPipeline{
-    [numthreads(s_CausticSwGroupSize, 1, 1)]
+    [numthreads(s_CausticSwGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuTexture2D<f32x4> depthTex,
         in GpuTexture2D<f32x4> worldPositionTex,
         in GpuBuffer<CausticEmissionTarget> emissionTargets,
@@ -447,6 +446,7 @@ class CausticPhotonSwPipeline{
         mut GpuRWTexture2DArray<u32> accumulator,
         in NwbCausticPhotonParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 photonIndex = dispatchThreadID.x;
         NwbCausticPhoton photon;
         if(!NwbCausticEmitPhoton(params, sceneShading, lightList, emissionTargets, photonIndex, photon))

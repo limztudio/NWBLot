@@ -36,7 +36,7 @@ impl/
       widgets/                nwb_ui_widgets: controls composed from the above services
       images/                 nwb_ui_images: immutable owned texture sources
       widgets/*_style.adhd     skin region resolution, metrics, control states
-      gpu/                    nwb_ui_gpu: uploads, atlases, raster `[gpu_pipeline]` shaders, resources
+      gpu/                    nwb_ui_gpu: uploads, atlases, raster pipeline shaders, resources
   assets_ui_skin/             typed skin/atlas asset, author fields, cook, runtime load
   assets/ui/skins/default/     default skin `atlas.nwb`, `texture.nwb`, `texture.tex`, `README.md`
 tests/

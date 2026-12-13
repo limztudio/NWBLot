@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/manager.h>"), cpp_name("::NWB::Core::Assets::AssetBytes")]
+[cpp_name("::NWB::Core::Assets::AssetBytes")]
 extern class AssetByteBuffer{
     void clear();
     usize size()const;
@@ -11,12 +11,12 @@ extern class AssetByteBuffer{
     mut u8 operator[](in usize index);
 };
 
-[cpp_header("<core/assets/manager.h>"), cpp_name("::NWB::Core::Assets::AssetManager")]
+[cpp_name("::NWB::Core::Assets::AssetManager")]
 extern class AssetManager{
     Expected<UniquePtr<IAsset>> loadSync(...)const;
 };
 
-[cpp_header("<core/assets/manager.h>"), cpp_name("::NWB::Core::Assets::IAssetBinarySource")]
+[cpp_name("::NWB::Core::Assets::IAssetBinarySource")]
 extern class IAssetBinarySource{
     b8 readAssetBinary(in Name path, mut AssetByteBuffer bytes)const;
 };
@@ -25,10 +25,10 @@ extern class IAssetBinarySource{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/manager.h>"), cpp_name("::NWB::Core::Assets::CheckAssetLoaderEnter")]
+[cpp_name("::NWB::Core::Assets::CheckAssetLoaderEnter")]
 extern b8 CheckAssetLoaderEnter(in auto a0, in auto a1, in StringView a2);
 
-[cpp_header("<core/assets/manager.h>"), cpp_name("::NWB::Core::Assets::LoadTypedAssetSync")]
+[cpp_name("::NWB::Core::Assets::LoadTypedAssetSync")]
 extern Expected<UniquePtr<T>> LoadTypedAssetSync<T>(in auto a0, in Name a1, in StringView a2);
 
 

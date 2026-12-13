@@ -458,7 +458,6 @@ class EcsGraphicsTestMutableWide{
     public u32 word9 = 0u;
 }
 
-[material_interface]
 class EcsGraphicsTestWideInterface{
     public EcsGraphicsTestMutableWide runtime;
 }

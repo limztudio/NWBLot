@@ -187,6 +187,7 @@ public:
         ClassDecl* contextClass = nullptr;
         ClassDecl* instanceClass = nullptr;
         MethodDecl* instanceLoader = nullptr;
+        b8 ambiguousInstanceLoader = false;
     };
 
     [[nodiscard]] static b8 TryAlignFieldOffset(u32 byteOffset, MaterialFieldType fieldType, u32& outOffset)noexcept;
@@ -201,7 +202,8 @@ public:
         const SymbolTable& symbols,
         const ResolvedMaterialBindings& bindings,
         MaterialBlockClassKind blockClass,
-        MaterialFieldType fieldType
+        MaterialFieldType fieldType,
+        b8* outAmbiguous = nullptr
     )noexcept;
 
     template<typename OnClassFn, typename OnMethodFn>
@@ -305,7 +307,7 @@ public:
         b8 includeImported = false
     );
 
-    [[nodiscard]] static b8 HasLocalMaterialInterfaceAttribute(
+    [[nodiscard]] static b8 MayDeclareMaterialInterface(
         MStringView sourceText,
         MetaArena& arena
     );
@@ -322,7 +324,7 @@ public:
     );
 };
 
-void MaterializeMaterialHostTypes(MetaArena& arena, TranslationUnit& unit);
+void ResolveMaterialTypes(MetaArena& arena, TranslationUnit& unit, const SymbolTable& symbols, b8 synthesizeHostTypes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

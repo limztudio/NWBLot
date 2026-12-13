@@ -2,15 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::TestProcessValue")]
+[cpp_name("::NWB::Tests::TestProcessValue")]
 extern mut T TestProcessValue<T>();
 
-[cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::TestObserved")]
+[cpp_name("::NWB::Tests::TestObserved")]
 extern class TestObserved<T>{
     mut T value()const;
 };
 
-[cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::TestValueSlot")]
+[cpp_name("::NWB::Tests::TestValueSlot")]
 extern class TestValueSlot<T>{
     mut T value();
     in T value()const;
@@ -20,25 +20,25 @@ extern class TestValueSlot<T>{
     mut T copy(in T source);
 };
 
-[cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::CheckedTestValue")]
+[cpp_name("::NWB::Tests::CheckedTestValue")]
 extern mut T CheckedTestValue<T, E>(mut Expected<T, E> result);
 
-[cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::TestNothrowDestructible")]
+[cpp_name("::NWB::Tests::TestNothrowDestructible")]
 extern b8 TestNothrowDestructible<T>();
 
-[cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::TestValueAddress")]
+[cpp_name("::NWB::Tests::TestValueAddress")]
 extern usize TestValueAddress<T>(in borrow T value);
 
-[cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::TestDataAddress")]
+[cpp_name("::NWB::Tests::TestDataAddress")]
 extern usize TestDataAddress(in auto values);
 
-[cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::TestByteView")]
+[cpp_name("::NWB::Tests::TestByteView")]
 extern BinaryByteView TestByteView(in Span<u8> source, in usize reportedSize, in b8 present);
 
-[cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::TestMoveAssign")]
+[cpp_name("::NWB::Tests::TestMoveAssign")]
 extern void TestMoveAssign<T>(mut T destination, mut T source);
 
-[cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::TestUsesStorage")]
+[cpp_name("::NWB::Tests::TestUsesStorage")]
 extern b8 TestUsesStorage(in auto sequence, in auto storage);
 
 

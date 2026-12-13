@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/framebuffer.h>"), cpp_name("::NWB::Core::FramebufferAttachment")]
+[cpp_name("::NWB::Core::FramebufferAttachment")]
 extern class FramebufferAttachment{
     TextureSubresourceSet subresources;
     Format format;
@@ -17,7 +17,7 @@ extern class FramebufferAttachment{
     FramebufferAttachment setTexture(...);
 };
 
-[cpp_header("<core/graphics/rhi/framebuffer.h>"), cpp_name("::NWB::Core::FramebufferDesc")]
+[cpp_name("::NWB::Core::FramebufferDesc")]
 extern class FramebufferDesc{
     FramebufferAttachment depthAttachment;
     FixedVector<FramebufferAttachment, 8> colorAttachments;
@@ -25,7 +25,7 @@ extern class FramebufferDesc{
     FramebufferDesc setDepthAttachment(...);
 };
 
-[cpp_header("<core/graphics/rhi/framebuffer.h>"), cpp_name("::NWB::Core::FramebufferHandle")]
+[cpp_name("::NWB::Core::FramebufferHandle")]
 extern class FramebufferHandle{
     FramebufferPtr get()const;
     b8 valid(...)const;
@@ -33,7 +33,7 @@ extern class FramebufferHandle{
     mut Framebuffer deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/framebuffer.h>"), cpp_name("::NWB::Core::FramebufferInfo")]
+[cpp_name("::NWB::Core::FramebufferInfo")]
 extern class FramebufferInfo{
     u32 sampleCount;
     u32 sampleQuality;
@@ -42,7 +42,7 @@ extern class FramebufferInfo{
     FramebufferInfo addColorFormat(...);
 };
 
-[cpp_header("<core/graphics/rhi/framebuffer.h>"), cpp_name("::NWB::Core::FramebufferInfoEx")]
+[cpp_name("::NWB::Core::FramebufferInfoEx")]
 extern class FramebufferInfoEx{
     u32 width;
     u32 height;

@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::ContainerInstance")]
+[cpp_name("::NWB::Tests::GlobalCases::ContainerInstance")]
 extern class ContainerInstance<T, Item>{
     usize size()const;
     b8 empty()const;
@@ -21,16 +21,16 @@ extern class ContainerInstance<T, Item>{
     in Item back()const;
 };
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::RegularAllocator")]
+[cpp_name("::NWB::Tests::GlobalCases::RegularAllocator")]
 extern class RegularAllocator;
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::AlignedAllocator")]
+[cpp_name("::NWB::Tests::GlobalCases::AlignedAllocator")]
 extern class AlignedAllocator;
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::DefaultAllocator")]
+[cpp_name("::NWB::Tests::GlobalCases::DefaultAllocator")]
 extern class DefaultAllocator;
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::RegularVector")]
+[cpp_name("::NWB::Tests::GlobalCases::RegularVector")]
 extern class RegularVector{
     usize size()const;
     b8 empty()const;
@@ -42,7 +42,7 @@ extern class RegularVector{
     in u32 back()const;
 };
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::ConcurrentVector")]
+[cpp_name("::NWB::Tests::GlobalCases::ConcurrentVector")]
 extern class ConcurrentVector{
     usize size()const;
     b8 empty()const;
@@ -54,7 +54,7 @@ extern class ConcurrentVector{
     in u32 back()const;
 };
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::DefaultVector")]
+[cpp_name("::NWB::Tests::GlobalCases::DefaultVector")]
 extern class DefaultVector{
     usize size()const;
     b8 empty()const;
@@ -66,7 +66,7 @@ extern class DefaultVector{
     in u32 back()const;
 };
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::RegularText")]
+[cpp_name("::NWB::Tests::GlobalCases::RegularText")]
 extern class RegularText{
     usize size()const;
     b8 empty()const;
@@ -79,7 +79,7 @@ extern class RegularText{
     void append(...);
 };
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::DefaultText")]
+[cpp_name("::NWB::Tests::GlobalCases::DefaultText")]
 extern class DefaultText{
     usize size()const;
     b8 empty()const;
@@ -92,7 +92,7 @@ extern class DefaultText{
     void append(...);
 };
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::OwnerHashMap")]
+[cpp_name("::NWB::Tests::GlobalCases::OwnerHashMap")]
 extern class OwnerHashMap{
     usize size()const;
     b8 empty()const;
@@ -103,37 +103,37 @@ extern class OwnerHashMap{
     usize count(in u32 key)const;
 };
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::PropagationDefault")]
+[cpp_name("::NWB::Tests::GlobalCases::PropagationDefault")]
 extern mut HeapStorage PropagationDefault();
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::SelectStorage")]
+[cpp_name("::NWB::Tests::GlobalCases::SelectStorage")]
 extern mut HeapStorage SelectStorage(in b8 foreign, mut HeapStorage first, mut HeapStorage other);
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::AllocatorUsesStorage")]
+[cpp_name("::NWB::Tests::GlobalCases::AllocatorUsesStorage")]
 extern b8 AllocatorUsesStorage(in auto allocator, in HeapStorage storage);
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::MakeContainer")]
+[cpp_name("::NWB::Tests::GlobalCases::MakeContainer")]
 extern T MakeContainer<T>(mut HeapStorage owner);
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::MoveContainer")]
+[cpp_name("::NWB::Tests::GlobalCases::MoveContainer")]
 extern T MoveContainer<T>(mut T source);
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::MoveContainerTo")]
+[cpp_name("::NWB::Tests::GlobalCases::MoveContainerTo")]
 extern T MoveContainerTo<T>(mut T source, mut HeapStorage owner);
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::InsertEntry")]
+[cpp_name("::NWB::Tests::GlobalCases::InsertEntry")]
 extern b8 InsertEntry(mut auto container, in u32 key, in u32 value);
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::Swap")]
+[cpp_name("::Swap")]
 extern void SwapContainers(mut auto lhs, mut auto rhs);
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::CopyBounded")]
+[cpp_name("::NWB::Tests::GlobalCases::CopyBounded")]
 extern i32 CopyBounded(mut auto outText, in auto source);
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::AppendBounded")]
+[cpp_name("::NWB::Tests::GlobalCases::AppendBounded")]
 extern i32 AppendBounded(mut auto outText, in auto source);
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("NWB_GLOBAL_PORTABLE_CRT_CASE")]
+[cpp_name("NWB_GLOBAL_PORTABLE_CRT_CASE")]
 extern registration PortableCrtCase(suite, caseName, verifier);
 
 [cpp_header("<global/text_trim_parse.h>"), cpp_name("::EncodeUtf8CodePoint")]

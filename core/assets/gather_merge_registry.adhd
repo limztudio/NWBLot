@@ -8,7 +8,7 @@ extern class BinaryUpdateContext{
 };
 
 
-[cpp_header("<core/assets/gather_merge_registry.h>"), cpp_name("NWB_REGISTER_ASSET_GATHER_MERGE")]
+[cpp_name("NWB_REGISTER_ASSET_GATHER_MERGE")]
 extern registration AssetGatherMerge(mergeFn);
 
 

@@ -16,7 +16,6 @@ const u32 s_CsgRayProbeCaseCount = 25u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class CsgRayProbePipeline{
     private u32 boolToU32(in b8 value)const{
         if(value)
@@ -154,7 +153,7 @@ class CsgRayProbePipeline{
         return !NwbCsgRayNextSolidSpan(crossings, 3u, iterator, nearBoundary, farBoundary);
     }
 
-    [numthreads(1, 1, 1)]
+    [numthreads(1)]
     public void compute(out GpuBuffer<u32> outputBuffer){
         Array<u32, s_CsgRayProbeCaseCount> results;
         const VectorSingle origin = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);

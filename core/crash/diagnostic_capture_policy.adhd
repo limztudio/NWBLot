@@ -2,17 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/crash/diagnostic_capture_policy.h>"), cpp_name("::NWB::Core::Crash::DiagnosticCapturePolicy")]
+[cpp_name("::NWB::Core::Crash::DiagnosticCapturePolicy")]
 extern class DiagnosticCapturePolicy;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/crash/diagnostic_capture_policy.h>"), cpp_name("::NWB::Core::Crash::DiagnosticCapturePolicy::CanSuppressDuplicate")]
+[cpp_name("::NWB::Core::Crash::DiagnosticCapturePolicy::CanSuppressDuplicate")]
 extern b8 DiagnosticCapturePolicyCanSuppressDuplicate(in auto a0);
 
-[cpp_header("<core/crash/diagnostic_capture_policy.h>"), cpp_name("::NWB::Core::Crash::DiagnosticCapturePolicy::Reserve")]
+[cpp_name("::NWB::Core::Crash::DiagnosticCapturePolicy::Reserve")]
 extern b8 DiagnosticCapturePolicyReserve(in auto a0, in StringView a1, in StringView a2);
 
 

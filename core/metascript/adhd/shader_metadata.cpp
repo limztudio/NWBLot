@@ -690,7 +690,8 @@ public:
         b8 mightContainShaderDecl =
             sourceText.find("shader") != MStringView::npos
             || sourceText.find("gpu_kernel") != MStringView::npos
-            || sourceText.find("gpu_pipeline") != MStringView::npos
+            // A pipeline can be identified by class, method or parameter attributes.
+            || (sourceText.find('[') != MStringView::npos && sourceText.find("class") != MStringView::npos)
             || sourceText.find("gpu_for") != MStringView::npos
             || sourceText.find("gpu_instantiate") != MStringView::npos;
         if(!mightContainShaderDecl && sourceText.find("Gpu") != MStringView::npos){
@@ -725,7 +726,7 @@ public:
     ParserCursor cursor(cleanView, arena, scratchArena, outErrors, &preprocessor);
     DeclParser parser(cursor, cleanView, &preprocessor);
     parser.setReservedShaderDefines(reservedDefines);
-    if(!parser.parseTranslationUnit(unit)){
+    if(!parser.parseTranslationUnit(unit, includeResolver)){
         if(!expandIncludes && includeResolver != nullptr){
             outEntries.clear();
             outOwners.clear();

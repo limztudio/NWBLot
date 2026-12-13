@@ -8,19 +8,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, no_param_spill]
+[no_param_spill]
 class RefractionClassifyTilesPipeline{
-    [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
+    [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId,
-        [semantic("SV_GroupID")] in u32x3u groupId,
-        [semantic("SV_GroupIndex")] in u32 groupIndex,
         in GpuTexture2D<f32x4> refractionDepth,
         mut GpuBuffer<u32> tileList,
         mut GpuBuffer<u32> tileArguments,
         in u32 width,
         in u32 height
     ){
+        const u32x3u dispatchThreadId = GpuIndex3();
+        const u32x3u groupId = GpuGroupId3();
+        const u32 groupIndex = GpuGroupIndex();
         [groupshared] u32 g_NwbRefractionTileActive;
 
         if(groupIndex == 0u)

@@ -8,25 +8,25 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/unit/alloc/allocation_access.h>"), cpp_name("::NWB::Tests::AllocCases::SortAllocationKeys")]
+[cpp_name("::NWB::Tests::AllocCases::SortAllocationKeys")]
 extern void SortAllocationKeys(mut Vector<u64> keys);
 
-[cpp_header("<tests/unit/alloc/allocation_access.h>"), cpp_name("::NWB::Tests::AllocCases::AllocateTypedBytes")]
+[cpp_name("::NWB::Tests::AllocCases::AllocateTypedBytes")]
 extern RawAllocation AllocateTypedBytes(mut auto storage, in usize count);
 
-[cpp_header("<tests/unit/alloc/allocation_access.h>"), cpp_name("::NWB::Tests::AllocCases::AllocateCBytes")]
+[cpp_name("::NWB::Tests::AllocCases::AllocateCBytes")]
 extern RawAllocation AllocateCBytes(mut auto storage, in usize count);
 
-[cpp_header("<tests/unit/alloc/allocation_access.h>"), cpp_name("::NWB::Tests::AllocCases::ResizeCBytes")]
+[cpp_name("::NWB::Tests::AllocCases::ResizeCBytes")]
 extern RawAllocation ResizeCBytes(mut auto storage, in RawAllocation block, in usize count);
 
-[cpp_header("<tests/unit/alloc/allocation_access.h>"), cpp_name("::NWB::Tests::AllocCases::FreeCBytes")]
+[cpp_name("::NWB::Tests::AllocCases::FreeCBytes")]
 extern void FreeCBytes(mut auto storage, in RawAllocation block);
 
-[cpp_header("<tests/unit/alloc/allocation_access.h>"), cpp_name("::NWB::Tests::AllocCases::s_DebugAllocator")]
+[cpp_name("::NWB::Tests::AllocCases::s_DebugAllocator")]
 extern const b8 s_DebugAllocator;
 
-[cpp_header("<tests/unit/alloc/allocation_access.h>"), cpp_name("::NWB::Tests::AllocCases::s_MaxAlignment")]
+[cpp_name("::NWB::Tests::AllocCases::s_MaxAlignment")]
 extern const usize s_MaxAlignment;
 
 

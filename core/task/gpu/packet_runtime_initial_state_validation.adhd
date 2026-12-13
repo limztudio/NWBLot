@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/packet_runtime_initial_state_validation.h>"), cpp_name("::NWB::Core::GpuInitialStateHandoffValidation")]
+[cpp_name("::NWB::Core::GpuInitialStateHandoffValidation")]
 extern class GpuInitialStateHandoffValidation{
     b8 validate(...);
 };
@@ -11,7 +11,7 @@ extern class GpuInitialStateHandoffValidation{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/packet_runtime_initial_state_validation.h>"), cpp_name("::NWB::Core::GpuInitialStateHandoffValidation::ValidBufferRange")]
+[cpp_name("::NWB::Core::GpuInitialStateHandoffValidation::ValidBufferRange")]
 extern b8 GpuInitialStateHandoffValidationValidBufferRange(in auto a0, in isize a1);
 
 

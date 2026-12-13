@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/range_partition.h>"), cpp_name("::BalancedPartitionRange")]
 extern class BalancedPartitionRange{
     usize first;
     usize last;
@@ -12,7 +11,6 @@ extern class BalancedPartitionRange{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/range_partition.h>"), cpp_name("::ComputeBalancedPartitionRange")]
 extern BalancedPartitionRange ComputeBalancedPartitionRange(in isize a0, in isize a1, in isize a2, in isize a3);
 
 

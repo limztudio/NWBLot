@@ -157,11 +157,9 @@ b8 NwbLightSpaceBuildView(
     return true;
 }
 
-[gpu_pipeline]
 class LightSpaceViewPipeline{
-    [numthreads(s_ShaderLightSpaceViewGroupSize, 1, 1)]
+    [numthreads(s_ShaderLightSpaceViewGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         mut GpuBuffer<LightSpaceViewGpu> views,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
@@ -169,6 +167,7 @@ class LightSpaceViewPipeline{
         in GpuBuffer<u32> csgContext,
         in NwbLightSpaceViewParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         if(dispatchThreadID.x >= params.viewCount)
             return;
         LightSpaceViewGpu view = views[dispatchThreadID.x];

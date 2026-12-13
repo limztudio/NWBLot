@@ -19,13 +19,12 @@ const f16x3 s_DeferredReflectionDebugFallbackColor = f16x3(1.0h, 0.25h, 0.1h);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class DeferredCompositeComputePipeline{
-    [numthreads(s_ShaderDeferredCompositeGroupSize, s_ShaderDeferredCompositeGroupSize, 1)]
+    [numthreads(s_ShaderDeferredCompositeGroupSize, s_ShaderDeferredCompositeGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in DeferredCompositePushConstants pushConstants
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(pushConstants.resourceSlots);
         const u32x2u dimensions = resources.compositeColorStorage.getDimensions();
 

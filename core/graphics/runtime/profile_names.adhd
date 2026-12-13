@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/runtime/profile_names.h>"), cpp_name("::NWB::Core::GraphicsProfileScope::s_GraphicsFrameTaskProfileName")]
+[cpp_name("::NWB::Core::GraphicsProfileScope::s_GraphicsFrameTaskProfileName")]
 extern const Name s_GraphicsFrameTaskProfileName;
 
 

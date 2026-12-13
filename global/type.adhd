@@ -2,12 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/type.h>"), cpp_name("::WStringView")]
+[cpp_name("::WStringView")]
 extern class WideStringView{
     WideStringView substr(in usize offset, in usize length)const;
 };
 
-[cpp_name("::ErrorCode")]
 extern class ErrorCode{
     i32 value(...)const;
 };
@@ -16,9 +15,7 @@ extern class ErrorCode{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::s_AlignRemainderZero")]
 extern const usize s_AlignRemainderZero;
-[cpp_name("::s_ByteTypeByteSize")]
 extern const usize s_ByteTypeByteSize;
 
 

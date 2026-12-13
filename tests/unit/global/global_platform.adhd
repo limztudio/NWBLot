@@ -2,16 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/unit/global/global_platform.h>"), cpp_name("NWB_GLOBAL_WINDOWS_CASE")]
+[cpp_name("NWB_GLOBAL_WINDOWS_CASE")]
 extern registration GlobalWindowsCase(suite, caseName, verifier);
 
-[cpp_header("<tests/unit/global/global_platform.h>"), cpp_name("NWB_GLOBAL_LINUX_CASE")]
+[cpp_name("NWB_GLOBAL_LINUX_CASE")]
 extern registration GlobalLinuxCase(suite, caseName, verifier);
 
-[cpp_header("<tests/unit/global/global_platform.h>"), cpp_name("NWB_GLOBAL_POSIX_CASE")]
+[cpp_name("NWB_GLOBAL_POSIX_CASE")]
 extern registration GlobalPosixCase(suite, caseName, verifier);
 
-[cpp_header("<tests/unit/global/global_platform.h>"), cpp_name("NWB_GLOBAL_NONWINDOWS_CASE")]
+[cpp_name("NWB_GLOBAL_NONWINDOWS_CASE")]
 extern registration GlobalNonWindowsCase(suite, caseName, verifier);
 
 

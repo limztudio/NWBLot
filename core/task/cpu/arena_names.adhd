@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/cpu/arena_names.h>"), cpp_name("::NWB::Core::TaskArenaScope::s_CpuTaskScheduler")]
+[cpp_name("::NWB::Core::TaskArenaScope::s_CpuTaskScheduler")]
 extern const Name s_CpuTaskScheduler;
 
 

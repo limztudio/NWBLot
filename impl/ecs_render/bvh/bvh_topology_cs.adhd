@@ -9,7 +9,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class BvhTopologyPipeline{
     private i32 delta(in i32 lhs, in i32 rhs, in u32 primitiveCount, in GpuBuffer<u32> keys)const{
         if(rhs < 0 || rhs >= cast<i32>(primitiveCount))
@@ -36,14 +35,14 @@ class BvhTopologyPipeline{
         return split;
     }
 
-    [numthreads(s_ShaderBvhBuildGroupSize, 1, 1)]
+    [numthreads(s_ShaderBvhBuildGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuBuffer<u32> keys,
         mut GpuBuffer<NwbBvhNode> nodes,
         out GpuBuffer<u32> parents,
         in u32 primitiveCount
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 internalIndex = dispatchThreadID.x;
         const u32 internalCount = primitiveCount - 1u;
         if(internalIndex >= internalCount)

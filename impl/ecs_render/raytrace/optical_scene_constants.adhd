@@ -26,7 +26,6 @@ class NwbOpticalSceneHeader{
     public u32 flags = s_ShaderRtOpticalSceneFlagBoundsValid;
 }
 
-[align(4)]
 class NwbOpticalInstance{
     public u32 entityId = 0u;
     public i32 priority = 0;

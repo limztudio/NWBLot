@@ -22,15 +22,82 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DeclParser::parseTranslationUnit(TranslationUnit& outUnit){
+b8 DeclParser::parseTranslationUnit(TranslationUnit& outUnit, const IIncludeResolver* includeResolver){
     ScopedAstNodePool astPoolScope(outUnit.astNodePool);
+    m_includeResolver = includeResolver;
 
     while(!m_cursor.check(TokenType::EndOfFile)){
         if(!parseTopLevelDeclaration(outUnit))
             return false;
     }
 
+    if(!m_cursor.failed() && includeResolver)
+        inferExternBindings(outUnit);
     return !m_cursor.failed();
+}
+
+b8 DeclParser::inferSiblingHeader(TranslationUnit& unit, const MStringView sourceFile, const SourceSpan span, MStringView& header){
+    if(!m_includeResolver)
+        return false;
+    MetaArena& arena = m_cursor.arena();
+    auto [it, inserted] = m_siblingHeaders.try_emplace(sourceFile, arena);
+    SiblingHeader& sibling = it.value();
+    if(inserted){
+        const MString path = m_includeResolver->resolveSiblingCppHeader(sourceFile, arena, sibling.diskPath);
+        if(!path.empty())
+            sibling.include = InternAngleBracketHeader(arena, MStringView(path.data(), path.size()));
+    }
+    if(sibling.include.empty())
+        return false;
+    if(!header.empty()){
+        if(header == sibling.include)
+            m_cursor.error(span.line, span.column, "redundant '[cpp_header(...)]' attribute; the sibling C++ header is inferred automatically");
+        return false;
+    }
+    header = sibling.include;
+    if(!sibling.diskPath.empty()){
+        unit.resolvedIncludedFiles.push_back(Move(sibling.diskPath));
+        sibling.diskPath.clear();
+    }
+    return true;
+}
+
+void DeclParser::inferExternBindings(TranslationUnit& unit){
+    MetaArena& arena = m_cursor.arena();
+    const auto infer = [&](auto& decl){
+        if(!decl.isExtern || decl.isSlangExtern || !inferSiblingHeader(unit, decl.importedSourceFile, decl.span, decl.requiredHeader))
+            return false;
+        if(IsDefaultSiblingCppName(decl.name, decl.cppExportName) && IsAsciiIdentifier(decl.name)){
+            m_cursor.error(decl.span.line, decl.span.column, "redundant '[cpp_name(...)]' attribute; the sibling C++ header already implies this global name");
+            return false;
+        }
+        if(decl.cppExportName.empty() && IsAsciiIdentifier(decl.name)){
+            MString qualified("::", arena);
+            qualified.append(decl.name.data(), decl.name.size());
+            decl.cppExportName = InternArenaString(arena, MStringView(qualified.data(), qualified.size()));
+        }
+        return true;
+    };
+    for(Stmt* decl : unit.globalConstants)
+        infer(*decl);
+    for(TypeAliasDecl* decl : unit.typeAliases)
+        infer(*decl);
+    for(EnumDecl* decl : unit.enums){
+        if(infer(*decl))
+            decl->isDirectCppEnum = !ContractSemantics::HasWrappedNwbEnumSuffix(decl->cppExportName);
+    }
+    for(InterfaceDecl* decl : unit.interfaces)
+        infer(*decl);
+    for(ClassDecl* decl : unit.classes){
+        if(infer(*decl)){
+            for(MethodDecl* method : decl->methods){
+                if(method->requiredHeader.empty())
+                    method->requiredHeader = decl->requiredHeader;
+            }
+        }
+    }
+    for(MethodDecl* decl : unit.freeFunctions)
+        infer(*decl);
 }
 
 b8 DeclParser::computeCurrentTokenOffset(usize& outOffset)const noexcept{
@@ -207,7 +274,7 @@ b8 DeclParser::parseShaderGlobalDecl(
     return true;
 }
 
-b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, const b8 isExtern, const b8 isImported){
+b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, const b8 isExtern, const ImportedTokenOrigin& origin){
     const SourceSpan span{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
     if(!m_cursor.check(TokenType::Identifier) || !IsAsciiIdentifier(m_cursor.current().text)){
         m_cursor.error("expected a registration name");
@@ -281,8 +348,9 @@ b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttr
         }
         binding.cppName = extAttrs.cppExportName;
         binding.header = extAttrs.cppRequiredHeader;
+        inferSiblingHeader(unit, origin.sourceFile, span, binding.header);
         if(binding.header.empty() || !IsAsciiIdentifier(binding.cppName)){
-            m_cursor.error(span.line, span.column, "extern registration requires cpp_header and an identifier in cpp_name");
+            m_cursor.error(span.line, span.column, "extern registration requires a sibling header or '[cpp_header(...)]' and a macro identifier in '[cpp_name(...)]'");
             return false;
         }
         if(existing){
@@ -300,7 +368,7 @@ b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttr
         m_cursor.error(span.line, span.column, "registration must match a declared registrar and its identifier count");
         return false;
     }
-    if(!isImported){
+    if(!origin.isImported){
         if(!FindIfPointer(unit.registrationHeaders, [existing](const MStringView header){ return header == existing->header; }))
             unit.registrationHeaders.push_back(existing->header);
         unit.registrationCalls.push_back(RegistrationCall{ existing->cppName, Move(arguments) });
@@ -323,7 +391,7 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
     const b8 isExtern = m_cursor.matchIdentifier(KeywordSemantics::s_Extern);
 
     if(m_cursor.matchIdentifier(KeywordSemantics::s_Registration))
-        return parseRegistration(outUnit, attributes, isExtern, isImported);
+        return parseRegistration(outUnit, attributes, isExtern, importOrigin);
 
     if(m_cursor.matchIdentifier(KeywordSemantics::s_RegisterAsset)){
         if(isExtern || !attributes.empty()){
@@ -478,6 +546,7 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
             }
             outUnit.namespaceWrapper = m_cursor.current().text;
         }
+        m_siblingHeaders.try_emplace(importedSourceFile, m_cursor.arena());
         m_cursor.advance();
         return m_cursor.expect(TokenType::Semicolon, "expected ';' after namespace_wrapper");
     }

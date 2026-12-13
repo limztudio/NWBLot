@@ -573,12 +573,12 @@ b8 TypeLayoutAnalyzer::isOrderIndependentInitExpr(const Expr* const expr, const 
     }
 }
 
-b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, const Span<const FieldDecl* const> fields)const noexcept{
+b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, const Span<const FieldDecl* const> fields, const b8 ignoreRecordAlignment)const noexcept{
     if(decl.isSerialize
         || decl.isGpuStageIo
         || decl.isMaterialStruct()
         || decl.isMaterialPatch()
-        || decl.recordAlignment != 0u
+        || (!ignoreRecordAlignment && decl.recordAlignment != 0u)
         || decl.isExtensible
         || decl.concreteBase != nullptr
         || !decl.assetTypeName.empty()

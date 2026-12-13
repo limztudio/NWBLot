@@ -8,14 +8,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<loader/project_entry.h>"), cpp_name("::NWB::ProjectStartupContext")]
+[cpp_name("::NWB::ProjectStartupContext")]
 extern class ProjectStartupContext{
     GraphicsRuntime graphics;
     GlobalAllocator objectArena;
     FilesystemFactory filesystemFactory;
 };
 
-[cpp_header("<loader/project_entry.h>"), cpp_name("::NWB::ProjectRuntimeContext")]
+[cpp_name("::NWB::ProjectRuntimeContext")]
 extern class ProjectRuntimeContext{
     GraphicsRuntime graphics;
     InputDispatcher input;
@@ -39,7 +39,7 @@ extern class ProjectRuntimeContext{
     TimingView gpuTimingView()const;
 };
 
-[cpp_header("<loader/project_entry.h>"), cpp_name("::NWB::IProjectEntryCallbacks")]
+[cpp_name("::NWB::IProjectEntryCallbacks")]
 extern class IProjectEntryCallbacks{
     b8 onStartup();
     void onShutdown();

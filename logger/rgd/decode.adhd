@@ -2,10 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<logger/rgd/decode.h>"), cpp_name("::AInteropString")]
+[cpp_name("::AInteropString")]
 extern class RgdDecodedText;
 
-[cpp_header("<logger/rgd/decode.h>"), cpp_name("::NWB::Log::Rgd::DecodeCrashDumpToText")]
+[cpp_name("::NWB::Log::Rgd::DecodeCrashDumpToText")]
 extern Expected<RgdDecodedText, StringView> DecodeRgdCrashDump(in StringView filePath);
 
 

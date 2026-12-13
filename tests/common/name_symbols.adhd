@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/common/name_symbols.h>"), cpp_name("::NWB::Tests::SymbolBuffer")]
+[cpp_name("::NWB::Tests::SymbolBuffer")]
 extern class SymbolBuffer<const usize Capacity>{
     void format(in NameHash hash);
     b8 resolve(in NameHash hash);
@@ -10,7 +10,7 @@ extern class SymbolBuffer<const usize Capacity>{
     void setByte(in usize index, in u8 value);
 };
 
-[cpp_header("<tests/common/name_symbols.h>"), cpp_name("::NWB::Tests::s_SymbolsEnabled")]
+[cpp_name("::NWB::Tests::s_SymbolsEnabled")]
 extern const b8 s_SymbolsEnabled;
 
 

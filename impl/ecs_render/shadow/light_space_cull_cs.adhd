@@ -13,11 +13,9 @@
 const u32 s_ShaderLightSpaceDrawArgumentWords = 5u;
 const u32 s_ShaderLightSpaceDrawFirstInstanceWordOffset = 4u;
 
-[gpu_pipeline]
 class LightSpaceCullPipeline{
-    [numthreads(s_ShaderLightSpaceCullGroupSize, 1, 1)]
+    [numthreads(s_ShaderLightSpaceCullGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuBuffer<LightSpaceViewGpu> views,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuBuffer<u32> csgContext,
@@ -26,6 +24,7 @@ class LightSpaceCullPipeline{
         mut GpuBuffer<u32> outputDrawArgs,
         in NwbLightSpaceCullParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 commandIndex = dispatchThreadID.x + dispatchThreadID.z * s_ShaderLightSpaceCullMaxGroupsX * s_ShaderLightSpaceCullGroupSize;
         u32 commandCount = params.meshletCount / s_ShaderLightSpaceMeshletsPerDraw;
         if((params.meshletCount % s_ShaderLightSpaceMeshletsPerDraw) != 0u)

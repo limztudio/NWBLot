@@ -2,10 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/json_text.h>"), cpp_name("::AppendJsonEscapedText")]
 extern void AppendJsonEscapedText(mut String a0, in StringView a1);
 
-[cpp_header("<global/json_text.h>"), cpp_name("::AppendJsonQuotedText")]
 extern void AppendJsonQuotedText(mut String a0, in StringView a1);
 
 

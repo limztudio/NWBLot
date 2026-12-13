@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/cpu/profiling.h>"), cpp_name("::NWB::Core::CpuTaskProfileKind::Enum")]
+[cpp_name("::NWB::Core::CpuTaskProfileKind::Enum")]
 extern enum CpuTaskProfileKind : u8{
     QueueDelay,
     Execution,
@@ -16,7 +16,7 @@ extern enum CpuTaskProfileKind : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/cpu/profiling.h>"), cpp_name("::NWB::Core::CpuTaskProfileEvent")]
+[cpp_name("::NWB::Core::CpuTaskProfileEvent")]
 extern class CpuTaskProfileEvent{
     CpuTaskHandle task;
     Name label;

@@ -2,13 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/type_properties.h>"), cpp_name("::ObjectAddressKey")]
 extern usize ObjectAddressKey(in auto value);
 
-[cpp_name("::AddressOf")]
 extern usize AddressOf(in auto a0);
 
-[cpp_name("::SameAddress")]
 extern b8 SameAddress(in auto a0, in auto a1);
 
 

@@ -2,14 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::MatrixDecomposition")]
 extern class MatrixDecomposition{
     VectorSingle rotation;
     VectorSingle scale;
     VectorSingle translation;
 };
 
-[cpp_name("::MatrixDoubleDecomposition")]
 extern class MatrixDoubleDecomposition{
     VectorDouble rotation;
     VectorDouble scale;
@@ -20,46 +18,32 @@ extern class MatrixDoubleDecomposition{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::MatrixDecompose")]
 extern b8 MatrixDecompose(in MatrixSingle a0, mut MatrixSingle outDecomposition);
 
-[cpp_name("::MatrixDoubleDecompose")]
 extern b8 MatrixDoubleDecompose(in MatrixDouble a0, mut MatrixDouble outDecomposition);
 
-[cpp_name("::MatrixDoubleIsAffine")]
 extern b8 MatrixDoubleIsAffine(in MatrixDouble a0, in auto a1);
 
-[cpp_name("::MatrixDoubleIsInvertibleAffine")]
 extern b8 MatrixDoubleIsInvertibleAffine(in MatrixDouble a0, in auto a1, in auto a2);
 
-[cpp_name("::MatrixDoubleIsRigidAffine")]
 extern b8 MatrixDoubleIsRigidAffine(in MatrixDouble a0, in auto a1, in auto a2);
 
-[cpp_name("::MatrixDoubleLinearDeterminantV")]
 extern VectorDouble MatrixDoubleLinearDeterminantV(in MatrixDouble a0);
 
-[cpp_name("::MatrixDoubleTryBuildRigidDualQuaternion")]
 extern b8 MatrixDoubleTryBuildRigidDualQuaternion(in MatrixDouble a0, in auto a1, in auto a2, mut VectorDouble outReal, mut VectorDouble outDual);
 
-[cpp_name("::MatrixDoubleTryBuildRigidRotationQuaternion")]
 extern b8 MatrixDoubleTryBuildRigidRotationQuaternion(in MatrixDouble a0, in auto a1, in auto a2, mut VectorDouble outQuaternion);
 
-[cpp_name("::MatrixIsAffine")]
 extern b8 MatrixIsAffine(in MatrixSingle a0, in auto a1);
 
-[cpp_name("::MatrixIsInvertibleAffine")]
 extern b8 MatrixIsInvertibleAffine(in MatrixSingle a0, in f32 a1, in f32 a2);
 
-[cpp_name("::MatrixIsRigidAffine")]
 extern b8 MatrixIsRigidAffine(in MatrixSingle a0, in auto a1, in auto a2);
 
-[cpp_name("::MatrixLinearDeterminantV")]
 extern VectorSingle MatrixLinearDeterminantV(in MatrixSingle a0);
 
-[cpp_name("::MatrixTryBuildRigidDualQuaternion")]
 extern b8 MatrixTryBuildRigidDualQuaternion(in MatrixSingle a0, in auto a1, in auto a2, mut VectorSingle outReal, mut VectorSingle outDual);
 
-[cpp_name("::MatrixTryBuildRigidRotationQuaternion")]
 extern b8 MatrixTryBuildRigidRotationQuaternion(in MatrixSingle a0, in auto a1, in auto a2, mut VectorSingle outQuaternion);
 
 

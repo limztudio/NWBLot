@@ -23,7 +23,6 @@ class NwbSmokeRuntimeMaterial{
     public f16 perceptual_roughness = 1.0h;
 }
 
-[material_interface]
 class NwbSmokeSurfaceInterface{
     public NwbSmokeSurfaceMaterial surface;
     public NwbSmokeRuntimeMaterial runtime;

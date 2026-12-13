@@ -27,7 +27,6 @@ class UiAnalyticClipRecord{
 }
 static_assert(size_of<UiAnalyticClipRecord>() == 48u, "UiAnalyticClipRecord byte size mismatch");
 
-[align(16)]
 class UiDropShadowRecord{
     public f32x4 box = f32x4(0.0f);
     public f32 cornerRadius = 0.0f;

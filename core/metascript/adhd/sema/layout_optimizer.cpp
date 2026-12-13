@@ -27,6 +27,14 @@ namespace __hidden_adhd_layout_optimizer{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 FieldPrecedes(const FieldDecl& lhs, const FieldDecl& rhs)noexcept{
+    if(lhs.resolvedAlign != rhs.resolvedAlign)
+        return lhs.resolvedAlign > rhs.resolvedAlign;
+    if(lhs.resolvedSize != rhs.resolvedSize)
+        return lhs.resolvedSize > rhs.resolvedSize;
+    return lhs.originalIndex < rhs.originalIndex;
+}
+
 [[nodiscard]] b8 IsInlineValueGenericType(const MStringView name)noexcept{
     if(const BuiltinGenericTypeInfo* info = FindBuiltinGenericType(name))
         return info->byteSize == 0u;
@@ -134,10 +142,7 @@ void LayoutOptimizer::SortAndPackFields(const b8 keepFieldOrder, const b8 packSe
             usize j = i;
             while(j > 0u){
                 const FieldDecl* prev = orderedFields[j - 1u];
-                const b8 keyBeforePrev = (key->resolvedAlign > prev->resolvedAlign)
-                    || (key->resolvedAlign == prev->resolvedAlign && key->resolvedSize > prev->resolvedSize)
-                    || (key->resolvedAlign == prev->resolvedAlign && key->resolvedSize == prev->resolvedSize && key->originalIndex < prev->originalIndex);
-                if(!keyBeforePrev)
+                if(!__hidden_adhd_layout_optimizer::FieldPrecedes(*key, *prev))
                     break;
                 orderedFields[j] = orderedFields[j - 1u];
                 --j;
@@ -271,6 +276,30 @@ b8 LayoutOptimizer::optimizeTranslationUnit(TranslationUnit& unit, MVector<Parse
             changed = true;
         if(!changed)
             break;
+    }
+
+    // An explicit alignment can also pin declaration order or disable packing.
+    // Compare the natural layout only after all nested record sizes have settled.
+    for(const ClassDecl* decl : unit.classes){
+        if(!decl->recordAlignment || decl->isImported || decl->isExtern || decl->isSerialize
+            || !decl->templateParams.empty() || decl->needsClassArena)
+            continue;
+        usize naturalAlign = 1u;
+        b8 wouldReorder = false;
+        const FieldDecl* prev = nullptr;
+        for(const FieldDecl* field : decl->orderedFields){
+            naturalAlign = Max(naturalAlign, field->resolvedAlign);
+            if(prev && __hidden_adhd_layout_optimizer::FieldPrecedes(*field, *prev))
+                wouldReorder = true;
+            prev = field;
+        }
+        if(decl->recordAlignment != naturalAlign)
+            continue;
+        const Span<const FieldDecl* const> fields(decl->fields.data(), decl->fields.size());
+        if(wouldReorder && !decl->isGpuReachableInDefiningFile && !analyzer.requiresDeclarationFieldOrder(*decl, fields, true))
+            continue;
+        ReportAdhdDiagnostic(m_arena, errors, decl->span, "'[align(...)]' is redundant when natural alignment and field order already match");
+        ok = false;
     }
     return ok;
 }

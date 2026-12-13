@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/sha256.h>"), cpp_name("::Sha256Digest")]
 extern class Sha256Digest{
     Array<u8, 32u> bytes;
 };
@@ -11,19 +10,17 @@ extern class Sha256Digest{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/sha256.h>"), cpp_name("::ComputeSha256")]
 extern Sha256Digest ComputeSha256(in auto a0);
 
-[cpp_header("<global/sha256.h>"), cpp_name("::ParseSha256")]
 extern Expected<Sha256Digest> ParseSha256(in StringView a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/sha256.h>"), cpp_name("::Sha256Digest::s_ByteCount")]
+[cpp_name("::Sha256Digest::s_ByteCount")]
 extern const u32 s_Sha256DigestByteCount;
-[cpp_header("<global/sha256.h>"), cpp_name("::Sha256Digest::s_HexTextLength")]
+[cpp_name("::Sha256Digest::s_HexTextLength")]
 extern const u32 s_Sha256DigestHexTextLength;
 
 

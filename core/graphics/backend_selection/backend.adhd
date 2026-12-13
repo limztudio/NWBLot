@@ -2,12 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::BindingLayout")]
+[cpp_name("::NWB::Core::BindingLayout")]
 extern class BindingLayout{
     u32 getDescriptorBufferSetSizeBytes(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::Buffer")]
+[cpp_name("::NWB::Core::Buffer")]
 extern class Buffer{
     mut BufferDesc getDescription(...)const;
     mut BufferDesc getCreationDescription(...)const;
@@ -19,7 +19,7 @@ extern class Buffer{
     ResourceStates resolveTaskGraphImportInitialState(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::CommandList")]
+[cpp_name("::NWB::Core::CommandList")]
 extern class CommandList{
     void open(...);
     void close(...);
@@ -108,13 +108,13 @@ extern class CommandList{
     CommandListParameters getResolvedDescription(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::ComputePipeline")]
+[cpp_name("::NWB::Core::ComputePipeline")]
 extern class ComputePipeline{
     mut ComputePipelineDesc getDescription(...)const;
     u16 getDeviceGeneration(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::Device")]
+[cpp_name("::NWB::Core::Device")]
 extern class Device{
     Expected<HeapHandle> createHeap(...);
     Expected<TextureHandle> createTexture(...);
@@ -200,13 +200,13 @@ extern class Device{
     mut GpuDescriptorHeap getDescriptorHeap(...);
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::Framebuffer")]
+[cpp_name("::NWB::Core::Framebuffer")]
 extern class Framebuffer{
     mut FramebufferDesc getDescription(...)const;
     mut FramebufferInfoEx getFramebufferInfo(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::GpuDescriptorHeap")]
+[cpp_name("::NWB::Core::GpuDescriptorHeap")]
 extern class GpuDescriptorHeap{
     PendingRecordingLease acquirePendingRecordingLease(...);
     b8 initialize(...);
@@ -228,42 +228,42 @@ extern class GpuDescriptorHeap{
     b8 resolveBufferSlot(in u32 slot, out BufferHandle outBuffer, out BufferRange outRange)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::GpuDescriptorHeap::PendingRecordingLease")]
+[cpp_name("::NWB::Core::GpuDescriptorHeap::PendingRecordingLease")]
 extern class PendingRecordingLease{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::GpuDescriptorRetirementGuard<::NWB::Core::GpuDescriptorHeap>")]
+[cpp_name("::NWB::Core::GpuDescriptorRetirementGuard<::NWB::Core::GpuDescriptorHeap>")]
 extern class GpuDescriptorRetirementGuard{
     void release(...);
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::GraphicsPipeline")]
+[cpp_name("::NWB::Core::GraphicsPipeline")]
 extern class GraphicsPipeline{
     mut GraphicsPipelineDesc getDescription(...)const;
     u16 getDeviceGeneration(...)const;
     mut FramebufferInfo getFramebufferInfo(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::Heap")]
+[cpp_name("::NWB::Core::Heap")]
 extern class Heap{
     mut HeapDesc getDescription(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::InputLayout")]
+[cpp_name("::NWB::Core::InputLayout")]
 extern class InputLayout{
     u32 getNumAttributes(...)const;
     u32 getNumBindings(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::MeshletPipeline")]
+[cpp_name("::NWB::Core::MeshletPipeline")]
 extern class MeshletPipeline{
     mut MeshletPipelineDesc getDescription(...)const;
     u16 getDeviceGeneration(...)const;
     mut FramebufferInfo getFramebufferInfo(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::RayTracingAccelStruct")]
+[cpp_name("::NWB::Core::RayTracingAccelStruct")]
 extern class RayTracingAccelStruct{
     mut RayTracingAccelStructDesc getDescription(...)const;
     ResourceQueueSharing getCreationQueueSharing(...)const;
@@ -273,7 +273,7 @@ extern class RayTracingAccelStruct{
     mut BufferHandle getBackingBufferHandle(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::RayTracingOpacityMicromap")]
+[cpp_name("::NWB::Core::RayTracingOpacityMicromap")]
 extern class RayTracingOpacityMicromap{
     mut RayTracingOpacityMicromapDesc getDescription(...)const;
     u64 getDeviceAddress(...)const;
@@ -281,7 +281,7 @@ extern class RayTracingOpacityMicromap{
     u32 getMaxOpacity4StateSubdivisionLevel(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::RayTracingPipeline")]
+[cpp_name("::NWB::Core::RayTracingPipeline")]
 extern class RayTracingPipeline{
     mut RayTracingPipelineDesc getDescription(...)const;
     u16 getDeviceGeneration(...)const;
@@ -289,7 +289,7 @@ extern class RayTracingPipeline{
     Expected<RayTracingShaderTableHandle> createShaderTable(...);
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::RayTracingShaderTable")]
+[cpp_name("::NWB::Core::RayTracingShaderTable")]
 extern class RayTracingShaderTable{
     b8 setRayGenerationShader(...);
     Expected<u32> addMissShader(...);
@@ -301,22 +301,22 @@ extern class RayTracingShaderTable{
     mut RayTracingPipeline getPipeline(...);
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::Sampler")]
+[cpp_name("::NWB::Core::Sampler")]
 extern class RhiSampler{
     mut SamplerDesc getDescription(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::Shader")]
+[cpp_name("::NWB::Core::Shader")]
 extern class Shader{
     mut ShaderDesc getDescription(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::StagingTexture")]
+[cpp_name("::NWB::Core::StagingTexture")]
 extern class StagingTexture{
     mut TextureDesc getDescription(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::Texture")]
+[cpp_name("::NWB::Core::Texture")]
 extern class RhiTexture{
     mut TextureDesc getDescription(...)const;
     mut TextureDesc getCreationDescription(...)const;
@@ -327,7 +327,7 @@ extern class RhiTexture{
     ResourceStates resolveTaskGraphImportInitialState(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::TimerQuery")]
+[cpp_name("::NWB::Core::TimerQuery")]
 extern class TimerQuery{
     b8 discardUnacceptedRecording(...);
     b8 releaseUnacceptedEndForRecovery(...);

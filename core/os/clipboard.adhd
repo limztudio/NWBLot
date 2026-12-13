@@ -2,25 +2,25 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::ClipboardAdmission::Enum")]
+[cpp_name("::NWB::Core::ClipboardAdmission::Enum")]
 extern enum ClipboardAdmission : u8{
     WrongThread,
     QueueFull
 };
 
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::ClipboardChannel::Enum")]
+[cpp_name("::NWB::Core::ClipboardChannel::Enum")]
 extern enum ClipboardChannel : u8{
     Clipboard,
     PrimarySelection
 };
 
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::ClipboardOperation::Enum")]
+[cpp_name("::NWB::Core::ClipboardOperation::Enum")]
 extern enum ClipboardOperation : u8{
     ReadText,
     WriteText
 };
 
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::ClipboardPollResult::Enum")]
+[cpp_name("::NWB::Core::ClipboardPollResult::Enum")]
 extern enum ClipboardPollResult : u8{
     InvalidRequest,
     Pending,
@@ -28,7 +28,7 @@ extern enum ClipboardPollResult : u8{
     WrongThread
 };
 
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::ClipboardStatus::Enum")]
+[cpp_name("::NWB::Core::ClipboardStatus::Enum")]
 extern enum ClipboardStatus : u8{
     Success,
     Unsupported,
@@ -42,13 +42,13 @@ extern enum ClipboardStatus : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::ClipboardCapabilities")]
+[cpp_name("::NWB::Core::ClipboardCapabilities")]
 extern class ClipboardCapabilities{
     b8 readText;
     b8 writeText;
 };
 
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::ClipboardCompletion")]
+[cpp_name("::NWB::Core::ClipboardCompletion")]
 extern class ClipboardCompletion{
     String text;
     ClipboardRequestToken token;
@@ -57,14 +57,14 @@ extern class ClipboardCompletion{
     ClipboardStatus status;
 };
 
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::ClipboardRequestToken")]
+[cpp_name("::NWB::Core::ClipboardRequestToken")]
 extern class ClipboardRequestToken{
     u64 service;
     u64 generation;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::IClipboardService")]
+[cpp_name("::NWB::Core::IClipboardService")]
 extern class IClipboardService{
     b8 cancel(...);
     ClipboardCapabilities capabilities(...)const;
@@ -79,11 +79,11 @@ extern class IClipboardService{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::s_ClipboardChannelCount")]
+[cpp_name("::NWB::Core::s_ClipboardChannelCount")]
 extern const usize s_ClipboardChannelCount;
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::s_ClipboardMaxOutstandingRequests")]
+[cpp_name("::NWB::Core::s_ClipboardMaxOutstandingRequests")]
 extern const usize s_ClipboardMaxOutstandingRequests;
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::s_ClipboardMaxTextBytes")]
+[cpp_name("::NWB::Core::s_ClipboardMaxTextBytes")]
 extern const usize s_ClipboardMaxTextBytes;
 
 

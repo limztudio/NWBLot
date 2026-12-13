@@ -32,7 +32,6 @@ class NwbCsgReceiverSurfacePixelOutput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class CsgReceiverSurfacePipeline{
     [earlydepthstencil]
     public NwbCsgReceiverSurfacePixelOutput fragment(in NwbCsgReceiverSurfacePixelInput input, in NwbMeshDrawPushConstants push){

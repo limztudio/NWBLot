@@ -8,12 +8,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1"), no_param_spill]
+[shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1"), no_param_spill]
 class RefractionResolveScreenPipeline{
-    [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
+    [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize)]
     public void compute(
-        [semantic("SV_GroupID")] in u32x3u groupId,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadId,
         in GpuTexture2D<f32x4> refractionDepth,
         in GpuTexture2D<f32x4> refractionNormalIor,
         in GpuTexture2D<f32x4> refractionTintCoverage,
@@ -32,6 +30,8 @@ class RefractionResolveScreenPipeline{
         in u32 height,
         in u32 flags
     ){
+        const u32x3u groupId = GpuGroupId3();
+        const u32x3u groupThreadId = GpuLocalIndex3();
         u32x2u pixel = u32x2u(0u, 0u);
         if(!NwbRefractionResolvePixel(tileList, tileArguments, width, height, groupId, groupThreadId, pixel))
             return;

@@ -9,11 +9,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class NarrowphaseBulletToiPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in u32 maxPairs,
         in f32 linearSlop,
         in GpuBuffer<GpuPhysicsToiBodySweep> bodySweeps,
@@ -25,6 +24,7 @@ class NarrowphaseBulletToiPipeline{
         mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds,
         in GpuBuffer<GpuPhysicsToiCounters> counters
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 idx = dispatchThreadID.x;
         u32 activePairs = maxPairs;
         if(counters.valid())

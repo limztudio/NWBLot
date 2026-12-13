@@ -9,40 +9,40 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::HDC")]
+[cpp_name("::HDC")]
 extern class WinDcHandle;
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::HWND")]
+[cpp_name("::HWND")]
 extern class WinWindowHandle;
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::HGLOBAL")]
+[cpp_name("::HGLOBAL")]
 extern class WinGlobalHandle;
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::NWB::Tests::WindowsDesktop::DeviceContext")]
+[cpp_name("::NWB::Tests::WindowsDesktop::DeviceContext")]
 extern class WinDeviceContext{
     b8 valid()const;
     WinDcHandle native()const;
 };
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::NWB::Tests::WindowsDesktop::DibSection")]
+[cpp_name("::NWB::Tests::WindowsDesktop::DibSection")]
 extern class WinDibSection{
     b8 valid()const;
     b8 hasPixels()const;
 };
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::NWB::Tests::WindowsDesktop::SelectedBitmap")]
+[cpp_name("::NWB::Tests::WindowsDesktop::SelectedBitmap")]
 extern class WinSelectedBitmap{
     b8 valid()const;
 };
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::NWB::Tests::WindowsDesktop::StaticWindow")]
+[cpp_name("::NWB::Tests::WindowsDesktop::StaticWindow")]
 extern class WinStaticWindow{
     b8 valid()const;
     WinWindowHandle native()const;
     void useDefaultGuiFont()const;
 };
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::NWB::Tests::WindowsDesktop::GlobalTextLock")]
+[cpp_name("::NWB::Tests::WindowsDesktop::GlobalTextLock")]
 extern class WinGlobalTextLock{
     b8 valid()const;
     PlatformStringView view(in usize count)const;
@@ -50,10 +50,10 @@ extern class WinGlobalTextLock{
     b8 unlock();
 };
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::NWB::Tests::WindowsDesktop::OwnedGlobalMemory")]
+[cpp_name("::NWB::Tests::WindowsDesktop::OwnedGlobalMemory")]
 extern class WinOwnedGlobalMemory;
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::BITMAPINFOHEADER")]
+[cpp_name("::BITMAPINFOHEADER")]
 extern class WinBitmapHeader{
     u32 biSize;
     i32 biWidth;
@@ -63,12 +63,12 @@ extern class WinBitmapHeader{
     u32 biCompression;
 };
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::BITMAPINFO")]
+[cpp_name("::BITMAPINFO")]
 extern class WinBitmapInfo{
     WinBitmapHeader bmiHeader;
 };
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::RECT")]
+[cpp_name("::RECT")]
 extern class WinRect{
     i32 left;
     i32 top;
@@ -76,53 +76,53 @@ extern class WinRect{
     i32 bottom;
 };
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::DRAWITEMSTRUCT")]
+[cpp_name("::DRAWITEMSTRUCT")]
 extern class WinDrawItem{
     WinDcHandle hDC;
     WinRect rcItem;
     u32 itemID;
 };
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::MEASUREITEMSTRUCT")]
+[cpp_name("::MEASUREITEMSTRUCT")]
 extern class WinMeasureItem{
     u32 itemHeight;
 };
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("BI_RGB")]
+[cpp_name("BI_RGB")]
 extern const u32 s_WinRgbBitmap;
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("CLR_INVALID")]
+[cpp_name("CLR_INVALID")]
 extern const u32 s_WinInvalidColor;
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("OPAQUE")]
+[cpp_name("OPAQUE")]
 extern const i32 s_WinOpaque;
 
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("GMEM_INVALID_HANDLE")]
+[cpp_name("GMEM_INVALID_HANDLE")]
 extern const u32 s_WinInvalidMemory;
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::SetTextColor")]
+[cpp_name("::SetTextColor")]
 extern u32 WinSetTextColor(in WinDcHandle dc, in u32 color);
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::GetTextColor")]
+[cpp_name("::GetTextColor")]
 extern u32 WinTextColor(in WinDcHandle dc);
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::GetBkMode")]
+[cpp_name("::GetBkMode")]
 extern i32 WinBackgroundMode(in WinDcHandle dc);
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::SetBkMode")]
+[cpp_name("::SetBkMode")]
 extern i32 WinSetBackgroundMode(in WinDcHandle dc, in i32 mode);
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::GetPixel")]
+[cpp_name("::GetPixel")]
 extern u32 WinPixel(in WinDcHandle dc, in i32 x, in i32 y);
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("RGB")]
+[cpp_name("RGB")]
 extern u32 WinRgb(in u8 red, in u8 green, in u8 blue);
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::GlobalSize")]
+[cpp_name("::GlobalSize")]
 extern usize WinGlobalSize(in WinGlobalHandle handle);
 
-[cpp_header("<tests/integration/logger_server/windows/desktop_sdk.h>"), cpp_name("::GlobalFlags")]
+[cpp_name("::GlobalFlags")]
 extern u32 WinGlobalFlags(in WinGlobalHandle handle);
 
 [cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::LogString")]

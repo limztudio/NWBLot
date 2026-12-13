@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/filesystem/filesystem.h>"), cpp_name("::NWB::Core::Filesystem::FileSeekOrigin::Enum")]
+[cpp_name("::NWB::Core::Filesystem::FileSeekOrigin::Enum")]
 extern enum FileSeekOrigin : u8{
     Begin,
     Current,
@@ -13,13 +13,13 @@ extern enum FileSeekOrigin : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/filesystem/filesystem.h>"), cpp_name("::NWB::Core::Filesystem::FileCursor")]
+[cpp_name("::NWB::Core::Filesystem::FileCursor")]
 extern class FileCursor{
     Name virtualPath;
     u64 offset;
 };
 
-[cpp_header("<core/filesystem/filesystem.h>"), cpp_name("::NWB::Core::Filesystem::IFilesystem")]
+[cpp_name("::NWB::Core::Filesystem::IFilesystem")]
 extern class IFilesystem{
     void closeFile(...)const;
     u64 fileCount(...)const;
@@ -48,9 +48,9 @@ extern Expected<UniquePtr<IFilesystem>> CreateVolumeFilesystem(mut auto storage,
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/filesystem/filesystem.h>"), cpp_name("::NWB::Core::Filesystem::s_ByteElementSize")]
+[cpp_name("::NWB::Core::Filesystem::s_ByteElementSize")]
 extern const usize s_ByteElementSize;
-[cpp_header("<core/filesystem/filesystem.h>"), cpp_name("::NWB::Core::Filesystem::FileSeekOrigin::s_FileSeekOriginBeginBase")]
+[cpp_name("::NWB::Core::Filesystem::FileSeekOrigin::s_FileSeekOriginBeginBase")]
 extern const u8 s_FileSeekOriginBeginBase;
 
 

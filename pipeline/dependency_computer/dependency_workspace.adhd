@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<pipeline/dependency_computer/dependency_workspace.h>"), cpp_name("::NWB::Pipeline::CookDependencyAccess")]
+[cpp_name("::NWB::Pipeline::CookDependencyAccess")]
 extern class CookDependencyAccess{
     CookDependencyRegistry registry;
     b8 registerTypes();
@@ -23,7 +23,7 @@ extern class CookDependencyAccess{
 extern Expected<b8, NameTextError> HasAssetBunchDeclaration(in MetascriptDocument document);
 [cpp_header("<core/assets/bunch/cook.h>"), cpp_name("::NWB::Core::Assets::AssetsBunchCook::HasCompositeAssetDeclarations")]
 extern Expected<b8, NameTextError> HasCompositeAssetDeclarations(in MetascriptDocument document);
-[cpp_header("<pipeline/dependency_computer/dependency_workspace.h>"), cpp_name("::NWB::Pipeline::EncodeCookInputPaths")]
+[cpp_name("::NWB::Pipeline::EncodeCookInputPaths")]
 extern Expected<String> EncodeCookInputPaths(in Vector<String> inputs);
 
 

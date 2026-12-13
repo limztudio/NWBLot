@@ -2,40 +2,40 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/module.h>"), cpp_name("::NWB::Core::Assets::AssetTypeDescriptor")]
+[cpp_name("::NWB::Core::Assets::AssetTypeDescriptor")]
 extern class AssetTypeDescriptor{
     StringView text;
     Name name;
 };
 
-[cpp_header("<core/assets/module.h>"), cpp_name("::NWB::Core::Assets::DescribeAssetType")]
+[cpp_name("::NWB::Core::Assets::DescribeAssetType")]
 extern AssetTypeDescriptor DescribeAssetType<T>();
 
-[cpp_header("<core/assets/module.h>"), cpp_name("::NWB::Core::Assets::RequireAssetTypeIndex")]
+[cpp_name("::NWB::Core::Assets::RequireAssetTypeIndex")]
 extern usize RequireAssetTypeIndex<T>(in auto descriptors);
 
 
-[cpp_header("<core/assets/module.h>"), cpp_name("::NWB::Core::Assets::IAsset")]
+[cpp_name("::NWB::Core::Assets::IAsset")]
 extern class IAsset{
     Name assetType(...)const;
     b8 checkVirtualPath(...)const;
     Name virtualPath(...)const;
 };
 
-[cpp_header("<core/assets/module.h>"), cpp_name("::NWB::Core::Assets::IAssetCodec")]
+[cpp_name("::NWB::Core::Assets::IAssetCodec")]
 extern class IAssetCodec{
     Name assetType()const;
     Expected<UniquePtr<IAsset>> deserialize(in Name path, in Span<u8> bytes, mut GlobalAllocator arena)const;
     b8 serialize(in IAsset asset, mut AssetByteBuffer bytes)const;
 };
 
-[cpp_header("<core/assets/module.h>"), cpp_name("::NWB::Core::Assets::DeclaredAssetCodec")]
+[cpp_name("::NWB::Core::Assets::DeclaredAssetCodec")]
 extern class DeclaredAssetCodec<T>{
     b8 serialize(in IAsset asset, mut AssetByteBuffer binary)const;
     Expected<UniquePtr<IAsset>> deserialize(in Name path, in Span<u8> bytes, mut auto storage)const;
 };
 
-[cpp_header("<core/assets/module.h>"), cpp_name("NWB_DEFINE_ASSET_CODEC_SERIALIZE")]
+[cpp_name("NWB_DEFINE_ASSET_CODEC_SERIALIZE")]
 extern registration AssetCodecSerialize(codecType, assetType, writerFn);
 
 

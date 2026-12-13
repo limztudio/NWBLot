@@ -12,7 +12,6 @@ const u32 s_CausticSceneBoundsApproximate = 2u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[align(4)]
 class NwbCausticPhotonParams{
     public u32 width = 0u;
     public u32 height = 0u;
@@ -32,13 +31,11 @@ class NwbCausticPhotonParams{
     public u32 deferredCapacity = 0u;
 }
 
-[align(16)]
 class CausticEmissionTarget{
     public f32x4 aabbMin = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 aabbMax = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-[align(4)]
 class NwbCausticResolveParams{
     public u32 width = 0u;
     public u32 height = 0u;

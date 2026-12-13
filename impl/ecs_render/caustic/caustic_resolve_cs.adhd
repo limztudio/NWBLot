@@ -10,13 +10,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_define("NWB_CAUSTIC_RESOLVE_COMPILED_STAGE", "3", "1", "2", "4", "5", "6")]
+[shader_define("NWB_CAUSTIC_RESOLVE_COMPILED_STAGE", "3", "1", "2", "4", "5", "6")]
 class CausticResolvePipeline{
-    [numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize, 1)]
+    [numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
         in GpuTexture2D<f32x4> worldPositionTex,
         in GpuTexture2D<f32x4> depthTex,
         in GpuTexture2D<f32x4> inputColorTex,
@@ -27,6 +24,9 @@ class CausticResolvePipeline{
         mut GpuBuffer<u32> activityOutput,
         in NwbCausticResolveParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
 #if NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 3
         const u32 stage = params.stage;
 #elif NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 4 \

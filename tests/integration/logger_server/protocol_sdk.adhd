@@ -35,10 +35,10 @@ extern class LoggerPublicationPath;
 extern const usize s_MaxClientMessageBytes;
 [cpp_header("<logger/common.h>"), cpp_name("::NWB::Log::s_MaxTelemetryUploadBytes")]
 extern const usize s_MaxClientTelemetryBytes;
-[cpp_header("<tests/integration/logger_server/protocol_sdk.h>"), cpp_name("::NWB::Tests::LoggerProtocolSdk::s_NativeCharacterBytes")]
+[cpp_name("::NWB::Tests::LoggerProtocolSdk::s_NativeCharacterBytes")]
 extern const usize s_NativeCharacterBytes;
 
-[cpp_header("<tests/integration/logger_server/protocol_sdk.h>"), cpp_name("::NWB::Tests::LoggerProtocolSdk::EnqueueTelemetry")]
+[cpp_name("::NWB::Tests::LoggerProtocolSdk::EnqueueTelemetry")]
 extern b8 EnqueueTestTelemetryView(mut ProtocolClient client, in BinaryByteView bytes);
 
 [cpp_header("<logger/message_payload_codec.h>"), cpp_name("::NWB::Log::MessagePayloadError::Enum")]
@@ -50,15 +50,15 @@ extern enum MessagePayloadError : u8{
 [cpp_header("<logger/common.h>"), cpp_name("::NWB::Log::MessageType")]
 extern class ProtocolMessage;
 
-[cpp_header("<tests/integration/logger_server/protocol_sdk.h>"), cpp_name("::NWB::Tests::LoggerProtocolSdk::Literal")]
+[cpp_name("::NWB::Tests::LoggerProtocolSdk::Literal")]
 extern PlatformStringView ProtocolText(in StringView text);
-[cpp_header("<tests/integration/logger_server/protocol_sdk.h>"), cpp_name("::NWB::Tests::LoggerProtocolSdk::Message")]
+[cpp_name("::NWB::Tests::LoggerProtocolSdk::Message")]
 extern ProtocolMessage MakeProtocolMessage(mut HeapStorage storage, in Timer time, in LogType logType, in PlatformStringView text);
 [cpp_header("<logger/message_payload_codec.h>"), cpp_name("::NWB::Log::MessagePayloadCodec::Build")]
 extern Expected<void, MessagePayloadError> BuildMessagePayload(in ProtocolMessage message, mut Vector<u8> bytes);
-[cpp_header("<tests/integration/logger_server/protocol_sdk.h>"), cpp_name("::NWB::Tests::LoggerProtocolSdk::Parse")]
+[cpp_name("::NWB::Tests::LoggerProtocolSdk::Parse")]
 extern Expected<ProtocolMessage, PlatformStringView> ParseMessagePayload(mut HeapStorage storage, in Span<u8> bytes);
-[cpp_header("<tests/integration/logger_server/protocol_sdk.h>"), cpp_name("::NWB::Tests::LoggerProtocolSdk::MessageText")]
+[cpp_name("::NWB::Tests::LoggerProtocolSdk::MessageText")]
 extern PlatformStringView ProtocolMessageText(in ProtocolMessage message);
 
 

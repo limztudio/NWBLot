@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/cook_paths.h>"), cpp_name("::NWB::Core::Assets::ResolvedCookPaths")]
+[cpp_name("::NWB::Core::Assets::ResolvedCookPaths")]
 extern class CookResolvedPaths{
     Path repoRoot;
     Vector<ResolvedAssetRoot> assetRoots;
@@ -11,7 +11,7 @@ extern class CookResolvedPaths{
     Path cacheDirectory;
 };
 
-[cpp_header("<core/assets/cook_paths.h>"), cpp_name("::NWB::Core::Assets::ResolveCookVirtualAssetPath")]
+[cpp_name("::NWB::Core::Assets::ResolveCookVirtualAssetPath")]
 extern Expected<Path> ResolveCookVirtualAssetPath(in CookResolvedPaths paths, in StringView name);
 
 

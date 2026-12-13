@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/recorder.h>"), cpp_name("::NWB::Core::Telemetry::TelemetryBytes")]
+[cpp_name("::NWB::Core::Telemetry::TelemetryBytes")]
 extern class TelemetryBytes{
     usize size()const;
     usize capacity()const;
@@ -19,20 +19,20 @@ extern class TelemetryBytes{
     in u8 operator[](in usize index)const;
 };
 
-[cpp_header("<core/telemetry/recorder.h>"), cpp_name("::NWB::Core::Telemetry::EventRecord")]
+[cpp_name("::NWB::Core::Telemetry::EventRecord")]
 extern class EventRecord{
     EventHeader header;
     Vector<u8> payload;
 };
 
-[cpp_header("<core/telemetry/recorder.h>"), cpp_name("::NWB::Core::Telemetry::EventView")]
+[cpp_name("::NWB::Core::Telemetry::EventView")]
 extern class EventView{
     Optional<in EventRecord> borrowEventAt(in usize index)const;
     usize eventCount(...)const;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/telemetry/recorder.h>"), cpp_name("::NWB::Core::Telemetry::Recorder")]
+[cpp_name("::NWB::Core::Telemetry::Recorder")]
 extern class Recorder{
     TelemetryBytes createByteBuffer();
     TelemetryCaptureOptions captureOptions()const;
@@ -51,9 +51,9 @@ extern class Recorder{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/recorder.h>"), cpp_name("::NWB::Core::Telemetry::s_DiagnosticCaptureEventCapacity")]
+[cpp_name("::NWB::Core::Telemetry::s_DiagnosticCaptureEventCapacity")]
 extern const usize s_DiagnosticCaptureEventCapacity;
-[cpp_header("<core/telemetry/recorder.h>"), cpp_name("::NWB::Core::Telemetry::s_DiagnosticCapturePayloadCapacity")]
+[cpp_name("::NWB::Core::Telemetry::s_DiagnosticCapturePayloadCapacity")]
 extern const usize s_DiagnosticCapturePayloadCapacity;
 
 

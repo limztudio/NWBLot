@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/linked_slot.h>"), cpp_name("::LinkedSlot")]
 extern class LinkedSlot<T>{
     void connect(mut LinkedSlot<T> other);
     void disconnect();
@@ -15,7 +14,6 @@ extern class LinkedSlot<T>{
 };
 
 
-[cpp_header("<global/linked_slot.h>"), cpp_name("::TakeLinkedSlotValue")]
 extern void TakeLinkedSlotValue<T>(mut LinkedSlot<T> slot, mut T value);
 
 

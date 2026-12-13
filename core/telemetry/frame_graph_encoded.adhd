@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphCompileRuntimeStatistics")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphCompileRuntimeStatistics")]
 extern class EncodedFrameGraphCompileRuntimeStatistics{
     u64 taskCount;
     u64 resourceCount;
@@ -50,7 +50,7 @@ extern class EncodedFrameGraphCompileRuntimeStatistics{
     u64 resourceVersionEdgeCount;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphCompiledTask")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphCompiledTask")]
 extern class EncodedFrameGraphCompiledTask{
     u32 nodeIndex;
     u32 packetIndex;
@@ -59,7 +59,7 @@ extern class EncodedFrameGraphCompiledTask{
     Array<u8, 3> reserved;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphEdge")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphEdge")]
 extern class EncodedFrameGraphEdge{
     u32 fromNodeIndex;
     u32 toNodeIndex;
@@ -68,7 +68,7 @@ extern class EncodedFrameGraphEdge{
     u16 reserved;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphNode")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphNode")]
 extern class EncodedFrameGraphNode{
     NameHash nameHash;
     u32 labelOffset;
@@ -77,7 +77,7 @@ extern class EncodedFrameGraphNode{
     u16 reserved;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPacketSubmissionStatistics")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPacketSubmissionStatistics")]
 extern class EncodedFrameGraphPacketSubmissionStatistics{
     u32 ownerNodeIndex;
     u32 packetIndex;
@@ -97,7 +97,7 @@ extern class EncodedFrameGraphPacketSubmissionStatistics{
     f64 submissionSeconds;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPayloadHeader")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPayloadHeader")]
 extern class EncodedFrameGraphPayloadHeader{
     u32 magic;
     u16 version;
@@ -115,7 +115,7 @@ extern class EncodedFrameGraphPayloadHeader{
     Array<u8, 3> reservedTail;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPhysicalQueueCompileRuntimeStatistics")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPhysicalQueueCompileRuntimeStatistics")]
 extern class EncodedFrameGraphPhysicalQueueCompileRuntimeStatistics{
     u64 taskCount;
     u64 packetCount;
@@ -133,13 +133,13 @@ extern class EncodedFrameGraphPhysicalQueueCompileRuntimeStatistics{
     u64 concurrentSharingAdviceResourceCount;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPhysicalQueueId")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPhysicalQueueId")]
 extern class EncodedFrameGraphPhysicalQueueId{
     u16 index;
     u16 deviceGeneration;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPhysicalQueueRecordingRuntimeStatistics")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPhysicalQueueRecordingRuntimeStatistics")]
 extern class EncodedFrameGraphPhysicalQueueRecordingRuntimeStatistics{
     u64 packetCount;
     u64 taskCount;
@@ -153,7 +153,7 @@ extern class EncodedFrameGraphPhysicalQueueRecordingRuntimeStatistics{
     f64 recordingSeconds;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPhysicalQueueRuntimeStatistics")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPhysicalQueueRuntimeStatistics")]
 extern class EncodedFrameGraphPhysicalQueueRuntimeStatistics{
     u32 ownerNodeIndex;
     EncodedFrameGraphPhysicalQueueId queue;
@@ -164,7 +164,7 @@ extern class EncodedFrameGraphPhysicalQueueRuntimeStatistics{
     EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatistics submission;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatistics")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatistics")]
 extern class EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatistics{
     u64 acceptedPacketCount;
     u64 acceptedTaskCount;
@@ -183,7 +183,7 @@ extern class EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatistics{
     u64 recoverySubmissionCount;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphQueueAssignment")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphQueueAssignment")]
 extern class EncodedFrameGraphQueueAssignment{
     u32 nodeIndex;
     EncodedFrameGraphPhysicalQueueId initialQueue;
@@ -204,7 +204,7 @@ extern class EncodedFrameGraphQueueAssignment{
     Array<u8, 3> reserved;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphRecordingRuntimeStatistics")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphRecordingRuntimeStatistics")]
 extern class EncodedFrameGraphRecordingRuntimeStatistics{
     u64 packetCount;
     u64 taskCount;
@@ -222,7 +222,7 @@ extern class EncodedFrameGraphRecordingRuntimeStatistics{
     f64 readyFrontierWorkerCapacitySeconds;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphRuntimeStatistics")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphRuntimeStatistics")]
 extern class EncodedFrameGraphRuntimeStatistics{
     u32 nodeIndex;
     u16 deviceGeneration;
@@ -235,7 +235,7 @@ extern class EncodedFrameGraphRuntimeStatistics{
     EncodedFrameGraphSubmissionRuntimeStatistics submission;
 };
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphSubmissionRuntimeStatistics")]
+[cpp_name("::NWB::Core::Telemetry::EncodedFrameGraphSubmissionRuntimeStatistics")]
 extern class EncodedFrameGraphSubmissionRuntimeStatistics{
     u64 acceptedPacketCount;
     u64 acceptedTaskCount;
@@ -258,361 +258,361 @@ extern class EncodedFrameGraphSubmissionRuntimeStatistics{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsAnalysisSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsAnalysisSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsAnalysisSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsByteSize")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsConcurrentSharingAdviceResourceCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsConcurrentSharingAdviceResourceCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsConcurrentSharingAdviceResourceCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsConcurrentSharingCouldAvoidTransferCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsConcurrentSharingCouldAvoidTransferCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsConcurrentSharingCouldAvoidTransferCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsDeclarationSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsDeclarationSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsDeclarationSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsDeclaredResourceSetUseCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsDeclaredResourceSetUseCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsDeclaredResourceSetUseCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsDependencyAnalysisSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsDependencyAnalysisSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsDependencyAnalysisSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsDirectResourceUseCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsDirectResourceUseCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsDirectResourceUseCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsExpandedResourceSetMemberUseCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsExpandedResourceSetMemberUseCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsExpandedResourceSetMemberUseCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsExplicitDependencyCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsExplicitDependencyCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsExplicitDependencyCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsHazardAnalysisSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsHazardAnalysisSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsHazardAnalysisSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsInferredDependencyCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsInferredDependencyCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsInferredDependencyCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferExternalExportCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferExternalExportCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferExternalExportCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferExternalImportCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferExternalImportCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferExternalImportCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferInternalCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferInternalCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferInternalCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferSignatureCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferSignatureCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsLogicalOwnershipTransferSignatureCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsMergedTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsMergedTaskCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsMergedTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsOwnershipAcquireBarrierCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsOwnershipAcquireBarrierCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsOwnershipAcquireBarrierCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsOwnershipReleaseBarrierCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsOwnershipReleaseBarrierCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsOwnershipReleaseBarrierCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPacketCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPacketDependencyCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPacketDependencyCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsPacketDependencyCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPacketDependencyPlanningSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPacketDependencyPlanningSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsPacketDependencyPlanningSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPacketizationSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPacketizationSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsPacketizationSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPayloadObjectBytesOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPayloadObjectBytesOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsPayloadObjectBytesOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPayloadObjectCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPayloadObjectCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsPayloadObjectCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPlanningSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsPlanningSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsPlanningSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsQueueAssignmentSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsQueueAssignmentSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsQueueAssignmentSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsRepeatedOwnershipTransferSignatureCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsRepeatedOwnershipTransferSignatureCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsRepeatedOwnershipTransferSignatureCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsResourceCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceSetCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceSetCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsResourceSetCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceSetMemberCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceSetMemberCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsResourceSetMemberCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceStatePlanningSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceStatePlanningSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsResourceStatePlanningSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceUseCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceUseCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsResourceUseCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceVersionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceVersionCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsResourceVersionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceVersionEdgeCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsResourceVersionEdgeCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsResourceVersionEdgeCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsStateExportBarrierCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsStateExportBarrierCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsStateExportBarrierCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsTaskCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsTopologicalOrderSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsTopologicalOrderSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsTopologicalOrderSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsTotalSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsTotalSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsTotalSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsTransitionBarrierCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsTransitionBarrierCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsTransitionBarrierCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsUavBarrierCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsUavBarrierCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsUavBarrierCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsUploadBlobBytesOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsUploadBlobBytesOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsUploadBlobBytesOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsUploadBlobCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsUploadBlobCountOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsUploadBlobCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsValidationSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompileRuntimeStatisticsValidationSecondsOffset")]
 extern const usize s_EncodedFrameGraphCompileRuntimeStatisticsValidationSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompiledTaskByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphCompiledTaskByteSize")]
 extern const usize s_EncodedFrameGraphCompiledTaskByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphEdgeByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphEdgeByteSize")]
 extern const usize s_EncodedFrameGraphEdgeByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphNodeByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphNodeByteSize")]
 extern const usize s_EncodedFrameGraphNodeByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsByteSize")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsCommandListCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsCommandListCountOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsCommandListCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsInheritedTimelineWaitElisionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsInheritedTimelineWaitElisionCountOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsInheritedTimelineWaitElisionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsJoinsAcceptedQueueFrontierOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsJoinsAcceptedQueueFrontierOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsJoinsAcceptedQueueFrontierOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsMergedTimelineWaitCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsMergedTimelineWaitCountOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsMergedTimelineWaitCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsOwnerNodeIndexOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsOwnerNodeIndexOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsOwnerNodeIndexOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsPacketGenerationOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsPacketGenerationOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsPacketGenerationOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsPacketIndexOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsPacketIndexOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsPacketIndexOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsPlannedWaitTokenCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsPlannedWaitTokenCountOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsPlannedWaitTokenCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsQueueClassOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsQueueClassOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsQueueClassOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsQueueOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsQueueOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsQueueOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsRecoverySubmissionOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsRecoverySubmissionOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsRecoverySubmissionOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsReservedOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsReservedOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsReservedOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsSameQueueWaitElisionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsSameQueueWaitElisionCountOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsSameQueueWaitElisionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsSubmissionSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsSubmissionSecondsOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsSubmissionSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsTaskCountOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsTimelineWaitCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPacketSubmissionStatisticsTimelineWaitCountOffset")]
 extern const usize s_EncodedFrameGraphPacketSubmissionStatisticsTimelineWaitCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderByteSize")]
 extern const usize s_EncodedFrameGraphPayloadHeaderByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderCompiledTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderCompiledTaskCountOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderCompiledTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderEdgeCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderEdgeCountOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderEdgeCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderFrameIndexOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderFrameIndexOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderFrameIndexOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderMagicOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderMagicOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderMagicOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderNodeCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderNodeCountOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderNodeCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderPacketSubmissionStatisticsCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderPacketSubmissionStatisticsCountOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderPacketSubmissionStatisticsCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderPacketSubmissionStatisticsPresentOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderPacketSubmissionStatisticsPresentOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderPacketSubmissionStatisticsPresentOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderPhysicalQueueRuntimeStatisticsCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderPhysicalQueueRuntimeStatisticsCountOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderPhysicalQueueRuntimeStatisticsCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderQueueAssignmentCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderQueueAssignmentCountOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderQueueAssignmentCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderReservedOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderReservedOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderReservedOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderReservedTailOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderReservedTailOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderReservedTailOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderRuntimeStatisticsCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderRuntimeStatisticsCountOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderRuntimeStatisticsCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderStringTableBytesOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderStringTableBytesOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderStringTableBytesOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderVersionOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPayloadHeaderVersionOffset")]
 extern const usize s_EncodedFrameGraphPayloadHeaderVersionOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsByteSize")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsConcurrentSharingAdviceResourceCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsConcurrentSharingAdviceResourceCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsConcurrentSharingAdviceResourceCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsEpilogueBarrierCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsEpilogueBarrierCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsEpilogueBarrierCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsIncomingLogicalOwnershipTransferCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsIncomingLogicalOwnershipTransferCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsIncomingLogicalOwnershipTransferCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsIncomingLogicalOwnershipTransferSignatureCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsIncomingLogicalOwnershipTransferSignatureCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsIncomingLogicalOwnershipTransferSignatureCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsIncomingRepeatedOwnershipTransferSignatureCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsIncomingRepeatedOwnershipTransferSignatureCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsIncomingRepeatedOwnershipTransferSignatureCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsMergedTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsMergedTaskCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsMergedTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOutgoingLogicalOwnershipTransferCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOutgoingLogicalOwnershipTransferCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOutgoingLogicalOwnershipTransferCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOutgoingLogicalOwnershipTransferSignatureCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOutgoingLogicalOwnershipTransferSignatureCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOutgoingLogicalOwnershipTransferSignatureCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOutgoingRepeatedOwnershipTransferSignatureCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOutgoingRepeatedOwnershipTransferSignatureCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOutgoingRepeatedOwnershipTransferSignatureCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOwnershipAcquireBarrierCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOwnershipAcquireBarrierCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOwnershipAcquireBarrierCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOwnershipReleaseBarrierCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOwnershipReleaseBarrierCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsOwnershipReleaseBarrierCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsPacketCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsPrologueBarrierCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsPrologueBarrierCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsPrologueBarrierCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsTaskCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueCompileRuntimeStatisticsTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueIdByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueIdByteSize")]
 extern const usize s_EncodedFrameGraphPhysicalQueueIdByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsBarrierCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsBarrierCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsBarrierCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsByteSize")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsCommandListAcquisitionSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsCommandListAcquisitionSecondsOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsCommandListAcquisitionSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsCommandListCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsCommandListCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsCommandListCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsGraphBarrierRecordingSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsGraphBarrierRecordingSecondsOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsGraphBarrierRecordingSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsPacketCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsParallelPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsParallelPacketCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsParallelPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsRecordingSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsRecordingSecondsOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsRecordingSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsTaskCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsTaskRecordSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsTaskRecordSecondsOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsTaskRecordSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsWorkerRoutedPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsWorkerRoutedPacketCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRecordingRuntimeStatisticsWorkerRoutedPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsByteSize")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsCompileOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsCompileOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsCompileOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsNestedRecoverySubmissionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsNestedRecoverySubmissionCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsNestedRecoverySubmissionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsNestedSubmissionSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsNestedSubmissionSecondsOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsNestedSubmissionSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsOwnerNodeIndexOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsOwnerNodeIndexOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsOwnerNodeIndexOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsQueueClassOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsQueueClassOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsQueueClassOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsQueueOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsQueueOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsQueueOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsRecordingOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsRecordingOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsRecordingOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsReservedOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsReservedOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsReservedOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsSubmissionOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsSubmissionOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsSubmissionOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsAcceptedFrontierSubmissionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsAcceptedFrontierSubmissionCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsAcceptedFrontierSubmissionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsAcceptedPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsAcceptedPacketCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsAcceptedPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsAcceptedTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsAcceptedTaskCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsAcceptedTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsByteSize")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsInheritedTimelineWaitElisionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsInheritedTimelineWaitElisionCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsInheritedTimelineWaitElisionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsMergedTimelineWaitCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsMergedTimelineWaitCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsMergedTimelineWaitCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsNativeCommandListCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsNativeCommandListCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsNativeCommandListCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsNativeSubmissionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsNativeSubmissionCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsNativeSubmissionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsPlannedWaitTokenCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsPlannedWaitTokenCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsPlannedWaitTokenCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRecoverySubmissionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRecoverySubmissionCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRecoverySubmissionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRejectedPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRejectedPacketCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRejectedPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRejectedSubmissionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRejectedSubmissionCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRejectedSubmissionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRejectedTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRejectedTaskCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsRejectedTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsSameQueueWaitElisionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsSameQueueWaitElisionCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsSameQueueWaitElisionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsSubmissionSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsSubmissionSecondsOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsSubmissionSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsTimelineWaitCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsTimelineWaitCountOffset")]
 extern const usize s_EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatisticsTimelineWaitCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphQueueAssignmentByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphQueueAssignmentByteSize")]
 extern const usize s_EncodedFrameGraphQueueAssignmentByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsBarrierCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsBarrierCountOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsBarrierCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsByteSize")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsCommandListAcquisitionSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsCommandListAcquisitionSecondsOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsCommandListAcquisitionSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsCommandListCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsCommandListCountOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsCommandListCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsGraphBarrierRecordingSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsGraphBarrierRecordingSecondsOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsGraphBarrierRecordingSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsPacketCountOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsParallelPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsParallelPacketCountOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsParallelPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsReadyFrontierElapsedSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsReadyFrontierElapsedSecondsOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsReadyFrontierElapsedSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsReadyFrontierWorkerBusySecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsReadyFrontierWorkerBusySecondsOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsReadyFrontierWorkerBusySecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsReadyFrontierWorkerCapacitySecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsReadyFrontierWorkerCapacitySecondsOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsReadyFrontierWorkerCapacitySecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsRecordingElapsedSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsRecordingElapsedSecondsOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsRecordingElapsedSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsRecordingSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsRecordingSecondsOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsRecordingSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsTaskCountOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsTaskRecordSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsTaskRecordSecondsOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsTaskRecordSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsWorkerRoutedPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRecordingRuntimeStatisticsWorkerRoutedPacketCountOffset")]
 extern const usize s_EncodedFrameGraphRecordingRuntimeStatisticsWorkerRoutedPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsByteSize")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsCompileOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsCompileOffset")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsCompileOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsDeviceGenerationOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsDeviceGenerationOffset")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsDeviceGenerationOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsGraphGenerationOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsGraphGenerationOffset")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsGraphGenerationOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsNestedRecoverySubmissionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsNestedRecoverySubmissionCountOffset")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsNestedRecoverySubmissionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsNestedSubmissionSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsNestedSubmissionSecondsOffset")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsNestedSubmissionSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsNodeIndexOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsNodeIndexOffset")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsNodeIndexOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsPlanGenerationOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsPlanGenerationOffset")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsPlanGenerationOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsRecordingAttemptGenerationOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsRecordingAttemptGenerationOffset")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsRecordingAttemptGenerationOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsRecordingOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsRecordingOffset")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsRecordingOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsReservedOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsReservedOffset")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsReservedOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsSubmissionOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphRuntimeStatisticsSubmissionOffset")]
 extern const usize s_EncodedFrameGraphRuntimeStatisticsSubmissionOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsAcceptedFrontierSubmissionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsAcceptedFrontierSubmissionCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsAcceptedFrontierSubmissionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsAcceptedPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsAcceptedPacketCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsAcceptedPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsAcceptedTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsAcceptedTaskCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsAcceptedTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsByteSize")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsByteSize;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsInheritedTimelineWaitElisionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsInheritedTimelineWaitElisionCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsInheritedTimelineWaitElisionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsMergedTimelineWaitCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsMergedTimelineWaitCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsMergedTimelineWaitCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsNativeCommandListCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsNativeCommandListCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsNativeCommandListCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsNativeSubmissionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsNativeSubmissionCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsNativeSubmissionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsPlannedWaitTokenCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsPlannedWaitTokenCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsPlannedWaitTokenCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsRecoverySubmissionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsRecoverySubmissionCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsRecoverySubmissionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsRejectedPacketCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsRejectedPacketCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsRejectedPacketCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsRejectedSubmissionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsRejectedSubmissionCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsRejectedSubmissionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsRejectedTaskCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsRejectedTaskCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsRejectedTaskCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsSameQueueWaitElisionCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsSameQueueWaitElisionCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsSameQueueWaitElisionCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsSubmissionSecondsOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsSubmissionSecondsOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsSubmissionSecondsOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsTimelineWaitCountOffset")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedFrameGraphSubmissionRuntimeStatisticsTimelineWaitCountOffset")]
 extern const usize s_EncodedFrameGraphSubmissionRuntimeStatisticsTimelineWaitCountOffset;
-[cpp_header("<core/telemetry/frame_graph_encoded.h>"), cpp_name("::NWB::Core::Telemetry::s_FrameGraphPackedAlignBytes")]
+[cpp_name("::NWB::Core::Telemetry::s_FrameGraphPackedAlignBytes")]
 extern const usize s_FrameGraphPackedAlignBytes;
 
 

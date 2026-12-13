@@ -8,31 +8,31 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/unit/math/power_environment.h>"), cpp_name("::NWB::Tests::MathCases::ConfigurePowerDenormalMode")]
+[cpp_name("::NWB::Tests::MathCases::ConfigurePowerDenormalMode")]
 extern b8 ConfigurePowerDenormalMode(in u32 denormalMode, in b8 unmaskInvalid);
 
-[cpp_header("<tests/unit/math/power_environment.h>"), cpp_name("::NWB::Tests::MathCases::ShouldSkipNeon32SqrtCase")]
+[cpp_name("::NWB::Tests::MathCases::ShouldSkipNeon32SqrtCase")]
 extern b8 ShouldSkipNeon32SqrtCase();
 
-[cpp_header("<tests/unit/math/power_environment.h>"), cpp_name("::NWB::Tests::MathCases::HasDoubleFmaResidual")]
+[cpp_name("::NWB::Tests::MathCases::HasDoubleFmaResidual")]
 extern b8 HasDoubleFmaResidual();
 
-[cpp_header("<tests/unit/math/power_environment.h>"), cpp_name("::NWB::Tests::MathCases::HasSingleFmaResidual")]
+[cpp_name("::NWB::Tests::MathCases::HasSingleFmaResidual")]
 extern b8 HasSingleFmaResidual();
 
-[cpp_header("<tests/unit/math/power_environment.h>"), cpp_name("::NWB::Tests::MathCases::ReferenceMultiplyAdd")]
+[cpp_name("::NWB::Tests::MathCases::ReferenceMultiplyAdd")]
 extern VectorDouble DoubleMultiplyAddExpression(in VectorDouble first, in VectorDouble second, in VectorDouble addend);
 
-[cpp_header("<tests/unit/math/power_environment.h>"), cpp_name("::NWB::Tests::MathCases::ReferenceSeparateProduct")]
+[cpp_name("::NWB::Tests::MathCases::ReferenceSeparateProduct")]
 extern VectorDouble DoubleMultiplyThenAdd(in VectorDouble first, in VectorDouble second, in VectorDouble addend);
 
-[cpp_header("<tests/unit/math/power_environment.h>"), cpp_name("::NWB::Tests::MathCases::ReferenceSeparateProduct")]
+[cpp_name("::NWB::Tests::MathCases::ReferenceSeparateProduct")]
 extern f64 LegacyDoubleMultiplyThenAdd(in f64 first, in f64 second, in f64 addend);
 
-[cpp_header("<tests/unit/math/power_environment.h>"), cpp_name("::NWB::Tests::MathCases::ReferenceNegativeProduct")]
+[cpp_name("::NWB::Tests::MathCases::ReferenceNegativeProduct")]
 extern f32 LegacyNegativeMultiplySubtractExpression(in f32 first, in f32 second, in f32 addend);
 
-[cpp_header("<tests/unit/math/power_environment.h>"), cpp_name("NWB_GTEST_POWER_STATUS_CASE")]
+[cpp_name("NWB_GTEST_POWER_STATUS_CASE")]
 extern registration GoogleTestPowerStatusCase(suite, caseName, verifier);
 
 

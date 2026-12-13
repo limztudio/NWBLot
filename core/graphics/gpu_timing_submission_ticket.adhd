@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/gpu_timing_submission_ticket.h>"), cpp_name("::NWB::Core::GpuTimingSubmissionTicket")]
+[cpp_name("::NWB::Core::GpuTimingSubmissionTicket")]
 extern class GpuTimingSubmissionTicket{
     void discard(...);
 };
 
 
-[cpp_header("<core/graphics/gpu_timing_submission_ticket.h>"), cpp_name("::NWB::Core::GpuTimingSubmissionTicket::RecordingScope")]
+[cpp_name("::NWB::Core::GpuTimingSubmissionTicket::RecordingScope")]
 extern class GpuTimingTicketRecordingScope{};
 
 

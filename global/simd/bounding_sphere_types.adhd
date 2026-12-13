@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::BoundingDoubleSphere")]
 extern class BoundingDoubleSphere{
     f64x4 centerRadius;
 
@@ -19,7 +18,6 @@ extern class BoundingDoubleSphere{
     void transform(...)const;
 };
 
-[cpp_name("::BoundingSphere")]
 extern class BoundingSphere{
     f32x4 centerRadius;
 

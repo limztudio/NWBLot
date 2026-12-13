@@ -44,11 +44,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_define("NWB_LIGHT_SPACE_CSG_ENABLED", "0", "1"), shader_define("NWB_LIGHT_SPACE_OCCLUDER", "0", "1")]
+[shader_define("NWB_LIGHT_SPACE_CSG_ENABLED", "0", "1"), shader_define("NWB_LIGHT_SPACE_OCCLUDER", "0", "1")]
 class LightSpaceFallbackPipeline{
-    [numthreads(s_ShaderLightSpaceFallbackGroupSize, 1, 1)]
+    [numthreads(s_ShaderLightSpaceFallbackGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuBuffer<u32> fallbackArgs,
         in GpuBuffer<u32> fallbackList,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
@@ -59,6 +58,7 @@ class LightSpaceFallbackPipeline{
         in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
         in NwbLightSpaceFallbackParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 itemIndex = dispatchThreadID.x;
         const u32 fallbackCount = fallbackArgs[s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes];
         if(itemIndex >= fallbackCount)

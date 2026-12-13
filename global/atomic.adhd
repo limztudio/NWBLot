@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::MemoryOrder")]
 extern enum MemoryOrder : u32{
     relaxed,
     consume,
@@ -16,23 +15,18 @@ extern enum MemoryOrder : u32{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::AtomicFlag")]
 extern class AtomicFlag;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::AtomicSignalFence")]
 extern void AtomicSignalFence(in auto a0);
 
-[cpp_name("::AtomicThreadFence")]
 extern void AtomicThreadFence(in auto a0);
 
-[cpp_name("::DecrementAtomicOrTerminate")]
 extern u64 DecrementAtomicOrTerminate(mut auto a0);
 
-[cpp_name("::UpdateAtomicMaxRelaxed")]
 extern void UpdateAtomicMaxRelaxed(mut auto a0, in auto a1);
 
 

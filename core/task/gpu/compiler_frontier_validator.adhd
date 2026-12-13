@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/compiler_frontier_validator.h>"), cpp_name("::NWB::Core::GpuTaskGraphFrontierValidator")]
+[cpp_name("::NWB::Core::GpuTaskGraphFrontierValidator")]
 extern class GpuTaskGraphFrontierValidator;
 
 

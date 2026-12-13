@@ -18,7 +18,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class OpticalBoundsFinalizePipeline{
     private void mantissaProduct(in u32 a, in u32 b, mut u32 low, mut u32 high)const{
         const u32 aLow = a & 0xfffu;
@@ -119,9 +118,8 @@ class OpticalBoundsFinalizePipeline{
         return true;
     }
 
-    [numthreads(s_ShaderOpticalBoundsFinalizeGroupSize, 1, 1)]
+    [numthreads(s_ShaderOpticalBoundsFinalizeGroupSize)]
     public void compute(
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadId,
         in GpuRawBuffer sourceScene,
         in GpuBuffer<NwbOpticalRuntimeInput> runtimeInputs,
         out GpuRWRawBuffer outputScene,
@@ -129,6 +127,7 @@ class OpticalBoundsFinalizePipeline{
         in u32 runtimeCount,
         in u32 staticBoundsComplete
     ){
+        const u32x3u groupThreadId = GpuLocalIndex3();
         [groupshared] Array<f32x3u, s_ShaderOpticalBoundsFinalizeGroupSize> s_OpticalMinimum;
         [groupshared] Array<f32x3u, s_ShaderOpticalBoundsFinalizeGroupSize> s_OpticalMaximum;
         [groupshared] Array<u32, s_ShaderOpticalBoundsFinalizeGroupSize> s_OpticalInvalid;

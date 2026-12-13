@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/gpu_timing_metrics.h>"), cpp_name("::NWB::Core::GpuComparableTimestampRange")]
+[cpp_name("::NWB::Core::GpuComparableTimestampRange")]
 extern class GpuComparableTimestampRange{
     u64 beginTicks;
     u64 endTicks;
@@ -11,13 +11,13 @@ extern class GpuComparableTimestampRange{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/gpu_timing_metrics.h>"), cpp_name("::NWB::Core::GpuPacketEnvelopeMetrics")]
+[cpp_name("::NWB::Core::GpuPacketEnvelopeMetrics")]
 extern class GpuPacketEnvelopeMetrics{
     f64 secondsPerTick;
     u64 queueOverlapTicks;
 };
 
-[cpp_header("<core/graphics/gpu_timing_metrics.h>"), cpp_name("::NWB::Core::GpuQueuePacketEnvelopeMetrics")]
+[cpp_name("::NWB::Core::GpuQueuePacketEnvelopeMetrics")]
 extern class GpuQueuePacketEnvelopeMetrics{
     GpuPhysicalQueueId physicalQueue;
     u64 internalIdleTicks;
@@ -27,7 +27,7 @@ extern class GpuQueuePacketEnvelopeMetrics{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/gpu_timing_metrics.h>"), cpp_name("::NWB::Core::TryComputeGpuTimestampOverlap")]
+[cpp_name("::NWB::Core::TryComputeGpuTimestampOverlap")]
 extern Expected<u64> TryComputeGpuTimestampOverlap(in auto a0, in auto a1);
 
 

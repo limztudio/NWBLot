@@ -18,20 +18,17 @@ extern enum ArenaMemorySource : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::ArenaMemoryOwnerIdentity")]
 extern class ArenaMemoryOwnerIdentity{
     Name ownerName;
     ArenaMemorySource source;
 };
 
-[cpp_name("::ArenaMemoryOwnerSnapshot")]
 extern class ArenaMemoryOwnerSnapshot{
     Name ownerName;
     ArenaMemorySource source;
     ArenaMemoryStats stats;
 };
 
-[cpp_name("::ArenaMemoryStats")]
 extern class ArenaMemoryStats{
     u64 allocationCount;
     u64 deallocationCount;
@@ -41,7 +38,6 @@ extern class ArenaMemoryStats{
     u64 usedBytes;
 };
 
-[cpp_name("::ArenaMemoryTracker")]
 extern class ArenaMemoryTracker{
     Name ownerName(...)const;
     void recordAllocation(...);
@@ -56,23 +52,18 @@ extern class ArenaMemoryTracker{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::HeapBackingMemoryStats")]
 extern ArenaMemoryStats HeapBackingMemoryStats();
 
-[cpp_name("::RecordHeapMemoryAllocation")]
 extern void RecordHeapMemoryAllocation(in isize a0);
 
-[cpp_name("::RecordHeapMemoryDeallocation")]
 extern void RecordHeapMemoryDeallocation(in isize a0);
 
-[cpp_name("::RecordHeapMemoryReallocation")]
 extern void RecordHeapMemoryReallocation(in isize a0, in isize a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/arena_memory.h>"), cpp_name("::ArenaMemoryOwnerCursor")]
 extern class ArenaMemoryOwnerCursor{
     b8 next(mut ArenaMemoryOwnerSnapshot snapshot);
 };

@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/common/cpu_task_test_sdk.h>"), cpp_name("::NWB::Tests::CpuTaskSdk::SubmitCpuTaskForTest")]
+[cpp_name("::NWB::Tests::CpuTaskSdk::SubmitCpuTaskForTest")]
 extern Expected<CpuTaskHandle, CpuTaskAdmissionError> SubmitCpuTaskForTest(mut auto target, ...);
-[cpp_header("<tests/common/cpu_task_test_sdk.h>"), cpp_name("::NWB::Tests::CpuTaskSdk::ParallelForCpuTaskForTest")]
+[cpp_name("::NWB::Tests::CpuTaskSdk::ParallelForCpuTaskForTest")]
 extern Expected<void, CpuTaskAdmissionError> ParallelForCpuTaskForTest(mut auto target, ...);
 
 

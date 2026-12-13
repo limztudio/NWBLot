@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/filesystem/path_identity.h>"), cpp_name("::PathIdentity")]
 extern class PathIdentity{
     Expected<b8, ErrorCode> sameExisting(...)const;
     Expected<b8, ErrorCode> sameOutput(...)const;
@@ -12,10 +11,8 @@ extern class PathIdentity{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/filesystem/path_identity.h>"), cpp_name("::ResolveComparisonPath")]
 extern Expected<Path, ErrorCode> ResolveComparisonPath(in Path a0);
 
-[cpp_header("<global/filesystem/path_identity.h>"), cpp_name("::SameGenericPrefixText")]
 extern b8 SameGenericPrefixText(in StringView a0, in StringView a1);
 
 

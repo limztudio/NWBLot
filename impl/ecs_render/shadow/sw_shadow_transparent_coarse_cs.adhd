@@ -10,16 +10,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class SwShadowTransparentCoarsePipeline{
-    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         mut GpuRWTexture2DArray<f32x4> coarseStorage,
         in NwbSwShadowTransparentCoarseParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         NwbSwShadowCoarseTrace<s_ShaderSwShadowOccluderTransparent>(
             u32x2u(dispatchThreadID.x, dispatchThreadID.y),
             params.coarseWidth,

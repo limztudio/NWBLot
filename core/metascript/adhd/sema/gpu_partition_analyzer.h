@@ -25,16 +25,6 @@ namespace GpuDataLayoutKind{
     };
 };
 
-namespace GpuComputeSemanticKind{
-    enum Enum : u8{
-        None,
-        DispatchThreadId,
-        GroupId,
-        GroupThreadId,
-        GroupIndex,
-    };
-};
-
 struct GpuPipelineMergedParam{
     ParamPassingMode::Enum mode = ParamPassingMode::None;
     const TypeRef* type = nullptr;
@@ -118,8 +108,6 @@ public:
         Span<const TypeArg> b,
         const SymbolTable& symbols
     )noexcept;
-
-    [[nodiscard]] static GpuComputeSemanticKind::Enum ClassifyGpuComputeSemantic(MStringView semantic)noexcept;
 
     [[nodiscard]] static b8 SupportsCpuKernelRun(
         const MethodDecl& kernel,

@@ -1058,7 +1058,7 @@ b8 TypeChecker::checkGpuLoadMaterialCall(
     }
 
     if(expr.callTemplateArgs.size() != 1u || !expr.callTemplateArgs[0].type){
-        reportError(errors, expr.span, "'GpuLoadMaterial<MaterialInterface>(...)' requires exactly 1 '[material_interface]' type argument");
+        reportError(errors, expr.span, "'GpuLoadMaterial<MaterialInterface>(...)' requires exactly 1 material interface type argument");
         return false;
     }
 
@@ -1066,7 +1066,7 @@ b8 TypeChecker::checkGpuLoadMaterialCall(
     const MStringView ifaceBase = m_symbols.resolveBaseTypeName(unwrappedIface ? unwrappedIface->name : expr.callTemplateArgs[0].type->name);
     ClassDecl* ifaceClass = m_symbols.findClass(ifaceBase);
     if(!ifaceClass || !ifaceClass->isMaterialInterface || (unwrappedIface && !unwrappedIface->templateArgs.empty())){
-        reportError(errors, expr.callTemplateArgs[0].type->span, "'GpuLoadMaterial<T>' type argument must name a non-generic '[material_interface]' class");
+        reportError(errors, expr.callTemplateArgs[0].type->span, "'GpuLoadMaterial<T>' type argument must name a material interface: a plain, non-generic class containing only public '[material_constant]' or '[material_mutable]' block fields without initializers");
         return false;
     }
 
@@ -1079,7 +1079,7 @@ b8 TypeChecker::checkGpuLoadMaterialCall(
         return false;
     }
     if(expr.arguments.size() == 2u && !extracted.hasMutableBlocks){
-        reportError(errors, expr.span, "'GpuLoadMaterial<...>(material, instance)' 2-argument form requires a '[material_interface]' with at least one '[material_mutable]' block");
+        reportError(errors, expr.span, "'GpuLoadMaterial<...>(material, instance)' 2-argument form requires a material interface with at least one '[material_mutable]' block");
         ok = false;
     }
 
@@ -1122,16 +1122,28 @@ b8 TypeChecker::checkGpuLoadMaterialCall(
 
     for(const ExtractedMaterialBlock& blk : extracted.blocks){
         for(const ExtractedMaterialField& field : blk.fields){
-            if(MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType) == nullptr){
-                reportError(errors, expr.span, "'GpuLoadMaterial' requires a matching '[material_loader]' free function for each material block field");
+            b8 ambiguous = false;
+            MethodDecl* loader = MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType, &ambiguous);
+            if(!loader){
+                MString msg(ambiguous ? "'GpuLoadMaterial' found ambiguous field loaders for '" : "'GpuLoadMaterial' requires a matching field loader for '", m_arena);
+                msg.append(blk.name.data(), blk.name.size()).push_back('.');
+                msg.append(field.name.data(), field.name.size()).push_back('\'');
+                reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
                 ok = false;
                 break;
             }
+            loader->isMaterialLoader = true;
         }
     }
-    if(extracted.hasMutableBlocks && expr.arguments.size() == 1u && !bindings.instanceLoader){
-        reportError(errors, expr.span, "'GpuLoadMaterial' 1-argument mutable load requires a '[material_loader]' free function returning '[material_instance]' from '[material_context]'");
-        ok = false;
+    if(extracted.hasMutableBlocks && expr.arguments.size() == 1u){
+        if(!bindings.instanceLoader){
+            reportError(errors, expr.span, bindings.ambiguousInstanceLoader
+                ? "'GpuLoadMaterial' found ambiguous instance loaders for '[material_context]' to '[material_instance]'"
+                : "'GpuLoadMaterial' 1-argument mutable load requires a function returning '[material_instance]' from '[material_context]'");
+            ok = false;
+        }
+        else
+            bindings.instanceLoader->isMaterialLoader = true;
     }
 
     expr.resolvedMaterialInterface = ifaceClass;
@@ -1702,8 +1714,8 @@ b8 TypeChecker::checkMaterialHostIntrinsicCall(
                 requirePatchOnly
                     ? "material intrinsic requires a non-generic generated '<MaterialInterface>Patch' type"
                     : (allowPatch
-                        ? "material intrinsic requires a non-generic '[material_interface]' or '<MaterialInterface>Patch' type"
-                        : "material intrinsic requires a non-generic '[material_interface]' type")
+                        ? "material intrinsic requires a material interface or '<MaterialInterface>Patch' type"
+                        : "material intrinsic requires a material interface type")
             );
             ok = false;
             return nullptr;

@@ -11,17 +11,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class SurfelUpsamplePipeline{
-    [numthreads(s_ShaderSurfelUpsampleGroupSize, s_ShaderSurfelUpsampleGroupSize, 1)]
+    [numthreads(s_ShaderSurfelUpsampleGroupSize, s_ShaderSurfelUpsampleGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuConstant<NwbSurfelConstants> constantsBuffer,
         in GpuTexture2D<f32x4> worldPositionTex,
         in GpuTexture2D<f32x4> normalTex,
         in GpuTexture2D<f32x4> halfIrradiance,
         mut GpuRWTexture2D<f32x4> output
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u fullDims = normalTex.getDimensions();
         const u32 fullWidth = fullDims.x;
         const u32 fullHeight = fullDims.y;

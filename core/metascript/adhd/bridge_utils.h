@@ -29,6 +29,43 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] inline MString ResolvePhysicalSiblingCppHeader(
+    const IIncludeResolver& resolver,
+    const MStringView sourcePath,
+    const Span<const MString> cppIncludeDirs,
+    MetaArena& arena,
+    MString& outDiskPath
+){
+    if(!HasAdhdExtension(sourcePath))
+        return MString(arena);
+    outDiskPath.assign(sourcePath.data(), StripAdhdExtension(sourcePath).size());
+    outDiskPath.append(".h");
+    const MStringView diskPath(outDiskPath.data(), outDiskPath.size());
+    const auto regular = IsRegularFile(::Path<MetaArena>(arena, diskPath));
+    if(!regular || !*regular)
+        return MString(arena);
+
+    MString canonical = resolver.resolveCanonicalIncludePath(diskPath, arena);
+    if(!canonical.empty())
+        return canonical;
+    MStringView relative;
+    for(const MString& dir : cppIncludeDirs){
+        MStringView prefix(dir.data(), dir.size());
+        while(!prefix.empty() && prefix.back() == '/')
+            prefix.remove_suffix(1u);
+        if(prefix.empty() || diskPath.size() <= prefix.size() || diskPath[prefix.size()] != '/'
+            || !SameGenericPrefixText(diskPath.substr(0u, prefix.size()), prefix))
+            continue;
+        const MStringView candidate = diskPath.substr(prefix.size() + 1u);
+        if(candidate.size() > relative.size())
+            relative = candidate;
+    }
+    if(relative.empty())
+        relative = diskPath;
+    return MString(relative.data(), relative.size(), arena);
+}
+
+
 class AdhdBridgeIncludeResolver final : public Core::Metascript::IIncludeResolver{
 public:
     using MetaPath = ::Path<MetaArena>;
@@ -37,9 +74,11 @@ public:
     AdhdBridgeIncludeResolver(
         const MStringView rootDirGeneric,
         const Span<const MStringView> includeDirsGeneric,
-        MetaArena& arena
+        MetaArena& arena,
+        const MStringView rootSource = {}
     )
         : m_arena(arena)
+        , m_rootSource(rootSource)
         , m_sourceTexts(arena)
         , m_parentDirStack(arena)
         , m_includeDirs(arena)
@@ -50,9 +89,11 @@ public:
     AdhdBridgeIncludeResolver(
         const MStringView rootDirGeneric,
         const Span<const ::Path<::ArenaBase>> includeDirectories,
-        MetaArena& arena
+        MetaArena& arena,
+        const MStringView rootSource = {}
     )
         : m_arena(arena)
+        , m_rootSource(rootSource)
         , m_sourceTexts(arena)
         , m_parentDirStack(arena)
         , m_includeDirs(arena)
@@ -154,6 +195,10 @@ public:
         return {};
     }
 
+    [[nodiscard]] virtual MString resolveSiblingCppHeader(const MStringView sourceFile, MetaArena& arena, MString& outDiskPath)const override{
+        return ResolvePhysicalSiblingCppHeader(*this, sourceFile.empty() ? m_rootSource : sourceFile, includeDirs(), arena, outDiskPath);
+    }
+
     [[nodiscard]] Span<const MString> includeDirs()const noexcept{
         return Span<const MString>(m_includeDirs.data(), m_includeDirs.size());
     }
@@ -161,6 +206,7 @@ public:
 
 private:
     MetaArena& m_arena;
+    MStringView m_rootSource;
     MStringMap<MString> m_sourceTexts;
     MVector<MString> m_parentDirStack;
     MVector<MString> m_includeDirs;

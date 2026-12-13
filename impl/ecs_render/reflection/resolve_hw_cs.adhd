@@ -130,15 +130,15 @@ void NwbReflectionRecordOpticalDiagnostics(in GpuConstant<ReflectionFrameParamet
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_define("NWB_REFLECTION_HW_VARIANT", "0", "1", "2", "3", "4", "5", "6")]
+[shader_define("NWB_REFLECTION_HW_VARIANT", "0", "1", "2", "3", "4", "5", "6")]
 class ReflectionResolveHwPipeline{
-    [numthreads(s_ShaderReflectionTraceGroupSize, 1, 1)]
+    [numthreads(s_ShaderReflectionTraceGroupSize)]
     public void compute(
-        [semantic("SV_GroupID")] in u32x3u groupId,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadId,
         in ReflectionCsgDispatchPushConstants push,
         in GpuAccelStruct tlas
     ){
+        const u32x3u groupId = GpuGroupId3();
+        const u32x3u groupThreadId = GpuLocalIndex3();
     const GpuConstant<ReflectionFrameParameters> frameParameters = push.frameParameters;
     const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
     const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParameters);

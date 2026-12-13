@@ -12,11 +12,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class SwShadowTransparentClassifyPipeline{
-    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuRWTexture2DArray<f32x4> coarseStorage,
         mut GpuRWTexture2DArray<f32x4> visibilityStorage,
@@ -24,6 +22,7 @@ class SwShadowTransparentClassifyPipeline{
         mut GpuBuffer<u32> edgeList,
         in NwbSwShadowTransparentClassifyParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         if(pixel.x >= params.width || pixel.y >= params.height)
             return;

@@ -52,7 +52,7 @@ NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMateria
         if(refractionDepth < s_SceneBackgroundDepth){
             const f32x4 idSample = resources.refractionInstance.load(fullTexel);
             const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(idSample.x, idSample.y));
-            if(primaryEntityId == NwbAvboitLoadMeshInstance(materialContext).entityId)
+            if(primaryEntityId == NwbMeshLoadInstance(materialContext).entityId)
                 discard;
         }
     }
@@ -82,7 +82,7 @@ NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMateria
 #else
         const b8 frontBoundary = input.frontFace;
 #endif
-        const f32x2u identity = NwbAvboitPackRefractionIdentity(NwbAvboitLoadMeshInstance(materialContext).entityId, frontBoundary);
+        const f32x2u identity = NwbAvboitPackRefractionIdentity(NwbMeshLoadInstance(materialContext).entityId, frontBoundary);
         capture.foregroundColor = f32x4(identity.x, identity.y, 0.0f, 0.0f);
         const VectorHalf reflection = VectorHalf(NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0.x, surface.specularF0.y, surface.specularF0.z, 0.0h), surface.roughness));
         capture.foregroundExtinction = f32x4(cast<f32>(reflection.x), cast<f32>(reflection.y), cast<f32>(reflection.z), cast<f32>(reflection.w));

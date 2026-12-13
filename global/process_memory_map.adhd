@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/process_memory_map.h>"), cpp_name("::LinuxProcessMemoryMapEntry")]
 extern class LinuxProcessMemoryMapEntry{
     u64 begin;
     u64 end;
@@ -14,13 +13,10 @@ extern class LinuxProcessMemoryMapEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/process_memory_map.h>"), cpp_name("::FindLinuxProcessMemoryMapForAddress")]
 extern Expected<LinuxProcessMemoryMapEntry> FindLinuxProcessMemoryMapForAddress(in auto a0, in isize a1);
 
-[cpp_header("<global/process_memory_map.h>"), cpp_name("::ParseLinuxProcessMemoryMapLine")]
 extern Expected<LinuxProcessMemoryMapEntry> ParseLinuxProcessMemoryMapLine(in StringView a0);
 
-[cpp_header("<global/process_memory_map.h>"), cpp_name("::ParseLinuxProcessMemoryMaps")]
 extern void ParseLinuxProcessMemoryMaps(in StringView a0, mut auto a1);
 
 

@@ -8,7 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class BvhBitonicSortPipeline{
     private b8 sortPairLess(in u32 keyA, in u32 payloadA, in u32 keyB, in u32 payloadB)const{
         if(keyA != keyB)
@@ -28,17 +27,17 @@ class BvhBitonicSortPipeline{
         }
     }
 
-    [numthreads(s_ShaderBvhSortGroupSize, 1, 1)]
+    [numthreads(s_ShaderBvhSortGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         mut GpuBuffer<u32> keys,
         mut GpuBuffer<u32> payloads,
         in u32 compareDistance,
         in u32 sequenceSize,
         in u32 mode
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupID = GpuGroupId3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<u32, s_ShaderBvhSortGroupSize> s_TileKeys;
         [groupshared] Array<u32, s_ShaderBvhSortGroupSize> s_TilePayload;
 

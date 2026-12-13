@@ -8,11 +8,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class BvhMortonPipeline{
-    [numthreads(s_ShaderBvhBuildGroupSize, 1, 1)]
+    [numthreads(s_ShaderBvhBuildGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuBuffer<f32x3u> positions,
         in GpuBuffer<u32> indices,
         out GpuBuffer<u32> keys,
@@ -21,6 +19,7 @@ class BvhMortonPipeline{
         in f32x3u aabbMin,
         in f32x3u aabbMax
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 triangle = dispatchThreadID.x;
         if(triangle >= primitiveCount)
             return;

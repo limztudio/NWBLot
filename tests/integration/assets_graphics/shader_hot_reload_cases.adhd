@@ -168,9 +168,9 @@ void VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits(){
     const GraphicsTestPath outFirst = JoinGraphicsPath(workDir, "cook_out_first.spv");
     const GraphicsTestPath outSecond = JoinGraphicsPath(workDir, "cook_out_second.spv");
 
-    const StringView colocatedV1 = "f32 HostOnlyHelper(in f32 x){ return x * 2.0f; }\n\n[gpu_pipeline]\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n        if(tid.x > 1000u) return;\n    }\n}\n";
-    const StringView colocatedCpuEdit = "f32 HostOnlyHelper(in f32 x){ return x * 8.0f + 3.0f; }\n\n[gpu_pipeline]\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n        if(tid.x > 1000u) return;\n    }\n}\n";
-    const StringView colocatedGpuEdit = "f32 HostOnlyHelper(in f32 x){ return x * 8.0f + 3.0f; }\n\n[gpu_pipeline]\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n        if(tid.x > 2048u) return;\n    }\n}\n";
+    const StringView colocatedV1 = "f32 HostOnlyHelper(in f32 x){ return x * 2.0f; }\n\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute(){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x > 1000u) return;\n    }\n}\n";
+    const StringView colocatedCpuEdit = "f32 HostOnlyHelper(in f32 x){ return x * 8.0f + 3.0f; }\n\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute(){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x > 1000u) return;\n    }\n}\n";
+    const StringView colocatedGpuEdit = "f32 HostOnlyHelper(in f32 x){ return x * 8.0f + 3.0f; }\n\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute(){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x > 2048u) return;\n    }\n}\n";
 
     ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, colocatedV1));
 
@@ -372,7 +372,7 @@ void VerifyAssetsGraphics_ShaderHotReloaderPrunesCpuOnlyIncludedHeaders(){
     const StringView cpuHelperV2 = "u32 CpuHelperSum(in u32 n){\n    Vector<u32> items;\n    items.push_back(n);\n    items.push_back(2u);\n    return items[0u] + cast<u32>(items.size()) + 99u;\n}\n";
     const StringView gpuHelperV1 = "f32 GpuHelperScale(){ return 2.0f; }\n";
     const StringView gpuHelperV2 = "f32 GpuHelperScale(){ return 4.0f; }\n";
-    const StringView rootSource = "#include \"cpu_only_helper.adhd\"\n#include \"gpu_only_helper.adhd\"\n\nu32 HostSideCall(in u32 n){ return CpuHelperSum(n); }\n\n[gpu_pipeline]\nclass PrunedHotPipe{\n    [numthreads(1, 1, 1)]\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<f32> outVals){\n        if(tid.x == 0u)\n            outVals[0u] = GpuHelperScale();\n    }\n}\n";
+    const StringView rootSource = "#include \"cpu_only_helper.adhd\"\n#include \"gpu_only_helper.adhd\"\n\nu32 HostSideCall(in u32 n){ return CpuHelperSum(n); }\n\nclass PrunedHotPipe{\n    [numthreads(1, 1, 1)]\n    public void compute(mut GpuSpan<f32> outVals){\n        const u32x3u tid = GpuIndex3();\n        if(tid.x == 0u)\n            outVals[0u] = GpuHelperScale();\n    }\n}\n";
 
     ASSERT_TRUE(WriteGraphicsFixtureText(cpuHelperPath, cpuHelperV1));
     ASSERT_TRUE(WriteGraphicsFixtureText(gpuHelperPath, gpuHelperV1));

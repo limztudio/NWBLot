@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphEdgeKind::Enum")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphEdgeKind::Enum")]
 extern enum FrameGraphEdgeKind : u8{
     Unknown,
     Reads,
@@ -10,7 +10,7 @@ extern enum FrameGraphEdgeKind : u8{
     DependsOn
 };
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphNodeKind::Enum")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphNodeKind::Enum")]
 extern enum FrameGraphNodeKind : u8{
     Unknown,
     Pass,
@@ -18,7 +18,7 @@ extern enum FrameGraphNodeKind : u8{
     External
 };
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentAcceptance::Enum")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentAcceptance::Enum")]
 extern enum FrameGraphQueueAssignmentAcceptance : u8{
     NotAccepted,
     First,
@@ -27,7 +27,7 @@ extern enum FrameGraphQueueAssignmentAcceptance : u8{
     kCount
 };
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentModifier::Mask")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentModifier::Mask")]
 extern enum FrameGraphQueueAssignmentModifier : u8{
     None,
     DirectDependencyAffinity,
@@ -38,7 +38,7 @@ extern enum FrameGraphQueueAssignmentModifier : u8{
     All
 };
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentReason::Enum")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentReason::Enum")]
 extern enum FrameGraphQueueAssignmentReason : u8{
     Unknown,
     RequiredGraphics,
@@ -47,7 +47,7 @@ extern enum FrameGraphQueueAssignmentReason : u8{
     kCount
 };
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueClass::Enum")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueClass::Enum")]
 extern enum FrameGraphQueueClass : u8{
     Unknown,
     Graphics,
@@ -56,7 +56,7 @@ extern enum FrameGraphQueueClass : u8{
     kCount
 };
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphTaskPacketizationDecision::Enum")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphTaskPacketizationDecision::Enum")]
 extern enum FrameGraphTaskPacketizationDecision : u8{
     Unknown,
     FirstTask,
@@ -77,7 +77,7 @@ extern enum FrameGraphTaskPacketizationDecision : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphCompiledTask")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphCompiledTask")]
 extern class FrameGraphCompiledTask{
     u64 planGeneration;
     u32 packetIndex;
@@ -85,14 +85,14 @@ extern class FrameGraphCompiledTask{
     b8 present;
 };
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphPhysicalQueueId")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphPhysicalQueueId")]
 extern class FrameGraphPhysicalQueueId{
     u16 index;
     u16 deviceGeneration;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignment")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignment")]
 extern class FrameGraphQueueAssignment{
     FrameGraphPhysicalQueueId initialQueue;
     FrameGraphPhysicalQueueId plannedQueue;
@@ -107,7 +107,7 @@ extern class FrameGraphQueueAssignment{
     b8 present;
 };
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentScore")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentScore")]
 extern class FrameGraphQueueAssignmentScore{
     i32 overlap;
     i32 queueLoad;
@@ -121,27 +121,27 @@ extern class FrameGraphQueueAssignmentScore{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::s_FrameGraphPayloadMagic")]
+[cpp_name("::NWB::Core::Telemetry::s_FrameGraphPayloadMagic")]
 extern const u32 s_FrameGraphPayloadMagic;
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::s_FrameGraphPayloadVersion")]
+[cpp_name("::NWB::Core::Telemetry::s_FrameGraphPayloadVersion")]
 extern const u16 s_FrameGraphPayloadVersion;
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentAcceptance::s_FrameGraphQueueAssignmentAcceptanceCountValue")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentAcceptance::s_FrameGraphQueueAssignmentAcceptanceCountValue")]
 extern const u8 s_FrameGraphQueueAssignmentAcceptanceCountValue;
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentAcceptance::s_FrameGraphQueueAssignmentAcceptanceNotAcceptedBase")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentAcceptance::s_FrameGraphQueueAssignmentAcceptanceNotAcceptedBase")]
 extern const u8 s_FrameGraphQueueAssignmentAcceptanceNotAcceptedBase;
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentModifier::s_FrameGraphQueueAssignmentModifierNoneBase")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentModifier::s_FrameGraphQueueAssignmentModifierNoneBase")]
 extern const u8 s_FrameGraphQueueAssignmentModifierNoneBase;
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentReason::s_FrameGraphQueueAssignmentReasonCountValue")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentReason::s_FrameGraphQueueAssignmentReasonCountValue")]
 extern const u8 s_FrameGraphQueueAssignmentReasonCountValue;
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentReason::s_FrameGraphQueueAssignmentReasonUnknownBase")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueAssignmentReason::s_FrameGraphQueueAssignmentReasonUnknownBase")]
 extern const u8 s_FrameGraphQueueAssignmentReasonUnknownBase;
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueClass::s_FrameGraphQueueClassCountValue")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueClass::s_FrameGraphQueueClassCountValue")]
 extern const u8 s_FrameGraphQueueClassCountValue;
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphQueueClass::s_FrameGraphQueueClassUnknownBase")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphQueueClass::s_FrameGraphQueueClassUnknownBase")]
 extern const u8 s_FrameGraphQueueClassUnknownBase;
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphTaskPacketizationDecision::s_FrameGraphTaskPacketizationDecisionCountValue")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphTaskPacketizationDecision::s_FrameGraphTaskPacketizationDecisionCountValue")]
 extern const u8 s_FrameGraphTaskPacketizationDecisionCountValue;
-[cpp_header("<core/telemetry/frame_graph_kinds.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphTaskPacketizationDecision::s_FrameGraphTaskPacketizationDecisionUnknownBase")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphTaskPacketizationDecision::s_FrameGraphTaskPacketizationDecisionUnknownBase")]
 extern const u8 s_FrameGraphTaskPacketizationDecisionUnknownBase;
 
 

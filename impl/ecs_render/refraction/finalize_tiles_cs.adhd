@@ -8,9 +8,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, no_param_spill]
+[no_param_spill]
 class RefractionFinalizeTilesPipeline{
-    [numthreads(1, 1, 1)]
+    [numthreads(1)]
     public void compute(mut GpuBuffer<u32> tileArguments, in u32 width, in u32 height){
         const u32 tilesX = (width + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
         const u32 tilesY = (height + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;

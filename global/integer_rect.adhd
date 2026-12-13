@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/integer_rect.h>"), cpp_name("::IntegerRectBounds")]
 extern class IntegerRectBounds{
     u64 xBegin;
     u64 xEnd;
@@ -14,10 +13,8 @@ extern class IntegerRectBounds{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/integer_rect.h>"), cpp_name("::AppendIntegerRectRemainder")]
 extern void AppendIntegerRectRemainder(in auto a0, in auto a1, mut auto a2);
 
-[cpp_header("<global/integer_rect.h>"), cpp_name("::IntersectIntegerRectBounds")]
 extern Expected<IntegerRectBounds> IntersectIntegerRectBounds(in auto a0, in auto a1);
 
 

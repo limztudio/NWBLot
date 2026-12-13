@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/asset_file_discovery.h>"), cpp_name("::NWB::Core::Assets::DiscoveredNwbFile")]
+[cpp_name("::NWB::Core::Assets::DiscoveredNwbFile")]
 extern class DiscoveredNwbFile{
     Path assetRoot;
     Path filePath;
@@ -14,7 +14,7 @@ extern class DiscoveredNwbFile{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/asset_file_discovery.h>"), cpp_name("::NWB::Core::Assets::AssetFileDiscovery::Discover")]
+[cpp_name("::NWB::Core::Assets::AssetFileDiscovery::Discover")]
 extern Expected<Vector<DiscoveredNwbFile>> AssetFileDiscoveryDiscover(in auto a0, in StringView a1, mut auto a2, mut auto a3);
 
 

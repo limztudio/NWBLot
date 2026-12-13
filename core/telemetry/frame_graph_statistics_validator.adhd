@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/frame_graph_statistics_validator.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphPacketSubmissionStatisticsAccumulator")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphPacketSubmissionStatisticsAccumulator")]
 extern class FrameGraphPacketSubmissionStatisticsAccumulator{
     u64 nativeSubmissionCount;
     u64 taskCount;
@@ -17,7 +17,7 @@ extern class FrameGraphPacketSubmissionStatisticsAccumulator{
     f64 submissionSeconds;
 };
 
-[cpp_header("<core/telemetry/frame_graph_statistics_validator.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphPhysicalQueueRuntimeStatisticsAccumulator")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphPhysicalQueueRuntimeStatisticsAccumulator")]
 extern class FrameGraphPhysicalQueueRuntimeStatisticsAccumulator{
     FrameGraphPhysicalQueueCompileRuntimeStatistics compile;
     FrameGraphPhysicalQueueRecordingRuntimeStatistics recording;
@@ -25,32 +25,32 @@ extern class FrameGraphPhysicalQueueRuntimeStatisticsAccumulator{
     u64 barrierCount;
 };
 
-[cpp_header("<core/telemetry/frame_graph_statistics_validator.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator")]
 extern class FrameGraphStatisticsValidator;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/frame_graph_statistics_validator.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::AccumulatePacketSubmissionStatistics")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::AccumulatePacketSubmissionStatistics")]
 extern b8 FrameGraphStatisticsValidatorAccumulatePacketSubmissionStatistics(in auto a0, in auto a1, mut auto a2);
 
-[cpp_header("<core/telemetry/frame_graph_statistics_validator.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::AccumulatePhysicalQueueRuntimeStatistics")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::AccumulatePhysicalQueueRuntimeStatistics")]
 extern b8 FrameGraphStatisticsValidatorAccumulatePhysicalQueueRuntimeStatistics(in auto a0, in auto a1, mut auto a2);
 
-[cpp_header("<core/telemetry/frame_graph_statistics_validator.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::PacketSubmissionDurationSumsMatch")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::PacketSubmissionDurationSumsMatch")]
 extern b8 FrameGraphStatisticsValidatorPacketSubmissionDurationSumsMatch(in auto a0, in auto a1, in isize a2);
 
-[cpp_header("<core/telemetry/frame_graph_statistics_validator.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::PacketSubmissionStatisticsRecordLess")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::PacketSubmissionStatisticsRecordLess")]
 extern b8 FrameGraphStatisticsValidatorPacketSubmissionStatisticsRecordLess(in auto a0, in auto a1);
 
-[cpp_header("<core/telemetry/frame_graph_statistics_validator.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::PhysicalQueueRuntimeStatisticsRecordLess")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::PhysicalQueueRuntimeStatisticsRecordLess")]
 extern b8 FrameGraphStatisticsValidatorPhysicalQueueRuntimeStatisticsRecordLess(in auto a0, in auto a1);
 
-[cpp_header("<core/telemetry/frame_graph_statistics_validator.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::ValidatePacketSubmissionStatisticsOwner")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::ValidatePacketSubmissionStatisticsOwner")]
 extern b8 FrameGraphStatisticsValidatorValidatePacketSubmissionStatisticsOwner(in auto a0, in auto a1);
 
-[cpp_header("<core/telemetry/frame_graph_statistics_validator.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::ValidatePhysicalQueueRuntimeStatisticsOwner")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::ValidatePhysicalQueueRuntimeStatisticsOwner")]
 extern b8 FrameGraphStatisticsValidatorValidatePhysicalQueueRuntimeStatisticsOwner(in auto a0, in isize a1, in auto a2, in auto a3);
 
 

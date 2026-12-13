@@ -14,11 +14,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class ShadowGeometryDownsamplePipeline{
-    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
+    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuTexture2D<f32x4> depthTex,
         in GpuTexture2D<f32x4> worldPositionTex,
         in GpuTexture2D<f32x4> normalTex,
@@ -26,6 +24,7 @@ class ShadowGeometryDownsamplePipeline{
         mut GpuRWTexture2D<f32x4> outputStorage,
         in NwbShadowGeometryDownsampleParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u halfTexel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         if(halfTexel.x >= params.halfWidth || halfTexel.y >= params.halfHeight)
             return;

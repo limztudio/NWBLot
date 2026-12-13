@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::DecodeStatus::Enum")]
+[cpp_name("::NWB::Core::Telemetry::DecodeStatus::Enum")]
 extern enum DecodeStatus : u8{
     Ok,
     TruncatedHeader,
@@ -15,20 +15,20 @@ extern enum DecodeStatus : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::DecodeResult")]
+[cpp_name("::NWB::Core::Telemetry::DecodeResult")]
 extern class DecodeResult{
     usize bytesRead;
     DecodeStatus status;
     b8 ok(...)const;
 };
 
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::DecodedEvent")]
+[cpp_name("::NWB::Core::Telemetry::DecodedEvent")]
 extern class DecodedEvent{
     EventRecord event;
     usize bytesRead;
 };
 
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::EncodedEventHeader")]
+[cpp_name("::NWB::Core::Telemetry::EncodedEventHeader")]
 extern class EncodedEventHeader{
     u32 magic;
     u16 version;
@@ -40,7 +40,7 @@ extern class EncodedEventHeader{
     u64 payloadBytes;
 };
 
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::EncodedStreamHeader")]
+[cpp_name("::NWB::Core::Telemetry::EncodedStreamHeader")]
 extern class EncodedStreamHeader{
     u32 magic;
     u16 version;
@@ -53,27 +53,27 @@ extern class EncodedStreamHeader{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::EncodeEvent")]
+[cpp_name("::NWB::Core::Telemetry::EncodeEvent")]
 extern b8 EncodeEvent(in auto a0, mut auto a1);
 
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::EncodeEventStream")]
+[cpp_name("::NWB::Core::Telemetry::EncodeEventStream")]
 extern b8 EncodeEventStream(in auto a0, mut auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::s_CodecPackedAlignBytes")]
+[cpp_name("::NWB::Core::Telemetry::s_CodecPackedAlignBytes")]
 extern const usize s_CodecPackedAlignBytes;
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedEventHeaderByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedEventHeaderByteSize")]
 extern const usize s_EncodedEventHeaderByteSize;
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedStreamHeaderByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedStreamHeaderByteSize")]
 extern const usize s_EncodedStreamHeaderByteSize;
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::s_StreamMagic")]
+[cpp_name("::NWB::Core::Telemetry::s_StreamMagic")]
 extern const u32 s_StreamMagic;
 
 
-[cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::EncodeEventStream")]
+[cpp_name("::NWB::Core::Telemetry::EncodeEventStream")]
 extern b8 EncodeEventStream(in EventView events, mut TelemetryBytes output);
 
 

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/cook_dependency_registry.h>"), cpp_name("::NWB::Core::Assets::CookDependencyItemContext")]
+[cpp_name("::NWB::Core::Assets::CookDependencyItemContext")]
 extern class CookDependencyItemContext{
     Path assetRoot;
     StringView virtualRoot;
@@ -20,7 +20,7 @@ extern class CookDependencyItemContext{
     b8 visitDocument(in Func<64u, b8(in MetascriptDocument)> visitor)const;
 };
 
-[cpp_header("<core/assets/cook_dependency_registry.h>"), cpp_name("::NWB::Core::Assets::CookDependencyRegistry")]
+[cpp_name("::NWB::Core::Assets::CookDependencyRegistry")]
 extern class CookDependencyRegistry{
     b8 registerType(...);
     b8 registerDefaultEntryAsset(...);
@@ -29,19 +29,19 @@ extern class CookDependencyRegistry{
     b8 extractDependencies(...)const;
 };
 
-[cpp_header("<core/assets/cook_dependency_registry.h>"), cpp_name("::NWB::Core::Assets::DefaultCookEntryAssetDescriptor")]
+[cpp_name("::NWB::Core::Assets::DefaultCookEntryAssetDescriptor")]
 extern class DefaultCookEntryAssetDescriptor{
     Name virtualPath;
     Name assetType;
     StringView virtualPathText;
 };
 
-[cpp_header("<core/assets/cook_dependency_registry.h>"), cpp_name("::NWB::Core::Assets::ICookDependencyCollector")]
+[cpp_name("::NWB::Core::Assets::ICookDependencyCollector")]
 extern class ICookDependencyCollector{
     b8 addAssetDependency(...);
 };
 
-[cpp_header("<core/assets/cook_dependency_registry.h>"), cpp_name("NWB_REGISTER_COOK_DEPENDENCY")]
+[cpp_name("NWB_REGISTER_COOK_DEPENDENCY")]
 extern registration CookDependency(registerFn);
 
 

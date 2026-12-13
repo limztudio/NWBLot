@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/gpu_timing.h>"), cpp_name("::NWB::Core::GpuTimingMeasure")]
+[cpp_name("::NWB::Core::GpuTimingMeasure")]
 extern class GpuTimingMeasure{
     void abandonMarker(...);
     void abandonTimingWithoutCallbacks(...);
@@ -12,7 +12,7 @@ extern class GpuTimingMeasure{
     void finishTiming(...);
 };
 
-[cpp_header("<core/graphics/gpu_timing.h>"), cpp_name("::NWB::Core::GpuTimingRecorder")]
+[cpp_name("::NWB::Core::GpuTimingRecorder")]
 extern class GpuTimingRecorder{
     Expected<GpuTimingSampleAttribution> allocateSampleAttribution(...);
     void beginFrame(...);
@@ -39,10 +39,10 @@ extern class GpuTimingRecorder{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/gpu_timing.h>"), cpp_name("::NWB::Core::DiscardGpuTimingMeasure")]
+[cpp_name("::NWB::Core::DiscardGpuTimingMeasure")]
 extern void DiscardGpuTimingMeasure(mut auto a0);
 
-[cpp_header("<core/graphics/gpu_timing.h>"), cpp_name("::NWB::Core::FinishSplitGpuTimingMarker")]
+[cpp_name("::NWB::Core::FinishSplitGpuTimingMarker")]
 extern b8 FinishSplitGpuTimingMarker(mut auto a0);
 
 

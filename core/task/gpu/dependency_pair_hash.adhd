@@ -2,14 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/dependency_pair_hash.h>"), cpp_name("::NWB::Core::GpuTaskDependencyPairHasher")]
+[cpp_name("::NWB::Core::GpuTaskDependencyPairHasher")]
 extern class GpuTaskDependencyPairHasher;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/dependency_pair_hash.h>"), cpp_name("::NWB::Core::PackGpuTaskDependencyPairKey")]
+[cpp_name("::NWB::Core::PackGpuTaskDependencyPairKey")]
 extern u64 PackGpuTaskDependencyPairKey(in isize a0, in isize a1);
 
 

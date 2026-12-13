@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/lexer.h>"), cpp_name("::NWB::Core::Metascript::TokenType::Enum")]
+[cpp_name("::NWB::Core::Metascript::TokenType::Enum")]
 extern enum MetascriptTokenType : u8{
     Identifier,
     IntegerLiteral,
@@ -65,12 +65,12 @@ extern enum MetascriptTokenType : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/lexer.h>"), cpp_name("::NWB::Core::Metascript::Lexer")]
+[cpp_name("::NWB::Core::Metascript::Lexer")]
 extern class MetascriptLexer{
     MetascriptToken next(...);
 };
 
-[cpp_header("<core/metascript/lexer.h>"), cpp_name("::NWB::Core::Metascript::Token")]
+[cpp_name("::NWB::Core::Metascript::Token")]
 extern class MetascriptToken{
     StringView text;
     MetascriptTokenType type;
@@ -82,13 +82,13 @@ extern class MetascriptToken{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/lexer.h>"), cpp_name("::NWB::Core::Metascript::s_IncludePopMarker")]
+[cpp_name("::NWB::Core::Metascript::s_IncludePopMarker")]
 extern const StringView s_IncludePopMarker;
-[cpp_header("<core/metascript/lexer.h>"), cpp_name("::NWB::Core::Metascript::s_IncludePushMarker")]
+[cpp_name("::NWB::Core::Metascript::s_IncludePushMarker")]
 extern const StringView s_IncludePushMarker;
-[cpp_header("<core/metascript/lexer.h>"), cpp_name("::NWB::Core::Metascript::s_MaxSavedIncludeDepth")]
+[cpp_name("::NWB::Core::Metascript::s_MaxSavedIncludeDepth")]
 extern const usize s_MaxSavedIncludeDepth;
-[cpp_header("<core/metascript/lexer.h>"), cpp_name("::NWB::Core::Metascript::TokenType::s_TokenTypeIdentifierBase")]
+[cpp_name("::NWB::Core::Metascript::TokenType::s_TokenTypeIdentifierBase")]
 extern const u8 s_TokenTypeIdentifierBase;
 
 

@@ -665,19 +665,21 @@ void EmitStageTessAndGeomAttrs(
     }
 }
 
-void AppendKernelSemanticParams(MString& out, const u8 mask, b8& needComma){
-    const auto appendParam = [&](const u8 bit, const MStringView decl){
+void AppendKernelSemanticParams(MString& out, const u8 mask, b8& needComma, const b8 isEntryPoint = false){
+    const auto appendParam = [&](const u8 bit, const MStringView decl, const MStringView semantic){
         if((mask & bit) == 0u)
             return;
         if(needComma)
             out.append(", ");
         needComma = true;
         out.append(decl.data(), decl.size());
+        if(isEntryPoint)
+            out.append(" : ").append(semantic);
     };
-    appendParam(KernelSemanticBit::DispatchThreadId, "uint3 __adhd_tid");
-    appendParam(KernelSemanticBit::GroupThreadId,    "uint3 __adhd_gtid");
-    appendParam(KernelSemanticBit::GroupId,          "uint3 __adhd_gid");
-    appendParam(KernelSemanticBit::GroupIndex,       "uint __adhd_gidx");
+    appendParam(KernelSemanticBit::DispatchThreadId, "uint3 __adhd_tid",  "SV_DispatchThreadID");
+    appendParam(KernelSemanticBit::GroupThreadId,    "uint3 __adhd_gtid", "SV_GroupThreadID");
+    appendParam(KernelSemanticBit::GroupId,          "uint3 __adhd_gid",  "SV_GroupID");
+    appendParam(KernelSemanticBit::GroupIndex,       "uint __adhd_gidx",  "SV_GroupIndex");
 }
 
 void AppendKernelSemanticArgs(MString& out, const u8 mask, b8& needComma){
@@ -5029,13 +5031,9 @@ void SlangDeclEmitter::emitGpuKernel(MString& out, const MethodDecl& method, con
     __hidden_adhd_slang_decl_emitter::EmitNumThreadsAttr(out, m_typeEmitter, method.numThreads, namespacePath);
     out.append("void ");
     out.append(method.name.data(), method.name.size());
-    out.append("(uint3 __adhd_tid : SV_DispatchThreadID");
-    if((semMask & KernelSemanticBit::GroupThreadId) != 0u)
-        out.append(", uint3 __adhd_gtid : SV_GroupThreadID");
-    if((semMask & KernelSemanticBit::GroupId) != 0u)
-        out.append(", uint3 __adhd_gid : SV_GroupID");
-    if((semMask & KernelSemanticBit::GroupIndex) != 0u)
-        out.append(", uint __adhd_gidx : SV_GroupIndex");
+    out.push_back('(');
+    b8 needEntryComma = false;
+    __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, semMask | KernelSemanticBit::DispatchThreadId, needEntryComma, true);
     out.append("){\r\n");
     if(useSpill || useWords)
         __hidden_adhd_slang_decl_emitter::EmitParamsLoad(out, method.name, pcView, useWords);
@@ -5265,25 +5263,9 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
         }
 
         MVector<ParamDecl> stageIoParams(m_arena);
-        const ParamDecl* userTidParam = nullptr;
-        const ParamDecl* userGtidParam = nullptr;
-        const ParamDecl* userGidParam = nullptr;
-        const ParamDecl* userGidxParam = nullptr;
-        const b8 supportsThreadGroupSems = !isPatchConstantWrapper && SymbolTable::StageSupportsThreadGroupSemantics(method.name);
         for(usize pi = 0u; pi < method.params.size(); ++pi){
-            if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(pipeline, method, pi, method.params[pi], m_symbols)){
-                const ParamDecl& sp = method.params[pi];
-                stageIoParams.push_back(sp);
-                if(supportsThreadGroupSems){
-                    switch(GpuPartitionAnalyzer::ClassifyGpuComputeSemantic(sp.shaderSemantic)){
-                    case GpuComputeSemanticKind::DispatchThreadId: if(!userTidParam) userTidParam = &sp; break;
-                    case GpuComputeSemanticKind::GroupThreadId: if(!userGtidParam) userGtidParam = &sp; break;
-                    case GpuComputeSemanticKind::GroupId: if(!userGidParam) userGidParam = &sp; break;
-                    case GpuComputeSemanticKind::GroupIndex: if(!userGidxParam) userGidxParam = &sp; break;
-                    default: break;
-                    }
-                }
-            }
+            if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(pipeline, method, pi, method.params[pi], m_symbols))
+                stageIoParams.push_back(method.params[pi]);
         }
         if(!isPatchConstantWrapper && stageIoParams.size() > 1u){
             if(method.name == "mesh"){
@@ -5323,14 +5305,10 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
                 }
             }
         }
-        const u8 computeSemMask = supportsThreadGroupSems
+        const u8 threadGroupMask = !isPatchConstantWrapper && SymbolTable::StageSupportsThreadGroupSemantics(method.name)
             ? method.deducedKernelSemanticMask
             : KernelSemanticBit::None;
-        const b8 needSynthTid = (computeSemMask & KernelSemanticBit::DispatchThreadId) != 0u && userTidParam == nullptr;
-        const b8 needSynthGtid = (computeSemMask & KernelSemanticBit::GroupThreadId) != 0u && userGtidParam == nullptr;
-        const b8 needSynthGid = (computeSemMask & KernelSemanticBit::GroupId) != 0u && userGidParam == nullptr;
-        const b8 needSynthGidx = (computeSemMask & KernelSemanticBit::GroupIndex) != 0u && userGidxParam == nullptr;
-        if(stageIoParams.empty() && !sbtRecordParam && !needSynthTid && !needSynthGtid && !needSynthGid && !needSynthGidx){
+        if(stageIoParams.empty() && !sbtRecordParam && threadGroupMask == KernelSemanticBit::None){
             out.append("()");
         }
         else{
@@ -5351,20 +5329,7 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
                 out.push_back(' ');
                 out.append(sbtRecordParam->name.data(), sbtRecordParam->name.size());
             }
-            const auto appendSynthSem = [&](const MStringView decl){
-                if(needEntryComma)
-                    out.append(", ");
-                needEntryComma = true;
-                out.append(decl.data(), decl.size());
-            };
-            if(needSynthTid)
-                appendSynthSem("uint3 __adhd_synth_tid : SV_DispatchThreadID");
-            if(needSynthGtid)
-                appendSynthSem("uint3 __adhd_synth_gtid : SV_GroupThreadID");
-            if(needSynthGid)
-                appendSynthSem("uint3 __adhd_synth_gid : SV_GroupID");
-            if(needSynthGidx)
-                appendSynthSem("uint __adhd_synth_gidx : SV_GroupIndex");
+            __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, threadGroupMask, needEntryComma, true);
             out.push_back(')');
         }
 
@@ -5430,40 +5395,7 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
                 out.append(p.name.data(), p.name.size());
             }
         }
-        if(supportsThreadGroupSems){
-            const auto appendForwardedSemArg = [&](const ParamDecl* const userParam, const MStringView synthName, const b8 isScalarGroupIndex){
-                if(needCallComma)
-                    out.append(", ");
-                needCallComma = true;
-                if(!userParam){
-                    out.append(synthName.data(), synthName.size());
-                    return;
-                }
-                const TypeRef* unw = userParam->type ? m_symbols.unwrapTypeAlias(userParam->type) : nullptr;
-                const MStringView baseName = unw ? m_symbols.resolveBaseTypeName(unw->name) : (userParam->type ? m_symbols.resolveBaseTypeName(userParam->type->name) : MStringView{});
-                if(isScalarGroupIndex){
-                    if(baseName == "u32")
-                        out.append(userParam->name.data(), userParam->name.size());
-                    else
-                        out.append("uint(").append(userParam->name).push_back(')');
-                    return;
-                }
-                if(baseName == "u32x3u")
-                    out.append(userParam->name.data(), userParam->name.size());
-                else if(baseName == "u32x2u")
-                    out.append("uint3(").append(userParam->name).append(", 0u)");
-                else
-                    out.append("uint3(").append(userParam->name).append(", 0u, 0u)");
-            };
-            if((computeSemMask & KernelSemanticBit::DispatchThreadId) != 0u)
-                appendForwardedSemArg(userTidParam, "__adhd_synth_tid", false);
-            if((computeSemMask & KernelSemanticBit::GroupThreadId) != 0u)
-                appendForwardedSemArg(userGtidParam, "__adhd_synth_gtid", false);
-            if((computeSemMask & KernelSemanticBit::GroupId) != 0u)
-                appendForwardedSemArg(userGidParam, "__adhd_synth_gid", false);
-            if((computeSemMask & KernelSemanticBit::GroupIndex) != 0u)
-                appendForwardedSemArg(userGidxParam, "__adhd_synth_gidx", true);
-        }
+        __hidden_adhd_slang_decl_emitter::AppendKernelSemanticArgs(out, threadGroupMask, needCallComma);
         out.append(");\r\n}\r\n\r\n");
     };
 

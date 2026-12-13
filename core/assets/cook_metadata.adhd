@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::AssetBunchExpandFailure::Enum")]
+[cpp_name("::NWB::Core::Assets::AssetBunchExpandFailure::Enum")]
 extern enum AssetBunchExpandFailure : u8{
     Unsupported,
     Error
 };
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::AssetMetadataParseResult::Enum")]
+[cpp_name("::NWB::Core::Assets::AssetMetadataParseResult::Enum")]
 extern enum AssetMetadataParseResult : u8{
     Unsupported,
     Parsed,
@@ -19,7 +19,7 @@ extern enum AssetMetadataParseResult : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::AssetBunchExpandContext")]
+[cpp_name("::NWB::Core::Assets::AssetBunchExpandContext")]
 extern class AssetBunchExpandContext{
     Path assetRoot;
     StringView virtualRoot;
@@ -27,7 +27,7 @@ extern class AssetBunchExpandContext{
     MetascriptDocument doc;
 };
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::AssetDocumentMetadataParseContext")]
+[cpp_name("::NWB::Core::Assets::AssetDocumentMetadataParseContext")]
 extern class AssetDocumentMetadataParseContext{
     DiscoveredNwbFile discoveredNwbFile;
     Name assetType;
@@ -35,24 +35,24 @@ extern class AssetDocumentMetadataParseContext{
     ParsedAssetMetadata parsedMetadata;
 };
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::AssetPairedSidecarRule")]
+[cpp_name("::NWB::Core::Assets::AssetPairedSidecarRule")]
 extern class AssetPairedSidecarRule{
     StringView sidecarExtension;
 };
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ParsedAssetMetadata")]
+[cpp_name("::NWB::Core::Assets::ParsedAssetMetadata")]
 extern class ParsedAssetMetadata{
     CookEntryRegistry entryRegistry;
 };
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::CookExternalSourceCollectContext")]
+[cpp_name("::NWB::Core::Assets::CookExternalSourceCollectContext")]
 extern class CookExternalSourceCollectContext{
     DiscoveredNwbFile discoveredNwbFile;
     StringView metaText;
     Optional<in MetascriptDocument> parseDocument()const;
 };
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::CookExternalSourceOutput")]
+[cpp_name("::NWB::Core::Assets::CookExternalSourceOutput")]
 extern class CookExternalSourceOutput{
     void addPath(in auto pathOrText);
     void disableCache();
@@ -62,70 +62,70 @@ extern class CookExternalSourceOutput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ReadOptionalMetadataBoolField")]
+[cpp_name("::NWB::Core::Assets::ReadOptionalMetadataBoolField")]
 extern b8 ReadOptionalMetadataBoolField(in Path a0, in auto a1, in StringView a2, in StringView a3, mut auto a4);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ReadOptionalFiniteF32Field")]
+[cpp_name("::NWB::Core::Assets::ReadOptionalFiniteF32Field")]
 extern b8 ReadOptionalFiniteF32Field(in Path a0, in auto a1, in StringView a2, in StringView a3, mut auto a4);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ReadOptionalI32Field")]
+[cpp_name("::NWB::Core::Assets::ReadOptionalI32Field")]
 extern b8 ReadOptionalI32Field(in Path a0, in auto a1, in StringView a2, in StringView a3, mut auto a4);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ParseMetadataBoolField")]
+[cpp_name("::NWB::Core::Assets::ParseMetadataBoolField")]
 extern Expected<b8> ParseMetadataBoolField(in Path a0, in StringView a1, in auto a2, in StringView a3, in StringView a4 = {});
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::TryAutoCollectedDocumentMetadataParsers")]
+[cpp_name("::NWB::Core::Assets::TryAutoCollectedDocumentMetadataParsers")]
 extern AssetMetadataParseResult TryAutoCollectedDocumentMetadataParsers(mut auto a0);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::TryAutoCollectedAssetBunchExpanders")]
+[cpp_name("::NWB::Core::Assets::TryAutoCollectedAssetBunchExpanders")]
 extern Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure> TryAutoCollectedAssetBunchExpanders(in auto a0);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::CompositeRootRegistration")]
+[cpp_name("::NWB::Core::Assets::CompositeRootRegistration")]
 extern class CompositeRootRegistration<Asset>;
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::NonStandaloneAssetRegistration")]
+[cpp_name("::NWB::Core::Assets::NonStandaloneAssetRegistration")]
 extern class NonStandaloneAssetRegistration<Asset>;
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::RegisterCompositeRootAssetType")]
+[cpp_name("::NWB::Core::Assets::RegisterCompositeRootAssetType")]
 extern void RegisterCompositeRootAssetType(in Name a0);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::IsCompositeRootAssetType")]
+[cpp_name("::NWB::Core::Assets::IsCompositeRootAssetType")]
 extern b8 IsCompositeRootAssetType(in Name a0);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::RegisterNonStandaloneAssetType")]
+[cpp_name("::NWB::Core::Assets::RegisterNonStandaloneAssetType")]
 extern void RegisterNonStandaloneAssetType(in Name a0, in StringView a1 = {});
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::IsLikelyNonStandaloneFirstToken")]
+[cpp_name("::NWB::Core::Assets::IsLikelyNonStandaloneFirstToken")]
 extern b8 IsLikelyNonStandaloneFirstToken(in StringView a0);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::RegisterAssetPairedSidecarRule")]
+[cpp_name("::NWB::Core::Assets::RegisterAssetPairedSidecarRule")]
 extern void RegisterAssetPairedSidecarRule(in auto a0);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::AddPlannedFileCount")]
+[cpp_name("::NWB::Core::Assets::AddPlannedFileCount")]
 extern b8 AddPlannedFileCount(in u64 a0, mut u64 a1);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ReadCookDependencyEntry")]
+[cpp_name("::NWB::Core::Assets::ReadCookDependencyEntry")]
 extern Expected<T> ReadCookDependencyEntry<T>(in CookDependencyItemContext context, in StringView prefix, in auto reader);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ReadCookDependencyWith")]
+[cpp_name("::NWB::Core::Assets::ReadCookDependencyWith")]
 extern Expected<T> ReadCookDependencyWith<T>(in CookDependencyItemContext context, in StringView prefix, in auto reader);
 
 [cpp_header("<core/assets/metadata_fields.h>"), cpp_name("::NWB::Core::Assets::ParseCookMetadataDocument")]
 extern Expected<T> ParseCookMetadataDocument<T>(in Path a0, in StringView a1, in Path a2, in auto a3, in StringView a4, in auto a5);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("NWB_REGISTER_COOK_ENTRY")]
+[cpp_name("NWB_REGISTER_COOK_ENTRY")]
 extern registration CookEntry(entryType, assetType, codecType, diagnosticPrefix, acceptsValue, labelLiteral, logsFailure, parseFn, buildFn);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("NWB_REGISTER_COMPONENT_COOK_ENTRY")]
+[cpp_name("NWB_REGISTER_COMPONENT_COOK_ENTRY")]
 extern registration ComponentCookEntry(entryType, assetType, codecType, diagnosticPrefix, parseFn);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("NWB_REGISTER_ASSET_PAIRED_SIDECAR")]
+[cpp_name("NWB_REGISTER_ASSET_PAIRED_SIDECAR")]
 extern registration AssetPairedSidecar(extensionExpr);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("NWB_REGISTER_ASSET_DOCUMENT_METADATA_PARSER")]
+[cpp_name("NWB_REGISTER_ASSET_DOCUMENT_METADATA_PARSER")]
 extern registration AssetDocumentMetadataParser(docFn);
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("NWB_REGISTER_COOK_EXTERNAL_SOURCE_COLLECTOR")]
+[cpp_name("NWB_REGISTER_COOK_EXTERNAL_SOURCE_COLLECTOR")]
 extern registration CookExternalSourceCollector(collectFn);
 
 

@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/filesystem/volume_types.h>"), cpp_name("::NWB::Core::Filesystem::VolumeUsage::Enum")]
+[cpp_name("::NWB::Core::Filesystem::VolumeUsage::Enum")]
 extern enum VolumeUsage : u8{
     RuntimeReadOnly,
     RuntimeReadWrite,
@@ -13,14 +13,14 @@ extern enum VolumeUsage : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/filesystem/volume_types.h>"), cpp_name("::NWB::Core::Filesystem::VolumeBuildConfig")]
+[cpp_name("::NWB::Core::Filesystem::VolumeBuildConfig")]
 extern class VolumeBuildConfig{
     CompactString volumeName;
     u64 segmentSize;
     u64 metadataSize;
 };
 
-[cpp_header("<core/filesystem/volume_types.h>"), cpp_name("::NWB::Core::Filesystem::VolumeMountDesc")]
+[cpp_name("::NWB::Core::Filesystem::VolumeMountDesc")]
 extern class VolumeMountDesc{
     CompactString volumeName;
     Path mountDirectory;
@@ -35,14 +35,14 @@ extern class VolumeMountDesc{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/filesystem/volume_types.h>"), cpp_name("::NWB::Core::Filesystem::ComputeVolumeMetadataRequirement")]
+[cpp_name("::NWB::Core::Filesystem::ComputeVolumeMetadataRequirement")]
 extern Expected<u64> ComputeVolumeMetadataRequirement(in isize a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/filesystem/volume_types.h>"), cpp_name("::NWB::Core::Filesystem::VolumeUsage::s_VolumeUsageRuntimeReadOnlyBase")]
+[cpp_name("::NWB::Core::Filesystem::VolumeUsage::s_VolumeUsageRuntimeReadOnlyBase")]
 extern const u8 s_VolumeUsageRuntimeReadOnlyBase;
 
 

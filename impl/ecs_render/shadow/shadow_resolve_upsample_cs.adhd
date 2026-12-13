@@ -9,13 +9,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_define("NWB_SHADOW_RESOLVE_CHANNELS", "1", "3"), no_param_spill]
+[shader_define("NWB_SHADOW_RESOLVE_CHANNELS", "1", "3"), no_param_spill]
 class ShadowResolveUpsamplePipeline{
-    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
+    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
         in GpuTexture2D<f32x4> geometry,
         in GpuTexture2D<f32x4> depth,
         in GpuTexture2D<f32x4> worldPosition,
@@ -25,6 +22,9 @@ class ShadowResolveUpsamplePipeline{
         in GpuConstant<NwbSceneShadingBuffer> sceneShading,
         in NwbShadowResolveParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
         const u32 slotStart = params.lightSlotStart;
         const u32 slotEnd = Min(slotStart + params.lightSlotCount, s_ShaderSceneShadowSlotCount);
         NwbShadowGuidedUpsampleRun(

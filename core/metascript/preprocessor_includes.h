@@ -29,6 +29,7 @@ public:
     virtual void popIncludeScope()noexcept{}
     [[nodiscard]] virtual MStringView resolveIncludeNamespace(MStringView)const noexcept{ return {}; }
     [[nodiscard]] virtual MString resolveCanonicalIncludePath(MStringView, MetaArena& arena)const{ return MString(arena); }
+    [[nodiscard]] virtual MString resolveSiblingCppHeader(MStringView, MetaArena& arena, MString&)const{ return MString(arena); }
 };
 
 

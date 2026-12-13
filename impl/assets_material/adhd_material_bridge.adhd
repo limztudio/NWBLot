@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets_material/adhd_material_bridge.h>"), cpp_name("::NWB::Impl::ExtractAdhdMaterialInterface")]
+[cpp_name("::NWB::Impl::ExtractAdhdMaterialInterface")]
 extern b8 ExtractAdhdMaterialInterface(
     in Path sourcePath,
     in Span<Path> includeDirectories,
@@ -16,7 +16,7 @@ extern b8 ExtractAdhdMaterialInterface(
     mut String outErrorMessage
 );
 
-[cpp_header("<impl/assets_material/adhd_material_bridge.h>"), cpp_name("::NWB::Impl::TryExtractAdhdMaterialInterfaceIfPresent")]
+[cpp_name("::NWB::Impl::TryExtractAdhdMaterialInterfaceIfPresent")]
 extern b8 TryExtractAdhdMaterialInterfaceIfPresent(
     in Path sourcePath,
     in Span<Path> includeDirectories,

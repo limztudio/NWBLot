@@ -10,31 +10,31 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::BindMerge")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::BindMerge")]
 extern GatherMergeCallback BindGatherMerge<Policy>();
 
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::OwnPath")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::OwnPath")]
 extern GlobalPath OwnGraphicsPath(mut auto storage, in auto path);
 
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::AppendCatalogFile")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::AppendCatalogFile")]
 extern void AppendTestCatalogFile(mut CookFileCatalog catalog, in Path root, in Path file, in StringView normalized, in StringView virtualRoot);
 
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::CurrentTestName")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::CurrentTestName")]
 extern StringView GraphicsCurrentTestName();
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::MergeOutput")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::MergeOutput")]
 extern mut HeapStorageVector<u8> TestGatherOutput(mut BinaryUpdateContext context);
 [cpp_header("<core/assets/volume/pack_manifest.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AppendPayloadBytesToManifest")]
 extern b8 AppendTestCookPayload(in Name name, in Span<u8> bytes, mut CookPackManifest manifest, in u64 key);
 
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::TakeAssetValue")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::TakeAssetValue")]
 extern Expected<Asset> TakeTestAssetValue<Asset>(mut IAsset source);
 
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::DeriveOwnedPath")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::DeriveOwnedPath")]
 extern Expected<GlobalString> DeriveOwnedPathText(in auto root, in StringView virtualRoot, in auto source, mut HeapStorage owner, mut auto scratch);
 
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::RegistryEntries")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::RegistryEntries")]
 extern mut HeapStorageVector<Entry> GraphicsRegistryEntries<Entry>(mut CookEntryRegistry registry, in Name type);
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::HasBucket")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::HasBucket")]
 extern b8 HasCookEntryRegistryBucket(in CookEntryRegistry registry, in Name type);
 [cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ParseAssetMetadata")]
 extern b8 ParseGraphicsAssetMetadata(in auto files, in auto cache, mut auto outputStorage, mut auto scheduler, mut auto scratch, mut ParsedAssetMetadata metadata);
@@ -56,11 +56,11 @@ extern class DiscoveredPathSet{
     usize bucket_count()const;
     usize size()const;
 };
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::DiscoveredPaths")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::DiscoveredPaths")]
 extern DiscoveredPathSet NewDiscoveredPaths(mut auto storage);
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::Hasher<AStringView>{}")]
+[cpp_name("::Hasher<AStringView>{}")]
 extern usize HashDiscoveredPath(in StringView path);
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::CStringByte")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::CStringByte")]
 extern u8 GraphicsStringByte(in auto text, in usize index);
 
 [cpp_header("<tests/common/memory_sdk.h>"), cpp_name("::NWB::Tests::TestAString")]
@@ -103,7 +103,7 @@ extern class AssetRootResolutionError{
 };
 [cpp_header("<core/assets/cook_paths.h>"), cpp_name("::NWB::Core::Assets::ResolveAssetRoots")]
 extern Expected<HeapStorageVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveGraphicsRoots(in auto root, in auto sources, in b8 infer, in AssetRootDuplicatePolicy policy, mut auto scratch);
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::PrepareCacheRecord")]
+[cpp_name("::NWB::Tests::GraphicsCookToolSdk::PrepareCacheRecord")]
 extern void PrepareGraphicsCacheRecord(...);
 [cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::AssetPathsDetail::BuildDerivedAssetVirtualPathText")]
 extern Expected<PathScratchString> DeriveGraphicsScratchPath(in auto root, in StringView virtualRoot, in auto source, mut auto output, mut auto scratch);

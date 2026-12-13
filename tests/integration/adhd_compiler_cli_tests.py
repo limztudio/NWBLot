@@ -172,6 +172,10 @@ def run_layout_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         "class CounterRef{ private mut u32 count; public CounterRef(mut u32 count){ this.count = count; } }\n"
         "class Owner{ private u8 first = 0u; private u32 count = 0u; private CounterRef last; "
         "public Owner(){ this.last = CounterRef(this.count); } }\n"
+        "[align(4)] class WireHeader{ public u8 tag = 0u; public u32 value = 0u; }\n"
+        "[align(4), serialize] class WireField{ public u32 value = 0u; }\n"
+        "static_assert(offset_of<WireHeader>(value) == 4u);\n"
+        "static_assert(align_of<WireField>() == 4u);\n"
         "[align(8)] class WirePair<T, U>{ public T tag; public U value; }\n"
         "static_assert(offset_of<WirePair<u8, u32>>(value) == 4u);\n"
         "static_assert(align_of<WirePair<u8, u32>>() == 8u);\n"
@@ -212,6 +216,9 @@ def run_layout_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         raise AssertionError("sibling-borrow class changed the declared field order")
     if "last(this->count)" not in header + generated:
         raise AssertionError("sibling-borrow field lost its constructor borrow of an earlier sibling")
+    wire = header[header.index("class alignas(4) WireHeader final{"):].split("};", 1)[0]
+    if wire.index("u8 tag") > wire.index("u32 value") or "class alignas(4) WireField" not in header:
+        raise AssertionError("alignment must preserve field order and disable serialized packing")
     if "class alignas(8) WirePair" not in header:
         raise AssertionError(f"missing record alignment:\n{header}")
     imported = (output / "consumer_layout.adhd.h").read_text(encoding="utf-8")
@@ -236,6 +243,7 @@ def run_layout_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         ("[arena] extern class BadExternArena;", "unsupported attribute on class"),
         ("class A{} class B{ public B(in A a){} } class Retains{ private in B b; public Retains(in B value){ this.b = value; } } "
          "void Bad(in A a){ Retains dangling(a); }", "a retained reference cannot bind to a temporary created by an implicit class conversion"),
+        ("[align(4)] class Item{ public u32 value; }", "natural alignment and field order already match"),
         ("[align(3)] class Item{}", "power-of-two"),
         ("[align(0)] class Item{}", "power-of-two"),
         ("[layout(8)] class Item{}", "unsupported attribute on class"),
@@ -299,6 +307,136 @@ def run_shared_specialization_cli_test(compiler: pathlib.Path, root: pathlib.Pat
             raise AssertionError(f"imported specialization did not lower its borrowed local:\n{header}")
     if len(guards[left]) != 1 or len(guards[right]) != 2 or not guards[left] < guards[right]:
         raise AssertionError(f"independent imports disagree on the specialization guards: {guards}")
+
+
+def run_cpp_sibling_cli_test(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    folder = root / "cpp_sibling"
+    sdk = folder / "sdk"
+    nested = sdk / "nested"
+    clients = folder / "clients"
+    output = folder / "generated"
+    depfile = folder / "consumer.d"
+    nested.mkdir(parents=True)
+    clients.mkdir()
+    (nested / "widget.h").write_text(
+        "#pragma once\n"
+        "enum class WidgetMode : unsigned int { On = 1u };\n"
+        "struct Widget { unsigned int value() const; };\n"
+        "inline constexpr unsigned int WidgetWidth = 4u;\n"
+        "unsigned int InspectWidget(Widget, WidgetMode);\n",
+        encoding="utf-8",
+    )
+    (nested / "widget.adhd").write_text(
+        '[cpp_name("WIDGET_REGISTER")] extern registration BindWidget(label);\n'
+        "extern enum WidgetMode : u32 { On = 1u, }\n"
+        "extern class Widget{ public u32 value() const; }\n"
+        "extern const u32 WidgetWidth;\n"
+        "extern u32 InspectWidget(in Widget widget, in WidgetMode mode);\n",
+        encoding="utf-8",
+    )
+    (sdk / "module.adhd").write_text(
+        '#include "nested/widget.adhd"\n'
+        '[cpp_header("<sdk/alternate.h>"), cpp_name("::Custom::Read")] extern u32 ReadAlias();\n',
+        encoding="utf-8",
+    )
+    (sdk / "module.h").write_text("#error explicit header should win\n", encoding="utf-8")
+    (sdk / "alternate.h").write_text("namespace Custom { unsigned int Read(); }\n", encoding="utf-8")
+    (sdk / "wrapper.adhd").write_text(
+        "namespace_wrapper WRAPPED;\nextern u32 WrappedValue();\n", encoding="utf-8"
+    )
+    (sdk / "slang.adhd").write_text('[slang_name("OnlySlang")] extern u32 OnlySlang();\n', encoding="utf-8")
+    (sdk / "bare.adhd").write_text("extern u32 PlainValue();\n", encoding="utf-8")
+    for decoy in (sdk / "wrapper.h", sdk / "slang.h", root / "bare.h"):
+        decoy.write_text("#error unrelated C++ header\n", encoding="utf-8")
+    (clients / "consumer.h").write_text(
+        "unsigned int LocalValue();\nnamespace Native { unsigned int Different(); }\n", encoding="utf-8"
+    )
+    (clients / "consumer.adhd").write_text(
+        '#include <sdk/module.adhd>\n'
+        '#include <sdk/wrapper.adhd>\n#include <sdk/slang.adhd>\n#include <sdk/bare.adhd>\n'
+        "registration BindWidget(WidgetLabel);\n"
+        "extern u32 LocalValue();\n"
+        '[cpp_name("::Native::Different")] extern u32 LocalAlias();\n'
+        "u32 Consume(in Widget widget){\n"
+        "    return InspectWidget(widget, WidgetMode::On) + widget.value() + WidgetWidth + ReadAlias() + LocalValue()\n"
+        "        + LocalAlias() + WrappedValue() + PlainValue();\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    run_adhd_compiler(
+        compiler,
+        [
+            "--input", clients / "consumer.adhd", "--output", output, "--depfile", depfile,
+            "--namespace", "CliSibling", "-I", folder, "--cpp-include-dir", folder,
+        ],
+        cwd=root,
+        expect_ok=True,
+        context="C++ sibling header inference",
+    )
+    header = (output / "consumer.adhd.h").read_text(encoding="utf-8")
+    source = (output / "consumer.adhd.cpp").read_text(encoding="utf-8")
+    deps = unescape_gcc_depfile_text(depfile.read_text(encoding="utf-8"))
+    for path in ("clients/consumer.h", "sdk/nested/widget.h"):
+        if f"#include <{path}>" not in header or path not in deps:
+            raise AssertionError(f"missing C++ dependency {path}:\n{header}\n{deps}")
+    excluded = ("module.h", "wrapper.h", "slang.h", "bare.h", "::WrappedValue", "::PlainValue")
+    if any(name in header + source + deps for name in excluded) or "::Widget" not in header or "#include <sdk/alternate.h>" not in header:
+        raise AssertionError(f"incorrect C++ mirror or explicit override:\n{header}\n{deps}")
+    for symbol in ("WIDGET_REGISTER(WidgetLabel)", "::InspectWidget", "::WidgetMode::On", "::WidgetWidth", "::Custom::Read", "::LocalValue", "::Native::Different"):
+        if symbol not in source + header:
+            raise AssertionError(f"missing C++ name {symbol}:\n{header}\n{source}")
+
+    mirror = sdk / "generated.adhd"
+    mirror.with_suffix(".h").write_text(
+        "unsigned int Native();\nnamespace Custom { unsigned int Aliased(); }\n",
+        encoding="utf-8",
+    )
+    caller = clients / "caller.adhd"
+    use_native = "u32 Call(){ return Native() + Aliased(); }\n"
+    caller.write_text(use_native, encoding="utf-8")
+    common = ["--input", caller, "--output", output, "-I", folder, "--cpp-include-dir", folder]
+    run_adhd_compiler(
+        compiler,
+        [*common, "--cpp-header", "sdk/generated.h", "--emit-cpp-externs", mirror],
+        cwd=root,
+        expect_ok=True,
+        context="emitting colocated C++ externs",
+    )
+    generated = mirror.read_text(encoding="utf-8")
+    if "cpp_header" in generated or 'cpp_name("::Native")' in generated or 'cpp_name("::Custom::Aliased")' not in generated:
+        raise AssertionError(f"incorrect generated C++ extern defaults:\n{generated}")
+    other = sdk / "other.adhd"
+    other.with_suffix(".h").write_text("#error different C++ target\n", encoding="utf-8")
+    run_adhd_compiler(
+        compiler,
+        [*common, "--cpp-header", "sdk/generated.h", "--emit-cpp-externs", other],
+        cwd=root,
+        expect_ok=True,
+        context="emitting C++ externs at a different location",
+    )
+    standalone = other.read_text(encoding="utf-8")
+    if 'cpp_header("sdk/generated.h")' not in standalone or 'cpp_name("::Native")' not in standalone:
+        raise AssertionError(f"missing explicit C++ extern overrides:\n{standalone}")
+    caller.write_text('#include <sdk/generated.adhd>\n' + use_native, encoding="utf-8")
+    run_adhd_compiler(compiler, common, cwd=root, expect_ok=True, context="reusing colocated C++ externs")
+    roundtrip = "".join((output / f"caller.adhd.{ext}").read_text(encoding="utf-8") for ext in ("h", "cpp"))
+    if any(item not in roundtrip for item in ("#include <sdk/generated.h>", "::Native()", "::Custom::Aliased()")):
+        raise AssertionError(f"failed to preserve C++ extern bindings:\n{roundtrip}")
+
+    redundant = clients / "redundant.adhd"
+    redundant.with_suffix(".h").write_text("unsigned int Redundant();\n", encoding="utf-8")
+    for attribute in ('cpp_header("<clients/redundant.h>")', 'cpp_name("::Redundant")'):
+        redundant.write_text(f"[{attribute}] extern u32 Redundant();\n", encoding="utf-8")
+        result = run_adhd_compiler(
+            compiler,
+            ["--input", redundant, "--output", output, "--cpp-include-dir", folder.relative_to(root)],
+            cwd=root,
+            expect_ok=False,
+            context=f"redundant {attribute}",
+        )
+        expected = f"redundant '[{attribute.split('(')[0]}"
+        if expected not in result.stdout + result.stderr:
+            raise AssertionError(f"missing {expected} diagnostic:\n{result.stdout}\n{result.stderr}")
 
 
 def run_cpp_import_cli_tests(compiler: pathlib.Path, root: pathlib.Path, ninja: str | None) -> None:
@@ -649,7 +787,6 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
 
     cs_file = shader_dir / "lighting_cs.adhd"
     cs_file.write_text(
-        "[gpu_pipeline]\r\n"
         "class DeferredLightingPipeline{\r\n"
         "    [numthreads(8, 8, 1), shader_opt(\"maximal\"), shader_define(\"FOO\", \"0\", \"1\")]\r\n"
         "    public void compute(){}\r\n"
@@ -1590,7 +1727,6 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
             "class PushData{ public u32 texIdx = 0u; public f32 alphaCutoff = 0.5f; }\n"
             "class VsIn{ public f32x3u pos; public f32x2u uv; }\n"
             "class VsOut{ [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f); public f32x2u uv; }\n"
-            "[gpu_pipeline]\n"
             "class GraphicsStagesPipe{\n"
             "    public VsOut vertex(in VsIn input){\n"
             "        VsOut vout;\n"
@@ -1614,7 +1750,6 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
             "mesh_stage.adhd",
             "class MeshPayload{ public u32 baseVertex = 0u; }\n"
             "class MeshVertex{ [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f); public f16x4 color = f16x4(0.0h); }\n"
-            "[gpu_pipeline]\n"
             "class MeshStagePipe{\n"
             "    [numthreads(1, 1, 1)]\n"
             "    public void mesh(out OutputVertices<MeshVertex, 3> verts, out OutputIndices<u32x3u, 1> tris, in MeshPayload p){\n"
@@ -1754,7 +1889,7 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         "}\r\n"
         "class Phase1VsOut{\r\n"
         "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
-        "    [nointerpolation] public u32 flatId = 0u;\r\n"
+        "    public u32 flatId = 0u;\r\n"
         "    [noperspective] public f32x2u linUv = f32x2u(0.0f);\r\n"
         "    [sample] public f32 sampleWeight = 1.0f;\r\n"
         "    [centroid] public f32x2u centroidUv = f32x2u(0.0f);\r\n"
@@ -1957,7 +2092,7 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
         "void RunCpuAtomicTest(mut Span<u32> words, mut Span<i32> signedWords, in u32 addend){\r\n"
         "    GpuRunCpu(CpuAtomicKernel, words.size(), words, signedWords, addend);\r\n"
         "}\r\n"
-        "[gpu_pipeline, shader_opt(\"maximal\"), shader_define(\"PASS\", \"opaque\", \"alpha\")]\r\n"
+        "[shader_opt(\"maximal\"), shader_define(\"PASS\", \"opaque\", \"alpha\")]\r\n"
         "class DrawPipe{\r\n"
         "    public PipeVertOut vertex([semantic(\"SV_VertexID\")] in u32 vertexId, in f32 scale){\r\n"
         "        PipeVertOut o;\r\n"
@@ -1996,7 +2131,7 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
         "void RunHostAndDispatch(mut Span<f32> grid, in u32 width, in u32 height, in f32 bias){\r\n"
         "    GpuRunCpu(GridScaleCpuKernel, width, height, grid, width, bias);\r\n"
         "}\r\n"
-        "[gpu_pipeline, shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"QUALITY\", \"low\", \"high\")]\r\n"
+        "[shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"QUALITY\", \"low\", \"high\")]\r\n"
         "class VariantPipe{\r\n"
         "    [numthreads(8, 1, 1)]\r\n"
         "    public void compute(){}\r\n"
@@ -2237,7 +2372,7 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
         "    outBytes.store<u32>(i * 4u, v);\r\n"
         "    words[i] = v;\r\n"
         "}\r\n"
-        "[gpu_pipeline, shader_define(\"MODE\", \"opaque\", \"wire\")]\r\n"
+        "[shader_define(\"MODE\", \"opaque\", \"wire\")]\r\n"
         "class Wave4GfxPipe{\r\n"
         "    public Wave4VertOut vertex(in Wave4VertIn v, in f32 scale){\r\n"
         "        Wave4VertOut o;\r\n"
@@ -2250,7 +2385,7 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
         "        return f32x4(VectorSingle(c) * gain);\r\n"
         "    }\r\n"
         "}\r\n"
-        "[gpu_pipeline, shader_define(\"LOD\", \"l0\", \"l1\")]\r\n"
+        "[shader_define(\"LOD\", \"l0\", \"l1\")]\r\n"
         "class Wave4MeshPipe{\r\n"
         "    [numthreads(1, 1, 1)]\r\n"
         "    public void mesh(in f32 scale, out OutputVertices<Wave4VertOut, 3u> verts, out OutputIndices<u32x3u, 1u> tris, out OutputPrimitives<Wave4PrimOut, 1u> prims){\r\n"
@@ -2265,10 +2400,11 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
         "        return v.svPos;\r\n"
         "    }\r\n"
         "}\r\n"
-        "[gpu_pipeline]\r\n"
         "class Wave4CompPipe{\r\n"
         "    [numthreads(8, 1, 1)]\r\n"
-        "    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, [semantic(\"SV_GroupIndex\")] in u32 gidx, mut GpuSpan<u32> outVals){\r\n"
+        "    public void compute(mut GpuSpan<u32> outVals){\r\n"
+        "        const u32x3u tid = GpuIndex3();\r\n"
+        "        const u32 gidx = GpuGroupIndex();\r\n"
         "        [groupshared] u32 s_Seed;\r\n"
         "        if(gidx == 0u){ s_Seed = 42u; }\r\n"
         "        GroupMemoryBarrierWithGroupSync();\r\n"
@@ -2492,7 +2628,6 @@ def run_seamless_wave5_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
         "        return o;\r\n"
         "    }\r\n"
         "}\r\n"
-        "[gpu_pipeline]\r\n"
         "class Wave5AmpMeshPipe{\r\n"
         "    [numthreads(1, 1, 1)]\r\n"
         "    public void amplification(in f32 scale){\r\n"
@@ -2685,19 +2820,18 @@ def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root
         "void FreeSpanHelper(in u32 idx, mut GpuSpan<u32> outSpan, in u32 extra){\r\n"
         "    outSpan[idx] = outSpan[idx] + extra + idx;\r\n"
         "}\r\n"
-        "[gpu_pipeline]\r\n"
         "class HlCompPipe{\r\n"
         "    private void applyStep(in u32 idx, mut HlPipeState st, in u32 factor){\r\n"
         "        st.dst[idx] = idx * factor + st.bias;\r\n"
         "        FreeSpanHelper(idx, st.dst, 2u);\r\n"
         "    }\r\n"
         "    [numthreads(8, 1, 1)]\r\n"
-        "    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut HlPipeState st, in u32 factor){\r\n"
+        "    public void compute(mut HlPipeState st, in u32 factor){\r\n"
+        "        const u32x3u tid = GpuIndex3();\r\n"
         "        if(tid.x >= st.dst.size()){ return; }\r\n"
         "        this.applyStep(tid.x, st, factor);\r\n"
         "    }\r\n"
         "}\r\n"
-        "[gpu_pipeline]\r\n"
         "class HlMeshIndPipe{\r\n"
         "    [numthreads(1, 1, 1)]\r\n"
         "    public void mesh(in f32 scale, out OutputVertices<HlVertOut, 3u> verts, out OutputIndices<u32x3u, 1u> tris, out OutputPrimitives<HlMeshPrim, 1u> prims){\r\n"
@@ -2708,7 +2842,7 @@ def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root
         "    }\r\n"
         "    public f32x4 fragment(in HlVertOut v){ return v.svPos; }\r\n"
         "}\r\n"
-        "[gpu_pipeline, shader_define(\"RT\", \"fast\", \"hq\")]\r\n"
+        "[shader_define(\"RT\", \"fast\", \"hq\")]\r\n"
         "class HlRtPipe{\r\n"
         "    public void raygeneration(in GpuAccelStruct tlas, mut GpuRWTexture2D<f32x4> outImg){\r\n"
         "        HlRayPayload payload;\r\n"
@@ -3188,11 +3322,9 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
         "    }\r\n"
         "}\r\n"
         "class CoherentCfg{ public u32 gain = 2u; public u32 offset = 10u; }\r\n"
-        "[gpu_pipeline]\r\n"
         "class CoherentComputePipe{\r\n"
         "    [numthreads(4, 1, 1)]\r\n"
         "    public void compute(\r\n"
-        "        [semantic(\"SV_DispatchThreadID\")] in u32x3u tid,\r\n"
         "        in GpuSpan<u32> inVals,\r\n"
         "        in GpuBuffer<u32> roBuf,\r\n"
         "        in GpuRawBuffer roRaw,\r\n"
@@ -3200,6 +3332,7 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
         "        out GpuSpan<u32> outVals,\r\n"
         "        mut GpuRWRawBuffer rwRaw\r\n"
         "    ){\r\n"
+        "        const u32x3u tid = GpuIndex3();\r\n"
         "        if(tid.x >= outVals.size()){ return; }\r\n"
         "        const CoherentCfg c = cfg.load();\r\n"
         "        const u32 v = inVals[tid.x] * c.gain + roBuf[tid.x] + roRaw.loadU32(tid.x * 4u) + c.offset;\r\n"
@@ -3333,15 +3466,14 @@ def run_language_cpu_ergonomics_e2e_cli_tests(compiler: pathlib.Path, root: path
         "    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n"
         "    public u32 dispatchCount = 0u;\r\n"
         "}\r\n"
-        "[gpu_pipeline]\r\n"
         "class MultiWaveErgPipe{\r\n"
         "    [numthreads(40)]\r\n"
         "    public void compute(\r\n"
-        "        [semantic(\"SV_DispatchThreadID\")] in u32x3u tid,\r\n"
         "        mut GpuSpan<u32> outScalar,\r\n"
         "        mut GpuSpan<f32x4> outVec,\r\n"
         "        mut GpuSpan<u32> outSharedTotal\r\n"
         "    ){\r\n"
+        "        const u32x3u tid = GpuIndex3();\r\n"
         "        [groupshared] u32 shAccum;\r\n"
         "        if(GpuLocalIndex() == 0u){ shAccum = 0u; }\r\n"
         "        DeviceMemoryBarrierWithGroupSync();\r\n"
@@ -3388,10 +3520,10 @@ def run_language_cpu_ergonomics_e2e_cli_tests(compiler: pathlib.Path, root: path
         "        outSharedTotal[tid.x] = shAccum;\r\n"
         "    }\r\n"
         "}\r\n"
-        "[gpu_pipeline]\r\n"
         "class WaveDoubleAndLoopEpochPipe{\r\n"
         "    [numthreads(32)]\r\n"
-        "    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<f64> outD, mut GpuSpan<u32> outI){\r\n"
+        "    public void compute(mut GpuSpan<f64> outD, mut GpuSpan<u32> outI){\r\n"
+        "        const u32x3u tid = GpuIndex3();\r\n"
         "        f64 acc = 0.0;\r\n"
         "        for(u32 it = 0u; it < 3u; ++it){\r\n"
         "            acc = acc + WaveActiveSum(cast<f64>(it + 1u));\r\n"
@@ -3591,7 +3723,6 @@ def run_canonical_include_regression_test(compiler: pathlib.Path, root: pathlib.
     pipe_adhd = sub_b_gpu / "pipe.adhd"
     pipe_adhd.write_text(
         '#include "helper.adhd"\n'
-        "[gpu_pipeline]\n"
         "class CanonTestPipeline{\n"
         "    [numthreads(s_GroupSizeB, 1, 1)]\n"
         "    public void compute(in SubBPush push){\n"
@@ -3640,7 +3771,6 @@ def run_canonical_include_regression_test(compiler: pathlib.Path, root: pathlib.
     ns_pipe = ns_smoke_dir / "cross_ns_pipe.adhd"
     ns_pipe.write_text(
         "#include <impl/demo/consts.adhd>\n"
-        "[gpu_pipeline]\n"
         "class CrossNsPipePipeline{\n"
         "    [numthreads(s_CrossNsGroupSize, 1, 1)]\n"
         "    public void compute(in u32 value){}\n"
@@ -3882,7 +4012,7 @@ def run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path
         "void ModeKernel(mut GpuSpan<u32> outWords, in u32 val){\r\n"
         "    outWords[GpuIndex()] = val;\r\n"
         "}\r\n"
-        "[gpu_pipeline, shader_opt(\"high\"), shader_define(\"SHARED\", \"0\", \"1\")]\r\n"
+        "[shader_opt(\"high\"), shader_define(\"SHARED\", \"0\", \"1\")]\r\n"
         "class AsymGfxPipe{\r\n"
         "    [shader_define(\"VS_SKIN\", \"0\", \"1\"), shader_opt(\"maximal\")]\r\n"
         "    public W1BVertOut vertex(in f32 scale){\r\n"
@@ -4088,7 +4218,7 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
         "gpu_instantiate ScaleKernel<f32, 32>;\r\n"
         "[shader_opt(\"maximal\")]\r\n"
         "gpu_instantiate ScaleKernel<u32, 64>;\r\n"
-        "[gpu_pipeline, shader_define(\"QUALITY\", \"low\", \"high\")]\r\n"
+        "[shader_define(\"QUALITY\", \"low\", \"high\")]\r\n"
         "class GfxPipe<V>{\r\n"
         "    public VertOut<V> vertex(in VertIn<V> v, in VectorSingle tint){\r\n"
         "        VertOut<V> o;\r\n"
@@ -4101,7 +4231,6 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
         "    }\r\n"
         "}\r\n"
         "gpu_instantiate GfxPipe<f32x4>;\r\n"
-        "[gpu_pipeline]\r\n"
         "class CompPipe<T, const u32 WG>{\r\n"
         "    [numthreads(WG, 1, 1)]\r\n"
         "    public void compute(mut GpuSpan<T> outBuf, in T bias){\r\n"
@@ -4446,7 +4575,6 @@ def run_wave2_declarative_pipeline_state_e2e_cli_tests(compiler: pathlib.Path, r
         "    public u32 p2 = 0u;\r\n"
         "}\r\n"
         "[\r\n"
-        "    gpu_pipeline,\r\n"
         "    topology(\"TriangleStrip\"),\r\n"
         "    raster(fill = \"Wireframe\", cull = \"Front\", front_ccw = true, depth_clip = false, depth_bias = -3, slope_scaled_depth_bias = 0.5f, depth_bias_clamp = 0.125f),\r\n"
         "    depth_stencil(test = true, write = false, func = \"GreaterOrEqual\", stencil = true, stencil_read_mask = 0xAAu, stencil_write_mask = 0x55u, stencil_ref = 3u, dynamic_stencil_ref = true, front_fail = \"Keep\", front_depth_fail = \"IncrementAndClamp\", front_pass = \"Replace\", front_func = \"Equal\", back_fail = \"Zero\", back_depth_fail = \"DecrementAndWrap\", back_pass = \"Invert\", back_func = \"NotEqual\"),\r\n"
@@ -4468,7 +4596,6 @@ def run_wave2_declarative_pipeline_state_e2e_cli_tests(compiler: pathlib.Path, r
         "    }\r\n"
         "}\r\n"
         "[\r\n"
-        "    gpu_pipeline,\r\n"
         "    raster(cull = \"None\"),\r\n"
         "    depth_stencil(test = true, write = true, func = \"LessOrEqual\"),\r\n"
         "    blend(enable = true, src = \"One\", dst = \"One\", op = \"Add\"),\r\n"
@@ -4487,7 +4614,6 @@ def run_wave2_declarative_pipeline_state_e2e_cli_tests(compiler: pathlib.Path, r
         "    }\r\n"
         "}\r\n"
         "[\r\n"
-        "    gpu_pipeline,\r\n"
         "    ray_tracing(max_recursion_depth = 3u, allow_opacity_micromaps = true),\r\n"
         "    ray_hit_group(name = \"Primary\", closest_hit = true, any_hit = true),\r\n"
         "    ray_hit_group(name = \"Proc\", closest_hit = true, intersection = true)\r\n"
@@ -4691,7 +4817,6 @@ def run_wave3a_raytracing_intrinsics_and_indirect_e2e_cli_tests(compiler: pathli
         "    public f32x2u uv = f32x2u(0.0f);\r\n"
         "}\r\n"
         "[\r\n"
-        "    gpu_pipeline,\r\n"
         "    ray_tracing(max_recursion_depth = 2u)\r\n"
         "]\r\n"
         "class W3ARtPipe{\r\n"
@@ -4882,9 +5007,6 @@ def run_wave3b_mesh_amp_perprimitive_e2e_cli_tests(compiler: pathlib.Path, root:
         "    public u32 matId = 0u;\r\n"
         "    public f32x4 tint = f32x4(1.0f);\r\n"
         "}\r\n"
-        "[\r\n"
-        "    gpu_pipeline\r\n"
-        "]\r\n"
         "class Wave3BMeshPrimPipe{\r\n"
         "    [numthreads(4, 1, 1)]\r\n"
         "    public void amplification(in Wave3BMeshUniforms u){\r\n"
@@ -4922,9 +5044,6 @@ def run_wave3b_mesh_amp_perprimitive_e2e_cli_tests(compiler: pathlib.Path, root:
         "        return f32x4(VectorSingle(p.tint) * VectorSingle(v.uv.x + cast<f32>(p.primId + p.matId) * u.scale));\r\n"
         "    }\r\n"
         "}\r\n"
-        "[\r\n"
-        "    gpu_pipeline\r\n"
-        "]\r\n"
         "class Wave3BImplicitPrimPipe{\r\n"
         "    [numthreads(1, 1, 1)]\r\n"
         "    public void mesh(out OutputPrimitives<Wave3BPrimOut, 1> prims, out OutputVertices<Wave3BVertOut, 3> verts, out OutputIndices<u32x3u, 1> tris){\r\n"
@@ -5156,9 +5275,6 @@ def run_wave3c_tess_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         "    public f32x2u uv = f32x2u(0.0f);\r\n"
         "    public f32 weight = 1.0f;\r\n"
         "}\r\n"
-        "[\r\n"
-        "    gpu_pipeline\r\n"
-        "]\r\n"
         "class W3CTriTessGeomPipe{\r\n"
         "    public W3CVSOut vertex(in W3CVertIn vin, in f32 tessLevel){\r\n"
         "        W3CVSOut o;\r\n"
@@ -5203,9 +5319,6 @@ def run_wave3c_tess_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         "        return f32x4(fin.uv.x, fin.uv.y, fin.weight, 1.0f);\r\n"
         "    }\r\n"
         "}\r\n"
-        "[\r\n"
-        "    gpu_pipeline\r\n"
-        "]\r\n"
         "class W3CQuadTessPipe{\r\n"
         "    public W3CVSOut vertex(in W3CVertIn vin){ W3CVSOut o; o.pos = vin.pos; o.uv = vin.uv; return o; }\r\n"
         "    private W3CPatchConstQuad quadPc(in InputPatch<W3CVSOut, 4> patch){\r\n"
@@ -5225,7 +5338,6 @@ def run_wave3c_tess_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         "    }\r\n"
         "    public f32x4 fragment(in W3CDSOut fin){ return f32x4(fin.uv.x, fin.uv.y, fin.weight, 1.0f); }\r\n"
         "}\r\n"
-        "[gpu_pipeline]\r\n"
         "class W3CLineGeomPipe{\r\n"
         "    public W3CDSOut vertex(in W3CVertIn vin){ W3CDSOut o; o.pos = vin.pos; o.uv = vin.uv; o.weight = 1.0f; return o; }\r\n"
         "    [maxvertexcount(2)]\r\n"
@@ -5981,7 +6093,7 @@ def run_wave5c_spec_constants_and_wavesize_e2e_cli_tests(compiler: pathlib.Path,
         "class W5CE2EVOut{\r\n"
         "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
         "}\r\n"
-        "[gpu_pipeline, rt_formats(\"RGBA16_FLOAT\")]\r\n"
+        "[rt_formats(\"RGBA16_FLOAT\")]\r\n"
         "class W5CE2EPipe{\r\n"
         "    [wavesize(64)]\r\n"
         "    public W5CE2EVOut vertex(){\r\n"
@@ -6159,26 +6271,21 @@ def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         "class WaMatInst{\r\n"
         "    public u32 instanceWordBase = 0u;\r\n"
         "}\r\n"
-        "[material_loader]\r\n"
         "WaMatInst LoadWaMatInst(in WaMatCtx material){\r\n"
         "    WaMatInst inst;\r\n"
         "    inst.instanceWordBase = 0u;\r\n"
         "    return inst;\r\n"
         "}\r\n"
-        "[material_loader]\r\n"
         "f32x4 LoadWaConstFloat4(in WaMatCtx material, in u32 offset){\r\n"
         "    const u32 w = offset >> 2u;\r\n"
         "    return f32x4(AsFloat(material.constWords[w]), AsFloat(material.constWords[w + 1u]), AsFloat(material.constWords[w + 2u]), AsFloat(material.constWords[w + 3u]));\r\n"
         "}\r\n"
-        "[material_loader]\r\n"
         "u32 LoadWaConstU32(in WaMatCtx material, in u32 offset){\r\n"
         "    return material.constWords[offset >> 2u];\r\n"
         "}\r\n"
-        "[material_loader]\r\n"
         "b8 LoadWaConstBool(in WaMatCtx material, in u32 offset){\r\n"
         "    return ((material.constWords[offset >> 2u] >> ((offset & 3u) * 8u)) & 0xffu) != 0u;\r\n"
         "}\r\n"
-        "[material_loader]\r\n"
         "i8x2 LoadWaConstChar2(in WaMatCtx material, in u32 offset){\r\n"
         "    const u32 b0 = (material.constWords[offset >> 2u] >> ((offset & 3u) * 8u)) & 0xffu;\r\n"
         "    const u32 off1 = offset + 1u;\r\n"
@@ -6187,11 +6294,9 @@ def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         "    const i32 s1 = cast<i32>(b1 & 0x7fu) - cast<i32>(b1 & 0x80u);\r\n"
         "    return i8x2(cast<i8>(s0), cast<i8>(s1));\r\n"
         "}\r\n"
-        "[material_loader]\r\n"
         "u16 LoadWaConstU16(in WaMatCtx material, in u32 offset){\r\n"
         "    return cast<u16>((material.constWords[offset >> 2u] >> ((offset & 2u) * 8u)) & 0xffffu);\r\n"
         "}\r\n"
-        "[material_loader]\r\n"
         "f16x2 LoadWaConstHalf2(in WaMatCtx material, in u32 offset){\r\n"
         "    const u32 w0 = material.constWords[offset >> 2u];\r\n"
         "    u32 lo = 0u;\r\n"
@@ -6207,12 +6312,10 @@ def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         "    }\r\n"
         "    return f16x2(cast<f16>(F16ToF32(lo)), cast<f16>(F16ToF32(hi)));\r\n"
         "}\r\n"
-        "[material_loader]\r\n"
         "f16 LoadWaMutHalf(in WaMatCtx material, in WaMatInst instance, in u32 offset){\r\n"
         "    const u32 w = instance.instanceWordBase + (offset >> 2u);\r\n"
         "    return cast<f16>(F16ToF32((material.mutWords[w] >> ((offset & 2u) * 8u)) & 0xffffu));\r\n"
         "}\r\n"
-        "[material_loader]\r\n"
         "f16x3 LoadWaMutHalf3(in WaMatCtx material, in WaMatInst instance, in u32 offset){\r\n"
         "    const u32 w0 = material.mutWords[instance.instanceWordBase + (offset >> 2u)];\r\n"
         "    const u32 w1 = material.mutWords[instance.instanceWordBase + ((offset + 4u) >> 2u)];\r\n"
@@ -6231,13 +6334,11 @@ def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         "    }\r\n"
         "    return f16x3(cast<f16>(F16ToF32(s0)), cast<f16>(F16ToF32(s1)), cast<f16>(F16ToF32(s2)));\r\n"
         "}\r\n"
-        "[material_loader]\r\n"
         "f16x4 LoadWaMutHalf4(in WaMatCtx material, in WaMatInst instance, in u32 offset){\r\n"
         "    const u32 w0 = material.mutWords[instance.instanceWordBase + (offset >> 2u)];\r\n"
         "    const u32 w1 = material.mutWords[instance.instanceWordBase + (offset >> 2u) + 1u];\r\n"
         "    return f16x4(cast<f16>(F16ToF32(w0 & 0xffffu)), cast<f16>(F16ToF32((w0 >> 16u) & 0xffffu)), cast<f16>(F16ToF32(w1 & 0xffffu)), cast<f16>(F16ToF32((w1 >> 16u) & 0xffffu)));\r\n"
         "}\r\n"
-        "[material_loader]\r\n"
         "f32 LoadWaMutFloat(in WaMatCtx material, in WaMatInst instance, in u32 offset){\r\n"
         "    return AsFloat(material.mutWords[instance.instanceWordBase + (offset >> 2u)]);\r\n"
         "}\r\n"
@@ -6258,7 +6359,6 @@ def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         "    public f16x3 specularF0 = f16x3(0.04h, 0.08h, 0.12h);\r\n"
         "    public f32 emissiveScale = 3.0f;\r\n"
         "}\r\n"
-        "[material_interface]\r\n"
         "class WaPbrMaterial{\r\n"
         "    public WaPbrConst constant;\r\n"
         "    public WaPbrMutable dynamic;\r\n"
@@ -6460,6 +6560,79 @@ def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
             encoding="utf-8",
         )
         compile_and_run_cxx([driver_cpp, cpp_file], out_dir, driver_exe, cwd=root, run_cwd=root, build_timeout=30, run_timeout=30, label='C++ harness')
+
+    probe_decls = (
+        "type ProbeOffset = u32;\n"
+        "[material_context] class ProbeContext{ public u32 base = 0u; }\n"
+        "[material_instance] class ProbeInstance{ public u32 base = 0u; }\n"
+        "[material_mutable] class ProbeBlock{ public f32 intensity = 1.0f; }\n"
+        "class ProbeMaterial{ public ProbeBlock surface; }\n"
+        "ProbeInstance Fetch(in ProbeContext c){ return ProbeInstance(); }\n"
+        "f32 Unrelated(mut ProbeContext c, in ProbeInstance i, in u32 o){ return 0.0f; }\n"
+        "f32 WrongOffset(in ProbeContext c, in ProbeInstance i, in i32 o){ return 0.0f; }\n"
+    )
+    fetch_instance = "ProbeInstance Another(in ProbeContext c){ return ProbeInstance(); }\n"
+    read_field = "f32 ReadField(in ProbeContext c, in ProbeInstance i, in ProbeOffset offset){ return 1.0f; }\n"
+    probe_cases = [
+        ("explicit_instance", read_field + fetch_instance, "c, i", ""),
+        ("implicit_instance", read_field + fetch_instance, "c", "ambiguous instance loaders"),
+        ("duplicate_field", read_field + read_field.replace("ReadField", "SecondField"), "c", "ambiguous field loaders for 'surface.intensity'"),
+        ("missing_field", "", "c", "requires a matching field loader for 'surface.intensity'"),
+        ("retired_loader", "[material_loader]\n" + read_field, "c", "'[material_loader]' is retired"),
+    ]
+    for case, loaders, arguments, diagnostic in probe_cases:
+        probe = shaders_out / f"loader_{case}.adhd"
+        probe.write_text(
+            probe_decls + loaders + "ProbeMaterial Check(in ProbeContext c, in ProbeInstance i){ "
+            + f"return GpuLoadMaterial<ProbeMaterial>({arguments}); }}\n",
+            encoding="utf-8",
+        )
+        checked = run_adhd_compiler(compiler, ["--input", probe, "--output", shaders_out, "--namespace", "NWB"],
+                                    cwd=out_dir, expect_ok=not diagnostic, context=case)
+        if diagnostic and diagnostic not in checked.stdout + checked.stderr:
+            raise AssertionError(f"{case} expected {diagnostic!r}:\n{checked.stdout}\n{checked.stderr}")
+
+    block_source = shaders_out / "imported_blocks.adhd"
+    block_source.write_text(
+        "[material_mutable] class ImportedSurface{ public f32 intensity = 1.0f; }\n"
+        "type ImportedAlias = ImportedSurface;\n",
+        encoding="utf-8",
+    )
+    aggregate = shaders_out / "inferred_interface.adhd"
+    fields = "public SurfaceAlias surface;"
+    preamble = (
+        '#include "imported_blocks.adhd"\n'
+        "type SurfaceAlias = ImportedAlias;\n"
+        "[material_context] class ProbeContext{ public u32 base = 0u; }\n"
+        "[material_instance] class ProbeInstance{ public u32 base = 0u; }\n"
+        "f32 Load(in ProbeContext c, in ProbeInstance i, in u32 offset){ return 1.0f; }\n"
+    )
+    load = (
+        "ProbeMaterial Check(in ProbeContext c, in ProbeInstance i){ "
+        "return GpuLoadMaterial<ProbeMaterial>(c, i); }\n"
+    )
+    aggregate.write_text(
+        preamble + f"class ProbeMaterial{{ {fields} }}\n" + load
+        + "u32 PatchSize(in ProbeMaterialPatch patch){ return patch.materialMutableByteSize(); }\n",
+        encoding="utf-8",
+    )
+    args = ["--input", aggregate, "--output", shaders_out, "--namespace", "NWB", "-I", shaders_out]
+    run_adhd_compiler(compiler, args, cwd=out_dir, expect_ok=True, context="imported material block alias")
+    rejected = "'GpuLoadMaterial<T>' type argument must name a material interface"
+    for case, declaration, diagnostic in [
+        ("retired", f"[material_interface] class ProbeMaterial{{ {fields} }}", "'[material_interface]' is retired"),
+        ("mixed", f"class ProbeMaterial{{ {fields} public f32 gain = 0.0f; }}", rejected),
+        ("private", "class ProbeMaterial{ private SurfaceAlias surface; }", rejected),
+        ("method", f"class ProbeMaterial{{ {fields} public void touch(){{}} }}", rejected),
+        ("default", "class ProbeMaterial{ public SurfaceAlias surface = ImportedSurface(); }", rejected),
+        ("reflected", f"[reflect] class ProbeMaterial{{ {fields} }}", rejected),
+        ("empty", "class ProbeMaterial{}", rejected),
+        ("patch_conflict", f"class ProbeMaterial{{ {fields} }} class ProbeMaterialPatch{{}}", "duplicate type symbol name"),
+    ]:
+        aggregate.write_text(preamble + declaration + "\n" + load, encoding="utf-8")
+        checked = run_adhd_compiler(compiler, args, cwd=out_dir, expect_ok=False, context=case)
+        if diagnostic not in checked.stdout + checked.stderr:
+            raise AssertionError(f"{case} expected {diagnostic!r}:\n{checked.stdout}\n{checked.stderr}")
 
     print("PASS: wave_a material host e2e CLI tests")
 
@@ -6751,7 +6924,6 @@ def run_colocation_and_boundary_cli_tests(compiler: pathlib.Path, root: pathlib.
     bad_mesh_out.mkdir(parents=True, exist_ok=True)
     bad_mesh_src.write_text(
         'class BadMeshVert{ [semantic("SV_Position")] public f32x4 svPos = f32x4(0.0f); }\n'
-        '[gpu_pipeline]\n'
         'class BadMeshShadowPipe{\n'
         '#if NWB_MESH_SHADER_EMULATION_COMPUTE\n'
         '    [numthreads(32, 1, 1)]\n'
@@ -6892,6 +7064,12 @@ def run_const_fields_and_auto_attributes_cli_tests(compiler: pathlib.Path, root:
         "void ReadAutoPodCs(in RoParams p, mut GpuSpan<f32x4> outColors){\r\n"
         "    outColors[0u] = p.items[0u].color;\r\n"
         "}\r\n"
+        "class CpuStageNames{\r\n"
+        "    public u32 count = 0u;\r\n"
+        "    public void compute(){ ++this.count; }\r\n"
+        "    public u32 fragment()const{ return this.count; }\r\n"
+        "}\r\n"
+        "class AutoCompute{ [numthreads(4)] public void compute(){} }\r\n"
         "[gpu_pipeline]\r\n"
         "class AutoTarget0Pipe{\r\n"
         "    public f32x4 fragment(){\r\n"
@@ -6911,7 +7089,10 @@ def run_const_fields_and_auto_attributes_cli_tests(compiler: pathlib.Path, root:
     if "SV_Target0" not in slangi_text:
         raise AssertionError(f"Expected automatic SV_Target0 on pipeline f32x4 fragment in:\n{slangi_text}")
 
-    for stage, entry in (("compute", "ReadAutoPodCs"), ("fragment", "AutoTarget0Pipe_fragment")):
+    if "CpuStageNames" in slangi_text or "CpuStageNames" not in (shaders_out / "const_and_auto.adhd.h").read_text(encoding="utf-8"):
+        raise AssertionError("ordinary CPU methods with stage names must remain CPU methods")
+
+    for stage, entry in (("compute", "ReadAutoPodCs"), ("compute", "AutoCompute_compute"), ("fragment", "AutoTarget0Pipe_fragment")):
         spv_out = shaders_out / f"{entry}.spv"
         spvasm_out = shaders_out / f"{entry}.spvasm"
         for target, out_file in (("spirv", spv_out), ("spirv-asm", spvasm_out)):
@@ -6919,14 +7100,21 @@ def run_const_fields_and_auto_attributes_cli_tests(compiler: pathlib.Path, root:
         validate_spirv(spv_out, compiler=compiler, label=f"{entry} ({stage})", extra_context=spvasm_out.read_text(encoding="utf-8", errors="replace"))
 
     prohibited_cases = (
+        ("pipeline_method", "[gpu_pipeline] class P{ [numthreads(8)] public void compute(){} }\n", "shader attributes already identify a pipeline"),
+        ("pipeline_state", "[gpu_pipeline, no_param_spill] class P{ public void compute(){} }\n", "shader attributes already identify a pipeline"),
+        ("pipeline_param", '[gpu_pipeline] class P{ public void vertex([semantic("SV_VertexID")] in u32 id){} }\n', "shader attributes already identify a pipeline"),
+        ("ray_stage_name", 'class Rt{ [ray_stage("miss")] public void miss(){} }\n', "method name already identifies the ray stage"),
+        ("sole_stage", '[gpu_pipeline] class Source{ public f32x4 fragment(){ return f32x4(1.0f); } }\n[use_stage(Source, "fragment")] class Dest{}\n', "target has only one stage"),
+        ("private_transient", "class S{ [transient] private u32 value; }\n", "redundant on a non-public field"),
+        ("member_reflection", "[reflect] class S{ [reflect] private u32 value; }\n", "class with a reflected member"),
         ("ro_attr", "class S{ [readonly] public GpuBuffer<u32> ro; }\r\n", "'[readonly]' attribute is prohibited in adhd"),
         ("slang_struct_attr", "[cpp_header(\"auto_pod.h\"), cpp_name(\"::AutoPod\"), slang_struct]\r\nextern class Bad{ f32x4 x; };\r\n", "'[slang_struct]' attribute is prohibited in adhd"),
-        ("domain_attr", "class PC{ [semantic(\"SV_TessFactor\")] public Array<f32, 3u> e; [semantic(\"SV_InsideTessFactor\")] public f32 i = 1.0f; }\r\nclass V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\n[gpu_pipeline]\r\nclass BadDomPipe{ public V vertex(){ V v; return v; } [domain(\"tri\")] public V domain(in PC pc, [semantic(\"SV_DomainLocation\")] in f32x3u b, in OutputPatch<V, 3u> p){ return p[0u]; } }\r\n", "'[domain(...)]' attribute is prohibited in adhd"),
-        ("geom_prim_attr", "class V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\n[gpu_pipeline]\r\nclass BadGeomPipe{ public V vertex(){ V v; return v; } [maxvertexcount(3u)] public void geometry([triangle] in Array<V, 3u> v, mut TriangleStream<V> s){} }\r\n", "are prohibited in adhd"),
-        ("mesh_topo_attr", "class V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\n[gpu_pipeline]\r\nclass BadMeshPipe{ [outputtopology(\"triangle\"), numthreads(1, 1, 1)] public void mesh(out OutputVertices<V, 3u> v, out OutputIndices<u32x3u, 1u> t){ SetMeshOutputCounts(3u, 1u); } }\r\n", "'[outputtopology(...)]' attribute is prohibited on 'mesh' stage in adhd"),
-        ("rt_payload_attr", "[gpu_pipeline, ray_tracing(max_payload_size = 16u)] class RtBad{ public void raygeneration(){} }\r\n", "'ray_tracing(max_payload_size = ...)' is prohibited in adhd"),
-        ("rt_proc_attr", "[gpu_pipeline, ray_hit_group(name = \"hg\", intersection = true, procedural = true)] class RtBad{ public void raygeneration(){} public void intersection(){} }\r\n", "'ray_hit_group(procedural = ...)' is prohibited in adhd"),
-        ("frag_target0_attr", "[gpu_pipeline]\r\nclass BadFragPipe{ [return_semantic(\"SV_Target0\")] public f32x4 fragment(){ return f32x4(1.0f); } }\r\n", "'[return_semantic(\"SV_Target0\")]' is prohibited"),
+        ("domain_attr", "class PC{ [semantic(\"SV_TessFactor\")] public Array<f32, 3u> e; [semantic(\"SV_InsideTessFactor\")] public f32 i = 1.0f; }\r\nclass V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\nclass BadDomPipe{ public V vertex(){ V v; return v; } [domain(\"tri\")] public V domain(in PC pc, [semantic(\"SV_DomainLocation\")] in f32x3u b, in OutputPatch<V, 3u> p){ return p[0u]; } }\r\n", "'[domain(...)]' attribute is prohibited in adhd"),
+        ("geom_prim_attr", "class V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\nclass BadGeomPipe{ public V vertex(){ V v; return v; } [maxvertexcount(3u)] public void geometry([triangle] in Array<V, 3u> v, mut TriangleStream<V> s){} }\r\n", "are prohibited in adhd"),
+        ("mesh_topo_attr", "class V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\nclass BadMeshPipe{ [outputtopology(\"triangle\"), numthreads(1, 1, 1)] public void mesh(out OutputVertices<V, 3u> v, out OutputIndices<u32x3u, 1u> t){ SetMeshOutputCounts(3u, 1u); } }\r\n", "'[outputtopology(...)]' attribute is prohibited on 'mesh' stage in adhd"),
+        ("rt_payload_attr", "[ray_tracing(max_payload_size = 16u)] class RtBad{ public void raygeneration(){} }\r\n", "'ray_tracing(max_payload_size = ...)' is prohibited in adhd"),
+        ("rt_proc_attr", "[ray_hit_group(name = \"hg\", intersection = true, procedural = true)] class RtBad{ public void raygeneration(){} public void intersection(){} }\r\n", "'ray_hit_group(procedural = ...)' is prohibited in adhd"),
+        ("frag_target0_attr", "class BadFragPipe{ [return_semantic(\"SV_Target0\")] public f32x4 fragment(){ return f32x4(1.0f); } }\r\n", "'[return_semantic(\"SV_Target0\")]' is prohibited"),
         ("natural_vert_fmt", "class BadV{ [semantic(\"POSITION\"), vertex_format(\"RGBA32_FLOAT\")] public f32x4u pos; }\r\n", "'[vertex_format(...)]' is prohibited when it matches the field's natural format"),
     )
     for case_name, src_text, expected_err in prohibited_cases:
@@ -7502,7 +7690,7 @@ def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.
         "    shader_define(\"AXIS_10\", \"off\", \"on\")\r\n"
         "]\r\n"
         "void G3OverflowKernel(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = 1u; }\r\n\r\n"
-        "[gpu_pipeline, no_param_spill]\r\n"
+        "[no_param_spill]\r\n"
         "class G3DefaultCompPipe{\r\n"
         "    public void compute(mut GpuSpan<u32> buf, in u32 val){\r\n"
         "        const u32 i = GpuIndex();\r\n"
@@ -7511,8 +7699,7 @@ def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.
         "    }\r\n"
         "}\r\n\r\n"
         "[\r\n"
-        "    gpu_pipeline,\r\n"
-        "    use_stage(G3SharedVertPipe, \"vertex\"),\r\n"
+        "    use_stage(G3SharedVertPipe),\r\n"
         "    topology(\"TriangleList\"),\r\n"
         "    rt_formats(\"RGBA8_UNORM\")\r\n"
         "]\r\n"
@@ -7535,7 +7722,6 @@ def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.
         "    public f32x4 color = f32x4(0.0f);\r\n"
         "}\r\n"
         "[\r\n"
-        "    gpu_pipeline,\r\n"
         "    ray_tracing(max_recursion_depth = 2u),\r\n"
         "    ray_hit_group(name = \"HgMain\", closest_hit = \"hitMain\"),\r\n"
         "    ray_hit_group(name = \"HgAlt\", closest_hit = \"hitAlt\")\r\n"
@@ -7905,10 +8091,11 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
         "    t.texOut.store(u32x2u(idx, 0u), f32x4(cast<f32>(v), 1.0f, 2.0f, 3.0f));\r\n"
         "}\r\n"
         "gpu_instantiate G4AutoKernel<u32>;\r\n\r\n"
-        "[gpu_pipeline, cpu_threshold(8u)]\r\n"
+        "[cpu_threshold(8u)]\r\n"
         "class G4AutoPipe{\r\n"
         "    [numthreads(4, 1, 1)]\r\n"
-        "    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<u32> outVals, in u32 addVal){\r\n"
+        "    public void compute(mut GpuSpan<u32> outVals, in u32 addVal){\r\n"
+        "        const u32x3u tid = GpuIndex3();\r\n"
         "        if(tid.x < outVals.size())\r\n"
         "            outVals[tid.x] = outVals[tid.x] + addVal;\r\n"
         "    }\r\n"
@@ -8215,7 +8402,6 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
         "class RegVertOut{\r\n"
         "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
         "}\r\n\r\n"
-        "[gpu_pipeline]\r\n"
         "class RegWavesGfxPipe{\r\n"
         "    public RegVertOut vertex(in RegVertIn v, in f32 tint){\r\n"
         "        RegVertOut o;\r\n"
@@ -8227,7 +8413,6 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
         "        return f32x4(v.svPos.x, tint, 0.0f, 1.0f);\r\n"
         "    }\r\n"
         "}\r\n\r\n"
-        "[gpu_pipeline]\r\n"
         "class RegZeroCompPipe{\r\n"
         "    [numthreads(4, 1, 1)]\r\n"
         "    public void compute(mut GpuSpan<u32> outVals, in u32 add){\r\n"
@@ -8275,7 +8460,6 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
         "    outU[idx] = lsb + cast<u32>(ctz) + pop;\r\n"
         "    outF[idx] = Round(cast<f32>(idx) + 1.5f) + inv3._11 + m34._11 + det4;\r\n"
         "}\r\n\r\n"
-        "[gpu_pipeline]\r\n"
         "class RegNarrowPipe{\r\n"
         "    [numthreads(1, 1, 1)]\r\n"
         "    public void compute(in i16 bias){ if(bias < 0){ GroupMemoryBarrier(); } }\r\n"
@@ -8789,6 +8973,7 @@ def main() -> None:
             ("run_simd_lane_cli_tests", lambda case_root: run_simd_lane_cli_tests(compiler, case_root)),
             ("run_slang_cli_tests", lambda case_root: run_slang_cli_tests(compiler, case_root)),
             ("run_shared_specialization_cli_test", lambda case_root: run_shared_specialization_cli_test(compiler, case_root)),
+            ("run_cpp_sibling_cli_test", lambda case_root: run_cpp_sibling_cli_test(compiler, case_root)),
             ("run_cpp_import_cli_tests", lambda case_root: run_cpp_import_cli_tests(compiler, case_root, ninja)),
             ("run_slang_extern_cli_tests", lambda case_root: run_slang_extern_cli_tests(compiler, case_root)),
             ("run_shader_list_cli_tests", lambda case_root: run_shader_list_cli_tests(compiler, case_root)),

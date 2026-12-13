@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/preprocessor_macro_expander.h>"), cpp_name("::NWB::Core::Metascript::PreprocessorMacroExpander")]
+[cpp_name("::NWB::Core::Metascript::PreprocessorMacroExpander")]
 extern class MetascriptPreprocessorMacroExpander{
     b8 expand(...);
 };
@@ -11,7 +11,7 @@ extern class MetascriptPreprocessorMacroExpander{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/preprocessor_macro_expander.h>"), cpp_name("::NWB::Core::Metascript::PreprocessorMacroExpander::AppendDefinedOperand")]
+[cpp_name("::NWB::Core::Metascript::PreprocessorMacroExpander::AppendDefinedOperand")]
 extern usize MetascriptPreprocessorMacroExpanderAppendDefinedOperand(in StringView a0, in isize a1, mut String a2);
 
 

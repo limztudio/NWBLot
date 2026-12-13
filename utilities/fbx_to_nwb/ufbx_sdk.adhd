@@ -56,7 +56,7 @@ extern class UfbxSkinWeight{
     f64 weight;
 };
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::Node")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::Node")]
 extern class UfbxNode{
     b8 valid()const;
     usize identity()const;
@@ -66,14 +66,14 @@ extern class UfbxNode{
     in UfbxMatrix geometryToWorld()const;
 };
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::Cluster")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::Cluster")]
 extern class UfbxCluster{
     b8 valid()const;
     UfbxNode bone()const;
     in UfbxMatrix geometryToBone()const;
 };
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::Skin")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::Skin")]
 extern class UfbxSkin{
     b8 valid()const;
     usize clusterCount()const;
@@ -84,7 +84,7 @@ extern class UfbxSkin{
     UfbxSkinWeight weight(in usize index)const;
 };
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::Mesh")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::Mesh")]
 extern class UfbxMesh{
     b8 valid()const;
     StringView name()const;
@@ -152,35 +152,35 @@ extern enum UfbxGeometryTransformHandling : u32{
     UFBX_GEOMETRY_TRANSFORM_HANDLING_PRESERVE,
 };
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::Document")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::Document")]
 extern class UfbxDocument{
     b8 load(in StringView path, in UfbxLoadOptions options, mut UfbxError error);
     usize nodeCount()const;
     UfbxNode node(in usize index)const;
 };
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::NodeMesh")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::NodeMesh")]
 extern UfbxMesh UfbxNodeMesh(in UfbxNode node);
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::FormatError")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::FormatError")]
 extern void FormatUfbxError(in UfbxError error, mut Span<u8> buffer, mut String text);
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::Invert")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::Invert")]
 extern UfbxMatrix InvertUfbxMatrix(in UfbxMatrix matrix);
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::Multiply")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::Multiply")]
 extern UfbxMatrix MultiplyUfbxMatrices(in UfbxMatrix a, in UfbxMatrix b);
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::ForNormals")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::ForNormals")]
 extern UfbxMatrix UfbxNormalMatrix(in UfbxMatrix matrix);
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::Determinant")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::Determinant")]
 extern f64 UfbxDeterminant(in UfbxMatrix matrix);
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::TransformPosition")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::TransformPosition")]
 extern UfbxVec3 UfbxTransformPosition(in UfbxMatrix matrix, in UfbxVec3 x);
 
-[cpp_header("<utilities/fbx_to_nwb/ufbx_sdk.h>"), cpp_name("::NWB::FbxToNwb::Ufbx::TransformDirection")]
+[cpp_name("::NWB::FbxToNwb::Ufbx::TransformDirection")]
 extern UfbxVec3 UfbxTransformDirection(in UfbxMatrix matrix, in UfbxVec3 x);
 
 

@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/unit/global/global_cpu_topology.h>"), cpp_name("::NWB::Tests::GlobalCases::CpuPlacements")]
+[cpp_name("::NWB::Tests::GlobalCases::CpuPlacements")]
 extern class CpuPlacements{
     b8 empty()const;
     usize size()const;
@@ -20,19 +20,19 @@ extern class CpuPlacements{
     in CpuWorkerPlacement operator[](in usize index)const;
 };
 
-[cpp_header("<tests/unit/global/global_cpu_topology.h>"), cpp_name("::QueryCpuWorkerPlacements")]
+[cpp_name("::QueryCpuWorkerPlacements")]
 extern Expected<CpuPlacements> QueryPlacements();
 
-[cpp_header("<tests/unit/global/global_cpu_topology.h>"), cpp_name("::NWB::Tests::GlobalCases::CurrentThreadGroup")]
+[cpp_name("::NWB::Tests::GlobalCases::CurrentThreadGroup")]
 extern Optional<u32> CurrentThreadGroup();
 
-[cpp_header("<tests/unit/global/global_cpu_topology.h>"), cpp_name("::NWB::Tests::GlobalCases::RestrictProcessMask")]
+[cpp_name("::NWB::Tests::GlobalCases::RestrictProcessMask")]
 extern b8 RestrictProcessMask(in u64 mask);
 
-[cpp_header("<tests/unit/global/global_cpu_topology.h>"), cpp_name("::NWB::Tests::GlobalCases::RestrictDefaultCpuSet")]
+[cpp_name("::NWB::Tests::GlobalCases::RestrictDefaultCpuSet")]
 extern b8 RestrictDefaultCpuSet(in u32 id);
 
-[cpp_header("<tests/unit/global/global_cpu_topology.h>"), cpp_name("::NWB::Tests::GlobalCases::WindowsCpuSet")]
+[cpp_name("::NWB::Tests::GlobalCases::WindowsCpuSet")]
 extern class WindowsCpuSet{
     u32 bytes;
     b8 isCpuSet;
@@ -41,7 +41,7 @@ extern class WindowsCpuSet{
     u32 id;
 };
 
-[cpp_header("<tests/unit/global/global_cpu_topology.h>"), cpp_name("::NWB::Tests::GlobalCases::CpuSetBuffer")]
+[cpp_name("::NWB::Tests::GlobalCases::CpuSetBuffer")]
 extern class CpuSetBuffer{
     Optional<u32> requiredBytes()const;
     Optional<u32> read(in u32 capacity);

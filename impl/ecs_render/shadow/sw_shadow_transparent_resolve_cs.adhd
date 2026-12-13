@@ -12,17 +12,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class SwShadowTransparentResolvePipeline{
-    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuRWTexture2DArray<f32x4> coarseStorage,
         mut GpuRWTexture2DArray<f32x4> visibilityStorage,
         in NwbSwShadowTransparentResolveParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         if(pixel.x >= params.width || pixel.y >= params.height)
             return;

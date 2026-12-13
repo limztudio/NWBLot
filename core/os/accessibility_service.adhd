@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/accessibility_service.h>"), cpp_name("::NWB::Core::TrackedAccessibilityService")]
+[cpp_name("::NWB::Core::TrackedAccessibilityService")]
 extern class TrackedAccessibilityService : IAccessibilityService{
     AccessibilityCapabilities capabilities()const;
     b8 isOwnerThread()const;

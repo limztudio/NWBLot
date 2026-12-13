@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/text_log.h>"), cpp_name("::NWB::Core::Telemetry::EncodedTextLogPayloadHeader")]
+[cpp_name("::NWB::Core::Telemetry::EncodedTextLogPayloadHeader")]
 extern class EncodedTextLogPayloadHeader{
     u32 magic;
     u16 version;
@@ -11,7 +11,7 @@ extern class EncodedTextLogPayloadHeader{
     u64 messageBytes;
 };
 
-[cpp_header("<core/telemetry/text_log.h>"), cpp_name("::NWB::Core::Telemetry::TextLogPayload")]
+[cpp_name("::NWB::Core::Telemetry::TextLogPayload")]
 extern class TextLogPayload{
     StringView messageUtf8;
     LogType type;
@@ -21,20 +21,20 @@ extern class TextLogPayload{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/text_log.h>"), cpp_name("::NWB::Core::Telemetry::IsValidTextLogType")]
+[cpp_name("::NWB::Core::Telemetry::IsValidTextLogType")]
 extern b8 IsValidTextLogType(in auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/text_log.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedTextLogPayloadHeaderByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedTextLogPayloadHeaderByteSize")]
 extern const usize s_EncodedTextLogPayloadHeaderByteSize;
-[cpp_header("<core/telemetry/text_log.h>"), cpp_name("::NWB::Core::Telemetry::s_TextLogPackedAlignBytes")]
+[cpp_name("::NWB::Core::Telemetry::s_TextLogPackedAlignBytes")]
 extern const usize s_TextLogPackedAlignBytes;
-[cpp_header("<core/telemetry/text_log.h>"), cpp_name("::NWB::Core::Telemetry::s_TextLogPayloadMagic")]
+[cpp_name("::NWB::Core::Telemetry::s_TextLogPayloadMagic")]
 extern const u32 s_TextLogPayloadMagic;
-[cpp_header("<core/telemetry/text_log.h>"), cpp_name("::NWB::Core::Telemetry::s_TextLogPayloadVersion")]
+[cpp_name("::NWB::Core::Telemetry::s_TextLogPayloadVersion")]
 extern const u16 s_TextLogPayloadVersion;
 
 

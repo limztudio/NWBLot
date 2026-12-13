@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/arena_names.h>"), cpp_name("::NWB::Core::Telemetry::TelemetryArenaScope::s_FrameGraphScratch")]
+[cpp_name("::NWB::Core::Telemetry::TelemetryArenaScope::s_FrameGraphScratch")]
 extern const Name s_FrameGraphScratch;
 
 

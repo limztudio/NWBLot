@@ -2,31 +2,31 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/filesystem/volume_staging.h>"), cpp_name("::NWB::Core::Filesystem::StagedDirectoryCleanupGuard")]
+[cpp_name("::NWB::Core::Filesystem::StagedDirectoryCleanupGuard")]
 extern class StagedDirectoryCleanupGuard{
     void dismiss(...);
 };
 
-[cpp_header("<core/filesystem/volume_staging.h>"), cpp_name("::NWB::Core::Filesystem::VolumePublicationObserver")]
+[cpp_name("::NWB::Core::Filesystem::VolumePublicationObserver")]
 extern class VolumePublicationObserver;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/filesystem/volume_staging.h>"), cpp_name("::NWB::Core::Filesystem::CreateNewStagedDirectory")]
+[cpp_name("::NWB::Core::Filesystem::CreateNewStagedDirectory")]
 extern b8 CreateNewStagedDirectory(in Path a0, in StringView a1, in StringView a2);
 
-[cpp_header("<core/filesystem/volume_staging.h>"), cpp_name("::NWB::Core::Filesystem::RemoveVolumeSegments")]
+[cpp_name("::NWB::Core::Filesystem::RemoveVolumeSegments")]
 extern b8 RemoveVolumeSegments(in Path a0, in StringView a1, mut auto a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/filesystem/volume_staging.h>"), cpp_name("::NWB::Core::Filesystem::s_BackupDirectoryLabel")]
+[cpp_name("::NWB::Core::Filesystem::s_BackupDirectoryLabel")]
 extern const StringView s_BackupDirectoryLabel;
-[cpp_header("<core/filesystem/volume_staging.h>"), cpp_name("::NWB::Core::Filesystem::s_StageDirectoryLabel")]
+[cpp_name("::NWB::Core::Filesystem::s_StageDirectoryLabel")]
 extern const StringView s_StageDirectoryLabel;
 
 

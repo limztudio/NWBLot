@@ -567,7 +567,8 @@ b8 ExtractAdhdShaderMetadataViews(
     Adhd::AdhdBridgeIncludeResolver resolver(
         MStringView(parentDirGeneric.data(), parentDirGeneric.size()),
         Span<const MStringView>(includeDirsGeneric.data(), includeDirsGeneric.size()),
-        metaArena
+        metaArena,
+        MStringView(sourceGeneric.data(), sourceGeneric.size())
     );
 
     MVector<MStringView> reservedDefineViews(metaArena);
@@ -592,7 +593,7 @@ b8 ExtractAdhdShaderMetadataViews(
     if(extracted.empty()){
         outErrorMessage.assign("ADHD shader source '");
         outErrorMessage.append(sourceGeneric.data(), sourceGeneric.size());
-        outErrorMessage.append("' declares no [gpu_kernel], [gpu_pipeline], or gpu_for entrypoints");
+        outErrorMessage.append("' declares no [gpu_kernel], pipeline stage, or gpu_for entrypoints");
         return false;
     }
 
@@ -707,7 +708,8 @@ b8 CompileAdhdShaderToSlang(
     Adhd::AdhdBridgeIncludeResolver resolver(
         MStringView(parentDirGeneric.data(), parentDirGeneric.size()),
         Span<const MStringView>(includeDirViews.data(), includeDirViews.size()),
-        metaArena
+        metaArena,
+        MStringView(sourceGeneric.data(), sourceGeneric.size())
     );
 
     const MVector<MString> macroDefs = __hidden_adhd_shader_bridge::BuildMacroDefinitions(metaArena, defines);

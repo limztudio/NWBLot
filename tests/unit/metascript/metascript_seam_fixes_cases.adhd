@@ -35,14 +35,15 @@ class SeamArrayHandlesCpu{
     public f32 scale = 1.0f;
 }
 
-[gpu_kernel(4)]
+[gpu_kernel(2, 2)]
 void SeamArrayHandlesKernel(in SeamArrayHandlesGpu bundle, in GpuTexture2D<f32x4> tex, mut GpuSpan<f32> outVals){
-    const u32 idx = GpuIndex();
+    const u32x2u thread = GpuIndex2();
+    const u32 idx = thread.x + 2u * thread.y;
     const f32x4 t = tex.sample(bundle.smp, f32x2u(0.75f, 0.25f));
     outVals[idx] = (bundle.spans[0u][idx] + bundle.spans[1u][idx]) * bundle.scale + t.x;
 }
 
-[gpu_kernel(4)]
+[gpu_kernel(2, 2)]
 void SeamSamplerAndCubeKernel(
     in GpuTexture2D<f32x4> tex2d,
     in GpuTextureCube<f32x4> texCube,
@@ -54,10 +55,11 @@ void SeamSamplerAndCubeKernel(
     mut GpuSpan<f32x4> outVecs,
     mut GpuSpan<f32> outCmp
 ){
-    const u32 idx = GpuIndex();
-    if(idx == 0u){
-        outVecs[0u] = tex2d.sample(linearWrapSmp, f32x2u(1.25f, 0.25f));
-        outVecs[1u] = tex2d.sample(pointBorderSmp, f32x2u(1.5f, 0.5f));
+    const f32x4 wrapped = tex2d.sample(linearWrapSmp, f32x2u(1.25f, 0.25f));
+    const f32x4 bordered = tex2d.sample(pointBorderSmp, f32x2u(1.5f, 0.5f));
+    if(GpuGroupIndex() == 0u){
+        outVecs[0u] = wrapped;
+        outVecs[1u] = bordered;
         outVecs[2u] = texCube.sampleLevel(pointBorderSmp, f32x3u(1.0f, 0.0f, 0.0f), 0.0f);
         outCmp[0u] = depth2d.sampleCmpLevelZero(cmpSmp, f32x2u(0.25f, 0.25f), 0.6f);
         outCmp[1u] = depthCube.sampleCmpLevelZero(cmpSmp, f32x3u(1.0f, 0.0f, 0.0f), 0.2f);
@@ -88,7 +90,17 @@ void SeamHelperCoroutineKernel(mut GpuSpan<u32> outVals){
     outVals[GpuIndex()] = shBase + fromHelper + kernelWaveSum;
 }
 
-[gpu_pipeline]
+class SeamPipelineCoordinates{
+    [numthreads(2, 2, 2)]
+    public void compute(in u32 groupIndex, mut GpuSpan<u32> dst){
+        const u32x3u tid = GpuIndex3();
+        const u32x3u local = GpuLocalIndex3();
+        const u32x3u group = GpuGroupId3();
+        const u32 lane = GpuGroupIndex();
+        dst[tid.x + 4u * tid.y + 16u * tid.z] = groupIndex + 100u * (group.x + 2u * group.y + 4u * group.z) + 10u * (local.x + 2u * local.y + 4u * local.z) + lane;
+    }
+}
+
 class SeamPipelineBarrier{
     private u32 sum(in u32 lane){
         GroupMemoryBarrierWithGroupSync();
@@ -100,7 +112,8 @@ class SeamPipelineBarrier{
     }
 
     [numthreads(4, 1, 1)]
-    public void compute([semantic("SV_GroupIndex")] in u32 lane, mut GpuSpan<u32> dst){
+    public void compute(mut GpuSpan<u32> dst){
+        const u32 lane = GpuGroupIndex();
         dst[lane] = this.reduce(lane);
     }
 }
@@ -133,6 +146,17 @@ void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
         const u32 localIdx = i % 8u;
         const u32 expected = i * 100u + localIdx * 10u + localIdx + groupId * 1000u;
         EXPECT_EQ(coordOut[i], expected);
+    }
+
+    Vector<u32> pipelineOut(64u, 0u);
+    GpuRunCpu(SeamPipelineCoordinates, 2u, 2u, 2u, 900u, pipelineOut);
+    for(u32 i = 0u; i < 64u; ++i){
+        const u32 x = i % 4u;
+        const u32 y = i / 4u % 4u;
+        const u32 z = i / 16u;
+        const u32 group = x / 2u + 2u * (y / 2u) + 4u * (z / 2u);
+        const u32 lane = x % 2u + 2u * (y % 2u) + 4u * (z % 2u);
+        EXPECT_EQ(pipelineOut[i], 900u + 100u * group + 11u * lane);
     }
 
     // 2. Slang transitive coordinate threading + SPIR-V capability deduction + multi-TLAS bindless emission
@@ -227,7 +251,8 @@ void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
 
     GpuRunCpu(
         SeamSamplerAndCubeKernel,
-        4u,
+        2u,
+        2u,
         tex2d,
         cubeVec,
         depth2d,
@@ -262,7 +287,7 @@ void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
     cpuBundle.smp = pointBorderSmp;
     cpuBundle.scale = 2.0f;
 
-    GpuRunCpu(SeamArrayHandlesKernel, 4u, cpuBundle, tex2d, pairOut);
+    GpuRunCpu(SeamArrayHandlesKernel, 2u, 2u, cpuBundle, tex2d, pairOut);
     for(u32 i = 0u; i < 4u; ++i){
         const f32 expected = (pairA[i] + pairB[i]) * 2.0f + 3.0f;
         EXPECT_NEAR(pairOut[i], expected, 0.01f);

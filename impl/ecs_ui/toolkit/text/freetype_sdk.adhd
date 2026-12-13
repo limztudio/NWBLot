@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/ecs_ui/toolkit/text/freetype_sdk.h>"), cpp_name("::FT_BBox")]
+[cpp_name("::FT_BBox")]
 extern class FreeTypeOutlineBox{
     i64 xMin;
     i64 yMin;
@@ -16,11 +16,11 @@ extern class FreeTypeOutlineBox{
     i64 yMax;
 };
 
-[cpp_header("<impl/ecs_ui/toolkit/text/freetype_sdk.h>"), cpp_name("FT_LOAD_NO_AUTOHINT")]
+[cpp_name("FT_LOAD_NO_AUTOHINT")]
 extern const i32 s_FreeTypeLoadNoAutohint;
 
 
-[cpp_header("<impl/ecs_ui/toolkit/text/freetype_sdk.h>"), cpp_name("::NWB::UiFontSdk::UiFreeTypeFace")]
+[cpp_name("::NWB::UiFontSdk::UiFreeTypeFace")]
 extern class UiFreeTypeFace{
     i32 createLibrary();
     void addDefaultModules();
@@ -30,10 +30,10 @@ extern class UiFreeTypeFace{
     i32 closeFace();
 };
 
-[cpp_header("<impl/ecs_ui/toolkit/text/freetype_sdk.h>"), cpp_name("::NWB::UiFontSdk::OutlineControlBox")]
+[cpp_name("::NWB::UiFontSdk::OutlineControlBox")]
 extern FreeTypeOutlineBox OutlineControlBox(in FreeTypeFaceView face);
 
-[cpp_header("<impl/ecs_ui/toolkit/text/freetype_sdk.h>"), cpp_name("::NWB::UiFontSdk::IsTrickyFace")]
+[cpp_name("::NWB::UiFontSdk::IsTrickyFace")]
 extern b8 IsTrickyFace(in FreeTypeFaceView face);
 
 

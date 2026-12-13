@@ -15,12 +15,10 @@ const u32 s_GpuResToiReduceSlots = s_GpuWorkgroupSize / 4u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class ResidentToiReducePipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_GroupID")] in u32x3u groupID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in u32 bulletCount,
         in u32 bulletBaseOffset,
         in u32 residentBodyCount,
@@ -34,6 +32,8 @@ class ResidentToiReducePipeline{
         mut GpuBuffer<GpuPhysicsEvent> events,
         mut GpuRWRawBuffer toiCounters
     ){
+        const u32x3u groupID = GpuGroupId3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<f32, s_GpuResToiReduceSlots> s_ToiRedT;
         [groupshared] Array<u32, s_GpuResToiReduceSlots> s_ToiRedPi;
         [groupshared] Array<u32, s_GpuResToiReduceSlots> s_ToiRedFallback;
@@ -429,12 +429,10 @@ void ResidentToiDynApplyKernel(
         toiCounters.atomicAdd(s_GpuToiCounterDynamicBulletCountOff, 0xffffffffu);
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class ResidentToiDynWorkgroupPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_GroupID")] in u32x3u groupID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in u32 bulletCount,
         in u32 bulletBaseOffset,
         in u32 residentBodyCount,
@@ -455,6 +453,8 @@ class ResidentToiDynWorkgroupPipeline{
         in GpuBuffer<GpuPhysicsToiCounters> toiCounters,
         in GpuBuffer<f32x4> prevPoses
     ){
+        const u32x3u groupID = GpuGroupId3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] u32 s_DynToiAnyActive;
 
         if(groupID.x != 0u)

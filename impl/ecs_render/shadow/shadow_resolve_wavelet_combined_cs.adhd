@@ -21,7 +21,7 @@ const u32 s_CombinedShadowWaveletTileTexels = s_CombinedShadowWaveletTileSide * 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, no_param_spill]
+[no_param_spill]
 class ShadowResolveWaveletCombinedPipeline{
     private VectorHalf combinedShadowWaveletGeometry(in GpuTexture2D<f32x4> geometry, in i32x2u texel)const{
         const VectorSingle sampled = VectorSingle(geometry.load(i32x3u(texel.x, texel.y, 0)));
@@ -52,11 +52,8 @@ class ShadowResolveWaveletCombinedPipeline{
         rgbOut.store(u32x3u(pixel.x, pixel.y, slot), f32x4(cast<f32>(rgb.x), cast<f32>(rgb.y), cast<f32>(rgb.z), 1.0f));
     }
 
-    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
+    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
         in GpuTexture2D<f32x4> geometry,
         in GpuTexture2DArray<f32x4> opaqueInputColor,
         in GpuTexture2DArray<f32x4> inputColor,
@@ -66,6 +63,9 @@ class ShadowResolveWaveletCombinedPipeline{
         mut GpuRWTexture2DArray<f32x4> outputStorage,
         in NwbShadowCombinedWaveletParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
         [groupshared] Array<f16x4, s_CombinedShadowWaveletTileTexels> g_NwbCombinedShadowWaveletVis;
         [groupshared] Array<f16x4, s_CombinedShadowWaveletTileTexels> g_NwbCombinedShadowWaveletGeom;
         [groupshared] u32 g_NwbCombinedShadowWaveletNonLit;

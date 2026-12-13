@@ -13,10 +13,7 @@
 *.py text eol=crlf whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
 *.cmake text eol=crlf whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
 CMakeLists.txt text eol=crlf whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
-.helper/adhd.md whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
-launcher/README.md whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
-docs/adhd_language_design.md whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
-docs/custom_ui_plan.md whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
+*.md whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
 
 3rd_parties/** -text whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
 3rd_parties/**/*.dll filter=lfs diff=lfs merge=lfs -text

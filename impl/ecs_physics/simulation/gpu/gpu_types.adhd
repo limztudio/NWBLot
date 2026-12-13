@@ -25,7 +25,6 @@ class GpuPhysicsKinematicVelocityPatch{
     public f32x4 angularVelocityPad(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-[align(16)]
 class GpuPhysicsBodyPose{
     public f32x4 originPad(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 rotation(0.0f, 0.0f, 0.0f, 1.0f);
@@ -33,7 +32,6 @@ class GpuPhysicsBodyPose{
     public u32 flags = 0u;
 }
 
-[align(16)]
 class GpuPhysicsBodySim{
     public f32x4 positionInvMass(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 invInertiaWorld0(0.0f, 0.0f, 0.0f, 0.0f);
@@ -66,7 +64,6 @@ class GpuPhysicsShapeAabb{
     public u32 bodyIndex = s_NullIndex;
 }
 
-[align(16)]
 class GpuPhysicsToiBodySweep{
     public f32x4 pos1InvMass(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 rot1(0.0f, 0.0f, 0.0f, 1.0f);
@@ -103,7 +100,6 @@ class GpuPhysicsToiCounters{
     public u32 pad1 = 0u;
 }
 
-[align(16)]
 class GpuPhysicsBroadphasePair{
     public u32x4 indices(s_NullIndex, s_NullIndex, s_NullIndex, s_NullIndex);
 }
@@ -127,7 +123,6 @@ class GpuPhysicsNarrowphaseManifold{
     public Array<GpuPhysicsManifoldPoint, s_ShaderPhysicsMaxManifoldPoints> points;
 }
 
-[align(16)]
 class GpuPhysicsContactPoint{
     public f32x4 rABaseSep(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 rBRelVel(0.0f, 0.0f, 0.0f, 0.0f);
@@ -153,7 +148,6 @@ class GpuPhysicsContactImpulseOut{
     public f32x4 totalNormalImpulses(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-[align(16)]
 class GpuPhysicsJointImpulseOut{
     public f32x4 linearImpulseMax(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 angularImpulseMax(0.0f, 0.0f, 0.0f, 0.0f);
@@ -176,7 +170,6 @@ class GpuPhysicsContactConstraint{
     public Array<GpuPhysicsContactPoint, s_ShaderPhysicsMaxManifoldPoints> points;
 }
 
-[align(16)]
 class GpuPhysicsJointConstraint{
     public u32x4 indicesTypeFlags(s_NullIndex, s_NullIndex, 0u, 0u);
     public f32x4 params0(0.0f, 0.0f, 0.0f, 0.0f);
@@ -211,14 +204,12 @@ class GpuPhysicsLbvhNode{
     public u32 rightOrShapeIndex = 0u;
 }
 
-[align(16)]
 class GpuPhysicsSpatialQuery{
     public f32x4 originMin(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 dirMax(0.0f, 1.0f, 0.0f, 0.0f);
     public u32x4 params(0u, s_NullIndex, 0u, 0u);
 }
 
-[align(16)]
 class GpuPhysicsSpatialQueryResult{
     public f32x4 hitPointFraction(0.0f, 0.0f, 0.0f, 1.0f);
     public f32x4 hitNormalDist(0.0f, 1.0f, 0.0f, 0.0f);
@@ -235,20 +226,17 @@ class GpuPhysicsSpatialQueryAux{
     public u32 pad = 0u;
 }
 
-[align(16)]
 class GpuPhysicsSpatialQueryShape{
     public GpuPhysicsShapeProxy proxy;
     public f32x4 deltaRotation(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
-[align(16)]
 class GpuPhysicsExportPose{
     public f32x4 originSleepTime(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 rotation(0.0f, 0.0f, 0.0f, 1.0f);
     public f32x4 linearVelocityPad(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-[align(16)]
 class GpuPhysicsRenderTransformBinding{
     public u32x4 bodyDestFlags(s_NullIndex, 0u, 0u, 0u);
     public f32x4 scalePad(1.0f, 1.0f, 1.0f, 0.0f);
@@ -281,7 +269,6 @@ class GpuPhysicsWarmCacheEntry{
     public f32x4 frictionPad(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-[align(16)]
 class GpuPhysicsEvent{
     public u32x4 header(0u, 0u, 0u, 0u);
     public f32x4 pointImpulse(0.0f, 0.0f, 0.0f, 0.0f);
@@ -366,7 +353,6 @@ class GpuPhysicsSoftSurfaceTri{
     public u32 pad0 = 0u;
 }
 
-[align(16)]
 class GpuPhysicsSoftGoal{
     public f32x4 targetPositionStiffness(0.0f, 0.0f, 0.0f, 0.0f);
     public u32 particleIndex = 0u;
@@ -391,13 +377,11 @@ class GpuPhysicsSoftParticleState{
     public f32x4 extForcePad(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-[align(16)]
 class GpuPhysicsSoftConstraint{
     public u32x4 indices(0u, 0u, 0u, 0u);
     public f32x4 restCompLambdaPad(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-[align(16)]
 class GpuPhysicsSoftBackstop{
     public f32x4 centerMaxDist(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 normalRadius(0.0f, 1.0f, 0.0f, 0.0f);
@@ -443,7 +427,6 @@ class GpuPhysicsFluidVolume{
     public u32 fluidIndex = 0u;
 }
 
-[align(16)]
 class GpuPhysicsFluidGerstnerWave{
     public f32x4 directionAndSteepness(1.0f, 0.0f, 0.0f, 0.35f);
     public f32x4 ampWavelenSpeedPhase(0.25f, 6.0f, 2.0f, 0.0f);
@@ -507,7 +490,6 @@ class GpuPhysicsJointGearAux{
     public u32 pad1 = 0u;
 }
 
-[align(16)]
 class GpuPhysicsJointSphericalAux{
     public f32x4 targetOrientation(0.0f, 0.0f, 0.0f, 1.0f);
     public f32x4 slerpSoftnessMaxTorque(0.0f, 0.0f, 0.0f, 0.0f);

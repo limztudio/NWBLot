@@ -8,11 +8,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class SolverJointsPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in u32 itemCount,
         in u32 itemOffset,
         in u32 mode,
@@ -30,6 +29,7 @@ class SolverJointsPipeline{
         mut GpuBuffer<GpuPhysicsEvent> events,
         mut GpuRWRawBuffer prepCounters
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const b8 isSerial = (flags & s_GpuSolverFlagSerialLoop) != 0u;
         if(isSerial){
             if(dispatchThreadID.x != 0u)

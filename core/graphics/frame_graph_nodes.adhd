@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/frame_graph_nodes.h>"), cpp_name("::NWB::Core::GraphicsFrameGraphNodes::s_Backbuffer")]
+[cpp_name("::NWB::Core::GraphicsFrameGraphNodes::s_Backbuffer")]
 extern const Name s_Backbuffer;
 
 

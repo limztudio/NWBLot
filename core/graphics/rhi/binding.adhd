@@ -2,14 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindlessLayoutType::Enum")]
+[cpp_name("::NWB::Core::BindlessLayoutType::Enum")]
 extern enum BindlessLayoutType : u8{
     Immutable,
     MutableSrvUavCbv,
     MutableSampler
 };
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::ResourceType::Enum")]
+[cpp_name("::NWB::Core::ResourceType::Enum")]
 extern enum ResourceType : u8{
     None,
     TextureSrv,
@@ -31,7 +31,7 @@ extern enum ResourceType : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutDesc")]
+[cpp_name("::NWB::Core::BindingLayoutDesc")]
 extern class BindingLayoutDesc{
     Vector<BindingLayoutItem> bindings;
     ShaderTypeMask visibility;
@@ -39,14 +39,14 @@ extern class BindingLayoutDesc{
     BindingLayoutDesc setVisibility(...);
 };
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutHandle")]
+[cpp_name("::NWB::Core::BindingLayoutHandle")]
 extern class BindingLayoutHandle{
     b8 valid(...)const;
     u32 reset(...);
     mut BindingLayout deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem")]
+[cpp_name("::NWB::Core::BindingLayoutItem")]
 extern class BindingLayoutItem{
     u32 slot;
     ResourceType type;
@@ -57,7 +57,7 @@ extern class BindingLayoutItem{
     BindingLayoutItem setType(...);
 };
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindlessLayoutDesc")]
+[cpp_name("::NWB::Core::BindlessLayoutDesc")]
 extern class BindlessLayoutDesc{
     u32 maxCapacity;
     u32 descriptorSetIndex;
@@ -70,7 +70,7 @@ extern class BindlessLayoutDesc{
     BindlessLayoutDesc setVisibility(...);
 };
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem")]
+[cpp_name("::NWB::Core::DescriptorWriteItem")]
 extern class DescriptorWriteItem{
     u32 slot;
     u32 arrayElement;
@@ -87,87 +87,87 @@ extern class DescriptorWriteItem{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::ConstantBuffer")]
+[cpp_name("::NWB::Core::BindingLayoutItem::ConstantBuffer")]
 extern BindingLayoutItem BindingLayoutItemConstantBuffer(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::PushConstants")]
+[cpp_name("::NWB::Core::BindingLayoutItem::PushConstants")]
 extern BindingLayoutItem BindingLayoutItemPushConstants(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::RawBufferSrv")]
+[cpp_name("::NWB::Core::BindingLayoutItem::RawBufferSrv")]
 extern BindingLayoutItem BindingLayoutItemRawBufferSrv(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::RawBufferUav")]
+[cpp_name("::NWB::Core::BindingLayoutItem::RawBufferUav")]
 extern BindingLayoutItem BindingLayoutItemRawBufferUav(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::RayTracingAccelStruct")]
+[cpp_name("::NWB::Core::BindingLayoutItem::RayTracingAccelStruct")]
 extern BindingLayoutItem BindingLayoutItemRayTracingAccelStruct(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::Sampler")]
+[cpp_name("::NWB::Core::BindingLayoutItem::Sampler")]
 extern BindingLayoutItem BindingLayoutItemSampler(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::StructuredBufferSrv")]
+[cpp_name("::NWB::Core::BindingLayoutItem::StructuredBufferSrv")]
 extern BindingLayoutItem BindingLayoutItemStructuredBufferSrv(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::StructuredBufferUav")]
+[cpp_name("::NWB::Core::BindingLayoutItem::StructuredBufferUav")]
 extern BindingLayoutItem BindingLayoutItemStructuredBufferUav(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::TextureSrv")]
+[cpp_name("::NWB::Core::BindingLayoutItem::TextureSrv")]
 extern BindingLayoutItem BindingLayoutItemTextureSrv(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::TextureUav")]
+[cpp_name("::NWB::Core::BindingLayoutItem::TextureUav")]
 extern BindingLayoutItem BindingLayoutItemTextureUav(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::TypedBufferSrv")]
+[cpp_name("::NWB::Core::BindingLayoutItem::TypedBufferSrv")]
 extern BindingLayoutItem BindingLayoutItemTypedBufferSrv(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::TypedBufferUav")]
+[cpp_name("::NWB::Core::BindingLayoutItem::TypedBufferUav")]
 extern BindingLayoutItem BindingLayoutItemTypedBufferUav(in isize a0, in isize a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::None")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::None")]
 extern DescriptorWriteItem DescriptorWriteItemNone(in auto a0 = {});
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::TextureSrv")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::TextureSrv")]
 extern DescriptorWriteItem DescriptorWriteItemTextureSrv(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {}, in auto a4 = {});
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::TextureUav")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::TextureUav")]
 extern DescriptorWriteItem DescriptorWriteItemTextureUav(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {}, in auto a4 = {});
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::TypedBufferSrv")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::TypedBufferSrv")]
 extern DescriptorWriteItem DescriptorWriteItemTypedBufferSrv(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {});
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::TypedBufferUav")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::TypedBufferUav")]
 extern DescriptorWriteItem DescriptorWriteItemTypedBufferUav(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {});
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::ConstantBuffer")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::ConstantBuffer")]
 extern DescriptorWriteItem DescriptorWriteItemConstantBuffer(in isize a0, mut auto a1, in auto a2 = {});
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::Sampler")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::Sampler")]
 extern DescriptorWriteItem DescriptorWriteItemSampler(in isize a0, mut auto a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::RayTracingAccelStruct")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::RayTracingAccelStruct")]
 extern DescriptorWriteItem DescriptorWriteItemRayTracingAccelStruct(in isize a0, mut auto a1);
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::StructuredBufferSrv")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::StructuredBufferSrv")]
 extern DescriptorWriteItem DescriptorWriteItemStructuredBufferSrv(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {});
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::StructuredBufferUav")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::StructuredBufferUav")]
 extern DescriptorWriteItem DescriptorWriteItemStructuredBufferUav(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {});
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::RawBufferSrv")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::RawBufferSrv")]
 extern DescriptorWriteItem DescriptorWriteItemRawBufferSrv(in isize a0, mut auto a1, in auto a2 = {});
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::RawBufferUav")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::RawBufferUav")]
 extern DescriptorWriteItem DescriptorWriteItemRawBufferUav(in isize a0, mut auto a1, in auto a2 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindlessLayoutType::s_BindlessLayoutTypeImmutableBase")]
+[cpp_name("::NWB::Core::BindlessLayoutType::s_BindlessLayoutTypeImmutableBase")]
 extern const u8 s_BindlessLayoutTypeImmutableBase;
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::BindingLayoutItem::s_ByteSize")]
+[cpp_name("::NWB::Core::BindingLayoutItem::s_ByteSize")]
 extern const usize s_BindingLayoutItemByteSize;
-[cpp_header("<core/graphics/rhi/binding.h>"), cpp_name("::NWB::Core::DescriptorWriteItem::s_ByteSize")]
+[cpp_name("::NWB::Core::DescriptorWriteItem::s_ByteSize")]
 extern const usize s_DescriptorWriteItemByteSize;
 
 

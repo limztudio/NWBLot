@@ -2,82 +2,56 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::Vector3Equal")]
 extern b8 Vector3Equal(in VectorSingle a0, in VectorSingle a1);
 
-[cpp_name("::Vector3Greater")]
 extern b8 Vector3Greater(in VectorSingle a0, in VectorSingle a1);
 
-[cpp_name("::Vector3GreaterOrEqual")]
 extern b8 Vector3GreaterOrEqual(in VectorSingle a0, in VectorSingle a1);
 
-[cpp_name("::Vector3InverseRotate")]
 extern VectorSingle Vector3InverseRotate(in VectorSingle a0, in VectorSingle a1);
 
-[cpp_name("::Vector3LessOrEqual")]
 extern b8 Vector3LessOrEqual(in VectorSingle a0, in VectorSingle a1);
 
-[cpp_name("::Vector3NormalizeOr")]
 extern VectorSingle Vector3NormalizeOr(in VectorSingle a0, in VectorSingle a1, in f32 a2);
 
-[cpp_name("::Vector3RefractV")]
 extern VectorSingle Vector3RefractV(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
 
-[cpp_name("::Vector3Rotate")]
 extern VectorSingle Vector3Rotate(in VectorSingle a0, in VectorSingle a1);
 
-[cpp_name("::Vector3TryNormalize")]
 extern b8 Vector3TryNormalize(in VectorSingle a0, mut VectorSingle outValue);
 
-[cpp_name("::VectorDouble3AngleBetweenNormals")]
 extern VectorDouble VectorDouble3AngleBetweenNormals(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble3AngleBetweenNormalsEst")]
 extern VectorDouble VectorDouble3AngleBetweenNormalsEst(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble3AngleBetweenVectors")]
 extern VectorDouble VectorDouble3AngleBetweenVectors(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble3ClampLength")]
 extern VectorDouble VectorDouble3ClampLength(in VectorDouble a0, in auto a1, in auto a2);
 
-[cpp_name("::VectorDouble3ClampLengthV")]
 extern VectorDouble VectorDouble3ClampLengthV(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
 
-[cpp_name("::VectorDouble3Equal")]
 extern b8 VectorDouble3Equal(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble3EqualInt")]
 extern b8 VectorDouble3EqualInt(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble3Greater")]
 extern b8 VectorDouble3Greater(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble3GreaterOrEqual")]
 extern b8 VectorDouble3GreaterOrEqual(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble3InverseRotate")]
 extern VectorDouble VectorDouble3InverseRotate(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble3LessOrEqual")]
 extern b8 VectorDouble3LessOrEqual(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble3NormalizeOr")]
 extern VectorDouble VectorDouble3NormalizeOr(in VectorDouble a0, in VectorDouble a1, in f64 a2);
 
-[cpp_name("::VectorDouble3ReciprocalLength")]
 extern VectorDouble VectorDouble3ReciprocalLength(in VectorDouble a0);
 
-[cpp_name("::VectorDouble3ReciprocalLengthEst")]
 extern VectorDouble VectorDouble3ReciprocalLengthEst(in VectorDouble a0);
 
-[cpp_name("::VectorDouble3RefractV")]
 extern VectorDouble VectorDouble3RefractV(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
 
-[cpp_name("::VectorDouble3Rotate")]
 extern VectorDouble VectorDouble3Rotate(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble3TryNormalize")]
 extern b8 VectorDouble3TryNormalize(in VectorDouble a0, mut VectorDouble outValue);
 
 

@@ -49,7 +49,6 @@ class NwbReflectionFeedbackTile{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class ReflectionClassifyPipeline{
     private NwbReflectionFeedbackTile unpackFeedbackTile(in u32 packed)const{
         NwbReflectionFeedbackTile tile;
@@ -173,13 +172,13 @@ class ReflectionClassifyPipeline{
         return hardware && stableTraceEligible;
     }
 
-    [numthreads(s_ShaderReflectionClassifyGroupSize, s_ShaderReflectionClassifyGroupSize, 1)]
+    [numthreads(s_ShaderReflectionClassifyGroupSize, s_ShaderReflectionClassifyGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId,
-        [semantic("SV_GroupID")] in u32x3u groupId,
-        [semantic("SV_GroupIndex")] in u32 groupIndex,
         in GpuConstant<ReflectionFrameParameters> frameParameters
     ){
+        const u32x3u dispatchThreadId = GpuIndex3();
+        const u32x3u groupId = GpuGroupId3();
+        const u32 groupIndex = GpuGroupIndex();
         [groupshared] Array<u32, s_ReflectionCandidateMaskCount> g_NwbReflectionCandidateMasks;
         [groupshared] u32 g_NwbReflectionCandidateBase;
         [groupshared] Array<u32, s_ReflectionObservationSurfaceCount> g_NwbReflectionObservations;

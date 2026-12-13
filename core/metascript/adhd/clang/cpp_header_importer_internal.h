@@ -313,9 +313,7 @@ void CollectCallableParamCursors(MetaArena& arena, CXCursor cursor, b8 isTemplat
     b8& outIsFlag
 );
 
-void AppendExternAttributes(MString& out, MStringView requiredHeader, MStringView cppExportName, MStringView indent);
 void AppendTypeRefExternText(MString& out, const TypeRef& type, b8 includeRefMode);
-void AppendMethodExternSignature(MString& out, const MethodDecl& m, MStringView indent, b8 includeHeader);
 [[nodiscard]] MString BuildFreeFunctionSigKey(MetaArena& arena, const MethodDecl& decl);
 
 using CacheDetail::CachedFileStamp;

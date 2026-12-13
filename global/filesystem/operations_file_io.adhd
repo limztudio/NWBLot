@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::BinaryInputStream")]
 extern class BinaryInputStream{
     b8 isOpen()const;
     i64 seekEnd();
@@ -16,7 +15,6 @@ extern class BinaryInputStream{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::SizedFileCreateFailure")]
 extern class SizedFileCreateFailure{
     ErrorCode code;
     b8 created;
@@ -26,41 +24,30 @@ extern class SizedFileCreateFailure{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::CreateSizedFileExclusive")]
 extern Expected<void, SizedFileCreateFailure> CreateSizedFileExclusive(in Path a0, in isize a1);
 
-[cpp_name("::FileSize")]
 extern Expected<u64, ErrorCode> FileSize(in Path a0);
 
-[cpp_name("::ReadBinaryFile")]
 extern Expected<void, ErrorCode> ReadBinaryFile(in Path a0, mut auto a1);
 
-[cpp_name("::ReadTextFile")]
 extern Expected<void, ErrorCode> ReadTextFile(in Path a0, mut String a1);
 
-[cpp_name("::ResizeFile")]
 extern Expected<void, ErrorCode> ResizeFile(in Path a0, in isize a1);
 
-[cpp_name("::ResolveAbsolutePath")]
 extern Expected<Path, ErrorCode> ResolveAbsolutePath(in Path a0, in auto a1);
 
-[cpp_name("::WriteBinaryFile")]
 extern b8 WriteBinaryFile(in Path a0, in auto a1);
 
-[cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::FileWriteStatus::Enum")]
+[cpp_name("::FileWriteStatus::Enum")]
 extern enum FileWriteStatus : u8{ Success, OpenFailed, WriteFailed };
 
-[cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::WritePlatformTextFile")]
 extern FileWriteStatus WritePlatformTextFile(in Path path, in StringView content, in b8 append);
 
-[cpp_name("::WriteTextFile")]
 extern b8 WriteTextFile(in Path a0, in StringView a1);
 
-[cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::VerifyBinaryFileBytes")]
 extern b8 VerifyBinaryFileBytes(in Path a0, in auto a1);
 
 
-[cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::BinaryOutputStream")]
 extern class BinaryOutputStream{
     b8 isOpen()const;
     void writeText(in StringView text);

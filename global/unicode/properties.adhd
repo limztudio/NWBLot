@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/unicode/properties.h>"), cpp_name("::GraphemeBreak::Enum")]
+[cpp_name("::GraphemeBreak::Enum")]
 extern enum GraphemeBreak : u8{
     Other,
     CR,
@@ -20,7 +20,7 @@ extern enum GraphemeBreak : u8{
     LVT
 };
 
-[cpp_header("<global/unicode/properties.h>"), cpp_name("::IndicConjunct::Enum")]
+[cpp_name("::IndicConjunct::Enum")]
 extern enum IndicConjunct : u8{
     None,
     Consonant,
@@ -32,13 +32,10 @@ extern enum IndicConjunct : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/unicode/properties.h>"), cpp_name("::IsExtendedPictographic")]
 extern b8 IsExtendedPictographic(in isize a0);
 
-[cpp_header("<global/unicode/properties.h>"), cpp_name("::LookupGraphemeBreak")]
 extern GraphemeBreak LookupGraphemeBreak(in isize a0);
 
-[cpp_header("<global/unicode/properties.h>"), cpp_name("::LookupIndicConjunct")]
 extern IndicConjunct LookupIndicConjunct(in isize a0);
 
 

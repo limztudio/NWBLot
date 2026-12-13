@@ -15,11 +15,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class CausticPhotonHwDeferredPipeline{
-    [numthreads(s_ShaderCausticHwGroupSize, 1, 1)]
+    [numthreads(s_ShaderCausticHwGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuTexture2D<f32x4> depthTex,
         in GpuTexture2D<f32x4> worldPositionTex,
         in GpuBuffer<CausticEmissionTarget> emissionTargets,
@@ -33,6 +31,7 @@ class CausticPhotonHwDeferredPipeline{
         in NwbCausticPhotonParams params,
         in GpuAccelStruct tlas
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         const u32 deferredCount = Min(deferredArgsRead[3u], params.deferredCapacity);
         if(dispatchThreadID.x >= deferredCount)

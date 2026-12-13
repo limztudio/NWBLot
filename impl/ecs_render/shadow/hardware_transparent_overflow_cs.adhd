@@ -9,11 +9,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class HardwareTransparentOverflowPipeline{
-    [numthreads(s_ShaderHwTransparentOverflowGroupSize, 1, 1)]
+    [numthreads(s_ShaderHwTransparentOverflowGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuBuffer<u32> overflowList,
@@ -22,6 +20,7 @@ class HardwareTransparentOverflowPipeline{
         in NwbHardwareTransparentShadowParams params,
         in GpuAccelStruct tlas
     ){
+        const u32x3u dispatchThreadId = GpuIndex3();
         const u32 index = dispatchThreadId.x;
         if(index >= overflowArgs[s_ShaderHwTransparentOverflowArgsCount])
             return;

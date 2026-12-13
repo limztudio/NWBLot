@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/adhd/ast/ast_expr.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ExprKind::Enum")]
+[cpp_name("::NWB::Core::Metascript::Adhd::ExprKind::Enum")]
 extern enum AdhdExprKind : u8{
     IntegerLiteral,
     FloatLiteral,
@@ -28,13 +28,13 @@ extern enum AdhdExprKind : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/adhd/ast/ast_expr.h>"), cpp_name("::NWB::Core::Metascript::Adhd::IsLiteralExprKind")]
+[cpp_name("::NWB::Core::Metascript::Adhd::IsLiteralExprKind")]
 extern b8 IsLiteralExprKind(in AdhdExprKind a0);
 
-[cpp_header("<core/metascript/adhd/ast/ast_expr.h>"), cpp_name("::NWB::Core::Metascript::Adhd::IsAlwaysRvalueExprKind")]
+[cpp_name("::NWB::Core::Metascript::Adhd::IsAlwaysRvalueExprKind")]
 extern b8 IsAlwaysRvalueExprKind(in AdhdExprKind a0);
 
-[cpp_header("<core/metascript/adhd/ast/ast_expr.h>"), cpp_name("::NWB::Core::Metascript::Adhd::LookupFixedLiteralExprTypeName")]
+[cpp_name("::NWB::Core::Metascript::Adhd::LookupFixedLiteralExprTypeName")]
 extern StringView LookupFixedLiteralExprTypeName(in AdhdExprKind a0);
 
 

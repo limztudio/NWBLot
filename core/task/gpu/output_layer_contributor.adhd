@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/output_layer_contributor.h>"), cpp_name("::NWB::Core::GpuTaskGraphOutputLayer")]
+[cpp_name("::NWB::Core::GpuTaskGraphOutputLayer")]
 extern class GpuTaskGraphOutputLayer{
     GpuTaskId readyTask;
     GpuGraphResourceId color;
@@ -12,7 +12,7 @@ extern class GpuTaskGraphOutputLayer{
     b8 validShape(...)const;
 };
 
-[cpp_header("<core/task/gpu/output_layer_contributor.h>"), cpp_name("::NWB::Core::IGpuTaskGraphOutputLayerContributor")]
+[cpp_name("::NWB::Core::IGpuTaskGraphOutputLayerContributor")]
 extern class IGpuTaskGraphOutputLayerContributor{
     void acceptTaskGraphOutputLayer(in u64 generation, in QueueSubmissionToken submissionToken);
     Expected<GpuTaskGraphOutputLayer> declareTaskGraphOutputLayer(mut GpuTaskGraph graph);

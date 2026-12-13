@@ -2,10 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/text_input_text.h>"), cpp_name("::NWB::Core::IsTextInputCaretRectValid")]
+[cpp_name("::NWB::Core::IsTextInputCaretRectValid")]
 extern b8 IsTextInputCaretRectValid(in auto a0);
 
-[cpp_header("<core/os/text_input_text.h>"), cpp_name("::NWB::Core::ValidateTextInputUtf8")]
+[cpp_name("::NWB::Core::ValidateTextInputUtf8")]
 extern TextInputAdmission ValidateTextInputUtf8(in StringView a0, in isize a1);
 
 

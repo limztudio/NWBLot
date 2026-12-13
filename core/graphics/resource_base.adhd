@@ -2,14 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/resource_base.h>"), cpp_name("::NWB::Core::GraphicsResource")]
+[cpp_name("::NWB::Core::GraphicsResource")]
 extern class GraphicsResource{
     u32 addReference(...);
     Object getNativeHandle(...);
     u32 release(...);
 };
 
-[cpp_header("<core/graphics/resource_base.h>"), cpp_name("::NWB::Core::Object")]
+[cpp_name("::NWB::Core::Object")]
 extern class Object{
     u64 integer;
 };

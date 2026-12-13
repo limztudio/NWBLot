@@ -9,11 +9,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class CausticGeometryDownsamplePipeline{
-    [numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize, 1)]
+    [numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuTexture2D<f32x4> worldPosition,
         in GpuTexture2D<f32x4> depth,
         out GpuRWTexture2D<f32x4> output,
@@ -22,6 +20,7 @@ class CausticGeometryDownsamplePipeline{
         in u32 halfWidth,
         in u32 halfHeight
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u halfTexel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         if(halfTexel.x >= halfWidth || halfTexel.y >= halfHeight)
             return;

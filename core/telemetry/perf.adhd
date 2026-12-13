@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::PerfMemoryPayloadFlag::Mask")]
+[cpp_name("::NWB::Core::Telemetry::PerfMemoryPayloadFlag::Mask")]
 extern enum PerfMemoryPayloadFlag : u16{
     None,
     HasDelta
 };
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::PerfTimingSource::Enum")]
+[cpp_name("::NWB::Core::Telemetry::PerfTimingSource::Enum")]
 extern enum PerfTimingSource : u8{
     Unknown,
     Cpu,
@@ -19,7 +19,7 @@ extern enum PerfTimingSource : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::EncodedPerfMemoryPayloadHeader")]
+[cpp_name("::NWB::Core::Telemetry::EncodedPerfMemoryPayloadHeader")]
 extern class EncodedPerfMemoryPayloadHeader{
     u32 magic;
     u16 version;
@@ -43,7 +43,7 @@ extern class EncodedPerfMemoryPayloadHeader{
     u32 source;
 };
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::EncodedPerfTimingPayloadHeader")]
+[cpp_name("::NWB::Core::Telemetry::EncodedPerfTimingPayloadHeader")]
 extern class EncodedPerfTimingPayloadHeader{
     u32 magic;
     u16 version;
@@ -61,7 +61,7 @@ extern class EncodedPerfTimingPayloadHeader{
     u32 scopeNameBytes;
 };
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::PerfMemoryPayload")]
+[cpp_name("::NWB::Core::Telemetry::PerfMemoryPayload")]
 extern class PerfMemoryPayload{
     Name scopeName;
     StringView scopeText;
@@ -69,7 +69,7 @@ extern class PerfMemoryPayload{
     MemoryDelta delta;
 };
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::PerfSessionRecordResult")]
+[cpp_name("::NWB::Core::Telemetry::PerfSessionRecordResult")]
 extern class PerfSessionRecordResult{
     u32 cpuTimingEvents;
     u32 gpuTimingEvents;
@@ -79,7 +79,7 @@ extern class PerfSessionRecordResult{
     b8 ok(...)const;
 };
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::PerfTimingPayload")]
+[cpp_name("::NWB::Core::Telemetry::PerfTimingPayload")]
 extern class PerfTimingPayload{
     Name scopeName;
     StringView scopeText;
@@ -91,43 +91,43 @@ extern class PerfTimingPayload{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::BuildPerfMemoryPayload")]
+[cpp_name("::NWB::Core::Telemetry::BuildPerfMemoryPayload")]
 extern b8 BuildPerfMemoryPayload(in Name a0, in StringView a1, in auto a2, in auto a3, mut auto a4);
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::BuildPerfTimingPayload")]
+[cpp_name("::NWB::Core::Telemetry::BuildPerfTimingPayload")]
 extern b8 BuildPerfTimingPayload(in auto a0, in Name a1, in StringView a2, in auto a3, mut auto a4);
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::IsValidPerfTimingSource")]
+[cpp_name("::NWB::Core::Telemetry::IsValidPerfTimingSource")]
 extern b8 IsValidPerfTimingSource(in auto a0);
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::RecordPerfMemory")]
+[cpp_name("::NWB::Core::Telemetry::RecordPerfMemory")]
 extern b8 RecordPerfMemory(mut auto a0, in Name a1, in StringView a2, in auto a3, in auto a4, in auto a5 = {});
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::RecordPerfSessionReport")]
+[cpp_name("::NWB::Core::Telemetry::RecordPerfSessionReport")]
 extern PerfSessionRecordResult RecordPerfSessionReport(mut auto a0, in auto a1, in auto a2 = {});
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::RecordPerfTiming")]
+[cpp_name("::NWB::Core::Telemetry::RecordPerfTiming")]
 extern b8 RecordPerfTiming(mut auto a0, in auto a1, in Name a2, in StringView a3, in auto a4, in auto a5 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedPerfMemoryPayloadHeaderByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedPerfMemoryPayloadHeaderByteSize")]
 extern const usize s_EncodedPerfMemoryPayloadHeaderByteSize;
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedPerfTimingPayloadHeaderByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedPerfTimingPayloadHeaderByteSize")]
 extern const usize s_EncodedPerfTimingPayloadHeaderByteSize;
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::PerfMemoryPayloadFlag::s_PerfMemoryPayloadFlagNoneBase")]
+[cpp_name("::NWB::Core::Telemetry::PerfMemoryPayloadFlag::s_PerfMemoryPayloadFlagNoneBase")]
 extern const u32 s_PerfMemoryPayloadFlagNoneBase;
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::s_PerfMemoryPayloadMagic")]
+[cpp_name("::NWB::Core::Telemetry::s_PerfMemoryPayloadMagic")]
 extern const u32 s_PerfMemoryPayloadMagic;
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::s_PerfMemoryPayloadVersion")]
+[cpp_name("::NWB::Core::Telemetry::s_PerfMemoryPayloadVersion")]
 extern const u16 s_PerfMemoryPayloadVersion;
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::s_PerfPackedAlignBytes")]
+[cpp_name("::NWB::Core::Telemetry::s_PerfPackedAlignBytes")]
 extern const usize s_PerfPackedAlignBytes;
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::s_PerfTimingPayloadMagic")]
+[cpp_name("::NWB::Core::Telemetry::s_PerfTimingPayloadMagic")]
 extern const u32 s_PerfTimingPayloadMagic;
-[cpp_header("<core/telemetry/perf.h>"), cpp_name("::NWB::Core::Telemetry::s_PerfTimingPayloadVersion")]
+[cpp_name("::NWB::Core::Telemetry::s_PerfTimingPayloadVersion")]
 extern const u16 s_PerfTimingPayloadVersion;
 
 

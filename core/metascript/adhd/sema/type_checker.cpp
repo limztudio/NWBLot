@@ -252,7 +252,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     m_checkedGpuInstantiations.clear();
     m_pendingCpuRunChecks.clear();
 
-    if(!m_symbols.build(unit, errors))
+    if(!m_symbols.build(unit, errors, true))
         ok = false;
 
     if(!CallableDeclarationLinker(m_arena, m_symbols).link(unit, errors))
@@ -2756,7 +2756,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
         }
 
         const MethodDecl* const patchConstMethod = GpuPartitionAnalyzer::FindGpuPipelinePatchConstantMethod(*concrete);
-        for(const MethodDecl* cm : concrete->methods){
+        for(MethodDecl* cm : concrete->methods){
             const b8 isPublicStage = cm && cm->access == AccessSpecifier::Public && !cm->isConstructor && !cm->isDestructor && !cm->isOperator;
             const b8 isPatchConst = cm && (cm == patchConstMethod);
             if(!isPublicStage && !isPatchConst)
@@ -2764,7 +2764,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
             if(isPublicStage && !validateTessAndGeometryMethodAttrs(concrete, *cm, cm->name, inst.span, errors))
                 ok = false;
             for(usize pi = 0u; pi < cm->params.size(); ++pi){
-                const ParamDecl& cp = cm->params[pi];
+                ParamDecl& cp = cm->params[pi];
                 if(!validateGpuPipelineStageParamAttribute(*concrete, *cm, cp, inst.span, errors))
                     ok = false;
                 if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*concrete, *cm, pi, cp, m_symbols) || !cp.type)

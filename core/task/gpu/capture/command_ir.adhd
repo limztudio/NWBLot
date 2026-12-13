@@ -2,14 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrClearTextureFlag::Mask")]
+[cpp_name("::NWB::Core::GpuCommandIrClearTextureFlag::Mask")]
 extern enum GpuCommandIrClearTextureFlag : u8{
     None,
     ClearDepth,
     ClearStencil
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrOpcode::Enum")]
+[cpp_name("::NWB::Core::GpuCommandIrOpcode::Enum")]
 extern enum GpuCommandIrOpcode : u8{
     CopyBuffer,
     CopyTexture,
@@ -21,7 +21,7 @@ extern enum GpuCommandIrOpcode : u8{
     kCount
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrReplayError::Enum")]
+[cpp_name("::NWB::Core::GpuCommandIrReplayError::Enum")]
 extern enum GpuCommandIrReplayError : u8{
     None,
     InvalidStream,
@@ -63,13 +63,13 @@ extern enum GpuCommandIrReplayError : u8{
     InvalidComputeOwner
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrStreamReadStatus::Enum")]
+[cpp_name("::NWB::Core::GpuCommandIrStreamReadStatus::Enum")]
 extern enum GpuCommandIrStreamReadStatus : u8{
     End,
     Error
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrStreamValidationError::Enum")]
+[cpp_name("::NWB::Core::GpuCommandIrStreamValidationError::Enum")]
 extern enum GpuCommandIrStreamValidationError : u8{
     None,
     NullData,
@@ -89,7 +89,7 @@ extern enum GpuCommandIrStreamValidationError : u8{
     InvalidBlobRange
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrWireOpcode::Enum")]
+[cpp_name("::NWB::Core::GpuCommandIrWireOpcode::Enum")]
 extern enum GpuCommandIrWireOpcode : u16{
     SetGraphicsState,
     Draw,
@@ -115,7 +115,7 @@ extern enum GpuCommandIrWireOpcode : u16{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrBuiltinTaskRecord")]
+[cpp_name("::NWB::Core::GpuCommandIrBuiltinTaskRecord")]
 extern class GpuCommandIrBuiltinTaskRecord{
     GpuTaskId task;
     GpuSubmissionPacketId packet;
@@ -147,7 +147,7 @@ extern class GpuCommandIrBuiltinTaskRecord{
     b8 clearStencil;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrCapture")]
+[cpp_name("::NWB::Core::GpuCommandIrCapture")]
 extern class GpuCommandIrCapture{
     GpuCommandIrCapture(mut GraphicsAllocator allocator);
     b8 beginRecordingAttempt(...);
@@ -175,10 +175,10 @@ extern class GpuCommandIrCapture{
     b8 rollback(...);
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrCaptureCheckpoint")]
+[cpp_name("::NWB::Core::GpuCommandIrCaptureCheckpoint")]
 extern class GpuCommandIrCaptureCheckpoint;
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrClearBufferRecord")]
+[cpp_name("::NWB::Core::GpuCommandIrClearBufferRecord")]
 extern class GpuCommandIrClearBufferRecord{
     GpuCommandIrHeader header;
     GpuCommandIrRecordContext context;
@@ -186,7 +186,7 @@ extern class GpuCommandIrClearBufferRecord{
     u32 clearValue;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrClearTextureRecord")]
+[cpp_name("::NWB::Core::GpuCommandIrClearTextureRecord")]
 extern class GpuCommandIrClearTextureRecord{
     GpuCommandIrHeader header;
     GpuCommandIrRecordContext context;
@@ -202,7 +202,7 @@ extern class GpuCommandIrClearTextureRecord{
     u8 reserved;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrClearTextureRectUIntRecord")]
+[cpp_name("::NWB::Core::GpuCommandIrClearTextureRectUIntRecord")]
 extern class GpuCommandIrClearTextureRectUIntRecord{
     GpuCommandIrHeader header;
     GpuCommandIrRecordContext context;
@@ -212,7 +212,7 @@ extern class GpuCommandIrClearTextureRectUIntRecord{
     GpuCommandIrUIntColor uintClearValue;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrCopyBufferRecord")]
+[cpp_name("::NWB::Core::GpuCommandIrCopyBufferRecord")]
 extern class GpuCommandIrCopyBufferRecord{
     GpuCommandIrHeader header;
     GpuCommandIrRecordContext context;
@@ -223,7 +223,7 @@ extern class GpuCommandIrCopyBufferRecord{
     u64 dataSizeBytes;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrCopyTextureRecord")]
+[cpp_name("::NWB::Core::GpuCommandIrCopyTextureRecord")]
 extern class GpuCommandIrCopyTextureRecord{
     GpuCommandIrHeader header;
     GpuCommandIrRecordContext context;
@@ -233,7 +233,7 @@ extern class GpuCommandIrCopyTextureRecord{
     GpuCommandIrTextureSlice destinationSlice;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrFloatColor")]
+[cpp_name("::NWB::Core::GpuCommandIrFloatColor")]
 extern class GpuCommandIrFloatColor{
     f32 r;
     f32 g;
@@ -241,13 +241,13 @@ extern class GpuCommandIrFloatColor{
     f32 a;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrHeader")]
+[cpp_name("::NWB::Core::GpuCommandIrHeader")]
 extern class GpuCommandIrHeader{
     GpuCommandIrWireOpcode opcode;
     u16 byteSize;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrIntColor")]
+[cpp_name("::NWB::Core::GpuCommandIrIntColor")]
 extern class GpuCommandIrIntColor{
     i32 r;
     i32 g;
@@ -255,10 +255,10 @@ extern class GpuCommandIrIntColor{
     i32 a;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrOwnedStream")]
+[cpp_name("::NWB::Core::GpuCommandIrOwnedStream")]
 extern class GpuCommandIrOwnedStream;
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrRecordContext")]
+[cpp_name("::NWB::Core::GpuCommandIrRecordContext")]
 extern class GpuCommandIrRecordContext{
     u32 taskIndex;
     u32 packetIndex;
@@ -266,7 +266,7 @@ extern class GpuCommandIrRecordContext{
     u16 queueDeviceGeneration;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrRect")]
+[cpp_name("::NWB::Core::GpuCommandIrRect")]
 extern class GpuCommandIrRect{
     i32 minX;
     i32 maxX;
@@ -274,7 +274,7 @@ extern class GpuCommandIrRect{
     i32 maxY;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrReplayResult")]
+[cpp_name("::NWB::Core::GpuCommandIrReplayResult")]
 extern class GpuCommandIrReplayResult{
     GpuCommandIrReplayError error;
     GpuCommandIrStreamValidationResult streamValidation;
@@ -282,7 +282,7 @@ extern class GpuCommandIrReplayResult{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrStreamHeader")]
+[cpp_name("::NWB::Core::GpuCommandIrStreamHeader")]
 extern class GpuCommandIrStreamHeader{
     u32 magic;
     u16 version;
@@ -294,14 +294,14 @@ extern class GpuCommandIrStreamHeader{
     u64 blobBytes;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrStreamHeaderPrefix")]
+[cpp_name("::NWB::Core::GpuCommandIrStreamHeaderPrefix")]
 extern class GpuCommandIrStreamHeaderPrefix{
     u32 magic;
     u16 version;
     u16 reserved;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrStreamReader")]
+[cpp_name("::NWB::Core::GpuCommandIrStreamReader")]
 extern class GpuCommandIrStreamReader{
     u64 graphGeneration(...)const;
     Expected<GpuCommandIrDecodedRecord, GpuCommandIrStreamReadStatus> next(...);
@@ -311,7 +311,7 @@ extern class GpuCommandIrStreamReader{
     GpuCommandIrStreamValidationResult validation(...)const;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrStreamValidationResult")]
+[cpp_name("::NWB::Core::GpuCommandIrStreamValidationResult")]
 extern class GpuCommandIrStreamValidationResult{
     usize byteOffset;
     u64 recordIndex;
@@ -321,7 +321,7 @@ extern class GpuCommandIrStreamValidationResult{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrTextureSlice")]
+[cpp_name("::NWB::Core::GpuCommandIrTextureSlice")]
 extern class GpuCommandIrTextureSlice{
     u32 x;
     u32 y;
@@ -333,7 +333,7 @@ extern class GpuCommandIrTextureSlice{
     u32 arraySlice;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrTextureSubresourceSet")]
+[cpp_name("::NWB::Core::GpuCommandIrTextureSubresourceSet")]
 extern class GpuCommandIrTextureSubresourceSet{
     u32 baseMipLevel;
     u32 numMipLevels;
@@ -341,7 +341,7 @@ extern class GpuCommandIrTextureSubresourceSet{
     u32 numArraySlices;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrUIntColor")]
+[cpp_name("::NWB::Core::GpuCommandIrUIntColor")]
 extern class GpuCommandIrUIntColor{
     u32 r;
     u32 g;
@@ -349,7 +349,7 @@ extern class GpuCommandIrUIntColor{
     u32 a;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrUploadBufferRecord")]
+[cpp_name("::NWB::Core::GpuCommandIrUploadBufferRecord")]
 extern class GpuCommandIrUploadBufferRecord{
     GpuCommandIrHeader header;
     GpuCommandIrRecordContext context;
@@ -362,7 +362,7 @@ extern class GpuCommandIrUploadBufferRecord{
     u32 reserved;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrUploadTextureRecord")]
+[cpp_name("::NWB::Core::GpuCommandIrUploadTextureRecord")]
 extern class GpuCommandIrUploadTextureRecord{
     GpuCommandIrHeader header;
     GpuCommandIrRecordContext context;
@@ -383,58 +383,58 @@ extern class GpuCommandIrUploadTextureRecord{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::ReplayGpuCommandIrPacket")]
+[cpp_name("::NWB::Core::ReplayGpuCommandIrPacket")]
 extern GpuCommandIrReplayResult ReplayGpuCommandIrPacket(in GpuCommandIrOwnedStream stream, in GpuTaskGraphDeclarationReadView graph, in GpuCompiledGraphReadView plan, in GpuSubmissionPacketId packet, mut CommandList commands);
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::ReplayGpuCommandIrPacket")]
+[cpp_name("::NWB::Core::ReplayGpuCommandIrPacket")]
 extern GpuCommandIrReplayResult ReplayGpuCommandIrCapture(in GpuCommandIrCapture capture, in GpuTaskGraphDeclarationReadView graph, in GpuCompiledGraphReadView plan, in GpuSubmissionPacketId packet, mut CommandList commands);
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::ValidateGpuCommandIrStream")]
+[cpp_name("::NWB::Core::ValidateGpuCommandIrStream")]
 extern GpuCommandIrStreamValidationResult ValidateGpuCommandIrStream(in Span<u8> a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_CommandIrPackedAlignBytes")]
+[cpp_name("::NWB::Core::s_CommandIrPackedAlignBytes")]
 extern const usize s_CommandIrPackedAlignBytes;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrClearBufferRecordByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrClearBufferRecordByteSize")]
 extern const usize s_GpuCommandIrClearBufferRecordByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrClearTextureFlag::s_GpuCommandIrClearTextureFlagNoneBase")]
+[cpp_name("::NWB::Core::GpuCommandIrClearTextureFlag::s_GpuCommandIrClearTextureFlagNoneBase")]
 extern const u8 s_GpuCommandIrClearTextureFlagNoneBase;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrClearTextureRecordByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrClearTextureRecordByteSize")]
 extern const usize s_GpuCommandIrClearTextureRecordByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrClearTextureRectUIntRecordByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrClearTextureRectUIntRecordByteSize")]
 extern const usize s_GpuCommandIrClearTextureRectUIntRecordByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrCopyBufferRecordByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrCopyBufferRecordByteSize")]
 extern const usize s_GpuCommandIrCopyBufferRecordByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrCopyTextureRecordByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrCopyTextureRecordByteSize")]
 extern const usize s_GpuCommandIrCopyTextureRecordByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrHeaderByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrHeaderByteSize")]
 extern const usize s_GpuCommandIrHeaderByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrOpcode::s_GpuCommandIrOpcodeCopyBufferBase")]
+[cpp_name("::NWB::Core::GpuCommandIrOpcode::s_GpuCommandIrOpcodeCopyBufferBase")]
 extern const u8 s_GpuCommandIrOpcodeCopyBufferBase;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrRecordContextByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrRecordContextByteSize")]
 extern const usize s_GpuCommandIrRecordContextByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrRectByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrRectByteSize")]
 extern const usize s_GpuCommandIrRectByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrStreamHeaderByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrStreamHeaderByteSize")]
 extern const usize s_GpuCommandIrStreamHeaderByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrStreamHeaderPrefixByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrStreamHeaderPrefixByteSize")]
 extern const usize s_GpuCommandIrStreamHeaderPrefixByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrStreamMagic")]
+[cpp_name("::NWB::Core::s_GpuCommandIrStreamMagic")]
 extern const u32 s_GpuCommandIrStreamMagic;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrStreamVersion")]
+[cpp_name("::NWB::Core::s_GpuCommandIrStreamVersion")]
 extern const u16 s_GpuCommandIrStreamVersion;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrTextureSliceByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrTextureSliceByteSize")]
 extern const usize s_GpuCommandIrTextureSliceByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrTextureSubresourceSetByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrTextureSubresourceSetByteSize")]
 extern const usize s_GpuCommandIrTextureSubresourceSetByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrUploadBufferRecordByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrUploadBufferRecordByteSize")]
 extern const usize s_GpuCommandIrUploadBufferRecordByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::s_GpuCommandIrUploadTextureRecordByteSize")]
+[cpp_name("::NWB::Core::s_GpuCommandIrUploadTextureRecordByteSize")]
 extern const usize s_GpuCommandIrUploadTextureRecordByteSize;
-[cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrWireOpcode::s_GpuCommandIrWireOpcodeSetGraphicsStateBase")]
+[cpp_name("::NWB::Core::GpuCommandIrWireOpcode::s_GpuCommandIrWireOpcodeSetGraphicsStateBase")]
 extern const u32 s_GpuCommandIrWireOpcodeSetGraphicsStateBase;
 
 

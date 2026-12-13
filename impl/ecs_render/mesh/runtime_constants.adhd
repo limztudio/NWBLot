@@ -77,7 +77,6 @@ const u32 s_ShaderMeshEmulationVertexWorldPositionByteOffset = 48u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[align(16)]
 class NwbMeshDrawPushConstants{
     public u32x4 dispatch = u32x4(0u, 0u, 0u, 0u);
     public f32x4 viewportRect = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -85,7 +84,6 @@ class NwbMeshDrawPushConstants{
     public u32x4 frameHeapSlots = u32x4(0u, 0u, 0u, 0u);
 }
 
-[align(16)]
 class NwbMeshIndexedPushConstants{
     public NwbMeshDrawPushConstants draw;
     public u32x4 emulationOutput = u32x4(0u, 0u, 0u, 0u);

@@ -18,11 +18,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class ShadowRayqueryPipeline{
-    [numthreads(s_ShaderShadowRtGroupSize, s_ShaderShadowRtGroupSize, 1)]
+    [numthreads(s_ShaderShadowRtGroupSize, s_ShaderShadowRtGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in u32 frameIndex,
         in GpuTexture2D<f32x4> worldPositionTex,
         in GpuTexture2D<f32x4> normalTex,
@@ -31,6 +29,7 @@ class ShadowRayqueryPipeline{
         mut GpuRWTexture2DArray<f32x4> visibilityStorage,
         in GpuAccelStruct tlas
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u dims = visibilityStorage.getDimensions();
         const u32 width = dims.x;
         const u32 height = dims.y;

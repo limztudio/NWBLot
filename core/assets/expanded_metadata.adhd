@@ -2,14 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/expanded_metadata.h>"), cpp_name("::NWB::Core::Assets::ExpandedAssetMetadata")]
+[cpp_name("::NWB::Core::Assets::ExpandedAssetMetadata")]
 extern class ExpandedAssetMetadata{
     Name assetType;
     Name virtualPath;
     MetascriptValue value;
 };
 
-[cpp_header("<core/assets/expanded_metadata.h>"), cpp_name("::NWB::Core::Assets::ExpandedAssetMetadataVector")]
+[cpp_name("::NWB::Core::Assets::ExpandedAssetMetadataVector")]
 extern class ExpandedAssetMetadataVector{
     usize size(...)const;
     b8 empty(...)const;

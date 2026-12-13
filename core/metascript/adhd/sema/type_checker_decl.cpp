@@ -782,6 +782,54 @@ enum class TessDomainDeduceStatus : u8{
     return ok;
 }
 
+[[nodiscard]] b8 DeduceIntegerInterpolation(
+    const TypeRef& type,
+    const MStringView semantic,
+    u8& interpolationMask,
+    const SymbolTable& symbols,
+    MetaArena& arena,
+    MVector<ParseError>& errors,
+    const SourceSpan span
+){
+    if(KeywordSemantics::IsSystemValueSemantic(semantic) || interpolationMask == ShaderInterpolationFlags::DeducedNoInterpolation)
+        return true;
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&type);
+    const MStringView name = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : type.name);
+    b8 isInteger = BuiltinTypeSemantics::IsIntegerScalarType(name);
+    if(const BuiltinUnalignedVectorInfo* vec = FindBuiltinUnalignedVectorType(name))
+        isInteger = BuiltinTypeSemantics::IsIntegerScalarType(vec->laneScalarType);
+    else if(const BuiltinSimdVectorInfo* simd = FindBuiltinSimdVectorType(name))
+        isInteger = simd->isIntReg && !simd->isMixed;
+    if(!isInteger)
+        return true;
+    const u8 authoredMask = interpolationMask;
+    interpolationMask = ShaderInterpolationFlags::DeducedNoInterpolation;
+    if(authoredMask != ShaderInterpolationFlags::None){
+        ReportAdhdDiagnostic(arena, errors, span, authoredMask == ShaderInterpolationFlags::NoInterpolation
+            ? "'[nointerpolation]' is redundant on integer raster stage I/O; flat interpolation is decided automatically"
+            : "integer raster stage I/O requires flat interpolation; remove the interpolation qualifier");
+        return false;
+    }
+    return true;
+}
+
+[[nodiscard]] b8 DeduceRasterInterpolation(
+    ClassDecl& cls,
+    const SymbolTable& symbols,
+    MetaArena& arena,
+    MVector<ParseError>& errors
+){
+    b8 ok = true;
+    for(FieldDecl* field : cls.fields){
+        if(field && !field->isStatic && field->type
+            && !DeduceIntegerInterpolation(*field->type, field->shaderSemantic, field->shaderInterpolationMask, symbols, arena, errors, field->span))
+        {
+            ok = false;
+        }
+    }
+    return ok;
+}
+
 [[nodiscard]] b8 IsCandidateMeshPayloadParam(
     const ParamDecl& param,
     const SymbolTable& symbols,
@@ -1850,7 +1898,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             const Span<const TemplateParamDecl> classTmplParams(classDecl.templateParams.data(), classDecl.templateParams.size());
             u32 shaderRecordCount = 0u;
             for(usize pi = 0u; pi < m->params.size(); ++pi){
-                const ParamDecl& p = m->params[pi];
+                ParamDecl& p = m->params[pi];
                 if(!validateGpuPipelineStageParamAttribute(classDecl, *m, p, p.span, errors))
                     ok = false;
                 if(p.isShaderRecord){
@@ -2281,13 +2329,36 @@ b8 TypeChecker::validateTessAndGeometryMethodAttrs(
 b8 TypeChecker::validateGpuPipelineStageParamAttribute(
     const ClassDecl& pipeline,
     const MethodDecl& stageMethod,
-    const ParamDecl& param,
+    ParamDecl& param,
     const SourceSpan errorSpan,
     MVector<ParseError>& errors
 )const{
     b8 ok = true;
     const b8 isPatchConstFn = (GpuPartitionAnalyzer::FindGpuPipelinePatchConstantMethod(pipeline) == &stageMethod);
     const MStringView stageName = isPatchConstFn ? MStringView{} : GpuPartitionAnalyzer::EffectivePipelineStageName(stageMethod);
+    if(stageName == "fragment" && param.mode == ParamPassingMode::In && param.type && !param.shaderSemantic.empty()
+        && !__hidden_adhd_type_checker_decl::DeduceIntegerInterpolation(*param.type, param.shaderSemantic, param.shaderInterpolationMask, m_symbols, m_arena, errors, errorSpan))
+    {
+        ok = false;
+    }
+    if(SymbolTable::StageSupportsThreadGroupSemantics(stageName) && !param.shaderSemantic.empty()){
+        MStringView replacement;
+        if(KeywordSemantics::EqualsAsciiIgnoreCase(param.shaderSemantic, "SV_DispatchThreadID"))
+            replacement = "GpuIndex(), GpuIndex2(), or GpuIndex3()";
+        else if(KeywordSemantics::EqualsAsciiIgnoreCase(param.shaderSemantic, "SV_GroupThreadID"))
+            replacement = "GpuLocalIndex(), GpuLocalIndex2(), or GpuLocalIndex3()";
+        else if(KeywordSemantics::EqualsAsciiIgnoreCase(param.shaderSemantic, "SV_GroupID"))
+            replacement = "GpuGroupId(), GpuGroupId2(), or GpuGroupId3()";
+        else if(KeywordSemantics::EqualsAsciiIgnoreCase(param.shaderSemantic, "SV_GroupIndex"))
+            replacement = "GpuGroupIndex()";
+        if(!replacement.empty()){
+            MString msg(m_arena);
+            msg.append("'[semantic(\"").append(param.shaderSemantic).append("\")]' is retired on '").append(stageName)
+                .append("' stage inputs; remove the parameter and use ").append(replacement);
+            reportError(errors, errorSpan, MStringView(msg.data(), msg.size()));
+            ok = false;
+        }
+    }
     if(param.isShaderRecord){
         if(!GpuPartitionAnalyzer::IsRayTracingStageName(stageName)){
             reportError(errors, errorSpan, "'[shader_record]' is only permitted on ray-tracing stage methods in '[gpu_pipeline]'");
@@ -2399,18 +2470,24 @@ b8 TypeChecker::resolveGpuPipelineBorrowedStages(ClassDecl& pipeline, MVector<Pa
         }
 
         MStringView stageName = borrow.explicitStageName;
+        MVector<MStringView> targetStages(m_arena);
+        for(const MethodDecl* tm : target->methods){
+            if(!tm || tm->access != AccessSpecifier::Public || tm->isConstructor || tm->isDestructor || tm->isOperator || !tm->hasBody)
+                continue;
+            const MStringView stage = GpuPartitionAnalyzer::EffectivePipelineStageName(*tm);
+            if(SymbolTable::IsValidShaderStageName(stage) && !ContainsStringView(targetStages, stage))
+                targetStages.push_back(stage);
+        }
+        for(const ClassDecl::GpuPipelineStageBorrow& tb : target->borrowedStages){
+            if(!tb.resolvedStageName.empty() && !ContainsStringView(targetStages, tb.resolvedStageName))
+                targetStages.push_back(tb.resolvedStageName);
+        }
+        if(!stageName.empty() && targetStages.size() == 1u && stageName == targetStages[0]){
+            reportError(errors, borrow.span, "redundant stage name in '[use_stage(...)]'; the target has only one stage");
+            ok = false;
+            continue;
+        }
         if(stageName.empty()){
-            MVector<MStringView> targetStages(m_arena);
-            for(const MethodDecl* tm : target->methods){
-                if(tm && tm->access == AccessSpecifier::Public && !tm->isConstructor && !tm->isDestructor && !tm->isOperator && tm->hasBody && SymbolTable::IsValidShaderStageName(tm->name)){
-                    if(!ContainsStringView(targetStages, tm->name))
-                        targetStages.push_back(tm->name);
-                }
-            }
-            for(const ClassDecl::GpuPipelineStageBorrow& tb : target->borrowedStages){
-                if(!tb.resolvedStageName.empty() && !ContainsStringView(targetStages, tb.resolvedStageName))
-                    targetStages.push_back(tb.resolvedStageName);
-            }
             if(targetStages.size() != 1u){
                 reportError(errors, borrow.span, "'[use_stage(TargetPipeline)]' without explicit stage name requires target pipeline to have exactly one stage");
                 ok = false;
@@ -2521,7 +2598,7 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
     }
 
     const Span<const TemplateParamDecl> pipeTmplParams(pipeline.templateParams.data(), pipeline.templateParams.size());
-    auto markStageIoClassIfConcrete = [&](const TypeRef* const tr)noexcept -> void{
+    auto markStageIoClassIfConcrete = [&](const TypeRef* const tr, const b8 rasterVarying = false) -> void{
         const TypeRef* unw = tr ? m_symbols.unwrapTypeAlias(tr) : nullptr;
         const TypeRef* eff = unw ? unw : tr;
         if(!eff || __hidden_adhd_type_checker_decl::TypeRefDependsOnTemplateParams(*eff, pipeTmplParams))
@@ -2531,13 +2608,15 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
             cls && !cls->isExtern && !cls->isGpuPipeline && !BuiltinTypeSemantics::IsGpuHandleType(baseName))
         {
             cls->isGpuStageIo = true;
+            if(rasterVarying && !__hidden_adhd_type_checker_decl::DeduceRasterInterpolation(*cls, m_symbols, m_arena, errors))
+                ok = false;
         }
     };
     if(fsMethod){
         if(!fsMethod->params.empty() && fsMethod->params[0].type && fsMethod->params[0].mode == ParamPassingMode::In
             && GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(pipeline, *fsMethod, 0u, fsMethod->params[0], m_symbols)
             && fsMethod->params[0].shaderSemantic.empty()){
-            markStageIoClassIfConcrete(fsMethod->params[0].type);
+            markStageIoClassIfConcrete(fsMethod->params[0].type, true);
         }
         for(const ParamDecl& p : fsMethod->params){
             if((p.shaderInterpolationMask & ShaderInterpolationFlags::PerPrimitive) != 0u && p.type)
@@ -2792,6 +2871,8 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
         }
     }
 
+    if(activeOutputType)
+        markStageIoClassIfConcrete(activeOutputType, true);
     if(fsMethod && activeOutputType){
         const TypeRef* fsInUnw = (!fsMethod->params.empty() && fsMethod->params[0].type) ? m_symbols.unwrapTypeAlias(fsMethod->params[0].type) : nullptr;
         const TypeRef* fsInEff = fsInUnw ? fsInUnw : (!fsMethod->params.empty() ? fsMethod->params[0].type : nullptr);
@@ -2877,6 +2958,8 @@ b8 TypeChecker::validateGpuPipelineMeshAndFragment(ClassDecl& pipeline, MVector<
             ClassDecl* meshVertCls = meshVertType ? m_symbols.findClass(m_symbols.resolveBaseTypeName(meshVertType->name)) : nullptr;
             if(meshVertCls && !meshVertCls->isExtern && !meshVertCls->isGpuPipeline){
                 meshVertCls->isGpuStageIo = true;
+                if(!__hidden_adhd_type_checker_decl::DeduceRasterInterpolation(*meshVertCls, m_symbols, m_arena, errors))
+                    ok = false;
                 if(fsMethod){
                     const TypeRef* fsInUnwrapped = (!fsMethod->params.empty() && fsMethod->params[0].type) ? m_symbols.unwrapTypeAlias(fsMethod->params[0].type) : nullptr;
                     const MStringView fsInBase = fsInUnwrapped ? m_symbols.resolveBaseTypeName(fsInUnwrapped->name) : MStringView{};

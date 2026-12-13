@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/diagnostic.h>"), cpp_name("::NWB::Core::Telemetry::DiagnosticPayloadFlag::Mask")]
+[cpp_name("::NWB::Core::Telemetry::DiagnosticPayloadFlag::Mask")]
 extern enum DiagnosticPayloadFlag : u16{
     None,
     TerminatesProcess
@@ -12,7 +12,7 @@ extern enum DiagnosticPayloadFlag : u16{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/diagnostic.h>"), cpp_name("::NWB::Core::Telemetry::DiagnosticCaptureGuard")]
+[cpp_name("::NWB::Core::Telemetry::DiagnosticCaptureGuard")]
 extern class DiagnosticCaptureGuard{
     void capture(...);
     u64 frameIndex(...)const;
@@ -22,7 +22,7 @@ extern class DiagnosticCaptureGuard{
     u32 streamId(...)const;
 };
 
-[cpp_header("<core/telemetry/diagnostic.h>"), cpp_name("::NWB::Core::Telemetry::DiagnosticPayload")]
+[cpp_name("::NWB::Core::Telemetry::DiagnosticPayload")]
 extern class DiagnosticPayload{
     StringView event;
     StringView category;
@@ -34,7 +34,7 @@ extern class DiagnosticPayload{
     b8 terminatesProcess;
 };
 
-[cpp_header("<core/telemetry/diagnostic.h>"), cpp_name("::NWB::Core::Telemetry::EncodedDiagnosticPayloadHeader")]
+[cpp_name("::NWB::Core::Telemetry::EncodedDiagnosticPayloadHeader")]
 extern class EncodedDiagnosticPayloadHeader{
     u32 magic;
     u16 version;
@@ -52,25 +52,25 @@ extern class EncodedDiagnosticPayloadHeader{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/diagnostic.h>"), cpp_name("::NWB::Core::Telemetry::BuildDiagnosticPayload")]
+[cpp_name("::NWB::Core::Telemetry::BuildDiagnosticPayload")]
 extern b8 BuildDiagnosticPayload(in auto a0, mut auto a1, mut auto a2);
 
-[cpp_header("<core/telemetry/diagnostic.h>"), cpp_name("::NWB::Core::Telemetry::RecordDiagnostic")]
+[cpp_name("::NWB::Core::Telemetry::RecordDiagnostic")]
 extern b8 RecordDiagnostic(mut auto a0, in auto a1, in auto a2 = {}, in auto a3 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/diagnostic.h>"), cpp_name("::NWB::Core::Telemetry::s_DiagnosticPackedAlignBytes")]
+[cpp_name("::NWB::Core::Telemetry::s_DiagnosticPackedAlignBytes")]
 extern const usize s_DiagnosticPackedAlignBytes;
-[cpp_header("<core/telemetry/diagnostic.h>"), cpp_name("::NWB::Core::Telemetry::DiagnosticPayloadFlag::s_DiagnosticPayloadFlagNoneBase")]
+[cpp_name("::NWB::Core::Telemetry::DiagnosticPayloadFlag::s_DiagnosticPayloadFlagNoneBase")]
 extern const u32 s_DiagnosticPayloadFlagNoneBase;
-[cpp_header("<core/telemetry/diagnostic.h>"), cpp_name("::NWB::Core::Telemetry::s_DiagnosticPayloadMagic")]
+[cpp_name("::NWB::Core::Telemetry::s_DiagnosticPayloadMagic")]
 extern const u32 s_DiagnosticPayloadMagic;
-[cpp_header("<core/telemetry/diagnostic.h>"), cpp_name("::NWB::Core::Telemetry::s_DiagnosticPayloadVersion")]
+[cpp_name("::NWB::Core::Telemetry::s_DiagnosticPayloadVersion")]
 extern const u16 s_DiagnosticPayloadVersion;
-[cpp_header("<core/telemetry/diagnostic.h>"), cpp_name("::NWB::Core::Telemetry::s_EncodedDiagnosticPayloadHeaderByteSize")]
+[cpp_name("::NWB::Core::Telemetry::s_EncodedDiagnosticPayloadHeaderByteSize")]
 extern const usize s_EncodedDiagnosticPayloadHeaderByteSize;
 
 

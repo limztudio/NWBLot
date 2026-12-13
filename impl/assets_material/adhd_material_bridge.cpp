@@ -93,14 +93,15 @@ void ResetExtractedInterface(AdhdExtractedMaterialInterface& iface){
     if(!Adhd::ReadAdhdBridgeSourceFile(sourcePath, true, "ADHD material source", metaArena, effectivePath, sourceGeneric, sourceText, outErrorMessage))
         return false;
 
-    if(!requireInterface && !Adhd::MaterialMetadataExtractor::HasLocalMaterialInterfaceAttribute(MStringView(sourceText.data(), sourceText.size()), metaArena))
+    if(!requireInterface && !Adhd::MaterialMetadataExtractor::MayDeclareMaterialInterface(MStringView(sourceText.data(), sourceText.size()), metaArena))
         return true;
 
     const MString parentGeneric = PathToGenericString<MChar>(metaArena, effectivePath.parentPath());
     Adhd::AdhdBridgeIncludeResolver resolver(
         MStringView(parentGeneric.data(), parentGeneric.size()),
         includeDirectories,
-        metaArena
+        metaArena,
+        MStringView(sourceGeneric.data(), sourceGeneric.size())
     );
 
     MVector<Adhd::ExtractedMaterialInterface> interfaces(metaArena);
@@ -125,14 +126,14 @@ void ResetExtractedInterface(AdhdExtractedMaterialInterface& iface){
             return true;
         outErrorMessage.assign("ADHD material interface '");
         outErrorMessage.append(sourceGeneric.data(), sourceGeneric.size());
-        outErrorMessage.append("' must declare one '[material_interface]' class");
+        outErrorMessage.append("' must declare one material interface class containing only public '[material_constant]' or '[material_mutable]' block fields without initializers");
         return false;
     }
 
     if(interfaces.size() != 1u){
         outErrorMessage.assign("ADHD material interface '");
         outErrorMessage.append(sourceGeneric.data(), sourceGeneric.size());
-        outErrorMessage.append("' must declare at most one '[material_interface]' class (found multiple)");
+        outErrorMessage.append("' must declare at most one material interface class (found multiple)");
         return false;
     }
 

@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderType::Enum")]
+[cpp_name("::NWB::Core::ShaderType::Enum")]
 extern enum ShaderType : u8{
     VertexStage,
     HullStage,
@@ -22,7 +22,7 @@ extern enum ShaderType : u8{
     Invalid
 };
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderType::Mask")]
+[cpp_name("::NWB::Core::ShaderType::Mask")]
 extern flag ShaderTypeMask : u16{
     None,
     Compute,
@@ -48,7 +48,7 @@ extern flag ShaderTypeMask : u16{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderDesc")]
+[cpp_name("::NWB::Core::ShaderDesc")]
 extern class ShaderDesc{
     Name debugName;
     StringView entryName;
@@ -60,54 +60,54 @@ extern class ShaderDesc{
     ShaderDesc setRequiredWaveSize(...);
 };
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderHandle")]
+[cpp_name("::NWB::Core::ShaderHandle")]
 extern class ShaderHandle{
     b8 valid(...)const;
     u32 reset(...);
     mut Shader deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderSpecialization")]
+[cpp_name("::NWB::Core::ShaderSpecialization")]
 extern class ShaderSpecialization{
     u32 constantID;
     u32 rawBits()const;
 };
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderSpecialization::FromBool")]
+[cpp_name("::NWB::Core::ShaderSpecialization::FromBool")]
 extern ShaderSpecialization MakeShaderSpecBool(in u32 constantID, in b8 value);
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderSpecialization::FromI32")]
+[cpp_name("::NWB::Core::ShaderSpecialization::FromI32")]
 extern ShaderSpecialization MakeShaderSpecI32(in u32 constantID, in i32 value);
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderSpecialization::FromU32")]
+[cpp_name("::NWB::Core::ShaderSpecialization::FromU32")]
 extern ShaderSpecialization MakeShaderSpecU32(in u32 constantID, in u32 value);
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderSpecialization::FromF32")]
+[cpp_name("::NWB::Core::ShaderSpecialization::FromF32")]
 extern ShaderSpecialization MakeShaderSpecF32(in u32 constantID, in f32 value);
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::HashShaderSpecializations")]
+[cpp_name("::NWB::Core::HashShaderSpecializations")]
 extern u64 HashShaderSpecializations(in Span<ShaderSpecialization> constants);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderType::IsValid")]
+[cpp_name("::NWB::Core::ShaderType::IsValid")]
 extern b8 IsShaderTypeValid(in auto a0);
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderType::ToEnum")]
+[cpp_name("::NWB::Core::ShaderType::ToEnum")]
 extern ShaderType ToEnum(in auto a0);
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderType::ToMask")]
+[cpp_name("::NWB::Core::ShaderType::ToMask")]
 extern ShaderTypeMask ToMask(in auto a0);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderDesc::s_DefaultEntryName")]
+[cpp_name("::NWB::Core::ShaderDesc::s_DefaultEntryName")]
 extern const StringView s_DefaultEntryName;
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderType::s_ShaderTypeVertexStageBase")]
+[cpp_name("::NWB::Core::ShaderType::s_ShaderTypeVertexStageBase")]
 extern const u8 s_ShaderTypeVertexStageBase;
 
 

@@ -257,7 +257,7 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
             [](const MethodDecl* const d)noexcept -> b8{ return !IsDeclNonCpu(d); }
         );
         if(!loadCpuOk){
-            ReportAdhdDiagnostic(m_arena, errors, expr.span, "'GpuLoadMaterial' cannot be called from CPU code because its '[material_loader]' or material type is GPU-only");
+            ReportAdhdDiagnostic(m_arena, errors, expr.span, "'GpuLoadMaterial' cannot be called from CPU code because its loader or material type is GPU-only");
             ok = false;
         }
     }

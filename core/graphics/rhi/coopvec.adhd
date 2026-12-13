@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/coopvec.h>"), cpp_name("::NWB::Core::CooperativeVectorDataType::Enum")]
+[cpp_name("::NWB::Core::CooperativeVectorDataType::Enum")]
 extern enum CooperativeVectorDataType : u8{
     UInt8,
     SInt8,
@@ -22,7 +22,7 @@ extern enum CooperativeVectorDataType : u8{
     Float64
 };
 
-[cpp_header("<core/graphics/rhi/coopvec.h>"), cpp_name("::NWB::Core::CooperativeVectorMatrixLayout::Enum")]
+[cpp_name("::NWB::Core::CooperativeVectorMatrixLayout::Enum")]
 extern enum CooperativeVectorMatrixLayout : u8{
     RowMajor,
     ColumnMajor,
@@ -34,7 +34,7 @@ extern enum CooperativeVectorMatrixLayout : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/coopvec.h>"), cpp_name("::NWB::Core::CooperativeVectorConvertMatrixLayoutDesc")]
+[cpp_name("::NWB::Core::CooperativeVectorConvertMatrixLayoutDesc")]
 extern class CooperativeVectorConvertMatrixLayoutDesc{
     CooperativeVectorMatrixLayoutDesc src;
     CooperativeVectorMatrixLayoutDesc dst;
@@ -42,14 +42,14 @@ extern class CooperativeVectorConvertMatrixLayoutDesc{
     u32 numColumns;
 };
 
-[cpp_header("<core/graphics/rhi/coopvec.h>"), cpp_name("::NWB::Core::CooperativeVectorDeviceFeatures")]
+[cpp_name("::NWB::Core::CooperativeVectorDeviceFeatures")]
 extern class CooperativeVectorDeviceFeatures{
     Vector<CooperativeVectorMatMulFormatCombo> matMulFormats;
     b8 trainingFloat16;
     b8 trainingFloat32;
 };
 
-[cpp_header("<core/graphics/rhi/coopvec.h>"), cpp_name("::NWB::Core::CooperativeVectorMatMulFormatCombo")]
+[cpp_name("::NWB::Core::CooperativeVectorMatMulFormatCombo")]
 extern class CooperativeVectorMatMulFormatCombo{
     CooperativeVectorDataType inputType;
     CooperativeVectorDataType inputInterpretation;
@@ -59,7 +59,7 @@ extern class CooperativeVectorMatMulFormatCombo{
     b8 transposeSupported;
 };
 
-[cpp_header("<core/graphics/rhi/coopvec.h>"), cpp_name("::NWB::Core::CooperativeVectorMatrixLayoutDesc")]
+[cpp_name("::NWB::Core::CooperativeVectorMatrixLayoutDesc")]
 extern class CooperativeVectorMatrixLayoutDesc{
     u64 offset;
     usize size;
@@ -78,10 +78,10 @@ extern class CooperativeVectorMatrixLayoutDesc{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/coopvec.h>"), cpp_name("::NWB::Core::GetCooperativeVectorDataTypeSize")]
+[cpp_name("::NWB::Core::GetCooperativeVectorDataTypeSize")]
 extern usize GetCooperativeVectorDataTypeSize(in auto a0);
 
-[cpp_header("<core/graphics/rhi/coopvec.h>"), cpp_name("::NWB::Core::GetCooperativeVectorOptimalMatrixStride")]
+[cpp_name("::NWB::Core::GetCooperativeVectorOptimalMatrixStride")]
 extern Expected<usize> GetCooperativeVectorOptimalMatrixStride(in auto a0, in auto a1, in isize a2, in isize a3);
 
 

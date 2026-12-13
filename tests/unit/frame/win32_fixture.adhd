@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("HINSTANCE")]
+[cpp_name("HINSTANCE")]
 extern class WinInstance;
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("HWND")]
+[cpp_name("HWND")]
 extern class WinWindow;
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::WindowClassResult")]
+[cpp_name("::NWB::Tests::FrameCases::WindowClassResult")]
 extern class WindowClassResult{
     b8 registered;
     u32 error;
@@ -21,52 +21,52 @@ extern class RenderPassCollection{
     void remove(mut IRenderPass pass);
 };
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::CurrentInstance")]
+[cpp_name("::NWB::Tests::FrameCases::CurrentInstance")]
 extern WinInstance CurrentInstance();
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::HasInstance")]
+[cpp_name("::NWB::Tests::FrameCases::HasInstance")]
 extern b8 HasInstance(in WinInstance instance);
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::FrameWindow")]
+[cpp_name("::NWB::Tests::FrameCases::FrameWindow")]
 extern WinWindow FrameWindow(mut Frame frame);
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::DeactivateFrame")]
+[cpp_name("::NWB::Tests::FrameCases::DeactivateFrame")]
 extern void DeactivateFrame(mut Frame frame);
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::HasWindow")]
+[cpp_name("::NWB::Tests::FrameCases::HasWindow")]
 extern b8 HasWindow(in WinWindow window);
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::PerMonitorDpiEnabled")]
+[cpp_name("::NWB::Tests::FrameCases::PerMonitorDpiEnabled")]
 extern b8 PerMonitorDpiEnabled();
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::EnablePerMonitorDpi")]
+[cpp_name("::NWB::Tests::FrameCases::EnablePerMonitorDpi")]
 extern b8 EnablePerMonitorDpi();
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::QueryFrameClass")]
+[cpp_name("::NWB::Tests::FrameCases::QueryFrameClass")]
 extern WindowClassResult QueryFrameClass(in WinInstance instance);
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::RemoveQuitMessage")]
+[cpp_name("::NWB::Tests::FrameCases::RemoveQuitMessage")]
 extern b8 RemoveQuitMessage();
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::PostQuitToThread")]
+[cpp_name("::NWB::Tests::FrameCases::PostQuitToThread")]
 extern b8 PostQuitToThread(in u32 thread);
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::PostCloseToWindow")]
+[cpp_name("::NWB::Tests::FrameCases::PostCloseToWindow")]
 extern b8 PostCloseToWindow(in WinWindow window);
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::SetFrameUpdateObserver")]
+[cpp_name("::NWB::Tests::FrameCases::SetFrameUpdateObserver")]
 extern void SetFrameUpdateObserver(mut Frame frame, mut auto observer);
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::RenderPassCount")]
+[cpp_name("::NWB::Tests::FrameCases::RenderPassCount")]
 extern usize RenderPassCount(in RenderPassCollection collection);
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::FirstRenderPass")]
+[cpp_name("::NWB::Tests::FrameCases::FirstRenderPass")]
 extern in IRenderPass FirstRenderPass(in RenderPassCollection collection);
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::LastRenderPass")]
+[cpp_name("::NWB::Tests::FrameCases::LastRenderPass")]
 extern in IRenderPass LastRenderPass(in RenderPassCollection collection);
 
-[cpp_header("<tests/unit/frame/win32_fixture.h>"), cpp_name("::NWB::Tests::FrameCases::PrintFrameLog")]
+[cpp_name("::NWB::Tests::FrameCases::PrintFrameLog")]
 extern void PrintFrameLog(in StringView message);
 
 [cpp_header("<windows.h>"), cpp_name("::GetSystemMetrics")]

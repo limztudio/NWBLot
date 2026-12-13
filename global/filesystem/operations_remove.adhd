@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::FileRemovalFailure")]
 extern class FileRemovalFailure{
     ErrorCode code;
     u64 removedCount;
@@ -12,16 +11,12 @@ extern class FileRemovalFailure{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::EnsureEmptyDirectory")]
 extern Expected<void, ErrorCode> EnsureEmptyDirectory(in Path a0);
 
-[cpp_name("::MovePathToDirectory")]
 extern Expected<Path, ErrorCode> MovePathToDirectory(in Path a0, in Path a1);
 
-[cpp_name("::RemoveAll")]
 extern Expected<u64, FileRemovalFailure> RemoveAll(in Path a0);
 
-[cpp_name("::RemoveAllIfExists")]
 extern Expected<void, ErrorCode> RemoveAllIfExists(in Path a0);
 
 

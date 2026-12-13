@@ -21,7 +21,6 @@ class NwbTextureSmokeRuntimeMaterial{
     public f16x4 color_tint = f16x4(1.0h, 1.0h, 1.0h, 1.0h);
 }
 
-[material_interface]
 class NwbTextureSmokeInterface{
     public NwbTextureSmokeSurfaceMaterial texture_surface;
     public NwbTextureSmokeRuntimeMaterial texture_runtime;

@@ -8,33 +8,33 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::NamedAsset")]
+[cpp_name("::NWB::Tests::AssetNameAbi::NamedAsset")]
 extern class NameProbeAsset;
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::ConcreteCodec")]
+[cpp_name("::NWB::Tests::AssetNameAbi::ConcreteCodec")]
 extern class NameProbeCodec<T>;
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::NamedShader")]
+[cpp_name("::NWB::Tests::AssetNameAbi::NamedShader")]
 extern class NameProbeShader<Interface>;
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::ComparisonAsset")]
+[cpp_name("::NWB::Tests::AssetNameAbi::ComparisonAsset")]
 extern class ComparisonAsset{
     Name virtualPath()const;
 };
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::ExplicitConversion")]
+[cpp_name("::NWB::Tests::AssetNameAbi::ExplicitConversion")]
 extern b8 ExplicitNameConversion<T>();
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::ImplicitConversion")]
+[cpp_name("::NWB::Tests::AssetNameAbi::ImplicitConversion")]
 extern b8 ImplicitNameConversion<T>();
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::Compare")]
+[cpp_name("::NWB::Tests::AssetNameAbi::Compare")]
 extern b8 AssetNameCompareNoThrow<T>();
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::Cast")]
+[cpp_name("::NWB::Tests::AssetNameAbi::Cast")]
 extern b8 AssetNameCastNoThrow<T>();
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::CastAddress")]
+[cpp_name("::NWB::Tests::AssetNameAbi::CastAddress")]
 extern usize CastAssetAddress<T>(in T value);
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::CastNull")]
+[cpp_name("::NWB::Tests::AssetNameAbi::CastNull")]
 extern usize CastNullAssetAddress<T>();
 [cpp_header("<global/type_borrow.h>"), cpp_name("::IsNothrowDefaultConstructible")]
 extern b8 DefaultNameConstructor<T>();
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::StorageNameConstructor")]
+[cpp_name("::NWB::Tests::AssetNameAbi::StorageNameConstructor")]
 extern b8 StorageNameConstructor<T, Arena>();
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::PathNameConstructor")]
+[cpp_name("::NWB::Tests::AssetNameAbi::PathNameConstructor")]
 extern b8 PathNameConstructor<T, Arena>();
 
 

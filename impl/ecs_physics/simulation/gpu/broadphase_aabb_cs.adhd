@@ -245,12 +245,10 @@ void BroadphaseGridInsertKernel(
     shapeAabbs[tid] = updatedAabb;
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class BroadphaseGridEmitPairsPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
         in GpuBuffer<GpuPhysicsShapeProxy> shapes,
         in GpuBuffer<u32> grid,
@@ -267,6 +265,8 @@ class BroadphaseGridEmitPairsPipeline{
         in u32 nonCollideHashMask,
         in u32 maxPairs
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<u32, s_GpuWorkgroupSize> s_LargeIdx;
         [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_LargeMin;
         [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_LargeMax;
@@ -401,12 +401,10 @@ class BroadphaseGridEmitPairsPipeline{
     }
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class BroadphaseGridEmitLargePairsPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
         in GpuBuffer<GpuPhysicsShapeProxy> shapes,
         in GpuBuffer<u32> largeList,
@@ -420,6 +418,8 @@ class BroadphaseGridEmitLargePairsPipeline{
         in u32 nonCollideHashMask,
         in u32 maxPairs
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<u32, s_GpuWorkgroupSize> s_LargeIdx;
         [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_LargeMin;
         [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_LargeMax;

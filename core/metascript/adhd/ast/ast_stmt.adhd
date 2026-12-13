@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/adhd/ast/ast_stmt.h>"), cpp_name("::NWB::Core::Metascript::Adhd::StmtKind::Enum")]
+[cpp_name("::NWB::Core::Metascript::Adhd::StmtKind::Enum")]
 extern enum AdhdStmtKind : u8{
     Block,
     VarDecl,
@@ -29,10 +29,10 @@ extern enum AdhdStmtKind : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/adhd/ast/ast_stmt.h>"), cpp_name("::NWB::Core::Metascript::Adhd::IsTerminalJumpStmtKind")]
+[cpp_name("::NWB::Core::Metascript::Adhd::IsTerminalJumpStmtKind")]
 extern b8 IsTerminalJumpStmtKind(in AdhdStmtKind a0);
 
-[cpp_header("<core/metascript/adhd/ast/ast_stmt.h>"), cpp_name("::NWB::Core::Metascript::Adhd::IsSequentialLoopStmtKind")]
+[cpp_name("::NWB::Core::Metascript::Adhd::IsSequentialLoopStmtKind")]
 extern b8 IsSequentialLoopStmtKind(in AdhdStmtKind a0);
 
 

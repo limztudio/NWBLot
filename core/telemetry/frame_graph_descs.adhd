@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphEdgeDesc")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphEdgeDesc")]
 extern class FrameGraphEdgeDesc{
     u32 fromNodeIndex;
     u32 toNodeIndex;
@@ -10,7 +10,7 @@ extern class FrameGraphEdgeDesc{
     u8 flags;
 };
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphEdgePayload")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphEdgePayload")]
 extern class FrameGraphEdgePayload{
     u32 fromNodeIndex;
     u32 toNodeIndex;
@@ -18,7 +18,7 @@ extern class FrameGraphEdgePayload{
     u8 flags;
 };
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphNodeDesc")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphNodeDesc")]
 extern class FrameGraphNodeDesc{
     Name name;
     StringView label;
@@ -29,7 +29,7 @@ extern class FrameGraphNodeDesc{
     FrameGraphRuntimeStatistics runtimeStatistics;
 };
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphNodePayload")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphNodePayload")]
 extern class FrameGraphNodePayload{
     Name name;
     StringView label;
@@ -40,7 +40,7 @@ extern class FrameGraphNodePayload{
     FrameGraphRuntimeStatistics runtimeStatistics;
 };
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphPayload")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphPayload")]
 extern class FrameGraphPayload{
     Vector<FrameGraphNodePayload> nodes;
     Vector<FrameGraphEdgePayload> edges;
@@ -54,50 +54,50 @@ extern class FrameGraphPayload{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::BuildFrameGraphPayload")]
+[cpp_name("::NWB::Core::Telemetry::BuildFrameGraphPayload")]
 extern b8 BuildFrameGraphPayload(in isize a0, in auto a1, in auto a2, in auto a3, in auto a4, in auto a5 = {}, in auto a6 = {});
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphCompiledTask")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphCompiledTask")]
 extern b8 IsValidFrameGraphCompiledTask(in auto a0);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphEdgeKind")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphEdgeKind")]
 extern b8 IsValidFrameGraphEdgeKind(in auto a0);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphNodeKind")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphNodeKind")]
 extern b8 IsValidFrameGraphNodeKind(in auto a0);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPacketSubmissionStatistics")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPacketSubmissionStatistics")]
 extern b8 IsValidFrameGraphPacketSubmissionStatistics(in auto a0);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPhysicalQueueRuntimeStatistics")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPhysicalQueueRuntimeStatistics")]
 extern b8 IsValidFrameGraphPhysicalQueueRuntimeStatistics(in auto a0);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPhysicalQueueRuntimeStatisticsForOwner")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPhysicalQueueRuntimeStatisticsForOwner")]
 extern b8 IsValidFrameGraphPhysicalQueueRuntimeStatisticsForOwner(in auto a0, in auto a1);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignment")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignment")]
 extern b8 IsValidFrameGraphQueueAssignment(in auto a0);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignmentAcceptance")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignmentAcceptance")]
 extern b8 IsValidFrameGraphQueueAssignmentAcceptance(in auto a0);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignmentReason")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignmentReason")]
 extern b8 IsValidFrameGraphQueueAssignmentReason(in auto a0);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueClass")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueClass")]
 extern b8 IsValidFrameGraphQueueClass(in auto a0);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphRuntimeStatistics")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphRuntimeStatistics")]
 extern b8 IsValidFrameGraphRuntimeStatistics(in auto a0);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphTaskPacketizationDecision")]
+[cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphTaskPacketizationDecision")]
 extern b8 IsValidFrameGraphTaskPacketizationDecision(in auto a0);
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::RecordFrameGraph")]
+[cpp_name("::NWB::Core::Telemetry::RecordFrameGraph")]
 extern b8 RecordFrameGraph(mut auto a0, mut auto a1, in isize a2, in auto a3, in auto a4, in auto a5 = {}, in auto a6 = {}, in auto a7 = {});
 
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphNodeDescs")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphNodeDescs")]
 extern class FrameGraphNodeDescs{
     usize size()const;
     b8 empty()const;
@@ -109,7 +109,7 @@ extern class FrameGraphNodeDescs{
     in FrameGraphNodeDesc operator[](in usize index)const;
 };
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphEdgeDescs")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphEdgeDescs")]
 extern class FrameGraphEdgeDescs{
     usize size()const;
     b8 empty()const;
@@ -121,7 +121,7 @@ extern class FrameGraphEdgeDescs{
     in FrameGraphEdgeDesc operator[](in usize index)const;
 };
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphPhysicalQueueRuntimeStatisticsRecords")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphPhysicalQueueRuntimeStatisticsRecords")]
 extern class FrameGraphPhysicalQueueRuntimeStatisticsRecords{
     usize size()const;
     b8 empty()const;
@@ -133,7 +133,7 @@ extern class FrameGraphPhysicalQueueRuntimeStatisticsRecords{
     in FrameGraphPhysicalQueueRuntimeStatisticsRecord operator[](in usize index)const;
 };
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::FrameGraphPacketSubmissionStatisticsRecords")]
+[cpp_name("::NWB::Core::Telemetry::FrameGraphPacketSubmissionStatisticsRecords")]
 extern class FrameGraphPacketSubmissionStatisticsRecords{
     usize size()const;
     b8 empty()const;
@@ -146,7 +146,7 @@ extern class FrameGraphPacketSubmissionStatisticsRecords{
 };
 
 
-[cpp_header("<core/telemetry/frame_graph_descs.h>"), cpp_name("::NWB::Core::Telemetry::ParseFrameGraphPayload")]
+[cpp_name("::NWB::Core::Telemetry::ParseFrameGraphPayload")]
 extern Expected<FrameGraphPayload> ParseFrameGraphPayload(mut auto storage, mut auto scratch, in Span<u8> payload);
 
 

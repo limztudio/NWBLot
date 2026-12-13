@@ -238,7 +238,7 @@ private:
     void prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const;
     [[nodiscard]] b8 resolveGpuPipelineBorrowedStages(ClassDecl& pipeline, MVector<ParseError>& errors, MVector<const ClassDecl*>& visiting)const;
     [[nodiscard]] b8 validateTessAndGeometryMethodAttrs(const ClassDecl* pipeline, const MethodDecl& method, MStringView stageName, SourceSpan errorSpan, MVector<ParseError>& errors)const;
-    [[nodiscard]] b8 validateGpuPipelineStageParamAttribute(const ClassDecl& pipeline, const MethodDecl& stageMethod, const ParamDecl& param, SourceSpan errorSpan, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 validateGpuPipelineStageParamAttribute(const ClassDecl& pipeline, const MethodDecl& stageMethod, ParamDecl& param, SourceSpan errorSpan, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 validateGpuPipelineMeshAndFragment(ClassDecl& pipeline, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 validateGpuPipelineState(ClassDecl& pipeline, MVector<ParseError>& errors)const;

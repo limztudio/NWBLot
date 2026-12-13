@@ -13,7 +13,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, use_stage(DeferredCompositePipeline, "vertex"), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
+[use_stage(DeferredCompositePipeline, "vertex"), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
 class CsgIntervalCapFillPipeline{
     public NwbMeshGBufferOutput fragment(in NwbFullscreenTriangleVertexOutput input, in CsgCapFillPushConstants push){
         const u32 csgContextHeapSlot = push.csgContext.slot;

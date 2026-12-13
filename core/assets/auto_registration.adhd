@@ -2,26 +2,26 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/auto_registration.h>"), cpp_name("::NWB::Core::Assets::TakeFamilyAsset")]
+[cpp_name("::NWB::Core::Assets::TakeFamilyAsset")]
 extern UniquePtr<T> TakeFamilyAsset<T>(mut UniquePtr<IAsset> asset);
 
-[cpp_header("<core/assets/auto_registration.h>"), cpp_name("::NWB::Core::Assets::BorrowTypedAsset")]
+[cpp_name("::NWB::Core::Assets::BorrowTypedAsset")]
 extern Optional<in T> BorrowTypedAsset<T>(in borrow IAsset asset);
 
-[cpp_header("<core/assets/auto_registration.h>"), cpp_name("::NWB::Core::Assets::PolymorphicAssetTypeAutoRegistrar")]
+[cpp_name("::NWB::Core::Assets::PolymorphicAssetTypeAutoRegistrar")]
 extern class AssetFamilyTypes<Base>;
 
-[cpp_header("<core/assets/auto_registration.h>"), cpp_name("::NWB::Core::Assets::AssetCodecRegistration")]
+[cpp_name("::NWB::Core::Assets::AssetCodecRegistration")]
 extern class AssetCodecRegistration<Codec>;
 
-[cpp_header("<core/assets/auto_registration.h>"), cpp_name("::NWB::Core::Assets::TypedPolymorphicAssetAutoRegistrar")]
+[cpp_name("::NWB::Core::Assets::TypedPolymorphicAssetAutoRegistrar")]
 extern class TypedAssetRegistration<Base, Asset, Codec>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/auto_registration.h>"), cpp_name("::NWB::Core::Assets::RegisterAutoCollectedAssetCodecs")]
+[cpp_name("::NWB::Core::Assets::RegisterAutoCollectedAssetCodecs")]
 extern void RegisterAutoCollectedAssetCodecs(mut auto a0);
 
 

@@ -21,7 +21,6 @@ class NwbReflectionOpticalRuntime{
     public f16 ior = 1.5h;
 }
 
-[material_interface]
 class NwbReflectionOpticalInterface{
     public NwbReflectionOpticalSurface surface;
     public NwbReflectionOpticalRuntime runtime;

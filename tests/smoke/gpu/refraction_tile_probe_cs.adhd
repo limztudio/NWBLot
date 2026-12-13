@@ -21,18 +21,18 @@ const u32 s_SmokeRefractionProbeGuardWords = 16u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1")]
+[shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1")]
 class RefractionTileProbePipeline{
-    [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
+    [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize)]
     public void compute(
-        [semantic("SV_GroupID")] in u32x3u groupId,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadId,
         in GpuBuffer<u32> tileList,
         in GpuBuffer<u32> tileArguments,
         mut GpuBuffer<u32> probeVisits,
         in u32 width,
         in u32 height
     ){
+        const u32x3u groupId = GpuGroupId3();
+        const u32x3u groupThreadId = GpuLocalIndex3();
         u32x2u pixel = u32x2u(0u, 0u);
         const b8 accepted = NwbRefractionResolvePixel(tileList, tileArguments, width, height, groupId, groupThreadId, pixel);
         const u32 tilesX = (width + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;

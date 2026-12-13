@@ -2434,50 +2434,6 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
                 : MString("    constexpr ::u32 __adhd_gz = 1u;\r\n", m_arena));
         }
 
-        const auto emitSemanticLocals = [&](const u32 bodyIndent){
-            if(!ownerPipeline)
-                return;
-            for(usize pi = 0u; pi < kernel.params.size(); ++pi){
-                const ParamDecl& p = kernel.params[pi];
-                if(!p.type || !isSkippedStageIo(pi, p))
-                    continue;
-                const GpuComputeSemanticKind::Enum sem = GpuPartitionAnalyzer::ClassifyGpuComputeSemantic(p.shaderSemantic);
-                if(sem == GpuComputeSemanticKind::None)
-                    continue;
-                const TypeRef* unw = m_symbols.unwrapTypeAlias(p.type);
-                const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : p.type->name);
-                emitIndent(out, bodyIndent);
-                out.append("const ");
-                m_typeEmitter.emitTypeCpp(out, *p.type);
-                out.push_back(' ');
-                out.append(p.name.data(), p.name.size());
-                out.append(" = ");
-                if(sem == GpuComputeSemanticKind::GroupIndex){
-                    out.append("__adhd_gidx");
-                }
-                else{
-                    const MStringView px = (sem == GpuComputeSemanticKind::DispatchThreadId)
-                        ? MStringView("__adhd_tid_x")
-                        : ((sem == GpuComputeSemanticKind::GroupId) ? MStringView("__adhd_gid_x") : MStringView("__adhd_ltid_x"));
-                    const MStringView py = (sem == GpuComputeSemanticKind::DispatchThreadId)
-                        ? MStringView("__adhd_tid_y")
-                        : ((sem == GpuComputeSemanticKind::GroupId) ? MStringView("__adhd_gid_y") : MStringView("__adhd_ltid_y"));
-                    const MStringView pz = (sem == GpuComputeSemanticKind::DispatchThreadId)
-                        ? MStringView("__adhd_tid_z")
-                        : ((sem == GpuComputeSemanticKind::GroupId) ? MStringView("__adhd_gid_z") : MStringView("__adhd_ltid_z"));
-                    if(baseName == "u32x3u")
-                        out.append("::UInt3U(").append(px).append(", ").append(py).append(", ").append(pz).push_back(')');
-                    else if(baseName == "u32x2u")
-                        out.append("::UInt2U(").append(px).append(", ").append(py).push_back(')');
-                    else
-                        out.append(px.data(), px.size());
-                }
-                out.append(";\r\n");
-                emitIndent(out, bodyIndent);
-                out.append("(void)").append(p.name).append(";\r\n");
-            }
-        };
-
         HashMap<const Stmt*, MString, MetaArena> gsRemap(m_arena);
         u32 gsCounter = 0u;
         const auto emitHoistedGroupShared = [&](const auto& self, const Span<const Stmt* const> stmts) -> void{
@@ -2532,9 +2488,6 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
                 if(dim >= 3u) out.append(" || __adhd_tid_z >= countZ");
                 out.append(")\r\n                co_return;\r\n");
             }
-            else{
-                emitSemanticLocals(3u);
-            }
             emitScope.activateRunner(&helpers, ownerPipeline, true, usesWaveSync, &gsRemap, hasHelperGroupShared, usesWaveSync, hasSpecConsts);
             const TypeRef* prevKernelRetType = m_activeReturnType;
             m_activeReturnType = nullptr;
@@ -2572,9 +2525,6 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
                 if(dim >= 2u) out.append(" || __adhd_tid_y >= countY");
                 if(dim >= 3u) out.append(" || __adhd_tid_z >= countZ");
                 out.append(")\r\n                        continue;\r\n");
-            }
-            else{
-                emitSemanticLocals(5u);
             }
             out.append("                    [&]() -> void {\r\n");
             emitScope.activateRunner(&helpers, ownerPipeline, false, false, &gsRemap, hasHelperGroupShared, false, hasSpecConsts);

@@ -2,16 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/common/name_symbol_document.h>"), cpp_name("::NWB::Core::Common::NameSymbolDocument")]
+[cpp_name("::NWB::Core::Common::NameSymbolDocument")]
 extern class NameSymbolDocument;
 
-[cpp_header("<core/common/name_symbol_document.h>"), cpp_name("::NWB::Core::Common::NameSymbolDocumentRecord")]
+[cpp_name("::NWB::Core::Common::NameSymbolDocumentRecord")]
 extern class NameSymbolDocumentRecord{
     NameHash hash;
     String text;
 };
 
-[cpp_header("<core/common/name_symbol_document.h>"), cpp_name("::NWB::Core::Common::NameSymbolDocumentView")]
+[cpp_name("::NWB::Core::Common::NameSymbolDocumentView")]
 extern class NameSymbolDocumentView{
     NameHash hash;
     StringView text;
@@ -21,10 +21,10 @@ extern class NameSymbolDocumentView{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/common/name_symbol_document.h>"), cpp_name("::NWB::Core::Common::NameSymbolDocument::Append")]
+[cpp_name("::NWB::Core::Common::NameSymbolDocument::Append")]
 extern void NameSymbolDocumentAppend(in auto a0, mut String a1);
 
-[cpp_header("<core/common/name_symbol_document.h>"), cpp_name("::NWB::Core::Common::NameSymbolDocument::Decode")]
+[cpp_name("::NWB::Core::Common::NameSymbolDocument::Decode")]
 extern Expected<NameSymbolDocumentRecord> NameSymbolDocumentDecode(in StringView a0, mut auto a1);
 
 

@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/unit/common/name_symbol_sdk.h>"), cpp_name("::NWB::Tests::CommonNameCases::MeasuredText")]
+[cpp_name("::NWB::Tests::CommonNameCases::MeasuredText")]
 extern class MeasuredText{
     void push_back(in u8 value);
     void reserve(in usize size);
@@ -18,7 +18,7 @@ extern class MeasuredText{
     usize size()const;
 };
 
-[cpp_header("<tests/unit/common/name_symbol_sdk.h>"), cpp_name("::NWB::Tests::CommonNameCases::MeasuredPlatformText")]
+[cpp_name("::NWB::Tests::CommonNameCases::MeasuredPlatformText")]
 extern class MeasuredPlatformText{
     void push_back(in u8 value);
     void reserve(in usize size);
@@ -27,13 +27,13 @@ extern class MeasuredPlatformText{
     usize size()const;
 };
 
-[cpp_header("<tests/unit/common/name_symbol_sdk.h>"), cpp_name("::NWB::Tests::CommonNameCases::DecodeMeasuredText")]
+[cpp_name("::NWB::Tests::CommonNameCases::DecodeMeasuredText")]
 extern void DecodeMeasuredText(mut HeapStorage storage, mut auto text);
 
-[cpp_header("<tests/unit/common/name_symbol_sdk.h>"), cpp_name("::NWB::Tests::CommonNameCases::NarrowView")]
+[cpp_name("::NWB::Tests::CommonNameCases::NarrowView")]
 extern StringView NarrowView(in MeasuredText text);
 
-[cpp_header("<tests/unit/common/name_symbol_sdk.h>"), cpp_name("::NWB::Tests::CommonNameCases::PlatformView")]
+[cpp_name("::NWB::Tests::CommonNameCases::PlatformView")]
 extern PlatformStringView PlatformView(in MeasuredPlatformText text);
 
 [cpp_header("<core/common/name_symbols.h>"), cpp_name("::NWB::Core::Common::NameSymbols::Serialize")]
@@ -45,7 +45,7 @@ extern Expected<b8, ErrorCode> LoadSymbolFile(in Path path, mut ScratchStorage s
 [cpp_header("<core/common/log.h>"), cpp_name("::NWB::Core::Common::LoggerDetail::EnqueueMessage")]
 extern void EnqueueTestLog(mut auto logger, in LogType kind, in PlatformStringView text);
 
-[cpp_header("<tests/unit/common/name_symbol_sdk.h>"), cpp_name("NWB_TEST_UNBRACED_IF_ELSE")]
+[cpp_name("NWB_TEST_UNBRACED_IF_ELSE")]
 extern void UnbracedIfElse(in b8 condition, in auto statement, in auto alternative);
 
 [cpp_header("<core/common/log.h>"), cpp_name("NWB_LOGGER_ESSENTIAL_INFO")]
@@ -54,7 +54,7 @@ extern void WriteEssentialLog(in PlatformStringView text);
 [cpp_header("<core/common/log.h>"), cpp_name("NWB_LOGGER_ERROR")]
 extern void WriteErrorLog(in PlatformStringView text);
 
-[cpp_header("<tests/unit/common/name_symbol_sdk.h>"), cpp_name("NWB_GTEST_UNICODE_CASE")]
+[cpp_name("NWB_GTEST_UNICODE_CASE")]
 extern registration GoogleTestUnicodeCase(suite, caseName, verifier);
 
 

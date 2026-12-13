@@ -22,24 +22,8 @@ namespace CppHeaderImportDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendExternAttributes(MString& out, const MStringView requiredHeader, const MStringView cppExportName, const MStringView indent){
-    AppendAdhdExternAttributes(
-        out,
-        KeywordSemantics::s_ExternAttrCppHeader,
-        KeywordSemantics::s_ExternAttrCppName,
-        requiredHeader,
-        cppExportName,
-        indent,
-        true
-    );
-}
-
 void AppendTypeRefExternText(MString& out, const TypeRef& type, const b8 includeRefMode){
     AppendAdhdTypeRefText(out, type, includeRefMode);
-}
-
-void AppendMethodExternSignature(MString& out, const MethodDecl& m, const MStringView indent, const b8 isFreeFunction){
-    AppendAdhdMethodExternDecl(out, m, indent, isFreeFunction, false);
 }
 
 
@@ -52,7 +36,7 @@ void AppendMethodExternSignature(MString& out, const MethodDecl& m, const MStrin
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MString CppHeaderImporter::FormatExternAdhd(const TranslationUnit& unit, MetaArena& arena){
+MString CppHeaderImporter::FormatExternAdhd(const TranslationUnit& unit, MetaArena& arena, const MStringView siblingHeader){
     MString out(arena);
     const usize estimatedSize = 4096u
         + unit.enums.size() * 256u
@@ -66,7 +50,7 @@ MString CppHeaderImporter::FormatExternAdhd(const TranslationUnit& unit, MetaAre
     for(const EnumDecl* e : unit.enums){
         if(!e || !e->isExtern)
             continue;
-        CppHeaderImportDetail::AppendExternAttributes(out, e->requiredHeader, e->cppExportName, "");
+        AppendAdhdCppExternAttributes(out, *e, siblingHeader);
         const MStringView enumKeyword = KeywordSemantics::EnumDeclKeyword(e->isFlag);
         out.append(KeywordSemantics::s_Extern.data(), KeywordSemantics::s_Extern.size());
         out.push_back(' ');
@@ -101,7 +85,7 @@ MString CppHeaderImporter::FormatExternAdhd(const TranslationUnit& unit, MetaAre
     for(const TypeAliasDecl* a : unit.typeAliases){
         if(!a || !a->isExtern || !a->aliasedType || a->name.empty() || !a->templateParams.empty())
             continue;
-        CppHeaderImportDetail::AppendExternAttributes(out, a->requiredHeader, a->cppExportName, "");
+        AppendAdhdCppExternAttributes(out, *a, siblingHeader);
         out.append(KeywordSemantics::s_Extern.data(), KeywordSemantics::s_Extern.size());
         out.push_back(' ');
         out.append(KeywordSemantics::s_Type.data(), KeywordSemantics::s_Type.size());
@@ -115,7 +99,7 @@ MString CppHeaderImporter::FormatExternAdhd(const TranslationUnit& unit, MetaAre
     for(const Stmt* g : unit.globalConstants){
         if(!g || !g->isExtern || !g->varType || g->name.empty())
             continue;
-        CppHeaderImportDetail::AppendExternAttributes(out, g->requiredHeader, g->cppExportName, "");
+        AppendAdhdCppExternAttributes(out, *g, siblingHeader);
         out.append(KeywordSemantics::s_Extern.data(), KeywordSemantics::s_Extern.size());
         out.push_back(' ');
         out.append(KeywordSemantics::s_Const.data(), KeywordSemantics::s_Const.size());
@@ -129,7 +113,7 @@ MString CppHeaderImporter::FormatExternAdhd(const TranslationUnit& unit, MetaAre
     for(const ClassDecl* c : unit.classes){
         if(!c || !c->isExtern)
             continue;
-        CppHeaderImportDetail::AppendExternAttributes(out, c->requiredHeader, c->cppExportName, "");
+        AppendAdhdCppExternAttributes(out, *c, siblingHeader);
         out.append(KeywordSemantics::s_Extern.data(), KeywordSemantics::s_Extern.size());
         out.push_back(' ');
         out.append(KeywordSemantics::s_Class.data(), KeywordSemantics::s_Class.size());
@@ -169,14 +153,14 @@ MString CppHeaderImporter::FormatExternAdhd(const TranslationUnit& unit, MetaAre
         }
         for(const MethodDecl* m : c->methods){
             if(m && !(m->isOperator && !m->templateParams.empty()))
-                CppHeaderImportDetail::AppendMethodExternSignature(out, *m, "    ", false);
+                AppendAdhdMethodExternDecl(out, *m, "    ", false, false);
         }
         out.append("};\r\n\r\n");
     }
 
     for(const MethodDecl* f : unit.freeFunctions){
         if(f && f->isExtern)
-            CppHeaderImportDetail::AppendMethodExternSignature(out, *f, "", true);
+            AppendAdhdMethodExternDecl(out, *f, "", true, false, siblingHeader);
     }
 
     return out;

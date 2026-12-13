@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets_font/freetype_sdk.h>"), cpp_name("::NWB::FontSdk::FreeTypeBitmapView")]
+[cpp_name("::NWB::FontSdk::FreeTypeBitmapView")]
 extern class FreeTypeBitmapView{
     Span<u8> pixels;
     u32 width;
@@ -14,29 +14,29 @@ extern class FreeTypeBitmapView{
     b8 colorBgra;
 };
 
-[cpp_header("<impl/assets_font/freetype_sdk.h>"), cpp_name("::NWB::FontSdk::FreeTypeFaceVisitResult")]
+[cpp_name("::NWB::FontSdk::FreeTypeFaceVisitResult")]
 extern class FreeTypeFaceVisitResult{
     i32 openError;
     i32 closeError;
 };
 
-[cpp_header("<impl/assets_font/freetype_sdk.h>"), cpp_name("FT_LOAD_NO_SCALE")]
+[cpp_name("FT_LOAD_NO_SCALE")]
 extern const i32 s_FreeTypeLoadNoScale;
 
-[cpp_header("<impl/assets_font/freetype_sdk.h>"), cpp_name("FT_LOAD_NO_HINTING")]
+[cpp_name("FT_LOAD_NO_HINTING")]
 extern const i32 s_FreeTypeLoadNoHinting;
 
-[cpp_header("<impl/assets_font/freetype_sdk.h>"), cpp_name("FT_LOAD_NO_BITMAP")]
+[cpp_name("FT_LOAD_NO_BITMAP")]
 extern const i32 s_FreeTypeLoadNoBitmap;
 
-[cpp_header("<impl/assets_font/freetype_sdk.h>"), cpp_name("FT_LOAD_COLOR")]
+[cpp_name("FT_LOAD_COLOR")]
 extern const i32 s_FreeTypeLoadColor;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets_font/freetype_sdk.h>"), cpp_name("::NWB::FontSdk::FreeTypeFaceView")]
+[cpp_name("::NWB::FontSdk::FreeTypeFaceView")]
 extern class FreeTypeFaceView{
     i64 faceCount()const;
     i64 glyphCount()const;
@@ -56,7 +56,7 @@ extern class FreeTypeFaceView{
     FreeTypeBitmapView bitmap()const;
 };
 
-[cpp_header("<impl/assets_font/freetype_sdk.h>"), cpp_name("::NWB::FontSdk::FreeTypeLibrary")]
+[cpp_name("::NWB::FontSdk::FreeTypeLibrary")]
 extern class FreeTypeLibrary{
     i32 createLibrary();
     void addDefaultModules();

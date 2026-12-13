@@ -9,16 +9,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class SwShadowTransparentBuildArgsPipeline{
-    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in u32 traceGroupSize,
         in u32 edgeCapacity,
         mut GpuBuffer<u32> edgeCounter,
         mut GpuBuffer<u32> indirectArgs
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         if(dispatchThreadID.x != 0u || dispatchThreadID.y != 0u)
             return;
 

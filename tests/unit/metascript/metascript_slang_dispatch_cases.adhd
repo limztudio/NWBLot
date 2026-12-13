@@ -361,10 +361,11 @@ void VerifyAdhdCompiler_Group4RunCpuPortabilityAndDispatchAuto(){
         src.append("    t.texOut.store(u32x2u(idx, 0u), f32x4(VectorSingle(pms) + VectorSingle(pca)));\r\n");
         src.append("}\r\n");
         src.append("gpu_instantiate G4PortableTmplKernel<f32>;\r\n");
-        src.append("[gpu_pipeline, cpu_threshold(8u, parallel), shader_define(\"G4_VAR\", \"0\", \"1\")]\r\n");
+        src.append("[cpu_threshold(8u, parallel), shader_define(\"G4_VAR\", \"0\", \"1\")]\r\n");
         src.append("class G4AutoPipe{\r\n");
         src.append("    [numthreads(4, 1, 1)]\r\n");
-        src.append("    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<u32> outVals, in u32 addVal){\r\n");
+        src.append("    public void compute(mut GpuSpan<u32> outVals, in u32 addVal){\r\n");
+        src.append("        const u32x3u tid = GpuIndex3();\r\n");
         src.append("        if(tid.x < outVals.size()){\r\n");
         src.append("            outVals[tid.x] = outVals[tid.x] + addVal * s_G4SpecMul;\r\n");
         src.append("        }\r\n");
@@ -576,7 +577,6 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
         src.append("    if(idx < dst.size())\r\n");
         src.append("        dst[idx] = gs[lid] + 1u;\r\n");
         src.append("}\r\n");
-        src.append("[gpu_pipeline]\r\n");
         src.append("class RegGfxPipe{\r\n");
         src.append("    public RegVertOut vertex(in RegVertIn v, in f32 tint){\r\n");
         src.append("        RegVertOut o;\r\n");
@@ -588,7 +588,6 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
         src.append("        return f32x4(v.svPos.x, tint, 0.0f, 1.0f);\r\n");
         src.append("    }\r\n");
         src.append("}\r\n");
-        src.append("[gpu_pipeline]\r\n");
         src.append("class RegCompPipe{\r\n");
         src.append("    [numthreads(8, 1, 1)]\r\n");
         src.append("    public void compute(mut GpuSpan<u32> dst, in u32 add){\r\n");

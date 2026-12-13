@@ -274,6 +274,7 @@ class CoreExternRegistry final{
 private:
     struct WatchedPreludeFile{
         MString relativePath;
+        MString siblingHeader;
         u64 fileSize = 0u;
         u64 mtimeLow = 0u;
         u64 mtimeHigh = 0u;
@@ -283,6 +284,7 @@ private:
     public:
         explicit WatchedPreludeFile(MetaArena& arena)noexcept
             : relativePath(arena)
+            , siblingHeader(arena)
         {}
     };
 
@@ -323,7 +325,7 @@ private:
     };
 
     static inline constexpr u32 s_BinaryCacheMagic = 0x4E574250u;
-    static inline constexpr u32 s_BinaryCacheVersion = 23u;
+    static inline constexpr u32 s_BinaryCacheVersion = 24u;
 
     [[nodiscard]] static u64 ComputeBinaryCacheSchemaSignature()noexcept{
         u64 sig = s_Fnv64OffsetBasis;
@@ -387,6 +389,20 @@ private:
         const TString<MetaArena> nativePath = ConvertString(arena, relativePath);
         outDiskPath = ::Path<MetaArena>(arena, TStringView(nativePath.data(), nativePath.size()));
         return true;
+    }
+
+    [[nodiscard]] static MString FindPreludeSiblingHeader(const MStringView source, const b8 fromRoot, MetaArena& arena){
+        if(!HasAdhdExtension(source))
+            return MString(arena);
+        MString header(source.data(), StripAdhdExtension(source).size(), arena);
+        header.append(".h");
+        ::Path<MetaArena> diskPath(arena);
+        if(!BuildProjectCandidatePath(MStringView(header.data(), header.size()), fromRoot, arena, diskPath))
+            return MString(arena);
+        const auto regular = IsRegularFile(diskPath);
+        if(!regular || !*regular)
+            return MString(arena);
+        return header;
     }
 
     class PreludeBinaryWriter final{
@@ -1025,6 +1041,16 @@ private:
             return m_owner.tryReadProjectFile(includePath, arena, outContent, m_watchedFiles);
         }
 
+        [[nodiscard]] virtual MString resolveSiblingCppHeader(const MStringView sourceFile, MetaArena& arena, MString&)const override{
+            if(m_watchedFiles){
+                for(const WatchedPreludeFile& file : m_watchedFiles->files){
+                    if(file.relativePath == sourceFile)
+                        return MString(file.siblingHeader.data(), file.siblingHeader.size(), arena);
+                }
+            }
+            return MString(arena);
+        }
+
 
     private:
         CoreExternRegistry& m_owner;
@@ -1050,6 +1076,7 @@ private:
             entry.mtimeLow = mtimeLow;
             entry.mtimeHigh = mtimeHigh;
             entry.fromProjectRoot = fromRoot;
+            entry.siblingHeader = FindPreludeSiblingHeader(relativePath, fromRoot, watchedList->arena);
             watchedList->files.push_back(Move(entry));
         };
 
@@ -1881,12 +1908,16 @@ private:
             u64 expectedMtimeLow = 0u;
             u64 expectedMtimeHigh = 0u;
             b8 fromRoot = false;
+            b8 hadSiblingHeader = false;
             if(!reader.readRawStringView(relPath)
                 || !reader.readValue(expectedSize)
                 || !reader.readValue(expectedMtimeLow)
                 || !reader.readValue(expectedMtimeHigh)
                 || !reader.readBool(fromRoot)
+                || !reader.readBool(hadSiblingHeader)
             )
+                return false;
+            if(hadSiblingHeader != !FindPreludeSiblingHeader(relPath, fromRoot, scratchArena).empty())
                 return false;
             if(!BuildProjectCandidatePath(relPath, fromRoot, scratchArena, candidateDiskPath))
                 return false;
@@ -2916,6 +2947,7 @@ private:
             headerWriter.writeValue(wf.mtimeLow);
             headerWriter.writeValue(wf.mtimeHigh);
             headerWriter.writeBool(wf.fromProjectRoot);
+            headerWriter.writeBool(!wf.siblingHeader.empty());
         }
         const MString& blob = writer.stringBlob();
         headerWriter.writeValue(static_cast<u32>(blob.size()));
@@ -2972,8 +3004,8 @@ private:
         const MStringView activeSource(m_sourceText.data(), m_sourceText.size());
         TranslationUnit parseUnit(parseArena);
         ParserCursor cursor(activeSource, parseArena, scratchArena, errors);
-        DeclParser declParser(cursor, activeSource, nullptr);
-        const b8 parsed = declParser.parseTranslationUnit(parseUnit);
+        DeclParser declParser(cursor, activeSource, &preprocessor);
+        const b8 parsed = declParser.parseTranslationUnit(parseUnit, &includeResolver);
         if(!parsed || !errors.empty()){
             const MStringView token = cursor.current().text;
             MStringView source;
@@ -2992,18 +3024,8 @@ private:
             };
             addExtraHeader(MStringView("global/global.h"));
             addExtraHeader(MStringView("core/global.h"));
-            for(const WatchedPreludeFile& wf : watchedList.files){
-                const MStringView rel(wf.relativePath.data(), wf.relativePath.size());
-                if(!rel.ends_with(ContractSemantics::s_AdhdExtension))
-                    continue;
-                MString hdrRel(rel.substr(0u, rel.size() - ContractSemantics::s_AdhdExtension.size()), parseArena);
-                hdrRel.append(".h");
-                ::Path<MetaArena> diskPath(parseArena);
-                if(BuildProjectCandidatePath(MStringView(hdrRel.data(), hdrRel.size()), wf.fromProjectRoot, parseArena, diskPath)){
-                    if(const auto exists = FileExists(diskPath); exists && *exists)
-                        addExtraHeader(MStringView(hdrRel.data(), hdrRel.size()));
-                }
-            }
+            for(const WatchedPreludeFile& wf : watchedList.files)
+                addExtraHeader(MStringView(wf.siblingHeader.data(), wf.siblingHeader.size()));
 
             MVector<MString> includedCppHeaders(parseArena);
             CppExternTraitResolveOptions traitOpts;

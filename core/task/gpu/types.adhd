@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuCompiledBarrierType::Enum")]
+[cpp_name("::NWB::Core::GpuCompiledBarrierType::Enum")]
 extern enum GpuCompiledBarrierType : u8{
     TextureTransition,
     BufferTransition,
@@ -22,7 +22,7 @@ extern enum GpuCompiledBarrierType : u8{
     kCount
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuGraphPipelineType::Enum")]
+[cpp_name("::NWB::Core::GpuGraphPipelineType::Enum")]
 extern enum GpuGraphPipelineType : u8{
     Graphics,
     Compute,
@@ -31,7 +31,7 @@ extern enum GpuGraphPipelineType : u8{
     kCount
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuGraphResourceType::Enum")]
+[cpp_name("::NWB::Core::GpuGraphResourceType::Enum")]
 extern enum GpuGraphResourceType : u8{
     Texture,
     Buffer,
@@ -40,14 +40,14 @@ extern enum GpuGraphResourceType : u8{
     kCount
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuGraphResourceVersionOrigin::Enum")]
+[cpp_name("::NWB::Core::GpuGraphResourceVersionOrigin::Enum")]
 extern enum GpuGraphResourceVersionOrigin : u8{
     TaskProduced,
     ImportedRoot,
     kCount
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskCostHint::Enum")]
+[cpp_name("::NWB::Core::GpuTaskCostHint::Enum")]
 extern enum GpuTaskCostHint : u8{
     Tiny,
     Small,
@@ -56,7 +56,7 @@ extern enum GpuTaskCostHint : u8{
     kCount
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskGraphTelemetryEdgeFlag::Mask")]
+[cpp_name("::NWB::Core::GpuTaskGraphTelemetryEdgeFlag::Mask")]
 extern enum GpuTaskGraphTelemetryEdgeFlag : u8{
     None,
     ExplicitDependency,
@@ -65,7 +65,7 @@ extern enum GpuTaskGraphTelemetryEdgeFlag : u8{
     VersionLifetime
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskGraphTelemetryNodeFlag::Mask")]
+[cpp_name("::NWB::Core::GpuTaskGraphTelemetryNodeFlag::Mask")]
 extern enum GpuTaskGraphTelemetryNodeFlag : u8{
     None,
     AssignedGraphicsQueue,
@@ -76,7 +76,7 @@ extern enum GpuTaskGraphTelemetryNodeFlag : u8{
     QueueAssignmentTimingRouting
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskHazardType::Enum")]
+[cpp_name("::NWB::Core::GpuTaskHazardType::Enum")]
 extern enum GpuTaskHazardType : u8{
     Unknown,
     Explicit,
@@ -88,7 +88,7 @@ extern enum GpuTaskHazardType : u8{
     kCount
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskResourceAccess::Enum")]
+[cpp_name("::NWB::Core::GpuTaskResourceAccess::Enum")]
 extern enum GpuTaskResourceAccess : u8{
     Read,
     Write,
@@ -96,14 +96,14 @@ extern enum GpuTaskResourceAccess : u8{
     kCount
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskResourceVersionRole::Enum")]
+[cpp_name("::NWB::Core::GpuTaskResourceVersionRole::Enum")]
 extern enum GpuTaskResourceVersionRole : u8{
     Produce,
     Consume,
     kCount
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuExternalCompletionKind::Enum")]
+[cpp_name("::NWB::Core::GpuExternalCompletionKind::Enum")]
 extern enum GpuExternalCompletionKind : u8{
     None,
     GpuSubmissionToken,
@@ -112,7 +112,7 @@ extern enum GpuExternalCompletionKind : u8{
     kCount
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuCpuDependencyStage::Enum")]
+[cpp_name("::NWB::Core::GpuCpuDependencyStage::Enum")]
 extern enum GpuCpuDependencyStage : u8{
     Execute,
     Record,
@@ -123,7 +123,7 @@ extern enum GpuCpuDependencyStage : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuCompiledBarrier")]
+[cpp_name("::NWB::Core::GpuCompiledBarrier")]
 extern class GpuCompiledBarrier{
     GpuGraphResourceId resource;
     GpuTaskResourceRange range;
@@ -137,66 +137,66 @@ extern class GpuCompiledBarrier{
     b8 forceMemoryDependency;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuExternalCompletionId")]
+[cpp_name("::NWB::Core::GpuExternalCompletionId")]
 extern class GpuExternalCompletionId{
     u64 generation;
     u32 index;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuGraphPipelineId")]
+[cpp_name("::NWB::Core::GpuGraphPipelineId")]
 extern class GpuGraphPipelineId{
     u64 generation;
     u32 index;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuGraphResourceId")]
+[cpp_name("::NWB::Core::GpuGraphResourceId")]
 extern class GpuGraphResourceId{
     u64 generation;
     u32 index;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuGraphResourceIdHasher")]
+[cpp_name("::NWB::Core::GpuGraphResourceIdHasher")]
 extern class GpuGraphResourceIdHasher;
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuGraphResourceSetId")]
+[cpp_name("::NWB::Core::GpuGraphResourceSetId")]
 extern class GpuGraphResourceSetId{
     u64 generation;
     u32 index;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuGraphResourceVersionId")]
+[cpp_name("::NWB::Core::GpuGraphResourceVersionId")]
 extern class GpuGraphResourceVersionId{
     u64 generation;
     u32 index;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuPacketStateSeed")]
+[cpp_name("::NWB::Core::GpuPacketStateSeed")]
 extern class GpuPacketStateSeed{
     GpuGraphResourceId resource;
     GpuTaskResourceRange range;
     GpuSubmissionPacketId sourcePacket;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuSubmissionPacketId")]
+[cpp_name("::NWB::Core::GpuSubmissionPacketId")]
 extern class GpuSubmissionPacketId{
     u64 generation;
     u32 index;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuSubmissionPacketRange")]
+[cpp_name("::NWB::Core::GpuSubmissionPacketRange")]
 extern class GpuSubmissionPacketRange{
     GpuSubmissionPacketId first;
     usize packetCount;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskDependencyEdge")]
+[cpp_name("::NWB::Core::GpuTaskDependencyEdge")]
 extern class GpuTaskDependencyEdge{
     GpuTaskId producer;
     GpuTaskId consumer;
@@ -205,26 +205,26 @@ extern class GpuTaskDependencyEdge{
     GpuTaskHazardType hazard;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskExternalDependencyEdge")]
+[cpp_name("::NWB::Core::GpuTaskExternalDependencyEdge")]
 extern class GpuTaskExternalDependencyEdge{
     GpuExternalCompletionId completion;
     GpuTaskId consumer;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskId")]
+[cpp_name("::NWB::Core::GpuTaskId")]
 extern class GpuTaskId{
     u64 generation;
     u32 index;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskResourceRange")]
+[cpp_name("::NWB::Core::GpuTaskResourceRange")]
 extern class GpuTaskResourceRange{
     TextureSubresourceSet textureSubresources;
     BufferRange bufferRange;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskResourceSetUse")]
+[cpp_name("::NWB::Core::GpuTaskResourceSetUse")]
 extern class GpuTaskResourceSetUse{
     GpuGraphResourceSetId resourceSet;
     GpuTaskResourceRange range;
@@ -233,7 +233,7 @@ extern class GpuTaskResourceSetUse{
     b8 hasIndependentStateSource;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskResourceUse")]
+[cpp_name("::NWB::Core::GpuTaskResourceUse")]
 extern class GpuTaskResourceUse{
     GpuGraphResourceId resource;
     GpuTaskResourceRange range;
@@ -242,20 +242,20 @@ extern class GpuTaskResourceUse{
     b8 hasIndependentStateSource;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskResourceVersionUse")]
+[cpp_name("::NWB::Core::GpuTaskResourceVersionUse")]
 extern class GpuTaskResourceVersionUse{
     GpuGraphResourceVersionId version;
     GpuTaskResourceVersionRole role;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuUploadBlobId")]
+[cpp_name("::NWB::Core::GpuUploadBlobId")]
 extern class GpuUploadBlobId{
     u64 generation;
     u32 index;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuUploadAllocation")]
+[cpp_name("::NWB::Core::GpuUploadAllocation")]
 extern class GpuUploadAllocation{
     GpuUploadBlobId blob;
     usize byteSize;
@@ -267,11 +267,11 @@ extern class GpuUploadAllocation{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::s_GpuCompiledBarrierByteSize")]
+[cpp_name("::NWB::Core::s_GpuCompiledBarrierByteSize")]
 extern const usize s_GpuCompiledBarrierByteSize;
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskGraphTelemetryEdgeFlag::s_GpuTaskGraphTelemetryEdgeFlagNoneBase")]
+[cpp_name("::NWB::Core::GpuTaskGraphTelemetryEdgeFlag::s_GpuTaskGraphTelemetryEdgeFlagNoneBase")]
 extern const u8 s_GpuTaskGraphTelemetryEdgeFlagNoneBase;
-[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuTaskGraphTelemetryNodeFlag::s_GpuTaskGraphTelemetryNodeFlagNoneBase")]
+[cpp_name("::NWB::Core::GpuTaskGraphTelemetryNodeFlag::s_GpuTaskGraphTelemetryNodeFlagNoneBase")]
 extern const u8 s_GpuTaskGraphTelemetryNodeFlagNoneBase;
 
 

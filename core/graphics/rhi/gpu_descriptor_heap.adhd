@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorClass::Enum")]
+[cpp_name("::NWB::Core::GpuDescriptorClass::Enum")]
 extern enum GpuDescriptorClass : u8{
     SampledImage,
     StorageImage,
@@ -25,7 +25,7 @@ extern enum GpuDescriptorClass : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorHandle")]
+[cpp_name("::NWB::Core::GpuDescriptorHandle")]
 extern class GpuDescriptorHandle{
     u32 value;
     GpuDescriptorClass descriptorClass(...)const;
@@ -33,7 +33,7 @@ extern class GpuDescriptorHandle{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorHeapAbi")]
+[cpp_name("::NWB::Core::GpuDescriptorHeapAbi")]
 extern class GpuDescriptorHeapAbi{
     u32 resourceSetIndex;
     u32 samplerSetIndex;
@@ -55,7 +55,7 @@ extern class GpuDescriptorHeapAbi{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorHeapDesc")]
+[cpp_name("::NWB::Core::GpuDescriptorHeapDesc")]
 extern class GpuDescriptorHeapDesc{
     u32 resourceCapacity;
     u32 samplerCapacity;
@@ -63,7 +63,7 @@ extern class GpuDescriptorHeapDesc{
     GpuDescriptorHeapDesc setBindlessHeapAbi(...);
 };
 
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorHeapLifecycleStatistics")]
+[cpp_name("::NWB::Core::GpuDescriptorHeapLifecycleStatistics")]
 extern class GpuDescriptorHeapLifecycleStatistics{
     b8 initialized;
     u32 resourceCapacity;
@@ -82,29 +82,29 @@ extern class GpuDescriptorHeapLifecycleStatistics{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorHandle::Invalid")]
+[cpp_name("::NWB::Core::GpuDescriptorHandle::Invalid")]
 extern GpuDescriptorHandle GpuDescriptorHandleInvalid();
 
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorHandle::Make")]
+[cpp_name("::NWB::Core::GpuDescriptorHandle::Make")]
 extern GpuDescriptorHandle GpuDescriptorHandleMake(in auto a0, in isize a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorHandle::s_ClassShift")]
+[cpp_name("::NWB::Core::GpuDescriptorHandle::s_ClassShift")]
 extern const u32 s_ClassShift;
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorClass::s_GpuDescriptorClassSampledImageBase")]
+[cpp_name("::NWB::Core::GpuDescriptorClass::s_GpuDescriptorClassSampledImageBase")]
 extern const u8 s_GpuDescriptorClassSampledImageBase;
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::s_GpuDescriptorHandleByteSize")]
+[cpp_name("::NWB::Core::s_GpuDescriptorHandleByteSize")]
 extern const usize s_GpuDescriptorHandleByteSize;
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorHandle::s_Invalid")]
+[cpp_name("::NWB::Core::GpuDescriptorHandle::s_Invalid")]
 extern const u32 s_Invalid;
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorHandle::s_SlotMask")]
+[cpp_name("::NWB::Core::GpuDescriptorHandle::s_SlotMask")]
 extern const u32 s_SlotMask;
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::s_DefaultBindlessHeapAbi")]
+[cpp_name("::NWB::Core::s_DefaultBindlessHeapAbi")]
 extern const GpuDescriptorHeapAbi s_DefaultBindlessHeapAbi;
-[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::s_MaxBoundAccelStructHandles")]
+[cpp_name("::NWB::Core::s_MaxBoundAccelStructHandles")]
 extern const usize s_MaxBoundAccelStructHandles;
 
 

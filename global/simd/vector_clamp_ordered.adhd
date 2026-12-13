@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/simd/vector_clamp_ordered.h>"), cpp_name("::VectorDoubleClampOrdered")]
 extern VectorDouble VectorDoubleClampOrdered(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
 
 

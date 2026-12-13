@@ -14,11 +14,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, no_param_spill]
+[no_param_spill]
 class ShadowReprojectMergePipeline{
-    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
+    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         in GpuTexture2DArray<f32x4> softTrace,
         in GpuTexture2DArray<f32x4> historyIn,
         in GpuTexture2DArray<f32x4> momentsIn,
@@ -29,6 +28,7 @@ class ShadowReprojectMergePipeline{
         mut GpuRWTexture2DArray<f32x4> momentsOut,
         in NwbShadowReprojectMergeParams params
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u h = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         const u32 halfWidth = params.halfWidth;
         const u32 halfHeight = params.halfHeight;

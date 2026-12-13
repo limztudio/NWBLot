@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/filesystem/exclusive_publication.h>"), cpp_name("::FilePublicationResult")]
 extern class FilePublicationResult{
     ErrorCode error;
     b8 published;
@@ -13,7 +12,6 @@ extern class FilePublicationResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/filesystem/exclusive_publication.h>"), cpp_name("::PublishUniqueFileIfAbsentOrIdentical")]
 extern Expected<b8, ErrorCode> PublishUniqueFileIfAbsentOrIdentical(in Path a0, in Span<u8> a1);
 
 

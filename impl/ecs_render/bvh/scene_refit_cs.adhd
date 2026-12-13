@@ -10,7 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class SceneRefitPipeline{
     private b8 refitAxis(in VectorSingle row, in VectorSingle localMin, in VectorSingle localMax, mut f32 minimum, mut f32 maximum)const{
         const f32 roundoffEpsilonScale = 16.0f;
@@ -32,9 +31,8 @@ class SceneRefitPipeline{
         return IsFinite(row) && IsFinite(first) && IsFinite(second) && IsFinite(minimum) && IsFinite(maximum) && minimum <= maximum;
     }
 
-    [numthreads(s_ShaderSceneBvhRefitGroupSize, 1, 1)]
+    [numthreads(s_ShaderSceneBvhRefitGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         [globallycoherent] mut GpuBuffer<NwbBvhNode> sceneNodes,
         in GpuBuffer<NwbSceneRefitInstance> refitInputs,
         mut GpuBuffer<u32> parents,
@@ -43,6 +41,7 @@ class SceneRefitPipeline{
         in u32 instanceCount,
         in u32 passMode
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 index = dispatchThreadID.x;
         if(index >= nodeCount)
             return;

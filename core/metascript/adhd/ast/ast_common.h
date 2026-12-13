@@ -113,6 +113,7 @@ namespace ShaderInterpolationFlags{
         Centroid = 1u << 2u,
         Sample = 1u << 3u,
         PerPrimitive = 1u << 4u,
+        DeducedNoInterpolation = 1u << 5u,
     };
 };
 
@@ -317,6 +318,10 @@ inline void CopyArenaChars(MChar* dst, const MStringView text)noexcept{
 [[nodiscard]] constexpr MStringView StripScopePrefix(const MStringView text)noexcept{
     const usize pos = text.rfind("::");
     return (pos == MStringView::npos) ? text : text.substr(pos + 2u);
+}
+
+[[nodiscard]] constexpr b8 IsDefaultSiblingCppName(const MStringView name, const MStringView cppExportName)noexcept{
+    return cppExportName.starts_with("::") && cppExportName.substr(2u) == name;
 }
 
 [[nodiscard]] constexpr b8 HasAdhdExtension(const MStringView path)noexcept{

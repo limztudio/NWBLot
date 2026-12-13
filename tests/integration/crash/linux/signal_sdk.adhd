@@ -2,10 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/integration/crash/linux/signal_sdk.h>"), cpp_name("::NWB::Tests::PosixSignals::AlternateSignalStackStorage")]
+[cpp_name("::NWB::Tests::PosixSignals::AlternateSignalStackStorage")]
 extern class AlternateSignalStackStorage;
 
-[cpp_header("<tests/integration/crash/linux/signal_sdk.h>"), cpp_name("::NWB::Tests::PosixSignals::AlternateStack")]
+[cpp_name("::NWB::Tests::PosixSignals::AlternateStack")]
 extern class AlternateStack{
     b8 read();
     b8 install()const;
@@ -15,7 +15,7 @@ extern class AlternateStack{
     void use(mut AlternateSignalStackStorage memory);
 };
 
-[cpp_header("<tests/integration/crash/linux/signal_sdk.h>"), cpp_name("::NWB::Tests::PosixSignals::SignalAction")]
+[cpp_name("::NWB::Tests::PosixSignals::SignalAction")]
 extern class SignalAction{
     b8 read(in i32 number);
     b8 install(in i32 number)const;
@@ -24,14 +24,14 @@ extern class SignalAction{
     b8 matches(in auto handler)const;
 };
 
-[cpp_header("<tests/integration/crash/linux/signal_sdk.h>"), cpp_name("::TerminateHandler")]
+[cpp_name("::TerminateHandler")]
 extern class TerminationHandler;
 
-[cpp_header("<tests/integration/crash/linux/signal_sdk.h>"), cpp_name("::QueryTerminateHandler")]
+[cpp_name("::QueryTerminateHandler")]
 extern TerminationHandler ReadTerminationHandler();
-[cpp_header("<tests/integration/crash/linux/signal_sdk.h>"), cpp_name("::ExchangeTerminateHandler")]
+[cpp_name("::ExchangeTerminateHandler")]
 extern TerminationHandler ExchangeTerminationHandler(in auto handler);
-[cpp_header("<tests/integration/crash/linux/signal_sdk.h>"), cpp_name("::NWB::Tests::PosixSignals::TerminateMatches")]
+[cpp_name("::NWB::Tests::PosixSignals::TerminateMatches")]
 extern b8 TerminationHandlerMatches(in auto handler);
 [cpp_header("<signal.h>"), cpp_name("SIGILL")]
 extern const i32 s_IllegalInstruction;

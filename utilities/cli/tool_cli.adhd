@@ -2,22 +2,22 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<utilities/cli/tool_cli.h>"), cpp_name("::NWB::Utilities::ConsoleArguments")]
+[cpp_name("::NWB::Utilities::ConsoleArguments")]
 extern class ConsoleArguments{
     i32 count;
     StringView text(in i32 index)const;
 };
 
-[cpp_header("<utilities/cli/tool_cli.h>"), cpp_name("::NWB::Utilities::ConsoleWrite")]
+[cpp_name("::NWB::Utilities::ConsoleWrite")]
 extern void ConsoleWrite(in StringView text);
 
-[cpp_header("<utilities/cli/tool_cli.h>"), cpp_name("::NWB::Utilities::ConsoleWriteError")]
+[cpp_name("::NWB::Utilities::ConsoleWriteError")]
 extern void ConsoleWriteError(in StringView text);
 
-[cpp_header("<utilities/cli/tool_cli.h>"), cpp_name("::NWB::Utilities::ConsoleReadLine")]
+[cpp_name("::NWB::Utilities::ConsoleReadLine")]
 extern b8 ConsoleReadLine(mut String line);
 
-[cpp_header("<utilities/cli/tool_cli.h>"), cpp_name("::NWB::Utilities::ToolCliOption")]
+[cpp_name("::NWB::Utilities::ToolCliOption")]
 extern class ToolCliOption{
     void required();
     void expected(in i32 count);
@@ -25,7 +25,7 @@ extern class ToolCliOption{
     usize count()const;
 };
 
-[cpp_header("<utilities/cli/tool_cli.h>"), cpp_name("::NWB::Utilities::ToolCliParseResult")]
+[cpp_name("::NWB::Utilities::ToolCliParseResult")]
 extern class ToolCliParseResult{
     b8 ok()const;
     b8 helpRequested()const;
@@ -34,7 +34,7 @@ extern class ToolCliParseResult{
     i32 exitLogged()const;
 };
 
-[cpp_header("<utilities/cli/tool_cli.h>"), cpp_name("::NWB::Utilities::ToolCli")]
+[cpp_name("::NWB::Utilities::ToolCli")]
 extern class ToolCli{
     void setHelpFlag(in StringView names, in StringView description);
     ToolCliOption addText(in StringView names, mut String value, in StringView description);

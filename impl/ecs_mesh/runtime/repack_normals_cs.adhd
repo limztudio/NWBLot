@@ -11,12 +11,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class RuntimeMeshRepackNormalsPipeline{
-    [numthreads(s_RuntimeMeshRepackGroupSizeX, 1, 1)]
+    [numthreads(s_RuntimeMeshRepackGroupSizeX)]
     public void compute(
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
         in GpuBuffer<MeshletDesc> meshletDesc,
         in GpuRawBuffer attributeRefDeltas,
         in GpuBuffer<u32> localVertexRefs,
@@ -25,6 +23,8 @@ class RuntimeMeshRepackNormalsPipeline{
         mut GpuBuffer<NwbRayTracePackedVertexAttrib> outAttributes,
         in u32 meshletCount
     ){
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
         const u32 meshletIndex = groupID.x;
         if(meshletIndex >= meshletCount)
             return;

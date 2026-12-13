@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::Format::Enum")]
+[cpp_name("::NWB::Core::Format::Enum")]
 extern enum Format : u8{
     UNKNOWN,
     R8_UINT,
@@ -122,7 +122,7 @@ extern enum Format : u8{
     kCount
 };
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::FormatKind::Enum")]
+[cpp_name("::NWB::Core::FormatKind::Enum")]
 extern enum FormatKind : u8{
     Integer,
     Normalized,
@@ -131,7 +131,7 @@ extern enum FormatKind : u8{
     kCount
 };
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::FormatSupport::Mask")]
+[cpp_name("::NWB::Core::FormatSupport::Mask")]
 extern flag FormatSupport : u32{
     None,
     Buffer,
@@ -148,7 +148,7 @@ extern flag FormatSupport : u32{
     ShaderAtomicCounter
 };
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::TextureUploadAspect::Enum")]
+[cpp_name("::NWB::Core::TextureUploadAspect::Enum")]
 extern enum TextureUploadAspect : u8{
     Automatic,
     Color,
@@ -161,7 +161,7 @@ extern enum TextureUploadAspect : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::FormatInfo")]
+[cpp_name("::NWB::Core::FormatInfo")]
 extern class FormatInfo{
     Format format;
     u8 bytesPerBlock;
@@ -179,7 +179,7 @@ extern class FormatInfo{
     StringView getName(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::TextureUploadAspectLayout")]
+[cpp_name("::NWB::Core::TextureUploadAspectLayout")]
 extern class TextureUploadAspectLayout{
     u32 blockWidth;
     u32 blockHeight;
@@ -190,50 +190,50 @@ extern class TextureUploadAspectLayout{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::ComputeTextureUploadByteSize")]
+[cpp_name("::NWB::Core::ComputeTextureUploadByteSize")]
 extern Expected<usize> ComputeTextureUploadByteSize(in auto a0, in isize a1, in isize a2, in isize a3, in isize a4, in auto a5);
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::GetFormatBlockHeight")]
+[cpp_name("::NWB::Core::GetFormatBlockHeight")]
 extern u32 GetFormatBlockHeight(in auto a0);
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::GetFormatBlockWidth")]
+[cpp_name("::NWB::Core::GetFormatBlockWidth")]
 extern u32 GetFormatBlockWidth(in auto a0);
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::GetFormatInfo")]
+[cpp_name("::NWB::Core::GetFormatInfo")]
 extern FormatInfo GetFormatInfo(in auto a0);
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::GetTextureUploadAspectLayout")]
+[cpp_name("::NWB::Core::GetTextureUploadAspectLayout")]
 extern Expected<TextureUploadAspectLayout> GetTextureUploadAspectLayout(in auto a0, in auto a1);
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::Format::IsASTCCompressedFormat")]
+[cpp_name("::NWB::Core::Format::IsASTCCompressedFormat")]
 extern b8 IsASTCCompressedFormat(in auto a0);
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::Format::IsASTCHdrFormat")]
+[cpp_name("::NWB::Core::Format::IsASTCHdrFormat")]
 extern b8 IsASTCHdrFormat(in auto a0);
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::Format::IsBCCompressedFormat")]
+[cpp_name("::NWB::Core::Format::IsBCCompressedFormat")]
 extern b8 IsBCCompressedFormat(in auto a0);
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::Format::IsBlockCompressedFormat")]
+[cpp_name("::NWB::Core::Format::IsBlockCompressedFormat")]
 extern b8 IsBlockCompressedFormat(in auto a0);
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::Format::IsHdrCompressedFormat")]
+[cpp_name("::NWB::Core::Format::IsHdrCompressedFormat")]
 extern b8 IsHdrCompressedFormat(in auto a0);
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::ResolveTextureUploadAspect")]
+[cpp_name("::NWB::Core::ResolveTextureUploadAspect")]
 extern Expected<TextureUploadAspect> ResolveTextureUploadAspect(in auto a0, in auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::Format::s_AstcHdrVariantOffset")]
+[cpp_name("::NWB::Core::Format::s_AstcHdrVariantOffset")]
 extern const u32 s_AstcHdrVariantOffset;
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::Format::s_AstcVariantsPerBlockFootprint")]
+[cpp_name("::NWB::Core::Format::s_AstcVariantsPerBlockFootprint")]
 extern const u32 s_AstcVariantsPerBlockFootprint;
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::FormatInfo::s_ByteSize")]
+[cpp_name("::NWB::Core::FormatInfo::s_ByteSize")]
 extern const usize s_FormatInfoByteSize;
-[cpp_header("<core/graphics/rhi/format.h>"), cpp_name("::NWB::Core::FormatSupport::s_FormatSupportNoneBase")]
+[cpp_name("::NWB::Core::FormatSupport::s_FormatSupportNoneBase")]
 extern const i32 s_FormatSupportNoneBase;
 
 

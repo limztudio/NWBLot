@@ -7,7 +7,6 @@
 #include "cache_utils.h"
 #include "clang/cpp_extern_trait_resolver.h"
 #include "clang/cpp_header_importer.h"
-#include "material_metadata.h"
 #include "shader_metadata.h"
 #include "slang/slang_extern_resolver.h"
 #include "slang/slang_header_importer.h"
@@ -1084,7 +1083,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     DeclParser declParser(cursor, activeSource, &preprocessor);
     declParser.setReservedShaderDefines(options.reservedShaderDefines);
 
-    if(!declParser.parseTranslationUnit(outResult.unit))
+    if(!declParser.parseTranslationUnit(outResult.unit, options.includeResolver))
         return false;
 
     if(!__hidden_adhd_compiler::IsolateInjectedModulesAndBuildBindings(
@@ -1166,7 +1165,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     }
 
     if(options.outEmittedCppExterns)
-        *options.outEmittedCppExterns = CppHeaderImporter::FormatExternAdhd(outResult.unit, arena);
+        *options.outEmittedCppExterns = CppHeaderImporter::FormatExternAdhd(outResult.unit, arena, options.emittedCppSiblingHeader);
 
     {
         MVector<MString> slangSearchDirs(arena);
@@ -1229,7 +1228,6 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     );
     outResult.unit.cppNamespace = namespacePath;
     MaterializeBuiltinSlangStructs(arena, outResult.unit);
-    MaterializeMaterialHostTypes(arena, outResult.unit);
 
     TypeChecker typeChecker(arena, outResult.symbols);
     if(!typeChecker.checkTranslationUnit(outResult.unit, outResult.errors))

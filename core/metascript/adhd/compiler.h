@@ -120,6 +120,7 @@ struct CompileOptions{
     SubsystemCodegenConfig subsystemConfig;
     Span<const InterfaceDispatchTable> interfaceDispatchTables;
     Span<const ProgrammaticGpuInstantiation> programmaticGpuInstantiations;
+    MStringView emittedCppSiblingHeader;
     MString* outEmittedCppExterns = nullptr;
     MString* outEmittedSlangExterns = nullptr;
     b8 enableAutoProjectCppIncludes = true;

@@ -2,17 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/literal_decoder.h>"), cpp_name("::NWB::Core::Metascript::LiteralDecoder")]
+[cpp_name("::NWB::Core::Metascript::LiteralDecoder")]
 extern class MetascriptLiteralDecoder;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/literal_decoder.h>"), cpp_name("::NWB::Core::Metascript::LiteralDecoder::TryDecodeCharLiteral")]
+[cpp_name("::NWB::Core::Metascript::LiteralDecoder::TryDecodeCharLiteral")]
 extern b8 MetascriptLiteralDecoderTryDecodeCharLiteral(in StringView a0, mut auto a1);
 
-[cpp_header("<core/metascript/literal_decoder.h>"), cpp_name("::NWB::Core::Metascript::LiteralDecoder::TryParseUnsignedIntegerLiteral")]
+[cpp_name("::NWB::Core::Metascript::LiteralDecoder::TryParseUnsignedIntegerLiteral")]
 extern b8 MetascriptLiteralDecoderTryParseUnsignedIntegerLiteral(in StringView a0, mut u64 a1);
 
 

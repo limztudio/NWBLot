@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::CommandQueue::Enum")]
+[cpp_name("::NWB::Core::CommandQueue::Enum")]
 extern enum CommandQueue : u8{
     Graphics,
     Compute,
@@ -10,7 +10,7 @@ extern enum CommandQueue : u8{
     kCount
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuQueueCapability::Mask")]
+[cpp_name("::NWB::Core::GpuQueueCapability::Mask")]
 extern flag GpuQueueCapability : u8{
     None,
     Transfer,
@@ -18,7 +18,7 @@ extern flag GpuQueueCapability : u8{
     Graphics
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RenderPassLoadAction::Enum")]
+[cpp_name("::NWB::Core::RenderPassLoadAction::Enum")]
 extern enum RenderPassLoadAction : u8{
     Load,
     Clear,
@@ -26,7 +26,7 @@ extern enum RenderPassLoadAction : u8{
     kCount
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RenderPassStoreAction::Enum")]
+[cpp_name("::NWB::Core::RenderPassStoreAction::Enum")]
 extern enum RenderPassStoreAction : u8{
     Store,
     Discard,
@@ -38,7 +38,7 @@ extern enum RenderPassStoreAction : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::CommandListResourceStateHandoff")]
+[cpp_name("::NWB::Core::CommandListResourceStateHandoff")]
 extern class CommandListResourceStateHandoff{
     b8 buildResourceSubset(...);
     b8 coversBufferWithOwnership(mut Buffer buffer, in GpuPhysicalQueueId owner, in GpuPhysicalQueueId release)const;
@@ -52,7 +52,7 @@ extern class CommandListResourceStateHandoff{
     b8 validForDeviceGeneration(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::CommandMarkerRecordingToken")]
+[cpp_name("::NWB::Core::CommandMarkerRecordingToken")]
 extern class CommandMarkerRecordingToken{
     u64 recordingLeaseSerial;
     u64 nativeRecordingID;
@@ -60,27 +60,27 @@ extern class CommandMarkerRecordingToken{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::ComputeState")]
+[cpp_name("::NWB::Core::ComputeState")]
 extern class ComputeState{
     ComputeState setPipeline(...);
     ComputeState setIndirectParams(...);
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::DispatchIndirectArguments")]
+[cpp_name("::NWB::Core::DispatchIndirectArguments")]
 extern class DispatchIndirectArguments{
     u32 groupsX;
     u32 groupsY;
     u32 groupsZ;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::DispatchMeshIndirectArguments")]
+[cpp_name("::NWB::Core::DispatchMeshIndirectArguments")]
 extern class DispatchMeshIndirectArguments{
     u32 groupsX;
     u32 groupsY;
     u32 groupsZ;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::DrawArguments")]
+[cpp_name("::NWB::Core::DrawArguments")]
 extern class DrawArguments{
     u32 vertexCount;
     u32 instanceCount;
@@ -94,7 +94,7 @@ extern class DrawArguments{
     DrawArguments setVertexCount(...);
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::DrawIndexedIndirectArguments")]
+[cpp_name("::NWB::Core::DrawIndexedIndirectArguments")]
 extern class DrawIndexedIndirectArguments{
     u32 indexCount;
     u32 instanceCount;
@@ -107,7 +107,7 @@ extern class DrawIndexedIndirectArguments{
     DrawIndexedIndirectArguments setStartInstanceLocation(...);
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::DrawIndirectArguments")]
+[cpp_name("::NWB::Core::DrawIndirectArguments")]
 extern class DrawIndirectArguments{
     u32 vertexCount;
     u32 instanceCount;
@@ -119,7 +119,7 @@ extern class DrawIndirectArguments{
     DrawIndirectArguments setVertexCount(...);
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuCommandArenaStatistics")]
+[cpp_name("::NWB::Core::GpuCommandArenaStatistics")]
 extern class GpuCommandArenaStatistics{
     u64 workerArenaCount;
     u64 commandPoolEpochCount;
@@ -136,7 +136,7 @@ extern class GpuCommandArenaStatistics{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuCommandArenaWorkerStatistics")]
+[cpp_name("::NWB::Core::GpuCommandArenaWorkerStatistics")]
 extern class GpuCommandArenaWorkerStatistics{
     u64 recordingWorkerDomain;
     u64 commandPoolEpochCount;
@@ -154,14 +154,14 @@ extern class GpuCommandArenaWorkerStatistics{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuPhysicalQueueId")]
+[cpp_name("::NWB::Core::GpuPhysicalQueueId")]
 extern class GpuPhysicalQueueId{
     u16 index;
     u16 deviceGeneration;
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuPhysicalQueueInfo")]
+[cpp_name("::NWB::Core::GpuPhysicalQueueInfo")]
 extern class GpuPhysicalQueueInfo{
     u32 familyIndex;
     u32 queueIndex;
@@ -172,14 +172,14 @@ extern class GpuPhysicalQueueInfo{
     b8 dedicated;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuPhysicalQueueTopology")]
+[cpp_name("::NWB::Core::GpuPhysicalQueueTopology")]
 extern class GpuPhysicalQueueTopology{
     void setQueues(in Span<GpuPhysicalQueueInfo> values);
     usize queueCount;
     Span<GpuPhysicalQueueInfo> queueSpan(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuQueueTimelineSnapshot")]
+[cpp_name("::NWB::Core::GpuQueueTimelineSnapshot")]
 extern class GpuQueueTimelineSnapshot{
     GpuPhysicalQueueId queue;
     u64 submittedValue;
@@ -188,7 +188,7 @@ extern class GpuQueueTimelineSnapshot{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GraphicsState")]
+[cpp_name("::NWB::Core::GraphicsState")]
 extern class GraphicsState{
     ViewportState viewport;
     u8 dynamicStencilRefValue;
@@ -205,7 +205,7 @@ extern class GraphicsState{
     GraphicsState setIndirectParams(...);
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::IndexBufferBinding")]
+[cpp_name("::NWB::Core::IndexBufferBinding")]
 extern class IndexBufferBinding{
     u32 offset;
     Format format;
@@ -214,7 +214,7 @@ extern class IndexBufferBinding{
     IndexBufferBinding setBuffer(...);
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::MeshletState")]
+[cpp_name("::NWB::Core::MeshletState")]
 extern class MeshletState{
     ViewportState viewport;
     Color blendConstantColor;
@@ -227,7 +227,7 @@ extern class MeshletState{
     MeshletState setIndirectParams(...);
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuHostSignalToken")]
+[cpp_name("::NWB::Core::GpuHostSignalToken")]
 extern class GpuHostSignalToken{
     u64 value;
     u32 slotIndex;
@@ -235,7 +235,7 @@ extern class GpuHostSignalToken{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::QueueSubmissionToken")]
+[cpp_name("::NWB::Core::QueueSubmissionToken")]
 extern class QueueSubmissionToken{
     u64 value;
     u16 physicalQueueIndex;
@@ -246,7 +246,7 @@ extern class QueueSubmissionToken{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RayTracingDispatchRaysArguments")]
+[cpp_name("::NWB::Core::RayTracingDispatchRaysArguments")]
 extern class RayTracingDispatchRaysArguments{
     u32 width;
     u32 height;
@@ -257,7 +257,7 @@ extern class RayTracingDispatchRaysArguments{
     RayTracingDispatchRaysArguments setWidth(...);
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RayTracingDispatchRaysIndirectArguments")]
+[cpp_name("::NWB::Core::RayTracingDispatchRaysIndirectArguments")]
 extern class RayTracingDispatchRaysIndirectArguments{
     u32 width;
     u32 height;
@@ -268,26 +268,26 @@ extern class RayTracingDispatchRaysIndirectArguments{
     RayTracingDispatchRaysIndirectArguments setDepth(...);
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RayTracingShaderTableHandle")]
+[cpp_name("::NWB::Core::RayTracingShaderTableHandle")]
 extern class RayTracingShaderTableHandle{
     b8 valid(...)const;
     u32 reset(...);
     mut RayTracingShaderTable deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RayTracingState")]
+[cpp_name("::NWB::Core::RayTracingState")]
 extern class RayTracingState{
     RayTracingState setShaderTable(...);
     RayTracingState setIndirectParams(...);
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RenderPassAttachmentActions")]
+[cpp_name("::NWB::Core::RenderPassAttachmentActions")]
 extern class RenderPassAttachmentActions{
     RenderPassLoadAction loadAction;
     RenderPassStoreAction storeAction;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RenderPassParameters")]
+[cpp_name("::NWB::Core::RenderPassParameters")]
 extern class RenderPassParameters{
     RenderPassAttachmentActions depthAttachmentActions;
     RenderPassAttachmentActions stencilAttachmentActions;
@@ -297,20 +297,20 @@ extern class RenderPassParameters{
     Array<RenderPassAttachmentActions, 8> colorAttachmentActions;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::TimerQueryHandle")]
+[cpp_name("::NWB::Core::TimerQueryHandle")]
 extern class TimerQueryHandle{
     b8 valid(...)const;
     u32 reset(...);
     mut TimerQuery deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::TimerQueryRecordingEndpoints")]
+[cpp_name("::NWB::Core::TimerQueryRecordingEndpoints")]
 extern class TimerQueryRecordingEndpoints{
     b8 recordsBegin;
     b8 recordsEnd;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::TimerQueryRecordingToken")]
+[cpp_name("::NWB::Core::TimerQueryRecordingToken")]
 extern class TimerQueryRecordingToken{
     u64 queryIncarnation;
     u64 generation;
@@ -319,7 +319,7 @@ extern class TimerQueryRecordingToken{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::TimerQueryResult")]
+[cpp_name("::NWB::Core::TimerQueryResult")]
 extern class TimerQueryResult{
     u64 beginTicks;
     u64 endTicks;
@@ -335,7 +335,7 @@ extern class TimerQueryResult{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::VertexBufferBinding")]
+[cpp_name("::NWB::Core::VertexBufferBinding")]
 extern class VertexBufferBinding{
     u64 offset;
     u32 slot;
@@ -348,15 +348,15 @@ extern class VertexBufferBinding{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::CommandQueue::s_CommandQueueGraphicsBase")]
+[cpp_name("::NWB::Core::CommandQueue::s_CommandQueueGraphicsBase")]
 extern const u8 s_CommandQueueGraphicsBase;
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::TimerQueryResult::s_FullWidthBits")]
+[cpp_name("::NWB::Core::TimerQueryResult::s_FullWidthBits")]
 extern const u32 s_FullWidthBits;
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuQueueCapability::s_GpuQueueCapabilityNoneBase")]
+[cpp_name("::NWB::Core::GpuQueueCapability::s_GpuQueueCapabilityNoneBase")]
 extern const u8 s_GpuQueueCapabilityNoneBase;
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuQueueCapability::s_KnownCapabilityBits")]
+[cpp_name("::NWB::Core::GpuQueueCapability::s_KnownCapabilityBits")]
 extern const u8 s_KnownCapabilityBits;
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::s_QueueClassCount")]
+[cpp_name("::NWB::Core::s_QueueClassCount")]
 extern const usize s_QueueClassCount;
 
 

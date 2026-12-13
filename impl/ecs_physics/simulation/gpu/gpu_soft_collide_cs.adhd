@@ -392,12 +392,10 @@ b8 NwbPhysicsSubsysCollideParticleShape(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class SoftCollideWorldPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in u32 itemCount,
         in u32 shapeBaseOffset,
         in u32 worldShapeCount,
@@ -416,6 +414,8 @@ class SoftCollideWorldPipeline{
         in GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
         in GpuBuffer<GpuPhysicsMeshTriangle> meshTris
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_SoftVec0;
         [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_SoftVec1;
         [groupshared] Array<u32, s_GpuWorkgroupSize> s_SoftTileIndices;
@@ -885,12 +885,10 @@ void SoftPairParticleSolveKernel(
         selfParticlesOut[tid] = VectorSingle((selfPos + accumCorr / cast<f32>(hitCount)).xyz, posSelf.w);
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class SoftPairPointTriPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in u32 ptCount,
         in u32 triCount,
         in u32 triParticleCount,
@@ -906,6 +904,8 @@ class SoftPairPointTriPipeline{
         in GpuBuffer<f32x4> triStats,
         mut GpuBuffer<i32> triDeltas
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_TriV0;
         [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_TriV1;
         [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_TriV2;
@@ -1154,12 +1154,10 @@ class SoftPairPointTriPipeline{
     }
 }
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class SoftPairEdgeEdgePipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in u32 edgeCountA,
         in u32 edgeCountB,
         in u32 pCountA,
@@ -1178,6 +1176,8 @@ class SoftPairEdgeEdgePipeline{
         in GpuBuffer<f32x4> statsB,
         mut GpuBuffer<i32> deltasB
     ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_EdgeB0;
         [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_EdgeB1;
         [groupshared] Array<u32x4, s_GpuWorkgroupSize> s_EdgeBMeta;

@@ -257,12 +257,10 @@ void NwbPhysicsResToiVisitNodeChildren(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_opt("maximal"), no_param_spill]
+[shader_opt("maximal"), no_param_spill]
 class ResidentToiEmitPairsPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    [numthreads(s_GpuWorkgroupSize)]
     public void compute(
-        [semantic("SV_GroupID")] in u32x3u groupID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in u32 totalShapeCount,
         in u32 awakeBodyOffset,
         in u32 awakeShapeOffset,
@@ -283,6 +281,8 @@ class ResidentToiEmitPairsPipeline{
         in GpuBuffer<GpuPhysicsToiBodySweep> toiBodySims,
         out GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas
     ){
+        const u32x3u groupID = GpuGroupId3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
         const u32 bulletIdx = groupID.x;
         const u32 localTid = groupThreadID.x;
 

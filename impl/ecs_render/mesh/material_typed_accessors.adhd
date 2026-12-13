@@ -276,362 +276,290 @@ f32x4 NwbMaterialLoadFloat4AtBase(in NwbMeshMaterialContext material, in u32 sto
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[material_loader]
 b8 NwbMaterialLoadConstantBool(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadBoolAtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 b8x2 NwbMaterialLoadConstantBool2(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadBool2AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 b8x3 NwbMaterialLoadConstantBool3(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadBool3AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 b8x4 NwbMaterialLoadConstantBool4(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadBool4AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 b8 NwbMaterialLoadMutableBool(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadBoolAtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 b8x2 NwbMaterialLoadMutableBool2(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadBool2AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 b8x3 NwbMaterialLoadMutableBool3(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadBool3AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 b8x4 NwbMaterialLoadMutableBool4(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadBool4AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i8 NwbMaterialLoadConstantChar(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadCharAtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i8x2 NwbMaterialLoadConstantChar2(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadChar2AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i8x3 NwbMaterialLoadConstantChar3(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadChar3AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i8x4 NwbMaterialLoadConstantChar4(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadChar4AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i8 NwbMaterialLoadMutableChar(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadCharAtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i8x2 NwbMaterialLoadMutableChar2(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadChar2AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i8x3 NwbMaterialLoadMutableChar3(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadChar3AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i8x4 NwbMaterialLoadMutableChar4(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadChar4AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u8 NwbMaterialLoadConstantUChar(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUCharAtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u8x2 NwbMaterialLoadConstantUChar2(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUChar2AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u8x3 NwbMaterialLoadConstantUChar3(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUChar3AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u8x4 NwbMaterialLoadConstantUChar4(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUChar4AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u8 NwbMaterialLoadMutableUChar(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUCharAtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u8x2 NwbMaterialLoadMutableUChar2(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUChar2AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u8x3 NwbMaterialLoadMutableUChar3(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUChar3AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u8x4 NwbMaterialLoadMutableUChar4(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUChar4AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i16 NwbMaterialLoadConstantShort(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadShortAtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i16x2 NwbMaterialLoadConstantShort2(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadShort2AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i16x3 NwbMaterialLoadConstantShort3(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadShort3AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i16x4 NwbMaterialLoadConstantShort4(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadShort4AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i16 NwbMaterialLoadMutableShort(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadShortAtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i16x2 NwbMaterialLoadMutableShort2(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadShort2AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i16x3 NwbMaterialLoadMutableShort3(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadShort3AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i16x4 NwbMaterialLoadMutableShort4(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadShort4AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u16 NwbMaterialLoadConstantUShort(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUShortAtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u16x2 NwbMaterialLoadConstantUShort2(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUShort2AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u16x3 NwbMaterialLoadConstantUShort3(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUShort3AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u16x4 NwbMaterialLoadConstantUShort4(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUShort4AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u16 NwbMaterialLoadMutableUShort(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUShortAtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u16x2 NwbMaterialLoadMutableUShort2(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUShort2AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u16x3 NwbMaterialLoadMutableUShort3(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUShort3AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u16x4 NwbMaterialLoadMutableUShort4(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUShort4AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i32 NwbMaterialLoadConstantInt(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadIntAtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i32x2u NwbMaterialLoadConstantInt2(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadInt2AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i32x3u NwbMaterialLoadConstantInt3(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadInt3AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i32x4 NwbMaterialLoadConstantInt4(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadInt4AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 i32 NwbMaterialLoadMutableInt(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadIntAtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i32x2u NwbMaterialLoadMutableInt2(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadInt2AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i32x3u NwbMaterialLoadMutableInt3(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadInt3AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 i32x4 NwbMaterialLoadMutableInt4(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadInt4AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u32 NwbMaterialLoadConstantUInt(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUIntAtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u32x2u NwbMaterialLoadConstantUInt2(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUInt2AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u32x3u NwbMaterialLoadConstantUInt3(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUInt3AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u32x4 NwbMaterialLoadConstantUInt4(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadUInt4AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 u32 NwbMaterialLoadMutableUInt(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUIntAtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u32x2u NwbMaterialLoadMutableUInt2(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUInt2AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u32x3u NwbMaterialLoadMutableUInt3(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUInt3AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 u32x4 NwbMaterialLoadMutableUInt4(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadUInt4AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 f32 NwbMaterialLoadConstantFloat(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadFloatAtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 f32x2u NwbMaterialLoadConstantFloat2(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadFloat2AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 f32x3u NwbMaterialLoadConstantFloat3(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadFloat3AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 f32x4 NwbMaterialLoadConstantFloat4(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadFloat4AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 f32 NwbMaterialLoadMutableFloat(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadFloatAtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 f32x2u NwbMaterialLoadMutableFloat2(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadFloat2AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 f32x3u NwbMaterialLoadMutableFloat3(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadFloat3AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 f32x4 NwbMaterialLoadMutableFloat4(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadFloat4AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 f16 NwbMaterialLoadConstantHalf(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadHalfAtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 f16x2 NwbMaterialLoadConstantHalf2(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadHalf2AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 f16x3 NwbMaterialLoadConstantHalf3(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadHalf3AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 f16x4 NwbMaterialLoadConstantHalf4(in NwbMeshMaterialContext material, in u32 byteOffset){
     return NwbMaterialLoadHalf4AtBase(material, material.materialConstantByteOffset, byteOffset);
 }
 
-[material_loader]
 f16 NwbMaterialLoadMutableHalf(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadHalfAtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 f16x2 NwbMaterialLoadMutableHalf2(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadHalf2AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 f16x3 NwbMaterialLoadMutableHalf3(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadHalf3AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }
 
-[material_loader]
 f16x4 NwbMaterialLoadMutableHalf4(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 byteOffset){
     return NwbMaterialLoadHalf4AtBase(material, instance.materialMutableByteOffset, byteOffset);
 }

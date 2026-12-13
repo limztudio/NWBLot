@@ -42,7 +42,6 @@ class CsgShapeInlineParameters{
     public f32x4 parameter1 = s_CsgZeroShapeParameter;
 }
 
-[align(16)]
 class CsgShapeBounds{
     public f32x4 minBounds;
     public f32x4 maxBounds;

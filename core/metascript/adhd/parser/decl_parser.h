@@ -28,6 +28,7 @@ public:
         , m_stmtParser(cursor, m_typeParser, m_exprParser)
         , m_activeSource(activeSource)
         , m_preprocessor(preprocessor)
+        , m_siblingHeaders(cursor.arena())
     {
         m_exprParser.setStmtParser(&m_stmtParser);
     }
@@ -39,7 +40,7 @@ public:
         m_stmtParser.setReservedShaderDefines(reservedDefines);
     }
 
-    [[nodiscard]] b8 parseTranslationUnit(TranslationUnit& outUnit);
+    [[nodiscard]] b8 parseTranslationUnit(TranslationUnit& outUnit, const IIncludeResolver* includeResolver = nullptr);
 
 
 private:
@@ -60,6 +61,15 @@ private:
         decl.isSlangExtern = extAttrs.isSlangExtern;
     }
 
+    struct SiblingHeader{
+        MStringView include;
+        MString diskPath;
+
+        explicit SiblingHeader(MetaArena& arena)noexcept
+            : diskPath(arena)
+        {}
+    };
+
     struct ImportedTokenOrigin{
         b8 isImported = false;
         MStringView cppNamespace;
@@ -67,11 +77,13 @@ private:
         MStringView sourceFile;
     };
 
+    b8 inferSiblingHeader(TranslationUnit& unit, MStringView sourceFile, SourceSpan span, MStringView& header);
+    void inferExternBindings(TranslationUnit& unit);
     [[nodiscard]] b8 computeCurrentTokenOffset(usize& outOffset)const noexcept;
     [[nodiscard]] ImportedTokenOrigin currentTokenImportOrigin()const noexcept;
     [[nodiscard]] b8 tryParseExternAttribute(const ParsedAttribute& attr, ExternBindingAttrs& outAttrs, b8 isExtern, b8& outMatched);
     [[nodiscard]] b8 parseShaderGlobalDecl(TranslationUnit& outUnit, SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern, b8 isImported, MStringView importedNamespace, MStringView importedTopInclude, MStringView importedSourceFile);
-    [[nodiscard]] b8 parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, b8 isExtern, b8 isImported);
+    [[nodiscard]] b8 parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, b8 isExtern, const ImportedTokenOrigin& origin);
     [[nodiscard]] b8 parseTopLevelDeclaration(TranslationUnit& outUnit);
     [[nodiscard]] TypeAliasDecl* parseTypeAlias(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern = false);
     [[nodiscard]] EnumDecl* parseEnumDecl(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isFlag, b8 isExtern = false);
@@ -124,6 +136,8 @@ private:
     StmtParser m_stmtParser;
     MStringView m_activeSource;
     const Preprocessor* m_preprocessor = nullptr;
+    const IIncludeResolver* m_includeResolver = nullptr;
+    HashMap<MStringView, SiblingHeader, MetaArena, MStringViewHash> m_siblingHeaders;
     Span<const MStringView> m_reservedShaderDefines;
 };
 

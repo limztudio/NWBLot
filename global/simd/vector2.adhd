@@ -2,40 +2,28 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::Vector2GreaterOrEqual")]
 extern b8 Vector2GreaterOrEqual(in VectorSingle a0, in VectorSingle a1);
 
-[cpp_name("::Vector2LessOrEqual")]
 extern b8 Vector2LessOrEqual(in VectorSingle a0, in VectorSingle a1);
 
-[cpp_name("::Vector2RefractV")]
 extern VectorSingle Vector2RefractV(in VectorSingle a0, in VectorSingle a1, in VectorSingle a2);
 
-[cpp_name("::VectorDouble2AngleBetweenNormals")]
 extern VectorDouble VectorDouble2AngleBetweenNormals(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble2AngleBetweenNormalsEst")]
 extern VectorDouble VectorDouble2AngleBetweenNormalsEst(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble2AngleBetweenVectors")]
 extern VectorDouble VectorDouble2AngleBetweenVectors(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble2ClampLength")]
 extern VectorDouble VectorDouble2ClampLength(in VectorDouble a0, in auto a1, in auto a2);
 
-[cpp_name("::VectorDouble2ClampLengthV")]
 extern VectorDouble VectorDouble2ClampLengthV(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2);
 
-[cpp_name("::VectorDouble2GreaterOrEqual")]
 extern b8 VectorDouble2GreaterOrEqual(in VectorDouble a0, in VectorDouble a1);
 
-[cpp_name("::VectorDouble2NormalizeOr")]
 extern VectorDouble VectorDouble2NormalizeOr(in VectorDouble a0, in VectorDouble a1, in auto a2);
 
-[cpp_name("::VectorDouble2ReciprocalLength")]
 extern VectorDouble VectorDouble2ReciprocalLength(in VectorDouble a0);
 
-[cpp_name("::VectorDouble2ReciprocalLengthEst")]
 extern VectorDouble VectorDouble2ReciprocalLengthEst(in VectorDouble a0);
 
 

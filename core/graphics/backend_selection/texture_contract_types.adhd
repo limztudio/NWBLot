@@ -2,14 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/backend_selection/texture_contract_types.h>"), cpp_name("::NWB::Core::GraphicsBackend::TextureQueueRequirement::Enum")]
+[cpp_name("::NWB::Core::GraphicsBackend::TextureQueueRequirement::Enum")]
 extern enum TextureQueueRequirement : u8{
     Transfer,
     ComputeOrGraphics,
     Graphics
 };
 
-[cpp_header("<core/graphics/backend_selection/texture_contract_types.h>"), cpp_name("::NWB::Core::GraphicsBackend::TextureClearValueKind::Enum")]
+[cpp_name("::NWB::Core::GraphicsBackend::TextureClearValueKind::Enum")]
 extern enum TextureClearValueKind : u8{
     Float,
     UInt,
@@ -21,13 +21,13 @@ extern enum TextureClearValueKind : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/backend_selection/texture_contract_types.h>"), cpp_name("::NWB::Core::GraphicsBackend::TextureClearContract")]
+[cpp_name("::NWB::Core::GraphicsBackend::TextureClearContract")]
 extern class TextureClearContract{
     TextureSubresourceSet subresources;
     TextureQueueRequirement queueRequirement;
 };
 
-[cpp_header("<core/graphics/backend_selection/texture_contract_types.h>"), cpp_name("::NWB::Core::GraphicsBackend::TextureCopyContract")]
+[cpp_name("::NWB::Core::GraphicsBackend::TextureCopyContract")]
 extern class TextureCopyContract{
     TextureSlice sourceSlice;
     TextureSlice destinationSlice;
@@ -38,7 +38,7 @@ extern class TextureCopyContract{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/backend_selection/texture_contract_types.h>"), cpp_name("::NWB::Core::GraphicsBackend::TextureQueueRequirementSatisfied")]
+[cpp_name("::NWB::Core::GraphicsBackend::TextureQueueRequirementSatisfied")]
 extern b8 TextureQueueRequirementSatisfied(in auto a0, in auto a1, in auto a2);
 
 

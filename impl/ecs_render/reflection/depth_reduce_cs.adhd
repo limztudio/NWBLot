@@ -8,11 +8,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline]
 class ReflectionDepthReducePipeline{
-    [numthreads(s_ShaderReflectionDepthGroupSize, s_ShaderReflectionDepthGroupSize, 1)]
+    [numthreads(s_ShaderReflectionDepthGroupSize, s_ShaderReflectionDepthGroupSize)]
     public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId,
         in GpuTexture2D<f32x4> sourceTexture,
         out GpuRWTexture2D<f32x4> destinationTexture,
         in u32 sourceWidth,
@@ -20,6 +18,7 @@ class ReflectionDepthReducePipeline{
         in u32 destinationWidth,
         in u32 destinationHeight
     ){
+        const u32x3u dispatchThreadId = GpuIndex3();
         const u32x2u destination = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
         const u32x2u sourceExtent = u32x2u(sourceWidth, sourceHeight);
         const u32x2u destinationExtent = u32x2u(destinationWidth, destinationHeight);

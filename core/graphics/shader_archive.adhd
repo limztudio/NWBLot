@@ -2,10 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/shader_archive.h>"), cpp_name("::NWB::Core::ShaderArchive::PathResolver")]
+[cpp_name("::NWB::Core::ShaderArchive::PathResolver")]
 extern class ShaderArchivePathResolver;
 
-[cpp_header("<core/graphics/shader_archive.h>"), cpp_name("::NWB::Core::ShaderArchive::Record")]
+[cpp_name("::NWB::Core::ShaderArchive::Record")]
 extern class Record{
     Name shaderName;
     String variantName;
@@ -19,33 +19,33 @@ extern class Record{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/shader_archive.h>"), cpp_name("::NWB::Core::ShaderArchive::BuildVirtualPathName")]
+[cpp_name("::NWB::Core::ShaderArchive::BuildVirtualPathName")]
 extern Expected<Name> BuildVirtualPathName(in Name a0, in StringView a1, in Name a2);
 
-[cpp_header("<core/graphics/shader_archive.h>"), cpp_name("::NWB::Core::ShaderArchive::FindVirtualPath")]
+[cpp_name("::NWB::Core::ShaderArchive::FindVirtualPath")]
 extern Expected<Name> FindVirtualPath(in auto a0, in Name a1, in StringView a2, in Name a3);
 
-[cpp_header("<core/graphics/shader_archive.h>"), cpp_name("::NWB::Core::ShaderArchive::ReadIndex")]
+[cpp_name("::NWB::Core::ShaderArchive::ReadIndex")]
 extern Expected<Vector<Record>> ReadShaderArchiveIndex(in BinaryUpdateContext context, in BinaryByteView binary);
 
-[cpp_header("<core/graphics/shader_archive.h>"), cpp_name("::NWB::Core::ShaderArchive::WriteIndex")]
+[cpp_name("::NWB::Core::ShaderArchive::WriteIndex")]
 extern b8 WriteShaderArchiveIndex(mut BinaryUpdateContext context, in Span<Record> records);
 
-[cpp_header("<core/graphics/shader_archive.h>"), cpp_name("::NWB::Core::ShaderArchive::SerializeIndex")]
+[cpp_name("::NWB::Core::ShaderArchive::SerializeIndex")]
 extern Expected<Vector<u8>> SerializeIndex(in auto a0, mut auto a1, mut auto a2);
 
-[cpp_header("<core/graphics/shader_archive.h>"), cpp_name("::NWB::Core::ShaderArchive::DeserializeIndex")]
+[cpp_name("::NWB::Core::ShaderArchive::DeserializeIndex")]
 extern Expected<Vector<Record>> DeserializeIndex(mut auto a0, in auto a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/graphics/shader_archive.h>"), cpp_name("::NWB::Core::ShaderArchive::s_DefaultVariant")]
+[cpp_name("::NWB::Core::ShaderArchive::s_DefaultVariant")]
 extern const StringView s_DefaultVariant;
-[cpp_header("<core/graphics/shader_archive.h>"), cpp_name("::NWB::Core::ShaderArchive::s_IndexVirtualPath")]
+[cpp_name("::NWB::Core::ShaderArchive::s_IndexVirtualPath")]
 extern const StringView s_IndexVirtualPath;
-[cpp_header("<core/graphics/shader_archive.h>"), cpp_name("::NWB::Core::ShaderArchive::s_IndexVirtualPathName")]
+[cpp_name("::NWB::Core::ShaderArchive::s_IndexVirtualPathName")]
 extern const Name s_IndexVirtualPathName;
 
 

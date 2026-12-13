@@ -2,14 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/instance_transform_patch_contributor.h>"), cpp_name("::NWB::Core::GpuTaskGraphInstanceTransformPatchLayout::Enum")]
+[cpp_name("::NWB::Core::GpuTaskGraphInstanceTransformPatchLayout::Enum")]
 extern enum GpuTaskGraphInstanceTransformPatchLayout : u32{
     InstanceTrs,
     Affine3x4ObjectToWorld,
     Affine3x4WorldToObject
 };
 
-[cpp_header("<core/task/gpu/instance_transform_patch_contributor.h>"), cpp_name("::NWB::Core::GpuTaskGraphInstanceTransformPatchRequest")]
+[cpp_name("::NWB::Core::GpuTaskGraphInstanceTransformPatchRequest")]
 extern class GpuTaskGraphInstanceTransformPatchRequest{
     GpuGraphResourceId instanceBufferResource;
     GpuBuffer<f32x4> instanceBuffer;
@@ -18,7 +18,7 @@ extern class GpuTaskGraphInstanceTransformPatchRequest{
     GpuTaskGraphInstanceTransformPatchLayout layout;
 };
 
-[cpp_header("<core/task/gpu/instance_transform_patch_contributor.h>"), cpp_name("::NWB::Core::IGpuTaskGraphInstanceTransformPatchContributor")]
+[cpp_name("::NWB::Core::IGpuTaskGraphInstanceTransformPatchContributor")]
 extern class IGpuTaskGraphInstanceTransformPatchContributor{
     void attachUnifiedFrameGraphHost();
     void detachUnifiedFrameGraphHost();

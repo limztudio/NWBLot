@@ -2,10 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::ConvertVectorDoubleToSingle")]
 extern VectorSingle ConvertVectorDoubleToSingle(in VectorDouble a0);
 
-[cpp_name("::ConvertVectorSingleToDouble")]
 extern VectorDouble ConvertVectorSingleToDouble(in VectorSingle a0);
 
 

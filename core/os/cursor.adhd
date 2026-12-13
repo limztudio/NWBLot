@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/cursor.h>"), cpp_name("::NWB::Core::CursorShape::Enum")]
+[cpp_name("::NWB::Core::CursorShape::Enum")]
 extern enum CursorShape : u8{
     Default,
     TextInput,
@@ -22,7 +22,7 @@ extern enum CursorShape : u8{
     kCount
 };
 
-[cpp_header("<core/os/cursor.h>"), cpp_name("::NWB::Core::CursorBackend::Enum")]
+[cpp_name("::NWB::Core::CursorBackend::Enum")]
 extern enum CursorBackend : u8{
     Unsupported,
     Win32,
@@ -34,14 +34,14 @@ extern enum CursorBackend : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/cursor.h>"), cpp_name("::NWB::Core::CursorCapabilities")]
+[cpp_name("::NWB::Core::CursorCapabilities")]
 extern class CursorCapabilities{
     b8 setShape;
     b8 hide;
     CursorBackend backend;
 };
 
-[cpp_header("<core/os/cursor.h>"), cpp_name("::NWB::Core::ICursorService")]
+[cpp_name("::NWB::Core::ICursorService")]
 extern class ICursorService{
     CursorCapabilities capabilities()const;
     b8 isOwnerThread()const;

@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::BoundingBox")]
 extern class BoundingBox{
     f32x4 center;
     f32x4 extents;
@@ -19,7 +18,6 @@ extern class BoundingBox{
     void transform(...)const;
 };
 
-[cpp_name("::BoundingDoubleBox")]
 extern class BoundingDoubleBox{
     f64x4 center;
     f64x4 extents;

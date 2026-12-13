@@ -11,7 +11,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[align(4)]
 class ReflectionFrameParameters{
     public u32 width = 0u;
     public u32 height = 0u;
@@ -59,7 +58,6 @@ class ReflectionFrameParameters{
     public u32 padding1 = 0u;
 }
 
-[align(4)]
 class ReflectionCsgDispatchPushConstants{
     public GpuConstant<ReflectionFrameParameters> frameParameters;
     public u32 rayOffset = 0u;

@@ -16,10 +16,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RequiresShadowSoftwareBvhBuild(in b8 rtSupported){
-    return !rtSupported;
-}
-
 b8 RuntimeMeshSourceDimensionsMatch(
     in u64 meshVersion,
     in u64 descVersion,
@@ -155,11 +151,10 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(in AssetRef<
     }
     createdMesh.csgLocalBounds = csgLocalBounds.value();
 
-    const b8 rtSupported = this.m_graphics.queryFeatureSupport(Feature::RayTracingAccelStruct);
-    const b8 swShadow = RequiresShadowSoftwareBvhBuild(rtSupported);
+    const b8 rayQuerySupported = this.m_graphics.queryFeatureSupport(Feature::RayQuery);
 
     b8 uploaded = true;
-    uploaded = UploadMeshStream<f32x3u>(this.m_graphics, meshPath, s_PositionsBufferName, mesh.positionStream(), s_MeshPositionBufferLabel, createdMesh.buffers.positionBuffer, true, rtSupported) && uploaded;
+    uploaded = UploadMeshStream<f32x3u>(this.m_graphics, meshPath, s_PositionsBufferName, mesh.positionStream(), s_MeshPositionBufferLabel, createdMesh.buffers.positionBuffer, true, rayQuerySupported) && uploaded;
     uploaded = UploadMeshStream<f16x4u>(this.m_graphics, meshPath, s_NormalsBufferName, mesh.normalStream(), s_MeshNormalBufferLabel, createdMesh.buffers.normalBuffer, false, false) && uploaded;
     uploaded = UploadMeshStream<f16x4u>(this.m_graphics, meshPath, s_TangentsBufferName, mesh.tangentStream(), s_MeshTangentBufferLabel, createdMesh.buffers.tangentBuffer, false, false) && uploaded;
     uploaded = UploadMeshStream<f32x2u>(this.m_graphics, meshPath, s_Uv0BufferName, mesh.uv0Stream(), s_MeshUv0BufferLabel, createdMesh.buffers.uv0Buffer, false, false) && uploaded;
@@ -189,7 +184,7 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(in AssetRef<
         BufferFlags indexFlags;
         indexFlags.canHaveRawViews = true;
         indexFlags.isIndexBuffer = true;
-        indexFlags.accelStructBuildInput = rtSupported;
+        indexFlags.accelStructBuildInput = rayQuerySupported;
         indexFlags.queueSharing = ResourceQueueSharing::GraphicsAndAsyncCompute;
         auto indexBuffer = SetupRequiredBuffer<u32>(this.m_graphics, indexBufferName.value(), triangleIndices.value(), indexFlags);
         if(!indexBuffer.has_value()){
@@ -198,7 +193,14 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(in AssetRef<
         }
 
         createdMesh.triangleIndexBuffer = indexBuffer.value();
-        MeshAccelerationStatePolicy().finalizeShadowIndices(meshPath, triangleIndices.value().size(), createdMesh.meshletPrimitiveIndexCount, rtSupported, swShadow, createdMesh.blasBuildPending, createdMesh.swBvhBuildPending);
+        createdMesh.blasBuildPending = rayQuerySupported;
+        createdMesh.swBvhBuildPending = true;
+        info(
+            "RendererSystem: mesh '{}' shadow trace index buffer ready ({} indices, expected {})"
+            , meshPath.resolvedText()
+            , cast<u64>(triangleIndices.value().size())
+            , cast<u64>(createdMesh.meshletPrimitiveIndexCount)
+        );
     }
 
     {
@@ -286,7 +288,7 @@ Expected<mut MeshResources> RendererMeshSystem::createRuntimeMeshResources(in Ru
     createdMesh.attributeBuffer = desc.attributeBuffer;
     createdMesh.runtimeLocalBoundsBuffer = desc.localBoundsBuffer;
     createdMesh.runtimeMeshletLocalBoundsBuffer = desc.meshletLocalBoundsBuffer;
-    createdMesh.blasBuildPending = (desc.triangleIndexBuffer.valid());
+    createdMesh.blasBuildPending = desc.triangleIndexBuffer.valid() && this.m_graphics.queryFeatureSupport(Feature::RayQuery);
     createdMesh.meshletCount = desc.meshletCount;
     createdMesh.meshletPrimitiveIndexCount = desc.meshletPrimitiveIndexCount;
     createdMesh.runtimeMesh = true;

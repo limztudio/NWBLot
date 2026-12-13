@@ -4,6 +4,13 @@ Loader-based applications accept `--disable-hardware-ray-tracing`. This selects
 `Core::HardwareRayTracingPolicy::Disabled` before graphics instance/device
 creation. Normal startup keeps automatic hardware ray tracing selection.
 
+Automatic selection skips optional inline ray queries on the Qualcomm Adreno
+X2-90 with Vulkan driver version `0x8035F000` (BVT165). On that combination,
+the first shadow or surfel ray query can time out and reset the GPU. The
+renderer uses software traversal and screen-space optical effects. Acceleration
+structures and ray tracing pipelines remain independently selectable. Other
+driver versions follow normal feature discovery.
+
 The selected backend applies the disabled hardware ray tracing policy before
 device creation. The setting cannot change after instance creation; use a new
 process to compare automatic and disabled policies.

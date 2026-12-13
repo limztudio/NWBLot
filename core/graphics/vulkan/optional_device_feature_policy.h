@@ -19,6 +19,7 @@ namespace VulkanDetail{
 
 class OptionalDeviceFeaturePolicy{
 public:
+    [[nodiscard]] static b8 HasRayQueryTimeout(const VkPhysicalDeviceProperties& properties)noexcept;
     [[nodiscard]] static OptionalDeviceFeatureSet MakeRequested()noexcept;
     [[nodiscard]] static b8 SupportsRequested(const OptionalDeviceFeatureSet& requested, const OptionalDeviceFeatureSet& supported, DeviceExtensionFeature::Enum feature)noexcept;
     static void FinalizeEnablement(OptionalDeviceFeatureSet& enabled, const OptionalDeviceFeatureSet& supported)noexcept;

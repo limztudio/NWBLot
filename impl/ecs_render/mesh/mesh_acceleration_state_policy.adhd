@@ -102,25 +102,6 @@ class MeshAccelerationStatePolicy{
         outBlasRefitsSinceRebuild = 0u;
         outSwBvhRefitsSinceRebuild = 0u;
     }
-
-    public void finalizeShadowIndices(
-        in Name meshPath,
-        in usize triangleIndexCount,
-        in u32 expectedPrimitiveIndexCount,
-        in b8 rtSupported,
-        in b8 swShadow,
-        mut b8 outBlasBuildPending,
-        mut b8 outSwBvhBuildPending
-    )const{
-        info(
-            "RendererSystem: mesh '{}' shadow trace index buffer ready ({} indices, expected {})"
-            , meshPath.resolvedText()
-            , cast<u64>(triangleIndexCount)
-            , cast<u64>(expectedPrimitiveIndexCount)
-        );
-        outBlasBuildPending = rtSupported;
-        outSwBvhBuildPending = swShadow || rtSupported;
-    }
 };
 
 

@@ -654,12 +654,6 @@ Expected<QueueSubmissionToken> SubmitHostGatedEmptyCommandList(mut Device device
     return receipt.value().token;
 }
 
-void WaitForSubmissionWatcher(mut Device device, in QueueSubmissionToken token){
-    const auto taskRes = device.createSubmissionCompletionTask(token);
-    if(taskRes.has_value())
-        device.getCpuScheduler().wait(taskRes.value());
-}
-
 void VerifyGpuSpillAllocatorTimelineGuardedRecycling(){
     CapturingLogger logger = CapturingLogger();
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -698,15 +692,8 @@ void VerifyGpuSpillAllocatorTimelineGuardedRecycling(){
         EXPECT_TRUE(device.signalHostSignal(hostSignal));
         EXPECT_TRUE(device.waitForSubmissionToken(tok0Res.value()));
         EXPECT_TRUE(device.waitForSubmissionToken(tok1Res.value()));
-        WaitForSubmissionWatcher(device, tok0Res.value());
-        WaitForSubmissionWatcher(device, tok1Res.value());
 
-        for(u32 spin = 0u; spin < 32u; ++spin){
-            allocator.beginFrame(device, 3u);
-            if(allocator.ringSlotCount() == 2u)
-                break;
-            WaitForSubmissionWatcher(device, tok1Res.value());
-        }
+        ASSERT_TRUE(allocator.beginFrame(device, 3u));
         EXPECT_EQ(allocator.activeRingSlotIndex(), 1u);
         EXPECT_EQ(allocator.ringSlotCount(), 2u);
 
@@ -1618,7 +1605,6 @@ void VerifyWave4ADispatcherAndReadbackGuards(){
 
             EXPECT_TRUE(device.signalHostSignal(hostSignal));
             EXPECT_TRUE(device.waitForSubmissionToken(rbReceipt.value().token));
-            WaitForSubmissionWatcher(device, rbReceipt.value().token);
 
             EXPECT_TRUE(rbHandle.ensureStagingCapacity(device, 4u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("unit/w4a/rb_stage")));
             EXPECT_TRUE(rbHandle.pending());

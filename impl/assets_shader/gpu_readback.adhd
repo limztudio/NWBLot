@@ -95,7 +95,7 @@ class GpuSubmissionCompletionFrontier{
         for(mut GpuTokenCompletionEntry entry : this.m_entries){
             if(entry.completed)
                 continue;
-            if(!entry.token.valid() || entry.token.deviceGeneration != deviceGeneration){
+            if(!entry.token.valid() || entry.token.deviceGeneration != deviceGeneration || device.isQueueSubmissionObservedComplete(entry.token)){
                 entry.completed = true;
                 entry.completionTask = CpuTaskHandle();
                 continue;
@@ -213,7 +213,7 @@ class GpuReadbackSubmissionTracker{
         if(!this.m_pending || !this.m_token.valid())
             return false;
         if(this.m_completionTask.valid() && this.m_token.deviceGeneration == device.getDeviceGeneration())
-            return device.getCpuScheduler().isComplete(this.m_completionTask);
+            return device.isQueueSubmissionObservedComplete(this.m_token) || device.getCpuScheduler().isComplete(this.m_completionTask);
         return device.isSubmissionTokenComplete(this.m_token);
     }
 

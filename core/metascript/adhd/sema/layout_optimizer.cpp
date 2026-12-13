@@ -161,7 +161,7 @@ void LayoutOptimizer::SortAndPackFields(const b8 keepFieldOrder, const b8 packSe
     usize maxAlign = packSerialize ? 1u : (headerPointerCount > 0u ? 8u : 1u);
     maxAlign = Max(maxAlign, minimumAlignment);
     for(FieldDecl* field : orderedFields){
-        const usize align = (packSerialize && !field->isTransient) ? 1u : field->resolvedAlign;
+        const usize align = field->resolvedAlign;
         if(align > maxAlign)
             maxAlign = align;
         currentOffset = ::AlignUp(currentOffset, align);
@@ -475,7 +475,7 @@ void LayoutOptimizer::finalizeClassFieldLayouts(const ClassDecl& decl, const b8 
         usize fieldAlign = 8u;
         resolveTypeSizeAndAlign(*field->type, fieldSize, fieldAlign);
         field->resolvedSize = fieldSize;
-        field->resolvedAlign = (packSerialize && !field->isTransient) ? 1u : fieldAlign;
+        field->resolvedAlign = packSerialize ? 1u : fieldAlign;
     }
     const usize baseBytes = decl.concreteBase ? decl.concreteBase->totalSize : (hasVtablePointer || decl.isExtensible ? 8u : 0u);
     const usize headerPointerCount = (baseBytes + 7u) / 8u + (hasMotherArenaPointer ? 1u : 0u);

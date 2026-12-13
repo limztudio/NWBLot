@@ -1136,6 +1136,19 @@ void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const
             && GpuPartitionAnalyzer::ContainsGpuHandleField(*resolvedRetType, m_symbols, false);
         const b8 retIsMut = !hasHandleReturn || __hidden_adhd_source_emitter::DetermineCpuHelperReturnIsMut(*h, ownerPipeline, m_symbols);
         out.append("    template<bool IsParallel, ::u32 WaveSize = 32u");
+        for(usize ti = 0u; ti < m_activeTemplateParams.size(); ++ti){
+            const TemplateParamDecl& param = m_activeTemplateParams[ti];
+            if(!param.constValueType)
+                continue;
+            out.append(", ");
+            m_typeEmitter.appendTemplateParamDeclCpp(out, param);
+            out.append(" = ");
+            const TypeArg& arg = m_activeTemplateArgs[ti];
+            if(arg.constantExpr)
+                m_typeEmitter.emitConstantExprCpp(out, *arg.constantExpr);
+            else if(arg.type)
+                m_typeEmitter.emitConstantTokenCpp(out, arg.type->name);
+        }
         for(u32 ti = 0u; ti < templatedCount; ++ti){
             out.append(", typename __AdhdCpuH_");
             AppendUnsignedDecimal(out, ti);
@@ -2415,29 +2428,14 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
         const MStringView tgx = ownerPipeline ? MStringView("s_ComputeThreadGroupSizeX") : MStringView("s_ThreadGroupSizeX");
         const MStringView tgy = ownerPipeline ? MStringView("s_ComputeThreadGroupSizeY") : MStringView("s_ThreadGroupSizeY");
         const MStringView tgz = ownerPipeline ? MStringView("s_ComputeThreadGroupSizeZ") : MStringView("s_ThreadGroupSizeZ");
-        MStringView gxExpr = "groupX";
-        MStringView gyExpr = "groupY";
-        if(ownerPipeline){
-            out.append("    if(groupX == 0u || groupY == 0u || groupZ == 0u)\r\n        return;\r\n");
-            out.append("    const ::u32 __adhd_gxy = groupX * groupY;\r\n");
-            out.append("    const ::u32 __adhd_total_groups = __adhd_gxy * groupZ;\r\n");
-        }
-        else{
-            out.append("    if(countX == 0u");
-            if(dim >= 2u) out.append(" || countY == 0u");
-            if(dim >= 3u) out.append(" || countZ == 0u");
-            out.append(")\r\n        return;\r\n");
-            out.append("    const ::u32 __adhd_gx = (countX + ").append(tgx).append(" - 1u) / ").append(tgx).append(";\r\n");
+        if(!ownerPipeline){
+            out.append("    const ::u32 __adhd_gx = ::DivideUp(countX, ").append(tgx).append(");\r\n");
             out.append(dim >= 2u
-                ? MString("    const ::u32 __adhd_gy = (countY + ", m_arena).append(tgy).append(" - 1u) / ").append(tgy).append(";\r\n")
+                ? MString("    const ::u32 __adhd_gy = ::DivideUp(countY, ", m_arena).append(tgy).append(");\r\n")
                 : MString("    constexpr ::u32 __adhd_gy = 1u;\r\n", m_arena));
             out.append(dim >= 3u
-                ? MString("    const ::u32 __adhd_gz = (countZ + ", m_arena).append(tgz).append(" - 1u) / ").append(tgz).append(";\r\n")
+                ? MString("    const ::u32 __adhd_gz = ::DivideUp(countZ, ", m_arena).append(tgz).append(");\r\n")
                 : MString("    constexpr ::u32 __adhd_gz = 1u;\r\n", m_arena));
-            out.append("    const ::u32 __adhd_gxy = __adhd_gx * __adhd_gy;\r\n");
-            out.append("    const ::u32 __adhd_total_groups = __adhd_gxy * __adhd_gz;\r\n");
-            gxExpr = "__adhd_gx";
-            gyExpr = "__adhd_gy";
         }
 
         const auto emitSemanticLocals = [&](const u32 bodyIndent){
@@ -2510,19 +2508,17 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
             }
         };
 
-        out.append("    forEachIndex(__adhd_total_groups, [&](const ::u32 __adhd_glinear){\r\n");
+        out.append("    ::__hidden_gpu_span::ForEachCpuGridIndex(forEachIndex, ");
+        out.append(ownerPipeline ? "groupX, groupY, groupZ" : "__adhd_gx, __adhd_gy, __adhd_gz");
+        out.append(usesCoroutine
+            ? ", [&](const ::u32 __adhd_grp_x, const ::u32 __adhd_grp_y, const ::u32 __adhd_grp_z){\r\n"
+            : ", [&](const ::u32 __adhd_gid_x, const ::u32 __adhd_gid_y, const ::u32 __adhd_gid_z){\r\n");
         if(hasHelperGroupShared)
             out.append("        __AdhdCpuHelperGroupShared __adhd_hgs{};\r\n");
         emitHoistedGroupShared(emitHoistedGroupShared, Span<const Stmt* const>(kernel.body.data(), kernel.body.size()));
 
         if(usesCoroutine){
             out.append("        ::__hidden_gpu_span::CpuCoroutineSlabScope __adhd_coro_slab{};\r\n");
-            out.append("        const ::u32 __adhd_grp_z = __adhd_glinear / __adhd_gxy;\r\n");
-            out.append("        const ::u32 __adhd_grem = __adhd_glinear % __adhd_gxy;\r\n");
-            out.append("        const ::u32 __adhd_grp_y = __adhd_grem / ").append(gxExpr).append(";\r\n");
-            out.append("        const ::u32 __adhd_grp_x = __adhd_grem % ").append(gxExpr).append(";\r\n");
-            if(!ownerPipeline)
-                out.append("        (void)").append(gyExpr).append(";\r\n");
             out.append("        constexpr ::u32 __adhd_group_lanes = ").append(tgx).append(" * ").append(tgy).append(" * ").append(tgz).append(";\r\n");
             if(usesWaveSync){
                 out.append("        constexpr ::u32 __adhd_wave_count = (__adhd_group_lanes + WaveSize - 1u) / WaveSize;\r\n");
@@ -2565,12 +2561,6 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
             out.append("    });\r\n}\r\n\r\n");
         }
         else{
-            out.append("        const ::u32 __adhd_gid_z = __adhd_glinear / __adhd_gxy;\r\n");
-            out.append("        const ::u32 __adhd_grem = __adhd_glinear % __adhd_gxy;\r\n");
-            out.append("        const ::u32 __adhd_gid_y = __adhd_grem / ").append(gxExpr).append(";\r\n");
-            out.append("        const ::u32 __adhd_gid_x = __adhd_grem % ").append(gxExpr).append(";\r\n");
-            if(!ownerPipeline)
-                out.append("        (void)").append(gyExpr).append(";\r\n");
             out.append("        for(::u32 __adhd_ltid_z = 0u; __adhd_ltid_z < ").append(tgz).append("; ++__adhd_ltid_z){\r\n");
             out.append("            for(::u32 __adhd_ltid_y = 0u; __adhd_ltid_y < ").append(tgy).append("; ++__adhd_ltid_y){\r\n");
             out.append("                for(::u32 __adhd_ltid_x = 0u; __adhd_ltid_x < ").append(tgx).append("; ++__adhd_ltid_x){\r\n");
@@ -2601,32 +2591,15 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
         }
     }
     else{
-        out.append("    if(countX == 0u");
-        if(dim >= 2u)
-            out.append(" || countY == 0u");
-        if(dim >= 3u)
-            out.append(" || countZ == 0u");
-        out.append(")\r\n        return;\r\n");
-
         if(dim == 1u){
+            out.append("    if(countX == 0u)\r\n        return;\r\n");
             out.append("    forEachIndex(countX, [&](const ::u32 __adhd_tid_x){\r\n");
             out.append("        constexpr ::u32 __adhd_tid_y = 0u;\r\n        constexpr ::u32 __adhd_tid_z = 0u;\r\n");
         }
-        else if(dim == 2u){
-            out.append("    const ::u32 __adhd_total = countX * countY;\r\n");
-            out.append("    forEachIndex(__adhd_total, [&](const ::u32 __adhd_linear){\r\n");
-            out.append("        const ::u32 __adhd_tid_x = __adhd_linear % countX;\r\n");
-            out.append("        const ::u32 __adhd_tid_y = __adhd_linear / countX;\r\n");
-            out.append("        constexpr ::u32 __adhd_tid_z = 0u;\r\n");
-        }
         else{
-            out.append("    const ::u32 __adhd_xy = countX * countY;\r\n");
-            out.append("    const ::u32 __adhd_total = __adhd_xy * countZ;\r\n");
-            out.append("    forEachIndex(__adhd_total, [&](const ::u32 __adhd_linear){\r\n");
-            out.append("        const ::u32 __adhd_tid_z = __adhd_linear / __adhd_xy;\r\n");
-            out.append("        const ::u32 __adhd_rem = __adhd_linear % __adhd_xy;\r\n");
-            out.append("        const ::u32 __adhd_tid_y = __adhd_rem / countX;\r\n");
-            out.append("        const ::u32 __adhd_tid_x = __adhd_rem % countX;\r\n");
+            out.append("    ::__hidden_gpu_span::ForEachCpuGridIndex(forEachIndex, countX, countY, ");
+            out.append(dim == 3u ? "countZ" : "1u");
+            out.append(", [&](const ::u32 __adhd_tid_x, const ::u32 __adhd_tid_y, const ::u32 __adhd_tid_z){\r\n");
         }
         out.append("        constexpr ::u32 __adhd_ltid_x = 0u; constexpr ::u32 __adhd_ltid_y = 0u; constexpr ::u32 __adhd_ltid_z = 0u;\r\n");
         out.append("        constexpr ::u32 __adhd_gid_x = 0u; constexpr ::u32 __adhd_gid_y = 0u; constexpr ::u32 __adhd_gid_z = 0u; constexpr ::u32 __adhd_gidx = 0u;\r\n");

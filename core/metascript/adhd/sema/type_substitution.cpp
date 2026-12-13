@@ -54,6 +54,23 @@ static TypeRef* SubstituteAliasTypeOwned(const TypeRef& origType, const Span<con
     return dst;
 }
 
+TypeArg TypeSubstitution::SubstituteTemplateArg(const TypeArg& arg, const Span<const TemplateParamDecl> templateParams, const Span<const TypeArg> templateArgs, MetaArena& arena){
+    TypeArg resolved;
+    if(arg.type){
+        const usize count = templateParams.size() < templateArgs.size() ? templateParams.size() : templateArgs.size();
+        for(usize p = 0u; p < count; ++p){
+            if(templateParams[p].constValueType && arg.type->name == templateParams[p].name){
+                resolved.constantExpr = SubstituteConstArgReplacement(templateArgs[p], arg.type->span, arena);
+                return resolved;
+            }
+        }
+        resolved.type = SubstituteAliasTypeOwned(*arg.type, templateParams, templateArgs, arena);
+    }
+    else if(arg.constantExpr)
+        resolved.constantExpr = SubstituteConstantExpr(arg.constantExpr, templateParams, templateArgs, arena);
+    return resolved;
+}
+
 const TypeRef* TypeSubstitution::SubstituteAliasType(const TypeRef& origType, const Span<const TemplateParamDecl> templateParams, const Span<const TypeArg> templateArgs, MetaArena& arena){
     const usize count = templateParams.size() < templateArgs.size() ? templateParams.size() : templateArgs.size();
     for(usize p = 0u; p < count; ++p){
@@ -81,25 +98,8 @@ const TypeRef* TypeSubstitution::SubstituteAliasType(const TypeRef& origType, co
             subFp.type = SubstituteAliasTypeOwned(*fp.type, templateParams, templateArgs, arena);
         cloned->funcParams.push_back(subFp);
     }
-    for(const TypeArg& arg : origType.templateArgs){
-        TypeArg subArg;
-        if(arg.type){
-            b8 matchedConstParam = false;
-            for(usize p = 0u; p < count; ++p){
-                if(templateParams[p].constValueType && arg.type->name == templateParams[p].name){
-                    subArg.constantExpr = SubstituteConstArgReplacement(templateArgs[p], arg.type->span, arena);
-                    matchedConstParam = true;
-                    break;
-                }
-            }
-            if(!matchedConstParam)
-                subArg.type = SubstituteAliasTypeOwned(*arg.type, templateParams, templateArgs, arena);
-        }
-        else if(arg.constantExpr){
-            subArg.constantExpr = SubstituteConstantExpr(arg.constantExpr, templateParams, templateArgs, arena);
-        }
-        cloned->templateArgs.push_back(subArg);
-    }
+    for(const TypeArg& arg : origType.templateArgs)
+        cloned->templateArgs.push_back(SubstituteTemplateArg(arg, templateParams, templateArgs, arena));
     return cloned;
 }
 

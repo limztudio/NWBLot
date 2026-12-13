@@ -721,6 +721,22 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
         emptyDirs,
         "GPU ABI mismatch"
     );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Chain{ public GpuBuffer<Chain> children; }\r\n[gpu_kernel] void K(in GpuBuffer<Chain> values){}\r\n",
+        "impl/shaders/recursive_buffer.adhd",
+        emptyDirs,
+        emptyDirs,
+        "recursive GPU buffer or constant element type"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_kernel] void K(mut Array<Array<Array<Array<GpuBuffer<u32>, 256>, 256>, 256>, 256> values){}\r\n",
+        "impl/shaders/handle_count_overflow.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU parameter handle leaf count exceeds maximum supported limit"
+    );
 
     // 4. Reject CPU use of shader-only handle methods & GpuRunCpu of non-portable kernel
     ExpectCompilationFails(arena.arena, "f32 BadCpu(in GpuBuffer<f32> b){ Vector<u32> hostOnly; return b[0u]; }\r\n", "impl/cpu/bad_buf.adhd");
@@ -1863,6 +1879,42 @@ void VerifyAdhdCompiler_Wave1AAbiSerializeReflectAndOperators(){
         emptyDirs,
         emptyDirs,
         "GPU ABI mismatch"
+    );
+
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[serialize] class PackedTransient{ public u8 tag = 1u; [transient] public u32 value = 2u; }\r\n[gpu_kernel] void K(in GpuBuffer<PackedTransient> buf){}\r\n",
+        "impl/w1a/packed_transient.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU ABI mismatch on 'PackedTransient.value': C++ field offset (1) diverges from GPU layout offset (4)"
+    );
+
+    {
+        CompilerOptions packed;
+        packed.virtualFilePath = "impl/w1a/packed_push.adhd";
+        packed.source = "[serialize] class PackedWord{ public u64 bits = 0u; }\r\n[gpu_kernel] void K(in PackedWord word){}\r\n";
+        CompileResult result(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(packed, arena.arena, result));
+        const StringView header = GeneratedHeaderView(result);
+        EXPECT_NE(header.find("s_ParamsByteSize = 16u;"), usize.max);
+        EXPECT_NE(header.find("alignas(8) PackedWord word{};"), usize.max);
+    }
+
+    {
+        CompilerOptions fields;
+        fields.virtualFilePath = "impl/w1a/field_vs_stride.adhd";
+        fields.source = "class Record{ public f32x3u rgb; public u32 tag = 0u; }\r\n[gpu_kernel] void K(mut GpuSpan<u32> dst){ const ConstantBuffer<Record, Std140DataLayout> cb(); const StructuredBuffer<Record, Std430DataLayout> sb(); dst[0u] = cb.tag + sb[0u].tag; }\r\n";
+        CompileResult result(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(fields, arena.arena, result));
+    }
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Record{ public Array<f32x3u, 2> colors; }\r\n[gpu_kernel] void K(){ const StructuredBuffer<Record, Std430DataLayout> sb(); }\r\n",
+        "impl/w1a/array_stride.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU ABI mismatch on 'Record.colors'"
     );
 }
 

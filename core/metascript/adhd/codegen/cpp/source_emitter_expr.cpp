@@ -11,6 +11,7 @@
 #include <core/metascript/adhd/sema/gpu_partition_analyzer.h>
 #include <core/metascript/adhd/sema/type_comparator.h>
 #include <core/metascript/adhd/sema/type_layout_analyzer.h>
+#include <core/metascript/adhd/sema/type_substitution.h>
 #include <global/numeric_text.h>
 
 #include "constructor_argument_emitter.h"
@@ -1691,6 +1692,57 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 ? (argStartCursor + 1u + indirectScalarCount)
                 : (argStartCursor + typedCastArgCount);
 
+            const auto emitCommitWriteBackForArg = [&](const WriteBackStageKind wbKind, const usize i){
+                out.append("__adhd_cmd.");
+                if(wbKind == WriteBackStageKind::Span)
+                    out.append("commitWriteBackSpan");
+                else if(wbKind == WriteBackStageKind::Buffer)
+                    out.append("commitWriteBackBuffer");
+                else
+                    out.append("commitWriteBackRaw");
+                out.append("(__adhd_gp_wb_");
+                AppendUnsignedDecimal(out, static_cast<u32>(i));
+                out.append("); ");
+            };
+
+            const auto emitFinishWriteBacks = [&](){
+                out.append("if(!__adhd_ok){ ");
+                for(usize i = expr.arguments.size(); i > firstParamArgIdx; --i){
+                    if(classifyWriteBackStageKind(expr.arguments[i - 1u], i - 1u - firstParamArgIdx) != WriteBackStageKind::None){
+                        out.append("::AdhdDiscardWriteBack(__adhd_cmd, __adhd_gp_wb_");
+                        AppendUnsignedDecimal(out, static_cast<u32>(i - 1u));
+                        out.append("); ");
+                    }
+                }
+                out.append("return false; } ");
+                for(usize i = firstParamArgIdx; i < expr.arguments.size(); ++i){
+                    if(const WriteBackStageKind wbKind = classifyWriteBackStageKind(expr.arguments[i], i - firstParamArgIdx); wbKind != WriteBackStageKind::None)
+                        emitCommitWriteBackForArg(wbKind, i);
+                }
+                out.append("return true; ");
+            };
+            const auto emitLaunchCounts = [&](const usize count){
+                for(usize ci = 0u; ci < count; ++ci){
+                    out.append("const ::u32 __adhd_cnt_");
+                    AppendUnsignedDecimal(out, static_cast<u32>(ci));
+                    out.append(" = static_cast<::u32>(");
+                    if((argStartCursor + ci) < expr.arguments.size() && expr.arguments[argStartCursor + ci])
+                        emitExpr(out, *expr.arguments[argStartCursor + ci]);
+                    else
+                        out.append("1u");
+                    out.append("); ");
+                }
+                out.append("const ::u64 __adhd_total = ::__hidden_gpu_span::GridInvocationCount(");
+                for(usize ci = 0u; ci < count; ++ci){
+                    if(ci > 0u)
+                        out.append(", ");
+                    out.append("__adhd_cnt_");
+                    AppendUnsignedDecimal(out, static_cast<u32>(ci));
+                }
+                out.append("); ");
+                out.append(expr.isGpuGraphLaunch ? "if(__adhd_total == 0u) return __adhd_cmd.submitCpuCompletedBarrier(); " : "if(__adhd_total == 0u) return true; ");
+            };
+
             if((kind == Expr::GpuKernelCallKind::DispatchAuto || kind == Expr::GpuKernelCallKind::DispatchAutoVariant) && cmdExpr != nullptr){
                 out.append("([&]()").append(lambdaExceptionSpec()).append("{ auto& __adhd_cmd = (");
                 emitExpr(out, *cmdExpr);
@@ -1710,27 +1762,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     if(autoCursor < expr.arguments.size() && expr.arguments[autoCursor])
                         emitExpr(out, *expr.arguments[autoCursor]);
                     out.append("); ");
-                    ++autoCursor;
                 }
-                for(usize ci = 0u; ci < typedCastArgCount; ++ci){
-                    out.append("const ::u32 __adhd_cnt_");
-                    AppendUnsignedDecimal(out, static_cast<u32>(ci));
-                    out.append(" = static_cast<::u32>(");
-                    if((autoCursor + ci) < expr.arguments.size() && expr.arguments[autoCursor + ci])
-                        emitExpr(out, *expr.arguments[autoCursor + ci]);
-                    else
-                        out.append("1u");
-                    out.append("); ");
-                }
-                out.append("const ::u64 __adhd_total = ");
-                for(usize ci = 0u; ci < typedCastArgCount; ++ci){
-                    if(ci > 0u)
-                        out.append(" * ");
-                    out.append("static_cast<::u64>(__adhd_cnt_");
-                    AppendUnsignedDecimal(out, static_cast<u32>(ci));
-                    out.push_back(')');
-                }
-                out.append("; ");
+                emitLaunchCounts(typedCastArgCount);
 
                 MVector<MString> boundArgNames(m_arena);
                 boundArgNames.reserve(expr.arguments.size() > firstParamArgIdx ? (expr.arguments.size() - firstParamArgIdx) : 0u);
@@ -1831,8 +1864,13 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                                 }
                             }
                             else if(isHostContainer && (meta->handleKind == GpuHandleKind::RawBuffer || meta->handleKind == GpuHandleKind::RWRawBuffer)){
+                                const b8 writable = meta->handleKind == GpuHandleKind::RWRawBuffer;
+                                if(writable)
+                                    out.append("::GpuRWRawBuffer{ ");
                                 out.append("::AdhdFindResidentRaw(__adhd_cmd, ::Span<const ::u8>(")
                                     .append(boundName).append(".data(), ").append(boundName).append(".size()))");
+                                if(writable)
+                                    out.append(".slot }");
                             }
                             else if(meta->handleKind == GpuHandleKind::Constant && BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) != GpuHandleKind::Constant){
                                 const TypeRef* expUnw = m_symbols.unwrapTypeAlias(meta->type);
@@ -1857,17 +1895,17 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 out.append("){ ");
 
                 if(effectivePipeline){
-                    out.append("const ::u32 __adhd_gx = (__adhd_cnt_0 == 0u) ? 0u : ((__adhd_cnt_0 + ").append(gpuTargetQual).append("::s_ComputeThreadGroupSizeX - 1u) / ").append(gpuTargetQual).append("::s_ComputeThreadGroupSizeX); ");
+                    out.append("const ::u32 __adhd_gx = ::DivideUp(__adhd_cnt_0, ").append(gpuTargetQual).append("::s_ComputeThreadGroupSizeX); ");
                     out.append("const ::u32 __adhd_gy = ");
                     if(typedCastArgCount >= 2u)
-                        out.append("(__adhd_cnt_1 == 0u) ? 0u : ((__adhd_cnt_1 + ").append(gpuTargetQual).append("::s_ComputeThreadGroupSizeY - 1u) / ").append(gpuTargetQual).append("::s_ComputeThreadGroupSizeY); ");
+                        out.append("::DivideUp(__adhd_cnt_1, ").append(gpuTargetQual).append("::s_ComputeThreadGroupSizeY); ");
                     else
-                        out.append("(__adhd_cnt_0 == 0u) ? 0u : 1u; ");
+                        out.append("1u; ");
                     out.append("const ::u32 __adhd_gz = ");
                     if(typedCastArgCount >= 3u)
-                        out.append("(__adhd_cnt_2 == 0u) ? 0u : ((__adhd_cnt_2 + ").append(gpuTargetQual).append("::s_ComputeThreadGroupSizeZ - 1u) / ").append(gpuTargetQual).append("::s_ComputeThreadGroupSizeZ); ");
+                        out.append("::DivideUp(__adhd_cnt_2, ").append(gpuTargetQual).append("::s_ComputeThreadGroupSizeZ); ");
                     else
-                        out.append("(__adhd_cnt_0 == 0u) ? 0u : 1u; ");
+                        out.append("1u; ");
                 }
 
                 const b8 isThreshParallel = effectiveKernel ? effectiveKernel->gpuCpuThresholdParallel : (effectivePipeline && effectivePipeline->gpuCpuThresholdParallel);
@@ -1934,13 +1972,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         out.append(" = ");
                         emitCmdAdaptedArgInit(*rawArg, pi, boundName);
                         out.append("; ");
-                        if(expr.isGpuGraphLaunch){
-                            out.append("__adhd_cmd.");
-                            out.append(wbKind == WriteBackStageKind::Span ? "commitWriteBackSpan" : (wbKind == WriteBackStageKind::Buffer ? "commitWriteBackBuffer" : "commitWriteBackRaw"));
-                            out.append("(__adhd_gp_wb_");
-                            AppendUnsignedDecimal(out, static_cast<u32>(i));
-                            out.append("); ");
-                        }
+                        if(expr.isGpuGraphLaunch)
+                            emitCommitWriteBackForArg(wbKind, i);
                     }
                     else{
                         out.append("decltype(auto) __adhd_gp_");
@@ -1969,19 +2002,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     emitGpuParamArg(expr.arguments[i], false, pi, true, i, boundName);
                 }
                 out.append("); ");
-                if(!expr.isGpuGraphLaunch && autoHasWriteBackArgs){
-                    for(usize pi = 0u; pi < boundArgNames.size(); ++pi){
-                        const usize i = firstParamArgIdx + pi;
-                        if(const WriteBackStageKind wbKind = classifyWriteBackStageKind(expr.arguments[i], pi); wbKind != WriteBackStageKind::None){
-                            out.append("__adhd_cmd.");
-                            out.append(wbKind == WriteBackStageKind::Span ? "commitWriteBackSpan" : (wbKind == WriteBackStageKind::Buffer ? "commitWriteBackBuffer" : "commitWriteBackRaw"));
-                            out.append("(__adhd_gp_wb_");
-                            AppendUnsignedDecimal(out, static_cast<u32>(i));
-                            out.append("); ");
-                        }
-                    }
-                    out.append("return __adhd_ok; ");
-                }
+                if(!expr.isGpuGraphLaunch && autoHasWriteBackArgs)
+                    emitFinishWriteBacks();
                 out.append("}())");
                 break;
             }
@@ -2002,23 +2024,15 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
             }
             const b8 hasAnyAdaptation = hasCmdAdaptedArgs || (indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::OwnedDual);
-            const auto emitCommitWriteBackForArg = [&](const WriteBackStageKind wbKind, const usize i){
-                out.append("__adhd_cmd.");
-                if(wbKind == WriteBackStageKind::Span)
-                    out.append("commitWriteBackSpan");
-                else if(wbKind == WriteBackStageKind::Buffer)
-                    out.append("commitWriteBackBuffer");
-                else
-                    out.append("commitWriteBackRaw");
-                out.append("(__adhd_gp_wb_");
-                AppendUnsignedDecimal(out, static_cast<u32>(i));
-                out.append("); ");
-            };
-
+            const b8 isDraw = kindDesc.isPipelineOnlyLaunch && !kindDesc.isMeshLaunch && !kindDesc.isRayLaunch;
+            const usize workAxisCount = hasAnyAdaptation && !expr.isGpuGraphLaunch && !isIndirect
+                ? (isDraw ? 2u : typedCastArgCount) : 0u;
             if(hasAnyAdaptation){
                 out.append("([&]()").append(lambdaExceptionSpec()).append("{ auto& __adhd_cmd = (");
                 emitExpr(out, *cmdExpr);
                 out.append("); ");
+                if(workAxisCount > 0u)
+                    emitLaunchCounts(workAxisCount);
                 if(indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::OwnedDual && indirectArg){
                     out.append("decltype(auto) __adhd_ind_buf = (");
                     emitExpr(out, *indirectArg);
@@ -2125,6 +2139,11 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             else{
                 for(usize i = 0u; i < typedCastArgCount && (argCursor + i) < expr.arguments.size(); ++i){
                     comma();
+                    if(i < workAxisCount){
+                        out.append("__adhd_cnt_");
+                        AppendUnsignedDecimal(out, static_cast<u32>(i));
+                        continue;
+                    }
                     out.append((signedCastArgOffset >= 0 && static_cast<i32>(i) == signedCastArgOffset) ? "static_cast<::i32>(" : "static_cast<::u32>(");
                     if(expr.arguments[argCursor + i])
                         emitExpr(out, *expr.arguments[argCursor + i]);
@@ -2138,13 +2157,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             out.push_back(')');
             if(hasAnyAdaptation){
                 out.append("; ");
-                if(!expr.isGpuGraphLaunch && !isCpuRunKind && hasWriteBackArgs){
-                    for(usize i = firstParamArgIdx; i < expr.arguments.size(); ++i){
-                        if(const WriteBackStageKind wbKind = classifyWriteBackStageKind(expr.arguments[i], i - firstParamArgIdx); wbKind != WriteBackStageKind::None)
-                            emitCommitWriteBackForArg(wbKind, i);
-                    }
-                    out.append("return __adhd_ok; ");
-                }
+                if(!expr.isGpuGraphLaunch && !isCpuRunKind && hasWriteBackArgs)
+                    emitFinishWriteBacks();
                 out.append("}())");
             }
             break;
@@ -2350,15 +2364,10 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             }
             if(targetHelper){
                 MVector<TypeArg> concreteCallArgs(m_arena);
-                concreteCallArgs.reserve(expr.callTemplateArgs.size());
-                for(const TypeArg& ta : expr.callTemplateArgs){
-                    TypeArg resolved = ta;
-                    if(ta.type && !m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size()){
-                        if(const TypeRef* sub = m_symbols.substituteTypeParams(*ta.type, m_activeTemplateParams, m_activeTemplateArgs))
-                            resolved.type = CloneTypeRef(m_arena, sub);
-                    }
-                    concreteCallArgs.push_back(resolved);
-                }
+                const Span<const TypeArg> rawArgs = EffectiveCallTemplateArgs(expr);
+                concreteCallArgs.reserve(rawArgs.size());
+                for(const TypeArg& ta : rawArgs)
+                    concreteCallArgs.push_back(m_activeTemplateParams.empty() ? ta : TypeSubstitution::SubstituteTemplateArg(ta, m_activeTemplateParams, m_activeTemplateArgs, m_arena));
                 usize helperIndex = m_cpuRunnerHelpers->size();
                 for(usize hi = 0u; hi < m_cpuRunnerHelpers->size(); ++hi){
                     const CpuRunnerHelperSpec& spec = (*m_cpuRunnerHelpers)[hi];

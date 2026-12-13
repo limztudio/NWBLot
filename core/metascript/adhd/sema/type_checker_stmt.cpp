@@ -4975,11 +4975,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 kernel->body.push_back(bodyStmt);
         }
 
-        if(GpuPartitionAnalyzer::CpuRunnerUsesGroupSync(*kernel, m_symbols, nullptr)){
-            reportError(errors, stmt.span, "'gpu_for' cannot call group-synchronizing barriers ('*WithGroupSync'); use a '[gpu_kernel]' or '[gpu_pipeline]' compute stage instead");
-            ok = false;
-        }
-
         if(stmt.hasGpuCpuThreshold){
             m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
                 stmt.span,

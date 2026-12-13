@@ -15,9 +15,6 @@
 
 
 template<typename T>
-[[nodiscard]] constexpr FOUNDATION_INLINE T FloorLog2(const T x)noexcept(IsArithmetic_V<T>){ return (x == 1) ? 0 : (1 + FloorLog2<T>(x >> 1)); }
-
-template<typename T>
 [[nodiscard]] constexpr FOUNDATION_INLINE T BitMask(const u32 bitIndex)noexcept(IsArithmetic_V<T>){
     return static_cast<T>(1) << bitIndex;
 }
@@ -80,8 +77,20 @@ template<typename T>
 }
 
 template<typename T>
-    requires requires(T value){ std::countr_zero(value); }
-[[nodiscard]] constexpr FOUNDATION_INLINE i32 CountTrailingZeros(const T value)noexcept{
+    requires(IsIntegral_V<T> && !IsSame_V<T, b8>)
+[[nodiscard]] constexpr FOUNDATION_INLINE T FloorLog2(const T value)noexcept{
+    auto bits = static_cast<std::make_unsigned_t<T>>(value);
+    if constexpr(IsSigned_V<T>){
+        if(value < 0)
+            bits = static_cast<std::make_unsigned_t<T>>(~bits);
+    }
+    return static_cast<T>(BitWidth(bits) - 1);
+}
+
+template<typename T>
+    requires(IsIntegral_V<T> && !IsSame_V<T, b8>)
+[[nodiscard]] constexpr FOUNDATION_INLINE i32 CountTrailingZeros(const T input)noexcept{
+    const auto value = static_cast<std::make_unsigned_t<T>>(input);
     constexpr i32 s_BitWidth = static_cast<i32>(sizeof(T) * 8u);
 #if __has_builtin(__builtin_ctzg)
     return __builtin_ctzg(value, s_BitWidth);
@@ -100,8 +109,9 @@ template<typename T>
 }
 
 template<typename T>
-    requires requires(T value){ std::popcount(value); }
-[[nodiscard]] constexpr FOUNDATION_INLINE i32 CountSetBits(const T value)noexcept{
+    requires(IsIntegral_V<T> && !IsSame_V<T, b8>)
+[[nodiscard]] constexpr FOUNDATION_INLINE i32 CountSetBits(const T input)noexcept{
+    const auto value = static_cast<std::make_unsigned_t<T>>(input);
 #if __has_builtin(__builtin_popcountg)
     return __builtin_popcountg(value);
 #else
@@ -168,16 +178,18 @@ template<typename To, typename From>
     return BitCast<u64>(lhs) != BitCast<u64>(rhs);
 }
 
-[[nodiscard]] constexpr FOUNDATION_INLINE u32 ReverseBits(u32 value)noexcept{
-#if __has_builtin(__builtin_bitreverse32)
-    return __builtin_bitreverse32(value);
-#else
-    value = ((value >> 1u) & 0x55555555u) | ((value & 0x55555555u) << 1u);
-    value = ((value >> 2u) & 0x33333333u) | ((value & 0x33333333u) << 2u);
-    value = ((value >> 4u) & 0x0f0f0f0fu) | ((value & 0x0f0f0f0fu) << 4u);
-    value = ((value >> 8u) & 0x00ff00ffu) | ((value & 0x00ff00ffu) << 8u);
-    return (value >> 16u) | (value << 16u);
-#endif
+template<typename T>
+    requires(IsIntegral_V<T> && !IsSame_V<T, b8> && sizeof(T) <= sizeof(u64))
+[[nodiscard]] constexpr FOUNDATION_INLINE T ReverseBits(const T value)noexcept{
+    const auto bits = static_cast<std::make_unsigned_t<T>>(value);
+    if constexpr(sizeof(T) == sizeof(u8))
+        return static_cast<T>(__builtin_bitreverse8(bits));
+    else if constexpr(sizeof(T) == sizeof(u16))
+        return static_cast<T>(__builtin_bitreverse16(bits));
+    else if constexpr(sizeof(T) == sizeof(u32))
+        return static_cast<T>(__builtin_bitreverse32(bits));
+    else
+        return static_cast<T>(__builtin_bitreverse64(bits));
 }
 
 

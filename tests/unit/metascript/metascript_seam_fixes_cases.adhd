@@ -88,6 +88,23 @@ void SeamHelperCoroutineKernel(mut GpuSpan<u32> outVals){
     outVals[GpuIndex()] = shBase + fromHelper + kernelWaveSum;
 }
 
+[gpu_pipeline]
+class SeamPipelineBarrier{
+    private u32 sum(in u32 lane){
+        GroupMemoryBarrierWithGroupSync();
+        return WaveActiveSum(lane + 1u);
+    }
+
+    private u32 reduce(in u32 lane){
+        return this.sum(lane);
+    }
+
+    [numthreads(4, 1, 1)]
+    public void compute([semantic("SV_GroupIndex")] in u32 lane, mut GpuSpan<u32> dst){
+        dst[lane] = this.reduce(lane);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Compiler & Language Seam Tests
@@ -258,6 +275,24 @@ void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
     const u32 expectedWaveVal = 100u + 36u + 7u + 32u + 28u;
     for(u32 i = 0u; i < 8u; ++i){
         EXPECT_EQ(waveOut[i], expectedWaveVal);
+    }
+
+    Vector<u32> nestedWaveOut(4u, 0u);
+    GpuRunCpu(SeamPipelineBarrier, 1u, 1u, 1u, nestedWaveOut);
+    for(u32 i = 0u; i < 4u; ++i){
+        EXPECT_EQ(nestedWaveOut[i], 10u);
+    }
+
+    {
+        CompilerOptions memberOpts;
+        memberOpts.source = "class Gate{ public u32 value = 0u; public void sync()const{ GroupMemoryBarrierWithGroupSync(); } public void sync(in u32 x){ this.value = x; } }\r\n[gpu_kernel(4)] void WithSync(mut GpuSpan<u32> dst){ Gate g; g.sync(); if(GpuIndex() < 3u){ dst[GpuIndex()] = g.value; } }\r\n[gpu_kernel(4)] void WithoutSync(mut GpuSpan<u32> dst){ Gate g; g.sync(7u); dst[GpuIndex()] = g.value; }\r\n";
+        memberOpts.virtualFilePath = "tests/shaders/partial_group_member_barrier.adhd";
+        CompileResult memberRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(memberOpts, arena.arena, memberRes));
+        const StringView slang = SeamSlangView(memberRes);
+        EXPECT_NE(slang.find("GroupMemoryBarrierWithGroupSync()"), usize.max);
+        EXPECT_EQ(slang.find("__adhd_tid.x >= __adhd_pc_WithSync.__adhd_count_x"), usize.max);
+        EXPECT_NE(slang.find("__adhd_tid.x >= __adhd_pc_WithoutSync.__adhd_count_x"), usize.max);
     }
 
     // 4. Verify WaveSize template (default 32u, configurable 64u) and symmetric-transfer coroutine header emission

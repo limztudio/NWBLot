@@ -662,10 +662,8 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
             m_typeEmitter.emitCallableTemplateHeaderCpp(out, *method, true);
             out.append("    ");
         }
-        const b8 deferSynthesizedToOutOfClass = decl.templateParams.empty() && !forceInlineBody
-            && (method->hasSynthesizedArenaParams
-                || ((method->isInline || !method->templateParams.empty()) && MethodContainsGpuFor(*method)));
-        const b8 emitInlineBody = !deferSynthesizedToOutOfClass && (forceInlineBody || method->isInline || !method->templateParams.empty());
+        const b8 deferBody = decl.templateParams.empty() && !forceInlineBody && ShouldDeferMethodBody(*method);
+        const b8 emitInlineBody = !deferBody && (forceInlineBody || method->isInline || !method->templateParams.empty());
         m_typeEmitter.emitMethodSignature(out, &decl, *method, true, classNeedsArena);
         if(emitInlineBody && method->hasBody){
             if(method->isConstructor)

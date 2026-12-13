@@ -1983,6 +1983,12 @@ void Group4BindlessTableKernel(in GpuConstant<Group4OuterSlots> tbl, in u32 slot
 }
 
 class Group4RuntimeRunner{
+    public void runDirectLoop(mut GpuKernelCommandContext cmd, mut Vector<u32> values, in u32 count){
+        gpu_for(cmd, u32 i = 0u; i < count; ++i){
+            values[i] = i;
+        }
+    }
+
     public void runResidentWriteBackThreshold(mut GpuGraphComputeScope scope, mut Vector<u32> wbVec, out u32 sawSyncValue){
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             wbVec[i] = i + 20u;
@@ -2069,6 +2075,17 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
             cmd.open();
             {
                 GpuKernelCommandContext kernelCtx(graphics, kernelCache, cmd);
+
+                Vector<u32> untouched(4u, 17u);
+                Group4RuntimeRunner runner;
+                runner.runDirectLoop(kernelCtx, untouched, 0u);
+                const b8 okEmpty = GpuDispatch(kernelCtx, Group4AutoAddKernel, 0u, untouched, 1u);
+                EXPECT_TRUE(okEmpty);
+                EXPECT_EQ(kernelCtx.writeBackBatch().pendingCount(), 0u);
+                EXPECT_EQ(untouched[0u], 17u);
+                const b8 okEmptyDual = GpuDispatch(kernelCtx, Group4AutoAddKernel, 0u, dualA, 1u);
+                EXPECT_TRUE(okEmptyDual);
+                EXPECT_FALSE(dualA.isGpuDirty());
 
                 // count < 8 & clean -> takes CPU fast-path
                 const b8 okSmallClean = GpuDispatchAuto(kernelCtx, Group4AutoAddKernel, 4u, dualA, 5u);

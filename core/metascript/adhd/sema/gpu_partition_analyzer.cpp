@@ -7,6 +7,7 @@
 #include "layout_optimizer.h"
 #include "type_comparator.h"
 #include "type_layout_analyzer.h"
+#include "type_substitution.h"
 #include "type_utils.h"
 #include "../material_metadata.h"
 #include "../../literal_decoder.h"
@@ -470,14 +471,16 @@ private:
             visitTypeRef(*expr.targetType, visitDecl, 0u, skipCpuDispatchTarget);
         if(expr.cachedTypeRef)
             visitTypeRef(*expr.cachedTypeRef, visitDecl, 0u, skipCpuDispatchTarget);
-        for(const TypeArg& ta : expr.callTemplateArgs){
-            if(ta.type)
-                visitTypeRef(*ta.type, visitDecl, 0u, skipCpuDispatchTarget);
-        }
-        for(const TypeArg& ta : expr.deducedTemplateArgs){
-            if(ta.type)
-                visitTypeRef(*ta.type, visitDecl, 0u, skipCpuDispatchTarget);
-        }
+        const auto visitCallArgs = [&](const Span<const TypeArg> args){
+            for(const TypeArg& ta : args){
+                if(ta.type)
+                    visitTypeRef(*ta.type, visitDecl, 0u, skipCpuDispatchTarget);
+                else if(ta.constantExpr)
+                    visitExpr(*ta.constantExpr, skipCpuDispatchTarget, visitDecl, enclosingClass, enclosingFn);
+            }
+        };
+        visitCallArgs(expr.callTemplateArgs);
+        visitCallArgs(expr.deducedTemplateArgs);
 
         switch(expr.kind){
         case ExprKind::Identifier:{
@@ -4036,13 +4039,14 @@ private:
 
 
 struct PushConstVisitFrame{
-    MStringView className;
+    const TypeRef& type;
     const PushConstVisitFrame* prev = nullptr;
 };
 
-[[nodiscard]] b8 IsPushConstClassVisited(const PushConstVisitFrame* frame, const MStringView name)noexcept{
+[[nodiscard]] b8 IsPushConstClassVisited(const PushConstVisitFrame* frame, const TypeRef& type, const SymbolTable& symbols)noexcept{
+    const TypeComparator comparator(symbols);
     while(frame){
-        if(frame->className == name)
+        if(comparator.areEquivalentIgnoringRefMode(&frame->type, &type))
             return true;
         frame = frame->prev;
     }
@@ -4077,13 +4081,13 @@ struct PushConstVisitFrame{
             outError = "GPU buffer or constant handle requires a plain memory-layout element type";
             return false;
         }
-        if(handleKind == GpuHandleKind::Ptr){
-            const TypeRef* elemUnw = symbols.unwrapTypeAlias(&elemType);
-            const MStringView elemBase = symbols.resolveBaseTypeName(elemUnw ? elemUnw->name : elemType.name);
-            if(IsPushConstClassVisited(visitedClasses, elemBase))
+        if(IsPushConstClassVisited(visitedClasses, elemType, symbols)){
+            if(handleKind == GpuHandleKind::Ptr)
                 return true;
+            outError = "recursive GPU buffer or constant element type requires a 'Ptr<T>' for the recursive link";
+            return false;
         }
-        return IsGpuPushConstantPassableTypeImpl(elemType, symbols, outError, (handleKind == GpuHandleKind::Ptr) ? depth : 0u, visitedClasses);
+        return IsGpuPushConstantPassableTypeImpl(elemType, symbols, outError, depth, visitedClasses);
     }
 
     if(
@@ -4219,8 +4223,10 @@ u32 GpuPartitionAnalyzer::CountGpuHandleLeaves(
         return 1u;
     if(baseName == "Array" && effective.templateArgs.size() >= 2u && effective.templateArgs[0].type){
         u64 count = 0u;
-        if(TryEvaluateGpuHandleArrayExtent(effective.templateArgs[1], symbols, count))
-            return static_cast<u32>(count) * CountGpuHandleLeaves(*effective.templateArgs[0].type, symbols, depth + 1u);
+        if(TryEvaluateGpuHandleArrayExtent(effective.templateArgs[1], symbols, count)){
+            const u64 total = count * CountGpuHandleLeaves(*effective.templateArgs[0].type, symbols, depth + 1u);
+            return static_cast<u32>(Min(total, s_MaxGpuHandleArrayExtent + 1u));
+        }
         return 0u;
     }
     if(const ClassDecl* cls = symbols.findClass(baseName); cls && (!cls->isExtern || cls->isSlangStruct) && !cls->isGpuPipeline){
@@ -4236,6 +4242,8 @@ u32 GpuPartitionAnalyzer::CountGpuHandleLeaves(
                 : symbols.substituteTypeParams(f->type, cls->templateParams, &effective);
             if(ft)
                 total += CountGpuHandleLeaves(*ft, symbols, depth + 1u);
+            if(total > s_MaxGpuHandleArrayExtent)
+                return static_cast<u32>(s_MaxGpuHandleArrayExtent + 1u);
         }
         return total;
     }
@@ -4317,7 +4325,7 @@ namespace __hidden_adhd_gpu_partition{
             outError = "GPU parameter template class requires concrete type arguments";
             return false;
         }
-        const PushConstVisitFrame nextFrame{ baseName, visitedClasses };
+        const PushConstVisitFrame nextFrame{ effective, visitedClasses };
         for(const FieldDecl* f : cls->fields){
             if(!f || f->isStatic)
                 continue;
@@ -4607,32 +4615,32 @@ void GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(
     }, true);
 }
 
-b8 GpuPartitionAnalyzer::ComputeGpuPipelineParamOffsets(
+b8 GpuPartitionAnalyzer::ComputeGpuPipelineParamLayout(
     const Span<const GpuPipelineMergedParam> params,
     const SymbolTable& symbols,
-    MVector<usize>& outOffsets,
-    usize& outTotalSize
+    GpuPipelineParamLayout& outLayout,
+    MVector<usize>* const outOffsets
 ){
-    outOffsets.clear();
-    outOffsets.reserve(params.size());
+    if(outOffsets){
+        outOffsets->clear();
+        outOffsets->reserve(params.size());
+    }
     usize offset = 0u;
     usize maxAlign = 1u;
     for(const GpuPipelineMergedParam& mp : params){
-        if(!mp.type){
-            outOffsets.push_back(offset);
-            continue;
-        }
         usize pSize = 0u;
         usize pAlign = 1u;
-        if(!ComputeGpuTypeLayout(*mp.type, symbols, GpuDataLayoutKind::Scalar, pSize, pAlign))
+        if(mp.type && !ComputeGpuTypeLayout(*mp.type, symbols, GpuDataLayoutKind::Scalar, pSize, pAlign))
             return false;
         offset = ::AlignUp(offset, pAlign);
-        outOffsets.push_back(offset);
+        if(outOffsets)
+            outOffsets->push_back(offset);
         offset += pSize;
         if(pAlign > maxAlign)
             maxAlign = pAlign;
     }
-    outTotalSize = params.empty() ? 0u : ::AlignUp(offset, maxAlign);
+    outLayout.fieldAlignment = maxAlign;
+    outLayout.byteSize = ::AlignUp(offset, Max(maxAlign, sizeof(u32)));
     return true;
 }
 
@@ -4978,15 +4986,8 @@ usize GpuPartitionAnalyzer::ComputeGpuPipelineParamsByteSize(
 ){
     MVector<GpuPipelineMergedParam> merged(arena);
     CollectGpuPipelineMergedParams(pipeline, symbols, merged);
-    usize offset = 0u;
-    usize maxAlign = 1u;
-    for(const GpuPipelineMergedParam& mp : merged){
-        if(!mp.type)
-            continue;
-        if(!__hidden_adhd_gpu_partition::AccumulateGpuParamLayout(*mp.type, symbols, offset, maxAlign))
-            return s_MaxGpuPushConstantBytes + 1u;
-    }
-    return ::AlignUp(offset, maxAlign);
+    GpuPipelineParamLayout layout;
+    return ComputeGpuPipelineParamLayout(merged, symbols, layout) ? layout.byteSize : s_MaxGpuPushConstantBytes + 1u;
 }
 
 u8 GpuPartitionAnalyzer::ComputeThreadgroupDim(const MethodDecl& method)noexcept{
@@ -5080,7 +5081,7 @@ namespace __hidden_adhd_gpu_partition{
             outReason.append(")");
             return false;
         }
-        if(!GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(*f->type, symbols, layoutKind, outReason, true, depth + 1u))
+        if(!GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(*f->type, symbols, layoutKind, outReason, false, depth + 1u))
             return false;
         gpuOffset += fGpuSize;
         if(fGpuAlign > maxGpuAlign)
@@ -5667,14 +5668,8 @@ struct CpuRunnerAnalysisState{
     const auto resolveCallTemplateArgs = [&](const Span<const TypeArg> rawArgs)noexcept -> MVector<TypeArg>{
         MVector<TypeArg> outArgs(state.arena);
         outArgs.reserve(rawArgs.size());
-        for(const TypeArg& ta : rawArgs){
-            TypeArg resolved = ta;
-            if(ta.type){
-                if(const TypeRef* r = resolveTypeRef(*ta.type))
-                    resolved.type = CloneTypeRef(state.arena, r);
-            }
-            outArgs.push_back(resolved);
-        }
+        for(const TypeArg& ta : rawArgs)
+            outArgs.push_back(state.activeTemplateParams.empty() ? ta : TypeSubstitution::SubstituteTemplateArg(ta, state.activeTemplateParams, state.activeTemplateArgs, state.arena));
         return outArgs;
     };
 
@@ -5847,8 +5842,7 @@ struct CpuRunnerAnalysisState{
                         fn = symbols.findFreeFunction(e.lhs->text);
                     if(!fn)
                         return false;
-                    const Span<const TypeArg> rawArgs(e.callTemplateArgs.data(), e.callTemplateArgs.size());
-                    if(!validateHelperCallee(nullptr, *fn, rawArgs, false))
+                    if(!validateHelperCallee(nullptr, *fn, EffectiveCallTemplateArgs(e), false))
                         return false;
                 }
             }
@@ -6175,6 +6169,32 @@ b8 GpuPartitionAnalyzer::SupportsCpuMethodBody(
     return __hidden_adhd_gpu_partition::SupportsCpuKernelBodyImpl(&ownerClass, method, symbols, state, false, false);
 }
 
+namespace __hidden_adhd_gpu_partition{
+
+[[nodiscard]] const MethodDecl* ResolveCpuRunnerHelper(const Expr& expr, const SymbolTable& symbols, const ClassDecl* const ownerPipeline)noexcept{
+    if(expr.isBuiltinCall)
+        return nullptr;
+    const MethodDecl* callee = expr.resolvedCallee;
+    if(expr.kind == ExprKind::Call && expr.lhs){
+        const usize argCount = expr.arguments.size();
+        if(!callee && expr.lhs->kind == ExprKind::Identifier && expr.isUserCallableCall && !expr.isFuncInvocation){
+            callee = symbols.findFreeFunction(expr.lhs->text, &argCount);
+            if(!callee)
+                callee = symbols.findFreeFunction(expr.lhs->text);
+        }
+        else if(!callee && expr.lhs->kind == ExprKind::ThisMember && ownerPipeline){
+            callee = symbols.findClassMethod(*ownerPipeline, expr.lhs->text, &argCount);
+            if(!callee)
+                callee = symbols.findClassMethod(*ownerPipeline, expr.lhs->text);
+        }
+    }
+    else if(expr.kind != ExprKind::Binary && expr.kind != ExprKind::Unary && expr.kind != ExprKind::Index)
+        return nullptr;
+    return callee && callee->hasBody && !callee->isExtern && !callee->isGpuKernel ? callee : nullptr;
+}
+
+}
+
 b8 GpuPartitionAnalyzer::CpuRunnerHasGroupShared(
     const MethodDecl& callable,
     const SymbolTable& symbols,
@@ -6188,26 +6208,8 @@ b8 GpuPartitionAnalyzer::CpuRunnerHasGroupShared(
         if(!visited.insert(&m).second)
             return false;
         auto hasInExpr = [&](const auto& selfExpr, const Expr& e)noexcept -> b8{
-            if(e.kind == ExprKind::Call && e.lhs && e.isUserCallableCall){
-                const usize argCount = e.arguments.size();
-                const MethodDecl* calleeFn = nullptr;
-                if(e.lhs->kind == ExprKind::Identifier && !e.isBuiltinCall){
-                    calleeFn = (e.resolvedCallee && !e.resolvedCallee->declaringClass)
-                        ? e.resolvedCallee
-                        : symbols.findFreeFunction(e.lhs->text, &argCount);
-                    if(!calleeFn)
-                        calleeFn = symbols.findFreeFunction(e.lhs->text);
-                }
-                else if(e.lhs->kind == ExprKind::ThisMember && ownerPipeline){
-                    calleeFn = (e.resolvedCallee && e.resolvedCallee->declaringClass == ownerPipeline)
-                        ? e.resolvedCallee
-                        : symbols.findClassMethod(*ownerPipeline, e.lhs->text, &argCount);
-                    if(!calleeFn)
-                        calleeFn = symbols.findClassMethod(*ownerPipeline, e.lhs->text);
-                }
-                if(calleeFn && calleeFn->hasBody && !calleeFn->isExtern && !calleeFn->isGpuKernel && selfMethod(selfMethod, *calleeFn))
-                    return true;
-            }
+            if(const MethodDecl* callee = __hidden_adhd_gpu_partition::ResolveCpuRunnerHelper(e, symbols, ownerPipeline); callee && selfMethod(selfMethod, *callee))
+                return true;
             if(e.lhs && selfExpr(selfExpr, *e.lhs))
                 return true;
             if(e.rhs && selfExpr(selfExpr, *e.rhs))
@@ -6308,32 +6310,11 @@ template<typename PredT>
     const PredT& pred,
     HashSet<const MethodDecl*, MetaArena>& visitedMethods
 )noexcept{
-    if(expr.kind == ExprKind::Call && expr.lhs){
-        if(expr.isBuiltinCall && expr.lhs->kind == ExprKind::Identifier){
-            if(pred(expr.lhs->text))
-                return true;
-        }
-        else if(recurseHelpers && expr.isUserCallableCall){
-            const usize argCount = expr.arguments.size();
-            const MethodDecl* calleeFn = nullptr;
-            if(expr.lhs->kind == ExprKind::Identifier){
-                calleeFn = (expr.resolvedCallee && !expr.resolvedCallee->declaringClass)
-                    ? expr.resolvedCallee
-                    : symbols.findFreeFunction(expr.lhs->text, &argCount);
-                if(!calleeFn)
-                    calleeFn = symbols.findFreeFunction(expr.lhs->text);
-            }
-            else if(expr.lhs->kind == ExprKind::ThisMember && ownerPipeline){
-                calleeFn = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == ownerPipeline)
-                    ? expr.resolvedCallee
-                    : symbols.findClassMethod(*ownerPipeline, expr.lhs->text, &argCount);
-                if(!calleeFn)
-                    calleeFn = symbols.findClassMethod(*ownerPipeline, expr.lhs->text);
-            }
-            if(calleeFn && calleeFn->hasBody && !calleeFn->isExtern && !calleeFn->isGpuKernel
-                && MethodContainsBuiltinImpl(*calleeFn, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
-                return true;
-        }
+    if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::Identifier && pred(expr.lhs->text))
+        return true;
+    if(recurseHelpers){
+        if(const MethodDecl* callee = ResolveCpuRunnerHelper(expr, symbols, ownerPipeline); callee && MethodContainsBuiltinImpl(*callee, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+            return true;
     }
     if(expr.lhs && ExprContainsBuiltinImpl(*expr.lhs, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
         return true;

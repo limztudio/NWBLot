@@ -1050,6 +1050,8 @@ def make_mock_wb_handles_cpp(prefix: str, *, include_bool: bool = True) -> str:
         "template<typename T>\n",
         f"struct {prefix}WbHandle final{{\n",
         "    ::GpuSpan<T> span{};\n",
+        "    ::u32 entryIndex = 0u;\n",
+        "    ::b8 reused = false;\n",
         "    ::b8 valid = false;\n",
         "    ::b8 uploadInitial = true;\n",
         "};\n\n",
@@ -3528,6 +3530,24 @@ def run_gpu_diagnostics_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path
     if b"NonSemantic.DebugPrintf" in fin_bytes:
         raise AssertionError("NonSemantic.DebugPrintf was not stripped under -D NWB_FINAL=1")
 
+    late_barrier = diag_root / "late_barrier.adhd"
+    late_barrier.write_text(
+        "class Cmd{\n"
+        "    public void bindKernel(in Name id, in StringView variant, in u32 waveSize){}\n"
+        "    public void declareKernelResources<B>(in B bindings){}\n"
+        "    public void setPushConstants<P>(in P params){}\n"
+        "    public void dispatch(in u32 x, in u32 y, in u32 z){}\n"
+        "}\n"
+        "void Launch(mut Cmd cmd, mut GpuSpan<u32> dst){\n"
+        "    gpu_for(cmd, u32 i = 0u; i < 3u; ++i){ LateBarrier(); dst[i] = i; }\n"
+        "}\n"
+        "void LateBarrier(){ GroupMemoryBarrierWithGroupSync(); }\n",
+        encoding="utf-8",
+    )
+    result = run_adhd_compiler(compiler, [late_barrier, "-o", out_dir], cwd=root, expect_ok=False)
+    if "'gpu_for' cannot call group-synchronizing barriers" not in result.stdout + result.stderr:
+        raise AssertionError(f"missing forward barrier diagnostic:\n{result.stdout}\n{result.stderr}")
+
 
 def run_wave1a_serialize_reflect_operators_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     w1a_root = root / "wave1a_e2e"
@@ -3919,7 +3939,13 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
         "        outBuf[idx] = outBuf[idx] + bias;\r\n"
         "    }\r\n"
         "}\r\n"
-        "gpu_instantiate CompPipe<i32, 16>;\r\n",
+        "gpu_instantiate CompPipe<i32, 16>;\r\n"
+        "const u32 s_BaseOffset = 13u;\r\n"
+        "u32 AddOffset<const u32 N>(in u32 x){ return x + N; }\r\n"
+        "u32 PairOffsets<const u32 Width>(in u32 x){ return AddOffset<Width>(x) + AddOffset<(Width + 1u)>(x); }\r\n"
+        "[gpu_kernel(4)] void NestedOffsets(mut GpuSpan<u32> dst){\r\n"
+        "    dst[GpuIndex()] = PairOffsets<(s_BaseOffset + 1u)>(GpuIndex());\r\n"
+        "}\r\n",
         encoding="utf-8",
     )
 
@@ -3987,11 +4013,10 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
     vs_entries = re.findall(r's_VertexEntryName = "([^"]+)";', hdr_text)
     fs_entries = re.findall(r's_FragmentEntryName = "([^"]+)";', hdr_text)
     comp_entries = re.findall(r's_ComputeEntryName = "([^"]+)";', hdr_text)
-    if len(cs_entries) != 2 or len(vs_entries) != 1 or len(fs_entries) != 1 or len(comp_entries) != 1:
+    if len(cs_entries) != 3 or len(vs_entries) != 1 or len(fs_entries) != 1 or len(comp_entries) != 1:
         raise AssertionError(f"unexpected wave1c entrypoints: cs={cs_entries}, vs={vs_entries}, fs={fs_entries}, comp={comp_entries}")
     compile_targets = [
-        ("compute", cs_entries[0], ["-DMODE=1"]),
-        ("compute", cs_entries[1], ["-DMODE=1"]),
+        *(("compute", entry, ["-DMODE=1"]) for entry in cs_entries),
         ("vertex", vs_entries[0], ["-DQUALITY=high"]),
         ("fragment", fs_entries[0], ["-DQUALITY=high"]),
         ("compute", comp_entries[0], []),
@@ -4049,6 +4074,8 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
             "    for(u32 i = 0u; i < 16u; ++i) iArr[i] = static_cast<i32>(i);\n"
             "    RunCompCpuI32(1u, ::Span<i32>(iArr, 16u), 10);\n"
             "    assert(iArr[0] == 10 && iArr[15] == 25);\n"
+            "    NestedOffsetsGpuKernel::RunCpu(3u, ::Span<u32>(uArr, 4u));\n"
+            "    assert(uArr[0] == 29u && uArr[1] == 31u && uArr[2] == 33u && uArr[3] == 24u);\n"
             "    return 0;\n"
             "}\n",
             encoding="utf-8",
@@ -7538,12 +7565,14 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
 
     (out_dir / "mock_g4_rhi.h").write_text(
         "#pragma once\n"
+        "#include <core/task/gpu/types.h>\n"
+        "#include <global/expected.h>\n"
         "#include <global/gpu_span.h>\n"
         "#include <global/name.h>\n"
         "#include <vector>\n\n"
         + make_mock_spec_guard_cpp()
         + make_mock_wb_handles_cpp("MockG4", include_bool=False)
-        + "struct MockG4Cmd final{\n"
+        + "struct MockG4Cmd{\n"
         "    ::u32 dispatchCount = 0u;\n"
         "    ::u32 lastGroupX = 0u;\n"
         "    ::u32 specPushCount = 0u;\n"
@@ -7554,7 +7583,11 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
         "    ::u32 uploadRawCount = 0u;\n"
         "    ::u32 uploadConstantCount = 0u;\n"
         "    void bindKernel(const ::Name, const ::StringView, const ::u32){}\n"
-        "    ::b8 lastBindSucceeded()const{ return true; }\n"
+        "    ::b8 bindOk = true;\n"
+        "    ::u32 discarded = 0u;\n"
+        "    MockG4Cmd& writeBackBatch(){ return *this; }\n"
+        "    void discardLastUnrecorded(::u32){ ++discarded; }\n"
+        "    ::b8 lastBindSucceeded()const{ return bindOk; }\n"
         "    ::b8 hasCommandRecordingFailed()const{ return false; }\n"
         "    template<typename S>\n"
         "    MockSpecGuard pushSpecializations(const S&){ ++specPushCount; return MockSpecGuard(&specPopCount); }\n"
@@ -7584,6 +7617,22 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
         "        ++uploadConstantCount;\n"
         "        return ::GpuConstant<T>(601u + uploadConstantCount);\n"
         "    }\n"
+        "};\n"
+        "struct MockG4GraphPass final : MockG4Cmd{\n"
+        "    struct RawWriteBack{ ::GpuRWRawBuffer buffer; };\n"
+        "    ::b8 upstream = false;\n"
+        "    ::u32 barriers = 0u;\n"
+        "    ::GpuResourceBinding queried{};\n"
+        "    ::GpuRawBuffer findResidentRaw(::Span<const ::u8>)const{ return ::GpuRawBuffer(701u); }\n"
+        "    ::b8 hasUpstreamGraphDependencies(const ::GpuResourceBindings<1u>& bindings){ queried = bindings[0u]; return upstream; }\n"
+        "    RawWriteBack stageWriteBackRaw(::Span<::u8>, ::b8){ return { ::GpuRWRawBuffer(701u) }; }\n"
+        "    void commitWriteBackRaw(const RawWriteBack&){ ++commitWriteBackCount; }\n"
+        "    ::Expected<::NWB::Core::GpuTaskId> submitCpuCompletedBarrier(){ return ::NWB::Core::GpuTaskId{ 1ull, ++barriers }; }\n"
+        "    template<::usize N, typename FnT>\n"
+        "    ::Expected<::NWB::Core::GpuTaskId> submit(const ::GpuResourceBindings<N>&, ::StringView variant, FnT&& fn){\n"
+        "        fn(*this, variant);\n"
+        "        return ::NWB::Core::GpuTaskId{ 1ull, dispatchCount };\n"
+        "    }\n"
         "};\n",
         encoding="utf-8",
     )
@@ -7605,6 +7654,10 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
         "    void commitWriteBackSpan<T>(in MockG4WbHandle<T> h);\r\n"
         "    GpuRawBuffer uploadReadOnlyRaw(in Span<u8> s);\r\n"
         "    GpuConstant<T> uploadConstant<T>(in T c);\r\n"
+        "}\r\n"
+        "[cpp_header(\"mock_g4_rhi.h\"), cpp_name(\"::MockG4GraphPass\")]\r\n"
+        "extern class MockG4GraphPass{\r\n"
+        "    Expected<GpuTaskId> submit<const usize N, FnT>(in GpuResourceBindings<N> b, in StringView v, in FnT f);\r\n"
         "}\r\n",
         encoding="utf-8",
     )
@@ -7690,7 +7743,27 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
         "            outVals[tid.x] = outVals[tid.x] + addVal;\r\n"
         "    }\r\n"
         "}\r\n\r\n"
+        "[gpu_kernel(4), cpu_threshold(8u)]\r\n"
+        "void G4RawAutoKernel(mut GpuRWRawBuffer bytes){\r\n"
+        "    bytes.storeU32(GpuIndex() * 4u, GpuGroupIndex() + 1u);\r\n"
+        "}\r\n\r\n"
+        "[gpu_kernel(2, 2, 2), cpu_threshold(8u)]\r\n"
+        "void G4GridKernel(mut GpuSpan<u32> output){\r\n"
+        "    const u32x3u tid = GpuIndex3();\r\n"
+        "    if(tid.x == 65535u && tid.y == 65535u && tid.z < output.size())\r\n"
+        "        output[tid.z] = tid.z + 1u;\r\n"
+        "}\r\n\r\n"
         "class G4HostDriver{\r\n"
+        "    public b8 runGridDirect(mut MockG4Cmd cmd, in u32 height, mut Span<u32> result){\r\n"
+        "        return GpuDispatch(cmd, G4GridKernel, 8u, height, 1u, result);\r\n"
+        "    }\r\n"
+        "    public b8 runGridOverflow(mut MockG4Cmd cmd, mut Span<u32> result){\r\n"
+        "        return GpuDispatchAuto(cmd, G4GridKernel, 1u << 24u, 1u << 20u, 1u << 20u, result);\r\n"
+        "    }\r\n"
+        "    public b8 runRawAuto(mut MockG4GraphPass pass, mut Span<u8> bytes){\r\n"
+        "        const auto task = GpuDispatchAuto(pass, G4RawAutoKernel, 3u, bytes);\r\n"
+        "        return task.has_value();\r\n"
+        "    }\r\n"
         "    public b8 runCpuParity(mut Span<f32> outVals, mut Span<u32> outWords, mut Span<u8> stateBytes, out f32 unpackedScale){\r\n"
         "        G4OpState op;\r\n"
         "        op.scale = 3.0f;\r\n"
@@ -7749,7 +7822,7 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
         raise AssertionError("group4_e2e.adhd.slangi missing instantiated G4AutoKernel entrypoint")
     auto_kernel_entry = tmpl_match.group(1)
 
-    for entry in ("G4ParityKernel", auto_kernel_entry, "G4AutoPipe_compute"):
+    for entry in ("G4ParityKernel", auto_kernel_entry, "G4AutoPipe_compute", "G4RawAutoKernel", "G4GridKernel"):
         compile_slang_spirv(
             compiler,
             slangi,
@@ -7825,6 +7898,42 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
             "    assert(cmd.resourceDeclCount == 2u);\n"
             "    assert(cmd.stageWriteBackCount == 2u && cmd.commitWriteBackCount == 2u);\n"
             "    assert(cmd.uploadRawCount == 2u && cmd.uploadConstantCount == 1u);\n"
+            "    MockG4GraphPass pass;\n"
+            "    ::u32 words[4] = {};\n"
+            "    const auto bytes = ::Span<::u8>(reinterpret_cast<::u8*>(words), sizeof(words));\n"
+            "    assert(drv.runRawAuto(pass, bytes));\n"
+            "    assert(pass.queried.slot == 701u && pass.queried.access == ::GpuResourceAccess::ReadWrite);\n"
+            "    assert(pass.barriers == 1u && pass.dispatchCount == 0u && pass.commitWriteBackCount == 0u);\n"
+            "    assert(words[0] == 1u && words[2] == 3u && words[3] == 0u);\n"
+            "    pass.upstream = true;\n"
+            "    assert(drv.runRawAuto(pass, bytes));\n"
+            "    assert(pass.barriers == 1u && pass.dispatchCount == 1u && pass.commitWriteBackCount == 1u);\n"
+            "    ::u32 cpuGroups = 0u;\n"
+            "    G4RawAutoKernelGpuKernel::RunCpuWith([&](::u32 count, auto&&){ cpuGroups = count; }, ~0u, bytes);\n"
+            "    assert(cpuGroups == (1u << 30u));\n"
+            "    assert(G4RawAutoKernelGpuKernel::Dispatch(cmd, ~0u, ::GpuRWRawBuffer(701u)) && cmd.lastGroupX == cpuGroups);\n"
+            "    assert(G4AutoPipe::Dispatch(cmd, ~0u, ::GpuSpan<::u32>(1u, 16u), 1u) && cmd.lastGroupX == cpuGroups);\n"
+            "    ::u32 grid[2] = {};\n"
+            "    const auto gridOutput = ::Span<::u32>(grid, 2u);\n"
+            "    ::u64 scheduled = 0u;\n"
+            "    const auto probe = [&](::u32 count, auto&& fn){ assert(count > 0u); scheduled += count; fn(count - 1u); };\n"
+            "    G4GridKernelGpuKernel::RunCpuWith(probe, 65536u, 65536u, 0u, gridOutput);\n"
+            "    assert(scheduled == 0u);\n"
+            "    G4GridKernelGpuKernel::RunCpuWith(probe, 65536u, 65536u, 2u, gridOutput);\n"
+            "    assert(scheduled == (1ull << 33u) && grid[1] == 2u);\n"
+            "    scheduled = 0u;\n"
+            "    G4AutoPipe::RunCpuWith(probe, 2048u, 2048u, 1024u, gridOutput, 1u);\n"
+            "    assert(scheduled == (1ull << 32u));\n"
+            "    MockG4Cmd noWork;\n"
+            "    assert(drv.runGridDirect(noWork, 0u, gridOutput));\n"
+            "    assert(noWork.stageWriteBackCount == 0u && noWork.dispatchCount == 0u);\n"
+            "    noWork.bindOk = false;\n"
+            "    assert(!drv.runGridDirect(noWork, 1u, gridOutput));\n"
+            "    assert(!drv.runGridOverflow(noWork, gridOutput));\n"
+            "    assert(noWork.stageWriteBackCount == 2u && noWork.commitWriteBackCount == 0u && noWork.discarded == 2u);\n"
+            "    MockG4Cmd overflowCmd;\n"
+            "    assert(drv.runGridOverflow(overflowCmd, gridOutput));\n"
+            "    assert(overflowCmd.dispatchCount == 1u && overflowCmd.lastGroupX == (1u << 23u));\n"
             "    return 0;\n"
             "}\n",
             encoding="utf-8",
@@ -7996,6 +8105,23 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
         "    outU[idx] = lsb + cast<u32>(ctz) + pop;\r\n"
         "    outF[idx] = Round(cast<f32>(idx) + 1.5f) + inv3._11 + m34._11 + det4;\r\n"
         "}\r\n\r\n"
+        "[gpu_pipeline]\r\n"
+        "class RegNarrowPipe{\r\n"
+        "    [numthreads(1, 1, 1)]\r\n"
+        "    public void compute(in i16 bias){ if(bias < 0){ return; } }\r\n"
+        "}\r\n\r\n"
+        "[serialize]\r\n"
+        "class RegPackedWord{ public u64 bits = 0u; }\r\n"
+        "[gpu_kernel(1)]\r\n"
+        "void RegIntegerEdgesE2E(in RegPackedWord word, mut GpuSpan<u64> dst){\r\n"
+        "    const u64 bits = word.bits;\r\n"
+        "    dst[0u] = ReverseBits(bits);\r\n"
+        "    dst[1u] = cast<u64>(ReverseBits(cast<u8>(bits)));\r\n"
+        "    dst[2u] = cast<u64>(CountSetBits(cast<i8>(bits)));\r\n"
+        "    dst[3u] = cast<u64>(CountTrailingZeros(cast<i16>(bits)));\r\n"
+        "    dst[4u] = FloorLog2(bits);\r\n"
+        "    dst[5u] = cast<u64>(FloorLog2(cast<i64>(bits)));\r\n"
+        "}\r\n\r\n"
         "class RegE2EDriver{\r\n"
         "    public void runCpuChecks(mut Span<u32> methodOut, in RegCpuHandleBox cpuBox, mut Span<u32> barrierVals){\r\n"
         "        GpuRunCpu(RegHandleMethodE2E, methodOut.size(), methodOut, cpuBox);\r\n"
@@ -8052,6 +8178,8 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
         ("compute", "RegHandleMethodE2E"),
         ("compute", "RegBarrierParityE2E"),
         ("compute", "RegBuiltinsE2E"),
+        ("compute", "RegIntegerEdgesE2E"),
+        ("compute", "RegNarrowPipe_compute"),
         ("vertex", "RegWavesGfxPipe_vertex"),
         ("fragment", "RegWavesGfxPipe_fragment"),
         ("compute", "RegZeroCompPipe_compute"),
@@ -8092,6 +8220,18 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
             "    drv.runCpuChecks(::Span<::u32>(methodOut, 4u), cpuBox, ::Span<::u32>(barrierVals, 5u));\n"
             "    assert(methodOut[0] == 12u && methodOut[1] == 14u && methodOut[2] == 16u && methodOut[3] == 18u);\n"
             "    assert(barrierVals[0] == 30u && barrierVals[1] == 50u && barrierVals[2] == 70u && barrierVals[3] == 90u && barrierVals[4] == 60u);\n\n"
+            "    ::u64 edges[6] = {};\n"
+            "    const auto output = ::Span<::u64>(edges, 6u);\n"
+            "    static_assert(sizeof(RegNarrowPipe::Params) == 4u);\n"
+            "    assert(RegNarrowPipe::Pack(-15).bias == -15);\n"
+            "    static_assert(offsetof(RegIntegerEdgesE2EGpuKernel::Params, word) == 8u);\n"
+            "    RegPackedWord word{};\n"
+            "    RegIntegerEdgesE2EGpuKernel::RunCpu(1u, word, output);\n"
+            "    assert(edges[3] == 16u && edges[4] == ~0ull && edges[5] == ~0ull);\n"
+            "    word.bits = ~2ull;\n"
+            "    RegIntegerEdgesE2EGpuKernel::RunCpu(1u, word, output);\n"
+            "    assert(edges[0] == ~(1ull << 62u) && edges[1] == 0xbfu);\n"
+            "    assert(edges[2] == 7u && edges[3] == 0u && edges[4] == 63u && edges[5] == 1u);\n\n"
             "    MockRegCmd cmd;\n"
             "    ::GpuSpan<::u32> dummySpan(1u, 16u, 0u);\n"
             "    assert(drv.checkZeroShortCircuits(cmd, dummySpan));\n"

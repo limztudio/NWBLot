@@ -1195,6 +1195,11 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     || indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::OwnedDual;
                 if(needsInnerCmdScope){
                     emitIndent(out, callIndent);
+                    if(!stmt.gpuForUsesGraphPass && !stmt.gpuForIsIndirect){
+                        out.append("if(::__hidden_gpu_span::GridInvocationCount(");
+                        emitAxisCountArgs(false);
+                        out.append(") != 0u)");
+                    }
                     out.append("{\r\n");
                     if(!useBoundRawArgs){
                         emitIndent(out, callIndent + 1u);
@@ -1256,6 +1261,8 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     emitIndent(out, callIndent + 1u);
                     if(stmt.gpuForUsesGraphPass)
                         out.append(stmt.name.empty() ? "(void)" : "const auto __adhd_gf_task_res = ");
+                    else if(hasAnyWriteBackArg)
+                        out.append("const ::b8 __adhd_gf_ok = ");
                     emitDispatchFnName();
                     out.append("__adhd_gf_cmd");
                     if(hasVariantDispatch){
@@ -1268,19 +1275,31 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         emitAxisCountArgs(true);
                     emitGpuForTrailingArgs(false, "__adhd_gf_cmd", true);
                     out.append(");\r\n");
-                    if(!stmt.gpuForUsesGraphPass){
-                        for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
-                            const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
-                                ? stmt.gpuForArgAdaptKind[ai]
-                                : GpuForArgAdaptKind::None;
+                    if(!stmt.gpuForUsesGraphPass && hasAnyWriteBackArg){
+                        emitIndent(out, callIndent + 1u);
+                        out.append("if(__adhd_gf_ok){\r\n");
+                        for(usize ai = 0u; ai < stmt.gpuForArgAdaptKind.size(); ++ai){
+                            const u8 adaptKind = stmt.gpuForArgAdaptKind[ai];
                             if(isWriteBackKind(adaptKind)){
-                                emitIndent(out, callIndent + 1u);
+                                emitIndent(out, callIndent + 2u);
                                 emitCommitWriteBackCall(adaptKind, ai, "__adhd_gf_cmd");
                                 out.append("\r\n");
                             }
                         }
+                        emitIndent(out, callIndent + 1u);
+                        out.append("} else{\r\n");
+                        for(usize ai = stmt.gpuForArgAdaptKind.size(); ai > 0u; --ai){
+                            if(isWriteBackKind(stmt.gpuForArgAdaptKind[ai - 1u])){
+                                emitIndent(out, callIndent + 2u);
+                                out.append("::AdhdDiscardWriteBack(__adhd_gf_cmd, __adhd_gf_wb_");
+                                AppendUnsignedDecimal(out, static_cast<u32>(ai - 1u));
+                                out.append(");\r\n");
+                            }
+                        }
+                        emitIndent(out, callIndent + 1u);
+                        out.append("}\r\n");
                     }
-                    else{
+                    else if(stmt.gpuForUsesGraphPass){
                         if(!stmt.name.empty()){
                             emitIndent(out, callIndent + 1u);
                             out.append("if(__adhd_gf_task_res.has_value()) __adhd_gpu_task_");
@@ -1419,15 +1438,9 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     out.append(");\r\n");
                 }
                 emitIndent(out, indent + 1u);
-                out.append("const ::u64 __adhd_gf_total = ");
-                for(u8 axis = 0u; axis < dim; ++axis){
-                    if(axis > 0u)
-                        out.append(" * ");
-                    out.append("static_cast<::u64>(__adhd_gf_cnt_");
-                    AppendUnsignedDecimal(out, axis);
-                    out.push_back(')');
-                }
-                out.append(";\r\n");
+                out.append("const ::u64 __adhd_gf_total = ::__hidden_gpu_span::GridInvocationCount(");
+                emitAxisCountArgs(false);
+                out.append(");\r\n");
 
                 b8 hasHandleParams = false;
                 for(usize pi = 0u; pi < stmt.synthesizedGpuKernel->params.size(); ++pi){

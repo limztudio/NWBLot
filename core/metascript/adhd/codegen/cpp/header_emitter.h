@@ -77,7 +77,7 @@ private:
     void emitGpuKernelStruct(MString& out, const MethodDecl& kernel, MStringView shaderVirtualPath, const GpuTemplateInstantiation* gpuTemplateInst = nullptr)const;
     void emitGpuPipelineStruct(MString& out, const ClassDecl& pipeline, MStringView shaderVirtualPath, const GpuTemplateInstantiation* gpuTemplateInst = nullptr, Span<const ClassTemplateInstantiation* const> classInstantiations = {})const;
     void emitTemplateSpecializationBindings(MString& out, Span<const TemplateParamDecl> params, Span<const TypeArg> args, MStringView trailingText)const;
-    [[nodiscard]] static b8 MethodContainsGpuFor(const MethodDecl& method)noexcept;
+    [[nodiscard]] static b8 ShouldDeferMethodBody(const MethodDecl& method)noexcept;
 
 
 private:

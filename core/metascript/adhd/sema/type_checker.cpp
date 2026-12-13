@@ -1009,6 +1009,10 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     for(const MethodDecl* fn : unit.freeFunctions){
         if(!fn || fn->isImported || fn->isExtern || !fn->templateParams.empty())
             continue;
+        if(fn->isGpuForKernel && GpuPartitionAnalyzer::CpuRunnerUsesGroupSync(*fn, m_symbols)){
+            reportError(errors, fn->span, "'gpu_for' cannot call group-synchronizing barriers ('*WithGroupSync'); use a '[gpu_kernel]' or '[gpu_pipeline]' compute stage instead");
+            ok = false;
+        }
         if(fn->isGpuKernel && fn->noParamSpill){
             const usize bytes = GpuPartitionAnalyzer::ComputeGpuKernelParamsByteSize(*fn, m_symbols);
             if(bytes > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes)

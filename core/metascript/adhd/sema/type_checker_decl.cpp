@@ -1937,14 +1937,9 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             MVector<GpuPipelineMergedParam> selfMerged(m_arena);
             GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(classDecl, m_symbols, selfMerged);
             MVector<usize> selfOffsets(m_arena);
-            usize selfTotalBytes = 0u;
-            const b8 selfOffsetsOk = GpuPartitionAnalyzer::ComputeGpuPipelineParamOffsets(
-                Span<const GpuPipelineMergedParam>(selfMerged.data(), selfMerged.size()),
-                m_symbols,
-                selfOffsets,
-                selfTotalBytes
-            );
-            const b8 selfUsesSpill = selfMerged.empty() ? false : (!selfOffsetsOk || selfTotalBytes > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes);
+            GpuPipelineParamLayout selfLayout;
+            const b8 selfOffsetsOk = GpuPartitionAnalyzer::ComputeGpuPipelineParamLayout(selfMerged, m_symbols, selfLayout, &selfOffsets);
+            const b8 selfUsesSpill = !selfOffsetsOk || selfLayout.byteSize > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes;
 
             const TypeComparator comparator(m_symbols);
             for(const ClassDecl::GpuPipelineStageBorrow& borrow : classDecl.borrowedStages){
@@ -1963,14 +1958,9 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 MVector<GpuPipelineMergedParam> targetMerged(m_arena);
                 GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(*borrow.resolvedTarget, m_symbols, targetMerged);
                 MVector<usize> targetOffsets(m_arena);
-                usize targetTotalBytes = 0u;
-                const b8 targetOffsetsOk = GpuPartitionAnalyzer::ComputeGpuPipelineParamOffsets(
-                    Span<const GpuPipelineMergedParam>(targetMerged.data(), targetMerged.size()),
-                    m_symbols,
-                    targetOffsets,
-                    targetTotalBytes
-                );
-                const b8 targetUsesSpill = targetMerged.empty() ? false : (!targetOffsetsOk || targetTotalBytes > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes);
+                GpuPipelineParamLayout targetLayout;
+                const b8 targetOffsetsOk = GpuPartitionAnalyzer::ComputeGpuPipelineParamLayout(targetMerged, m_symbols, targetLayout, &targetOffsets);
+                const b8 targetUsesSpill = !targetOffsetsOk || targetLayout.byteSize > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes;
                 if(targetUsesSpill != selfUsesSpill){
                     reportError(errors, borrow.span, "'[use_stage(...)]' parameter spill mode (<= 128 bytes vs spill buffer) mismatches target pipeline");
                     ok = false;

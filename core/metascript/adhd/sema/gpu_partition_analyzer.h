@@ -44,6 +44,11 @@ struct GpuPipelineMergedParam{
     b8 isGloballyCoherent = false;
 };
 
+struct GpuPipelineParamLayout{
+    usize byteSize = 0u;
+    usize fieldAlignment = 1u;
+};
+
 struct GpuHandleLeafOptions{
     b8 writableOnly = false;
     b8 bufferOrSpanOnly = false;
@@ -342,11 +347,11 @@ public:
         MVector<GpuPipelineMergedParam>& outParams
     );
 
-    [[nodiscard]] static b8 ComputeGpuPipelineParamOffsets(
+    [[nodiscard]] static b8 ComputeGpuPipelineParamLayout(
         Span<const GpuPipelineMergedParam> params,
         const SymbolTable& symbols,
-        MVector<usize>& outOffsets,
-        usize& outTotalSize
+        GpuPipelineParamLayout& outLayout,
+        MVector<usize>* outOffsets = nullptr
     );
 
     static void CollectReferencedSpecConstDecls(

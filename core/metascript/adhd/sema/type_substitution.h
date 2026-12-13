@@ -19,6 +19,7 @@ NWB_ADHD_BEGIN
 
 class TypeSubstitution final{
 public:
+    [[nodiscard]] static TypeArg SubstituteTemplateArg(const TypeArg& arg, Span<const TemplateParamDecl> templateParams, Span<const TypeArg> templateArgs, MetaArena& arena);
     [[nodiscard]] static const TypeRef* SubstituteAliasType(const TypeRef& origType, Span<const TemplateParamDecl> templateParams, Span<const TypeArg> templateArgs, MetaArena& arena);
     [[nodiscard]] static MethodDecl* SubstituteInterfaceMethod(const SymbolTable& symbols, MethodDecl* method, b8 hasSubst, Span<const TemplateParamDecl> templateParams, Span<const TypeArg> templateArgs, MetaArena& arena);
 };

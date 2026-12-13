@@ -100,21 +100,26 @@ struct SlangValueShape{
     return shape;
 }
 
+[[nodiscard]] MStringView ResolveExprBaseType(const Expr& expr, const SymbolTable& symbols, const SlangTypeEmitter* const typeEmitter)noexcept{
+    const TypeRef* ref = expr.cachedTypeRef;
+    if(!ref)
+        return expr.resolvedScalarType;
+    if(typeEmitter && !typeEmitter->activeTemplateParams().empty()){
+        if(const TypeRef* subRef = symbols.substituteTypeParams(*ref, typeEmitter->activeTemplateParams(), typeEmitter->activeTemplateArgs()))
+            ref = subRef;
+    }
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(ref);
+    return symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : ref->name);
+}
+
 [[nodiscard]] SlangValueShape InferSlangExprShape(
     const Expr& expr,
     const SymbolTable& symbols,
     const SlangTypeEmitter* const typeEmitter = nullptr
 )noexcept{
     MStringView exprType = !expr.resolvedSimdType.empty() ? expr.resolvedSimdType : expr.resolvedUnalignedType;
-    if(exprType.empty() && expr.cachedTypeRef){
-        const TypeRef* resolvedRef = expr.cachedTypeRef;
-        if(typeEmitter && !typeEmitter->activeTemplateParams().empty()){
-            if(const TypeRef* subRef = symbols.substituteTypeParams(*resolvedRef, typeEmitter->activeTemplateParams(), typeEmitter->activeTemplateArgs()))
-                resolvedRef = subRef;
-        }
-        const TypeRef* unwrapped = symbols.unwrapTypeAlias(resolvedRef);
-        exprType = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : resolvedRef->name);
-    }
+    if(exprType.empty() && expr.cachedTypeRef)
+        exprType = ResolveExprBaseType(expr, symbols, typeEmitter);
     if(exprType.empty() && expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::Identifier && !expr.isBuiltinCall && !expr.isUserCallableCall){
         MStringView calleeName = expr.lhs->text;
         if(typeEmitter){
@@ -860,9 +865,8 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
             }
             case SlangBuiltinCallKind::DivideUp:
             case SlangBuiltinCallKind::AlignUp:{
-                const TypeRef* ref = expr.cachedTypeRef ? expr.cachedTypeRef : (!expr.arguments.empty() && expr.arguments[0] ? expr.arguments[0]->cachedTypeRef : nullptr);
-                const TypeRef* unw = ref ? symbols.unwrapTypeAlias(ref) : nullptr;
-                const MStringView baseType = ref ? symbols.resolveBaseTypeName(unw ? unw->name : ref->name) : expr.resolvedScalarType;
+                const Expr* firstArg = expr.arguments.empty() ? nullptr : expr.arguments[0];
+                const MStringView baseType = __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(!expr.cachedTypeRef && firstArg ? *firstArg : expr, symbols, &m_typeEmitter);
                 MStringView suffix = "_u32";
                 if(baseType == "u8")
                     suffix = "_u8";
@@ -889,15 +893,27 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 out.push_back(')');
                 return;
             }
+            case SlangBuiltinCallKind::FloorLog2:{
+                if(expr.arguments.empty() || !expr.arguments[0])
+                    break;
+                const Expr& arg = *expr.arguments[0];
+                const MStringView baseType = __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(arg, symbols, &m_typeEmitter);
+                const MStringView resultType = SlangSemantics::MapScalarType(baseType);
+                const b8 castResult = !resultType.empty() && baseType != BuiltinTypeSemantics::UInt32ScalarTypeName();
+                if(castResult)
+                    out.append(resultType).append("(int(");
+                out.append(builtinInfo.slangName).push_back('(');
+                emitExpr(out, arg);
+                out.push_back(')');
+                if(castResult)
+                    out.append("))");
+                return;
+            }
             case SlangBuiltinCallKind::LowestSetBit:
             case SlangBuiltinCallKind::CountTrailingZeros:
             case SlangBuiltinCallKind::CountSetBits:{
                 const Expr* arg0 = (!expr.arguments.empty() && expr.arguments[0]) ? expr.arguments[0] : nullptr;
-                const TypeRef* argRef = arg0 ? arg0->cachedTypeRef : nullptr;
-                const TypeRef* argUnw = argRef ? symbols.unwrapTypeAlias(argRef) : nullptr;
-                const MStringView baseType = argRef
-                    ? symbols.resolveBaseTypeName(argUnw ? argUnw->name : argRef->name)
-                    : (arg0 ? arg0->resolvedScalarType : MStringView{});
+                const MStringView baseType = arg0 ? __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*arg0, symbols, &m_typeEmitter) : MStringView{};
                 MStringView suffix = "_u32";
                 MStringView unsignedCast = "uint";
                 if(baseType == "u8" || baseType == "i8"){

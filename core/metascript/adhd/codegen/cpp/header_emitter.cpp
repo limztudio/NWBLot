@@ -192,24 +192,24 @@ void EmitGpuPushConstantFieldCpp(
     usize gpuAlign = 1u;
     usize cppSize = 0u;
     usize cppAlign = 1u;
+    out.append("        ");
     if(GpuPartitionAnalyzer::ComputeGpuTypeLayout(*type, symbols, GpuDataLayoutKind::Scalar, gpuSize, gpuAlign)
         && gpuSize > 0u)
     {
         LayoutOptimizer(symbols.arena(), symbols).resolveTypeSizeAndAlign(*type, cppSize, cppAlign);
-        if(cppAlign > gpuAlign || cppSize != gpuSize){
-            out.append("        ");
-            if(gpuAlign > 1u){
-                out.append("alignas(");
-                AppendUnsignedDecimal(out, static_cast<u32>(gpuAlign));
-                out.append(") ");
-            }
+        const b8 useByteStorage = cppAlign > gpuAlign || cppSize != gpuSize;
+        if(gpuAlign > 1u && (useByteStorage || cppAlign < gpuAlign)){
+            out.append("alignas(");
+            AppendUnsignedDecimal(out, static_cast<u32>(gpuAlign));
+            out.append(") ");
+        }
+        if(useByteStorage){
             out.append("::u8 ").append(name.data(), name.size()).push_back('[');
             AppendUnsignedDecimal(out, static_cast<u32>(gpuSize));
             out.append("]{};\r\n");
             return;
         }
     }
-    out.append("        ");
     typeEmitter.emitTypeCpp(out, *type);
     out.push_back(' ');
     out.append(name.data(), name.size());
@@ -1542,9 +1542,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         for(const MethodDecl* method : classDecl->methods){
             if(!method || method->isImported || method->isExtern || method->isGpuOnly || !method->hasBody)
                 continue;
-            const b8 deferredToOutOfClass = method->hasSynthesizedArenaParams
-                || ((method->isInline || !method->templateParams.empty()) && MethodContainsGpuFor(*method));
-            if(!deferredToOutOfClass)
+            if(!ShouldDeferMethodBody(*method))
                 continue;
             m_sourceEmitter.emitOutOfClassCallable(out, classDecl, *method, true, true, false);
         }
@@ -1901,12 +1899,12 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     emitPackSignatureArgs(false);
     out.append(");\r\n");
     __hidden_adhd_header_emitter::EmitGpuBindPushConstantsCall(out);
-    out.append("        const ::u32 groupX = (countX + s_ThreadGroupSizeX - 1u) / s_ThreadGroupSizeX;\r\n");
+    out.append("        const ::u32 groupX = ::DivideUp(countX, s_ThreadGroupSizeX);\r\n");
     out.append(dim >= 2u
-        ? "        const ::u32 groupY = (countY + s_ThreadGroupSizeY - 1u) / s_ThreadGroupSizeY;\r\n"
+        ? "        const ::u32 groupY = ::DivideUp(countY, s_ThreadGroupSizeY);\r\n"
         : "        constexpr ::u32 groupY = 1u;\r\n");
     out.append(dim >= 3u
-        ? "        const ::u32 groupZ = (countZ + s_ThreadGroupSizeZ - 1u) / s_ThreadGroupSizeZ;\r\n"
+        ? "        const ::u32 groupZ = ::DivideUp(countZ, s_ThreadGroupSizeZ);\r\n"
         : "        constexpr ::u32 groupZ = 1u;\r\n");
     out.append("        cmd.dispatch(groupX, groupY, groupZ);\r\n");
     __hidden_adhd_header_emitter::EmitGpuReturnLaunchStatusCpp(out);
@@ -2231,7 +2229,8 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     MVector<GpuPipelineMergedParam> mergedParams(m_arena);
     GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(pipeline, m_symbols, mergedParams);
 
-    const usize paramsByteSize = mergedParams.empty() ? 0u : GpuPartitionAnalyzer::ComputeGpuPipelineParamsByteSize(pipeline, m_symbols, m_arena);
+    GpuPipelineParamLayout layout;
+    const usize paramsByteSize = GpuPartitionAnalyzer::ComputeGpuPipelineParamLayout(mergedParams, m_symbols, layout) ? layout.byteSize : GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes + 1u;
     const b8 useSpill = !mergedParams.empty() && (paramsByteSize > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes);
     out.append("    static constexpr ::u32 s_ParamsByteSize = ");
     AppendUnsignedDecimal(out, static_cast<u32>(paramsByteSize));
@@ -2857,7 +2856,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     };
 
     if(!mergedParams.empty()){
-        out.append("    struct Params final{\r\n");
+        out.append(layout.fieldAlignment < sizeof(u32) ? "    struct alignas(4) Params final{\r\n" : "    struct Params final{\r\n");
         for(const GpuPipelineMergedParam& mp : mergedParams)
             __hidden_adhd_header_emitter::EmitGpuPushConstantFieldCpp(out, m_typeEmitter, m_symbols, mp.type, mp.name);
         out.append("    };\r\n");
@@ -3134,12 +3133,12 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         elemTypedParams.append("const ::u32 __adhd_countX");
         elemForwardArgs.append("__adhd_countX");
         elemZeroCheck.append("if(__adhd_countX == 0u");
-        elemDispatchStmt.append("const ::u32 __adhd_groupX = (__adhd_countX + s_ComputeThreadGroupSizeX - 1u) / s_ComputeThreadGroupSizeX; ");
+        elemDispatchStmt.append("const ::u32 __adhd_groupX = ::DivideUp(__adhd_countX, s_ComputeThreadGroupSizeX); ");
         if(computeDim >= 2u){
             elemTypedParams.append(", const ::u32 __adhd_countY");
             elemForwardArgs.append(", __adhd_countY");
             elemZeroCheck.append(" || __adhd_countY == 0u");
-            elemDispatchStmt.append("const ::u32 __adhd_groupY = (__adhd_countY + s_ComputeThreadGroupSizeY - 1u) / s_ComputeThreadGroupSizeY; ");
+            elemDispatchStmt.append("const ::u32 __adhd_groupY = ::DivideUp(__adhd_countY, s_ComputeThreadGroupSizeY); ");
         }
         else{
             elemDispatchStmt.append("constexpr ::u32 __adhd_groupY = 1u; ");
@@ -3148,7 +3147,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             elemTypedParams.append(", const ::u32 __adhd_countZ");
             elemForwardArgs.append(", __adhd_countZ");
             elemZeroCheck.append(" || __adhd_countZ == 0u");
-            elemDispatchStmt.append("const ::u32 __adhd_groupZ = (__adhd_countZ + s_ComputeThreadGroupSizeZ - 1u) / s_ComputeThreadGroupSizeZ; ");
+            elemDispatchStmt.append("const ::u32 __adhd_groupZ = ::DivideUp(__adhd_countZ, s_ComputeThreadGroupSizeZ); ");
         }
         else{
             elemDispatchStmt.append("constexpr ::u32 __adhd_groupZ = 1u; ");
@@ -3242,10 +3241,19 @@ void HeaderEmitter::emitTemplateSpecializationBindings(
     out.append(trailingText.data(), trailingText.size());
 }
 
-b8 HeaderEmitter::MethodContainsGpuFor(const MethodDecl& method)noexcept{
-    auto exprHasGpuFor = [&](const auto& selfExpr, const auto& selfStmt, const Expr* const expr)noexcept -> b8{
+b8 HeaderEmitter::ShouldDeferMethodBody(const MethodDecl& method)noexcept{
+    if(method.hasSynthesizedArenaParams)
+        return true;
+    if(!method.isInline && method.templateParams.empty())
+        return false;
+
+    auto exprNeedsWrapper = [&](const auto& selfExpr, const auto& selfStmt, const Expr* const expr)noexcept -> b8{
         if(!expr)
             return false;
+        if((expr->resolvedGpuKernel && !expr->resolvedGpuKernel->isImported)
+            || (expr->resolvedGpuPipeline && !expr->resolvedGpuPipeline->isImported)
+            || (expr->resolvedGpuTemplateInst && !expr->resolvedGpuTemplateInst->isImported))
+            return true;
         if(expr->kind == ExprKind::Lambda){
             for(const Stmt* const s : expr->lambdaBody){
                 if(selfStmt(selfStmt, s))
@@ -3262,21 +3270,21 @@ b8 HeaderEmitter::MethodContainsGpuFor(const MethodDecl& method)noexcept{
         }
         return false;
     };
-    auto stmtHasGpuFor = [&](const auto& self, const Stmt* const stmt)noexcept -> b8{
+    auto stmtNeedsWrapper = [&](const auto& self, const Stmt* const stmt)noexcept -> b8{
         if(!stmt)
             return false;
         if(stmt->kind == StmtKind::GpuFor)
             return true;
         if(self(self, stmt->initStmt))
             return true;
-        if(exprHasGpuFor(exprHasGpuFor, self, stmt->expr))
+        if(exprNeedsWrapper(exprNeedsWrapper, self, stmt->expr))
             return true;
-        if(exprHasGpuFor(exprHasGpuFor, self, stmt->condition))
+        if(exprNeedsWrapper(exprNeedsWrapper, self, stmt->condition))
             return true;
-        if(exprHasGpuFor(exprHasGpuFor, self, stmt->stepExpr))
+        if(exprNeedsWrapper(exprNeedsWrapper, self, stmt->stepExpr))
             return true;
         for(const Expr* const a : stmt->arguments){
-            if(exprHasGpuFor(exprHasGpuFor, self, a))
+            if(exprNeedsWrapper(exprNeedsWrapper, self, a))
                 return true;
         }
         for(const Stmt* const s : stmt->statements){
@@ -3288,7 +3296,7 @@ b8 HeaderEmitter::MethodContainsGpuFor(const MethodDecl& method)noexcept{
                 return true;
         }
         for(const SwitchCase& c : stmt->switchCases){
-            if(exprHasGpuFor(exprHasGpuFor, self, c.matchExpr))
+            if(exprNeedsWrapper(exprNeedsWrapper, self, c.matchExpr))
                 return true;
             for(const Stmt* const s : c.statements){
                 if(self(self, s))
@@ -3298,7 +3306,7 @@ b8 HeaderEmitter::MethodContainsGpuFor(const MethodDecl& method)noexcept{
         return false;
     };
     for(const Stmt* const s : method.body){
-        if(stmtHasGpuFor(stmtHasGpuFor, s))
+        if(stmtNeedsWrapper(stmtNeedsWrapper, s))
             return true;
     }
     return false;

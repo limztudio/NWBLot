@@ -7896,6 +7896,24 @@ class GpuGraphWriteBackBatch{
         return ok;
     }
 
+    public void discardLastUnrecorded(in u32 entryIndex)const{
+        if(!this.m_state.valid())
+            return;
+        mut GpuGraphWriteBackState state = this.m_state.deref();
+        const FutexGuard lock = AcquireFutex(state.mutex);
+        const usize idx = cast<usize>(entryIndex);
+        if(!state.device.has_value() || idx >= state.pendingWriteBacks.size() || idx + 1u != state.pendingWriteBacks.size())
+            return;
+        in GpuWriteBackPendingEntry entry = state.pendingWriteBacks[idx];
+        if(entry.recordedCopy || entry.applied)
+            return;
+        if(entry.descriptor.valid()){
+            mut GpuDescriptorHeap heap = state.device.value().getDescriptorHeap();
+            heap.free(entry.descriptor);
+        }
+        state.pendingWriteBacks.pop_back();
+    }
+
     public void discardUnrecorded()const{
         if(!this.m_state.valid())
             return;
@@ -8285,10 +8303,11 @@ GpuWriteBackBoolHandle StageWriteBackBoolOnCmdContext(
     return handle;
 }
 
-void CommitWriteBackIndexOnCmdContext(
+void RecordWriteBackCopy(
     mut CommandList cmd,
     in Shared<GpuGraphWriteBackState> wbState,
-    in u32 entryIndex
+    in u32 entryIndex,
+    in usize expectedGpuIdentity
 ){
     if(!wbState.valid())
         return;
@@ -8307,6 +8326,8 @@ void CommitWriteBackIndexOnCmdContext(
     }
     if(!gpuBufCopy.valid() || !rbBufCopy.valid() || copyBytes == 0u)
         return;
+    if(expectedGpuIdentity != 0u && gpuBufCopy.identity() != expectedGpuIdentity)
+        return;
     cmd.copyBuffer(rbBufCopy.deref(), 0u, gpuBufCopy.deref(), 0u, copyBytes);
     mut GpuGraphWriteBackState st = wbState.deref();
     const FutexGuard lock = AcquireFutex(st.mutex);
@@ -8315,6 +8336,14 @@ void CommitWriteBackIndexOnCmdContext(
         st.pendingWriteBacks[idx].recordedCopy = true;
         st.pendingWriteBacks[idx].applied = false;
     }
+}
+
+void CommitWriteBackIndexOnCmdContext(
+    mut CommandList cmd,
+    in Shared<GpuGraphWriteBackState> wbState,
+    in u32 entryIndex
+){
+    RecordWriteBackCopy(cmd, wbState, entryIndex, 0u);
 }
 
 void DestroyWriteBackStateOnCmdContext(
@@ -13186,19 +13215,8 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
 
         const Shared<GpuGraphWriteBackState> sharedState = this.m_writeBackState;
         this.addRequiredCapabilities(GpuQueueCapability::Transfer);
-        this.addAfterLaunchHook(lambda[in sharedState, in entryIndex, in gpuBuf, in rbBuf, in copyBytes](mut ContextT cmd) -> void{
-            BufferHandle mutableGpu = gpuBuf;
-            BufferHandle mutableRb = rbBuf;
-            cmd.commandList().copyBuffer(mutableRb.deref(), 0u, mutableGpu.deref(), 0u, copyBytes);
-            if(sharedState.valid()){
-                mut GpuGraphWriteBackState st = sharedState.deref();
-                const FutexGuard lock = AcquireFutex(st.mutex);
-                const usize idx = cast<usize>(entryIndex);
-                if(idx < st.pendingWriteBacks.size() && st.pendingWriteBacks[idx].gpuBuffer.identity() == gpuBuf.identity()){
-                    st.pendingWriteBacks[idx].recordedCopy = true;
-                    st.pendingWriteBacks[idx].applied = false;
-                }
-            }
+        this.addAfterLaunchHook(lambda[in sharedState, in entryIndex, in gpuBuf](mut ContextT cmd) -> void{
+            RecordWriteBackCopy(cmd.commandList(), sharedState, entryIndex, gpuBuf.identity());
         });
         if(!this.m_registeredTokenHook){
             this.m_registeredTokenHook = true;

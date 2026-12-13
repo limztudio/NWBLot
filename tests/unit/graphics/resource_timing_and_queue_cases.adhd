@@ -934,12 +934,16 @@ void VerifyResourceQueueSharing_RejectsEveryUnknownSharingBit(){
     }
 }
 
-void VerifyGpuQueueTimelineSnapshot_RejectsCompletionBeyondSubmittedWork(){
+void VerifyGpuQueueTimelineSnapshot_ChecksWaitAndSubmissionBounds(){
     GpuQueueTimelineSnapshot snapshot;
     snapshot.queue = GpuPhysicalQueueId(0u, 1u);
     snapshot.submittedValue = 109ull;
-    snapshot.completedValue = 109ull;
+    snapshot.completedValue = 108ull;
     EXPECT_TRUE(snapshot.valid());
+    EXPECT_FALSE(snapshot.valid(109ull));
+    snapshot.completedValue = 109ull;
+    EXPECT_TRUE(snapshot.valid(108ull));
+    EXPECT_TRUE(snapshot.valid(109ull));
     snapshot.completedValue = 110ull;
     EXPECT_FALSE(snapshot.valid());
     snapshot.completedValue = u64.max;
@@ -952,7 +956,7 @@ void VerifyGpuQueueTimelineSnapshot_RejectsCompletionBeyondSubmittedWork(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(GpuQueueTimelineSnapshot, RejectsCompletionBeyondSubmittedWork, VerifyGpuQueueTimelineSnapshot_RejectsCompletionBeyondSubmittedWork)
+NWB_ADHD_GTEST(GpuQueueTimelineSnapshot, ChecksWaitAndSubmissionBounds, VerifyGpuQueueTimelineSnapshot_ChecksWaitAndSubmissionBounds)
 NWB_ADHD_GTEST(GpuTimingPacketEnvelopeMetrics, CorrelatesLargeOutOfOrderFrame, VerifyGpuTimingPacketEnvelopeMetrics_CorrelatesLargeOutOfOrderFrame)
 NWB_ADHD_GTEST(GpuTimingPacketEnvelopeMetrics, ReplacesDuplicateRangesWithoutCompletingMissingScopes, VerifyGpuTimingPacketEnvelopeMetrics_ReplacesDuplicateRangesWithoutCompletingMissingScopes)
 NWB_ADHD_GTEST(GpuTimingPacketEnvelopeMetrics, PreservesPartialFramesAcrossGrowthRejectedPreparesAndOutOfOrderRetirement, VerifyGpuTimingPacketEnvelopeMetrics_PreservesPartialFramesAcrossGrowthRejectedPreparesAndOutOfOrderRetirement)

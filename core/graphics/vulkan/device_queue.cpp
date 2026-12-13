@@ -560,18 +560,18 @@ b8 Device::waitForSubmissionTokenInternal(const QueueSubmissionToken& token, con
     waitInfo.semaphoreCount = 1u;
     waitInfo.pSemaphores = &trackingSemaphore;
     waitInfo.pValues = &token.value;
-    const VkResult result = m_context.deviceDispatch.vkWaitSemaphores(m_context.device, &waitInfo, UINT64_MAX);
+    VkResult result = m_context.deviceDispatch.vkWaitSemaphores(m_context.device, &waitInfo, UINT64_MAX);
     if(result == VK_SUCCESS){
-        {
-            NothrowScopedLock producerLock(producerQueue->m_mutex);
-            producerQueue->m_lastFinishedID = Max(producerQueue->m_lastFinishedID, token.value);
-            producerQueue->m_lastObservedFinishedID.store(producerQueue->m_lastFinishedID, MemoryOrder::release);
+        NothrowScopedLock producerLock(producerQueue->m_mutex);
+        result = producerQueue->updateLastFinishedID(token.value);
+        if(result == VK_SUCCESS)
             producerQueue->collectCompletedCommandBuffers();
-        }
-        drainCompletionWatcherForQueue(token.physicalQueueIndex, producerQueue->lastObservedFinishedID());
     }
     else if(result == VK_ERROR_DEVICE_LOST)
         markDeviceLost();
+
+    if(result == VK_SUCCESS)
+        drainCompletionWatcherForQueue(token.physicalQueueIndex, producerQueue->lastObservedFinishedID());
 
     if(result == VK_ERROR_DEVICE_LOST && deviceLossDiagnosticPolicy == DeviceLossDiagnosticPolicy::Capture)
         captureDeviceLoss("submission token wait");

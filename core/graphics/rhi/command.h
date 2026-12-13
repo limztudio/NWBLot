@@ -124,8 +124,8 @@ struct GpuQueueTimelineSnapshot{
 
 
 public:
-    [[nodiscard]] constexpr b8 valid()const noexcept{
-        return queue.valid() && completedValue <= submittedValue;
+    [[nodiscard]] constexpr b8 valid(const u64 minimumCompletedValue = 0u)const noexcept{
+        return queue.valid() && minimumCompletedValue <= completedValue && completedValue <= submittedValue;
     }
 
     [[nodiscard]] constexpr u64 pendingSubmissionCount()const noexcept{

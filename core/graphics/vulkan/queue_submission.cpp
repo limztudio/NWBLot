@@ -551,7 +551,7 @@ Queue::BatchSubmissionResult Queue::submitBatch(const Span<const BatchSubmitEntr
     return BatchSubmissionResult{ BatchSubmissionResult::Status::Accepted, m_lastSubmittedID, VK_SUCCESS };
 }
 
-VkResult Queue::updateLastFinishedID(){
+VkResult Queue::updateLastFinishedID(const u64 minimumCompletedValue){
     if(!m_trackingSemaphore){
         m_lastFinishedID = m_lastSubmittedID;
         m_lastObservedFinishedID.store(m_lastFinishedID, MemoryOrder::release);
@@ -562,12 +562,12 @@ VkResult Queue::updateLastFinishedID(){
     const VkResult res = m_context.deviceDispatch.vkGetSemaphoreCounterValue(m_context.device, m_trackingSemaphore, &completedValue);
     if(res == VK_SUCCESS){
         const GpuQueueTimelineSnapshot observed{ .queue = m_physicalQueue, .submittedValue = m_lastSubmittedID, .completedValue = completedValue };
-        if(!observed.valid()){
+        if(!observed.valid(minimumCompletedValue)){
             if(!m_device.requiresRecreation()){
                 m_device.quarantineDevice();
                 NWB_LOGGER_CRITICAL_WARNING(
-                    FOUNDATION_TEXT("Vulkan: Invalid queue {} timeline (completed={}, submitted={}). Device recreation required."),
-                    m_physicalQueue.index, completedValue, m_lastSubmittedID
+                    FOUNDATION_TEXT("Vulkan: Invalid queue {} timeline (completed={}, expected at least {}, submitted={}). Device recreation required."),
+                    m_physicalQueue.index, completedValue, minimumCompletedValue, m_lastSubmittedID
                 );
             }
             return VK_ERROR_UNKNOWN;

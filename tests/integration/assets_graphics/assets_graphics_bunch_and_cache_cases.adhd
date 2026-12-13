@@ -538,8 +538,26 @@ void VerifyAssetsGraphics_AssetCacheWritesLowercaseAbsolutePathSha1AndSharesAcro
 
     const GraphicsTestPath builtSecond = JoinGraphicsPath(root, "built_second");
     ASSERT_TRUE(BuildAndGatherWithExplicitRepoRoot(testArena, root, assetRoot, builtSecond, JoinGraphicsPath(root, "out_second")));
-    EXPECT_TRUE(SawCapturedMessage(logger, "is already cached"));
+    if(!s_IsFinalBuild)
+        EXPECT_TRUE(SawCapturedMessage(logger, "is already cached"));
     EXPECT_EQ(CountNwbaFilesInDirectory(builtSecond), 0u);
+
+    {
+        GraphicsScratchArena scratch(s_CodecScratchArena);
+        CpuTaskScheduler scheduler(0u);
+        DiscoveredNwbFileVector files(testArena.arena);
+        files.push_back(MakeDiscoveredNwbFile(assetRoot, mixedCaseNwbPath, s_ProjectVirtualRoot, testArena, scratch));
+        const GraphicsTestPath noCache(testArena.arena);
+        ParsedAssetMetadata uncached(testArena.arena);
+        ASSERT_TRUE(RegisterAutoCollectedCookEntryTypes(uncached.entryRegistry, scratch.arena));
+        ASSERT_TRUE(ParseGraphicsAssetMetadata(files, noCache, testArena.arena, scheduler, scratch.arena, uncached));
+        EXPECT_EQ(uncached.entryRegistry.entryCount(), 1u);
+
+        ParsedAssetMetadata cached(testArena.arena);
+        ASSERT_TRUE(RegisterAutoCollectedCookEntryTypes(cached.entryRegistry, scratch.arena));
+        ASSERT_TRUE(ParseGraphicsAssetMetadata(files, JoinGraphicsPath(root, s_CacheDirectory), testArena.arena, scheduler, scratch.arena, cached));
+        EXPECT_EQ(cached.entryRegistry.entryCount(), 0u);
+    }
 
     const Expected<SamplerAsset> cachedSampler = LoadCookedSamplerAsset(JoinGraphicsPath(root, "out_second"), virtualPath, 1u, testArena);
     ASSERT_TRUE(cachedSampler.has_value());

@@ -332,7 +332,7 @@ void VerifyAssetsGraphics_MaterialRejectsMissingInterfaceCookIntegration(){
     const b8 cooked = CookMaterialInterfaceAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot);
     EXPECT_TRUE(wroteAssets);
     EXPECT_FALSE(cooked);
-    EXPECT_TRUE(SawCapturedError(logger, "interface is required"));
+    EXPECT_TRUE(SawCapturedError(logger, "field 'interface' is required"));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(prepared.root));
 }
 
@@ -591,8 +591,11 @@ void VerifyAssetsGraphics_MaterialCodecTypedLayoutBoundary(){
 
         AssetBytes byteSizeMismatchBinary = MakeAssetBytes(testArena);
         CopyAssetBytes(binary, byteSizeMismatchBinary);
-        EXPECT_FALSE(material.typedBlockBytes().empty());
-        EXPECT_TRUE(OverwriteU32InAssetBytes(blockByteCountOffset, cast<u32>(material.typedBlockBytes().size() - 1u), byteSizeMismatchBinary));
+        ASSERT_FALSE(material.typedBlockBytes().empty());
+        const usize blockEnd = blockByteCountOffset + size_of<u32>() + material.typedBlockBytes().size();
+        ASSERT_LE(blockEnd, byteSizeMismatchBinary.size());
+        ASSERT_TRUE(OverwriteU32InAssetBytes(blockByteCountOffset, cast<u32>(material.typedBlockBytes().size() - 1u), byteSizeMismatchBinary));
+        EraseAssetByteRange(byteSizeMismatchBinary, blockEnd - 1u, blockEnd);
         CheckCodecRejectsBinary(codec, material.virtualPath(), byteSizeMismatchBinary, testArena);
 
         ASSERT_GE(binary.size(), s_AvboitPixelShaderEntryBytes * 3u);

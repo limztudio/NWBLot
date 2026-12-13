@@ -8,10 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "cache_utils.h"
 #include "ast/ast_common.h"
 
-#include <core/metascript/arena_names.h>
 #include <core/metascript/preprocessor.h>
 #include <core/metascript/preprocessor_semantics.h>
 
@@ -19,7 +17,6 @@
 #include <global/filesystem/operations_file_io.h>
 #include <global/filesystem/path_identity.h>
 #include <global/numeric_text.h>
-#include <global/sync.h>
 #include <global/text_trim_parse.h>
 
 
@@ -27,98 +24,6 @@
 
 
 NWB_ADHD_BEGIN
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-namespace AdhdBridgeDetail{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-inline constexpr usize s_MaxCachedSourceEntries = 4096u;
-
-struct CachedBridgeSourceEntry{
-    MString content;
-    u64 fileSize = 0u;
-    u64 mtimeLow = 0u;
-    u64 mtimeHigh = 0u;
-
-    explicit CachedBridgeSourceEntry(MetaArena& arena)noexcept
-        : content(arena)
-    {}
-};
-
-struct BridgeSourceCacheState final : NoCopy{
-    Futex lock;
-    MetaArena arena;
-    MStringMap<CachedBridgeSourceEntry> entries;
-
-    BridgeSourceCacheState()noexcept
-        : arena(Core::Metascript::MetascriptArenaScope::s_ParserScratch)
-        , entries(arena)
-    {}
-};
-
-[[nodiscard]] inline BridgeSourceCacheState& QueryBridgeSourceCacheState()noexcept{
-    static BridgeSourceCacheState s_State;
-    return s_State;
-}
-
-[[nodiscard]] inline b8 ReadCachedBridgeSourceText(
-    const ::Path<MetaArena>& resolvedPath,
-    const MStringView cacheKey,
-    MString& outContent,
-    ErrorCode& outError
-){
-    u64 fileSize = 0u;
-    u64 mtimeLow = 0u;
-    u64 mtimeHigh = 0u;
-    const b8 stamped = CacheDetail::QueryDiskFileStamp(resolvedPath, fileSize, mtimeLow, mtimeHigh);
-    if(stamped && !cacheKey.empty()){
-        BridgeSourceCacheState& state = QueryBridgeSourceCacheState();
-        FutexGuard guard(state.lock);
-        const auto found = state.entries.find(cacheKey);
-        if(
-            found != state.entries.end()
-            && found->second.fileSize == fileSize
-            && found->second.mtimeLow == mtimeLow
-            && found->second.mtimeHigh == mtimeHigh
-        ){
-            outContent.assign(found->second.content.data(), found->second.content.size());
-            return true;
-        }
-    }
-
-    const auto read = ReadTextFile(resolvedPath, outContent);
-    if(!read){
-        outError = read.error();
-        return false;
-    }
-    ::StripUtf8Bom(outContent);
-
-    if(stamped && !cacheKey.empty()){
-        BridgeSourceCacheState& state = QueryBridgeSourceCacheState();
-        FutexGuard guard(state.lock);
-        if(state.entries.size() >= s_MaxCachedSourceEntries)
-            state.entries.clear();
-        const auto emplaceResult = state.entries.emplace(MString(cacheKey.data(), cacheKey.size(), state.arena), CachedBridgeSourceEntry(state.arena));
-        CachedBridgeSourceEntry& entry = emplaceResult.first.value();
-        entry.fileSize = fileSize;
-        entry.mtimeLow = mtimeLow;
-        entry.mtimeHigh = mtimeHigh;
-        entry.content.assign(outContent.data(), outContent.size());
-    }
-    return true;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -134,7 +39,9 @@ public:
         const Span<const MStringView> includeDirsGeneric,
         MetaArena& arena
     )
-        : m_parentDirStack(arena)
+        : m_arena(arena)
+        , m_sourceTexts(arena)
+        , m_parentDirStack(arena)
         , m_includeDirs(arena)
     {
         initIncludeDirs(rootDirGeneric, includeDirsGeneric, arena);
@@ -145,7 +52,9 @@ public:
         const Span<const ::Path<::ArenaBase>> includeDirectories,
         MetaArena& arena
     )
-        : m_parentDirStack(arena)
+        : m_arena(arena)
+        , m_sourceTexts(arena)
+        , m_parentDirStack(arena)
         , m_includeDirs(arena)
     {
         initIncludeDirs(rootDirGeneric, includeDirectories, arena);
@@ -197,14 +106,19 @@ public:
                 return false;
 
             const MString resolvedGeneric = PathToGenericString<MChar>(arena, *resolved);
-            MString localContent(arena);
-            ErrorCode readError{};
-            if(!AdhdBridgeDetail::ReadCachedBridgeSourceText(*resolved, MStringView(resolvedGeneric.data(), resolvedGeneric.size()), localContent, readError))
-                return false;
+            const MStringView key(resolvedGeneric.data(), resolvedGeneric.size());
+            const auto found = m_sourceTexts.find(key);
+            if(found != m_sourceTexts.end())
+                outContent.assign(found->second.data(), found->second.size());
+            else{
+                if(!ReadTextFile(*resolved, outContent))
+                    return false;
+                ::StripUtf8Bom(outContent);
+                m_sourceTexts.emplace(MString(key.data(), key.size(), m_arena), MString(outContent.data(), outContent.size(), m_arena));
+            }
 
             const MString parentGeneric = PathToGenericString<MChar>(arena, resolved->parentPath());
             outResolvedKey.assign(resolvedGeneric.data(), resolvedGeneric.size());
-            outContent.assign(localContent.data(), localContent.size());
             m_parentDirStack.push_back(Move(parentGeneric));
             return true;
         };
@@ -246,6 +160,8 @@ public:
 
 
 private:
+    MetaArena& m_arena;
+    MStringMap<MString> m_sourceTexts;
     MVector<MString> m_parentDirStack;
     MVector<MString> m_includeDirs;
 };
@@ -314,9 +230,9 @@ template<typename SourceInputT>
         }
     }
 
-    ErrorCode readError{};
-    if(!AdhdBridgeDetail::ReadCachedBridgeSourceText(outEffectivePath, MStringView(outSourceGeneric.data(), outSourceGeneric.size()), outSourceText, readError)){
-        const auto errMsg = ErrorCodeMessage(metaArena, readError);
+    const auto read = ReadTextFile(outEffectivePath, outSourceText);
+    if(!read){
+        const auto errMsg = ErrorCodeMessage(metaArena, read.error());
         outErrorMessage.assign("failed to read ");
         outErrorMessage.append(sourceKindLabel);
         outErrorMessage.append(" '");
@@ -325,6 +241,7 @@ template<typename SourceInputT>
         outErrorMessage.append(errMsg.data(), errMsg.size());
         return false;
     }
+    ::StripUtf8Bom(outSourceText);
     return true;
 }
 

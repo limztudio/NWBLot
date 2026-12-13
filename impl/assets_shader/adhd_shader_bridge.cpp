@@ -7,6 +7,7 @@
 #include <core/alloc/scratch.h>
 #include <core/assets/asset_producer_fingerprint.h>
 #include <core/metascript/adhd/bridge_utils.h>
+#include <core/metascript/adhd/cache_utils.h>
 #include <core/metascript/adhd/compiler.h>
 #include <core/metascript/adhd/shader_metadata.h>
 

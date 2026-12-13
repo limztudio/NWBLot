@@ -658,8 +658,13 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
                 return pending;
         }
     }
+    const b8 queryHasHeightfield = !world.m_heightfieldShapes.empty();
     if(hasShapeQueries){
-        if(!this.ensurePipeline(GpuShaderId(SpatialQueryKernel<PhysicsSpatialQueryProfile::ShapeOp>), s_PhysicsShaderDefaultVariant))
+        if(queryHasHeightfield){
+            if(!this.ensurePipeline(GpuShaderId(SpatialQueryKernel<PhysicsSpatialQueryProfile::ShapeOp>), s_PhysicsShaderDefaultVariant))
+                return pending;
+        }
+        else if(!this.ensurePipeline(GpuShaderId(SpatialQueryKernel<PhysicsSpatialQueryProfile::ShapeOpNoHeightfield>), s_PhysicsShaderDefaultVariant))
             return pending;
     }
     if(hasRotShapeQueries){
@@ -713,6 +718,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
     sqParams.hasStandardQueries = hasStandardQueries;
     sqParams.queryHasMesh = queryHasMesh;
     sqParams.hasShapeQueries = hasShapeQueries;
+    sqParams.queryHasHeightfield = queryHasHeightfield;
     sqParams.hasRotShapeQueries = hasRotShapeQueries;
     sqParams.lbvhPaddedCount = lbvhPaddedCount;
     sqParams.lbvhSceneMin = f32x4(sceneMin, 0.0f);

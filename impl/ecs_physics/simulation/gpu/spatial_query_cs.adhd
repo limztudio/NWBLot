@@ -31,8 +31,9 @@ void SpatialQueryKernel<const PhysicsSpatialQueryProfile Profile>(
 ){
     const u32 tid = GpuIndex();
     const b8 isRotShape = (Profile == PhysicsSpatialQueryProfile::RotShapeCast);
-    const b8 hasMesh = (Profile == PhysicsSpatialQueryProfile::StandardMesh) || (Profile == PhysicsSpatialQueryProfile::ShapeOp);
-    const b8 isShapeOp = (Profile == PhysicsSpatialQueryProfile::ShapeOp) || (Profile == PhysicsSpatialQueryProfile::RotShapeCast);
+    const b8 isLinearShape = (Profile == PhysicsSpatialQueryProfile::ShapeOp) || (Profile == PhysicsSpatialQueryProfile::ShapeOpNoHeightfield);
+    const b8 hasMesh = (Profile == PhysicsSpatialQueryProfile::StandardMesh) || isLinearShape;
+    const b8 isShapeOp = isLinearShape || isRotShape;
     const b8 useLbvh = (useLbvhFlag != 0u) && (shapeCount >= 2u);
     const u32 queryIdx = queryBaseOffset + tid;
 
@@ -405,6 +406,7 @@ void SpatialQueryKernel<const PhysicsSpatialQueryProfile Profile>(
                     NwbPhysicsTestSpatialQueryShape(
                         isShapeOp,
                         hasMesh,
+                        Profile != PhysicsSpatialQueryProfile::ShapeOpNoHeightfield,
                         isRotShape,
                         queryIdx,
                         shapes,
@@ -493,6 +495,7 @@ void SpatialQueryKernel<const PhysicsSpatialQueryProfile Profile>(
 gpu_instantiate SpatialQueryKernel<PhysicsSpatialQueryProfile::StandardNoMesh>;
 gpu_instantiate SpatialQueryKernel<PhysicsSpatialQueryProfile::StandardMesh>;
 gpu_instantiate SpatialQueryKernel<PhysicsSpatialQueryProfile::ShapeOp>;
+gpu_instantiate SpatialQueryKernel<PhysicsSpatialQueryProfile::ShapeOpNoHeightfield>;
 gpu_instantiate SpatialQueryKernel<PhysicsSpatialQueryProfile::RotShapeCast>;
 
 

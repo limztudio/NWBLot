@@ -2138,6 +2138,7 @@ b8 NwbPhysicsQueryHeightfieldVsQueryShape(
 void NwbPhysicsTestSpatialQueryShape(
     in b8 isShapeOp,
     in b8 hasMesh,
+    in b8 hasHeightfield,
     in b8 isRotShape,
     in u32 queryIdx,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
@@ -2341,6 +2342,10 @@ void NwbPhysicsTestSpatialQueryShape(
                 shapeHit = NwbPhysicsQueryPlaneVsQueryShape(spProxy, pose, qCache0, qSkinR, rayDir3, evalMaxFrac, isCastOp, geomArena, hitMetric, hitPt, hitN);
             }
             else if(shapeType == cast<u32>(ShapeType::Heightfield)){
+                if(!hasHeightfield){
+                    needsCpuFallback = true;
+                    return;
+                }
                 VectorSingle shapeOrig = poseOrigin3;
                 VectorSingle shapeRot = poseRotRaw;
                 NwbPhysicsResolveShapeWorldPose(spProxy, poseOrigin3, poseRotRaw, shapeOrig, shapeRot);

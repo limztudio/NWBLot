@@ -164,6 +164,7 @@ class PhysicsBatchSpatialQueryComputeParams{
     public b8 hasStandardQueries = false;
     public b8 queryHasMesh = false;
     public b8 hasShapeQueries = false;
+    public b8 queryHasHeightfield = false;
     public b8 hasRotShapeQueries = false;
     public u32 lbvhPaddedCount = 0u;
     public f32x4 lbvhSceneMin(0.0f, 0.0f, 0.0f, 0.0f);
@@ -259,7 +260,10 @@ b8 RecordGpuBatchSpatialQueryCompute(mut GpuKernelCommandContext ctx, in Physics
             return false;
     }
     if(params.hasShapeQueries){
-        lastOk = DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::ShapeOp>(ctx, params, queryLbvhBit, params.resultsHandle, params.multiHitHandle);
+        if(params.queryHasHeightfield)
+            lastOk = DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::ShapeOp>(ctx, params, queryLbvhBit, params.resultsHandle, params.multiHitHandle);
+        else
+            lastOk = DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::ShapeOpNoHeightfield>(ctx, params, queryLbvhBit, params.resultsHandle, params.multiHitHandle);
         if(!lastOk)
             return false;
     }

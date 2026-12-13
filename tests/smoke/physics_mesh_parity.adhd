@@ -446,6 +446,8 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
                             regions[1u].destination = dBnd.value();
                             regions[1u].dataSizeBytes = cast<u64>(size_of<NwbRuntimeMeshBounds>());
                             GpuTaskDesc copyDesc;
+                            copyDesc.scheduling.overlapPreferred = false;
+                            copyDesc.scheduling.avoidQueueCrossing = true;
                             copyDesc.setIdentity(Name("physics/smoke/sb_deform_rb_copy")).setMarkerLabel("SoftBody Deform Readback Copy");
                             return graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(regions));
                         },
@@ -470,7 +472,21 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
                         || Abs(readPositions[4u].y - 1.5f) > 1.0e-3f
                         || readBounds[0u].maxBounds.y < 1.49f
                     ){
-                        error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem GPU deform readback mismatch");
+                        f32 centerY = 0.0f;
+                        f32 maxY = 0.0f;
+                        if(readPositions.size() > 4u)
+                            centerY = readPositions[4u].y;
+                        if(!readBounds.empty())
+                            maxY = readBounds[0u].maxBounds.y;
+                        error(
+                            "PhysicsStressSmoke: Wave4C SoftBodyMeshSystem GPU deform readback mismatch (submitted={} read={} positions={} bounds={} centerY={} maxY={})"
+                            , rbToken.has_value()
+                            , rbOk
+                            , readPositions.size()
+                            , readBounds.size()
+                            , centerY
+                            , maxY
+                        );
                         sbOk = false;
                     }
                 }
@@ -656,6 +672,8 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
                             regions[0u].destination = dPos.value();
                             regions[0u].dataSizeBytes = 9u * cast<u64>(size_of<f32x3u>());
                             GpuTaskDesc copyDesc;
+                            copyDesc.scheduling.overlapPreferred = false;
+                            copyDesc.scheduling.avoidQueueCrossing = true;
                             copyDesc.setIdentity(Name("physics/smoke/sb_g2g_rb_copy")).setMarkerLabel("SoftBody G2G Readback Copy");
                             return graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(regions));
                         },
@@ -824,8 +842,9 @@ b8 RunGpuParityWave5And6Subtest(
         dbgOpts.drawShapes = true;
         dbgOpts.depthTest = true;
         physSys.setDebugDrawOptions(dbgOpts);
-        if(!physSys.hasDebugLines()){
-            error("PhysicsStressSmoke: Wave6 hasDebugLines expected true");
+        const b8 expectDebugLines = CanEnableDebugRuntime();
+        if(physSys.hasDebugLines() != expectDebugLines){
+            error("PhysicsStressSmoke: Wave6 hasDebugLines disagrees with debug runtime availability");
             physSys.invalidateResources();
             world.taskScope().wait();
             return false;
@@ -833,7 +852,7 @@ b8 RunGpuParityWave5And6Subtest(
         GpuDebugLineCollector collector;
         const MatrixSingle noCullViewProj = MatrixSet(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
         physSys.collectDebugLines(collector, noCullViewProj);
-        if(collector.depthTestedVertices().empty() || !collector.overlayVertices().empty()){
+        if(collector.depthTestedVertices().empty() == expectDebugLines || !collector.overlayVertices().empty()){
             error("PhysicsStressSmoke: Wave6 depthTest=true collectDebugLines bucket mismatch");
             physSys.invalidateResources();
             world.taskScope().wait();
@@ -843,7 +862,7 @@ b8 RunGpuParityWave5And6Subtest(
         dbgOpts.depthTest = false;
         physSys.setDebugDrawOptions(dbgOpts);
         physSys.collectDebugLines(collector, noCullViewProj);
-        if(!collector.depthTestedVertices().empty() || collector.overlayVertices().empty()){
+        if(!collector.depthTestedVertices().empty() || collector.overlayVertices().empty() == expectDebugLines){
             error("PhysicsStressSmoke: Wave6 depthTest=false collectDebugLines bucket mismatch");
             physSys.invalidateResources();
             world.taskScope().wait();

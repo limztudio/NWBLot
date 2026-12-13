@@ -43,6 +43,7 @@ extern class GraphicsRuntime{
     Expected<void, CpuTaskAdmissionError> render(...);
     void requestDeviceRecreation(...)const;
     b8 runFrame(...);
+    b8 setAdapterIndex(in i32 index);
     b8 setAsyncComputeLaneEnabled(...);
     b8 setBindlessHeapAbi(...);
     b8 setDebugRuntimeEnabled(...);

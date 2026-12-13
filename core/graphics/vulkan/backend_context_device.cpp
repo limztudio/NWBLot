@@ -401,6 +401,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
 
     VkPhysicalDeviceVulkan11Features vulkan11features = VulkanDetail::MakeVkFeatureStruct<VkPhysicalDeviceVulkan11Features>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES);
     vulkan11features.storageBuffer16BitAccess = supportedVulkan11Features.storageBuffer16BitAccess;
+    vulkan11features.uniformAndStorageBuffer16BitAccess = supportedVulkan11Features.uniformAndStorageBuffer16BitAccess;
     vulkan11features.storagePushConstant16 = supportedVulkan11Features.storagePushConstant16;
     vulkan11features.shaderDrawParameters = supportedVulkan11Features.shaderDrawParameters;
     vulkan11features.pNext = pNext;
@@ -420,6 +421,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     vulkan12features.vulkanMemoryModel = supportedVulkan12Features.vulkanMemoryModel;
     vulkan12features.vulkanMemoryModelDeviceScope = supportedVulkan12Features.vulkanMemoryModelDeviceScope;
     vulkan12features.storageBuffer8BitAccess = supportedVulkan12Features.storageBuffer8BitAccess;
+    vulkan12features.uniformAndStorageBuffer8BitAccess = supportedVulkan12Features.uniformAndStorageBuffer8BitAccess;
     vulkan12features.storagePushConstant8 = supportedVulkan12Features.storagePushConstant8;
     vulkan12features.shaderInt8 = supportedVulkan12Features.shaderInt8;
     vulkan12features.pNext = &vulkan11features;

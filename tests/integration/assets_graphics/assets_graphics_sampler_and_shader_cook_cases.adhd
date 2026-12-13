@@ -372,6 +372,55 @@ void VerifyAssetsGraphics_WrongStageAndMalformedEntryInstructionsAreRejected(){
     EXPECT_EQ(entryPointResult4.error(), SpirvEntryPointLookupResult::InvalidSpirv);
 }
 
+void VerifyAssetsGraphics_SpirvStorageCapabilitiesRespectUniformAccess(){
+    const Array<u32, 32u> source(
+        0x07230203u, 0x00010500u, 0u, 16u, 0u,
+        (2u << 16u) | 17u, 1u,
+        (2u << 16u) | 17u, 4434u,
+        (2u << 16u) | 17u, 4449u,
+        (5u << 16u) | 15u, 5u, 1u, PackSpirvAsciiWord(109u, 97u, 105u, 110u), 0u,
+        (4u << 16u) | 32u, 3u, 12u, 2u,
+        (4u << 16u) | 59u, 3u, 4u, 12u,
+        (4u << 16u) | 32u, 6u, 0u, 5u,
+        (4u << 16u) | 59u, 6u, 7u, 0u
+    );
+    Array<u32, 32u> words = source;
+    Array<u32, 32u> expected = source;
+    expected[8u] = 4433u;
+    expected[10u] = 4448u;
+    ASSERT_TRUE(ValidateAndNormalizeSpirvStorageAccess(words));
+    EXPECT_EQ(words, expected);
+    ASSERT_TRUE(ValidateAndNormalizeSpirvStorageAccess(words));
+    EXPECT_EQ(words, expected);
+    EXPECT_TRUE(ResolveSpirvEntryPointName(words, s_ShaderEntryMain, ShaderTypeMask::Compute).has_value());
+
+    words = source;
+    words[26u] = 2u;
+    words[31u] = 2u;
+    ASSERT_TRUE(ValidateAndNormalizeSpirvStorageAccess(words));
+    EXPECT_EQ(words[8u], 4434u);
+    EXPECT_EQ(words[10u], 4449u);
+
+    words = source;
+    words[18u] = 9u;
+    words[23u] = 9u;
+    ASSERT_TRUE(ValidateAndNormalizeSpirvStorageAccess(words));
+    EXPECT_EQ(words[8u], 4434u);
+    EXPECT_EQ(words[10u], 4449u);
+
+    words = source;
+    words[28u] = (5u << 16u) | 59u;
+    EXPECT_FALSE(ValidateAndNormalizeSpirvStorageAccess(words));
+    EXPECT_EQ(words[8u], 4434u);
+    EXPECT_EQ(words[10u], 4449u);
+
+    words = source;
+    words[28u] = (3u << 16u) | 59u;
+    EXPECT_FALSE(ValidateAndNormalizeSpirvStorageAccess(words));
+    EXPECT_EQ(words[8u], 4434u);
+    EXPECT_EQ(words[10u], 4449u);
+}
+
 void VerifyAssetsGraphics_SpirvExecutionModelsAcceptMeshStageAliasesAndRejectUnknown(){
     Vector<SpirvModelStageCase> models = Vector<SpirvModelStageCase>();
     models.reserve(2u);
@@ -1078,6 +1127,7 @@ NWB_ADHD_GTEST(AssetsGraphics, SamplerCookerRejectsDeprecatedVersionMetadata, Ve
 NWB_ADHD_GTEST(AssetsGraphics, ShaderArchiveVariantLookupIsExact, VerifyAssetsGraphics_ShaderArchiveVariantLookupIsExact)
 NWB_ADHD_GTEST(AssetsGraphics, ShaderArchiveRejectsNullAndTruncatedByteViewsWhileAdmittingUnalignedRecords, VerifyAssetsGraphics_ShaderArchiveRejectsNullAndTruncatedByteViewsWhileAdmittingUnalignedRecords)
 NWB_ADHD_GTEST(AssetsGraphics, WrongStageAndMalformedEntryInstructionsAreRejected, VerifyAssetsGraphics_WrongStageAndMalformedEntryInstructionsAreRejected)
+NWB_ADHD_GTEST(AssetsGraphics, SpirvStorageCapabilitiesRespectUniformAccess, VerifyAssetsGraphics_SpirvStorageCapabilitiesRespectUniformAccess)
 NWB_ADHD_GTEST(AssetsGraphics, SpirvExecutionModelsAcceptMeshStageAliasesAndRejectUnknown, VerifyAssetsGraphics_SpirvExecutionModelsAcceptMeshStageAliasesAndRejectUnknown)
 NWB_ADHD_GTEST(AssetsGraphics, SpirvEntryPointViewsRebindCopiedWordsAndRejectMalformedMatches, VerifyAssetsGraphics_SpirvEntryPointViewsRebindCopiedWordsAndRejectMalformedMatches)
 NWB_ADHD_GTEST(AssetsGraphics, CompilerPathTextCapacityChecksWideOverflow, VerifyAssetsGraphics_CompilerPathTextCapacityChecksWideOverflow)

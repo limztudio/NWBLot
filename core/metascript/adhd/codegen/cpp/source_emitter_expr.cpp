@@ -1795,7 +1795,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 if(explicitThreshold)
                     out.append("if(__adhd_total < ").append(gpuTargetQual).append("::s_DefaultCpuThreshold");
                 else{
-                    out.append("if(::AdhdDispatchCost{}");
+                    out.append("if(::AdhdDispatchCost::For(__adhd_cmd, ").append(expr.isGpuGraphLaunch ? "true)" : "false)");
                     for(usize pi = 0u; pi < boundArgNames.size() && pi < paramMeta.size(); ++pi){
                         const Expr* const rawArg = expr.arguments[firstParamArgIdx + pi];
                         const GpuPipelineMergedParam& meta = paramMeta[pi];

@@ -222,12 +222,38 @@ void SlangExprEmitter::emitCallableTypeName(MString& out, const Expr& initExpr)c
     }
 }
 
+MStringView SlangExprEmitter::HalfUpdateName(const Expr& expr, const SymbolTable& symbols)noexcept{
+    if(expr.kind != ExprKind::Binary || !expr.lhs || !expr.rhs)
+        return {};
+    MStringView name;
+    switch(expr.op){
+    case TokenType::PlusEqual:  name = "__adhd_half_add"; break;
+    case TokenType::MinusEqual: name = "__adhd_half_sub"; break;
+    case TokenType::StarEqual:  name = "__adhd_half_mul"; break;
+    case TokenType::SlashEqual: name = "__adhd_half_div"; break;
+    default: return {};
+    }
+    if(expr.lhs->resolvedSimdType == "VectorHalf" || __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.lhs, symbols, nullptr) == "f16")
+        return name;
+    return {};
+}
+
 void SlangExprEmitter::emitExpr(MString& out, const Expr& expr, const b8 omitOuterBinaryParens)const{
     emitExprImpl(out, expr, omitOuterBinaryParens, true);
 }
 
 void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOuterBinaryParens, const b8 padRegSwizzle)const{
     const SymbolTable& symbols = m_typeEmitter.symbols();
+    const b8 arithmetic = expr.kind == ExprKind::Binary
+        && (expr.op == TokenType::Plus || expr.op == TokenType::Minus || expr.op == TokenType::Star || expr.op == TokenType::Slash);
+    const b8 mathCall = expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs
+        && FindBuiltinNumericInfo(expr.lhs->text).kind != SlangBuiltinCallKind::Unsupported;
+    const auto halfType = (arithmetic || mathCall)
+        ? __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(expr, symbols, &m_typeEmitter) : MStringView{};
+    const b8 halfVector = (arithmetic || mathCall) && (expr.resolvedSimdType == "VectorHalf" || halfType == "VectorHalf");
+    const b8 roundHalf = halfVector || halfType == "f16";
+    if(roundHalf)
+        out.append(halfVector ? "half4(float4(" : "half(float(");
 
     switch(expr.kind){
     case ExprKind::IntegerLiteral:
@@ -423,6 +449,14 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omi
         }
         break;
     case ExprKind::Binary:{
+        if(const MStringView update = HalfUpdateName(expr, symbols); !update.empty()){
+            out.append(update).push_back('(');
+            emitExprImpl(out, *expr.lhs, false, false);
+            out.append(expr.lhs->resolvedSimdType == "VectorHalf" ? ", float4(" : ", float(");
+            emitExprImpl(out, *expr.rhs, false, true);
+            out.append("))");
+            break;
+        }
         b8 rhsPadRegSwizzle = padRegSwizzle;
         if(expr.op == TokenType::Equal && expr.lhs){
             const __hidden_adhd_slang_expr_emitter::SlangValueShape lhsShape = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*expr.lhs, symbols, &m_typeEmitter);
@@ -519,6 +553,8 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omi
     default:
         break;
     }
+    if(roundHalf)
+        out.append("))");
 }
 
 void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{

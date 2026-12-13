@@ -1788,20 +1788,6 @@ class Group2CpuGpuRuntimeRunner{
     }
 }
 
-b8 PrepareTestKernelCache(mut GpuKernelPipelineCache kernelCache, mut Device device, in CompiledTestShaderLibrary shaderLib){
-    if(!shaderLib.initialized() || !kernelCache.beginFrame() || !kernelCache.ensureBindingLayout())
-        return false;
-    const CompiledTestShaderLibraryView shaderLibView = shaderLib.view();
-    const BindingLayoutHandle pushLayout = kernelCache.pushBindingLayout();
-    kernelCache.setAutoAcquire(lambda[in shaderLibView, mut device, in pushLayout](in Name shaderId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
-        const ComputePipelineHandle pipe = shaderLibView.createBindlessComputePipeline(device, pushLayout, shaderId, includeAccelStruct);
-        if(!pipe.valid())
-            return MakeUnexpected(Failure());
-        return pipe;
-    });
-    return true;
-}
-
 void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
     CapturingLogger logger = CapturingLogger();
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);

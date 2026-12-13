@@ -40,11 +40,19 @@ extern enum SwapChainOutputMode : u8{
 [cpp_name("::NWB::Core::AdapterInfo")]
 extern class AdapterInfo{
     String name;
+    String driverName;
     u64 dedicatedVideoMemory;
+    Array<u8, 16u> uuid;
+    Array<u8, 8u> luid;
     u32 vendorID;
     u32 deviceID;
+    u32 apiVersion;
+    u32 driverVersion;
+    u32 driverID;
     b8 hasUUID;
     b8 hasLUID;
+    b8 isSoftware;
+    b8 isTranslation;
 };
 
 [cpp_name("::NWB::Core::CommandListHandle")]

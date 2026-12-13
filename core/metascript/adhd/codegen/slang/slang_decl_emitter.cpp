@@ -168,6 +168,7 @@ struct SlangHelperNeeds{
     b8 needMatSplat = false;
     b8 needMatPromote4x4 = false;
     b8 needArrayFill = false;
+    b8 needHalfUpdate = false;
     b8 needArraySize = false;
     u8 mixedVecMask = 0u;
 };
@@ -212,6 +213,8 @@ void ScanTypeRefForSlangHelpers(const TypeRef& type, const SymbolTable& symbols,
 }
 
 void ScanExprForSlangHelpers(const Expr& expr, const SymbolTable& symbols, SlangHelperNeeds& out)noexcept{
+    if(!out.needHalfUpdate && !SlangExprEmitter::HalfUpdateName(expr, symbols).empty())
+        out.needHalfUpdate = true;
     if(expr.targetType)
         ScanTypeRefForSlangHelpers(*expr.targetType, symbols, out);
     if(expr.cachedTypeRef)
@@ -534,6 +537,25 @@ void EmitSlangMatrix3x3InverseHelper(
     out.append("    ").append(scalarType.data(), scalarType.size()).append(" idet = ").append(oneLiteral.data(), oneLiteral.size()).append(" / dot(r0, c0);\r\n");
     out.append("    return transpose(").append(mat3Type.data(), mat3Type.size()).append("(c0 * idet, c1 * idet, c2 * idet));\r\n");
     out.append("}\r\n#endif\r\n\r\n");
+}
+
+void EmitSlangHalfUpdateHelpers(MString& out){
+    out.append("#ifndef __ADHD_HALF_UPDATE_DEFINED\r\n#define __ADHD_HALF_UPDATE_DEFINED\r\n");
+    const auto emit = [&](const MStringView name, const char op){
+        for(const b8 vector : { false, true }){
+            const MStringView type = vector ? "half4" : "half";
+            const MStringView wide = vector ? "float4" : "float";
+            out.append("static ").append(type).append(" __adhd_half_").append(name).append("(inout ").append(type);
+            out.append(" dst, ").append(wide).append(" rhs){ dst = ").append(type).append("(").append(wide).append("(dst) ");
+            out.push_back(op);
+            out.append(" rhs); return dst; }\r\n");
+        }
+    };
+    emit("add", '+');
+    emit("sub", '-');
+    emit("mul", '*');
+    emit("div", '/');
+    out.append("#endif\r\n\r\n");
 }
 
 void EmitSlangArraySizeHelper(MString& out){
@@ -4113,6 +4135,8 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
     }
     if(helperNeeds.mixedVecMask != 0u)
         __hidden_adhd_slang_decl_emitter::EmitSlangMixedVectorHelpers(out, helperNeeds.mixedVecMask);
+    if(helperNeeds.needHalfUpdate)
+        __hidden_adhd_slang_decl_emitter::EmitSlangHalfUpdateHelpers(out);
     if(helperNeeds.needArrayFill)
         __hidden_adhd_slang_decl_emitter::EmitSlangArrayFillHelper(out);
     if(helperNeeds.needArraySize)

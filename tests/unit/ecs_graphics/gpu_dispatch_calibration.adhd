@@ -1,0 +1,285 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/memory.adhd>
+#include <tests/unit/ecs_graphics/hot_reload_test_helpers.adhd>
+#include <tests/unit/ecs_graphics/suite.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_kernel(64)]
+void DispatchCalibrationKernel(mut GpuSpan<u32> data, in u32 rounds){
+    const u32 i = GpuIndex();
+    u32 v = data[i];
+    for(u32 j = 0u; j < rounds; ++j){
+        v ^= v >> 16u;
+        v *= 2246822519u;
+        v ^= v >> 13u;
+        v *= 3266489917u;
+        v ^= v >> 16u;
+    }
+    data[i] = v;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 RunCalibrationGpu(
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache cache,
+    mut CommandList cmd,
+    mut GpuGraphComputeScope scope,
+    mut GpuOwnedDualBuffer<u32> resident,
+    mut Vector<u32> host,
+    in u32 count,
+    in u32 rounds,
+    in b8 graph,
+    in b8 staged,
+    in b8 automatic,
+    mut b8 ranCpu
+){
+    if(graph){
+        if(automatic){
+            if(staged){
+                const u32 before = host[0u];
+                const Expected<GpuTaskId> task = GpuDispatchAuto(scope, DispatchCalibrationKernel, count, host, rounds);
+                if(!task.has_value())
+                    return false;
+                ranCpu = before != host[0u];
+            }
+            else{
+                const u32 before = resident.readCpu()[0u];
+                const Expected<GpuTaskId> task = GpuDispatchAuto(scope, DispatchCalibrationKernel, count, resident, rounds);
+                if(!task.has_value())
+                    return false;
+                ranCpu = before != resident.readCpu()[0u];
+            }
+        }
+        else if(staged){
+            if(!GpuGraphDispatch(scope, DispatchCalibrationKernel, count, host, rounds).has_value())
+                return false;
+        }
+        else if(!GpuGraphDispatch(scope, DispatchCalibrationKernel, count, resident, rounds).has_value())
+            return false;
+        return scope.executeAndSync();
+    }
+
+    mut Device device = graphics.getDevice();
+    cmd.open();
+    GpuKernelCommandContext context(graphics, cache, cmd);
+    b8 ok = false;
+    if(automatic){
+        if(staged){
+            const u32 before = host[0u];
+            ok = GpuDispatchAuto(context, DispatchCalibrationKernel, count, host, rounds);
+            ranCpu = before != host[0u];
+        }
+        else{
+            const u32 before = resident.readCpu()[0u];
+            ok = GpuDispatchAuto(context, DispatchCalibrationKernel, count, resident, rounds);
+            ranCpu = before != resident.readCpu()[0u];
+        }
+    }
+    else if(staged)
+        ok = GpuDispatch(context, DispatchCalibrationKernel, count, host, rounds);
+    else
+        ok = GpuDispatch(context, DispatchCalibrationKernel, count, resident, rounds);
+    cmd.close();
+    if(!ok || cmd.commandRecordingFailed())
+        return false;
+    QueueSubmissionDesc submitDesc;
+    const Expected<QueueSubmissionReceipt> receipt = device.executeCommandLists(cmd, device.getPrimaryPhysicalQueue(CommandQueue::Graphics), submitDesc);
+    if(!receipt.has_value() || !receipt.value().token.valid())
+        return false;
+    cache.recordSpillSubmission(receipt.value().token);
+    if(staged)
+        return context.flushAndApplyWriteBacks(receipt.value().token);
+    return device.waitForIdle();
+}
+
+void MeasureDispatch(
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache cache,
+    mut CommandList cmd,
+    in StringView mode,
+    in b8 graph,
+    in b8 staged,
+    in u32 count,
+    in u32 rounds
+){
+    Vector<u32> host(count, 0u);
+    for(u32 i = 0u; i < count; ++i)
+        host[i] = i + 1u;
+    Vector<u32> cpu = host;
+    Vector<u32> scratch = host;
+    Expected<GpuOwnedDualBuffer<u32>> created = CreateOwnedGpuDualBufferFromData<u32>(graphics.getDevice(), Span<u32>(host), Name("test.calibration"));
+    ASSERT_TRUE(created.has_value());
+    mut GpuOwnedDualBuffer<u32> resident = created.value();
+    GpuGraphComputeScope scope(graphics, cache, "test.calibration");
+
+    const u32 repetitions = Max(1u, 4096u / (count * rounds));
+    String cpuSamples;
+    String gpuSamples;
+    for(u32 trial = 0u; trial < 9u; ++trial){
+        u64 cpuTime = 0ull;
+        u64 gpuTime = 0ull;
+        for(u32 side = 0u; side < 2u; ++side){
+            if(((trial + side) & 1u) == 0u){
+                const Timer start = TimerNow();
+                for(u32 i = 1u; i < repetitions; ++i)
+                    GpuRunCpu(DispatchCalibrationKernel, count, scratch, rounds);
+                GpuRunCpu(DispatchCalibrationKernel, count, cpu, rounds);
+                cpuTime = DurationInNS<u64>(TimerNow(), start) / cast<u64>(repetitions);
+            }
+            else{
+                b8 ranCpu = false;
+                const Timer start = TimerNow();
+                const b8 ok = RunCalibrationGpu(graphics, cache, cmd, scope, resident, host, count, rounds, graph, staged, false, ranCpu);
+                gpuTime = DurationInNS<u64>(TimerNow(), start);
+                ASSERT_TRUE(ok);
+            }
+        }
+        if(trial < 2u)
+            continue;
+        ASSERT_GT(cpuTime, 0ull);
+        ASSERT_GT(gpuTime, 0ull);
+        if(trial > 2u){
+            cpuSamples.append(",");
+            gpuSamples.append(",");
+        }
+        StringAppendFormat(cpuSamples, "{}", cpuTime);
+        StringAppendFormat(gpuSamples, "{}", gpuTime);
+    }
+    if(!staged)
+        ASSERT_TRUE(resident.syncFromGpu());
+    for(u32 i = 0u; i < count; ++i){
+        if(staged){
+            ASSERT_EQ(cpu[i], host[i]);
+        }
+        else{
+            ASSERT_EQ(cpu[i], resident.readCpu()[i]);
+        }
+    }
+    if(repetitions > 1u)
+        EXPECT_NE(scratch[0u], 1u);
+    const String key = StringFormat("timing_{}_{}_{}", mode, rounds, count);
+    const String values = StringFormat("{}/{}", cpuSamples, gpuSamples);
+    RecordTestProperty(key, values);
+}
+
+void VerifyDispatchCalibration(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        mut Device device = session.device();
+        CompiledTestShaderLibrary shaderLib("gpu_dispatch_calibration");
+        GpuKernelPipelineCache cache(graphics);
+        ASSERT_TRUE(PrepareTestKernelCache(cache, device, shaderLib));
+        CommandListParameters params;
+        params.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
+        const Expected<CommandListHandle> list = device.createCommandList(params);
+        ASSERT_TRUE(list.has_value() && list.value().valid());
+        mut CommandList cmd = list.value().deref();
+        for(u32 rounds = 1u; rounds <= 32u; rounds *= 32u){
+            for(u32 count = 64u; count <= 131072u; count *= 2u){
+                MeasureDispatch(graphics, cache, cmd, "direct_resident", false, false, count, rounds);
+                MeasureDispatch(graphics, cache, cmd, "direct_staged", false, true, count, rounds);
+                MeasureDispatch(graphics, cache, cmd, "graph_resident", true, false, count, rounds);
+                MeasureDispatch(graphics, cache, cmd, "graph_staged", true, true, count, rounds);
+            }
+        }
+        cache.reset();
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, DISABLED_AdhdDispatchCalibration, VerifyDispatchCalibration)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyDispatchMode(
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache cache,
+    mut CommandList cmd,
+    in StringView mode,
+    in b8 graph,
+    in b8 staged
+){
+    u32 observedCutoff = 0u;
+    b8 reachedGpu = false;
+    for(u32 count = 64u; count <= 131072u; count *= 2u){
+        Vector<u32> host(count, 7u);
+        Vector<u32> expected(count, 7u);
+        Expected<GpuOwnedDualBuffer<u32>> created = CreateOwnedGpuDualBufferFromData<u32>(graphics.getDevice(), Span<u32>(host), Name("test.profile"));
+        ASSERT_TRUE(created.has_value());
+        mut GpuOwnedDualBuffer<u32> resident = created.value();
+        GpuGraphComputeScope scope(graphics, cache, "test.profile");
+        b8 ranCpu = false;
+        if(!staged){
+            ASSERT_TRUE(RunCalibrationGpu(graphics, cache, cmd, scope, resident, host, count, 1u, graph, false, false, ranCpu));
+            ASSERT_TRUE(resident.syncFromGpu());
+            GpuRunCpu(DispatchCalibrationKernel, count, expected, 1u);
+        }
+        GpuRunCpu(DispatchCalibrationKernel, count, expected, 1u);
+        ASSERT_TRUE(RunCalibrationGpu(graphics, cache, cmd, scope, resident, host, count, 1u, graph, staged, true, ranCpu));
+        if(ranCpu){
+            ASSERT_FALSE(reachedGpu);
+            observedCutoff = count;
+        }
+        else{
+            reachedGpu = true;
+            if(!staged)
+                ASSERT_TRUE(resident.syncFromGpu());
+        }
+        if(staged){
+            ASSERT_EQ(host[0u], expected[0u]);
+            ASSERT_EQ(host[count - 1u], expected[count - 1u]);
+        }
+        else{
+            ASSERT_EQ(resident.readCpu()[0u], expected[0u]);
+            ASSERT_EQ(resident.readCpu()[count - 1u], expected[count - 1u]);
+        }
+    }
+    RecordUnsignedTestProperty(StringFormat("observed_{}", mode), observedCutoff);
+}
+
+void VerifyAdhdDispatchProfile(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        mut Device device = session.device();
+        CompiledTestShaderLibrary shaderLib("gpu_dispatch_calibration");
+        GpuKernelPipelineCache cache(graphics);
+        ASSERT_TRUE(PrepareTestKernelCache(cache, device, shaderLib));
+        CommandListParameters params;
+        params.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
+        const Expected<CommandListHandle> list = device.createCommandList(params);
+        ASSERT_TRUE(list.has_value() && list.value().valid());
+        mut CommandList cmd = list.value().deref();
+        VerifyDispatchMode(graphics, cache, cmd, "direct_resident", false, false);
+        VerifyDispatchMode(graphics, cache, cmd, "direct_staged", false, true);
+        VerifyDispatchMode(graphics, cache, cmd, "graph_resident", true, false);
+        VerifyDispatchMode(graphics, cache, cmd, "graph_staged", true, true);
+        cache.reset();
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, AdhdDispatchProfile, VerifyAdhdDispatchProfile)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

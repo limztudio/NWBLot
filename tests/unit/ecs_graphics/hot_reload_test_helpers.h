@@ -13,7 +13,9 @@
 #include <core/perf/timing.h>
 #include <core/task/cpu/scheduler.h>
 #include <core/task/gpu/scheduler.h>
+#include <global/environment.h>
 #include <global/filesystem/operations.h>
+#include <tests/common/gtest_sdk.h>
 #include <global/gpu_span.h>
 #include <tests/unit/graphics/resource_test_helpers.h>
 
@@ -143,16 +145,17 @@ class CompiledTestShaderLibraryView;
 
 class CompiledTestShaderLibrary final : NoCopy{
 public:
-    CompiledTestShaderLibrary()
+    explicit CompiledTestShaderLibrary(const AStringView moduleName = "gpu_kernel_dispatcher_cases")
         : m_arena(Name("tests/unit/ecs_graphics/slang_compile"))
         , m_entryNamesById(0u, Hasher<Name>(), EqualTo<Name>(), m_arena)
     {
-#if defined(NWB_ECS_GRAPHICS_TEST_SLANGI_PATH)
-        const ::Path<Core::Alloc::ScratchArena> slangiPath(m_arena, TStringView(FOUNDATION_TEXT(NWB_ECS_GRAPHICS_TEST_SLANGI_PATH)));
-        const AString<Core::Alloc::ScratchArena> slangiGeneric = PathToGenericString<char>(m_arena, slangiPath);
-        if(slangiGeneric.empty())
-            return;
-        const AString<Core::Alloc::ScratchArena> slangiDir = PathToGenericString<char>(m_arena, slangiPath.parentPath());
+#if defined(NWB_ECS_GRAPHICS_TEST_SHADER_DIR)
+        const AString<Core::Alloc::ScratchArena> slangiDir(NWB_ECS_GRAPHICS_TEST_SHADER_DIR, m_arena);
+        AString<Core::Alloc::ScratchArena> slangiGeneric(slangiDir, m_arena);
+        slangiGeneric.append("/").append(moduleName).append(".adhd.slangi");
+        const AString<Core::Alloc::ScratchArena> module(moduleName, m_arena);
+        AString<Core::Alloc::ScratchArena> sourcePath(moduleName, m_arena);
+        sourcePath.append(".slang");
 
         SlangGlobalSessionDesc globalDesc{};
         globalDesc.structureSize = sizeof(SlangGlobalSessionDesc);
@@ -217,8 +220,8 @@ public:
 
         Slang::ComPtr<slang::IBlob> loadDiagBlob;
         m_module = m_session->loadModuleFromSourceString(
-            "gpu_kernel_dispatcher_cases",
-            "gpu_kernel_dispatcher_cases.slang",
+            module.c_str(),
+            sourcePath.c_str(),
             wrapperSource.c_str(),
             loadDiagBlob.writeRef()
         );
@@ -233,7 +236,7 @@ public:
                 if(!epName || epName[0] == '\0')
                     continue;
                 AString<Core::Alloc::ScratchArena> fullAssetName(m_arena);
-                fullAssetName.assign("tests/unit/ecs_graphics/gpu_kernel_dispatcher_cases/");
+                fullAssetName.assign("tests/unit/ecs_graphics/").append(moduleName).append("/");
                 fullAssetName.append(epName);
                 m_entryNamesById.emplace(Name(fullAssetName.c_str()), AString<Core::Alloc::ScratchArena>(epName, m_arena));
             }
@@ -420,7 +423,17 @@ public:
         abi.samplerBinding = 0u;
         abi.accelStructBinding = 0u;
         m_graphics.setBindlessHeapAbi(abi);
+        const auto adapter = ReadEnvironmentVariable(m_arena, "NWB_ADHD_TEST_ADAPTER");
+        if(!adapter.has_value())
+            return;
+        if(adapter.value().has_value()){
+            const auto index = ParseU64(adapter.value().value());
+            if(!index.has_value() || index.value() > static_cast<u64>(Limit<i32>::s_Max) || !m_graphics.setAdapterIndex(static_cast<i32>(index.value())))
+                return;
+        }
         m_initialized = m_graphics.initHeadless();
+        if(m_initialized)
+            recordDevice();
     }
 
     ~HeadlessGraphicsRuntimeFixture()noexcept{
@@ -434,6 +447,51 @@ public:
     [[nodiscard]] b8 initialized()const noexcept{ return m_initialized; }
     [[nodiscard]] Core::GraphicsRuntime& graphics()noexcept{ return m_graphics; }
     [[nodiscard]] Core::GraphicsBackend::Device& device()const noexcept{ return m_graphics.getDevice(); }
+
+
+private:
+    void recordDevice(){
+        const auto selected = m_graphics.getSelectedAdapterInfo();
+        if(!selected.has_value())
+            return;
+        const auto& info = selected.value();
+        const auto recordNumber = [](const AStringView key, const u32 value){
+            Array<char, s_UsizeDecimalDigitCount> text{};
+            RecordTestProperty(key, FormatDecimal(value, text));
+        };
+        RecordTestProperty("adapter_name", info.name);
+        RecordTestProperty("driver_name", info.driverName);
+        recordNumber("vendor_id", info.vendorID);
+        recordNumber("device_id", info.deviceID);
+        recordNumber("driver_id", info.driverID);
+        recordNumber("driver_version", info.driverVersion);
+        recordNumber("software", info.isSoftware);
+        recordNumber("translation", info.isTranslation);
+        recordNumber("wave_size", m_graphics.queryWaveLaneCount());
+        AString<Core::Alloc::GlobalArena> uuid(m_arena);
+        AString<Core::Alloc::GlobalArena> luid(m_arena);
+        if(info.hasUUID){
+            for(const u8 byte : info.uuid)
+                AppendHexByte(byte, uuid);
+        }
+        if(info.hasLUID){
+            for(const u8 byte : info.luid)
+                AppendHexByte(byte, luid);
+        }
+        RecordTestProperty("uuid", uuid);
+        RecordTestProperty("luid", luid);
+
+        const AdhdDispatchProfile& profile = m_graphics.adhdDispatchProfile();
+        if(profile.calibrated){
+            AString<Core::Alloc::GlobalArena> encoded("v1:", m_arena);
+            encoded.append(uuid);
+            for(const u32 value : { info.driverVersion, profile.direct.resident, profile.direct.staged, profile.graph.resident, profile.graph.staged }){
+                encoded.push_back(':');
+                AppendUnsignedDecimal(encoded, value);
+            }
+            RecordTestProperty("active_profile", encoded);
+        }
+    }
 
 
 private:

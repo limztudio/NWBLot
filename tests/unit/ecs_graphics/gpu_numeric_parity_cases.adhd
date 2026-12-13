@@ -1,0 +1,172 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/memory.adhd>
+#include <tests/unit/ecs_graphics/hot_reload_test_helpers.adhd>
+#include <tests/unit/ecs_graphics/suite.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_SharedNumericRows = 9u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_kernel(8)]
+void SharedNumericParityKernel(
+    in GpuSpan<f32x4> inputs,
+    in GpuSpan<f16x4> halfInputs,
+    mut GpuSpan<u32x4> bits,
+    mut GpuSpan<f32x4> results,
+    mut GpuSpan<f16x4> halfResults
+){
+    const u32 i = GpuIndex();
+    const u32 base = i * s_SharedNumericRows;
+    const VectorSingle a = VectorSingle(inputs[i]);
+    VectorSingle whole = VectorSingle(0.0f);
+    results[base] = f32x4(ModF(a, whole));
+    results[base + 1u] = f32x4(whole);
+    results[base + 2u] = f32x4(Truncate(a));
+    results[base + 3u] = f32x4(FMod(a, 2.0f));
+    const auto packed = F32ToF16(a);
+    bits[i] = packed;
+    results[base + 4u] = F16ToF32(packed);
+
+    const VectorSingle b = VectorSingle(1.0f, 0.0f, -1.0f, 4.0f);
+    const b8x2 pair = a.xy < b.xy;
+    const b8x3 triple = a.xyz <= b.xyz;
+    const VectorSingle narrow = Select(pair, a, Select(!pair, b.yx + 1.0f, a.zw));
+    results[base + 5u] = f32x4(narrow);
+    results[base + 6u] = f32x4(Select(triple, a, b));
+    results[base + 7u] = f32x4(TanH(a));
+
+    const VectorHalf h = VectorHalf(halfInputs[i]);
+    const VectorHalf one = VectorHalf(1.0h);
+    const VectorHalf delta = (h + one) - h;
+    const VectorHalf fused = Fma(h, one, one) - h;
+    VectorHalf compound = h;
+    compound += one;
+    compound -= h;
+    halfResults[i] = f16x4(delta.x, fused.x, compound.x, Dot(h.xy, one.xy) - h.x);
+
+    VectorHalf s = VectorHalf(0.0h);
+    VectorHalf c = VectorHalf(0.0h);
+    SinCos(VectorHalf(h.y), s, c);
+    f16 integer = 0.0h;
+    const f16 fraction = ModF(h.z, integer);
+    results[base + 8u] = f32x4(cast<f32>(s.x), cast<f32>(c.x), cast<f32>(fraction), cast<f32>(integer));
+}
+
+void VerifySharedNumericCpuGpuParity(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        mut Device device = session.device();
+        CompiledTestShaderLibrary shaderLib("gpu_numeric_parity_cases");
+        GpuKernelPipelineCache kernelCache(graphics);
+        ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
+
+        const Array<f32x4, 9u> inputs(
+            f32x4(-3.5f, 1.5f, -2.0f, 0.25f),
+            f32x4(65504.0f, 0.00006103515625f, -65504.0f, -0.00006103515625f),
+            f32x4(0.0f, 0.0f, 0.0f, 0.0f),
+            f32x4(1.0f, -2.0f, -1.25f, -3.75f),
+            f32x4(2.0f, 0.0f, 1.0f, -1.0f),
+            f32x4(31.875f, -0.125f, 15.5f, 7.75f),
+            f32x4(1024.0f, -1.0f, -0.5f, 8.0f),
+            f32x4(-2048.0f, -1.0f, 3.25f, 4.0f),
+            f32x4(2048.0f, 1.0f, -1.5f, -2048.0f)
+        );
+        const u32 count = cast<u32>(inputs.size());
+        Vector<f16x4> halfInputs(count);
+        for(u32 i = 0u; i < count; ++i)
+            halfInputs[i] = f16x4(inputs[i].x, inputs[i].y, inputs[i].z, inputs[i].w);
+        Vector<u32x4> cpuBits(count);
+        Vector<u32x4> gpuBits(count);
+        Vector<f32x4> cpu(count * s_SharedNumericRows);
+        Vector<f32x4> gpu(count * s_SharedNumericRows);
+        Vector<f16x4> cpuHalf(count);
+        Vector<f16x4> gpuHalf(count);
+        GpuRunCpu(SharedNumericParityKernel, count, inputs, halfInputs, cpuBits, cpu, cpuHalf);
+        {
+            GpuGraphComputeScope scope(graphics, kernelCache, "unit.shared_numeric_parity");
+            const Expected<GpuTaskId> task = GpuGraphDispatch(scope, SharedNumericParityKernel, count, inputs, halfInputs, gpuBits, gpu, gpuHalf);
+            ASSERT_TRUE(task.has_value());
+            ASSERT_TRUE(scope.executeAndSync());
+        }
+
+        EXPECT_EQ(cpuBits[0u].x, 0xc300u);
+        EXPECT_EQ(cpuBits[1u].x, 0x7bffu);
+        EXPECT_EQ(cpuBits[1u].y, 0x0400u);
+        EXPECT_EQ(cpuBits[1u].z, 0xfbffu);
+        EXPECT_EQ(cpuBits[1u].w, 0x8400u);
+        EXPECT_EQ(cpu[0u].x, -0.5f);
+        EXPECT_EQ(cpu[1u].x, -3.0f);
+        EXPECT_EQ(cpu[2u].x, -3.0f);
+        EXPECT_EQ(cpu[3u].x, -1.5f);
+        EXPECT_EQ(cpu[5u].x, -3.5f);
+        EXPECT_EQ(cpu[5u].y, 2.0f);
+        EXPECT_EQ(cpu[5u].z, 0.0f);
+        EXPECT_EQ(cpu[5u].w, 0.0f);
+        EXPECT_EQ(cpu[6u].z, -2.0f);
+        EXPECT_EQ(cpu[6u].w, 4.0f);
+        EXPECT_NEAR(cpu[7u].x, -0.9981779f, 0.00001f);
+        EXPECT_NEAR(cpu[8u].x, 0.997495f, 0.002f);
+        EXPECT_NEAR(cpu[8u].y, 0.0707372f, 0.002f);
+        const u32 last = count - 1u;
+        EXPECT_EQ(cpu[last * s_SharedNumericRows + 8u].z, -0.5f);
+        EXPECT_EQ(cpu[last * s_SharedNumericRows + 8u].w, -1.0f);
+        EXPECT_EQ(cast<f32>(cpuHalf[0u].x), 1.0f);
+        EXPECT_EQ(cast<f32>(cpuHalf[last].x), 0.0f);
+        EXPECT_EQ(cast<f32>(cpuHalf[last].y), 0.0f);
+        EXPECT_EQ(cast<f32>(cpuHalf[last].z), 0.0f);
+        EXPECT_EQ(cast<f32>(cpuHalf[last].w), 0.0f);
+
+        for(u32 i = 0u; i < count; ++i){
+            const u32 base = i * s_SharedNumericRows;
+            EXPECT_EQ(gpuBits[i].x, cpuBits[i].x);
+            EXPECT_EQ(gpuBits[i].y, cpuBits[i].y);
+            EXPECT_EQ(gpuBits[i].z, cpuBits[i].z);
+            EXPECT_EQ(gpuBits[i].w, cpuBits[i].w);
+            EXPECT_EQ(cpu[base + 4u].x, inputs[i].x);
+            EXPECT_EQ(cpu[base + 4u].y, inputs[i].y);
+            EXPECT_EQ(cpu[base + 4u].z, inputs[i].z);
+            EXPECT_EQ(cpu[base + 4u].w, inputs[i].w);
+            for(u32 j = base; j < base + 7u; ++j){
+                EXPECT_EQ(gpu[j].x, cpu[j].x);
+                EXPECT_EQ(gpu[j].y, cpu[j].y);
+                EXPECT_EQ(gpu[j].z, cpu[j].z);
+                EXPECT_EQ(gpu[j].w, cpu[j].w);
+            }
+            EXPECT_NEAR(gpu[base + 7u].x, cpu[base + 7u].x, 0.00001f);
+            EXPECT_NEAR(gpu[base + 7u].y, cpu[base + 7u].y, 0.00001f);
+            EXPECT_NEAR(gpu[base + 7u].z, cpu[base + 7u].z, 0.00001f);
+            EXPECT_NEAR(gpu[base + 7u].w, cpu[base + 7u].w, 0.00001f);
+            EXPECT_NEAR(gpu[base + 8u].x, cpu[base + 8u].x, 0.002f);
+            EXPECT_NEAR(gpu[base + 8u].y, cpu[base + 8u].y, 0.002f);
+            EXPECT_EQ(gpu[base + 8u].z, cpu[base + 8u].z);
+            EXPECT_EQ(gpu[base + 8u].w, cpu[base + 8u].w);
+            EXPECT_EQ(cast<f32>(gpuHalf[i].x), cast<f32>(cpuHalf[i].x));
+            EXPECT_EQ(cast<f32>(gpuHalf[i].y), cast<f32>(cpuHalf[i].y));
+            EXPECT_EQ(cast<f32>(gpuHalf[i].z), cast<f32>(cpuHalf[i].z));
+            EXPECT_EQ(cast<f32>(gpuHalf[i].w), cast<f32>(cpuHalf[i].w));
+        }
+        kernelCache.reset();
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, SharedNumericCpuGpuParity, VerifySharedNumericCpuGpuParity)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

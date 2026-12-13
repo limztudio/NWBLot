@@ -2,6 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [cpp_name("::NWB::Tests::EcsGraphics::TestFallbackBinarySource")]
 extern class TestFallbackBinarySource : IAssetBinarySource{
     TestFallbackBinarySource(in auto arena);
@@ -35,6 +41,7 @@ extern class CompiledTestShaderLibraryView{
 [cpp_name("::NWB::Tests::EcsGraphics::CompiledTestShaderLibrary")]
 extern class CompiledTestShaderLibrary : NoCopy{
     CompiledTestShaderLibrary();
+    CompiledTestShaderLibrary(in StringView moduleName);
     b8 initialized()const;
     CompiledTestShaderLibraryView view()const;
     ComputePipelineHandle createBindlessComputePipeline(mut Device device, in BindingLayoutHandle pushLayout, in Name shaderId, in b8 includeAccelStruct)const;
@@ -54,6 +61,24 @@ extern class HeadlessGraphicsRuntimeFixture : NoCopy{
     mut GraphicsRuntime graphics();
     mut Device device()const;
 };
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 PrepareTestKernelCache(mut GpuKernelPipelineCache kernelCache, mut Device device, in CompiledTestShaderLibrary shaderLib){
+    if(!shaderLib.initialized() || !kernelCache.beginFrame() || !kernelCache.ensureBindingLayout())
+        return false;
+    const CompiledTestShaderLibraryView shaderLibView = shaderLib.view();
+    const BindingLayoutHandle pushLayout = kernelCache.pushBindingLayout();
+    kernelCache.setAutoAcquire(lambda[in shaderLibView, mut device, in pushLayout](in Name shaderId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+        const ComputePipelineHandle pipe = shaderLibView.createBindlessComputePipeline(device, pushLayout, shaderId, includeAccelStruct);
+        if(!pipe.valid())
+            return MakeUnexpected(Failure());
+        return pipe;
+    });
+    return true;
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

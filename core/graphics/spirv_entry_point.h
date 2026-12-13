@@ -29,6 +29,7 @@ namespace SpirvEntryPointLookupResult{
 
 
 [[nodiscard]] b8 IsValidSpirvModuleWords(Span<const u32> words)noexcept;
+[[nodiscard]] b8 ValidateAndNormalizeSpirvStorageAccess(Span<u32> words)noexcept;
 
 [[nodiscard]] Expected<AStringView, SpirvEntryPointLookupResult::Enum> ResolveSpirvEntryPointName(Span<const u32> words, AStringView entryName, ShaderType::Mask shaderType)noexcept;
 

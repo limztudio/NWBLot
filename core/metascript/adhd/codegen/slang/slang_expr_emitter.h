@@ -165,6 +165,7 @@ public:
     void setCallableRegistry(const SlangCallableRegistry* const registry)const noexcept{ m_callableRegistry = registry; }
     void setActiveCallableInstIndex(const i32 instIndex)const noexcept{ m_activeCallableInstIndex = instIndex; }
     [[nodiscard]] static b8 IsPureArrayReceiverExpr(const Expr* e)noexcept;
+    [[nodiscard]] static MStringView HalfUpdateName(const Expr& expr, const SymbolTable& symbols)noexcept;
     [[nodiscard]] const SlangCallableRegistry* callableRegistry()const noexcept{ return m_callableRegistry; }
     void emitCallableTypeName(MString& out, const Expr& initExpr)const;
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;

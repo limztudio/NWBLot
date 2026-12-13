@@ -48,6 +48,7 @@ if(TARGET nwb_adhd_compiler AND Python3_Interpreter_FOUND)
 endif()
 
 if(Python3_Interpreter_FOUND)
+    add_test(NAME nwb_adhd_gpu_hardware_unit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/test_adhd_gpu_hardware.py")
     add_test(NAME nwb_ui_skin_publication_unit COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/unit/ui_skin_publication_tests.py")
     set_tests_properties(nwb_ui_skin_publication_unit PROPERTIES TIMEOUT ${_nwb_cli_integration_timeout_seconds})
 endif()

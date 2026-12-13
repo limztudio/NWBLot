@@ -119,17 +119,26 @@ void PopulateAdapterInfo(const VolkInstanceTable& instanceDispatch, VkPhysicalDe
     properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
     VkPhysicalDeviceIDProperties idProperties = {};
     idProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES;
+    VkPhysicalDeviceDriverProperties driverProperties = {};
+    driverProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
+    idProperties.pNext = &driverProperties;
     properties2.pNext = &idProperties;
     instanceDispatch.vkGetPhysicalDeviceProperties2(physicalDevice, &properties2);
 
     const auto& properties = properties2.properties;
     outAdapter.name = properties.deviceName;
+    outAdapter.driverName = driverProperties.driverName;
     outAdapter.vendorID = properties.vendorID;
     outAdapter.deviceID = properties.deviceID;
+    outAdapter.apiVersion = properties.apiVersion;
+    outAdapter.driverVersion = properties.driverVersion;
+    outAdapter.driverID = static_cast<u32>(driverProperties.driverID);
+    outAdapter.isSoftware = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
+    outAdapter.isTranslation = driverProperties.driverID == VK_DRIVER_ID_MESA_DOZEN || driverProperties.driverID == VK_DRIVER_ID_MOLTENVK;
     outAdapter.dedicatedVideoMemory = GetDeviceLocalMemoryBytes(instanceDispatch, physicalDevice);
 
     FOUNDATION_MEMCPY(outAdapter.uuid.data(), outAdapter.uuid.size(), idProperties.deviceUUID, outAdapter.uuid.size());
-    outAdapter.hasUUID = true;
+    outAdapter.hasUUID = outAdapter.uuid != AdapterInfo::UUID{};
     outAdapter.luid = {};
     outAdapter.hasLUID = false;
     if(idProperties.deviceLUIDValid){

@@ -16,6 +16,14 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 GraphicsRuntime::setAdapterIndex(const i32 index)noexcept{
+    if(m_instanceCreated || index < -1)
+        return false;
+
+    m_deviceCreationParams.adapterIndex = index;
+    return true;
+}
+
 b8 GraphicsRuntime::setDebugRuntimeEnabled(b8 enabled)noexcept{
     if(enabled && !CanEnableDebugRuntime())
         return false;

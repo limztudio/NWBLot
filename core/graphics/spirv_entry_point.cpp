@@ -23,6 +23,18 @@ namespace __hidden_spirv_entry_point{
 
 
 inline constexpr u16 s_OpEntryPoint = 15u;
+inline constexpr u16 s_OpCapability = 17u;
+inline constexpr u16 s_OpTypePointer = 32u;
+inline constexpr u16 s_OpTypeForwardPointer = 39u;
+inline constexpr u16 s_OpVariable = 59u;
+inline constexpr u16 s_OpTypeUntypedPointerKHR = 4417u;
+inline constexpr u16 s_OpUntypedVariableKHR = 4418u;
+inline constexpr u32 s_StorageClassUniform = 2u;
+inline constexpr u32 s_StorageClassStorageBuffer = 12u;
+inline constexpr u32 s_StorageBuffer16BitAccess = 4433u;
+inline constexpr u32 s_UniformAndStorageBuffer16BitAccess = 4434u;
+inline constexpr u32 s_StorageBuffer8BitAccess = 4448u;
+inline constexpr u32 s_UniformAndStorageBuffer8BitAccess = 4449u;
 inline constexpr u32 s_SpirvMagic = 0x07230203u;
 inline constexpr usize s_SpirvHeaderWords = 5u;
 inline constexpr usize s_SpirvMagicWordIndex = 0u;
@@ -137,8 +149,60 @@ template<typename Source>
     return entryPoint;
 }
 
+struct StorageAccess{
+    usize capabilityEnd = s_SpirvHeaderWords;
+    b8 hasBroadCapability = false;
+    b8 hasUniform = false;
+    b8 hasStoragePointer = false;
+    b8 hasStorageVariable = false;
+
+
+    template<typename Source>
+    [[nodiscard]] b8 observe(const Source& source, const usize index, const u16 opcode, const u16 count)noexcept{
+        if(opcode == s_OpCapability){
+            if(count != 2u || index != capabilityEnd)
+                return false;
+            capabilityEnd += count;
+            const u32 capability = source.word(index + 1u);
+            if(capability == s_UniformAndStorageBuffer16BitAccess || capability == s_UniformAndStorageBuffer8BitAccess)
+                hasBroadCapability = true;
+        }
+        else if(opcode == s_OpTypePointer || opcode == s_OpTypeForwardPointer || opcode == s_OpTypeUntypedPointerKHR){
+            if(count != (opcode == s_OpTypePointer ? 4u : 3u))
+                return false;
+            const u32 storageClass = source.word(index + 2u);
+            hasUniform |= storageClass == s_StorageClassUniform;
+            hasStoragePointer |= storageClass == s_StorageClassStorageBuffer;
+        }
+        else if(opcode == s_OpVariable || opcode == s_OpUntypedVariableKHR){
+            if(count < 4u || count > (opcode == s_OpVariable ? 5u : 6u))
+                return false;
+            const u32 storageClass = source.word(index + 3u);
+            hasUniform |= storageClass == s_StorageClassUniform;
+            hasStorageVariable |= storageClass == s_StorageClassStorageBuffer;
+        }
+        return true;
+    }
+
+    void normalize(const Span<u32> words)const noexcept{
+        // Slang can request uniform access for storage buffers. Any Uniform pointer or variable keeps the original requirements.
+        if(!hasBroadCapability || hasUniform || !hasStoragePointer || !hasStorageVariable)
+            return;
+        for(usize i = s_SpirvHeaderWords + 1u; i < capabilityEnd; i += 2u){
+            if(words[i] == s_UniformAndStorageBuffer16BitAccess)
+                words[i] = s_StorageBuffer16BitAccess;
+            else if(words[i] == s_UniformAndStorageBuffer8BitAccess)
+                words[i] = s_StorageBuffer8BitAccess;
+        }
+    }
+};
+
 template<typename Source, typename EntryPointCallback>
-[[nodiscard]] FOUNDATION_INLINE b8 ScanSpirvEntryPoints(const Source& source, EntryPointCallback entryPointCallback)noexcept(noexcept(entryPointCallback(*static_cast<SpirvEntryPointInstruction*>(nullptr))) && IsNothrowDestructible_V<EntryPointCallback>){
+[[nodiscard]] FOUNDATION_INLINE b8 ScanSpirvEntryPoints(
+    const Source& source,
+    EntryPointCallback entryPointCallback,
+    StorageAccess* const storageAccess = nullptr
+)noexcept(noexcept(entryPointCallback(*static_cast<SpirvEntryPointInstruction*>(nullptr))) && IsNothrowDestructible_V<EntryPointCallback>){
     const usize wordCount = source.size();
     if(!source.valid() || wordCount < s_SpirvHeaderWords)
         return false;
@@ -154,6 +218,9 @@ template<typename Source, typename EntryPointCallback>
             return false;
 
         if(static_cast<usize>(instructionWordCount) > wordCount - instructionIndex)
+            return false;
+
+        if(storageAccess && !storageAccess->observe(source, instructionIndex, opcode, instructionWordCount))
             return false;
 
         if(opcode == s_OpEntryPoint){
@@ -202,6 +269,21 @@ template<typename Source>
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+b8 ValidateAndNormalizeSpirvStorageAccess(const Span<u32> words)noexcept{
+    __hidden_spirv_entry_point::StorageAccess access;
+    b8 hasEntryPoint = false;
+    if(!__hidden_spirv_entry_point::ScanSpirvEntryPoints(
+        __hidden_spirv_entry_point::SpirvWordSource{ words },
+        [&](const __hidden_spirv_entry_point::SpirvEntryPointInstruction&)noexcept{ hasEntryPoint = true; },
+        &access
+    ))
+        return false;
+    if(!hasEntryPoint || words[3u] == 0u || words[4u] != 0u)
+        return false;
+    access.normalize(words);
+    return true;
+}
 
 b8 IsValidSpirvModuleWords(const Span<const u32> words)noexcept{
     return __hidden_spirv_entry_point::ScanSpirvEntryPoints(__hidden_spirv_entry_point::SpirvWordSource{ words }, [](const __hidden_spirv_entry_point::SpirvEntryPointInstruction&)noexcept{});

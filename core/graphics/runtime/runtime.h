@@ -12,6 +12,7 @@
 #include <core/graphics/runtime/render_pass_collection.h>
 #include <core/graphics/runtime/standalone_service.h>
 
+#include <global/adhd_dispatch_profile.h>
 #include <global/inplace_function.h>
 #include <global/sync.h>
 
@@ -69,6 +70,7 @@ public:
 public:
     b8 init(const Common::FrameData& data);
     b8 initHeadless();
+    b8 setAdapterIndex(i32 index)noexcept;
     b8 setDebugRuntimeEnabled(b8 enabled)noexcept;
     b8 setHardwareRayTracingPolicy(HardwareRayTracingPolicy::Enum policy)noexcept;
     b8 setAsyncComputeLaneEnabled(b8 enabled)noexcept;
@@ -94,6 +96,7 @@ public:
     [[nodiscard]] GpuTaskScheduler& gpuTasks()const noexcept{ return m_gpuTasks; }
     [[nodiscard]] Expected<GraphicsVector<AdapterInfo>> enumerateAdapters();
     [[nodiscard]] Expected<AdapterInfo> getSelectedAdapterInfo()const;
+    [[nodiscard]] const ::AdhdDispatchProfile& adhdDispatchProfile()const noexcept{ return m_adhdDispatchProfile; }
     [[nodiscard]] b8 queryFeatureSupport(Feature::Enum feature)const noexcept;
     [[nodiscard]] u32 queryWaveLaneCount()const noexcept;
 
@@ -208,6 +211,7 @@ private:
     GpuTaskScheduler& m_gpuTasks;
     CpuTaskProfileLabel m_frameTaskProfileLabel;
     DeviceCreationParameters m_deviceCreationParams;
+    ::AdhdDispatchProfile m_adhdDispatchProfile{};
     SwapChainRuntimeState m_swapChainState;
     u32 m_frameIndex = 0;
     GpuTimingRecorder m_gpuTiming;

@@ -23,6 +23,9 @@ def run_dispatch_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) ->
         + make_mock_resident_methods_cpp()
         + """};
 struct DispatchCmd : DispatchStaging{
+    ::AdhdDispatchProfile profile{};
+    DispatchCmd& graphics(){ return *this; }
+    const ::AdhdDispatchProfile& adhdDispatchProfile()const{ return profile; }
     ::b8 pending = false;
     template<typename T> ::b8 hasPendingWriteBack(::Span<const T>)const{ return pending; }
     ::u32 dispatches = 0u;
@@ -203,6 +206,45 @@ int main(){
     tex.cpu = {};
     assert(launch.views(cmd, tex, accel));
     assert(cmd.dispatches == 9u);
+
+    ::Array<::u8, 16u> uuid{};
+    uuid[0] = 0xafu;
+    constexpr auto encoded = "v1:af000000000000000000000000000000:123:0:0:64:128";
+    DispatchCmd tuned;
+    tuned.profile = ::AdhdDispatchProfile::Parse(encoded, uuid, 123u);
+    assert(tuned.profile.calibrated);
+    assert(!::AdhdDispatchCost::For(tuned, false).host(dst, true, false).shouldRunCpu(1u));
+    assert(::AdhdDispatchCost::For(tuned, true).shouldRunCpu(64u));
+    assert(!::AdhdDispatchCost::For(tuned, true).shouldRunCpu(65u));
+    assert(::AdhdDispatchCost::For(tuned, true).host(many, true, false).shouldRunCpu(128u));
+    assert(!::AdhdDispatchCost::For(tuned, true).host(many, true, false).shouldRunCpu(129u));
+    assert(launch.add(tuned, dst, 4u) && tuned.dispatches == 1u);
+    assert(launch.fixed(tuned, dst, 1u) && tuned.dispatches == 1u);
+    tuned.profile = ::AdhdDispatchProfile::Parse("v1:af000000000000000000000000000000:123:4096:8192:0:0", uuid, 123u);
+    assert(tuned.profile.calibrated);
+    assert(launch.add(tuned, many, 4096u) && tuned.dispatches == 1u && large[4095] == 1u);
+    tuned.pending = true;
+    assert(launch.add(tuned, many, 4096u) && tuned.dispatches == 2u && large[4095] == 1u);
+    tuned.pending = false;
+    assert(launch.alternateMode(tuned, dual) && tuned.dispatches == 3u);
+    assert(launch.defaultMode(tuned, missing) && tuned.dispatches == 4u);
+    assert(!::AdhdDispatchProfile::Parse(encoded, uuid, 124u).calibrated);
+    for(const auto invalid : {
+        "v2:af000000000000000000000000000000:123:0:0:64:128",
+        "v1:af000000000000000000000000000000:123:1:0:64:128",
+        "v1:af000000000000000000000000000000:123:0:0:64:65537",
+        "v1:af000000000000000000000000000000:123:0:0:64:128:",
+        "v1:af000000000000000000000000000000:123:0:0:64",
+        "v1:af000000000000000000000000000000:123:0:0:64:-1",
+        "v1:af000000000000000000000000000000:123:0:0:64:18446744073709551616",
+        "v1:af"
+    }){
+        assert(!::AdhdDispatchProfile::Parse(invalid, uuid, 123u).calibrated);
+    }
+    uuid[1] = 1u;
+    tuned.profile = ::AdhdDispatchProfile::Parse(encoded, uuid, 123u);
+    assert(!tuned.profile.calibrated);
+    assert(launch.add(tuned, dst, 4u) && tuned.dispatches == 4u);
     return 0;
 }
 """,

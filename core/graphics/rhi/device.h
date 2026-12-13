@@ -195,18 +195,25 @@ public:
 
 public:
     GraphicsString name;
+    GraphicsString driverName;
     u64 dedicatedVideoMemory = 0;
     UUID uuid = {};
     LUID luid = {};
     u32 vendorID = 0;
     u32 deviceID = 0;
+    u32 apiVersion = 0;
+    u32 driverVersion = 0;
+    u32 driverID = 0;
     b8 hasUUID = false;
     b8 hasLUID = false;
+    b8 isSoftware = false;
+    b8 isTranslation = false;
 
 
 public:
     explicit AdapterInfo(GraphicsArena& arena)noexcept
         : name(arena)
+        , driverName(arena)
     {}
 };
 

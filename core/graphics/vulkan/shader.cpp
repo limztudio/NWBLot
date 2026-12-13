@@ -38,7 +38,7 @@ namespace __hidden_vulkan_shader{
     words.resize(wordCount);
     FOUNDATION_MEMCPY(words.data(), binarySize, binary, binarySize);
 
-    if(!IsValidSpirvModuleWords(words)){
+    if(!ValidateAndNormalizeSpirvStorageAccess(words)){
         return MakeUnexpected(Failure{});
     }
 

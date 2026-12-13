@@ -15,6 +15,9 @@ extern enum SpirvEntryPointLookupResult : u8{
 [cpp_name("::NWB::Core::IsValidSpirvModuleWords")]
 extern b8 IsValidSpirvModuleWords(in auto a0);
 
+[cpp_name("::NWB::Core::ValidateAndNormalizeSpirvStorageAccess")]
+extern b8 ValidateAndNormalizeSpirvStorageAccess(mut auto words);
+
 [cpp_name("::NWB::Core::ResolveSpirvEntryPointName")]
 extern Expected<StringView, SpirvEntryPointLookupResult> ResolveSpirvEntryPointName(in auto a0, in StringView a1, in auto a2);
 

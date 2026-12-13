@@ -13,6 +13,7 @@
 #include <core/task/gpu/scheduler.h>
 #include <core/telemetry/session.h>
 
+#include <global/environment.h>
 #include <global/exception.h>
 #include <global/termination.h>
 #include <global/platform.h>
@@ -144,6 +145,7 @@ GraphicsRuntime::~GraphicsRuntime()noexcept(false){
 }
 
 b8 GraphicsRuntime::initializeBackendInstanceAndDevice(){
+    m_adhdDispatchProfile = {};
     if(!m_instanceCreated){
         if(!m_backend->createInstance())
             return false;
@@ -156,6 +158,12 @@ b8 GraphicsRuntime::initializeBackendInstanceAndDevice(){
     if(!m_gpuTasks.attachDevice(getDevice())){
         requestDeviceRecreation();
         return false;
+    }
+
+    const auto profile = ReadEnvironmentVariable(m_allocator.getObjectArena(), "NWB_ADHD_DISPATCH_PROFILE");
+    if(profile && *profile && !(**profile).empty()){
+        if(const auto adapter = getSelectedAdapterInfo(); adapter && adapter->hasUUID)
+            m_adhdDispatchProfile = ::AdhdDispatchProfile::Parse(**profile, adapter->uuid, adapter->driverVersion);
     }
 
     m_deviceRecreationRequested = false;
@@ -278,6 +286,7 @@ b8 GraphicsRuntime::destroy(){
         return false;
     }
     m_instanceCreated = false;
+    m_adhdDispatchProfile = {};
     m_deviceRecreationRequested = false;
     return true;
 }

@@ -7,6 +7,7 @@
 
 #include "type.h"
 #include "assert.h"
+#include "adhd_dispatch_profile.h"
 #include "span.h"
 #include "string_view.h"
 #include "atomic.h"
@@ -5069,6 +5070,23 @@ struct AdhdDispatchCost{
     u64 uploadBytes = 0u;
     u64 readbackBytes = 0u;
     b8 requiresGpu = false;
+    AdhdDispatchProfile::Limits limits;
+    u32 transferBytesPerInvocation = 16u;
+
+
+    template<typename Command>
+    [[nodiscard]] static AdhdDispatchCost For(Command& cmd, const b8 graph){
+        AdhdDispatchCost cost;
+        if constexpr(requires{ cmd.graphics().adhdDispatchProfile(); }){
+            const AdhdDispatchProfile& profile = cmd.graphics().adhdDispatchProfile();
+            if(profile.calibrated){
+                cost.limits = graph ? profile.graph : profile.direct;
+                cost.transferBytesPerInvocation = 2u * sizeof(u32);
+            }
+        }
+        return cost;
+    }
+
 
 private:
     [[nodiscard]] static constexpr u64 AddBytes(const u64 lhs, const u64 rhs)noexcept{
@@ -5107,11 +5125,8 @@ public:
     }
 
     [[nodiscard]] constexpr b8 shouldRunCpu(const u64 workCount)const noexcept{
-        constexpr u64 s_BaseWorkCount = 64u;
-        constexpr u64 s_MaxWorkCount = 1024u;
-        constexpr u64 s_TransferBytesPerInvocation = 16u;
-        const u64 allowance = AddBytes(uploadBytes, readbackBytes) / s_TransferBytesPerInvocation;
-        return !requiresGpu && workCount <= Min<u64>(s_MaxWorkCount, s_BaseWorkCount + allowance);
+        const u64 allowance = AddBytes(uploadBytes, readbackBytes) / transferBytesPerInvocation;
+        return !requiresGpu && workCount <= Min<u64>(limits.staged, limits.resident + allowance);
     }
 };
 

@@ -363,14 +363,25 @@ struct GraphStateResetScope final : NoCopy{
     if(!firstBlob || !bufResFrame0 || !texResFrame0)
         return false;
 
+    constexpr Core::GpuTaskCommandRequirements s_ExclusiveReadbackQueue{
+        .requiredCapabilities = Core::GpuQueueCapability::Graphics | Core::GpuQueueCapability::Transfer,
+        .requiresPrimaryGraphicsQueue = true,
+    };
     if(!graph.addUploadBufferTask(
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/up_buf_lo")).setMarkerLabel(AStringView("Upload Lo")),
-        Core::GpuUploadBufferTaskDesc{ .source = *firstBlob, .destination = *bufResFrame0, .destinationOffsetBytes = 0u, .finalState = Core::ResourceStates::CopyDest }
+        Core::GpuUploadBufferTaskDesc{
+            .source = *firstBlob,
+            .destination = *bufResFrame0,
+            .destinationOffsetBytes = 0u,
+            .finalState = Core::ResourceStates::CopyDest,
+            .commands = s_ExclusiveReadbackQueue,
+        }
     ))
         return false;
 
     Core::GpuClearTextureTaskDesc clearMip0;
     clearMip0.destination = *texResFrame0;
+    clearMip0.recordHooks.commands = s_ExclusiveReadbackQueue;
     clearMip0.subresources = Core::TextureSubresourceSet{ 0u, 1u, 0u, 1u };
     clearMip0.valueType = Core::GpuClearTextureTaskValueType::Float;
     clearMip0.floatValue = Core::Color(1.f, 0.f, 0.f, 1.f);
@@ -382,6 +393,7 @@ struct GraphStateResetScope final : NoCopy{
 
     Core::GpuClearTextureTaskDesc clearMip1;
     clearMip1.destination = *texResFrame0;
+    clearMip1.recordHooks.commands = s_ExclusiveReadbackQueue;
     clearMip1.subresources = Core::TextureSubresourceSet{ 1u, 1u, 0u, 1u };
     clearMip1.valueType = Core::GpuClearTextureTaskValueType::Float;
     clearMip1.floatValue = Core::Color(0.f, 1.f, 0.f, 1.f);
@@ -412,7 +424,13 @@ struct GraphStateResetScope final : NoCopy{
 
     if(!graph.addUploadBufferTask(
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/up_buf_hi")).setMarkerLabel(AStringView("Upload Hi")),
-        Core::GpuUploadBufferTaskDesc{ .source = *secondBlob, .destination = *bufResFrame1, .destinationOffsetBytes = s_HalfBytes, .finalState = Core::ResourceStates::ShaderResource }
+        Core::GpuUploadBufferTaskDesc{
+            .source = *secondBlob,
+            .destination = *bufResFrame1,
+            .destinationOffsetBytes = s_HalfBytes,
+            .finalState = Core::ResourceStates::ShaderResource,
+            .commands = s_ExclusiveReadbackQueue,
+        }
     ))
         return false;
 

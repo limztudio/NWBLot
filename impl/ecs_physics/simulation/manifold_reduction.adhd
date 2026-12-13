@@ -1,0 +1,442 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/manifold_contacts.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void MatchManifoldImpulses(in Manifold oldManifold, mut Manifold newManifold, in b8 enableWarmStarting){
+    const u32 newCount = newManifold.pointCount();
+    const u32 oldCount = oldManifold.pointCount();
+    if(!enableWarmStarting || newCount == 0u || oldCount == 0u)
+        return;
+
+    b8 anyMatched = false;
+    u32 usedMask = 0u;
+    Array<u32, s_MaxManifoldPoints> matchedOldIdx;
+    for(u32 k = 0u; k < cast<u32>(s_MaxManifoldPoints); ++k)
+        matchedOldIdx[k] = s_NullIndex;
+
+    for(u32 i = 0u; i < newCount; ++i){
+        const u32 newId = newManifold.pointId(i);
+        for(u32 j = 0u; j < oldCount; ++j){
+            const u32 jBit = 1u << j;
+            if((usedMask & jBit) != 0u)
+                continue;
+            if(oldManifold.pointId(j) == newId){
+                usedMask |= jBit;
+                matchedOldIdx[i] = j;
+                newManifold.points[i].setNormalImpulse(oldManifold.points[j].normalImpulse());
+                newManifold.points[i].setTotalNormalImpulse(oldManifold.points[j].totalNormalImpulse());
+                newManifold.setPersisted(i, true);
+                anyMatched = true;
+                break;
+            }
+        }
+    }
+
+    if(!anyMatched)
+        return;
+
+    const f32 twistImp = oldManifold.twistImpulse();
+    const VectorSingle rollImp = oldManifold.rollingImpulse();
+    const b8 hasTwist = (twistImp != 0.0f);
+    const b8 hasRoll = (rollImp.x != 0.0f || rollImp.y != 0.0f || rollImp.z != 0.0f);
+
+    const VectorSingle oldN = VectorSingle(oldManifold.normal(), 0.0f);
+    const VectorSingle newN = VectorSingle(newManifold.normal(), 0.0f);
+    const f32 nDot = Dot(oldN.xyz, newN.xyz);
+    if(nDot > 0.9f){
+        b8 hasFriction = (oldManifold.frictionImpulse.x != 0.0f || oldManifold.frictionImpulse.y != 0.0f);
+        if(!hasFriction){
+            for(u32 i = 0u; i < newCount; ++i){
+                const u32 j = matchedOldIdx[i];
+                if(j == s_NullIndex)
+                    continue;
+                const f32x2u pf = oldManifold.pointFrictionImpulses[j];
+                if(pf.x != 0.0f || pf.y != 0.0f){
+                    hasFriction = true;
+                    break;
+                }
+            }
+        }
+        if(hasFriction){
+            const b8 sameDefaultBasis = nDot > 0.99999f && ((Abs(VectorSingle(oldN.y)).x > 0.9f) == (Abs(VectorSingle(newN.y)).x > 0.9f));
+            VectorSingle oldT1(0.0f);
+            VectorSingle oldT2(0.0f);
+            VectorSingle newT1(0.0f);
+            VectorSingle newT2(0.0f);
+            if(!sameDefaultBasis){
+                ComputeTangentBasisFromUnitNormal(oldN, oldT1, oldT2);
+                ComputeTangentBasisFromUnitNormal(newN, newT1, newT2);
+            }
+
+            if(oldManifold.frictionImpulse.x != 0.0f || oldManifold.frictionImpulse.y != 0.0f){
+                if(sameDefaultBasis){
+                    newManifold.frictionImpulse = oldManifold.frictionImpulse;
+                }
+                else{
+                    const VectorSingle worldF = oldT1 * oldManifold.frictionImpulse.x + oldT2 * oldManifold.frictionImpulse.y;
+                    newManifold.frictionImpulse = f32x2u(Dot(worldF.xyz, newT1.xyz), Dot(worldF.xyz, newT2.xyz));
+                }
+            }
+
+            for(u32 i = 0u; i < newCount; ++i){
+                const u32 j = matchedOldIdx[i];
+                if(j == s_NullIndex)
+                    continue;
+                const f32x2u pf = oldManifold.pointFrictionImpulses[j];
+                if(pf.x != 0.0f || pf.y != 0.0f){
+                    if(sameDefaultBasis){
+                        newManifold.pointFrictionImpulses[i] = pf;
+                    }
+                    else{
+                        const VectorSingle worldPf = oldT1 * pf.x + oldT2 * pf.y;
+                        newManifold.pointFrictionImpulses[i] = f32x2u(Dot(worldPf.xyz, newT1.xyz), Dot(worldPf.xyz, newT2.xyz));
+                    }
+                }
+            }
+        }
+
+        if(hasTwist)
+            newManifold.setTwistImpulse(twistImp);
+        if(hasRoll)
+            newManifold.setRollingImpulse(rollImp - newN * Dot(rollImp.xyz, newN.xyz));
+    }
+}
+
+ClipVertex MakeInterpolatedClipVertex(
+    in ClipVertex prev,
+    in ClipVertex cur,
+    in f32 prevDist,
+    in f32 curDist,
+    in u8 id0,
+    in u8 id1
+){
+    const f32 t = NwbPhysicsClipSegmentParam(prevDist, curDist);
+    ClipVertex interp;
+    const VectorSingle p0(prev.position, 0.0f);
+    const VectorSingle p1(cur.position, 0.0f);
+    interp.position = f32x3u(p0 + (p1 - p0) * t);
+    interp.id0 = id0;
+    interp.id1 = id1;
+    return interp;
+}
+
+u32 ClipPolygonAgainstPlane(
+    in FixedVector<ClipVertex, s_MaxClipPoints> inVerts,
+    in VectorSingle planeNormal,
+    in f32 planeOffset,
+    in u8 edgeTag,
+    mut FixedVector<ClipVertex, s_MaxClipPoints> outVerts
+){
+    outVerts.clear();
+    if(inVerts.empty())
+        return 0u;
+
+    ClipVertex prev = inVerts[inVerts.size() - 1u];
+    f32 prevDist = Dot(planeNormal.xyz, VectorSingle(prev.position, 0.0f).xyz) - planeOffset;
+
+    for(usize i = 0u; i < inVerts.size(); ++i){
+        const ClipVertex cur = inVerts[i];
+        const f32 curDist = Dot(planeNormal.xyz, VectorSingle(cur.position, 0.0f).xyz) - planeOffset;
+
+        if(curDist <= 0.0f){
+            if(prevDist > 0.0f && outVerts.size() < s_MaxClipPoints)
+                outVerts.push_back(MakeInterpolatedClipVertex(prev, cur, prevDist, curDist, edgeTag, cur.id1));
+            if(outVerts.size() < s_MaxClipPoints)
+                outVerts.push_back(cur);
+        }
+        else if(prevDist <= 0.0f && outVerts.size() < s_MaxClipPoints){
+            outVerts.push_back(MakeInterpolatedClipVertex(prev, cur, prevDist, curDist, cur.id0, edgeTag));
+        }
+
+        prev = cur;
+        prevDist = curDist;
+    }
+
+    return cast<u32>(outVerts.size());
+}
+
+void ReduceContactPointsTo4(in VectorSingle refNormal, mut FixedVector<ClipVertex, s_MaxClipPoints> candidates){
+    if(candidates.size() <= s_MaxManifoldPoints)
+        return;
+
+    if(candidates.size() <= s_GpuMaxMeshCandidates){
+        Array<f32x4, s_GpuMaxMeshCandidates> candPos;
+        Array<f32, s_GpuMaxMeshCandidates> candSep;
+        for(u32 k = 0u; k < s_GpuMaxMeshCandidates; ++k){
+            candPos[k] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            candSep[k] = 0.0f;
+        }
+        const u32 candCount = cast<u32>(candidates.size());
+        for(u32 k = 0u; k < candCount; ++k){
+            candPos[k] = f32x4(candidates[k].position.x, candidates[k].position.y, candidates[k].position.z, 0.0f);
+            candSep[k] = candidates[k].separation;
+        }
+        Array<u32, 4u> selIndices(0u, 1u, 2u, 3u);
+        u32 selCount = 0u;
+        NwbPhysicsSelectManifold4Indices(candPos, candSep, candCount, refNormal, selIndices, selCount);
+        const ClipVertex c0 = candidates[selIndices[0u]];
+        const ClipVertex c1 = candidates[selIndices[1u]];
+        const ClipVertex c2 = candidates[selIndices[2u]];
+        const ClipVertex c3 = candidates[selIndices[3u]];
+        candidates.clear();
+        candidates.push_back(c0);
+        candidates.push_back(c1);
+        candidates.push_back(c2);
+        candidates.push_back(c3);
+        return;
+    }
+
+    usize idx0 = 0u;
+    for(usize i = 1u; i < candidates.size(); ++i){
+        if(candidates[i].separation < candidates[idx0].separation)
+            idx0 = i;
+    }
+
+    usize idx1 = 0u;
+    f32 bestDistSq1 = -1.0f;
+    const VectorSingle p0(candidates[idx0].position, 0.0f);
+    for(usize i = 0u; i < candidates.size(); ++i){
+        const f32 dSq = LengthSq(VectorSingle(VectorSingle(candidates[i].position, 0.0f) - p0, 0.0f).xyz);
+        if(dSq > bestDistSq1){
+            bestDistSq1 = dSq;
+            idx1 = i;
+        }
+    }
+
+    usize idx2 = 0u;
+    f32 bestArea2 = -1.0f;
+    const VectorSingle p1(candidates[idx1].position, 0.0f);
+    const VectorSingle e01 = VectorSingle(p1 - p0, 0.0f);
+    for(usize i = 0u; i < candidates.size(); ++i){
+        if(i == idx0 || i == idx1)
+            continue;
+        const VectorSingle c = Cross(e01, VectorSingle(VectorSingle(candidates[i].position, 0.0f) - p0, 0.0f));
+        const f32 area = Abs(Dot(c.xyz, refNormal.xyz));
+        if(area > bestArea2){
+            bestArea2 = area;
+            idx2 = i;
+        }
+    }
+
+    u32 idx3 = 0u;
+    f32 bestOutsideArea = -1.0f;
+    u32 fallbackIdx3 = 0u;
+    f32 bestFallbackArea = -1.0f;
+    const VectorSingle p2(candidates[idx2].position, 0.0f);
+    const f32 baseSign = Dot(Cross(e01, VectorSingle(p2 - p0, 0.0f)).xyz, refNormal.xyz);
+    for(usize i = 0u; i < candidates.size(); ++i){
+        if(i == idx0 || i == idx1 || i == idx2)
+            continue;
+        const VectorSingle pi(candidates[i].position, 0.0f);
+        const f32 a0 = Dot(Cross(VectorSingle(p1 - p0, 0.0f), VectorSingle(pi - p0, 0.0f)).xyz, refNormal.xyz);
+        const f32 a1 = Dot(Cross(VectorSingle(p2 - p1, 0.0f), VectorSingle(pi - p1, 0.0f)).xyz, refNormal.xyz);
+        const f32 a2 = Dot(Cross(VectorSingle(p0 - p2, 0.0f), VectorSingle(pi - p2, 0.0f)).xyz, refNormal.xyz);
+        NwbPhysicsUpdateFourthManifoldPoint(a0, a1, a2, baseSign, cast<u32>(i), bestFallbackArea, fallbackIdx3, bestOutsideArea, idx3);
+    }
+    if(bestOutsideArea < 0.0f)
+        idx3 = fallbackIdx3;
+
+    const ClipVertex c0 = candidates[idx0];
+    const ClipVertex c1 = candidates[idx1];
+    const ClipVertex c2 = candidates[idx2];
+    const ClipVertex c3 = candidates[idx3];
+    candidates.clear();
+    candidates.push_back(c0);
+    candidates.push_back(c1);
+    candidates.push_back(c2);
+    candidates.push_back(c3);
+}
+
+void ReduceSinglePlaneMeshCandidatesWithScratch(
+    in VectorSingle normal,
+    in FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates,
+    in b8 requireMatch,
+    mut FixedVector<ClipVertex, s_MaxClipPoints> verts,
+    mut Manifold outManifold
+){
+    if(candidates.empty())
+        return;
+
+    verts.clear();
+    const usize limit = Min(candidates.size(), cast<usize>(s_MaxClipPoints));
+    for(usize i = 0u; i < limit; ++i){
+        if(Dot(VectorSingle(candidates[i].normal, 0.0f).xyz, normal.xyz) <= 0.7f)
+            continue;
+        ClipVertex cv;
+        cv.position = f32x3u(VectorSingle(candidates[i].pointSep));
+        cv.separation = candidates[i].pointSep.w;
+        cv.id0 = cast<u8>(i);
+        cv.id1 = 0u;
+        verts.push_back(cv);
+    }
+    if(verts.empty()){
+        if(requireMatch)
+            return;
+        usize bestIdx = 0u;
+        for(usize i = 1u; i < limit; ++i){
+            if(candidates[i].pointSep.w < candidates[bestIdx].pointSep.w)
+                bestIdx = i;
+        }
+        ClipVertex cv;
+        cv.position = f32x3u(VectorSingle(candidates[bestIdx].pointSep));
+        cv.separation = candidates[bestIdx].pointSep.w;
+        cv.id0 = cast<u8>(bestIdx);
+        cv.id1 = 0u;
+        verts.push_back(cv);
+    }
+    ReduceContactPointsTo4(normal, verts);
+
+    outManifold.normalTwist = f32x4(normal, 0.0f);
+    outManifold.setPointCount(cast<u32>(verts.size()));
+    const usize primarySrc = cast<usize>(verts[0u].id0);
+    outManifold.materialTriangleA = candidates[primarySrc].triIndexA;
+    outManifold.materialTriangleB = candidates[primarySrc].triIndexB;
+    for(u32 i = 0u; i < cast<u32>(verts.size()); ++i){
+        const usize src = cast<usize>(verts[i].id0);
+        in MeshContactCandidate c = candidates[src];
+        SetManifoldPoint(
+            outManifold,
+            i,
+            VectorSingle(c.pointSep, 0.0f),
+            VectorSingle(c.anchorA, 0.0f),
+            VectorSingle(c.anchorB, 0.0f),
+            c.pointSep.w,
+            c.featureId
+        );
+    }
+}
+
+void ReduceSinglePlaneMeshCandidates(
+    in VectorSingle normal,
+    in FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates,
+    in b8 requireMatch,
+    mut Manifold outManifold
+){
+    FixedVector<ClipVertex, s_MaxClipPoints> verts;
+    ReduceSinglePlaneMeshCandidatesWithScratch(normal, candidates, requireMatch, verts, outManifold);
+}
+
+void ReduceMeshCandidatesMultiManifold(
+    in VectorSingle normal,
+    in FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates,
+    in f32 maxDistance,
+    mut Manifold outManifold,
+    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
+){
+    outManifold = Manifold();
+    outExtraManifolds.clear();
+    if(candidates.empty())
+        return;
+
+    FixedVector<ClipVertex, s_MaxClipPoints> verts;
+    ReduceSinglePlaneMeshCandidatesWithScratch(normal, candidates, false, verts, outManifold);
+
+    const usize limit = Min(candidates.size(), cast<usize>(s_MaxClipPoints));
+    u64 unclaimedMask = 0ull;
+    b8 foundNext = false;
+    usize bestIdx = 0u;
+    f32 bestSep = s_MaxF32;
+    for(usize i = 0u; i < limit; ++i){
+        const f32 sep = candidates[i].pointSep.w;
+        if(sep > maxDistance)
+            continue;
+        if(Dot(VectorSingle(candidates[i].normal, 0.0f).xyz, normal.xyz) > 0.7f)
+            continue;
+        unclaimedMask |= (1ull << cast<u64>(i));
+        if(!foundNext || sep < bestSep){
+            foundNext = true;
+            bestSep = sep;
+            bestIdx = i;
+        }
+    }
+    if(unclaimedMask == 0ull)
+        return;
+
+    usize clusterCount = 1u;
+    const usize maxClusters = 1u + cast<usize>(s_MaxExtraManifoldsPerContact);
+    while(clusterCount < maxClusters && foundNext){
+        const VectorSingle nextNormal = SafeNormalizeVec3(VectorSingle(candidates[bestIdx].normal, 0.0f), normal);
+        Manifold extraM;
+        ReduceSinglePlaneMeshCandidatesWithScratch(nextNormal, candidates, true, verts, extraM);
+        if(extraM.pointCount() > 0u)
+            outExtraManifolds.push_back(extraM);
+        ++clusterCount;
+        if(clusterCount >= maxClusters)
+            break;
+
+        foundNext = false;
+        bestIdx = 0u;
+        bestSep = s_MaxF32;
+        u64 remainingMask = unclaimedMask;
+        for(usize i = 0u; i < limit && remainingMask != 0ull; ++i){
+            const u64 bit = 1ull << cast<u64>(i);
+            if((remainingMask & bit) == 0ull)
+                continue;
+            remainingMask &= ~bit;
+            if(Dot(VectorSingle(candidates[i].normal, 0.0f).xyz, nextNormal.xyz) > 0.7f){
+                unclaimedMask &= ~bit;
+                continue;
+            }
+            const f32 sep = candidates[i].pointSep.w;
+            if(!foundNext || sep < bestSep){
+                foundNext = true;
+                bestSep = sep;
+                bestIdx = i;
+            }
+        }
+    }
+}
+
+void PushMeshCandidateWithTris(
+    in VectorSingle pt,
+    in VectorSingle anchorA,
+    in VectorSingle anchorB,
+    in VectorSingle normal,
+    in f32 sep,
+    in u32 featureId,
+    in u32 triIndexA,
+    in u32 triIndexB,
+    mut FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates
+){
+    MeshContactCandidate c;
+    c.pointSep = f32x4(pt, sep);
+    c.anchorA = f32x4(anchorA, 0.0f);
+    c.anchorB = f32x4(anchorB, 0.0f);
+    c.normal = f32x4(normal, 0.0f);
+    c.featureId = featureId;
+    c.triIndexA = triIndexA;
+    c.triIndexB = triIndexB;
+    if(candidates.size() < s_MaxClipPoints){
+        candidates.push_back(c);
+        return;
+    }
+    usize worstIdx = 0u;
+    for(usize i = 1u; i < candidates.size(); ++i){
+        if(candidates[i].pointSep.w > candidates[worstIdx].pointSep.w)
+            worstIdx = i;
+    }
+    if(sep < candidates[worstIdx].pointSep.w)
+        candidates[worstIdx] = c;
+}
+
+void PushMeshCandidate(
+    in VectorSingle pt,
+    in VectorSingle anchorA,
+    in VectorSingle anchorB,
+    in VectorSingle normal,
+    in f32 sep,
+    in u32 featureId,
+    mut FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates
+){
+    PushMeshCandidateWithTris(pt, anchorA, anchorB, normal, sep, featureId, s_NullIndex, s_NullIndex, candidates);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

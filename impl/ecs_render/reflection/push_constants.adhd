@@ -2,11 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/reflection/depth_constants.adhd>
 #include <impl/ecs_render/reflection/frame_constants.adhd>
 #include <impl/ecs_render/reflection/frame_parameters_types.adhd>
-#include <impl/ecs_render/reflection/spatial_constants.adhd>
-#include <impl/ecs_render/reflection/temporal_constants.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 
 

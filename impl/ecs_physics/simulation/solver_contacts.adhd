@@ -1,0 +1,1778 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/solver_contact_sweep.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void EmitSensorTouchEvents(mut PhysicsWorld world, in Contact c, in b8 isBegin){
+    if(c.shapeIdA < world.m_shapes.size() && world.m_shapes[c.shapeIdA].alive() && world.m_shapes[c.shapeIdA].isSensor() && world.m_shapes[c.shapeIdA].enableSensorEvents()){
+        if(isBegin){
+            SensorBeginTouchEvent ev;
+            ev.sensorShapeId = world.makeShapeId(c.shapeIdA);
+            ev.visitorShapeId = world.makeShapeId(c.shapeIdB);
+            world.m_sensorBeginEvents.push_back(ev);
+        }
+        else{
+            SensorEndTouchEvent ev;
+            ev.sensorShapeId = world.makeShapeId(c.shapeIdA);
+            ev.visitorShapeId = world.makeShapeId(c.shapeIdB);
+            world.m_sensorEndEvents.push_back(ev);
+        }
+    }
+    if(c.shapeIdB < world.m_shapes.size() && world.m_shapes[c.shapeIdB].alive() && world.m_shapes[c.shapeIdB].isSensor() && world.m_shapes[c.shapeIdB].enableSensorEvents()){
+        if(isBegin){
+            SensorBeginTouchEvent ev;
+            ev.sensorShapeId = world.makeShapeId(c.shapeIdB);
+            ev.visitorShapeId = world.makeShapeId(c.shapeIdA);
+            world.m_sensorBeginEvents.push_back(ev);
+        }
+        else{
+            SensorEndTouchEvent ev;
+            ev.sensorShapeId = world.makeShapeId(c.shapeIdB);
+            ev.visitorShapeId = world.makeShapeId(c.shapeIdA);
+            world.m_sensorEndEvents.push_back(ev);
+        }
+    }
+}
+
+b8 IsBodyAwakeForWaking(in PhysicsWorld world, in u32 bodyId){
+    if(bodyId >= world.m_bodies.size())
+        return false;
+    in Body b = world.m_bodies[bodyId];
+    if(!b.alive || b.setIndex != s_AwakeSetIndex)
+        return false;
+    if(b.type == BodyType::Dynamic)
+        return true;
+    if(b.type == BodyType::Kinematic && b.localIndex < world.m_solverSets[s_AwakeSetIndex].states.size()){
+        in BodyState st = world.m_solverSets[s_AwakeSetIndex].states[b.localIndex];
+        return LengthSq(VectorSingle(st.linearVelocity).xyz) > 0.0f || LengthSq(VectorSingle(st.angularVelocity).xyz) > 0.0f;
+    }
+    return false;
+}
+
+void EmitSensorStayEvents(mut PhysicsWorld world, in Contact c){
+    if(c.shapeIdA < world.m_shapes.size() && world.m_shapes[c.shapeIdA].alive() && world.m_shapes[c.shapeIdA].isSensor() && world.m_shapes[c.shapeIdA].enableSensorEvents()){
+        SensorStayEvent ev;
+        ev.sensorShapeId = world.makeShapeId(c.shapeIdA);
+        ev.visitorShapeId = world.makeShapeId(c.shapeIdB);
+        world.m_sensorStayEvents.push_back(ev);
+    }
+    if(c.shapeIdB < world.m_shapes.size() && world.m_shapes[c.shapeIdB].alive() && world.m_shapes[c.shapeIdB].isSensor() && world.m_shapes[c.shapeIdB].enableSensorEvents()){
+        SensorStayEvent ev;
+        ev.sensorShapeId = world.makeShapeId(c.shapeIdB);
+        ev.visitorShapeId = world.makeShapeId(c.shapeIdA);
+        world.m_sensorStayEvents.push_back(ev);
+    }
+}
+
+void PopulatePreSolveContextManifoldAndShapes(
+    in PhysicsWorld world,
+    in u32 shapeIdA,
+    in u32 shapeIdB,
+    in Manifold newM,
+    mut PreSolveContext ctx
+){
+    ctx.shapeIdA = world.makeShapeId(shapeIdA);
+    ctx.shapeIdB = world.makeShapeId(shapeIdB);
+    ctx.normal = f32x4(newM.normal(), 0.0f);
+    const u32 ptCount = Min(newM.pointCount(), cast<u32>(s_MaxManifoldPoints));
+    ctx.pointCount = ptCount;
+    u32 enableMask = 0u;
+    for(u32 p = 0u; p < ptCount; ++p){
+        in ManifoldPoint mp = newM.points[p];
+        ctx.points[p] = f32x4(mp.point(), mp.separation());
+        enableMask |= (1u << p);
+    }
+    ctx.pointEnableMask = cast<u8>(enableMask);
+    ctx.enabled = true;
+}
+
+void PopulatePreSolveContextFromContactAndManifold(in PhysicsWorld world, in Contact c, in Manifold newM, mut PreSolveContext ctx){
+    PopulatePreSolveContextManifoldAndShapes(world, c.shapeIdA, c.shapeIdB, newM, ctx);
+    ctx.surfaceVelocity = c.material.surfaceVelocity;
+    ctx.anisotropicFriction = c.material.anisotropicFriction;
+    ctx.frictionDirection = c.material.frictionDirection;
+    ctx.hasSurfaceVelocity = (c.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
+    ctx.hasAnisotropicFriction = (c.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
+    ctx.friction = c.material.friction;
+    ctx.staticFriction = c.material.staticFriction;
+    ctx.restitution = c.material.restitution;
+    ctx.rollingResistance = c.material.rollingResistance;
+    ctx.tangentSpeed = c.material.tangentSpeed;
+    ctx.invMassScaleA = c.material.invMassScaleA;
+    ctx.invMassScaleB = c.material.invMassScaleB;
+    ctx.invInertiaScaleA = c.material.invInertiaScaleA;
+    ctx.invInertiaScaleB = c.material.invInertiaScaleB;
+    ctx.maxNormalImpulse = c.material.maxNormalImpulse;
+}
+
+void PopulatePreSolveContextFromExtraRecord(in PhysicsWorld world, in Contact c, in ExtraManifoldRecord rec, mut PreSolveContext ctx){
+    PopulatePreSolveContextManifoldAndShapes(world, c.shapeIdA, c.shapeIdB, rec.manifold, ctx);
+    ctx.surfaceVelocity = rec.material.surfaceVelocity;
+    ctx.anisotropicFriction = rec.material.anisotropicFriction;
+    ctx.frictionDirection = rec.material.frictionDirection;
+    ctx.hasSurfaceVelocity = (rec.material.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
+    ctx.hasAnisotropicFriction = (rec.material.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
+    ctx.friction = rec.material.friction;
+    ctx.staticFriction = rec.material.staticFriction;
+    ctx.restitution = rec.material.restitution;
+    ctx.rollingResistance = rec.material.rollingResistance;
+    ctx.tangentSpeed = rec.material.tangentSpeed;
+    ctx.invMassScaleA = rec.material.invMassScaleA;
+    ctx.invMassScaleB = rec.material.invMassScaleB;
+    ctx.invInertiaScaleA = rec.material.invInertiaScaleA;
+    ctx.invInertiaScaleB = rec.material.invInertiaScaleB;
+    ctx.maxNormalImpulse = rec.material.maxNormalImpulse;
+}
+
+void ApplyPreSolveContextMaterialAndManifold(
+    in PreSolveContext ctx,
+    in VectorSingle posA,
+    in VectorSingle posB,
+    mut f32 outFriction,
+    mut f32 outStaticFriction,
+    mut f32 outRestitution,
+    mut f32 outRollingResistance,
+    mut f32 outTangentSpeed,
+    mut f32 outInvMassScaleA,
+    mut f32 outInvMassScaleB,
+    mut f32 outInvInertiaScaleA,
+    mut f32 outInvInertiaScaleB,
+    mut f32 outMaxNormalImpulse,
+    mut VectorSingle outSurfaceVelocity,
+    mut VectorSingle outAnisotropicFriction,
+    mut VectorSingle outFrictionDirection,
+    mut u32 outFlags,
+    mut Manifold newM
+){
+    const VectorSingle ctxN = VectorSingle(ctx.normal);
+    if(IsFinite(ctxN.xyz) && LengthSq(VectorSingle(ctxN, 0.0f).xyz) > s_NormalizeEpsilonSq)
+        newM.setNormal(SafeNormalizeVec3(ctxN, newM.normal()));
+    if(IsFinite(VectorSingle(ctx.friction)) && ctx.friction >= 0.0f)
+        outFriction = ctx.friction;
+    if(IsFinite(VectorSingle(ctx.staticFriction))){
+        if(ctx.staticFriction >= 0.0f)
+            outStaticFriction = Max(ctx.staticFriction, outFriction);
+        else
+            outStaticFriction = outFriction;
+    }
+    if(IsFinite(VectorSingle(ctx.restitution)) && ctx.restitution >= 0.0f)
+        outRestitution = ctx.restitution;
+    if(IsFinite(VectorSingle(ctx.rollingResistance)) && ctx.rollingResistance >= 0.0f)
+        outRollingResistance = ctx.rollingResistance;
+    if(IsFinite(VectorSingle(ctx.tangentSpeed)))
+        outTangentSpeed = ctx.tangentSpeed;
+    outInvMassScaleA = 1.0f;
+    outInvMassScaleB = 1.0f;
+    outInvInertiaScaleA = 1.0f;
+    outInvInertiaScaleB = 1.0f;
+    outMaxNormalImpulse = s_MaxF32;
+    outFlags &= ~cast<u32>(ContactFlags::HasCustomSolverScale);
+    if(IsFinite(VectorSingle(ctx.invMassScaleA)) && ctx.invMassScaleA >= 0.0f)
+        outInvMassScaleA = ctx.invMassScaleA;
+    if(IsFinite(VectorSingle(ctx.invMassScaleB)) && ctx.invMassScaleB >= 0.0f)
+        outInvMassScaleB = ctx.invMassScaleB;
+    if(IsFinite(VectorSingle(ctx.invInertiaScaleA)) && ctx.invInertiaScaleA >= 0.0f)
+        outInvInertiaScaleA = ctx.invInertiaScaleA;
+    if(IsFinite(VectorSingle(ctx.invInertiaScaleB)) && ctx.invInertiaScaleB >= 0.0f)
+        outInvInertiaScaleB = ctx.invInertiaScaleB;
+    if(IsFinite(VectorSingle(ctx.maxNormalImpulse)) && ctx.maxNormalImpulse >= 0.0f)
+        outMaxNormalImpulse = ctx.maxNormalImpulse;
+    if(
+        outInvMassScaleA != 1.0f
+        || outInvMassScaleB != 1.0f
+        || outInvInertiaScaleA != 1.0f
+        || outInvInertiaScaleB != 1.0f
+        || outMaxNormalImpulse < s_MaxF32 * 0.5f
+    )
+        outFlags |= cast<u32>(ContactFlags::HasCustomSolverScale);
+    if(ctx.hasSurfaceVelocity && IsFinite(VectorSingle(ctx.surfaceVelocity).xyz)){
+        outSurfaceVelocity = VectorSingle(VectorSingle(ctx.surfaceVelocity), 0.0f);
+        outFlags |= cast<u32>(ContactFlags::HasSurfaceVelocity);
+    }
+    else{
+        outSurfaceVelocity = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
+        outFlags &= ~cast<u32>(ContactFlags::HasSurfaceVelocity);
+    }
+    if(ctx.hasAnisotropicFriction && IsFinite(VectorSingle(ctx.anisotropicFriction).xyz) && IsFinite(VectorSingle(ctx.frictionDirection).xyz)){
+        outAnisotropicFriction = VectorSingle(VectorSingle(ctx.anisotropicFriction), 0.0f);
+        outFrictionDirection = SafeNormalizeVec3(VectorSingle(ctx.frictionDirection, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        outFlags |= cast<u32>(ContactFlags::HasAnisotropicFriction);
+    }
+    else{
+        outAnisotropicFriction = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+        outFrictionDirection = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        outFlags &= ~cast<u32>(ContactFlags::HasAnisotropicFriction);
+    }
+    const u32 origCount = Min(newM.pointCount(), cast<u32>(s_MaxManifoldPoints));
+    const u32 targetCount = Min(ctx.pointCount, cast<u32>(s_MaxManifoldPoints));
+    const VectorSingle n = SafeNormalizeVec3(newM.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    u32 keptCount = 0u;
+    for(u32 p = 0u; p < targetCount; ++p){
+        if(!ctx.isPointEnabled(p))
+            continue;
+        if(p < origCount){
+            if(keptCount != p){
+                newM.points[keptCount] = newM.points[p];
+                newM.pointFrictionImpulses[keptCount] = newM.pointFrictionImpulses[p];
+                newM.postSolveTangentImpulses[keptCount] = newM.postSolveTangentImpulses[p];
+                newM.setPointId(keptCount, newM.pointId(p));
+                newM.setPersisted(keptCount, newM.isPersisted(p));
+            }
+        }
+        else{
+            newM.points[keptCount] = ManifoldPoint();
+            newM.pointFrictionImpulses[keptCount] = f32x2u(0.0f, 0.0f);
+            newM.postSolveTangentImpulses[keptCount] = 0.0f;
+            newM.setPointId(keptCount, 0x80000000u | p);
+            newM.setPersisted(keptCount, false);
+        }
+        if(IsFinite(VectorSingle(ctx.points[p].w)))
+            newM.points[keptCount].pointSeparation.w = ctx.points[p].w;
+        if((ctx.modifyPointPositions || p >= origCount) && IsFinite(VectorSingle(ctx.points[p]).xyz)){
+            const VectorSingle worldPt(ctx.points[p], 0.0f);
+            f32 sep = newM.points[keptCount].separation();
+            if(!IsFinite(VectorSingle(sep)))
+                sep = 0.0f;
+            const f32 normalImp = newM.points[keptCount].normalImpulse();
+            const f32 totalImp = newM.points[keptCount].totalNormalImpulse();
+            newM.points[keptCount].pointSeparation = f32x4(worldPt, sep);
+            newM.points[keptCount].anchorANormalImpulse = f32x4((worldPt - n * (0.5f * sep)) - posA, normalImp);
+            newM.points[keptCount].anchorBTotalImpulse = f32x4((worldPt + n * (0.5f * sep)) - posB, totalImp);
+        }
+        ++keptCount;
+    }
+    newM.setPointCount(keptCount);
+}
+
+void ApplyPreSolveContextToMaterialParams(
+    in PreSolveContext ctx,
+    in VectorSingle posA,
+    in VectorSingle posB,
+    mut ContactSolverMaterialParams outMat,
+    mut u32 ioFlags,
+    mut Manifold ioManifold
+){
+    VectorSingle sv(outMat.surfaceVelocity);
+    VectorSingle af(outMat.anisotropicFriction);
+    VectorSingle fd(outMat.frictionDirection);
+    ApplyPreSolveContextMaterialAndManifold(
+        ctx,
+        posA,
+        posB,
+        outMat.friction,
+        outMat.staticFriction,
+        outMat.restitution,
+        outMat.rollingResistance,
+        outMat.tangentSpeed,
+        outMat.invMassScaleA,
+        outMat.invMassScaleB,
+        outMat.invInertiaScaleA,
+        outMat.invInertiaScaleB,
+        outMat.maxNormalImpulse,
+        sv,
+        af,
+        fd,
+        ioFlags,
+        ioManifold
+    );
+    outMat.surfaceVelocity = f32x4(sv);
+    outMat.anisotropicFriction = f32x4(af);
+    outMat.frictionDirection = f32x4(fd);
+}
+
+void ApplyPreSolveContextToContactAndManifold(in PreSolveContext ctx, in VectorSingle posA, in VectorSingle posB, mut Contact c, mut Manifold newM){
+    ApplyPreSolveContextToMaterialParams(ctx, posA, posB, c.material, c.flags, newM);
+}
+
+void ApplyPreSolveContextToExtraRecord(in PreSolveContext ctx, in VectorSingle posA, in VectorSingle posB, mut ExtraManifoldRecord rec){
+    ApplyPreSolveContextToMaterialParams(ctx, posA, posB, rec.material, rec.material.flags, rec.manifold);
+    rec.hasMaterialOverride = true;
+}
+
+b8 ComputeManifoldHasTouchingPoint(in Manifold m, in f32 touchThreshold){
+    const u32 ptCount = m.pointCount();
+    if(ptCount == 0u)
+        return false;
+    f32 minSep = m.points[0u].separation();
+    for(u32 p = 1u; p < ptCount; ++p){
+        const f32 pSep = m.points[p].separation();
+        if(pSep < minSep)
+            minSep = pSep;
+    }
+    return minSep <= touchThreshold;
+}
+
+void SyncContactWakeGraphAndIsland(
+    mut PhysicsWorld world,
+    in u32 cId,
+    in b8 hasAnyPoint,
+    in b8 isTouching,
+    mut b8 outAnyBodyWoke
+){
+    mut Contact c = world.m_contacts[cId];
+    if(hasAnyPoint){
+        const u32 bodyIdA = c.edges[0u].bodyId;
+        const u32 bodyIdB = c.edges[1u].bodyId;
+        const b8 awakeA = IsBodyAwakeForWaking(world, bodyIdA);
+        const b8 awakeB = IsBodyAwakeForWaking(world, bodyIdB);
+        if(awakeA && world.m_bodies[bodyIdB].setIndex >= 3u){
+            WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdB);
+            outAnyBodyWoke = true;
+        }
+        else if(awakeB && world.m_bodies[bodyIdA].setIndex >= 3u){
+            WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdA);
+            outAnyBodyWoke = true;
+        }
+        const b8 hasAwakeDynamic =
+            (world.m_bodies[bodyIdA].type == BodyType::Dynamic && world.m_bodies[bodyIdA].setIndex == s_AwakeSetIndex)
+            || (world.m_bodies[bodyIdB].type == BodyType::Dynamic && world.m_bodies[bodyIdB].setIndex == s_AwakeSetIndex)
+        ;
+        if(hasAwakeDynamic && c.islandId == s_NullIndex && isTouching){
+            LinkContactToIslandWithGraph(
+                world.m_graph,
+                world.m_bodies,
+                world.m_islands,
+                world.m_freeIslandIds,
+                world.m_solverSets,
+                world.m_freeSolverSetIds,
+                world.m_contacts,
+                world.m_joints,
+                cId
+            );
+        }
+        if(hasAwakeDynamic && c.colorIndex == s_NullIndex)
+            AddContactToGraph(world.m_graph, world.m_bodies, world.m_contacts[cId]);
+    }
+    else{
+        if(c.colorIndex != s_NullIndex)
+            RemoveContactFromGraph(world.m_graph, world.m_bodies, world.m_contacts, cId);
+        if(c.islandId != s_NullIndex)
+            UnlinkContactFromIsland(world.m_islands, world.m_solverSets, world.m_contacts, cId);
+    }
+}
+
+void EmitContactTouchTransitionEvents(
+    mut PhysicsWorld world,
+    in u32 cId,
+    in b8 emitTouchTransition,
+    in b8 emitPersist,
+    in b8 isTouching
+){
+    in Contact c = world.m_contacts[cId];
+    const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
+    if(emitTouchTransition){
+        if(isSensor){
+            EmitSensorTouchEvents(world, c, isTouching);
+        }
+        else if(isTouching){
+            ContactBeginTouchEvent ev;
+            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
+            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
+            world.m_contactBeginEvents.push_back(ev);
+        }
+        else{
+            ContactEndTouchEvent ev;
+            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
+            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
+            world.m_contactEndEvents.push_back(ev);
+        }
+    }
+    else if(emitPersist){
+        if(isSensor){
+            EmitSensorStayEvents(world, c);
+        }
+        else{
+            ContactPersistEvent ev;
+            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
+            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
+            world.m_contactPersistEvents.push_back(ev);
+        }
+    }
+}
+
+void FinalizeContactTouchingWakeGraphAndEvents(mut PhysicsWorld world, in u32 cId, in b8 wasTouching, in b8 hasAnyPoint, in b8 isTouching){
+    mut Contact c = world.m_contacts[cId];
+    const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
+    if(isTouching)
+        c.flags |= cast<u32>(ContactFlags::Touching);
+    else
+        c.flags &= ~cast<u32>(ContactFlags::Touching);
+
+    if(!isSensor){
+        b8 unusedWoke = false;
+        SyncContactWakeGraphAndIsland(world, cId, hasAnyPoint, isTouching, unusedWoke);
+    }
+
+    const u32 cFlags = world.m_contacts[cId].flags;
+    b8 wantEvents = (cFlags & cast<u32>(ContactFlags::EnableContactEvents)) != 0u;
+    if(isSensor)
+        wantEvents = (cFlags & cast<u32>(ContactFlags::EnableSensorEvents)) != 0u;
+    if(wantEvents)
+        EmitContactTouchTransitionEvents(world, cId, wasTouching != isTouching, wasTouching && isTouching, isTouching);
+}
+
+b8 IsMultiManifoldShapeType(in ShapeType t){
+    return t == ShapeType::Mesh
+        || t == ShapeType::Heightfield
+        || t == ShapeType::Compound
+        || t == ShapeType::Scaled
+        || t == ShapeType::Chain
+        || t == ShapeType::Sdf
+    ;
+}
+
+void MatchExtraManifoldFromExistingList(
+    in FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> existingExtras,
+    in b8 enableWarmStarting,
+    mut u8 ioUsedMask,
+    mut Manifold ioExtraM,
+    mut usize outBestPrevIdx,
+    mut b8 outPrevHadOverride,
+    mut ExtraManifoldRecord outMatchedPrevRec,
+    mut u32 outPrevTriA,
+    mut u32 outPrevTriB,
+    mut u32 outPrevSubA,
+    mut u32 outPrevSubB
+){
+    f32 bestDot = 0.5f;
+    const VectorSingle curN = ioExtraM.normal();
+    for(usize pi = 0u; pi < existingExtras.size(); ++pi){
+        if((ioUsedMask & cast<u8>(1u << pi)) != 0u)
+            continue;
+        const f32 d = Dot(existingExtras[pi].manifold.normal().xyz, curN.xyz);
+        if(d >= bestDot){
+            bestDot = d;
+            outBestPrevIdx = pi;
+        }
+    }
+    if(outBestPrevIdx != usize.max){
+        ioUsedMask |= cast<u8>(1u << outBestPrevIdx);
+        outMatchedPrevRec = existingExtras[outBestPrevIdx];
+        outPrevHadOverride = outMatchedPrevRec.hasMaterialOverride;
+        outPrevTriA = outMatchedPrevRec.manifold.materialTriangleA;
+        outPrevTriB = outMatchedPrevRec.manifold.materialTriangleB;
+        outPrevSubA = outMatchedPrevRec.manifold.materialSubShapeA;
+        outPrevSubB = outMatchedPrevRec.manifold.materialSubShapeB;
+        MatchManifoldImpulses(outMatchedPrevRec.manifold, ioExtraM, enableWarmStarting);
+    }
+    else{
+        MatchManifoldImpulses(Manifold(), ioExtraM, false);
+    }
+}
+
+void UpdateExtraManifoldsWithWarmStart(
+    mut PhysicsWorld world,
+    in u32 cId,
+    in FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evaluatedExtras,
+    in b8 enableWarmStarting,
+    mut FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> outMatchedExtras
+){
+    outMatchedExtras.clear();
+    if(evaluatedExtras.empty())
+        return;
+
+    in Contact c = world.m_contacts[cId];
+    in Shape sA = world.m_shapes[c.shapeIdA];
+    in Shape sB = world.m_shapes[c.shapeIdB];
+    in Body bA = world.m_bodies[sA.bodyId];
+    in Body bB = world.m_bodies[sB.bodyId];
+    in Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+    in Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+    const VectorSingle rotA(xfA.rotation);
+    const VectorSingle rotB(xfB.rotation);
+    const u32 dynMatMask = cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction) | cast<u32>(ContactFlags::DynamicMaterial);
+    const b8 needsCallbackOrDynamicMat =
+        (c.flags & dynMatMask) != 0u
+        || sA.enablePreSolveEvents()
+        || sB.enablePreSolveEvents()
+        || sA.material.hasSurfaceVelocity
+        || sB.material.hasSurfaceVelocity
+        || sA.material.hasAnisotropicFriction
+        || sB.material.hasAnisotropicFriction
+        || world.m_materialCombineCallback.has_value()
+    ;
+
+    const b8 mayHaveExisting = (cast<usize>(cId) < world.m_contacts.size()) && ((world.m_contacts[cId].flags & cast<u32>(ContactFlags::HasExtraManifolds)) != 0u) && !world.m_extraContactManifolds.empty();
+    auto existingIt = world.m_extraContactManifolds.end();
+    b8 hasExisting = false;
+    if(mayHaveExisting){
+        existingIt = world.m_extraContactManifolds.find(cId);
+        hasExisting = (existingIt != world.m_extraContactManifolds.end());
+    }
+    u8 usedMask = 0u;
+
+    const usize maxExtras = cast<usize>(s_MaxExtraManifoldsPerContact);
+    for(usize ei = 0u; ei < evaluatedExtras.size() && outMatchedExtras.size() < maxExtras; ++ei){
+        Manifold extraM = evaluatedExtras[ei];
+        if(extraM.pointCount() == 0u)
+            continue;
+        usize bestPrevIdx = usize.max;
+        b8 prevHadOverride = false;
+        ExtraManifoldRecord matchedPrevRec;
+        u32 prevTriA = s_NullIndex;
+        u32 prevTriB = s_NullIndex;
+        u32 prevSubA = s_NullIndex;
+        u32 prevSubB = s_NullIndex;
+        if(hasExisting){
+            MatchExtraManifoldFromExistingList(
+                existingIt.value(),
+                enableWarmStarting,
+                usedMask,
+                extraM,
+                bestPrevIdx,
+                prevHadOverride,
+                matchedPrevRec,
+                prevTriA,
+                prevTriB,
+                prevSubA,
+                prevSubB
+            );
+        }
+        else{
+            MatchManifoldImpulses(Manifold(), extraM, false);
+        }
+
+        ExtraManifoldRecord rec;
+        rec.manifold = extraM;
+        const b8 subOrTriNew =
+            bestPrevIdx == usize.max
+            || extraM.materialTriangleA != prevTriA
+            || extraM.materialTriangleB != prevTriB
+            || extraM.materialSubShapeA != prevSubA
+            || extraM.materialSubShapeB != prevSubB
+        ;
+        if(bestPrevIdx != usize.max && !subOrTriNew){
+            rec.material.surfaceVelocity = matchedPrevRec.material.surfaceVelocity;
+            rec.material.anisotropicFriction = matchedPrevRec.material.anisotropicFriction;
+            rec.material.frictionDirection = matchedPrevRec.material.frictionDirection;
+            rec.material.friction = matchedPrevRec.material.friction;
+            rec.material.staticFriction = matchedPrevRec.material.staticFriction;
+            rec.material.restitution = matchedPrevRec.material.restitution;
+            rec.material.rollingResistance = matchedPrevRec.material.rollingResistance;
+            rec.material.tangentSpeed = matchedPrevRec.material.tangentSpeed;
+            rec.material.flags = matchedPrevRec.material.flags & dynMatMask;
+        }
+        else{
+            rec.material.surfaceVelocity = c.material.surfaceVelocity;
+            rec.material.anisotropicFriction = c.material.anisotropicFriction;
+            rec.material.frictionDirection = c.material.frictionDirection;
+            rec.material.friction = c.material.friction;
+            rec.material.staticFriction = c.material.staticFriction;
+            rec.material.restitution = c.material.restitution;
+            rec.material.rollingResistance = c.material.rollingResistance;
+            rec.material.tangentSpeed = c.material.tangentSpeed;
+            rec.material.flags = c.flags & dynMatMask;
+        }
+        const b8 hasPerFeature =
+            extraM.materialTriangleA != s_NullIndex
+            || extraM.materialTriangleB != s_NullIndex
+            || extraM.materialSubShapeA != s_NullIndex
+            || extraM.materialSubShapeB != s_NullIndex
+        ;
+        if(needsCallbackOrDynamicMat || (subOrTriNew && hasPerFeature) || prevHadOverride)
+            world.applyCombinedExtraManifoldMaterials(sA, rotA, sB, rotB, rec);
+        outMatchedExtras.push_back(rec);
+    }
+}
+
+b8 ShapeTypeNeedsTriangleFilter(in ShapeType t){
+    return
+        t == ShapeType::Mesh
+        || t == ShapeType::Heightfield
+        || t == ShapeType::Chain
+        || t == ShapeType::Compound
+        || t == ShapeType::Scaled
+    ;
+}
+
+void ApplyExtraManifoldsPreSolveToStorage(mut PhysicsWorld world, in u32 cId, in FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evaluatedExtras, mut b8 outAnySurvives, mut b8 outAnyTouching){
+    outAnySurvives = false;
+    outAnyTouching = false;
+    if(evaluatedExtras.empty()){
+        world.clearContactExtraManifolds(cId);
+        return;
+    }
+
+    in Contact c = world.m_contacts[cId];
+    const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
+    if(isSensor){
+        world.clearContactExtraManifolds(cId);
+        return;
+    }
+
+    FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> matchedExtras;
+    UpdateExtraManifoldsWithWarmStart(world, cId, evaluatedExtras, world.m_enableWarmStarting, matchedExtras);
+
+    in Shape sA = world.m_shapes[c.shapeIdA];
+    in Shape sB = world.m_shapes[c.shapeIdB];
+    const b8 runPreSolve = world.m_preSolveCallback.has_value() && (sA.enablePreSolveEvents() || sB.enablePreSolveEvents());
+    VectorSingle posA(0.0f);
+    VectorSingle posB(0.0f);
+    if(runPreSolve){
+        in Body bA = world.m_bodies[sA.bodyId];
+        in Body bB = world.m_bodies[sB.bodyId];
+        posA = VectorSingle(world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform.position);
+        posB = VectorSingle(world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform.position);
+    }
+
+    FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> survivingExtras;
+    for(usize ei = 0u; ei < matchedExtras.size(); ++ei){
+        ExtraManifoldRecord rec = matchedExtras[ei];
+        if(rec.manifold.pointCount() == 0u)
+            continue;
+        if(runPreSolve){
+            PreSolveContext ctx;
+            PopulatePreSolveContextFromExtraRecord(world, c, rec, ctx);
+            const b8 keep = world.m_preSolveCallback.value()(ctx);
+            if(!keep || !ctx.enabled)
+                rec.manifold.setPointCount(0u);
+            else
+                ApplyPreSolveContextToExtraRecord(ctx, posA, posB, rec);
+        }
+        if(rec.manifold.pointCount() > 0u){
+            outAnySurvives = true;
+            if(ComputeManifoldHasTouchingPoint(rec.manifold, s_LinearSlop))
+                outAnyTouching = true;
+            survivingExtras.push_back(rec);
+        }
+    }
+
+    world.setContactExtraManifolds(cId, survivingExtras);
+}
+
+void ApplyContactManifoldWithExtrasAndEvents(mut PhysicsWorld world, in u32 cId, in Manifold evaluatedManifold, in b8 hasExtras, in FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evaluatedExtras){
+    mut Contact c = world.m_contacts[cId];
+    const b8 wasTouching = (c.flags & cast<u32>(ContactFlags::Touching)) != 0u;
+    const Manifold oldM = c.manifold;
+    Manifold newM = evaluatedManifold;
+    MatchManifoldImpulses(oldM, newM, world.m_enableWarmStarting);
+    const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
+    in Shape sA = world.m_shapes[c.shapeIdA];
+    in Shape sB = world.m_shapes[c.shapeIdB];
+    if(!isSensor){
+        if((c.flags & cast<u32>(ContactFlags::HasCustomSolverScale)) != 0u){
+            c.material.invMassScaleA = 1.0f;
+            c.material.invMassScaleB = 1.0f;
+            c.material.invInertiaScaleA = 1.0f;
+            c.material.invInertiaScaleB = 1.0f;
+            c.material.maxNormalImpulse = s_MaxF32;
+            c.flags &= ~cast<u32>(ContactFlags::HasCustomSolverScale);
+        }
+        const u32 prevTriA = c.manifold.materialTriangleA;
+        const u32 prevTriB = c.manifold.materialTriangleB;
+        const u32 prevSubA = c.manifold.materialSubShapeA;
+        const u32 prevSubB = c.manifold.materialSubShapeB;
+        const b8 triMatChanged = (newM.materialTriangleA != prevTriA) || (newM.materialTriangleB != prevTriB);
+        const b8 subMatChanged = (newM.materialSubShapeA != prevSubA) || (newM.materialSubShapeB != prevSubB);
+        c.manifold.materialTriangleA = newM.materialTriangleA;
+        c.manifold.materialTriangleB = newM.materialTriangleB;
+        c.manifold.materialSubShapeA = newM.materialSubShapeA;
+        c.manifold.materialSubShapeB = newM.materialSubShapeB;
+        in Body bA = world.m_bodies[sA.bodyId];
+        in Body bB = world.m_bodies[sB.bodyId];
+        in Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+        in Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+        if(
+            triMatChanged
+            || subMatChanged
+            || (c.flags & (cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction) | cast<u32>(ContactFlags::DynamicMaterial))) != 0u
+            || sA.enablePreSolveEvents()
+            || sB.enablePreSolveEvents()
+            || sA.material.hasSurfaceVelocity
+            || sB.material.hasSurfaceVelocity
+            || sA.material.hasAnisotropicFriction
+            || sB.material.hasAnisotropicFriction
+            || world.m_materialCombineCallback.has_value()
+        )
+            world.applyCombinedContactMaterials(sA, VectorSingle(xfA.rotation), sB, VectorSingle(xfB.rotation), c);
+        if(newM.pointCount() > 0u && world.m_preSolveCallback.has_value() && (sA.enablePreSolveEvents() || sB.enablePreSolveEvents())){
+            PreSolveContext ctx;
+            PopulatePreSolveContextFromContactAndManifold(world, c, newM, ctx);
+            const b8 keep = world.m_preSolveCallback.value()(ctx);
+            if(!keep || !ctx.enabled)
+                newM.setPointCount(0u);
+            else
+                ApplyPreSolveContextToContactAndManifold(ctx, VectorSingle(xfA.position), VectorSingle(xfB.position), c, newM);
+        }
+    }
+    c.manifold = newM;
+
+    f32 touchThreshold = s_LinearSlop;
+    if(isSensor)
+        touchThreshold = 0.0f;
+    b8 isTouching = ComputeManifoldHasTouchingPoint(newM, touchThreshold);
+    b8 hasAnyPoint = (newM.pointCount() > 0u);
+    if(hasExtras && !evaluatedExtras.empty()){
+        b8 extraSurvives = false;
+        b8 extraTouching = false;
+        ApplyExtraManifoldsPreSolveToStorage(world, cId, evaluatedExtras, extraSurvives, extraTouching);
+        if(extraSurvives){
+            hasAnyPoint = true;
+            if(extraTouching)
+                isTouching = true;
+        }
+    }
+    else{
+        world.clearContactExtraManifolds(cId);
+    }
+
+    FinalizeContactTouchingWakeGraphAndEvents(world, cId, wasTouching, hasAnyPoint, isTouching);
+}
+
+u32 NextPhysicsStamp(mut Vector<u32> stamps, mut u32 stampCounter, in usize requiredSize){
+    ++stampCounter;
+    if(stampCounter == 0u){
+        stampCounter = 1u;
+        for(usize i = 0u; i < stamps.size(); ++i)
+            stamps[i] = 0u;
+    }
+    if(stamps.size() < requiredSize)
+        stamps.resize(requiredSize, 0u);
+    return stampCounter;
+}
+
+void CollectActiveAwakeJointIds(
+    in PhysicsWorld world,
+    mut Vector<u32> visitStamps,
+    mut u32 visitStamp,
+    mut Vector<u32> outJointIds
+){
+    outJointIds.clear();
+    in Vector<BodySim> awakeSims = world.m_solverSets[s_AwakeSetIndex].sims;
+    if(awakeSims.empty() || world.m_joints.empty())
+        return;
+
+    const u32 stamp = NextPhysicsStamp(visitStamps, visitStamp, world.m_joints.size());
+    for(usize bi = 0u; bi < awakeSims.size(); ++bi){
+        const u32 bodyId = awakeSims[bi].bodyId;
+        in Body body = world.m_bodies[bodyId];
+        if(!body.alive || body.type != BodyType::Dynamic)
+            continue;
+        u32 jKey = body.headJointKey;
+        while(jKey != s_NullIndex){
+            const u32 jId = DecodeJointKeyId(jKey);
+            const u32 edgeIdx = DecodeJointKeyEdge(jKey);
+            in Joint joint = world.m_joints[jId];
+            jKey = joint.edges[edgeIdx].nextKey;
+            if(visitStamps[jId] == stamp)
+                continue;
+            visitStamps[jId] = stamp;
+            if(!joint.alive() || !joint.enabled())
+                continue;
+            in Body bA = world.m_bodies[joint.edges[0u].bodyId];
+            in Body bB = world.m_bodies[joint.edges[1u].bodyId];
+            if(!bA.alive || !bB.alive || bA.setIndex == s_DisabledSetIndex || bB.setIndex == s_DisabledSetIndex)
+                continue;
+            outJointIds.push_back(jId);
+        }
+    }
+    if(world.m_def.deterministicMode && outJointIds.size() > 1u){
+        SortSequence<u32>(
+            outJointIds,
+            lambda[](in u32 lhs, in u32 rhs) -> b8{
+                return lhs < rhs;
+            }
+        );
+    }
+}
+
+u8 CollideSingleContactNoPreSolveTxMulti(
+    mut Contact c,
+    in Shape sA,
+    in Shape sB,
+    in Body bA,
+    in Body bB,
+    in PhysicsWorld worldRef,
+    in VectorSingle gravity,
+    in f32 dt,
+    in b8 enableContinuous,
+    in b8 enableWarmStarting,
+    in b8 captureExtras,
+    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
+){
+    outExtraManifolds.clear();
+    in Transform3D xfA = worldRef.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+    in Transform3D xfB = worldRef.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+    const VectorSingle posA(xfA.position);
+    const VectorSingle rotA(xfA.rotation);
+    const VectorSingle posB(xfB.position);
+    const VectorSingle rotB(xfB.rotation);
+    const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
+    const b8 isBulletPair = (((bA.flags | bB.flags) & cast<u32>(BodyFlags::IsBullet)) != 0u) || (worldRef.m_def.enableGlobalCcd && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic));
+    const u32 prevTriA = c.manifold.materialTriangleA;
+    const u32 prevTriB = c.manifold.materialTriangleB;
+    const u32 prevSubA = c.manifold.materialSubShapeA;
+    const u32 prevSubB = c.manifold.materialSubShapeB;
+    const ShapeId shapeIdA = worldRef.makeShapeId(c.shapeIdA);
+    const ShapeId shapeIdB = worldRef.makeShapeId(c.shapeIdB);
+    Manifold newM;
+    if(captureExtras && !isSensor){
+        CollideContactPairWithLazySweepMulti(
+            sA,
+            posA,
+            rotA,
+            bA,
+            sB,
+            posB,
+            rotB,
+            bB,
+            worldRef.m_solverSets,
+            gravity,
+            dt,
+            isSensor,
+            enableContinuous,
+            isBulletPair,
+            worldRef.m_hullShapes,
+            worldRef.m_meshShapes,
+            worldRef.m_heightfieldShapes,
+            worldRef.m_compoundShapes,
+            worldRef.m_scaledShapes,
+            worldRef.m_chainShapes,
+            worldRef.m_sdfShapes,
+            shapeIdA,
+            shapeIdB,
+            worldRef.m_triangleFilterCallback,
+            worldRef.m_subShapeFilterCallback,
+            worldRef.m_def.broadPhaseLayerMasks,
+            newM,
+            outExtraManifolds
+        );
+    }
+    else{
+        newM = CollideContactPairWithLazySweep(
+            sA,
+            posA,
+            rotA,
+            bA,
+            sB,
+            posB,
+            rotB,
+            bB,
+            worldRef.m_solverSets,
+            gravity,
+            dt,
+            isSensor,
+            enableContinuous,
+            isBulletPair,
+            worldRef.m_hullShapes,
+            worldRef.m_meshShapes,
+            worldRef.m_heightfieldShapes,
+            worldRef.m_compoundShapes,
+            worldRef.m_scaledShapes,
+            worldRef.m_chainShapes,
+            worldRef.m_sdfShapes,
+            shapeIdA,
+            shapeIdB,
+            worldRef.m_triangleFilterCallback,
+            worldRef.m_subShapeFilterCallback,
+            worldRef.m_def.broadPhaseLayerMasks
+        );
+    }
+    const b8 triMatChanged = (newM.materialTriangleA != prevTriA) || (newM.materialTriangleB != prevTriB);
+    const b8 subMatChanged = (newM.materialSubShapeA != prevSubA) || (newM.materialSubShapeB != prevSubB);
+    const u32 ptCount = newM.pointCount();
+    if(ptCount > 0u || c.manifold.pointCount() > 0u){
+        MatchManifoldImpulses(c.manifold, newM, enableWarmStarting);
+        c.manifold = newM;
+    }
+    if(!isSensor){
+        if((c.flags & cast<u32>(ContactFlags::HasCustomSolverScale)) != 0u){
+            c.material.invMassScaleA = 1.0f;
+            c.material.invMassScaleB = 1.0f;
+            c.material.invInertiaScaleA = 1.0f;
+            c.material.invInertiaScaleB = 1.0f;
+            c.material.maxNormalImpulse = s_MaxF32;
+            c.flags &= ~cast<u32>(ContactFlags::HasCustomSolverScale);
+        }
+        if(
+            triMatChanged
+            || subMatChanged
+            || (c.flags & (cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction) | cast<u32>(ContactFlags::DynamicMaterial))) != 0u
+            || sA.material.hasSurfaceVelocity
+            || sB.material.hasSurfaceVelocity
+            || sA.material.hasAnisotropicFriction
+            || sB.material.hasAnisotropicFriction
+            || worldRef.m_materialCombineCallback.has_value()
+        )
+            worldRef.applyCombinedContactMaterials(sA, rotA, sB, rotB, c);
+    }
+
+    const b8 wasTouching = (c.flags & cast<u32>(ContactFlags::Touching)) != 0u;
+    f32 touchThreshold = s_LinearSlop;
+    if(isSensor)
+        touchThreshold = 0.0f;
+    b8 isTouching = ComputeManifoldHasTouchingPoint(newM, touchThreshold);
+    b8 hasExtraPoints = false;
+    if(!isSensor && !outExtraManifolds.empty()){
+        for(usize ei = 0u; ei < outExtraManifolds.size(); ++ei){
+            in Manifold extraM = outExtraManifolds[ei];
+            if(extraM.pointCount() > 0u){
+                hasExtraPoints = true;
+                if(!isTouching && ComputeManifoldHasTouchingPoint(extraM, s_LinearSlop))
+                    isTouching = true;
+            }
+        }
+    }
+    const b8 hasAnyPoints = (ptCount > 0u) || hasExtraPoints;
+    if(isTouching)
+        c.flags |= cast<u32>(ContactFlags::Touching);
+    else
+        c.flags &= ~cast<u32>(ContactFlags::Touching);
+
+    u8 txFlags = 0u;
+    if(isSensor){
+        if((c.flags & cast<u32>(ContactFlags::EnableSensorEvents)) != 0u){
+            if(wasTouching != isTouching)
+                txFlags |= 2u;
+            else if(isTouching)
+                txFlags |= 4u;
+        }
+    }
+    else{
+        if(hasAnyPoints){
+            if((c.islandId == s_NullIndex && isTouching) || c.colorIndex == s_NullIndex || bA.setIndex >= 3u || bB.setIndex >= 3u)
+                txFlags |= 1u;
+        }
+        else{
+            if(c.colorIndex != s_NullIndex || c.islandId != s_NullIndex)
+                txFlags |= 1u;
+        }
+        if((c.flags & cast<u32>(ContactFlags::EnableContactEvents)) != 0u){
+            if(wasTouching != isTouching)
+                txFlags |= 2u;
+            else if(isTouching)
+                txFlags |= 4u;
+        }
+    }
+    return txFlags;
+}
+
+u8 CollideSingleContactNoPreSolveTx(
+    mut Contact c,
+    in Shape sA,
+    in Shape sB,
+    in Body bA,
+    in Body bB,
+    in PhysicsWorld worldRef,
+    in VectorSingle gravity,
+    in f32 dt,
+    in b8 enableContinuous,
+    in b8 enableWarmStarting
+){
+    FixedVector<Manifold, s_MaxExtraManifoldsPerContact> unusedExtras;
+    return CollideSingleContactNoPreSolveTxMulti(c, sA, sB, bA, bB, worldRef, gravity, dt, enableContinuous, enableWarmStarting, false, unusedExtras);
+}
+
+void ProcessSingleContactTransition(mut PhysicsWorld world, mut b8 outAnyBodyWoke, in u32 cId, in u8 txFlags){
+    in Contact c = world.m_contacts[cId];
+    const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
+    const b8 isTouching = (c.flags & cast<u32>(ContactFlags::Touching)) != 0u;
+    const b8 hasExtrasFlag = (c.flags & cast<u32>(ContactFlags::HasExtraManifolds)) != 0u;
+    const b8 hasPoints = (c.manifold.pointCount() > 0u) || (!isSensor && hasExtrasFlag && !world.m_extraContactManifolds.empty() && world.m_extraContactManifolds.find(cId) != world.m_extraContactManifolds.end());
+    if(!isSensor && (txFlags & 1u) != 0u)
+        SyncContactWakeGraphAndIsland(world, cId, hasPoints, isTouching, outAnyBodyWoke);
+    if((txFlags & 6u) != 0u)
+        EmitContactTouchTransitionEvents(world, cId, (txFlags & 2u) != 0u, (txFlags & 4u) != 0u, isTouching);
+}
+
+void RelinkAwokenActiveContact(mut PhysicsWorld world, in u32 cId){
+    mut Contact c = world.m_contacts[cId];
+    if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u || (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u)
+        return;
+    const u32 bIdA = c.edges[0u].bodyId;
+    const u32 bIdB = c.edges[1u].bodyId;
+    const b8 hasAwakeDynamic =
+        (world.m_bodies[bIdA].type == BodyType::Dynamic && world.m_bodies[bIdA].setIndex == s_AwakeSetIndex)
+        || (world.m_bodies[bIdB].type == BodyType::Dynamic && world.m_bodies[bIdB].setIndex == s_AwakeSetIndex)
+    ;
+    const b8 hasPoints = (c.manifold.pointCount() > 0u) || ((c.flags & cast<u32>(ContactFlags::HasExtraManifolds)) != 0u && !world.m_extraContactManifolds.empty() && world.m_extraContactManifolds.find(cId) != world.m_extraContactManifolds.end());
+    if(hasAwakeDynamic && hasPoints){
+        if((c.flags & cast<u32>(ContactFlags::Touching)) != 0u && c.islandId == s_NullIndex){
+            LinkContactToIslandWithGraph(
+                world.m_graph,
+                world.m_bodies,
+                world.m_islands,
+                world.m_freeIslandIds,
+                world.m_solverSets,
+                world.m_freeSolverSetIds,
+                world.m_contacts,
+                world.m_joints,
+                cId
+            );
+        }
+        if(c.colorIndex == s_NullIndex)
+            AddContactToGraph(world.m_graph, world.m_bodies, world.m_contacts[cId]);
+    }
+}
+
+void CollideContactsCpu(mut PhysicsWorld world, in f32 dt){
+    mut Vector<u32> activeContactIds = world.m_cpuScratch.activeContactIds;
+    mut Vector<u32> pruneContactIds = world.m_cpuScratch.pruneContactIds;
+    activeContactIds.clear();
+    pruneContactIds.clear();
+    in Vector<BodySim> awakeSims = world.m_solverSets[s_AwakeSetIndex].sims;
+    const usize contactCount = world.m_contacts.size();
+    const b8 allowStaticStaticSensors = world.m_def.enableStaticStaticSensorEvents;
+    if(contactCount == 0u || (awakeSims.empty() && !allowStaticStaticSensors))
+        return;
+
+    const VectorSingle gravity = VectorSingle(world.m_def.gravity);
+    const b8 enableContinuous = world.m_def.enableContinuous;
+    const b8 hasCustomFilter = world.m_customFilterCallback.has_value();
+    const b8 hasTriFilter = world.m_triangleFilterCallback.has_value() || world.m_subShapeFilterCallback.has_value();
+    const b8 hasMatCombine = world.m_materialCombineCallback.has_value();
+    const b8 hasPreSolve = world.m_preSolveCallback.has_value();
+    const b8 hasMultiManifoldShapes =
+        !world.m_meshShapes.empty()
+        || !world.m_heightfieldShapes.empty()
+        || !world.m_compoundShapes.empty()
+        || !world.m_scaledShapes.empty()
+        || !world.m_chainShapes.empty()
+        || !world.m_sdfShapes.empty()
+    ;
+
+    if(!hasMultiManifoldShapes)
+        world.clearAllExtraManifolds();
+
+    const b8 parEnabled = IsPhysicsCpuParallelEnabled(world);
+    if(
+        parEnabled
+        && !hasCustomFilter
+        && !hasTriFilter
+        && !hasMatCombine
+        && !hasPreSolve
+        && contactCount >= 128u
+        && contactCount <= awakeSims.size() * 16u
+    ){
+        mut Vector<u8> collectFlags = world.m_cpuScratch.parContactCollectFlags;
+        collectFlags.resize(contactCount);
+        mut Vector<u32> evaluatedExtraSlots = world.m_cpuScratch.evaluatedExtraSlots;
+        mut Vector<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> evaluatedExtraManifolds = world.m_cpuScratch.evaluatedExtraManifolds;
+        if(hasMultiManifoldShapes){
+            evaluatedExtraSlots.resize(contactCount);
+            usize multiSlotCount = 0u;
+            const u32 sensorBit = cast<u32>(ContactFlags::Sensor);
+            for(usize ci = 0u; ci < contactCount; ++ci){
+                in Contact cRead = world.m_contacts[ci];
+                if((cRead.flags & cast<u32>(ContactFlags::Alive)) != 0u && (cRead.flags & sensorBit) == 0u){
+                    const u32 bodyIdA = cRead.edges[0u].bodyId;
+                    const u32 bodyIdB = cRead.edges[1u].bodyId;
+                    in Body bA = world.m_bodies[bodyIdA];
+                    in Body bB = world.m_bodies[bodyIdB];
+                    if(((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex)) && bA.alive && bB.alive){
+                        in Shape sA = world.m_shapes[cRead.shapeIdA];
+                        in Shape sB = world.m_shapes[cRead.shapeIdB];
+                        if(IsMultiManifoldShapeType(sA.type) || IsMultiManifoldShapeType(sB.type)){
+                            evaluatedExtraSlots[ci] = cast<u32>(multiSlotCount);
+                            ++multiSlotCount;
+                            continue;
+                        }
+                    }
+                }
+                evaluatedExtraSlots[ci] = s_NullIndex;
+            }
+            evaluatedExtraManifolds.resize(multiSlotCount);
+        }
+        in PhysicsWorld worldRef = world;
+        mut Span<Contact> contactsMut(world.m_contacts);
+        mut Span<u8> collectFlagsSpan(collectFlags);
+        const Span<u32> extraSlotSpan = Span<u32>(evaluatedExtraSlots);
+        mut Span<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> evaluatedExtraManifoldsSpan(evaluatedExtraManifolds);
+        const b8 enableWarmStarting = world.m_enableWarmStarting;
+        const usize rawGrain = ComputePhysicsGrain(contactCount, cast<usize>(64u));
+        const usize grain = ((rawGrain + 63u) / 64u) * 64u;
+        parallel_for(usize ci = 0u; ci < contactCount; ci += grain){
+            u8 status = 0u;
+            in Contact cRead = worldRef.m_contacts[ci];
+            if((cRead.flags & cast<u32>(ContactFlags::Alive)) != 0u){
+                const u32 bodyIdA = cRead.edges[0u].bodyId;
+                const u32 bodyIdB = cRead.edges[1u].bodyId;
+                in Body bA = worldRef.m_bodies[bodyIdA];
+                in Body bB = worldRef.m_bodies[bodyIdB];
+                if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex) || (allowStaticStaticSensors && ((cRead.flags & cast<u32>(ContactFlags::Sensor)) != 0u))){
+                    status = 32u;
+                    if(bA.alive && bB.alive){
+                        in Shape sA = worldRef.m_shapes[cRead.shapeIdA];
+                        in Shape sB = worldRef.m_shapes[cRead.shapeIdB];
+                        if(sA.proxyKey != s_NullIndex && sB.proxyKey != s_NullIndex && worldRef.shouldCollideShapePair(sA, sB)){
+                            b8 aabbOverlap = AabbOverlapsValues(VectorSingle(sA.aabb.lowerBound), VectorSingle(sA.aabb.upperBound), VectorSingle(sB.aabb.lowerBound), VectorSingle(sB.aabb.upperBound));
+                            if(!aabbOverlap){
+                                const Aabb3D fatA = worldRef.m_broadPhase.fatAabb(sA.proxyKey);
+                                const Aabb3D fatB = worldRef.m_broadPhase.fatAabb(sB.proxyKey);
+                                aabbOverlap = AabbOverlapsValues(VectorSingle(fatA.lowerBound), VectorSingle(fatA.upperBound), VectorSingle(fatB.lowerBound), VectorSingle(fatB.upperBound));
+                            }
+                            if(aabbOverlap){
+                                mut Contact cMut = contactsMut[ci];
+                                u32 eSlot = s_NullIndex;
+                                if(hasMultiManifoldShapes)
+                                    eSlot = extraSlotSpan[ci];
+                                u8 txFlags = 0u;
+                                b8 hasExt = false;
+                                if(eSlot != s_NullIndex){
+                                    FixedVector<Manifold, s_MaxExtraManifoldsPerContact> localExtras;
+                                    txFlags = CollideSingleContactNoPreSolveTxMulti(cMut, sA, sB, bA, bB, worldRef, gravity, dt, enableContinuous, enableWarmStarting, true, localExtras);
+                                    hasExt = !localExtras.empty();
+                                    evaluatedExtraManifoldsSpan[eSlot] = localExtras;
+                                }
+                                else{
+                                    txFlags = CollideSingleContactNoPreSolveTx(cMut, sA, sB, bA, bB, worldRef, gravity, dt, enableContinuous, enableWarmStarting);
+                                }
+                                status = cast<u8>(16u | txFlags);
+                                if(hasExt)
+                                    status |= 128u;
+                                if((cMut.flags & cast<u32>(ContactFlags::Sensor)) == 0u && (cMut.manifold.pointCount() > 0u || hasExt) && (cMut.islandId == s_NullIndex || cMut.colorIndex == s_NullIndex))
+                                    status |= 64u;
+                            }
+                        }
+                    }
+                }
+            }
+            collectFlagsSpan[ci] = status;
+        }
+        mut Vector<u32> txContactIds = world.m_cpuScratch.parContactTxIds;
+        txContactIds.clear();
+        mut Vector<u32> extraContactIds = world.m_cpuScratch.wakeTargets;
+        extraContactIds.clear();
+        for(usize ci = 0u; ci < contactCount; ++ci){
+            const u8 status = collectFlags[ci];
+            if((status & 32u) != 0u)
+                pruneContactIds.push_back(cast<u32>(ci));
+            else{
+                if((status & 7u) != 0u)
+                    txContactIds.push_back(cast<u32>(ci));
+                if((status & 64u) != 0u)
+                    activeContactIds.push_back(cast<u32>(ci));
+                if((status & 128u) != 0u)
+                    extraContactIds.push_back(cast<u32>(ci));
+            }
+        }
+        for(usize i = 0u; i < pruneContactIds.size(); ++i)
+            world.destroyContactInternal(pruneContactIds[i]);
+        if(hasMultiManifoldShapes){
+            if(!world.m_extraContactManifolds.empty()){
+                mut Vector<u32> eraseExtraIds = world.m_cpuScratch.brokenJointIds;
+                eraseExtraIds.clear();
+                for(in auto entry : world.m_extraContactManifolds){
+                    const u32 cId = entry.first;
+                    if(cast<usize>(cId) < contactCount){
+                        const u8 st = collectFlags[cId];
+                        if((st & 16u) != 0u && (st & 128u) == 0u)
+                            eraseExtraIds.push_back(cId);
+                    }
+                }
+                if(world.m_def.deterministicMode && eraseExtraIds.size() > 1u){
+                    SortSequence<u32>(eraseExtraIds, lambda[](in u32 lhs, in u32 rhs) -> b8{
+                        return lhs < rhs;
+                    });
+                }
+                for(usize ei = 0u; ei < eraseExtraIds.size(); ++ei)
+                    world.clearContactExtraManifolds(eraseExtraIds[ei]);
+                eraseExtraIds.clear();
+            }
+            if(!extraContactIds.empty()){
+                FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> matchedExtras;
+                for(usize ei = 0u; ei < extraContactIds.size(); ++ei){
+                    const u32 cId = extraContactIds[ei];
+                    const u32 eSlot = evaluatedExtraSlots[cId];
+                    UpdateExtraManifoldsWithWarmStart(world, cId, evaluatedExtraManifolds[eSlot], enableWarmStarting, matchedExtras);
+                    world.setContactExtraManifolds(cId, matchedExtras);
+                }
+            }
+        }
+        extraContactIds.clear();
+        b8 anyBodyWoke = false;
+        for(usize ti = 0u; ti < txContactIds.size(); ++ti){
+            const u32 cId = txContactIds[ti];
+            ProcessSingleContactTransition(world, anyBodyWoke, cId, collectFlags[cId] & 7u);
+        }
+        if(anyBodyWoke){
+            for(usize ai = 0u; ai < activeContactIds.size(); ++ai)
+                RelinkAwokenActiveContact(world, activeContactIds[ai]);
+        }
+        return;
+    }
+    if(
+        !parEnabled
+        && !hasCustomFilter
+        && !hasPreSolve
+        && contactCount <= awakeSims.size() * 16u
+    ){
+        mut Vector<u8> collectFlags = world.m_cpuScratch.parContactCollectFlags;
+        collectFlags.resize(contactCount);
+        mut Vector<u32> txContactIds = world.m_cpuScratch.parContactTxIds;
+        txContactIds.clear();
+        const b8 enableWarmStarting = world.m_enableWarmStarting;
+        const u32 sensorBit = cast<u32>(ContactFlags::Sensor);
+        FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evalExtras;
+        FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> matchedExtras;
+        for(usize ci = 0u; ci < contactCount; ++ci){
+            u8 status = 0u;
+            mut Contact cRef = world.m_contacts[ci];
+            if((cRef.flags & cast<u32>(ContactFlags::Alive)) != 0u){
+                const u32 bodyIdA = cRef.edges[0u].bodyId;
+                const u32 bodyIdB = cRef.edges[1u].bodyId;
+                in Body bA = world.m_bodies[bodyIdA];
+                in Body bB = world.m_bodies[bodyIdB];
+                const b8 isStaticStaticSensor = allowStaticStaticSensors && ((cRef.flags & sensorBit) != 0u);
+                if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex) || isStaticStaticSensor){
+                    status = 32u;
+                    if(bA.alive && bB.alive){
+                        in Shape sA = world.m_shapes[cRef.shapeIdA];
+                        in Shape sB = world.m_shapes[cRef.shapeIdB];
+                        if(sA.proxyKey != s_NullIndex && sB.proxyKey != s_NullIndex && world.shouldCollideShapePair(sA, sB)){
+                            b8 aabbOverlap = AabbOverlapsValues(VectorSingle(sA.aabb.lowerBound), VectorSingle(sA.aabb.upperBound), VectorSingle(sB.aabb.lowerBound), VectorSingle(sB.aabb.upperBound));
+                            if(!aabbOverlap){
+                                const Aabb3D fatA = world.m_broadPhase.fatAabb(sA.proxyKey);
+                                const Aabb3D fatB = world.m_broadPhase.fatAabb(sB.proxyKey);
+                                aabbOverlap = AabbOverlapsValues(VectorSingle(fatA.lowerBound), VectorSingle(fatA.upperBound), VectorSingle(fatB.lowerBound), VectorSingle(fatB.upperBound));
+                            }
+                            if(aabbOverlap){
+                                const b8 pairCanMulti = hasMultiManifoldShapes && (IsMultiManifoldShapeType(sA.type) || IsMultiManifoldShapeType(sB.type));
+                                u8 txFlags = 0u;
+                                b8 hasExt = false;
+                                if(pairCanMulti){
+                                    txFlags = CollideSingleContactNoPreSolveTxMulti(cRef, sA, sB, bA, bB, world, gravity, dt, enableContinuous, enableWarmStarting, true, evalExtras);
+                                    if(!evalExtras.empty()){
+                                        UpdateExtraManifoldsWithWarmStart(world, cast<u32>(ci), evalExtras, enableWarmStarting, matchedExtras);
+                                        world.setContactExtraManifolds(cast<u32>(ci), matchedExtras);
+                                        hasExt = !matchedExtras.empty();
+                                    }
+                                    else{
+                                        world.clearContactExtraManifolds(cast<u32>(ci));
+                                    }
+                                }
+                                else{
+                                    txFlags = CollideSingleContactNoPreSolveTx(cRef, sA, sB, bA, bB, world, gravity, dt, enableContinuous, enableWarmStarting);
+                                }
+                                status = cast<u8>(16u | txFlags);
+                                if(hasExt)
+                                    status |= 128u;
+                                if((cRef.flags & cast<u32>(ContactFlags::Sensor)) == 0u && (cRef.manifold.pointCount() > 0u || hasExt) && (cRef.islandId == s_NullIndex || cRef.colorIndex == s_NullIndex))
+                                    status |= 64u;
+                            }
+                        }
+                    }
+                }
+            }
+            collectFlags[ci] = status;
+            if((status & 32u) != 0u)
+                pruneContactIds.push_back(cast<u32>(ci));
+            else{
+                if((status & 7u) != 0u)
+                    txContactIds.push_back(cast<u32>(ci));
+                if((status & 64u) != 0u)
+                    activeContactIds.push_back(cast<u32>(ci));
+            }
+        }
+        for(usize i = 0u; i < pruneContactIds.size(); ++i)
+            world.destroyContactInternal(pruneContactIds[i]);
+        b8 anyBodyWoke = false;
+        for(usize ti = 0u; ti < txContactIds.size(); ++ti){
+            const u32 cId = txContactIds[ti];
+            ProcessSingleContactTransition(world, anyBodyWoke, cId, collectFlags[cId] & 7u);
+        }
+        if(anyBodyWoke){
+            for(usize ai = 0u; ai < activeContactIds.size(); ++ai)
+                RelinkAwokenActiveContact(world, activeContactIds[ai]);
+        }
+        return;
+    }
+
+    activeContactIds.reserve(awakeSims.size() * 4u);
+    b8 collectDone = false;
+    if(parEnabled && !hasCustomFilter && contactCount >= 128u && contactCount <= awakeSims.size() * 16u){
+        mut Vector<u8> collectFlags = world.m_cpuScratch.parContactCollectFlags;
+        collectFlags.resize(contactCount);
+        in PhysicsWorld worldRef = world;
+        mut Span<u8> collectFlagsSpan(collectFlags);
+        const usize rawGrain = ComputePhysicsGrain(contactCount, cast<usize>(64u));
+        const usize grain = ((rawGrain + 63u) / 64u) * 64u;
+        parallel_for(usize ci = 0u; ci < contactCount; ci += grain){
+            u8 status = 0u;
+            in Contact c = worldRef.m_contacts[ci];
+            if((c.flags & cast<u32>(ContactFlags::Alive)) != 0u){
+                const u32 bodyIdA = c.edges[0u].bodyId;
+                const u32 bodyIdB = c.edges[1u].bodyId;
+                in Body bA = worldRef.m_bodies[bodyIdA];
+                in Body bB = worldRef.m_bodies[bodyIdB];
+                if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex) || (allowStaticStaticSensors && ((c.flags & cast<u32>(ContactFlags::Sensor)) != 0u))){
+                    status = 2u;
+                    if(bA.alive && bB.alive){
+                        in Shape sA = worldRef.m_shapes[c.shapeIdA];
+                        in Shape sB = worldRef.m_shapes[c.shapeIdB];
+                        if(sA.proxyKey != s_NullIndex && sB.proxyKey != s_NullIndex && worldRef.shouldCollideShapePair(sA, sB)){
+                            b8 aabbOverlap = AabbOverlapsValues(VectorSingle(sA.aabb.lowerBound), VectorSingle(sA.aabb.upperBound), VectorSingle(sB.aabb.lowerBound), VectorSingle(sB.aabb.upperBound));
+                            if(!aabbOverlap){
+                                const Aabb3D fatA = worldRef.m_broadPhase.fatAabb(sA.proxyKey);
+                                const Aabb3D fatB = worldRef.m_broadPhase.fatAabb(sB.proxyKey);
+                                aabbOverlap = AabbOverlapsValues(VectorSingle(fatA.lowerBound), VectorSingle(fatA.upperBound), VectorSingle(fatB.lowerBound), VectorSingle(fatB.upperBound));
+                            }
+                            if(aabbOverlap)
+                                status = 1u;
+                        }
+                    }
+                }
+            }
+            collectFlagsSpan[ci] = status;
+        }
+        for(usize ci = 0u; ci < contactCount; ++ci){
+            const u8 status = collectFlags[ci];
+            if(status == 1u)
+                activeContactIds.push_back(cast<u32>(ci));
+            else if(status == 2u)
+                pruneContactIds.push_back(cast<u32>(ci));
+        }
+        collectDone = true;
+    }
+    if(!collectDone){
+        const u32 visitStamp = NextPhysicsStamp(world.m_cpuScratch.contactVisitStamps, world.m_cpuScratch.contactVisitStamp, contactCount);
+        mut Vector<u32> contactVisitStamps = world.m_cpuScratch.contactVisitStamps;
+        for(usize bi = 0u; bi < awakeSims.size(); ++bi){
+            const u32 awakeBodyId = awakeSims[bi].bodyId;
+            if(!world.m_bodies[awakeBodyId].alive)
+                continue;
+            u32 cKey = world.m_bodies[awakeBodyId].headContactKey;
+            while(cKey != s_NullIndex){
+                const u32 cId = DecodeContactKeyId(cKey);
+                const u32 edgeIdx = DecodeContactKeyEdge(cKey);
+                in Contact c = world.m_contacts[cId];
+                cKey = c.edges[edgeIdx].nextKey;
+                if(contactVisitStamps[cId] == visitStamp)
+                    continue;
+                contactVisitStamps[cId] = visitStamp;
+                if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u)
+                    continue;
+                const u32 bodyIdA = c.edges[0u].bodyId;
+                const u32 bodyIdB = c.edges[1u].bodyId;
+                if(!world.m_bodies[bodyIdA].alive || !world.m_bodies[bodyIdB].alive){
+                    pruneContactIds.push_back(cId);
+                    continue;
+                }
+
+                in Shape sA = world.m_shapes[c.shapeIdA];
+                in Shape sB = world.m_shapes[c.shapeIdB];
+                if(sA.proxyKey == s_NullIndex || sB.proxyKey == s_NullIndex){
+                    pruneContactIds.push_back(cId);
+                    continue;
+                }
+                b8 aabbOverlap = AabbOverlapsValues(VectorSingle(sA.aabb.lowerBound), VectorSingle(sA.aabb.upperBound), VectorSingle(sB.aabb.lowerBound), VectorSingle(sB.aabb.upperBound));
+                if(!aabbOverlap){
+                    const Aabb3D fatA = world.m_broadPhase.fatAabb(sA.proxyKey);
+                    const Aabb3D fatB = world.m_broadPhase.fatAabb(sB.proxyKey);
+                    aabbOverlap = AabbOverlapsValues(VectorSingle(fatA.lowerBound), VectorSingle(fatA.upperBound), VectorSingle(fatB.lowerBound), VectorSingle(fatB.upperBound));
+                }
+                if(!aabbOverlap){
+                    pruneContactIds.push_back(cId);
+                    continue;
+                }
+                if(!world.shouldCollideShapePair(sA, sB)){
+                    pruneContactIds.push_back(cId);
+                    continue;
+                }
+                if(hasCustomFilter){
+                    u32 ordA = c.shapeIdA;
+                    u32 ordB = c.shapeIdB;
+                    if(ordB < ordA){
+                        ordA = c.shapeIdB;
+                        ordB = c.shapeIdA;
+                    }
+                    if(!world.m_customFilterCallback.value()(world.makeShapeId(ordA), world.makeShapeId(ordB))){
+                        pruneContactIds.push_back(cId);
+                        continue;
+                    }
+                }
+                activeContactIds.push_back(cId);
+            }
+        }
+        if(allowStaticStaticSensors){
+            const u32 aliveSensorMask = cast<u32>(ContactFlags::Alive) | cast<u32>(ContactFlags::Sensor);
+            for(usize si = 0u; si < world.m_sensorContactIds.size(); ++si){
+                const u32 cId = world.m_sensorContactIds[si];
+                const usize ci = cast<usize>(cId);
+                if(ci >= contactCount || contactVisitStamps[ci] == visitStamp)
+                    continue;
+                in Contact c = world.m_contacts[ci];
+                if((c.flags & aliveSensorMask) != aliveSensorMask)
+                    continue;
+                contactVisitStamps[ci] = visitStamp;
+                const u32 bodyIdA = c.edges[0u].bodyId;
+                const u32 bodyIdB = c.edges[1u].bodyId;
+                if(!world.m_bodies[bodyIdA].alive || !world.m_bodies[bodyIdB].alive){
+                    pruneContactIds.push_back(cId);
+                    continue;
+                }
+                in Shape sA = world.m_shapes[c.shapeIdA];
+                in Shape sB = world.m_shapes[c.shapeIdB];
+                if(sA.proxyKey == s_NullIndex || sB.proxyKey == s_NullIndex || !world.shouldCollideShapePair(sA, sB)){
+                    pruneContactIds.push_back(cId);
+                    continue;
+                }
+                b8 aabbOverlap = AabbOverlapsValues(VectorSingle(sA.aabb.lowerBound), VectorSingle(sA.aabb.upperBound), VectorSingle(sB.aabb.lowerBound), VectorSingle(sB.aabb.upperBound));
+                if(!aabbOverlap){
+                    const Aabb3D fatA = world.m_broadPhase.fatAabb(sA.proxyKey);
+                    const Aabb3D fatB = world.m_broadPhase.fatAabb(sB.proxyKey);
+                    aabbOverlap = AabbOverlapsValues(VectorSingle(fatA.lowerBound), VectorSingle(fatA.upperBound), VectorSingle(fatB.lowerBound), VectorSingle(fatB.upperBound));
+                }
+                if(!aabbOverlap){
+                    pruneContactIds.push_back(cId);
+                    continue;
+                }
+                if(hasCustomFilter){
+                    u32 ordA = c.shapeIdA;
+                    u32 ordB = c.shapeIdB;
+                    if(ordB < ordA){
+                        ordA = c.shapeIdB;
+                        ordB = c.shapeIdA;
+                    }
+                    if(!world.m_customFilterCallback.value()(world.makeShapeId(ordA), world.makeShapeId(ordB))){
+                        pruneContactIds.push_back(cId);
+                        continue;
+                    }
+                }
+                activeContactIds.push_back(cId);
+            }
+        }
+    }
+
+    for(usize i = 0u; i < pruneContactIds.size(); ++i)
+        world.destroyContactInternal(pruneContactIds[i]);
+
+    const usize count = activeContactIds.size();
+    if(count == 0u)
+        return;
+
+    if(!hasMultiManifoldShapes)
+        world.clearAllExtraManifolds();
+
+    if(!hasPreSolve){
+        mut Vector<u8> contactTransitionFlags = world.m_cpuScratch.contactTransitionFlags;
+        contactTransitionFlags.clear();
+        contactTransitionFlags.resize(count, 0u);
+        const b8 enableWarmStarting = world.m_enableWarmStarting;
+        mut Vector<u32> evaluatedExtraSlots = world.m_cpuScratch.evaluatedExtraSlots;
+        mut Vector<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> evaluatedExtraManifolds = world.m_cpuScratch.evaluatedExtraManifolds;
+        if(hasMultiManifoldShapes){
+            evaluatedExtraSlots.resize(count);
+            usize multiSlotCount = 0u;
+            const u32 sensorBit = cast<u32>(ContactFlags::Sensor);
+            for(usize idx = 0u; idx < count; ++idx){
+                in Contact cRead = world.m_contacts[activeContactIds[idx]];
+                if((cRead.flags & sensorBit) == 0u){
+                    in Shape sA = world.m_shapes[cRead.shapeIdA];
+                    in Shape sB = world.m_shapes[cRead.shapeIdB];
+                    if(IsMultiManifoldShapeType(sA.type) || IsMultiManifoldShapeType(sB.type)){
+                        evaluatedExtraSlots[idx] = cast<u32>(multiSlotCount);
+                        ++multiSlotCount;
+                        continue;
+                    }
+                }
+                evaluatedExtraSlots[idx] = s_NullIndex;
+            }
+            evaluatedExtraManifolds.resize(multiSlotCount);
+        }
+
+        if(parEnabled && !hasTriFilter && !hasMatCombine && count >= s_CpuParallelThreshold){
+            const usize rawGrain = ComputePhysicsGrain(count, cast<usize>(64u));
+            const usize grain = ((rawGrain + 63u) / 64u) * 64u;
+            in PhysicsWorld worldRef = world;
+            mut Span<Contact> contactsMut(world.m_contacts);
+            const Span<u32> activeContactSpan = Span<u32>(activeContactIds);
+            const Span<u32> extraSlotSpan = Span<u32>(evaluatedExtraSlots);
+            mut Span<u8> transitionFlagsSpan(contactTransitionFlags);
+            mut Span<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> extraManifoldsSpan(evaluatedExtraManifolds);
+            parallel_for(usize idx = 0u; idx < count; idx += grain){
+                mut Contact cRef = contactsMut[activeContactSpan[idx]];
+                in Shape sA = worldRef.m_shapes[cRef.shapeIdA];
+                in Shape sB = worldRef.m_shapes[cRef.shapeIdB];
+                in Body bA = worldRef.m_bodies[cRef.edges[0u].bodyId];
+                in Body bB = worldRef.m_bodies[cRef.edges[1u].bodyId];
+                u32 eSlot = s_NullIndex;
+                if(hasMultiManifoldShapes)
+                    eSlot = extraSlotSpan[idx];
+                if(eSlot != s_NullIndex){
+                    FixedVector<Manifold, s_MaxExtraManifoldsPerContact> localExtras;
+                    u8 txFlags = CollideSingleContactNoPreSolveTxMulti(cRef, sA, sB, bA, bB, worldRef, gravity, dt, enableContinuous, enableWarmStarting, true, localExtras);
+                    if(!localExtras.empty())
+                        txFlags |= 128u;
+                    extraManifoldsSpan[eSlot] = localExtras;
+                    transitionFlagsSpan[idx] = txFlags;
+                }
+                else{
+                    transitionFlagsSpan[idx] = CollideSingleContactNoPreSolveTx(cRef, sA, sB, bA, bB, worldRef, gravity, dt, enableContinuous, enableWarmStarting);
+                }
+            }
+        }
+        else{
+            for(usize idx = 0u; idx < count; ++idx){
+                mut Contact cRef = world.m_contacts[activeContactIds[idx]];
+                in Shape sA = world.m_shapes[cRef.shapeIdA];
+                in Shape sB = world.m_shapes[cRef.shapeIdB];
+                in Body bA = world.m_bodies[cRef.edges[0u].bodyId];
+                in Body bB = world.m_bodies[cRef.edges[1u].bodyId];
+                u32 eSlot = s_NullIndex;
+                if(hasMultiManifoldShapes)
+                    eSlot = evaluatedExtraSlots[idx];
+                if(eSlot != s_NullIndex){
+                    u8 txFlags = CollideSingleContactNoPreSolveTxMulti(cRef, sA, sB, bA, bB, world, gravity, dt, enableContinuous, enableWarmStarting, true, evaluatedExtraManifolds[eSlot]);
+                    if(!evaluatedExtraManifolds[eSlot].empty())
+                        txFlags |= 128u;
+                    contactTransitionFlags[idx] = txFlags;
+                }
+                else{
+                    contactTransitionFlags[idx] = CollideSingleContactNoPreSolveTx(cRef, sA, sB, bA, bB, world, gravity, dt, enableContinuous, enableWarmStarting);
+                }
+            }
+        }
+
+        if(hasMultiManifoldShapes){
+            FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> matchedExtras;
+            for(usize idx = 0u; idx < count; ++idx){
+                const u32 cId = activeContactIds[idx];
+                if((contactTransitionFlags[idx] & 128u) != 0u){
+                    contactTransitionFlags[idx] &= 127u;
+                    UpdateExtraManifoldsWithWarmStart(world, cId, evaluatedExtraManifolds[evaluatedExtraSlots[idx]], enableWarmStarting, matchedExtras);
+                    world.setContactExtraManifolds(cId, matchedExtras);
+                }
+                else{
+                    world.clearContactExtraManifolds(cId);
+                }
+            }
+        }
+
+        b8 anyBodyWoke = false;
+        for(usize idx = 0u; idx < count; ++idx){
+            const u8 txFlags = contactTransitionFlags[idx];
+            if(txFlags == 0u)
+                continue;
+            ProcessSingleContactTransition(world, anyBodyWoke, activeContactIds[idx], txFlags);
+        }
+        if(anyBodyWoke){
+            for(usize idx = 0u; idx < count; ++idx)
+                RelinkAwokenActiveContact(world, activeContactIds[idx]);
+        }
+        return;
+    }
+
+    mut Vector<Manifold> evaluatedManifolds = world.m_cpuScratch.evaluatedManifolds;
+    evaluatedManifolds.resize(count);
+    mut Vector<u32> evaluatedExtraSlots = world.m_cpuScratch.evaluatedExtraSlots;
+    mut Vector<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> evaluatedExtraManifolds = world.m_cpuScratch.evaluatedExtraManifolds;
+    if(hasMultiManifoldShapes){
+        evaluatedExtraSlots.resize(count);
+        usize multiSlotCount = 0u;
+        const u32 sensorBit = cast<u32>(ContactFlags::Sensor);
+        for(usize idx = 0u; idx < count; ++idx){
+            in Contact cRead = world.m_contacts[activeContactIds[idx]];
+            if((cRead.flags & sensorBit) == 0u){
+                in Shape sA = world.m_shapes[cRead.shapeIdA];
+                in Shape sB = world.m_shapes[cRead.shapeIdB];
+                if(IsMultiManifoldShapeType(sA.type) || IsMultiManifoldShapeType(sB.type)){
+                    evaluatedExtraSlots[idx] = cast<u32>(multiSlotCount);
+                    ++multiSlotCount;
+                    continue;
+                }
+            }
+            evaluatedExtraSlots[idx] = s_NullIndex;
+        }
+        evaluatedExtraManifolds.resize(multiSlotCount);
+    }
+
+    if(parEnabled && !hasTriFilter && count >= s_CpuParallelThreshold){
+        const usize grain = ComputePhysicsGrain(count, cast<usize>(16u));
+        in PhysicsWorld worldRef = world;
+        const Span<u32> activeContactSpan = Span<u32>(activeContactIds);
+        const Span<u32> extraSlotSpan = Span<u32>(evaluatedExtraSlots);
+        mut Span<Manifold> evaluatedManifoldSpan(evaluatedManifolds);
+        mut Span<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> evaluatedExtraManifoldSpan(evaluatedExtraManifolds);
+        parallel_for(usize idx = 0u; idx < count; idx += grain){
+            const u32 cId = activeContactSpan[idx];
+            in Contact c = worldRef.m_contacts[cId];
+            in Shape sA = worldRef.m_shapes[c.shapeIdA];
+            in Shape sB = worldRef.m_shapes[c.shapeIdB];
+            in Body bA = worldRef.m_bodies[c.edges[0u].bodyId];
+            in Body bB = worldRef.m_bodies[c.edges[1u].bodyId];
+            in Transform3D xfA = worldRef.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+            in Transform3D xfB = worldRef.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+            const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
+            const b8 isBulletPair = (((bA.flags | bB.flags) & cast<u32>(BodyFlags::IsBullet)) != 0u) || (worldRef.m_def.enableGlobalCcd && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic));
+            const ShapeId shapeIdA = worldRef.makeShapeId(c.shapeIdA);
+            const ShapeId shapeIdB = worldRef.makeShapeId(c.shapeIdB);
+            u32 eSlot = s_NullIndex;
+            if(hasMultiManifoldShapes)
+                eSlot = extraSlotSpan[idx];
+            if(eSlot != s_NullIndex){
+                Manifold primary;
+                FixedVector<Manifold, s_MaxExtraManifoldsPerContact> localExtras;
+                CollideContactPairWithLazySweepMulti(
+                    sA,
+                    VectorSingle(xfA.position),
+                    VectorSingle(xfA.rotation),
+                    bA,
+                    sB,
+                    VectorSingle(xfB.position),
+                    VectorSingle(xfB.rotation),
+                    bB,
+                    worldRef.m_solverSets,
+                    gravity,
+                    dt,
+                    isSensor,
+                    enableContinuous,
+                    isBulletPair,
+                    worldRef.m_hullShapes,
+                    worldRef.m_meshShapes,
+                    worldRef.m_heightfieldShapes,
+                    worldRef.m_compoundShapes,
+                    worldRef.m_scaledShapes,
+                    worldRef.m_chainShapes,
+                    worldRef.m_sdfShapes,
+                    shapeIdA,
+                    shapeIdB,
+                    worldRef.m_triangleFilterCallback,
+                    worldRef.m_subShapeFilterCallback,
+                    worldRef.m_def.broadPhaseLayerMasks,
+                    primary,
+                    localExtras
+                );
+                evaluatedExtraManifoldSpan[eSlot] = localExtras;
+                evaluatedManifoldSpan[idx] = primary;
+            }
+            else{
+                evaluatedManifoldSpan[idx] = CollideContactPairWithLazySweep(
+                    sA,
+                    VectorSingle(xfA.position),
+                    VectorSingle(xfA.rotation),
+                    bA,
+                    sB,
+                    VectorSingle(xfB.position),
+                    VectorSingle(xfB.rotation),
+                    bB,
+                    worldRef.m_solverSets,
+                    gravity,
+                    dt,
+                    isSensor,
+                    enableContinuous,
+                    isBulletPair,
+                    worldRef.m_hullShapes,
+                    worldRef.m_meshShapes,
+                    worldRef.m_heightfieldShapes,
+                    worldRef.m_compoundShapes,
+                    worldRef.m_scaledShapes,
+                    worldRef.m_chainShapes,
+                    worldRef.m_sdfShapes,
+                    shapeIdA,
+                    shapeIdB,
+                    worldRef.m_triangleFilterCallback,
+                    worldRef.m_subShapeFilterCallback,
+                    worldRef.m_def.broadPhaseLayerMasks
+                );
+            }
+        }
+    }
+    else{
+        for(usize idx = 0u; idx < count; ++idx){
+            const u32 cId = activeContactIds[idx];
+            in Contact c = world.m_contacts[cId];
+            in Shape sA = world.m_shapes[c.shapeIdA];
+            in Shape sB = world.m_shapes[c.shapeIdB];
+            in Body bA = world.m_bodies[c.edges[0u].bodyId];
+            in Body bB = world.m_bodies[c.edges[1u].bodyId];
+            in Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+            in Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+            const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
+            const b8 isBulletPair = (((bA.flags | bB.flags) & cast<u32>(BodyFlags::IsBullet)) != 0u) || (world.m_def.enableGlobalCcd && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic));
+            const ShapeId shapeIdA = world.makeShapeId(c.shapeIdA);
+            const ShapeId shapeIdB = world.makeShapeId(c.shapeIdB);
+            u32 eSlot = s_NullIndex;
+            if(hasMultiManifoldShapes)
+                eSlot = evaluatedExtraSlots[idx];
+            if(eSlot != s_NullIndex){
+                Manifold primary;
+                CollideContactPairWithLazySweepMulti(
+                    sA,
+                    VectorSingle(xfA.position),
+                    VectorSingle(xfA.rotation),
+                    bA,
+                    sB,
+                    VectorSingle(xfB.position),
+                    VectorSingle(xfB.rotation),
+                    bB,
+                    world.m_solverSets,
+                    gravity,
+                    dt,
+                    isSensor,
+                    enableContinuous,
+                    isBulletPair,
+                    world.m_hullShapes,
+                    world.m_meshShapes,
+                    world.m_heightfieldShapes,
+                    world.m_compoundShapes,
+                    world.m_scaledShapes,
+                    world.m_chainShapes,
+                    world.m_sdfShapes,
+                    shapeIdA,
+                    shapeIdB,
+                    world.m_triangleFilterCallback,
+                    world.m_subShapeFilterCallback,
+                    world.m_def.broadPhaseLayerMasks,
+                    primary,
+                    evaluatedExtraManifolds[eSlot]
+                );
+                evaluatedManifolds[idx] = primary;
+            }
+            else{
+                evaluatedManifolds[idx] = CollideContactPairWithLazySweep(
+                    sA,
+                    VectorSingle(xfA.position),
+                    VectorSingle(xfA.rotation),
+                    bA,
+                    sB,
+                    VectorSingle(xfB.position),
+                    VectorSingle(xfB.rotation),
+                    bB,
+                    world.m_solverSets,
+                    gravity,
+                    dt,
+                    isSensor,
+                    enableContinuous,
+                    isBulletPair,
+                    world.m_hullShapes,
+                    world.m_meshShapes,
+                    world.m_heightfieldShapes,
+                    world.m_compoundShapes,
+                    world.m_scaledShapes,
+                    world.m_chainShapes,
+                    world.m_sdfShapes,
+                    shapeIdA,
+                    shapeIdB,
+                    world.m_triangleFilterCallback,
+                    world.m_subShapeFilterCallback,
+                    world.m_def.broadPhaseLayerMasks
+                );
+            }
+        }
+    }
+
+    FixedVector<Manifold, s_MaxExtraManifoldsPerContact> emptyExtras;
+    for(usize idx = 0u; idx < count; ++idx){
+        const u32 cId = activeContactIds[idx];
+        u32 eSlot = s_NullIndex;
+        if(hasMultiManifoldShapes)
+            eSlot = evaluatedExtraSlots[idx];
+        if(eSlot != s_NullIndex && !evaluatedExtraManifolds[eSlot].empty())
+            ApplyContactManifoldWithExtrasAndEvents(world, cId, evaluatedManifolds[idx], true, evaluatedExtraManifolds[eSlot]);
+        else
+            ApplyContactManifoldWithExtrasAndEvents(world, cId, evaluatedManifolds[idx], false, emptyExtras);
+    }
+
+    for(usize idx = 0u; idx < count; ++idx)
+        RelinkAwokenActiveContact(world, activeContactIds[idx]);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

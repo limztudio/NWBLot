@@ -1,0 +1,339 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsWorld::registerSensorContactSlot(in u32 contactId){
+    const usize cidSz = cast<usize>(contactId);
+    if(this.m_sensorSlotByContactId.size() <= cidSz)
+        this.m_sensorSlotByContactId.resize(cidSz + 1u, s_NullIndex);
+    if(this.m_sensorSlotByContactId[cidSz] != s_NullIndex)
+        return;
+    this.m_sensorSlotByContactId[cidSz] = cast<u32>(this.m_sensorContactIds.size());
+    this.m_sensorContactIds.push_back(contactId);
+}
+
+void PhysicsWorld::unregisterSensorContactSlot(in u32 contactId){
+    const usize cidSz = cast<usize>(contactId);
+    if(cidSz >= this.m_sensorSlotByContactId.size())
+        return;
+    const u32 slot = this.m_sensorSlotByContactId[cidSz];
+    if(slot == s_NullIndex)
+        return;
+    const usize lastIdx = this.m_sensorContactIds.size() - 1u;
+    const usize slotSz = cast<usize>(slot);
+    if(slotSz != lastIdx){
+        const u32 movedCid = this.m_sensorContactIds[lastIdx];
+        this.m_sensorContactIds[slotSz] = movedCid;
+        this.m_sensorSlotByContactId[movedCid] = slot;
+    }
+    this.m_sensorContactIds.pop_back();
+    this.m_sensorSlotByContactId[cidSz] = s_NullIndex;
+}
+
+u32 PhysicsWorld::createContactAllocAndLinkInternal(in u32 orderedA, in u32 orderedB, in u64 pairKey){
+    u32 cId = s_NullIndex;
+    if(!this.m_freeContactIds.empty()){
+        cId = this.m_freeContactIds[this.m_freeContactIds.size() - 1u];
+        this.m_freeContactIds.pop_back();
+    }
+    else{
+        cId = cast<u32>(this.m_contacts.size());
+        this.m_contacts.push_back(Contact());
+    }
+
+    mut Contact c = this.m_contacts[cId];
+    c = Contact();
+    c.contactId = cId;
+    c.pairKey = pairKey;
+    c.shapeIdA = orderedA;
+    c.shapeIdB = orderedB;
+    in Shape sA = this.m_shapes[orderedA];
+    in Shape sB = this.m_shapes[orderedB];
+    const u32 bodyIdA = sA.bodyId;
+    const u32 bodyIdB = sB.bodyId;
+    in Body bA = this.m_bodies[bodyIdA];
+    in Body bB = this.m_bodies[bodyIdB];
+    in Transform3D xfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+    in Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+    c.flags = cast<u32>(ContactFlags::Alive);
+    this.applyCombinedContactMaterials(sA, VectorSingle(xfA.rotation), sB, VectorSingle(xfB.rotation), c);
+    if(sA.isSensor() || sB.isSensor())
+        c.flags |= cast<u32>(ContactFlags::Sensor);
+    if(sA.enableContactEvents() || sB.enableContactEvents())
+        c.flags |= cast<u32>(ContactFlags::EnableContactEvents);
+    if(sA.enableHitEvents() || sB.enableHitEvents())
+        c.flags |= cast<u32>(ContactFlags::EnableHitEvents);
+    if((sA.isSensor() && sA.enableSensorEvents()) || (sB.isSensor() && sB.enableSensorEvents()))
+        c.flags |= cast<u32>(ContactFlags::EnableSensorEvents);
+
+    c.edges[0u].bodyId = bodyIdA;
+    c.edges[0u].prevKey = s_NullIndex;
+    c.edges[0u].nextKey = this.m_bodies[bodyIdA].headContactKey;
+    if(this.m_bodies[bodyIdA].headContactKey != s_NullIndex){
+        const u32 oldId = DecodeContactKeyId(this.m_bodies[bodyIdA].headContactKey);
+        const u32 oldEdge = DecodeContactKeyEdge(this.m_bodies[bodyIdA].headContactKey);
+        this.m_contacts[oldId].edges[oldEdge].prevKey = EncodeContactKey(cId, 0u);
+    }
+    this.m_bodies[bodyIdA].headContactKey = EncodeContactKey(cId, 0u);
+    ++this.m_bodies[bodyIdA].contactCount;
+
+    c.edges[1u].bodyId = bodyIdB;
+    c.edges[1u].prevKey = s_NullIndex;
+    c.edges[1u].nextKey = this.m_bodies[bodyIdB].headContactKey;
+    if(this.m_bodies[bodyIdB].headContactKey != s_NullIndex){
+        const u32 oldId = DecodeContactKeyId(this.m_bodies[bodyIdB].headContactKey);
+        const u32 oldEdge = DecodeContactKeyEdge(this.m_bodies[bodyIdB].headContactKey);
+        this.m_contacts[oldId].edges[oldEdge].prevKey = EncodeContactKey(cId, 1u);
+    }
+    this.m_bodies[bodyIdB].headContactKey = EncodeContactKey(cId, 1u);
+    ++this.m_bodies[bodyIdB].contactCount;
+
+    this.m_pairContactMap.emplace(pairKey, cId);
+    if((c.flags & cast<u32>(ContactFlags::Sensor)) != 0u)
+        this.registerSensorContactSlot(cId);
+    return cId;
+}
+
+void PhysicsWorld::removeIgnoredBodyPeerHalf(in u32 ownerBody, in u32 targetPeer){
+    if(cast<usize>(ownerBody) >= this.m_ignoredBodyPeers.size())
+        return;
+    mut Vector<u32> peers = this.m_ignoredBodyPeers[ownerBody];
+    for(usize i = 0u; i < peers.size(); ++i){
+        if(peers[i] == targetPeer){
+            const usize lastIdx = peers.size() - 1u;
+            if(i != lastIdx)
+                peers[i] = peers[lastIdx];
+            peers.pop_back();
+            return;
+        }
+    }
+}
+
+b8 PhysicsWorld::addIgnoreCollisionPair(in BodyId bodyIdA, in BodyId bodyIdB){
+    if(!this.isValidBody(bodyIdA) || !this.isValidBody(bodyIdB) || bodyIdA.index == bodyIdB.index)
+        return false;
+    const u32 bA = bodyIdA.index;
+    const u32 bB = bodyIdB.index;
+    const u64 pairKey = PackUnorderedU32Pair(cast<isize>(bA), cast<isize>(bB));
+    if(this.m_ignoredBodyPairs.find(pairKey) == this.m_ignoredBodyPairs.end()){
+        this.m_ignoredBodyPairs.emplace(pairKey);
+        if(this.m_ignoredBodyPairCounts.size() < this.m_bodies.size())
+            this.m_ignoredBodyPairCounts.resize(this.m_bodies.size(), 0u);
+        if(this.m_ignoredBodyPeers.size() < this.m_bodies.size())
+            this.m_ignoredBodyPeers.resize(this.m_bodies.size());
+        if(cast<usize>(bA) < this.m_ignoredBodyPairCounts.size())
+            ++this.m_ignoredBodyPairCounts[bA];
+        if(cast<usize>(bB) < this.m_ignoredBodyPairCounts.size())
+            ++this.m_ignoredBodyPairCounts[bB];
+        if(cast<usize>(bA) < this.m_ignoredBodyPeers.size() && cast<usize>(bB) < this.m_ignoredBodyPeers.size()){
+            this.m_ignoredBodyPeers[bA].push_back(bB);
+            this.m_ignoredBodyPeers[bB].push_back(bA);
+        }
+    }
+    ++this.m_nonCollideJointVersion;
+    this.wakeJointCollisionPeersInternal(bA, bB, false);
+    this.wakeBody(bodyIdA);
+    this.wakeBody(bodyIdB);
+    return true;
+}
+
+b8 PhysicsWorld::removeIgnoreCollisionPair(in BodyId bodyIdA, in BodyId bodyIdB){
+    if(!this.isValidBody(bodyIdA) || !this.isValidBody(bodyIdB) || bodyIdA.index == bodyIdB.index)
+        return false;
+    const u32 bA = bodyIdA.index;
+    const u32 bB = bodyIdB.index;
+    const u64 pairKey = PackUnorderedU32Pair(cast<isize>(bA), cast<isize>(bB));
+    if(this.m_ignoredBodyPairs.find(pairKey) == this.m_ignoredBodyPairs.end())
+        return true;
+    this.m_ignoredBodyPairs.erase(pairKey);
+    if(cast<usize>(bA) < this.m_ignoredBodyPairCounts.size() && this.m_ignoredBodyPairCounts[bA] > 0u)
+        --this.m_ignoredBodyPairCounts[bA];
+    if(cast<usize>(bB) < this.m_ignoredBodyPairCounts.size() && this.m_ignoredBodyPairCounts[bB] > 0u)
+        --this.m_ignoredBodyPairCounts[bB];
+    this.removeIgnoredBodyPeerHalf(bA, bB);
+    this.removeIgnoredBodyPeerHalf(bB, bA);
+    ++this.m_nonCollideJointVersion;
+    this.wakeJointCollisionPeersInternal(bA, bB, true);
+    this.wakeBody(bodyIdA);
+    this.wakeBody(bodyIdB);
+    return true;
+}
+
+void PhysicsWorld::clearIgnoreCollisionPairs(){
+    if(this.m_ignoredBodyPairs.empty())
+        return;
+    Vector<u64> keys;
+    keys.reserve(this.m_ignoredBodyPairs.size());
+    for(in u64 key : this.m_ignoredBodyPairs)
+        keys.push_back(key);
+    this.m_ignoredBodyPairs.clear();
+    this.m_ignoredBodyPairCounts.clear();
+    this.m_ignoredBodyPeers.clear();
+    ++this.m_nonCollideJointVersion;
+    for(usize i = 0u; i < keys.size(); ++i){
+        const u32 bA = cast<u32>(keys[i] >> 32u);
+        const u32 bB = cast<u32>(keys[i] & 0xffffffffu);
+        if(bA < this.m_bodies.size() && bB < this.m_bodies.size() && this.m_bodies[bA].alive && this.m_bodies[bB].alive){
+            this.wakeJointCollisionPeersInternal(bA, bB, true);
+            this.wakeBody(this.makeBodyId(bA));
+            this.wakeBody(this.makeBodyId(bB));
+        }
+    }
+}
+
+u32 PhysicsWorld::createContactFromUniqueNewPair(in u32 orderedA, in u32 orderedB, in u64 pairKey){
+    in Shape sA = this.m_shapes[orderedA];
+    in Shape sB = this.m_shapes[orderedB];
+    if(!sA.isSensor() && !sB.isSensor() && this.isBodyPairIgnoredInternal(sA.bodyId, sB.bodyId))
+        return s_NullIndex;
+    if(this.m_customFilterCallback.has_value()){
+        if(!this.m_customFilterCallback.value()(this.makeShapeId(orderedA), this.makeShapeId(orderedB)))
+            return s_NullIndex;
+    }
+    return this.createContactAllocAndLinkInternal(orderedA, orderedB, pairKey);
+}
+
+u32 PhysicsWorld::createContactInternal(in u32 shapeIdA, in u32 shapeIdB){
+    if(shapeIdA >= this.m_shapes.size() || shapeIdB >= this.m_shapes.size() || shapeIdA == shapeIdB)
+        return s_NullIndex;
+
+    const u64 pairKey = PackUnorderedU32Pair(cast<isize>(shapeIdA), cast<isize>(shapeIdB));
+    const auto existing = this.m_pairContactMap.find(pairKey);
+    if(existing != this.m_pairContactMap.end()){
+        if(!this.m_customFilterCallback.has_value())
+            return existing.value();
+        u32 ordA = shapeIdA;
+        u32 ordB = shapeIdB;
+        if(shapeIdB < shapeIdA){
+            ordA = shapeIdB;
+            ordB = shapeIdA;
+        }
+        if(this.m_customFilterCallback.value()(this.makeShapeId(ordA), this.makeShapeId(ordB)))
+            return existing.value();
+        return s_NullIndex;
+    }
+
+    in Shape sA = this.m_shapes[shapeIdA];
+    in Shape sB = this.m_shapes[shapeIdB];
+    if(!sA.alive() || !sB.alive() || sA.bodyId == sB.bodyId)
+        return s_NullIndex;
+
+    in Body bA = this.m_bodies[sA.bodyId];
+    in Body bB = this.m_bodies[sB.bodyId];
+    const b8 hasSensor = sA.isSensor() || sB.isSensor();
+    const b8 hasDynamic = (bA.type == BodyType::Dynamic) || (bB.type == BodyType::Dynamic);
+    const b8 hasKinematic = (bA.type == BodyType::Kinematic) || (bB.type == BodyType::Kinematic);
+    if(!hasDynamic){
+        if(hasKinematic){
+            if(!hasSensor && !this.m_def.enableKinematicStaticContacts)
+                return s_NullIndex;
+        }
+        else if(!(hasSensor && this.m_def.enableStaticStaticSensorEvents)){
+            return s_NullIndex;
+        }
+    }
+    if(!this.shouldCollideShapePair(sA, sB))
+        return s_NullIndex;
+    if(!hasSensor && (this.areBodiesConnectedNonColliding(sA.bodyId, sB.bodyId) || this.isBodyPairIgnoredInternal(sA.bodyId, sB.bodyId)))
+        return s_NullIndex;
+
+    u32 orderedA = shapeIdA;
+    u32 orderedB = shapeIdB;
+    if(shapeIdB < shapeIdA){
+        orderedA = shapeIdB;
+        orderedB = shapeIdA;
+    }
+    if(this.m_customFilterCallback.has_value()){
+        if(!this.m_customFilterCallback.value()(this.makeShapeId(orderedA), this.makeShapeId(orderedB)))
+            return s_NullIndex;
+    }
+
+    return this.createContactAllocAndLinkInternal(orderedA, orderedB, pairKey);
+}
+
+void PhysicsWorld::destroyContactInternal(in u32 contactId){
+    if(contactId >= this.m_contacts.size())
+        return;
+    if((this.m_contacts[contactId].flags & cast<u32>(ContactFlags::Alive)) == 0u)
+        return;
+
+    if((this.m_contacts[contactId].flags & cast<u32>(ContactFlags::Touching)) != 0u){
+        const u32 cFlags = this.m_contacts[contactId].flags;
+        const u32 sAId = this.m_contacts[contactId].shapeIdA;
+        const u32 sBId = this.m_contacts[contactId].shapeIdB;
+        if((cFlags & cast<u32>(ContactFlags::Sensor)) != 0u){
+            if((cFlags & cast<u32>(ContactFlags::EnableSensorEvents)) != 0u){
+                if(sAId < this.m_shapes.size() && this.m_shapes[sAId].alive() && this.m_shapes[sAId].isSensor() && this.m_shapes[sAId].enableSensorEvents()){
+                    SensorEndTouchEvent ev;
+                    ev.sensorShapeId = this.makeShapeId(sAId);
+                    ev.visitorShapeId = this.makeShapeId(sBId);
+                    this.m_sensorEndEvents.push_back(ev);
+                    if(!this.m_inStep)
+                        this.m_pendingSensorEndEvents.push_back(ev);
+                }
+                if(sBId < this.m_shapes.size() && this.m_shapes[sBId].alive() && this.m_shapes[sBId].isSensor() && this.m_shapes[sBId].enableSensorEvents()){
+                    SensorEndTouchEvent ev;
+                    ev.sensorShapeId = this.makeShapeId(sBId);
+                    ev.visitorShapeId = this.makeShapeId(sAId);
+                    this.m_sensorEndEvents.push_back(ev);
+                    if(!this.m_inStep)
+                        this.m_pendingSensorEndEvents.push_back(ev);
+                }
+            }
+        }
+        else if((cFlags & cast<u32>(ContactFlags::EnableContactEvents)) != 0u){
+            ContactEndTouchEvent ev;
+            ev.shapeIdA = this.makeShapeId(sAId);
+            ev.shapeIdB = this.makeShapeId(sBId);
+            this.m_contactEndEvents.push_back(ev);
+            if(!this.m_inStep)
+                this.m_pendingContactEndEvents.push_back(ev);
+        }
+    }
+
+    if(this.m_contacts[contactId].colorIndex != s_NullIndex)
+        RemoveContactFromGraph(this.m_graph, this.m_bodies, this.m_contacts, contactId);
+    if(this.m_contacts[contactId].islandId != s_NullIndex)
+        UnlinkContactFromIsland(this.m_islands, this.m_solverSets, this.m_contacts, contactId);
+
+    if((this.m_contacts[contactId].flags & cast<u32>(ContactFlags::Sensor)) != 0u)
+        this.unregisterSensorContactSlot(contactId);
+    this.m_pairContactMap.erase(this.m_contacts[contactId].pairKey);
+    this.clearContactExtraManifolds(contactId);
+
+    for(u32 edgeIdx = 0u; edgeIdx < 2u; ++edgeIdx){
+        const u32 bodyId = this.m_contacts[contactId].edges[edgeIdx].bodyId;
+        const u32 prevKey = this.m_contacts[contactId].edges[edgeIdx].prevKey;
+        const u32 nextKey = this.m_contacts[contactId].edges[edgeIdx].nextKey;
+        if(prevKey != s_NullIndex){
+            const u32 pId = DecodeContactKeyId(prevKey);
+            const u32 pEdge = DecodeContactKeyEdge(prevKey);
+            this.m_contacts[pId].edges[pEdge].nextKey = nextKey;
+        }
+        else if(bodyId < this.m_bodies.size()){
+            this.m_bodies[bodyId].headContactKey = nextKey;
+        }
+        if(nextKey != s_NullIndex){
+            const u32 nId = DecodeContactKeyId(nextKey);
+            const u32 nEdge = DecodeContactKeyEdge(nextKey);
+            this.m_contacts[nId].edges[nEdge].prevKey = prevKey;
+        }
+        if(bodyId < this.m_bodies.size() && this.m_bodies[bodyId].contactCount > 0u)
+            --this.m_bodies[bodyId].contactCount;
+    }
+
+    this.m_contacts[contactId].flags = 0u;
+    this.m_contacts[contactId].colorIndex = s_NullIndex;
+    this.m_contacts[contactId].islandId = s_NullIndex;
+    this.m_freeContactIds.push_back(contactId);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

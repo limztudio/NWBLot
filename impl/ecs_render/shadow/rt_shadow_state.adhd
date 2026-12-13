@@ -5,8 +5,8 @@
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/bvh/instance_material.adhd>
 #include <impl/ecs_render/mesh/instance_gpu_data.adhd>
-#include <impl/ecs_render/shadow/binding_slots.adhd>
-#include <impl/ecs_render/shadow/shadow_reproject_merge_binding_slots.adhd>
+#include <impl/ecs_render/shadow/constants.adhd>
+#include <impl/ecs_render/shadow/shadow_resolve_binding_slots.adhd>
 #include <impl/ecs_render/shadow/sw_binding_slots.adhd>
 #include <impl/ecs_render/shadow/types.adhd>
 #include <impl/ecs_render/shadow/soft_shadow_resolve_state.adhd>

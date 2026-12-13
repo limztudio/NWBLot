@@ -6,7 +6,7 @@
 #define NWB_RT_CSG_ENABLED 0
 #endif
 
-#include "hw_binding_slots.adhd"
+#include "photon_binding_slots.adhd"
 #include "caustic_photon_common.adhd"
 #include "impl/ecs_render/raytrace/constants.adhd"
 #include "caustic_trace.adhd"
@@ -210,3 +210,4 @@ class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

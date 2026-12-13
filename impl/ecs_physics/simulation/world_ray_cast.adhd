@@ -1,0 +1,694 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 PhysicsWorld::passesQueryShapeFilter(
+    in u32 shapeIdx,
+    in Filter filter,
+    in BodyId ignoreBodyId,
+    in ShapeId ignoreShapeId,
+    in b8 hitSensors,
+    in b8 useCustomFilter,
+    in Optional<ShapeQueryFilterCallback> queryFilter
+)const{
+    if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
+        return false;
+    in Shape shape = this.m_shapes[shapeIdx];
+    if(shape.isSensor() && !hitSensors)
+        return false;
+    const ShapeId sId = this.makeShapeId(shapeIdx);
+    if(ignoreShapeId.valid() && sId == ignoreShapeId)
+        return false;
+    if(ignoreBodyId.valid() && this.isValidBody(ignoreBodyId) && shape.bodyId == ignoreBodyId.index)
+        return false;
+    if(!this.shouldCollideShapeWithFilter(shape, filter))
+        return false;
+    if(useCustomFilter && this.m_customFilterCallback.has_value()){
+        if(!this.m_customFilterCallback.value()(ignoreShapeId, sId))
+            return false;
+    }
+    if(queryFilter.has_value()){
+        if(!queryFilter.value()(sId))
+            return false;
+    }
+    return true;
+}
+
+Optional<TriangleFilterCallback> PhysicsWorld::makeEffectiveTriangleFilter(in u32 subShapeIdx)const{
+    if(!this.m_subShapeFilterCallback.has_value())
+        return this.m_triangleFilterCallback;
+    in Optional<TriangleFilterCallback> triOpt = this.m_triangleFilterCallback;
+    in Optional<SubShapeFilterCallback> subOpt = this.m_subShapeFilterCallback;
+    return Optional<TriangleFilterCallback>(
+        lambda[in triOpt, in subOpt, in subShapeIdx](in ShapeId sId, in u32 leafIdx) -> b8{
+            if(triOpt.has_value() && !triOpt.value()(sId, leafIdx))
+                return false;
+            return subOpt.value()(sId, subShapeIdx, leafIdx);
+        }
+    );
+}
+
+b8 PhysicsWorld::unwrapScaledShapeForQuery(in Shape inShape, mut Shape outLeafShape, mut VectorSingle outScale, mut VectorSingle outInvScale)const{
+    outScale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+    outInvScale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+    outLeafShape = inShape;
+    outLeafShape.setFlag(ShapeFlags::HasLocalTransform, false);
+    outLeafShape.localTransform = Transform3D();
+    for(u32 depth = 0u; depth < 8u && outLeafShape.type == ShapeType::Scaled; ++depth){
+        if(outLeafShape.geometryIndex >= this.m_scaledShapes.size())
+            return false;
+        in ScaledShape sc = this.m_scaledShapes[outLeafShape.geometryIndex];
+        if(!sc.isValid())
+            return false;
+        outScale = outScale * sc.scaleVec();
+        outLeafShape.type = sc.childType;
+        outLeafShape.geom0 = sc.geom0;
+        outLeafShape.geom1 = sc.geom1;
+        outLeafShape.geometryIndex = sc.childGeometryIndex;
+    }
+    if(outLeafShape.type == ShapeType::Scaled)
+        return false;
+    outInvScale = SafeReciprocalScaleVec(outScale);
+    return true;
+}
+
+usize PhysicsWorld::computeAdaptiveSweepSubstepCount(
+    in ShapeProxyView view,
+    in VectorSingle trans,
+    in b8 hasRotation,
+    in VectorSingle q0,
+    in VectorSingle q1,
+    in f32 maxFraction
+)const{
+    if(!hasRotation)
+        return 1u;
+    if(view.kind == ProxyKind::PointCloud && view.points.size() == 1u && view.scaleMinMargin.w < 0.0f){
+        if(LengthSq(VectorSingle(view.points[0u], 0.0f).xyz) <= 1.0e-10f)
+            return 1u;
+    }
+    VectorSingle dq = QuaternionMultiply(q1, QuaternionConjugate(q0));
+    if(dq.w < 0.0f)
+        dq = -dq;
+    const f32 sinHalf = Length(dq.xyz);
+    const f32 rotAngle = 2.0f * ATan2(VectorSingle(sinHalf), VectorSingle(Clamp(dq.w, -1.0f, 1.0f))).x;
+    const f32 boundR = ComputeProxyViewBoundingRadius(view, ComputeProxyViewCenter(view));
+    const f32 travel = rotAngle * boundR + Length((trans * maxFraction).xyz);
+    return Clamp(cast<usize>(Ceil(VectorSingle(travel / 0.1f)).x), cast<usize>(8u), cast<usize>(64u));
+}
+
+b8 PhysicsWorld::isIsotropicSameSignScale(in VectorSingle s)const{
+    const f32 maxC = Vector3MaxComponent(Abs(s)).x;
+    const f32 tol = 1.0e-5f * Max(maxC, 1.0f);
+    const VectorSingle sDiff = Abs(s - VectorSingle(s.y, s.z, s.z, 0.0f));
+    const u32 posMask = VectorMoveMask(VectorGreater(s, VectorZero())) & 0x7u;
+    const u32 negMask = VectorMoveMask(VectorLess(s, VectorZero())) & 0x7u;
+    return Vector3LessOrEqual(sDiff, VectorSingle(tol)) && (posMask == 0x7u || negMask == 0x7u);
+}
+
+void PhysicsWorld::bakeScaledQueryViewAtRotation(
+    in ShapeProxyView view,
+    in VectorSingle relRot,
+    in VectorSingle invS,
+    mut FixedVector<f32x3u, s_MaxHullVertices> outPts,
+    mut ShapeProxyView outView
+)const{
+    outPts.clear();
+    if(view.kind == ProxyKind::PointCloud && view.scaleMinMargin.w < 0.0f && view.radius <= 1.0e-6f){
+        for(usize pi = 0u; pi < view.points.size(); ++pi)
+            outPts.push_back(f32x3u(Vector3Rotate(VectorSingle(view.points[pi], 0.0f), relRot) * invS));
+        outView = MakeSpanProxyView(Span<f32x3u>(outPts), 0.0f);
+        return;
+    }
+    Array<f32x4, 26u> dirs;
+    dirs[0u]  = f32x4( 1.0f,  0.0f,  0.0f, 0.0f);
+    dirs[1u]  = f32x4(-1.0f,  0.0f,  0.0f, 0.0f);
+    dirs[2u]  = f32x4( 0.0f,  1.0f,  0.0f, 0.0f);
+    dirs[3u]  = f32x4( 0.0f, -1.0f,  0.0f, 0.0f);
+    dirs[4u]  = f32x4( 0.0f,  0.0f,  1.0f, 0.0f);
+    dirs[5u]  = f32x4( 0.0f,  0.0f, -1.0f, 0.0f);
+    const f32 d2 = 0.70710678f;
+    dirs[6u]  = f32x4( d2,  d2,  0.0f, 0.0f);
+    dirs[7u]  = f32x4( d2, -d2,  0.0f, 0.0f);
+    dirs[8u]  = f32x4(-d2,  d2,  0.0f, 0.0f);
+    dirs[9u]  = f32x4(-d2, -d2,  0.0f, 0.0f);
+    dirs[10u] = f32x4( d2,  0.0f,  d2, 0.0f);
+    dirs[11u] = f32x4( d2,  0.0f, -d2, 0.0f);
+    dirs[12u] = f32x4(-d2,  0.0f,  d2, 0.0f);
+    dirs[13u] = f32x4(-d2,  0.0f, -d2, 0.0f);
+    dirs[14u] = f32x4( 0.0f,  d2,  d2, 0.0f);
+    dirs[15u] = f32x4( 0.0f,  d2, -d2, 0.0f);
+    dirs[16u] = f32x4( 0.0f, -d2,  d2, 0.0f);
+    dirs[17u] = f32x4( 0.0f, -d2, -d2, 0.0f);
+    const f32 d3 = 0.57735027f;
+    dirs[18u] = f32x4( d3,  d3,  d3, 0.0f);
+    dirs[19u] = f32x4( d3,  d3, -d3, 0.0f);
+    dirs[20u] = f32x4( d3, -d3,  d3, 0.0f);
+    dirs[21u] = f32x4( d3, -d3, -d3, 0.0f);
+    dirs[22u] = f32x4(-d3,  d3,  d3, 0.0f);
+    dirs[23u] = f32x4(-d3,  d3, -d3, 0.0f);
+    dirs[24u] = f32x4(-d3, -d3,  d3, 0.0f);
+    dirs[25u] = f32x4(-d3, -d3, -d3, 0.0f);
+    for(usize di = 0u; di < 26u; ++di){
+        const VectorSingle wDir(dirs[di]);
+        const VectorSingle lDir = Vector3InverseRotate(wDir, relRot);
+        u8 dummyIdx = 0xffu;
+        const VectorSingle coreL = ComputeProxyViewSupport(view, lDir, dummyIdx);
+        const VectorSingle surfW = Vector3Rotate(coreL, relRot) + wDir * view.radius;
+        outPts.push_back(f32x3u(surfW * invS));
+    }
+    outView = MakeSpanProxyView(Span<f32x3u>(outPts), 0.0f);
+}
+
+LocalRayHit PhysicsWorld::rayCastChainFilteredInternal(
+    in ChainShape chain,
+    in VectorSingle xfPos,
+    in VectorSingle xfRot,
+    in VectorSingle origin,
+    in VectorSingle translation,
+    in f32 maxFraction,
+    in ShapeId shapeId,
+    in u32 subShapeIdx,
+    mut u32 outSegmentIndex
+)const{
+    outSegmentIndex = s_NullIndex;
+    if(!chain.isValid())
+        return LocalRayHit();
+    if(!this.m_subShapeFilterCallback.has_value())
+        return RayCastChain(chain, xfPos, xfRot, origin, translation, maxFraction, outSegmentIndex);
+    const usize segCount = chain.segmentCount();
+    const usize vCount = chain.vertices.size();
+    const VectorSingle localOrigin = InverseTransformPointValues(xfPos, xfRot, origin);
+    const VectorSingle localTrans = Vector3InverseRotate(translation, xfRot);
+    VectorSingle rayInvDir(0.0f);
+    u32 rayMask = 0u;
+    ComputeRayCastSlabValues(localTrans, rayInvDir, rayMask);
+    LocalRayHit best;
+    f32 curMax = maxFraction;
+    if(!chain.nodes.empty()){
+        f32 rootTMin = 0.0f;
+        in MeshBvhNode rootNode = chain.nodes[0u];
+        if(!AabbRayCastValues(VectorSingle(rootNode.aabbMinLeft, 0.0f), VectorSingle(rootNode.aabbMaxRight, 0.0f), localOrigin, rayInvDir, rayMask, curMax, rootTMin))
+            return best;
+        BvhMetricSpillStack<128u> stack;
+        stack.push(0u, rootTMin);
+        u32 nodeIdx = 0u;
+        f32 poppedTMin = 0.0f;
+        while(stack.pop(nodeIdx, poppedTMin)){
+            if(poppedTMin > curMax)
+                continue;
+            in MeshBvhNode node = chain.nodes[nodeIdx];
+            if(node.isLeaf()){
+                const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
+                for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
+                    const u32 segIdx = chain.bvhSegmentOrder[oi];
+                    if(!this.passesSubShapeFilterLeaf(shapeId, subShapeIdx, segIdx))
+                        continue;
+                    SegmentShape seg;
+                    seg.point1Radius = f32x4(VectorSingle(chain.vertices[segIdx], 0.0f), chain.radius);
+                    seg.point2Meta = f32x4(VectorSingle(chain.vertices[(cast<usize>(segIdx) + 1u) % vCount], 0.0f), 0.0f);
+                    const LocalRayHit h = RayCastSegment(seg, VectorSingle(0.0f), QuaternionIdentity(), localOrigin, localTrans, curMax);
+                    if(h.hit() && (!best.hit() || h.fraction() < best.fraction())){
+                        best = h;
+                        curMax = h.fraction();
+                        outSegmentIndex = segIdx;
+                    }
+                }
+            }
+            else{
+                const u32 leftIdx = node.leftOrFirst();
+                const u32 rightIdx = node.rightOrCount();
+                in MeshBvhNode leftNode = chain.nodes[leftIdx];
+                in MeshBvhNode rightNode = chain.nodes[rightIdx];
+                f32 tL = 0.0f;
+                f32 tR = 0.0f;
+                const b8 hitL = AabbRayCastValues(VectorSingle(leftNode.aabbMinLeft, 0.0f), VectorSingle(leftNode.aabbMaxRight, 0.0f), localOrigin, rayInvDir, rayMask, curMax, tL);
+                const b8 hitR = AabbRayCastValues(VectorSingle(rightNode.aabbMinLeft, 0.0f), VectorSingle(rightNode.aabbMaxRight, 0.0f), localOrigin, rayInvDir, rayMask, curMax, tR);
+                stack.pushOrderedPair(leftIdx, hitL, tL, rightIdx, hitR, tR);
+            }
+        }
+    }
+    else{
+        for(usize si = 0u; si < segCount; ++si){
+            const u32 segIdx = cast<u32>(si);
+            if(!this.passesSubShapeFilterLeaf(shapeId, subShapeIdx, segIdx))
+                continue;
+            SegmentShape seg;
+            seg.point1Radius = f32x4(VectorSingle(chain.vertices[si], 0.0f), chain.radius);
+            seg.point2Meta = f32x4(VectorSingle(chain.vertices[(si + 1u) % vCount], 0.0f), 0.0f);
+            const LocalRayHit h = RayCastSegment(seg, VectorSingle(0.0f), QuaternionIdentity(), localOrigin, localTrans, curMax);
+            if(h.hit() && (!best.hit() || h.fraction() < best.fraction())){
+                best = h;
+                curMax = h.fraction();
+                outSegmentIndex = segIdx;
+            }
+        }
+    }
+    if(best.hit()){
+        best.pointFraction = f32x4(TransformPointValues(xfPos, xfRot, best.point()), best.fraction());
+        const VectorSingle wn = SafeNormalizeVec3(Vector3Rotate(best.normal(), xfRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        best.normalHit = f32x3_u32(wn, 1u);
+    }
+    return best;
+}
+
+LocalRayHit PhysicsWorld::rayCastShapeInternal(
+    in Shape shape,
+    in ShapeId shapeId,
+    in VectorSingle xfPos,
+    in VectorSingle xfRot,
+    in VectorSingle origin,
+    in VectorSingle translation,
+    in f32 maxFraction,
+    in b8 cullBackFaces,
+    in Filter queryFilter,
+    in b8 useQueryFilter,
+    in u32 currentSubShapeIdx,
+    mut u32 outTriangleIndex,
+    mut u32 outSubShapeIndex,
+    mut u32 outSegmentIndex,
+    mut f32x2u outBarycentrics
+)const{
+    outTriangleIndex = s_NullIndex;
+    outSubShapeIndex = s_NullIndex;
+    outSegmentIndex = s_NullIndex;
+    outBarycentrics = f32x2u(0.0f, 0.0f);
+    VectorSingle effPos(0.0f);
+    VectorSingle effRot(0.0f, 0.0f, 0.0f, 1.0f);
+    shape.worldTransformValues(xfPos, xfRot, effPos, effRot);
+    if(shape.type == ShapeType::Sphere)
+        return RayCastSphere(shape.sphereShape(), effPos, effRot, origin, translation, maxFraction);
+    if(shape.type == ShapeType::Capsule)
+        return RayCastCapsule(shape.capsuleShape(), effPos, effRot, origin, translation, maxFraction);
+    if(shape.type == ShapeType::Cylinder)
+        return RayCastCylinder(shape.cylinderShape(), effPos, effRot, origin, translation, maxFraction);
+    if(shape.type == ShapeType::Cone)
+        return RayCastCone(shape.coneShape(), effPos, effRot, origin, translation, maxFraction);
+    if(shape.type == ShapeType::TaperedCapsule)
+        return RayCastTaperedCapsule(shape.taperedCapsuleShape(), effPos, effRot, origin, translation, maxFraction);
+    if(shape.type == ShapeType::Plane)
+        return RayCastPlane(shape.planeShape(), effPos, effRot, origin, translation, maxFraction, cullBackFaces);
+    if(shape.type == ShapeType::Segment)
+        return RayCastSegment(shape.segmentShape(), effPos, effRot, origin, translation, maxFraction);
+    if(shape.type == ShapeType::Heightfield){
+        if(shape.geometryIndex < this.m_heightfieldShapes.size())
+            return RayCastHeightfieldDetailed(this.m_heightfieldShapes[shape.geometryIndex], effPos, effRot, origin, translation, maxFraction, cullBackFaces, shapeId, this.makeEffectiveTriangleFilter(currentSubShapeIdx), outTriangleIndex, outBarycentrics);
+        return LocalRayHit();
+    }
+    if(shape.type == ShapeType::Mesh){
+        if(shape.geometryIndex < this.m_meshShapes.size())
+            return RayCastMeshDetailed(this.m_meshShapes[shape.geometryIndex], effPos, effRot, origin, translation, maxFraction, cullBackFaces, shapeId, this.makeEffectiveTriangleFilter(currentSubShapeIdx), outTriangleIndex, outBarycentrics);
+        return LocalRayHit();
+    }
+    if(shape.type == ShapeType::Chain){
+        if(shape.geometryIndex < this.m_chainShapes.size())
+            return this.rayCastChainFilteredInternal(this.m_chainShapes[shape.geometryIndex], effPos, effRot, origin, translation, maxFraction, shapeId, currentSubShapeIdx, outSegmentIndex);
+        return LocalRayHit();
+    }
+    if(shape.type == ShapeType::Sdf){
+        if(shape.geometryIndex < this.m_sdfShapes.size())
+            return RayCastSdf(this.m_sdfShapes[shape.geometryIndex], effPos, effRot, origin, translation, maxFraction);
+        return LocalRayHit();
+    }
+    if(shape.type == ShapeType::Compound){
+        if(shape.geometryIndex >= this.m_compoundShapes.size())
+            return LocalRayHit();
+        in CompoundShape comp = this.m_compoundShapes[shape.geometryIndex];
+        if(!comp.isValid())
+            return LocalRayHit();
+        const VectorSingle localOrigin = InverseTransformPointValues(effPos, effRot, origin);
+        const VectorSingle localTrans = Vector3InverseRotate(translation, effRot);
+        VectorSingle rayInvDir(0.0f);
+        u32 rayMask = 0u;
+        ComputeRayCastSlabValues(localTrans, rayInvDir, rayMask);
+        LocalRayHit best;
+        f32 curMax = maxFraction;
+        if(!comp.nodes.empty()){
+            f32 rootTMin = 0.0f;
+            in MeshBvhNode rootNode = comp.nodes[0u];
+            if(!AabbRayCastValues(VectorSingle(rootNode.aabbMinLeft, 0.0f), VectorSingle(rootNode.aabbMaxRight, 0.0f), localOrigin, rayInvDir, rayMask, curMax, rootTMin))
+                return best;
+            BvhMetricSpillStack<128u> stack;
+            stack.push(0u, rootTMin);
+            u32 nodeIdx = 0u;
+            f32 poppedTMin = 0.0f;
+            while(stack.pop(nodeIdx, poppedTMin)){
+                if(poppedTMin > curMax)
+                    continue;
+                in MeshBvhNode node = comp.nodes[nodeIdx];
+                if(node.isLeaf()){
+                    const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
+                    for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
+                        const u32 chIdx = comp.bvhChildOrder[oi];
+                        if(!this.passesSubShapeFilterLeaf(shapeId, chIdx, s_NullIndex))
+                            continue;
+                        in CompoundSubShape ch = comp.children[chIdx];
+                        if(!this.passesCompoundSubShapeFilter(ch, queryFilter, useQueryFilter))
+                            continue;
+                        Shape childShape;
+                        childShape.type = ch.type;
+                        childShape.geom0 = ch.geom0;
+                        childShape.geom1 = ch.geom1;
+                        childShape.geometryIndex = ch.geometryIndex;
+                        childShape.localTransform = ch.localTransform;
+                        childShape.setFlag(ShapeFlags::HasLocalTransform, !IsIdentityTransform(ch.localTransform));
+                        u32 cTri = s_NullIndex;
+                        u32 cSub = s_NullIndex;
+                        u32 cSeg = s_NullIndex;
+                        f32x2u cBary(0.0f, 0.0f);
+                        const LocalRayHit chHit = this.rayCastShapeInternal(childShape, shapeId, effPos, effRot, origin, translation, curMax, cullBackFaces, queryFilter, useQueryFilter, chIdx, cTri, cSub, cSeg, cBary);
+                        if(chHit.hit() && (!best.hit() || chHit.fraction() < best.fraction())){
+                            best = chHit;
+                            curMax = chHit.fraction();
+                            outTriangleIndex = cTri;
+                            if(cSub != s_NullIndex)
+                                outSubShapeIndex = cSub;
+                            else
+                                outSubShapeIndex = chIdx;
+                            outSegmentIndex = cSeg;
+                            outBarycentrics = cBary;
+                        }
+                    }
+                }
+                else{
+                    const u32 leftIdx = node.leftOrFirst();
+                    const u32 rightIdx = node.rightOrCount();
+                    in MeshBvhNode leftNode = comp.nodes[leftIdx];
+                    in MeshBvhNode rightNode = comp.nodes[rightIdx];
+                    f32 tL = 0.0f;
+                    f32 tR = 0.0f;
+                    const b8 hitL = AabbRayCastValues(VectorSingle(leftNode.aabbMinLeft, 0.0f), VectorSingle(leftNode.aabbMaxRight, 0.0f), localOrigin, rayInvDir, rayMask, curMax, tL);
+                    const b8 hitR = AabbRayCastValues(VectorSingle(rightNode.aabbMinLeft, 0.0f), VectorSingle(rightNode.aabbMaxRight, 0.0f), localOrigin, rayInvDir, rayMask, curMax, tR);
+                    stack.pushOrderedPair(leftIdx, hitL, tL, rightIdx, hitR, tR);
+                }
+            }
+        }
+        return best;
+    }
+    if(shape.type == ShapeType::Scaled){
+        Shape childShape;
+        VectorSingle totalScale(1.0f, 1.0f, 1.0f, 0.0f);
+        VectorSingle invS(1.0f, 1.0f, 1.0f, 0.0f);
+        if(!this.unwrapScaledShapeForQuery(shape, childShape, totalScale, invS))
+            return LocalRayHit();
+        const VectorSingle childOrigin = InverseTransformPointValues(effPos, effRot, origin) * invS;
+        const VectorSingle childTrans = Vector3InverseRotate(translation, effRot) * invS;
+        const LocalRayHit chHit = this.rayCastShapeInternal(childShape, shapeId, VectorSingle(0.0f), QuaternionIdentity(), childOrigin, childTrans, maxFraction, cullBackFaces, queryFilter, useQueryFilter, currentSubShapeIdx, outTriangleIndex, outSubShapeIndex, outSegmentIndex, outBarycentrics);
+        if(!chHit.hit())
+            return LocalRayHit();
+        const VectorSingle scaledPt = TransformPointValues(effPos, effRot, chHit.point() * totalScale);
+        const VectorSingle scaledLocalN = SafeNormalizeVec3(chHit.normal() * invS, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle worldN = SafeNormalizeVec3(Vector3Rotate(scaledLocalN, effRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        LocalRayHit outHit;
+        outHit.pointFraction = f32x4(scaledPt, chHit.fraction());
+        outHit.normalHit = f32x3_u32(worldN, 1u);
+        return outHit;
+    }
+    if(shape.geometryIndex < this.m_hullShapes.size())
+        return RayCastHull(this.m_hullShapes[shape.geometryIndex], effPos, effRot, origin, translation, maxFraction);
+    return LocalRayHit();
+}
+
+RayCastHit PhysicsWorld::rayCastShape(in ShapeId shapeId, in RayCastInput input)const{
+    RayCastHit hit;
+    if(!this.isValidShape(shapeId))
+        return hit;
+    const VectorSingle origin = VectorSingle(input.origin);
+    const VectorSingle translation = VectorSingle(input.translation);
+    if(!IsValidPositionVec3(origin) || !IsFinite(translation.xyz))
+        return hit;
+    if(LengthSq(VectorSingle(translation, 0.0f).xyz) <= s_NormalizeEpsilonSq)
+        return hit;
+    in Shape shape = this.m_shapes[shapeId.index];
+    in Body body = this.m_bodies[shape.bodyId];
+    if(body.setIndex >= this.m_solverSets.size() || body.localIndex >= this.m_solverSets[body.setIndex].sims.size())
+        return hit;
+    in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    u32 triIdx = s_NullIndex;
+    u32 subIdx = s_NullIndex;
+    u32 segIdx = s_NullIndex;
+    f32x2u bary(0.0f, 0.0f);
+    const LocalRayHit localHit = this.rayCastShapeInternal(shape, shapeId, VectorSingle(xf.position), VectorSingle(xf.rotation), origin, translation, 1.0f, input.cullBackFaces, Filter(), false, s_NullIndex, triIdx, subIdx, segIdx, bary);
+    if(localHit.hit()){
+        hit.hit = true;
+        hit.fraction = localHit.fraction();
+        hit.point = f32x4(localHit.point(), 0.0f);
+        hit.normal = f32x4(localHit.normal(), 0.0f);
+        hit.shapeId = shapeId;
+        hit.triangleIndex = triIdx;
+        hit.subShapeIndex = subIdx;
+        hit.segmentIndex = segIdx;
+        hit.barycentrics = bary;
+    }
+    return hit;
+}
+
+RayCastHit PhysicsWorld::testRayCastShapeAt(
+    in u32 shapeIdx,
+    in VectorSingle bodyPos,
+    in VectorSingle bodyRot,
+    in VectorSingle origin,
+    in VectorSingle translation,
+    in f32 maxFraction,
+    in b8 cullBackFaces
+)const{
+    RayCastHit hit;
+    if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
+        return hit;
+    in Shape shape = this.m_shapes[shapeIdx];
+    u32 triIdx = s_NullIndex;
+    u32 subIdx = s_NullIndex;
+    u32 segIdx = s_NullIndex;
+    f32x2u bary(0.0f, 0.0f);
+    const ShapeId sId = this.makeShapeId(shapeIdx);
+    const LocalRayHit localHit = this.rayCastShapeInternal(shape, sId, bodyPos, bodyRot, origin, translation, maxFraction, cullBackFaces, Filter(), false, s_NullIndex, triIdx, subIdx, segIdx, bary);
+    if(localHit.hit()){
+        hit.hit = true;
+        hit.fraction = localHit.fraction();
+        hit.point = f32x4(localHit.point(), 0.0f);
+        hit.normal = f32x4(localHit.normal(), 0.0f);
+        hit.shapeId = sId;
+        hit.triangleIndex = triIdx;
+        hit.subShapeIndex = subIdx;
+        hit.segmentIndex = segIdx;
+        hit.barycentrics = bary;
+    }
+    return hit;
+}
+
+f32 PhysicsWorld::evalRayCastClosestShape(
+    in u32 shapeIdx,
+    in RayCastInput inputRef,
+    in Optional<ShapeQueryFilterCallback> filterRef,
+    in VectorSingle origin,
+    in VectorSingle translation,
+    in f32 maxFraction,
+    mut RayCastHit best
+)const{
+    if(!this.passesQueryShapeFilter(shapeIdx, inputRef.filter, inputRef.ignoreBodyId, inputRef.ignoreShapeId, inputRef.hitSensors, inputRef.useCustomFilter, filterRef))
+        return maxFraction;
+
+    in Shape shape = this.m_shapes[shapeIdx];
+    in Body body = this.m_bodies[shape.bodyId];
+    in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    u32 triIdx = s_NullIndex;
+    u32 subIdx = s_NullIndex;
+    u32 segIdx = s_NullIndex;
+    f32x2u bary(0.0f, 0.0f);
+    const ShapeId sId = this.makeShapeId(shapeIdx);
+    const LocalRayHit localHit = this.rayCastShapeInternal(shape, sId, VectorSingle(xf.position), VectorSingle(xf.rotation), origin, translation, maxFraction, inputRef.cullBackFaces, inputRef.filter, true, s_NullIndex, triIdx, subIdx, segIdx, bary);
+    if(localHit.hit() && (!best.hit || localHit.fraction() < best.fraction)){
+        best.hit = true;
+        best.fraction = localHit.fraction();
+        best.point = f32x4(localHit.point(), 0.0f);
+        best.normal = f32x4(localHit.normal(), 0.0f);
+        best.shapeId = sId;
+        best.triangleIndex = triIdx;
+        best.subShapeIndex = subIdx;
+        best.segmentIndex = segIdx;
+        best.barycentrics = bary;
+        return localHit.fraction();
+    }
+    return maxFraction;
+}
+
+RayCastHit PhysicsWorld::rayCastClosestInCandidates(in RayCastInput input, in Span<u32> candidateShapeIds)const{
+    RayCastHit best;
+    best.fraction = 1.0f;
+    best.hit = false;
+    const VectorSingle origin = VectorSingle(input.origin);
+    const VectorSingle translation = VectorSingle(input.translation);
+    if(!IsValidPositionVec3(origin) || !IsFinite(translation.xyz))
+        return best;
+    if(LengthSq(VectorSingle(translation, 0.0f).xyz) <= s_NormalizeEpsilonSq)
+        return best;
+
+    const u64 queryMask = this.broadPhaseQueryMask(input.filter);
+    const u32 queryLayerMask = this.broadPhaseQueryLayerMask(input.filter);
+    if(queryMask == 0u || queryLayerMask == 0u)
+        return best;
+
+    VectorSingle invDir(0.0f);
+    u32 parallelMask = 0u;
+    ComputeRayCastSlabValues(translation, invDir, parallelMask);
+    const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
+    for(usize ci = 0u; ci < candidateShapeIds.size(); ++ci){
+        const u32 shapeIdx = candidateShapeIds[ci];
+        if(shapeIdx >= this.m_shapes.size())
+            continue;
+        in Shape shape = this.m_shapes[shapeIdx];
+        if(!shape.alive())
+            continue;
+        f32 tAabb = 0.0f;
+        if(!AabbRayCastValues(VectorSingle(shape.aabb.lowerBound), VectorSingle(shape.aabb.upperBound), origin, invDir, parallelMask, best.fraction, tAabb))
+            continue;
+        this.evalRayCastClosestShape(shapeIdx, input, emptyFilter, origin, translation, best.fraction, best);
+        if(best.hit && best.fraction <= 0.0f)
+            break;
+    }
+    return best;
+}
+
+RayCastHit PhysicsWorld::rayCastClosestImpl(in RayCastInput input, in Optional<ShapeQueryFilterCallback> queryFilter)const{
+    RayCastHit best;
+    best.fraction = 1.0f;
+    best.hit = false;
+    f32 maxFrac = 1.0f;
+    in RayCastInput inputRef = input;
+    in Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
+    const VectorSingle origin = VectorSingle(input.origin);
+    const VectorSingle translation = VectorSingle(input.translation);
+    this.rayCastTraverseImpl(
+        input,
+        maxFrac,
+        lambda[in this, in inputRef, in filterRef, in origin, in translation, mut best, mut maxFrac](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
+            const f32 nextFrac = this.evalRayCastClosestShape(shapeIdx, inputRef, filterRef, origin, translation, treeMaxFrac, best);
+            maxFrac = best.fraction;
+            if(best.hit && best.fraction <= 0.0f)
+                outStop = true;
+            return nextFrac;
+        }
+    );
+    return best;
+}
+
+f32 PhysicsWorld::evalRayCastAnyShape(
+    in u32 shapeIdx,
+    in RayCastInput inputRef,
+    in Optional<ShapeQueryFilterCallback> filterRef,
+    in VectorSingle origin,
+    in VectorSingle translation,
+    in f32 maxFraction,
+    mut b8 anyHit
+)const{
+    if(!this.passesQueryShapeFilter(shapeIdx, inputRef.filter, inputRef.ignoreBodyId, inputRef.ignoreShapeId, inputRef.hitSensors, inputRef.useCustomFilter, filterRef))
+        return maxFraction;
+    in Shape shape = this.m_shapes[shapeIdx];
+    in Body body = this.m_bodies[shape.bodyId];
+    in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    u32 triIdx = s_NullIndex;
+    u32 subIdx = s_NullIndex;
+    u32 segIdx = s_NullIndex;
+    f32x2u bary(0.0f, 0.0f);
+    const LocalRayHit localHit = this.rayCastShapeInternal(shape, this.makeShapeId(shapeIdx), VectorSingle(xf.position), VectorSingle(xf.rotation), origin, translation, maxFraction, inputRef.cullBackFaces, inputRef.filter, true, s_NullIndex, triIdx, subIdx, segIdx, bary);
+    if(localHit.hit()){
+        anyHit = true;
+        return 0.0f;
+    }
+    return maxFraction;
+}
+
+b8 PhysicsWorld::rayCastAnyImpl(in RayCastInput input, in Optional<ShapeQueryFilterCallback> queryFilter)const{
+    b8 anyHit = false;
+    f32 maxFrac = 1.0f;
+    in RayCastInput inputRef = input;
+    in Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
+    const VectorSingle origin = VectorSingle(input.origin);
+    const VectorSingle translation = VectorSingle(input.translation);
+    this.rayCastTraverseImpl(
+        input,
+        maxFrac,
+        lambda[in this, in inputRef, in filterRef, in origin, in translation, mut anyHit, mut maxFrac](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
+            const f32 nextFrac = this.evalRayCastAnyShape(shapeIdx, inputRef, filterRef, origin, translation, 1.0f, anyHit);
+            if(anyHit){
+                maxFrac = 0.0f;
+                outStop = true;
+                return 0.0f;
+            }
+            return nextFrac;
+        }
+    );
+    return anyHit;
+}
+
+f32 PhysicsWorld::evalRayCastCollectShape(
+    in u32 shapeIdx,
+    in RayCastInput inputRef,
+    in Optional<ShapeQueryFilterCallback> filterRef,
+    in VectorSingle origin,
+    in VectorSingle translation,
+    in RayCastCollectorCallback collectorRef,
+    mut f32 curMaxFrac,
+    mut b8 stopped
+)const{
+    if(stopped || curMaxFrac <= 0.0f)
+        return 0.0f;
+    if(!this.passesQueryShapeFilter(shapeIdx, inputRef.filter, inputRef.ignoreBodyId, inputRef.ignoreShapeId, inputRef.hitSensors, inputRef.useCustomFilter, filterRef))
+        return curMaxFrac;
+
+    in Shape shape = this.m_shapes[shapeIdx];
+    in Body body = this.m_bodies[shape.bodyId];
+    in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    u32 triIdx = s_NullIndex;
+    u32 subIdx = s_NullIndex;
+    u32 segIdx = s_NullIndex;
+    f32x2u bary(0.0f, 0.0f);
+    const LocalRayHit localHit = this.rayCastShapeInternal(shape, this.makeShapeId(shapeIdx), VectorSingle(xf.position), VectorSingle(xf.rotation), origin, translation, curMaxFrac, inputRef.cullBackFaces, inputRef.filter, true, s_NullIndex, triIdx, subIdx, segIdx, bary);
+    if(localHit.hit()){
+        RayCastHit hit;
+        hit.hit = true;
+        hit.fraction = localHit.fraction();
+        hit.point = f32x4(localHit.point(), 0.0f);
+        hit.normal = f32x4(localHit.normal(), 0.0f);
+        hit.shapeId = this.makeShapeId(shapeIdx);
+        hit.triangleIndex = triIdx;
+        hit.subShapeIndex = subIdx;
+        hit.segmentIndex = segIdx;
+        hit.barycentrics = bary;
+        const f32 nextFrac = collectorRef(hit);
+        if(!IsFinite(VectorSingle(nextFrac)) || nextFrac <= 0.0f){
+            stopped = true;
+            curMaxFrac = 0.0f;
+            return 0.0f;
+        }
+        if(nextFrac < curMaxFrac)
+            curMaxFrac = nextFrac;
+    }
+    return curMaxFrac;
+}
+
+void PhysicsWorld::rayCastCollectImpl(in RayCastInput input, in Optional<ShapeQueryFilterCallback> queryFilter, in RayCastCollectorCallback collector)const{
+    f32 curMaxFrac = 1.0f;
+    in RayCastInput inputRef = input;
+    in Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
+    in RayCastCollectorCallback collectorRef = collector;
+    const VectorSingle origin = VectorSingle(input.origin);
+    const VectorSingle translation = VectorSingle(input.translation);
+    this.rayCastTraverseImpl(
+        input,
+        curMaxFrac,
+        lambda[in this, in inputRef, in filterRef, in origin, in translation, in collectorRef, mut curMaxFrac](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
+            curMaxFrac = treeMaxFrac;
+            return this.evalRayCastCollectShape(shapeIdx, inputRef, filterRef, origin, translation, collectorRef, curMaxFrac, outStop);
+        }
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

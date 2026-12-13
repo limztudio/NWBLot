@@ -1,0 +1,905 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_graphics/bindless/binding_slots.adhd>
+#include <impl/assets_shader/gpu_descriptors.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuGraphHandle<HandleT>{
+    public HandleT shaderHandle;
+    public GpuGraphResourceId graphId;
+
+    public GpuGraphHandle(){}
+
+    public GpuGraphHandle(in HandleT shaderHandle, in GpuGraphResourceId graphId){
+        this.shaderHandle = shaderHandle;
+        this.graphId = graphId;
+    }
+
+    public b8 valid()const{
+        return this.shaderHandle.slot != s_BindlessInvalidSlot && this.graphId.valid();
+    }
+
+    public u32 slot()const{
+        return this.shaderHandle.slot;
+    }
+
+    public in HandleT handle()const{
+        return this.shaderHandle;
+    }
+
+    public in GpuGraphResourceId resourceId()const{
+        return this.graphId;
+    }
+}
+
+GpuTaskResourceUse MakeGraphResourceUse<HandleT>(in GpuGraphHandle<HandleT> resource, in ResourceStates requiredState, in GpuTaskResourceAccess access){
+    GpuTaskResourceUse use;
+    use.resource = resource.graphId;
+    use.requiredState = requiredState;
+    use.access = access;
+    return use;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuOwnedBuffer<HandleT>{
+    public BufferHandle buffer;
+    public GpuTypedDescriptor<HandleT> descriptor;
+    public GpuGraphResourceId graphId;
+
+    public b8 valid()const{
+        return this.buffer.valid() && this.descriptor.valid();
+    }
+
+    public b8 hasGraphBinding()const{
+        return this.graphId.valid();
+    }
+
+    public in HandleT handle()const{
+        return this.descriptor.handle;
+    }
+
+    public u32 slot()const{
+        return this.descriptor.descriptor.slot();
+    }
+
+    public GpuGraphHandle<HandleT> graphHandle()const{
+        return GpuGraphHandle<HandleT>(this.descriptor.handle, this.graphId);
+    }
+
+    public Expected<GpuGraphHandle<HandleT>> importToGraph(mut GpuTaskGraph graph, in GpuGraphResourceDesc desc){
+        if(!this.valid())
+            return MakeUnexpected(Failure());
+        const Expected<GpuGraphResourceId> imported = graph.importBuffer(this.buffer, desc);
+        if(!imported.has_value())
+            return MakeUnexpected(Failure());
+        this.graphId = imported.value();
+        return GpuGraphHandle<HandleT>(this.descriptor.handle, this.graphId);
+    }
+
+    public void clearGraphBinding(){
+        this.graphId = GpuGraphResourceId();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.descriptor.release(heap);
+        this.buffer.reset();
+        this.clearGraphBinding();
+    }
+}
+
+class GpuOwnedTexture<HandleT>{
+    public TextureHandle texture;
+    public GpuTypedDescriptor<HandleT> descriptor;
+    public GpuGraphResourceId graphId;
+
+    public b8 valid()const{
+        return this.texture.valid() && this.descriptor.valid();
+    }
+
+    public b8 hasGraphBinding()const{
+        return this.graphId.valid();
+    }
+
+    public in HandleT handle()const{
+        return this.descriptor.handle;
+    }
+
+    public u32 slot()const{
+        return this.descriptor.descriptor.slot();
+    }
+
+    public GpuGraphHandle<HandleT> graphHandle()const{
+        return GpuGraphHandle<HandleT>(this.descriptor.handle, this.graphId);
+    }
+
+    public Expected<GpuGraphHandle<HandleT>> importToGraph(mut GpuTaskGraph graph, in GpuGraphResourceDesc desc){
+        if(!this.valid())
+            return MakeUnexpected(Failure());
+        const Expected<GpuGraphResourceId> imported = graph.importTexture(this.texture, desc);
+        if(!imported.has_value())
+            return MakeUnexpected(Failure());
+        this.graphId = imported.value();
+        return GpuGraphHandle<HandleT>(this.descriptor.handle, this.graphId);
+    }
+
+    public void clearGraphBinding(){
+        this.graphId = GpuGraphResourceId();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.descriptor.release(heap);
+        this.texture.reset();
+        this.clearGraphBinding();
+    }
+}
+
+class GpuOwnedAccelStruct{
+    public RayTracingAccelStructHandle accelStruct;
+    public GpuTypedDescriptor<GpuAccelStruct> descriptor;
+    public GpuGraphResourceId graphId;
+
+    public b8 valid()const{
+        return this.accelStruct.valid() && this.descriptor.valid();
+    }
+
+    public b8 hasGraphBinding()const{
+        return this.graphId.valid();
+    }
+
+    public in GpuAccelStruct handle()const{
+        return this.descriptor.handle;
+    }
+
+    public u32 slot()const{
+        return this.descriptor.descriptor.slot();
+    }
+
+    public GpuGraphHandle<GpuAccelStruct> graphHandle()const{
+        return GpuGraphHandle<GpuAccelStruct>(this.descriptor.handle, this.graphId);
+    }
+
+    public Expected<GpuGraphHandle<GpuAccelStruct>> importToGraph(mut GpuTaskGraph graph, in GpuGraphResourceDesc desc){
+        if(!this.valid())
+            return MakeUnexpected(Failure());
+        const Expected<GpuGraphResourceId> imported = graph.importAccelStruct(this.accelStruct, desc);
+        if(!imported.has_value())
+            return MakeUnexpected(Failure());
+        this.graphId = imported.value();
+        return GpuGraphHandle<GpuAccelStruct>(this.descriptor.handle, this.graphId);
+    }
+
+    public void clearGraphBinding(){
+        this.graphId = GpuGraphResourceId();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.descriptor.release(heap);
+        this.accelStruct.reset();
+        this.clearGraphBinding();
+    }
+}
+
+class GpuOwnedSampler<HandleT>{
+    public SamplerHandle sampler;
+    public GpuTypedDescriptor<HandleT> descriptor;
+
+    public b8 valid()const{
+        return this.sampler.valid() && this.descriptor.valid();
+    }
+
+    public in HandleT handle()const{
+        return this.descriptor.handle;
+    }
+
+    public u32 slot()const{
+        return this.descriptor.descriptor.slot();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.descriptor.release(heap);
+        this.sampler.reset();
+    }
+}
+
+Expected<GpuOwnedBuffer<HandleT>> WrapOwnedGpuBuffer<HandleT>(
+    in BufferHandle buffer,
+    in Expected<GpuTypedDescriptor<HandleT>> descRes
+){
+    if(!descRes.has_value())
+        return MakeUnexpected(Failure());
+    GpuOwnedBuffer<HandleT> owned;
+    owned.buffer = buffer;
+    owned.descriptor = descRes.value();
+    return owned;
+}
+
+Expected<GpuOwnedTexture<HandleT>> WrapOwnedGpuTexture<HandleT>(
+    in TextureHandle texture,
+    in Expected<GpuTypedDescriptor<HandleT>> descRes
+){
+    if(!descRes.has_value())
+        return MakeUnexpected(Failure());
+    GpuOwnedTexture<HandleT> owned;
+    owned.texture = texture;
+    owned.descriptor = descRes.value();
+    return owned;
+}
+
+Expected<GpuOwnedSampler<HandleT>> WrapOwnedGpuSampler<HandleT>(
+    in SamplerHandle sampler,
+    in Expected<GpuTypedDescriptor<HandleT>> descRes
+){
+    if(!descRes.has_value())
+        return MakeUnexpected(Failure());
+    GpuOwnedSampler<HandleT> owned;
+    owned.sampler = sampler;
+    owned.descriptor = descRes.value();
+    return owned;
+}
+
+Expected<GpuOwnedAccelStruct> WrapOwnedGpuAccelStruct(
+    in RayTracingAccelStructHandle accelStruct,
+    in Expected<GpuTypedDescriptor<GpuAccelStruct>> descRes
+){
+    if(!descRes.has_value())
+        return MakeUnexpected(Failure());
+    GpuOwnedAccelStruct owned;
+    owned.accelStruct = accelStruct;
+    owned.descriptor = descRes.value();
+    return owned;
+}
+
+Expected<GpuOwnedAccelStruct> CreateOwnedGpuAccelStruct(mut Device device, in RayTracingAccelStructDesc desc){
+    const Expected<RayTracingAccelStructHandle> asRes = device.createAccelStruct(desc);
+    if(!asRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuAccelStruct(asRes.value(), RegisterGpuAccelStruct(heap, asRes.value()));
+}
+
+Expected<GpuOwnedTexture<GpuTextureCube<T>>> CreateOwnedGpuTextureCube<T>(mut Device device, in TextureDesc desc){
+    TextureDesc configured = desc;
+    configured.isShaderResource = true;
+    configured.dimension = TextureDimension::TextureCube;
+    configured.arraySize = 6u;
+    const Expected<TextureHandle> texRes = device.createTexture(configured);
+    if(!texRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuTexture<GpuTextureCube<T>>(texRes.value(), RegisterGpuTextureCube<T>(heap, texRes.value(), Format::UNKNOWN, s_AllSubresources));
+}
+
+Expected<GpuOwnedBuffer<GpuSpan<T>>> CreateOwnedGpuSpan<T>(mut Device device, in BufferDesc desc, in u32 count, in u32 byteOffset){
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuBuffer<GpuSpan<T>>(bufRes.value(), RegisterGpuSpan<T>(heap, bufRes.value(), count, byteOffset));
+}
+
+class GpuOwnedRwBuffer<SrvHandleT, UavHandleT>{
+    public BufferHandle buffer;
+    public GpuTypedDescriptor<SrvHandleT> srv;
+    public GpuTypedDescriptor<UavHandleT> uav;
+    public GpuGraphResourceId graphId;
+
+    public b8 valid()const{
+        return this.buffer.valid() && this.srv.valid() && this.uav.valid();
+    }
+
+    public b8 hasGraphBinding()const{
+        return this.graphId.valid();
+    }
+
+    public in SrvHandleT srvHandle()const{
+        return this.srv.handle;
+    }
+
+    public in UavHandleT uavHandle()const{
+        return this.uav.handle;
+    }
+
+    public u32 srvSlot()const{
+        return this.srv.descriptor.slot();
+    }
+
+    public u32 uavSlot()const{
+        return this.uav.descriptor.slot();
+    }
+
+    public Expected<GpuGraphResourceId> importToGraph(mut GpuTaskGraph graph, in GpuGraphResourceDesc desc){
+        if(!this.valid())
+            return MakeUnexpected(Failure());
+        const Expected<GpuGraphResourceId> imported = graph.importBuffer(this.buffer, desc);
+        if(!imported.has_value())
+            return MakeUnexpected(Failure());
+        this.graphId = imported.value();
+        return this.graphId;
+    }
+
+    public void clearGraphBinding(){
+        this.graphId = GpuGraphResourceId();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.srv.release(heap);
+        this.uav.release(heap);
+        this.buffer.reset();
+        this.clearGraphBinding();
+    }
+}
+
+Expected<GpuOwnedRwBuffer<SrvHandleT, UavHandleT>> WrapOwnedGpuRwBuffer<SrvHandleT, UavHandleT>(
+    mut GpuDescriptorHeap heap,
+    in BufferHandle buffer,
+    in Expected<GpuTypedDescriptor<SrvHandleT>> srvRes,
+    in Expected<GpuTypedDescriptor<UavHandleT>> uavRes
+){
+    if(!srvRes.has_value() || !uavRes.has_value()){
+        if(srvRes.has_value()){
+            GpuTypedDescriptor<SrvHandleT> tmpSrv = srvRes.value();
+            tmpSrv.release(heap);
+        }
+        if(uavRes.has_value()){
+            GpuTypedDescriptor<UavHandleT> tmpUav = uavRes.value();
+            tmpUav.release(heap);
+        }
+        return MakeUnexpected(Failure());
+    }
+    GpuOwnedRwBuffer<SrvHandleT, UavHandleT> owned;
+    owned.buffer = buffer;
+    owned.srv = srvRes.value();
+    owned.uav = uavRes.value();
+    return owned;
+}
+
+class GpuOwnedRwTexture<SrvHandleT, UavHandleT>{
+    public TextureHandle texture;
+    public GpuTypedDescriptor<SrvHandleT> srv;
+    public GpuTypedDescriptor<UavHandleT> uav;
+    public TextureSubresourceSet srvSubresources = s_AllSubresources;
+    public TextureSubresourceSet uavSubresources;
+    public GpuGraphResourceId graphId;
+
+    public GpuOwnedRwTexture(){
+        this.uavSubresources = MakeDefaultUavSubresources();
+    }
+
+    public b8 valid()const{
+        return this.texture.valid() && this.srv.valid() && this.uav.valid();
+    }
+
+    public b8 hasGraphBinding()const{
+        return this.graphId.valid();
+    }
+
+    public in SrvHandleT srvHandle()const{
+        return this.srv.handle;
+    }
+
+    public in UavHandleT uavHandle()const{
+        return this.uav.handle;
+    }
+
+    public u32 srvSlot()const{
+        return this.srv.descriptor.slot();
+    }
+
+    public u32 uavSlot()const{
+        return this.uav.descriptor.slot();
+    }
+
+    public Expected<GpuGraphResourceId> importToGraph(mut GpuTaskGraph graph, in GpuGraphResourceDesc desc){
+        if(!this.valid())
+            return MakeUnexpected(Failure());
+        const Expected<GpuGraphResourceId> imported = graph.importTexture(this.texture, desc);
+        if(!imported.has_value())
+            return MakeUnexpected(Failure());
+        this.graphId = imported.value();
+        return this.graphId;
+    }
+
+    public void clearGraphBinding(){
+        this.graphId = GpuGraphResourceId();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.srv.release(heap);
+        this.uav.release(heap);
+        this.texture.reset();
+        this.clearGraphBinding();
+    }
+}
+
+Expected<GpuOwnedRwTexture<SrvHandleT, UavHandleT>> WrapOwnedGpuRwTexture<SrvHandleT, UavHandleT>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Expected<GpuTypedDescriptor<SrvHandleT>> srvRes,
+    in TextureSubresourceSet srvSubresources,
+    in Expected<GpuTypedDescriptor<UavHandleT>> uavRes,
+    in TextureSubresourceSet uavSubresources
+){
+    if(!srvRes.has_value() || !uavRes.has_value()){
+        if(srvRes.has_value()){
+            GpuTypedDescriptor<SrvHandleT> tmpSrv = srvRes.value();
+            tmpSrv.release(heap);
+        }
+        if(uavRes.has_value()){
+            GpuTypedDescriptor<UavHandleT> tmpUav = uavRes.value();
+            tmpUav.release(heap);
+        }
+        return MakeUnexpected(Failure());
+    }
+    GpuOwnedRwTexture<SrvHandleT, UavHandleT> owned;
+    owned.texture = texture;
+    owned.srv = srvRes.value();
+    owned.srvSubresources = srvSubresources;
+    owned.uav = uavRes.value();
+    owned.uavSubresources = uavSubresources;
+    return owned;
+}
+
+class GpuOwnedTextureViewSet<SrvHandleT, UavHandleT>{
+    public TextureHandle texture;
+    public GpuTypedDescriptor<SrvHandleT> srv;
+    public TextureSubresourceSet srvSubresources = s_AllSubresources;
+    public Vector<GpuTypedDescriptor<SrvHandleT>> mipSrvs;
+    public Vector<TextureSubresourceSet> mipSrvSubresources;
+    public Vector<GpuTypedDescriptor<UavHandleT>> mipUavs;
+    public Vector<TextureSubresourceSet> mipUavSubresources;
+    public GpuGraphResourceId graphId;
+
+    public b8 valid()const{
+        return this.texture.valid() && this.srv.valid();
+    }
+
+    public usize mipCount()const{
+        return this.mipSrvs.size();
+    }
+
+    public in SrvHandleT srvHandle()const{
+        return this.srv.handle;
+    }
+
+    public SrvHandleT mipSrvHandle(in usize mipLevel)const{
+        if(mipLevel >= this.mipSrvs.size())
+            return SrvHandleT();
+        return this.mipSrvs[mipLevel].handle;
+    }
+
+    public UavHandleT mipUavHandle(in usize mipLevel)const{
+        if(mipLevel >= this.mipUavs.size())
+            return UavHandleT();
+        return this.mipUavs[mipLevel].handle;
+    }
+
+    public u32 srvSlot()const{
+        return this.srv.descriptor.slot();
+    }
+
+    public u32 mipSrvSlot(in usize mipLevel)const{
+        if(mipLevel >= this.mipSrvs.size())
+            return s_BindlessInvalidSlot;
+        return this.mipSrvs[mipLevel].descriptor.slot();
+    }
+
+    public u32 mipUavSlot(in usize mipLevel)const{
+        if(mipLevel >= this.mipUavs.size())
+            return s_BindlessInvalidSlot;
+        return this.mipUavs[mipLevel].descriptor.slot();
+    }
+
+    public b8 addSrvView(in Expected<GpuTypedDescriptor<SrvHandleT>> descRes, in TextureSubresourceSet subresources){
+        if(!descRes.has_value())
+            return false;
+        this.mipSrvs.push_back(descRes.value());
+        this.mipSrvSubresources.push_back(subresources);
+        return true;
+    }
+
+    public b8 addUavView(in Expected<GpuTypedDescriptor<UavHandleT>> descRes, in TextureSubresourceSet subresources){
+        if(!descRes.has_value())
+            return false;
+        this.mipUavs.push_back(descRes.value());
+        this.mipUavSubresources.push_back(subresources);
+        return true;
+    }
+
+    public Expected<GpuGraphResourceId> importToGraph(mut GpuTaskGraph graph, in GpuGraphResourceDesc desc){
+        if(!this.valid())
+            return MakeUnexpected(Failure());
+        const Expected<GpuGraphResourceId> imported = graph.importTexture(this.texture, desc);
+        if(!imported.has_value())
+            return MakeUnexpected(Failure());
+        this.graphId = imported.value();
+        return this.graphId;
+    }
+
+    public void clearGraphBinding(){
+        this.graphId = GpuGraphResourceId();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.srv.release(heap);
+        for(usize i = 0u; i < this.mipSrvs.size(); ++i)
+            this.mipSrvs[i].release(heap);
+        for(usize i = 0u; i < this.mipUavs.size(); ++i)
+            this.mipUavs[i].release(heap);
+        this.mipSrvs.clear();
+        this.mipSrvSubresources.clear();
+        this.mipUavs.clear();
+        this.mipUavSubresources.clear();
+        this.texture.reset();
+        this.clearGraphBinding();
+    }
+}
+
+Expected<GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuTexture2DMipChain<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format viewFormat
+){
+    const Expected<TextureHandle> texRes = device.createTexture(desc);
+    if(!texRes.has_value())
+        return MakeUnexpected(Failure());
+
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    const TextureHandle tex = texRes.value();
+    Format resolvedFmt = desc.format;
+    if(viewFormat != Format::UNKNOWN)
+        resolvedFmt = viewFormat;
+    const Expected<GpuTypedDescriptor<GpuTexture2D<T>>> rootSrv = RegisterGpuTexture2D<T>(heap, tex, resolvedFmt, s_AllSubresources, TextureDimension::Texture2D);
+    if(!rootSrv.has_value())
+        return MakeUnexpected(Failure());
+
+    GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>> viewSet;
+    viewSet.texture = tex;
+    viewSet.srv = rootSrv.value();
+    viewSet.srvSubresources = s_AllSubresources;
+
+    const u32 mipCount = Max<u32>(1u, desc.mipLevels);
+    viewSet.mipSrvs.reserve(cast<usize>(mipCount));
+    viewSet.mipSrvSubresources.reserve(cast<usize>(mipCount));
+    viewSet.mipUavs.reserve(cast<usize>(mipCount));
+    viewSet.mipUavSubresources.reserve(cast<usize>(mipCount));
+    for(u32 mip = 0u; mip < mipCount; ++mip){
+        const TextureSubresourceSet sub = MakeMipSliceSubresources(mip, 1u, 0u, 1u);
+        if(!viewSet.addSrvView(RegisterGpuTexture2D<T>(heap, tex, resolvedFmt, sub, TextureDimension::Texture2D), sub)
+            || !viewSet.addUavView(RegisterGpuRWTexture2D<T>(heap, tex, resolvedFmt, sub, TextureDimension::Texture2D), sub)){
+            viewSet.release(heap);
+            return MakeUnexpected(Failure());
+        }
+    }
+    return viewSet;
+}
+
+Expected<GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuTexture2DMipChain<T>(
+    mut Device device,
+    in TextureDesc desc
+){
+    return CreateOwnedGpuTexture2DMipChain<T>(device, desc, Format::UNKNOWN);
+}
+
+class GpuGrowingBuffer<HandleT>{
+    public GpuOwnedBuffer<HandleT> owned;
+    public u32 capacity = 0u;
+
+    public b8 valid()const{
+        return this.owned.valid() && this.capacity > 0u;
+    }
+
+    public in BufferHandle buffer()const{
+        return this.owned.buffer;
+    }
+
+    public in HandleT handle()const{
+        return this.owned.handle();
+    }
+
+    public u32 slot()const{
+        return this.owned.slot();
+    }
+
+    public b8 adoptBuffer(
+        mut GpuDescriptorHeap heap,
+        in BufferHandle newBuffer,
+        in Expected<GpuTypedDescriptor<HandleT>> descRes,
+        in u32 newCapacity
+    ){
+        if(!descRes.has_value())
+            return false;
+        this.owned.release(heap);
+        this.owned.buffer = newBuffer;
+        this.owned.descriptor = descRes.value();
+        this.capacity = newCapacity;
+        return true;
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.owned.release(heap);
+        this.capacity = 0u;
+    }
+}
+
+class GpuGrowingRwBuffer<SrvHandleT, UavHandleT>{
+    public GpuOwnedRwBuffer<SrvHandleT, UavHandleT> owned;
+    public u32 capacity = 0u;
+
+    public b8 valid()const{
+        return this.owned.valid() && this.capacity > 0u;
+    }
+
+    public in BufferHandle buffer()const{
+        return this.owned.buffer;
+    }
+
+    public in SrvHandleT srvHandle()const{
+        return this.owned.srvHandle();
+    }
+
+    public in UavHandleT uavHandle()const{
+        return this.owned.uavHandle();
+    }
+
+    public u32 srvSlot()const{
+        return this.owned.srvSlot();
+    }
+
+    public u32 uavSlot()const{
+        return this.owned.uavSlot();
+    }
+
+    public b8 adoptBuffer(
+        mut GpuDescriptorHeap heap,
+        in BufferHandle newBuffer,
+        in Expected<GpuTypedDescriptor<SrvHandleT>> srvRes,
+        in Expected<GpuTypedDescriptor<UavHandleT>> uavRes,
+        in u32 newCapacity
+    ){
+        const Expected<GpuOwnedRwBuffer<SrvHandleT, UavHandleT>> wrapped = WrapOwnedGpuRwBuffer<SrvHandleT, UavHandleT>(heap, newBuffer, srvRes, uavRes);
+        if(!wrapped.has_value())
+            return false;
+        this.owned.release(heap);
+        this.owned = wrapped.value();
+        this.capacity = newCapacity;
+        return true;
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.owned.release(heap);
+        this.capacity = 0u;
+    }
+}
+
+b8 EnsureGrowingGpuStructuredBuffer<ElementT>(
+    mut Device device,
+    mut GpuGrowingBuffer<GpuBuffer<ElementT>> target,
+    in usize requiredCount,
+    in usize initialCapacity,
+    in Name debugName,
+    in b8 isWritable,
+    in ResourceQueueSharing queueSharing
+){
+    const usize clampedCount = Max<usize>(requiredCount, 1u);
+    if(target.owned.valid() && clampedCount <= cast<usize>(target.capacity))
+        return true;
+
+    const usize grown = NextGrowingCapacity(cast<usize>(target.capacity), clampedCount, Max<usize>(initialCapacity, 1u));
+    if(grown > cast<usize>(u32.max))
+        return false;
+
+    BufferDesc desc;
+    desc.setByteSize(cast<u64>(grown * size_of<ElementT>()))
+        .setStructStride(cast<u32>(size_of<ElementT>()))
+        .setCanHaveUAVs(isWritable)
+        .setQueueSharing(queueSharing)
+        .setDebugName(debugName)
+        .enableAutomaticStateTracking(ResourceStates::Common)
+    ;
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return false;
+
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(isWritable)
+        return target.adoptBuffer(heap, bufRes.value(), RegisterGpuRWBuffer<ElementT>(heap, bufRes.value()), cast<u32>(grown));
+    return target.adoptBuffer(heap, bufRes.value(), RegisterGpuBuffer<ElementT>(heap, bufRes.value()), cast<u32>(grown));
+}
+
+b8 EnsureGrowingGpuStructuredBuffer<ElementT>(
+    mut Device device,
+    mut GpuGrowingBuffer<GpuBuffer<ElementT>> target,
+    in usize requiredCount,
+    in usize initialCapacity,
+    in Name debugName,
+    in b8 isWritable
+){
+    return EnsureGrowingGpuStructuredBuffer<ElementT>(
+        device,
+        target,
+        requiredCount,
+        initialCapacity,
+        debugName,
+        isWritable,
+        ResourceQueueSharing::Exclusive
+    );
+}
+
+b8 EnsureGrowingGpuRwStructuredBuffer<ElementT>(
+    mut Device device,
+    mut GpuGrowingRwBuffer<GpuBuffer<ElementT>, GpuBuffer<ElementT>> target,
+    in usize requiredCount,
+    in usize initialCapacity,
+    in Name debugName,
+    in ResourceQueueSharing queueSharing
+){
+    const usize clampedCount = Max<usize>(requiredCount, 1u);
+    if(target.owned.valid() && clampedCount <= cast<usize>(target.capacity))
+        return true;
+
+    const usize grown = NextGrowingCapacity(cast<usize>(target.capacity), clampedCount, Max<usize>(initialCapacity, 1u));
+    if(grown > cast<usize>(u32.max))
+        return false;
+
+    BufferDesc desc;
+    desc.setByteSize(cast<u64>(grown * size_of<ElementT>()))
+        .setStructStride(cast<u32>(size_of<ElementT>()))
+        .setCanHaveUAVs(true)
+        .setQueueSharing(queueSharing)
+        .setDebugName(debugName)
+        .enableAutomaticStateTracking(ResourceStates::Common)
+    ;
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return false;
+
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return target.adoptBuffer(
+        heap,
+        bufRes.value(),
+        RegisterGpuBuffer<ElementT>(heap, bufRes.value()),
+        RegisterGpuRWBuffer<ElementT>(heap, bufRes.value()),
+        cast<u32>(grown)
+    );
+}
+
+b8 EnsureGrowingGpuRwStructuredBuffer<ElementT>(
+    mut Device device,
+    mut GpuGrowingRwBuffer<GpuBuffer<ElementT>, GpuBuffer<ElementT>> target,
+    in usize requiredCount,
+    in usize initialCapacity,
+    in Name debugName
+){
+    return EnsureGrowingGpuRwStructuredBuffer<ElementT>(
+        device,
+        target,
+        requiredCount,
+        initialCapacity,
+        debugName,
+        ResourceQueueSharing::Exclusive
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuOwnedBuffer<GpuBuffer<T>>> CreateOwnedGpuBuffer<T>(mut Device device, in BufferDesc desc, in BufferRange range){
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuBuffer<GpuBuffer<T>>(bufRes.value(), RegisterGpuBuffer<T>(heap, bufRes.value(), range));
+}
+
+Expected<GpuOwnedBuffer<GpuBuffer<T>>> CreateOwnedGpuBuffer<T>(mut Device device, in BufferDesc desc){
+    return CreateOwnedGpuBuffer<T>(device, desc, s_EntireBuffer);
+}
+
+Expected<GpuOwnedBuffer<GpuBuffer<T>>> CreateOwnedGpuRWBuffer<T>(mut Device device, in BufferDesc desc, in BufferRange range){
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuBuffer<GpuBuffer<T>>(bufRes.value(), RegisterGpuRWBuffer<T>(heap, bufRes.value(), range));
+}
+
+Expected<GpuOwnedBuffer<GpuBuffer<T>>> CreateOwnedGpuRWBuffer<T>(mut Device device, in BufferDesc desc){
+    return CreateOwnedGpuRWBuffer<T>(device, desc, s_EntireBuffer);
+}
+
+Expected<GpuOwnedBuffer<GpuRWRawBuffer>> CreateOwnedGpuRWRawBuffer(mut Device device, in BufferDesc desc, in BufferRange range){
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuBuffer<GpuRWRawBuffer>(bufRes.value(), RegisterGpuRWRawBuffer(heap, bufRes.value(), range));
+}
+
+Expected<GpuOwnedBuffer<GpuRWRawBuffer>> CreateOwnedGpuRWRawBuffer(mut Device device, in BufferDesc desc){
+    return CreateOwnedGpuRWRawBuffer(device, desc, s_EntireBuffer);
+}
+
+Expected<GpuOwnedBuffer<GpuConstant<T>>> CreateOwnedGpuConstant<T>(mut Device device, in BufferDesc desc, in BufferRange range){
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuBuffer<GpuConstant<T>>(bufRes.value(), RegisterGpuConstant<T>(heap, bufRes.value(), range));
+}
+
+Expected<GpuOwnedBuffer<GpuConstant<T>>> CreateOwnedGpuConstant<T>(mut Device device, in BufferDesc desc){
+    return CreateOwnedGpuConstant<T>(device, desc, s_EntireBuffer);
+}
+
+Expected<GpuOwnedRwBuffer<GpuBuffer<T>, GpuBuffer<T>>> CreateOwnedGpuRwBuffer<T>(
+    mut Device device,
+    in BufferDesc desc,
+    in BufferRange srvRange,
+    in BufferRange uavRange
+){
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuRwBuffer<GpuBuffer<T>, GpuBuffer<T>>(
+        heap,
+        bufRes.value(),
+        RegisterGpuBuffer<T>(heap, bufRes.value(), srvRange),
+        RegisterGpuRWBuffer<T>(heap, bufRes.value(), uavRange)
+    );
+}
+
+Expected<GpuOwnedRwBuffer<GpuBuffer<T>, GpuBuffer<T>>> CreateOwnedGpuRwBuffer<T>(
+    mut Device device,
+    in BufferDesc desc
+){
+    return CreateOwnedGpuRwBuffer<T>(device, desc, s_EntireBuffer, s_EntireBuffer);
+}
+
+Expected<GpuOwnedRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuRwTexture2D<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format srvFormat,
+    in TextureSubresourceSet srvSubresources,
+    in Format uavFormat,
+    in TextureSubresourceSet uavSubresources
+){
+    const Expected<TextureHandle> texRes = device.createTexture(desc);
+    if(!texRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    const TextureHandle tex = texRes.value();
+    return WrapOwnedGpuRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>>(
+        heap,
+        tex,
+        RegisterGpuTexture2D<T>(heap, tex, srvFormat, srvSubresources, TextureDimension::Texture2D),
+        srvSubresources,
+        RegisterGpuRWTexture2D<T>(heap, tex, uavFormat, uavSubresources, TextureDimension::Texture2D),
+        uavSubresources
+    );
+}
+
+Expected<GpuOwnedRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuRwTexture2D<T>(mut Device device, in TextureDesc desc){
+    return CreateOwnedGpuRwTexture2D<T>(device, desc, Format::UNKNOWN, s_AllSubresources, Format::UNKNOWN, MakeDefaultUavSubresources());
+}
+
+Expected<GpuOwnedSampler<GpuSampler>> CreateOwnedGpuSampler(mut Device device, in SamplerDesc desc){
+    const Expected<SamplerHandle> smpRes = device.createSampler(desc);
+    if(!smpRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuSampler<GpuSampler>(smpRes.value(), RegisterGpuSampler(heap, smpRes.value()));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

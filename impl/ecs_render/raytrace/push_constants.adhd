@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/bvh/binding_slots.adhd>
 #include <impl/ecs_render/bvh/constants.adhd>
 #include <impl/ecs_render/raytrace/material_context_slots_types.adhd>
 #include <impl/ecs_render/bvh/instance_material.adhd>

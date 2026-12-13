@@ -1,0 +1,799 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/gpu/narrowphase_manifold.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbPhysicsPushPlaneCand(
+    in VectorSingle pt,
+    in VectorSingle nPlaneW,
+    in f32 radius,
+    in f32 sep,
+    in b8 planeIsA,
+    in VectorSingle wNormal,
+    in u32 feat,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWA,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWB,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candNorm,
+    mut Array<f32, s_ShaderPhysicsMaxManifoldPoints> candSep,
+    mut Array<u32, s_ShaderPhysicsMaxManifoldPoints> candFeat,
+    mut u32 candCount
+){
+    const VectorSingle wO = VectorSingle(pt.xyz, 0.0f) - VectorSingle(nPlaneW.xyz, 0.0f) * radius;
+    const VectorSingle wPl = wO - VectorSingle(nPlaneW.xyz, 0.0f) * sep;
+    VectorSingle wA = wO;
+    VectorSingle wB = wPl;
+    if(planeIsA){
+        wA = wPl;
+        wB = wO;
+    }
+    NwbPhysicsPushMeshCand(wA, wB, wNormal, sep, feat, candWA, candWB, candNorm, candSep, candFeat, candCount);
+}
+
+void NwbPhysicsCollidePlaneConvexPair(
+    in GpuPhysicsShapeProxy proxyA,
+    in VectorSingle originA,
+    in VectorSingle rotA,
+    in VectorSingle bodyPosA,
+    in GpuPhysicsShapeProxy proxyB,
+    in VectorSingle originB,
+    in VectorSingle rotB,
+    in VectorSingle bodyPosB,
+    in GpuRawBuffer geomArena,
+    in f32 maxDist,
+    mut GpuPhysicsNarrowphaseManifold result
+){
+    const b8 planeIsA = (proxyA.bodyIndexTypeShape.y == cast<u32>(ShapeType::Plane));
+    GpuPhysicsShapeProxy planeP = proxyB;
+    GpuPhysicsShapeProxy otherP = proxyA;
+    VectorSingle planeOrig = VectorSingle(originB.xyz, 0.0f);
+    VectorSingle planeRot = rotB;
+    VectorSingle otherOrig = VectorSingle(originA.xyz, 0.0f);
+    VectorSingle otherRot = rotA;
+    if(planeIsA){
+        planeP = proxyA;
+        otherP = proxyB;
+        planeOrig = VectorSingle(originA.xyz, 0.0f);
+        planeRot = rotA;
+        otherOrig = VectorSingle(originB.xyz, 0.0f);
+        otherRot = rotB;
+    }
+    const u32 otherType = otherP.bodyIndexTypeShape.y;
+    if(otherType == cast<u32>(ShapeType::Plane) || otherType == cast<u32>(ShapeType::Mesh) || otherType == cast<u32>(ShapeType::Heightfield)){
+        result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+        return;
+    }
+
+    const VectorSingle planeLocalCenterRad = planeP.localCenterRadius;
+    const VectorSingle planeLocalExt = planeP.localExtentOrP1;
+    const VectorSingle planeLocalRot = planeP.localRotation;
+    const VectorSingle planeWorldQ = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(planeRot, planeLocalRot));
+    const VectorSingle pPlaneW = planeOrig + NwbPhysicsQuatRotate(VectorSingle(planeLocalCenterRad.xyz, 0.0f), planeRot);
+    VectorSingle t1W = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle t2W = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle nPlaneW = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    NwbPhysicsQuatToAxes(planeWorldQ, t1W, t2W, nPlaneW);
+
+    const VectorSingle otherLocalCenterRad = otherP.localCenterRadius;
+    const VectorSingle otherLocalExt = otherP.localExtentOrP1;
+    const VectorSingle otherLocalRot = otherP.localRotation;
+    const f32 otherR = otherLocalCenterRad.w;
+    VectorSingle wNormal = -nPlaneW;
+    if(planeIsA)
+        wNormal = nPlaneW;
+    const b8 isFinitePlane = (planeLocalExt.x > 0.0f) && (planeLocalExt.z > 0.0f);
+    const f32 limX = planeLocalExt.x - 1.0e-3f;
+    const f32 limZ = planeLocalExt.z - 1.0e-3f;
+    const b8 otherIsBox = (otherType == cast<u32>(ShapeType::Hull)) && ((otherP.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) != 0u);
+    const VectorSingle bPosA3 = VectorSingle(bodyPosA.xyz, 0.0f);
+    const VectorSingle bPosB3 = VectorSingle(bodyPosB.xyz, 0.0f);
+
+    if(otherType == cast<u32>(ShapeType::Sphere)){
+        const VectorSingle cO = otherOrig + NwbPhysicsQuatRotate(VectorSingle(otherLocalCenterRad.xyz, 0.0f), otherRot);
+        const f32 sep = Dot((cO - pPlaneW).xyz, nPlaneW.xyz) - otherR;
+        if(sep > maxDist)
+            return;
+        if(isFinitePlane){
+            const VectorSingle rel = cO - pPlaneW;
+            const f32 cT1 = Dot(rel.xyz, t1W.xyz);
+            const f32 cT2 = Dot(rel.xyz, t2W.xyz);
+            if((cT1 - otherR < -limX) || (cT1 + otherR > limX) || (cT2 - otherR < -limZ) || (cT2 + otherR > limZ)){
+                result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+                return;
+            }
+        }
+        const VectorSingle wO = cO - nPlaneW * otherR;
+        const VectorSingle wPl = wO - nPlaneW * sep;
+        VectorSingle wA = wO;
+        VectorSingle wB = wPl;
+        if(planeIsA){
+            wA = wPl;
+            wB = wO;
+        }
+        result.pairInfo.z = 1u;
+        result.normal = wNormal.xyz;
+        result.subFeatureId = s_NullIndex;
+        result.points[0u].anchorA = (wA - bPosA3).xyz;
+        result.points[0u].featureId = NwbPhysicsMakeFeatureId(8u, 0u, 2u, 0u);
+        result.points[0u].anchorBSeparation = VectorSingle((wB - bPosB3).xyz, sep);
+        return;
+    }
+
+    Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWA;
+    Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWB;
+    Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candNorm;
+    Array<f32, s_ShaderPhysicsMaxManifoldPoints> candSep;
+    Array<u32, s_ShaderPhysicsMaxManifoldPoints> candFeat;
+    u32 candCount = 0u;
+    NwbPhysicsResetMeshCandArrays(candWA, candWB, candNorm, candSep, candFeat, candCount);
+
+    if(otherIsBox){
+        const VectorSingle qBox = NwbPhysicsCombineOptionalLocalRot(otherRot, otherLocalRot);
+        const VectorSingle cBox = otherOrig + NwbPhysicsQuatRotate(VectorSingle(otherLocalCenterRad.xyz, 0.0f), otherRot);
+        VectorSingle bx = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        VectorSingle by = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        VectorSingle bz = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        NwbPhysicsQuatToAxes(qBox, bx, by, bz);
+        const VectorSingle h = VectorSingle(otherLocalExt.xyz, 0.0f);
+        const VectorSingle relC = cBox - pPlaneW;
+        const VectorSingle nInBox = VectorSingle(Dot(bx.xyz, nPlaneW.xyz), Dot(by.xyz, nPlaneW.xyz), Dot(bz.xyz, nPlaneW.xyz), 0.0f);
+        const f32 centerDist = Dot(relC.xyz, nPlaneW.xyz);
+        const f32 minSep = centerDist - Dot(Abs(nInBox).xyz, h.xyz) - otherR;
+        if(minSep > maxDist)
+            return;
+        if(isFinitePlane){
+            const VectorSingle t1InBox = VectorSingle(Dot(bx.xyz, t1W.xyz), Dot(by.xyz, t1W.xyz), Dot(bz.xyz, t1W.xyz), 0.0f);
+            const VectorSingle t2InBox = VectorSingle(Dot(bx.xyz, t2W.xyz), Dot(by.xyz, t2W.xyz), Dot(bz.xyz, t2W.xyz), 0.0f);
+            const f32 cT1 = Dot(relC.xyz, t1W.xyz);
+            const f32 eT1 = Dot(Abs(t1InBox).xyz, h.xyz) + otherR;
+            const f32 cT2 = Dot(relC.xyz, t2W.xyz);
+            const f32 eT2 = Dot(Abs(t2InBox).xyz, h.xyz) + otherR;
+            if((cT1 - eT1 < -limX) || (cT1 + eT1 > limX) || (cT2 - eT2 < -limZ) || (cT2 + eT2 > limZ)){
+                result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+                return;
+            }
+        }
+        for(u32 k = 0u; k < 8u; ++k){
+            f32 sx = -h.x;
+            if((k & 1u) != 0u)
+                sx = h.x;
+            f32 sy = -h.y;
+            if((k & 2u) != 0u)
+                sy = h.y;
+            f32 sz = -h.z;
+            if((k & 4u) != 0u)
+                sz = h.z;
+            const f32 sep = (centerDist + nInBox.x * sx + nInBox.y * sy + nInBox.z * sz) - otherR;
+            if(sep <= maxDist){
+                const VectorSingle wPt = cBox + bx * sx + by * sy + bz * sz;
+                NwbPhysicsPushPlaneCand(wPt, nPlaneW, otherR, sep, planeIsA, wNormal, NwbPhysicsMakeFeatureId(8u, 0u, 4u, k), candWA, candWB, candNorm, candSep, candFeat, candCount);
+            }
+        }
+    }
+    else if(otherType == cast<u32>(ShapeType::Hull)){
+        const u32 vOffset = otherP.filterData.w;
+        const u32 metaPack = otherP.geomMeta;
+        const u32 vCount = Min(metaPack & 0xffu, s_ShaderPhysicsMaxHullVertices);
+        if(vCount == 0u || vOffset == s_NullIndex){
+            result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+            return;
+        }
+        VectorSingle hAxX = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        VectorSingle hAxY = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        VectorSingle hAxZ = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        NwbPhysicsQuatToAxes(otherRot, hAxX, hAxY, hAxZ);
+        const VectorSingle relH = otherOrig - pPlaneW;
+        const VectorSingle nPlaneLocal = VectorSingle(Dot(hAxX.xyz, nPlaneW.xyz), Dot(hAxY.xyz, nPlaneW.xyz), Dot(hAxZ.xyz, nPlaneW.xyz), 0.0f);
+        const f32 baseN = Dot(relH.xyz, nPlaneW.xyz) - otherR;
+        VectorSingle t1Local = VectorSingle(0.0f);
+        VectorSingle t2Local = VectorSingle(0.0f);
+        f32 baseT1 = 0.0f;
+        f32 baseT2 = 0.0f;
+        if(isFinitePlane){
+            t1Local = VectorSingle(Dot(hAxX.xyz, t1W.xyz), Dot(hAxY.xyz, t1W.xyz), Dot(hAxZ.xyz, t1W.xyz), 0.0f);
+            t2Local = VectorSingle(Dot(hAxX.xyz, t2W.xyz), Dot(hAxY.xyz, t2W.xyz), Dot(hAxZ.xyz, t2W.xyz), 0.0f);
+            baseT1 = Dot(relH.xyz, t1W.xyz);
+            baseT2 = Dot(relH.xyz, t2W.xyz);
+        }
+        f32 minSep = 1.0e20f;
+        b8 outOfFiniteBounds = false;
+        for(u32 k = 0u; k < vCount; ++k){
+            const VectorSingle vLRaw = geomArena.load<f32x4>(vOffset + k * 16u);
+            const VectorSingle vL = VectorSingle(vLRaw.xyz, 0.0f);
+            const f32 sep = baseN + Dot(nPlaneLocal.xyz, vL.xyz);
+            minSep = Min(minSep, sep);
+            if(isFinitePlane){
+                const f32 u1 = baseT1 + Dot(t1Local.xyz, vL.xyz);
+                const f32 u2 = baseT2 + Dot(t2Local.xyz, vL.xyz);
+                if((u1 - otherR < -limX) || (u1 + otherR > limX) || (u2 - otherR < -limZ) || (u2 + otherR > limZ))
+                    outOfFiniteBounds = true;
+            }
+            if(sep <= maxDist){
+                const VectorSingle wPt = otherOrig + hAxX * vL.x + hAxY * vL.y + hAxZ * vL.z;
+                NwbPhysicsPushPlaneCand(wPt, nPlaneW, otherR, sep, planeIsA, wNormal, NwbPhysicsMakeFeatureId(8u, 0u, 4u, k & 0xffu), candWA, candWB, candNorm, candSep, candFeat, candCount);
+            }
+        }
+        if(minSep > maxDist)
+            return;
+        if(outOfFiniteBounds){
+            result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+            return;
+        }
+    }
+    else{
+        const NwbPhysicsGpuSupportCache otherCache = NwbPhysicsBuildSupportCache(otherP, otherOrig, otherRot);
+        const VectorSingle ocP0Raw = otherCache.p0OrCenter;
+        const VectorSingle ocP1Raw = otherCache.p1OrExtent;
+        const VectorSingle ocP0 = VectorSingle(ocP0Raw.xyz, 0.0f);
+        const VectorSingle ocP1 = VectorSingle(ocP1Raw.xyz, 0.0f);
+        u32 supIdx = 0u;
+        const VectorSingle coreDeep = NwbPhysicsSupportCached(otherCache, geomArena, -nPlaneW, supIdx);
+        const f32 minSep = Dot((coreDeep - pPlaneW).xyz, nPlaneW.xyz) - otherR;
+        if(minSep > maxDist)
+            return;
+
+        if(isFinitePlane){
+            f32 minT1 = 0.0f;
+            f32 maxT1 = 0.0f;
+            f32 minT2 = 0.0f;
+            f32 maxT2 = 0.0f;
+            NwbPhysicsSupportMinMaxCached(otherCache, geomArena, t1W, minT1, maxT1);
+            NwbPhysicsSupportMinMaxCached(otherCache, geomArena, t2W, minT2, maxT2);
+            const f32 pT1 = Dot(pPlaneW.xyz, t1W.xyz);
+            const f32 pT2 = Dot(pPlaneW.xyz, t2W.xyz);
+            if((minT1 - otherR < pT1 - limX) || (maxT1 + otherR > pT1 + limX) || (minT2 - otherR < pT2 - limZ) || (maxT2 + otherR > pT2 + limZ)){
+                result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+                return;
+            }
+        }
+
+        if(otherType == cast<u32>(ShapeType::Capsule) || otherType == cast<u32>(ShapeType::Segment)){
+            Array<f32x4, 2u> pts;
+            pts[0u] = ocP0;
+            pts[1u] = ocP1;
+            for(u32 k = 0u; k < 2u; ++k){
+                const VectorSingle pkRaw = pts[k];
+                const VectorSingle pk = VectorSingle(pkRaw.xyz, 0.0f);
+                const f32 sep = Dot((pk - pPlaneW).xyz, nPlaneW.xyz) - otherR;
+                if(sep <= maxDist)
+                    NwbPhysicsPushPlaneCand(pk, nPlaneW, otherR, sep, planeIsA, wNormal, NwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, k), candWA, candWB, candNorm, candSep, candFeat, candCount);
+            }
+        }
+        else if(otherType == cast<u32>(ShapeType::TaperedCapsule)){
+            Array<f32x4, 2u> pts;
+            pts[0u] = ocP0;
+            pts[1u] = ocP1;
+            const Array<f32, 2u> effRs(otherR + otherCache.extraParams.x, otherR + otherCache.extraParams.y);
+            for(u32 k = 0u; k < 2u; ++k){
+                const VectorSingle pkRaw = pts[k];
+                const VectorSingle pk = VectorSingle(pkRaw.xyz, 0.0f);
+                const f32 sep = Dot((pk - pPlaneW).xyz, nPlaneW.xyz) - effRs[k];
+                if(sep <= maxDist)
+                    NwbPhysicsPushPlaneCand(pk, nPlaneW, effRs[k], sep, planeIsA, wNormal, NwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, k), candWA, candWB, candNorm, candSep, candFeat, candCount);
+            }
+        }
+        else if(otherType == cast<u32>(ShapeType::Cylinder) || otherType == cast<u32>(ShapeType::Cone)){
+            Array<f32x4, s_GpuMaxClipPoints> patchVerts;
+            Array<u32, s_GpuMaxClipPoints> patchFeats;
+            for(u32 k = 0u; k < s_GpuMaxClipPoints; ++k){
+                patchVerts[k] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                patchFeats[k] = 0u;
+            }
+            VectorSingle patchN = -nPlaneW;
+            const u32 patchCnt = NwbPhysicsBuildProxyPlanarPatchWorld(otherP, otherOrig, otherRot, geomArena, -nPlaneW, patchVerts, patchFeats, patchN);
+            if(patchCnt >= 2u){
+                for(u32 k = 0u; k < patchCnt; ++k){
+                    const VectorSingle pvkRaw = patchVerts[k];
+                    const VectorSingle pvk = VectorSingle(pvkRaw.xyz, 0.0f);
+                    const f32 sep = Dot((pvk - pPlaneW).xyz, nPlaneW.xyz) - otherR;
+                    if(sep <= maxDist)
+                        NwbPhysicsPushPlaneCand(pvk, nPlaneW, otherR, sep, planeIsA, wNormal, NwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, k & 0xffu), candWA, candWB, candNorm, candSep, candFeat, candCount);
+                }
+            }
+            else{
+                NwbPhysicsPushPlaneCand(coreDeep, nPlaneW, otherR, minSep, planeIsA, wNormal, NwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, 0u), candWA, candWB, candNorm, candSep, candFeat, candCount);
+            }
+        }
+    }
+
+    if(candCount > 0u){
+        NwbPhysicsFinalizeMeshCand(candWA, candWB, candNorm, candSep, candFeat, candCount, wNormal, bPosA3, bPosB3, result);
+        result.subFeatureId = s_NullIndex;
+    }
+}
+
+void NwbPhysicsCollideHeightfieldPair(
+    in GpuPhysicsShapeProxy proxyA,
+    in VectorSingle originA,
+    in VectorSingle rotA,
+    in VectorSingle bodyPosA,
+    in GpuPhysicsShapeProxy proxyB,
+    in VectorSingle originB,
+    in VectorSingle rotB,
+    in VectorSingle bodyPosB,
+    in GpuRawBuffer geomArena,
+    in f32 maxDist,
+    mut GpuPhysicsNarrowphaseManifold result,
+    mut GpuPhysicsNarrowphaseManifold secondaryResult,
+    mut b8 hasSecondary
+){
+    hasSecondary = false;
+    secondaryResult = NwbPhysicsMakeEmptyManifold();
+    const b8 hfIsA = (proxyA.bodyIndexTypeShape.y == cast<u32>(ShapeType::Heightfield));
+    GpuPhysicsShapeProxy hfP = proxyB;
+    GpuPhysicsShapeProxy otherP = proxyA;
+    VectorSingle hfOrig = VectorSingle(originB.xyz, 0.0f);
+    VectorSingle hfRot = rotB;
+    VectorSingle otherOrig = VectorSingle(originA.xyz, 0.0f);
+    VectorSingle otherRot = rotA;
+    if(hfIsA){
+        hfP = proxyA;
+        otherP = proxyB;
+        hfOrig = VectorSingle(originA.xyz, 0.0f);
+        hfRot = rotA;
+        otherOrig = VectorSingle(originB.xyz, 0.0f);
+        otherRot = rotB;
+    }
+    const u32 otherType = otherP.bodyIndexTypeShape.y;
+    if(
+        otherType == cast<u32>(ShapeType::Heightfield)
+        || otherType == cast<u32>(ShapeType::Mesh)
+        || otherType == cast<u32>(ShapeType::Plane)
+    ){
+        result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+        return;
+    }
+
+    const u32 hfBase = hfP.filterData.w;
+    GpuPhysicsHeightfieldHeader hf;
+    if(!geomArena.valid() || hfBase == s_NullIndex || !NwbPhysicsHfLoadHeader(geomArena, hfBase, hf)){
+        result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+        return;
+    }
+    const VectorSingle hfLocalOrigin = VectorSingle(hf.origin, 0.0f);
+    const f32 hfMaxY = hf.maxY;
+    const f32 sx = hf.scale.x;
+    const f32 sy = hf.scale.y;
+    const f32 sz = hf.scale.z;
+    const f32 hfMinY = hf.minY;
+    const u32 cols = hf.cols;
+    const u32 rows = hf.rows;
+    const u32 hfFlags = hf.flags;
+    const f32 hfThickness = hf.thickness;
+
+    const f32 otherR = otherP.localCenterRadius.w;
+    const f32 totalR = otherR + hfThickness;
+    const f32 queryR = totalR + maxDist;
+
+    const VectorSingle hfInvRot = NwbPhysicsQuatConj(hfRot);
+    const VectorSingle relOrig = NwbPhysicsQuatRotate(otherOrig - hfOrig, hfInvRot);
+    const VectorSingle relRot = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(hfInvRot, otherRot));
+    const NwbPhysicsGpuSupportCache otherCache = NwbPhysicsBuildSupportCache(otherP, relOrig, relRot);
+
+    VectorSingle qMin = VectorSingle(0.0f);
+    VectorSingle qMax = VectorSingle(0.0f);
+    NwbPhysicsComputeSupportWorldRelAabb(otherCache, geomArena, queryR, VectorSingle(0.0f), qMin, qMax);
+
+    if(qMax.y < hfMinY - hfThickness - 1.0e-4f || qMin.y > hfMaxY + hfThickness + 1.0e-4f)
+        return;
+
+    u32 cx0 = 0u;
+    u32 cx1 = 0u;
+    u32 cz0 = 0u;
+    u32 cz1 = 0u;
+    if(!NwbPhysicsHfComputeCellRange(cols, rows, hfLocalOrigin, sx, sz, f32x2u(qMin.x, qMin.z), f32x2u(qMax.x, qMax.z), cx0, cx1, cz0, cz1))
+        return;
+    const u32 cellSpanCount = (cx1 - cx0 + 1u) * (cz1 - cz0 + 1u);
+    if(cellSpanCount > 256u){
+        result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+        return;
+    }
+
+    Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWA;
+    Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWB;
+    Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candNorm;
+    Array<f32, s_ShaderPhysicsMaxManifoldPoints> candSep;
+    Array<u32, s_ShaderPhysicsMaxManifoldPoints> candFeat;
+    u32 candCount = 0u;
+    NwbPhysicsResetMeshCandArrays(candWA, candWB, candNorm, candSep, candFeat, candCount);
+    f32 bestSep = 1.0e20f;
+    VectorSingle chosenWorldN = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
+    u32 bestCellIdx = s_NullIndex;
+
+    const b8 flipDiag = (hfFlags & s_GpuHfFlagFlipDiagonal) != 0u;
+    const VectorSingle zeroVec = VectorSingle(0.0f);
+
+    for(u32 cz = cz0; cz <= cz1; ++cz){
+        const f32 z0 = hfLocalOrigin.z + cast<f32>(cz) * sz;
+        const f32 z1 = z0 + sz;
+        b8 hasLeftCol = false;
+        VectorSingle leftV0 = zeroVec;
+        VectorSingle leftV1 = zeroVec;
+        for(u32 cx = cx0; cx <= cx1; ++cx){
+            VectorSingle v00 = zeroVec;
+            VectorSingle v10 = zeroVec;
+            VectorSingle v01 = zeroVec;
+            VectorSingle v11 = zeroVec;
+            if(!NwbPhysicsHfStepRowCachedCell(geomArena, hfBase, cols, rows, hfLocalOrigin, sx, sy, hfFlags, cx, cz, z0, z1, hasLeftCol, leftV0, leftV1, v00, v10, v01, v11))
+                continue;
+            const f32 cellMinY = Min(Min(v00.y, v10.y), Min(v01.y, v11.y));
+            const f32 cellMaxY = Max(Max(v00.y, v10.y), Max(v01.y, v11.y));
+            if(qMax.y < cellMinY - hfThickness || qMin.y > cellMaxY + hfThickness)
+                continue;
+
+            const u32 cellIdx = cz * (cols - 1u) + cx;
+            for(u32 ti = 0u; ti < 2u; ++ti){
+                VectorSingle tv0 = zeroVec;
+                VectorSingle tv1 = zeroVec;
+                VectorSingle tv2 = zeroVec;
+                NwbPhysicsHfExtractTriangle(flipDiag, ti, v00, v10, v01, v11, tv0, tv1, tv2);
+                const VectorSingle tMin = Min(tv0, Min(tv1, tv2));
+                const VectorSingle tMax = Max(tv0, Max(tv1, tv2));
+                if(!NwbPhysicsAabbOverlaps(tMin, tMax, qMin, qMax))
+                    continue;
+
+                const VectorSingle triN = NwbPhysicsHfTriNormal(tv0, tv1, tv2);
+                NwbPhysicsCollideConvexWithSurfaceTriangle(
+                    otherP,
+                    otherCache,
+                    relOrig,
+                    relRot,
+                    hfOrig,
+                    hfRot,
+                    hfIsA,
+                    otherR,
+                    hfThickness,
+                    geomArena,
+                    0u,
+                    true,
+                    hfBase,
+                    cols,
+                    rows,
+                    hfLocalOrigin,
+                    sx,
+                    sz,
+                    sy,
+                    hfFlags,
+                    cx,
+                    cz,
+                    ti,
+                    v00,
+                    v10,
+                    v01,
+                    v11,
+                    tv0,
+                    tv1,
+                    tv2,
+                    triN,
+                    triN,
+                    true,
+                    true,
+                    true,
+                    true,
+                    maxDist,
+                    7u,
+                    ti,
+                    4u,
+                    cellIdx,
+                    bestSep,
+                    chosenWorldN,
+                    bestCellIdx,
+                    candWA,
+                    candWB,
+                    candNorm,
+                    candSep,
+                    candFeat,
+                    candCount
+                );
+            }
+        }
+    }
+
+    if(candCount > 0u){
+        NwbPhysicsFinalizeMeshCand(candWA, candWB, candNorm, candSep, candFeat, candCount, chosenWorldN, bodyPosA, bodyPosB, result, secondaryResult, hasSecondary);
+        result.subFeatureId = bestCellIdx;
+        secondaryResult.subFeatureId = bestCellIdx;
+    }
+}
+
+void NwbPhysicsSdfEvalSample(
+    in GpuRawBuffer geomArena,
+    in u32 sdfBase,
+    in NwbPhysicsSdfHeader sdf,
+    in VectorSingle sdfOrig,
+    in VectorSingle sdfRot,
+    in b8 sdfIsA,
+    in VectorSingle sampleInSdf,
+    in f32 sampleRadius,
+    in b8 directCenterSphere,
+    in f32 maxDist,
+    in u32 featId,
+    mut f32 bestSep,
+    mut VectorSingle chosenWorldN,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWA,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWB,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candNorm,
+    mut Array<f32, s_ShaderPhysicsMaxManifoldPoints> candSep,
+    mut Array<u32, s_ShaderPhysicsMaxManifoldPoints> candFeat,
+    mut u32 candCount
+){
+    f32 d = 0.0f;
+    VectorSingle g = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle wConvInSdf = VectorSingle(sampleInSdf.xyz, 0.0f);
+    if(sampleRadius <= 0.0f){
+        NwbPhysicsSdfSampleEffectiveDistAndGrad(geomArena, sdfBase, sdf, wConvInSdf, d, g);
+    }
+    else if(directCenterSphere){
+        f32 dRaw = 0.0f;
+        NwbPhysicsSdfSampleEffectiveDistAndGrad(geomArena, sdfBase, sdf, wConvInSdf, dRaw, g);
+        d = dRaw - sampleRadius;
+        wConvInSdf = wConvInSdf - g * sampleRadius;
+    }
+    else{
+        f32 unusedD = 0.0f;
+        VectorSingle g0 = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        NwbPhysicsSdfSampleEffectiveDistAndGrad(geomArena, sdfBase, sdf, wConvInSdf, unusedD, g0);
+        const f32 maxCell = 1.0f / Max(Min(sdf.invCellSize.x, Min(sdf.invCellSize.y, sdf.invCellSize.z)), 1.0e-4f);
+        if(unusedD - sampleRadius > maxDist + maxCell * 0.5f)
+            return;
+        wConvInSdf = wConvInSdf - g0 * sampleRadius;
+        NwbPhysicsSdfSampleEffectiveDistAndGrad(geomArena, sdfBase, sdf, wConvInSdf, d, g);
+    }
+    if(d > maxDist)
+        return;
+    const VectorSingle worldOut = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(g, sdfRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    VectorSingle wNOut = -worldOut;
+    if(sdfIsA)
+        wNOut = worldOut;
+    const VectorSingle worldConv = VectorSingle(sdfOrig.xyz, 0.0f) + NwbPhysicsQuatRotate(wConvInSdf, sdfRot);
+    const VectorSingle worldSdf = VectorSingle(sdfOrig.xyz, 0.0f) + NwbPhysicsQuatRotate(wConvInSdf - g * d, sdfRot);
+    VectorSingle wA = worldConv;
+    VectorSingle wB = worldSdf;
+    if(sdfIsA){
+        wA = worldSdf;
+        wB = worldConv;
+    }
+    if(d < bestSep){
+        bestSep = d;
+        chosenWorldN = wNOut;
+    }
+    NwbPhysicsPushMeshCand(wA, wB, wNOut, d, featId, candWA, candWB, candNorm, candSep, candFeat, candCount);
+}
+
+void NwbPhysicsCollideSdfPair(
+    in GpuPhysicsShapeProxy proxyA,
+    in VectorSingle originA,
+    in VectorSingle rotA,
+    in VectorSingle bodyPosA,
+    in GpuPhysicsShapeProxy proxyB,
+    in VectorSingle originB,
+    in VectorSingle rotB,
+    in VectorSingle bodyPosB,
+    in GpuRawBuffer geomArena,
+    in f32 maxDist,
+    mut GpuPhysicsNarrowphaseManifold result,
+    mut GpuPhysicsNarrowphaseManifold secondaryResult,
+    mut b8 hasSecondary
+){
+    hasSecondary = false;
+    secondaryResult = NwbPhysicsMakeEmptyManifold();
+    const b8 sdfIsA = (proxyA.bodyIndexTypeShape.y == cast<u32>(ShapeType::Sdf));
+    GpuPhysicsShapeProxy sdfP = proxyB;
+    GpuPhysicsShapeProxy otherP = proxyA;
+    VectorSingle sdfOrig = VectorSingle(originB.xyz, 0.0f);
+    VectorSingle sdfRot = rotB;
+    VectorSingle otherOrig = VectorSingle(originA.xyz, 0.0f);
+    VectorSingle otherRot = rotA;
+    if(sdfIsA){
+        sdfP = proxyA;
+        otherP = proxyB;
+        sdfOrig = VectorSingle(originA.xyz, 0.0f);
+        sdfRot = rotA;
+        otherOrig = VectorSingle(originB.xyz, 0.0f);
+        otherRot = rotB;
+    }
+    const u32 otherType = otherP.bodyIndexTypeShape.y;
+    if(
+        otherType == cast<u32>(ShapeType::Sdf)
+        || otherType == cast<u32>(ShapeType::Heightfield)
+        || otherType == cast<u32>(ShapeType::Mesh)
+        || otherType == cast<u32>(ShapeType::Plane)
+        || otherType > cast<u32>(ShapeType::Segment)
+    ){
+        result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+        return;
+    }
+
+    const u32 sdfBase = sdfP.filterData.w;
+    NwbPhysicsSdfHeader sdf;
+    if(!geomArena.valid() || sdfBase == s_NullIndex || !NwbPhysicsSdfLoadHeader(geomArena, sdfBase, sdf)){
+        result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+        return;
+    }
+
+    const VectorSingle relPos = NwbPhysicsQuatInvRotate(otherOrig - sdfOrig, sdfRot);
+    const VectorSingle relRot = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(NwbPhysicsQuatConj(sdfRot), otherRot));
+    const f32 otherR = Max(otherP.localCenterRadius.w, 0.0f);
+
+    Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWA;
+    Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWB;
+    Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candNorm;
+    Array<f32, s_ShaderPhysicsMaxManifoldPoints> candSep;
+    Array<u32, s_ShaderPhysicsMaxManifoldPoints> candFeat;
+    u32 candCount = 0u;
+    NwbPhysicsResetMeshCandArrays(candWA, candWB, candNorm, candSep, candFeat, candCount);
+    f32 bestSep = 1.0e30f;
+    VectorSingle chosenWorldN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+
+    if(otherType == cast<u32>(ShapeType::Sphere)){
+        const VectorSingle otherLocalCenter = otherP.localCenterRadius;
+        const VectorSingle pSdf = relPos + NwbPhysicsQuatRotate(VectorSingle(otherLocalCenter.xyz, 0.0f), relRot);
+        NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, pSdf, otherR, true, maxDist, NwbPhysicsMakeFeatureId(13u, 0u, 0u, 0u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+    }
+    else if(otherType == cast<u32>(ShapeType::Capsule) || otherType == cast<u32>(ShapeType::Segment) || otherType == cast<u32>(ShapeType::TaperedCapsule)){
+        const VectorSingle otherLocalCenter = otherP.localCenterRadius;
+        const VectorSingle otherLocalExt = otherP.localExtentOrP1;
+        const VectorSingle p0 = relPos + NwbPhysicsQuatRotate(VectorSingle(otherLocalCenter.xyz, 0.0f), relRot);
+        const VectorSingle p1 = relPos + NwbPhysicsQuatRotate(VectorSingle(otherLocalExt.xyz, 0.0f), relRot);
+        f32 r0 = otherR;
+        f32 r1 = otherR;
+        if(otherType == cast<u32>(ShapeType::TaperedCapsule)){
+            r0 = Max(otherR + otherP.localRotation.x, 0.0f);
+            r1 = Max(otherR + otherP.localRotation.y, 0.0f);
+        }
+        for(u32 si = 0u; si < 5u; ++si){
+            const f32 frac = cast<f32>(si) * 0.25f;
+            const VectorSingle pSdf = Lerp(p0, p1, frac);
+            const f32 rad = Lerp(r0, r1, frac);
+            NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, pSdf, rad, false, maxDist, NwbPhysicsMakeFeatureId(13u, 0u, otherType & 0xfu, si), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+    }
+    else if(otherType == cast<u32>(ShapeType::Hull) && (otherP.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) != 0u){
+        const VectorSingle otherLocalCenter = otherP.localCenterRadius;
+        const VectorSingle cBox = relPos + NwbPhysicsQuatRotate(VectorSingle(otherLocalCenter.xyz, 0.0f), relRot);
+        const VectorSingle qBox = NwbPhysicsCombineOptionalLocalRot(relRot, otherP.localRotation);
+        VectorSingle ax = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        VectorSingle ay = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        VectorSingle az = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        NwbPhysicsQuatToAxes(qBox, ax, ay, az);
+        const VectorSingle h = otherP.localExtentOrP1;
+        for(u32 ci = 0u; ci < 8u; ++ci){
+            f32 sx = -1.0f;
+            if((ci & 1u) != 0u)
+                sx = 1.0f;
+            f32 sy = -1.0f;
+            if((ci & 2u) != 0u)
+                sy = 1.0f;
+            f32 sz = -1.0f;
+            if((ci & 4u) != 0u)
+                sz = 1.0f;
+            const VectorSingle pSdf = cBox + ax * (sx * h.x) + ay * (sy * h.y) + az * (sz * h.z);
+            NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, pSdf, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 0u, 2u, ci), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+        Array<f32x4, 7u> faceOffsets;
+        faceOffsets[0u] = VectorSingle(0.0f);
+        faceOffsets[1u] = ax * h.x;
+        faceOffsets[2u] = -ax * h.x;
+        faceOffsets[3u] = ay * h.y;
+        faceOffsets[4u] = -ay * h.y;
+        faceOffsets[5u] = az * h.z;
+        faceOffsets[6u] = -az * h.z;
+        for(u32 fi = 0u; fi < 7u; ++fi){
+            const VectorSingle fOff = faceOffsets[fi];
+            NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, cBox + VectorSingle(fOff.xyz, 0.0f), otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 1u, 2u, fi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+    }
+    else if(otherType == cast<u32>(ShapeType::Hull)){
+        const u32 vOff = otherP.filterData.w;
+        const u32 vCnt = Min(NwbPhysicsHullVertexCount(otherP), s_ShaderPhysicsMaxHullVertices);
+        if(vOff == s_NullIndex || vCnt == 0u){
+            result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+            return;
+        }
+        for(u32 vi = 0u; vi < vCnt; ++vi){
+            const VectorSingle vLocRaw = geomArena.load<f32x4>(vOff + vi * 16u);
+            const VectorSingle pSdf = relPos + NwbPhysicsQuatRotate(VectorSingle(vLocRaw.xyz, 0.0f), relRot);
+            NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, pSdf, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 0u, 2u, vi & 0xffu), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+        const VectorSingle otherLocalCenter = otherP.localCenterRadius;
+        const VectorSingle cSdf = relPos + NwbPhysicsQuatRotate(VectorSingle(otherLocalCenter.xyz, 0.0f), relRot);
+        NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, cSdf, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 1u, 2u, 0u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+    }
+    else if(otherType == cast<u32>(ShapeType::Cylinder)){
+        const VectorSingle otherLocalCenter = otherP.localCenterRadius;
+        const VectorSingle cCyl = relPos + NwbPhysicsQuatRotate(VectorSingle(otherLocalCenter.xyz, 0.0f), relRot);
+        const VectorSingle qCyl = NwbPhysicsCombineOptionalLocalRot(relRot, otherP.localRotation);
+        VectorSingle ax = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        VectorSingle ay = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        VectorSingle az = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        NwbPhysicsQuatToAxes(qCyl, ax, ay, az);
+        const f32 rCyl = Max(otherP.localExtentOrP1.x, 0.0f);
+        const f32 hhCyl = Max(otherP.localExtentOrP1.y, 0.0f);
+        Array<f32x4, 3u> capCenters;
+        capCenters[0u] = cCyl;
+        capCenters[1u] = cCyl + ay * hhCyl;
+        capCenters[2u] = cCyl - ay * hhCyl;
+        for(u32 ci = 0u; ci < 3u; ++ci){
+            const VectorSingle cc = capCenters[ci];
+            NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, VectorSingle(cc.xyz, 0.0f), otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 0u, 4u, ci), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+        for(u32 oi = 0u; oi < 8u; ++oi){
+            const f32x2u cs = NwbPhysicsOctagonCosSin(oi);
+            const VectorSingle radial = ax * (cs.x * rCyl) + az * (cs.y * rCyl);
+            NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, cCyl + ay * hhCyl + radial, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 1u, 4u, oi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+            NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, cCyl - ay * hhCyl + radial, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 2u, 4u, oi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+    }
+    else if(otherType == cast<u32>(ShapeType::Cone)){
+        const VectorSingle otherLocalCenter = otherP.localCenterRadius;
+        const VectorSingle cCone = relPos + NwbPhysicsQuatRotate(VectorSingle(otherLocalCenter.xyz, 0.0f), relRot);
+        const VectorSingle qCone = NwbPhysicsCombineOptionalLocalRot(relRot, otherP.localRotation);
+        VectorSingle ax = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        VectorSingle ay = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        VectorSingle az = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        NwbPhysicsQuatToAxes(qCone, ax, ay, az);
+        const f32 rCone = Max(otherP.localExtentOrP1.x, 0.0f);
+        const f32 hhCone = Max(otherP.localExtentOrP1.y, 0.0f);
+        const VectorSingle apex = cCone + ay * hhCone;
+        const VectorSingle baseC = cCone - ay * hhCone;
+        NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, apex, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 0u, 5u, 0u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, baseC, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 0u, 5u, 1u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        for(u32 oi = 0u; oi < 8u; ++oi){
+            const f32x2u cs = NwbPhysicsOctagonCosSin(oi);
+            const VectorSingle basePt = baseC + ax * (cs.x * rCone) + az * (cs.y * rCone);
+            NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, basePt, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 1u, 5u, oi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+            if((oi & 1u) == 0u){
+                NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, 0.5f * (apex + basePt), otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 2u, 5u, oi >> 1u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+            }
+        }
+    }
+
+    if(candCount > 0u){
+        NwbPhysicsFinalizeMeshCand(candWA, candWB, candNorm, candSep, candFeat, candCount, chosenWorldN, bodyPosA, bodyPosB, result, secondaryResult, hasSecondary);
+        result.subFeatureId = s_NullIndex;
+        secondaryResult.subFeatureId = s_NullIndex;
+    }
+}
+
+void NwbPhysicsEvalBulletShapePose(
+    in GpuPhysicsToiBodySweep body,
+    in GpuPhysicsShapeProxy proxy,
+    in f32 t,
+    mut VectorSingle outOrigin,
+    mut VectorSingle outRot
+){
+    const VectorSingle pos0 = body.pos0RotMaxRadius;
+    const VectorSingle posInvMass = body.pos1InvMass;
+    const VectorSingle q0 = body.rot0;
+    const VectorSingle q1 = body.rot1;
+    const VectorSingle localCenterRaw = body.localCenterMinExtent;
+    VectorSingle bOrigin = VectorSingle(0.0f);
+    VectorSingle bRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    NwbPhysicsEvalSweepPose(VectorSingle(pos0.xyz, 0.0f), VectorSingle(posInvMass.xyz, 0.0f), q0, q1, VectorSingle(localCenterRaw.xyz, 0.0f), t, bOrigin, bRot);
+    outOrigin = bOrigin;
+    outRot = bRot;
+    NwbPhysicsResolveShapeWorldPose(proxy, bOrigin, bRot, outOrigin, outRot);
+}
+
+void NwbPhysicsWriteBulletToiManifoldResult(
+    mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds,
+    in u32 pairIdx,
+    in GpuPhysicsNarrowphaseManifold result
+){
+    if(result.pairInfo.z > 0u){
+        manifolds[pairIdx] = result;
+    }
+    else{
+        GpuPhysicsNarrowphaseManifold cur = manifolds[pairIdx];
+        cur.pairInfo = result.pairInfo;
+        manifolds[pairIdx] = cur;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -3,7 +3,7 @@
 
 
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
-#include <impl/ecs_render/kernel/graphics_prefix_timing_ticket.adhd>
+#include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/kernel/task_graph_scheduling.adhd>
 #include <impl/ecs_render/material/material_system.adhd>
 #include <impl/ecs_render/material/task_graph_compute_emulation_plan.adhd>

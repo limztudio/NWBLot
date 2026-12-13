@@ -2,6 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_ShaderBvhSortGroupSize = 256u;
+
+const u32 s_ShaderBvhSortModeLocalTile = 0u;
+const u32 s_ShaderBvhSortModeGlobal = 1u;
+
+const u32 s_ShaderBvhBuildGroupSize = 256u;
+const u32 s_ShaderBvhBuildModeFull = 0u;
+
 const u32 s_BvhLeafFlag = 0x80000000u;
 const u32 s_BvhTransparentSubtreeFlag = 0x80000000u;
 const u32 s_BvhChildIndexMask = 0x7fffffffu;

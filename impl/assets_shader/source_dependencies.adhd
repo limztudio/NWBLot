@@ -3,7 +3,6 @@
 
 
 #include <impl/assets_shader/adhd_shader_bridge.adhd>
-#include <impl/assets_shader/cook_internal.adhd>
 #include <impl/assets_shader/cook_types.adhd>
 
 

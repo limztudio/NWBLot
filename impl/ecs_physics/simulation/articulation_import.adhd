@@ -1,0 +1,155 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/articulation_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> ArticulationGeomType{
+    Box = 0u,
+    Sphere = 1u,
+    Capsule = 2u,
+    Cylinder = 3u,
+    Mesh = 4u,
+    Ellipsoid = 5u,
+    Plane = 6u,
+    kCount = 7u
+}
+
+type ArticulationMeshGeomResolverCallback = Func<64u, b8(in ArticulationImportedGeom, mut MeshShape, mut HullShape, mut b8)>;
+
+class ArticulationImportedGeom{
+    public u32 linkIndex = 0u;
+    public ArticulationGeomType geomType = ArticulationGeomType::Sphere;
+    public b8 isCollision = true;
+    public Transform3D localTransform;
+    public f32x4 size(0.5f, 0.5f, 0.5f, 0.0f);
+    public f32 radius = 0.25f;
+    public f32 length = 0.5f;
+    public StringView name = "";
+    public StringView meshFilename = "";
+}
+
+class ArticulationImportResult{
+    public Vector<ArticulationLinkDef> links;
+    public Vector<ArticulationImportedGeom> collisionGeoms;
+    public Vector<ArticulationImportedGeom> visualGeoms;
+    public Transform3D rootTransform;
+    public b8 fixedBase = false;
+    public Vector<ArticulationMimicConstraint> mimicConstraints;
+    public Vector<ArticulationTendonConstraint> tendonConstraints;
+    public Vector<ArticulationSpatialTendon> spatialTendons;
+    public Vector<ArticulationLoopConstraint> loopConstraints;
+}
+
+VectorSingle QuatFromUrdfRpy(in f32 roll, in f32 pitch, in f32 yaw){
+    const VectorSingle qX = QuaternionRotationNormal(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), roll);
+    const VectorSingle qY = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), pitch);
+    const VectorSingle qZ = QuaternionRotationNormal(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), yaw);
+    return SafeNormalizeQuat(QuaternionMultiply(qZ, QuaternionMultiply(qY, qX)));
+}
+
+SymMat3 RotateSymInertiaTensor(in SymMat3 rawI, in VectorSingle rotQ){
+    const MatrixSingle rMat = MatrixRotationQuaternion(SafeNormalizeQuat(rotQ));
+    const MatrixSingle iWorld = Matrix3Mul(Matrix3Mul(rMat, Matrix3FromSymMat3(rawI)), Matrix3Transpose(rMat));
+    return SymMat3FromMatrix3(iWorld);
+}
+
+b8 BuildArticulationFromSkeleton(
+    in Span<ArticulationSkeletonJointInput> joints,
+    in Transform3D rootTransform,
+    in b8 isFixedBase,
+    mut Articulation outArticulation
+){
+    const usize n = joints.size();
+    if(n == 0u)
+        return false;
+
+    Vector<ArticulationLinkDef> rawLinks;
+    rawLinks.resize(n);
+    for(usize i = 0u; i < n; ++i){
+        in ArticulationSkeletonJointInput ji = joints[i];
+        if(ji.parentIndex != s_NullIndex && (ji.parentIndex >= cast<u32>(n) || ji.parentIndex == cast<u32>(i)))
+            return false;
+        const MatrixSingle m(ji.localBindPose);
+        const VectorSingle r0 = m[0u];
+        const VectorSingle r1 = m[1u];
+        const VectorSingle r2 = m[2u];
+        if(!IsFinite(r0) || !IsFinite(r1) || !IsFinite(r2))
+            return false;
+        const VectorSingle lp(r0.w, r1.w, r2.w, 0.0f);
+        const VectorSingle c0 = SafeNormalizeVec3(VectorSingle(r0.x, r1.x, r2.x, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const VectorSingle rawC1(r0.y, r1.y, r2.y, 0.0f);
+        const VectorSingle c1 = SafeNormalizeVec3(rawC1 - c0 * Dot(c0.xyz, rawC1.xyz), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle c2 = SafeNormalizeVec3(Cross(c0, c1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+
+        mut ArticulationLinkDef d = rawLinks[i];
+        d.parentIndex = ji.parentIndex;
+        d.jointType = ji.jointType;
+        if(i == 0u)
+            d.jointType = ArticulationJointType::Fixed;
+        d.parentToJoint = Transform3D(lp, QuatFromBasisCols(c0, c1, c2));
+        d.jointToChild = Transform3D();
+        d.jointAxisLocal = ji.jointAxisLocal;
+        d.jointAxisSecondaryLocal = ji.jointAxisSecondaryLocal;
+        d.mass = Max(1.0e-3f, ji.mass);
+        d.inertiaDiag = ji.inertiaDiag;
+        d.enableLimit = ji.enableLimit;
+        d.lowerLimits = f32x4(ji.lowerLimit, -s_Pi, -s_Pi, 0.0f);
+        d.upperLimits = f32x4(ji.upperLimit, s_Pi, s_Pi, 0.0f);
+        d.jointDamping = ji.jointDamping;
+    }
+
+    Vector<u8> visited;
+    visited.assign(n, 0u);
+    Vector<u32> oldToNew;
+    oldToNew.assign(n, s_NullIndex);
+    Vector<ArticulationLinkDef> ordered;
+    ordered.reserve(n);
+
+    for(usize pass = 0u; pass < n && ordered.size() < n; ++pass){
+        b8 progress = false;
+        for(usize i = 0u; i < n; ++i){
+            if(visited[i] != 0u)
+                continue;
+            const u32 pOld = rawLinks[i].parentIndex;
+            if(pOld == s_NullIndex || visited[pOld] != 0u){
+                ArticulationLinkDef d = rawLinks[i];
+                if(pOld == s_NullIndex)
+                    d.parentIndex = s_NullIndex;
+                else
+                    d.parentIndex = oldToNew[pOld];
+                oldToNew[i] = cast<u32>(ordered.size());
+                if(ordered.empty())
+                    d.jointType = ArticulationJointType::Fixed;
+                ordered.push_back(d);
+                visited[i] = 1u;
+                progress = true;
+            }
+        }
+        if(!progress)
+            return false;
+    }
+
+    if(ordered.size() != n)
+        return false;
+    return outArticulation.init(rootTransform, isFixedBase, Span<ArticulationLinkDef>(ordered.data(), ordered.size()));
+}
+
+class UrdfParsedLinkData{
+    public StringView name = "";
+    public f32 mass = 1.0f;
+    public f32x4 comLocal(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 inertialRpy(0.0f, 0.0f, 0.0f, 0.0f);
+    public SymMat3 rawInertiaTensor;
+    public SymMat3 inertiaTensor;
+    public b8 hasInertia = false;
+    public b8 hasInertial = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

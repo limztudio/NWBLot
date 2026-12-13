@@ -2,6 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_ShaderAvboitAccumColorLocation = 0u;
+const u32 s_ShaderAvboitAccumExtinctionLocation = 1u;
+const u32 s_ShaderAvboitAccumForegroundColorLocation = 2u;
+const u32 s_ShaderAvboitAccumForegroundExtinctionLocation = 3u;
+
 const u32 s_ShaderAvboitWarpInvalid = 0xffffffffu;
 const u32 s_ShaderAvboitOverflowInvalid = 0xffffffffu;
 const u32 s_ShaderAvboitExtinctionSlicesPerWord = 4u;

@@ -1,0 +1,524 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_physics/physics_asset_binary_codec.adhd>
+#include <impl/assets_physics/runtime_components.adhd>
+#include <impl/ecs_physics/system.adhd>
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/physics/suite.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyComponentPaddingRejection(in IComponent asset, mut IComponent badAsset, in usize expectedSize, in usize padOffset){
+    Vector<u8> bytes0;
+    Vector<u8> bytes1;
+    ASSERT_TRUE(asset.serializeComponentPayload(bytes0));
+    ASSERT_TRUE(asset.serializeComponentPayload(bytes1));
+    EXPECT_EQ(bytes0.size(), expectedSize);
+    ASSERT_EQ(bytes0.size(), bytes1.size());
+    for(usize i = 0u; i < bytes0.size(); ++i)
+        EXPECT_EQ(bytes0[i], bytes1[i]);
+    Vector<u8> corrupt = bytes0;
+    corrupt[padOffset] = 1u;
+    EXPECT_FALSE(badAsset.loadComponentPayload(corrupt));
+}
+
+b8 BuildPhysicsComponentTestEnvelope(in IComponent source, mut Vector<u8> binary){
+    Vector<u8> payload = Vector<u8>();
+    if(!source.serializeComponentPayload(payload))
+        return false;
+    ComponentAssetBinaryCodec().packEnvelope(source.assetType().hash(), payload, binary);
+    return true;
+}
+
+void VerifyPhysicsEdgeCases_InvalidAssetPathPreservesPhysicsComponentsOnReload(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    Vector<u8> binary = Vector<u8>();
+
+    RigidBodyComponentAsset rigidSource(Name("physics/source_rigid"));
+    rigidSource.component.type = BodyType::Kinematic;
+    ASSERT_TRUE(BuildPhysicsComponentTestEnvelope(rigidSource, binary));
+    RigidBodyComponentAsset rigidTarget(s_NameNone);
+    rigidTarget.component.type = BodyType::Static;
+    EXPECT_FALSE(rigidTarget.loadBinary(binary));
+    EXPECT_EQ(cast<u8>(rigidTarget.component.type), cast<u8>(BodyType::Static));
+
+    ColliderComponentAsset colliderSource(Name("physics/source_collider"));
+    colliderSource.component.primaryShape.density = 2.0f;
+    ASSERT_TRUE(BuildPhysicsComponentTestEnvelope(colliderSource, binary));
+    ColliderComponentAsset colliderTarget(s_NameNone);
+    colliderTarget.component.primaryShape.density = 3.0f;
+    EXPECT_FALSE(colliderTarget.loadBinary(binary));
+    EXPECT_EQ(colliderTarget.component.primaryShape.density, 3.0f);
+
+    JointComponentAsset jointSource(Name("physics/source_joint"));
+    jointSource.component.primaryJoint.settings.type = JointType::Wheel;
+    jointSource.component.primaryJoint.settings.suspensionHertz = 6.0f;
+    ASSERT_TRUE(BuildPhysicsComponentTestEnvelope(jointSource, binary));
+    JointComponentAsset jointTarget(s_NameNone);
+    jointTarget.component.primaryJoint.settings.suspensionHertz = 7.0f;
+    EXPECT_FALSE(jointTarget.loadBinary(binary));
+    EXPECT_EQ(jointTarget.component.primaryJoint.settings.suspensionHertz, 7.0f);
+
+    PhysicsWorldConfigComponentAsset configSource(Name("physics/source_config"));
+    configSource.component.subStepCount = 6u;
+    ASSERT_TRUE(BuildPhysicsComponentTestEnvelope(configSource, binary));
+    PhysicsWorldConfigComponentAsset configTarget(s_NameNone);
+    configTarget.component.subStepCount = 3u;
+    EXPECT_FALSE(configTarget.loadBinary(binary));
+    EXPECT_EQ(configTarget.component.subStepCount, 3u);
+
+    PhysicsParentComponentAsset parentSource(Name("physics/source_parent"));
+    parentSource.component.inheritScale = false;
+    ASSERT_TRUE(BuildPhysicsComponentTestEnvelope(parentSource, binary));
+    PhysicsParentComponentAsset parentTarget(s_NameNone);
+    parentTarget.component.inheritScale = true;
+    EXPECT_FALSE(parentTarget.loadBinary(binary));
+    EXPECT_TRUE(parentTarget.component.inheritScale);
+}
+
+void VerifyPhysicsEdgeCases_ComponentAssetsBinaryRoundTripAndValidation(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+    RigidBodyComponentAsset rbAsset(Name("physics/test_rb"));
+    rbAsset.component.type = BodyType::Kinematic;
+    rbAsset.component.driveKinematicFromTransform = true;
+    rbAsset.component.linearVelocity = f32x4(1.0f, 2.0f, 3.0f, 0.0f);
+    rbAsset.component.isBullet = true;
+    EXPECT_TRUE(rbAsset.validatePayload());
+
+    Vector<u8> rbPayload;
+    ASSERT_TRUE(rbAsset.serializeComponentPayload(rbPayload));
+    RigidBodyComponentAsset rbLoaded(Name("physics/test_rb"));
+    ASSERT_TRUE(rbLoaded.loadComponentPayload(rbPayload));
+    EXPECT_TRUE(rbLoaded.validatePayload());
+    EXPECT_EQ(cast<u8>(rbLoaded.component.type), cast<u8>(BodyType::Kinematic));
+    EXPECT_TRUE(rbLoaded.component.driveKinematicFromTransform);
+    EXPECT_TRUE(rbLoaded.component.isBullet);
+
+    Vector<u8> truncated = rbPayload;
+    truncated.pop_back();
+    EXPECT_FALSE(rbLoaded.loadComponentPayload(truncated));
+    EXPECT_TRUE(SawCapturedError(logger, "invalid payload size"));
+
+    ColliderComponentAsset colAsset(Name("physics/test_col"));
+    colAsset.component.primaryShape.shapeType = ShapeType::Mesh;
+    colAsset.component.primaryShape.meshAsset.virtualPath = Name("meshes/test_ramp");
+    colAsset.component.primaryShape.localRotation = f32x4(0.0f, 0.70710678f, 0.0f, 0.70710678f);
+    ColliderShapeEntry extraBox;
+    extraBox.shapeType = ShapeType::Hull;
+    extraBox.isBox = true;
+    extraBox.halfExtents = f32x4(0.5f, 0.25f, 0.5f, 0.0f);
+    colAsset.component.extraShapes.push_back(extraBox);
+    EXPECT_TRUE(colAsset.validatePayload());
+
+    Vector<u8> colPayload;
+    ASSERT_TRUE(colAsset.serializeComponentPayload(colPayload));
+    ColliderComponentAsset colLoaded(Name("physics/test_col"));
+    ASSERT_TRUE(colLoaded.loadComponentPayload(colPayload));
+    EXPECT_TRUE(colLoaded.validatePayload());
+    EXPECT_EQ(colLoaded.component.primaryShape.meshAsset.name(), Name("meshes/test_ramp"));
+    EXPECT_EQ(colLoaded.component.extraShapes.size(), cast<usize>(1u));
+
+    ColliderComponentAsset badCol(Name("physics/bad_col"));
+    badCol.component.primaryShape.shapeType = ShapeType::Mesh;
+    EXPECT_FALSE(badCol.validatePayload());
+
+    JointComponentAsset jAsset(Name("physics/test_joint"));
+    jAsset.component.primaryJoint.settings.type = JointType::Wheel;
+    jAsset.component.primaryJoint.settings.suspensionHertz = 6.0f;
+    jAsset.component.primaryJoint.settings.collideConnected = true;
+    EXPECT_TRUE(jAsset.validatePayload());
+
+    Vector<u8> jPayload;
+    ASSERT_TRUE(jAsset.serializeComponentPayload(jPayload));
+    JointComponentAsset jLoaded(Name("physics/test_joint"));
+    ASSERT_TRUE(jLoaded.loadComponentPayload(jPayload));
+    EXPECT_EQ(cast<u8>(jLoaded.component.primaryJoint.settings.type), cast<u8>(JointType::Wheel));
+    EXPECT_NEAR(jLoaded.component.primaryJoint.settings.suspensionHertz, 6.0f, 1.0e-5f);
+    EXPECT_TRUE(jLoaded.component.primaryJoint.settings.collideConnected);
+
+    PhysicsWorldConfigComponentAsset cfgAsset(Name("physics/test_cfg"));
+    cfgAsset.component.backendMode = PhysicsBackendMode::GpuPreferred;
+    cfgAsset.component.subStepCount = 6u;
+    EXPECT_TRUE(cfgAsset.validatePayload());
+
+    Vector<u8> cfgPayload;
+    ASSERT_TRUE(cfgAsset.serializeComponentPayload(cfgPayload));
+    PhysicsWorldConfigComponentAsset cfgLoaded(Name("physics/test_cfg"));
+    ASSERT_TRUE(cfgLoaded.loadComponentPayload(cfgPayload));
+    EXPECT_EQ(cast<u8>(cfgLoaded.component.backendMode), cast<u8>(PhysicsBackendMode::GpuPreferred));
+    EXPECT_EQ(cfgLoaded.component.subStepCount, 6u);
+
+    EcsTestWorld tw;
+    Entity e = tw.world.createEntity();
+    rbLoaded.applyToEntity(e);
+    colLoaded.applyToEntity(e);
+    jLoaded.applyToEntity(e);
+    cfgLoaded.applyToEntity(e);
+    EXPECT_TRUE(e.getComponent<RigidBodyComponent>().dirty);
+    EXPECT_TRUE(e.getComponent<ColliderComponent>().dirty);
+    EXPECT_TRUE(e.getComponent<JointComponent>().dirty);
+    EXPECT_TRUE(e.getComponent<PhysicsWorldConfigComponent>().dirty);
+}
+
+void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
+    EXPECT_EQ(size_of<RigidBodyComponentPayloadBinary>(), 192u);
+    EXPECT_EQ(offset_of<RigidBodyComponentPayloadBinary>(reserved2), 188u);
+    EXPECT_EQ(size_of<ColliderShapeEntryHeaderBinary>(), 1072u);
+    EXPECT_EQ(offset_of<ColliderShapeEntryHeaderBinary>(reserved5), 1064u);
+    EXPECT_EQ(size_of<CompoundSubShapeEntryBinary>(), 864u);
+    EXPECT_EQ(offset_of<CompoundSubShapeEntryBinary>(reserved2), 848u);
+    EXPECT_EQ(offset_of<CompoundSubShapeEntryBinary>(reserved3), 856u);
+    EXPECT_EQ(size_of<JointComponentPayloadBinary>(), 768u);
+    EXPECT_EQ(offset_of<JointComponentPayloadBinary>(reserved1), 760u);
+    EXPECT_EQ(size_of<PhysicsWorldConfigComponentPayloadBinary>(), 272u);
+    EXPECT_EQ(offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved2), 260u);
+    EXPECT_EQ(offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved3), 264u);
+
+    {
+        CapturingLogger logger = CapturingLogger();
+        LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+        RigidBodyComponentAsset rbAsset(Name("physics/pad_rb"));
+        RigidBodyComponentAsset rbBad(Name("physics/pad_rb"));
+        VerifyComponentPaddingRejection(rbAsset, rbBad, size_of<RigidBodyComponentPayloadBinary>(), offset_of<RigidBodyComponentPayloadBinary>(reserved2));
+
+        ColliderComponentAsset colAsset(Name("physics/pad_col"));
+        ColliderComponentAsset colBad(Name("physics/pad_col"));
+        VerifyComponentPaddingRejection(colAsset, colBad, size_of<ColliderComponentPayloadHeaderBinary>() + size_of<ColliderShapeEntryHeaderBinary>(), size_of<ColliderComponentPayloadHeaderBinary>() + offset_of<ColliderShapeEntryHeaderBinary>(reserved5));
+
+        JointComponentAsset jAsset(Name("physics/pad_joint"));
+        JointComponentAsset jBad(Name("physics/pad_joint"));
+        VerifyComponentPaddingRejection(jAsset, jBad, size_of<JointComponentPayloadBinary>(), offset_of<JointComponentPayloadBinary>(reserved1));
+
+        PhysicsWorldConfigComponentAsset cfgAsset(Name("physics/pad_cfg"));
+        PhysicsWorldConfigComponentAsset cfgBad(Name("physics/pad_cfg"));
+        VerifyComponentPaddingRejection(cfgAsset, cfgBad, size_of<PhysicsWorldConfigComponentPayloadBinary>(), offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved2));
+    }
+
+    {
+        EcsTestWorld tw;
+        mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), 1.0f / 60.0f, 2u, false);
+
+        Entity bodyA = tw.world.createEntity();
+        mut TransformComponent xfA = bodyA.addComponent<TransformComponent>();
+        xfA.scale = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+        mut RigidBodyComponent rbA = bodyA.addComponent<RigidBodyComponent>();
+        rbA.type = BodyType::Static;
+        rbA.entityTag = Name("motor_scale_a");
+
+        Entity bodyB = tw.world.createEntity();
+        mut TransformComponent xfB = bodyB.addComponent<TransformComponent>();
+        xfB.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        mut RigidBodyComponent rbB = bodyB.addComponent<RigidBodyComponent>();
+        rbB.type = BodyType::Dynamic;
+        rbB.entityTag = Name("motor_scale_b");
+        mut ColliderComponent colB = bodyB.addComponent<ColliderComponent>();
+        colB.primaryShape.shapeType = ShapeType::Sphere;
+        colB.primaryShape.radius = 0.4f;
+
+        Entity motorEnt = tw.world.createEntity();
+        mut JointComponent jc = motorEnt.addComponent<JointComponent>();
+        jc.primaryJoint.settings.type = JointType::Motor;
+        jc.primaryJoint.bodyEntityA = bodyA.id();
+        jc.primaryJoint.bodyEntityB = bodyB.id();
+        jc.primaryJoint.settings.linearOffset = f32x4(1.5f, 0.0f, 0.0f, 0.0f);
+        jc.primaryJoint.settings.maxMotorForce = 100.0f;
+
+        ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+        in JointComponent syncedBefore = motorEnt.getComponent<JointComponent>();
+        const JointId initialJointId = syncedBefore.runtimeJointId;
+        ASSERT_TRUE(initialJointId.valid());
+        ASSERT_LT(cast<usize>(initialJointId.index), physSys.physicsWorld().m_joints.size());
+        EXPECT_NEAR(physSys.physicsWorld().m_joints[initialJointId.index].linearOffset().x, 1.5f, 1.0e-4f);
+
+        mut TransformComponent xfAMut = bodyA.getComponent<TransformComponent>();
+        xfAMut.scale = f32x4(2.0f, 1.0f, 1.0f, 0.0f);
+        ASSERT_FALSE(motorEnt.getComponent<JointComponent>().dirty);
+
+        ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+        in JointComponent syncedAfter = motorEnt.getComponent<JointComponent>();
+        EXPECT_TRUE(syncedAfter.runtimeJointId == initialJointId);
+        EXPECT_NEAR(physSys.physicsWorld().m_joints[initialJointId.index].linearOffset().x, 3.0f, 1.0e-4f);
+    }
+
+    {
+        PhysicsWorld sleepWorld;
+
+        BodyDef floorBd;
+        floorBd.type = BodyType::Static;
+        floorBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        const BodyId floorId = sleepWorld.createBody(floorBd).value();
+        ASSERT_TRUE(sleepWorld.createHullShape(floorId, ShapeDef(), MakeBoxHull(5.0f, 0.5f, 5.0f, 0.0f).value()).has_value());
+
+        BodyDef boxBd;
+        boxBd.type = BodyType::Dynamic;
+        boxBd.position = f32x4(0.0f, 0.49f, 0.0f, 0.0f);
+        boxBd.enableSleep = true;
+        const BodyId boxId = sleepWorld.createBody(boxBd).value();
+        const ShapeDef boxSd = ShapeDef();
+        const ShapeId boxShapeId = sleepWorld.createHullShape(boxId, boxSd, MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value()).value();
+
+        for(u32 step = 0u; step < 180u; ++step)
+            StepPhysicsWorld(sleepWorld, 1.0f / 60.0f, 4u);
+
+        ASSERT_FALSE(sleepWorld.isBodyAwake(boxId));
+        u32 contactCountBefore = 0u;
+        u32 trackedContactIdx = s_NullIndex;
+        u64 trackedPairKey = 0u;
+        f32 trackedImpulse = 0.0f;
+        for(usize ci = 0u; ci < sleepWorld.m_contacts.size(); ++ci){
+            in Contact c = sleepWorld.m_contacts[ci];
+            if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u)
+                continue;
+            ++contactCountBefore;
+            if(trackedContactIdx == s_NullIndex && (c.shapeIdA == boxShapeId.index || c.shapeIdB == boxShapeId.index)){
+                trackedContactIdx = cast<u32>(ci);
+                trackedPairKey = c.pairKey;
+                if(c.manifold.pointCount() > 0u)
+                    trackedImpulse = c.manifold.points[0u].normalImpulse();
+            }
+        }
+        ASSERT_GE(contactCountBefore, 1u);
+        ASSERT_NE(trackedContactIdx, s_NullIndex);
+
+        EXPECT_TRUE(sleepWorld.setShapeFilter(boxShapeId, boxSd.filter));
+        EXPECT_FALSE(sleepWorld.isBodyAwake(boxId));
+        u32 contactCountAfter = 0u;
+        for(usize ci = 0u; ci < sleepWorld.m_contacts.size(); ++ci){
+            if((sleepWorld.m_contacts[ci].flags & cast<u32>(ContactFlags::Alive)) != 0u)
+                ++contactCountAfter;
+        }
+        EXPECT_EQ(contactCountAfter, contactCountBefore);
+        EXPECT_NE(sleepWorld.m_contacts[trackedContactIdx].flags & cast<u32>(ContactFlags::Alive), 0u);
+        EXPECT_EQ(sleepWorld.m_contacts[trackedContactIdx].pairKey, trackedPairKey);
+        if(sleepWorld.m_contacts[trackedContactIdx].manifold.pointCount() > 0u)
+            EXPECT_NEAR(sleepWorld.m_contacts[trackedContactIdx].manifold.points[0u].normalImpulse(), trackedImpulse, 1.0e-5f);
+
+        Filter changedFilter = boxSd.filter;
+        changedFilter.categoryBits = 2u;
+        EXPECT_TRUE(sleepWorld.setShapeFilter(boxShapeId, changedFilter));
+        EXPECT_TRUE(sleepWorld.isBodyAwake(boxId));
+    }
+}
+
+void VerifyPhysicsEdgeCases_Wave4BCodecsAndImportersRoundTrip(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+    PhysicsComponentBinaryCodec compCodec;
+    SubsystemPhysicsComponentBinaryCodec subCodec;
+    PhysicsRigBinaryCodec rigCodec;
+    Vector<u8> payload;
+
+    {
+        RigidBodyComponent rbIn;
+        rbIn.minVelocityIterations = 12u;
+        rbIn.minPositionIterations = 6u;
+        ASSERT_TRUE(compCodec.serializeRigidBody(rbIn, payload));
+        const Expected<RigidBodyComponent> rbOut = compCodec.deserializeRigidBody(payload);
+        ASSERT_TRUE(rbOut.has_value());
+        EXPECT_EQ(rbOut.value().minVelocityIterations, cast<u8>(12u));
+        EXPECT_EQ(rbOut.value().minPositionIterations, cast<u8>(6u));
+
+        RagdollAssetData ragIn;
+        RagdollBoneDef b0;
+        b0.bodyDef.minVelocityIterations = 8u;
+        b0.bodyDef.minPositionIterations = 4u;
+        ragIn.bones.push_back(b0);
+        ASSERT_TRUE(rigCodec.serializeRagdoll(ragIn, payload));
+        RagdollAsset ragReloaded(Name("physics/wave4b_rag_iter"));
+        ASSERT_TRUE(ragReloaded.loadBinary(payload));
+        ASSERT_EQ(ragReloaded.ragdollData().bones.size(), cast<usize>(1u));
+        EXPECT_EQ(ragReloaded.ragdollData().bones[0u].bodyDef.minVelocityIterations, cast<u8>(8u));
+        EXPECT_EQ(ragReloaded.ragdollData().bones[0u].bodyDef.minPositionIterations, cast<u8>(4u));
+    }
+
+    {
+        SoftBody sbIn;
+        for(u32 i = 0u; i < 4u; ++i){
+            SoftBodyParticle pt;
+            sbIn.particles.push_back(pt);
+        }
+        sbIn.shapeMatchingCompliance = 0.04f;
+        SoftBodyShapeMatchCluster cl;
+        cl.particleIndices.push_back(0u);
+        cl.particleIndices.push_back(1u);
+        cl.restLocalPositions.push_back(f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        cl.restLocalPositions.push_back(f32x4(1.0f, 0.0f, 0.0f, 0.0f));
+        cl.stiffness = 0.75f;
+        cl.compliance = 0.01f;
+        sbIn.shapeMatchClusters.push_back(cl);
+        SoftBodyTetherConstraint tc;
+        tc.anchorIndex = 0u;
+        tc.particleIndex = 3u;
+        tc.maxDistance = 3.0f;
+        tc.compliance = 0.005f;
+        sbIn.tetherConstraints.push_back(tc);
+        SoftBodyAnisotropicClothConstraint ac;
+        ac.p0 = 0u;
+        ac.p1 = 1u;
+        ac.p2 = 2u;
+        ac.restArea = 0.5f;
+        ac.warpStiffness = 0.85f;
+        ac.weftStiffness = 0.65f;
+        ac.shearStiffness = 0.35f;
+        sbIn.anisotropicConstraints.push_back(ac);
+
+        ASSERT_TRUE(rigCodec.serializeSoftBody(sbIn, payload));
+        SoftBodyAsset sbOut(Name("physics/wave4b_sb_extras"));
+        ASSERT_TRUE(sbOut.loadBinary(payload));
+        EXPECT_NEAR(sbOut.softBody().shapeMatchingCompliance, 0.04f, 1.0e-5f);
+        ASSERT_EQ(sbOut.softBody().shapeMatchClusters.size(), cast<usize>(1u));
+        ASSERT_EQ(sbOut.softBody().tetherConstraints.size(), cast<usize>(1u));
+        EXPECT_EQ(sbOut.softBody().tetherConstraints[0u].particleIndex, 3u);
+        ASSERT_EQ(sbOut.softBody().anisotropicConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(sbOut.softBody().anisotropicConstraints[0u].warpStiffness, 0.85f, 1.0e-5f);
+    }
+
+    {
+        ArticulationAssetData artIn;
+        ArticulationLinkDef l0;
+        l0.floatingRoot = true;
+        l0.maxVelocity3 = f32x4(3.0f, 4.0f, 5.0f, 0.0f);
+        artIn.links.push_back(l0);
+        artIn.hasRootTransform = true;
+        artIn.rootTransform.position = f32x4(2.0f, 3.0f, 4.0f, 0.0f);
+        ArticulationImportedVisualGeom cg;
+        cg.linkIndex = 0u;
+        cg.geomType = ArticulationGeomType::Box;
+        cg.size = f32x4(0.5f, 0.6f, 0.7f, 0.0f);
+        cg.name = "col_box";
+        artIn.collisionGeoms.push_back(cg);
+        ArticulationImportedVisualGeom vg;
+        vg.linkIndex = 0u;
+        vg.geomType = ArticulationGeomType::Sphere;
+        vg.radius = 0.25f;
+        vg.meshFilename = "mesh.obj";
+        artIn.visualGeoms.push_back(vg);
+
+        ASSERT_TRUE(rigCodec.serializeArticulation(artIn, payload));
+        ArticulationAsset artOut(Name("physics/wave4b_art_rt"));
+        ASSERT_TRUE(artOut.loadBinary(payload));
+        ASSERT_EQ(artOut.articulationData().links.size(), cast<usize>(1u));
+        EXPECT_TRUE(artOut.articulationData().links[0u].floatingRoot);
+        EXPECT_NEAR(artOut.articulationData().links[0u].maxVelocity3.y, 4.0f, 1.0e-5f);
+        EXPECT_TRUE(artOut.articulationData().hasRootTransform);
+        EXPECT_NEAR(artOut.articulationData().rootTransform.position.x, 2.0f, 1.0e-5f);
+        ASSERT_EQ(artOut.articulationData().collisionGeoms.size(), cast<usize>(1u));
+        EXPECT_EQ(StringView(artOut.articulationData().collisionGeoms[0u].name), StringView("col_box"));
+        ASSERT_EQ(artOut.articulationData().visualGeoms.size(), cast<usize>(1u));
+        EXPECT_EQ(StringView(artOut.articulationData().visualGeoms[0u].meshFilename), StringView("mesh.obj"));
+
+        Vector<u8> badArtPayload = payload;
+        const usize geomTypeByte =
+            size_of<PhysicsRigAssetHeaderBinary>()
+            + size_of<ArticulationPayloadHeaderBinary>()
+            + size_of<ArticulationLinkFullBinary>()
+            + offset_of<ArticulationImportedGeomBinary>(geomType);
+        badArtPayload[geomTypeByte] = cast<u8>(ArticulationGeomType::kCount);
+        ArticulationAsset badArt(Name("physics/wave4b_art_bad"));
+        EXPECT_FALSE(badArt.loadBinary(badArtPayload));
+
+        ArticulationComponent acIn;
+        acIn.links.push_back(l0);
+        acIn.mjcfXml = "<mujoco/>";
+        acIn.createImportedCollisionProxies = false;
+        acIn.hasImportedRootTransform = true;
+        acIn.importedRootTransform.position = f32x4(-1.0f, 2.0f, -3.0f, 0.0f);
+        acIn.importedCollisionGeoms.push_back(cg);
+        acIn.importedVisualGeoms.push_back(vg);
+        ASSERT_TRUE(subCodec.serializeArticulation(acIn, payload));
+        const Expected<ArticulationComponent> acOut = subCodec.deserializeArticulation(payload);
+        ASSERT_TRUE(acOut.has_value());
+        EXPECT_EQ(StringView(acOut.value().mjcfXml), StringView("<mujoco/>"));
+        EXPECT_FALSE(acOut.value().createImportedCollisionProxies);
+        EXPECT_TRUE(acOut.value().hasImportedRootTransform);
+        EXPECT_NEAR(acOut.value().importedRootTransform.position.z, -3.0f, 1.0e-5f);
+        ASSERT_EQ(acOut.value().importedCollisionGeoms.size(), cast<usize>(1u));
+        ASSERT_EQ(acOut.value().importedVisualGeoms.size(), cast<usize>(1u));
+
+        FluidVolumeComponent fvIn;
+        fvIn.volume.openWaveBoundaries = true;
+        ASSERT_TRUE(subCodec.serializeFluidVolume(fvIn, payload));
+        const Expected<FluidVolumeComponent> fvOut = subCodec.deserializeFluidVolume(payload);
+        ASSERT_TRUE(fvOut.has_value());
+        EXPECT_TRUE(fvOut.value().volume.openWaveBoundaries);
+    }
+
+    {
+        ColliderComponent colIn;
+        colIn.primaryShape.shapeType = ShapeType::Compound;
+        colIn.primaryShape.updateBodyMass = false;
+
+        CompoundSubShapeEntry scaledSub;
+        scaledSub.shapeType = ShapeType::Scaled;
+        scaledSub.scaledChildType = ShapeType::Sphere;
+        scaledSub.scaledFactor = f32x4(1.25f, 1.5f, 2.0f, 0.0f);
+        scaledSub.radius = 0.5f;
+
+        CompoundSubShapeEntry hfSub;
+        hfSub.shapeType = ShapeType::Heightfield;
+        hfSub.heightfieldAsset = AssetRef<HeightfieldAsset>(Name("physics/wave4b_hf"));
+
+        CompoundSubShapeEntry leafSub;
+        leafSub.shapeType = ShapeType::Hull;
+        leafSub.isBox = true;
+        leafSub.halfExtents = f32x4(0.25f, 0.25f, 0.25f, 0.0f);
+        CompoundSubShapeEntry nestedCompSub;
+        nestedCompSub.shapeType = ShapeType::Compound;
+        nestedCompSub.compoundSubShapes.push_back(leafSub);
+
+        colIn.primaryShape.compoundSubShapes.push_back(scaledSub);
+        colIn.primaryShape.compoundSubShapes.push_back(hfSub);
+        colIn.primaryShape.compoundSubShapes.push_back(nestedCompSub);
+
+        ASSERT_TRUE(compCodec.serializeCollider(colIn, payload));
+        const Expected<ColliderComponent> colOut = compCodec.deserializeCollider(payload);
+        ASSERT_TRUE(colOut.has_value());
+        EXPECT_FALSE(colOut.value().primaryShape.updateBodyMass);
+        ASSERT_EQ(colOut.value().primaryShape.compoundSubShapes.size(), cast<usize>(3u));
+        EXPECT_EQ(colOut.value().primaryShape.compoundSubShapes[0u].shapeType, ShapeType::Scaled);
+        EXPECT_NEAR(colOut.value().primaryShape.compoundSubShapes[0u].scaledFactor.y, 1.5f, 1.0e-5f);
+        EXPECT_EQ(colOut.value().primaryShape.compoundSubShapes[1u].heightfieldAsset.name(), Name("physics/wave4b_hf"));
+        ASSERT_EQ(colOut.value().primaryShape.compoundSubShapes[2u].compoundSubShapes.size(), cast<usize>(1u));
+
+        CompoundSubShapeEntry deepCur;
+        deepCur.shapeType = ShapeType::Hull;
+        deepCur.isBox = true;
+        deepCur.halfExtents = f32x4(0.5f, 0.5f, 0.5f, 0.0f);
+        for(u32 d = 0u; d < 8u; ++d){
+            CompoundSubShapeEntry wrap;
+            wrap.shapeType = ShapeType::Compound;
+            wrap.compoundSubShapes.push_back(deepCur);
+            deepCur = wrap;
+        }
+        ColliderComponent deepCol;
+        deepCol.primaryShape.shapeType = ShapeType::Compound;
+        deepCol.primaryShape.compoundSubShapes.push_back(deepCur);
+        EXPECT_FALSE(compCodec.serializeCollider(deepCol, payload));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(PhysicsEdgeCases, InvalidAssetPathPreservesPhysicsComponentsOnReload, VerifyPhysicsEdgeCases_InvalidAssetPathPreservesPhysicsComponentsOnReload)
+NWB_ADHD_GTEST(PhysicsEdgeCases, ComponentAssetsBinaryRoundTripAndValidation, VerifyPhysicsEdgeCases_ComponentAssetsBinaryRoundTripAndValidation)
+NWB_ADHD_GTEST(PhysicsEdgeCases, BinaryPaddingMotorScaleAndFilterNoOp, VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp)
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4BCodecsAndImportersRoundTrip, VerifyPhysicsEdgeCases_Wave4BCodecsAndImportersRoundTrip)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

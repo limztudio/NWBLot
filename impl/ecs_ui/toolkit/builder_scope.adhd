@@ -14,8 +14,8 @@
 #include <impl/ecs_ui/toolkit/edit/float_model.adhd>
 #include <impl/ecs_ui/toolkit/widgets/popup.adhd>
 #include <impl/ecs_ui/toolkit/widgets/list.adhd>
-#include <impl/ecs_ui/toolkit/widgets/radio_group_frame.adhd>
-#include <impl/ecs_ui/toolkit/widgets/slider_frame.adhd>
+#include <impl/ecs_ui/toolkit/widgets/radio_group.adhd>
+#include <impl/ecs_ui/toolkit/widgets/slider.adhd>
 #include <impl/ecs_ui/toolkit/widgets/progress_style.adhd>
 #include <impl/ecs_ui/toolkit/widgets/image_style.adhd>
 #include <impl/ecs_ui/toolkit/widgets/scroll_area.adhd>

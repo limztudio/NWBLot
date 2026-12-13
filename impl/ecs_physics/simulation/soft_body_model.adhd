@@ -1,0 +1,904 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/soft_body_particles.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SoftBody{
+    public Vector<SoftBodyParticle> particles;
+    public Vector<SoftBodyDistanceConstraint> distanceConstraints;
+    public Vector<SoftBodyBendingConstraint> bendingConstraints;
+    public Vector<SoftBodyDihedralBendingConstraint> dihedralBendingConstraints;
+    public Vector<SoftBodyVolumeConstraint> volumeConstraints;
+    public Vector<SoftBodyAnisotropicClothConstraint> anisotropicConstraints;
+    public Vector<SoftBodyTetherConstraint> tetherConstraints;
+    public Vector<SoftBodyTriangle> surfaceTriangles;
+    public Vector<SoftBodyAttachment> attachments;
+    public Vector<SoftBodyBackstopConstraint> backstopConstraints;
+    public Vector<SoftBodyGoalConstraint> goalConstraints;
+    public SoftBodyCageBinding cageBinding;
+    public Vector<f32x4> restLocalPositions;
+    [transient]
+    public Vector<u32> particleSourceIndices;
+    [transient]
+    public u64 topologyVersion = 0u;
+    [transient]
+    public u64 deformVersion = 0u;
+    public f32x4 windVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 particleRadius = 0.03f;
+    public f32 damping = 0.02f;
+    public f32 aerodynamicDrag = 0.02f;
+    public f32 liftCoeff = 0.0f;
+    public SurfaceMaterial surfaceMaterial;
+    public f32 tearStrainThreshold = 0.0f;
+    public b8 enableSelfCollision = false;
+    public f32 selfCollisionRadius = 0.0f;
+    public f32 selfCollisionStiffness = 0.5f;
+    public f32 selfCollisionFriction = 0.2f;
+    public b8 enableTriangleEdgeSelfCollision = true;
+    public b8 enableContinuousSelfCollision = false;
+    public b8 enableVertexSplitTearing = false;
+    public b8 enableParticleCcd = false;
+    public b8 enableSurfaceTriangleCollision = false;
+    public f32 inertialBlendFactor = 1.0f;
+    [transient]
+    public f32x4 referenceFramePosition(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
+    public f32x4 referenceFrameRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public b8 useAttachmentReferenceFrame = false;
+    public b8 enableSleep = false;
+    public f32 sleepLinearThreshold = 0.05f;
+    public f32 sleepTimeThreshold = 0.5f;
+    [transient]
+    public b8 isSleeping = false;
+    public f32 pressureCoeff = 0.0f;
+    public f32 restSurfaceVolume = 0.0f;
+    public f32 pressureCompliance = 0.0f;
+    public b8 enableShapeMatching = false;
+    public f32 shapeMatchingStiffness = 0.0f;
+    public f32 shapeMatchingCompliance = 0.0f;
+    public Vector<SoftBodyShapeMatchCluster> shapeMatchClusters;
+    public Vector<SoftBodyRodElement> rodElements;
+    public Vector<SoftBodyRodBendTwistConstraint> rodBendTwistConstraints;
+    public u32 subSteps = 4u;
+    public u32 solverIterations = 4u;
+    public Filter collisionFilter;
+    public b8 collideWithWorld = true;
+    public f32 impactEventThreshold = 0.02f;
+    private Vector<ShapeId> m_scratchCandShapes;
+    private Vector<SoftBodyCandShapeCache> m_scratchCandCache;
+    private Vector<ShapeOverlapHit> m_scratchOvHits;
+    private Vector<u32> m_scratchOvCandIdx;
+    private Vector<f32x4> m_scratchAttAnchorW;
+    private Vector<f32x4> m_scratchAttLambda;
+    private Vector<f32> m_scratchAttBodyInvM;
+    private Vector<f32x4> m_scratchAttBodyCenter;
+    private Vector<SymMat3> m_scratchAttBodyInvI;
+    private Vector<u8> m_scratchAttValid;
+    private Vector<Vector<ShapeOverlapHit>> m_scratchWorkerOvHits;
+    private Vector<Vector<u32>> m_scratchWorkerOvCandIdx;
+    private Vector<Vector<SoftBodyColImpulse>> m_scratchWorkerImpulses;
+    private Vector<Vector<usize>> m_scratchWorkerChunkCandIdx;
+    private Vector<u32> m_candBvhOrder;
+    private Vector<FlatBvhNode> m_candBvhNodes;
+    private Vector<f32x4> m_candMinsScratch;
+    private Vector<f32x4> m_candMaxsScratch;
+    private Vector<u32> m_candMovingIndicesScratch;
+    private f32 m_candMaxBodySpeedSq = 0.0f;
+    private Vector<u32> m_selfHashHeads;
+    private Vector<u32> m_selfHashNext;
+    private Vector<i32> m_selfCellX;
+    private Vector<i32> m_selfCellY;
+    private Vector<i32> m_selfCellZ;
+    private Vector<u32> m_selfConnOffsets;
+    private Vector<u32> m_selfConnNeighbors;
+    private Vector<u32> m_selfConnCountsScratch;
+    private Vector<u32> m_selfConnCursorsScratch;
+    private Vector<u32> m_selfTriBvhOrder;
+    private Vector<FlatBvhNode> m_selfTriBvhNodes;
+    private Vector<f32x4> m_selfTriMinsScratch;
+    private Vector<f32x4> m_selfTriMaxsScratch;
+    private usize m_selfTriBvhBuiltCount = 0u;
+    private u64 m_selfTriBvhTopoVer = u64.max;
+    private u64 m_selfTriBvhDeformVer = 0u;
+    private b8 m_selfTriBvhCont = false;
+    private Vector<u32> m_selfEdgeBvhOrder;
+    private Vector<FlatBvhNode> m_selfEdgeBvhNodes;
+    private Vector<f32x4> m_selfEdgeMinsScratch;
+    private Vector<f32x4> m_selfEdgeMaxsScratch;
+    private usize m_selfEdgeBvhBuiltCount = 0u;
+    private u64 m_selfEdgeBvhTopoVer = u64.max;
+    private u64 m_selfEdgeBvhDeformVer = 0u;
+    private b8 m_selfEdgeBvhCont = false;
+    private u64 m_selfBvhDeformVersion = 1u;
+    private Vector<Vector<SoftBodySelfColPair>> m_scratchWorkerPtPtPairs;
+    private Vector<Vector<SoftBodySelfColPair>> m_scratchWorkerPtTriPairs;
+    private Vector<Vector<SoftBodySelfColPair>> m_scratchWorkerEdgePairs;
+    private usize m_selfConnectedEdgeBuiltCount = 0u;
+    private u64 m_selfConnectedEdgeTopoVer = u64.max;
+    private HashMap<u64, u8> m_tornEdgeSetScratch;
+    private HashMap<u32, u8> m_tornVertSetScratch;
+    private Vector<u32> m_tornEdgePairsScratch;
+    private Vector<usize> m_tornEdgeEventIndicesScratch;
+    private Vector<SoftBodySplitVertexOp> m_pendingSplitOpsScratch;
+    private Vector<u32> m_vertSplitOpHeadScratch;
+    private HashMap<u64, u8> m_activeTriEdgesScratch;
+    private HashMap<u64, usize> m_impactEventMapScratch;
+    private f32 m_pressureLambda = 0.0f;
+    private b8 m_pressureShellTorn = false;
+    private Vector<f32x4> m_pressureGradsScratch;
+    private Vector<f32x4> m_pressureChunkShiftsScratch;
+    private Vector<f32> m_pressureChunkDenomsScratch;
+    private Vector<f32x4> m_shapeChunkAccumScratch;
+    private Vector<f32x4> m_clusterSolveCmScratch;
+    private Vector<f32x4> m_clusterSolveC0Scratch;
+    private Vector<f32x4> m_clusterSolveC1Scratch;
+    private Vector<f32x4> m_clusterSolveC2Scratch;
+    private Vector<u8> m_clusterSolveValidScratch;
+    private Vector<f32x4> m_envFluidChunkScratch;
+    private Vector<u8> m_envLocalGravScratch;
+    private f32x4 m_shapeMatchQuat(0.0f, 0.0f, 0.0f, 1.0f);
+    private f32x4 m_prevInertialRefPos(0.0f, 0.0f, 0.0f, 0.0f);
+    private f32x4 m_prevInertialRefRot(0.0f, 0.0f, 0.0f, 1.0f);
+    private b8 m_hasInertialRef = false;
+    private f32 m_sleepTimer = 0.0f;
+    private f32x4 m_prevWindVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    private b8 m_hasPrevWindVelocity = false;
+    private Vector<f32x4> m_scratchPrevGoalTargets;
+    private u64 m_colorCacheTopologyVersion = u64.max;
+    private usize m_colorCacheDistCount = 0u;
+    private usize m_colorCacheVolCount = 0u;
+    private usize m_colorCacheAnisoCount = 0u;
+    private usize m_colorCacheBendCount = 0u;
+    private usize m_colorCacheDihedralCount = 0u;
+    private Vector<u32> m_distColorOffsets;
+    private Vector<u32> m_distColorIndices;
+    private Vector<u32> m_volColorOffsets;
+    private Vector<u32> m_volColorIndices;
+    private Vector<u32> m_anisoColorOffsets;
+    private Vector<u32> m_anisoColorIndices;
+    private Vector<u32> m_bendColorOffsets;
+    private Vector<u32> m_bendColorIndices;
+    private Vector<u32> m_dihedralColorOffsets;
+    private Vector<u32> m_dihedralColorIndices;
+    private u64 m_surfTriColorTopoVer = u64.max;
+    private usize m_surfTriColorCount = 0u;
+    private Vector<u32> m_surfTriColorOffsets;
+    private Vector<u32> m_surfTriColorIndices;
+    private Vector<u64> m_colorMask64Scratch;
+    private Vector<u32> m_colorAssignScratch;
+    private Vector<u32> m_colorBucketCountScratch;
+    private Vector<u32> m_colorWriteCursorScratch;
+    private Vector<u32> m_colorOverflowScratch;
+    private Vector<u32> m_colorOverflowEpochScratch;
+    private Vector<u32> m_parSafeEpochScratch;
+    private u32 m_parSafeEpochCounter = 0u;
+    private u64 m_goalsParSafeTopoVer = u64.max;
+    private usize m_goalsParSafeCount = 0u;
+    private usize m_goalsParSafePCount = 0u;
+    private b8 m_goalsParSafe = false;
+    private u64 m_tethersParSafeTopoVer = u64.max;
+    private usize m_tethersParSafeCount = 0u;
+    private usize m_tethersParSafePCount = 0u;
+    private b8 m_tethersParSafe = false;
+    private u64 m_backstopsParSafeTopoVer = u64.max;
+    private usize m_backstopsParSafeCount = 0u;
+    private usize m_backstopsParSafePCount = 0u;
+    private b8 m_backstopsParSafe = false;
+    private Vector<f32x4> m_volLameScratch;
+    private b8 m_volLameScratchDirty = true;
+    private b8 m_hasPlasticVolumeScratch = false;
+    private b8 m_surfacePlasticityDirty = true;
+    private u8 m_surfacePlasticityMask = 0u;
+    private Vector<f32x3u> m_tearPrevCagePosScratch;
+    private Vector<u32> m_tearOldToNewTetScratch;
+    private Vector<u32> m_tearSplitVertSlotScratch;
+    private Vector<u32> m_tearSplitTriOffsetsScratch;
+    private Vector<u32> m_tearSplitTriIndicesScratch;
+    private Vector<u32> m_tearSplitDistOffsetsScratch;
+    private Vector<u32> m_tearSplitDistNeighborsScratch;
+    private Vector<u32> m_tearSplitCursorScratch;
+    private Vector<f32x4> m_tearTetBvhMinsScratch;
+    private Vector<f32x4> m_tearTetBvhMaxsScratch;
+    private Vector<u32> m_tearTetBvhOrderScratch;
+    private Vector<FlatBvhNode> m_tearTetBvhNodesScratch;
+    private Aabb3D m_cachedStepQueryAabb;
+    private b8 m_cachedStepQueryValid = false;
+    private b8 m_worldSpaceBaked = false;
+    private u64 m_gpuTopoContentHash = 0u;
+    private u64 m_gpuTopoHashVersion = 0u;
+    private u32 m_gpuTopoHashDistCount = 0u;
+    private u32 m_gpuTopoHashBendCount = 0u;
+    private u32 m_gpuTopoHashDihBendCount = 0u;
+    private u32 m_gpuTopoHashVolCount = 0u;
+    private u32 m_gpuTopoHashSurfTriCount = 0u;
+    private b8 m_gpuTopoHashValid = false;
+    private u64 m_gpuRestPosHash = 0u;
+    private u64 m_gpuRestPosHashTopoVer = 0u;
+    private u32 m_gpuRestPosHashCount = 0u;
+    private b8 m_gpuRestPosHashValid = false;
+    [transient]
+    public Vector<SoftBodyTearEvent> stepTearEvents;
+    [transient]
+    public Vector<SoftBodyImpactEvent> stepImpactEvents;
+
+    public SoftBody(){
+        this.surfaceMaterial.friction = 0.4f;
+        this.surfaceMaterial.restitution = 0.0f;
+    }
+
+    public u64 computeOrGetGpuTopoContentHash();
+    public u64 computeOrGetGpuRestPositionsHash();
+
+    public void wake(){
+        this.isSleeping = false;
+        this.m_sleepTimer = 0.0f;
+    }
+
+    public void setReferenceFrame(in VectorSingle refPos, in VectorSingle refRot){
+        this.referenceFramePosition = f32x4(refPos, 0.0f);
+        this.referenceFrameRotation = f32x4(SafeNormalizeQuat(refRot));
+    }
+
+    public b8 isWorldSpaceBaked()const{
+        return this.m_worldSpaceBaked;
+    }
+
+    public void setWorldSpaceBaked(in b8 baked){
+        this.m_worldSpaceBaked = baked;
+    }
+
+    public void invalidateSelfBvhCache(){
+        ++this.m_selfBvhDeformVersion;
+    }
+
+    public void shiftOrigin(in VectorSingle negDelta);
+
+    public VectorSingle snapshotShapeMatchQuat()const{
+        return VectorSingle(this.m_shapeMatchQuat);
+    }
+
+    public b8 snapshotPressureShellTorn()const{
+        return this.m_pressureShellTorn;
+    }
+
+    public f32 snapshotSleepTimer()const{
+        return this.m_sleepTimer;
+    }
+
+    public VectorSingle snapshotPrevInertialRefPos()const{
+        return VectorSingle(this.m_prevInertialRefPos, 0.0f);
+    }
+
+    public VectorSingle snapshotPrevInertialRefRot()const{
+        return SafeNormalizeQuat(VectorSingle(this.m_prevInertialRefRot));
+    }
+
+    public b8 snapshotHasInertialRef()const{
+        return this.m_hasInertialRef;
+    }
+
+    public void finalizeSnapshotRestore(
+        in VectorSingle shapeMatchQ,
+        in b8 pressureShellTorn,
+        in f32 sleepTimer,
+        in VectorSingle prevInertialRefPos,
+        in VectorSingle prevInertialRefRot,
+        in b8 hasInertialRef
+    );
+    public Aabb3D computeWorldAabb()const;
+
+    private void solveDistancePair(in u32 i0, in u32 i1, in f32 restLen, in f32 compliance, mut f32 lambdaVal, in f32 invDt2){
+        SolveSoftBodyDistancePairItem(i0, i1, restLen, compliance, invDt2, lambdaVal, this.particles);
+    }
+
+    private void ensureVolumeConstraintRestMatrices();
+    private void prepareVolumeStepScratch();
+    private void applyVolumeConstraintPlasticity(in f32 h);
+    private void applySurfaceClothPlasticity(in f32 h);
+
+    private void solveDihedralBending(in f32 invDt2){
+        for(usize bi = 0u; bi < this.dihedralBendingConstraints.size(); ++bi)
+            SolveSoftBodyDihedralBendingItem(invDt2, this.dihedralBendingConstraints[bi], this.particles);
+    }
+
+    private f32 accumulateSurfaceTrianglePressureGradients(in VectorSingle shift);
+    private void solvePressureConstraint(in f32 invDt2);
+    private void ensureShapeMatchRestPositions(in usize pCount);
+    private void accumulateShapeMatchingSerial(
+        in usize pCount,
+        mut VectorSingle outCurCm,
+        mut VectorSingle outRow0,
+        mut VectorSingle outRow1,
+        mut VectorSingle outRow2
+    );
+    public f32 computeShapeMatchFixedBlend(in f32 stiffness, in f32 h)const;
+    private u32 nextParSafeEpoch(in usize pCount);
+    public void buildShapeMatchClusters(in u32 targetClusterCount);
+    private void solveShapeMatchClusters(in f32 h, in f32 invDt2);
+    private void solveGlobalShapeMatchingSerial(in usize pCount, in f32 h, in f32 invDt2);
+    private void solveGoalAndShapeMatching(in f32 h, in f32 invDt2);
+    private void applyAeroDragAndResetLambdas(in f32 h);
+    private void resetLambdasOnly();
+    private void prepareAttachments(in PhysicsWorld world);
+    private Aabb3D computeSweptStepAabb(in f32 dt, in VectorSingle gravityW)const;
+    private void prepareCandShapeCacheForAabb(in Aabb3D sbAabb, in SurfaceMaterial softMaterial, mut PhysicsWorld world);
+    private void refreshCandShapeVelocities(in PhysicsWorld world);
+    private void ensureCandShapeCacheForSubstep(in SurfaceMaterial softMaterial, mut PhysicsWorld world);
+    private void applySelfContactFriction(
+        in VectorSingle normal,
+        in VectorSingle relDisp,
+        in f32 penDist,
+        in f32 frictionCoeff,
+        in f32 invDenom,
+        in f32 wi,
+        in f32 wj,
+        mut VectorSingle inOutPiPos,
+        mut b8 inOutPiMoved,
+        mut SoftBodyParticle pj
+    );
+    private void solveTethers(in f32 invDt2);
+
+    private void finalizeConstraintColorBuckets(in u32 maxColor, in usize cCount, mut Vector<u32> outOffsets, mut Vector<u32> outIndices){
+        if(maxColor == 0u){
+            outOffsets.clear();
+            outIndices.clear();
+            return;
+        }
+        const usize colorCount = cast<usize>(maxColor);
+        outOffsets.resize(colorCount + 1u);
+        u32 running = 0u;
+        for(usize c = 0u; c < colorCount; ++c){
+            outOffsets[c] = running;
+            running += this.m_colorBucketCountScratch[c];
+        }
+        outOffsets[colorCount] = running;
+        this.m_colorWriteCursorScratch.resize(colorCount);
+        for(usize c = 0u; c < colorCount; ++c)
+            this.m_colorWriteCursorScratch[c] = outOffsets[c];
+        outIndices.resize(cast<usize>(running));
+        for(usize i = 0u; i < cCount; ++i){
+            const u32 col = this.m_colorAssignScratch[i];
+            if(col != s_NullIndex){
+                const usize pos = cast<usize>(this.m_colorWriteCursorScratch[col]);
+                outIndices[pos] = cast<u32>(i);
+                ++this.m_colorWriteCursorScratch[col];
+            }
+        }
+    }
+
+    private void buildFixedNodeColorBuckets<TConstraint, GetNodesFn>(
+        in Vector<TConstraint> constraints,
+        in usize nodeArity,
+        in GetNodesFn getNodes,
+        in usize pCount,
+        mut Vector<u32> outOffsets,
+        mut Vector<u32> outIndices
+    ){
+        outOffsets.clear();
+        outIndices.clear();
+        const usize cCount = constraints.size();
+        if(cCount == 0u || pCount == 0u)
+            return;
+        for(usize i = 0u; i < pCount; ++i)
+            this.m_colorMask64Scratch[i] = cast<u64>(0u);
+        this.m_colorAssignScratch.resize(cCount);
+        this.m_colorBucketCountScratch.assign(64u, 0u);
+        this.m_colorOverflowScratch.clear();
+        u32 maxColor = 0u;
+        Array<u32, 4u> nodes;
+        for(usize i = 0u; i < cCount; ++i){
+            getNodes(constraints[i], nodes);
+            b8 outOfRange = false;
+            u64 used = cast<u64>(0u);
+            for(usize k = 0u; k < nodeArity; ++k){
+                if(nodes[k] >= pCount){
+                    outOfRange = true;
+                    break;
+                }
+                used |= this.m_colorMask64Scratch[nodes[k]];
+            }
+            if(outOfRange){
+                this.m_colorAssignScratch[i] = s_NullIndex;
+                continue;
+            }
+            const u32 c = FindFirstAvailableColorBit64(used);
+            if(c == s_NullIndex){
+                this.m_colorAssignScratch[i] = s_NullIndex;
+                this.m_colorOverflowScratch.push_back(cast<u32>(i));
+                continue;
+            }
+            const u64 bit = cast<u64>(1u) << c;
+            for(usize k = 0u; k < nodeArity; ++k)
+                this.m_colorMask64Scratch[nodes[k]] |= bit;
+            this.m_colorAssignScratch[i] = c;
+            ++this.m_colorBucketCountScratch[c];
+            if(c + 1u > maxColor)
+                maxColor = c + 1u;
+        }
+        if(!this.m_colorOverflowScratch.empty()){
+            this.m_colorOverflowEpochScratch.assign(pCount, 0u);
+            u32 epoch = 1u;
+            usize rem = this.m_colorOverflowScratch.size();
+            while(rem > 0u){
+                const u32 col = 63u + epoch;
+                this.m_colorBucketCountScratch.resize(cast<usize>(col) + 1u, 0u);
+                usize nextRem = 0u;
+                for(usize oi = 0u; oi < rem; ++oi){
+                    const u32 ci = this.m_colorOverflowScratch[oi];
+                    getNodes(constraints[ci], nodes);
+                    b8 conflict = false;
+                    for(usize k = 0u; k < nodeArity; ++k){
+                        if(this.m_colorOverflowEpochScratch[nodes[k]] == epoch){
+                            conflict = true;
+                            break;
+                        }
+                    }
+                    if(conflict){
+                        this.m_colorOverflowScratch[nextRem] = ci;
+                        ++nextRem;
+                        continue;
+                    }
+                    for(usize k = 0u; k < nodeArity; ++k)
+                        this.m_colorOverflowEpochScratch[nodes[k]] = epoch;
+                    this.m_colorAssignScratch[ci] = col;
+                    ++this.m_colorBucketCountScratch[col];
+                }
+                maxColor = col + 1u;
+                rem = nextRem;
+                ++epoch;
+            }
+        }
+        this.finalizeConstraintColorBuckets(maxColor, cCount, outOffsets, outIndices);
+    }
+
+    private void buildTwoNodeColorBuckets<TConstraint>(
+        in Vector<TConstraint> constraints,
+        in usize pCount,
+        mut Vector<u32> outOffsets,
+        mut Vector<u32> outIndices
+    ){
+        this.buildFixedNodeColorBuckets(
+            constraints,
+            2u,
+            lambda[](in TConstraint item, mut Array<u32, 4u> outNodes) -> void{
+                outNodes[0u] = item.p0;
+                outNodes[1u] = item.p1;
+            },
+            pCount,
+            outOffsets,
+            outIndices
+        );
+    }
+
+    private void buildTriNodeColorBuckets<TConstraint>(
+        in Vector<TConstraint> constraints,
+        in usize pCount,
+        mut Vector<u32> outOffsets,
+        mut Vector<u32> outIndices
+    ){
+        this.buildFixedNodeColorBuckets(
+            constraints,
+            3u,
+            lambda[](in TConstraint item, mut Array<u32, 4u> outNodes) -> void{
+                outNodes[0u] = item.p0;
+                outNodes[1u] = item.p1;
+                outNodes[2u] = item.p2;
+            },
+            pCount,
+            outOffsets,
+            outIndices
+        );
+    }
+
+    private void buildFourNodeColorBuckets<TConstraint>(
+        in Vector<TConstraint> constraints,
+        in usize pCount,
+        mut Vector<u32> outOffsets,
+        mut Vector<u32> outIndices
+    ){
+        this.buildFixedNodeColorBuckets(
+            constraints,
+            4u,
+            lambda[](in TConstraint item, mut Array<u32, 4u> outNodes) -> void{
+                outNodes[0u] = item.p0;
+                outNodes[1u] = item.p1;
+                outNodes[2u] = item.p2;
+                outNodes[3u] = item.p3;
+            },
+            pCount,
+            outOffsets,
+            outIndices
+        );
+    }
+
+    private void rebuildConstraintColorsIfNeeded();
+
+    private void solveDistanceColorBuckets<TConstraint>(
+        in Vector<u32> colorOffsets,
+        in Vector<u32> colorIndices,
+        in f32 invDt2,
+        mut Vector<TConstraint> constraints
+    ){
+        const usize colorBuckets = colorOffsets.size();
+        mut Span<SoftBodyParticle> partsSpan(this.particles);
+        for(usize cb = 0u; cb + 1u < colorBuckets; ++cb){
+            const usize bStart = cast<usize>(colorOffsets[cb]);
+            const usize bEnd = cast<usize>(colorOffsets[cb + 1u]);
+            const usize bLen = bEnd - bStart;
+            if(bLen >= s_SoftBodyParallelThreshold){
+                parallel_for(usize k = bStart; k < bEnd; k += 16u){
+                    mut TConstraint item = constraints[colorIndices[k]];
+                    f32 lam = item.lambda;
+                    SolveSoftBodyDistancePairItem(item.p0, item.p1, item.restLength, item.compliance, invDt2, lam, partsSpan);
+                    item.lambda = lam;
+                }
+            }
+            else{
+                for(usize k = bStart; k < bEnd; ++k){
+                    mut TConstraint item = constraints[colorIndices[k]];
+                    f32 lam = item.lambda;
+                    this.solveDistancePair(item.p0, item.p1, item.restLength, item.compliance, lam, invDt2);
+                    item.lambda = lam;
+                }
+            }
+        }
+    }
+
+    private void solveAttachmentConstraintItem(in usize ai, in f32 invDt2);
+    private void commitAttachmentImpulses(in f32 h, mut PhysicsWorld world);
+    private void solveBackstops();
+    public void initRodChain(
+        in Span<f32x4> points,
+        in f32 massPerNode,
+        in f32 radius,
+        in f32 stretchCompliance,
+        in f32 bendCompliance,
+        in f32 twistCompliance
+    );
+    private void predictRodOrientations(in f32 h);
+    private void solveRodConstraints(in f32 invDt2);
+    private void finalizeRodVelocities(in f32 invH, in f32 dampScale);
+    private void solveSubstepConstraintsAndAttachmentsSerial(in f32 h, in f32 invDt2, in u32 iterCount, mut PhysicsWorld world);
+    private void solveSubstepConstraintsAndAttachmentsParallel(in f32 h, in f32 invDt2, in u32 iterCount, mut PhysicsWorld world);
+    private void ensureSurfaceTriangleColors();
+    private void applySweptParticleCcd(in SurfaceMaterial softMaterial, in f32 hStep, in f32 invDtCol, mut PhysicsWorld world);
+    private void collideSurfaceTrianglesWithCandCache(
+        in SurfaceMaterial softMaterial,
+        in f32 hStep,
+        in f32 invDtCol,
+        in VectorSingle identRot,
+        in b8 allowParallel,
+        mut PhysicsWorld world
+    );
+    private void resolveSelfTriangleContact(
+        in usize pi,
+        in usize ti,
+        in f32 wp,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 selfFric,
+        in VectorSingle pPrev,
+        in b8 preFiltered,
+        mut VectorSingle pCur,
+        mut b8 pMoved
+    );
+    private void resolveSelfEdgePairContact(
+        in usize e0,
+        in usize e1,
+        in SoftBodyDistanceConstraint dc0,
+        in f32 w0,
+        in f32 w1,
+        in VectorSingle minA,
+        in VectorSingle maxA,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 selfFric,
+        in usize pCount,
+        in b8 preFiltered,
+        mut VectorSingle a0,
+        mut VectorSingle a1
+    );
+    private void ensureSelfConnectedCsr();
+    private void resolveSelfParticlePairLoaded(
+        in f32 wi,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 selfFric,
+        in VectorSingle p0Prev,
+        mut SoftBodyParticle pj,
+        mut VectorSingle p0,
+        mut b8 p0Moved
+    );
+    private void resolveSelfParticlePairContact(
+        in usize i,
+        in usize j,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 selfFric
+    );
+    private void computeSelfTriBvhAabb(
+        in usize ti,
+        in usize pCount,
+        in b8 contSelf,
+        in VectorSingle invMin,
+        in VectorSingle invMax
+    );
+    private void prepareSelfTriBvh(in usize pCount, in b8 allowParallel);
+    private void computeSelfEdgeBvhAabb(in usize ei, in usize pCount, in b8 contSelf, in VectorSingle invMin, in VectorSingle invMax);
+    private void prepareSelfEdgeBvh(in usize pCount, in b8 allowParallel);
+    private void solveSelfParticleHashSerial(
+        in usize pCount,
+        in usize tableMask,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 selfFric
+    );
+    private void solveSelfTriBvhSerial(
+        in usize pCount,
+        in VectorSingle minDVec,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 selfFric
+    );
+    private void solveSelfEdgeBvhSerial(
+        in usize pCount,
+        in usize distCount,
+        in VectorSingle minDVec,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 selfFric
+    );
+    private b8 prepareSelfCollisionsCommon(
+        mut usize outPCount,
+        mut f32 outMinDist,
+        mut f32 outMinDistSq,
+        mut f32 outStiff,
+        mut f32 outSelfFric,
+        mut usize outTableMask
+    );
+    private void solveSelfCollisions(in b8 allowParallel);
+
+    private b8 isSoftBodyConstraintEdgeTorn(in u32 a, in u32 b)const{
+        return this.m_tornEdgeSetScratch.find(PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b))) != this.m_tornEdgeSetScratch.end();
+    }
+
+    private void recordTornEdge(in u32 a, in u32 b, in f32 restLen);
+    private void remapCageBindingsAfterTear(in usize prevVolCount);
+    private void tearOverstretchedConstraints(in b8 restMatricesReady);
+    public u32 cutByPlane(
+        in VectorSingle planeOrigin,
+        in VectorSingle planeNormal,
+        in VectorSingle bladeStart,
+        in VectorSingle bladeEnd,
+        in f32 bladeRadius
+    );
+    private void applyTornTopologyAndVertexSplits(
+        in usize prevVolCount,
+        in b8 checkBendOverstretch,
+        in b8 hasExplicitSplitPlane,
+        in VectorSingle expPlaneNorm
+    );
+
+    public void computeSurfaceNormals(mut Vector<f32x4> outNormals)const{
+        const usize pCount = this.particles.size();
+        outNormals.resize(pCount, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        for(usize i = 0u; i < pCount; ++i)
+            outNormals[i] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti){
+            in SoftBodyTriangle tri = this.surfaceTriangles[ti];
+            if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount)
+                continue;
+            const VectorSingle p0 = VectorSingle(this.particles[tri.p0].position);
+            const VectorSingle p1 = VectorSingle(this.particles[tri.p1].position);
+            const VectorSingle p2 = VectorSingle(this.particles[tri.p2].position);
+            const VectorSingle faceN = Cross(p1 - p0, p2 - p0);
+            outNormals[tri.p0] = f32x4(VectorSingle(outNormals[tri.p0]) + faceN, 0.0f);
+            outNormals[tri.p1] = f32x4(VectorSingle(outNormals[tri.p1]) + faceN, 0.0f);
+            outNormals[tri.p2] = f32x4(VectorSingle(outNormals[tri.p2]) + faceN, 0.0f);
+        }
+        for(usize i = 0u; i < pCount; ++i)
+            outNormals[i] = f32x4(SafeNormalizeVec3(VectorSingle(outNormals[i]), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+    }
+
+    private void applyForceFieldInternal(
+        in PhysicsWorld world,
+        in ForceField field,
+        in VectorSingle worldGravity,
+        in f32 timeSec,
+        in f32 dt,
+        in b8 trackLocalGravDedup,
+        in b8 hasPrecomputedAabb,
+        in Aabb3D precomputedAabb,
+        in b8 allowParallel,
+        mut Vector<u8> localGravApplied
+    ){
+        if(!field.enabled || dt <= 0.0f || this.particles.empty())
+            return;
+        if(!ShouldCollideFilters(this.collisionFilter, field.filter))
+            return;
+        VectorSingle hoistedDir(0.0f);
+        Aabb3D fieldBox;
+        if(ResolveForceFieldDirectionAndQueryBox(field, hoistedDir, fieldBox)){
+            Aabb3D sbAabb = precomputedAabb;
+            if(!hasPrecomputedAabb)
+                sbAabb = this.computeWorldAabb();
+            if(!AabbOverlapsValues(VectorSingle(sbAabb.lowerBound), VectorSingle(sbAabb.upperBound), VectorSingle(fieldBox.lowerBound), VectorSingle(fieldBox.upperBound)))
+                return;
+        }
+        const f32 invDt = 1.0f / Max(dt, 1.0e-4f);
+        const VectorSingle normDir = SafeNormalizeVec3(hoistedDir, VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+        const usize pCount = this.particles.size();
+        const f32 pRad = this.particleRadius;
+        const f32 aeroDrag = this.aerodynamicDrag;
+        if(allowParallel && pCount >= s_SoftBodyParallelThreshold){
+            mut Span<SoftBodyParticle> partsSpan(this.particles);
+            mut Span<u8> localGravSpan(localGravApplied);
+            parallel_for(usize i = 0u; i < pCount; i += 32u){
+                ApplySoftBodyForceFieldParticle(i, world, field, worldGravity, timeSec, invDt, pRad, aeroDrag, hoistedDir, normDir, trackLocalGravDedup, partsSpan, localGravSpan);
+            }
+            return;
+        }
+
+        for(usize i = 0u; i < pCount; ++i)
+            ApplySoftBodyForceFieldParticle(i, world, field, worldGravity, timeSec, invDt, pRad, aeroDrag, hoistedDir, normDir, trackLocalGravDedup, this.particles, localGravApplied);
+    }
+
+    public void applyForceField(in PhysicsWorld world, in ForceField field, in VectorSingle worldGravity, in f32 timeSec, in f32 dt){
+        this.applyForceFieldInternal(world, field, worldGravity, timeSec, dt, false, false, Aabb3D(), world.isCpuParallelEnabled(), this.m_envLocalGravScratch);
+    }
+
+    private void applyFluidVolumeInternal(
+        in FluidVolume fluid,
+        in VectorSingle worldGravity,
+        in f32 timeSec,
+        in f32 dt,
+        in b8 hasPrecomputedAabb,
+        in Aabb3D precomputedAabb,
+        in b8 allowParallel,
+        mut VectorSingle outSubPos,
+        mut VectorSingle outSubVel,
+        mut f32 outSubRad,
+        mut f32 outSubMass
+    );
+
+    public void applyFluidVolume(in FluidVolume fluid, in VectorSingle worldGravity, in f32 timeSec, in f32 dt){
+        VectorSingle unusedPos(0.0f);
+        VectorSingle unusedVel(0.0f);
+        f32 unusedRad = 0.0f;
+        f32 unusedMass = 0.0f;
+        this.applyFluidVolumeInternal(fluid, worldGravity, timeSec, dt, false, Aabb3D(), false, unusedPos, unusedVel, unusedRad, unusedMass);
+    }
+
+    public void applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in VectorSingle worldGravity, in f32 dt);
+    private void commitWorldCollisionImpulses(mut PhysicsWorld world, in Span<SoftBodyColImpulse> impulses);
+    public b8 checkAndResetWakeOrSleepWithAabb(in PhysicsWorld world, in Optional<Aabb3D> worldAabbOverride);
+
+    public b8 checkAndResetWakeOrSleep(in PhysicsWorld world){
+        return this.checkAndResetWakeOrSleepWithAabb(world, Optional<Aabb3D>());
+    }
+
+    public void updatePostStepSleepFromMaxSpeedSq(in f32 dt, in f32 maxSpeedSq);
+    public void updatePostStepSleep(in f32 dt);
+    private void applyInertialFrameBlend(in PhysicsWorld world);
+    private void prepareStepSubstepParams(
+        mut PhysicsWorld world,
+        in f32 dt,
+        mut u32 outSubCount,
+        mut u32 outIterCount,
+        mut f32 outH,
+        mut f32 outInvDt2,
+        mut f32 outDampScale,
+        mut f32 outInvH,
+        mut f32 outInvDtCol,
+        mut SurfaceMaterial outEffectiveMaterial,
+        mut VectorSingle outGravityW,
+        mut Array<f32x3u, 1u> outPtPts,
+        mut SphereShape outPSphere
+    );
+    private void collideParticlesSerial(
+        in usize pCount,
+        in SurfaceMaterial softMaterial,
+        in f32 hStep,
+        in f32 invDtCol,
+        in ShapeProxyView pView,
+        in SphereShape pSphere,
+        in VectorSingle identRot,
+        mut PhysicsWorld world
+    );
+    private void stepSerialBody(mut PhysicsWorld world, in f32 dt);
+    private void resolveParticlePairAgainst(
+        in f32 wa,
+        in VectorSingle pAPrev,
+        mut VectorSingle pA,
+        mut b8 aMoved,
+        in usize ib,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 fric,
+        mut b8 outSelfMoved
+    );
+    public void collideParticlesWithSpatialHash(
+        mut SoftBody ptBody,
+        in Aabb3D ptBox,
+        in Aabb3D selfBox,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 fric,
+        mut b8 outPtMoved,
+        mut b8 outSelfMoved
+    );
+    private void resolveExternalPointTriangle(
+        in f32 wp,
+        mut VectorSingle pCur,
+        mut b8 pMoved,
+        in VectorSingle pPrev,
+        in usize ti,
+        in usize triPCnt,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 fric,
+        in VectorSingle padVec,
+        mut b8 outSelfMoved
+    );
+    public void resolvePointTriangleAgainst(
+        mut SoftBody ptBody,
+        in Aabb3D ptBox,
+        in Aabb3D selfBox,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 fric,
+        mut b8 outPtMoved,
+        mut b8 outSelfMoved
+    );
+    private void resolveExternalEdgePair(
+        in SoftBody edgeBody,
+        in SoftBodyDistanceConstraint edc,
+        in f32 w0,
+        in f32 w1,
+        in VectorSingle minA,
+        in VectorSingle maxA,
+        in usize selfEi,
+        in usize selfPCnt,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 fric,
+        in VectorSingle padVec,
+        mut VectorSingle a0,
+        mut VectorSingle a1,
+        mut b8 aMoved,
+        mut b8 outSelfMoved
+    );
+    public void resolveEdgeEdgeAgainst(
+        mut SoftBody edgeBody,
+        in Aabb3D edgeBox,
+        in Aabb3D selfBox,
+        in f32 minDist,
+        in f32 minDistSq,
+        in f32 stiff,
+        in f32 fric,
+        mut b8 outEdgeMoved,
+        mut b8 outSelfMoved
+    );
+    public void step(mut PhysicsWorld world, in f32 dt);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

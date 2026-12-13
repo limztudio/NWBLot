@@ -1,0 +1,232 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/soft_body_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u64 SoftBody::computeOrGetGpuTopoContentHash(){
+    const u32 distCount = cast<u32>(this.distanceConstraints.size());
+    const u32 bendCount = cast<u32>(this.bendingConstraints.size());
+    const u32 dihBendCount = cast<u32>(this.dihedralBendingConstraints.size());
+    const u32 volCount = cast<u32>(this.volumeConstraints.size());
+    const u32 surfTriCount = cast<u32>(this.surfaceTriangles.size());
+    if(
+        this.m_gpuTopoHashValid
+        && this.m_gpuTopoHashVersion == this.topologyVersion
+        && this.m_gpuTopoHashDistCount == distCount
+        && this.m_gpuTopoHashBendCount == bendCount
+        && this.m_gpuTopoHashDihBendCount == dihBendCount
+        && this.m_gpuTopoHashVolCount == volCount
+        && this.m_gpuTopoHashSurfTriCount == surfTriCount
+    )
+        return this.m_gpuTopoContentHash;
+
+    u64 h = s_Fnv64OffsetBasis;
+    for(usize i = 0u; i < this.distanceConstraints.size(); ++i){
+        in SoftBodyDistanceConstraint dc = this.distanceConstraints[i];
+        const u64 pairKey = (cast<u64>(dc.p0) << 32u) | cast<u64>(dc.p1);
+        const u64 paramKey = (cast<u64>(bit_cast<u32>(dc.restLength)) << 32u) | cast<u64>(bit_cast<u32>(dc.compliance));
+        h = (h ^ pairKey) * s_Fnv64Prime;
+        h = (h ^ paramKey) * s_Fnv64Prime;
+    }
+    for(usize i = 0u; i < this.bendingConstraints.size(); ++i){
+        in SoftBodyBendingConstraint bc = this.bendingConstraints[i];
+        const u64 pairKey = (cast<u64>(bc.p0) << 32u) | cast<u64>(bc.p1);
+        const u64 paramKey = (cast<u64>(bit_cast<u32>(bc.restLength)) << 32u) | cast<u64>(bit_cast<u32>(bc.compliance));
+        h = (h ^ pairKey) * s_Fnv64Prime;
+        h = (h ^ paramKey) * s_Fnv64Prime;
+    }
+    for(usize i = 0u; i < this.dihedralBendingConstraints.size(); ++i){
+        in SoftBodyDihedralBendingConstraint dbc = this.dihedralBendingConstraints[i];
+        const u64 pairKeyA = (cast<u64>(dbc.p0) << 32u) | cast<u64>(dbc.p1);
+        const u64 pairKeyB = (cast<u64>(dbc.p2) << 32u) | cast<u64>(dbc.p3);
+        const u64 paramKey = (cast<u64>(bit_cast<u32>(dbc.restAngle)) << 32u) | cast<u64>(bit_cast<u32>(dbc.compliance));
+        h = (h ^ pairKeyA) * s_Fnv64Prime;
+        h = (h ^ pairKeyB) * s_Fnv64Prime;
+        h = (h ^ paramKey) * s_Fnv64Prime;
+    }
+    for(usize i = 0u; i < this.volumeConstraints.size(); ++i){
+        in SoftBodyVolumeConstraint vc = this.volumeConstraints[i];
+        const u64 pairKeyA = (cast<u64>(vc.p0) << 32u) | cast<u64>(vc.p1);
+        const u64 pairKeyB = (cast<u64>(vc.p2) << 32u) | cast<u64>(vc.p3);
+        const u64 paramKey = (cast<u64>(bit_cast<u32>(vc.restVolume)) << 32u) | cast<u64>(bit_cast<u32>(vc.compliance));
+        h = (h ^ pairKeyA) * s_Fnv64Prime;
+        h = (h ^ pairKeyB) * s_Fnv64Prime;
+        h = (h ^ paramKey) * s_Fnv64Prime;
+    }
+    for(usize i = 0u; i < this.surfaceTriangles.size(); ++i){
+        in SoftBodyTriangle tri = this.surfaceTriangles[i];
+        const u64 triKey = (cast<u64>(tri.p0) << 42u) ^ (cast<u64>(tri.p1) << 21u) ^ cast<u64>(tri.p2);
+        h = (h ^ triKey) * s_Fnv64Prime;
+    }
+
+    this.m_gpuTopoContentHash = h;
+    this.m_gpuTopoHashVersion = this.topologyVersion;
+    this.m_gpuTopoHashDistCount = distCount;
+    this.m_gpuTopoHashBendCount = bendCount;
+    this.m_gpuTopoHashDihBendCount = dihBendCount;
+    this.m_gpuTopoHashVolCount = volCount;
+    this.m_gpuTopoHashSurfTriCount = surfTriCount;
+    this.m_gpuTopoHashValid = true;
+    return h;
+}
+
+u64 SoftBody::computeOrGetGpuRestPositionsHash(){
+    const u32 restCount = cast<u32>(this.restLocalPositions.size());
+    if(
+        this.m_gpuRestPosHashValid
+        && this.m_gpuRestPosHashTopoVer == this.topologyVersion
+        && this.m_gpuRestPosHashCount == restCount
+    )
+        return this.m_gpuRestPosHash;
+
+    u64 h = s_Fnv64OffsetBasis;
+    h = (h ^ cast<u64>(restCount)) * s_Fnv64Prime;
+    for(usize i = 0u; i < this.restLocalPositions.size(); ++i){
+        const f32x4 rp = this.restLocalPositions[i];
+        const u64 restA = (cast<u64>(bit_cast<u32>(rp.x)) << 32u) | cast<u64>(bit_cast<u32>(rp.y));
+        const u64 restB = (cast<u64>(bit_cast<u32>(rp.z)) << 32u) | cast<u64>(bit_cast<u32>(rp.w));
+        h = (h ^ restA) * s_Fnv64Prime;
+        h = (h ^ restB) * s_Fnv64Prime;
+    }
+    this.m_gpuRestPosHash = h;
+    this.m_gpuRestPosHashTopoVer = this.topologyVersion;
+    this.m_gpuRestPosHashCount = restCount;
+    this.m_gpuRestPosHashValid = true;
+    return h;
+}
+
+void SoftBody::shiftOrigin(in VectorSingle negDelta){
+    const VectorSingle d(negDelta, 0.0f);
+    for(usize i = 0u; i < this.particles.size(); ++i){
+        this.particles[i].position = f32x4(VectorSingle(this.particles[i].position, 0.0f) + d, 0.0f);
+        this.particles[i].prevPosition = f32x4(VectorSingle(this.particles[i].prevPosition, 0.0f) + d, 0.0f);
+    }
+    for(usize i = 0u; i < this.backstopConstraints.size(); ++i)
+        this.backstopConstraints[i].center = f32x4(VectorSingle(this.backstopConstraints[i].center, 0.0f) + d, 0.0f);
+    for(usize i = 0u; i < this.goalConstraints.size(); ++i)
+        this.goalConstraints[i].targetPosition = f32x4(VectorSingle(this.goalConstraints[i].targetPosition, 0.0f) + d, 0.0f);
+    for(usize i = 0u; i < this.m_scratchPrevGoalTargets.size(); ++i)
+        this.m_scratchPrevGoalTargets[i] = f32x4(VectorSingle(this.m_scratchPrevGoalTargets[i], 0.0f) + d, 0.0f);
+    for(usize i = 0u; i < this.stepTearEvents.size(); ++i)
+        this.stepTearEvents[i].tearPoint = f32x4(VectorSingle(this.stepTearEvents[i].tearPoint, 0.0f) + d, 0.0f);
+    for(usize i = 0u; i < this.stepImpactEvents.size(); ++i)
+        this.stepImpactEvents[i].point = f32x4(VectorSingle(this.stepImpactEvents[i].point, 0.0f) + d, 0.0f);
+    for(usize i = 0u; i < this.m_scratchAttAnchorW.size(); ++i)
+        this.m_scratchAttAnchorW[i] = f32x4(VectorSingle(this.m_scratchAttAnchorW[i], 0.0f) + d, 0.0f);
+    this.referenceFramePosition = f32x4(VectorSingle(this.referenceFramePosition, 0.0f) + d, 0.0f);
+    this.m_prevInertialRefPos = f32x4(VectorSingle(this.m_prevInertialRefPos, 0.0f) + d, 0.0f);
+    this.m_cachedStepQueryValid = false;
+    ++this.m_selfBvhDeformVersion;
+    ++this.deformVersion;
+}
+
+void SoftBody::finalizeSnapshotRestore(
+    in VectorSingle shapeMatchQ,
+    in b8 pressureShellTorn,
+    in f32 sleepTimer,
+    in VectorSingle prevInertialRefPos,
+    in VectorSingle prevInertialRefRot,
+    in b8 hasInertialRef
+){
+    this.m_shapeMatchQuat = f32x4(SafeNormalizeQuat(shapeMatchQ));
+    this.m_pressureLambda = 0.0f;
+    this.m_pressureShellTorn = pressureShellTorn;
+    this.m_selfConnectedEdgeBuiltCount = 0u;
+    this.m_selfConnectedEdgeTopoVer = u64.max;
+    this.m_selfConnOffsets.clear();
+    this.m_selfConnNeighbors.clear();
+    this.m_selfTriBvhBuiltCount = 0u;
+    this.m_selfTriBvhTopoVer = u64.max;
+    this.m_selfTriBvhDeformVer = 0u;
+    this.m_selfEdgeBvhBuiltCount = 0u;
+    this.m_selfEdgeBvhTopoVer = u64.max;
+    this.m_selfEdgeBvhDeformVer = 0u;
+    ++this.m_selfBvhDeformVersion;
+    this.m_goalsParSafeTopoVer = u64.max;
+    this.m_tethersParSafeTopoVer = u64.max;
+    this.m_backstopsParSafeTopoVer = u64.max;
+    this.m_colorCacheTopologyVersion = u64.max;
+    this.m_colorCacheBendCount = 0u;
+    this.m_colorCacheDihedralCount = 0u;
+    this.m_bendColorOffsets.clear();
+    this.m_bendColorIndices.clear();
+    this.m_dihedralColorOffsets.clear();
+    this.m_dihedralColorIndices.clear();
+    this.m_surfTriColorTopoVer = u64.max;
+    this.m_surfTriColorCount = 0u;
+    this.m_surfTriColorOffsets.clear();
+    this.m_surfTriColorIndices.clear();
+    this.m_volLameScratchDirty = true;
+    this.m_surfacePlasticityDirty = true;
+    this.m_candMovingIndicesScratch.clear();
+    this.m_candMaxBodySpeedSq = 0.0f;
+    this.m_pressureChunkShiftsScratch.clear();
+    this.m_pressureChunkDenomsScratch.clear();
+    this.m_shapeChunkAccumScratch.clear();
+    this.m_envLocalGravScratch.clear();
+    this.m_tearPrevCagePosScratch.clear();
+    this.m_tearOldToNewTetScratch.clear();
+    this.m_tearSplitVertSlotScratch.clear();
+    this.m_tearSplitTriOffsetsScratch.clear();
+    this.m_tearSplitTriIndicesScratch.clear();
+    this.m_tearSplitDistOffsetsScratch.clear();
+    this.m_tearSplitDistNeighborsScratch.clear();
+    this.m_tearSplitCursorScratch.clear();
+    this.m_tearTetBvhMinsScratch.clear();
+    this.m_tearTetBvhMaxsScratch.clear();
+    this.m_tearTetBvhOrderScratch.clear();
+    this.m_tearTetBvhNodesScratch.clear();
+    this.m_impactEventMapScratch.clear();
+    this.m_cachedStepQueryValid = false;
+    this.m_prevInertialRefPos = f32x4(prevInertialRefPos, 0.0f);
+    this.m_prevInertialRefRot = f32x4(SafeNormalizeQuat(prevInertialRefRot));
+    this.m_hasInertialRef = hasInertialRef;
+    this.m_prevWindVelocity = this.windVelocity;
+    this.m_hasPrevWindVelocity = false;
+    this.m_gpuTopoHashValid = false;
+    this.m_gpuRestPosHashValid = false;
+    this.m_scratchPrevGoalTargets.resize(this.goalConstraints.size());
+    for(usize gi = 0u; gi < this.goalConstraints.size(); ++gi)
+        this.m_scratchPrevGoalTargets[gi] = this.goalConstraints[gi].targetPosition;
+    this.m_sleepTimer = sleepTimer;
+    this.stepTearEvents.clear();
+    this.stepImpactEvents.clear();
+    for(usize vi = 0u; vi < this.volumeConstraints.size(); ++vi){
+        mut SoftBodyVolumeConstraint vc = this.volumeConstraints[vi];
+        if(vc.hasRestFrame && !vc.hasRestEdgeLengths){
+            VectorSingle m0(0.0f);
+            VectorSingle m1(0.0f);
+            VectorSingle m2(0.0f);
+            f32 detM = 0.0f;
+            const VectorSingle rc0(vc.restCol0.x, vc.restCol0.y, vc.restCol0.z, 0.0f);
+            const VectorSingle rc1(vc.restCol1.x, vc.restCol1.y, vc.restCol1.z, 0.0f);
+            const VectorSingle rc2(vc.restCol2.x, vc.restCol2.y, vc.restCol2.z, 0.0f);
+            if(InvertSoftBodyMat3Cols(rc0, rc1, rc2, m0, m1, m2, detM))
+                SetSoftBodyVolumeRestEdgeLengths(vc, m0, m1, m2);
+        }
+    }
+}
+
+Aabb3D SoftBody::computeWorldAabb()const{
+    if(this.particles.empty())
+        return Aabb3D();
+    VectorSingle minP = VectorSingle(this.particles[0u].position);
+    VectorSingle maxP = minP;
+    for(usize i = 1u; i < this.particles.size(); ++i){
+        const VectorSingle p = VectorSingle(this.particles[i].position);
+        minP = Min(minP, p);
+        maxP = Max(maxP, p);
+    }
+    const f32 pad = Max(0.01f, this.particleRadius);
+    const VectorSingle padVec(pad, pad, pad, 0.0f);
+    return Aabb3D(minP - padVec, maxP + padVec);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

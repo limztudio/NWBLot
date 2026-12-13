@@ -1,0 +1,694 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_skeleton/components.adhd>
+#include <impl/assets_skeleton/asset.adhd>
+#include <impl/ecs_physics/subsystem_skeleton.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class EcsTrackedRagdoll{
+    public Vector<BodyId> boneBodies;
+    public Vector<ShapeId> boneShapes;
+    public Vector<JointId> joints;
+    public Vector<b8> syncedKinematicMask;
+    public Vector<RagdollSelfCollisionPair> syncedDisabledSelfCollisionPairs;
+    public Vector<Transform3D> boneToJointLocalOffsets;
+    public RagdollMode syncedMode = RagdollMode::Joints;
+    public b8 syncedAutoExcludeInitialOverlaps = false;
+    public b8 syncedKinematic = false;
+    public b8 syncedEnableSelfCollision = true;
+    public b8 wroteSleepingPose = false;
+    public Name syncedCollisionLayer = s_NameNone;
+    public Name syncedRagdollAsset = s_NameNone;
+    public Name syncedMaterialAsset = s_NameNone;
+    public Vector<Name> syncedBoneMaterialAssets;
+}
+
+void DestroyTrackedRagdoll(
+    mut EcsTrackedRagdoll tracked,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut Vector<EcsSlotOwner> jointIndexToEntity
+){
+    for(usize i = 0u; i < tracked.joints.size(); ++i){
+        EraseSlotOwnerIfMatches(tracked.joints[i].index, tracked.joints[i].generation, jointIndexToEntity);
+        if(physicsWorld.isValidJoint(tracked.joints[i]))
+            physicsWorld.destroyJoint(tracked.joints[i]);
+    }
+    for(usize i = 0u; i < tracked.boneShapes.size(); ++i)
+        EraseSlotOwnerIfMatches(tracked.boneShapes[i].index, tracked.boneShapes[i].generation, shapeIndexToEntity);
+    for(usize i = 0u; i < tracked.boneBodies.size(); ++i){
+        EraseSlotOwnerIfMatches(tracked.boneBodies[i].index, tracked.boneBodies[i].generation, bodyIndexToEntity);
+        if(physicsWorld.isValidBody(tracked.boneBodies[i]))
+            physicsWorld.destroyBody(tracked.boneBodies[i]);
+    }
+    tracked.joints.clear();
+    tracked.boneShapes.clear();
+    tracked.boneBodies.clear();
+}
+
+void RegisterTrackedRagdollSlots(
+    in EntityID entity,
+    in RagdollInstance inst,
+    in PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
+    mut EcsTrackedRagdoll outTracked
+){
+    outTracked.boneBodies = inst.boneBodies;
+    outTracked.joints = inst.joints;
+    outTracked.boneShapes.clear();
+    Vector<ShapeId> tmpShapes;
+    for(usize i = 0u; i < inst.boneBodies.size(); ++i){
+        const BodyId bodyId = inst.boneBodies[i];
+        InsertSlotOwner(bodyId.index, bodyId.generation, entity, bodyIndexToEntity);
+        physicsWorld.bodyShapes(bodyId, tmpShapes);
+        for(usize si = 0u; si < tmpShapes.size(); ++si){
+            const ShapeId sId = tmpShapes[si];
+            outTracked.boneShapes.push_back(sId);
+            InsertSlotOwner(sId.index, sId.generation, entity, shapeIndexToEntity);
+        }
+    }
+    for(usize i = 0u; i < inst.joints.size(); ++i){
+        const JointId jId = inst.joints[i];
+        InsertSlotOwner(jId.index, jId.generation, entity, jointIndexToEntity);
+    }
+}
+
+void PruneRemovedEcsRagdolls(
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsTrackedRagdoll> activeRagdolls,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
+    mut Vector<EntityID> scratchRemove
+){
+    if(activeRagdolls.empty())
+        return;
+
+    scratchRemove.clear();
+    for(in auto kv : activeRagdolls){
+        const EntityID ent = kv.first;
+        if(!ent.valid() || !world.alive(ent)){
+            scratchRemove.push_back(ent);
+            continue;
+        }
+        const Optional<mut RagdollComponent> rcOpt = world.borrowComponent<RagdollComponent>(ent);
+        if(!rcOpt.has_value() || !rcOpt.value().enabled)
+            scratchRemove.push_back(ent);
+    }
+
+    for(usize i = 0u; i < scratchRemove.size(); ++i){
+        const EntityID ent = scratchRemove[i];
+        const auto it = activeRagdolls.find(ent);
+        if(it != activeRagdolls.end()){
+            DestroyTrackedRagdoll(it.value(), physicsWorld, bodyIndexToEntity, shapeIndexToEntity, jointIndexToEntity);
+            activeRagdolls.erase(ent);
+        }
+        if(ent.valid() && world.alive(ent)){
+            const Optional<mut RagdollComponent> rcOpt = world.borrowComponent<RagdollComponent>(ent);
+            if(rcOpt.has_value()){
+                rcOpt.value().initialized = false;
+                rcOpt.value().instance.reset();
+            }
+        }
+    }
+}
+
+b8 BuildEcsRagdollSkeletonWorldTargetPose(
+    in EntityID entity,
+    in EntityID skelEnt,
+    in RagdollComponent rc,
+    in Span<Transform3D> boneToJointLocalOffsets,
+    in b8 hasAnyPhysicsParents,
+    in PhysicsWorld physicsWorld,
+    mut World world,
+    mut HashMap<EntityID, EcsWorldPose> poseCache,
+    mut Vector<SkeletonJointMatrix> skeletonModelJointsScratch,
+    mut Vector<Transform3D> outTargetPose
+){
+    if(!skelEnt.valid() || !ReadSkeletonModelJointMatrices(skelEnt, world, skeletonModelJointsScratch))
+        return false;
+    EcsWorldPose skelPose;
+    b8 hasSkelPose = ResolveEcsSubsystemWorldPoseCached(skelEnt, hasAnyPhysicsParents, world, poseCache, skelPose);
+    if(!hasSkelPose)
+        hasSkelPose = ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, poseCache, skelPose);
+    VectorSingle skelPos(0.0f);
+    VectorSingle skelRot(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle signedScale(1.0f, 1.0f, 1.0f, 0.0f);
+    if(hasSkelPose){
+        skelPos = VectorSingle(skelPose.transform.position);
+        skelRot = SafeNormalizeQuat(VectorSingle(skelPose.transform.rotation));
+        signedScale = ResolveSignedColliderScale(VectorSingle(skelPose.scale));
+    }
+    const usize boneCount = rc.instance.boneBodies.size();
+    outTargetPose.resize(boneCount);
+    for(usize bi = 0u; bi < boneCount; ++bi){
+        u32 jointIdx = cast<u32>(bi);
+        if(bi < rc.boneJointIndices.size())
+            jointIdx = rc.boneJointIndices[bi];
+        if(jointIdx != s_SkeletonInvalidJointIndex && cast<usize>(jointIdx) < skeletonModelJointsScratch.size()){
+            const Transform3D jModelXf = Transform3DFromSkeletonJointMatrix(MatrixSingle(skeletonModelJointsScratch[cast<usize>(jointIdx)]));
+            VectorSingle bModelPos = VectorSingle(jModelXf.position);
+            VectorSingle bModelRot = SafeNormalizeQuat(VectorSingle(jModelXf.rotation));
+            if(bi < boneToJointLocalOffsets.size()){
+                const Transform3D off = boneToJointLocalOffsets[bi];
+                const VectorSingle invOffRot = QuaternionConjugate(SafeNormalizeQuat(VectorSingle(off.rotation)));
+                const VectorSingle invOffPos = -Vector3Rotate(VectorSingle(off.position), invOffRot);
+                bModelPos = TransformPointValues(bModelPos, bModelRot, invOffPos);
+                bModelRot = SafeNormalizeQuat(QuaternionMultiply(bModelRot, invOffRot));
+            }
+            outTargetPose[bi] = Transform3D(TransformPointValues(skelPos, skelRot, bModelPos * signedScale), SafeNormalizeQuat(QuaternionMultiply(skelRot, bModelRot)));
+        }
+        else{
+            const Expected<Transform3D> fallbackXf = physicsWorld.tryGetBodyTransform(rc.instance.boneBodies[bi]);
+            if(fallbackXf.has_value())
+                outTargetPose[bi] = fallbackXf.value();
+            else
+                outTargetPose[bi] = Transform3D();
+        }
+    }
+    return boneCount > 0u;
+}
+
+Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonAsset(
+    in Skeleton skeleton,
+    in RagdollAutoGenParams params
+){
+    in JointVector srcJoints = skeleton.joints();
+    if(srcJoints.empty())
+        return MakeUnexpected(Failure());
+    Vector<RagdollSkeletonJointInput> inputs;
+    inputs.resize(srcJoints.size());
+    for(usize i = 0u; i < srcJoints.size(); ++i){
+        in SkeletonJoint src = srcJoints[i];
+        mut RagdollSkeletonJointInput dst = inputs[i];
+        if(src.parentIndex == s_SkeletonInvalidJointIndex)
+            dst.parentIndex = s_NullIndex;
+        else
+            dst.parentIndex = src.parentIndex;
+        dst.localBindPose = src.localBindPose;
+    }
+    return BuildRagdollBonesFromSkeleton(Span<RagdollSkeletonJointInput>(inputs.data(), inputs.size()), Transform3D(), params);
+}
+
+Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonPose(
+    in SkeletonPoseComponent pose,
+    in RagdollAutoGenParams params
+){
+    if(!ValidSkeletonPoseTopology(pose))
+        return MakeUnexpected(Failure());
+    const usize jointCount = pose.localJoints.size();
+    Vector<RagdollSkeletonJointInput> inputs;
+    inputs.resize(jointCount);
+    for(usize i = 0u; i < jointCount; ++i){
+        mut RagdollSkeletonJointInput dst = inputs[i];
+        if(pose.parentJoints[i] == s_SkeletonInvalidJointIndex)
+            dst.parentIndex = s_NullIndex;
+        else
+            dst.parentIndex = pose.parentJoints[i];
+        dst.localBindPose = pose.localJoints[i];
+    }
+    return BuildRagdollBonesFromSkeleton(Span<RagdollSkeletonJointInput>(inputs.data(), inputs.size()), Transform3D(), params);
+}
+
+void ComputeRagdollBoneToJointOffsetsFromDef(
+    in RagdollComponent rc,
+    mut Vector<Transform3D> outOffsets
+){
+    const usize boneCount = rc.bones.size();
+    outOffsets.resize(boneCount);
+    const VectorSingle identRot(0.0f, 0.0f, 0.0f, 1.0f);
+    for(usize bi = 0u; bi < boneCount; ++bi){
+        outOffsets[bi] = Transform3D();
+        in RagdollBoneDef bDef = rc.bones[bi];
+        const VectorSingle bPos(bDef.bodyDef.position);
+        const VectorSingle bRot = SafeNormalizeQuat(VectorSingle(bDef.bodyDef.rotation));
+        const VectorSingle jAnchor(bDef.jointAnchorWorld);
+        const VectorSingle localAnchor = InverseTransformPointValues(bPos, bRot, jAnchor);
+        if(bDef.shapeType == RagdollBoneShapeType::Capsule && EcsVec3NearlyEqual(localAnchor, bDef.capsule.center1(), 1.0e-3f)){
+            outOffsets[bi] = Transform3D(localAnchor, identRot);
+        }
+        else if(bDef.shapeType == RagdollBoneShapeType::Box){
+            const VectorSingle delta = bPos - jAnchor;
+            if(LengthSq(delta.xyz) > 1.0e-8f){
+                const VectorSingle deltaDir = SafeNormalizeVec3(delta, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                const VectorSingle axisDir = SafeNormalizeVec3(VectorSingle(bDef.jointAxisWorld), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                if(Dot(deltaDir.xyz, axisDir.xyz) > 0.999f && Vector3LessOrEqual(Abs(localAnchor), VectorSingle(bDef.boxHalfExtents) + VectorSingle(1.0e-3f)))
+                    outOffsets[bi] = Transform3D(localAnchor, identRot);
+            }
+        }
+    }
+}
+
+b8 RagdollSelfCollisionPairsEqual(in Vector<RagdollSelfCollisionPair> a, in Vector<RagdollSelfCollisionPair> b){
+    if(a.size() != b.size())
+        return false;
+    for(usize i = 0u; i < a.size(); ++i){
+        if(a[i].boneA != b[i].boneA || a[i].boneB != b[i].boneB)
+            return false;
+    }
+    return true;
+}
+
+VectorSingle ScaleRagdollShapeCommon(
+    in VectorSingle signedScale,
+    in VectorSingle absScale,
+    in f32 maxS,
+    in Name collisionLayer,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    in VectorSingle boxHalfExtents,
+    mut CapsuleShape capsule,
+    mut SphereShape sphere,
+    mut FixedVector<f32x4, 32u> hullVertices,
+    mut f32 hullRadius,
+    mut ShapeDef shapeDef
+){
+    const VectorSingle c1 = capsule.center1() * signedScale;
+    const VectorSingle c2 = capsule.center2Vec() * signedScale;
+    capsule.center1Radius = f32x4(c1, Max(capsule.radius() * maxS, 1.0e-3f));
+    capsule.center2 = f32x4(c2, 0.0f);
+    sphere.centerRadius = f32x4(sphere.center() * signedScale, Max(sphere.radius() * maxS, 1.0e-3f));
+    for(usize hi = 0u; hi < hullVertices.size(); ++hi)
+        hullVertices[hi] = f32x4(VectorSingle(hullVertices[hi]) * signedScale, 0.0f);
+    hullRadius = Max(hullRadius * maxS, 0.0f);
+    shapeDef.filter = ResolveEcsNamedLayerFilter(shapeDef.filter, collisionLayer, collisionLayerMatrix);
+    return Max(boxHalfExtents * absScale, VectorSingle(0.01f));
+}
+
+void InitTrackedRagdollFromComponent(in RagdollComponent rc, mut EcsTrackedRagdoll outTracked){
+    outTracked.syncedMode = rc.mode;
+    outTracked.syncedAutoExcludeInitialOverlaps = rc.autoExcludeInitialOverlaps;
+    outTracked.syncedKinematic = rc.kinematic;
+    outTracked.syncedKinematicMask = rc.boneKinematicMask;
+    outTracked.syncedEnableSelfCollision = rc.enableSelfCollision;
+    outTracked.syncedDisabledSelfCollisionPairs = rc.disabledSelfCollisionPairs;
+    outTracked.syncedCollisionLayer = rc.collisionLayer;
+    outTracked.syncedRagdollAsset = rc.ragdollAsset.name();
+    outTracked.syncedMaterialAsset = rc.materialAsset.name();
+    outTracked.syncedBoneMaterialAssets.resize(rc.boneMaterialAssets.size());
+    for(usize bi = 0u; bi < rc.boneMaterialAssets.size(); ++bi)
+        outTracked.syncedBoneMaterialAssets[bi] = rc.boneMaterialAssets[bi].name();
+    ComputeRagdollBoneToJointOffsetsFromDef(rc, outTracked.boneToJointLocalOffsets);
+}
+
+void RebuildEcsRagdollComponent(
+    in EntityID entity,
+    in b8 hasAnyPhysicsParents,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    in EcsScopedEntityNames scopedNames,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsTrackedRagdoll> activeRagdolls,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
+    mut EcsPhysicsSyncScratch scratch,
+    mut RagdollComponent rc
+){
+    const auto prevIt = activeRagdolls.find(entity);
+    if(prevIt != activeRagdolls.end()){
+        DestroyTrackedRagdoll(prevIt.value(), physicsWorld, bodyIndexToEntity, shapeIndexToEntity, jointIndexToEntity);
+        activeRagdolls.erase(entity);
+    }
+    else if(rc.instance.isValid(physicsWorld)){
+        for(usize bi = 0u; bi < rc.instance.boneBodies.size(); ++bi)
+            EraseSlotOwnerIfMatches(rc.instance.boneBodies[bi].index, rc.instance.boneBodies[bi].generation, bodyIndexToEntity);
+        for(usize ji = 0u; ji < rc.instance.joints.size(); ++ji)
+            EraseSlotOwnerIfMatches(rc.instance.joints[ji].index, rc.instance.joints[ji].generation, jointIndexToEntity);
+        rc.instance.destroy(physicsWorld);
+    }
+    rc.instance.reset();
+
+    if(rc.ragdollAsset.valid()){
+        RagdollAssetData assetData;
+        if(!TryResolveEcsRagdollAsset(rc.ragdollAsset, assetManager, assetCache, assetData)){
+            scratch.failedRagdollAssets.insert_or_assign(entity, rc.ragdollAsset.name());
+            rc.initialized = false;
+            rc.dirty = false;
+            return;
+        }
+        scratch.failedRagdollAssets.erase(entity);
+        rc.bones = assetData.bones;
+        rc.mode = assetData.mode;
+        rc.enableSelfCollision = assetData.enableSelfCollision;
+        rc.autoExcludeInitialOverlaps = assetData.autoExcludeInitialOverlaps;
+        rc.disabledSelfCollisionPairs = assetData.disabledSelfCollisionPairs;
+        rc.autoGenParams = assetData.autoGenParams;
+        rc.driveStrengthMultiplier = assetData.driveStrengthMultiplier;
+        rc.boneKinematicMask = assetData.boneKinematicMask;
+        rc.boneJointIndices = assetData.boneJointIndices;
+    }
+    else{
+        scratch.failedRagdollAssets.erase(entity);
+    }
+
+    rc.instance.mode = rc.mode;
+    rc.instance.enableSelfCollision = rc.enableSelfCollision;
+    rc.instance.autoExcludeInitialOverlaps = rc.autoExcludeInitialOverlaps;
+    rc.instance.disabledSelfCollisionPairs = rc.disabledSelfCollisionPairs;
+
+    const EntityID skelEnt = ResolveEcsSkeletonTargetEntity(entity, rc.skeletonEntity, rc.skeletonEntityName, scopedNames, world);
+    b8 autoGeneratedThisRebuild = false;
+    if(rc.autoGenerateFromSkeleton && rc.bones.empty()){
+        if(skelEnt.valid() && world.hasComponent<SkeletonPoseComponent>(skelEnt)){
+            in SkeletonPoseComponent skelPose = world.getComponent<SkeletonPoseComponent>(skelEnt);
+            const Expected<Vector<RagdollBoneDef>> genBones = BuildRagdollBonesFromSkeletonPose(skelPose, rc.autoGenParams);
+            if(genBones.has_value()){
+                rc.bones = genBones.value();
+                if(rc.boneJointIndices.empty()){
+                    rc.boneJointIndices.resize(rc.bones.size());
+                    for(usize bi = 0u; bi < rc.bones.size(); ++bi)
+                        rc.boneJointIndices[bi] = cast<u32>(bi);
+                }
+                autoGeneratedThisRebuild = true;
+            }
+        }
+        else if(rc.skeletonAsset.valid() && assetManager.has_value()){
+            const auto skelRes = LoadTypedAssetSync<Skeleton>(assetManager.value(), rc.skeletonAsset.name(), "PhysicsRagdoll");
+            if(skelRes.has_value()){
+                const Expected<Vector<RagdollBoneDef>> genBones = BuildRagdollBonesFromSkeletonAsset(skelRes.value().deref(), rc.autoGenParams);
+                if(genBones.has_value()){
+                    rc.bones = genBones.value();
+                    if(rc.boneJointIndices.empty()){
+                        rc.boneJointIndices.resize(rc.bones.size());
+                        for(usize bi = 0u; bi < rc.bones.size(); ++bi)
+                            rc.boneJointIndices[bi] = cast<u32>(bi);
+                    }
+                    autoGeneratedThisRebuild = true;
+                }
+            }
+        }
+    }
+
+    b8 hasDefaultMatOverride = false;
+    SurfaceMaterial defaultMatOverride;
+    if(rc.materialAsset.valid()){
+        if(!TryResolveEcsPhysicsMaterialAsset(rc.materialAsset, assetManager, assetCache, defaultMatOverride)){
+            rc.initialized = false;
+            rc.dirty = false;
+            return;
+        }
+        hasDefaultMatOverride = true;
+    }
+    b8 hasAnyMatOverride = hasDefaultMatOverride;
+    Vector<b8> boneHasMatOverride;
+    Vector<SurfaceMaterial> boneMatOverrides;
+    boneHasMatOverride.resize(rc.bones.size(), false);
+    boneMatOverrides.resize(rc.bones.size(), SurfaceMaterial());
+    for(usize bi = 0u; bi < rc.bones.size(); ++bi){
+        if(bi < rc.boneMaterialAssets.size() && rc.boneMaterialAssets[bi].valid()){
+            if(!TryResolveEcsPhysicsMaterialAsset(rc.boneMaterialAssets[bi], assetManager, assetCache, boneMatOverrides[bi])){
+                rc.initialized = false;
+                rc.dirty = false;
+                return;
+            }
+            boneHasMatOverride[bi] = true;
+            hasAnyMatOverride = true;
+        }
+        else if(hasDefaultMatOverride){
+            boneMatOverrides[bi] = defaultMatOverride;
+            boneHasMatOverride[bi] = true;
+        }
+    }
+
+    b8 createdOk = false;
+    EcsWorldPose rootPose;
+    if(ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, rootPose)){
+        scratch.ragdollWorldBonesScratch.resize(rc.bones.size());
+        const VectorSingle signedScale = ResolveSignedColliderScale(VectorSingle(rootPose.scale));
+        const VectorSingle absScale = Abs(signedScale);
+        const f32 maxS = Vector3MaxComponent(absScale).x;
+        const VectorSingle rootPos(rootPose.transform.position);
+        const VectorSingle rootQ = SafeNormalizeQuat(VectorSingle(rootPose.transform.rotation));
+        for(usize bi = 0u; bi < rc.bones.size(); ++bi){
+            RagdollBoneDef bd = rc.bones[bi];
+            if(boneHasMatOverride[bi]){
+                bd.shapeDef.material = boneMatOverrides[bi];
+                for(usize ei = 0u; ei < bd.extraShapes.size(); ++ei)
+                    bd.extraShapes[ei].shapeDef.material = boneMatOverrides[bi];
+            }
+            bd.bodyDef.position = f32x4(TransformPointValues(rootPos, rootQ, VectorSingle(bd.bodyDef.position) * signedScale), 0.0f);
+            bd.bodyDef.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(rootQ, SafeNormalizeQuat(VectorSingle(bd.bodyDef.rotation)))));
+            bd.jointAnchorWorld = f32x4(TransformPointValues(rootPos, rootQ, VectorSingle(bd.jointAnchorWorld) * signedScale), 0.0f);
+            bd.jointAxisWorld = f32x4(SafeNormalizeVec3(Vector3Rotate(VectorSingle(bd.jointAxisWorld), rootQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+            bd.boxHalfExtents = f32x4(ScaleRagdollShapeCommon(signedScale, absScale, maxS, rc.collisionLayer, collisionLayerMatrix, VectorSingle(bd.boxHalfExtents), bd.capsule, bd.sphere, bd.hullVertices, bd.hullRadius, bd.shapeDef), 0.0f);
+            for(usize ei = 0u; ei < bd.extraShapes.size(); ++ei){
+                mut RagdollExtraShapeDef ex = bd.extraShapes[ei];
+                ex.localOffset = f32x4(VectorSingle(ex.localOffset) * signedScale, 0.0f);
+                ex.boxHalfExtents = f32x4(ScaleRagdollShapeCommon(signedScale, absScale, maxS, rc.collisionLayer, collisionLayerMatrix, VectorSingle(ex.boxHalfExtents), ex.capsule, ex.sphere, ex.hullVertices, ex.hullRadius, ex.shapeDef), 0.0f);
+            }
+            scratch.ragdollWorldBonesScratch[bi] = bd;
+        }
+        createdOk = rc.instance.create(physicsWorld, Span<RagdollBoneDef>(scratch.ragdollWorldBonesScratch.data(), scratch.ragdollWorldBonesScratch.size()));
+    }
+    else{
+        if(rc.collisionLayer != s_NameNone || hasAnyMatOverride){
+            scratch.ragdollWorldBonesScratch.resize(rc.bones.size());
+            for(usize bi = 0u; bi < rc.bones.size(); ++bi){
+                RagdollBoneDef bd = rc.bones[bi];
+                if(boneHasMatOverride[bi]){
+                    bd.shapeDef.material = boneMatOverrides[bi];
+                    for(usize ei = 0u; ei < bd.extraShapes.size(); ++ei)
+                        bd.extraShapes[ei].shapeDef.material = boneMatOverrides[bi];
+                }
+                if(rc.collisionLayer != s_NameNone){
+                    bd.shapeDef.filter = ResolveEcsNamedLayerFilter(bd.shapeDef.filter, rc.collisionLayer, collisionLayerMatrix);
+                    for(usize ei = 0u; ei < bd.extraShapes.size(); ++ei)
+                        bd.extraShapes[ei].shapeDef.filter = ResolveEcsNamedLayerFilter(bd.extraShapes[ei].shapeDef.filter, rc.collisionLayer, collisionLayerMatrix);
+                }
+                scratch.ragdollWorldBonesScratch[bi] = bd;
+            }
+            createdOk = rc.instance.create(physicsWorld, Span<RagdollBoneDef>(scratch.ragdollWorldBonesScratch.data(), scratch.ragdollWorldBonesScratch.size()));
+        }
+        else{
+            createdOk = rc.instance.create(physicsWorld, Span<RagdollBoneDef>(rc.bones.data(), rc.bones.size()));
+        }
+    }
+    if(createdOk){
+        rc.initialized = true;
+        rc.dirty = false;
+        if(rc.kinematic){
+            rc.instance.setKinematic(physicsWorld, true);
+        }
+        else if(!rc.boneKinematicMask.empty()){
+            rc.instance.setKinematicMask(rc.boneKinematicMask, physicsWorld);
+        }
+        EcsTrackedRagdoll tracked;
+        InitTrackedRagdollFromComponent(rc, tracked);
+        if(autoGeneratedThisRebuild){
+            Vector<SkeletonJointMatrix> modelJoints;
+            b8 hasModelJoints = false;
+            if(skelEnt.valid())
+                hasModelJoints = ReadSkeletonModelJointMatrices(skelEnt, world, modelJoints);
+            if(!hasModelJoints && rc.skeletonAsset.valid() && assetManager.has_value()){
+                const auto skelRes = LoadTypedAssetSync<Skeleton>(assetManager.value(), rc.skeletonAsset.name(), "PhysicsRagdoll");
+                if(skelRes.has_value()){
+                    in JointVector jv = skelRes.value().deref().joints();
+                    if(!jv.empty()){
+                        SkeletonPoseComponent tmpPose;
+                        InitializeSkeletonPoseFromJoints(Span<SkeletonJoint>(jv.data(), jv.size()), tmpPose);
+                        const Expected<u32> palRes = TryBuildStoredJointPaletteVectorFromSkeletonPose(tmpPose, modelJoints);
+                        hasModelJoints = palRes.has_value() && !modelJoints.empty();
+                    }
+                }
+            }
+            if(hasModelJoints){
+                for(usize bi = 0u; bi < rc.bones.size(); ++bi){
+                    u32 jIdx = cast<u32>(bi);
+                    if(bi < rc.boneJointIndices.size())
+                        jIdx = rc.boneJointIndices[bi];
+                    if(jIdx == s_SkeletonInvalidJointIndex || cast<usize>(jIdx) >= modelJoints.size())
+                        continue;
+                    const Transform3D jXf = Transform3DFromSkeletonJointMatrix(MatrixSingle(modelJoints[cast<usize>(jIdx)]));
+                    const VectorSingle bPos(rc.bones[bi].bodyDef.position);
+                    const VectorSingle bRot = SafeNormalizeQuat(VectorSingle(rc.bones[bi].bodyDef.rotation));
+                    const VectorSingle offPos = InverseTransformPointValues(bPos, bRot, VectorSingle(jXf.position));
+                    const VectorSingle offRot = SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(bRot), SafeNormalizeQuat(VectorSingle(jXf.rotation))));
+                    tracked.boneToJointLocalOffsets[bi] = Transform3D(offPos, offRot);
+                }
+            }
+        }
+        RegisterTrackedRagdollSlots(entity, rc.instance, physicsWorld, bodyIndexToEntity, shapeIndexToEntity, jointIndexToEntity, tracked);
+        activeRagdolls.insert_or_assign(entity, tracked);
+    }
+    else{
+        rc.initialized = false;
+    }
+}
+
+void BuildRagdollWorldTargetPose(
+    in Span<Transform3D> localPose,
+    in EcsWorldPose rootPose,
+    in b8 hasRootPose,
+    mut Vector<Transform3D> outWorldPose
+){
+    if(!hasRootPose){
+        outWorldPose.resize(localPose.size());
+        for(usize i = 0u; i < localPose.size(); ++i)
+            outWorldPose[i] = localPose[i];
+        return;
+    }
+    const VectorSingle signedScale = ResolveSignedColliderScale(VectorSingle(rootPose.scale));
+    const VectorSingle rootPos(rootPose.transform.position);
+    const VectorSingle rootRot = SafeNormalizeQuat(VectorSingle(rootPose.transform.rotation));
+    outWorldPose.resize(localPose.size());
+    for(usize i = 0u; i < localPose.size(); ++i){
+        in Transform3D src = localPose[i];
+        const VectorSingle scaledLocal = VectorSingle(src.position) * signedScale;
+        const VectorSingle wPos = TransformPointValues(rootPos, rootRot, scaledLocal);
+        const VectorSingle wRot = SafeNormalizeQuat(QuaternionMultiply(rootRot, SafeNormalizeQuat(VectorSingle(src.rotation))));
+        outWorldPose[i] = Transform3D(wPos, wRot);
+    }
+}
+
+void WriteBackEcsRagdollRootPoses(
+    in PhysicsWorld physicsWorld,
+    in EcsScopedEntityNames scopedNames,
+    mut HashMap<EntityID, EcsTrackedRagdoll> activeRagdolls,
+    in Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    in Vector<u32> bodyTransformSnapshotMeta,
+    in b8 interpolateTransforms,
+    in f32 interpolationAlpha,
+    in b8 hasAnyPhysicsParents,
+    mut World world,
+    mut EcsPhysicsSyncScratch scratch
+){
+    const auto ragdollView = world.view<RagdollComponent>();
+    if(ragdollView.candidateCount() == 0u)
+        return;
+    in PhysicsWorld physRef = physicsWorld;
+    in EcsScopedEntityNames scopedRef = scopedNames;
+    in Vector<EcsBodyTransformSnapshot> snapsRef = bodyTransformSnapshots;
+    in Vector<u32> snapMetaRef = bodyTransformSnapshotMeta;
+    const f32 alpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
+    const b8 doInterp = interpolateTransforms && (alpha < (1.0f - 1.0e-6f));
+    ragdollView.each(
+        lambda[in physRef, in scopedRef, mut activeRagdolls, in snapsRef, in snapMetaRef, in doInterp, in interpolateTransforms, in alpha, in hasAnyPhysicsParents, mut world, mut scratch](in EntityID entity, in RagdollComponent rc) -> void{
+            if(!rc.enabled || !rc.initialized || rc.instance.boneBodies.empty())
+                return;
+            const auto ragIt = activeRagdolls.find(entity);
+            b8 allBonesSleeping = !rc.kinematic;
+            if(allBonesSleeping){
+                if(rc.mode == RagdollMode::Articulation){
+                    allBonesSleeping = rc.instance.articulation.isSleeping;
+                    if(allBonesSleeping){
+                        for(usize bi = 0u; bi < rc.instance.boneBodies.size(); ++bi){
+                            if(!rc.instance.articulation.isLinkDetached(bi))
+                                continue;
+                            const BodyId bId = rc.instance.boneBodies[bi];
+                            if(bId.valid() && bId.index < physRef.m_bodies.size() && physRef.m_bodies[bId.index].alive && physRef.m_bodies[bId.index].setIndex == s_AwakeSetIndex){
+                                allBonesSleeping = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+                else{
+                    for(usize bi = 0u; bi < rc.instance.boneBodies.size(); ++bi){
+                        const BodyId bId = rc.instance.boneBodies[bi];
+                        if(bId.valid() && bId.index < physRef.m_bodies.size() && physRef.m_bodies[bId.index].alive && physRef.m_bodies[bId.index].setIndex == s_AwakeSetIndex){
+                            allBonesSleeping = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if(!doInterp && allBonesSleeping){
+                if(ragIt != activeRagdolls.end() && ragIt.value().wroteSleepingPose)
+                    return;
+            }
+            VectorSingle entitySignedScale(1.0f, 1.0f, 1.0f, 0.0f);
+            EcsWorldPose curPose;
+            if(ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, curPose))
+                entitySignedScale = ResolveSignedColliderScale(VectorSingle(curPose.scale));
+
+            const b8 rootKinematic = rc.kinematic || (!rc.boneKinematicMask.empty() && rc.boneKinematicMask[0u]);
+            if(!rootKinematic){
+                b8 rootValid = false;
+                Transform3D entityWorldXf = InterpolateEcsBodyOrFallback(physRef, rc.instance.boneBodies[0u], snapsRef, snapMetaRef, interpolateTransforms, alpha, rootValid);
+                if(rootValid){
+                    if(!rc.bones.empty()){
+                        const VectorSingle bone0LocalPos = VectorSingle(rc.bones[0u].bodyDef.position) * entitySignedScale;
+                        const VectorSingle bone0LocalQ = SafeNormalizeQuat(VectorSingle(rc.bones[0u].bodyDef.rotation));
+                        const VectorSingle bone0WorldPos(entityWorldXf.position);
+                        const VectorSingle bone0WorldQ = SafeNormalizeQuat(VectorSingle(entityWorldXf.rotation));
+                        const VectorSingle rootQ = SafeNormalizeQuat(QuaternionMultiply(bone0WorldQ, QuaternionConjugate(bone0LocalQ)));
+                        const VectorSingle rootPos = bone0WorldPos - Vector3Rotate(bone0LocalPos, rootQ);
+                        entityWorldXf = Transform3D(rootPos, rootQ);
+                    }
+                    WriteWorldPoseBackToEntityTransform(entity, entityWorldXf, hasAnyPhysicsParents, world, scratch.writeBackPoseCache);
+                }
+            }
+
+            const usize targetBoneCount = Min(rc.instance.boneBodies.size(), Max(rc.boneEntities.size(), rc.boneEntityNames.size()));
+            const Span<EntityID> explicitBones(rc.boneEntities.data(), rc.boneEntities.size());
+            const Span<Name> namedBones(rc.boneEntityNames.data(), rc.boneEntityNames.size());
+            for(usize bi = 0u; bi < targetBoneCount; ++bi){
+                const EntityID boneEnt = ResolveEcsBoundTargetEntityCached(entity, bi, explicitBones, namedBones, scopedRef, world, scratch);
+                if(!boneEnt.valid() || !world.alive(boneEnt))
+                    continue;
+                if(boneEnt == entity && rootKinematic)
+                    continue;
+                b8 boneValid = false;
+                const Transform3D boneXf = InterpolateEcsBodyOrFallback(physRef, rc.instance.boneBodies[bi], snapsRef, snapMetaRef, interpolateTransforms, alpha, boneValid);
+                if(boneValid)
+                    WriteWorldPoseBackToEntityTransform(boneEnt, boneXf, hasAnyPhysicsParents, world, scratch.writeBackPoseCache);
+            }
+
+            if(rc.writeBackToSkeleton){
+                const EntityID skelEnt = ResolveEcsSkeletonTargetEntityCached(entity, rc.skeletonEntity, rc.skeletonEntityName, scopedRef, world, scratch);
+                if(skelEnt.valid()){
+                    const usize boneCount = rc.instance.boneBodies.size();
+                    scratch.skeletonMappedJointsScratch.clear();
+                    scratch.skeletonMappedWorldXfsScratch.clear();
+                    scratch.skeletonMappedJointsScratch.reserve(boneCount);
+                    scratch.skeletonMappedWorldXfsScratch.reserve(boneCount);
+                    for(usize bi = 0u; bi < boneCount; ++bi){
+                        u32 jointIdx = cast<u32>(bi);
+                        if(bi < rc.boneJointIndices.size())
+                            jointIdx = rc.boneJointIndices[bi];
+                        if(jointIdx == s_SkeletonInvalidJointIndex)
+                            continue;
+                        b8 boneValid = false;
+                        const Transform3D boneXf = InterpolateEcsBodyOrFallback(physRef, rc.instance.boneBodies[bi], snapsRef, snapMetaRef, interpolateTransforms, alpha, boneValid);
+                        if(!boneValid)
+                            continue;
+                        Transform3D jointWorldXf = boneXf;
+                        if(ragIt != activeRagdolls.end() && bi < ragIt.value().boneToJointLocalOffsets.size()){
+                            const Transform3D off = ragIt.value().boneToJointLocalOffsets[bi];
+                            const VectorSingle bPosW(boneXf.position);
+                            const VectorSingle bRotW = SafeNormalizeQuat(VectorSingle(boneXf.rotation));
+                            const VectorSingle jPosW = TransformPointValues(bPosW, bRotW, VectorSingle(off.position) * entitySignedScale);
+                            const VectorSingle jRotW = SafeNormalizeQuat(QuaternionMultiply(bRotW, SafeNormalizeQuat(VectorSingle(off.rotation))));
+                            jointWorldXf = Transform3D(jPosW, jRotW);
+                        }
+                        scratch.skeletonMappedJointsScratch.push_back(jointIdx);
+                        scratch.skeletonMappedWorldXfsScratch.push_back(jointWorldXf);
+                    }
+                    if(!scratch.skeletonMappedJointsScratch.empty())
+                        WriteWorldJointTransformsToSkeleton(skelEnt, Span<u32>(scratch.skeletonMappedJointsScratch.data(), scratch.skeletonMappedJointsScratch.size()), Span<Transform3D>(scratch.skeletonMappedWorldXfsScratch.data(), scratch.skeletonMappedWorldXfsScratch.size()), hasAnyPhysicsParents, world, scratch);
+                }
+            }
+            if(ragIt != activeRagdolls.end()){
+                if(!doInterp && allBonesSleeping)
+                    ragIt.value().wroteSleepingPose = true;
+                else if(!allBonesSleeping)
+                    ragIt.value().wroteSleepingPose = false;
+            }
+        }
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

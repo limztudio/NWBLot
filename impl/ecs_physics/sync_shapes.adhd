@@ -1,0 +1,965 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_mesh/asset.adhd>
+#include <impl/ecs_physics/sync_state.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void ResolvePhysicsConfigSettings(
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    in Optional<mut AssetManager> assetManager,
+    mut CollisionLayerMatrix collisionLayerMatrix,
+    mut EcsPhysicsSyncScratch scratch,
+    mut f32 outFixedDt,
+    mut u32 outSubSteps,
+    mut u32 outMaxSubSteps,
+    mut b8 outPaused,
+    mut b8 outInterpolateTransforms,
+    mut b8 outHasConfig,
+    mut b8 outPublishEventsToMessageBus,
+    mut b8 outPublishContinuousEventsToMessageBus,
+    mut f32 outSplashImpulseThreshold
+){
+    outFixedDt = 1.0f / 60.0f;
+    outSubSteps = 4u;
+    outMaxSubSteps = 4u;
+    outPaused = false;
+    outInterpolateTransforms = false;
+    outHasConfig = false;
+    outPublishEventsToMessageBus = false;
+    outPublishContinuousEventsToMessageBus = false;
+    outSplashImpulseThreshold = 1.5f;
+
+    b8 resolved = false;
+    world.view<PhysicsWorldConfigComponent>().each(
+        lambda[in assetManager, mut resolved, mut physicsWorld, mut collisionLayerMatrix, mut scratch, mut outFixedDt, mut outSubSteps, mut outMaxSubSteps, mut outPaused, mut outInterpolateTransforms, mut outHasConfig, mut outPublishEventsToMessageBus, mut outPublishContinuousEventsToMessageBus, mut outSplashImpulseThreshold](
+            in EntityID entity,
+            mut PhysicsWorldConfigComponent cfg
+        ) -> void{
+            if(resolved)
+                return;
+            resolved = true;
+            outHasConfig = true;
+            if(IsFinite(VectorSingle(cfg.fixedDeltaTime)) && cfg.fixedDeltaTime > 0.0f)
+                outFixedDt = Max(cfg.fixedDeltaTime, 1.0f / 240.0f);
+            outSubSteps = Max(cfg.subStepCount, 1u);
+            outMaxSubSteps = Max(cfg.maxSubStepsPerFrame, 1u);
+            outPaused = cfg.paused;
+            outInterpolateTransforms = cfg.interpolateTransforms;
+            outPublishEventsToMessageBus = cfg.publishEventsToMessageBus;
+            outPublishContinuousEventsToMessageBus = cfg.publishContinuousEventsToMessageBus;
+            if(IsFinite(VectorSingle(cfg.splashImpulseThreshold)) && cfg.splashImpulseThreshold >= 0.0f)
+                outSplashImpulseThreshold = cfg.splashImpulseThreshold;
+
+            if(!cfg.collisionLayerMatrixAsset.valid()){
+                if(scratch.loadedCollisionLayerMatrixName != s_NameNone){
+                    collisionLayerMatrix = CollisionLayerMatrix();
+                    scratch.collisionLayerMatrixChanged = true;
+                }
+                scratch.loadedCollisionLayerMatrixName = s_NameNone;
+                scratch.failedCollisionLayerMatrixName = s_NameNone;
+            }
+            else if(
+                assetManager.has_value()
+                && scratch.loadedCollisionLayerMatrixName != cfg.collisionLayerMatrixAsset.name()
+                && scratch.failedCollisionLayerMatrixName != cfg.collisionLayerMatrixAsset.name()
+            ){
+                const auto matLoaded = LoadTypedAssetSync<CollisionLayerMatrixAsset>(
+                    assetManager.value(),
+                    cfg.collisionLayerMatrixAsset.name(),
+                    "PhysicsWorldConfig"
+                );
+                if(matLoaded.has_value()){
+                    collisionLayerMatrix = matLoaded.value().deref().layerMatrix();
+                    scratch.loadedCollisionLayerMatrixName = cfg.collisionLayerMatrixAsset.name();
+                    scratch.failedCollisionLayerMatrixName = s_NameNone;
+                    scratch.collisionLayerMatrixChanged = true;
+                }
+                else{
+                    scratch.failedCollisionLayerMatrixName = cfg.collisionLayerMatrixAsset.name();
+                }
+            }
+
+            if(cfg.dirty){
+                WorldDef wd = physicsWorld.worldDef();
+                wd.gravity = cfg.gravity;
+                wd.restitutionThreshold = cfg.restitutionThreshold;
+                wd.hitEventThreshold = cfg.hitEventThreshold;
+                wd.contactHertz = cfg.contactHertz;
+                wd.contactDampingRatio = cfg.contactDampingRatio;
+                wd.maxLinearVelocity = cfg.maxLinearVelocity;
+                wd.timeToSleep = cfg.timeToSleep;
+                wd.enableSleep = cfg.enableSleep;
+                wd.enableContinuous = cfg.enableContinuous;
+                wd.enableContactSoftening = cfg.enableContactSoftening;
+                wd.enableBlockSolver = cfg.enableBlockSolver;
+                wd.enableShockPropagation = cfg.enableShockPropagation;
+                wd.deterministicMode = cfg.deterministicMode;
+                wd.enableGlobalCcd = cfg.enableGlobalCcd;
+                wd.enablePerPointFriction = cfg.enablePerPointFriction;
+                wd.enableDoublePrecisionPositions = cfg.enableDoublePrecisionPositions;
+                wd.broadPhaseLayerMasks = cfg.broadPhaseLayerMasks;
+                const b8 wdOk = physicsWorld.setWorldDef(wd);
+                physicsWorld.setBackendMode(cfg.backendMode);
+                physicsWorld.setGpuDispatchThreshold(cfg.gpuDispatchThreshold);
+                physicsWorld.setWarmStarting(cfg.enableWarmStarting);
+                physicsWorld.setEnableGpuCollision(cfg.enableGpuCollision);
+                physicsWorld.setForceGpuCollision(cfg.forceGpuCollision);
+                physicsWorld.setGpuResidentMode(cfg.gpuResidentMode);
+                physicsWorld.setUseGpuLbvhBroadphase(cfg.useGpuLbvhBroadphase);
+                if(wdOk)
+                    cfg.dirty = false;
+            }
+        }
+    );
+    if(!resolved && scratch.loadedCollisionLayerMatrixName != s_NameNone){
+        collisionLayerMatrix = CollisionLayerMatrix();
+        scratch.loadedCollisionLayerMatrixName = s_NameNone;
+        scratch.failedCollisionLayerMatrixName = s_NameNone;
+        scratch.collisionLayerMatrixChanged = true;
+    }
+}
+
+b8 EcsColliderUsesNamedLayer(in ColliderComponent col){
+    if(col.primaryShape.collisionLayer != s_NameNone)
+        return true;
+    for(usize i = 0u; i < col.extraShapes.size(); ++i){
+        if(col.extraShapes[i].collisionLayer != s_NameNone)
+            return true;
+    }
+    return false;
+}
+
+Filter ResolveEcsNamedLayerFilter(in Filter baseFilter, in Name layerName, in CollisionLayerMatrix collisionLayerMatrix){
+    if(layerName != s_NameNone){
+        const u32 layerIdx = collisionLayerMatrix.findLayerIndex(layerName);
+        if(layerIdx < s_MaxCollisionLayers){
+            Filter flt = collisionLayerMatrix.makeFilter(layerIdx, baseFilter.groupIndex);
+            flt.broadPhaseLayer = baseFilter.broadPhaseLayer;
+            return flt;
+        }
+    }
+    return baseFilter;
+}
+
+Filter ResolveEcsColliderFilter(in ColliderShapeEntry entry, in CollisionLayerMatrix collisionLayerMatrix){
+    Filter flt;
+    flt.categoryBits = entry.categoryBits;
+    flt.maskBits = entry.maskBits;
+    flt.groupIndex = entry.groupIndex;
+    flt.broadPhaseLayer = entry.broadPhaseLayer;
+    return ResolveEcsNamedLayerFilter(flt, entry.collisionLayer, collisionLayerMatrix);
+}
+
+void FlipMeshTriangleWindingInPlace(mut Vector<u32> indices){
+    for(usize ii = 0u; ii + 2u < indices.size(); ii += 3u){
+        const u32 tmpIdx = indices[ii + 1u];
+        indices[ii + 1u] = indices[ii + 2u];
+        indices[ii + 2u] = tmpIdx;
+    }
+}
+
+void ExtractEcsPhysicsAssetPayload(in PhysicsMaterialAsset asset, mut SurfaceMaterial outData){
+    outData = asset.surfaceMaterial();
+}
+
+void ExtractEcsPhysicsAssetPayload(in VehicleAsset asset, mut VehicleAssetData outData){
+    outData = asset.vehicleData();
+}
+
+void ExtractEcsPhysicsAssetPayload(in RagdollAsset asset, mut RagdollAssetData outData){
+    outData = asset.ragdollData();
+}
+
+void ExtractEcsPhysicsAssetPayload(in ArticulationAsset asset, mut ArticulationAssetData outData){
+    outData = asset.articulationData();
+}
+
+void ExtractEcsPhysicsAssetPayload(in SoftBodyAsset asset, mut SoftBody outData){
+    outData = asset.softBody();
+}
+
+void ExtractEcsPhysicsAssetPayload(in FractureAsset asset, mut FractureCollection outData){
+    outData = asset.fractureCollection();
+}
+
+b8 TryResolveCachedPhysicsAsset<TAsset, TData>(
+    in AssetRef<TAsset> assetRef,
+    in Optional<mut AssetManager> assetManager,
+    mut HashMap<Name, TData> cache,
+    mut TData outData
+){
+    if(!assetRef.valid() || !assetManager.has_value())
+        return false;
+    const Name assetName = assetRef.name();
+    const auto cachedIt = cache.find(assetName);
+    if(cachedIt != cache.end()){
+        outData = cachedIt.value();
+        return true;
+    }
+    const auto res = LoadTypedAssetSync<TAsset>(assetManager.value(), assetName, "PhysicsAsset");
+    if(!res.has_value())
+        return false;
+    ExtractEcsPhysicsAssetPayload(res.value().deref(), outData);
+    cache.insert_or_assign(assetName, outData);
+    return true;
+}
+
+b8 TryResolveEcsPhysicsMaterialAsset(
+    in AssetRef<PhysicsMaterialAsset> matRef,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut SurfaceMaterial outMaterial
+){
+    return TryResolveCachedPhysicsAsset<PhysicsMaterialAsset, SurfaceMaterial>(matRef, assetManager, assetCache.materialCache, outMaterial);
+}
+
+b8 TryResolveEcsMaterialAssetList(
+    in Vector<AssetRef<PhysicsMaterialAsset>> matAssets,
+    in Span<SurfaceMaterial> fallbackMats,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut Vector<SurfaceMaterial> outMats
+){
+    outMats.clear();
+    if(matAssets.empty()){
+        outMats.reserve(fallbackMats.size());
+        for(usize i = 0u; i < fallbackMats.size(); ++i)
+            outMats.push_back(fallbackMats[i]);
+        return true;
+    }
+    outMats.reserve(matAssets.size());
+    for(usize i = 0u; i < matAssets.size(); ++i){
+        if(matAssets[i].valid()){
+            SurfaceMaterial m;
+            if(!TryResolveEcsPhysicsMaterialAsset(matAssets[i], assetManager, assetCache, m))
+                return false;
+            outMats.push_back(m);
+        }
+        else if(i < fallbackMats.size()){
+            outMats.push_back(fallbackMats[i]);
+        }
+        else{
+            outMats.push_back(SurfaceMaterial());
+        }
+    }
+    return true;
+}
+
+b8 TryResolveEcsVehicleAsset(
+    in AssetRef<VehicleAsset> vehRef,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut VehicleAssetData outVehicle
+){
+    return TryResolveCachedPhysicsAsset<VehicleAsset, VehicleAssetData>(vehRef, assetManager, assetCache.vehicleCache, outVehicle);
+}
+
+b8 TryResolveEcsRagdollAsset(
+    in AssetRef<RagdollAsset> ragdollRef,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut RagdollAssetData outRagdoll
+){
+    return TryResolveCachedPhysicsAsset<RagdollAsset, RagdollAssetData>(ragdollRef, assetManager, assetCache.ragdollCache, outRagdoll);
+}
+
+b8 TryResolveEcsArticulationAsset(
+    in AssetRef<ArticulationAsset> artRef,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut ArticulationAssetData outArticulation
+){
+    return TryResolveCachedPhysicsAsset<ArticulationAsset, ArticulationAssetData>(artRef, assetManager, assetCache.articulationCache, outArticulation);
+}
+
+b8 TryResolveEcsSoftBodyAsset(
+    in AssetRef<SoftBodyAsset> sbRef,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut SoftBody outSoftBody
+){
+    return TryResolveCachedPhysicsAsset<SoftBodyAsset, SoftBody>(sbRef, assetManager, assetCache.softBodyCache, outSoftBody);
+}
+
+b8 TryResolveEcsFractureAsset(
+    in AssetRef<FractureAsset> fracRef,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut FractureCollection outCollection
+){
+    return TryResolveCachedPhysicsAsset<FractureAsset, FractureCollection>(fracRef, assetManager, assetCache.fractureCache, outCollection);
+}
+
+b8 TryResolveEcsPhysicsMaterialAsset(
+    in AssetRef<PhysicsMaterialAsset> matRef,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut SurfaceMaterial outMat,
+    mut b8 outFailed
+){
+    outFailed = false;
+    if(!matRef.valid() || !assetManager.has_value())
+        return false;
+    if(TryResolveEcsPhysicsMaterialAsset(matRef, assetManager, assetCache, outMat))
+        return true;
+    outFailed = true;
+    outMat = SurfaceMaterial();
+    return true;
+}
+
+SurfaceMaterial BuildEcsShapeSurfaceMaterial(
+    in ColliderShapeEntry entry,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut b8 outMaterialFailed
+){
+    SurfaceMaterial assetMat;
+    if(TryResolveEcsPhysicsMaterialAsset(entry.materialAsset, assetManager, assetCache, assetMat, outMaterialFailed))
+        return assetMat;
+    SurfaceMaterial mat;
+    const VectorSingle matScalar = Max(VectorSingle(entry.friction, entry.restitution, entry.rollingResistance, 0.0f), VectorSingle(0.0f));
+    mat.friction = matScalar.x;
+    if(entry.staticFriction >= 0.0f)
+        mat.staticFriction = entry.staticFriction;
+    else
+        mat.staticFriction = -1.0f;
+    mat.restitution = matScalar.y;
+    mat.rollingResistance = matScalar.z;
+    mat.tangentSpeed = entry.tangentSpeed;
+    mat.surfaceVelocity = f32x4(
+        entry.surfaceVelocity.x,
+        entry.surfaceVelocity.y,
+        entry.surfaceVelocity.z,
+        0.0f
+    );
+    mat.hasSurfaceVelocity = entry.hasSurfaceVelocity;
+    const VectorSingle afVec = Max(VectorSingle(entry.anisotropicFriction.x, entry.anisotropicFriction.y, entry.anisotropicFriction.z, 0.0f), VectorSingle(0.0f));
+    mat.anisotropicFriction = f32x4(afVec.x, afVec.y, afVec.z, 0.0f);
+    mat.hasAnisotropicFriction = entry.hasAnisotropicFriction;
+    mat.frictionDirection = f32x4(
+        entry.frictionDirection.x,
+        entry.frictionDirection.y,
+        entry.frictionDirection.z,
+        0.0f
+    );
+    mat.frictionCombineMode = entry.frictionCombineMode;
+    mat.restitutionCombineMode = entry.restitutionCombineMode;
+    return mat;
+}
+
+ShapeDef BuildShapeDefFromEntry(
+    in ColliderShapeEntry entry,
+    in b8 updateBodyMass,
+    in Transform3D localTransform,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut b8 outMaterialFailed
+){
+    ShapeDef sd;
+    sd.localTransform = localTransform;
+    sd.density = Max(entry.density, 0.0f);
+    sd.material = BuildEcsShapeSurfaceMaterial(entry, assetManager, assetCache, outMaterialFailed);
+    sd.filter = ResolveEcsColliderFilter(entry, collisionLayerMatrix);
+    sd.userData = entry.userData;
+    sd.isSensor = entry.isSensor;
+    sd.enableContactEvents = entry.enableContactEvents;
+    sd.enableHitEvents = entry.enableHitEvents;
+    sd.enableSensorEvents = entry.enableSensorEvents;
+    sd.enablePreSolveEvents = entry.enablePreSolveEvents;
+    sd.enablePostSolveEvents = entry.enablePostSolveEvents;
+    sd.invokeContactCreation = entry.invokeContactCreation;
+    sd.updateBodyMass = updateBodyMass;
+    return sd;
+}
+
+VectorSingle ResolveSignedColliderScale(in VectorSingle rawScale){
+    const VectorSingle fallback = VectorSelect(VectorSingle(1.0e-4f), VectorSingle(-1.0e-4f), VectorLess(rawScale, VectorSingle(0.0f)));
+    const VectorSingle resolved = VectorSelect(rawScale, fallback, VectorLess(Abs(rawScale), VectorSingle(1.0e-4f)));
+    return VectorSingle(resolved.x, resolved.y, resolved.z, 0.0f);
+}
+
+SphereShape BuildEcsSphereShape(in ColliderShapeEntry entry, in VectorSingle signedScale){
+    const f32 maxS = Vector3MaxComponent(Abs(signedScale)).x;
+    const VectorSingle offset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
+    SphereShape sp;
+    sp.centerRadius = f32x4(offset, Max(entry.radius * maxS, 1.0e-3f));
+    return sp;
+}
+
+void ComputeRotatedSegmentLocalEndpoints(
+    in ColliderShapeEntry entry,
+    mut VectorSingle outC1,
+    mut VectorSingle outC2
+){
+    const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+    const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
+    outC1 = VectorSingle(entry.center);
+    outC2 = VectorSingle(entry.center2);
+    if(hasRot){
+        const VectorSingle mid = (outC1 + outC2) * 0.5f;
+        outC1 = mid + Vector3Rotate(VectorSingle(outC1 - mid, 0.0f), localRot);
+        outC2 = mid + Vector3Rotate(VectorSingle(outC2 - mid, 0.0f), localRot);
+    }
+}
+
+void ComputeScaledCylinderOrConeParams(
+    in ColliderShapeEntry entry,
+    in VectorSingle signedScale,
+    in b8 zeroCenter,
+    mut VectorSingle outOffset,
+    mut f32 outHalfHeight,
+    mut f32 outRadius,
+    mut f32 outSkinRadius
+){
+    const VectorSingle absScale = Abs(signedScale);
+    const f32 radialS = Max(absScale.x, absScale.z);
+    const f32 maxS = Max(radialS, absScale.y);
+    outOffset = VectorSingle(0.0f);
+    if(!zeroCenter)
+        outOffset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
+    outHalfHeight = Max(entry.cylinderHalfHeight * absScale.y, 1.0e-3f);
+    outRadius = Max(entry.radius * radialS, 1.0e-3f);
+    outSkinRadius = Max(entry.skinRadius * maxS, 0.0f);
+}
+
+f32 ComputePerpendicularCapsuleScale(in VectorSingle axisDir, in VectorSingle absScale){
+    VectorSingle refAxis(1.0f, 0.0f, 0.0f, 0.0f);
+    if(Abs(Dot(axisDir.xyz, refAxis.xyz)) > 0.9f)
+        refAxis = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    const VectorSingle t1 = SafeNormalizeVec3(Cross(refAxis, axisDir), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    const VectorSingle t2 = SafeNormalizeVec3(Cross(axisDir, t1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    return Max(
+        Length(VectorSetW(t1 * absScale, 0.0f).xyz),
+        Length(VectorSetW(t2 * absScale, 0.0f).xyz)
+    );
+}
+
+CapsuleShape BuildEcsCapsuleShape(in ColliderShapeEntry entry, in VectorSingle signedScale){
+    VectorSingle c1(0.0f);
+    VectorSingle c2(0.0f);
+    ComputeRotatedSegmentLocalEndpoints(entry, c1, c2);
+
+    const VectorSingle axisDir = SafeNormalizeVec3(VectorSingle(c2 - c1, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const f32 perpScale = ComputePerpendicularCapsuleScale(axisDir, Abs(signedScale));
+
+    const VectorSingle p1 = VectorSetW(c1 * signedScale, 0.0f);
+    const VectorSingle p2 = VectorSetW(c2 * signedScale, 0.0f);
+    CapsuleShape cap;
+    cap.center1Radius = f32x4(p1, Max(entry.radius * perpScale, 1.0e-3f));
+    cap.center2 = f32x4(p2, 0.0f);
+    return cap;
+}
+
+void BuildEcsLinearTransformRows(
+    in VectorSingle localRot,
+    in VectorSingle signedScale,
+    mut VectorSingle outRow0,
+    mut VectorSingle outRow1,
+    mut VectorSingle outRow2
+){
+    const MatrixSingle rotMat = MatrixRotationQuaternion(localRot);
+    outRow0 = rotMat[0u] * signedScale.x;
+    outRow1 = rotMat[1u] * signedScale.y;
+    outRow2 = rotMat[2u] * signedScale.z;
+}
+
+void BuildEcsLinearTransformColumns(
+    in VectorSingle localRot,
+    in VectorSingle signedScale,
+    mut VectorSingle outCol0,
+    mut VectorSingle outCol1,
+    mut VectorSingle outCol2
+){
+    const MatrixSingle rotMat = MatrixRotationQuaternion(localRot);
+    const VectorSingle r0 = rotMat[0u] * signedScale.x;
+    const VectorSingle r1 = rotMat[1u] * signedScale.y;
+    const VectorSingle r2 = rotMat[2u] * signedScale.z;
+    outCol0 = VectorSingle(r0.x, r1.x, r2.x, 0.0f);
+    outCol1 = VectorSingle(r0.y, r1.y, r2.y, 0.0f);
+    outCol2 = VectorSingle(r0.z, r1.z, r2.z, 0.0f);
+}
+
+VectorSingle TransformEcsLinearColumns(
+    in VectorSingle offset,
+    in VectorSingle col0,
+    in VectorSingle col1,
+    in VectorSingle col2,
+    in VectorSingle pt
+){
+    return VectorMultiplyAdd(
+        col0,
+        VectorSplatX(pt),
+        VectorMultiplyAdd(col1, VectorSplatY(pt), VectorMultiplyAdd(col2, VectorSplatZ(pt), offset))
+    );
+}
+
+VectorSingle EcsSpanPointToVectorSingle(in Span<f32x3u> pts, in usize idx){
+    return VectorSingle(pts[idx], 0.0f);
+}
+
+VectorSingle EcsSpanPointToVectorSingle(in Span<f32x4> pts, in usize idx){
+    return VectorSingle(pts[idx]);
+}
+
+void TransformEcsPointArray<TVec>(
+    in Span<TVec> srcPts,
+    in VectorSingle signedScale,
+    in VectorSingle localRot,
+    in b8 hasRot,
+    in VectorSingle scaledOffset,
+    mut Vector<f32x4> outPts
+){
+    outPts.resize(srcPts.size());
+    if(hasRot){
+        VectorSingle col0(0.0f);
+        VectorSingle col1(0.0f);
+        VectorSingle col2(0.0f);
+        BuildEcsLinearTransformColumns(localRot, signedScale, col0, col1, col2);
+        for(usize vi = 0u; vi < srcPts.size(); ++vi)
+            outPts[vi] = f32x4(TransformEcsLinearColumns(scaledOffset, col0, col1, col2, EcsSpanPointToVectorSingle(srcPts, vi)), 0.0f);
+    }
+    else{
+        for(usize vi = 0u; vi < srcPts.size(); ++vi)
+            outPts[vi] = f32x4(EcsSpanPointToVectorSingle(srcPts, vi) * signedScale + scaledOffset, 0.0f);
+    }
+}
+
+b8 IsEcsUniformPositiveScale(in VectorSingle signedScale){
+    const VectorSingle absScale = Abs(signedScale);
+    const VectorSingle scaleDiff = Abs(VectorSingle(absScale.x - absScale.y, absScale.y - absScale.z, 0.0f, 0.0f));
+    return signedScale.x > 0.0f && signedScale.y > 0.0f && signedScale.z > 0.0f && scaleDiff.x <= 1.0e-5f && scaleDiff.y <= 1.0e-5f;
+}
+
+Expected<HullShape> BuildEcsHullShape(in ColliderShapeEntry entry, in Span<f32x4> hullPoints, in VectorSingle signedScale){
+    const VectorSingle absScale = Abs(signedScale);
+    const f32 sx = absScale.x;
+    const f32 sy = absScale.y;
+    const f32 sz = absScale.z;
+    const f32 maxS = Vector3MaxComponent(absScale).x;
+    const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+    const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
+    const VectorSingle scaledOffset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
+
+    if(!entry.isBox){
+        Vector<f32x4> scaledPts;
+        TransformEcsPointArray(hullPoints, signedScale, localRot, hasRot, scaledOffset, scaledPts);
+        return BuildConvexHull(Span<f32x4>(scaledPts.data(), scaledPts.size()), Max(entry.skinRadius * maxS, 0.0f));
+    }
+
+    const VectorSingle scaleDiff = Abs(VectorSingle(sx - sy, sy - sz, 0.0f, 0.0f));
+    const b8 nonUniform = (scaleDiff.x > 1.0e-5f || scaleDiff.y > 1.0e-5f);
+    const b8 hasNegativeScale = (signedScale.x < 0.0f || signedScale.y < 0.0f || signedScale.z < 0.0f);
+    if(hasRot && (nonUniform || hasNegativeScale)){
+        const VectorSingle extClamped = Max(VectorSingle(entry.halfExtents.x, entry.halfExtents.y, entry.halfExtents.z, 0.0f), VectorSingle(1.0e-3f));
+        const f32 ehx = extClamped.x;
+        const f32 ehy = extClamped.y;
+        const f32 ehz = extClamped.z;
+        Array<f32x4, 8u> corners;
+        for(u32 ci = 0u; ci < 8u; ++ci){
+            f32 cx = ehx;
+            if((ci & 1u) == 0u)
+                cx = -ehx;
+            f32 cy = ehy;
+            if((ci & 2u) == 0u)
+                cy = -ehy;
+            f32 cz = ehz;
+            if((ci & 4u) == 0u)
+                cz = -ehz;
+            const VectorSingle rotC = Vector3Rotate(VectorSingle(cx, cy, cz, 0.0f), localRot);
+            corners[ci] = f32x4((rotC.x + entry.center.x) * signedScale.x, (rotC.y + entry.center.y) * signedScale.y, (rotC.z + entry.center.z) * signedScale.z, 0.0f);
+        }
+        return BuildConvexHull(Span<f32x4>(corners.data(), corners.size()), Max(entry.skinRadius * maxS, 0.0f));
+    }
+
+    const VectorSingle boxExt = Max(VectorSingle(entry.halfExtents.x * sx, entry.halfExtents.y * sy, entry.halfExtents.z * sz, 0.0f), VectorSingle(1.0e-3f));
+    Expected<HullShape> boxHull = MakeBoxHull(boxExt.x, boxExt.y, boxExt.z, Max(entry.skinRadius * maxS, 0.0f));
+    if(!boxHull.has_value())
+        return boxHull;
+
+    const b8 hasOffset = (LengthSq(scaledOffset.xyz) > 1.0e-10f);
+    if(hasRot || hasOffset){
+        mut HullShape h = boxHull.value();
+        if(hasRot){
+            h.boxRotation = f32x4(localRot);
+            for(usize vi = 0u; vi < h.vertices.size(); ++vi)
+                h.vertices[vi] = f32x3u(Vector3Rotate(VectorSingle(h.vertices[vi], 0.0f), localRot) + scaledOffset);
+            for(usize fi = 0u; fi < h.facePlanes.size(); ++fi){
+                const VectorSingle rotN = SafeNormalizeVec3(Vector3Rotate(VectorSingle(h.facePlanes[fi].normalOffset), localRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                const f32 d = h.facePlanes[fi].normalOffset.w + Dot(rotN.xyz, scaledOffset.xyz);
+                h.facePlanes[fi] = Plane3D(rotN, d);
+            }
+        }
+        else{
+            for(usize vi = 0u; vi < h.vertices.size(); ++vi)
+                h.vertices[vi] = f32x3u(VectorSingle(h.vertices[vi], 0.0f) + scaledOffset);
+            for(usize fi = 0u; fi < h.facePlanes.size(); ++fi){
+                const VectorSingle n = VectorSingle(h.facePlanes[fi].normalOffset);
+                const f32 d = h.facePlanes[fi].normalOffset.w + Dot(n.xyz, scaledOffset.xyz);
+                h.facePlanes[fi] = Plane3D(n, d);
+            }
+        }
+        h.centroidRadius = f32x4(scaledOffset, h.radius());
+        return Expected<HullShape>(h);
+    }
+
+    return boxHull;
+}
+
+b8 ShouldApplyColliderRotationInLocalTransform(in ColliderShapeEntry entry){
+    const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+    const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
+    if(entry.shapeType == ShapeType::Cylinder || entry.shapeType == ShapeType::Cone || entry.shapeType == ShapeType::Heightfield)
+        return hasRot;
+    if(entry.shapeType == ShapeType::Compound || entry.shapeType == ShapeType::Scaled || entry.shapeType == ShapeType::Sdf)
+        return hasRot || LengthSq(VectorSingle(entry.center).xyz) > 1.0e-10f;
+    return false;
+}
+
+Transform3D ComputeEcsShapeEntryLocalTransform(in Transform3D baseLocalTransform, in ColliderShapeEntry entry, in VectorSingle signedScale){
+    if(!ShouldApplyColliderRotationInLocalTransform(entry))
+        return baseLocalTransform;
+    const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+    const VectorSingle scaledOffset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
+    return ComposeTransform(baseLocalTransform, Transform3D(scaledOffset, localRot));
+}
+
+Expected<CylinderShape> BuildEcsCylinderShape(in ColliderShapeEntry entry, in VectorSingle signedScale, in b8 zeroCenter){
+    VectorSingle offset(0.0f); f32 hh = 0.0f; f32 rad = 0.0f; f32 skin = 0.0f;
+    ComputeScaledCylinderOrConeParams(entry, signedScale, zeroCenter, offset, hh, rad, skin);
+    return MakeCylinderShape(offset, hh, rad, skin);
+}
+
+Expected<ConeShape> BuildEcsConeShape(in ColliderShapeEntry entry, in VectorSingle signedScale, in b8 zeroCenter){
+    VectorSingle offset(0.0f); f32 hh = 0.0f; f32 rad = 0.0f; f32 skin = 0.0f;
+    ComputeScaledCylinderOrConeParams(entry, signedScale, zeroCenter, offset, hh, rad, skin);
+    return MakeConeShape(offset, hh, rad, skin);
+}
+
+Expected<TaperedCapsuleShape> BuildEcsTaperedCapsuleShape(in ColliderShapeEntry entry, in VectorSingle signedScale){
+    VectorSingle c1(0.0f);
+    VectorSingle c2(0.0f);
+    ComputeRotatedSegmentLocalEndpoints(entry, c1, c2);
+    const VectorSingle p1 = VectorSetW(c1 * signedScale, 0.0f);
+    const VectorSingle p2 = VectorSetW(c2 * signedScale, 0.0f);
+    const f32 maxS = Vector3MaxComponent(Abs(signedScale)).x;
+    const VectorSingle radii = Max(VectorSingle(entry.radius, entry.topRadius, 0.0f, 0.0f) * maxS, VectorSingle(1.0e-3f));
+    return MakeTaperedCapsuleShape(p1, p2, radii.x, radii.y);
+}
+
+Expected<PlaneShape> BuildEcsPlaneShape(in ColliderShapeEntry entry, in VectorSingle signedScale){
+    const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+    const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
+    VectorSingle n(entry.planeNormalOffset.x, entry.planeNormalOffset.y, entry.planeNormalOffset.z, 0.0f);
+    if(hasRot)
+        n = Vector3Rotate(n, localRot);
+    const VectorSingle invScaledN = VectorSetW(n / signedScale, 0.0f);
+    const VectorSingle unitN = SafeNormalizeVec3(invScaledN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle scaledCenter = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
+    const f32 scaleLen = Length(VectorSetW(n * signedScale, 0.0f).xyz);
+    const f32 offset = entry.planeNormalOffset.w * Max(scaleLen, 1.0e-4f) + Dot(unitN.xyz, scaledCenter.xyz);
+    const VectorSingle absScale = Abs(signedScale);
+    const VectorSingle halfExt = Max(VectorSingle(entry.halfExtents.x * absScale.x, 0.0f, entry.halfExtents.z * absScale.z, 0.0f), VectorSingle(0.0f));
+    return MakePlaneShape(unitN, offset, halfExt);
+}
+
+Expected<SegmentShape> BuildEcsSegmentShape(in ColliderShapeEntry entry, in VectorSingle signedScale){
+    VectorSingle c1(0.0f);
+    VectorSingle c2(0.0f);
+    ComputeRotatedSegmentLocalEndpoints(entry, c1, c2);
+    const VectorSingle p1 = VectorSetW(c1 * signedScale, 0.0f);
+    const VectorSingle p2 = VectorSetW(c2 * signedScale, 0.0f);
+    const f32 maxS = Vector3MaxComponent(Abs(signedScale)).x;
+    return MakeSegmentShape(p1, p2, Max(entry.radius * maxS, 0.0f));
+}
+
+Expected<HeightfieldShape> BuildEcsHeightfieldShape(
+    in ColliderShapeEntry entry,
+    in Span<f32> heightfieldHeights,
+    in Span<SurfaceMaterial> heightfieldMaterials,
+    in Span<u16> heightfieldCellMaterialIndices,
+    in Span<u8> heightfieldCellHoles,
+    in VectorSingle signedScale,
+    in b8 zeroOrigin
+){
+    VectorSingle scaledOffset(0.0f);
+    if(!zeroOrigin)
+        scaledOffset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
+    const VectorSingle absScale = Abs(signedScale);
+    const VectorSingle hfScale = VectorSetW(VectorSingle(entry.heightfieldScale) * absScale, 0.0f);
+    Expected<HeightfieldShape> hfRes = MakeHeightfieldShape(entry.heightfieldCols, entry.heightfieldRows, heightfieldHeights, hfScale, scaledOffset);
+    if(!hfRes.has_value())
+        return hfRes;
+    mut HeightfieldShape hf = hfRes.value();
+    hf.thickness = Max(entry.heightfieldThickness * absScale.y, 0.0f);
+    hf.flipDiagonal = entry.heightfieldFlipDiagonal;
+    hf.materials.clear();
+    if(!heightfieldMaterials.empty()){
+        hf.materials.reserve(heightfieldMaterials.size());
+        for(usize i = 0u; i < heightfieldMaterials.size(); ++i)
+            hf.materials.push_back(heightfieldMaterials[i]);
+    }
+    hf.cellMaterialIndices.clear();
+    if(!heightfieldCellMaterialIndices.empty()){
+        if(hf.materials.empty())
+            return MakeUnexpected(Failure());
+        const usize expectedCellCount = cast<usize>(entry.heightfieldRows - 1u) * cast<usize>(entry.heightfieldCols - 1u);
+        if(heightfieldCellMaterialIndices.size() != expectedCellCount)
+            return MakeUnexpected(Failure());
+        const usize matCount = hf.materials.size();
+        hf.cellMaterialIndices.reserve(heightfieldCellMaterialIndices.size());
+        for(usize i = 0u; i < heightfieldCellMaterialIndices.size(); ++i){
+            if(cast<usize>(heightfieldCellMaterialIndices[i]) >= matCount)
+                return MakeUnexpected(Failure());
+            hf.cellMaterialIndices.push_back(heightfieldCellMaterialIndices[i]);
+        }
+    }
+    hf.cellHoles.clear();
+    if(!heightfieldCellHoles.empty()){
+        const usize cellCount = cast<usize>(entry.heightfieldRows - 1u) * cast<usize>(entry.heightfieldCols - 1u);
+        const usize expectedByteCount = (cellCount + 7u) >> 3u;
+        if(heightfieldCellHoles.size() != expectedByteCount)
+            return MakeUnexpected(Failure());
+        hf.cellHoles.reserve(expectedByteCount);
+        for(usize i = 0u; i < expectedByteCount; ++i)
+            hf.cellHoles.push_back(heightfieldCellHoles[i]);
+    }
+    hf.buildHierarchy();
+    return Expected<HeightfieldShape>(hf);
+}
+
+Expected<HullShape> TransformEcsHullShape(
+    in HullShape assetHull,
+    in ColliderShapeEntry entry,
+    in VectorSingle signedScale
+){
+    const VectorSingle absScale = Abs(signedScale);
+    const f32 sx = absScale.x;
+    const f32 maxS = Vector3MaxComponent(absScale).x;
+    const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+    const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
+    const b8 isIdentityXform = !hasRot
+        && signedScale.x > 0.0f && signedScale.y > 0.0f && signedScale.z > 0.0f
+        && Vector3LessOrEqual(Abs(VectorSingle(entry.center.x, entry.center.y, entry.center.z, 0.0f)), VectorSingle(1.0e-6f))
+        && Vector3LessOrEqual(Abs(absScale - VectorSingle(1.0f)), VectorSingle(1.0e-5f))
+        && entry.skinRadius <= 0.0f;
+    if(isIdentityXform)
+        return Expected<HullShape>(assetHull);
+
+    const VectorSingle scaledOffset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
+    if(IsEcsUniformPositiveScale(signedScale) && !assetHull.vertices.empty() && !assetHull.facePlanes.empty()){
+        HullShape dst = assetHull;
+        if(hasRot){
+            for(usize vi = 0u; vi < dst.vertices.size(); ++vi)
+                dst.vertices[vi] = f32x3u(Vector3Rotate(VectorSingle(dst.vertices[vi], 0.0f), localRot) * sx + scaledOffset);
+            for(usize fi = 0u; fi < dst.facePlanes.size(); ++fi){
+                in Plane3D pl = dst.facePlanes[fi];
+                const VectorSingle rotN = SafeNormalizeVec3(Vector3Rotate(VectorSingle(pl.normalOffset), localRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                const f32 d = pl.normalOffset.w * sx + Dot(rotN.xyz, scaledOffset.xyz);
+                dst.facePlanes[fi] = Plane3D(rotN, d);
+            }
+            const VectorSingle c0 = assetHull.centroid();
+            dst.centroidRadius = f32x4(Vector3Rotate(c0, localRot) * sx + scaledOffset, Max(Max(assetHull.radius(), entry.skinRadius) * sx, 0.0f));
+            if(dst.isBox()){
+                dst.halfExtentsFlags = f32x3_u32(
+                    assetHull.halfExtentsFlags.x * sx,
+                    assetHull.halfExtentsFlags.y * sx,
+                    assetHull.halfExtentsFlags.z * sx,
+                    assetHull.halfExtentsFlags.w
+                );
+                dst.boxRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(localRot, VectorSingle(assetHull.boxRotation))));
+            }
+        }
+        else{
+            for(usize vi = 0u; vi < dst.vertices.size(); ++vi)
+                dst.vertices[vi] = f32x3u(VectorSingle(dst.vertices[vi], 0.0f) * sx + scaledOffset);
+            for(usize fi = 0u; fi < dst.facePlanes.size(); ++fi){
+                in Plane3D pl = dst.facePlanes[fi];
+                const VectorSingle n = VectorSingle(pl.normalOffset);
+                const f32 d = pl.normalOffset.w * sx + Dot(n.xyz, scaledOffset.xyz);
+                dst.facePlanes[fi] = Plane3D(n, d);
+            }
+            dst.centroidRadius = f32x4(assetHull.centroid() * sx + scaledOffset, Max(Max(assetHull.radius(), entry.skinRadius) * sx, 0.0f));
+            if(dst.isBox()){
+                dst.halfExtentsFlags = f32x3_u32(
+                    assetHull.halfExtentsFlags.x * sx,
+                    assetHull.halfExtentsFlags.y * sx,
+                    assetHull.halfExtentsFlags.z * sx,
+                    assetHull.halfExtentsFlags.w
+                );
+            }
+        }
+        return Expected<HullShape>(dst);
+    }
+
+    Vector<f32x4> transformedVerts;
+    TransformEcsPointArray(Span<f32x3u>(assetHull.vertices.data(), assetHull.vertices.size()), signedScale, localRot, hasRot, scaledOffset, transformedVerts);
+    return BuildConvexHull(Span<f32x4>(transformedVerts.data(), transformedVerts.size()), Max(Max(assetHull.radius(), entry.skinRadius) * maxS, 0.0f));
+}
+
+Expected<HullShape> BuildEcsHullOrAssetShape(
+    in ColliderShapeEntry entry,
+    in Span<f32x4> hullPoints,
+    in VectorSingle signedScale,
+    in Optional<mut AssetManager> assetManager
+){
+    if(entry.convexHullAsset.valid() && assetManager.has_value()){
+        const auto hullAssetRes = LoadTypedAssetSync<ConvexHullAsset>(assetManager.value(), entry.convexHullAsset.name(), "PhysicsCollider");
+        if(!hullAssetRes.has_value())
+            return MakeUnexpected(Failure());
+        return TransformEcsHullShape(hullAssetRes.value().deref().hullShape(), entry, signedScale);
+    }
+    if(!entry.isBox && entry.meshAsset.valid() && assetManager.has_value()){
+        const auto meshRes = LoadTypedAssetSync<Mesh>(assetManager.value(), entry.meshAsset.name(), "PhysicsCollider");
+        if(!meshRes.has_value())
+            return MakeUnexpected(Failure());
+        in Vector<f32x3u> posStream = meshRes.value().deref().positionStream();
+        if(posStream.empty())
+            return MakeUnexpected(Failure());
+        const VectorSingle absScale = Abs(signedScale);
+        const f32 maxS = Vector3MaxComponent(absScale).x;
+        const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+        const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
+        const VectorSingle scaledOffset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
+        Vector<f32x4> transformedVerts;
+        TransformEcsPointArray(Span<f32x3u>(posStream.data(), posStream.size()), signedScale, localRot, hasRot, scaledOffset, transformedVerts);
+        return BuildConvexHull(Span<f32x4>(transformedVerts.data(), transformedVerts.size()), Max(entry.skinRadius * maxS, 0.0f));
+    }
+    return BuildEcsHullShape(entry, hullPoints, signedScale);
+}
+
+b8 ResolveOrCreateCachedCompoundHullGeometries(
+    in ColliderShapeEntry entry,
+    in VectorSingle signedScale,
+    in Optional<mut AssetManager> assetManager,
+    mut PhysicsWorld physicsWorld,
+    mut EcsPhysicsAssetCache assetCache,
+    mut Vector<HullGeometryId> outGeometryIds
+){
+    outGeometryIds.clear();
+    if(!entry.compoundHullAsset.valid() || !assetManager.has_value())
+        return false;
+    const Name assetName = entry.compoundHullAsset.name();
+    const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+    const f32x4 scaleVal(signedScale);
+    const f32x4 centerSkin(entry.center.x, entry.center.y, entry.center.z, entry.skinRadius);
+    const f32x4 rotVal(localRot);
+    const auto found = assetCache.compoundHullGeometries.find(assetName);
+    if(found != assetCache.compoundHullGeometries.end()){
+        const usize listCount = found.value().size();
+        for(usize i = 0u; i < listCount; ++i){
+            const EcsCachedCompoundHullGeometry item = found.value()[i];
+            if(
+                EcsF32x3BitEqual(VectorSingle(item.signedScale), signedScale)
+                && EcsF32x4BitEqual(VectorSingle(item.centerSkin), VectorSingle(centerSkin))
+                && EcsF32x4BitEqual(VectorSingle(item.localRotation), localRot)
+                && !item.geometryIds.empty()
+            ){
+                b8 allValid = true;
+                for(usize gi = 0u; gi < item.geometryIds.size(); ++gi){
+                    if(!physicsWorld.isHullGeometryValid(item.geometryIds[gi])){
+                        allValid = false;
+                        break;
+                    }
+                }
+                if(allValid){
+                    outGeometryIds = item.geometryIds;
+                    return true;
+                }
+            }
+        }
+    }
+
+    const auto compoundRes = LoadTypedAssetSync<CompoundHullAsset>(assetManager.value(), assetName, "PhysicsCollider");
+    if(!compoundRes.has_value())
+        return false;
+    in Vector<HullShape> srcHulls = compoundRes.value().deref().hullShapes();
+    if(srcHulls.empty())
+        return false;
+
+    Vector<HullGeometryId> createdIds;
+    createdIds.reserve(srcHulls.size());
+    for(usize hi = 0u; hi < srcHulls.size(); ++hi){
+        const Expected<HullShape> hullRes = TransformEcsHullShape(srcHulls[hi], entry, signedScale);
+        if(!hullRes.has_value()){
+            for(usize ri = 0u; ri < createdIds.size(); ++ri)
+                physicsWorld.destroyHullGeometry(createdIds[ri]);
+            return false;
+        }
+        const Expected<HullGeometryId> idRes = physicsWorld.createHullGeometry(hullRes.value());
+        if(!idRes.has_value()){
+            for(usize ri = 0u; ri < createdIds.size(); ++ri)
+                physicsWorld.destroyHullGeometry(createdIds[ri]);
+            return false;
+        }
+        createdIds.push_back(idRes.value());
+    }
+
+    EcsCachedCompoundHullGeometry rec;
+    rec.signedScale = scaleVal;
+    rec.centerSkin = centerSkin;
+    rec.localRotation = rotVal;
+    rec.geometryIds = createdIds;
+    assetCache.compoundHullGeometries[assetName].push_back(rec);
+    outGeometryIds = createdIds;
+    return true;
+}
+
+b8 ResolveOrCreateCachedHullGeometry(
+    in ColliderShapeEntry entry,
+    in Span<f32x4> hullPoints,
+    in VectorSingle signedScale,
+    in Optional<mut AssetManager> assetManager,
+    mut PhysicsWorld physicsWorld,
+    mut EcsPhysicsAssetCache assetCache,
+    mut HullGeometryId outGeometryId
+){
+    outGeometryId = HullGeometryId();
+    if(!entry.convexHullAsset.valid() || !assetManager.has_value())
+        return false;
+    const Name assetName = entry.convexHullAsset.name();
+    const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+    const f32x4 scaleVal(signedScale);
+    const f32x4 centerSkin(entry.center.x, entry.center.y, entry.center.z, entry.skinRadius);
+    const f32x4 rotVal(localRot);
+    const auto found = assetCache.hullGeometries.find(assetName);
+    if(found != assetCache.hullGeometries.end()){
+        const usize listCount = found.value().size();
+        for(usize i = 0u; i < listCount; ++i){
+            const EcsCachedHullGeometry item = found.value()[i];
+            if(
+                EcsF32x3BitEqual(VectorSingle(item.signedScale), signedScale)
+                && EcsF32x4BitEqual(VectorSingle(item.centerSkin), VectorSingle(centerSkin))
+                && EcsF32x4BitEqual(VectorSingle(item.localRotation), localRot)
+                && physicsWorld.isHullGeometryValid(item.geometryId)
+            ){
+                outGeometryId = item.geometryId;
+                return true;
+            }
+        }
+    }
+    const Expected<HullShape> hullRes = BuildEcsHullOrAssetShape(entry, hullPoints, signedScale, assetManager);
+    if(!hullRes.has_value())
+        return false;
+    const Expected<HullGeometryId> idRes = physicsWorld.createHullGeometry(hullRes.value());
+    if(!idRes.has_value())
+        return false;
+    EcsCachedHullGeometry rec;
+    rec.signedScale = scaleVal;
+    rec.centerSkin = centerSkin;
+    rec.localRotation = rotVal;
+    rec.geometryId = idRes.value();
+    assetCache.hullGeometries[assetName].push_back(rec);
+    outGeometryId = rec.geometryId;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

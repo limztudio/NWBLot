@@ -280,6 +280,14 @@ Expected<GpuGraphResourceSetId> GatherImportedOutputBufferResourceSet(
     return importedSet.value();
 }
 
+GpuTaskResourceSetUse MakeResourceSetUse(in GpuGraphResourceSetId resources, in ResourceStates state, in GpuTaskResourceAccess access){
+    GpuTaskResourceSetUse use;
+    use.resourceSet = resources;
+    use.requiredState = state;
+    use.access = access;
+    return use;
+}
+
 GpuTaskDesc TaskDesc(in Name identity, in StringView label){
     GpuTaskSchedulingHint scheduling;
     scheduling.cost = GpuTaskCostHint::Tiny;
@@ -290,6 +298,19 @@ GpuTaskDesc TaskDesc(in Name identity, in StringView label){
     GpuTaskDesc desc;
     desc.setIdentity(identity).setMarkerLabel(label).setScheduling(scheduling);
     return desc;
+}
+
+GpuTaskDesc TaskDesc(in Name identity, in StringView label, in borrow GpuTaskId dependency){
+    GpuTaskDesc desc = TaskDesc(identity, label);
+    if(dependency.valid())
+        desc.setDependency(dependency);
+    return desc;
+}
+
+Optional<GpuPhysicalQueueInfo> QueueForTask(in GpuTaskRecordContext context, in GpuTaskId task){
+    if(!task.valid())
+        return Optional<GpuPhysicalQueueInfo>();
+    return context.compiledPlan.findQueueInfoForTask(task);
 }
 
 

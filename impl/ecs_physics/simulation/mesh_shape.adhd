@@ -1,0 +1,1045 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/math.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class MeshTriangle{
+    public f32x3u v0(0.0f, 0.0f, 0.0f);
+    public f32x3u v1(0.0f, 0.0f, 0.0f);
+    public f32x3u v2(0.0f, 0.0f, 0.0f);
+    public f32x3u normal(0.0f, 1.0f, 0.0f);
+}
+
+class MeshBvhNode{
+    public f32x3_u32 aabbMinLeft(0.0f, 0.0f, 0.0f, 0u);
+    public f32x3_u32 aabbMaxRight(0.0f, 0.0f, 0.0f, 0u);
+
+    public Aabb3D aabb()const{
+        return Aabb3D(VectorSingle(this.aabbMinLeft, 0.0f), VectorSingle(this.aabbMaxRight, 0.0f));
+    }
+
+    public u32 leftOrFirst()const{
+        return this.aabbMinLeft.w;
+    }
+
+    public u32 rightOrCount()const{
+        return this.aabbMaxRight.w & 0x7fffffffu;
+    }
+
+    public b8 isLeaf()const{
+        return (this.aabbMaxRight.w & 0x80000000u) != 0u;
+    }
+
+    public void setAabb(in Aabb3D box){
+        this.aabbMinLeft = f32x3_u32(box.lowerBound.x, box.lowerBound.y, box.lowerBound.z, this.aabbMinLeft.w);
+        this.aabbMaxRight = f32x3_u32(box.upperBound.x, box.upperBound.y, box.upperBound.z, this.aabbMaxRight.w);
+    }
+
+    public void setChildren(in u32 left, in u32 right, in b8 leaf){
+        this.aabbMinLeft.w = left;
+        u32 encoded = right & 0x7fffffffu;
+        if(leaf)
+            encoded |= 0x80000000u;
+        this.aabbMaxRight.w = encoded;
+    }
+}
+
+class MeshRefitNeighborCache{
+    public u32 weldedVertCount = 0u;
+    public u32 generation = 0u;
+    public usize triCount = 0u;
+    public Vector<Array<u32, 3u>> triNeighbors;
+    public Vector<Array<u32, 3u>> weldedTriVerts;
+
+    public void clear(){
+        this.weldedVertCount = 0u;
+        this.generation = 0u;
+        this.triCount = 0u;
+        this.triNeighbors.clear();
+        this.weldedTriVerts.clear();
+    }
+}
+
+class MeshShape{
+    public Vector<MeshTriangle> triangles;
+    public Vector<MeshBvhNode> nodes;
+    public Vector<SurfaceMaterial> materials;
+    public Vector<u16> triangleMaterialIndices;
+    public Vector<u32> triangleUserData;
+    public f32x4 localAabbMinRadius(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x3_u32 localAabbMaxMeta(0.0f, 0.0f, 0.0f, 0u);
+    public f32 cachedBuoyancyVolume = -1.0f;
+    public f32 cachedCoreVolume = -1.0f;
+    public b8 cachedFlipWinding = false;
+
+    public f32 radius()const{
+        return this.localAabbMinRadius.w;
+    }
+
+    public b8 isClosed()const{
+        return (this.localAabbMaxMeta.w & 0x80000000u) != 0u;
+    }
+
+    public MeshSidedness sidedness()const{
+        if((this.localAabbMaxMeta.w & 0x40000000u) != 0u)
+            return MeshSidedness::SingleSided;
+        return MeshSidedness::DoubleSided;
+    }
+
+    public void setSidedness(in MeshSidedness s){
+        if(s == MeshSidedness::SingleSided)
+            this.localAabbMaxMeta.w |= 0x40000000u;
+        else
+            this.localAabbMaxMeta.w &= ~0x40000000u;
+    }
+
+    public u32 bvhNodeCount()const{
+        return this.localAabbMaxMeta.w & 0x3fffffffu;
+    }
+
+    public u8 triangleEdgeFlag(in u32 triIdx)const{
+        const u32 bvhCount = this.bvhNodeCount();
+        const usize slot = cast<usize>(bvhCount + (triIdx >> 3u));
+        if(slot >= this.nodes.size())
+            return 0u;
+        const u32 shift = (triIdx & 3u) * 8u;
+        if(((triIdx >> 2u) & 1u) == 0u)
+            return cast<u8>((this.nodes[slot].aabbMinLeft.w >> shift) & 0xffu);
+        return cast<u8>((this.nodes[slot].aabbMaxRight.w >> shift) & 0xffu);
+    }
+
+    public SurfaceMaterial triangleMaterial(in u32 triIdx, in SurfaceMaterial fallback)const{
+        if(triIdx < cast<u32>(this.triangleMaterialIndices.size())){
+            const usize matIdx = cast<usize>(this.triangleMaterialIndices[triIdx]);
+            if(matIdx < this.materials.size())
+                return this.materials[matIdx];
+        }
+        return fallback;
+    }
+
+    public u32 triangleUserDataAt(in u32 triIdx)const{
+        if(triIdx < cast<u32>(this.triangleUserData.size()))
+            return this.triangleUserData[triIdx];
+        return 0u;
+    }
+
+    public Aabb3D localAabb()const{
+        return Aabb3D(VectorSingle(this.localAabbMinRadius, 0.0f), VectorSingle(this.localAabbMaxMeta, 0.0f));
+    }
+
+    public void setLocalAabb(in Aabb3D box){
+        this.localAabbMinRadius = f32x4(VectorSingle(box.lowerBound), this.localAabbMinRadius.w);
+        this.localAabbMaxMeta = f32x3_u32(box.upperBound.x, box.upperBound.y, box.upperBound.z, this.localAabbMaxMeta.w);
+    }
+
+    public u32 triangleMetaWordAt(in usize wordIdx)const{
+        const u32 bvhCount = this.bvhNodeCount();
+        const usize flagSlots = (this.triangles.size() + 7u) >> 3u;
+        const usize slot = cast<usize>(bvhCount) + flagSlots + (wordIdx >> 1u);
+        if(slot >= this.nodes.size())
+            return 0u;
+        if((wordIdx & 1u) == 0u)
+            return this.nodes[slot].aabbMinLeft.w;
+        return this.nodes[slot].aabbMaxRight.w;
+    }
+
+    public b8 refitBvhWithCache(in Span<f32x4> newVertices, in u32 cacheGen, mut MeshRefitNeighborCache cache, mut Vector<u8> edgeFlagsScratch, mut Vector<u8> sharpVertsScratch);
+}
+
+class MeshEdgeAdjacency{
+    public Array<u32, 2u> triIdx;
+    public Array<u8, 2u> edgeIdx;
+    public Array<u8, 2u> forward;
+    public u32 count = 0u;
+}
+
+f32 MeshTriCentroidAxis(in Aabb3D box, in usize axis){
+    return (VectorGetByIndex(VectorSingle(box.lowerBound), cast<isize>(axis)) + VectorGetByIndex(VectorSingle(box.upperBound), cast<isize>(axis))) * 0.5f;
+}
+
+void PartitionMeshBvhMedian(
+    in Span<Aabb3D> triAabbs,
+    mut Vector<u32> triOrder,
+    in usize beginIdx,
+    in usize endIdx,
+    in usize axis
+){
+    const usize count = endIdx - beginIdx;
+    if(count <= 2u)
+        return;
+    const usize target = beginIdx + (count / 2u);
+    usize l = beginIdx;
+    usize r = endIdx - 1u;
+    usize maxSteps = count + 4u;
+    while(l < r && maxSteps > 0u){
+        --maxSteps;
+        const usize midP = l + ((r - l) / 2u);
+        const f32 pivot = MeshTriCentroidAxis(triAabbs[triOrder[midP]], axis);
+        usize i = l;
+        usize j = r;
+        while(i <= j){
+            while(i <= r && MeshTriCentroidAxis(triAabbs[triOrder[i]], axis) < pivot)
+                ++i;
+            while(j >= l && MeshTriCentroidAxis(triAabbs[triOrder[j]], axis) > pivot){
+                if(j == 0u)
+                    break;
+                --j;
+            }
+            if(i <= j){
+                const u32 tmp = triOrder[i];
+                triOrder[i] = triOrder[j];
+                triOrder[j] = tmp;
+                ++i;
+                if(j == 0u)
+                    break;
+                --j;
+            }
+        }
+        if(j < l || i > r)
+            break;
+        if(j < target)
+            l = i;
+        else
+            r = j;
+        if(target < i && j < target)
+            break;
+    }
+}
+
+isize FloorToIsize(in f32 v){
+    const isize t = cast<isize>(v);
+    if(cast<f32>(t) > v)
+        return t - 1;
+    return t;
+}
+
+f32 MeshBvhBoxHalfArea(in VectorSingle bMin, in VectorSingle bMax){
+    const VectorSingle e = Max(VectorSingle(0.0f), VectorSingle(bMax - bMin, 0.0f));
+    return e.x * e.y + e.y * e.z + e.z * e.x;
+}
+
+u32 BuildAabbBvhRecursive(
+    mut Vector<MeshBvhNode> outNodes,
+    in Span<Aabb3D> itemAabbs,
+    in usize maxLeafItems,
+    mut Vector<u32> itemOrder,
+    in usize beginIdx,
+    in usize endIdx,
+    in u32 depth
+){
+    const u32 nodeIdx = cast<u32>(outNodes.size());
+    outNodes.push_back(MeshBvhNode());
+
+    VectorSingle boxMin(itemAabbs[itemOrder[beginIdx]].lowerBound);
+    VectorSingle boxMax(itemAabbs[itemOrder[beginIdx]].upperBound);
+    VectorSingle centMin = (boxMin + boxMax) * 0.5f;
+    VectorSingle centMax = centMin;
+    for(usize i = beginIdx + 1u; i < endIdx; ++i){
+        in Aabb3D itemBox = itemAabbs[itemOrder[i]];
+        const VectorSingle lo(itemBox.lowerBound);
+        const VectorSingle hi(itemBox.upperBound);
+        boxMin = Min(boxMin, lo);
+        boxMax = Max(boxMax, hi);
+        const VectorSingle c = (lo + hi) * 0.5f;
+        centMin = Min(centMin, c);
+        centMax = Max(centMax, c);
+    }
+    outNodes[nodeIdx].aabbMinLeft = f32x3_u32(boxMin.x, boxMin.y, boxMin.z, outNodes[nodeIdx].aabbMinLeft.w);
+    outNodes[nodeIdx].aabbMaxRight = f32x3_u32(boxMax.x, boxMax.y, boxMax.z, outNodes[nodeIdx].aabbMaxRight.w);
+
+    const usize itemCount = endIdx - beginIdx;
+    if(itemCount <= maxLeafItems){
+        outNodes[nodeIdx].setChildren(cast<u32>(beginIdx), cast<u32>(itemCount), true);
+        return nodeIdx;
+    }
+
+    const VectorSingle cExt = centMax - centMin;
+    f32 bestCost = s_MaxF32;
+    usize bestAxis = 0u;
+    u32 bestSplitBin = 0u;
+    b8 foundBest = false;
+
+    if(depth < 24u){
+        for(usize axis = 0u; axis < 3u; ++axis){
+            const f32 axisLen = VectorGetByIndex(cExt, cast<isize>(axis));
+            if(axisLen <= 1.0e-6f)
+                continue;
+            const f32 cAxisMin = VectorGetByIndex(centMin, cast<isize>(axis));
+            const f32 invScale = 8.0f / axisLen;
+
+            Array<u32, 8u> binCounts;
+            Array<f32x4, 8u> binMins;
+            Array<f32x4, 8u> binMaxs;
+            for(u32 bi = 0u; bi < 8u; ++bi){
+                binCounts[bi] = 0u;
+                binMins[bi] = f32x4(s_MaxF32, s_MaxF32, s_MaxF32, 0.0f);
+                binMaxs[bi] = f32x4(-s_MaxF32, -s_MaxF32, -s_MaxF32, 0.0f);
+            }
+
+            for(usize i = beginIdx; i < endIdx; ++i){
+                in Aabb3D itemBox = itemAabbs[itemOrder[i]];
+                const f32 cVal = MeshTriCentroidAxis(itemBox, axis);
+                const isize rawBin = cast<isize>((cVal - cAxisMin) * invScale);
+                u32 bi = 0u;
+                if(rawBin > 0){
+                    bi = cast<u32>(rawBin);
+                    if(bi > 7u)
+                        bi = 7u;
+                }
+                binCounts[bi] += 1u;
+                binMins[bi] = f32x4(Min(VectorSingle(binMins[bi]), VectorSingle(itemBox.lowerBound)), 0.0f);
+                binMaxs[bi] = f32x4(Max(VectorSingle(binMaxs[bi]), VectorSingle(itemBox.upperBound)), 0.0f);
+            }
+
+            Array<u32, 7u> leftCounts;
+            Array<f32, 7u> leftAreas;
+            u32 runLeftCount = 0u;
+            VectorSingle runLeftMin(s_MaxF32);
+            VectorSingle runLeftMax(-s_MaxF32);
+            for(usize k = 0u; k < 7u; ++k){
+                if(binCounts[k] > 0u){
+                    runLeftCount += binCounts[k];
+                    runLeftMin = Min(runLeftMin, VectorSingle(binMins[k]));
+                    runLeftMax = Max(runLeftMax, VectorSingle(binMaxs[k]));
+                }
+                leftCounts[k] = runLeftCount;
+                if(runLeftCount > 0u)
+                    leftAreas[k] = MeshBvhBoxHalfArea(runLeftMin, runLeftMax);
+                else
+                    leftAreas[k] = 0.0f;
+            }
+
+            u32 runRightCount = 0u;
+            VectorSingle runRightMin(s_MaxF32);
+            VectorSingle runRightMax(-s_MaxF32);
+            for(usize kRev = 7u; kRev > 0u; --kRev){
+                const usize k = kRev - 1u;
+                const usize rb = k + 1u;
+                if(binCounts[rb] > 0u){
+                    runRightCount += binCounts[rb];
+                    runRightMin = Min(runRightMin, VectorSingle(binMins[rb]));
+                    runRightMax = Max(runRightMax, VectorSingle(binMaxs[rb]));
+                }
+                if(leftCounts[k] > 0u && runRightCount > 0u){
+                    const f32 cost = cast<f32>(leftCounts[k]) * leftAreas[k] + cast<f32>(runRightCount) * MeshBvhBoxHalfArea(runRightMin, runRightMax);
+                    if(cost < bestCost){
+                        bestCost = cost;
+                        bestAxis = axis;
+                        bestSplitBin = cast<u32>(k);
+                        foundBest = true;
+                    }
+                }
+            }
+        }
+    }
+
+    usize midIdx = beginIdx;
+    if(foundBest){
+        const f32 cAxisMinBest = VectorGetByIndex(centMin, cast<isize>(bestAxis));
+        const f32 invScaleBest = 8.0f / VectorGetByIndex(cExt, cast<isize>(bestAxis));
+        for(usize i = beginIdx; i < endIdx; ++i){
+            const f32 cVal = MeshTriCentroidAxis(itemAabbs[itemOrder[i]], bestAxis);
+            const isize rawBin = cast<isize>((cVal - cAxisMinBest) * invScaleBest);
+            u32 bi = 0u;
+            if(rawBin > 0){
+                bi = cast<u32>(rawBin);
+                if(bi > 7u)
+                    bi = 7u;
+            }
+            if(bi <= bestSplitBin){
+                const u32 tmp = itemOrder[i];
+                itemOrder[i] = itemOrder[midIdx];
+                itemOrder[midIdx] = tmp;
+                ++midIdx;
+            }
+        }
+    }
+
+    if(!foundBest || midIdx == beginIdx || midIdx == endIdx){
+        const VectorSingle ext = boxMax - boxMin;
+        usize splitAxis = 0u;
+        if(ext.y > ext.x && ext.y >= ext.z)
+            splitAxis = 1u;
+        else if(ext.z > ext.x && ext.z > ext.y)
+            splitAxis = 2u;
+        PartitionMeshBvhMedian(itemAabbs, itemOrder, beginIdx, endIdx, splitAxis);
+        midIdx = beginIdx + (itemCount / 2u);
+    }
+
+    const u32 leftIdx = BuildAabbBvhRecursive(outNodes, itemAabbs, maxLeafItems, itemOrder, beginIdx, midIdx, depth + 1u);
+    const u32 rightIdx = BuildAabbBvhRecursive(outNodes, itemAabbs, maxLeafItems, itemOrder, midIdx, endIdx, depth + 1u);
+    outNodes[nodeIdx].setChildren(leftIdx, rightIdx, false);
+    return nodeIdx;
+}
+
+void WeldMeshVerticesByPosition(in Span<f32x4> vertices, mut Vector<u32> outWeldedVerts){
+    outWeldedVerts.resize(vertices.size(), 0u);
+    Vector<u32> nextSameCell;
+    nextSameCell.resize(vertices.size(), s_NullIndex);
+    HashMap<u64, u32> weldBuckets;
+    weldBuckets.reserve(vertices.size());
+    const f32 invWeldCell = 5000.0f;
+    const f32 weldEpsSq = 1.0e-8f;
+    for(usize vi = 0u; vi < vertices.size(); ++vi){
+        const VectorSingle vp(vertices[vi].x, vertices[vi].y, vertices[vi].z, 0.0f);
+        const isize ix = FloorToIsize(vp.x * invWeldCell);
+        const isize iy = FloorToIsize(vp.y * invWeldCell);
+        const isize iz = FloorToIsize(vp.z * invWeldCell);
+        b8 matched = false;
+        u32 matchedId = cast<u32>(vi);
+        for(isize dx = -1; dx <= 1 && !matched; ++dx){
+            for(isize dy = -1; dy <= 1 && !matched; ++dy){
+                for(isize dz = -1; dz <= 1 && !matched; ++dz){
+                    const u64 nKey = HashGridCellCoord3D(cast<i64>(ix + dx), cast<i64>(iy + dy), cast<i64>(iz + dz));
+                    const auto foundBucket = weldBuckets.find(nKey);
+                    if(foundBucket == weldBuckets.end())
+                        continue;
+                    u32 cand = foundBucket.value();
+                    while(cand != s_NullIndex){
+                        const VectorSingle cp(vertices[cand].x, vertices[cand].y, vertices[cand].z, 0.0f);
+                        if(LengthSq(VectorSingle(vp - cp, 0.0f).xyz) <= weldEpsSq){
+                            matchedId = outWeldedVerts[cand];
+                            matched = true;
+                            break;
+                        }
+                        cand = nextSameCell[cand];
+                    }
+                }
+            }
+        }
+        if(matched){
+            outWeldedVerts[vi] = matchedId;
+        }
+        else{
+            outWeldedVerts[vi] = cast<u32>(vi);
+            const u64 selfKey = HashGridCellCoord3D(cast<i64>(ix), cast<i64>(iy), cast<i64>(iz));
+            const auto foundSelf = weldBuckets.find(selfKey);
+            if(foundSelf == weldBuckets.end()){
+                weldBuckets.emplace(selfKey, cast<u32>(vi));
+            }
+            else{
+                nextSameCell[vi] = foundSelf.value();
+                foundSelf.value() = cast<u32>(vi);
+            }
+        }
+    }
+}
+
+void AccumulateTriangleMeshEdgeAdjacency(
+    in usize triIdx,
+    in u32 v0,
+    in u32 v1,
+    in u32 v2,
+    mut HashMap<u64, MeshEdgeAdjacency> ioEdgeMap
+){
+    Array<u32, 3u> vIds;
+    vIds[0u] = v0;
+    vIds[1u] = v1;
+    vIds[2u] = v2;
+    for(u32 e = 0u; e < 3u; ++e){
+        const u32 a = vIds[e];
+        const u32 b = vIds[(e + 1u) % 3u];
+        if(a == b)
+            continue;
+        const u64 key = PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b));
+        const auto foundEdge = ioEdgeMap.find(key);
+        if(foundEdge == ioEdgeMap.end()){
+            MeshEdgeAdjacency rec;
+            rec.triIdx[0u] = cast<u32>(triIdx);
+            rec.edgeIdx[0u] = cast<u8>(e);
+            if(a < b)
+                rec.forward[0u] = 1u;
+            else
+                rec.forward[0u] = 0u;
+            rec.count = 1u;
+            ioEdgeMap.emplace(key, rec);
+        }
+        else{
+            mut MeshEdgeAdjacency rec = foundEdge.value();
+            if(rec.count < 2u){
+                rec.triIdx[rec.count] = cast<u32>(triIdx);
+                rec.edgeIdx[rec.count] = cast<u8>(e);
+                if(a < b)
+                    rec.forward[rec.count] = 1u;
+                else
+                    rec.forward[rec.count] = 0u;
+            }
+            ++rec.count;
+        }
+    }
+}
+
+void ComputeMeshInternalEdgeFlags(
+    in Vector<MeshTriangle> triangles,
+    in Vector<u32x4> weldedTriIndices,
+    in Span<f32x4> vertices,
+    mut Vector<u8> outEdgeFlags,
+    mut b8 outClosedMesh
+){
+    HashMap<u64, MeshEdgeAdjacency> edgeMap;
+    edgeMap.reserve(triangles.size() * 2u);
+    for(usize ti = 0u; ti < triangles.size(); ++ti){
+        const u32x4 iv = weldedTriIndices[ti];
+        AccumulateTriangleMeshEdgeAdjacency(ti, iv.x, iv.y, iv.z, edgeMap);
+    }
+
+    outEdgeFlags.clear();
+    outEdgeFlags.resize(triangles.size(), 0u);
+    outClosedMesh = true;
+    for(in auto kv : edgeMap){
+        in MeshEdgeAdjacency rec = kv.second;
+        if(rec.count != 2u || rec.forward[0u] == rec.forward[1u]){
+            outClosedMesh = false;
+            continue;
+        }
+        const u32 tA = rec.triIdx[0u];
+        const u32 tB = rec.triIdx[1u];
+        const u8 eA = rec.edgeIdx[0u];
+        const u8 eB = rec.edgeIdx[1u];
+        const VectorSingle nA = VectorSingle(triangles[tA].normal, 0.0f);
+        const VectorSingle nB = VectorSingle(triangles[tB].normal, 0.0f);
+
+        const u32x4 ivA = weldedTriIndices[tA];
+        u32 edgeVertA = ivA.x;
+        if(eA == 1u)
+            edgeVertA = ivA.y;
+        else if(eA == 2u)
+            edgeVertA = ivA.z;
+
+        const u32x4 ivB = weldedTriIndices[tB];
+        u32 oppVertB = ivB.z;
+        if(eB == 1u)
+            oppVertB = ivB.x;
+        else if(eB == 2u)
+            oppVertB = ivB.y;
+
+        const VectorSingle pEdgeA = VectorSingle(vertices[edgeVertA]);
+        const VectorSingle pOppB = VectorSingle(vertices[oppVertB]);
+        const b8 coplanar = Dot(nA.xyz, nB.xyz) >= 0.999f;
+        const b8 concave = Dot(nA.xyz, VectorSingle(pOppB - pEdgeA, 0.0f).xyz) > 1.0e-5f;
+        if(coplanar || concave){
+            outEdgeFlags[tA] |= cast<u8>(1u << eA);
+            outEdgeFlags[tB] |= cast<u8>(1u << eB);
+        }
+    }
+
+    Vector<u8> vertexHasSharpEdge(vertices.size(), 0u);
+    for(usize ti = 0u; ti < triangles.size(); ++ti){
+        const u32x4 iv = weldedTriIndices[ti];
+        const u8 ef = outEdgeFlags[ti];
+        Array<u32, 3u> vIds;
+        vIds[0u] = iv.x;
+        vIds[1u] = iv.y;
+        vIds[2u] = iv.z;
+        for(u32 c = 0u; c < 3u; ++c){
+            const u32 ePrev = (c + 2u) % 3u;
+            const u32 eNext = c;
+            if((ef & (1u << ePrev)) == 0u || (ef & (1u << eNext)) == 0u)
+                vertexHasSharpEdge[vIds[c]] = 1u;
+        }
+    }
+    for(usize ti = 0u; ti < triangles.size(); ++ti){
+        const u32x4 iv = weldedTriIndices[ti];
+        if(vertexHasSharpEdge[iv.x] == 0u)
+            outEdgeFlags[ti] |= 0x08u;
+        if(vertexHasSharpEdge[iv.y] == 0u)
+            outEdgeFlags[ti] |= 0x10u;
+        if(vertexHasSharpEdge[iv.z] == 0u)
+            outEdgeFlags[ti] |= 0x20u;
+    }
+}
+
+VectorSingle GetMeshTriangleCornerPos(in MeshTriangle tri, in u32 slot){
+    if(slot == 0u)
+        return VectorSingle(tri.v0.x, tri.v0.y, tri.v0.z, 0.0f);
+    if(slot == 1u)
+        return VectorSingle(tri.v1.x, tri.v1.y, tri.v1.z, 0.0f);
+    return VectorSingle(tri.v2.x, tri.v2.y, tri.v2.z, 0.0f);
+}
+
+void ComputeMeshBuoyancyCoreAndTotal(in MeshShape mesh, mut f32 outCoreVol, mut b8 outFlipWinding, mut f32 outTotalVol){
+    if(mesh.triangles.empty()){
+        outCoreVol = 0.0f;
+        outFlipWinding = false;
+        outTotalVol = 0.0f;
+        return;
+    }
+    const f32 r = mesh.radius();
+    if(mesh.isClosed()){
+        const VectorSingle refPt = VectorSingle(mesh.triangles[0u].v0, 0.0f);
+        f32 volume6 = 0.0f;
+        f32 skinVol = 0.0f;
+        for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
+            in MeshTriangle tri = mesh.triangles[ti];
+            const VectorSingle tv0 = VectorSingle(tri.v0, 0.0f);
+            const VectorSingle tv1 = VectorSingle(tri.v1, 0.0f);
+            const VectorSingle tv2 = VectorSingle(tri.v2, 0.0f);
+            volume6 += Dot((tv0 - refPt).xyz, Cross(tv1 - refPt, tv2 - refPt).xyz);
+            if(r > 0.0f){
+                const f32 twiceArea = Length(Cross(tv1 - tv0, tv2 - tv0).xyz);
+                if(twiceArea > 1.0e-10f)
+                    skinVol += 0.5f * twiceArea * r;
+            }
+        }
+        outFlipWinding = (volume6 < 0.0f);
+        outCoreVol = Abs(VectorSingle(volume6)).x * (1.0f / 6.0f);
+        outTotalVol = outCoreVol + skinVol;
+        return;
+    }
+    outFlipWinding = false;
+    outCoreVol = 0.0f;
+    f32 surfArea = 0.0f;
+    for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
+        in MeshTriangle tri = mesh.triangles[ti];
+        const VectorSingle tv0 = VectorSingle(tri.v0, 0.0f);
+        const VectorSingle tv1 = VectorSingle(tri.v1, 0.0f);
+        const VectorSingle tv2 = VectorSingle(tri.v2, 0.0f);
+        const f32 twiceArea = Length(Cross(tv1 - tv0, tv2 - tv0).xyz);
+        surfArea += 0.5f * twiceArea;
+    }
+    outTotalVol = surfArea * Max(2.0f * r, 0.02f);
+}
+
+f32 ComputeMeshBuoyancyVolume(in MeshShape mesh){
+    f32 coreVol = 0.0f;
+    b8 flipWinding = false;
+    f32 totalVol = 0.0f;
+    ComputeMeshBuoyancyCoreAndTotal(mesh, coreVol, flipWinding, totalVol);
+    return totalVol;
+}
+
+void PrepareMeshNeighborCache(in MeshShape mesh, in u32 cacheGen, mut MeshRefitNeighborCache outCache){
+    const usize tCount = mesh.triangles.size();
+    outCache.triNeighbors.resize(tCount);
+    outCache.weldedTriVerts.resize(tCount);
+    outCache.weldedVertCount = 0u;
+    outCache.generation = cacheGen;
+    outCache.triCount = tCount;
+    for(usize ti = 0u; ti < tCount; ++ti){
+        outCache.triNeighbors[ti][0u] = s_NullIndex;
+        outCache.triNeighbors[ti][1u] = s_NullIndex;
+        outCache.triNeighbors[ti][2u] = s_NullIndex;
+        outCache.weldedTriVerts[ti][0u] = 0u;
+        outCache.weldedTriVerts[ti][1u] = 0u;
+        outCache.weldedTriVerts[ti][2u] = 0u;
+    }
+    if(tCount == 0u || tCount >= 0x03ffffffu)
+        return;
+
+    Vector<f32x4> cornerVerts;
+    cornerVerts.resize(tCount * 3u);
+    for(usize ti = 0u; ti < tCount; ++ti){
+        in MeshTriangle tri = mesh.triangles[ti];
+        cornerVerts[ti * 3u + 0u] = f32x4(tri.v0.x, tri.v0.y, tri.v0.z, 0.0f);
+        cornerVerts[ti * 3u + 1u] = f32x4(tri.v1.x, tri.v1.y, tri.v1.z, 0.0f);
+        cornerVerts[ti * 3u + 2u] = f32x4(tri.v2.x, tri.v2.y, tri.v2.z, 0.0f);
+    }
+
+    Vector<u32> weldedIds;
+    WeldMeshVerticesByPosition(Span<f32x4>(cornerVerts), weldedIds);
+    Vector<u32> denseMap;
+    denseMap.resize(cornerVerts.size(), 0u);
+    u32 denseCount = 0u;
+    for(usize k = 0u; k < cornerVerts.size(); ++k){
+        const u32 wId = weldedIds[k];
+        if(wId == cast<u32>(k)){
+            denseMap[k] = denseCount;
+            ++denseCount;
+        }
+        else{
+            denseMap[k] = denseMap[wId];
+        }
+    }
+    outCache.weldedVertCount = denseCount;
+
+    HashMap<u64, MeshEdgeAdjacency> edgeMap;
+    edgeMap.reserve(tCount * 2u);
+    for(usize ti = 0u; ti < tCount; ++ti){
+        const u32 v0 = denseMap[ti * 3u + 0u];
+        const u32 v1 = denseMap[ti * 3u + 1u];
+        const u32 v2 = denseMap[ti * 3u + 2u];
+        outCache.weldedTriVerts[ti][0u] = v0;
+        outCache.weldedTriVerts[ti][1u] = v1;
+        outCache.weldedTriVerts[ti][2u] = v2;
+        AccumulateTriangleMeshEdgeAdjacency(ti, v0, v1, v2, edgeMap);
+    }
+
+    for(in auto kv : edgeMap){
+        in MeshEdgeAdjacency rec = kv.second;
+        if(rec.count != 2u || rec.forward[0u] == rec.forward[1u])
+            continue;
+        const u32 tA = rec.triIdx[0u];
+        const u32 tB = rec.triIdx[1u];
+        const u32 eA = cast<u32>(rec.edgeIdx[0u]);
+        const u32 eB = cast<u32>(rec.edgeIdx[1u]);
+        const u32 oppSlotA = (eA + 2u) % 3u;
+        const u32 oppSlotB = (eB + 2u) % 3u;
+        outCache.triNeighbors[tA][eA] = (tB << 6u) | (eB << 4u) | (oppSlotB << 2u) | eA;
+        outCache.triNeighbors[tB][eB] = (tA << 6u) | (eA << 4u) | (oppSlotA << 2u) | eB;
+    }
+}
+
+void PrepareMeshBuoyancyVolumeCache(mut MeshShape mesh){
+    ComputeMeshBuoyancyCoreAndTotal(mesh, mesh.cachedCoreVolume, mesh.cachedFlipWinding, mesh.cachedBuoyancyVolume);
+}
+
+Expected<MeshShape> MakeMeshShapeWithMaterials(
+    in Span<f32x4> vertices,
+    in Span<u32> indices,
+    in f32 radius,
+    in MeshSidedness sidedness,
+    in Span<SurfaceMaterial> materials,
+    in Span<u16> triangleMaterialIndices,
+    in Span<u32> triangleUserData
+){
+    if(vertices.empty() || indices.empty() || (indices.size() % 3u) != 0u || !IsFinite(VectorSingle(radius)) || radius < 0.0f)
+        return MakeUnexpected(Failure());
+
+    const usize inputTriCount = indices.size() / 3u;
+    if(!triangleMaterialIndices.empty() && (triangleMaterialIndices.size() != inputTriCount || materials.empty()))
+        return MakeUnexpected(Failure());
+    if(!triangleUserData.empty() && triangleUserData.size() != inputTriCount)
+        return MakeUnexpected(Failure());
+
+    for(usize i = 0u; i < vertices.size(); ++i){
+        if(!IsValidPositionVec3(VectorSingle(vertices[i])))
+            return MakeUnexpected(Failure());
+    }
+
+    Vector<u32> weldedVerts;
+    WeldMeshVerticesByPosition(vertices, weldedVerts);
+
+    Vector<MeshTriangle> rawTriangles;
+    Vector<Aabb3D> rawTriAabbs;
+    Vector<u32x4> rawTriIndices;
+    Vector<u32x4> rawOriginalTriIndices;
+    Vector<u16> rawMatIndices;
+    Vector<u32> rawUserData;
+    rawTriangles.reserve(inputTriCount);
+    rawTriAabbs.reserve(inputTriCount);
+    rawTriIndices.reserve(inputTriCount);
+    rawOriginalTriIndices.reserve(inputTriCount);
+    if(!triangleMaterialIndices.empty())
+        rawMatIndices.reserve(inputTriCount);
+    if(!triangleUserData.empty())
+        rawUserData.reserve(inputTriCount);
+
+    for(usize i = 0u; i < indices.size(); i += 3u){
+        const usize rawTriIdx = i / 3u;
+        const u32 i0 = indices[i];
+        const u32 i1 = indices[i + 1u];
+        const u32 i2 = indices[i + 2u];
+        if(i0 >= vertices.size() || i1 >= vertices.size() || i2 >= vertices.size())
+            return MakeUnexpected(Failure());
+        if(!triangleMaterialIndices.empty() && cast<usize>(triangleMaterialIndices[rawTriIdx]) >= materials.size())
+            return MakeUnexpected(Failure());
+
+        const VectorSingle p0 = VectorSingle(vertices[i0]);
+        const VectorSingle p1 = VectorSingle(vertices[i1]);
+        const VectorSingle p2 = VectorSingle(vertices[i2]);
+        const VectorSingle cr = Cross(VectorSingle(p1 - p0, 0.0f), VectorSingle(p2 - p0, 0.0f));
+        if(LengthSq(cr.xyz) <= 1.0e-12f)
+            continue;
+
+        MeshTriangle tri;
+        tri.v0 = f32x3u(p0);
+        tri.v1 = f32x3u(p1);
+        tri.v2 = f32x3u(p2);
+        tri.normal = f32x3u(SafeNormalizeVec3(cr, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
+        rawTriangles.push_back(tri);
+        rawTriAabbs.push_back(Aabb3D(Min(p0, Min(p1, p2)), Max(p0, Max(p1, p2))));
+        rawTriIndices.push_back(u32x4(weldedVerts[i0], weldedVerts[i1], weldedVerts[i2], 0u));
+        rawOriginalTriIndices.push_back(u32x4(i0, i1, i2, 0u));
+        if(!triangleMaterialIndices.empty())
+            rawMatIndices.push_back(triangleMaterialIndices[rawTriIdx]);
+        if(!triangleUserData.empty())
+            rawUserData.push_back(triangleUserData[rawTriIdx]);
+    }
+
+    if(rawTriangles.empty())
+        return MakeUnexpected(Failure());
+
+    Vector<u8> rawEdgeFlags;
+    b8 closedMesh = true;
+    ComputeMeshInternalEdgeFlags(rawTriangles, rawTriIndices, vertices, rawEdgeFlags, closedMesh);
+
+    MeshShape mesh;
+    mesh.localAabbMinRadius = f32x4(0.0f, 0.0f, 0.0f, radius);
+    mesh.triangles.swap(rawTriangles);
+
+    Vector<u32> triOrder;
+    triOrder.resize(mesh.triangles.size());
+    for(usize i = 0u; i < triOrder.size(); ++i)
+        triOrder[i] = cast<u32>(i);
+
+    BuildAabbBvhRecursive(mesh.nodes, Span<Aabb3D>(rawTriAabbs), 4u, triOrder, 0u, triOrder.size(), 0u);
+
+    const u32 bvhCount = cast<u32>(mesh.nodes.size());
+    u32 meta = bvhCount & 0x3fffffffu;
+    if(closedMesh)
+        meta |= 0x80000000u;
+    if(sidedness == MeshSidedness::SingleSided)
+        meta |= 0x40000000u;
+    mesh.localAabbMaxMeta = f32x3_u32(0.0f, 0.0f, 0.0f, meta);
+
+    const usize extraFlagSlots = (triOrder.size() + 7u) >> 3u;
+    const usize extraVertSlots = (triOrder.size() * 3u + 1u) >> 1u;
+    for(usize s = 0u; s < extraFlagSlots + extraVertSlots; ++s)
+        mesh.nodes.push_back(MeshBvhNode());
+
+    if(!materials.empty()){
+        mesh.materials.reserve(materials.size());
+        for(usize mi = 0u; mi < materials.size(); ++mi)
+            mesh.materials.push_back(materials[mi]);
+    }
+    if(!rawMatIndices.empty())
+        mesh.triangleMaterialIndices.reserve(mesh.triangles.size());
+    if(!rawUserData.empty())
+        mesh.triangleUserData.reserve(mesh.triangles.size());
+
+    const usize vertMetaBase = cast<usize>(bvhCount) + extraFlagSlots;
+    Vector<MeshTriangle> orderedTris;
+    orderedTris.reserve(mesh.triangles.size());
+    for(usize i = 0u; i < triOrder.size(); ++i){
+        const u32 srcIdx = triOrder[i];
+        orderedTris.push_back(mesh.triangles[srcIdx]);
+        const u32x4 origIdx = rawOriginalTriIndices[srcIdx];
+        const usize w0 = i * 3u;
+        const usize w1 = w0 + 1u;
+        const usize w2 = w0 + 2u;
+        const usize s0 = vertMetaBase + (w0 >> 1u);
+        if((w0 & 1u) == 0u)
+            mesh.nodes[s0].aabbMinLeft.w = origIdx.x;
+        else
+            mesh.nodes[s0].aabbMaxRight.w = origIdx.x;
+        const usize s1 = vertMetaBase + (w1 >> 1u);
+        if((w1 & 1u) == 0u)
+            mesh.nodes[s1].aabbMinLeft.w = origIdx.y;
+        else
+            mesh.nodes[s1].aabbMaxRight.w = origIdx.y;
+        const usize s2 = vertMetaBase + (w2 >> 1u);
+        if((w2 & 1u) == 0u)
+            mesh.nodes[s2].aabbMinLeft.w = origIdx.z;
+        else
+            mesh.nodes[s2].aabbMaxRight.w = origIdx.z;
+        if(!rawMatIndices.empty())
+            mesh.triangleMaterialIndices.push_back(rawMatIndices[srcIdx]);
+        if(!rawUserData.empty())
+            mesh.triangleUserData.push_back(rawUserData[srcIdx]);
+        const u32 flag = cast<u32>(rawEdgeFlags[srcIdx]);
+        const usize slotIdx = cast<usize>(bvhCount) + (i >> 3u);
+        const u32 shift = cast<u32>((i & 3u) * 8u);
+        if(((i >> 2u) & 1u) == 0u)
+            mesh.nodes[slotIdx].aabbMinLeft.w |= (flag << shift);
+        else
+            mesh.nodes[slotIdx].aabbMaxRight.w |= (flag << shift);
+    }
+    mesh.triangles.swap(orderedTris);
+    VectorSingle localMin(mesh.nodes[0u].aabbMinLeft, 0.0f);
+    VectorSingle localMax(mesh.nodes[0u].aabbMaxRight, 0.0f);
+    if(radius > 0.0f){
+        const VectorSingle rVec(radius, radius, radius, 0.0f);
+        localMin = localMin - rVec;
+        localMax = localMax + rVec;
+    }
+    mesh.setLocalAabb(Aabb3D(localMin, localMax));
+    PrepareMeshBuoyancyVolumeCache(mesh);
+    return Expected<MeshShape>(mesh);
+}
+
+b8 MeshShape::refitBvhWithCache(
+    in Span<f32x4> newVertices,
+    in u32 cacheGen,
+    mut MeshRefitNeighborCache cache,
+    mut Vector<u8> edgeFlagsScratch,
+    mut Vector<u8> sharpVertsScratch
+){
+    const u32 bvhCount = this.bvhNodeCount();
+    const usize tCount = this.triangles.size();
+    const usize extraFlagSlots = (tCount + 7u) >> 3u;
+    const usize extraVertSlots = (tCount * 3u + 1u) >> 1u;
+    if(this.triangles.empty() || bvhCount == 0u || cast<usize>(bvhCount) + extraFlagSlots + extraVertSlots > this.nodes.size())
+        return false;
+    const usize vCount = newVertices.size();
+    for(usize vi = 0u; vi < vCount; ++vi){
+        if(!IsValidPositionVec3(VectorSingle(newVertices[vi])))
+            return false;
+    }
+    for(usize ti = 0u; ti < tCount; ++ti){
+        const usize wBase = ti * 3u;
+        const u32 i0 = this.triangleMetaWordAt(wBase);
+        const u32 i1 = this.triangleMetaWordAt(wBase + 1u);
+        const u32 i2 = this.triangleMetaWordAt(wBase + 2u);
+        if(cast<usize>(i0) >= vCount || cast<usize>(i1) >= vCount || cast<usize>(i2) >= vCount)
+            return false;
+    }
+
+    for(usize ti = 0u; ti < tCount; ++ti){
+        const usize wBase = ti * 3u;
+        const u32 i0 = this.triangleMetaWordAt(wBase);
+        const u32 i1 = this.triangleMetaWordAt(wBase + 1u);
+        const u32 i2 = this.triangleMetaWordAt(wBase + 2u);
+        const VectorSingle p0 = VectorSingle(newVertices[i0]);
+        const VectorSingle p1 = VectorSingle(newVertices[i1]);
+        const VectorSingle p2 = VectorSingle(newVertices[i2]);
+        const VectorSingle cr = Cross(VectorSingle(p1 - p0, 0.0f), VectorSingle(p2 - p0, 0.0f));
+        const VectorSingle fallbackN(this.triangles[ti].normal.x, this.triangles[ti].normal.y, this.triangles[ti].normal.z, 0.0f);
+        this.triangles[ti].v0 = f32x3u(p0);
+        this.triangles[ti].v1 = f32x3u(p1);
+        this.triangles[ti].v2 = f32x3u(p2);
+        this.triangles[ti].normal = f32x3u(SafeNormalizeVec3(cr, fallbackN));
+    }
+
+    if(cache.generation != cacheGen || cache.triCount != tCount || cache.triNeighbors.size() != tCount || cache.weldedTriVerts.size() != tCount)
+        PrepareMeshNeighborCache(this, cacheGen, cache);
+
+    edgeFlagsScratch.assign(tCount, 0u);
+    sharpVertsScratch.assign(cast<usize>(cache.weldedVertCount), 0u);
+    b8 closedMesh = true;
+    for(usize ti = 0u; ti < tCount; ++ti){
+        in MeshTriangle triA = this.triangles[ti];
+        const VectorSingle nA(triA.normal.x, triA.normal.y, triA.normal.z, 0.0f);
+        for(u32 e = 0u; e < 3u; ++e){
+            const u32 packed = cache.triNeighbors[ti][e];
+            if(packed == s_NullIndex){
+                closedMesh = false;
+                continue;
+            }
+            const u32 oppTri = packed >> 6u;
+            if(oppTri <= cast<u32>(ti))
+                continue;
+            const u32 oppEdge = (packed >> 4u) & 0x3u;
+            const u32 oppOppSlot = (packed >> 2u) & 0x3u;
+            in MeshTriangle triB = this.triangles[oppTri];
+            const VectorSingle nB(triB.normal.x, triB.normal.y, triB.normal.z, 0.0f);
+            const VectorSingle pEdgeA = GetMeshTriangleCornerPos(triA, e);
+            const VectorSingle pOppB = GetMeshTriangleCornerPos(triB, oppOppSlot);
+            const b8 coplanar = Dot(nA.xyz, nB.xyz) >= 0.999f;
+            const b8 concave = Dot(nA.xyz, VectorSingle(pOppB - pEdgeA, 0.0f).xyz) > 1.0e-5f;
+            if(coplanar || concave){
+                edgeFlagsScratch[ti] |= cast<u8>(1u << e);
+                edgeFlagsScratch[oppTri] |= cast<u8>(1u << oppEdge);
+            }
+        }
+    }
+    const usize wVertCap = sharpVertsScratch.size();
+    for(usize ti = 0u; ti < tCount; ++ti){
+        in Array<u32, 3u> iv = cache.weldedTriVerts[ti];
+        const u8 ef = edgeFlagsScratch[ti];
+        for(u32 c = 0u; c < 3u; ++c){
+            const u32 ePrev = (c + 2u) % 3u;
+            if((ef & (1u << ePrev)) == 0u || (ef & (1u << c)) == 0u){
+                if(cast<usize>(iv[c]) < wVertCap)
+                    sharpVertsScratch[iv[c]] = 1u;
+            }
+        }
+    }
+    for(usize ti = 0u; ti < tCount; ++ti){
+        in Array<u32, 3u> iv = cache.weldedTriVerts[ti];
+        if(cast<usize>(iv[0u]) < wVertCap && sharpVertsScratch[iv[0u]] == 0u)
+            edgeFlagsScratch[ti] |= 0x08u;
+        if(cast<usize>(iv[1u]) < wVertCap && sharpVertsScratch[iv[1u]] == 0u)
+            edgeFlagsScratch[ti] |= 0x10u;
+        if(cast<usize>(iv[2u]) < wVertCap && sharpVertsScratch[iv[2u]] == 0u)
+            edgeFlagsScratch[ti] |= 0x20u;
+    }
+
+    for(usize s = 0u; s < extraFlagSlots; ++s){
+        const usize slotIdx = cast<usize>(bvhCount) + s;
+        this.nodes[slotIdx].aabbMinLeft.w = 0u;
+        this.nodes[slotIdx].aabbMaxRight.w = 0u;
+    }
+    for(usize ti = 0u; ti < tCount; ++ti){
+        const u32 flag = cast<u32>(edgeFlagsScratch[ti]);
+        const usize slotIdx = cast<usize>(bvhCount) + (ti >> 3u);
+        const u32 shift = cast<u32>((ti & 3u) * 8u);
+        if(((ti >> 2u) & 1u) == 0u)
+            this.nodes[slotIdx].aabbMinLeft.w |= (flag << shift);
+        else
+            this.nodes[slotIdx].aabbMaxRight.w |= (flag << shift);
+    }
+    if(closedMesh)
+        this.localAabbMaxMeta.w |= 0x80000000u;
+    else
+        this.localAabbMaxMeta.w &= ~0x80000000u;
+
+    for(u32 ni = bvhCount; ni > 0u; --ni){
+        const u32 nodeIdx = ni - 1u;
+        in MeshBvhNode node = this.nodes[nodeIdx];
+        if(node.isLeaf()){
+            const u32 firstTri = node.leftOrFirst();
+            const u32 endTri = firstTri + node.rightOrCount();
+            if(firstTri < endTri && endTri <= cast<u32>(tCount)){
+                in MeshTriangle firstT = this.triangles[firstTri];
+                const VectorSingle fv0(firstT.v0.x, firstT.v0.y, firstT.v0.z, 0.0f);
+                const VectorSingle fv1(firstT.v1.x, firstT.v1.y, firstT.v1.z, 0.0f);
+                const VectorSingle fv2(firstT.v2.x, firstT.v2.y, firstT.v2.z, 0.0f);
+                VectorSingle bMin = Min(fv0, Min(fv1, fv2));
+                VectorSingle bMax = Max(fv0, Max(fv1, fv2));
+                for(u32 ti = firstTri + 1u; ti < endTri; ++ti){
+                    in MeshTriangle tr = this.triangles[ti];
+                    const VectorSingle tv0(tr.v0.x, tr.v0.y, tr.v0.z, 0.0f);
+                    const VectorSingle tv1(tr.v1.x, tr.v1.y, tr.v1.z, 0.0f);
+                    const VectorSingle tv2(tr.v2.x, tr.v2.y, tr.v2.z, 0.0f);
+                    bMin = Min(bMin, Min(tv0, Min(tv1, tv2)));
+                    bMax = Max(bMax, Max(tv0, Max(tv1, tv2)));
+                }
+                this.nodes[nodeIdx].setAabb(Aabb3D(bMin, bMax));
+            }
+        }
+        else{
+            in MeshBvhNode leftN = this.nodes[node.leftOrFirst()];
+            in MeshBvhNode rightN = this.nodes[node.rightOrCount()];
+            const VectorSingle bMin = Min(VectorSingle(leftN.aabbMinLeft, 0.0f), VectorSingle(rightN.aabbMinLeft, 0.0f));
+            const VectorSingle bMax = Max(VectorSingle(leftN.aabbMaxRight, 0.0f), VectorSingle(rightN.aabbMaxRight, 0.0f));
+            this.nodes[nodeIdx].setAabb(Aabb3D(bMin, bMax));
+        }
+    }
+    const f32 rad = this.radius();
+    VectorSingle localMin(this.nodes[0u].aabbMinLeft, 0.0f);
+    VectorSingle localMax(this.nodes[0u].aabbMaxRight, 0.0f);
+    if(rad > 0.0f){
+        const VectorSingle rVec(rad, rad, rad, 0.0f);
+        localMin = localMin - rVec;
+        localMax = localMax + rVec;
+    }
+    this.setLocalAabb(Aabb3D(localMin, localMax));
+    this.cachedBuoyancyVolume = -1.0f;
+    this.cachedCoreVolume = -1.0f;
+    this.cachedFlipWinding = false;
+    return true;
+}
+
+Expected<MeshShape> MakeMeshShape(in Span<f32x4> vertices, in Span<u32> indices, in f32 radius){
+    Vector<SurfaceMaterial> emptyMats;
+    Vector<u16> emptyMatIdx;
+    Vector<u32> emptyUserData;
+    return MakeMeshShapeWithMaterials(
+        vertices,
+        indices,
+        radius,
+        MeshSidedness::DoubleSided,
+        Span<SurfaceMaterial>(emptyMats),
+        Span<u16>(emptyMatIdx),
+        Span<u32>(emptyUserData)
+    );
+}
+
+void ComputeMeshAabbValues(in MeshShape mesh, in VectorSingle xfPos, in VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
+    if(mesh.nodes.empty()){
+        outMin = VectorSingle(0.0f);
+        outMax = VectorSingle(0.0f);
+        return;
+    }
+
+    TransformLocalAabbValuesToWorld(VectorSingle(mesh.nodes[0u].aabbMinLeft, 0.0f), VectorSingle(mesh.nodes[0u].aabbMaxRight, 0.0f), mesh.radius(), xfPos, xfRot, outMin, outMax);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

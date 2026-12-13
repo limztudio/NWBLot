@@ -2,6 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_ShaderReflectionDepthGroupSize = 8u;
+const u32 s_ShaderReflectionMaxDepthMips = 32u;
+const u32 s_ShaderReflectionSpatialGroupSize = 8u;
+const u32 s_ShaderReflectionSpatialMaxRadius = 3u;
+const u32 s_ShaderReflectionTemporalGroupSize = 8u;
+
 const u32 s_ShaderReflectionFeedbackGroupSize = 8u;
 const u32 s_ShaderReflectionFeedbackSurfaceCount = 2u;
 const u32 s_ShaderReflectionFeedbackHeaderBytes = 16u;
@@ -29,9 +35,6 @@ const f32 s_ReflectionDefaultEnvTopR = 0.15f;
 const f32 s_ReflectionDefaultEnvTopG = 0.2f;
 const f32 s_ReflectionDefaultEnvTopB = 0.3f;
 const f32 s_ReflectionDefaultEnvBottomRgb = 0.04f;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

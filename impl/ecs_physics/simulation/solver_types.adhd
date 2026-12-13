@@ -1,0 +1,771 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/heightfield.adhd>
+#include <impl/ecs_physics/simulation/broad_phase.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+flag<u32> ContactFlags{
+    None = 0u,
+    Touching = 0x00000001u,
+    Sensor = 0x00000008u,
+    EnableContactEvents = 0x00000010u,
+    EnableHitEvents = 0x00000020u,
+    EnableSensorEvents = 0x00000040u,
+    Alive = 0x00000100u,
+    HasSurfaceVelocity = 0x00000200u,
+    HasAnisotropicFriction = 0x00000400u,
+    DynamicMaterial = 0x00000800u,
+    HasCustomSolverScale = 0x00001000u,
+    HasExtraManifolds = 0x00002000u,
+}
+
+flag<u16> ShapeFlags{
+    None = 0u,
+    IsSensor = 0x0001u,
+    EnableContactEvents = 0x0002u,
+    EnableHitEvents = 0x0004u,
+    EnableSensorEvents = 0x0008u,
+    EnablePreSolveEvents = 0x0010u,
+    EnlargeAabb = 0x0020u,
+    Alive = 0x0040u,
+    HasLocalTransform = 0x0080u,
+    EnablePostSolveEvents = 0x0100u,
+}
+
+flag<u8> JointFlags{
+    None = 0u,
+    EnableLimit = 0x01u,
+    EnableMotor = 0x02u,
+    EnableSpring = 0x04u,
+    CollideConnected = 0x08u,
+    Alive = 0x10u,
+    Enabled = 0x20u,
+    EnableProjection = 0x40u,
+    EnableTwistLimit = 0x80u,
+}
+
+class Body{
+    public u64 userData = 0u;
+    public u32 setIndex = s_StaticSetIndex;
+    public u32 localIndex = s_NullIndex;
+    public u32 headContactKey = s_NullIndex;
+    public u32 contactCount = 0u;
+    public u32 headJointKey = s_NullIndex;
+    public u32 jointCount = 0u;
+    public u32 headShapeId = s_NullIndex;
+    public u32 shapeCount = 0u;
+    public u32 islandId = s_NullIndex;
+    public u32 islandIndex = s_NullIndex;
+    public f32 sleepThreshold = s_DefaultSleepThreshold;
+    public f32 sleepTime = 0.0f;
+    public f32 mass = 0.0f;
+    public f32 maxAngularVelocity = 0.0f;
+    public u32 bodyMoveIndex = s_NullIndex;
+    public u32 id = s_NullIndex;
+    public u32 flags = 0u;
+    public SymMat3 inertiaLocal;
+    public BodyType type = BodyType::Static;
+    public u16 generation = 0u;
+    public u8 minVelocityIterations = 0u;
+    public u8 minPositionIterations = 0u;
+    public b8 alive = false;
+}
+
+class BodyState{
+    public f32x4 linearVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 angularVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x3_u32 deltaPositionFlags(0.0f, 0.0f, 0.0f, 0u);
+    public f32x4 deltaRotation(0.0f, 0.0f, 0.0f, 1.0f);
+
+    public VectorSingle deltaPosition()const{
+        return VectorSingle(this.deltaPositionFlags, 0.0f);
+    }
+
+    public void setDeltaPosition(in VectorSingle p){
+        this.deltaPositionFlags = f32x3_u32(p, this.deltaPositionFlags.w);
+    }
+
+    public u32 flags()const{
+        return this.deltaPositionFlags.w;
+    }
+
+    public void setFlags(in u32 f){
+        this.deltaPositionFlags.w = f;
+    }
+}
+
+class BodySim{
+    public Transform3D transform;
+    public f32x4 centerInvMass(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localCenterMinExtent(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 rotation0(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 center0MaxExtent(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 forceLinearDamping(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 torqueAngularDamping(0.0f, 0.0f, 0.0f, 0.01f);
+    public SymMat3 invInertiaLocal;
+    public SymMat3 invInertiaWorld;
+    public f32 gravityScale = 1.0f;
+    public u32 flags = 0u;
+    public u32 bodyId = s_NullIndex;
+    public f32 maxAngularVelocity = 0.0f;
+    public f64x4 positionDouble(0.0, 0.0, 0.0, 0.0);
+
+    public VectorDouble positionDoubleValues()const{
+        return VectorDouble(this.positionDouble.x, this.positionDouble.y, this.positionDouble.z, 0.0);
+    }
+
+    public void setPositionDoubleValues(in VectorDouble p){
+        this.positionDouble = f64x4(p.x, p.y, p.z, 0.0);
+    }
+
+    public VectorSingle center()const{
+        return VectorSingle(this.centerInvMass, 0.0f);
+    }
+
+    public void setCenter(in VectorSingle c){
+        this.centerInvMass = f32x4(c, this.centerInvMass.w);
+    }
+
+    public f32 invMass()const{
+        return this.centerInvMass.w;
+    }
+
+    public void setInvMass(in f32 m){
+        this.centerInvMass.w = m;
+    }
+
+    public VectorSingle localCenter()const{
+        return VectorSingle(this.localCenterMinExtent, 0.0f);
+    }
+
+    public void setLocalCenter(in VectorSingle c){
+        this.localCenterMinExtent = f32x4(c, this.localCenterMinExtent.w);
+    }
+
+    public f32 minExtent()const{
+        return this.localCenterMinExtent.w;
+    }
+
+    public void setMinExtent(in f32 e){
+        this.localCenterMinExtent.w = e;
+    }
+
+    public VectorSingle center0()const{
+        return VectorSingle(this.center0MaxExtent, 0.0f);
+    }
+
+    public void setCenter0(in VectorSingle c){
+        this.center0MaxExtent = f32x4(c, this.center0MaxExtent.w);
+    }
+
+    public f32 maxExtent()const{
+        return this.center0MaxExtent.w;
+    }
+
+    public void setMaxExtent(in f32 e){
+        this.center0MaxExtent.w = e;
+    }
+
+    public VectorSingle force()const{
+        return VectorSingle(this.forceLinearDamping, 0.0f);
+    }
+
+    public void setForce(in VectorSingle f){
+        this.forceLinearDamping = f32x4(f, this.forceLinearDamping.w);
+    }
+
+    public f32 linearDamping()const{
+        return this.forceLinearDamping.w;
+    }
+
+    public void setLinearDamping(in f32 d){
+        this.forceLinearDamping.w = d;
+    }
+
+    public VectorSingle torque()const{
+        return VectorSingle(this.torqueAngularDamping, 0.0f);
+    }
+
+    public void setTorque(in VectorSingle t){
+        this.torqueAngularDamping = f32x4(t, this.torqueAngularDamping.w);
+    }
+
+    public f32 angularDamping()const{
+        return this.torqueAngularDamping.w;
+    }
+
+    public void setAngularDamping(in f32 d){
+        this.torqueAngularDamping.w = d;
+    }
+}
+
+class Shape{
+    public f32x4 geom0(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 geom1(0.0f, 0.0f, 0.0f, 0.0f);
+    public Aabb3D aabb;
+    public Transform3D localTransform;
+    public u64 userData = 0u;
+    public SurfaceMaterial material;
+    public Filter filter;
+    public u32 bodyId = s_NullIndex;
+    public u32 id = s_NullIndex;
+    public u32 nextShapeId = s_NullIndex;
+    public u32 proxyKey = s_NullIndex;
+    public u32 geometryIndex = s_NullIndex;
+    public f32 density = 1.0f;
+    public u16 generation = 0u;
+    public u16 flags = 0u;
+    public ShapeType type = ShapeType::Sphere;
+
+    public SphereShape sphereShape()const{
+        SphereShape s;
+        s.centerRadius = this.geom0;
+        return s;
+    }
+
+    public void setSphere(in SphereShape s){
+        this.geom0 = s.centerRadius;
+        this.geom1 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    public CapsuleShape capsuleShape()const{
+        CapsuleShape c;
+        c.center1Radius = this.geom0;
+        c.center2 = this.geom1;
+        return c;
+    }
+
+    public void setCapsule(in CapsuleShape c){
+        this.geom0 = c.center1Radius;
+        this.geom1 = c.center2;
+    }
+
+    public CylinderShape cylinderShape()const{
+        CylinderShape c;
+        c.centerRadius = this.geom0;
+        c.halfHeightRadiusConvex = this.geom1;
+        return c;
+    }
+
+    public void setCylinder(in CylinderShape c){
+        this.geom0 = c.centerRadius;
+        this.geom1 = c.halfHeightRadiusConvex;
+    }
+
+    public ConeShape coneShape()const{
+        ConeShape c;
+        c.centerRadius = this.geom0;
+        c.halfHeightRadiusConvex = this.geom1;
+        return c;
+    }
+
+    public void setCone(in ConeShape c){
+        this.geom0 = c.centerRadius;
+        this.geom1 = c.halfHeightRadiusConvex;
+    }
+
+    public TaperedCapsuleShape taperedCapsuleShape()const{
+        TaperedCapsuleShape tc;
+        tc.center1Radius1 = this.geom0;
+        tc.center2Radius2 = this.geom1;
+        return tc;
+    }
+
+    public void setTaperedCapsule(in TaperedCapsuleShape tc){
+        this.geom0 = tc.center1Radius1;
+        this.geom1 = tc.center2Radius2;
+    }
+
+    public PlaneShape planeShape()const{
+        PlaneShape pl;
+        pl.normalOffset = this.geom0;
+        pl.halfExtent = this.geom1;
+        return pl;
+    }
+
+    public void setPlane(in PlaneShape pl){
+        this.geom0 = pl.normalOffset;
+        this.geom1 = pl.halfExtent;
+    }
+
+    public SegmentShape segmentShape()const{
+        SegmentShape seg;
+        seg.point1Radius = this.geom0;
+        seg.point2Meta = this.geom1;
+        return seg;
+    }
+
+    public void setSegment(in SegmentShape seg){
+        this.geom0 = seg.point1Radius;
+        this.geom1 = seg.point2Meta;
+    }
+
+    public b8 hasLocalTransform()const{
+        return this.hasFlag(ShapeFlags::HasLocalTransform);
+    }
+
+    public void worldTransformValues(in VectorSingle bodyPos, in VectorSingle bodyRot, mut VectorSingle outPos, mut VectorSingle outRot)const{
+        if(!this.hasFlag(ShapeFlags::HasLocalTransform)){
+            outPos = bodyPos;
+            outRot = bodyRot;
+            return;
+        }
+        ComposeTransformValues(bodyPos, bodyRot, VectorSingle(this.localTransform.position), VectorSingle(this.localTransform.rotation), outPos, outRot);
+    }
+
+    public b8 hasFlag(in ShapeFlags flagBit)const{
+        return (cast<u32>(this.flags) & cast<u32>(flagBit)) != 0u;
+    }
+
+    public void setFlag(in ShapeFlags flagBit, in b8 enabled){
+        const u32 bit = cast<u32>(flagBit);
+        if(enabled)
+            this.flags = cast<u16>(cast<u32>(this.flags) | bit);
+        else
+            this.flags = cast<u16>(cast<u32>(this.flags) & (0xffffu ^ bit));
+    }
+
+    public b8 isSensor()const{
+        return this.hasFlag(ShapeFlags::IsSensor);
+    }
+
+    public b8 enableContactEvents()const{
+        return this.hasFlag(ShapeFlags::EnableContactEvents);
+    }
+
+    public b8 enableHitEvents()const{
+        return this.hasFlag(ShapeFlags::EnableHitEvents);
+    }
+
+    public b8 enableSensorEvents()const{
+        return this.hasFlag(ShapeFlags::EnableSensorEvents);
+    }
+
+    public b8 enablePreSolveEvents()const{
+        return this.hasFlag(ShapeFlags::EnablePreSolveEvents);
+    }
+
+    public b8 enablePostSolveEvents()const{
+        return this.hasFlag(ShapeFlags::EnablePostSolveEvents);
+    }
+
+    public b8 enlargeAabb()const{
+        return this.hasFlag(ShapeFlags::EnlargeAabb);
+    }
+
+    public b8 alive()const{
+        return this.hasFlag(ShapeFlags::Alive);
+    }
+}
+
+class BodyLinkEdge{
+    public u32 bodyId = s_NullIndex;
+    public u32 prevKey = s_NullIndex;
+    public u32 nextKey = s_NullIndex;
+}
+
+class ContactSolverMaterialParams{
+    public f32x4 surfaceVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 anisotropicFriction(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 frictionDirection(1.0f, 0.0f, 0.0f, 0.0f);
+    public f32 friction = 0.6f;
+    public f32 staticFriction = 0.6f;
+    public f32 restitution = 0.0f;
+    public f32 rollingResistance = 0.0f;
+    public f32 tangentSpeed = 0.0f;
+    public f32 invMassScaleA = 1.0f;
+    public f32 invMassScaleB = 1.0f;
+    public f32 invInertiaScaleA = 1.0f;
+    public f32 invInertiaScaleB = 1.0f;
+    public f32 maxNormalImpulse = s_MaxF32;
+    public u32 flags = 0u;
+}
+
+class Contact{
+    public Manifold manifold;
+    public u64 pairKey = 0u;
+    public Array<BodyLinkEdge, 2u> edges;
+    public ContactSolverMaterialParams material;
+    public u32 contactId = s_NullIndex;
+    public u32 shapeIdA = s_NullIndex;
+    public u32 shapeIdB = s_NullIndex;
+    public u32 colorIndex = s_NullIndex;
+    public u32 localIndex = s_NullIndex;
+    public u32 islandId = s_NullIndex;
+    public u32 islandIndex = s_NullIndex;
+    public u32 flags = 0u;
+}
+
+class ExtraManifoldRecord{
+    public Manifold manifold;
+    public ContactSolverMaterialParams material;
+    public b8 hasMaterialOverride = false;
+}
+
+class ContactLink{
+    public u32 contactId = s_NullIndex;
+    public u32 bodyIdA = s_NullIndex;
+    public u32 bodyIdB = s_NullIndex;
+}
+
+b8 HasJointFlag(in u8 flags, in JointFlags flagBit){
+    return (cast<u32>(flags) & cast<u32>(flagBit)) != 0u;
+}
+
+void SetJointFlag(mut u8 flags, in JointFlags flagBit, in b8 enabled){
+    const u32 bit = cast<u32>(flagBit);
+    if(enabled)
+        flags = cast<u8>(cast<u32>(flags) | bit);
+    else
+        flags = cast<u8>(cast<u32>(flags) & (0xffu ^ bit));
+}
+
+class JointExtraData{
+    public Array<SixDofAxisConfig, 6u> sixDofAxes;
+    public Array<f32, 6u> sixDofLowerImpulses;
+    public Array<f32, 6u> sixDofUpperImpulses;
+    public Array<f32, 6u> sixDofMotorImpulses;
+    public Array<f32, 6u> sixDofSpringImpulses;
+    public f32x4 groundAnchorA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 groundAnchorB(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 targetOrientation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 slerpImpulse(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 pulleyConstant = 0.0f;
+    public f32 slerpHertz = 0.0f;
+    public f32 slerpDampingRatio = 1.0f;
+    public f32 slerpMaxTorque = 0.0f;
+    public f32 sixDofSwingLimitY = 0.0f;
+    public f32 sixDofSwingLimitZ = 0.0f;
+    public f32 sixDofSwingImpulse = 0.0f;
+    public SixDofSwingLimitMode sixDofSwingLimitMode = SixDofSwingLimitMode::None;
+    public b8 enableSlerpDrive = false;
+    public Vector<f32x4> pathPoints;
+    public Vector<f32x4> pathSegVecs;
+    public Vector<f32x4> pathSegTangentsInvLenSq;
+    public Vector<f32> pathSegCumLens;
+    public f32 pathTotalLen = 0.0f;
+    public b8 pathClosed = false;
+    public b8 pathLockRotation = false;
+    public b8 alive = false;
+
+    public JointExtraData(){
+        for(usize i = 0u; i < 6u; ++i){
+            this.sixDofLowerImpulses[i] = 0.0f;
+            this.sixDofUpperImpulses[i] = 0.0f;
+            this.sixDofMotorImpulses[i] = 0.0f;
+            this.sixDofSpringImpulses[i] = 0.0f;
+        }
+    }
+
+    public void rebuildPathCache(){
+        this.pathSegVecs.clear();
+        this.pathSegTangentsInvLenSq.clear();
+        this.pathSegCumLens.clear();
+        this.pathTotalLen = 0.0f;
+        const usize n = this.pathPoints.size();
+        if(n < 2u)
+            return;
+
+        usize segCount = n - 1u;
+        if(this.pathClosed)
+            ++segCount;
+        this.pathSegVecs.reserve(segCount);
+        this.pathSegTangentsInvLenSq.reserve(segCount);
+        this.pathSegCumLens.reserve(segCount);
+
+        f32 accumLen = 0.0f;
+        for(usize si = 0u; si < segCount; ++si){
+            usize i1 = si + 1u;
+            if(i1 >= n)
+                i1 = 0u;
+            const VectorSingle p0(this.pathPoints[si], 0.0f);
+            const VectorSingle p1(this.pathPoints[i1], 0.0f);
+            const VectorSingle seg = VectorSingle(p1 - p0, 0.0f);
+            const f32 segLenSq = LengthSq(seg.xyz);
+            f32 segLen = 0.0f;
+            f32 invLenSq = 0.0f;
+            VectorSingle tan(0.0f);
+            if(segLenSq > 1.0e-12f){
+                const f32 invLen = Rsqrt(VectorSingle(segLenSq)).x;
+                segLen = segLenSq * invLen;
+                invLenSq = 1.0f / segLenSq;
+                tan = VectorSingle(seg * invLen, 0.0f);
+            }
+            this.pathSegVecs.push_back(f32x4(seg, segLen));
+            this.pathSegTangentsInvLenSq.push_back(f32x4(tan, invLenSq));
+            this.pathSegCumLens.push_back(accumLen);
+            accumLen += segLen;
+        }
+        this.pathTotalLen = accumLen;
+    }
+}
+
+class Joint{
+    public f32x4 localAnchorALength(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 localAnchorBMinLength(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localAxisAMaxLength(0.0f, 1.0f, 0.0f, s_HugeCoordinate);
+    public f32x4 localAxisBLowerLimit(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32x4 referenceRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 linearOffsetUpperLimit(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 linearImpulseLimit(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 angularImpulseMotor(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 lastForceConeSusp(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 lastTorqueMotorSpeed(0.0f, 0.0f, 0.0f, 0.0f);
+    public u64 userData = 0u;
+    public Array<BodyLinkEdge, 2u> edges;
+    public u32 jointId = s_NullIndex;
+    public u32 islandId = s_NullIndex;
+    public u32 islandIndex = s_NullIndex;
+    public u32 extraDataIndex = s_NullIndex;
+    public f32 maxMotorForce = 0.0f;
+    public f32 hertz = 0.0f;
+    public f32 dampingRatio = 1.0f;
+    public f32 correctionFactor = 0.3f;
+    public f32 maxTorque = 0.0f;
+    public f32 swingLimit = 0.0f;
+    public f32 swingLimitY = 0.0f;
+    public f32 springTarget = 0.0f;
+    public f32 suspensionHertz = 4.0f;
+    public f32 suspensionDampingRatio = 0.7f;
+    public f32 steeringAngle = 0.0f;
+    public f32 suspensionRestLength = 0.0f;
+    public f32 invMassScaleA = 1.0f;
+    public f32 invMassScaleB = 1.0f;
+    public f32 invInertiaScaleA = 1.0f;
+    public f32 invInertiaScaleB = 1.0f;
+    public f32 limitRestitution = 0.0f;
+    public f32 limitHertz = 0.0f;
+    public f32 limitDampingRatio = 1.0f;
+    public f32 projectionLinearTolerance = 0.1f;
+    public f32 projectionAngularTolerance = 0.1f;
+    public f32 ratio = 1.0f;
+    public f32 breakForce = 0.0f;
+    public f32 breakTorque = 0.0f;
+    public JointId referenceJointA;
+    public JointId referenceJointB;
+    public f32 continuousAngle = 0.0f;
+    public f32 accumulatedPhaseError = 0.0f;
+    public u16 generation = 0u;
+    public JointType type = JointType::Distance;
+    public u8 flags = 0u;
+    public b8 hasContinuousAngle = false;
+
+    public VectorSingle localAnchorA()const{
+        return VectorSingle(this.localAnchorALength, 0.0f);
+    }
+
+    public void setLocalAnchorA(in VectorSingle v){
+        this.localAnchorALength = f32x4(v, this.localAnchorALength.w);
+    }
+
+    public f32 length()const{
+        return this.localAnchorALength.w;
+    }
+
+    public void setLength(in f32 v){
+        this.localAnchorALength.w = v;
+    }
+
+    public VectorSingle localAnchorB()const{
+        return VectorSingle(this.localAnchorBMinLength, 0.0f);
+    }
+
+    public void setLocalAnchorB(in VectorSingle v){
+        this.localAnchorBMinLength = f32x4(v, this.localAnchorBMinLength.w);
+    }
+
+    public f32 minLength()const{
+        return this.localAnchorBMinLength.w;
+    }
+
+    public void setMinLength(in f32 v){
+        this.localAnchorBMinLength.w = v;
+    }
+
+    public VectorSingle localAxisA()const{
+        return VectorSingle(this.localAxisAMaxLength, 0.0f);
+    }
+
+    public void setLocalAxisA(in VectorSingle v){
+        this.localAxisAMaxLength = f32x4(v, this.localAxisAMaxLength.w);
+    }
+
+    public f32 maxLength()const{
+        return this.localAxisAMaxLength.w;
+    }
+
+    public void setMaxLength(in f32 v){
+        this.localAxisAMaxLength.w = v;
+    }
+
+    public VectorSingle localAxisB()const{
+        return VectorSingle(this.localAxisBLowerLimit, 0.0f);
+    }
+
+    public void setLocalAxisB(in VectorSingle v){
+        this.localAxisBLowerLimit = f32x4(v, this.localAxisBLowerLimit.w);
+    }
+
+    public f32 lowerLimit()const{
+        return this.localAxisBLowerLimit.w;
+    }
+
+    public void setLowerLimit(in f32 v){
+        this.localAxisBLowerLimit.w = v;
+    }
+
+    public VectorSingle linearOffset()const{
+        return VectorSingle(this.linearOffsetUpperLimit, 0.0f);
+    }
+
+    public void setLinearOffset(in VectorSingle v){
+        this.linearOffsetUpperLimit = f32x4(v, this.linearOffsetUpperLimit.w);
+    }
+
+    public f32 upperLimit()const{
+        return this.linearOffsetUpperLimit.w;
+    }
+
+    public void setUpperLimit(in f32 v){
+        this.linearOffsetUpperLimit.w = v;
+    }
+
+    public VectorSingle linearImpulse()const{
+        return VectorSingle(this.linearImpulseLimit, 0.0f);
+    }
+
+    public void setLinearImpulse(in VectorSingle v){
+        this.linearImpulseLimit = f32x4(v, this.linearImpulseLimit.w);
+    }
+
+    public f32 limitImpulse()const{
+        return this.linearImpulseLimit.w;
+    }
+
+    public void setLimitImpulse(in f32 v){
+        this.linearImpulseLimit.w = v;
+    }
+
+    public VectorSingle angularImpulse()const{
+        return VectorSingle(this.angularImpulseMotor, 0.0f);
+    }
+
+    public void setAngularImpulse(in VectorSingle v){
+        this.angularImpulseMotor = f32x4(v, this.angularImpulseMotor.w);
+    }
+
+    public f32 motorImpulse()const{
+        return this.angularImpulseMotor.w;
+    }
+
+    public void setMotorImpulse(in f32 v){
+        this.angularImpulseMotor.w = v;
+    }
+
+    public VectorSingle lastConstraintForce()const{
+        return VectorSingle(this.lastForceConeSusp, 0.0f);
+    }
+
+    public void setLastConstraintForce(in VectorSingle v){
+        this.lastForceConeSusp = f32x4(v, this.lastForceConeSusp.w);
+    }
+
+    public f32 coneOrSuspensionImpulse()const{
+        return this.lastForceConeSusp.w;
+    }
+
+    public void setConeOrSuspensionImpulse(in f32 v){
+        this.lastForceConeSusp.w = v;
+    }
+
+    public VectorSingle lastConstraintTorque()const{
+        return VectorSingle(this.lastTorqueMotorSpeed, 0.0f);
+    }
+
+    public void setLastConstraintTorque(in VectorSingle v){
+        this.lastTorqueMotorSpeed = f32x4(v, this.lastTorqueMotorSpeed.w);
+    }
+
+    public f32 motorSpeed()const{
+        return this.lastTorqueMotorSpeed.w;
+    }
+
+    public void setMotorSpeed(in f32 v){
+        this.lastTorqueMotorSpeed.w = v;
+    }
+
+    public b8 hasFlag(in JointFlags flagBit)const{
+        return HasJointFlag(this.flags, flagBit);
+    }
+
+    public void setFlag(in JointFlags flagBit, in b8 enabled){
+        SetJointFlag(this.flags, flagBit, enabled);
+    }
+
+    public b8 enableLimit()const{
+        return this.hasFlag(JointFlags::EnableLimit);
+    }
+
+    public b8 enableMotor()const{
+        return this.hasFlag(JointFlags::EnableMotor);
+    }
+
+    public b8 enableSpring()const{
+        return this.hasFlag(JointFlags::EnableSpring);
+    }
+
+    public b8 collideConnected()const{
+        return this.hasFlag(JointFlags::CollideConnected);
+    }
+
+    public b8 alive()const{
+        return this.hasFlag(JointFlags::Alive);
+    }
+
+    public b8 enabled()const{
+        return this.hasFlag(JointFlags::Enabled);
+    }
+
+    public b8 enableProjection()const{
+        return this.hasFlag(JointFlags::EnableProjection);
+    }
+
+    public b8 enableTwistLimit()const{
+        return this.hasFlag(JointFlags::EnableTwistLimit);
+    }
+}
+
+class JointLink{
+    public u32 jointId = s_NullIndex;
+    public u32 bodyIdA = s_NullIndex;
+    public u32 bodyIdB = s_NullIndex;
+}
+
+class Island{
+    public u32 setIndex = s_NullIndex;
+    public u32 localIndex = s_NullIndex;
+    public u32 islandId = s_NullIndex;
+    public u32 constraintRemoveCount = 0u;
+    public Vector<u32> bodies;
+    public Vector<ContactLink> contacts;
+    public Vector<JointLink> joints;
+    public b8 alive = false;
+}
+
+class SolverSet{
+    public u32 setIndex = s_NullIndex;
+    public u64 membershipVersion = 1u;
+    public Vector<BodySim> sims;
+    public Vector<BodyState> states;
+    public Vector<u32> islands;
+    public Vector<u32> dirtySplitIslands;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

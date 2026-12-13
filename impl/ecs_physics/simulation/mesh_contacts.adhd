@@ -1,0 +1,709 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/manifold_reduction.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 SmoothMeshContactNormal(
+    in VectorSingle v0,
+    in VectorSingle v1,
+    in VectorSingle v2,
+    in VectorSingle triN,
+    in u8 edgeFlags,
+    in VectorSingle closestPt,
+    in VectorSingle rawNormalMeshToOtherLocal,
+    mut VectorSingle outNormalLocal
+){
+    return NwbPhysicsSmoothMeshNormal(triN, cast<u32>(edgeFlags), closestPt, v0, v1, v2, rawNormalMeshToOtherLocal, outNormalLocal);
+}
+
+void CollideSphereAndMeshCore(
+    in SphereShape sphereA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in MeshShape meshB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance,
+    in ShapeId meshShapeId,
+    in Optional<TriangleFilterCallback> triFilter,
+    in b8 collectMulti,
+    mut Manifold outManifold,
+    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
+){
+    outManifold = Manifold();
+    outExtraManifolds.clear();
+    if(meshB.nodes.empty() || meshB.triangles.empty())
+        return;
+
+    const b8 hasTriFilter = triFilter.has_value();
+    const f32 sphereR = sphereA.radius();
+    const f32 meshR = meshB.radius();
+    const VectorSingle wcA = TransformPointValues(posA, rotA, sphereA.center());
+    const VectorSingle lcA = InverseTransformPointValues(posB, rotB, wcA);
+    const f32 totalR = sphereR + meshR;
+    const f32 queryR = totalR + maxDistance;
+    const f32 queryRSq = queryR * queryR;
+    const VectorSingle rVec(queryR, queryR, queryR, 0.0f);
+    const VectorSingle queryMin = lcA - rVec;
+    const VectorSingle queryMax = lcA + rVec;
+    const b8 closedMesh = meshB.isClosed();
+    const b8 cullBackFaces = (closedMesh || meshB.sidedness() == MeshSidedness::SingleSided);
+    const VectorSingle fallbackDown(0.0f, -1.0f, 0.0f, 0.0f);
+
+    FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
+    VectorSingle chosenNormal = fallbackDown;
+    f32 bestSep = s_MaxF32;
+    VectorSingle bestNLocal = fallbackDown;
+    VectorSingle bestQLocal(0.0f);
+    f32 bestSurfaceDist = s_MaxF32;
+    f32 minBackfaceDist = s_MaxF32;
+    u32 bestTriIdx = 0u;
+    b8 foundHit = false;
+
+    BvhSpillStack<u32, 256u> stack;
+    if(queryR >= 0.0f)
+        stack.push(0u);
+    u32 nodeIdx = 0u;
+    while(stack.pop(nodeIdx)){
+        in MeshBvhNode node = meshB.nodes[nodeIdx];
+        if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMin, queryMax))
+            continue;
+
+        if(node.isLeaf()){
+            const u32 firstTri = node.leftOrFirst();
+            const u32 endTri = firstTri + node.rightOrCount();
+            for(u32 ti = firstTri; ti < endTri; ++ti){
+                if(hasTriFilter && !triFilter.value()(meshShapeId, ti))
+                    continue;
+                in MeshTriangle tri = meshB.triangles[ti];
+                const VectorSingle tv0(tri.v0, 0.0f);
+                const VectorSingle tv1(tri.v1, 0.0f);
+                const VectorSingle tv2(tri.v2, 0.0f);
+                if(!AabbOverlapsValues(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), queryMin, queryMax))
+                    continue;
+                const VectorSingle triN(tri.normal, 0.0f);
+                const f32 signedPlane = Dot(triN.xyz, VectorSingle(lcA - tv0, 0.0f).xyz);
+                if(signedPlane > queryR)
+                    continue;
+                if(cullBackFaces && signedPlane < -s_LinearSlop){
+                    if(closedMesh && -signedPlane < minBackfaceDist && -signedPlane <= bestSurfaceDist){
+                        const VectorSingle backQ = ClosestPointOnTriangleLocal(lcA, tv0, tv1, tv2);
+                        const f32 backDist = Sqrt(LengthSq(VectorSingle(backQ - lcA, 0.0f).xyz));
+                        if(backDist < minBackfaceDist)
+                            minBackfaceDist = backDist;
+                    }
+                    continue;
+                }
+                if(!cullBackFaces && signedPlane < -queryR)
+                    continue;
+                VectorSingle qLocal = ClosestPointOnTriangleLocal(lcA, tv0, tv1, tv2);
+                const VectorSingle dLocal = VectorSingle(qLocal - lcA, 0.0f);
+                const f32 distSq = LengthSq(dLocal.xyz);
+                if(distSq > queryRSq)
+                    continue;
+
+                const f32 dist = Sqrt(distSq);
+                f32 sep = dist - totalR;
+                VectorSingle nLocal = -triN;
+                if(dist > 1.0e-5f){
+                    const VectorSingle candN = SafeNormalizeVec3(dLocal, nLocal);
+                    if(!cullBackFaces && Dot(candN.xyz, triN.xyz) > -0.95f)
+                        nLocal = candN;
+                    else if(cullBackFaces && Dot(candN.xyz, triN.xyz) < 0.0f)
+                        nLocal = candN;
+                }
+
+                const u8 edgeFlags = meshB.triangleEdgeFlag(ti);
+                VectorSingle smoothedMeshToSphere = -nLocal;
+                if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, qLocal, -nLocal, smoothedMeshToSphere)){
+                    if(signedPlane - totalR > maxDistance)
+                        continue;
+                    sep = signedPlane - totalR;
+                    nLocal = -smoothedMeshToSphere;
+                    qLocal = lcA - triN * signedPlane;
+                }
+                if(collectMulti){
+                    if(sep > maxDistance)
+                        continue;
+                    const VectorSingle candWorldN = SafeNormalizeVec3(Vector3Rotate(nLocal, rotB), fallbackDown);
+                    const VectorSingle candWorldQ = TransformPointValues(posB, rotB, qLocal);
+                    const VectorSingle candWorldA = wcA + candWorldN * sphereR;
+                    const VectorSingle candWorldB = candWorldQ - candWorldN * meshR;
+                    if(!foundHit || sep < bestSep){
+                        foundHit = true;
+                        bestSep = sep;
+                        chosenNormal = candWorldN;
+                    }
+                    if(dist < bestSurfaceDist)
+                        bestSurfaceDist = dist;
+                    PushMeshCandidateWithTris(
+                        (candWorldA + candWorldB) * 0.5f,
+                        candWorldA - posA,
+                        candWorldB - posB,
+                        candWorldN,
+                        sep,
+                        MakeFeatureId(2u, 0u, 3u, cast<u8>(ti & 0xffu)),
+                        s_NullIndex,
+                        ti,
+                        candidates
+                    );
+                }
+                else{
+                    if(!foundHit || sep < bestSep){
+                        foundHit = true;
+                        bestSep = sep;
+                        bestNLocal = nLocal;
+                        bestQLocal = qLocal;
+                        bestTriIdx = ti;
+                        if(dist < bestSurfaceDist)
+                            bestSurfaceDist = dist;
+                    }
+                }
+            }
+        }
+        else{
+            stack.push(node.leftOrFirst());
+            stack.push(node.rightOrCount());
+        }
+    }
+
+    VectorSingle bestWorldA(0.0f);
+    VectorSingle bestWorldB(0.0f);
+    if(!collectMulti && foundHit){
+        chosenNormal = SafeNormalizeVec3(Vector3Rotate(bestNLocal, rotB), fallbackDown);
+        const VectorSingle bestWorldQ = TransformPointValues(posB, rotB, bestQLocal);
+        bestWorldA = wcA + chosenNormal * sphereR;
+        bestWorldB = bestWorldQ - chosenNormal * meshR;
+    }
+
+    const b8 needInteriorCheck = closedMesh && (!foundHit || (bestSep > -sphereR && minBackfaceDist <= bestSurfaceDist + 1.0e-4f));
+    if(needInteriorCheck && IsPointInsideClosedMeshFiltered(meshB, lcA, meshShapeId, triFilter)){
+        VectorSingle closePt(0.0f);
+        VectorSingle closeN(0.0f, 1.0f, 0.0f, 0.0f);
+        u32 closeTri = 0u;
+        if(FindClosestPointOnClosedMeshFiltered(meshB, lcA, meshShapeId, triFilter, closePt, closeN, closeTri)){
+            const VectorSingle worldOut = SafeNormalizeVec3(Vector3Rotate(closeN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const VectorSingle worldN = -worldOut;
+            const VectorSingle worldQ = TransformPointValues(posB, rotB, closePt);
+            const f32 interiorDist = Sqrt(LengthSq(VectorSingle(closePt - lcA, 0.0f).xyz));
+            const f32 interiorSep = -(interiorDist + totalR);
+            if(interiorSep <= maxDistance){
+                const VectorSingle candWorldA = wcA + worldN * sphereR;
+                const VectorSingle candWorldB = worldQ - worldN * meshR;
+                if(collectMulti){
+                    if(!foundHit || interiorSep < bestSep){
+                        foundHit = true;
+                        bestSep = interiorSep;
+                        chosenNormal = worldN;
+                    }
+                    PushMeshCandidateWithTris(
+                        (candWorldA + candWorldB) * 0.5f,
+                        candWorldA - posA,
+                        candWorldB - posB,
+                        worldN,
+                        interiorSep,
+                        MakeFeatureId(2u, 0u, 3u, cast<u8>(closeTri & 0xffu)),
+                        s_NullIndex,
+                        closeTri,
+                        candidates
+                    );
+                }
+                else if(!foundHit || interiorSep < bestSep){
+                    foundHit = true;
+                    bestSep = interiorSep;
+                    chosenNormal = worldN;
+                    bestWorldA = candWorldA;
+                    bestWorldB = candWorldB;
+                    bestTriIdx = closeTri;
+                }
+            }
+        }
+    }
+
+    if(collectMulti){
+        if(!candidates.empty())
+            ReduceMeshCandidatesMultiManifold(chosenNormal, candidates, maxDistance, outManifold, outExtraManifolds);
+    }
+    else if(foundHit){
+        outManifold.normalTwist = f32x4(chosenNormal, 0.0f);
+        outManifold.materialTriangleB = bestTriIdx;
+        outManifold.setPointCount(1u);
+        SetManifoldPoint(outManifold, 0u, (bestWorldA + bestWorldB) * 0.5f, bestWorldA - posA, bestWorldB - posB, bestSep, MakeFeatureId(2u, 0u, 3u, cast<u8>(bestTriIdx & 0xffu)));
+    }
+}
+
+Manifold CollideSphereAndMeshFiltered(
+    in SphereShape sphereA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in MeshShape meshB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance,
+    in ShapeId meshShapeId,
+    in Optional<TriangleFilterCallback> triFilter
+){
+    Manifold m;
+    FixedVector<Manifold, s_MaxExtraManifoldsPerContact> unusedExtra;
+    CollideSphereAndMeshCore(sphereA, posA, rotA, meshB, posB, rotB, maxDistance, meshShapeId, triFilter, false, m, unusedExtra);
+    return m;
+}
+
+b8 ClipSegmentAgainstTriangleEdgePlane(
+    in VectorSingle ev0,
+    in VectorSingle ev1,
+    in VectorSingle triNormal,
+    mut VectorSingle ioClip0,
+    mut VectorSingle ioClip1
+){
+    const VectorSingle sideN = NwbPhysicsSafeNormal(Cross(VectorSingle(ev1 - ev0, 0.0f), triNormal), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    const f32 sideOff = Dot(sideN.xyz, ev0.xyz) + s_LinearSlop;
+    f32 tMin = 0.0f;
+    f32 tMax = 1.0f;
+    NwbPhysicsClipSegmentTrianglePlane(ioClip0, ioClip1, sideN, sideOff, tMin, tMax);
+    if(tMin > tMax)
+        return false;
+    const VectorSingle d = ioClip1 - ioClip0;
+    const VectorSingle new0 = ioClip0 + d * tMin;
+    const VectorSingle new1 = ioClip0 + d * tMax;
+    ioClip0 = new0;
+    ioClip1 = new1;
+    return true;
+}
+
+void TryAppendCapsuleTriangleClipPoint(
+    in VectorSingle clipPt,
+    in VectorSingle triVertex,
+    in VectorSingle triNormal,
+    in b8 flippedSide,
+    in f32 totalR,
+    in f32 capR,
+    in f32 maxDistance,
+    in VectorSingle posA,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in VectorSingle bestNormal,
+    in u32 bestTriIdx,
+    mut u32 ioEmitted,
+    mut Manifold ioManifold
+){
+    const f32 planeD = Dot(triNormal.xyz, VectorSingle(clipPt - triVertex, 0.0f).xyz);
+    f32 ptSep = planeD - totalR;
+    if(flippedSide)
+        ptSep = -planeD - totalR;
+    if(ptSep <= maxDistance){
+        const VectorSingle wSeg = TransformPointValues(posB, rotB, clipPt);
+        const VectorSingle wA = wSeg + bestNormal * capR;
+        const VectorSingle wB = wA + bestNormal * ptSep;
+        SetManifoldPoint(ioManifold, ioEmitted, (wA + wB) * 0.5f, wA - posA, wB - posB, ptSep, MakeFeatureId(3u, cast<u8>(ioEmitted), 3u, cast<u8>(bestTriIdx & 0xffu)));
+        ++ioEmitted;
+    }
+}
+
+void CollideCapsuleAndMeshCore(
+    in CapsuleShape capA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in MeshShape meshB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance,
+    in ShapeId meshShapeId,
+    in Optional<TriangleFilterCallback> triFilter,
+    in b8 collectMulti,
+    mut Manifold outManifold,
+    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
+){
+    outManifold = Manifold();
+    outExtraManifolds.clear();
+    if(meshB.nodes.empty() || meshB.triangles.empty())
+        return;
+
+    const b8 hasTriFilter = triFilter.has_value();
+    const f32 capR = capA.radius();
+    const f32 meshR = meshB.radius();
+    VectorSingle localCapPos(0.0f);
+    VectorSingle localCapRot(0.0f, 0.0f, 0.0f, 1.0f);
+    RelativeTransformValues(posB, rotB, posA, rotA, localCapPos, localCapRot);
+    const VectorSingle c1 = capA.center1();
+    const VectorSingle c2 = capA.center2Vec();
+    const VectorSingle l1 = TransformPointValues(localCapPos, localCapRot, c1);
+    const VectorSingle l2 = TransformPointValues(localCapPos, localCapRot, c2);
+    const VectorSingle lMid = (l1 + l2) * 0.5f;
+    const f32 totalR = capR + meshR;
+    const f32 queryR = totalR + maxDistance;
+    const VectorSingle rVec(queryR, queryR, queryR, 0.0f);
+    const VectorSingle queryMin = Min(l1, l2) - rVec;
+    const VectorSingle queryMax = Max(l1, l2) + rVec;
+    Array<f32x3u, 2u> capLocalPts;
+    capLocalPts[0u] = f32x3u(l1);
+    capLocalPts[1u] = f32x3u(l2);
+    const ShapeProxyView capView = MakeSpanProxyView(Span<f32x3u>(capLocalPts), capR);
+    const b8 closedMesh = meshB.isClosed();
+    const b8 cullBackFaces = (closedMesh || meshB.sidedness() == MeshSidedness::SingleSided);
+    const VectorSingle fallbackDown(0.0f, -1.0f, 0.0f, 0.0f);
+    const VectorSingle seg = VectorSingle(l2 - l1, 0.0f);
+    const f32 segLenSq = LengthSq(seg.xyz);
+    const b8 hasValidSeg = segLenSq > s_MinCapsuleLength * s_MinCapsuleLength;
+    VectorSingle segDir(0.0f, 1.0f, 0.0f, 0.0f);
+    if(hasValidSeg)
+        segDir = seg / Sqrt(segLenSq);
+
+    FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
+    VectorSingle chosenNormal = fallbackDown;
+    f32 bestSep = s_MaxF32;
+    VectorSingle bestNLocal = fallbackDown;
+    VectorSingle bestLocalA(0.0f);
+    VectorSingle bestLocalB(0.0f);
+    f32 bestSurfaceDist = s_MaxF32;
+    f32 minBackfaceDist = s_MaxF32;
+    u32 bestTriIdx = 0u;
+    b8 foundHit = false;
+
+    BvhSpillStack<u32, 256u> stack;
+    if(queryR >= 0.0f)
+        stack.push(0u);
+    u32 nodeIdx = 0u;
+    while(stack.pop(nodeIdx)){
+        in MeshBvhNode node = meshB.nodes[nodeIdx];
+        if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMin, queryMax))
+            continue;
+
+        if(node.isLeaf()){
+            const u32 firstTri = node.leftOrFirst();
+            const u32 endTri = firstTri + node.rightOrCount();
+            for(u32 ti = firstTri; ti < endTri; ++ti){
+                if(hasTriFilter && !triFilter.value()(meshShapeId, ti))
+                    continue;
+                in MeshTriangle tri = meshB.triangles[ti];
+                const VectorSingle tv0(tri.v0, 0.0f);
+                const VectorSingle tv1(tri.v1, 0.0f);
+                const VectorSingle tv2(tri.v2, 0.0f);
+                if(!AabbOverlapsValues(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), queryMin, queryMax))
+                    continue;
+
+                const VectorSingle triN(tri.normal, 0.0f);
+                const f32 sDist1 = Dot(triN.xyz, VectorSingle(l1 - tv0, 0.0f).xyz);
+                const f32 sDist2 = Dot(triN.xyz, VectorSingle(l2 - tv0, 0.0f).xyz);
+                if(cullBackFaces){
+                    if(sDist1 < -s_LinearSlop && sDist2 < -s_LinearSlop){
+                        if(closedMesh){
+                            const f32 endMinBack = Min(-sDist1, -sDist2);
+                            if(endMinBack < minBackfaceDist && endMinBack <= bestSurfaceDist)
+                                minBackfaceDist = endMinBack;
+                        }
+                        continue;
+                    }
+                    if(sDist1 > queryR && sDist2 > queryR)
+                        continue;
+                }
+                else{
+                    if((sDist1 > queryR && sDist2 > queryR) || (sDist1 < -queryR && sDist2 < -queryR))
+                        continue;
+                }
+
+                Array<f32x3u, 3u> triPts;
+                triPts[0u] = tri.v0;
+                triPts[1u] = tri.v1;
+                triPts[2u] = tri.v2;
+                const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), meshR);
+                SimplexCache cache;
+                const DistanceOutput gjk = ShapeDistanceLocalProxyViews(capView, triView, false, cache);
+
+                const f32 gjkDist = gjk.distance();
+                f32 sep = gjkDist - totalR;
+                if(gjkDist > 1.0e-5f && sep > maxDistance)
+                    continue;
+
+                VectorSingle triDirN = triN;
+                if(!cullBackFaces && Dot(VectorSingle(lMid - tv0, 0.0f).xyz, triN.xyz) < 0.0f)
+                    triDirN = -triDirN;
+
+                VectorSingle nLocal = -triDirN;
+                VectorSingle candLocalA(0.0f);
+                VectorSingle candLocalB(0.0f);
+
+                if(gjkDist > 1.0e-5f){
+                    const VectorSingle localPtA = gjk.pointA();
+                    const VectorSingle localPtB = VectorSingle(gjk.pointB);
+                    const VectorSingle localN = SafeNormalizeVec3(gjk.normal(), -triDirN);
+                    const VectorSingle rawMeshToCapLocal = -localN;
+                    const u8 edgeFlags = meshB.triangleEdgeFlag(ti);
+                    VectorSingle smoothedMeshToCap = rawMeshToCapLocal;
+                    if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, localPtB, rawMeshToCapLocal, smoothedMeshToCap)){
+                        const f32 planeDist = Dot(triN.xyz, VectorSingle(localPtA - tv0, 0.0f).xyz);
+                        if(planeDist - totalR > maxDistance)
+                            continue;
+                        sep = planeDist - totalR;
+                        nLocal = -smoothedMeshToCap;
+                        candLocalA = localPtA;
+                        candLocalB = localPtA + nLocal * (sep + totalR);
+                    }
+                    else{
+                        nLocal = localN;
+                        candLocalA = localPtA;
+                        candLocalB = localPtB;
+                    }
+                    if(cullBackFaces && Dot(nLocal.xyz, triDirN.xyz) >= 0.0f)
+                        continue;
+                    if(gjkDist < bestSurfaceDist)
+                        bestSurfaceDist = gjkDist;
+                }
+                else{
+                    VectorSingle deepL = l1;
+                    f32 signedD = sDist1;
+                    if(cullBackFaces){
+                        if(sDist2 < sDist1){
+                            deepL = l2;
+                            signedD = sDist2;
+                        }
+                        if(signedD > totalR)
+                            continue;
+                        sep = signedD - totalR;
+                        if(sep > 0.0f)
+                            sep = -Abs(VectorSingle(signedD)).x - totalR;
+                    }
+                    else{
+                        const VectorSingle absSDist = Abs(VectorSingle(sDist1, sDist2, 0.0f, 0.0f));
+                        if(absSDist.y < absSDist.x){
+                            deepL = l2;
+                            signedD = sDist2;
+                        }
+                        sep = -Abs(VectorSingle(signedD)).x - totalR;
+                    }
+                    candLocalA = deepL;
+                    candLocalB = deepL + nLocal * (sep + totalR);
+                    bestSurfaceDist = 0.0f;
+                }
+
+                if(collectMulti){
+                    if(sep > maxDistance)
+                        continue;
+                    const VectorSingle candWorldN = SafeNormalizeVec3(Vector3Rotate(nLocal, rotB), fallbackDown);
+                    if(!foundHit || sep < bestSep){
+                        foundHit = true;
+                        bestSep = sep;
+                        chosenNormal = candWorldN;
+                    }
+
+                    b8 pushedClipped = false;
+                    if(hasValidSeg && Abs(Dot(nLocal.xyz, triN.xyz)) > 0.99f && Abs(Dot(segDir.xyz, triN.xyz)) < 0.08f){
+                        VectorSingle clip0 = l1;
+                        VectorSingle clip1 = l2;
+                        if(
+                            ClipSegmentAgainstTriangleEdgePlane(tv0, tv1, triN, clip0, clip1)
+                            && ClipSegmentAgainstTriangleEdgePlane(tv1, tv2, triN, clip0, clip1)
+                            && ClipSegmentAgainstTriangleEdgePlane(tv2, tv0, triN, clip0, clip1)
+                        ){
+                            const b8 flippedSide = Dot(nLocal.xyz, triN.xyz) > 0.0f;
+                            f32 d0 = Dot(triN.xyz, VectorSingle(clip0 - tv0, 0.0f).xyz);
+                            if(flippedSide)
+                                d0 = -d0;
+                            const f32 sep0 = d0 - totalR;
+                            if(sep0 <= maxDistance){
+                                const VectorSingle c0B = clip0 + nLocal * (sep0 + totalR);
+                                const VectorSingle w0A = TransformPointValues(posB, rotB, clip0) + candWorldN * capR;
+                                const VectorSingle w0B = TransformPointValues(posB, rotB, c0B) - candWorldN * meshR;
+                                PushMeshCandidateWithTris((w0A + w0B) * 0.5f, w0A - posA, w0B - posB, candWorldN, sep0, MakeFeatureId(3u, 0u, 3u, cast<u8>(ti & 0xffu)), s_NullIndex, ti, candidates);
+                                pushedClipped = true;
+                            }
+                            if(LengthSq(VectorSingle(clip1 - clip0, 0.0f).xyz) > 2.5e-5f){
+                                f32 d1 = Dot(triN.xyz, VectorSingle(clip1 - tv0, 0.0f).xyz);
+                                if(flippedSide)
+                                    d1 = -d1;
+                                const f32 sep1 = d1 - totalR;
+                                if(sep1 <= maxDistance){
+                                    const VectorSingle c1B = clip1 + nLocal * (sep1 + totalR);
+                                    const VectorSingle w1A = TransformPointValues(posB, rotB, clip1) + candWorldN * capR;
+                                    const VectorSingle w1B = TransformPointValues(posB, rotB, c1B) - candWorldN * meshR;
+                                    PushMeshCandidateWithTris((w1A + w1B) * 0.5f, w1A - posA, w1B - posB, candWorldN, sep1, MakeFeatureId(3u, 1u, 3u, cast<u8>(ti & 0xffu)), s_NullIndex, ti, candidates);
+                                    pushedClipped = true;
+                                }
+                            }
+                        }
+                    }
+                    if(!pushedClipped){
+                        const VectorSingle candWorldA = TransformPointValues(posB, rotB, candLocalA) + candWorldN * capR;
+                        const VectorSingle candWorldB = TransformPointValues(posB, rotB, candLocalB) - candWorldN * meshR;
+                        PushMeshCandidateWithTris((candWorldA + candWorldB) * 0.5f, candWorldA - posA, candWorldB - posB, candWorldN, sep, MakeFeatureId(3u, 0u, 3u, cast<u8>(ti & 0xffu)), s_NullIndex, ti, candidates);
+                    }
+                }
+                else if(!foundHit || sep < bestSep){
+                    foundHit = true;
+                    bestSep = sep;
+                    bestNLocal = nLocal;
+                    bestLocalA = candLocalA;
+                    bestLocalB = candLocalB;
+                    bestTriIdx = ti;
+                }
+            }
+        }
+        else{
+            stack.push(node.leftOrFirst());
+            stack.push(node.rightOrCount());
+        }
+    }
+
+    VectorSingle bestWorldA(0.0f);
+    VectorSingle bestWorldB(0.0f);
+    if(!collectMulti && foundHit){
+        chosenNormal = SafeNormalizeVec3(Vector3Rotate(bestNLocal, rotB), fallbackDown);
+        bestWorldA = TransformPointValues(posB, rotB, bestLocalA) + chosenNormal * capR;
+        bestWorldB = TransformPointValues(posB, rotB, bestLocalB) - chosenNormal * meshR;
+    }
+
+    const b8 needInteriorCheck = closedMesh && (!foundHit || (bestSep > -capR && minBackfaceDist <= bestSurfaceDist + 1.0e-4f));
+    if(needInteriorCheck){
+        if(IsPointInsideClosedMeshFiltered(meshB, lMid, meshShapeId, triFilter) || IsPointInsideClosedMeshFiltered(meshB, l1, meshShapeId, triFilter) || IsPointInsideClosedMeshFiltered(meshB, l2, meshShapeId, triFilter)){
+            Array<f32x4, 3u> probePts;
+            probePts[0u] = f32x4(l1, 0.0f);
+            probePts[1u] = f32x4(lMid, 0.0f);
+            probePts[2u] = f32x4(l2, 0.0f);
+            f32 bestIntDistSq = s_MaxF32;
+            VectorSingle bestIntPt(0.0f);
+            VectorSingle bestIntN(0.0f, 1.0f, 0.0f, 0.0f);
+            VectorSingle bestCapPt = lMid;
+            u32 bestIntTri = 0u;
+            b8 foundInt = false;
+            for(usize pi = 0u; pi < 3u; ++pi){
+                const VectorSingle pLocal = VectorSingle(probePts[pi]);
+                VectorSingle cp(0.0f);
+                VectorSingle cn(0.0f, 1.0f, 0.0f, 0.0f);
+                u32 cTri = 0u;
+                if(FindClosestPointOnClosedMeshFiltered(meshB, pLocal, meshShapeId, triFilter, cp, cn, cTri)){
+                    const f32 dSq = LengthSq(VectorSingle(cp - pLocal, 0.0f).xyz);
+                    if(!foundInt || dSq < bestIntDistSq){
+                        foundInt = true;
+                        bestIntDistSq = dSq;
+                        bestIntPt = cp;
+                        bestIntN = cn;
+                        bestCapPt = pLocal;
+                        bestIntTri = cTri;
+                    }
+                }
+            }
+            if(foundInt){
+                const f32 interiorSep = -(Sqrt(bestIntDistSq) + totalR);
+                if(interiorSep <= maxDistance){
+                    const VectorSingle worldOut = SafeNormalizeVec3(Vector3Rotate(bestIntN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                    const VectorSingle worldN = -worldOut;
+                    const VectorSingle wCap = TransformPointValues(posB, rotB, bestCapPt);
+                    const VectorSingle wSurf = TransformPointValues(posB, rotB, bestIntPt);
+                    const VectorSingle candWorldA = wCap + worldN * capR;
+                    const VectorSingle candWorldB = wSurf - worldN * meshR;
+                    if(collectMulti){
+                        if(!foundHit || interiorSep < bestSep){
+                            foundHit = true;
+                            bestSep = interiorSep;
+                            chosenNormal = worldN;
+                        }
+                        PushMeshCandidateWithTris((candWorldA + candWorldB) * 0.5f, candWorldA - posA, candWorldB - posB, worldN, interiorSep, MakeFeatureId(3u, 0u, 3u, cast<u8>(bestIntTri & 0xffu)), s_NullIndex, bestIntTri, candidates);
+                    }
+                    else if(!foundHit || interiorSep < bestSep){
+                        foundHit = true;
+                        bestSep = interiorSep;
+                        chosenNormal = worldN;
+                        bestWorldA = candWorldA;
+                        bestWorldB = candWorldB;
+                        bestTriIdx = bestIntTri;
+                    }
+                }
+            }
+        }
+    }
+
+    if(collectMulti){
+        if(!candidates.empty())
+            ReduceMeshCandidatesMultiManifold(chosenNormal, candidates, maxDistance, outManifold, outExtraManifolds);
+    }
+    else if(foundHit){
+        outManifold.normalTwist = f32x4(chosenNormal, 0.0f);
+        outManifold.materialTriangleB = bestTriIdx;
+        u32 emitted = 0u;
+        in MeshTriangle bTri = meshB.triangles[bestTriIdx];
+        const VectorSingle bt0(bTri.v0, 0.0f);
+        const VectorSingle bt1(bTri.v1, 0.0f);
+        const VectorSingle bt2(bTri.v2, 0.0f);
+        const VectorSingle bTriN(bTri.normal, 0.0f);
+        const VectorSingle bTriWorldN = SafeNormalizeVec3(Vector3Rotate(bTriN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        if(hasValidSeg && Abs(Dot(chosenNormal.xyz, bTriWorldN.xyz)) > 0.99f && Abs(Dot(segDir.xyz, bTriN.xyz)) < 0.08f){
+            VectorSingle clip0 = l1;
+            VectorSingle clip1 = l2;
+            if(
+                ClipSegmentAgainstTriangleEdgePlane(bt0, bt1, bTriN, clip0, clip1)
+                && ClipSegmentAgainstTriangleEdgePlane(bt1, bt2, bTriN, clip0, clip1)
+                && ClipSegmentAgainstTriangleEdgePlane(bt2, bt0, bTriN, clip0, clip1)
+            ){
+                const b8 flippedSide = Dot(chosenNormal.xyz, bTriWorldN.xyz) > 0.0f;
+                TryAppendCapsuleTriangleClipPoint(clip0, bt0, bTriN, flippedSide, totalR, capR, maxDistance, posA, posB, rotB, chosenNormal, bestTriIdx, emitted, outManifold);
+                if(LengthSq(VectorSingle(clip1 - clip0, 0.0f).xyz) > 2.5e-5f)
+                    TryAppendCapsuleTriangleClipPoint(clip1, bt0, bTriN, flippedSide, totalR, capR, maxDistance, posA, posB, rotB, chosenNormal, bestTriIdx, emitted, outManifold);
+            }
+        }
+        if(emitted == 0u){
+            outManifold.setPointCount(1u);
+            SetManifoldPoint(outManifold, 0u, (bestWorldA + bestWorldB) * 0.5f, bestWorldA - posA, bestWorldB - posB, bestSep, MakeFeatureId(3u, 0u, 3u, cast<u8>(bestTriIdx & 0xffu)));
+        }
+        else{
+            outManifold.setPointCount(emitted);
+        }
+    }
+}
+
+Manifold CollideCapsuleAndMeshFiltered(
+    in CapsuleShape capA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in MeshShape meshB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance,
+    in ShapeId meshShapeId,
+    in Optional<TriangleFilterCallback> triFilter
+){
+    Manifold m;
+    FixedVector<Manifold, s_MaxExtraManifoldsPerContact> unusedExtra;
+    CollideCapsuleAndMeshCore(capA, posA, rotA, meshB, posB, rotB, maxDistance, meshShapeId, triFilter, false, m, unusedExtra);
+    return m;
+}
+
+void CollideSphereAndMeshMulti(
+    in SphereShape sphereA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in MeshShape meshB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance,
+    in ShapeId meshShapeId,
+    in Optional<TriangleFilterCallback> triFilter,
+    mut Manifold outManifold,
+    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
+){
+    CollideSphereAndMeshCore(sphereA, posA, rotA, meshB, posB, rotB, maxDistance, meshShapeId, triFilter, true, outManifold, outExtraManifolds);
+}
+
+void CollideCapsuleAndMeshMulti(
+    in CapsuleShape capA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in MeshShape meshB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance,
+    in ShapeId meshShapeId,
+    in Optional<TriangleFilterCallback> triFilter,
+    mut Manifold outManifold,
+    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
+){
+    CollideCapsuleAndMeshCore(capA, posA, rotA, meshB, posB, rotB, maxDistance, meshShapeId, triFilter, true, outManifold, outExtraManifolds);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

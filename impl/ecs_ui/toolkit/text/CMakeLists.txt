@@ -9,7 +9,6 @@ nwb_target_adhd_sources(nwb_ui_text
         "${CMAKE_CURRENT_LIST_DIR}/harfbuzz_sdk.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/glyph_page.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/layout.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/sdf_page.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/service.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/shaper.adhd"
 )

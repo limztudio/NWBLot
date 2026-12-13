@@ -1,0 +1,510 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_render/components.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
+#include <impl/ecs_physics/subsystem_skeleton.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class EcsTrackedFracture{
+    public Vector<BodyId> bodies;
+    public Vector<ShapeId> shapes;
+    public Vector<EntityID> spawnedChunkEntities;
+    public HashMap<u64, u32> bodySecondaryDepth;
+    public b8 wroteSleepingPose = false;
+    public b8 hasSyncedShapeProps = false;
+    public u64 syncedShapePropsSig = 0u;
+    public Name syncedCollisionLayer = s_NameNone;
+    public Name syncedFractureAsset = s_NameNone;
+}
+
+void DestroyTrackedFractureChunkEntities(
+    mut World world,
+    mut EcsTrackedFracture tracked,
+    mut HashMap<EntityID, BodyId> chunkEntityToBody
+){
+    for(usize i = 0u; i < tracked.spawnedChunkEntities.size(); ++i){
+        const EntityID ce = tracked.spawnedChunkEntities[i];
+        chunkEntityToBody.erase(ce);
+        if(ce.valid() && world.alive(ce))
+            world.destroyEntity(ce);
+    }
+    tracked.spawnedChunkEntities.clear();
+}
+
+void SyncFractureDetachedChunkEntities(
+    mut World world,
+    in PhysicsWorld physicsWorld,
+    in EntityID sourceEntity,
+    mut EcsTrackedFracture tracked,
+    mut FractureComponent fc,
+    mut HashMap<EntityID, BodyId> chunkEntityToBody
+){
+    if(!fc.spawnDetachedChunkEntities){
+        DestroyTrackedFractureChunkEntities(world, tracked, chunkEntityToBody);
+        fc.detachedChunkEntities.clear();
+        return;
+    }
+    const usize detCount = fc.cluster.detachedBodies.size();
+    while(tracked.spawnedChunkEntities.size() > detCount){
+        const EntityID extraEnt = tracked.spawnedChunkEntities.back();
+        tracked.spawnedChunkEntities.pop_back();
+        chunkEntityToBody.erase(extraEnt);
+        if(extraEnt.valid() && world.alive(extraEnt))
+            world.destroyEntity(extraEnt);
+    }
+    tracked.spawnedChunkEntities.reserve(detCount);
+    const b8 sourceAlive = sourceEntity.valid() && world.alive(sourceEntity);
+    const b8 hasSourceRenderer = sourceAlive && world.hasComponent<RendererComponent>(sourceEntity);
+    const b8 hasSourceMat = sourceAlive && world.hasComponent<MaterialInstanceComponent>(sourceEntity);
+    for(usize di = 0u; di < detCount; ++di){
+        const BodyId detBody = fc.cluster.detachedBodies[di];
+        Transform3D detXf = fc.cluster.initialWorldTransform;
+        if(detBody.valid() && physicsWorld.isValidBody(detBody)){
+            const Expected<Transform3D> xfRes = physicsWorld.tryGetBodyTransform(detBody);
+            if(xfRes.has_value())
+                detXf = xfRes.value();
+        }
+        EntityID chunkEnt = s_InvalidEntityId;
+        if(di < tracked.spawnedChunkEntities.size()){
+            const EntityID curEnt = tracked.spawnedChunkEntities[di];
+            if(curEnt.valid() && world.alive(curEnt)){
+                chunkEnt = curEnt;
+                const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(curEnt);
+                if(xfOpt.has_value()){
+                    xfOpt.value().position = detXf.position;
+                    xfOpt.value().rotation = detXf.rotation;
+                }
+                else{
+                    world.addComponent<TransformComponent>(curEnt).position = detXf.position;
+                    world.getComponent<TransformComponent>(curEnt).rotation = detXf.rotation;
+                }
+            }
+            else{
+                Entity repEnt = world.createEntity();
+                mut TransformComponent tc = repEnt.addComponent<TransformComponent>();
+                tc.position = detXf.position;
+                tc.rotation = detXf.rotation;
+                chunkEnt = repEnt.id();
+                tracked.spawnedChunkEntities[di] = chunkEnt;
+            }
+        }
+        else{
+            Entity newEnt = world.createEntity();
+            mut TransformComponent tc = newEnt.addComponent<TransformComponent>();
+            tc.position = detXf.position;
+            tc.rotation = detXf.rotation;
+            chunkEnt = newEnt.id();
+            tracked.spawnedChunkEntities.push_back(chunkEnt);
+        }
+        if(chunkEnt.valid() && world.alive(chunkEnt)){
+            if(detBody.valid())
+                chunkEntityToBody.insert_or_assign(chunkEnt, detBody);
+            else
+                chunkEntityToBody.erase(chunkEnt);
+            if(hasSourceRenderer && !world.hasComponent<RendererComponent>(chunkEnt)){
+                in RendererComponent srcRenderer = world.getComponent<RendererComponent>(sourceEntity);
+                mut RendererComponent dstRenderer = world.addComponent<RendererComponent>(chunkEnt);
+                dstRenderer = srcRenderer;
+            }
+            if(hasSourceMat && !world.hasComponent<MaterialInstanceComponent>(chunkEnt)){
+                in MaterialInstanceComponent srcMat = world.getComponent<MaterialInstanceComponent>(sourceEntity);
+                mut MaterialInstanceComponent dstMat = world.addComponent<MaterialInstanceComponent>(chunkEnt);
+                dstMat = srcMat;
+            }
+            if(di < fc.cluster.detachedVisualMeshes.size() && !fc.cluster.detachedVisualMeshes[di].indices.empty()){
+                in FractureChunkMesh detMesh = fc.cluster.detachedVisualMeshes[di];
+                if(!world.hasComponent<FractureChunkVisualComponent>(chunkEnt))
+                    world.addComponent<FractureChunkVisualComponent>(chunkEnt);
+                mut FractureChunkVisualComponent fcv = world.getComponent<FractureChunkVisualComponent>(chunkEnt);
+                const b8 meshChanged =
+                    fcv.dirty
+                    || fcv.mesh.positions.size() != detMesh.positions.size()
+                    || fcv.mesh.indices.size() != detMesh.indices.size()
+                    || fcv.mesh.volume != detMesh.volume
+                ;
+                if(meshChanged){
+                    fcv.mesh = detMesh;
+                    ++fcv.visualRevision;
+                    if(fcv.visualRevision == 0u)
+                        fcv.visualRevision = 1u;
+                    fcv.dirty = false;
+                }
+            }
+        }
+    }
+    fc.detachedChunkEntities = tracked.spawnedChunkEntities;
+}
+
+void DestroyTrackedFracture(
+    mut World world,
+    mut EcsTrackedFracture tracked,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut HashMap<EntityID, BodyId> chunkEntityToBody
+){
+    DestroyTrackedFractureChunkEntities(world, tracked, chunkEntityToBody);
+    tracked.bodySecondaryDepth.clear();
+    for(usize i = 0u; i < tracked.shapes.size(); ++i)
+        EraseSlotOwnerIfMatches(tracked.shapes[i].index, tracked.shapes[i].generation, shapeIndexToEntity);
+    for(usize i = 0u; i < tracked.bodies.size(); ++i){
+        EraseSlotOwnerIfMatches(tracked.bodies[i].index, tracked.bodies[i].generation, bodyIndexToEntity);
+        if(physicsWorld.isValidBody(tracked.bodies[i]))
+            physicsWorld.destroyBody(tracked.bodies[i]);
+    }
+    tracked.shapes.clear();
+    tracked.bodies.clear();
+}
+
+void RegisterFractureBodyAndShapes(
+    in EntityID entity,
+    in BodyId bodyId,
+    in PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut Vector<ShapeId> tmpShapes,
+    mut EcsTrackedFracture outTracked
+){
+    if(!bodyId.valid() || !physicsWorld.isValidBody(bodyId))
+        return;
+    outTracked.bodies.push_back(bodyId);
+    InsertSlotOwner(bodyId.index, bodyId.generation, entity, bodyIndexToEntity);
+    physicsWorld.bodyShapes(bodyId, tmpShapes);
+    for(usize si = 0u; si < tmpShapes.size(); ++si){
+        outTracked.shapes.push_back(tmpShapes[si]);
+        InsertSlotOwner(tmpShapes[si].index, tmpShapes[si].generation, entity, shapeIndexToEntity);
+    }
+}
+
+void RegisterTrackedFractureSlots(
+    in EntityID entity,
+    in FractureClusterBody cluster,
+    in PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut EcsTrackedFracture outTracked
+){
+    for(usize i = 0u; i < outTracked.shapes.size(); ++i)
+        EraseSlotOwnerIfMatches(outTracked.shapes[i].index, outTracked.shapes[i].generation, shapeIndexToEntity);
+    for(usize i = 0u; i < outTracked.bodies.size(); ++i)
+        EraseSlotOwnerIfMatches(outTracked.bodies[i].index, outTracked.bodies[i].generation, bodyIndexToEntity);
+    outTracked.bodies.clear();
+    outTracked.shapes.clear();
+
+    Vector<ShapeId> tmpShapes;
+    RegisterFractureBodyAndShapes(entity, cluster.rootBodyId, physicsWorld, bodyIndexToEntity, shapeIndexToEntity, tmpShapes, outTracked);
+    for(usize ai = 0u; ai < cluster.anchoredBodies.size(); ++ai)
+        RegisterFractureBodyAndShapes(entity, cluster.anchoredBodies[ai], physicsWorld, bodyIndexToEntity, shapeIndexToEntity, tmpShapes, outTracked);
+    for(usize di = 0u; di < cluster.detachedBodies.size(); ++di)
+        RegisterFractureBodyAndShapes(entity, cluster.detachedBodies[di], physicsWorld, bodyIndexToEntity, shapeIndexToEntity, tmpShapes, outTracked);
+}
+
+void PruneRemovedEcsFractures(
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsTrackedFracture> activeFractures,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut HashMap<EntityID, BodyId> chunkEntityToBody,
+    mut Vector<EntityID> scratchRemove
+){
+    if(activeFractures.empty())
+        return;
+
+    scratchRemove.clear();
+    for(in auto kv : activeFractures){
+        const EntityID ent = kv.first;
+        if(!ent.valid() || !world.alive(ent)){
+            scratchRemove.push_back(ent);
+            continue;
+        }
+        const Optional<mut FractureComponent> fcOpt = world.borrowComponent<FractureComponent>(ent);
+        if(!fcOpt.has_value() || !fcOpt.value().enabled)
+            scratchRemove.push_back(ent);
+    }
+
+    for(usize i = 0u; i < scratchRemove.size(); ++i){
+        const EntityID ent = scratchRemove[i];
+        const auto it = activeFractures.find(ent);
+        if(it != activeFractures.end()){
+            DestroyTrackedFracture(world, it.value(), physicsWorld, bodyIndexToEntity, shapeIndexToEntity, chunkEntityToBody);
+            activeFractures.erase(ent);
+        }
+        if(ent.valid() && world.alive(ent)){
+            const Optional<mut FractureComponent> fcOpt = world.borrowComponent<FractureComponent>(ent);
+            if(fcOpt.has_value()){
+                fcOpt.value().initialized = false;
+                fcOpt.value().chunkVisualMeshes.clear();
+                fcOpt.value().detachedChunkEntities.clear();
+                fcOpt.value().cluster.destroy(physicsWorld);
+            }
+        }
+    }
+    scratchRemove.clear();
+}
+
+void EmitEcsFractureSplitEvents(
+    in EntityID entity,
+    in FractureComponent fc,
+    in PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut EcsTrackedFracture tracked,
+    mut EcsPhysicsSyncScratch scratch
+){
+    RegisterTrackedFractureSlots(entity, fc.cluster, physicsWorld, bodyIndexToEntity, shapeIndexToEntity, tracked);
+    for(usize si = 0u; si < scratch.fractureSplitScratch.size(); ++si){
+        in FractureSplitEvent se = scratch.fractureSplitScratch[si];
+        EcsFractureEvent eEv;
+        eEv.entity = entity;
+        eEv.sourceBodyId = se.sourceBodyId;
+        eEv.spawnedBodyId = se.spawnedBodyId;
+        eEv.brokenBondCount = se.brokenBondCount;
+        eEv.impactPoint = se.impactPoint;
+        eEv.impactImpulse = se.impactImpulse;
+        scratch.frameFractureEvents.push_back(eEv);
+    }
+    if(fc.spawnDetachedChunkEntities){
+        b8 alreadyQueued = false;
+        for(usize qi = 0u; qi < scratch.fractureChunkSyncEntitiesScratch.size(); ++qi){
+            if(scratch.fractureChunkSyncEntitiesScratch[qi] == entity){
+                alreadyQueued = true;
+                break;
+            }
+        }
+        if(!alreadyQueued)
+            scratch.fractureChunkSyncEntitiesScratch.push_back(entity);
+    }
+}
+
+void FlushPendingFractureChunkEntitySyncs(
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsTrackedFracture> activeFractures,
+    mut Vector<EntityID> pendingEntities,
+    mut HashMap<EntityID, BodyId> chunkEntityToBody
+){
+    for(usize fi = 0u; fi < pendingEntities.size(); ++fi){
+        const EntityID ent = pendingEntities[fi];
+        if(!world.alive(ent))
+            continue;
+        const auto trIt = activeFractures.find(ent);
+        if(trIt == activeFractures.end())
+            continue;
+        const Optional<mut FractureComponent> fcOpt = world.borrowComponent<FractureComponent>(ent);
+        if(fcOpt.has_value())
+            SyncFractureDetachedChunkEntities(world, physicsWorld, ent, trIt.value(), fcOpt.value(), chunkEntityToBody);
+    }
+    pendingEntities.clear();
+}
+
+void ProcessEcsFracturePostStepHits(
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut PhysicsGpuDispatcher gpuDispatcher,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut HashMap<EntityID, EcsTrackedFracture> activeFractures,
+    mut EcsPhysicsSyncScratch scratch
+){
+    if(activeFractures.empty())
+        return;
+
+    scratch.fractureChunkSyncEntitiesScratch.clear();
+    const Span<ContactHitEvent> hits = physicsWorld.contactHitEvents();
+    for(usize hi = 0u; hi < hits.size(); ++hi){
+        in ContactHitEvent hit = hits[hi];
+        for(u32 side = 0u; side < 2u; ++side){
+            ShapeId targetShape = hit.shapeIdA;
+            ShapeId otherShape = hit.shapeIdB;
+            if(side == 1u){
+                targetShape = hit.shapeIdB;
+                otherShape = hit.shapeIdA;
+            }
+            if(!targetShape.valid() || targetShape.index >= cast<u32>(shapeIndexToEntity.size()))
+                continue;
+            in EcsSlotOwner owner = shapeIndexToEntity[targetShape.index];
+            if(!owner.entity.valid() || owner.generation != targetShape.generation || !world.alive(owner.entity))
+                continue;
+            const auto trIt = activeFractures.find(owner.entity);
+            if(trIt == activeFractures.end())
+                continue;
+            const Optional<mut FractureComponent> fcOpt = world.borrowComponent<FractureComponent>(owner.entity);
+            if(!fcOpt.has_value())
+                continue;
+            mut FractureComponent fc = fcOpt.value();
+            if(!fc.enabled || !fc.initialized || !fc.autoFractureOnImpact)
+                continue;
+            const BodyId clusterBodyId = ResolveClusterTargetBodyForShape(fc.cluster, targetShape);
+            BodyId detBodyId;
+            if(!clusterBodyId.valid() && fc.allowSecondaryFracture)
+                detBodyId = ResolveClusterDetachedBodyForShape(fc.cluster, targetShape);
+            BodyId targetBodyId = clusterBodyId;
+            if(!targetBodyId.valid())
+                targetBodyId = detBodyId;
+            if(!targetBodyId.valid() || !physicsWorld.isValidBody(targetBodyId))
+                continue;
+
+            f32 otherMass = 0.0f;
+            if(otherShape.valid() && physicsWorld.isValidShape(otherShape) && otherShape.index < cast<u32>(physicsWorld.m_shapes.size())){
+                const BodyId otherBody = physicsWorld.makeBodyId(physicsWorld.m_shapes[otherShape.index].bodyId);
+                if(physicsWorld.isValidBody(otherBody))
+                    otherMass = physicsWorld.tryGetBodyMass(otherBody).value_or(0.0f);
+            }
+            if(otherMass <= 0.0f)
+                otherMass = Max(1.0f, physicsWorld.tryGetBodyMass(targetBodyId).value_or(0.0f));
+            if(otherMass <= 0.0f)
+                otherMass = Max(1.0f, fc.totalMass);
+            const f32 impactImpulse = Max(hit.normalImpulse(), hit.approachSpeed() * otherMass);
+            if(!EvaluateImpactFracture(impactImpulse, hit.approachSpeed(), otherMass, fc.impactDamageThreshold, fc.impactEnergyThreshold))
+                continue;
+
+            if(gpuDispatcher.isGpuResidentDirtyCpu())
+                gpuDispatcher.syncGpuResidentToWorld(physicsWorld);
+
+            scratch.fractureSplitScratch.clear();
+            b8 splitOccurred = false;
+            if(clusterBodyId.valid()){
+                const u32 brokenCnt = fc.cluster.applyImpactDamageToBody(
+                    clusterBodyId,
+                    hit.position(),
+                    impactImpulse,
+                    fc.damageRadius,
+                    physicsWorld,
+                    scratch.fractureSplitScratch
+                );
+                splitOccurred = (brokenCnt > 0u || !scratch.fractureSplitScratch.empty());
+            }
+            else if(detBodyId.valid()){
+                const u64 bKey = PackEcsSlotKey(detBodyId.index, detBodyId.generation);
+                u32 curDepth = 0u;
+                const auto depthIt = trIt.value().bodySecondaryDepth.find(bKey);
+                if(depthIt != trIt.value().bodySecondaryDepth.end())
+                    curDepth = depthIt.value();
+                if(curDepth < fc.maxSecondaryFractureDepth){
+                    FracturePatternParams secFp;
+                    secFp.pattern = fc.pattern;
+                    secFp.siteCount = Max(2u, fc.secondaryChunkCount);
+                    secFp.seed = fc.seed ^ detBodyId.index ^ 0x85ebca6bu;
+                    secFp.hullRadius = Max(0.0f, fc.convexRadius);
+                    secFp.minChunkVolumeRatio = Max(1.0e-5f, fc.minChunkVolumeRatio);
+                    secFp.impactPointBias = Clamp(fc.impactPointBias, 0.0f, 1.0f);
+                    const f32 detMass = Max(0.25f, physicsWorld.tryGetBodyMass(detBodyId).value_or(0.0f));
+                    const f32 burstSpeed = impactImpulse * Max(0.0f, fc.outwardBurstScale) / detMass;
+                    if(fc.cluster.fractureDetachedBody(
+                        detBodyId,
+                        hit.position(),
+                        impactImpulse,
+                        secFp,
+                        burstSpeed,
+                        physicsWorld,
+                        scratch.fractureSplitScratch
+                    )){
+                        trIt.value().bodySecondaryDepth.erase(bKey);
+                        const u32 nextDepth = curDepth + 1u;
+                        for(usize si = 0u; si < scratch.fractureSplitScratch.size(); ++si){
+                            const BodyId spB = scratch.fractureSplitScratch[si].spawnedBodyId;
+                            if(spB.valid())
+                                trIt.value().bodySecondaryDepth.insert_or_assign(PackEcsSlotKey(spB.index, spB.generation), nextDepth);
+                        }
+                        splitOccurred = !scratch.fractureSplitScratch.empty();
+                    }
+                }
+            }
+
+            if(splitOccurred)
+                EmitEcsFractureSplitEvents(owner.entity, fc, physicsWorld, bodyIndexToEntity, shapeIndexToEntity, trIt.value(), scratch);
+        }
+    }
+
+    FlushPendingFractureChunkEntitySyncs(world, physicsWorld, activeFractures, scratch.fractureChunkSyncEntitiesScratch, scratch.fractureChunkEntityToBody);
+}
+
+void WriteBackEcsFracturePoses(
+    in PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsTrackedFracture> activeFractures,
+    in Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    in Vector<u32> bodyTransformSnapshotMeta,
+    in b8 interpolateTransforms,
+    in f32 interpolationAlpha,
+    in b8 hasAnyPhysicsParents,
+    mut World world,
+    mut EcsPhysicsSyncScratch scratch
+){
+    const auto fracView = world.view<FractureComponent>();
+    if(fracView.candidateCount() == 0u)
+        return;
+    in PhysicsWorld physRef = physicsWorld;
+    in Vector<EcsBodyTransformSnapshot> snapsRef = bodyTransformSnapshots;
+    in Vector<u32> snapMetaRef = bodyTransformSnapshotMeta;
+    const f32 alpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
+    const b8 doInterp = interpolateTransforms && (alpha < (1.0f - 1.0e-6f));
+    fracView.each(
+        lambda[in physRef, mut activeFractures, in snapsRef, in snapMetaRef, in doInterp, in interpolateTransforms, in alpha, in hasAnyPhysicsParents, mut world, mut scratch](in EntityID entity, in FractureComponent fc) -> void{
+            if(!fc.enabled || !fc.initialized)
+                return;
+            const auto fracIt = activeFractures.find(entity);
+            const b8 hasLiveRoot = physRef.isValidBody(fc.cluster.rootBodyId) && !fc.cluster.isRootStatic(physRef);
+            const b8 hasChunkEnts = fc.spawnDetachedChunkEntities && !fc.detachedChunkEntities.empty() && !fc.cluster.detachedBodies.empty();
+            if(!hasLiveRoot && !hasChunkEnts)
+                return;
+
+            b8 allSleeping = true;
+            if(hasLiveRoot){
+                const u32 rootIdx = fc.cluster.rootBodyId.index;
+                if(rootIdx < physRef.m_bodies.size() && physRef.m_bodies[rootIdx].alive && physRef.m_bodies[rootIdx].setIndex == s_AwakeSetIndex)
+                    allSleeping = false;
+            }
+            if(allSleeping && hasChunkEnts){
+                const usize detLimit = Min(fc.detachedChunkEntities.size(), fc.cluster.detachedBodies.size());
+                for(usize di = 0u; di < detLimit; ++di){
+                    const BodyId dBody = fc.cluster.detachedBodies[di];
+                    if(dBody.valid() && dBody.index < physRef.m_bodies.size() && physRef.m_bodies[dBody.index].alive && physRef.m_bodies[dBody.index].setIndex == s_AwakeSetIndex){
+                        allSleeping = false;
+                        break;
+                    }
+                }
+            }
+            if(!doInterp && allSleeping){
+                if(fracIt != activeFractures.end() && fracIt.value().wroteSleepingPose)
+                    return;
+            }
+
+            if(hasLiveRoot){
+                b8 valid = false;
+                const Transform3D xf = InterpolateEcsBodyOrFallback(physRef, fc.cluster.rootBodyId, snapsRef, snapMetaRef, interpolateTransforms, alpha, valid);
+                if(valid)
+                    WriteWorldPoseBackToEntityTransform(entity, xf, hasAnyPhysicsParents, world, scratch.writeBackPoseCache);
+            }
+            if(hasChunkEnts){
+                const usize detLimit = Min(fc.detachedChunkEntities.size(), fc.cluster.detachedBodies.size());
+                for(usize di = 0u; di < detLimit; ++di){
+                    const EntityID chunkEnt = fc.detachedChunkEntities[di];
+                    const BodyId detBody = fc.cluster.detachedBodies[di];
+                    if(!chunkEnt.valid() || !world.alive(chunkEnt) || !detBody.valid() || !physRef.isValidBody(detBody))
+                        continue;
+                    b8 detValid = false;
+                    const Transform3D detXf = InterpolateEcsBodyOrFallback(physRef, detBody, snapsRef, snapMetaRef, interpolateTransforms, alpha, detValid);
+                    if(detValid)
+                        WriteWorldPoseBackToEntityTransform(chunkEnt, detXf, false, world, scratch.writeBackPoseCache);
+                }
+            }
+
+            if(fracIt != activeFractures.end()){
+                if(!doInterp && allSleeping)
+                    fracIt.value().wroteSleepingPose = true;
+                else if(!allSleeping)
+                    fracIt.value().wroteSleepingPose = false;
+            }
+        }
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,526 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+#include <impl/ecs_physics/simulation/shared/solver_body_common.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void UpdateShockPerPointFrictionMass(
+    in b8 hasA,
+    in b8 hasB,
+    in u32 flagsA,
+    in u32 flagsB,
+    in VectorSingle t1,
+    in VectorSingle t2,
+    in u32 count,
+    mut ContactConstraint outSc,
+    mut ContactConstraintStepCache outCache
+){
+    f32 lin00 = 0.0f;
+    f32 lin01 = 0.0f;
+    f32 lin11 = 0.0f;
+    NwbPhysicsComputeTangentLinearMass2x2(flagsA, flagsB, outSc.invMassA, outSc.invMassB, t1, t2, lin00, lin01, lin11);
+    MatrixSingle effInvIAMat = MatrixSingle(0.0f);
+    if(hasA)
+        effInvIAMat = Matrix3MaskAngularLocks(Matrix3FromSymMat3(outSc.invIA), flagsA);
+    MatrixSingle effInvIBMat = MatrixSingle(0.0f);
+    if(hasB)
+        effInvIBMat = Matrix3MaskAngularLocks(Matrix3FromSymMat3(outSc.invIB), flagsB);
+    const VectorSingle effIA0 = Matrix3PackM0(effInvIAMat);
+    const f32x2u effIA1 = Matrix3PackM1(effInvIAMat);
+    const VectorSingle effIB0 = Matrix3PackM0(effInvIBMat);
+    const f32x2u effIB1 = Matrix3PackM1(effInvIBMat);
+    for(u32 i = 0u; i < count; ++i){
+        mut ManifoldConstraintPoint pt = outSc.points[i];
+        mut ContactPointTangentCache ptTan = outCache.pointTangents[i];
+        VectorSingle ptIrt1A(0.0f);
+        VectorSingle ptIrt2A(0.0f);
+        VectorSingle ptIrt1B(0.0f);
+        VectorSingle ptIrt2B(0.0f);
+        NwbPhysicsComputeTangent2x2InverseMass(
+            hasA,
+            hasB,
+            lin00,
+            lin01,
+            lin11,
+            effIA0,
+            effIA1,
+            effIB0,
+            effIB1,
+            t1,
+            t2,
+            VectorSingle(pt.rABaseSep, 0.0f),
+            VectorSingle(pt.rBRelVel, 0.0f),
+            ptIrt1A,
+            ptIrt2A,
+            ptIrt1B,
+            ptIrt2B,
+            pt.tangentMass00,
+            pt.tangentMass01,
+            pt.tangentMass11
+        );
+        ptTan.irt1A = f32x4(ptIrt1A, 0.0f);
+        ptTan.irt2A = f32x4(ptIrt2A, 0.0f);
+        ptTan.irt1B = f32x4(ptIrt1B, 0.0f);
+        ptTan.irt2B = f32x4(ptIrt2B, 0.0f);
+    }
+}
+
+void RecomputeFrozenSingleBodyShockMass(
+    in b8 activeIsA,
+    in u32 flagsA,
+    in u32 flagsB,
+    in VectorSingle n,
+    in VectorSingle t1,
+    in VectorSingle t2,
+    in u32 count,
+    mut ContactConstraint outSc,
+    mut ContactConstraintStepCache outCache
+){
+    f32 invMassActive = outSc.invMassB;
+    u32 flagsActive = flagsB;
+    VectorSingle cActive = VectorSingle(outSc.centerBTwistImpulse, 0.0f);
+    VectorSingle invI_n = VectorSingle(outCache.invIB_n);
+    VectorSingle irt1 = VectorSingle(outCache.irt1B);
+    VectorSingle irt2 = VectorSingle(outCache.irt2B);
+    if(activeIsA){
+        invMassActive = outSc.invMassA;
+        flagsActive = flagsA;
+        cActive = VectorSingle(outSc.centerATwistMass, 0.0f);
+        invI_n = VectorSingle(outCache.invIA_n);
+        irt1 = VectorSingle(outCache.irt1A);
+        irt2 = VectorSingle(outCache.irt2A);
+    }
+
+    if(outSc.rollingResistance > 0.0f){
+        if(activeIsA)
+            outCache.rollingMass = ComputeTangentPlaneRollingMass(outSc.invIA, SymMat3(), t1, t2);
+        else
+            outCache.rollingMass = ComputeTangentPlaneRollingMass(SymMat3(), outSc.invIB, t1, t2);
+    }
+
+    const f32 baseLinN = LinearInvMassDot(n, n, invMassActive, flagsActive);
+    for(u32 i = 0u; i < count; ++i){
+        f32 kN = baseLinN;
+        if(activeIsA){
+            outCache.points[i].invIB_rnB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            kN += Dot(VectorSingle(outCache.points[i].rnACachedSep, 0.0f).xyz, VectorSingle(outCache.points[i].invIA_rnA).xyz);
+        }
+        else{
+            outCache.points[i].invIA_rnA = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            kN += Dot(VectorSingle(outCache.points[i].rnB).xyz, VectorSingle(outCache.points[i].invIB_rnB).xyz);
+        }
+        if(kN > 1.0e-12f)
+            outSc.points[i].normalMass = 1.0f / kN;
+        else
+            outSc.points[i].normalMass = 0.0f;
+    }
+
+    if(outSc.usePerPointFriction){
+        UpdateShockPerPointFrictionMass(activeIsA, !activeIsA, flagsA, flagsB, t1, t2, count, outSc, outCache);
+        return;
+    }
+
+    const VectorSingle rt1 = Cross(cActive, t1);
+    const VectorSingle rt2 = Cross(cActive, t2);
+    const f32 k00 = LinearInvMassDot(t1, t1, invMassActive, flagsActive) + Dot(rt1.xyz, irt1.xyz);
+    const f32 k01 = LinearInvMassDot(t1, t2, invMassActive, flagsActive) + Dot(rt1.xyz, irt2.xyz);
+    const f32 k11 = LinearInvMassDot(t2, t2, invMassActive, flagsActive) + Dot(rt2.xyz, irt2.xyz);
+    const f32 det = k00 * k11 - k01 * k01;
+    if(IsFinite(VectorSingle(det)) && Abs(VectorSingle(det)).x > 1.0e-18f){
+        const f32 invDet = 1.0f / det;
+        outSc.tangentMass00 = k11 * invDet;
+        outSc.tangentMass01 = -k01 * invDet;
+        outSc.tangentMass11 = k00 * invDet;
+    }
+    else{
+        if(k00 > 1.0e-12f)
+            outSc.tangentMass00 = 1.0f / k00;
+        else
+            outSc.tangentMass00 = 0.0f;
+        outSc.tangentMass01 = 0.0f;
+        if(k11 > 1.0e-12f)
+            outSc.tangentMass11 = 1.0f / k11;
+        else
+            outSc.tangentMass11 = 0.0f;
+    }
+    f32 twistMassVal = 0.0f;
+    if(outSc.maxLeverArm > 0.0f){
+        const f32 kTwist = Dot(n.xyz, invI_n.xyz);
+        if(kTwist > 1.0e-12f)
+            twistMassVal = 1.0f / kTwist;
+    }
+    outSc.centerATwistMass.w = twistMassVal;
+}
+
+void PrepareFrozenShockConstraint(
+    in Span<BodyState> states,
+    in ContactConstraint c,
+    in ContactConstraintStepCache cache,
+    in b8 supportIsA,
+    mut ContactConstraint outSc,
+    mut ContactConstraintStepCache outCache
+){
+    outSc = c;
+    outCache = cache;
+    const u32 count = Min(c.pointCount, cast<u32>(s_MaxManifoldPoints));
+    if(supportIsA && (c.indexA == s_NullIndex || c.invMassA == 0.0f))
+        return;
+    if(!supportIsA && (c.indexB == s_NullIndex || c.invMassB == 0.0f))
+        return;
+
+    outCache.blockKValid = false;
+    outCache.blockCholValidFlags = 0u;
+    u32 flagsA = 0u;
+    if(c.indexA != s_NullIndex)
+        flagsA = states[c.indexA].flags();
+    u32 flagsB = 0u;
+    if(c.indexB != s_NullIndex)
+        flagsB = states[c.indexB].flags();
+
+    const VectorSingle n = VectorSingle(outSc.normalFriction, 0.0f);
+    const VectorSingle t1 = VectorSingle(outSc.tangent1Restitution, 0.0f);
+    const VectorSingle t2 = VectorSingle(outCache.tangent2);
+
+    if(supportIsA){
+        outSc.invMassA = 0.0f;
+        outSc.invIA = SymMat3();
+        outCache.invIA_n = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        outCache.irt1A = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        outCache.irt2A = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    else{
+        outSc.invMassB = 0.0f;
+        outSc.invIB = SymMat3();
+        outCache.invIB_n = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        outCache.irt1B = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        outCache.irt2B = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    RecomputeFrozenSingleBodyShockMass(!supportIsA, flagsA, flagsB, n, t1, t2, count, outSc, outCache);
+}
+
+void CopyShockImpulsesBack(in ContactConstraint sc, mut ContactConstraint c){
+    const u32 count = Min(c.pointCount, cast<u32>(s_MaxManifoldPoints));
+    for(u32 i = 0u; i < count; ++i){
+        c.points[i].normalImpulse = sc.points[i].normalImpulse;
+        c.points[i].totalNormalImpulse = sc.points[i].totalNormalImpulse;
+        c.points[i].pointFrictionImpulse = sc.points[i].pointFrictionImpulse;
+    }
+    c.frictionImpulse = sc.frictionImpulse;
+    c.centerBTwistImpulse.w = sc.centerBTwistImpulse.w;
+    c.rollingImpulse = sc.rollingImpulse;
+}
+
+void RegisterShockPropagationCandidatePacked(
+    in ContactConstraint c,
+    in u32 kind,
+    in u32 color,
+    in u32 index,
+    in VectorSingle upDir,
+    in u32 dynBit,
+    in Span<BodyState> states,
+    mut Vector<u32> outCandidates,
+    mut Vector<u64> outCandidatePairs
+){
+    if(c.pointCount == 0u)
+        return;
+    const b8 dynA = (c.indexA != s_NullIndex) && ((states[c.indexA].flags() & dynBit) != 0u);
+    const b8 dynB = (c.indexB != s_NullIndex) && ((states[c.indexB].flags() & dynBit) != 0u);
+    if(!dynA && !dynB)
+        return;
+    const f32 nDotUp = Dot(VectorSingle(c.normalFriction, 0.0f).xyz, upDir.xyz);
+    if(Abs(VectorSingle(nDotUp)).x < 0.25f)
+        return;
+
+    u32 supBit = 0u;
+    if(nDotUp >= 0.25f)
+        supBit = 0x80000000u;
+    outCandidates.push_back(supBit | (kind << 29u) | ((color & 0x1fu) << 24u) | (index & 0x00ffffffu));
+    outCandidatePairs.push_back((cast<u64>(c.indexA) << 32u) | cast<u64>(c.indexB));
+}
+
+u32 ResolveShockBodyLevelFlat(in u32 bodyStateIdx, in u32 dynBit, in Span<BodyState> states, in Vector<u8> dynLevels){
+    if(bodyStateIdx == s_NullIndex || (states[bodyStateIdx].flags() & dynBit) == 0u)
+        return 0u;
+    return cast<u32>(dynLevels[bodyStateIdx]);
+}
+
+b8 ComputeShockGroundedCandidates(
+    in Span<BodyState> states,
+    in u32 dynBit,
+    mut Vector<u8> shockDynLevels,
+    in Vector<u32> shockCandidates,
+    in Vector<u64> shockCandidatePairs,
+    mut Vector<u32> shockGroundedRefs,
+    mut Vector<ContactConstraint> shockConstraints,
+    mut Vector<ContactConstraintStepCache> shockCaches
+){
+    if(shockCandidates.empty())
+        return false;
+
+    if(shockDynLevels.size() < states.size())
+        shockDynLevels.resize(states.size(), 255u);
+
+    for(u32 iter = 0u; iter < 16u; ++iter){
+        b8 changed = false;
+        for(usize ci = 0u; ci < shockCandidates.size(); ++ci){
+            const u32 cand = shockCandidates[ci];
+            const b8 supportIsA = (cand & 0x80000000u) != 0u;
+            const u64 pair = shockCandidatePairs[ci];
+            const u32 idxA = cast<u32>(pair >> 32u);
+            const u32 idxB = cast<u32>(pair & 0xffffffffu);
+            const u32 lvlA = ResolveShockBodyLevelFlat(idxA, dynBit, states, shockDynLevels);
+            const u32 lvlB = ResolveShockBodyLevelFlat(idxB, dynBit, states, shockDynLevels);
+            if(supportIsA){
+                if(lvlA < 254u && idxB != s_NullIndex && ((states[idxB].flags() & dynBit) != 0u)){
+                    if(lvlA + 1u < lvlB){
+                        shockDynLevels[idxB] = cast<u8>(lvlA + 1u);
+                        changed = true;
+                    }
+                }
+            }
+            else{
+                if(lvlB < 254u && idxA != s_NullIndex && ((states[idxA].flags() & dynBit) != 0u)){
+                    if(lvlB + 1u < lvlA){
+                        shockDynLevels[idxA] = cast<u8>(lvlB + 1u);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if(!changed)
+            break;
+    }
+
+    shockGroundedRefs.reserve(shockCandidates.size());
+    for(usize ci = 0u; ci < shockCandidates.size(); ++ci){
+        const u32 cand = shockCandidates[ci];
+        const b8 supportIsA = (cand & 0x80000000u) != 0u;
+        const u64 pair = shockCandidatePairs[ci];
+        const u32 idxA = cast<u32>(pair >> 32u);
+        const u32 idxB = cast<u32>(pair & 0xffffffffu);
+        const u32 lvlA = ResolveShockBodyLevelFlat(idxA, dynBit, states, shockDynLevels);
+        const u32 lvlB = ResolveShockBodyLevelFlat(idxB, dynBit, states, shockDynLevels);
+        if(supportIsA){
+            if(lvlA < lvlB && lvlA < 255u)
+                shockGroundedRefs.push_back((lvlA << 24u) | cast<u32>(ci));
+        }
+        else{
+            if(lvlB < lvlA && lvlB < 255u)
+                shockGroundedRefs.push_back((lvlB << 24u) | cast<u32>(ci));
+        }
+    }
+
+    for(usize ci = 0u; ci < shockCandidates.size(); ++ci){
+        const u64 pair = shockCandidatePairs[ci];
+        const u32 idxA = cast<u32>(pair >> 32u);
+        const u32 idxB = cast<u32>(pair & 0xffffffffu);
+        if(idxA != s_NullIndex)
+            shockDynLevels[idxA] = 255u;
+        if(idxB != s_NullIndex)
+            shockDynLevels[idxB] = 255u;
+    }
+
+    if(shockGroundedRefs.empty())
+        return false;
+
+    if(shockGroundedRefs.size() > 1u){
+        in Vector<u32> candsRef = shockCandidates;
+        SortSequence<u32>(shockGroundedRefs, lambda[in candsRef](in u32 lhs, in u32 rhs) -> b8{
+            const u32 lvlL = lhs >> 24u;
+            const u32 lvlR = rhs >> 24u;
+            if(lvlL != lvlR)
+                return lvlL < lvlR;
+            return (candsRef[lhs & 0xffffffu] & 0x7fffffffu) < (candsRef[rhs & 0xffffffu] & 0x7fffffffu);
+        });
+    }
+
+    const usize gCount = shockGroundedRefs.size();
+    if(shockConstraints.size() < gCount)
+        shockConstraints.resize(gCount);
+    if(shockCaches.size() < gCount)
+        shockCaches.resize(gCount);
+    return true;
+}
+
+void RunShockPropagationSubSteps(
+    in f32 invH,
+    in b8 enableBlockSolver,
+    in b8 enableSplitImpulse,
+    in b8 enableXpbdContacts,
+    in f32 xpbdAlpha,
+    in u32 subStepStage,
+    in Span<u32> movingKinSlots,
+    in Span<BodyState> movingKinStates,
+    in u32 kinStride,
+    in usize gCount,
+    mut Span<BodyState> states,
+    mut Vector<ContactConstraint> shockConstraints,
+    mut Vector<ContactConstraintStepCache> shockCaches
+){
+    for(u32 pass = 0u; pass < 2u; ++pass){
+        const b8 reuseCachedSep = (pass > 0u);
+        for(usize gi = 0u; gi < gCount; ++gi)
+            SolveContactConstraintCachedWithKinematics(states, shockConstraints[gi], shockCaches[gi], invH, true, reuseCachedSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStepStage);
+    }
+}
+
+void ApplyShockPropagationColorPass(
+    in VectorSingle gravity,
+    in f32 invH,
+    in b8 enableBlockSolver,
+    in b8 enableSplitImpulse,
+    in b8 enableXpbdContacts,
+    in f32 xpbdAlpha,
+    in u32 subStepStage,
+    in Span<u32> movingKinSlots,
+    in Span<BodyState> movingKinStates,
+    in u32 kinStride,
+    mut Span<BodyState> states,
+    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
+    in Array<Vector<ContactConstraintStepCache>, s_GraphColorCount> colorCaches,
+    mut Vector<ContactConstraint> extraConstraints,
+    in Vector<ContactConstraintStepCache> extraCaches,
+    in usize extraStart,
+    in usize extraEnd,
+    in Span<CpuContactSlotRef> colorSlotSlice,
+    mut Vector<u8> shockDynLevels,
+    mut Vector<u32> shockCandidates,
+    mut Vector<u64> shockCandidatePairs,
+    mut Vector<u32> shockGroundedRefs,
+    mut Vector<ContactConstraint> shockConstraints,
+    mut Vector<ContactConstraintStepCache> shockCaches
+){
+    if(LengthSq(VectorSingle(gravity, 0.0f).xyz) <= 1.0e-8f)
+        return;
+    const VectorSingle upDir = SafeNormalizeVec3(-VectorSingle(gravity, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
+
+    shockCandidates.clear();
+    shockCandidatePairs.clear();
+    shockGroundedRefs.clear();
+    if(!colorSlotSlice.empty()){
+        const usize cap = colorSlotSlice.size() + (extraEnd - extraStart);
+        shockCandidates.reserve(cap);
+        shockCandidatePairs.reserve(cap);
+        for(usize si = 0u; si < colorSlotSlice.size(); ++si){
+            const CpuContactSlotRef sRef = colorSlotSlice[si];
+            RegisterShockPropagationCandidatePacked(colorConstraints[sRef.color][sRef.index], 0u, sRef.color, sRef.index, upDir, dynBit, states, shockCandidates, shockCandidatePairs);
+        }
+    }
+    else{
+        for(usize c = 0u; c < s_GraphColorCount; ++c){
+            for(usize idx = 0u; idx < colorConstraints[c].size(); ++idx)
+                RegisterShockPropagationCandidatePacked(colorConstraints[c][idx], 0u, cast<u32>(c), cast<u32>(idx), upDir, dynBit, states, shockCandidates, shockCandidatePairs);
+        }
+    }
+    for(usize ei = extraStart; ei < extraEnd; ++ei)
+        RegisterShockPropagationCandidatePacked(extraConstraints[ei], 2u, 0u, cast<u32>(ei), upDir, dynBit, states, shockCandidates, shockCandidatePairs);
+
+    if(!ComputeShockGroundedCandidates(states, dynBit, shockDynLevels, shockCandidates, shockCandidatePairs, shockGroundedRefs, shockConstraints, shockCaches))
+        return;
+
+    const usize gCount = shockGroundedRefs.size();
+    for(usize gi = 0u; gi < gCount; ++gi){
+        const u32 cand = shockCandidates[shockGroundedRefs[gi] & 0xffffffu];
+        const b8 supportIsA = (cand & 0x80000000u) != 0u;
+        const u32 kind = (cand >> 29u) & 3u;
+        const u32 color = (cand >> 24u) & 0x1fu;
+        const u32 refIdx = cand & 0x00ffffffu;
+        if(kind == 0u)
+            PrepareFrozenShockConstraint(states, colorConstraints[color][refIdx], colorCaches[color][refIdx], supportIsA, shockConstraints[gi], shockCaches[gi]);
+        else
+            PrepareFrozenShockConstraint(states, extraConstraints[refIdx], extraCaches[refIdx], supportIsA, shockConstraints[gi], shockCaches[gi]);
+    }
+
+    RunShockPropagationSubSteps(invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepStage, movingKinSlots, movingKinStates, kinStride, gCount, states, shockConstraints, shockCaches);
+
+    for(usize gi = 0u; gi < gCount; ++gi){
+        const u32 cand = shockCandidates[shockGroundedRefs[gi] & 0xffffffu];
+        const u32 kind = (cand >> 29u) & 3u;
+        const u32 color = (cand >> 24u) & 0x1fu;
+        const u32 refIdx = cand & 0x00ffffffu;
+        if(kind == 0u)
+            CopyShockImpulsesBack(shockConstraints[gi], colorConstraints[color][refIdx]);
+        else
+            CopyShockImpulsesBack(shockConstraints[gi], extraConstraints[refIdx]);
+    }
+}
+
+void ApplyShockPropagationLinearPass(
+    in VectorSingle gravity,
+    in f32 invH,
+    in b8 enableBlockSolver,
+    in b8 enableSplitImpulse,
+    in b8 enableXpbdContacts,
+    in f32 xpbdAlpha,
+    in u32 subStepStage,
+    in Span<u32> movingKinSlots,
+    in Span<BodyState> movingKinStates,
+    in u32 kinStride,
+    mut Span<BodyState> states,
+    mut Vector<ContactConstraint> linearConstraints,
+    in Vector<ContactConstraintStepCache> linearCaches,
+    mut Vector<ContactConstraint> extraConstraints,
+    in Vector<ContactConstraintStepCache> extraCaches,
+    in u32 linearCount,
+    in usize extraStart,
+    in usize extraEnd,
+    mut Vector<u8> shockDynLevels,
+    mut Vector<u32> shockCandidates,
+    mut Vector<u64> shockCandidatePairs,
+    mut Vector<u32> shockGroundedRefs,
+    mut Vector<ContactConstraint> shockConstraints,
+    mut Vector<ContactConstraintStepCache> shockCaches
+){
+    if(LengthSq(VectorSingle(gravity, 0.0f).xyz) <= 1.0e-8f)
+        return;
+    const VectorSingle upDir = SafeNormalizeVec3(-VectorSingle(gravity, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
+
+    shockCandidates.clear();
+    shockCandidatePairs.clear();
+    shockGroundedRefs.clear();
+    const usize cap = cast<usize>(linearCount) + (extraEnd - extraStart);
+    shockCandidates.reserve(cap);
+    shockCandidatePairs.reserve(cap);
+    for(u32 i = 0u; i < linearCount; ++i)
+        RegisterShockPropagationCandidatePacked(linearConstraints[i], 1u, 0u, i, upDir, dynBit, states, shockCandidates, shockCandidatePairs);
+    for(usize ei = extraStart; ei < extraEnd; ++ei)
+        RegisterShockPropagationCandidatePacked(extraConstraints[ei], 2u, 0u, cast<u32>(ei), upDir, dynBit, states, shockCandidates, shockCandidatePairs);
+
+    if(!ComputeShockGroundedCandidates(states, dynBit, shockDynLevels, shockCandidates, shockCandidatePairs, shockGroundedRefs, shockConstraints, shockCaches))
+        return;
+
+    const usize gCount = shockGroundedRefs.size();
+    for(usize gi = 0u; gi < gCount; ++gi){
+        const u32 cand = shockCandidates[shockGroundedRefs[gi] & 0xffffffu];
+        const b8 supportIsA = (cand & 0x80000000u) != 0u;
+        const u32 kind = (cand >> 29u) & 3u;
+        const u32 refIdx = cand & 0x00ffffffu;
+        if(kind == 1u)
+            PrepareFrozenShockConstraint(states, linearConstraints[refIdx], linearCaches[refIdx], supportIsA, shockConstraints[gi], shockCaches[gi]);
+        else
+            PrepareFrozenShockConstraint(states, extraConstraints[refIdx], extraCaches[refIdx], supportIsA, shockConstraints[gi], shockCaches[gi]);
+    }
+
+    RunShockPropagationSubSteps(invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepStage, movingKinSlots, movingKinStates, kinStride, gCount, states, shockConstraints, shockCaches);
+
+    for(usize gi = 0u; gi < gCount; ++gi){
+        const u32 cand = shockCandidates[shockGroundedRefs[gi] & 0xffffffu];
+        const u32 kind = (cand >> 29u) & 3u;
+        const u32 refIdx = cand & 0x00ffffffu;
+        if(kind == 1u)
+            CopyShockImpulsesBack(shockConstraints[gi], linearConstraints[refIdx]);
+        else
+            CopyShockImpulsesBack(shockConstraints[gi], extraConstraints[refIdx]);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

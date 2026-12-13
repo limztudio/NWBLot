@@ -1,0 +1,361 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/character_controller.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 CharacterController::createInnerBody(mut PhysicsWorld world, in f32 shapeScale, in Filter innerFilter){
+    this.destroyInnerBody(world);
+    const f32 sc = Clamp(shapeScale, 0.5f, 0.99f);
+    const VectorSingle effRot = this.effectiveProxyRotation();
+    BodyDef bd;
+    bd.type = BodyType::Kinematic;
+    bd.position = this.position;
+    bd.rotation = f32x4(effRot);
+    const Expected<BodyId> bRes = world.createBody(bd);
+    if(!bRes.has_value())
+        return false;
+    const BodyId innerBody = bRes.value();
+    ShapeDef sd;
+    sd.filter = innerFilter;
+    Expected<ShapeId> sRes = MakeUnexpected(Failure());
+    if(this.def.shapeType == CharacterShapeType::Sphere || (this.def.shapeType == CharacterShapeType::Capsule && this.def.halfHeight <= 1.0e-4f)){
+        const SphereShape sp = MakeSphereShape(VectorSingle(0.0f), Max(0.02f, this.def.radius * sc)).value();
+        sRes = world.createSphereShape(innerBody, sd, sp);
+    }
+    else if(this.def.shapeType == CharacterShapeType::Cylinder){
+        CylinderShape cy;
+        cy.centerRadius = f32x4(0.0f, 0.0f, 0.0f, Max(0.02f, this.def.radius * sc));
+        cy.halfHeightRadiusConvex = f32x4(Max(0.02f, this.def.halfHeight * sc), 0.0f, 0.0f, 0.0f);
+        sRes = world.createCylinderShape(innerBody, sd, cy);
+    }
+    else if(this.def.shapeType == CharacterShapeType::Box){
+        const VectorSingle he = Max(VectorSingle(this.def.boxHalfExtents) * sc, VectorSingle(0.02f));
+        const Expected<HullShape> boxHull = MakeBoxHull(he.x, he.y, he.z, 0.0f);
+        if(boxHull.has_value())
+            sRes = world.createHullShape(innerBody, sd, boxHull.value());
+    }
+    else{
+        const f32 hh = Max(this.def.halfHeight * sc, 0.5f * s_MinCapsuleLength + 1.0e-3f);
+        const CapsuleShape cap = MakeCapsuleShape(VectorSingle(0.0f, -hh, 0.0f, 0.0f), VectorSingle(0.0f, hh, 0.0f, 0.0f), Max(0.02f, this.def.radius * sc)).value();
+        sRes = world.createCapsuleShape(innerBody, sd, cap);
+    }
+    if(!sRes.has_value()){
+        world.destroyBody(innerBody);
+        return false;
+    }
+    this.def.ignoreBodyId = innerBody;
+    this.def.ignoreShapeId = sRes.value();
+    this.m_ownsInnerBody = true;
+    return true;
+}
+
+void CharacterController::syncCompanionBodyShape(mut PhysicsWorld world){
+    if(!this.def.ignoreBodyId.valid() || !world.isValidBody(this.def.ignoreBodyId))
+        return;
+    this.ensureCustomLocalBounds(world);
+
+    ShapeId targetShapeId;
+    if(this.def.ignoreShapeId.valid() && world.isValidShape(this.def.ignoreShapeId)){
+        const Expected<BodyId> ownerRes = world.tryGetShapeBody(this.def.ignoreShapeId);
+        if(ownerRes.has_value() && ownerRes.value() == this.def.ignoreBodyId)
+            targetShapeId = this.def.ignoreShapeId;
+    }
+    if(!targetShapeId.valid()){
+        Vector<ShapeId> bodyShapeIds;
+        world.bodyShapes(this.def.ignoreBodyId, bodyShapeIds);
+        ShapeType desiredType = ShapeType::Capsule;
+        if(this.def.shapeType == CharacterShapeType::Sphere)
+            desiredType = ShapeType::Sphere;
+        else if(this.def.shapeType == CharacterShapeType::Cylinder)
+            desiredType = ShapeType::Cylinder;
+        else if(this.def.shapeType == CharacterShapeType::Box || this.def.shapeType == CharacterShapeType::ConvexHull)
+            desiredType = ShapeType::Hull;
+        else if(this.def.shapeType == CharacterShapeType::Compound)
+            desiredType = ShapeType::Compound;
+        for(usize si = 0u; si < bodyShapeIds.size(); ++si){
+            const Expected<ShapeType> stRes = world.tryGetShapeType(bodyShapeIds[si]);
+            if(stRes.has_value() && (stRes.value() == desiredType || (this.def.shapeType == CharacterShapeType::Compound && stRes.value() == ShapeType::Scaled))){
+                targetShapeId = bodyShapeIds[si];
+                break;
+            }
+        }
+        if(!targetShapeId.valid() && !bodyShapeIds.empty())
+            targetShapeId = bodyShapeIds[0u];
+    }
+
+    const Expected<BodyType> btRes = world.tryGetBodyType(this.def.ignoreBodyId);
+    b8 updMass = false;
+    if(btRes.has_value() && btRes.value() == BodyType::Dynamic)
+        updMass = true;
+
+    if(targetShapeId.valid()){
+        b8 handledCustom = false;
+        const VectorSingle scaleVec = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
+        if(this.def.shapeType == CharacterShapeType::ConvexHull && world.isHullGeometryValid(this.def.customHullGeometryId)){
+            if(CharacterScaleIsUnit(scaleVec)){
+                handledCustom = world.setShapeHullGeometry(targetShapeId, this.def.customHullGeometryId, updMass);
+            }
+            else{
+                in HullShape rawHull = world.m_hullShapes[this.def.customHullGeometryId.index];
+                Vector<f32x4> scaledPts;
+                scaledPts.reserve(rawHull.vertices.size());
+                for(usize vi = 0u; vi < rawHull.vertices.size(); ++vi)
+                    scaledPts.push_back(f32x4(VectorSingle(rawHull.vertices[vi], 0.0f) * scaleVec, 0.0f));
+                const Expected<HullShape> builtHull = BuildConvexHull(Span<f32x4>(scaledPts), rawHull.centroidRadius.w);
+                if(builtHull.has_value())
+                    handledCustom = world.setHullShape(targetShapeId, builtHull.value(), updMass);
+            }
+        }
+        else if(this.def.shapeType == CharacterShapeType::Compound && world.isCompoundGeometryValid(this.def.customCompoundGeometryId)){
+            if(CharacterScaleIsUnit(scaleVec)){
+                handledCustom = world.setShapeCompoundGeometry(targetShapeId, this.def.customCompoundGeometryId, updMass);
+            }
+            else{
+                const Expected<ScaledShape> scaledComp = MakeScaledShape(ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), this.def.customCompoundGeometryId.index, scaleVec);
+                if(scaledComp.has_value())
+                    handledCustom = world.setScaledShape(targetShapeId, scaledComp.value(), updMass);
+            }
+        }
+
+        if(!handledCustom){
+            if(this.def.shapeType == CharacterShapeType::Sphere || (this.def.shapeType == CharacterShapeType::Capsule && this.def.halfHeight <= 1.0e-4f)){
+                SphereShape sp;
+                sp.centerRadius = f32x4(0.0f, 0.0f, 0.0f, this.def.radius);
+                world.setSphereShape(targetShapeId, sp, updMass);
+            }
+            else if(this.def.shapeType == CharacterShapeType::Cylinder){
+                CylinderShape cy;
+                cy.centerRadius = f32x4(0.0f, 0.0f, 0.0f, this.def.radius);
+                cy.halfHeightRadiusConvex = f32x4(Max(0.01f, this.def.halfHeight), 0.0f, 0.0f, 0.0f);
+                world.setCylinderShape(targetShapeId, cy, updMass);
+            }
+            else if(this.def.shapeType == CharacterShapeType::Box){
+                const VectorSingle he = Max(VectorSingle(this.def.boxHalfExtents), VectorSingle(0.05f));
+                const Expected<HullShape> boxHull = MakeBoxHull(he.x, he.y, he.z, 0.0f);
+                if(boxHull.has_value())
+                    world.setHullShape(targetShapeId, boxHull.value(), updMass);
+            }
+            else{
+                CapsuleShape cap;
+                const f32 hh = Max(this.def.halfHeight, 0.5f * s_MinCapsuleLength + 1.0e-3f);
+                cap.center1Radius = f32x4(0.0f, -hh, 0.0f, this.def.radius);
+                cap.center2 = f32x4(0.0f, hh, 0.0f, 0.0f);
+                world.setCapsuleShape(targetShapeId, cap, updMass);
+            }
+        }
+    }
+
+    if(!btRes.has_value() || btRes.value() == BodyType::Kinematic)
+        world.setBodyTransform(this.def.ignoreBodyId, VectorSingle(this.position), this.effectiveProxyRotation());
+}
+
+b8 CharacterController::isProxyClearAt(in PhysicsWorld world, in ShapeProxyView view, in Transform3D xf)const{
+    const Optional<in PhysicsWorld> worldOpt(world);
+    b8 clear = true;
+    world.overlapShapeCollectView(
+        view,
+        xf,
+        this.def.filter,
+        this.def.hitSensors,
+        this.def.ignoreBodyId,
+        this.def.ignoreShapeId,
+        lambda[in this, in worldOpt, mut clear](in ShapeOverlapHit hit) -> b8{
+            if(hit.penetrationDepth > this.def.skinWidth){
+                const VectorSingle outN = SafeNormalizeVec3(-VectorSingle(hit.normal), this.upDirection());
+                if(this.validateContactHit(worldOpt.value(), hit.shapeId, hit.triangleIndex, VectorSingle(hit.pointB), outN, hit.penetrationDepth)){
+                    clear = false;
+                    return false;
+                }
+            }
+            return true;
+        }
+    );
+    return clear;
+}
+
+b8 CharacterController::probeResizeClearance(in PhysicsWorld world, in CharacterControllerDef testDef, in VectorSingle testPos)const{
+    Array<f32x3u, 8u> pts;
+    ShapeProxyView singleView;
+    Vector<ShapeProxy> multiProxies;
+    Vector<Transform3D> multiXfs;
+    Span<ShapeProxy> useProxies;
+    Span<Transform3D> useXfs;
+    b8 useMulti = false;
+    if(testDef.shapeType == CharacterShapeType::Compound){
+        const VectorSingle scaleVec = ComputeValidCharacterScale(VectorSingle(testDef.customShapeScale));
+        if(
+            this.m_hasCachedCompoundLeaves
+            && this.m_cachedLeavesPoolVersion == world.m_compoundPoolVersion
+            && this.m_cachedLeavesCompId.index == testDef.customCompoundGeometryId.index
+            && this.m_cachedLeavesCompId.generation == testDef.customCompoundGeometryId.generation
+            && this.m_cachedLeavesCompId.worldIndex == testDef.customCompoundGeometryId.worldIndex
+            && this.m_cachedLeavesScale.x == scaleVec.x
+            && this.m_cachedLeavesScale.y == scaleVec.y
+            && this.m_cachedLeavesScale.z == scaleVec.z
+            && !this.m_cachedCompoundLeafProxies.empty()
+        ){
+            useProxies = Span<ShapeProxy>(this.m_cachedCompoundLeafProxies);
+            useXfs = Span<Transform3D>(this.m_cachedCompoundLeafTransforms);
+            useMulti = true;
+        }
+        else{
+            useMulti = this.buildShapeLeavesForDef(world, testDef, 0.0f, pts, singleView, multiProxies, multiXfs);
+            useProxies = Span<ShapeProxy>(multiProxies);
+            useXfs = Span<Transform3D>(multiXfs);
+        }
+    }
+    else{
+        useMulti = this.buildShapeLeavesForDef(world, testDef, 0.0f, pts, singleView, multiProxies, multiXfs);
+        useProxies = Span<ShapeProxy>(multiProxies);
+        useXfs = Span<Transform3D>(multiXfs);
+    }
+    const VectorSingle effRot = this.effectiveProxyRotation();
+    if(!useMulti)
+        return this.isProxyClearAt(world, singleView, Transform3D(testPos, effRot));
+    b8 clear = true;
+    for(usize li = 0u; li < useProxies.size() && clear; ++li){
+        VectorSingle lPos(0.0f);
+        VectorSingle lRot(0.0f, 0.0f, 0.0f, 1.0f);
+        ComposeTransformValues(testPos, effRot, VectorSingle(useXfs[li].position), SafeNormalizeQuat(VectorSingle(useXfs[li].rotation)), lPos, lRot);
+        if(!this.isProxyClearAt(world, MakeShapeProxyView(useProxies[li]), Transform3D(lPos, lRot)))
+            clear = false;
+    }
+    return clear;
+}
+
+b8 CharacterController::canResizeShape(in PhysicsWorld world, in f32 newRadius, in f32 newHalfHeight)const{
+    if(this.def.shapeType == CharacterShapeType::Box)
+        return false;
+    if(!IsFinite(VectorSingle(newRadius, newHalfHeight, 0.0f, 0.0f)) || newRadius < 0.05f || newHalfHeight < 0.0f)
+        return false;
+    if(this.def.shapeType == CharacterShapeType::ConvexHull || this.def.shapeType == CharacterShapeType::Compound){
+        const VectorSingle oldScale = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
+        const f32 ratioXZ = newRadius / Max(0.05f, this.def.radius);
+        f32 ratioY = 1.0f;
+        if(this.def.halfHeight > 1.0e-4f && newHalfHeight > 0.0f)
+            ratioY = Max(0.05f, newHalfHeight) / this.def.halfHeight;
+        else
+            ratioY = ratioXZ;
+        return this.canResizeCustomShapeScale(world, oldScale * VectorSingle(ratioXZ, ratioY, ratioXZ, 0.0f));
+    }
+    CharacterControllerDef testDef = this.def;
+    testDef.radius = newRadius;
+    testDef.halfHeight = newHalfHeight;
+    f32 newFoot = newHalfHeight + newRadius;
+    if(testDef.shapeType == CharacterShapeType::Cylinder)
+        newFoot = Max(0.01f, newHalfHeight);
+    else if(testDef.shapeType == CharacterShapeType::Sphere)
+        newFoot = newRadius;
+    const f32 footDelta = newFoot - this.footHalfHeight();
+    const VectorSingle testPos = VectorSingle(this.position) + this.upDirection() * footDelta;
+    return this.probeResizeClearance(world, testDef, testPos);
+}
+
+b8 CharacterController::canResizeCustomShapeScale(in PhysicsWorld world, in VectorSingle newScale)const{
+    if(this.def.shapeType != CharacterShapeType::ConvexHull && this.def.shapeType != CharacterShapeType::Compound)
+        return false;
+    if(!IsFinite(newScale.xyz))
+        return false;
+    if(newScale.x < 0.05f || newScale.y < 0.05f || newScale.z < 0.05f)
+        return false;
+    const VectorSingle oldScale = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
+    const f32 oldFoot = this.footHalfHeight();
+    const f32 newFoot = oldFoot * (newScale.y / Max(1.0e-4f, Abs(VectorSingle(oldScale.y)).x));
+    const VectorSingle testPos = VectorSingle(this.position) + this.upDirection() * (newFoot - oldFoot);
+    CharacterControllerDef testDef = this.def;
+    testDef.customShapeScale = f32x4(newScale, 0.0f);
+    return this.probeResizeClearance(world, testDef, testPos);
+}
+
+b8 CharacterController::trySetCustomShapeScale(mut PhysicsWorld world, in VectorSingle newScale){
+    if(this.def.shapeType != CharacterShapeType::ConvexHull && this.def.shapeType != CharacterShapeType::Compound)
+        return false;
+    if(!IsFinite(newScale.xyz))
+        return false;
+    if(newScale.x < 0.05f || newScale.y < 0.05f || newScale.z < 0.05f)
+        return false;
+    world.ensureCpuBroadphaseSynced();
+    this.ensureCustomLocalBounds(world);
+    const VectorSingle oldScale = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
+    const f32 oldFoot = this.footHalfHeight();
+    const f32 newFoot = oldFoot * (newScale.y / Max(1.0e-4f, Abs(VectorSingle(oldScale.y)).x));
+    const VectorSingle testPos = VectorSingle(this.position) + this.upDirection() * (newFoot - oldFoot);
+    CharacterControllerDef testDef = this.def;
+    testDef.customShapeScale = f32x4(newScale, 0.0f);
+    if(!this.probeResizeClearance(world, testDef, testPos))
+        return false;
+    this.def.customShapeScale = f32x4(newScale, 0.0f);
+    this.m_hasCustomLocalBounds = false;
+    this.m_hasCachedCompoundLeaves = false;
+    this.ensureCustomLocalBounds(world);
+    this.position = f32x4(testPos, 0.0f);
+    this.syncCompanionBodyShape(world);
+    return true;
+}
+
+b8 CharacterController::trySetShapeDimensions(mut PhysicsWorld world, in f32 newRadius, in f32 newHalfHeight){
+    if(this.def.shapeType == CharacterShapeType::Box)
+        return false;
+    if(!IsFinite(VectorSingle(newRadius, newHalfHeight, 0.0f, 0.0f)) || newRadius < 0.05f || newHalfHeight < 0.0f)
+        return false;
+    if(this.def.shapeType == CharacterShapeType::ConvexHull || this.def.shapeType == CharacterShapeType::Compound){
+        const VectorSingle oldScale = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
+        const f32 ratioXZ = newRadius / Max(0.05f, this.def.radius);
+        f32 ratioY = ratioXZ;
+        if(this.def.halfHeight > 1.0e-4f && newHalfHeight > 0.0f)
+            ratioY = Max(0.05f, newHalfHeight) / this.def.halfHeight;
+        if(!this.trySetCustomShapeScale(world, oldScale * VectorSingle(ratioXZ, ratioY, ratioXZ, 0.0f)))
+            return false;
+        this.def.radius = newRadius;
+        this.def.halfHeight = newHalfHeight;
+        return true;
+    }
+    world.ensureCpuBroadphaseSynced();
+    CharacterControllerDef testDef = this.def;
+    testDef.radius = newRadius;
+    testDef.halfHeight = newHalfHeight;
+    f32 newFoot = newHalfHeight + newRadius;
+    if(testDef.shapeType == CharacterShapeType::Cylinder)
+        newFoot = Max(0.01f, newHalfHeight);
+    else if(testDef.shapeType == CharacterShapeType::Sphere)
+        newFoot = newRadius;
+    const f32 footDelta = newFoot - this.footHalfHeight();
+    const VectorSingle testPos = VectorSingle(this.position) + this.upDirection() * footDelta;
+    if(!this.probeResizeClearance(world, testDef, testPos))
+        return false;
+    this.def.radius = newRadius;
+    this.def.halfHeight = newHalfHeight;
+    this.position = f32x4(testPos, 0.0f);
+    this.syncCompanionBodyShape(world);
+    return true;
+}
+
+b8 CharacterController::trySetBoxHalfExtents(mut PhysicsWorld world, in VectorSingle newHalfExtents){
+    if(this.def.shapeType != CharacterShapeType::Box)
+        return false;
+    if(!IsFinite(newHalfExtents.xyz))
+        return false;
+    const VectorSingle clamped = VectorSingle(newHalfExtents, 0.0f);
+    if(clamped.x < 0.05f || clamped.y < 0.05f || clamped.z < 0.05f)
+        return false;
+    world.ensureCpuBroadphaseSynced();
+    CharacterControllerDef testDef = this.def;
+    testDef.boxHalfExtents = f32x4(clamped, 0.0f);
+    const f32 footDelta = Max(0.05f, clamped.y) - this.footHalfHeight();
+    const VectorSingle testPos = VectorSingle(this.position) + this.upDirection() * footDelta;
+    if(!this.probeResizeClearance(world, testDef, testPos))
+        return false;
+    this.def.boxHalfExtents = f32x4(clamped, 0.0f);
+    this.position = f32x4(testPos, 0.0f);
+    this.syncCompanionBodyShape(world);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

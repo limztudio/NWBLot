@@ -1,0 +1,1089 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsGpuDispatcherState::attachRuntime(
+    mut GraphicsRuntime graphics,
+    mut AssetManager assetManager,
+    in ShaderArchivePathResolver shaderPathResolver
+){
+    this.invalidateResources();
+    this.m_graphics = Optional<mut GraphicsRuntime>(graphics);
+    this.m_assetManager = Optional<mut AssetManager>(assetManager);
+    this.m_shaderPathResolver = shaderPathResolver;
+    this.ensurePipelineCacheInitialized();
+}
+
+void PhysicsGpuDispatcherState::installPipelineAutoAcquire(){
+    if(!this.m_pipelineCache.valid() || !this.m_assetManager.has_value())
+        return;
+    this.m_pipelineCache.deref().setAutoAcquire(
+        lambda[mut this](in Name shaderId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+            if(!this.m_pipelineCache.valid() || !this.m_assetManager.has_value())
+                return MakeUnexpected(Failure());
+            if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<PhysicsSubsystem>())
+                return MakeUnexpected(Failure());
+            return this.m_pipelineCache.deref().acquire<ShaderArchivePathResolver>(
+                shaderId,
+                variantName,
+                includeAccelStruct,
+                loadOptions,
+                this.m_assetManager.value(),
+                this.m_shaderPathResolver
+            );
+        }
+    );
+}
+
+b8 PhysicsGpuDispatcherState::ensurePipelineCacheInitialized(){
+    if(!this.m_graphics.has_value() || !this.m_assetManager.has_value())
+        return false;
+    if(!this.m_pipelineCache.valid()){
+        mut GraphicsRuntime graphics = this.m_graphics.value();
+        this.m_pipelineCache = MakeUnique<GpuKernelPipelineCache>(this.m_pipelineCacheArena, graphics);
+        if(!this.m_pipelineCache.valid())
+            return false;
+    }
+    this.installPipelineAutoAcquire();
+    return true;
+}
+
+void PhysicsGpuDispatcherState::resetStaticGeomSlotCaches(){
+    this.m_staticGeomValid = false;
+    this.m_cachedGeomArenaBytes.clear();
+    this.m_cachedMeshNodes.clear();
+    this.m_cachedMeshTris.clear();
+    this.m_cachedHullValid.clear();
+    this.m_cachedHullGen.clear();
+    this.m_cachedHullOffset.clear();
+    this.m_cachedHullMeta.clear();
+    this.m_cachedHullByteCount.clear();
+    this.m_cachedMeshValid.clear();
+    this.m_cachedMeshGen.clear();
+    this.m_cachedMeshNodeBase.clear();
+    this.m_cachedMeshTriBase.clear();
+    this.m_cachedMeshNodeCount.clear();
+    this.m_cachedMeshTriCount.clear();
+    this.m_cachedHfValid.clear();
+    this.m_cachedHfGen.clear();
+    this.m_cachedHfOffset.clear();
+    this.m_cachedHfMeta.clear();
+    this.m_cachedHfByteCount.clear();
+    this.m_cachedSdfValid.clear();
+    this.m_cachedSdfGen.clear();
+    this.m_cachedSdfOffset.clear();
+    this.m_cachedSdfMeta.clear();
+    this.m_cachedSdfByteCount.clear();
+    this.m_deadGeomArenaBytes = 0u;
+    this.m_deadMeshNodeCount = 0u;
+    this.m_deadMeshTriCount = 0u;
+    this.m_geomArenaUploadedBytes = 0u;
+    this.m_meshNodeUploadedCount = 0u;
+    this.m_meshTriUploadedCount = 0u;
+}
+
+void PhysicsGpuDispatcherState::resetToiPackScratch(in usize bodyCount, in usize shapeCount, in usize totalPairCount){
+    this.m_toiBodyToSlotScratch.clear();
+    this.m_toiBodyToSlotScratch.resize(bodyCount, s_NullIndex);
+    this.m_toiShapeToSlotScratch.clear();
+    this.m_toiShapeToSlotScratch.resize(shapeCount, s_NullIndex);
+    this.m_gpuToiSweepsScratch.clear();
+    this.m_gpuShapesScratch.clear();
+    this.m_toiPairsScratch.clear();
+    this.m_toiPairsScratch.reserve(totalPairCount);
+}
+
+void PhysicsGpuDispatcherState::packToiShapeSlot(in PhysicsWorld world, in u32 sId, in u32 bId){
+    if(this.m_toiShapeToSlotScratch[sId] != s_NullIndex)
+        return;
+    this.m_toiShapeToSlotScratch[sId] = cast<u32>(this.m_gpuShapesScratch.size());
+    u32 off = 0u;
+    u32 meta = 0u;
+    if(sId < this.m_shapeDataOffset.size()){
+        off = this.m_shapeDataOffset[sId];
+        meta = this.m_shapeDataMeta[sId];
+    }
+    in Shape sh = world.m_shapes[sId];
+    VectorSingle localMin(0.0f);
+    VectorSingle localMax(0.0f);
+    ComputeShapeLocalAabbCachedValues(sh, world.m_hullShapes, world.m_hullLocalAabbs, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, localMin, localMax);
+    this.m_gpuShapesScratch.push_back(PackGpuShapeProxyWithLocalBounds(sh, world.m_bodies[bId], world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_sdfShapes, localMin, localMax, this.m_toiBodyToSlotScratch[bId], sId, s_MaxAabbMargin, off, meta, 0u));
+}
+
+void PhysicsGpuDispatcherState::packToiResidentBodySlot(
+    in PhysicsWorld world,
+    in u32 bId,
+    in b8 allowStaticFallback,
+    in u32 resCount
+){
+    if(this.m_toiBodyToSlotScratch[bId] != s_NullIndex)
+        return;
+    this.m_toiBodyToSlotScratch[bId] = cast<u32>(this.m_gpuToiSweepsScratch.size());
+    in Body b = world.m_bodies[bId];
+    in BodySim sim = world.m_solverSets[b.setIndex].sims[b.localIndex];
+    const GpuPhysicsBodySim gs = PackGpuBodySim(b, sim);
+    GpuPhysicsToiBodySweep sweep;
+    sweep.localCenterMinExtent = gs.localCenterMinExtent;
+    u32 rSlot = s_NullIndex;
+    if(bId < this.m_residentBodyIdToSlotScratch.size())
+        rSlot = this.m_residentBodyIdToSlotScratch[bId];
+    if(!allowStaticFallback || (b.type != BodyType::Static && rSlot < resCount)){
+        const f32x4 c1 = this.m_resToiC1Scratch[rSlot];
+        const f32x4 c0 = this.m_resToiC0Scratch[rSlot];
+        sweep.pos1InvMass = f32x4(c1.x, c1.y, c1.z, sim.centerInvMass.w);
+        sweep.rot1 = this.m_resToiQ1Scratch[rSlot];
+        sweep.pos0RotMaxRadius = f32x4(c0.x, c0.y, c0.z, this.computeBodyMaxRadiusForToi(world, b, sim.localCenter()));
+        sweep.rot0 = this.m_resToiQ0Scratch[rSlot];
+    }
+    else{
+        sweep.pos1InvMass = gs.positionInvMass;
+        sweep.rot1 = gs.rotation;
+        sweep.pos0RotMaxRadius = f32x4(sim.center(), 0.0f);
+        sweep.rot0 = sim.transform.rotation;
+    }
+    this.m_gpuToiSweepsScratch.push_back(sweep);
+}
+
+b8 PhysicsGpuDispatcherState::ensureToiDispatchBuffersAndBuildGroup(
+    mut GraphicsRuntime graphics,
+    mut Device device,
+    mut GpuDescriptorHeap heap,
+    in u32 toiBodyCount,
+    in u32 toiShapeCount,
+    in u32 toiPairCount,
+    in u32 bulletMetaCount,
+    mut PhysicsBulletToiBufferGroup outToiBufs
+){
+    if(!this.ensureTypedBuffer<GpuPhysicsToiBodySweep>(graphics, device, heap, Name("physics/gpu/toi_body_sims"), toiBodyCount, false, this.m_toiBodySimSlot))
+        return false;
+    if(!this.ensureTypedBuffer<GpuPhysicsShapeProxy>(graphics, device, heap, Name("physics/gpu/toi_shapes"), toiShapeCount, false, this.m_toiShapeSlot))
+        return false;
+    if(!this.ensureTypedBuffer<GpuPhysicsBroadphasePair>(graphics, device, heap, Name("physics/gpu/toi_pairs"), toiPairCount, false, this.m_toiPairSlot))
+        return false;
+    if(!this.ensureTypedBuffer<GpuPhysicsNarrowphaseManifold>(graphics, device, heap, Name("physics/gpu/toi_manifolds"), toiPairCount, false, this.m_toiManifoldSlot))
+        return false;
+    if(bulletMetaCount > 0u){
+        if(!this.ensureTypedBuffer<GpuPhysicsBulletToiMeta>(graphics, device, heap, Name("physics/gpu/res_bullet_meta"), bulletMetaCount, false, this.m_resBulletMetaSlot))
+            return false;
+    }
+
+    outToiBufs.bodySweepBuffer = this.m_toiBodySimSlot.buffer();
+    outToiBufs.shapeBuffer = this.m_toiShapeSlot.buffer();
+    outToiBufs.pairBuffer = this.m_toiPairSlot.buffer();
+    outToiBufs.toiBodySweeps = this.m_toiBodySimSlot.handle();
+    outToiBufs.toiShapes = this.m_toiShapeSlot.handle();
+    outToiBufs.toiPairs = this.m_toiPairSlot.handle();
+    outToiBufs.geomArena = this.m_geomArenaSlot.handle();
+    outToiBufs.meshNodes = this.m_meshNodeSlot.handle();
+    outToiBufs.meshTris = this.m_meshTriSlot.handle();
+    outToiBufs.toiManifolds = this.m_toiManifoldSlot.handle();
+    return true;
+}
+
+void PhysicsGpuDispatcherState::invalidateWorldCaches(){
+    if(!this.m_pendingDeferredOps.empty()){
+        if(this.m_graphics.has_value())
+            this.flushPendingFrameGraphTasksStandalone();
+        else{
+            this.clearPendingDeferredQueue();
+            this.releaseRetiredPendingDeferredBatchWait();
+        }
+    }
+    this.m_cachedWorldIndex = 0u;
+    this.m_cachedWorldGeneration = 0u;
+    this.m_cachedGeomDataStamp = 0u;
+    this.m_geomBakeStamp = 0u;
+    this.m_staticGeomDirtyUpload = true;
+    this.resetStaticGeomSlotCaches();
+    this.m_shapeDataOffset.clear();
+    this.m_shapeDataMeta.clear();
+    this.m_hullUniqueEdgesScratch.clear();
+    this.m_hullFaceDescsScratch.clear();
+    this.m_hullFaceVertsScratch.clear();
+    this.m_nonCollideHashScratch.clear();
+    this.m_nonCollidePairLosScratch.clear();
+    this.m_nonCollidePairHisScratch.clear();
+    this.m_nonCollideBodyFlagsScratch.clear();
+    this.m_bodyIdToGpuColSlotScratch.clear();
+    this.m_hasAnyNonCollideJoints = false;
+    this.m_nonCollideFlagsValid = false;
+    this.m_cachedNonCollideFlagsBodyCount = 0u;
+    this.m_nonCollideHashCacheValid = false;
+    this.m_nonCollideGpuValid = false;
+    this.m_cachedNonCollideHashMask = 0u;
+    this.m_staticPoseCacheValid = false;
+    this.m_staticBodyGpuValid = false;
+    this.m_staticShapeGpuValid = false;
+    this.m_sleepingPoseCacheValid = false;
+    this.m_sleepingBodyGpuValid = false;
+    this.m_sleepingShapeGpuValid = false;
+    this.m_gpuResidentValid = false;
+    this.m_gpuResidentDirtyCpu = false;
+    this.m_resPrevPoseValid = false;
+    this.m_pendingResidentKinematicPatches.clear();
+    this.m_gpuResidentBodyCount = 0u;
+    this.m_residentStepStamp = 0u;
+    this.m_cachedResidentWorldIndex = 0u;
+    this.m_cachedResidentWorldGen = 0u;
+    this.m_cachedResidentAwakeStamp = 0u;
+    this.m_cachedResidentAwakeVersion = 0u;
+    this.m_cachedResidentPoseVersion = 0u;
+    this.m_resCollisionSetupValid = false;
+    this.m_cachedResidentTopologyVersion = 0u;
+    this.m_resJointSetupValid = false;
+    this.m_cachedResidentJointVersion = 0u;
+    this.m_cachedResidentJointDt = 0.0f;
+    this.m_cachedResidentJointSubSteps = 0u;
+    this.m_resJointCount = 0u;
+    this.m_resJointHasAux = false;
+    for(usize rjc = 0u; rjc < s_GraphColorCount; ++rjc)
+        this.m_resJointColorSlices[rjc] = PhysicsGpuColorSlice();
+    this.m_resJointsScratch.clear();
+    this.m_resJointRefreshMetaScratch.clear();
+    this.m_resJointAuxScratch.clear();
+    this.m_resAwakeToGpuIdentityScratch.clear();
+    this.m_resJointScratchIds.clear();
+    this.m_lastResidentBroadphasePairs = 0u;
+    this.m_lastResidentActiveContacts = 0u;
+    this.m_stepEventWorldIndex = 0u;
+    this.m_stepEventWorldGen = 0u;
+    this.m_stepEventDecoder.clear();
+    this.m_stepEventsScratch.clear();
+    this.m_spatialQueryBatchInFlight = false;
+    this.m_resMaxPairsMin = 0u;
+    this.m_resWarmCapMin = 0u;
+    this.m_resMaxEventsMin = 0u;
+    this.m_resLbvhDisabledForTopology = false;
+    this.m_resLbvhDisabledTopologyVersion = 0u;
+    this.m_resLbvhDisabledShapeCount = 0u;
+    this.m_lastResEventBatchHadOverflow = false;
+    this.m_resBodyOutCopyPending = false;
+    this.m_resTotalBodyCount = 0u;
+    this.m_resStaticBodyCount = 0u;
+    this.m_resAwakeBodyOffset = 0u;
+    this.m_resTotalShapeCount = 0u;
+    this.m_resAwakeShapeOffset = 0u;
+    this.m_resAwakeShapeCount = 0u;
+    this.m_resMaxPairs = 0u;
+    this.m_resWarmCap = 0u;
+    this.m_resMaxEvents = 0u;
+    this.m_resHasComplexShapes = false;
+    this.m_resUseLbvh = false;
+    this.m_resGridTableSize = 0u;
+    this.m_resInvCellSize = 0.25f;
+    this.m_resLbvhPaddedCount = 0u;
+    this.m_resShapeMatsScratch.clear();
+    this.m_resBulletMetaScratch.clear();
+    this.m_resBodyMaxRadiusGpuValid = false;
+    this.m_cachedResBodyMaxRadiusTopologyVersion = 0u;
+    this.m_cachedResBodyMaxRadiusStamp = 0u;
+    this.m_cachedResBodyMaxRadiusCount = 0u;
+    this.m_resBodyMaxRadiusScratch.clear();
+    this.m_resBulletInputScratch.clear();
+    this.m_resBulletShapeIdxScratch.clear();
+    this.m_resToiC1Scratch.clear();
+    this.m_resToiQ1Scratch.clear();
+    this.m_resToiC0Scratch.clear();
+    this.m_resToiQ0Scratch.clear();
+    this.m_softParticlePosScratch.clear();
+    this.m_softParticleStateScratch.clear();
+    this.m_softBackstopsGroupedScratch.clear();
+    this.m_softBsRangeScratch.clear();
+    this.m_softBsCursorScratch.clear();
+    this.m_gerstnerWavesScratch.clear();
+    this.m_envBodyFilterScratch.clear();
+    this.m_forceFieldsScratch.clear();
+    this.m_forceFieldVecGridScratch.clear();
+    this.m_softGoalsScratch.clear();
+    this.m_fluidVolumesScratch.clear();
+    this.m_fluidBodyVolScratch.clear();
+    this.m_softWorldShapesScratch.clear();
+    this.m_softWorldPosesScratch.clear();
+    this.m_softWorldAabbsScratch.clear();
+    for(usize s = 0u; s < this.m_softTopoCacheSlots.size(); ++s)
+        this.m_softTopoCacheSlots[s].clearState();
+    this.m_softCacheEpoch = 0u;
+    this.m_resEventReadbackRing.resetTracking();
+    this.m_envSplashReadbackRing.resetTracking();
+    this.m_resAsyncBodyOutReadbackRing.resetTracking();
+    this.m_resEventStepHasUnmergedToi = false;
+    this.m_resAsyncBodyOutStepHasUnmergedToi = false;
+    this.m_resEventCountersScratch.clear();
+    this.m_resEventStepScratch.clear();
+    this.m_resPrevPoseScratch.clear();
+    this.m_spatialQueryResultReadback.cancel();
+    this.m_spatialQueryMultiHitReadback.cancel();
+    this.m_bodyOutReadback.cancel();
+    this.m_resPrevPoseReadback.cancel();
+    this.m_softParticlePosReadback.cancel();
+    this.m_softParticleStateReadback.cancel();
+    this.invalidateAllSoftBodyGpuInstances();
+    this.m_cachedEnvFieldsHash = 0u;
+    this.m_cachedEnvVecGridHash = 0u;
+    this.m_cachedEnvFluidsHash = 0u;
+    this.m_cachedEnvWavesHash = 0u;
+    this.m_cachedEnvFieldsCount = 0u;
+    this.m_cachedEnvVecGridCount = 0u;
+    this.m_cachedEnvFluidsCount = 0u;
+    this.m_cachedEnvWavesCount = 0u;
+    this.m_envFieldsGpuValid = false;
+    this.m_envVecGridGpuValid = false;
+    this.m_envFluidsGpuValid = false;
+    this.m_envWavesGpuValid = false;
+    this.m_residentBodyIdToSlotScratch.clear();
+    this.m_residentSlotToBodyIdScratch.clear();
+    this.m_exportResBindingsScratch.clear();
+    this.m_exportPoseBindingsScratch.clear();
+    this.m_batchExportBindingsScratch.clear();
+    this.m_exportPosesScratch.clear();
+    this.m_queryStaticCache.clearAll();
+    this.m_querySleepingCache.clearAll();
+    this.m_queryAwakeShapeCacheValid = false;
+    this.m_queryAwakeShapeGpuValid = false;
+    this.m_cachedQueryUsedResidentSync = false;
+    this.m_cachedQueryResidentStepStamp = 0u;
+    this.m_cachedQueryResidentBodyCount = 0u;
+    this.m_queryAwakePosesScratch.clear();
+    this.m_cachedQueryAwakeShapes.clear();
+    this.m_cachedQueryAwakeHasMesh = false;
+    this.m_queryAccelCacheValid = false;
+    this.m_cachedQueryUseLbvh = false;
+    this.m_cachedQueryPoseStamp = 0u;
+    this.m_cachedQueryStepStamp = 0u;
+    this.m_cachedQueryShapeCount = 0u;
+    this.m_cachedQueryLbvhPaddedCount = 0u;
+    this.m_cachedQuerySceneMin = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    this.m_cachedQueryInvExtent = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+    this.m_queryFallbackAabbShapesScratch.clear();
+    this.m_queryFallbackSphereHitsScratch.clear();
+    this.m_queryFallbackRayHitsScratch.clear();
+    this.m_queryFallbackShapeCastHitsScratch.clear();
+    this.m_queryBodyIdToGpuSlotScratch.clear();
+    this.m_queryAuxUploadScratch.clear();
+    this.m_queryFallbackOutBodiesScratch.clear();
+    this.m_queryFallbackMultiHitScratch.clear();
+    for(usize jc = 0u; jc < s_GraphColorCount; ++jc)
+        this.m_jointColorBucketsScratch[jc].clear();
+    this.m_bodyJointColorMaskScratch.clear();
+    this.m_cachedResToiBulletValid = false;
+    this.m_toiBulletAwakeIndicesScratch.clear();
+    this.m_toiBulletBodyIdsScratch.clear();
+    this.m_gpuColPosesScratch.clear();
+    this.m_cachedStaticBodyIds.clear();
+    this.m_cachedStaticPoses.clear();
+    this.m_cachedStaticShapes.clear();
+    this.m_cachedSleepingBodyIds.clear();
+    this.m_cachedSleepingPoses.clear();
+    this.m_cachedSleepingShapes.clear();
+    this.m_prevAwakeBodyIdsScratch.clear();
+    this.m_cachedAwakeShapes.clear();
+    this.m_toiPairBulletIdxScratch.clear();
+    this.m_toiPairShapeAScratch.clear();
+    this.m_toiPairShapeBScratch.clear();
+    this.m_toiBodyToSlotScratch.clear();
+    this.m_toiShapeToSlotScratch.clear();
+    this.m_toiPairsScratch.clear();
+    this.m_resJointHasProjection = false;
+    this.m_queryAnyResultsScratch.clear();
+    this.m_residentGpuPoseStamp = 0u;
+    this.m_cachedQueryResidentGpuPoseStamp = 0u;
+    this.m_resBulletInputGpuValid = false;
+    this.m_cachedResBulletInputTopoVer = 0u;
+    this.m_cachedResBulletInputStamp = 0u;
+    this.m_cachedResBulletInputCount = 0u;
+    this.m_cachedResBulletShapeIdxCount = 0u;
+    this.m_toiFallbackResTreeScratch.clear();
+    this.m_queryFallbackResTreeScratch.clear();
+    this.m_queryFallbackResEntriesScratch.clear();
+    this.m_queryFallbackTreeStackScratch.clear();
+    this.m_envBodyFilterGpuValid = false;
+    this.m_envBodyVolGpuValid = false;
+    this.m_cachedEnvBodyTablesStamp = 0u;
+    this.m_cachedEnvBodyTablesCount = 0u;
+    this.m_cachedEnvBodyTablesTopoVer = 0u;
+    this.m_cachedEnvBodyTablesGeomStamp = 0u;
+    this.m_cachedEnvBodyTablesFilterVec4Count = 0u;
+    this.m_envFluidQueryBoxesScratch.clear();
+    this.m_envFluidHasQueryBoxScratch.clear();
+    this.m_envWakeBodyIdsScratch.clear();
+    this.m_envWakeBodyStampScratch.clear();
+    this.m_envWakeStamp = 0u;
+    this.m_softCsrDegsScratch.clear();
+    this.m_softCsrStartsScratch.clear();
+    this.m_softCsrListScratch.clear();
+    this.m_softCsrCursorsScratch.clear();
+    this.m_softCsrSeenStampScratch.clear();
+    this.m_softCsrStamp = 0u;
+    this.m_softWorldBodyToPoseSlotScratch.clear();
+    this.m_softWorldBodyStampScratch.clear();
+    this.m_softWorldTreeStackScratch.clear();
+    this.m_softWorldQueryStamp = 0u;
+    this.m_batchExportSliceRelBindOffsScratch.clear();
+    this.m_batchExportSliceRelPoseStartsScratch.clear();
+    this.m_batchExportSliceResCountsScratch.clear();
+    this.m_batchExportSlicePoseBindCountsScratch.clear();
+    this.m_batchExportSlicePoseCountsScratch.clear();
+    this.m_batchExportRawDispatchesScratch.clear();
+    this.m_batchExportUniqueTargetsScratch.clear();
+    this.m_batchExportUsesScratch.clear();
+    this.m_batchExportSliceMapScratch.clear();
+    this.m_batchExportTargetSetScratch.clear();
+    this.m_queryDoubleGpuToInputScratch.clear();
+    this.m_queryDoubleRawResultsScratch.clear();
+    this.m_queryDoubleProxiesScratch.clear();
+    this.m_queryDoubleInputsScratch.clear();
+}
+
+void PhysicsGpuDispatcherState::retireSoftTopoCacheSlotBuffers(mut GpuDescriptorHeap heap, mut SoftBodyGpuTopoCacheSlot slot){
+    this.retireTypedSlotStorage<GpuPhysicsSoftConstraint>(heap, slot.distConSlot);
+    this.retireTypedSlotStorage<GpuPhysicsSoftConstraint>(heap, slot.volConSlot);
+    this.retireTypedSlotStorage<GpuPhysicsSoftConstraint>(heap, slot.bendConSlot);
+    this.retireTypedSlotStorage<GpuPhysicsSoftConstraint>(heap, slot.tetherConSlot);
+    this.retireTypedSlotStorage<u32>(heap, slot.adjRangeSlot);
+    this.retireTypedSlotStorage<u32>(heap, slot.adjListSlot);
+    this.retireTypedSlotStorage<u32>(heap, slot.aeroRangeSlot);
+    this.retireTypedSlotStorage<u32>(heap, slot.aeroListSlot);
+    this.retireTypedSlotStorage<GpuPhysicsSoftSurfaceTri>(heap, slot.surfTriSlot);
+    this.retireTypedSlotStorage<f32x4>(heap, slot.restRelSlot);
+}
+
+void PhysicsGpuDispatcherState::invalidateResources(){
+    if(!this.m_pendingDeferredOps.empty()){
+        for(auto sbIt = this.m_softBodyInstances.begin(); sbIt != this.m_softBodyInstances.end(); ++sbIt)
+            sbIt.value().hasPendingDeferredWrite = false;
+        this.clearPendingDeferredQueue();
+        this.releaseRetiredPendingDeferredBatchWait();
+    }
+    if(!this.m_graphics.has_value())
+        return;
+
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    b8 drained = false;
+    const u16 activeDevGen = device.getDeviceGeneration();
+    if(this.m_deviceGeneration != 0u && activeDevGen != this.m_deviceGeneration){
+        drained = true;
+    }
+    else{
+        b8 allWaitsOk = true;
+        if(this.m_lastComputeToken.valid() && this.m_lastComputeToken.deviceGeneration == activeDevGen){
+            if(!device.waitForSubmissionToken(this.m_lastComputeToken))
+                allWaitsOk = false;
+        }
+        for(usize ci = 0u; ci < this.m_activeComputeTokens.size(); ++ci){
+            in QueueSubmissionToken tok = this.m_activeComputeTokens[ci];
+            if(tok.valid() && tok.deviceGeneration == activeDevGen){
+                if(!device.waitForSubmissionToken(tok))
+                    allWaitsOk = false;
+            }
+        }
+        for(usize ri = 0u; ri < s_PhysicsGpuExportRingSlots; ++ri){
+            in PhysicsGpuExportSubmissionTracker tracker = this.m_exportTrackers[ri];
+            if(tracker.lastToken.valid() && tracker.lastToken.deviceGeneration == activeDevGen){
+                if(!device.waitForSubmissionToken(tracker.lastToken))
+                    allWaitsOk = false;
+            }
+            for(usize ti = 0u; ti < tracker.queueTokens.size(); ++ti){
+                in QueueSubmissionToken tok = tracker.queueTokens[ti];
+                if(tok.valid() && tok.deviceGeneration == activeDevGen){
+                    if(!device.waitForSubmissionToken(tok))
+                        allWaitsOk = false;
+                }
+            }
+        }
+        for(auto sbIt = this.m_softBodyInstances.begin(); sbIt != this.m_softBodyInstances.end(); ++sbIt){
+            mut SoftBodyGpuInstanceSlot inst = sbIt.value();
+            if(inst.lastWriteToken.valid() && inst.lastWriteToken.deviceGeneration == activeDevGen){
+                if(!device.waitForSubmissionToken(inst.lastWriteToken))
+                    allWaitsOk = false;
+            }
+            if(inst.lastConsumerToken.valid() && inst.lastConsumerToken.deviceGeneration == activeDevGen){
+                if(!device.waitForSubmissionToken(inst.lastConsumerToken))
+                    allWaitsOk = false;
+            }
+        }
+        for(usize rci = 0u; rci < this.m_retiredComputeBuffers.size(); ++rci){
+            in QueueSubmissionToken tok = this.m_retiredComputeBuffers[rci].retireAfterToken;
+            if(tok.valid() && tok.deviceGeneration == activeDevGen){
+                if(!device.waitForSubmissionToken(tok))
+                    allWaitsOk = false;
+            }
+        }
+        for(usize rei = 0u; rei < this.m_retiredExportBuffers.size(); ++rei){
+            in RetiredPhysicsGpuExportBuffer ret = this.m_retiredExportBuffers[rei];
+            for(usize ti = 0u; ti < ret.retireAfterTokens.size(); ++ti){
+                in QueueSubmissionToken tok = ret.retireAfterTokens[ti];
+                if(tok.valid() && tok.deviceGeneration == activeDevGen){
+                    if(!device.waitForSubmissionToken(tok))
+                        allWaitsOk = false;
+                }
+            }
+        }
+        drained = allWaitsOk;
+    }
+
+    if(!drained){
+        warning("PhysicsGpuDispatcher: GPU drain failed during invalidateResources; deferring release of active buffers behind pending tokens");
+        this.retireTypedSlotStorage<GpuPhysicsBodyPose>(heap, this.m_bodyPoseSlot);
+        this.retireTypedSlotStorage<GpuPhysicsBodyState>(heap, this.m_bodyStateSlot);
+        this.retireTypedSlotStorage<GpuPhysicsShapeProxy>(heap, this.m_shapeSlot);
+        this.retireTypedSlotStorage<GpuPhysicsShapeAabb>(heap, this.m_shapeAabbSlot);
+        this.retireTypedSlotStorage<GpuPhysicsBroadphasePair>(heap, this.m_pairSlot);
+        this.retireTypedSlotStorage<GpuPhysicsBroadphasePair>(heap, this.m_surfacePairSlot);
+        this.retireAtomicSlotStorage<GpuPhysicsBroadphaseCounters>(heap, this.m_counterSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_indirectArgsSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_gridSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_largeListSlot);
+        this.retireRawSlotStorage<GpuRawBuffer>(heap, this.m_geomArenaSlot);
+        this.retireTypedSlotStorage<GpuPhysicsMeshBvhNode>(heap, this.m_meshNodeSlot);
+        this.retireTypedSlotStorage<GpuPhysicsMeshTriangle>(heap, this.m_meshTriSlot);
+        this.retireTypedSlotStorage<GpuPhysicsNarrowphaseManifold>(heap, this.m_manifoldSlot);
+        this.retireTypedSlotStorage<GpuPhysicsContactConstraint>(heap, this.m_constraintSlot);
+        this.retireTypedSlotStorage<GpuPhysicsBodyOut>(heap, this.m_bodyOutSlot);
+        this.retireTypedSlotStorage<GpuPhysicsContactImpulseOut>(heap, this.m_contactImpulseOutSlot);
+        this.retireTypedSlotStorage<f32x4>(heap, this.m_contactTotalImpulseSlot);
+        this.retireTypedSlotStorage<GpuPhysicsBodySim>(heap, this.m_solverBodySimSlot);
+        this.retireTypedSlotStorage<f32x4>(heap, this.m_rollingMassSlot);
+        this.retireTypedSlotStorage<GpuPhysicsToiBodySweep>(heap, this.m_toiBodySimSlot);
+        this.retireTypedSlotStorage<GpuPhysicsShapeProxy>(heap, this.m_toiShapeSlot);
+        this.retireTypedSlotStorage<GpuPhysicsBroadphasePair>(heap, this.m_toiPairSlot);
+        this.retireTypedSlotStorage<GpuPhysicsNarrowphaseManifold>(heap, this.m_toiManifoldSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_nonCollideHashSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_lbvhMortonSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_lbvhMortonTempSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_lbvhRadixHistSlot);
+        this.retireTypedSlotStorage<GpuPhysicsLbvhNode>(heap, this.m_lbvhNodeSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_lbvhMetaSlot);
+        this.retireTypedSlotStorage<GpuPhysicsBodyPose>(heap, this.m_queryBodyPoseSlot);
+        this.retireTypedSlotStorage<GpuPhysicsShapeProxy>(heap, this.m_queryShapeSlot);
+        this.retireTypedSlotStorage<GpuPhysicsShapeAabb>(heap, this.m_queryShapeAabbSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_queryLbvhMortonSlot);
+        this.retireTypedSlotStorage<GpuPhysicsLbvhNode>(heap, this.m_queryLbvhNodeSlot);
+        this.retireTypedSlotStorage<GpuPhysicsSpatialQuery>(heap, this.m_spatialQuerySlot);
+        this.retireTypedSlotStorage<GpuPhysicsSpatialQueryResult>(heap, this.m_spatialQueryResultSlot);
+        this.retireTypedSlotStorage<GpuPhysicsSpatialQueryAux>(heap, this.m_spatialQueryAuxSlot);
+        this.retireTypedSlotStorage<GpuPhysicsSpatialQueryResult>(heap, this.m_spatialQueryMultiHitSlot);
+        this.retireTypedSlotStorage<GpuPhysicsSpatialQueryShape>(heap, this.m_spatialQueryShapeSlot);
+        for(usize ri = 0u; ri < s_PhysicsGpuExportRingSlots; ++ri){
+            this.retireExportSlot<GpuPhysicsRenderTransformBinding>(ri, this.m_renderBindingSlots[ri], true);
+            this.retireExportSlot<GpuPhysicsExportPose>(ri, this.m_exportPoseSlots[ri], true);
+            this.m_renderBindingBufferGens[ri] = 0u;
+            this.m_exportPoseBufferGens[ri] = 0u;
+        }
+        this.retireTypedSlotStorage<GpuPhysicsShapeMaterial>(heap, this.m_shapeMatSlot);
+        this.retireAtomicSlotStorage<GpuPhysicsWarmCacheEntry>(heap, this.m_warmCachePrevSlot);
+        this.retireAtomicSlotStorage<GpuPhysicsWarmCacheEntry>(heap, this.m_warmCacheNextSlot);
+        this.retireTypedSlotStorage<GpuPhysicsContactConstraint>(heap, this.m_resRawConstraintSlot);
+        this.retireTypedSlotStorage<f32x4>(heap, this.m_resRawContactAuxSlot);
+        this.retireTypedSlotStorage<GpuPhysicsContactMetaFeat>(heap, this.m_resRawMetaFeatSlot);
+        this.retireTypedSlotStorage<GpuPhysicsContactMetaFeat>(heap, this.m_resSortedMetaFeatSlot);
+        this.retireAtomicSlotStorage<GpuPhysicsPrepCounters>(heap, this.m_resPrepCountersSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_resColorMetaSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_resColorIndirectSlot);
+        this.retireAtomicSlotStorage<GpuPhysicsBodyMaskWake>(heap, this.m_resBodyMaskWakeSlot);
+        this.retireTypedSlotStorage<GpuPhysicsEvent>(heap, this.m_resEventRingSlot);
+        this.retireTypedSlotStorage<GpuPhysicsJointConstraint>(heap, this.m_resJointConstraintSlot);
+        this.retireTypedSlotStorage<GpuPhysicsJointRefreshMeta>(heap, this.m_resJointRefreshMetaSlot);
+        this.retireRawSlotStorage<GpuRWRawBuffer>(heap, this.m_resJointAuxSlot);
+        this.retireTypedSlotStorage<GpuPhysicsJointImpulseOut>(heap, this.m_resJointImpulseOutSlot);
+        this.retireTypedSlotStorage<GpuPhysicsBulletToiMeta>(heap, this.m_resBulletMetaSlot);
+        this.retireTypedSlotStorage<f32x4>(heap, this.m_resBodyMaxRadiusSlot);
+        this.retireTypedSlotStorage<f32x4>(heap, this.m_resPrevPoseSlot);
+        this.retireTypedSlotStorage<GpuPhysicsKinematicVelocityPatch>(heap, this.m_resKinematicPatchSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_resToiBodyClaimSlot);
+        this.retireTypedSlotStorage<GpuPhysicsBulletToiInput>(heap, this.m_resBulletInputSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_resBulletShapeIdxSlot);
+        this.retireAtomicSlotStorage<GpuPhysicsToiCounters>(heap, this.m_toiCounterSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_toiIndirectSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_softScHeadSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_softScNextSlot);
+        this.retireTypedSlotStorage<i32>(heap, this.m_softPairDeltaASlot);
+        this.retireTypedSlotStorage<i32>(heap, this.m_softPairDeltaBSlot);
+        this.retireTypedSlotStorage<GpuPhysicsSoftBackstop>(heap, this.m_softBackstopSlot);
+        this.retireTypedSlotStorage<GpuPhysicsSoftGoal>(heap, this.m_softGoalSlot);
+        this.retireTypedSlotStorage<f32x4>(heap, this.m_softPressureGradSlot);
+        this.retireTypedSlotStorage<GpuPhysicsForceField>(heap, this.m_forceFieldSlot);
+        this.retireTypedSlotStorage<f32x4>(heap, this.m_forceFieldVecGridSlot);
+        this.retireTypedSlotStorage<GpuPhysicsFluidVolume>(heap, this.m_fluidVolumeSlot);
+        this.retireTypedSlotStorage<f32x4>(heap, this.m_fluidBodyVolSlot);
+        this.retireTypedSlotStorage<GpuPhysicsBodyPose>(heap, this.m_softWorldPoseSlot);
+        this.retireTypedSlotStorage<GpuPhysicsShapeProxy>(heap, this.m_softWorldShapeSlot);
+        this.retireTypedSlotStorage<GpuPhysicsShapeAabb>(heap, this.m_softWorldAabbSlot);
+        this.retireTypedSlotStorage<u32>(heap, this.m_softBsRangeSlot);
+        this.retireTypedSlotStorage<GpuPhysicsFluidGerstnerWave>(heap, this.m_gerstnerWaveSlot);
+        for(usize s = 0u; s < this.m_softTopoCacheSlots.size(); ++s){
+            mut SoftBodyGpuTopoCacheSlot tSlot = this.m_softTopoCacheSlots[s];
+            this.retireSoftTopoCacheSlotBuffers(heap, tSlot);
+        }
+        this.m_softTopoCacheSlots.clear();
+        this.retireTypedSlotStorage<GpuPhysicsBodyFilter>(heap, this.m_envBodyFilterSlot);
+        this.retireRawSlotStorage<GpuRWRawBuffer>(heap, this.m_envSplashCounterSlot);
+        this.retireTypedSlotStorage<GpuPhysicsEvent>(heap, this.m_envSplashEventSlot);
+        this.m_resEventReadbackRing.discardPending();
+        this.m_envSplashReadbackRing.discardPending();
+        this.m_resAsyncBodyOutReadbackRing.discardPending();
+        this.m_resAsyncBodyOutStepHasUnmergedToi = false;
+        for(auto sbIt = this.m_softBodyInstances.begin(); sbIt != this.m_softBodyInstances.end(); ++sbIt){
+            mut SoftBodyGpuInstanceSlot inst = sbIt.value();
+            this.retireSoftInstanceStorage(heap, inst);
+        }
+        this.m_softBodyInstances.clear();
+        this.invalidateWorldCaches();
+        this.m_pipelinesReady = false;
+        return;
+    }
+
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBodyPose>(heap, this.m_bodyPoseSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBodyState>(heap, this.m_bodyStateSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsShapeProxy>(heap, this.m_shapeSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsShapeAabb>(heap, this.m_shapeAabbSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBroadphasePair>(heap, this.m_pairSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBroadphasePair>(heap, this.m_surfacePairSlot);
+    ReleasePhysicsGpuAtomicSlot<GpuPhysicsBroadphaseCounters>(heap, this.m_counterSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_indirectArgsSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_gridSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_largeListSlot);
+    ReleasePhysicsGpuRawSlot<GpuRawBuffer>(heap, this.m_geomArenaSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsMeshBvhNode>(heap, this.m_meshNodeSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsMeshTriangle>(heap, this.m_meshTriSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsNarrowphaseManifold>(heap, this.m_manifoldSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsContactConstraint>(heap, this.m_constraintSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBodyOut>(heap, this.m_bodyOutSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsContactImpulseOut>(heap, this.m_contactImpulseOutSlot);
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, this.m_contactTotalImpulseSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBodySim>(heap, this.m_solverBodySimSlot);
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, this.m_rollingMassSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsToiBodySweep>(heap, this.m_toiBodySimSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsShapeProxy>(heap, this.m_toiShapeSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBroadphasePair>(heap, this.m_toiPairSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsNarrowphaseManifold>(heap, this.m_toiManifoldSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_nonCollideHashSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_lbvhMortonSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_lbvhMortonTempSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_lbvhRadixHistSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsLbvhNode>(heap, this.m_lbvhNodeSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_lbvhMetaSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBodyPose>(heap, this.m_queryBodyPoseSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsShapeProxy>(heap, this.m_queryShapeSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsShapeAabb>(heap, this.m_queryShapeAabbSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_queryLbvhMortonSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsLbvhNode>(heap, this.m_queryLbvhNodeSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsSpatialQuery>(heap, this.m_spatialQuerySlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsSpatialQueryResult>(heap, this.m_spatialQueryResultSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsSpatialQueryAux>(heap, this.m_spatialQueryAuxSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsSpatialQueryResult>(heap, this.m_spatialQueryMultiHitSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsSpatialQueryShape>(heap, this.m_spatialQueryShapeSlot);
+    for(usize ri = 0u; ri < s_PhysicsGpuExportRingSlots; ++ri){
+        ReleasePhysicsGpuTypedSlot<GpuPhysicsRenderTransformBinding>(heap, this.m_renderBindingSlots[ri]);
+        ReleasePhysicsGpuTypedSlot<GpuPhysicsExportPose>(heap, this.m_exportPoseSlots[ri]);
+        this.m_exportTrackers[ri] = PhysicsGpuExportSubmissionTracker();
+        this.m_renderBindingBufferGens[ri] = 0u;
+        this.m_exportPoseBufferGens[ri] = 0u;
+    }
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsShapeMaterial>(heap, this.m_shapeMatSlot);
+    ReleasePhysicsGpuAtomicSlot<GpuPhysicsWarmCacheEntry>(heap, this.m_warmCachePrevSlot);
+    ReleasePhysicsGpuAtomicSlot<GpuPhysicsWarmCacheEntry>(heap, this.m_warmCacheNextSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsContactConstraint>(heap, this.m_resRawConstraintSlot);
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, this.m_resRawContactAuxSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsContactMetaFeat>(heap, this.m_resRawMetaFeatSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsContactMetaFeat>(heap, this.m_resSortedMetaFeatSlot);
+    ReleasePhysicsGpuAtomicSlot<GpuPhysicsPrepCounters>(heap, this.m_resPrepCountersSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_resColorMetaSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_resColorIndirectSlot);
+    ReleasePhysicsGpuAtomicSlot<GpuPhysicsBodyMaskWake>(heap, this.m_resBodyMaskWakeSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsEvent>(heap, this.m_resEventRingSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsJointConstraint>(heap, this.m_resJointConstraintSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsJointRefreshMeta>(heap, this.m_resJointRefreshMetaSlot);
+    ReleasePhysicsGpuRawSlot<GpuRWRawBuffer>(heap, this.m_resJointAuxSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsJointImpulseOut>(heap, this.m_resJointImpulseOutSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBulletToiMeta>(heap, this.m_resBulletMetaSlot);
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, this.m_resBodyMaxRadiusSlot);
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, this.m_resPrevPoseSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsKinematicVelocityPatch>(heap, this.m_resKinematicPatchSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_resToiBodyClaimSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBulletToiInput>(heap, this.m_resBulletInputSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_resBulletShapeIdxSlot);
+    ReleasePhysicsGpuAtomicSlot<GpuPhysicsToiCounters>(heap, this.m_toiCounterSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_toiIndirectSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_softScHeadSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_softScNextSlot);
+    ReleasePhysicsGpuTypedSlot<i32>(heap, this.m_softPairDeltaASlot);
+    ReleasePhysicsGpuTypedSlot<i32>(heap, this.m_softPairDeltaBSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsSoftBackstop>(heap, this.m_softBackstopSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsSoftGoal>(heap, this.m_softGoalSlot);
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, this.m_softPressureGradSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsForceField>(heap, this.m_forceFieldSlot);
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, this.m_forceFieldVecGridSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsFluidVolume>(heap, this.m_fluidVolumeSlot);
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, this.m_fluidBodyVolSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBodyPose>(heap, this.m_softWorldPoseSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsShapeProxy>(heap, this.m_softWorldShapeSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsShapeAabb>(heap, this.m_softWorldAabbSlot);
+    ReleasePhysicsGpuTypedSlot<u32>(heap, this.m_softBsRangeSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsFluidGerstnerWave>(heap, this.m_gerstnerWaveSlot);
+    for(usize s = 0u; s < this.m_softTopoCacheSlots.size(); ++s){
+        mut SoftBodyGpuTopoCacheSlot tSlot = this.m_softTopoCacheSlots[s];
+        ReleasePhysicsGpuTypedSlot<GpuPhysicsSoftConstraint>(heap, tSlot.distConSlot);
+        ReleasePhysicsGpuTypedSlot<GpuPhysicsSoftConstraint>(heap, tSlot.volConSlot);
+        ReleasePhysicsGpuTypedSlot<GpuPhysicsSoftConstraint>(heap, tSlot.bendConSlot);
+        ReleasePhysicsGpuTypedSlot<GpuPhysicsSoftConstraint>(heap, tSlot.tetherConSlot);
+        ReleasePhysicsGpuTypedSlot<u32>(heap, tSlot.adjRangeSlot);
+        ReleasePhysicsGpuTypedSlot<u32>(heap, tSlot.adjListSlot);
+        ReleasePhysicsGpuTypedSlot<u32>(heap, tSlot.aeroRangeSlot);
+        ReleasePhysicsGpuTypedSlot<u32>(heap, tSlot.aeroListSlot);
+        ReleasePhysicsGpuTypedSlot<GpuPhysicsSoftSurfaceTri>(heap, tSlot.surfTriSlot);
+        ReleasePhysicsGpuTypedSlot<f32x4>(heap, tSlot.restRelSlot);
+    }
+    this.m_softTopoCacheSlots.clear();
+    for(auto sbIt = this.m_softBodyInstances.begin(); sbIt != this.m_softBodyInstances.end(); ++sbIt){
+        mut SoftBodyGpuInstanceSlot inst = sbIt.value();
+        ReleasePhysicsGpuTypedSlot<f32x4>(heap, inst.posSlots[0u]);
+        ReleasePhysicsGpuTypedSlot<f32x4>(heap, inst.posSlots[1u]);
+        ReleasePhysicsGpuTypedSlot<GpuPhysicsSoftParticleState>(heap, inst.stateSlot);
+        ReleasePhysicsGpuTypedSlot<f32x4>(heap, inst.shapeOutSlot);
+        ReleasePhysicsGpuTypedSlot<f32x4>(heap, inst.statsSlot);
+        inst.statsRing.release();
+    }
+    this.m_softBodyInstances.clear();
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsBodyFilter>(heap, this.m_envBodyFilterSlot);
+    ReleasePhysicsGpuRawSlot<GpuRWRawBuffer>(heap, this.m_envSplashCounterSlot);
+    ReleasePhysicsGpuTypedSlot<GpuPhysicsEvent>(heap, this.m_envSplashEventSlot);
+    this.m_resEventReadbackRing.release();
+    this.m_envSplashReadbackRing.release();
+    this.m_resAsyncBodyOutReadbackRing.release();
+    this.m_resAsyncBodyOutStepHasUnmergedToi = false;
+    this.m_spatialQueryResultReadback.release();
+    this.m_spatialQueryMultiHitReadback.release();
+    this.m_bodyOutReadback.release();
+    this.m_resPrevPoseReadback.release();
+    this.m_softParticlePosReadback.release();
+    this.m_softParticleStateReadback.release();
+    for(usize ei = 0u; ei < this.m_retiredExportBuffers.size(); ++ei){
+        mut RetiredPhysicsGpuExportBuffer retired = this.m_retiredExportBuffers[ei];
+        if(retired.descriptor != GpuDescriptorHandleInvalid())
+            heap.free(retired.descriptor);
+        retired.buffer.reset();
+    }
+    this.m_retiredExportBuffers.clear();
+    for(usize rci = 0u; rci < this.m_retiredComputeBuffers.size(); ++rci){
+        mut RetiredPhysicsGpuComputeBuffer retiredC = this.m_retiredComputeBuffers[rci];
+        if(retiredC.secondaryDescriptor != GpuDescriptorHandleInvalid())
+            heap.free(retiredC.secondaryDescriptor);
+        if(retiredC.descriptor != GpuDescriptorHandleInvalid())
+            heap.free(retiredC.descriptor);
+        retiredC.buffer.reset();
+    }
+    this.m_retiredComputeBuffers.clear();
+    this.m_exportRingIndex = 0u;
+    this.m_exportFrameStamp = 0u;
+    this.m_exportGraphBindingCursor = 0u;
+    this.m_exportGraphPoseCursor = 0u;
+    for(usize ri = 0u; ri < s_PhysicsGpuExportRingSlots; ++ri)
+        this.m_exportGraphDispatches[ri].clear();
+    this.m_computeQueue = GpuPhysicalQueueId();
+    this.m_lastComputeToken = QueueSubmissionToken();
+    this.m_activeComputeTokens.clear();
+    this.m_resWarmGen = 0u;
+    this.m_resWarmPrevGen = 0u;
+    this.m_resWarmClearPending = 2u;
+
+    this.invalidateWorldCaches();
+
+    if(this.m_pipelineCache.valid())
+        this.m_pipelineCache.deref().reset();
+    this.m_deviceGeneration = 0u;
+    this.m_pipelinesReady = false;
+}
+
+b8 PhysicsGpuDispatcherState::validateResources(){
+    if(!this.m_graphics.has_value() || !this.m_assetManager.has_value())
+        return false;
+
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    in GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!heap.isInitialized())
+        return false;
+
+    const u16 generation = device.getDeviceGeneration();
+    if(this.m_deviceGeneration != 0u && this.m_deviceGeneration != generation)
+        this.invalidateResources();
+    this.m_deviceGeneration = generation;
+
+    if(this.m_pipelinesReady && this.m_pipelineCache.valid())
+        return true;
+
+    if(!this.ensurePipelineCacheInitialized())
+        return false;
+
+    if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<PhysicsSubsystem>())
+        return false;
+
+    if(!this.m_pipelineCache.deref().ensureBindingLayout())
+        return false;
+
+    this.m_pipelinesReady = true;
+    return true;
+}
+
+b8 PhysicsGpuDispatcherState::ensurePipeline(in Name shaderId, in StringView variant){
+    if(!this.m_pipelinesReady || !this.m_pipelineCache.valid() || !this.m_graphics.has_value() || !this.m_assetManager.has_value())
+        return false;
+    if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<PhysicsSubsystem>())
+        return false;
+    return this.m_pipelineCache.deref().acquire<ShaderArchivePathResolver>(
+        shaderId,
+        variant,
+        false,
+        this.m_assetManager.value(),
+        this.m_shaderPathResolver
+    ).has_value();
+}
+
+b8 PhysicsGpuDispatcherState::ensureBroadphasePipelines(){
+    return this.ensurePipeline(GpuShaderId(BroadphaseUpdateAabbsKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(BroadphaseGridClearKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(BroadphaseGridInsertKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(BroadphaseGridEmitPairsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(BroadphaseFinalizeLargeIndirectKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(BroadphaseGridEmitLargePairsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(BroadphaseEmitPairsKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(BroadphaseFinalizeIndirectKernel), s_PhysicsShaderDefaultVariant);
+}
+
+b8 PhysicsGpuDispatcherState::ensureLbvhPipelines(){
+    return this.ensurePipeline(GpuShaderId(LbvhClearBoundsKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(LbvhComputeBoundsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(LbvhComputeMortonKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(LbvhBitonicSortLocalPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(LbvhRadixHistogramPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(LbvhRadixScanPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(LbvhRadixScatterPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(LbvhBuildTreeKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(LbvhRefitAabbsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(LbvhQueryPairsKernel), s_PhysicsShaderDefaultVariant);
+}
+
+b8 PhysicsGpuDispatcherState::ensureResidentStepPipelines(){
+    return this.ensurePipeline(GpuShaderId(ResidentSyncPosesKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentCommitStepKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentContactClearKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentContactBuildPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentContactPrefixColorsKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentContactScatterKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentContactStoreWarmKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentWakeBodiesKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentSleepInitKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentPropagateSleepWakePipeline, "compute"), s_PhysicsShaderDefaultVariant);
+}
+
+b8 PhysicsGpuDispatcherState::ensureResidentToiPipelines(){
+    return this.ensurePipeline(GpuShaderId(ResidentSyncPosesKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentToiBuildBodySimsKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentToiEmitPairsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentToiFinalizeIndirectKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentToiReducePipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentToiApplyKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentToiDynClearKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentToiDynClaimKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentToiDynApplyKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(ResidentToiDynWorkgroupPipeline, "compute"), s_PhysicsShaderDefaultVariant);
+}
+
+b8 PhysicsGpuDispatcherState::ensureSoftStepPipelines(){
+    return this.ensurePipeline(GpuShaderId(SoftPredictKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftDistanceColorKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftVolumeColorKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftBendingColorKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftAeroDragKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftVelUpdateKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftGoalsKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftTethersKernel), s_PhysicsShaderDefaultVariant);
+}
+
+b8 PhysicsGpuDispatcherState::ensureSoftGlobalPipelines(){
+    return this.ensurePipeline(GpuShaderId(SoftShapeMatchReducePipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftShapeMatchMergePipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftShapeMatchApplyKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftPressureReducePipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftPressureMergePipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftPressureApplyKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftComputeStatsPipeline, "compute"), s_PhysicsShaderDefaultVariant);
+}
+
+b8 PhysicsGpuDispatcherState::ensureSoftPairwiseCollidePipelines(){
+    return this.ensurePipeline(GpuShaderId(SoftSelfClearKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftSelfInsertKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftPairParticleSolveKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftPairClearDeltaKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftPairApplyDeltaKernel), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftPairPointTriPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftPairEdgeEdgePipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        && this.ensurePipeline(GpuShaderId(SoftComputeStatsPipeline, "compute"), s_PhysicsShaderDefaultVariant);
+}
+
+void PhysicsGpuDispatcherState::bindRetiredPendingDeferredBatchToken(in QueueSubmissionToken token){
+    for(usize i = 0u; i < this.m_retiredComputeBuffers.size(); ++i){
+        mut RetiredPhysicsGpuComputeBuffer entry = this.m_retiredComputeBuffers[i];
+        if(!entry.waitForPendingDeferredBatch)
+            continue;
+        entry.retireAfterToken = token;
+        entry.waitForPendingDeferredBatch = false;
+    }
+}
+
+void PhysicsGpuDispatcherState::releaseRetiredPendingDeferredBatchWait(){
+    for(usize i = 0u; i < this.m_retiredComputeBuffers.size(); ++i){
+        mut RetiredPhysicsGpuComputeBuffer entry = this.m_retiredComputeBuffers[i];
+        if(!entry.waitForPendingDeferredBatch)
+            continue;
+        entry.retireAfterToken = this.m_lastComputeToken;
+        entry.waitForPendingDeferredBatch = false;
+    }
+}
+
+void PhysicsGpuDispatcherState::reclaimRetiredComputeBuffers(mut Device device, mut GpuDescriptorHeap heap){
+    usize keepIdx = 0u;
+    const u16 activeDevGen = device.getDeviceGeneration();
+    for(usize i = 0u; i < this.m_retiredComputeBuffers.size(); ++i){
+        RetiredPhysicsGpuComputeBuffer entry = this.m_retiredComputeBuffers[i];
+        const b8 canFree =
+            !entry.waitForPendingDeferredBatch
+            && this.isRetirementTokenDone(device, activeDevGen, entry.retireAfterToken)
+            && this.isRetirementTokenDone(device, activeDevGen, entry.retireAfterConsumerToken);
+        if(canFree){
+            if(entry.secondaryDescriptor != GpuDescriptorHandleInvalid())
+                heap.free(entry.secondaryDescriptor);
+            if(entry.descriptor != GpuDescriptorHandleInvalid())
+                heap.free(entry.descriptor);
+            entry.buffer.reset();
+        }
+        else{
+            this.m_retiredComputeBuffers[keepIdx] = entry;
+            ++keepIdx;
+        }
+    }
+    this.m_retiredComputeBuffers.resize(keepIdx);
+}
+
+void PhysicsGpuDispatcherState::retireSoftInstanceStorage(mut GpuDescriptorHeap heap, mut SoftBodyGpuInstanceSlot inst){
+    const b8 hasPending = !this.m_pendingDeferredOps.empty();
+    this.retireTypedSlotWithTokens<f32x4>(heap, inst.posSlots[0u], this.m_lastComputeToken, inst.lastConsumerToken);
+    this.retireTypedSlotWithTokens<f32x4>(heap, inst.posSlots[1u], this.m_lastComputeToken, inst.lastConsumerToken);
+    this.retireTypedSlotWithTokens<GpuPhysicsSoftParticleState>(heap, inst.stateSlot, this.m_lastComputeToken, inst.lastConsumerToken);
+    this.retireTypedSlotWithTokens<f32x4>(heap, inst.shapeOutSlot, this.m_lastComputeToken, inst.lastConsumerToken);
+    this.retireTypedSlotWithTokens<f32x4>(heap, inst.statsSlot, this.m_lastComputeToken, inst.lastConsumerToken);
+    for(u32 si = 0u; si < s_SoftBodyStatsRingSize; ++si){
+        if(inst.statsRing.handles[si].stagingBuffer().valid() && (hasPending || this.m_lastComputeToken.valid())){
+            RetiredPhysicsGpuComputeBuffer entry;
+            entry.buffer = inst.statsRing.handles[si].stagingBuffer();
+            entry.retireAfterToken = this.m_lastComputeToken;
+            entry.waitForPendingDeferredBatch = hasPending;
+            this.m_retiredComputeBuffers.push_back(entry);
+        }
+    }
+    inst.statsRing.discardPending();
+    inst.statsRing.release();
+}
+
+void PhysicsGpuDispatcherState::recordComputeToken(in QueueSubmissionToken token){
+    if(!token.valid())
+        return;
+    this.m_lastComputeToken = token;
+    if(!token.hasPhysicalQueueIdentity())
+        return;
+    for(usize i = 0u; i < this.m_activeComputeTokens.size(); ++i){
+        QueueSubmissionToken cur = this.m_activeComputeTokens[i];
+        if(cur.deviceGeneration == token.deviceGeneration && cur.physicalQueueIndex == token.physicalQueueIndex){
+            if(token.value > cur.value)
+                this.m_activeComputeTokens[i] = token;
+            return;
+        }
+    }
+    this.m_activeComputeTokens.push_back(token);
+}
+
+void PhysicsGpuDispatcherState::pruneCompletedComputeTokens(mut Device device){
+    const u16 activeDevGen = device.getDeviceGeneration();
+    usize keepCount = 0u;
+    for(usize i = 0u; i < this.m_activeComputeTokens.size(); ++i){
+        in QueueSubmissionToken tok = this.m_activeComputeTokens[i];
+        if(tok.valid() && tok.hasPhysicalQueueIdentity() && tok.deviceGeneration == activeDevGen && !device.isSubmissionTokenComplete(tok)){
+            this.m_activeComputeTokens[keepCount] = tok;
+            ++keepCount;
+        }
+    }
+    this.m_activeComputeTokens.resize(keepCount);
+    if(this.m_lastComputeToken.valid() && (this.m_lastComputeToken.deviceGeneration != activeDevGen || device.isSubmissionTokenComplete(this.m_lastComputeToken)))
+        this.m_lastComputeToken = QueueSubmissionToken();
+}
+
+void PhysicsGpuDispatcherState::clearCompletedComputeTokens(mut Device device, in QueueSubmissionToken waitedToken){
+    this.pruneCompletedComputeTokens(device);
+    if(!waitedToken.valid() || waitedToken == this.m_lastComputeToken)
+        this.m_lastComputeToken = QueueSubmissionToken();
+    if(!this.m_retiredComputeBuffers.empty()){
+        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        this.reclaimRetiredComputeBuffers(device, heap);
+    }
+}
+
+b8 PhysicsGpuDispatcherState::waitForLastCompute(mut Device device){
+    if(!this.m_pendingDeferredOps.empty()){
+        if(!this.flushPendingFrameGraphTasksStandalone())
+            return false;
+    }
+    for(usize i = 0u; i < this.m_activeComputeTokens.size(); ++i){
+        const QueueSubmissionToken tok = this.m_activeComputeTokens[i];
+        if(tok.valid() && tok.deviceGeneration == device.getDeviceGeneration() && !device.isSubmissionTokenComplete(tok)){
+            if(!device.waitForSubmissionToken(tok))
+                return false;
+        }
+    }
+    this.m_activeComputeTokens.clear();
+    if(this.m_lastComputeToken.valid()){
+        const QueueSubmissionToken tok = this.m_lastComputeToken;
+        if(!device.waitForSubmissionToken(tok))
+            return false;
+        this.m_lastComputeToken = QueueSubmissionToken();
+    }
+    if(!this.m_retiredComputeBuffers.empty()){
+        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        this.reclaimRetiredComputeBuffers(device, heap);
+    }
+    return true;
+}
+
+b8 PhysicsGpuDispatcherState::ensureComputeQueue(mut Device device){
+    if(this.m_pipelineCache.valid())
+        this.m_pipelineCache.deref().beginFrame();
+    if(!this.m_retiredComputeBuffers.empty()){
+        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        this.reclaimRetiredComputeBuffers(device, heap);
+    }
+    if(this.m_computeQueue.valid()){
+        const u16 activeDevGen = device.getDeviceGeneration();
+        if(this.m_computeQueue.deviceGeneration == activeDevGen)
+            return true;
+    }
+
+    GpuPhysicalQueueId q = device.getPrimaryPhysicalQueue(CommandQueue::Compute);
+    if(!q.valid())
+        q = device.getPrimaryPhysicalQueue(CommandQueue::Graphics);
+    if(!q.valid())
+        return false;
+
+    this.m_computeQueue = q;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

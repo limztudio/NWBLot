@@ -4,7 +4,69 @@
 
 #include "text_edit_session.adhd"
 #include "clipboard_types.adhd"
-#include "edit_clipboard_policy.adhd"
+#include "edit_click_tracker.adhd"
+#include <impl/ecs_ui/toolkit/edit/text_normalization.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class UiEditClipboardPolicy{
+    public Expected<b8, UiEditClipboardStatus> validateAction(
+        in EditClipboardAction action,
+        in b8 validChannel,
+        in b8 readOnly,
+        in b8 compositionActive,
+        in b8 hasSelection
+    )const{
+        if(action == EditClipboardAction::None || cast<u8>(action) > cast<u8>(EditClipboardAction::PublishSelection))
+            return MakeUnexpected(UiEditClipboardStatus::InvalidAction);
+        if(!validChannel)
+            return MakeUnexpected(UiEditClipboardStatus::Unsupported);
+        const b8 reads = action == EditClipboardAction::Paste;
+        const b8 mutates = reads || action == EditClipboardAction::Cut;
+        if(readOnly && mutates)
+            return MakeUnexpected(UiEditClipboardStatus::ReadOnly);
+        if(compositionActive)
+            return MakeUnexpected(UiEditClipboardStatus::CompositionActive);
+        if(!reads && !hasSelection)
+            return MakeUnexpected(UiEditClipboardStatus::NoSelection);
+        return reads;
+    }
+
+    public UiEditClipboardStatus prepareInsertText(
+        in EditClipboardAction action,
+        in b8 readOnly,
+        in EditTextMode textMode,
+        in usize textLength,
+        in usize selectionStart,
+        in usize selectionEnd,
+        in usize maxModelBytes,
+        in StringView completionText,
+        mut String inOutInsertText
+    )const{
+        if(action != EditClipboardAction::Paste && action != EditClipboardAction::Cut)
+            return UiEditClipboardStatus::Published;
+        if(readOnly)
+            return UiEditClipboardStatus::ReadOnly;
+        inOutInsertText.clear();
+        if(action == EditClipboardAction::Paste){
+            const usize retainedBytes = textLength - (selectionEnd - selectionStart);
+            if(retainedBytes > maxModelBytes)
+                return UiEditClipboardStatus::TooLarge;
+            const usize maxBytes = maxModelBytes - retainedBytes;
+            const Expected<usize, EditTextStatus> normalized = NormalizeEditTextInto(completionText, maxBytes, textMode == EditTextMode::Multiline, inOutInsertText);
+            if(!normalized.has_value()){
+                if(normalized.error() == EditTextStatus::TooLarge)
+                    return UiEditClipboardStatus::TooLarge;
+                return UiEditClipboardStatus::InvalidText;
+            }
+            if(inOutInsertText.empty())
+                return UiEditClipboardStatus::Applied;
+        }
+        return UiEditClipboardStatus::Pending;
+    }
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,0 +1,729 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "paint_stroke_emission.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 EmitPaintPolylineJoinPreNormalized(
+    in PaintClipEntry clipEntry,
+    in Point currPt,
+    in f32 ux0,
+    in f32 uy0,
+    in f32 ux1,
+    in f32 uy1,
+    in f32 thickness0,
+    in f32 thickness1,
+    in PaintLineStyle style,
+    in f32 aaWidth,
+    in Color premultiplied,
+    mut Vector<Vertex> vertices,
+    mut Vector<u32> indices,
+    mut u32 inOutEmittedIndices
+){
+    const f32 cross = ux0 * uy1 - uy0 * ux1;
+    const f32 dot = ux0 * ux1 + uy0 * uy1;
+    if(Abs(VectorSingle(cross)).x <= 1.0e-5f && dot >= 0.0f)
+        return true;
+
+    const f32 halfW0 = 0.5f * thickness0;
+    const f32 halfW1 = 0.5f * thickness1;
+    const f32 maxHalfW = Max(halfW0, halfW1);
+    const f32 effAa = Max(0.25f, aaWidth);
+    f32 aaPad = 0.0f;
+    if(style.antiAlias)
+        aaPad = effAa;
+    f32 joinPad = maxHalfW;
+    f32 miterLimit = 1.0f;
+    if(style.join == PaintLineJoin::Miter){
+        miterLimit = Max(style.miterLimit, 1.0f);
+        joinPad = maxHalfW * miterLimit;
+    }
+    joinPad += aaPad;
+    if(
+        currPt.x + joinPad <= clipEntry.rect.x
+        || currPt.y + joinPad <= clipEntry.rect.y
+        || currPt.x - joinPad >= clipEntry.right
+        || currPt.y - joinPad >= clipEntry.bottom
+    )
+        return true;
+
+    f32 side = 1.0f;
+    if(cross > 0.0f)
+        side = -1.0f;
+    const Point n0(-uy0 * side, ux0 * side);
+    const Point n1(-uy1 * side, ux1 * side);
+
+    if(style.join == PaintLineJoin::Round){
+        return EmitPaintArcWedgesNormalized(
+            clipEntry, currPt, n0, n1, Point(ux0 - ux1, uy0 - uy1), halfW0, halfW1, premultiplied, style.antiAlias, effAa,
+            vertices, indices, inOutEmittedIndices
+        );
+    }
+
+    const Point pA(currPt.x + n0.x * halfW0, currPt.y + n0.y * halfW0);
+    const Point pB(currPt.x + n1.x * halfW1, currPt.y + n1.y * halfW1);
+    if(style.join == PaintLineJoin::Miter && Abs(VectorSingle(cross)).x > 1.0e-4f){
+        const f32 tInter = ((pB.x - pA.x) * uy1 - (pB.y - pA.y) * ux1) / cross;
+        const Point miterPt(pA.x + ux0 * tInter, pA.y + uy0 * tInter);
+        const f32 mdx = miterPt.x - currPt.x;
+        const f32 mdy = miterPt.y - currPt.y;
+        const f32 mDistSq = mdx * mdx + mdy * mdy;
+        const f32 maxLimR = miterLimit * Max(maxHalfW, 1.0e-5f);
+        if(IsFinite(VectorSingle(mDistSq)) && mDistSq <= maxLimR * maxLimR && (mdx * (n0.x + n1.x) + mdy * (n0.y + n1.y)) > 0.0f){
+            if(!style.antiAlias)
+                return PushSolidQuadToBuffers(currPt, pA, miterPt, pB, premultiplied, premultiplied, premultiplied, premultiplied, vertices, indices, inOutEmittedIndices);
+            if(vertices.size() > cast<usize>(u32.max - 7u) || indices.size() > cast<usize>(u32.max - 18u)){
+                assert(false);
+                return false;
+            }
+            const Point pOutA(pA.x + n0.x * effAa, pA.y + n0.y * effAa);
+            const Point pOutB(pB.x + n1.x * effAa, pB.y + n1.y * effAa);
+            const f32 tOut = ((pOutB.x - pOutA.x) * uy1 - (pOutB.y - pOutA.y) * ux1) / cross;
+            const Point pOutM(pOutA.x + ux0 * tOut, pOutA.y + uy0 * tOut);
+            const Color zeroAlpha(0.0f, 0.0f, 0.0f, 0.0f);
+            const u32 vertexBase = cast<u32>(vertices.size());
+            vertices.push_back(Vertex(currPt, Point(0.0f, 0.0f), premultiplied));
+            vertices.push_back(Vertex(pA, Point(0.0f, 0.0f), premultiplied));
+            vertices.push_back(Vertex(miterPt, Point(0.0f, 0.0f), premultiplied));
+            vertices.push_back(Vertex(pB, Point(0.0f, 0.0f), premultiplied));
+            vertices.push_back(Vertex(pOutA, Point(0.0f, 0.0f), zeroAlpha));
+            vertices.push_back(Vertex(pOutM, Point(0.0f, 0.0f), zeroAlpha));
+            vertices.push_back(Vertex(pOutB, Point(0.0f, 0.0f), zeroAlpha));
+            indices.push_back(vertexBase);
+            indices.push_back(vertexBase + 1u);
+            indices.push_back(vertexBase + 2u);
+            indices.push_back(vertexBase);
+            indices.push_back(vertexBase + 2u);
+            indices.push_back(vertexBase + 3u);
+            indices.push_back(vertexBase + 1u);
+            indices.push_back(vertexBase + 4u);
+            indices.push_back(vertexBase + 5u);
+            indices.push_back(vertexBase + 1u);
+            indices.push_back(vertexBase + 5u);
+            indices.push_back(vertexBase + 2u);
+            indices.push_back(vertexBase + 2u);
+            indices.push_back(vertexBase + 5u);
+            indices.push_back(vertexBase + 6u);
+            indices.push_back(vertexBase + 2u);
+            indices.push_back(vertexBase + 6u);
+            indices.push_back(vertexBase + 3u);
+            inOutEmittedIndices += 18u;
+            return true;
+        }
+    }
+
+    if(!style.antiAlias)
+        return PushSolidTriToBuffers(currPt, pA, pB, premultiplied, vertices, indices, inOutEmittedIndices);
+    if(vertices.size() > cast<usize>(u32.max - 7u) || indices.size() > cast<usize>(u32.max - 15u)){
+        assert(false);
+        return false;
+    }
+    Point bn = NormalizePaintVec2(Point(pA.y - pB.y, pB.x - pA.x), n0);
+    if(bn.x * (n0.x + n1.x) + bn.y * (n0.y + n1.y) < 0.0f)
+        bn = Point(-bn.x, -bn.y);
+    const Point pOutA(pA.x + n0.x * effAa, pA.y + n0.y * effAa);
+    const Point pBevelOutA(pA.x + bn.x * effAa, pA.y + bn.y * effAa);
+    const Point pBevelOutB(pB.x + bn.x * effAa, pB.y + bn.y * effAa);
+    const Point pOutB(pB.x + n1.x * effAa, pB.y + n1.y * effAa);
+    const Color zeroAlpha(0.0f, 0.0f, 0.0f, 0.0f);
+    const u32 vertexBase = cast<u32>(vertices.size());
+    vertices.push_back(Vertex(currPt, Point(0.0f, 0.0f), premultiplied));
+    vertices.push_back(Vertex(pA, Point(0.0f, 0.0f), premultiplied));
+    vertices.push_back(Vertex(pB, Point(0.0f, 0.0f), premultiplied));
+    vertices.push_back(Vertex(pOutA, Point(0.0f, 0.0f), zeroAlpha));
+    vertices.push_back(Vertex(pBevelOutA, Point(0.0f, 0.0f), zeroAlpha));
+    vertices.push_back(Vertex(pBevelOutB, Point(0.0f, 0.0f), zeroAlpha));
+    vertices.push_back(Vertex(pOutB, Point(0.0f, 0.0f), zeroAlpha));
+    indices.push_back(vertexBase);
+    indices.push_back(vertexBase + 1u);
+    indices.push_back(vertexBase + 2u);
+    indices.push_back(vertexBase + 1u);
+    indices.push_back(vertexBase + 3u);
+    indices.push_back(vertexBase + 4u);
+    indices.push_back(vertexBase + 1u);
+    indices.push_back(vertexBase + 4u);
+    indices.push_back(vertexBase + 5u);
+    indices.push_back(vertexBase + 1u);
+    indices.push_back(vertexBase + 5u);
+    indices.push_back(vertexBase + 2u);
+    indices.push_back(vertexBase + 2u);
+    indices.push_back(vertexBase + 5u);
+    indices.push_back(vertexBase + 6u);
+    inOutEmittedIndices += 15u;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void ResolvePolylineValidEndpoints(
+    in Span<Point> points,
+    in Span<Point> transformedPoints,
+    in usize segCount,
+    in b8 hasTransform,
+    in PaintTransform2D xf,
+    in b8 uniformScale,
+    in b8 uniformThicknessValid,
+    in f32 styleThickness,
+    mut usize outFirstValidSeg,
+    mut usize outLastValidSeg
+){
+    outFirstValidSeg = segCount;
+    outLastValidSeg = 0u;
+    for(usize pi = 0u; pi < segCount; ++pi){
+        in Point pa = points[pi];
+        in Point pb = points[pi + 1u];
+        const f32 ldx = pb.x - pa.x;
+        const f32 ldy = pb.y - pa.y;
+        const VectorSingle lLenSqVec(ldx * ldx + ldy * ldy);
+        if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
+            b8 segDrawable = true;
+            if(hasTransform){
+                in Point ta = transformedPoints[pi];
+                in Point tb = transformedPoints[pi + 1u];
+                const f32 tdx = tb.x - ta.x;
+                const f32 tdy = tb.y - ta.y;
+                const VectorSingle tLenSqVec(tdx * tdx + tdy * tdy);
+                if(uniformScale){
+                    segDrawable = uniformThicknessValid && IsFinite(tLenSqVec) && tLenSqVec.x > 1.0e-8f;
+                }
+                else{
+                    const f32 invLLen = Rsqrt(lLenSqVec).x;
+                    const f32 perpScale = ComputePaintTransformedPerpScale(xf, ldx * invLLen, ldy * invLLen);
+                    segDrawable = IsFinite(VectorSingle(tLenSqVec.x, styleThickness * perpScale, 0.0f, 0.0f).xy) && tLenSqVec.x > 1.0e-8f && perpScale > 0.0f;
+                }
+            }
+            if(segDrawable){
+                outFirstValidSeg = pi;
+                break;
+            }
+        }
+    }
+    if(outFirstValidSeg >= segCount)
+        return;
+    outLastValidSeg = outFirstValidSeg;
+    usize rev = segCount;
+    while(rev > outFirstValidSeg + 1u){
+        --rev;
+        in Point pa = points[rev];
+        in Point pb = points[rev + 1u];
+        const f32 ldx = pb.x - pa.x;
+        const f32 ldy = pb.y - pa.y;
+        const VectorSingle lLenSqVec(ldx * ldx + ldy * ldy);
+        if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
+            b8 segDrawable = true;
+            if(hasTransform){
+                in Point ta = transformedPoints[rev];
+                in Point tb = transformedPoints[rev + 1u];
+                const f32 tdx = tb.x - ta.x;
+                const f32 tdy = tb.y - ta.y;
+                const VectorSingle tLenSqVec(tdx * tdx + tdy * tdy);
+                if(uniformScale){
+                    segDrawable = uniformThicknessValid && IsFinite(tLenSqVec) && tLenSqVec.x > 1.0e-8f;
+                }
+                else{
+                    const f32 invLLen = Rsqrt(lLenSqVec).x;
+                    const f32 perpScale = ComputePaintTransformedPerpScale(xf, ldx * invLLen, ldy * invLLen);
+                    segDrawable = IsFinite(VectorSingle(tLenSqVec.x, styleThickness * perpScale, 0.0f, 0.0f).xy) && tLenSqVec.x > 1.0e-8f && perpScale > 0.0f;
+                }
+            }
+            if(segDrawable){
+                outLastValidSeg = rev;
+                break;
+            }
+        }
+    }
+}
+
+void EmitPaintPolylineCore(
+    in b8 recording,
+    in PaintClipEntry clipEntry,
+    in Span<Point> points,
+    in b8 closed,
+    in b8 hasTransform,
+    in PaintTransform2D xf,
+    in b8 uniformScale,
+    in f32 xfScale,
+    in PaintLineStyle style,
+    in f32 aaWidth,
+    in Color color,
+    in u32 layer,
+    mut Vector<Point> transformedPointsScratch,
+    mut Vector<Vertex> vertices,
+    mut Vector<u32> indices,
+    mut Vector<DrawCommand> commands,
+    mut b8 inOutCommandsOrdered,
+    mut b8 inOutCommandsStrictlyDescending
+){
+    if(!recording){
+        ReportPaintLineRecordingOff();
+        return;
+    }
+    if(!IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a < 0.0f || color.a > 1.0f){
+        ReportPaintLineInvalidColor();
+        return;
+    }
+    if(points.size() < 2u)
+        return;
+    if(
+        !(clipEntry.rect.width > 0.0f)
+        || !(clipEntry.rect.height > 0.0f)
+        || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, style.thickness, 0.0f).xyz)
+        || color.a <= 0.0f
+        || style.thickness <= 0.0f
+    )
+        return;
+
+    if(hasTransform){
+        transformedPointsScratch.clear();
+        ReservePaintVectorGeometric(points.size(), transformedPointsScratch);
+        const VectorSingle m00v(xf.m00);
+        const VectorSingle m01v(xf.m01);
+        const VectorSingle m10v(xf.m10);
+        const VectorSingle m11v(xf.m11);
+        const VectorSingle txv(xf.tx);
+        const VectorSingle tyv(xf.ty);
+        usize pi = 0u;
+        while(pi + 2u <= points.size()){
+            in Point p0 = points[pi];
+            in Point p1 = points[pi + 1u];
+            if(!IsFinite(VectorSingle(p0.x, p0.y, p1.x, p1.y)))
+                return;
+            const VectorSingle pxVec(p0.x, p1.x, 0.0f, 0.0f);
+            const VectorSingle pyVec(p0.y, p1.y, 0.0f, 0.0f);
+            const VectorSingle txVec = m00v * pxVec + m01v * pyVec + txv;
+            const VectorSingle tyVec = m10v * pxVec + m11v * pyVec + tyv;
+            if(!IsFinite(txVec.xy) || !IsFinite(tyVec.xy))
+                return;
+            transformedPointsScratch.push_back(Point(txVec.x, tyVec.x));
+            transformedPointsScratch.push_back(Point(txVec.y, tyVec.y));
+            pi += 2u;
+        }
+        while(pi < points.size()){
+            in Point p0 = points[pi];
+            if(!IsFinite(VectorSingle(p0.x, p0.y, 0.0f, 0.0f).xy))
+                return;
+            const Point tp = ApplyPaintTransform(xf, p0);
+            if(!IsFinite(VectorSingle(tp.x, tp.y, 0.0f, 0.0f).xy))
+                return;
+            transformedPointsScratch.push_back(tp);
+            ++pi;
+        }
+    }
+    else{
+        for(usize pi = 0u; pi < points.size(); ++pi){
+            if(!IsFinite(VectorSingle(points[pi].x, points[pi].y, 0.0f, 0.0f).xy))
+                return;
+        }
+    }
+
+    const Color premultiplied = PremultiplyPaintColor(color);
+    const u32 firstIndex = cast<u32>(indices.size());
+    u32 emittedIndices = 0u;
+
+    const b8 isLoop = closed && points.size() >= 3u;
+    usize segCount = points.size() - 1u;
+    if(isLoop)
+        segCount = points.size();
+
+    const b8 isUniformTransformed = hasTransform && uniformScale;
+    const f32 uniformScaledThickness = style.thickness * xfScale;
+    const b8 uniformThicknessValid = uniformScaledThickness > 0.0f && IsFinite(VectorSingle(uniformScaledThickness));
+
+    usize firstValidSeg = segCount;
+    usize lastValidSeg = 0u;
+    if(!isLoop){
+        ResolvePolylineValidEndpoints(
+            points, Span<Point>(transformedPointsScratch), segCount, hasTransform, xf, uniformScale, uniformThicknessValid, style.thickness,
+            firstValidSeg, lastValidSeg
+        );
+    }
+
+    const b8 useDash = IsFinite(VectorSingle(style.dashLength, style.gapLength, 0.0f, 0.0f).xy) && style.dashLength > 0.0f && style.gapLength > 0.0f;
+    if(useDash){
+        f32 phase = 0.0f;
+        const f32 baseCycle = style.dashLength + style.gapLength;
+        if(IsFinite(VectorSingle(style.dashOffset)) && baseCycle > 1.0e-5f)
+            phase = WrapPaintDashPhase(style.dashOffset, baseCycle);
+        PaintLineStyle uniformStyle = style;
+        f32 uniformCycle = baseCycle;
+        const b8 hasUniformCycle = isUniformTransformed && xfScale > 1.0e-5f && baseCycle > 1.0e-5f;
+        if(isUniformTransformed){
+            uniformStyle.thickness = uniformScaledThickness;
+            if(hasUniformCycle){
+                uniformStyle.dashLength = style.dashLength * xfScale;
+                uniformStyle.gapLength = style.gapLength * xfScale;
+                uniformCycle = uniformStyle.dashLength + uniformStyle.gapLength;
+                phase = (phase / baseCycle) * uniformCycle;
+            }
+        }
+        const f32 initPhaseFrac = phase / Max(uniformCycle, 1.0e-5f);
+        const f32 initDashFrac = style.dashLength / Max(baseCycle, 1.0e-5f);
+        const b8 firstStartsInDash = isLoop && initPhaseFrac > 1.0e-4f && initPhaseFrac < initDashFrac - 1.0e-4f;
+
+        b8 prevValid = false;
+        b8 prevEndedInDash = false;
+        f32 prevUx = 1.0f;
+        f32 prevUy = 0.0f;
+        f32 prevThickness = style.thickness;
+        b8 firstValid = false;
+        f32 firstUx = 1.0f;
+        f32 firstUy = 0.0f;
+        f32 firstThickness = style.thickness;
+        Point firstAnchor(0.0f, 0.0f);
+        b8 brokeEarly = false;
+
+        usize nextIdx = 1u;
+        for(usize si = 0u; si < segCount; ++si){
+            in Point la = points[si];
+            in Point lb = points[nextIdx];
+            const f32 ldx = lb.x - la.x;
+            const f32 ldy = lb.y - la.y;
+            const VectorSingle lLenSqVec(ldx * ldx + ldy * ldy);
+            if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
+                Point a = la;
+                Point b = lb;
+                if(hasTransform){
+                    a = transformedPointsScratch[si];
+                    b = transformedPointsScratch[nextIdx];
+                }
+                const f32 dx = b.x - a.x;
+                const f32 dy = b.y - a.y;
+                const VectorSingle lenSqVec(dx * dx + dy * dy);
+                if(IsFinite(lenSqVec) && lenSqVec.x > 1.0e-8f){
+                    const f32 invLen = Rsqrt(lenSqVec).x;
+                    const f32 segLen = lenSqVec.x * invLen;
+                    const f32 ux = dx * invLen;
+                    const f32 uy = dy * invLen;
+                    if(isUniformTransformed){
+                        if(uniformThicknessValid){
+                            const b8 curStartsInDash = prevValid && prevEndedInDash && phase > 1.0e-5f && phase < uniformStyle.dashLength - 1.0e-5f;
+                            const b8 suppressStart = curStartsInDash || (!prevValid && firstStartsInDash);
+                            const f32 postPhase = WrapPaintDashPhase(phase + segLen, uniformCycle);
+                            const b8 endsInDash = postPhase > 1.0e-5f && postPhase < uniformStyle.dashLength - 1.0e-5f;
+                            b8 suppressEnd = false;
+                            if(endsInDash && (isLoop || si < lastValidSeg))
+                                suppressEnd = true;
+                            if(isLoop && si == segCount - 1u && !firstStartsInDash)
+                                suppressEnd = false;
+                            if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, uniformStyle, 0.5f * uniformStyle.thickness, aaWidth, suppressStart, suppressEnd, premultiplied, phase, vertices, indices, emittedIndices)){
+                                brokeEarly = true;
+                                break;
+                            }
+                            phase = postPhase;
+                            if(curStartsInDash){
+                                if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, uniformStyle.thickness, uniformStyle, aaWidth, premultiplied, vertices, indices, emittedIndices)){
+                                    brokeEarly = true;
+                                    break;
+                                }
+                            }
+                            if(!firstValid){
+                                firstUx = ux;
+                                firstUy = uy;
+                                firstThickness = uniformStyle.thickness;
+                                firstAnchor = a;
+                                firstValid = true;
+                            }
+                            prevUx = ux;
+                            prevUy = uy;
+                            prevThickness = uniformStyle.thickness;
+                            prevEndedInDash = endsInDash;
+                            prevValid = true;
+                        }
+                        else if(hasUniformCycle){
+                            phase = WrapPaintDashPhase(phase + segLen, uniformCycle);
+                            prevEndedInDash = false;
+                        }
+                    }
+                    else if(hasTransform){
+                        PaintLineStyle segStyle = style;
+                        const f32 invLLen = Rsqrt(lLenSqVec).x;
+                        f32 perpScale = 1.0f;
+                        f32 alongScale = 1.0f;
+                        ComputePaintTransformedSegmentScales(xf, ldx * invLLen, ldy * invLLen, perpScale, alongScale);
+                        segStyle.thickness = style.thickness * perpScale;
+                        if(alongScale > 1.0e-5f && baseCycle > 1.0e-5f){
+                            const f32 phaseFrac = phase / baseCycle;
+                            segStyle.dashLength = style.dashLength * alongScale;
+                            segStyle.gapLength = style.gapLength * alongScale;
+                            const f32 segCycle = segStyle.dashLength + segStyle.gapLength;
+                            f32 segPhase = phaseFrac * segCycle;
+                            const f32 postPhase = WrapPaintDashPhase(segPhase + segLen, segCycle);
+                            if(segStyle.thickness > 0.0f && IsFinite(VectorSingle(segStyle.thickness))){
+                                const b8 curStartsInDash = prevValid && prevEndedInDash && segPhase > 1.0e-5f && segPhase < segStyle.dashLength - 1.0e-5f;
+                                const b8 suppressStart = curStartsInDash || (!prevValid && firstStartsInDash);
+                                const b8 endsInDash = postPhase > 1.0e-5f && postPhase < segStyle.dashLength - 1.0e-5f;
+                                b8 suppressEnd = false;
+                                if(endsInDash && (isLoop || si < lastValidSeg))
+                                    suppressEnd = true;
+                                if(isLoop && si == segCount - 1u && !firstStartsInDash)
+                                    suppressEnd = false;
+                                if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, segStyle, 0.5f * style.thickness * alongScale, aaWidth, suppressStart, suppressEnd, premultiplied, segPhase, vertices, indices, emittedIndices)){
+                                    brokeEarly = true;
+                                    break;
+                                }
+                                if(curStartsInDash){
+                                    if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, segStyle.thickness, segStyle, aaWidth, premultiplied, vertices, indices, emittedIndices)){
+                                        brokeEarly = true;
+                                        break;
+                                    }
+                                }
+                                if(!firstValid){
+                                    firstUx = ux;
+                                    firstUy = uy;
+                                    firstThickness = segStyle.thickness;
+                                    firstAnchor = a;
+                                    firstValid = true;
+                                }
+                                prevUx = ux;
+                                prevUy = uy;
+                                prevThickness = segStyle.thickness;
+                                prevEndedInDash = endsInDash;
+                                prevValid = true;
+                            }
+                            else{
+                                prevEndedInDash = false;
+                            }
+                            phase = (postPhase / segCycle) * baseCycle;
+                        }
+                        else if(segStyle.thickness > 0.0f && IsFinite(VectorSingle(segStyle.thickness))){
+                            if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, segStyle, 0.5f * segStyle.thickness, aaWidth, false, false, premultiplied, phase, vertices, indices, emittedIndices)){
+                                brokeEarly = true;
+                                break;
+                            }
+                            prevEndedInDash = false;
+                        }
+                    }
+                    else{
+                        const b8 curStartsInDash = prevValid && prevEndedInDash && phase > 1.0e-5f && phase < style.dashLength - 1.0e-5f;
+                        const b8 suppressStart = curStartsInDash || (!prevValid && firstStartsInDash);
+                        const f32 postPhase = WrapPaintDashPhase(phase + segLen, baseCycle);
+                        const b8 endsInDash = postPhase > 1.0e-5f && postPhase < style.dashLength - 1.0e-5f;
+                        b8 suppressEnd = false;
+                        if(endsInDash && (isLoop || si < lastValidSeg))
+                            suppressEnd = true;
+                        if(isLoop && si == segCount - 1u && !firstStartsInDash)
+                            suppressEnd = false;
+                        if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, style, 0.5f * style.thickness, aaWidth, suppressStart, suppressEnd, premultiplied, phase, vertices, indices, emittedIndices)){
+                            brokeEarly = true;
+                            break;
+                        }
+                        phase = postPhase;
+                        if(curStartsInDash){
+                            if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, style.thickness, style, aaWidth, premultiplied, vertices, indices, emittedIndices)){
+                                brokeEarly = true;
+                                break;
+                            }
+                        }
+                        if(!firstValid){
+                            firstUx = ux;
+                            firstUy = uy;
+                            firstThickness = style.thickness;
+                            firstAnchor = a;
+                            firstValid = true;
+                        }
+                        prevUx = ux;
+                        prevUy = uy;
+                        prevThickness = style.thickness;
+                        prevEndedInDash = endsInDash;
+                        prevValid = true;
+                    }
+                }
+            }
+            ++nextIdx;
+            if(nextIdx == points.size())
+                nextIdx = 0u;
+        }
+        if(isLoop && !brokeEarly && prevValid && firstValid && prevEndedInDash && firstStartsInDash){
+            EmitPaintPolylineJoinPreNormalized(clipEntry, firstAnchor, prevUx, prevUy, firstUx, firstUy, prevThickness, firstThickness, style, aaWidth, premultiplied, vertices, indices, emittedIndices);
+        }
+    }
+    else{
+        usize vertsPerSeg = 4u;
+        usize idxPerSeg = 6u;
+        if(style.antiAlias){
+            vertsPerSeg = 8u;
+            idxPerSeg = 30u;
+        }
+        if(style.join == PaintLineJoin::Round){
+            if(style.antiAlias){
+                vertsPerSeg += 19u;
+                idxPerSeg += 72u;
+            }
+            else{
+                vertsPerSeg += 10u;
+                idxPerSeg += 24u;
+            }
+        }
+        else if(style.join == PaintLineJoin::Miter){
+            if(style.antiAlias){
+                vertsPerSeg += 7u;
+                idxPerSeg += 18u;
+            }
+            else{
+                vertsPerSeg += 4u;
+                idxPerSeg += 6u;
+            }
+        }
+        else{
+            if(style.antiAlias){
+                vertsPerSeg += 7u;
+                idxPerSeg += 15u;
+            }
+            else{
+                vertsPerSeg += 3u;
+                idxPerSeg += 3u;
+            }
+        }
+        const usize maxVA = (cast<usize>(u32.max) - vertices.size()) / vertsPerSeg;
+        const usize maxIA = (cast<usize>(u32.max) - indices.size()) / idxPerSeg;
+        const usize capSegs = Min(segCount, Min(maxVA, maxIA));
+        if(capSegs > 0u){
+            ReservePaintVectorGeometric(vertices.size() + capSegs * vertsPerSeg, vertices);
+            ReservePaintVectorGeometric(indices.size() + capSegs * idxPerSeg, indices);
+        }
+
+        b8 prevValid = false;
+        f32 prevUx = 1.0f;
+        f32 prevUy = 0.0f;
+        f32 prevThickness = style.thickness;
+        b8 firstValid = false;
+        f32 firstUx = 1.0f;
+        f32 firstUy = 0.0f;
+        f32 firstThickness = style.thickness;
+        Point firstAnchor(0.0f, 0.0f);
+        b8 brokeEarly = false;
+        usize nextIdx = 1u;
+        for(usize si = 0u; si < segCount; ++si){
+            in Point la = points[si];
+            in Point lb = points[nextIdx];
+            const f32 ldx = lb.x - la.x;
+            const f32 ldy = lb.y - la.y;
+            const VectorSingle lLenSqVec(ldx * ldx + ldy * ldy);
+            if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
+                Point a = la;
+                Point b = lb;
+                if(hasTransform){
+                    a = transformedPointsScratch[si];
+                    b = transformedPointsScratch[nextIdx];
+                }
+                PaintLineStyle segStyle = style;
+                f32 capHalfLen = 0.5f * style.thickness;
+                if(isUniformTransformed){
+                    segStyle.thickness = uniformScaledThickness;
+                    capHalfLen = 0.5f * uniformScaledThickness;
+                }
+                else if(hasTransform){
+                    const f32 invLLen = Rsqrt(lLenSqVec).x;
+                    f32 perpScale = 1.0f;
+                    f32 alongScale = 1.0f;
+                    ComputePaintTransformedSegmentScales(xf, ldx * invLLen, ldy * invLLen, perpScale, alongScale);
+                    segStyle.thickness = style.thickness * perpScale;
+                    capHalfLen = 0.5f * style.thickness * alongScale;
+                }
+                const f32 dx = b.x - a.x;
+                const f32 dy = b.y - a.y;
+                const VectorSingle lenSqVec(dx * dx + dy * dy);
+                if(IsFinite(VectorSingle(lenSqVec.x, segStyle.thickness, 0.0f, 0.0f).xy) && lenSqVec.x > 1.0e-8f && segStyle.thickness > 0.0f){
+                    const b8 capStart = !isLoop && si == firstValidSeg;
+                    const b8 capEnd = !isLoop && si == lastValidSeg;
+                    const f32 invLen = Rsqrt(lenSqVec).x;
+                    const f32 ux = dx * invLen;
+                    const f32 uy = dy * invLen;
+                    if(!EmitPaintStrokeWithCapsPreNormalized(clipEntry, a, b, ux, uy, segStyle, capHalfLen, aaWidth, capStart, capEnd, premultiplied, vertices, indices, emittedIndices)){
+                        brokeEarly = true;
+                        break;
+                    }
+                    if(prevValid){
+                        if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, segStyle.thickness, segStyle, aaWidth, premultiplied, vertices, indices, emittedIndices)){
+                            brokeEarly = true;
+                            break;
+                        }
+                    }
+                    if(!firstValid){
+                        firstUx = ux;
+                        firstUy = uy;
+                        firstThickness = segStyle.thickness;
+                        firstAnchor = a;
+                        firstValid = true;
+                    }
+                    prevUx = ux;
+                    prevUy = uy;
+                    prevThickness = segStyle.thickness;
+                    prevValid = true;
+                }
+                else if(!(segStyle.thickness > 0.0f)){
+                    prevValid = false;
+                }
+            }
+            ++nextIdx;
+            if(nextIdx == points.size())
+                nextIdx = 0u;
+        }
+        if(isLoop && !brokeEarly && prevValid && firstValid){
+            EmitPaintPolylineJoinPreNormalized(clipEntry, firstAnchor, prevUx, prevUy, firstUx, firstUy, prevThickness, firstThickness, style, aaWidth, premultiplied, vertices, indices, emittedIndices);
+        }
+    }
+
+    AppendPaintCommand(
+        clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid,
+        u32.max, u32.max, 0u, u32.max, u32.max,
+        commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+    );
+}
+
+void EmitPaintPolyline(
+    in b8 recording,
+    in PaintClipEntry clipEntry,
+    in Span<Point> points,
+    in b8 closed,
+    in PaintLineStyle style,
+    in f32 aaWidth,
+    in Color color,
+    in u32 layer,
+    mut Vector<Vertex> vertices,
+    mut Vector<u32> indices,
+    mut Vector<DrawCommand> commands,
+    mut b8 inOutCommandsOrdered,
+    mut b8 inOutCommandsStrictlyDescending
+){
+    Vector<Point> unusedScratch;
+    EmitPaintPolylineCore(
+        recording, clipEntry, points, closed, false, PaintTransformIdentity(), true, 1.0f, style, aaWidth, color, layer,
+        unusedScratch, vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+    );
+}
+
+void EmitPaintPolylineTransformed(
+    in b8 recording,
+    in PaintClipEntry clipEntry,
+    in Span<Point> points,
+    in b8 closed,
+    in PaintTransform2D xf,
+    in b8 uniformScale,
+    in f32 xfScale,
+    in PaintLineStyle style,
+    in f32 aaWidth,
+    in Color color,
+    in u32 layer,
+    mut Vector<Point> transformedPointsScratch,
+    mut Vector<Vertex> vertices,
+    mut Vector<u32> indices,
+    mut Vector<DrawCommand> commands,
+    mut b8 inOutCommandsOrdered,
+    mut b8 inOutCommandsStrictlyDescending
+){
+    EmitPaintPolylineCore(
+        recording, clipEntry, points, closed, true, xf, uniformScale, xfScale, style, aaWidth, color, layer,
+        transformedPointsScratch, vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

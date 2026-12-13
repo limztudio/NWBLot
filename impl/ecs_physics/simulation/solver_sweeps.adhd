@@ -1,0 +1,1324 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+#include <impl/ecs_physics/simulation/shared/solver_body_common.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 TryAnalyticalSweptSpheres(
+    in VectorSingle wA0,
+    in VectorSingle vA,
+    in f32 rA,
+    in VectorSingle wB0,
+    in VectorSingle vB,
+    in f32 rB,
+    in f32 tMax,
+    in f32 targetPadding,
+    in f32 tolerance,
+    mut f32 outFrac,
+    mut VectorSingle outNormal,
+    mut VectorSingle outPoint,
+    mut b8 outInitialOverlap
+){
+    outInitialOverlap = false;
+    const f32 totalR = rA + rB;
+    const f32 targetDist = Max(totalR + targetPadding, 0.0f);
+    const f32 stopThresh = targetDist + tolerance;
+    const VectorSingle m = VectorSingle(wA0 - wB0, 0.0f);
+    const f32 distSq0 = LengthSq(m.xyz);
+    const VectorSingle fallbackN = SafeNormalizeVec3(-m, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    if(distSq0 <= stopThresh * stopThresh){
+        const f32 dist0 = Sqrt(distSq0);
+        if(dist0 < totalR - tolerance || (totalR <= tolerance && dist0 <= tolerance))
+            outInitialOverlap = true;
+        outFrac = 0.0f;
+        outNormal = fallbackN;
+        const VectorSingle pA = wA0 + outNormal * rA;
+        const VectorSingle pB = wB0 - outNormal * rB;
+        outPoint = (pA + pB) * 0.5f;
+        return true;
+    }
+
+    const VectorSingle d = VectorSingle(vA - vB, 0.0f);
+    const f32 a = LengthSq(d.xyz);
+    if(a <= 1.0e-12f)
+        return false;
+    const f32 b = Dot(m.xyz, d.xyz);
+    if(b >= 0.0f)
+        return false;
+    const f32 c = distSq0 - targetDist * targetDist;
+    const f32 discr = b * b - a * c;
+    f32 t = 0.0f;
+    if(discr >= 0.0f){
+        t = (-b - Sqrt(discr)) / a;
+    }
+    else{
+        const f32 cStop = distSq0 - stopThresh * stopThresh;
+        const f32 discrStop = b * b - a * cStop;
+        if(discrStop < 0.0f)
+            return false;
+        t = (-b - Sqrt(discrStop)) / a;
+    }
+    if(t < 0.0f || t > tMax)
+        return false;
+
+    const VectorSingle cAt = wA0 + VectorSingle(vA, 0.0f) * t;
+    const VectorSingle cBt = wB0 + VectorSingle(vB, 0.0f) * t;
+    outNormal = SafeNormalizeVec3(cBt - cAt, fallbackN);
+    const VectorSingle pA = cAt + outNormal * rA;
+    const VectorSingle pB = cBt - outNormal * rB;
+    outFrac = t;
+    outPoint = (pA + pB) * 0.5f;
+    return true;
+}
+
+b8 TryAnalyticalSweptSphereBox(
+    in VectorSingle wA0,
+    in VectorSingle vA,
+    in f32 rA,
+    in HullShape hullB,
+    in VectorSingle posB0,
+    in VectorSingle rotB0,
+    in VectorSingle vB,
+    in f32 tMax,
+    in f32 targetPadding,
+    in f32 tolerance,
+    mut f32 outFrac,
+    mut VectorSingle outNormal,
+    mut VectorSingle outPoint,
+    mut b8 outInitialOverlap
+){
+    outInitialOverlap = false;
+    const VectorSingle localCB = hullB.centroid();
+    VectorSingle boxCenter0 = posB0;
+    if(localCB.x != 0.0f || localCB.y != 0.0f || localCB.z != 0.0f)
+        boxCenter0 = TransformPointValues(posB0, rotB0, localCB);
+    VectorSingle qBox = rotB0;
+    if(hullB.boxRotation.x != 0.0f || hullB.boxRotation.y != 0.0f || hullB.boxRotation.z != 0.0f || hullB.boxRotation.w != 1.0f)
+        qBox = SafeNormalizeQuat(QuaternionMultiply(qBox, VectorSingle(hullB.boxRotation)));
+
+    const VectorSingle p0 = Vector3InverseRotate(VectorSingle(wA0 - boxCenter0, 0.0f), qBox);
+    const VectorSingle dLocal = Vector3InverseRotate(VectorSingle(vA - vB, 0.0f), qBox);
+    const VectorSingle boxExt = hullB.halfExtents();
+    const f32 hx = boxExt.x;
+    const f32 hy = boxExt.y;
+    const f32 hz = boxExt.z;
+    const f32 rB = hullB.centroidRadius.w;
+    const f32 totalR = rA + rB;
+    const f32 targetDist = Max(totalR + targetPadding, 0.0f);
+    const f32 stopThresh = targetDist + tolerance;
+
+    const VectorSingle absDLocal = Abs(dLocal);
+    const VectorSingle absP0 = Abs(p0);
+    const VectorSingle hBox(hx, hy, hz, 0.0f);
+    const VectorSingle bHalf = hBox + VectorSingle(stopThresh, stopThresh, stopThresh, 0.0f);
+    const VectorSingle parallelMask = VectorLessOrEqual(absDLocal, VectorSingle(1.0e-12f));
+    if((VectorMoveMask(VectorAndInt(parallelMask, VectorGreater(absP0, bHalf))) & 0x7u) != 0u)
+        return false;
+    const VectorSingle safeD = VectorSelect(dLocal, VectorSingle(1.0f), parallelMask);
+    const VectorSingle invD = VectorSingle(1.0f) / safeD;
+    const VectorSingle rawT0 = (-bHalf - p0) * invD;
+    const VectorSingle rawT1 = (bHalf - p0) * invD;
+    const VectorSingle slabLo = VectorSelect(Min(rawT0, rawT1), VectorSingle(-s_MaxF32), parallelMask);
+    const VectorSingle slabHi = VectorSelect(Max(rawT0, rawT1), VectorSingle(s_MaxF32), parallelMask);
+    const f32 tMin = Max(0.0f, Vector3MaxComponent(slabLo).x);
+    const f32 tMaxSlab = Min(tMax, -Vector3MaxComponent(-slabHi).x);
+    if(tMin > tMaxSlab)
+        return false;
+
+    const f32 stopThreshSq = stopThresh * stopThresh;
+    f32 t = tMin;
+    f32 prevT = tMin;
+    b8 foundHit = false;
+    b8 bracketActive = false;
+    f32 bracketLo = tMin;
+    f32 bracketHi = tMaxSlab;
+    f32 hitT = tMin;
+    for(u32 iter = 0u; iter < 16u; ++iter){
+        const VectorSingle pos = p0 + dLocal * t;
+        const VectorSingle clamped = Clamp(pos, -hBox, hBox);
+        const VectorSingle toSphere = VectorSingle(pos - clamped, 0.0f);
+        const f32 distSq = LengthSq(toSphere.xyz);
+        if(distSq <= stopThreshSq){
+            hitT = t;
+            foundHit = true;
+            break;
+        }
+
+        const f32 dist = Sqrt(distSq);
+        const f32 invDist = 1.0f / dist;
+        const VectorSingle dirToB = toSphere * (-invDist);
+        const f32 approach = Dot(dirToB.xyz, dLocal.xyz);
+        if(approach <= 1.0e-6f){
+            if(iter > 0u && prevT < Min(t, tMaxSlab)){
+                bracketActive = true;
+                bracketLo = prevT;
+                bracketHi = Min(t, tMaxSlab);
+            }
+            break;
+        }
+
+        prevT = t;
+        f32 step = (dist - targetDist) / approach;
+        if(step < 1.0e-6f)
+            step = 1.0e-6f;
+        t += step;
+        if(t > tMaxSlab){
+            bracketActive = (prevT < tMaxSlab);
+            bracketLo = prevT;
+            bracketHi = tMaxSlab;
+            break;
+        }
+    }
+
+    if(!foundHit && !bracketActive && t <= tMaxSlab && prevT < tMaxSlab){
+        bracketActive = true;
+        bracketLo = prevT;
+        bracketHi = tMaxSlab;
+    }
+
+    if(!foundHit && bracketActive){
+        f32 lo = bracketLo;
+        f32 hi = bracketHi;
+        const VectorSingle endPos = p0 + dLocal * hi;
+        const VectorSingle endClamped = Clamp(endPos, -hBox, hBox);
+        const VectorSingle endToS = VectorSingle(endPos - endClamped, 0.0f);
+        const f32 endDistSq = LengthSq(endToS.xyz);
+        const f32 endApproach = Dot((-endToS).xyz, dLocal.xyz);
+        if(endDistSq <= stopThreshSq){
+            foundHit = true;
+        }
+        else if(endApproach <= 1.0e-6f){
+            for(u32 bi = 0u; bi < 16u; ++bi){
+                const f32 mid = 0.5f * (lo + hi);
+                const VectorSingle mPos = p0 + dLocal * mid;
+                const VectorSingle mClamped = Clamp(mPos, -hBox, hBox);
+                const VectorSingle mToS = VectorSingle(mPos - mClamped, 0.0f);
+                if(LengthSq(mToS.xyz) <= stopThreshSq){
+                    hi = mid;
+                    foundHit = true;
+                    break;
+                }
+                if(Dot((-mToS).xyz, dLocal.xyz) <= 0.0f)
+                    hi = mid;
+                else
+                    lo = mid;
+            }
+        }
+        if(foundHit){
+            for(u32 bj = 0u; bj < 12u; ++bj){
+                const f32 mid = 0.5f * (lo + hi);
+                const VectorSingle mPos = p0 + dLocal * mid;
+                const VectorSingle mClamped = Clamp(mPos, -hBox, hBox);
+                if(LengthSq(VectorSingle(mPos - mClamped, 0.0f).xyz) <= stopThreshSq)
+                    hi = mid;
+                else
+                    lo = mid;
+            }
+            hitT = hi;
+        }
+    }
+
+    if(!foundHit)
+        return false;
+
+    const VectorSingle pos = p0 + dLocal * hitT;
+    const VectorSingle clamped = Clamp(pos, -hBox, hBox);
+    const VectorSingle toSphere = VectorSingle(pos - clamped, 0.0f);
+    const f32 distSq = LengthSq(toSphere.xyz);
+    const f32 dist = Sqrt(distSq);
+    if(hitT == 0.0f && (dist < totalR - tolerance || (totalR <= tolerance && dist <= tolerance)))
+        outInitialOverlap = true;
+    VectorSingle localN(0.0f, 1.0f, 0.0f, 0.0f);
+    if(distSq > 1.0e-12f){
+        localN = toSphere * (-1.0f / dist);
+    }
+    else{
+        const VectorSingle penVec = hBox - Abs(pos);
+        const f32 penX = penVec.x;
+        const f32 penY = penVec.y;
+        const f32 penZ = penVec.z;
+        if(penX <= penY && penX <= penZ){
+            if(pos.x >= 0.0f)
+                localN = VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
+            else
+                localN = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+        else if(penY <= penZ){
+            if(pos.y >= 0.0f)
+                localN = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
+            else
+                localN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        }
+        else{
+            if(pos.z >= 0.0f)
+                localN = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
+            else
+                localN = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        }
+    }
+    outNormal = SafeNormalizeVec3(Vector3Rotate(localN, qBox), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle wA = wA0 + VectorSingle(vA, 0.0f) * hitT + outNormal * rA;
+    const VectorSingle wBox = boxCenter0 + VectorSingle(vB, 0.0f) * hitT + Vector3Rotate(clamped, qBox) - outNormal * rB;
+    outPoint = (wA + wBox) * 0.5f;
+    outFrac = hitT;
+    return true;
+}
+
+b8 TryAnalyticalShapeCastFraction(
+    in Shape sA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in VectorSingle dispA,
+    in Shape sB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in VectorSingle dispB,
+    in Vector<HullShape> hullShapes,
+    in f32 maxFraction,
+    mut f32 outFrac
+){
+    f32 unusedFrac = 0.0f;
+    VectorSingle unusedN(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle unusedPt(0.0f);
+    b8 unusedOverlap = false;
+    const f32 tol = 0.25f * s_LinearSlop;
+
+    if(sA.type == ShapeType::Sphere && sB.type == ShapeType::Sphere){
+        const SphereShape spA = sA.sphereShape();
+        const SphereShape spB = sB.sphereShape();
+        const VectorSingle wA0 = TransformPointValues(posA, rotA, VectorSingle(spA.centerRadius, 0.0f));
+        const VectorSingle wB0 = TransformPointValues(posB, rotB, VectorSingle(spB.centerRadius, 0.0f));
+        if(TryAnalyticalSweptSpheres(wA0, dispA, spA.centerRadius.w, wB0, dispB, spB.centerRadius.w, maxFraction, 0.0f, tol, unusedFrac, unusedN, unusedPt, unusedOverlap)){
+            outFrac = unusedFrac;
+            return true;
+        }
+        outFrac = maxFraction;
+        return false;
+    }
+
+    if(sA.type == ShapeType::Sphere && sB.type == ShapeType::Hull && sB.geometryIndex < hullShapes.size()){
+        in HullShape hB = hullShapes[sB.geometryIndex];
+        if(hB.isBox()){
+            const SphereShape spA = sA.sphereShape();
+            const VectorSingle wA0 = TransformPointValues(posA, rotA, VectorSingle(spA.centerRadius, 0.0f));
+            if(TryAnalyticalSweptSphereBox(wA0, dispA, spA.centerRadius.w, hB, posB, rotB, dispB, maxFraction, 0.0f, tol, unusedFrac, unusedN, unusedPt, unusedOverlap)){
+                outFrac = unusedFrac;
+                return true;
+            }
+            outFrac = maxFraction;
+            return false;
+        }
+    }
+
+    if(sB.type == ShapeType::Sphere && sA.type == ShapeType::Hull && sA.geometryIndex < hullShapes.size()){
+        in HullShape hA = hullShapes[sA.geometryIndex];
+        if(hA.isBox()){
+            const SphereShape spB = sB.sphereShape();
+            const VectorSingle wB0 = TransformPointValues(posB, rotB, VectorSingle(spB.centerRadius, 0.0f));
+            if(TryAnalyticalSweptSphereBox(wB0, dispB, spB.centerRadius.w, hA, posA, rotA, dispA, maxFraction, 0.0f, tol, unusedFrac, unusedN, unusedPt, unusedOverlap)){
+                outFrac = unusedFrac;
+                return true;
+            }
+            outFrac = maxFraction;
+            return false;
+        }
+    }
+
+    return false;
+}
+
+b8 EvalOuterMeshTriangleToi(
+    in MeshTriangle tri,
+    in u32 triIndex,
+    in ShapeId outerShapeId,
+    in VectorSingle localRelMin,
+    in VectorSingle localRelMax,
+    in f32 rOut,
+    in Sweep3D effSweepOuter,
+    in b8 outerSingleSided,
+    in MeshShape innerMesh,
+    in Sweep3D effSweepInner,
+    in ShapeId innerShapeId,
+    in Optional<TriangleFilterCallback> triFilter,
+    in b8 forSensor,
+    mut f32 outBestFrac,
+    mut b8 outAnyHit
+){
+    if(triFilter.has_value() && !triFilter.value()(outerShapeId, triIndex))
+        return false;
+    const VectorSingle tv0(tri.v0, 0.0f);
+    const VectorSingle tv1(tri.v1, 0.0f);
+    const VectorSingle tv2(tri.v2, 0.0f);
+    if(!AabbOverlapsValues(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), localRelMin, localRelMax))
+        return false;
+    Array<f32x3u, 3u> triLocalPts;
+    triLocalPts[0u] = tri.v0;
+    triLocalPts[1u] = tri.v1;
+    triLocalPts[2u] = tri.v2;
+    const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triLocalPts), rOut);
+    TimeOfImpactOutput toi;
+    if(forSensor)
+        toi = ComputeSensorMeshTimeOfImpactViews(triView, effSweepOuter, innerMesh, effSweepInner, outBestFrac, innerShapeId, triFilter);
+    else
+        toi = ComputeMeshTimeOfImpactViews(triView, effSweepOuter, innerMesh, effSweepInner, outBestFrac, innerShapeId, triFilter);
+    if(toi.hit() && !toi.initialOverlap() && toi.fraction() < outBestFrac){
+        if(!forSensor && outerSingleSided){
+            VectorSingle posOutAtT(0.0f);
+            VectorSingle rotOutAtT(0.0f, 0.0f, 0.0f, 1.0f);
+            NwbPhysicsEvalSweepPose(VectorSingle(effSweepOuter.c0), VectorSingle(effSweepOuter.c1), VectorSingle(effSweepOuter.q0), VectorSingle(effSweepOuter.q1), VectorSingle(effSweepOuter.localCenter), toi.fraction(), posOutAtT, rotOutAtT);
+            const VectorSingle triWorldN = SafeNormalizeVec3(Vector3Rotate(VectorSingle(tri.normal, 0.0f), rotOutAtT), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            if(Dot(triWorldN.xyz, toi.normal().xyz) <= 0.0f)
+                return false;
+        }
+        outBestFrac = toi.fraction();
+        outAnyHit = true;
+        return outBestFrac <= 0.0f;
+    }
+    return false;
+}
+
+b8 SweepMeshVsMeshDirected(
+    in Shape outerShape,
+    in MeshShape outerMesh,
+    in VectorSingle posOuter0,
+    in VectorSingle rotOuter0,
+    in VectorSingle dispOuter,
+    in Sweep3D sweepOuter,
+    in MeshShape innerMesh,
+    in Shape innerShape,
+    in VectorSingle posInner0,
+    in VectorSingle rotInner0,
+    in VectorSingle dispInner,
+    in Sweep3D sweepInner,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes,
+    in ShapeId outerShapeId,
+    in ShapeId innerShapeId,
+    in Optional<TriangleFilterCallback> triFilter,
+    in b8 forSensor,
+    mut f32 outBestFrac
+){
+    outBestFrac = 1.0f;
+    b8 anyMeshHit = false;
+    VectorSingle effOuterPos0(0.0f);
+    VectorSingle effOuterRot0(0.0f, 0.0f, 0.0f, 1.0f);
+    outerShape.worldTransformValues(posOuter0, rotOuter0, effOuterPos0, effOuterRot0);
+    Sweep3D effSweepOuter = sweepOuter;
+    if(outerShape.hasLocalTransform())
+        effSweepOuter = ComposeSweepWithLocalTransform(sweepOuter, VectorSingle(outerShape.localTransform.position), VectorSingle(outerShape.localTransform.rotation));
+    Sweep3D effSweepInner = sweepInner;
+    if(innerShape.hasLocalTransform())
+        effSweepInner = ComposeSweepWithLocalTransform(sweepInner, VectorSingle(innerShape.localTransform.position), VectorSingle(innerShape.localTransform.rotation));
+    VectorSingle innerStartMin(0.0f);
+    VectorSingle innerStartMax(0.0f);
+    ComputeShapeWorldAabbValues(innerShape, posInner0, rotInner0, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, innerStartMin, innerStartMax);
+    const VectorSingle specVec(s_SpeculativeDistance, s_SpeculativeDistance, s_SpeculativeDistance, 0.0f);
+    const VectorSingle sweptMin = Min(innerStartMin, innerStartMin + dispInner) - specVec - Max(VectorSingle(0.0f), dispOuter);
+    const VectorSingle sweptMax = Max(innerStartMax, innerStartMax + dispInner) + specVec - Min(VectorSingle(0.0f), dispOuter);
+    const f32 rOut = outerMesh.radius();
+    const VectorSingle rOutVec(rOut, rOut, rOut, 0.0f);
+    const VectorSingle wCenter = (sweptMin + sweptMax) * 0.5f;
+    const VectorSingle wHalf = (sweptMax - sweptMin) * 0.5f;
+    const VectorSingle rotOut0 = SafeNormalizeQuat(VectorSingle(effSweepOuter.q0));
+    const VectorSingle rotOut1 = SafeNormalizeQuat(VectorSingle(effSweepOuter.q1));
+    const VectorSingle localCenter0 = InverseTransformPointValues(effOuterPos0, rotOut0, wCenter);
+    const VectorSingle lAx0 = Vector3InverseRotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), rotOut0);
+    const VectorSingle lAx1 = Vector3InverseRotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), rotOut0);
+    const VectorSingle lAx2 = Vector3InverseRotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), rotOut0);
+    const VectorSingle localHalf = Abs(lAx0) * wHalf.x + Abs(lAx1) * wHalf.y + Abs(lAx2) * wHalf.z;
+    VectorSingle localRelMin = localCenter0 - localHalf - rOutVec;
+    VectorSingle localRelMax = localCenter0 + localHalf + rOutVec;
+    if(LengthSq(VectorSingle(rotOut1 - rotOut0)) > 1.0e-12f){
+        const VectorSingle localCenter1 = InverseTransformPointValues(effOuterPos0, rotOut1, wCenter);
+        const VectorSingle lBx0 = Vector3InverseRotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), rotOut1);
+        const VectorSingle lBx1 = Vector3InverseRotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), rotOut1);
+        const VectorSingle lBx2 = Vector3InverseRotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), rotOut1);
+        const VectorSingle localHalf1 = Abs(lBx0) * wHalf.x + Abs(lBx1) * wHalf.y + Abs(lBx2) * wHalf.z;
+        const f32 qDot = Abs(Dot(rotOut0, rotOut1));
+        const f32 arcSagitta = Max(0.0f, 1.0f - Min(qDot, 1.0f)) * (Length(localCenter0.xyz) + Length(wHalf.xyz));
+        const VectorSingle sagVec(arcSagitta, arcSagitta, arcSagitta, 0.0f);
+        localRelMin = Min(localRelMin, localCenter1 - localHalf1 - rOutVec) - sagVec;
+        localRelMax = Max(localRelMax, localCenter1 + localHalf1 + rOutVec) + sagVec;
+    }
+
+    const b8 outerSingleSided = (outerMesh.isClosed() || outerMesh.sidedness() == MeshSidedness::SingleSided);
+    if(outerMesh.nodes.empty()){
+        for(usize ti = 0u; ti < outerMesh.triangles.size(); ++ti){
+            if(EvalOuterMeshTriangleToi(outerMesh.triangles[ti], cast<u32>(ti), outerShapeId, localRelMin, localRelMax, rOut, effSweepOuter, outerSingleSided, innerMesh, effSweepInner, innerShapeId, triFilter, forSensor, outBestFrac, anyMeshHit))
+                break;
+        }
+        return anyMeshHit;
+    }
+
+    BvhSpillStack<u32, 256u> stack;
+    stack.push(0u);
+    u32 nodeIdx = 0u;
+    while(stack.pop(nodeIdx)){
+        in MeshBvhNode node = outerMesh.nodes[nodeIdx];
+        if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), localRelMin, localRelMax))
+            continue;
+        if(node.isLeaf()){
+            const u32 firstTri = node.leftOrFirst();
+            const u32 endTri = firstTri + node.rightOrCount();
+            for(u32 ti = firstTri; ti < endTri; ++ti){
+                if(EvalOuterMeshTriangleToi(outerMesh.triangles[ti], ti, outerShapeId, localRelMin, localRelMax, rOut, effSweepOuter, outerSingleSided, innerMesh, effSweepInner, innerShapeId, triFilter, forSensor, outBestFrac, anyMeshHit))
+                    return anyMeshHit;
+            }
+        }
+        else{
+            stack.push(node.rightOrCount());
+            stack.push(node.leftOrFirst());
+        }
+    }
+    return anyMeshHit;
+}
+
+b8 SweepHeightfieldNonConvexPair(
+    in Shape sA,
+    in Sweep3D effSweepA,
+    in Shape sB,
+    in Sweep3D effSweepB,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in ShapeId shapeIdA,
+    in ShapeId shapeIdB,
+    in Optional<TriangleFilterCallback> triFilter,
+    in f32 maxFrac,
+    in b8 forSensor,
+    mut f32 outBestFrac,
+    mut VectorSingle outBestNormal,
+    mut VectorSingle outBestPoint,
+    mut u32 outTriA,
+    mut u32 outTriB
+){
+    outBestFrac = maxFrac;
+    outBestNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    outBestPoint = VectorSingle(0.0f);
+    outTriA = s_NullIndex;
+    outTriB = s_NullIndex;
+
+    const b8 hfIsA = (sA.type == ShapeType::Heightfield);
+    u32 hfIdx = sB.geometryIndex;
+    ShapeId hfShapeId = shapeIdB;
+    ShapeId otherShapeId = shapeIdA;
+    if(hfIsA){
+        hfIdx = sA.geometryIndex;
+        hfShapeId = shapeIdA;
+        otherShapeId = shapeIdB;
+    }
+    if(hfIdx >= heightfieldShapes.size())
+        return false;
+    in HeightfieldShape hf = heightfieldShapes[hfIdx];
+    if(!hf.isValid())
+        return false;
+
+    const b8 hasTriFilter = triFilter.has_value();
+
+    Sweep3D hfSweep = effSweepB;
+    Sweep3D otherSweep = effSweepA;
+    ShapeType otherType = sA.type;
+    u32 otherGeom = sA.geometryIndex;
+    if(hfIsA){
+        hfSweep = effSweepA;
+        otherSweep = effSweepB;
+        otherType = sB.type;
+        otherGeom = sB.geometryIndex;
+    }
+
+    Aabb3D otherLocalBox;
+    f32 otherRad = 0.0f;
+    if(otherType == ShapeType::Mesh){
+        if(otherGeom >= meshShapes.size())
+            return false;
+        in MeshShape m = meshShapes[otherGeom];
+        if(m.nodes.empty() || m.triangles.empty())
+            return false;
+        otherLocalBox = m.localAabb();
+        otherRad = m.radius();
+    }
+    else if(otherType == ShapeType::Heightfield){
+        if(otherGeom >= heightfieldShapes.size())
+            return false;
+        in HeightfieldShape ohf = heightfieldShapes[otherGeom];
+        if(!ohf.isValid())
+            return false;
+        otherLocalBox = ohf.computeLocalAabb();
+        otherRad = ohf.thickness;
+    }
+    else{
+        return false;
+    }
+
+    VectorSingle qMin(s_MaxF32);
+    VectorSingle qMax(-s_MaxF32);
+    const f32 angHf = NwbPhysicsQuatAngle(VectorSingle(hfSweep.q0), VectorSingle(hfSweep.q1));
+    const f32 angOther = NwbPhysicsQuatAngle(VectorSingle(otherSweep.q0), VectorSingle(otherSweep.q1));
+    f32 otherSweepRad = 0.0f;
+    if(otherType == ShapeType::Mesh){
+        const VectorSingle lcOther = VectorSingle(otherSweep.localCenter);
+        const VectorSingle meshExt = Max(
+            Abs(VectorSingle(otherLocalBox.lowerBound) - lcOther),
+            Abs(VectorSingle(otherLocalBox.upperBound) - lcOther)
+        );
+        otherSweepRad = Length(meshExt.xyz);
+    }
+    else{
+        otherSweepRad = Length(((VectorSingle(otherLocalBox.upperBound) - VectorSingle(otherLocalBox.lowerBound)) * 0.5f).xyz);
+    }
+
+    Array<f32x4, 3u> sampleRelToiPos;
+    Array<f32x4, 3u> sampleRelToiRot;
+    VectorSingle posOtStart(0.0f);
+    VectorSingle rotOtStart(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle relStartToiPos(0.0f);
+    VectorSingle relStartToiRot(0.0f, 0.0f, 0.0f, 1.0f);
+
+    for(usize si = 0u; si < 3u; ++si){
+        const f32 sampleT = 0.5f * cast<f32>(si) * maxFrac;
+        VectorSingle posHf(0.0f);
+        VectorSingle rotHf(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(hfSweep.c0), VectorSingle(hfSweep.c1), VectorSingle(hfSweep.q0), VectorSingle(hfSweep.q1), VectorSingle(hfSweep.localCenter), sampleT, posHf, rotHf);
+        VectorSingle posOt(0.0f);
+        VectorSingle rotOt(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(otherSweep.c0), VectorSingle(otherSweep.c1), VectorSingle(otherSweep.q0), VectorSingle(otherSweep.q1), VectorSingle(otherSweep.localCenter), sampleT, posOt, rotOt);
+        VectorSingle relP(0.0f);
+        VectorSingle relR(0.0f, 0.0f, 0.0f, 1.0f);
+        RelativeTransformValues(posHf, rotHf, posOt, rotOt, relP, relR);
+        VectorSingle bMin(0.0f);
+        VectorSingle bMax(0.0f);
+        TransformLocalAabbValuesToWorld(VectorSingle(otherLocalBox.lowerBound), VectorSingle(otherLocalBox.upperBound), hf.thickness + otherRad + s_SpeculativeDistance, relP, relR, bMin, bMax);
+        qMin = Min(qMin, bMin);
+        qMax = Max(qMax, bMax);
+
+        VectorSingle relToiP(0.0f);
+        VectorSingle relToiR(0.0f, 0.0f, 0.0f, 1.0f);
+        RelativeTransformValues(posOt, rotOt, posHf, rotHf, relToiP, relToiR);
+        sampleRelToiPos[si] = f32x4(relToiP, 0.0f);
+        sampleRelToiRot[si] = f32x4(relToiR);
+        if(si == 0u){
+            posOtStart = posOt;
+            rotOtStart = rotOt;
+            relStartToiPos = relToiP;
+            relStartToiRot = relToiR;
+        }
+    }
+
+    const Aabb3D queryBox(qMin, qMax);
+    u32 minCx = 0u;
+    u32 maxCx = 0u;
+    u32 minCz = 0u;
+    u32 maxCz = 0u;
+    b8 anyOverlap = false;
+    ComputeHeightfieldOverlappedCells(hf, queryBox, minCx, maxCx, minCz, maxCz, anyOverlap);
+    if(!anyOverlap)
+        return false;
+
+    b8 anyHit = false;
+    f32 curBest = maxFrac;
+    for(u32 cz = minCz; cz <= maxCz; ++cz){
+        for(u32 cx = minCx; cx <= maxCx; ++cx){
+            const u32 cellIdx = cz * (hf.cols - 1u) + cx;
+            if(hasTriFilter && !triFilter.value()(hfShapeId, cellIdx))
+                continue;
+            VectorSingle v00(0.0f);
+            VectorSingle v10(0.0f);
+            VectorSingle v01(0.0f);
+            VectorSingle v11(0.0f);
+            if(!LoadHeightfieldCellVertices(hf, cx, cz, v00, v10, v01, v11))
+                continue;
+            const VectorSingle hCol0(v00.y, v01.y, 0.0f, 0.0f);
+            const VectorSingle hCol1(v10.y, v11.y, 0.0f, 0.0f);
+            const VectorSingle hPairMin = Min(hCol0, hCol1);
+            const VectorSingle hPairMax = Max(hCol0, hCol1);
+            const f32 cellLoY = Min(hPairMin.x, hPairMin.y) - hf.thickness;
+            const f32 cellHiY = Max(hPairMax.x, hPairMax.y) + hf.thickness;
+            if(cellHiY < qMin.y || cellLoY > qMax.y)
+                continue;
+            for(usize ti = 0u; ti < 2u; ++ti){
+                VectorSingle tv0(0.0f);
+                VectorSingle tv1(0.0f);
+                VectorSingle tv2(0.0f);
+                ExtractHeightfieldCellTriangle(hf.flipDiagonal, cast<u32>(ti), v00, v10, v01, v11, tv0, tv1, tv2);
+                Array<f32x3u, 3u> triPts;
+                triPts[0u] = f32x3u(tv0);
+                triPts[1u] = f32x3u(tv1);
+                triPts[2u] = f32x3u(tv2);
+                if(!AabbOverlapsValues(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), qMin, qMax))
+                    continue;
+                const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), hf.thickness);
+                TimeOfImpactOutput toi;
+                if(otherType == ShapeType::Mesh){
+                    toi = ComputeMeshTimeOfImpactViewsPrecomputed(
+                        triView,
+                        hfSweep,
+                        meshShapes[otherGeom],
+                        otherSweep,
+                        curBest,
+                        forSensor,
+                        otherShapeId,
+                        triFilter,
+                        angHf,
+                        angOther,
+                        otherSweepRad,
+                        sampleRelToiPos,
+                        sampleRelToiRot,
+                        posOtStart,
+                        rotOtStart,
+                        relStartToiPos,
+                        relStartToiRot
+                    );
+                }
+                else{
+                    toi = ComputeHeightfieldTimeOfImpactViewsPrecomputed(
+                        triView,
+                        hfSweep,
+                        heightfieldShapes[otherGeom],
+                        otherSweep,
+                        curBest,
+                        forSensor,
+                        otherShapeId,
+                        triFilter,
+                        angHf,
+                        angOther,
+                        otherSweepRad,
+                        sampleRelToiPos,
+                        sampleRelToiRot
+                    );
+                }
+                if(toi.hit() && !toi.initialOverlap() && toi.fraction() < curBest){
+                    curBest = toi.fraction();
+                    anyHit = true;
+                    outBestFrac = curBest;
+                    outBestPoint = toi.point();
+                    if(hfIsA){
+                        outBestNormal = toi.normal();
+                        outTriA = cellIdx;
+                        outTriB = toi.hitTriangleIndex;
+                    }
+                    else{
+                        outBestNormal = -toi.normal();
+                        outTriA = toi.hitTriangleIndex;
+                        outTriB = cellIdx;
+                    }
+                    if(curBest <= 0.0f)
+                        return true;
+                }
+            }
+        }
+    }
+    return anyHit;
+}
+
+f32 EvalInfinitePlanePairDistAt(
+    in Shape sA,
+    in Sweep3D sweepA,
+    in Shape sB,
+    in Sweep3D sweepB,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in f32 t,
+    mut b8 outValid
+){
+    outValid = false;
+    VectorSingle pA(0.0f);
+    VectorSingle rA(0.0f, 0.0f, 0.0f, 1.0f);
+    NwbPhysicsEvalSweepPose(VectorSingle(sweepA.c0), VectorSingle(sweepA.c1), VectorSingle(sweepA.q0), VectorSingle(sweepA.q1), VectorSingle(sweepA.localCenter), t, pA, rA);
+    VectorSingle pB(0.0f);
+    VectorSingle rB(0.0f, 0.0f, 0.0f, 1.0f);
+    NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), VectorSingle(sweepB.q0), VectorSingle(sweepB.q1), VectorSingle(sweepB.localCenter), t, pB, rB);
+    if(sA.type == ShapeType::Plane && sB.type == ShapeType::Plane){
+        const auto res = ComputeInfinitePlaneVsInfinitePlaneDistance(sA.planeShape(), pA, rA, sB.planeShape(), pB, rB);
+        if(!res.has_value())
+            return 0.0f;
+        outValid = true;
+        return res.value().distance();
+    }
+    if(sA.type == ShapeType::Plane && sB.type == ShapeType::Mesh){
+        if(sB.geometryIndex >= meshShapes.size())
+            return 0.0f;
+        const auto res = ComputeInfinitePlaneMeshDistance(sA.planeShape(), pA, rA, meshShapes[sB.geometryIndex], pB, rB, false);
+        if(!res.has_value())
+            return 0.0f;
+        outValid = true;
+        return res.value().distance();
+    }
+    if(sB.type == ShapeType::Plane && sA.type == ShapeType::Mesh){
+        if(sA.geometryIndex >= meshShapes.size())
+            return 0.0f;
+        const auto res = ComputeInfinitePlaneMeshDistance(sB.planeShape(), pB, rB, meshShapes[sA.geometryIndex], pA, rA, true);
+        if(!res.has_value())
+            return 0.0f;
+        outValid = true;
+        return res.value().distance();
+    }
+    if(sA.type == ShapeType::Plane && sB.type == ShapeType::Heightfield){
+        if(sB.geometryIndex >= heightfieldShapes.size())
+            return 0.0f;
+        const auto res = ComputeInfinitePlaneHeightfieldDistance(sA.planeShape(), pA, rA, heightfieldShapes[sB.geometryIndex], pB, rB, false);
+        if(!res.has_value())
+            return 0.0f;
+        outValid = true;
+        return res.value().distance();
+    }
+    if(sB.type == ShapeType::Plane && sA.type == ShapeType::Heightfield){
+        if(sA.geometryIndex >= heightfieldShapes.size())
+            return 0.0f;
+        const auto res = ComputeInfinitePlaneHeightfieldDistance(sB.planeShape(), pB, rB, heightfieldShapes[sA.geometryIndex], pA, rA, true);
+        if(!res.has_value())
+            return 0.0f;
+        outValid = true;
+        return res.value().distance();
+    }
+    return 0.0f;
+}
+
+b8 TrySweepInfinitePlaneNonConvex(
+    in Shape sA,
+    in Sweep3D sweepA,
+    in Shape sB,
+    in Sweep3D sweepB,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in f32 hitThreshold,
+    mut f32 outFrac
+){
+    outFrac = 0.0f;
+    b8 valid0 = false;
+    const f32 d0 = EvalInfinitePlanePairDistAt(sA, sweepA, sB, sweepB, meshShapes, heightfieldShapes, 0.0f, valid0);
+    if(!valid0)
+        return false;
+    if(d0 <= hitThreshold){
+        outFrac = 0.0f;
+        return true;
+    }
+    b8 valid1 = false;
+    f32 dHi = EvalInfinitePlanePairDistAt(sA, sweepA, sB, sweepB, meshShapes, heightfieldShapes, 1.0f, valid1);
+    if(!valid1)
+        return false;
+    f32 lo = 0.0f;
+    f32 hi = 1.0f;
+    if(!(dHi <= hitThreshold && (dHi < d0 || dHi <= hitThreshold))){
+        b8 validMid = false;
+        const f32 dMid = EvalInfinitePlanePairDistAt(sA, sweepA, sB, sweepB, meshShapes, heightfieldShapes, 0.5f, validMid);
+        if(!validMid || dMid > hitThreshold)
+            return false;
+        hi = 0.5f;
+        dHi = dMid;
+    }
+    for(u32 bi = 0u; bi < 12u; ++bi){
+        const f32 mid = 0.5f * (lo + hi);
+        b8 validSample = false;
+        const f32 dSample = EvalInfinitePlanePairDistAt(sA, sweepA, sB, sweepB, meshShapes, heightfieldShapes, mid, validSample);
+        if(!validSample)
+            return false;
+        if(dSample <= hitThreshold)
+            hi = mid;
+        else
+            lo = mid;
+    }
+    outFrac = hi;
+    return true;
+}
+
+void AdjustSweptManifoldToStartTransform(
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in VectorSingle hitPosA,
+    in VectorSingle hitRotA,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in VectorSingle hitPosB,
+    in VectorSingle hitRotB,
+    mut Manifold m
+){
+    const u32 hitPointCount = m.pointCount();
+    if(hitPointCount == 0u)
+        return;
+    const VectorSingle n = SafeNormalizeVec3(m.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const b8 rotAChanged = LengthSq(hitRotA - rotA) > 1.0e-10f;
+    const b8 rotBChanged = LengthSq(hitRotB - rotB) > 1.0e-10f;
+    for(u32 p = 0u; p < hitPointCount; ++p){
+        const VectorSingle hitAnchorA = m.points[p].anchorA();
+        const VectorSingle hitAnchorB = m.points[p].anchorB();
+        VectorSingle anchorA0 = hitAnchorA;
+        if(rotAChanged)
+            anchorA0 = Vector3Rotate(Vector3InverseRotate(hitAnchorA, hitRotA), rotA);
+        VectorSingle anchorB0 = hitAnchorB;
+        if(rotBChanged)
+            anchorB0 = Vector3Rotate(Vector3InverseRotate(hitAnchorB, hitRotB), rotB);
+        const VectorSingle pA0 = posA + anchorA0;
+        const VectorSingle pB0 = posB + anchorB0;
+        const VectorSingle dispPtA = (hitPosA + hitAnchorA) - pA0;
+        const VectorSingle dispPtB = (hitPosB + hitAnchorB) - pB0;
+        const f32 sepDelta = Dot(VectorSingle(dispPtB - dispPtA, 0.0f).xyz, n.xyz);
+        const f32 adjustedSep = m.points[p].separation() - sepDelta;
+        m.points[p].pointSeparation = f32x4((pA0 + pB0) * 0.5f, adjustedSep);
+        if(rotAChanged)
+            m.points[p].anchorANormalImpulse = f32x4(anchorA0, m.points[p].normalImpulse());
+        if(rotBChanged)
+            m.points[p].anchorBTotalImpulse = f32x4(anchorB0, m.points[p].totalNormalImpulse());
+    }
+}
+
+Optional<TriangleFilterCallback> MakeEffectiveLeafTriangleFilter(
+    in Optional<TriangleFilterCallback> triFilter,
+    in Optional<SubShapeFilterCallback> subShapeFilter
+){
+    if(!subShapeFilter.has_value())
+        return triFilter;
+    in Optional<TriangleFilterCallback> triOpt = triFilter;
+    in Optional<SubShapeFilterCallback> subOpt = subShapeFilter;
+    return Optional<TriangleFilterCallback>(
+        lambda[in triOpt, in subOpt](in ShapeId sId, in u32 leafIdx) -> b8{
+            if(triOpt.has_value() && !triOpt.value()(sId, leafIdx))
+                return false;
+            return subOpt.value()(sId, s_NullIndex, leafIdx);
+        }
+    );
+}
+
+b8 TrySweepExtendedShapePairDetailed(
+    in Shape sA,
+    in VectorSingle effPosA,
+    in VectorSingle effRotA,
+    in VectorSingle sweptDispA,
+    in Sweep3D bodySweepA,
+    in Shape sB,
+    in VectorSingle effPosB,
+    in VectorSingle effRotB,
+    in VectorSingle sweptDispB,
+    in Sweep3D bodySweepB,
+    in b8 hasRotAny,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes,
+    in ShapeId shapeIdA,
+    in ShapeId shapeIdB,
+    in Optional<TriangleFilterCallback> triFilter,
+    in Optional<SubShapeFilterCallback> subShapeFilter,
+    in Array<u32, 32u> broadPhaseLayerMasks,
+    in f32 maxDist,
+    in f32 maxFrac,
+    mut LocalRayHit outCastHit,
+    mut b8 outInitialOverlap,
+    mut Manifold outManifold
+){
+    outCastHit = LocalRayHit();
+    outInitialOverlap = false;
+    outManifold = Manifold();
+    if(maxFrac <= 0.0f)
+        return false;
+
+    const b8 convA = IsConvexShapeForProxy(sA, scaledShapes);
+    const b8 convB = IsConvexShapeForProxy(sB, scaledShapes);
+    FixedVector<Manifold, s_MaxExtraManifoldsPerContact> extras;
+    if(!hasRotAny){
+        b8 fastHit = false;
+        if(sB.type == ShapeType::Chain && convA && !triFilter.has_value() && !subShapeFilter.has_value()){
+            if(sB.geometryIndex >= chainShapes.size())
+                return false;
+            Array<f32x3u, 2u> inlinePtsA;
+            const ShapeProxyView pViewA = MakeShapeProxyViewFromShape(sA, hullShapes, scaledShapes, inlinePtsA);
+            u32 segIdx = s_NullIndex;
+            outCastHit = ShapeCastChainView(pViewA, effPosA, effRotA, VectorSingle(sweptDispA - sweptDispB, 0.0f), chainShapes[sB.geometryIndex], effPosB, effRotB, maxFrac, segIdx);
+            fastHit = outCastHit.hit();
+        }
+        else if(sA.type == ShapeType::Chain && convB && !triFilter.has_value() && !subShapeFilter.has_value()){
+            if(sA.geometryIndex >= chainShapes.size())
+                return false;
+            Array<f32x3u, 2u> inlinePtsB;
+            const ShapeProxyView pViewB = MakeShapeProxyViewFromShape(sB, hullShapes, scaledShapes, inlinePtsB);
+            u32 segIdx = s_NullIndex;
+            outCastHit = ShapeCastChainView(pViewB, effPosB, effRotB, VectorSingle(sweptDispB - sweptDispA, 0.0f), chainShapes[sA.geometryIndex], effPosA, effRotA, maxFrac, segIdx);
+            if(outCastHit.hit()){
+                const VectorSingle revN = outCastHit.normal();
+                outCastHit.normalHit = f32x3_u32(-revN.x, -revN.y, -revN.z, 1u);
+                fastHit = true;
+            }
+            else{
+                return false;
+            }
+        }
+        else if(sB.type == ShapeType::Sdf && convA){
+            if(sB.geometryIndex >= sdfShapes.size())
+                return false;
+            Array<f32x3u, 2u> inlinePtsA;
+            const ShapeProxyView pViewA = MakeShapeProxyViewFromShape(sA, hullShapes, scaledShapes, inlinePtsA);
+            outCastHit = ShapeCastSdfView(pViewA, effPosA, effRotA, VectorSingle(sweptDispA - sweptDispB, 0.0f), sdfShapes[sB.geometryIndex], effPosB, effRotB, maxFrac);
+            fastHit = outCastHit.hit();
+        }
+        else if(sA.type == ShapeType::Sdf && convB){
+            if(sA.geometryIndex >= sdfShapes.size())
+                return false;
+            Array<f32x3u, 2u> inlinePtsB;
+            const ShapeProxyView pViewB = MakeShapeProxyViewFromShape(sB, hullShapes, scaledShapes, inlinePtsB);
+            outCastHit = ShapeCastSdfView(pViewB, effPosB, effRotB, VectorSingle(sweptDispB - sweptDispA, 0.0f), sdfShapes[sA.geometryIndex], effPosA, effRotA, maxFrac);
+            if(outCastHit.hit()){
+                const VectorSingle revN = outCastHit.normal();
+                outCastHit.normalHit = f32x3_u32(-revN.x, -revN.y, -revN.z, 1u);
+                fastHit = true;
+            }
+            else{
+                return false;
+            }
+        }
+        if(fastHit){
+            const f32 hitFrac = outCastHit.fraction();
+            outInitialOverlap = (hitFrac <= 0.0f);
+            VectorSingle pA(0.0f);
+            VectorSingle rA(0.0f, 0.0f, 0.0f, 1.0f);
+            NwbPhysicsEvalSweepPose(VectorSingle(bodySweepA.c0), VectorSingle(bodySweepA.c1), VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1), VectorSingle(bodySweepA.localCenter), hitFrac, pA, rA);
+            VectorSingle pB(0.0f);
+            VectorSingle rB(0.0f, 0.0f, 0.0f, 1.0f);
+            NwbPhysicsEvalSweepPose(VectorSingle(bodySweepB.c0), VectorSingle(bodySweepB.c1), VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1), VectorSingle(bodySweepB.localCenter), hitFrac, pB, rB);
+            Manifold candP;
+            CollideShapePairMulti(sA, pA, rA, sB, pB, rB, maxDist, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, candP, extras);
+            if(candP.pointCount() > 0u)
+                outManifold = candP;
+            else if(!extras.empty())
+                outManifold = extras[0u];
+            return true;
+        }
+        if(sB.type == ShapeType::Sdf || sA.type == ShapeType::Sdf || ((sB.type == ShapeType::Chain || sA.type == ShapeType::Chain) && !triFilter.has_value() && !subShapeFilter.has_value())){
+            if((convA && (sB.type == ShapeType::Sdf || sB.type == ShapeType::Chain)) || (convB && (sA.type == ShapeType::Sdf || sA.type == ShapeType::Chain)))
+                return false;
+        }
+    }
+
+    VectorSingle lMinA(0.0f);
+    VectorSingle lMaxA(0.0f);
+    ComputeShapeLocalAabbValues(sA, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, lMinA, lMaxA);
+    VectorSingle lMinB(0.0f);
+    VectorSingle lMaxB(0.0f);
+    ComputeShapeLocalAabbValues(sB, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, lMinB, lMaxB);
+
+    {
+        VectorSingle pA0(0.0f);
+        VectorSingle rA0(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(bodySweepA.c0), VectorSingle(bodySweepA.c1), VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1), VectorSingle(bodySweepA.localCenter), 0.0f, pA0, rA0);
+        VectorSingle pB0(0.0f);
+        VectorSingle rB0(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(bodySweepB.c0), VectorSingle(bodySweepB.c1), VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1), VectorSingle(bodySweepB.localCenter), 0.0f, pB0, rB0);
+        VectorSingle wMinA0(0.0f);
+        VectorSingle wMaxA0(0.0f);
+        TransformLocalAabbValuesToWorld(lMinA, lMaxA, 0.0f, pA0, rA0, wMinA0, wMaxA0);
+        VectorSingle wMinB0(0.0f);
+        VectorSingle wMaxB0(0.0f);
+        TransformLocalAabbValuesToWorld(lMinB, lMaxB, 0.0f, pB0, rB0, wMinB0, wMaxB0);
+        if(AabbOverlapsExpandedValues(wMinA0, wMaxA0, wMinB0, wMaxB0, s_LinearSlop)){
+            Manifold candP0;
+            CollideShapePairMulti(sA, pA0, rA0, sB, pB0, rB0, 0.0f, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, candP0, extras);
+            if(candP0.pointCount() > 0u || !extras.empty()){
+                if(candP0.pointCount() > 0u)
+                    outManifold = candP0;
+                else
+                    outManifold = extras[0u];
+                const VectorSingle outN0 = SafeNormalizeVec3(outManifold.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                VectorSingle outPt0(0.0f);
+                if(outManifold.pointCount() > 0u)
+                    outPt0 = outManifold.points[0u].point();
+                outCastHit.pointFraction = f32x4(outPt0, 0.0f);
+                outCastHit.normalHit = f32x3_u32(outN0.x, outN0.y, outN0.z, 1u);
+                outInitialOverlap = true;
+                return true;
+            }
+        }
+    }
+
+    const VectorSingle extA = lMaxA - lMinA;
+    const VectorSingle extB = lMaxB - lMinB;
+    const f32 minDimA = Max(0.02f, Min(extA.x, Min(extA.y, extA.z)));
+    const f32 minDimB = Max(0.02f, Min(extB.x, Min(extB.y, extB.z)));
+    const f32 minDim = Min(minDimA, minDimB);
+    const f32 maxDim = Max(Max(extA.x, Max(extA.y, extA.z)), Max(extB.x, Max(extB.y, extB.z)));
+    const f32 relTravel = Length(VectorSingle(sweptDispB - sweptDispA, 0.0f).xyz) * maxFrac;
+    const f32 qDotA = Abs(Dot(VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1)));
+    const f32 qDotB = Abs(Dot(VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1)));
+    const f32 rotTravel = Sqrt(Max(0.0f, 1.0f - Min(qDotA, qDotB))) * maxDim * maxFrac;
+    const f32 estSteps = ((relTravel + rotTravel) / (0.5f * minDim)) + 8.0f;
+    const u32 stepCount = Clamp(cast<u32>(estSteps + 0.5f), 16u, 128u);
+    const f32 sweepAabbPad = Max(maxDist, 0.0f) + s_LinearSlop;
+    f32 prevT = 0.0f;
+    f32 hitT = maxFrac;
+    b8 found = false;
+    Manifold hitManifold;
+    for(u32 k = 1u; k <= stepCount; ++k){
+        const f32 t = maxFrac * (cast<f32>(k) / cast<f32>(stepCount));
+        VectorSingle pA(0.0f);
+        VectorSingle rA(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(bodySweepA.c0), VectorSingle(bodySweepA.c1), VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1), VectorSingle(bodySweepA.localCenter), t, pA, rA);
+        VectorSingle pB(0.0f);
+        VectorSingle rB(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(bodySweepB.c0), VectorSingle(bodySweepB.c1), VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1), VectorSingle(bodySweepB.localCenter), t, pB, rB);
+        VectorSingle wMinA(0.0f);
+        VectorSingle wMaxA(0.0f);
+        TransformLocalAabbValuesToWorld(lMinA, lMaxA, 0.0f, pA, rA, wMinA, wMaxA);
+        VectorSingle wMinB(0.0f);
+        VectorSingle wMaxB(0.0f);
+        TransformLocalAabbValuesToWorld(lMinB, lMaxB, 0.0f, pB, rB, wMinB, wMaxB);
+        if(!AabbOverlapsExpandedValues(wMinA, wMaxA, wMinB, wMaxB, sweepAabbPad)){
+            prevT = t;
+            continue;
+        }
+        Manifold candP;
+        CollideShapePairMulti(sA, pA, rA, sB, pB, rB, maxDist, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, candP, extras);
+        if(candP.pointCount() > 0u || !extras.empty()){
+            found = true;
+            hitT = t;
+            if(candP.pointCount() > 0u)
+                hitManifold = candP;
+            else
+                hitManifold = extras[0u];
+            break;
+        }
+        prevT = t;
+    }
+    if(!found)
+        return false;
+
+    f32 lo = prevT;
+    f32 hi = hitT;
+    for(u32 bi = 0u; bi < 10u; ++bi){
+        const f32 mid = 0.5f * (lo + hi);
+        VectorSingle pA(0.0f);
+        VectorSingle rA(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(bodySweepA.c0), VectorSingle(bodySweepA.c1), VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1), VectorSingle(bodySweepA.localCenter), mid, pA, rA);
+        VectorSingle pB(0.0f);
+        VectorSingle rB(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(bodySweepB.c0), VectorSingle(bodySweepB.c1), VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1), VectorSingle(bodySweepB.localCenter), mid, pB, rB);
+        VectorSingle wMinA(0.0f);
+        VectorSingle wMaxA(0.0f);
+        TransformLocalAabbValuesToWorld(lMinA, lMaxA, 0.0f, pA, rA, wMinA, wMaxA);
+        VectorSingle wMinB(0.0f);
+        VectorSingle wMaxB(0.0f);
+        TransformLocalAabbValuesToWorld(lMinB, lMaxB, 0.0f, pB, rB, wMinB, wMaxB);
+        if(!AabbOverlapsExpandedValues(wMinA, wMaxA, wMinB, wMaxB, sweepAabbPad)){
+            lo = mid;
+            continue;
+        }
+        Manifold candP;
+        CollideShapePairMulti(sA, pA, rA, sB, pB, rB, maxDist, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, candP, extras);
+        if(candP.pointCount() > 0u || !extras.empty()){
+            hi = mid;
+            if(candP.pointCount() > 0u)
+                hitManifold = candP;
+            else
+                hitManifold = extras[0u];
+        }
+        else{
+            lo = mid;
+        }
+    }
+
+    outManifold = hitManifold;
+    VectorSingle outN = SafeNormalizeVec3(hitManifold.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    VectorSingle outPt(0.0f);
+    if(hitManifold.pointCount() > 0u)
+        outPt = hitManifold.points[0u].point();
+    outCastHit.pointFraction = f32x4(outPt, hi);
+    outCastHit.normalHit = f32x3_u32(outN.x, outN.y, outN.z, 1u);
+    return true;
+}
+
+b8 TrySweepExtendedShapePair(
+    in Shape sA,
+    in VectorSingle effPosA,
+    in VectorSingle effRotA,
+    in VectorSingle sweptDispA,
+    in Sweep3D bodySweepA,
+    in Shape sB,
+    in VectorSingle effPosB,
+    in VectorSingle effRotB,
+    in VectorSingle sweptDispB,
+    in Sweep3D bodySweepB,
+    in b8 hasRotAny,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes,
+    in ShapeId shapeIdA,
+    in ShapeId shapeIdB,
+    in Optional<TriangleFilterCallback> triFilter,
+    in Optional<SubShapeFilterCallback> subShapeFilter,
+    in Array<u32, 32u> broadPhaseLayerMasks,
+    in f32 maxDist,
+    in f32 maxFrac,
+    mut LocalRayHit outCastHit
+){
+    b8 initialOverlap = false;
+    Manifold hitManifold;
+    return TrySweepExtendedShapePairDetailed(sA, effPosA, effRotA, sweptDispA, bodySweepA, sB, effPosB, effRotB, sweptDispB, bodySweepB, hasRotAny, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, maxDist, maxFrac, outCastHit, initialOverlap, hitManifold);
+}
+
+b8 IsPointWithinPlaneExtent(in PlaneShape planeB, in VectorSingle planePos, in VectorSingle planeRot, in VectorSingle worldPt){
+    if(!planeB.isFiniteExtent())
+        return true;
+    const VectorSingle localPt = InverseTransformPointValues(planePos, planeRot, worldPt);
+    VectorSingle t1(0.0f);
+    VectorSingle t2(0.0f);
+    ComputeTangentBasisFromUnitNormal(planeB.normal(), t1, t2);
+    const VectorSingle rel = VectorSingle(localPt - planeB.normal() * planeB.offset(), 0.0f);
+    return Vector3LessOrEqual(Abs(VectorSingle(Dot(rel.xyz, t1.xyz), Dot(rel.xyz, t2.xyz), 0.0f, 0.0f)), VectorSingle(planeB.halfExtent.x + 1.0e-3f, planeB.halfExtent.z + 1.0e-3f, 1.0f, 1.0f));
+}
+
+TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
+    in ShapeProxyView proxyA,
+    in Sweep3D sweepA,
+    in PlaneShape planeB,
+    in Sweep3D sweepB,
+    in f32 tMax,
+    in f32 hitThreshold
+){
+    TimeOfImpactOutput out;
+    if(IsProxyViewEmpty(proxyA) || tMax <= 0.0f)
+        return out;
+    const VectorSingle qA0 = VectorSingle(sweepA.q0);
+    const VectorSingle qA1 = VectorSingle(sweepA.q1);
+    const VectorSingle qB0 = VectorSingle(sweepB.q0);
+    const VectorSingle qB1 = VectorSingle(sweepB.q1);
+    const b8 hasRot =
+        qA0.x != qA1.x || qA0.y != qA1.y || qA0.z != qA1.z || qA0.w != qA1.w
+        || qB0.x != qB1.x || qB0.y != qB1.y || qB0.z != qB1.z || qB0.w != qB1.w
+    ;
+    VectorSingle posA0(0.0f);
+    VectorSingle rotA0(0.0f, 0.0f, 0.0f, 1.0f);
+    NwbPhysicsEvalSweepPose(VectorSingle(sweepA.c0), VectorSingle(sweepA.c1), qA0, qA1, VectorSingle(sweepA.localCenter), 0.0f, posA0, rotA0);
+    VectorSingle posB0(0.0f);
+    VectorSingle rotB0(0.0f, 0.0f, 0.0f, 1.0f);
+    NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), qB0, qB1, VectorSingle(sweepB.localCenter), 0.0f, posB0, rotB0);
+    const VectorSingle worldN0 = SafeNormalizeVec3(Vector3Rotate(planeB.normal(), rotB0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle planeOrigin0 = TransformPointValues(posB0, rotB0, planeB.normal() * planeB.offset());
+    u8 supIdx = 0xffu;
+    const VectorSingle supLocal0 = ComputeProxyViewSupport(proxyA, Vector3InverseRotate(-worldN0, rotA0), supIdx);
+    const VectorSingle pt0 = TransformPointValues(posA0, rotA0, supLocal0) - worldN0 * proxyA.radius;
+    const f32 sd0 = Dot(VectorSingle(pt0 - planeOrigin0, 0.0f).xyz, worldN0.xyz);
+
+    if(sd0 <= hitThreshold){
+        if(IsPointWithinPlaneExtent(planeB, posB0, rotB0, pt0 - worldN0 * sd0)){
+            out.pointFraction = f32x4(pt0, 0.0f);
+            out.normalFlags = f32x3_u32(-worldN0.x, -worldN0.y, -worldN0.z, 3u);
+        }
+        return out;
+    }
+
+    if(!hasRot){
+        VectorSingle posAEnd(0.0f);
+        VectorSingle rotAEnd(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(sweepA.c0), VectorSingle(sweepA.c1), qA0, qA1, VectorSingle(sweepA.localCenter), tMax, posAEnd, rotAEnd);
+        VectorSingle posBEnd(0.0f);
+        VectorSingle rotBEnd(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), qB0, qB1, VectorSingle(sweepB.localCenter), tMax, posBEnd, rotBEnd);
+        const VectorSingle planeOriginEnd = TransformPointValues(posBEnd, rotBEnd, planeB.normal() * planeB.offset());
+        const VectorSingle ptEnd = TransformPointValues(posAEnd, rotAEnd, supLocal0) - worldN0 * proxyA.radius;
+        const f32 sdEnd = Dot(VectorSingle(ptEnd - planeOriginEnd, 0.0f).xyz, worldN0.xyz);
+        if(sdEnd < sd0 && sdEnd <= hitThreshold){
+            const f32 hitT = Clamp((sd0 / Max(sd0 - sdEnd, 1.0e-8f)) * tMax, 0.0f, tMax);
+            VectorSingle posBHit(0.0f);
+            VectorSingle rotBHit(0.0f, 0.0f, 0.0f, 1.0f);
+            NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), qB0, qB1, VectorSingle(sweepB.localCenter), hitT, posBHit, rotBHit);
+            const VectorSingle ptHit = Lerp(pt0, ptEnd, VectorSingle(hitT / tMax));
+            const VectorSingle planeOriginHit = TransformPointValues(posBHit, rotBHit, planeB.normal() * planeB.offset());
+            const VectorSingle projPt = ptHit - worldN0 * Dot(VectorSingle(ptHit - planeOriginHit, 0.0f).xyz, worldN0.xyz);
+            if(IsPointWithinPlaneExtent(planeB, posBHit, rotBHit, projPt)){
+                out.pointFraction = f32x4(projPt, hitT);
+                out.normalFlags = f32x3_u32(-worldN0.x, -worldN0.y, -worldN0.z, 1u);
+            }
+        }
+        return out;
+    }
+
+    const f32 angAngle = NwbPhysicsQuatAngle(qA0, qA1) + NwbPhysicsQuatAngle(qB0, qB1);
+    usize steps = cast<usize>(angAngle / 0.15f) + 1u;
+    if(steps < 16u)
+        steps = 16u;
+    if(steps > 64u)
+        steps = 64u;
+    f32 prevFrac = 0.0f;
+    for(usize si = 1u; si <= steps; ++si){
+        const f32 frac = (cast<f32>(si) / cast<f32>(steps)) * tMax;
+        VectorSingle posAT(0.0f);
+        VectorSingle rotAT(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(sweepA.c0), VectorSingle(sweepA.c1), qA0, qA1, VectorSingle(sweepA.localCenter), frac, posAT, rotAT);
+        VectorSingle posBT(0.0f);
+        VectorSingle rotBT(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), qB0, qB1, VectorSingle(sweepB.localCenter), frac, posBT, rotBT);
+        const VectorSingle worldNT = SafeNormalizeVec3(Vector3Rotate(planeB.normal(), rotBT), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle planeOriginT = TransformPointValues(posBT, rotBT, planeB.normal() * planeB.offset());
+        u8 idxT = 0xffu;
+        const VectorSingle supLocalT = ComputeProxyViewSupport(proxyA, Vector3InverseRotate(-worldNT, rotAT), idxT);
+        const VectorSingle ptT = TransformPointValues(posAT, rotAT, supLocalT) - worldNT * proxyA.radius;
+        const f32 sdT = Dot(VectorSingle(ptT - planeOriginT, 0.0f).xyz, worldNT.xyz);
+        if(sdT <= hitThreshold){
+            f32 lo = prevFrac;
+            f32 hi = frac;
+            for(u32 bi = 0u; bi < 10u; ++bi){
+                const f32 mid = 0.5f * (lo + hi);
+                VectorSingle posAM(0.0f);
+                VectorSingle rotAM(0.0f, 0.0f, 0.0f, 1.0f);
+                NwbPhysicsEvalSweepPose(VectorSingle(sweepA.c0), VectorSingle(sweepA.c1), qA0, qA1, VectorSingle(sweepA.localCenter), mid, posAM, rotAM);
+                VectorSingle posBM(0.0f);
+                VectorSingle rotBM(0.0f, 0.0f, 0.0f, 1.0f);
+                NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), qB0, qB1, VectorSingle(sweepB.localCenter), mid, posBM, rotBM);
+                const VectorSingle worldNM = SafeNormalizeVec3(Vector3Rotate(planeB.normal(), rotBM), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                const VectorSingle planeOriginM = TransformPointValues(posBM, rotBM, planeB.normal() * planeB.offset());
+                u8 idxM = 0xffu;
+                const VectorSingle supLocalM = ComputeProxyViewSupport(proxyA, Vector3InverseRotate(-worldNM, rotAM), idxM);
+                const VectorSingle ptM = TransformPointValues(posAM, rotAM, supLocalM) - worldNM * proxyA.radius;
+                const f32 sdM = Dot(VectorSingle(ptM - planeOriginM, 0.0f).xyz, worldNM.xyz);
+                if(sdM <= hitThreshold)
+                    hi = mid;
+                else
+                    lo = mid;
+            }
+            const f32 hitT = hi;
+            VectorSingle posAHit(0.0f);
+            VectorSingle rotAHit(0.0f, 0.0f, 0.0f, 1.0f);
+            NwbPhysicsEvalSweepPose(VectorSingle(sweepA.c0), VectorSingle(sweepA.c1), qA0, qA1, VectorSingle(sweepA.localCenter), hitT, posAHit, rotAHit);
+            VectorSingle posBHit(0.0f);
+            VectorSingle rotBHit(0.0f, 0.0f, 0.0f, 1.0f);
+            NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), qB0, qB1, VectorSingle(sweepB.localCenter), hitT, posBHit, rotBHit);
+            const VectorSingle worldNHit = SafeNormalizeVec3(Vector3Rotate(planeB.normal(), rotBHit), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            u8 idxH = 0xffu;
+            const VectorSingle supH = ComputeProxyViewSupport(proxyA, Vector3InverseRotate(-worldNHit, rotAHit), idxH);
+            const VectorSingle ptHit = TransformPointValues(posAHit, rotAHit, supH) - worldNHit * proxyA.radius;
+            if(IsPointWithinPlaneExtent(planeB, posBHit, rotBHit, ptHit)){
+                out.pointFraction = f32x4(ptHit, hitT);
+                out.normalFlags = f32x3_u32(-worldNHit.x, -worldNHit.y, -worldNHit.z, 1u);
+            }
+            return out;
+        }
+        prevFrac = frac;
+    }
+    return out;
+}
+
+TimeOfImpactOutput ComputePlaneTimeOfImpactViews(
+    in ShapeProxyView proxyA,
+    in Sweep3D sweepA,
+    in PlaneShape planeB,
+    in Sweep3D sweepB,
+    in f32 tMax
+){
+    return ComputePlaneTimeOfImpactViewsWithThreshold(proxyA, sweepA, planeB, sweepB, tMax, s_LinearSlop);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,318 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/snapshot_io.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class PhysicsSubsystemsBundle{
+    public PhysicsEnvironment environment;
+    public Vector<SoftBody> softBodies;
+    public Vector<VehicleController> vehicles;
+    public Vector<RagdollInstance> ragdolls;
+    public Vector<CharacterController> characters;
+    public Vector<Articulation> articulations;
+    public Vector<FractureClusterBody> fractureClusters;
+    public Vector<FractureBondGraph> fractureBondGraphs;
+    public Vector<FractureCollection> fractureCollections;
+
+    public void clear(){
+        this.environment.fluids.clear();
+        this.environment.forceFields.clear();
+        this.environment.elapsedTimeSec = 0.0f;
+        this.environment.resetTracking();
+        this.softBodies.clear();
+        this.vehicles.clear();
+        this.ragdolls.clear();
+        this.characters.clear();
+        this.articulations.clear();
+        this.fractureClusters.clear();
+        this.fractureBondGraphs.clear();
+        this.fractureCollections.clear();
+    }
+}
+
+b8 SnapWritePhysicsEnvironment<TSink : ISnapshotSink>(in PhysicsEnvironment env, mut TSink w){
+    if(!w.writeCount(env.fluids.size()))
+        return false;
+    for(usize i = 0u; i < env.fluids.size(); ++i){
+        in FluidVolume fv = env.fluids[i];
+        w.writeU8(cast<u8>(fv.shape));
+        SnapWriteVec4(w, VectorSingle(fv.surfaceNormalOffset));
+        SnapWriteAabb3D(w, fv.bounds);
+        SnapWriteVec4(w, VectorSingle(fv.obbCenter));
+        SnapWriteVec4(w, VectorSingle(fv.obbHalfExtents));
+        SnapWriteVec4(w, VectorSingle(fv.obbRotation));
+        SnapWriteTransform3D(w, fv.shapeTransform);
+        if(
+            !SnapshotWriteVec4Vec(fv.hullVertices, w)
+            || !SnapshotWriteVec4Vec(fv.hullPlanes, w)
+            || !SnapshotWriteVec4Vec(fv.meshVertices, w)
+            || !SnapshotWriteU32Vec(w, fv.meshIndices)
+            || !SnapshotWriteVec4Vec(fv.riverPoints, w)
+        )
+            return false;
+        w.writeF32(fv.riverHalfWidth);
+        w.writeF32(fv.riverDepth);
+        w.writeF32(fv.riverFlowSpeed);
+        if(!w.writeCount(fv.gerstnerWaves.size()))
+            return false;
+        for(usize wi = 0u; wi < fv.gerstnerWaves.size(); ++wi){
+            in FluidGerstnerWave gw = fv.gerstnerWaves[wi];
+            SnapWriteVec4(w, VectorSingle(gw.directionAndSteepness));
+            w.writeF32(gw.amplitude);
+            w.writeF32(gw.wavelength);
+            w.writeF32(gw.speed);
+            w.writeF32(gw.phase);
+        }
+        SnapWriteVec4(w, VectorSingle(fv.flowVelocity));
+        w.writeF32(fv.density);
+        w.writeF32(fv.densityDepthGradient);
+        w.writeF32(fv.maxDensity);
+        w.writeI32(fv.priority);
+        w.writeF32(fv.linearDrag);
+        w.writeF32(fv.angularDrag);
+        w.writeF32(fv.quadraticDrag);
+        w.writeF32(fv.liftCoeff);
+        w.writeF32(fv.addedMassCoeff);
+        w.writeF32(fv.waveAmplitude);
+        w.writeF32(fv.waveFrequency);
+        w.writeF32(fv.waveSpeed);
+        w.writeF32(fv.wavePhaseOffsetU);
+        w.writeF32(fv.wavePhaseOffsetV);
+        w.writeF32(fv.sleepWrenchTolerance);
+        SnapWriteFilter(w, fv.filter);
+        w.writeB8(fv.enabled);
+        w.writeB8(fv.enableDynamicWaveGrid);
+        w.writeB8(fv.openWaveBoundaries);
+        w.writeU32(fv.waveGridDimX);
+        w.writeU32(fv.waveGridDimZ);
+        w.writeF32(fv.waveGridCellSize);
+        w.writeF32(fv.waveGridSpeed);
+        w.writeF32(fv.waveDamping);
+        w.writeF32(fv.waveMaxAmplitude);
+        w.writeF32(fv.waveImpulseScale);
+        SnapWriteVec4(w, VectorSingle(fv.waveGridOrigin));
+        if(!SnapshotWriteF32Vec(fv.waveHeights, w) || !SnapshotWriteF32Vec(fv.waveVelocities, w))
+            return false;
+        w.writeF32(fv.snapshotWaveGridPeakAbs());
+    }
+    if(!w.writeCount(env.forceFields.size()))
+        return false;
+    for(usize i = 0u; i < env.forceFields.size(); ++i){
+        in ForceField ff = env.forceFields[i];
+        w.writeU8(cast<u8>(ff.type));
+        w.writeU8(cast<u8>(ff.shape));
+        w.writeU8(cast<u8>(ff.falloffMode));
+        SnapWriteAabb3D(w, ff.bounds);
+        w.writeB8(ff.useBounds);
+        w.writeB8(ff.hasExplicitCenter());
+        SnapWriteVec4(w, VectorSingle(ff.obbCenter));
+        SnapWriteVec4(w, VectorSingle(ff.obbHalfExtents));
+        SnapWriteVec4(w, VectorSingle(ff.obbRotation));
+        SnapWriteVec4(w, VectorSingle(ff.capsulePointA));
+        SnapWriteVec4(w, VectorSingle(ff.capsulePointB));
+        w.writeF32(ff.capsuleRadius);
+        SnapWriteVec4(w, VectorSingle(ff.originOrDirection));
+        SnapWriteVec4(w, VectorSingle(ff.axis));
+        w.writeF32(ff.strength);
+        w.writeF32(ff.minDistance);
+        w.writeF32(ff.radius);
+        w.writeF32(ff.falloffPower);
+        w.writeF32(ff.inwardSuction);
+        w.writeF32(ff.turbulenceAmplitude);
+        w.writeF32(ff.turbulenceFrequency);
+        SnapWriteFilter(w, ff.filter);
+        w.writeB8(ff.enableOcclusion);
+        w.writeB8(ff.enabled);
+        w.writeU32(ff.vectorFieldDimX);
+        w.writeU32(ff.vectorFieldDimY);
+        w.writeU32(ff.vectorFieldDimZ);
+        if(!SnapshotWriteVec4Vec(ff.vectorFieldSamples, w))
+            return false;
+    }
+    w.writeF32(env.elapsedTimeSec);
+    w.writeF32(env.splashImpulseThreshold);
+    const Span<FluidImmersionRecord> immersions = env.activeImmersions();
+    if(!w.writeCount(immersions.size()))
+        return false;
+    for(usize i = 0u; i < immersions.size(); ++i){
+        in FluidImmersionRecord rec = immersions[i];
+        w.writeU32(rec.fluidIndex);
+        SnapWriteBodyId(w, rec.bodyId);
+        w.writeF32(rec.submergedFraction);
+        SnapWriteVec4(w, VectorSingle(rec.lastPoint));
+        SnapWriteVec4(w, VectorSingle(rec.lastNormal));
+    }
+    return true;
+}
+
+b8 SnapReadPhysicsEnvironment(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsEnvironment outEnv){
+    u32 fluidCount = 0u;
+    if(!r.readCount(bytes, 32u, fluidCount))
+        return false;
+    outEnv.fluids.resize(fluidCount);
+    for(u32 i = 0u; i < fluidCount; ++i){
+        mut FluidVolume fv = outEnv.fluids[i];
+        u8 shapeByte = 0u;
+        if(
+            !r.readU8(bytes, shapeByte)
+            || !r.readVec4F(bytes, fv.surfaceNormalOffset.x, fv.surfaceNormalOffset.y, fv.surfaceNormalOffset.z, fv.surfaceNormalOffset.w)
+            || !r.readAabb3D(bytes, fv.bounds)
+            || !r.readVec4F(bytes, fv.obbCenter.x, fv.obbCenter.y, fv.obbCenter.z, fv.obbCenter.w)
+            || !r.readVec4F(bytes, fv.obbHalfExtents.x, fv.obbHalfExtents.y, fv.obbHalfExtents.z, fv.obbHalfExtents.w)
+            || !r.readVec4F(bytes, fv.obbRotation.x, fv.obbRotation.y, fv.obbRotation.z, fv.obbRotation.w)
+            || !r.readTransform3D(bytes, fv.shapeTransform)
+            || !SnapshotReadVec4Vec(bytes, r, fv.hullVertices)
+            || !SnapshotReadVec4Vec(bytes, r, fv.hullPlanes)
+            || !SnapshotReadVec4Vec(bytes, r, fv.meshVertices)
+            || !SnapshotReadU32Vec(bytes, r, fv.meshIndices)
+            || !SnapshotReadVec4Vec(bytes, r, fv.riverPoints)
+            || !r.readF32(bytes, fv.riverHalfWidth)
+            || !r.readF32(bytes, fv.riverDepth)
+            || !r.readF32(bytes, fv.riverFlowSpeed)
+        )
+            return false;
+        u32 waveCount = 0u;
+        if(!r.readCount(bytes, 32u, waveCount))
+            return false;
+        fv.gerstnerWaves.resize(waveCount);
+        for(u32 wi = 0u; wi < waveCount; ++wi){
+            mut FluidGerstnerWave gw = fv.gerstnerWaves[wi];
+            if(
+                !r.readVec4F(bytes, gw.directionAndSteepness.x, gw.directionAndSteepness.y, gw.directionAndSteepness.z, gw.directionAndSteepness.w)
+                || !r.readF32(bytes, gw.amplitude)
+                || !r.readF32(bytes, gw.wavelength)
+                || !r.readF32(bytes, gw.speed)
+                || !r.readF32(bytes, gw.phase)
+            )
+                return false;
+        }
+        f32 waveGridPeakAbs = 0.0f;
+        if(
+            !r.readVec4F(bytes, fv.flowVelocity.x, fv.flowVelocity.y, fv.flowVelocity.z, fv.flowVelocity.w)
+            || !r.readF32(bytes, fv.density)
+            || !r.readF32(bytes, fv.densityDepthGradient)
+            || !r.readF32(bytes, fv.maxDensity)
+            || !r.readI32(bytes, fv.priority)
+            || !r.readF32(bytes, fv.linearDrag)
+            || !r.readF32(bytes, fv.angularDrag)
+            || !r.readF32(bytes, fv.quadraticDrag)
+            || !r.readF32(bytes, fv.liftCoeff)
+            || !r.readF32(bytes, fv.addedMassCoeff)
+            || !r.readF32(bytes, fv.waveAmplitude)
+            || !r.readF32(bytes, fv.waveFrequency)
+            || !r.readF32(bytes, fv.waveSpeed)
+            || !r.readF32(bytes, fv.wavePhaseOffsetU)
+            || !r.readF32(bytes, fv.wavePhaseOffsetV)
+            || !r.readF32(bytes, fv.sleepWrenchTolerance)
+            || !r.readFilter(bytes, fv.filter)
+            || !r.readB8(bytes, fv.enabled)
+            || !r.readB8(bytes, fv.enableDynamicWaveGrid)
+            || !r.readB8(bytes, fv.openWaveBoundaries)
+            || !r.readU32(bytes, fv.waveGridDimX)
+            || !r.readU32(bytes, fv.waveGridDimZ)
+            || !r.readF32(bytes, fv.waveGridCellSize)
+            || !r.readF32(bytes, fv.waveGridSpeed)
+            || !r.readF32(bytes, fv.waveDamping)
+            || !r.readF32(bytes, fv.waveMaxAmplitude)
+            || !r.readF32(bytes, fv.waveImpulseScale)
+            || !r.readVec4F(bytes, fv.waveGridOrigin.x, fv.waveGridOrigin.y, fv.waveGridOrigin.z, fv.waveGridOrigin.w)
+            || !SnapshotReadF32Vec(bytes, r, fv.waveHeights)
+            || !SnapshotReadF32Vec(bytes, r, fv.waveVelocities)
+            || !r.readF32(bytes, waveGridPeakAbs)
+        )
+            return false;
+        if(fv.waveHeights.size() != fv.waveVelocities.size())
+            return false;
+        if(shapeByte >= cast<u8>(FluidVolumeShape::kCount))
+            return false;
+        fv.shape = cast<FluidVolumeShape>(shapeByte);
+        fv.finalizeSnapshotRestore(waveGridPeakAbs);
+    }
+
+    u32 fieldCount = 0u;
+    if(!r.readCount(bytes, 32u, fieldCount))
+        return false;
+    outEnv.forceFields.resize(fieldCount);
+    for(u32 i = 0u; i < fieldCount; ++i){
+        mut ForceField ff = outEnv.forceFields[i];
+        u8 typeByte = 0u;
+        u8 shapeByte = 0u;
+        u8 falloffByte = 0u;
+        b8 hasExplicitCenter = false;
+        if(
+            !r.readU8(bytes, typeByte)
+            || !r.readU8(bytes, shapeByte)
+            || !r.readU8(bytes, falloffByte)
+            || !r.readAabb3D(bytes, ff.bounds)
+            || !r.readB8(bytes, ff.useBounds)
+            || !r.readB8(bytes, hasExplicitCenter)
+            || !r.readVec4F(bytes, ff.obbCenter.x, ff.obbCenter.y, ff.obbCenter.z, ff.obbCenter.w)
+            || !r.readVec4F(bytes, ff.obbHalfExtents.x, ff.obbHalfExtents.y, ff.obbHalfExtents.z, ff.obbHalfExtents.w)
+            || !r.readVec4F(bytes, ff.obbRotation.x, ff.obbRotation.y, ff.obbRotation.z, ff.obbRotation.w)
+            || !r.readVec4F(bytes, ff.capsulePointA.x, ff.capsulePointA.y, ff.capsulePointA.z, ff.capsulePointA.w)
+            || !r.readVec4F(bytes, ff.capsulePointB.x, ff.capsulePointB.y, ff.capsulePointB.z, ff.capsulePointB.w)
+            || !r.readF32(bytes, ff.capsuleRadius)
+            || !r.readVec4F(bytes, ff.originOrDirection.x, ff.originOrDirection.y, ff.originOrDirection.z, ff.originOrDirection.w)
+            || !r.readVec4F(bytes, ff.axis.x, ff.axis.y, ff.axis.z, ff.axis.w)
+            || !r.readF32(bytes, ff.strength)
+            || !r.readF32(bytes, ff.minDistance)
+            || !r.readF32(bytes, ff.radius)
+            || !r.readF32(bytes, ff.falloffPower)
+            || !r.readF32(bytes, ff.inwardSuction)
+            || !r.readF32(bytes, ff.turbulenceAmplitude)
+            || !r.readF32(bytes, ff.turbulenceFrequency)
+            || !r.readFilter(bytes, ff.filter)
+            || !r.readB8(bytes, ff.enableOcclusion)
+            || !r.readB8(bytes, ff.enabled)
+            || !r.readU32(bytes, ff.vectorFieldDimX)
+            || !r.readU32(bytes, ff.vectorFieldDimY)
+            || !r.readU32(bytes, ff.vectorFieldDimZ)
+            || !SnapshotReadVec4Vec(bytes, r, ff.vectorFieldSamples)
+        )
+            return false;
+        if(
+            typeByte >= cast<u8>(ForceFieldType::kCount)
+            || shapeByte >= cast<u8>(ForceFieldShape::kCount)
+            || falloffByte >= cast<u8>(ForceFieldFalloffMode::kCount)
+        )
+            return false;
+        ff.type = cast<ForceFieldType>(typeByte);
+        ff.shape = cast<ForceFieldShape>(shapeByte);
+        ff.falloffMode = cast<ForceFieldFalloffMode>(falloffByte);
+        ff.markVectorFieldDirty();
+        if(hasExplicitCenter)
+            ff.setSphereCenter(VectorSingle(ff.obbCenter));
+        else
+            ff.clearExplicitCenter();
+    }
+
+    if(!r.readF32(bytes, outEnv.elapsedTimeSec) || !r.readF32(bytes, outEnv.splashImpulseThreshold))
+        return false;
+    u32 immCount = 0u;
+    if(!r.readCount(bytes, 44u, immCount))
+        return false;
+    Vector<FluidImmersionRecord> tmpImmersions;
+    tmpImmersions.resize(immCount);
+    for(u32 i = 0u; i < immCount; ++i){
+        mut FluidImmersionRecord rec = tmpImmersions[i];
+        if(
+            !r.readU32(bytes, rec.fluidIndex)
+            || !r.readBodyId(bytes, rec.bodyId)
+            || !r.readF32(bytes, rec.submergedFraction)
+            || !r.readVec4F(bytes, rec.lastPoint.x, rec.lastPoint.y, rec.lastPoint.z, rec.lastPoint.w)
+            || !r.readVec4F(bytes, rec.lastNormal.x, rec.lastNormal.y, rec.lastNormal.z, rec.lastNormal.w)
+        )
+            return false;
+    }
+    outEnv.finalizeSnapshotRestore(Span<FluidImmersionRecord>(tmpImmersions));
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

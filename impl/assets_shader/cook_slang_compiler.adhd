@@ -3,10 +3,36 @@
 
 
 #include <impl/assets_shader/adhd_shader_bridge.adhd>
-#include <impl/assets_shader/slang_workspace.adhd>
+#include <impl/assets_shader/source_dependencies.adhd>
+#include <impl/assets_shader/cook_constants.adhd>
+#include <impl/assets_shader/cook_types.adhd>
 #include <impl/assets_shader/slang_compiler.adhd>
 #include <impl/assets_shader/slang_compiler_request_validator.adhd>
 #include <impl/assets_shader/shader_source_fingerprint.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ShaderCompilerRequest{
+    public StringView shaderName = "";
+    public StringView stage = "";
+    public StringView entryPoint = "";
+    public StringView variantName = "";
+    public Span<ShaderMacroDefinition> defines;
+    public Span<ShaderInterfaceDispatchTable> dispatchTables;
+    public Optional<ShaderProgrammaticInstantiation> programmaticInstantiation;
+    public b8 emitOnlyProgrammaticGpuEntrypoints = false;
+    public Path sourcePath;
+    public Path repoRoot;
+    public Path outputPath;
+    public Vector<Path> includeDirectories;
+    public ShaderOptimizationLevel optimizationLevel = ShaderOptimizationLevel::Default;
+    public u64 compilerFingerprint = 0u;
+    public b8 emitDebugInfo = false;
+    public b8 useLoweredSlangCache = false;
+    public b8 publishOutputFile = true;
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

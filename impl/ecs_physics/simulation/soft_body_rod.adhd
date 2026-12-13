@@ -1,0 +1,213 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/soft_body_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void SoftBody::initRodChain(
+    in Span<f32x4> points,
+    in f32 massPerNode,
+    in f32 radius,
+    in f32 stretchCompliance,
+    in f32 bendCompliance,
+    in f32 twistCompliance
+){
+    this.particles.clear();
+    this.rodElements.clear();
+    this.rodBendTwistConstraints.clear();
+    this.distanceConstraints.clear();
+    this.bendingConstraints.clear();
+    this.dihedralBendingConstraints.clear();
+    this.volumeConstraints.clear();
+    this.surfaceTriangles.clear();
+    if(points.size() < 2u)
+        return;
+
+    const f32 safeMass = Max(1.0e-4f, massPerNode);
+    const f32 invM = 1.0f / safeMass;
+    const f32 r = Max(1.0e-3f, radius);
+    this.particleRadius = r;
+    this.particles.reserve(points.size());
+    for(usize i = 0u; i < points.size(); ++i){
+        SoftBodyParticle pt;
+        pt.position = f32x4(VectorSingle(points[i]), 0.0f);
+        pt.prevPosition = pt.position;
+        pt.velocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        pt.invMass = invM;
+        this.particles.push_back(pt);
+    }
+
+    const usize rodCount = points.size() - 1u;
+    this.rodElements.reserve(rodCount);
+    VectorSingle prevD1(1.0f, 0.0f, 0.0f, 0.0f);
+    for(usize i = 0u; i < rodCount; ++i){
+        const VectorSingle p0 = VectorSingle(points[i]);
+        const VectorSingle p1 = VectorSingle(points[i + 1u]);
+        const VectorSingle delta = p1 - p0;
+        const f32 len = Max(1.0e-4f, Length(VectorSingle(delta, 0.0f).xyz));
+        const VectorSingle d3 = SafeNormalizeVec3(delta, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        VectorSingle d1(0.0f);
+        if(i > 0u){
+            const VectorSingle cand = prevD1 - d3 * Dot(prevD1.xyz, d3.xyz);
+            if(LengthSq(VectorSingle(cand, 0.0f).xyz) > 1.0e-8f)
+                d1 = SafeNormalizeVec3(cand, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        }
+        if(LengthSq(VectorSingle(d1, 0.0f).xyz) <= 0.5f){
+            VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
+            if(Abs(VectorSingle(Dot(up.xyz, d3.xyz))).x > 0.9f)
+                up = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+            d1 = SafeNormalizeVec3(Cross(up, d3), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        }
+        const VectorSingle d2 = SafeNormalizeVec3(Cross(d3, d1), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        prevD1 = d1;
+        const VectorSingle q = QuatFromBasisCols(d1, d2, d3);
+        const f32 rodInertia = Max(1.0e-6f, 0.5f * safeMass * (r * r + len * len * (1.0f / 6.0f)));
+        SoftBodyRodElement el;
+        el.p0 = cast<u32>(i);
+        el.p1 = cast<u32>(i + 1u);
+        el.orientation = f32x4(q);
+        el.prevOrientation = el.orientation;
+        el.angularVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        el.invInertia = 1.0f / rodInertia;
+        el.restLength = len;
+        el.stretchShearCompliance = Max(0.0f, stretchCompliance);
+        this.rodElements.push_back(el);
+    }
+
+    if(rodCount >= 2u){
+        this.rodBendTwistConstraints.reserve(rodCount - 1u);
+        for(usize i = 0u; i + 1u < rodCount; ++i){
+            const VectorSingle qA = SafeNormalizeQuat(VectorSingle(this.rodElements[i].orientation));
+            const VectorSingle qB = SafeNormalizeQuat(VectorSingle(this.rodElements[i + 1u].orientation));
+            SoftBodyRodBendTwistConstraint bt;
+            bt.rodA = cast<u32>(i);
+            bt.rodB = cast<u32>(i + 1u);
+            bt.restDarboux = f32x4(SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(qA), qB)));
+            bt.bendCompliance = Max(0.0f, bendCompliance);
+            bt.twistCompliance = Max(0.0f, twistCompliance);
+            this.rodBendTwistConstraints.push_back(bt);
+        }
+    }
+    ++this.topologyVersion;
+    ++this.deformVersion;
+    this.m_gpuTopoHashValid = false;
+    this.m_gpuRestPosHashValid = false;
+}
+
+void SoftBody::predictRodOrientations(in f32 h){
+    if(this.rodElements.empty())
+        return;
+    for(usize i = 0u; i < this.rodElements.size(); ++i){
+        mut SoftBodyRodElement el = this.rodElements[i];
+        const VectorSingle q0 = SafeNormalizeQuat(VectorSingle(el.orientation));
+        el.prevOrientation = f32x4(q0);
+        el.orientation = f32x4(IntegrateDeltaQuaternion(q0, VectorSingle(el.angularVelocity), h));
+        el.stretchShearLambda = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    for(usize i = 0u; i < this.rodBendTwistConstraints.size(); ++i){
+        mut SoftBodyRodBendTwistConstraint bt = this.rodBendTwistConstraints[i];
+        bt.restDarboux = f32x4(SafeNormalizeQuat(VectorSingle(bt.restDarboux)));
+        bt.lambda = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+}
+
+void SoftBody::solveRodConstraints(in f32 invDt2){
+    if(this.rodElements.empty())
+        return;
+    const usize pCount = this.particles.size();
+    const usize rCount = this.rodElements.size();
+    for(usize i = 0u; i < rCount; ++i){
+        mut SoftBodyRodElement el = this.rodElements[i];
+        if(el.p0 >= pCount || el.p1 >= pCount)
+            continue;
+        f32 w0 = this.particles[el.p0].invMass;
+        f32 w1 = this.particles[el.p1].invMass;
+        if(this.particles[el.p0].isFixed)
+            w0 = 0.0f;
+        if(this.particles[el.p1].isFixed)
+            w1 = 0.0f;
+        const f32 L = Max(1.0e-5f, el.restLength);
+        const f32 invL = 1.0f / L;
+        const f32 wq = Max(0.0f, el.invInertia);
+        const f32 alpha = Max(0.0f, el.stretchShearCompliance) * invDt2;
+        const f32 denom = (w0 + w1) * (invL * invL) + wq + alpha;
+        if(denom <= 1.0e-12f)
+            continue;
+        VectorSingle q = VectorSingle(el.orientation);
+        const VectorSingle d3 = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), q);
+        const VectorSingle x0 = VectorSingle(this.particles[el.p0].position);
+        const VectorSingle x1 = VectorSingle(this.particles[el.p1].position);
+        const VectorSingle C = (x1 - x0) * invL - d3;
+        const VectorSingle lam = VectorSingle(el.stretchShearLambda);
+        const VectorSingle dLam = (VectorSingle(0.0f) - C - lam * alpha) * (1.0f / denom);
+        el.stretchShearLambda = f32x4(lam + dLam, 0.0f);
+        if(w0 > 0.0f)
+            this.particles[el.p0].position = f32x4(x0 - dLam * (w0 * invL), 0.0f);
+        if(w1 > 0.0f)
+            this.particles[el.p1].position = f32x4(x1 + dLam * (w1 * invL), 0.0f);
+        if(wq > 0.0f){
+            const VectorSingle dThetaW = Cross(d3, VectorSingle(0.0f) - dLam) * wq;
+            q = IntegrateDeltaQuaternion(q, dThetaW, 1.0f);
+            el.orientation = f32x4(q);
+        }
+    }
+
+    for(usize i = 0u; i < this.rodBendTwistConstraints.size(); ++i){
+        mut SoftBodyRodBendTwistConstraint bt = this.rodBendTwistConstraints[i];
+        if(bt.rodA >= rCount || bt.rodB >= rCount)
+            continue;
+        mut SoftBodyRodElement rA = this.rodElements[bt.rodA];
+        mut SoftBodyRodElement rB = this.rodElements[bt.rodB];
+        const f32 wA = Max(0.0f, rA.invInertia);
+        const f32 wB = Max(0.0f, rB.invInertia);
+        const f32 wSum = wA + wB;
+        if(wSum <= 1.0e-12f)
+            continue;
+        const VectorSingle qA = VectorSingle(rA.orientation);
+        const VectorSingle qB = VectorSingle(rB.orientation);
+        const VectorSingle restD = VectorSingle(bt.restDarboux);
+        VectorSingle qRel = QuaternionMultiply(QuaternionConjugate(qA), qB);
+        if(Dot(qRel, restD) < 0.0f)
+            qRel = VectorSingle(0.0f) - qRel;
+        VectorSingle qErr = QuaternionMultiply(QuaternionConjugate(restD), qRel);
+        if(qErr.w < 0.0f)
+            qErr = VectorSingle(0.0f) - qErr;
+        const VectorSingle C = VectorSingle(qErr.x, qErr.y, qErr.z, 0.0f) * 2.0f;
+        const f32 bComp = Max(0.0f, bt.bendCompliance) * invDt2;
+        const f32 tComp = Max(0.0f, bt.twistCompliance) * invDt2;
+        const VectorSingle alphaVec(bComp, bComp, tComp, 0.0f);
+        const VectorSingle lam = VectorSingle(bt.lambda);
+        const VectorSingle denomVec = VectorSingle(wSum, wSum, wSum, 1.0f) + alphaVec;
+        const VectorSingle dLam = (VectorSingle(0.0f) - C - alphaVec * lam) / denomVec;
+        bt.lambda = f32x4(lam + dLam, 0.0f);
+        const VectorSingle qFrame = QuaternionMultiply(qA, restD);
+        const VectorSingle dThetaW = Vector3Rotate(VectorSingle(dLam, 0.0f), qFrame);
+        if(wA > 0.0f)
+            rA.orientation = f32x4(IntegrateDeltaQuaternion(qA, (VectorSingle(0.0f) - dThetaW) * wA, 1.0f));
+        if(wB > 0.0f)
+            rB.orientation = f32x4(IntegrateDeltaQuaternion(qB, dThetaW * wB, 1.0f));
+    }
+}
+
+void SoftBody::finalizeRodVelocities(in f32 invH, in f32 dampScale){
+    if(this.rodElements.empty())
+        return;
+    for(usize i = 0u; i < this.rodElements.size(); ++i){
+        mut SoftBodyRodElement el = this.rodElements[i];
+        const VectorSingle q = SafeNormalizeQuat(VectorSingle(el.orientation));
+        const VectorSingle prevQ = SafeNormalizeQuat(VectorSingle(el.prevOrientation));
+        VectorSingle dq = SafeNormalizeQuat(QuaternionMultiply(q, QuaternionConjugate(prevQ)));
+        if(dq.w < 0.0f)
+            dq = VectorSingle(0.0f) - dq;
+        const VectorSingle w = VectorSingle(dq.x, dq.y, dq.z, 0.0f) * (2.0f * invH * dampScale);
+        el.angularVelocity = f32x4(w, 0.0f);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

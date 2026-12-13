@@ -1,0 +1,491 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/articulation_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void Articulation::computeForwardDynamicsAbaCore(in VectorSingle gravityWorld, in f32 subDt, in b8 runSyncAndCache, in b8 computeReactions){
+    const usize n = this.linkDefs.size();
+    if(n == 0u)
+        return;
+
+    if(runSyncAndCache){
+        this.syncDofStateInputs();
+        this.ensureLinkCaches();
+    }
+    else if(this.m_hasPoseDependentSubspace){
+        this.refreshPoseDependentSubspaces();
+    }
+    if(this.m_linkDetachedMask.size() != n)
+        this.refreshDetachedMask();
+    if(
+        this.m_relP2C.size() != n
+        || this.m_biasC.size() != n
+        || this.m_zeroAccelBiasForce.size() != n
+        || this.m_iaList.size() != n
+        || this.m_pAList.size() != n
+        || this.m_abcData.size() != n
+        || this.m_accel.size() != n
+        || this.m_reactionForceScratch.size() != n
+    ){
+        this.m_rootFactors.resize(n);
+    this.m_relP2C.resize(n);
+        this.m_biasC.resize(n);
+        this.m_zeroAccelBiasForce.resize(n);
+        this.m_iaList.resize(n);
+        this.m_pAList.resize(n);
+        this.m_abcData.resize(n);
+        this.m_accel.resize(n);
+        this.m_reactionForceScratch.resize(n);
+    }
+
+    this.ensureForwardKinematicsValid();
+
+    in Vector<Transform3D> relP2C = this.m_relP2C;
+    in Vector<ArticulationSubspace> jointS = this.m_linkSubspaces;
+    mut Vector<SpatialVec> biasC = this.m_biasC;
+    mut Vector<SpatialVec> zeroBias = this.m_zeroAccelBiasForce;
+    mut Vector<SpatialMat6> iaList = this.m_iaList;
+    mut Vector<SpatialVec> pAList = this.m_pAList;
+    mut Vector<ArticulationAbcLinkData> abcList = this.m_abcData;
+    mut Vector<SpatialVec> accel = this.m_accel;
+
+    for(usize i = 0u; i < n; ++i){
+        in ArticulationLinkDef d = this.linkDefs[i];
+        mut ArticulationLinkState s = this.linkStates[i];
+        in SpatialMat6 iBody = this.m_linkSpatialInertia[i];
+        iaList[i] = iBody;
+
+        if(i == 0u){
+            if(this.fixedBase && !this.baseKinematicVelocityDriven)
+                s.spatialVelocity = SpatialVec();
+            else
+                s.spatialVelocity = this.baseVelocity;
+            biasC[0u] = SpatialVec();
+        }
+        else if(this.isRootLink(i)){
+            if(!d.floatingRoot){
+                s.spatialVelocity = SpatialVec();
+            }
+            else if(s.isKinematic){
+                s.spatialVelocity = SpatialVecMake(VectorSingle(0.0f), VectorSingle(s.kinematicTargetVel3));
+            }
+            biasC[i] = SpatialVec();
+        }
+        else if(this.isLinkDetached(i)){
+            s.spatialVelocity = SpatialVec();
+            biasC[i] = SpatialVec();
+            pAList[i] = SpatialVec();
+            if(computeReactions)
+                zeroBias[i] = SpatialVec();
+            continue;
+        }
+        else{
+            in Transform3D rp = relP2C[i];
+            in ArticulationSubspace sub = jointS[i];
+            if(s.isKinematic)
+                s.qd3 = s.kinematicTargetVel3;
+            SpatialVec vJ;
+            Array<f32, 3u> qdArr;
+            qdArr[0u] = s.qd3.x;
+            qdArr[1u] = s.qd3.y;
+            qdArr[2u] = s.qd3.z;
+            for(u32 a = 0u; a < sub.dofCount; ++a)
+                vJ = SpatialAdd(vJ, SpatialScale(sub.cols[a], qdArr[a]));
+            const SpatialVec vPar = SpatialTransformMotionP2C(VectorSingle(rp.position), VectorSingle(rp.rotation), this.linkStates[d.parentIndex].spatialVelocity);
+            s.spatialVelocity = SpatialAdd(vPar, vJ);
+            SpatialVec bTerm = SpatialCrossMotion(s.spatialVelocity, vJ);
+            if(d.jointType == ArticulationJointType::Universal && sub.dofCount >= 2u){
+                bTerm = SpatialAdd(bTerm, SpatialScale(SpatialCrossMotion(sub.cols[0u], sub.cols[1u]), s.qd3.x * s.qd3.y));
+            }
+            else if(d.jointType == ArticulationJointType::Planar && sub.dofCount >= 3u){
+                const VectorSingle vLin = VectorSingle(sub.cols[0u].lin) * s.qd3.x + VectorSingle(sub.cols[1u].lin) * s.qd3.y;
+                const VectorSingle w2 = VectorSingle(sub.cols[2u].ang) * s.qd3.z;
+                bTerm = SpatialAdd(bTerm, SpatialVecMake(VectorSingle(0.0f), Cross(-w2, vLin)));
+            }
+            biasC[i] = bTerm;
+        }
+
+        const SpatialVec mv = SpatialMulMat6Vec(iBody, s.spatialVelocity);
+        const VectorSingle wG = Vector3InverseRotate(gravityWorld, VectorSingle(s.worldTransform.rotation));
+        const f32 safeMass = Max(1.0e-3f, d.mass);
+        const SpatialVec gForce = SpatialVecMake(Cross(VectorSingle(d.comLocal), wG * safeMass), wG * safeMass);
+        const SpatialVec totExt = SpatialAdd(s.externalForce, gForce);
+        const SpatialVec zBias = SpatialSub(SpatialCrossForce(s.spatialVelocity, mv), totExt);
+        pAList[i] = zBias;
+        if(computeReactions)
+            zeroBias[i] = zBias;
+    }
+
+    for(usize rev = 0u; rev < n; ++rev){
+        const usize i = n - 1u - rev;
+        if(this.isRootLink(i))
+            continue;
+        if(this.isLinkDetached(i)){
+            abcList[i] = ArticulationAbcLinkData();
+            continue;
+        }
+        in ArticulationLinkDef d = this.linkDefs[i];
+        in ArticulationLinkState s = this.linkStates[i];
+        in ArticulationSubspace sub = jointS[i];
+        mut ArticulationAbcLinkData fac = abcList[i];
+        const usize pIdx = cast<usize>(d.parentIndex);
+
+        if(s.isKinematic){
+            fac.dValid = false;
+            fac.uTau = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            const SpatialVec iaBiasKin = SpatialMulMat6Vec(iaList[i], biasC[i]);
+            const SpatialVec pFullKin = SpatialAdd(pAList[i], iaBiasKin);
+            in Transform3D rpKin = relP2C[i];
+            const VectorSingle rpPosKin = VectorSingle(rpKin.position);
+            const VectorSingle rpRotKin = VectorSingle(rpKin.rotation);
+            iaList[pIdx] = SpatialMat6Add(iaList[pIdx], SpatialTransformInertiaC2P(rpPosKin, rpRotKin, iaList[i]));
+            pAList[pIdx] = SpatialAdd(pAList[pIdx], SpatialTransformForceC2P(rpPosKin, rpRotKin, pFullKin));
+            continue;
+        }
+
+        Array<f32, 3u> qArr;
+        Array<f32, 3u> qdArr;
+        Array<f32, 3u> tauArr;
+        qArr[0u] = s.q3.x; qArr[1u] = s.q3.y; qArr[2u] = s.q3.z;
+        qdArr[0u] = s.qd3.x; qdArr[1u] = s.qd3.y; qdArr[2u] = s.qd3.z;
+        tauArr[0u] = s.externalTau3.x; tauArr[1u] = s.externalTau3.y; tauArr[2u] = s.externalTau3.z;
+
+        VectorSingle sphA0(0.0f);
+        VectorSingle sphA1(0.0f);
+        VectorSingle sphA2(0.0f);
+        const b8 isSpherical = (d.jointType == ArticulationJointType::Spherical);
+        if(isSpherical && ((d.enableDrive && d.useQuatDrive) || (d.enableLimit && d.useEllipticConeLimit && d.limitStiffness > 0.0f)))
+            this.resolveLinkBasis(i, d, sphA0, sphA1, sphA2);
+
+        VectorSingle quatDriveErr(0.0f);
+        b8 hasQuatDriveErr = false;
+        if(d.enableDrive && d.useQuatDrive && isSpherical){
+            const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(d.driveTargetQuat));
+            const VectorSingle qCur = SafeNormalizeQuat(VectorSingle(s.jointRotation));
+            const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(qCur)));
+            const VectorSingle rvErr = ArticulationRotVecFromQuat(qErr);
+            quatDriveErr = VectorSingle(Dot(rvErr.xyz, sphA0.xyz), Dot(rvErr.xyz, sphA1.xyz), Dot(rvErr.xyz, sphA2.xyz), 0.0f);
+            hasQuatDriveErr = true;
+        }
+
+        Array<f32, 3u> ellipticLimTau;
+        Array<f32, 3u> ellipticLimImplD;
+        ellipticLimTau[0u] = 0.0f; ellipticLimTau[1u] = 0.0f; ellipticLimTau[2u] = 0.0f;
+        ellipticLimImplD[0u] = 0.0f; ellipticLimImplD[1u] = 0.0f; ellipticLimImplD[2u] = 0.0f;
+        const b8 useEllipticSoftLimit = (isSpherical && d.enableLimit && d.useEllipticConeLimit && d.limitStiffness > 0.0f);
+        if(useEllipticSoftLimit){
+            f32 twist = 0.0f;
+            f32 swingY = 0.0f;
+            f32 swingZ = 0.0f;
+            DecomposeSwingTwistAroundAxis(VectorSingle(s.jointRotation), sphA0, sphA1, sphA2, twist, swingY, swingZ);
+            const f32 restScale = Max(0.0f, 1.0f - Clamp(d.limitRestitution, 0.0f, 1.0f));
+            if(this.isLimitEnabledOnDof(d, 0u)){
+                f32 twLo = -s_Pi;
+                f32 twHi = s_Pi;
+                this.resolveAxisLimit(d, 0u, twLo, twHi);
+                if(twLo <= twHi){
+                    if(twist < twLo){
+                        ellipticLimTau[0u] += d.limitStiffness * (twLo - twist);
+                        if(qdArr[0u] < 0.0f)
+                            ellipticLimTau[0u] -= d.limitDamping * restScale * qdArr[0u];
+                        else
+                            ellipticLimTau[0u] -= d.limitDamping * 0.25f * restScale * qdArr[0u];
+                        if(subDt > 0.0f && d.useImplicitDrive)
+                            ellipticLimImplD[0u] = subDt * Max(0.0f, d.limitDamping) * restScale + subDt * subDt * Max(0.0f, d.limitStiffness);
+                    }
+                    else if(twist > twHi){
+                        ellipticLimTau[0u] += d.limitStiffness * (twHi - twist);
+                        if(qdArr[0u] > 0.0f)
+                            ellipticLimTau[0u] -= d.limitDamping * restScale * qdArr[0u];
+                        else
+                            ellipticLimTau[0u] -= d.limitDamping * 0.25f * restScale * qdArr[0u];
+                        if(subDt > 0.0f && d.useImplicitDrive)
+                            ellipticLimImplD[0u] = subDt * Max(0.0f, d.limitDamping) * restScale + subDt * subDt * Max(0.0f, d.limitStiffness);
+                    }
+                }
+            }
+
+            f32 clY = swingY;
+            f32 clZ = swingZ;
+            f32 invR = 1.0f;
+            f32 nY = 0.0f;
+            f32 nZ = 0.0f;
+            b8 hasGradNorm = false;
+            if(this.evaluateEllipticSwingLimit(d, swingY, swingZ, clY, clZ, invR, hasGradNorm, nY, nZ) && hasGradNorm){
+                const f32 exY = swingY * (1.0f - invR);
+                const f32 exZ = swingZ * (1.0f - invR);
+                const f32 pen = Max(0.0f, exY * nY + exZ * nZ);
+                const f32 vOut = qdArr[1u] * nY + qdArr[2u] * nZ;
+                f32 dampScale = 0.25f;
+                if(vOut > 0.0f)
+                    dampScale = 1.0f;
+                const f32 fMag = d.limitStiffness * pen + d.limitDamping * dampScale * restScale * vOut;
+                ellipticLimTau[1u] -= fMag * nY;
+                ellipticLimTau[2u] -= fMag * nZ;
+                if(subDt > 0.0f && d.useImplicitDrive){
+                    const f32 implMag = subDt * Max(0.0f, d.limitDamping) * restScale + subDt * subDt * Max(0.0f, d.limitStiffness);
+                    ellipticLimImplD[1u] = implMag * nY * nY;
+                    ellipticLimImplD[2u] = implMag * nZ * nZ;
+                }
+            }
+        }
+
+        Array<f32, 3u> uValArr;
+        Array<f32, 3u> diagAdds;
+        diagAdds[0u] = 0.0f; diagAdds[1u] = 0.0f; diagAdds[2u] = 0.0f;
+        Array<f32, 9u> dMat;
+        for(usize k = 0u; k < 9u; ++k)
+            dMat[k] = 0.0f;
+
+        for(u32 a = 0u; a < sub.dofCount; ++a){
+            f32 actTau = tauArr[a];
+            f32 implicitDAdd = Max(0.0f, this.readLinkDofVal(VectorSingle(d.armature), a));
+            if(subDt > 0.0f)
+                implicitDAdd += subDt * Max(0.0f, d.jointDamping);
+
+            if(this.isDriveEnabledOnDof(d, a)){
+                f32 tgtPos = 0.0f;
+                f32 tgtVel = 0.0f;
+                f32 kp = 0.0f;
+                f32 kd = 0.0f;
+                f32 maxF = 1.0e6f;
+                this.resolveAxisDriveParams(d, a, tgtPos, tgtVel, kp, kd, maxF);
+                f32 posErr = tgtPos - qArr[a];
+                if(hasQuatDriveErr)
+                    posErr = this.readLinkDofVal(quatDriveErr, a);
+                f32 dTau = kp * posErr + kd * (tgtVel - qdArr[a]);
+                const f32 maxFAbs = Max(0.0f, maxF);
+                const b8 saturated = Abs(VectorSingle(dTau)).x >= maxFAbs;
+                dTau = Clamp(dTau, -maxFAbs, maxFAbs);
+                actTau += dTau;
+                if(subDt > 0.0f && d.useImplicitDrive && !saturated)
+                    implicitDAdd += subDt * Max(0.0f, kd) + subDt * subDt * Max(0.0f, kp);
+            }
+            if(useEllipticSoftLimit){
+                actTau += ellipticLimTau[a];
+                implicitDAdd += ellipticLimImplD[a];
+            }
+            else if(this.isLimitEnabledOnDof(d, a) && d.limitStiffness > 0.0f){
+                f32 limLo = -s_Pi;
+                f32 limHi = s_Pi;
+                this.resolveAxisLimit(d, a, limLo, limHi);
+                if(limLo <= limHi){
+                    const f32 restScale = Max(0.0f, 1.0f - Clamp(d.limitRestitution, 0.0f, 1.0f));
+                    if(qArr[a] < limLo){
+                        actTau += d.limitStiffness * (limLo - qArr[a]);
+                        if(qdArr[a] < 0.0f)
+                            actTau -= d.limitDamping * restScale * qdArr[a];
+                        else
+                            actTau -= d.limitDamping * 0.25f * restScale * qdArr[a];
+                        if(subDt > 0.0f && d.useImplicitDrive)
+                            implicitDAdd += subDt * Max(0.0f, d.limitDamping) * restScale + subDt * subDt * Max(0.0f, d.limitStiffness);
+                    }
+                    else if(qArr[a] > limHi){
+                        actTau += d.limitStiffness * (limHi - qArr[a]);
+                        if(qdArr[a] > 0.0f)
+                            actTau -= d.limitDamping * restScale * qdArr[a];
+                        else
+                            actTau -= d.limitDamping * 0.25f * restScale * qdArr[a];
+                        if(subDt > 0.0f && d.useImplicitDrive)
+                            implicitDAdd += subDt * Max(0.0f, d.limitDamping) * restScale + subDt * subDt * Max(0.0f, d.limitStiffness);
+                    }
+                }
+            }
+            actTau -= d.jointDamping * qdArr[a];
+            if(d.jointFriction > 0.0f){
+                f32 fricSign = Clamp(qdArr[a] * 1.0e3f, -1.0f, 1.0f);
+                if(qdArr[a] > 1.0e-3f)
+                    fricSign = 1.0f;
+                else if(qdArr[a] < -1.0e-3f)
+                    fricSign = -1.0f;
+                actTau -= fricSign * d.jointFriction;
+            }
+            diagAdds[a] = implicitDAdd;
+            fac.uSub[a] = SpatialMulMat6Vec(iaList[i], sub.cols[a]);
+            uValArr[a] = actTau - SpatialDot(sub.cols[a], pAList[i]);
+        }
+        for(u32 a = 0u; a < sub.dofCount; ++a){
+            dMat[cast<usize>(a) * 3u + cast<usize>(a)] = SpatialDot(sub.cols[a], fac.uSub[a]) + diagAdds[a];
+            for(u32 b = a + 1u; b < sub.dofCount; ++b){
+                const f32 off = SpatialDot(sub.cols[a], fac.uSub[b]);
+                dMat[cast<usize>(a) * 3u + cast<usize>(b)] = off;
+                dMat[cast<usize>(b) * 3u + cast<usize>(a)] = off;
+            }
+        }
+        for(u32 a = sub.dofCount; a < 3u; ++a)
+            uValArr[a] = 0.0f;
+        fac.uTau = f32x4(uValArr[0u], uValArr[1u], uValArr[2u], 0.0f);
+        fac.dValid = InvertArticulationDMatrix(dMat, sub.dofCount, fac.dInv);
+
+        SpatialMat6 iaMod = iaList[i];
+        SpatialVec paMod = pAList[i];
+        if(sub.dofCount > 0u && fac.dValid){
+            for(u32 a = 0u; a < sub.dofCount; ++a){
+                f32 invDU = 0.0f;
+                SpatialVec vSub;
+                for(u32 b = 0u; b < sub.dofCount; ++b){
+                    const f32 coeff = fac.dInv[cast<usize>(a) * 3u + cast<usize>(b)];
+                    if(coeff != 0.0f){
+                        invDU += coeff * uValArr[b];
+                        vSub = SpatialAdd(vSub, SpatialScale(fac.uSub[b], coeff));
+                    }
+                }
+                iaMod = SpatialMat6Sub(iaMod, SpatialMat6FromOuter(fac.uSub[a], vSub, 1.0f));
+                paMod = SpatialAdd(paMod, SpatialScale(fac.uSub[a], invDU));
+            }
+        }
+        const SpatialVec iaBias = SpatialMulMat6Vec(iaMod, biasC[i]);
+        const SpatialVec pFull = SpatialAdd(paMod, iaBias);
+
+        in Transform3D rp = relP2C[i];
+        const VectorSingle rpPos = VectorSingle(rp.position);
+        const VectorSingle rpRot = VectorSingle(rp.rotation);
+        iaList[pIdx] = SpatialMat6Add(iaList[pIdx], SpatialTransformInertiaC2P(rpPos, rpRot, iaMod));
+        pAList[pIdx] = SpatialAdd(pAList[pIdx], SpatialTransformForceC2P(rpPos, rpRot, pFull));
+    }
+
+    if(this.m_rootFactors.size() != n)
+        this.m_rootFactors.resize(n);
+    for(usize i = 0u; i < n; ++i){
+        mut ArticulationLinkState s = this.linkStates[i];
+        if(this.isRootLink(i)){
+            if(this.isFloatingRootLink(i)){
+                this.m_rootFactors[i] = FactorSpatial6x6(iaList[i]);
+                accel[i] = SolveSpatial6x6Factor(this.m_rootFactors[i], SpatialScale(pAList[i], -1.0f));
+                s.qdd3 = f32x4(Length(VectorSingle(accel[i].lin).xyz), 0.0f, 0.0f, 0.0f);
+            }
+            else{
+                this.m_rootFactors[i] = Spatial6x6Factor();
+                accel[i] = SpatialVec();
+                s.qdd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            }
+            continue;
+        }
+        if(this.isLinkDetached(i)){
+            s.qdd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            accel[i] = SpatialVec();
+            continue;
+        }
+        in ArticulationLinkDef d = this.linkDefs[i];
+        in ArticulationSubspace sub = jointS[i];
+        in ArticulationAbcLinkData fac = abcList[i];
+        in Transform3D rp = relP2C[i];
+        const SpatialVec aPrime = SpatialAdd(SpatialTransformMotionP2C(VectorSingle(rp.position), VectorSingle(rp.rotation), accel[d.parentIndex]), biasC[i]);
+        if(sub.dofCount > 0u && fac.dValid){
+            Array<f32, 3u> uArr;
+            uArr[0u] = fac.uTau.x; uArr[1u] = fac.uTau.y; uArr[2u] = fac.uTau.z;
+            Array<f32, 3u> rhs;
+            for(u32 a = 0u; a < sub.dofCount; ++a)
+                rhs[a] = uArr[a] - SpatialDot(fac.uSub[a], aPrime);
+            Array<f32, 3u> qddArr;
+            qddArr[0u] = 0.0f; qddArr[1u] = 0.0f; qddArr[2u] = 0.0f;
+            SpatialVec aOut = aPrime;
+            for(u32 a = 0u; a < sub.dofCount; ++a){
+                f32 acc = 0.0f;
+                for(u32 b = 0u; b < sub.dofCount; ++b)
+                    acc += fac.dInv[cast<usize>(a) * 3u + cast<usize>(b)] * rhs[b];
+                qddArr[a] = acc;
+                aOut = SpatialAdd(aOut, SpatialScale(sub.cols[a], acc));
+            }
+            s.qdd3 = f32x4(qddArr[0u], qddArr[1u], qddArr[2u], 0.0f);
+            accel[i] = aOut;
+        }
+        else{
+            s.qdd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            accel[i] = aPrime;
+        }
+    }
+
+    if(computeReactions){
+        mut Vector<SpatialVec> reac = this.m_reactionForceScratch;
+        for(usize i = 0u; i < n; ++i){
+            if(this.isLinkDetached(i))
+                reac[i] = SpatialVec();
+            else
+                reac[i] = SpatialAdd(SpatialMulMat6Vec(this.m_linkSpatialInertia[i], accel[i]), zeroBias[i]);
+        }
+
+        for(usize rev = 0u; rev < n; ++rev){
+            const usize i = n - 1u - rev;
+            mut ArticulationLinkState s = this.linkStates[i];
+            if(this.isLinkDetached(i)){
+                s.measuredReactionForce = SpatialVec();
+                s.measuredJointTorque3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                continue;
+            }
+            s.measuredReactionForce = reac[i];
+            if(this.isRootLink(i)){
+                s.measuredJointTorque3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                continue;
+            }
+            in ArticulationLinkDef d = this.linkDefs[i];
+            in ArticulationSubspace sub = jointS[i];
+            Array<f32, 3u> tauM;
+            tauM[0u] = 0.0f; tauM[1u] = 0.0f; tauM[2u] = 0.0f;
+            for(u32 a = 0u; a < sub.dofCount; ++a)
+                tauM[a] = SpatialDot(sub.cols[a], reac[i]);
+            s.measuredJointTorque3 = f32x4(tauM[0u], tauM[1u], tauM[2u], 0.0f);
+            in Transform3D rp = relP2C[i];
+            reac[d.parentIndex] = SpatialAdd(reac[d.parentIndex], SpatialTransformForceC2P(VectorSingle(rp.position), VectorSingle(rp.rotation), reac[i]));
+        }
+    }
+
+    if(runSyncAndCache)
+        this.commitDofStateOutputs();
+}
+
+void Articulation::computeLinkSpatialVelocitiesInternal(){
+    const usize n = this.linkDefs.size();
+    if(n == 0u)
+        return;
+    this.ensureForwardKinematicsValid();
+    for(usize i = 0u; i < n; ++i){
+        in ArticulationLinkDef d = this.linkDefs[i];
+        mut ArticulationLinkState s = this.linkStates[i];
+        if(i == 0u){
+            if(this.fixedBase && !this.baseKinematicVelocityDriven)
+                s.spatialVelocity = SpatialVec();
+            else
+                s.spatialVelocity = this.baseVelocity;
+        }
+        else if(this.isRootLink(i)){
+            if(!d.floatingRoot)
+                s.spatialVelocity = SpatialVec();
+            else if(s.isKinematic)
+                s.spatialVelocity = SpatialVecMake(VectorSingle(0.0f), VectorSingle(s.kinematicTargetVel3));
+        }
+        else if(this.isLinkDetached(i)){
+            s.spatialVelocity = SpatialVec();
+        }
+        else{
+            in Transform3D rp = this.m_relP2C[i];
+            in ArticulationSubspace sub = this.m_linkSubspaces[i];
+            SpatialVec vJ;
+            Array<f32, 3u> qdArr;
+            qdArr[0u] = s.qd3.x; qdArr[1u] = s.qd3.y; qdArr[2u] = s.qd3.z;
+            for(u32 a = 0u; a < sub.dofCount; ++a)
+                vJ = SpatialAdd(vJ, SpatialScale(sub.cols[a], qdArr[a]));
+            const SpatialVec vPar = SpatialTransformMotionP2C(VectorSingle(rp.position), VectorSingle(rp.rotation), this.linkStates[d.parentIndex].spatialVelocity);
+            s.spatialVelocity = SpatialAdd(vPar, vJ);
+        }
+    }
+}
+
+void Articulation::computeLinkSpatialVelocities(){
+    const usize n = this.linkDefs.size();
+    if(n == 0u)
+        return;
+    this.syncDofStateInputs();
+    this.ensureLinkCaches();
+    this.computeLinkSpatialVelocitiesInternal();
+    this.commitDofStateOutputs();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

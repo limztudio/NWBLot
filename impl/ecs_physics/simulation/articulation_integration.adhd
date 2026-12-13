@@ -1,0 +1,880 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/articulation_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 Articulation::checkSleepWakeNeeded(mut PhysicsWorld world){
+    if(!this.fixedBase){
+        if(
+            Length(VectorSingle(this.baseVelocity.lin).xyz) > this.sleepLinearThreshold
+            || Length(VectorSingle(this.baseVelocity.ang).xyz) > this.sleepAngularThreshold
+        )
+            return true;
+    }
+    const usize n = this.linkDefs.size();
+    for(usize i = 0u; i < n; ++i){
+        if(this.isLinkDetached(i))
+            continue;
+        in ArticulationLinkDef d = this.linkDefs[i];
+        in ArticulationLinkState s = this.linkStates[i];
+        if(LengthSq(VectorSingle(s.externalTau3).xyz) > 1.0e-10f)
+            return true;
+        if(
+            LengthSq(VectorSingle(s.externalForce.ang).xyz) > 1.0e-10f
+            || LengthSq(VectorSingle(s.externalForce.lin).xyz) > 1.0e-10f
+        )
+            return true;
+        if(this.isFloatingRootLink(i)){
+            if(
+                Length(VectorSingle(s.spatialVelocity.lin).xyz) > this.sleepLinearThreshold
+                || Length(VectorSingle(s.spatialVelocity.ang).xyz) > this.sleepAngularThreshold
+            )
+                return true;
+        }
+        else if(!this.isRootLink(i)){
+            if(d.jointType == ArticulationJointType::Prismatic){
+                if(Abs(VectorSingle(s.qd3.x)).x > this.sleepLinearThreshold)
+                    return true;
+            }
+            else if(d.jointType == ArticulationJointType::Planar){
+                const f32 linSq = s.qd3.x * s.qd3.x + s.qd3.y * s.qd3.y;
+                if(linSq > this.sleepLinearThreshold * this.sleepLinearThreshold || Abs(VectorSingle(s.qd3.z)).x > this.sleepAngularThreshold)
+                    return true;
+            }
+            else if(LengthSq(VectorSingle(s.qd3).xyz) > this.sleepAngularThreshold * this.sleepAngularThreshold){
+                return true;
+            }
+        }
+
+        if(!this.isRootLink(i) && d.enableDrive && !this.isLinkDetached(i) && i < this.m_linkSubspaces.size()){
+            const u32 dofs = this.m_linkSubspaces[i].dofCount;
+            if(d.useQuatDrive && d.jointType == ArticulationJointType::Spherical){
+                const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(d.driveTargetQuat));
+                const VectorSingle qCur = SafeNormalizeQuat(VectorSingle(s.jointRotation));
+                const f32 angErr = Length(ArticulationRotVecFromQuat(SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(qCur)))).xyz);
+                for(u32 a = 0u; a < dofs; ++a){
+                    if(!this.isDriveEnabledOnDof(d, a))
+                        continue;
+                    f32 tgtP = 0.0f; f32 tgtV = 0.0f; f32 kp = 0.0f; f32 kd = 0.0f; f32 maxF = 0.0f;
+                    this.resolveAxisDriveParams(d, a, tgtP, tgtV, kp, kd, maxF);
+                    if(maxF <= 0.0f)
+                        continue;
+                    if((kp > 0.0f && angErr > 0.02f) || (kd > 0.0f && Abs(VectorSingle(tgtV)).x > 0.02f))
+                        return true;
+                }
+            }
+            else{
+                for(u32 a = 0u; a < dofs; ++a){
+                    if(!this.isDriveEnabledOnDof(d, a))
+                        continue;
+                    f32 tgtP = 0.0f; f32 tgtV = 0.0f; f32 kp = 0.0f; f32 kd = 0.0f; f32 maxF = 0.0f;
+                    this.resolveAxisDriveParams(d, a, tgtP, tgtV, kp, kd, maxF);
+                    if(maxF <= 0.0f)
+                        continue;
+                    if((kp > 0.0f && Abs(VectorSingle(tgtP - this.readLinkDofVal(VectorSingle(s.q3), a))).x > 0.02f) || (kd > 0.0f && Abs(VectorSingle(tgtV)).x > 0.02f))
+                        return true;
+                }
+            }
+        }
+    }
+    if(this.enableContactCoupling){
+        this.refreshOwnProxyLookup();
+        if(!(this.isSleeping && this.m_sleepAggregateAabbValid && !this.m_fkDirty && this.m_linkShapeCacheValid)){
+            this.ensureForwardKinematicsValid();
+            this.ensureLinkShapeCache(world);
+            this.m_sleepAggregateAabb = this.m_aggregateAabb;
+            this.m_sleepAggregateAabbValid = this.m_aggregateAabbValid;
+        }
+        if(!this.m_sleepAggregateAabbValid)
+            return false;
+
+        const u64 queryMask = world.broadPhaseQueryMask(this.contactFilter);
+        const u32 queryLayerMask = world.broadPhaseQueryLayerMask(this.contactFilter);
+        if(queryMask == 0u || queryLayerMask == 0u)
+            return false;
+
+        const VectorSingle pad(0.005f, 0.005f, 0.005f, 0.0f);
+        const VectorSingle qMin = VectorSingle(this.m_sleepAggregateAabb.lowerBound) - pad;
+        const VectorSingle qMax = VectorSingle(this.m_sleepAggregateAabb.upperBound) + pad;
+
+        this.queryBroadphaseCandidateShapes(world, qMin, qMax, queryMask, queryLayerMask, false, this.m_sleepCandShapesScratch);
+
+        this.m_sleepActiveCandsScratch.clear();
+        for(usize ci = 0u; ci < this.m_sleepCandShapesScratch.size(); ++ci){
+            const u32 hIdx = this.m_sleepCandShapesScratch[ci];
+            if(hIdx >= cast<u32>(world.m_shapes.size()))
+                continue;
+            const ShapeId hSid = world.makeShapeId(hIdx);
+            if(!world.isValidShape(hSid))
+                continue;
+            in Shape hitShape = world.m_shapes[hIdx];
+            if(hitShape.isSensor() || !ShouldCollideFilters(this.contactFilter, hitShape.filter))
+                continue;
+            const Expected<BodyId> hb = world.tryGetShapeBody(hSid);
+            if(!hb.has_value() || this.isOwnProxyBody(hb.value()))
+                continue;
+            in Body b = world.m_bodies[hb.value().index];
+            if(b.type == BodyType::Dynamic){
+                if(world.isBodyAwake(hb.value()))
+                    this.m_sleepActiveCandsScratch.push_back(hIdx);
+            }
+            else if(b.type == BodyType::Kinematic && b.setIndex < world.m_solverSets.size() && b.localIndex < world.m_solverSets[b.setIndex].states.size()){
+                in BodyState bs = world.m_solverSets[b.setIndex].states[b.localIndex];
+                if(LengthSq(VectorSingle(bs.linearVelocity).xyz) > 1.0e-6f || LengthSq(VectorSingle(bs.angularVelocity).xyz) > 1.0e-6f)
+                    this.m_sleepActiveCandsScratch.push_back(hIdx);
+            }
+        }
+
+        if(this.m_sleepActiveCandsScratch.empty())
+            return false;
+
+        for(usize aci = 0u; aci < this.m_sleepActiveCandsScratch.size(); ++aci){
+            const u32 hIdx = this.m_sleepActiveCandsScratch[aci];
+            in Shape hitShape = world.m_shapes[hIdx];
+            in Body bHit = world.m_bodies[hitShape.bodyId];
+            if(bHit.setIndex >= world.m_solverSets.size() || bHit.localIndex >= world.m_solverSets[bHit.setIndex].sims.size())
+                continue;
+            in BodySim simHit = world.m_solverSets[bHit.setIndex].sims[bHit.localIndex];
+            const VectorSingle posB = VectorSingle(simHit.transform.position);
+            const VectorSingle rotB = SafeNormalizeQuat(VectorSingle(simHit.transform.rotation));
+            VectorSingle hMin(0.0f);
+            VectorSingle hMax(0.0f);
+            ComputeShapeWorldAabbValues(hitShape, posB, rotB, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, hMin, hMax);
+            hMin = hMin - pad;
+            hMax = hMax + pad;
+
+            for(usize i = 0u; i < n; ++i){
+                if(this.isLinkDetached(i) || (this.m_selfColLinkHasShapesScratch[i] & 1u) == 0u)
+                    continue;
+                const VectorSingle posL(this.m_cachedLinkPosScratch[i]);
+                const VectorSingle rotL(this.m_cachedLinkRotScratch[i]);
+                const usize off = cast<usize>(this.m_selfColShapeOffsetsScratch[i]);
+                const usize cnt = cast<usize>(this.m_selfColShapeCountsScratch[i]);
+                for(usize si = 0u; si < cnt; ++si){
+                    const usize slot = off + si;
+                    const ShapeId sId = this.m_selfColAllShapesScratch[slot];
+                    in Shape linkShape = world.m_shapes[sId.index];
+                    if(!ShouldCollideFilters(linkShape.filter, hitShape.filter))
+                        continue;
+                    in Aabb3D sBox = this.m_selfColShapeAabbsScratch[slot];
+                    if(!AabbOverlapsValues(VectorSingle(sBox.lowerBound), VectorSingle(sBox.upperBound), hMin, hMax))
+                        continue;
+                    const Manifold m = CollideShapePair(linkShape, posL, rotL, hitShape, posB, rotB, 0.0f, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes);
+                    if(m.pointCount() > 0u)
+                        return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+void Articulation::applyHardLimitsForLink(in usize i, in f32 subDt, in f32 invSubDt){
+    in ArticulationLinkDef d = this.linkDefs[i];
+    in ArticulationSubspace sub = this.m_linkSubspaces[i];
+    mut ArticulationLinkState s = this.linkStates[i];
+    const f32 e = Clamp(d.limitRestitution, 0.0f, 1.0f);
+    const f32 dampDecay = Exp(VectorSingle(-Max(0.0f, d.limitDamping) * subDt)).x;
+
+    if(d.jointType == ArticulationJointType::Spherical && d.useEllipticConeLimit){
+        VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+        this.resolveLinkBasis(i, d, a0, a1, a2);
+        f32 twist = 0.0f;
+        f32 swingY = 0.0f;
+        f32 swingZ = 0.0f;
+        DecomposeSwingTwistAroundAxis(VectorSingle(s.jointRotation), a0, a1, a2, twist, swingY, swingZ);
+
+        f32 twLo = -s_Pi; f32 twHi = s_Pi;
+        this.resolveAxisLimit(d, 0u, twLo, twHi);
+        b8 modified = false;
+        if(this.isLimitEnabledOnDof(d, 0u) && twLo <= twHi){
+            if(twist < twLo){
+                twist = twLo;
+                modified = true;
+                if(s.qd3.x < 0.0f){
+                    f32 tgtQd = 0.0f;
+                    if(Abs(VectorSingle(s.qd3.x)).x > 1.0f)
+                        tgtQd = -e * s.qd3.x * dampDecay;
+                    if(this.evaluateSparseOneLinkImpulseSweep(i, SpatialVec(), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), this.m_impU3, this.m_impDv)){
+                        const f32 resp = this.m_impU3[i].x;
+                        if(resp > 1.0e-9f){
+                            const f32 jImp = (tgtQd - s.qd3.x) / resp;
+                            this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, jImp);
+                            this.accumulateJointReactionImpulse(i, 0u, jImp, invSubDt);
+                        }
+                    }
+                }
+            }
+            else if(twist > twHi){
+                twist = twHi;
+                modified = true;
+                if(s.qd3.x > 0.0f){
+                    f32 tgtQd = 0.0f;
+                    if(Abs(VectorSingle(s.qd3.x)).x > 1.0f)
+                        tgtQd = -e * s.qd3.x * dampDecay;
+                    if(this.evaluateSparseOneLinkImpulseSweep(i, SpatialVec(), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), this.m_impU3, this.m_impDv)){
+                        const f32 resp = this.m_impU3[i].x;
+                        if(resp > 1.0e-9f){
+                            const f32 jImp = (tgtQd - s.qd3.x) / resp;
+                            this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, jImp);
+                            this.accumulateJointReactionImpulse(i, 0u, jImp, invSubDt);
+                        }
+                    }
+                }
+            }
+        }
+
+        f32 clY = swingY;
+        f32 clZ = swingZ;
+        f32 invR = 1.0f;
+        f32 nY = 0.0f;
+        f32 nZ = 0.0f;
+        b8 hasGradNorm = false;
+        if(this.evaluateEllipticSwingLimit(d, swingY, swingZ, clY, clZ, invR, hasGradNorm, nY, nZ)){
+            swingY = clY;
+            swingZ = clZ;
+            modified = true;
+            if(hasGradNorm){
+                const f32 vOut = s.qd3.y * nY + s.qd3.z * nZ;
+                if(vOut > 0.0f){
+                    f32 tgtVOut = 0.0f;
+                    if(vOut > 1.0f)
+                        tgtVOut = -e * vOut * dampDecay;
+                    if(this.evaluateSparseOneLinkImpulseSweep(i, SpatialVec(), VectorSingle(0.0f, nY, nZ, 0.0f), this.m_impU3, this.m_impDv)){
+                        const f32 resp = this.m_impU3[i].y * nY + this.m_impU3[i].z * nZ;
+                        if(resp > 1.0e-9f){
+                            const f32 jImp = (tgtVOut - vOut) / resp;
+                            this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, jImp);
+                            this.accumulateJointReactionImpulse(i, 1u, jImp * nY, invSubDt);
+                            this.accumulateJointReactionImpulse(i, 2u, jImp * nZ, invSubDt);
+                        }
+                    }
+                }
+            }
+        }
+
+        if(modified){
+            const VectorSingle qSwingNew = ArticulationQuatFromRotVec(a1 * swingY + a2 * swingZ);
+            const VectorSingle qTwistNew = QuaternionRotationNormal(a0, twist);
+            s.jointRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(qSwingNew, qTwistNew)));
+            const VectorSingle rvPost = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
+            s.q3 = f32x4(Dot(rvPost.xyz, a0.xyz), Dot(rvPost.xyz, a1.xyz), Dot(rvPost.xyz, a2.xyz), 0.0f);
+        }
+        return;
+    }
+
+    b8 clampedRotVec = false;
+    for(u32 a = 0u; a < sub.dofCount; ++a){
+        if(!this.isLimitEnabledOnDof(d, a))
+            continue;
+        f32 limLo = -s_Pi;
+        f32 limHi = s_Pi;
+        this.resolveAxisLimit(d, a, limLo, limHi);
+        if(limLo > limHi)
+            continue;
+        f32 curQ = this.readLinkDofVal(VectorSingle(s.q3), a);
+        const f32 oldQd = this.readLinkDofVal(VectorSingle(s.qd3), a);
+        b8 hitLimit = false;
+        f32 targetQd = oldQd;
+        if(curQ < limLo){
+            curQ = limLo;
+            s.q3 = f32x4(this.withVecComp(VectorSingle(s.q3), a, curQ), 0.0f);
+            clampedRotVec = true;
+            if(oldQd < 0.0f){
+                targetQd = 0.0f;
+                if(Abs(VectorSingle(oldQd)).x > 1.0f)
+                    targetQd = -e * oldQd * dampDecay;
+                hitLimit = true;
+            }
+        }
+        else if(curQ > limHi){
+            curQ = limHi;
+            s.q3 = f32x4(this.withVecComp(VectorSingle(s.q3), a, curQ), 0.0f);
+            clampedRotVec = true;
+            if(oldQd > 0.0f){
+                targetQd = 0.0f;
+                if(Abs(VectorSingle(oldQd)).x > 1.0f)
+                    targetQd = -e * oldQd * dampDecay;
+                hitLimit = true;
+            }
+        }
+        if(hitLimit){
+            const VectorSingle unitImp = this.withVecComp(VectorSingle(0.0f), a, 1.0f);
+            if(this.evaluateSparseOneLinkImpulseSweep(i, SpatialVec(), unitImp, this.m_impU3, this.m_impDv)){
+                const f32 resp = this.readLinkDofVal(VectorSingle(this.m_impU3[i]), a);
+                if(resp > 1.0e-9f){
+                    const f32 jImp = (targetQd - oldQd) / resp;
+                    this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, jImp);
+                    this.accumulateJointReactionImpulse(i, a, jImp, invSubDt);
+                }
+            }
+        }
+    }
+    if(clampedRotVec && d.jointType == ArticulationJointType::Spherical){
+        VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+        this.resolveLinkBasis(i, d, a0, a1, a2);
+        const VectorSingle rvPost = a0 * s.q3.x + a1 * s.q3.y + a2 * s.q3.z;
+        s.jointRotation = f32x4(ArticulationQuatFromRotVec(rvPost));
+    }
+}
+
+void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, in f32 subDt){
+    if(!this.enableCcd || this.linkDefs.size() != this.m_prevLinkTransformsScratch.size())
+        return;
+    this.refreshOwnProxyLookup();
+    const f32 minMoveSq = this.ccdMotionThreshold * this.ccdMotionThreshold;
+    const f32 invSubDt = 1.0f / subDt;
+    const usize n = this.linkDefs.size();
+
+    f32 minToi = 1.0f;
+    b8 hasEarliestHit = false;
+    usize hitLinkIdx = 0u;
+    VectorSingle hitPt(0.0f);
+    VectorSingle hitNOut(0.0f, 1.0f, 0.0f, 0.0f);
+    BodyId hitBodyId;
+
+    for(usize i = 0u; i < n; ++i){
+        if(this.isLinkDetached(i))
+            continue;
+        in ArticulationLinkDef d = this.linkDefs[i];
+        if(!d.proxyBodyId.valid() || !world.isValidBody(d.proxyBodyId))
+            continue;
+        const VectorSingle prevPos(this.m_prevLinkTransformsScratch[i].position);
+        const VectorSingle prevRot = SafeNormalizeQuat(VectorSingle(this.m_prevLinkTransformsScratch[i].rotation));
+        const VectorSingle currPos(this.linkStates[i].worldTransform.position);
+        const VectorSingle currRot = SafeNormalizeQuat(VectorSingle(this.linkStates[i].worldTransform.rotation));
+
+        world.bodyShapes(d.proxyBodyId, this.m_proxyShapesScratch);
+        for(usize si = 0u; si < this.m_proxyShapesScratch.size(); ++si){
+            const ShapeId sId = this.m_proxyShapesScratch[si];
+            if(!world.isValidShape(sId))
+                continue;
+            in Shape s = world.m_shapes[sId.index];
+            if(s.isSensor() || !IsConvexShapeForProxy(s, world.m_scaledShapes))
+                continue;
+            const VectorSingle localPos = VectorSingle(s.localTransform.position);
+            const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(s.localTransform.rotation));
+            const VectorSingle sPrevPos = TransformPointValues(prevPos, prevRot, localPos);
+            const VectorSingle sCurrPos = TransformPointValues(currPos, currRot, localPos);
+            const VectorSingle sPrevRot = SafeNormalizeQuat(QuaternionMultiply(prevRot, localRot));
+            const VectorSingle sCurrRot = SafeNormalizeQuat(QuaternionMultiply(currRot, localRot));
+            const VectorSingle sDisp = sCurrPos - sPrevPos;
+            const f32 sDispSq = LengthSq(sDisp.xyz);
+            VectorSingle dQRot = QuaternionMultiply(sCurrRot, QuaternionConjugate(sPrevRot));
+            if(dQRot.w < 0.0f)
+                dQRot = -dQRot;
+            const f32 rotAngle = Length(ArticulationRotVecFromQuat(dQRot).xyz);
+
+            VectorSingle sMin(0.0f);
+            VectorSingle sMax(0.0f);
+            ComputeShapeWorldAabbValues(s, VectorSingle(0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, sMin, sMax);
+            const f32 shapeRadius = 0.5f * Length((sMax - sMin).xyz);
+            if(sDispSq < minMoveSq && (rotAngle * shapeRadius) < this.ccdMotionThreshold)
+                continue;
+
+            Array<f32x3u, 2u> inlinePts;
+            const ShapeProxyView pv = MakeShapeProxyViewFromShape(s, world.m_hullShapes, world.m_scaledShapes, inlinePts);
+            ShapeCastInput scIn;
+            scIn.originTransform = Transform3D(sPrevPos, sPrevRot);
+            scIn.translation = f32x4(sDisp, 0.0f);
+            scIn.hasRotation = (rotAngle > 1.0e-3f);
+            scIn.endRotation = f32x4(sCurrRot);
+            scIn.filter = this.contactFilter;
+            scIn.ignoreBodyId = d.proxyBodyId;
+            scIn.ignoreShapeId = sId;
+            scIn.hitSensors = false;
+            ShapeCastHit hit = world.shapeCastClosestView(pv, scIn);
+            if(!hit.hit || hit.fraction <= 0.0f || hit.fraction >= minToi || !world.isValidShape(hit.shapeId))
+                continue;
+            in Shape hitShape = world.m_shapes[hit.shapeId.index];
+            if(!ShouldCollideFilters(s.filter, hitShape.filter))
+                continue;
+            const Expected<BodyId> hb = world.tryGetShapeBody(hit.shapeId);
+            if(!hb.has_value() || this.isOwnProxyBody(hb.value()))
+                continue;
+            const BodyId candBodyId = hb.value();
+            if(world.isBodyPairIgnoredInternal(d.proxyBodyId.index, candBodyId.index))
+                continue;
+
+            const VectorSingle candNOut = SafeNormalizeVec3(VectorSingle(hit.normal), -SafeNormalizeVec3(sDisp, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
+            const VectorSingle candPt(hit.point);
+            VectorSingle candVHit(0.0f);
+            in Body bCand = world.m_bodies[candBodyId.index];
+            if(bCand.setIndex < world.m_solverSets.size() && bCand.localIndex < world.m_solverSets[bCand.setIndex].sims.size()){
+                in SolverSet ssCand = world.m_solverSets[bCand.setIndex];
+                in BodySim simCand = ssCand.sims[bCand.localIndex];
+                const b8 candCanMove = (bCand.type == BodyType::Dynamic || bCand.type == BodyType::Kinematic);
+                if(candCanMove && bCand.localIndex < ssCand.states.size()){
+                    in BodyState stCand = ssCand.states[bCand.localIndex];
+                    candVHit = VectorSingle(stCand.linearVelocity) + Cross(VectorSingle(stCand.angularVelocity), candPt - simCand.center());
+                }
+            }
+            const VectorSingle candVLink = this.linkPointWorldVelocity(i, candPt);
+            if(Dot((candVLink - candVHit).xyz, candNOut.xyz) >= 0.0f)
+                continue;
+
+            minToi = hit.fraction;
+            hasEarliestHit = true;
+            hitLinkIdx = i;
+            hitPt = candPt;
+            hitNOut = candNOut;
+            hitBodyId = candBodyId;
+        }
+    }
+
+    if(!hasEarliestHit || minToi >= 1.0f)
+        return;
+
+    if(!this.fixedBase || this.baseKinematicVelocityDriven){
+        this.baseTransform.position = f32x4(Lerp(VectorSingle(this.m_prevBaseTransform.position), VectorSingle(this.baseTransform.position), minToi), 0.0f);
+        this.baseTransform.rotation = f32x4(QuatSlerp(VectorSingle(this.m_prevBaseTransform.rotation), VectorSingle(this.baseTransform.rotation), minToi));
+    }
+    for(usize k = 1u; k < n; ++k){
+        if(this.isRootLink(k)){
+            if(this.isFloatingRootLink(k) && k < this.m_prevRootTransformsScratch.size()){
+                mut ArticulationLinkState sk = this.linkStates[k];
+                sk.worldTransform.position = f32x4(Lerp(VectorSingle(this.m_prevRootTransformsScratch[k].position), VectorSingle(sk.worldTransform.position), minToi), 0.0f);
+                sk.worldTransform.rotation = f32x4(QuatSlerp(VectorSingle(this.m_prevRootTransformsScratch[k].rotation), VectorSingle(sk.worldTransform.rotation), minToi));
+            }
+            continue;
+        }
+        if(this.isLinkDetached(k) || k >= this.m_prevQ3Scratch.size())
+            continue;
+        in ArticulationLinkDef dk = this.linkDefs[k];
+        mut ArticulationLinkState sk = this.linkStates[k];
+        if(sk.isKinematic)
+            continue;
+        if(dk.jointType == ArticulationJointType::Spherical && k < this.m_prevJointRotScratch.size()){
+            VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+            this.resolveLinkBasis(k, dk, a0, a1, a2);
+            sk.jointRotation = f32x4(QuatSlerp(VectorSingle(this.m_prevJointRotScratch[k]), VectorSingle(sk.jointRotation), minToi));
+            const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(sk.jointRotation));
+            sk.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
+        }
+        else{
+            sk.q3 = f32x4(Lerp(VectorSingle(this.m_prevQ3Scratch[k]), VectorSingle(sk.q3), minToi), 0.0f);
+        }
+    }
+    this.m_fkDirty = true;
+    if(this.m_hasPoseDependentSubspace)
+        this.refreshPoseDependentSubspaces();
+    this.computeForwardKinematics();
+    this.computeLinkSpatialVelocitiesInternal();
+    this.computeForwardDynamicsAbaCore(VectorSingle(0.0f), 0.0f, false, false);
+
+    f32 invHitMass = 0.0f;
+    SymMat3 invHitInertiaWorld;
+    VectorSingle comHit(0.0f);
+    VectorSingle vHit(0.0f);
+    b8 hitIsDynamic = false;
+    in Body bHit = world.m_bodies[hitBodyId.index];
+    if(bHit.setIndex < world.m_solverSets.size() && bHit.localIndex < world.m_solverSets[bHit.setIndex].sims.size()){
+        in SolverSet ssHit = world.m_solverSets[bHit.setIndex];
+        in BodySim simHit = ssHit.sims[bHit.localIndex];
+        comHit = simHit.center();
+        const b8 hitCanMove = (bHit.type == BodyType::Dynamic || bHit.type == BodyType::Kinematic);
+        if(hitCanMove && bHit.localIndex < ssHit.states.size()){
+            in BodyState stHit = ssHit.states[bHit.localIndex];
+            vHit = VectorSingle(stHit.linearVelocity) + Cross(VectorSingle(stHit.angularVelocity), hitPt - comHit);
+        }
+        if(bHit.type == BodyType::Dynamic){
+            hitIsDynamic = true;
+            invHitMass = simHit.invMass();
+            invHitInertiaWorld = SymMat3FromMatrix3(Matrix3MaskAngularLocks(Matrix3FromSymMat3(simHit.invInertiaWorld), bHit.flags));
+        }
+    }
+    const VectorSingle vLink = this.linkPointWorldVelocity(hitLinkIdx, hitPt);
+    const f32 vRelN = Dot((vLink - vHit).xyz, hitNOut.xyz);
+    if(vRelN < 0.0f){
+        f32 invArtN = 0.0f;
+        b8 haveArt = false;
+        if(this.evaluateWorldImpulseSweep(hitLinkIdx, hitPt, hitNOut, this.m_impU3, this.m_impDv)){
+            in Transform3D lXf = this.linkStates[hitLinkIdx].worldTransform;
+            const VectorSingle qLink = SafeNormalizeQuat(VectorSingle(lXf.rotation));
+            const VectorSingle rLocal = Vector3InverseRotate(hitPt - VectorSingle(lXf.position), qLink);
+            const VectorSingle vPtLocal = VectorSingle(this.m_impDv[hitLinkIdx].lin) + Cross(VectorSingle(this.m_impDv[hitLinkIdx].ang), rLocal);
+            invArtN = Max(0.0f, Dot(hitNOut.xyz, Vector3Rotate(vPtLocal, qLink).xyz));
+            haveArt = true;
+        }
+        const VectorSingle rB = hitPt - comHit;
+        const VectorSingle rxn = Cross(rB, hitNOut);
+        f32 invHitN = 0.0f;
+        if(hitIsDynamic)
+            invHitN = invHitMass + Dot(rxn.xyz, Matrix3MulVec(Matrix3FromSymMat3(invHitInertiaWorld), rxn).xyz);
+        const f32 effInvN = invArtN + invHitN;
+        if(effInvN > 1.0e-8f){
+            const f32 jN = (-(1.0f + Clamp(this.contactRestitution, 0.0f, 1.0f)) * vRelN) / effInvN;
+            if(jN > 0.0f){
+                if(haveArt){
+                    this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, jN);
+                    this.accumulateReactionImpulseOnLink(hitLinkIdx, hitPt, hitNOut * jN, invSubDt);
+                }
+                if(hitIsDynamic)
+                    this.applyDynamicHitBodyImpulse(world, hitBodyId, hitNOut * jN, rB, 1.0f, 1.0f);
+            }
+        }
+    }
+}
+
+void Articulation::step(mut PhysicsWorld world, in f32 dt){
+    if(dt <= 0.0f || this.linkDefs.empty())
+        return;
+    this.syncDofStateInputs();
+    this.ensureLinkCaches();
+    this.refreshOwnProxyLookup();
+    this.refreshDetachedMask();
+    this.stepBreakEvents.clear();
+    if(this.enableContactCoupling || this.enableSelfCollision || this.enableCcd)
+        world.ensureCpuBroadphaseSynced();
+
+    if(this.enableSleep && this.isSleeping){
+        this.ensureForwardKinematicsValid();
+        if(this.checkSleepWakeNeeded(world)){
+            this.wake();
+        }
+        else{
+            this.zeroSleepingKinematicProxies(world);
+            if(!this.imuSensors.empty() || !this.forceTorqueSensors.empty() || !this.contactSensors.empty()){
+                this.m_imuTotalAccelScratch.assign(this.linkStates.size(), SpatialVec());
+                this.updateSensors(world.gravity());
+            }
+            return;
+        }
+    }
+
+    const usize nTotal = this.linkDefs.size();
+    b8 hasBreakable = false;
+    for(usize bi = 1u; bi < nTotal; ++bi){
+        if(this.isLinkDetached(bi))
+            continue;
+        if(this.linkDefs[bi].breakForce > 0.0f || this.linkDefs[bi].breakTorque > 0.0f){
+            hasBreakable = true;
+            break;
+        }
+    }
+
+    const VectorSingle gravityW = world.gravity();
+    const u32 steps = Max(1u, this.subSteps);
+    const f32 subDt = dt / cast<f32>(steps);
+    const f32 invSubDt = 1.0f / subDt;
+
+    for(u32 st = 0u; st < steps; ++st){
+        const usize n = this.linkDefs.size();
+        const b8 isFinalSubstep = (st + 1u == steps);
+        const b8 needReactions = isFinalSubstep || hasBreakable;
+        this.m_recordReactionForcesThisSubstep = needReactions;
+
+        if(this.enableCcd){
+            this.ensureForwardKinematicsValid();
+            this.m_prevBaseTransform = this.baseTransform;
+            this.m_prevLinkTransformsScratch.resize(n);
+            this.m_prevRootTransformsScratch.resize(n);
+            this.m_prevQ3Scratch.resize(n);
+            this.m_prevJointRotScratch.resize(n);
+            for(usize i = 0u; i < n; ++i){
+                this.m_prevLinkTransformsScratch[i] = this.linkStates[i].worldTransform;
+                this.m_prevRootTransformsScratch[i] = this.linkStates[i].worldTransform;
+                this.m_prevQ3Scratch[i] = this.linkStates[i].q3;
+                this.m_prevJointRotScratch[i] = this.linkStates[i].jointRotation;
+            }
+        }
+
+        this.computeForwardDynamicsAbaCore(gravityW, subDt, false, needReactions);
+
+        if(!this.fixedBase){
+            in SpatialVec a0 = this.m_accel[0u];
+            this.baseVelocity.ang = f32x4(VectorSingle(this.baseVelocity.ang) + VectorSingle(a0.ang) * subDt, 0.0f);
+            this.baseVelocity.lin = f32x4(VectorSingle(this.baseVelocity.lin) + VectorSingle(a0.lin) * subDt, 0.0f);
+        }
+        if(!this.fixedBase || this.baseKinematicVelocityDriven){
+            const VectorSingle wWorld = Vector3Rotate(VectorSingle(this.baseVelocity.ang), VectorSingle(this.baseTransform.rotation));
+            const VectorSingle vWorld = Vector3Rotate(VectorSingle(this.baseVelocity.lin), VectorSingle(this.baseTransform.rotation));
+            this.baseTransform.position = f32x4(VectorSingle(this.baseTransform.position) + vWorld * subDt, 0.0f);
+            this.baseTransform.rotation = f32x4(IntegrateDeltaQuaternion(VectorSingle(this.baseTransform.rotation), wWorld, subDt));
+            this.m_fkDirty = true;
+        }
+
+        for(usize i = 1u; i < n; ++i){
+            if(this.isRootLink(i)){
+                if(this.isFloatingRootLink(i)){
+                    mut ArticulationLinkState s = this.linkStates[i];
+                    if(s.isKinematic){
+                        s.spatialVelocity = SpatialVecMake(VectorSingle(0.0f), VectorSingle(s.kinematicTargetVel3));
+                    }
+                    else{
+                        in SpatialVec ai = this.m_accel[i];
+                        s.spatialVelocity.ang = f32x4(VectorSingle(s.spatialVelocity.ang) + VectorSingle(ai.ang) * subDt, 0.0f);
+                        s.spatialVelocity.lin = f32x4(VectorSingle(s.spatialVelocity.lin) + VectorSingle(ai.lin) * subDt, 0.0f);
+                    }
+                    const VectorSingle wWorld = Vector3Rotate(VectorSingle(s.spatialVelocity.ang), VectorSingle(s.worldTransform.rotation));
+                    const VectorSingle vWorld = Vector3Rotate(VectorSingle(s.spatialVelocity.lin), VectorSingle(s.worldTransform.rotation));
+                    s.worldTransform.position = f32x4(VectorSingle(s.worldTransform.position) + vWorld * subDt, 0.0f);
+                    s.worldTransform.rotation = f32x4(IntegrateDeltaQuaternion(VectorSingle(s.worldTransform.rotation), wWorld, subDt));
+                    this.m_fkDirty = true;
+                }
+                continue;
+            }
+            if(this.isLinkDetached(i))
+                continue;
+            in ArticulationLinkDef d = this.linkDefs[i];
+            in ArticulationSubspace sub = this.m_linkSubspaces[i];
+            if(sub.dofCount == 0u)
+                continue;
+            mut ArticulationLinkState s = this.linkStates[i];
+            if(s.isKinematic){
+                s.qd3 = s.kinematicTargetVel3;
+            }
+            else{
+                s.qd3 = f32x4(VectorSingle(s.qd3) + VectorSingle(s.qdd3) * subDt, 0.0f);
+                this.clampLinkVelocityLimits(i);
+            }
+
+            if(d.jointType == ArticulationJointType::Spherical){
+                VectorSingle a0(0.0f);
+                VectorSingle a1(0.0f);
+                VectorSingle a2(0.0f);
+                this.resolveLinkBasis(i, d, a0, a1, a2);
+                const VectorSingle omegaPost = a0 * s.qd3.x + a1 * s.qd3.y + a2 * s.qd3.z;
+                const VectorSingle dqLocal = ArticulationQuatFromRotVec(omegaPost * subDt);
+                s.jointRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(VectorSingle(s.jointRotation), dqLocal)));
+                const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
+                s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
+            }
+            else{
+                s.q3 = f32x4(VectorSingle(s.q3) + VectorSingle(s.qd3) * subDt, 0.0f);
+            }
+
+            if(!s.isKinematic && d.enableLimit && d.limitStiffness <= 0.0f)
+                this.applyHardLimitsForLink(i, subDt, invSubDt);
+
+            this.m_fkDirty = true;
+        }
+
+        if(this.m_hasPoseDependentSubspace)
+            this.refreshPoseDependentSubspaces();
+        this.computeForwardKinematics();
+        this.computeLinkSpatialVelocitiesInternal();
+        if(this.enableCcd)
+            this.runSubstepSweptCcd(world, subDt);
+        this.gatherSubstepContacts(world);
+        const b8 captureImuPrePgs = (isFinalSubstep && !this.imuSensors.empty());
+        if(captureImuPrePgs){
+            this.m_imuPrePgsVelScratch.resize(n);
+            for(usize i = 0u; i < n; ++i)
+                this.m_imuPrePgsVelScratch[i] = this.linkStates[i].spatialVelocity;
+        }
+        this.solveSubstepUnifiedPgs(world, subDt);
+        b8 anyVelLimitClamped = false;
+        for(usize i = 1u; i < n; ++i){
+            if(this.clampLinkVelocityLimits(i))
+                anyVelLimitClamped = true;
+        }
+        if(anyVelLimitClamped)
+            this.computeLinkSpatialVelocitiesInternal();
+        if(captureImuPrePgs){
+            this.m_imuTotalAccelScratch.resize(n);
+            for(usize i = 0u; i < n; ++i){
+                in SpatialVec preV = this.m_imuPrePgsVelScratch[i];
+                in SpatialVec postV = this.linkStates[i].spatialVelocity;
+                in SpatialVec baseA = this.m_accel[i];
+                const VectorSingle dAng = (VectorSingle(postV.ang) - VectorSingle(preV.ang)) * invSubDt;
+                const VectorSingle dLin = (VectorSingle(postV.lin) - VectorSingle(preV.lin)) * invSubDt;
+                this.m_imuTotalAccelScratch[i] = SpatialVecMake(VectorSingle(baseA.ang) + dAng, VectorSingle(baseA.lin) + dLin);
+            }
+        }
+
+        if(hasBreakable){
+            b8 anyBrokenThisSubstep = false;
+            for(usize i = 1u; i < n; ++i){
+                if(this.isRootLink(i) || this.isLinkDetached(i))
+                    continue;
+                in ArticulationLinkDef d = this.linkDefs[i];
+                if(d.breakForce <= 0.0f && d.breakTorque <= 0.0f)
+                    continue;
+                const SpatialVec rJoint = SpatialTransformForceC2P(
+                    VectorSingle(d.jointToChild.position),
+                    VectorSingle(d.jointToChild.rotation),
+                    this.linkStates[i].measuredReactionForce
+                );
+                const f32 fMag = Length(VectorSingle(rJoint.lin).xyz);
+                const f32 tMag = Length(VectorSingle(rJoint.ang).xyz);
+                const b8 forceExceeded = (d.breakForce > 0.0f && fMag > d.breakForce);
+                const b8 torqueExceeded = (d.breakTorque > 0.0f && tMag > d.breakTorque);
+                if(forceExceeded || torqueExceeded){
+                    this.linkStates[i].jointBroken = true;
+                    anyBrokenThisSubstep = true;
+                    if(this.enableBreakEvents){
+                        ArticulationJointBreakEvent ev;
+                        ev.linkIndex = cast<u32>(i);
+                        ev.forceMagnitude = fMag;
+                        ev.torqueMagnitude = tMag;
+                        this.stepBreakEvents.push_back(ev);
+                    }
+                }
+            }
+            if(anyBrokenThisSubstep){
+                Vector<u8> prevDet = this.m_linkDetachedMask;
+                this.refreshDetachedMask();
+                for(usize k = 1u; k < n; ++k){
+                    const b8 wasDet = (k < prevDet.size() && prevDet[k] != 0u);
+                    if(!wasDet && this.isLinkDetached(k)){
+                        in ArticulationLinkDef dk = this.linkDefs[k];
+                        mut ArticulationLinkState sk = this.linkStates[k];
+                        if(dk.proxyBodyId.valid() && world.isValidBody(dk.proxyBodyId)){
+                            in Transform3D xfk = sk.worldTransform;
+                            const VectorSingle qk = SafeNormalizeQuat(VectorSingle(xfk.rotation));
+                            const VectorSingle angLoc = VectorSingle(sk.spatialVelocity.ang);
+                            const VectorSingle linComLoc = VectorSingle(sk.spatialVelocity.lin) + Cross(angLoc, VectorSingle(dk.comLocal));
+                            const VectorSingle linW = Vector3Rotate(linComLoc, qk);
+                            const VectorSingle angW = Vector3Rotate(angLoc, qk);
+                            world.setBodyTransform(dk.proxyBodyId, VectorSingle(xfk.position), qk);
+                            const Expected<BodyType> bt = world.tryGetBodyType(dk.proxyBodyId);
+                            if(bt.has_value() && bt.value() != BodyType::Dynamic){
+                                world.setBodyType(dk.proxyBodyId, BodyType::Dynamic);
+                                world.flushDirtyBodyMasses();
+                                const Expected<f32> curM = world.tryGetBodyMass(dk.proxyBodyId);
+                                if(!curM.has_value() || curM.value() <= 1.0e-5f){
+                                    MassData md;
+                                    md.setCenterMass(VectorSingle(dk.comLocal), Max(1.0e-3f, dk.mass));
+                                    if(dk.useFullInertiaTensor){
+                                        md.inertia.row0 = f32x4(dk.inertiaTensor.m00, dk.inertiaTensor.m01, dk.inertiaTensor.m02, 0.0f);
+                                        md.inertia.row1 = f32x4(dk.inertiaTensor.m01, dk.inertiaTensor.m11, dk.inertiaTensor.m12, 0.0f);
+                                        md.inertia.row2 = f32x4(dk.inertiaTensor.m02, dk.inertiaTensor.m12, dk.inertiaTensor.m22, 0.0f);
+                                    }
+                                    else{
+                                        const f32 ix = Max(1.0e-4f, dk.inertiaDiag.x);
+                                        const f32 iy = Max(1.0e-4f, dk.inertiaDiag.y);
+                                        const f32 iz = Max(1.0e-4f, dk.inertiaDiag.z);
+                                        md.inertia.row0 = f32x4(ix, 0.0f, 0.0f, 0.0f);
+                                        md.inertia.row1 = f32x4(0.0f, iy, 0.0f, 0.0f);
+                                        md.inertia.row2 = f32x4(0.0f, 0.0f, iz, 0.0f);
+                                    }
+                                    world.setBodyMassData(dk.proxyBodyId, md);
+                                }
+                            }
+                            world.setLinearVelocity(dk.proxyBodyId, linW);
+                            world.setAngularVelocity(dk.proxyBodyId, angW);
+                        }
+                        sk.qd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                        sk.qdd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                        sk.spatialVelocity = SpatialVec();
+                    }
+                }
+                hasBreakable = false;
+                for(usize k = 1u; k < n; ++k){
+                    if(!this.isLinkDetached(k) && (this.linkDefs[k].breakForce > 0.0f || this.linkDefs[k].breakTorque > 0.0f)){
+                        hasBreakable = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    this.m_recordReactionForcesThisSubstep = true;
+
+    this.ensureForwardKinematicsValid();
+    this.computeLinkSpatialVelocitiesInternal();
+
+    if(this.enableSleep){
+        f32 maxLinSp = 0.0f;
+        f32 maxAngSp = 0.0f;
+        for(usize i = 0u; i < this.linkStates.size(); ++i){
+            if(this.isLinkDetached(i))
+                continue;
+            in SpatialVec sv = this.linkStates[i].spatialVelocity;
+            maxLinSp = Max(maxLinSp, Length(VectorSingle(sv.lin).xyz));
+            maxAngSp = Max(maxAngSp, Length(VectorSingle(sv.ang).xyz));
+            if(!this.isRootLink(i) && i < this.linkDefs.size()){
+                in ArticulationLinkDef d = this.linkDefs[i];
+                in ArticulationLinkState s = this.linkStates[i];
+                if(d.jointType == ArticulationJointType::Prismatic)
+                    maxLinSp = Max(maxLinSp, Abs(VectorSingle(s.qd3.x)).x);
+                else if(d.jointType == ArticulationJointType::Planar){
+                    maxLinSp = Max(maxLinSp, Sqrt(VectorSingle(s.qd3.x * s.qd3.x + s.qd3.y * s.qd3.y)).x);
+                    maxAngSp = Max(maxAngSp, Abs(VectorSingle(s.qd3.z)).x);
+                }
+                else
+                    maxAngSp = Max(maxAngSp, Length(VectorSingle(s.qd3).xyz));
+            }
+        }
+        if(maxLinSp <= this.sleepLinearThreshold && maxAngSp <= this.sleepAngularThreshold && !this.checkSleepWakeNeeded(world)){
+            this.sleepTimer += dt;
+            if(this.sleepTimer >= Max(0.0f, this.sleepTimeThreshold)){
+                this.isSleeping = true;
+                this.baseVelocity = SpatialVec();
+                for(usize i = 0u; i < this.linkStates.size(); ++i){
+                    if(this.isLinkDetached(i))
+                        continue;
+                    mut ArticulationLinkState s = this.linkStates[i];
+                    s.qd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                    s.qdd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                    s.spatialVelocity = SpatialVec();
+                }
+                if(this.enableContactCoupling){
+                    this.ensureLinkShapeCache(world);
+                    this.m_sleepAggregateAabb = this.m_aggregateAabb;
+                    this.m_sleepAggregateAabbValid = this.m_aggregateAabbValid;
+                }
+            }
+        }
+        else{
+            this.isSleeping = false;
+            this.sleepTimer = 0.0f;
+            this.m_sleepAggregateAabbValid = false;
+        }
+    }
+
+    this.commitDofStateOutputs();
+    if(!this.imuSensors.empty() || !this.forceTorqueSensors.empty() || !this.contactSensors.empty())
+        this.updateSensors(gravityW);
+    this.syncProxyBodies(world, dt);
+}
+
+void Articulation::zeroSleepingKinematicProxies(mut PhysicsWorld world)const{
+    const VectorSingle zeroV(0.0f);
+    for(usize i = 0u; i < this.linkDefs.size(); ++i){
+        if(this.isLinkDetached(i))
+            continue;
+        in ArticulationLinkDef d = this.linkDefs[i];
+        if(!d.proxyBodyId.valid() || !world.isValidBody(d.proxyBodyId))
+            continue;
+        const Expected<BodyType> bTypeRes = world.tryGetBodyType(d.proxyBodyId);
+        if(bTypeRes.has_value() && bTypeRes.value() == BodyType::Kinematic){
+            world.setLinearVelocity(d.proxyBodyId, zeroV);
+            world.setAngularVelocity(d.proxyBodyId, zeroV);
+        }
+    }
+}
+
+void Articulation::syncProxyBodies(mut PhysicsWorld world, in f32 dt)const{
+    for(usize i = 0u; i < this.linkDefs.size(); ++i){
+        if(this.isLinkDetached(i))
+            continue;
+        in ArticulationLinkDef d = this.linkDefs[i];
+        in ArticulationLinkState s = this.linkStates[i];
+        if(!d.proxyBodyId.valid() || !world.isValidBody(d.proxyBodyId))
+            continue;
+        const Expected<BodyType> bTypeRes = world.tryGetBodyType(d.proxyBodyId);
+        const Transform3D xf = s.worldTransform;
+        if(bTypeRes.has_value() && bTypeRes.value() == BodyType::Kinematic && dt > 0.0f){
+            world.setKinematicTarget(d.proxyBodyId, xf, dt);
+            continue;
+        }
+        world.setBodyTransform(d.proxyBodyId, VectorSingle(xf.position), VectorSingle(xf.rotation));
+        const VectorSingle angLocal = VectorSingle(s.spatialVelocity.ang);
+        const VectorSingle linComLocal = VectorSingle(s.spatialVelocity.lin) + Cross(angLocal, VectorSingle(d.comLocal));
+        const VectorSingle linW = Vector3Rotate(linComLocal, VectorSingle(xf.rotation));
+        const VectorSingle angW = Vector3Rotate(angLocal, VectorSingle(xf.rotation));
+        world.setLinearVelocity(d.proxyBodyId, linW);
+        world.setAngularVelocity(d.proxyBodyId, angW);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,379 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuTaskId> PhysicsSystem::declareBatchInstanceTransformPatches(
+    in Span<GpuTaskGraphInstanceTransformPatchRequest> requests,
+    in Span<u32> packedEntityIds,
+    in Span<u32> entityIdOffsets,
+    in Span<u32> entityIdCounts,
+    in Name batchIdentityPrefix,
+    in GpuTaskId dependency,
+    in b8 mergeWithPrevious,
+    in b8 allowMergeAcrossConsumerFrontier,
+    mut GpuTaskGraph graph
+){
+    if(!this.m_hasActiveInstanceTransformPatches || requests.empty() || packedEntityIds.empty())
+        return Expected<GpuTaskId>(dependency);
+    if(entityIdOffsets.size() != requests.size() || entityIdCounts.size() != requests.size())
+        return MakeUnexpected(Failure());
+
+    const b8 hasAnyPhysicsParents = RefreshPhysicsHierarchyCache(this.m_world, this.m_syncScratch);
+    const b8 bodyHandlesTrusted = this.m_syncScratch.hasSyncedTopologyVersion && (this.m_physicsWorld.m_topologyVersion == this.m_syncScratch.lastSyncedTopologyVersion);
+
+    this.m_exportBindingsScratch.clear();
+    this.m_exportCustomPosesScratch.clear();
+    this.m_batchExportTargetsScratch.clear();
+
+    this.m_syncScratch.exportUniqueIdOffsetsScratch.clear();
+    this.m_syncScratch.exportUniqueIdCountsScratch.clear();
+    this.m_syncScratch.exportUniqueBindOffsetsScratch.clear();
+    this.m_syncScratch.exportUniqueBindCountsScratch.clear();
+    this.m_syncScratch.exportUniqueIdOffsetsScratch.reserve(requests.size());
+    this.m_syncScratch.exportUniqueIdCountsScratch.reserve(requests.size());
+    this.m_syncScratch.exportUniqueBindOffsetsScratch.reserve(requests.size());
+    this.m_syncScratch.exportUniqueBindCountsScratch.reserve(requests.size());
+
+    for(usize ri = 0u; ri < requests.size(); ++ri){
+        in GpuTaskGraphInstanceTransformPatchRequest req = requests[ri];
+        const u32 idOff = entityIdOffsets[ri];
+        const u32 idCnt = entityIdCounts[ri];
+        if(idCnt == 0u)
+            continue;
+        if(idOff > cast<u32>(packedEntityIds.size()) || idCnt > cast<u32>(packedEntityIds.size()) - idOff)
+            return MakeUnexpected(Failure());
+
+        u32 exportMode = s_GpuExportModePatchInstanceBuffer;
+        if(req.layout == GpuTaskGraphInstanceTransformPatchLayout::Affine3x4ObjectToWorld)
+            exportMode = s_GpuExportModePatchAffine3x4ObjToWorld;
+        else if(req.layout == GpuTaskGraphInstanceTransformPatchLayout::Affine3x4WorldToObject)
+            exportMode = s_GpuExportModePatchAffine3x4WorldToObj;
+        else if(req.layout != GpuTaskGraphInstanceTransformPatchLayout::InstanceTrs)
+            return MakeUnexpected(Failure());
+
+        usize sliceIdx = this.m_syncScratch.exportUniqueIdOffsetsScratch.size();
+        for(usize ui = 0u; ui < this.m_syncScratch.exportUniqueIdOffsetsScratch.size(); ++ui){
+            if(this.m_syncScratch.exportUniqueIdOffsetsScratch[ui] == idOff && this.m_syncScratch.exportUniqueIdCountsScratch[ui] == idCnt){
+                sliceIdx = ui;
+                break;
+            }
+        }
+        if(sliceIdx == this.m_syncScratch.exportUniqueIdOffsetsScratch.size()){
+            const u32 bOff = cast<u32>(this.m_exportBindingsScratch.size());
+            AppendEcsPassGpuRenderTransformBindings(
+                packedEntityIds.subspan(idOff, idCnt),
+                this.m_entityRecords,
+                this.m_bodyIndexToEntity,
+                this.m_syncScratch.fractureChunkEntityToBody,
+                hasAnyPhysicsParents,
+                bodyHandlesTrusted,
+                this.m_physicsWorld,
+                this.m_gpuDispatcher,
+                this.m_world,
+                this.m_syncScratch.writeBackPoseCache,
+                this.m_exportBindingsScratch,
+                this.m_exportCustomPosesScratch
+            );
+            const u32 bCnt = cast<u32>(this.m_exportBindingsScratch.size()) - bOff;
+            this.m_syncScratch.exportUniqueIdOffsetsScratch.push_back(idOff);
+            this.m_syncScratch.exportUniqueIdCountsScratch.push_back(idCnt);
+            this.m_syncScratch.exportUniqueBindOffsetsScratch.push_back(bOff);
+            this.m_syncScratch.exportUniqueBindCountsScratch.push_back(bCnt);
+        }
+
+        const u32 bindCnt = this.m_syncScratch.exportUniqueBindCountsScratch[sliceIdx];
+        if(bindCnt == 0u)
+            continue;
+
+        PhysicsBatchExportTargetInput targetInput;
+        targetInput.targetResource = req.instanceBufferResource;
+        targetInput.targetBuffer = req.instanceBuffer;
+        targetInput.instanceStrideFloat4 = req.instanceStrideFloat4;
+        targetInput.exportMode = exportMode;
+        targetInput.baseFloat4Offset = req.baseFloat4Offset;
+        targetInput.bindingOffset = this.m_syncScratch.exportUniqueBindOffsetsScratch[sliceIdx];
+        targetInput.bindingCount = bindCnt;
+        this.m_batchExportTargetsScratch.push_back(targetInput);
+    }
+
+    if(this.m_batchExportTargetsScratch.empty())
+        return Expected<GpuTaskId>(dependency);
+
+    f32 exportInterpAlpha = 1.0f;
+    if(this.m_interpolateTransforms && this.m_gpuDispatcher.isGpuResidentDirtyCpu())
+        exportInterpAlpha = Clamp(this.m_interpolationAlpha, 0.0f, 1.0f);
+
+    GpuTaskId outTaskId;
+    if(!this.m_gpuDispatcher.declareBatchExportRenderTransformsTasks(
+        graph,
+        this.m_physicsWorld,
+        Span<GpuPhysicsRenderTransformBinding>(this.m_exportBindingsScratch.data(), this.m_exportBindingsScratch.size()),
+        Span<GpuPhysicsExportPose>(this.m_exportCustomPosesScratch.data(), this.m_exportCustomPosesScratch.size()),
+        Span<PhysicsBatchExportTargetInput>(this.m_batchExportTargetsScratch.data(), this.m_batchExportTargetsScratch.size()),
+        batchIdentityPrefix,
+        mergeWithPrevious,
+        allowMergeAcrossConsumerFrontier,
+        exportInterpAlpha,
+        dependency,
+        outTaskId
+    ))
+        return MakeUnexpected(Failure());
+    return Expected<GpuTaskId>(outTaskId);
+}
+
+void PhysicsSystem::processGpuResidentStepEvents(in f32 stepDt, in b8 preserveExistingMoveEvents, in b8 processGpuEnvFluids, mut b8 outPopulatedMoveEvents){
+    outPopulatedMoveEvents = false;
+    this.m_physicsWorld.m_inStep = true;
+    if(!preserveExistingMoveEvents)
+        this.m_physicsWorld.m_bodyMoveEvents.clear();
+    this.m_physicsWorld.m_contactBeginEvents.clear();
+    this.m_physicsWorld.m_contactEndEvents.clear();
+    this.m_physicsWorld.m_contactPersistEvents.clear();
+    this.m_physicsWorld.m_contactHitEvents.clear();
+    this.m_physicsWorld.m_sensorBeginEvents.clear();
+    this.m_physicsWorld.m_sensorEndEvents.clear();
+    this.m_physicsWorld.m_sensorStayEvents.clear();
+    this.m_physicsWorld.m_bodyWakeEvents.clear();
+    this.m_physicsWorld.consumePendingEndEvents(this.m_physicsWorld.m_contactEndEvents, this.m_physicsWorld.m_sensorEndEvents);
+    this.m_physicsWorld.consumePendingWakeEvents(this.m_physicsWorld.m_bodyWakeEvents);
+    this.m_physicsWorld.m_jointBreakEvents.clear();
+
+    const usize gpuFluidCount = Min(this.m_environmentScratch.fluids.size(), this.m_syncScratch.envFluidEntitiesScratch.size());
+    if(processGpuEnvFluids && gpuFluidCount > 0u){
+        if(this.m_syncScratch.gpuStepFluidSamplesByIdxScratch.size() < gpuFluidCount)
+            this.m_syncScratch.gpuStepFluidSamplesByIdxScratch.resize(gpuFluidCount);
+        for(usize fi = 0u; fi < gpuFluidCount; ++fi)
+            this.m_syncScratch.gpuStepFluidSamplesByIdxScratch[fi].clear();
+    }
+
+    const Span<u32> slotToBodyId = this.m_gpuDispatcher.residentSlotToBodyIdSpan();
+    ApplyGpuResidentEventsToWorld(
+        Span<GpuPhysicsEvent>(this.m_gpuResidentEventsScratch),
+        slotToBodyId,
+        this.m_physicsWorld,
+        this.m_gpuEventDecoder
+    );
+
+    const b8 overflowNeedsResync = this.m_gpuDispatcher.lastResidentEventBatchHadOverflow();
+    b8 hasFallbackPairs = false;
+    this.m_syncScratch.gpuStepFallbackShapeAsScratch.clear();
+    this.m_syncScratch.gpuStepFallbackShapeBsScratch.clear();
+    this.m_syncScratch.gpuStepSeenFallbackPairsScratch.clear();
+    for(usize ei = 0u; ei < this.m_gpuResidentEventsScratch.size(); ++ei){
+        in GpuPhysicsEvent ev = this.m_gpuResidentEventsScratch[ei];
+        const u32 evType = ev.header.x;
+        if(evType == s_GpuEventFluidSplash){
+            const u32 bodyId = ResolvePhysicsGpuResidentBodyId(slotToBodyId, ev.header.y);
+            const u32 fluidIdx = ev.header.z;
+            if(
+                processGpuEnvFluids
+                && bodyId < this.m_physicsWorld.m_bodies.size()
+                && this.m_physicsWorld.m_bodies[bodyId].alive
+                && cast<usize>(fluidIdx) < gpuFluidCount
+            ){
+                FluidCandidateSample sample;
+                sample.bodyId = this.m_physicsWorld.makeBodyId(bodyId);
+                sample.submergedFraction = ev.pointImpulse.w;
+                sample.impactSpeed = ev.normalApproach.w;
+                sample.impactImpulse = ev.impactImpulse;
+                sample.cob = f32x4(ev.pointImpulse.x, ev.pointImpulse.y, ev.pointImpulse.z, 0.0f);
+                sample.localSurfNorm = f32x4(ev.normalApproach.x, ev.normalApproach.y, ev.normalApproach.z, 0.0f);
+                sample.hasLocalSurfNorm = true;
+                this.m_syncScratch.gpuStepFluidSamplesByIdxScratch[fluidIdx].push_back(sample);
+            }
+        }
+        else if(evType == s_GpuEventCpuFallback){
+            hasFallbackPairs = true;
+            const u32 sA = ev.header.y;
+            const u32 sB = ev.header.z;
+            if(sA != s_NullIndex && sB != s_NullIndex && sA != sB){
+                u32 loS = sA;
+                u32 hiS = sB;
+                if(sB < sA){
+                    loS = sB;
+                    hiS = sA;
+                }
+                const u64 fbKey = (cast<u64>(loS) << 32u) | cast<u64>(hiS);
+                if(this.m_syncScratch.gpuStepSeenFallbackPairsScratch.find(fbKey) == this.m_syncScratch.gpuStepSeenFallbackPairsScratch.end()){
+                    this.m_syncScratch.gpuStepSeenFallbackPairsScratch.emplace(fbKey);
+                    this.m_syncScratch.gpuStepFallbackShapeAsScratch.push_back(sA);
+                    this.m_syncScratch.gpuStepFallbackShapeBsScratch.push_back(sB);
+                }
+            }
+        }
+    }
+
+    if(processGpuEnvFluids && (gpuFluidCount > 0u || !this.m_syncScratch.ecsFluidImmersionState.empty() || !this.m_syncScratch.activeFluidEntitiesById.empty())){
+        this.m_syncScratch.seenFluidIdsThisStep.clear();
+        this.m_syncScratch.ecsFluidSplashScratch.clear();
+        for(usize fi = 0u; fi < gpuFluidCount; ++fi){
+            in FluidVolume fl = this.m_environmentScratch.fluids[fi];
+            const EntityID fEnt = this.m_syncScratch.envFluidEntitiesScratch[fi];
+            this.m_syncScratch.seenFluidIdsThisStep.insert(fEnt.id);
+            this.m_syncScratch.activeFluidEntitiesById.insert_or_assign(fEnt.id, fEnt);
+            in Vector<FluidCandidateSample> samples = this.m_syncScratch.gpuStepFluidSamplesByIdxScratch[fi];
+            ReconcileFluidImmersionRecords(
+                fl,
+                fl.normalizedSurfaceNormal(),
+                fEnt.id,
+                this.m_environmentScratch.elapsedTimeSec,
+                this.m_environmentScratch.splashImpulseThreshold,
+                Span<FluidCandidateSample>(samples.data(), samples.size()),
+                this.m_syncScratch.ecsFluidImmersionState,
+                this.m_syncScratch.ecsFluidSplashScratch,
+                this.m_syncScratch.ecsFluidReconcileScratch
+            );
+        }
+        FinalizeEcsFluidStepEvents(this.m_bodyIndexToEntity, this.m_syncScratch);
+    }
+
+    this.m_physicsWorld.m_inStep = false;
+    if(!this.m_gpuEventDecoder.pendingCpuWakeBodies.empty() || hasFallbackPairs || overflowNeedsResync){
+        this.syncGpuResidentBodiesToWorldOnly();
+        for(usize wi = 0u; wi < this.m_gpuEventDecoder.pendingCpuWakeBodies.size(); ++wi){
+            const u32 wakeBodyId = this.m_gpuEventDecoder.pendingCpuWakeBodies[wi];
+            if(wakeBodyId < this.m_physicsWorld.m_bodies.size() && this.m_physicsWorld.m_bodies[wakeBodyId].alive)
+                this.m_physicsWorld.wakeBody(this.m_physicsWorld.makeBodyId(wakeBodyId));
+        }
+        this.m_physicsWorld.m_pendingBodyWakeEvents.clear();
+
+        b8 anyMoved = false;
+        if(!this.m_syncScratch.gpuStepFallbackShapeAsScratch.empty()){
+            this.m_syncScratch.gpuStepMovedFallbackBodiesScratch.clear();
+            this.m_syncScratch.gpuStepMovedFallbackBodiesScratch.resize(this.m_physicsWorld.m_bodies.size(), 0u);
+            anyMoved = this.resolveGpuResidentFallbackContactPairs(stepDt, this.m_syncScratch.gpuStepMovedFallbackBodiesScratch);
+        }
+        if(anyMoved){
+            ++this.m_physicsWorld.m_poseMutationVersion;
+            this.m_physicsWorld.m_cpuBroadphaseDirty = true;
+        }
+        const b8 wantMoveEvents = !preserveExistingMoveEvents && (this.m_onBodyMove.has_value() || (this.publishEventsToMessageBus() && this.publishContinuousEventsToMessageBus()));
+        if(anyMoved || wantMoveEvents){
+            outPopulatedMoveEvents = true;
+            if(!preserveExistingMoveEvents)
+                this.m_physicsWorld.m_bodyMoveEvents.clear();
+            in Vector<BodySim> awakeSims = this.m_physicsWorld.m_solverSets[s_AwakeSetIndex].sims;
+            this.m_physicsWorld.m_bodyMoveEvents.reserve(awakeSims.size());
+            for(usize ai = 0u; ai < awakeSims.size(); ++ai){
+                in BodySim sim = awakeSims[ai];
+                if(sim.bodyId >= this.m_physicsWorld.m_bodies.size())
+                    continue;
+                mut Body body = this.m_physicsWorld.m_bodies[sim.bodyId];
+                if(!body.alive || body.type != BodyType::Dynamic)
+                    continue;
+                const BodyId bId = this.m_physicsWorld.makeBodyId(sim.bodyId);
+                if(
+                    preserveExistingMoveEvents
+                    && body.bodyMoveIndex < cast<u32>(this.m_physicsWorld.m_bodyMoveEvents.size())
+                    && this.m_physicsWorld.m_bodyMoveEvents[body.bodyMoveIndex].bodyId == bId
+                ){
+                    this.m_physicsWorld.m_bodyMoveEvents[body.bodyMoveIndex].positionFlags = f32x3_u32(VectorSingle(sim.transform.position), 0u);
+                    this.m_physicsWorld.m_bodyMoveEvents[body.bodyMoveIndex].rotation = sim.transform.rotation;
+                }
+                else{
+                    BodyMoveEvent moveEv;
+                    moveEv.bodyId = bId;
+                    moveEv.positionFlags = f32x3_u32(VectorSingle(sim.transform.position), 0u);
+                    moveEv.rotation = sim.transform.rotation;
+                    moveEv.userData = body.userData;
+                    body.bodyMoveIndex = cast<u32>(this.m_physicsWorld.m_bodyMoveEvents.size());
+                    this.m_physicsWorld.m_bodyMoveEvents.push_back(moveEv);
+                }
+            }
+            if(anyMoved && !preserveExistingMoveEvents){
+                WriteBackPhysicsTransformsToEcs(
+                    this.m_physicsWorld,
+                    this.m_physicsWorld.bodyMoveEvents(),
+                    this.m_bodyIndexToEntity,
+                    this.m_hasAnyPhysicsParents,
+                    false,
+                    false,
+                    1.0f,
+                    this.m_world,
+                    this.m_syncScratch,
+                    this.m_bodyTransformSnapshots,
+                    this.m_bodyTransformSnapshotMeta
+                );
+            }
+        }
+        if(anyMoved)
+            this.m_gpuDispatcher.uploadAwakeBodiesToGpuResident(this.m_physicsWorld);
+    }
+}
+
+void PhysicsSystem::pollGpuResidentAsyncBodyMoveEvents(){
+    if(!this.m_gpuDispatcher.pollGpuResidentAsyncBodyOut(this.m_gpuAsyncBodyOutScratch, this.m_gpuAsyncBodyIdsScratch))
+        return;
+    this.m_physicsWorld.m_bodyMoveEvents.clear();
+    const usize count = Min(this.m_gpuAsyncBodyOutScratch.size(), this.m_gpuAsyncBodyIdsScratch.size());
+    this.m_physicsWorld.m_bodyMoveEvents.reserve(count);
+    for(usize i = 0u; i < count; ++i){
+        const u32 bodyId = this.m_gpuAsyncBodyIdsScratch[i];
+        if(bodyId >= this.m_physicsWorld.m_bodies.size())
+            continue;
+        mut Body body = this.m_physicsWorld.m_bodies[bodyId];
+        if(!body.alive || body.type != BodyType::Dynamic)
+            continue;
+        if(body.setIndex >= this.m_physicsWorld.m_solverSets.size())
+            continue;
+        in SolverSet setRef = this.m_physicsWorld.m_solverSets[body.setIndex];
+        if(body.localIndex >= setRef.sims.size())
+            continue;
+        in BodySim sim = setRef.sims[body.localIndex];
+        in GpuPhysicsBodyOut bo = this.m_gpuAsyncBodyOutScratch[i];
+        const VectorSingle newCenter(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
+        const VectorSingle newRot = SafeNormalizeQuat(VectorSingle(bo.rotation));
+        const VectorSingle newPos = newCenter - Vector3Rotate(VectorSingle(sim.localCenterMinExtent, 0.0f), newRot);
+
+        BodyMoveEvent moveEv;
+        moveEv.bodyId = this.m_physicsWorld.makeBodyId(bodyId);
+        moveEv.positionFlags = f32x3_u32(newPos, 0u);
+        moveEv.rotation = f32x4(newRot.x, newRot.y, newRot.z, newRot.w);
+        moveEv.userData = body.userData;
+        if((bo.flags & cast<u32>(BodyFlags::GpuSleeping)) != 0u)
+            moveEv.setFellAsleep(true);
+        body.bodyMoveIndex = cast<u32>(this.m_physicsWorld.m_bodyMoveEvents.size());
+        this.m_physicsWorld.m_bodyMoveEvents.push_back(moveEv);
+    }
+}
+
+b8 PhysicsSystem::applyExplosion(in ExplosionDef def){
+    const VectorSingle pos = VectorSingle(def.position);
+    if(
+        !IsValidPositionVec3(pos)
+        || !IsFinite(VectorSingle(def.radius, def.falloff, def.impulsePerLength, 0.0f))
+        || def.radius < 0.0f
+        || def.falloff < 0.0f
+        || (def.radius + def.falloff) <= 0.0f
+        || def.impulsePerLength == 0.0f
+    )
+        return true;
+    const b8 canUseGpu =
+        (this.m_gpuDispatcher.isGpuResidentDirtyCpu()
+            || (this.m_physicsWorld.m_def.gpuResidentMode && this.m_physicsWorld.m_backendMode != PhysicsBackendMode::CpuOnly))
+        && !def.checkOcclusion
+        && !(def.useCustomFilter && this.m_physicsWorld.m_customFilterCallback.has_value())
+        && (def.filter.categoryBits >> 32u) == 0u
+        && (def.filter.maskBits == u64.max || (def.filter.maskBits >> 32u) == 0u)
+        && def.filter.broadPhaseLayer == 0u
+        && this.m_gpuDispatcher.isReady()
+    ;
+    if(canUseGpu){
+        if(this.m_gpuDispatcher.applyExplosionDefGpu(this.m_physicsWorld, def))
+            return true;
+    }
+    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
+        this.syncGpuResidentToWorld();
+    this.m_physicsWorld.explode(def);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

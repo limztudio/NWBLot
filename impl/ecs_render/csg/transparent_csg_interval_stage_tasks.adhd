@@ -10,7 +10,7 @@
 #include <impl/ecs_render/csg/transparent_csg_interval_builder.adhd>
 #include <impl/ecs_render/csg/opaque_csg_interval_clear_builder.adhd>
 #include <impl/ecs_render/csg/types.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/material/task_graph_resource_sets.adhd>
 

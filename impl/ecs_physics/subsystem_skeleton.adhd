@@ -1,0 +1,406 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/system_sync.adhd>
+#include <impl/ecs_skeleton/components.adhd>
+#include <impl/assets_skeleton/asset.adhd>
+#include <impl/ecs_scene/hierarchy.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Transform3D Transform3DFromSkeletonJointMatrix(in MatrixSingle m){
+    const VectorSingle r0 = m[0u];
+    const VectorSingle r1 = m[1u];
+    const VectorSingle r2 = m[2u];
+    const VectorSingle pos(r0.w, r1.w, r2.w, 0.0f);
+    const VectorSingle c0 = SafeNormalizeVec3(VectorSingle(r0.x, r1.x, r2.x, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    const VectorSingle rawC1(r0.y, r1.y, r2.y, 0.0f);
+    const VectorSingle c1 = SafeNormalizeVec3(rawC1 - c0 * Dot(c0.xyz, rawC1.xyz), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle c2 = SafeNormalizeVec3(Cross(c0, c1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    return Transform3D(pos, QuatFromBasisCols(c0, c1, c2));
+}
+
+SkeletonJointMatrix SkeletonJointMatrixFromTransform3D(in Transform3D xf){
+    const MatrixSingle m = MatrixAffineTransformation(
+        VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
+        VectorSingle(0.0f),
+        SafeNormalizeQuat(VectorSingle(xf.rotation)),
+        VectorSingle(xf.position)
+    );
+    return SkeletonJointMatrix(m);
+}
+
+Transform3D InterpolateEcsBodyOrFallback(
+    in PhysicsWorld physicsWorld,
+    in BodyId bodyId,
+    in Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    in Vector<u32> bodyTransformSnapshotMeta,
+    in b8 interpolateTransforms,
+    in f32 alpha,
+    mut b8 outValid
+){
+    outValid = false;
+    if(!bodyId.valid() || !physicsWorld.isValidBody(bodyId))
+        return Transform3D();
+    if(
+        interpolateTransforms
+        && alpha < (1.0f - 1.0e-6f)
+        && bodyId.index < cast<u32>(bodyTransformSnapshots.size())
+        && bodyId.index < cast<u32>(bodyTransformSnapshotMeta.size())
+        && EcsSnapshotMetaMatches(bodyTransformSnapshotMeta[bodyId.index], bodyId.generation)
+    ){
+        outValid = true;
+        in EcsBodyTransformSnapshot snap = bodyTransformSnapshots[bodyId.index];
+        return InterpolatePhysicsTransform(snap.prevTransform, snap.currTransform, alpha);
+    }
+    const Expected<Transform3D> res = physicsWorld.tryGetBodyTransform(bodyId);
+    if(!res.has_value())
+        return Transform3D();
+    outValid = true;
+    return res.value();
+}
+
+b8 ResolveEcsSubsystemWorldPoseCached(
+    in EntityID entity,
+    in b8 hasAnyPhysicsParents,
+    mut World world,
+    mut HashMap<EntityID, EcsWorldPose> poseCache,
+    mut EcsWorldPose outPose
+){
+    if(hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity)){
+        if(!world.hasComponent<TransformComponent>(entity))
+            return false;
+        outPose = ResolveEntityWorldPoseMemoized(entity, world, poseCache);
+        return true;
+    }
+    const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(entity);
+    if(!xfOpt.has_value())
+        return false;
+    in TransformComponent xf = xfOpt.value();
+    outPose.transform = Transform3D(VectorSingle(xf.position), SafeNormalizeQuat(VectorSingle(xf.rotation)));
+    outPose.scale = xf.scale;
+    return true;
+}
+
+BodyId ResolveEntityOwnPhysicsBody(
+    in EntityID entity,
+    mut World world,
+    in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    in PhysicsWorld physicsWorld
+){
+    const Optional<mut RigidBodyComponent> rbOpt = world.borrowComponent<RigidBodyComponent>(entity);
+    if(rbOpt.has_value()){
+        const BodyId bId = rbOpt.value().runtimeBodyId;
+        if(bId.valid() && physicsWorld.isValidBody(bId))
+            return bId;
+    }
+    const auto recIt = entityRecords.find(entity);
+    if(recIt != entityRecords.end() && !recIt.value().attachedToParentBody){
+        const BodyId bId = recIt.value().bodyId;
+        if(bId.valid() && physicsWorld.isValidBody(bId))
+            return bId;
+    }
+    return BodyId();
+}
+
+EntityID ResolveEcsScopedOrSceneEntityName(
+    in EntityID ownerEntity,
+    in Name entityName,
+    in EcsScopedEntityNames scopedNames,
+    mut World world
+){
+    if(entityName == s_NameNone)
+        return s_InvalidEntityId;
+    const EntityID scopedEnt = scopedNames.resolve(ownerEntity, entityName);
+    if(scopedEnt.valid() && world.alive(scopedEnt))
+        return scopedEnt;
+    const EntityID sceneEnt = FindSceneEntityByName(ownerEntity, entityName, world);
+    if(sceneEnt.valid() && world.alive(sceneEnt))
+        return sceneEnt;
+    return s_InvalidEntityId;
+}
+
+EntityID ResolveEcsSkeletonTargetEntity(
+    in EntityID ownerEntity,
+    in EntityID explicitEntity,
+    in Name entityName,
+    in EcsScopedEntityNames scopedNames,
+    mut World world
+){
+    if(explicitEntity.valid() && world.alive(explicitEntity))
+        return explicitEntity;
+    const EntityID namedEnt = ResolveEcsScopedOrSceneEntityName(ownerEntity, entityName, scopedNames, world);
+    if(namedEnt.valid())
+        return namedEnt;
+    if(
+        ownerEntity.valid()
+        && world.alive(ownerEntity)
+        && (world.hasComponent<SkeletonPoseComponent>(ownerEntity) || world.hasComponent<SkeletonJointPaletteComponent>(ownerEntity))
+    )
+        return ownerEntity;
+    return s_InvalidEntityId;
+}
+
+EntityID ResolveEcsBoundTargetEntity(
+    in EntityID ownerEntity,
+    in usize index,
+    in Span<EntityID> explicitEntities,
+    in Span<Name> entityNames,
+    in EcsScopedEntityNames scopedNames,
+    mut World world
+){
+    if(index < explicitEntities.size() && explicitEntities[index].valid() && world.alive(explicitEntities[index]))
+        return explicitEntities[index];
+    if(index < entityNames.size())
+        return ResolveEcsScopedOrSceneEntityName(ownerEntity, entityNames[index], scopedNames, world);
+    return s_InvalidEntityId;
+}
+
+b8 TryGetCachedResolvedEntity(
+    in EcsResolvedNamedEntityCacheEntry cacheEntry,
+    in Name targetName,
+    in u64 namedVersion,
+    in World world,
+    mut EntityID outEntity
+){
+    const u64 sceneNameVer = world.componentMutationVersion<SceneEntityNameComponent>();
+    if(
+        cacheEntry.hasCached
+        && cacheEntry.name == targetName
+        && cacheEntry.namedVersion == namedVersion
+        && cacheEntry.sceneNameMutVer == sceneNameVer
+        && (!cacheEntry.resolvedEntity.valid() || world.alive(cacheEntry.resolvedEntity))
+    ){
+        outEntity = cacheEntry.resolvedEntity;
+        return true;
+    }
+    return false;
+}
+
+void StoreCachedResolvedEntity(
+    in Name targetName,
+    in EntityID resolved,
+    in u64 namedVersion,
+    in World world,
+    mut EcsResolvedNamedEntityCacheEntry cacheEntry
+){
+    cacheEntry.name = targetName;
+    cacheEntry.resolvedEntity = resolved;
+    cacheEntry.namedVersion = namedVersion;
+    cacheEntry.sceneNameMutVer = world.componentMutationVersion<SceneEntityNameComponent>();
+    cacheEntry.hasCached = true;
+}
+
+EntityID ResolveEcsSkeletonTargetEntityCached(
+    in EntityID ownerEntity,
+    in EntityID explicitEntity,
+    in Name entityName,
+    in EcsScopedEntityNames scopedNames,
+    mut World world,
+    mut EcsPhysicsSyncScratch scratch
+){
+    if(explicitEntity.valid() && world.alive(explicitEntity))
+        return explicitEntity;
+    if(entityName != s_NameNone){
+        mut EcsResolvedNamedEntityCacheEntry entry = scratch.subsystemSkeletonTargetNameCache.try_emplace(ownerEntity, EcsResolvedNamedEntityCacheEntry()).first.value();
+        EntityID cached = s_InvalidEntityId;
+        if(TryGetCachedResolvedEntity(entry, entityName, scratch.namedEntitiesVersion, world, cached))
+            return cached;
+        const EntityID resolved = ResolveEcsSkeletonTargetEntity(ownerEntity, explicitEntity, entityName, scopedNames, world);
+        StoreCachedResolvedEntity(entityName, resolved, scratch.namedEntitiesVersion, world, entry);
+        return resolved;
+    }
+    return ResolveEcsSkeletonTargetEntity(ownerEntity, explicitEntity, entityName, scopedNames, world);
+}
+
+EntityID ResolveEcsBoundTargetEntityCached(
+    in EntityID ownerEntity,
+    in usize index,
+    in Span<EntityID> explicitEntities,
+    in Span<Name> entityNames,
+    in EcsScopedEntityNames scopedNames,
+    mut World world,
+    mut EcsPhysicsSyncScratch scratch
+){
+    if(index < explicitEntities.size() && explicitEntities[index].valid() && world.alive(explicitEntities[index]))
+        return explicitEntities[index];
+    if(index < entityNames.size() && entityNames[index] != s_NameNone){
+        const Name targetName = entityNames[index];
+        mut Vector<EcsResolvedNamedEntityCacheEntry> entries = scratch.subsystemBoundTargetNameCache.try_emplace(ownerEntity, Vector<EcsResolvedNamedEntityCacheEntry>()).first.value();
+        if(index >= entries.size())
+            entries.resize(index + 1u);
+        mut EcsResolvedNamedEntityCacheEntry entry = entries[index];
+        EntityID cached = s_InvalidEntityId;
+        if(TryGetCachedResolvedEntity(entry, targetName, scratch.namedEntitiesVersion, world, cached))
+            return cached;
+        const EntityID resolved = ResolveEcsBoundTargetEntity(ownerEntity, index, explicitEntities, entityNames, scopedNames, world);
+        StoreCachedResolvedEntity(targetName, resolved, scratch.namedEntitiesVersion, world, entry);
+        return resolved;
+    }
+    return s_InvalidEntityId;
+}
+
+b8 ReadSkeletonModelJointMatrices(
+    in EntityID skeletonEntity,
+    in World world,
+    mut Vector<SkeletonJointMatrix> outModelJoints
+){
+    outModelJoints.clear();
+    if(!skeletonEntity.valid() || !world.alive(skeletonEntity))
+        return false;
+    if(world.hasComponent<SkeletonPoseComponent>(skeletonEntity)){
+        in SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(skeletonEntity);
+        if(HasSkeletonPoseData(pose)){
+            const Expected<u32> res = TryBuildStoredJointPaletteVectorFromSkeletonPose(pose, outModelJoints);
+            if(res.has_value() && !outModelJoints.empty())
+                return true;
+            outModelJoints.clear();
+        }
+    }
+    if(world.hasComponent<SkeletonJointPaletteComponent>(skeletonEntity)){
+        in SkeletonJointPaletteComponent pal = world.getComponent<SkeletonJointPaletteComponent>(skeletonEntity);
+        if(!pal.joints.empty()){
+            outModelJoints = pal.joints;
+            return true;
+        }
+    }
+    return false;
+}
+
+SkeletonJointMatrix WorldTransformToSkeletonJointMatrix(
+    in Transform3D worldXf,
+    in VectorSingle skelPos,
+    in VectorSingle skelRot,
+    in VectorSingle skelInvRot,
+    in VectorSingle invSkelScale
+){
+    const VectorSingle mPos = VectorSetW(InverseTransformPointValues(skelPos, skelRot, VectorSingle(worldXf.position)) * invSkelScale, 0.0f);
+    const VectorSingle mRot = SafeNormalizeQuat(QuaternionMultiply(skelInvRot, SafeNormalizeQuat(VectorSingle(worldXf.rotation))));
+    return SkeletonJointMatrixFromTransform3D(Transform3D(mPos, mRot));
+}
+
+void WriteWorldJointTransformsToSkeleton(
+    in EntityID skeletonEntity,
+    in Span<u32> mappedJointIndices,
+    in Span<Transform3D> mappedWorldTransforms,
+    in b8 hasAnyPhysicsParents,
+    mut World world,
+    mut EcsPhysicsSyncScratch scratch
+){
+    if(
+        !skeletonEntity.valid()
+        || !world.alive(skeletonEntity)
+        || mappedJointIndices.empty()
+        || mappedJointIndices.size() != mappedWorldTransforms.size()
+    )
+        return;
+
+    VectorSingle skelPos(0.0f);
+    VectorSingle skelRot(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle invSkelScale(1.0f, 1.0f, 1.0f, 0.0f);
+    EcsWorldPose skelPose;
+    if(ResolveEcsSubsystemWorldPoseCached(skeletonEntity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, skelPose)){
+        skelPos = VectorSingle(skelPose.transform.position);
+        skelRot = SafeNormalizeQuat(VectorSingle(skelPose.transform.rotation));
+        const VectorSingle signedScale = ResolveSignedColliderScale(VectorSingle(skelPose.scale));
+        invSkelScale = VectorSetW(VectorSingle(1.0f) / signedScale, 0.0f);
+    }
+    const VectorSingle skelInvRot = QuaternionConjugate(skelRot);
+
+    if(world.hasComponent<SkeletonPoseComponent>(skeletonEntity)){
+        const Optional<mut SkeletonPoseComponent> poseOpt = world.borrowComponent<SkeletonPoseComponent>(skeletonEntity);
+        if(poseOpt.has_value()){
+            mut SkeletonPoseComponent pose = poseOpt.value();
+            if(ValidSkeletonPoseTopology(pose)){
+                const usize jc = pose.localJoints.size();
+                scratch.skeletonMappedMaskScratch.assign(jc, 0u);
+                usize uniqueMappedCount = 0u;
+                for(usize k = 0u; k < mappedJointIndices.size(); ++k){
+                    const u32 jIdx = mappedJointIndices[k];
+                    if(cast<usize>(jIdx) < jc && scratch.skeletonMappedMaskScratch[cast<usize>(jIdx)] == 0u){
+                        scratch.skeletonMappedMaskScratch[cast<usize>(jIdx)] = 1u;
+                        ++uniqueMappedCount;
+                    }
+                }
+                b8 builtOk = true;
+                if(uniqueMappedCount < jc){
+                    scratch.skeletonModelJointsScratch.clear();
+                    const Expected<u32> built = TryBuildStoredJointPaletteVectorFromSkeletonPose(pose, scratch.skeletonModelJointsScratch);
+                    builtOk = built.has_value() && scratch.skeletonModelJointsScratch.size() == jc;
+                }
+                else{
+                    scratch.skeletonModelJointsScratch.resize(jc, SkeletonJointMatrix(MatrixIdentity()));
+                }
+                if(builtOk){
+                    for(usize k = 0u; k < mappedJointIndices.size(); ++k){
+                        const u32 jIdx = mappedJointIndices[k];
+                        if(cast<usize>(jIdx) >= jc)
+                            continue;
+                        scratch.skeletonModelJointsScratch[cast<usize>(jIdx)] = WorldTransformToSkeletonJointMatrix(mappedWorldTransforms[k], skelPos, skelRot, skelInvRot, invSkelScale);
+                        scratch.skeletonMappedMaskScratch[cast<usize>(jIdx)] = 1u;
+                    }
+                    scratch.skeletonParentInvScratch.resize(jc, SkeletonJointMatrix(MatrixIdentity()));
+                    scratch.skeletonParentInvValidScratch.assign(jc, 0u);
+                    for(usize j = 0u; j < jc; ++j){
+                        const u32 pIdx = pose.parentJoints[j];
+                        if(scratch.skeletonMappedMaskScratch[j] != 0u){
+                            if(pIdx == s_SkeletonInvalidJointIndex){
+                                pose.localJoints[j] = scratch.skeletonModelJointsScratch[j];
+                            }
+                            else{
+                                const usize pU = cast<usize>(pIdx);
+                                u8 invState = scratch.skeletonParentInvValidScratch[pU];
+                                if(invState == 0u){
+                                    const MatrixSingle pMat(scratch.skeletonModelJointsScratch[pU]);
+                                    if(IsInvertibleAffineJointMatrix3x4(pMat, s_SkeletonJointDeterminantEpsilon)){
+                                        scratch.skeletonParentInvScratch[pU] = SkeletonJointMatrix(Inverse(pMat));
+                                        invState = 1u;
+                                    }
+                                    else{
+                                        invState = 2u;
+                                    }
+                                    scratch.skeletonParentInvValidScratch[pU] = invState;
+                                }
+                                if(invState == 1u)
+                                    pose.localJoints[j] = SkeletonJointMatrix(Mul(MatrixSingle(scratch.skeletonParentInvScratch[pU]), MatrixSingle(scratch.skeletonModelJointsScratch[j])));
+                            }
+                        }
+                        else if(pIdx != s_SkeletonInvalidJointIndex){
+                            scratch.skeletonModelJointsScratch[j] = SkeletonJointMatrix(Mul(MatrixSingle(scratch.skeletonModelJointsScratch[cast<usize>(pIdx)]), MatrixSingle(pose.localJoints[j])));
+                        }
+                    }
+                    if(world.hasComponent<SkeletonJointPaletteComponent>(skeletonEntity)){
+                        const Optional<mut SkeletonJointPaletteComponent> palOpt = world.borrowComponent<SkeletonJointPaletteComponent>(skeletonEntity);
+                        if(palOpt.has_value()){
+                            mut SkeletonJointPaletteComponent pal = palOpt.value();
+                            pal.joints = scratch.skeletonModelJointsScratch;
+                            pal.skinningMode = pose.skinningMode;
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    if(world.hasComponent<SkeletonJointPaletteComponent>(skeletonEntity)){
+        const Optional<mut SkeletonJointPaletteComponent> palOpt = world.borrowComponent<SkeletonJointPaletteComponent>(skeletonEntity);
+        if(palOpt.has_value()){
+            mut SkeletonJointPaletteComponent pal = palOpt.value();
+            const usize jc = pal.joints.size();
+            for(usize k = 0u; k < mappedJointIndices.size(); ++k){
+                const u32 jIdx = mappedJointIndices[k];
+                if(cast<usize>(jIdx) >= jc)
+                    continue;
+                pal.joints[cast<usize>(jIdx)] = WorldTransformToSkeletonJointMatrix(mappedWorldTransforms[k], skelPos, skelRot, skelInvRot, invSkelScale);
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

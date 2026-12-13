@@ -1,0 +1,649 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <loader/project_entry.adhd>
+#include <impl/assets_scene/asset.adhd>
+#include <impl/ecs_physics/system.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
+#include "physics_parity_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ExecuteSmokeSingleTrsPatchNoSync(
+    in GpuPhysicalQueueId graphicsQueue,
+    in Name slotName,
+    in Span<u32> entityIdSpan,
+    in StringView errPrefix,
+    mut GraphicsRuntime graphics,
+    mut Device device,
+    mut GpuDescriptorHeap heap,
+    mut PhysicsSystem physSys,
+    mut Vector<f32x4> outRead
+){
+    const u32 instStrideF4 = 6u;
+    const u32 totalVec4s = Max(cast<u32>(entityIdSpan.size()) * instStrideF4, 8u);
+    Vector<u32> initWords;
+    initWords.resize(cast<usize>(totalVec4s) * 4u, 0u);
+    PhysicsGpuTypedSlot<f32x4> slot;
+    GpuReadbackHandle<f32x4> readback;
+    b8 ok =
+        AllocatePhysicsGpuTypedBuffer<f32x4>(graphics, heap, slotName, totalVec4s, false, slot)
+        && readback.ensureStagingCapacity(device, totalVec4s, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/f3_patch_rb"))
+        && physSys.prepareInstanceTransformPatches();
+    if(ok){
+        in BufferHandle buf = slot.buffer();
+        in BufferHandle rbBuf = readback.stagingBuffer();
+        const GpuBuffer<f32x4> gpuBuf = slot.handle();
+        const Span<u32> initWordSpan(initWords);
+        const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
+            lambda[mut physSys, in entityIdSpan, in initWordSpan, in buf, in rbBuf, in gpuBuf, in slotName, in totalVec4s](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+                GpuGraphResourceId res;
+                GpuTaskId upTask;
+                const GpuTaskId noDep = GpuTaskId();
+                if(!AddSmokeBufferUploadTask(graph, buf, initWordSpan, slotName, "F3 smoke patch", Name("physics/smoke/f3_up"), "F3 smoke upload", noDep, false, res, upTask))
+                    return MakeUnexpected(Failure());
+
+                Array<GpuTaskGraphInstanceTransformPatchRequest, 1u> reqs;
+                reqs[0u].instanceBufferResource = res;
+                reqs[0u].instanceBuffer = gpuBuf;
+                reqs[0u].instanceStrideFloat4 = 6u;
+                reqs[0u].baseFloat4Offset = 0u;
+                reqs[0u].layout = GpuTaskGraphInstanceTransformPatchLayout::InstanceTrs;
+                Array<u32, 1u> offsets;
+                offsets[0u] = 0u;
+                Array<u32, 1u> counts;
+                counts[0u] = cast<u32>(entityIdSpan.size());
+                const auto patchTask = physSys.declareBatchInstanceTransformPatches(
+                    Span<GpuTaskGraphInstanceTransformPatchRequest>(reqs.data(), 1u),
+                    entityIdSpan,
+                    Span<u32>(offsets.data(), 1u),
+                    Span<u32>(counts.data(), 1u),
+                    Name("physics/smoke/f3_patch"),
+                    upTask,
+                    true,
+                    false,
+                    graph
+                );
+                if(!patchTask.has_value())
+                    return patchTask;
+
+                GpuGraphResourceDesc rbDesc;
+                rbDesc.setIdentity(rbBuf.deref().getCreationDescription().debugName).setMarkerLabel("F3 smoke readback").setType(GpuGraphResourceType::Buffer)
+                    .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+                const auto rbRes = graph.importBuffer(rbBuf, rbDesc);
+                if(!rbRes.has_value())
+                    return MakeUnexpected(Failure());
+
+                GpuCopyBufferTaskRegion reg;
+                reg.source = res;
+                reg.destination = rbRes.value();
+                reg.dataSizeBytes = cast<u64>(totalVec4s) * cast<u64>(size_of<f32x4>());
+                const Array<GpuCopyBufferTaskRegion, 1u> regions(reg);
+                GpuTaskDesc copyDesc;
+                copyDesc.setIdentity(Name("physics/smoke/f3_rb_copy")).setMarkerLabel("F3 smoke readback copy").setDependency(patchTask.value());
+                return graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(regions));
+            },
+            graphicsQueue
+        );
+        b8 readOk = false;
+        if(token.has_value()){
+            readback.markGraphCopyScheduled(totalVec4s);
+            readback.attachToken(token.value());
+            readOk = readback.waitAndRead(device, outRead);
+        }
+        if(!readOk){
+            error("PhysicsStressSmoke: {} patch execution/readback failed", errPrefix);
+            ok = false;
+        }
+    }
+    readback.release();
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, slot);
+    return ok;
+}
+
+b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
+    mut GraphicsRuntime graphics,
+    mut ProjectRuntimeContext context,
+    in ActiveSceneSubsystemsRef activeSubsystems
+){
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!heap.isInitialized()){
+        error("PhysicsStressSmoke: StageF3 subtest requires initialized descriptor heap");
+        return false;
+    }
+    const GpuPhysicalQueueId graphicsQueue = device.getPrimaryPhysicalQueue(CommandQueue::Graphics);
+    const f32 fixedDt = 1.0f / 60.0f;
+
+    {
+        World gpuWorld(context.objectArena, context.cpuTasks);
+        World cpuWorld(context.objectArena, context.cpuTasks);
+        mut PhysicsSystem gpuSys = gpuWorld.addSystem<PhysicsSystem>(gpuWorld, graphics, context.assetManager, context.shaderPathResolver);
+        cpuWorld.addSystem<PhysicsSystem>(cpuWorld);
+        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_Interp"))
+            return false;
+        gpuWorld.view<PhysicsWorldConfigComponent>().each(
+            lambda[in fixedDt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+                cfg.fixedDeltaTime = fixedDt;
+                cfg.interpolateTransforms = true;
+                cfg.dirty = true;
+            }
+        );
+        {
+            Entity cfgCpu = cpuWorld.createEntity();
+            mut PhysicsWorldConfigComponent cfg = cfgCpu.addComponent<PhysicsWorldConfigComponent>();
+            cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            cfg.backendMode = PhysicsBackendMode::CpuOnly;
+            cfg.gpuResidentMode = false;
+            cfg.fixedDeltaTime = fixedDt;
+            cfg.interpolateTransforms = true;
+            cfg.dirty = true;
+        }
+
+        Entity gpuEnt = SpawnSmokeGpuResidentBodyEntity(gpuWorld, VectorSingle(0.0f, 2.0f, 0.0f, 0.0f), VectorSingle(6.0f, 0.0f, 0.0f, 0.0f), true, VectorSingle(0.5f, 0.5f, 0.5f, 0.0f), 0.0f, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
+        gpuEnt.getComponent<RigidBodyComponent>().angularVelocity = f32x4(0.0f, 2.4f, 0.0f, 0.0f);
+        gpuEnt.getComponent<RigidBodyComponent>().dirty = true;
+
+        Entity cpuEnt = SpawnSmokeGpuResidentBodyEntity(cpuWorld, VectorSingle(0.0f, 2.0f, 0.0f, 0.0f), VectorSingle(6.0f, 0.0f, 0.0f, 0.0f), true, VectorSingle(0.5f, 0.5f, 0.5f, 0.0f), 0.0f, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
+        cpuEnt.getComponent<RigidBodyComponent>().angularVelocity = f32x4(0.0f, 2.4f, 0.0f, 0.0f);
+        cpuEnt.getComponent<RigidBodyComponent>().dirty = true;
+
+        b8 ok = true;
+        if(!gpuWorld.tick(fixedDt * 1.5f).has_value() || !cpuWorld.tick(fixedDt * 1.5f).has_value()){
+            error("PhysicsStressSmoke: StageF3 Subcase A tick 1.5x failed");
+            ok = false;
+        }
+        if(ok && !gpuSys.isGpuResidentDirtyCpu()){
+            error("PhysicsStressSmoke: StageF3 Subcase A (interpolateTransforms=true) unexpectedly forced CPU readback");
+            ok = false;
+        }
+
+        Array<u32, 1u> entIds;
+        entIds[0u] = gpuEnt.id().index();
+        Vector<f32x4> gpuPatch;
+        if(ok && !ExecuteSmokeSingleTrsPatchNoSync(graphicsQueue, Name("physics/smoke/f3_interp_a"), Span<u32>(entIds.data(), 1u), "StageF3_InterpA", graphics, device, heap, gpuSys, gpuPatch))
+            ok = false;
+        if(ok){
+            in TransformComponent cpuXf = cpuEnt.getComponent<TransformComponent>();
+            if(
+                ComputeVec3MaxDiff(VectorSingle(gpuPatch[1u]), VectorSingle(cpuXf.position)) >= 0.02f
+                || ComputeQuatAbsDot(VectorSingle(gpuPatch[0u]), VectorSingle(cpuXf.rotation)) <= 0.999f
+            ){
+                error("PhysicsStressSmoke: StageF3 Subcase A (alpha~0.5) GPU interp mismatch");
+                ok = false;
+            }
+        }
+
+        if(ok && (!gpuWorld.tick(fixedDt * 0.25f).has_value() || !cpuWorld.tick(fixedDt * 0.25f).has_value())){
+            error("PhysicsStressSmoke: StageF3 Subcase A 0-step tick failed");
+            ok = false;
+        }
+        if(ok && !gpuSys.isGpuResidentDirtyCpu()){
+            error("PhysicsStressSmoke: StageF3 Subcase A 0-step tick unexpectedly forced CPU readback");
+            ok = false;
+        }
+        if(ok && !ExecuteSmokeSingleTrsPatchNoSync(graphicsQueue, Name("physics/smoke/f3_interp_b"), Span<u32>(entIds.data(), 1u), "StageF3_InterpB", graphics, device, heap, gpuSys, gpuPatch))
+            ok = false;
+        if(ok){
+            in TransformComponent cpuXf = cpuEnt.getComponent<TransformComponent>();
+            if(
+                ComputeVec3MaxDiff(VectorSingle(gpuPatch[1u]), VectorSingle(cpuXf.position)) >= 0.02f
+                || ComputeQuatAbsDot(VectorSingle(gpuPatch[0u]), VectorSingle(cpuXf.rotation)) <= 0.999f
+            ){
+                error("PhysicsStressSmoke: StageF3 Subcase A (alpha~0.75 zero-step) GPU interp mismatch");
+                ok = false;
+            }
+        }
+
+        gpuSys.invalidateResources();
+        gpuWorld.taskScope().wait();
+        cpuWorld.taskScope().wait();
+        if(!ok)
+            return false;
+    }
+
+    {
+        World gpuWorld(context.objectArena, context.cpuTasks);
+        World cpuWorld(context.objectArena, context.cpuTasks);
+        mut PhysicsSystem gpuSys = gpuWorld.addSystem<PhysicsSystem>(gpuWorld, graphics, context.assetManager, context.shaderPathResolver);
+        cpuWorld.addSystem<PhysicsSystem>(cpuWorld);
+        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_Kinematic"))
+            return false;
+        gpuWorld.view<PhysicsWorldConfigComponent>().each(
+            lambda[in fixedDt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+                cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
+                cfg.fixedDeltaTime = fixedDt;
+                cfg.dirty = true;
+            }
+        );
+        {
+            Entity cfgCpu = cpuWorld.createEntity();
+            mut PhysicsWorldConfigComponent cfg = cfgCpu.addComponent<PhysicsWorldConfigComponent>();
+            cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
+            cfg.backendMode = PhysicsBackendMode::CpuOnly;
+            cfg.gpuResidentMode = false;
+            cfg.fixedDeltaTime = fixedDt;
+            cfg.interpolateTransforms = false;
+            cfg.dirty = true;
+        }
+
+        auto spawnKin = lambda[](mut World w) -> Entity{
+            Entity outKin = w.createEntity();
+            outKin.addComponent<TransformComponent>().position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            {
+                mut RigidBodyComponent rb = outKin.addComponent<RigidBodyComponent>();
+                rb.type = BodyType::Kinematic;
+                rb.driveKinematicFromTransform = true;
+                rb.enableSleep = false;
+            }
+            {
+                mut ColliderComponent col = outKin.addComponent<ColliderComponent>();
+                col.primaryShape.shapeType = ShapeType::Hull;
+                col.primaryShape.isBox = true;
+                col.primaryShape.halfExtents = f32x4(2.0f, 0.5f, 2.0f, 0.0f);
+            }
+            return outKin;
+        };
+        auto spawnDynBox = lambda[](mut World w) -> Entity{
+            Entity outDyn = SpawnSmokeGpuResidentBodyEntity(w, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f), true, VectorSingle(0.5f, 0.5f, 0.5f, 0.0f), 0.0f, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
+            outDyn.getComponent<RigidBodyComponent>().gravityScale = 1.0f;
+            outDyn.getComponent<RigidBodyComponent>().dirty = true;
+            return outDyn;
+        };
+
+        Entity gpuKin = spawnKin(gpuWorld);
+        Entity gpuDyn = spawnDynBox(gpuWorld);
+        Entity cpuKin = spawnKin(cpuWorld);
+        Entity cpuDyn = spawnDynBox(cpuWorld);
+
+        b8 ok = true;
+        for(u32 s = 0u; s < 6u; ++s){
+            const f32 nextY = 0.08f * cast<f32>(s + 1u);
+            gpuKin.getComponent<TransformComponent>().position = f32x4(0.0f, nextY, 0.0f, 0.0f);
+            cpuKin.getComponent<TransformComponent>().position = f32x4(0.0f, nextY, 0.0f, 0.0f);
+            if(!gpuWorld.tick(fixedDt).has_value() || !cpuWorld.tick(fixedDt).has_value()){
+                error("PhysicsStressSmoke: StageF3 Subcase B tick {} failed", s);
+                ok = false;
+                break;
+            }
+            if(!gpuSys.isGpuResidentDirtyCpu()){
+                error("PhysicsStressSmoke: StageF3 Subcase B (driven kinematic) forced CPU readback at tick {}", s);
+                ok = false;
+                break;
+            }
+        }
+        if(ok && !gpuSys.syncGpuResidentToWorld()){
+            error("PhysicsStressSmoke: StageF3 Subcase B sync failed");
+            ok = false;
+        }
+        if(ok){
+            in TransformComponent gpuDynXf = gpuDyn.getComponent<TransformComponent>();
+            in TransformComponent cpuDynXf = cpuDyn.getComponent<TransformComponent>();
+            in TransformComponent gpuKinXf = gpuKin.getComponent<TransformComponent>();
+            in TransformComponent cpuKinXf = cpuKin.getComponent<TransformComponent>();
+            if(
+                ComputeVec3MaxDiff(VectorSingle(gpuDynXf.position), VectorSingle(cpuDynXf.position)) >= 0.05f
+                || ComputeVec3MaxDiff(VectorSingle(gpuKinXf.position), VectorSingle(cpuKinXf.position)) >= 0.02f
+            ){
+                error("PhysicsStressSmoke: StageF3 Subcase B kinematic push parity mismatch (gpuY={:.3f} cpuY={:.3f})", gpuDynXf.position.y, cpuDynXf.position.y);
+                ok = false;
+            }
+        }
+
+        gpuSys.invalidateResources();
+        gpuWorld.taskScope().wait();
+        cpuWorld.taskScope().wait();
+        if(!ok)
+            return false;
+    }
+
+    {
+        World gpuWorld(context.objectArena, context.cpuTasks);
+        mut PhysicsSystem gpuSys = gpuWorld.addSystem<PhysicsSystem>(gpuWorld, graphics, context.assetManager, context.shaderPathResolver);
+        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_Hierarchy"))
+            return false;
+        gpuWorld.view<PhysicsWorldConfigComponent>().each(
+            lambda[in fixedDt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+                cfg.fixedDeltaTime = fixedDt;
+                cfg.interpolateTransforms = true;
+                cfg.dirty = true;
+            }
+        );
+
+        Entity sceneRoot = gpuWorld.createEntity();
+        sceneRoot.addComponent<TransformComponent>().position = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
+        Entity staticChild = gpuWorld.createEntity();
+        staticChild.addComponent<TransformComponent>();
+        staticChild.addComponent<SceneParentComponent>().parent = sceneRoot.id();
+        {
+            mut LocalTransformComponent lc = staticChild.addComponent<LocalTransformComponent>();
+            lc.position = f32x4(0.0f, -1.0f, 0.0f, 0.0f);
+        }
+        {
+            mut RigidBodyComponent rb = staticChild.addComponent<RigidBodyComponent>();
+            rb.type = BodyType::Static;
+        }
+        {
+            mut ColliderComponent col = staticChild.addComponent<ColliderComponent>();
+            col.primaryShape.shapeType = ShapeType::Hull;
+            col.primaryShape.isBox = true;
+            col.primaryShape.halfExtents = f32x4(5.0f, 0.5f, 5.0f, 0.0f);
+        }
+
+        Entity dynParent = SpawnSmokeGpuResidentBodyEntity(gpuWorld, VectorSingle(1.0f, 2.0f, -1.0f, 0.0f), VectorSingle(2.0f, 0.0f, 0.0f, 0.0f), true, VectorSingle(0.5f, 0.5f, 0.5f, 0.0f), 0.0f, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
+        dynParent.getComponent<RigidBodyComponent>().angularVelocity = f32x4(0.0f, 1.8f, 0.0f, 0.0f);
+        dynParent.getComponent<RigidBodyComponent>().dirty = true;
+
+        const f32x4 childLocalPos(0.5f, 0.25f, -0.75f, 0.0f);
+        const VectorSingle childLocalRot = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.7f);
+        Entity visualChild = gpuWorld.createEntity();
+        visualChild.addComponent<TransformComponent>();
+        visualChild.addComponent<SceneParentComponent>().parent = dynParent.id();
+        {
+            mut LocalTransformComponent lc = visualChild.addComponent<LocalTransformComponent>();
+            lc.position = childLocalPos;
+            lc.rotation = f32x4(childLocalRot);
+            lc.scale = f32x4(1.25f, 0.5f, 2.0f, 0.0f);
+        }
+
+        b8 ok = true;
+        for(u32 s = 0u; s < 4u; ++s){
+            if(!gpuWorld.tick(fixedDt * 0.85f).has_value()){
+                error("PhysicsStressSmoke: StageF3 Subcase C tick {} failed", s);
+                ok = false;
+                break;
+            }
+            if(s > 0u && !gpuSys.isGpuResidentDirtyCpu()){
+                error("PhysicsStressSmoke: StageF3 Subcase C (static hierarchy + non-RB child) forced CPU readback");
+                ok = false;
+                break;
+            }
+        }
+
+        Array<u32, 2u> entIds;
+        entIds[0u] = dynParent.id().index();
+        entIds[1u] = visualChild.id().index();
+        Vector<f32x4> gpuPatch;
+        if(ok && !ExecuteSmokeSingleTrsPatchNoSync(graphicsQueue, Name("physics/smoke/f3_hierarchy"), Span<u32>(entIds.data(), 2u), "StageF3_Hierarchy", graphics, device, heap, gpuSys, gpuPatch))
+            ok = false;
+        if(ok){
+            const VectorSingle pRot = SafeNormalizeQuat(VectorSingle(gpuPatch[0u]));
+            const VectorSingle pPos = VectorSingle(gpuPatch[1u].x, gpuPatch[1u].y, gpuPatch[1u].z, 0.0f);
+            const VectorSingle expChildPos = TransformPointValues(pPos, pRot, VectorSingle(childLocalPos));
+            const VectorSingle expChildRot = SafeNormalizeQuat(QuaternionMultiply(pRot, childLocalRot));
+            const VectorSingle actChildRot = SafeNormalizeQuat(VectorSingle(gpuPatch[6u]));
+            const VectorSingle actChildPos = VectorSingle(gpuPatch[7u].x, gpuPatch[7u].y, gpuPatch[7u].z, 0.0f);
+            if(
+                ComputeVec3MaxDiff(actChildPos, expChildPos) >= 0.02f
+                || ComputeQuatAbsDot(actChildRot, expChildRot) <= 0.999f
+                || ComputeVec3MaxDiff(VectorSingle(gpuPatch[8u]), VectorSingle(1.25f, 0.5f, 2.0f, 0.0f)) >= 1.0e-4f
+            ){
+                error("PhysicsStressSmoke: StageF3 Subcase C GPU child offset patch mismatch");
+                ok = false;
+            }
+        }
+
+        gpuSys.invalidateResources();
+        gpuWorld.taskScope().wait();
+        if(!ok)
+            return false;
+    }
+
+    {
+        World gpuWorld(context.objectArena, context.cpuTasks);
+        mut PhysicsSystem gpuSys = gpuWorld.addSystem<PhysicsSystem>(gpuWorld, graphics, context.assetManager, context.shaderPathResolver);
+        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_SoftAndRigid"))
+            return false;
+        gpuWorld.view<PhysicsWorldConfigComponent>().each(
+            lambda[in fixedDt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+                cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
+                cfg.fixedDeltaTime = fixedDt;
+                cfg.dirty = true;
+            }
+        );
+
+        Entity floorEnt = gpuWorld.createEntity();
+        floorEnt.addComponent<TransformComponent>().position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        floorEnt.addComponent<RigidBodyComponent>().type = BodyType::Static;
+        {
+            mut ColliderComponent col = floorEnt.addComponent<ColliderComponent>();
+            col.primaryShape.shapeType = ShapeType::Hull;
+            col.primaryShape.isBox = true;
+            col.primaryShape.halfExtents = f32x4(6.0f, 0.5f, 6.0f, 0.0f);
+        }
+
+        Entity dynBox = SpawnSmokeGpuResidentBodyEntity(gpuWorld, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f), true, VectorSingle(1.0f, 0.5f, 1.0f, 0.0f), 0.0f, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
+        dynBox.getComponent<RigidBodyComponent>().gravityScale = 1.0f;
+        dynBox.getComponent<RigidBodyComponent>().dirty = true;
+
+        Vector<f32x3u> sbPos;
+        sbPos.reserve(4u);
+        sbPos.push_back(f32x3u(-0.5f, 2.5f, -0.5f));
+        sbPos.push_back(f32x3u(0.5f, 2.5f, -0.5f));
+        sbPos.push_back(f32x3u(-0.5f, 2.5f, 0.5f));
+        sbPos.push_back(f32x3u(0.5f, 2.5f, 0.5f));
+        Vector<u32> sbIdx;
+        sbIdx.push_back(0u);
+        sbIdx.push_back(2u);
+        sbIdx.push_back(1u);
+        sbIdx.push_back(1u);
+        sbIdx.push_back(2u);
+        sbIdx.push_back(3u);
+
+        Entity sbEnt = gpuWorld.createEntity();
+        sbEnt.addComponent<TransformComponent>();
+        {
+            mut SoftBodyComponent sbComp = sbEnt.addComponent<SoftBodyComponent>();
+            Vector<u32> sbSrcToParticle;
+            SoftBodyMeshCreateParams sbParams;
+            sbParams.weldEpsilon = 0.0f;
+            sbComp.softBody = CreateSoftBodyFromTriangles(Span<f32x3u>(sbPos), Span<u32>(sbIdx), sbParams, sbSrcToParticle);
+            sbComp.softBody.setWorldSpaceBaked(true);
+            sbComp.softBody.collideWithWorld = true;
+            sbComp.softBody.particleRadius = 0.05f;
+            sbComp.enabled = true;
+        }
+
+        b8 ok = true;
+        for(u32 f = 0u; f < 10u; ++f){
+            if(!gpuWorld.tick(fixedDt).has_value()){
+                error("PhysicsStressSmoke: StageF3 Subcase D tick {} failed", f);
+                ok = false;
+                break;
+            }
+            if(
+                !gpuSys.isGpuResidentDirtyCpu()
+                || !gpuSys.isSoftBodyGpuDirtyCpu(sbEnt.id())
+            ){
+                error("PhysicsStressSmoke: StageF3 Subcase D simultaneous SoftBody+RigidBody forced CPU readback at frame {}", f);
+                ok = false;
+                break;
+            }
+        }
+        if(ok && (!gpuSys.syncGpuResidentToWorld() || !gpuSys.syncSoftBodyGpuToCpu(sbEnt.id()))){
+            error("PhysicsStressSmoke: StageF3 Subcase D explicit sync failed");
+            ok = false;
+        }
+        if(ok){
+            in SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
+            const f32 pY = sbComp.softBody.particles[0u].position.y;
+            if(!IsFinite(VectorSingle(pY)) || pY >= 2.5f || pY < -0.5f){
+                error("PhysicsStressSmoke: StageF3 Subcase D soft body unexpected Y={:.3f}", pY);
+                ok = false;
+            }
+        }
+
+        gpuSys.invalidateResources();
+        gpuWorld.taskScope().wait();
+        if(!ok)
+            return false;
+    }
+
+    return true;
+}
+
+b8 RunGpuParityWave5C4ZeroReadbackUnblockSubtest(
+    mut GraphicsRuntime graphics,
+    mut ProjectRuntimeContext context,
+    in ActiveSceneSubsystemsRef activeSubsystems
+){
+    const f32 fixedDt = 1.0f / 60.0f;
+
+    {
+        World gpuWorld(context.objectArena, context.cpuTasks);
+        mut PhysicsSystem gpuSys = gpuWorld.addSystem<PhysicsSystem>(gpuWorld, graphics, context.assetManager, context.shaderPathResolver);
+        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "Wave5C4_PairwiseSoftAndMoveEvents"))
+            return false;
+        gpuWorld.view<PhysicsWorldConfigComponent>().each(
+            lambda[in fixedDt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+                cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                cfg.fixedDeltaTime = fixedDt;
+                cfg.dirty = true;
+            }
+        );
+
+        Vector<f32x3u> patchPosA;
+        patchPosA.reserve(4u);
+        patchPosA.push_back(f32x3u(-0.5f, 1.0f, -0.5f));
+        patchPosA.push_back(f32x3u(0.5f, 1.0f, -0.5f));
+        patchPosA.push_back(f32x3u(-0.5f, 1.0f, 0.5f));
+        patchPosA.push_back(f32x3u(0.5f, 1.0f, 0.5f));
+        Vector<f32x3u> patchPosB;
+        patchPosB.reserve(4u);
+        patchPosB.push_back(f32x3u(-0.4f, 1.05f, -0.4f));
+        patchPosB.push_back(f32x3u(0.6f, 1.05f, -0.4f));
+        patchPosB.push_back(f32x3u(-0.4f, 1.05f, 0.6f));
+        patchPosB.push_back(f32x3u(0.6f, 1.05f, 0.6f));
+        Vector<u32> patchIdx;
+        patchIdx.push_back(0u);
+        patchIdx.push_back(2u);
+        patchIdx.push_back(1u);
+        patchIdx.push_back(1u);
+        patchIdx.push_back(2u);
+        patchIdx.push_back(3u);
+
+        Entity sbAEnt = gpuWorld.createEntity();
+        sbAEnt.addComponent<TransformComponent>();
+        {
+            mut SoftBodyComponent sbCompA = sbAEnt.addComponent<SoftBodyComponent>();
+            Vector<u32> srcToPartA;
+            SoftBodyMeshCreateParams sbParamsA;
+            sbParamsA.weldEpsilon = 0.0f;
+            sbCompA.softBody = CreateSoftBodyFromTriangles(Span<f32x3u>(patchPosA), Span<u32>(patchIdx), sbParamsA, srcToPartA);
+            sbCompA.softBody.setWorldSpaceBaked(true);
+            sbCompA.softBody.collideWithWorld = false;
+            sbCompA.softBody.particleRadius = 0.15f;
+            sbCompA.softBody.selfCollisionStiffness = 0.8f;
+            sbCompA.softBody.enableSleep = false;
+            sbCompA.enabled = true;
+        }
+
+        Entity sbBEnt = gpuWorld.createEntity();
+        sbBEnt.addComponent<TransformComponent>();
+        {
+            mut SoftBodyComponent sbCompB = sbBEnt.addComponent<SoftBodyComponent>();
+            Vector<u32> srcToPartB;
+            SoftBodyMeshCreateParams sbParamsB;
+            sbParamsB.weldEpsilon = 0.0f;
+            sbCompB.softBody = CreateSoftBodyFromTriangles(Span<f32x3u>(patchPosB), Span<u32>(patchIdx), sbParamsB, srcToPartB);
+            sbCompB.softBody.setWorldSpaceBaked(true);
+            sbCompB.softBody.collideWithWorld = false;
+            sbCompB.softBody.particleRadius = 0.15f;
+            sbCompB.softBody.selfCollisionStiffness = 0.8f;
+            sbCompB.softBody.enableSleep = false;
+            sbCompB.enabled = true;
+        }
+
+        u32 moveEventCount = 0u;
+        f32 lastObservedDynY = 2.0f;
+        b8 sawLowerDynY = false;
+        gpuSys.setOnBodyMoveCallback(
+            lambda[mut moveEventCount, mut lastObservedDynY, mut sawLowerDynY](in EcsBodyMoveEvent ev) -> void{
+                ++moveEventCount;
+                const VectorSingle pos(ev.event.positionFlags.x, ev.event.positionFlags.y, ev.event.positionFlags.z, 0.0f);
+                if(IsFinite(pos) && pos.y < 1.99f){
+                    sawLowerDynY = true;
+                    lastObservedDynY = pos.y;
+                }
+            }
+        );
+
+        gpuWorld.view<PhysicsWorldConfigComponent>().each(
+            lambda[](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+                cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
+                cfg.dirty = true;
+            }
+        );
+
+        Entity dynBall = SpawnSmokeGpuResidentBodyEntity(gpuWorld, VectorSingle(3.0f, 2.0f, 0.0f, 0.0f), VectorSingle(0.0f), true, VectorSingle(0.5f, 0.5f, 0.5f, 0.0f), 0.5f, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
+        dynBall.getComponent<RigidBodyComponent>().gravityScale = 1.0f;
+        dynBall.getComponent<RigidBodyComponent>().dirty = true;
+
+        b8 ok = true;
+        for(u32 f = 0u; f < 10u; ++f){
+            if(!gpuWorld.tick(fixedDt).has_value()){
+                error("PhysicsStressSmoke: Wave5C4 tick {} failed", f);
+                ok = false;
+                break;
+            }
+            if(
+                !gpuSys.isGpuResidentDirtyCpu()
+                || !gpuSys.isSoftBodyGpuDirtyCpu(sbAEnt.id())
+                || !gpuSys.isSoftBodyGpuDirtyCpu(sbBEnt.id())
+            ){
+                error("PhysicsStressSmoke: Wave5C4 forced blocking CPU readback at frame {}", f);
+                ok = false;
+                break;
+            }
+        }
+        if(ok && (moveEventCount == 0u || !sawLowerDynY)){
+            error(
+                "PhysicsStressSmoke: Wave5C4 async resident move events missing or stale (count={} lastY={:.3f})"
+                , moveEventCount
+                , lastObservedDynY
+            );
+            ok = false;
+        }
+        if(ok && !gpuSys.syncGpuResidentToWorld()){
+            error("PhysicsStressSmoke: Wave5C4 explicit sync failed");
+            ok = false;
+        }
+        if(ok){
+            in SoftBodyComponent sbCompA = sbAEnt.getComponent<SoftBodyComponent>();
+            in SoftBodyComponent sbCompB = sbBEnt.getComponent<SoftBodyComponent>();
+            f32 avgYA = 0.0f;
+            f32 avgYB = 0.0f;
+            for(usize pi = 0u; pi < sbCompA.softBody.particles.size(); ++pi){
+                if(!IsFinite(VectorSingle(sbCompA.softBody.particles[pi].position)) || !IsFinite(VectorSingle(sbCompB.softBody.particles[pi].position))){
+                    error("PhysicsStressSmoke: Wave5C4 non-finite pairwise soft-body particle");
+                    ok = false;
+                    break;
+                }
+                avgYA += sbCompA.softBody.particles[pi].position.y;
+                avgYB += sbCompB.softBody.particles[pi].position.y;
+            }
+            if(ok){
+                avgYA /= cast<f32>(sbCompA.softBody.particles.size());
+                avgYB /= cast<f32>(sbCompB.softBody.particles.size());
+                if(avgYB <= avgYA + 0.055f){
+                    error("PhysicsStressSmoke: Wave5C4 GPU pairwise soft-body separation too small (avgYA={:.3f} avgYB={:.3f})", avgYA, avgYB);
+                    ok = false;
+                }
+            }
+        }
+
+        gpuSys.invalidateResources();
+        gpuWorld.taskScope().wait();
+        if(!ok)
+            return false;
+    }
+
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,201 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsSystem::populateEcsFrameEvents(){
+    const b8 topoTrusted = (this.m_physicsWorld.m_topologyVersion == this.m_lastStepTopologyVersion);
+    const Span<BodyMoveEvent> moves = this.bodyMoveEvents();
+    if(!moves.empty()){
+        this.m_ecsBodyMoveEvents.reserve(moves.size());
+        for(usize i = 0u; i < moves.size(); ++i){
+            EcsBodyMoveEvent ev;
+            ev.event = moves[i];
+            ev.entity = this.resolveEcsEventBodyEntity(moves[i].bodyId, topoTrusted);
+            this.m_ecsBodyMoveEvents.push_back(ev);
+        }
+    }
+
+    const Span<ContactBeginTouchEvent> cBegins = this.contactBeginEvents();
+    if(!cBegins.empty()){
+        this.m_ecsContactBeginEvents.reserve(cBegins.size());
+        for(usize i = 0u; i < cBegins.size(); ++i){
+            EcsContactBeginEvent ev;
+            ev.event = cBegins[i];
+            ev.entityA = this.resolveEcsEventShapeEntity(cBegins[i].shapeIdA, topoTrusted);
+            ev.entityB = this.resolveEcsEventShapeEntity(cBegins[i].shapeIdB, topoTrusted);
+            this.m_ecsContactBeginEvents.push_back(ev);
+        }
+    }
+
+    const Span<ContactEndTouchEvent> cEnds = this.contactEndEvents();
+    if(!cEnds.empty()){
+        this.m_ecsContactEndEvents.reserve(cEnds.size());
+        for(usize i = 0u; i < cEnds.size(); ++i){
+            EcsContactEndEvent ev;
+            ev.event = cEnds[i];
+            ev.entityA = this.resolveEcsEventShapeEntity(cEnds[i].shapeIdA, topoTrusted);
+            ev.entityB = this.resolveEcsEventShapeEntity(cEnds[i].shapeIdB, topoTrusted);
+            this.m_ecsContactEndEvents.push_back(ev);
+        }
+    }
+
+    const Span<ContactPersistEvent> cPersists = this.contactPersistEvents();
+    if(!cPersists.empty()){
+        this.m_ecsContactPersistEvents.reserve(cPersists.size());
+        for(usize i = 0u; i < cPersists.size(); ++i){
+            EcsContactPersistEvent ev;
+            ev.event = cPersists[i];
+            ev.entityA = this.resolveEcsEventShapeEntity(cPersists[i].shapeIdA, topoTrusted);
+            ev.entityB = this.resolveEcsEventShapeEntity(cPersists[i].shapeIdB, topoTrusted);
+            this.m_ecsContactPersistEvents.push_back(ev);
+        }
+    }
+
+    const Span<ContactHitEvent> cHits = this.contactHitEvents();
+    if(!cHits.empty()){
+        this.m_ecsContactHitEvents.reserve(cHits.size());
+        for(usize i = 0u; i < cHits.size(); ++i){
+            EcsContactHitEvent ev;
+            ev.event = cHits[i];
+            ev.entityA = this.resolveEcsEventShapeEntity(cHits[i].shapeIdA, topoTrusted);
+            ev.entityB = this.resolveEcsEventShapeEntity(cHits[i].shapeIdB, topoTrusted);
+            this.m_ecsContactHitEvents.push_back(ev);
+        }
+    }
+
+    const Span<SensorBeginTouchEvent> sBegins = this.sensorBeginEvents();
+    if(!sBegins.empty()){
+        this.m_ecsSensorBeginEvents.reserve(sBegins.size());
+        for(usize i = 0u; i < sBegins.size(); ++i){
+            EcsSensorBeginEvent ev;
+            ev.event = sBegins[i];
+            ev.sensorEntity = this.resolveEcsEventShapeEntity(sBegins[i].sensorShapeId, topoTrusted);
+            ev.visitorEntity = this.resolveEcsEventShapeEntity(sBegins[i].visitorShapeId, topoTrusted);
+            this.m_ecsSensorBeginEvents.push_back(ev);
+        }
+    }
+
+    const Span<SensorEndTouchEvent> sEnds = this.sensorEndEvents();
+    if(!sEnds.empty()){
+        this.m_ecsSensorEndEvents.reserve(sEnds.size());
+        for(usize i = 0u; i < sEnds.size(); ++i){
+            EcsSensorEndEvent ev;
+            ev.event = sEnds[i];
+            ev.sensorEntity = this.resolveEcsEventShapeEntity(sEnds[i].sensorShapeId, topoTrusted);
+            ev.visitorEntity = this.resolveEcsEventShapeEntity(sEnds[i].visitorShapeId, topoTrusted);
+            this.m_ecsSensorEndEvents.push_back(ev);
+        }
+    }
+
+    const Span<SensorStayEvent> sStays = this.sensorStayEvents();
+    if(!sStays.empty()){
+        this.m_ecsSensorStayEvents.reserve(sStays.size());
+        for(usize i = 0u; i < sStays.size(); ++i){
+            EcsSensorStayEvent ev;
+            ev.event = sStays[i];
+            ev.sensorEntity = this.resolveEcsEventShapeEntity(sStays[i].sensorShapeId, topoTrusted);
+            ev.visitorEntity = this.resolveEcsEventShapeEntity(sStays[i].visitorShapeId, topoTrusted);
+            this.m_ecsSensorStayEvents.push_back(ev);
+        }
+    }
+
+    const Span<BodyWakeEvent> bWakes = this.bodyWakeEvents();
+    if(!bWakes.empty()){
+        this.m_ecsBodyWakeEvents.reserve(bWakes.size());
+        for(usize i = 0u; i < bWakes.size(); ++i){
+            EcsBodyWakeEvent ev;
+            ev.event = bWakes[i];
+            ev.entity = this.resolveEcsEventBodyEntity(bWakes[i].bodyId, topoTrusted);
+            this.m_ecsBodyWakeEvents.push_back(ev);
+        }
+    }
+
+    const Span<JointBreakEvent> jBreaks = this.jointBreakEvents();
+    if(!jBreaks.empty()){
+        this.m_ecsJointBreakEvents.reserve(jBreaks.size());
+        for(usize i = 0u; i < jBreaks.size(); ++i){
+            EcsJointBreakEvent ev;
+            ev.event = jBreaks[i];
+            ev.entity = this.entityForJointIncludingDestroyed(jBreaks[i].jointId);
+            ev.entityA = this.resolveEcsEventBodyEntity(jBreaks[i].bodyIdA, topoTrusted);
+            ev.entityB = this.resolveEcsEventBodyEntity(jBreaks[i].bodyIdB, topoTrusted);
+            this.m_ecsJointBreakEvents.push_back(ev);
+        }
+    }
+}
+
+void PhysicsSystem::publishFrameEventsToMessageBus(mut World world){
+    if(!this.publishEventsToMessageBus())
+        return;
+    this.ensureEcsFrameEventsPopulated();
+    PublishEventSpan(this.m_ecsContactBeginEvents, world);
+    PublishEventSpan(this.m_ecsContactEndEvents, world);
+    PublishEventSpan(this.m_ecsContactHitEvents, world);
+    PublishEventSpan(this.m_ecsSensorBeginEvents, world);
+    PublishEventSpan(this.m_ecsSensorEndEvents, world);
+    PublishEventSpan(this.m_ecsBodyWakeEvents, world);
+    PublishEventSpan(this.m_ecsJointBreakEvents, world);
+    PublishEventSpan(this.m_syncScratch.frameCharacterGroundEvents, world);
+    PublishEventSpan(this.m_syncScratch.frameVehicleStateEvents, world);
+    PublishEventSpan(this.m_syncScratch.frameSoftBodyTearEvents, world);
+    PublishEventSpan(this.m_syncScratch.frameFluidVolumeEvents, world);
+    PublishEventSpan(this.m_syncScratch.frameCharacterEvents, world);
+    PublishEventSpan(this.m_syncScratch.frameVehicleTelemetryEvents, world);
+    PublishEventSpan(this.m_syncScratch.frameFluidSplashEvents, world);
+    PublishEventSpan(this.m_syncScratch.frameSoftBodyConstraintTearEvents, world);
+    PublishEventSpan(this.m_syncScratch.frameSoftBodyImpactEvents, world);
+    PublishEventSpan(this.m_syncScratch.frameFractureEvents, world);
+    PublishEventSpan(this.m_syncScratch.frameArticulationJointBreakEvents, world);
+    if(this.publishContinuousEventsToMessageBus()){
+        PublishEventSpan(this.m_ecsBodyMoveEvents, world);
+        PublishEventSpan(this.m_ecsContactPersistEvents, world);
+        PublishEventSpan(this.m_ecsSensorStayEvents, world);
+    }
+}
+
+void PhysicsSystem::dispatchFrameEventCallbacks(){
+    const b8 hasWorldCallbacks = this.m_onContactBegin.has_value()
+        || this.m_onContactEnd.has_value()
+        || this.m_onContactPersist.has_value()
+        || this.m_onContactHit.has_value()
+        || this.m_onSensorBegin.has_value()
+        || this.m_onSensorEnd.has_value()
+        || this.m_onSensorStay.has_value()
+        || this.m_onBodyMove.has_value()
+        || this.m_onBodyWake.has_value()
+        || this.m_onJointBreak.has_value();
+    if(hasWorldCallbacks){
+        this.ensureEcsFrameEventsPopulated();
+        DispatchEcsEventCallback(this.m_onContactBegin, this.m_ecsContactBeginEvents);
+        DispatchEcsEventCallback(this.m_onContactEnd, this.m_ecsContactEndEvents);
+        DispatchEcsEventCallback(this.m_onContactPersist, this.m_ecsContactPersistEvents);
+        DispatchEcsEventCallback(this.m_onContactHit, this.m_ecsContactHitEvents);
+        DispatchEcsEventCallback(this.m_onSensorBegin, this.m_ecsSensorBeginEvents);
+        DispatchEcsEventCallback(this.m_onSensorEnd, this.m_ecsSensorEndEvents);
+        DispatchEcsEventCallback(this.m_onSensorStay, this.m_ecsSensorStayEvents);
+        DispatchEcsEventCallback(this.m_onBodyMove, this.m_ecsBodyMoveEvents);
+        DispatchEcsEventCallback(this.m_onBodyWake, this.m_ecsBodyWakeEvents);
+        DispatchEcsEventCallback(this.m_onJointBreak, this.m_ecsJointBreakEvents);
+    }
+    DispatchEcsEventCallback(this.m_onCharacterEvent, this.m_syncScratch.frameCharacterEvents);
+    DispatchEcsEventCallback(this.m_onCharacterGroundChanged, this.m_syncScratch.frameCharacterGroundEvents);
+    DispatchEcsEventCallback(this.m_onVehicleEvent, this.m_syncScratch.frameVehicleTelemetryEvents);
+    DispatchEcsEventCallback(this.m_onVehicleState, this.m_syncScratch.frameVehicleStateEvents);
+    DispatchEcsEventCallback(this.m_onFluidSplash, this.m_syncScratch.frameFluidSplashEvents);
+    DispatchEcsEventCallback(this.m_onFluidVolume, this.m_syncScratch.frameFluidVolumeEvents);
+    DispatchEcsEventCallback(this.m_onSoftBodyTear, this.m_syncScratch.frameSoftBodyTearEvents);
+    DispatchEcsEventCallback(this.m_onSoftBodyConstraintTear, this.m_syncScratch.frameSoftBodyConstraintTearEvents);
+    DispatchEcsEventCallback(this.m_onSoftBodyImpact, this.m_syncScratch.frameSoftBodyImpactEvents);
+    DispatchEcsEventCallback(this.m_onFractureEvent, this.m_syncScratch.frameFractureEvents);
+    DispatchEcsEventCallback(this.m_onArticulationJointBreakEvent, this.m_syncScratch.frameArticulationJointBreakEvents);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

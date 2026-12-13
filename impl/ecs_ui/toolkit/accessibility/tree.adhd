@@ -2,50 +2,75 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "types.adhd"
+#include <impl/ecs_ui/toolkit/id.adhd>
+#include <impl/ecs_ui/toolkit/layout/validation.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView SliceAccessibleText(in String storage, in u32 offset, in u32 length){
-    if(length == 0u)
-        return StringView();
-    const StringView view = StringView(storage);
-    const usize start = cast<usize>(offset);
-    const usize count = cast<usize>(length);
-    if(start > view.size() || count > view.size() - start)
-        return StringView();
-    return view.substr(start, count);
+const usize s_AccessibleMaxAnnouncements = 64u;
+const u64 s_AccessibleInputDeviceId = 0x4131315900000000u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AccessibleNodeDesc{
+    public WidgetId id;
+    public WidgetId parentId;
+    public AccessibilityRole role = AccessibilityRole::None;
+    public AccessibilityLiveMode liveMode = AccessibilityLiveMode::Off;
+    public u32 stateBits = s_AccessibilityStateEnabled;
+    public u32 actionBits = s_AccessibilityActionNone;
+    public Rect bounds;
+    public f64 numericValue = 0.0;
+    public f64 numericMin = 0.0;
+    public f64 numericMax = 0.0;
+    public f64 numericStep = 0.0;
+    public i32 positionInSet = 0;
+    public i32 setSize = 0;
+    public i32 level = 0;
+    public StringView name = StringView();
+    public StringView description = StringView();
+    public StringView valueText = StringView();
 }
 
-b8 AccessibleNodesContentEqual(in AccessibilityNodeData lhs, in AccessibilityNodeData rhs){
-    const u32 dynamicBits = s_AccessibilityStateFocused | s_AccessibilityStateHovered | s_AccessibilityStatePressed;
-    return
-        lhs.id == rhs.id
-        && lhs.parentId == rhs.parentId
-        && lhs.role == rhs.role
-        && lhs.liveMode == rhs.liveMode
-        && (lhs.stateBits & ~dynamicBits) == (rhs.stateBits & ~dynamicBits)
-        && lhs.actionBits == rhs.actionBits
-        && lhs.x == rhs.x
-        && lhs.y == rhs.y
-        && lhs.width == rhs.width
-        && lhs.height == rhs.height
-        && lhs.nameOffset == rhs.nameOffset
-        && lhs.nameLength == rhs.nameLength
-        && lhs.descriptionOffset == rhs.descriptionOffset
-        && lhs.descriptionLength == rhs.descriptionLength
-        && lhs.valueOffset == rhs.valueOffset
-        && lhs.valueLength == rhs.valueLength
-        && lhs.numericValue == rhs.numericValue
-        && lhs.numericMin == rhs.numericMin
-        && lhs.numericMax == rhs.numericMax
-        && lhs.numericStep == rhs.numericStep
-        && lhs.positionInSet == rhs.positionInSet
-        && lhs.setSize == rhs.setSize
-        && lhs.level == rhs.level
-    ;
+class AccessibleAnnouncement{
+    public u32 textOffset = 0u;
+    public u32 textLength = 0u;
+    public AccessibilityLiveMode liveMode = AccessibilityLiveMode::Polite;
+}
+
+class AccessibleOverride{
+    public String label;
+    public String description;
+    public AccessibilityRole role = AccessibilityRole::None;
+    public AccessibilityLiveMode liveMode = AccessibilityLiveMode::Off;
+    public b8 hasLabel = false;
+    public b8 hasDescription = false;
+    public b8 hasRole = false;
+    public b8 hasLiveMode = false;
+
+    public b8 any()const{
+        return this.hasLabel || this.hasDescription || this.hasRole || this.hasLiveMode;
+    }
+
+    public void reset(){
+        this.label.clear();
+        this.description.clear();
+        this.role = AccessibilityRole::None;
+        this.liveMode = AccessibilityLiveMode::Off;
+        this.hasLabel = false;
+        this.hasDescription = false;
+        this.hasRole = false;
+        this.hasLiveMode = false;
+    }
+}
+
+class AccessibleNumericValueRequest{
+    public WidgetId targetId;
+    public f64 value = 0.0;
 }
 
 
@@ -290,6 +315,59 @@ class AccessibleTree : NoCopy{
         }
         return WidgetId();
     }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 ResolveAccessibleVisibilityStateBits(in b8 enabled, in Rect clip){
+    u32 bits = s_AccessibilityStateNone;
+    if(enabled)
+        bits |= s_AccessibilityStateEnabled;
+    if(clip.width <= 0.0f || clip.height <= 0.0f)
+        bits |= s_AccessibilityStateOffscreen;
+    return bits;
+}
+
+StringView SliceAccessibleText(in String storage, in u32 offset, in u32 length){
+    if(length == 0u)
+        return StringView();
+    const StringView view = StringView(storage);
+    const usize start = cast<usize>(offset);
+    const usize count = cast<usize>(length);
+    if(start > view.size() || count > view.size() - start)
+        return StringView();
+    return view.substr(start, count);
+}
+
+b8 AccessibleNodesContentEqual(in AccessibilityNodeData lhs, in AccessibilityNodeData rhs){
+    const u32 dynamicBits = s_AccessibilityStateFocused | s_AccessibilityStateHovered | s_AccessibilityStatePressed;
+    return
+        lhs.id == rhs.id
+        && lhs.parentId == rhs.parentId
+        && lhs.role == rhs.role
+        && lhs.liveMode == rhs.liveMode
+        && (lhs.stateBits & ~dynamicBits) == (rhs.stateBits & ~dynamicBits)
+        && lhs.actionBits == rhs.actionBits
+        && lhs.x == rhs.x
+        && lhs.y == rhs.y
+        && lhs.width == rhs.width
+        && lhs.height == rhs.height
+        && lhs.nameOffset == rhs.nameOffset
+        && lhs.nameLength == rhs.nameLength
+        && lhs.descriptionOffset == rhs.descriptionOffset
+        && lhs.descriptionLength == rhs.descriptionLength
+        && lhs.valueOffset == rhs.valueOffset
+        && lhs.valueLength == rhs.valueLength
+        && lhs.numericValue == rhs.numericValue
+        && lhs.numericMin == rhs.numericMin
+        && lhs.numericMax == rhs.numericMax
+        && lhs.numericStep == rhs.numericStep
+        && lhs.positionInSet == rhs.positionInSet
+        && lhs.setSize == rhs.setSize
+        && lhs.level == rhs.level
+    ;
 }
 
 

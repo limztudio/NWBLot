@@ -1,0 +1,918 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_physics/physics_asset_binary_codec.adhd>
+#include <impl/assets_physics/physics_rig_assets.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_SoftBodyPayloadFlagEnableSelfCollision = 0x0001u;
+const u32 s_SoftBodyPayloadFlagEnableTriEdgeSelfCollision = 0x0002u;
+const u32 s_SoftBodyPayloadFlagEnableContinuousSelfCollision = 0x0004u;
+const u32 s_SoftBodyPayloadFlagEnableVertexSplitTearing = 0x0008u;
+const u32 s_SoftBodyPayloadFlagEnableParticleCcd = 0x0010u;
+const u32 s_SoftBodyPayloadFlagEnableSurfaceTriCollision = 0x0020u;
+const u32 s_SoftBodyPayloadFlagUseAttachmentRefFrame = 0x0040u;
+const u32 s_SoftBodyPayloadFlagEnableSleep = 0x0080u;
+const u32 s_SoftBodyPayloadFlagEnableShapeMatching = 0x0100u;
+const u32 s_SoftBodyPayloadFlagCollideWithWorld = 0x0200u;
+const u32 s_SoftBodyPayloadAllFlagsMask = 0x03ffu;
+
+const u32 s_SoftBodyVolumeFlagHasRestFrame = 0x01u;
+const u32 s_SoftBodyVolumeFlagHasRestEdgeLengths = 0x02u;
+const u32 s_SoftBodyVolumeFlagsMask = s_SoftBodyVolumeFlagHasRestFrame | s_SoftBodyVolumeFlagHasRestEdgeLengths;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[serialize]
+class SoftBodyPayloadHeaderBinary{
+    public f32x4 windVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 referenceFramePosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 referenceFrameRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public PhysicsSurfaceMaterialBinary surfaceMaterial;
+    public PhysicsFilterBinary collisionFilter;
+    public u32 particleCount = 0u;
+    public u32 distanceCount = 0u;
+    public u32 bendingCount = 0u;
+    public u32 dihedralBendingCount = 0u;
+    public u32 volumeCount = 0u;
+    public u32 anisotropicCount = 0u;
+    public u32 tetherCount = 0u;
+    public u32 surfaceTriangleCount = 0u;
+    public u32 attachmentCount = 0u;
+    public u32 backstopCount = 0u;
+    public u32 goalCount = 0u;
+    public u32 cageBindCount = 0u;
+    public u32 restLocalPosCount = 0u;
+    public u32 particleSourceIdxCount = 0u;
+    public u32 flags = 0u;
+    public u32 subSteps = 4u;
+    public u32 solverIterations = 4u;
+    public f32 particleRadius = 0.03f;
+    public f32 damping = 0.02f;
+    public f32 aerodynamicDrag = 0.02f;
+    public f32 liftCoeff = 0.0f;
+    public f32 tearStrainThreshold = 0.0f;
+    public f32 selfCollisionRadius = 0.0f;
+    public f32 selfCollisionStiffness = 0.5f;
+    public f32 selfCollisionFriction = 0.2f;
+    public f32 inertialBlendFactor = 1.0f;
+    public f32 sleepLinearThreshold = 0.05f;
+    public f32 sleepTimeThreshold = 0.5f;
+    public f32 pressureCoeff = 0.0f;
+    public f32 restSurfaceVolume = 0.0f;
+    public f32 pressureCompliance = 0.0f;
+    public f32 shapeMatchingStiffness = 0.0f;
+    public f32 impactEventThreshold = 0.02f;
+    public f32 shapeMatchingCompliance = 0.0f;
+    public u32 shapeMatchClusterCount = 0u;
+    public u32 reserved2 = 0u;
+    public u32 reserved3 = 0u;
+    public u32 reserved4 = 0u;
+}
+
+[serialize]
+class SoftBodyParticleBinary{
+    public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 velocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 externalForce(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 invMass = 1.0f;
+    public u8 isFixed = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
+    public u64 reserved2 = 0u;
+}
+
+[serialize]
+class SoftBodyDistanceBinary{
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public f32 restLength = 0.0f;
+    public f32 compliance = 0.0f;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    public f32 initialRestLength = 0.0f;
+}
+
+[serialize]
+class SoftBodyDihedralBendingBinary{
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public u32 p2 = 0u;
+    public u32 p3 = 0u;
+    public f32 restAngle = 0.0f;
+    public f32 compliance = 1.0e-3f;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    public f32 initialRestAngle = 0.0f;
+    public u8 hasInitialRestAngle = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
+    public u32 reserved2 = 0u;
+}
+
+[serialize]
+class SoftBodyVolumeBinary{
+    public f32x4 restCol0(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 restCol1(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 restCol2(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 restEdgeLen0123(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 restEdgeLen45(0.0f, 0.0f, 0.0f, 0.0f);
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public u32 p2 = 0u;
+    public u32 p3 = 0u;
+    public f32 restVolume = 0.0f;
+    public f32 compliance = 0.0f;
+    public f32 youngsModulus = 0.0f;
+    public f32 poissonsRatio = 0.35f;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    public u32 flags = 0u;
+}
+
+[serialize]
+class SoftBodyAnisotropicBinary{
+    public f32x4 uvInvRow0(1.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 uvInvRow1(0.0f, 1.0f, 0.0f, 0.0f);
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public u32 p2 = 0u;
+    public f32 restArea = 0.0f;
+    public f32 warpStiffness = 100.0f;
+    public f32 weftStiffness = 100.0f;
+    public f32 shearStiffness = 50.0f;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    public f32 initialRestArea = 0.0f;
+    public u32 reserved0 = 0u;
+}
+
+[serialize]
+class SoftBodyShapeMatchClusterBinaryHeader{
+    public u32 particleIndexCount = 0u;
+    public u32 restLocalPosCount = 0u;
+    public f32 stiffness = 0.5f;
+    public f32 compliance = 0.0f;
+}
+
+[serialize]
+class SoftBodyTetherBinary{
+    public u32 anchorIndex = 0u;
+    public u32 particleIndex = 0u;
+    public f32 maxDistance = 0.0f;
+    public f32 compliance = 0.0f;
+}
+
+[serialize]
+class SoftBodyTriangleBinary{
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public u32 p2 = 0u;
+    public u32 reserved0 = 0u;
+}
+
+[serialize]
+class SoftBodyAttachmentBinary{
+    public f32x4 localAnchor(0.0f, 0.0f, 0.0f, 0.0f);
+    public u32 particleIndex = 0u;
+    public f32 compliance = 0.0f;
+    public u64 reserved0 = 0u;
+}
+
+[serialize]
+class SoftBodyBackstopBinary{
+    public f32x4 center(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 normal(0.0f, 1.0f, 0.0f, 0.0f);
+    public u32 particleIndex = 0u;
+    public f32 maxDistance = 0.0f;
+    public f32 backstopRadius = 0.0f;
+    public u32 reserved0 = 0u;
+}
+
+[serialize]
+class SoftBodyGoalBinary{
+    public f32x4 targetPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public u32 particleIndex = 0u;
+    public f32 stiffness = 0.5f;
+    public f32 damping = 0.0f;
+    public u32 reserved0 = 0u;
+}
+
+[serialize]
+class SoftBodyTetBindWeightBinary{
+    public f32x4 baryWeights(0.25f, 0.25f, 0.25f, 0.25f);
+    public u32 tetIndex = 0u;
+    public u32 reserved0 = 0u;
+    public u64 reserved1 = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SoftBodyBinaryCodec{
+    public b8 validSoftBodyData(in SoftBody sb, in b8 allowEmpty)const{
+        const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
+        if(!assetCodec.validSurfaceMaterial(sb.surfaceMaterial) || !assetCodec.validFilter(sb.collisionFilter))
+            return false;
+        if(
+            !IsFinite(VectorSingle(sb.windVelocity))
+            || !IsValidPositionVec3(VectorSingle(sb.referenceFramePosition))
+            || !ValidPhysicsQuaternion(VectorSingle(sb.referenceFrameRotation))
+            || !IsFinite(VectorSingle(sb.particleRadius, sb.damping, sb.aerodynamicDrag, sb.liftCoeff))
+            || !IsFinite(VectorSingle(sb.tearStrainThreshold, sb.selfCollisionRadius, sb.selfCollisionStiffness, sb.selfCollisionFriction))
+            || !IsFinite(VectorSingle(sb.inertialBlendFactor, sb.sleepLinearThreshold, sb.sleepTimeThreshold, sb.pressureCoeff))
+            || !IsFinite(VectorSingle(sb.restSurfaceVolume, sb.pressureCompliance, sb.shapeMatchingStiffness, sb.impactEventThreshold))
+            || !IsFinite(VectorSingle(sb.shapeMatchingCompliance))
+            || sb.particleRadius < 0.0f
+            || sb.damping < 0.0f
+            || sb.aerodynamicDrag < 0.0f
+            || sb.tearStrainThreshold < 0.0f
+            || sb.selfCollisionRadius < 0.0f
+            || sb.selfCollisionStiffness < 0.0f
+            || sb.selfCollisionFriction < 0.0f
+            || sb.inertialBlendFactor < 0.0f
+            || sb.sleepLinearThreshold < 0.0f
+            || sb.sleepTimeThreshold < 0.0f
+            || sb.pressureCompliance < 0.0f
+            || sb.shapeMatchingStiffness < 0.0f
+            || sb.shapeMatchingCompliance < 0.0f
+            || sb.impactEventThreshold < 0.0f
+            || sb.subSteps < 1u
+            || sb.solverIterations < 1u
+        )
+            return false;
+
+        if(sb.particles.empty()){
+            return allowEmpty
+                && sb.distanceConstraints.empty()
+                && sb.bendingConstraints.empty()
+                && sb.dihedralBendingConstraints.empty()
+                && sb.volumeConstraints.empty()
+                && sb.anisotropicConstraints.empty()
+                && sb.tetherConstraints.empty()
+                && sb.surfaceTriangles.empty()
+                && sb.attachments.empty()
+                && sb.backstopConstraints.empty()
+                && sb.goalConstraints.empty()
+                && sb.cageBinding.bindings.empty()
+                && sb.restLocalPositions.empty()
+                && sb.particleSourceIndices.empty()
+                && sb.shapeMatchClusters.empty();
+        }
+
+        const usize pCount = sb.particles.size();
+        for(usize pi = 0u; pi < pCount; ++pi){
+            in SoftBodyParticle pt = sb.particles[pi];
+            if(
+                !IsValidPositionVec3(VectorSingle(pt.position))
+                || !IsFinite(VectorSingle(pt.velocity))
+                || !IsFinite(VectorSingle(pt.externalForce))
+                || !IsFinite(VectorSingle(pt.invMass))
+                || pt.invMass < 0.0f
+            )
+                return false;
+        }
+        for(usize di = 0u; di < sb.distanceConstraints.size(); ++di){
+            in SoftBodyDistanceConstraint c = sb.distanceConstraints[di];
+            if(
+                cast<usize>(c.p0) >= pCount || cast<usize>(c.p1) >= pCount
+                || !IsFinite(VectorSingle(c.restLength, c.compliance, c.plasticYield, c.plasticCreep))
+                || !IsFinite(VectorSingle(c.plasticMaxStrain, c.initialRestLength, 0.0f, 0.0f))
+                || c.restLength < 0.0f || c.compliance < 0.0f
+                || c.plasticYield < 0.0f || c.plasticCreep < 0.0f || c.plasticMaxStrain < 0.0f || c.initialRestLength < 0.0f
+            )
+                return false;
+        }
+        for(usize bi = 0u; bi < sb.bendingConstraints.size(); ++bi){
+            in SoftBodyBendingConstraint c = sb.bendingConstraints[bi];
+            if(cast<usize>(c.p0) >= pCount || cast<usize>(c.p1) >= pCount || !IsFinite(VectorSingle(c.restLength, c.compliance)) || c.restLength < 0.0f || c.compliance < 0.0f)
+                return false;
+        }
+        for(usize dbi = 0u; dbi < sb.dihedralBendingConstraints.size(); ++dbi){
+            in SoftBodyDihedralBendingConstraint c = sb.dihedralBendingConstraints[dbi];
+            if(
+                cast<usize>(c.p0) >= pCount || cast<usize>(c.p1) >= pCount || cast<usize>(c.p2) >= pCount || cast<usize>(c.p3) >= pCount
+                || !IsFinite(VectorSingle(c.restAngle, c.compliance, c.plasticYield, c.plasticCreep))
+                || !IsFinite(VectorSingle(c.plasticMaxStrain, c.initialRestAngle, 0.0f, 0.0f))
+                || c.compliance < 0.0f || c.plasticYield < 0.0f || c.plasticCreep < 0.0f || c.plasticMaxStrain < 0.0f
+            )
+                return false;
+        }
+        const usize vCount = sb.volumeConstraints.size();
+        for(usize vi = 0u; vi < vCount; ++vi){
+            in SoftBodyVolumeConstraint vc = sb.volumeConstraints[vi];
+            if(
+                cast<usize>(vc.p0) >= pCount || cast<usize>(vc.p1) >= pCount || cast<usize>(vc.p2) >= pCount || cast<usize>(vc.p3) >= pCount
+                || !IsFinite(VectorSingle(vc.restVolume, vc.compliance, vc.youngsModulus, vc.poissonsRatio))
+                || !IsFinite(VectorSingle(vc.plasticYield, vc.plasticCreep, vc.plasticMaxStrain, 0.0f))
+                || !IsFinite(VectorSingle(vc.restCol0)) || !IsFinite(VectorSingle(vc.restCol1)) || !IsFinite(VectorSingle(vc.restCol2))
+                || !IsFinite(VectorSingle(vc.restEdgeLen0123)) || !IsFinite(VectorSingle(vc.restEdgeLen45))
+                || vc.compliance < 0.0f || vc.youngsModulus < 0.0f || vc.poissonsRatio <= -1.0f || vc.poissonsRatio >= 0.5f
+                || vc.plasticYield < 0.0f || vc.plasticCreep < 0.0f || vc.plasticMaxStrain < 0.0f
+            )
+                return false;
+        }
+        for(usize ai = 0u; ai < sb.anisotropicConstraints.size(); ++ai){
+            in SoftBodyAnisotropicClothConstraint ac = sb.anisotropicConstraints[ai];
+            if(
+                cast<usize>(ac.p0) >= pCount || cast<usize>(ac.p1) >= pCount || cast<usize>(ac.p2) >= pCount
+                || !IsFinite(VectorSingle(ac.restArea, ac.warpStiffness, ac.weftStiffness, ac.shearStiffness))
+                || !IsFinite(VectorSingle(ac.plasticYield, ac.plasticCreep, ac.plasticMaxStrain, ac.initialRestArea))
+                || !IsFinite(VectorSingle(ac.uvInvRow0)) || !IsFinite(VectorSingle(ac.uvInvRow1))
+                || ac.restArea < 0.0f || ac.warpStiffness < 0.0f || ac.weftStiffness < 0.0f || ac.shearStiffness < 0.0f
+                || ac.plasticYield < 0.0f || ac.plasticCreep < 0.0f || ac.plasticMaxStrain < 0.0f || ac.initialRestArea < 0.0f
+            )
+                return false;
+        }
+        for(usize ti = 0u; ti < sb.tetherConstraints.size(); ++ti){
+            in SoftBodyTetherConstraint tc = sb.tetherConstraints[ti];
+            if(cast<usize>(tc.anchorIndex) >= pCount || cast<usize>(tc.particleIndex) >= pCount || !IsFinite(VectorSingle(tc.maxDistance, tc.compliance)) || tc.maxDistance < 0.0f || tc.compliance < 0.0f)
+                return false;
+        }
+        for(usize si = 0u; si < sb.surfaceTriangles.size(); ++si){
+            in SoftBodyTriangle st = sb.surfaceTriangles[si];
+            if(cast<usize>(st.p0) >= pCount || cast<usize>(st.p1) >= pCount || cast<usize>(st.p2) >= pCount)
+                return false;
+        }
+        for(usize ati = 0u; ati < sb.attachments.size(); ++ati){
+            in SoftBodyAttachment att = sb.attachments[ati];
+            if(cast<usize>(att.particleIndex) >= pCount || !IsFinite(VectorSingle(att.localAnchor)) || !IsFinite(VectorSingle(att.compliance)) || att.compliance < 0.0f)
+                return false;
+        }
+        for(usize bsi = 0u; bsi < sb.backstopConstraints.size(); ++bsi){
+            in SoftBodyBackstopConstraint bs = sb.backstopConstraints[bsi];
+            if(cast<usize>(bs.particleIndex) >= pCount || !IsFinite(VectorSingle(bs.center)) || !IsFinite(VectorSingle(bs.normal)) || !IsFinite(VectorSingle(bs.maxDistance, bs.backstopRadius)) || bs.maxDistance < 0.0f || bs.backstopRadius < 0.0f)
+                return false;
+        }
+        for(usize gi = 0u; gi < sb.goalConstraints.size(); ++gi){
+            in SoftBodyGoalConstraint gc = sb.goalConstraints[gi];
+            if(cast<usize>(gc.particleIndex) >= pCount || !IsFinite(VectorSingle(gc.targetPosition)) || !IsFinite(VectorSingle(gc.stiffness, gc.damping)) || gc.stiffness < 0.0f || gc.damping < 0.0f)
+                return false;
+        }
+        for(usize cbi = 0u; cbi < sb.cageBinding.bindings.size(); ++cbi){
+            in SoftBodyTetBindWeight bw = sb.cageBinding.bindings[cbi];
+            if(cast<usize>(bw.tetIndex) >= vCount || !IsFinite(VectorSingle(bw.baryWeights)))
+                return false;
+        }
+        if(!sb.restLocalPositions.empty()){
+            if(sb.restLocalPositions.size() != pCount)
+                return false;
+            for(usize ri = 0u; ri < sb.restLocalPositions.size(); ++ri){
+                if(!IsValidPositionVec3(VectorSingle(sb.restLocalPositions[ri])))
+                    return false;
+            }
+        }
+        if(!sb.particleSourceIndices.empty() && sb.particleSourceIndices.size() != pCount)
+            return false;
+        for(usize ci = 0u; ci < sb.shapeMatchClusters.size(); ++ci){
+            in SoftBodyShapeMatchCluster cl = sb.shapeMatchClusters[ci];
+            if(
+                !IsFinite(VectorSingle(cl.stiffness, cl.compliance))
+                || cl.stiffness < 0.0f || cl.compliance < 0.0f
+                || cl.restLocalPositions.size() != cl.particleIndices.size()
+            )
+                return false;
+            for(usize k = 0u; k < cl.particleIndices.size(); ++k){
+                if(cast<usize>(cl.particleIndices[k]) >= pCount || !IsValidPositionVec3(VectorSingle(cl.restLocalPositions[k])))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    public b8 softBodyPayloadBytes(in SoftBody sb, mut usize outBytes)const{
+        if(
+            sb.particles.size() > cast<usize>(u32.max)
+            || sb.distanceConstraints.size() > cast<usize>(u32.max)
+            || sb.bendingConstraints.size() > cast<usize>(u32.max)
+            || sb.dihedralBendingConstraints.size() > cast<usize>(u32.max)
+            || sb.volumeConstraints.size() > cast<usize>(u32.max)
+            || sb.anisotropicConstraints.size() > cast<usize>(u32.max)
+            || sb.tetherConstraints.size() > cast<usize>(u32.max)
+            || sb.surfaceTriangles.size() > cast<usize>(u32.max)
+            || sb.attachments.size() > cast<usize>(u32.max)
+            || sb.backstopConstraints.size() > cast<usize>(u32.max)
+            || sb.goalConstraints.size() > cast<usize>(u32.max)
+            || sb.cageBinding.bindings.size() > cast<usize>(u32.max)
+            || sb.restLocalPositions.size() > cast<usize>(u32.max)
+            || sb.particleSourceIndices.size() > cast<usize>(u32.max)
+            || sb.shapeMatchClusters.size() > cast<usize>(u32.max)
+        )
+            return false;
+        outBytes = size_of<SoftBodyPayloadHeaderBinary>();
+        const b8 baseOk = AddPayloadItemsBytes(outBytes, sb.particles.size(), size_of<SoftBodyParticleBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.distanceConstraints.size(), size_of<SoftBodyDistanceBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.bendingConstraints.size(), size_of<SoftBodyDistanceBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.dihedralBendingConstraints.size(), size_of<SoftBodyDihedralBendingBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.volumeConstraints.size(), size_of<SoftBodyVolumeBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.anisotropicConstraints.size(), size_of<SoftBodyAnisotropicBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.tetherConstraints.size(), size_of<SoftBodyTetherBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.surfaceTriangles.size(), size_of<SoftBodyTriangleBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.attachments.size(), size_of<SoftBodyAttachmentBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.backstopConstraints.size(), size_of<SoftBodyBackstopBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.goalConstraints.size(), size_of<SoftBodyGoalBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.cageBinding.bindings.size(), size_of<SoftBodyTetBindWeightBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.restLocalPositions.size(), size_of<f32x4>())
+            && AddPayloadItemsBytes(outBytes, sb.particleSourceIndices.size(), size_of<u32>());
+        if(!baseOk)
+            return false;
+        for(usize ci = 0u; ci < sb.shapeMatchClusters.size(); ++ci){
+            in SoftBodyShapeMatchCluster cl = sb.shapeMatchClusters[ci];
+            if(cl.particleIndices.size() > cast<usize>(u32.max) || cl.restLocalPositions.size() > cast<usize>(u32.max))
+                return false;
+            if(
+                !AddPayloadBytes(outBytes, size_of<SoftBodyShapeMatchClusterBinaryHeader>())
+                || !AddPayloadItemsBytes(outBytes, cl.particleIndices.size(), size_of<u32>())
+                || !AddPayloadItemsBytes(outBytes, cl.restLocalPositions.size(), size_of<f32x4>())
+            )
+                return false;
+        }
+        return true;
+    }
+
+    public b8 appendSoftBodyPayloadReserved(in SoftBody sb, mut Vector<u8> outBinary)const{
+        static_assert(size_of<SoftBodyPayloadHeaderBinary>() == 304u && size_of<SoftBodyParticleBinary>() == 64u && size_of<SoftBodyVolumeBinary>() == 128u);
+
+        const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
+        SoftBodyPayloadHeaderBinary hdr;
+        hdr.windVelocity = sb.windVelocity;
+        hdr.referenceFramePosition = sb.referenceFramePosition;
+        hdr.referenceFrameRotation = sb.referenceFrameRotation;
+        hdr.surfaceMaterial = assetCodec.packSurfaceMaterialFields(sb.surfaceMaterial);
+        hdr.collisionFilter = assetCodec.packFilter(sb.collisionFilter);
+        hdr.particleCount = cast<u32>(sb.particles.size());
+        hdr.distanceCount = cast<u32>(sb.distanceConstraints.size());
+        hdr.bendingCount = cast<u32>(sb.bendingConstraints.size());
+        hdr.dihedralBendingCount = cast<u32>(sb.dihedralBendingConstraints.size());
+        hdr.volumeCount = cast<u32>(sb.volumeConstraints.size());
+        hdr.anisotropicCount = cast<u32>(sb.anisotropicConstraints.size());
+        hdr.tetherCount = cast<u32>(sb.tetherConstraints.size());
+        hdr.surfaceTriangleCount = cast<u32>(sb.surfaceTriangles.size());
+        hdr.attachmentCount = cast<u32>(sb.attachments.size());
+        hdr.backstopCount = cast<u32>(sb.backstopConstraints.size());
+        hdr.goalCount = cast<u32>(sb.goalConstraints.size());
+        hdr.cageBindCount = cast<u32>(sb.cageBinding.bindings.size());
+        hdr.restLocalPosCount = cast<u32>(sb.restLocalPositions.size());
+        hdr.particleSourceIdxCount = cast<u32>(sb.particleSourceIndices.size());
+        if(sb.enableSelfCollision) hdr.flags |= s_SoftBodyPayloadFlagEnableSelfCollision;
+        if(sb.enableTriangleEdgeSelfCollision) hdr.flags |= s_SoftBodyPayloadFlagEnableTriEdgeSelfCollision;
+        if(sb.enableContinuousSelfCollision) hdr.flags |= s_SoftBodyPayloadFlagEnableContinuousSelfCollision;
+        if(sb.enableVertexSplitTearing) hdr.flags |= s_SoftBodyPayloadFlagEnableVertexSplitTearing;
+        if(sb.enableParticleCcd) hdr.flags |= s_SoftBodyPayloadFlagEnableParticleCcd;
+        if(sb.enableSurfaceTriangleCollision) hdr.flags |= s_SoftBodyPayloadFlagEnableSurfaceTriCollision;
+        if(sb.useAttachmentReferenceFrame) hdr.flags |= s_SoftBodyPayloadFlagUseAttachmentRefFrame;
+        if(sb.enableSleep) hdr.flags |= s_SoftBodyPayloadFlagEnableSleep;
+        if(sb.enableShapeMatching) hdr.flags |= s_SoftBodyPayloadFlagEnableShapeMatching;
+        if(sb.collideWithWorld) hdr.flags |= s_SoftBodyPayloadFlagCollideWithWorld;
+        hdr.subSteps = sb.subSteps;
+        hdr.solverIterations = sb.solverIterations;
+        hdr.particleRadius = sb.particleRadius;
+        hdr.damping = sb.damping;
+        hdr.aerodynamicDrag = sb.aerodynamicDrag;
+        hdr.liftCoeff = sb.liftCoeff;
+        hdr.tearStrainThreshold = sb.tearStrainThreshold;
+        hdr.selfCollisionRadius = sb.selfCollisionRadius;
+        hdr.selfCollisionStiffness = sb.selfCollisionStiffness;
+        hdr.selfCollisionFriction = sb.selfCollisionFriction;
+        hdr.inertialBlendFactor = sb.inertialBlendFactor;
+        hdr.sleepLinearThreshold = sb.sleepLinearThreshold;
+        hdr.sleepTimeThreshold = sb.sleepTimeThreshold;
+        hdr.pressureCoeff = sb.pressureCoeff;
+        hdr.restSurfaceVolume = sb.restSurfaceVolume;
+        hdr.pressureCompliance = sb.pressureCompliance;
+        hdr.shapeMatchingStiffness = sb.shapeMatchingStiffness;
+        hdr.impactEventThreshold = sb.impactEventThreshold;
+        hdr.shapeMatchingCompliance = sb.shapeMatchingCompliance;
+        hdr.shapeMatchClusterCount = cast<u32>(sb.shapeMatchClusters.size());
+        AppendPOD(outBinary, hdr);
+
+        for(usize i = 0u; i < sb.particles.size(); ++i){
+            in SoftBodyParticle pt = sb.particles[i];
+            SoftBodyParticleBinary pbin;
+            pbin.position = pt.position;
+            pbin.velocity = pt.velocity;
+            pbin.externalForce = pt.externalForce;
+            pbin.invMass = pt.invMass;
+            if(pt.isFixed)
+                pbin.isFixed = 1u;
+            AppendPOD(outBinary, pbin);
+        }
+        for(usize i = 0u; i < sb.distanceConstraints.size(); ++i){
+            in SoftBodyDistanceConstraint dc = sb.distanceConstraints[i];
+            SoftBodyDistanceBinary dbin;
+            dbin.p0 = dc.p0;
+            dbin.p1 = dc.p1;
+            dbin.restLength = dc.restLength;
+            dbin.compliance = dc.compliance;
+            dbin.plasticYield = dc.plasticYield;
+            dbin.plasticCreep = dc.plasticCreep;
+            dbin.plasticMaxStrain = dc.plasticMaxStrain;
+            dbin.initialRestLength = dc.initialRestLength;
+            AppendPOD(outBinary, dbin);
+        }
+        for(usize i = 0u; i < sb.bendingConstraints.size(); ++i){
+            in SoftBodyBendingConstraint bc = sb.bendingConstraints[i];
+            SoftBodyDistanceBinary bbin;
+            bbin.p0 = bc.p0;
+            bbin.p1 = bc.p1;
+            bbin.restLength = bc.restLength;
+            bbin.compliance = bc.compliance;
+            AppendPOD(outBinary, bbin);
+        }
+        for(usize i = 0u; i < sb.dihedralBendingConstraints.size(); ++i){
+            in SoftBodyDihedralBendingConstraint dbc = sb.dihedralBendingConstraints[i];
+            SoftBodyDihedralBendingBinary dbbin;
+            dbbin.p0 = dbc.p0;
+            dbbin.p1 = dbc.p1;
+            dbbin.p2 = dbc.p2;
+            dbbin.p3 = dbc.p3;
+            dbbin.restAngle = dbc.restAngle;
+            dbbin.compliance = dbc.compliance;
+            dbbin.plasticYield = dbc.plasticYield;
+            dbbin.plasticCreep = dbc.plasticCreep;
+            dbbin.plasticMaxStrain = dbc.plasticMaxStrain;
+            dbbin.initialRestAngle = dbc.initialRestAngle;
+            if(dbc.hasInitialRestAngle)
+                dbbin.hasInitialRestAngle = 1u;
+            AppendPOD(outBinary, dbbin);
+        }
+        for(usize i = 0u; i < sb.volumeConstraints.size(); ++i){
+            in SoftBodyVolumeConstraint vc = sb.volumeConstraints[i];
+            SoftBodyVolumeBinary vbin;
+            vbin.restCol0 = vc.restCol0;
+            vbin.restCol1 = vc.restCol1;
+            vbin.restCol2 = vc.restCol2;
+            vbin.restEdgeLen0123 = vc.restEdgeLen0123;
+            vbin.restEdgeLen45 = vc.restEdgeLen45;
+            vbin.p0 = vc.p0;
+            vbin.p1 = vc.p1;
+            vbin.p2 = vc.p2;
+            vbin.p3 = vc.p3;
+            vbin.restVolume = vc.restVolume;
+            vbin.compliance = vc.compliance;
+            vbin.youngsModulus = vc.youngsModulus;
+            vbin.poissonsRatio = vc.poissonsRatio;
+            vbin.plasticYield = vc.plasticYield;
+            vbin.plasticCreep = vc.plasticCreep;
+            vbin.plasticMaxStrain = vc.plasticMaxStrain;
+            u32 vFlags = 0u;
+            if(vc.hasRestFrame)
+                vFlags |= s_SoftBodyVolumeFlagHasRestFrame;
+            if(vc.hasRestEdgeLengths)
+                vFlags |= s_SoftBodyVolumeFlagHasRestEdgeLengths;
+            vbin.flags = vFlags;
+            AppendPOD(outBinary, vbin);
+        }
+        for(usize i = 0u; i < sb.anisotropicConstraints.size(); ++i){
+            in SoftBodyAnisotropicClothConstraint ac = sb.anisotropicConstraints[i];
+            SoftBodyAnisotropicBinary abin;
+            abin.uvInvRow0 = ac.uvInvRow0;
+            abin.uvInvRow1 = ac.uvInvRow1;
+            abin.p0 = ac.p0;
+            abin.p1 = ac.p1;
+            abin.p2 = ac.p2;
+            abin.restArea = ac.restArea;
+            abin.warpStiffness = ac.warpStiffness;
+            abin.weftStiffness = ac.weftStiffness;
+            abin.shearStiffness = ac.shearStiffness;
+            abin.plasticYield = ac.plasticYield;
+            abin.plasticCreep = ac.plasticCreep;
+            abin.plasticMaxStrain = ac.plasticMaxStrain;
+            abin.initialRestArea = ac.initialRestArea;
+            AppendPOD(outBinary, abin);
+        }
+        for(usize i = 0u; i < sb.tetherConstraints.size(); ++i){
+            in SoftBodyTetherConstraint tc = sb.tetherConstraints[i];
+            SoftBodyTetherBinary tbin;
+            tbin.anchorIndex = tc.anchorIndex;
+            tbin.particleIndex = tc.particleIndex;
+            tbin.maxDistance = tc.maxDistance;
+            tbin.compliance = tc.compliance;
+            AppendPOD(outBinary, tbin);
+        }
+        for(usize i = 0u; i < sb.surfaceTriangles.size(); ++i){
+            in SoftBodyTriangle st = sb.surfaceTriangles[i];
+            SoftBodyTriangleBinary sbin;
+            sbin.p0 = st.p0;
+            sbin.p1 = st.p1;
+            sbin.p2 = st.p2;
+            AppendPOD(outBinary, sbin);
+        }
+        for(usize i = 0u; i < sb.attachments.size(); ++i){
+            in SoftBodyAttachment att = sb.attachments[i];
+            SoftBodyAttachmentBinary attBin;
+            attBin.localAnchor = att.localAnchor;
+            attBin.particleIndex = att.particleIndex;
+            attBin.compliance = att.compliance;
+            AppendPOD(outBinary, attBin);
+        }
+        for(usize i = 0u; i < sb.backstopConstraints.size(); ++i){
+            in SoftBodyBackstopConstraint bs = sb.backstopConstraints[i];
+            SoftBodyBackstopBinary bsBin;
+            bsBin.center = bs.center;
+            bsBin.normal = bs.normal;
+            bsBin.particleIndex = bs.particleIndex;
+            bsBin.maxDistance = bs.maxDistance;
+            bsBin.backstopRadius = bs.backstopRadius;
+            AppendPOD(outBinary, bsBin);
+        }
+        for(usize i = 0u; i < sb.goalConstraints.size(); ++i){
+            in SoftBodyGoalConstraint gc = sb.goalConstraints[i];
+            SoftBodyGoalBinary gbin;
+            gbin.targetPosition = gc.targetPosition;
+            gbin.particleIndex = gc.particleIndex;
+            gbin.stiffness = gc.stiffness;
+            gbin.damping = gc.damping;
+            AppendPOD(outBinary, gbin);
+        }
+        for(usize i = 0u; i < sb.cageBinding.bindings.size(); ++i){
+            in SoftBodyTetBindWeight bw = sb.cageBinding.bindings[i];
+            SoftBodyTetBindWeightBinary bwBin;
+            bwBin.baryWeights = bw.baryWeights;
+            bwBin.tetIndex = bw.tetIndex;
+            AppendPOD(outBinary, bwBin);
+        }
+        if(!AppendBinaryVectorPayload(outBinary, sb.restLocalPositions).has_value())
+            return false;
+        if(!AppendBinaryVectorPayload(outBinary, sb.particleSourceIndices).has_value())
+            return false;
+        for(usize ci = 0u; ci < sb.shapeMatchClusters.size(); ++ci){
+            in SoftBodyShapeMatchCluster cl = sb.shapeMatchClusters[ci];
+            SoftBodyShapeMatchClusterBinaryHeader ch;
+            ch.particleIndexCount = cast<u32>(cl.particleIndices.size());
+            ch.restLocalPosCount = cast<u32>(cl.restLocalPositions.size());
+            ch.stiffness = cl.stiffness;
+            ch.compliance = cl.compliance;
+            AppendPOD(outBinary, ch);
+            if(!AppendBinaryVectorPayload(outBinary, cl.particleIndices).has_value())
+                return false;
+            if(!AppendBinaryVectorPayload(outBinary, cl.restLocalPositions).has_value())
+                return false;
+        }
+        return true;
+    }
+
+    public b8 readSoftBodyPayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmpty, mut SoftBody sb)const{
+        const Expected<SoftBodyPayloadHeaderBinary> hdrRes = ReadPOD<SoftBodyPayloadHeaderBinary>(binary, cursor);
+        if(!hdrRes.has_value())
+            return false;
+        in SoftBodyPayloadHeaderBinary hdr = hdrRes.value();
+        if(
+            hdr.reserved2 != 0u
+            || hdr.reserved3 != 0u
+            || hdr.reserved4 != 0u
+            || (hdr.flags & ~s_SoftBodyPayloadAllFlagsMask) != 0u
+        )
+            return false;
+
+        const u64 expectedBytes =
+            cast<u64>(hdr.particleCount) * cast<u64>(size_of<SoftBodyParticleBinary>())
+            + cast<u64>(hdr.distanceCount) * cast<u64>(size_of<SoftBodyDistanceBinary>())
+            + cast<u64>(hdr.bendingCount) * cast<u64>(size_of<SoftBodyDistanceBinary>())
+            + cast<u64>(hdr.dihedralBendingCount) * cast<u64>(size_of<SoftBodyDihedralBendingBinary>())
+            + cast<u64>(hdr.volumeCount) * cast<u64>(size_of<SoftBodyVolumeBinary>())
+            + cast<u64>(hdr.anisotropicCount) * cast<u64>(size_of<SoftBodyAnisotropicBinary>())
+            + cast<u64>(hdr.tetherCount) * cast<u64>(size_of<SoftBodyTetherBinary>())
+            + cast<u64>(hdr.surfaceTriangleCount) * cast<u64>(size_of<SoftBodyTriangleBinary>())
+            + cast<u64>(hdr.attachmentCount) * cast<u64>(size_of<SoftBodyAttachmentBinary>())
+            + cast<u64>(hdr.backstopCount) * cast<u64>(size_of<SoftBodyBackstopBinary>())
+            + cast<u64>(hdr.goalCount) * cast<u64>(size_of<SoftBodyGoalBinary>())
+            + cast<u64>(hdr.cageBindCount) * cast<u64>(size_of<SoftBodyTetBindWeightBinary>())
+            + cast<u64>(hdr.restLocalPosCount) * cast<u64>(size_of<f32x4>())
+            + cast<u64>(hdr.particleSourceIdxCount) * cast<u64>(size_of<u32>())
+            + cast<u64>(hdr.shapeMatchClusterCount) * cast<u64>(size_of<SoftBodyShapeMatchClusterBinaryHeader>());
+        if(expectedBytes > cast<u64>(binary.size() - cursor))
+            return false;
+
+        const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
+        const Expected<SurfaceMaterial> matRes = assetCodec.unpackSurfaceMaterialFields(hdr.surfaceMaterial);
+        if(!matRes.has_value())
+            return false;
+        const Expected<Filter> filterRes = assetCodec.unpackFilter(hdr.collisionFilter);
+        if(!filterRes.has_value())
+            return false;
+
+        sb = SoftBody();
+        sb.windVelocity = hdr.windVelocity;
+        sb.referenceFramePosition = hdr.referenceFramePosition;
+        sb.referenceFrameRotation = hdr.referenceFrameRotation;
+        sb.surfaceMaterial = matRes.value();
+        sb.collisionFilter = filterRes.value();
+        sb.subSteps = hdr.subSteps;
+        sb.solverIterations = hdr.solverIterations;
+        sb.particleRadius = hdr.particleRadius;
+        sb.damping = hdr.damping;
+        sb.aerodynamicDrag = hdr.aerodynamicDrag;
+        sb.liftCoeff = hdr.liftCoeff;
+        sb.tearStrainThreshold = hdr.tearStrainThreshold;
+        sb.selfCollisionRadius = hdr.selfCollisionRadius;
+        sb.selfCollisionStiffness = hdr.selfCollisionStiffness;
+        sb.selfCollisionFriction = hdr.selfCollisionFriction;
+        sb.inertialBlendFactor = hdr.inertialBlendFactor;
+        sb.sleepLinearThreshold = hdr.sleepLinearThreshold;
+        sb.sleepTimeThreshold = hdr.sleepTimeThreshold;
+        sb.pressureCoeff = hdr.pressureCoeff;
+        sb.restSurfaceVolume = hdr.restSurfaceVolume;
+        sb.pressureCompliance = hdr.pressureCompliance;
+        sb.shapeMatchingStiffness = hdr.shapeMatchingStiffness;
+        sb.shapeMatchingCompliance = hdr.shapeMatchingCompliance;
+        sb.impactEventThreshold = hdr.impactEventThreshold;
+        sb.enableSelfCollision = (hdr.flags & s_SoftBodyPayloadFlagEnableSelfCollision) != 0u;
+        sb.enableTriangleEdgeSelfCollision = (hdr.flags & s_SoftBodyPayloadFlagEnableTriEdgeSelfCollision) != 0u;
+        sb.enableContinuousSelfCollision = (hdr.flags & s_SoftBodyPayloadFlagEnableContinuousSelfCollision) != 0u;
+        sb.enableVertexSplitTearing = (hdr.flags & s_SoftBodyPayloadFlagEnableVertexSplitTearing) != 0u;
+        sb.enableParticleCcd = (hdr.flags & s_SoftBodyPayloadFlagEnableParticleCcd) != 0u;
+        sb.enableSurfaceTriangleCollision = (hdr.flags & s_SoftBodyPayloadFlagEnableSurfaceTriCollision) != 0u;
+        sb.useAttachmentReferenceFrame = (hdr.flags & s_SoftBodyPayloadFlagUseAttachmentRefFrame) != 0u;
+        sb.enableSleep = (hdr.flags & s_SoftBodyPayloadFlagEnableSleep) != 0u;
+        sb.enableShapeMatching = (hdr.flags & s_SoftBodyPayloadFlagEnableShapeMatching) != 0u;
+        sb.collideWithWorld = (hdr.flags & s_SoftBodyPayloadFlagCollideWithWorld) != 0u;
+
+        sb.particles.resize(hdr.particleCount);
+        for(u32 i = 0u; i < hdr.particleCount; ++i){
+            const Expected<SoftBodyParticleBinary> pRes = ReadPOD<SoftBodyParticleBinary>(binary, cursor);
+            if(!pRes.has_value() || pRes.value().isFixed > 1u || pRes.value().reserved0 != 0u || pRes.value().reserved1 != 0u || pRes.value().reserved2 != 0u)
+                return false;
+            sb.particles[i].position = pRes.value().position;
+            sb.particles[i].prevPosition = pRes.value().position;
+            sb.particles[i].velocity = pRes.value().velocity;
+            sb.particles[i].externalForce = pRes.value().externalForce;
+            sb.particles[i].invMass = pRes.value().invMass;
+            sb.particles[i].isFixed = pRes.value().isFixed != 0u;
+        }
+        sb.distanceConstraints.resize(hdr.distanceCount);
+        for(u32 i = 0u; i < hdr.distanceCount; ++i){
+            const Expected<SoftBodyDistanceBinary> dRes = ReadPOD<SoftBodyDistanceBinary>(binary, cursor);
+            if(!dRes.has_value())
+                return false;
+            sb.distanceConstraints[i].p0 = dRes.value().p0;
+            sb.distanceConstraints[i].p1 = dRes.value().p1;
+            sb.distanceConstraints[i].restLength = dRes.value().restLength;
+            sb.distanceConstraints[i].compliance = dRes.value().compliance;
+            sb.distanceConstraints[i].plasticYield = dRes.value().plasticYield;
+            sb.distanceConstraints[i].plasticCreep = dRes.value().plasticCreep;
+            sb.distanceConstraints[i].plasticMaxStrain = dRes.value().plasticMaxStrain;
+            sb.distanceConstraints[i].initialRestLength = dRes.value().initialRestLength;
+        }
+        sb.bendingConstraints.resize(hdr.bendingCount);
+        for(u32 i = 0u; i < hdr.bendingCount; ++i){
+            const Expected<SoftBodyDistanceBinary> bRes = ReadPOD<SoftBodyDistanceBinary>(binary, cursor);
+            if(!bRes.has_value())
+                return false;
+            sb.bendingConstraints[i].p0 = bRes.value().p0;
+            sb.bendingConstraints[i].p1 = bRes.value().p1;
+            sb.bendingConstraints[i].restLength = bRes.value().restLength;
+            sb.bendingConstraints[i].compliance = bRes.value().compliance;
+        }
+        sb.dihedralBendingConstraints.resize(hdr.dihedralBendingCount);
+        for(u32 i = 0u; i < hdr.dihedralBendingCount; ++i){
+            const Expected<SoftBodyDihedralBendingBinary> dbRes = ReadPOD<SoftBodyDihedralBendingBinary>(binary, cursor);
+            if(!dbRes.has_value() || dbRes.value().hasInitialRestAngle > 1u || dbRes.value().reserved0 != 0u || dbRes.value().reserved1 != 0u || dbRes.value().reserved2 != 0u)
+                return false;
+            sb.dihedralBendingConstraints[i].p0 = dbRes.value().p0;
+            sb.dihedralBendingConstraints[i].p1 = dbRes.value().p1;
+            sb.dihedralBendingConstraints[i].p2 = dbRes.value().p2;
+            sb.dihedralBendingConstraints[i].p3 = dbRes.value().p3;
+            sb.dihedralBendingConstraints[i].restAngle = dbRes.value().restAngle;
+            sb.dihedralBendingConstraints[i].compliance = dbRes.value().compliance;
+            sb.dihedralBendingConstraints[i].plasticYield = dbRes.value().plasticYield;
+            sb.dihedralBendingConstraints[i].plasticCreep = dbRes.value().plasticCreep;
+            sb.dihedralBendingConstraints[i].plasticMaxStrain = dbRes.value().plasticMaxStrain;
+            sb.dihedralBendingConstraints[i].initialRestAngle = dbRes.value().initialRestAngle;
+            sb.dihedralBendingConstraints[i].hasInitialRestAngle = (dbRes.value().hasInitialRestAngle != 0u);
+        }
+        sb.volumeConstraints.resize(hdr.volumeCount);
+        for(u32 i = 0u; i < hdr.volumeCount; ++i){
+            const Expected<SoftBodyVolumeBinary> vRes = ReadPOD<SoftBodyVolumeBinary>(binary, cursor);
+            if(!vRes.has_value() || (vRes.value().flags & ~s_SoftBodyVolumeFlagsMask) != 0u)
+                return false;
+            sb.volumeConstraints[i].p0 = vRes.value().p0;
+            sb.volumeConstraints[i].p1 = vRes.value().p1;
+            sb.volumeConstraints[i].p2 = vRes.value().p2;
+            sb.volumeConstraints[i].p3 = vRes.value().p3;
+            sb.volumeConstraints[i].restVolume = vRes.value().restVolume;
+            sb.volumeConstraints[i].compliance = vRes.value().compliance;
+            sb.volumeConstraints[i].youngsModulus = vRes.value().youngsModulus;
+            sb.volumeConstraints[i].poissonsRatio = vRes.value().poissonsRatio;
+            sb.volumeConstraints[i].plasticYield = vRes.value().plasticYield;
+            sb.volumeConstraints[i].plasticCreep = vRes.value().plasticCreep;
+            sb.volumeConstraints[i].plasticMaxStrain = vRes.value().plasticMaxStrain;
+            sb.volumeConstraints[i].restCol0 = vRes.value().restCol0;
+            sb.volumeConstraints[i].restCol1 = vRes.value().restCol1;
+            sb.volumeConstraints[i].restCol2 = vRes.value().restCol2;
+            sb.volumeConstraints[i].restEdgeLen0123 = vRes.value().restEdgeLen0123;
+            sb.volumeConstraints[i].restEdgeLen45 = vRes.value().restEdgeLen45;
+            sb.volumeConstraints[i].hasRestFrame = (vRes.value().flags & s_SoftBodyVolumeFlagHasRestFrame) != 0u;
+            sb.volumeConstraints[i].hasRestEdgeLengths = (vRes.value().flags & s_SoftBodyVolumeFlagHasRestEdgeLengths) != 0u;
+        }
+        sb.anisotropicConstraints.resize(hdr.anisotropicCount);
+        for(u32 i = 0u; i < hdr.anisotropicCount; ++i){
+            const Expected<SoftBodyAnisotropicBinary> aRes = ReadPOD<SoftBodyAnisotropicBinary>(binary, cursor);
+            if(!aRes.has_value() || aRes.value().reserved0 != 0u)
+                return false;
+            sb.anisotropicConstraints[i].p0 = aRes.value().p0;
+            sb.anisotropicConstraints[i].p1 = aRes.value().p1;
+            sb.anisotropicConstraints[i].p2 = aRes.value().p2;
+            sb.anisotropicConstraints[i].restArea = aRes.value().restArea;
+            sb.anisotropicConstraints[i].warpStiffness = aRes.value().warpStiffness;
+            sb.anisotropicConstraints[i].weftStiffness = aRes.value().weftStiffness;
+            sb.anisotropicConstraints[i].shearStiffness = aRes.value().shearStiffness;
+            sb.anisotropicConstraints[i].uvInvRow0 = aRes.value().uvInvRow0;
+            sb.anisotropicConstraints[i].uvInvRow1 = aRes.value().uvInvRow1;
+            sb.anisotropicConstraints[i].plasticYield = aRes.value().plasticYield;
+            sb.anisotropicConstraints[i].plasticCreep = aRes.value().plasticCreep;
+            sb.anisotropicConstraints[i].plasticMaxStrain = aRes.value().plasticMaxStrain;
+            sb.anisotropicConstraints[i].initialRestArea = aRes.value().initialRestArea;
+        }
+        sb.tetherConstraints.resize(hdr.tetherCount);
+        for(u32 i = 0u; i < hdr.tetherCount; ++i){
+            const Expected<SoftBodyTetherBinary> tRes = ReadPOD<SoftBodyTetherBinary>(binary, cursor);
+            if(!tRes.has_value())
+                return false;
+            sb.tetherConstraints[i].anchorIndex = tRes.value().anchorIndex;
+            sb.tetherConstraints[i].particleIndex = tRes.value().particleIndex;
+            sb.tetherConstraints[i].maxDistance = tRes.value().maxDistance;
+            sb.tetherConstraints[i].compliance = tRes.value().compliance;
+        }
+        sb.surfaceTriangles.resize(hdr.surfaceTriangleCount);
+        for(u32 i = 0u; i < hdr.surfaceTriangleCount; ++i){
+            const Expected<SoftBodyTriangleBinary> sRes = ReadPOD<SoftBodyTriangleBinary>(binary, cursor);
+            if(!sRes.has_value() || sRes.value().reserved0 != 0u)
+                return false;
+            sb.surfaceTriangles[i].p0 = sRes.value().p0;
+            sb.surfaceTriangles[i].p1 = sRes.value().p1;
+            sb.surfaceTriangles[i].p2 = sRes.value().p2;
+        }
+        sb.attachments.resize(hdr.attachmentCount);
+        for(u32 i = 0u; i < hdr.attachmentCount; ++i){
+            const Expected<SoftBodyAttachmentBinary> attRes = ReadPOD<SoftBodyAttachmentBinary>(binary, cursor);
+            if(!attRes.has_value() || attRes.value().reserved0 != 0u)
+                return false;
+            sb.attachments[i].particleIndex = attRes.value().particleIndex;
+            sb.attachments[i].localAnchor = attRes.value().localAnchor;
+            sb.attachments[i].compliance = attRes.value().compliance;
+        }
+        sb.backstopConstraints.resize(hdr.backstopCount);
+        for(u32 i = 0u; i < hdr.backstopCount; ++i){
+            const Expected<SoftBodyBackstopBinary> bsRes = ReadPOD<SoftBodyBackstopBinary>(binary, cursor);
+            if(!bsRes.has_value() || bsRes.value().reserved0 != 0u)
+                return false;
+            sb.backstopConstraints[i].particleIndex = bsRes.value().particleIndex;
+            sb.backstopConstraints[i].center = bsRes.value().center;
+            sb.backstopConstraints[i].normal = bsRes.value().normal;
+            sb.backstopConstraints[i].maxDistance = bsRes.value().maxDistance;
+            sb.backstopConstraints[i].backstopRadius = bsRes.value().backstopRadius;
+        }
+        sb.goalConstraints.resize(hdr.goalCount);
+        for(u32 i = 0u; i < hdr.goalCount; ++i){
+            const Expected<SoftBodyGoalBinary> gRes = ReadPOD<SoftBodyGoalBinary>(binary, cursor);
+            if(!gRes.has_value() || gRes.value().reserved0 != 0u)
+                return false;
+            sb.goalConstraints[i].particleIndex = gRes.value().particleIndex;
+            sb.goalConstraints[i].targetPosition = gRes.value().targetPosition;
+            sb.goalConstraints[i].stiffness = gRes.value().stiffness;
+            sb.goalConstraints[i].damping = gRes.value().damping;
+        }
+        sb.cageBinding.bindings.resize(hdr.cageBindCount);
+        for(u32 i = 0u; i < hdr.cageBindCount; ++i){
+            const Expected<SoftBodyTetBindWeightBinary> bwRes = ReadPOD<SoftBodyTetBindWeightBinary>(binary, cursor);
+            if(!bwRes.has_value() || bwRes.value().reserved0 != 0u || bwRes.value().reserved1 != 0u)
+                return false;
+            sb.cageBinding.bindings[i].tetIndex = bwRes.value().tetIndex;
+            sb.cageBinding.bindings[i].baryWeights = bwRes.value().baryWeights;
+        }
+        if(!ReadBinaryVectorPayload(binary, hdr.restLocalPosCount, cursor, sb.restLocalPositions).has_value())
+            return false;
+        if(!ReadBinaryVectorPayload(binary, hdr.particleSourceIdxCount, cursor, sb.particleSourceIndices).has_value())
+            return false;
+        sb.shapeMatchClusters.resize(hdr.shapeMatchClusterCount);
+        for(u32 ci = 0u; ci < hdr.shapeMatchClusterCount; ++ci){
+            const Expected<SoftBodyShapeMatchClusterBinaryHeader> chRes = ReadPOD<SoftBodyShapeMatchClusterBinaryHeader>(binary, cursor);
+            if(!chRes.has_value())
+                return false;
+            sb.shapeMatchClusters[ci].stiffness = chRes.value().stiffness;
+            sb.shapeMatchClusters[ci].compliance = chRes.value().compliance;
+            if(!ReadBinaryVectorPayload(binary, chRes.value().particleIndexCount, cursor, sb.shapeMatchClusters[ci].particleIndices).has_value())
+                return false;
+            if(!ReadBinaryVectorPayload(binary, chRes.value().restLocalPosCount, cursor, sb.shapeMatchClusters[ci].restLocalPositions).has_value())
+                return false;
+        }
+
+        return this.validSoftBodyData(sb, allowEmpty);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

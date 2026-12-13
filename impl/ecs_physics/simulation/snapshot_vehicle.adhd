@@ -1,0 +1,451 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/snapshot_io.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 SnapWriteVehicleController<TSink : ISnapshotSink>(in VehicleController veh, mut TSink w){
+    SnapWriteBodyId(w, veh.chassisBodyId);
+    SnapWriteBodyId(w, veh.trailerBodyId);
+    SnapWriteJointId(veh.trailerJointId, w);
+
+    in VehicleEngineDef eng = veh.engine;
+    w.writeF32(eng.maxTorque);
+    w.writeF32(eng.idleRpm);
+    w.writeF32(eng.maxRpm);
+    w.writeF32(eng.revLimiterRpm);
+    w.writeF32(eng.shiftUpRpm);
+    w.writeF32(eng.shiftDownRpm);
+    w.writeF32(eng.finalDriveRatio);
+    w.writeF32(eng.reverseRatio);
+    for(usize i = 0u; i < s_MaxVehicleForwardGears; ++i)
+        w.writeF32(eng.forwardGearRatios[i]);
+    for(usize i = 0u; i < s_MaxVehicleAxles; ++i)
+        w.writeF32(eng.axleTorqueSplits[i]);
+    w.writeF32(eng.engineBrakingTorque);
+    w.writeF32(eng.stallRpm);
+    if(!w.writeCount(eng.torqueCurvePoints.size()))
+        return false;
+    for(usize i = 0u; i < eng.torqueCurvePoints.size(); ++i){
+        in f32x2u pt = eng.torqueCurvePoints[i];
+        SnapWriteVec2F(w, pt.x, pt.y);
+    }
+    w.writeU32(eng.gearCount);
+    w.writeU8(cast<u8>(eng.archetype));
+    w.writeU8(cast<u8>(eng.centerDifferentialMode));
+    w.writeU8(cast<u8>(eng.axleDifferentialMode));
+    w.writeF32(eng.differentialBias);
+    w.writeF32(eng.torsenBiasRatio);
+    w.writeF32(eng.centerDiffFrontSplit);
+    w.writeF32(eng.differentialLockTorque);
+    w.writeF32(eng.clutchStrength);
+    w.writeF32(eng.torqueConverterStallRpm);
+    w.writeF32(eng.torqueConverterMaxTorqueRatio);
+    w.writeF32(eng.engineInertia);
+    w.writeF32(eng.dragCoeff);
+    w.writeF32(eng.downforceCoeff);
+    w.writeF32(eng.frontalArea);
+    w.writeF32(eng.airDensity);
+    SnapWriteVec4(w, VectorSingle(eng.ambientWindVelocity));
+    SnapWriteVec4(w, VectorSingle(eng.chassisForwardAxis));
+    SnapWriteVec4(w, VectorSingle(eng.chassisUpAxis));
+    w.writeF32(eng.steerSlewRateRadPerSec);
+    w.writeF32(eng.rearSteerRatio);
+    w.writeF32(eng.motorcycleLeanGain);
+    w.writeF32(eng.motorcycleLeanMaxRad);
+    w.writeU32(eng.subSteps);
+    w.writeF32(eng.trackWidth);
+    w.writeF32(eng.wheelbase);
+    w.writeF32(eng.espStrength);
+    w.writeF32(eng.espMaxBrakeTorque);
+    w.writeB8(eng.useAckermanSteering);
+    w.writeB8(eng.automaticTransmission);
+    w.writeB8(eng.useTorqueConverter);
+    w.writeB8(eng.enableAbs);
+    w.writeB8(eng.enableTcs);
+    w.writeB8(eng.enableEsp);
+    w.writeF32(eng.steerSelfCenteringGain);
+    w.writeF32(eng.trailerBrakeForce);
+    w.writeF32(eng.motorcycleCasterAngleRad);
+    w.writeF32(eng.motorcycleTrail);
+    w.writeF32(eng.motorcycleCounterSteerGain);
+    w.writeF32(eng.motorcycleGyroGain);
+
+    if(!w.writeCount(veh.wheelDefs.size()))
+        return false;
+    for(usize i = 0u; i < veh.wheelDefs.size(); ++i){
+        in VehicleWheelDef wd = veh.wheelDefs[i];
+        SnapWriteVec4(w, VectorSingle(wd.attachmentPoint));
+        SnapWriteVec4(w, VectorSingle(wd.suspensionDirection));
+        SnapWriteVec4(w, VectorSingle(wd.axleAxis));
+        SnapWriteVec4(w, VectorSingle(wd.forwardAxis));
+        w.writeF32(wd.suspensionRestLength);
+        w.writeF32(wd.suspensionMaxTravel);
+        w.writeF32(wd.suspensionStiffness);
+        w.writeF32(wd.suspensionDamping);
+        w.writeF32(wd.suspensionReboundDamping);
+        w.writeF32(wd.bumpStopStiffness);
+        w.writeF32(wd.bumpStopRestitution);
+        w.writeF32(wd.wheelRadius);
+        w.writeF32(wd.wheelWidth);
+        w.writeF32(wd.wheelChamfer);
+        w.writeF32(wd.wheelInertia);
+        w.writeF32(wd.maxSteerAngleRad);
+        w.writeF32(wd.rearSteerRatio);
+        w.writeF32(wd.camberAngleRad);
+        w.writeF32(wd.toeAngleRad);
+        w.writeF32(wd.driveFraction);
+        w.writeF32(wd.maxBrakeTorque);
+        w.writeF32(wd.maxHandbrakeTorque);
+        w.writeF32(wd.frictionMultiplier);
+        w.writeF32(wd.loadSensitivity);
+        w.writeF32(wd.nominalWheelLoad);
+        w.writeF32(wd.rollingResistanceCoeff);
+        w.writeF32(wd.longitudinalStiffness);
+        w.writeF32(wd.lateralStiffness);
+        w.writeF32(wd.pacejkaShapeC);
+        w.writeF32(wd.pacejkaCurvatureE);
+        w.writeF32(wd.pacejkaShapeCLat);
+        w.writeF32(wd.pacejkaCurvatureELat);
+        w.writeF32(wd.relaxationLengthLong);
+        w.writeF32(wd.relaxationLengthLat);
+        w.writeF32(wd.selfAligningTrail);
+        w.writeI32(wd.axleIndex);
+        w.writeI32(wd.antiRollPairIndex);
+        w.writeI32(wd.trackSide);
+        w.writeF32(wd.antiRollStiffness);
+        w.writeU8(cast<u8>(wd.wheelCastMode));
+        w.writeF32(wd.camberGainPerMeter);
+        w.writeF32(wd.toeGainPerMeter);
+        w.writeF32(wd.casterAngleRad);
+        w.writeF32(wd.sidewallStiffness);
+        w.writeB8(wd.enableTireThermalWear);
+        w.writeF32(wd.optimalTireTemp);
+        w.writeF32(wd.tireHeatRate);
+        w.writeF32(wd.tireCoolRate);
+        w.writeF32(wd.tireWearRate);
+        w.writeB8(wd.isSteerable);
+        w.writeB8(wd.isDriven);
+        w.writeB8(wd.handbrakeAffected);
+        w.writeB8(wd.attachedToTrailer);
+    }
+
+    if(!w.writeCount(veh.wheelStates.size()))
+        return false;
+    for(usize i = 0u; i < veh.wheelStates.size(); ++i){
+        in VehicleWheelState ws = veh.wheelStates[i];
+        w.writeF32(ws.suspensionLength);
+        w.writeF32(ws.prevSuspensionLength);
+        w.writeF32(ws.steerAngle);
+        w.writeF32(ws.prevSteerAngle);
+        w.writeF32(ws.rotationAngle);
+        w.writeF32(ws.prevRotationAngle);
+        w.writeF32(ws.angularVelocity);
+        w.writeF32(ws.longitudinalSlip);
+        w.writeF32(ws.lateralSlip);
+        w.writeF32(ws.prevSlipLong);
+        w.writeF32(ws.prevSlipLat);
+        w.writeF32(ws.aligningTorque);
+        w.writeF32(ws.suspensionForce);
+        w.writeF32(ws.longitudinalForce);
+        w.writeF32(ws.lateralForce);
+        w.writeF32(ws.dynamicCamberRad);
+        w.writeF32(ws.dynamicToeRad);
+        w.writeB8(ws.sidewallHit);
+        w.writeF32(ws.sidewallPenetration);
+        SnapWriteVec4(w, VectorSingle(ws.sidewallNormal));
+        w.writeF32(ws.tireTemperature);
+        w.writeF32(ws.tireWear);
+        SnapWriteVec4(w, VectorSingle(ws.contactPoint));
+        SnapWriteVec4(w, VectorSingle(ws.contactNormal));
+        SnapWriteVec4(w, VectorSingle(ws.groundVelocity));
+        SnapWriteBodyId(w, ws.groundBodyId);
+        SnapWriteShapeId(w, ws.groundShapeId);
+        SnapWriteSurfaceMaterial(w, ws.groundMaterial);
+        w.writeB8(ws.isGrounded);
+        SnapWriteTransform3D(w, ws.worldTransform);
+    }
+
+    SnapWriteFilter(w, veh.queryFilter);
+    w.writeF32(veh.engineRpm);
+    w.writeF32(veh.clutchSlip);
+    w.writeI32(veh.currentGear);
+    w.writeF32(veh.shiftCooldown);
+    w.writeF32(veh.currentSpeedMps);
+    w.writeF32(veh.wheelSlipEventThreshold);
+    w.writeF32(veh.steeringFeedbackTorque);
+    w.writeB8(veh.engineStalled);
+    SnapWriteVec4(w, veh.snapshotEnvWindVelocity());
+    const Span<f32> prevSlipMags = veh.snapshotPrevWheelSlipMags();
+    if(!w.writeCount(prevSlipMags.size()))
+        return false;
+    w.writeF32Span(prevSlipMags);
+    w.writeF32(veh.sleepWindImpulseThreshold);
+    w.writeF32(veh.sleepWheelBuoyancyThreshold);
+    if(!w.writeCount(veh.trailerChainBodyIds.size()))
+        return false;
+    for(usize i = 0u; i < veh.trailerChainBodyIds.size(); ++i)
+        SnapWriteBodyId(w, veh.trailerChainBodyIds[i]);
+    if(!w.writeCount(veh.trailerChainJointIds.size()))
+        return false;
+    for(usize i = 0u; i < veh.trailerChainJointIds.size(); ++i)
+        SnapWriteJointId(veh.trailerChainJointIds[i], w);
+    return true;
+}
+
+b8 SnapReadVehicleController(in Span<u8> bytes, mut SnapshotByteReader r, mut VehicleController outVeh){
+    if(
+        !r.readBodyId(bytes, outVeh.chassisBodyId)
+        || !r.readBodyId(bytes, outVeh.trailerBodyId)
+        || !r.readJointId(bytes, outVeh.trailerJointId)
+    )
+        return false;
+
+    mut VehicleEngineDef eng = outVeh.engine;
+    if(
+        !r.readF32(bytes, eng.maxTorque)
+        || !r.readF32(bytes, eng.idleRpm)
+        || !r.readF32(bytes, eng.maxRpm)
+        || !r.readF32(bytes, eng.revLimiterRpm)
+        || !r.readF32(bytes, eng.shiftUpRpm)
+        || !r.readF32(bytes, eng.shiftDownRpm)
+        || !r.readF32(bytes, eng.finalDriveRatio)
+        || !r.readF32(bytes, eng.reverseRatio)
+    )
+        return false;
+    for(usize i = 0u; i < s_MaxVehicleForwardGears; ++i){
+        if(!r.readF32(bytes, eng.forwardGearRatios[i]))
+            return false;
+    }
+    for(usize i = 0u; i < s_MaxVehicleAxles; ++i){
+        if(!r.readF32(bytes, eng.axleTorqueSplits[i]))
+            return false;
+    }
+    if(!r.readF32(bytes, eng.engineBrakingTorque) || !r.readF32(bytes, eng.stallRpm))
+        return false;
+    u32 curveCnt = 0u;
+    if(!r.readCount(bytes, 8u, curveCnt) || curveCnt > 16u)
+        return false;
+    eng.torqueCurvePoints.resize(curveCnt);
+    for(u32 i = 0u; i < curveCnt; ++i){
+        f32 px = 0.0f;
+        f32 py = 0.0f;
+        if(!r.readVec2F(bytes, px, py))
+            return false;
+        eng.torqueCurvePoints[i] = f32x2u(px, py);
+    }
+    u8 archetypeByte = 0u;
+    u8 centerDiffByte = 0u;
+    u8 axleDiffByte = 0u;
+    if(
+        !r.readU32(bytes, eng.gearCount)
+        || !r.readU8(bytes, archetypeByte)
+        || !r.readU8(bytes, centerDiffByte)
+        || !r.readU8(bytes, axleDiffByte)
+        || !r.readF32(bytes, eng.differentialBias)
+        || !r.readF32(bytes, eng.torsenBiasRatio)
+        || !r.readF32(bytes, eng.centerDiffFrontSplit)
+        || !r.readF32(bytes, eng.differentialLockTorque)
+        || !r.readF32(bytes, eng.clutchStrength)
+        || !r.readF32(bytes, eng.torqueConverterStallRpm)
+        || !r.readF32(bytes, eng.torqueConverterMaxTorqueRatio)
+        || !r.readF32(bytes, eng.engineInertia)
+        || !r.readF32(bytes, eng.dragCoeff)
+        || !r.readF32(bytes, eng.downforceCoeff)
+        || !r.readF32(bytes, eng.frontalArea)
+        || !r.readF32(bytes, eng.airDensity)
+        || !r.readVec4F(bytes, eng.ambientWindVelocity.x, eng.ambientWindVelocity.y, eng.ambientWindVelocity.z, eng.ambientWindVelocity.w)
+        || !r.readVec4F(bytes, eng.chassisForwardAxis.x, eng.chassisForwardAxis.y, eng.chassisForwardAxis.z, eng.chassisForwardAxis.w)
+        || !r.readVec4F(bytes, eng.chassisUpAxis.x, eng.chassisUpAxis.y, eng.chassisUpAxis.z, eng.chassisUpAxis.w)
+        || !r.readF32(bytes, eng.steerSlewRateRadPerSec)
+        || !r.readF32(bytes, eng.rearSteerRatio)
+        || !r.readF32(bytes, eng.motorcycleLeanGain)
+        || !r.readF32(bytes, eng.motorcycleLeanMaxRad)
+        || !r.readU32(bytes, eng.subSteps)
+        || !r.readF32(bytes, eng.trackWidth)
+        || !r.readF32(bytes, eng.wheelbase)
+        || !r.readF32(bytes, eng.espStrength)
+        || !r.readF32(bytes, eng.espMaxBrakeTorque)
+        || !r.readB8(bytes, eng.useAckermanSteering)
+        || !r.readB8(bytes, eng.automaticTransmission)
+        || !r.readB8(bytes, eng.useTorqueConverter)
+        || !r.readB8(bytes, eng.enableAbs)
+        || !r.readB8(bytes, eng.enableTcs)
+        || !r.readB8(bytes, eng.enableEsp)
+        || !r.readF32(bytes, eng.steerSelfCenteringGain)
+        || !r.readF32(bytes, eng.trailerBrakeForce)
+        || !r.readF32(bytes, eng.motorcycleCasterAngleRad)
+        || !r.readF32(bytes, eng.motorcycleTrail)
+        || !r.readF32(bytes, eng.motorcycleCounterSteerGain)
+        || !r.readF32(bytes, eng.motorcycleGyroGain)
+    )
+        return false;
+    if(
+        archetypeByte >= cast<u8>(VehicleArchetype::kCount)
+        || centerDiffByte >= cast<u8>(VehicleDifferentialMode::kCount)
+        || axleDiffByte >= cast<u8>(VehicleDifferentialMode::kCount)
+    )
+        return false;
+    eng.archetype = cast<VehicleArchetype>(archetypeByte);
+    eng.centerDifferentialMode = cast<VehicleDifferentialMode>(centerDiffByte);
+    eng.axleDifferentialMode = cast<VehicleDifferentialMode>(axleDiffByte);
+
+    u32 wheelDefCnt = 0u;
+    if(!r.readCount(bytes, 32u, wheelDefCnt))
+        return false;
+    outVeh.wheelDefs.resize(wheelDefCnt);
+    for(u32 i = 0u; i < wheelDefCnt; ++i){
+        mut VehicleWheelDef wd = outVeh.wheelDefs[i];
+        u8 castModeByte = 0u;
+        if(
+            !r.readVec4F(bytes, wd.attachmentPoint.x, wd.attachmentPoint.y, wd.attachmentPoint.z, wd.attachmentPoint.w)
+            || !r.readVec4F(bytes, wd.suspensionDirection.x, wd.suspensionDirection.y, wd.suspensionDirection.z, wd.suspensionDirection.w)
+            || !r.readVec4F(bytes, wd.axleAxis.x, wd.axleAxis.y, wd.axleAxis.z, wd.axleAxis.w)
+            || !r.readVec4F(bytes, wd.forwardAxis.x, wd.forwardAxis.y, wd.forwardAxis.z, wd.forwardAxis.w)
+            || !r.readF32(bytes, wd.suspensionRestLength)
+            || !r.readF32(bytes, wd.suspensionMaxTravel)
+            || !r.readF32(bytes, wd.suspensionStiffness)
+            || !r.readF32(bytes, wd.suspensionDamping)
+            || !r.readF32(bytes, wd.suspensionReboundDamping)
+            || !r.readF32(bytes, wd.bumpStopStiffness)
+            || !r.readF32(bytes, wd.bumpStopRestitution)
+            || !r.readF32(bytes, wd.wheelRadius)
+            || !r.readF32(bytes, wd.wheelWidth)
+            || !r.readF32(bytes, wd.wheelChamfer)
+            || !r.readF32(bytes, wd.wheelInertia)
+            || !r.readF32(bytes, wd.maxSteerAngleRad)
+            || !r.readF32(bytes, wd.rearSteerRatio)
+            || !r.readF32(bytes, wd.camberAngleRad)
+            || !r.readF32(bytes, wd.toeAngleRad)
+            || !r.readF32(bytes, wd.driveFraction)
+            || !r.readF32(bytes, wd.maxBrakeTorque)
+            || !r.readF32(bytes, wd.maxHandbrakeTorque)
+            || !r.readF32(bytes, wd.frictionMultiplier)
+            || !r.readF32(bytes, wd.loadSensitivity)
+            || !r.readF32(bytes, wd.nominalWheelLoad)
+            || !r.readF32(bytes, wd.rollingResistanceCoeff)
+            || !r.readF32(bytes, wd.longitudinalStiffness)
+            || !r.readF32(bytes, wd.lateralStiffness)
+            || !r.readF32(bytes, wd.pacejkaShapeC)
+            || !r.readF32(bytes, wd.pacejkaCurvatureE)
+            || !r.readF32(bytes, wd.pacejkaShapeCLat)
+            || !r.readF32(bytes, wd.pacejkaCurvatureELat)
+            || !r.readF32(bytes, wd.relaxationLengthLong)
+            || !r.readF32(bytes, wd.relaxationLengthLat)
+            || !r.readF32(bytes, wd.selfAligningTrail)
+            || !r.readI32(bytes, wd.axleIndex)
+            || !r.readI32(bytes, wd.antiRollPairIndex)
+            || !r.readI32(bytes, wd.trackSide)
+            || !r.readF32(bytes, wd.antiRollStiffness)
+            || !r.readU8(bytes, castModeByte)
+            || !r.readF32(bytes, wd.camberGainPerMeter)
+            || !r.readF32(bytes, wd.toeGainPerMeter)
+            || !r.readF32(bytes, wd.casterAngleRad)
+            || !r.readF32(bytes, wd.sidewallStiffness)
+            || !r.readB8(bytes, wd.enableTireThermalWear)
+            || !r.readF32(bytes, wd.optimalTireTemp)
+            || !r.readF32(bytes, wd.tireHeatRate)
+            || !r.readF32(bytes, wd.tireCoolRate)
+            || !r.readF32(bytes, wd.tireWearRate)
+            || !r.readB8(bytes, wd.isSteerable)
+            || !r.readB8(bytes, wd.isDriven)
+            || !r.readB8(bytes, wd.handbrakeAffected)
+            || !r.readB8(bytes, wd.attachedToTrailer)
+        )
+            return false;
+        if(castModeByte >= cast<u8>(VehicleWheelCastMode::kCount))
+            return false;
+        wd.wheelCastMode = cast<VehicleWheelCastMode>(castModeByte);
+    }
+
+    u32 wheelStateCnt = 0u;
+    if(!r.readCount(bytes, 32u, wheelStateCnt) || wheelStateCnt != wheelDefCnt)
+        return false;
+    outVeh.wheelStates.resize(wheelStateCnt);
+    for(u32 i = 0u; i < wheelStateCnt; ++i){
+        mut VehicleWheelState ws = outVeh.wheelStates[i];
+        if(
+            !r.readF32(bytes, ws.suspensionLength)
+            || !r.readF32(bytes, ws.prevSuspensionLength)
+            || !r.readF32(bytes, ws.steerAngle)
+            || !r.readF32(bytes, ws.prevSteerAngle)
+            || !r.readF32(bytes, ws.rotationAngle)
+            || !r.readF32(bytes, ws.prevRotationAngle)
+            || !r.readF32(bytes, ws.angularVelocity)
+            || !r.readF32(bytes, ws.longitudinalSlip)
+            || !r.readF32(bytes, ws.lateralSlip)
+            || !r.readF32(bytes, ws.prevSlipLong)
+            || !r.readF32(bytes, ws.prevSlipLat)
+            || !r.readF32(bytes, ws.aligningTorque)
+            || !r.readF32(bytes, ws.suspensionForce)
+            || !r.readF32(bytes, ws.longitudinalForce)
+            || !r.readF32(bytes, ws.lateralForce)
+            || !r.readF32(bytes, ws.dynamicCamberRad)
+            || !r.readF32(bytes, ws.dynamicToeRad)
+            || !r.readB8(bytes, ws.sidewallHit)
+            || !r.readF32(bytes, ws.sidewallPenetration)
+            || !r.readVec4F(bytes, ws.sidewallNormal.x, ws.sidewallNormal.y, ws.sidewallNormal.z, ws.sidewallNormal.w)
+            || !r.readF32(bytes, ws.tireTemperature)
+            || !r.readF32(bytes, ws.tireWear)
+            || !r.readVec4F(bytes, ws.contactPoint.x, ws.contactPoint.y, ws.contactPoint.z, ws.contactPoint.w)
+            || !r.readVec4F(bytes, ws.contactNormal.x, ws.contactNormal.y, ws.contactNormal.z, ws.contactNormal.w)
+            || !r.readVec4F(bytes, ws.groundVelocity.x, ws.groundVelocity.y, ws.groundVelocity.z, ws.groundVelocity.w)
+            || !r.readBodyId(bytes, ws.groundBodyId)
+            || !r.readShapeId(bytes, ws.groundShapeId)
+            || !r.readSurfaceMaterial(bytes, ws.groundMaterial)
+            || !r.readB8(bytes, ws.isGrounded)
+            || !r.readTransform3D(bytes, ws.worldTransform)
+        )
+            return false;
+    }
+
+    f32 ewx = 0.0f;
+    f32 ewy = 0.0f;
+    f32 ewz = 0.0f;
+    f32 eww = 0.0f;
+    Vector<f32> tmpPrevSlipMags;
+    if(
+        !r.readFilter(bytes, outVeh.queryFilter)
+        || !r.readF32(bytes, outVeh.engineRpm)
+        || !r.readF32(bytes, outVeh.clutchSlip)
+        || !r.readI32(bytes, outVeh.currentGear)
+        || !r.readF32(bytes, outVeh.shiftCooldown)
+        || !r.readF32(bytes, outVeh.currentSpeedMps)
+        || !r.readF32(bytes, outVeh.wheelSlipEventThreshold)
+        || !r.readF32(bytes, outVeh.steeringFeedbackTorque)
+        || !r.readB8(bytes, outVeh.engineStalled)
+        || !r.readVec4F(bytes, ewx, ewy, ewz, eww)
+        || !SnapshotReadF32Vec(bytes, r, tmpPrevSlipMags)
+        || !r.readF32(bytes, outVeh.sleepWindImpulseThreshold)
+        || !r.readF32(bytes, outVeh.sleepWheelBuoyancyThreshold)
+    )
+        return false;
+
+    u32 chainBodyCnt = 0u;
+    if(!r.readCount(bytes, 8u, chainBodyCnt))
+        return false;
+    outVeh.trailerChainBodyIds.resize(chainBodyCnt);
+    for(u32 i = 0u; i < chainBodyCnt; ++i){
+        if(!r.readBodyId(bytes, outVeh.trailerChainBodyIds[i]))
+            return false;
+    }
+    u32 chainJointCnt = 0u;
+    if(!r.readCount(bytes, 8u, chainJointCnt))
+        return false;
+    outVeh.trailerChainJointIds.resize(chainJointCnt);
+    for(u32 i = 0u; i < chainJointCnt; ++i){
+        if(!r.readJointId(bytes, outVeh.trailerChainJointIds[i]))
+            return false;
+    }
+
+    outVeh.finalizeSnapshotRestore(VectorSingle(ewx, ewy, ewz, eww), Span<f32>(tmpPrevSlipMags));
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

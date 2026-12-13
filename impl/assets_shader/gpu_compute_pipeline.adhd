@@ -1,0 +1,675 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/gpu_pipeline_options.adhd>
+#include <impl/assets_shader/gpu_write_back.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class CachedComputePipeline{
+    public String variantName;
+    public b8 includeAccelStruct = false;
+    public u32 requiredWaveSize = 0u;
+    public u64 specializationKey = 0u;
+    public ComputePipelineHandle pipeline;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuKernelPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
+    private mut GraphicsRuntime m_graphics;
+    private Futex m_mutex;
+    private BindingLayoutHandle m_computePushLayout;
+    private HashMap<Name, Vector<CachedComputePipeline>> m_pipelines;
+    private Optional<Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8, in ShaderLoadOptions)>> m_autoAcquire;
+    private GpuSpillParamAllocator m_spillAllocator;
+    private u64 m_shaderInvalidationListenerId;
+
+    public GpuKernelPipelineCache(mut GraphicsRuntime graphics){
+        this.m_graphics = graphics;
+        this.m_shaderInvalidationListenerId = this.m_graphics.registerShaderInvalidationListener(
+            lambda[mut this](in Name shaderAssetId) -> u32{
+                return this.invalidateShader(shaderAssetId);
+            }
+        );
+    }
+
+    public ~GpuKernelPipelineCache(){
+        if(this.m_shaderInvalidationListenerId != 0u){
+            this.m_graphics.unregisterShaderInvalidationListener(this.m_shaderInvalidationListenerId);
+            this.m_shaderInvalidationListenerId = 0u;
+        }
+        this.reset();
+    }
+
+    public void reset(){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        this.m_spillAllocator.release(this.m_graphics);
+        this.m_pipelines.clear();
+        this.m_computePushLayout.reset();
+        this.m_autoAcquire.reset();
+    }
+
+    public mut GpuSpillParamAllocator spillAllocator()override{
+        return this.m_spillAllocator;
+    }
+
+    public b8 beginFrame(){
+        return this.m_spillAllocator.beginFrame(this.m_graphics);
+    }
+
+    public void recordSpillSubmission(in QueueSubmissionToken token){
+        this.m_spillAllocator.recordSubmission(this.m_graphics.getDevice(), token);
+    }
+
+    public void recordSpillSubmissionForFrame(in u64 frameIndex, in QueueSubmissionToken token)override{
+        this.m_spillAllocator.recordSubmissionForFrame(this.m_graphics.getDevice(), frameIndex, token);
+    }
+
+    public void setAutoAcquire(in Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8, in ShaderLoadOptions)> acquireFn){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        this.m_autoAcquire = Optional<Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8, in ShaderLoadOptions)>>(acquireFn);
+    }
+
+    public b8 ensureBindingLayout(){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        return EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), s_GpuKernelPushConstantBytes, ShaderTypeMask::Compute, this.m_computePushLayout);
+    }
+
+    public in BindingLayoutHandle pushBindingLayout()const{
+        return this.m_computePushLayout;
+    }
+
+    private Optional<ComputePipelineHandle> findPipelineLocked(in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct, in u32 requiredWaveSize, in u64 specializationKey)const{
+        if(!this.m_pipelines.contains(shaderAssetId))
+            return Optional<ComputePipelineHandle>();
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        in Vector<CachedComputePipeline> variants = this.m_pipelines.at(shaderAssetId);
+        for(usize i = 0u; i < variants.size(); ++i){
+            in CachedComputePipeline entry = variants[i];
+            if(
+                entry.variantName == effectiveVariant
+                && entry.includeAccelStruct == includeAccelStruct
+                && entry.requiredWaveSize == requiredWaveSize
+                && entry.specializationKey == specializationKey
+                && entry.pipeline.valid()
+            )
+                return Optional<ComputePipelineHandle>(entry.pipeline);
+        }
+        return Optional<ComputePipelineHandle>();
+    }
+
+    public Optional<ComputePipelineHandle> findPipeline(in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct, in u32 requiredWaveSize, in u64 specializationKey)const{
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        return this.findPipelineLocked(shaderAssetId, variantName, includeAccelStruct, requiredWaveSize, specializationKey);
+    }
+
+    public Optional<ComputePipelineHandle> findPipeline(in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct)const{
+        return this.findPipeline(shaderAssetId, variantName, includeAccelStruct, 0u, 0u);
+    }
+
+    public Optional<ComputePipelineHandle> findPipeline(in Name shaderAssetId, in StringView variantName)const{
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        const Optional<ComputePipelineHandle> standardOpt = this.findPipelineLocked(shaderAssetId, variantName, false, 0u, 0u);
+        if(standardOpt.has_value())
+            return standardOpt;
+        return this.findPipelineLocked(shaderAssetId, variantName, true, 0u, 0u);
+    }
+
+    public b8 registerPipeline(in Name shaderAssetId, in StringView variantName, in ComputePipelineHandle pipeline, in b8 includeAccelStruct, in u32 requiredWaveSize, in u64 specializationKey){
+        if(!pipeline.valid() || shaderAssetId == s_NameNone)
+            return false;
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        mut Vector<CachedComputePipeline> variants = this.m_pipelines[shaderAssetId];
+        for(usize i = 0u; i < variants.size(); ++i){
+            if(
+                variants[i].variantName == effectiveVariant
+                && variants[i].includeAccelStruct == includeAccelStruct
+                && variants[i].requiredWaveSize == requiredWaveSize
+                && variants[i].specializationKey == specializationKey
+            ){
+                variants[i].pipeline = pipeline;
+                return true;
+            }
+        }
+        CachedComputePipeline added;
+        added.variantName = String(effectiveVariant);
+        added.includeAccelStruct = includeAccelStruct;
+        added.requiredWaveSize = requiredWaveSize;
+        added.specializationKey = specializationKey;
+        added.pipeline = pipeline;
+        variants.push_back(added);
+        return true;
+    }
+
+    public b8 registerPipeline(in Name shaderAssetId, in StringView variantName, in ComputePipelineHandle pipeline, in b8 includeAccelStruct){
+        return this.registerPipeline(shaderAssetId, variantName, pipeline, includeAccelStruct, 0u, 0u);
+    }
+
+    public b8 registerPipeline(in Name shaderAssetId, in StringView variantName, in ComputePipelineHandle pipeline){
+        return this.registerPipeline(shaderAssetId, variantName, pipeline, false, 0u, 0u);
+    }
+
+    public u32 invalidateShader(in Name shaderAssetId){
+        if(shaderAssetId == s_NameNone)
+            return 0u;
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        if(!this.m_pipelines.contains(shaderAssetId))
+            return 0u;
+        const u32 removed = cast<u32>(this.m_pipelines.at(shaderAssetId).size());
+        this.m_pipelines.erase(shaderAssetId);
+        return removed;
+    }
+
+    public u32 invalidateAll(){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        u32 removed = 0u;
+        for(in auto bucket : this.m_pipelines)
+            removed += cast<u32>(bucket.second.size());
+        this.m_pipelines.clear();
+        return removed;
+    }
+
+    public Expected<ComputePipelineHandle> acquire<PathResolverT>(
+        in Name shaderAssetId,
+        in StringView variantName,
+        in b8 includeAccelStruct,
+        in Optional<Name> archiveStageName,
+        in ShaderLoadOptions loadOptions,
+        in AssetManager assetManager,
+        mut PathResolverT shaderPathResolver
+    ){
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        String cacheVariant(effectiveVariant);
+        if(archiveStageName.has_value()){
+            cacheVariant.push_back('@');
+            cacheVariant.append(archiveStageName.value().resolvedText());
+        }
+        const StringView cacheVariantView(cacheVariant);
+        const u64 specKey = loadOptions.specializationKey();
+        const Optional<ComputePipelineHandle> existing = this.findPipeline(shaderAssetId, cacheVariantView, includeAccelStruct, loadOptions.requiredWaveSize, specKey);
+        if(existing.has_value())
+            return existing.value();
+        if(!this.ensureBindingLayout())
+            return MakeUnexpected(Failure());
+
+        mut Device device = this.m_graphics.getDevice();
+        in GpuDescriptorHeap heap = device.getDescriptorHeap();
+        if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
+            return MakeUnexpected(Failure());
+
+        ShaderHandle shader;
+        if(!Load<ComputeShader, PathResolverT>(
+            shaderAssetId,
+            effectiveVariant,
+            shaderAssetId,
+            s_GpuKernelDispatcherOwnerName,
+            this.m_graphics,
+            assetManager,
+            shaderPathResolver,
+            archiveStageName,
+            loadOptions,
+            shader
+        ))
+            return MakeUnexpected(Failure());
+
+        ComputePipelineDesc desc;
+        desc.setComputeShader(shader)
+            .addBindingLayout(this.m_computePushLayout)
+            .addBindingLayout(heap.getResourceLayout())
+            .addBindingLayout(heap.getSamplerLayout())
+        ;
+        if(includeAccelStruct)
+            desc.addBindingLayout(heap.getAccelStructLayout());
+
+        const Expected<ComputePipelineHandle> pipelineResult = device.createComputePipeline(desc);
+        if(!pipelineResult.has_value())
+            return MakeUnexpected(Failure());
+
+        this.registerPipeline(shaderAssetId, cacheVariantView, pipelineResult.value(), includeAccelStruct, loadOptions.requiredWaveSize, specKey);
+        return pipelineResult.value();
+    }
+
+    public Expected<ComputePipelineHandle> acquire<PathResolverT>(
+        in Name shaderAssetId,
+        in StringView variantName,
+        in b8 includeAccelStruct,
+        in Optional<Name> archiveStageName,
+        in AssetManager assetManager,
+        mut PathResolverT shaderPathResolver
+    ){
+        return this.acquire<PathResolverT>(shaderAssetId, variantName, includeAccelStruct, archiveStageName, ShaderLoadOptions(), assetManager, shaderPathResolver);
+    }
+
+    public Expected<ComputePipelineHandle> acquire<PathResolverT>(
+        in Name shaderAssetId,
+        in StringView variantName,
+        in b8 includeAccelStruct,
+        in ShaderLoadOptions loadOptions,
+        in AssetManager assetManager,
+        mut PathResolverT shaderPathResolver
+    ){
+        return this.acquire<PathResolverT>(shaderAssetId, variantName, includeAccelStruct, Optional<Name>(), loadOptions, assetManager, shaderPathResolver);
+    }
+
+    public Expected<ComputePipelineHandle> acquire<PathResolverT>(
+        in Name shaderAssetId,
+        in StringView variantName,
+        in b8 includeAccelStruct,
+        in AssetManager assetManager,
+        mut PathResolverT shaderPathResolver
+    ){
+        return this.acquire<PathResolverT>(shaderAssetId, variantName, includeAccelStruct, Optional<Name>(), ShaderLoadOptions(), assetManager, shaderPathResolver);
+    }
+
+    public Optional<ComputePipelineHandle> acquireOrFind(in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions){
+        const u64 specKey = loadOptions.specializationKey();
+        Optional<ComputePipelineHandle> pipelineOpt;
+        Optional<Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8, in ShaderLoadOptions)>> autoAcquire;
+        {
+            const FutexGuard lock = AcquireFutex(this.m_mutex);
+            pipelineOpt = this.findPipelineLocked(shaderAssetId, variantName, includeAccelStruct, loadOptions.requiredWaveSize, specKey);
+            if(!pipelineOpt.has_value())
+                autoAcquire = this.m_autoAcquire;
+        }
+        if(!pipelineOpt.has_value() && autoAcquire.has_value()){
+            const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+            const Expected<ComputePipelineHandle> acquired = autoAcquire.value()(shaderAssetId, effectiveVariant, includeAccelStruct, loadOptions);
+            if(acquired.has_value()){
+                this.registerPipeline(shaderAssetId, effectiveVariant, acquired.value(), includeAccelStruct, loadOptions.requiredWaveSize, specKey);
+                pipelineOpt = Optional<ComputePipelineHandle>(acquired.value());
+            }
+        }
+        return pipelineOpt;
+    }
+
+    public Optional<ComputePipelineHandle> acquireOrFind(in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct){
+        return this.acquireOrFind(shaderAssetId, variantName, includeAccelStruct, ShaderLoadOptions());
+    }
+
+    public Optional<ComputePipelineHandle> bind(mut CommandList commands, in Name shaderAssetId, in StringView variantName, in Span<GpuDescriptorHandle> accelStructHandles, in ShaderLoadOptions loadOptions){
+        const b8 includeAccelStruct = !accelStructHandles.empty();
+        const Optional<ComputePipelineHandle> pipelineOpt = this.acquireOrFind(shaderAssetId, variantName, includeAccelStruct, loadOptions);
+        if(!pipelineOpt.has_value())
+            return Optional<ComputePipelineHandle>();
+        in ComputePipelineHandle pipeline = pipelineOpt.value();
+        ComputeState state;
+        state.setPipeline(pipeline.deref());
+        commands.setComputeState(state);
+        this.m_graphics.getDevice().getDescriptorHeap().bindCompute(commands, pipeline.deref(), accelStructHandles);
+        return Optional<ComputePipelineHandle>(pipeline);
+    }
+
+    public Optional<ComputePipelineHandle> bind(mut CommandList commands, in Name shaderAssetId, in StringView variantName){
+        return this.bind(commands, shaderAssetId, variantName, Span<GpuDescriptorHandle>(), ShaderLoadOptions());
+    }
+
+    public Optional<ComputePipelineHandle> bind(mut CommandList commands, in Name shaderAssetId, in StringView variantName, in GpuDescriptorHandle accelStructHandle){
+        GpuBoundAccelStructList singleList;
+        if(accelStructHandle.valid()){
+            if(!AppendUniqueAccelStructHandle(singleList, accelStructHandle))
+                return Optional<ComputePipelineHandle>();
+        }
+        return this.bind(commands, shaderAssetId, variantName, Span<GpuDescriptorHandle>(singleList), ShaderLoadOptions());
+    }
+
+    public Optional<ComputePipelineHandle> bind(mut CommandList commands, in Name shaderAssetId, in StringView variantName, in Span<GpuDescriptorHandle> accelStructHandles){
+        return this.bind(commands, shaderAssetId, variantName, accelStructHandles, ShaderLoadOptions());
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuKernelCommandContext : IGpuCommandListProvider, IGpuGraphCommandContext, IGpuKernelSpecializationTarget, NoCopy{
+    private mut GraphicsRuntime m_graphics;
+    private mut GpuKernelPipelineCache m_pipelineCache;
+    private mut CommandList m_commandList;
+    private ComputePipelineHandle m_boundPipeline;
+    private Name m_boundShaderId = s_NameNone;
+    private String m_boundVariant;
+    private u32 m_boundWaveSize = 0u;
+    private u64 m_boundSpecializationKey = 0u;
+    private ShaderLoadOptions m_shaderLoadOptions;
+    private GpuBoundAccelStructList m_explicitAccelStructHandles;
+    private GpuBoundAccelStructList m_declaredAccelStructHandles;
+    private GpuBoundAccelStructList m_boundAccelStructHandles;
+    private usize m_boundIndirectBufferIdentity = 0u;
+    private b8 m_hasBoundAny = false;
+    private b8 m_recordingOk = true;
+    private Shared<GpuGraphWriteBackState> m_writeBackState;
+
+    public GpuKernelCommandContext(
+        mut GraphicsRuntime graphics,
+        mut GpuKernelPipelineCache pipelineCache,
+        mut CommandList commandList
+    ){
+        this.m_graphics = graphics;
+        this.m_pipelineCache = pipelineCache;
+        this.m_commandList = commandList;
+    }
+
+    public void setShaderLoadOptions(in ShaderLoadOptions loadOptions){
+        this.m_shaderLoadOptions = loadOptions;
+    }
+
+    public void clearShaderLoadOptions(){
+        this.m_shaderLoadOptions = ShaderLoadOptions();
+    }
+
+    public void setRequiredWaveSize(in u32 waveSize){
+        this.m_shaderLoadOptions.requiredWaveSize = waveSize;
+    }
+
+    public b8 setSpecializations(in Span<ShaderSpecialization> entries){
+        return this.m_shaderLoadOptions.setSpecializations(entries);
+    }
+
+    public void restoreShaderLoadOptionsOpt(in Optional<ShaderLoadOptions> previous)override{
+        if(previous.has_value())
+            this.m_shaderLoadOptions = previous.value();
+        else
+            this.m_shaderLoadOptions = ShaderLoadOptions();
+    }
+
+    public GpuKernelSpecializationGuard<GpuKernelCommandContext> pushSpecializations(in Span<ShaderSpecialization> entries){
+        const Optional<ShaderLoadOptions> previous = Optional<ShaderLoadOptions>(this.m_shaderLoadOptions);
+        if(!this.m_shaderLoadOptions.setSpecializations(entries))
+            this.m_recordingOk = false;
+        return GpuKernelSpecializationGuard<GpuKernelCommandContext>(this, previous);
+    }
+
+    public in ShaderLoadOptions shaderLoadOptions()const{
+        return this.m_shaderLoadOptions;
+    }
+
+    public ~GpuKernelCommandContext(){
+        if(this.m_writeBackState.valid()){
+            DestroyWriteBackStateOnCmdContext(
+                this.m_writeBackState,
+                "GpuKernelCommandContext destroyed with unapplied pending write-backs"
+            );
+        }
+    }
+
+    public GpuGraphWriteBackBatch writeBackBatch()const{
+        return GpuGraphWriteBackBatch(this.m_writeBackState);
+    }
+
+    public usize pendingWriteBackCount()const{
+        return PendingWriteBackCountForState(this.m_writeBackState);
+    }
+
+    public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> hostDst, in b8 uploadInitial){
+        return StageWriteBackSpanOnCmdContext<T>(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackBufferHandle<T> stageWriteBackBuffer<T>(mut Span<T> hostDst, in b8 uploadInitial){
+        return StageWriteBackBufferOnCmdContext<T>(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackRawHandle stageWriteBackRaw(mut Span<u8> hostDst, in b8 uploadInitial){
+        return StageWriteBackRawOnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackBoolHandle stageWriteBackBool(mut Span<b8> hostBool, in b8 uploadInitial){
+        return StageWriteBackBoolOnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostBool, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackSpanHandle<f32> stageWriteBackSimdFloat4(mut VectorSingle hostVec, in b8 uploadInitial){
+        return StageWriteBackSimdFloat4OnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostVec, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackSpanHandle<f64> stageWriteBackSimdDouble4(mut VectorDouble hostVec, in b8 uploadInitial){
+        return StageWriteBackSimdDouble4OnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostVec, uploadInitial, this.m_recordingOk);
+    }
+
+    public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public void commitWriteBackBuffer<T>(in GpuWriteBackBufferHandle<T> handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public void commitWriteBackRaw(in GpuWriteBackRawHandle handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public void commitWriteBackBool(in GpuWriteBackBoolHandle handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public b8 applyPendingWriteBacks(){
+        GpuGraphWriteBackBatch batch(this.m_writeBackState);
+        return batch.applyPending();
+    }
+
+    public b8 flushAndApplyWriteBacks(in QueueSubmissionToken token){
+        GpuGraphWriteBackBatch batch(this.m_writeBackState);
+        return batch.flushAndApply(token);
+    }
+
+    public void setAccelStructHandle(in GpuDescriptorHandle accelStructHandle)override{
+        this.m_explicitAccelStructHandles.clear();
+        if(!accelStructHandle.valid())
+            return;
+        if(!AppendUniqueAccelStructHandle(this.m_explicitAccelStructHandles, accelStructHandle))
+            this.m_recordingOk = false;
+    }
+
+    public void setAccelStructHandles(in Span<GpuDescriptorHandle> accelStructHandles)override{
+        this.m_explicitAccelStructHandles.clear();
+        for(usize i = 0u; i < accelStructHandles.size(); ++i){
+            if(!AppendUniqueAccelStructHandle(this.m_explicitAccelStructHandles, accelStructHandles[i])){
+                this.m_explicitAccelStructHandles.clear();
+                this.m_recordingOk = false;
+                return;
+            }
+        }
+    }
+
+    public void addAccelStructHandle(in GpuDescriptorHandle accelStructHandle){
+        if(!accelStructHandle.valid())
+            return;
+        if(!AppendUniqueAccelStructHandle(this.m_explicitAccelStructHandles, accelStructHandle))
+            this.m_recordingOk = false;
+    }
+
+    public void clearAccelStructHandle(){
+        this.m_explicitAccelStructHandles.clear();
+    }
+
+    public void clearAccelStructHandles(){
+        this.m_explicitAccelStructHandles.clear();
+    }
+
+    private b8 resolveEffectiveAccelStructHandles(mut GpuBoundAccelStructList outEffective){
+        if(MergeUniqueAccelStructHandles(this.m_explicitAccelStructHandles, this.m_declaredAccelStructHandles, outEffective))
+            return true;
+        this.m_recordingOk = false;
+        return false;
+    }
+
+    public b8 lastBindSucceeded()const override{
+        return this.m_hasBoundAny && this.m_recordingOk;
+    }
+
+    public mut CommandList commandList()override{
+        return this.m_commandList;
+    }
+
+    public mut GraphicsRuntime graphics()override{
+        return this.m_graphics;
+    }
+
+    public void endRenderPass()override{
+        this.m_commandList.endRenderPass();
+    }
+
+    public b8 hasCommandRecordingFailed()const{
+        return this.m_commandList.commandRecordingFailed();
+    }
+
+    public void bindKernel(in Name shaderAssetId, in StringView variantName, in u32 requiredWaveSize){
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        ShaderLoadOptions effectiveOptions = this.m_shaderLoadOptions;
+        if(requiredWaveSize != 0u)
+            effectiveOptions.requiredWaveSize = requiredWaveSize;
+        const u64 effectiveSpecKey = effectiveOptions.specializationKey();
+        GpuBoundAccelStructList effectiveHandles;
+        if(!this.resolveEffectiveAccelStructHandles(effectiveHandles)){
+            this.m_boundPipeline.reset();
+            this.m_boundShaderId = s_NameNone;
+            this.m_boundVariant.clear();
+            this.m_boundWaveSize = 0u;
+            this.m_boundSpecializationKey = 0u;
+            this.m_boundAccelStructHandles.clear();
+            this.m_boundIndirectBufferIdentity = 0u;
+            return;
+        }
+        if(
+            this.m_boundPipeline.valid()
+            && this.m_boundShaderId == shaderAssetId
+            && StringView(this.m_boundVariant) == effectiveVariant
+            && this.m_boundWaveSize == effectiveOptions.requiredWaveSize
+            && this.m_boundSpecializationKey == effectiveSpecKey
+            && AccelStructHandleListsEqual(this.m_boundAccelStructHandles, effectiveHandles)
+        )
+            return;
+        const Optional<ComputePipelineHandle> boundOpt = this.m_pipelineCache.bind(this.m_commandList, shaderAssetId, effectiveVariant, Span<GpuDescriptorHandle>(effectiveHandles), effectiveOptions);
+        if(boundOpt.has_value()){
+            this.m_boundPipeline = boundOpt.value();
+            this.m_boundShaderId = shaderAssetId;
+            this.m_boundVariant = String(effectiveVariant);
+            this.m_boundWaveSize = effectiveOptions.requiredWaveSize;
+            this.m_boundSpecializationKey = effectiveSpecKey;
+            this.m_boundAccelStructHandles = effectiveHandles;
+            this.m_boundIndirectBufferIdentity = 0u;
+            this.m_hasBoundAny = true;
+        }
+        else{
+            this.m_boundPipeline.reset();
+            this.m_boundShaderId = s_NameNone;
+            this.m_boundVariant.clear();
+            this.m_boundWaveSize = 0u;
+            this.m_boundSpecializationKey = 0u;
+            this.m_boundAccelStructHandles.clear();
+            this.m_boundIndirectBufferIdentity = 0u;
+            this.m_recordingOk = false;
+        }
+    }
+
+    public void declareKernelResources<const usize N>(in GpuResourceBindings<N> bindings){
+        this.m_boundIndirectBufferIdentity = 0u;
+        if(!CollectBoundAccelStructHandles<N>(bindings, this.m_declaredAccelStructHandles))
+            this.m_recordingOk = false;
+        this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
+    }
+
+    public ResolvedIndirectBuffer declareKernelResourcesWithIndirect<const usize N, IndirectT>(in GpuResourceBindings<N> bindings, in IndirectT indirectBuf){
+        this.m_boundIndirectBufferIdentity = 0u;
+        const ResolvedIndirectBuffer resolvedIndirect = ResolveIndirectBufferWithRange(this.m_graphics.getDevice(), indirectBuf);
+        if(!resolvedIndirect.buffer.valid())
+            this.m_recordingOk = false;
+        if(!CollectBoundAccelStructHandles<N>(bindings, this.m_declaredAccelStructHandles))
+            this.m_recordingOk = false;
+        if(resolvedIndirect.buffer.valid())
+            this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings, resolvedIndirect.buffer.deref(), resolvedIndirect.range);
+        else
+            this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
+        return resolvedIndirect;
+    }
+
+    public GpuParamsSpillHandle uploadKernelParams<T>(in T params){
+        return this.m_pipelineCache.spillAllocator().upload<T>(this.m_graphics, params);
+    }
+
+    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> values){
+        return UploadReadOnlySpanForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values);
+    }
+
+    public GpuBuffer<T> uploadReadOnlyBuffer<T>(in Span<T> values){
+        return UploadReadOnlyBufferForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values);
+    }
+
+    public GpuRawBuffer uploadReadOnlyRaw(in Span<u8> bytes){
+        return UploadReadOnlyRawForCmdContext(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, bytes);
+    }
+
+    public GpuConstant<T> uploadConstant<T>(in T value){
+        return this.m_pipelineCache.spillAllocator().uploadConstant<T>(this.m_graphics, value);
+    }
+
+    public GpuSpan<T> findResidentSpan<T>(in Span<T> values)const{
+        return FindResidentWriteBackSpan<T>(this.m_writeBackState, values);
+    }
+
+    public GpuBuffer<T> findResidentBuffer<T>(in Span<T> values)const{
+        return FindResidentWriteBackBuffer<T>(this.m_writeBackState, values);
+    }
+
+    public GpuRawBuffer findResidentRaw(in Span<u8> bytes)const{
+        return FindResidentWriteBackRaw(this.m_writeBackState, bytes);
+    }
+
+    public b8 hasPendingWriteBack<T>(in Span<T> values)const{
+        return HasPendingWriteBackInState<T>(this.m_writeBackState, values);
+    }
+
+    public b8 hasPendingWriteBackRaw(in Span<u8> bytes)const{
+        return HasPendingWriteBackRawInState(this.m_writeBackState, bytes);
+    }
+
+    public void setPushConstants<T>(in T params){
+        this.m_commandList.setPushConstants(params);
+    }
+
+    public void dispatch(in u32 groupX, in u32 groupY, in u32 groupZ){
+        this.m_commandList.dispatch(groupX, groupY, groupZ);
+        this.m_declaredAccelStructHandles.clear();
+    }
+
+    public void dispatchIndirect(in BufferHandle indirectBuffer, in u32 byteOffset){
+        if(!this.m_boundPipeline.valid() || !indirectBuffer.valid()){
+            this.m_recordingOk = false;
+            this.m_declaredAccelStructHandles.clear();
+            return;
+        }
+        const usize indirectIdentity = indirectBuffer.identity();
+        if(this.m_boundIndirectBufferIdentity != indirectIdentity){
+            ComputeState state;
+            state.setPipeline(this.m_boundPipeline.deref()).setIndirectParams(indirectBuffer.deref());
+            this.m_commandList.setComputeState(state);
+            this.m_graphics.getDevice().getDescriptorHeap().bindCompute(this.m_commandList, this.m_boundPipeline.deref(), Span<GpuDescriptorHandle>(this.m_boundAccelStructHandles));
+            this.m_boundIndirectBufferIdentity = indirectIdentity;
+        }
+        this.m_commandList.dispatchIndirect(byteOffset);
+        this.m_declaredAccelStructHandles.clear();
+    }
+
+    public void dispatchIndirect(in ResolvedIndirectBuffer indirect, in u32 byteOffset){
+        u32 effectiveOffset = 0u;
+        if(!ComputeIndirectEffectiveOffset(indirect, byteOffset, effectiveOffset)){
+            this.m_recordingOk = false;
+            this.m_declaredAccelStructHandles.clear();
+            return;
+        }
+        this.dispatchIndirect(indirect.buffer, effectiveOffset);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

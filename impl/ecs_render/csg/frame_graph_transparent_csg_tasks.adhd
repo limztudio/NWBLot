@@ -8,7 +8,7 @@
 #include <impl/ecs_render/material/task_graph_object_geometry_cache.adhd>
 #include <impl/ecs_render/csg/graph_types.adhd>
 #include <impl/ecs_render/deferred/import_types.adhd>
-#include <impl/ecs_render/kernel/graphics_prefix_timing_ticket.adhd>
+#include <impl/ecs_render/kernel/timing_names.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

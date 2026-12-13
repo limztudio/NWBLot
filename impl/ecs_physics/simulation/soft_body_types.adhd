@@ -1,0 +1,784 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/buoyancy.adhd>
+#include <impl/ecs_physics/simulation/shared/subsystems_common.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SoftBodyParticle{
+    public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
+    public f32x4 prevPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 velocity(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
+    public f32x4 externalForce(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 invMass = 1.0f;
+    public b8 isFixed = false;
+}
+
+class SoftBodyDistanceConstraint{
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public f32 restLength = 0.0f;
+    public f32 compliance = 0.0f;
+    [transient]
+    public f32 lambda = 0.0f;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    [transient]
+    public f32 initialRestLength = 0.0f;
+}
+
+class SoftBodyBendingConstraint{
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public f32 restLength = 0.0f;
+    public f32 compliance = 1.0e-3f;
+    [transient]
+    public f32 lambda = 0.0f;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    [transient]
+    public f32 initialRestLength = 0.0f;
+}
+
+class SoftBodyRodElement{
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public f32x4 orientation(0.0f, 0.0f, 0.0f, 1.0f);
+    [transient]
+    public f32x4 prevOrientation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 angularVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 invInertia = 1.0f;
+    public f32 restLength = 0.1f;
+    public f32 stretchShearCompliance = 1.0e-5f;
+    [transient]
+    public f32x4 stretchShearLambda(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class SoftBodyRodBendTwistConstraint{
+    public u32 rodA = 0u;
+    public u32 rodB = 0u;
+    public f32x4 restDarboux(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32 bendCompliance = 1.0e-3f;
+    public f32 twistCompliance = 1.0e-3f;
+    [transient]
+    public f32x4 lambda(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class SoftBodyVolumeConstraint{
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public u32 p2 = 0u;
+    public u32 p3 = 0u;
+    public f32 restVolume = 0.0f;
+    public f32 compliance = 0.0f;
+    [transient]
+    public f32 lambda = 0.0f;
+    public f32 youngsModulus = 0.0f;
+    public f32 poissonsRatio = 0.35f;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    [transient]
+    public f32 devLambda = 0.0f;
+    [transient]
+    public f32x4 restCol0(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
+    public f32x4 restCol1(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
+    public f32x4 restCol2(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
+    public f32x4 restEdgeLen0123(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
+    public f32x4 restEdgeLen45(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
+    public b8 hasRestFrame = false;
+    [transient]
+    public b8 hasRestEdgeLengths = false;
+}
+
+class SoftBodyTriangle{
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public u32 p2 = 0u;
+}
+
+class SoftBodyAttachment{
+    public u32 particleIndex = 0u;
+    [transient]
+    public BodyId bodyId;
+    public f32x4 localAnchor(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 compliance = 0.0f;
+}
+
+class SoftBodyBackstopConstraint{
+    public u32 particleIndex = 0u;
+    public f32x4 center(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 normal(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32 maxDistance = 0.0f;
+    public f32 backstopRadius = 0.0f;
+}
+
+class SoftBodyDihedralBendingConstraint{
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public u32 p2 = 0u;
+    public u32 p3 = 0u;
+    public f32 restAngle = 0.0f;
+    public f32 compliance = 1.0e-3f;
+    [transient]
+    public f32 lambda = 0.0f;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    [transient]
+    public f32 initialRestAngle = 0.0f;
+    [transient]
+    public b8 hasInitialRestAngle = false;
+}
+
+class SoftBodyGoalConstraint{
+    public u32 particleIndex = 0u;
+    public f32x4 targetPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 stiffness = 0.5f;
+    public f32 damping = 0.0f;
+}
+
+class SoftBodyAnisotropicClothConstraint{
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public u32 p2 = 0u;
+    public f32 restArea = 0.0f;
+    public f32 warpStiffness = 100.0f;
+    public f32 weftStiffness = 100.0f;
+    public f32 shearStiffness = 50.0f;
+    public f32x4 uvInvRow0(1.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 uvInvRow1(0.0f, 1.0f, 0.0f, 0.0f);
+    [transient]
+    public f32 lambdaWarp = 0.0f;
+    [transient]
+    public f32 lambdaWeft = 0.0f;
+    [transient]
+    public f32 lambdaShear = 0.0f;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    [transient]
+    public f32 initialRestArea = 0.0f;
+}
+
+class SoftBodyTetherConstraint{
+    public u32 anchorIndex = 0u;
+    public u32 particleIndex = 0u;
+    public f32 maxDistance = 0.0f;
+    public f32 compliance = 0.0f;
+    [transient]
+    public f32 lambda = 0.0f;
+}
+
+class SoftBodyShapeMatchCluster{
+    public Vector<u32> particleIndices;
+    public Vector<f32x4> restLocalPositions;
+    public f32 stiffness = 0.5f;
+    public f32 compliance = 0.0f;
+    [transient]
+    public f32x4 rotQuat(0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+class SoftBodyTetBindWeight{
+    public u32 tetIndex = 0u;
+    public f32x4 baryWeights(0.25f, 0.25f, 0.25f, 0.25f);
+}
+
+class SoftBodyCageBinding{
+    public Vector<SoftBodyTetBindWeight> bindings;
+
+    public b8 empty()const{
+        return this.bindings.empty();
+    }
+
+    public void clear(){
+        this.bindings.clear();
+    }
+
+    public void evaluateDeformedPositions(in Span<SoftBodyParticle> particles, in Span<SoftBodyVolumeConstraint> tets, mut Vector<f32x3u> outPositions)const{
+        const usize vCount = this.bindings.size();
+        outPositions.resize(vCount);
+        const usize pCount = particles.size();
+        const usize tCount = tets.size();
+        for(usize vi = 0u; vi < vCount; ++vi){
+            in SoftBodyTetBindWeight bw = this.bindings[vi];
+            if(cast<usize>(bw.tetIndex) >= tCount)
+                continue;
+            in SoftBodyVolumeConstraint vc = tets[bw.tetIndex];
+            if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
+                continue;
+            const VectorSingle p0 = VectorSingle(particles[vc.p0].position);
+            const VectorSingle p1 = VectorSingle(particles[vc.p1].position);
+            const VectorSingle p2 = VectorSingle(particles[vc.p2].position);
+            const VectorSingle p3 = VectorSingle(particles[vc.p3].position);
+            const VectorSingle pOut = p0 * bw.baryWeights.x + p1 * bw.baryWeights.y + p2 * bw.baryWeights.z + p3 * bw.baryWeights.w;
+            outPositions[vi] = f32x3u(pOut.x, pOut.y, pOut.z);
+        }
+    }
+}
+
+u64 MakeSoftBodySortedTriKey(in u32 a, in u32 b, in u32 c){
+    u32 f0 = a;
+    u32 f1 = b;
+    u32 f2 = c;
+    if(f0 > f1){ const u32 t = f0; f0 = f1; f1 = t; }
+    if(f1 > f2){ const u32 t = f1; f1 = f2; f2 = t; }
+    if(f0 > f1){ const u32 t = f0; f0 = f1; f1 = t; }
+    return ((cast<u64>(f0) & 0x1fffffull) << 42u) | ((cast<u64>(f1) & 0x1fffffull) << 21u) | (cast<u64>(f2) & 0x1fffffull);
+}
+
+void ComputeSoftBodyTriangleBarycentrics(
+    in VectorSingle q,
+    in VectorSingle a,
+    in VectorSingle b,
+    in VectorSingle c,
+    mut f32 outU,
+    mut f32 outV,
+    mut f32 outW
+){
+    const VectorSingle ab = b - a;
+    const VectorSingle ac = c - a;
+    const VectorSingle aq = q - a;
+    const f32 d00 = Dot(ab.xyz, ab.xyz);
+    const f32 d01 = Dot(ab.xyz, ac.xyz);
+    const f32 d11 = Dot(ac.xyz, ac.xyz);
+    const f32 d20 = Dot(aq.xyz, ab.xyz);
+    const f32 d21 = Dot(aq.xyz, ac.xyz);
+    const f32 baryDenom = d00 * d11 - d01 * d01;
+    outU = 1.0f / 3.0f;
+    outV = 1.0f / 3.0f;
+    outW = 1.0f / 3.0f;
+    if(Abs(VectorSingle(baryDenom)).x > 1.0e-12f){
+        outV = Clamp((d11 * d20 - d01 * d21) / baryDenom, 0.0f, 1.0f);
+        outW = Clamp((d00 * d21 - d01 * d20) / baryDenom, 0.0f, 1.0f);
+        outU = Clamp(1.0f - outV - outW, 0.0f, 1.0f);
+    }
+}
+
+void ComputeSoftBodyCellCoord(
+    in VectorSingle p,
+    in f32 invCell,
+    mut i32 outX,
+    mut i32 outY,
+    mut i32 outZ
+){
+    const VectorSingle fc = VectorFloor(p * invCell);
+    outX = cast<i32>(fc.x);
+    outY = cast<i32>(fc.y);
+    outZ = cast<i32>(fc.z);
+}
+
+class SoftBodyColImpulse{
+    public u32 shapeIndex = 0u;
+    public u32 particleIndex = 0u;
+    public b8 isDynamicBody = false;
+    public f32x4 impulse(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 point(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 normal(0.0f, 1.0f, 0.0f, 0.0f);
+}
+
+class SoftBodyTearEvent{
+    public u32 particleA = 0u;
+    public u32 particleB = 0u;
+    public u32 splitParticleIndex = s_NullIndex;
+    public f32 strainRatio = 0.0f;
+    public f32x4 tearPoint(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class SoftBodyImpactEvent{
+    public BodyId otherBodyId;
+    public ShapeId otherShapeId;
+    public u32 particleIndex = 0u;
+    public f32 impulseMagnitude = 0.0f;
+    public f32x4 point(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 normal(0.0f, 1.0f, 0.0f, 0.0f);
+}
+
+const usize s_SoftBodyParallelThreshold = 64u;
+const usize s_SoftBodyPredictVelThreshold = 1024u;
+
+class SoftBodyContactMaterial{
+    public f32 friction = 0.0f;
+    public f32 staticFriction = 0.0f;
+    public f32 restitution = 0.0f;
+    public f32 rollingResistance = 0.0f;
+    public f32 tangentSpeed = 0.0f;
+    public f32x4 surfaceVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 anisotropicFriction(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 frictionDirection(1.0f, 0.0f, 0.0f, 0.0f);
+    public u32 flags = 0u;
+}
+
+class SoftBodyCandShapeCache{
+    public ShapeId shapeId;
+    public Aabb3D aabb;
+    public Transform3D worldXf;
+    public Transform3D bodyXf;
+    public SoftBodyContactMaterial defaultContactMat;
+    public f32x4 shapeWorldRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public b8 hasSubShapeMaterials = false;
+    public f32x4 bodyCenter(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 bodyLinVel(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 bodyAngVel(0.0f, 0.0f, 0.0f, 0.0f);
+    public SymMat3 bodyInvIWorld;
+    public f32 bodyInvMass = 0.0f;
+}
+
+void StepSoftBodyParticlesPredictRange(
+    mut Span<SoftBodyParticle> particles,
+    in usize startIdx,
+    in usize endIdx,
+    in VectorSingle gravityW,
+    in f32 h,
+    in f32 dampScale
+){
+    for(usize i = startIdx; i < endIdx; ++i){
+        mut SoftBodyParticle pt = particles[i];
+        pt.prevPosition = pt.position;
+        if(pt.isFixed || pt.invMass <= 0.0f){
+            pt.velocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            continue;
+        }
+        const VectorSingle totalAcc = gravityW + VectorSingle(pt.externalForce) * pt.invMass;
+        const VectorSingle vel = (VectorSingle(pt.velocity) + totalAcc * h) * dampScale;
+        pt.velocity = f32x4(vel, 0.0f);
+        pt.position = f32x4(VectorSingle(pt.position) + vel * h, 0.0f);
+    }
+}
+
+void StepSoftBodyParticlesVelUpdateRange(
+    mut Span<SoftBodyParticle> particles,
+    in usize startIdx,
+    in usize endIdx,
+    in f32 invH
+){
+    for(usize i = startIdx; i < endIdx; ++i){
+        mut SoftBodyParticle pt = particles[i];
+        if(pt.isFixed || pt.invMass <= 0.0f){
+            pt.velocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            continue;
+        }
+        const VectorSingle newVel = (VectorSingle(pt.position) - VectorSingle(pt.prevPosition)) * invH;
+        pt.velocity = f32x4(newVel, 0.0f);
+    }
+}
+
+class SoftBodySelfColPair{
+    public u32 a = 0u;
+    public u32 b = 0u;
+}
+
+class SoftBodySplitVertexOp{
+    public u32 splitV = s_NullIndex;
+    public u32 newV = s_NullIndex;
+    public u32 nextForSameVert = s_NullIndex;
+    public f32x4 vPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 splitN(1.0f, 0.0f, 0.0f, 0.0f);
+}
+
+void RefitSoftBodyFlatBvh(
+    in Vector<f32x4> primMins,
+    in Vector<f32x4> primMaxs,
+    in Vector<u32> order,
+    mut Vector<FlatBvhNode> nodes
+){
+    const usize nodeCount = nodes.size();
+    for(usize rev = 0u; rev < nodeCount; ++rev){
+        const usize ni = nodeCount - 1u - rev;
+        mut FlatBvhNode node = nodes[ni];
+        if(node.left == s_NullIndex){
+            const usize s = cast<usize>(node.primStart);
+            const usize c = cast<usize>(node.primCount);
+            if(c == 0u)
+                continue;
+            const u32 p0 = order[s];
+            VectorSingle bMin = VectorSingle(primMins[p0]);
+            VectorSingle bMax = VectorSingle(primMaxs[p0]);
+            for(usize k = 1u; k < c; ++k){
+                const u32 pk = order[s + k];
+                bMin = Min(bMin, VectorSingle(primMins[pk]));
+                bMax = Max(bMax, VectorSingle(primMaxs[pk]));
+            }
+            node.bMin = f32x4(bMin, 0.0f);
+            node.bMax = f32x4(bMax, 0.0f);
+        }
+        else{
+            in FlatBvhNode lNode = nodes[node.left];
+            in FlatBvhNode rNode = nodes[node.right];
+            node.bMin = f32x4(Min(VectorSingle(lNode.bMin), VectorSingle(rNode.bMin)), 0.0f);
+            node.bMax = f32x4(Max(VectorSingle(lNode.bMax), VectorSingle(rNode.bMax)), 0.0f);
+        }
+    }
+}
+
+b8 IsSoftBodyVertexConnected(
+    in Vector<u32> connOffsets,
+    in Vector<u32> connNeighbors,
+    in u32 a,
+    in u32 b
+){
+    if(cast<usize>(a) + 1u >= connOffsets.size() || cast<usize>(b) + 1u >= connOffsets.size())
+        return false;
+    const u32 aStart = connOffsets[a];
+    const u32 aEnd = connOffsets[a + 1u];
+    const u32 bStart = connOffsets[b];
+    const u32 bEnd = connOffsets[b + 1u];
+    u32 scanStart = aStart;
+    u32 scanEnd = aEnd;
+    u32 target = b;
+    if(bEnd - bStart < aEnd - aStart){
+        scanStart = bStart;
+        scanEnd = bEnd;
+        target = a;
+    }
+    for(u32 k = scanStart; k < scanEnd; ++k){
+        if(connNeighbors[k] == target)
+            return true;
+    }
+    return false;
+}
+
+void ResolveSoftBodyContactMaterial(
+    in PhysicsWorld world,
+    in ShapeId shapeId,
+    in SurfaceMaterial softMat,
+    in SurfaceMaterial shapeMat,
+    in VectorSingle shapeRot,
+    mut SoftBodyContactMaterial outMat
+){
+    f32 combFric = 0.0f;
+    f32 combStat = 0.0f;
+    f32 combRest = 0.0f;
+    f32 combRoll = 0.0f;
+    f32 combTanSpd = 0.0f;
+    VectorSingle combSurfVel(0.0f);
+    VectorSingle combAniso(1.0f, 1.0f, 1.0f, 0.0f);
+    VectorSingle combDir(1.0f, 0.0f, 0.0f, 0.0f);
+    u32 combFlags = 0u;
+    const VectorSingle identRot(0.0f, 0.0f, 0.0f, 1.0f);
+    CombineResolvedSurfaceMaterialsCore(
+        softMat,
+        identRot,
+        shapeMat,
+        shapeRot,
+        combFric,
+        combStat,
+        combRest,
+        combRoll,
+        combTanSpd,
+        combSurfVel,
+        combAniso,
+        combDir,
+        combFlags
+    );
+    world.applyMaterialCombineCallbackToFields(
+        ShapeId(),
+        shapeId,
+        softMat,
+        shapeMat,
+        combFric,
+        combStat,
+        combRest,
+        combRoll,
+        combTanSpd,
+        combSurfVel,
+        combAniso,
+        combDir,
+        combFlags
+    );
+    outMat.friction = Clamp(combFric, 0.0f, 1.0f);
+    outMat.staticFriction = Clamp(Max(combStat, combFric), 0.0f, 1.0f);
+    outMat.restitution = Clamp(combRest, 0.0f, 1.0f);
+    outMat.rollingResistance = Max(0.0f, combRoll);
+    outMat.tangentSpeed = combTanSpd;
+    outMat.surfaceVelocity = f32x4(combSurfVel);
+    outMat.anisotropicFriction = f32x4(combAniso);
+    outMat.frictionDirection = f32x4(combDir);
+    outMat.flags = combFlags;
+}
+
+SoftBodyContactMaterial ResolveSoftBodyCandHitMaterial(
+    in PhysicsWorld world,
+    in SoftBodyCandShapeCache cand,
+    in SurfaceMaterial softMat,
+    in u32 triIdx,
+    in u32 subShapeIdx
+){
+    if(!cand.hasSubShapeMaterials || cand.shapeId.index >= world.m_shapes.size())
+        return cand.defaultContactMat;
+    in Shape sh = world.m_shapes[cand.shapeId.index];
+    if(!sh.alive())
+        return cand.defaultContactMat;
+    const SurfaceMaterial resolvedMat = world.resolveShapeContactMaterial(sh, triIdx, subShapeIdx);
+    SoftBodyContactMaterial outMat;
+    ResolveSoftBodyContactMaterial(world, cand.shapeId, softMat, resolvedMat, VectorSingle(cand.shapeWorldRot), outMat);
+    return outMat;
+}
+
+f32 ComputeSoftBodyAnisotropicFrictionScale(in SoftBodyContactMaterial mat, in VectorSingle tanDir){
+    if((mat.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) == 0u)
+        return 1.0f;
+    return ComputeWorldAnisotropicFrictionScaleAlongDir(VectorSingle(mat.frictionDirection, 0.0f), VectorSingle(mat.anisotropicFriction), tanDir);
+}
+
+void ComputeSoftBodyRigidContactResponse(
+    in VectorSingle softVelDisp,
+    in f32 softEffInvM,
+    in SoftBodyCandShapeCache cand,
+    in SoftBodyContactMaterial cMat,
+    in VectorSingle outN,
+    in f32 penetrationDepth,
+    in VectorSingle contactPt,
+    in f32 hStep,
+    in f32 invDtCol,
+    mut VectorSingle outPosDelta,
+    mut VectorSingle outPrevDelta,
+    mut b8 outEmitImpulse,
+    mut VectorSingle outBodyImpulse
+){
+    const VectorSingle rBody = contactPt - VectorSingle(cand.bodyCenter);
+    VectorSingle bodyVel = VectorSingle(cand.bodyLinVel) + Cross(VectorSingle(cand.bodyAngVel), rBody);
+    if((cMat.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u)
+        bodyVel = bodyVel + VectorSingle(cMat.surfaceVelocity, 0.0f);
+    if(Abs(VectorSingle(cMat.tangentSpeed)).x > 1.0e-6f){
+        const VectorSingle rawDir(cMat.frictionDirection.x, cMat.frictionDirection.y, cMat.frictionDirection.z, 0.0f);
+        const VectorSingle projDir = rawDir - outN * Dot(rawDir.xyz, outN.xyz);
+        const VectorSingle fallbackTan = SafeNormalizeVec3(Cross(outN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const VectorSingle beltAxis = SafeNormalizeVec3(projDir, fallbackTan);
+        bodyVel = bodyVel + beltAxis * cMat.tangentSpeed;
+    }
+
+    const f32 bodyLinInvM = Max(0.0f, cand.bodyInvMass);
+    f32 bodyEffInvM = 0.0f;
+    if(bodyLinInvM > 0.0f){
+        const MatrixSingle bodyInvIMat = Matrix3FromSymMat3(cand.bodyInvIWorld);
+        const VectorSingle rCrossN = Cross(rBody, outN);
+        const f32 bodyAngInvM = Max(0.0f, Dot(rCrossN.xyz, Matrix3MulVec(bodyInvIMat, rCrossN).xyz));
+        bodyEffInvM = bodyLinInvM + bodyAngInvM;
+    }
+
+    const f32 wSum = softEffInvM + bodyEffInvM;
+    f32 softWeight = 1.0f;
+    f32 effInvM = softEffInvM;
+    if(bodyEffInvM > 0.0f && wSum > 1.0e-12f){
+        softWeight = softEffInvM / wSum;
+        effInvM = wSum;
+    }
+    const f32 effMassInvH = (1.0f / Max(1.0e-12f, effInvM)) * invDtCol;
+
+    const VectorSingle relDisp = softVelDisp - bodyVel * hStep;
+    const VectorSingle pushRaw = outN * penetrationDepth;
+    const f32 vnRel = Dot(relDisp.xyz, outN.xyz);
+    const VectorSingle tanRelDisp = relDisp - outN * vnRel;
+    VectorSingle fricRaw(0.0f);
+    const f32 tanSq = LengthSq(VectorSingle(tanRelDisp, 0.0f).xyz);
+    if(tanSq > 1.0e-12f){
+        const f32 invTan = Rsqrt(VectorSingle(tanSq)).x;
+        const f32 tanLen = tanSq * invTan;
+        const VectorSingle tanDir = tanRelDisp * invTan;
+        const f32 anisoMul = ComputeSoftBodyAnisotropicFrictionScale(cMat, tanDir);
+        const f32 rollMu = Clamp(cMat.rollingResistance, 0.0f, 0.5f) * 0.25f;
+        const f32 muDyn = Clamp(cMat.friction * anisoMul + rollMu, 0.0f, 1.0f);
+        const f32 muStat = Clamp(Max(cMat.staticFriction, cMat.friction) * anisoMul + rollMu, muDyn, 1.0f);
+        const f32 effNormStep = Max(penetrationDepth, Max(0.0f, -vnRel));
+        if(tanLen <= muStat * effNormStep)
+            fricRaw = -tanRelDisp;
+        else
+            fricRaw = tanRelDisp * (-muDyn);
+    }
+
+    outPosDelta = (pushRaw + fricRaw) * softWeight;
+    outPrevDelta = VectorSingle(0.0f);
+    VectorSingle bounceImpRaw(0.0f);
+    const f32 restCoeff = Clamp(cMat.restitution, 0.0f, 1.0f);
+    if(restCoeff > 0.0f && vnRel < -1.0e-4f){
+        const VectorSingle postRelDisp = relDisp + outPosDelta;
+        const f32 curVnRel = Dot(postRelDisp.xyz, outN.xyz);
+        const f32 targetVnRel = -restCoeff * vnRel;
+        if(targetVnRel > curVnRel){
+            const f32 addBounce = targetVnRel - curVnRel;
+            outPrevDelta = -(outN * (addBounce * softWeight));
+            bounceImpRaw = -(outN * addBounce);
+        }
+    }
+
+    outBodyImpulse = (-(pushRaw + fricRaw) + bounceImpRaw) * effMassInvH;
+    outEmitImpulse = (bodyLinInvM > 0.0f || LengthSq(VectorSingle(outBodyImpulse, 0.0f).xyz) > 1.0e-8f);
+}
+
+void CollideSoftBodyParticlesRange(
+    in PhysicsWorld worldRef,
+    in Vector<SoftBodyCandShapeCache> candCache,
+    in Vector<u32> candBvhOrder,
+    in Vector<FlatBvhNode> candBvhNodes,
+    in SurfaceMaterial softMaterial,
+    in f32 particleRadius,
+    in f32 hStep,
+    in f32 invDtCol,
+    in ShapeProxyView pView,
+    in SphereShape pSphere,
+    in VectorSingle identRot,
+    in usize startIdx,
+    in usize endIdx,
+    mut Span<SoftBodyParticle> particles,
+    mut Vector<ShapeOverlapHit> ovHits,
+    mut Vector<u32> ovCandIdx,
+    mut Vector<SoftBodyColImpulse> outImpulses,
+    mut Vector<usize> chunkCandIdx
+){
+    outImpulses.clear();
+    chunkCandIdx.clear();
+    const usize candCount = candCache.size();
+    if(candCount == 0u || startIdx >= endIdx)
+        return;
+
+    const VectorSingle rVec(particleRadius, particleRadius, particleRadius, 0.0f);
+    b8 hasMovable = false;
+    VectorSingle cMin(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
+    VectorSingle cMax(-1.0e30f, -1.0e30f, -1.0e30f, 0.0f);
+    for(usize pi = startIdx; pi < endIdx; ++pi){
+        in SoftBodyParticle pt = particles[pi];
+        if(pt.isFixed || pt.invMass <= 0.0f)
+            continue;
+        const VectorSingle p = VectorSingle(pt.position);
+        if(!hasMovable){
+            cMin = p;
+            cMax = p;
+            hasMovable = true;
+        }
+        else{
+            cMin = Min(cMin, p);
+            cMax = Max(cMax, p);
+        }
+    }
+    if(!hasMovable)
+        return;
+
+    const VectorSingle chunkMin = cMin - rVec;
+    const VectorSingle chunkMax = cMax + rVec;
+    const b8 useBvh = (candCount > 8u && !candBvhNodes.empty());
+    if(useBvh){
+        BvhSpillStack<u32, 64u> bvhStack;
+        bvhStack.push(0u);
+        u32 nodeIdx = 0u;
+        while(bvhStack.pop(nodeIdx)){
+            in FlatBvhNode node = candBvhNodes[nodeIdx];
+            if(!AabbOverlapsValues(chunkMin, chunkMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
+                continue;
+            if(node.left == s_NullIndex){
+                const usize pEnd = cast<usize>(node.primStart + node.primCount);
+                for(usize oi = cast<usize>(node.primStart); oi < pEnd; ++oi){
+                    const usize ci = cast<usize>(candBvhOrder[oi]);
+                    in SoftBodyCandShapeCache cand = candCache[ci];
+                    if(AabbOverlapsValues(chunkMin, chunkMax, VectorSingle(cand.aabb.lowerBound), VectorSingle(cand.aabb.upperBound)))
+                        chunkCandIdx.push_back(ci);
+                }
+            }
+            else{
+                bvhStack.push(node.right);
+                bvhStack.push(node.left);
+            }
+        }
+    }
+    else{
+        for(usize ci = 0u; ci < candCount; ++ci){
+            in SoftBodyCandShapeCache cand = candCache[ci];
+            if(AabbOverlapsValues(chunkMin, chunkMax, VectorSingle(cand.aabb.lowerBound), VectorSingle(cand.aabb.upperBound)))
+                chunkCandIdx.push_back(ci);
+        }
+    }
+    if(chunkCandIdx.empty())
+        return;
+
+    for(usize pi = startIdx; pi < endIdx; ++pi){
+        mut SoftBodyParticle pt = particles[pi];
+        if(pt.isFixed || pt.invMass <= 0.0f)
+            continue;
+        const VectorSingle curPos = VectorSingle(pt.position);
+        const VectorSingle pMin = curPos - rVec;
+        const VectorSingle pMax = curPos + rVec;
+
+        ovHits.clear();
+        ovCandIdx.clear();
+        for(usize cci = 0u; cci < chunkCandIdx.size(); ++cci){
+            const usize ci = chunkCandIdx[cci];
+            in SoftBodyCandShapeCache cand = candCache[ci];
+            if(AabbOverlapsValues(pMin, pMax, VectorSingle(cand.aabb.lowerBound), VectorSingle(cand.aabb.upperBound))){
+                const usize beforeHits = ovHits.size();
+                worldRef.overlapSingleShapePoint(cand.shapeId, VectorSingle(cand.worldXf.position), VectorSingle(cand.worldXf.rotation), pView, pSphere, curPos, identRot, ovHits);
+                for(usize k = beforeHits; k < ovHits.size(); ++k)
+                    ovCandIdx.push_back(cast<u32>(ci));
+            }
+        }
+        if(ovHits.empty())
+            continue;
+
+        const VectorSingle ptDisp = curPos - VectorSingle(pt.prevPosition);
+        for(usize hi = 0u; hi < ovHits.size(); ++hi){
+            in ShapeOverlapHit ov = ovHits[hi];
+            if(ov.penetrationDepth <= 1.0e-5f)
+                continue;
+            const usize ci = cast<usize>(ovCandIdx[hi]);
+            if(ci >= candCount)
+                continue;
+            in SoftBodyCandShapeCache cand = candCache[ci];
+            const VectorSingle outN = SafeNormalizeVec3(-VectorSingle(ov.normal), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const SoftBodyContactMaterial cMat = ResolveSoftBodyCandHitMaterial(worldRef, cand, softMaterial, ov.triangleIndex, ov.subShapeIndex);
+
+            VectorSingle posDelta(0.0f);
+            VectorSingle prevDelta(0.0f);
+            b8 emitImpulse = false;
+            VectorSingle bodyImpulse(0.0f);
+            ComputeSoftBodyRigidContactResponse(
+                ptDisp,
+                pt.invMass,
+                cand,
+                cMat,
+                outN,
+                ov.penetrationDepth,
+                VectorSingle(ov.pointB),
+                hStep,
+                invDtCol,
+                posDelta,
+                prevDelta,
+                emitImpulse,
+                bodyImpulse
+            );
+            pt.position = f32x4(VectorSingle(pt.position) + posDelta, 0.0f);
+            if(LengthSq(VectorSingle(prevDelta, 0.0f).xyz) > 0.0f)
+                pt.prevPosition = f32x4(VectorSingle(pt.prevPosition) + prevDelta, 0.0f);
+
+            const u32 sIdx = ov.shapeId.index;
+            if(emitImpulse && sIdx < worldRef.m_shapes.size() && worldRef.m_shapes[sIdx].alive()){
+                const u32 bIdx = worldRef.m_shapes[sIdx].bodyId;
+                if(bIdx < worldRef.m_bodies.size() && worldRef.m_bodies[bIdx].alive){
+                    SoftBodyColImpulse imp;
+                    imp.shapeIndex = sIdx;
+                    imp.particleIndex = cast<u32>(pi);
+                    imp.isDynamicBody = (worldRef.m_bodies[bIdx].type == BodyType::Dynamic);
+                    imp.impulse = f32x4(bodyImpulse, 0.0f);
+                    imp.point = ov.pointB;
+                    imp.normal = f32x4(outN, 0.0f);
+                    outImpulses.push_back(imp);
+                }
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

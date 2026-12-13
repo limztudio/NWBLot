@@ -1,0 +1,172 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_scene/asset.adhd>
+#include <impl/ecs_physics/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void ConfigureGpuParityWorld(mut PhysicsWorld w, in b8 useLbvh, in b8 residentMode){
+    w.setBackendMode(PhysicsBackendMode::GpuPreferred);
+    w.setGpuDispatchThreshold(1u);
+    w.setEnableGpuCollision(true);
+    w.setForceGpuCollision(true);
+    w.setUseGpuLbvhBroadphase(useLbvh);
+    w.setGpuResidentMode(residentMode);
+}
+
+f32 ComputeVec3MaxDiff(in VectorSingle a, in VectorSingle b){
+    const VectorSingle d = Abs(a - b);
+    return Vector3MaxComponent(d).x;
+}
+
+f32 ComputeQuatAbsDot(in VectorSingle a, in VectorSingle b){
+    return Abs(Dot(a, b));
+}
+
+b8 BuildNonBoxTaperedHull(mut HullShape outHull){
+    Vector<f32x4> hullPts;
+    hullPts.push_back(f32x4(-0.5f, -0.5f, -0.5f, 0.0f));
+    hullPts.push_back(f32x4( 0.5f, -0.5f, -0.5f, 0.0f));
+    hullPts.push_back(f32x4( 0.5f, -0.5f,  0.5f, 0.0f));
+    hullPts.push_back(f32x4(-0.5f, -0.5f,  0.5f, 0.0f));
+    hullPts.push_back(f32x4(-0.35f, 0.5f, -0.35f, 0.0f));
+    hullPts.push_back(f32x4( 0.35f, 0.5f, -0.35f, 0.0f));
+    hullPts.push_back(f32x4( 0.35f, 0.5f,  0.35f, 0.0f));
+    hullPts.push_back(f32x4(-0.35f, 0.5f,  0.35f, 0.0f));
+    const Expected<HullShape> hullRes = BuildConvexHull(Span<f32x4>(hullPts), 0.01f);
+    if(!hullRes.has_value())
+        return false;
+    outHull = hullRes.value();
+    return true;
+}
+
+b8 ConfigureSmokeGpuResidentEcsWorld(
+    mut World world,
+    mut PhysicsSystem physSys,
+    in ActiveSceneSubsystemsRef activeSubsystems,
+    in StringView label
+){
+    physSys.setActiveSceneSubsystems(activeSubsystems);
+    if(!physSys.validateResources()){
+        error("PhysicsStressSmoke: {} PhysicsSystem GPU pipelines failed validation", label);
+        return false;
+    }
+
+    Entity cfgEnt = world.createEntity();
+    mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
+    cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    cfg.backendMode = PhysicsBackendMode::GpuPreferred;
+    cfg.enableGpuCollision = true;
+    cfg.gpuResidentMode = true;
+    cfg.useGpuLbvhBroadphase = true;
+    cfg.gpuDispatchThreshold = 1u;
+    cfg.interpolateTransforms = false;
+    cfg.dirty = true;
+    return true;
+}
+
+Entity SpawnSmokeGpuResidentBodyEntity(
+    mut World world,
+    in VectorSingle pos,
+    in VectorSingle linVel,
+    in b8 isBox,
+    in VectorSingle boxHalfExtents,
+    in f32 sphereRadius,
+    in VectorSingle localScale
+){
+    Entity ent = world.createEntity();
+    mut TransformComponent xf = ent.addComponent<TransformComponent>();
+    xf.position = f32x4(pos, 0.0f);
+    mut RigidBodyComponent rb = ent.addComponent<RigidBodyComponent>();
+    rb.type = BodyType::Dynamic;
+    rb.enableSleep = false;
+    rb.gravityScale = 0.0f;
+    rb.linearDamping = 0.0f;
+    rb.angularDamping = 0.0f;
+    rb.linearVelocity = f32x4(linVel, 0.0f);
+    mut ColliderComponent col = ent.addComponent<ColliderComponent>();
+    if(isBox){
+        col.primaryShape.shapeType = ShapeType::Hull;
+        col.primaryShape.isBox = true;
+        col.primaryShape.halfExtents = f32x4(boxHalfExtents, 0.0f);
+    }
+    else{
+        col.primaryShape.shapeType = ShapeType::Sphere;
+        col.primaryShape.isBox = false;
+        col.primaryShape.radius = sphereRadius;
+    }
+    mut GpuRenderTransformExportComponent exp = ent.addComponent<GpuRenderTransformExportComponent>();
+    exp.enabled = true;
+    exp.flags = GpuRenderTransformExportFlags::UserBit0;
+    exp.localScale = f32x4(localScale, 0.0f);
+    return ent;
+}
+
+b8 AddSmokeBufferUploadTask(
+    mut GpuTaskGraph graph,
+    in BufferHandle buf,
+    in Span<u32> initWords,
+    in Name resId,
+    in StringView resLabel,
+    in Name taskId,
+    in StringView taskLabel,
+    in borrow GpuTaskId depTask,
+    in b8 mergeWithPrev,
+    mut GpuGraphResourceId outRes,
+    mut GpuTaskId outTask
+){
+    const auto blob = graph.copyUploadElements<u32>(initWords);
+    if(!blob.has_value()){
+        error("PhysicsStressSmoke: {} copyUploadElements failed", taskLabel);
+        return false;
+    }
+
+    GpuGraphResourceDesc resDesc;
+    resDesc
+        .setIdentity(resId)
+        .setMarkerLabel(resLabel)
+        .setType(GpuGraphResourceType::Buffer)
+        .setInitialState(ResourceStates::UnorderedAccess)
+        .setExternalFinalState(ResourceStates::UnorderedAccess)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
+    ;
+    const auto res = graph.importBuffer(buf, resDesc);
+    if(!res.has_value()){
+        error("PhysicsStressSmoke: {} importBuffer failed", taskLabel);
+        return false;
+    }
+    outRes = res.value();
+
+    GpuTaskSchedulingHint upSched;
+    upSched.cost = GpuTaskCostHint::Small;
+    upSched.overlapPreferred = false;
+    upSched.avoidQueueCrossing = true;
+    upSched.forceSubmissionBoundary = false;
+    upSched.allowPacketMerge = true;
+    upSched.mergeWithPrevious = mergeWithPrev;
+
+    GpuTaskDesc upDesc;
+    upDesc.setIdentity(taskId).setMarkerLabel(taskLabel).setScheduling(upSched);
+    if(depTask.valid())
+        upDesc.setDependency(depTask);
+
+    GpuUploadBufferTaskDesc up;
+    up.source = blob.value();
+    up.destination = outRes;
+    up.finalState = ResourceStates::UnorderedAccess;
+    const auto upTaskRes = graph.addUploadBufferTask(upDesc, up);
+    if(!upTaskRes.has_value()){
+        error("PhysicsStressSmoke: {} addUploadBufferTask failed", taskLabel);
+        return false;
+    }
+    outTask = upTaskRes.value();
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -10,7 +10,7 @@
 #define NWB_CSG_RAY_STRICT_NORMALS 1
 #endif
 
-#include "sw_binding_slots.adhd"
+#include "photon_binding_slots.adhd"
 #include "caustic_trace.adhd"
 #include "impl/ecs_render/raytrace/surface_reconstruct.adhd"
 #include "impl/ecs_render/csg/ray_collect.adhd"

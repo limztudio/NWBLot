@@ -1,0 +1,611 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/gpu_ray_tracing_pipeline_cache.adhd>
+#include <impl/assets_shader/gpu_write_back.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuRayTracingShaderTableBuilder{
+    private GpuRayTracingShaderTableDesc m_desc;
+
+    public mut GpuRayTracingShaderTableBuilder setRayGeneration(in Name shaderId, in StringView exportName){
+        this.m_desc.rayGeneration.shaderId = shaderId;
+        this.m_desc.rayGeneration.exportName = String(exportName);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder setRayGenerationWithRecord<RecordT>(in Name shaderId, in StringView exportName, in RecordT record){
+        this.m_desc.rayGeneration.shaderId = shaderId;
+        this.m_desc.rayGeneration.exportName = String(exportName);
+        GpuWriteTrivialRecordBytes<RecordT>(record, this.m_desc.rayGeneration.recordData);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder setRayGenerationRecordBytes(in Span<u8> bytes){
+        GpuAssignByteSpanToVector(bytes, this.m_desc.rayGeneration.recordData);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder addMiss(in Name shaderId, in StringView exportName){
+        GpuRayTracingShaderEntryDesc entry;
+        entry.shaderId = shaderId;
+        entry.exportName = String(exportName);
+        this.m_desc.missShaders.push_back(entry);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder addMissWithRecord<RecordT>(in Name shaderId, in StringView exportName, in RecordT record){
+        GpuRayTracingShaderEntryDesc entry;
+        entry.shaderId = shaderId;
+        entry.exportName = String(exportName);
+        GpuWriteTrivialRecordBytes<RecordT>(record, entry.recordData);
+        this.m_desc.missShaders.push_back(entry);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder addMissWithRecordBytes(in Name shaderId, in StringView exportName, in Span<u8> bytes){
+        GpuRayTracingShaderEntryDesc entry;
+        entry.shaderId = shaderId;
+        entry.exportName = String(exportName);
+        GpuAssignByteSpanToVector(bytes, entry.recordData);
+        this.m_desc.missShaders.push_back(entry);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder addHitGroup(
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in StringView exportName,
+        in b8 isProcedural
+    ){
+        GpuRayTracingHitGroupEntryDesc entry;
+        entry.closestHitShaderId = closestHitShaderId;
+        entry.anyHitShaderId = anyHitShaderId;
+        entry.intersectionShaderId = intersectionShaderId;
+        entry.exportName = String(exportName);
+        entry.isProcedural = isProcedural;
+        this.m_desc.hitGroups.push_back(entry);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder addHitGroupWithRecord<RecordT>(
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in StringView exportName,
+        in b8 isProcedural,
+        in RecordT record
+    ){
+        GpuRayTracingHitGroupEntryDesc entry;
+        entry.closestHitShaderId = closestHitShaderId;
+        entry.anyHitShaderId = anyHitShaderId;
+        entry.intersectionShaderId = intersectionShaderId;
+        entry.exportName = String(exportName);
+        entry.isProcedural = isProcedural;
+        GpuWriteTrivialRecordBytes<RecordT>(record, entry.recordData);
+        this.m_desc.hitGroups.push_back(entry);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder addHitGroupWithRecordBytes(
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in StringView exportName,
+        in b8 isProcedural,
+        in Span<u8> bytes
+    ){
+        GpuRayTracingHitGroupEntryDesc entry;
+        entry.closestHitShaderId = closestHitShaderId;
+        entry.anyHitShaderId = anyHitShaderId;
+        entry.intersectionShaderId = intersectionShaderId;
+        entry.exportName = String(exportName);
+        entry.isProcedural = isProcedural;
+        GpuAssignByteSpanToVector(bytes, entry.recordData);
+        this.m_desc.hitGroups.push_back(entry);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder addCallable(in Name shaderId, in StringView exportName){
+        GpuRayTracingShaderEntryDesc entry;
+        entry.shaderId = shaderId;
+        entry.exportName = String(exportName);
+        this.m_desc.callableShaders.push_back(entry);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder addCallableWithRecord<RecordT>(in Name shaderId, in StringView exportName, in RecordT record){
+        GpuRayTracingShaderEntryDesc entry;
+        entry.shaderId = shaderId;
+        entry.exportName = String(exportName);
+        GpuWriteTrivialRecordBytes<RecordT>(record, entry.recordData);
+        this.m_desc.callableShaders.push_back(entry);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder addCallableWithRecordBytes(in Name shaderId, in StringView exportName, in Span<u8> bytes){
+        GpuRayTracingShaderEntryDesc entry;
+        entry.shaderId = shaderId;
+        entry.exportName = String(exportName);
+        GpuAssignByteSpanToVector(bytes, entry.recordData);
+        this.m_desc.callableShaders.push_back(entry);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder setVariant(in StringView variantName){
+        this.m_desc.variantName = String(variantName);
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder setStateKey(in u64 stateKey){
+        this.m_desc.stateKey = stateKey;
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder setMaxPayloadSize(in u32 maxPayloadSize){
+        this.m_desc.maxPayloadSize = maxPayloadSize;
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder setMaxAttributeSize(in u32 maxAttributeSize){
+        this.m_desc.maxAttributeSize = maxAttributeSize;
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder setMaxRecursionDepth(in u32 maxRecursionDepth){
+        this.m_desc.maxRecursionDepth = maxRecursionDepth;
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder setAllowOpacityMicromaps(in b8 allow){
+        this.m_desc.allowOpacityMicromaps = allow;
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder setAllowClusterAccelerationStructures(in b8 allow){
+        this.m_desc.allowClusterAccelerationStructures = allow;
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder setAllowSpheres(in b8 allow){
+        this.m_desc.allowSpheres = allow;
+        return this;
+    }
+
+    public mut GpuRayTracingShaderTableBuilder setAllowLinearSweptSpheres(in b8 allow){
+        this.m_desc.allowLinearSweptSpheres = allow;
+        return this;
+    }
+
+    public in GpuRayTracingShaderTableDesc desc()const{
+        return this.m_desc;
+    }
+
+    public u64 computeLayoutKey()const{
+        return ComputeGpuRayTracingShaderTableLayoutKey(this.m_desc);
+    }
+
+    public Expected<RayTracingShaderTableHandle> build<PathResolverT>(
+        mut GpuRayTracingPipelineCache pipelineCache,
+        in AssetManager assetManager,
+        mut PathResolverT shaderPathResolver
+    )const{
+        return pipelineCache.acquireShaderTable<PathResolverT>(this.m_desc, assetManager, shaderPathResolver);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuRayTracingCommandContext : IGpuCommandListProvider, IGpuGraphCommandContext, IGpuRayTracingSpecializationTarget, NoCopy{
+    private mut GraphicsRuntime m_graphics;
+    private mut GpuRayTracingPipelineCache m_pipelineCache;
+    private mut CommandList m_commandList;
+    private RayTracingShaderTableHandle m_boundShaderTable;
+    private GpuBoundAccelStructList m_explicitAccelStructHandles;
+    private GpuBoundAccelStructList m_declaredAccelStructHandles;
+    private GpuBoundAccelStructList m_boundAccelStructHandles;
+    private GpuRayTracingShaderLoadOptions m_loadOptions;
+    private usize m_boundIndirectBufferIdentity = 0u;
+    private u64 m_stateKey = 0u;
+    private b8 m_hasExplicitStateKey = false;
+    private b8 m_hasBoundAny = false;
+    private b8 m_recordingOk = true;
+    private Shared<GpuGraphWriteBackState> m_writeBackState;
+
+    public GpuRayTracingCommandContext(
+        mut GraphicsRuntime graphics,
+        mut GpuRayTracingPipelineCache pipelineCache,
+        mut CommandList commandList
+    ){
+        this.m_graphics = graphics;
+        this.m_pipelineCache = pipelineCache;
+        this.m_commandList = commandList;
+    }
+
+    public ~GpuRayTracingCommandContext(){
+        if(this.m_writeBackState.valid()){
+            DestroyWriteBackStateOnCmdContext(
+                this.m_writeBackState,
+                "GpuRayTracingCommandContext destroyed with unapplied pending write-backs"
+            );
+        }
+    }
+
+    public GpuGraphWriteBackBatch writeBackBatch()const{
+        return GpuGraphWriteBackBatch(this.m_writeBackState);
+    }
+
+    public usize pendingWriteBackCount()const{
+        return PendingWriteBackCountForState(this.m_writeBackState);
+    }
+
+    public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> hostDst, in b8 uploadInitial){
+        return StageWriteBackSpanOnCmdContext<T>(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackBufferHandle<T> stageWriteBackBuffer<T>(mut Span<T> hostDst, in b8 uploadInitial){
+        return StageWriteBackBufferOnCmdContext<T>(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackRawHandle stageWriteBackRaw(mut Span<u8> hostDst, in b8 uploadInitial){
+        return StageWriteBackRawOnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackBoolHandle stageWriteBackBool(mut Span<b8> hostBool, in b8 uploadInitial){
+        return StageWriteBackBoolOnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostBool, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackSpanHandle<f32> stageWriteBackSimdFloat4(mut VectorSingle hostVec, in b8 uploadInitial){
+        return StageWriteBackSimdFloat4OnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostVec, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackSpanHandle<f64> stageWriteBackSimdDouble4(mut VectorDouble hostVec, in b8 uploadInitial){
+        return StageWriteBackSimdDouble4OnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostVec, uploadInitial, this.m_recordingOk);
+    }
+
+    public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public void commitWriteBackBuffer<T>(in GpuWriteBackBufferHandle<T> handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public void commitWriteBackRaw(in GpuWriteBackRawHandle handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public void commitWriteBackBool(in GpuWriteBackBoolHandle handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public b8 applyPendingWriteBacks(){
+        GpuGraphWriteBackBatch batch(this.m_writeBackState);
+        return batch.applyPending();
+    }
+
+    public b8 flushAndApplyWriteBacks(in QueueSubmissionToken token){
+        GpuGraphWriteBackBatch batch(this.m_writeBackState);
+        return batch.flushAndApply(token);
+    }
+
+    public void setRayTracingShaderLoadOptions(in GpuRayTracingShaderLoadOptions loadOptions){
+        this.m_loadOptions = loadOptions;
+    }
+
+    public void clearRayTracingShaderLoadOptions(){
+        this.m_loadOptions = GpuRayTracingShaderLoadOptions();
+    }
+
+    public void restoreRayTracingLoadOptionsOpt(in Optional<GpuRayTracingShaderLoadOptions> previous)override{
+        if(previous.has_value())
+            this.m_loadOptions = previous.value();
+        else
+            this.m_loadOptions = GpuRayTracingShaderLoadOptions();
+    }
+
+    public GpuRayTracingSpecializationGuard<GpuRayTracingCommandContext> pushSpecializations(in Span<ShaderSpecialization> entries){
+        const Optional<GpuRayTracingShaderLoadOptions> previous = Optional<GpuRayTracingShaderLoadOptions>(this.m_loadOptions);
+        if(!ApplySpecializationsToRayTracingLoadOptions(this.m_loadOptions, entries))
+            this.m_recordingOk = false;
+        return GpuRayTracingSpecializationGuard<GpuRayTracingCommandContext>(this, previous);
+    }
+
+    public void setStateKey(in u64 stateKey){
+        this.m_stateKey = stateKey;
+        this.m_hasExplicitStateKey = true;
+    }
+
+    public void clearStateKey(){
+        this.m_stateKey = 0u;
+        this.m_hasExplicitStateKey = false;
+    }
+
+    public void setAccelStructHandle(in GpuDescriptorHandle accelStructHandle)override{
+        this.m_explicitAccelStructHandles.clear();
+        if(!accelStructHandle.valid())
+            return;
+        if(!AppendUniqueAccelStructHandle(this.m_explicitAccelStructHandles, accelStructHandle))
+            this.m_recordingOk = false;
+    }
+
+    public void setAccelStructHandles(in Span<GpuDescriptorHandle> accelStructHandles)override{
+        this.m_explicitAccelStructHandles.clear();
+        for(usize i = 0u; i < accelStructHandles.size(); ++i){
+            if(!AppendUniqueAccelStructHandle(this.m_explicitAccelStructHandles, accelStructHandles[i])){
+                this.m_explicitAccelStructHandles.clear();
+                this.m_recordingOk = false;
+                return;
+            }
+        }
+    }
+
+    public void addAccelStructHandle(in GpuDescriptorHandle accelStructHandle){
+        if(!accelStructHandle.valid())
+            return;
+        if(!AppendUniqueAccelStructHandle(this.m_explicitAccelStructHandles, accelStructHandle))
+            this.m_recordingOk = false;
+    }
+
+    public void clearAccelStructHandle(){
+        this.m_explicitAccelStructHandles.clear();
+    }
+
+    public void clearAccelStructHandles(){
+        this.m_explicitAccelStructHandles.clear();
+    }
+
+    private b8 resolveEffectiveAccelStructHandles(mut GpuBoundAccelStructList outEffective){
+        if(MergeUniqueAccelStructHandles(this.m_explicitAccelStructHandles, this.m_declaredAccelStructHandles, outEffective))
+            return true;
+        this.m_recordingOk = false;
+        return false;
+    }
+
+    public b8 lastBindSucceeded()const override{
+        return this.m_hasBoundAny && this.m_recordingOk;
+    }
+
+    public mut CommandList commandList()override{
+        return this.m_commandList;
+    }
+
+    public mut GraphicsRuntime graphics()override{
+        return this.m_graphics;
+    }
+
+    public void endRenderPass()override{
+        this.m_commandList.endRenderPass();
+    }
+
+    public b8 hasCommandRecordingFailed()const{
+        return this.m_commandList.commandRecordingFailed();
+    }
+
+    private void bindRayTracingPipelineWithOptions(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 defaultStateKey,
+        in GpuRayTracingShaderLoadOptions loadOptions
+    ){
+        u64 effectiveStateKey = defaultStateKey;
+        if(this.m_hasExplicitStateKey)
+            effectiveStateKey = this.m_stateKey;
+        const Optional<RayTracingShaderTableHandle> tableOpt = this.m_pipelineCache.acquireOrFind(
+            rayGenShaderId,
+            missShaderId,
+            closestHitShaderId,
+            anyHitShaderId,
+            intersectionShaderId,
+            callableShaderId,
+            variantName,
+            effectiveStateKey,
+            loadOptions
+        );
+        if(!tableOpt.has_value()){
+            this.m_boundShaderTable.reset();
+            this.m_boundIndirectBufferIdentity = 0u;
+            this.m_recordingOk = false;
+            return;
+        }
+        in RayTracingShaderTableHandle shaderTable = tableOpt.value();
+        this.bindShaderTable(shaderTable);
+    }
+
+    public void bindRayTracingPipeline(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 defaultStateKey
+    ){
+        this.bindRayTracingPipelineWithOptions(
+            rayGenShaderId,
+            missShaderId,
+            closestHitShaderId,
+            anyHitShaderId,
+            intersectionShaderId,
+            callableShaderId,
+            variantName,
+            defaultStateKey,
+            this.m_loadOptions
+        );
+    }
+
+    public void bindDeclaredRayTracingPipeline<PipelineT>(in StringView variantName){
+        const GpuRayTracingShaderLoadOptions effectiveLoadOptions = MergeDeclaredRayTracingLoadOptions<PipelineT>(this.m_loadOptions);
+        const u64 defaultStateKey = GpuDeclaredStateKey<PipelineT>();
+        u64 effectiveStateKey = defaultStateKey;
+        if(this.m_hasExplicitStateKey)
+            effectiveStateKey = this.m_stateKey;
+        const Optional<RayTracingShaderTableHandle> tableOpt = this.m_pipelineCache.acquireDeclaredRayTracingPipeline<PipelineT>(
+            variantName,
+            effectiveStateKey,
+            effectiveLoadOptions
+        );
+        if(!tableOpt.has_value()){
+            this.m_boundShaderTable.reset();
+            this.m_boundIndirectBufferIdentity = 0u;
+            this.m_recordingOk = false;
+            return;
+        }
+        this.bindShaderTable(tableOpt.value());
+    }
+
+    public void bindShaderTable(in RayTracingShaderTableHandle shaderTable){
+        if(!shaderTable.valid()){
+            this.m_boundShaderTable.reset();
+            this.m_boundAccelStructHandles.clear();
+            this.m_boundIndirectBufferIdentity = 0u;
+            this.m_recordingOk = false;
+            return;
+        }
+        GpuBoundAccelStructList effectiveHandles;
+        if(!this.resolveEffectiveAccelStructHandles(effectiveHandles)){
+            this.m_boundShaderTable.reset();
+            this.m_boundAccelStructHandles.clear();
+            this.m_boundIndirectBufferIdentity = 0u;
+            this.m_recordingOk = false;
+            return;
+        }
+        this.m_boundShaderTable = shaderTable;
+        this.m_boundIndirectBufferIdentity = 0u;
+        RayTracingState state;
+        state.setShaderTable(shaderTable.deref());
+        this.m_commandList.setRayTracingState(state);
+        this.m_graphics.getDevice().getDescriptorHeap().bindRayTracing(
+            this.m_commandList,
+            shaderTable.deref().getPipeline(),
+            Span<GpuDescriptorHandle>(effectiveHandles)
+        );
+        this.m_boundAccelStructHandles = effectiveHandles;
+        this.m_hasBoundAny = true;
+    }
+
+    public void declareKernelResources<const usize N>(in GpuResourceBindings<N> bindings){
+        this.m_boundIndirectBufferIdentity = 0u;
+        if(!CollectBoundAccelStructHandles<N>(bindings, this.m_declaredAccelStructHandles))
+            this.m_recordingOk = false;
+        this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
+    }
+
+    public ResolvedIndirectBuffer declareKernelResourcesWithIndirect<const usize N, IndirectT>(in GpuResourceBindings<N> bindings, in IndirectT indirectBuf){
+        this.m_boundIndirectBufferIdentity = 0u;
+        const ResolvedIndirectBuffer resolvedIndirect = ResolveIndirectBufferWithRange(this.m_graphics.getDevice(), indirectBuf);
+        if(!resolvedIndirect.buffer.valid())
+            this.m_recordingOk = false;
+        if(!CollectBoundAccelStructHandles<N>(bindings, this.m_declaredAccelStructHandles))
+            this.m_recordingOk = false;
+        if(resolvedIndirect.buffer.valid())
+            this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings, resolvedIndirect.buffer.deref(), resolvedIndirect.range);
+        else
+            this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
+        return resolvedIndirect;
+    }
+
+    public GpuParamsSpillHandle uploadKernelParams<T>(in T params){
+        return this.m_pipelineCache.spillAllocator().upload<T>(this.m_graphics, params);
+    }
+
+    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> values){
+        return UploadReadOnlySpanForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values);
+    }
+
+    public GpuBuffer<T> uploadReadOnlyBuffer<T>(in Span<T> values){
+        return UploadReadOnlyBufferForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values);
+    }
+
+    public GpuRawBuffer uploadReadOnlyRaw(in Span<u8> bytes){
+        return UploadReadOnlyRawForCmdContext(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, bytes);
+    }
+
+    public GpuConstant<T> uploadConstant<T>(in T value){
+        return this.m_pipelineCache.spillAllocator().uploadConstant<T>(this.m_graphics, value);
+    }
+
+    public GpuSpan<T> findResidentSpan<T>(in Span<T> values)const{
+        return FindResidentWriteBackSpan<T>(this.m_writeBackState, values);
+    }
+
+    public GpuBuffer<T> findResidentBuffer<T>(in Span<T> values)const{
+        return FindResidentWriteBackBuffer<T>(this.m_writeBackState, values);
+    }
+
+    public GpuRawBuffer findResidentRaw(in Span<u8> bytes)const{
+        return FindResidentWriteBackRaw(this.m_writeBackState, bytes);
+    }
+
+    public b8 hasPendingWriteBack<T>(in Span<T> values)const{
+        return HasPendingWriteBackInState<T>(this.m_writeBackState, values);
+    }
+
+    public b8 hasPendingWriteBackRaw(in Span<u8> bytes)const{
+        return HasPendingWriteBackRawInState(this.m_writeBackState, bytes);
+    }
+
+    public void setPushConstants<T>(in T params){
+        this.m_commandList.setPushConstants(params);
+    }
+
+    public void dispatchRays(in u32 width, in u32 height, in u32 depth){
+        RayTracingDispatchRaysArguments args;
+        args.setDimensions(width, height, depth);
+        this.m_commandList.dispatchRays(args);
+        this.m_declaredAccelStructHandles.clear();
+    }
+
+    public void dispatchRaysIndirect(in BufferHandle indirectBuffer, in u32 byteOffset){
+        if(!this.m_boundShaderTable.valid() || !indirectBuffer.valid()){
+            this.m_recordingOk = false;
+            this.m_declaredAccelStructHandles.clear();
+            return;
+        }
+        const usize indirectIdentity = indirectBuffer.identity();
+        if(this.m_boundIndirectBufferIdentity != indirectIdentity){
+            RayTracingState state;
+            state.setShaderTable(this.m_boundShaderTable.deref()).setIndirectParams(indirectBuffer.deref());
+            this.m_commandList.setRayTracingState(state);
+            this.m_graphics.getDevice().getDescriptorHeap().bindRayTracing(
+                this.m_commandList,
+                this.m_boundShaderTable.deref().getPipeline(),
+                Span<GpuDescriptorHandle>(this.m_boundAccelStructHandles)
+            );
+            this.m_boundIndirectBufferIdentity = indirectIdentity;
+        }
+        this.m_commandList.dispatchRaysIndirect(byteOffset);
+        this.m_declaredAccelStructHandles.clear();
+    }
+
+    public void dispatchRaysIndirect(in ResolvedIndirectBuffer indirect, in u32 byteOffset){
+        u32 effectiveOffset = 0u;
+        if(!ComputeIndirectEffectiveOffset(indirect, byteOffset, effectiveOffset)){
+            this.m_recordingOk = false;
+            this.m_declaredAccelStructHandles.clear();
+            return;
+        }
+        this.dispatchRaysIndirect(indirect.buffer, effectiveOffset);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

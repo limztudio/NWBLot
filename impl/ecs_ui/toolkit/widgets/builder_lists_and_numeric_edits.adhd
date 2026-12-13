@@ -13,7 +13,7 @@
 #include <impl/ecs_ui/toolkit/context.adhd>
 #include <impl/ecs_ui/toolkit/edit/integer_model.adhd>
 #include <impl/ecs_ui/toolkit/edit/float_model.adhd>
-#include <impl/ecs_ui/toolkit/edit/actions.adhd>
+#include <impl/ecs_ui/toolkit/edit/model.adhd>
 #include <impl/ecs_ui/toolkit/widgets/style.adhd>
 
 

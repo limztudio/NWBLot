@@ -1,0 +1,503 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
+#include "physics_parity_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 VerifyPatchedTrsPair(
+    in Span<f32x4> patched,
+    in Transform3D xf0,
+    in Transform3D xf1,
+    in VectorSingle scale0,
+    in VectorSingle scale1,
+    in StringView errMsg
+){
+    if(
+        patched.size() < 7u
+        || ComputeQuatAbsDot(VectorSingle(patched[0u]), VectorSingle(xf0.rotation)) <= 0.999f
+        || ComputeVec3MaxDiff(VectorSingle(patched[1u]), VectorSingle(xf0.position)) >= 0.02f
+        || ComputeVec3MaxDiff(VectorSingle(patched[2u]), scale0) >= 1.0e-4f
+        || ComputeQuatAbsDot(VectorSingle(patched[4u]), VectorSingle(xf1.rotation)) <= 0.999f
+        || ComputeVec3MaxDiff(VectorSingle(patched[5u]), VectorSingle(xf1.position)) >= 0.02f
+        || ComputeVec3MaxDiff(VectorSingle(patched[6u]), scale1) >= 1.0e-4f
+    ){
+        error("PhysicsStressSmoke: {}", errMsg);
+        return false;
+    }
+    return true;
+}
+
+b8 RunGpuParityResidentAndExportSubtest(mut GraphicsRuntime graphics, mut PhysicsGpuDispatcher gpuDispatcher){
+    const f32 dt = 1.0f / 60.0f;
+    ShapeDef sd;
+    sd.density = 1.0f;
+    const Expected<SphereShape> sph = MakeSphereShape(VectorSingle(0.0f), 0.35f);
+    const Expected<HullShape> boxHull = MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f);
+    if(!sph.has_value() || !boxHull.has_value())
+        return false;
+
+    PhysicsWorld cpuWorld;
+    cpuWorld.setBackendMode(PhysicsBackendMode::CpuOnly);
+    PhysicsWorld resWorld;
+    ConfigureGpuParityWorld(resWorld, false, true);
+
+    Vector<BodyId> cpuBodies;
+    Vector<BodyId> resBodies;
+    const VectorSingle rotAxis = SafeNormalizeVec3(VectorSingle(0.0f, 1.0f, 0.5f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle initRot = QuaternionRotationNormal(rotAxis, 0.4f);
+    for(u32 i = 0u; i < 4u; ++i){
+        BodyDef bd;
+        bd.type = BodyType::Dynamic;
+        bd.enableSleep = false;
+        bd.gravityScale = 0.0f;
+        bd.linearDamping = 0.0f;
+        bd.angularDamping = 0.0f;
+        bd.position = f32x4(cast<f32>(i) * 20.0f, 5.0f, 0.0f, 0.0f);
+        bd.rotation = f32x4(initRot);
+        bd.linearVelocity = f32x4(1.5f + cast<f32>(i) * 0.25f, 0.5f, -0.75f, 0.0f);
+        bd.angularVelocity = f32x4(0.0f, 1.5f, 0.5f, 0.0f);
+        const BodyId cb = cpuWorld.createBody(bd).value();
+        const BodyId rb = resWorld.createBody(bd).value();
+        if(!cpuWorld.createSphereShape(cb, sd, sph.value()).has_value() || !resWorld.createSphereShape(rb, sd, sph.value()).has_value())
+            return false;
+        cpuBodies.push_back(cb);
+        resBodies.push_back(rb);
+    }
+
+    const VectorSingle staticRot = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.35f);
+    BodyDef staticDef;
+    staticDef.type = BodyType::Static;
+    staticDef.position = f32x4(-25.0f, -10.0f, 3.0f, 0.0f);
+    staticDef.rotation = f32x4(staticRot);
+    const BodyId cpuStatic = cpuWorld.createBody(staticDef).value();
+    const BodyId resStatic = resWorld.createBody(staticDef).value();
+    if(!cpuWorld.createHullShape(cpuStatic, sd, boxHull.value()).has_value() || !resWorld.createHullShape(resStatic, sd, boxHull.value()).has_value())
+        return false;
+
+    StepPhysicsWorld(cpuWorld, dt, 4u);
+    StepWorldWithGpu(resWorld, gpuDispatcher, dt, 4u);
+    if(resWorld.lastStepStats().backendUsed != ExecutionBackendUsed::Gpu){
+        error("PhysicsStressSmoke: resident step 0 expected Gpu backend");
+        return false;
+    }
+
+    if(!gpuDispatcher.stepGpuResidentBodies(resWorld, dt, 4u, PhysicsResidentBodyOutReadbackMode::None)){
+        error("PhysicsStressSmoke: stepGpuResidentBodies warm no-readback failed");
+        return false;
+    }
+    StepPhysicsWorld(cpuWorld, dt, 4u);
+
+    if(!gpuDispatcher.stepGpuResidentBodies(resWorld, dt, 4u, PhysicsResidentBodyOutReadbackMode::SyncImmediate)){
+        error("PhysicsStressSmoke: stepGpuResidentBodies warm readback failed");
+        return false;
+    }
+    gpuDispatcher.syncGpuResidentToWorld(resWorld);
+    StepPhysicsWorld(cpuWorld, dt, 4u);
+
+    for(usize bi = 0u; bi < cpuBodies.size(); ++bi){
+        const Transform3D cXf = cpuWorld.tryGetBodyTransform(cpuBodies[bi]).value();
+        const Transform3D rXf = resWorld.tryGetBodyTransform(resBodies[bi]).value();
+        const f32 pDiff = ComputeVec3MaxDiff(VectorSingle(cXf.position), VectorSingle(rXf.position));
+        const f32 qDot = ComputeQuatAbsDot(VectorSingle(cXf.rotation), VectorSingle(rXf.rotation));
+        if(pDiff >= 0.08f || qDot <= 0.99f){
+            error("PhysicsStressSmoke: resident parity body {} failed (posDiff={:.4f} qDot={:.4f})", bi, pDiff, qDot);
+            return false;
+        }
+    }
+
+    Array<GpuPhysicsRenderTransformBinding, 2u> bindings;
+    bindings[0u].bodyDestFlags = u32x4(resBodies[0u].index, 0u, 101u, 1u);
+    bindings[0u].scalePad = f32x4(1.5f, 2.0f, 0.75f, 0.0f);
+    bindings[1u].bodyDestFlags = u32x4(resStatic.index, 1u, 202u, 2u);
+    bindings[1u].scalePad = f32x4(0.5f, 1.25f, 3.0f, 0.0f);
+    const Transform3D dynXf = resWorld.tryGetBodyTransform(resBodies[0u]).value();
+    const Transform3D stXf = resWorld.tryGetBodyTransform(resStatic).value();
+    const Span<GpuPhysicsRenderTransformBinding> rBindSpan(bindings.data(), 2u);
+    return RunSmokeTaskGraphTrsExportCheck(graphics, gpuDispatcher, resWorld, rBindSpan, Name("physics/smoke/export_patch"), dynXf, stXf, "Task-graph export");
+}
+
+b8 RunGpuParityZeroReadbackResidentSubtest(mut GraphicsRuntime graphics, mut PhysicsGpuDispatcher gpuDispatcher){
+    const f32 dt = 1.0f / 60.0f;
+    WorldDef resDef;
+    resDef.enableSleep = true;
+    resDef.hitEventThreshold = 1.0f;
+    PhysicsWorld resWorld(resDef);
+    ConfigureGpuParityWorld(resWorld, false, true);
+
+    const Expected<HullShape> floorHull = MakeBoxHull(12.0f, 0.5f, 12.0f, 0.0f);
+    const Expected<HullShape> boxHull = MakeBoxHull(0.48f, 0.48f, 0.48f, 0.0f);
+    const Expected<SphereShape> sensorSph = MakeSphereShape(VectorSingle(0.0f), 0.8f);
+    const Expected<SphereShape> overlapSph = MakeSphereShape(VectorSingle(0.0f), 0.45f);
+    const Expected<SphereShape> fastSph = MakeSphereShape(VectorSingle(0.0f), 0.4f);
+    if(!floorHull.has_value() || !boxHull.has_value() || !sensorSph.has_value() || !overlapSph.has_value() || !fastSph.has_value())
+        return false;
+
+    ShapeDef floorSd;
+    BodyDef floorBd;
+    floorBd.type = BodyType::Static;
+    floorBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+    const BodyId floorBody = resWorld.createBody(floorBd).value();
+    if(!resWorld.createHullShape(floorBody, floorSd, floorHull.value()).has_value())
+        return false;
+
+    ShapeDef stackSd;
+    stackSd.density = 1.0f;
+    stackSd.enableHitEvents = true;
+    Vector<BodyId> stackBoxes;
+    for(u32 i = 0u; i < 3u; ++i){
+        BodyDef bd;
+        bd.type = BodyType::Dynamic;
+        bd.position = f32x4(0.0f, 0.5f + cast<f32>(i) * 1.0f, 0.0f, 0.0f);
+        const BodyId b = resWorld.createBody(bd).value();
+        if(!resWorld.createHullShape(b, stackSd, boxHull.value()).has_value())
+            return false;
+        stackBoxes.push_back(b);
+    }
+
+    ShapeDef senSd;
+    senSd.isSensor = true;
+    senSd.enableSensorEvents = true;
+    BodyDef senBd;
+    senBd.type = BodyType::Static;
+    senBd.position = f32x4(4.0f, 0.5f, 0.0f, 0.0f);
+    const BodyId senBody = resWorld.createBody(senBd).value();
+    if(!resWorld.createSphereShape(senBody, senSd, sensorSph.value()).has_value())
+        return false;
+
+    ShapeDef ovSd;
+    ovSd.density = 1.0f;
+    ovSd.enableSensorEvents = true;
+    BodyDef ovBd;
+    ovBd.type = BodyType::Dynamic;
+    ovBd.enableSleep = false;
+    ovBd.gravityScale = 0.0f;
+    ovBd.position = f32x4(4.0f, 0.55f, 0.0f, 0.0f);
+    const BodyId ovBody = resWorld.createBody(ovBd).value();
+    if(!resWorld.createSphereShape(ovBody, ovSd, overlapSph.value()).has_value())
+        return false;
+
+    ShapeDef fastSd;
+    fastSd.density = 1.0f;
+    fastSd.enableHitEvents = true;
+    BodyDef fastBd;
+    fastBd.type = BodyType::Dynamic;
+    fastBd.enableSleep = false;
+    fastBd.position = f32x4(-4.0f, 2.0f, 0.0f, 0.0f);
+    fastBd.linearVelocity = f32x4(0.0f, -15.0f, 0.0f, 0.0f);
+    const BodyId fastBody = resWorld.createBody(fastBd).value();
+    if(!resWorld.createSphereShape(fastBody, fastSd, fastSph.value()).has_value())
+        return false;
+
+    b8 sawHitEvent = false;
+    b8 sawSensorEvent = false;
+    Vector<GpuPhysicsEvent> events;
+    for(u32 step = 0u; step < 30u; ++step){
+        if(!gpuDispatcher.stepGpuResidentBodies(resWorld, dt, 4u, PhysicsResidentBodyOutReadbackMode::None)){
+            error("PhysicsStressSmoke: zero-readback resident step {} failed", step);
+            return false;
+        }
+        if(step <= 12u || step == 29u){
+            if(!gpuDispatcher.readbackGpuResidentEvents(events)){
+                error("PhysicsStressSmoke: zero-readback resident event readback failed at step {}", step);
+                return false;
+            }
+            for(usize ei = 0u; ei < events.size(); ++ei){
+                if(events[ei].header.x == s_GpuEventContactHit)
+                    sawHitEvent = true;
+                else if(events[ei].header.x == s_GpuEventSensorOverlap)
+                    sawSensorEvent = true;
+            }
+        }
+    }
+
+    if(!sawHitEvent || !sawSensorEvent){
+        error(
+            "PhysicsStressSmoke: zero-readback event parity missing (hit={} sensor={})"
+            , cast<u32>(sawHitEvent)
+            , cast<u32>(sawSensorEvent)
+        );
+        return false;
+    }
+
+    if(!gpuDispatcher.stepGpuResidentBodies(resWorld, dt, 4u, PhysicsResidentBodyOutReadbackMode::SyncImmediate)){
+        error("PhysicsStressSmoke: zero-readback resident final readback failed");
+        return false;
+    }
+    gpuDispatcher.syncGpuResidentToWorld(resWorld);
+    for(usize bi = 0u; bi < stackBoxes.size(); ++bi){
+        const Transform3D xf = resWorld.tryGetBodyTransform(stackBoxes[bi]).value();
+        if(!IsFinite(VectorSingle(xf.position)) || xf.position.y <= 0.2f){
+            error("PhysicsStressSmoke: zero-readback stack box {} fell through (y={:.3f})", bi, xf.position.y);
+            return false;
+        }
+    }
+    const Transform3D topXf = resWorld.tryGetBodyTransform(stackBoxes[2u]).value();
+    if(topXf.position.y <= 1.8f){
+        error("PhysicsStressSmoke: zero-readback stack top box collapsed (y={:.3f})", topXf.position.y);
+        return false;
+    }
+
+    PhysicsWorld bulletWorld;
+    ConfigureGpuParityWorld(bulletWorld, false, true);
+    const Expected<HullShape> thinWall = MakeBoxHull(10.0f, 0.05f, 10.0f, 0.0f);
+    const Expected<SphereShape> bSph = MakeSphereShape(VectorSingle(0.0f), 0.2f);
+    if(!thinWall.has_value() || !bSph.has_value())
+        return false;
+
+    ShapeDef wallSd;
+    BodyDef wallBd;
+    wallBd.type = BodyType::Static;
+    wallBd.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    const BodyId wallBody = bulletWorld.createBody(wallBd).value();
+    if(!bulletWorld.createHullShape(wallBody, wallSd, thinWall.value()).has_value())
+        return false;
+
+    ShapeDef bulSd;
+    bulSd.density = 1.0f;
+    BodyDef bulBd;
+    bulBd.type = BodyType::Dynamic;
+    bulBd.isBullet = true;
+    bulBd.enableSleep = false;
+    bulBd.position = f32x4(0.0f, 1.5f, 0.0f, 0.0f);
+    bulBd.linearVelocity = f32x4(0.0f, -240.0f, 0.0f, 0.0f);
+    const BodyId bulBody = bulletWorld.createBody(bulBd).value();
+    if(!bulletWorld.createSphereShape(bulBody, bulSd, bSph.value()).has_value())
+        return false;
+
+    if(!gpuDispatcher.stepGpuResidentBodies(bulletWorld, dt, 1u, PhysicsResidentBodyOutReadbackMode::None)){
+        error("PhysicsStressSmoke: resident bullet TOI base step failed");
+        return false;
+    }
+    if(!gpuDispatcher.stepGpuBulletToiResident(bulletWorld, dt, PhysicsResidentBodyOutReadbackMode::None)){
+        error("PhysicsStressSmoke: stepGpuBulletToiResident failed");
+        return false;
+    }
+    Array<GpuPhysicsRenderTransformBinding, 1u> bulBinds;
+    bulBinds[0u].bodyDestFlags = u32x4(bulBody.index, 0u, 77u, 1u);
+    bulBinds[0u].scalePad = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+    const Span<GpuPhysicsRenderTransformBinding> bulBindSpan(bulBinds.data(), 1u);
+    mut Device bulDev = graphics.getDevice();
+    mut GpuDescriptorHeap bulHeap = bulDev.getDescriptorHeap();
+    PhysicsGpuTypedSlot<f32x4> bulTargetSlot;
+    if(!AllocatePhysicsGpuTypedBuffer<f32x4>(graphics, bulHeap, Name("physics/smoke/bullet_export_tg"), 16u, false, bulTargetSlot)){
+        error("PhysicsStressSmoke: resident bullet TOI target buffer allocation failed");
+        return false;
+    }
+    GpuReadbackHandle<f32x4> bulReadback;
+    if(!bulReadback.ensureStagingCapacity(bulDev, 4u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/bullet_export_tg_rb"))){
+        ReleasePhysicsGpuTypedSlot<f32x4>(bulHeap, bulTargetSlot);
+        error("PhysicsStressSmoke: resident bullet TOI readback allocation failed");
+        return false;
+    }
+    in BufferHandle bulTargetBuf = bulTargetSlot.buffer();
+    in BufferHandle bulRbBuf = bulReadback.stagingBuffer();
+    const GpuBuffer<f32x4> bulTargetHandle = bulTargetSlot.handle();
+    const auto bulToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
+        lambda[mut gpuDispatcher, in bulletWorld, in bulBindSpan, in bulTargetBuf, in bulRbBuf, in bulTargetHandle](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+            GpuGraphResourceId targetRes;
+            const auto exportTask = DeclareSmokePhysicsExportTask(gpuDispatcher, bulletWorld, bulBindSpan, bulTargetBuf, bulTargetHandle, graph, targetRes);
+            if(!exportTask.has_value())
+                return exportTask;
+
+            GpuGraphResourceDesc rbDesc;
+            rbDesc.setIdentity(bulRbBuf.deref().getCreationDescription().debugName).setMarkerLabel("Physics smoke bullet export readback").setType(GpuGraphResourceType::Buffer)
+                .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+            const auto rbRes = graph.importBuffer(bulRbBuf, rbDesc);
+            if(!rbRes.has_value())
+                return MakeUnexpected(Failure());
+
+            GpuCopyBufferTaskRegion region;
+            region.source = targetRes;
+            region.destination = rbRes.value();
+            region.dataSizeBytes = 4u * cast<u64>(size_of<f32x4>());
+            const Array<GpuCopyBufferTaskRegion, 1u> regions(region);
+            GpuTaskDesc copyDesc;
+            copyDesc.setIdentity(Name("physics/smoke/bullet_export_tg_copy")).setMarkerLabel("Physics smoke bullet export copy").setDependency(exportTask.value());
+            return graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(regions));
+        },
+        GpuPhysicalQueueId()
+    );
+    Vector<f32x4> bulPatched;
+    b8 bulReadOk = false;
+    if(bulToken.has_value()){
+        bulReadback.markGraphCopyScheduled(4u);
+        bulReadback.attachToken(bulToken.value());
+        bulReadOk = bulReadback.waitAndRead(bulDev, bulPatched);
+    }
+    bulReadback.release();
+    ReleasePhysicsGpuTypedSlot<f32x4>(bulHeap, bulTargetSlot);
+    if(!bulReadOk || bulPatched.size() < 2u){
+        error("PhysicsStressSmoke: resident bullet TOI export failed");
+        return false;
+    }
+    if(!IsFinite(VectorSingle(bulPatched[1u])) || bulPatched[1u].y <= 0.05f){
+        error("PhysicsStressSmoke: resident bullet TOI tunneled thin wall (y={:.3f})", bulPatched[1u].y);
+        return false;
+    }
+    return true;
+}
+
+Expected<GpuTaskId> DeclareSmokePhysicsExportTask(
+    mut PhysicsGpuDispatcher gpuDispatcher,
+    in PhysicsWorld world,
+    in Span<GpuPhysicsRenderTransformBinding> bindings,
+    in BufferHandle targetBuffer,
+    in GpuBuffer<f32x4> targetBufferHandle,
+    mut GpuTaskGraph graph,
+    mut GpuGraphResourceId outTargetRes
+){
+    GpuGraphResourceDesc targetDesc;
+    targetDesc
+        .setIdentity(Name("physics/smoke/export_tg"))
+        .setMarkerLabel("Physics smoke taskgraph export")
+        .setType(GpuGraphResourceType::Buffer)
+        .setInitialState(ResourceStates::UnorderedAccess)
+        .setExternalFinalState(ResourceStates::UnorderedAccess)
+    ;
+    const auto importedRes = graph.importBuffer(targetBuffer, targetDesc);
+    if(!importedRes.has_value())
+        return MakeUnexpected(Failure());
+    outTargetRes = importedRes.value();
+
+    GpuTaskId exportTaskId;
+    Array<PhysicsBatchExportTargetInput, 1u> singleTarget;
+    singleTarget[0u].targetResource = outTargetRes;
+    singleTarget[0u].targetBuffer = targetBufferHandle;
+    singleTarget[0u].instanceStrideFloat4 = 4u;
+    singleTarget[0u].exportMode = s_GpuExportModePatchInstanceBuffer;
+    singleTarget[0u].baseFloat4Offset = 0u;
+    singleTarget[0u].bindingOffset = 0u;
+    singleTarget[0u].bindingCount = cast<u32>(bindings.size());
+    if(!gpuDispatcher.declareBatchExportRenderTransformsTasks(graph, world, bindings, Span<GpuPhysicsExportPose>(), Span<PhysicsBatchExportTargetInput>(singleTarget.data(), 1u), Name("physics/smoke/export_tg"), false, false, 1.0f, GpuTaskId(), exportTaskId))
+        return MakeUnexpected(Failure());
+    return Expected<GpuTaskId>(exportTaskId);
+}
+
+b8 RunSmokeTaskGraphTrsExportCheck(
+    mut GraphicsRuntime graphics,
+    mut PhysicsGpuDispatcher gpuDispatcher,
+    in PhysicsWorld world,
+    in Span<GpuPhysicsRenderTransformBinding> bindings,
+    in Name bufferName,
+    in Transform3D xf0,
+    in Transform3D xf1,
+    in StringView errLabel
+){
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    PhysicsGpuTypedSlot<f32x4> targetSlot;
+    if(!AllocatePhysicsGpuTypedBuffer<f32x4>(graphics, heap, bufferName, 64u, false, targetSlot)){
+        error("PhysicsStressSmoke: failed to allocate {} target buffer", errLabel);
+        return false;
+    }
+
+    GpuReadbackHandle<f32x4> readback;
+    if(!readback.ensureStagingCapacity(device, 8u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/export_tg_rb"))){
+        ReleasePhysicsGpuTypedSlot<f32x4>(heap, targetSlot);
+        error("PhysicsStressSmoke: failed to allocate {} readback staging buffer", errLabel);
+        return false;
+    }
+
+    in BufferHandle targetBuf = targetSlot.buffer();
+    in BufferHandle rbBuf = readback.stagingBuffer();
+    const GpuBuffer<f32x4> targetBufferHandle = targetSlot.handle();
+    const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
+        lambda[mut gpuDispatcher, in world, in bindings, in targetBuf, in rbBuf, in targetBufferHandle](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+            GpuGraphResourceId targetRes;
+            const auto exportTask = DeclareSmokePhysicsExportTask(gpuDispatcher, world, bindings, targetBuf, targetBufferHandle, graph, targetRes);
+            if(!exportTask.has_value())
+                return exportTask;
+
+            GpuGraphResourceDesc rbDesc;
+            rbDesc.setIdentity(rbBuf.deref().getCreationDescription().debugName).setMarkerLabel("Physics smoke export readback").setType(GpuGraphResourceType::Buffer)
+                .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+            const auto rbRes = graph.importBuffer(rbBuf, rbDesc);
+            if(!rbRes.has_value())
+                return MakeUnexpected(Failure());
+
+            GpuCopyBufferTaskRegion region;
+            region.source = targetRes;
+            region.destination = rbRes.value();
+            region.dataSizeBytes = 8u * cast<u64>(size_of<f32x4>());
+            const Array<GpuCopyBufferTaskRegion, 1u> regions(region);
+            GpuTaskDesc copyDesc;
+            copyDesc.setIdentity(Name("physics/smoke/export_tg_copy")).setMarkerLabel("Physics smoke export readback copy").setDependency(exportTask.value());
+            return graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(regions));
+        },
+        GpuPhysicalQueueId()
+    );
+    Vector<f32x4> patched;
+    b8 readOk = false;
+    if(token.has_value()){
+        readback.markGraphCopyScheduled(8u);
+        readback.attachToken(token.value());
+        readOk = readback.waitAndRead(device, patched);
+    }
+    readback.release();
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, targetSlot);
+    if(!readOk){
+        error("PhysicsStressSmoke: {} submission or readback failed", errLabel);
+        return false;
+    }
+    return VerifyPatchedTrsPair(Span<f32x4>(patched), xf0, xf1, VectorSingle(bindings[0u].scalePad), VectorSingle(bindings[1u].scalePad), StringFormat("{} TRS mismatch", errLabel));
+}
+
+b8 RunGpuParityAsyncAndTaskGraphExportSubtest(mut GraphicsRuntime graphics, mut PhysicsGpuDispatcher gpuDispatcher){
+    const f32 dt = 1.0f / 60.0f;
+    PhysicsWorld w;
+    ConfigureGpuParityWorld(w, false, true);
+
+    const Expected<SphereShape> sph = MakeSphereShape(VectorSingle(0.0f), 0.35f);
+    if(!sph.has_value())
+        return false;
+
+    ShapeDef sd;
+    sd.density = 1.0f;
+    BodyDef bd0;
+    bd0.type = BodyType::Dynamic;
+    bd0.enableSleep = false;
+    bd0.gravityScale = 0.0f;
+    bd0.linearDamping = 0.0f;
+    bd0.angularDamping = 0.0f;
+    bd0.position = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+    bd0.linearVelocity = f32x4(1.5f, 0.0f, 0.0f, 0.0f);
+    const BodyId b0 = w.createBody(bd0).value();
+    if(!w.createSphereShape(b0, sd, sph.value()).has_value())
+        return false;
+
+    BodyDef bd1 = bd0;
+    bd1.position = f32x4(5.0f, 2.0f, 0.0f, 0.0f);
+    const BodyId b1 = w.createBody(bd1).value();
+    if(!w.createSphereShape(b1, sd, sph.value()).has_value())
+        return false;
+
+    for(u32 s = 0u; s < 3u; ++s){
+        PhysicsResidentBodyOutReadbackMode batchMode = PhysicsResidentBodyOutReadbackMode::None;
+        if(s == 2u)
+            batchMode = PhysicsResidentBodyOutReadbackMode::SyncImmediate;
+        if(!gpuDispatcher.stepGpuResidentBodies(w, dt, 1u, batchMode)){
+            error("PhysicsStressSmoke: batch taskgraph export step {} failed", s);
+            return false;
+        }
+    }
+    gpuDispatcher.syncGpuResidentToWorld(w);
+
+    Array<GpuPhysicsRenderTransformBinding, 2u> bindings;
+    bindings[0u].bodyDestFlags = u32x4(b0.index, 0u, 301u, 1u);
+    bindings[0u].scalePad = f32x4(1.0f, 1.5f, 2.0f, 0.0f);
+    bindings[1u].bodyDestFlags = u32x4(b1.index, 1u, 302u, 1u);
+    bindings[1u].scalePad = f32x4(2.5f, 1.0f, 0.5f, 0.0f);
+    const Span<GpuPhysicsRenderTransformBinding> bindSpan(bindings.data(), 2u);
+    const Transform3D xf0 = w.tryGetBodyTransform(b0).value();
+    const Transform3D xf1 = w.tryGetBodyTransform(b1).value();
+    return RunSmokeTaskGraphTrsExportCheck(graphics, gpuDispatcher, w, bindSpan, Name("physics/smoke/export_batch_tg"), xf0, xf1, "declareBatchExportRenderTransformsTasks");
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

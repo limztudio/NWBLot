@@ -1,0 +1,467 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/snapshot_geometry.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 SnapWriteBodyIdVec<TSink : ISnapshotSink>(in Vector<BodyId> v, mut TSink w){
+    if(!w.writeCount(v.size()))
+        return false;
+    for(usize i = 0u; i < v.size(); ++i)
+        SnapWriteBodyId(w, v[i]);
+    return true;
+}
+
+b8 SnapReadBodyIdVec(in Span<u8> bytes, mut SnapshotByteReader r, mut Vector<BodyId> outV){
+    u32 cnt = 0u;
+    if(!r.readCount(bytes, 8u, cnt))
+        return false;
+    outV.resize(cnt);
+    for(u32 i = 0u; i < cnt; ++i){
+        if(!r.readBodyId(bytes, outV[i]))
+            return false;
+    }
+    return true;
+}
+
+b8 SnapWriteShapeIdVec<TSink : ISnapshotSink>(in Vector<ShapeId> v, mut TSink w){
+    if(!w.writeCount(v.size()))
+        return false;
+    for(usize i = 0u; i < v.size(); ++i)
+        SnapWriteShapeId(w, v[i]);
+    return true;
+}
+
+b8 SnapReadShapeIdVec(in Span<u8> bytes, mut SnapshotByteReader r, mut Vector<ShapeId> outV){
+    u32 cnt = 0u;
+    if(!r.readCount(bytes, 8u, cnt))
+        return false;
+    outV.resize(cnt);
+    for(u32 i = 0u; i < cnt; ++i){
+        if(!r.readShapeId(bytes, outV[i]))
+            return false;
+    }
+    return true;
+}
+
+b8 SnapWriteFractureChunkSpec<TSink : ISnapshotSink>(in FractureChunkSpec ch, mut TSink w){
+    if(!SnapWriteHullShape(ch.hull, w))
+        return false;
+    SnapWriteVec4(w, VectorSingle(ch.localCentroid));
+    SnapWriteVec4(w, VectorSingle(ch.localAabbMin));
+    SnapWriteVec4(w, VectorSingle(ch.localAabbMax));
+    w.writeF32(ch.volume);
+    w.writeF32(ch.massFraction);
+    w.writeU32(ch.cellIndex);
+    return true;
+}
+
+b8 SnapReadFractureChunkSpec(in Span<u8> bytes, mut SnapshotByteReader r, mut FractureChunkSpec outCh){
+    return
+        SnapReadHullShape(bytes, r, outCh.hull)
+        && r.readVec4F(bytes, outCh.localCentroid.x, outCh.localCentroid.y, outCh.localCentroid.z, outCh.localCentroid.w)
+        && r.readVec4F(bytes, outCh.localAabbMin.x, outCh.localAabbMin.y, outCh.localAabbMin.z, outCh.localAabbMin.w)
+        && r.readVec4F(bytes, outCh.localAabbMax.x, outCh.localAabbMax.y, outCh.localAabbMax.z, outCh.localAabbMax.w)
+        && r.readF32(bytes, outCh.volume)
+        && r.readF32(bytes, outCh.massFraction)
+        && r.readU32(bytes, outCh.cellIndex)
+    ;
+}
+
+b8 SnapWriteFractureChunkMesh<TSink : ISnapshotSink>(in FractureChunkMesh m, mut TSink w){
+    if(!w.writeCount(m.positions.size()))
+        return false;
+    for(usize i = 0u; i < m.positions.size(); ++i)
+        SnapWriteVec3(w, VectorSingle(m.positions[i], 0.0f));
+    if(!w.writeCount(m.normals.size()))
+        return false;
+    for(usize i = 0u; i < m.normals.size(); ++i)
+        SnapWriteVec3(w, VectorSingle(m.normals[i], 0.0f));
+    if(!w.writeCount(m.tangents.size()))
+        return false;
+    for(usize i = 0u; i < m.tangents.size(); ++i)
+        SnapWriteVec4(w, VectorSingle(m.tangents[i]));
+    if(!w.writeCount(m.uv0.size()))
+        return false;
+    for(usize i = 0u; i < m.uv0.size(); ++i)
+        SnapWriteVec2F(w, m.uv0[i].x, m.uv0[i].y);
+    if(!SnapshotWriteU32Vec(w, m.indices) || !SnapshotWriteU32Vec(w, m.triangleMaterialIndices))
+        return false;
+    SnapWriteVec4(w, VectorSingle(m.localCentroid));
+    w.writeF32(m.volume);
+    w.writeF32(m.massFraction);
+    w.writeU32(m.cellIndex);
+    return true;
+}
+
+b8 SnapReadFractureChunkMesh(in Span<u8> bytes, mut SnapshotByteReader r, mut FractureChunkMesh outM){
+    u32 posCnt = 0u;
+    if(!r.readCount(bytes, 12u, posCnt))
+        return false;
+    outM.positions.resize(posCnt);
+    for(u32 i = 0u; i < posCnt; ++i){
+        if(!r.readVec3F(bytes, outM.positions[i].x, outM.positions[i].y, outM.positions[i].z))
+            return false;
+    }
+    u32 normCnt = 0u;
+    if(!r.readCount(bytes, 12u, normCnt))
+        return false;
+    outM.normals.resize(normCnt);
+    for(u32 i = 0u; i < normCnt; ++i){
+        if(!r.readVec3F(bytes, outM.normals[i].x, outM.normals[i].y, outM.normals[i].z))
+            return false;
+    }
+    u32 tanCnt = 0u;
+    if(!r.readCount(bytes, 16u, tanCnt))
+        return false;
+    outM.tangents.resize(tanCnt);
+    for(u32 i = 0u; i < tanCnt; ++i){
+        if(!r.readVec4F(bytes, outM.tangents[i].x, outM.tangents[i].y, outM.tangents[i].z, outM.tangents[i].w))
+            return false;
+    }
+    u32 uvCnt = 0u;
+    if(!r.readCount(bytes, 8u, uvCnt))
+        return false;
+    outM.uv0.resize(uvCnt);
+    for(u32 i = 0u; i < uvCnt; ++i){
+        if(!r.readVec2F(bytes, outM.uv0[i].x, outM.uv0[i].y))
+            return false;
+    }
+    if(
+        !SnapshotReadU32Vec(bytes, r, outM.indices)
+        || !SnapshotReadU32Vec(bytes, r, outM.triangleMaterialIndices)
+        || !r.readVec4F(bytes, outM.localCentroid.x, outM.localCentroid.y, outM.localCentroid.z, outM.localCentroid.w)
+        || !r.readF32(bytes, outM.volume)
+        || !r.readF32(bytes, outM.massFraction)
+        || !r.readU32(bytes, outM.cellIndex)
+    )
+        return false;
+    return true;
+}
+
+b8 SnapWriteFractureClusterBody<TSink : ISnapshotSink>(in FractureClusterBody fc, mut TSink w){
+    SnapWriteBodyId(w, fc.rootBodyId);
+    SnapWriteShapeId(w, fc.rootShapeId);
+
+    if(!w.writeCount(fc.chunks.size()))
+        return false;
+    for(usize i = 0u; i < fc.chunks.size(); ++i){
+        if(!SnapWriteFractureChunkSpec(fc.chunks[i], w))
+            return false;
+    }
+
+    if(!SnapshotWriteU8Vec(w, fc.chunkActive) || !SnapshotWriteU8Vec(w, fc.chunkAnchored))
+        return false;
+
+    if(!w.writeCount(fc.bonds.size()))
+        return false;
+    for(usize i = 0u; i < fc.bonds.size(); ++i){
+        in FractureClusterBond b = fc.bonds[i];
+        w.writeU32(b.chunkA);
+        w.writeU32(b.chunkB);
+        SnapWriteVec4(w, VectorSingle(b.localAnchor));
+        SnapWriteVec4(w, VectorSingle(b.bondNormalLocal));
+        w.writeF32(b.sharedArea);
+        w.writeF32(b.strength);
+        w.writeF32(b.accumulatedStress);
+        w.writeB8(b.broken);
+    }
+
+    if(
+        !SnapWriteBodyIdVec(fc.anchoredBodies, w)
+        || !SnapWriteShapeIdVec(fc.anchoredShapes, w)
+        || !SnapWriteBodyIdVec(fc.detachedBodies, w)
+        || !SnapWriteShapeIdVec(fc.detachedShapes, w)
+    )
+        return false;
+
+    if(!w.writeCount(fc.subClusters.size()))
+        return false;
+    for(usize i = 0u; i < fc.subClusters.size(); ++i){
+        in FractureSubCluster sc = fc.subClusters[i];
+        SnapWriteBodyId(w, sc.bodyId);
+        SnapWriteShapeId(w, sc.shapeId);
+        if(!SnapshotWriteU32Vec(w, sc.chunkIndices))
+            return false;
+        w.writeB8(sc.isAnchored);
+    }
+
+    SnapWriteTransform3D(w, fc.initialWorldTransform);
+    SnapWriteFilter(w, fc.collisionFilter);
+    SnapWriteSurfaceMaterial(w, fc.material);
+    w.writeF32(fc.totalMass);
+    w.writeF32(fc.stressPropagationDecay);
+    w.writeF32(fc.gravityStressScale);
+    w.writeF32(fc.compressionStrengthMultiplier);
+    w.writeF32(fc.outwardBurstScale);
+
+    const Span<HullGeometryId> cachedHulls = fc.snapshotCachedChunkHullIds();
+    if(!w.writeCount(cachedHulls.size()))
+        return false;
+    for(usize i = 0u; i < cachedHulls.size(); ++i)
+        SnapWriteHullGeometryId(w, cachedHulls[i]);
+    w.writeB8(fc.enableProgressiveHierarchy);
+    w.writeF32(fc.hierarchySplitImpulseRatio);
+    if(
+        !SnapshotWriteU32Vec(w, fc.chunkToCollectionNode)
+        || !SnapshotWriteU32Vec(w, fc.detachedSourceChunkIndices)
+        || !SnapWriteFractureCollection(fc.hierarchyCollection, w)
+    )
+        return false;
+    if(!w.writeCount(fc.chunkVisualMeshes.size()))
+        return false;
+    for(usize i = 0u; i < fc.chunkVisualMeshes.size(); ++i){
+        if(!SnapWriteFractureChunkMesh(fc.chunkVisualMeshes[i], w))
+            return false;
+    }
+    if(!w.writeCount(fc.detachedVisualMeshes.size()))
+        return false;
+    for(usize i = 0u; i < fc.detachedVisualMeshes.size(); ++i){
+        if(!SnapWriteFractureChunkMesh(fc.detachedVisualMeshes[i], w))
+            return false;
+    }
+    w.writeU32(fc.debrisPolicy.maxDetachedCount);
+    w.writeF32(fc.debrisPolicy.maxLifetimeSec);
+    w.writeF32(fc.debrisPolicy.sleepFreezeAgeSec);
+    w.writeU8(cast<u8>(fc.debrisPolicy.expireMode));
+    if(!SnapshotWriteF32Vec(fc.detachedAges, w))
+        return false;
+    return true;
+}
+
+b8 SnapReadFractureClusterBody(in Span<u8> bytes, mut SnapshotByteReader r, mut FractureClusterBody outFc){
+    if(!r.readBodyId(bytes, outFc.rootBodyId) || !r.readShapeId(bytes, outFc.rootShapeId))
+        return false;
+
+    u32 chunkCnt = 0u;
+    if(!r.readCount(bytes, 32u, chunkCnt))
+        return false;
+    outFc.chunks.resize(chunkCnt);
+    for(u32 i = 0u; i < chunkCnt; ++i){
+        if(!SnapReadFractureChunkSpec(bytes, r, outFc.chunks[i]))
+            return false;
+    }
+
+    if(!SnapshotReadU8Vec(bytes, r, outFc.chunkActive) || !SnapshotReadU8Vec(bytes, r, outFc.chunkAnchored))
+        return false;
+
+    u32 bondCnt = 0u;
+    if(!r.readCount(bytes, 32u, bondCnt))
+        return false;
+    outFc.bonds.resize(bondCnt);
+    for(u32 i = 0u; i < bondCnt; ++i){
+        mut FractureClusterBond b = outFc.bonds[i];
+        if(
+            !r.readU32(bytes, b.chunkA)
+            || !r.readU32(bytes, b.chunkB)
+            || !r.readVec4F(bytes, b.localAnchor.x, b.localAnchor.y, b.localAnchor.z, b.localAnchor.w)
+            || !r.readVec4F(bytes, b.bondNormalLocal.x, b.bondNormalLocal.y, b.bondNormalLocal.z, b.bondNormalLocal.w)
+            || !r.readF32(bytes, b.sharedArea)
+            || !r.readF32(bytes, b.strength)
+            || !r.readF32(bytes, b.accumulatedStress)
+            || !r.readB8(bytes, b.broken)
+        )
+            return false;
+    }
+
+    if(
+        !SnapReadBodyIdVec(bytes, r, outFc.anchoredBodies)
+        || !SnapReadShapeIdVec(bytes, r, outFc.anchoredShapes)
+        || !SnapReadBodyIdVec(bytes, r, outFc.detachedBodies)
+        || !SnapReadShapeIdVec(bytes, r, outFc.detachedShapes)
+    )
+        return false;
+
+    u32 subCnt = 0u;
+    if(!r.readCount(bytes, 20u, subCnt))
+        return false;
+    outFc.subClusters.resize(subCnt);
+    for(u32 i = 0u; i < subCnt; ++i){
+        mut FractureSubCluster sc = outFc.subClusters[i];
+        if(
+            !r.readBodyId(bytes, sc.bodyId)
+            || !r.readShapeId(bytes, sc.shapeId)
+            || !SnapshotReadU32Vec(bytes, r, sc.chunkIndices)
+            || !r.readB8(bytes, sc.isAnchored)
+        )
+            return false;
+    }
+
+    if(
+        !r.readTransform3D(bytes, outFc.initialWorldTransform)
+        || !r.readFilter(bytes, outFc.collisionFilter)
+        || !r.readSurfaceMaterial(bytes, outFc.material)
+        || !r.readF32(bytes, outFc.totalMass)
+        || !r.readF32(bytes, outFc.stressPropagationDecay)
+        || !r.readF32(bytes, outFc.gravityStressScale)
+        || !r.readF32(bytes, outFc.compressionStrengthMultiplier)
+        || !r.readF32(bytes, outFc.outwardBurstScale)
+    )
+        return false;
+
+    u32 cachedHullCnt = 0u;
+    if(!r.readCount(bytes, 8u, cachedHullCnt))
+        return false;
+    Vector<HullGeometryId> tmpCachedHulls;
+    tmpCachedHulls.resize(cachedHullCnt);
+    for(u32 i = 0u; i < cachedHullCnt; ++i){
+        if(!r.readHullGeometryId(bytes, tmpCachedHulls[i]))
+            return false;
+    }
+
+    outFc.finalizeSnapshotRestore(Span<HullGeometryId>(tmpCachedHulls));
+    if(
+        !r.readB8(bytes, outFc.enableProgressiveHierarchy)
+        || !r.readF32(bytes, outFc.hierarchySplitImpulseRatio)
+        || !SnapshotReadU32Vec(bytes, r, outFc.chunkToCollectionNode)
+        || !SnapshotReadU32Vec(bytes, r, outFc.detachedSourceChunkIndices)
+        || !SnapReadFractureCollection(bytes, r, outFc.hierarchyCollection)
+    )
+        return false;
+    u32 cvmCnt = 0u;
+    if(!r.readCount(bytes, 32u, cvmCnt))
+        return false;
+    outFc.chunkVisualMeshes.resize(cvmCnt);
+    for(u32 i = 0u; i < cvmCnt; ++i){
+        if(!SnapReadFractureChunkMesh(bytes, r, outFc.chunkVisualMeshes[i]))
+            return false;
+    }
+    u32 dvmCnt = 0u;
+    if(!r.readCount(bytes, 32u, dvmCnt))
+        return false;
+    outFc.detachedVisualMeshes.resize(dvmCnt);
+    for(u32 i = 0u; i < dvmCnt; ++i){
+        if(!SnapReadFractureChunkMesh(bytes, r, outFc.detachedVisualMeshes[i]))
+            return false;
+    }
+    u8 expireByte = 0u;
+    if(
+        !r.readU32(bytes, outFc.debrisPolicy.maxDetachedCount)
+        || !r.readF32(bytes, outFc.debrisPolicy.maxLifetimeSec)
+        || !r.readF32(bytes, outFc.debrisPolicy.sleepFreezeAgeSec)
+        || !r.readU8(bytes, expireByte)
+        || !SnapshotReadF32Vec(bytes, r, outFc.detachedAges)
+    )
+        return false;
+    if(expireByte >= cast<u8>(FractureDebrisExpireMode::kCount))
+        return false;
+    outFc.debrisPolicy.expireMode = cast<FractureDebrisExpireMode>(expireByte);
+    outFc.detachedAges.resize(outFc.detachedBodies.size(), 0.0f);
+    return true;
+}
+
+b8 SnapWriteFractureBondGraph<TSink : ISnapshotSink>(in FractureBondGraph bg, mut TSink w){
+    if(!SnapWriteBodyIdVec(bg.chunkBodies, w))
+        return false;
+    if(!w.writeCount(bg.bonds.size()))
+        return false;
+    for(usize i = 0u; i < bg.bonds.size(); ++i){
+        in FractureBond b = bg.bonds[i];
+        w.writeU32(b.chunkA);
+        w.writeU32(b.chunkB);
+        SnapWriteJointId(b.jointId, w);
+        SnapWriteVec4(w, VectorSingle(b.worldAnchor));
+        SnapWriteVec4(w, VectorSingle(b.localAnchorA));
+        SnapWriteVec4(w, VectorSingle(b.localAnchorB));
+        w.writeF32(b.health);
+        w.writeF32(b.maxHealth);
+        w.writeF32(b.sharedArea);
+        w.writeB8(b.broken);
+    }
+    return true;
+}
+
+b8 SnapReadFractureBondGraph(in Span<u8> bytes, mut SnapshotByteReader r, mut FractureBondGraph outBg){
+    if(!SnapReadBodyIdVec(bytes, r, outBg.chunkBodies))
+        return false;
+    u32 bondCnt = 0u;
+    if(!r.readCount(bytes, 48u, bondCnt))
+        return false;
+    outBg.bonds.resize(bondCnt);
+    for(u32 i = 0u; i < bondCnt; ++i){
+        mut FractureBond b = outBg.bonds[i];
+        if(
+            !r.readU32(bytes, b.chunkA)
+            || !r.readU32(bytes, b.chunkB)
+            || !r.readJointId(bytes, b.jointId)
+            || !r.readVec4F(bytes, b.worldAnchor.x, b.worldAnchor.y, b.worldAnchor.z, b.worldAnchor.w)
+            || !r.readVec4F(bytes, b.localAnchorA.x, b.localAnchorA.y, b.localAnchorA.z, b.localAnchorA.w)
+            || !r.readVec4F(bytes, b.localAnchorB.x, b.localAnchorB.y, b.localAnchorB.z, b.localAnchorB.w)
+            || !r.readF32(bytes, b.health)
+            || !r.readF32(bytes, b.maxHealth)
+            || !r.readF32(bytes, b.sharedArea)
+            || !r.readB8(bytes, b.broken)
+        )
+            return false;
+    }
+    return true;
+}
+
+b8 SnapWriteFractureCollection<TSink : ISnapshotSink>(in FractureCollection col, mut TSink w){
+    w.writeF32(col.totalVolume);
+    if(!w.writeCount(col.nodes.size()))
+        return false;
+    for(usize i = 0u; i < col.nodes.size(); ++i){
+        in FractureCollectionNode node = col.nodes[i];
+        w.writeU32(node.parentIndex);
+        w.writeU32(node.level);
+        if(!SnapWriteFractureChunkSpec(node.chunk, w))
+            return false;
+        if(!SnapshotWriteU32Vec(w, node.childIndices))
+            return false;
+        w.writeB8(node.isLeaf);
+    }
+    if(!w.writeCount(col.leafNeighborPairs.size()))
+        return false;
+    for(usize i = 0u; i < col.leafNeighborPairs.size(); ++i){
+        in FractureNeighborPair pair = col.leafNeighborPairs[i];
+        w.writeU32(pair.chunkA);
+        w.writeU32(pair.chunkB);
+        w.writeF32(pair.sharedArea);
+        SnapWriteVec4(w, VectorSingle(pair.localSharedCentroid));
+    }
+    return true;
+}
+
+b8 SnapReadFractureCollection(in Span<u8> bytes, mut SnapshotByteReader r, mut FractureCollection outCol){
+    if(!r.readF32(bytes, outCol.totalVolume))
+        return false;
+    u32 nodeCnt = 0u;
+    if(!r.readCount(bytes, 32u, nodeCnt))
+        return false;
+    outCol.nodes.resize(nodeCnt);
+    for(u32 i = 0u; i < nodeCnt; ++i){
+        mut FractureCollectionNode node = outCol.nodes[i];
+        if(
+            !r.readU32(bytes, node.parentIndex)
+            || !r.readU32(bytes, node.level)
+            || !SnapReadFractureChunkSpec(bytes, r, node.chunk)
+            || !SnapshotReadU32Vec(bytes, r, node.childIndices)
+            || !r.readB8(bytes, node.isLeaf)
+        )
+            return false;
+    }
+    u32 pairCnt = 0u;
+    if(!r.readCount(bytes, 28u, pairCnt))
+        return false;
+    outCol.leafNeighborPairs.resize(pairCnt);
+    for(u32 i = 0u; i < pairCnt; ++i){
+        mut FractureNeighborPair pair = outCol.leafNeighborPairs[i];
+        if(
+            !r.readU32(bytes, pair.chunkA)
+            || !r.readU32(bytes, pair.chunkB)
+            || !r.readF32(bytes, pair.sharedArea)
+            || !r.readVec4F(bytes, pair.localSharedCentroid.x, pair.localSharedCentroid.y, pair.localSharedCentroid.z, pair.localSharedCentroid.w)
+        )
+            return false;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

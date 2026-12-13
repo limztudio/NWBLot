@@ -1,0 +1,936 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/articulation_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 Articulation::hasExternalPoseChange()const{
+    const usize n = this.linkDefs.size();
+    if(this.m_cachesDirty || this.m_fkDirty || !this.m_fkValid || this.linkStates.size() != n || this.m_syncedQ3.size() != n)
+        return true;
+    if(this.baseTransformChangedSinceSync())
+        return true;
+    for(usize i = 0u; i < n; ++i){
+        in ArticulationLinkState s = this.linkStates[i];
+        if(
+            s.q3.x != this.m_syncedQ3[i].x
+            || s.q3.y != this.m_syncedQ3[i].y
+            || s.q3.z != this.m_syncedQ3[i].z
+            || s.jointRotation.x != this.m_syncedJointRot[i].x
+            || s.jointRotation.y != this.m_syncedJointRot[i].y
+            || s.jointRotation.z != this.m_syncedJointRot[i].z
+            || s.jointRotation.w != this.m_syncedJointRot[i].w
+        )
+            return true;
+    }
+    return false;
+}
+
+void Articulation::ensureLinkShapeCache(in PhysicsWorld world){
+    const usize n = this.linkDefs.size();
+    if(this.m_linkShapeCacheValid && !this.m_fkDirty && this.m_selfColShapeCountsScratch.size() == n && this.m_cachedLinkPosScratch.size() == n)
+        return;
+
+    this.m_selfColLinkAabbsScratch.resize(n);
+    this.m_selfColLinkHasShapesScratch.assign(n, 0u);
+    this.m_selfColShapeOffsetsScratch.assign(n, 0u);
+    this.m_selfColShapeCountsScratch.assign(n, 0u);
+    this.m_cachedLinkPosScratch.resize(n);
+    this.m_cachedLinkRotScratch.resize(n);
+    this.m_selfColAllShapesScratch.clear();
+    this.m_selfColShapeAabbsScratch.clear();
+    this.m_selfColShapeFilterOkScratch.clear();
+
+    b8 aggAny = false;
+    VectorSingle aggMin(0.0f);
+    VectorSingle aggMax(0.0f);
+    b8 envAggAny = false;
+    VectorSingle envAggMin(0.0f);
+    VectorSingle envAggMax(0.0f);
+
+    for(usize li = 0u; li < n; ++li){
+        if(this.isLinkDetached(li))
+            continue;
+        in ArticulationLinkDef dL = this.linkDefs[li];
+        in Transform3D linkXf = this.linkStates[li].worldTransform;
+        const VectorSingle posL = VectorSingle(linkXf.position);
+        const VectorSingle rotL = SafeNormalizeQuat(VectorSingle(linkXf.rotation));
+        this.m_cachedLinkPosScratch[li] = f32x4(posL, 0.0f);
+        this.m_cachedLinkRotScratch[li] = f32x4(rotL);
+        const VectorSingle comW = TransformPointValues(posL, rotL, VectorSingle(dL.comLocal));
+        f32 approxRadius = 0.05f;
+        if(li < this.m_linkApproxEnvRadius.size()){
+            approxRadius = this.m_linkApproxEnvRadius[li];
+        }
+        else{
+            const f32 approxVol = Max(1.0e-4f, dL.mass) * 0.001f;
+            approxRadius = Max(0.05f, Pow(VectorSingle(approxVol * (3.0f / (4.0f * s_Pi))), VectorSingle(1.0f / 3.0f)).x);
+        }
+        const VectorSingle envPad(approxRadius, approxRadius, approxRadius, 0.0f);
+        const VectorSingle linkEnvMin = comW - envPad;
+        const VectorSingle linkEnvMax = comW + envPad;
+        if(!envAggAny){
+            envAggMin = linkEnvMin; envAggMax = linkEnvMax; envAggAny = true;
+        }
+        else{
+            envAggMin = Min(envAggMin, linkEnvMin); envAggMax = Max(envAggMax, linkEnvMax);
+        }
+
+        if(!dL.proxyBodyId.valid() || !world.isValidBody(dL.proxyBodyId))
+            continue;
+        world.bodyShapes(dL.proxyBodyId, this.m_proxyShapesScratch);
+        if(this.m_proxyShapesScratch.empty())
+            continue;
+
+        const u32 shapeOffset = cast<u32>(this.m_selfColAllShapesScratch.size());
+        u32 shapeCount = 0u;
+        u8 linkMask = 0u;
+        b8 hasSelf = false;
+        VectorSingle selfMin(0.0f);
+        VectorSingle selfMax(0.0f);
+
+        for(usize si = 0u; si < this.m_proxyShapesScratch.size(); ++si){
+            const ShapeId sId = this.m_proxyShapesScratch[si];
+            if(!world.isValidShape(sId))
+                continue;
+            in Shape s = world.m_shapes[sId.index];
+            if(s.isSensor())
+                continue;
+            VectorSingle sMin(0.0f);
+            VectorSingle sMax(0.0f);
+            ComputeShapeWorldAabbValues(s, posL, rotL, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, sMin, sMax);
+            const b8 filterOk = ShouldCollideFilters(this.contactFilter, s.filter);
+            u8 filterBit = 0u;
+            if(filterOk)
+                filterBit = 1u;
+            this.m_selfColAllShapesScratch.push_back(sId);
+            this.m_selfColShapeAabbsScratch.push_back(Aabb3D(sMin, sMax));
+            this.m_selfColShapeFilterOkScratch.push_back(filterBit);
+            ++shapeCount;
+            linkMask |= 1u;
+            envAggMin = Min(envAggMin, sMin);
+            envAggMax = Max(envAggMax, sMax);
+            if(!aggAny){
+                aggMin = sMin; aggMax = sMax; aggAny = true;
+            }
+            else{
+                aggMin = Min(aggMin, sMin); aggMax = Max(aggMax, sMax);
+            }
+            if(filterOk){
+                linkMask |= 2u;
+                if(!hasSelf){
+                    selfMin = sMin; selfMax = sMax; hasSelf = true;
+                }
+                else{
+                    selfMin = Min(selfMin, sMin); selfMax = Max(selfMax, sMax);
+                }
+            }
+        }
+        if(shapeCount > 0u){
+            if(hasSelf)
+                this.m_selfColLinkAabbsScratch[li] = Aabb3D(selfMin, selfMax);
+            this.m_selfColLinkHasShapesScratch[li] = linkMask;
+            this.m_selfColShapeOffsetsScratch[li] = shapeOffset;
+            this.m_selfColShapeCountsScratch[li] = shapeCount;
+        }
+    }
+
+    if(aggAny){
+        this.m_aggregateAabb = Aabb3D(aggMin, aggMax);
+        this.m_aggregateAabbValid = true;
+    }
+    else{
+        this.m_aggregateAabb = Aabb3D();
+        this.m_aggregateAabbValid = false;
+    }
+    if(envAggAny){
+        this.m_aggregateEnvAabb = Aabb3D(envAggMin, envAggMax);
+        this.m_aggregateEnvAabbValid = true;
+    }
+    else{
+        this.m_aggregateEnvAabb = Aabb3D();
+        this.m_aggregateEnvAabbValid = false;
+    }
+    this.m_linkShapeCacheValid = true;
+}
+
+void Articulation::warmStartContactImpulses(
+    in f32 maxNormalImp,
+    in VectorSingle nOut,
+    in f32 muLim,
+    in b8 useAniso,
+    in VectorSingle anisoFriction,
+    mut ArticulationContactConstraint c
+)const{
+    const auto wIt = this.m_warmContactLambdaN.find(c.warmKey);
+    if(wIt != this.m_warmContactLambdaN.end())
+        c.lambdaN = Min(maxNormalImp, Max(0.0f, wIt.value()));
+    const auto wtIt = this.m_warmContactLambdaT.find(c.warmKey);
+    if(wtIt != this.m_warmContactLambdaT.end() && c.lambdaN > 0.0f){
+        const f32x4 warmTVal = wtIt.value();
+        const VectorSingle rawT(warmTVal);
+        VectorSingle projT = rawT - nOut * Dot(rawT.xyz, nOut.xyz);
+        const f32 lenT = Length(projT.xyz);
+        f32 anisoScale = 1.0f;
+        if(useAniso)
+            anisoScale = Max(0.0f, Max(anisoFriction.x, Max(anisoFriction.y, anisoFriction.z)));
+        const f32 maxT = muLim * anisoScale * c.lambdaN;
+        if(lenT > maxT && lenT > 1.0e-8f)
+            projT = projT * (maxT / lenT);
+        else if(maxT <= 0.0f)
+            projT = VectorSingle(0.0f);
+        c.lambdaT = f32x4(projT, 0.0f);
+    }
+}
+
+void Articulation::collideSelfLinkPair(
+    in PhysicsWorld world,
+    in usize i,
+    in usize j,
+    in f32 margin,
+    in VectorSingle padVec,
+    in f32 baseFriction,
+    in f32 baseRest
+){
+    in ArticulationLinkDef dA = this.linkDefs[i];
+    in ArticulationLinkDef dB = this.linkDefs[j];
+    if(dB.parentIndex == cast<u32>(i) || dA.parentIndex == cast<u32>(j))
+        return;
+    if(dB.proxyBodyId == dA.proxyBodyId)
+        return;
+    if(world.isBodyPairIgnoredInternal(dA.proxyBodyId.index, dB.proxyBodyId.index))
+        return;
+    in Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[i];
+    in Aabb3D linkBoxB = this.m_selfColLinkAabbsScratch[j];
+    const VectorSingle linkAMinPad = VectorSingle(linkBoxA.lowerBound) - padVec;
+    const VectorSingle linkAMaxPad = VectorSingle(linkBoxA.upperBound) + padVec;
+    if(!AabbOverlapsValues(linkAMinPad, linkAMaxPad, VectorSingle(linkBoxB.lowerBound), VectorSingle(linkBoxB.upperBound)))
+        return;
+
+    const VectorSingle posA = VectorSingle(this.m_cachedLinkPosScratch[i]);
+    const VectorSingle rotA = VectorSingle(this.m_cachedLinkRotScratch[i]);
+    const VectorSingle posB = VectorSingle(this.m_cachedLinkPosScratch[j]);
+    const VectorSingle rotB = VectorSingle(this.m_cachedLinkRotScratch[j]);
+    const usize offsetA = cast<usize>(this.m_selfColShapeOffsetsScratch[i]);
+    const usize countA = cast<usize>(this.m_selfColShapeCountsScratch[i]);
+    const usize offsetB = cast<usize>(this.m_selfColShapeOffsetsScratch[j]);
+    const usize countB = cast<usize>(this.m_selfColShapeCountsScratch[j]);
+
+    for(usize sai = 0u; sai < countA; ++sai){
+        const usize slotA = offsetA + sai;
+        if(this.m_selfColShapeFilterOkScratch[slotA] == 0u)
+            continue;
+        const ShapeId sIdA = this.m_selfColAllShapesScratch[slotA];
+        in Shape sA = world.m_shapes[sIdA.index];
+        in Aabb3D sBoxA = this.m_selfColShapeAabbsScratch[slotA];
+        const VectorSingle sAMinPad = VectorSingle(sBoxA.lowerBound) - padVec;
+        const VectorSingle sAMaxPad = VectorSingle(sBoxA.upperBound) + padVec;
+        for(usize sbi = 0u; sbi < countB; ++sbi){
+            const usize slotB = offsetB + sbi;
+            if(this.m_selfColShapeFilterOkScratch[slotB] == 0u)
+                continue;
+            const ShapeId sIdB = this.m_selfColAllShapesScratch[slotB];
+            in Shape sB = world.m_shapes[sIdB.index];
+            if(!ShouldCollideFilters(sA.filter, sB.filter))
+                continue;
+            in Aabb3D sBoxB = this.m_selfColShapeAabbsScratch[slotB];
+            if(!AabbOverlapsValues(sAMinPad, sAMaxPad, VectorSingle(sBoxB.lowerBound), VectorSingle(sBoxB.upperBound)))
+                continue;
+            const Manifold m = CollideShapePair(sA, posA, rotA, sB, posB, rotB, margin, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes);
+            const u32 pCnt = m.pointCount();
+            if(pCnt == 0u)
+                continue;
+            const VectorSingle nA2B = SafeNormalizeVec3(m.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const SurfaceMaterial matA = world.resolveShapeContactMaterial(sA, m.materialTriangleA, m.materialSubShapeA);
+            const SurfaceMaterial matB = world.resolveShapeContactMaterial(sB, m.materialTriangleB, m.materialSubShapeB);
+            const f32 mu = Sqrt(VectorSingle(Max(0.0f, matA.friction) * Max(0.0f, matB.friction))).x;
+            const f32 effMu = Max(baseFriction, mu);
+            const f32 effSelfRest = Max(baseRest, Max(matA.restitution, matB.restitution));
+            for(u32 pi = 0u; pi < pCnt; ++pi){
+                const f32 sep = m.points[pi].separation();
+                if(sep > margin)
+                    continue;
+                ArticulationContactConstraint c;
+                c.isSelfCollision = true;
+                c.linkIdx = i;
+                c.linkIdxB = j;
+                c.linkShapeId = sIdA;
+                c.hitShapeId = sIdB;
+                c.hitTriangleIndex = m.materialTriangleB;
+                c.warmKey = this.buildContactWarmKey(i, sIdA, sIdB, pi) ^ (cast<u64>(j) << 40u);
+                this.warmStartContactImpulses(s_MaxF32, -nA2B, effMu, false, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), c);
+                const VectorSingle ptW = m.points[pi].point();
+                c.ptA = f32x4(ptW, 0.0f);
+                c.ptB = f32x4(ptW, 0.0f);
+                c.normalOut = f32x4(-nA2B, 0.0f);
+                c.nA2B = f32x4(nA2B, 0.0f);
+                c.depth = Max(0.0f, -sep);
+                c.friction = effMu;
+                c.staticFriction = effMu;
+                c.restitution = effSelfRest;
+                this.m_contactConstraintsScratch.push_back(c);
+            }
+        }
+    }
+}
+
+void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
+    this.m_contactConstraintsScratch.clear();
+    const usize n = this.linkDefs.size();
+    const b8 wantSelf = (this.enableSelfCollision && n >= 2u);
+    const b8 wantWorld = this.enableContactCoupling;
+    if(!wantSelf && !wantWorld)
+        return;
+
+    this.ensureLinkShapeCache(world);
+    this.refreshOwnProxyLookup();
+    const f32 baseRest = Clamp(this.contactRestitution, 0.0f, 1.0f);
+    const f32 baseFriction = Max(0.0f, this.contactFriction);
+
+    if(wantSelf){
+        const f32 margin = Max(0.0f, this.selfCollisionMargin);
+        const VectorSingle padVec(margin, margin, margin, 0.0f);
+        if(n > 16u){
+            this.m_selfColBvhLinksScratch.clear();
+            this.m_selfColBvhMinsScratch.clear();
+            this.m_selfColBvhMaxsScratch.clear();
+            for(usize i = 0u; i < n; ++i){
+                if(this.isLinkDetached(i) || (this.m_selfColLinkHasShapesScratch[i] & 2u) == 0u)
+                    continue;
+                in Aabb3D lb = this.m_selfColLinkAabbsScratch[i];
+                this.m_selfColBvhLinksScratch.push_back(cast<u32>(i));
+                this.m_selfColBvhMinsScratch.push_back(lb.lowerBound);
+                this.m_selfColBvhMaxsScratch.push_back(lb.upperBound);
+            }
+            const usize actCnt = this.m_selfColBvhLinksScratch.size();
+            if(actCnt >= 2u){
+                BuildFlatBvh(this.m_selfColBvhMinsScratch, this.m_selfColBvhMaxsScratch, actCnt, this.m_selfColBvhOrderScratch, this.m_selfColBvhNodesScratch);
+                if(!this.m_selfColBvhNodesScratch.empty()){
+                    BvhSpillStack<u32, 64u> bvhStack;
+                    for(usize ai = 0u; ai < actCnt; ++ai){
+                        const usize i = cast<usize>(this.m_selfColBvhLinksScratch[ai]);
+                        in Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[i];
+                        const VectorSingle qMin = VectorSingle(linkBoxA.lowerBound) - padVec;
+                        const VectorSingle qMax = VectorSingle(linkBoxA.upperBound) + padVec;
+                        bvhStack.clear();
+                        bvhStack.push(0u);
+                        u32 nodeIdx = 0u;
+                        while(bvhStack.pop(nodeIdx)){
+                            in FlatBvhNode node = this.m_selfColBvhNodesScratch[nodeIdx];
+                            if(!AabbOverlapsValues(qMin, qMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
+                                continue;
+                            if(node.left == s_NullIndex){
+                                const usize lEnd = cast<usize>(node.primStart + node.primCount);
+                                for(usize oi = cast<usize>(node.primStart); oi < lEnd; ++oi){
+                                    const usize aj = cast<usize>(this.m_selfColBvhOrderScratch[oi]);
+                                    const usize j = cast<usize>(this.m_selfColBvhLinksScratch[aj]);
+                                    if(j > i)
+                                        this.collideSelfLinkPair(world, i, j, margin, padVec, baseFriction, baseRest);
+                                }
+                            }
+                            else{
+                                bvhStack.push(node.right);
+                                bvhStack.push(node.left);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        else{
+            for(usize i = 0u; i < n; ++i){
+                if(this.isLinkDetached(i) || (this.m_selfColLinkHasShapesScratch[i] & 2u) == 0u)
+                    continue;
+                for(usize j = i + 1u; j < n; ++j){
+                    if(this.isLinkDetached(j) || (this.m_selfColLinkHasShapesScratch[j] & 2u) == 0u)
+                        continue;
+                    this.collideSelfLinkPair(world, i, j, margin, padVec, baseFriction, baseRest);
+                }
+            }
+        }
+    }
+
+    if(!wantWorld)
+        return;
+
+    const u64 queryMask = world.broadPhaseQueryMask(this.contactFilter);
+    const u32 queryLayerMask = world.broadPhaseQueryLayerMask(this.contactFilter);
+    if(queryMask == 0u || queryLayerMask == 0u)
+        return;
+
+    const VectorSingle pad(0.005f, 0.005f, 0.005f, 0.0f);
+    for(usize i = 0u; i < n; ++i){
+        if(this.isLinkDetached(i) || (this.m_selfColLinkHasShapesScratch[i] & 1u) == 0u)
+            continue;
+        in ArticulationLinkDef d = this.linkDefs[i];
+        const VectorSingle linkPos(this.m_cachedLinkPosScratch[i]);
+        const VectorSingle linkRot(this.m_cachedLinkRotScratch[i]);
+        const usize offsetA = cast<usize>(this.m_selfColShapeOffsetsScratch[i]);
+        const usize countA = cast<usize>(this.m_selfColShapeCountsScratch[i]);
+
+        for(usize si = 0u; si < countA; ++si){
+            const usize slotA = offsetA + si;
+            const ShapeId sId = this.m_selfColAllShapesScratch[slotA];
+            in Shape linkShape = world.m_shapes[sId.index];
+            in Aabb3D sBox = this.m_selfColShapeAabbsScratch[slotA];
+            const VectorSingle qMin = VectorSingle(sBox.lowerBound) - pad;
+            const VectorSingle qMax = VectorSingle(sBox.upperBound) + pad;
+
+            this.queryBroadphaseCandidateShapes(world, qMin, qMax, queryMask, queryLayerMask, true, this.m_broadphaseShapeScratch);
+
+            for(usize ci = 0u; ci < this.m_broadphaseShapeScratch.size(); ++ci){
+                const u32 hitIdx = this.m_broadphaseShapeScratch[ci];
+                if(hitIdx >= cast<u32>(world.m_shapes.size()))
+                    continue;
+                const ShapeId hitShapeId = world.makeShapeId(hitIdx);
+                if(!world.isValidShape(hitShapeId))
+                    continue;
+                in Shape hitShape = world.m_shapes[hitIdx];
+                if(hitShape.isSensor() || !ShouldCollideFilters(linkShape.filter, hitShape.filter) || !ShouldCollideFilters(this.contactFilter, hitShape.filter))
+                    continue;
+                const BodyId hitBodyId = world.makeBodyId(hitShape.bodyId);
+                if(!world.isValidBody(hitBodyId) || this.isOwnProxyBody(hitBodyId))
+                    continue;
+                if(world.isBodyPairIgnoredInternal(d.proxyBodyId.index, hitBodyId.index))
+                    continue;
+
+                in Body bHit = world.m_bodies[hitBodyId.index];
+                if(bHit.setIndex >= world.m_solverSets.size() || bHit.localIndex >= world.m_solverSets[bHit.setIndex].sims.size())
+                    continue;
+                in SolverSet ssHit = world.m_solverSets[bHit.setIndex];
+                in BodySim simHit = ssHit.sims[bHit.localIndex];
+                const VectorSingle posB = VectorSingle(simHit.transform.position);
+                const VectorSingle rotB = SafeNormalizeQuat(VectorSingle(simHit.transform.rotation));
+
+                Manifold m = CollideShapePair(linkShape, linkPos, linkRot, hitShape, posB, rotB, 0.0f, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes);
+                const u32 pCnt = m.pointCount();
+                if(pCnt == 0u)
+                    continue;
+
+                const BodyType hitType = bHit.type;
+                const b8 hitIsDynamic = (hitType == BodyType::Dynamic);
+                const b8 hitCanMove = hitIsDynamic || (hitType == BodyType::Kinematic);
+
+                Contact tmpContact;
+                tmpContact.manifold.materialTriangleA = m.materialTriangleA;
+                tmpContact.manifold.materialTriangleB = m.materialTriangleB;
+                tmpContact.manifold.materialSubShapeA = m.materialSubShapeA;
+                tmpContact.manifold.materialSubShapeB = m.materialSubShapeB;
+                world.applyCombinedContactMaterials(linkShape, linkRot, hitShape, rotB, tmpContact);
+                f32 effFriction = tmpContact.material.friction;
+                if(this.overrideContactFriction && !world.m_materialCombineCallback.has_value()){
+                    const SurfaceMaterial resolvedHitMat = world.resolveShapeContactMaterial(hitShape, m.materialTriangleB, m.materialSubShapeB);
+                    effFriction = Sqrt(VectorSingle(baseFriction * Max(0.0f, resolvedHitMat.friction))).x;
+                }
+                f32 effRestitution = Max(baseRest, tmpContact.material.restitution);
+                f32 effStaticFriction = Max(effFriction, tmpContact.material.staticFriction);
+                f32 effRollingRes = Max(0.0f, tmpContact.material.rollingResistance);
+                f32 effTangentSpeed = tmpContact.material.tangentSpeed;
+                f32 invMassScaleA = 1.0f;
+                f32 invMassScaleB = 1.0f;
+                f32 invInertiaScaleA = 1.0f;
+                f32 invInertiaScaleB = 1.0f;
+                f32 maxNormalImp = s_MaxF32;
+                f32x4 effAnisoFriction = tmpContact.material.anisotropicFriction;
+                f32x4 effFrictionDir = tmpContact.material.frictionDirection;
+                b8 effHasAniso = (tmpContact.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
+                VectorSingle effSurfVel(tmpContact.material.surfaceVelocity, 0.0f);
+                if((tmpContact.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) == 0u)
+                    effSurfVel = VectorSingle(0.0f);
+
+                VectorSingle nA2B = SafeNormalizeVec3(m.normal(), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+                u32 enabledMask = 0u;
+                for(u32 pi = 0u; pi < Min(pCnt, 4u); ++pi)
+                    enabledMask |= (1u << pi);
+
+                if(world.m_preSolveCallback.has_value()){
+                    PreSolveContext ctx;
+                    ctx.shapeIdA = sId;
+                    ctx.shapeIdB = hitShapeId;
+                    ctx.normal = f32x4(nA2B, 0.0f);
+                    ctx.surfaceVelocity = tmpContact.material.surfaceVelocity;
+                    ctx.anisotropicFriction = tmpContact.material.anisotropicFriction;
+                    ctx.frictionDirection = tmpContact.material.frictionDirection;
+                    ctx.hasSurfaceVelocity = (tmpContact.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
+                    ctx.hasAnisotropicFriction = effHasAniso;
+                    ctx.friction = effFriction;
+                    ctx.staticFriction = effStaticFriction;
+                    ctx.restitution = effRestitution;
+                    ctx.rollingResistance = effRollingRes;
+                    ctx.tangentSpeed = effTangentSpeed;
+                    ctx.pointCount = Min(pCnt, 4u);
+                    for(u32 pi = 0u; pi < ctx.pointCount; ++pi)
+                        ctx.points[pi] = f32x4(m.points[pi].point(), m.points[pi].separation());
+                    ctx.pointEnableMask = enabledMask;
+                    ctx.enabled = true;
+                    if(!world.m_preSolveCallback.value()(ctx) || !ctx.enabled)
+                        continue;
+                    nA2B = SafeNormalizeVec3(VectorSingle(ctx.normal), nA2B);
+                    effFriction = Max(0.0f, ctx.friction);
+                    effStaticFriction = Max(effFriction, ctx.staticFriction);
+                    effRestitution = Clamp(ctx.restitution, 0.0f, 1.0f);
+                    effRollingRes = Max(0.0f, ctx.rollingResistance);
+                    effTangentSpeed = ctx.tangentSpeed;
+                    invMassScaleA = Max(0.0f, ctx.invMassScaleA);
+                    invMassScaleB = Max(0.0f, ctx.invMassScaleB);
+                    invInertiaScaleA = Max(0.0f, ctx.invInertiaScaleA);
+                    invInertiaScaleB = Max(0.0f, ctx.invInertiaScaleB);
+                    maxNormalImp = Max(0.0f, ctx.maxNormalImpulse);
+                    effAnisoFriction = ctx.anisotropicFriction;
+                    effFrictionDir = ctx.frictionDirection;
+                    effHasAniso = ctx.hasAnisotropicFriction && IsFinite(VectorSingle(ctx.anisotropicFriction).xyz) && IsFinite(VectorSingle(ctx.frictionDirection).xyz);
+                    if(ctx.hasSurfaceVelocity && IsFinite(VectorSingle(ctx.surfaceVelocity).xyz))
+                        effSurfVel = VectorSingle(ctx.surfaceVelocity, 0.0f);
+                    else
+                        effSurfVel = VectorSingle(0.0f);
+                    for(u32 pi = 0u; pi < ctx.pointCount; ++pi){
+                        if(!ctx.isPointEnabled(pi))
+                            enabledMask &= ~(1u << pi);
+                        m.points[pi].pointSeparation = f32x4(m.points[pi].point(), ctx.pointSeparation(pi));
+                    }
+                }
+
+                const VectorSingle fDirCheck(effFrictionDir.x, effFrictionDir.y, effFrictionDir.z, 0.0f);
+                const b8 useAniso = (
+                    effHasAniso
+                    && (effAnisoFriction.x != 1.0f || effAnisoFriction.y != 1.0f || effAnisoFriction.z != 1.0f)
+                    && Dot(fDirCheck.xyz, fDirCheck.xyz) > 1.0e-8f
+                );
+                const VectorSingle nOut = -nA2B;
+                f32 invMassHit = 0.0f;
+                SymMat3 invInertiaHitWorld;
+                VectorSingle linVelHit(0.0f);
+                VectorSingle angVelHit(0.0f);
+                const VectorSingle comHit = simHit.center();
+                if(hitCanMove){
+                    in BodyState stHit = ssHit.states[bHit.localIndex];
+                    linVelHit = VectorSingle(stHit.linearVelocity);
+                    angVelHit = VectorSingle(stHit.angularVelocity);
+                    if(hitIsDynamic){
+                        invMassHit = simHit.invMass();
+                        invInertiaHitWorld = SymMat3FromMatrix3(Matrix3MaskAngularLocks(Matrix3FromSymMat3(simHit.invInertiaWorld), bHit.flags));
+                    }
+                }
+
+                for(u32 pi = 0u; pi < Min(pCnt, 4u); ++pi){
+                    if((enabledMask & (1u << pi)) == 0u)
+                        continue;
+                    const f32 sep = m.points[pi].separation();
+                    if(sep > 0.002f)
+                        continue;
+                    const VectorSingle ptA = linkPos + m.points[pi].anchorA();
+                    const VectorSingle ptB = posB + m.points[pi].anchorB();
+                    const VectorSingle vHitW = linVelHit + Cross(angVelHit, ptB - comHit);
+                    const VectorSingle vLinkW = this.linkPointWorldVelocity(i, ptA);
+                    const f32 vRelN = Dot((vLinkW - vHitW).xyz, nOut.xyz);
+
+                    ArticulationContactConstraint c;
+                    c.isSelfCollision = false;
+                    c.linkIdx = i;
+                    c.hitBodyId = hitBodyId;
+                    c.linkShapeId = sId;
+                    c.hitShapeId = hitShapeId;
+                    c.hitTriangleIndex = m.materialTriangleB;
+                    c.warmKey = this.buildContactWarmKey(i, sId, hitShapeId, pi);
+                    this.warmStartContactImpulses(maxNormalImp, nOut, Max(effFriction, effStaticFriction), useAniso, VectorSingle(effAnisoFriction), c);
+                    c.ptA = f32x4(ptA, 0.0f);
+                    c.ptB = f32x4(ptB, 0.0f);
+                    c.normalOut = f32x4(nOut, 0.0f);
+                    c.nA2B = f32x4(nA2B, 0.0f);
+                    c.depth = Max(0.0f, -sep);
+                    c.friction = effFriction;
+                    c.staticFriction = effStaticFriction;
+                    c.restitution = effRestitution;
+                    c.rollingResistance = effRollingRes;
+                    c.tangentSpeed = effTangentSpeed;
+                    c.invMassScaleA = invMassScaleA;
+                    c.invInertiaScaleA = invInertiaScaleA;
+                    c.invMassScaleB = invMassScaleB;
+                    c.invInertiaScaleB = invInertiaScaleB;
+                    c.maxNormalImpulse = maxNormalImp;
+                    c.effSurfVel = f32x4(effSurfVel, 0.0f);
+                    c.anisotropicFriction = effAnisoFriction;
+                    c.frictionDirection = effFrictionDir;
+                    c.useAnisotropicFriction = useAniso;
+                    c.invHitMass = invMassHit;
+                    c.invHitInertiaWorld = invInertiaHitWorld;
+                    c.comHit = f32x4(comHit, 0.0f);
+                    c.vHit = f32x4(vHitW, 0.0f);
+                    c.hitIsDynamic = hitIsDynamic;
+                    c.hitCanMove = hitCanMove;
+                    c.hitApproach = Max(0.0f, -vRelN);
+                    c.emitHitEvent = (linkShape.enableHitEvents() || hitShape.enableHitEvents()) && (-vRelN >= world.m_def.hitEventThreshold);
+                    this.m_contactConstraintsScratch.push_back(c);
+                }
+            }
+        }
+    }
+}
+
+b8 Articulation::prepareForPairwiseCoupling(){
+    const usize n = this.linkDefs.size();
+    if(n == 0u || this.linkStates.size() != n)
+        return false;
+    this.syncDofStateInputs();
+    this.ensureLinkCaches();
+    this.refreshOwnProxyLookup();
+    this.ensureForwardKinematicsValid();
+    if(this.m_iaList.size() != n || this.m_abcData.size() != n || this.m_linkSubspaces.size() != n)
+        this.computeForwardDynamicsAbaCore(VectorSingle(0.0f), 0.0f, false, true);
+    this.computeLinkSpatialVelocitiesInternal();
+    return true;
+}
+
+void Articulation::applyWorldContactImpulse(in usize linkIdx, in VectorSingle worldPoint, in VectorSingle worldImpulse, in f32 invSubDt){
+    const usize n = this.linkDefs.size();
+    if(linkIdx >= n)
+        return;
+    if(this.evaluateWorldImpulseSweep(linkIdx, worldPoint, worldImpulse, this.m_impU3, this.m_impDv)){
+        this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, 1.0f);
+        this.accumulateReactionImpulseOnLink(linkIdx, worldPoint, worldImpulse, invSubDt);
+    }
+}
+
+b8 Articulation::clampLinkVelocityLimits(in usize i){
+    if(this.isRootLink(i) || i >= this.linkDefs.size() || i >= this.linkStates.size())
+        return false;
+    in ArticulationLinkDef d = this.linkDefs[i];
+    mut ArticulationLinkState s = this.linkStates[i];
+    if(s.isKinematic || i >= this.m_linkSubspaces.size())
+        return false;
+    const u32 dofs = this.m_linkSubspaces[i].dofCount;
+    b8 anyClamped = false;
+    for(u32 a = 0u; a < dofs; ++a){
+        const f32 maxV = this.readLinkDofVal(VectorSingle(d.maxVelocity3), a);
+        if(maxV <= 0.0f)
+            continue;
+        const f32 v = this.readLinkDofVal(VectorSingle(s.qd3), a);
+        if(v > maxV || v < -maxV){
+            s.qd3 = f32x4(this.withVecComp(VectorSingle(s.qd3), a, Clamp(v, -maxV, maxV)), 0.0f);
+            anyClamped = true;
+        }
+    }
+    return anyClamped;
+}
+
+void Articulation::solvePairwiseContactsWith(mut Articulation other, mut PhysicsWorld world, in f32 subDt){
+    if(subDt <= 0.0f || !this.enableContactCoupling || !other.enableContactCoupling)
+        return;
+    if(this.isSleeping && other.isSleeping)
+        return;
+    if(this.hasFreshAggregateAabb() && other.hasFreshAggregateAabb()){
+        if(!AabbOverlapsValues(VectorSingle(this.m_aggregateAabb.lowerBound), VectorSingle(this.m_aggregateAabb.upperBound), VectorSingle(other.m_aggregateAabb.lowerBound), VectorSingle(other.m_aggregateAabb.upperBound)))
+            return;
+    }
+    if(!this.prepareForPairwiseCoupling() || !other.prepareForPairwiseCoupling())
+        return;
+
+    this.ensureLinkShapeCache(world);
+    other.ensureLinkShapeCache(world);
+    if(!this.m_aggregateAabbValid || !other.m_aggregateAabbValid)
+        return;
+    if(!AabbOverlapsValues(VectorSingle(this.m_aggregateAabb.lowerBound), VectorSingle(this.m_aggregateAabb.upperBound), VectorSingle(other.m_aggregateAabb.lowerBound), VectorSingle(other.m_aggregateAabb.upperBound)))
+        return;
+
+    const usize nA = this.linkDefs.size();
+    const usize nB = other.linkDefs.size();
+    const f32 invSubDt = 1.0f / subDt;
+    const f32 restCoeff = Max(Clamp(this.contactRestitution, 0.0f, 1.0f), Clamp(other.contactRestitution, 0.0f, 1.0f));
+    const f32 baseFric = Sqrt(VectorSingle(Max(0.0f, this.contactFriction) * Max(0.0f, other.contactFriction))).x;
+
+    const usize maxUnitEntriesA = Max(cast<usize>(32768u), nA * 4u);
+    const usize maxUnitEntriesB = Max(cast<usize>(32768u), nB * 4u);
+    usize unitEntriesUsedA = 0u;
+    usize unitEntriesUsedB = 0u;
+    this.m_pairContactsScratch.clear();
+
+    for(usize ia = 0u; ia < nA; ++ia){
+        if(this.isLinkDetached(ia) || (this.m_selfColLinkHasShapesScratch[ia] & 2u) == 0u)
+            continue;
+        in ArticulationLinkDef dA = this.linkDefs[ia];
+        const VectorSingle posA(this.m_cachedLinkPosScratch[ia]);
+        const VectorSingle rotA(this.m_cachedLinkRotScratch[ia]);
+        in Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[ia];
+        const VectorSingle linkAMin(linkBoxA.lowerBound);
+        const VectorSingle linkAMax(linkBoxA.upperBound);
+        const usize offA = cast<usize>(this.m_selfColShapeOffsetsScratch[ia]);
+        const usize cntA = cast<usize>(this.m_selfColShapeCountsScratch[ia]);
+
+        for(usize ib = 0u; ib < nB; ++ib){
+            if(other.isLinkDetached(ib) || (other.m_selfColLinkHasShapesScratch[ib] & 2u) == 0u)
+                continue;
+            in ArticulationLinkDef dB = other.linkDefs[ib];
+            if(world.isBodyPairIgnoredInternal(dA.proxyBodyId.index, dB.proxyBodyId.index))
+                continue;
+            in Aabb3D linkBoxB = other.m_selfColLinkAabbsScratch[ib];
+            if(!AabbOverlapsValues(linkAMin, linkAMax, VectorSingle(linkBoxB.lowerBound), VectorSingle(linkBoxB.upperBound)))
+                continue;
+            const VectorSingle posB(other.m_cachedLinkPosScratch[ib]);
+            const VectorSingle rotB(other.m_cachedLinkRotScratch[ib]);
+            const usize offB = cast<usize>(other.m_selfColShapeOffsetsScratch[ib]);
+            const usize cntB = cast<usize>(other.m_selfColShapeCountsScratch[ib]);
+
+            for(usize sai = 0u; sai < cntA; ++sai){
+                const usize slotA = offA + sai;
+                if(this.m_selfColShapeFilterOkScratch[slotA] == 0u)
+                    continue;
+                const ShapeId sidA = this.m_selfColAllShapesScratch[slotA];
+                in Shape sA = world.m_shapes[sidA.index];
+                in Aabb3D sBoxA = this.m_selfColShapeAabbsScratch[slotA];
+                const VectorSingle sAMin(sBoxA.lowerBound);
+                const VectorSingle sAMax(sBoxA.upperBound);
+
+                for(usize sbi = 0u; sbi < cntB; ++sbi){
+                    const usize slotB = offB + sbi;
+                    if(other.m_selfColShapeFilterOkScratch[slotB] == 0u)
+                        continue;
+                    const ShapeId sidB = other.m_selfColAllShapesScratch[slotB];
+                    in Shape sB = world.m_shapes[sidB.index];
+                    if(!ShouldCollideFilters(sA.filter, sB.filter))
+                        continue;
+                    in Aabb3D sBoxB = other.m_selfColShapeAabbsScratch[slotB];
+                    if(!AabbOverlapsValues(sAMin, sAMax, VectorSingle(sBoxB.lowerBound), VectorSingle(sBoxB.upperBound)))
+                        continue;
+
+                    const Manifold m = CollideShapePair(sA, posA, rotA, sB, posB, rotB, 0.0f, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes);
+                    const u32 pCnt = m.pointCount();
+                    if(pCnt == 0u)
+                        continue;
+
+                    const VectorSingle nA2B = SafeNormalizeVec3(m.normal(), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+                    const VectorSingle nOut = -nA2B;
+                    const SurfaceMaterial matA = world.resolveShapeContactMaterial(sA, m.materialTriangleA, m.materialSubShapeA);
+                    const SurfaceMaterial matB = world.resolveShapeContactMaterial(sB, m.materialTriangleB, m.materialSubShapeB);
+                    const f32 effMu = Max(baseFric, Sqrt(VectorSingle(Max(0.0f, matA.friction) * Max(0.0f, matB.friction))).x);
+                    const f32 effRest = Max(restCoeff, Max(matA.restitution, matB.restitution));
+
+                    for(u32 pi = 0u; pi < pCnt; ++pi){
+                        const f32 sep = m.points[pi].separation();
+                        if(sep > 0.002f)
+                            continue;
+                        const VectorSingle ptW = m.points[pi].point();
+                        if(!this.evaluateWorldImpulseSweep(ia, ptW, nOut, this.m_impU3, this.m_impDv))
+                            continue;
+                        if(!other.evaluateWorldImpulseSweep(ib, ptW, -nOut, other.m_impU3, other.m_impDv))
+                            continue;
+
+                        const VectorSingle rALoc = Vector3InverseRotate(ptW - posA, rotA);
+                        const VectorSingle vPtAL = VectorSingle(this.m_impDv[ia].lin) + Cross(VectorSingle(this.m_impDv[ia].ang), rALoc);
+                        const f32 invA = Max(0.0f, Dot(nOut.xyz, Vector3Rotate(vPtAL, rotA).xyz));
+
+                        const VectorSingle rBLoc = Vector3InverseRotate(ptW - posB, rotB);
+                        const VectorSingle vPtBL = VectorSingle(other.m_impDv[ib].lin) + Cross(VectorSingle(other.m_impDv[ib].ang), rBLoc);
+                        const f32 invB = Max(0.0f, Dot((-nOut).xyz, Vector3Rotate(vPtBL, rotB).xyz));
+
+                        const f32 effInvN = invA + invB;
+                        if(effInvN <= 1.0e-8f)
+                            continue;
+
+                        ArticulationContactConstraint pc;
+                        pc.linkIdx = ia;
+                        pc.linkIdxB = ib;
+                        pc.linkShapeId = sidA;
+                        pc.hitShapeId = sidB;
+                        pc.hitTriangleIndex = m.materialTriangleB;
+                        pc.ptA = f32x4(ptW, 0.0f);
+                        pc.ptB = f32x4(ptW, 0.0f);
+                        pc.cachedQA = f32x4(rotA);
+                        pc.cachedRLocA = f32x4(rALoc, 0.0f);
+                        pc.cachedQB = f32x4(rotB);
+                        pc.cachedRLocB = f32x4(rBLoc, 0.0f);
+                        pc.normalOut = f32x4(nOut, 0.0f);
+                        pc.nA2B = f32x4(nA2B, 0.0f);
+                        pc.depth = Max(0.0f, -sep);
+                        pc.friction = effMu;
+                        pc.restitution = effRest;
+                        pc.effInvN = effInvN;
+                        pc.hasCachedUnit = this.tryStorePgsUnitResponse(nA, true, unitEntriesUsedA, maxUnitEntriesA, pc.unitOffset, pc.unitCount);
+                        pc.hasCachedUnitB = other.tryStorePgsUnitResponse(nB, true, unitEntriesUsedB, maxUnitEntriesB, pc.unitOffsetB, pc.unitCountB);
+
+                        if(effMu > 0.0f){
+                            VectorSingle t1(0.0f);
+                            VectorSingle t2(0.0f);
+                            ComputeTangentBasisFromUnitNormal(nOut, t1, t2);
+                            pc.t1Dir = f32x4(t1, 0.0f);
+                            pc.t2Dir = f32x4(t2, 0.0f);
+                            if(this.evaluateWorldImpulseSweep(ia, ptW, t1, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(ib, ptW, -t1, other.m_impU3, other.m_impDv)){
+                                const VectorSingle vt1A = VectorSingle(this.m_impDv[ia].lin) + Cross(VectorSingle(this.m_impDv[ia].ang), rALoc);
+                                const VectorSingle vt1B = VectorSingle(other.m_impDv[ib].lin) + Cross(VectorSingle(other.m_impDv[ib].ang), rBLoc);
+                                pc.effInvT1 = Max(0.0f, Dot(t1.xyz, Vector3Rotate(vt1A, rotA).xyz)) + Max(0.0f, Dot((-t1).xyz, Vector3Rotate(vt1B, rotB).xyz));
+                                pc.hasCachedUnitT1 = this.tryStorePgsUnitResponse(nA, true, unitEntriesUsedA, maxUnitEntriesA, pc.unitOffsetT1, pc.unitCountT1);
+                                pc.hasCachedUnitBT1 = other.tryStorePgsUnitResponse(nB, true, unitEntriesUsedB, maxUnitEntriesB, pc.unitOffsetBT1, pc.unitCountBT1);
+                            }
+                            if(this.evaluateWorldImpulseSweep(ia, ptW, t2, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(ib, ptW, -t2, other.m_impU3, other.m_impDv)){
+                                const VectorSingle vt2A = VectorSingle(this.m_impDv[ia].lin) + Cross(VectorSingle(this.m_impDv[ia].ang), rALoc);
+                                const VectorSingle vt2B = VectorSingle(other.m_impDv[ib].lin) + Cross(VectorSingle(other.m_impDv[ib].ang), rBLoc);
+                                pc.effInvT2 = Max(0.0f, Dot(t2.xyz, Vector3Rotate(vt2A, rotA).xyz)) + Max(0.0f, Dot((-t2).xyz, Vector3Rotate(vt2B, rotB).xyz));
+                                pc.hasCachedUnitT2 = this.tryStorePgsUnitResponse(nA, true, unitEntriesUsedA, maxUnitEntriesA, pc.unitOffsetT2, pc.unitCountT2);
+                                pc.hasCachedUnitBT2 = other.tryStorePgsUnitResponse(nB, true, unitEntriesUsedB, maxUnitEntriesB, pc.unitOffsetBT2, pc.unitCountBT2);
+                            }
+                            pc.hasTangentCache = true;
+                        }
+                        this.m_pairContactsScratch.push_back(pc);
+                    }
+                }
+            }
+        }
+    }
+
+    if(this.m_pairContactsScratch.empty())
+        return;
+
+    this.wake();
+    other.wake();
+    const u32 iters = Max(1u, Max(this.solverIterations, other.solverIterations));
+    for(u32 iter = 0u; iter < iters; ++iter){
+        for(usize ci = 0u; ci < this.m_pairContactsScratch.size(); ++ci){
+            mut ArticulationContactConstraint c = this.m_pairContactsScratch[ci];
+            const VectorSingle ptW(c.ptA);
+            const VectorSingle nOut(c.normalOut);
+            const VectorSingle rotA(c.cachedQA);
+            const VectorSingle rALoc(c.cachedRLocA);
+            const VectorSingle rotB(c.cachedQB);
+            const VectorSingle rBLoc(c.cachedRLocB);
+
+            const VectorSingle vRel = this.linkPointWorldVelocityCached(c.linkIdx, rotA, rALoc) - other.linkPointWorldVelocityCached(c.linkIdxB, rotB, rBLoc);
+            const f32 vRelN = Dot(vRel.xyz, nOut.xyz);
+            f32 targetRelN = 0.0f;
+            if(vRelN < -0.5f && c.lambdaN <= 0.0f)
+                targetRelN = -c.restitution * vRelN;
+            const f32 dLambdaN = (targetRelN - vRelN) / c.effInvN;
+            const f32 newLambdaN = Max(0.0f, c.lambdaN + dLambdaN);
+            const f32 appliedN = newLambdaN - c.lambdaN;
+            c.lambdaN = newLambdaN;
+            if(Abs(VectorSingle(appliedN)).x > 0.0f){
+                if(c.hasCachedUnit && c.hasCachedUnitB){
+                    this.applyCachedUnitImpulseDelta(c.unitOffset, c.unitCount, appliedN);
+                    this.accumulateReactionImpulseOnLink(c.linkIdx, ptW, nOut * appliedN, invSubDt);
+                    other.applyCachedUnitImpulseDelta(c.unitOffsetB, c.unitCountB, appliedN);
+                    other.accumulateReactionImpulseOnLink(c.linkIdxB, ptW, -nOut * appliedN, invSubDt);
+                }
+                else if(this.evaluateWorldImpulseSweep(c.linkIdx, ptW, nOut, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(c.linkIdxB, ptW, -nOut, other.m_impU3, other.m_impDv)){
+                    this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, appliedN);
+                    this.accumulateReactionImpulseOnLink(c.linkIdx, ptW, nOut * appliedN, invSubDt);
+                    other.applyImpulseSweepActiveDelta(other.m_impU3, other.m_impDv, appliedN);
+                    other.accumulateReactionImpulseOnLink(c.linkIdxB, ptW, -nOut * appliedN, invSubDt);
+                }
+            }
+
+            const VectorSingle oldLambdaT = VectorSingle(c.lambdaT) - nOut * Dot(VectorSingle(c.lambdaT).xyz, nOut.xyz);
+            if((c.lambdaN > 0.0f && c.friction > 0.0f) || LengthSq(oldLambdaT.xyz) > 1.0e-12f){
+                VectorSingle t1(0.0f);
+                VectorSingle t2(0.0f);
+                f32 effInv1 = 0.0f;
+                f32 effInv2 = 0.0f;
+                if(c.hasTangentCache){
+                    t1 = VectorSingle(c.t1Dir);
+                    t2 = VectorSingle(c.t2Dir);
+                    effInv1 = c.effInvT1;
+                    effInv2 = c.effInvT2;
+                }
+                else{
+                    ComputeTangentBasisFromUnitNormal(nOut, t1, t2);
+                    if(this.evaluateWorldImpulseSweep(c.linkIdx, ptW, t1, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(c.linkIdxB, ptW, -t1, other.m_impU3, other.m_impDv)){
+                        const VectorSingle vt1A = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc);
+                        const VectorSingle vt1B = VectorSingle(other.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(other.m_impDv[c.linkIdxB].ang), rBLoc);
+                        effInv1 = Max(0.0f, Dot(t1.xyz, Vector3Rotate(vt1A, rotA).xyz)) + Max(0.0f, Dot((-t1).xyz, Vector3Rotate(vt1B, rotB).xyz));
+                    }
+                    if(this.evaluateWorldImpulseSweep(c.linkIdx, ptW, t2, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(c.linkIdxB, ptW, -t2, other.m_impU3, other.m_impDv)){
+                        const VectorSingle vt2A = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc);
+                        const VectorSingle vt2B = VectorSingle(other.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(other.m_impDv[c.linkIdxB].ang), rBLoc);
+                        effInv2 = Max(0.0f, Dot(t2.xyz, Vector3Rotate(vt2A, rotA).xyz)) + Max(0.0f, Dot((-t2).xyz, Vector3Rotate(vt2B, rotB).xyz));
+                    }
+                }
+
+                const VectorSingle vRelAfter = this.linkPointWorldVelocityCached(c.linkIdx, rotA, rALoc) - other.linkPointWorldVelocityCached(c.linkIdxB, rotB, rBLoc);
+                const f32 limF = c.friction * c.lambdaN;
+                f32 dLam1 = 0.0f;
+                f32 dLam2 = 0.0f;
+                VectorSingle newLambdaT(0.0f);
+                VectorSingle dLambdaT(0.0f);
+                this.computeClampedTangentImpulseDelta(oldLambdaT, t1, t2, vRelAfter, effInv1, effInv2, 0.0f, 0.0f, limF, limF, newLambdaT, dLambdaT, dLam1, dLam2);
+                c.lambdaT = f32x4(newLambdaT, 0.0f);
+                const f32 dTSq = LengthSq(dLambdaT.xyz);
+                if(dTSq > 1.0e-12f){
+                    if(c.hasCachedUnitT1 && c.hasCachedUnitT2 && c.hasCachedUnitBT1 && c.hasCachedUnitBT2){
+                        if(Abs(VectorSingle(dLam1)).x > 1.0e-9f){
+                            this.applyCachedUnitImpulseDelta(c.unitOffsetT1, c.unitCountT1, dLam1);
+                            other.applyCachedUnitImpulseDelta(c.unitOffsetBT1, c.unitCountBT1, dLam1);
+                        }
+                        if(Abs(VectorSingle(dLam2)).x > 1.0e-9f){
+                            this.applyCachedUnitImpulseDelta(c.unitOffsetT2, c.unitCountT2, dLam2);
+                            other.applyCachedUnitImpulseDelta(c.unitOffsetBT2, c.unitCountBT2, dLam2);
+                        }
+                        this.accumulateReactionImpulseOnLink(c.linkIdx, ptW, dLambdaT, invSubDt);
+                        other.accumulateReactionImpulseOnLink(c.linkIdxB, ptW, -dLambdaT, invSubDt);
+                    }
+                    else{
+                        const f32 dTMag = Sqrt(VectorSingle(dTSq)).x;
+                        const VectorSingle dTDir = dLambdaT * (1.0f / dTMag);
+                        if(this.evaluateWorldImpulseSweep(c.linkIdx, ptW, dTDir, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(c.linkIdxB, ptW, -dTDir, other.m_impU3, other.m_impDv)){
+                            this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, dTMag);
+                            this.accumulateReactionImpulseOnLink(c.linkIdx, ptW, dLambdaT, invSubDt);
+                            other.applyImpulseSweepActiveDelta(other.m_impU3, other.m_impDv, dTMag);
+                            other.accumulateReactionImpulseOnLink(c.linkIdxB, ptW, -dLambdaT, invSubDt);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    b8 anyPairPen = false;
+    for(usize ci = 0u; ci < this.m_pairContactsScratch.size(); ++ci){
+        if(this.m_pairContactsScratch[ci].depth > 0.002f && this.m_pairContactsScratch[ci].effInvN > 1.0e-8f){
+            anyPairPen = true;
+            break;
+        }
+    }
+    if(anyPairPen){
+        this.m_pairPosLamAScratch.assign(this.m_pairContactsScratch.size(), 0.0f);
+        this.m_posDqdScratch.assign(nA, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        this.m_posDvScratch.assign(nA, SpatialVec());
+        this.m_pairPosDqdBScratch.assign(nB, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        this.m_pairPosDvBScratch.assign(nB, SpatialVec());
+        b8 anyPairCorr = false;
+        for(u32 pIter = 0u; pIter < 2u; ++pIter){
+            for(usize ci = 0u; ci < this.m_pairContactsScratch.size(); ++ci){
+                in ArticulationContactConstraint c = this.m_pairContactsScratch[ci];
+                if(c.depth <= 0.002f || c.effInvN <= 1.0e-8f)
+                    continue;
+                const VectorSingle nOut(c.normalOut);
+                const VectorSingle rotA(c.cachedQA);
+                const VectorSingle rALoc(c.cachedRLocA);
+                const VectorSingle rotB(c.cachedQB);
+                const VectorSingle rBLoc(c.cachedRLocB);
+                const VectorSingle dispA = Vector3Rotate(VectorSingle(this.m_posDvScratch[c.linkIdx].lin) + Cross(VectorSingle(this.m_posDvScratch[c.linkIdx].ang), rALoc), rotA);
+                const VectorSingle dispB = Vector3Rotate(VectorSingle(this.m_pairPosDvBScratch[c.linkIdxB].lin) + Cross(VectorSingle(this.m_pairPosDvBScratch[c.linkIdxB].ang), rBLoc), rotB);
+                const f32 penErr = (c.depth - 0.002f) - Dot((dispA - dispB).xyz, nOut.xyz);
+                const f32 dPosN = penErr / c.effInvN;
+                const f32 prevP = this.m_pairPosLamAScratch[ci];
+                const f32 nextP = Max(0.0f, prevP + dPosN);
+                const f32 appP = nextP - prevP;
+                this.m_pairPosLamAScratch[ci] = nextP;
+                if(Abs(VectorSingle(appP)).x <= 1.0e-7f)
+                    continue;
+                anyPairCorr = true;
+                if(c.hasCachedUnit && c.hasCachedUnitB){
+                    this.accumulateSplitPosDeltaFromCachedUnit(c.unitOffset, c.unitCount, appP, this.m_posDqdScratch, this.m_posDvScratch);
+                    other.accumulateSplitPosDeltaFromCachedUnit(c.unitOffsetB, c.unitCountB, appP, this.m_pairPosDqdBScratch, this.m_pairPosDvBScratch);
+                }
+            }
+        }
+        if(anyPairCorr){
+            this.applySplitImpulsePosDeltas(this.m_posDqdScratch, this.m_posDvScratch);
+            other.applySplitImpulsePosDeltas(this.m_pairPosDqdBScratch, this.m_pairPosDvBScratch);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

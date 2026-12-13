@@ -1,0 +1,194 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/articulation_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Transform3D Articulation::computeJointTransform(in usize idx)const{
+    in ArticulationLinkDef d = this.linkDefs[idx];
+    in ArticulationLinkState s = this.linkStates[idx];
+    if(d.jointType == ArticulationJointType::Fixed)
+        return Transform3D();
+    if(d.jointType == ArticulationJointType::Spherical)
+        return Transform3D(VectorSingle(0.0f), SafeNormalizeQuat(VectorSingle(s.jointRotation)));
+    VectorSingle a0(0.0f);
+    VectorSingle a1(0.0f);
+    VectorSingle a2(0.0f);
+    this.resolveLinkBasis(idx, d, a0, a1, a2);
+    if(d.jointType == ArticulationJointType::Revolute)
+        return Transform3D(VectorSingle(0.0f), QuaternionRotationNormal(a0, s.q3.x));
+    if(d.jointType == ArticulationJointType::Helical)
+        return Transform3D(a0 * (d.screwPitch * s.q3.x), QuaternionRotationNormal(a0, s.q3.x));
+    if(d.jointType == ArticulationJointType::Prismatic)
+        return Transform3D(a0 * s.q3.x, VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
+    if(d.jointType == ArticulationJointType::Universal){
+        const VectorSingle qRot = SafeNormalizeQuat(QuaternionMultiply(QuaternionRotationNormal(a0, s.q3.x), QuaternionRotationNormal(a1, s.q3.y)));
+        return Transform3D(VectorSingle(0.0f), qRot);
+    }
+    return Transform3D(a0 * s.q3.x + a1 * s.q3.y, QuaternionRotationNormal(a2, s.q3.z));
+}
+
+void Articulation::computeForwardKinematics(){
+    const usize n = this.linkDefs.size();
+    if(this.m_relP2C.size() < n)
+        this.m_rootFactors.resize(n);
+    this.m_relP2C.resize(n);
+    for(usize i = 0u; i < n; ++i){
+        in ArticulationLinkDef d = this.linkDefs[i];
+        mut ArticulationLinkState s = this.linkStates[i];
+        if(i == 0u){
+            s.worldTransform = this.baseTransform;
+            this.m_relP2C[i] = Transform3D();
+        }
+        else if(this.isRootLink(i)){
+            this.m_relP2C[i] = d.parentToJoint;
+            if(!d.floatingRoot)
+                s.worldTransform = ComposeTransform(this.baseTransform, d.parentToJoint);
+        }
+        else if(this.isLinkDetached(i)){
+            continue;
+        }
+        else{
+            const Transform3D jRel = ComposeTransform(d.parentToJoint, ComposeTransform(this.computeJointTransform(i), d.jointToChild));
+            this.m_relP2C[i] = jRel;
+            s.worldTransform = ComposeTransform(this.linkStates[d.parentIndex].worldTransform, jRel);
+        }
+    }
+    this.m_syncedBaseTransform = this.baseTransform;
+    this.m_fkDirty = false;
+    this.m_fkValid = true;
+    this.m_linkShapeCacheValid = false;
+    this.m_aggregateAabbValid = false;
+    this.m_aggregateEnvAabbValid = false;
+}
+
+void Articulation::recomputeLinkFkTransform(in usize i){
+    const usize n = this.linkDefs.size();
+    if(i >= n || this.isRootLink(i) || this.isLinkDetached(i))
+        return;
+    if(this.m_relP2C.size() < n)
+        this.m_rootFactors.resize(n);
+    this.m_relP2C.resize(n);
+    in ArticulationLinkDef d = this.linkDefs[i];
+    const Transform3D jRel = ComposeTransform(d.parentToJoint, ComposeTransform(this.computeJointTransform(i), d.jointToChild));
+    this.m_relP2C[i] = jRel;
+    this.linkStates[i].worldTransform = ComposeTransform(this.linkStates[d.parentIndex].worldTransform, jRel);
+    if(this.m_hasPoseDependentSubspace && i < this.m_linkSubspaces.size() && (d.jointType == ArticulationJointType::Universal || d.jointType == ArticulationJointType::Planar)){
+        this.m_linkSubspaces[i] = this.computeJointSubspaceFromBasis(
+            i,
+            VectorSingle(this.m_linkBasisAxis0[i]),
+            VectorSingle(this.m_linkBasisAxis1[i]),
+            VectorSingle(this.m_linkBasisAxis2[i])
+        );
+    }
+}
+
+b8 Articulation::evaluateEllipticSwingLimit(
+    in ArticulationLinkDef d,
+    in f32 swingY,
+    in f32 swingZ,
+    mut f32 outClampedY,
+    mut f32 outClampedZ,
+    mut f32 outInvR,
+    mut b8 outHasGradNorm,
+    mut f32 outNormY,
+    mut f32 outNormZ
+)const{
+    outClampedY = swingY;
+    outClampedZ = swingZ;
+    outInvR = 1.0f;
+    outHasGradNorm = false;
+    outNormY = 0.0f;
+    outNormZ = 0.0f;
+    const b8 enY = this.isLimitEnabledOnDof(d, 1u);
+    const b8 enZ = this.isLimitEnabledOnDof(d, 2u);
+    if(!enY && !enZ)
+        return false;
+    f32 yLo = -s_Pi; f32 yHi = s_Pi;
+    f32 zLo = -s_Pi; f32 zHi = s_Pi;
+    this.resolveAxisLimit(d, 1u, yLo, yHi);
+    this.resolveAxisLimit(d, 2u, zLo, zHi);
+    f32 limY = Max(1.0e-3f, yHi);
+    if(swingY < 0.0f)
+        limY = Max(1.0e-3f, -yLo);
+    f32 limZ = Max(1.0e-3f, zHi);
+    if(swingZ < 0.0f)
+        limZ = Max(1.0e-3f, -zLo);
+    f32 u = 0.0f;
+    f32 v = 0.0f;
+    if(enY)
+        u = swingY / limY;
+    if(enZ)
+        v = swingZ / limZ;
+    const f32 rSq = u * u + v * v;
+    if(rSq <= 1.0f)
+        return false;
+    outInvR = Rsqrt(VectorSingle(rSq)).x;
+    if(enY)
+        outClampedY = (u * outInvR) * limY;
+    if(enZ)
+        outClampedZ = (v * outInvR) * limZ;
+    f32 gradY = 0.0f;
+    f32 gradZ = 0.0f;
+    if(enY)
+        gradY = u / limY;
+    if(enZ)
+        gradZ = v / limZ;
+    const f32 gLenSq = gradY * gradY + gradZ * gradZ;
+    if(gLenSq > 1.0e-8f){
+        const f32 gInv = Rsqrt(VectorSingle(gLenSq)).x;
+        outNormY = gradY * gInv;
+        outNormZ = gradZ * gInv;
+        outHasGradNorm = true;
+    }
+    return true;
+}
+
+void Articulation::resolveAxisDriveParams(
+    in ArticulationLinkDef d,
+    in u32 dofIdx,
+    mut f32 outPos,
+    mut f32 outVel,
+    mut f32 outStiffness,
+    mut f32 outDamping,
+    mut f32 outMaxForce
+)const{
+    outPos = this.readLinkDofVal(VectorSingle(d.driveTargetPos3), dofIdx);
+    outVel = this.readLinkDofVal(VectorSingle(d.driveTargetVel3), dofIdx);
+    outStiffness = this.readLinkDofVal(VectorSingle(d.driveStiffness3), dofIdx);
+    outDamping = this.readLinkDofVal(VectorSingle(d.driveDamping3), dofIdx);
+    outMaxForce = this.readLinkDofVal(VectorSingle(d.driveMaxForce3), dofIdx);
+}
+
+b8 Articulation::isOwnProxyBody(in BodyId bodyId)const{
+    if(this.m_cachedProxyBodies.size() == this.linkDefs.size()){
+        if(!this.m_ownBodyUseMap){
+            const u32 bIdx = bodyId.index;
+            if(bIdx >= this.m_ownBodyIdxMin){
+                const usize rel = cast<usize>(bIdx - this.m_ownBodyIdxMin);
+                if(rel < this.m_ownBodyLookup.size())
+                    return this.m_ownBodyLookup[rel] == bodyId;
+            }
+            return false;
+        }
+        const auto it = this.m_ownBodyFallbackMap.find(cast<u64>(bodyId.index));
+        if(it != this.m_ownBodyFallbackMap.end()){
+            const usize lIdx = cast<usize>(it.value());
+            return lIdx < this.linkDefs.size() && this.linkDefs[lIdx].proxyBodyId == bodyId;
+        }
+        return false;
+    }
+    for(usize i = 0u; i < this.linkDefs.size(); ++i){
+        if(this.linkDefs[i].proxyBodyId == bodyId)
+            return true;
+    }
+    return false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

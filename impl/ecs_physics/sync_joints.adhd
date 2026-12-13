@@ -1,0 +1,962 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/sync_lifecycle.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 EcsSixDofAxisBitEqual(in SixDofAxisConfig a, in SixDofAxisConfig b){
+    return a.motion == b.motion
+        && a.lowerLimit == b.lowerLimit
+        && a.upperLimit == b.upperLimit
+        && a.motorTargetVelocity == b.motorTargetVelocity
+        && a.motorTargetPosition == b.motorTargetPosition
+        && a.maxMotorForce == b.maxMotorForce
+        && a.springHertz == b.springHertz
+        && a.springDampingRatio == b.springDampingRatio
+        && a.enableMotor == b.enableMotor
+        && a.enableSpring == b.enableSpring;
+}
+
+VectorSingle ResolveEcsJointEntityScaleWithHint(
+    in EntityID ent,
+    in b8 hasParent,
+    mut World world,
+    in HashMap<EntityID, EcsWorldPose> poseCache
+){
+    if(hasParent)
+        return ResolveEntityWorldScaleFast(ent, world, poseCache);
+    const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(ent);
+    if(xfOpt.has_value())
+        return VectorSingle(xfOpt.value().scale);
+    return VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+}
+
+b8 EcsJointTypeUsesLinearScale(in JointType t){
+    return t == JointType::Distance
+        || t == JointType::Rope
+        || t == JointType::Prismatic
+        || t == JointType::Wheel
+        || t == JointType::Pulley
+        || t == JointType::Path
+        || t == JointType::SixDof;
+}
+
+f32 ScaleEcsJointLinearValue(in f32 v, in f32 factor){
+    if(!IsFinite(VectorSingle(v)) || Abs(VectorSingle(v)).x >= s_HugeCoordinate * 0.5f)
+        return v;
+    return v * factor;
+}
+
+f32 ComputeEcsJointUniformScale(in VectorSingle scaleVec){
+    const VectorSingle absS = Abs(scaleVec);
+    return Max(Length(absS.xyz) * 0.577350269f, 1.0e-4f);
+}
+
+f32 ComputeEcsJointAxisScale(in VectorSingle rawAxis, in VectorSingle scaleVec){
+    const VectorSingle unitAxis = SafeNormalizeVec3(rawAxis, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    const VectorSingle scaledAxis = VectorSetW(unitAxis * scaleVec, 0.0f);
+    return Max(Length(scaledAxis.xyz), 1.0e-4f);
+}
+
+JointSettings BuildScaledEcsJointSettings(
+    in JointSettings rawJs,
+    in VectorSingle scaleA,
+    in VectorSingle scaleB
+){
+    JointSettings s = rawJs;
+    s.localAnchorA = f32x4(VectorSingle(rawJs.localAnchorA) * scaleA, 0.0f);
+    s.localAnchorB = f32x4(VectorSingle(rawJs.localAnchorB) * scaleB, 0.0f);
+    s.linearOffset = f32x4(VectorSingle(rawJs.linearOffset) * scaleA, 0.0f);
+    const f32 scalarA = ComputeEcsJointUniformScale(scaleA);
+    const f32 scalarB = ComputeEcsJointUniformScale(scaleB);
+    const f32 axisScaleA = ComputeEcsJointAxisScale(VectorSingle(rawJs.localAxisA), scaleA);
+    if(rawJs.type == JointType::Distance || rawJs.type == JointType::Rope){
+        s.length = ScaleEcsJointLinearValue(rawJs.length, scalarA);
+        s.minLength = ScaleEcsJointLinearValue(rawJs.minLength, scalarA);
+        s.maxLength = ScaleEcsJointLinearValue(rawJs.maxLength, scalarA);
+    }
+    else if(rawJs.type == JointType::Prismatic){
+        s.lowerLimit = ScaleEcsJointLinearValue(rawJs.lowerLimit, axisScaleA);
+        s.upperLimit = ScaleEcsJointLinearValue(rawJs.upperLimit, axisScaleA);
+        s.springTarget = ScaleEcsJointLinearValue(rawJs.springTarget, axisScaleA);
+    }
+    else if(rawJs.type == JointType::Wheel){
+        s.suspensionRestLength = ScaleEcsJointLinearValue(rawJs.suspensionRestLength, axisScaleA);
+        s.lowerLimit = ScaleEcsJointLinearValue(rawJs.lowerLimit, axisScaleA);
+        s.upperLimit = ScaleEcsJointLinearValue(rawJs.upperLimit, axisScaleA);
+    }
+    else if(rawJs.type == JointType::Pulley){
+        s.lengthA = ScaleEcsJointLinearValue(rawJs.lengthA, scalarA);
+        s.lengthB = ScaleEcsJointLinearValue(rawJs.lengthB, scalarB);
+        s.length = ScaleEcsJointLinearValue(rawJs.length, scalarA);
+    }
+    else if(rawJs.type == JointType::SixDof){
+        const VectorSingle absA = Max(Abs(scaleA), VectorSingle(1.0e-4f));
+        Array<f32, 3u> axS;
+        axS[0u] = absA.x;
+        axS[1u] = absA.y;
+        axS[2u] = absA.z;
+        for(u32 ai = 0u; ai < 3u; ++ai){
+            const f32 f = axS[ai];
+            s.sixDofAxes[ai].lowerLimit = ScaleEcsJointLinearValue(rawJs.sixDofAxes[ai].lowerLimit, f);
+            s.sixDofAxes[ai].upperLimit = ScaleEcsJointLinearValue(rawJs.sixDofAxes[ai].upperLimit, f);
+            s.sixDofAxes[ai].motorTargetPosition = ScaleEcsJointLinearValue(rawJs.sixDofAxes[ai].motorTargetPosition, f);
+            s.sixDofAxes[ai].motorTargetVelocity = ScaleEcsJointLinearValue(rawJs.sixDofAxes[ai].motorTargetVelocity, f);
+        }
+    }
+    return s;
+}
+
+b8 MatchesEcsJointFastCache(
+    in JointId jointId,
+    in EntityID jointEntity,
+    in EntityID bodyEntityA,
+    in EntityID bodyEntityB,
+    in BodyId boundBodyIdA,
+    in BodyId boundBodyIdB,
+    in JointType jointType,
+    in b8 useReferenceRotation,
+    in EntityID refJointEntityA,
+    in EntityID refJointEntityB,
+    in Name refJointNameA,
+    in Name refJointNameB,
+    in VectorSingle localAnchorA,
+    in VectorSingle localAnchorB,
+    in VectorSingle localAxisA,
+    in VectorSingle localAxisB,
+    in VectorSingle linearOffset,
+    in Vector<EcsJointFastCache> jointFastCache,
+    in Vector<EcsSlotOwner> bodyIndexToEntityRef,
+    in b8 hasAnyPhysicsParents,
+    in b8 jointBodyHandlesTrusted,
+    in b8 anyBodyScaleChangedThisFrame,
+    mut World worldForJoints,
+    in PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsWorldPose> poseCache
+){
+    if(
+        !jointId.valid()
+        || jointId.index >= cast<u32>(jointFastCache.size())
+        || refJointEntityA.valid()
+        || refJointEntityB.valid()
+        || refJointNameA != s_NameNone
+        || refJointNameB != s_NameNone
+    )
+        return false;
+    in EcsJointFastCache jCache = jointFastCache[jointId.index];
+    if(
+        !jCache.valid
+        || jCache.generation != jointId.generation
+        || jCache.jointEntity != jointEntity
+        || jCache.structure.referenceJointA.valid()
+        || jCache.structure.referenceJointB.valid()
+        || !(bodyEntityA == jCache.entA)
+        || !(bodyEntityB == jCache.entB)
+        || !(boundBodyIdA == jCache.bodyIdA)
+        || !(boundBodyIdB == jCache.bodyIdB)
+        || jCache.bodyIdA.index >= cast<u32>(bodyIndexToEntityRef.size())
+        || !(bodyIndexToEntityRef[jCache.bodyIdA.index].entity == jCache.entA)
+        || bodyIndexToEntityRef[jCache.bodyIdA.index].generation != jCache.bodyIdA.generation
+        || jCache.bodyIdB.index >= cast<u32>(bodyIndexToEntityRef.size())
+        || !(bodyIndexToEntityRef[jCache.bodyIdB.index].entity == jCache.entB)
+        || bodyIndexToEntityRef[jCache.bodyIdB.index].generation != jCache.bodyIdB.generation
+        || jointType != jCache.structure.type
+        || useReferenceRotation != jCache.structure.useReferenceRotation
+        || !EcsVec4NearlyEqual(localAxisA, VectorSingle(jCache.structure.localAxisA), 1.0e-5f)
+        || !EcsVec4NearlyEqual(localAxisB, VectorSingle(jCache.structure.localAxisB), 1.0e-5f)
+        || !worldForJoints.alive(jCache.entA)
+        || !worldForJoints.alive(jCache.entB)
+        || !physicsWorld.isValidJoint(jointId)
+        || (!jointBodyHandlesTrusted && (!physicsWorld.isValidBody(jCache.bodyIdA) || !physicsWorld.isValidBody(jCache.bodyIdB)))
+    )
+        return false;
+
+    if(!anyBodyScaleChangedThisFrame && !hasAnyPhysicsParents && jointBodyHandlesTrusted){
+        return EcsVec4NearlyEqual(localAnchorA, VectorSingle(jCache.localAnchorA), 1.0e-5f)
+            && EcsVec4NearlyEqual(localAnchorB, VectorSingle(jCache.localAnchorB), 1.0e-5f)
+            && EcsVec4NearlyEqual(linearOffset, VectorSingle(jCache.rawLinearOffset), 1.0e-5f);
+    }
+
+    const b8 hasParentA = hasAnyPhysicsParents && bodyIndexToEntityRef[jCache.bodyIdA.index].hasPhysicsParent;
+    const b8 hasParentB = hasAnyPhysicsParents && bodyIndexToEntityRef[jCache.bodyIdB.index].hasPhysicsParent;
+    const VectorSingle fastScaleA = ResolveEcsJointEntityScaleWithHint(jCache.entA, hasParentA, worldForJoints, poseCache);
+    const VectorSingle fastScaleB = ResolveEcsJointEntityScaleWithHint(jCache.entB, hasParentB, worldForJoints, poseCache);
+    if(EcsJointTypeUsesLinearScale(jointType)){
+        if(!EcsVec4NearlyEqual(fastScaleA, VectorSingle(jCache.structure.scaleA), 1.0e-5f)
+            || !EcsVec4NearlyEqual(fastScaleB, VectorSingle(jCache.structure.scaleB), 1.0e-5f))
+            return false;
+    }
+    const VectorSingle fastScaledAnchorA = localAnchorA * fastScaleA;
+    const VectorSingle fastScaledAnchorB = localAnchorB * fastScaleB;
+    const VectorSingle fastScaledOffset = linearOffset * fastScaleA;
+    return EcsVec4NearlyEqual(fastScaledAnchorA, VectorSingle(jCache.structure.scaledAnchorA), 1.0e-5f)
+        && EcsVec4NearlyEqual(fastScaledAnchorB, VectorSingle(jCache.structure.scaledAnchorB), 1.0e-5f)
+        && EcsVec4NearlyEqual(fastScaledOffset, VectorSingle(jCache.structure.scaledLinearOffset), 1.0e-5f);
+}
+
+EntityID ResolveNamedJointTargetEntity(
+    in EntityID ownerEntity,
+    in Name entityName,
+    in b8 forceReResolve,
+    in World world,
+    in EcsScopedEntityNames scopedNames,
+    mut EntityID inOutEntity
+){
+    if((!inOutEntity.valid() || !world.alive(inOutEntity) || forceReResolve) && entityName != s_NameNone){
+        const EntityID resolved = scopedNames.resolve(ownerEntity, entityName);
+        if(resolved.valid())
+            inOutEntity = resolved;
+        else
+            inOutEntity = s_InvalidEntityId;
+    }
+    return inOutEntity;
+}
+
+b8 ResetTrackedSyncJointAndFail(
+    mut JointId inOutJointId,
+    mut BodyId inOutBoundA,
+    mut BodyId inOutBoundB,
+    mut b8 inOutHasStructure,
+    mut b8 inOutBroken,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
+    mut EcsPhysicsSyncScratch scratch
+){
+    DestroyTrackedEcsJoint(inOutJointId, physicsWorld, jointIndexToEntity, scratch);
+    inOutJointId = JointId();
+    inOutBoundA = BodyId();
+    inOutBoundB = BodyId();
+    inOutHasStructure = false;
+    inOutBroken = false;
+    return false;
+}
+
+b8 SyncSingleEcsJointEntry(
+    in EntityID ownerEntity,
+    mut JointEntry je,
+    in Span<f32x4> pathPoints,
+    in b8 dirtyRequested,
+    in HashMap<EntityID, EcsEntityPhysicsRecord> bodiesRef,
+    in EcsScopedEntityNames scopedNamesRef,
+    in Vector<EcsSlotOwner> bodyIndexToEntityRef,
+    in b8 hasAnyPhysicsParents,
+    mut World worldForJoints,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
+    mut EcsPhysicsSyncScratch scratch,
+    mut JointId inOutJointId,
+    mut BodyId inOutBoundA,
+    mut BodyId inOutBoundB,
+    mut EcsJointStructuralSnapshot inOutStructure,
+    mut b8 inOutHasStructure,
+    mut b8 inOutBroken,
+    mut b8 outNeedsDeferredRetry
+){
+    const EntityID entA = ResolveNamedJointTargetEntity(ownerEntity, je.bodyEntityNameA, dirtyRequested, worldForJoints, scopedNamesRef, je.bodyEntityA);
+    const EntityID entB = ResolveNamedJointTargetEntity(ownerEntity, je.bodyEntityNameB, dirtyRequested, worldForJoints, scopedNamesRef, je.bodyEntityB);
+
+    const auto foundA = bodiesRef.find(entA);
+    const auto foundB = bodiesRef.find(entB);
+    if(
+        foundA == bodiesRef.end()
+        || foundB == bodiesRef.end()
+        || !foundA.value().bodyId.valid()
+        || !foundB.value().bodyId.valid()
+        || !physicsWorld.isValidBody(foundA.value().bodyId)
+        || !physicsWorld.isValidBody(foundB.value().bodyId)
+    ){
+        return ResetTrackedSyncJointAndFail(inOutJointId, inOutBoundA, inOutBoundB, inOutHasStructure, inOutBroken, physicsWorld, jointIndexToEntity, scratch);
+    }
+
+    const BodyId bodyIdA = foundA.value().bodyId;
+    const BodyId bodyIdB = foundB.value().bodyId;
+
+    JointId refJointIdA;
+    JointId refJointIdB;
+    if(je.settings.type == JointType::Gear || je.settings.type == JointType::RackAndPinion){
+        const EntityID entRefA = ResolveNamedJointTargetEntity(ownerEntity, je.referenceJointEntityNameA, dirtyRequested, worldForJoints, scopedNamesRef, je.referenceJointEntityA);
+        const EntityID entRefB = ResolveNamedJointTargetEntity(ownerEntity, je.referenceJointEntityNameB, dirtyRequested, worldForJoints, scopedNamesRef, je.referenceJointEntityB);
+        const b8 wantsRefA = je.referenceJointEntityA.valid() || je.referenceJointEntityNameA != s_NameNone;
+        const b8 wantsRefB = je.referenceJointEntityB.valid() || je.referenceJointEntityNameB != s_NameNone;
+        if(wantsRefA && entRefA.valid() && worldForJoints.alive(entRefA)){
+            const Optional<mut JointComponent> refJcA = worldForJoints.borrowComponent<JointComponent>(entRefA);
+            if(refJcA.has_value()){
+                const JointId candA = refJcA.value().runtimeJointId;
+                if(candA.valid() && physicsWorld.isValidJoint(candA) && !(candA == inOutJointId))
+                    refJointIdA = candA;
+            }
+        }
+        if(wantsRefB && entRefB.valid() && worldForJoints.alive(entRefB)){
+            const Optional<mut JointComponent> refJcB = worldForJoints.borrowComponent<JointComponent>(entRefB);
+            if(refJcB.has_value()){
+                const JointId candB = refJcB.value().runtimeJointId;
+                if(candB.valid() && physicsWorld.isValidJoint(candB) && !(candB == inOutJointId))
+                    refJointIdB = candB;
+            }
+        }
+        if((wantsRefA && !refJointIdA.valid()) || (wantsRefB && !refJointIdB.valid())){
+            outNeedsDeferredRetry = true;
+            return ResetTrackedSyncJointAndFail(inOutJointId, inOutBoundA, inOutBoundB, inOutHasStructure, inOutBroken, physicsWorld, jointIndexToEntity, scratch);
+        }
+    }
+
+    const b8 hasPrevRecord = inOutJointId.valid();
+    const b8 isAliveInWorld = hasPrevRecord && physicsWorld.isValidJoint(inOutJointId);
+    const b8 bodiesChanged = !(inOutBoundA == bodyIdA) || !(inOutBoundB == bodyIdB);
+
+    if(dirtyRequested || bodiesChanged)
+        inOutBroken = false;
+    if(inOutBroken && !dirtyRequested && !bodiesChanged){
+        inOutJointId = JointId();
+        return true;
+    }
+    if(hasPrevRecord && !isAliveInWorld && !dirtyRequested && !bodiesChanged){
+        EraseSlotOwnerAndRecordDestroyed(inOutJointId.index, inOutJointId.generation, jointIndexToEntity, scratch.destroyedJointOwners);
+        ClearJointFastCacheIfMatches(inOutJointId, scratch.jointFastCache);
+        inOutBroken = true;
+        inOutJointId = JointId();
+        return true;
+    }
+
+    b8 hasParentA = false;
+    b8 hasParentB = false;
+    if(hasAnyPhysicsParents){
+        if(
+            bodyIdA.index < cast<u32>(bodyIndexToEntityRef.size())
+            && bodyIndexToEntityRef[bodyIdA.index].entity == entA
+            && bodyIndexToEntityRef[bodyIdA.index].generation == bodyIdA.generation
+        )
+            hasParentA = bodyIndexToEntityRef[bodyIdA.index].hasPhysicsParent;
+        else
+            hasParentA = EntityUsesLocalHierarchyTransform(worldForJoints, entA);
+        if(
+            bodyIdB.index < cast<u32>(bodyIndexToEntityRef.size())
+            && bodyIndexToEntityRef[bodyIdB.index].entity == entB
+            && bodyIndexToEntityRef[bodyIdB.index].generation == bodyIdB.generation
+        )
+            hasParentB = bodyIndexToEntityRef[bodyIdB.index].hasPhysicsParent;
+        else
+            hasParentB = EntityUsesLocalHierarchyTransform(worldForJoints, entB);
+    }
+    const VectorSingle scaleA = ResolveEcsJointEntityScaleWithHint(entA, hasParentA, worldForJoints, scratch.writeBackPoseCache);
+    const VectorSingle scaleB = ResolveEcsJointEntityScaleWithHint(entB, hasParentB, worldForJoints, scratch.writeBackPoseCache);
+    in JointSettings rawJs = je.settings;
+    const JointSettings js = BuildScaledEcsJointSettings(rawJs, scaleA, scaleB);
+    const f32x4 scaledAnchorA = js.localAnchorA;
+    const f32x4 scaledAnchorB = js.localAnchorB;
+    const f32x4 scaledOffset = js.linearOffset;
+
+    EcsJointStructuralSnapshot curStruct;
+    curStruct.type = js.type;
+    curStruct.referenceJointA = refJointIdA;
+    curStruct.referenceJointB = refJointIdB;
+    curStruct.scaledAnchorA = scaledAnchorA;
+    curStruct.scaledAnchorB = scaledAnchorB;
+    curStruct.localAxisA = js.localAxisA;
+    curStruct.localAxisB = js.localAxisB;
+    curStruct.useReferenceRotation = js.useReferenceRotation;
+    curStruct.scaledLinearOffset = scaledOffset;
+    curStruct.scaleA = f32x4(scaleA.x, scaleA.y, scaleA.z, 0.0f);
+    curStruct.scaleB = f32x4(scaleB.x, scaleB.y, scaleB.z, 0.0f);
+
+    const b8 typeMatches = inOutHasStructure
+        && (inOutStructure.type == js.type)
+        && (inOutStructure.useReferenceRotation == js.useReferenceRotation)
+        && (inOutStructure.referenceJointA == curStruct.referenceJointA)
+        && (inOutStructure.referenceJointB == curStruct.referenceJointB);
+    const b8 structureMatches = inOutHasStructure && JointStructuralSnapshotsEqual(inOutStructure, curStruct);
+    b8 offsetChanged = !inOutHasStructure;
+    if(!offsetChanged)
+        offsetChanged = !EcsVec4NearlyEqual(VectorSingle(inOutStructure.scaledLinearOffset), VectorSingle(scaledOffset), 1.0e-5f);
+    b8 scaleChanged = false;
+    if(EcsJointTypeUsesLinearScale(js.type)){
+        if(!inOutHasStructure)
+            scaleChanged = true;
+        else
+            scaleChanged = !EcsVec4NearlyEqual(VectorSingle(inOutStructure.scaleA), VectorSingle(curStruct.scaleA), 1.0e-5f)
+                || !EcsVec4NearlyEqual(VectorSingle(inOutStructure.scaleB), VectorSingle(curStruct.scaleB), 1.0e-5f);
+    }
+
+    if(isAliveInWorld && !bodiesChanged && !dirtyRequested && structureMatches && !offsetChanged && !scaleChanged){
+        SetJointFastCache(inOutJointId, ownerEntity, entA, entB, bodyIdA, bodyIdB, curStruct, VectorSingle(rawJs.localAnchorA, 0.0f), VectorSingle(rawJs.localAnchorB, 0.0f), VectorSingle(rawJs.linearOffset, 0.0f), scratch.jointFastCache);
+        return true;
+    }
+
+    const b8 canUpdateInPlace = isAliveInWorld && !bodiesChanged && typeMatches;
+    if(canUpdateInPlace){
+        b8 allOk = true;
+        in Joint curJInit = physicsWorld.m_joints[inOutJointId.index];
+        const b8 hasExtra = curJInit.extraDataIndex < physicsWorld.m_jointExtraData.size();
+        const u32 extraIdx = curJInit.extraDataIndex;
+
+        if(curJInit.userData != je.userData){
+            if(!physicsWorld.setJointUserData(inOutJointId, je.userData))
+                allOk = false;
+        }
+        if(curJInit.collideConnected() != js.collideConnected){
+            if(!physicsWorld.setJointCollideConnected(inOutJointId, js.collideConnected))
+                allOk = false;
+        }
+        if(curJInit.enabled() != js.enabled){
+            if(!physicsWorld.setJointEnabled(inOutJointId, js.enabled))
+                allOk = false;
+        }
+        {
+            const VectorSingle aVec(scaledAnchorA);
+            if(!IsValidPositionVec3(aVec) || !EcsF32x3BitEqual(physicsWorld.m_joints[inOutJointId.index].localAnchorA(), aVec)){
+                if(!physicsWorld.setJointLocalAnchorA(inOutJointId, aVec))
+                    allOk = false;
+            }
+            const VectorSingle bVec(scaledAnchorB);
+            if(!IsValidPositionVec3(bVec) || !EcsF32x3BitEqual(physicsWorld.m_joints[inOutJointId.index].localAnchorB(), bVec)){
+                if(!physicsWorld.setJointLocalAnchorB(inOutJointId, bVec))
+                    allOk = false;
+            }
+        }
+        if(LengthSq(VectorSingle(js.localAxisA)) > s_NormalizeEpsilonSq){
+            const VectorSingle rawAxisA(js.localAxisA);
+            const VectorSingle normAxisA = SafeNormalizeVec3(rawAxisA, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            if(!IsFinite(rawAxisA.xyz) || !EcsF32x3BitEqual(physicsWorld.m_joints[inOutJointId.index].localAxisA(), normAxisA)){
+                if(!physicsWorld.setJointLocalAxisA(inOutJointId, rawAxisA))
+                    allOk = false;
+            }
+        }
+        if(LengthSq(VectorSingle(js.localAxisB)) > s_NormalizeEpsilonSq){
+            const VectorSingle rawAxisB(js.localAxisB);
+            const VectorSingle normAxisB = SafeNormalizeVec3(rawAxisB, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            if(!IsFinite(rawAxisB.xyz) || !EcsF32x3BitEqual(physicsWorld.m_joints[inOutJointId.index].localAxisB(), normAxisB)){
+                if(!physicsWorld.setJointLocalAxisB(inOutJointId, rawAxisB))
+                    allOk = false;
+            }
+        }
+        const b8 effEnableMotor = js.enableMotor || (js.type == JointType::Motor);
+        if(physicsWorld.m_joints[inOutJointId.index].enableMotor() != effEnableMotor){
+            if(!physicsWorld.setJointEnableMotor(inOutJointId, effEnableMotor))
+                allOk = false;
+        }
+        if(!IsFinite(VectorSingle(js.motorSpeed)) || physicsWorld.m_joints[inOutJointId.index].motorSpeed() != js.motorSpeed){
+            if(!physicsWorld.setJointMotorSpeed(inOutJointId, js.motorSpeed))
+                allOk = false;
+        }
+        if(!IsFinite(VectorSingle(js.maxMotorForce)) || js.maxMotorForce < 0.0f || physicsWorld.m_joints[inOutJointId.index].maxMotorForce != js.maxMotorForce){
+            if(!physicsWorld.setJointMaxMotorForce(inOutJointId, js.maxMotorForce))
+                allOk = false;
+        }
+        if(physicsWorld.m_joints[inOutJointId.index].enableLimit() != js.enableLimit){
+            if(!physicsWorld.setJointEnableLimit(inOutJointId, js.enableLimit))
+                allOk = false;
+        }
+        if(js.lowerLimit <= js.upperLimit){
+            in Joint curJLim = physicsWorld.m_joints[inOutJointId.index];
+            if(!IsFinite(VectorSingle(js.lowerLimit, js.upperLimit, 0.0f, 0.0f)) || curJLim.lowerLimit() != js.lowerLimit || curJLim.upperLimit() != js.upperLimit){
+                if(!physicsWorld.setJointLimits(inOutJointId, js.lowerLimit, js.upperLimit))
+                    allOk = false;
+            }
+        }
+        else{
+            allOk = false;
+        }
+        {
+            in Joint curJSw = physicsWorld.m_joints[inOutJointId.index];
+            if(
+                !IsFinite(VectorSingle(js.swingLimit, js.swingLimitY, 0.0f, 0.0f))
+                || js.swingLimit < 0.0f
+                || js.swingLimitY < 0.0f
+                || curJSw.swingLimit != js.swingLimit
+                || curJSw.swingLimitY != js.swingLimitY
+            ){
+                if(!physicsWorld.setJointSwingLimits(inOutJointId, js.swingLimit, js.swingLimitY))
+                    allOk = false;
+            }
+        }
+        {
+            in Joint curJLp = physicsWorld.m_joints[inOutJointId.index];
+            if(
+                !IsFinite(VectorSingle(js.limitRestitution, js.limitHertz, js.limitDampingRatio, 0.0f))
+                || js.limitRestitution < 0.0f
+                || js.limitHertz < 0.0f
+                || js.limitDampingRatio < 0.0f
+                || curJLp.limitRestitution != js.limitRestitution
+                || curJLp.limitHertz != js.limitHertz
+                || curJLp.limitDampingRatio != js.limitDampingRatio
+            ){
+                if(!physicsWorld.setJointLimitProperties(inOutJointId, js.limitRestitution, js.limitHertz, js.limitDampingRatio))
+                    allOk = false;
+            }
+        }
+        {
+            in Joint curJSp = physicsWorld.m_joints[inOutJointId.index];
+            if(
+                !IsFinite(VectorSingle(js.hertz, js.dampingRatio, 0.0f, 0.0f))
+                || js.hertz < 0.0f
+                || js.dampingRatio < 0.0f
+                || curJSp.enableSpring() != js.enableSpring
+                || curJSp.hertz != js.hertz
+                || curJSp.dampingRatio != js.dampingRatio
+            ){
+                if(!physicsWorld.setJointSpring(inOutJointId, js.enableSpring, js.hertz, js.dampingRatio))
+                    allOk = false;
+            }
+        }
+        if(!IsFinite(VectorSingle(js.springTarget)) || physicsWorld.m_joints[inOutJointId.index].springTarget != js.springTarget){
+            if(!physicsWorld.setJointSpringTarget(inOutJointId, js.springTarget))
+                allOk = false;
+        }
+        {
+            const VectorSingle offVec(scaledOffset);
+            if(!IsFinite(offVec.xyz) || !EcsF32x3BitEqual(physicsWorld.m_joints[inOutJointId.index].linearOffset(), offVec)){
+                if(!physicsWorld.setJointLinearOffset(inOutJointId, offVec))
+                    allOk = false;
+            }
+        }
+        if(js.type != JointType::Pulley){
+            if(!IsFinite(VectorSingle(js.length)) || js.length < 0.0f || physicsWorld.m_joints[inOutJointId.index].length() != js.length){
+                if(!physicsWorld.setJointLength(inOutJointId, js.length))
+                    allOk = false;
+            }
+        }
+        f32 effMaxLength = js.maxLength;
+        if(js.type == JointType::Rope && effMaxLength >= s_HugeCoordinate * 0.5f)
+            effMaxLength = js.length;
+        if(js.minLength <= effMaxLength){
+            in Joint curJLr = physicsWorld.m_joints[inOutJointId.index];
+            if(!IsFinite(VectorSingle(js.minLength, effMaxLength, 0.0f, 0.0f)) || js.minLength < 0.0f || curJLr.minLength() != js.minLength || curJLr.maxLength() != effMaxLength){
+                if(!physicsWorld.setJointLengthRange(inOutJointId, js.minLength, effMaxLength))
+                    allOk = false;
+            }
+        }
+        else{
+            allOk = false;
+        }
+        if(!IsFinite(VectorSingle(js.maxTorque)) || js.maxTorque < 0.0f || physicsWorld.m_joints[inOutJointId.index].maxTorque != js.maxTorque){
+            if(!physicsWorld.setJointMaxTorque(inOutJointId, js.maxTorque))
+                allOk = false;
+        }
+        {
+            const b8 cfValid = IsFinite(VectorSingle(js.correctionFactor)) && js.correctionFactor >= 0.0f;
+            if(!cfValid || physicsWorld.m_joints[inOutJointId.index].correctionFactor != Clamp(js.correctionFactor, 0.0f, 1.0f)){
+                if(!physicsWorld.setJointCorrectionFactor(inOutJointId, js.correctionFactor))
+                    allOk = false;
+            }
+        }
+        if(js.useReferenceRotation){
+            const VectorSingle refQ(js.referenceRotation);
+            const VectorSingle normRefQ = SafeNormalizeQuat(refQ);
+            if(!IsFinite(refQ) || !EcsF32x4BitEqual(VectorSingle(physicsWorld.m_joints[inOutJointId.index].referenceRotation), normRefQ)){
+                if(!physicsWorld.setJointTargetRotation(inOutJointId, refQ))
+                    allOk = false;
+            }
+        }
+        if(physicsWorld.m_joints[inOutJointId.index].enableTwistLimit() != js.enableTwistLimit){
+            if(!physicsWorld.setJointEnableTwistLimit(inOutJointId, js.enableTwistLimit))
+                allOk = false;
+        }
+        if(js.type == JointType::Spherical || js.type == JointType::SixDof){
+            b8 slerpChanged = !IsFinite(VectorSingle(js.slerpHertz, js.slerpDampingRatio, js.slerpMaxTorque, 0.0f))
+                || js.slerpHertz < 0.0f
+                || js.slerpDampingRatio < 0.0f
+                || js.slerpMaxTorque < 0.0f;
+            if(!slerpChanged){
+                const u32 slerpExtraIdx = physicsWorld.m_joints[inOutJointId.index].extraDataIndex;
+                if(slerpExtraIdx < physicsWorld.m_jointExtraData.size()){
+                    in JointExtraData curJSlerp = physicsWorld.m_jointExtraData[slerpExtraIdx];
+                    if(
+                        curJSlerp.enableSlerpDrive != js.enableSlerpDrive
+                        || curJSlerp.slerpHertz != js.slerpHertz
+                        || curJSlerp.slerpDampingRatio != js.slerpDampingRatio
+                        || curJSlerp.slerpMaxTorque != js.slerpMaxTorque
+                    )
+                        slerpChanged = true;
+                }
+                else if(js.enableSlerpDrive || js.slerpHertz > 0.0f){
+                    slerpChanged = true;
+                }
+            }
+            if(slerpChanged){
+                if(!physicsWorld.setJointSlerpDrive(inOutJointId, js.enableSlerpDrive, js.slerpHertz, js.slerpDampingRatio, js.slerpMaxTorque))
+                    allOk = false;
+            }
+            {
+                const VectorSingle tgtQ(js.targetOrientation);
+                const VectorSingle normTgtQ = SafeNormalizeQuat(tgtQ);
+                b8 tgtChanged = !IsFinite(tgtQ);
+                if(!tgtChanged){
+                    const u32 tgtExtraIdx = physicsWorld.m_joints[inOutJointId.index].extraDataIndex;
+                    if(tgtExtraIdx < physicsWorld.m_jointExtraData.size()){
+                        if(!EcsF32x4BitEqual(VectorSingle(physicsWorld.m_jointExtraData[tgtExtraIdx].targetOrientation), normTgtQ))
+                            tgtChanged = true;
+                    }
+                    else if(!EcsF32x4BitEqual(VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), normTgtQ)){
+                        tgtChanged = true;
+                    }
+                }
+                if(tgtChanged){
+                    if(!physicsWorld.setJointTargetOrientation(inOutJointId, tgtQ))
+                        allOk = false;
+                }
+            }
+        }
+        {
+            in Joint curJPrj = physicsWorld.m_joints[inOutJointId.index];
+            if(
+                !IsFinite(VectorSingle(js.projectionLinearTolerance, js.projectionAngularTolerance, 0.0f, 0.0f))
+                || js.projectionLinearTolerance < 0.0f
+                || js.projectionAngularTolerance < 0.0f
+                || curJPrj.enableProjection() != js.enableProjection
+                || curJPrj.projectionLinearTolerance != js.projectionLinearTolerance
+                || curJPrj.projectionAngularTolerance != js.projectionAngularTolerance
+            ){
+                if(!physicsWorld.setJointProjection(inOutJointId, js.enableProjection, js.projectionLinearTolerance, js.projectionAngularTolerance))
+                    allOk = false;
+            }
+        }
+        {
+            in Joint curJMs = physicsWorld.m_joints[inOutJointId.index];
+            if(
+                !IsFinite(VectorSingle(js.invMassScaleA, js.invMassScaleB, js.invInertiaScaleA, js.invInertiaScaleB))
+                || js.invMassScaleA < 0.0f
+                || js.invMassScaleB < 0.0f
+                || js.invInertiaScaleA < 0.0f
+                || js.invInertiaScaleB < 0.0f
+                || curJMs.invMassScaleA != js.invMassScaleA
+                || curJMs.invMassScaleB != js.invMassScaleB
+                || curJMs.invInertiaScaleA != js.invInertiaScaleA
+                || curJMs.invInertiaScaleB != js.invInertiaScaleB
+            ){
+                if(!physicsWorld.setJointMassScales(inOutJointId, js.invMassScaleA, js.invMassScaleB, js.invInertiaScaleA, js.invInertiaScaleB))
+                    allOk = false;
+            }
+        }
+        {
+            in Joint curJSus = physicsWorld.m_joints[inOutJointId.index];
+            if(
+                !IsFinite(VectorSingle(js.suspensionHertz, js.suspensionDampingRatio, 0.0f, 0.0f))
+                || js.suspensionHertz < 0.0f
+                || js.suspensionDampingRatio < 0.0f
+                || curJSus.suspensionHertz != js.suspensionHertz
+                || curJSus.suspensionDampingRatio != js.suspensionDampingRatio
+            ){
+                if(!physicsWorld.setJointSuspension(inOutJointId, js.suspensionHertz, js.suspensionDampingRatio))
+                    allOk = false;
+            }
+        }
+        if(!IsFinite(VectorSingle(js.suspensionRestLength)) || physicsWorld.m_joints[inOutJointId.index].suspensionRestLength != js.suspensionRestLength){
+            if(!physicsWorld.setJointSuspensionRestLength(inOutJointId, js.suspensionRestLength))
+                allOk = false;
+        }
+        if(!IsFinite(VectorSingle(js.steeringAngle)) || physicsWorld.m_joints[inOutJointId.index].steeringAngle != js.steeringAngle){
+            if(!physicsWorld.setJointSteeringAngle(inOutJointId, js.steeringAngle))
+                allOk = false;
+        }
+        {
+            in Joint curJBr = physicsWorld.m_joints[inOutJointId.index];
+            if(
+                !IsFinite(VectorSingle(js.breakForce, js.breakTorque, 0.0f, 0.0f))
+                || js.breakForce < 0.0f
+                || js.breakTorque < 0.0f
+                || curJBr.breakForce != js.breakForce
+                || curJBr.breakTorque != js.breakTorque
+            ){
+                if(!physicsWorld.setJointBreakThresholds(inOutJointId, js.breakForce, js.breakTorque))
+                    allOk = false;
+            }
+        }
+        if(js.type == JointType::Gear || js.type == JointType::RackAndPinion || js.type == JointType::Pulley){
+            if(!IsFinite(VectorSingle(js.ratio)) || physicsWorld.m_joints[inOutJointId.index].ratio != js.ratio){
+                if(!physicsWorld.setJointRatio(inOutJointId, js.ratio))
+                    allOk = false;
+            }
+        }
+        if(js.type == JointType::Pulley){
+            const VectorSingle gA(js.groundAnchorA);
+            const VectorSingle gB(js.groundAnchorB);
+            b8 pulleyInputsChanged = scaleChanged || dirtyRequested;
+            if(!hasExtra || !IsFinite(gA.xyz) || !EcsF32x3BitEqual(VectorSingle(physicsWorld.m_jointExtraData[extraIdx].groundAnchorA), gA)){
+                pulleyInputsChanged = true;
+                if(!physicsWorld.setJointGroundAnchorA(inOutJointId, gA))
+                    allOk = false;
+            }
+            if(!hasExtra || !IsFinite(gB.xyz) || !EcsF32x3BitEqual(VectorSingle(physicsWorld.m_jointExtraData[extraIdx].groundAnchorB), gB)){
+                pulleyInputsChanged = true;
+                if(!physicsWorld.setJointGroundAnchorB(inOutJointId, gB))
+                    allOk = false;
+            }
+            if(js.lengthA > 0.0f || js.lengthB > 0.0f){
+                const f32 targetPC = Max(js.lengthA + js.ratio * js.lengthB, 0.0f);
+                if(!hasExtra || !IsFinite(VectorSingle(targetPC)) || physicsWorld.m_jointExtraData[extraIdx].pulleyConstant != targetPC){
+                    if(!physicsWorld.setJointPulleyConstant(inOutJointId, targetPC))
+                        allOk = false;
+                }
+            }
+            else if(pulleyInputsChanged){
+                const Expected<Transform3D> xfARes = physicsWorld.tryGetBodyTransform(bodyIdA);
+                const Expected<Transform3D> xfBRes = physicsWorld.tryGetBodyTransform(bodyIdB);
+                f32 pulleyC = js.length;
+                if(xfARes.has_value() && xfBRes.has_value()){
+                    in Transform3D xfA = xfARes.value();
+                    in Transform3D xfB = xfBRes.value();
+                    const VectorSingle pA0 = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), VectorSingle(scaledAnchorA));
+                    const VectorSingle pB0 = TransformPointValues(VectorSingle(xfB.position), VectorSingle(xfB.rotation), VectorSingle(scaledAnchorB));
+                    const f32 dA = Length(VectorSingle(pA0 - gA, 0.0f).xyz);
+                    const f32 dB = Length(VectorSingle(pB0 - gB, 0.0f).xyz);
+                    const f32 compC = dA + js.ratio * dB;
+                    if(compC > 0.0f)
+                        pulleyC = compC;
+                }
+                const f32 targetPC = Max(pulleyC, 0.0f);
+                if(!hasExtra || !IsFinite(VectorSingle(targetPC)) || physicsWorld.m_jointExtraData[extraIdx].pulleyConstant != targetPC){
+                    if(!physicsWorld.setJointPulleyConstant(inOutJointId, targetPC))
+                        allOk = false;
+                }
+            }
+        }
+        if(js.type == JointType::SixDof){
+            for(u32 axisIdx = 0u; axisIdx < 6u; ++axisIdx){
+                in SixDofAxisConfig cfg = js.sixDofAxes[axisIdx];
+                if(!hasExtra || !EcsSixDofAxisBitEqual(physicsWorld.m_jointExtraData[extraIdx].sixDofAxes[axisIdx], cfg)){
+                    if(!physicsWorld.setJointSixDofAxis(inOutJointId, axisIdx, cfg))
+                        allOk = false;
+                }
+            }
+            const u32 sixExtraIdx = physicsWorld.m_joints[inOutJointId.index].extraDataIndex;
+            const b8 sixHasExtra = sixExtraIdx < physicsWorld.m_jointExtraData.size();
+            if(
+                !sixHasExtra
+                || !IsFinite(VectorSingle(js.sixDofSwingLimitY, js.sixDofSwingLimitZ, 0.0f, 0.0f))
+                || js.sixDofSwingLimitY < 0.0f
+                || js.sixDofSwingLimitZ < 0.0f
+                || physicsWorld.m_jointExtraData[sixExtraIdx].sixDofSwingLimitMode != js.sixDofSwingLimitMode
+                || physicsWorld.m_jointExtraData[sixExtraIdx].sixDofSwingLimitY != js.sixDofSwingLimitY
+                || physicsWorld.m_jointExtraData[sixExtraIdx].sixDofSwingLimitZ != js.sixDofSwingLimitZ
+            ){
+                if(!physicsWorld.setJointSixDofSwingLimits(inOutJointId, js.sixDofSwingLimitMode, js.sixDofSwingLimitY, js.sixDofSwingLimitZ))
+                    allOk = false;
+            }
+        }
+        if(js.type == JointType::Path && pathPoints.size() >= 2u){
+            b8 pathChanged = !hasExtra;
+            if(!pathChanged){
+                in JointExtraData curExtra = physicsWorld.m_jointExtraData[extraIdx];
+                if(
+                    curExtra.pathClosed != js.pathClosed
+                    || curExtra.pathLockRotation != js.pathLockRotation
+                    || curExtra.pathPoints.size() != pathPoints.size()
+                ){
+                    pathChanged = true;
+                }
+                else{
+                    const VectorSingle scaleAWithOne = VectorSetW(scaleA, 1.0f);
+                    for(usize pi = 0u; pi < pathPoints.size(); ++pi){
+                        const VectorSingle scaledPt = VectorSingle(pathPoints[pi]) * scaleAWithOne;
+                        if(!EcsF32x4BitEqual(VectorSingle(curExtra.pathPoints[pi]), scaledPt)){
+                            pathChanged = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if(pathChanged){
+                Vector<f32x4> scaledPath;
+                scaledPath.resize(pathPoints.size());
+                const VectorSingle scaleAWithOne = VectorSetW(scaleA, 1.0f);
+                for(usize pi = 0u; pi < pathPoints.size(); ++pi)
+                    scaledPath[pi] = f32x4(VectorSingle(pathPoints[pi]) * scaleAWithOne);
+                if(!physicsWorld.setJointPathPoints(inOutJointId, Span<f32x4>(scaledPath.data(), scaledPath.size()), js.pathClosed, js.pathLockRotation))
+                    allOk = false;
+            }
+        }
+        else if(js.type == JointType::Path){
+            allOk = false;
+        }
+        if(allOk){
+            inOutStructure = curStruct;
+            inOutHasStructure = true;
+            inOutBroken = false;
+            SetJointFastCache(inOutJointId, ownerEntity, entA, entB, bodyIdA, bodyIdB, curStruct, VectorSingle(rawJs.localAnchorA, 0.0f), VectorSingle(rawJs.localAnchorB, 0.0f), VectorSingle(rawJs.linearOffset, 0.0f), scratch.jointFastCache);
+            return true;
+        }
+    }
+
+    if(hasPrevRecord){
+        EraseSlotOwnerAndRecordDestroyed(inOutJointId.index, inOutJointId.generation, jointIndexToEntity, scratch.destroyedJointOwners);
+        ClearJointFastCacheIfMatches(inOutJointId, scratch.jointFastCache);
+        if(isAliveInWorld)
+            physicsWorld.destroyJoint(inOutJointId);
+    }
+
+    JointDef jd;
+    jd.bodyIdA = bodyIdA;
+    jd.bodyIdB = bodyIdB;
+    jd.referenceJointA = refJointIdA;
+    jd.referenceJointB = refJointIdB;
+    jd.userData = je.userData;
+    jd.settings = js;
+    if(!pathPoints.empty()){
+        jd.pathPoints.resize(pathPoints.size());
+        const VectorSingle scaleAWithOne = VectorSetW(scaleA, 1.0f);
+        for(usize pi = 0u; pi < pathPoints.size(); ++pi)
+            jd.pathPoints[pi] = f32x4(VectorSingle(pathPoints[pi]) * scaleAWithOne);
+    }
+
+    const Expected<JointId> createdJoint = physicsWorld.createJoint(jd);
+    if(createdJoint.has_value()){
+        inOutJointId = createdJoint.value();
+        inOutBoundA = bodyIdA;
+        inOutBoundB = bodyIdB;
+        inOutStructure = curStruct;
+        inOutHasStructure = true;
+        inOutBroken = false;
+        InsertSlotOwner(createdJoint.value().index, createdJoint.value().generation, ownerEntity, jointIndexToEntity);
+        SetJointFastCache(createdJoint.value(), ownerEntity, entA, entB, bodyIdA, bodyIdB, curStruct, VectorSingle(rawJs.localAnchorA, 0.0f), VectorSingle(rawJs.localAnchorB, 0.0f), VectorSingle(rawJs.linearOffset, 0.0f), scratch.jointFastCache);
+        return true;
+    }
+
+    inOutJointId = JointId();
+    inOutBoundA = BodyId();
+    inOutBoundB = BodyId();
+    inOutHasStructure = false;
+    inOutBroken = false;
+    return false;
+}
+
+void SyncSingleJointComponentSlow(
+    in EntityID entity,
+    in HashMap<EntityID, EcsEntityPhysicsRecord> bodiesRef,
+    in EcsScopedEntityNames scopedNamesRef,
+    in Vector<EcsSlotOwner> bodyIndexToEntityRef,
+    in b8 hasAnyPhysicsParents,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsJointSyncRecord> entityJoints,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
+    mut JointComponent jc,
+    mut EcsPhysicsSyncScratch scratch,
+    mut b8 outNeedsDeferredRetry
+){
+    outNeedsDeferredRetry = false;
+    const b8 dirtyRequested = jc.dirty;
+    const auto insertedJointRec = entityJoints.try_emplace(entity, EcsJointSyncRecord());
+    mut EcsJointSyncRecord jRec = insertedJointRec.first.value();
+
+    EcsJointStructuralSnapshot primaryStruct = jRec.structure;
+    b8 primaryHasStruct = jRec.hasStructure;
+    JointId primaryId = jRec.jointId;
+    BodyId primaryBoundA = jc.boundBodyIdA;
+    BodyId primaryBoundB = jc.boundBodyIdB;
+    b8 primaryBroken = jRec.primaryBroken;
+    b8 primaryNeedsDeferred = false;
+    const b8 primaryOk = SyncSingleEcsJointEntry(
+        entity,
+        jc.primaryJoint,
+        Span<f32x4>(jc.primaryJoint.pathPoints.data(), jc.primaryJoint.pathPoints.size()),
+        dirtyRequested,
+        bodiesRef,
+        scopedNamesRef,
+        bodyIndexToEntityRef,
+        hasAnyPhysicsParents,
+        world,
+        physicsWorld,
+        jointIndexToEntity,
+        scratch,
+        primaryId,
+        primaryBoundA,
+        primaryBoundB,
+        primaryStruct,
+        primaryHasStruct,
+        primaryBroken,
+        primaryNeedsDeferred
+    );
+    if(primaryNeedsDeferred)
+        outNeedsDeferredRetry = true;
+    jc.runtimeJointId = primaryId;
+    jc.boundBodyIdA = primaryBoundA;
+    jc.boundBodyIdB = primaryBoundB;
+    jRec.jointId = primaryId;
+    jRec.structure = primaryStruct;
+    jRec.hasStructure = primaryHasStruct;
+    jRec.primaryBroken = primaryBroken;
+
+    const usize targetExtraCount = jc.extraJoints.size();
+    for(usize ej = targetExtraCount; ej < jRec.extraJointIds.size(); ++ej){
+        const JointId deadExtraId = jRec.extraJointIds[ej];
+        if(deadExtraId.valid()){
+            EraseSlotOwnerAndRecordDestroyed(deadExtraId.index, deadExtraId.generation, jointIndexToEntity, scratch.destroyedJointOwners);
+            ClearJointFastCacheIfMatches(deadExtraId, scratch.jointFastCache);
+            if(physicsWorld.isValidJoint(deadExtraId))
+                physicsWorld.destroyJoint(deadExtraId);
+        }
+    }
+    jRec.extraJointIds.resize(targetExtraCount);
+    jRec.extraBoundBodyIdAs.resize(targetExtraCount);
+    jRec.extraBoundBodyIdBs.resize(targetExtraCount);
+    jRec.extraStructures.resize(targetExtraCount);
+    jRec.extraHasStructures.resize(targetExtraCount, false);
+    jRec.extraBroken.resize(targetExtraCount, false);
+    jc.runtimeExtraJointIds.resize(targetExtraCount);
+    jc.boundExtraBodyIdAs.resize(targetExtraCount);
+    jc.boundExtraBodyIdBs.resize(targetExtraCount);
+
+    b8 allExtrasOk = true;
+    for(usize ei = 0u; ei < targetExtraCount; ++ei){
+        JointId extraId = jRec.extraJointIds[ei];
+        BodyId extraBoundA = jRec.extraBoundBodyIdAs[ei];
+        BodyId extraBoundB = jRec.extraBoundBodyIdBs[ei];
+        EcsJointStructuralSnapshot extraStruct = jRec.extraStructures[ei];
+        b8 extraHasStruct = jRec.extraHasStructures[ei] && !jRec.extraBroken[ei] && extraId.valid() && physicsWorld.isValidJoint(extraId);
+        b8 extraBroken = jRec.extraBroken[ei];
+        b8 extraNeedsDeferred = false;
+        const b8 extraOk = SyncSingleEcsJointEntry(
+            entity,
+            jc.extraJoints[ei],
+            Span<f32x4>(jc.extraJoints[ei].pathPoints.data(), jc.extraJoints[ei].pathPoints.size()),
+            dirtyRequested,
+            bodiesRef,
+            scopedNamesRef,
+            bodyIndexToEntityRef,
+            hasAnyPhysicsParents,
+            world,
+            physicsWorld,
+            jointIndexToEntity,
+            scratch,
+            extraId,
+            extraBoundA,
+            extraBoundB,
+            extraStruct,
+            extraHasStruct,
+            extraBroken,
+            extraNeedsDeferred
+        );
+        if(extraNeedsDeferred)
+            outNeedsDeferredRetry = true;
+        jRec.extraJointIds[ei] = extraId;
+        jRec.extraBoundBodyIdAs[ei] = extraBoundA;
+        jRec.extraBoundBodyIdBs[ei] = extraBoundB;
+        jRec.extraStructures[ei] = extraStruct;
+        jRec.extraHasStructures[ei] = extraHasStruct;
+        jRec.extraBroken[ei] = extraBroken;
+        jc.runtimeExtraJointIds[ei] = extraId;
+        jc.boundExtraBodyIdAs[ei] = extraBoundA;
+        jc.boundExtraBodyIdBs[ei] = extraBoundB;
+        if(!extraOk)
+            allExtrasOk = false;
+    }
+
+    if(primaryOk && allExtrasOk)
+        jc.dirty = false;
+
+    b8 anyBroken = jRec.primaryBroken;
+    for(usize ei = 0u; ei < jRec.extraBroken.size(); ++ei){
+        if(jRec.extraBroken[ei])
+            anyBroken = true;
+    }
+    if(!jRec.jointId.valid() && jRec.extraJointIds.empty() && !anyBroken)
+        entityJoints.erase(entity);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

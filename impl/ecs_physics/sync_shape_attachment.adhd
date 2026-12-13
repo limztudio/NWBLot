@@ -1,0 +1,807 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/sync_compound.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 TryRefitEcsInlineMeshShapeInPlace(
+    in ShapeId shapeId,
+    in ColliderShapeEntry entry,
+    in Span<f32x4> meshVertices,
+    in Span<u32> meshIndices,
+    in VectorSingle signedScale,
+    in u64 curTopologySig,
+    mut PhysicsWorld physicsWorld
+){
+    if(
+        curTopologySig == 0u
+        || !physicsWorld.isValidShape(shapeId)
+        || entry.collisionMeshAsset.valid()
+        || entry.meshAsset.valid()
+        || entry.compoundHullAsset.valid()
+        || entry.autoConvexDecompose
+        || meshVertices.empty()
+        || meshIndices.size() < 3u
+    )
+        return false;
+    in Shape curShape = physicsWorld.m_shapes[shapeId.index];
+    if(curShape.type != ShapeType::Mesh)
+        return false;
+    const u32 slot = curShape.geometryIndex;
+    if(
+        slot >= physicsWorld.m_meshShapes.size()
+        || slot >= physicsWorld.m_meshOwnedByUser.size()
+        || slot >= physicsWorld.m_meshRefCounts.size()
+        || physicsWorld.m_meshOwnedByUser[slot] != 0u
+        || physicsWorld.m_meshRefCounts[slot] != 1u
+    )
+        return false;
+    if(physicsWorld.m_meshShapes[slot].triangles.size() * 3u != meshIndices.size())
+        return false;
+
+    const b8 isMirrored = (signedScale.x * signedScale.y * signedScale.z) < 0.0f;
+    const u64 newTopoSig = ComputeEcsMeshEntryTopologySignature(meshIndices, meshVertices.size(), entry.skinRadius, entry.cullBackfaces, isMirrored);
+    if(newTopoSig != curTopologySig)
+        return false;
+
+    const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+    const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
+    const VectorSingle scaledOffset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
+    const b8 isIdentityXform = !hasRot
+        && Vector3LessOrEqual(Abs(VectorSingle(entry.center.x, entry.center.y, entry.center.z, 0.0f)), VectorSingle(1.0e-6f))
+        && Vector3LessOrEqual(Abs(VectorSetW(signedScale, 0.0f) - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f)), VectorSingle(1.0e-5f));
+    if(isIdentityXform)
+        return physicsWorld.updateShapeMeshVertices(shapeId, meshVertices);
+
+    Vector<f32x4> transformedVerts;
+    TransformEcsPointArray(meshVertices, signedScale, localRot, hasRot, scaledOffset, transformedVerts);
+    return physicsWorld.updateShapeMeshVertices(shapeId, Span<f32x4>(transformedVerts.data(), transformedVerts.size()));
+}
+
+b8 ApplyEcsColliderPropertiesInPlace(
+    in ShapeId shapeId,
+    in ColliderShapeEntry entry,
+    in Span<f32x4> hullPoints,
+    in Span<f32x4> meshVertices,
+    in Span<u32> meshIndices,
+    in Span<f32> heightfieldHeights,
+    in Span<SurfaceMaterial> heightfieldMaterials,
+    in Span<u16> heightfieldCellMaterialIndices,
+    in Span<f32x4> chainPoints,
+    in VectorSingle signedScale,
+    in Transform3D localTransform,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut PhysicsWorld physicsWorld,
+    mut u64 inOutMeshTopologySig,
+    mut b8 outMassNeedsUpdate
+){
+    outMassNeedsUpdate = false;
+    if(!physicsWorld.isValidShape(shapeId))
+        return false;
+    in Shape curShape = physicsWorld.m_shapes[shapeId.index];
+    const ShapeType curType = curShape.type;
+    const u32 curGeomIdx = curShape.geometryIndex;
+    const f32x4 curGeom0 = curShape.geom0;
+    const f32x4 curGeom1 = curShape.geom1;
+    const SurfaceMaterial curMat = curShape.material;
+    const Filter curFilter = curShape.filter;
+    const b8 curIsSensor = curShape.isSensor();
+    const f32 curDensity = curShape.density;
+    const b8 curContactEv = curShape.enableContactEvents();
+    const b8 curHitEv = curShape.enableHitEvents();
+    const b8 curSensorEv = curShape.enableSensorEvents();
+    const b8 curPreSolveEv = curShape.enablePreSolveEvents();
+    const b8 curPostSolveEv = curShape.enablePostSolveEvents();
+    const u64 curUserData = curShape.userData;
+    const Transform3D curLocalXf = curShape.localTransform;
+
+    b8 matFailed = false;
+    const SurfaceMaterial mat = BuildEcsShapeSurfaceMaterial(entry, assetManager, assetCache, matFailed);
+    if(matFailed)
+        return false;
+
+    const b8 rotateInLocal = ShouldApplyColliderRotationInLocalTransform(entry);
+    const Transform3D effLocalTransform = ComputeEcsShapeEntryLocalTransform(localTransform, entry, signedScale);
+
+    b8 geometryChanged = false;
+    if(entry.shapeType != ShapeType::Mesh || entry.autoConvexDecompose || entry.compoundHullAsset.valid() || entry.collisionMeshAsset.valid() || entry.meshAsset.valid())
+        inOutMeshTopologySig = 0u;
+
+    if(entry.shapeType == ShapeType::Sphere){
+        const SphereShape sp = BuildEcsSphereShape(entry, signedScale);
+        if(curType != ShapeType::Sphere || !EcsF32x4BitEqual(VectorSingle(curGeom0), VectorSingle(sp.centerRadius))){
+            if(!physicsWorld.setSphereShape(shapeId, sp, false))
+                return false;
+            geometryChanged = true;
+        }
+    }
+    else if(entry.shapeType == ShapeType::Capsule){
+        const CapsuleShape cap = BuildEcsCapsuleShape(entry, signedScale);
+        if(
+            curType != ShapeType::Capsule
+            || !EcsF32x4BitEqual(VectorSingle(curGeom0), VectorSingle(cap.center1Radius))
+            || !EcsF32x3BitEqual(VectorSingle(curGeom1), VectorSingle(cap.center2))
+        ){
+            if(!physicsWorld.setCapsuleShape(shapeId, cap, false))
+                return false;
+            geometryChanged = true;
+        }
+    }
+    else if(entry.shapeType == ShapeType::Cylinder){
+        const Expected<CylinderShape> cylRes = BuildEcsCylinderShape(entry, signedScale, rotateInLocal);
+        if(!cylRes.has_value())
+            return false;
+        in CylinderShape cyl = cylRes.value();
+        if(
+            curType != ShapeType::Cylinder
+            || !EcsF32x4BitEqual(VectorSingle(curGeom0), VectorSingle(cyl.centerRadius))
+            || !EcsF32x4BitEqual(VectorSingle(curGeom1), VectorSingle(cyl.halfHeightRadiusConvex))
+        ){
+            if(!physicsWorld.setCylinderShape(shapeId, cyl, false))
+                return false;
+            geometryChanged = true;
+        }
+    }
+    else if(entry.shapeType == ShapeType::Cone){
+        const Expected<ConeShape> coneRes = BuildEcsConeShape(entry, signedScale, rotateInLocal);
+        if(!coneRes.has_value())
+            return false;
+        in ConeShape cone = coneRes.value();
+        if(
+            curType != ShapeType::Cone
+            || !EcsF32x4BitEqual(VectorSingle(curGeom0), VectorSingle(cone.centerRadius))
+            || !EcsF32x4BitEqual(VectorSingle(curGeom1), VectorSingle(cone.halfHeightRadiusConvex))
+        ){
+            if(!physicsWorld.setConeShape(shapeId, cone, false))
+                return false;
+            geometryChanged = true;
+        }
+    }
+    else if(entry.shapeType == ShapeType::TaperedCapsule){
+        const Expected<TaperedCapsuleShape> tcRes = BuildEcsTaperedCapsuleShape(entry, signedScale);
+        if(!tcRes.has_value())
+            return false;
+        in TaperedCapsuleShape tc = tcRes.value();
+        if(
+            curType != ShapeType::TaperedCapsule
+            || !EcsF32x4BitEqual(VectorSingle(curGeom0), VectorSingle(tc.center1Radius1))
+            || !EcsF32x4BitEqual(VectorSingle(curGeom1), VectorSingle(tc.center2Radius2))
+        ){
+            if(!physicsWorld.setTaperedCapsuleShape(shapeId, tc, false))
+                return false;
+            geometryChanged = true;
+        }
+    }
+    else if(entry.shapeType == ShapeType::Plane){
+        const Expected<PlaneShape> plRes = BuildEcsPlaneShape(entry, signedScale);
+        if(!plRes.has_value())
+            return false;
+        in PlaneShape pl = plRes.value();
+        const VectorSingle nrm = pl.normal();
+        const b8 validPlaneNrm = IsFinite(nrm.xyz) && LengthSq(nrm.xyz) > s_NormalizeEpsilonSq && IsFinite(VectorSingle(pl.offset())) && Abs(VectorSingle(pl.offset())).x <= s_HugeCoordinate;
+        b8 samePlane = false;
+        if(validPlaneNrm && curType == ShapeType::Plane){
+            const VectorSingle normN = SafeNormalizeVec3(nrm, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            samePlane = EcsF32x4BitEqual(VectorSingle(curGeom0), VectorSingle(normN, pl.offset()))
+                && EcsF32x3BitEqual(VectorSingle(curGeom1), VectorSingle(pl.halfExtent));
+        }
+        if(!samePlane){
+            if(!physicsWorld.setPlaneShape(shapeId, pl, false))
+                return false;
+            geometryChanged = true;
+        }
+    }
+    else if(entry.shapeType == ShapeType::Chain){
+        if(entry.chainAsset.valid()){
+            ChainGeometryId cachedChainId;
+            if(!ResolveOrCreateCachedChainGeometry(entry, signedScale, false, mat, assetManager, physicsWorld, assetCache, cachedChainId))
+                return false;
+            if(curType != ShapeType::Chain || curGeomIdx != cachedChainId.index){
+                if(!physicsWorld.setShapeChainGeometry(shapeId, cachedChainId))
+                    return false;
+                geometryChanged = true;
+            }
+        }
+        else{
+            const Expected<ChainShape> chainRes = BuildEcsInlineChainShapeWithMaterials(entry, chainPoints, signedScale, mat, assetManager, assetCache);
+            if(!chainRes.has_value())
+                return false;
+            in ChainShape newChain = chainRes.value();
+            b8 chainMatches = (curType == ShapeType::Chain) && (curGeomIdx < cast<u32>(physicsWorld.m_chainShapes.size()));
+            if(chainMatches && !EcsChainShapesBitEqual(physicsWorld.m_chainShapes[curGeomIdx], newChain))
+                chainMatches = false;
+            if(!chainMatches){
+                if(!physicsWorld.setChainShape(shapeId, newChain))
+                    return false;
+                geometryChanged = true;
+            }
+        }
+    }
+    else if(entry.shapeType == ShapeType::Segment){
+        const Expected<SegmentShape> segRes = BuildEcsSegmentShape(entry, signedScale);
+        if(!segRes.has_value())
+            return false;
+        in SegmentShape seg = segRes.value();
+        if(
+            curType != ShapeType::Segment
+            || !EcsF32x4BitEqual(VectorSingle(curGeom0), VectorSingle(seg.point1Radius))
+            || !EcsF32x4BitEqual(VectorSingle(curGeom1), VectorSingle(seg.point2Meta))
+        ){
+            if(!physicsWorld.setSegmentShape(shapeId, seg, false))
+                return false;
+            geometryChanged = true;
+        }
+    }
+    else if(entry.shapeType == ShapeType::Hull){
+        if(entry.compoundHullAsset.valid())
+            return false;
+        HullGeometryId cachedHullId;
+        if(entry.convexHullAsset.valid() && assetManager.has_value()){
+            if(!ResolveOrCreateCachedHullGeometry(entry, hullPoints, signedScale, assetManager, physicsWorld, assetCache, cachedHullId))
+                return false;
+            if(curType != ShapeType::Hull || curGeomIdx != cachedHullId.index){
+                if(!physicsWorld.setShapeHullGeometry(shapeId, cachedHullId, false))
+                    return false;
+                geometryChanged = true;
+            }
+        }
+        else{
+            b8 boxMatchesExisting = false;
+            if(entry.isBox && curType == ShapeType::Hull && curGeomIdx < cast<u32>(physicsWorld.m_hullShapes.size())){
+                const VectorSingle absScale = Abs(signedScale);
+                const f32 sx = absScale.x;
+                const f32 sy = absScale.y;
+                const f32 sz = absScale.z;
+                const f32 maxS = Vector3MaxComponent(absScale).x;
+                const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+                const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
+                const VectorSingle scaleDiff = Abs(VectorSingle(sx - sy, sy - sz, 0.0f, 0.0f));
+                const b8 nonUniform = (scaleDiff.x > 1.0e-5f || scaleDiff.y > 1.0e-5f);
+                const b8 hasNegativeScale = (signedScale.x < 0.0f || signedScale.y < 0.0f || signedScale.z < 0.0f);
+                if(!(hasRot && (nonUniform || hasNegativeScale))){
+                    in HullShape curHull = physicsWorld.m_hullShapes[curGeomIdx];
+                    if(curHull.isBox()){
+                        const VectorSingle hExt = Max(VectorSingle(entry.halfExtents) * VectorSingle(sx, sy, sz, 0.0f), VectorSingle(1.0e-3f));
+                        const f32 hx = hExt.x;
+                        const f32 hy = hExt.y;
+                        const f32 hz = hExt.z;
+                        const f32 skinR = Max(entry.skinRadius * maxS, 0.0f);
+                        const VectorSingle scaledOffset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
+                        VectorSingle targetOffset(0.0f);
+                        if(LengthSq(scaledOffset.xyz) > 1.0e-10f)
+                            targetOffset = scaledOffset;
+                        VectorSingle targetRot(0.0f, 0.0f, 0.0f, 1.0f);
+                        if(hasRot)
+                            targetRot = localRot;
+                        boxMatchesExisting = EcsF32x4BitEqual(VectorSingle(curHull.centroidRadius), VectorSingle(targetOffset, skinR))
+                            && EcsF32x3BitEqual(curHull.halfExtents(), VectorSingle(hx, hy, hz, 0.0f))
+                            && EcsF32x4BitEqual(VectorSingle(curHull.boxRotation), targetRot);
+                    }
+                }
+            }
+            if(!boxMatchesExisting){
+                const Expected<HullShape> hullRes = BuildEcsHullOrAssetShape(entry, hullPoints, signedScale, assetManager);
+                if(!hullRes.has_value() || !physicsWorld.setHullShape(shapeId, hullRes.value(), false))
+                    return false;
+                geometryChanged = true;
+            }
+        }
+    }
+    else if(entry.shapeType == ShapeType::Mesh){
+        if(entry.autoConvexDecompose || entry.compoundHullAsset.valid())
+            return false;
+        if((entry.collisionMeshAsset.valid() || entry.meshAsset.valid()) && assetManager.has_value()){
+            MeshGeometryId cachedMeshId;
+            if(!ResolveOrCreateCachedMeshGeometry(entry, meshVertices, meshIndices, signedScale, assetManager, physicsWorld, assetCache, cachedMeshId))
+                return false;
+            if(curType != ShapeType::Mesh || curGeomIdx != cachedMeshId.index){
+                if(!physicsWorld.setShapeMeshGeometry(shapeId, cachedMeshId))
+                    return false;
+                geometryChanged = true;
+            }
+        }
+        else if(TryRefitEcsInlineMeshShapeInPlace(shapeId, entry, meshVertices, meshIndices, signedScale, inOutMeshTopologySig, physicsWorld)){
+            geometryChanged = true;
+        }
+        else{
+            const Expected<MeshShape> builtMesh = BuildEcsMeshColliderShape(entry, meshVertices, meshIndices, signedScale, assetManager);
+            if(!builtMesh.has_value() || !physicsWorld.setMeshShape(shapeId, builtMesh.value())){
+                inOutMeshTopologySig = 0u;
+                return false;
+            }
+            if(!meshVertices.empty() && meshIndices.size() >= 3u && builtMesh.value().triangles.size() * 3u == meshIndices.size()){
+                const b8 isMirrored = (signedScale.x * signedScale.y * signedScale.z) < 0.0f;
+                inOutMeshTopologySig = ComputeEcsMeshEntryTopologySignature(meshIndices, meshVertices.size(), entry.skinRadius, entry.cullBackfaces, isMirrored);
+            }
+            else{
+                inOutMeshTopologySig = 0u;
+            }
+            geometryChanged = true;
+        }
+    }
+    else if(entry.shapeType == ShapeType::Heightfield){
+        if(entry.heightfieldAsset.valid() && assetManager.has_value()){
+            HeightfieldGeometryId cachedHfId;
+            if(!ResolveOrCreateCachedHeightfieldGeometry(entry, signedScale, rotateInLocal, assetManager, physicsWorld, assetCache, cachedHfId))
+                return false;
+            if(curType != ShapeType::Heightfield || curGeomIdx != cachedHfId.index){
+                if(!physicsWorld.setShapeHeightfieldGeometry(shapeId, cachedHfId))
+                    return false;
+                geometryChanged = true;
+            }
+        }
+        else{
+            Vector<SurfaceMaterial> resolvedHfMats;
+            if(!TryResolveEcsMaterialAssetList(entry.heightfieldMaterialAssets, heightfieldMaterials, assetManager, assetCache, resolvedHfMats))
+                return false;
+            const Expected<HeightfieldShape> hfRes = BuildEcsHeightfieldShape(
+                entry,
+                heightfieldHeights,
+                Span<SurfaceMaterial>(resolvedHfMats.data(), resolvedHfMats.size()),
+                heightfieldCellMaterialIndices,
+                Span<u8>(entry.heightfieldCellHoles.data(), entry.heightfieldCellHoles.size()),
+                signedScale,
+                rotateInLocal
+            );
+            if(!hfRes.has_value())
+                return false;
+            in HeightfieldShape newHf = hfRes.value();
+            b8 hfMatches = (curType == ShapeType::Heightfield) && (curGeomIdx < cast<u32>(physicsWorld.m_heightfieldShapes.size()));
+            if(hfMatches && !EcsHeightfieldShapesBitEqual(physicsWorld.m_heightfieldShapes[curGeomIdx], newHf))
+                hfMatches = false;
+            if(!hfMatches){
+                if(!physicsWorld.setShapeHeightfield(shapeId, newHf))
+                    return false;
+                geometryChanged = true;
+            }
+        }
+    }
+    else if(entry.shapeType == ShapeType::Compound){
+        if(entry.compoundShapeAsset.valid()){
+            CompoundGeometryId cachedCompId;
+            if(!ResolveOrCreateCachedCompoundGeometry(entry, signedScale, mat, assetManager, physicsWorld, assetCache, cachedCompId))
+                return false;
+            if(curType != ShapeType::Compound || curGeomIdx != cachedCompId.index){
+                if(!physicsWorld.setShapeCompoundGeometry(shapeId, cachedCompId, false))
+                    return false;
+                geometryChanged = true;
+            }
+        }
+        else{
+            EcsTempSubShapeGeometries tempGeoms;
+            Vector<CompoundSubShape> children;
+            if(!BuildEcsCompoundSubShapes(entry, meshVertices, meshIndices, signedScale, mat, assetManager, physicsWorld, assetCache, tempGeoms, children))
+                return false;
+            const b8 ok = physicsWorld.setCompoundShape(shapeId, Span<CompoundSubShape>(children.data(), children.size()), false);
+            ReleaseEcsTempSubShapeGeometries(tempGeoms, physicsWorld);
+            if(!ok)
+                return false;
+            geometryChanged = true;
+        }
+    }
+    else if(entry.shapeType == ShapeType::Scaled){
+        EcsTempSubShapeGeometries tempGeoms;
+        ScaledShape builtScaled;
+        if(!BuildEcsScaledShape(
+            entry,
+            hullPoints,
+            meshVertices,
+            meshIndices,
+            heightfieldHeights,
+            heightfieldMaterials,
+            heightfieldCellMaterialIndices,
+            chainPoints,
+            signedScale,
+            mat,
+            assetManager,
+            physicsWorld,
+            assetCache,
+            tempGeoms,
+            builtScaled
+        ))
+            return false;
+        const b8 ok = physicsWorld.setScaledShape(shapeId, builtScaled, false);
+        ReleaseEcsTempSubShapeGeometries(tempGeoms, physicsWorld);
+        if(!ok)
+            return false;
+        geometryChanged = true;
+    }
+    else if(entry.shapeType == ShapeType::Sdf){
+        if(entry.sdfAsset.valid()){
+            SdfGeometryId cachedSdfId;
+            if(!ResolveOrCreateCachedSdfGeometry(entry, signedScale, assetManager, physicsWorld, assetCache, cachedSdfId))
+                return false;
+            if(curType != ShapeType::Sdf || curGeomIdx != cachedSdfId.index){
+                if(!physicsWorld.setShapeSdfGeometry(shapeId, cachedSdfId, false))
+                    return false;
+                geometryChanged = true;
+            }
+        }
+        else{
+            const Expected<SdfShape> sdfRes = BuildEcsSdfShape(entry, meshVertices, meshIndices, signedScale, assetManager);
+            if(!sdfRes.has_value())
+                return false;
+            in SdfShape newSdf = sdfRes.value();
+            b8 sdfMatches = (curType == ShapeType::Sdf) && (curGeomIdx < cast<u32>(physicsWorld.m_sdfShapes.size()));
+            if(sdfMatches && !EcsSdfShapesBitEqual(physicsWorld.m_sdfShapes[curGeomIdx], newSdf))
+                sdfMatches = false;
+            if(!sdfMatches){
+                if(!physicsWorld.setSdfShape(shapeId, newSdf, false))
+                    return false;
+                geometryChanged = true;
+            }
+        }
+    }
+    else{
+        return false;
+    }
+
+    if(!EcsSurfaceMaterialsBitEqual(curMat, mat)){
+        if(!physicsWorld.setShapeMaterial(shapeId, mat))
+            return false;
+    }
+
+    const Filter flt = ResolveEcsColliderFilter(entry, collisionLayerMatrix);
+    const b8 filterChanged = (curFilter.categoryBits != flt.categoryBits || curFilter.maskBits != flt.maskBits || curFilter.groupIndex != flt.groupIndex || curFilter.broadPhaseLayer != flt.broadPhaseLayer);
+    if(filterChanged && !physicsWorld.setShapeFilter(shapeId, flt))
+        return false;
+
+    const b8 sensorChanged = (curIsSensor != entry.isSensor);
+    if(sensorChanged && !physicsWorld.setShapeSensor(shapeId, entry.isSensor))
+        return false;
+
+    const f32 newDensity = Max(entry.density, 0.0f);
+    const b8 densityChanged = (curDensity != newDensity);
+    if(densityChanged && !physicsWorld.setShapeDensity(shapeId, newDensity, false))
+        return false;
+
+    if(curContactEv != entry.enableContactEvents && !physicsWorld.setShapeEnableContactEvents(shapeId, entry.enableContactEvents))
+        return false;
+    if(curHitEv != entry.enableHitEvents && !physicsWorld.setShapeEnableHitEvents(shapeId, entry.enableHitEvents))
+        return false;
+    if(curSensorEv != entry.enableSensorEvents && !physicsWorld.setShapeEnableSensorEvents(shapeId, entry.enableSensorEvents))
+        return false;
+    if(curPreSolveEv != entry.enablePreSolveEvents && !physicsWorld.setShapeEnablePreSolveEvents(shapeId, entry.enablePreSolveEvents))
+        return false;
+    if(curPostSolveEv != entry.enablePostSolveEvents && !physicsWorld.setShapeEnablePostSolveEvents(shapeId, entry.enablePostSolveEvents))
+        return false;
+    if(curUserData != entry.userData && !physicsWorld.setShapeUserData(shapeId, entry.userData))
+        return false;
+
+    b8 localTransformChanged = true;
+    if(
+        IsValidPositionVec3(VectorSingle(effLocalTransform.position))
+        && IsFinite(VectorSingle(effLocalTransform.rotation))
+        && LengthSq(VectorSingle(effLocalTransform.rotation)) > s_NormalizeEpsilonSq
+    ){
+        const Transform3D normXf(VectorSingle(effLocalTransform.position), SafeNormalizeQuat(VectorSingle(effLocalTransform.rotation)));
+        if(
+            EcsF32x3BitEqual(VectorSingle(curLocalXf.position), VectorSingle(normXf.position))
+            && EcsF32x4BitEqual(VectorSingle(curLocalXf.rotation), VectorSingle(normXf.rotation))
+        )
+            localTransformChanged = false;
+    }
+    if(localTransformChanged && !physicsWorld.setShapeLocalTransform(shapeId, effLocalTransform))
+        return false;
+
+    if(entry.invokeContactCreation && (geometryChanged || localTransformChanged || filterChanged || sensorChanged) && !physicsWorld.invokeShapeContactCreation(shapeId))
+        return false;
+
+    outMassNeedsUpdate = geometryChanged || localTransformChanged || densityChanged || sensorChanged;
+    return true;
+}
+
+b8 AttachEcsColliderEntryMulti(
+    in ColliderShapeEntry entry,
+    in Span<f32x4> hullPoints,
+    in Span<f32x4> meshVertices,
+    in Span<u32> meshIndices,
+    in Span<f32> heightfieldHeights,
+    in Span<SurfaceMaterial> heightfieldMaterials,
+    in Span<u16> heightfieldCellMaterialIndices,
+    in Span<f32x4> chainPoints,
+    in BodyId bodyId,
+    in VectorSingle scale,
+    in Transform3D localTransform,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    in Optional<mut AssetManager> assetManager,
+    mut EcsPhysicsAssetCache assetCache,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<ShapeId> outCreatedShapes
+){
+    outCreatedShapes.clear();
+    const VectorSingle signedScale = ResolveSignedColliderScale(scale);
+    const b8 rotateInLocal = ShouldApplyColliderRotationInLocalTransform(entry);
+    const Transform3D effLocalTransform = ComputeEcsShapeEntryLocalTransform(localTransform, entry, signedScale);
+    b8 matFailed = false;
+    const ShapeDef sd = BuildShapeDefFromEntry(entry, false, effLocalTransform, collisionLayerMatrix, assetManager, assetCache, matFailed);
+    if(matFailed)
+        return false;
+
+    if(entry.shapeType == ShapeType::Sphere){
+        const Expected<ShapeId> res = physicsWorld.createSphereShape(bodyId, sd, BuildEcsSphereShape(entry, signedScale));
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::Capsule){
+        const Expected<ShapeId> res = physicsWorld.createCapsuleShape(bodyId, sd, BuildEcsCapsuleShape(entry, signedScale));
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::Cylinder){
+        const Expected<CylinderShape> cylRes = BuildEcsCylinderShape(entry, signedScale, rotateInLocal);
+        if(!cylRes.has_value())
+            return false;
+        const Expected<ShapeId> res = physicsWorld.createCylinderShape(bodyId, sd, cylRes.value());
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::Cone){
+        const Expected<ConeShape> coneRes = BuildEcsConeShape(entry, signedScale, rotateInLocal);
+        if(!coneRes.has_value())
+            return false;
+        const Expected<ShapeId> res = physicsWorld.createConeShape(bodyId, sd, coneRes.value());
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::TaperedCapsule){
+        const Expected<TaperedCapsuleShape> tcRes = BuildEcsTaperedCapsuleShape(entry, signedScale);
+        if(!tcRes.has_value())
+            return false;
+        const Expected<ShapeId> res = physicsWorld.createTaperedCapsuleShape(bodyId, sd, tcRes.value());
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::Plane){
+        const Expected<PlaneShape> plRes = BuildEcsPlaneShape(entry, signedScale);
+        if(!plRes.has_value())
+            return false;
+        const Expected<ShapeId> res = physicsWorld.createPlaneShape(bodyId, sd, plRes.value());
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::Chain){
+        if(entry.chainAsset.valid()){
+            ChainGeometryId cachedChainId;
+            if(!ResolveOrCreateCachedChainGeometry(entry, signedScale, false, sd.material, assetManager, physicsWorld, assetCache, cachedChainId))
+                return false;
+            const Expected<ShapeId> res = physicsWorld.createChainShapeFromGeometry(bodyId, sd, cachedChainId);
+            if(!res.has_value())
+                return false;
+            outCreatedShapes.push_back(res.value());
+            return true;
+        }
+        const Expected<ChainShape> chainRes = BuildEcsInlineChainShapeWithMaterials(entry, chainPoints, signedScale, sd.material, assetManager, assetCache);
+        if(!chainRes.has_value())
+            return false;
+        const Expected<ShapeId> res = physicsWorld.createChainShape(bodyId, sd, chainRes.value());
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::Segment){
+        const Expected<SegmentShape> segRes = BuildEcsSegmentShape(entry, signedScale);
+        if(!segRes.has_value())
+            return false;
+        const Expected<ShapeId> res = physicsWorld.createSegmentShape(bodyId, sd, segRes.value());
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::Heightfield){
+        if(entry.heightfieldAsset.valid() && assetManager.has_value()){
+            HeightfieldGeometryId cachedHfId;
+            if(!ResolveOrCreateCachedHeightfieldGeometry(entry, signedScale, rotateInLocal, assetManager, physicsWorld, assetCache, cachedHfId))
+                return false;
+            const Expected<ShapeId> res = physicsWorld.createHeightfieldShapeFromGeometry(bodyId, sd, cachedHfId);
+            if(!res.has_value())
+                return false;
+            outCreatedShapes.push_back(res.value());
+            return true;
+        }
+        Vector<SurfaceMaterial> resolvedHfMats;
+        if(!TryResolveEcsMaterialAssetList(entry.heightfieldMaterialAssets, heightfieldMaterials, assetManager, assetCache, resolvedHfMats))
+            return false;
+        const Expected<HeightfieldShape> hfRes = BuildEcsHeightfieldShape(
+            entry,
+            heightfieldHeights,
+            Span<SurfaceMaterial>(resolvedHfMats.data(), resolvedHfMats.size()),
+            heightfieldCellMaterialIndices,
+            Span<u8>(entry.heightfieldCellHoles.data(), entry.heightfieldCellHoles.size()),
+            signedScale,
+            rotateInLocal
+        );
+        if(!hfRes.has_value())
+            return false;
+        const Expected<ShapeId> res = physicsWorld.createHeightfieldShape(bodyId, sd, hfRes.value());
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::Compound){
+        if(entry.compoundShapeAsset.valid()){
+            CompoundGeometryId cachedCompId;
+            if(!ResolveOrCreateCachedCompoundGeometry(entry, signedScale, sd.material, assetManager, physicsWorld, assetCache, cachedCompId))
+                return false;
+            const Expected<ShapeId> res = physicsWorld.createCompoundShapeFromGeometry(bodyId, sd, cachedCompId);
+            if(!res.has_value())
+                return false;
+            outCreatedShapes.push_back(res.value());
+            return true;
+        }
+        EcsTempSubShapeGeometries tempGeoms;
+        Vector<CompoundSubShape> children;
+        if(!BuildEcsCompoundSubShapes(entry, meshVertices, meshIndices, signedScale, sd.material, assetManager, physicsWorld, assetCache, tempGeoms, children))
+            return false;
+        const Expected<ShapeId> res = physicsWorld.createCompoundShape(bodyId, sd, Span<CompoundSubShape>(children.data(), children.size()));
+        ReleaseEcsTempSubShapeGeometries(tempGeoms, physicsWorld);
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::Scaled){
+        EcsTempSubShapeGeometries tempGeoms;
+        ScaledShape builtScaled;
+        if(!BuildEcsScaledShape(
+            entry,
+            hullPoints,
+            meshVertices,
+            meshIndices,
+            heightfieldHeights,
+            heightfieldMaterials,
+            heightfieldCellMaterialIndices,
+            chainPoints,
+            signedScale,
+            sd.material,
+            assetManager,
+            physicsWorld,
+            assetCache,
+            tempGeoms,
+            builtScaled
+        ))
+            return false;
+        const Expected<ShapeId> res = physicsWorld.createScaledShape(bodyId, sd, builtScaled);
+        ReleaseEcsTempSubShapeGeometries(tempGeoms, physicsWorld);
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::Sdf){
+        if(entry.sdfAsset.valid()){
+            SdfGeometryId cachedSdfId;
+            if(!ResolveOrCreateCachedSdfGeometry(entry, signedScale, assetManager, physicsWorld, assetCache, cachedSdfId))
+                return false;
+            const Expected<ShapeId> res = physicsWorld.createSdfShapeFromGeometry(bodyId, sd, cachedSdfId);
+            if(!res.has_value())
+                return false;
+            outCreatedShapes.push_back(res.value());
+            return true;
+        }
+        const Expected<SdfShape> sdfRes = BuildEcsSdfShape(entry, meshVertices, meshIndices, signedScale, assetManager);
+        if(!sdfRes.has_value())
+            return false;
+        const Expected<ShapeId> res = physicsWorld.createSdfShape(bodyId, sd, sdfRes.value());
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    if((entry.shapeType == ShapeType::Mesh || entry.shapeType == ShapeType::Hull) && entry.compoundHullAsset.valid()){
+        if(!assetManager.has_value())
+            return false;
+        Vector<HullGeometryId> geomIds;
+        if(!ResolveOrCreateCachedCompoundHullGeometries(entry, signedScale, assetManager, physicsWorld, assetCache, geomIds) || geomIds.empty())
+            return false;
+        for(usize hi = 0u; hi < geomIds.size(); ++hi){
+            const Expected<ShapeId> res = physicsWorld.createHullShapeFromGeometry(bodyId, sd, geomIds[hi]);
+            if(!res.has_value()){
+                for(usize ri = 0u; ri < outCreatedShapes.size(); ++ri)
+                    physicsWorld.destroyShape(outCreatedShapes[ri], false);
+                outCreatedShapes.clear();
+                return false;
+            }
+            outCreatedShapes.push_back(res.value());
+        }
+        return true;
+    }
+
+    if(entry.shapeType == ShapeType::Mesh){
+        if(!entry.autoConvexDecompose && assetManager.has_value() && (entry.collisionMeshAsset.valid() || entry.meshAsset.valid())){
+            MeshGeometryId cachedMeshId;
+            if(!ResolveOrCreateCachedMeshGeometry(entry, meshVertices, meshIndices, signedScale, assetManager, physicsWorld, assetCache, cachedMeshId))
+                return false;
+            const Expected<ShapeId> res = physicsWorld.createMeshShapeFromGeometry(bodyId, sd, cachedMeshId);
+            if(!res.has_value())
+                return false;
+            outCreatedShapes.push_back(res.value());
+            return true;
+        }
+        if(!entry.autoConvexDecompose){
+            const Expected<MeshShape> builtMesh = BuildEcsMeshColliderShape(entry, meshVertices, meshIndices, signedScale, assetManager);
+            if(!builtMesh.has_value())
+                return false;
+            const Expected<ShapeId> res = physicsWorld.createMeshShape(bodyId, sd, builtMesh.value());
+            if(!res.has_value())
+                return false;
+            outCreatedShapes.push_back(res.value());
+            return true;
+        }
+        EcsPreparedMeshGeometry prep;
+        if(!PrepareEcsMeshColliderGeometry(entry, meshVertices, meshIndices, signedScale, assetManager, prep))
+            return false;
+        const VhacdParams params = BuildEcsVhacdParams(entry, prep.skinRadius);
+        Expected<Vector<ShapeId>> hullsRes = physicsWorld.createCompoundHullShapesFromMesh(
+            bodyId,
+            sd,
+            ResolvePreparedMeshVertsSpan(prep, meshVertices),
+            ResolvePreparedMeshIndicesSpan(prep, meshIndices),
+            params
+        );
+        if(!hullsRes.has_value() || hullsRes.value().empty())
+            return false;
+        outCreatedShapes = hullsRes.value();
+        return true;
+    }
+
+    if(entry.shapeType != ShapeType::Hull)
+        return false;
+
+    if(entry.convexHullAsset.valid() && assetManager.has_value()){
+        HullGeometryId cachedHullId;
+        if(!ResolveOrCreateCachedHullGeometry(entry, hullPoints, signedScale, assetManager, physicsWorld, assetCache, cachedHullId))
+            return false;
+        const Expected<ShapeId> res = physicsWorld.createHullShapeFromGeometry(bodyId, sd, cachedHullId);
+        if(!res.has_value())
+            return false;
+        outCreatedShapes.push_back(res.value());
+        return true;
+    }
+
+    const Expected<HullShape> hullRes = BuildEcsHullOrAssetShape(entry, hullPoints, signedScale, assetManager);
+    if(!hullRes.has_value())
+        return false;
+    const Expected<ShapeId> res = physicsWorld.createHullShape(bodyId, sd, hullRes.value());
+    if(!res.has_value())
+        return false;
+    outCreatedShapes.push_back(res.value());
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -67,6 +67,16 @@ const u8 s_SurfaceMaterialFlagHasAnisotropicFriction = 0x02u;
 const u8 s_SurfaceMaterialFlagsMask = s_SurfaceMaterialFlagHasSurfaceVelocity | s_SurfaceMaterialFlagHasAnisotropicFriction;
 
 [serialize]
+class PhysicsFilterBinary{
+    public u64 categoryBits = 1ull;
+    public u64 maskBits = u64.max;
+    public i32 groupIndex = 0;
+    public u8 broadPhaseLayer = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
+}
+
+[serialize]
 class PhysicsSurfaceMaterialBinary{
     public f32x4 surfaceVelocity(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 anisotropicFriction(1.0f, 1.0f, 1.0f, 0.0f);
@@ -390,6 +400,30 @@ b8 ReadAssetRefList<T>(in Span<u8> binary, in u32 count, mut usize inOutCursor, 
 }
 
 class PhysicsAssetBinaryCodec{
+    public b8 validFilter(in Filter f)const{
+        return f.broadPhaseLayer < 32u;
+    }
+
+    public PhysicsFilterBinary packFilter(in Filter f)const{
+        PhysicsFilterBinary outFilter;
+        outFilter.categoryBits = f.categoryBits;
+        outFilter.maskBits = f.maskBits;
+        outFilter.groupIndex = f.groupIndex;
+        outFilter.broadPhaseLayer = f.broadPhaseLayer;
+        return outFilter;
+    }
+
+    public Expected<Filter> unpackFilter(in PhysicsFilterBinary bin)const{
+        if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.broadPhaseLayer >= 32u)
+            return MakeUnexpected(Failure());
+        Filter outFilter;
+        outFilter.categoryBits = bin.categoryBits;
+        outFilter.maskBits = bin.maskBits;
+        outFilter.groupIndex = bin.groupIndex;
+        outFilter.broadPhaseLayer = bin.broadPhaseLayer;
+        return outFilter;
+    }
+
     public void appendSurfaceMaterialList(in Vector<SurfaceMaterial> mats, mut Vector<u8> outBinary)const{
         for(usize i = 0u; i < mats.size(); ++i)
             AppendPOD(outBinary, this.packSurfaceMaterialFields(mats[i]));

@@ -1,0 +1,674 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/distance.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ManifoldPoint{
+    public f32x4 pointSeparation(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 anchorANormalImpulse(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 anchorBTotalImpulse(0.0f, 0.0f, 0.0f, 0.0f);
+
+    public VectorSingle point()const{
+        return VectorSingle(this.pointSeparation, 0.0f);
+    }
+
+    public f32 separation()const{
+        return this.pointSeparation.w;
+    }
+
+    public VectorSingle anchorA()const{
+        return VectorSingle(this.anchorANormalImpulse, 0.0f);
+    }
+
+    public f32 normalImpulse()const{
+        return this.anchorANormalImpulse.w;
+    }
+
+    public void setNormalImpulse(in f32 v){
+        this.anchorANormalImpulse.w = v;
+    }
+
+    public VectorSingle anchorB()const{
+        return VectorSingle(this.anchorBTotalImpulse, 0.0f);
+    }
+
+    public f32 totalNormalImpulse()const{
+        return this.anchorBTotalImpulse.w;
+    }
+
+    public void setTotalNormalImpulse(in f32 v){
+        this.anchorBTotalImpulse.w = v;
+    }
+}
+
+class Manifold{
+    public Array<ManifoldPoint, s_MaxManifoldPoints> points;
+    public Array<f32x2u, s_MaxManifoldPoints> pointFrictionImpulses;
+    public Array<f32, s_MaxManifoldPoints> postSolveTangentImpulses;
+    public f32x4 normalTwist(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32x3_u32 rollingImpulseMeta(0.0f, 0.0f, 0.0f, 0u);
+    public u32x4 pointIds;
+    public f32x2u frictionImpulse;
+    public u32 materialTriangleA = s_NullIndex;
+    public u32 materialTriangleB = s_NullIndex;
+    public u32 materialSubShapeA = s_NullIndex;
+    public u32 materialSubShapeB = s_NullIndex;
+
+    public Manifold(){
+        this.pointIds = u32x4(0u, 0u, 0u, 0u);
+        this.frictionImpulse = f32x2u(0.0f, 0.0f);
+        for(usize i = 0u; i < s_MaxManifoldPoints; ++i){
+            this.pointFrictionImpulses[i] = f32x2u(0.0f, 0.0f);
+            this.postSolveTangentImpulses[i] = 0.0f;
+        }
+    }
+
+    public VectorSingle normal()const{
+        return VectorSingle(this.normalTwist, 0.0f);
+    }
+
+    public void setNormal(in VectorSingle n){
+        this.normalTwist = f32x4(n.x, n.y, n.z, this.normalTwist.w);
+    }
+
+    public f32 twistImpulse()const{
+        return this.normalTwist.w;
+    }
+
+    public void setTwistImpulse(in f32 v){
+        this.normalTwist.w = v;
+    }
+
+    public VectorSingle rollingImpulse()const{
+        return VectorSingle(this.rollingImpulseMeta, 0.0f);
+    }
+
+    public void setRollingImpulse(in VectorSingle v){
+        this.rollingImpulseMeta = f32x3_u32(v, this.rollingImpulseMeta.w);
+    }
+
+    public u32 pointCount()const{
+        return this.rollingImpulseMeta.w & 0xffu;
+    }
+
+    public void setPointCount(in u32 c){
+        this.rollingImpulseMeta.w = (this.rollingImpulseMeta.w & ~0xffu) | (c & 0xffu);
+    }
+
+    public u32 pointId(in u32 index)const{
+        if(index == 0u)
+            return this.pointIds.x;
+        if(index == 1u)
+            return this.pointIds.y;
+        if(index == 2u)
+            return this.pointIds.z;
+        return this.pointIds.w;
+    }
+
+    public void setPointId(in u32 index, in u32 id){
+        if(index == 0u)
+            this.pointIds.x = id;
+        else if(index == 1u)
+            this.pointIds.y = id;
+        else if(index == 2u)
+            this.pointIds.z = id;
+        else
+            this.pointIds.w = id;
+    }
+
+    public b8 isPersisted(in u32 index)const{
+        const u32 bit = 1u << (8u + index);
+        return (this.rollingImpulseMeta.w & bit) != 0u;
+    }
+
+    public void setPersisted(in u32 index, in b8 p){
+        const u32 bit = 1u << (8u + index);
+        if(p)
+            this.rollingImpulseMeta.w |= bit;
+        else
+            this.rollingImpulseMeta.w &= ~bit;
+    }
+}
+
+class ClipVertex{
+    public f32x3u position;
+    public f32 separation = 0.0f;
+    public u8 id0 = 0u;
+    public u8 id1 = 0u;
+
+    public ClipVertex(){
+        this.position = f32x3u(0.0f, 0.0f, 0.0f);
+    }
+}
+
+class MeshContactCandidate{
+    public f32x4 pointSep;
+    public f32x4 anchorA;
+    public f32x4 anchorB;
+    public f32x4 normal;
+    public u32 featureId = 0u;
+    public u32 triIndexA = s_NullIndex;
+    public u32 triIndexB = s_NullIndex;
+
+    public MeshContactCandidate(){
+        this.pointSep = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        this.anchorA = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        this.anchorB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        this.normal = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void SetManifoldPoint(
+    mut Manifold m,
+    in u32 index,
+    in VectorSingle pt,
+    in VectorSingle aA,
+    in VectorSingle aB,
+    in f32 sep,
+    in u32 id
+){
+    m.points[index].pointSeparation = f32x4(pt, sep);
+    m.points[index].anchorANormalImpulse = f32x4(aA, 0.0f);
+    m.points[index].anchorBTotalImpulse = f32x4(aB, 0.0f);
+    m.setPointId(index, id);
+}
+
+u32 MakeFeatureId(in u8 owner1, in u8 index1, in u8 owner2, in u8 index2){
+    return NwbPhysicsMakeFeatureId(cast<u32>(owner1), cast<u32>(index1), cast<u32>(owner2), cast<u32>(index2));
+}
+
+
+void ClosestPointsBetweenSegments(
+    in VectorSingle p1,
+    in VectorSingle q1,
+    in VectorSingle p2,
+    in VectorSingle q2,
+    mut f32 outS,
+    mut f32 outT,
+    mut VectorSingle outC1,
+    mut VectorSingle outC2
+){
+    NwbPhysicsClosestPointsSegments(p1, q1, p2, q2, outS, outT, outC1, outC2);
+}
+
+Manifold PopulateManifoldFromPrimitiveResult(
+    in VectorSingle posA,
+    in VectorSingle posB,
+    in VectorSingle normal,
+    in u32 count,
+    in Array<f32x4, 4u> worldASep,
+    in Array<f32x4, 4u> worldB,
+    in Array<u32, 4u> features
+){
+    Manifold m;
+    if(count == 0u)
+        return m;
+    m.normalTwist = f32x4(normal, 0.0f);
+    m.setPointCount(count);
+    for(u32 k = 0u; k < count; ++k){
+        const VectorSingle wASep = worldASep[k];
+        const VectorSingle wA(wASep.xyz, 0.0f);
+        const VectorSingle wB(VectorSingle(worldB[k]).xyz, 0.0f);
+        SetManifoldPoint(m, k, (wA + wB) * 0.5f, wA - posA, wB - posB, wASep.w, features[k]);
+    }
+    return m;
+}
+
+Manifold CollideSpheres(
+    in SphereShape sphereA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in SphereShape sphereB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance
+){
+    const VectorSingle pA = TransformPointValues(posA, rotA, sphereA.center());
+    const VectorSingle pB = TransformPointValues(posB, rotB, sphereB.center());
+    VectorSingle normal(0.0f, 1.0f, 0.0f, 0.0f);
+    u32 count = 0u;
+    Array<f32x4, 4u> worldASep;
+    Array<f32x4, 4u> worldB;
+    Array<u32, 4u> features(0u, 0u, 0u, 0u);
+    if(!NwbPhysicsCollideSpheres(pA, sphereA.radius(), pB, sphereB.radius(), maxDistance, normal, count, worldASep, worldB, features))
+        return Manifold();
+    return PopulateManifoldFromPrimitiveResult(posA, posB, normal, count, worldASep, worldB, features);
+}
+
+Manifold CollideSphereAndCapsule(
+    in SphereShape sphereA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in CapsuleShape capsuleB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance
+){
+    const VectorSingle pA = TransformPointValues(posA, rotA, sphereA.center());
+    const VectorSingle b1 = TransformPointValues(posB, rotB, capsuleB.center1());
+    const VectorSingle b2 = TransformPointValues(posB, rotB, capsuleB.center2Vec());
+    VectorSingle normal(0.0f, 1.0f, 0.0f, 0.0f);
+    u32 count = 0u;
+    Array<f32x4, 4u> worldASep;
+    Array<f32x4, 4u> worldB;
+    Array<u32, 4u> features(0u, 0u, 0u, 0u);
+    if(!NwbPhysicsCollideSphereCapsule(pA, sphereA.radius(), b1, b2, capsuleB.radius(), maxDistance, normal, count, worldASep, worldB, features))
+        return Manifold();
+    return PopulateManifoldFromPrimitiveResult(posA, posB, normal, count, worldASep, worldB, features);
+}
+
+Manifold CollideCapsules(
+    in CapsuleShape capsuleA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in CapsuleShape capsuleB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance
+){
+    const VectorSingle a1 = TransformPointValues(posA, rotA, capsuleA.center1());
+    const VectorSingle a2 = TransformPointValues(posA, rotA, capsuleA.center2Vec());
+    const VectorSingle b1 = TransformPointValues(posB, rotB, capsuleB.center1());
+    const VectorSingle b2 = TransformPointValues(posB, rotB, capsuleB.center2Vec());
+    VectorSingle normal(0.0f, 1.0f, 0.0f, 0.0f);
+    u32 count = 0u;
+    Array<f32x4, 4u> worldASep;
+    Array<f32x4, 4u> worldB;
+    Array<u32, 4u> features(0u, 0u, 0u, 0u);
+    if(!NwbPhysicsCollideCapsules(a1, a2, capsuleA.radius(), b1, b2, capsuleB.radius(), maxDistance, normal, count, worldASep, worldB, features))
+        return Manifold();
+    return PopulateManifoldFromPrimitiveResult(posA, posB, normal, count, worldASep, worldB, features);
+}
+
+Manifold CollideSphereAndHull(
+    in SphereShape sphereA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in HullShape hullB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance
+){
+    Manifold m;
+    if(hullB.facePlanes.empty())
+        return m;
+
+    const f32 sphereR = sphereA.radius();
+    const f32 hullR = hullB.radius();
+    const VectorSingle worldSphereC = TransformPointValues(posA, rotA, sphereA.center());
+    const f32 totalR = sphereR + hullR;
+
+    if(hullB.isBox()){
+        const VectorSingle localCB = hullB.centroid();
+        VectorSingle cBox = posB;
+        if(localCB.x != 0.0f || localCB.y != 0.0f || localCB.z != 0.0f)
+            cBox = TransformPointValues(posB, rotB, localCB);
+        const VectorSingle qBox = NwbPhysicsCombineOptionalLocalRot(rotB, VectorSingle(hullB.boxRotation));
+        VectorSingle normal(0.0f, 1.0f, 0.0f, 0.0f);
+        u32 count = 0u;
+        Array<f32x4, 4u> worldASep;
+        Array<f32x4, 4u> worldB;
+        Array<u32, 4u> features(0u, 0u, 0u, 0u);
+        if(!NwbPhysicsCollideSphereBox(worldSphereC, sphereR, cBox, qBox, hullB.halfExtents(), hullR, maxDistance, normal, count, worldASep, worldB, features))
+            return m;
+        return PopulateManifoldFromPrimitiveResult(posA, posB, normal, count, worldASep, worldB, features);
+    }
+
+    const VectorSingle localSphereC = InverseTransformPointValues(posB, rotB, worldSphereC);
+
+    f32 maxPlaneDist = -s_MaxF32;
+    usize bestFace = 0u;
+    for(usize i = 0u; i < hullB.facePlanes.size(); ++i){
+        const VectorSingle faceN = VectorSingle(hullB.facePlanes[i].normalOffset, 0.0f);
+        const f32 d = Dot(faceN.xyz, localSphereC.xyz) - hullB.facePlanes[i].normalOffset.w;
+        if(d > totalR + maxDistance)
+            return m;
+        if(d > maxPlaneDist){
+            maxPlaneDist = d;
+            bestFace = i;
+        }
+    }
+
+    if(maxPlaneDist <= 0.0f){
+        const VectorSingle localOutward = VectorSingle(hullB.facePlanes[bestFace].normalOffset, 0.0f);
+        const VectorSingle worldOutward = SafeNormalizeVec3(Vector3Rotate(localOutward, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle nAtoB = -worldOutward;
+        const VectorSingle wB = worldSphereC + worldOutward * (hullR - maxPlaneDist);
+        const VectorSingle wA = worldSphereC + nAtoB * sphereR;
+        m.normalTwist = f32x4(nAtoB, 0.0f);
+        m.setPointCount(1u);
+        SetManifoldPoint(m, 0u, (wA + wB) * 0.5f, wA - posA, wB - posB, maxPlaneDist - totalR, MakeFeatureId(0u, 0u, 1u, cast<u8>(bestFace)));
+        return m;
+    }
+
+    Array<f32x3u, 1u> sphereLocalPts;
+    sphereLocalPts[0u] = f32x3u(localSphereC);
+    const ShapeProxyView sphereView = MakeSpanProxyView(Span<f32x3u>(sphereLocalPts), sphereR);
+    const ShapeProxyView hullView = MakeHullProxyView(hullB);
+    SimplexCache cache;
+    const DistanceOutput dist = ShapeDistanceLocalProxyViews(sphereView, hullView, false, cache);
+    if(dist.distance() > totalR + maxDistance)
+        return m;
+
+    VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(dist.normal(), rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    if(dist.distance() <= 1.0e-6f){
+        const VectorSingle localOutward = VectorSingle(hullB.facePlanes[bestFace].normalOffset, 0.0f);
+        nAtoB = -SafeNormalizeVec3(Vector3Rotate(localOutward, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    }
+    const VectorSingle wA = worldSphereC + nAtoB * sphereR;
+    const VectorSingle wB = TransformPointValues(posB, rotB, VectorSingle(dist.pointB)) - nAtoB * hullR;
+    m.normalTwist = f32x4(nAtoB, 0.0f);
+    m.setPointCount(1u);
+    SetManifoldPoint(m, 0u, (wA + wB) * 0.5f, wA - posA, wB - posB, dist.distance() - totalR, MakeFeatureId(0u, 0u, 1u, cast<u8>(bestFace)));
+    return m;
+}
+
+b8 TryClipSegmentAgainstHullFace(
+    in VectorSingle posA,
+    in HullShape hullB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in VectorSingle l1,
+    in VectorSingle l2,
+    in usize bestFace,
+    in f32 capR,
+    in f32 totalR,
+    in f32 maxDistance,
+    mut Manifold outM
+){
+    const VectorSingle faceN = VectorSingle(hullB.facePlanes[bestFace].normalOffset, 0.0f);
+    VectorSingle clip0 = l1;
+    VectorSingle clip1 = l2;
+    in HullFaceTopology faceTopo = hullB.faceTopologies[bestFace];
+    u8 eIdx = faceTopo.edge;
+    for(u8 vi = 0u; vi < faceTopo.vertexCount; ++vi){
+        in HalfEdge he = hullB.halfEdges[eIdx];
+        const VectorSingle v0(hullB.vertices[he.tail], 0.0f);
+        const VectorSingle v1(hullB.vertices[hullB.halfEdges[he.next].tail], 0.0f);
+        const VectorSingle sideN = SafeNormalizeVec3(Cross(VectorSingle(v1 - v0, 0.0f), faceN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const f32 sideOff = Dot(sideN.xyz, v0.xyz);
+        const f32 d0 = Dot(sideN.xyz, clip0.xyz) - sideOff;
+        const f32 d1 = Dot(sideN.xyz, clip1.xyz) - sideOff;
+        if(d0 > 0.0f && d1 > 0.0f)
+            return false;
+        if(d0 > 0.0f){
+            const f32 t = d0 / (d0 - d1);
+            clip0 = Lerp(clip0, clip1, VectorSingle(t));
+        }
+        else if(d1 > 0.0f){
+            const f32 t = d0 / (d0 - d1);
+            clip1 = Lerp(clip0, clip1, VectorSingle(t));
+        }
+        eIdx = he.next;
+    }
+
+    const f32 faceOff = hullB.facePlanes[bestFace].normalOffset.w;
+    const VectorSingle worldN = SafeNormalizeVec3(-Vector3Rotate(faceN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const f32 sep0 = Dot(faceN.xyz, clip0.xyz) - faceOff - totalR;
+    const f32 sep1 = Dot(faceN.xyz, clip1.xyz) - faceOff - totalR;
+    outM.normalTwist = f32x4(worldN, 0.0f);
+    u32 count = 0u;
+    if(sep0 <= maxDistance){
+        const VectorSingle wpA = TransformPointValues(posB, rotB, clip0) + worldN * capR;
+        const VectorSingle wpB = TransformPointValues(posB, rotB, clip0 - faceN * (sep0 + capR));
+        SetManifoldPoint(outM, count, (wpA + wpB) * 0.5f, wpA - posA, wpB - posB, sep0, MakeFeatureId(0u, 0u, 1u, cast<u8>(bestFace)));
+        ++count;
+    }
+    if(sep1 <= maxDistance && LengthSq(VectorSingle(clip1 - clip0, 0.0f).xyz) > s_MinCapsuleLength * s_MinCapsuleLength){
+        const VectorSingle wpA = TransformPointValues(posB, rotB, clip1) + worldN * capR;
+        const VectorSingle wpB = TransformPointValues(posB, rotB, clip1 - faceN * (sep1 + capR));
+        SetManifoldPoint(outM, count, (wpA + wpB) * 0.5f, wpA - posA, wpB - posB, sep1, MakeFeatureId(0u, 1u, 1u, cast<u8>(bestFace)));
+        ++count;
+    }
+    outM.setPointCount(count);
+    return count > 0u;
+}
+
+Manifold CollideCapsuleAndHull(
+    in CapsuleShape capsuleA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in HullShape hullB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance
+){
+    Manifold m;
+    if(hullB.facePlanes.empty())
+        return m;
+
+    const f32 capR = capsuleA.radius();
+    const f32 hullR = hullB.radius();
+    const VectorSingle w1 = TransformPointValues(posA, rotA, capsuleA.center1());
+    const VectorSingle w2 = TransformPointValues(posA, rotA, capsuleA.center2Vec());
+    const f32 totalR = capR + hullR;
+
+    if(hullB.isBox()){
+        const VectorSingle localCB = hullB.centroid();
+        VectorSingle cBox = posB;
+        if(localCB.x != 0.0f || localCB.y != 0.0f || localCB.z != 0.0f)
+            cBox = TransformPointValues(posB, rotB, localCB);
+        const VectorSingle qBox = NwbPhysicsCombineOptionalLocalRot(rotB, VectorSingle(hullB.boxRotation));
+        VectorSingle normal(0.0f, 1.0f, 0.0f, 0.0f);
+        u32 count = 0u;
+        Array<f32x4, 4u> worldASep;
+        Array<f32x4, 4u> worldB;
+        Array<u32, 4u> features(0u, 0u, 0u, 0u);
+        if(!NwbPhysicsCollideCapsuleBox(w1, w2, capR, cBox, qBox, hullB.halfExtents(), hullR, maxDistance, normal, count, worldASep, worldB, features))
+            return m;
+        return PopulateManifoldFromPrimitiveResult(posA, posB, normal, count, worldASep, worldB, features);
+    }
+
+    const VectorSingle l1 = InverseTransformPointValues(posB, rotB, w1);
+    const VectorSingle l2 = InverseTransformPointValues(posB, rotB, w2);
+
+
+    f32 maxFaceSep = -s_MaxF32;
+    usize bestFace = 0u;
+    for(usize i = 0u; i < hullB.facePlanes.size(); ++i){
+        const VectorSingle faceN = VectorSingle(hullB.facePlanes[i].normalOffset, 0.0f);
+        const f32 offset = hullB.facePlanes[i].normalOffset.w;
+        const f32 d1 = Dot(faceN.xyz, l1.xyz) - offset;
+        const f32 d2 = Dot(faceN.xyz, l2.xyz) - offset;
+        const f32 sep = Min(d1, d2);
+        if(sep > totalR + maxDistance)
+            return m;
+        if(sep > maxFaceSep){
+            maxFaceSep = sep;
+            bestFace = i;
+        }
+    }
+
+    Array<f32x3u, 2u> capLocalPts;
+    capLocalPts[0u] = f32x3u(l1);
+    capLocalPts[1u] = f32x3u(l2);
+    const ShapeProxyView capView = MakeSpanProxyView(Span<f32x3u>(capLocalPts), capR);
+    const ShapeProxyView hullView = MakeHullProxyView(hullB);
+    SimplexCache cache;
+    const DistanceOutput gjk = ShapeDistanceLocalProxyViews(capView, hullView, false, cache);
+    if(gjk.distance() > totalR + maxDistance)
+        return m;
+
+    if(gjk.distance() > 1.0e-5f){
+        const VectorSingle localN = -gjk.normal();
+        const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(gjk.normal(), rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle faceN = VectorSingle(hullB.facePlanes[bestFace].normalOffset, 0.0f);
+        if(Dot(localN.xyz, faceN.xyz) > 0.995f && maxFaceSep <= totalR + maxDistance){
+            if(TryClipSegmentAgainstHullFace(posA, hullB, posB, rotB, l1, l2, bestFace, capR, totalR, maxDistance, m))
+                return m;
+        }
+
+        const VectorSingle wA = TransformPointValues(posB, rotB, gjk.pointA()) + nAtoB * capR;
+        const VectorSingle wB = TransformPointValues(posB, rotB, VectorSingle(gjk.pointB)) - nAtoB * hullR;
+        m.normalTwist = f32x4(nAtoB, 0.0f);
+        m.setPointCount(1u);
+        SetManifoldPoint(m, 0u, (wA + wB) * 0.5f, wA - posA, wB - posB, gjk.distance() - totalR, MakeFeatureId(0u, 2u, 1u, cast<u8>(bestFace)));
+        return m;
+    }
+
+    const VectorSingle dSegHull = VectorSingle(l2 - l1, 0.0f);
+    const f32 segHullLenSq = LengthSq(dSegHull.xyz);
+    f32 bestEdgeSep = -s_MaxF32;
+    VectorSingle bestEdgeOut(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle bestEdgeV0(0.0f);
+    VectorSingle bestEdgeV1(0.0f);
+    u32 bestHullEdge = 0u;
+    b8 hasEdgeCandidate = false;
+    if(segHullLenSq > 1.0e-10f){
+        const usize planeCount = hullB.facePlanes.size();
+        for(usize ei = 0u; ei < hullB.halfEdges.size(); ++ei){
+            in HalfEdge he = hullB.halfEdges[ei];
+            if(cast<usize>(he.twin) < ei)
+                continue;
+            in HalfEdge twin = hullB.halfEdges[he.twin];
+            const b8 hasGauss = (cast<usize>(he.face) < planeCount && cast<usize>(twin.face) < planeCount);
+            VectorSingle n0(0.0f);
+            VectorSingle n1(0.0f);
+            if(hasGauss){
+                n0 = VectorSingle(hullB.facePlanes[he.face].normalOffset, 0.0f);
+                n1 = VectorSingle(hullB.facePlanes[twin.face].normalOffset, 0.0f);
+                if(Dot(n0.xyz, dSegHull.xyz) * Dot(n1.xyz, dSegHull.xyz) > 1.0e-5f * segHullLenSq)
+                    continue;
+            }
+            const VectorSingle e0(hullB.vertices[he.tail], 0.0f);
+            const VectorSingle e1(hullB.vertices[twin.tail], 0.0f);
+            const VectorSingle eDir = VectorSingle(e1 - e0, 0.0f);
+            const VectorSingle cr = Cross(dSegHull, eDir);
+            const f32 crLenSq = LengthSq(cr.xyz);
+            const f32 normTol = s_ParallelEdgeTol * s_ParallelEdgeTol * Max(segHullLenSq * LengthSq(eDir.xyz), 1.0e-12f);
+            if(crLenSq <= normTol)
+                continue;
+
+            const VectorSingle axis = cr * Rsqrt(VectorSingle(crLenSq));
+            if(hasGauss){
+                const VectorSingle sumN = VectorSingle(n0 + n1, 0.0f);
+                if(LengthSq(sumN.xyz) > 1.0e-6f){
+                    VectorSingle outAxis = axis;
+                    if(Dot(outAxis.xyz, sumN.xyz) < 0.0f)
+                        outAxis = -axis;
+                    if(Dot(outAxis.xyz, sumN.xyz) + 1.0e-4f < 1.0f + Dot(n0.xyz, n1.xyz))
+                        continue;
+                    const f32 sepE = Dot(outAxis.xyz, VectorSingle(l1 - e0, 0.0f).xyz);
+                    if(sepE - totalR > maxDistance)
+                        return m;
+                    if(!hasEdgeCandidate || sepE > bestEdgeSep){
+                        hasEdgeCandidate = true;
+                        bestEdgeSep = sepE;
+                        bestEdgeOut = outAxis;
+                        bestEdgeV0 = e0;
+                        bestEdgeV1 = e1;
+                        bestHullEdge = cast<u32>(ei);
+                    }
+                    continue;
+                }
+            }
+
+            f32 hMax = -s_MaxF32;
+            f32 hMin = s_MaxF32;
+            for(usize vi = 0u; vi < hullB.vertices.size(); ++vi){
+                const f32 p = Dot(axis.xyz, VectorSingle(hullB.vertices[vi], 0.0f).xyz);
+                if(p > hMax)
+                    hMax = p;
+                if(p < hMin)
+                    hMin = p;
+            }
+            const f32 cProj = Dot(axis.xyz, l1.xyz);
+            const f32 sPos = cProj - hMax;
+            const f32 sNeg = hMin - cProj;
+
+            f32 sepE = sPos;
+            VectorSingle outAxis = axis;
+            f32 supVal = hMax;
+            if(sNeg > sPos){
+                sepE = sNeg;
+                outAxis = -axis;
+                supVal = -hMin;
+            }
+            if(sepE - totalR > maxDistance)
+                return m;
+            if(Abs(VectorSingle(Dot(outAxis.xyz, e0.xyz) - supVal)).x <= 1.0e-4f){
+                if(!hasEdgeCandidate || sepE > bestEdgeSep){
+                    hasEdgeCandidate = true;
+                    bestEdgeSep = sepE;
+                    bestEdgeOut = outAxis;
+                    bestEdgeV0 = e0;
+                    bestEdgeV1 = e1;
+                    bestHullEdge = cast<u32>(ei);
+                }
+            }
+        }
+    }
+
+    if(hasEdgeCandidate && bestEdgeSep > maxFaceSep + 5.0e-4f){
+        f32 sSeg = 0.0f;
+        f32 tSeg = 0.0f;
+        VectorSingle cCap(0.0f);
+        VectorSingle cEdge(0.0f);
+        ClosestPointsBetweenSegments(l1, l2, bestEdgeV0, bestEdgeV1, sSeg, tSeg, cCap, cEdge);
+        const VectorSingle worldOut = SafeNormalizeVec3(Vector3Rotate(bestEdgeOut, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle nAtoB = -worldOut;
+        const VectorSingle wCap = TransformPointValues(posB, rotB, cCap);
+        const VectorSingle wEdge = TransformPointValues(posB, rotB, cEdge);
+        const VectorSingle wA = wCap + nAtoB * capR;
+        const VectorSingle wB = wEdge + worldOut * hullR;
+        m.normalTwist = f32x4(nAtoB, 0.0f);
+        m.setPointCount(1u);
+        SetManifoldPoint(m, 0u, (wA + wB) * 0.5f, wA - posA, wB - posB, bestEdgeSep - totalR, MakeFeatureId(0u, 4u, 2u, cast<u8>(bestHullEdge & 0xffu)));
+        return m;
+    }
+
+    if(TryClipSegmentAgainstHullFace(posA, hullB, posB, rotB, l1, l2, bestFace, capR, totalR, maxDistance, m))
+        return m;
+
+    const VectorSingle faceN = VectorSingle(hullB.facePlanes[bestFace].normalOffset, 0.0f);
+    const f32 faceOff = hullB.facePlanes[bestFace].normalOffset.w;
+    const f32 d1 = Dot(faceN.xyz, l1.xyz) - faceOff;
+    const f32 d2 = Dot(faceN.xyz, l2.xyz) - faceOff;
+    const VectorSingle worldOut = SafeNormalizeVec3(Vector3Rotate(faceN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle nAtoB = -worldOut;
+    m.normalTwist = f32x4(nAtoB, 0.0f);
+    const f32 sep = Min(d1, d2) - totalR;
+    VectorSingle deepLocal = l1;
+    if(d2 < d1)
+        deepLocal = l2;
+    const VectorSingle deepWorld = TransformPointValues(posB, rotB, deepLocal);
+    const VectorSingle wA = deepWorld + nAtoB * capR;
+    const VectorSingle wB = deepWorld + worldOut * (hullR - Min(d1, d2));
+    m.setPointCount(1u);
+    SetManifoldPoint(m, 0u, (wA + wB) * 0.5f, wA - posA, wB - posB, sep, MakeFeatureId(0u, 3u, 1u, cast<u8>(bestFace)));
+    return m;
+}
+
+Manifold FlipManifoldNormalAndAnchors(in Manifold source){
+    Manifold flipped;
+    flipped.normalTwist = f32x4(-source.normal(), source.twistImpulse());
+    flipped.rollingImpulseMeta = source.rollingImpulseMeta;
+    flipped.pointIds = source.pointIds;
+    flipped.frictionImpulse = source.frictionImpulse;
+    flipped.materialTriangleA = source.materialTriangleB;
+    flipped.materialTriangleB = source.materialTriangleA;
+    flipped.materialSubShapeA = source.materialSubShapeB;
+    flipped.materialSubShapeB = source.materialSubShapeA;
+    const u32 count = source.pointCount();
+    for(u32 i = 0u; i < count; ++i){
+        flipped.points[i].pointSeparation = source.points[i].pointSeparation;
+        flipped.points[i].anchorANormalImpulse = f32x4(source.points[i].anchorB(), source.points[i].normalImpulse());
+        flipped.points[i].anchorBTotalImpulse = f32x4(source.points[i].anchorA(), source.points[i].totalNormalImpulse());
+        flipped.pointFrictionImpulses[i] = source.pointFrictionImpulses[i];
+        flipped.postSolveTangentImpulses[i] = source.postSolveTangentImpulses[i];
+    }
+    return flipped;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

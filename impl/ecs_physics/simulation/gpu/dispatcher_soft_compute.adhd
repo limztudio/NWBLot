@@ -1,0 +1,554 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/gpu/dispatcher_rigid_compute.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_soft_collide_cs.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_soft_global_cs.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_soft_step_cs.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class PhysicsSoftBodyStepComputeParams{
+    public Array<GpuBuffer<f32x4>, 2u> posHandles;
+    public GpuBuffer<GpuPhysicsSoftParticleState> stateBuf;
+    public GpuBuffer<f32x4> shapeOut;
+    public GpuBuffer<f32x4> statsBuf;
+    public GpuBuffer<u32> scHeads;
+    public GpuBuffer<u32> scNext;
+    public GpuBuffer<GpuPhysicsSoftConstraint> distCons;
+    public GpuBuffer<GpuPhysicsSoftConstraint> volCons;
+    public GpuBuffer<GpuPhysicsSoftConstraint> bendCons;
+    public GpuBuffer<GpuPhysicsSoftConstraint> tetherCons;
+    public GpuBuffer<GpuPhysicsSoftGoal> goals;
+    public GpuBuffer<GpuPhysicsSoftBackstop> backstops;
+    public GpuBuffer<u32> bsRanges;
+    public GpuBuffer<u32> adjRanges;
+    public GpuBuffer<u32> adjList;
+    public GpuBuffer<u32> aeroRanges;
+    public GpuBuffer<u32> aeroList;
+    public GpuBuffer<GpuPhysicsSoftSurfaceTri> surfTris;
+    public GpuBuffer<f32x4> restRel;
+    public GpuBuffer<f32x4> pressureGrad;
+    public GpuBuffer<GpuPhysicsForceField> fields;
+    public GpuBuffer<f32x4> vecGrids;
+    public GpuBuffer<GpuPhysicsFluidVolume> fluids;
+    public GpuBuffer<GpuPhysicsFluidGerstnerWave> gerstnerWaves;
+    public GpuBuffer<GpuPhysicsShapeProxy> worldShapes;
+    public GpuBuffer<GpuPhysicsBodyPose> worldPoses;
+    public GpuBuffer<GpuPhysicsShapeAabb> worldAabbs;
+    public GpuBuffer<GpuPhysicsBodyPose> resPoses;
+    public GpuBuffer<GpuPhysicsShapeProxy> resShapes;
+    public GpuBuffer<GpuPhysicsShapeAabb> resAabbs;
+    public GpuRawBuffer hullVerts;
+    public GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes;
+    public GpuBuffer<GpuPhysicsMeshTriangle> meshTris;
+
+    public Vector<SoftBodyColorSlice> distSlices;
+    public Vector<SoftBodyColorSlice> volSlices;
+    public Vector<SoftBodyColorSlice> bendSlices;
+    public Vector<SoftBodyColorSlice> tetherSlices;
+
+    public u32 startPosIdx = 0u;
+    public u32 subSteps = 1u;
+    public u32 solverIters = 1u;
+    public u32 particleCount = 0u;
+    public u32 goalCount = 0u;
+    public u32 backstopCount = 0u;
+    public u32 surfTriCount = 0u;
+    public u32 fieldCount = 0u;
+    public u32 fluidCount = 0u;
+    public u32 worldShapeCount = 0u;
+    public b8 useResidentAwakeShapes = false;
+    public u32 resAwakeShapeOffset = 0u;
+    public u32 resAwakeShapeCount = 0u;
+    public b8 needPosTmp = false;
+    public b8 wantAero = false;
+    public b8 wantPressure = false;
+    public b8 wantShapeMatch = false;
+    public b8 wantSelfCollide = false;
+    public u32 scTableSize = 0u;
+    public f32 dt = 0.0f;
+    public f32 timeSec = 0.0f;
+    public f32 damping = 0.0f;
+    public f32 aerodynamicDrag = 0.0f;
+    public f32 liftCoeff = 0.0f;
+    public f32x4 windVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 particleRadius = 0.0f;
+    public f32x4 gravity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 surfaceRestitution = 0.0f;
+    public f32 surfaceFriction = 0.0f;
+    public f32 shapeMatchBlend = 0.0f;
+    public f32 shapeMatchCompliance = 0.0f;
+    public f32 pressureTargetVol = 0.0f;
+    public f32 pressureCompliance = 0.0f;
+    public f32 selfCollisionStiffness = 0.0f;
+    public f32 selfCollisionRadius = 0.0f;
+    public f32 selfCollisionFriction = 0.0f;
+    public u32 softCatBits = 0u;
+    public u32 softMaskBits = 0u;
+    public i32 softGroupIndex = 0;
+}
+
+b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftBodyStepComputeParams params){
+    if(params.particleCount == 0u || params.subSteps == 0u || params.dt <= 0.0f)
+        return false;
+
+    GpuBuffer<f32x4> curPos = params.posHandles[params.startPosIdx];
+    GpuBuffer<f32x4> altPos;
+    if(params.needPosTmp)
+        altPos = params.posHandles[1u - params.startPosIdx];
+
+
+    const u32 subSteps = Max(params.subSteps, 1u);
+    const u32 solverIters = Max(params.solverIters, 1u);
+    const f32 h = params.dt / cast<f32>(subSteps);
+    const f32 invH = 1.0f / h;
+    const f32 invDt2 = invH * invH;
+    const f32 dampScale = Clamp(1.0f - params.damping * h, 0.0f, 1.0f);
+    const f32 fricScale = Clamp(1.0f - params.surfaceFriction, 0.0f, 1.0f);
+    const f32 shapeCompDt2 = Max(0.0f, params.shapeMatchCompliance) * invDt2;
+    const f32 pressureAlphaTilde = Max(0.0f, params.pressureCompliance) * invDt2;
+    const f32 selfStiff = Clamp(params.selfCollisionStiffness, 0.0f, 1.0f);
+    const f32 selfMinDist = 2.0f * Max(params.selfCollisionRadius, 1.0e-5f);
+    const f32 selfFric = Clamp(params.selfCollisionFriction, 0.0f, 1.0f);
+    const u32 pGroups = ComputeDispatchGroups(params.particleCount);
+
+    if(params.useResidentAwakeShapes){
+        if(!DispatchBroadphaseUpdateAabbsKernel(
+            ctx,
+            params.resPoses,
+            params.resShapes,
+            params.resAabbs,
+            params.resAwakeShapeCount,
+            params.resAwakeShapeOffset
+        ))
+            return false;
+    }
+
+    for(u32 sub = 0u; sub < subSteps; ++sub){
+        if(!GpuDispatch(
+            ctx,
+            SoftPredictKernel,
+            params.particleCount,
+            curPos,
+            params.stateBuf,
+            params.fields,
+            params.fluids,
+            params.gerstnerWaves,
+            params.vecGrids,
+            params.fieldCount,
+            params.fluidCount,
+            h,
+            dampScale,
+            params.aerodynamicDrag,
+            params.timeSec,
+            params.particleRadius,
+            params.gravity.x,
+            params.gravity.y,
+            params.gravity.z
+        ))
+            return false;
+
+        if(params.wantAero && params.surfTriCount > 0u){
+            if(!GpuDispatch(
+                ctx,
+                SoftAeroDragKernel,
+                params.particleCount,
+                curPos,
+                altPos,
+                params.stateBuf,
+                params.aeroRanges,
+                params.aeroList,
+                params.surfTris,
+                h,
+                params.aerodynamicDrag,
+                params.liftCoeff,
+                params.windVelocity.x,
+                params.windVelocity.y,
+                params.windVelocity.z
+            ))
+                return false;
+
+            const GpuBuffer<f32x4> prevPosHandle = curPos;
+            curPos = altPos;
+            altPos = prevPosHandle;
+        }
+
+
+        for(u32 it = 0u; it < solverIters; ++it){
+            u32 resetLambdaFlag = 0u;
+            if(it == 0u)
+                resetLambdaFlag = 1u;
+            for(usize ci = 0u; ci < params.distSlices.size(); ++ci){
+                in SoftBodyColorSlice sl = params.distSlices[ci];
+                if(sl.count == 0u)
+                    continue;
+                if(!GpuDispatch(ctx, SoftDistanceColorKernel, sl.count, curPos, params.distCons, sl.offset, resetLambdaFlag, invH))
+                    return false;
+            }
+
+            for(usize ci = 0u; ci < params.volSlices.size(); ++ci){
+                in SoftBodyColorSlice sl = params.volSlices[ci];
+                if(sl.count == 0u)
+                    continue;
+                if(!GpuDispatch(ctx, SoftVolumeColorKernel, sl.count, curPos, params.volCons, sl.offset, resetLambdaFlag, invH))
+                    return false;
+            }
+
+            for(usize ci = 0u; ci < params.bendSlices.size(); ++ci){
+                in SoftBodyColorSlice sl = params.bendSlices[ci];
+                if(sl.count == 0u)
+                    continue;
+                if(!GpuDispatch(ctx, SoftBendingColorKernel, sl.count, curPos, params.bendCons, sl.offset, resetLambdaFlag, invH))
+                    return false;
+            }
+
+            if(params.wantPressure){
+                if(params.particleCount <= s_GpuSoftReduceSingleWgMaxParticles){
+                    if(!GpuDispatchGroups(
+                        ctx,
+                        SoftPressureReducePipeline,
+                        1u,
+                        1u,
+                        1u,
+                        params.particleCount,
+                        1u,
+                        0u,
+                        resetLambdaFlag,
+                        params.pressureTargetVol,
+                        pressureAlphaTilde,
+                        curPos,
+                        params.aeroRanges,
+                        params.aeroList,
+                        params.surfTris,
+                        params.pressureGrad,
+                        params.shapeOut
+                    ))
+                        return false;
+                }
+                else{
+                    const u32 wgCount = Min(pGroups, s_GpuSoftReduceMaxWorkgroups);
+                    if(!GpuDispatchGroups(
+                        ctx,
+                        SoftPressureReducePipeline,
+                        wgCount,
+                        1u,
+                        1u,
+                        params.particleCount,
+                        wgCount,
+                        1u,
+                        resetLambdaFlag,
+                        params.pressureTargetVol,
+                        pressureAlphaTilde,
+                        curPos,
+                        params.aeroRanges,
+                        params.aeroList,
+                        params.surfTris,
+                        params.pressureGrad,
+                        params.shapeOut
+                    ))
+                        return false;
+                    if(!GpuDispatchGroups(
+                        ctx,
+                        SoftPressureMergePipeline,
+                        1u,
+                        1u,
+                        1u,
+                        wgCount,
+                        resetLambdaFlag,
+                        params.pressureTargetVol,
+                        pressureAlphaTilde,
+                        params.shapeOut
+                    ))
+                        return false;
+                }
+                if(!GpuDispatch(ctx, SoftPressureApplyKernel, params.particleCount, curPos, params.pressureGrad, params.shapeOut))
+                    return false;
+            }
+
+            for(usize ci = 0u; ci < params.tetherSlices.size(); ++ci){
+                in SoftBodyColorSlice sl = params.tetherSlices[ci];
+                if(sl.count == 0u)
+                    continue;
+                if(!GpuDispatch(ctx, SoftTethersKernel, sl.count, curPos, params.tetherCons, sl.offset, resetLambdaFlag, invH))
+                    return false;
+            }
+        }
+
+        if(params.goalCount > 0u){
+            if(!GpuDispatch(ctx, SoftGoalsKernel, params.goalCount, curPos, params.stateBuf, params.goals, params.particleCount, h))
+                return false;
+        }
+
+        if(params.wantShapeMatch){
+            if(params.particleCount <= s_GpuSoftReduceSingleWgMaxParticles){
+                if(!GpuDispatchGroups(ctx, SoftShapeMatchReducePipeline, 1u, 1u, 1u, params.particleCount, 1u, 0u, curPos, params.restRel, params.shapeOut))
+                    return false;
+            }
+            else{
+                const u32 wgCount = Min(pGroups, s_GpuSoftReduceMaxWorkgroups);
+                if(!GpuDispatchGroups(ctx, SoftShapeMatchReducePipeline, wgCount, 1u, 1u, params.particleCount, wgCount, 1u, curPos, params.restRel, params.shapeOut))
+                    return false;
+                if(!GpuDispatchGroups(ctx, SoftShapeMatchMergePipeline, 1u, 1u, 1u, wgCount, curPos, params.shapeOut))
+                    return false;
+            }
+            if(!GpuDispatch(ctx, SoftShapeMatchApplyKernel, params.particleCount, curPos, params.restRel, params.shapeOut, params.shapeMatchBlend, shapeCompDt2))
+                return false;
+        }
+
+        if(params.backstopCount > 0u){
+            if(!GpuDispatch(ctx, SoftBackstopKernel, params.particleCount, curPos, params.backstops, params.bsRanges))
+                return false;
+        }
+
+        if(params.wantSelfCollide){
+            if(!GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, params.scHeads))
+                return false;
+            if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.particleCount, curPos, params.scHeads, params.scNext, params.scTableSize - 1u, selfMinDist))
+                return false;
+            if(!GpuDispatch(ctx, SoftSelfSolveKernel, params.particleCount, curPos, altPos, params.stateBuf, params.adjRanges, params.adjList, params.scHeads, params.scNext, params.particleCount, params.scTableSize - 1u, selfMinDist, selfStiff, selfFric))
+                return false;
+
+            const GpuBuffer<f32x4> prevPosHandle = curPos;
+            curPos = altPos;
+            altPos = prevPosHandle;
+        }
+
+        if(params.worldShapeCount > 0u){
+            if(!GpuDispatchGroups(
+                ctx,
+                SoftCollideWorldPipeline,
+                pGroups,
+                1u,
+                1u,
+                params.particleCount,
+                0u,
+                params.worldShapeCount,
+                params.softCatBits,
+                params.softMaskBits,
+                params.softGroupIndex,
+                fricScale,
+                params.surfaceRestitution,
+                params.particleRadius,
+                curPos,
+                params.stateBuf,
+                params.worldShapes,
+                params.worldPoses,
+                params.hullVerts,
+                params.worldAabbs,
+                params.meshNodes,
+                params.meshTris
+            ))
+                return false;
+        }
+        if(params.useResidentAwakeShapes){
+            if(!GpuDispatchGroups(
+                ctx,
+                SoftCollideWorldPipeline,
+                pGroups,
+                1u,
+                1u,
+                params.particleCount,
+                params.resAwakeShapeOffset,
+                params.resAwakeShapeCount,
+                params.softCatBits,
+                params.softMaskBits,
+                params.softGroupIndex,
+                fricScale,
+                params.surfaceRestitution,
+                params.particleRadius,
+                curPos,
+                params.stateBuf,
+                params.resShapes,
+                params.resPoses,
+                params.hullVerts,
+                params.resAabbs,
+                params.meshNodes,
+                params.meshTris
+            ))
+                return false;
+        }
+
+        {
+            u32 clearExtForceFlag = 0u;
+            if(sub + 1u == subSteps)
+                clearExtForceFlag = 1u;
+            if(!GpuDispatch(ctx, SoftVelUpdateKernel, params.particleCount, curPos, params.stateBuf, clearExtForceFlag, invH))
+                return false;
+        }
+    }
+
+    return GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.particleCount, curPos, params.stateBuf, params.statsBuf);
+}
+
+class PhysicsSoftBodyPairwiseCollideComputeParams{
+    public GpuBuffer<f32x4> posAIn;
+    public GpuBuffer<f32x4> posAOut;
+    public GpuBuffer<GpuPhysicsSoftParticleState> stateA;
+    public GpuBuffer<f32x4> statsA;
+    public GpuBuffer<GpuPhysicsSoftConstraint> distConsA;
+    public GpuBuffer<GpuPhysicsSoftSurfaceTri> surfTrisA;
+    public GpuBuffer<i32> deltasA;
+
+    public GpuBuffer<f32x4> posBIn;
+    public GpuBuffer<f32x4> posBOut;
+    public GpuBuffer<GpuPhysicsSoftParticleState> stateB;
+    public GpuBuffer<f32x4> statsB;
+    public GpuBuffer<GpuPhysicsSoftConstraint> distConsB;
+    public GpuBuffer<GpuPhysicsSoftSurfaceTri> surfTrisB;
+    public GpuBuffer<i32> deltasB;
+
+    public GpuBuffer<u32> scHeads;
+    public GpuBuffer<u32> scNext;
+
+    public u32 pCountA = 0u;
+    public u32 edgeCountA = 0u;
+    public u32 surfTriCountA = 0u;
+    public u32 pCountB = 0u;
+    public u32 edgeCountB = 0u;
+    public u32 surfTriCountB = 0u;
+    public u32 scTableSize = 64u;
+    public f32 minDist = 0.0f;
+    public f32 stiffness = 0.0f;
+    public f32 friction = 0.0f;
+}
+
+b8 RecordGpuSoftBodyPairwiseCollideCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftBodyPairwiseCollideComputeParams params){
+    if(params.pCountA == 0u || params.pCountB == 0u || params.minDist <= 1.0e-5f || params.scTableSize < 2u)
+        return false;
+
+    const u32 tableMask = params.scTableSize - 1u;
+
+    if(!GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, params.scHeads))
+        return false;
+    if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.pCountB, params.posBIn, params.scHeads, params.scNext, tableMask, params.minDist))
+        return false;
+    if(!GpuDispatch(ctx, SoftPairParticleSolveKernel, params.pCountA, params.posAIn, params.posAOut, params.stateA, params.posBIn, params.stateB, params.scHeads, params.scNext, params.pCountB, tableMask, params.minDist, params.stiffness, params.friction))
+        return false;
+
+    if(!GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, params.scHeads))
+        return false;
+    if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.pCountA, params.posAIn, params.scHeads, params.scNext, tableMask, params.minDist))
+        return false;
+    if(!GpuDispatch(ctx, SoftPairParticleSolveKernel, params.pCountB, params.posBIn, params.posBOut, params.stateB, params.posAIn, params.stateA, params.scHeads, params.scNext, params.pCountA, tableMask, params.minDist, params.stiffness, params.friction))
+        return false;
+
+    const b8 hasGeomPasses = (params.surfTriCountB > 0u) || (params.surfTriCountA > 0u) || (params.edgeCountA > 0u && params.edgeCountB > 0u);
+    if(hasGeomPasses){
+        if(!GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountA, params.posAOut, params.stateA, params.statsA))
+            return false;
+        if(!GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountB, params.posBOut, params.stateB, params.statsB))
+            return false;
+    }
+
+    if(params.surfTriCountB > 0u){
+        if(!GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountB * 4u, params.deltasB))
+            return false;
+        if(!GpuDispatchGroups(
+            ctx,
+            SoftPairPointTriPipeline,
+            ComputeDispatchGroups(params.pCountA),
+            1u,
+            1u,
+            params.pCountA,
+            params.surfTriCountB,
+            params.pCountB,
+            params.minDist,
+            params.stiffness,
+            params.friction,
+            params.posAOut,
+            params.stateA,
+            params.posBOut,
+            params.stateB,
+            params.surfTrisB,
+            params.statsA,
+            params.statsB,
+            params.deltasB
+        ))
+            return false;
+        if(!GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountB, params.posBOut, params.deltasB))
+            return false;
+    }
+
+    if(params.surfTriCountA > 0u){
+        if(!GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountA * 4u, params.deltasA))
+            return false;
+        if(!GpuDispatchGroups(
+            ctx,
+            SoftPairPointTriPipeline,
+            ComputeDispatchGroups(params.pCountB),
+            1u,
+            1u,
+            params.pCountB,
+            params.surfTriCountA,
+            params.pCountA,
+            params.minDist,
+            params.stiffness,
+            params.friction,
+            params.posBOut,
+            params.stateB,
+            params.posAOut,
+            params.stateA,
+            params.surfTrisA,
+            params.statsB,
+            params.statsA,
+            params.deltasA
+        ))
+            return false;
+        if(!GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountA, params.posAOut, params.deltasA))
+            return false;
+    }
+
+    if(params.edgeCountA > 0u && params.edgeCountB > 0u){
+        if(params.surfTriCountB > 0u || params.surfTriCountA > 0u){
+            if(!GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountA, params.posAOut, params.stateA, params.statsA))
+                return false;
+            if(!GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountB, params.posBOut, params.stateB, params.statsB))
+                return false;
+        }
+        if(!GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountA * 4u, params.deltasA))
+            return false;
+        if(!GpuDispatch(ctx, SoftPairClearDeltaKernel, params.pCountB * 4u, params.deltasB))
+            return false;
+        if(!GpuDispatchGroups(
+            ctx,
+            SoftPairEdgeEdgePipeline,
+            ComputeDispatchGroups(params.edgeCountA),
+            1u,
+            1u,
+            params.edgeCountA,
+            params.edgeCountB,
+            params.pCountA,
+            params.pCountB,
+            params.minDist,
+            params.stiffness,
+            params.friction,
+            params.posAOut,
+            params.stateA,
+            params.distConsA,
+            params.statsA,
+            params.deltasA,
+            params.posBOut,
+            params.stateB,
+            params.distConsB,
+            params.statsB,
+            params.deltasB
+        ))
+            return false;
+        if(!GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountA, params.posAOut, params.deltasA))
+            return false;
+        if(!GpuDispatch(ctx, SoftPairApplyDeltaKernel, params.pCountB, params.posBOut, params.deltasB))
+            return false;
+    }
+
+    if(!GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountA, params.posAOut, params.stateA, params.statsA))
+        return false;
+    return GpuDispatchGroups(ctx, SoftComputeStatsPipeline, 1u, 1u, 1u, params.pCountB, params.posBOut, params.stateB, params.statsB);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

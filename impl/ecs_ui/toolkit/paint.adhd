@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_ui/toolkit/layout/paint_line_batch_emission.adhd>
+#include <impl/ecs_ui/toolkit/layout/paint_polyline_emission.adhd>
 #include <impl/ecs_ui/toolkit/layout/paint_skin_emission.adhd>
 #include <impl/ecs_ui/toolkit/paint_effects.adhd>
 #include <impl/ecs_ui/toolkit/paint_image_bindings.adhd>

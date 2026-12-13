@@ -1,0 +1,354 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_graphics/bindless/binding_slots.adhd>
+#include <impl/assets_shader/loader.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceKind::Enum")]
+extern enum GpuResourceKind : u8{
+    Buffer,
+    ConstantBuffer,
+    Texture2D,
+    RWTexture2D,
+    Texture3D,
+    RWTexture3D,
+    Sampler,
+    Texture2DArray,
+    RWTexture2DArray,
+    TextureCube,
+    SamplerComparison,
+    RawBuffer,
+    RWRawBuffer,
+    AccelStruct,
+    Texture1D,
+    RWTexture1D,
+    Texture2DMS,
+    TextureCubeArray,
+    DeviceAddress,
+    IndirectBuffer
+};
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceAccess::Enum")]
+extern enum GpuResourceAccess : u8{
+    Read,
+    Write,
+    ReadWrite
+};
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceBinding")]
+extern class GpuResourceBinding{
+    u32 slot;
+    GpuResourceKind kind;
+    GpuResourceAccess access;
+    u64 byteOffset;
+    u64 byteSize;
+    u64 deviceAddress;
+};
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceBindings")]
+extern class GpuResourceBindings<const usize N>{
+    usize size(...)const;
+    in GpuResourceBinding operator[](in usize idx)const;
+    mut GpuResourceBinding operator[](in usize idx);
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+type GpuBoundAccelStructList = FixedVector<GpuDescriptorHandle, 16u>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+interface IGpuCommandListProvider{
+    mut CommandList commandList();
+}
+
+interface IGpuGraphCommandContext{
+    mut GraphicsRuntime graphics();
+    mut CommandList commandList();
+    void setAccelStructHandle(in GpuDescriptorHandle accelStructHandle);
+    void setAccelStructHandles(in Span<GpuDescriptorHandle> accelStructHandles);
+    void endRenderPass();
+    b8 lastBindSucceeded()const;
+}
+
+interface IGpuGraphPass{
+    mut GpuTaskGraph graph();
+    mut GraphicsRuntime graphics();
+    void addRequiredCapabilities(in GpuQueueCapability capabilities);
+    void addTaskDependency(in GpuTaskId dep);
+    void addBeforeLaunchCommandHook(in Func<64u, void(mut CommandList)> fn);
+    void addAcceptedHook(in Func<96u, void(in QueueSubmissionToken)> fn);
+    void addDiscardedHook(in Func<96u, void()> fn);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AppendUniqueAccelStructHandle(mut GpuBoundAccelStructList handles, in GpuDescriptorHandle handle){
+    if(!handle.valid() || handle.descriptorClass() != GpuDescriptorClass::AccelStruct)
+        return false;
+    for(usize i = 0u; i < handles.size(); ++i){
+        if(handles[i].value == handle.value)
+            return true;
+    }
+    if(handles.size() >= s_MaxBoundAccelStructHandles || handles.size() >= 16u)
+        return false;
+    handles.push_back(handle);
+    return true;
+}
+
+b8 CollectBoundAccelStructHandles<const usize N>(in GpuResourceBindings<N> bindings, mut GpuBoundAccelStructList outHandles){
+    outHandles.clear();
+    for(usize i = 0u; i < N; ++i){
+        in GpuResourceBinding binding = bindings[i];
+        if(binding.kind == GpuResourceKind::AccelStruct && binding.slot != s_BindlessInvalidSlot){
+            const GpuDescriptorHandle handle = GpuDescriptorHandleMake(GpuDescriptorClass::AccelStruct, binding.slot);
+            if(!AppendUniqueAccelStructHandle(outHandles, handle)){
+                outHandles.clear();
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+b8 MergeUniqueAccelStructHandles(
+    in GpuBoundAccelStructList primary,
+    in GpuBoundAccelStructList secondary,
+    mut GpuBoundAccelStructList outMerged
+){
+    outMerged.clear();
+    for(usize i = 0u; i < primary.size(); ++i){
+        if(!AppendUniqueAccelStructHandle(outMerged, primary[i])){
+            outMerged.clear();
+            return false;
+        }
+    }
+    for(usize i = 0u; i < secondary.size(); ++i){
+        if(!AppendUniqueAccelStructHandle(outMerged, secondary[i])){
+            outMerged.clear();
+            return false;
+        }
+    }
+    return true;
+}
+
+b8 AccelStructHandleListsEqual(in GpuBoundAccelStructList lhs, in GpuBoundAccelStructList rhs){
+    if(lhs.size() != rhs.size())
+        return false;
+    for(usize i = 0u; i < lhs.size(); ++i){
+        if(lhs[i].value != rhs[i].value)
+            return false;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ResolvedIndirectBuffer{
+    public BufferHandle buffer;
+    public BufferRange range = s_EntireBuffer;
+    public u64 baseByteOffset = 0u;
+    public u64 byteSize = 0u;
+}
+
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, in ResolvedIndirectBuffer resolved){
+    return resolved;
+}
+
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, in BufferHandle buffer){
+    ResolvedIndirectBuffer resolved;
+    resolved.buffer = buffer;
+    if(resolved.buffer.valid()){
+        resolved.baseByteOffset = 0u;
+        resolved.byteSize = resolved.buffer.deref().getCreationDescription().byteSize;
+        resolved.range = s_EntireBuffer;
+    }
+    return resolved;
+}
+
+ResolvedIndirectBuffer ResolveWholeSlotIndirectBuffer(mut Device device, in u32 slot){
+    ResolvedIndirectBuffer resolved;
+    BufferRange slotRange;
+    if(!device.getDescriptorHeap().resolveBufferSlot(slot, resolved.buffer, slotRange) || !resolved.buffer.valid()){
+        resolved.buffer = BufferHandle();
+        return resolved;
+    }
+    const BufferRange resolvedRange = slotRange.resolve(resolved.buffer.deref().getCreationDescription());
+    if(!resolvedRange.hasExtent()){
+        resolved.buffer = BufferHandle();
+        return resolved;
+    }
+    resolved.baseByteOffset = resolvedRange.byteOffset;
+    resolved.byteSize = resolvedRange.byteSize;
+    resolved.range = resolvedRange;
+    return resolved;
+}
+
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, in GpuBuffer<T> buffer){
+    return ResolveWholeSlotIndirectBuffer(device, buffer.slot);
+}
+
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, in GpuSpan<T> span){
+    ResolvedIndirectBuffer resolved;
+    BufferRange rawSlotRange;
+    if(!device.getDescriptorHeap().resolveBufferSlot(span.slot, resolved.buffer, rawSlotRange) || !resolved.buffer.valid()){
+        resolved.buffer = BufferHandle();
+        return resolved;
+    }
+    const BufferRange slotRange = rawSlotRange.resolve(resolved.buffer.deref().getCreationDescription());
+    const u64 spanOffset = cast<u64>(span.byteOffset);
+    if(!slotRange.hasExtent() || spanOffset > slotRange.byteSize){
+        resolved.buffer = BufferHandle();
+        return resolved;
+    }
+    const u64 remainingBytes = slotRange.byteSize - spanOffset;
+    u64 effectiveSize = remainingBytes;
+    if(span.count > 0u){
+        const u64 elemSize = cast<u64>(size_of<T>());
+        if(elemSize == 0ull || cast<u64>(span.count) > remainingBytes / elemSize){
+            resolved.buffer = BufferHandle();
+            return resolved;
+        }
+        effectiveSize = cast<u64>(span.count) * elemSize;
+    }
+    if(effectiveSize == 0ull){
+        resolved.buffer = BufferHandle();
+        return resolved;
+    }
+    resolved.baseByteOffset = slotRange.byteOffset + spanOffset;
+    resolved.byteSize = effectiveSize;
+    resolved.range = BufferRange(resolved.baseByteOffset, effectiveSize);
+    return resolved;
+}
+
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, in GpuRawBuffer buffer){
+    return ResolveWholeSlotIndirectBuffer(device, buffer.slot);
+}
+
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, in GpuRWRawBuffer buffer){
+    return ResolveWholeSlotIndirectBuffer(device, buffer.slot);
+}
+
+ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, in Ptr<T> ptr){
+    ResolvedIndirectBuffer resolved;
+    u64 offsetBytes = 0u;
+    if(!device.resolveBufferDeviceAddress(ptr.address, resolved.buffer, offsetBytes) || !resolved.buffer.valid()){
+        resolved.buffer = BufferHandle();
+        return resolved;
+    }
+    const u64 totalBytes = resolved.buffer.deref().getCreationDescription().byteSize;
+    if(offsetBytes >= totalBytes){
+        resolved.buffer = BufferHandle();
+        return resolved;
+    }
+    resolved.baseByteOffset = offsetBytes;
+    resolved.byteSize = totalBytes - offsetBytes;
+    if(offsetBytes == 0u)
+        resolved.range = s_EntireBuffer;
+    else
+        resolved.range = BufferRange(offsetBytes, resolved.byteSize);
+    return resolved;
+}
+
+b8 ComputeIndirectEffectiveOffset(in ResolvedIndirectBuffer indirect, in u32 relativeByteOffset, out u32 outEffectiveOffset){
+    outEffectiveOffset = 0u;
+    if(!indirect.buffer.valid())
+        return false;
+    const u64 rel = cast<u64>(relativeByteOffset);
+    if(rel > indirect.byteSize)
+        return false;
+    const u64 u32Max = cast<u64>(0xffffffffu);
+    if(indirect.baseByteOffset > u32Max || rel > u32Max - indirect.baseByteOffset)
+        return false;
+    outEffectiveOffset = cast<u32>(indirect.baseByteOffset + rel);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PushDecimalDigit(mut String dst, in usize digit){
+    switch(digit){
+    case 0u: dst.push_back('0'); break;
+    case 1u: dst.push_back('1'); break;
+    case 2u: dst.push_back('2'); break;
+    case 3u: dst.push_back('3'); break;
+    case 4u: dst.push_back('4'); break;
+    case 5u: dst.push_back('5'); break;
+    case 6u: dst.push_back('6'); break;
+    case 7u: dst.push_back('7'); break;
+    case 8u: dst.push_back('8'); break;
+    default: dst.push_back('9'); break;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendDecimalU64(mut String out, in u64 inputValue){
+    out.push_back('_');
+    String rev;
+    u64 value = inputValue;
+    if(value == 0ull){
+        rev.push_back('0');
+    }
+    else{
+        while(value > 0ull){
+            PushDecimalDigit(rev, cast<usize>(value % 10ull));
+            value = value / 10ull;
+        }
+    }
+    for(usize ri = rev.size(); ri > 0u; --ri)
+        out.push_back(rev[ri - 1u]);
+}
+
+Name FormatIndexedIdentityName(in StringView prefix, in usize index){
+    String out(prefix);
+    AppendDecimalU64(out, cast<u64>(index));
+    const Expected<Optional<Name>, NameTextError> parsed = ToName(StringView(out));
+    if(parsed.has_value() && parsed.value().has_value())
+        return parsed.value().value();
+    return s_NameNone;
+}
+
+Name FormatDualUploadIdentityName(in StringView prefix, in usize resourceId, in u64 revision, in u64 sequence){
+    String out(prefix);
+    AppendDecimalU64(out, cast<u64>(resourceId));
+    AppendDecimalU64(out, revision);
+    AppendDecimalU64(out, sequence);
+    const Expected<Optional<Name>, NameTextError> parsed = ToName(StringView(out));
+    if(parsed.has_value() && parsed.value().has_value())
+        return parsed.value().value();
+    return s_NameNone;
+}
+
+Name FormatCpuTaskDependencyIdentityName(in CpuTaskHandle cpuTask, in GpuCpuDependencyStage stage){
+    String out("gpu_cpu_dep");
+    AppendDecimalU64(out, cpuTask.domainIdentity);
+    AppendDecimalU64(out, cast<u64>(cpuTask.index));
+    AppendDecimalU64(out, cast<u64>(cpuTask.generation));
+    AppendDecimalU64(out, cast<u64>(cast<u32>(stage)));
+    const Expected<Optional<Name>, NameTextError> parsed = ToName(StringView(out));
+    if(parsed.has_value() && parsed.value().has_value())
+        return parsed.value().value();
+    return s_NameNone;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

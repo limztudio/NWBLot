@@ -1,0 +1,898 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/soft_body_geometry.adhd>
+#include <impl/ecs_physics/simulation/soft_body_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void SoftBody::applyAeroDragAndResetLambdas(in f32 h){
+    if((this.aerodynamicDrag > 0.0f || this.liftCoeff != 0.0f) && !this.surfaceTriangles.empty()){
+        const usize pCount = this.particles.size();
+        const f32 dragCoeff = this.aerodynamicDrag * h / 6.0f;
+        const VectorSingle windW = VectorSingle(this.windVelocity);
+        const b8 hasDrag = (this.aerodynamicDrag > 0.0f);
+        const b8 hasLift = (this.liftCoeff != 0.0f);
+        const f32 liftC = this.liftCoeff;
+        b8 ranPar = false;
+        if(this.surfaceTriangles.size() >= s_SoftBodyParallelThreshold){
+            this.ensureSurfaceTriangleColors();
+            const usize colorBuckets = this.m_surfTriColorOffsets.size();
+            if(colorBuckets > 1u){
+                ranPar = true;
+                mut Span<SoftBodyParticle> partsSpan(this.particles);
+                for(usize cb = 0u; cb + 1u < colorBuckets; ++cb){
+                    const usize bStart = cast<usize>(this.m_surfTriColorOffsets[cb]);
+                    const usize bEnd = cast<usize>(this.m_surfTriColorOffsets[cb + 1u]);
+                    if(bStart >= bEnd)
+                        continue;
+                    const usize bLen = bEnd - bStart;
+                    if(bLen >= 32u){
+                        parallel_for(usize k = bStart; k < bEnd; k += 32u){
+                            ApplySoftBodyAeroDragTriangle(this.surfaceTriangles[this.m_surfTriColorIndices[k]], pCount, h, dragCoeff, windW, hasDrag, hasLift, liftC, partsSpan);
+                        }
+                    }
+                    else{
+                        for(usize k = bStart; k < bEnd; ++k)
+                            ApplySoftBodyAeroDragTriangle(this.surfaceTriangles[this.m_surfTriColorIndices[k]], pCount, h, dragCoeff, windW, hasDrag, hasLift, liftC, partsSpan);
+                    }
+                }
+            }
+        }
+        if(!ranPar){
+            for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti)
+                ApplySoftBodyAeroDragTriangle(this.surfaceTriangles[ti], pCount, h, dragCoeff, windW, hasDrag, hasLift, liftC, this.particles);
+        }
+    }
+
+    this.resetLambdasOnly();
+}
+
+void SoftBody::resetLambdasOnly(){
+    for(usize i = 0u; i < this.distanceConstraints.size(); ++i)
+        this.distanceConstraints[i].lambda = 0.0f;
+    for(usize i = 0u; i < this.bendingConstraints.size(); ++i)
+        this.bendingConstraints[i].lambda = 0.0f;
+    for(usize i = 0u; i < this.dihedralBendingConstraints.size(); ++i)
+        this.dihedralBendingConstraints[i].lambda = 0.0f;
+    for(usize i = 0u; i < this.volumeConstraints.size(); ++i){
+        this.volumeConstraints[i].lambda = 0.0f;
+        this.volumeConstraints[i].devLambda = 0.0f;
+    }
+    for(usize i = 0u; i < this.anisotropicConstraints.size(); ++i){
+        this.anisotropicConstraints[i].lambdaWarp = 0.0f;
+        this.anisotropicConstraints[i].lambdaWeft = 0.0f;
+        this.anisotropicConstraints[i].lambdaShear = 0.0f;
+    }
+    for(usize i = 0u; i < this.tetherConstraints.size(); ++i)
+        this.tetherConstraints[i].lambda = 0.0f;
+    this.m_pressureLambda = 0.0f;
+
+    const usize attCount = this.attachments.size();
+    if(attCount == 0u)
+        return;
+    const f32x4 zero4(0.0f, 0.0f, 0.0f, 0.0f);
+    for(usize ai = 0u; ai < attCount; ++ai)
+        this.m_scratchAttLambda[ai] = zero4;
+}
+
+void SoftBody::prepareAttachments(in PhysicsWorld world){
+    const usize attCount = this.attachments.size();
+    if(attCount == 0u)
+        return;
+    if(this.m_scratchAttAnchorW.size() < attCount){
+        this.m_scratchAttAnchorW.resize(attCount);
+        this.m_scratchAttLambda.resize(attCount);
+        this.m_scratchAttBodyInvM.resize(attCount, 0.0f);
+        this.m_scratchAttBodyCenter.resize(attCount);
+        this.m_scratchAttBodyInvI.resize(attCount);
+        this.m_scratchAttValid.resize(attCount, 0u);
+    }
+    const f32x4 zero4(0.0f, 0.0f, 0.0f, 0.0f);
+    for(usize ai = 0u; ai < attCount; ++ai){
+        in SoftBodyAttachment att = this.attachments[ai];
+        this.m_scratchAttLambda[ai] = zero4;
+        this.m_scratchAttBodyInvM[ai] = 0.0f;
+        this.m_scratchAttBodyCenter[ai] = zero4;
+        this.m_scratchAttBodyInvI[ai] = SymMat3();
+        if(att.particleIndex >= this.particles.size() || !att.bodyId.valid() || !world.isValidBody(att.bodyId)){
+            this.m_scratchAttValid[ai] = 0u;
+            continue;
+        }
+        in Body body = world.m_bodies[att.bodyId.index];
+        in BodySim bSim = world.m_solverSets[body.setIndex].sims[body.localIndex];
+        in Transform3D bXf = bSim.transform;
+        this.m_scratchAttValid[ai] = 1u;
+        this.m_scratchAttAnchorW[ai] = f32x4(TransformPointValues(VectorSingle(bXf.position), VectorSingle(bXf.rotation), VectorSingle(att.localAnchor)), 0.0f);
+        this.m_scratchAttBodyCenter[ai] = f32x4(bSim.center(), 0.0f);
+        if(body.type == BodyType::Dynamic){
+            this.m_scratchAttBodyInvM[ai] = bSim.invMass();
+            this.m_scratchAttBodyInvI[ai] = SymMat3FromMatrix3(Matrix3MaskAngularLocks(Matrix3FromSymMat3(bSim.invInertiaWorld), body.flags));
+        }
+    }
+}
+
+Aabb3D SoftBody::computeSweptStepAabb(in f32 dt, in VectorSingle gravityW)const{
+    if(this.particles.empty())
+        return Aabb3D();
+    VectorSingle minP = VectorSingle(this.particles[0u].position);
+    VectorSingle maxP = minP;
+    const f32 halfDtSq = 0.5f * dt * dt;
+    for(usize i = 0u; i < this.particles.size(); ++i){
+        in SoftBodyParticle pt = this.particles[i];
+        const VectorSingle p = VectorSingle(pt.position);
+        minP = Min(minP, p);
+        maxP = Max(maxP, p);
+        if(!pt.isFixed && pt.invMass > 0.0f){
+            const VectorSingle totalAcc = gravityW + VectorSingle(pt.externalForce) * pt.invMass;
+            const VectorSingle pred = p + VectorSingle(pt.velocity) * dt + totalAcc * halfDtSq;
+            minP = Min(minP, pred);
+            maxP = Max(maxP, pred);
+        }
+    }
+    for(usize ai = 0u; ai < this.attachments.size(); ++ai){
+        if(ai < this.m_scratchAttValid.size() && this.m_scratchAttValid[ai] != 0u){
+            const VectorSingle anchorW = VectorSingle(this.m_scratchAttAnchorW[ai]);
+            minP = Min(minP, anchorW);
+            maxP = Max(maxP, anchorW);
+        }
+    }
+    const f32 pad = Max(0.01f, this.particleRadius) + 0.1f;
+    const VectorSingle padVec(pad, pad, pad, 0.0f);
+    return Aabb3D(minP - padVec, maxP + padVec);
+}
+
+void SoftBody::prepareCandShapeCacheForAabb(in Aabb3D sbAabb, in SurfaceMaterial softMaterial, mut PhysicsWorld world){
+    this.m_cachedStepQueryAabb = sbAabb;
+    this.m_cachedStepQueryValid = true;
+    this.m_scratchCandShapes.clear();
+    this.m_scratchCandCache.clear();
+    this.m_candMovingIndicesScratch.clear();
+    this.m_candMaxBodySpeedSq = 0.0f;
+    this.m_candBvhNodes.clear();
+    world.overlapAabb(sbAabb, this.collisionFilter, false, this.m_scratchCandShapes);
+    if(this.m_scratchCandShapes.empty())
+        return;
+    this.m_scratchCandCache.reserve(this.m_scratchCandShapes.size());
+    this.m_candMinsScratch.clear();
+    this.m_candMaxsScratch.clear();
+    this.m_candMinsScratch.reserve(this.m_scratchCandShapes.size());
+    this.m_candMaxsScratch.reserve(this.m_scratchCandShapes.size());
+    for(usize ci = 0u; ci < this.m_scratchCandShapes.size(); ++ci){
+        const ShapeId sId = this.m_scratchCandShapes[ci];
+        if(!world.isValidShape(sId))
+            continue;
+        if(world.m_customFilterCallback.has_value() && !world.passesCustomFilter(ShapeId(), sId))
+            continue;
+        in Shape shape = world.m_shapes[sId.index];
+        in Body body = world.m_bodies[shape.bodyId];
+        in BodySim bSim = world.m_solverSets[body.setIndex].sims[body.localIndex];
+        in BodyState bState = world.m_solverSets[body.setIndex].states[body.localIndex];
+        SoftBodyCandShapeCache entry;
+        entry.shapeId = sId;
+        entry.aabb = shape.aabb;
+        in Transform3D bodyXf = bSim.transform;
+        entry.bodyXf = bodyXf;
+        VectorSingle wPos(0.0f);
+        VectorSingle wRot(0.0f, 0.0f, 0.0f, 1.0f);
+        shape.worldTransformValues(VectorSingle(bodyXf.position), VectorSingle(bodyXf.rotation), wPos, wRot);
+        entry.worldXf = Transform3D(wPos, wRot);
+        entry.shapeWorldRot = f32x4(wRot);
+        entry.hasSubShapeMaterials =
+            (shape.type == ShapeType::Mesh)
+            || (shape.type == ShapeType::Heightfield)
+            || (shape.type == ShapeType::Chain)
+            || (shape.type == ShapeType::Compound)
+            || (shape.type == ShapeType::Scaled)
+        ;
+        ResolveSoftBodyContactMaterial(world, sId, softMaterial, shape.material, wRot, entry.defaultContactMat);
+        entry.bodyCenter = f32x4(bSim.center(), 0.0f);
+        entry.bodyLinVel = bState.linearVelocity;
+        entry.bodyAngVel = bState.angularVelocity;
+        if(body.type == BodyType::Dynamic){
+            entry.bodyInvMass = bSim.invMass();
+            entry.bodyInvIWorld = SymMat3FromMatrix3(Matrix3MaskAngularLocks(Matrix3FromSymMat3(bSim.invInertiaWorld), body.flags));
+        }
+        else{
+            entry.bodyInvMass = 0.0f;
+            entry.bodyInvIWorld = SymMat3();
+        }
+        const u32 entryIdx = cast<u32>(this.m_scratchCandCache.size());
+        if(body.type != BodyType::Static){
+            this.m_candMovingIndicesScratch.push_back(entryIdx);
+            const f32 sSq = LengthSq(VectorSingle(entry.bodyLinVel).xyz) + LengthSq(VectorSingle(entry.bodyAngVel).xyz) * 4.0f;
+            if(sSq > this.m_candMaxBodySpeedSq)
+                this.m_candMaxBodySpeedSq = sSq;
+        }
+        this.m_scratchCandCache.push_back(entry);
+        this.m_candMinsScratch.push_back(shape.aabb.lowerBound);
+        this.m_candMaxsScratch.push_back(shape.aabb.upperBound);
+    }
+    if(this.m_scratchCandCache.size() > 8u)
+        BuildFlatBvh(this.m_candMinsScratch, this.m_candMaxsScratch, this.m_scratchCandCache.size(), this.m_candBvhOrder, this.m_candBvhNodes);
+}
+
+void SoftBody::refreshCandShapeVelocities(in PhysicsWorld world){
+    this.m_candMaxBodySpeedSq = 0.0f;
+    const usize movingCount = this.m_candMovingIndicesScratch.size();
+    for(usize mi = 0u; mi < movingCount; ++mi){
+        const usize ci = cast<usize>(this.m_candMovingIndicesScratch[mi]);
+        if(ci >= this.m_scratchCandCache.size())
+            continue;
+        mut SoftBodyCandShapeCache entry = this.m_scratchCandCache[ci];
+        if(!world.isValidShape(entry.shapeId))
+            continue;
+        in Shape shape = world.m_shapes[entry.shapeId.index];
+        in Body body = world.m_bodies[shape.bodyId];
+        in BodySim bSim = world.m_solverSets[body.setIndex].sims[body.localIndex];
+        in BodyState bState = world.m_solverSets[body.setIndex].states[body.localIndex];
+        in Transform3D bodyXf = bSim.transform;
+        entry.bodyXf = bodyXf;
+        VectorSingle wPos(0.0f);
+        VectorSingle wRot(0.0f, 0.0f, 0.0f, 1.0f);
+        shape.worldTransformValues(VectorSingle(bodyXf.position), VectorSingle(bodyXf.rotation), wPos, wRot);
+        entry.worldXf = Transform3D(wPos, wRot);
+        entry.shapeWorldRot = f32x4(wRot);
+        entry.bodyCenter = f32x4(bSim.center(), 0.0f);
+        entry.bodyLinVel = bState.linearVelocity;
+        entry.bodyAngVel = bState.angularVelocity;
+        if(body.type == BodyType::Dynamic){
+            entry.bodyInvMass = bSim.invMass();
+            entry.bodyInvIWorld = SymMat3FromMatrix3(Matrix3MaskAngularLocks(Matrix3FromSymMat3(bSim.invInertiaWorld), body.flags));
+        }
+        else{
+            entry.bodyInvMass = 0.0f;
+            entry.bodyInvIWorld = SymMat3();
+        }
+        const f32 sSq = LengthSq(VectorSingle(entry.bodyLinVel).xyz) + LengthSq(VectorSingle(entry.bodyAngVel).xyz) * 4.0f;
+        if(sSq > this.m_candMaxBodySpeedSq)
+            this.m_candMaxBodySpeedSq = sSq;
+    }
+}
+
+void SoftBody::ensureCandShapeCacheForSubstep(in SurfaceMaterial softMaterial, mut PhysicsWorld world){
+    const Aabb3D curAabb = this.computeWorldAabb();
+    const VectorSingle curMin = VectorSingle(curAabb.lowerBound);
+    const VectorSingle curMax = VectorSingle(curAabb.upperBound);
+    if(
+        this.m_cachedStepQueryValid
+        && AabbContainsValues(VectorSingle(this.m_cachedStepQueryAabb.lowerBound), VectorSingle(this.m_cachedStepQueryAabb.upperBound), curMin, curMax)
+    ){
+        this.refreshCandShapeVelocities(world);
+        return;
+    }
+    const VectorSingle padVec(0.1f, 0.1f, 0.1f, 0.0f);
+    VectorSingle expMin = curMin - padVec;
+    VectorSingle expMax = curMax + padVec;
+    if(this.m_cachedStepQueryValid){
+        expMin = Min(VectorSingle(this.m_cachedStepQueryAabb.lowerBound), expMin);
+        expMax = Max(VectorSingle(this.m_cachedStepQueryAabb.upperBound), expMax);
+    }
+    this.prepareCandShapeCacheForAabb(Aabb3D(expMin, expMax), softMaterial, world);
+}
+
+void SoftBody::applySelfContactFriction(
+    in VectorSingle normal,
+    in VectorSingle relDisp,
+    in f32 penDist,
+    in f32 frictionCoeff,
+    in f32 invDenom,
+    in f32 wi,
+    in f32 wj,
+    mut VectorSingle inOutPiPos,
+    mut b8 inOutPiMoved,
+    mut SoftBodyParticle pj
+){
+    if(frictionCoeff <= 0.0f || penDist <= 0.0f)
+        return;
+    const VectorSingle relTan = relDisp - normal * Dot(relDisp.xyz, normal.xyz);
+    const f32 tanSq = LengthSq(VectorSingle(relTan, 0.0f).xyz);
+    if(tanSq <= 1.0e-12f)
+        return;
+    const f32 invTan = Rsqrt(VectorSingle(tanSq)).x;
+    const f32 tanLen = tanSq * invTan;
+    const f32 maxSlide = Min(tanLen, frictionCoeff * penDist);
+    const VectorSingle tanCorr = relTan * (invTan * maxSlide * invDenom);
+    if(wi > 0.0f){
+        inOutPiPos = inOutPiPos - tanCorr * wi;
+        inOutPiMoved = true;
+    }
+    if(wj > 0.0f)
+        pj.position = f32x4(VectorSingle(pj.position) + tanCorr * wj, 0.0f);
+}
+
+void SoftBody::solveTethers(in f32 invDt2){
+    const usize pCount = this.particles.size();
+    const usize tCount = this.tetherConstraints.size();
+    if(tCount >= s_SoftBodyParallelThreshold && pCount > 0u){
+        if(this.m_tethersParSafeTopoVer != this.topologyVersion || this.m_tethersParSafeCount != tCount || this.m_tethersParSafePCount != pCount){
+            this.m_tethersParSafeTopoVer = this.topologyVersion;
+            this.m_tethersParSafeCount = tCount;
+            this.m_tethersParSafePCount = pCount;
+            const u32 epoch = this.nextParSafeEpoch(pCount);
+            this.m_tethersParSafe = true;
+            for(usize ti = 0u; ti < tCount; ++ti){
+                in SoftBodyTetherConstraint tc = this.tetherConstraints[ti];
+                if(tc.anchorIndex >= pCount || tc.particleIndex >= pCount || tc.anchorIndex == tc.particleIndex)
+                    continue;
+                const b8 pMovable = !this.particles[tc.particleIndex].isFixed && this.particles[tc.particleIndex].invMass > 1.0e-12f;
+                if(!pMovable)
+                    continue;
+                if(this.m_parSafeEpochScratch[tc.particleIndex] == epoch){
+                    this.m_tethersParSafe = false;
+                    break;
+                }
+                this.m_parSafeEpochScratch[tc.particleIndex] = epoch;
+                const b8 aMovable = !this.particles[tc.anchorIndex].isFixed && this.particles[tc.anchorIndex].invMass > 0.0f;
+                if(aMovable){
+                    if(this.m_parSafeEpochScratch[tc.anchorIndex] == epoch){
+                        this.m_tethersParSafe = false;
+                        break;
+                    }
+                    this.m_parSafeEpochScratch[tc.anchorIndex] = epoch;
+                }
+            }
+        }
+        if(this.m_tethersParSafe){
+            mut Span<SoftBodyParticle> partsSpan(this.particles);
+            parallel_for(usize ti = 0u; ti < tCount; ti += 32u){
+                SolveSoftBodyTetherItem(invDt2, pCount, this.tetherConstraints[ti], partsSpan);
+            }
+            return;
+        }
+    }
+    for(usize ti = 0u; ti < tCount; ++ti)
+        SolveSoftBodyTetherItem(invDt2, pCount, this.tetherConstraints[ti], this.particles);
+}
+
+void SoftBody::commitWorldCollisionImpulses(mut PhysicsWorld world, in Span<SoftBodyColImpulse> impulses){
+    const f32 minImpThr = Max(0.0f, this.impactEventThreshold);
+    for(usize i = 0u; i < impulses.size(); ++i){
+        in SoftBodyColImpulse imp = impulses[i];
+        if(imp.shapeIndex >= world.m_shapes.size() || !world.m_shapes[imp.shapeIndex].alive())
+            continue;
+        const ShapeId sId = world.makeShapeId(imp.shapeIndex);
+        const BodyId bId = world.makeBodyId(world.m_shapes[imp.shapeIndex].bodyId);
+        if(imp.isDynamicBody)
+            world.applyLinearImpulseAtPoint(bId, VectorSingle(imp.impulse), VectorSingle(imp.point), true);
+        const f32 impSq = LengthSq(VectorSingle(imp.impulse, 0.0f).xyz);
+        if(impSq > 1.0e-10f){
+            const f32 impMag = Sqrt(impSq);
+            if(impMag >= minImpThr){
+                const u64 impactKey = (cast<u64>(imp.shapeIndex) << 32u) | cast<u64>(imp.particleIndex);
+                const auto exIt = this.m_impactEventMapScratch.find(impactKey);
+                if(exIt != this.m_impactEventMapScratch.end()){
+                    mut SoftBodyImpactEvent ex = this.stepImpactEvents[exIt.value()];
+                    if(impMag > ex.impulseMagnitude){
+                        ex.impulseMagnitude = impMag;
+                        ex.point = imp.point;
+                        ex.normal = imp.normal;
+                    }
+                }
+                else{
+                    SoftBodyImpactEvent ev;
+                    ev.otherBodyId = bId;
+                    ev.otherShapeId = sId;
+                    ev.particleIndex = imp.particleIndex;
+                    ev.impulseMagnitude = impMag;
+                    ev.point = imp.point;
+                    ev.normal = imp.normal;
+                    const usize evIdx = this.stepImpactEvents.size();
+                    this.stepImpactEvents.push_back(ev);
+                    this.m_impactEventMapScratch.try_emplace(impactKey, evIdx);
+                }
+            }
+        }
+    }
+}
+
+b8 SoftBody::checkAndResetWakeOrSleepWithAabb(in PhysicsWorld world, in Optional<Aabb3D> worldAabbOverride){
+    if(!this.enableSleep){
+        this.isSleeping = false;
+        this.m_sleepTimer = 0.0f;
+        return false;
+    }
+    if(this.isSleeping){
+        for(usize pi = 0u; pi < this.particles.size(); ++pi){
+            if(LengthSq(VectorSingle(this.particles[pi].externalForce).xyz) > 1.0e-10f){
+                this.wake();
+                return false;
+            }
+        }
+        if(this.m_hasPrevWindVelocity && LengthSq((VectorSingle(this.windVelocity) - VectorSingle(this.m_prevWindVelocity)).xyz) > 1.0e-8f){
+            this.wake();
+            return false;
+        }
+        const usize gCount = this.goalConstraints.size();
+        if(gCount != this.m_scratchPrevGoalTargets.size()){
+            if(gCount > 0u || !this.m_scratchPrevGoalTargets.empty()){
+                this.wake();
+                return false;
+            }
+        }
+        else{
+            for(usize gi = 0u; gi < gCount; ++gi){
+                if(LengthSq((VectorSingle(this.goalConstraints[gi].targetPosition) - VectorSingle(this.m_scratchPrevGoalTargets[gi])).xyz) > 1.0e-8f){
+                    this.wake();
+                    return false;
+                }
+            }
+        }
+        for(usize ai = 0u; ai < this.attachments.size(); ++ai){
+            if(ai < this.m_scratchAttAnchorW.size() && ai < this.m_scratchAttValid.size() && this.m_scratchAttValid[ai] != 0u){
+                in SoftBodyAttachment att = this.attachments[ai];
+                if(att.bodyId.valid() && world.isValidBody(att.bodyId)){
+                    const Expected<Transform3D> bXfRes = world.tryGetBodyTransform(att.bodyId);
+                    if(bXfRes.has_value()){
+                        const VectorSingle curAnchorW = TransformPointValues(VectorSingle(bXfRes.value().position), VectorSingle(bXfRes.value().rotation), VectorSingle(att.localAnchor));
+                        if(LengthSq((curAnchorW - VectorSingle(this.m_scratchAttAnchorW[ai])).xyz) > 1.0e-8f){
+                            this.wake();
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        if(this.collideWithWorld){
+            this.m_scratchCandShapes.clear();
+            Aabb3D queryBox;
+            if(worldAabbOverride.has_value())
+                queryBox = worldAabbOverride.value();
+            else
+                queryBox = this.computeWorldAabb();
+            world.overlapAabb(queryBox, this.collisionFilter, false, this.m_scratchCandShapes);
+            for(usize ci = 0u; ci < this.m_scratchCandShapes.size(); ++ci){
+                const ShapeId sId = this.m_scratchCandShapes[ci];
+                if(!world.isValidShape(sId))
+                    continue;
+                in Shape sh = world.m_shapes[sId.index];
+                in Body bd = world.m_bodies[sh.bodyId];
+                if(bd.type == BodyType::Static || bd.setIndex != s_AwakeSetIndex)
+                    continue;
+                in BodyState bSt = world.m_solverSets[bd.setIndex].states[bd.localIndex];
+                if(
+                    LengthSq(VectorSingle(bSt.linearVelocity).xyz) > 1.0e-6f
+                    || LengthSq(VectorSingle(bSt.angularVelocity).xyz) > 1.0e-6f
+                ){
+                    this.wake();
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+void SoftBody::updatePostStepSleepFromMaxSpeedSq(in f32 dt, in f32 maxSpeedSq){
+    this.m_prevWindVelocity = this.windVelocity;
+    this.m_hasPrevWindVelocity = true;
+    const usize gCount = this.goalConstraints.size();
+    this.m_scratchPrevGoalTargets.resize(gCount);
+    for(usize gi = 0u; gi < gCount; ++gi)
+        this.m_scratchPrevGoalTargets[gi] = this.goalConstraints[gi].targetPosition;
+
+    if(!this.enableSleep){
+        this.isSleeping = false;
+        this.m_sleepTimer = 0.0f;
+        return;
+    }
+    const f32 thrSq = Max(0.0f, this.sleepLinearThreshold) * Max(0.0f, this.sleepLinearThreshold);
+    if(maxSpeedSq <= thrSq){
+        this.m_sleepTimer += dt;
+        if(this.m_sleepTimer >= Max(0.0f, this.sleepTimeThreshold))
+            this.isSleeping = true;
+    }
+    else{
+        this.m_sleepTimer = 0.0f;
+    }
+}
+
+void SoftBody::updatePostStepSleep(in f32 dt){
+    f32 maxVSq = 0.0f;
+    if(this.enableSleep){
+        for(usize pi = 0u; pi < this.particles.size(); ++pi){
+            in SoftBodyParticle pt = this.particles[pi];
+            if(pt.isFixed || pt.invMass <= 0.0f)
+                continue;
+            const f32 vSq = LengthSq(VectorSingle(pt.velocity).xyz);
+            if(vSq > maxVSq)
+                maxVSq = vSq;
+        }
+    }
+    this.updatePostStepSleepFromMaxSpeedSq(dt, maxVSq);
+    if(this.isSleeping){
+        const f32x4 z4(0.0f, 0.0f, 0.0f, 0.0f);
+        for(usize pi = 0u; pi < this.particles.size(); ++pi){
+            this.particles[pi].velocity = z4;
+            this.particles[pi].prevPosition = this.particles[pi].position;
+        }
+    }
+}
+
+void SoftBody::applyInertialFrameBlend(in PhysicsWorld world){
+    if(this.inertialBlendFactor >= 1.0f - 1.0e-5f){
+        this.m_hasInertialRef = false;
+        return;
+    }
+    VectorSingle curRefPos(this.referenceFramePosition, 0.0f);
+    VectorSingle curRefRot = SafeNormalizeQuat(VectorSingle(this.referenceFrameRotation));
+    if(this.useAttachmentReferenceFrame && !this.attachments.empty()){
+        in SoftBodyAttachment att0 = this.attachments[0u];
+        if(att0.bodyId.valid() && world.isValidBody(att0.bodyId)){
+            const Expected<Transform3D> xfRes = world.tryGetBodyTransform(att0.bodyId);
+            if(xfRes.has_value()){
+                curRefPos = VectorSingle(xfRes.value().position);
+                curRefRot = SafeNormalizeQuat(VectorSingle(xfRes.value().rotation));
+            }
+        }
+    }
+    if(!this.m_hasInertialRef){
+        this.m_prevInertialRefPos = f32x4(curRefPos, 0.0f);
+        this.m_prevInertialRefRot = f32x4(curRefRot);
+        this.m_hasInertialRef = true;
+        return;
+    }
+    const f32 localFollow = Clamp(1.0f - this.inertialBlendFactor, 0.0f, 1.0f);
+    const VectorSingle prevRefPos(this.m_prevInertialRefPos, 0.0f);
+    const VectorSingle prevRefRot = SafeNormalizeQuat(VectorSingle(this.m_prevInertialRefRot));
+    const VectorSingle deltaPos = curRefPos - prevRefPos;
+    VectorSingle deltaRot = SafeNormalizeQuat(QuaternionMultiply(curRefRot, QuaternionConjugate(prevRefRot)));
+    if(deltaRot.w < 0.0f)
+        deltaRot = -deltaRot;
+    VectorSingle blendRot(0.0f, 0.0f, 0.0f, 1.0f);
+    if(localFollow > 1.0e-6f){
+        const VectorSingle xyz(deltaRot.x, deltaRot.y, deltaRot.z, 0.0f);
+        const f32 sinHalf = Length(xyz.xyz);
+        if(sinHalf > 1.0e-6f){
+            const f32 halfTheta = ATan2(VectorSingle(sinHalf), VectorSingle(Clamp(deltaRot.w, -1.0f, 1.0f))).x;
+            const f32 scaledHalf = halfTheta * localFollow;
+            VectorSingle sc(0.0f);
+            VectorSingle cc(0.0f);
+            VectorSinCos(sc, cc, VectorSingle(scaledHalf, 0.0f, 0.0f, 0.0f));
+            const VectorSingle axis = xyz * (1.0f / sinHalf);
+            blendRot = SafeNormalizeQuat(VectorSingle(axis.x * sc.x, axis.y * sc.x, axis.z * sc.x, cc.x));
+        }
+        else{
+            blendRot = SafeNormalizeQuat(Lerp(VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), deltaRot, VectorSingle(localFollow)));
+        }
+    }
+    const VectorSingle shiftPos = deltaPos * localFollow;
+    if(LengthSq(shiftPos.xyz) > 1.0e-12f || Abs(VectorSingle(1.0f - blendRot.w)).x > 1.0e-7f){
+        for(usize pi = 0u; pi < this.particles.size(); ++pi){
+            mut SoftBodyParticle pt = this.particles[pi];
+            if(pt.isFixed || pt.invMass <= 0.0f)
+                continue;
+            const VectorSingle pCur = VectorSingle(pt.position);
+            const VectorSingle pPrev = VectorSingle(pt.prevPosition);
+            const VectorSingle nextP = prevRefPos + Vector3Rotate(pCur - prevRefPos, blendRot) + shiftPos;
+            const VectorSingle nextPrev = prevRefPos + Vector3Rotate(pPrev - prevRefPos, blendRot) + shiftPos;
+            pt.position = f32x4(nextP, 0.0f);
+            pt.prevPosition = f32x4(nextPrev, 0.0f);
+            pt.velocity = f32x4(Vector3Rotate(VectorSingle(pt.velocity), blendRot), 0.0f);
+        }
+    }
+    this.m_prevInertialRefPos = f32x4(curRefPos, 0.0f);
+    this.m_prevInertialRefRot = f32x4(curRefRot);
+}
+
+void SoftBody::prepareStepSubstepParams(
+    mut PhysicsWorld world,
+    in f32 dt,
+    mut u32 outSubCount,
+    mut u32 outIterCount,
+    mut f32 outH,
+    mut f32 outInvDt2,
+    mut f32 outDampScale,
+    mut f32 outInvH,
+    mut f32 outInvDtCol,
+    mut SurfaceMaterial outEffectiveMaterial,
+    mut VectorSingle outGravityW,
+    mut Array<f32x3u, 1u> outPtPts,
+    mut SphereShape outPSphere
+){
+    if(this.collideWithWorld)
+        world.ensureCpuBroadphaseSynced();
+
+    outSubCount = Max(1u, this.subSteps);
+    outIterCount = Max(1u, this.solverIterations);
+    outH = dt / cast<f32>(outSubCount);
+    const VectorSingle denomVec = Max(VectorSingle(outH * outH, outH, outH, 0.0f), VectorSingle(1.0e-10f, 1.0e-5f, 1.0e-4f, 1.0f));
+    const VectorSingle invVec = VectorSingle(1.0f) / denomVec;
+    outInvDt2 = invVec.x;
+    outDampScale = Max(0.0f, 1.0f - this.damping * outH);
+    outInvH = invVec.y;
+    outInvDtCol = invVec.z;
+    outEffectiveMaterial = this.surfaceMaterial;
+    outEffectiveMaterial.friction = Clamp(this.surfaceMaterial.friction, 0.0f, 1.0f);
+    outEffectiveMaterial.staticFriction = Clamp(Max(this.surfaceMaterial.staticFriction, outEffectiveMaterial.friction), 0.0f, 1.0f);
+    outEffectiveMaterial.restitution = Clamp(this.surfaceMaterial.restitution, 0.0f, 1.0f);
+    outGravityW = world.gravity();
+    outPtPts[0u] = f32x3u(0.0f, 0.0f, 0.0f);
+    outPSphere.centerRadius = f32x4(0.0f, 0.0f, 0.0f, this.particleRadius);
+}
+
+void SoftBody::collideParticlesSerial(
+    in usize pCount,
+    in SurfaceMaterial softMaterial,
+    in f32 hStep,
+    in f32 invDtCol,
+    in ShapeProxyView pView,
+    in SphereShape pSphere,
+    in VectorSingle identRot,
+    mut PhysicsWorld world
+){
+    CollideSoftBodyParticlesRange(
+        world,
+        this.m_scratchCandCache,
+        this.m_candBvhOrder,
+        this.m_candBvhNodes,
+        softMaterial,
+        this.particleRadius,
+        hStep,
+        invDtCol,
+        pView,
+        pSphere,
+        identRot,
+        0u,
+        pCount,
+        this.particles,
+        this.m_scratchOvHits,
+        this.m_scratchOvCandIdx,
+        this.m_scratchWorkerImpulses[0u],
+        this.m_scratchWorkerChunkCandIdx[0u]
+    );
+    this.commitWorldCollisionImpulses(world, Span<SoftBodyColImpulse>(this.m_scratchWorkerImpulses[0u].data(), this.m_scratchWorkerImpulses[0u].size()));
+}
+
+void SoftBody::stepSerialBody(mut PhysicsWorld world, in f32 dt){
+    if(this.checkAndResetWakeOrSleep(world))
+        return;
+
+    this.applyInertialFrameBlend(world);
+    this.ensureVolumeConstraintRestMatrices();
+    this.m_volLameScratchDirty = true;
+    this.m_surfacePlasticityDirty = true;
+
+    u32 subCount = 1u;
+    u32 iterCount = 1u;
+    f32 h = 0.0f;
+    f32 invDt2 = 0.0f;
+    f32 dampScale = 0.0f;
+    f32 invH = 0.0f;
+    f32 invDtCol = 0.0f;
+    SurfaceMaterial effectiveMat;
+    VectorSingle gravityW(0.0f);
+    Array<f32x3u, 1u> ptPts;
+    SphereShape pSphere;
+    this.prepareStepSubstepParams(world, dt, subCount, iterCount, h, invDt2, dampScale, invH, invDtCol, effectiveMat, gravityW, ptPts, pSphere);
+    const ShapeProxyView pView = MakeSpanProxyView(Span<f32x3u>(ptPts), this.particleRadius);
+    const VectorSingle identRot(0.0f, 0.0f, 0.0f, 1.0f);
+
+    if(this.m_scratchWorkerImpulses.size() < 1u)
+        this.m_scratchWorkerImpulses.resize(1u);
+    if(this.m_scratchWorkerChunkCandIdx.size() < 1u)
+        this.m_scratchWorkerChunkCandIdx.resize(1u);
+    this.prepareAttachments(world);
+    if(this.collideWithWorld)
+        this.prepareCandShapeCacheForAabb(this.computeSweptStepAabb(dt, gravityW), effectiveMat, world);
+
+    for(u32 sub = 0u; sub < subCount; ++sub){
+        const usize prePCount = this.particles.size();
+        StepSoftBodyParticlesPredictRange(this.particles, 0u, prePCount, gravityW, h, dampScale);
+        this.predictRodOrientations(h);
+        this.applyAeroDragAndResetLambdas(h);
+        this.tearOverstretchedConstraints(true);
+        const usize curPCount = this.particles.size();
+        this.solveSubstepConstraintsAndAttachmentsSerial(h, invDt2, iterCount, world);
+        this.solveSelfCollisions(false);
+
+        if(this.collideWithWorld){
+            if(sub > 0u)
+                this.ensureCandShapeCacheForSubstep(effectiveMat, world);
+            if(!this.m_scratchCandCache.empty()){
+                this.applySweptParticleCcd(effectiveMat, h, invDtCol, world);
+                this.collideSurfaceTrianglesWithCandCache(effectiveMat, h, invDtCol, identRot, false, world);
+                this.collideParticlesSerial(curPCount, effectiveMat, h, invDtCol, pView, pSphere, identRot, world);
+            }
+        }
+
+        StepSoftBodyParticlesVelUpdateRange(this.particles, 0u, curPCount, invH);
+        this.finalizeRodVelocities(invH, dampScale);
+        if(sub + 1u == subCount)
+            this.tearOverstretchedConstraints(true);
+    }
+    const f32x4 zeroForce4(0.0f, 0.0f, 0.0f, 0.0f);
+    const usize finalPCount = this.particles.size();
+    for(usize i = 0u; i < finalPCount; ++i)
+        this.particles[i].externalForce = zeroForce4;
+    this.updatePostStepSleep(dt);
+    this.invalidateSelfBvhCache();
+    ++this.deformVersion;
+}
+
+void SoftBody::step(mut PhysicsWorld world, in f32 dt){
+    this.stepTearEvents.clear();
+    this.stepImpactEvents.clear();
+    this.m_impactEventMapScratch.clear();
+    if(dt <= 0.0f || this.particles.empty())
+        return;
+    const usize pCountInit = this.particles.size();
+    const b8 hasParallelWork =
+        pCountInit >= s_SoftBodyPredictVelThreshold
+        || this.distanceConstraints.size() >= s_SoftBodyParallelThreshold
+        || this.bendingConstraints.size() >= s_SoftBodyParallelThreshold
+        || this.dihedralBendingConstraints.size() >= s_SoftBodyParallelThreshold
+        || this.volumeConstraints.size() >= s_SoftBodyParallelThreshold
+        || this.anisotropicConstraints.size() >= s_SoftBodyParallelThreshold
+        || this.tetherConstraints.size() >= s_SoftBodyParallelThreshold
+        || this.goalConstraints.size() >= s_SoftBodyParallelThreshold
+        || this.backstopConstraints.size() >= s_SoftBodyParallelThreshold
+        || (this.pressureCoeff > 0.0f && pCountInit >= s_SoftBodyParallelThreshold)
+        || (this.enableShapeMatching && (this.shapeMatchingStiffness > 0.0f || this.shapeMatchingCompliance > 0.0f) && pCountInit >= s_SoftBodyParallelThreshold)
+        || (!this.shapeMatchClusters.empty() && pCountInit >= s_SoftBodyParallelThreshold)
+        || (this.enableSelfCollision && pCountInit >= s_SoftBodyParallelThreshold)
+        || (this.collideWithWorld && pCountInit >= s_SoftBodyParallelThreshold);
+    if(!world.isCpuParallelEnabled() || !hasParallelWork){
+        this.stepSerialBody(world, dt);
+        return;
+    }
+    if(this.checkAndResetWakeOrSleep(world))
+        return;
+
+    this.applyInertialFrameBlend(world);
+    this.ensureVolumeConstraintRestMatrices();
+    this.m_volLameScratchDirty = true;
+    this.m_surfacePlasticityDirty = true;
+
+    u32 subCount = 1u;
+    u32 iterCount = 1u;
+    f32 h = 0.0f;
+    f32 invDt2 = 0.0f;
+    f32 dampScale = 0.0f;
+    f32 invH = 0.0f;
+    f32 invDtCol = 0.0f;
+    SurfaceMaterial effectiveMat;
+    VectorSingle gravityW(0.0f);
+    Array<f32x3u, 1u> ptPts;
+    SphereShape pSphere;
+    this.prepareStepSubstepParams(world, dt, subCount, iterCount, h, invDt2, dampScale, invH, invDtCol, effectiveMat, gravityW, ptPts, pSphere);
+    const f32 pRadius = this.particleRadius;
+    const ShapeProxyView pView = MakeSpanProxyView(Span<f32x3u>(ptPts), this.particleRadius);
+    const VectorSingle identRot(0.0f, 0.0f, 0.0f, 1.0f);
+
+    const usize maxChunks = 16u;
+    if(this.m_scratchWorkerOvHits.size() < maxChunks)
+        this.m_scratchWorkerOvHits.resize(maxChunks);
+    if(this.m_scratchWorkerOvCandIdx.size() < maxChunks)
+        this.m_scratchWorkerOvCandIdx.resize(maxChunks);
+    if(this.m_scratchWorkerImpulses.size() < maxChunks)
+        this.m_scratchWorkerImpulses.resize(maxChunks);
+    if(this.m_scratchWorkerChunkCandIdx.size() < maxChunks)
+        this.m_scratchWorkerChunkCandIdx.resize(maxChunks);
+    this.prepareAttachments(world);
+    if(this.collideWithWorld)
+        this.prepareCandShapeCacheForAabb(this.computeSweptStepAabb(dt, gravityW), effectiveMat, world);
+
+    for(u32 sub = 0u; sub < subCount; ++sub){
+        const usize prePCount = this.particles.size();
+        const b8 parallelPred = (prePCount >= s_SoftBodyPredictVelThreshold);
+        const usize preChunks = Min(maxChunks, Max(cast<usize>(1u), (prePCount + s_SoftBodyParallelThreshold - 1u) / s_SoftBodyParallelThreshold));
+        const usize preChunkSize = (prePCount + preChunks - 1u) / preChunks;
+        if(parallelPred){
+            mut Span<SoftBodyParticle> prePartsSpan(this.particles);
+            parallel_for(usize chunkIdx = 0u; chunkIdx < preChunks; ++chunkIdx){
+                const usize startIdx = chunkIdx * preChunkSize;
+                const usize endIdx = Min(startIdx + preChunkSize, prePCount);
+                if(startIdx < endIdx)
+                    StepSoftBodyParticlesPredictRange(prePartsSpan, startIdx, endIdx, gravityW, h, dampScale);
+            }
+        }
+        else{
+            StepSoftBodyParticlesPredictRange(this.particles, 0u, prePCount, gravityW, h, dampScale);
+        }
+
+        this.applyAeroDragAndResetLambdas(h);
+        this.predictRodOrientations(h);
+        this.tearOverstretchedConstraints(true);
+        const usize curPCount = this.particles.size();
+        this.solveSubstepConstraintsAndAttachmentsParallel(h, invDt2, iterCount, world);
+        this.solveSelfCollisions(true);
+
+        const usize curChunks = Min(maxChunks, Max(cast<usize>(1u), (curPCount + s_SoftBodyParallelThreshold - 1u) / s_SoftBodyParallelThreshold));
+        const usize curChunkSize = (curPCount + curChunks - 1u) / curChunks;
+
+        if(this.collideWithWorld){
+            if(sub > 0u)
+                this.ensureCandShapeCacheForSubstep(effectiveMat, world);
+            if(!this.m_scratchCandCache.empty()){
+                if(this.enableParticleCcd){
+                    if(curPCount >= s_SoftBodyParallelThreshold){
+                        const f32 candMaxSpeedSq = this.m_candMaxBodySpeedSq;
+                        mut Span<SoftBodyParticle> ccdPartsSpan(this.particles);
+                        parallel_for(usize chunkIdx = 0u; chunkIdx < curChunks; ++chunkIdx){
+                            mut Vector<SoftBodyColImpulse> localImpulses = this.m_scratchWorkerImpulses[chunkIdx];
+                            const usize startIdx = chunkIdx * curChunkSize;
+                            const usize endIdx = Min(startIdx + curChunkSize, curPCount);
+                            if(startIdx < endIdx)
+                                ApplySoftBodyParticleCcdRange(world, this.m_scratchCandCache, this.m_candBvhOrder, this.m_candBvhNodes, candMaxSpeedSq, effectiveMat, pRadius, h, invDtCol, startIdx, endIdx, ccdPartsSpan, localImpulses);
+                            else
+                                localImpulses.clear();
+                        }
+                        for(usize c = 0u; c < curChunks; ++c){
+                            if(!this.m_scratchWorkerImpulses[c].empty())
+                                this.commitWorldCollisionImpulses(world, Span<SoftBodyColImpulse>(this.m_scratchWorkerImpulses[c].data(), this.m_scratchWorkerImpulses[c].size()));
+                        }
+                    }
+                    else{
+                        this.applySweptParticleCcd(effectiveMat, h, invDtCol, world);
+                    }
+                }
+                this.collideSurfaceTrianglesWithCandCache(effectiveMat, h, invDtCol, identRot, true, world);
+                mut Span<SoftBodyParticle> colPartsSpan(this.particles);
+                parallel_for(usize chunkIdx = 0u; chunkIdx < curChunks; ++chunkIdx){
+                    mut Vector<SoftBodyColImpulse> localImpulses = this.m_scratchWorkerImpulses[chunkIdx];
+                    const usize startIdx = chunkIdx * curChunkSize;
+                    const usize endIdx = Min(startIdx + curChunkSize, curPCount);
+                    if(startIdx < endIdx){
+                        CollideSoftBodyParticlesRange(
+                            world,
+                            this.m_scratchCandCache,
+                            this.m_candBvhOrder,
+                            this.m_candBvhNodes,
+                            effectiveMat,
+                            pRadius,
+                            h,
+                            invDtCol,
+                            pView,
+                            pSphere,
+                            identRot,
+                            startIdx,
+                            endIdx,
+                            colPartsSpan,
+                            this.m_scratchWorkerOvHits[chunkIdx],
+                            this.m_scratchWorkerOvCandIdx[chunkIdx],
+                            localImpulses,
+                            this.m_scratchWorkerChunkCandIdx[chunkIdx]
+                        );
+                    }
+                    else{
+                        localImpulses.clear();
+                    }
+                }
+                for(usize c = 0u; c < curChunks; ++c)
+                    this.commitWorldCollisionImpulses(world, Span<SoftBodyColImpulse>(this.m_scratchWorkerImpulses[c].data(), this.m_scratchWorkerImpulses[c].size()));
+            }
+        }
+
+        if(curPCount >= s_SoftBodyPredictVelThreshold){
+            mut Span<SoftBodyParticle> velPartsSpan(this.particles);
+            parallel_for(usize chunkIdx = 0u; chunkIdx < curChunks; ++chunkIdx){
+                const usize startIdx = chunkIdx * curChunkSize;
+                const usize endIdx = Min(startIdx + curChunkSize, curPCount);
+                if(startIdx < endIdx)
+                    StepSoftBodyParticlesVelUpdateRange(velPartsSpan, startIdx, endIdx, invH);
+            }
+        }
+        else{
+            StepSoftBodyParticlesVelUpdateRange(this.particles, 0u, curPCount, invH);
+        }
+        this.finalizeRodVelocities(invH, dampScale);
+        if(sub + 1u == subCount)
+            this.tearOverstretchedConstraints(true);
+    }
+    const f32x4 zeroForce4(0.0f, 0.0f, 0.0f, 0.0f);
+    const usize finalPCount = this.particles.size();
+    for(usize i = 0u; i < finalPCount; ++i)
+        this.particles[i].externalForce = zeroForce4;
+    this.updatePostStepSleep(dt);
+    this.invalidateSelfBvhCache();
+    ++this.deformVersion;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

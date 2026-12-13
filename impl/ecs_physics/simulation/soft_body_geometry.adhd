@@ -1,0 +1,637 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/soft_body_particles.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 SweepPointPairMinDistSq(
+    in VectorSingle a0,
+    in VectorSingle a1,
+    in VectorSingle b0,
+    in VectorSingle b1,
+    mut f32 outBestT
+){
+    const VectorSingle dp0 = a0 - b0;
+    const VectorSingle dv = (a1 - a0) - (b1 - b0);
+    const f32 dvSq = LengthSq(VectorSingle(dv, 0.0f).xyz);
+    f32 bestT = 1.0f;
+    if(dvSq > 1.0e-12f)
+        bestT = Clamp(-Dot(dp0.xyz, dv.xyz) / dvSq, 0.0f, 1.0f);
+    outBestT = bestT;
+    const VectorSingle dAtT = dp0 + dv * bestT;
+    return LengthSq(VectorSingle(dAtT, 0.0f).xyz);
+}
+
+void ApplySoftBodyAeroDragTriangle(
+    in SoftBodyTriangle tri,
+    in usize pCount,
+    in f32 h,
+    in f32 dragCoeff,
+    in VectorSingle windW,
+    in b8 hasDrag,
+    in b8 hasLift,
+    in f32 liftC,
+    mut Span<SoftBodyParticle> partsMut
+){
+    if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount)
+        return;
+    mut SoftBodyParticle p0 = partsMut[tri.p0];
+    mut SoftBodyParticle p1 = partsMut[tri.p1];
+    mut SoftBodyParticle p2 = partsMut[tri.p2];
+    const b8 m0 = (!p0.isFixed && p0.invMass > 0.0f);
+    const b8 m1 = (!p1.isFixed && p1.invMass > 0.0f);
+    const b8 m2 = (!p2.isFixed && p2.invMass > 0.0f);
+    if(!m0 && !m1 && !m2)
+        return;
+    VectorSingle dragPush(0.0f);
+    f32 baseCoeff = 0.0f;
+    VectorSingle liftDir(0.0f);
+    f32 liftImpulseScalar = 0.0f;
+    if(!NwbPhysicsComputeSoftAeroDragTriangleValues(
+        VectorSingle(p0.position),
+        VectorSingle(p1.position),
+        VectorSingle(p2.position),
+        VectorSingle(p0.velocity),
+        VectorSingle(p1.velocity),
+        VectorSingle(p2.velocity),
+        windW,
+        h,
+        dragCoeff,
+        hasLift,
+        liftC,
+        dragPush,
+        baseCoeff,
+        liftDir,
+        liftImpulseScalar
+    ))
+        return;
+    if(m0){
+        const VectorSingle disp0 = NwbPhysicsAccumSoftAeroDispValues(p0.invMass, hasDrag, dragPush, baseCoeff, liftDir, liftImpulseScalar);
+        p0.position = f32x4(VectorSingle(p0.position) + disp0, 0.0f);
+    }
+    if(m1){
+        const VectorSingle disp1 = NwbPhysicsAccumSoftAeroDispValues(p1.invMass, hasDrag, dragPush, baseCoeff, liftDir, liftImpulseScalar);
+        p1.position = f32x4(VectorSingle(p1.position) + disp1, 0.0f);
+    }
+    if(m2){
+        const VectorSingle disp2 = NwbPhysicsAccumSoftAeroDispValues(p2.invMass, hasDrag, dragPush, baseCoeff, liftDir, liftImpulseScalar);
+        p2.position = f32x4(VectorSingle(p2.position) + disp2, 0.0f);
+    }
+}
+
+b8 ComputeSoftBodyShapeMatchClusterTransform(
+    in Vector<SoftBodyParticle> partsRef,
+    in usize pCount,
+    mut SoftBodyShapeMatchCluster cl,
+    mut VectorSingle outCurCm,
+    mut VectorSingle outC0,
+    mut VectorSingle outC1,
+    mut VectorSingle outC2
+){
+    const usize cLen = cl.particleIndices.size();
+    if(cLen < 3u || cl.restLocalPositions.size() != cLen)
+        return false;
+    if(cl.stiffness <= 0.0f && cl.compliance <= 0.0f)
+        return false;
+    const u32 refIdx = cl.particleIndices[0u];
+    if(cast<usize>(refIdx) >= pCount)
+        return false;
+    const VectorSingle refP = VectorSingle(partsRef[refIdx].position);
+    VectorSingle sumMDp(0.0f);
+    f32 sumM = 0.0f;
+    VectorSingle sumMQ(0.0f);
+    VectorSingle rawRow0(0.0f);
+    VectorSingle rawRow1(0.0f);
+    VectorSingle rawRow2(0.0f);
+    for(usize k = 0u; k < cLen; ++k){
+        const u32 pi = cl.particleIndices[k];
+        if(cast<usize>(pi) >= pCount)
+            return false;
+        in SoftBodyParticle pt = partsRef[pi];
+        f32 m = 1.0f;
+        if(pt.invMass > 0.0f)
+            m = 1.0f / pt.invMass;
+        const VectorSingle mDp = (VectorSingle(pt.position) - refP) * m;
+        const VectorSingle qRel = VectorSingle(cl.restLocalPositions[k]);
+        sumMDp = sumMDp + mDp;
+        sumM += m;
+        sumMQ = sumMQ + qRel * m;
+        rawRow0 = rawRow0 + qRel * mDp.x;
+        rawRow1 = rawRow1 + qRel * mDp.y;
+        rawRow2 = rawRow2 + qRel * mDp.z;
+    }
+    if(sumM <= 1.0e-6f)
+        return false;
+    const VectorSingle cmRel = sumMDp * (1.0f / sumM);
+    outCurCm = refP + cmRel;
+    const VectorSingle aRow0 = rawRow0 - sumMQ * cmRel.x;
+    const VectorSingle aRow1 = rawRow1 - sumMQ * cmRel.y;
+    const VectorSingle aRow2 = rawRow2 - sumMQ * cmRel.z;
+    VectorSingle rotQ = SafeNormalizeQuat(VectorSingle(cl.rotQuat));
+    ExtractPolarRotationQuat(MatrixSingle(aRow0, aRow1, aRow2), rotQ);
+    cl.rotQuat = f32x4(rotQ);
+
+    const MatrixSingle rotT = Matrix3Transpose(MatrixRotationQuaternion(rotQ));
+    outC0 = VectorSingle(rotT[0u], 0.0f);
+    outC1 = VectorSingle(rotT[1u], 0.0f);
+    outC2 = VectorSingle(rotT[2u], 0.0f);
+    return true;
+}
+
+b8 AccumulateSoftBodyShapeMatchClusterDeltas(
+    in SoftBodyShapeMatchCluster cl,
+    in Vector<SoftBodyParticle> partsRef,
+    in VectorSingle curCm,
+    in VectorSingle rotC0,
+    in VectorSingle rotC1,
+    in VectorSingle rotC2,
+    in f32 fixedBlend,
+    in b8 useCompliance,
+    in f32 compDt2,
+    mut Vector<f32x4> accumScratch
+){
+    b8 anyApplied = false;
+    const usize cLen = cl.particleIndices.size();
+    for(usize k = 0u; k < cLen; ++k){
+        const u32 pi = cl.particleIndices[k];
+        in SoftBodyParticle pt = partsRef[pi];
+        if(pt.isFixed || pt.invMass <= 0.0f)
+            continue;
+        f32 blend = fixedBlend;
+        if(useCompliance)
+            blend = pt.invMass / (pt.invMass + compDt2);
+        if(blend <= 0.0f)
+            continue;
+        const VectorSingle curPos = VectorSingle(pt.position);
+        const f32x4 rLocal = cl.restLocalPositions[k];
+        const VectorSingle goalPos = curCm + rotC0 * rLocal.x + rotC1 * rLocal.y + rotC2 * rLocal.z;
+        const VectorSingle delta = (goalPos - curPos) * blend;
+        const f32x4 acc = accumScratch[pi];
+        accumScratch[pi] = f32x4(VectorSingle(acc, 0.0f) + delta, acc.w + 1.0f);
+        anyApplied = true;
+    }
+    return anyApplied;
+}
+
+void AppendUniqueUnitTimeCandidate(in f32 candT, mut Array<f32, 3u> outRoots, mut u32 outCount){
+    if(candT < 0.0f || candT > 1.0f || outCount >= 3u)
+        return;
+    for(u32 i = 0u; i < outCount; ++i){
+        if(Abs(VectorSingle(outRoots[i] - candT)).x <= 1.0e-5f)
+            return;
+    }
+    outRoots[outCount] = candT;
+    ++outCount;
+}
+
+f32 SoftBodySignedCbrt(in f32 v){
+    if(Abs(VectorSingle(v)).x <= 1.0e-20f)
+        return 0.0f;
+    const f32 m = Pow(VectorSingle(Abs(VectorSingle(v)).x), VectorSingle(1.0f / 3.0f)).x;
+    if(v < 0.0f)
+        return -m;
+    return m;
+}
+
+void SolveCubicRootsUnitInterval(
+    in f32 a3,
+    in f32 a2,
+    in f32 a1,
+    in f32 a0,
+    mut Array<f32, 3u> outRoots,
+    mut u32 outCount
+){
+    outCount = 0u;
+    outRoots[0u] = 0.0f;
+    outRoots[1u] = 0.0f;
+    outRoots[2u] = 0.0f;
+
+    const f32 scale = Max(Max(Abs(VectorSingle(a3)).x, Abs(VectorSingle(a2)).x), Max(Abs(VectorSingle(a1)).x, Abs(VectorSingle(a0)).x));
+    if(scale <= 1.0e-12f)
+        return;
+
+    if(Abs(VectorSingle(a3)).x <= 1.0e-7f * scale){
+        if(Abs(VectorSingle(a2)).x <= 1.0e-7f * scale){
+            if(Abs(VectorSingle(a1)).x > 1.0e-10f * scale)
+                AppendUniqueUnitTimeCandidate(-a0 / a1, outRoots, outCount);
+        }
+        else{
+            const f32 disc = a1 * a1 - 4.0f * a2 * a0;
+            if(disc >= 0.0f){
+                const f32 sd = Sqrt(VectorSingle(disc)).x;
+                const f32 inv2a = 0.5f / a2;
+                AppendUniqueUnitTimeCandidate((-a1 - sd) * inv2a, outRoots, outCount);
+                AppendUniqueUnitTimeCandidate((-a1 + sd) * inv2a, outRoots, outCount);
+            }
+        }
+    }
+    else{
+        const f32 invA3 = 1.0f / a3;
+        const f32 b2 = a2 * invA3;
+        const f32 b1 = a1 * invA3;
+        const f32 b0 = a0 * invA3;
+        const f32 shift = b2 * (1.0f / 3.0f);
+        const f32 p = b1 - shift * b2;
+        const f32 q = 2.0f * shift * shift * shift - shift * b1 + b0;
+        const f32 disc = 0.25f * q * q + (p * p * p) * (1.0f / 27.0f);
+        if(disc > 1.0e-12f){
+            const f32 sd = Sqrt(VectorSingle(disc)).x;
+            const f32 y = SoftBodySignedCbrt(-0.5f * q + sd) + SoftBodySignedCbrt(-0.5f * q - sd);
+            AppendUniqueUnitTimeCandidate(y - shift, outRoots, outCount);
+        }
+        else if(p < -1.0e-12f){
+            const f32 sqrtNegP3 = Sqrt(VectorSingle(-p * (1.0f / 3.0f))).x;
+            const f32 r = 2.0f * sqrtNegP3;
+            const f32 cosArg = Clamp((3.0f * q / (2.0f * p)) * Sqrt(VectorSingle(-3.0f / p)).x, -1.0f, 1.0f);
+            const f32 theta = ACos(VectorSingle(cosArg)).x * (1.0f / 3.0f);
+            const f32 twoPiThird = (2.0f * s_Pi) * (1.0f / 3.0f);
+            for(u32 k = 0u; k < 3u; ++k){
+                const f32 y = r * Cos(VectorSingle(theta + cast<f32>(k) * twoPiThird)).x;
+                AppendUniqueUnitTimeCandidate(y - shift, outRoots, outCount);
+            }
+        }
+        else{
+            const f32 y = SoftBodySignedCbrt(-q);
+            AppendUniqueUnitTimeCandidate(y - shift, outRoots, outCount);
+        }
+    }
+
+    for(u32 i = 0u; i < outCount; ++i){
+        f32 t = outRoots[i];
+        for(u32 it = 0u; it < 3u; ++it){
+            const f32 ft = ((a3 * t + a2) * t + a1) * t + a0;
+            const f32 df = (3.0f * a3 * t + 2.0f * a2) * t + a1;
+            if(Abs(VectorSingle(df)).x <= 1.0e-9f * scale)
+                break;
+            t = Clamp(t - ft / df, 0.0f, 1.0f);
+        }
+        outRoots[i] = t;
+    }
+
+    for(u32 i = 0u; i < outCount; ++i){
+        for(u32 j = i + 1u; j < outCount; ++j){
+            if(outRoots[j] < outRoots[i]){
+                const f32 tmp = outRoots[i];
+                outRoots[i] = outRoots[j];
+                outRoots[j] = tmp;
+            }
+        }
+    }
+}
+
+void SolveCoplanarCubicTimes(
+    in VectorSingle p0,
+    in VectorSingle vp,
+    in VectorSingle q0,
+    in VectorSingle vq,
+    in VectorSingle r0,
+    in VectorSingle vr,
+    mut Array<f32, 3u> outTs,
+    mut u32 outCount
+){
+    const VectorSingle c0 = Cross(q0, r0);
+    const VectorSingle c1 = Cross(q0, vr) + Cross(vq, r0);
+    const VectorSingle c2 = Cross(vq, vr);
+    const f32 a0 = Dot(p0.xyz, c0.xyz);
+    const f32 a1 = Dot(p0.xyz, c1.xyz) + Dot(vp.xyz, c0.xyz);
+    const f32 a2 = Dot(p0.xyz, c2.xyz) + Dot(vp.xyz, c1.xyz);
+    const f32 a3 = Dot(vp.xyz, c2.xyz);
+    SolveCubicRootsUnitInterval(a3, a2, a1, a0, outTs, outCount);
+}
+
+void AppendOrderedUnitCcdTime(in f32 candT, mut Array<f32, 8u> outTs, mut u32 outCount){
+    const f32 tc = Clamp(candT, 0.0f, 1.0f);
+    if(outCount >= 8u)
+        return;
+    for(u32 i = 0u; i < outCount; ++i){
+        if(Abs(VectorSingle(outTs[i] - tc)).x <= 1.0e-4f)
+            return;
+    }
+    outTs[outCount] = tc;
+    ++outCount;
+}
+
+void SortUnitCcdTimes(mut Array<f32, 8u> ts, in u32 count){
+    for(u32 i = 0u; i < count; ++i){
+        for(u32 j = i + 1u; j < count; ++j){
+            if(ts[j] < ts[i]){
+                const f32 tmp = ts[i];
+                ts[i] = ts[j];
+                ts[j] = tmp;
+            }
+        }
+    }
+}
+
+b8 EvaluateSoftBodyTetBindCandidate(
+    in VectorSingle vp,
+    in Span<SoftBodyParticle> particles,
+    in usize pCount,
+    in SoftBodyVolumeConstraint vc,
+    in u32 ti,
+    in b8 useDeformedPose,
+    mut u32 ioBestTet,
+    mut f32 ioBestScore,
+    mut VectorSingle ioBestW
+){
+    if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
+        return false;
+    const VectorSingle p0 = VectorSingle(particles[vc.p0].position);
+    const VectorSingle p1 = VectorSingle(particles[vc.p1].position);
+    const VectorSingle p2 = VectorSingle(particles[vc.p2].position);
+    const VectorSingle p3 = VectorSingle(particles[vc.p3].position);
+    VectorSingle rc0(vc.restCol0.x, vc.restCol0.y, vc.restCol0.z, 0.0f);
+    VectorSingle rc1(vc.restCol1.x, vc.restCol1.y, vc.restCol1.z, 0.0f);
+    VectorSingle rc2(vc.restCol2.x, vc.restCol2.y, vc.restCol2.z, 0.0f);
+    if(useDeformedPose || !vc.hasRestFrame){
+        f32 detDm = 0.0f;
+        if(!InvertSoftBodyMat3Cols(p1 - p0, p2 - p0, p3 - p0, rc0, rc1, rc2, detDm)){
+            if(!vc.hasRestFrame)
+                return false;
+            rc0 = VectorSingle(vc.restCol0.x, vc.restCol0.y, vc.restCol0.z, 0.0f);
+            rc1 = VectorSingle(vc.restCol1.x, vc.restCol1.y, vc.restCol1.z, 0.0f);
+            rc2 = VectorSingle(vc.restCol2.x, vc.restCol2.y, vc.restCol2.z, 0.0f);
+        }
+    }
+    const VectorSingle d = vp - p0;
+    const f32 u1 = d.x * rc0.x + d.y * rc1.x + d.z * rc2.x;
+    const f32 u2 = d.x * rc0.y + d.y * rc1.y + d.z * rc2.y;
+    const f32 u3 = d.x * rc0.z + d.y * rc1.z + d.z * rc2.z;
+    const f32 u0 = 1.0f - u1 - u2 - u3;
+    const f32 minW = Min(Min(u0, u1), Min(u2, u3));
+    const f32 maxW = Max(Max(u0, u1), Max(u2, u3));
+    f32 score = 0.0f;
+    if(minW < 0.0f)
+        score -= minW * 100.0f;
+    if(maxW > 1.0f)
+        score += (maxW - 1.0f) * 100.0f;
+    const VectorSingle cen = (p0 + p1 + p2 + p3) * 0.25f;
+    score += Length(VectorSingle(vp - cen, 0.0f).xyz) * 0.01f;
+    if(score < ioBestScore){
+        ioBestScore = score;
+        ioBestTet = ti;
+        ioBestW = VectorSingle(u0, u1, u2, u3);
+        if(minW >= 0.0f && maxW <= 1.0f)
+            return true;
+    }
+    return false;
+}
+
+void BuildSoftBodyTetBvh(
+    in Span<SoftBodyParticle> particles,
+    in Span<SoftBodyVolumeConstraint> volumeConstraints,
+    mut Vector<f32x4> outMins,
+    mut Vector<f32x4> outMaxs,
+    mut Vector<u32> outOrder,
+    mut Vector<FlatBvhNode> outNodes
+){
+    const usize tetCount = volumeConstraints.size();
+    const usize pCount = particles.size();
+    outMins.resize(tetCount);
+    outMaxs.resize(tetCount);
+    const f32x4 zero4(0.0f, 0.0f, 0.0f, 0.0f);
+    for(usize ti = 0u; ti < tetCount; ++ti){
+        in SoftBodyVolumeConstraint vc = volumeConstraints[ti];
+        if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount){
+            outMins[ti] = zero4;
+            outMaxs[ti] = zero4;
+            continue;
+        }
+        const VectorSingle p0 = VectorSingle(particles[vc.p0].position);
+        const VectorSingle p1 = VectorSingle(particles[vc.p1].position);
+        const VectorSingle p2 = VectorSingle(particles[vc.p2].position);
+        const VectorSingle p3 = VectorSingle(particles[vc.p3].position);
+        outMins[ti] = f32x4(Min(Min(p0, p1), Min(p2, p3)), 0.0f);
+        outMaxs[ti] = f32x4(Max(Max(p0, p1), Max(p2, p3)), 0.0f);
+    }
+    BuildFlatBvh(outMins, outMaxs, tetCount, outOrder, outNodes);
+}
+
+b8 BindPointToBestSoftBodyTet(
+    in VectorSingle vp,
+    in Span<SoftBodyParticle> particles,
+    in Span<SoftBodyVolumeConstraint> volumeConstraints,
+    in b8 useDeformedPose,
+    mut u32 outBestTet,
+    mut VectorSingle outBaryWeights
+){
+    outBestTet = s_NullIndex;
+    outBaryWeights = VectorSingle(0.25f, 0.25f, 0.25f, 0.25f);
+    const usize tetCount = volumeConstraints.size();
+    const usize pCount = particles.size();
+    if(tetCount == 0u || pCount == 0u)
+        return false;
+    u32 bestTet = s_NullIndex;
+    f32 bestScore = 1.0e30f;
+    VectorSingle bestW(0.25f, 0.25f, 0.25f, 0.25f);
+    for(usize ti = 0u; ti < tetCount; ++ti){
+        if(EvaluateSoftBodyTetBindCandidate(vp, particles, pCount, volumeConstraints[ti], cast<u32>(ti), useDeformedPose, bestTet, bestScore, bestW))
+            break;
+    }
+    if(bestTet == s_NullIndex)
+        return false;
+    outBestTet = bestTet;
+    outBaryWeights = bestW;
+    return true;
+}
+
+b8 BindPointToBestSoftBodyTetBvh(
+    in VectorSingle vp,
+    in Span<SoftBodyParticle> particles,
+    in Span<SoftBodyVolumeConstraint> volumeConstraints,
+    in Span<f32x4> tetMins,
+    in Span<f32x4> tetMaxs,
+    in Span<u32> tetOrder,
+    in Span<FlatBvhNode> tetNodes,
+    in b8 useDeformedPose,
+    mut u32 outBestTet,
+    mut VectorSingle outBaryWeights
+){
+    const usize tetCount = volumeConstraints.size();
+    const usize pCount = particles.size();
+    if(tetNodes.empty() || tetCount <= 16u || tetMins.size() != tetCount || tetMaxs.size() != tetCount)
+        return BindPointToBestSoftBodyTet(vp, particles, volumeConstraints, useDeformedPose, outBestTet, outBaryWeights);
+
+    outBestTet = s_NullIndex;
+    outBaryWeights = VectorSingle(0.25f, 0.25f, 0.25f, 0.25f);
+    if(pCount == 0u)
+        return false;
+
+    u32 bestTet = s_NullIndex;
+    f32 bestScore = 1.0e30f;
+    VectorSingle bestW(0.25f, 0.25f, 0.25f, 0.25f);
+    f32 bestBoxDistSq = 1.0e30f;
+    BvhSpillStack<u32, 64u> stack;
+    stack.push(0u);
+    u32 nodeIdx = 0u;
+    while(stack.pop(nodeIdx)){
+        in FlatBvhNode node = tetNodes[nodeIdx];
+        if(PointAabbDistSqValues(vp, VectorSingle(node.bMin), VectorSingle(node.bMax)) > 1.0e-8f)
+            continue;
+        if(node.left == s_NullIndex){
+            const usize pEnd = cast<usize>(node.primStart + node.primCount);
+            for(usize oi = cast<usize>(node.primStart); oi < pEnd; ++oi){
+                const u32 ti = tetOrder[oi];
+                const f32 boxDistSq = PointAabbDistSqValues(vp, VectorSingle(tetMins[ti]), VectorSingle(tetMaxs[ti]));
+                if(boxDistSq < bestBoxDistSq)
+                    bestBoxDistSq = boxDistSq;
+                if(EvaluateSoftBodyTetBindCandidate(vp, particles, pCount, volumeConstraints[ti], ti, useDeformedPose, bestTet, bestScore, bestW)){
+                    outBestTet = bestTet;
+                    outBaryWeights = bestW;
+                    return true;
+                }
+            }
+        }
+        else{
+            stack.push(node.right);
+            stack.push(node.left);
+        }
+    }
+
+    BvhMetricSpillStack<64u> metricStack;
+    const f32 rootDistSq = PointAabbDistSqValues(vp, VectorSingle(tetNodes[0u].bMin), VectorSingle(tetNodes[0u].bMax));
+    metricStack.push(0u, rootDistSq);
+    u32 ni = 0u;
+    f32 nodeDistSq = 0.0f;
+    while(metricStack.pop(ni, nodeDistSq)){
+        if(bestTet != s_NullIndex && nodeDistSq > bestBoxDistSq * 4.0f + 1.0e-4f)
+            continue;
+        in FlatBvhNode node = tetNodes[ni];
+        if(node.left == s_NullIndex){
+            const usize pEnd = cast<usize>(node.primStart + node.primCount);
+            for(usize oi = cast<usize>(node.primStart); oi < pEnd; ++oi){
+                const u32 ti = tetOrder[oi];
+                const f32 boxDistSq = PointAabbDistSqValues(vp, VectorSingle(tetMins[ti]), VectorSingle(tetMaxs[ti]));
+                if(bestTet == s_NullIndex || boxDistSq <= bestBoxDistSq * 4.0f + 1.0e-4f){
+                    if(boxDistSq < bestBoxDistSq)
+                        bestBoxDistSq = boxDistSq;
+                    if(EvaluateSoftBodyTetBindCandidate(vp, particles, pCount, volumeConstraints[ti], ti, useDeformedPose, bestTet, bestScore, bestW)){
+                        outBestTet = bestTet;
+                        outBaryWeights = bestW;
+                        return true;
+                    }
+                }
+            }
+        }
+        else{
+            const f32 dLeft = PointAabbDistSqValues(vp, VectorSingle(tetNodes[node.left].bMin), VectorSingle(tetNodes[node.left].bMax));
+            const f32 dRight = PointAabbDistSqValues(vp, VectorSingle(tetNodes[node.right].bMin), VectorSingle(tetNodes[node.right].bMax));
+            const b8 okLeft = (bestTet == s_NullIndex || dLeft <= bestBoxDistSq * 4.0f + 1.0e-4f);
+            const b8 okRight = (bestTet == s_NullIndex || dRight <= bestBoxDistSq * 4.0f + 1.0e-4f);
+            if(dLeft <= dRight){
+                if(okRight) metricStack.push(node.right, dRight);
+                if(okLeft) metricStack.push(node.left, dLeft);
+            }
+            else{
+                if(okLeft) metricStack.push(node.left, dLeft);
+                if(okRight) metricStack.push(node.right, dRight);
+            }
+        }
+    }
+
+    if(bestTet == s_NullIndex)
+        return BindPointToBestSoftBodyTet(vp, particles, volumeConstraints, useDeformedPose, outBestTet, outBaryWeights);
+    outBestTet = bestTet;
+    outBaryWeights = bestW;
+    return true;
+}
+
+void WeldSoftBodyVerticesGrid(
+    in Span<f32x3u> positions,
+    in f32 eps,
+    mut Vector<SoftBodyParticle> outParticles,
+    mut Vector<u32> outSourceIndices,
+    mut Vector<u32> outSourceToParticle
+){
+    const usize srcCount = positions.size();
+    outParticles.clear();
+    outSourceIndices.clear();
+    outSourceToParticle.resize(srcCount, s_NullIndex);
+    if(srcCount == 0u)
+        return;
+
+    if(eps <= 0.0f){
+        outParticles.reserve(srcCount);
+        outSourceIndices.reserve(srcCount);
+        for(usize i = 0u; i < srcCount; ++i){
+            const f32x3u p3 = positions[i];
+            SoftBodyParticle pt;
+            pt.position = f32x4(p3.x, p3.y, p3.z, 0.0f);
+            pt.prevPosition = pt.position;
+            pt.invMass = 1.0f;
+            outParticles.push_back(pt);
+            outSourceIndices.push_back(cast<u32>(i));
+            outSourceToParticle[i] = cast<u32>(i);
+        }
+        return;
+    }
+
+    const f32 epsSq = eps * eps;
+    const f32 invCell = 1.0f / Max(eps, 1.0e-5f);
+    HashMap<u64, u32> cellHeads;
+    Vector<u32> nextInCell;
+    outParticles.reserve(srcCount);
+    outSourceIndices.reserve(srcCount);
+    nextInCell.reserve(srcCount);
+
+    for(usize i = 0u; i < srcCount; ++i){
+        const f32x3u p3 = positions[i];
+        const VectorSingle pos(p3.x, p3.y, p3.z, 0.0f);
+        i32 cx = 0;
+        i32 cy = 0;
+        i32 cz = 0;
+        ComputeSoftBodyCellCoord(pos, invCell, cx, cy, cz);
+
+        u32 matched = s_NullIndex;
+        f32 bestDistSq = epsSq;
+        for(i32 dz = -1; dz <= 1; ++dz){
+            for(i32 dy = -1; dy <= 1; ++dy){
+                for(i32 dx = -1; dx <= 1; ++dx){
+                    const u64 cellKey = HashGridCellCoord3D(cast<i64>(cx + dx), cast<i64>(cy + dy), cast<i64>(cz + dz));
+                    const auto headIt = cellHeads.find(cellKey);
+                    if(headIt == cellHeads.end())
+                        continue;
+                    u32 cur = headIt.value();
+                    while(cur != s_NullIndex){
+                        const f32 dSq = LengthSq((VectorSingle(outParticles[cur].position) - pos).xyz);
+                        if(dSq <= bestDistSq){
+                            bestDistSq = dSq;
+                            matched = cur;
+                        }
+                        cur = nextInCell[cur];
+                    }
+                }
+            }
+        }
+
+        if(matched != s_NullIndex){
+            outSourceToParticle[i] = matched;
+        }
+        else{
+            const u32 newIdx = cast<u32>(outParticles.size());
+            SoftBodyParticle pt;
+            pt.position = f32x4(p3.x, p3.y, p3.z, 0.0f);
+            pt.prevPosition = pt.position;
+            pt.invMass = 1.0f;
+            outParticles.push_back(pt);
+            outSourceIndices.push_back(cast<u32>(i));
+            outSourceToParticle[i] = newIdx;
+
+            const u64 selfKey = HashGridCellCoord3D(cast<i64>(cx), cast<i64>(cy), cast<i64>(cz));
+            const auto selfIt = cellHeads.find(selfKey);
+            u32 prevHead = s_NullIndex;
+            if(selfIt != cellHeads.end())
+                prevHead = selfIt.value();
+            nextInCell.push_back(prevHead);
+            cellHeads.insert_or_assign(selfKey, newIdx);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

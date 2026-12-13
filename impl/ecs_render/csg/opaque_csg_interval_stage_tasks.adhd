@@ -9,7 +9,6 @@
 #include <impl/ecs_render/csg/task_graph_opaque_interval_tasks.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/kernel/renderer_constants_private.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
 #include <impl/ecs_render/kernel/task_graph_clear_timing.adhd>
 #include <impl/ecs_render/material/task_graph_resource_sets.adhd>
 #include <impl/ecs_render/shared/renderer_frame_bindings.adhd>

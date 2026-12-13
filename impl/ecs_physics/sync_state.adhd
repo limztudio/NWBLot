@@ -1,0 +1,951 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_mesh/skin_asset.adhd>
+#include <impl/assets_skeleton/joint_types.adhd>
+#include <impl/ecs_physics/components.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_types.adhd>
+#include <impl/assets_physics/physics_rig_assets.adhd>
+#include <impl/ecs_csg/deform_edit.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Transform3D InterpolatePhysicsTransform(in Transform3D prevXf, in Transform3D currXf, in f32 alpha){
+    const f32 clampedAlpha = Clamp(alpha, 0.0f, 1.0f);
+    if(clampedAlpha >= 1.0f - 1.0e-6f)
+        return currXf;
+    VectorSingle q0 = SafeNormalizeQuat(VectorSingle(prevXf.rotation));
+    VectorSingle q1 = SafeNormalizeQuat(VectorSingle(currXf.rotation));
+    if(Dot(q0, q1) < 0.0f)
+        q1 = -q1;
+    const VectorSingle tVec(clampedAlpha);
+    const VectorSingle pos = Lerp(VectorSingle(prevXf.position), VectorSingle(currXf.position), tVec);
+    const VectorSingle rot = SafeNormalizeQuat(Lerp(q0, q1, tVec));
+    return Transform3D(pos, rot);
+}
+
+class EcsSlotOwner{
+    public EntityID entity = s_InvalidEntityId;
+    public u16 generation = 0u;
+    public b8 hasPhysicsParent = false;
+}
+
+class EcsBodyTransformSnapshot{
+    public Transform3D prevTransform;
+    public Transform3D currTransform;
+}
+
+class EcsDrivenKinematicEntry{
+    public EntityID entity = s_InvalidEntityId;
+    public BodyId bodyId;
+    public b8 hasPhysicsParent = false;
+}
+
+class EcsEntityPhysicsRecord{
+    public BodyId bodyId;
+    public ShapeId primaryShapeId;
+    public Vector<ShapeId> extraShapeIds;
+    public Vector<u32> extraShapeEntryIndices;
+    public Transform3D syncedRelativeTransform;
+    public f32x4 syncedColliderScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public usize syncedExtraShapeCount = 0u;
+    public b8 hasColliderSync = false;
+    public b8 syncedUseCustomMass = false;
+    public b8 hadPhysicsParent = false;
+    public b8 attachedToParentBody = false;
+    public b8 hasDecomposedShapes = false;
+    public b8 hasFailedInlineShapes = false;
+    public b8 syncedInheritScale = true;
+    public EntityID parentBodyEntity = s_InvalidEntityId;
+    public Name failedMeshAsset = s_NameNone;
+    public Name failedHullAsset = s_NameNone;
+    public Name failedCompoundHullAsset = s_NameNone;
+    public Name failedCollisionMeshAsset = s_NameNone;
+    public Name failedHeightfieldAsset = s_NameNone;
+    public Name failedSdfAsset = s_NameNone;
+    public Name failedChainAsset = s_NameNone;
+    public Name failedCompoundShapeAsset = s_NameNone;
+    public Name failedMaterialAsset = s_NameNone;
+    public u64 resolvedFallbackMeshSig = 0u;
+    public u64 syncedCsgRevision = 0u;
+    public u64 failedMeshSignature = 0u;
+    public u64 failedInlineSignature = 0u;
+    public u64 primaryMeshTopologySig = 0u;
+    public Vector<u64> extraMeshTopologySigs;
+}
+
+class EcsBodySyncedPose{
+    public Transform3D syncedBodyTransform;
+    public Transform3D syncedRenderTransform;
+    public f32x4 syncedScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public u16 generation = 0u;
+    public b8 valid = false;
+    public b8 hasInterpolatedRenderTransform = false;
+}
+
+class EcsJointStructuralSnapshot{
+    public JointType type = JointType::Distance;
+    public JointId referenceJointA;
+    public JointId referenceJointB;
+    public f32x4 scaledAnchorA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 scaledAnchorB(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localAxisA(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32x4 localAxisB(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32x4 scaledLinearOffset(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 scaleA(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 scaleB(1.0f, 1.0f, 1.0f, 0.0f);
+    public b8 useReferenceRotation = false;
+}
+
+class EcsJointSyncRecord{
+    public JointId jointId;
+    public EcsJointStructuralSnapshot structure;
+    public b8 hasStructure = false;
+    public b8 primaryBroken = false;
+    public Vector<JointId> extraJointIds;
+    public Vector<BodyId> extraBoundBodyIdAs;
+    public Vector<BodyId> extraBoundBodyIdBs;
+    public Vector<EcsJointStructuralSnapshot> extraStructures;
+    public Vector<b8> extraHasStructures;
+    public Vector<b8> extraBroken;
+}
+
+class EcsStaticBodyPoseCache{
+    public Transform3D syncedTransform;
+    public EntityID entity = s_InvalidEntityId;
+    public u16 generation = 0u;
+    public b8 valid = false;
+}
+
+class EcsJointFastCache{
+    public EntityID jointEntity = s_InvalidEntityId;
+    public EntityID entA = s_InvalidEntityId;
+    public EntityID entB = s_InvalidEntityId;
+    public BodyId bodyIdA;
+    public BodyId bodyIdB;
+    public EcsJointStructuralSnapshot structure;
+    public f32x4 localAnchorA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localAnchorB(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 rawLinearOffset(0.0f, 0.0f, 0.0f, 0.0f);
+    public u16 generation = 0u;
+    public b8 valid = false;
+}
+
+class EcsKinematicInterpolationTarget{
+    public BodyId bodyId;
+    public Transform3D startTransform;
+    public Transform3D targetTransform;
+}
+
+class EcsCachedHullGeometry{
+    public f32x4 signedScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 centerSkin(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public HullGeometryId geometryId;
+}
+
+class EcsCachedCompoundHullGeometry{
+    public f32x4 signedScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 centerSkin(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public Vector<HullGeometryId> geometryIds;
+}
+
+class EcsCachedMeshGeometry{
+    public f32x4 signedScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 centerSkin(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public b8 isRenderMesh = false;
+    public b8 cullBackfaces = false;
+    public MeshGeometryId geometryId;
+}
+
+class EcsCachedHeightfieldGeometry{
+    public f32x4 signedScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 centerThickness(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 entryScaleZeroOrigin(1.0f, 1.0f, 1.0f, 0.0f);
+    public u64 overridesHash = 0u;
+    public b8 flipDiagonal = false;
+    public HeightfieldGeometryId geometryId;
+}
+
+class EcsCachedSdfGeometry{
+    public f32x4 signedScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32 margin = 0.0f;
+    public SdfGeometryId geometryId;
+}
+
+class EcsCachedChainGeometry{
+    public f32x4 signedScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 centerZeroOrigin(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public u64 overridesHash = 0u;
+    public ChainGeometryId geometryId;
+}
+
+class EcsCachedCompoundShapeGeometry{
+    public f32x4 signedScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public u64 materialHash = 0u;
+    public CompoundGeometryId geometryId;
+}
+
+class EcsCachedSkinnedColliderData{
+    public Name meshName = s_NameNone;
+    public Vector<f32x3u> restPositions;
+    public Vector<u32> triangleIndices;
+    public Vector<u32> posToSkinIdx;
+    public InfluenceVector influences;
+    public InverseBindMatrixVector inverseBindMatrices;
+}
+
+class EcsPhysicsAssetCache{
+    public HashMap<Name, SurfaceMaterial> materialCache;
+    public HashMap<Name, Vector<EcsCachedHullGeometry>> hullGeometries;
+    public HashMap<Name, Vector<EcsCachedCompoundHullGeometry>> compoundHullGeometries;
+    public HashMap<Name, Vector<EcsCachedMeshGeometry>> meshGeometries;
+    public HashMap<Name, Vector<EcsCachedHeightfieldGeometry>> heightfieldGeometries;
+    public HashMap<Name, Vector<EcsCachedSdfGeometry>> sdfGeometries;
+    public HashMap<Name, Vector<EcsCachedChainGeometry>> chainGeometries;
+    public HashMap<Name, Vector<EcsCachedCompoundShapeGeometry>> compoundShapeGeometries;
+    public HashMap<Name, EcsCachedSkinnedColliderData> skinnedColliderDataCache;
+    public HashMap<Name, FractureCollection> fractureCache;
+    public HashMap<Name, SoftBody> softBodyCache;
+    public HashMap<Name, RagdollAssetData> ragdollCache;
+    public HashMap<Name, ArticulationAssetData> articulationCache;
+    public HashMap<Name, VehicleAssetData> vehicleCache;
+}
+
+void ReleaseEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut PhysicsWorld physicsWorld, in b8 destroyGeometries){
+    if(destroyGeometries){
+        for(in auto kv : cache.hullGeometries){
+            in Vector<EcsCachedHullGeometry> list = kv.second;
+            for(usize i = 0u; i < list.size(); ++i){
+                if(physicsWorld.isHullGeometryValid(list[i].geometryId))
+                    physicsWorld.destroyHullGeometry(list[i].geometryId);
+            }
+        }
+        for(in auto kv : cache.compoundHullGeometries){
+            in Vector<EcsCachedCompoundHullGeometry> list = kv.second;
+            for(usize i = 0u; i < list.size(); ++i){
+                in Vector<HullGeometryId> ids = list[i].geometryIds;
+                for(usize gi = 0u; gi < ids.size(); ++gi){
+                    if(physicsWorld.isHullGeometryValid(ids[gi]))
+                        physicsWorld.destroyHullGeometry(ids[gi]);
+                }
+            }
+        }
+        for(in auto kv : cache.meshGeometries){
+            in Vector<EcsCachedMeshGeometry> list = kv.second;
+            for(usize i = 0u; i < list.size(); ++i){
+                if(physicsWorld.isMeshGeometryValid(list[i].geometryId))
+                    physicsWorld.destroyMeshGeometry(list[i].geometryId);
+            }
+        }
+        for(in auto kv : cache.heightfieldGeometries){
+            in Vector<EcsCachedHeightfieldGeometry> list = kv.second;
+            for(usize i = 0u; i < list.size(); ++i){
+                if(physicsWorld.isHeightfieldGeometryValid(list[i].geometryId))
+                    physicsWorld.destroyHeightfieldGeometry(list[i].geometryId);
+            }
+        }
+        for(in auto kv : cache.sdfGeometries){
+            in Vector<EcsCachedSdfGeometry> list = kv.second;
+            for(usize i = 0u; i < list.size(); ++i){
+                if(physicsWorld.isSdfGeometryValid(list[i].geometryId))
+                    physicsWorld.destroySdfGeometry(list[i].geometryId);
+            }
+        }
+        for(in auto kv : cache.chainGeometries){
+            in Vector<EcsCachedChainGeometry> list = kv.second;
+            for(usize i = 0u; i < list.size(); ++i){
+                if(physicsWorld.isChainGeometryValid(list[i].geometryId))
+                    physicsWorld.destroyChainGeometry(list[i].geometryId);
+            }
+        }
+        for(in auto kv : cache.compoundShapeGeometries){
+            in Vector<EcsCachedCompoundShapeGeometry> list = kv.second;
+            for(usize i = 0u; i < list.size(); ++i){
+                if(physicsWorld.isCompoundGeometryValid(list[i].geometryId))
+                    physicsWorld.destroyCompoundGeometry(list[i].geometryId);
+            }
+        }
+    }
+    cache.materialCache.clear();
+    cache.hullGeometries.clear();
+    cache.compoundHullGeometries.clear();
+    cache.meshGeometries.clear();
+    cache.heightfieldGeometries.clear();
+    cache.sdfGeometries.clear();
+    cache.chainGeometries.clear();
+    cache.compoundShapeGeometries.clear();
+    cache.skinnedColliderDataCache.clear();
+    cache.fractureCache.clear();
+    cache.softBodyCache.clear();
+    cache.ragdollCache.clear();
+    cache.articulationCache.clear();
+    cache.vehicleCache.clear();
+}
+
+void EraseEmptyAssetCacheKeys<EntryT>(in Vector<Name> emptyKeys, mut HashMap<Name, Vector<EntryT>> cacheMap){
+    for(usize ki = 0u; ki < emptyKeys.size(); ++ki)
+        cacheMap.erase(emptyKeys[ki]);
+}
+
+void PruneUnusedGeometryCacheEntries<EntryT>(
+    in Func<64u, b8(in PhysicsWorld, in EntryT)> isEntryUsedFn,
+    in Func<64u, void(mut PhysicsWorld, in EntryT)> destroyUnusedFn,
+    mut HashMap<Name, Vector<EntryT>> cacheMap,
+    mut Vector<Name> emptyKeys,
+    mut PhysicsWorld physicsWorld
+){
+    emptyKeys.clear();
+    for(in auto kv : cacheMap){
+        const Name key = kv.first;
+        mut Vector<EntryT> list = cacheMap.at(key);
+        usize writeIdx = 0u;
+        for(usize i = 0u; i < list.size(); ++i){
+            if(isEntryUsedFn(physicsWorld, list[i])){
+                if(writeIdx != i)
+                    list[writeIdx] = list[i];
+                ++writeIdx;
+            }
+            else{
+                destroyUnusedFn(physicsWorld, list[i]);
+            }
+        }
+        list.resize(writeIdx);
+        if(list.empty())
+            emptyKeys.push_back(key);
+    }
+    EraseEmptyAssetCacheKeys(emptyKeys, cacheMap);
+}
+
+void PruneUnusedEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut PhysicsWorld physicsWorld){
+    Vector<Name> emptyKeys;
+    PruneUnusedGeometryCacheEntries<EcsCachedHullGeometry>(
+        lambda[](in PhysicsWorld pw, in EcsCachedHullGeometry item) -> b8{
+            const HullGeometryId id = item.geometryId;
+            return pw.isHullGeometryValid(id) && (id.index < cast<u32>(pw.m_hullRefCounts.size())) && (pw.m_hullRefCounts[id.index] > 0u);
+        },
+        lambda[](mut PhysicsWorld pw, in EcsCachedHullGeometry item) -> void{
+            if(pw.isHullGeometryValid(item.geometryId))
+                pw.destroyHullGeometry(item.geometryId);
+        },
+        cache.hullGeometries,
+        emptyKeys,
+        physicsWorld
+    );
+    PruneUnusedGeometryCacheEntries<EcsCachedCompoundHullGeometry>(
+        lambda[](in PhysicsWorld pw, in EcsCachedCompoundHullGeometry item) -> b8{
+            for(usize gi = 0u; gi < item.geometryIds.size(); ++gi){
+                const HullGeometryId id = item.geometryIds[gi];
+                if(pw.isHullGeometryValid(id) && (id.index < cast<u32>(pw.m_hullRefCounts.size())) && (pw.m_hullRefCounts[id.index] > 0u))
+                    return true;
+            }
+            return false;
+        },
+        lambda[](mut PhysicsWorld pw, in EcsCachedCompoundHullGeometry item) -> void{
+            for(usize gi = 0u; gi < item.geometryIds.size(); ++gi){
+                if(pw.isHullGeometryValid(item.geometryIds[gi]))
+                    pw.destroyHullGeometry(item.geometryIds[gi]);
+            }
+        },
+        cache.compoundHullGeometries,
+        emptyKeys,
+        physicsWorld
+    );
+    PruneUnusedGeometryCacheEntries<EcsCachedMeshGeometry>(
+        lambda[](in PhysicsWorld pw, in EcsCachedMeshGeometry item) -> b8{
+            const MeshGeometryId id = item.geometryId;
+            return pw.isMeshGeometryValid(id) && (id.index < cast<u32>(pw.m_meshRefCounts.size())) && (pw.m_meshRefCounts[id.index] > 0u);
+        },
+        lambda[](mut PhysicsWorld pw, in EcsCachedMeshGeometry item) -> void{
+            if(pw.isMeshGeometryValid(item.geometryId))
+                pw.destroyMeshGeometry(item.geometryId);
+        },
+        cache.meshGeometries,
+        emptyKeys,
+        physicsWorld
+    );
+    PruneUnusedGeometryCacheEntries<EcsCachedHeightfieldGeometry>(
+        lambda[](in PhysicsWorld pw, in EcsCachedHeightfieldGeometry item) -> b8{
+            const HeightfieldGeometryId id = item.geometryId;
+            return pw.isHeightfieldGeometryValid(id) && (id.index < cast<u32>(pw.m_heightfieldRefCounts.size())) && (pw.m_heightfieldRefCounts[id.index] > 0u);
+        },
+        lambda[](mut PhysicsWorld pw, in EcsCachedHeightfieldGeometry item) -> void{
+            if(pw.isHeightfieldGeometryValid(item.geometryId))
+                pw.destroyHeightfieldGeometry(item.geometryId);
+        },
+        cache.heightfieldGeometries,
+        emptyKeys,
+        physicsWorld
+    );
+    PruneUnusedGeometryCacheEntries<EcsCachedSdfGeometry>(
+        lambda[](in PhysicsWorld pw, in EcsCachedSdfGeometry item) -> b8{
+            const SdfGeometryId id = item.geometryId;
+            return pw.isSdfGeometryValid(id) && (id.index < cast<u32>(pw.m_sdfRefCounts.size())) && (pw.m_sdfRefCounts[id.index] > 0u);
+        },
+        lambda[](mut PhysicsWorld pw, in EcsCachedSdfGeometry item) -> void{
+            if(pw.isSdfGeometryValid(item.geometryId))
+                pw.destroySdfGeometry(item.geometryId);
+        },
+        cache.sdfGeometries,
+        emptyKeys,
+        physicsWorld
+    );
+    PruneUnusedGeometryCacheEntries<EcsCachedChainGeometry>(
+        lambda[](in PhysicsWorld pw, in EcsCachedChainGeometry item) -> b8{
+            const ChainGeometryId id = item.geometryId;
+            return pw.isChainGeometryValid(id) && (id.index < cast<u32>(pw.m_chainRefCounts.size())) && (pw.m_chainRefCounts[id.index] > 0u);
+        },
+        lambda[](mut PhysicsWorld pw, in EcsCachedChainGeometry item) -> void{
+            if(pw.isChainGeometryValid(item.geometryId))
+                pw.destroyChainGeometry(item.geometryId);
+        },
+        cache.chainGeometries,
+        emptyKeys,
+        physicsWorld
+    );
+    PruneUnusedGeometryCacheEntries<EcsCachedCompoundShapeGeometry>(
+        lambda[](in PhysicsWorld pw, in EcsCachedCompoundShapeGeometry item) -> b8{
+            const CompoundGeometryId id = item.geometryId;
+            return pw.isCompoundGeometryValid(id) && (id.index < cast<u32>(pw.m_compoundRefCounts.size())) && (pw.m_compoundRefCounts[id.index] > 0u);
+        },
+        lambda[](mut PhysicsWorld pw, in EcsCachedCompoundShapeGeometry item) -> void{
+            if(pw.isCompoundGeometryValid(item.geometryId))
+                pw.destroyCompoundGeometry(item.geometryId);
+        },
+        cache.compoundShapeGeometries,
+        emptyKeys,
+        physicsWorld
+    );
+}
+
+class EcsScopedEntityNames{
+    public SceneEntityNameIndex index;
+    public HashMap<EntityID, u32> entityToScope;
+    public u32 nextScopeId = 1u;
+
+    public b8 isValidScope(in u32 scopeId)const{
+        return scopeId != 0u && scopeId < this.nextScopeId;
+    }
+
+    public u32 allocateScope(){
+        const u32 scopeId = this.nextScopeId;
+        ++this.nextScopeId;
+        return scopeId;
+    }
+
+    public u32 scopeForEntity(in EntityID entity)const{
+        if(!entity.valid())
+            return 0u;
+        const auto it = this.entityToScope.find(entity);
+        if(it == this.entityToScope.end() || !this.isValidScope(it.value()))
+            return 0u;
+        return it.value();
+    }
+
+    public EntityID resolve(in EntityID requester, in Name targetName)const{
+        return this.index.findWithScope(this.scopeForEntity(requester), targetName);
+    }
+
+    public EntityID findFallback(in Name targetName)const{
+        if(targetName == s_NameNone)
+            return s_InvalidEntityId;
+        const auto found = this.index.fallback.find(targetName);
+        if(found == this.index.fallback.end())
+            return s_InvalidEntityId;
+        return found.value();
+    }
+
+    public void insertName(in Name tag, in EntityID entity, in b8 updateFallback){
+        if(tag == s_NameNone || !entity.valid())
+            return;
+        if(updateFallback)
+            this.index.fallback.insert_or_assign(tag, entity);
+        const u32 scopeId = this.scopeForEntity(entity);
+        if(scopeId != 0u)
+            this.index.scoped.insert_or_assign(SceneScopedNameKey(scopeId, tag), entity);
+    }
+
+    public void insertScopedName(in u32 scopeId, in Name tag, in EntityID entity, in b8 updateFallback){
+        if(!this.isValidScope(scopeId) || tag == s_NameNone || !entity.valid())
+            return;
+        this.entityToScope.insert_or_assign(entity, scopeId);
+        this.index.scoped.insert_or_assign(SceneScopedNameKey(scopeId, tag), entity);
+        if(updateFallback)
+            this.index.fallback.insert_or_assign(tag, entity);
+    }
+
+    public b8 eraseIfMatches(in Name tag, in EntityID entity){
+        if(tag == s_NameNone)
+            return false;
+        b8 erasedAny = false;
+        const auto foundFallback = this.index.fallback.find(tag);
+        if(foundFallback != this.index.fallback.end() && foundFallback.value() == entity){
+            this.index.fallback.erase(foundFallback);
+            erasedAny = true;
+        }
+        const u32 scopeId = this.scopeForEntity(entity);
+        if(scopeId != 0u){
+            const auto foundScoped = this.index.scoped.find(SceneScopedNameKey(scopeId, tag));
+            if(foundScoped != this.index.scoped.end() && foundScoped.value() == entity){
+                this.index.scoped.erase(foundScoped);
+                erasedAny = true;
+            }
+        }
+        return erasedAny;
+    }
+
+    public b8 recoverName(in Name tag, in EntityID entity, in World world){
+        if(tag == s_NameNone || !entity.valid() || !world.alive(entity))
+            return false;
+        b8 recovered = false;
+        const auto fallbackIt = this.index.fallback.find(tag);
+        if(fallbackIt == this.index.fallback.end() || !fallbackIt.value().valid() || !world.alive(fallbackIt.value())){
+            this.index.fallback.insert_or_assign(tag, entity);
+            recovered = true;
+        }
+        const u32 scopeId = this.scopeForEntity(entity);
+        if(scopeId != 0u){
+            const SceneScopedNameKey key(scopeId, tag);
+            const auto scopedIt = this.index.scoped.find(key);
+            if(scopedIt == this.index.scoped.end() || !scopedIt.value().valid() || !world.alive(scopedIt.value())){
+                this.index.scoped.insert_or_assign(key, entity);
+                recovered = true;
+            }
+        }
+        return recovered;
+    }
+
+    public b8 pruneDeadNames(in World world, mut Vector<Name> staleNames){
+        b8 prunedAny = false;
+        if(!this.index.fallback.empty()){
+            staleNames.clear();
+            for(auto it = this.index.fallback.begin(); it != this.index.fallback.end(); ++it){
+                if(!it.value().valid() || !world.alive(it.value()))
+                    staleNames.push_back(it.key());
+            }
+            for(usize i = 0u; i < staleNames.size(); ++i){
+                this.index.fallback.erase(staleNames[i]);
+                prunedAny = true;
+            }
+        }
+        if(!this.index.scoped.empty()){
+            Vector<SceneScopedNameKey> staleScopedKeys;
+            for(auto it = this.index.scoped.begin(); it != this.index.scoped.end(); ++it){
+                if(!it.value().valid() || !world.alive(it.value()))
+                    staleScopedKeys.push_back(it.key());
+            }
+            for(usize i = 0u; i < staleScopedKeys.size(); ++i){
+                this.index.scoped.erase(staleScopedKeys[i]);
+                prunedAny = true;
+            }
+        }
+        return prunedAny;
+    }
+}
+
+b8 EcsF32x3BitEqual(in VectorSingle a, in VectorSingle b){
+    return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
+b8 EcsF32x4BitEqual(in VectorSingle a, in VectorSingle b){
+    return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
+}
+
+class EcsColliderScaleCache{
+    public f32x4 worldScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public usize syncedExtraShapeCount = 0u;
+    public u64 fallbackMeshSig = 0u;
+    public u16 generation = 0u;
+    public b8 valid = false;
+    public b8 usesMeshFallback = false;
+    public b8 attachedToParentBody = false;
+    public b8 syncedInheritScale = true;
+    public BodyId parentBodyId;
+    public EntityID parentEntity = s_InvalidEntityId;
+    public f32x4 syncedEntityLocalPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 syncedEntityLocalRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 syncedEntityLocalScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 syncedParentPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 syncedParentRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 syncedParentScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 syncedChildWorldPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 syncedChildWorldRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 syncedChildWorldScale(1.0f, 1.0f, 1.0f, 0.0f);
+}
+
+class EcsCharacterControllerSyncState{
+    public f32x4 prevPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 prevRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 currPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 currRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public CharacterGroundState prevGroundState = CharacterGroundState::InAir;
+    public BodyId prevGroundBodyId;
+    public b8 hasPrevSnapshot = false;
+    public b8 hasPrevGroundState = false;
+    public b8 prevHitCeiling = false;
+    public u64 syncedDefSig = 0u;
+    public Name syncedCollisionLayer = s_NameNone;
+    public Name syncedHullAsset = s_NameNone;
+    public Name failedHullAsset = s_NameNone;
+    public Name syncedCompoundAsset = s_NameNone;
+    public Name failedCompoundAsset = s_NameNone;
+    public b8 hasSyncedDef = false;
+}
+
+class EcsSoftBodySyncState{
+    public b8 transformApplied = false;
+    public b8 hasAppliedWorldPose = false;
+    public Transform3D appliedWorldPose;
+    public f32x4 appliedWorldScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public b8 hasBaseCollisionFilter = false;
+    public b8 hasBaseSurfaceMaterial = false;
+    public Filter baseCollisionFilter;
+    public Name syncedCollisionLayer = s_NameNone;
+    public SurfaceMaterial baseSurfaceMaterial;
+    public Name syncedMaterialAsset = s_NameNone;
+    public Name syncedSoftBodyAsset = s_NameNone;
+    public Name failedSoftBodyAsset = s_NameNone;
+    public b8 hasSyncedLiveSettings = false;
+    public b8 hasCachedGpuConstraintCheck = false;
+    public b8 cachedHasGpuUnsupportedConstraints = false;
+    public u64 cachedGpuConstraintTopoVer = 0u;
+    public usize cachedGpuConstraintVolCount = 0u;
+    public usize cachedGpuConstraintDistCount = 0u;
+    public usize cachedGpuConstraintDihedralCount = 0u;
+}
+
+class EcsVehicleEventSyncState{
+    public b8 valid = false;
+    public i32 prevGear = 1;
+    public u32 prevGroundedWheelCount = 0u;
+    public b8 wroteSleepingPose = false;
+    public b8 ecsManagedTrailer = false;
+    public BodyId syncedTrailerBodyId;
+    public JointId syncedTrailerJointId;
+    public Vector<JointId> syncedTrailerChainJointIds;
+    public f32x4 syncedTrailerHitchChassis(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 syncedTrailerHitchTrailer(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 syncedTrailerSwingLimitRad = 0.0f;
+    public Name syncedVehicleAsset = s_NameNone;
+    public Name failedVehicleAsset = s_NameNone;
+    public b8 hasSyncedLiveDefs = false;
+    public u64 syncedLiveDefsSig = 0u;
+    public Name syncedCollisionLayer = s_NameNone;
+    public EcsResolvedNamedEntityCacheEntry syncedTrailerNameCache;
+}
+
+class EcsArticulationProxySyncState{
+    public u64 syncedProxyTopologyVersion = 0u;
+    public u64 syncedProxyNamedVersion = 0u;
+}
+
+class EcsArticulationLiveState{
+    public f32x4 syncedRootScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public b8 hasSyncedRootScale = false;
+    public b8 syncedIsFixedBase = true;
+    public Vector<ArticulationLinkDef> syncedLinks;
+    public Transform3D prevBaseTransform;
+    public Transform3D currBaseTransform;
+    public Vector<Transform3D> prevLinkWorldTransforms;
+    public Vector<Transform3D> currLinkWorldTransforms;
+    public b8 hasPrevPoseSnapshot = false;
+    public b8 wroteSleepingPose = false;
+    public Name syncedArticulationAsset = s_NameNone;
+    public Name failedArticulationAsset = s_NameNone;
+    public u64 syncedLiveSettingsSig = 0u;
+    public u64 syncedConstraintsSig = 0u;
+    public b8 hasSyncedLiveSettings = false;
+    public Name syncedMaterialAsset = s_NameNone;
+    public SurfaceMaterial resolvedAssetMaterial;
+    public b8 hasResolvedAssetMaterial = false;
+    public Filter baseContactFilter;
+    public b8 hasBaseContactFilter = false;
+    public Name syncedCollisionLayer = s_NameNone;
+    public Vector<BodyId> importedProxyBodies;
+    public Vector<ShapeId> importedProxyShapes;
+    public b8 hasSyncedImportedProxies = false;
+    public b8 syncedCreateImportedCollisionProxies = true;
+}
+
+class EcsResolvedNamedEntityCacheEntry{
+    public Name name = s_NameNone;
+    public EntityID resolvedEntity = s_InvalidEntityId;
+    public u64 namedVersion = 0u;
+    public u64 sceneNameMutVer = 0u;
+    public b8 hasCached = false;
+}
+
+class EcsCsgColliderState{
+    public u64 lastCutterSignature = 0u;
+    public u64 lastBaseMeshSignature = 0u;
+    public u64 lastSkinPoseSignature = 0u;
+    public b8 hasCarvedGeometry = false;
+    public Vector<f32x4> carvedMeshVertices;
+    public Vector<u32> carvedMeshIndices;
+    public Transform3D lastReceiverTransform;
+    public f32x4 lastReceiverScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 lastPrimaryLocalPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 lastPrimaryLocalRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public Name lastPrimaryMeshName = s_NameNone;
+    public Name lastCollisionMeshName = s_NameNone;
+    public Name lastReceiverGroup = s_NameNone;
+    public u64 lastInlineCountsHash = 0u;
+    public u64 lastGlobalCutterSignature = 0u;
+    public b8 lastReceiverDisabled = false;
+    public b8 hasCachedInputs = false;
+}
+
+class EcsCsgColliderEntityState{
+    public EcsCsgColliderState primary;
+    public Vector<EcsCsgColliderState> extras;
+    public u64 combinedRevision = 0u;
+}
+
+class EcsGatheredCsgCutter{
+    public Name receiverGroup = s_NameNone;
+    public Name shapeType = s_NameNone;
+    public f32x3x4 worldToShape(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+    public CsgShapeInlineParameters params;
+}
+
+class EcsSoftBodyPairwiseEntry{
+    public EntityID entity = s_InvalidEntityId;
+    public Aabb3D worldAabb;
+    public Filter collisionFilter;
+    public f32 friction = 0.0f;
+    public f32 selfCollisionStiffness = 0.0f;
+    public MaterialCombineMode frictionCombineMode = MaterialCombineMode::GeometricMean;
+    public b8 isSleeping = false;
+    public b8 hasWorldAabb = false;
+    public b8 steppedOnGpu = false;
+    public b8 valid = false;
+}
+
+class EcsEnvFluidSlotCache{
+    public EntityID entity = s_InvalidEntityId;
+    public b8 valid = false;
+    public b8 hasPose = false;
+    public b8 cachedIntoEnvScratch = false;
+    public Transform3D poseTransform;
+    public f32x4 poseScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public Filter resolvedFilter;
+    public u64 contentSig = 0u;
+}
+
+class EcsEnvForceFieldSlotCache{
+    public EntityID entity = s_InvalidEntityId;
+    public b8 valid = false;
+    public b8 hasPose = false;
+    public b8 cachedIntoEnvScratch = false;
+    public Transform3D poseTransform;
+    public f32x4 poseScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public Filter resolvedFilter;
+    public u64 vectorFieldRevision = 0u;
+    public u64 contentSig = 0u;
+}
+
+class EcsCharacterPairwiseEntry{
+    public EntityID entity = s_InvalidEntityId;
+    public Aabb3D worldAabb;
+}
+
+class EcsArticulationPairwiseEntry{
+    public EntityID entity = s_InvalidEntityId;
+    public Aabb3D worldAabb;
+    public b8 hasAabb = false;
+}
+
+class EcsPhysicsSyncScratch{
+    public Vector<EntityID> deadJoints;
+    public Vector<EntityID> deadShapes;
+    public Vector<EntityID> deadBodies;
+    public Vector<EntityID> deadParentChanges;
+    public Vector<EntityID> deadRagdolls;
+    public Vector<Name> staleNames;
+    public Vector<EntityID> staleRbTags;
+    public Vector<EntityID> staleColTags;
+    public Vector<ShapeId> colliderScratchPrimary;
+    public Vector<ShapeId> colliderScratchExtra;
+    public Vector<EcsKinematicInterpolationTarget> kinematicTargets;
+    public Vector<EcsDrivenKinematicEntry> drivenKinematicEntries;
+    public Vector<Vector<EntityID>> writeBackDepthBuckets;
+    public Vector<u32> dirtyPrevSnapshotBodyIndices;
+    public Vector<u32> pendingWriteBackBodyIndices;
+    public Vector<u32> prevAwakeWriteBackBodyIndices;
+    public Vector<u32> nextAwakeWriteBackBodyIndices;
+    public Vector<u32> writeBackBodyStamps;
+    public Vector<u32> snapshotBodyStamps;
+    public Vector<u8> movedStaticBodyFlags;
+    public Vector<u32> movedStaticBodyIndices;
+    public Vector<EntityID> deferredDynamicBodyEntities;
+    public Vector<EntityID> deferredAttachedColliderEntities;
+    public Vector<EntityID> deferredAttachedColliderNextScratch;
+    public Vector<EntityID> deferredRefJointEntities;
+    public Vector<EntityID> deferredRefJointNextScratch;
+    public Vector<EcsBodySyncedPose> bodySyncedPoses;
+    public Vector<EcsStaticBodyPoseCache> staticBodyPoseCache;
+    public Vector<EcsJointFastCache> jointFastCache;
+    public Vector<EcsColliderScaleCache> colliderScaleCache;
+    public HashMap<EntityID, EcsWorldPose> writeBackPoseCache;
+    public HashMap<Name, EntityID> manualNamedEntities;
+    public HashMap<EntityID, Name> syncedSceneEntityNames;
+    public HashMap<u32, u32> sceneScopeIdToPhysicsScopeId;
+    public Vector<EntityID> staleSceneNamedEntities;
+    public HashMap<EntityID, Name> syncedParentNames;
+    public HashMap<EntityID, EcsCharacterControllerSyncState> characterSyncStates;
+    public HashMap<EntityID, EcsSoftBodySyncState> softBodySyncStates;
+    public HashMap<EntityID, EcsVehicleEventSyncState> vehicleEventSyncStates;
+    public HashMap<EntityID, EcsArticulationProxySyncState> articulationProxySyncStates;
+    public HashMap<EntityID, EcsArticulationLiveState> articulationLiveStates;
+    public HashMap<u64, EntityID> destroyedBodyOwners;
+    public HashMap<u64, EntityID> destroyedShapeOwners;
+    public HashMap<u64, EntityID> destroyedJointOwners;
+    public Vector<FluidImmersionRecord> ecsFluidImmersionState;
+    public FluidReconcileScratch ecsFluidReconcileScratch;
+    public Vector<u32> staleFluidIdsScratch;
+    public Vector<u32> skeletonMappedJointsScratch;
+    public Vector<Transform3D> skeletonMappedWorldXfsScratch;
+    public Vector<SkeletonJointMatrix> skeletonModelJointsScratch;
+    public Vector<u8> skeletonMappedMaskScratch;
+    public Vector<FluidCandidateSample> ecsFluidSamplesScratch;
+    public Vector<FluidSplashEvent> ecsFluidSplashScratch;
+    public HashMap<u32, EntityID> activeFluidEntitiesById;
+    public HashSet<u32> seenFluidIdsThisStep;
+    public Vector<EntityID> envFluidEntitiesScratch;
+    public Vector<ShapeId> fluidOverlapShapesScratch;
+    public Vector<EcsCharacterGroundChangedEvent> frameCharacterGroundEvents;
+    public Vector<EcsVehicleStateEvent> frameVehicleStateEvents;
+    public Vector<EcsSoftBodyTearEvent> frameSoftBodyTearEvents;
+    public Vector<EcsFluidVolumeEvent> frameFluidVolumeEvents;
+    public Vector<EcsCharacterControllerEvent> frameCharacterEvents;
+    public Vector<EcsVehicleTelemetryEvent> frameVehicleTelemetryEvents;
+    public Vector<EcsFluidSplashEvent> frameFluidSplashEvents;
+    public Vector<EcsSoftBodyConstraintTearEvent> frameSoftBodyConstraintTearEvents;
+    public Vector<EcsSoftBodyImpactEvent> frameSoftBodyImpactEvents;
+    public Vector<EcsFractureEvent> frameFractureEvents;
+    public Vector<EcsArticulationJointBreakEvent> frameArticulationJointBreakEvents;
+    public Vector<FractureSplitEvent> fractureSplitScratch;
+    public HashMap<EntityID, EcsCsgColliderEntityState> csgColliderStates;
+    public HashMap<EntityID, Vector<u64>> skinnedColliderEntrySigs;
+    public Vector<Transform3D> ragdollWorldTargetPoseScratch;
+    public Vector<VehicleWheelDef> scaledVehicleWheelsScratch;
+    public Vector<RagdollBoneDef> ragdollWorldBonesScratch;
+    public Vector<ArticulationLinkDef> articulationWorldLinksScratch;
+    public Vector<EntityID> activeArticulationEntitiesScratch;
+    public Vector<EntityID> activeCharacterEntitiesScratch;
+    public Vector<EcsSoftBodyPairwiseEntry> softBodyPairwiseEntriesScratch;
+    public Vector<EntityID> restoreRemoveRecsScratch;
+    public Vector<ShapeId> restoreValidExtrasScratch;
+    public Vector<EntityID> restoreRemoveJointsScratch;
+    public u32 writeBackStamp = 0u;
+    public u32 snapshotStamp = 0u;
+    public u64 lastJointMutationVersion = 0u;
+    public u64 lastRigidBodyMutationVersion = 0u;
+    public u64 lastColliderMutationVersion = 0u;
+    public u64 lastTransformMutationVersion = 0u;
+    public u64 lastPhysicsParentMutationVersion = 0u;
+    public u64 lastSceneParentMutationVersion = 0u;
+    public u64 lastLocalTransformMutationVersion = 0u;
+    public u64 lastJointPoolCount = 0u;
+    public u64 lastRigidBodyPoolCount = 0u;
+    public u64 lastColliderPoolCount = 0u;
+    public u64 lastTransformPoolCount = 0u;
+    public u64 lastSyncedTopologyVersion = 0u;
+    public u64 lastRagdollTopologyVersion = 0u;
+    public u64 namedEntitiesVersion = 0u;
+    public u64 tagPrepassRbMutationVersion = 0u;
+    public u64 tagPrepassColMutationVersion = 0u;
+    public u64 syncedSceneEntityNameMutationVersion = 0u;
+    public u64 syncedSceneEntityNamePoolCount = 0u;
+    public Name loadedCollisionLayerMatrixName = s_NameNone;
+    public Name failedCollisionLayerMatrixName = s_NameNone;
+    public HashMap<EntityID, Name> failedRagdollAssets;
+    public HashMap<EntityID, Name> failedFractureAssets;
+    public b8 collisionLayerMatrixChanged = false;
+    public b8 mutationVersionsValid = false;
+    public b8 hasSyncedTopologyVersion = false;
+    public b8 hasRagdollTopology = false;
+    public b8 manualNamedEntitiesDirty = false;
+    public b8 writeBackDisablePoseCache = false;
+    public b8 tagPrepassVersionsValid = false;
+    public Vector<EntityID> csgEraseScratch;
+    public Vector<EcsGatheredCsgCutter> csgGatheredCuttersScratch;
+    public Vector<CsgDeformCutDesc> csgLocalCutsScratch;
+    public HashMap<EntityID, Vector<EcsResolvedNamedEntityCacheEntry>> subsystemBoundTargetNameCache;
+    public HashMap<EntityID, EcsResolvedNamedEntityCacheEntry> subsystemSkeletonTargetNameCache;
+    public HashMap<EntityID, Vector<EcsResolvedNamedEntityCacheEntry>> softBodyAttachmentNameCache;
+    public Vector<Vector<EntityID>> cachedNonRbPhysicsChildBuckets;
+    public u64 hierarchyCachePhysicsParentVer = 0u;
+    public u64 hierarchyCacheSceneParentVer = 0u;
+    public u64 hierarchyCacheLocalXfVer = 0u;
+    public u64 hierarchyCacheRbVer = 0u;
+    public u64 hierarchyCacheColVer = 0u;
+    public u64 hierarchyCacheFluidVer = 0u;
+    public u64 hierarchyCacheFieldVer = 0u;
+    public u64 hierarchyCacheSoftVer = 0u;
+    public u64 hierarchyCacheCharVer = 0u;
+    public u64 hierarchyCacheVehVer = 0u;
+    public u64 hierarchyCacheArticVer = 0u;
+    public u64 hierarchyCacheRagdollVer = 0u;
+    public u64 hierarchyCacheFractureVer = 0u;
+    public u64 hierarchyCacheJointVer = 0u;
+    public u32 cachedNonRbPhysicsChildMaxDepth = 0u;
+    public u64 lastSyncedRbWithXfCount = 0u;
+    public u64 lastSyncedColWithXfCount = 0u;
+    public b8 hierarchyCacheValid = false;
+    public b8 cachedHasAnyPhysicsParents = false;
+    public b8 cachedHasDynamicBodyWithParent = false;
+    public b8 hasSyncedPhysicsEntityCounts = false;
+    public b8 syncedSceneEntityNameVersionValid = false;
+    public Vector<EcsCharacterPairwiseEntry> characterPairwiseEntriesScratch;
+    public Vector<EcsArticulationPairwiseEntry> articulationPairwiseEntriesScratch;
+    public Vector<EcsEnvFluidSlotCache> envFluidSlotCache;
+    public Vector<EcsEnvForceFieldSlotCache> envForceFieldSlotCache;
+    public Vector<SkeletonJointMatrix> skinnedPoseJointsScratch;
+    public Vector<SkeletonJointMatrix> skinnedResolvedMatricesScratch;
+    public Vector<u8> skinnedJointValidScratch;
+    public Vector<f32x4> skinnedDqRealsScratch;
+    public Vector<f32x4> skinnedDqDualsScratch;
+    public Vector<f32x4> skinnedTransformedVertsScratch;
+    public Vector<f32x4> skinnedExtractVertsScratch;
+    public Vector<u32> skinnedExtractIndicesScratch;
+    public Vector<u32> gpuStepFallbackShapeAsScratch;
+    public Vector<u32> gpuStepFallbackShapeBsScratch;
+    public HashSet<u64> gpuStepSeenFallbackPairsScratch;
+    public Vector<u8> gpuStepMovedFallbackBodiesScratch;
+    public Vector<Vector<FluidCandidateSample>> gpuStepFluidSamplesByIdxScratch;
+    public Vector<u32> exportUniqueIdOffsetsScratch;
+    public Vector<u32> exportUniqueIdCountsScratch;
+    public Vector<u32> exportUniqueBindOffsetsScratch;
+    public Vector<u32> exportUniqueBindCountsScratch;
+    public Vector<EntityID> fractureChunkSyncEntitiesScratch;
+    public Vector<f32x4> dynamicMeshVertsScratch;
+    public Vector<u32> dynamicMeshIndicesScratch;
+    public Vector<f32x4> skinnedCol0Scratch;
+    public Vector<f32x4> skinnedCol1Scratch;
+    public Vector<f32x4> skinnedCol2Scratch;
+    public Vector<f32x4> skinnedCol3Scratch;
+    public Vector<SkeletonJointMatrix> skeletonParentInvScratch;
+    public Vector<u8> skeletonParentInvValidScratch;
+    public Vector<FluidVolume> envFluidStepScratch;
+    public Vector<ForceField> envForceFieldStepScratch;
+    public u64 cachedSceneParentScanVersion = u64.max;
+    public u64 cachedSceneParentTransformVersion = u64.max;
+    public u64 cachedSceneParentLocalXfVersion = u64.max;
+    public u64 cachedSceneParentNameVersion = u64.max;
+    public b8 cachedSceneParentScanValid = false;
+    public b8 cachedSceneParentHasNamedPhysics = false;
+    public Vector<EntityID> unresolvedNamedSceneParents;
+    public HashMap<EntityID, BodyId> fractureChunkEntityToBody;
+    public Vector<GpuPhysicsKinematicVelocityPatch> residentKinematicPatchesScratch;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

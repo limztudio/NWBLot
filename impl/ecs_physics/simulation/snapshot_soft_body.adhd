@@ -1,0 +1,609 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/snapshot_io.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
+    if(!w.writeCount(sb.particles.size()))
+        return false;
+    for(usize i = 0u; i < sb.particles.size(); ++i){
+        in SoftBodyParticle pt = sb.particles[i];
+        SnapWriteVec4(w, VectorSingle(pt.position));
+        SnapWriteVec4(w, VectorSingle(pt.prevPosition));
+        SnapWriteVec4(w, VectorSingle(pt.velocity));
+        SnapWriteVec4(w, VectorSingle(pt.externalForce));
+        w.writeF32(pt.invMass);
+        w.writeB8(pt.isFixed);
+    }
+    if(!w.writeCount(sb.distanceConstraints.size()))
+        return false;
+    for(usize i = 0u; i < sb.distanceConstraints.size(); ++i){
+        in SoftBodyDistanceConstraint c = sb.distanceConstraints[i];
+        w.writeU32(c.p0);
+        w.writeU32(c.p1);
+        w.writeF32(c.restLength);
+        w.writeF32(c.compliance);
+        w.writeF32(c.lambda);
+        w.writeF32(c.plasticYield);
+        w.writeF32(c.plasticCreep);
+        w.writeF32(c.plasticMaxStrain);
+        w.writeF32(c.initialRestLength);
+    }
+    if(!w.writeCount(sb.bendingConstraints.size()))
+        return false;
+    for(usize i = 0u; i < sb.bendingConstraints.size(); ++i){
+        in SoftBodyBendingConstraint c = sb.bendingConstraints[i];
+        w.writeU32(c.p0);
+        w.writeU32(c.p1);
+        w.writeF32(c.restLength);
+        w.writeF32(c.compliance);
+        w.writeF32(c.lambda);
+        w.writeF32(c.plasticYield);
+        w.writeF32(c.plasticCreep);
+        w.writeF32(c.plasticMaxStrain);
+        w.writeF32(c.initialRestLength);
+    }
+    if(!w.writeCount(sb.dihedralBendingConstraints.size()))
+        return false;
+    for(usize i = 0u; i < sb.dihedralBendingConstraints.size(); ++i){
+        in SoftBodyDihedralBendingConstraint c = sb.dihedralBendingConstraints[i];
+        w.writeU32(c.p0);
+        w.writeU32(c.p1);
+        w.writeU32(c.p2);
+        w.writeU32(c.p3);
+        w.writeF32(c.restAngle);
+        w.writeF32(c.compliance);
+        w.writeF32(c.lambda);
+        w.writeF32(c.plasticYield);
+        w.writeF32(c.plasticCreep);
+        w.writeF32(c.plasticMaxStrain);
+        w.writeF32(c.initialRestAngle);
+        w.writeB8(c.hasInitialRestAngle);
+    }
+    if(!w.writeCount(sb.volumeConstraints.size()))
+        return false;
+    for(usize i = 0u; i < sb.volumeConstraints.size(); ++i){
+        in SoftBodyVolumeConstraint c = sb.volumeConstraints[i];
+        w.writeU32(c.p0);
+        w.writeU32(c.p1);
+        w.writeU32(c.p2);
+        w.writeU32(c.p3);
+        w.writeF32(c.restVolume);
+        w.writeF32(c.compliance);
+        w.writeF32(c.lambda);
+        w.writeF32(c.youngsModulus);
+        w.writeF32(c.poissonsRatio);
+        w.writeF32(c.plasticYield);
+        w.writeF32(c.plasticCreep);
+        w.writeF32(c.plasticMaxStrain);
+        w.writeF32(c.devLambda);
+        SnapWriteVec4(w, VectorSingle(c.restCol0));
+        SnapWriteVec4(w, VectorSingle(c.restCol1));
+        SnapWriteVec4(w, VectorSingle(c.restCol2));
+        SnapWriteVec4(w, VectorSingle(c.restEdgeLen0123));
+        SnapWriteVec4(w, VectorSingle(c.restEdgeLen45));
+        w.writeB8(c.hasRestFrame);
+        w.writeB8(c.hasRestEdgeLengths);
+    }
+    if(!w.writeCount(sb.surfaceTriangles.size()))
+        return false;
+    for(usize i = 0u; i < sb.surfaceTriangles.size(); ++i){
+        in SoftBodyTriangle t = sb.surfaceTriangles[i];
+        w.writeU32(t.p0);
+        w.writeU32(t.p1);
+        w.writeU32(t.p2);
+    }
+    if(!w.writeCount(sb.attachments.size()))
+        return false;
+    for(usize i = 0u; i < sb.attachments.size(); ++i){
+        in SoftBodyAttachment a = sb.attachments[i];
+        w.writeU32(a.particleIndex);
+        SnapWriteBodyId(w, a.bodyId);
+        SnapWriteVec4(w, VectorSingle(a.localAnchor));
+        w.writeF32(a.compliance);
+    }
+    if(!w.writeCount(sb.backstopConstraints.size()))
+        return false;
+    for(usize i = 0u; i < sb.backstopConstraints.size(); ++i){
+        in SoftBodyBackstopConstraint c = sb.backstopConstraints[i];
+        w.writeU32(c.particleIndex);
+        SnapWriteVec4(w, VectorSingle(c.center));
+        SnapWriteVec4(w, VectorSingle(c.normal));
+        w.writeF32(c.maxDistance);
+        w.writeF32(c.backstopRadius);
+    }
+    if(!w.writeCount(sb.goalConstraints.size()))
+        return false;
+    for(usize i = 0u; i < sb.goalConstraints.size(); ++i){
+        in SoftBodyGoalConstraint c = sb.goalConstraints[i];
+        w.writeU32(c.particleIndex);
+        SnapWriteVec4(w, VectorSingle(c.targetPosition));
+        w.writeF32(c.stiffness);
+        w.writeF32(c.damping);
+    }
+    if(!w.writeCount(sb.anisotropicConstraints.size()))
+        return false;
+    for(usize i = 0u; i < sb.anisotropicConstraints.size(); ++i){
+        in SoftBodyAnisotropicClothConstraint c = sb.anisotropicConstraints[i];
+        w.writeU32(c.p0);
+        w.writeU32(c.p1);
+        w.writeU32(c.p2);
+        w.writeF32(c.restArea);
+        w.writeF32(c.warpStiffness);
+        w.writeF32(c.weftStiffness);
+        w.writeF32(c.shearStiffness);
+        SnapWriteVec4(w, VectorSingle(c.uvInvRow0));
+        SnapWriteVec4(w, VectorSingle(c.uvInvRow1));
+        w.writeF32(c.lambdaWarp);
+        w.writeF32(c.lambdaWeft);
+        w.writeF32(c.lambdaShear);
+        w.writeF32(c.plasticYield);
+        w.writeF32(c.plasticCreep);
+        w.writeF32(c.plasticMaxStrain);
+        w.writeF32(c.initialRestArea);
+    }
+    if(!w.writeCount(sb.tetherConstraints.size()))
+        return false;
+    for(usize i = 0u; i < sb.tetherConstraints.size(); ++i){
+        in SoftBodyTetherConstraint c = sb.tetherConstraints[i];
+        w.writeU32(c.anchorIndex);
+        w.writeU32(c.particleIndex);
+        w.writeF32(c.maxDistance);
+        w.writeF32(c.compliance);
+        w.writeF32(c.lambda);
+    }
+    if(!w.writeCount(sb.cageBinding.bindings.size()))
+        return false;
+    for(usize i = 0u; i < sb.cageBinding.bindings.size(); ++i){
+        in SoftBodyTetBindWeight bw = sb.cageBinding.bindings[i];
+        w.writeU32(bw.tetIndex);
+        SnapWriteVec4(w, VectorSingle(bw.baryWeights));
+    }
+    if(!SnapshotWriteVec4Vec(sb.restLocalPositions, w))
+        return false;
+    if(!SnapshotWriteU32Vec(w, sb.particleSourceIndices))
+        return false;
+    w.writeU64(sb.topologyVersion);
+    w.writeB8(sb.isWorldSpaceBaked());
+    SnapWriteVec4(w, VectorSingle(sb.windVelocity));
+    w.writeF32(sb.particleRadius);
+    w.writeF32(sb.damping);
+    w.writeF32(sb.aerodynamicDrag);
+    w.writeF32(sb.liftCoeff);
+    SnapWriteSurfaceMaterial(w, sb.surfaceMaterial);
+    w.writeF32(sb.tearStrainThreshold);
+    w.writeB8(sb.enableSelfCollision);
+    w.writeF32(sb.selfCollisionRadius);
+    w.writeF32(sb.selfCollisionStiffness);
+    w.writeF32(sb.selfCollisionFriction);
+    w.writeB8(sb.enableTriangleEdgeSelfCollision);
+    w.writeB8(sb.enableContinuousSelfCollision);
+    w.writeB8(sb.enableVertexSplitTearing);
+    w.writeB8(sb.enableParticleCcd);
+    w.writeB8(sb.enableSurfaceTriangleCollision);
+    w.writeF32(sb.inertialBlendFactor);
+    SnapWriteVec4(w, VectorSingle(sb.referenceFramePosition));
+    SnapWriteVec4(w, VectorSingle(sb.referenceFrameRotation));
+    w.writeB8(sb.useAttachmentReferenceFrame);
+    w.writeB8(sb.enableSleep);
+    w.writeF32(sb.sleepLinearThreshold);
+    w.writeF32(sb.sleepTimeThreshold);
+    w.writeB8(sb.isSleeping);
+    w.writeF32(sb.pressureCoeff);
+    w.writeF32(sb.restSurfaceVolume);
+    w.writeF32(sb.pressureCompliance);
+    w.writeB8(sb.enableShapeMatching);
+    w.writeF32(sb.shapeMatchingStiffness);
+    w.writeF32(sb.shapeMatchingCompliance);
+    if(!w.writeCount(sb.shapeMatchClusters.size()))
+        return false;
+    for(usize ci = 0u; ci < sb.shapeMatchClusters.size(); ++ci){
+        in SoftBodyShapeMatchCluster cl = sb.shapeMatchClusters[ci];
+        if(!SnapshotWriteU32Vec(w, cl.particleIndices))
+            return false;
+        if(!SnapshotWriteVec4Vec(cl.restLocalPositions, w))
+            return false;
+        w.writeF32(cl.stiffness);
+        w.writeF32(cl.compliance);
+        SnapWriteVec4(w, VectorSingle(cl.rotQuat));
+    }
+    if(!w.writeCount(sb.rodElements.size()))
+        return false;
+    for(usize ri = 0u; ri < sb.rodElements.size(); ++ri){
+        in SoftBodyRodElement el = sb.rodElements[ri];
+        w.writeU32(el.p0);
+        w.writeU32(el.p1);
+        SnapWriteVec4(w, VectorSingle(el.orientation));
+        SnapWriteVec4(w, VectorSingle(el.prevOrientation));
+        SnapWriteVec4(w, VectorSingle(el.angularVelocity));
+        w.writeF32(el.invInertia);
+        w.writeF32(el.restLength);
+        w.writeF32(el.stretchShearCompliance);
+    }
+    if(!w.writeCount(sb.rodBendTwistConstraints.size()))
+        return false;
+    for(usize bi = 0u; bi < sb.rodBendTwistConstraints.size(); ++bi){
+        in SoftBodyRodBendTwistConstraint bt = sb.rodBendTwistConstraints[bi];
+        w.writeU32(bt.rodA);
+        w.writeU32(bt.rodB);
+        SnapWriteVec4(w, VectorSingle(bt.restDarboux));
+        w.writeF32(bt.bendCompliance);
+        w.writeF32(bt.twistCompliance);
+    }
+    w.writeU32(sb.subSteps);
+    w.writeU32(sb.solverIterations);
+    SnapWriteFilter(w, sb.collisionFilter);
+    w.writeB8(sb.collideWithWorld);
+    w.writeF32(sb.impactEventThreshold);
+    w.writeB8(sb.snapshotPressureShellTorn());
+    w.writeF32(sb.snapshotSleepTimer());
+    SnapWriteVec4(w, sb.snapshotShapeMatchQuat());
+    SnapWriteVec4(w, sb.snapshotPrevInertialRefPos());
+    SnapWriteVec4(w, sb.snapshotPrevInertialRefRot());
+    w.writeB8(sb.snapshotHasInertialRef());
+    return true;
+}
+
+b8 SnapReadSoftBody(in Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody outSb){
+    u32 ptCount = 0u;
+    if(!r.readCount(bytes, 32u, ptCount))
+        return false;
+    outSb.particles.resize(ptCount);
+    for(u32 i = 0u; i < ptCount; ++i){
+        mut SoftBodyParticle pt = outSb.particles[i];
+        if(
+            !r.readVec4F(bytes, pt.position.x, pt.position.y, pt.position.z, pt.position.w)
+            || !r.readVec4F(bytes, pt.prevPosition.x, pt.prevPosition.y, pt.prevPosition.z, pt.prevPosition.w)
+            || !r.readVec4F(bytes, pt.velocity.x, pt.velocity.y, pt.velocity.z, pt.velocity.w)
+            || !r.readVec4F(bytes, pt.externalForce.x, pt.externalForce.y, pt.externalForce.z, pt.externalForce.w)
+            || !r.readF32(bytes, pt.invMass)
+            || !r.readB8(bytes, pt.isFixed)
+        )
+            return false;
+    }
+
+    u32 distCount = 0u;
+    if(!r.readCount(bytes, 36u, distCount))
+        return false;
+    outSb.distanceConstraints.resize(distCount);
+    for(u32 i = 0u; i < distCount; ++i){
+        mut SoftBodyDistanceConstraint c = outSb.distanceConstraints[i];
+        if(
+            !r.readU32(bytes, c.p0)
+            || !r.readU32(bytes, c.p1)
+            || !r.readF32(bytes, c.restLength)
+            || !r.readF32(bytes, c.compliance)
+            || !r.readF32(bytes, c.lambda)
+            || !r.readF32(bytes, c.plasticYield)
+            || !r.readF32(bytes, c.plasticCreep)
+            || !r.readF32(bytes, c.plasticMaxStrain)
+            || !r.readF32(bytes, c.initialRestLength)
+        )
+            return false;
+    }
+
+    u32 bendCount = 0u;
+    if(!r.readCount(bytes, 36u, bendCount))
+        return false;
+    outSb.bendingConstraints.resize(bendCount);
+    for(u32 i = 0u; i < bendCount; ++i){
+        mut SoftBodyBendingConstraint c = outSb.bendingConstraints[i];
+        if(
+            !r.readU32(bytes, c.p0)
+            || !r.readU32(bytes, c.p1)
+            || !r.readF32(bytes, c.restLength)
+            || !r.readF32(bytes, c.compliance)
+            || !r.readF32(bytes, c.lambda)
+            || !r.readF32(bytes, c.plasticYield)
+            || !r.readF32(bytes, c.plasticCreep)
+            || !r.readF32(bytes, c.plasticMaxStrain)
+            || !r.readF32(bytes, c.initialRestLength)
+        )
+            return false;
+    }
+
+    u32 dihCount = 0u;
+    if(!r.readCount(bytes, 45u, dihCount))
+        return false;
+    outSb.dihedralBendingConstraints.resize(dihCount);
+    for(u32 i = 0u; i < dihCount; ++i){
+        mut SoftBodyDihedralBendingConstraint c = outSb.dihedralBendingConstraints[i];
+        if(
+            !r.readU32(bytes, c.p0)
+            || !r.readU32(bytes, c.p1)
+            || !r.readU32(bytes, c.p2)
+            || !r.readU32(bytes, c.p3)
+            || !r.readF32(bytes, c.restAngle)
+            || !r.readF32(bytes, c.compliance)
+            || !r.readF32(bytes, c.lambda)
+            || !r.readF32(bytes, c.plasticYield)
+            || !r.readF32(bytes, c.plasticCreep)
+            || !r.readF32(bytes, c.plasticMaxStrain)
+            || !r.readF32(bytes, c.initialRestAngle)
+            || !r.readB8(bytes, c.hasInitialRestAngle)
+        )
+            return false;
+    }
+
+    u32 volCount = 0u;
+    if(!r.readCount(bytes, 32u, volCount))
+        return false;
+    outSb.volumeConstraints.resize(volCount);
+    for(u32 i = 0u; i < volCount; ++i){
+        mut SoftBodyVolumeConstraint c = outSb.volumeConstraints[i];
+        if(
+            !r.readU32(bytes, c.p0)
+            || !r.readU32(bytes, c.p1)
+            || !r.readU32(bytes, c.p2)
+            || !r.readU32(bytes, c.p3)
+            || !r.readF32(bytes, c.restVolume)
+            || !r.readF32(bytes, c.compliance)
+            || !r.readF32(bytes, c.lambda)
+            || !r.readF32(bytes, c.youngsModulus)
+            || !r.readF32(bytes, c.poissonsRatio)
+            || !r.readF32(bytes, c.plasticYield)
+            || !r.readF32(bytes, c.plasticCreep)
+            || !r.readF32(bytes, c.plasticMaxStrain)
+            || !r.readF32(bytes, c.devLambda)
+            || !r.readVec4F(bytes, c.restCol0.x, c.restCol0.y, c.restCol0.z, c.restCol0.w)
+            || !r.readVec4F(bytes, c.restCol1.x, c.restCol1.y, c.restCol1.z, c.restCol1.w)
+            || !r.readVec4F(bytes, c.restCol2.x, c.restCol2.y, c.restCol2.z, c.restCol2.w)
+            || !r.readVec4F(bytes, c.restEdgeLen0123.x, c.restEdgeLen0123.y, c.restEdgeLen0123.z, c.restEdgeLen0123.w)
+            || !r.readVec4F(bytes, c.restEdgeLen45.x, c.restEdgeLen45.y, c.restEdgeLen45.z, c.restEdgeLen45.w)
+            || !r.readB8(bytes, c.hasRestFrame)
+            || !r.readB8(bytes, c.hasRestEdgeLengths)
+        )
+            return false;
+    }
+
+    u32 triCount = 0u;
+    if(!r.readCount(bytes, 12u, triCount))
+        return false;
+    outSb.surfaceTriangles.resize(triCount);
+    for(u32 i = 0u; i < triCount; ++i){
+        mut SoftBodyTriangle t = outSb.surfaceTriangles[i];
+        if(!r.readU32(bytes, t.p0) || !r.readU32(bytes, t.p1) || !r.readU32(bytes, t.p2))
+            return false;
+    }
+
+    u32 attCount = 0u;
+    if(!r.readCount(bytes, 16u, attCount))
+        return false;
+    outSb.attachments.resize(attCount);
+    for(u32 i = 0u; i < attCount; ++i){
+        mut SoftBodyAttachment a = outSb.attachments[i];
+        if(
+            !r.readU32(bytes, a.particleIndex)
+            || !r.readBodyId(bytes, a.bodyId)
+            || !r.readVec4F(bytes, a.localAnchor.x, a.localAnchor.y, a.localAnchor.z, a.localAnchor.w)
+            || !r.readF32(bytes, a.compliance)
+        )
+            return false;
+    }
+
+    u32 bsCount = 0u;
+    if(!r.readCount(bytes, 16u, bsCount))
+        return false;
+    outSb.backstopConstraints.resize(bsCount);
+    for(u32 i = 0u; i < bsCount; ++i){
+        mut SoftBodyBackstopConstraint c = outSb.backstopConstraints[i];
+        if(
+            !r.readU32(bytes, c.particleIndex)
+            || !r.readVec4F(bytes, c.center.x, c.center.y, c.center.z, c.center.w)
+            || !r.readVec4F(bytes, c.normal.x, c.normal.y, c.normal.z, c.normal.w)
+            || !r.readF32(bytes, c.maxDistance)
+            || !r.readF32(bytes, c.backstopRadius)
+        )
+            return false;
+    }
+
+    u32 goalCount = 0u;
+    if(!r.readCount(bytes, 16u, goalCount))
+        return false;
+    outSb.goalConstraints.resize(goalCount);
+    for(u32 i = 0u; i < goalCount; ++i){
+        mut SoftBodyGoalConstraint c = outSb.goalConstraints[i];
+        if(
+            !r.readU32(bytes, c.particleIndex)
+            || !r.readVec4F(bytes, c.targetPosition.x, c.targetPosition.y, c.targetPosition.z, c.targetPosition.w)
+            || !r.readF32(bytes, c.stiffness)
+            || !r.readF32(bytes, c.damping)
+        )
+            return false;
+    }
+
+    u32 anisoCount = 0u;
+    if(!r.readCount(bytes, 60u, anisoCount))
+        return false;
+    outSb.anisotropicConstraints.resize(anisoCount);
+    for(u32 i = 0u; i < anisoCount; ++i){
+        mut SoftBodyAnisotropicClothConstraint c = outSb.anisotropicConstraints[i];
+        if(
+            !r.readU32(bytes, c.p0)
+            || !r.readU32(bytes, c.p1)
+            || !r.readU32(bytes, c.p2)
+            || !r.readF32(bytes, c.restArea)
+            || !r.readF32(bytes, c.warpStiffness)
+            || !r.readF32(bytes, c.weftStiffness)
+            || !r.readF32(bytes, c.shearStiffness)
+            || !r.readVec4F(bytes, c.uvInvRow0.x, c.uvInvRow0.y, c.uvInvRow0.z, c.uvInvRow0.w)
+            || !r.readVec4F(bytes, c.uvInvRow1.x, c.uvInvRow1.y, c.uvInvRow1.z, c.uvInvRow1.w)
+            || !r.readF32(bytes, c.lambdaWarp)
+            || !r.readF32(bytes, c.lambdaWeft)
+            || !r.readF32(bytes, c.lambdaShear)
+            || !r.readF32(bytes, c.plasticYield)
+            || !r.readF32(bytes, c.plasticCreep)
+            || !r.readF32(bytes, c.plasticMaxStrain)
+            || !r.readF32(bytes, c.initialRestArea)
+        )
+            return false;
+    }
+
+    u32 tetherCount = 0u;
+    if(!r.readCount(bytes, 20u, tetherCount))
+        return false;
+    outSb.tetherConstraints.resize(tetherCount);
+    for(u32 i = 0u; i < tetherCount; ++i){
+        mut SoftBodyTetherConstraint c = outSb.tetherConstraints[i];
+        if(
+            !r.readU32(bytes, c.anchorIndex)
+            || !r.readU32(bytes, c.particleIndex)
+            || !r.readF32(bytes, c.maxDistance)
+            || !r.readF32(bytes, c.compliance)
+            || !r.readF32(bytes, c.lambda)
+        )
+            return false;
+    }
+
+    u32 cageCount = 0u;
+    if(!r.readCount(bytes, 20u, cageCount))
+        return false;
+    outSb.cageBinding.bindings.resize(cageCount);
+    for(u32 i = 0u; i < cageCount; ++i){
+        mut SoftBodyTetBindWeight bw = outSb.cageBinding.bindings[i];
+        if(
+            !r.readU32(bytes, bw.tetIndex)
+            || !r.readVec4F(bytes, bw.baryWeights.x, bw.baryWeights.y, bw.baryWeights.z, bw.baryWeights.w)
+        )
+            return false;
+    }
+
+    if(!SnapshotReadVec4Vec(bytes, r, outSb.restLocalPositions))
+        return false;
+    if(!SnapshotReadU32Vec(bytes, r, outSb.particleSourceIndices))
+        return false;
+    b8 worldSpaceBaked = false;
+    if(!r.readU64(bytes, outSb.topologyVersion) || !r.readB8(bytes, worldSpaceBaked))
+        return false;
+    outSb.setWorldSpaceBaked(worldSpaceBaked);
+
+    f32 qx = 0.0f;
+    f32 qy = 0.0f;
+    f32 qz = 0.0f;
+    f32 qw = 1.0f;
+    b8 pressureShellTorn = false;
+    f32 sleepTimer = 0.0f;
+    f32 rpx = 0.0f;
+    f32 rpy = 0.0f;
+    f32 rpz = 0.0f;
+    f32 rpw = 0.0f;
+    f32 rrx = 0.0f;
+    f32 rry = 0.0f;
+    f32 rrz = 0.0f;
+    f32 rrw = 1.0f;
+    b8 hasInertialRef = false;
+    if(
+        !r.readVec4F(bytes, outSb.windVelocity.x, outSb.windVelocity.y, outSb.windVelocity.z, outSb.windVelocity.w)
+        || !r.readF32(bytes, outSb.particleRadius)
+        || !r.readF32(bytes, outSb.damping)
+        || !r.readF32(bytes, outSb.aerodynamicDrag)
+        || !r.readF32(bytes, outSb.liftCoeff)
+        || !r.readSurfaceMaterial(bytes, outSb.surfaceMaterial)
+        || !r.readF32(bytes, outSb.tearStrainThreshold)
+        || !r.readB8(bytes, outSb.enableSelfCollision)
+        || !r.readF32(bytes, outSb.selfCollisionRadius)
+        || !r.readF32(bytes, outSb.selfCollisionStiffness)
+        || !r.readF32(bytes, outSb.selfCollisionFriction)
+        || !r.readB8(bytes, outSb.enableTriangleEdgeSelfCollision)
+        || !r.readB8(bytes, outSb.enableContinuousSelfCollision)
+        || !r.readB8(bytes, outSb.enableVertexSplitTearing)
+        || !r.readB8(bytes, outSb.enableParticleCcd)
+        || !r.readB8(bytes, outSb.enableSurfaceTriangleCollision)
+        || !r.readF32(bytes, outSb.inertialBlendFactor)
+        || !r.readVec4F(bytes, outSb.referenceFramePosition.x, outSb.referenceFramePosition.y, outSb.referenceFramePosition.z, outSb.referenceFramePosition.w)
+        || !r.readVec4F(bytes, outSb.referenceFrameRotation.x, outSb.referenceFrameRotation.y, outSb.referenceFrameRotation.z, outSb.referenceFrameRotation.w)
+        || !r.readB8(bytes, outSb.useAttachmentReferenceFrame)
+        || !r.readB8(bytes, outSb.enableSleep)
+        || !r.readF32(bytes, outSb.sleepLinearThreshold)
+        || !r.readF32(bytes, outSb.sleepTimeThreshold)
+        || !r.readB8(bytes, outSb.isSleeping)
+        || !r.readF32(bytes, outSb.pressureCoeff)
+        || !r.readF32(bytes, outSb.restSurfaceVolume)
+        || !r.readF32(bytes, outSb.pressureCompliance)
+        || !r.readB8(bytes, outSb.enableShapeMatching)
+        || !r.readF32(bytes, outSb.shapeMatchingStiffness)
+        || !r.readF32(bytes, outSb.shapeMatchingCompliance)
+    )
+        return false;
+    u32 smClusterCount = 0u;
+    if(!r.readCount(bytes, 16u, smClusterCount))
+        return false;
+    outSb.shapeMatchClusters.resize(smClusterCount);
+    for(u32 ci = 0u; ci < smClusterCount; ++ci){
+        mut SoftBodyShapeMatchCluster cl = outSb.shapeMatchClusters[ci];
+        if(
+            !SnapshotReadU32Vec(bytes, r, cl.particleIndices)
+            || !SnapshotReadVec4Vec(bytes, r, cl.restLocalPositions)
+            || !r.readF32(bytes, cl.stiffness)
+            || !r.readF32(bytes, cl.compliance)
+            || !r.readVec4F(bytes, cl.rotQuat.x, cl.rotQuat.y, cl.rotQuat.z, cl.rotQuat.w)
+        )
+            return false;
+    }
+    u32 rodCount = 0u;
+    if(!r.readCount(bytes, 48u, rodCount))
+        return false;
+    outSb.rodElements.resize(rodCount);
+    for(u32 ri = 0u; ri < rodCount; ++ri){
+        mut SoftBodyRodElement el = outSb.rodElements[ri];
+        if(
+            !r.readU32(bytes, el.p0)
+            || !r.readU32(bytes, el.p1)
+            || !r.readVec4F(bytes, el.orientation.x, el.orientation.y, el.orientation.z, el.orientation.w)
+            || !r.readVec4F(bytes, el.prevOrientation.x, el.prevOrientation.y, el.prevOrientation.z, el.prevOrientation.w)
+            || !r.readVec4F(bytes, el.angularVelocity.x, el.angularVelocity.y, el.angularVelocity.z, el.angularVelocity.w)
+            || !r.readF32(bytes, el.invInertia)
+            || !r.readF32(bytes, el.restLength)
+            || !r.readF32(bytes, el.stretchShearCompliance)
+        )
+            return false;
+    }
+    u32 rodBtCount = 0u;
+    if(!r.readCount(bytes, 32u, rodBtCount))
+        return false;
+    outSb.rodBendTwistConstraints.resize(rodBtCount);
+    for(u32 bi = 0u; bi < rodBtCount; ++bi){
+        mut SoftBodyRodBendTwistConstraint bt = outSb.rodBendTwistConstraints[bi];
+        if(
+            !r.readU32(bytes, bt.rodA)
+            || !r.readU32(bytes, bt.rodB)
+            || !r.readVec4F(bytes, bt.restDarboux.x, bt.restDarboux.y, bt.restDarboux.z, bt.restDarboux.w)
+            || !r.readF32(bytes, bt.bendCompliance)
+            || !r.readF32(bytes, bt.twistCompliance)
+        )
+            return false;
+    }
+    if(
+        !r.readU32(bytes, outSb.subSteps)
+        || !r.readU32(bytes, outSb.solverIterations)
+        || !r.readFilter(bytes, outSb.collisionFilter)
+        || !r.readB8(bytes, outSb.collideWithWorld)
+        || !r.readF32(bytes, outSb.impactEventThreshold)
+        || !r.readB8(bytes, pressureShellTorn)
+        || !r.readF32(bytes, sleepTimer)
+        || !r.readVec4F(bytes, qx, qy, qz, qw)
+        || !r.readVec4F(bytes, rpx, rpy, rpz, rpw)
+        || !r.readVec4F(bytes, rrx, rry, rrz, rrw)
+        || !r.readB8(bytes, hasInertialRef)
+    )
+        return false;
+
+    outSb.finalizeSnapshotRestore(
+        VectorSingle(qx, qy, qz, qw),
+        pressureShellTorn,
+        sleepTimer,
+        VectorSingle(rpx, rpy, rpz, rpw),
+        VectorSingle(rrx, rry, rrz, rrw),
+        hasInertialRef
+    );
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

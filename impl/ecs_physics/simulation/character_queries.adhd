@@ -1,0 +1,439 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/character_controller.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 CharacterController::isRotationalSweepRelevant(in VectorSingle startRot, in VectorSingle endRot)const{
+    if(!this.def.enableRotationalSweep)
+        return false;
+    if(this.def.shapeType == CharacterShapeType::Sphere)
+        return false;
+    const VectorSingle qStart = SafeNormalizeQuat(startRot);
+    const VectorSingle qEnd = SafeNormalizeQuat(endRot);
+    const f32 qDot = Abs(Dot(qStart, qEnd));
+    if(qDot >= 1.0f - 1.0e-6f)
+        return false;
+    if(this.def.shapeType == CharacterShapeType::Capsule || this.def.shapeType == CharacterShapeType::Cylinder){
+        const VectorSingle yStart = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), qStart);
+        const VectorSingle yEnd = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), qEnd);
+        if(Dot(yStart.xyz, yEnd.xyz) >= 1.0f - 1.0e-6f)
+            return false;
+    }
+    return true;
+}
+
+ShapeProxyView CharacterController::makePrimitiveProxyViewForDef(in CharacterControllerDef inDef, in f32 extraRadius, mut Array<f32x3u, 8u> outPts)const{
+    const f32 extra = Max(0.0f, extraRadius);
+    if(inDef.shapeType == CharacterShapeType::Sphere){
+        outPts[0u] = f32x3u(0.0f, 0.0f, 0.0f);
+        return MakeSpanProxyView(Span<f32x3u>(outPts.data(), 1u), inDef.radius + extra);
+    }
+    if(inDef.shapeType == CharacterShapeType::Cylinder){
+        ShapeProxyView view;
+        view.kind = ProxyKind::Cylinder;
+        view.param0 = f32x4(0.0f, 0.0f, 0.0f, inDef.radius);
+        view.param1 = f32x4(Max(0.01f, inDef.halfHeight), 0.0f, 0.0f, 0.0f);
+        view.radius = extra;
+        return view;
+    }
+    if(inDef.shapeType == CharacterShapeType::Box){
+        const VectorSingle he = Max(VectorSingle(inDef.boxHalfExtents), VectorSingle(0.05f));
+        usize ci = 0u;
+        for(u32 iz = 0u; iz < 2u; ++iz){
+            f32 sz = -he.z;
+            if(iz != 0u) sz = he.z;
+            for(u32 iy = 0u; iy < 2u; ++iy){
+                f32 sy = -he.y;
+                if(iy != 0u) sy = he.y;
+                for(u32 ix = 0u; ix < 2u; ++ix){
+                    f32 sx = -he.x;
+                    if(ix != 0u) sx = he.x;
+                    outPts[ci] = f32x3u(sx, sy, sz);
+                    ++ci;
+                }
+            }
+        }
+        return MakeSpanProxyView(Span<f32x3u>(outPts.data(), 8u), extra);
+    }
+    outPts[0u] = f32x3u(0.0f, -inDef.halfHeight, 0.0f);
+    outPts[1u] = f32x3u(0.0f, inDef.halfHeight, 0.0f);
+    return MakeSpanProxyView(Span<f32x3u>(outPts.data(), 2u), inDef.radius + extra);
+}
+
+b8 CharacterController::ensureCompoundLeavesCached(in PhysicsWorld world){
+    if(this.def.shapeType != CharacterShapeType::Compound || !world.isCompoundGeometryValid(this.def.customCompoundGeometryId)){
+        this.m_hasCachedCompoundLeaves = false;
+        this.m_cachedCompoundLeafProxies.clear();
+        this.m_cachedCompoundLeafSkins.clear();
+        this.m_cachedCompoundSkinWidth = -1.0f;
+        this.m_cachedCompoundLeafTransforms.clear();
+        return false;
+    }
+    const VectorSingle scaleVec = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
+    if(
+        this.m_hasCachedCompoundLeaves
+        && this.m_cachedLeavesPoolVersion == world.m_compoundPoolVersion
+        && this.m_cachedLeavesCompId.index == this.def.customCompoundGeometryId.index
+        && this.m_cachedLeavesCompId.generation == this.def.customCompoundGeometryId.generation
+        && this.m_cachedLeavesCompId.worldIndex == this.def.customCompoundGeometryId.worldIndex
+        && this.m_cachedLeavesScale.x == scaleVec.x
+        && this.m_cachedLeavesScale.y == scaleVec.y
+        && this.m_cachedLeavesScale.z == scaleVec.z
+    )
+        return !this.m_cachedCompoundLeafProxies.empty();
+
+    this.m_cachedCompoundLeafProxies.clear();
+    this.m_cachedCompoundLeafSkins.clear();
+    this.m_cachedCompoundSkinWidth = -1.0f;
+    this.m_cachedCompoundLeafTransforms.clear();
+    Shape cShape;
+    cShape.type = ShapeType::Compound;
+    cShape.geometryIndex = this.def.customCompoundGeometryId.index;
+    world.collectConvexQueryLeavesRecursive(cShape, Transform3D(), scaleVec, 0u, this.m_cachedCompoundLeafProxies, this.m_cachedCompoundLeafTransforms);
+    this.m_cachedLeavesCompId = this.def.customCompoundGeometryId;
+    this.m_cachedLeavesScale = f32x4(scaleVec, 0.0f);
+    this.m_cachedLeavesPoolVersion = world.m_compoundPoolVersion;
+    this.m_hasCachedCompoundLeaves = true;
+    return !this.m_cachedCompoundLeafProxies.empty();
+}
+
+void CharacterController::ensureCustomLocalBounds(in PhysicsWorld world){
+    if(this.def.shapeType != CharacterShapeType::ConvexHull && this.def.shapeType != CharacterShapeType::Compound){
+        this.m_hasCustomLocalBounds = false;
+        return;
+    }
+    const b8 compPoolMatch = (this.def.shapeType != CharacterShapeType::Compound) || (this.m_cachedCustomCompPoolVersion == world.m_compoundPoolVersion);
+    if(
+        this.m_hasCustomLocalBounds
+        && compPoolMatch
+        && this.m_cachedCustomShapeType == this.def.shapeType
+        && this.m_cachedCustomHullId.index == this.def.customHullGeometryId.index
+        && this.m_cachedCustomHullId.generation == this.def.customHullGeometryId.generation
+        && this.m_cachedCustomHullId.worldIndex == this.def.customHullGeometryId.worldIndex
+        && this.m_cachedCustomCompId.index == this.def.customCompoundGeometryId.index
+        && this.m_cachedCustomCompId.generation == this.def.customCompoundGeometryId.generation
+        && this.m_cachedCustomCompId.worldIndex == this.def.customCompoundGeometryId.worldIndex
+        && this.m_cachedCustomScale.x == this.def.customShapeScale.x
+        && this.m_cachedCustomScale.y == this.def.customShapeScale.y
+        && this.m_cachedCustomScale.z == this.def.customShapeScale.z
+    )
+        return;
+
+    Array<f32x3u, 8u> inlinePts;
+    ShapeProxyView singleView;
+    Span<ShapeProxy> leafProxies;
+    Span<Transform3D> leafTransforms;
+    const b8 useMulti = this.tryUseCachedCompound(world, 0.0f);
+    if(useMulti){
+        leafProxies = Span<ShapeProxy>(this.m_cachedCompoundLeafProxies);
+        leafTransforms = Span<Transform3D>(this.m_cachedCompoundLeafTransforms);
+    }
+    else{
+        singleView = this.resolveSingleShapeView(world, 0.0f, inlinePts);
+    }
+    VectorSingle bMin(s_MaxF32);
+    VectorSingle bMax(-s_MaxF32);
+    if(useMulti){
+        for(usize li = 0u; li < leafProxies.size(); ++li){
+            VectorSingle lMin(0.0f);
+            VectorSingle lMax(0.0f);
+            in Transform3D lxf = leafTransforms[li];
+            ComputeShapeProxyViewWorldAabbValues(MakeShapeProxyView(leafProxies[li]), VectorSingle(lxf.position), SafeNormalizeQuat(VectorSingle(lxf.rotation)), 0.0f, lMin, lMax);
+            bMin = Min(bMin, lMin);
+            bMax = Max(bMax, lMax);
+        }
+    }
+    else{
+        ComputeShapeProxyViewWorldAabbValues(singleView, VectorSingle(0.0f), QuaternionIdentity(), 0.0f, bMin, bMax);
+    }
+    if(bMin.x <= bMax.x && IsFinite(bMin.xyz) && IsFinite(bMax.xyz)){
+        this.m_customLocalMin = f32x4(bMin, 0.0f);
+        this.m_customLocalMax = f32x4(bMax, 0.0f);
+        this.m_hasCustomLocalBounds = true;
+        this.m_cachedCustomShapeType = this.def.shapeType;
+        this.m_cachedCustomHullId = this.def.customHullGeometryId;
+        this.m_cachedCustomCompId = this.def.customCompoundGeometryId;
+        this.m_cachedCustomCompPoolVersion = world.m_compoundPoolVersion;
+        this.m_cachedCustomScale = this.def.customShapeScale;
+    }
+    else{
+        this.m_hasCustomLocalBounds = false;
+    }
+}
+
+VectorSingle CharacterController::computeLocalHalfExtent(in b8 useMulti, in ShapeProxyView skinView, in Span<ShapeProxy> leafSkins, in Span<Transform3D> leafXfs, in VectorSingle effRot)const{
+    VectorSingle bMin(s_MaxF32);
+    VectorSingle bMax(-s_MaxF32);
+    if(useMulti){
+        for(usize li = 0u; li < leafSkins.size(); ++li){
+            VectorSingle lp(0.0f);
+            VectorSingle lr(0.0f, 0.0f, 0.0f, 1.0f);
+            ComposeTransformValues(VectorSingle(0.0f), effRot, VectorSingle(leafXfs[li].position), SafeNormalizeQuat(VectorSingle(leafXfs[li].rotation)), lp, lr);
+            VectorSingle lMin(0.0f);
+            VectorSingle lMax(0.0f);
+            ComputeShapeProxyViewWorldAabbValues(MakeShapeProxyView(leafSkins[li]), lp, lr, 0.0f, lMin, lMax);
+            bMin = Min(bMin, lMin);
+            bMax = Max(bMax, lMax);
+        }
+    }
+    else{
+        ComputeShapeProxyViewWorldAabbValues(skinView, VectorSingle(0.0f), effRot, 0.0f, bMin, bMax);
+    }
+    if(bMin.x > bMax.x)
+        return VectorSingle(this.def.radius + this.def.skinWidth);
+    return Max(Abs(bMin), Abs(bMax)) + VectorSingle(0.01f, 0.01f, 0.01f, 0.0f);
+}
+
+b8 CharacterController::validateContactHit(
+    in PhysicsWorld world,
+    in ShapeId shapeId,
+    in u32 triIdx,
+    in VectorSingle point,
+    in VectorSingle outNormal,
+    in f32 penDepth
+)const{
+    if(!this.m_onContactValidateCallback.has_value())
+        return true;
+    CharacterContactInfo valInfo;
+    valInfo.shapeId = shapeId;
+    valInfo.triangleIndex = triIdx;
+    const Expected<BodyId> vbRes = world.tryGetShapeBody(shapeId);
+    if(vbRes.has_value())
+        valInfo.bodyId = vbRes.value();
+    valInfo.point = f32x4(point, 0.0f);
+    valInfo.normal = f32x4(outNormal, 0.0f);
+    valInfo.penetrationDepth = penDepth;
+    valInfo.isWalkable = this.isWalkableNormal(outNormal);
+    return this.m_onContactValidateCallback.value()(valInfo);
+}
+
+void CharacterController::ensureCandidateCacheForAabb(
+    in PhysicsWorld world,
+    in VectorSingle qMin,
+    in VectorSingle qMax,
+    mut b8 ioCacheValid,
+    mut VectorSingle ioCandMin,
+    mut VectorSingle ioCandMax
+){
+    if(
+        ioCacheValid
+        && qMin.x >= ioCandMin.x && qMin.y >= ioCandMin.y && qMin.z >= ioCandMin.z
+        && qMax.x <= ioCandMax.x && qMax.y <= ioCandMax.y && qMax.z <= ioCandMax.z
+    )
+        return;
+    const VectorSingle pad(0.5f, 0.5f, 0.5f, 0.0f);
+    if(ioCacheValid){
+        ioCandMin = Min(ioCandMin, qMin - pad);
+        ioCandMax = Max(ioCandMax, qMax + pad);
+    }
+    else{
+        ioCandMin = qMin - pad;
+        ioCandMax = qMax + pad;
+        ioCacheValid = true;
+    }
+    world.gatherCandidateShapesAabb(ioCandMin, ioCandMax, this.def.filter, this.def.hitSensors, this.def.ignoreBodyId, this.def.ignoreShapeId, this.m_scratchCandShapes);
+}
+
+void CharacterController::gatherOverlapsWithCache(
+    in PhysicsWorld world,
+    in b8 useMulti,
+    in ShapeProxyView skinView,
+    in Span<ShapeProxy> leafSkins,
+    in Span<Transform3D> leafXfs,
+    in VectorSingle effRot,
+    in VectorSingle halfExt,
+    in VectorSingle testPos,
+    mut b8 ioCacheValid,
+    mut VectorSingle ioCandMin,
+    mut VectorSingle ioCandMax
+){
+    this.ensureCandidateCacheForAabb(world, testPos - halfExt, testPos + halfExt, ioCacheValid, ioCandMin, ioCandMax);
+    if(!useMulti){
+        const Transform3D xf(testPos, effRot);
+        world.overlapShapeDetailedInCandidates(skinView, xf, this.def.filter, this.def.hitSensors, this.def.ignoreBodyId, this.def.ignoreShapeId, Span<u32>(this.m_scratchCandShapes), this.m_scratchHits);
+        return;
+    }
+    this.m_scratchHits.clear();
+    for(usize li = 0u; li < leafSkins.size(); ++li){
+        VectorSingle lPos(0.0f);
+        VectorSingle lRot(0.0f, 0.0f, 0.0f, 1.0f);
+        ComposeTransformValues(testPos, effRot, VectorSingle(leafXfs[li].position), SafeNormalizeQuat(VectorSingle(leafXfs[li].rotation)), lPos, lRot);
+        world.overlapShapeDetailedInCandidates(MakeShapeProxyView(leafSkins[li]), Transform3D(lPos, lRot), this.def.filter, this.def.hitSensors, this.def.ignoreBodyId, this.def.ignoreShapeId, Span<u32>(this.m_scratchCandShapes), this.m_scratchLeafHits);
+        for(usize hi = 0u; hi < this.m_scratchLeafHits.size(); ++hi)
+            this.m_scratchHits.push_back(this.m_scratchLeafHits[hi]);
+    }
+}
+
+f32 CharacterController::computeRotationalQueryBound(
+    in b8 useMulti,
+    in ShapeProxyView baseView,
+    in Span<ShapeProxy> leafBases,
+    in Span<Transform3D> leafXfs
+)const{
+    if(!useMulti)
+        return ComputeProxyViewBoundingRadius(baseView, VectorSingle(0.0f)) + this.def.skinWidth + 0.02f;
+    f32 maxR = 0.05f;
+    for(usize li = 0u; li < leafBases.size(); ++li){
+        const f32 offset = Length(VectorSingle(leafXfs[li].position, 0.0f).xyz);
+        const f32 lr = ComputeProxyViewBoundingRadius(MakeShapeProxyView(leafBases[li]), VectorSingle(0.0f));
+        maxR = Max(maxR, offset + lr);
+    }
+    return maxR + this.def.skinWidth + 0.02f;
+}
+
+ShapeCastHit CharacterController::castWithCache(
+    in PhysicsWorld world,
+    in b8 useMulti,
+    in ShapeProxyView baseView,
+    in Span<ShapeProxy> leafBases,
+    in Span<Transform3D> leafXfs,
+    in VectorSingle startRot,
+    in VectorSingle endRot,
+    in b8 requestRotation,
+    in VectorSingle halfExt,
+    in VectorSingle fromPos,
+    in VectorSingle delta,
+    in Span<u32> excludedShapeIndices,
+    mut b8 ioCacheValid,
+    mut VectorSingle ioCandMin,
+    mut VectorSingle ioCandMax
+){
+    const b8 doRot = requestRotation && this.isRotationalSweepRelevant(startRot, endRot);
+    VectorSingle queryHalfExt = halfExt;
+    if(doRot){
+        const f32 rotR = this.computeRotationalQueryBound(useMulti, baseView, leafBases, leafXfs);
+        queryHalfExt = Max(queryHalfExt, VectorSingle(rotR, rotR, rotR, 0.0f));
+    }
+    const VectorSingle qMin = Min(fromPos, fromPos + delta) - queryHalfExt;
+    const VectorSingle qMax = Max(fromPos, fromPos + delta) + queryHalfExt;
+    this.ensureCandidateCacheForAabb(world, qMin, qMax, ioCacheValid, ioCandMin, ioCandMax);
+    ShapeCastInput input;
+    input.originTransform = Transform3D(fromPos, startRot);
+    input.translation = f32x4(delta, 0.0f);
+    input.endRotation = f32x4(endRot);
+    input.hasRotation = doRot;
+    input.radius = this.def.skinWidth;
+    input.filter = this.def.filter;
+    input.ignoreBodyId = this.def.ignoreBodyId;
+    input.ignoreShapeId = this.def.ignoreShapeId;
+    input.hitSensors = this.def.hitSensors;
+    input.useCustomFilter = true;
+    if(!useMulti)
+        return world.shapeCastClosestInCandidates(baseView, input, Span<u32>(this.m_scratchCandShapes), excludedShapeIndices);
+
+    ShapeCastHit best;
+    best.fraction = 1.0f;
+    best.hit = false;
+    for(usize li = 0u; li < leafBases.size(); ++li){
+        const ShapeCastInput subIn = world.makeSubShapeCastInput(input, leafXfs[li]);
+        const ShapeCastHit cand = world.shapeCastClosestInCandidates(MakeShapeProxyView(leafBases[li]), subIn, Span<u32>(this.m_scratchCandShapes), excludedShapeIndices);
+        if(cand.hit && (!best.hit || cand.fraction < best.fraction))
+            best = cand;
+    }
+    return best;
+}
+
+ShapeCastHit CharacterController::castValidatedWithCache(
+    in PhysicsWorld world,
+    in b8 useMulti,
+    in ShapeProxyView baseView,
+    in Span<ShapeProxy> leafBases,
+    in Span<Transform3D> leafXfs,
+    in VectorSingle startRot,
+    in VectorSingle endRot,
+    in b8 requestRotation,
+    in VectorSingle halfExt,
+    in VectorSingle fromPos,
+    in VectorSingle delta,
+    mut b8 ioCacheValid,
+    mut VectorSingle ioCandMin,
+    mut VectorSingle ioCandMax
+){
+    if(!this.m_onContactValidateCallback.has_value())
+        return this.castWithCache(world, useMulti, baseView, leafBases, leafXfs, startRot, endRot, requestRotation, halfExt, fromPos, delta, Span<u32>(), ioCacheValid, ioCandMin, ioCandMax);
+
+    FixedVector<u32, 16u> excludedShapes;
+    const VectorSingle up = this.upDirection();
+    for(u32 attempt = 0u; attempt < 16u; ++attempt){
+        const ShapeCastHit hit = this.castWithCache(world, useMulti, baseView, leafBases, leafXfs, startRot, endRot, requestRotation, halfExt, fromPos, delta, Span<u32>(excludedShapes.data(), excludedShapes.size()), ioCacheValid, ioCandMin, ioCandMax);
+        if(!hit.hit)
+            return hit;
+        const VectorSingle hitN = SafeNormalizeVec3(VectorSingle(hit.normal), up);
+        if(this.validateContactHit(world, hit.shapeId, hit.triangleIndex, VectorSingle(hit.point), hitN, 0.0f))
+            return hit;
+        if(!hit.shapeId.valid() || excludedShapes.size() >= 16u)
+            return ShapeCastHit();
+        b8 already = false;
+        for(usize ei = 0u; ei < excludedShapes.size(); ++ei){
+            if(excludedShapes[ei] == hit.shapeId.index){
+                already = true;
+                break;
+            }
+        }
+        if(already)
+            return ShapeCastHit();
+        excludedShapes.push_back(hit.shapeId.index);
+    }
+    return ShapeCastHit();
+}
+
+b8 CharacterController::detectLedgeInternal(
+    in PhysicsWorld world,
+    in VectorSingle moveDir,
+    in f32 forwardOffset,
+    in f32 dropThreshold,
+    in b8 useCandCache,
+    in VectorSingle candMin,
+    in VectorSingle candMax,
+    mut f32 outDropDistance
+)const{
+    outDropDistance = 0.0f;
+    const VectorSingle up = this.upDirection();
+    const VectorSingle horizRaw = moveDir - up * Dot(moveDir.xyz, up.xyz);
+    if(LengthSq(horizRaw.xyz) <= 1.0e-8f)
+        return false;
+    const VectorSingle horizDir = SafeNormalizeVec3(horizRaw, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    const f32 safeUpOffset = Max(0.05f, this.def.stepUpHeight);
+    const f32 safeDropThr = Max(0.02f, dropThreshold);
+    const VectorSingle refFloorPt(this.groundPoint);
+    const VectorSingle startPt = VectorSingle(this.position) + horizDir * Max(0.0f, forwardOffset) + up * safeUpOffset;
+    const f32 rayLen = safeUpOffset + Max(0.25f, safeDropThr + this.def.halfHeight + this.def.radius + 0.5f);
+    const VectorSingle rayTrans = up * (-rayLen);
+    RayCastInput rayIn;
+    rayIn.origin = f32x4(startPt, 0.0f);
+    rayIn.translation = f32x4(rayTrans, 0.0f);
+    rayIn.filter = this.def.filter;
+    rayIn.ignoreBodyId = this.def.ignoreBodyId;
+    rayIn.ignoreShapeId = this.def.ignoreShapeId;
+    const VectorSingle endPt = startPt + rayTrans;
+    const VectorSingle rMin = Min(startPt, endPt);
+    const VectorSingle rMax = Max(startPt, endPt);
+    RayCastHit hit;
+    if(useCandCache && Vector3LessOrEqual(candMin, rMin) && Vector3LessOrEqual(rMax, candMax))
+        hit = world.rayCastClosestInCandidates(rayIn, Span<u32>(this.m_scratchCandShapes));
+    else
+        hit = world.rayCastClosest(rayIn);
+    if(!hit.hit){
+        outDropDistance = safeDropThr;
+        return true;
+    }
+    const VectorSingle hitN = SafeNormalizeVec3(VectorSingle(hit.normal), up);
+    const f32 hitDrop = Dot((refFloorPt - VectorSingle(hit.point)).xyz, up.xyz);
+    if(!this.isWalkableNormal(hitN) || hitDrop > safeDropThr){
+        outDropDistance = Max(0.0f, hitDrop);
+        if(outDropDistance <= 0.0f)
+            outDropDistance = safeDropThr;
+        return true;
+    }
+    outDropDistance = Max(0.0f, hitDrop);
+    return false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,130 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/soft_body_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void SoftBody::applyFluidVolumeInternal(
+    in FluidVolume fluid,
+    in VectorSingle worldGravity,
+    in f32 timeSec,
+    in f32 dt,
+    in b8 hasPrecomputedAabb,
+    in Aabb3D precomputedAabb,
+    in b8 allowParallel,
+    mut VectorSingle outSubPos,
+    mut VectorSingle outSubVel,
+    mut f32 outSubRad,
+    mut f32 outSubMass
+){
+    outSubPos = VectorSingle(0.0f);
+    outSubVel = VectorSingle(0.0f);
+    outSubRad = 0.0f;
+    outSubMass = 0.0f;
+    if(!fluid.enabled || dt <= 0.0f || this.particles.empty())
+        return;
+    if(!ShouldCollideFilters(this.collisionFilter, fluid.filter))
+        return;
+    const VectorSingle surfN = fluid.normalizedSurfaceNormal();
+    Aabb3D fluidBox;
+    if(TryBuildFluidQueryAabb(fluid, surfN, fluidBox)){
+        Aabb3D sbAabb = precomputedAabb;
+        if(!hasPrecomputedAabb)
+            sbAabb = this.computeWorldAabb();
+        if(!AabbOverlapsValues(VectorSingle(sbAabb.lowerBound), VectorSingle(sbAabb.upperBound), VectorSingle(fluidBox.lowerBound), VectorSingle(fluidBox.upperBound)))
+            return;
+    }
+    const f32 invDt = 1.0f / Max(dt, 1.0e-4f);
+    const f32 pRad = Max(1.0e-2f, this.particleRadius);
+    const f32 pVol = (4.0f / 3.0f) * s_Pi * pRad * pRad * pRad;
+    const b8 needNormal = (fluid.liftCoeff != 0.0f);
+    VectorSingle waveT1(0.0f);
+    VectorSingle waveT2(0.0f);
+    fluid.computeSurfaceTangentBasis(surfN, waveT1, waveT2);
+    const b8 trustCache = fluid.isPreparedCacheValidForBatch(surfN);
+
+    f32 subWTotal = 0.0f;
+    VectorSingle subPosSum(0.0f);
+    VectorSingle subVelSum(0.0f);
+    VectorSingle subMin(f32.max, f32.max, f32.max, 0.0f);
+    VectorSingle subMax(-f32.max, -f32.max, -f32.max, 0.0f);
+    const usize pCount = this.particles.size();
+    if(allowParallel && pCount >= s_SoftBodyParallelThreshold){
+        const usize chunks = Min(cast<usize>(16u), Max(cast<usize>(1u), (pCount + s_SoftBodyParallelThreshold - 1u) / s_SoftBodyParallelThreshold));
+        const usize chunkSize = (pCount + chunks - 1u) / chunks;
+        this.m_envFluidChunkScratch.resize(chunks * 4u);
+        mut Span<SoftBodyParticle> partsSpan(this.particles);
+        parallel_for(usize ci = 0u; ci < chunks; ++ci){
+            const usize sBeg = ci * chunkSize;
+            const usize sEnd = Min(sBeg + chunkSize, pCount);
+            f32 cW = 0.0f;
+            VectorSingle cPos(0.0f);
+            VectorSingle cVel(0.0f);
+            VectorSingle cMin(f32.max, f32.max, f32.max, 0.0f);
+            VectorSingle cMax(-f32.max, -f32.max, -f32.max, 0.0f);
+            for(usize i = sBeg; i < sEnd; ++i)
+                ApplySoftBodyFluidParticle(i, fluid, worldGravity, surfN, waveT1, waveT2, timeSec, invDt, pRad, pVol, needNormal, trustCache, partsSpan, cW, cPos, cVel, cMin, cMax);
+            const usize base = ci * 4u;
+            this.m_envFluidChunkScratch[base + 0u] = f32x4(cPos, cW);
+            this.m_envFluidChunkScratch[base + 1u] = f32x4(cVel, 0.0f);
+            this.m_envFluidChunkScratch[base + 2u] = f32x4(cMin, 0.0f);
+            this.m_envFluidChunkScratch[base + 3u] = f32x4(cMax, 0.0f);
+        }
+        for(usize ci = 0u; ci < chunks; ++ci){
+            const usize base = ci * 4u;
+            const f32x4 v0 = this.m_envFluidChunkScratch[base + 0u];
+            if(v0.w > 0.0f){
+                subWTotal += v0.w;
+                subPosSum = subPosSum + VectorSingle(v0, 0.0f);
+                subVelSum = subVelSum + VectorSingle(this.m_envFluidChunkScratch[base + 1u]);
+                subMin = Min(subMin, VectorSingle(this.m_envFluidChunkScratch[base + 2u]));
+                subMax = Max(subMax, VectorSingle(this.m_envFluidChunkScratch[base + 3u]));
+            }
+        }
+    }
+    else{
+        for(usize i = 0u; i < pCount; ++i)
+            ApplySoftBodyFluidParticle(i, fluid, worldGravity, surfN, waveT1, waveT2, timeSec, invDt, pRad, pVol, needNormal, trustCache, this.particles, subWTotal, subPosSum, subVelSum, subMin, subMax);
+    }
+
+    if(subWTotal > 1.0e-5f){
+        const f32 invW = 1.0f / subWTotal;
+        outSubPos = subPosSum * invW;
+        outSubVel = subVelSum * invW;
+        outSubRad = Clamp(0.5f * Length(VectorSingle(subMax - subMin, 0.0f).xyz), Max(0.15f, pRad), 2.5f);
+        outSubMass = subWTotal;
+    }
+}
+
+void SoftBody::applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in VectorSingle worldGravity, in f32 dt){
+    if(dt <= 0.0f || this.particles.empty() || (env.fluids.empty() && env.forceFields.empty()))
+        return;
+    const b8 usePar = world.isCpuParallelEnabled() && this.particles.size() >= s_SoftBodyParallelThreshold;
+    const Aabb3D sbAabb = this.computeWorldAabb();
+    for(usize fi = 0u; fi < env.fluids.size(); ++fi){
+        VectorSingle subPos(0.0f);
+        VectorSingle subVel(0.0f);
+        f32 subRad = 0.0f;
+        f32 subMass = 0.0f;
+        this.applyFluidVolumeInternal(env.fluids[fi], worldGravity, env.elapsedTimeSec, dt, true, sbAabb, usePar, subPos, subVel, subRad, subMass);
+        if(subMass > 1.0e-5f)
+            env.disturbSingleFluidAndEmitSplash(fi, subPos, subVel, subRad, subMass, dt);
+    }
+    b8 localGravInitialized = false;
+    for(usize fi = 0u; fi < env.forceFields.size(); ++fi){
+        in ForceField field = env.forceFields[fi];
+        if(field.enabled && field.type == ForceFieldType::LocalGravityOverride && !localGravInitialized){
+            this.m_envLocalGravScratch.assign(this.particles.size(), 0u);
+            localGravInitialized = true;
+        }
+        this.applyForceFieldInternal(world, field, worldGravity, env.elapsedTimeSec, dt, true, true, sbAabb, usePar, this.m_envLocalGravScratch);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

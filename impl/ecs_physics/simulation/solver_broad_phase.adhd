@@ -1,0 +1,524 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+#include <impl/ecs_physics/simulation/shared/solver_body_common.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const usize s_CpuParallelThreshold = 64u;
+const usize s_CpuColorParallelThreshold = 256u;
+const usize s_CpuPrepareContactThreshold = 128u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 IsPhysicsCpuParallelEnabled(in PhysicsWorld world){
+    return world.isCpuParallelEnabled() && SharedCpuTaskScheduler().isParallelEnabled();
+}
+
+usize ComputePhysicsGrain(in usize itemCount, in usize minGrain){
+    const usize workerCount = Max(cast<usize>(SharedCpuTaskScheduler().workerThreadCount()), cast<usize>(1u));
+    const usize targetChunks = workerCount * 4u;
+    return Max(minGrain, itemCount / targetChunks);
+}
+
+usize ComputePhysicsBucketCount(in usize componentCount){
+    const usize workerCount = Max(cast<usize>(SharedCpuTaskScheduler().workerThreadCount()), cast<usize>(1u));
+    return Min(componentCount, workerCount * 2u);
+}
+
+void AssignComponentsToBucketsLpt(
+    in Span<u32> compScores,
+    in usize compCount,
+    in usize bucketCount,
+    mut Vector<usize> compOrder,
+    mut Vector<usize> overflowOrder,
+    mut Vector<Vector<usize>> buckets,
+    mut Vector<u64> bucketLoads
+){
+    Array<u32, 256u> binCounts;
+    for(usize bi = 0u; bi < 256u; ++bi)
+        binCounts[bi] = 0u;
+    overflowOrder.clear();
+    for(usize ci = 0u; ci < compCount; ++ci){
+        const u32 sc = compScores[ci];
+        if(sc >= 256u)
+            overflowOrder.push_back(ci);
+        else
+            ++binCounts[sc];
+    }
+    if(overflowOrder.size() > 1u){
+        SortSequence<usize>(
+            overflowOrder,
+            lambda[in compScores](in usize lhs, in usize rhs) -> b8{
+                if(compScores[lhs] != compScores[rhs])
+                    return compScores[lhs] > compScores[rhs];
+                return lhs < rhs;
+            }
+        );
+    }
+
+    Array<u32, 256u> binOffsets;
+    u32 running = cast<u32>(overflowOrder.size());
+    for(usize bRev = 256u; bRev > 0u; --bRev){
+        const usize s = bRev - 1u;
+        binOffsets[s] = running;
+        running += binCounts[s];
+    }
+
+    compOrder.resize(compCount);
+    for(usize i = 0u; i < overflowOrder.size(); ++i)
+        compOrder[i] = overflowOrder[i];
+    for(usize ci = 0u; ci < compCount; ++ci){
+        const u32 sc = compScores[ci];
+        if(sc < 256u){
+            const u32 dst = binOffsets[sc];
+            binOffsets[sc] = dst + 1u;
+            compOrder[dst] = ci;
+        }
+    }
+
+    buckets.resize(bucketCount);
+    for(usize b = 0u; b < bucketCount; ++b)
+        buckets[b].clear();
+    bucketLoads.clear();
+    bucketLoads.resize(bucketCount, 0u);
+
+    if(bucketCount == 0u)
+        return;
+    if(bucketCount == 1u){
+        for(usize oi = 0u; oi < compCount; ++oi)
+            buckets[0u].push_back(compOrder[oi]);
+        return;
+    }
+
+    if(bucketCount <= 128u){
+        Array<u64, 128u> heapLoads;
+        Array<usize, 128u> heapBuckets;
+        for(usize b = 0u; b < bucketCount; ++b){
+            heapLoads[b] = 0u;
+            heapBuckets[b] = b;
+        }
+        for(usize oi = 0u; oi < compCount; ++oi){
+            const usize ci = compOrder[oi];
+            const usize bestBucket = heapBuckets[0u];
+            const u64 newLoad = heapLoads[0u] + cast<u64>(compScores[ci]);
+            buckets[bestBucket].push_back(ci);
+            heapLoads[0u] = newLoad;
+            usize pos = 0u;
+            while(true){
+                const usize left = pos * 2u + 1u;
+                if(left >= bucketCount)
+                    break;
+                usize smallest = left;
+                const usize right = left + 1u;
+                if(right < bucketCount){
+                    if(heapLoads[right] < heapLoads[left] || (heapLoads[right] == heapLoads[left] && heapBuckets[right] < heapBuckets[left]))
+                        smallest = right;
+                }
+                if(newLoad < heapLoads[smallest] || (newLoad == heapLoads[smallest] && bestBucket <= heapBuckets[smallest]))
+                    break;
+                heapLoads[pos] = heapLoads[smallest];
+                heapBuckets[pos] = heapBuckets[smallest];
+                pos = smallest;
+            }
+            heapLoads[pos] = newLoad;
+            heapBuckets[pos] = bestBucket;
+        }
+        for(usize hi = 0u; hi < bucketCount; ++hi)
+            bucketLoads[heapBuckets[hi]] = heapLoads[hi];
+        return;
+    }
+
+    for(usize oi = 0u; oi < compCount; ++oi){
+        const usize ci = compOrder[oi];
+        usize bestBucket = 0u;
+        for(usize b = 1u; b < bucketCount; ++b){
+            if(bucketLoads[b] < bucketLoads[bestBucket])
+                bestBucket = b;
+        }
+        buckets[bestBucket].push_back(ci);
+        bucketLoads[bestBucket] += cast<u64>(compScores[ci]);
+    }
+}
+
+usize ResolveColorSlotIndex(in Array<usize, s_GraphColorCount> colorStarts, in usize flatIndex){
+    usize c = 0u;
+    while(c + 1u < s_GraphColorCount && flatIndex >= colorStarts[c + 1u])
+        ++c;
+    return c;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void QueryBroadPhaseMovedProxy(in PhysicsWorld worldRef, in usize moveIdx, mut Vector<u64> bucket, mut Vector<u32> queryStack){
+    const u32 proxyKey = worldRef.m_broadPhase.moveArray[moveIdx];
+    if(proxyKey == s_NullIndex)
+        return;
+    const u32 treeType = DecodeBroadPhaseTreeType(proxyKey);
+    const u32 proxyId = DecodeBroadPhaseProxyId(proxyKey);
+    if(!worldRef.m_broadPhase.trees[treeType].isValidLeaf(proxyId))
+        return;
+    const u32 shapeIdA = worldRef.m_broadPhase.trees[treeType].userData(proxyId);
+    if(shapeIdA >= worldRef.m_shapes.size() || !worldRef.m_shapes[shapeIdA].alive())
+        return;
+    in Shape shapeA = worldRef.m_shapes[shapeIdA];
+    const Aabb3D queryBox = worldRef.m_broadPhase.trees[treeType].fatAabb(proxyId);
+
+    const u64 queryMask = worldRef.broadPhaseShapeQueryMask(shapeA);
+    const u32 queryLayerMask = worldRef.broadPhaseQueryLayerMask(shapeA.filter);
+    if(queryMask == 0u || queryLayerMask == 0u)
+        return;
+
+    const b8 sensorA = shapeA.isSensor();
+    const b8 allowStaticStaticSensors = worldRef.m_def.enableStaticStaticSensorEvents;
+    const b8 allowKinStaticContacts = worldRef.m_def.enableKinematicStaticContacts;
+    const b8 canSkipLowerMoved = (shapeA.filter.categoryBits != 0u || shapeA.filter.groupIndex <= 0);
+    in PhysicsWorld worldAlias = worldRef;
+    for(usize t = 0u; t < s_TreeCount; ++t){
+        if(treeType == s_TreeStatic && t == s_TreeStatic && !allowStaticStaticSensors)
+            continue;
+        if(worldRef.m_broadPhase.trees[t].root() == s_NullIndex)
+            continue;
+        const b8 nonDynamicPair = (treeType != s_TreeDynamic && t != s_TreeDynamic);
+        const b8 staticStaticPair = (treeType == s_TreeStatic && t == s_TreeStatic);
+        u8 reqNodeFlags = 0u;
+        if(nonDynamicPair && (staticStaticPair || !allowKinStaticContacts) && !sensorA)
+            reqNodeFlags = s_TreeNodeHasSensor;
+        const b8 sameTree = (t == treeType);
+        worldRef.m_broadPhase.trees[t].queryAabbFilteredMovedScratch(
+            queryBox,
+            queryMask,
+            queryLayerMask,
+            reqNodeFlags,
+            lambda[in worldAlias, in sameTree, in shapeIdA, in shapeA, in sensorA, in nonDynamicPair, in staticStaticPair, in allowStaticStaticSensors, in allowKinStaticContacts, in canSkipLowerMoved, mut bucket](in u32 otherProxyId, in u32 shapeIdB, in b8 otherMoved) -> b8{
+                if(shapeIdB == shapeIdA)
+                    return true;
+                if(sameTree && canSkipLowerMoved && shapeIdB < shapeIdA && otherMoved)
+                    return true;
+                if(shapeIdB >= worldAlias.m_shapes.size() || !worldAlias.m_shapes[shapeIdB].alive())
+                    return true;
+                in Shape shapeB = worldAlias.m_shapes[shapeIdB];
+                const b8 sensorB = shapeB.isSensor();
+                if(staticStaticPair && !(allowStaticStaticSensors && (sensorA || sensorB)))
+                    return true;
+                if(nonDynamicPair && !staticStaticPair && !sensorA && !sensorB && !allowKinStaticContacts)
+                    return true;
+                if(shapeA.bodyId == shapeB.bodyId)
+                    return true;
+                if(!worldAlias.shouldCollideShapePair(shapeA, shapeB))
+                    return true;
+                const u64 pairKey = PackUnorderedU32Pair(cast<isize>(shapeIdA), cast<isize>(shapeIdB));
+                if(worldAlias.m_pairContactMap.find(pairKey) != worldAlias.m_pairContactMap.end())
+                    return true;
+                if(!sensorA && !sensorB && (worldAlias.areBodiesConnectedNonColliding(shapeA.bodyId, shapeB.bodyId) || worldAlias.isBodyPairIgnoredInternal(shapeA.bodyId, shapeB.bodyId)))
+                    return true;
+                bucket.push_back(pairKey);
+                return true;
+            },
+            queryStack
+        );
+    }
+}
+
+void ConsumeBroadPhaseCandidateKeys(mut PhysicsWorld world, mut Vector<u64> keys, mut u32 outPairCount){
+    if(keys.empty())
+        return;
+    if(keys.size() > 1u){
+        SortSequence<u64>(keys, lambda[](in u64 lhs, in u64 rhs) -> b8{
+            return lhs < rhs;
+        });
+    }
+    u64 prevKey = u64.max;
+    for(usize i = 0u; i < keys.size(); ++i){
+        const u64 key = keys[i];
+        if(key == prevKey)
+            continue;
+        prevKey = key;
+        ++outPairCount;
+        const u32 orderedA = cast<u32>(key >> 32u);
+        const u32 orderedB = cast<u32>(key & 0xffffffffu);
+        world.createContactFromUniqueNewPair(orderedA, orderedB, key);
+    }
+}
+
+void UpdateBroadPhasePairsCpu(mut PhysicsWorld world, mut u32 outPairCount){
+    outPairCount = 0u;
+    const usize moveCount = world.m_broadPhase.moveArray.size();
+    if(moveCount == 0u)
+        return;
+
+    usize usedBucketCount = 1u;
+    if(IsPhysicsCpuParallelEnabled(world) && moveCount >= s_CpuParallelThreshold){
+        const usize grain = ComputePhysicsGrain(moveCount, cast<usize>(16u));
+        usedBucketCount = (moveCount + grain - 1u) / grain;
+        if(world.m_broadPhase.workerBuckets.size() < usedBucketCount)
+            world.m_broadPhase.workerBuckets.resize(usedBucketCount);
+        if(world.m_broadPhase.workerQueryStacks.size() < usedBucketCount)
+            world.m_broadPhase.workerQueryStacks.resize(usedBucketCount);
+        for(usize i = 0u; i < usedBucketCount; ++i)
+            world.m_broadPhase.workerBuckets[i].clear();
+
+        in PhysicsWorld worldRef = world;
+        mut Span<Vector<u64>> bucketsMut(world.m_broadPhase.workerBuckets);
+        mut Span<Vector<u32>> stacksMut(world.m_broadPhase.workerQueryStacks);
+        parallel_for(usize chunkIdx = 0u; chunkIdx < usedBucketCount; ++chunkIdx){
+            const usize startIdx = chunkIdx * grain;
+            const usize endIdx = Min(startIdx + grain, moveCount);
+            mut Vector<u64> localBucket = bucketsMut[chunkIdx];
+            mut Vector<u32> queryStack = stacksMut[chunkIdx];
+            queryStack.clear();
+            for(usize moveIdx = startIdx; moveIdx < endIdx; ++moveIdx)
+                QueryBroadPhaseMovedProxy(worldRef, moveIdx, localBucket, queryStack);
+        }
+    }
+    else{
+        usedBucketCount = 1u;
+        if(world.m_broadPhase.workerBuckets.size() < 1u)
+            world.m_broadPhase.workerBuckets.resize(1u);
+        if(world.m_broadPhase.workerQueryStacks.size() < 1u)
+            world.m_broadPhase.workerQueryStacks.resize(1u);
+        world.m_broadPhase.workerBuckets[0u].clear();
+        mut Vector<u64> bucket = world.m_broadPhase.workerBuckets[0u];
+        mut Vector<u32> queryStack = world.m_broadPhase.workerQueryStacks[0u];
+        in PhysicsWorld worldRef = world;
+        for(usize moveIdx = 0u; moveIdx < moveCount; ++moveIdx)
+            QueryBroadPhaseMovedProxy(worldRef, moveIdx, bucket, queryStack);
+    }
+
+    if(usedBucketCount == 1u){
+        ConsumeBroadPhaseCandidateKeys(world, world.m_broadPhase.workerBuckets[0u], outPairCount);
+    }
+    else{
+        usize totalCandidates = 0u;
+        for(usize i = 0u; i < usedBucketCount; ++i)
+            totalCandidates += world.m_broadPhase.workerBuckets[i].size();
+
+        if(totalCandidates > 0u){
+            mut Vector<u64> candidateKeys = world.m_cpuScratch.candidateKeys;
+            candidateKeys.clear();
+            candidateKeys.reserve(totalCandidates);
+            for(usize i = 0u; i < usedBucketCount; ++i){
+                in Vector<u64> bucket = world.m_broadPhase.workerBuckets[i];
+                for(usize j = 0u; j < bucket.size(); ++j)
+                    candidateKeys.push_back(bucket[j]);
+            }
+            ConsumeBroadPhaseCandidateKeys(world, candidateKeys, outPairCount);
+        }
+    }
+
+    world.m_broadPhase.clearMoves();
+}
+
+VectorSingle ComputePredictedBodyDisplacement(in Body b, in Vector<SolverSet> sets, in VectorSingle gravity, in f32 dt){
+    if(b.type == BodyType::Static || b.setIndex != s_AwakeSetIndex || dt <= 0.0f)
+        return VectorSingle(0.0f);
+    in BodySim sim = sets[b.setIndex].sims[b.localIndex];
+    in BodyState state = sets[b.setIndex].states[b.localIndex];
+    VectorSingle disp = VectorSingle(state.linearVelocity) * dt;
+    if(b.type == BodyType::Dynamic)
+        disp = disp + gravity * (0.5f * sim.gravityScale * dt * dt);
+    return ApplyLinearLocks(disp, b.flags);
+}
+
+VectorSingle ComputePredictedBodyRotationEnd(in Body b, in VectorSingle rot, in Vector<SolverSet> sets, in f32 dt){
+    if(b.type == BodyType::Static || b.setIndex != s_AwakeSetIndex || dt <= 0.0f)
+        return rot;
+    in BodyState state = sets[b.setIndex].states[b.localIndex];
+    const VectorSingle w = ApplyAngularLocks(VectorSingle(state.angularVelocity), b.flags);
+    if(LengthSq(VectorSingle(w, 0.0f).xyz) <= 1.0e-12f)
+        return rot;
+    return SafeNormalizeQuat(QuaternionMultiply(IntegrateDeltaQuaternion(QuaternionIdentity(), w, dt), rot));
+}
+
+void ApplyBodyEnlargeFlags(
+    mut Body body,
+    mut BodySim sim,
+    mut BodyState state,
+    in b8 isFast,
+    in u32 fastBit,
+    in u32 speedCapBit,
+    in u32 toiBit
+){
+    u32 bFlags = body.flags & ~(toiBit | speedCapBit | fastBit);
+    u32 sFlags = sim.flags & ~(toiBit | speedCapBit | fastBit);
+    u32 stFlags = state.flags() & ~(toiBit | speedCapBit | fastBit);
+    if(isFast){
+        bFlags |= fastBit;
+        sFlags |= fastBit;
+        stFlags |= fastBit;
+    }
+    if(bFlags != body.flags)
+        body.flags = bFlags;
+    if(sFlags != sim.flags)
+        sim.flags = sFlags;
+    if(stFlags != state.flags())
+        state.setFlags(stFlags);
+}
+
+void UpdateEnlargedBodyShapes(
+    mut PhysicsWorld world,
+    mut Body body,
+    in b8 enlarge,
+    in VectorSingle disp
+){
+    const u32 hasEnlargedBit = cast<u32>(BodyFlags::HasEnlargedShapeAabb);
+    if(enlarge)
+        body.flags |= hasEnlargedBit;
+    else
+        body.flags &= ~hasEnlargedBit;
+
+    u32 shapeIdx = body.headShapeId;
+    while(shapeIdx != s_NullIndex){
+        mut Shape shape = world.m_shapes[shapeIdx];
+        shape.setFlag(ShapeFlags::EnlargeAabb, enlarge);
+        if(enlarge && shape.proxyKey != s_NullIndex){
+            const VectorSingle baseMin(shape.aabb.lowerBound);
+            const VectorSingle baseMax(shape.aabb.upperBound);
+            const Aabb3D sweptAabb(Min(baseMin, baseMin + disp), Max(baseMax, baseMax + disp));
+            if(world.m_broadPhase.needsMove(shape.proxyKey, sweptAabb, true))
+                world.m_broadPhase.moveProxyUnchecked(shape.proxyKey, sweptAabb, disp);
+        }
+        shapeIdx = shape.nextShapeId;
+    }
+}
+
+b8 EvaluateAndApplyBodyEnlargeStep(
+    mut Body body,
+    mut BodySim sim,
+    mut BodyState state,
+    in VectorSingle gravity,
+    in f32 dt,
+    in b8 canEnlarge,
+    in b8 globalCcd,
+    mut b8 outIsFastOrBullet,
+    mut b8 outHadEnlarged,
+    mut VectorSingle outDisp
+){
+    const u32 fastBit = cast<u32>(BodyFlags::IsFast);
+    const u32 speedCapBit = cast<u32>(BodyFlags::IsSpeedCapped);
+    const u32 toiBit = cast<u32>(BodyFlags::HadTimeOfImpact);
+    const u32 bulletBit = cast<u32>(BodyFlags::IsBullet);
+    const u32 hasEnlargedBit = cast<u32>(BodyFlags::HasEnlargedShapeAabb);
+    const b8 isBullet = ((body.flags & bulletBit) != 0u) || (globalCcd && body.type == BodyType::Dynamic);
+    b8 isFast = false;
+    b8 enlarge = false;
+    outDisp = VectorSingle(0.0f);
+    if(canEnlarge && body.type != BodyType::Static){
+        outDisp = VectorSingle(state.linearVelocity) * dt;
+        if(body.type == BodyType::Dynamic)
+            outDisp = outDisp + gravity * (0.5f * sim.gravityScale * dt * dt);
+        outDisp = ApplyLinearLocks(outDisp, body.flags);
+        const f32 dispLenSq = LengthSq(VectorSingle(outDisp, 0.0f).xyz);
+        const f32 fastThresh = Max(sim.minExtent() * 0.5f, s_LinearSlop * 4.0f);
+        isFast = dispLenSq > fastThresh * fastThresh;
+        if(isBullet || isFast){
+            f32 maxDist = s_MaxSweptSpeculativeDistance;
+            if(isBullet)
+                maxDist = s_MaxBulletSweepDistance;
+            if(dispLenSq > maxDist * maxDist && dispLenSq > s_NormalizeEpsilonSq)
+                outDisp = outDisp * (maxDist * Rsqrt(VectorSingle(dispLenSq)).x);
+            enlarge = true;
+        }
+    }
+    outIsFastOrBullet = isFast || isBullet;
+    outHadEnlarged = (body.flags & hasEnlargedBit) != 0u;
+    ApplyBodyEnlargeFlags(body, sim, state, isFast, fastBit, speedCapBit, toiBit);
+    return enlarge;
+}
+
+void EnlargeFastAndBulletBroadphaseBounds(mut PhysicsWorld world, in f32 dt){
+    mut SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+    const usize awakeCount = awakeSet.sims.size();
+    if(awakeCount == 0u){
+        world.m_cpuScratch.parEnlargeAnyMoved = false;
+        return;
+    }
+
+    if(IsPhysicsCpuParallelEnabled(world) && awakeCount >= s_CpuParallelThreshold){
+        const VectorSingle gravity = VectorSingle(world.m_def.gravity);
+        const b8 canEnlarge = dt > 0.0f && world.m_def.enableContinuous;
+        const b8 globalCcd = world.m_def.enableGlobalCcd;
+
+        mut Vector<f32x4> disps = world.m_cpuScratch.parEnlargeDisps;
+        mut Vector<u8> actions = world.m_cpuScratch.parEnlargeFlags;
+        disps.resize(awakeCount);
+        actions.resize(awakeCount);
+
+        mut Span<Body> bodiesMut(world.m_bodies);
+        mut Span<BodySim> simsMut(awakeSet.sims);
+        mut Span<BodyState> statesMut(awakeSet.states);
+        mut Span<f32x4> dispsSpan(disps);
+        mut Span<u8> actionsSpan(actions);
+        const usize rawGrain = ComputePhysicsGrain(awakeCount, cast<usize>(64u));
+        const usize grain = ((rawGrain + 63u) / 64u) * 64u;
+        parallel_for(usize i = 0u; i < awakeCount; i += grain){
+            mut BodySim sim = simsMut[i];
+            mut BodyState state = statesMut[i];
+            mut Body body = bodiesMut[sim.bodyId];
+
+            b8 isFastOrBullet = false;
+            b8 hadEnlarged = false;
+            VectorSingle disp(0.0f);
+            const b8 enlarge = EvaluateAndApplyBodyEnlargeStep(body, sim, state, gravity, dt, canEnlarge, globalCcd, isFastOrBullet, hadEnlarged, disp);
+
+            u8 act = 0u;
+            if(enlarge){
+                act = 2u;
+                dispsSpan[i] = f32x4(disp, 0.0f);
+            }
+            else if(hadEnlarged){
+                act = 1u;
+            }
+            if(isFastOrBullet)
+                act |= 4u;
+            actionsSpan[i] = act;
+        }
+        b8 anyFastOrBullet = false;
+        for(usize i = 0u; i < awakeCount; ++i){
+            const u8 rawAct = actions[i];
+            if((rawAct & 4u) != 0u)
+                anyFastOrBullet = true;
+            const u8 act = rawAct & 3u;
+            if(act == 0u)
+                continue;
+            mut Body body = world.m_bodies[awakeSet.sims[i].bodyId];
+            UpdateEnlargedBodyShapes(world, body, act == 2u, VectorSingle(disps[i], 0.0f));
+        }
+        world.m_cpuScratch.parEnlargeAnyMoved = anyFastOrBullet;
+        return;
+    }
+
+    const VectorSingle gravity = VectorSingle(world.m_def.gravity);
+    const b8 canEnlarge = dt > 0.0f && world.m_def.enableContinuous;
+    const b8 globalCcd = world.m_def.enableGlobalCcd;
+    b8 anyFastOrBullet = false;
+
+    for(usize i = 0u; i < awakeCount; ++i){
+        mut BodySim sim = awakeSet.sims[i];
+        mut BodyState state = awakeSet.states[i];
+        mut Body body = world.m_bodies[sim.bodyId];
+
+        b8 isFastOrBullet = false;
+        b8 hadEnlarged = false;
+        VectorSingle disp(0.0f);
+        const b8 enlarge = EvaluateAndApplyBodyEnlargeStep(body, sim, state, gravity, dt, canEnlarge, globalCcd, isFastOrBullet, hadEnlarged, disp);
+        if(isFastOrBullet)
+            anyFastOrBullet = true;
+
+        if(enlarge || hadEnlarged)
+            UpdateEnlargedBodyShapes(world, body, enlarge, disp);
+    }
+    world.m_cpuScratch.parEnlargeAnyMoved = anyFastOrBullet;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

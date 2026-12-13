@@ -5,7 +5,7 @@
 #include <impl/ecs_render/mesh/mesh_system.adhd>
 #include <impl/ecs_render/mesh/mesh_view_private.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
-#include <impl/ecs_render/kernel/task_graph_queue_lookup.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 
 

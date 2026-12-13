@@ -8,7 +8,7 @@
 #error "NWB_CAUSTIC_PHOTON_TRANSPORT is fixed by this photon shader source"
 #endif
 
-#include "sw_binding_slots.adhd"
+#include "photon_binding_slots.adhd"
 #include "caustic_photon_common.adhd"
 #include "impl/ecs_render/bvh/bvh_common.adhd"
 #include "impl/ecs_render/bvh/ray_intersect.adhd"

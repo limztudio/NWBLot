@@ -1,0 +1,985 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsWorld::clear(){
+    this.m_bodies.clear();
+    this.m_freeBodyIds.clear();
+    this.m_shapes.clear();
+    this.m_freeShapeIds.clear();
+    this.m_hullShapes.clear();
+    this.m_hullLocalAabbs.clear();
+    this.m_hullRefCounts.clear();
+    this.m_hullGenerations.clear();
+    this.m_hullOwnedByUser.clear();
+    this.m_freeHullShapeIds.clear();
+    this.m_meshShapes.clear();
+    this.m_meshRefCounts.clear();
+    this.m_meshGenerations.clear();
+    this.m_meshOwnedByUser.clear();
+    this.m_freeMeshShapeIds.clear();
+    this.m_meshRefitCaches.clear();
+    this.m_heightfieldShapes.clear();
+    this.m_heightfieldRefCounts.clear();
+    this.m_heightfieldGenerations.clear();
+    this.m_heightfieldOwnedByUser.clear();
+    this.m_freeHeightfieldShapeIds.clear();
+    this.m_compoundShapes.clear();
+    this.m_compoundRefCounts.clear();
+    this.m_compoundGenerations.clear();
+    this.m_compoundOwnedByUser.clear();
+    this.m_freeCompoundShapeIds.clear();
+    this.m_scaledShapes.clear();
+    this.m_scaledRefCounts.clear();
+    this.m_scaledGenerations.clear();
+    this.m_scaledOwnedByUser.clear();
+    this.m_freeScaledShapeIds.clear();
+    this.m_chainShapes.clear();
+    this.m_chainRefCounts.clear();
+    this.m_chainGenerations.clear();
+    this.m_chainOwnedByUser.clear();
+    this.m_freeChainShapeIds.clear();
+    this.m_sdfShapes.clear();
+    this.m_sdfRefCounts.clear();
+    this.m_sdfGenerations.clear();
+    this.m_sdfOwnedByUser.clear();
+    this.m_freeSdfShapeIds.clear();
+    this.m_worldOriginOffset = f64x4(0.0, 0.0, 0.0, 0.0);
+    this.m_contacts.clear();
+    this.m_freeContactIds.clear();
+    this.m_pairContactMap.clear();
+    this.m_extraContactManifolds.clear();
+    this.m_sensorContactIds.clear();
+    this.m_sensorSlotByContactId.clear();
+    this.m_ignoredBodyPairs.clear();
+    this.m_ignoredBodyPairCounts.clear();
+    this.m_ignoredBodyPeers.clear();
+    this.m_joints.clear();
+    this.m_freeJointIds.clear();
+    this.m_jointExtraData.clear();
+    this.m_freeJointExtraData.clear();
+    this.m_solverSets.clear();
+    this.m_freeSolverSetIds.clear();
+    this.m_islands.clear();
+    this.m_freeIslandIds.clear();
+    this.m_graph.clear();
+    this.m_broadPhase.clear();
+    this.m_cpuScratch.clear();
+    this.m_bodyMoveEvents.clear();
+    this.m_contactBeginEvents.clear();
+    this.m_contactEndEvents.clear();
+    this.m_contactPersistEvents.clear();
+    this.m_contactHitEvents.clear();
+    this.m_sensorBeginEvents.clear();
+    this.m_sensorEndEvents.clear();
+    this.m_sensorStayEvents.clear();
+    this.m_bodyWakeEvents.clear();
+    this.m_jointBreakEvents.clear();
+    this.m_pendingContactEndEvents.clear();
+    this.m_pendingSensorEndEvents.clear();
+    this.m_pendingBodyWakeEvents.clear();
+    this.m_bodyEventListeners.clear();
+    this.m_shapeEventListeners.clear();
+    this.m_bodyListenerEventMask = 0u;
+    this.m_shapeListenerEventMask = 0u;
+    this.m_inStep = false;
+    this.m_hasDirtyBodyMass = false;
+    this.m_dirtyMassBodyIds.clear();
+    this.m_cpuBroadphaseDirty = false;
+    this.m_sensorEventShapeCount = 0u;
+    this.m_hitEventShapeCount = 0u;
+    this.m_restitutionShapeCount = 0u;
+    this.m_breakableJointCount = 0u;
+    this.m_bulletBodyCount = 0u;
+    this.m_nonDefaultBroadPhaseLayerMaskCount = 0u;
+    this.m_gpuUnsupportedFilterShapeCount = 0u;
+    this.m_referenceJointCount = 0u;
+    this.m_gpuUnsupportedGeomRefTotal = 0u;
+    this.m_activeShapeCount = 0u;
+    this.m_shapelessDynamicBodyCount = 0u;
+    this.m_dynamicMeshShapeCount = 0u;
+    this.m_customSolverIterBodyCount = 0u;
+    this.m_ignoredBodyPairCounts.clear();
+    this.m_worldGeneration = AllocateWrappingIdentity<PhysicsWorld>();
+    this.m_lastStats = WorldStepStats();
+    this.m_customFilterCallback.reset();
+    this.m_preSolveCallback.reset();
+    this.m_postSolveCallback.reset();
+    this.m_triangleFilterCallback.reset();
+    this.m_subShapeFilterCallback.reset();
+    this.m_materialCombineCallback.reset();
+    this.markAllSetsTopologyDirty();
+    ++this.m_hullPoolVersion;
+    ++this.m_meshPoolVersion;
+    ++this.m_heightfieldPoolVersion;
+    ++this.m_compoundPoolVersion;
+    ++this.m_scaledPoolVersion;
+    ++this.m_chainPoolVersion;
+    ++this.m_sdfPoolVersion;
+    ++this.m_poseMutationVersion;
+    ++this.m_stepPoseVersion;
+    ++this.m_nonCollideJointVersion;
+    this.initDefaultSets();
+}
+
+void PhysicsWorld::markSetTopologyDirty(in u32 setIndex){
+    if(setIndex == s_StaticSetIndex)
+        ++this.m_staticSetStamp;
+    else if(setIndex == s_AwakeSetIndex)
+        ++this.m_awakeSetStamp;
+    else if(setIndex >= 3u)
+        ++this.m_sleepingSetStamp;
+    ++this.m_topologyVersion;
+}
+
+void PhysicsWorld::syncBodyBroadphaseProxies(in u32 bodyIdx){
+    if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
+        return;
+    u32 shapeIdx = this.m_bodies[bodyIdx].headShapeId;
+    while(shapeIdx != s_NullIndex){
+        in Shape shape = this.m_shapes[shapeIdx];
+        if(shape.alive() && shape.proxyKey != s_NullIndex)
+            this.m_broadPhase.moveProxy(shape.proxyKey, shape.aabb, VectorSingle(0.0f));
+        shapeIdx = shape.nextShapeId;
+    }
+}
+
+void PhysicsWorld::ensureCpuBroadphaseSynced(){
+    if(!this.m_cpuBroadphaseDirty)
+        return;
+    if(s_AwakeSetIndex < this.m_solverSets.size()){
+        in Vector<BodySim> awakeSims = this.m_solverSets[s_AwakeSetIndex].sims;
+        for(usize i = 0u; i < awakeSims.size(); ++i)
+            this.syncBodyBroadphaseProxies(awakeSims[i].bodyId);
+    }
+    this.m_cpuBroadphaseDirty = false;
+}
+
+void PhysicsWorld::optimizeBroadPhaseTreeInternal(in u32 treeIdx){
+    if(treeIdx >= s_TreeCount)
+        return;
+    Vector<u32> oldToNew;
+    this.m_broadPhase.optimizeTree(treeIdx, oldToNew);
+    in Vector<TreeNode> nodes = this.m_broadPhase.trees[treeIdx].nodes();
+    for(usize ni = 0u; ni < nodes.size(); ++ni){
+        in TreeNode node = nodes[ni];
+        if(node.height == 0 && node.isLeaf()){
+            const u32 shapeIdx = node.userData();
+            if(cast<usize>(shapeIdx) < this.m_shapes.size() && this.m_shapes[shapeIdx].alive())
+                this.m_shapes[shapeIdx].proxyKey = EncodeBroadPhaseProxyKey(cast<u32>(ni), treeIdx);
+        }
+    }
+}
+
+void PhysicsWorld::optimizeBroadPhase(in b8 includeDynamicAndKinematic){
+    this.ensureCpuBroadphaseSynced();
+    this.optimizeBroadPhaseTreeInternal(s_TreeStatic);
+    if(includeDynamicAndKinematic){
+        this.optimizeBroadPhaseTreeInternal(s_TreeKinematic);
+        this.optimizeBroadPhaseTreeInternal(s_TreeDynamic);
+    }
+}
+
+u8 PhysicsWorld::computeShapeTreeNodeFlags(in Shape shape)const{
+    if(shape.isSensor()){
+        u8 flags = s_TreeNodeHasSensor;
+        if(shape.enableSensorEvents())
+            flags |= s_TreeNodeHasSensorEvents;
+        return flags;
+    }
+    return s_TreeNodeHasNonSensor;
+}
+
+void PhysicsWorld::drainWakeTargetsFrom(in usize baseOffset, in b8 directGraphWake){
+    const usize endOffset = this.m_cpuScratch.wakeTargets.size();
+    for(usize wi = baseOffset; wi < endOffset; ++wi){
+        const u32 targetIdx = this.m_cpuScratch.wakeTargets[wi];
+        if(directGraphWake){
+            WakeBodyWithGraph(
+                this.m_graph,
+                this.m_bodies,
+                this.m_islands,
+                this.m_solverSets,
+                this.m_freeSolverSetIds,
+                this.m_contacts,
+                targetIdx
+            );
+        }
+        else{
+            this.wakeBody(this.makeBodyId(targetIdx));
+        }
+    }
+    this.m_cpuScratch.wakeTargets.resize(baseOffset);
+}
+
+void PhysicsWorld::wakeOverlappingSleepingBodies(in Aabb3D worldBox, in u32 ignoreBodyIdx){
+    const usize wakeBase = this.m_cpuScratch.wakeTargets.size();
+    mut Vector<u32> wakeTargets = this.m_cpuScratch.wakeTargets;
+    in PhysicsWorld worldRef = this;
+    this.m_broadPhase.trees[s_TreeDynamic].queryAabbFiltered(
+        worldBox,
+        u64.max,
+        u32.max,
+        0u,
+        lambda[in worldRef, in ignoreBodyIdx, mut wakeTargets](in u32 proxyId, in u32 otherShapeIdx) -> b8{
+            if(otherShapeIdx < worldRef.m_shapes.size() && worldRef.m_shapes[otherShapeIdx].alive()){
+                const u32 otherBody = worldRef.m_shapes[otherShapeIdx].bodyId;
+                if(otherBody != ignoreBodyIdx && otherBody < worldRef.m_bodies.size() && worldRef.m_bodies[otherBody].alive && worldRef.m_bodies[otherBody].setIndex >= 3u)
+                    wakeTargets.push_back(otherBody);
+            }
+            return true;
+        }
+    );
+    this.drainWakeTargetsFrom(wakeBase, false);
+}
+
+b8 PhysicsWorld::unwrapCompoundGeometryIndex(in Shape shape, mut u32 outCompIdx)const{
+    ShapeType curType = shape.type;
+    u32 curIdx = shape.geometryIndex;
+    for(u32 d = 0u; d < 8u && curType == ShapeType::Scaled; ++d){
+        if(curIdx >= this.m_scaledShapes.size())
+            return false;
+        curType = this.m_scaledShapes[curIdx].childType;
+        curIdx = this.m_scaledShapes[curIdx].childGeometryIndex;
+    }
+    if(curType != ShapeType::Compound || curIdx >= this.m_compoundShapes.size())
+        return false;
+    outCompIdx = curIdx;
+    return true;
+}
+
+u64 PhysicsWorld::computeShapeTreeCategoryBits(in Shape shape)const{
+    u32 compIdx = s_NullIndex;
+    if(!this.unwrapCompoundGeometryIndex(shape, compIdx))
+        return shape.filter.categoryBits;
+    in CompoundShape comp = this.m_compoundShapes[compIdx];
+    if(comp.children.empty())
+        return shape.filter.categoryBits;
+    u64 mask = 0u;
+    for(usize i = 0u; i < comp.children.size(); ++i){
+        in CompoundSubShape ch = comp.children[i];
+        if(ch.overrideFilter)
+            mask |= ch.filter.categoryBits;
+        else
+            mask |= shape.filter.categoryBits;
+    }
+    return mask;
+}
+
+u64 PhysicsWorld::broadPhaseShapeQueryMask(in Shape shape)const{
+    u32 compIdx = s_NullIndex;
+    if(!this.unwrapCompoundGeometryIndex(shape, compIdx))
+        return this.broadPhaseQueryMask(shape.filter);
+    in CompoundShape comp = this.m_compoundShapes[compIdx];
+    if(comp.children.empty())
+        return this.broadPhaseQueryMask(shape.filter);
+    u64 mask = 0u;
+    for(usize i = 0u; i < comp.children.size(); ++i){
+        in CompoundSubShape ch = comp.children[i];
+        if(ch.overrideFilter)
+            mask |= this.broadPhaseQueryMask(ch.filter);
+        else
+            mask |= this.broadPhaseQueryMask(shape.filter);
+    }
+    return mask;
+}
+
+b8 PhysicsWorld::shouldCollideShapeWithFilter(in Shape shape, in Filter queryFilter)const{
+    u32 compIdx = s_NullIndex;
+    if(!this.unwrapCompoundGeometryIndex(shape, compIdx))
+        return ShouldCollideFiltersWithLayers(queryFilter, shape.filter, this.m_def.broadPhaseLayerMasks);
+    in CompoundShape comp = this.m_compoundShapes[compIdx];
+    if(comp.children.empty())
+        return ShouldCollideFiltersWithLayers(queryFilter, shape.filter, this.m_def.broadPhaseLayerMasks);
+    for(usize i = 0u; i < comp.children.size(); ++i){
+        in CompoundSubShape ch = comp.children[i];
+        if(ch.overrideFilter){
+            if(ShouldCollideFiltersWithLayers(queryFilter, ch.filter, this.m_def.broadPhaseLayerMasks))
+                return true;
+        }
+        else if(ShouldCollideFiltersWithLayers(queryFilter, shape.filter, this.m_def.broadPhaseLayerMasks)){
+            return true;
+        }
+    }
+    return false;
+}
+
+b8 PhysicsWorld::shouldCollideShapePair(in Shape shapeA, in Shape shapeB)const{
+    u32 compIdxB = s_NullIndex;
+    if(!this.unwrapCompoundGeometryIndex(shapeB, compIdxB))
+        return this.shouldCollideShapeWithFilter(shapeA, shapeB.filter);
+    in CompoundShape compB = this.m_compoundShapes[compIdxB];
+    if(compB.children.empty())
+        return this.shouldCollideShapeWithFilter(shapeA, shapeB.filter);
+    for(usize i = 0u; i < compB.children.size(); ++i){
+        in CompoundSubShape chB = compB.children[i];
+        if(chB.overrideFilter){
+            if(this.shouldCollideShapeWithFilter(shapeA, chB.filter))
+                return true;
+        }
+        else if(this.shouldCollideShapeWithFilter(shapeA, shapeB.filter)){
+            return true;
+        }
+    }
+    return false;
+}
+
+void PhysicsWorld::wakeBodyNeighbors(in u32 bodyIdx){
+    if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
+        return;
+
+    const usize wakeBase = this.m_cpuScratch.wakeTargets.size();
+    u32 cKey = this.m_bodies[bodyIdx].headContactKey;
+    while(cKey != s_NullIndex){
+        const u32 cId = DecodeContactKeyId(cKey);
+        const u32 edgeIdx = DecodeContactKeyEdge(cKey);
+        in Contact c = this.m_contacts[cId];
+        const u32 otherBody = c.edges[edgeIdx ^ 1u].bodyId;
+        if(otherBody < this.m_bodies.size() && this.m_bodies[otherBody].alive && this.m_bodies[otherBody].type == BodyType::Dynamic && this.m_bodies[otherBody].setIndex >= 3u)
+            this.m_cpuScratch.wakeTargets.push_back(otherBody);
+        cKey = c.edges[edgeIdx].nextKey;
+    }
+
+    u32 jKey = this.m_bodies[bodyIdx].headJointKey;
+    while(jKey != s_NullIndex){
+        const u32 jId = DecodeJointKeyId(jKey);
+        const u32 edgeIdx = DecodeJointKeyEdge(jKey);
+        in Joint j = this.m_joints[jId];
+        if(j.alive() && j.enabled()){
+            const u32 otherBody = j.edges[edgeIdx ^ 1u].bodyId;
+            if(otherBody < this.m_bodies.size() && this.m_bodies[otherBody].alive && this.m_bodies[otherBody].type == BodyType::Dynamic && this.m_bodies[otherBody].setIndex >= 3u)
+                this.m_cpuScratch.wakeTargets.push_back(otherBody);
+        }
+        jKey = j.edges[edgeIdx].nextKey;
+    }
+
+    this.drainWakeTargetsFrom(wakeBase, false);
+}
+
+void PhysicsWorld::wakeShapeNeighbors(in u32 shapeIdx){
+    if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
+        return;
+    const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
+    if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
+        return;
+
+    const usize wakeBase = this.m_cpuScratch.wakeTargets.size();
+    u32 cKey = this.m_bodies[bodyIdx].headContactKey;
+    while(cKey != s_NullIndex){
+        const u32 cId = DecodeContactKeyId(cKey);
+        const u32 edgeIdx = DecodeContactKeyEdge(cKey);
+        in Contact c = this.m_contacts[cId];
+        if(c.shapeIdA == shapeIdx || c.shapeIdB == shapeIdx){
+            const u32 otherBody = c.edges[edgeIdx ^ 1u].bodyId;
+            if(otherBody < this.m_bodies.size() && this.m_bodies[otherBody].alive && this.m_bodies[otherBody].type == BodyType::Dynamic && this.m_bodies[otherBody].setIndex >= 3u)
+                this.m_cpuScratch.wakeTargets.push_back(otherBody);
+        }
+        cKey = c.edges[edgeIdx].nextKey;
+    }
+
+    this.drainWakeTargetsFrom(wakeBase, false);
+}
+
+void PhysicsWorld::zeroShapeContactWarmStart(in u32 shapeIdx){
+    if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
+        return;
+    const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
+    if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
+        return;
+
+    u32 cKey = this.m_bodies[bodyIdx].headContactKey;
+    while(cKey != s_NullIndex){
+        const u32 cId = DecodeContactKeyId(cKey);
+        const u32 edgeIdx = DecodeContactKeyEdge(cKey);
+        mut Contact c = this.m_contacts[cId];
+        if(c.shapeIdA == shapeIdx || c.shapeIdB == shapeIdx){
+            c.manifold.frictionImpulse = f32x2u(0.0f, 0.0f);
+            c.manifold.setTwistImpulse(0.0f);
+            c.manifold.setRollingImpulse(VectorSingle(0.0f));
+            const u32 ptCount = c.manifold.pointCount();
+            for(u32 p = 0u; p < ptCount; ++p){
+                c.manifold.points[p].setNormalImpulse(0.0f);
+                c.manifold.points[p].setTotalNormalImpulse(0.0f);
+                c.manifold.setPersisted(p, false);
+            }
+        }
+        cKey = c.edges[edgeIdx].nextKey;
+    }
+}
+
+void PhysicsWorld::refreshShapeContactEventFlags(in u32 shapeIdx){
+    if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
+        return;
+    const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
+    if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
+        return;
+
+    u32 cKey = this.m_bodies[bodyIdx].headContactKey;
+    while(cKey != s_NullIndex){
+        const u32 cId = DecodeContactKeyId(cKey);
+        const u32 edgeIdx = DecodeContactKeyEdge(cKey);
+        mut Contact c = this.m_contacts[cId];
+        if(c.shapeIdA == shapeIdx || c.shapeIdB == shapeIdx){
+            in Shape sA = this.m_shapes[c.shapeIdA];
+            in Shape sB = this.m_shapes[c.shapeIdB];
+            const u32 cEvtMask =
+                cast<u32>(ContactFlags::EnableContactEvents)
+                | cast<u32>(ContactFlags::EnableHitEvents)
+                | cast<u32>(ContactFlags::EnableSensorEvents)
+            ;
+            c.flags &= ~cEvtMask;
+            if(sA.enableContactEvents() || sB.enableContactEvents())
+                c.flags |= cast<u32>(ContactFlags::EnableContactEvents);
+            if(sA.enableHitEvents() || sB.enableHitEvents())
+                c.flags |= cast<u32>(ContactFlags::EnableHitEvents);
+            if((sA.isSensor() && sA.enableSensorEvents()) || (sB.isSensor() && sB.enableSensorEvents()))
+                c.flags |= cast<u32>(ContactFlags::EnableSensorEvents);
+        }
+        cKey = c.edges[edgeIdx].nextKey;
+    }
+}
+
+void PhysicsWorld::recomputeDerivedCounts(){
+    u32 nonDefMasks = 0u;
+    for(usize li = 0u; li < 32u; ++li){
+        if(this.m_def.broadPhaseLayerMasks[li] != u32.max)
+            ++nonDefMasks;
+    }
+    this.m_nonDefaultBroadPhaseLayerMaskCount = nonDefMasks;
+
+    u32 activeShapes = 0u;
+    u32 gpuUnsupShapes = 0u;
+    for(usize si = 0u; si < this.m_shapes.size(); ++si){
+        in Shape s = this.m_shapes[si];
+        if(!s.alive())
+            continue;
+        if(s.bodyId < this.m_bodies.size() && this.m_bodies[s.bodyId].alive && this.m_bodies[s.bodyId].setIndex != s_DisabledSetIndex)
+            ++activeShapes;
+        if(this.isFilterGpuUnsupported(s.filter))
+            ++gpuUnsupShapes;
+    }
+    this.m_activeShapeCount = activeShapes;
+    this.m_gpuUnsupportedFilterShapeCount = gpuUnsupShapes;
+
+    u32 shapelessDyn = 0u;
+    u32 customIterBodies = 0u;
+    for(usize bi = 0u; bi < this.m_bodies.size(); ++bi){
+        in Body b = this.m_bodies[bi];
+        if(!b.alive)
+            continue;
+        if(b.type == BodyType::Dynamic && b.shapeCount == 0u)
+            ++shapelessDyn;
+        if(b.minVelocityIterations != 0u || b.minPositionIterations != 0u)
+            ++customIterBodies;
+    }
+    this.m_shapelessDynamicBodyCount = shapelessDyn;
+    this.m_customSolverIterBodyCount = customIterBodies;
+
+    u32 dynMeshShapes = 0u;
+    for(usize si = 0u; si < this.m_shapes.size(); ++si){
+        in Shape s = this.m_shapes[si];
+        if(s.alive() && s.type == ShapeType::Mesh && s.bodyId < this.m_bodies.size() && this.m_bodies[s.bodyId].alive && this.m_bodies[s.bodyId].type == BodyType::Dynamic)
+            ++dynMeshShapes;
+    }
+    this.m_dynamicMeshShapeCount = dynMeshShapes;
+
+    u32 refJoints = 0u;
+    for(usize ji = 0u; ji < this.m_joints.size(); ++ji){
+        in Joint j = this.m_joints[ji];
+        if(j.alive() && (j.referenceJointA.index != s_NullIndex || j.referenceJointB.index != s_NullIndex))
+            ++refJoints;
+    }
+    this.m_referenceJointCount = refJoints;
+
+    u32 unsupGeomRefs = 0u;
+    for(usize i = 0u; i < this.m_compoundRefCounts.size(); ++i)
+        unsupGeomRefs += this.m_compoundRefCounts[i];
+    for(usize i = 0u; i < this.m_scaledRefCounts.size(); ++i)
+        unsupGeomRefs += this.m_scaledRefCounts[i];
+    for(usize i = 0u; i < this.m_chainRefCounts.size(); ++i)
+        unsupGeomRefs += this.m_chainRefCounts[i];
+    this.m_gpuUnsupportedGeomRefTotal = unsupGeomRefs;
+
+    this.m_ignoredBodyPairCounts.clear();
+    this.m_ignoredBodyPeers.clear();
+    if(!this.m_ignoredBodyPairs.empty()){
+        this.m_ignoredBodyPairCounts.resize(this.m_bodies.size(), 0u);
+        this.m_ignoredBodyPeers.resize(this.m_bodies.size());
+        for(in u64 key : this.m_ignoredBodyPairs){
+            const u32 bA = cast<u32>(key >> 32u);
+            const u32 bB = cast<u32>(key & 0xffffffffu);
+            if(cast<usize>(bA) < this.m_ignoredBodyPairCounts.size())
+                ++this.m_ignoredBodyPairCounts[bA];
+            if(cast<usize>(bB) < this.m_ignoredBodyPairCounts.size())
+                ++this.m_ignoredBodyPairCounts[bB];
+            if(cast<usize>(bA) < this.m_ignoredBodyPeers.size() && cast<usize>(bB) < this.m_ignoredBodyPeers.size()){
+                this.m_ignoredBodyPeers[bA].push_back(bB);
+                this.m_ignoredBodyPeers[bB].push_back(bA);
+            }
+        }
+    }
+}
+
+void PhysicsWorld::setContactExtraManifolds(in u32 contactId, in FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras){
+    if(extras.empty()){
+        this.clearContactExtraManifolds(contactId);
+        return;
+    }
+    this.m_extraContactManifolds.insert_or_assign(contactId, extras);
+    if(cast<usize>(contactId) < this.m_contacts.size())
+        this.m_contacts[contactId].flags |= cast<u32>(ContactFlags::HasExtraManifolds);
+}
+
+void PhysicsWorld::clearContactExtraManifolds(in u32 contactId){
+    const u32 hasExtraBit = cast<u32>(ContactFlags::HasExtraManifolds);
+    if(cast<usize>(contactId) < this.m_contacts.size()){
+        if((this.m_contacts[contactId].flags & hasExtraBit) == 0u)
+            return;
+        this.m_contacts[contactId].flags &= ~hasExtraBit;
+    }
+    if(!this.m_extraContactManifolds.empty())
+        this.m_extraContactManifolds.erase(contactId);
+}
+
+void PhysicsWorld::clearAllExtraManifolds(){
+    if(this.m_extraContactManifolds.empty())
+        return;
+    const u32 clearMask = ~cast<u32>(ContactFlags::HasExtraManifolds);
+    for(in auto entry : this.m_extraContactManifolds){
+        if(cast<usize>(entry.first) < this.m_contacts.size())
+            this.m_contacts[entry.first].flags &= clearMask;
+    }
+    this.m_extraContactManifolds.clear();
+}
+
+void PhysicsWorld::refreshBroadPhaseLayersContactsAndBroadphase(in u32 affectedLayerMask){
+    this.wakeAllSleepingIslands();
+    for(usize si = 0u; si < this.m_shapes.size(); ++si){
+        in Shape shape = this.m_shapes[si];
+        if(shape.alive() && shape.proxyKey != s_NullIndex && ((ComputeBroadPhaseLayerBit(shape.filter.broadPhaseLayer) & affectedLayerMask) != 0u))
+            this.m_broadPhase.bufferMove(shape.proxyKey);
+    }
+    this.markAllSetsTopologyDirty();
+}
+
+void PhysicsWorld::refreshCustomFilterContactsAndBroadphase(){
+    this.wakeAllSleepingIslands();
+    for(usize si = 0u; si < this.m_shapes.size(); ++si){
+        in Shape shape = this.m_shapes[si];
+        if(shape.alive() && shape.proxyKey != s_NullIndex)
+            this.m_broadPhase.bufferMove(shape.proxyKey);
+    }
+    this.markAllSetsTopologyDirty();
+}
+
+b8 PhysicsWorld::isSurfaceMaterialCustomized(in SurfaceMaterial mat)const{
+    return
+        mat.friction != 0.6f
+        || mat.staticFriction != -1.0f
+        || mat.restitution != 0.0f
+        || mat.rollingResistance != 0.0f
+        || mat.tangentSpeed != 0.0f
+        || mat.hasSurfaceVelocity
+        || mat.hasAnisotropicFriction
+        || mat.frictionCombineMode != MaterialCombineMode::GeometricMean
+        || mat.restitutionCombineMode != MaterialCombineMode::Max
+    ;
+}
+
+SurfaceMaterial PhysicsWorld::resolveMaterialForNode(
+    in ShapeType shapeType,
+    in u32 geometryIndex,
+    in u32 featureTriIdx,
+    in u32 subShapeIdx,
+    in SurfaceMaterial fallback,
+    in u32 depth
+)const{
+    if(depth >= 8u)
+        return fallback;
+    if(shapeType == ShapeType::Mesh){
+        if(featureTriIdx != s_NullIndex && geometryIndex < this.m_meshShapes.size())
+            return this.m_meshShapes[geometryIndex].triangleMaterial(featureTriIdx, fallback);
+        return fallback;
+    }
+    if(shapeType == ShapeType::Heightfield){
+        if(featureTriIdx != s_NullIndex && geometryIndex < this.m_heightfieldShapes.size())
+            return this.m_heightfieldShapes[geometryIndex].cellMaterial(featureTriIdx, fallback);
+        return fallback;
+    }
+    if(shapeType == ShapeType::Chain){
+        if(featureTriIdx != s_NullIndex && geometryIndex < this.m_chainShapes.size())
+            return this.m_chainShapes[geometryIndex].segmentMaterial(featureTriIdx, fallback);
+        return fallback;
+    }
+    if(shapeType == ShapeType::Scaled){
+        if(geometryIndex < this.m_scaledShapes.size()){
+            in ScaledShape sc = this.m_scaledShapes[geometryIndex];
+            if(sc.isValid())
+                return this.resolveMaterialForNode(sc.childType, sc.childGeometryIndex, featureTriIdx, subShapeIdx, fallback, depth + 1u);
+        }
+        return fallback;
+    }
+    if(shapeType == ShapeType::Compound){
+        if(subShapeIdx != s_NullIndex && geometryIndex < this.m_compoundShapes.size()){
+            in CompoundShape comp = this.m_compoundShapes[geometryIndex];
+            if(subShapeIdx < cast<u32>(comp.children.size())){
+                in CompoundSubShape ch = comp.children[subShapeIdx];
+                SurfaceMaterial baseMat = fallback;
+                if(this.isSurfaceMaterialCustomized(ch.material))
+                    baseMat = ch.material;
+                return this.resolveMaterialForNode(ch.type, ch.geometryIndex, featureTriIdx, s_NullIndex, baseMat, depth + 1u);
+            }
+        }
+        return fallback;
+    }
+    return fallback;
+}
+
+b8 PhysicsWorld::shapeHasDynamicMaterial(in Shape shape)const{
+    return
+        shape.type == ShapeType::Mesh
+        || shape.type == ShapeType::Heightfield
+        || shape.type == ShapeType::Chain
+        || shape.type == ShapeType::Compound
+        || shape.type == ShapeType::Scaled
+    ;
+}
+
+void PhysicsWorld::applyMaterialCombineCallbackToFields(
+    in ShapeId sIdA,
+    in ShapeId sIdB,
+    in SurfaceMaterial matA,
+    in SurfaceMaterial matB,
+    mut f32 ioFriction,
+    mut f32 ioStaticFriction,
+    mut f32 ioRestitution,
+    mut f32 ioRollingResistance,
+    mut f32 ioTangentSpeed,
+    mut VectorSingle ioSurfaceVelocity,
+    mut VectorSingle ioAnisotropicFriction,
+    mut VectorSingle ioFrictionDirection,
+    mut u32 ioFlags
+)const{
+    if(!this.m_materialCombineCallback.has_value())
+        return;
+
+    MaterialCombineResult customRes;
+    customRes.friction = ioFriction;
+    customRes.staticFriction = ioStaticFriction;
+    customRes.restitution = ioRestitution;
+    customRes.rollingResistance = ioRollingResistance;
+    customRes.tangentSpeed = ioTangentSpeed;
+    customRes.surfaceVelocity = f32x4(ioSurfaceVelocity);
+    customRes.anisotropicFriction = f32x4(ioAnisotropicFriction);
+    customRes.frictionDirection = f32x4(ioFrictionDirection);
+    customRes.hasSurfaceVelocity = (ioFlags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
+    customRes.hasAnisotropicFriction = (ioFlags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
+
+    if(!this.m_materialCombineCallback.value()(sIdA, sIdB, matA, matB, customRes))
+        return;
+
+    if(IsFinite(VectorSingle(customRes.friction)) && customRes.friction >= 0.0f)
+        ioFriction = customRes.friction;
+    if(IsFinite(VectorSingle(customRes.staticFriction))){
+        if(customRes.staticFriction >= 0.0f)
+            ioStaticFriction = Max(customRes.staticFriction, ioFriction);
+        else
+            ioStaticFriction = ioFriction;
+    }
+    if(IsFinite(VectorSingle(customRes.restitution)) && customRes.restitution >= 0.0f)
+        ioRestitution = customRes.restitution;
+    if(IsFinite(VectorSingle(customRes.rollingResistance)) && customRes.rollingResistance >= 0.0f)
+        ioRollingResistance = customRes.rollingResistance;
+    if(IsFinite(VectorSingle(customRes.tangentSpeed)))
+        ioTangentSpeed = customRes.tangentSpeed;
+
+    if(customRes.hasSurfaceVelocity && IsFinite(VectorSingle(customRes.surfaceVelocity).xyz)){
+        ioSurfaceVelocity = VectorSingle(VectorSingle(customRes.surfaceVelocity), 0.0f);
+        ioFlags |= cast<u32>(ContactFlags::HasSurfaceVelocity);
+    }
+    else{
+        ioSurfaceVelocity = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
+        ioFlags &= ~cast<u32>(ContactFlags::HasSurfaceVelocity);
+    }
+
+    if(
+        customRes.hasAnisotropicFriction
+        && IsFinite(VectorSingle(customRes.anisotropicFriction).xyz)
+        && IsFinite(VectorSingle(customRes.frictionDirection).xyz)
+    ){
+        ioAnisotropicFriction = VectorSingle(VectorSingle(customRes.anisotropicFriction), 0.0f);
+        ioFrictionDirection = SafeNormalizeVec3(VectorSingle(customRes.frictionDirection, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        ioFlags |= cast<u32>(ContactFlags::HasAnisotropicFriction);
+    }
+    else{
+        ioAnisotropicFriction = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+        ioFrictionDirection = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        ioFlags &= ~cast<u32>(ContactFlags::HasAnisotropicFriction);
+    }
+}
+
+void PhysicsWorld::resolveAndApplyCombinedMaterialFields(
+    in Shape shapeA,
+    in VectorSingle rotA,
+    in Shape shapeB,
+    in VectorSingle rotB,
+    in u32 materialTriangleA,
+    in u32 materialSubShapeA,
+    in u32 materialTriangleB,
+    in u32 materialSubShapeB,
+    mut f32 outFriction,
+    mut f32 outStaticFriction,
+    mut f32 outRestitution,
+    mut f32 outRollingResistance,
+    mut f32 outTangentSpeed,
+    mut VectorSingle ioSv,
+    mut VectorSingle ioAf,
+    mut VectorSingle ioFd,
+    mut u32 ioFlags
+)const{
+    const SurfaceMaterial matA = this.resolveShapeContactMaterial(shapeA, materialTriangleA, materialSubShapeA);
+    const SurfaceMaterial matB = this.resolveShapeContactMaterial(shapeB, materialTriangleB, materialSubShapeB);
+    const VectorSingle effRotA = this.computeEffectiveShapeWorldRotation(shapeA, rotA);
+    const VectorSingle effRotB = this.computeEffectiveShapeWorldRotation(shapeB, rotB);
+    CombineResolvedSurfaceMaterialsCore(
+        matA,
+        effRotA,
+        matB,
+        effRotB,
+        outFriction,
+        outStaticFriction,
+        outRestitution,
+        outRollingResistance,
+        outTangentSpeed,
+        ioSv,
+        ioAf,
+        ioFd,
+        ioFlags
+    );
+    const u32 dynMatBit = cast<u32>(ContactFlags::DynamicMaterial);
+    const u32 dynFlagBits = cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction);
+    const b8 shapeDynMat = this.shapeHasDynamicMaterial(shapeA) || this.shapeHasDynamicMaterial(shapeB);
+    if(shapeDynMat || this.m_materialCombineCallback.has_value() || (ioFlags & dynFlagBits) != 0u)
+        ioFlags |= dynMatBit;
+    else
+        ioFlags &= ~dynMatBit;
+    this.applyMaterialCombineCallbackToFields(
+        this.makeShapeId(shapeA.id),
+        this.makeShapeId(shapeB.id),
+        matA,
+        matB,
+        outFriction,
+        outStaticFriction,
+        outRestitution,
+        outRollingResistance,
+        outTangentSpeed,
+        ioSv,
+        ioAf,
+        ioFd,
+        ioFlags
+    );
+}
+
+void PhysicsWorld::applyCombinedMaterialParams(
+    in Shape shapeA,
+    in VectorSingle rotA,
+    in Shape shapeB,
+    in VectorSingle rotB,
+    in Manifold manifold,
+    mut ContactSolverMaterialParams outMat,
+    mut u32 ioFlags
+)const{
+    VectorSingle sv(outMat.surfaceVelocity);
+    VectorSingle af(outMat.anisotropicFriction);
+    VectorSingle fd(outMat.frictionDirection);
+    this.resolveAndApplyCombinedMaterialFields(
+        shapeA,
+        rotA,
+        shapeB,
+        rotB,
+        manifold.materialTriangleA,
+        manifold.materialSubShapeA,
+        manifold.materialTriangleB,
+        manifold.materialSubShapeB,
+        outMat.friction,
+        outMat.staticFriction,
+        outMat.restitution,
+        outMat.rollingResistance,
+        outMat.tangentSpeed,
+        sv,
+        af,
+        fd,
+        ioFlags
+    );
+    outMat.surfaceVelocity = f32x4(sv);
+    outMat.anisotropicFriction = f32x4(af);
+    outMat.frictionDirection = f32x4(fd);
+}
+
+void PhysicsWorld::refreshExtraContactManifoldMaterials(in u32 contactId, in Shape sA, in VectorSingle rotA, in Shape sB, in VectorSingle rotB){
+    if(this.m_extraContactManifolds.empty())
+        return;
+    const auto itExtras = this.m_extraContactManifolds.find(contactId);
+    if(itExtras == this.m_extraContactManifolds.end())
+        return;
+    mut FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras = itExtras.value();
+    for(usize ei = 0u; ei < extras.size(); ++ei)
+        this.applyCombinedExtraManifoldMaterials(sA, rotA, sB, rotB, extras[ei]);
+    this.m_extraContactManifolds.insert_or_assign(contactId, extras);
+}
+
+void PhysicsWorld::refreshContactMaterialsForShape(in u32 shapeIdx){
+    if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
+        return;
+    const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
+    if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
+        return;
+    const u32 hasExtrasBit = cast<u32>(ContactFlags::HasExtraManifolds);
+    u32 edgeKey = this.m_bodies[bodyIdx].headContactKey;
+    while(edgeKey != s_NullIndex){
+        const u32 cId = DecodeContactKeyId(edgeKey);
+        const u32 edgeIdx = DecodeContactKeyEdge(edgeKey);
+        const u32 nextKey = this.m_contacts[cId].edges[edgeIdx].nextKey;
+        mut Contact c = this.m_contacts[cId];
+        if((c.flags & cast<u32>(ContactFlags::Alive)) != 0u && (c.flags & cast<u32>(ContactFlags::Sensor)) == 0u && (c.shapeIdA == shapeIdx || c.shapeIdB == shapeIdx)){
+            in Shape sA = this.m_shapes[c.shapeIdA];
+            in Shape sB = this.m_shapes[c.shapeIdB];
+            in Body bA = this.m_bodies[sA.bodyId];
+            in Body bB = this.m_bodies[sB.bodyId];
+            in Transform3D xfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+            in Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+            const VectorSingle rotA(xfA.rotation);
+            const VectorSingle rotB(xfB.rotation);
+            this.applyCombinedContactMaterials(sA, rotA, sB, rotB, c);
+            if((c.flags & hasExtrasBit) != 0u)
+                this.refreshExtraContactManifoldMaterials(cId, sA, rotA, sB, rotB);
+        }
+        edgeKey = nextKey;
+    }
+}
+
+void PhysicsWorld::refreshAllContactMaterials(){
+    const u32 hasExtrasBit = cast<u32>(ContactFlags::HasExtraManifolds);
+    for(usize i = 0u; i < this.m_contacts.size(); ++i){
+        mut Contact c = this.m_contacts[i];
+        if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u || (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u)
+            continue;
+        in Shape sA = this.m_shapes[c.shapeIdA];
+        in Shape sB = this.m_shapes[c.shapeIdB];
+        in Body bA = this.m_bodies[sA.bodyId];
+        in Body bB = this.m_bodies[sB.bodyId];
+        in Transform3D xfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+        in Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+        const VectorSingle rotA(xfA.rotation);
+        const VectorSingle rotB(xfB.rotation);
+        this.applyCombinedContactMaterials(sA, rotA, sB, rotB, c);
+        if((c.flags & hasExtrasBit) != 0u)
+            this.refreshExtraContactManifoldMaterials(cast<u32>(i), sA, rotA, sB, rotB);
+    }
+}
+
+void PhysicsWorld::clearMaterialCombineCallback(){
+    const b8 hadCallback = this.m_materialCombineCallback.has_value();
+    this.m_materialCombineCallback.reset();
+    if(!hadCallback)
+        return;
+    this.wakeAllSleepingIslands();
+    this.refreshAllContactMaterials();
+}
+
+void PhysicsWorld::clearPreSolveCallback(){
+    const b8 hadCallback = this.m_preSolveCallback.has_value();
+    this.m_preSolveCallback.reset();
+    if(!hadCallback)
+        return;
+    this.wakeAllSleepingIslands();
+    this.refreshAllContactMaterials();
+}
+
+void PhysicsWorld::setBroadPhaseLayerMask(in u8 layer, in u32 mask){
+    if(layer >= 32u)
+        return;
+    const u32 oldMask = this.m_def.broadPhaseLayerMasks[layer];
+    if(oldMask == mask)
+        return;
+    if(oldMask == u32.max && mask != u32.max)
+        ++this.m_nonDefaultBroadPhaseLayerMaskCount;
+    else if(oldMask != u32.max && mask == u32.max && this.m_nonDefaultBroadPhaseLayerMaskCount > 0u)
+        --this.m_nonDefaultBroadPhaseLayerMaskCount;
+    this.m_def.broadPhaseLayerMasks[layer] = mask;
+    this.refreshBroadPhaseLayersContactsAndBroadphase((1u << layer) | (oldMask ^ mask));
+    ++this.m_poseMutationVersion;
+}
+
+b8 PhysicsWorld::setWorldDef(in WorldDef def){
+    if(
+        !IsFinite(VectorSingle(def.gravity).xyz)
+        || !IsFinite(VectorSingle(def.restitutionThreshold, def.hitEventThreshold, def.contactHertz, def.contactDampingRatio))
+        || !IsFinite(VectorSingle(def.maxLinearVelocity, def.timeToSleep, def.contactCompliance, 0.0f))
+        || def.restitutionThreshold < 0.0f
+        || def.hitEventThreshold < 0.0f
+        || def.contactHertz <= 0.0f
+        || def.contactDampingRatio < 0.0f
+        || def.maxLinearVelocity <= 0.0f
+        || def.timeToSleep <= 0.0f
+        || def.contactCompliance < 0.0f
+    )
+        return false;
+    const WorldDef oldDef = this.m_def;
+    this.m_def = def;
+    u32 changedLayerMask = 0u;
+    u32 nonDefMasks = 0u;
+    for(usize li = 0u; li < 32u; ++li){
+        const u32 oMask = oldDef.broadPhaseLayerMasks[li];
+        const u32 nMask = def.broadPhaseLayerMasks[li];
+        if(nMask != u32.max)
+            ++nonDefMasks;
+        if(oMask != nMask)
+            changedLayerMask |= (1u << cast<u32>(li)) | (oMask ^ nMask);
+    }
+    this.m_nonDefaultBroadPhaseLayerMaskCount = nonDefMasks;
+    const VectorSingle gravDelta = VectorSingle(oldDef.gravity) - VectorSingle(def.gravity);
+    const b8 pairRuleChanged = (oldDef.enableStaticStaticSensorEvents != def.enableStaticStaticSensorEvents) || (oldDef.enableKinematicStaticContacts != def.enableKinematicStaticContacts);
+    if(changedLayerMask != 0u || pairRuleChanged){
+        u32 refreshMask = changedLayerMask;
+        if(pairRuleChanged)
+            refreshMask = u32.max;
+        this.refreshBroadPhaseLayersContactsAndBroadphase(refreshMask);
+    }
+    else if(
+        (oldDef.enableSleep && !def.enableSleep)
+        || oldDef.enableBlockSolver != def.enableBlockSolver
+        || oldDef.enableShockPropagation != def.enableShockPropagation
+        || oldDef.enablePerPointFriction != def.enablePerPointFriction
+        || oldDef.deterministicMode != def.deterministicMode
+        || oldDef.enableSplitImpulse != def.enableSplitImpulse
+        || oldDef.enableXpbdContacts != def.enableXpbdContacts
+        || oldDef.contactCompliance != def.contactCompliance
+        || LengthSq(VectorSingle(gravDelta, 0.0f).xyz) > 1.0e-12f
+    ){
+        this.wakeAllSleepingIslands();
+    }
+    ++this.m_poseMutationVersion;
+    return true;
+}
+
+b8 PhysicsWorld::setGravity(in VectorSingle gravity){
+    if(!IsFinite(gravity.xyz))
+        return false;
+    const VectorSingle gravDelta = VectorSingle(this.m_def.gravity) - gravity;
+    this.m_def.gravity = f32x4(gravity, 0.0f);
+    if(LengthSq(VectorSingle(gravDelta, 0.0f).xyz) > 1.0e-12f)
+        this.wakeAllSleepingIslands();
+    ++this.m_poseMutationVersion;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

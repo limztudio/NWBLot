@@ -1,0 +1,1034 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/solver_contacts.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void BuildDirtyAwakeBulletShapeEntries(in PhysicsWorld world, mut Vector<AwakeBroadphaseShapeEntry> outEntries){
+    outEntries.clear();
+    if(!world.m_cpuBroadphaseDirty || s_AwakeSetIndex >= world.m_solverSets.size())
+        return;
+    in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+    const usize awakeCount = awakeSet.sims.size();
+    outEntries.reserve(awakeCount * 2u);
+    for(usize bi = 0u; bi < awakeCount; ++bi){
+        in BodySim sim = awakeSet.sims[bi];
+        in Body body = world.m_bodies[sim.bodyId];
+        if(!body.alive)
+            continue;
+        const VectorSingle disp = sim.center() - sim.center0();
+        const VectorSingle expNeg = Min(disp, VectorSingle(0.0f));
+        const VectorSingle expPos = Max(disp, VectorSingle(0.0f));
+        const f32 qDot = Abs(Dot(VectorSingle(sim.transform.rotation), VectorSingle(sim.rotation0)));
+        const f32 sinHalf = Sqrt(Max(0.0f, 1.0f - qDot * qDot));
+        const f32 rotPad = 2.0f * sim.maxExtent() * sinHalf;
+
+        u32 sIdx = body.headShapeId;
+        while(sIdx != s_NullIndex){
+            in Shape shape = world.m_shapes[sIdx];
+            if(shape.alive() && !shape.isSensor()){
+                const f32 pad = ComputeAabbMarginValues(VectorSingle(shape.aabb.lowerBound), VectorSingle(shape.aabb.upperBound)) + rotPad;
+                const VectorSingle minV = VectorSingle(shape.aabb.lowerBound) + expNeg - VectorSingle(pad);
+                const VectorSingle maxV = VectorSingle(shape.aabb.upperBound) + expPos + VectorSingle(pad);
+                AwakeBroadphaseShapeEntry e;
+                e.minBounds = f32x4(minV, 0.0f);
+                e.maxBounds = f32x4(maxV, 0.0f);
+                e.categoryBits = shape.filter.categoryBits;
+                e.layerBit = ComputeBroadPhaseLayerBit(shape.filter.broadPhaseLayer);
+                e.shapeIdx = sIdx;
+                outEntries.push_back(e);
+            }
+            sIdx = shape.nextShapeId;
+        }
+    }
+}
+
+Sweep3D MakeBodySweep3D(in BodySim sim, in b8 allowMotion){
+    Sweep3D sweep;
+    const VectorSingle center = sim.center();
+    if(allowMotion){
+        sweep.c0 = f32x4(sim.center0(), 0.0f);
+        sweep.c1 = f32x4(center, 0.0f);
+        sweep.q0 = sim.rotation0;
+        sweep.q1 = sim.transform.rotation;
+    }
+    else{
+        sweep.c0 = f32x4(center, 0.0f);
+        sweep.c1 = f32x4(center, 0.0f);
+        sweep.q0 = sim.transform.rotation;
+        sweep.q1 = sim.transform.rotation;
+    }
+    sweep.localCenter = f32x4(sim.localCenter(), 0.0f);
+    return sweep;
+}
+
+void ForEachDirtyAwakeBroadphaseShape<Fn>(
+    in Vector<AwakeBroadphaseShapeEntry> entries,
+    in Aabb3D queryBox,
+    in u64 queryMask,
+    in u32 queryLayerMask,
+    in Fn visitor
+){
+    if(queryMask == 0u || queryLayerMask == 0u)
+        return;
+    const VectorSingle qMin(queryBox.lowerBound);
+    const VectorSingle qMax(queryBox.upperBound);
+    for(usize ei = 0u; ei < entries.size(); ++ei){
+        in AwakeBroadphaseShapeEntry entry = entries[ei];
+        if(queryMask != u64.max && (entry.categoryBits & queryMask) == 0u)
+            continue;
+        if(queryLayerMask != u32.max && (entry.layerBit & queryLayerMask) == 0u)
+            continue;
+        if(!AabbOverlapsValues(VectorSingle(entry.minBounds), VectorSingle(entry.maxBounds), qMin, qMax))
+            continue;
+        if(!visitor(entry.shapeIdx))
+            break;
+    }
+}
+
+class BulletToiCandidateMaterial{
+    public f32 restitution = -1.0f;
+    public f32 friction = -1.0f;
+    public f32 tangentSpeed = 0.0f;
+    public f32 rollingResistance = 0.0f;
+    public f32 staticFriction = -1.0f;
+    public f32 invMassScaleA = 1.0f;
+    public f32 invMassScaleB = 1.0f;
+    public f32 invInertiaScaleA = 1.0f;
+    public f32 invInertiaScaleB = 1.0f;
+    public f32 maxNormalImpulse = s_MaxF32;
+    public f32 separation = 0.0f;
+    public f32x4 surfaceVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 anisotropicFriction(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 frictionDirection(1.0f, 0.0f, 0.0f, 0.0f);
+    public b8 hasSurfaceVelocity = false;
+    public b8 hasAnisotropicFriction = false;
+}
+
+b8 EvaluateBulletToiPreSolve(
+    in PhysicsWorld world,
+    in u32 shapeIdxA,
+    in u32 shapeIdxB,
+    in Sweep3D sweepA,
+    in Sweep3D sweepB,
+    in f32 candidateFrac,
+    in u32 triA,
+    in u32 triB,
+    in u32 subA,
+    in u32 subB,
+    mut Manifold inOutManifold,
+    mut VectorSingle inOutNormal,
+    mut VectorSingle inOutPoint,
+    mut BulletToiCandidateMaterial outMat
+){
+    in Shape sA = world.m_shapes[shapeIdxA];
+    in Shape sB = world.m_shapes[shapeIdxB];
+    Contact matC;
+    matC.manifold.materialTriangleA = triA;
+    matC.manifold.materialTriangleB = triB;
+    matC.manifold.materialSubShapeA = subA;
+    matC.manifold.materialSubShapeB = subB;
+    VectorSingle hitPosA(0.0f);
+    VectorSingle hitRotA(0.0f, 0.0f, 0.0f, 1.0f);
+    NwbPhysicsEvalSweepPose(VectorSingle(sweepA.c0), VectorSingle(sweepA.c1), VectorSingle(sweepA.q0), VectorSingle(sweepA.q1), VectorSingle(sweepA.localCenter), candidateFrac, hitPosA, hitRotA);
+    VectorSingle hitPosB(0.0f);
+    VectorSingle hitRotB(0.0f, 0.0f, 0.0f, 1.0f);
+    NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), VectorSingle(sweepB.q0), VectorSingle(sweepB.q1), VectorSingle(sweepB.localCenter), candidateFrac, hitPosB, hitRotB);
+    world.applyCombinedContactMaterials(sA, hitRotA, sB, hitRotB, matC);
+
+    outMat.restitution = matC.material.restitution;
+    outMat.friction = matC.material.friction;
+    outMat.tangentSpeed = matC.material.tangentSpeed;
+    outMat.rollingResistance = matC.material.rollingResistance;
+    outMat.staticFriction = matC.material.staticFriction;
+    outMat.surfaceVelocity = matC.material.surfaceVelocity;
+    outMat.anisotropicFriction = matC.material.anisotropicFriction;
+    outMat.frictionDirection = matC.material.frictionDirection;
+    outMat.hasSurfaceVelocity = (matC.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
+    outMat.hasAnisotropicFriction = (matC.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
+    outMat.invMassScaleA = 1.0f;
+    outMat.invMassScaleB = 1.0f;
+    outMat.invInertiaScaleA = 1.0f;
+    outMat.invInertiaScaleB = 1.0f;
+    outMat.maxNormalImpulse = s_MaxF32;
+    outMat.separation = 0.0f;
+    if(inOutManifold.pointCount() > 0u)
+        outMat.separation = inOutManifold.points[0u].separation();
+
+    if(world.m_preSolveCallback.has_value() && (sA.enablePreSolveEvents() || sB.enablePreSolveEvents())){
+        PreSolveContext ctx;
+        ctx.shapeIdA = world.makeShapeId(shapeIdxA);
+        ctx.shapeIdB = world.makeShapeId(shapeIdxB);
+        ctx.normal = f32x4(inOutNormal, 0.0f);
+        ctx.surfaceVelocity = matC.material.surfaceVelocity;
+        ctx.anisotropicFriction = matC.material.anisotropicFriction;
+        ctx.frictionDirection = matC.material.frictionDirection;
+        ctx.hasSurfaceVelocity = outMat.hasSurfaceVelocity;
+        ctx.hasAnisotropicFriction = outMat.hasAnisotropicFriction;
+        u32 ptCount = Min(inOutManifold.pointCount(), cast<u32>(s_MaxManifoldPoints));
+        if(ptCount == 0u){
+            ptCount = 1u;
+            ctx.points[0u] = f32x4(inOutPoint, 0.0f);
+        }
+        else{
+            for(u32 p = 0u; p < ptCount; ++p)
+                ctx.points[p] = inOutManifold.points[p].pointSeparation;
+        }
+        ctx.pointCount = ptCount;
+        ctx.pointEnableMask = (1u << ptCount) - 1u;
+        ctx.friction = matC.material.friction;
+        ctx.staticFriction = matC.material.staticFriction;
+        ctx.restitution = matC.material.restitution;
+        ctx.rollingResistance = matC.material.rollingResistance;
+        ctx.tangentSpeed = matC.material.tangentSpeed;
+        ctx.invMassScaleA = 1.0f;
+        ctx.invMassScaleB = 1.0f;
+        ctx.invInertiaScaleA = 1.0f;
+        ctx.invInertiaScaleB = 1.0f;
+        ctx.maxNormalImpulse = s_MaxF32;
+        ctx.enabled = true;
+        const b8 keep = world.m_preSolveCallback.value()(ctx);
+        if(!keep || !ctx.enabled)
+            return false;
+        const VectorSingle ctxN = VectorSingle(ctx.normal);
+        if(IsFinite(ctxN.xyz) && LengthSq(VectorSingle(ctxN, 0.0f).xyz) > s_NormalizeEpsilonSq){
+            inOutNormal = SafeNormalizeVec3(ctxN, inOutNormal);
+            inOutManifold.setNormal(inOutNormal);
+        }
+        const u32 origManifoldCount = inOutManifold.pointCount();
+        u32 outPtCount = 0u;
+        const u32 ctxPtCount = Min(ctx.pointCount, cast<u32>(s_MaxManifoldPoints));
+        for(u32 p = 0u; p < ctxPtCount; ++p){
+            if(!ctx.isPointEnabled(p))
+                continue;
+            const b8 fromOrig = (p < origManifoldCount);
+            VectorSingle ptW = inOutPoint;
+            f32 sepVal = 0.0f;
+            if(fromOrig){
+                ptW = inOutManifold.points[p].point();
+                sepVal = inOutManifold.points[p].separation();
+            }
+            else if(!IsFinite(VectorSingle(ctx.points[p]).xyz)){
+                continue;
+            }
+            if((!fromOrig || ctx.modifyPointPositions) && IsFinite(VectorSingle(ctx.points[p]).xyz))
+                ptW = VectorSingle(ctx.points[p], 0.0f);
+            if(IsFinite(VectorSingle(ctx.points[p].w)))
+                sepVal = ctx.points[p].w;
+            if(fromOrig){
+                mut ManifoldPoint mp = inOutManifold.points[outPtCount];
+                mp = inOutManifold.points[p];
+                mp.pointSeparation = f32x4(ptW, sepVal);
+            }
+            else{
+                mut ManifoldPoint mp = inOutManifold.points[outPtCount];
+                mp = ManifoldPoint();
+                mp.pointSeparation = f32x4(ptW, sepVal);
+                inOutManifold.setPointId(outPtCount, 0x40000000u | p);
+                inOutManifold.setPersisted(outPtCount, false);
+            }
+            if(outPtCount == 0u){
+                inOutPoint = ptW;
+                outMat.separation = sepVal;
+            }
+            ++outPtCount;
+        }
+        if(outPtCount == 0u)
+            return false;
+        inOutManifold.setPointCount(outPtCount);
+        if(IsFinite(VectorSingle(ctx.restitution)) && ctx.restitution >= 0.0f)
+            outMat.restitution = ctx.restitution;
+        if(IsFinite(VectorSingle(ctx.friction)) && ctx.friction >= 0.0f)
+            outMat.friction = ctx.friction;
+        if(IsFinite(VectorSingle(ctx.staticFriction))){
+            if(ctx.staticFriction >= 0.0f)
+                outMat.staticFriction = Max(ctx.staticFriction, outMat.friction);
+            else
+                outMat.staticFriction = outMat.friction;
+        }
+        if(IsFinite(VectorSingle(ctx.rollingResistance)) && ctx.rollingResistance >= 0.0f)
+            outMat.rollingResistance = ctx.rollingResistance;
+        if(IsFinite(VectorSingle(ctx.tangentSpeed)))
+            outMat.tangentSpeed = ctx.tangentSpeed;
+        if(IsFinite(VectorSingle(ctx.invMassScaleA)) && ctx.invMassScaleA >= 0.0f)
+            outMat.invMassScaleA = ctx.invMassScaleA;
+        if(IsFinite(VectorSingle(ctx.invMassScaleB)) && ctx.invMassScaleB >= 0.0f)
+            outMat.invMassScaleB = ctx.invMassScaleB;
+        if(IsFinite(VectorSingle(ctx.invInertiaScaleA)) && ctx.invInertiaScaleA >= 0.0f)
+            outMat.invInertiaScaleA = ctx.invInertiaScaleA;
+        if(IsFinite(VectorSingle(ctx.invInertiaScaleB)) && ctx.invInertiaScaleB >= 0.0f)
+            outMat.invInertiaScaleB = ctx.invInertiaScaleB;
+        if(IsFinite(VectorSingle(ctx.maxNormalImpulse)) && ctx.maxNormalImpulse >= 0.0f)
+            outMat.maxNormalImpulse = ctx.maxNormalImpulse;
+        if(ctx.hasSurfaceVelocity && IsFinite(VectorSingle(ctx.surfaceVelocity).xyz)){
+            outMat.surfaceVelocity = f32x4(VectorSingle(ctx.surfaceVelocity), 0.0f);
+            outMat.hasSurfaceVelocity = true;
+        }
+        else{
+            outMat.surfaceVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            outMat.hasSurfaceVelocity = false;
+        }
+        if(ctx.hasAnisotropicFriction && IsFinite(VectorSingle(ctx.anisotropicFriction).xyz) && IsFinite(VectorSingle(ctx.frictionDirection).xyz)){
+            outMat.anisotropicFriction = f32x4(VectorSingle(ctx.anisotropicFriction), 0.0f);
+            outMat.frictionDirection = f32x4(SafeNormalizeVec3(VectorSingle(ctx.frictionDirection, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)), 0.0f);
+            outMat.hasAnisotropicFriction = true;
+        }
+        else{
+            outMat.anisotropicFriction = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+            outMat.frictionDirection = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+            outMat.hasAnisotropicFriction = false;
+        }
+    }
+    return true;
+}
+
+void EvalBulletHeightfieldPairSweep(
+    in PhysicsWorld worldAlias,
+    in Shape sA,
+    in Sweep3D effSweepA,
+    in Shape sB,
+    in Sweep3D effSweepB,
+    in ShapeId shapeIdA,
+    in ShapeId shapeIdB,
+    in Optional<TriangleFilterCallback> leafTriFilter,
+    in f32 bestT,
+    mut b8 candidateHit,
+    mut f32 candidateFrac,
+    mut VectorSingle candidateN,
+    mut VectorSingle candidatePt,
+    mut u32 candidateTriA,
+    mut u32 candidateTriB
+){
+    f32 hfFrac = 1.0f;
+    VectorSingle hfN(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle hfPt(0.0f);
+    u32 triA = s_NullIndex;
+    u32 triB = s_NullIndex;
+    if(SweepHeightfieldNonConvexPair(sA, effSweepA, sB, effSweepB, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, shapeIdA, shapeIdB, leafTriFilter, bestT, false, hfFrac, hfN, hfPt, triA, triB)){
+        if(hfFrac > 1.0e-5f && hfFrac < bestT){
+            candidateHit = true;
+            candidateFrac = hfFrac;
+            candidateN = SafeNormalizeVec3(hfN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            candidatePt = hfPt;
+            candidateTriA = triA;
+            candidateTriB = triB;
+        }
+    }
+}
+
+void EvalBulletInfinitePlaneSweep(
+    in PhysicsWorld worldAlias,
+    in Shape sA,
+    in Sweep3D effSweepA,
+    in Sweep3D sweepARef,
+    in Shape sB,
+    in Sweep3D effSweepB,
+    in Sweep3D sweepB,
+    in ShapeId shapeIdA,
+    in ShapeId shapeIdB,
+    in f32 bestT,
+    mut b8 candidateHit,
+    mut f32 candidateFrac,
+    mut VectorSingle candidateN,
+    mut VectorSingle candidatePt,
+    mut u32 candidateTriA,
+    mut Manifold candidateManifold
+){
+    f32 infFrac = 0.0f;
+    if(TrySweepInfinitePlaneNonConvex(sA, effSweepA, sB, effSweepB, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, 0.0f, infFrac)){
+        if(infFrac > 1.0e-5f && infFrac < bestT){
+            VectorSingle hitPosA(0.0f);
+            VectorSingle hitRotA(0.0f, 0.0f, 0.0f, 1.0f);
+            NwbPhysicsEvalSweepPose(VectorSingle(sweepARef.c0), VectorSingle(sweepARef.c1), VectorSingle(sweepARef.q0), VectorSingle(sweepARef.q1), VectorSingle(sweepARef.localCenter), infFrac, hitPosA, hitRotA);
+            VectorSingle hitPosB(0.0f);
+            VectorSingle hitRotB(0.0f, 0.0f, 0.0f, 1.0f);
+            NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), VectorSingle(sweepB.q0), VectorSingle(sweepB.q1), VectorSingle(sweepB.localCenter), infFrac, hitPosB, hitRotB);
+            Manifold infM;
+            FixedVector<Manifold, s_MaxExtraManifoldsPerContact> infExtras;
+            CollideShapePairMulti(sA, hitPosA, hitRotA, sB, hitPosB, hitRotB, s_SpeculativeDistance, worldAlias.m_hullShapes, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, worldAlias.m_compoundShapes, worldAlias.m_scaledShapes, worldAlias.m_chainShapes, worldAlias.m_sdfShapes, shapeIdA, shapeIdB, worldAlias.m_triangleFilterCallback, worldAlias.m_subShapeFilterCallback, worldAlias.m_def.broadPhaseLayerMasks, infM, infExtras);
+            candidateHit = true;
+            candidateFrac = infFrac;
+            if(infM.pointCount() > 0u){
+                candidateManifold = infM;
+                candidateN = SafeNormalizeVec3(infM.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                candidatePt = infM.points[0u].point();
+                candidateTriA = infM.materialTriangleA;
+            }
+            else{
+                candidateN = SafeNormalizeVec3(-Vector3Rotate(sB.planeShape().normal(), hitRotB), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+                candidatePt = (hitPosA + hitPosB) * 0.5f;
+            }
+        }
+    }
+}
+
+b8 EvalBulletContinuousCandidateShapeB(
+    in PhysicsWorld worldAlias,
+    in u32 bodyIdA,
+    in Body bodyInit,
+    in Sweep3D sweepARef,
+    in b8 sweepANonRotating,
+    in u32 singleShapeIdxA,
+    in ShapeProxyView singleProxyA,
+    in u32 shapeIdxB,
+    mut BulletToiQueryResult outRes
+){
+    if(shapeIdxB >= worldAlias.m_shapes.size() || !worldAlias.m_shapes[shapeIdxB].alive())
+        return true;
+    in Shape sB = worldAlias.m_shapes[shapeIdxB];
+    if(sB.isSensor() || sB.bodyId == bodyIdA)
+        return true;
+    in Body bB = worldAlias.m_bodies[sB.bodyId];
+    if(!bB.alive || bB.setIndex == s_DisabledSetIndex)
+        return true;
+    if(worldAlias.areBodiesConnectedNonColliding(bodyIdA, sB.bodyId) || worldAlias.isBodyPairIgnoredInternal(bodyIdA, sB.bodyId))
+        return true;
+
+    in BodySim simB = worldAlias.m_solverSets[bB.setIndex].sims[bB.localIndex];
+    const Sweep3D sweepB = MakeBodySweep3D(simB, bB.type != BodyType::Static && bB.setIndex == s_AwakeSetIndex && (bB.flags & cast<u32>(BodyFlags::HadTimeOfImpact)) == 0u);
+
+    const b8 sweepBNonRotating =
+        sweepB.q0.x == sweepB.q1.x
+        && sweepB.q0.y == sweepB.q1.y
+        && sweepB.q0.z == sweepB.q1.z
+        && sweepB.q0.w == sweepB.q1.w
+    ;
+
+    const b8 aNonDyn = (bodyInit.type != BodyType::Dynamic);
+    u32 shapeIdxA = bodyInit.headShapeId;
+    while(shapeIdxA != s_NullIndex){
+        in Shape sA = worldAlias.m_shapes[shapeIdxA];
+        const b8 aConvex = IsConvexShapeForProxy(sA, worldAlias.m_scaledShapes);
+        b8 aIsScaledInfPlane = false;
+        if(sA.type == ShapeType::Scaled && sA.geometryIndex < worldAlias.m_scaledShapes.size()){
+            in ScaledShape scA = worldAlias.m_scaledShapes[sA.geometryIndex];
+            aIsScaledInfPlane = (scA.childType == ShapeType::Plane && !(scA.geom1.x > 0.0f && scA.geom1.z > 0.0f));
+        }
+        const b8 aIsInfPlane = (sA.type == ShapeType::Plane && !sA.planeShape().isFiniteExtent()) || aIsScaledInfPlane;
+        const b8 aTypeAllowed = aConvex || sA.type == ShapeType::Mesh || sA.type == ShapeType::Compound || sA.type == ShapeType::Chain || sA.type == ShapeType::Sdf || (sA.type == ShapeType::Scaled && !aIsScaledInfPlane) || (sA.type == ShapeType::Plane && !aIsInfPlane) || (aNonDyn && !aIsInfPlane);
+        if(sA.alive() && !sA.isSensor() && aTypeAllowed && worldAlias.shouldCollideShapePair(sA, sB)){
+            b8 customAllow = true;
+            if(worldAlias.m_customFilterCallback.has_value()){
+                u32 ordA = shapeIdxA;
+                u32 ordB = shapeIdxB;
+                if(shapeIdxB < shapeIdxA){
+                    ordA = shapeIdxB;
+                    ordB = shapeIdxA;
+                }
+                customAllow = worldAlias.m_customFilterCallback.value()(worldAlias.makeShapeId(ordA), worldAlias.makeShapeId(ordB));
+            }
+            if(customAllow){
+                b8 candidateHit = false;
+                f32 candidateFrac = 1.0f;
+                VectorSingle candidateN(0.0f, 1.0f, 0.0f, 0.0f);
+                VectorSingle candidatePt(0.0f);
+                u32 candidateTriA = s_NullIndex;
+                u32 candidateTriB = s_NullIndex;
+                u32 candidateSubA = s_NullIndex;
+                u32 candidateSubB = s_NullIndex;
+                Manifold candidateManifold;
+
+                b8 usedAnalytical = false;
+                if(sA.type == ShapeType::Sphere && !sA.hasLocalTransform() && !sB.hasLocalTransform()){
+                    const SphereShape spA = sA.sphereShape();
+                    const VectorSingle localOffA = VectorSingle(spA.centerRadius, 0.0f) - VectorSingle(sweepARef.localCenter, 0.0f);
+                    const b8 linearA = sweepANonRotating || (localOffA.x == 0.0f && localOffA.y == 0.0f && localOffA.z == 0.0f);
+                    if(linearA){
+                        const VectorSingle wA0 = VectorSingle(sweepARef.c0) + Vector3Rotate(localOffA, VectorSingle(sweepARef.q0));
+                        const VectorSingle vA = VectorSingle(sweepARef.c1) - VectorSingle(sweepARef.c0);
+                        const f32 toiPad = 0.25f * s_LinearSlop;
+                        const f32 toiTol = 0.5f * s_LinearSlop;
+                        if(sB.type == ShapeType::Sphere){
+                            const SphereShape spB = sB.sphereShape();
+                            const VectorSingle localOffB = VectorSingle(spB.centerRadius, 0.0f) - VectorSingle(sweepB.localCenter, 0.0f);
+                            if(sweepBNonRotating || (localOffB.x == 0.0f && localOffB.y == 0.0f && localOffB.z == 0.0f)){
+                                usedAnalytical = true;
+                                const VectorSingle wB0 = VectorSingle(sweepB.c0) + Vector3Rotate(localOffB, VectorSingle(sweepB.q0));
+                                const VectorSingle vB = VectorSingle(sweepB.c1) - VectorSingle(sweepB.c0);
+                                f32 aFrac = 1.0f;
+                                VectorSingle aN(0.0f, 1.0f, 0.0f, 0.0f);
+                                VectorSingle aPt(0.0f);
+                                b8 aOverlap = false;
+                                if(TryAnalyticalSweptSpheres(wA0, vA, spA.centerRadius.w, wB0, vB, spB.centerRadius.w, outRes.bestT, toiPad, toiTol, aFrac, aN, aPt, aOverlap)){
+                                    if(!aOverlap && aFrac > 1.0e-5f && aFrac < outRes.bestT){
+                                        candidateHit = true;
+                                        candidateFrac = aFrac;
+                                        candidateN = aN;
+                                        candidatePt = aPt;
+                                    }
+                                }
+                            }
+                        }
+                        else if(sweepBNonRotating && sB.type == ShapeType::Hull && sB.geometryIndex < worldAlias.m_hullShapes.size()){
+                            in HullShape hullB = worldAlias.m_hullShapes[sB.geometryIndex];
+                            if(hullB.isBox()){
+                                usedAnalytical = true;
+                                const VectorSingle rotB0(sweepB.q0);
+                                const VectorSingle posB0 = VectorSingle(sweepB.c0) - Vector3Rotate(VectorSingle(sweepB.localCenter, 0.0f), rotB0);
+                                const VectorSingle vB = VectorSingle(sweepB.c1) - VectorSingle(sweepB.c0);
+                                f32 aFrac = 1.0f;
+                                VectorSingle aN(0.0f, 1.0f, 0.0f, 0.0f);
+                                VectorSingle aPt(0.0f);
+                                b8 aOverlap = false;
+                                if(TryAnalyticalSweptSphereBox(wA0, vA, spA.centerRadius.w, hullB, posB0, rotB0, vB, outRes.bestT, toiPad, toiTol, aFrac, aN, aPt, aOverlap)){
+                                    if(!aOverlap && aFrac > 1.0e-5f && aFrac < outRes.bestT){
+                                        candidateHit = true;
+                                        candidateFrac = aFrac;
+                                        candidateN = aN;
+                                        candidatePt = aPt;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if(!usedAnalytical){
+                    const ShapeId shapeIdA = worldAlias.makeShapeId(shapeIdxA);
+                    const ShapeId shapeIdB = worldAlias.makeShapeId(shapeIdxB);
+                    Optional<TriangleFilterCallback> leafTriFilter;
+                    if((worldAlias.m_triangleFilterCallback.has_value() || worldAlias.m_subShapeFilterCallback.has_value()) && (ShapeTypeNeedsTriangleFilter(sA.type) || ShapeTypeNeedsTriangleFilter(sB.type)))
+                        leafTriFilter = worldAlias.makeEffectiveTriangleFilter(s_NullIndex);
+                    const b8 aNonConv = !IsConvexShapeForProxy(sA, worldAlias.m_scaledShapes);
+                    const b8 bNonConv = !IsConvexShapeForProxy(sB, worldAlias.m_scaledShapes);
+                    const b8 hasExtended =
+                        sA.type == ShapeType::Compound
+                        || sB.type == ShapeType::Compound
+                        || sA.type == ShapeType::Chain
+                        || sB.type == ShapeType::Chain
+                        || sA.type == ShapeType::Sdf
+                        || sB.type == ShapeType::Sdf
+                        || (sA.type == ShapeType::Scaled && aNonConv)
+                        || (sB.type == ShapeType::Scaled && bNonConv)
+                    ;
+                    Array<f32x3u, 2u> inlinePtsA;
+                    ShapeProxyView proxyA = singleProxyA;
+                    if(!aNonConv && shapeIdxA != singleShapeIdxA)
+                        proxyA = MakeShapeProxyViewFromShape(sA, worldAlias.m_hullShapes, worldAlias.m_scaledShapes, inlinePtsA);
+                    Sweep3D effSweepA = sweepARef;
+                    if(sA.hasLocalTransform())
+                        effSweepA = ComposeSweepWithLocalTransform(sweepARef, VectorSingle(sA.localTransform.position), VectorSingle(sA.localTransform.rotation));
+                    Sweep3D effSweepB = sweepB;
+                    if(sB.hasLocalTransform())
+                        effSweepB = ComposeSweepWithLocalTransform(sweepB, VectorSingle(sB.localTransform.position), VectorSingle(sB.localTransform.rotation));
+
+                    if(hasExtended){
+                        VectorSingle effPosA(0.0f);
+                        VectorSingle effRotA(0.0f, 0.0f, 0.0f, 1.0f);
+                        NwbPhysicsEvalSweepPose(VectorSingle(effSweepA.c0), VectorSingle(effSweepA.c1), VectorSingle(effSweepA.q0), VectorSingle(effSweepA.q1), VectorSingle(effSweepA.localCenter), 0.0f, effPosA, effRotA);
+                        VectorSingle effPosB(0.0f);
+                        VectorSingle effRotB(0.0f, 0.0f, 0.0f, 1.0f);
+                        NwbPhysicsEvalSweepPose(VectorSingle(effSweepB.c0), VectorSingle(effSweepB.c1), VectorSingle(effSweepB.q0), VectorSingle(effSweepB.q1), VectorSingle(effSweepB.localCenter), 0.0f, effPosB, effRotB);
+                        const b8 hasAnyRot = !sweepANonRotating || !sweepBNonRotating;
+                        LocalRayHit extHit;
+                        b8 extInitialOverlap = false;
+                        Manifold extManifold;
+                        if(TrySweepExtendedShapePairDetailed(
+                            sA,
+                            effPosA,
+                            effRotA,
+                            VectorSingle(effSweepA.c1) - VectorSingle(effSweepA.c0),
+                            sweepARef,
+                            sB,
+                            effPosB,
+                            effRotB,
+                            VectorSingle(effSweepB.c1) - VectorSingle(effSweepB.c0),
+                            sweepB,
+                            hasAnyRot,
+                            worldAlias.m_hullShapes,
+                            worldAlias.m_meshShapes,
+                            worldAlias.m_heightfieldShapes,
+                            worldAlias.m_compoundShapes,
+                            worldAlias.m_scaledShapes,
+                            worldAlias.m_chainShapes,
+                            worldAlias.m_sdfShapes,
+                            shapeIdA,
+                            shapeIdB,
+                            worldAlias.m_triangleFilterCallback,
+                            worldAlias.m_subShapeFilterCallback,
+                            worldAlias.m_def.broadPhaseLayerMasks,
+                            s_SpeculativeDistance,
+                            outRes.bestT,
+                            extHit,
+                            extInitialOverlap,
+                            extManifold
+                        )){
+                            const f32 hitFrac = extHit.fraction();
+                            if(!extInitialOverlap && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                                candidateHit = true;
+                                candidateFrac = hitFrac;
+                                candidateN = SafeNormalizeVec3(extHit.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                candidatePt = extHit.point();
+                                candidateTriA = extManifold.materialTriangleA;
+                                candidateTriB = extManifold.materialTriangleB;
+                                candidateSubA = extManifold.materialSubShapeA;
+                                candidateSubB = extManifold.materialSubShapeB;
+                                candidateManifold = extManifold;
+                            }
+                        }
+                    }
+                    else if(sA.type == ShapeType::Plane){
+                        if(sA.planeShape().isFiniteExtent()){
+                            Array<f32x3u, 4u> quadPtsA;
+                            const ShapeProxyView quadViewA = MakeFinitePlaneQuadProxyView(sA.planeShape(), quadPtsA);
+                            if(sB.type == ShapeType::Plane){
+                                f32 bestPlFrac = outRes.bestT;
+                                const TimeOfImpactOutput toiAB = ComputePlaneTimeOfImpactViews(quadViewA, effSweepA, sB.planeShape(), effSweepB, bestPlFrac);
+                                const f32 hitFracAB = toiAB.fraction();
+                                if(toiAB.hit() && !toiAB.initialOverlap() && hitFracAB > 1.0e-5f && hitFracAB < bestPlFrac){
+                                    candidateHit = true;
+                                    candidateFrac = hitFracAB;
+                                    bestPlFrac = hitFracAB;
+                                    candidateN = SafeNormalizeVec3(toiAB.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                    candidatePt = toiAB.point();
+                                }
+                                if(sB.planeShape().isFiniteExtent()){
+                                    Array<f32x3u, 4u> quadPtsB;
+                                    const ShapeProxyView quadViewB = MakeFinitePlaneQuadProxyView(sB.planeShape(), quadPtsB);
+                                    const TimeOfImpactOutput toiBA = ComputePlaneTimeOfImpactViews(quadViewB, effSweepB, sA.planeShape(), effSweepA, bestPlFrac);
+                                    const f32 hitFracBA = toiBA.fraction();
+                                    if(toiBA.hit() && !toiBA.initialOverlap() && hitFracBA > 1.0e-5f && hitFracBA < bestPlFrac){
+                                        candidateHit = true;
+                                        candidateFrac = hitFracBA;
+                                        candidateN = SafeNormalizeVec3(-toiBA.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                        candidatePt = toiBA.point();
+                                    }
+                                }
+                            }
+                            else if(sB.type == ShapeType::Heightfield){
+                                if(sB.geometryIndex < worldAlias.m_heightfieldShapes.size()){
+                                    const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(quadViewA, effSweepA, worldAlias.m_heightfieldShapes[sB.geometryIndex], effSweepB, outRes.bestT, false, shapeIdB, leafTriFilter);
+                                    const f32 hitFrac = toi.fraction();
+                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                                        candidateHit = true;
+                                        candidateFrac = hitFrac;
+                                        candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                        candidatePt = toi.point();
+                                        candidateTriB = toi.hitTriangleIndex;
+                                    }
+                                }
+                            }
+                            else if(sB.type == ShapeType::Mesh){
+                                if(sB.geometryIndex < worldAlias.m_meshShapes.size()){
+                                    const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(quadViewA, effSweepA, worldAlias.m_meshShapes[sB.geometryIndex], effSweepB, outRes.bestT, shapeIdB, leafTriFilter);
+                                    const f32 hitFrac = toi.fraction();
+                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                                        candidateHit = true;
+                                        candidateFrac = hitFrac;
+                                        candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                        candidatePt = toi.point();
+                                        candidateTriB = toi.hitTriangleIndex;
+                                    }
+                                }
+                            }
+                            else{
+                                Array<f32x3u, 2u> inlinePtsB;
+                                const ShapeProxyView proxyB = MakeShapeProxyViewFromShape(sB, worldAlias.m_hullShapes, worldAlias.m_scaledShapes, inlinePtsB);
+                                const TimeOfImpactOutput toi = ComputePlaneTimeOfImpactViews(proxyB, effSweepB, sA.planeShape(), effSweepA, outRes.bestT);
+                                const f32 hitFrac = toi.fraction();
+                                if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                                    candidateHit = true;
+                                    candidateFrac = hitFrac;
+                                    candidateN = SafeNormalizeVec3(-toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                    candidatePt = toi.point();
+                                }
+                            }
+                        }
+                    }
+                    else if(sA.type == ShapeType::Heightfield){
+                        if(sA.geometryIndex < worldAlias.m_heightfieldShapes.size()){
+                            if(sB.type == ShapeType::Heightfield || sB.type == ShapeType::Mesh){
+                                EvalBulletHeightfieldPairSweep(worldAlias, sA, effSweepA, sB, effSweepB, shapeIdA, shapeIdB, leafTriFilter, outRes.bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateTriB);
+                            }
+                            else if(sB.type == ShapeType::Plane){
+                                if(sB.planeShape().isFiniteExtent()){
+                                    Array<f32x3u, 4u> quadPtsB;
+                                    const ShapeProxyView quadViewB = MakeFinitePlaneQuadProxyView(sB.planeShape(), quadPtsB);
+                                    const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(quadViewB, effSweepB, worldAlias.m_heightfieldShapes[sA.geometryIndex], effSweepA, outRes.bestT, false, shapeIdA, leafTriFilter);
+                                    const f32 hitFrac = toi.fraction();
+                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                                        candidateHit = true;
+                                        candidateFrac = hitFrac;
+                                        candidateN = SafeNormalizeVec3(-toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                        candidatePt = toi.point();
+                                        candidateTriA = toi.hitTriangleIndex;
+                                    }
+                                }
+                                else{
+                                    EvalBulletInfinitePlaneSweep(worldAlias, sA, effSweepA, sweepARef, sB, effSweepB, sweepB, shapeIdA, shapeIdB, outRes.bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateManifold);
+                                }
+                            }
+                            else{
+                                Array<f32x3u, 2u> inlinePtsB;
+                                const ShapeProxyView proxyB = MakeShapeProxyViewFromShape(sB, worldAlias.m_hullShapes, worldAlias.m_scaledShapes, inlinePtsB);
+                                const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(proxyB, effSweepB, worldAlias.m_heightfieldShapes[sA.geometryIndex], effSweepA, outRes.bestT, false, shapeIdA, leafTriFilter);
+                                const f32 hitFrac = toi.fraction();
+                                if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                                    candidateHit = true;
+                                    candidateFrac = hitFrac;
+                                    candidateN = SafeNormalizeVec3(-toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                    candidatePt = toi.point();
+                                    candidateTriA = toi.hitTriangleIndex;
+                                }
+                            }
+                        }
+                    }
+                    else if(sA.type == ShapeType::Mesh){
+                        if(sA.geometryIndex < worldAlias.m_meshShapes.size()){
+                            if(sB.type == ShapeType::Mesh){
+                                if(sB.geometryIndex < worldAlias.m_meshShapes.size()){
+                                    in MeshShape meshA = worldAlias.m_meshShapes[sA.geometryIndex];
+                                    in MeshShape meshB = worldAlias.m_meshShapes[sB.geometryIndex];
+                                    if(!meshA.triangles.empty() && !meshB.triangles.empty() && !meshA.nodes.empty() && !meshB.nodes.empty()){
+                                        const VectorSingle dA(VectorSingle(sweepARef.c1) - VectorSingle(sweepARef.c0), 0.0f);
+                                        const VectorSingle dB(VectorSingle(sweepB.c1) - VectorSingle(sweepB.c0), 0.0f);
+                                        VectorSingle posStartA(0.0f);
+                                        VectorSingle rotStartA(0.0f, 0.0f, 0.0f, 1.0f);
+                                        NwbPhysicsEvalSweepPose(VectorSingle(sweepARef.c0), VectorSingle(sweepARef.c1), VectorSingle(sweepARef.q0), VectorSingle(sweepARef.q1), VectorSingle(sweepARef.localCenter), 0.0f, posStartA, rotStartA);
+                                        VectorSingle posStartB(0.0f);
+                                        VectorSingle rotStartB(0.0f, 0.0f, 0.0f, 1.0f);
+                                        NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), VectorSingle(sweepB.q0), VectorSingle(sweepB.q1), VectorSingle(sweepB.localCenter), 0.0f, posStartB, rotStartB);
+                                        f32 hitFrac = 1.0f;
+                                        b8 hitMesh = false;
+                                        if(meshA.triangles.size() <= meshB.triangles.size())
+                                            hitMesh = SweepMeshVsMeshDirected(sA, meshA, posStartA, rotStartA, dA, sweepARef, meshB, sB, posStartB, rotStartB, dB, sweepB, worldAlias.m_hullShapes, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, worldAlias.m_compoundShapes, worldAlias.m_scaledShapes, worldAlias.m_chainShapes, worldAlias.m_sdfShapes, shapeIdA, shapeIdB, leafTriFilter, false, hitFrac);
+                                        else
+                                            hitMesh = SweepMeshVsMeshDirected(sB, meshB, posStartB, rotStartB, dB, sweepB, meshA, sA, posStartA, rotStartA, dA, sweepARef, worldAlias.m_hullShapes, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, worldAlias.m_compoundShapes, worldAlias.m_scaledShapes, worldAlias.m_chainShapes, worldAlias.m_sdfShapes, shapeIdB, shapeIdA, leafTriFilter, false, hitFrac);
+                                        if(hitMesh && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                                            candidateHit = true;
+                                            candidateFrac = hitFrac;
+                                            const VectorSingle relD = dB - dA;
+                                            candidateN = SafeNormalizeVec3(-relD, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                            const VectorSingle cAtT = Lerp(VectorSingle(effSweepA.c0), VectorSingle(effSweepA.c1), VectorSingle(hitFrac));
+                                            const VectorSingle cBtT = Lerp(VectorSingle(effSweepB.c0), VectorSingle(effSweepB.c1), VectorSingle(hitFrac));
+                                            candidatePt = (cAtT + cBtT) * 0.5f;
+                                        }
+                                    }
+                                }
+                            }
+                            else if(sB.type == ShapeType::Heightfield){
+                                EvalBulletHeightfieldPairSweep(worldAlias, sA, effSweepA, sB, effSweepB, shapeIdA, shapeIdB, leafTriFilter, outRes.bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateTriB);
+                            }
+                            else if(sB.type == ShapeType::Plane){
+                                if(sB.planeShape().isFiniteExtent()){
+                                    Array<f32x3u, 4u> quadPtsB;
+                                    const ShapeProxyView quadViewB = MakeFinitePlaneQuadProxyView(sB.planeShape(), quadPtsB);
+                                    const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(quadViewB, effSweepB, worldAlias.m_meshShapes[sA.geometryIndex], effSweepA, outRes.bestT, shapeIdA, leafTriFilter);
+                                    const f32 hitFrac = toi.fraction();
+                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                                        candidateHit = true;
+                                        candidateFrac = hitFrac;
+                                        candidateN = SafeNormalizeVec3(-toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                        candidatePt = toi.point();
+                                        candidateTriA = toi.hitTriangleIndex;
+                                    }
+                                }
+                                else{
+                                    EvalBulletInfinitePlaneSweep(worldAlias, sA, effSweepA, sweepARef, sB, effSweepB, sweepB, shapeIdA, shapeIdB, outRes.bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateManifold);
+                                }
+                            }
+                            else{
+                                Array<f32x3u, 2u> inlinePtsB;
+                                const ShapeProxyView proxyB = MakeShapeProxyViewFromShape(sB, worldAlias.m_hullShapes, worldAlias.m_scaledShapes, inlinePtsB);
+                                const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(proxyB, effSweepB, worldAlias.m_meshShapes[sA.geometryIndex], effSweepA, outRes.bestT, shapeIdA, leafTriFilter);
+                                const f32 hitFrac = toi.fraction();
+                                if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                                    candidateHit = true;
+                                    candidateFrac = hitFrac;
+                                    candidateN = SafeNormalizeVec3(-toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                    candidatePt = toi.point();
+                                    candidateTriA = toi.hitTriangleIndex;
+                                }
+                            }
+                        }
+                    }
+                    else if(sB.type == ShapeType::Plane){
+                        const TimeOfImpactOutput toi = ComputePlaneTimeOfImpactViews(proxyA, effSweepA, sB.planeShape(), effSweepB, outRes.bestT);
+                        const f32 hitFrac = toi.fraction();
+                        if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                            candidateHit = true;
+                            candidateFrac = hitFrac;
+                            candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                            candidatePt = toi.point();
+                        }
+                    }
+                    else if(sB.type == ShapeType::Heightfield){
+                        if(sB.geometryIndex < worldAlias.m_heightfieldShapes.size()){
+                            const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(proxyA, effSweepA, worldAlias.m_heightfieldShapes[sB.geometryIndex], effSweepB, outRes.bestT, false, shapeIdB, leafTriFilter);
+                            const f32 hitFrac = toi.fraction();
+                            if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                                candidateHit = true;
+                                candidateFrac = hitFrac;
+                                candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                candidatePt = toi.point();
+                                candidateTriB = toi.hitTriangleIndex;
+                            }
+                        }
+                    }
+                    else if(sB.type == ShapeType::Mesh){
+                        if(sB.geometryIndex < worldAlias.m_meshShapes.size()){
+                            const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(proxyA, effSweepA, worldAlias.m_meshShapes[sB.geometryIndex], effSweepB, outRes.bestT, shapeIdB, leafTriFilter);
+                            const f32 hitFrac = toi.fraction();
+                            if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
+                                candidateHit = true;
+                                candidateFrac = hitFrac;
+                                candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                candidatePt = toi.point();
+                                candidateTriB = toi.hitTriangleIndex;
+                            }
+                        }
+                    }
+                    else{
+                        Array<f32x3u, 2u> inlinePtsB;
+                        const ShapeProxyView proxyB = MakeShapeProxyViewFromShape(sB, worldAlias.m_hullShapes, worldAlias.m_scaledShapes, inlinePtsB);
+                        const TimeOfImpactOutput toi = ComputeTimeOfImpactViews(proxyA, effSweepA, proxyB, effSweepB, outRes.bestT);
+                        const f32 toiFrac = toi.fraction();
+                        if(toi.hit() && !toi.initialOverlap() && toiFrac > 1.0e-5f && toiFrac < outRes.bestT){
+                            candidateHit = true;
+                            candidateFrac = toiFrac;
+                            candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                            candidatePt = toi.point();
+                        }
+                    }
+                }
+                BulletToiCandidateMaterial candMat;
+                if(candidateHit){
+                    if(candidateManifold.pointCount() == 0u){
+                        candidateManifold.setNormal(candidateN);
+                        candidateManifold.setPointCount(1u);
+                        candidateManifold.setPointId(0u, 0x40000000u);
+                        candidateManifold.setPersisted(0u, false);
+                        candidateManifold.points[0u].pointSeparation = f32x4(candidatePt, 0.0f);
+                        candidateManifold.materialTriangleA = candidateTriA;
+                        candidateManifold.materialTriangleB = candidateTriB;
+                        candidateManifold.materialSubShapeA = candidateSubA;
+                        candidateManifold.materialSubShapeB = candidateSubB;
+                    }
+                    candidateHit = EvaluateBulletToiPreSolve(worldAlias, shapeIdxA, shapeIdxB, sweepARef, sweepB, candidateFrac, candidateTriA, candidateTriB, candidateSubA, candidateSubB, candidateManifold, candidateN, candidatePt, candMat);
+                }
+                if(candidateHit){
+                    outRes.found = true;
+                    outRes.bestT = candidateFrac;
+                    outRes.bestShapeIdxA = shapeIdxA;
+                    outRes.bestShapeIdxB = shapeIdxB;
+                    outRes.bestMaterialTriangleA = candidateTriA;
+                    outRes.bestMaterialTriangleB = candidateTriB;
+                    outRes.bestMaterialSubShapeA = candidateSubA;
+                    outRes.bestMaterialSubShapeB = candidateSubB;
+                    outRes.bestNormal = f32x4(candidateN, 0.0f);
+                    outRes.bestPoint = f32x4(candidatePt, 0.0f);
+                    outRes.bestSweepB = sweepB;
+                    outRes.bestManifold = candidateManifold;
+                    outRes.bestRestitution = candMat.restitution;
+                    outRes.bestFriction = candMat.friction;
+                    outRes.bestTangentSpeed = candMat.tangentSpeed;
+                    outRes.bestRollingResistance = candMat.rollingResistance;
+                    outRes.bestStaticFriction = candMat.staticFriction;
+                    outRes.bestSurfaceVelocity = f32x4(candMat.surfaceVelocity);
+                    outRes.bestAnisotropicFriction = f32x4(candMat.anisotropicFriction);
+                    outRes.bestFrictionDirection = f32x4(candMat.frictionDirection);
+                    outRes.bestHasSurfaceVelocity = candMat.hasSurfaceVelocity;
+                    outRes.bestHasAnisotropicFriction = candMat.hasAnisotropicFriction;
+                    outRes.bestInvMassScaleA = candMat.invMassScaleA;
+                    outRes.bestInvMassScaleB = candMat.invMassScaleB;
+                    outRes.bestInvInertiaScaleA = candMat.invInertiaScaleA;
+                    outRes.bestInvInertiaScaleB = candMat.invInertiaScaleB;
+                    outRes.bestMaxNormalImpulse = candMat.maxNormalImpulse;
+                    outRes.bestSeparation = candMat.separation;
+                }
+            }
+        }
+        shapeIdxA = sA.nextShapeId;
+    }
+    return outRes.bestT > 0.0f;
+}
+
+void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut BulletToiQueryResult outRes, mut Vector<u32> queryStack){
+    outRes.found = false;
+    outRes.bestT = 1.0f;
+    outRes.bestRestitution = -1.0f;
+    outRes.bestFriction = -1.0f;
+    outRes.bestTangentSpeed = 0.0f;
+    outRes.bestRollingResistance = 0.0f;
+    outRes.bestStaticFriction = -1.0f;
+    outRes.bestSurfaceVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    outRes.bestAnisotropicFriction = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+    outRes.bestFrictionDirection = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    outRes.bestHasSurfaceVelocity = false;
+    outRes.bestHasAnisotropicFriction = false;
+    outRes.bestInvMassScaleA = 1.0f;
+    outRes.bestInvMassScaleB = 1.0f;
+    outRes.bestInvInertiaScaleA = 1.0f;
+    outRes.bestInvInertiaScaleB = 1.0f;
+    outRes.bestMaxNormalImpulse = s_MaxF32;
+    outRes.bestSeparation = 0.0f;
+    outRes.awakeIdx = cast<u32>(idx);
+    outRes.bestShapeIdxA = s_NullIndex;
+    outRes.bestShapeIdxB = s_NullIndex;
+    outRes.bestMaterialTriangleA = s_NullIndex;
+    outRes.bestMaterialTriangleB = s_NullIndex;
+    outRes.bestMaterialSubShapeA = s_NullIndex;
+    outRes.bestMaterialSubShapeB = s_NullIndex;
+    outRes.bestManifold = Manifold();
+
+    in BodySim simInit = worldRef.m_solverSets[s_AwakeSetIndex].sims[idx];
+    const u32 bodyIdA = simInit.bodyId;
+    outRes.bodyIdA = bodyIdA;
+    in Body bodyInit = worldRef.m_bodies[bodyIdA];
+
+    const VectorSingle initCenter = simInit.center();
+    const VectorSingle initCenter0 = simInit.center0();
+    const VectorSingle initLocalCenter = simInit.localCenter();
+    const VectorSingle dispA(initCenter - initCenter0, 0.0f);
+    VectorSingle qDeltaA = QuaternionMultiply(VectorSingle(simInit.transform.rotation), QuaternionConjugate(VectorSingle(simInit.rotation0)));
+    if(qDeltaA.w < 0.0f)
+        qDeltaA = -qDeltaA;
+    const f32 sinHalfA = Length(qDeltaA.xyz);
+    const f32 angDispA = 2.0f * ATan2(VectorSingle(sinHalfA), VectorSingle(Clamp(qDeltaA.w, -1.0f, 1.0f))).x * simInit.maxExtent();
+    if(LengthSq(dispA.xyz) <= s_LinearSlop * s_LinearSlop && angDispA <= s_LinearSlop)
+        return;
+
+    Sweep3D sweepA;
+    sweepA.c0 = f32x4(initCenter0, 0.0f);
+    sweepA.c1 = f32x4(initCenter, 0.0f);
+    sweepA.q0 = simInit.rotation0;
+    sweepA.q1 = simInit.transform.rotation;
+    sweepA.localCenter = f32x4(initLocalCenter, 0.0f);
+    outRes.sweepA = sweepA;
+
+    const b8 hasRotSweep = angDispA > s_LinearSlop;
+    VectorSingle midPos(0.0f);
+    VectorSingle midRot(0.0f, 0.0f, 0.0f, 1.0f);
+    if(hasRotSweep)
+        NwbPhysicsEvalSweepPose(VectorSingle(sweepA.c0), VectorSingle(sweepA.c1), VectorSingle(sweepA.q0), VectorSingle(sweepA.q1), VectorSingle(sweepA.localCenter), 0.5f, midPos, midRot);
+
+    VectorSingle sweepMin(s_MaxF32);
+    VectorSingle sweepMax(-s_MaxF32);
+    u32 shapeCheckIdx = bodyInit.headShapeId;
+    b8 hasCollider = false;
+    u64 bodyQueryMask = 0u;
+    u32 bodyQueryLayerMask = 0u;
+    const VectorSingle rotStart(simInit.rotation0);
+    const VectorSingle posStart = initCenter0 - Vector3Rotate(initLocalCenter, rotStart);
+    const VectorSingle posEnd(simInit.transform.position);
+    const VectorSingle rotEnd(simInit.transform.rotation);
+    while(shapeCheckIdx != s_NullIndex){
+        in Shape sA = worldRef.m_shapes[shapeCheckIdx];
+        if(sA.alive() && !sA.isSensor()){
+            VectorSingle minS(0.0f);
+            VectorSingle maxS(0.0f);
+            ComputeShapeWorldAabbValues(sA, posStart, rotStart, worldRef.m_hullShapes, worldRef.m_meshShapes, worldRef.m_heightfieldShapes, worldRef.m_compoundShapes, worldRef.m_scaledShapes, worldRef.m_chainShapes, worldRef.m_sdfShapes, minS, maxS);
+            VectorSingle minE(0.0f);
+            VectorSingle maxE(0.0f);
+            ComputeShapeWorldAabbValues(sA, posEnd, rotEnd, worldRef.m_hullShapes, worldRef.m_meshShapes, worldRef.m_heightfieldShapes, worldRef.m_compoundShapes, worldRef.m_scaledShapes, worldRef.m_chainShapes, worldRef.m_sdfShapes, minE, maxE);
+            sweepMin = Min(sweepMin, Min(minS, minE));
+            sweepMax = Max(sweepMax, Max(maxS, maxE));
+            if(hasRotSweep){
+                VectorSingle minM(0.0f);
+                VectorSingle maxM(0.0f);
+                ComputeShapeWorldAabbValues(sA, midPos, midRot, worldRef.m_hullShapes, worldRef.m_meshShapes, worldRef.m_heightfieldShapes, worldRef.m_compoundShapes, worldRef.m_scaledShapes, worldRef.m_chainShapes, worldRef.m_sdfShapes, minM, maxM);
+                sweepMin = Min(sweepMin, minM);
+                sweepMax = Max(sweepMax, maxM);
+            }
+            bodyQueryMask |= worldRef.broadPhaseShapeQueryMask(sA);
+            bodyQueryLayerMask |= worldRef.broadPhaseQueryLayerMask(sA.filter);
+            hasCollider = true;
+        }
+        shapeCheckIdx = sA.nextShapeId;
+    }
+    if(!hasCollider || bodyQueryMask == 0u || bodyQueryLayerMask == 0u)
+        return;
+
+    f32 rotPad = 0.0f;
+    if(hasRotSweep)
+        rotPad = Min(angDispA * 0.5f, simInit.maxExtent());
+    const VectorSingle padVec(s_SpeculativeDistance + rotPad, s_SpeculativeDistance + rotPad, s_SpeculativeDistance + rotPad, 0.0f);
+    const Aabb3D queryBox(sweepMin - padVec, sweepMax + padVec);
+
+    in Sweep3D sweepARef = sweepA;
+    in PhysicsWorld worldAlias = worldRef;
+
+    u32 singleShapeIdxA = s_NullIndex;
+    Array<f32x3u, 2u> singleInlinePtsA;
+    ShapeProxyView singleProxyA;
+    if(bodyInit.shapeCount == 1u){
+        const u32 onlyShapeIdx = bodyInit.headShapeId;
+        if(onlyShapeIdx != s_NullIndex){
+            in Shape sOnly = worldRef.m_shapes[onlyShapeIdx];
+            if(sOnly.alive() && !sOnly.isSensor() && IsConvexShapeForProxy(sOnly, worldRef.m_scaledShapes)){
+                singleShapeIdxA = onlyShapeIdx;
+                singleProxyA = MakeShapeProxyViewFromShape(sOnly, worldRef.m_hullShapes, worldRef.m_scaledShapes, singleInlinePtsA);
+            }
+        }
+    }
+
+    const b8 sweepANonRotating =
+        sweepARef.q0.x == sweepARef.q1.x
+        && sweepARef.q0.y == sweepARef.q1.y
+        && sweepARef.q0.z == sweepARef.q1.z
+        && sweepARef.q0.w == sweepARef.q1.w
+    ;
+
+    for(usize t = 0u; t < s_TreeCount; ++t){
+        if(worldRef.m_broadPhase.trees[t].root() == s_NullIndex)
+            continue;
+        worldRef.m_broadPhase.trees[t].queryAabbFilteredScratch(
+            queryBox,
+            bodyQueryMask,
+            bodyQueryLayerMask,
+            s_TreeNodeHasNonSensor,
+            lambda[in worldAlias, in t, in bodyIdA, in bodyInit, in sweepARef, in sweepANonRotating, in singleShapeIdxA, in singleProxyA, mut outRes](in u32 proxyId, in u32 shapeIdxB) -> b8{
+                if(worldAlias.m_cpuBroadphaseDirty && t != s_TreeStatic){
+                    if(shapeIdxB >= worldAlias.m_shapes.size() || !worldAlias.m_shapes[shapeIdxB].alive())
+                        return true;
+                    if(worldAlias.m_bodies[worldAlias.m_shapes[shapeIdxB].bodyId].setIndex == s_AwakeSetIndex)
+                        return true;
+                }
+                return EvalBulletContinuousCandidateShapeB(
+                    worldAlias,
+                    bodyIdA,
+                    bodyInit,
+                    sweepARef,
+                    sweepANonRotating,
+                    singleShapeIdxA,
+                    singleProxyA,
+                    shapeIdxB,
+                    outRes
+                );
+            },
+            queryStack
+        );
+    }
+    if(worldRef.m_cpuBroadphaseDirty && outRes.bestT > 0.0f){
+        ForEachDirtyAwakeBroadphaseShape(
+            worldRef.m_cpuScratch.parBulletAwakeShapes,
+            queryBox,
+            bodyQueryMask,
+            bodyQueryLayerMask,
+            lambda[in worldAlias, in bodyIdA, in bodyInit, in sweepARef, in sweepANonRotating, in singleShapeIdxA, in singleProxyA, mut outRes](in u32 shapeIdxB) -> b8{
+                return EvalBulletContinuousCandidateShapeB(
+                    worldAlias,
+                    bodyIdA,
+                    bodyInit,
+                    sweepARef,
+                    sweepANonRotating,
+                    singleShapeIdxA,
+                    singleProxyA,
+                    shapeIdxB,
+                    outRes
+                );
+            }
+        );
+    }
+
+    if(!outRes.found || outRes.bestShapeIdxA == s_NullIndex || outRes.bestShapeIdxB == s_NullIndex)
+        outRes.found = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,788 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsGpuDispatcherState::packResidentBodyVolumes(in PhysicsWorld world, in u32 awakeCount){
+    this.m_fluidBodyVolScratch.resize(cast<usize>(awakeCount) * 2u);
+    in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+    for(u32 idx = 0u; idx < awakeCount; ++idx){
+        in BodySim sim = awakeSet.sims[idx];
+        in Body body = world.m_bodies[sim.bodyId];
+        f32 bodyVol = 0.0f;
+        b8 hasLocalShapeBox = false;
+        VectorSingle localMin(s_MaxF32);
+        VectorSingle localMax(-s_MaxF32);
+        u32 sId = body.headShapeId;
+        while(sId != s_NullIndex){
+            in Shape sh = world.m_shapes[sId];
+            if(sh.alive() && !sh.isSensor()){
+                VectorSingle lMin(0.0f);
+                VectorSingle lMax(0.0f);
+                ComputeShapeWorldAabbValues(
+                    sh,
+                    VectorSingle(0.0f),
+                    QuaternionIdentity(),
+                    world.m_hullShapes,
+                    world.m_meshShapes,
+                    world.m_heightfieldShapes,
+                    world.m_compoundShapes,
+                    world.m_scaledShapes,
+                    world.m_chainShapes,
+                    world.m_sdfShapes,
+                    lMin,
+                    lMax
+                );
+                bodyVol += ComputeBuoyancyShapeVolume(world, sh, Max(lMax - lMin, VectorSingle(0.02f, 0.02f, 0.02f, 0.0f)));
+                localMin = Min(localMin, lMin);
+                localMax = Max(localMax, lMax);
+                hasLocalShapeBox = true;
+            }
+            sId = sh.nextShapeId;
+        }
+        const f32 simMaxExt = Max(sim.maxExtent(), 0.05f);
+        f32 hx = simMaxExt;
+        f32 hy = simMaxExt;
+        f32 hz = simMaxExt;
+        if(hasLocalShapeBox){
+            const VectorSingle hVec = Max((localMax - localMin) * 0.5f, VectorSingle(0.025f, 0.025f, 0.025f, 0.0f));
+            hx = hVec.x;
+            hy = hVec.y;
+            hz = hVec.z;
+        }
+        if(bodyVol <= 0.0f)
+            bodyVol = (4.0f / 3.0f) * s_Pi * simMaxExt * simMaxExt * simMaxExt;
+        this.m_fluidBodyVolScratch[cast<usize>(idx) * 2u + 0u] = f32x4(bodyVol, hx, hy, hz);
+        this.m_fluidBodyVolScratch[cast<usize>(idx) * 2u + 1u] = f32x4(simMaxExt, 0.0f, 0.0f, 0.0f);
+    }
+}
+
+b8 PhysicsGpuDispatcherState::prepareEnvBodyTables(
+    in PhysicsWorld world,
+    mut GraphicsRuntime graphics,
+    mut Device device,
+    mut GpuDescriptorHeap heap,
+    in u32 awakeCount,
+    in b8 needUploadInit,
+    in b8 needVolumes,
+    mut u32 outBodyFilterVec4Count,
+    mut b8 outUploadFilters,
+    mut b8 outUploadVols
+){
+    const b8 keysMatch =
+        !needUploadInit
+        && this.m_cachedEnvBodyTablesStamp == this.m_residentStepStamp
+        && this.m_cachedEnvBodyTablesCount == awakeCount
+        && this.m_cachedEnvBodyTablesTopoVer == world.m_topologyVersion
+        && this.m_cachedEnvBodyTablesGeomStamp == world.m_geomDataStamp
+    ;
+    if(!keysMatch){
+        this.m_envBodyFilterGpuValid = false;
+        this.m_envBodyVolGpuValid = false;
+    }
+
+    outUploadFilters = false;
+    outUploadVols = false;
+    outBodyFilterVec4Count = this.m_cachedEnvBodyTablesFilterVec4Count;
+    if(!this.m_envBodyFilterGpuValid || (outBodyFilterVec4Count > 0u && (!this.m_envBodyFilterSlot.hasValidUav() || this.m_envBodyFilterSlot.capacity < outBodyFilterVec4Count))){
+        PackResidentBodyFilterTable(world, awakeCount, this.m_envBodyFilterScratch);
+        outBodyFilterVec4Count = cast<u32>(this.m_envBodyFilterScratch.size());
+        if(outBodyFilterVec4Count > 0u){
+            if(!this.ensureTypedBuffer<GpuPhysicsBodyFilter>(graphics, device, heap, Name("physics/gpu/env_body_filters"), outBodyFilterVec4Count, false, this.m_envBodyFilterSlot))
+                return false;
+            outUploadFilters = true;
+        }
+    }
+
+    if(needVolumes){
+        const u32 needVolVec4s = awakeCount * 2u;
+        if(!this.m_envBodyVolGpuValid || !this.m_fluidBodyVolSlot.hasValidUav() || this.m_fluidBodyVolSlot.capacity < needVolVec4s){
+            this.packResidentBodyVolumes(world, awakeCount);
+            if(!this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/fluid_body_vols"), needVolVec4s, false, this.m_fluidBodyVolSlot))
+                return false;
+            outUploadVols = true;
+        }
+    }
+    return true;
+}
+
+u32 PhysicsGpuDispatcherState::beginWakeSleepingBodyStampPass(in usize bodyCount){
+    if(this.m_envWakeBodyStampScratch.size() < bodyCount)
+        this.m_envWakeBodyStampScratch.resize(bodyCount, 0u);
+    ++this.m_envWakeStamp;
+    if(this.m_envWakeStamp == 0u){
+        this.m_envWakeBodyStampScratch.assign(this.m_envWakeBodyStampScratch.size(), 0u);
+        this.m_envWakeStamp = 1u;
+    }
+    return this.m_envWakeStamp;
+}
+
+void PhysicsGpuDispatcherState::flushWokenSleepingBodies(mut PhysicsWorld world){
+    if(!this.m_envWakeBodyIdsScratch.empty()){
+        if(this.m_gpuResidentDirtyCpu)
+            this.syncDirtyGpuResidentToWorld(world);
+        for(usize wi = 0u; wi < this.m_envWakeBodyIdsScratch.size(); ++wi)
+            world.wakeBody(world.makeBodyId(this.m_envWakeBodyIdsScratch[wi]));
+    }
+}
+
+void PhysicsGpuDispatcherState::wakeSleepingBodiesForEnvironment(mut PhysicsWorld world, in PhysicsEnvironment env){
+    if(world.m_solverSets.size() <= cast<usize>(s_AwakeSetIndex) + 1u)
+        return;
+    b8 hasEnabledEnv = false;
+    b8 hasUnboundedEnv = (world.m_shapelessDynamicBodyCount > 0u);
+    for(usize i = 0u; i < env.forceFields.size(); ++i){
+        if(env.forceFields[i].enabled){
+            hasEnabledEnv = true;
+            if(!env.forceFields[i].useBounds)
+                hasUnboundedEnv = true;
+        }
+    }
+
+    this.m_envFluidQueryBoxesScratch.resize(env.fluids.size());
+    this.m_envFluidHasQueryBoxScratch.assign(env.fluids.size(), 0u);
+    for(usize fi = 0u; fi < env.fluids.size(); ++fi){
+        if(!env.fluids[fi].enabled)
+            continue;
+        hasEnabledEnv = true;
+        Aabb3D qBox;
+        if(TryBuildFluidQueryAabb(env.fluids[fi], env.fluids[fi].normalizedSurfaceNormal(), qBox)){
+            this.m_envFluidQueryBoxesScratch[fi] = qBox;
+            this.m_envFluidHasQueryBoxScratch[fi] = 1u;
+        }
+        else{
+            hasUnboundedEnv = true;
+        }
+    }
+    if(!hasEnabledEnv)
+        return;
+
+    this.m_envWakeBodyIdsScratch.clear();
+    if(!hasUnboundedEnv){
+        const u32 curWakeStamp = this.beginWakeSleepingBodyStampPass(world.m_bodies.size());
+        in PhysicsWorld worldRef = world;
+        mut Vector<u32> wakeStamps = this.m_envWakeBodyStampScratch;
+        mut Vector<u32> wakeBodyIds = this.m_envWakeBodyIdsScratch;
+
+        for(usize ffi = 0u; ffi < env.forceFields.size(); ++ffi){
+            in ForceField ff = env.forceFields[ffi];
+            if(!ff.enabled)
+                continue;
+            VectorSingle hoistedDir(0.0f);
+            Aabb3D ffBox;
+            if(!ResolveForceFieldDirectionAndQueryBox(ff, hoistedDir, ffBox))
+                continue;
+            const u64 qMask = world.broadPhaseQueryMask(ff.filter);
+            const u32 qLayerMask = world.broadPhaseQueryLayerMask(ff.filter);
+            in ForceField ffRef = ff;
+            world.m_broadPhase.trees[s_TreeDynamic].queryAabbFilteredScratch(
+                ffBox,
+                qMask,
+                qLayerMask,
+                0u,
+                lambda[in worldRef, in ffRef, in curWakeStamp, mut wakeStamps, mut wakeBodyIds](in u32 proxyId, in u32 sId) -> b8{
+                    u32 bId = s_NullIndex;
+                    VectorSingle bodyPos(0.0f);
+                    f32 bodyMaxExt = 0.0f;
+                    if(!TryResolveWakeCandidateBody(worldRef, sId, false, ffRef.filter, curWakeStamp, wakeStamps, bId, bodyPos, bodyMaxExt))
+                        return true;
+                    if(ffRef.containsPoint(bodyPos)){
+                        wakeStamps[bId] = curWakeStamp;
+                        wakeBodyIds.push_back(bId);
+                    }
+                    return true;
+                },
+                this.m_softWorldTreeStackScratch
+            );
+        }
+
+        for(usize fli = 0u; fli < env.fluids.size(); ++fli){
+            in FluidVolume fl = env.fluids[fli];
+            if(!fl.enabled || this.m_envFluidHasQueryBoxScratch[fli] == 0u)
+                continue;
+            const u64 qMask = world.broadPhaseQueryMask(fl.filter);
+            const u32 qLayerMask = world.broadPhaseQueryLayerMask(fl.filter);
+            in FluidVolume flRef = fl;
+            world.m_broadPhase.trees[s_TreeDynamic].queryAabbFilteredScratch(
+                this.m_envFluidQueryBoxesScratch[fli],
+                qMask,
+                qLayerMask,
+                s_TreeNodeHasNonSensor,
+                lambda[in worldRef, in flRef, in curWakeStamp, mut wakeStamps, mut wakeBodyIds](in u32 proxyId, in u32 sId) -> b8{
+                    u32 bId = s_NullIndex;
+                    VectorSingle bodyPos(0.0f);
+                    f32 bodyMaxExt = 0.0f;
+                    if(!TryResolveWakeCandidateBody(worldRef, sId, true, flRef.filter, curWakeStamp, wakeStamps, bId, bodyPos, bodyMaxExt))
+                        return true;
+                    wakeStamps[bId] = curWakeStamp;
+                    wakeBodyIds.push_back(bId);
+                    return true;
+                },
+                this.m_softWorldTreeStackScratch
+            );
+        }
+    }
+    else{
+        for(usize setIdx = cast<usize>(s_AwakeSetIndex) + 1u; setIdx < world.m_solverSets.size(); ++setIdx){
+            in SolverSet ss = world.m_solverSets[setIdx];
+            for(usize li = 0u; li < ss.sims.size(); ++li){
+                in BodySim sim = ss.sims[li];
+                if(sim.bodyId >= world.m_bodies.size())
+                    continue;
+                in Body body = world.m_bodies[sim.bodyId];
+                if(!body.alive || body.type != BodyType::Dynamic || sim.invMass() <= 0.0f)
+                    continue;
+                const VectorSingle pos(sim.centerInvMass, 0.0f);
+                b8 shouldWake = false;
+                for(usize ffi = 0u; ffi < env.forceFields.size(); ++ffi){
+                    in ForceField ff = env.forceFields[ffi];
+                    if(ff.enabled && BodyMatchesFilter(world, sim.bodyId, ff.filter) && ff.containsPoint(pos)){
+                        shouldWake = true;
+                        break;
+                    }
+                }
+                if(!shouldWake && !env.fluids.empty()){
+                    b8 hasBodyBox = false;
+                    VectorSingle bMin(s_MaxF32);
+                    VectorSingle bMax(-s_MaxF32);
+                    u32 sId = body.headShapeId;
+                    while(sId != s_NullIndex){
+                        in Shape sh = world.m_shapes[sId];
+                        if(sh.alive() && !sh.isSensor()){
+                            bMin = Min(bMin, VectorSingle(sh.aabb.lowerBound));
+                            bMax = Max(bMax, VectorSingle(sh.aabb.upperBound));
+                            hasBodyBox = true;
+                        }
+                        sId = sh.nextShapeId;
+                    }
+                    if(!hasBodyBox){
+                        const f32 ext = Max(sim.maxExtent(), 0.05f);
+                        const VectorSingle eVec(ext, ext, ext, 0.0f);
+                        bMin = pos - eVec;
+                        bMax = pos + eVec;
+                    }
+                    for(usize fli = 0u; fli < env.fluids.size(); ++fli){
+                        if(!env.fluids[fli].enabled || !BodyMatchesFilter(world, sim.bodyId, env.fluids[fli].filter))
+                            continue;
+                        if(this.m_envFluidHasQueryBoxScratch[fli] == 0u || AabbOverlapsValues(bMin, bMax, VectorSingle(this.m_envFluidQueryBoxesScratch[fli].lowerBound), VectorSingle(this.m_envFluidQueryBoxesScratch[fli].upperBound))){
+                            shouldWake = true;
+                            break;
+                        }
+                    }
+                }
+                if(shouldWake)
+                    this.m_envWakeBodyIdsScratch.push_back(sim.bodyId);
+            }
+        }
+    }
+    this.flushWokenSleepingBodies(world);
+}
+
+void PhysicsGpuDispatcherState::wakeSleepingBodiesForExplosion(
+    mut PhysicsWorld world,
+    in VectorSingle origin,
+    in f32 maxRadius,
+    in Filter filter
+){
+    if(world.m_solverSets.size() <= cast<usize>(s_AwakeSetIndex) + 1u || maxRadius <= 0.0f)
+        return;
+    this.m_envWakeBodyIdsScratch.clear();
+    if(world.m_shapelessDynamicBodyCount == 0u){
+        const u32 curWakeStamp = this.beginWakeSleepingBodyStampPass(world.m_bodies.size());
+        const VectorSingle rVec(maxRadius, maxRadius, maxRadius, 0.0f);
+        const Aabb3D expBox(origin - rVec, origin + rVec);
+        const u64 qMask = world.broadPhaseQueryMask(filter);
+        const u32 qLayerMask = world.broadPhaseQueryLayerMask(filter);
+        in PhysicsWorld worldRef = world;
+        in Filter filterRef = filter;
+        mut Vector<u32> wakeStamps = this.m_envWakeBodyStampScratch;
+        mut Vector<u32> wakeBodyIds = this.m_envWakeBodyIdsScratch;
+        world.m_broadPhase.trees[s_TreeDynamic].queryAabbFilteredScratch(
+            expBox,
+            qMask,
+            qLayerMask,
+            0u,
+            lambda[in worldRef, in origin, in maxRadius, in filterRef, in curWakeStamp, mut wakeStamps, mut wakeBodyIds](in u32 proxyId, in u32 sId) -> b8{
+                u32 bId = s_NullIndex;
+                VectorSingle bodyPos(0.0f);
+                f32 bodyMaxExt = 0.0f;
+                if(!TryResolveWakeCandidateBody(worldRef, sId, false, filterRef, curWakeStamp, wakeStamps, bId, bodyPos, bodyMaxExt))
+                    return true;
+                const f32 dist = Length(VectorSingle(bodyPos - origin, 0.0f).xyz);
+                const f32 ext = Max(bodyMaxExt, 0.05f);
+                if(dist - ext < maxRadius){
+                    wakeStamps[bId] = curWakeStamp;
+                    wakeBodyIds.push_back(bId);
+                }
+                return true;
+            },
+            this.m_softWorldTreeStackScratch
+        );
+    }
+    else{
+        for(usize setIdx = cast<usize>(s_AwakeSetIndex) + 1u; setIdx < world.m_solverSets.size(); ++setIdx){
+            in SolverSet ss = world.m_solverSets[setIdx];
+            for(usize li = 0u; li < ss.sims.size(); ++li){
+                in BodySim sim = ss.sims[li];
+                if(sim.bodyId >= world.m_bodies.size())
+                    continue;
+                in Body body = world.m_bodies[sim.bodyId];
+                if(!body.alive || body.type != BodyType::Dynamic || sim.invMass() <= 0.0f)
+                    continue;
+                if(!BodyMatchesFilter(world, sim.bodyId, filter))
+                    continue;
+                const VectorSingle pos(sim.centerInvMass, 0.0f);
+                const f32 dist = Length(VectorSingle(pos - origin, 0.0f).xyz);
+                const f32 ext = Max(sim.maxExtent(), 0.05f);
+                if(dist - ext < maxRadius)
+                    this.m_envWakeBodyIdsScratch.push_back(sim.bodyId);
+            }
+        }
+    }
+    this.flushWokenSleepingBodies(world);
+}
+
+b8 PhysicsGpuDispatcherState::appendDeferredEnvUploads(
+    in b8 needUploadInit,
+    in b8 uploadFilters,
+    in b8 uploadVols,
+    in b8 uploadFields,
+    in b8 uploadVecGrid,
+    in b8 uploadFluids,
+    in b8 uploadWaves
+){
+    b8 ok = true;
+    if(needUploadInit){
+        ok =
+            this.appendDeferredUploadTyped<GpuPhysicsBodySim>(this.m_solverBodySimSlot.buffer(), Span<GpuPhysicsBodySim>(this.m_gpuSimsScratch), 0u, ResourceStates::UnorderedAccess)
+            && this.appendDeferredUploadTyped<GpuPhysicsBodyState>(this.m_bodyStateSlot.buffer(), Span<GpuPhysicsBodyState>(this.m_solverStatesScratch), 0u, ResourceStates::UnorderedAccess)
+            && this.appendDeferredUploadTyped<GpuPhysicsBodyOut>(this.m_bodyOutSlot.buffer(), Span<GpuPhysicsBodyOut>(this.m_outBodiesScratch), 0u, ResourceStates::UnorderedAccess)
+        ;
+    }
+    if(ok && uploadFilters)
+        ok = this.appendDeferredUploadTyped<GpuPhysicsBodyFilter>(this.m_envBodyFilterSlot.buffer(), Span<GpuPhysicsBodyFilter>(this.m_envBodyFilterScratch), 0u, ResourceStates::UnorderedAccess);
+    if(ok && uploadVols)
+        ok = this.appendDeferredUploadTyped<f32x4>(this.m_fluidBodyVolSlot.buffer(), Span<f32x4>(this.m_fluidBodyVolScratch), 0u, ResourceStates::UnorderedAccess);
+    if(ok && uploadFields)
+        ok = this.appendDeferredUploadTyped<GpuPhysicsForceField>(this.m_forceFieldSlot.buffer(), Span<GpuPhysicsForceField>(this.m_forceFieldsScratch), 0u, ResourceStates::UnorderedAccess);
+    if(ok && uploadVecGrid)
+        ok = this.appendDeferredUploadTyped<f32x4>(this.m_forceFieldVecGridSlot.buffer(), Span<f32x4>(this.m_forceFieldVecGridScratch), 0u, ResourceStates::UnorderedAccess);
+    if(ok && uploadFluids)
+        ok = this.appendDeferredUploadTyped<GpuPhysicsFluidVolume>(this.m_fluidVolumeSlot.buffer(), Span<GpuPhysicsFluidVolume>(this.m_fluidVolumesScratch), 0u, ResourceStates::UnorderedAccess);
+    if(ok && uploadWaves)
+        ok = this.appendDeferredUploadTyped<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWaveSlot.buffer(), Span<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWavesScratch), 0u, ResourceStates::UnorderedAccess);
+    return ok;
+}
+
+void PhysicsGpuDispatcherState::commitResidentEnvCacheState(
+    in PhysicsWorld world,
+    in u32 awakeCount,
+    in b8 needUploadInit,
+    in u32 bodyFilterVec4Count,
+    in b8 markEnvBodyVolValid,
+    in b8 markResidentDirtyCpu
+){
+    this.m_gpuResidentValid = true;
+    if(markResidentDirtyCpu)
+        this.m_gpuResidentDirtyCpu = true;
+    this.m_gpuResidentBodyCount = awakeCount;
+    if(needUploadInit){
+        ++this.m_residentStepStamp;
+        ++this.m_residentGpuPoseStamp;
+    }
+    this.m_cachedEnvBodyTablesStamp = this.m_residentStepStamp;
+    this.m_cachedEnvBodyTablesCount = awakeCount;
+    this.m_cachedEnvBodyTablesTopoVer = world.m_topologyVersion;
+    this.m_cachedEnvBodyTablesGeomStamp = world.m_geomDataStamp;
+    this.m_cachedEnvBodyTablesFilterVec4Count = bodyFilterVec4Count;
+    this.m_envBodyFilterGpuValid = true;
+    if(markEnvBodyVolValid)
+        this.m_envBodyVolGpuValid = true;
+    this.m_cachedResidentWorldIndex = world.m_worldIndex;
+    this.m_cachedResidentWorldGen = world.m_worldGeneration;
+    this.m_cachedResidentAwakeStamp = world.m_awakeSetStamp;
+    this.m_cachedResidentAwakeVersion = world.m_solverSets[s_AwakeSetIndex].membershipVersion;
+    this.m_cachedResidentPoseVersion = world.m_poseMutationVersion;
+}
+
+b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
+    mut PhysicsWorld world,
+    in PhysicsEnvironment env,
+    in f32 dt
+){
+    if(dt <= 0.0f)
+        return false;
+    if(env.fluids.empty() && env.forceFields.empty())
+        return true;
+    if(
+        !this.validateResources()
+        || !this.isReady()
+        || !this.ensurePipeline(GpuShaderId(EnvApplyForceFieldsKernel), s_PhysicsShaderDefaultVariant)
+        || !this.ensurePipeline(GpuShaderId(EnvApplyFluidBuoyancyKernel), s_PhysicsShaderDefaultVariant)
+    )
+        return false;
+
+    b8 anyFieldNeedsExtent = false;
+    for(usize i = 0u; i < env.forceFields.size(); ++i){
+        in ForceField fCheck = env.forceFields[i];
+        if(!fCheck.enabled)
+            continue;
+        if(!CanGpuHandleGpuForceField(fCheck))
+            return false;
+        if(
+            fCheck.type == ForceFieldType::BoxWind
+            || fCheck.type == ForceFieldType::Vortex
+            || fCheck.type == ForceFieldType::Turbulence
+            || fCheck.type == ForceFieldType::AeroDrag
+        )
+            anyFieldNeedsExtent = true;
+    }
+    for(usize i = 0u; i < env.fluids.size(); ++i){
+        if(env.fluids[i].enabled && !CanGpuHandleGpuFluidVolume(env.fluids[i]))
+            return false;
+    }
+
+    this.wakeSleepingBodiesForEnvironment(world, env);
+    const u32 awakeCount = world.awakeBodyCount();
+    if(awakeCount == 0u)
+        return true;
+
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!heap.isInitialized())
+        return false;
+
+    b8 needUploadInit = false;
+    if(!this.ensureResidentBodyBuffers(world, graphics, device, heap, awakeCount, needUploadInit))
+        return false;
+
+    this.m_forceFieldsScratch.clear();
+    this.m_forceFieldVecGridScratch.clear();
+    for(usize i = 0u; i < env.forceFields.size(); ++i)
+        this.m_forceFieldsScratch.push_back(PackGpuForceField(env.forceFields[i], this.m_forceFieldVecGridScratch));
+
+    this.m_fluidVolumesScratch.clear();
+    this.m_gerstnerWavesScratch.clear();
+    AppendFluidGerstnerWaves(
+        Span<FluidVolume>(env.fluids),
+        this.m_gerstnerWavesScratch,
+        this.m_fluidVolumesScratch,
+        false,
+        Filter()
+    );
+
+    const u32 fieldCount = cast<u32>(this.m_forceFieldsScratch.size());
+    const u32 vecGridCount = cast<u32>(this.m_forceFieldVecGridScratch.size());
+    const u32 fluidCount = cast<u32>(this.m_fluidVolumesScratch.size());
+    const u32 waveVec4Count = cast<u32>(this.m_gerstnerWavesScratch.size());
+    if(fieldCount == 0u && fluidCount == 0u)
+        return true;
+
+    const b8 needVolumes = (fluidCount > 0u || anyFieldNeedsExtent);
+    u32 bodyFilterVec4Count = 0u;
+    b8 uploadFilters = false;
+    b8 uploadVols = false;
+    if(!this.prepareEnvBodyTables(world, graphics, device, heap, awakeCount, needUploadInit, needVolumes, bodyFilterVec4Count, uploadFilters, uploadVols))
+        return false;
+
+    u32 envMaxEvents = 0u;
+    if(fluidCount > 0u){
+        envMaxEvents = Max(awakeCount * Max(fluidCount + 1u, 2u), 64u);
+        if(!this.ensureRawBuffer<GpuRWRawBuffer>(graphics, device, heap, Name("physics/gpu/env_splash_counters"), cast<u32>(size_of<GpuPhysicsPrepCounters>()), true, this.m_envSplashCounterSlot))
+            return false;
+        if(!this.ensureTypedBuffer<GpuPhysicsEvent>(graphics, device, heap, Name("physics/gpu/env_splash_events"), envMaxEvents, false, this.m_envSplashEventSlot))
+            return false;
+    }
+
+    if(fluidCount > 0u){
+        b8 fluidsInvalid = false;
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsFluidVolume>(graphics, device, heap, Name("physics/gpu/fluid_volumes"), fluidCount, this.m_envFluidsGpuValid, this.m_fluidVolumeSlot, fluidsInvalid))
+            return false;
+        if(fluidsInvalid)
+            this.m_envFluidsGpuValid = false;
+        if(waveVec4Count > 0u){
+            b8 wavesInvalid = false;
+            if(!this.ensureTrackedTypedBuffer<GpuPhysicsFluidGerstnerWave>(graphics, device, heap, Name("physics/gpu/gerstner_waves"), waveVec4Count, this.m_envWavesGpuValid, this.m_gerstnerWaveSlot, wavesInvalid))
+                return false;
+            if(wavesInvalid)
+                this.m_envWavesGpuValid = false;
+        }
+    }
+    if(fieldCount > 0u){
+        b8 fieldsInvalid = false;
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsForceField>(graphics, device, heap, Name("physics/gpu/force_fields"), fieldCount, this.m_envFieldsGpuValid, this.m_forceFieldSlot, fieldsInvalid))
+            return false;
+        if(fieldsInvalid)
+            this.m_envFieldsGpuValid = false;
+        if(vecGridCount > 0u){
+            b8 vecInvalid = false;
+            if(!this.ensureTrackedTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/force_field_vec_grids"), vecGridCount, this.m_envVecGridGpuValid, this.m_forceFieldVecGridSlot, vecInvalid))
+                return false;
+            if(vecInvalid)
+                this.m_envVecGridGpuValid = false;
+        }
+    }
+
+    u64 fieldsHash = 0u;
+    u64 vecGridHash = 0u;
+    u64 fluidsHash = 0u;
+    u64 wavesHash = 0u;
+    if(fieldCount > 0u){
+        fieldsHash = HashGpuForceFields(Span<GpuPhysicsForceField>(this.m_forceFieldsScratch));
+        if(vecGridCount > 0u)
+            vecGridHash = HashGpuF32x4Span(Span<f32x4>(this.m_forceFieldVecGridScratch));
+    }
+    if(fluidCount > 0u){
+        fluidsHash = HashGpuFluidVolumes(Span<GpuPhysicsFluidVolume>(this.m_fluidVolumesScratch));
+        if(waveVec4Count > 0u)
+            wavesHash = HashGpuGerstnerWaves(Span<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWavesScratch));
+    }
+    const b8 uploadFields = fieldCount > 0u && (!this.m_envFieldsGpuValid || this.m_cachedEnvFieldsCount != fieldCount || this.m_cachedEnvFieldsHash != fieldsHash);
+    const b8 uploadVecGrid = fieldCount > 0u && vecGridCount > 0u && (!this.m_envVecGridGpuValid || this.m_cachedEnvVecGridCount != vecGridCount || this.m_cachedEnvVecGridHash != vecGridHash);
+    const b8 uploadFluids = fluidCount > 0u && (!this.m_envFluidsGpuValid || this.m_cachedEnvFluidsCount != fluidCount || this.m_cachedEnvFluidsHash != fluidsHash);
+    const b8 uploadWaves = fluidCount > 0u && waveVec4Count > 0u && (!this.m_envWavesGpuValid || this.m_cachedEnvWavesCount != waveVec4Count || this.m_cachedEnvWavesHash != wavesHash);
+
+    if(fluidCount > 0u && !this.m_pendingDeferredOps.empty()){
+        if(this.countQueuedEnvSplashReadbacks() >= this.m_envSplashReadbackRing.freeSlotCount(device)){
+            if(!this.flushPendingFrameGraphTasksStandalone())
+                return false;
+        }
+    }
+
+    const usize rollbackUp = this.m_deferredUploads.size();
+    const usize rollbackClr = this.m_deferredClears.size();
+    const usize rollbackUse = this.m_deferredComputeUses.size();
+    const usize rollbackBytes = this.m_deferredUploadBytes.size();
+
+    PhysicsDeferredGpuOp op;
+    op.kind = PhysicsDeferredOpKind::ApplyEnvironment;
+    op.markerLabel = "Physics Apply Environment";
+    op.uploadBegin = rollbackUp;
+    op.clearBegin = rollbackClr;
+    op.useBegin = rollbackUse;
+
+    if(!this.appendDeferredEnvUploads(needUploadInit, uploadFilters, uploadVols, uploadFields, uploadVecGrid, uploadFluids, uploadWaves)){
+        this.m_deferredUploads.resize(rollbackUp);
+        this.m_deferredClears.resize(rollbackClr);
+        this.m_deferredComputeUses.resize(rollbackUse);
+        this.m_deferredUploadBytes.resize(rollbackBytes);
+        return false;
+    }
+    if(fluidCount > 0u)
+        this.appendDeferredClear(this.m_envSplashCounterSlot.buffer(), 0u);
+
+    op.envParams.bodySims = this.m_solverBodySimSlot.handle();
+    op.envParams.bodyStates = this.m_bodyStateSlot.handle();
+    if(bodyFilterVec4Count > 0u)
+        op.envParams.bodyFilters = this.m_envBodyFilterSlot.handle();
+    if(fluidCount > 0u){
+        op.envParams.envEvents = this.m_envSplashEventSlot.handle();
+        op.envParams.envCounters = this.m_envSplashCounterSlot.handle();
+        op.envParams.fluids = this.m_fluidVolumeSlot.handle();
+        if(waveVec4Count > 0u)
+            op.envParams.gerstnerWaves = this.m_gerstnerWaveSlot.handle();
+    }
+    if(needVolumes)
+        op.envParams.bodyVolumes = this.m_fluidBodyVolSlot.handle();
+    if(fieldCount > 0u){
+        op.envParams.fields = this.m_forceFieldSlot.handle();
+        if(vecGridCount > 0u)
+            op.envParams.vecGrids = this.m_forceFieldVecGridSlot.handle();
+    }
+    op.envParams.awakeCount = awakeCount;
+    op.envParams.fieldCount = fieldCount;
+    op.envParams.fluidCount = fluidCount;
+    op.envParams.envMaxEvents = envMaxEvents;
+    op.envParams.timeSec = env.elapsedTimeSec + dt;
+    op.envParams.invDt = 1.0f / dt;
+    op.envParams.gravity = f32x4(world.m_def.gravity.x, world.m_def.gravity.y, world.m_def.gravity.z, 0.0f);
+
+    this.appendDeferredUse(this.m_solverBodySimSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    this.appendDeferredUse(this.m_bodyStateSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    if(bodyFilterVec4Count > 0u)
+        this.appendDeferredUse(this.m_envBodyFilterSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    if(needVolumes)
+        this.appendDeferredUse(this.m_fluidBodyVolSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    if(fieldCount > 0u){
+        this.appendDeferredUse(this.m_forceFieldSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        if(vecGridCount > 0u)
+            this.appendDeferredUse(this.m_forceFieldVecGridSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    }
+    if(fluidCount > 0u){
+        this.appendDeferredUse(this.m_fluidVolumeSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        if(waveVec4Count > 0u)
+            this.appendDeferredUse(this.m_gerstnerWaveSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        this.appendDeferredUse(this.m_envSplashCounterSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+        this.appendDeferredUse(this.m_envSplashEventSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write);
+        op.readbackEnvSplash = true;
+        op.envSplashCounterBuf = this.m_envSplashCounterSlot.buffer();
+        op.envSplashRingBuf = this.m_envSplashEventSlot.buffer();
+        op.envMaxEvents = envMaxEvents;
+    }
+    op.uploadCount = this.m_deferredUploads.size() - op.uploadBegin;
+    op.clearCount = this.m_deferredClears.size() - op.clearBegin;
+    op.useCount = this.m_deferredComputeUses.size() - op.useBegin;
+    this.m_pendingDeferredOps.push_back(op);
+
+    if(!this.shouldDeferToUnifiedFrameGraph()){
+        if(!this.flushPendingFrameGraphTasksStandalone())
+            return false;
+    }
+
+    if(fieldCount > 0u){
+        this.m_cachedEnvFieldsHash = fieldsHash;
+        this.m_cachedEnvFieldsCount = fieldCount;
+        this.m_envFieldsGpuValid = true;
+        if(vecGridCount > 0u){
+            this.m_cachedEnvVecGridHash = vecGridHash;
+            this.m_cachedEnvVecGridCount = vecGridCount;
+            this.m_envVecGridGpuValid = true;
+        }
+    }
+    if(fluidCount > 0u){
+        this.m_cachedEnvFluidsHash = fluidsHash;
+        this.m_cachedEnvFluidsCount = fluidCount;
+        this.m_envFluidsGpuValid = true;
+        if(waveVec4Count > 0u){
+            this.m_cachedEnvWavesHash = wavesHash;
+            this.m_cachedEnvWavesCount = waveVec4Count;
+            this.m_envWavesGpuValid = true;
+        }
+    }
+
+    this.commitResidentEnvCacheState(
+        world,
+        awakeCount,
+        needUploadInit,
+        bodyFilterVec4Count,
+        needVolumes,
+        true
+    );
+    return true;
+}
+
+b8 PhysicsGpuDispatcherState::applyExplosionDefGpu(
+    mut PhysicsWorld world,
+    in ExplosionDef def
+){
+    const VectorSingle pos = VectorSingle(def.position);
+    if(
+        !IsValidPositionVec3(pos)
+        || !IsFinite(VectorSingle(def.radius, def.falloff, def.impulsePerLength, 0.0f))
+        || def.radius < 0.0f
+        || def.falloff < 0.0f
+        || (def.radius + def.falloff) <= 0.0f
+        || def.impulsePerLength == 0.0f
+    )
+        return true;
+    if(
+        def.checkOcclusion
+        || (def.useCustomFilter && world.m_customFilterCallback.has_value())
+        || (def.filter.categoryBits >> 32u) != 0u
+        || (def.filter.maskBits != u64.max && (def.filter.maskBits >> 32u) != 0u)
+        || def.filter.broadPhaseLayer != 0u
+    )
+        return false;
+
+    const f32 wakeMaxR = Max(0.0f, def.radius) + Max(0.0f, def.falloff);
+    if(wakeMaxR <= 0.0f)
+        return true;
+    if(!this.validateResources() || !this.isReady() || !this.ensurePipeline(GpuShaderId(EnvApplyExplosionKernel), s_PhysicsShaderDefaultVariant))
+        return false;
+
+    this.wakeSleepingBodiesForExplosion(world, pos, wakeMaxR, def.filter);
+    const u32 awakeCount = world.awakeBodyCount();
+    if(awakeCount == 0u)
+        return true;
+
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!heap.isInitialized())
+        return false;
+
+    b8 needUploadInit = false;
+    if(!this.ensureResidentBodyBuffers(world, graphics, device, heap, awakeCount, needUploadInit))
+        return false;
+
+    u32 bodyFilterVec4Count = 0u;
+    b8 uploadFilters = false;
+    b8 uploadVols = false;
+    if(!this.prepareEnvBodyTables(world, graphics, device, heap, awakeCount, needUploadInit, true, bodyFilterVec4Count, uploadFilters, uploadVols))
+        return false;
+
+    const usize rollbackUp = this.m_deferredUploads.size();
+    const usize rollbackClr = this.m_deferredClears.size();
+    const usize rollbackUse = this.m_deferredComputeUses.size();
+    const usize rollbackBytes = this.m_deferredUploadBytes.size();
+
+    PhysicsDeferredGpuOp op;
+    op.kind = PhysicsDeferredOpKind::ApplyExplosion;
+    op.markerLabel = "Physics Apply Explosion";
+    op.uploadBegin = rollbackUp;
+    op.clearBegin = rollbackClr;
+    op.useBegin = rollbackUse;
+
+    if(!this.appendDeferredEnvUploads(needUploadInit, uploadFilters, uploadVols, false, false, false, false)){
+        this.m_deferredUploads.resize(rollbackUp);
+        this.m_deferredClears.resize(rollbackClr);
+        this.m_deferredComputeUses.resize(rollbackUse);
+        this.m_deferredUploadBytes.resize(rollbackBytes);
+        return false;
+    }
+
+    op.explosionParams.bodySims = this.m_solverBodySimSlot.handle();
+    op.explosionParams.bodyStates = this.m_bodyStateSlot.handle();
+    op.explosionParams.bodyOuts = this.m_bodyOutSlot.handle();
+    if(bodyFilterVec4Count > 0u)
+        op.explosionParams.bodyFilters = this.m_envBodyFilterSlot.handle();
+    op.explosionParams.bodyVolumes = this.m_fluidBodyVolSlot.handle();
+    op.explosionParams.awakeCount = awakeCount;
+    op.explosionParams.categoryBits = cast<u32>(def.filter.categoryBits);
+    op.explosionParams.maskBits = cast<u32>(def.filter.maskBits);
+    op.explosionParams.groupIndex = def.filter.groupIndex;
+    op.explosionParams.impulsePerLength = def.impulsePerLength;
+    op.explosionParams.radius = def.radius;
+    op.explosionParams.falloff = def.falloff;
+    op.explosionParams.pos = f32x4(pos.x, pos.y, pos.z, 0.0f);
+
+    this.appendDeferredUse(this.m_solverBodySimSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    this.appendDeferredUse(this.m_bodyStateSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    this.appendDeferredUse(this.m_bodyOutSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    if(bodyFilterVec4Count > 0u)
+        this.appendDeferredUse(this.m_envBodyFilterSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    if(this.m_fluidBodyVolSlot.hasValidUav())
+        this.appendDeferredUse(this.m_fluidBodyVolSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+
+    op.uploadCount = this.m_deferredUploads.size() - op.uploadBegin;
+    op.clearCount = this.m_deferredClears.size() - op.clearBegin;
+    op.useCount = this.m_deferredComputeUses.size() - op.useBegin;
+    this.m_pendingDeferredOps.push_back(op);
+
+    if(!this.shouldDeferToUnifiedFrameGraph()){
+        if(!this.flushPendingFrameGraphTasksStandalone())
+            return false;
+    }
+
+    this.commitResidentEnvCacheState(
+        world,
+        awakeCount,
+        needUploadInit,
+        bodyFilterVec4Count,
+        true,
+        false
+    );
+
+    this.m_gpuResidentDirtyCpu = true;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

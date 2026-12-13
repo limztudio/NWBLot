@@ -1,0 +1,847 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "physics_spawning.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void UnregisterTestbedShowcaseWheelNames(mut World world){
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(!physicsSystem.has_value())
+        return;
+    physicsSystem.value().unregisterNamedEntity(Name("showcase_wheel_0"));
+    physicsSystem.value().unregisterNamedEntity(Name("showcase_wheel_1"));
+    physicsSystem.value().unregisterNamedEntity(Name("showcase_wheel_2"));
+    physicsSystem.value().unregisterNamedEntity(Name("showcase_wheel_3"));
+    physicsSystem.value().unregisterNamedEntity(Name("showcase_soft_hook"));
+}
+
+void DestroyPhysicsSceneEntities(mut NotNullUniquePtr<World> worldHandle, mut EntityID configEntity, mut Vector<EntityID> entities){
+    mut World world = worldHandle.deref();
+    UnregisterTestbedShowcaseWheelNames(world);
+    for(usize i = 0u; i < entities.size(); ++i){
+        const EntityID e = entities[i];
+        if(e.valid() && world.alive(e))
+            world.destroyEntity(e);
+    }
+    entities.clear();
+    if(configEntity.valid() && world.alive(configEntity))
+        world.destroyEntity(configEntity);
+    configEntity = EntityID();
+}
+
+void DestroyPostSnapshotEntities(
+    mut NotNullUniquePtr<World> worldHandle,
+    mut Vector<EntityID> allEntities,
+    mut Vector<EntityID> postSnapEntities
+){
+    mut World world = worldHandle.deref();
+    for(usize i = 0u; i < postSnapEntities.size(); ++i){
+        const EntityID pe = postSnapEntities[i];
+        if(pe.valid() && world.alive(pe))
+            world.destroyEntity(pe);
+        for(usize ai = 0u; ai < allEntities.size(); ++ai){
+            if(allEntities[ai] == pe){
+                allEntities[ai] = s_InvalidEntityId;
+                break;
+            }
+        }
+    }
+    postSnapEntities.clear();
+}
+
+void SetStartupGroundPlaneActive(
+    mut NotNullUniquePtr<World> worldHandle,
+    in InstantiatedSceneEntities startupEntities,
+    in b8 active
+){
+    mut World world = worldHandle.deref();
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    for(usize i = 0u; i < startupEntities.entities.size(); ++i){
+        const EntityID e = startupEntities.entities[i];
+        if(!e.valid() || !world.alive(e))
+            continue;
+        if(!world.hasComponent<RigidBodyComponent>(e) || !world.hasComponent<ColliderComponent>(e))
+            continue;
+        const b8 applied = physicsSystem.has_value() && physicsSystem.value().setBodyEnabled(e, active);
+        if(!applied){
+            mut RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(e);
+            rb.isEnabled = active;
+            rb.dirty = true;
+        }
+        if(world.hasComponent<RendererComponent>(e))
+            world.getComponent<RendererComponent>(e).visible = active;
+    }
+}
+
+void ResetTestbedCameraForPhysicsScene(mut NotNullUniquePtr<World> worldHandle, in TestbedPhysicsSceneMode mode){
+    mut World world = worldHandle.deref();
+    const SceneCameraView cameraView = ResolveSceneCameraView(world);
+    if(!cameraView.valid())
+        return;
+    Entity cameraEntity = world.entity(cameraView.entity);
+    mut TransformComponent cameraTransform = cameraEntity.getComponent<TransformComponent>();
+    if(mode == TestbedPhysicsSceneMode::Stress){
+        cameraTransform.position = f32x4(0.0f, 3.8f, 4.5f, 0.0f);
+        cameraTransform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(-0.28f, s_Pi, 0.0f, 0.0f)));
+    }
+    else if(mode == TestbedPhysicsSceneMode::Showcase){
+        cameraTransform.position = f32x4(0.0f, 3.4f, 3.6f, 0.0f);
+        cameraTransform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(-0.24f, s_Pi, 0.0f, 0.0f)));
+    }
+    else{
+        cameraTransform.position = f32x4(0.0f, s_CharacterCameraTargetY, s_CameraStartDepth, 0.0f);
+        cameraTransform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, s_Pi, 0.0f, 0.0f)));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void CreateDefaultPhysicsScene(
+    mut NotNullUniquePtr<World> worldHandle,
+    in TestbedPhysicsBackendChoice backendChoice,
+    mut EntityID outConfigEntity,
+    mut Vector<EntityID> outEntities
+){
+    mut World world = worldHandle.deref();
+    outEntities.clear();
+
+    outConfigEntity = CreateDefaultPhysicsWorldConfigEntity(world, backendChoice);
+
+    for(u32 i = 0u; i < 4u; ++i){
+        outEntities.push_back(
+            SpawnPhysicsDynamicBox(
+                world,
+                VectorSingle(1.05f, 0.155f + cast<f32>(i) * 0.31f, -0.50f, 0.0f),
+                VectorSingle(0.30f, 0.30f, 0.30f, 0.0f),
+                0.6f,
+                0.05f
+            )
+        );
+    }
+
+    for(u32 i = 0u; i < 2u; ++i){
+        f32 sx = 0.96f;
+        f32 sy = 1.55f;
+        f32 sz = -0.44f;
+        if(i != 0u){
+            sx = 1.16f;
+            sy = 2.05f;
+            sz = -0.56f;
+        }
+        outEntities.push_back(
+            SpawnPhysicsDynamicSphere(
+                world,
+                VectorSingle(sx, sy, sz, 0.0f),
+                VectorSingle(0.28f, 0.28f, 0.28f, 0.0f),
+                VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
+                1.2f,
+                0.4f,
+                0.35f
+            )
+        );
+    }
+}
+
+void CreateStressPhysicsScene(
+    mut NotNullUniquePtr<World> worldHandle,
+    in TestbedPhysicsBackendChoice backendChoice,
+    mut EntityID outConfigEntity,
+    mut Vector<EntityID> outEntities
+){
+    mut World world = worldHandle.deref();
+    outEntities.clear();
+
+    outConfigEntity = CreateDefaultPhysicsWorldConfigEntity(world, backendChoice);
+
+    outEntities.push_back(SpawnPhysicsStaticBox(world, VectorSingle(0.0f, -0.25f, -5.5f, 0.0f), VectorSingle(12.0f, 0.5f, 12.0f, 0.0f), 0.7f, 0.1f));
+    outEntities.push_back(SpawnPhysicsStaticBox(world, VectorSingle(-6.25f, 1.25f, -5.5f, 0.0f), VectorSingle(0.5f, 2.5f, 12.5f, 0.0f), 0.5f, 0.2f));
+    outEntities.push_back(SpawnPhysicsStaticBox(world, VectorSingle(6.25f, 1.25f, -5.5f, 0.0f), VectorSingle(0.5f, 2.5f, 12.5f, 0.0f), 0.5f, 0.2f));
+    outEntities.push_back(SpawnPhysicsStaticBox(world, VectorSingle(0.0f, 1.25f, -11.75f, 0.0f), VectorSingle(12.5f, 2.5f, 0.5f, 0.0f), 0.5f, 0.2f));
+    outEntities.push_back(SpawnPhysicsStaticBox(world, VectorSingle(0.0f, 0.30f, 0.75f, 0.0f), VectorSingle(12.5f, 0.6f, 0.5f, 0.0f), 0.5f, 0.2f));
+
+    for(u32 row = 0u; row < 3u; ++row){
+        for(u32 col = 0u; col < 4u; ++col){
+            const f32 baseX = -3.6f + cast<f32>(col) * 2.4f;
+            const f32 baseZ = -8.6f + cast<f32>(row) * 2.6f;
+            for(u32 level = 0u; level < 3u; ++level){
+                for(u32 bz = 0u; bz < 2u; ++bz){
+                    for(u32 bx = 0u; bx < 2u; ++bx){
+                        const f32 px = baseX + (cast<f32>(bx) - 0.5f) * 0.38f;
+                        const f32 py = 0.175f + cast<f32>(level) * 0.35f;
+                        const f32 pz = baseZ + (cast<f32>(bz) - 0.5f) * 0.38f;
+                        outEntities.push_back(
+                            SpawnPhysicsDynamicBox(
+                                world,
+                                VectorSingle(px, py, pz, 0.0f),
+                                VectorSingle(0.34f, 0.34f, 0.34f, 0.0f),
+                                0.6f,
+                                0.05f
+                            )
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    for(u32 i = 0u; i < 60u; ++i){
+        const u32 gx = i % 10u;
+        const u32 gz = i / 10u;
+        f32 jitterX = -0.18f;
+        if((gz & 1u) != 0u)
+            jitterX = 0.18f;
+        const f32 sx = -3.6f + cast<f32>(gx) * 0.8f + jitterX;
+        const f32 sy = 1.9f + cast<f32>(i % 5u) * 0.85f;
+        const f32 sz = -8.4f + cast<f32>(gz) * 1.0f;
+        const f32 vx = (cast<f32>(gx) - 4.5f) * -0.15f;
+        f32 vz = 0.25f;
+        if((i & 1u) != 0u)
+            vz = -0.25f;
+        outEntities.push_back(
+            SpawnPhysicsDynamicSphere(
+                world,
+                VectorSingle(sx, sy, sz, 0.0f),
+                VectorSingle(0.28f, 0.28f, 0.28f, 0.0f),
+                VectorSingle(vx, -1.5f, vz, 0.0f),
+                1.2f,
+                0.4f,
+                0.35f
+            )
+        );
+    }
+
+    for(u32 ci = 0u; ci < 6u; ++ci){
+        f32 ax = -4.8f;
+        if(ci >= 3u)
+            ax = 4.8f;
+        const f32 az = -3.5f - cast<f32>(ci % 3u) * 2.0f;
+        const EntityID anchorId = SpawnPhysicsStaticBox(
+            world,
+            VectorSingle(ax, 3.2f, az, 0.0f),
+            VectorSingle(0.24f, 0.24f, 0.24f, 0.0f),
+            0.5f,
+            0.0f
+        );
+        outEntities.push_back(anchorId);
+
+        EntityID prevId = anchorId;
+        f32 signX = 1.0f;
+        if(ci >= 3u)
+            signX = -1.0f;
+        for(u32 linkIdx = 0u; linkIdx < 6u; ++linkIdx){
+            const f32 lx = ax + signX * cast<f32>(linkIdx + 1u) * 0.08f;
+            const f32 ly = 3.2f - cast<f32>(linkIdx + 1u) * 0.36f;
+            const EntityID linkId = SpawnPhysicsDynamicBox(
+                world,
+                VectorSingle(lx, ly, az, 0.0f),
+                VectorSingle(0.22f, 0.22f, 0.22f, 0.0f),
+                0.5f,
+                0.05f
+            );
+            outEntities.push_back(linkId);
+
+            Entity jointEntity = world.createEntity();
+            mut JointComponent jc = jointEntity.addComponent<JointComponent>();
+            jc.primaryJoint.bodyEntityA = prevId;
+            jc.primaryJoint.bodyEntityB = linkId;
+            jc.primaryJoint.settings.type = JointType::Spherical;
+            f32 localAnchorAY = -0.18f / 0.22f;
+            if(linkIdx == 0u)
+                localAnchorAY = -0.18f / 0.24f;
+            jc.primaryJoint.settings.localAnchorA = f32x4(0.0f, localAnchorAY, 0.0f, 0.0f);
+            jc.primaryJoint.settings.localAnchorB = f32x4(0.0f, 0.18f / 0.22f, 0.0f, 0.0f);
+            jc.primaryJoint.settings.collideConnected = false;
+            jc.dirty = true;
+            outEntities.push_back(jointEntity.id());
+            prevId = linkId;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void StepTestbedShowcasePreStep(
+    mut World world,
+    mut PhysicsWorld pw,
+    in f32 fixedDt,
+    in TestbedControlMode controlMode,
+    in VectorSingle controlAxes,
+    in b8 actionPressed,
+    in VectorSingle camForward,
+    in VectorSingle camRight,
+    mut TestbedShowcaseRefs refs
+){
+    if(refs.oscKinematicEntity.valid() && world.alive(refs.oscKinematicEntity) && world.hasComponent<RigidBodyComponent>(refs.oscKinematicEntity)){
+        in RigidBodyComponent kRb = world.getComponent<RigidBodyComponent>(refs.oscKinematicEntity);
+        const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+        if(kRb.type == BodyType::Kinematic && physicsSystem.has_value()){
+            refs.kinematicPhase += fixedDt;
+            const f32 freq = 1.4f;
+            const f32 amp = 1.15f;
+            VectorSingle sinPhase(0.0f);
+            VectorSingle cosPhase(0.0f);
+            VectorSinCos(sinPhase, cosPhase, VectorSingle(refs.kinematicPhase * freq));
+            const f32 targetX = refs.kinematicBasePos.x + amp * sinPhase.x;
+            const f32 targetVx = amp * freq * cosPhase.x;
+            const Expected<Transform3D> kXf = physicsSystem.value().tryGetBodyTransform(refs.oscKinematicEntity);
+            f32 corrVx = targetVx;
+            if(kXf.has_value() && fixedDt > 1.0e-5f)
+                corrVx = (targetX - kXf.value().position.x) * 4.0f + targetVx;
+            physicsSystem.value().setBodyAwake(refs.oscKinematicEntity, true);
+            physicsSystem.value().setLinearVelocity(refs.oscKinematicEntity, VectorSingle(corrVx, 0.0f, 0.0f, 0.0f));
+        }
+    }
+
+    if(controlMode == TestbedControlMode::Character && refs.characterEntity.valid() && world.alive(refs.characterEntity) && world.hasComponent<CharacterControllerComponent>(refs.characterEntity)){
+        mut CharacterControllerComponent cc = world.getComponent<CharacterControllerComponent>(refs.characterEntity);
+        if(cc.enabled){
+            VectorSingle fwdH = VectorSingle(camForward.x, 0.0f, camForward.z, 0.0f);
+            fwdH = SafeNormalizeVec3(fwdH, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
+            VectorSingle rightH = VectorSingle(camRight.x, 0.0f, camRight.z, 0.0f);
+            rightH = SafeNormalizeVec3(rightH, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+            VectorSingle wishHoriz = rightH * controlAxes.x + fwdH * controlAxes.y;
+            const f32 wSq = LengthSq(VectorSingle(wishHoriz, 0.0f).xyz);
+            if(wSq > 1.0f)
+                wishHoriz = wishHoriz * Rsqrt(VectorSingle(wSq)).x;
+            const f32 moveSpeed = 4.5f;
+            f32 vy = cc.controller.linearVelocity.y;
+            const b8 grounded = (cc.controller.groundState == CharacterGroundState::OnGround);
+            if(grounded && vy < 0.0f)
+                vy = -0.25f;
+            if(grounded && actionPressed)
+                vy = 5.6f;
+            else if(!grounded)
+                vy -= 9.81f * fixedDt;
+            cc.controller.linearVelocity = f32x4(wishHoriz.x * moveSpeed, vy, wishHoriz.z * moveSpeed, 0.0f);
+        }
+    }
+    else if(controlMode == TestbedControlMode::Vehicle && refs.vehicleEntity.valid() && world.alive(refs.vehicleEntity) && world.hasComponent<VehicleComponent>(refs.vehicleEntity)){
+        mut VehicleComponent vc = world.getComponent<VehicleComponent>(refs.vehicleEntity);
+        if(vc.enabled){
+            f32 throttle = 0.0f;
+            f32 brake = 0.0f;
+            if(controlAxes.y > 0.05f){
+                vc.input.requestedGear = 1;
+                throttle = controlAxes.y;
+            }
+            else if(controlAxes.y < -0.05f){
+                if(vc.controller.currentSpeedMps > 0.8f && vc.controller.currentGear > 0){
+                    brake = -controlAxes.y;
+                }
+                else{
+                    vc.input.requestedGear = 0;
+                    throttle = -controlAxes.y * 0.7f;
+                }
+            }
+            else{
+                vc.input.requestedGear = 1;
+            }
+            vc.input.throttle = throttle;
+            vc.input.brake = brake;
+            vc.input.steer = -controlAxes.x * 0.55f;
+            f32 handbrake = 0.0f;
+            if(actionPressed)
+                handbrake = 1.0f;
+            vc.input.handbrake = handbrake;
+        }
+    }
+}
+
+void SpawnShowcaseAnchorAndBody(
+    mut World world,
+    in VectorSingle anchorPos,
+    in VectorSingle bodyPos,
+    mut Vector<EntityID> outEntities,
+    mut EntityID outAnchor,
+    mut EntityID outBody
+){
+    const VectorSingle smallScale(0.18f, 0.18f, 0.18f, 0.0f);
+    const VectorSingle bodyScale(0.28f, 0.28f, 0.28f, 0.0f);
+    outAnchor = SpawnPhysicsStaticBox(world, anchorPos, smallScale, 0.5f, 0.1f);
+    outBody = SpawnPhysicsDynamicBox(world, bodyPos, bodyScale, 0.5f, 0.1f);
+    outEntities.push_back(outAnchor);
+    outEntities.push_back(outBody);
+}
+
+void CreateShowcasePhysicsScene(
+    mut NotNullUniquePtr<World> worldHandle,
+    in TestbedPhysicsBackendChoice backendChoice,
+    mut EntityID outConfigEntity,
+    mut Vector<EntityID> outEntities,
+    mut TestbedShowcaseRefs outRefs
+){
+    mut World world = worldHandle.deref();
+    outEntities.clear();
+    outRefs = TestbedShowcaseRefs();
+
+    outConfigEntity = CreateDefaultPhysicsWorldConfigEntity(world, backendChoice);
+
+    {
+        Entity floorEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(0.0f), BodyType::Static);
+        mut ColliderComponent fCol = floorEnt.addComponent<ColliderComponent>();
+        fCol.primaryShape.shapeType = ShapeType::Plane;
+        fCol.primaryShape.planeNormalOffset = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        fCol.primaryShape.halfExtents = f32x4(14.0f, 0.0f, 14.0f, 0.0f);
+        fCol.primaryShape.friction = 0.7f;
+        fCol.dirty = true;
+        outEntities.push_back(floorEnt.id());
+    }
+
+    {
+        Entity segEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(-1.6f, 0.35f, -2.4f, 0.0f), BodyType::Static);
+        mut ColliderComponent sCol = segEnt.addComponent<ColliderComponent>();
+        sCol.primaryShape.shapeType = ShapeType::Segment;
+        sCol.primaryShape.center = f32x4(-0.6f, 0.0f, 0.0f, 0.0f);
+        sCol.primaryShape.center2 = f32x4(0.6f, 0.25f, 0.0f, 0.0f);
+        sCol.primaryShape.radius = 0.08f;
+        sCol.dirty = true;
+        outEntities.push_back(segEnt.id());
+    }
+
+    {
+        Entity hfEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(3.2f, 0.0f, -6.8f, 0.0f), BodyType::Static);
+        mut ColliderComponent hfCol = hfEnt.addComponent<ColliderComponent>();
+        hfCol.primaryShape.shapeType = ShapeType::Heightfield;
+        hfCol.primaryShape.heightfieldRows = 5u;
+        hfCol.primaryShape.heightfieldCols = 5u;
+        hfCol.primaryShape.heightfieldScale = f32x4(0.7f, 0.35f, 0.7f, 0.0f);
+        hfCol.primaryShape.heightfieldThickness = 0.35f;
+        hfCol.primaryShape.heightfieldFlipDiagonal = true;
+        hfCol.primaryShape.heightfieldHeights.resize(25u, 0.0f);
+        hfCol.primaryShape.heightfieldHeights[6u] = 0.5f;
+        hfCol.primaryShape.heightfieldHeights[7u] = 0.75f;
+        hfCol.primaryShape.heightfieldHeights[8u] = 0.5f;
+        hfCol.primaryShape.heightfieldHeights[11u] = 0.75f;
+        hfCol.primaryShape.heightfieldHeights[12u] = 1.25f;
+        hfCol.primaryShape.heightfieldHeights[13u] = 0.75f;
+        hfCol.primaryShape.heightfieldHeights[16u] = 0.5f;
+        hfCol.primaryShape.heightfieldHeights[17u] = 0.75f;
+        hfCol.primaryShape.heightfieldHeights[18u] = 0.5f;
+        hfCol.primaryShape.heightfieldCellHoles.resize(16u, 0u);
+        hfCol.primaryShape.heightfieldCellHoles[5u] = 1u;
+        hfCol.dirty = true;
+        outEntities.push_back(hfEnt.id());
+    }
+
+    {
+        Entity meshEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(-3.8f, 0.0f, -1.6f, 0.0f), BodyType::Static);
+        mut ColliderComponent mCol = meshEnt.addComponent<ColliderComponent>();
+        mCol.primaryShape.shapeType = ShapeType::Mesh;
+        mCol.primaryShape.meshVertices.push_back(f32x4(-0.6f, 0.0f, 0.5f, 0.0f));
+        mCol.primaryShape.meshVertices.push_back(f32x4(0.6f, 0.0f, 0.5f, 0.0f));
+        mCol.primaryShape.meshVertices.push_back(f32x4(0.6f, 0.0f, -0.5f, 0.0f));
+        mCol.primaryShape.meshVertices.push_back(f32x4(-0.6f, 0.0f, -0.5f, 0.0f));
+        mCol.primaryShape.meshVertices.push_back(f32x4(-0.6f, 0.45f, -0.5f, 0.0f));
+        mCol.primaryShape.meshVertices.push_back(f32x4(0.6f, 0.45f, -0.5f, 0.0f));
+        mCol.primaryShape.meshIndices.push_back(0u); mCol.primaryShape.meshIndices.push_back(1u); mCol.primaryShape.meshIndices.push_back(5u);
+        mCol.primaryShape.meshIndices.push_back(0u); mCol.primaryShape.meshIndices.push_back(5u); mCol.primaryShape.meshIndices.push_back(4u);
+        mCol.primaryShape.meshIndices.push_back(3u); mCol.primaryShape.meshIndices.push_back(4u); mCol.primaryShape.meshIndices.push_back(5u);
+        mCol.primaryShape.meshIndices.push_back(3u); mCol.primaryShape.meshIndices.push_back(5u); mCol.primaryShape.meshIndices.push_back(2u);
+        mCol.dirty = true;
+        outEntities.push_back(meshEnt.id());
+    }
+
+    {
+        Entity hullEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(2.7f, 0.9f, -3.0f, 0.0f), BodyType::Dynamic);
+        mut ColliderComponent hCol = hullEnt.addComponent<ColliderComponent>();
+        hCol.primaryShape.shapeType = ShapeType::Hull;
+        hCol.primaryShape.isBox = false;
+        hCol.primaryShape.hullPoints.push_back(f32x4(0.0f, 0.34f, 0.0f, 0.0f));
+        hCol.primaryShape.hullPoints.push_back(f32x4(0.0f, -0.34f, 0.0f, 0.0f));
+        hCol.primaryShape.hullPoints.push_back(f32x4(0.28f, 0.0f, 0.0f, 0.0f));
+        hCol.primaryShape.hullPoints.push_back(f32x4(-0.28f, 0.0f, 0.0f, 0.0f));
+        hCol.primaryShape.hullPoints.push_back(f32x4(0.0f, 0.0f, 0.28f, 0.0f));
+        hCol.primaryShape.hullPoints.push_back(f32x4(0.0f, 0.0f, -0.28f, 0.0f));
+        hCol.primaryShape.density = 1.0f;
+        hCol.dirty = true;
+        outEntities.push_back(hullEnt.id());
+    }
+
+    {
+        Entity chainEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(3.6f, 0.25f, -2.2f, 0.0f), BodyType::Static);
+        mut ColliderComponent chCol = chainEnt.addComponent<ColliderComponent>();
+        chCol.primaryShape.shapeType = ShapeType::Chain;
+        chCol.primaryShape.chainClosed = false;
+        chCol.primaryShape.chainRadius = 0.06f;
+        chCol.primaryShape.chainPoints.push_back(f32x4(-0.8f, 0.2f, 0.0f, 0.0f));
+        chCol.primaryShape.chainPoints.push_back(f32x4(-0.4f, 0.0f, 0.3f, 0.0f));
+        chCol.primaryShape.chainPoints.push_back(f32x4(0.0f, 0.15f, 0.0f, 0.0f));
+        chCol.primaryShape.chainPoints.push_back(f32x4(0.4f, 0.0f, -0.3f, 0.0f));
+        chCol.primaryShape.chainPoints.push_back(f32x4(0.8f, 0.25f, 0.0f, 0.0f));
+        chCol.dirty = true;
+        outEntities.push_back(chainEnt.id());
+    }
+
+    {
+        Entity cmpEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(-3.4f, 1.1f, -3.0f, 0.0f), BodyType::Dynamic);
+        mut RigidBodyComponent cpRb = cmpEnt.getComponent<RigidBodyComponent>();
+        cpRb.useCustomMass = true;
+        cpRb.customMass = 3.0f;
+        cpRb.customCenterOfMass = f32x4(0.0f, -0.25f, 0.0f, 0.0f);
+        mut ColliderComponent cpCol = cmpEnt.addComponent<ColliderComponent>();
+        cpCol.primaryShape.shapeType = ShapeType::Hull;
+        cpCol.primaryShape.halfExtents = f32x4(0.32f, 0.12f, 0.12f, 0.0f);
+        ColliderShapeEntry leftOrb;
+        leftOrb.shapeType = ShapeType::Sphere;
+        leftOrb.center = f32x4(-0.36f, 0.0f, 0.0f, 0.0f);
+        leftOrb.radius = 0.18f;
+        cpCol.extraShapes.push_back(leftOrb);
+        ColliderShapeEntry rightOrb;
+        rightOrb.shapeType = ShapeType::Sphere;
+        rightOrb.center = f32x4(0.36f, 0.0f, 0.0f, 0.0f);
+        rightOrb.radius = 0.18f;
+        cpCol.extraShapes.push_back(rightOrb);
+        cpCol.dirty = true;
+        outEntities.push_back(cmpEnt.id());
+    }
+
+    {
+        Entity senEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(0.0f, 0.55f, -3.0f, 0.0f), BodyType::Static);
+        mut ColliderComponent sCol = senEnt.addComponent<ColliderComponent>();
+        sCol.primaryShape.shapeType = ShapeType::Hull;
+        sCol.primaryShape.halfExtents = f32x4(0.7f, 0.55f, 0.7f, 0.0f);
+        sCol.primaryShape.isSensor = true;
+        sCol.primaryShape.enableSensorEvents = true;
+        sCol.dirty = true;
+        outEntities.push_back(senEnt.id());
+    }
+
+    {
+        Entity disEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(-4.8f, 0.7f, -2.5f, 0.0f), BodyType::Static);
+        disEnt.getComponent<RigidBodyComponent>().isEnabled = false;
+        mut ColliderComponent dCol = disEnt.addComponent<ColliderComponent>();
+        dCol.primaryShape.shapeType = ShapeType::Hull;
+        dCol.primaryShape.halfExtents = f32x4(0.3f, 0.3f, 0.3f, 0.0f);
+        dCol.dirty = true;
+        outEntities.push_back(disEnt.id());
+    }
+
+    {
+        outRefs.kinematicBasePos = f32x4(0.0f, 0.16f, -1.3f, 0.0f);
+        Entity kinEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(outRefs.kinematicBasePos), BodyType::Kinematic);
+        kinEnt.getComponent<TransformComponent>().scale = f32x4(1.3f, 0.18f, 0.9f, 0.0f);
+        kinEnt.getComponent<RigidBodyComponent>().driveKinematicFromTransform = false;
+        mut ColliderComponent kCol = kinEnt.addComponent<ColliderComponent>();
+        kCol.primaryShape.shapeType = ShapeType::Hull;
+        kCol.primaryShape.halfExtents = f32x4(0.5f, 0.5f, 0.5f, 0.0f);
+        kCol.primaryShape.friction = 0.8f;
+        kCol.dirty = true;
+        mut ModelComponent kMdl = kinEnt.addComponent<ModelComponent>();
+        kMdl.model = AssetRef<Model>(s_TestbedBoxModelName);
+        mut RendererComponent kRnd = kinEnt.addComponent<RendererComponent>();
+        kRnd.material = AssetRef<Material>(s_TestbedWhiteMatName);
+        outRefs.oscKinematicEntity = kinEnt.id();
+        outEntities.push_back(kinEnt.id());
+        outEntities.push_back(SpawnPhysicsDynamicBox(world, VectorSingle(0.0f, 0.65f, -1.3f, 0.0f), VectorSingle(0.34f, 0.34f, 0.34f, 0.0f), 0.7f, 0.1f));
+    }
+
+    outEntities.push_back(SpawnShowcaseBasicShape(world, ShapeType::Capsule, VectorSingle(-2.6f, 0.9f, -3.0f, 0.0f), BodyType::Dynamic));
+    outEntities.push_back(SpawnShowcaseBasicShape(world, ShapeType::Cylinder, VectorSingle(-1.7f, 0.9f, -3.0f, 0.0f), BodyType::Dynamic));
+    outEntities.push_back(SpawnShowcaseBasicShape(world, ShapeType::Cone, VectorSingle(-0.8f, 0.9f, -3.0f, 0.0f), BodyType::Dynamic));
+    outEntities.push_back(SpawnShowcaseBasicShape(world, ShapeType::TaperedCapsule, VectorSingle(0.1f, 0.9f, -3.0f, 0.0f), BodyType::Dynamic));
+    outEntities.push_back(SpawnPhysicsDynamicBox(world, VectorSingle(1.0f, 0.8f, -3.0f, 0.0f), VectorSingle(0.45f, 0.45f, 0.45f, 0.0f), 0.6f, 0.1f));
+    outEntities.push_back(SpawnPhysicsDynamicSphere(world, VectorSingle(1.9f, 1.0f, -3.0f, 0.0f), VectorSingle(0.42f, 0.42f, 0.42f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), 1.0f, 0.5f, 0.45f));
+
+    {
+        EntityID anc = s_InvalidEntityId;
+        EntityID bod = s_InvalidEntityId;
+        SpawnShowcaseAnchorAndBody(world, VectorSingle(-2.8f, 2.2f, -4.4f, 0.0f), VectorSingle(-2.8f, 1.6f, -4.4f, 0.0f), outEntities, anc, bod);
+        Entity je = SpawnShowcaseJointEntity(world, anc, bod, JointType::Revolute, outEntities);
+        mut JointComponent jc = je.getComponent<JointComponent>();
+        jc.primaryJoint.settings.localAxisA = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        jc.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        jc.primaryJoint.settings.localAnchorA = f32x4(0.0f, -0.2f, 0.0f, 0.0f);
+        jc.primaryJoint.settings.localAnchorB = f32x4(0.0f, 0.4f, 0.0f, 0.0f);
+        jc.primaryJoint.settings.enableLimit = true; jc.primaryJoint.settings.lowerLimit = -1.1f; jc.primaryJoint.settings.upperLimit = 1.1f;
+        jc.primaryJoint.settings.enableMotor = true; jc.primaryJoint.settings.motorSpeed = 1.2f; jc.primaryJoint.settings.maxMotorForce = 8.0f;
+    }
+    {
+        EntityID anc = s_InvalidEntityId;
+        EntityID bod = s_InvalidEntityId;
+        SpawnShowcaseAnchorAndBody(world, VectorSingle(-1.9f, 2.2f, -4.4f, 0.0f), VectorSingle(-1.9f, 1.8f, -4.4f, 0.0f), outEntities, anc, bod);
+        Entity je = SpawnShowcaseJointEntity(world, anc, bod, JointType::Prismatic, outEntities);
+        mut JointComponent jc = je.getComponent<JointComponent>();
+        jc.primaryJoint.settings.localAxisA = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        jc.primaryJoint.settings.enableLimit = true; jc.primaryJoint.settings.lowerLimit = -0.45f; jc.primaryJoint.settings.upperLimit = 0.45f;
+        jc.primaryJoint.settings.enableSpring = true; jc.primaryJoint.settings.hertz = 2.5f; jc.primaryJoint.settings.dampingRatio = 0.3f;
+    }
+    {
+        EntityID anc = s_InvalidEntityId;
+        EntityID bod = s_InvalidEntityId;
+        SpawnShowcaseAnchorAndBody(world, VectorSingle(-1.0f, 2.2f, -4.4f, 0.0f), VectorSingle(-1.0f, 1.3f, -4.4f, 0.0f), outEntities, anc, bod);
+        Entity je = SpawnShowcaseJointEntity(world, anc, bod, JointType::Distance, outEntities);
+        mut JointComponent jc = je.getComponent<JointComponent>();
+        jc.primaryJoint.settings.length = 0.85f;
+        jc.primaryJoint.settings.enableLimit = true; jc.primaryJoint.settings.minLength = 0.45f; jc.primaryJoint.settings.maxLength = 1.25f;
+        jc.primaryJoint.settings.enableSpring = true; jc.primaryJoint.settings.hertz = 2.0f; jc.primaryJoint.settings.dampingRatio = 0.4f;
+        jc.primaryJoint.settings.breakForce = 65.0f;
+    }
+    {
+        EntityID anc = s_InvalidEntityId;
+        EntityID bod = s_InvalidEntityId;
+        SpawnShowcaseAnchorAndBody(world, VectorSingle(-0.1f, 2.2f, -4.4f, 0.0f), VectorSingle(-0.1f, 1.6f, -4.4f, 0.0f), outEntities, anc, bod);
+        Entity je = SpawnShowcaseJointEntity(world, anc, bod, JointType::Spherical, outEntities);
+        mut JointComponent jc = je.getComponent<JointComponent>();
+        jc.primaryJoint.settings.localAxisA = f32x4(0.0f, -1.0f, 0.0f, 0.0f);
+        jc.primaryJoint.settings.localAxisB = f32x4(0.0f, -1.0f, 0.0f, 0.0f);
+        jc.primaryJoint.settings.localAnchorB = f32x4(0.0f, 0.6f, 0.0f, 0.0f);
+        jc.primaryJoint.settings.enableLimit = true; jc.primaryJoint.settings.swingLimit = 0.65f; jc.primaryJoint.settings.swingLimitY = 0.45f;
+        jc.primaryJoint.settings.enableTwistLimit = true; jc.primaryJoint.settings.lowerLimit = -0.6f; jc.primaryJoint.settings.upperLimit = 0.6f;
+    }
+    {
+        EntityID anc = s_InvalidEntityId;
+        EntityID bod = s_InvalidEntityId;
+        SpawnShowcaseAnchorAndBody(world, VectorSingle(0.8f, 2.2f, -4.4f, 0.0f), VectorSingle(0.8f, 1.6f, -4.4f, 0.0f), outEntities, anc, bod);
+        Entity je = SpawnShowcaseJointEntity(world, anc, bod, JointType::SixDof, outEntities);
+        mut JointComponent jc = je.getComponent<JointComponent>();
+        jc.primaryJoint.settings.localAxisA = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        jc.primaryJoint.settings.localAxisB = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        jc.primaryJoint.settings.sixDofAxes[0u].motion = JointMotion::Limited; jc.primaryJoint.settings.sixDofAxes[0u].lowerLimit = -0.25f; jc.primaryJoint.settings.sixDofAxes[0u].upperLimit = 0.25f;
+        jc.primaryJoint.settings.sixDofAxes[1u].motion = JointMotion::Locked;
+        jc.primaryJoint.settings.sixDofAxes[2u].motion = JointMotion::Locked;
+        jc.primaryJoint.settings.sixDofAxes[3u].motion = JointMotion::Free;
+        jc.primaryJoint.settings.sixDofAxes[4u].motion = JointMotion::Limited; jc.primaryJoint.settings.sixDofAxes[4u].lowerLimit = -0.5f; jc.primaryJoint.settings.sixDofAxes[4u].upperLimit = 0.5f;
+        jc.primaryJoint.settings.sixDofAxes[5u].motion = JointMotion::Limited; jc.primaryJoint.settings.sixDofAxes[5u].lowerLimit = -0.5f; jc.primaryJoint.settings.sixDofAxes[5u].upperLimit = 0.5f;
+        jc.primaryJoint.settings.sixDofSwingLimitMode = SixDofSwingLimitMode::Cone;
+        jc.primaryJoint.settings.sixDofSwingLimitY = 0.5f;
+    }
+    {
+        EntityID gAnc = s_InvalidEntityId;
+        EntityID gA = s_InvalidEntityId;
+        SpawnShowcaseAnchorAndBody(world, VectorSingle(1.75f, 2.2f, -4.4f, 0.0f), VectorSingle(1.55f, 1.6f, -4.4f, 0.0f), outEntities, gAnc, gA);
+        const EntityID gB = SpawnPhysicsDynamicBox(world, VectorSingle(1.95f, 1.6f, -4.4f, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.1f);
+        outEntities.push_back(gB);
+        Entity revA = SpawnShowcaseJointEntity(world, gAnc, gA, JointType::Revolute, outEntities);
+        mut JointComponent jra = revA.getComponent<JointComponent>();
+        jra.primaryJoint.settings.localAnchorA = f32x4(-0.20f, -0.6f, 0.0f, 0.0f);
+        jra.primaryJoint.settings.localAxisA = f32x4(0.0f, 0.0f, 1.0f, 0.0f); jra.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        jra.primaryJoint.settings.enableMotor = true; jra.primaryJoint.settings.motorSpeed = 1.5f; jra.primaryJoint.settings.maxMotorForce = 5.0f;
+        Entity revB = SpawnShowcaseJointEntity(world, gAnc, gB, JointType::Revolute, outEntities);
+        mut JointComponent jrb = revB.getComponent<JointComponent>();
+        jrb.primaryJoint.settings.localAnchorA = f32x4(0.20f, -0.6f, 0.0f, 0.0f);
+        jrb.primaryJoint.settings.localAxisA = f32x4(0.0f, 0.0f, 1.0f, 0.0f); jrb.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        Entity gear = SpawnShowcaseJointEntity(world, gA, gB, JointType::Gear, outEntities);
+        mut JointComponent jg = gear.getComponent<JointComponent>();
+        jg.primaryJoint.settings.localAxisA = f32x4(0.0f, 0.0f, 1.0f, 0.0f); jg.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        jg.primaryJoint.settings.ratio = 2.0f;
+    }
+    {
+        const EntityID pA = SpawnPhysicsDynamicBox(world, VectorSingle(2.5f, 1.8f, -4.4f, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.1f);
+        const EntityID pB = SpawnPhysicsDynamicBox(world, VectorSingle(3.1f, 1.5f, -4.4f, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.1f);
+        outEntities.push_back(pA);
+        outEntities.push_back(pB);
+        Entity pulley = SpawnShowcaseJointEntity(world, pA, pB, JointType::Pulley, outEntities);
+        mut JointComponent jp = pulley.getComponent<JointComponent>();
+        jp.primaryJoint.settings.groundAnchorA = f32x4(2.5f, 2.7f, -4.4f, 0.0f);
+        jp.primaryJoint.settings.groundAnchorB = f32x4(3.1f, 2.7f, -4.4f, 0.0f);
+        jp.primaryJoint.settings.lengthA = 0.9f; jp.primaryJoint.settings.lengthB = 1.2f; jp.primaryJoint.settings.ratio = 1.0f;
+    }
+    {
+        const EntityID rpFrame = SpawnPhysicsStaticBox(world, VectorSingle(-2.4f, 2.0f, -5.8f, 0.0f), VectorSingle(0.18f, 0.18f, 0.18f, 0.0f), 0.5f, 0.1f);
+        const EntityID rack = SpawnPhysicsDynamicBox(world, VectorSingle(-2.4f, 1.5f, -5.8f, 0.0f), VectorSingle(0.45f, 0.14f, 0.18f, 0.0f), 0.5f, 0.1f);
+        const EntityID pinion = SpawnPhysicsDynamicBox(world, VectorSingle(-2.4f, 1.15f, -5.8f, 0.0f), VectorSingle(0.24f, 0.24f, 0.18f, 0.0f), 0.5f, 0.1f);
+        outEntities.push_back(rpFrame);
+        outEntities.push_back(rack);
+        outEntities.push_back(pinion);
+        Entity rpPrism = SpawnShowcaseJointEntity(world, rpFrame, rack, JointType::Prismatic, outEntities);
+        mut JointComponent jPr = rpPrism.getComponent<JointComponent>();
+        jPr.primaryJoint.settings.localAnchorA = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        jPr.primaryJoint.settings.localAxisA = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        jPr.primaryJoint.settings.enableLimit = true; jPr.primaryJoint.settings.lowerLimit = -0.5f; jPr.primaryJoint.settings.upperLimit = 0.5f;
+        Entity rpRev = SpawnShowcaseJointEntity(world, rpFrame, pinion, JointType::Revolute, outEntities);
+        mut JointComponent jRv = rpRev.getComponent<JointComponent>();
+        jRv.primaryJoint.settings.localAnchorA = f32x4(0.0f, -0.85f, 0.0f, 0.0f);
+        jRv.primaryJoint.settings.localAxisA = f32x4(0.0f, 0.0f, 1.0f, 0.0f); jRv.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        jRv.primaryJoint.settings.enableMotor = true; jRv.primaryJoint.settings.motorSpeed = 1.6f; jRv.primaryJoint.settings.maxMotorForce = 6.0f;
+        Entity rp = SpawnShowcaseJointEntity(world, rack, pinion, JointType::RackAndPinion, outEntities);
+        mut JointComponent jrp = rp.getComponent<JointComponent>();
+        jrp.primaryJoint.settings.localAxisA = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        jrp.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        jrp.primaryJoint.settings.ratio = 0.22f;
+    }
+    {
+        EntityID pathAnc = s_InvalidEntityId;
+        EntityID pathBod = s_InvalidEntityId;
+        SpawnShowcaseAnchorAndBody(world, VectorSingle(-1.3f, 2.1f, -5.8f, 0.0f), VectorSingle(-1.3f, 2.3f, -5.8f, 0.0f), outEntities, pathAnc, pathBod);
+        Entity pe = SpawnShowcaseJointEntity(world, pathAnc, pathBod, JointType::Path, outEntities);
+        mut JointComponent jpt = pe.getComponent<JointComponent>();
+        jpt.primaryJoint.pathPoints.push_back(f32x4(-0.35f, 0.0f, 0.0f, 0.0f));
+        jpt.primaryJoint.pathPoints.push_back(f32x4(0.0f, 0.25f, 0.2f, 0.0f));
+        jpt.primaryJoint.pathPoints.push_back(f32x4(0.35f, 0.0f, 0.0f, 0.0f));
+        jpt.primaryJoint.pathPoints.push_back(f32x4(0.0f, -0.25f, -0.2f, 0.0f));
+        jpt.primaryJoint.settings.pathClosed = true;
+        jpt.primaryJoint.settings.pathLockRotation = true;
+    }
+    {
+        EntityID ropeAnc = s_InvalidEntityId;
+        EntityID ropeBod = s_InvalidEntityId;
+        SpawnShowcaseAnchorAndBody(world, VectorSingle(2.5f, 2.3f, -5.8f, 0.0f), VectorSingle(2.8f, 1.4f, -5.8f, 0.0f), outEntities, ropeAnc, ropeBod);
+        Entity re = SpawnShowcaseJointEntity(world, ropeAnc, ropeBod, JointType::Rope, outEntities);
+        re.getComponent<JointComponent>().primaryJoint.settings.maxLength = 1.05f;
+    }
+    {
+        EntityID fixAnc = s_InvalidEntityId;
+        EntityID fixBod = s_InvalidEntityId;
+        SpawnShowcaseAnchorAndBody(world, VectorSingle(3.5f, 2.2f, -4.4f, 0.0f), VectorSingle(3.5f, 1.75f, -4.4f, 0.0f), outEntities, fixAnc, fixBod);
+        Entity fe = SpawnShowcaseJointEntity(world, fixAnc, fixBod, JointType::Fixed, outEntities);
+        mut JointComponent jf = fe.getComponent<JointComponent>();
+        jf.primaryJoint.settings.localAnchorA = f32x4(0.0f, -0.25f, 0.0f, 0.0f);
+        jf.primaryJoint.settings.localAnchorB = f32x4(0.0f, 0.20f, 0.0f, 0.0f);
+    }
+    {
+        EntityID whlAnc = s_InvalidEntityId;
+        EntityID whlBod = s_InvalidEntityId;
+        SpawnShowcaseAnchorAndBody(world, VectorSingle(3.6f, 2.2f, -5.8f, 0.0f), VectorSingle(3.6f, 1.55f, -5.8f, 0.0f), outEntities, whlAnc, whlBod);
+        Entity we = SpawnShowcaseJointEntity(world, whlAnc, whlBod, JointType::Wheel, outEntities);
+        mut JointComponent jw = we.getComponent<JointComponent>();
+        jw.primaryJoint.settings.localAxisA = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        jw.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        jw.primaryJoint.settings.enableSpring = true; jw.primaryJoint.settings.hertz = 3.0f; jw.primaryJoint.settings.dampingRatio = 0.45f;
+        jw.primaryJoint.settings.enableLimit = true; jw.primaryJoint.settings.lowerLimit = -0.35f; jw.primaryJoint.settings.upperLimit = 0.35f;
+        jw.primaryJoint.settings.enableMotor = true; jw.primaryJoint.settings.motorSpeed = 2.0f; jw.primaryJoint.settings.maxMotorForce = 6.0f;
+    }
+
+    {
+        const EntityID charId = SpawnTestbedCharacterEntity(world, VectorSingle(-4.0f, 1.05f, -3.5f, 0.0f));
+        outRefs.characterEntity = charId;
+        outEntities.push_back(charId);
+    }
+
+    {
+        Entity vehEnt = SpawnTestbedVehicleEntity(world, VectorSingle(4.0f, 0.9f, -3.4f, 0.0f));
+        mut ModelComponent vMdl = vehEnt.addComponent<ModelComponent>();
+        vMdl.model = AssetRef<Model>(s_TestbedBoxModelName);
+        mut RendererComponent vRnd = vehEnt.addComponent<RendererComponent>();
+        vRnd.material = AssetRef<Material>(s_TestbedWhiteMatName);
+        mut VehicleComponent vc = vehEnt.getComponent<VehicleComponent>();
+        vc.engine.forwardGearRatios[0u] = 3.5f;
+        vc.engine.forwardGearRatios[1u] = 2.2f;
+        vc.engine.forwardGearRatios[2u] = 1.5f;
+        vc.engine.forwardGearRatios[3u] = 1.1f;
+        vc.engine.forwardGearRatios[4u] = 0.9f;
+        vc.engine.forwardGearRatios[5u] = 0.75f;
+        BindVehicleWheelVisuals(world, vc, VectorSingle(4.0f, 0.9f, -3.4f, 0.0f), outEntities);
+        vc.input.brake = 0.0f;
+        outRefs.vehicleEntity = vehEnt.id();
+        outEntities.push_back(vehEnt.id());
+    }
+
+    outEntities.push_back(SpawnTestbedRagdollEntity(world, VectorSingle(0.0f, 1.6f, -5.8f, 0.0f), 0.42f, 0.20f, true, 1.4f));
+
+    {
+        Entity fluidEnt = CreatePositionedTestbedEntity(world, VectorSingle(0.4f, 0.45f, -7.8f, 0.0f));
+        mut FluidVolumeComponent fvc = fluidEnt.addComponent<FluidVolumeComponent>();
+        fvc.volume.shape = FluidVolumeShape::BoxAabb;
+        fvc.volume.bounds = Aabb3D(VectorSingle(-1.5f, -0.45f, -1.5f, 0.0f), VectorSingle(1.5f, 0.45f, 1.5f, 0.0f));
+        fvc.volume.flowVelocity = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        fvc.volume.density = 1200.0f;
+        outEntities.push_back(fluidEnt.id());
+        outEntities.push_back(SpawnPhysicsDynamicBox(world, VectorSingle(0.2f, 0.9f, -7.8f, 0.0f), VectorSingle(0.35f, 0.35f, 0.35f, 0.0f), 0.4f, 0.1f));
+
+        Entity fluidSph = CreatePositionedTestbedEntity(world, VectorSingle(-4.8f, 0.9f, -7.8f, 0.0f));
+        mut FluidVolumeComponent fvs = fluidSph.addComponent<FluidVolumeComponent>();
+        fvs.volume.shape = FluidVolumeShape::Sphere;
+        fvs.volume.surfaceNormalOffset = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        fvs.volume.flowVelocity = f32x4(0.0f, 0.6f, 0.0f, 0.0f);
+        fvs.volume.density = 1100.0f;
+        outEntities.push_back(fluidSph.id());
+
+        Entity fluidPlane = CreatePositionedTestbedEntity(world, VectorSingle(0.0f));
+        mut FluidVolumeComponent fvp = fluidPlane.addComponent<FluidVolumeComponent>();
+        fvp.volume.shape = FluidVolumeShape::HalfSpacePlane;
+        fvp.volume.surfaceNormalOffset = f32x4(0.0f, 1.0f, 0.0f, -0.05f);
+        fvp.volume.waveAmplitude = 0.08f;
+        fvp.volume.waveFrequency = 2.0f;
+        fvp.volume.waveSpeed = 1.8f;
+        outEntities.push_back(fluidPlane.id());
+    }
+
+    {
+        SpawnShowcaseForceFieldEntity(world, VectorSingle(3.0f, 1.3f, -8.8f, 0.0f), ForceFieldType::Vortex, true, VectorSingle(1.8f, 1.2f, 1.8f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true, 2.0f, 12.0f, outEntities);
+        outEntities.push_back(SpawnPhysicsDynamicSphere(world, VectorSingle(2.4f, 1.5f, -8.8f, 0.0f), VectorSingle(0.25f, 0.25f, 0.25f, 0.0f), VectorSingle(0.0f, 0.0f, 1.5f, 0.0f), 0.5f, 0.3f, 0.3f));
+        SpawnShowcaseForceFieldEntity(world, VectorSingle(-3.6f, 1.2f, -9.2f, 0.0f), ForceFieldType::PointGravity, false, VectorSingle(0.0f), VectorSingle(0.0f), false, 1.6f, 10.0f, outEntities);
+        SpawnShowcaseForceFieldEntity(world, VectorSingle(-0.6f, 1.2f, -9.8f, 0.0f), ForceFieldType::BoxWind, true, VectorSingle(1.1f, 0.8f, 0.8f, 0.0f), VectorSingle(1.0f, 0.2f, 0.0f, 0.0f), false, 0.0f, 7.0f, outEntities);
+        SpawnShowcaseForceFieldEntity(world, VectorSingle(-5.4f, 0.9f, -5.2f, 0.0f), ForceFieldType::DampingZone, true, VectorSingle(0.8f, 0.7f, 0.8f, 0.0f), VectorSingle(0.0f), false, 0.0f, 3.5f, outEntities);
+        SpawnShowcaseForceFieldEntity(world, VectorSingle(5.4f, 1.0f, -5.8f, 0.0f), ForceFieldType::LocalGravityOverride, true, VectorSingle(0.8f, 0.8f, 0.8f, 0.0f), VectorSingle(0.0f, 3.0f, 0.0f, 0.0f), false, 0.0f, -1.0f, outEntities);
+    }
+
+    {
+        Entity artEnt = world.createEntity();
+        mut TransformComponent xf = artEnt.addComponent<TransformComponent>();
+        xf.position = f32x4(-3.8f, 2.3f, -6.8f, 0.0f);
+        xf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        mut ArticulationComponent ac = artEnt.addComponent<ArticulationComponent>();
+        ac.isFixedBase = true;
+        ArticulationLinkDef rootLink = MakeTestbedArticulationLink(s_NullIndex, 0.0f, ArticulationJointType::Revolute, -0.32f, 0.9f);
+        rootLink.enableDrive = true;
+        rootLink.driveStiffness3 = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
+        rootLink.driveDamping3 = f32x4(1.5f, 0.0f, 0.0f, 0.0f);
+        rootLink.driveMaxForce3 = f32x4(12.0f, 1.0e6f, 1.0e6f, 0.0f);
+        rootLink.driveTargetPos3 = f32x4(0.6f, 0.0f, 0.0f, 0.0f);
+        ac.links.push_back(rootLink);
+        ac.links.push_back(MakeTestbedArticulationLink(0u, -0.50f, ArticulationJointType::Universal, -0.32f, 0.9f));
+        ac.links.push_back(MakeTestbedArticulationLink(1u, -0.45f, ArticulationJointType::Spherical, -0.32f, 0.9f));
+        ac.dirty = true;
+        outEntities.push_back(artEnt.id());
+    }
+
+    {
+        Entity softEnt = world.createEntity();
+        softEnt.addComponent<TransformComponent>();
+        mut SoftBodyComponent sbc = softEnt.addComponent<SoftBodyComponent>();
+        sbc.softBody = CreateClothGrid(
+            VectorSingle(-2.0f, 2.5f, -7.8f, 0.0f),
+            VectorSingle(1.0f, 0.0f, 0.0f, 0.0f),
+            VectorSingle(0.0f, -1.0f, 0.0f, 0.0f),
+            6u,
+            5u,
+            0.25f,
+            0.25f,
+            0.0005f,
+            0.002f
+        );
+        sbc.softBody.particles[0u].invMass = 0.0f;
+        sbc.softBody.particles[0u].isFixed = true;
+        sbc.softBody.particles[5u].invMass = 0.0f;
+        sbc.softBody.particles[5u].isFixed = true;
+        sbc.softBody.windVelocity = f32x4(1.5f, 0.2f, 0.4f, 0.0f);
+        sbc.softBody.enableSelfCollision = true;
+        sbc.softBody.selfCollisionRadius = 0.04f;
+        outEntities.push_back(softEnt.id());
+
+        const EntityID sbHook = SpawnPhysicsStaticBox(world, VectorSingle(-1.5f, 2.4f, -9.2f, 0.0f), VectorSingle(0.18f, 0.18f, 0.18f, 0.0f), 0.5f, 0.1f);
+        outEntities.push_back(sbHook);
+        const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+        if(physicsSystem.has_value())
+            physicsSystem.value().registerNamedEntity(Name("showcase_soft_hook"), sbHook);
+
+        Entity tetEnt = world.createEntity();
+        tetEnt.addComponent<TransformComponent>();
+        mut SoftBodyComponent tbc = tetEnt.addComponent<SoftBodyComponent>();
+        tbc.softBody = CreateTetrahedralBox(VectorSingle(-1.5f, 1.5f, -9.2f, 0.0f), VectorSingle(0.28f, 0.28f, 0.28f, 0.0f), 2.5f, 0.002f, 0.001f);
+        SoftBodyAttachment att;
+        att.particleIndex = 6u;
+        att.localAnchor = f32x4(0.0f, -0.15f, 0.0f, 0.0f);
+        tbc.softBody.attachments.push_back(att);
+        tbc.attachmentBodyEntityNames.push_back(Name("showcase_soft_hook"));
+        SoftBodyBackstopConstraint bs;
+        bs.particleIndex = 0u;
+        bs.center = f32x4(-1.5f, 1.2f, -9.2f, 0.0f);
+        bs.normal = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        bs.maxDistance = 0.8f;
+        tbc.softBody.backstopConstraints.push_back(bs);
+        outEntities.push_back(tetEnt.id());
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,969 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/snapshot_geometry.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 SnapWriteJointExtraData<TSink : ISnapshotSink>(in JointExtraData e, mut TSink w){
+    for(usize k = 0u; k < 6u; ++k){
+        in SixDofAxisConfig cfg = e.sixDofAxes[k];
+        w.writeU8(cast<u8>(cfg.motion));
+        w.writeF32(cfg.lowerLimit);
+        w.writeF32(cfg.upperLimit);
+        w.writeF32(cfg.motorTargetVelocity);
+        w.writeF32(cfg.motorTargetPosition);
+        w.writeF32(cfg.maxMotorForce);
+        w.writeF32(cfg.springHertz);
+        w.writeF32(cfg.springDampingRatio);
+        w.writeB8(cfg.enableMotor);
+        w.writeB8(cfg.enableSpring);
+        w.writeF32(e.sixDofLowerImpulses[k]);
+        w.writeF32(e.sixDofUpperImpulses[k]);
+        w.writeF32(e.sixDofMotorImpulses[k]);
+        w.writeF32(e.sixDofSpringImpulses[k]);
+    }
+    SnapWriteVec4(w, VectorSingle(e.groundAnchorA));
+    SnapWriteVec4(w, VectorSingle(e.groundAnchorB));
+    w.writeF32(e.pulleyConstant);
+    if(!SnapshotWriteVec4Vec(e.pathPoints, w))
+        return false;
+    w.writeB8(e.pathClosed);
+    w.writeB8(e.pathLockRotation);
+    w.writeB8(e.alive);
+    SnapWriteVec4(w, VectorSingle(e.targetOrientation));
+    SnapWriteVec4(w, VectorSingle(e.slerpImpulse));
+    w.writeF32(e.slerpHertz);
+    w.writeF32(e.slerpDampingRatio);
+    w.writeF32(e.slerpMaxTorque);
+    w.writeF32(e.sixDofSwingLimitY);
+    w.writeF32(e.sixDofSwingLimitZ);
+    w.writeF32(e.sixDofSwingImpulse);
+    w.writeU8(cast<u8>(e.sixDofSwingLimitMode));
+    w.writeB8(e.enableSlerpDrive);
+    return true;
+}
+
+b8 SnapReadJointExtraData(in Span<u8> bytes, mut SnapshotByteReader r, mut JointExtraData e){
+    for(usize k = 0u; k < 6u; ++k){
+        mut SixDofAxisConfig cfg = e.sixDofAxes[k];
+        u8 mot = 0u;
+        if(
+            !r.readU8(bytes, mot)
+            || !r.readF32(bytes, cfg.lowerLimit)
+            || !r.readF32(bytes, cfg.upperLimit)
+            || !r.readF32(bytes, cfg.motorTargetVelocity)
+            || !r.readF32(bytes, cfg.motorTargetPosition)
+            || !r.readF32(bytes, cfg.maxMotorForce)
+            || !r.readF32(bytes, cfg.springHertz)
+            || !r.readF32(bytes, cfg.springDampingRatio)
+            || !r.readB8(bytes, cfg.enableMotor)
+            || !r.readB8(bytes, cfg.enableSpring)
+            || !r.readF32(bytes, e.sixDofLowerImpulses[k])
+            || !r.readF32(bytes, e.sixDofUpperImpulses[k])
+            || !r.readF32(bytes, e.sixDofMotorImpulses[k])
+            || !r.readF32(bytes, e.sixDofSpringImpulses[k])
+        )
+            return false;
+        if(mot >= cast<u8>(JointMotion::kCount))
+            return false;
+        cfg.motion = cast<JointMotion>(mot);
+    }
+    if(
+        !r.readVec4F(bytes, e.groundAnchorA.x, e.groundAnchorA.y, e.groundAnchorA.z, e.groundAnchorA.w)
+        || !r.readVec4F(bytes, e.groundAnchorB.x, e.groundAnchorB.y, e.groundAnchorB.z, e.groundAnchorB.w)
+        || !r.readF32(bytes, e.pulleyConstant)
+        || !SnapshotReadVec4Vec(bytes, r, e.pathPoints)
+        || !r.readB8(bytes, e.pathClosed)
+        || !r.readB8(bytes, e.pathLockRotation)
+        || !r.readB8(bytes, e.alive)
+    )
+        return false;
+    u8 swingModeByte = 0u;
+    if(
+        !r.readVec4F(bytes, e.targetOrientation.x, e.targetOrientation.y, e.targetOrientation.z, e.targetOrientation.w)
+        || !r.readVec4F(bytes, e.slerpImpulse.x, e.slerpImpulse.y, e.slerpImpulse.z, e.slerpImpulse.w)
+        || !r.readF32(bytes, e.slerpHertz)
+        || !r.readF32(bytes, e.slerpDampingRatio)
+        || !r.readF32(bytes, e.slerpMaxTorque)
+        || !r.readF32(bytes, e.sixDofSwingLimitY)
+        || !r.readF32(bytes, e.sixDofSwingLimitZ)
+        || !r.readF32(bytes, e.sixDofSwingImpulse)
+        || !r.readU8(bytes, swingModeByte)
+        || !r.readB8(bytes, e.enableSlerpDrive)
+    )
+        return false;
+    if(swingModeByte >= cast<u8>(SixDofSwingLimitMode::kCount))
+        return false;
+    e.sixDofSwingLimitMode = cast<SixDofSwingLimitMode>(swingModeByte);
+    e.rebuildPathCache();
+    return true;
+}
+
+void SnapWriteBodySim<TSink : ISnapshotSink>(in BodySim sim, mut TSink w){
+    SnapWriteTransform3D(w, sim.transform);
+    SnapWriteVec4(w, VectorSingle(sim.centerInvMass));
+    SnapWriteVec4(w, VectorSingle(sim.localCenterMinExtent));
+    SnapWriteVec4(w, VectorSingle(sim.rotation0));
+    SnapWriteVec4(w, VectorSingle(sim.center0MaxExtent));
+    SnapWriteVec4(w, VectorSingle(sim.forceLinearDamping));
+    SnapWriteVec4(w, VectorSingle(sim.torqueAngularDamping));
+    SnapWriteSymMat3(w, sim.invInertiaLocal);
+    SnapWriteSymMat3(w, sim.invInertiaWorld);
+    w.writeF32(sim.gravityScale);
+    w.writeU32(sim.flags);
+    w.writeU32(sim.bodyId);
+    w.writeF32(sim.maxAngularVelocity);
+    w.writeF64(sim.positionDouble.x);
+    w.writeF64(sim.positionDouble.y);
+    w.writeF64(sim.positionDouble.z);
+    w.writeF64(sim.positionDouble.w);
+}
+
+b8 SnapReadBodySim(in Span<u8> bytes, mut SnapshotByteReader r, mut BodySim sim){
+    return
+        r.readTransform3D(bytes, sim.transform)
+        && r.readVec4F(bytes, sim.centerInvMass.x, sim.centerInvMass.y, sim.centerInvMass.z, sim.centerInvMass.w)
+        && r.readVec4F(bytes, sim.localCenterMinExtent.x, sim.localCenterMinExtent.y, sim.localCenterMinExtent.z, sim.localCenterMinExtent.w)
+        && r.readVec4F(bytes, sim.rotation0.x, sim.rotation0.y, sim.rotation0.z, sim.rotation0.w)
+        && r.readVec4F(bytes, sim.center0MaxExtent.x, sim.center0MaxExtent.y, sim.center0MaxExtent.z, sim.center0MaxExtent.w)
+        && r.readVec4F(bytes, sim.forceLinearDamping.x, sim.forceLinearDamping.y, sim.forceLinearDamping.z, sim.forceLinearDamping.w)
+        && r.readVec4F(bytes, sim.torqueAngularDamping.x, sim.torqueAngularDamping.y, sim.torqueAngularDamping.z, sim.torqueAngularDamping.w)
+        && r.readSymMat3(bytes, sim.invInertiaLocal)
+        && r.readSymMat3(bytes, sim.invInertiaWorld)
+        && r.readF32(bytes, sim.gravityScale)
+        && r.readU32(bytes, sim.flags)
+        && r.readU32(bytes, sim.bodyId)
+        && r.readF32(bytes, sim.maxAngularVelocity)
+        && r.readF64(bytes, sim.positionDouble.x)
+        && r.readF64(bytes, sim.positionDouble.y)
+        && r.readF64(bytes, sim.positionDouble.z)
+        && r.readF64(bytes, sim.positionDouble.w)
+    ;
+}
+
+void SnapWriteBodyState<TSink : ISnapshotSink>(in BodyState st, mut TSink w){
+    SnapWriteVec4(w, VectorSingle(st.linearVelocity));
+    SnapWriteVec4(w, VectorSingle(st.angularVelocity));
+    SnapWriteVec3U32F(w, st.deltaPositionFlags.x, st.deltaPositionFlags.y, st.deltaPositionFlags.z, st.deltaPositionFlags.w);
+    SnapWriteVec4(w, VectorSingle(st.deltaRotation));
+}
+
+b8 SnapReadBodyState(in Span<u8> bytes, mut SnapshotByteReader r, mut BodyState st){
+    return
+        r.readVec4F(bytes, st.linearVelocity.x, st.linearVelocity.y, st.linearVelocity.z, st.linearVelocity.w)
+        && r.readVec4F(bytes, st.angularVelocity.x, st.angularVelocity.y, st.angularVelocity.z, st.angularVelocity.w)
+        && r.readVec3U32F(bytes, st.deltaPositionFlags.x, st.deltaPositionFlags.y, st.deltaPositionFlags.z, st.deltaPositionFlags.w)
+        && r.readVec4F(bytes, st.deltaRotation.x, st.deltaRotation.y, st.deltaRotation.z, st.deltaRotation.w)
+    ;
+}
+
+b8 SnapWriteSolverSet<TSink : ISnapshotSink>(in SolverSet ss, mut TSink w){
+    w.writeU32(ss.setIndex);
+    w.writeU64(ss.membershipVersion);
+    if(!w.writeCount(ss.sims.size()))
+        return false;
+    for(usize k = 0u; k < ss.sims.size(); ++k)
+        SnapWriteBodySim(ss.sims[k], w);
+    if(!w.writeCount(ss.states.size()))
+        return false;
+    for(usize k = 0u; k < ss.states.size(); ++k)
+        SnapWriteBodyState(ss.states[k], w);
+    return SnapshotWriteU32Vec(w, ss.islands);
+}
+
+b8 SnapReadSolverSet(in Span<u8> bytes, mut SnapshotByteReader r, mut SolverSet ss){
+    if(!r.readU32(bytes, ss.setIndex) || !r.readU64(bytes, ss.membershipVersion))
+        return false;
+    u32 simC = 0u;
+    if(!r.readCount(bytes, 64u, simC))
+        return false;
+    ss.sims.resize(simC);
+    for(u32 k = 0u; k < simC; ++k){
+        if(!SnapReadBodySim(bytes, r, ss.sims[k]))
+            return false;
+    }
+    u32 stC = 0u;
+    if(!r.readCount(bytes, 48u, stC))
+        return false;
+    ss.states.resize(stC);
+    for(u32 k = 0u; k < stC; ++k){
+        if(!SnapReadBodyState(bytes, r, ss.states[k]))
+            return false;
+    }
+    return SnapshotReadU32Vec(bytes, r, ss.islands);
+}
+
+b8 SnapWriteIsland<TSink : ISnapshotSink>(in Island isl, mut TSink w){
+    w.writeU32(isl.setIndex);
+    w.writeU32(isl.localIndex);
+    w.writeU32(isl.islandId);
+    w.writeU32(isl.constraintRemoveCount);
+    w.writeB8(isl.alive);
+    if(!SnapshotWriteU32Vec(w, isl.bodies))
+        return false;
+    if(!w.writeCount(isl.contacts.size()))
+        return false;
+    for(usize k = 0u; k < isl.contacts.size(); ++k){
+        w.writeU32(isl.contacts[k].contactId);
+        w.writeU32(isl.contacts[k].bodyIdA);
+        w.writeU32(isl.contacts[k].bodyIdB);
+    }
+    if(!w.writeCount(isl.joints.size()))
+        return false;
+    for(usize k = 0u; k < isl.joints.size(); ++k){
+        w.writeU32(isl.joints[k].jointId);
+        w.writeU32(isl.joints[k].bodyIdA);
+        w.writeU32(isl.joints[k].bodyIdB);
+    }
+    return true;
+}
+
+b8 SnapReadIsland(in Span<u8> bytes, mut SnapshotByteReader r, mut Island isl){
+    if(
+        !r.readU32(bytes, isl.setIndex)
+        || !r.readU32(bytes, isl.localIndex)
+        || !r.readU32(bytes, isl.islandId)
+        || !r.readU32(bytes, isl.constraintRemoveCount)
+        || !r.readB8(bytes, isl.alive)
+        || !SnapshotReadU32Vec(bytes, r, isl.bodies)
+    )
+        return false;
+    u32 cc = 0u;
+    if(!r.readCount(bytes, 12u, cc))
+        return false;
+    isl.contacts.resize(cc);
+    for(u32 k = 0u; k < cc; ++k){
+        if(!r.readU32(bytes, isl.contacts[k].contactId) || !r.readU32(bytes, isl.contacts[k].bodyIdA) || !r.readU32(bytes, isl.contacts[k].bodyIdB))
+            return false;
+    }
+    u32 jc = 0u;
+    if(!r.readCount(bytes, 12u, jc))
+        return false;
+    isl.joints.resize(jc);
+    for(u32 k = 0u; k < jc; ++k){
+        if(!r.readU32(bytes, isl.joints[k].jointId) || !r.readU32(bytes, isl.joints[k].bodyIdA) || !r.readU32(bytes, isl.joints[k].bodyIdB))
+            return false;
+    }
+    return true;
+}
+
+void SnapWriteTreeNode<TSink : ISnapshotSink>(in TreeNode n, mut TSink w){
+    SnapWriteVec3U32F(w, n.aabbMinUser.x, n.aabbMinUser.y, n.aabbMinUser.z, n.aabbMinUser.w);
+    SnapWriteVec3U32F(w, n.aabbMaxLayer.x, n.aabbMaxLayer.y, n.aabbMaxLayer.z, n.aabbMaxLayer.w);
+    w.writeU64(n.categoryBits);
+    w.writeU32(n.parentOrNext);
+    w.writeU32(n.child1);
+    w.writeU32(n.child2);
+    w.writeI16(n.height);
+    w.writeB8(n.moved);
+    w.writeU8(n.nodeFlags);
+}
+
+b8 SnapReadTreeNode(in Span<u8> bytes, mut SnapshotByteReader r, mut TreeNode n){
+    return
+        r.readVec3U32F(bytes, n.aabbMinUser.x, n.aabbMinUser.y, n.aabbMinUser.z, n.aabbMinUser.w)
+        && r.readVec3U32F(bytes, n.aabbMaxLayer.x, n.aabbMaxLayer.y, n.aabbMaxLayer.z, n.aabbMaxLayer.w)
+        && r.readU64(bytes, n.categoryBits)
+        && r.readU32(bytes, n.parentOrNext)
+        && r.readU32(bytes, n.child1)
+        && r.readU32(bytes, n.child2)
+        && r.readI16(bytes, n.height)
+        && r.readB8(bytes, n.moved)
+        && r.readU8(bytes, n.nodeFlags)
+    ;
+}
+
+b8 SnapWriteDynamicTree<TSink : ISnapshotSink>(in DynamicTree tree, mut TSink w){
+    in Vector<TreeNode> nodes = tree.nodes();
+    w.writeU32(tree.root());
+    w.writeU32(tree.freeList());
+    w.writeU32(tree.nodeCount());
+    if(!w.writeCount(nodes.size()))
+        return false;
+    for(usize k = 0u; k < nodes.size(); ++k)
+        SnapWriteTreeNode(nodes[k], w);
+    return SnapshotWriteU32Vec(w, tree.moveIndices());
+}
+
+b8 SnapReadDynamicTree(in Span<u8> bytes, mut SnapshotByteReader r, mut DynamicTree dstTree){
+    u32 tRoot = s_NullIndex;
+    u32 tFreeList = s_NullIndex;
+    u32 tNodeCount = 0u;
+    if(!r.readU32(bytes, tRoot) || !r.readU32(bytes, tFreeList) || !r.readU32(bytes, tNodeCount))
+        return false;
+    u32 nCount = 0u;
+    if(!r.readCount(bytes, 44u, nCount))
+        return false;
+    if(tRoot != s_NullIndex && tRoot >= nCount)
+        return false;
+    if(tFreeList != s_NullIndex && tFreeList >= nCount)
+        return false;
+    dstTree.beginRestore(cast<usize>(nCount), cast<usize>(nCount), tRoot, tFreeList, tNodeCount);
+    for(u32 k = 0u; k < nCount; ++k){
+        TreeNode n;
+        if(!SnapReadTreeNode(bytes, r, n))
+            return false;
+        dstTree.setRestoredNode(cast<usize>(k), n);
+    }
+    u32 mvCount = 0u;
+    if(!r.readCount(bytes, 4u, mvCount) || mvCount != nCount)
+        return false;
+    for(u32 k = 0u; k < mvCount; ++k){
+        u32 mv = s_NullIndex;
+        if(!r.readU32(bytes, mv))
+            return false;
+        dstTree.setRestoredMoveIndex(cast<usize>(k), mv);
+    }
+    return true;
+}
+
+b8 SnapWriteGraph<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    for(usize c = 0u; c < s_GraphColorCount; ++c){
+        if(!SnapshotWriteU32Vec(w, world.m_graph.colors[c].contactIds))
+            return false;
+    }
+    return SnapshotWriteU32Vec(w, world.m_graph.bodyColorMasks);
+}
+
+b8 SnapReadGraph(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    for(usize c = 0u; c < s_GraphColorCount; ++c){
+        if(!SnapshotReadU32Vec(bytes, r, tmp.m_graph.colors[c].contactIds))
+            return false;
+    }
+    return SnapshotReadU32Vec(bytes, r, tmp.m_graph.bodyColorMasks);
+}
+
+b8 SnapWritePendingEvents<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    if(!w.writeCount(world.m_pendingContactEndEvents.size()))
+        return false;
+    for(usize i = 0u; i < world.m_pendingContactEndEvents.size(); ++i){
+        SnapWriteShapeId(w, world.m_pendingContactEndEvents[i].shapeIdA);
+        SnapWriteShapeId(w, world.m_pendingContactEndEvents[i].shapeIdB);
+    }
+    if(!w.writeCount(world.m_pendingSensorEndEvents.size()))
+        return false;
+    for(usize i = 0u; i < world.m_pendingSensorEndEvents.size(); ++i){
+        SnapWriteShapeId(w, world.m_pendingSensorEndEvents[i].sensorShapeId);
+        SnapWriteShapeId(w, world.m_pendingSensorEndEvents[i].visitorShapeId);
+    }
+    if(!w.writeCount(world.m_pendingBodyWakeEvents.size()))
+        return false;
+    for(usize i = 0u; i < world.m_pendingBodyWakeEvents.size(); ++i){
+        SnapWriteBodyId(w, world.m_pendingBodyWakeEvents[i].bodyId);
+        w.writeU64(world.m_pendingBodyWakeEvents[i].userData);
+        w.writeB8(world.m_pendingBodyWakeEvents[i].awake);
+    }
+    return true;
+}
+
+b8 SnapReadPendingEvents(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    u32 pendContactEndCount = 0u;
+    if(!r.readCount(bytes, 16u, pendContactEndCount))
+        return false;
+    tmp.m_pendingContactEndEvents.resize(pendContactEndCount);
+    for(u32 i = 0u; i < pendContactEndCount; ++i){
+        mut ContactEndTouchEvent ev = tmp.m_pendingContactEndEvents[i];
+        if(!r.readShapeId(bytes, ev.shapeIdA) || !r.readShapeId(bytes, ev.shapeIdB))
+            return false;
+    }
+    u32 pendSensorEndCount = 0u;
+    if(!r.readCount(bytes, 16u, pendSensorEndCount))
+        return false;
+    tmp.m_pendingSensorEndEvents.resize(pendSensorEndCount);
+    for(u32 i = 0u; i < pendSensorEndCount; ++i){
+        mut SensorEndTouchEvent ev = tmp.m_pendingSensorEndEvents[i];
+        if(!r.readShapeId(bytes, ev.sensorShapeId) || !r.readShapeId(bytes, ev.visitorShapeId))
+            return false;
+    }
+    u32 pendWakeCount = 0u;
+    if(!r.readCount(bytes, 17u, pendWakeCount))
+        return false;
+    tmp.m_pendingBodyWakeEvents.resize(pendWakeCount);
+    for(u32 i = 0u; i < pendWakeCount; ++i){
+        mut BodyWakeEvent ev = tmp.m_pendingBodyWakeEvents[i];
+        if(!r.readBodyId(bytes, ev.bodyId) || !r.readU64(bytes, ev.userData) || !r.readB8(bytes, ev.awake))
+            return false;
+    }
+    return true;
+}
+
+b8 SnapWriteIgnoredPairs<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    Vector<u64> ignKeys;
+    ignKeys.reserve(world.m_ignoredBodyPairs.size());
+    for(in u64 key : world.m_ignoredBodyPairs)
+        ignKeys.push_back(key);
+    if(ignKeys.size() > 1u){
+        SortSequence<u64>(ignKeys, lambda[](in u64 lhs, in u64 rhs) -> b8{
+            return lhs < rhs;
+        });
+    }
+    if(!w.writeCount(ignKeys.size()))
+        return false;
+    for(usize i = 0u; i < ignKeys.size(); ++i)
+        w.writeU64(ignKeys[i]);
+    return true;
+}
+
+b8 SnapReadIgnoredPairs(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    u32 ignCount = 0u;
+    if(!r.readCount(bytes, 8u, ignCount))
+        return false;
+    tmp.m_ignoredBodyPairs.clear();
+    if(ignCount > 0u)
+        tmp.m_ignoredBodyPairs.reserve(ignCount);
+    for(u32 i = 0u; i < ignCount; ++i){
+        u64 ignKey = 0u;
+        if(!r.readU64(bytes, ignKey))
+            return false;
+        tmp.m_ignoredBodyPairs.emplace(ignKey);
+    }
+    return true;
+}
+
+void SnapWriteExtraManifoldRecord<TSink : ISnapshotSink>(in ExtraManifoldRecord rec, mut TSink w){
+    SnapWriteManifold(rec.manifold, w);
+    SnapWriteMaterialParams(rec.material, rec.material.flags, w);
+    w.writeB8(rec.hasMaterialOverride);
+}
+
+b8 SnapReadExtraManifoldRecord(in Span<u8> bytes, mut SnapshotByteReader r, mut ExtraManifoldRecord outRec){
+    return
+        SnapReadManifold(bytes, r, outRec.manifold)
+        && SnapReadMaterialParams(bytes, r, outRec.material, outRec.material.flags)
+        && r.readB8(bytes, outRec.hasMaterialOverride)
+    ;
+}
+
+b8 SnapWriteExtraManifoldList<TSink : ISnapshotSink>(in u32 cId, in FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> list, mut TSink w){
+    w.writeU32(cId);
+    if(!w.writeCount(list.size()))
+        return false;
+    for(usize ei = 0u; ei < list.size(); ++ei)
+        SnapWriteExtraManifoldRecord(list[ei], w);
+    return true;
+}
+
+b8 SnapWriteExtraManifolds<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    Vector<u32> extraKeys;
+    extraKeys.reserve(world.m_extraContactManifolds.size());
+    for(in auto entry : world.m_extraContactManifolds)
+        extraKeys.push_back(entry.first);
+    if(extraKeys.size() > 1u){
+        SortSequence<u32>(extraKeys, lambda[](in u32 lhs, in u32 rhs) -> b8{
+            return lhs < rhs;
+        });
+    }
+    if(!w.writeCount(extraKeys.size()))
+        return false;
+    for(usize i = 0u; i < extraKeys.size(); ++i){
+        const u32 cId = extraKeys[i];
+        const auto itExtra = world.m_extraContactManifolds.find(cId);
+        if(!SnapWriteExtraManifoldList(cId, itExtra.value(), w))
+            return false;
+    }
+    return true;
+}
+
+b8 SnapReadExtraManifolds(in Span<u8> bytes, mut SnapshotByteReader r, in usize contactCap, mut PhysicsWorld tmp){
+    u32 extraCount = 0u;
+    if(!r.readCount(bytes, 8u, extraCount))
+        return false;
+    tmp.m_extraContactManifolds.clear();
+    if(extraCount > 0u)
+        tmp.m_extraContactManifolds.reserve(extraCount);
+    for(u32 i = 0u; i < extraCount; ++i){
+        u32 cId = 0u;
+        u32 mCount = 0u;
+        if(!r.readU32(bytes, cId) || cast<usize>(cId) >= contactCap || !r.readCount(bytes, 64u, mCount) || mCount == 0u || mCount > s_MaxExtraManifoldsPerContact)
+            return false;
+        FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> list;
+        list.resize(mCount);
+        for(u32 mi = 0u; mi < mCount; ++mi){
+            if(!SnapReadExtraManifoldRecord(bytes, r, list[mi]))
+                return false;
+        }
+        tmp.m_extraContactManifolds.insert_or_assign(cId, list);
+    }
+    return true;
+}
+
+void RebuildDirtyMassBodyIds(mut PhysicsWorld tmp){
+    tmp.m_dirtyMassBodyIds.clear();
+    if(!tmp.m_hasDirtyBodyMass)
+        return;
+    const u32 dirtyBit = cast<u32>(BodyFlags::DirtyMass);
+    for(usize i = 0u; i < tmp.m_bodies.size(); ++i){
+        in Body b = tmp.m_bodies[i];
+        if(b.alive && (b.flags & dirtyBit) != 0u)
+            tmp.m_dirtyMassBodyIds.push_back(cast<u32>(i));
+    }
+}
+
+b8 SerializePhysicsWorldSnapshotPayloadWithPoolBytes<TSink : ISnapshotSink>(
+    in PhysicsWorld world,
+    mut TSink w,
+    mut SnapshotWorldProvenance outProv
+){
+    w.writeU32(s_SnapshotMagic);
+    w.writeU32(s_SnapshotVersion);
+
+    SnapWriteWorldGlobals(world, w);
+
+    if(!w.writeCount(world.m_bodies.size()))
+        return false;
+    for(usize i = 0u; i < world.m_bodies.size(); ++i)
+        SnapWriteBody(world.m_bodies[i], w);
+    if(!SnapshotWriteU32Vec(w, world.m_freeBodyIds))
+        return false;
+
+    if(!w.writeCount(world.m_shapes.size()))
+        return false;
+    for(usize i = 0u; i < world.m_shapes.size(); ++i)
+        SnapWriteShape(world.m_shapes[i], w);
+    if(!SnapshotWriteU32Vec(w, world.m_freeShapeIds))
+        return false;
+
+    const usize sHull = w.byteCount();
+    if(!SnapWriteHullPool(world, w))
+        return false;
+    outProv.hullPoolBytes = cast<u64>(w.byteCount() - sHull);
+
+    const usize sMesh = w.byteCount();
+    if(!SnapWriteMeshPool(world, w))
+        return false;
+    outProv.meshPoolBytes = cast<u64>(w.byteCount() - sMesh);
+
+    const usize sHf = w.byteCount();
+    if(!SnapWriteHeightfieldPool(world, w))
+        return false;
+    outProv.heightfieldPoolBytes = cast<u64>(w.byteCount() - sHf);
+
+    const usize sComp = w.byteCount();
+    if(!SnapWriteCompoundPool(world, w))
+        return false;
+    outProv.compoundPoolBytes = cast<u64>(w.byteCount() - sComp);
+
+    const usize sSc = w.byteCount();
+    if(!SnapWriteScaledPool(world, w))
+        return false;
+    outProv.scaledPoolBytes = cast<u64>(w.byteCount() - sSc);
+
+    const usize sCh = w.byteCount();
+    if(!SnapWriteChainPool(world, w))
+        return false;
+    outProv.chainPoolBytes = cast<u64>(w.byteCount() - sCh);
+
+    const usize sSdf = w.byteCount();
+    if(!SnapWriteSdfPool(world, w))
+        return false;
+    outProv.sdfPoolBytes = cast<u64>(w.byteCount() - sSdf);
+
+    if(!w.writeCount(world.m_contacts.size()))
+        return false;
+    for(usize i = 0u; i < world.m_contacts.size(); ++i)
+        SnapWriteContact(world.m_contacts[i], w);
+    if(!SnapshotWriteU32Vec(w, world.m_freeContactIds))
+        return false;
+
+    if(!w.writeCount(world.m_joints.size()))
+        return false;
+    for(usize i = 0u; i < world.m_joints.size(); ++i)
+        SnapWriteJoint(world.m_joints[i], w);
+    if(!SnapshotWriteU32Vec(w, world.m_freeJointIds))
+        return false;
+
+    if(!w.writeCount(world.m_jointExtraData.size()))
+        return false;
+    for(usize i = 0u; i < world.m_jointExtraData.size(); ++i){
+        if(!SnapWriteJointExtraData(world.m_jointExtraData[i], w))
+            return false;
+    }
+    if(!SnapshotWriteU32Vec(w, world.m_freeJointExtraData))
+        return false;
+
+    if(!w.writeCount(world.m_solverSets.size()))
+        return false;
+    for(usize i = 0u; i < world.m_solverSets.size(); ++i){
+        if(!SnapWriteSolverSet(world.m_solverSets[i], w))
+            return false;
+    }
+    if(!SnapshotWriteU32Vec(w, world.m_freeSolverSetIds))
+        return false;
+
+    if(!w.writeCount(world.m_islands.size()))
+        return false;
+    for(usize i = 0u; i < world.m_islands.size(); ++i){
+        if(!SnapWriteIsland(world.m_islands[i], w))
+            return false;
+    }
+    if(!SnapshotWriteU32Vec(w, world.m_freeIslandIds))
+        return false;
+
+    if(!SnapWriteGraph(world, w))
+        return false;
+
+    for(usize t = 0u; t < s_TreeCount; ++t){
+        if(!SnapWriteDynamicTree(world.m_broadPhase.trees[t], w))
+            return false;
+    }
+    if(!SnapshotWriteU32Vec(w, world.m_broadPhase.moveArray))
+        return false;
+
+    return
+        SnapWritePendingEvents(world, w)
+        && SnapWriteIgnoredPairs(world, w)
+        && SnapWriteExtraManifolds(world, w)
+    ;
+}
+
+b8 SerializePhysicsWorldSnapshotPayload<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    SnapshotWorldProvenance unusedProv;
+    return SerializePhysicsWorldSnapshotPayloadWithPoolBytes(world, w, unusedProv);
+}
+
+void SnapAppendU8(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u8 v){
+    if(hashEnabled){
+        ioHash ^= cast<u64>(v);
+        ioHash *= s_Fnv64Prime;
+    }
+    outBytes.push_back(v);
+}
+
+void SnapAppendU16(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u16 v){
+    const u8 b0 = cast<u8>(v & 0xffu);
+    const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
+    if(hashEnabled){
+        u64 h = ioHash;
+        h ^= cast<u64>(b0); h *= s_Fnv64Prime;
+        h ^= cast<u64>(b1); h *= s_Fnv64Prime;
+        ioHash = h;
+    }
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + 2u);
+    outBytes[pos] = b0;
+    outBytes[pos + 1u] = b1;
+}
+
+void SnapAppendU32(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u32 v){
+    const u8 b0 = cast<u8>(v & 0xffu);
+    const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
+    const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
+    const u8 b3 = cast<u8>((v >> 24u) & 0xffu);
+    if(hashEnabled){
+        u64 h = ioHash;
+        h ^= cast<u64>(b0); h *= s_Fnv64Prime;
+        h ^= cast<u64>(b1); h *= s_Fnv64Prime;
+        h ^= cast<u64>(b2); h *= s_Fnv64Prime;
+        h ^= cast<u64>(b3); h *= s_Fnv64Prime;
+        ioHash = h;
+    }
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + 4u);
+    outBytes[pos] = b0;
+    outBytes[pos + 1u] = b1;
+    outBytes[pos + 2u] = b2;
+    outBytes[pos + 3u] = b3;
+}
+
+void SnapAppendU64(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u64 v){
+    const u32 lo = cast<u32>(v & 0xffffffffu);
+    const u32 hi = cast<u32>((v >> 32u) & 0xffffffffu);
+    const u8 b0 = cast<u8>(lo & 0xffu);
+    const u8 b1 = cast<u8>((lo >> 8u) & 0xffu);
+    const u8 b2 = cast<u8>((lo >> 16u) & 0xffu);
+    const u8 b3 = cast<u8>((lo >> 24u) & 0xffu);
+    const u8 b4 = cast<u8>(hi & 0xffu);
+    const u8 b5 = cast<u8>((hi >> 8u) & 0xffu);
+    const u8 b6 = cast<u8>((hi >> 16u) & 0xffu);
+    const u8 b7 = cast<u8>((hi >> 24u) & 0xffu);
+    if(hashEnabled){
+        u64 h = ioHash;
+        h ^= cast<u64>(b0); h *= s_Fnv64Prime;
+        h ^= cast<u64>(b1); h *= s_Fnv64Prime;
+        h ^= cast<u64>(b2); h *= s_Fnv64Prime;
+        h ^= cast<u64>(b3); h *= s_Fnv64Prime;
+        h ^= cast<u64>(b4); h *= s_Fnv64Prime;
+        h ^= cast<u64>(b5); h *= s_Fnv64Prime;
+        h ^= cast<u64>(b6); h *= s_Fnv64Prime;
+        h ^= cast<u64>(b7); h *= s_Fnv64Prime;
+        ioHash = h;
+    }
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + 8u);
+    outBytes[pos] = b0;
+    outBytes[pos + 1u] = b1;
+    outBytes[pos + 2u] = b2;
+    outBytes[pos + 3u] = b3;
+    outBytes[pos + 4u] = b4;
+    outBytes[pos + 5u] = b5;
+    outBytes[pos + 6u] = b6;
+    outBytes[pos + 7u] = b7;
+}
+
+void SnapAppendBytes(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<u8> data){
+    const usize n = data.size();
+    if(n == 0u)
+        return;
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + n);
+    u64 h = ioHash;
+    for(usize i = 0u; i < n; ++i){
+        const u8 b = data[i];
+        if(hashEnabled){
+            h ^= cast<u64>(b);
+            h *= s_Fnv64Prime;
+        }
+        outBytes[pos + i] = b;
+    }
+    if(hashEnabled)
+        ioHash = h;
+}
+
+void SnapAppendU16Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<u16> data){
+    const usize n = data.size();
+    if(n == 0u)
+        return;
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + n * 2u);
+    u64 h = ioHash;
+    usize dst = pos;
+    for(usize i = 0u; i < n; ++i){
+        const u16 v = data[i];
+        const u8 b0 = cast<u8>(v & 0xffu);
+        const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
+        if(hashEnabled){
+            h ^= cast<u64>(b0); h *= s_Fnv64Prime;
+            h ^= cast<u64>(b1); h *= s_Fnv64Prime;
+        }
+        outBytes[dst] = b0;
+        outBytes[dst + 1u] = b1;
+        dst += 2u;
+    }
+    if(hashEnabled)
+        ioHash = h;
+}
+
+void SnapWriteFourBytes(mut Vector<u8> outBytes, in usize dst, in u32 v, in b8 hashEnabled, mut u64 ioHash){
+    const u8 b0 = cast<u8>(v & 0xffu);
+    const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
+    const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
+    const u8 b3 = cast<u8>((v >> 24u) & 0xffu);
+    if(hashEnabled){
+        ioHash ^= cast<u64>(b0); ioHash *= s_Fnv64Prime;
+        ioHash ^= cast<u64>(b1); ioHash *= s_Fnv64Prime;
+        ioHash ^= cast<u64>(b2); ioHash *= s_Fnv64Prime;
+        ioHash ^= cast<u64>(b3); ioHash *= s_Fnv64Prime;
+    }
+    outBytes[dst] = b0;
+    outBytes[dst + 1u] = b1;
+    outBytes[dst + 2u] = b2;
+    outBytes[dst + 3u] = b3;
+}
+
+void SnapAppendU32Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<u32> data){
+    const usize n = data.size();
+    if(n == 0u)
+        return;
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + n * 4u);
+    u64 h = ioHash;
+    usize dst = pos;
+    for(usize i = 0u; i < n; ++i){
+        SnapWriteFourBytes(outBytes, dst, data[i], hashEnabled, h);
+        dst += 4u;
+    }
+    if(hashEnabled)
+        ioHash = h;
+}
+
+void SnapAppendF32Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<f32> data){
+    const usize n = data.size();
+    if(n == 0u)
+        return;
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + n * 4u);
+    u64 h = ioHash;
+    usize dst = pos;
+    for(usize i = 0u; i < n; ++i){
+        SnapWriteFourBytes(outBytes, dst, bit_cast<u32>(data[i]), hashEnabled, h);
+        dst += 4u;
+    }
+    if(hashEnabled)
+        ioHash = h;
+}
+
+class SnapshotDirectByteWriter : ISnapshotSink{
+    private mut Vector<u8> m_outBytes;
+    public u64 m_hash = s_Fnv64OffsetBasis;
+
+    public SnapshotDirectByteWriter(mut Vector<u8> outBytes){
+        this.m_outBytes = outBytes;
+    }
+
+    public void writeU8(in u8 v)override{ SnapAppendU8(this.m_outBytes, true, this.m_hash, v); }
+    public void writeB8(in b8 v)override{ if(v) this.writeU8(1u); else this.writeU8(0u); }
+    public void writeU16(in u16 v)override{ SnapAppendU16(this.m_outBytes, true, this.m_hash, v); }
+    public void writeI16(in i16 v)override{ this.writeU16(bit_cast<u16>(v)); }
+    public void writeU32(in u32 v)override{ SnapAppendU32(this.m_outBytes, true, this.m_hash, v); }
+    public void writeI32(in i32 v)override{ this.writeU32(bit_cast<u32>(v)); }
+    public void writeU64(in u64 v)override{ SnapAppendU64(this.m_outBytes, true, this.m_hash, v); }
+    public void writeF32(in f32 v)override{ this.writeU32(bit_cast<u32>(v)); }
+    public void writeF64(in f64 v)override{ this.writeU64(bit_cast<u64>(v)); }
+    public b8 writeCount(in usize n)override{
+        if(n > s_SnapshotMaxElements)
+            return false;
+        this.writeU32(cast<u32>(n));
+        return true;
+    }
+    public void writeBytes(in Span<u8> data)override{ SnapAppendBytes(this.m_outBytes, true, this.m_hash, data); }
+    public void writeU16Span(in Span<u16> data)override{ SnapAppendU16Span(this.m_outBytes, true, this.m_hash, data); }
+    public void writeU32Span(in Span<u32> data)override{ SnapAppendU32Span(this.m_outBytes, true, this.m_hash, data); }
+    public void writeF32Span(in Span<f32> data)override{ SnapAppendF32Span(this.m_outBytes, true, this.m_hash, data); }
+    public usize byteCount()const override{ return this.m_outBytes.size(); }
+}
+
+class SnapshotRawByteWriter : ISnapshotSink{
+    private mut Vector<u8> m_outBytes;
+    private u64 m_unusedHash = 0u;
+
+    public SnapshotRawByteWriter(mut Vector<u8> outBytes){
+        this.m_outBytes = outBytes;
+    }
+
+    public void writeU8(in u8 v)override{ SnapAppendU8(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeB8(in b8 v)override{ if(v) this.writeU8(1u); else this.writeU8(0u); }
+    public void writeU16(in u16 v)override{ SnapAppendU16(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeI16(in i16 v)override{ this.writeU16(bit_cast<u16>(v)); }
+    public void writeU32(in u32 v)override{ SnapAppendU32(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeI32(in i32 v)override{ this.writeU32(bit_cast<u32>(v)); }
+    public void writeU64(in u64 v)override{ SnapAppendU64(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeF32(in f32 v)override{ this.writeU32(bit_cast<u32>(v)); }
+    public void writeF64(in f64 v)override{ this.writeU64(bit_cast<u64>(v)); }
+    public b8 writeCount(in usize n)override{
+        if(n > s_SnapshotMaxElements)
+            return false;
+        this.writeU32(cast<u32>(n));
+        return true;
+    }
+    public void writeBytes(in Span<u8> data)override{ SnapAppendBytes(this.m_outBytes, false, this.m_unusedHash, data); }
+    public void writeU16Span(in Span<u16> data)override{ SnapAppendU16Span(this.m_outBytes, false, this.m_unusedHash, data); }
+    public void writeU32Span(in Span<u32> data)override{ SnapAppendU32Span(this.m_outBytes, false, this.m_unusedHash, data); }
+    public void writeF32Span(in Span<f32> data)override{ SnapAppendF32Span(this.m_outBytes, false, this.m_unusedHash, data); }
+    public usize byteCount()const override{ return this.m_outBytes.size(); }
+}
+
+class SnapshotWorldProvenance{
+    public u64 worldGeneration = 0u;
+    public u64 hullPoolVersion = 0u;
+    public u64 meshPoolVersion = 0u;
+    public u64 heightfieldPoolVersion = 0u;
+    public u64 compoundPoolVersion = 0u;
+    public u64 scaledPoolVersion = 0u;
+    public u64 chainPoolVersion = 0u;
+    public u64 sdfPoolVersion = 0u;
+    public u64 hullPoolBytes = 0u;
+    public u64 meshPoolBytes = 0u;
+    public u64 heightfieldPoolBytes = 0u;
+    public u64 compoundPoolBytes = 0u;
+    public u64 scaledPoolBytes = 0u;
+    public u64 chainPoolBytes = 0u;
+    public u64 sdfPoolBytes = 0u;
+}
+
+class SnapshotWorldSectionSpans{
+    public usize globalsStart = 0u;
+    public usize globalsEnd = 0u;
+    public usize hullPoolStart = 0u;
+    public usize hullPoolEnd = 0u;
+    public usize meshPoolStart = 0u;
+    public usize meshPoolEnd = 0u;
+    public usize heightfieldPoolStart = 0u;
+    public usize heightfieldPoolEnd = 0u;
+    public usize compoundPoolStart = 0u;
+    public usize compoundPoolEnd = 0u;
+    public usize scaledPoolStart = 0u;
+    public usize scaledPoolEnd = 0u;
+    public usize chainPoolStart = 0u;
+    public usize chainPoolEnd = 0u;
+    public usize sdfPoolStart = 0u;
+    public usize sdfPoolEnd = 0u;
+    public usize graphStart = 0u;
+    public usize graphEnd = 0u;
+    public usize pendingEventsStart = 0u;
+    public usize pendingEventsEnd = 0u;
+    public usize ignoredPairsStart = 0u;
+    public usize ignoredPairsEnd = 0u;
+    public usize extraManifoldsStart = 0u;
+    public usize extraManifoldsEnd = 0u;
+}
+
+void WriteSnapshotProvenanceFooter(in PhysicsWorld world, in SnapshotWorldProvenance poolSizes, mut SnapshotDirectByteWriter w){
+    w.writeU64(world.m_worldGeneration);
+    w.writeU64(world.m_hullPoolVersion);
+    w.writeU64(world.m_meshPoolVersion);
+    w.writeU64(world.m_heightfieldPoolVersion);
+    w.writeU64(world.m_compoundPoolVersion);
+    w.writeU64(world.m_scaledPoolVersion);
+    w.writeU64(world.m_chainPoolVersion);
+    w.writeU64(world.m_sdfPoolVersion);
+    w.writeU64(poolSizes.hullPoolBytes);
+    w.writeU64(poolSizes.meshPoolBytes);
+    w.writeU64(poolSizes.heightfieldPoolBytes);
+    w.writeU64(poolSizes.compoundPoolBytes);
+    w.writeU64(poolSizes.scaledPoolBytes);
+    w.writeU64(poolSizes.chainPoolBytes);
+    w.writeU64(poolSizes.sdfPoolBytes);
+}
+
+b8 SerializePhysicsWorldSnapshot(in PhysicsWorld world, mut Vector<u8> outBytes){
+    outBytes.clear();
+    outBytes.reserve(EstimatePhysicsWorldSnapshotSize(world) + 128u);
+    SnapshotDirectByteWriter w(outBytes);
+    SnapshotWorldProvenance poolSizes;
+    if(!SerializePhysicsWorldSnapshotPayloadWithPoolBytes(world, w, poolSizes))
+        return false;
+    WriteSnapshotProvenanceFooter(world, poolSizes, w);
+    w.writeU64(w.m_hash);
+    return true;
+}
+
+b8 SnapTrySkipSectionBytes(mut SnapshotByteReader r, in u64 byteCount, mut usize outStart, mut usize outEnd){
+    if(r.cursor > r.limit)
+        return false;
+    const u64 rem = cast<u64>(r.limit - r.cursor);
+    if(byteCount > rem)
+        return false;
+    outStart = r.cursor;
+    r.cursor += cast<usize>(byteCount);
+    outEnd = r.cursor;
+    return true;
+}
+
+u32 ComputeMatchingPoolSkipMask(in SnapshotWorldProvenance prov, in PhysicsWorld world){
+    if(prov.worldGeneration != world.m_worldGeneration)
+        return 0u;
+    u32 mask = 0u;
+    if(prov.hullPoolVersion == world.m_hullPoolVersion)
+        mask |= 1u;
+    if(prov.meshPoolVersion == world.m_meshPoolVersion)
+        mask |= 2u;
+    if(prov.heightfieldPoolVersion == world.m_heightfieldPoolVersion)
+        mask |= 4u;
+    if(prov.compoundPoolVersion == world.m_compoundPoolVersion)
+        mask |= 8u;
+    if(prov.scaledPoolVersion == world.m_scaledPoolVersion)
+        mask |= 16u;
+    if(prov.chainPoolVersion == world.m_chainPoolVersion)
+        mask |= 32u;
+    if(prov.sdfPoolVersion == world.m_sdfPoolVersion)
+        mask |= 64u;
+    return mask;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

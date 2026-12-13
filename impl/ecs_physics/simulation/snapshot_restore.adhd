@@ -1,0 +1,924 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/snapshot_state.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
+    in Span<u8> bytes,
+    in u32 skipPoolMask,
+    in SnapshotWorldProvenance prov,
+    mut SnapshotByteReader r,
+    mut PhysicsWorld tmp,
+    mut SnapshotWorldSectionSpans outSpans
+){
+    u32 magic = 0u;
+    u32 version = 0u;
+    if(!r.readU32(bytes, magic) || !r.readU32(bytes, version))
+        return false;
+    if(magic != s_SnapshotMagic || version != s_SnapshotVersion)
+        return false;
+
+    tmp.clear();
+    tmp.m_solverSets.clear();
+
+    outSpans.globalsStart = r.cursor;
+    if(!SnapReadWorldGlobals(bytes, r, tmp))
+        return false;
+    outSpans.globalsEnd = r.cursor;
+
+    u32 bodyCount = 0u;
+    if(!r.readCount(bytes, 32u, bodyCount))
+        return false;
+    tmp.m_bodies.resize(bodyCount);
+    for(u32 i = 0u; i < bodyCount; ++i){
+        if(!SnapReadBody(bytes, r, tmp.m_bodies[i]))
+            return false;
+    }
+    RebuildDirtyMassBodyIds(tmp);
+    if(!SnapshotReadU32Vec(bytes, r, tmp.m_freeBodyIds))
+        return false;
+
+    u32 shapeCount = 0u;
+    if(!r.readCount(bytes, 64u, shapeCount))
+        return false;
+    tmp.m_shapes.resize(shapeCount);
+    for(u32 i = 0u; i < shapeCount; ++i){
+        if(!SnapReadShape(bytes, r, tmp.m_shapes[i]))
+            return false;
+    }
+    if(!SnapshotReadU32Vec(bytes, r, tmp.m_freeShapeIds))
+        return false;
+
+    if((skipPoolMask & 1u) != 0u){
+        if(!SnapTrySkipSectionBytes(r, prov.hullPoolBytes, outSpans.hullPoolStart, outSpans.hullPoolEnd))
+            return false;
+    }
+    else{
+        outSpans.hullPoolStart = r.cursor;
+        if(!SnapReadHullPool(bytes, r, tmp))
+            return false;
+        outSpans.hullPoolEnd = r.cursor;
+    }
+
+    if((skipPoolMask & 2u) != 0u){
+        if(!SnapTrySkipSectionBytes(r, prov.meshPoolBytes, outSpans.meshPoolStart, outSpans.meshPoolEnd))
+            return false;
+    }
+    else{
+        outSpans.meshPoolStart = r.cursor;
+        if(!SnapReadMeshPool(bytes, r, tmp))
+            return false;
+        outSpans.meshPoolEnd = r.cursor;
+    }
+
+    if((skipPoolMask & 4u) != 0u){
+        if(!SnapTrySkipSectionBytes(r, prov.heightfieldPoolBytes, outSpans.heightfieldPoolStart, outSpans.heightfieldPoolEnd))
+            return false;
+    }
+    else{
+        outSpans.heightfieldPoolStart = r.cursor;
+        if(!SnapReadHeightfieldPool(bytes, r, tmp))
+            return false;
+        outSpans.heightfieldPoolEnd = r.cursor;
+    }
+
+    if((skipPoolMask & 8u) != 0u){
+        if(!SnapTrySkipSectionBytes(r, prov.compoundPoolBytes, outSpans.compoundPoolStart, outSpans.compoundPoolEnd))
+            return false;
+    }
+    else{
+        outSpans.compoundPoolStart = r.cursor;
+        if(!SnapReadCompoundPool(bytes, r, tmp))
+            return false;
+        outSpans.compoundPoolEnd = r.cursor;
+    }
+
+    if((skipPoolMask & 16u) != 0u){
+        if(!SnapTrySkipSectionBytes(r, prov.scaledPoolBytes, outSpans.scaledPoolStart, outSpans.scaledPoolEnd))
+            return false;
+    }
+    else{
+        outSpans.scaledPoolStart = r.cursor;
+        if(!SnapReadScaledPool(bytes, r, tmp))
+            return false;
+        outSpans.scaledPoolEnd = r.cursor;
+    }
+
+    if((skipPoolMask & 32u) != 0u){
+        if(!SnapTrySkipSectionBytes(r, prov.chainPoolBytes, outSpans.chainPoolStart, outSpans.chainPoolEnd))
+            return false;
+    }
+    else{
+        outSpans.chainPoolStart = r.cursor;
+        if(!SnapReadChainPool(bytes, r, tmp))
+            return false;
+        outSpans.chainPoolEnd = r.cursor;
+    }
+
+    if((skipPoolMask & 64u) != 0u){
+        if(!SnapTrySkipSectionBytes(r, prov.sdfPoolBytes, outSpans.sdfPoolStart, outSpans.sdfPoolEnd))
+            return false;
+    }
+    else{
+        outSpans.sdfPoolStart = r.cursor;
+        if(!SnapReadSdfPool(bytes, r, tmp))
+            return false;
+        outSpans.sdfPoolEnd = r.cursor;
+    }
+
+    u32 contactCount = 0u;
+    if(!r.readCount(bytes, 64u, contactCount))
+        return false;
+    tmp.m_contacts.resize(contactCount);
+    for(u32 i = 0u; i < contactCount; ++i){
+        if(!SnapReadContact(bytes, r, tmp.m_contacts[i]))
+            return false;
+    }
+    if(!SnapshotReadU32Vec(bytes, r, tmp.m_freeContactIds))
+        return false;
+
+    u32 jointCount = 0u;
+    if(!r.readCount(bytes, 64u, jointCount))
+        return false;
+    tmp.m_joints.resize(jointCount);
+    for(u32 i = 0u; i < jointCount; ++i){
+        if(!SnapReadJoint(bytes, r, tmp.m_joints[i]))
+            return false;
+    }
+    if(!SnapshotReadU32Vec(bytes, r, tmp.m_freeJointIds))
+        return false;
+
+    u32 extraCount = 0u;
+    if(!r.readCount(bytes, 32u, extraCount))
+        return false;
+    tmp.m_jointExtraData.resize(extraCount);
+    for(u32 i = 0u; i < extraCount; ++i){
+        if(!SnapReadJointExtraData(bytes, r, tmp.m_jointExtraData[i]))
+            return false;
+    }
+    if(!SnapshotReadU32Vec(bytes, r, tmp.m_freeJointExtraData))
+        return false;
+
+    u32 setCount = 0u;
+    if(!r.readCount(bytes, 12u, setCount) || setCount < 3u)
+        return false;
+    tmp.m_solverSets.resize(setCount);
+    for(u32 i = 0u; i < setCount; ++i){
+        if(!SnapReadSolverSet(bytes, r, tmp.m_solverSets[i]))
+            return false;
+    }
+    if(!SnapshotReadU32Vec(bytes, r, tmp.m_freeSolverSetIds))
+        return false;
+
+    u32 islandCount = 0u;
+    if(!r.readCount(bytes, 16u, islandCount))
+        return false;
+    tmp.m_islands.resize(islandCount);
+    for(u32 i = 0u; i < islandCount; ++i){
+        if(!SnapReadIsland(bytes, r, tmp.m_islands[i]))
+            return false;
+    }
+    if(!SnapshotReadU32Vec(bytes, r, tmp.m_freeIslandIds))
+        return false;
+
+    outSpans.graphStart = r.cursor;
+    if(!SnapReadGraph(bytes, r, tmp))
+        return false;
+    outSpans.graphEnd = r.cursor;
+
+    for(usize t = 0u; t < s_TreeCount; ++t){
+        if(!SnapReadDynamicTree(bytes, r, tmp.m_broadPhase.trees[t]))
+            return false;
+    }
+    if(!SnapshotReadU32Vec(bytes, r, tmp.m_broadPhase.moveArray))
+        return false;
+
+    outSpans.pendingEventsStart = r.cursor;
+    if(!SnapReadPendingEvents(bytes, r, tmp))
+        return false;
+    outSpans.pendingEventsEnd = r.cursor;
+
+    outSpans.ignoredPairsStart = r.cursor;
+    if(!SnapReadIgnoredPairs(bytes, r, tmp))
+        return false;
+    outSpans.ignoredPairsEnd = r.cursor;
+
+    outSpans.extraManifoldsStart = r.cursor;
+    if(!SnapReadExtraManifolds(bytes, r, contactCount, tmp))
+        return false;
+    outSpans.extraManifoldsEnd = r.cursor;
+
+    if(skipPoolMask == 0u && !ValidateRestoredPhysicsWorld(tmp))
+        return false;
+    return true;
+}
+
+b8 ReadPhysicsWorldSnapshotPayload(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    SnapshotWorldProvenance unusedProv;
+    SnapshotWorldSectionSpans unusedSpans;
+    return ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(bytes, 0u, unusedProv, r, tmp, unusedSpans);
+}
+
+b8 ValidateShapePoolMeta(
+    in usize poolSize,
+    in Vector<u32> refCounts,
+    in Vector<u16> generations,
+    in Vector<u8> ownedByUser,
+    in Vector<u32> freeIds
+){
+    if(refCounts.size() != poolSize || generations.size() != poolSize || ownedByUser.size() != poolSize)
+        return false;
+    for(usize i = 0u; i < freeIds.size(); ++i){
+        if(freeIds[i] >= poolSize)
+            return false;
+    }
+    return true;
+}
+
+b8 ValidateSubShapePoolIndexBounds(
+    in ShapeType st,
+    in u32 geomIdx,
+    in usize hullCap,
+    in usize meshCap,
+    in usize hfCap,
+    in usize compCap,
+    in usize scaledCap,
+    in usize chainCap,
+    in usize sdfCap
+){
+    if(st == ShapeType::Hull)
+        return cast<usize>(geomIdx) < hullCap;
+    if(st == ShapeType::Mesh)
+        return cast<usize>(geomIdx) < meshCap;
+    if(st == ShapeType::Heightfield)
+        return cast<usize>(geomIdx) < hfCap;
+    if(st == ShapeType::Compound)
+        return cast<usize>(geomIdx) < compCap;
+    if(st == ShapeType::Scaled)
+        return cast<usize>(geomIdx) < scaledCap;
+    if(st == ShapeType::Chain)
+        return cast<usize>(geomIdx) < chainCap;
+    if(st == ShapeType::Sdf)
+        return cast<usize>(geomIdx) < sdfCap;
+    return true;
+}
+
+b8 ValidateCompoundHierarchyAcyclic(
+    in PhysicsWorld tmp,
+    in u32 rootCompIdx,
+    in usize hullCap,
+    in usize meshCap,
+    in usize hfCap,
+    in usize compCap,
+    in usize scaledCap,
+    in usize chainCap,
+    in usize sdfCap
+){
+    if(cast<usize>(rootCompIdx) >= compCap)
+        return false;
+    Array<u32, 9u> stackComp;
+    Array<usize, 9u> stackChild;
+    usize sp = 0u;
+    stackComp[0u] = rootCompIdx;
+    stackChild[0u] = 0u;
+    while(true){
+        const u32 curComp = stackComp[sp];
+        in CompoundShape cur = tmp.m_compoundShapes[curComp];
+        const usize k = stackChild[sp];
+        if(k >= cur.children.size()){
+            if(sp == 0u)
+                break;
+            --sp;
+            continue;
+        }
+        ++stackChild[sp];
+        in CompoundSubShape sub = cur.children[k];
+        if(!ValidateSubShapePoolIndexBounds(sub.type, sub.geometryIndex, hullCap, meshCap, hfCap, compCap, scaledCap, chainCap, sdfCap))
+            return false;
+        ShapeType nextType = sub.type;
+        u32 nextIdx = sub.geometryIndex;
+        if(nextType == ShapeType::Scaled){
+            in ScaledShape sc = tmp.m_scaledShapes[nextIdx];
+            if(sc.childType == ShapeType::Scaled)
+                return false;
+            if(!ValidateSubShapePoolIndexBounds(sc.childType, sc.childGeometryIndex, hullCap, meshCap, hfCap, compCap, scaledCap, chainCap, sdfCap))
+                return false;
+            nextType = sc.childType;
+            nextIdx = sc.childGeometryIndex;
+        }
+        if(nextType == ShapeType::Compound){
+            if(sp >= 8u)
+                return false;
+            for(usize a = 0u; a <= sp; ++a){
+                if(stackComp[a] == nextIdx)
+                    return false;
+            }
+            ++sp;
+            stackComp[sp] = nextIdx;
+            stackChild[sp] = 0u;
+        }
+    }
+    return true;
+}
+
+b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
+    if(!IsFinite(VectorDouble(tmp.m_worldOriginOffset)))
+        return false;
+    if(tmp.m_solverSets.size() < 3u)
+        return false;
+    if(tmp.m_solverSets[s_AwakeSetIndex].sims.size() != tmp.m_solverSets[s_AwakeSetIndex].states.size())
+        return false;
+
+    const usize bodyCap = tmp.m_bodies.size();
+    const usize shapeCap = tmp.m_shapes.size();
+    const usize contactCap = tmp.m_contacts.size();
+    const usize jointCap = tmp.m_joints.size();
+    const usize islandCap = tmp.m_islands.size();
+    const usize setCap = tmp.m_solverSets.size();
+    const usize extraCap = tmp.m_jointExtraData.size();
+    const usize hullCap = tmp.m_hullShapes.size();
+    const usize meshCap = tmp.m_meshShapes.size();
+    const usize hfCap = tmp.m_heightfieldShapes.size();
+    const usize compCap = tmp.m_compoundShapes.size();
+    const usize scaledCap = tmp.m_scaledShapes.size();
+    const usize chainCap = tmp.m_chainShapes.size();
+    const usize sdfCap = tmp.m_sdfShapes.size();
+
+    if(
+        tmp.m_hullLocalAabbs.size() != hullCap
+        || !ValidateShapePoolMeta(hullCap, tmp.m_hullRefCounts, tmp.m_hullGenerations, tmp.m_hullOwnedByUser, tmp.m_freeHullShapeIds)
+        || !ValidateShapePoolMeta(meshCap, tmp.m_meshRefCounts, tmp.m_meshGenerations, tmp.m_meshOwnedByUser, tmp.m_freeMeshShapeIds)
+        || !ValidateShapePoolMeta(hfCap, tmp.m_heightfieldRefCounts, tmp.m_heightfieldGenerations, tmp.m_heightfieldOwnedByUser, tmp.m_freeHeightfieldShapeIds)
+        || !ValidateShapePoolMeta(compCap, tmp.m_compoundRefCounts, tmp.m_compoundGenerations, tmp.m_compoundOwnedByUser, tmp.m_freeCompoundShapeIds)
+        || !ValidateShapePoolMeta(scaledCap, tmp.m_scaledRefCounts, tmp.m_scaledGenerations, tmp.m_scaledOwnedByUser, tmp.m_freeScaledShapeIds)
+        || !ValidateShapePoolMeta(chainCap, tmp.m_chainRefCounts, tmp.m_chainGenerations, tmp.m_chainOwnedByUser, tmp.m_freeChainShapeIds)
+        || !ValidateShapePoolMeta(sdfCap, tmp.m_sdfRefCounts, tmp.m_sdfGenerations, tmp.m_sdfOwnedByUser, tmp.m_freeSdfShapeIds)
+    )
+        return false;
+
+    for(usize ci = 0u; ci < compCap; ++ci){
+        in CompoundShape comp = tmp.m_compoundShapes[ci];
+        for(usize k = 0u; k < comp.bvhChildOrder.size(); ++k){
+            if(comp.bvhChildOrder[k] >= comp.children.size())
+                return false;
+        }
+        if(tmp.m_compoundRefCounts[ci] > 0u || tmp.m_compoundOwnedByUser[ci] != 0u){
+            if(!ValidateCompoundHierarchyAcyclic(tmp, cast<u32>(ci), hullCap, meshCap, hfCap, compCap, scaledCap, chainCap, sdfCap))
+                return false;
+        }
+    }
+
+    for(usize si = 0u; si < scaledCap; ++si){
+        if(tmp.m_scaledRefCounts[si] == 0u && tmp.m_scaledOwnedByUser[si] == 0u)
+            continue;
+        in ScaledShape sc = tmp.m_scaledShapes[si];
+        if(sc.childType == ShapeType::Scaled || !sc.isValid())
+            return false;
+        if(sc.childType == ShapeType::Hull && sc.childGeometryIndex >= hullCap)
+            return false;
+        if(sc.childType == ShapeType::Mesh && sc.childGeometryIndex >= meshCap)
+            return false;
+        if(sc.childType == ShapeType::Heightfield && sc.childGeometryIndex >= hfCap)
+            return false;
+        if(sc.childType == ShapeType::Compound && sc.childGeometryIndex >= compCap)
+            return false;
+        if(sc.childType == ShapeType::Chain && sc.childGeometryIndex >= chainCap)
+            return false;
+        if(sc.childType == ShapeType::Sdf && sc.childGeometryIndex >= sdfCap)
+            return false;
+    }
+
+    for(usize ci = 0u; ci < chainCap; ++ci){
+        in ChainShape ch = tmp.m_chainShapes[ci];
+        usize segCount = 0u;
+        if(ch.vertices.size() >= 2u){
+            if(ch.isLoop)
+                segCount = ch.vertices.size();
+            else
+                segCount = ch.vertices.size() - 1u;
+        }
+        for(usize k = 0u; k < ch.bvhSegmentOrder.size(); ++k){
+            if(ch.bvhSegmentOrder[k] >= segCount)
+                return false;
+        }
+        if(!ch.materials.empty()){
+            for(usize k = 0u; k < ch.segmentMaterialIndices.size(); ++k){
+                if(ch.segmentMaterialIndices[k] >= ch.materials.size())
+                    return false;
+            }
+        }
+    }
+
+    for(usize si = 0u; si < sdfCap; ++si){
+        in SdfShape sdf = tmp.m_sdfShapes[si];
+        if(sdf.dimX > 0u || sdf.dimY > 0u || sdf.dimZ > 0u){
+            if(sdf.dimX == 0u || sdf.dimY == 0u || sdf.dimZ == 0u)
+                return false;
+            const u64 expectedDistCount = cast<u64>(sdf.dimX) * cast<u64>(sdf.dimY) * cast<u64>(sdf.dimZ);
+            if(expectedDistCount != cast<u64>(sdf.distances.size()))
+                return false;
+        }
+    }
+
+    for(usize si = 0u; si < setCap; ++si){
+        in SolverSet ss = tmp.m_solverSets[si];
+        for(usize li = 0u; li < ss.sims.size(); ++li){
+            if(ss.sims[li].bodyId >= bodyCap)
+                return false;
+        }
+        for(usize ii = 0u; ii < ss.islands.size(); ++ii){
+            if(ss.islands[ii] >= islandCap)
+                return false;
+        }
+        for(usize di = 0u; di < ss.dirtySplitIslands.size(); ++di){
+            if(ss.dirtySplitIslands[di] >= islandCap)
+                return false;
+        }
+    }
+
+    for(usize bi = 0u; bi < bodyCap; ++bi){
+        in Body b = tmp.m_bodies[bi];
+        if(!b.alive)
+            continue;
+        if(b.id != cast<u32>(bi) || b.setIndex >= setCap)
+            return false;
+        in SolverSet bSet = tmp.m_solverSets[b.setIndex];
+        if(b.localIndex >= bSet.sims.size() || bSet.sims[b.localIndex].bodyId != cast<u32>(bi))
+            return false;
+        if(b.setIndex == s_AwakeSetIndex && b.localIndex >= bSet.states.size())
+            return false;
+        if(b.headShapeId != s_NullIndex && b.headShapeId >= shapeCap)
+            return false;
+        if(b.islandId != s_NullIndex && (b.islandId >= islandCap || !tmp.m_islands[b.islandId].alive))
+            return false;
+    }
+
+    for(usize si = 0u; si < shapeCap; ++si){
+        in Shape s = tmp.m_shapes[si];
+        if(!s.alive())
+            continue;
+        if(s.id != cast<u32>(si) || s.bodyId >= bodyCap || !tmp.m_bodies[s.bodyId].alive)
+            return false;
+        if(s.nextShapeId != s_NullIndex && s.nextShapeId >= shapeCap)
+            return false;
+        if(s.type == ShapeType::Hull && s.geometryIndex >= hullCap)
+            return false;
+        if(s.type == ShapeType::Mesh && s.geometryIndex >= meshCap)
+            return false;
+        if(s.type == ShapeType::Heightfield && s.geometryIndex >= hfCap)
+            return false;
+        if(s.type == ShapeType::Compound && s.geometryIndex >= compCap)
+            return false;
+        if(s.type == ShapeType::Scaled && s.geometryIndex >= scaledCap)
+            return false;
+        if(s.type == ShapeType::Chain && s.geometryIndex >= chainCap)
+            return false;
+        if(s.type == ShapeType::Sdf && s.geometryIndex >= sdfCap)
+            return false;
+    }
+
+    const u32 cAliveBit = cast<u32>(ContactFlags::Alive);
+    for(usize ci = 0u; ci < contactCap; ++ci){
+        in Contact c = tmp.m_contacts[ci];
+        if((c.flags & cAliveBit) == 0u)
+            continue;
+        if(c.contactId != cast<u32>(ci))
+            return false;
+        if(c.shapeIdA >= shapeCap || !tmp.m_shapes[c.shapeIdA].alive())
+            return false;
+        if(c.shapeIdB >= shapeCap || !tmp.m_shapes[c.shapeIdB].alive())
+            return false;
+        if(c.edges[0u].bodyId >= bodyCap || !tmp.m_bodies[c.edges[0u].bodyId].alive)
+            return false;
+        if(c.edges[1u].bodyId >= bodyCap || !tmp.m_bodies[c.edges[1u].bodyId].alive)
+            return false;
+        if(c.manifold.pointCount() > cast<u32>(s_MaxManifoldPoints))
+            return false;
+        if(c.colorIndex != s_NullIndex && c.colorIndex >= cast<u32>(s_GraphColorCount))
+            return false;
+        if(c.islandId != s_NullIndex && (c.islandId >= islandCap || !tmp.m_islands[c.islandId].alive))
+            return false;
+    }
+
+    for(usize ji = 0u; ji < jointCap; ++ji){
+        in Joint j = tmp.m_joints[ji];
+        if(!j.alive())
+            continue;
+        if(j.jointId != cast<u32>(ji))
+            return false;
+        if(j.edges[0u].bodyId >= bodyCap || !tmp.m_bodies[j.edges[0u].bodyId].alive)
+            return false;
+        if(j.edges[1u].bodyId >= bodyCap || !tmp.m_bodies[j.edges[1u].bodyId].alive)
+            return false;
+        if(j.extraDataIndex != s_NullIndex && (j.extraDataIndex >= extraCap || !tmp.m_jointExtraData[j.extraDataIndex].alive))
+            return false;
+        if(j.islandId != s_NullIndex && (j.islandId >= islandCap || !tmp.m_islands[j.islandId].alive))
+            return false;
+    }
+
+    for(usize col = 0u; col < s_GraphColorCount; ++col){
+        in Vector<u32> cIds = tmp.m_graph.colors[col].contactIds;
+        for(usize k = 0u; k < cIds.size(); ++k){
+            const u32 cId = cIds[k];
+            if(cId >= contactCap || (tmp.m_contacts[cId].flags & cAliveBit) == 0u)
+                return false;
+        }
+    }
+
+    for(usize i = 0u; i < tmp.m_dirtyMassBodyIds.size(); ++i){
+        if(tmp.m_dirtyMassBodyIds[i] >= bodyCap)
+            return false;
+    }
+    for(usize i = 0u; i < tmp.m_freeBodyIds.size(); ++i){
+        if(tmp.m_freeBodyIds[i] >= bodyCap)
+            return false;
+    }
+    for(usize i = 0u; i < tmp.m_freeShapeIds.size(); ++i){
+        if(tmp.m_freeShapeIds[i] >= shapeCap)
+            return false;
+    }
+    for(usize i = 0u; i < tmp.m_freeContactIds.size(); ++i){
+        if(tmp.m_freeContactIds[i] >= contactCap)
+            return false;
+    }
+    for(usize i = 0u; i < tmp.m_freeJointIds.size(); ++i){
+        if(tmp.m_freeJointIds[i] >= jointCap)
+            return false;
+    }
+    for(usize i = 0u; i < tmp.m_freeJointExtraData.size(); ++i){
+        if(tmp.m_freeJointExtraData[i] >= extraCap)
+            return false;
+    }
+    for(usize i = 0u; i < tmp.m_freeSolverSetIds.size(); ++i){
+        if(tmp.m_freeSolverSetIds[i] >= setCap)
+            return false;
+    }
+    for(usize i = 0u; i < tmp.m_freeIslandIds.size(); ++i){
+        if(tmp.m_freeIslandIds[i] >= islandCap)
+            return false;
+    }
+    for(in auto entry : tmp.m_extraContactManifolds){
+        if(
+            entry.first >= contactCap
+            || (tmp.m_contacts[entry.first].flags & cAliveBit) == 0u
+            || entry.second.empty()
+            || entry.second.size() > cast<usize>(s_MaxExtraManifoldsPerContact)
+        )
+            return false;
+        for(usize ei = 0u; ei < entry.second.size(); ++ei){
+            if(entry.second[ei].manifold.pointCount() > cast<u32>(s_MaxManifoldPoints))
+                return false;
+        }
+    }
+    return true;
+}
+
+void CommitRestoredPhysicsWorld(mut PhysicsWorld tmp, mut PhysicsWorld world){
+    world.m_meshRefitCaches.clear();
+    world.m_def = tmp.m_def;
+    world.m_backendMode = tmp.m_backendMode;
+    world.m_gpuDispatchThreshold = tmp.m_gpuDispatchThreshold;
+    world.m_enableWarmStarting = tmp.m_enableWarmStarting;
+    world.m_hasDirtyBodyMass = tmp.m_hasDirtyBodyMass;
+    world.m_cpuBroadphaseDirty = tmp.m_cpuBroadphaseDirty;
+    world.m_sensorEventShapeCount = tmp.m_sensorEventShapeCount;
+    world.m_hitEventShapeCount = tmp.m_hitEventShapeCount;
+    world.m_restitutionShapeCount = tmp.m_restitutionShapeCount;
+    world.m_breakableJointCount = tmp.m_breakableJointCount;
+    world.m_bulletBodyCount = tmp.m_bulletBodyCount;
+    world.m_worldOriginOffset = tmp.m_worldOriginOffset;
+
+    world.m_bodies.swap(tmp.m_bodies);
+    world.m_freeBodyIds.swap(tmp.m_freeBodyIds);
+    world.m_shapes.swap(tmp.m_shapes);
+    world.m_freeShapeIds.swap(tmp.m_freeShapeIds);
+    world.m_hullShapes.swap(tmp.m_hullShapes);
+    world.m_hullLocalAabbs.swap(tmp.m_hullLocalAabbs);
+    world.m_hullRefCounts.swap(tmp.m_hullRefCounts);
+    world.m_hullGenerations.swap(tmp.m_hullGenerations);
+    world.m_hullOwnedByUser.swap(tmp.m_hullOwnedByUser);
+    world.m_freeHullShapeIds.swap(tmp.m_freeHullShapeIds);
+    world.m_meshShapes.swap(tmp.m_meshShapes);
+    world.m_meshRefCounts.swap(tmp.m_meshRefCounts);
+    world.m_meshGenerations.swap(tmp.m_meshGenerations);
+    world.m_meshOwnedByUser.swap(tmp.m_meshOwnedByUser);
+    world.m_freeMeshShapeIds.swap(tmp.m_freeMeshShapeIds);
+    world.m_heightfieldShapes.swap(tmp.m_heightfieldShapes);
+    world.m_heightfieldRefCounts.swap(tmp.m_heightfieldRefCounts);
+    world.m_heightfieldGenerations.swap(tmp.m_heightfieldGenerations);
+    world.m_heightfieldOwnedByUser.swap(tmp.m_heightfieldOwnedByUser);
+    world.m_freeHeightfieldShapeIds.swap(tmp.m_freeHeightfieldShapeIds);
+    world.m_compoundShapes.swap(tmp.m_compoundShapes);
+    world.m_compoundRefCounts.swap(tmp.m_compoundRefCounts);
+    world.m_compoundGenerations.swap(tmp.m_compoundGenerations);
+    world.m_compoundOwnedByUser.swap(tmp.m_compoundOwnedByUser);
+    world.m_freeCompoundShapeIds.swap(tmp.m_freeCompoundShapeIds);
+    world.m_scaledShapes.swap(tmp.m_scaledShapes);
+    world.m_scaledRefCounts.swap(tmp.m_scaledRefCounts);
+    world.m_scaledGenerations.swap(tmp.m_scaledGenerations);
+    world.m_scaledOwnedByUser.swap(tmp.m_scaledOwnedByUser);
+    world.m_freeScaledShapeIds.swap(tmp.m_freeScaledShapeIds);
+    world.m_chainShapes.swap(tmp.m_chainShapes);
+    world.m_chainRefCounts.swap(tmp.m_chainRefCounts);
+    world.m_chainGenerations.swap(tmp.m_chainGenerations);
+    world.m_chainOwnedByUser.swap(tmp.m_chainOwnedByUser);
+    world.m_freeChainShapeIds.swap(tmp.m_freeChainShapeIds);
+    world.m_sdfShapes.swap(tmp.m_sdfShapes);
+    world.m_sdfRefCounts.swap(tmp.m_sdfRefCounts);
+    world.m_sdfGenerations.swap(tmp.m_sdfGenerations);
+    world.m_sdfOwnedByUser.swap(tmp.m_sdfOwnedByUser);
+    world.m_freeSdfShapeIds.swap(tmp.m_freeSdfShapeIds);
+    world.m_contacts.swap(tmp.m_contacts);
+    world.m_freeContactIds.swap(tmp.m_freeContactIds);
+    world.m_joints.swap(tmp.m_joints);
+    world.m_freeJointIds.swap(tmp.m_freeJointIds);
+    world.m_jointExtraData.swap(tmp.m_jointExtraData);
+    world.m_freeJointExtraData.swap(tmp.m_freeJointExtraData);
+    world.m_solverSets.swap(tmp.m_solverSets);
+    world.m_freeSolverSetIds.swap(tmp.m_freeSolverSetIds);
+    world.m_islands.swap(tmp.m_islands);
+    world.m_freeIslandIds.swap(tmp.m_freeIslandIds);
+    world.m_dirtyMassBodyIds.swap(tmp.m_dirtyMassBodyIds);
+    for(usize c = 0u; c < s_GraphColorCount; ++c)
+        world.m_graph.colors[c].contactIds.swap(tmp.m_graph.colors[c].contactIds);
+    world.m_graph.bodyColorMasks.swap(tmp.m_graph.bodyColorMasks);
+    for(usize t = 0u; t < s_TreeCount; ++t)
+        world.m_broadPhase.trees[t].swapState(tmp.m_broadPhase.trees[t]);
+    world.m_broadPhase.moveArray.swap(tmp.m_broadPhase.moveArray);
+    world.m_broadPhase.workerBuckets.clear();
+    world.m_broadPhase.workerQueryStacks.clear();
+
+    world.m_pairContactMap.clear();
+    world.m_pairContactMap.reserve(world.m_contacts.size());
+    world.m_sensorContactIds.clear();
+    world.m_sensorSlotByContactId.assign(world.m_contacts.size(), s_NullIndex);
+    for(usize i = 0u; i < world.m_contacts.size(); ++i){
+        in Contact c = world.m_contacts[i];
+        if((c.flags & cast<u32>(ContactFlags::Alive)) != 0u){
+            world.m_pairContactMap.emplace(c.pairKey, c.contactId);
+            if((c.flags & cast<u32>(ContactFlags::Sensor)) != 0u)
+                world.registerSensorContactSlot(c.contactId);
+        }
+    }
+
+    world.m_ignoredBodyPairs.clear();
+    if(!tmp.m_ignoredBodyPairs.empty()){
+        world.m_ignoredBodyPairs.reserve(tmp.m_ignoredBodyPairs.size());
+        for(in u64 key : tmp.m_ignoredBodyPairs)
+            world.m_ignoredBodyPairs.emplace(key);
+    }
+
+    world.m_extraContactManifolds.clear();
+    if(!tmp.m_extraContactManifolds.empty()){
+        world.m_extraContactManifolds.reserve(tmp.m_extraContactManifolds.size());
+        const u32 hasExtraBit = cast<u32>(ContactFlags::HasExtraManifolds);
+        for(in auto entry : tmp.m_extraContactManifolds){
+            world.m_extraContactManifolds.emplace(entry.first, entry.second);
+            if(cast<usize>(entry.first) < world.m_contacts.size())
+                world.m_contacts[entry.first].flags |= hasExtraBit;
+        }
+    }
+    world.recomputeDerivedCounts();
+
+    world.m_bodyMoveEvents.clear();
+    world.m_contactBeginEvents.clear();
+    world.m_contactEndEvents.clear();
+    world.m_contactPersistEvents.clear();
+    world.m_contactHitEvents.clear();
+    world.m_sensorBeginEvents.clear();
+    world.m_sensorEndEvents.clear();
+    world.m_sensorStayEvents.clear();
+    world.m_bodyWakeEvents.clear();
+    world.m_jointBreakEvents.clear();
+    for(usize ji = 0u; ji < world.m_joints.size(); ++ji){
+        if(!world.m_joints[ji].alive())
+            continue;
+        if(world.m_joints[ji].referenceJointA.valid())
+            world.m_joints[ji].referenceJointA.worldIndex = world.m_worldIndex;
+        if(world.m_joints[ji].referenceJointB.valid())
+            world.m_joints[ji].referenceJointB.worldIndex = world.m_worldIndex;
+    }
+    world.m_pendingContactEndEvents.swap(tmp.m_pendingContactEndEvents);
+    for(usize i = 0u; i < world.m_pendingContactEndEvents.size(); ++i){
+        world.m_pendingContactEndEvents[i].shapeIdA.worldIndex = world.m_worldIndex;
+        world.m_pendingContactEndEvents[i].shapeIdB.worldIndex = world.m_worldIndex;
+    }
+    world.m_pendingSensorEndEvents.swap(tmp.m_pendingSensorEndEvents);
+    for(usize i = 0u; i < world.m_pendingSensorEndEvents.size(); ++i){
+        world.m_pendingSensorEndEvents[i].sensorShapeId.worldIndex = world.m_worldIndex;
+        world.m_pendingSensorEndEvents[i].visitorShapeId.worldIndex = world.m_worldIndex;
+    }
+    world.m_pendingBodyWakeEvents.swap(tmp.m_pendingBodyWakeEvents);
+    for(usize i = 0u; i < world.m_pendingBodyWakeEvents.size(); ++i)
+        world.m_pendingBodyWakeEvents[i].bodyId.worldIndex = world.m_worldIndex;
+    world.m_lastStats = WorldStepStats();
+    world.m_cpuScratch.clear();
+
+    if(cast<usize>(s_AwakeSetIndex) < world.m_solverSets.size()){
+        mut Vector<u32> dirtyList = world.m_solverSets[s_AwakeSetIndex].dirtySplitIslands;
+        dirtyList.clear();
+        for(usize i = 0u; i < world.m_islands.size(); ++i){
+            in Island isl = world.m_islands[i];
+            if(isl.alive && isl.setIndex == s_AwakeSetIndex && isl.constraintRemoveCount > 0u)
+                dirtyList.push_back(isl.islandId);
+        }
+    }
+
+    world.m_worldGeneration = AllocateWrappingIdentity<PhysicsWorld>();
+    world.markAllSetsTopologyDirty();
+    ++world.m_hullPoolVersion;
+    ++world.m_meshPoolVersion;
+    ++world.m_heightfieldPoolVersion;
+    ++world.m_compoundPoolVersion;
+    ++world.m_scaledPoolVersion;
+    ++world.m_chainPoolVersion;
+    ++world.m_sdfPoolVersion;
+    ++world.m_poseMutationVersion;
+    ++world.m_stepPoseVersion;
+    ++world.m_jointTopologyVersion;
+    ++world.m_nonCollideJointVersion;
+    world.m_inStep = false;
+}
+
+b8 VerifySnapshotChecksumAndInitReader(
+    in Span<u8> bytes,
+    in usize minBytes,
+    mut SnapshotByteReader outReader,
+    mut usize outPayloadEnd
+){
+    if(bytes.size() < minBytes)
+        return false;
+    outPayloadEnd = bytes.size() - 8u;
+    const u64 computedHash = SnapshotFnv1a64(Span<u8>(bytes.data(), outPayloadEnd));
+    SnapshotByteReader hashReader;
+    hashReader.cursor = outPayloadEnd;
+    hashReader.limit = bytes.size();
+    u64 storedHash = 0u;
+    if(!hashReader.readU64(bytes, storedHash) || storedHash != computedHash)
+        return false;
+    outReader.cursor = 0u;
+    outReader.limit = outPayloadEnd;
+    return true;
+}
+
+b8 VerifyWorldSnapshotChecksumAndProvenance(
+    in Span<u8> bytes,
+    mut SnapshotByteReader outReader,
+    mut usize outPayloadEnd,
+    mut u64 outPayloadHash,
+    mut SnapshotWorldProvenance outProv
+){
+    if(bytes.size() < 144u)
+        return false;
+    const usize provOffset = bytes.size() - 128u;
+    const usize totalHashedEnd = bytes.size() - 8u;
+    const u64 payloadHash = SnapshotFnv1a64(Span<u8>(bytes.data(), provOffset));
+    u64 fullHash = payloadHash;
+    for(usize i = provOffset; i < totalHashedEnd; ++i){
+        fullHash ^= cast<u64>(bytes[i]);
+        fullHash *= s_Fnv64Prime;
+    }
+    SnapshotByteReader provReader;
+    provReader.cursor = provOffset;
+    provReader.limit = bytes.size();
+    if(
+        !provReader.readU64(bytes, outProv.worldGeneration)
+        || !provReader.readU64(bytes, outProv.hullPoolVersion)
+        || !provReader.readU64(bytes, outProv.meshPoolVersion)
+        || !provReader.readU64(bytes, outProv.heightfieldPoolVersion)
+        || !provReader.readU64(bytes, outProv.compoundPoolVersion)
+        || !provReader.readU64(bytes, outProv.scaledPoolVersion)
+        || !provReader.readU64(bytes, outProv.chainPoolVersion)
+        || !provReader.readU64(bytes, outProv.sdfPoolVersion)
+        || !provReader.readU64(bytes, outProv.hullPoolBytes)
+        || !provReader.readU64(bytes, outProv.meshPoolBytes)
+        || !provReader.readU64(bytes, outProv.heightfieldPoolBytes)
+        || !provReader.readU64(bytes, outProv.compoundPoolBytes)
+        || !provReader.readU64(bytes, outProv.scaledPoolBytes)
+        || !provReader.readU64(bytes, outProv.chainPoolBytes)
+        || !provReader.readU64(bytes, outProv.sdfPoolBytes)
+    )
+        return false;
+    u64 storedHash = 0u;
+    if(!provReader.readU64(bytes, storedHash) || storedHash != fullHash)
+        return false;
+    outPayloadEnd = provOffset;
+    outPayloadHash = payloadHash;
+    outReader.cursor = 0u;
+    outReader.limit = provOffset;
+    return true;
+}
+
+b8 RestorePhysicsWorldSnapshot(in Span<u8> bytes, mut PhysicsWorld world){
+    if(world.m_inStep)
+        return false;
+    SnapshotByteReader r;
+    usize payloadEnd = 0u;
+    u64 unusedPayloadHash = 0u;
+    SnapshotWorldProvenance prov;
+    if(!VerifyWorldSnapshotChecksumAndProvenance(bytes, r, payloadEnd, unusedPayloadHash, prov))
+        return false;
+    const u32 skipMask = ComputeMatchingPoolSkipMask(prov, world);
+    PhysicsWorld tmp;
+    SnapshotWorldSectionSpans unusedSpans;
+    if(!ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(bytes, skipMask, prov, r, tmp, unusedSpans))
+        return false;
+    if(r.cursor != payloadEnd)
+        return false;
+    if(skipMask != 0u){
+        for(u32 bit = 1u; bit <= 64u; bit *= 2u){
+            if((skipMask & bit) != 0u)
+                SwapPhysicsWorldGeometryPoolByBit(tmp, world, bit);
+        }
+        if(!ValidateRestoredPhysicsWorld(tmp)){
+            for(u32 bit = 1u; bit <= 64u; bit *= 2u){
+                if((skipMask & bit) != 0u)
+                    SwapPhysicsWorldGeometryPoolByBit(tmp, world, bit);
+            }
+            return false;
+        }
+    }
+    CommitRestoredPhysicsWorld(tmp, world);
+    return true;
+}
+
+u64 ComputePhysicsWorldStateHash(in PhysicsWorld world){
+    SnapshotFnv1a64Sink hashSink;
+    if(!SerializePhysicsWorldSnapshotPayload(world, hashSink))
+        return 0u;
+    return hashSink.hash;
+}
+
+void SwapPhysicsWorldGeometryPoolByBit(mut PhysicsWorld a, mut PhysicsWorld b, in u32 poolBit){
+    if(poolBit == 1u){
+        a.m_hullShapes.swap(b.m_hullShapes);
+        a.m_hullLocalAabbs.swap(b.m_hullLocalAabbs);
+        a.m_hullRefCounts.swap(b.m_hullRefCounts);
+        a.m_hullGenerations.swap(b.m_hullGenerations);
+        a.m_hullOwnedByUser.swap(b.m_hullOwnedByUser);
+        a.m_freeHullShapeIds.swap(b.m_freeHullShapeIds);
+    }
+    else if(poolBit == 2u){
+        a.m_meshShapes.swap(b.m_meshShapes);
+        a.m_meshRefCounts.swap(b.m_meshRefCounts);
+        a.m_meshGenerations.swap(b.m_meshGenerations);
+        a.m_meshOwnedByUser.swap(b.m_meshOwnedByUser);
+        a.m_freeMeshShapeIds.swap(b.m_freeMeshShapeIds);
+    }
+    else if(poolBit == 4u){
+        a.m_heightfieldShapes.swap(b.m_heightfieldShapes);
+        a.m_heightfieldRefCounts.swap(b.m_heightfieldRefCounts);
+        a.m_heightfieldGenerations.swap(b.m_heightfieldGenerations);
+        a.m_heightfieldOwnedByUser.swap(b.m_heightfieldOwnedByUser);
+        a.m_freeHeightfieldShapeIds.swap(b.m_freeHeightfieldShapeIds);
+    }
+    else if(poolBit == 8u){
+        a.m_compoundShapes.swap(b.m_compoundShapes);
+        a.m_compoundRefCounts.swap(b.m_compoundRefCounts);
+        a.m_compoundGenerations.swap(b.m_compoundGenerations);
+        a.m_compoundOwnedByUser.swap(b.m_compoundOwnedByUser);
+        a.m_freeCompoundShapeIds.swap(b.m_freeCompoundShapeIds);
+    }
+    else if(poolBit == 16u){
+        a.m_scaledShapes.swap(b.m_scaledShapes);
+        a.m_scaledRefCounts.swap(b.m_scaledRefCounts);
+        a.m_scaledGenerations.swap(b.m_scaledGenerations);
+        a.m_scaledOwnedByUser.swap(b.m_scaledOwnedByUser);
+        a.m_freeScaledShapeIds.swap(b.m_freeScaledShapeIds);
+    }
+    else if(poolBit == 32u){
+        a.m_chainShapes.swap(b.m_chainShapes);
+        a.m_chainRefCounts.swap(b.m_chainRefCounts);
+        a.m_chainGenerations.swap(b.m_chainGenerations);
+        a.m_chainOwnedByUser.swap(b.m_chainOwnedByUser);
+        a.m_freeChainShapeIds.swap(b.m_freeChainShapeIds);
+    }
+    else if(poolBit == 64u){
+        a.m_sdfShapes.swap(b.m_sdfShapes);
+        a.m_sdfRefCounts.swap(b.m_sdfRefCounts);
+        a.m_sdfGenerations.swap(b.m_sdfGenerations);
+        a.m_sdfOwnedByUser.swap(b.m_sdfOwnedByUser);
+        a.m_freeSdfShapeIds.swap(b.m_freeSdfShapeIds);
+    }
+}
+
+void SwapAllPhysicsWorldGeometryPools(mut PhysicsWorld a, mut PhysicsWorld b){
+    for(u32 bit = 1u; bit <= 64u; bit *= 2u)
+        SwapPhysicsWorldGeometryPoolByBit(a, b, bit);
+}
+
+void RestoreUnchangedPhysicsWorldGeometryPools(mut PhysicsWorld tmp, mut PhysicsWorld world, in u32 restoredPoolMask){
+    for(u32 bit = 1u; bit <= 64u; bit *= 2u){
+        if((restoredPoolMask & bit) == 0u)
+            SwapPhysicsWorldGeometryPoolByBit(tmp, world, bit);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,348 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsWorld::shiftOrigin(in VectorDouble delta){
+    if(!IsFinite(delta))
+        return;
+    if(delta.x == 0.0 && delta.y == 0.0 && delta.z == 0.0)
+        return;
+    const f64 dx = delta.x;
+    const f64 dy = delta.y;
+    const f64 dz = delta.z;
+    const VectorSingle negDelta(cast<f32>(-dx), cast<f32>(-dy), cast<f32>(-dz), 0.0f);
+    this.m_worldOriginOffset = f64x4(this.m_worldOriginOffset.x + dx, this.m_worldOriginOffset.y + dy, this.m_worldOriginOffset.z + dz, 0.0);
+
+    for(usize si = 0u; si < this.m_solverSets.size(); ++si){
+        mut SolverSet ss = this.m_solverSets[si];
+        for(usize bi = 0u; bi < ss.sims.size(); ++bi){
+            mut BodySim sim = ss.sims[bi];
+            if(this.m_def.enableDoublePrecisionPositions){
+                const VectorDouble prevD = sim.positionDoubleValues();
+                const VectorDouble nextD(prevD.x - dx, prevD.y - dy, prevD.z - dz, 0.0);
+                sim.setPositionDoubleValues(nextD);
+                const VectorSingle nextPos(cast<f32>(nextD.x), cast<f32>(nextD.y), cast<f32>(nextD.z), 0.0f);
+                const VectorSingle posDelta = VectorSingle(nextPos - VectorSingle(sim.transform.position), 0.0f);
+                sim.transform.position = f32x4(nextPos, 0.0f);
+                sim.setCenter(sim.center() + posDelta);
+                sim.setCenter0(sim.center0() + posDelta);
+            }
+            else{
+                const VectorSingle nextPos = VectorSingle(sim.transform.position) + negDelta;
+                sim.transform.position = f32x4(nextPos, 0.0f);
+                sim.setPositionDoubleValues(VectorDouble(cast<f64>(nextPos.x), cast<f64>(nextPos.y), cast<f64>(nextPos.z), 0.0));
+                sim.setCenter(sim.center() + negDelta);
+                sim.setCenter0(sim.center0() + negDelta);
+            }
+        }
+        this.markSetTopologyDirty(cast<u32>(si));
+    }
+
+    for(usize i = 0u; i < this.m_shapes.size(); ++i){
+        mut Shape shape = this.m_shapes[i];
+        if(shape.alive()){
+            shape.aabb.lowerBound = f32x4(VectorSingle(shape.aabb.lowerBound) + negDelta, 0.0f);
+            shape.aabb.upperBound = f32x4(VectorSingle(shape.aabb.upperBound) + negDelta, 0.0f);
+        }
+    }
+
+    this.m_broadPhase.shiftOrigin(negDelta);
+
+    for(usize i = 0u; i < this.m_contacts.size(); ++i){
+        mut Contact c = this.m_contacts[i];
+        if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u)
+            continue;
+        const u32 ptCount = Min(c.manifold.pointCount(), cast<u32>(s_MaxManifoldPoints));
+        for(u32 pi = 0u; pi < ptCount; ++pi){
+            const f32 sep = c.manifold.points[pi].separation();
+            c.manifold.points[pi].pointSeparation = f32x4(c.manifold.points[pi].point() + negDelta, sep);
+        }
+    }
+
+    if(!this.m_extraContactManifolds.empty()){
+        Vector<u32> extraKeys;
+        extraKeys.reserve(this.m_extraContactManifolds.size());
+        for(in auto entry : this.m_extraContactManifolds)
+            extraKeys.push_back(entry.first);
+        for(usize ki = 0u; ki < extraKeys.size(); ++ki){
+            const u32 cId = extraKeys[ki];
+            const auto it = this.m_extraContactManifolds.find(cId);
+            if(it == this.m_extraContactManifolds.end())
+                continue;
+            mut FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> list = it.value();
+            for(usize mi = 0u; mi < list.size(); ++mi){
+                const u32 ptCount = Min(list[mi].manifold.pointCount(), cast<u32>(s_MaxManifoldPoints));
+                for(u32 pi = 0u; pi < ptCount; ++pi){
+                    const f32 sep = list[mi].manifold.points[pi].separation();
+                    list[mi].manifold.points[pi].pointSeparation = f32x4(list[mi].manifold.points[pi].point() + negDelta, sep);
+                }
+            }
+        }
+    }
+
+    b8 shiftedPulley = false;
+    for(usize ji = 0u; ji < this.m_joints.size(); ++ji){
+        in Joint j = this.m_joints[ji];
+        if(!j.alive() || j.extraDataIndex >= this.m_jointExtraData.size())
+            continue;
+        mut JointExtraData extra = this.m_jointExtraData[j.extraDataIndex];
+        if(j.type == JointType::Pulley){
+            extra.groundAnchorA = f32x4(VectorSingle(extra.groundAnchorA) + negDelta, 0.0f);
+            extra.groundAnchorB = f32x4(VectorSingle(extra.groundAnchorB) + negDelta, 0.0f);
+            shiftedPulley = true;
+        }
+    }
+    if(shiftedPulley)
+        ++this.m_jointTopologyVersion;
+
+    for(usize i = 0u; i < this.m_bodyMoveEvents.size(); ++i){
+        mut BodyMoveEvent ev = this.m_bodyMoveEvents[i];
+        const VectorSingle p = VectorSingle(ev.positionFlags.x, ev.positionFlags.y, ev.positionFlags.z, 0.0f) + negDelta;
+        ev.positionFlags = f32x3_u32(p.x, p.y, p.z, ev.positionFlags.w);
+    }
+    for(usize i = 0u; i < this.m_contactHitEvents.size(); ++i){
+        mut ContactHitEvent he = this.m_contactHitEvents[i];
+        const f32 impW = he.point.w;
+        he.point = f32x4(VectorSingle(he.point) + negDelta, impW);
+    }
+
+    ++this.m_poseMutationVersion;
+}
+
+b8 PhysicsWorld::tryGetBodyPositionDouble(in BodyId bodyId, mut VectorDouble outWorldPos)const{
+    if(!this.isValidBody(bodyId))
+        return false;
+    in Body body = this.m_bodies[bodyId.index];
+    if(body.setIndex >= this.m_solverSets.size() || body.localIndex >= this.m_solverSets[body.setIndex].sims.size())
+        return false;
+    const VectorDouble localPos = this.m_solverSets[body.setIndex].sims[body.localIndex].positionDoubleValues();
+    outWorldPos = VectorDouble(
+        localPos.x + this.m_worldOriginOffset.x,
+        localPos.y + this.m_worldOriginOffset.y,
+        localPos.z + this.m_worldOriginOffset.z,
+        0.0
+    );
+    return true;
+}
+
+b8 PhysicsWorld::setBodyPositionDouble(in BodyId bodyId, in VectorDouble worldPos){
+    if(!this.isValidBody(bodyId) || !IsFinite(worldPos))
+        return false;
+    in Body body = this.m_bodies[bodyId.index];
+    if(body.setIndex >= this.m_solverSets.size() || body.localIndex >= this.m_solverSets[body.setIndex].sims.size())
+        return false;
+    const VectorSingle curRot(this.m_solverSets[body.setIndex].sims[body.localIndex].transform.rotation);
+    return this.setBodyTransformDouble(bodyId, worldPos, curRot);
+}
+
+Expected<Transform3DDouble> PhysicsWorld::getBodyTransformDouble(in BodyId bodyId)const{
+    if(!this.isValidBody(bodyId))
+        return MakeUnexpected(Failure());
+    in Body body = this.m_bodies[bodyId.index];
+    in BodySim sim = this.m_solverSets[body.setIndex].sims[body.localIndex];
+    const VectorDouble localPos = sim.positionDoubleValues();
+    Transform3DDouble outXf;
+    outXf.position = f64x4(
+        localPos.x + this.m_worldOriginOffset.x,
+        localPos.y + this.m_worldOriginOffset.y,
+        localPos.z + this.m_worldOriginOffset.z,
+        0.0
+    );
+    outXf.rotation = sim.transform.rotation;
+    return outXf;
+}
+
+b8 PhysicsWorld::setBodyTransformDouble(in BodyId bodyId, in VectorDouble position, in VectorSingle rotation){
+    if(!IsFinite(position))
+        return false;
+    const VectorDouble localDouble(
+        position.x - this.m_worldOriginOffset.x,
+        position.y - this.m_worldOriginOffset.y,
+        position.z - this.m_worldOriginOffset.z,
+        0.0
+    );
+    const VectorSingle localPos(
+        cast<f32>(localDouble.x),
+        cast<f32>(localDouble.y),
+        cast<f32>(localDouble.z),
+        0.0f
+    );
+    if(!this.setBodyTransform(bodyId, localPos, rotation))
+        return false;
+    in Body body = this.m_bodies[bodyId.index];
+    this.m_solverSets[body.setIndex].sims[body.localIndex].setPositionDoubleValues(localDouble);
+    return true;
+}
+
+b8 PhysicsWorld::worldPointDoubleToLocalSingle(in VectorDouble worldPos, mut VectorSingle outLocal)const{
+    if(!IsFinite(worldPos))
+        return false;
+    const VectorDouble localD(
+        worldPos.x - this.m_worldOriginOffset.x,
+        worldPos.y - this.m_worldOriginOffset.y,
+        worldPos.z - this.m_worldOriginOffset.z,
+        0.0
+    );
+    outLocal = VectorSingle(cast<f32>(localD.x), cast<f32>(localD.y), cast<f32>(localD.z), 0.0f);
+    return IsValidPositionVec3(outLocal);
+}
+
+b8 PhysicsWorld::toLocalRayCastInput(in RayCastDoubleInput input, mut RayCastInput outLocal)const{
+    if(!IsFinite(VectorDouble(input.origin)))
+        return false;
+    outLocal.origin = f32x4(
+        cast<f32>(input.origin.x - this.m_worldOriginOffset.x),
+        cast<f32>(input.origin.y - this.m_worldOriginOffset.y),
+        cast<f32>(input.origin.z - this.m_worldOriginOffset.z),
+        0.0f
+    );
+    outLocal.translation = input.translation;
+    outLocal.filter = input.filter;
+    outLocal.ignoreBodyId = input.ignoreBodyId;
+    outLocal.ignoreShapeId = input.ignoreShapeId;
+    outLocal.hitSensors = input.hitSensors;
+    outLocal.cullBackFaces = input.cullBackFaces;
+    outLocal.useCustomFilter = input.useCustomFilter;
+    return true;
+}
+
+RayCastDoubleHit PhysicsWorld::toDoubleRayCastHit(in RayCastHit h)const{
+    RayCastDoubleHit outHit;
+    outHit.shapeId = h.shapeId;
+    outHit.normal = h.normal;
+    outHit.barycentrics = h.barycentrics;
+    outHit.fraction = h.fraction;
+    outHit.triangleIndex = h.triangleIndex;
+    outHit.subShapeIndex = h.subShapeIndex;
+    outHit.segmentIndex = h.segmentIndex;
+    outHit.hit = h.hit;
+    if(h.hit){
+        outHit.point = f64x4(
+            cast<f64>(h.point.x) + this.m_worldOriginOffset.x,
+            cast<f64>(h.point.y) + this.m_worldOriginOffset.y,
+            cast<f64>(h.point.z) + this.m_worldOriginOffset.z,
+            0.0
+        );
+    }
+    return outHit;
+}
+
+b8 PhysicsWorld::toLocalShapeCastInput(in ShapeCastDoubleInput input, mut ShapeCastInput outLocal)const{
+    if(!IsFinite(VectorDouble(input.originTransform.position)))
+        return false;
+    outLocal.originTransform.position = f32x4(
+        cast<f32>(input.originTransform.position.x - this.m_worldOriginOffset.x),
+        cast<f32>(input.originTransform.position.y - this.m_worldOriginOffset.y),
+        cast<f32>(input.originTransform.position.z - this.m_worldOriginOffset.z),
+        0.0f
+    );
+    outLocal.originTransform.rotation = input.originTransform.rotation;
+    outLocal.translation = input.translation;
+    outLocal.endRotation = input.endRotation;
+    outLocal.radius = input.radius;
+    outLocal.filter = input.filter;
+    outLocal.ignoreBodyId = input.ignoreBodyId;
+    outLocal.ignoreShapeId = input.ignoreShapeId;
+    outLocal.hitSensors = input.hitSensors;
+    outLocal.hasRotation = input.hasRotation;
+    outLocal.useCustomFilter = input.useCustomFilter;
+    return true;
+}
+
+ShapeCastDoubleHit PhysicsWorld::toDoubleShapeCastHit(in ShapeCastHit h)const{
+    ShapeCastDoubleHit outHit;
+    outHit.shapeId = h.shapeId;
+    outHit.normal = h.normal;
+    outHit.barycentrics = h.barycentrics;
+    outHit.fraction = h.fraction;
+    outHit.triangleIndex = h.triangleIndex;
+    outHit.subShapeIndex = h.subShapeIndex;
+    outHit.segmentIndex = h.segmentIndex;
+    outHit.hit = h.hit;
+    if(h.hit){
+        outHit.point = f64x4(
+            cast<f64>(h.point.x) + this.m_worldOriginOffset.x,
+            cast<f64>(h.point.y) + this.m_worldOriginOffset.y,
+            cast<f64>(h.point.z) + this.m_worldOriginOffset.z,
+            0.0
+        );
+    }
+    return outHit;
+}
+
+void PhysicsWorld::rayCastCollectDouble(in RayCastDoubleInput input, in RayCastDoubleCollectorCallback collector)const{
+    RayCastInput localIn;
+    if(!this.toLocalRayCastInput(input, localIn))
+        return;
+    in RayCastDoubleCollectorCallback collectorRef = collector;
+    this.rayCastCollect(
+        localIn,
+        lambda[in this, in collectorRef](in RayCastHit h) -> f32{
+            return this.invokeRayCastDoubleCollector(collectorRef, this.toDoubleRayCastHit(h));
+        }
+    );
+}
+
+void PhysicsWorld::shapeCastCollectDouble(in ShapeProxy queryProxy, in ShapeCastDoubleInput input, in ShapeCastDoubleCollectorCallback collector)const{
+    ShapeCastInput localIn;
+    if(!this.toLocalShapeCastInput(input, localIn))
+        return;
+    in ShapeCastDoubleCollectorCallback collectorRef = collector;
+    this.shapeCastCollect(
+        queryProxy,
+        localIn,
+        lambda[in this, in collectorRef](in ShapeCastHit h) -> f32{
+            return this.invokeShapeCastDoubleCollector(collectorRef, this.toDoubleShapeCastHit(h));
+        }
+    );
+}
+
+ClosestPointDoubleHit PhysicsWorld::closestPointDouble(in VectorDouble worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors)const{
+    ClosestPointDoubleHit outHit;
+    VectorSingle localPt(0.0f);
+    if(!this.worldPointDoubleToLocalSingle(worldPoint, localPt))
+        return outHit;
+    const ClosestPointHit h = this.closestPoint(localPt, maxDistance, filter, hitSensors);
+    outHit.shapeId = h.shapeId;
+    outHit.normal = h.normal;
+    outHit.distance = h.distance;
+    outHit.triangleIndex = h.triangleIndex;
+    outHit.subShapeIndex = h.subShapeIndex;
+    outHit.segmentIndex = h.segmentIndex;
+    outHit.hit = h.hit;
+    if(h.hit){
+        outHit.point = f64x4(
+            cast<f64>(h.point.x) + this.m_worldOriginOffset.x,
+            cast<f64>(h.point.y) + this.m_worldOriginOffset.y,
+            cast<f64>(h.point.z) + this.m_worldOriginOffset.z,
+            0.0
+        );
+    }
+    return outHit;
+}
+
+void PhysicsWorld::explodeDouble(in ExplosionDoubleDef def){
+    VectorSingle localPos(0.0f);
+    if(!this.worldPointDoubleToLocalSingle(VectorDouble(def.position), localPos))
+        return;
+    ExplosionDef localDef;
+    localDef.position = f32x4(localPos, 0.0f);
+    localDef.radius = def.radius;
+    localDef.falloff = def.falloff;
+    localDef.impulsePerLength = def.impulsePerLength;
+    localDef.filter = def.filter;
+    localDef.checkOcclusion = def.checkOcclusion;
+    localDef.occlusionFilter = def.occlusionFilter;
+    localDef.useCustomFilter = def.useCustomFilter;
+    this.explode(localDef);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

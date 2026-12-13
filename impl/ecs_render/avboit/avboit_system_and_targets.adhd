@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/avboit/binding_slots.adhd>
+#include <impl/ecs_render/avboit/constants.adhd>
 #include <impl/ecs_render/avboit/depth_warp_cs.adhd>
 #include <impl/ecs_render/avboit/integrate_cs.adhd>
 #include <impl/ecs_render/avboit/types.adhd>

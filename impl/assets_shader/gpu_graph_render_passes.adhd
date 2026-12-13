@@ -1,0 +1,859 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/gpu_graph_direct_pass.adhd>
+#include <impl/assets_shader/gpu_graphics_context.adhd>
+#include <impl/assets_shader/gpu_ray_tracing_context.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Func<64u, b8(mut GraphicsRuntime, mut GpuGraphicsPipelineCache, mut CommandList, in GpuTaskRecordContext, in Func<64u, b8(mut GpuGraphicsCommandContext, in GpuTaskRecordContext)>)> MakeGpuGraphicsGraphContextRunner(){
+    return lambda[](mut GraphicsRuntime gfx, mut GpuGraphicsPipelineCache cache, mut CommandList cmd, in GpuTaskRecordContext context, in Func<64u, b8(mut GpuGraphicsCommandContext, in GpuTaskRecordContext)> body) -> b8{
+        GpuGraphicsCommandContext cmdContext(gfx, cache, cmd);
+        return body(cmdContext, context);
+    };
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Func<64u, b8(mut GraphicsRuntime, mut GpuRayTracingPipelineCache, mut CommandList, in GpuTaskRecordContext, in Func<64u, b8(mut GpuRayTracingCommandContext, in GpuTaskRecordContext)>)> MakeGpuRayTracingGraphContextRunner(){
+    return lambda[](mut GraphicsRuntime gfx, mut GpuRayTracingPipelineCache cache, mut CommandList cmd, in GpuTaskRecordContext context, in Func<64u, b8(mut GpuRayTracingCommandContext, in GpuTaskRecordContext)> body) -> b8{
+        GpuRayTracingCommandContext cmdContext(gfx, cache, cmd);
+        return body(cmdContext, context);
+    };
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuGraphicsPassStateConfig{
+    public FramebufferHandle framebuffer;
+    public Optional<ViewportState> viewport;
+    public Optional<Rect> scissor;
+    public Optional<u64> stateKey;
+    public Optional<GpuGraphicsShaderLoadOptions> graphicsLoadOptions;
+    public Optional<GpuMeshletShaderLoadOptions> meshletLoadOptions;
+    public FixedVector<VertexBufferBinding, 8u> vertexBuffers;
+    public Optional<IndexBufferBinding> indexBuffer;
+    public Optional<RenderPassParameters> renderPassParameters;
+
+    public void apply(mut GpuGraphicsCommandContext ctx)const{
+        if(this.framebuffer.valid())
+            ctx.setFramebuffer(this.framebuffer);
+        if(this.viewport.has_value())
+            ctx.setViewport(this.viewport.value());
+        if(this.scissor.has_value())
+            ctx.setScissorRect(this.scissor.value());
+        if(this.stateKey.has_value())
+            ctx.setStateKey(this.stateKey.value());
+        else
+            ctx.clearStateKey();
+        if(this.graphicsLoadOptions.has_value())
+            ctx.setGraphicsShaderLoadOptions(this.graphicsLoadOptions.value());
+        else
+            ctx.clearGraphicsShaderLoadOptions();
+        if(this.meshletLoadOptions.has_value())
+            ctx.setMeshletShaderLoadOptions(this.meshletLoadOptions.value());
+        else
+            ctx.clearMeshletShaderLoadOptions();
+        for(usize i = 0u; i < this.vertexBuffers.size(); ++i)
+            ctx.addVertexBuffer(this.vertexBuffers[i]);
+        if(this.indexBuffer.has_value())
+            ctx.setIndexBuffer(this.indexBuffer.value());
+        if(this.renderPassParameters.has_value() && this.framebuffer.valid()){
+            FramebufferHandle fbHandle = this.framebuffer;
+            mut Framebuffer fb = fbHandle.deref();
+            ctx.commandList().beginRenderPass(fb, this.renderPassParameters.value());
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuGraphGraphicsPass : IGpuGraphPass, IGpuGraphicsSpecializationTarget, NoCopy{
+    private GpuGraphDirectPass<GpuGraphicsPipelineCache, GpuGraphicsCommandContext> m_pass;
+    private GpuGraphicsPassStateConfig m_stateConfig;
+
+    public GpuGraphGraphicsPass(
+        mut GpuTaskGraph graph,
+        in GpuTaskDesc desc,
+        mut GraphicsRuntime graphics,
+        mut GpuGraphicsPipelineCache pipelineCache
+    ){
+        this.m_pass = GpuGraphDirectPass<GpuGraphicsPipelineCache, GpuGraphicsCommandContext>(
+            graph,
+            desc,
+            graphics,
+            pipelineCache,
+            GpuQueueCapability::Graphics,
+            MakeGpuGraphicsGraphContextRunner()
+        );
+    }
+
+    public GpuGraphGraphicsPass(
+        mut GpuTaskGraph graph,
+        in GpuTaskDesc desc,
+        in Span<GpuTaskResourceUse> extraUses,
+        mut GraphicsRuntime graphics,
+        mut GpuGraphicsPipelineCache pipelineCache
+    ){
+        this.m_pass = GpuGraphDirectPass<GpuGraphicsPipelineCache, GpuGraphicsCommandContext>(
+            graph,
+            desc,
+            extraUses,
+            graphics,
+            pipelineCache,
+            GpuQueueCapability::Graphics,
+            MakeGpuGraphicsGraphContextRunner()
+        );
+    }
+
+    public void endRenderPassBeforeLaunch(){
+        this.m_pass.endRenderPassBeforeLaunch();
+    }
+
+    public void endRenderPassAfterLaunch(){
+        this.m_pass.endRenderPassAfterLaunch();
+    }
+
+    public void setRequiresPrimaryGraphicsQueue(in b8 value){
+        this.m_pass.setRequiresPrimaryGraphicsQueue(value);
+    }
+
+    public void setExternalQueue(in GpuPhysicalQueueId queue){
+        this.m_pass.setExternalQueue(queue);
+    }
+
+    public void setRequiredCapabilities(in GpuQueueCapability capabilities){
+        this.m_pass.setRequiredCapabilities(capabilities);
+    }
+
+    public void addRequiredCapabilities(in GpuQueueCapability capabilities)override{
+        this.m_pass.addRequiredCapabilities(capabilities);
+    }
+
+    public void setAccelStructHandle(in GpuDescriptorHandle handle){
+        this.m_pass.setAccelStructHandle(handle);
+    }
+
+    public void setAccelStructHandles(in Span<GpuDescriptorHandle> handles){
+        this.m_pass.setAccelStructHandles(handles);
+    }
+
+    public void addAccelStructHandle(in GpuDescriptorHandle handle){
+        this.m_pass.addAccelStructHandle(handle);
+    }
+
+    public void clearAccelStructHandles(){
+        this.m_pass.clearAccelStructHandles();
+    }
+
+    public void setTimingScope(in GpuTimingScopeDefinition scope){
+        this.m_pass.setTimingScope(scope);
+    }
+
+    public void setTimingTicket(mut GpuTimingSubmissionTicket ticket){
+        this.m_pass.setTimingTicket(ticket);
+    }
+
+    public void setRebindableTimingTicket(in borrow GpuTimingTicketSlot ticketSlot){
+        this.m_pass.setRebindableTimingTicket(ticketSlot);
+    }
+
+    public void setRecordGuard(in Func<96u, GpuGraphPassGuardResult(in GpuTaskRecordContext)> fn){
+        this.m_pass.setRecordGuard(fn);
+    }
+
+    public void setBeforeLaunch(in Func<64u, void(mut GpuGraphicsCommandContext)> fn){
+        this.m_pass.setBeforeLaunch(fn);
+    }
+
+    public void setBeforeLaunchWithContext(in Func<96u, void(mut GpuGraphicsCommandContext, in GpuTaskRecordContext)> fn){
+        this.m_pass.setBeforeLaunchWithContext(fn);
+    }
+
+    public void addBeforeLaunchHook(in Func<64u, void(mut GpuGraphicsCommandContext)> fn){
+        this.m_pass.addBeforeLaunchHook(fn);
+    }
+
+    public void setFramebuffer(in FramebufferHandle framebuffer){
+        this.m_stateConfig.framebuffer = framebuffer;
+    }
+
+    public void setViewport(in ViewportState viewport){
+        this.m_stateConfig.viewport = Optional<ViewportState>(viewport);
+    }
+
+    public void setScissorRect(in Rect scissor){
+        this.m_stateConfig.scissor = Optional<Rect>(scissor);
+    }
+
+    public void setStateKey(in u64 stateKey){
+        this.m_stateConfig.stateKey = Optional<u64>(stateKey);
+    }
+
+    public void clearStateKey(){
+        this.m_stateConfig.stateKey.reset();
+    }
+
+    public void setGraphicsShaderLoadOptions(in GpuGraphicsShaderLoadOptions loadOptions){
+        this.m_stateConfig.graphicsLoadOptions = Optional<GpuGraphicsShaderLoadOptions>(loadOptions);
+    }
+
+    public void clearGraphicsShaderLoadOptions(){
+        this.m_stateConfig.graphicsLoadOptions.reset();
+    }
+
+    public void setMeshletShaderLoadOptions(in GpuMeshletShaderLoadOptions loadOptions){
+        this.m_stateConfig.meshletLoadOptions = Optional<GpuMeshletShaderLoadOptions>(loadOptions);
+    }
+
+    public void clearMeshletShaderLoadOptions(){
+        this.m_stateConfig.meshletLoadOptions.reset();
+    }
+
+    public void restoreGraphicsLoadOptionsOpt(
+        in Optional<GpuGraphicsShaderLoadOptions> previousGraphics,
+        in Optional<GpuMeshletShaderLoadOptions> previousMeshlet
+    )override{
+        this.m_stateConfig.graphicsLoadOptions = previousGraphics;
+        this.m_stateConfig.meshletLoadOptions = previousMeshlet;
+    }
+
+    public GpuGraphicsSpecializationGuard<GpuGraphGraphicsPass> pushSpecializations(in Span<ShaderSpecialization> entries){
+        const Optional<GpuGraphicsShaderLoadOptions> previousGraphics = this.m_stateConfig.graphicsLoadOptions;
+        const Optional<GpuMeshletShaderLoadOptions> previousMeshlet = this.m_stateConfig.meshletLoadOptions;
+        GpuGraphicsShaderLoadOptions nextGraphics;
+        if(previousGraphics.has_value())
+            nextGraphics = previousGraphics.value();
+        GpuMeshletShaderLoadOptions nextMeshlet;
+        if(previousMeshlet.has_value())
+            nextMeshlet = previousMeshlet.value();
+        if(!ApplySpecializationsToGraphicsLoadOptions(nextGraphics, entries)
+            || !ApplySpecializationsToMeshletLoadOptions(nextMeshlet, entries)){
+            error("GpuGraphGraphicsPass: setSpecializations failed");
+            this.m_pass.markSpecializationConfigFailed();
+        }
+        this.m_stateConfig.graphicsLoadOptions = Optional<GpuGraphicsShaderLoadOptions>(nextGraphics);
+        this.m_stateConfig.meshletLoadOptions = Optional<GpuMeshletShaderLoadOptions>(nextMeshlet);
+        return GpuGraphicsSpecializationGuard<GpuGraphGraphicsPass>(this, previousGraphics, previousMeshlet);
+    }
+
+    public void addVertexBuffer(in VertexBufferBinding vertexBuffer){
+        [essential] assert(this.m_stateConfig.vertexBuffers.size() < 8u);
+        this.m_stateConfig.vertexBuffers.push_back(vertexBuffer);
+    }
+
+    public void setIndexBuffer(in IndexBufferBinding indexBuffer){
+        this.m_stateConfig.indexBuffer = Optional<IndexBufferBinding>(indexBuffer);
+    }
+
+    public mut GpuTaskGraph graph()override{
+        return this.m_pass.graph();
+    }
+
+    public mut GraphicsRuntime graphics()override{
+        return this.m_pass.graphics();
+    }
+
+    public mut GpuGraphicsPipelineCache pipelineCache(){
+        return this.m_pass.pipelineCache();
+    }
+
+    public Optional<GpuTaskId> lastSubmittedTask()const{
+        return this.m_pass.lastSubmittedTask();
+    }
+
+    public GpuGraphWriteBackBatch writeBackBatch()const{
+        return this.m_pass.writeBackBatch();
+    }
+
+    public usize pendingWriteBackCount()const{
+        return this.m_pass.pendingWriteBackCount();
+    }
+
+    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> values){
+        return this.m_pass.uploadReadOnlySpan<T>(values);
+    }
+
+    public GpuBuffer<T> uploadReadOnlyBuffer<T>(in Span<T> values){
+        return this.m_pass.uploadReadOnlyBuffer<T>(values);
+    }
+
+    public GpuRawBuffer uploadReadOnlyRaw(in Span<u8> bytes){
+        return this.m_pass.uploadReadOnlyRaw(bytes);
+    }
+
+    public GpuConstant<T> uploadConstant<T>(in T value){
+        return this.m_pass.uploadConstant<T>(value);
+    }
+
+    public GpuSpan<T> findResidentSpan<T>(in Span<T> values)const{
+        return this.m_pass.findResidentSpan<T>(values);
+    }
+
+    public GpuBuffer<T> findResidentBuffer<T>(in Span<T> values)const{
+        return this.m_pass.findResidentBuffer<T>(values);
+    }
+
+    public GpuRawBuffer findResidentRaw(in Span<u8> bytes)const{
+        return this.m_pass.findResidentRaw(bytes);
+    }
+
+    public b8 hasPendingWriteBack<T>(in Span<T> values)const{
+        return this.m_pass.hasPendingWriteBack<T>(values);
+    }
+
+    public b8 hasPendingWriteBackRaw(in Span<u8> bytes)const{
+        return this.m_pass.hasPendingWriteBackRaw(bytes);
+    }
+
+    public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> hostDst, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackSpan<T>(hostDst, uploadInitial);
+    }
+
+    public GpuWriteBackBufferHandle<T> stageWriteBackBuffer<T>(mut Span<T> hostDst, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackBuffer<T>(hostDst, uploadInitial);
+    }
+
+    public GpuWriteBackRawHandle stageWriteBackRaw(mut Span<u8> hostDst, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackRaw(hostDst, uploadInitial);
+    }
+
+    public GpuWriteBackBoolHandle stageWriteBackBool(mut Span<b8> hostBool, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackBool(hostBool, uploadInitial);
+    }
+
+    public GpuWriteBackSpanHandle<f32> stageWriteBackSimdFloat4(mut VectorSingle hostVec, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackSimdFloat4(hostVec, uploadInitial);
+    }
+
+    public GpuWriteBackSpanHandle<f64> stageWriteBackSimdDouble4(mut VectorDouble hostVec, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackSimdDouble4(hostVec, uploadInitial);
+    }
+
+    public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> handle){
+        this.m_pass.commitWriteBackSpan<T>(handle);
+    }
+
+    public void commitWriteBackBuffer<T>(in GpuWriteBackBufferHandle<T> handle){
+        this.m_pass.commitWriteBackBuffer<T>(handle);
+    }
+
+    public void commitWriteBackRaw(in GpuWriteBackRawHandle handle){
+        this.m_pass.commitWriteBackRaw(handle);
+    }
+
+    public void commitWriteBackBool(in GpuWriteBackBoolHandle handle){
+        this.m_pass.commitWriteBackBool(handle);
+    }
+
+    public b8 applyPendingWriteBacks(){
+        return this.m_pass.applyPendingWriteBacks();
+    }
+
+    public b8 flushAndApplyWriteBacks(in QueueSubmissionToken token){
+        return this.m_pass.flushAndApplyWriteBacks(token);
+    }
+
+    public void addBeforeLaunchCommandHook(in Func<64u, void(mut CommandList)> fn)override{
+        this.m_pass.addBeforeLaunchCommandHook(fn);
+    }
+
+    public void setAfterLaunch(in Func<64u, void(mut GpuGraphicsCommandContext)> fn){
+        this.m_pass.setAfterLaunch(fn);
+    }
+
+    public void addAfterLaunchHook(in Func<64u, void(mut GpuGraphicsCommandContext)> fn){
+        this.m_pass.addAfterLaunchHook(fn);
+    }
+
+    public void setAfterLaunchWithContext(in Func<96u, void(mut GpuGraphicsCommandContext, in GpuTaskRecordContext)> fn){
+        this.m_pass.setAfterLaunchWithContext(fn);
+    }
+
+    public void setAccepted(in Func<96u, void(in QueueSubmissionToken)> fn){
+        this.m_pass.setAccepted(fn);
+    }
+
+    public void addAcceptedHook(in Func<96u, void(in QueueSubmissionToken)> fn)override{
+        this.m_pass.addAcceptedHook(fn);
+    }
+
+    public void setDiscarded(in Func<96u, void()> fn){
+        this.m_pass.setDiscarded(fn);
+    }
+
+    public void addDiscardedHook(in Func<96u, void()> fn)override{
+        this.m_pass.addDiscardedHook(fn);
+    }
+
+    public void addTaskDependency(in GpuTaskId dep)override{
+        this.m_pass.addTaskDependency(dep);
+    }
+
+    public b8 addCpuTaskDependency(in CpuTaskHandle cpuTask, in GpuCpuDependencyStage stage){
+        return this.m_pass.addCpuTaskDependency(cpuTask, stage);
+    }
+
+    public b8 bindTaskCompletion(in GpuTaskId task, in CpuTaskHandle completionTask, mut CpuTaskScheduler cpuScheduler){
+        return this.m_pass.bindTaskCompletion(task, completionTask, cpuScheduler);
+    }
+
+    public Expected<GpuTaskId> submit<const usize N, LaunchFnT>(
+        in GpuResourceBindings<N> bindings,
+        in StringView variantName,
+        in LaunchFnT launchFn
+    ){
+        const GpuGraphicsPassStateConfig stateConfig = this.m_stateConfig;
+        return this.m_pass.submit(
+            bindings,
+            variantName,
+            lambda[in stateConfig, in launchFn](mut GpuGraphicsCommandContext cmdContext, in StringView resolvedVariant) -> void{
+                stateConfig.apply(cmdContext);
+                launchFn(cmdContext, resolvedVariant);
+            }
+        );
+    }
+
+    public Expected<GpuTaskId> submitWithIndirect<const usize N, IndirectT, LaunchFnT>(
+        in GpuResourceBindings<N> bindings,
+        in IndirectT indirectBuf,
+        in StringView variantName,
+        in LaunchFnT launchFn
+    ){
+        const GpuGraphicsPassStateConfig stateConfig = this.m_stateConfig;
+        return this.m_pass.submitWithIndirect(
+            bindings,
+            indirectBuf,
+            variantName,
+            lambda[in stateConfig, in launchFn](mut GpuGraphicsCommandContext cmdContext, in StringView resolvedVariant, in ResolvedIndirectBuffer resolvedIndirect) -> void{
+                stateConfig.apply(cmdContext);
+                launchFn(cmdContext, resolvedVariant, resolvedIndirect);
+            }
+        );
+    }
+
+    public Expected<GpuTaskId> submitBatch<BodyFnT>(in BodyFnT bodyFn){
+        const GpuGraphicsPassStateConfig stateConfig = this.m_stateConfig;
+        return this.m_pass.submitBatch(
+            lambda[in stateConfig, in bodyFn](mut GpuGraphicsCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
+                stateConfig.apply(cmdContext);
+                return bodyFn(cmdContext, context);
+            }
+        );
+    }
+
+    public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(
+        in GpuResourceBindings<N> bindings,
+        in BodyFnT bodyFn
+    ){
+        const GpuGraphicsPassStateConfig stateConfig = this.m_stateConfig;
+        return this.m_pass.submitBatch(
+            bindings,
+            lambda[in stateConfig, in bodyFn](mut GpuGraphicsCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
+                stateConfig.apply(cmdContext);
+                return bodyFn(cmdContext, context);
+            }
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuGraphRayTracingPass : IGpuGraphPass, IGpuRayTracingSpecializationTarget, NoCopy{
+    private GpuGraphDirectPass<GpuRayTracingPipelineCache, GpuRayTracingCommandContext> m_pass;
+    private Optional<u64> m_stateKey;
+    private Optional<GpuRayTracingShaderLoadOptions> m_rayTracingLoadOptions;
+
+    public GpuGraphRayTracingPass(
+        mut GpuTaskGraph graph,
+        in GpuTaskDesc desc,
+        mut GraphicsRuntime graphics,
+        mut GpuRayTracingPipelineCache pipelineCache
+    ){
+        this.m_pass = GpuGraphDirectPass<GpuRayTracingPipelineCache, GpuRayTracingCommandContext>(
+            graph,
+            desc,
+            graphics,
+            pipelineCache,
+            GpuQueueCapability::Compute,
+            MakeGpuRayTracingGraphContextRunner()
+        );
+    }
+
+    public GpuGraphRayTracingPass(
+        mut GpuTaskGraph graph,
+        in GpuTaskDesc desc,
+        in Span<GpuTaskResourceUse> extraUses,
+        mut GraphicsRuntime graphics,
+        mut GpuRayTracingPipelineCache pipelineCache
+    ){
+        this.m_pass = GpuGraphDirectPass<GpuRayTracingPipelineCache, GpuRayTracingCommandContext>(
+            graph,
+            desc,
+            extraUses,
+            graphics,
+            pipelineCache,
+            GpuQueueCapability::Compute,
+            MakeGpuRayTracingGraphContextRunner()
+        );
+    }
+
+    public void setStateKey(in u64 stateKey){
+        this.m_stateKey = Optional<u64>(stateKey);
+    }
+
+    public void clearStateKey(){
+        this.m_stateKey.reset();
+    }
+
+    public void setRayTracingShaderLoadOptions(in GpuRayTracingShaderLoadOptions loadOptions){
+        this.m_rayTracingLoadOptions = Optional<GpuRayTracingShaderLoadOptions>(loadOptions);
+    }
+
+    public void clearRayTracingShaderLoadOptions(){
+        this.m_rayTracingLoadOptions.reset();
+    }
+
+    public void restoreRayTracingLoadOptionsOpt(in Optional<GpuRayTracingShaderLoadOptions> previous)override{
+        this.m_rayTracingLoadOptions = previous;
+    }
+
+    public GpuRayTracingSpecializationGuard<GpuGraphRayTracingPass> pushSpecializations(in Span<ShaderSpecialization> entries){
+        const Optional<GpuRayTracingShaderLoadOptions> previous = this.m_rayTracingLoadOptions;
+        GpuRayTracingShaderLoadOptions nextOpts;
+        if(previous.has_value())
+            nextOpts = previous.value();
+        if(!ApplySpecializationsToRayTracingLoadOptions(nextOpts, entries)){
+            error("GpuGraphRayTracingPass: setSpecializations failed");
+            this.m_pass.markSpecializationConfigFailed();
+        }
+        this.m_rayTracingLoadOptions = Optional<GpuRayTracingShaderLoadOptions>(nextOpts);
+        return GpuRayTracingSpecializationGuard<GpuGraphRayTracingPass>(this, previous);
+    }
+
+    public void endRenderPassBeforeLaunch(){
+        this.m_pass.endRenderPassBeforeLaunch();
+    }
+
+    public void endRenderPassAfterLaunch(){
+        this.m_pass.endRenderPassAfterLaunch();
+    }
+
+    public void setRequiresPrimaryGraphicsQueue(in b8 value){
+        this.m_pass.setRequiresPrimaryGraphicsQueue(value);
+    }
+
+    public void setExternalQueue(in GpuPhysicalQueueId queue){
+        this.m_pass.setExternalQueue(queue);
+    }
+
+    public void setRequiredCapabilities(in GpuQueueCapability capabilities){
+        this.m_pass.setRequiredCapabilities(capabilities);
+    }
+
+    public void addRequiredCapabilities(in GpuQueueCapability capabilities)override{
+        this.m_pass.addRequiredCapabilities(capabilities);
+    }
+
+    public void setAccelStructHandle(in GpuDescriptorHandle handle){
+        this.m_pass.setAccelStructHandle(handle);
+    }
+
+    public void setAccelStructHandles(in Span<GpuDescriptorHandle> handles){
+        this.m_pass.setAccelStructHandles(handles);
+    }
+
+    public void addAccelStructHandle(in GpuDescriptorHandle handle){
+        this.m_pass.addAccelStructHandle(handle);
+    }
+
+    public void clearAccelStructHandles(){
+        this.m_pass.clearAccelStructHandles();
+    }
+
+    public void setTimingScope(in GpuTimingScopeDefinition scope){
+        this.m_pass.setTimingScope(scope);
+    }
+
+    public void setTimingTicket(mut GpuTimingSubmissionTicket ticket){
+        this.m_pass.setTimingTicket(ticket);
+    }
+
+    public void setRebindableTimingTicket(in borrow GpuTimingTicketSlot ticketSlot){
+        this.m_pass.setRebindableTimingTicket(ticketSlot);
+    }
+
+    public void setRecordGuard(in Func<96u, GpuGraphPassGuardResult(in GpuTaskRecordContext)> fn){
+        this.m_pass.setRecordGuard(fn);
+    }
+
+    public void setBeforeLaunch(in Func<64u, void(mut GpuRayTracingCommandContext)> fn){
+        this.m_pass.setBeforeLaunch(fn);
+    }
+
+    public void setBeforeLaunchWithContext(in Func<96u, void(mut GpuRayTracingCommandContext, in GpuTaskRecordContext)> fn){
+        this.m_pass.setBeforeLaunchWithContext(fn);
+    }
+
+    public mut GpuTaskGraph graph()override{
+        return this.m_pass.graph();
+    }
+
+    public mut GraphicsRuntime graphics()override{
+        return this.m_pass.graphics();
+    }
+
+    public mut GpuRayTracingPipelineCache pipelineCache(){
+        return this.m_pass.pipelineCache();
+    }
+
+    public Optional<GpuTaskId> lastSubmittedTask()const{
+        return this.m_pass.lastSubmittedTask();
+    }
+
+    public GpuGraphWriteBackBatch writeBackBatch()const{
+        return this.m_pass.writeBackBatch();
+    }
+
+    public usize pendingWriteBackCount()const{
+        return this.m_pass.pendingWriteBackCount();
+    }
+
+    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> values){
+        return this.m_pass.uploadReadOnlySpan<T>(values);
+    }
+
+    public GpuBuffer<T> uploadReadOnlyBuffer<T>(in Span<T> values){
+        return this.m_pass.uploadReadOnlyBuffer<T>(values);
+    }
+
+    public GpuRawBuffer uploadReadOnlyRaw(in Span<u8> bytes){
+        return this.m_pass.uploadReadOnlyRaw(bytes);
+    }
+
+    public GpuConstant<T> uploadConstant<T>(in T value){
+        return this.m_pass.uploadConstant<T>(value);
+    }
+
+    public GpuSpan<T> findResidentSpan<T>(in Span<T> values)const{
+        return this.m_pass.findResidentSpan<T>(values);
+    }
+
+    public GpuBuffer<T> findResidentBuffer<T>(in Span<T> values)const{
+        return this.m_pass.findResidentBuffer<T>(values);
+    }
+
+    public GpuRawBuffer findResidentRaw(in Span<u8> bytes)const{
+        return this.m_pass.findResidentRaw(bytes);
+    }
+
+    public b8 hasPendingWriteBack<T>(in Span<T> values)const{
+        return this.m_pass.hasPendingWriteBack<T>(values);
+    }
+
+    public b8 hasPendingWriteBackRaw(in Span<u8> bytes)const{
+        return this.m_pass.hasPendingWriteBackRaw(bytes);
+    }
+
+    public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> hostDst, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackSpan<T>(hostDst, uploadInitial);
+    }
+
+    public GpuWriteBackBufferHandle<T> stageWriteBackBuffer<T>(mut Span<T> hostDst, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackBuffer<T>(hostDst, uploadInitial);
+    }
+
+    public GpuWriteBackRawHandle stageWriteBackRaw(mut Span<u8> hostDst, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackRaw(hostDst, uploadInitial);
+    }
+
+    public GpuWriteBackBoolHandle stageWriteBackBool(mut Span<b8> hostBool, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackBool(hostBool, uploadInitial);
+    }
+
+    public GpuWriteBackSpanHandle<f32> stageWriteBackSimdFloat4(mut VectorSingle hostVec, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackSimdFloat4(hostVec, uploadInitial);
+    }
+
+    public GpuWriteBackSpanHandle<f64> stageWriteBackSimdDouble4(mut VectorDouble hostVec, in b8 uploadInitial){
+        return this.m_pass.stageWriteBackSimdDouble4(hostVec, uploadInitial);
+    }
+
+    public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> handle){
+        this.m_pass.commitWriteBackSpan<T>(handle);
+    }
+
+    public void commitWriteBackBuffer<T>(in GpuWriteBackBufferHandle<T> handle){
+        this.m_pass.commitWriteBackBuffer<T>(handle);
+    }
+
+    public void commitWriteBackRaw(in GpuWriteBackRawHandle handle){
+        this.m_pass.commitWriteBackRaw(handle);
+    }
+
+    public void commitWriteBackBool(in GpuWriteBackBoolHandle handle){
+        this.m_pass.commitWriteBackBool(handle);
+    }
+
+    public b8 applyPendingWriteBacks(){
+        return this.m_pass.applyPendingWriteBacks();
+    }
+
+    public b8 flushAndApplyWriteBacks(in QueueSubmissionToken token){
+        return this.m_pass.flushAndApplyWriteBacks(token);
+    }
+
+    public void addBeforeLaunchCommandHook(in Func<64u, void(mut CommandList)> fn)override{
+        this.m_pass.addBeforeLaunchCommandHook(fn);
+    }
+
+    public void addBeforeLaunchHook(in Func<64u, void(mut GpuRayTracingCommandContext)> fn){
+        this.m_pass.addBeforeLaunchHook(fn);
+    }
+
+    public void setAfterLaunch(in Func<64u, void(mut GpuRayTracingCommandContext)> fn){
+        this.m_pass.setAfterLaunch(fn);
+    }
+
+    public void addAfterLaunchHook(in Func<64u, void(mut GpuRayTracingCommandContext)> fn){
+        this.m_pass.addAfterLaunchHook(fn);
+    }
+
+    public void setAfterLaunchWithContext(in Func<96u, void(mut GpuRayTracingCommandContext, in GpuTaskRecordContext)> fn){
+        this.m_pass.setAfterLaunchWithContext(fn);
+    }
+
+    public void setAccepted(in Func<96u, void(in QueueSubmissionToken)> fn){
+        this.m_pass.setAccepted(fn);
+    }
+
+    public void addAcceptedHook(in Func<96u, void(in QueueSubmissionToken)> fn)override{
+        this.m_pass.addAcceptedHook(fn);
+    }
+
+    public void setDiscarded(in Func<96u, void()> fn){
+        this.m_pass.setDiscarded(fn);
+    }
+
+    public void addDiscardedHook(in Func<96u, void()> fn)override{
+        this.m_pass.addDiscardedHook(fn);
+    }
+
+    public void addTaskDependency(in GpuTaskId dep)override{
+        this.m_pass.addTaskDependency(dep);
+    }
+
+    public b8 addCpuTaskDependency(in CpuTaskHandle cpuTask, in GpuCpuDependencyStage stage){
+        return this.m_pass.addCpuTaskDependency(cpuTask, stage);
+    }
+
+    public b8 bindTaskCompletion(in GpuTaskId task, in CpuTaskHandle completionTask, mut CpuTaskScheduler cpuScheduler){
+        return this.m_pass.bindTaskCompletion(task, completionTask, cpuScheduler);
+    }
+
+    public Expected<GpuTaskId> submit<const usize N, LaunchFnT>(
+        in GpuResourceBindings<N> bindings,
+        in StringView variantName,
+        in LaunchFnT launchFn
+    ){
+        const Optional<u64> stateKey = this.m_stateKey;
+        const Optional<GpuRayTracingShaderLoadOptions> loadOptions = this.m_rayTracingLoadOptions;
+        return this.m_pass.submit(
+            bindings,
+            variantName,
+            lambda[in stateKey, in loadOptions, in launchFn](mut GpuRayTracingCommandContext cmdContext, in StringView resolvedVariant) -> void{
+                if(stateKey.has_value())
+                    cmdContext.setStateKey(stateKey.value());
+                else
+                    cmdContext.clearStateKey();
+                if(loadOptions.has_value())
+                    cmdContext.setRayTracingShaderLoadOptions(loadOptions.value());
+                else
+                    cmdContext.clearRayTracingShaderLoadOptions();
+                launchFn(cmdContext, resolvedVariant);
+            }
+        );
+    }
+
+    public Expected<GpuTaskId> submitWithIndirect<const usize N, IndirectT, LaunchFnT>(
+        in GpuResourceBindings<N> bindings,
+        in IndirectT indirectBuf,
+        in StringView variantName,
+        in LaunchFnT launchFn
+    ){
+        const Optional<u64> stateKey = this.m_stateKey;
+        const Optional<GpuRayTracingShaderLoadOptions> loadOptions = this.m_rayTracingLoadOptions;
+        return this.m_pass.submitWithIndirect(
+            bindings,
+            indirectBuf,
+            variantName,
+            lambda[in stateKey, in loadOptions, in launchFn](mut GpuRayTracingCommandContext cmdContext, in StringView resolvedVariant, in ResolvedIndirectBuffer resolvedIndirect) -> void{
+                if(stateKey.has_value())
+                    cmdContext.setStateKey(stateKey.value());
+                else
+                    cmdContext.clearStateKey();
+                if(loadOptions.has_value())
+                    cmdContext.setRayTracingShaderLoadOptions(loadOptions.value());
+                else
+                    cmdContext.clearRayTracingShaderLoadOptions();
+                launchFn(cmdContext, resolvedVariant, resolvedIndirect);
+            }
+        );
+    }
+
+    public Expected<GpuTaskId> submitBatch<BodyFnT>(in BodyFnT bodyFn){
+        const Optional<u64> stateKey = this.m_stateKey;
+        const Optional<GpuRayTracingShaderLoadOptions> loadOptions = this.m_rayTracingLoadOptions;
+        return this.m_pass.submitBatch(
+            lambda[in stateKey, in loadOptions, in bodyFn](mut GpuRayTracingCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
+                if(stateKey.has_value())
+                    cmdContext.setStateKey(stateKey.value());
+                else
+                    cmdContext.clearStateKey();
+                if(loadOptions.has_value())
+                    cmdContext.setRayTracingShaderLoadOptions(loadOptions.value());
+                else
+                    cmdContext.clearRayTracingShaderLoadOptions();
+                return bodyFn(cmdContext, context);
+            }
+        );
+    }
+
+    public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(
+        in GpuResourceBindings<N> bindings,
+        in BodyFnT bodyFn
+    ){
+        const Optional<u64> stateKey = this.m_stateKey;
+        const Optional<GpuRayTracingShaderLoadOptions> loadOptions = this.m_rayTracingLoadOptions;
+        return this.m_pass.submitBatch(
+            bindings,
+            lambda[in stateKey, in loadOptions, in bodyFn](mut GpuRayTracingCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
+                if(stateKey.has_value())
+                    cmdContext.setStateKey(stateKey.value());
+                else
+                    cmdContext.clearStateKey();
+                if(loadOptions.has_value())
+                    cmdContext.setRayTracingShaderLoadOptions(loadOptions.value());
+                else
+                    cmdContext.clearRayTracingShaderLoadOptions();
+                return bodyFn(cmdContext, context);
+            }
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

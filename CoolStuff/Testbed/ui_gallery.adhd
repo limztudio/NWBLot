@@ -1,0 +1,757 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <loader/project_entry.adhd>
+#include <impl/assets_scene/asset.adhd>
+#include <impl/assets_ui_skin/asset.adhd>
+#include <impl/assets_ui_skin/types.adhd>
+#include <impl/ecs_ui/paint_context.adhd>
+#include <impl/ecs_ui/toolkit/images/image_loader.adhd>
+#include <impl/ecs_ui/toolkit/widgets/list.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_WindowTitleText = "NWB Testbed";
+const f32 s_SelectorWidth = 400.0f;
+const f32 s_ContentHeight = 260.0f;
+const f32 s_OrdinaryGalleryWidth = 280.0f;
+const f32 s_GalleryFontSize = 14.0f;
+const f32 s_GalleryMargin = 18.0f;
+const StringView s_TitleKey = "title";
+const StringView s_HintKey = "hint";
+const StringView s_SelectedKey = "selected";
+const StringView s_ChoiceKey = "choice";
+const StringView s_ReadOnlyKey = "read_only";
+const StringView s_EnabledKey = "enabled";
+const StringView s_AmountKey = "amount";
+const StringView s_CommandsKey = "commands";
+const StringView s_SelectedTextPrefix = "Selected: ";
+const Name s_ButtonNormal = "button.normal";
+const Name s_ComboArrow = "combo.arrow";
+const f32 s_SelectorHeight = 88.0f;
+const f32 s_ContentGap = 12.0f;
+const f32 s_NavigationButtonWidth = 100.0f;
+const f32 s_ControlsPanelHeight = 180.0f;
+const u64 s_FilteredInstanceGeneration = 2u;
+const u64 s_VirtualListRowCount = 100000u;
+const f32 s_ListGalleryPanelHeight = 258.0f;
+const f32 s_ListGalleryListHeight = 180.0f;
+const f32 s_ComboGalleryPanelHeight = 130.0f;
+const f32 s_ComboGalleryPopupHeight = 220.0f;
+const f32 s_EditGalleryPanelHeight = 154.0f;
+const f32 s_ImageGalleryPanelHeight = 220.0f;
+const f32 s_ImageGallerySpriteSize = 64.0f;
+const f32 s_ImageGallerySliceWidth = 96.0f;
+const f32x4 s_ImageGallerySliceTint(0.8f, 0.9f, 1.0f, 0.8f);
+const f32 s_ImageGalleryTextureHeight = 48.0f;
+const Name s_RadioMarkRegion = "radio.mark";
+const usize s_NestedPopupLabelCount = 5u;
+const u64 s_NestedPopupDisabledKey = 3u;
+const f32 s_NestedPopupCompactGap = 4.0f;
+const StringView s_NestedPopupActionKey = "action";
+const StringView s_NestedPopupEditKey = "edit";
+const StringView s_NestedPopupMenuAnchorKey = "menu_anchor";
+const f32 s_NestedPopupFontSize = 12.0f;
+const f32 s_NestedPopupPanelHeight = 92.0f;
+const f32 s_NestedPopupParentAnchorInset = 8.0f;
+const f32 s_NestedPopupParentAnchorTop = 28.0f;
+const f32 s_NestedPopupParentAnchorWidth = 264.0f;
+const f32 s_NestedPopupParentAnchorHeight = 28.0f;
+const f32 s_NestedPopupParentWidth = 300.0f;
+const f32 s_NestedPopupParentHeight = 420.0f;
+const f32 s_NestedPopupButtonWidth = 100.0f;
+const f32 s_NestedPopupListHeight = 56.0f;
+const f32 s_NestedPopupComboPopupHeight = 172.0f;
+const f32 s_NestedPopupSearchPopupHeight = 196.0f;
+const f32 s_NestedPopupMenuWidth = 200.0f;
+const f32 s_NestedPopupMenuHeight = 172.0f;
+const f32 s_NestedPopupChildAnchorTop = 124.0f;
+const f32 s_NestedPopupChildAnchorWidth = 8.0f;
+const f32 s_NestedPopupChildAnchorHeight = 32.0f;
+const f32 s_NestedPopupChildWidth = 220.0f;
+const f32 s_NestedPopupChildHeight = 178.0f;
+const i64 s_NumericEditInitialInteger = 9007199254740993;
+const f64 s_NumericEditInitialDecimal = 1.25;
+const f32 s_NumericEditPanelHeight = 200.0f;
+const f64 s_NumericEditDecimalLimit = 10.0;
+const f32 s_PopupMenuButtonWidth = 60.0f;
+const u32 s_PopupFirstChoice = 1u;
+const u32 s_PopupSecondChoice = 2u;
+const f32 s_PopupAnchorLeft = 196.0f;
+const f32 s_PopupAnchorTop = 68.0f;
+const f32 s_PopupAnchorHeight = 36.0f;
+const f32 s_PopupGalleryWidth = 220.0f;
+const f32 s_PopupGalleryHeight = 180.0f;
+const usize s_PopupToolsLabelCount = 5u;
+const u64 s_PopupToolsDisabledKey = 3u;
+const f32 s_PopupToolsPanelHeight = 132.0f;
+const f32 s_PopupToolsMenuWidth = 220.0f;
+const f32 s_PopupToolsMenuHeight = 180.0f;
+const StringView s_PopupToolsAnchorKey = "anchor";
+const usize s_RadioGroupLabelCount = 3u;
+const u64 s_RadioGroupDisabledKey = 3u;
+const f32 s_RadioGroupPanelHeight = 208.0f;
+const usize s_SearchComboLabelCount = 12u;
+const u64 s_SearchComboDisabledKey = 5u;
+const f32 s_SearchComboPanelHeight = 130.0f;
+const f32 s_SearchComboPopupHeight = 240.0f;
+const f64 s_DefaultProgressFraction = 0.25;
+const f32 s_ProgressGalleryPanelHeight = 180.0f;
+const f64 s_ProgressPercentScale = 100.0;
+const f32 s_SliderGalleryPanelHeight = 180.0f;
+const f64 s_SliderKeyStep = 0.05;
+const f32 s_OverviewWidth = 360.0f;
+const f32 s_OverviewHeight = 160.0f;
+const f32 s_PanelBaseHeight = 170.0f;
+const f32 s_PanelBottomGap = 12.0f;
+const f32 s_CaptionPadding = 8.0f;
+const f32 s_MinimumGalleryX = 390.0f;
+const f32 s_LabelFontSize = 13.0f;
+const f32 s_LeftColumnX = 12.0f;
+const f32 s_RightColumnX = 146.0f;
+const f32 s_ButtonTopY = 12.0f;
+const f32 s_ButtonBottomY = 50.0f;
+const f32 s_ButtonWidth = 122.0f;
+const f32 s_ButtonHeight = 30.0f;
+const f32 s_EditFocusedY = 88.0f;
+const f32 s_EditFocusedWidth = 218.0f;
+const f32 s_EditFocusedHeight = 32.0f;
+const f32 s_ComboArrowX = 204.0f;
+const f32 s_ComboArrowY = 96.0f;
+const f32 s_ComboArrowSize = 16.0f;
+const f32 s_CheckboxX = 242.0f;
+const f32 s_CheckboxY = 90.0f;
+const f32 s_CheckboxSize = 26.0f;
+const f32 s_CheckboxMarkX = 247.0f;
+const f32 s_CheckboxMarkY = 95.0f;
+const f32 s_CheckboxMarkSize = 16.0f;
+const f32 s_ProgressTrackY = 132.0f;
+const f32 s_ProgressTrackWidth = 256.0f;
+const f32 s_ProgressTrackHeight = 16.0f;
+const f32 s_ProgressFillX = 14.0f;
+const f32 s_ProgressFillY = 134.0f;
+const f32 s_ProgressFillWidth = 168.0f;
+const f32 s_ProgressFillHeight = 12.0f;
+const f32 s_EditNormalY = 158.0f;
+const f32 s_EditNormalWidth = 256.0f;
+const f32 s_CaptionX = 18.0f;
+const f32 s_CaptionY = 162.0f;
+const f32 s_CaptionWidth = 244.0f;
+const f32 s_LeftTextX = 20.0f;
+const f32 s_RightTextX = 154.0f;
+const f32 s_ButtonTextWidth = 106.0f;
+const f32 s_EditTextWidth = 178.0f;
+const Name s_Panel = "panel.normal";
+const Name s_ButtonHover = "button.hover";
+const Name s_ButtonPressed = "button.pressed";
+const Name s_ButtonDisabled = "button.disabled";
+const Name s_EditNormal = "edit.normal";
+const Name s_EditFocused = "edit.focused";
+const Name s_Checkbox = "checkbox.checked";
+const Name s_CheckboxMark = "checkbox.mark";
+const Name s_ProgressTrack = "progress.track";
+const Name s_ProgressFill = "progress.fill";
+const Color s_LabelTextColor = Color(0.92f, 0.96f, 1.0f, 1.0f);
+const Color s_DisabledLabelTextColor = Color(0.38f, 0.42f, 0.48f, 1.0f);
+const StringView s_KoreanText = "\xED\x95\x9C\xEA\xB8\x80 \xEC\xA1\xB0\xED\x95\xA9";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u32> Section{
+    Controls,
+    Edit,
+    List,
+    Combo,
+    SearchCombo,
+    PopupTools,
+    NestedPopup,
+    NumericEdit,
+    TextArea,
+    RadioGroup,
+    Slider,
+    Progress,
+    Image,
+    VectorPaint,
+    kCount
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+interface IUiFilteredListState{
+    u64 rowCount()const;
+    u64 filteredRowCount()const;
+    u64 filteredGeneration()const;
+    u64 filteredRevision()const;
+    u64 key(in u64 index)const;
+    u64 filteredKey(in u64 index)const;
+    Expected<u64> indexOf(in u64 keyValue)const;
+    Expected<u64> filteredIndexOf(in u64 keyValue)const;
+    b8 enabled(in u64 index)const;
+    b8 filteredEnabled(in u64 index)const;
+    Expected<u64> findEnabled(in u64 start, in b8 reverse)const;
+    Expected<u64> filteredFindEnabled(in u64 start, in b8 reverse)const;
+    StringView text(in u64 index)const;
+    StringView filteredText(in u64 index)const;
+    b8 applyFilter(in StringView query);
+}
+
+interface IUiLabelResolver{
+    StringView label(in u64 index)const;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class UiFilteredListSourceView : IListDataSource, NoCopy{
+    private in IUiFilteredListState m_state;
+
+    public UiFilteredListSourceView(in borrow IUiFilteredListState state){
+        this.m_state = state;
+    }
+
+    public u64 instanceGeneration()const override{ return this.m_state.filteredGeneration(); }
+    public u64 revision()const override{ return this.m_state.filteredRevision(); }
+    public u64 rowCount()const override{ return this.m_state.filteredRowCount(); }
+    public u64 key(in u64 index)const override{ return this.m_state.filteredKey(index); }
+    public Expected<u64> indexOf(in u64 keyValue)const override{ return this.m_state.filteredIndexOf(keyValue); }
+    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{ return this.m_state.filteredFindEnabled(start, reverse); }
+    public StringView text(in u64 index)const override{ return this.m_state.filteredText(index); }
+    public b8 enabled(in u64 index)const override{ return this.m_state.filteredEnabled(index); }
+}
+
+class UiFilteredListSource<StateT : IUiFilteredListState> : ISearchableListDataSource, NoCopy{
+    private StateT m_state = StateT();
+    private UiFilteredListSourceView m_view = UiFilteredListSourceView(this.m_state);
+
+    public u64 instanceGeneration()const override{ return 1u; }
+    public u64 revision()const override{ return 1u; }
+    public u64 rowCount()const override{ return this.m_state.rowCount(); }
+    public u64 key(in u64 index)const override{ return this.m_state.key(index); }
+    public Expected<u64> indexOf(in u64 keyValue)const override{ return this.m_state.indexOf(keyValue); }
+    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{ return this.m_state.findEnabled(start, reverse); }
+    public StringView text(in u64 index)const override{ return this.m_state.text(index); }
+    public b8 enabled(in u64 index)const override{ return this.m_state.enabled(index); }
+    public b8 filter(in StringView query)override{ return this.m_state.applyFilter(query); }
+    public in IListDataSource filtered()const override{ return this.m_view; }
+}
+
+class UiNestedPopupLabelResolver : IUiLabelResolver{
+    public StringView label(in u64 index)const override{
+        return ResolveNestedPopupLabel(index);
+    }
+}
+
+class UiSearchComboLabelResolver : IUiLabelResolver{
+    public StringView label(in u64 index)const override{
+        return ResolveSearchComboLabel(index);
+    }
+}
+
+class UiPopupToolsLabelResolver : IUiLabelResolver{
+    public StringView label(in u64 index)const override{
+        return ResolvePopupToolsLabel(index);
+    }
+}
+
+class UiRadioGroupLabelResolver : IUiLabelResolver{
+    public StringView label(in u64 index)const override{
+        return ResolveRadioGroupLabel(index);
+    }
+}
+
+class UiFilteredListState<ResolverT : IUiLabelResolver, const usize LabelCount, const u64 DisabledKey> : IUiFilteredListState{
+    private String m_query = "";
+    private Array<u64, LabelCount> m_indices;
+    private u64 m_count = cast<u64>(LabelCount);
+    private u64 m_viewRevision = 1u;
+
+    public UiFilteredListState(){
+        for(usize index = 0u; index < LabelCount; ++index)
+            this.m_indices[index] = cast<u64>(index);
+    }
+
+    public u64 rowCount()const override{
+        return cast<u64>(LabelCount);
+    }
+
+    public u64 filteredRowCount()const override{
+        return this.m_count;
+    }
+
+    public u64 filteredGeneration()const override{
+        return s_FilteredInstanceGeneration;
+    }
+
+    public u64 filteredRevision()const override{
+        return this.m_viewRevision;
+    }
+
+    public u64 key(in u64 index)const override{
+        return ResolveImmutableListSourceKey(index, LabelCount);
+    }
+
+    public u64 filteredKey(in u64 index)const override{
+        if(index < this.m_count)
+            return this.key(this.m_indices[cast<usize>(index)]);
+        return 0u;
+    }
+
+    public Expected<u64> indexOf(in u64 keyValue)const override{
+        return TryResolveImmutableListSourceIndex(keyValue, LabelCount);
+    }
+
+    public Expected<u64> filteredIndexOf(in u64 keyValue)const override{
+        for(u64 candidate = 0u; candidate < this.m_count && cast<usize>(candidate) < LabelCount; ++candidate){
+            if(ResolveImmutableListSourceKey(this.m_indices[cast<usize>(candidate)], LabelCount) == keyValue)
+                return candidate;
+        }
+        return MakeUnexpected(Failure());
+    }
+
+    public b8 enabled(in u64 index)const override{
+        return IsImmutableListSourceRowEnabled(index, LabelCount, DisabledKey);
+    }
+
+    public b8 filteredEnabled(in u64 index)const override{
+        return index < this.m_count && this.enabled(this.m_indices[cast<usize>(index)]);
+    }
+
+    public Expected<u64> findEnabled(in u64 start, in b8 reverse)const override{
+        return FindEnabledImmutableListSourceRow(start, reverse, LabelCount, DisabledKey);
+    }
+
+    public Expected<u64> filteredFindEnabled(in u64 start, in b8 reverse)const override{
+        if(start >= this.m_count)
+            return MakeUnexpected(Failure());
+        u64 candidate = start;
+        while(candidate < this.m_count){
+            if(this.filteredEnabled(candidate))
+                return candidate;
+            if(reverse){
+                if(candidate == 0u)
+                    break;
+                --candidate;
+            }
+            else{
+                ++candidate;
+            }
+        }
+        return MakeUnexpected(Failure());
+    }
+
+    public StringView text(in u64 index)const override{
+        return ResolverT().label(index);
+    }
+
+    public StringView filteredText(in u64 index)const override{
+        if(index < this.m_count)
+            return ResolverT().label(this.m_indices[cast<usize>(index)]);
+        return "";
+    }
+
+    public b8 applyFilter(in StringView query)override{
+        if(this.m_viewRevision != 0u && query == StringView(this.m_query))
+            return true;
+        if(query.empty())
+            this.m_query.clear();
+        else
+            this.m_query = String(query);
+        this.m_count = 0u;
+        const ResolverT resolver = ResolverT();
+        for(u64 index = 0u; index < cast<u64>(LabelCount); ++index){
+            const StringView label = resolver.label(index);
+            if(!ContainsAsciiIgnoreCase(label, query))
+                continue;
+            this.m_indices[cast<usize>(this.m_count)] = index;
+            ++this.m_count;
+        }
+        ++this.m_viewRevision;
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+type UiNestedPopupSource = UiFilteredListSource<UiFilteredListState<UiNestedPopupLabelResolver, s_NestedPopupLabelCount, s_NestedPopupDisabledKey>>;
+type UiSearchComboSource = UiFilteredListSource<UiFilteredListState<UiSearchComboLabelResolver, s_SearchComboLabelCount, s_SearchComboDisabledKey>>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class UiSelectedKeyLabelCache{
+    public CompactString text;
+    public u64 key = 0u;
+    public b8 valid = false;
+}
+
+class UiCommittedNumericLabelCache{
+    public String text;
+    public i64 integerValue = 0;
+    public u64 floatBits = 0u;
+    public b8 valid = false;
+}
+
+class UiPopupToolsStatusLabelCache{
+    public CompactString text;
+    public u64 commandKey = 0u;
+    public u32 anchorClicks = 0u;
+    public b8 valid = false;
+}
+
+class UiProgressPercentLabelCache{
+    public CompactString text;
+    public i64 roundedPercent = -1;
+    public b8 valid = false;
+}
+
+class UiGallerySectionLabelCache{
+    public CompactString text;
+    public CompactString sectionName;
+    public u32 sectionNumber = 0u;
+    public u32 sectionCount = 0u;
+    public b8 valid = false;
+}
+
+class UiCounterLabelCache{
+    public CompactString text;
+    public u32 count = 0u;
+    public b8 valid = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+StringView FormatVirtualListRowLabel(in u64 rowKey, mut CompactString outLabel){
+    if(rowKey == 0u)
+        return "";
+    if(!outLabel.assign("Row "))
+        return "";
+    AppendUnsignedU64Text(outLabel, rowKey);
+    return outLabel.view();
+}
+
+StringView SectionName(in Section section){
+    switch(section){
+        case Section::Controls: return "Controls and menu";
+        case Section::Edit: return "Text editing";
+        case Section::List: return "Virtual list";
+        case Section::Combo: return "Keyed combo";
+        case Section::SearchCombo: return "Searchable combo";
+        case Section::PopupTools: return "Tooltips and context menu";
+        case Section::NestedPopup: return "Nested popups";
+        case Section::NumericEdit: return "Numeric editing";
+        case Section::TextArea: return "Multiline text";
+        case Section::RadioGroup: return "Radio choices";
+        case Section::Slider: return "Slider";
+        case Section::Progress: return "Progress";
+        case Section::Image: return "Images";
+        case Section::VectorPaint: return "Vector Paint";
+        case Section::kCount: return "";
+    }
+    return "";
+}
+
+Rect ResolveWidgetGalleryLayoutBounds(in DisplayMetrics display, in f32 preferredTop){
+    const f32 height = (s_SelectorHeight + s_ContentGap) + s_ContentHeight;
+    const VectorSingle displayExtent(display.logicalWidth, display.logicalHeight, display.logicalWidth, display.logicalHeight);
+    const VectorSingle size(s_SelectorWidth, height, s_SelectorWidth, height);
+    const VectorSingle margin(s_GalleryMargin);
+    const VectorSingle available = (displayExtent - size) - margin;
+    const VectorSingle prefTop(preferredTop);
+    const VectorSingle availY(available.y);
+    const VectorSingle candidate(available.x, VectorSelect(availY, prefTop, VectorLess(prefTop, availY)).x, available.x, available.y);
+    const VectorSingle resolvedOrigin = Max(margin, candidate);
+    return Rect(resolvedOrigin.x, resolvedOrigin.y, s_SelectorWidth, height);
+}
+
+u64 ResolveImmutableListSourceKey(in u64 index, in usize labelCount){
+    if(index < cast<u64>(labelCount))
+        return index + 1u;
+    return 0u;
+}
+
+Expected<u64> TryResolveImmutableListSourceIndex(in u64 keyValue, in usize labelCount){
+    if(keyValue == 0u || keyValue > cast<u64>(labelCount))
+        return MakeUnexpected(Failure());
+    return keyValue - 1u;
+}
+
+b8 IsImmutableListSourceRowEnabled(in u64 index, in usize labelCount, in u64 disabledKey){
+    return index < cast<u64>(labelCount) && index + 1u != disabledKey;
+}
+
+Expected<u64> FindEnabledImmutableListSourceRow(in u64 start, in b8 reverse, in usize labelCount, in u64 disabledKey){
+    const u64 count = cast<u64>(labelCount);
+    if(start >= count)
+        return MakeUnexpected(Failure());
+    u64 candidate = start;
+    while(candidate < count){
+        if(IsImmutableListSourceRowEnabled(candidate, labelCount, disabledKey))
+            return candidate;
+        if(reverse){
+            if(candidate == 0u)
+                break;
+            --candidate;
+        }
+        else{
+            ++candidate;
+        }
+    }
+    return MakeUnexpected(Failure());
+}
+
+StringView ResolvePopupGalleryCaption(in u32 choice){
+    if(choice == 0u)
+        return "Popup menu";
+    if(choice == s_PopupFirstChoice)
+        return "First choice selected";
+    return "Second choice selected";
+}
+
+f32 ResolveWidgetGalleryContentWidth(in u32 selected){
+    if(selected == cast<u32>(Section::TextArea) || selected == cast<u32>(Section::VectorPaint))
+        return s_SelectorWidth;
+    return s_OrdinaryGalleryWidth;
+}
+
+StringView ResolveNestedPopupLabel(in u64 index){
+    switch(index){
+    case 0u: return "Alpha";
+    case 1u: return "Beta";
+    case 2u: return "Gamma (disabled)";
+    case 3u: return "Delta";
+    case 4u: return "Echo";
+    default: return "";
+    }
+}
+
+StringView ResolvePopupToolsLabel(in u64 index){
+    switch(index){
+    case 0u: return "Inspect selection";
+    case 1u: return "Duplicate";
+    case 2u: return "Delete (disabled)";
+    case 3u: return "Rename";
+    case 4u: return "Reset view";
+    default: return "";
+    }
+}
+
+StringView ResolveRadioGroupLabel(in u64 index){
+    switch(index){
+    case 0u: return "Balanced";
+    case 1u: return "High quality";
+    case 2u: return "Unavailable";
+    default: return "";
+    }
+}
+
+StringView ResolveSearchComboLabel(in u64 index){
+    switch(index){
+    case 0u: return "Apple";
+    case 1u: return "Banana";
+    case 2u: return "Blueberry";
+    case 3u: return "Cherry";
+    case 4u: return "Fig (disabled)";
+    case 5u: return "Grape";
+    case 6u: return "Kiwi";
+    case 7u: return "Lemon";
+    case 8u: return "Mango";
+    case 9u: return "Orange";
+    case 10u: return "Pear";
+    case 11u: return "Plum";
+    default: return "";
+    }
+}
+
+f32 ResolveSkinGalleryCaptionHeight(in f32 captionHeight, in f32 koreanHeight){
+    return captionHeight + koreanHeight + s_CaptionPadding;
+}
+
+f32 ResolveSkinGalleryPreferredTop(in f32 captionHeight){
+    return s_GalleryMargin + s_PanelBaseHeight + captionHeight + s_PanelBottomGap;
+}
+
+f32 ResolveSkinGalleryOriginX(in f32 logicalWidth){
+    const VectorSingle margin(s_GalleryMargin);
+    const VectorSingle origin((logicalWidth - s_OrdinaryGalleryWidth) - s_GalleryMargin);
+    return VectorSelect(margin, origin, VectorGreater(origin, margin)).x;
+}
+
+f32 ResolveSkinGalleryCenteredTextY(in f32 originY, in f32 boxOffsetY, in f32 boxHeight, in f32 textHeight){
+    return originY + boxOffsetY + (boxHeight - textHeight) * 0.5f;
+}
+
+Color ResolveImageGallerySliceTint(){
+    return Color(s_ImageGallerySliceTint.x, s_ImageGallerySliceTint.y, s_ImageGallerySliceTint.z, s_ImageGallerySliceTint.w);
+}
+
+f64 AdvanceProgressGalleryFraction(in f64 fraction){
+    if(fraction >= 1.0)
+        return 0.0;
+    return fraction + s_DefaultProgressFraction;
+}
+
+b8 CanShowTestbedOverviewWindow(in Rect gallery, in Rect overview){
+    return !(gallery.x < overview.x + overview.width && gallery.y < overview.y + overview.height);
+}
+
+u32 StepWidgetGalleryCounter(in u32 count){
+    if(count != u32.max)
+        return count + 1u;
+    return count;
+}
+
+Point ResolveWidgetGalleryContentOrigin(in Rect bounds, in u32 selected){
+    const f32 width = ResolveWidgetGalleryContentWidth(selected);
+    const f32 centeredOffsetX = (bounds.width - width) * 0.5f;
+    const VectorSingle origin = VectorSingle(bounds.x, bounds.y, bounds.x, bounds.y)
+        + VectorSingle(centeredOffsetX, s_SelectorHeight, centeredOffsetX, s_SelectorHeight);
+    return Point(origin.x, origin.y + s_ContentGap);
+}
+
+Rect ResolvePopupGalleryAnchorRect(in f32 x, in f32 y){
+    const VectorSingle origin = VectorSingle(x, y, x, y)
+        + VectorSingle(s_PopupAnchorLeft, s_PopupAnchorTop, s_PopupAnchorLeft, s_PopupAnchorTop);
+    return Rect(
+        origin.x,
+        origin.y,
+        s_PopupMenuButtonWidth,
+        s_PopupAnchorHeight
+    );
+}
+
+Rect ResolveNestedPopupParentAnchorRect(in f32 x, in f32 y){
+    const VectorSingle origin = VectorSingle(x, y, x, y)
+        + VectorSingle(s_NestedPopupParentAnchorInset, s_NestedPopupParentAnchorTop, s_NestedPopupParentAnchorInset, s_NestedPopupParentAnchorTop);
+    return Rect(
+        origin.x,
+        origin.y,
+        s_NestedPopupParentAnchorWidth,
+        s_NestedPopupParentAnchorHeight
+    );
+}
+
+Rect ResolveNestedPopupChildAnchorRect(in Rect parentBounds){
+    const VectorSingle origin = VectorSingle(parentBounds.x + parentBounds.width, parentBounds.y, 0.0f, 0.0f)
+        + VectorSingle(-s_NestedPopupChildAnchorWidth, s_NestedPopupChildAnchorTop, 0.0f, 0.0f);
+    return Rect(
+        origin.x,
+        origin.y,
+        s_NestedPopupChildAnchorWidth,
+        s_NestedPopupChildAnchorHeight
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 DeclareSelectedKeyLabel(mut Builder ui, in u64 selectedKey, mut UiSelectedKeyLabelCache cache){
+    if(!cache.valid || cache.key != selectedKey){
+        b8 ok = cache.text.assign(s_SelectedTextPrefix);
+        AppendUnsignedU64Text(cache.text, selectedKey);
+        cache.key = selectedKey;
+        cache.valid = ok;
+    }
+    return ui.label(s_SelectedKey, cache.text.view());
+}
+
+b8 DeclareCommittedNumericLabel(mut Builder ui, in i64 integerValue, in f64 floatValue, mut UiCommittedNumericLabelCache cache){
+    const u64 floatBits = bit_cast<u64>(floatValue);
+    if(!cache.valid || cache.integerValue != integerValue || cache.floatBits != floatBits){
+        cache.text = StringFormat("Committed: {} / {}", integerValue, floatValue);
+        cache.integerValue = integerValue;
+        cache.floatBits = floatBits;
+        cache.valid = true;
+    }
+    return ui.label("committed", StringView(cache.text));
+}
+
+b8 DeclarePopupToolsStatusLabel(mut Builder ui, in u64 commandKey, in u32 anchorClicks, mut UiPopupToolsStatusLabelCache cache){
+    if(!cache.valid || cache.commandKey != commandKey || cache.anchorClicks != anchorClicks){
+        b8 ok = cache.text.assign("Command: ");
+        AppendUnsignedU64Text(cache.text, commandKey);
+        ok = cache.text.append(" / Clicks: ") && ok;
+        AppendUnsignedU64Text(cache.text, cast<u64>(anchorClicks));
+        cache.commandKey = commandKey;
+        cache.anchorClicks = anchorClicks;
+        cache.valid = ok;
+    }
+    return ui.label(s_SelectedKey, cache.text.view());
+}
+
+b8 DeclareProgressPercentLabel(mut Builder ui, in f64 percent, mut UiProgressPercentLabelCache cache){
+    const f64 clamped = ClampNonNegativeFiniteF64(percent, 1.0e9);
+    const i64 rounded = cast<i64>(clamped + 0.5);
+    if(!cache.valid || cache.roundedPercent != rounded){
+        b8 ok = cache.text.assign("Completed: ");
+        AppendUnsignedU64Text(cache.text, cast<u64>(rounded));
+        ok = cache.text.append("%") && ok;
+        cache.roundedPercent = rounded;
+        cache.valid = ok;
+    }
+    return ui.label("value", cache.text.view());
+}
+
+b8 DeclareGallerySectionLabel(mut Builder ui, in u32 sectionNumber, in u32 sectionCount, in StringView sectionName, mut UiGallerySectionLabelCache cache){
+    if(!cache.valid || cache.sectionNumber != sectionNumber || cache.sectionCount != sectionCount || cache.sectionName.view() != sectionName){
+        b8 ok = cache.text.assign("UI samples ");
+        AppendUnsignedU64Text(cache.text, cast<u64>(sectionNumber));
+        ok = cache.text.append("/") && ok;
+        AppendUnsignedU64Text(cache.text, cast<u64>(sectionCount));
+        ok = cache.text.append(": ") && ok;
+        ok = cache.text.append(sectionName) && ok;
+        ok = cache.sectionName.assign(sectionName) && ok;
+        cache.sectionNumber = sectionNumber;
+        cache.sectionCount = sectionCount;
+        cache.valid = ok;
+    }
+    return ui.label("section", cache.text.view());
+}
+
+b8 DeclareCounterLabel(mut Builder ui, in u32 count, mut UiCounterLabelCache cache){
+    if(!cache.valid || cache.count != count){
+        b8 ok = cache.text.assign("Count: ");
+        AppendUnsignedU64Text(cache.text, cast<u64>(count));
+        cache.count = count;
+        cache.valid = ok;
+    }
+    return ui.label("count", cache.text.view());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+AssetRef<Texture> ResolveUiGallerySkinTextureRef(in AssetManager assets, in ActiveSceneSubsystems sceneSubsystems){
+    const auto uiSubsystem = sceneSubsystems.findSubsystem<UiSubsystem>();
+    if(uiSubsystem.has_value() && uiSubsystem.value().basicSkin.valid()){
+        const auto skin = LoadTypedAssetSync<UiSkin>(assets, uiSubsystem.value().basicSkin.name(), "UiImageGallery");
+        if(skin.has_value() && skin.value().valid())
+            return skin.value().deref().texture();
+    }
+    return AssetRef<Texture>();
+}
+
+Expected<SharedImageSource> LoadUiGallerySkinImageSource(in SharedPool pool, mut ProjectRuntimeContext context, in ActiveSceneSubsystems sceneSubsystems){
+    const AssetRef<Texture> textureRef = ResolveUiGallerySkinTextureRef(context.assetManager, sceneSubsystems);
+    if(!textureRef.valid())
+        return MakeUnexpected(Failure());
+    return LoadImageSource(pool, context.assetManager, textureRef);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

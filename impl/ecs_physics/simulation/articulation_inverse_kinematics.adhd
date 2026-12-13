@@ -1,0 +1,898 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/articulation_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void Articulation::clampLinkQ3ToLimits(in usize i){
+    if(this.isRootLink(i) || i >= this.linkDefs.size() || i >= this.linkStates.size())
+        return;
+    in ArticulationLinkDef d = this.linkDefs[i];
+    if(!d.enableLimit)
+        return;
+    in ArticulationSubspace sub = this.m_linkSubspaces[i];
+    mut ArticulationLinkState s = this.linkStates[i];
+    if(d.jointType == ArticulationJointType::Spherical && d.useEllipticConeLimit){
+        VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+        this.resolveLinkBasis(i, d, a0, a1, a2);
+        f32 twist = 0.0f;
+        f32 swingY = 0.0f;
+        f32 swingZ = 0.0f;
+        DecomposeSwingTwistAroundAxis(VectorSingle(s.jointRotation), a0, a1, a2, twist, swingY, swingZ);
+        if(this.isLimitEnabledOnDof(d, 0u)){
+            f32 twLo = -s_Pi; f32 twHi = s_Pi;
+            this.resolveAxisLimit(d, 0u, twLo, twHi);
+            if(twLo <= twHi)
+                twist = Clamp(twist, twLo, twHi);
+        }
+        f32 clY = swingY;
+        f32 clZ = swingZ;
+        f32 invR = 1.0f;
+        f32 nY = 0.0f;
+        f32 nZ = 0.0f;
+        b8 hasGradNorm = false;
+        if(this.evaluateEllipticSwingLimit(d, swingY, swingZ, clY, clZ, invR, hasGradNorm, nY, nZ)){
+            swingY = clY;
+            swingZ = clZ;
+        }
+        const VectorSingle qSwingNew = ArticulationQuatFromRotVec(a1 * swingY + a2 * swingZ);
+        const VectorSingle qTwistNew = QuaternionRotationNormal(a0, twist);
+        s.jointRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(qSwingNew, qTwistNew)));
+        const VectorSingle rvPost = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
+        s.q3 = f32x4(Dot(rvPost.xyz, a0.xyz), Dot(rvPost.xyz, a1.xyz), Dot(rvPost.xyz, a2.xyz), 0.0f);
+        return;
+    }
+
+    b8 clampedRot = false;
+    for(u32 a = 0u; a < sub.dofCount; ++a){
+        if(!this.isLimitEnabledOnDof(d, a))
+            continue;
+        f32 limLo = -s_Pi;
+        f32 limHi = s_Pi;
+        this.resolveAxisLimit(d, a, limLo, limHi);
+        if(limLo > limHi)
+            continue;
+        const f32 curQ = this.readLinkDofVal(VectorSingle(s.q3), a);
+        const f32 clQ = Clamp(curQ, limLo, limHi);
+        if(clQ != curQ){
+            s.q3 = f32x4(this.withVecComp(VectorSingle(s.q3), a, clQ), 0.0f);
+            clampedRot = true;
+        }
+    }
+    if(clampedRot && d.jointType == ArticulationJointType::Spherical){
+        VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+        this.resolveLinkBasis(i, d, a0, a1, a2);
+        s.jointRotation = f32x4(ArticulationQuatFromRotVec(a0 * s.q3.x + a1 * s.q3.y + a2 * s.q3.z));
+    }
+}
+
+void Articulation::evaluateIkErrors(in Span<ArticulationIkTarget> targets, mut f32 outMaxPosErr, mut f32 outMaxRotErr)const{
+    outMaxPosErr = 0.0f;
+    outMaxRotErr = 0.0f;
+    const usize n = this.linkDefs.size();
+    for(usize ti = 0u; ti < targets.size(); ++ti){
+        in ArticulationIkTarget t = targets[ti];
+        if(cast<usize>(t.linkIndex) >= n || this.isLinkDetached(cast<usize>(t.linkIndex)))
+            continue;
+        in Transform3D lXf = this.linkStates[t.linkIndex].worldTransform;
+        const VectorSingle posL(lXf.position);
+        const VectorSingle rotL = SafeNormalizeQuat(VectorSingle(lXf.rotation));
+        if(t.matchPosition && t.positionWeight > 0.0f){
+            const VectorSingle pCur = TransformPointValues(posL, rotL, VectorSingle(t.localOffset));
+            const f32 pErr = Length((VectorSingle(t.targetPosition) - pCur).xyz);
+            outMaxPosErr = Max(outMaxPosErr, pErr);
+        }
+        if(t.matchRotation && t.rotationWeight > 0.0f){
+            const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(t.targetRotation));
+            const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(rotL)));
+            const f32 rErr = Length(ArticulationRotVecFromQuat(qErr).xyz);
+            outMaxRotErr = Max(outMaxRotErr, rErr);
+        }
+    }
+}
+
+void Articulation::applyIkDeltaVector(in Span<f32> dq, in b8 enforceLimits){
+    const usize n = this.linkDefs.size();
+    const usize nd = dq.size();
+    for(usize i = 0u; i < n; ++i){
+        if(this.isRootLink(i)){
+            if(!this.isFloatingRootLink(i))
+                continue;
+            const usize off = cast<usize>(this.linkDofOffset(i));
+            if(off + 6u > nd)
+                continue;
+            const VectorSingle wDelta(dq[off], dq[off + 1u], dq[off + 2u], 0.0f);
+            const VectorSingle vDelta(dq[off + 3u], dq[off + 4u], dq[off + 5u], 0.0f);
+            if(i == 0u){
+                const VectorSingle q0 = SafeNormalizeQuat(VectorSingle(this.baseTransform.rotation));
+                this.baseTransform.position = f32x4(VectorSingle(this.baseTransform.position) + Vector3Rotate(vDelta, q0), 0.0f);
+                this.baseTransform.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(q0, ArticulationQuatFromRotVec(wDelta))));
+            }
+            else{
+                mut ArticulationLinkState sk = this.linkStates[i];
+                const VectorSingle qk = SafeNormalizeQuat(VectorSingle(sk.worldTransform.rotation));
+                sk.worldTransform.position = f32x4(VectorSingle(sk.worldTransform.position) + Vector3Rotate(vDelta, qk), 0.0f);
+                sk.worldTransform.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(qk, ArticulationQuatFromRotVec(wDelta))));
+            }
+            continue;
+        }
+        if(this.isLinkDetached(i))
+            continue;
+        in ArticulationLinkDef d = this.linkDefs[i];
+        in ArticulationSubspace sub = this.m_linkSubspaces[i];
+        if(sub.dofCount == 0u)
+            continue;
+        const usize off = cast<usize>(this.linkDofOffset(i));
+        if(off + cast<usize>(sub.dofCount) > nd)
+            continue;
+        mut ArticulationLinkState s = this.linkStates[i];
+        if(d.jointType == ArticulationJointType::Spherical){
+            VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+            this.resolveLinkBasis(i, d, a0, a1, a2);
+            const VectorSingle dRot = a0 * dq[off] + a1 * dq[off + 1u] + a2 * dq[off + 2u];
+            s.jointRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(VectorSingle(s.jointRotation), ArticulationQuatFromRotVec(dRot))));
+            const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
+            s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
+        }
+        else{
+            for(u32 a = 0u; a < sub.dofCount; ++a){
+                const f32 cur = this.readLinkDofVal(VectorSingle(s.q3), a);
+                s.q3 = f32x4(this.withVecComp(VectorSingle(s.q3), a, cur + dq[off + cast<usize>(a)]), 0.0f);
+            }
+        }
+        if(enforceLimits)
+            this.clampLinkQ3ToLimits(i);
+    }
+    this.m_fkDirty = true;
+    if(this.m_hasPoseDependentSubspace)
+        this.refreshPoseDependentSubspaces();
+    this.computeForwardKinematics();
+}
+
+ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIkTarget> targets, in ArticulationIkParams params){
+    ArticulationIkResult res;
+    const usize n = this.linkDefs.size();
+    if(n == 0u || this.linkStates.size() != n)
+        return res;
+    if(targets.empty()){
+        res.converged = true;
+        return res;
+    }
+    this.syncDofStateInputs();
+    this.ensureLinkCaches();
+    this.refreshDetachedMask();
+    this.ensureForwardKinematicsValid();
+
+    const u32 maxIters = Max(1u, params.maxIterations);
+    const f32 posTol = Max(1.0e-5f, params.positionTolerance);
+    const f32 rotTol = Max(1.0e-5f, params.rotationTolerance);
+    const f32 stepScale = Clamp(params.stepScale, 0.05f, 1.0f);
+    const f32 dampingSq = Max(1.0e-4f, params.damping) * Max(1.0e-4f, params.damping);
+    const u32 totalDofs = this.totalDofCount();
+    const usize nd = cast<usize>(totalDofs);
+    if(nd == 0u)
+        return res;
+
+    if(params.method == ArticulationIkMethod::Dls){
+        for(u32 iter = 0u; iter < maxIters; ++iter){
+            f32 maxPosE = 0.0f;
+            f32 maxRotE = 0.0f;
+            this.evaluateIkErrors(targets, maxPosE, maxRotE);
+            res.maxPositionError = maxPosE;
+            res.maxRotationError = maxRotE;
+            res.iterations = iter;
+            if(maxPosE <= posTol && maxRotE <= rotTol){
+                res.converged = true;
+                break;
+            }
+
+            this.m_ikJRowsScratch.clear();
+            this.m_ikErrScratch.clear();
+            usize mRows = 0u;
+            for(usize ti = 0u; ti < targets.size(); ++ti){
+                in ArticulationIkTarget t = targets[ti];
+                const usize lIdx = cast<usize>(t.linkIndex);
+                if(lIdx >= n || this.isLinkDetached(lIdx))
+                    continue;
+                in Transform3D lXf = this.linkStates[lIdx].worldTransform;
+                const VectorSingle posL(lXf.position);
+                const VectorSingle rotL = SafeNormalizeQuat(VectorSingle(lXf.rotation));
+                const VectorSingle pCur = TransformPointValues(posL, rotL, VectorSingle(t.localOffset));
+                u32 dofOut = 0u;
+                this.computeLinkJacobianWithXfs(lIdx, pCur, true, Span<Transform3D>(), this.m_ikJacScratch, dofOut);
+                if(dofOut != totalDofs)
+                    continue;
+
+                if(t.matchPosition && t.positionWeight > 0.0f){
+                    const VectorSingle pe = (VectorSingle(t.targetPosition) - pCur) * t.positionWeight;
+                    const usize rowBase = mRows * nd;
+                    this.m_ikJRowsScratch.resize((mRows + 3u) * nd, 0.0f);
+                    for(usize c = 0u; c < nd; ++c){
+                        this.m_ikJRowsScratch[rowBase + c] = this.m_ikJacScratch[3u * nd + c] * t.positionWeight;
+                        this.m_ikJRowsScratch[rowBase + nd + c] = this.m_ikJacScratch[4u * nd + c] * t.positionWeight;
+                        this.m_ikJRowsScratch[rowBase + 2u * nd + c] = this.m_ikJacScratch[5u * nd + c] * t.positionWeight;
+                    }
+                    this.m_ikErrScratch.push_back(pe.x);
+                    this.m_ikErrScratch.push_back(pe.y);
+                    this.m_ikErrScratch.push_back(pe.z);
+                    mRows += 3u;
+                }
+                if(t.matchRotation && t.rotationWeight > 0.0f){
+                    const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(t.targetRotation));
+                    const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(rotL)));
+                    const VectorSingle re = ArticulationRotVecFromQuat(qErr) * t.rotationWeight;
+                    const usize rowBase = mRows * nd;
+                    this.m_ikJRowsScratch.resize((mRows + 3u) * nd, 0.0f);
+                    for(usize c = 0u; c < nd; ++c){
+                        this.m_ikJRowsScratch[rowBase + c] = this.m_ikJacScratch[0u * nd + c] * t.rotationWeight;
+                        this.m_ikJRowsScratch[rowBase + nd + c] = this.m_ikJacScratch[1u * nd + c] * t.rotationWeight;
+                        this.m_ikJRowsScratch[rowBase + 2u * nd + c] = this.m_ikJacScratch[2u * nd + c] * t.rotationWeight;
+                    }
+                    this.m_ikErrScratch.push_back(re.x);
+                    this.m_ikErrScratch.push_back(re.y);
+                    this.m_ikErrScratch.push_back(re.z);
+                    mRows += 3u;
+                }
+            }
+            if(mRows == 0u)
+                break;
+
+            const usize ndSimd = (nd / 4u) * 4u;
+            this.m_ikNormalMatScratch.assign(mRows * mRows, 0.0f);
+            for(usize r = 0u; r < mRows; ++r){
+                const usize rOff = r * nd;
+                for(usize c = r; c < mRows; ++c){
+                    const usize cOff = c * nd;
+                    VectorSingle vAcc(0.0f);
+                    for(usize k = 0u; k < ndSimd; k += 4u){
+                        const VectorSingle vr(this.m_ikJRowsScratch[rOff + k], this.m_ikJRowsScratch[rOff + k + 1u], this.m_ikJRowsScratch[rOff + k + 2u], this.m_ikJRowsScratch[rOff + k + 3u]);
+                        const VectorSingle vc(this.m_ikJRowsScratch[cOff + k], this.m_ikJRowsScratch[cOff + k + 1u], this.m_ikJRowsScratch[cOff + k + 2u], this.m_ikJRowsScratch[cOff + k + 3u]);
+                        vAcc = vAcc + vr * vc;
+                    }
+                    f32 acc = vAcc.x + vAcc.y + vAcc.z + vAcc.w;
+                    for(usize k = ndSimd; k < nd; ++k)
+                        acc += this.m_ikJRowsScratch[rOff + k] * this.m_ikJRowsScratch[cOff + k];
+                    if(r == c)
+                        acc += dampingSq;
+                    this.m_ikNormalMatScratch[r * mRows + c] = acc;
+                    this.m_ikNormalMatScratch[c * mRows + r] = acc;
+                }
+            }
+
+            this.m_ikDualSolScratch.resize(mRows);
+            for(usize r = 0u; r < mRows; ++r)
+                this.m_ikDualSolScratch[r] = this.m_ikErrScratch[r];
+            for(usize p = 0u; p < mRows; ++p){
+                usize bestRow = p;
+                f32 bestVal = Abs(VectorSingle(this.m_ikNormalMatScratch[p * mRows + p])).x;
+                for(usize r = p + 1u; r < mRows; ++r){
+                    const f32 v = Abs(VectorSingle(this.m_ikNormalMatScratch[r * mRows + p])).x;
+                    if(v > bestVal){
+                        bestVal = v;
+                        bestRow = r;
+                    }
+                }
+                if(bestVal <= 1.0e-12f)
+                    continue;
+                if(bestRow != p){
+                    for(usize c = p; c < mRows; ++c){
+                        const f32 tmp = this.m_ikNormalMatScratch[p * mRows + c];
+                        this.m_ikNormalMatScratch[p * mRows + c] = this.m_ikNormalMatScratch[bestRow * mRows + c];
+                        this.m_ikNormalMatScratch[bestRow * mRows + c] = tmp;
+                    }
+                    const f32 rhsTmp = this.m_ikDualSolScratch[p];
+                    this.m_ikDualSolScratch[p] = this.m_ikDualSolScratch[bestRow];
+                    this.m_ikDualSolScratch[bestRow] = rhsTmp;
+                }
+                const f32 invPiv = 1.0f / this.m_ikNormalMatScratch[p * mRows + p];
+                for(usize r = p + 1u; r < mRows; ++r){
+                    const f32 fac = this.m_ikNormalMatScratch[r * mRows + p] * invPiv;
+                    if(Abs(VectorSingle(fac)).x <= 1.0e-12f)
+                        continue;
+                    for(usize c = p; c < mRows; ++c)
+                        this.m_ikNormalMatScratch[r * mRows + c] -= fac * this.m_ikNormalMatScratch[p * mRows + c];
+                    this.m_ikDualSolScratch[r] -= fac * this.m_ikDualSolScratch[p];
+                }
+            }
+            for(usize rev = 0u; rev < mRows; ++rev){
+                const usize p = mRows - 1u - rev;
+                f32 rhs = this.m_ikDualSolScratch[p];
+                for(usize c = p + 1u; c < mRows; ++c)
+                    rhs -= this.m_ikNormalMatScratch[p * mRows + c] * this.m_ikDualSolScratch[c];
+                const f32 diag = this.m_ikNormalMatScratch[p * mRows + p];
+                if(Abs(VectorSingle(diag)).x > 1.0e-12f)
+                    this.m_ikDualSolScratch[p] = rhs / diag;
+                else
+                    this.m_ikDualSolScratch[p] = 0.0f;
+            }
+
+            this.m_ikDqScratch.assign(nd, 0.0f);
+            for(usize r = 0u; r < mRows; ++r){
+                const f32 dVal = this.m_ikDualSolScratch[r] * stepScale;
+                const VectorSingle dVec(dVal);
+                const usize rOff = r * nd;
+                for(usize c = 0u; c < ndSimd; c += 4u){
+                    const VectorSingle jv(this.m_ikJRowsScratch[rOff + c], this.m_ikJRowsScratch[rOff + c + 1u], this.m_ikJRowsScratch[rOff + c + 2u], this.m_ikJRowsScratch[rOff + c + 3u]);
+                    const VectorSingle curV(this.m_ikDqScratch[c], this.m_ikDqScratch[c + 1u], this.m_ikDqScratch[c + 2u], this.m_ikDqScratch[c + 3u]);
+                    const VectorSingle nextV = curV + jv * dVec;
+                    this.m_ikDqScratch[c] = nextV.x;
+                    this.m_ikDqScratch[c + 1u] = nextV.y;
+                    this.m_ikDqScratch[c + 2u] = nextV.z;
+                    this.m_ikDqScratch[c + 3u] = nextV.w;
+                }
+                for(usize c = ndSimd; c < nd; ++c)
+                    this.m_ikDqScratch[c] += this.m_ikJRowsScratch[rOff + c] * dVal;
+            }
+            f32 maxDq = 0.0f;
+            for(usize c = 0u; c < nd; ++c)
+                maxDq = Max(maxDq, Abs(VectorSingle(this.m_ikDqScratch[c])).x);
+            if(maxDq > 0.5f){
+                const f32 clScale = 0.5f / maxDq;
+                for(usize c = 0u; c < nd; ++c)
+                    this.m_ikDqScratch[c] *= clScale;
+            }
+            this.applyIkDeltaVector(Span<f32>(this.m_ikDqScratch.data(), this.m_ikDqScratch.size()), params.enforceLimits);
+        }
+    }
+    else if(params.method == ArticulationIkMethod::Ccd){
+        for(u32 iter = 0u; iter < maxIters; ++iter){
+            f32 maxPosE = 0.0f;
+            f32 maxRotE = 0.0f;
+            this.evaluateIkErrors(targets, maxPosE, maxRotE);
+            res.maxPositionError = maxPosE;
+            res.maxRotationError = maxRotE;
+            res.iterations = iter;
+            if(maxPosE <= posTol && maxRotE <= rotTol){
+                res.converged = true;
+                break;
+            }
+
+            for(usize ti = 0u; ti < targets.size(); ++ti){
+                in ArticulationIkTarget t = targets[ti];
+                const usize tIdx = cast<usize>(t.linkIndex);
+                if(tIdx >= n || this.isLinkDetached(tIdx))
+                    continue;
+                this.m_ikChainScratch.clear();
+                usize walk = tIdx;
+                usize rootIdx = s_NullIndex;
+                while(walk < n && !this.isLinkDetached(walk)){
+                    if(this.isRootLink(walk)){
+                        rootIdx = walk;
+                        break;
+                    }
+                    this.m_ikChainScratch.push_back(walk);
+                    walk = cast<usize>(this.linkDefs[walk].parentIndex);
+                }
+                for(usize ci = 0u; ci < this.m_ikChainScratch.size(); ++ci){
+                    const usize cur = this.m_ikChainScratch[ci];
+                    in ArticulationLinkDef d = this.linkDefs[cur];
+                    mut ArticulationLinkState s = this.linkStates[cur];
+                    in Transform3D endXf = this.linkStates[tIdx].worldTransform;
+                    const VectorSingle endPos = TransformPointValues(VectorSingle(endXf.position), SafeNormalizeQuat(VectorSingle(endXf.rotation)), VectorSingle(t.localOffset));
+                    const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(endXf.rotation));
+                    in Transform3D parXf = this.linkStates[d.parentIndex].worldTransform;
+                    const Transform3D jWorld = ComposeTransform(parXf, d.parentToJoint);
+                    const VectorSingle pJ(jWorld.position);
+                    const VectorSingle qJ = SafeNormalizeQuat(VectorSingle(jWorld.rotation));
+
+                    if(d.jointType == ArticulationJointType::Revolute || d.jointType == ArticulationJointType::Helical){
+                        VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                        this.resolveLinkBasis(cur, d, a0, a1, a2);
+                        const VectorSingle axW = Vector3Rotate(a0, qJ);
+                        f32 dTheta = 0.0f;
+                        if(t.matchPosition && t.positionWeight > 0.0f){
+                            const VectorSingle toCur = endPos - pJ;
+                            const VectorSingle toGoal = VectorSingle(t.targetPosition) - pJ;
+                            const VectorSingle v1 = toCur - axW * Dot(toCur.xyz, axW.xyz);
+                            const VectorSingle v2 = toGoal - axW * Dot(toGoal.xyz, axW.xyz);
+                            const f32 l1 = Length(v1.xyz);
+                            const f32 l2 = Length(v2.xyz);
+                            if(l1 > 1.0e-5f && l2 > 1.0e-5f){
+                                const VectorSingle u1 = v1 * (1.0f / l1);
+                                const VectorSingle u2 = v2 * (1.0f / l2);
+                                dTheta += ATan2(VectorSingle(Dot(axW.xyz, Cross(u1, u2).xyz)), VectorSingle(Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f))).x * t.positionWeight;
+                            }
+                        }
+                        if(t.matchRotation && t.rotationWeight > 0.0f){
+                            const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(t.targetRotation));
+                            const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
+                            dTheta += Dot(ArticulationRotVecFromQuat(qErr).xyz, axW.xyz) * t.rotationWeight;
+                        }
+                        dTheta = Clamp(dTheta * stepScale, -0.5f, 0.5f);
+                        s.q3 = f32x4(s.q3.x + dTheta, s.q3.y, s.q3.z, 0.0f);
+                        if(params.enforceLimits)
+                            this.clampLinkQ3ToLimits(cur);
+                    }
+                    else if(d.jointType == ArticulationJointType::Prismatic && t.matchPosition && t.positionWeight > 0.0f){
+                        VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                        this.resolveLinkBasis(cur, d, a0, a1, a2);
+                        const VectorSingle axW = Vector3Rotate(a0, qJ);
+                        const f32 dSlide = Clamp(Dot((VectorSingle(t.targetPosition) - endPos).xyz, axW.xyz) * stepScale * t.positionWeight, -0.5f, 0.5f);
+                        s.q3 = f32x4(s.q3.x + dSlide, s.q3.y, s.q3.z, 0.0f);
+                        if(params.enforceLimits)
+                            this.clampLinkQ3ToLimits(cur);
+                    }
+                    else if(d.jointType == ArticulationJointType::Planar){
+                        VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                        this.resolveLinkBasis(cur, d, a0, a1, a2);
+                        const VectorSingle ax0W = Vector3Rotate(a0, qJ);
+                        const VectorSingle ax1W = Vector3Rotate(a1, qJ);
+                        const VectorSingle ax2W = Vector3Rotate(a2, qJ);
+                        f32 dTheta = 0.0f;
+                        if(t.matchPosition && t.positionWeight > 0.0f){
+                            const VectorSingle toCur = endPos - pJ;
+                            const VectorSingle toGoal = VectorSingle(t.targetPosition) - pJ;
+                            const VectorSingle v1 = toCur - ax2W * Dot(toCur.xyz, ax2W.xyz);
+                            const VectorSingle v2 = toGoal - ax2W * Dot(toGoal.xyz, ax2W.xyz);
+                            const f32 l1 = Length(v1.xyz);
+                            const f32 l2 = Length(v2.xyz);
+                            if(l1 > 1.0e-5f && l2 > 1.0e-5f){
+                                const VectorSingle u1 = v1 * (1.0f / l1);
+                                const VectorSingle u2 = v2 * (1.0f / l2);
+                                dTheta += ATan2(VectorSingle(Dot(ax2W.xyz, Cross(u1, u2).xyz)), VectorSingle(Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f))).x * t.positionWeight;
+                            }
+                        }
+                        if(t.matchRotation && t.rotationWeight > 0.0f){
+                            const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(t.targetRotation));
+                            const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
+                            dTheta += Dot(ArticulationRotVecFromQuat(qErr).xyz, ax2W.xyz) * t.rotationWeight;
+                        }
+                        dTheta = Clamp(dTheta * stepScale, -0.5f, 0.5f);
+                        s.q3 = f32x4(s.q3.x, s.q3.y, s.q3.z + dTheta, 0.0f);
+                        if(t.matchPosition && t.positionWeight > 0.0f){
+                            for(usize kRev = 0u; kRev <= ci; ++kRev)
+                                this.recomputeLinkFkTransform(this.m_ikChainScratch[ci - kRev]);
+                            in Transform3D endPostRotXf = this.linkStates[tIdx].worldTransform;
+                            const VectorSingle endPostRotPos = TransformPointValues(VectorSingle(endPostRotXf.position), SafeNormalizeQuat(VectorSingle(endPostRotXf.rotation)), VectorSingle(t.localOffset));
+                            const VectorSingle linDiff = VectorSingle(t.targetPosition) - endPostRotPos;
+                            const f32 dX = Clamp(Dot(linDiff.xyz, ax0W.xyz) * stepScale * t.positionWeight, -0.5f, 0.5f);
+                            const f32 dY = Clamp(Dot(linDiff.xyz, ax1W.xyz) * stepScale * t.positionWeight, -0.5f, 0.5f);
+                            s.q3 = f32x4(s.q3.x + dX, s.q3.y + dY, s.q3.z, 0.0f);
+                        }
+                        if(params.enforceLimits)
+                            this.clampLinkQ3ToLimits(cur);
+                    }
+                    else if(d.jointType == ArticulationJointType::Spherical || d.jointType == ArticulationJointType::Universal){
+                        VectorSingle rotDeltaW(0.0f);
+                        if(t.matchPosition && t.positionWeight > 0.0f){
+                            const VectorSingle toCur = endPos - pJ;
+                            const VectorSingle toGoal = VectorSingle(t.targetPosition) - pJ;
+                            const f32 l1 = Length(toCur.xyz);
+                            const f32 l2 = Length(toGoal.xyz);
+                            if(l1 > 1.0e-5f && l2 > 1.0e-5f){
+                                const VectorSingle u1 = toCur * (1.0f / l1);
+                                const VectorSingle u2 = toGoal * (1.0f / l2);
+                                const VectorSingle cr = Cross(u1, u2);
+                                const f32 sinA = Length(cr.xyz);
+                                const f32 cosA = Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f);
+                                if(sinA > 1.0e-6f){
+                                    const f32 ang = ATan2(VectorSingle(sinA), VectorSingle(cosA)).x;
+                                    rotDeltaW = rotDeltaW + (cr * (ang / sinA)) * t.positionWeight;
+                                }
+                            }
+                        }
+                        if(t.matchRotation && t.rotationWeight > 0.0f){
+                            const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(t.targetRotation));
+                            const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
+                            rotDeltaW = rotDeltaW + ArticulationRotVecFromQuat(qErr) * t.rotationWeight;
+                        }
+                        const f32 deltaLen = Length(rotDeltaW.xyz) * stepScale;
+                        if(deltaLen > 1.0e-6f){
+                            const VectorSingle clampedW = SafeNormalizeVec3(rotDeltaW, VectorSingle(0.0f)) * Min(0.5f, deltaLen);
+                            const VectorSingle dLocalJ = Vector3InverseRotate(clampedW, qJ);
+                            if(d.jointType == ArticulationJointType::Spherical){
+                                VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                                this.resolveLinkBasis(cur, d, a0, a1, a2);
+                                const VectorSingle newJRot = SafeNormalizeQuat(QuaternionMultiply(ArticulationQuatFromRotVec(dLocalJ), VectorSingle(s.jointRotation)));
+                                s.jointRotation = f32x4(newJRot);
+                                const VectorSingle rv = ArticulationRotVecFromQuat(newJRot);
+                                s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
+                            }
+                            else{
+                                VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                                this.resolveLinkBasis(cur, d, a0, a1, a2);
+                                s.q3 = f32x4(s.q3.x + Dot(dLocalJ.xyz, a0.xyz), s.q3.y + Dot(dLocalJ.xyz, a1.xyz), s.q3.z, 0.0f);
+                            }
+                            if(params.enforceLimits)
+                                this.clampLinkQ3ToLimits(cur);
+                        }
+                    }
+                    for(usize kRev = 0u; kRev <= ci; ++kRev)
+                        this.recomputeLinkFkTransform(this.m_ikChainScratch[ci - kRev]);
+                    this.markPoseDirty();
+                }
+                if(rootIdx < n && this.isFloatingRootLink(rootIdx)){
+                    in Transform3D endXf = this.linkStates[tIdx].worldTransform;
+                    const VectorSingle endPos = TransformPointValues(VectorSingle(endXf.position), SafeNormalizeQuat(VectorSingle(endXf.rotation)), VectorSingle(t.localOffset));
+                    const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(endXf.rotation));
+                    VectorSingle rootPos(this.linkStates[rootIdx].worldTransform.position);
+                    VectorSingle rootRot = SafeNormalizeQuat(VectorSingle(this.linkStates[rootIdx].worldTransform.rotation));
+                    if(rootIdx == 0u){
+                        rootPos = VectorSingle(this.baseTransform.position);
+                        rootRot = SafeNormalizeQuat(VectorSingle(this.baseTransform.rotation));
+                    }
+                    VectorSingle rotDeltaW(0.0f);
+                    if(t.matchPosition && t.positionWeight > 0.0f && tIdx != rootIdx){
+                        const VectorSingle toCur = endPos - rootPos;
+                        const VectorSingle toGoal = VectorSingle(t.targetPosition) - rootPos;
+                        const f32 l1 = Length(toCur.xyz);
+                        const f32 l2 = Length(toGoal.xyz);
+                        if(l1 > 1.0e-5f && l2 > 1.0e-5f){
+                            const VectorSingle u1 = toCur * (1.0f / l1);
+                            const VectorSingle u2 = toGoal * (1.0f / l2);
+                            const VectorSingle cr = Cross(u1, u2);
+                            const f32 sinA = Length(cr.xyz);
+                            const f32 cosA = Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f);
+                            if(sinA > 1.0e-6f){
+                                const f32 ang = ATan2(VectorSingle(sinA), VectorSingle(cosA)).x;
+                                rotDeltaW = rotDeltaW + (cr * (ang / sinA)) * t.positionWeight;
+                            }
+                        }
+                    }
+                    if(t.matchRotation && t.rotationWeight > 0.0f){
+                        const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(t.targetRotation));
+                        const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
+                        rotDeltaW = rotDeltaW + ArticulationRotVecFromQuat(qErr) * t.rotationWeight;
+                    }
+                    const f32 rLen = Length(rotDeltaW.xyz) * stepScale;
+                    if(rLen > 1.0e-6f){
+                        const VectorSingle dqRotW = ArticulationQuatFromRotVec(SafeNormalizeVec3(rotDeltaW, VectorSingle(0.0f)) * Min(0.5f, rLen));
+                        const VectorSingle newRootRot = SafeNormalizeQuat(QuaternionMultiply(dqRotW, rootRot));
+                        if(rootIdx == 0u)
+                            this.baseTransform.rotation = f32x4(newRootRot);
+                        else
+                            this.linkStates[rootIdx].worldTransform.rotation = f32x4(newRootRot);
+                        this.computeForwardKinematics();
+                    }
+                    if(t.matchPosition && t.positionWeight > 0.0f){
+                        in Transform3D postRotEndXf = this.linkStates[tIdx].worldTransform;
+                        const VectorSingle postRotEndPos = TransformPointValues(VectorSingle(postRotEndXf.position), SafeNormalizeQuat(VectorSingle(postRotEndXf.rotation)), VectorSingle(t.localOffset));
+                        const VectorSingle linDelta = (VectorSingle(t.targetPosition) - postRotEndPos) * Clamp(stepScale * t.positionWeight, 0.0f, 1.0f);
+                        if(rootIdx == 0u)
+                            this.baseTransform.position = f32x4(VectorSingle(this.baseTransform.position) + linDelta, 0.0f);
+                        else
+                            this.linkStates[rootIdx].worldTransform.position = f32x4(VectorSingle(this.linkStates[rootIdx].worldTransform.position) + linDelta, 0.0f);
+                        this.computeForwardKinematics();
+                    }
+                    this.markPoseDirty();
+                }
+                if(targets.size() > 1u)
+                    this.computeForwardKinematics();
+            }
+        }
+    }
+    else{
+        for(u32 iter = 0u; iter < maxIters; ++iter){
+            f32 maxPosE = 0.0f;
+            f32 maxRotE = 0.0f;
+            this.evaluateIkErrors(targets, maxPosE, maxRotE);
+            res.maxPositionError = maxPosE;
+            res.maxRotationError = maxRotE;
+            res.iterations = iter;
+            if(maxPosE <= posTol && maxRotE <= rotTol){
+                res.converged = true;
+                break;
+            }
+
+            for(usize ti = 0u; ti < targets.size(); ++ti){
+                in ArticulationIkTarget t = targets[ti];
+                const usize tIdx = cast<usize>(t.linkIndex);
+                const b8 wantPos = t.matchPosition && t.positionWeight > 0.0f;
+                const b8 wantRot = t.matchRotation && t.rotationWeight > 0.0f;
+                if(tIdx >= n || this.isLinkDetached(tIdx) || (!wantPos && !wantRot))
+                    continue;
+
+                this.m_ikChainScratch.clear();
+                usize walk = tIdx;
+                usize rootIdx = s_NullIndex;
+                while(walk < n && !this.isLinkDetached(walk)){
+                    if(this.isRootLink(walk)){
+                        rootIdx = walk;
+                        break;
+                    }
+                    this.m_ikChainScratch.push_back(walk);
+                    walk = cast<usize>(this.linkDefs[walk].parentIndex);
+                }
+                const usize cLen = this.m_ikChainScratch.size();
+                for(usize a = 0u; a < cLen / 2u; ++a){
+                    const usize tmp = this.m_ikChainScratch[a];
+                    this.m_ikChainScratch[a] = this.m_ikChainScratch[cLen - 1u - a];
+                    this.m_ikChainScratch[cLen - 1u - a] = tmp;
+                }
+                const b8 floatingRoot = (rootIdx < n && this.isFloatingRootLink(rootIdx));
+                if(cLen == 0u && !floatingRoot)
+                    continue;
+
+                if(wantPos){
+                    const f32 posBlend = Clamp(stepScale * t.positionWeight, 0.0f, 1.0f);
+                    if(cLen == 0u){
+                        in Transform3D endXf = this.linkStates[tIdx].worldTransform;
+                        const VectorSingle endPos = TransformPointValues(VectorSingle(endXf.position), SafeNormalizeQuat(VectorSingle(endXf.rotation)), VectorSingle(t.localOffset));
+                        const VectorSingle linDelta = (VectorSingle(t.targetPosition) - endPos) * posBlend;
+                        if(rootIdx == 0u)
+                            this.baseTransform.position = f32x4(VectorSingle(this.baseTransform.position) + linDelta, 0.0f);
+                        else
+                            this.linkStates[rootIdx].worldTransform.position = f32x4(VectorSingle(this.linkStates[rootIdx].worldTransform.position) + linDelta, 0.0f);
+                        this.computeForwardKinematics();
+                    }
+                    else{
+                        this.m_ikPtsScratch.resize(cLen + 1u);
+                        for(usize k = 0u; k < cLen; ++k){
+                            in ArticulationLinkDef dK = this.linkDefs[this.m_ikChainScratch[k]];
+                            in Transform3D pXf = this.linkStates[dK.parentIndex].worldTransform;
+                            this.m_ikPtsScratch[k] = f32x4(TransformPointValues(VectorSingle(pXf.position), SafeNormalizeQuat(VectorSingle(pXf.rotation)), VectorSingle(dK.parentToJoint.position)), 0.0f);
+                        }
+                        in Transform3D endXf = this.linkStates[tIdx].worldTransform;
+                        this.m_ikPtsScratch[cLen] = f32x4(TransformPointValues(VectorSingle(endXf.position), SafeNormalizeQuat(VectorSingle(endXf.rotation)), VectorSingle(t.localOffset)), 0.0f);
+
+                        this.m_ikSegLensScratch.resize(cLen);
+                        for(usize k = 0u; k < cLen; ++k)
+                            this.m_ikSegLensScratch[k] = Max(1.0e-5f, Length((VectorSingle(this.m_ikPtsScratch[k + 1u]) - VectorSingle(this.m_ikPtsScratch[k])).xyz));
+
+                        const VectorSingle rootPin = VectorSingle(this.m_ikPtsScratch[0u]);
+                        const VectorSingle goalPt = Lerp(VectorSingle(this.m_ikPtsScratch[cLen]), VectorSingle(t.targetPosition), posBlend);
+                        this.m_ikPtsScratch[cLen] = f32x4(goalPt, 0.0f);
+                        for(usize rev = 0u; rev < cLen; ++rev){
+                            const usize k = cLen - 1u - rev;
+                            in ArticulationLinkDef dK = this.linkDefs[this.m_ikChainScratch[k]];
+                            const VectorSingle pNext(this.m_ikPtsScratch[k + 1u]);
+                            const VectorSingle pCur(this.m_ikPtsScratch[k]);
+                            if(dK.jointType == ArticulationJointType::Prismatic || dK.jointType == ArticulationJointType::Planar){
+                                in Transform3D parXfK = this.linkStates[dK.parentIndex].worldTransform;
+                                const VectorSingle qJK = SafeNormalizeQuat(QuaternionMultiply(SafeNormalizeQuat(VectorSingle(parXfK.rotation)), SafeNormalizeQuat(VectorSingle(dK.parentToJoint.rotation))));
+                                VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                                this.resolveLinkBasis(this.m_ikChainScratch[k], dK, a0, a1, a2);
+                                const VectorSingle span = pNext - pCur;
+                                if(dK.jointType == ArticulationJointType::Prismatic){
+                                    const VectorSingle axW = Vector3Rotate(a0, qJK);
+                                    const VectorSingle perp = span - axW * Dot(span.xyz, axW.xyz);
+                                    this.m_ikPtsScratch[k] = f32x4(pCur + span - perp, 0.0f);
+                                }
+                                else{
+                                    const VectorSingle ax2W = Vector3Rotate(a2, qJK);
+                                    const VectorSingle outPlane = ax2W * Dot(span.xyz, ax2W.xyz);
+                                    this.m_ikPtsScratch[k] = f32x4(pNext - outPlane, 0.0f);
+                                }
+                            }
+                            else{
+                                const VectorSingle dir = SafeNormalizeVec3(pCur - pNext, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                this.m_ikPtsScratch[k] = f32x4(pNext + dir * this.m_ikSegLensScratch[k], 0.0f);
+                            }
+                        }
+                        if(floatingRoot){
+                            const VectorSingle rootShift = (VectorSingle(this.m_ikPtsScratch[0u]) - rootPin) * posBlend;
+                            if(rootIdx == 0u)
+                                this.baseTransform.position = f32x4(VectorSingle(this.baseTransform.position) + rootShift, 0.0f);
+                            else
+                                this.linkStates[rootIdx].worldTransform.position = f32x4(VectorSingle(this.linkStates[rootIdx].worldTransform.position) + rootShift, 0.0f);
+                            this.m_ikPtsScratch[0u] = f32x4(rootPin + rootShift, 0.0f);
+                        }
+                        else{
+                            this.m_ikPtsScratch[0u] = f32x4(rootPin, 0.0f);
+                        }
+                        for(usize k = 0u; k < cLen; ++k){
+                            in ArticulationLinkDef dK = this.linkDefs[this.m_ikChainScratch[k]];
+                            if(dK.jointType == ArticulationJointType::Prismatic || dK.jointType == ArticulationJointType::Planar)
+                                continue;
+                            const VectorSingle pCur(this.m_ikPtsScratch[k]);
+                            const VectorSingle dir = SafeNormalizeVec3(VectorSingle(this.m_ikPtsScratch[k + 1u]) - pCur, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                            this.m_ikPtsScratch[k + 1u] = f32x4(pCur + dir * this.m_ikSegLensScratch[k], 0.0f);
+                        }
+
+                        for(usize k = 0u; k < cLen; ++k){
+                            const usize lIdx = this.m_ikChainScratch[k];
+                            if(k > 0u || floatingRoot)
+                                this.recomputeLinkFkTransform(lIdx);
+                            in ArticulationLinkDef d = this.linkDefs[lIdx];
+                            mut ArticulationLinkState s = this.linkStates[lIdx];
+                            in Transform3D pXf = this.linkStates[d.parentIndex].worldTransform;
+                            const Transform3D jWorld = ComposeTransform(pXf, d.parentToJoint);
+                            const VectorSingle pJ(jWorld.position);
+                            const VectorSingle qJ = SafeNormalizeQuat(VectorSingle(jWorld.rotation));
+
+                            VectorSingle curChildPt(0.0f);
+                            if(k + 1u < cLen){
+                                in ArticulationLinkDef dNext = this.linkDefs[this.m_ikChainScratch[k + 1u]];
+                                in Transform3D cXf = this.linkStates[lIdx].worldTransform;
+                                curChildPt = TransformPointValues(VectorSingle(cXf.position), SafeNormalizeQuat(VectorSingle(cXf.rotation)), VectorSingle(dNext.parentToJoint.position));
+                            }
+                            else{
+                                in Transform3D cXf = this.linkStates[lIdx].worldTransform;
+                                curChildPt = TransformPointValues(VectorSingle(cXf.position), SafeNormalizeQuat(VectorSingle(cXf.rotation)), VectorSingle(t.localOffset));
+                            }
+                            const VectorSingle desDir = VectorSingle(this.m_ikPtsScratch[k + 1u]) - pJ;
+                            const VectorSingle curDir = curChildPt - pJ;
+                            const f32 ld = Length(desDir.xyz);
+                            const f32 lc = Length(curDir.xyz);
+                            if(d.jointType == ArticulationJointType::Prismatic){
+                                VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                                this.resolveLinkBasis(lIdx, d, a0, a1, a2);
+                                const VectorSingle axW = Vector3Rotate(a0, qJ);
+                                const f32 dSlide = Clamp(Dot((VectorSingle(this.m_ikPtsScratch[k + 1u]) - curChildPt).xyz, axW.xyz), -0.5f, 0.5f);
+                                s.q3 = f32x4(s.q3.x + dSlide, s.q3.y, s.q3.z, 0.0f);
+                                if(params.enforceLimits)
+                                    this.clampLinkQ3ToLimits(lIdx);
+                            }
+                            else if(d.jointType == ArticulationJointType::Planar){
+                                VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                                this.resolveLinkBasis(lIdx, d, a0, a1, a2);
+                                const VectorSingle ax0W = Vector3Rotate(a0, qJ);
+                                const VectorSingle ax1W = Vector3Rotate(a1, qJ);
+                                const VectorSingle ax2W = Vector3Rotate(a2, qJ);
+                                if(ld > 1.0e-5f && lc > 1.0e-5f){
+                                    const VectorSingle v1 = curDir - ax2W * Dot(curDir.xyz, ax2W.xyz);
+                                    const VectorSingle v2 = desDir - ax2W * Dot(desDir.xyz, ax2W.xyz);
+                                    const f32 l1 = Length(v1.xyz);
+                                    const f32 l2 = Length(v2.xyz);
+                                    if(l1 > 1.0e-5f && l2 > 1.0e-5f){
+                                        const VectorSingle u1 = v1 * (1.0f / l1);
+                                        const VectorSingle u2 = v2 * (1.0f / l2);
+                                        const f32 dAng = Clamp(ATan2(VectorSingle(Dot(ax2W.xyz, Cross(u1, u2).xyz)), VectorSingle(Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f))).x, -0.5f, 0.5f);
+                                        s.q3 = f32x4(s.q3.x, s.q3.y, s.q3.z + dAng, 0.0f);
+                                        this.recomputeLinkFkTransform(lIdx);
+                                    }
+                                }
+                                VectorSingle postRotPt(0.0f);
+                                if(k + 1u < cLen){
+                                    in ArticulationLinkDef dNext = this.linkDefs[this.m_ikChainScratch[k + 1u]];
+                                    in Transform3D cXf = this.linkStates[lIdx].worldTransform;
+                                    postRotPt = TransformPointValues(VectorSingle(cXf.position), SafeNormalizeQuat(VectorSingle(cXf.rotation)), VectorSingle(dNext.parentToJoint.position));
+                                }
+                                else{
+                                    in Transform3D cXf = this.linkStates[lIdx].worldTransform;
+                                    postRotPt = TransformPointValues(VectorSingle(cXf.position), SafeNormalizeQuat(VectorSingle(cXf.rotation)), VectorSingle(t.localOffset));
+                                }
+                                const VectorSingle diffP = VectorSingle(this.m_ikPtsScratch[k + 1u]) - postRotPt;
+                                const f32 dX = Clamp(Dot(diffP.xyz, ax0W.xyz), -0.5f, 0.5f);
+                                const f32 dY = Clamp(Dot(diffP.xyz, ax1W.xyz), -0.5f, 0.5f);
+                                s.q3 = f32x4(s.q3.x + dX, s.q3.y + dY, s.q3.z, 0.0f);
+                                if(params.enforceLimits)
+                                    this.clampLinkQ3ToLimits(lIdx);
+                            }
+                            else if(ld > 1.0e-5f && lc > 1.0e-5f){
+                                if(d.jointType == ArticulationJointType::Revolute || d.jointType == ArticulationJointType::Helical){
+                                    VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                                    this.resolveLinkBasis(lIdx, d, a0, a1, a2);
+                                    const VectorSingle axW = Vector3Rotate(a0, qJ);
+                                    const VectorSingle v1 = curDir - axW * Dot(curDir.xyz, axW.xyz);
+                                    const VectorSingle v2 = desDir - axW * Dot(desDir.xyz, axW.xyz);
+                                    const f32 l1 = Length(v1.xyz);
+                                    const f32 l2 = Length(v2.xyz);
+                                    if(l1 > 1.0e-5f && l2 > 1.0e-5f){
+                                        const VectorSingle u1 = v1 * (1.0f / l1);
+                                        const VectorSingle u2 = v2 * (1.0f / l2);
+                                        const f32 dAng = ATan2(VectorSingle(Dot(axW.xyz, Cross(u1, u2).xyz)), VectorSingle(Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f))).x;
+                                        s.q3 = f32x4(s.q3.x + dAng, s.q3.y, s.q3.z, 0.0f);
+                                        if(params.enforceLimits)
+                                            this.clampLinkQ3ToLimits(lIdx);
+                                    }
+                                }
+                                else if(d.jointType == ArticulationJointType::Spherical || d.jointType == ArticulationJointType::Universal){
+                                    const VectorSingle u1 = curDir * (1.0f / lc);
+                                    const VectorSingle u2 = desDir * (1.0f / ld);
+                                    const VectorSingle cr = Cross(u1, u2);
+                                    const f32 sinA = Length(cr.xyz);
+                                    const f32 cosA = Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f);
+                                    if(sinA > 1.0e-6f){
+                                        const f32 ang = ATan2(VectorSingle(sinA), VectorSingle(cosA)).x;
+                                        const VectorSingle dLocalJ = Vector3InverseRotate(cr * (ang / sinA), qJ);
+                                        if(d.jointType == ArticulationJointType::Spherical){
+                                            VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                                            this.resolveLinkBasis(lIdx, d, a0, a1, a2);
+                                            const VectorSingle newJRot = SafeNormalizeQuat(QuaternionMultiply(ArticulationQuatFromRotVec(dLocalJ), VectorSingle(s.jointRotation)));
+                                            s.jointRotation = f32x4(newJRot);
+                                            const VectorSingle rv = ArticulationRotVecFromQuat(newJRot);
+                                            s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
+                                        }
+                                        else{
+                                            VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                                            this.resolveLinkBasis(lIdx, d, a0, a1, a2);
+                                            s.q3 = f32x4(s.q3.x + Dot(dLocalJ.xyz, a0.xyz), s.q3.y + Dot(dLocalJ.xyz, a1.xyz), s.q3.z, 0.0f);
+                                        }
+                                        if(params.enforceLimits)
+                                            this.clampLinkQ3ToLimits(lIdx);
+                                    }
+                                }
+                            }
+                            this.recomputeLinkFkTransform(lIdx);
+                            this.markPoseDirty();
+                        }
+                    }
+                }
+
+                if(wantRot){
+                    this.computeForwardKinematics();
+                    const f32 rotScale = Clamp(stepScale * t.rotationWeight, 0.0f, 1.0f);
+                    const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(t.targetRotation));
+                    if(floatingRoot){
+                        const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(this.linkStates[tIdx].worldTransform.rotation));
+                        const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
+                        const VectorSingle rotVec = ArticulationRotVecFromQuat(qErr) * rotScale;
+                        const f32 rLen = Length(rotVec.xyz);
+                        if(rLen > 1.0e-6f){
+                            const VectorSingle dqW = ArticulationQuatFromRotVec(SafeNormalizeVec3(rotVec, VectorSingle(0.0f)) * Min(0.5f, rLen));
+                            if(rootIdx == 0u)
+                                this.baseTransform.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(dqW, SafeNormalizeQuat(VectorSingle(this.baseTransform.rotation)))));
+                            else
+                                this.linkStates[rootIdx].worldTransform.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(dqW, SafeNormalizeQuat(VectorSingle(this.linkStates[rootIdx].worldTransform.rotation)))));
+                            this.computeForwardKinematics();
+                        }
+                    }
+                    for(usize rev = 0u; rev < cLen; ++rev){
+                        const usize lIdx = this.m_ikChainScratch[cLen - 1u - rev];
+                        in ArticulationLinkDef d = this.linkDefs[lIdx];
+                        mut ArticulationLinkState s = this.linkStates[lIdx];
+                        const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(this.linkStates[tIdx].worldTransform.rotation));
+                        const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
+                        const VectorSingle rotVec = ArticulationRotVecFromQuat(qErr) * rotScale;
+                        if(LengthSq(rotVec.xyz) <= 1.0e-12f)
+                            continue;
+                        in Transform3D pXf = this.linkStates[d.parentIndex].worldTransform;
+                        const Transform3D jWorld = ComposeTransform(pXf, d.parentToJoint);
+                        const VectorSingle qJ = SafeNormalizeQuat(VectorSingle(jWorld.rotation));
+                        if(d.jointType == ArticulationJointType::Revolute || d.jointType == ArticulationJointType::Helical){
+                            VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                            this.resolveLinkBasis(lIdx, d, a0, a1, a2);
+                            const VectorSingle axW = Vector3Rotate(a0, qJ);
+                            const f32 dAng = Clamp(Dot(rotVec.xyz, axW.xyz), -0.5f, 0.5f);
+                            s.q3 = f32x4(s.q3.x + dAng, s.q3.y, s.q3.z, 0.0f);
+                        }
+                        else if(d.jointType == ArticulationJointType::Planar){
+                            VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                            this.resolveLinkBasis(lIdx, d, a0, a1, a2);
+                            const VectorSingle ax2W = Vector3Rotate(a2, qJ);
+                            const f32 dAng = Clamp(Dot(rotVec.xyz, ax2W.xyz), -0.5f, 0.5f);
+                            s.q3 = f32x4(s.q3.x, s.q3.y, s.q3.z + dAng, 0.0f);
+                        }
+                        else if(d.jointType == ArticulationJointType::Spherical || d.jointType == ArticulationJointType::Universal){
+                            const f32 rLen = Length(rotVec.xyz);
+                            const VectorSingle clampedW = SafeNormalizeVec3(rotVec, VectorSingle(0.0f)) * Min(0.5f, rLen);
+                            const VectorSingle dLocalJ = Vector3InverseRotate(clampedW, qJ);
+                            VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
+                            this.resolveLinkBasis(lIdx, d, a0, a1, a2);
+                            if(d.jointType == ArticulationJointType::Spherical){
+                                const VectorSingle newJRot = SafeNormalizeQuat(QuaternionMultiply(ArticulationQuatFromRotVec(dLocalJ), VectorSingle(s.jointRotation)));
+                                s.jointRotation = f32x4(newJRot);
+                                const VectorSingle rv = ArticulationRotVecFromQuat(newJRot);
+                                s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
+                            }
+                            else{
+                                s.q3 = f32x4(s.q3.x + Dot(dLocalJ.xyz, a0.xyz), s.q3.y + Dot(dLocalJ.xyz, a1.xyz), s.q3.z, 0.0f);
+                            }
+                        }
+                        if(params.enforceLimits)
+                            this.clampLinkQ3ToLimits(lIdx);
+                        for(usize fk = cLen - 1u - rev; fk < cLen; ++fk)
+                            this.recomputeLinkFkTransform(this.m_ikChainScratch[fk]);
+                    }
+                    this.markPoseDirty();
+                }
+
+                if(targets.size() > 1u)
+                    this.computeForwardKinematics();
+            }
+        }
+    }
+
+    if(this.m_fkDirty)
+        this.computeForwardKinematics();
+    if(!res.converged){
+        f32 finalPosE = 0.0f;
+        f32 finalRotE = 0.0f;
+        this.evaluateIkErrors(targets, finalPosE, finalRotE);
+        res.maxPositionError = finalPosE;
+        res.maxRotationError = finalRotE;
+        res.iterations = maxIters;
+        res.converged = (finalPosE <= posTol && finalRotE <= rotTol);
+    }
+    this.commitDofStateOutputs();
+    return res;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

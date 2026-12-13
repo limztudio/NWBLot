@@ -1,0 +1,1096 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsWorld::recycleHullSlot(in u32 slot){
+    if(slot >= this.m_hullShapes.size())
+        return;
+    this.m_hullShapes[slot] = HullShape();
+    if(slot < this.m_hullLocalAabbs.size())
+        this.m_hullLocalAabbs[slot] = Aabb3D();
+    if(slot < this.m_hullRefCounts.size())
+        this.m_hullRefCounts[slot] = 0u;
+    if(slot < this.m_hullOwnedByUser.size())
+        this.m_hullOwnedByUser[slot] = 0u;
+    this.m_freeHullShapeIds.push_back(slot);
+    ++this.m_hullPoolVersion;
+}
+
+u32 PhysicsWorld::allocateHullShapeWithOwnership(in HullShape hull, in b8 ownedByUser){
+    u32 slot = s_NullIndex;
+    if(!this.m_freeHullShapeIds.empty()){
+        slot = this.m_freeHullShapeIds[this.m_freeHullShapeIds.size() - 1u];
+        this.m_freeHullShapeIds.pop_back();
+        this.m_hullShapes[slot] = hull;
+    }
+    else{
+        slot = cast<u32>(this.m_hullShapes.size());
+        this.m_hullShapes.push_back(hull);
+    }
+    if(this.m_hullLocalAabbs.size() < this.m_hullShapes.size())
+        this.m_hullLocalAabbs.resize(this.m_hullShapes.size());
+    if(this.m_hullRefCounts.size() < this.m_hullShapes.size())
+        this.m_hullRefCounts.resize(this.m_hullShapes.size(), 0u);
+    if(this.m_hullGenerations.size() < this.m_hullShapes.size())
+        this.m_hullGenerations.resize(this.m_hullShapes.size(), 0u);
+    if(this.m_hullOwnedByUser.size() < this.m_hullShapes.size())
+        this.m_hullOwnedByUser.resize(this.m_hullShapes.size(), 0u);
+
+    VectorSingle lMin(0.0f);
+    VectorSingle lMax(0.0f);
+    ComputeHullAabbValues(this.m_hullShapes[slot], VectorSingle(0.0f), QuaternionIdentity(), lMin, lMax);
+    PrepareHullBuoyancyCaches(this.m_hullShapes[slot]);
+    this.m_hullLocalAabbs[slot] = Aabb3D(lMin, lMax);
+    u16 nextGen = this.m_hullGenerations[slot] + 1u;
+    if(nextGen == 0u)
+        nextGen = 1u;
+    this.m_hullGenerations[slot] = nextGen;
+    if(ownedByUser){
+        this.m_hullRefCounts[slot] = 0u;
+        this.m_hullOwnedByUser[slot] = 1u;
+    }
+    else{
+        this.m_hullRefCounts[slot] = 1u;
+        this.m_hullOwnedByUser[slot] = 0u;
+    }
+    ++this.m_geomDataStamp;
+    ++this.m_hullPoolVersion;
+    return slot;
+}
+
+void PhysicsWorld::freeHullShape(in u32 slot){
+    if(slot >= this.m_hullShapes.size())
+        return;
+    if(slot < this.m_hullRefCounts.size() && this.m_hullRefCounts[slot] > 0u){
+        --this.m_hullRefCounts[slot];
+        ++this.m_hullPoolVersion;
+    }
+    u32 refs = 0u;
+    if(slot < this.m_hullRefCounts.size())
+        refs = this.m_hullRefCounts[slot];
+    u8 owned = 0u;
+    if(slot < this.m_hullOwnedByUser.size())
+        owned = this.m_hullOwnedByUser[slot];
+    if(refs == 0u && owned == 0u)
+        this.recycleHullSlot(slot);
+}
+
+void PhysicsWorld::recycleMeshSlot(in u32 slot){
+    if(slot >= this.m_meshShapes.size())
+        return;
+    this.m_meshShapes[slot] = MeshShape();
+    if(slot < this.m_meshRefitCaches.size())
+        this.m_meshRefitCaches[slot].clear();
+    if(slot < this.m_meshRefCounts.size())
+        this.m_meshRefCounts[slot] = 0u;
+    if(slot < this.m_meshOwnedByUser.size())
+        this.m_meshOwnedByUser[slot] = 0u;
+    this.m_freeMeshShapeIds.push_back(slot);
+    ++this.m_meshPoolVersion;
+}
+
+u32 PhysicsWorld::allocateMeshShapeWithOwnership(in MeshShape mesh, in b8 ownedByUser){
+    u32 slot = s_NullIndex;
+    if(!this.m_freeMeshShapeIds.empty()){
+        slot = this.m_freeMeshShapeIds[this.m_freeMeshShapeIds.size() - 1u];
+        this.m_freeMeshShapeIds.pop_back();
+        this.m_meshShapes[slot] = mesh;
+    }
+    else{
+        slot = cast<u32>(this.m_meshShapes.size());
+        this.m_meshShapes.push_back(mesh);
+    }
+    if(this.m_meshRefCounts.size() < this.m_meshShapes.size())
+        this.m_meshRefCounts.resize(this.m_meshShapes.size(), 0u);
+    if(this.m_meshGenerations.size() < this.m_meshShapes.size())
+        this.m_meshGenerations.resize(this.m_meshShapes.size(), 0u);
+    if(this.m_meshOwnedByUser.size() < this.m_meshShapes.size())
+        this.m_meshOwnedByUser.resize(this.m_meshShapes.size(), 0u);
+    if(this.m_meshRefitCaches.size() < this.m_meshShapes.size())
+        this.m_meshRefitCaches.resize(this.m_meshShapes.size());
+    this.m_meshRefitCaches[slot].clear();
+    PrepareMeshBuoyancyVolumeCache(this.m_meshShapes[slot]);
+
+    u16 nextGen = this.m_meshGenerations[slot] + 1u;
+    if(nextGen == 0u)
+        nextGen = 1u;
+    this.m_meshGenerations[slot] = nextGen;
+    if(ownedByUser){
+        this.m_meshRefCounts[slot] = 0u;
+        this.m_meshOwnedByUser[slot] = 1u;
+    }
+    else{
+        this.m_meshRefCounts[slot] = 1u;
+        this.m_meshOwnedByUser[slot] = 0u;
+    }
+    ++this.m_geomDataStamp;
+    ++this.m_meshPoolVersion;
+    return slot;
+}
+
+void PhysicsWorld::freeMeshShape(in u32 slot){
+    if(slot >= this.m_meshShapes.size())
+        return;
+    if(slot < this.m_meshRefCounts.size() && this.m_meshRefCounts[slot] > 0u){
+        --this.m_meshRefCounts[slot];
+        ++this.m_meshPoolVersion;
+    }
+    u32 refs = 0u;
+    if(slot < this.m_meshRefCounts.size())
+        refs = this.m_meshRefCounts[slot];
+    u8 owned = 0u;
+    if(slot < this.m_meshOwnedByUser.size())
+        owned = this.m_meshOwnedByUser[slot];
+    if(refs == 0u && owned == 0u)
+        this.recycleMeshSlot(slot);
+}
+
+void PhysicsWorld::recycleHeightfieldSlot(in u32 slot){
+    if(slot >= this.m_heightfieldShapes.size())
+        return;
+    this.m_heightfieldShapes[slot] = HeightfieldShape();
+    if(slot < this.m_heightfieldRefCounts.size())
+        this.m_heightfieldRefCounts[slot] = 0u;
+    if(slot < this.m_heightfieldOwnedByUser.size())
+        this.m_heightfieldOwnedByUser[slot] = 0u;
+    this.m_freeHeightfieldShapeIds.push_back(slot);
+    ++this.m_heightfieldPoolVersion;
+}
+
+u32 PhysicsWorld::allocateHeightfieldShapeWithOwnership(in HeightfieldShape hf, in b8 ownedByUser){
+    u32 slot = s_NullIndex;
+    if(!this.m_freeHeightfieldShapeIds.empty()){
+        slot = this.m_freeHeightfieldShapeIds[this.m_freeHeightfieldShapeIds.size() - 1u];
+        this.m_freeHeightfieldShapeIds.pop_back();
+        this.m_heightfieldShapes[slot] = hf;
+    }
+    else{
+        slot = cast<u32>(this.m_heightfieldShapes.size());
+        this.m_heightfieldShapes.push_back(hf);
+    }
+    if(this.m_heightfieldRefCounts.size() < this.m_heightfieldShapes.size())
+        this.m_heightfieldRefCounts.resize(this.m_heightfieldShapes.size(), 0u);
+    if(this.m_heightfieldGenerations.size() < this.m_heightfieldShapes.size())
+        this.m_heightfieldGenerations.resize(this.m_heightfieldShapes.size(), 0u);
+    if(this.m_heightfieldOwnedByUser.size() < this.m_heightfieldShapes.size())
+        this.m_heightfieldOwnedByUser.resize(this.m_heightfieldShapes.size(), 0u);
+
+    u16 nextGen = this.m_heightfieldGenerations[slot] + 1u;
+    if(nextGen == 0u)
+        nextGen = 1u;
+    this.m_heightfieldGenerations[slot] = nextGen;
+    if(ownedByUser){
+        this.m_heightfieldRefCounts[slot] = 0u;
+        this.m_heightfieldOwnedByUser[slot] = 1u;
+    }
+    else{
+        this.m_heightfieldRefCounts[slot] = 1u;
+        this.m_heightfieldOwnedByUser[slot] = 0u;
+    }
+    ++this.m_geomDataStamp;
+    ++this.m_heightfieldPoolVersion;
+    return slot;
+}
+
+void PhysicsWorld::freeHeightfieldShape(in u32 slot){
+    if(slot >= this.m_heightfieldShapes.size())
+        return;
+    if(slot < this.m_heightfieldRefCounts.size() && this.m_heightfieldRefCounts[slot] > 0u){
+        --this.m_heightfieldRefCounts[slot];
+        ++this.m_heightfieldPoolVersion;
+    }
+    u32 refs = 0u;
+    if(slot < this.m_heightfieldRefCounts.size())
+        refs = this.m_heightfieldRefCounts[slot];
+    u8 owned = 0u;
+    if(slot < this.m_heightfieldOwnedByUser.size())
+        owned = this.m_heightfieldOwnedByUser[slot];
+    if(refs == 0u && owned == 0u)
+        this.recycleHeightfieldSlot(slot);
+}
+
+void PhysicsWorld::retainChildGeometryRef(in ShapeType type, in u32 geomIdx){
+    if(geomIdx == s_NullIndex)
+        return;
+    if(type == ShapeType::Hull && geomIdx < this.m_hullRefCounts.size()){
+        ++this.m_hullRefCounts[geomIdx];
+        ++this.m_hullPoolVersion;
+    }
+    else if(type == ShapeType::Mesh && geomIdx < this.m_meshRefCounts.size()){
+        ++this.m_meshRefCounts[geomIdx];
+        ++this.m_meshPoolVersion;
+    }
+    else if(type == ShapeType::Heightfield && geomIdx < this.m_heightfieldRefCounts.size()){
+        ++this.m_heightfieldRefCounts[geomIdx];
+        ++this.m_heightfieldPoolVersion;
+    }
+    else if(type == ShapeType::Compound && geomIdx < this.m_compoundRefCounts.size()){
+        ++this.m_compoundRefCounts[geomIdx];
+        ++this.m_gpuUnsupportedGeomRefTotal;
+        ++this.m_compoundPoolVersion;
+    }
+    else if(type == ShapeType::Scaled && geomIdx < this.m_scaledRefCounts.size()){
+        ++this.m_scaledRefCounts[geomIdx];
+        ++this.m_gpuUnsupportedGeomRefTotal;
+        ++this.m_scaledPoolVersion;
+    }
+    else if(type == ShapeType::Chain && geomIdx < this.m_chainRefCounts.size()){
+        ++this.m_chainRefCounts[geomIdx];
+        ++this.m_gpuUnsupportedGeomRefTotal;
+        ++this.m_chainPoolVersion;
+    }
+    else if(type == ShapeType::Sdf && geomIdx < this.m_sdfRefCounts.size()){
+        ++this.m_sdfRefCounts[geomIdx];
+        ++this.m_sdfPoolVersion;
+    }
+}
+
+void PhysicsWorld::releaseChildGeometryRef(in ShapeType type, in u32 geomIdx){
+    if(geomIdx == s_NullIndex)
+        return;
+    if(type == ShapeType::Hull)
+        this.freeHullShape(geomIdx);
+    else if(type == ShapeType::Mesh)
+        this.freeMeshShape(geomIdx);
+    else if(type == ShapeType::Heightfield)
+        this.freeHeightfieldShape(geomIdx);
+    else if(type == ShapeType::Compound)
+        this.freeCompoundShape(geomIdx);
+    else if(type == ShapeType::Scaled)
+        this.freeScaledShape(geomIdx);
+    else if(type == ShapeType::Chain)
+        this.freeChainShape(geomIdx);
+    else if(type == ShapeType::Sdf)
+        this.freeSdfShape(geomIdx);
+}
+
+void PhysicsWorld::releaseShapeGeometry(mut Shape shape){
+    if(
+        shape.type == ShapeType::Mesh
+        && shape.bodyId < this.m_bodies.size()
+        && this.m_bodies[shape.bodyId].alive
+        && this.m_bodies[shape.bodyId].type == BodyType::Dynamic
+        && this.m_dynamicMeshShapeCount > 0u
+    )
+        --this.m_dynamicMeshShapeCount;
+    if(
+        (
+            shape.type == ShapeType::Hull
+            || shape.type == ShapeType::Mesh
+            || shape.type == ShapeType::Heightfield
+            || shape.type == ShapeType::Compound
+            || shape.type == ShapeType::Scaled
+            || shape.type == ShapeType::Chain
+            || shape.type == ShapeType::Sdf
+        )
+        && shape.geometryIndex != s_NullIndex
+    ){
+        this.releaseChildGeometryRef(shape.type, shape.geometryIndex);
+        ++this.m_geomDataStamp;
+    }
+    shape.geometryIndex = s_NullIndex;
+    shape.geom0 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    shape.geom1 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+b8 PhysicsWorld::validateCompoundSubShapeNode(in CompoundSubShape ch, in u32 selfCompoundIdx)const{
+    if(!IsValidPositionVec3(VectorSingle(ch.localTransform.position)) || !IsFinite(VectorSingle(ch.localTransform.rotation)))
+        return false;
+    if(LengthSq(VectorSingle(ch.localTransform.rotation)) <= s_NormalizeEpsilonSq)
+        return false;
+    return ValidateShapeChildNodeInternal(
+        ch.type,
+        VectorSingle(ch.geom0),
+        VectorSingle(ch.geom1),
+        ch.geometryIndex,
+        selfCompoundIdx,
+        this.m_hullShapes,
+        this.m_meshShapes,
+        this.m_heightfieldShapes,
+        this.m_compoundShapes,
+        this.m_scaledShapes,
+        this.m_chainShapes,
+        this.m_sdfShapes
+    );
+}
+
+b8 PhysicsWorld::validateCompoundShapeWithSelfIndex(in CompoundShape comp, in u32 selfCompoundIdx)const{
+    if(!comp.isValid() || comp.nodes.empty())
+        return false;
+    for(usize i = 0u; i < comp.children.size(); ++i){
+        if(!this.validateCompoundSubShapeNode(comp.children[i], selfCompoundIdx))
+            return false;
+    }
+    return true;
+}
+
+b8 PhysicsWorld::shapeAllowsDynamicBody(in ShapeType type, in VectorSingle geom0, in VectorSingle geom1, in u32 geomIdx, in u32 depth)const{
+    if(depth >= 8u)
+        return false;
+    if(type == ShapeType::Heightfield)
+        return false;
+    if(type == ShapeType::Plane){
+        PlaneShape pl;
+        pl.normalOffset = f32x4(geom0);
+        pl.halfExtent = f32x4(geom1);
+        return pl.isFiniteExtent();
+    }
+    if(type == ShapeType::Scaled){
+        if(geomIdx >= this.m_scaledShapes.size())
+            return false;
+        in ScaledShape sc = this.m_scaledShapes[geomIdx];
+        if(!sc.isValid())
+            return false;
+        return this.shapeAllowsDynamicBody(sc.childType, VectorSingle(sc.geom0), VectorSingle(sc.geom1), sc.childGeometryIndex, depth + 1u);
+    }
+    if(type == ShapeType::Compound){
+        if(geomIdx >= this.m_compoundShapes.size())
+            return false;
+        in CompoundShape comp = this.m_compoundShapes[geomIdx];
+        if(!comp.isValid())
+            return false;
+        for(usize i = 0u; i < comp.children.size(); ++i){
+            in CompoundSubShape ch = comp.children[i];
+            if(!this.shapeAllowsDynamicBody(ch.type, VectorSingle(ch.geom0), VectorSingle(ch.geom1), ch.geometryIndex, depth + 1u))
+                return false;
+        }
+        return true;
+    }
+    return true;
+}
+
+b8 PhysicsWorld::compoundAllowsDynamicBody(in CompoundShape comp)const{
+    for(usize i = 0u; i < comp.children.size(); ++i){
+        in CompoundSubShape ch = comp.children[i];
+        if(!this.shapeAllowsDynamicBody(ch.type, VectorSingle(ch.geom0), VectorSingle(ch.geom1), ch.geometryIndex, 1u))
+            return false;
+    }
+    return true;
+}
+
+b8 PhysicsWorld::flattenScaledShape(in ScaledShape rawScaled, mut ScaledShape outFlattened)const{
+    if(!rawScaled.isValid())
+        return false;
+    VectorSingle accScale = rawScaled.scaleVec();
+    ShapeType curType = rawScaled.childType;
+    f32x4 curG0 = rawScaled.geom0;
+    f32x4 curG1 = rawScaled.geom1;
+    u32 curIdx = rawScaled.childGeometryIndex;
+    for(u32 depth = 0u; depth < 8u && curType == ShapeType::Scaled; ++depth){
+        if(curIdx >= this.m_scaledShapes.size())
+            return false;
+        in ScaledShape inner = this.m_scaledShapes[curIdx];
+        if(!inner.isValid())
+            return false;
+        accScale = accScale * inner.scaleVec();
+        curType = inner.childType;
+        curG0 = inner.geom0;
+        curG1 = inner.geom1;
+        curIdx = inner.childGeometryIndex;
+    }
+    if(curType == ShapeType::Scaled)
+        return false;
+    const Expected<ScaledShape> built = MakeScaledShape(curType, VectorSingle(curG0), VectorSingle(curG1), curIdx, accScale);
+    if(!built.has_value())
+        return false;
+    outFlattened = built.value();
+    return this.validateScaledShape(outFlattened);
+}
+
+void PhysicsWorld::recycleCompoundSlot(in u32 slot){
+    if(slot >= this.m_compoundShapes.size())
+        return;
+    for(usize i = 0u; i < this.m_compoundShapes[slot].children.size(); ++i){
+        in CompoundSubShape ch = this.m_compoundShapes[slot].children[i];
+        this.releaseChildGeometryRef(ch.type, ch.geometryIndex);
+    }
+    this.m_compoundShapes[slot] = CompoundShape();
+    if(slot < this.m_compoundRefCounts.size()){
+        const u32 oldRef = this.m_compoundRefCounts[slot];
+        if(oldRef > 0u){
+            if(this.m_gpuUnsupportedGeomRefTotal >= oldRef)
+                this.m_gpuUnsupportedGeomRefTotal -= oldRef;
+            else
+                this.m_gpuUnsupportedGeomRefTotal = 0u;
+            this.m_compoundRefCounts[slot] = 0u;
+        }
+    }
+    if(slot < this.m_compoundOwnedByUser.size())
+        this.m_compoundOwnedByUser[slot] = 0u;
+    this.m_freeCompoundShapeIds.push_back(slot);
+    ++this.m_compoundPoolVersion;
+}
+
+u32 PhysicsWorld::allocateCompoundShapeWithOwnership(in CompoundShape comp, in b8 ownedByUser){
+    u32 slot = s_NullIndex;
+    if(!this.m_freeCompoundShapeIds.empty()){
+        slot = this.m_freeCompoundShapeIds[this.m_freeCompoundShapeIds.size() - 1u];
+        this.m_freeCompoundShapeIds.pop_back();
+        this.m_compoundShapes[slot] = comp;
+    }
+    else{
+        slot = cast<u32>(this.m_compoundShapes.size());
+        this.m_compoundShapes.push_back(comp);
+    }
+    if(this.m_compoundRefCounts.size() < this.m_compoundShapes.size())
+        this.m_compoundRefCounts.resize(this.m_compoundShapes.size(), 0u);
+    if(this.m_compoundGenerations.size() < this.m_compoundShapes.size())
+        this.m_compoundGenerations.resize(this.m_compoundShapes.size(), 0u);
+    if(this.m_compoundOwnedByUser.size() < this.m_compoundShapes.size())
+        this.m_compoundOwnedByUser.resize(this.m_compoundShapes.size(), 0u);
+
+    for(usize i = 0u; i < this.m_compoundShapes[slot].children.size(); ++i){
+        in CompoundSubShape ch = this.m_compoundShapes[slot].children[i];
+        this.retainChildGeometryRef(ch.type, ch.geometryIndex);
+    }
+    this.m_compoundShapes[slot].cachedBuoyancyVolume = ComputeCompoundGeometricVolume(
+        this.m_compoundShapes[slot],
+        this.m_hullShapes,
+        this.m_meshShapes,
+        this.m_heightfieldShapes,
+        this.m_compoundShapes,
+        this.m_scaledShapes,
+        this.m_sdfShapes,
+        this.m_chainShapes
+    );
+
+    u16 nextGen = this.m_compoundGenerations[slot] + 1u;
+    if(nextGen == 0u)
+        nextGen = 1u;
+    this.m_compoundGenerations[slot] = nextGen;
+    if(ownedByUser){
+        this.m_compoundRefCounts[slot] = 0u;
+        this.m_compoundOwnedByUser[slot] = 1u;
+    }
+    else{
+        this.m_compoundRefCounts[slot] = 1u;
+        ++this.m_gpuUnsupportedGeomRefTotal;
+        this.m_compoundOwnedByUser[slot] = 0u;
+    }
+    ++this.m_geomDataStamp;
+    ++this.m_compoundPoolVersion;
+    return slot;
+}
+
+void PhysicsWorld::freeCompoundShape(in u32 slot){
+    if(slot >= this.m_compoundShapes.size())
+        return;
+    if(slot < this.m_compoundRefCounts.size() && this.m_compoundRefCounts[slot] > 0u){
+        --this.m_compoundRefCounts[slot];
+        if(this.m_gpuUnsupportedGeomRefTotal > 0u)
+            --this.m_gpuUnsupportedGeomRefTotal;
+        ++this.m_compoundPoolVersion;
+    }
+    u32 refs = 0u;
+    if(slot < this.m_compoundRefCounts.size())
+        refs = this.m_compoundRefCounts[slot];
+    u8 owned = 0u;
+    if(slot < this.m_compoundOwnedByUser.size())
+        owned = this.m_compoundOwnedByUser[slot];
+    if(refs == 0u && owned == 0u)
+        this.recycleCompoundSlot(slot);
+}
+
+b8 PhysicsWorld::validateScaledShape(in ScaledShape sc)const{
+    if(!sc.isValid())
+        return false;
+    return ValidateShapeChildNodeInternal(
+        sc.childType,
+        VectorSingle(sc.geom0),
+        VectorSingle(sc.geom1),
+        sc.childGeometryIndex,
+        s_NullIndex,
+        this.m_hullShapes,
+        this.m_meshShapes,
+        this.m_heightfieldShapes,
+        this.m_compoundShapes,
+        this.m_scaledShapes,
+        this.m_chainShapes,
+        this.m_sdfShapes
+    );
+}
+
+void PhysicsWorld::recycleScaledSlot(in u32 slot){
+    if(slot >= this.m_scaledShapes.size())
+        return;
+    this.releaseScaledChildRef(this.m_scaledShapes[slot]);
+    this.m_scaledShapes[slot] = ScaledShape();
+    if(slot < this.m_scaledRefCounts.size()){
+        const u32 oldRef = this.m_scaledRefCounts[slot];
+        if(oldRef > 0u){
+            if(this.m_gpuUnsupportedGeomRefTotal >= oldRef)
+                this.m_gpuUnsupportedGeomRefTotal -= oldRef;
+            else
+                this.m_gpuUnsupportedGeomRefTotal = 0u;
+            this.m_scaledRefCounts[slot] = 0u;
+        }
+    }
+    if(slot < this.m_scaledOwnedByUser.size())
+        this.m_scaledOwnedByUser[slot] = 0u;
+    this.m_freeScaledShapeIds.push_back(slot);
+    ++this.m_scaledPoolVersion;
+}
+
+u32 PhysicsWorld::allocateScaledShapeWithOwnership(in ScaledShape sc, in b8 ownedByUser){
+    u32 slot = s_NullIndex;
+    if(!this.m_freeScaledShapeIds.empty()){
+        slot = this.m_freeScaledShapeIds[this.m_freeScaledShapeIds.size() - 1u];
+        this.m_freeScaledShapeIds.pop_back();
+        this.m_scaledShapes[slot] = sc;
+    }
+    else{
+        slot = cast<u32>(this.m_scaledShapes.size());
+        this.m_scaledShapes.push_back(sc);
+    }
+    if(this.m_scaledRefCounts.size() < this.m_scaledShapes.size())
+        this.m_scaledRefCounts.resize(this.m_scaledShapes.size(), 0u);
+    if(this.m_scaledGenerations.size() < this.m_scaledShapes.size())
+        this.m_scaledGenerations.resize(this.m_scaledShapes.size(), 0u);
+    if(this.m_scaledOwnedByUser.size() < this.m_scaledShapes.size())
+        this.m_scaledOwnedByUser.resize(this.m_scaledShapes.size(), 0u);
+    this.retainScaledChildRef(this.m_scaledShapes[slot]);
+
+    u16 nextGen = this.m_scaledGenerations[slot] + 1u;
+    if(nextGen == 0u)
+        nextGen = 1u;
+    this.m_scaledGenerations[slot] = nextGen;
+    if(ownedByUser){
+        this.m_scaledRefCounts[slot] = 0u;
+        this.m_scaledOwnedByUser[slot] = 1u;
+    }
+    else{
+        this.m_scaledRefCounts[slot] = 1u;
+        ++this.m_gpuUnsupportedGeomRefTotal;
+        this.m_scaledOwnedByUser[slot] = 0u;
+    }
+    ++this.m_geomDataStamp;
+    ++this.m_scaledPoolVersion;
+    return slot;
+}
+
+void PhysicsWorld::freeScaledShape(in u32 slot){
+    if(slot >= this.m_scaledShapes.size())
+        return;
+    if(slot < this.m_scaledRefCounts.size() && this.m_scaledRefCounts[slot] > 0u){
+        --this.m_scaledRefCounts[slot];
+        if(this.m_gpuUnsupportedGeomRefTotal > 0u)
+            --this.m_gpuUnsupportedGeomRefTotal;
+        ++this.m_scaledPoolVersion;
+    }
+    u32 refs = 0u;
+    if(slot < this.m_scaledRefCounts.size())
+        refs = this.m_scaledRefCounts[slot];
+    u8 owned = 0u;
+    if(slot < this.m_scaledOwnedByUser.size())
+        owned = this.m_scaledOwnedByUser[slot];
+    if(refs == 0u && owned == 0u)
+        this.recycleScaledSlot(slot);
+}
+
+void PhysicsWorld::recycleChainSlot(in u32 slot){
+    if(slot >= this.m_chainShapes.size())
+        return;
+    this.m_chainShapes[slot] = ChainShape();
+    if(slot < this.m_chainRefCounts.size()){
+        const u32 oldRef = this.m_chainRefCounts[slot];
+        if(oldRef > 0u){
+            if(this.m_gpuUnsupportedGeomRefTotal >= oldRef)
+                this.m_gpuUnsupportedGeomRefTotal -= oldRef;
+            else
+                this.m_gpuUnsupportedGeomRefTotal = 0u;
+            this.m_chainRefCounts[slot] = 0u;
+        }
+    }
+    if(slot < this.m_chainOwnedByUser.size())
+        this.m_chainOwnedByUser[slot] = 0u;
+    this.m_freeChainShapeIds.push_back(slot);
+    ++this.m_chainPoolVersion;
+}
+
+u32 PhysicsWorld::allocateChainShapeWithOwnership(in ChainShape chain, in b8 ownedByUser){
+    u32 slot = s_NullIndex;
+    if(!this.m_freeChainShapeIds.empty()){
+        slot = this.m_freeChainShapeIds[this.m_freeChainShapeIds.size() - 1u];
+        this.m_freeChainShapeIds.pop_back();
+        this.m_chainShapes[slot] = chain;
+    }
+    else{
+        slot = cast<u32>(this.m_chainShapes.size());
+        this.m_chainShapes.push_back(chain);
+    }
+    if(this.m_chainRefCounts.size() < this.m_chainShapes.size())
+        this.m_chainRefCounts.resize(this.m_chainShapes.size(), 0u);
+    if(this.m_chainGenerations.size() < this.m_chainShapes.size())
+        this.m_chainGenerations.resize(this.m_chainShapes.size(), 0u);
+    if(this.m_chainOwnedByUser.size() < this.m_chainShapes.size())
+        this.m_chainOwnedByUser.resize(this.m_chainShapes.size(), 0u);
+
+    u16 nextGen = this.m_chainGenerations[slot] + 1u;
+    if(nextGen == 0u)
+        nextGen = 1u;
+    this.m_chainGenerations[slot] = nextGen;
+    if(ownedByUser){
+        this.m_chainRefCounts[slot] = 0u;
+        this.m_chainOwnedByUser[slot] = 1u;
+    }
+    else{
+        this.m_chainRefCounts[slot] = 1u;
+        ++this.m_gpuUnsupportedGeomRefTotal;
+        this.m_chainOwnedByUser[slot] = 0u;
+    }
+    ++this.m_geomDataStamp;
+    ++this.m_chainPoolVersion;
+    return slot;
+}
+
+void PhysicsWorld::freeChainShape(in u32 slot){
+    if(slot >= this.m_chainShapes.size())
+        return;
+    if(slot < this.m_chainRefCounts.size() && this.m_chainRefCounts[slot] > 0u){
+        --this.m_chainRefCounts[slot];
+        if(this.m_gpuUnsupportedGeomRefTotal > 0u)
+            --this.m_gpuUnsupportedGeomRefTotal;
+        ++this.m_chainPoolVersion;
+    }
+    u32 refs = 0u;
+    if(slot < this.m_chainRefCounts.size())
+        refs = this.m_chainRefCounts[slot];
+    u8 owned = 0u;
+    if(slot < this.m_chainOwnedByUser.size())
+        owned = this.m_chainOwnedByUser[slot];
+    if(refs == 0u && owned == 0u)
+        this.recycleChainSlot(slot);
+}
+
+void PhysicsWorld::recycleSdfSlot(in u32 slot){
+    if(slot >= this.m_sdfShapes.size())
+        return;
+    this.m_sdfShapes[slot] = SdfShape();
+    if(slot < this.m_sdfRefCounts.size())
+        this.m_sdfRefCounts[slot] = 0u;
+    if(slot < this.m_sdfOwnedByUser.size())
+        this.m_sdfOwnedByUser[slot] = 0u;
+    this.m_freeSdfShapeIds.push_back(slot);
+    ++this.m_sdfPoolVersion;
+}
+
+u32 PhysicsWorld::allocateSdfShapeWithOwnership(in SdfShape sdf, in b8 ownedByUser){
+    u32 slot = s_NullIndex;
+    if(!this.m_freeSdfShapeIds.empty()){
+        slot = this.m_freeSdfShapeIds[this.m_freeSdfShapeIds.size() - 1u];
+        this.m_freeSdfShapeIds.pop_back();
+        this.m_sdfShapes[slot] = sdf;
+    }
+    else{
+        slot = cast<u32>(this.m_sdfShapes.size());
+        this.m_sdfShapes.push_back(sdf);
+    }
+    if(this.m_sdfRefCounts.size() < this.m_sdfShapes.size())
+        this.m_sdfRefCounts.resize(this.m_sdfShapes.size(), 0u);
+    if(this.m_sdfGenerations.size() < this.m_sdfShapes.size())
+        this.m_sdfGenerations.resize(this.m_sdfShapes.size(), 0u);
+    if(this.m_sdfOwnedByUser.size() < this.m_sdfShapes.size())
+        this.m_sdfOwnedByUser.resize(this.m_sdfShapes.size(), 0u);
+    this.m_sdfShapes[slot].cachedBuoyancyVolume = ComputeSdfVolume(this.m_sdfShapes[slot]);
+
+    u16 nextGen = this.m_sdfGenerations[slot] + 1u;
+    if(nextGen == 0u)
+        nextGen = 1u;
+    this.m_sdfGenerations[slot] = nextGen;
+    if(ownedByUser){
+        this.m_sdfRefCounts[slot] = 0u;
+        this.m_sdfOwnedByUser[slot] = 1u;
+    }
+    else{
+        this.m_sdfRefCounts[slot] = 1u;
+        this.m_sdfOwnedByUser[slot] = 0u;
+    }
+    ++this.m_geomDataStamp;
+    ++this.m_sdfPoolVersion;
+    return slot;
+}
+
+void PhysicsWorld::freeSdfShape(in u32 slot){
+    if(slot >= this.m_sdfShapes.size())
+        return;
+    if(slot < this.m_sdfRefCounts.size() && this.m_sdfRefCounts[slot] > 0u){
+        --this.m_sdfRefCounts[slot];
+        ++this.m_sdfPoolVersion;
+    }
+    u32 refs = 0u;
+    if(slot < this.m_sdfRefCounts.size())
+        refs = this.m_sdfRefCounts[slot];
+    u8 owned = 0u;
+    if(slot < this.m_sdfOwnedByUser.size())
+        owned = this.m_sdfOwnedByUser[slot];
+    if(refs == 0u && owned == 0u)
+        this.recycleSdfSlot(slot);
+}
+
+b8 PhysicsWorld::isHullGeometryValid(in HullGeometryId id)const{
+    return id.valid()
+        && id.worldIndex == this.m_worldIndex
+        && id.index < this.m_hullShapes.size()
+        && id.index < this.m_hullGenerations.size()
+        && id.index < this.m_hullOwnedByUser.size()
+        && this.m_hullGenerations[id.index] == id.generation
+        && this.m_hullOwnedByUser[id.index] != 0u
+    ;
+}
+
+Expected<HullGeometryId> PhysicsWorld::createHullGeometry(in HullShape hull){
+    if(!this.validateHullShape(hull))
+        return MakeUnexpected(Failure());
+    const u32 slot = this.allocateHullShapeWithOwnership(hull, true);
+    HullGeometryId id;
+    id.index = slot;
+    id.generation = this.m_hullGenerations[slot];
+    id.worldIndex = this.m_worldIndex;
+    return id;
+}
+
+b8 PhysicsWorld::destroyHullGeometry(in HullGeometryId id){
+    if(!this.isHullGeometryValid(id))
+        return false;
+    this.m_hullOwnedByUser[id.index] = 0u;
+    ++this.m_hullPoolVersion;
+    if(this.m_hullRefCounts[id.index] == 0u)
+        this.recycleHullSlot(id.index);
+    return true;
+}
+
+b8 PhysicsWorld::isMeshGeometryValid(in MeshGeometryId id)const{
+    return id.valid()
+        && id.worldIndex == this.m_worldIndex
+        && id.index < this.m_meshShapes.size()
+        && id.index < this.m_meshGenerations.size()
+        && id.index < this.m_meshOwnedByUser.size()
+        && this.m_meshGenerations[id.index] == id.generation
+        && this.m_meshOwnedByUser[id.index] != 0u
+    ;
+}
+
+Expected<MeshGeometryId> PhysicsWorld::createMeshGeometry(in MeshShape mesh){
+    if(mesh.triangles.empty() || mesh.nodes.empty() || !IsFinite(VectorSingle(mesh.radius())) || mesh.radius() < 0.0f)
+        return MakeUnexpected(Failure());
+    const u32 slot = this.allocateMeshShapeWithOwnership(mesh, true);
+    MeshGeometryId id;
+    id.index = slot;
+    id.generation = this.m_meshGenerations[slot];
+    id.worldIndex = this.m_worldIndex;
+    return id;
+}
+
+b8 PhysicsWorld::destroyMeshGeometry(in MeshGeometryId id){
+    if(!this.isMeshGeometryValid(id))
+        return false;
+    this.m_meshOwnedByUser[id.index] = 0u;
+    ++this.m_meshPoolVersion;
+    if(this.m_meshRefCounts[id.index] == 0u)
+        this.recycleMeshSlot(id.index);
+    return true;
+}
+
+b8 PhysicsWorld::isHeightfieldGeometryValid(in HeightfieldGeometryId id)const{
+    return id.valid()
+        && id.worldIndex == this.m_worldIndex
+        && id.index < this.m_heightfieldShapes.size()
+        && id.index < this.m_heightfieldGenerations.size()
+        && id.index < this.m_heightfieldOwnedByUser.size()
+        && this.m_heightfieldGenerations[id.index] == id.generation
+        && this.m_heightfieldOwnedByUser[id.index] != 0u
+    ;
+}
+
+Expected<HeightfieldGeometryId> PhysicsWorld::createHeightfieldGeometry(in HeightfieldShape hf){
+    if(!hf.isValid())
+        return MakeUnexpected(Failure());
+    const u32 slot = this.allocateHeightfieldShapeWithOwnership(hf, true);
+    HeightfieldGeometryId id;
+    id.index = slot;
+    id.generation = this.m_heightfieldGenerations[slot];
+    id.worldIndex = this.m_worldIndex;
+    return id;
+}
+
+b8 PhysicsWorld::destroyHeightfieldGeometry(in HeightfieldGeometryId id){
+    if(!this.isHeightfieldGeometryValid(id))
+        return false;
+    this.m_heightfieldOwnedByUser[id.index] = 0u;
+    ++this.m_heightfieldPoolVersion;
+    if(this.m_heightfieldRefCounts[id.index] == 0u)
+        this.recycleHeightfieldSlot(id.index);
+    return true;
+}
+
+b8 PhysicsWorld::isCompoundGeometryValid(in CompoundGeometryId id)const{
+    return id.valid()
+        && id.worldIndex == this.m_worldIndex
+        && id.index < this.m_compoundShapes.size()
+        && id.index < this.m_compoundGenerations.size()
+        && id.index < this.m_compoundOwnedByUser.size()
+        && this.m_compoundGenerations[id.index] == id.generation
+        && this.m_compoundOwnedByUser[id.index] != 0u
+    ;
+}
+
+Expected<CompoundGeometryId> PhysicsWorld::createCompoundGeometry(in CompoundShape compound){
+    if(!this.validateCompoundShape(compound))
+        return MakeUnexpected(Failure());
+    const u32 slot = this.allocateCompoundShapeWithOwnership(compound, true);
+    CompoundGeometryId id;
+    id.index = slot;
+    id.generation = this.m_compoundGenerations[slot];
+    id.worldIndex = this.m_worldIndex;
+    return id;
+}
+
+b8 PhysicsWorld::destroyCompoundGeometry(in CompoundGeometryId id){
+    if(!this.isCompoundGeometryValid(id))
+        return false;
+    this.m_compoundOwnedByUser[id.index] = 0u;
+    ++this.m_compoundPoolVersion;
+    if(this.m_compoundRefCounts[id.index] == 0u)
+        this.recycleCompoundSlot(id.index);
+    return true;
+}
+
+b8 PhysicsWorld::finalizeCompoundMutationAtSlot(in u32 slot, in b8 updateBodyMass){
+    if(!RebuildCompoundShapeBvh(
+        slot,
+        this.m_hullShapes,
+        this.m_meshShapes,
+        this.m_heightfieldShapes,
+        this.m_compoundShapes,
+        this.m_scaledShapes,
+        this.m_chainShapes,
+        this.m_sdfShapes,
+        this.m_compoundShapes[slot]
+    ))
+        return false;
+    this.m_compoundShapes[slot].cachedBuoyancyVolume = ComputeCompoundGeometricVolume(
+        this.m_compoundShapes[slot],
+        this.m_hullShapes,
+        this.m_meshShapes,
+        this.m_heightfieldShapes,
+        this.m_compoundShapes,
+        this.m_scaledShapes,
+        this.m_sdfShapes,
+        this.m_chainShapes
+    );
+    ++this.m_compoundPoolVersion;
+    ++this.m_geomDataStamp;
+    for(usize si = 0u; si < this.m_shapes.size(); ++si){
+        in Shape s = this.m_shapes[si];
+        if(s.alive() && s.type == ShapeType::Compound && s.geometryIndex == slot){
+            this.refreshShapeGeometryAndContacts(cast<u32>(si), updateBodyMass);
+            this.refreshContactMaterialsForShape(cast<u32>(si));
+        }
+    }
+    return true;
+}
+
+b8 PhysicsWorld::validateCompoundSlotForAddDynamicCheck(in u32 slot, in CompoundSubShape subShape)const{
+    for(usize si = 0u; si < this.m_shapes.size(); ++si){
+        in Shape s = this.m_shapes[si];
+        if(!s.alive() || s.type != ShapeType::Compound || s.geometryIndex != slot)
+            continue;
+        if(s.bodyId < this.m_bodies.size() && this.m_bodies[s.bodyId].type == BodyType::Dynamic){
+            if(!this.shapeAllowsDynamicBody(subShape.type, VectorSingle(subShape.geom0), VectorSingle(subShape.geom1), subShape.geometryIndex, 1u))
+                return false;
+        }
+    }
+    return true;
+}
+
+b8 PhysicsWorld::addCompoundSubShapeToSlot(in u32 slot, in CompoundSubShape subShape, in b8 updateBodyMass){
+    if(!this.validateCompoundSubShapeNode(subShape, slot))
+        return false;
+    if(!this.validateCompoundSlotForAddDynamicCheck(slot, subShape))
+        return false;
+    this.m_compoundShapes[slot].children.push_back(subShape);
+    this.retainChildGeometryRef(subShape.type, subShape.geometryIndex);
+    if(!this.finalizeCompoundMutationAtSlot(slot, updateBodyMass)){
+        this.m_compoundShapes[slot].children.pop_back();
+        this.releaseChildGeometryRef(subShape.type, subShape.geometryIndex);
+        return false;
+    }
+    return true;
+}
+
+b8 PhysicsWorld::removeCompoundSubShapeFromSlot(in u32 slot, in usize childIndex, in b8 updateBodyMass){
+    if(childIndex >= this.m_compoundShapes[slot].children.size() || this.m_compoundShapes[slot].children.size() <= 1u)
+        return false;
+    const CompoundSubShape removed = this.m_compoundShapes[slot].children[childIndex];
+    for(usize i = childIndex + 1u; i < this.m_compoundShapes[slot].children.size(); ++i)
+        this.m_compoundShapes[slot].children[i - 1u] = this.m_compoundShapes[slot].children[i];
+    this.m_compoundShapes[slot].children.pop_back();
+    if(!this.finalizeCompoundMutationAtSlot(slot, updateBodyMass)){
+        this.m_compoundShapes[slot].children.push_back(removed);
+        for(usize i = this.m_compoundShapes[slot].children.size() - 1u; i > childIndex; --i)
+            this.m_compoundShapes[slot].children[i] = this.m_compoundShapes[slot].children[i - 1u];
+        this.m_compoundShapes[slot].children[childIndex] = removed;
+        return false;
+    }
+    this.releaseChildGeometryRef(removed.type, removed.geometryIndex);
+    return true;
+}
+
+b8 PhysicsWorld::updateCompoundSubShapeTransformAtSlot(in u32 slot, in usize childIndex, in Transform3D localTransform, in b8 updateBodyMass){
+    if(childIndex >= this.m_compoundShapes[slot].children.size())
+        return false;
+    if(!IsValidPositionVec3(VectorSingle(localTransform.position)) || !IsFinite(VectorSingle(localTransform.rotation)))
+        return false;
+    if(LengthSq(VectorSingle(localTransform.rotation)) <= s_NormalizeEpsilonSq)
+        return false;
+    const Transform3D oldXf = this.m_compoundShapes[slot].children[childIndex].localTransform;
+    this.m_compoundShapes[slot].children[childIndex].localTransform = Transform3D(VectorSingle(localTransform.position), SafeNormalizeQuat(VectorSingle(localTransform.rotation)));
+    if(!this.finalizeCompoundMutationAtSlot(slot, updateBodyMass)){
+        this.m_compoundShapes[slot].children[childIndex].localTransform = oldXf;
+        return false;
+    }
+    return true;
+}
+
+b8 PhysicsWorld::addCompoundSubShape(in ShapeId shapeId, in CompoundSubShape subShape, in b8 updateBodyMass){
+    if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Compound)
+        return false;
+    const u32 slot = this.m_shapes[shapeId.index].geometryIndex;
+    if(slot >= this.m_compoundShapes.size())
+        return false;
+    return this.addCompoundSubShapeToSlot(slot, subShape, updateBodyMass);
+}
+
+b8 PhysicsWorld::removeCompoundSubShape(in ShapeId shapeId, in usize childIndex, in b8 updateBodyMass){
+    if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Compound)
+        return false;
+    const u32 slot = this.m_shapes[shapeId.index].geometryIndex;
+    if(slot >= this.m_compoundShapes.size())
+        return false;
+    return this.removeCompoundSubShapeFromSlot(slot, childIndex, updateBodyMass);
+}
+
+b8 PhysicsWorld::updateCompoundSubShapeTransform(in ShapeId shapeId, in usize childIndex, in Transform3D localTransform, in b8 updateBodyMass){
+    if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Compound)
+        return false;
+    const u32 slot = this.m_shapes[shapeId.index].geometryIndex;
+    if(slot >= this.m_compoundShapes.size())
+        return false;
+    return this.updateCompoundSubShapeTransformAtSlot(slot, childIndex, localTransform, updateBodyMass);
+}
+
+b8 PhysicsWorld::refitCompoundShape(in ShapeId shapeId, in b8 updateBodyMass){
+    if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Compound)
+        return false;
+    const u32 slot = this.m_shapes[shapeId.index].geometryIndex;
+    if(slot >= this.m_compoundShapes.size())
+        return false;
+    return this.finalizeCompoundMutationAtSlot(slot, updateBodyMass);
+}
+
+b8 PhysicsWorld::isScaledGeometryValid(in ScaledGeometryId id)const{
+    return id.valid()
+        && id.worldIndex == this.m_worldIndex
+        && id.index < this.m_scaledShapes.size()
+        && id.index < this.m_scaledGenerations.size()
+        && id.index < this.m_scaledOwnedByUser.size()
+        && this.m_scaledGenerations[id.index] == id.generation
+        && this.m_scaledOwnedByUser[id.index] != 0u
+    ;
+}
+
+Expected<ScaledGeometryId> PhysicsWorld::createScaledGeometry(in ScaledShape scaled){
+    ScaledShape flattened;
+    if(!this.flattenScaledShape(scaled, flattened))
+        return MakeUnexpected(Failure());
+    const u32 slot = this.allocateScaledShapeWithOwnership(flattened, true);
+    ScaledGeometryId id;
+    id.index = slot;
+    id.generation = this.m_scaledGenerations[slot];
+    id.worldIndex = this.m_worldIndex;
+    return id;
+}
+
+b8 PhysicsWorld::destroyScaledGeometry(in ScaledGeometryId id){
+    if(!this.isScaledGeometryValid(id))
+        return false;
+    this.m_scaledOwnedByUser[id.index] = 0u;
+    ++this.m_scaledPoolVersion;
+    if(this.m_scaledRefCounts[id.index] == 0u)
+        this.recycleScaledSlot(id.index);
+    return true;
+}
+
+b8 PhysicsWorld::isChainGeometryValid(in ChainGeometryId id)const{
+    return id.valid()
+        && id.worldIndex == this.m_worldIndex
+        && id.index < this.m_chainShapes.size()
+        && id.index < this.m_chainGenerations.size()
+        && id.index < this.m_chainOwnedByUser.size()
+        && this.m_chainGenerations[id.index] == id.generation
+        && this.m_chainOwnedByUser[id.index] != 0u
+    ;
+}
+
+Expected<ChainGeometryId> PhysicsWorld::createChainGeometry(in ChainShape chain){
+    if(!chain.isValid() || chain.nodes.empty())
+        return MakeUnexpected(Failure());
+    const u32 slot = this.allocateChainShapeWithOwnership(chain, true);
+    ChainGeometryId id;
+    id.index = slot;
+    id.generation = this.m_chainGenerations[slot];
+    id.worldIndex = this.m_worldIndex;
+    return id;
+}
+
+b8 PhysicsWorld::destroyChainGeometry(in ChainGeometryId id){
+    if(!this.isChainGeometryValid(id))
+        return false;
+    this.m_chainOwnedByUser[id.index] = 0u;
+    ++this.m_chainPoolVersion;
+    if(this.m_chainRefCounts[id.index] == 0u)
+        this.recycleChainSlot(id.index);
+    return true;
+}
+
+b8 PhysicsWorld::isSdfGeometryValid(in SdfGeometryId id)const{
+    return id.valid()
+        && id.worldIndex == this.m_worldIndex
+        && id.index < this.m_sdfShapes.size()
+        && id.index < this.m_sdfGenerations.size()
+        && id.index < this.m_sdfOwnedByUser.size()
+        && this.m_sdfGenerations[id.index] == id.generation
+        && this.m_sdfOwnedByUser[id.index] != 0u
+    ;
+}
+
+Expected<SdfGeometryId> PhysicsWorld::createSdfGeometry(in SdfShape sdf){
+    if(!sdf.isValid())
+        return MakeUnexpected(Failure());
+    const u32 slot = this.allocateSdfShapeWithOwnership(sdf, true);
+    SdfGeometryId id;
+    id.index = slot;
+    id.generation = this.m_sdfGenerations[slot];
+    id.worldIndex = this.m_worldIndex;
+    return id;
+}
+
+b8 PhysicsWorld::destroySdfGeometry(in SdfGeometryId id){
+    if(!this.isSdfGeometryValid(id))
+        return false;
+    this.m_sdfOwnedByUser[id.index] = 0u;
+    ++this.m_sdfPoolVersion;
+    if(this.m_sdfRefCounts[id.index] == 0u)
+        this.recycleSdfSlot(id.index);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

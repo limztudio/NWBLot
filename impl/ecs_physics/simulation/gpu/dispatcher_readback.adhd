@@ -1,0 +1,798 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_physics/physics_subsystem.adhd>
+#include <impl/assets_scene/asset.adhd>
+#include <impl/assets_shader/gpu_graph_resource_collector.adhd>
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/assets_shader/gpu_readback.adhd>
+#include <impl/ecs_physics/simulation/gpu/dispatcher_types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_PhysicsShaderDefaultVariant = "default";
+const u64 s_SoftBodyGpuCacheStaleEpochs = 256u;
+const usize s_PhysicsGpuExportRingSlots = 3u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 GpuIndirectSlotByteOffset(in u32 slot){
+    return slot * s_GpuIndirectDispatchByteStride;
+}
+
+class PhysicsGpuTypedSlot<T>{
+    public GpuOwnedBuffer<GpuBuffer<T>> owned;
+    public u32 capacity = 0u;
+    public b8 isIndirectArgs = false;
+
+    public b8 hasValidUav()const{
+        return this.owned.valid();
+    }
+
+    public b8 hasAnyStorage()const{
+        return this.owned.buffer.valid() || this.owned.descriptor.valid();
+    }
+
+    public in BufferHandle buffer()const{
+        return this.owned.buffer;
+    }
+
+    public in GpuBuffer<T> handle()const{
+        return this.owned.handle();
+    }
+}
+
+class PhysicsGpuAtomicSlot<T>{
+    public GpuOwnedBuffer<GpuBuffer<T>> owned;
+    public GpuTypedDescriptor<GpuRWRawBuffer> rawDescriptor;
+    public u32 capacity = 0u;
+
+    public b8 hasValidUav()const{
+        return this.owned.valid() && this.rawDescriptor.valid();
+    }
+
+    public b8 hasAnyStorage()const{
+        return this.owned.buffer.valid() || this.owned.descriptor.valid() || this.rawDescriptor.valid();
+    }
+
+    public in BufferHandle buffer()const{
+        return this.owned.buffer;
+    }
+
+    public in GpuBuffer<T> handle()const{
+        return this.owned.handle();
+    }
+
+    public in GpuRWRawBuffer rawHandle()const{
+        return this.rawDescriptor.handle;
+    }
+}
+
+class PhysicsGpuRawSlot<HandleT>{
+    public GpuOwnedBuffer<HandleT> owned;
+    public u32 byteCapacity = 0u;
+
+    public b8 hasValidView()const{
+        return this.owned.valid();
+    }
+
+    public b8 hasAnyStorage()const{
+        return this.owned.buffer.valid() || this.owned.descriptor.valid();
+    }
+
+    public in BufferHandle buffer()const{
+        return this.owned.buffer;
+    }
+
+    public in HandleT handle()const{
+        return this.owned.handle();
+    }
+}
+
+const usize s_PhysicsEventReadbackRingSlots = 6u;
+
+Expected<Name> BuildPhysicsIndexedSuffixName(in Name baseName, in StringView suffix, in u64 index){
+    CompactString text;
+    if(!text.append(baseName.c_str()) || !text.append(suffix))
+        return MakeUnexpected(Failure());
+    AppendUnsignedU64Text(text, index);
+    return ParseName(text.view());
+}
+
+Expected<Name> BuildPhysicsIndexedName(in Name baseName, in u64 index){
+    return BuildPhysicsIndexedSuffixName(baseName, "#", index);
+}
+
+class PhysicsGpuReadbackSlotState{
+    public Array<u64, s_PhysicsEventReadbackRingSlots> sequences;
+    public Array<b8, s_PhysicsEventReadbackRingSlots> superseded;
+    public u64 nextSequence = 1u;
+    public u32 lastRecordedSlot = 0u;
+    public b8 hasLastRecorded = false;
+
+    public PhysicsGpuReadbackSlotState(){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            this.sequences[i] = 0u;
+            this.superseded[i] = false;
+        }
+    }
+
+    public void clearSlot(in usize idx){
+        this.sequences[idx] = 0u;
+        this.superseded[idx] = false;
+    }
+
+    public void resetAll(){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
+            this.clearSlot(i);
+        this.hasLastRecorded = false;
+    }
+
+    public void discardPending(in Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if(pendingMask[i])
+                this.superseded[i] = true;
+        }
+        this.hasLastRecorded = false;
+    }
+
+    public void supersedeLast(in Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask){
+        if(!this.hasLastRecorded)
+            return;
+        const usize idx = cast<usize>(this.lastRecordedSlot);
+        if(pendingMask[idx])
+            this.superseded[idx] = true;
+    }
+
+    public Optional<u32> findFirstFree(in Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask)const{
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if(!pendingMask[i])
+                return Optional<u32>(cast<u32>(i));
+        }
+        return Optional<u32>();
+    }
+
+    public usize findOldestSlot()const{
+        usize bestIdx = 0u;
+        u64 bestSeq = this.sequences[0u];
+        for(usize i = 1u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if(this.sequences[i] < bestSeq){
+                bestIdx = i;
+                bestSeq = this.sequences[i];
+            }
+        }
+        return bestIdx;
+    }
+
+    public Optional<usize> findOldestSeqSlot(in Array<b8, s_PhysicsEventReadbackRingSlots> eligibleMask, in b8 skipSuperseded)const{
+        b8 found = false;
+        usize bestIdx = 0u;
+        u64 bestSeq = u64.max;
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if((!skipSuperseded || !this.superseded[i]) && eligibleMask[i]){
+                if(!found || this.sequences[i] < bestSeq){
+                    found = true;
+                    bestIdx = i;
+                    bestSeq = this.sequences[i];
+                }
+            }
+        }
+        if(found)
+            return Optional<usize>(bestIdx);
+        return Optional<usize>();
+    }
+
+    public Optional<usize> findLatestActiveSlot(in Array<b8, s_PhysicsEventReadbackRingSlots> activeMask, mut u64 outSeq)const{
+        b8 found = false;
+        usize bestIdx = 0u;
+        u64 bestSeq = 0u;
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if(!this.superseded[i] && activeMask[i]){
+                if(!found || this.sequences[i] >= bestSeq){
+                    found = true;
+                    bestIdx = i;
+                    bestSeq = this.sequences[i];
+                }
+            }
+        }
+        outSeq = bestSeq;
+        if(found)
+            return Optional<usize>(bestIdx);
+        return Optional<usize>();
+    }
+
+    public u32 countFree(in Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask, in Array<b8, s_PhysicsEventReadbackRingSlots> readyMask)const{
+        u32 count = 0u;
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if(!pendingMask[i] || readyMask[i])
+                ++count;
+        }
+        return count;
+    }
+
+    public void markScheduled(in u32 slotIdx){
+        const usize idx = cast<usize>(slotIdx);
+        this.sequences[idx] = this.nextSequence++;
+        this.superseded[idx] = false;
+        this.lastRecordedSlot = slotIdx;
+        this.hasLastRecorded = true;
+    }
+
+    public void clearDiscarded(in u32 slotIdx){
+        this.clearSlot(cast<usize>(slotIdx));
+        if(this.hasLastRecorded && this.lastRecordedSlot == slotIdx)
+            this.hasLastRecorded = false;
+    }
+
+    public b8 hasActivePending(in Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask)const{
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if(!this.superseded[i] && pendingMask[i])
+                return true;
+        }
+        return false;
+    }
+}
+
+class PhysicsGpuEventReadbackRing{
+    private Array<GpuReadbackHandle<GpuPhysicsPrepCounters>, s_PhysicsEventReadbackRingSlots> m_counters;
+    private Array<GpuReadbackHandle<GpuPhysicsEvent>, s_PhysicsEventReadbackRingSlots> m_events;
+    private Array<u32, s_PhysicsEventReadbackRingSlots> m_maxEvents;
+    private PhysicsGpuReadbackSlotState m_slots;
+
+    private void buildPendingMask(mut Array<b8, s_PhysicsEventReadbackRingSlots> outMask)const{
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
+            outMask[i] = this.m_counters[i].pending() || this.m_events[i].pending();
+    }
+
+    private void buildReadyMask(mut Device device, mut Array<b8, s_PhysicsEventReadbackRingSlots> outMask){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
+            outMask[i] = this.m_counters[i].isReady(device) && this.m_events[i].isReady(device);
+    }
+
+    private void buildBothPendingMask(mut Array<b8, s_PhysicsEventReadbackRingSlots> outMask)const{
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
+            outMask[i] = this.m_counters[i].pending() && this.m_events[i].pending();
+    }
+
+    private void cancelAndClearSlot(in usize idx){
+        this.m_counters[idx].cancel();
+        this.m_events[idx].cancel();
+        this.m_maxEvents[idx] = 0u;
+        this.m_slots.clearSlot(idx);
+    }
+
+    private void supersedeOlderSlots(mut Device device, in usize latestIdx, in u64 latestSeq){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if(i != latestIdx && this.m_slots.sequences[i] <= latestSeq){
+                if(this.m_counters[i].isReady(device) && this.m_events[i].isReady(device))
+                    this.cancelAndClearSlot(i);
+                else if(this.m_counters[i].pending() || this.m_events[i].pending())
+                    this.m_slots.superseded[i] = true;
+            }
+        }
+    }
+
+    public void resetTracking(){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            this.m_counters[i].cancel();
+            this.m_events[i].cancel();
+            this.m_maxEvents[i] = 0u;
+        }
+        this.m_slots.resetAll();
+    }
+
+    public void release(){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            this.m_counters[i].release();
+            this.m_events[i].release();
+            this.m_maxEvents[i] = 0u;
+        }
+        this.m_slots.resetAll();
+    }
+
+    public void discardPending(){
+        Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask;
+        this.buildPendingMask(pendingMask);
+        this.m_slots.discardPending(pendingMask);
+    }
+
+    public void supersedeLastRecorded(){
+        Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask;
+        this.buildPendingMask(pendingMask);
+        this.m_slots.supersedeLast(pendingMask);
+    }
+
+    private void retireSupersededReady(mut Device device){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if(this.m_slots.superseded[i] && this.m_counters[i].isReady(device) && this.m_events[i].isReady(device))
+                this.cancelAndClearSlot(i);
+        }
+    }
+
+    public Optional<u32> acquireWritableSlot(mut Device device){
+        Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask;
+        this.buildPendingMask(pendingMask);
+        const Optional<u32> firstFree = this.m_slots.findFirstFree(pendingMask);
+        if(firstFree.has_value())
+            return firstFree;
+
+        this.retireSupersededReady(device);
+        this.buildPendingMask(pendingMask);
+        const Optional<u32> freed = this.m_slots.findFirstFree(pendingMask);
+        if(freed.has_value())
+            return freed;
+
+        Array<b8, s_PhysicsEventReadbackRingSlots> readyMask;
+        this.buildReadyMask(device, readyMask);
+        const Optional<usize> oldestReady = this.m_slots.findOldestSeqSlot(readyMask, false);
+        if(oldestReady.has_value()){
+            this.cancelAndClearSlot(oldestReady.value());
+            return Optional<u32>(cast<u32>(oldestReady.value()));
+        }
+
+        const usize oldestPendingIdx = this.m_slots.findOldestSlot();
+        if(this.m_counters[oldestPendingIdx].token().valid() && !device.waitForSubmissionToken(this.m_counters[oldestPendingIdx].token()))
+            return Optional<u32>();
+        if(this.m_events[oldestPendingIdx].token().valid() && !device.waitForSubmissionToken(this.m_events[oldestPendingIdx].token()))
+            return Optional<u32>();
+        this.cancelAndClearSlot(oldestPendingIdx);
+        return Optional<u32>(cast<u32>(oldestPendingIdx));
+    }
+
+    public u32 freeSlotCount(mut Device device){
+        this.retireSupersededReady(device);
+        Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask;
+        Array<b8, s_PhysicsEventReadbackRingSlots> readyMask;
+        this.buildPendingMask(pendingMask);
+        this.buildReadyMask(device, readyMask);
+        return this.m_slots.countFree(pendingMask, readyMask);
+    }
+
+    private void clearSlotData(in usize idx){
+        this.m_counters[idx].cancel();
+        this.m_events[idx].cancel();
+        this.m_maxEvents[idx] = 0u;
+    }
+
+    public void discardSlot(in u32 slotIdx){
+        const usize idx = cast<usize>(slotIdx);
+        if(idx >= s_PhysicsEventReadbackRingSlots)
+            return;
+        this.clearSlotData(idx);
+        this.m_slots.clearDiscarded(slotIdx);
+    }
+
+    public void acceptCounterSlot(in u32 slotIdx, in QueueSubmissionToken token){
+        const usize idx = cast<usize>(slotIdx);
+        if(idx >= s_PhysicsEventReadbackRingSlots)
+            return;
+        this.m_counters[idx].attachToken(token);
+    }
+
+    public void acceptEventSlot(in u32 slotIdx, in QueueSubmissionToken token){
+        const usize idx = cast<usize>(slotIdx);
+        if(idx >= s_PhysicsEventReadbackRingSlots)
+            return;
+        this.m_events[idx].attachToken(token);
+    }
+
+    public b8 scheduleGraphReadbackSlot(
+        in u32 slotIdx,
+        mut Device device,
+        mut GpuTaskGraph graph,
+        in GpuGraphResourceId counterRes,
+        in GpuGraphResourceId eventRes,
+        in u32 maxEvents,
+        in Name taskIdentityPrefix,
+        in borrow GpuTaskId dependency,
+        in Name counterDebugName,
+        in Name eventDebugName,
+        in GpuTaskLifecycleHooks counterHooks,
+        in GpuTaskLifecycleHooks eventHooks,
+        mut GpuTaskId outLastTask
+    ){
+        const usize idx = cast<usize>(slotIdx);
+        if(idx >= s_PhysicsEventReadbackRingSlots || maxEvents == 0u || !counterRes.valid() || !eventRes.valid())
+            return false;
+
+        const Expected<Name> counterTaskNameRes = DeriveName(taskIdentityPrefix, ".counter");
+        const Expected<Name> eventTaskNameRes = DeriveName(taskIdentityPrefix, ".events");
+        if(!counterTaskNameRes.has_value() || !eventTaskNameRes.has_value())
+            return false;
+
+        GpuTaskSchedulingHint sched;
+        sched.cost = GpuTaskCostHint::Tiny;
+        sched.allowPacketMerge = false;
+
+        GpuTaskDesc counterDesc;
+        counterDesc.setIdentity(counterTaskNameRes.value())
+            .setMarkerLabel("Physics event counter readback")
+            .setScheduling(sched)
+        ;
+        if(dependency.valid())
+            counterDesc.setDependency(dependency);
+        const Expected<GpuTaskId> counterTaskRes = this.m_counters[idx].scheduleGraphReadback(
+            graph,
+            counterDesc,
+            device,
+            counterRes,
+            1u,
+            0u,
+            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
+            counterDebugName,
+            counterHooks
+        );
+        if(!counterTaskRes.has_value()){
+            this.discardSlot(slotIdx);
+            return false;
+        }
+
+        GpuTaskDesc eventDesc;
+        eventDesc.setIdentity(eventTaskNameRes.value())
+            .setMarkerLabel("Physics event ring readback")
+            .setScheduling(sched)
+            .setDependency(counterTaskRes.value())
+        ;
+        const Expected<GpuTaskId> eventTaskRes = this.m_events[idx].scheduleGraphReadback(
+            graph,
+            eventDesc,
+            device,
+            eventRes,
+            maxEvents,
+            0u,
+            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
+            eventDebugName,
+            eventHooks
+        );
+        if(!eventTaskRes.has_value()){
+            this.discardSlot(slotIdx);
+            return false;
+        }
+
+        this.m_maxEvents[idx] = maxEvents;
+        this.m_slots.markScheduled(slotIdx);
+        outLastTask = eventTaskRes.value();
+        return true;
+    }
+
+    public b8 hasPending()const{
+        Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask;
+        this.buildPendingMask(pendingMask);
+        return this.m_slots.hasActivePending(pendingMask);
+    }
+
+    private b8 consumeSlot(
+        mut Device device,
+        in usize idx,
+        in b8 waitBlocking,
+        mut Vector<GpuPhysicsPrepCounters> outCounters,
+        mut Vector<GpuPhysicsEvent> outEvents,
+        mut u32 outMaxEvents
+    ){
+        outMaxEvents = this.m_maxEvents[idx];
+        this.m_maxEvents[idx] = 0u;
+        this.m_slots.clearSlot(idx);
+        b8 countersOk = false;
+        if(waitBlocking)
+            countersOk = this.m_counters[idx].waitAndRead(device, outCounters);
+        else
+            countersOk = this.m_counters[idx].tryRead(device, outCounters);
+        if(!countersOk || outCounters.empty()){
+            this.m_events[idx].cancel();
+            return false;
+        }
+        const u32 count = Min(outCounters[0u].eventCount, outMaxEvents);
+        outEvents.clear();
+        if(count > 0u){
+            if(waitBlocking && this.m_events[idx].token().valid() && !device.waitForSubmissionToken(this.m_events[idx].token())){
+                this.m_events[idx].cancel();
+                return false;
+            }
+            if(!this.m_events[idx].stagingBuffer().valid()){
+                this.m_events[idx].cancel();
+                return false;
+            }
+            outEvents.resize(count);
+            const b8 evOk = device.readMappedBuffer(this.m_events[idx].stagingBuffer().deref(), outEvents);
+            this.m_events[idx].cancel();
+            return evOk;
+        }
+        this.m_events[idx].cancel();
+        return true;
+    }
+
+    public b8 tryPopOldestReady(
+        mut Device device,
+        mut Vector<GpuPhysicsPrepCounters> outCounters,
+        mut Vector<GpuPhysicsEvent> outEvents,
+        mut u32 outMaxEvents
+    ){
+        this.retireSupersededReady(device);
+        Array<b8, s_PhysicsEventReadbackRingSlots> readyMask;
+        this.buildReadyMask(device, readyMask);
+        const Optional<usize> oldestOpt = this.m_slots.findOldestSeqSlot(readyMask, true);
+        if(!oldestOpt.has_value())
+            return false;
+        return this.consumeSlot(device, oldestOpt.value(), false, outCounters, outEvents, outMaxEvents);
+    }
+
+    public b8 waitPopLatest(
+        mut Device device,
+        mut Vector<GpuPhysicsPrepCounters> outCounters,
+        mut Vector<GpuPhysicsEvent> outEvents,
+        mut u32 outMaxEvents
+    ){
+        Array<b8, s_PhysicsEventReadbackRingSlots> bothPending;
+        this.buildBothPendingMask(bothPending);
+        u64 latestSeq = 0u;
+        const Optional<usize> latestOpt = this.m_slots.findLatestActiveSlot(bothPending, latestSeq);
+        if(!latestOpt.has_value()){
+            this.retireSupersededReady(device);
+            return false;
+        }
+        const usize latestIdx = latestOpt.value();
+        const b8 ok = this.consumeSlot(device, latestIdx, true, outCounters, outEvents, outMaxEvents);
+        this.supersedeOlderSlots(device, latestIdx, latestSeq);
+        return ok;
+    }
+
+    public b8 popLatestCompleted(
+        mut Device device,
+        mut Vector<GpuPhysicsPrepCounters> outCounters,
+        mut Vector<GpuPhysicsEvent> outEvents,
+        mut u32 outMaxEvents
+    ){
+        Array<b8, s_PhysicsEventReadbackRingSlots> bothPending;
+        this.buildBothPendingMask(bothPending);
+        u64 latestSeq = 0u;
+        const Optional<usize> latestOpt = this.m_slots.findLatestActiveSlot(bothPending, latestSeq);
+        if(!latestOpt.has_value()){
+            this.retireSupersededReady(device);
+            return false;
+        }
+        const usize latestIdx = latestOpt.value();
+        const b8 readyNow = this.m_counters[latestIdx].isReady(device) && this.m_events[latestIdx].isReady(device);
+        if(!readyNow)
+            return this.waitPopLatest(device, outCounters, outEvents, outMaxEvents);
+
+        const b8 ok = this.consumeSlot(device, latestIdx, false, outCounters, outEvents, outMaxEvents);
+        this.supersedeOlderSlots(device, latestIdx, latestSeq);
+        return ok;
+    }
+}
+
+class PhysicsGpuBodyOutReadbackRing{
+    private Array<GpuReadbackHandle<GpuPhysicsBodyOut>, s_PhysicsEventReadbackRingSlots> m_handles;
+    private Array<u32, s_PhysicsEventReadbackRingSlots> m_counts;
+    private Array<Vector<u32>, s_PhysicsEventReadbackRingSlots> m_slotToBodyIds;
+    private PhysicsGpuReadbackSlotState m_slots;
+
+    public PhysicsGpuBodyOutReadbackRing(){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
+            this.m_counts[i] = 0u;
+    }
+
+    private void buildPendingMask(mut Array<b8, s_PhysicsEventReadbackRingSlots> outMask)const{
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
+            outMask[i] = this.m_handles[i].pending();
+    }
+
+    private void buildReadyMask(mut Device device, mut Array<b8, s_PhysicsEventReadbackRingSlots> outMask){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
+            outMask[i] = this.m_handles[i].isReady(device);
+    }
+
+    private void buildPendingReadyMask(mut Device device, mut Array<b8, s_PhysicsEventReadbackRingSlots> outMask){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
+            outMask[i] = this.m_handles[i].pending() && this.m_handles[i].isReady(device);
+    }
+
+    private void clearSlotData(in usize idx){
+        this.m_handles[idx].cancel();
+        this.m_counts[idx] = 0u;
+        this.m_slotToBodyIds[idx].clear();
+    }
+
+    private void cancelAndClearSlot(in usize idx){
+        this.clearSlotData(idx);
+        this.m_slots.clearSlot(idx);
+    }
+
+    public void resetTracking(){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i)
+            this.clearSlotData(i);
+        this.m_slots.resetAll();
+    }
+
+    public void release(){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            this.m_handles[i].release();
+            this.m_counts[i] = 0u;
+            this.m_slotToBodyIds[i].clear();
+        }
+        this.m_slots.resetAll();
+    }
+
+    public void discardPending(){
+        Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask;
+        this.buildPendingMask(pendingMask);
+        this.m_slots.discardPending(pendingMask);
+    }
+
+    public void supersedeLastRecorded(){
+        Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask;
+        this.buildPendingMask(pendingMask);
+        this.m_slots.supersedeLast(pendingMask);
+    }
+
+    private void retireSupersededReady(mut Device device){
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if(this.m_slots.superseded[i] && this.m_handles[i].isReady(device))
+                this.cancelAndClearSlot(i);
+        }
+    }
+
+    public Optional<u32> acquireWritableSlot(mut Device device){
+        Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask;
+        this.buildPendingMask(pendingMask);
+        const Optional<u32> firstFree = this.m_slots.findFirstFree(pendingMask);
+        if(firstFree.has_value())
+            return firstFree;
+
+        this.retireSupersededReady(device);
+        this.buildPendingMask(pendingMask);
+        const Optional<u32> freed = this.m_slots.findFirstFree(pendingMask);
+        if(freed.has_value())
+            return freed;
+
+        Array<b8, s_PhysicsEventReadbackRingSlots> readyMask;
+        this.buildReadyMask(device, readyMask);
+        const Optional<usize> oldestReady = this.m_slots.findOldestSeqSlot(readyMask, false);
+        if(oldestReady.has_value()){
+            this.cancelAndClearSlot(oldestReady.value());
+            return Optional<u32>(cast<u32>(oldestReady.value()));
+        }
+
+        const usize oldestPendingIdx = this.m_slots.findOldestSlot();
+        if(this.m_handles[oldestPendingIdx].token().valid() && !device.waitForSubmissionToken(this.m_handles[oldestPendingIdx].token()))
+            return Optional<u32>();
+        this.cancelAndClearSlot(oldestPendingIdx);
+        return Optional<u32>(cast<u32>(oldestPendingIdx));
+    }
+
+    public u32 freeSlotCount(mut Device device){
+        this.retireSupersededReady(device);
+        Array<b8, s_PhysicsEventReadbackRingSlots> pendingMask;
+        Array<b8, s_PhysicsEventReadbackRingSlots> readyMask;
+        this.buildPendingMask(pendingMask);
+        this.buildReadyMask(device, readyMask);
+        return this.m_slots.countFree(pendingMask, readyMask);
+    }
+
+    public void discardSlot(in u32 slotIdx){
+        const usize idx = cast<usize>(slotIdx);
+        if(idx >= s_PhysicsEventReadbackRingSlots)
+            return;
+        this.clearSlotData(idx);
+        this.m_slots.clearDiscarded(slotIdx);
+    }
+
+    public void acceptSlot(in u32 slotIdx, in QueueSubmissionToken token){
+        const usize idx = cast<usize>(slotIdx);
+        if(idx >= s_PhysicsEventReadbackRingSlots)
+            return;
+        this.m_handles[idx].attachToken(token);
+    }
+
+    public b8 scheduleGraphReadbackSlot(
+        in u32 slotIdx,
+        mut Device device,
+        mut GpuTaskGraph graph,
+        in GpuGraphResourceId bodyOutRes,
+        in u32 bodyCount,
+        in Span<u32> slotToBodyIds,
+        in Name taskIdentity,
+        in borrow GpuTaskId dependency,
+        in Name debugName,
+        in GpuTaskLifecycleHooks hooks,
+        mut GpuTaskId outLastTask
+    ){
+        const usize idx = cast<usize>(slotIdx);
+        if(
+            idx >= s_PhysicsEventReadbackRingSlots
+            || bodyCount == 0u
+            || !bodyOutRes.valid()
+            || slotToBodyIds.size() < cast<usize>(bodyCount)
+        )
+            return false;
+
+        GpuTaskSchedulingHint sched;
+        sched.cost = GpuTaskCostHint::Tiny;
+        sched.allowPacketMerge = false;
+
+        GpuTaskDesc rbDesc;
+        rbDesc.setIdentity(taskIdentity)
+            .setMarkerLabel("Physics async body output readback")
+            .setScheduling(sched)
+        ;
+        if(dependency.valid())
+            rbDesc.setDependency(dependency);
+        const Expected<GpuTaskId> rbTaskRes = this.m_handles[idx].scheduleGraphReadback(
+            graph,
+            rbDesc,
+            device,
+            bodyOutRes,
+            bodyCount,
+            0u,
+            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
+            debugName,
+            hooks
+        );
+        if(!rbTaskRes.has_value()){
+            this.discardSlot(slotIdx);
+            return false;
+        }
+
+        this.m_counts[idx] = bodyCount;
+        this.m_slotToBodyIds[idx].resize(bodyCount);
+        for(u32 bi = 0u; bi < bodyCount; ++bi)
+            this.m_slotToBodyIds[idx][bi] = slotToBodyIds[bi];
+        this.m_slots.markScheduled(slotIdx);
+        outLastTask = rbTaskRes.value();
+        return true;
+    }
+
+    public b8 tryPopLatestReady(
+        mut Device device,
+        mut Vector<GpuPhysicsBodyOut> outBodies,
+        mut Vector<u32> outSlotToBodyIds
+    ){
+        this.retireSupersededReady(device);
+        Array<b8, s_PhysicsEventReadbackRingSlots> pendingReadyMask;
+        this.buildPendingReadyMask(device, pendingReadyMask);
+        u64 latestSeq = 0u;
+        const Optional<usize> latestOpt = this.m_slots.findLatestActiveSlot(pendingReadyMask, latestSeq);
+        if(!latestOpt.has_value())
+            return false;
+        const usize latestIdx = latestOpt.value();
+
+        const u32 count = this.m_counts[latestIdx];
+        outBodies.clear();
+        outSlotToBodyIds.clear();
+        b8 readOk = false;
+        if(count > 0u && this.m_handles[latestIdx].stagingBuffer().valid()){
+            outBodies.resize(count);
+            readOk = device.readMappedBuffer(this.m_handles[latestIdx].stagingBuffer().deref(), outBodies);
+            if(readOk)
+                outSlotToBodyIds = this.m_slotToBodyIds[latestIdx];
+            else
+                outBodies.clear();
+        }
+        this.cancelAndClearSlot(latestIdx);
+
+        for(usize i = 0u; i < s_PhysicsEventReadbackRingSlots; ++i){
+            if(i != latestIdx && this.m_slots.sequences[i] <= latestSeq){
+                if(this.m_handles[i].isReady(device))
+                    this.cancelAndClearSlot(i);
+                else if(this.m_handles[i].pending())
+                    this.m_slots.superseded[i] = true;
+            }
+        }
+        return readOk;
+    }
+}
+
+u32 ComputeDispatchGroups(in u32 itemCount){
+    if(itemCount == 0u)
+        return 0u;
+    return (itemCount + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

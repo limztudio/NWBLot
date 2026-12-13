@@ -1,0 +1,547 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/gpu/dispatcher_packing.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PrepareGpuJointConstraintDirect(
+    in Vector<Body> bodies,
+    in Vector<SolverSet> sets,
+    in Joint joint,
+    in Vector<JointExtraData> jointExtraData,
+    in Span<u32> awakeToGpuSlot,
+    in f32 defaultHertz,
+    in f32 h,
+    in b8 enableWarmStarting,
+    mut GpuPhysicsJointConstraint outGjc
+){
+    const u32 bodyIdA = joint.edges[0u].bodyId;
+    const u32 bodyIdB = joint.edges[1u].bodyId;
+    if(bodyIdA >= bodies.size() || bodyIdB >= bodies.size()){
+        outGjc.indicesTypeFlags = u32x4(s_NullIndex, s_NullIndex, cast<u32>(joint.type), 0u);
+        return;
+    }
+
+    in Body bodyA = bodies[bodyIdA];
+    in Body bodyB = bodies[bodyIdB];
+    if(
+        bodyA.setIndex >= sets.size() || bodyA.localIndex >= sets[bodyA.setIndex].sims.size()
+        || bodyB.setIndex >= sets.size() || bodyB.localIndex >= sets[bodyB.setIndex].sims.size()
+    ){
+        outGjc.indicesTypeFlags = u32x4(s_NullIndex, s_NullIndex, cast<u32>(joint.type), 0u);
+        return;
+    }
+
+    in BodySim simA = sets[bodyA.setIndex].sims[bodyA.localIndex];
+    in BodySim simB = sets[bodyB.setIndex].sims[bodyB.localIndex];
+
+    u32 indexA = s_NullIndex;
+    if(bodyA.setIndex == s_AwakeSetIndex)
+        indexA = bodyA.localIndex;
+    u32 indexB = s_NullIndex;
+    if(bodyB.setIndex == s_AwakeSetIndex)
+        indexB = bodyB.localIndex;
+
+    const u32 flagsA = bodyA.flags;
+    const u32 flagsB = bodyB.flags;
+    f32 effInvMassA = 0.0f;
+    if(indexA != s_NullIndex && (flagsA & 0x07u) != 0x07u)
+        effInvMassA = simA.invMass() * joint.invMassScaleA;
+    f32 effInvMassB = 0.0f;
+    if(indexB != s_NullIndex && (flagsB & 0x07u) != 0x07u)
+        effInvMassB = simB.invMass() * joint.invMassScaleB;
+
+    const VectorSingle rA = TransformPointValues(VectorSingle(simA.transform.position), VectorSingle(simA.transform.rotation), joint.localAnchorA()) - simA.center();
+    const VectorSingle rB = TransformPointValues(VectorSingle(simB.transform.position), VectorSingle(simB.transform.rotation), joint.localAnchorB()) - simB.center();
+
+    VectorSingle packedAxisA = joint.localAxisA();
+    VectorSingle packedAxisB = joint.localAxisB();
+    f32 packedLength = joint.length();
+    if(joint.type == JointType::Pulley && joint.extraDataIndex < jointExtraData.size()){
+        in JointExtraData extra = jointExtraData[joint.extraDataIndex];
+        packedAxisA = simA.center() - VectorSingle(extra.groundAnchorA);
+        packedAxisB = simB.center() - VectorSingle(extra.groundAnchorB);
+        packedLength = extra.pulleyConstant;
+    }
+
+    const Softness rigidSoft = MakeSoftness(defaultHertz, 1.0f, h);
+    Softness linSoft = rigidSoft;
+    Softness angSoft = rigidSoft;
+    Softness limitSoft = rigidSoft;
+    if(joint.limitHertz > 0.0f)
+        limitSoft = MakeSoftness(joint.limitHertz, Max(joint.limitDampingRatio, 0.0f), h);
+    Softness freeSpringSoft;
+    freeSpringSoft.massScale = 0.0f;
+    Softness suspSoft;
+    if(joint.type == JointType::Wheel){
+        const VectorSingle suspVec = Max(VectorSingle(joint.suspensionHertz, joint.suspensionDampingRatio, 0.0f, 0.0f), VectorSingle(0.0f));
+        suspSoft = MakeSoftness(suspVec.x, suspVec.y, h);
+    }
+
+    const b8 springActive = joint.enableSpring() && joint.hertz > 0.0f;
+    if(springActive){
+        const Softness sSoft = MakeSoftness(joint.hertz, Max(joint.dampingRatio, 0.0f), h);
+        if(joint.type == JointType::Revolute || joint.type == JointType::Prismatic){
+            freeSpringSoft = sSoft;
+        }
+        else{
+            linSoft = sSoft;
+            if(joint.type == JointType::Fixed)
+                angSoft = sSoft;
+        }
+    }
+
+    u32 jFlags = 0u;
+    if(joint.enableLimit())
+        jFlags |= s_GpuJointFlagEnableLimit;
+    if(joint.enableMotor())
+        jFlags |= s_GpuJointFlagEnableMotor;
+    if(springActive)
+        jFlags |= s_GpuJointFlagEnableSpring;
+    if(joint.breakForce > 0.0f || joint.breakTorque > 0.0f)
+        jFlags |= s_GpuJointFlagBreakable;
+    if(joint.enableProjection())
+        jFlags |= s_GpuJointFlagEnableProjection;
+    if(joint.enableTwistLimit())
+        jFlags |= s_GpuJointFlagEnableTwistLimit;
+
+    f32x4 linImp(0.0f, 0.0f, 0.0f, 0.0f);
+    f32x4 angImp(0.0f, 0.0f, 0.0f, 0.0f);
+    f32 lowLimImp = 0.0f;
+    f32 upLimImp = 0.0f;
+    f32 motImp = 0.0f;
+    f32 suspOrConeImp = 0.0f;
+    if(enableWarmStarting){
+        if(joint.type == JointType::Motor){
+            if(joint.enableMotor()){
+                if(joint.maxMotorForce > 0.0f)
+                    linImp = f32x4(joint.linearImpulse(), 0.0f);
+                if(joint.maxTorque > 0.0f)
+                    angImp = f32x4(joint.angularImpulse(), 0.0f);
+            }
+        }
+        else if(joint.type == JointType::Distance){
+            if(!joint.enableLimit() || springActive)
+                linImp = f32x4(joint.linearImpulse(), 0.0f);
+        }
+        else if(joint.type == JointType::Rope){
+            upLimImp = Min(joint.limitImpulse(), 0.0f);
+        }
+        else if(joint.type == JointType::Gear){
+            angImp = f32x4(joint.angularImpulse().x, 0.0f, 0.0f, 0.0f);
+        }
+        else if(joint.type == JointType::Pulley){
+            f32 pImp = joint.linearImpulse().x;
+            if(joint.enableLimit())
+                pImp = Min(pImp, 0.0f);
+            linImp = f32x4(pImp, 0.0f, 0.0f, 0.0f);
+        }
+        else if(joint.type == JointType::RackAndPinion){
+            linImp = f32x4(joint.linearImpulse().x, 0.0f, 0.0f, 0.0f);
+        }
+        else{
+            linImp = f32x4(joint.linearImpulse(), 0.0f);
+            angImp = f32x4(joint.angularImpulse(), 0.0f);
+        }
+
+        if(joint.enableMotor() && joint.maxMotorForce > 0.0f)
+            motImp = joint.motorImpulse();
+
+        const b8 openPathLimits = (joint.type == JointType::Path && joint.extraDataIndex < jointExtraData.size() && !jointExtraData[joint.extraDataIndex].pathClosed);
+        if(joint.enableLimit() || (joint.type == JointType::Spherical && joint.enableTwistLimit()) || openPathLimits){
+            const f32 limImp = joint.limitImpulse();
+            lowLimImp = Max(limImp, 0.0f);
+            upLimImp = Min(limImp, 0.0f);
+            if(joint.type == JointType::Spherical && joint.enableLimit() && (joint.swingLimit > 0.0f || joint.swingLimitY > 0.0f))
+                suspOrConeImp = Min(joint.coneOrSuspensionImpulse(), 0.0f);
+        }
+        if(joint.type == JointType::Wheel && joint.suspensionHertz > 0.0f)
+            suspOrConeImp = joint.coneOrSuspensionImpulse();
+        if((joint.type == JointType::Revolute || joint.type == JointType::Prismatic) && springActive)
+            suspOrConeImp = joint.coneOrSuspensionImpulse();
+    }
+
+    VectorSingle refRot = VectorSingle(joint.referenceRotation);
+    if(joint.type == JointType::Wheel && joint.steeringAngle != 0.0f){
+        const VectorSingle steerAxis = SafeNormalizeVec3(VectorSingle(joint.localAxisA(), 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        refRot = SafeNormalizeQuat(QuaternionMultiply(QuaternionRotationNormal(steerAxis, joint.steeringAngle), refRot));
+    }
+
+    outGjc.indicesTypeFlags = u32x4(
+        RemapAwakeIndexToGpu(indexA, awakeToGpuSlot),
+        RemapAwakeIndexToGpu(indexB, awakeToGpuSlot),
+        cast<u32>(joint.type),
+        jFlags
+    );
+    outGjc.params0 = f32x4(packedLength, joint.minLength(), joint.maxLength(), joint.correctionFactor);
+    outGjc.qA0 = simA.transform.rotation;
+    outGjc.qB0 = simB.transform.rotation;
+    outGjc.rA0InvMassA = f32x4(rA, effInvMassA);
+    outGjc.rB0InvMassB = f32x4(rB, effInvMassB);
+    outGjc.baseCenterDeltaMaxMotor = f32x4(simB.center() - simA.center(), joint.maxMotorForce);
+    outGjc.localAxisALowerLimit = f32x4(packedAxisA, joint.lowerLimit());
+    outGjc.localAxisBUpperLimit = f32x4(packedAxisB, joint.upperLimit());
+    outGjc.referenceRotation = f32x4(refRot);
+    outGjc.linearOffsetMaxTorque = f32x4(joint.linearOffset(), joint.maxTorque);
+    outGjc.linearSoftnessMotorSpeed = f32x4(linSoft.biasRate, linSoft.massScale, linSoft.impulseScale, joint.motorSpeed());
+    outGjc.angularSoftnessSwingLimit = f32x4(angSoft.biasRate, angSoft.massScale, angSoft.impulseScale, joint.swingLimit);
+    if(joint.type == JointType::Revolute || joint.type == JointType::Prismatic)
+        outGjc.suspensionSoftness = f32x4(freeSpringSoft.biasRate, freeSpringSoft.massScale, freeSpringSoft.impulseScale, joint.springTarget);
+    else if(joint.type == JointType::Wheel)
+        outGjc.suspensionSoftness = f32x4(suspSoft.biasRate, suspSoft.massScale, suspSoft.impulseScale, joint.suspensionRestLength);
+    else
+        outGjc.suspensionSoftness = f32x4(suspSoft.biasRate, suspSoft.massScale, suspSoft.impulseScale, 0.0f);
+    outGjc.linearImpulse = linImp;
+    outGjc.angularImpulse = angImp;
+    outGjc.limitImpulses = f32x4(lowLimImp, upLimImp, motImp, suspOrConeImp);
+    outGjc.limitSoftnessRestitution = f32x4(limitSoft.biasRate, limitSoft.massScale, limitSoft.impulseScale, Max(joint.limitRestitution, 0.0f));
+    outGjc.inertiaScaleSwingRatio = f32x4(Max(joint.invInertiaScaleA, 0.0f), Max(joint.invInertiaScaleB, 0.0f), joint.swingLimitY, joint.ratio);
+    outGjc.projectionLinearTolerance = Max(joint.projectionLinearTolerance, 0.0f);
+    outGjc.projectionAngularTolerance = Max(joint.projectionAngularTolerance, 0.0f);
+    outGjc.auxOffset = 0u;
+}
+
+void AppendGpuJointAuxData(
+    in Joint joint,
+    in Vector<JointExtraData> jointExtraData,
+    in f32 h,
+    in b8 warmStart,
+    mut GpuPhysicsJointConstraint inOutGjc,
+    mut Vector<u8> inOutAuxBytes,
+    mut u32 outAuxOffset,
+    mut b8 inOutHasAux,
+    mut b8 inOutNeedReadback
+){
+    u32 auxOff = s_NullIndex;
+    if(joint.type == JointType::Revolute){
+        const VectorSingle qA0 = SafeNormalizeQuat(VectorSingle(inOutGjc.qA0));
+        const VectorSingle qB0 = SafeNormalizeQuat(VectorSingle(inOutGjc.qB0));
+        const VectorSingle axisA0 = SafeNormalizeVec3(Vector3Rotate(VectorSingle(inOutGjc.localAxisALowerLimit, 0.0f), qA0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle qTarget0 = SafeNormalizeQuat(QuaternionMultiply(qA0, VectorSingle(inOutGjc.referenceRotation)));
+        const VectorSingle qErr0 = QuaternionMultiply(qB0, QuaternionConjugate(qTarget0));
+        VectorSingle qSwing0(0.0f, 0.0f, 0.0f, 1.0f);
+        VectorSingle qTwist0(0.0f, 0.0f, 0.0f, 1.0f);
+        DecomposeSwingTwist(qErr0, axisA0, qSwing0, qTwist0);
+        const f32 projSin0 = Dot(qTwist0.xyz, axisA0.xyz);
+        const f32 rawAngle0 = 2.0f * ATan2(VectorSingle(projSin0), VectorSingle(qTwist0.w)).x;
+        f32 baseAngle = rawAngle0;
+        if(joint.hasContinuousAngle)
+            baseAngle = joint.continuousAngle + WrapAnglePi(rawAngle0 - joint.continuousAngle);
+        auxOff = cast<u32>(inOutAuxBytes.size());
+        GpuPhysicsJointRevoluteAux revAux;
+        revAux.baseAngle = baseAngle;
+        revAux.rawAngle = rawAngle0;
+        revAux.hasContinuousAngle = 1.0f;
+        revAux.continuousAngle = baseAngle;
+        AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(revAux));
+        inOutNeedReadback = true;
+    }
+    else if(joint.type == JointType::Gear || joint.type == JointType::RackAndPinion){
+        auxOff = cast<u32>(inOutAuxBytes.size());
+        GpuPhysicsJointGearAux gearAux;
+        gearAux.phaseError0 = joint.accumulatedPhaseError;
+        gearAux.currentError = joint.accumulatedPhaseError;
+        AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(gearAux));
+        inOutNeedReadback = true;
+    }
+    else if(joint.type == JointType::Spherical){
+        if(joint.extraDataIndex < jointExtraData.size()){
+            in JointExtraData extra = jointExtraData[joint.extraDataIndex];
+            if(extra.enableSlerpDrive && extra.slerpHertz > 0.0f){
+                const Softness slerpSoft = MakeSoftness(extra.slerpHertz, Max(extra.slerpDampingRatio, 0.0f), h);
+                auxOff = cast<u32>(inOutAuxBytes.size());
+                GpuPhysicsJointSphericalAux sphAux;
+                sphAux.targetOrientation = extra.targetOrientation;
+                sphAux.slerpSoftnessMaxTorque = f32x4(slerpSoft.biasRate, slerpSoft.massScale, slerpSoft.impulseScale, Max(extra.slerpMaxTorque, 0.0f));
+                if(warmStart)
+                    sphAux.slerpImpulse = f32x3u(extra.slerpImpulse.x, extra.slerpImpulse.y, extra.slerpImpulse.z);
+                sphAux.slerpActiveFlag = 1.0f;
+                AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(sphAux));
+                inOutNeedReadback = true;
+            }
+        }
+    }
+    else if(joint.type == JointType::SixDof){
+        if(joint.extraDataIndex < jointExtraData.size()){
+            in JointExtraData extra = jointExtraData[joint.extraDataIndex];
+            auxOff = cast<u32>(inOutAuxBytes.size());
+            GpuPhysicsJointSixDofHeader sixHdr;
+            sixHdr.swingLimitMode = cast<u32>(extra.sixDofSwingLimitMode);
+            sixHdr.swingLimitY = Max(extra.sixDofSwingLimitY, 0.0f);
+            sixHdr.swingLimitZ = Max(extra.sixDofSwingLimitZ, 0.0f);
+            if(warmStart)
+                sixHdr.swingImpulse = extra.sixDofSwingImpulse;
+            Softness slerpSoft;
+            slerpSoft.massScale = 0.0f;
+            f32 slerpFlag = 0.0f;
+            if(extra.enableSlerpDrive && extra.slerpHertz > 0.0f){
+                slerpSoft = MakeSoftness(extra.slerpHertz, Max(extra.slerpDampingRatio, 0.0f), h);
+                slerpFlag = 1.0f;
+            }
+            sixHdr.slerp.targetOrientation = extra.targetOrientation;
+            sixHdr.slerp.slerpSoftnessMaxTorque = f32x4(slerpSoft.biasRate, slerpSoft.massScale, slerpSoft.impulseScale, Max(extra.slerpMaxTorque, 0.0f));
+            if(warmStart && slerpFlag != 0.0f)
+                sixHdr.slerp.slerpImpulse = f32x3u(extra.slerpImpulse.x, extra.slerpImpulse.y, extra.slerpImpulse.z);
+            sixHdr.slerp.slerpActiveFlag = slerpFlag;
+            AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(sixHdr));
+            for(usize k = 0u; k < 6u; ++k){
+                in SixDofAxisConfig cfg = extra.sixDofAxes[k];
+                u32 bits = cast<u32>(cfg.motion) & 3u;
+                if(cfg.enableMotor && cfg.maxMotorForce > 0.0f)
+                    bits |= 4u;
+                if(cfg.enableSpring && cfg.springHertz > 0.0f)
+                    bits |= 8u;
+                Softness axSoft;
+                axSoft.massScale = 0.0f;
+                if(cfg.enableSpring && cfg.springHertz > 0.0f)
+                    axSoft = MakeSoftness(cfg.springHertz, Max(cfg.springDampingRatio, 0.0f), h);
+                GpuPhysicsJointSixDofAxis axData;
+                axData.bits = bits;
+                axData.lowerLimit = cfg.lowerLimit;
+                axData.upperLimit = cfg.upperLimit;
+                axData.motorTargetVelocity = cfg.motorTargetVelocity;
+                axData.springSoftness = f32x3u(axSoft.biasRate, axSoft.massScale, axSoft.impulseScale);
+                axData.motorTargetPosition = cfg.motorTargetPosition;
+                axData.maxMotorForce = Max(cfg.maxMotorForce, 0.0f);
+                axData.springHertz = Max(cfg.springHertz, 0.0f);
+                if(warmStart)
+                    axData.impulses = f32x4(extra.sixDofLowerImpulses[k], extra.sixDofUpperImpulses[k], extra.sixDofMotorImpulses[k], extra.sixDofSpringImpulses[k]);
+                AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(axData));
+            }
+            inOutNeedReadback = true;
+        }
+    }
+    else if(joint.type == JointType::Path){
+        if(joint.extraDataIndex < jointExtraData.size()){
+            in JointExtraData extra = jointExtraData[joint.extraDataIndex];
+            if(extra.pathPoints.size() >= 2u){
+                auxOff = cast<u32>(inOutAuxBytes.size());
+                const u32 numPts = cast<u32>(extra.pathPoints.size());
+                const u32 numSegs = cast<u32>(extra.pathSegVecs.size());
+                u32 pathFlags = 0u;
+                if(extra.pathClosed)
+                    pathFlags |= 1u;
+                if(extra.pathLockRotation)
+                    pathFlags |= 2u;
+                GpuPhysicsJointPathHeader pathHdr;
+                pathHdr.numPoints = numPts;
+                pathHdr.numSegs = numSegs;
+                pathHdr.totalLen = extra.pathTotalLen;
+                pathHdr.flags = pathFlags;
+                AppendTriviallyCopyableVector(inOutAuxBytes, PodBytes(pathHdr));
+                for(u32 pi = 0u; pi < numPts; ++pi){
+                    f32 cumLen = extra.pathTotalLen;
+                    if(pi < cast<u32>(extra.pathSegCumLens.size()))
+                        cumLen = extra.pathSegCumLens[pi];
+                    AppendGpuBytesF32x4(inOutAuxBytes, VectorSingle(extra.pathPoints[pi].x, extra.pathPoints[pi].y, extra.pathPoints[pi].z, cumLen));
+                }
+                for(u32 si = 0u; si < numSegs; ++si)
+                    AppendGpuBytesF32x4(inOutAuxBytes, VectorSingle(extra.pathSegVecs[si]));
+            }
+        }
+    }
+    outAuxOffset = auxOff;
+    if(auxOff != s_NullIndex){
+        inOutHasAux = true;
+        inOutGjc.auxOffset = auxOff;
+        inOutGjc.indicesTypeFlags.w |= s_GpuJointFlagHasAux;
+    }
+}
+
+void ReleasePhysicsGpuTypedSlot<T>(mut GpuDescriptorHeap heap, mut PhysicsGpuTypedSlot<T> slot){
+    slot.owned.release(heap);
+    slot.capacity = 0u;
+    slot.isIndirectArgs = false;
+}
+
+void ReleasePhysicsGpuAtomicSlot<T>(mut GpuDescriptorHeap heap, mut PhysicsGpuAtomicSlot<T> slot){
+    slot.rawDescriptor.release(heap);
+    slot.owned.release(heap);
+    slot.capacity = 0u;
+}
+
+void ReleasePhysicsGpuRawSlot<HandleT>(mut GpuDescriptorHeap heap, mut PhysicsGpuRawSlot<HandleT> slot){
+    slot.owned.release(heap);
+    slot.byteCapacity = 0u;
+}
+
+Expected<Name> BuildPhysicsExportBufferName(in StringView prefix, in u32 generation){
+    if(generation == 0u)
+        return ParseName(prefix);
+    CompactString text;
+    if(!text.append(prefix) || !text.append("_"))
+        return MakeUnexpected(Failure());
+    AppendUnsignedU64Text(text, cast<u64>(generation));
+    return ParseName(text.view());
+}
+
+b8 AllocatePhysicsGpuTypedBuffer<T>(
+    mut GraphicsRuntime graphics,
+    mut GpuDescriptorHeap heap,
+    in Name debugName,
+    in u32 targetCount,
+    in b8 isIndirectArgs,
+    mut PhysicsGpuTypedSlot<T> slot
+){
+    const u32 stride = cast<u32>(size_of<T>());
+    BufferDesc desc;
+    desc
+        .setDebugName(debugName)
+        .setByteSize(cast<u64>(targetCount) * cast<u64>(stride))
+        .setStructStride(stride)
+        .setCanHaveUAVs(true)
+        .setIsDrawIndirectArgs(isIndirectArgs)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
+        .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
+    ;
+    const Expected<BufferHandle> bufferResult = graphics.createBuffer(desc);
+    if(!bufferResult.has_value())
+        return false;
+
+    const Expected<GpuOwnedBuffer<GpuBuffer<T>>> ownedResult = WrapOwnedGpuBuffer<GpuBuffer<T>>(
+        bufferResult.value(),
+        RegisterGpuRWBuffer<T>(heap, bufferResult.value())
+    );
+    if(!ownedResult.has_value())
+        return false;
+
+    slot.owned = ownedResult.value();
+    slot.capacity = targetCount;
+    slot.isIndirectArgs = isIndirectArgs;
+    return true;
+}
+
+b8 AllocatePhysicsGpuAtomicBuffer<T>(
+    mut GraphicsRuntime graphics,
+    mut GpuDescriptorHeap heap,
+    in Name debugName,
+    in u32 targetCount,
+    mut PhysicsGpuAtomicSlot<T> slot
+){
+    const u32 stride = cast<u32>(size_of<T>());
+    BufferDesc desc;
+    desc
+        .setDebugName(debugName)
+        .setByteSize(cast<u64>(targetCount) * cast<u64>(stride))
+        .setStructStride(stride)
+        .setCanHaveUAVs(true)
+        .setCanHaveRawViews(true)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
+        .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
+    ;
+    const Expected<BufferHandle> bufferResult = graphics.createBuffer(desc);
+    if(!bufferResult.has_value())
+        return false;
+
+    Expected<GpuOwnedBuffer<GpuBuffer<T>>> ownedResult = WrapOwnedGpuBuffer<GpuBuffer<T>>(
+        bufferResult.value(),
+        RegisterGpuRWBuffer<T>(heap, bufferResult.value())
+    );
+    if(!ownedResult.has_value())
+        return false;
+
+    const Expected<GpuTypedDescriptor<GpuRWRawBuffer>> rawDescResult = RegisterGpuRWRawBuffer(heap, bufferResult.value());
+    if(!rawDescResult.has_value()){
+        ownedResult.value().release(heap);
+        return false;
+    }
+
+    slot.owned = ownedResult.value();
+    slot.rawDescriptor = rawDescResult.value();
+    slot.capacity = targetCount;
+    return true;
+}
+
+Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterPhysicsRawSlotDescriptor(
+    mut GpuDescriptorHeap heap,
+    in BufferHandle buf,
+    in GpuRawBuffer _tag
+){
+    return RegisterGpuRawBuffer(heap, buf);
+}
+
+Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterPhysicsRawSlotDescriptor(
+    mut GpuDescriptorHeap heap,
+    in BufferHandle buf,
+    in GpuRWRawBuffer _tag
+){
+    return RegisterGpuRWRawBuffer(heap, buf);
+}
+
+b8 AllocatePhysicsGpuRawBuffer<HandleT>(
+    mut GraphicsRuntime graphics,
+    mut GpuDescriptorHeap heap,
+    in Name debugName,
+    in u32 targetByteCount,
+    in b8 isReadWrite,
+    mut PhysicsGpuRawSlot<HandleT> slot
+){
+    BufferDesc desc;
+    desc
+        .setDebugName(debugName)
+        .setByteSize(cast<u64>(targetByteCount))
+        .setCanHaveRawViews(true)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
+    ;
+    if(isReadWrite){
+        desc
+            .setCanHaveUAVs(true)
+            .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
+        ;
+    }
+    else{
+        desc.enableAutomaticStateTracking(ResourceStates::Common);
+    }
+    const Expected<BufferHandle> bufferResult = graphics.createBuffer(desc);
+    if(!bufferResult.has_value())
+        return false;
+
+    const HandleT tagHandle = HandleT();
+    const Expected<GpuOwnedBuffer<HandleT>> ownedResult = WrapOwnedGpuBuffer<HandleT>(
+        bufferResult.value(),
+        RegisterPhysicsRawSlotDescriptor(heap, bufferResult.value(), tagHandle)
+    );
+    if(!ownedResult.has_value())
+        return false;
+
+    slot.owned = ownedResult.value();
+    slot.byteCapacity = targetByteCount;
+    return true;
+}
+
+void FillResidentShapeMaterialsScratch(
+    in PhysicsWorld world,
+    in Vector<u32> residentBodyIdToSlot,
+    mut Vector<GpuPhysicsShapeMaterial> outShapeMats
+){
+    const usize shapeVecSize = Max(world.m_shapes.size(), cast<usize>(1u));
+    outShapeMats.clear();
+    outShapeMats.resize(shapeVecSize);
+    for(usize sId = 0u; sId < world.m_shapes.size(); ++sId){
+        in Shape shape = world.m_shapes[sId];
+        if(!shape.alive())
+            continue;
+        u32 resBodySlot = s_NullIndex;
+        if(cast<usize>(shape.bodyId) < residentBodyIdToSlot.size())
+            resBodySlot = residentBodyIdToSlot[shape.bodyId];
+        VectorSingle worldRot(0.0f, 0.0f, 0.0f, 1.0f);
+        b8 isCpuSleeping = false;
+        b8 preRotateToWorld = (resBodySlot == s_NullIndex);
+        if(cast<usize>(shape.bodyId) < world.m_bodies.size()){
+            in Body b = world.m_bodies[shape.bodyId];
+            if(b.alive && b.setIndex < world.m_solverSets.size() && b.localIndex < world.m_solverSets[b.setIndex].sims.size()){
+                worldRot = VectorSingle(world.m_solverSets[b.setIndex].sims[b.localIndex].transform.rotation);
+                isCpuSleeping = (b.setIndex > s_AwakeSetIndex) && (b.type == BodyType::Dynamic);
+            }
+        }
+        outShapeMats[sId] = PackGpuShapeMaterial(shape, resBodySlot, worldRot, isCpuSleeping, preRotateToWorld);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,913 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_physics/physics_asset_binary_codec.adhd>
+#include <impl/assets_physics/physics_rig_assets.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u16 s_ArticulationFlagIsFixedBase = 0x0001u;
+const u16 s_ArticulationFlagEnableContactCoupling = 0x0002u;
+const u16 s_ArticulationFlagOverrideContactFriction = 0x0004u;
+const u16 s_ArticulationFlagEnableSelfCollision = 0x0008u;
+const u16 s_ArticulationFlagEnableCcd = 0x0010u;
+const u16 s_ArticulationFlagEnableSleep = 0x0020u;
+const u16 s_ArticulationFlagHasRootTransform = 0x0040u;
+const u16 s_ArticulationAllFlagsMask = 0x007fu;
+
+const u16 s_ArticulationLinkFlagUseFullInertiaTensor = 0x0001u;
+const u16 s_ArticulationLinkFlagEnableLimit = 0x0002u;
+const u16 s_ArticulationLinkFlagEnableDrive = 0x0004u;
+const u16 s_ArticulationLinkFlagUseImplicitDrive = 0x0008u;
+const u16 s_ArticulationLinkFlagUseEllipticConeLimit = 0x0010u;
+const u16 s_ArticulationLinkFlagUseQuatDrive = 0x0020u;
+const u16 s_ArticulationLinkFlagFloatingRoot = 0x0040u;
+const u16 s_ArticulationLinkAllFlagsMask = 0x007fu;
+
+const u8 s_ArticulationConstraintFlagEnabled = 0x01u;
+const u8 s_ArticulationConstraintFlagSecond = 0x02u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[serialize]
+class ArticulationPayloadHeaderBinary{
+    public f32x4 rootTransformPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 rootTransformRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public PhysicsFilterBinary contactFilter;
+    public u32 linkCount = 0u;
+    public u32 mimicCount = 0u;
+    public u32 tendonCount = 0u;
+    public u32 spatialTendonCount = 0u;
+    public u32 loopCount = 0u;
+    public u32 linkJointIndexCount = 0u;
+    public u32 collisionGeomCount = 0u;
+    public u32 visualGeomCount = 0u;
+    public u32 subSteps = 4u;
+    public u32 solverIterations = 6u;
+    public f32 contactRestitution = 0.0f;
+    public f32 contactFriction = 0.5f;
+    public f32 selfCollisionMargin = 0.0f;
+    public f32 ccdMotionThreshold = 0.25f;
+    public f32 sleepLinearThreshold = 0.02f;
+    public f32 sleepAngularThreshold = 0.03f;
+    public f32 sleepTimeThreshold = 0.5f;
+    public f32 driveStrengthMultiplier = 1.0f;
+    public u16 flags = 0u;
+    public u16 reserved0 = 0u;
+    public u32 reserved1 = 0u;
+    public u64 reserved2 = 0u;
+}
+
+[serialize]
+class ArticulationImportedGeomBinary{
+    public f32x4 localPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 size(1.0f, 1.0f, 1.0f, 0.0f);
+    public u32 linkIndex = 0u;
+    public f32 radius = 0.0f;
+    public f32 length = 0.0f;
+    public u8 geomType = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
+}
+
+[serialize]
+class ArticulationLinkFullBinary{
+    public f32x4 parentToJointPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 parentToJointRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 jointToChildPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 jointToChildRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 jointAxisLocal(0.0f, 0.0f, 1.0f, 0.0f);
+    public f32x4 jointAxisSecondaryLocal(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32x4 comLocal(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 inertiaDiag(0.1f, 0.1f, 0.1f, 0.0f);
+    public f32x4 lowerLimits(-s_Pi, -s_Pi, -s_Pi, 0.0f);
+    public f32x4 upperLimits(s_Pi, s_Pi, s_Pi, 0.0f);
+    public f32x4 driveTargetPos3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 driveTargetVel3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 driveStiffness3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 driveDamping3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 driveMaxForce3(1.0e6f, 1.0e6f, 1.0e6f, 0.0f);
+    public f32x4 armature(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 driveTargetQuat(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 maxVelocity3(0.0f, 0.0f, 0.0f, 0.0f);
+    public u32 parentIndex = s_NullIndex;
+    public f32 mass = 1.0f;
+    public f32 inertiaM00 = 0.0f;
+    public f32 inertiaM01 = 0.0f;
+    public f32 inertiaM02 = 0.0f;
+    public f32 inertiaM11 = 0.0f;
+    public f32 inertiaM12 = 0.0f;
+    public f32 inertiaM22 = 0.0f;
+    public f32 limitStiffness = 0.0f;
+    public f32 limitDamping = 0.0f;
+    public f32 jointDamping = 0.0f;
+    public f32 jointFriction = 0.0f;
+    public f32 limitRestitution = 0.0f;
+    public f32 screwPitch = 0.0f;
+    public f32 breakForce = 0.0f;
+    public f32 breakTorque = 0.0f;
+    public u16 flags = 0u;
+    public u8 jointType = cast<u8>(ArticulationJointType::Revolute);
+    public u8 limitDofMask = 0x7u;
+    public u8 driveDofMask = 0x7u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
+    public u64 reserved2 = 0u;
+}
+
+[serialize]
+class ArticulationMimicFullBinary{
+    public u32 linkIndex = 0u;
+    public u32 dofIndex = 0u;
+    public u32 targetLinkIndex = 0u;
+    public u32 targetDofIndex = 0u;
+    public f32 gearRatio = 1.0f;
+    public f32 offset = 0.0f;
+    public f32 compliance = 0.0f;
+    public u8 flags = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
+}
+
+[serialize]
+class ArticulationTendonFullBinary{
+    public Array<u32, 8u> linkIndices;
+    public Array<u32, 8u> dofIndices;
+    public Array<f32, 8u> coefficients;
+    public u32 entryCount = 0u;
+    public f32 restLength = 0.0f;
+    public f32 lowerLimit = -s_MaxF32;
+    public f32 upperLimit = s_MaxF32;
+    public f32 compliance = 0.0f;
+    public u8 flags = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
+    public u64 reserved2 = 0u;
+}
+
+[serialize]
+class ArticulationSpatialTendonBinary{
+    public Array<f32x4, 8u> localPoints;
+    public Array<u32, 8u> linkIndices;
+    public u32 attachmentCount = 0u;
+    public f32 restLength = 0.0f;
+    public f32 lowerLimit = 0.0f;
+    public f32 upperLimit = s_MaxF32;
+    public f32 stiffness = 0.0f;
+    public f32 damping = 0.0f;
+    public f32 compliance = 0.0f;
+    public u8 flags = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
+}
+
+[serialize]
+class ArticulationLoopFullBinary{
+    public f32x4 localAnchorA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localAnchorB(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 relOrientation(0.0f, 0.0f, 0.0f, 1.0f);
+    public u32 linkIndexA = 0u;
+    public u32 linkIndexB = 0u;
+    public f32 compliance = 0.0f;
+    public u8 flags = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ArticulationBinaryCodec{
+    private b8 validArticulationImportedGeoms(in Vector<ArticulationImportedVisualGeom> geoms, in usize linkCount)const{
+        if(geoms.size() > cast<usize>(u32.max))
+            return false;
+        for(usize gi = 0u; gi < geoms.size(); ++gi){
+            in ArticulationImportedVisualGeom g = geoms[gi];
+            if(
+                cast<u8>(g.geomType) >= cast<u8>(ArticulationGeomType::kCount)
+                || (g.linkIndex != s_NullIndex && cast<usize>(g.linkIndex) >= linkCount)
+                || !IsValidPositionVec3(VectorSingle(g.localTransform.position))
+                || !ValidPhysicsQuaternion(VectorSingle(g.localTransform.rotation))
+                || !IsFinite(VectorSingle(g.size))
+                || !IsFinite(VectorSingle(g.radius, g.length, 0.0f, 0.0f))
+                || g.radius < 0.0f
+                || g.length < 0.0f
+                || g.name.size() > cast<usize>(u32.max)
+                || g.meshFilename.size() > cast<usize>(u32.max)
+            )
+                return false;
+        }
+        return true;
+    }
+
+    private b8 addArticulationImportedGeomsBytes(in Vector<ArticulationImportedVisualGeom> geoms, mut usize inOutBytes)const{
+        if(geoms.size() > cast<usize>(u32.max))
+            return false;
+        if(!AddPayloadItemsBytes(inOutBytes, geoms.size(), size_of<ArticulationImportedGeomBinary>()))
+            return false;
+        for(usize gi = 0u; gi < geoms.size(); ++gi){
+            in ArticulationImportedVisualGeom g = geoms[gi];
+            if(g.name.size() > cast<usize>(u32.max) || g.meshFilename.size() > cast<usize>(u32.max))
+                return false;
+            if(!AddPayloadBytes(inOutBytes, size_of<u32>()) || !AddPayloadBytes(inOutBytes, g.name.size()))
+                return false;
+            if(!AddPayloadBytes(inOutBytes, size_of<u32>()) || !AddPayloadBytes(inOutBytes, g.meshFilename.size()))
+                return false;
+        }
+        return true;
+    }
+
+    private b8 appendArticulationImportedGeoms(in Vector<ArticulationImportedVisualGeom> geoms, mut Vector<u8> outBinary)const{
+        for(usize gi = 0u; gi < geoms.size(); ++gi){
+            in ArticulationImportedVisualGeom g = geoms[gi];
+            ArticulationImportedGeomBinary gbin;
+            gbin.localPos = g.localTransform.position;
+            gbin.localRot = g.localTransform.rotation;
+            gbin.size = g.size;
+            gbin.linkIndex = g.linkIndex;
+            gbin.radius = g.radius;
+            gbin.length = g.length;
+            gbin.geomType = cast<u8>(g.geomType);
+            AppendPOD(outBinary, gbin);
+            if(!AppendString(outBinary, StringView(g.name)) || !AppendString(outBinary, StringView(g.meshFilename)))
+                return false;
+        }
+        return true;
+    }
+
+    private b8 readArticulationImportedGeoms(
+        in Span<u8> binary,
+        mut usize cursor,
+        in u32 count,
+        mut Vector<ArticulationImportedVisualGeom> outGeoms
+    )const{
+        if(cast<u64>(count) * cast<u64>(size_of<ArticulationImportedGeomBinary>()) > cast<u64>(binary.size() - cursor))
+            return false;
+        outGeoms.clear();
+        outGeoms.resize(count);
+        for(u32 gi = 0u; gi < count; ++gi){
+            const Expected<ArticulationImportedGeomBinary> gRes = ReadPOD<ArticulationImportedGeomBinary>(binary, cursor);
+            if(!gRes.has_value())
+                return false;
+            in ArticulationImportedGeomBinary gbin = gRes.value();
+            if(gbin.reserved0 != 0u || gbin.reserved1 != 0u || gbin.geomType >= cast<u8>(ArticulationGeomType::kCount))
+                return false;
+            const Expected<StringView> nameRes = ReadString(binary, cursor);
+            const Expected<StringView> meshRes = ReadString(binary, cursor);
+            if(!nameRes.has_value() || !meshRes.has_value())
+                return false;
+            outGeoms[gi].linkIndex = gbin.linkIndex;
+            outGeoms[gi].geomType = cast<ArticulationGeomType>(gbin.geomType);
+            outGeoms[gi].localTransform = Transform3D(VectorSingle(gbin.localPos), VectorSingle(gbin.localRot));
+            outGeoms[gi].size = gbin.size;
+            outGeoms[gi].radius = gbin.radius;
+            outGeoms[gi].length = gbin.length;
+            outGeoms[gi].name.assign(nameRes.value());
+            outGeoms[gi].meshFilename.assign(meshRes.value());
+        }
+        return true;
+    }
+
+    public b8 validArticulationFields(
+        in Vector<ArticulationLinkDef> links,
+        in u32 subSteps,
+        in u32 solverIterations,
+        in f32 contactRestitution,
+        in f32 contactFriction,
+        in Filter contactFilter,
+        in Vector<ArticulationMimicConstraint> mimicConstraints,
+        in Vector<ArticulationTendonConstraint> tendonConstraints,
+        in Vector<ArticulationSpatialTendon> spatialTendons,
+        in Vector<ArticulationLoopConstraint> loopConstraints,
+        in f32 selfCollisionMargin,
+        in f32 ccdMotionThreshold,
+        in f32 sleepLinearThreshold,
+        in f32 sleepAngularThreshold,
+        in f32 sleepTimeThreshold,
+        in f32 driveStrengthMultiplier,
+        in Vector<u32> linkJointIndices,
+        in b8 hasRootTransform,
+        in Transform3D rootTransform,
+        in Vector<ArticulationImportedVisualGeom> collisionGeoms,
+        in Vector<ArticulationImportedVisualGeom> visualGeoms,
+        in b8 allowEmptyLinks
+    )const{
+        if(
+            !PhysicsAssetBinaryCodec().validFilter(contactFilter)
+            || subSteps < 1u
+            || solverIterations < 1u
+            || !IsFinite(VectorSingle(contactRestitution, contactFriction, selfCollisionMargin, ccdMotionThreshold))
+            || !IsFinite(VectorSingle(sleepLinearThreshold, sleepAngularThreshold, sleepTimeThreshold, driveStrengthMultiplier))
+            || contactRestitution < 0.0f
+            || contactFriction < 0.0f
+            || selfCollisionMargin < 0.0f
+            || ccdMotionThreshold < 0.0f
+            || sleepLinearThreshold < 0.0f
+            || sleepAngularThreshold < 0.0f
+            || sleepTimeThreshold < 0.0f
+            || driveStrengthMultiplier < 0.0f
+        )
+            return false;
+        if(hasRootTransform && (!IsValidPositionVec3(VectorSingle(rootTransform.position)) || !ValidPhysicsQuaternion(VectorSingle(rootTransform.rotation))))
+            return false;
+        if(links.empty())
+            return allowEmptyLinks && mimicConstraints.empty() && tendonConstraints.empty() && spatialTendons.empty() && loopConstraints.empty() && collisionGeoms.empty() && visualGeoms.empty() && linkJointIndices.size() <= cast<usize>(u32.max);
+        if(links.size() > cast<usize>(u32.max))
+            return false;
+
+        const usize linkCount = links.size();
+        for(usize li = 0u; li < linkCount; ++li){
+            in ArticulationLinkDef l = links[li];
+            if(li == 0u){
+                if(l.parentIndex != s_NullIndex)
+                    return false;
+            }
+            else if(l.parentIndex != s_NullIndex && cast<usize>(l.parentIndex) >= li){
+                return false;
+            }
+            if(cast<u8>(l.jointType) >= cast<u8>(ArticulationJointType::kCount))
+                return false;
+            if(
+                !IsValidPositionVec3(VectorSingle(l.parentToJoint.position))
+                || !ValidPhysicsQuaternion(VectorSingle(l.parentToJoint.rotation))
+                || !IsValidPositionVec3(VectorSingle(l.jointToChild.position))
+                || !ValidPhysicsQuaternion(VectorSingle(l.jointToChild.rotation))
+                || !ValidPhysicsVec3NonZero(VectorSingle(l.jointAxisLocal))
+                || !ValidPhysicsVec3NonZero(VectorSingle(l.jointAxisSecondaryLocal))
+                || !IsValidPositionVec3(VectorSingle(l.comLocal))
+                || !IsFinite(VectorSingle(l.inertiaDiag))
+                || !IsFinite(VectorSingle(l.mass, l.inertiaTensor.m00, l.inertiaTensor.m01, l.inertiaTensor.m02))
+                || !IsFinite(VectorSingle(l.inertiaTensor.m11, l.inertiaTensor.m12, l.inertiaTensor.m22, 0.0f))
+                || l.mass <= 0.0f
+                || l.inertiaDiag.x <= 0.0f || l.inertiaDiag.y <= 0.0f || l.inertiaDiag.z <= 0.0f
+                || !IsFinite(VectorSingle(l.limitStiffness, l.limitDamping, l.jointDamping, l.jointFriction))
+                || !IsFinite(VectorSingle(l.lowerLimits)) || !IsFinite(VectorSingle(l.upperLimits))
+                || !IsFinite(VectorSingle(l.limitRestitution, l.screwPitch, l.breakForce, l.breakTorque))
+                || !IsFinite(VectorSingle(l.driveTargetPos3)) || !IsFinite(VectorSingle(l.driveTargetVel3))
+                || !IsFinite(VectorSingle(l.driveStiffness3)) || !IsFinite(VectorSingle(l.driveDamping3))
+                || !IsFinite(VectorSingle(l.driveMaxForce3)) || !IsFinite(VectorSingle(l.armature))
+                || !IsFinite(VectorSingle(l.maxVelocity3))
+                || !ValidPhysicsQuaternion(VectorSingle(l.driveTargetQuat))
+                || l.lowerLimits.x > l.upperLimits.x || l.lowerLimits.y > l.upperLimits.y || l.lowerLimits.z > l.upperLimits.z
+                || l.limitStiffness < 0.0f || l.limitDamping < 0.0f || l.limitRestitution < 0.0f
+                || l.driveStiffness3.x < 0.0f || l.driveStiffness3.y < 0.0f || l.driveStiffness3.z < 0.0f
+                || l.driveDamping3.x < 0.0f || l.driveDamping3.y < 0.0f || l.driveDamping3.z < 0.0f
+                || l.driveMaxForce3.x < 0.0f || l.driveMaxForce3.y < 0.0f || l.driveMaxForce3.z < 0.0f
+                || l.armature.x < 0.0f || l.armature.y < 0.0f || l.armature.z < 0.0f
+                || l.maxVelocity3.x < 0.0f || l.maxVelocity3.y < 0.0f || l.maxVelocity3.z < 0.0f
+                || l.jointDamping < 0.0f || l.jointFriction < 0.0f
+                || l.breakForce < 0.0f || l.breakTorque < 0.0f
+            )
+                return false;
+        }
+        for(usize mi = 0u; mi < mimicConstraints.size(); ++mi){
+            in ArticulationMimicConstraint mc = mimicConstraints[mi];
+            if(
+                cast<usize>(mc.linkIndex) >= linkCount
+                || cast<usize>(mc.targetLinkIndex) >= linkCount
+                || mc.dofIndex >= 3u
+                || mc.targetDofIndex >= 3u
+                || !IsFinite(VectorSingle(mc.gearRatio, mc.offset, mc.compliance, 0.0f))
+                || mc.compliance < 0.0f
+            )
+                return false;
+        }
+        for(usize ti = 0u; ti < tendonConstraints.size(); ++ti){
+            in ArticulationTendonConstraint tc = tendonConstraints[ti];
+            if(
+                tc.linkIndices.empty()
+                || tc.linkIndices.size() > 8u
+                || tc.linkIndices.size() != tc.dofIndices.size()
+                || tc.linkIndices.size() != tc.coefficients.size()
+                || !IsFinite(VectorSingle(tc.restLength, tc.lowerLimit, tc.upperLimit, tc.compliance))
+                || tc.lowerLimit > tc.upperLimit
+                || tc.compliance < 0.0f
+            )
+                return false;
+            for(usize ei = 0u; ei < tc.linkIndices.size(); ++ei){
+                if(cast<usize>(tc.linkIndices[ei]) >= linkCount || tc.dofIndices[ei] >= 3u || !IsFinite(VectorSingle(tc.coefficients[ei])))
+                    return false;
+            }
+        }
+        for(usize si = 0u; si < spatialTendons.size(); ++si){
+            in ArticulationSpatialTendon st = spatialTendons[si];
+            if(
+                st.attachments.size() < 2u
+                || st.attachments.size() > 8u
+                || !IsFinite(VectorSingle(st.restLength, st.lowerLimit, st.upperLimit, st.compliance))
+                || !IsFinite(VectorSingle(st.stiffness, st.damping, 0.0f, 0.0f))
+                || st.lowerLimit > st.upperLimit
+                || st.stiffness < 0.0f || st.damping < 0.0f || st.compliance < 0.0f
+            )
+                return false;
+            for(usize ai = 0u; ai < st.attachments.size(); ++ai){
+                if(cast<usize>(st.attachments[ai].linkIndex) >= linkCount || !IsValidPositionVec3(VectorSingle(st.attachments[ai].localPoint)))
+                    return false;
+            }
+        }
+        for(usize lpi = 0u; lpi < loopConstraints.size(); ++lpi){
+            in ArticulationLoopConstraint lc = loopConstraints[lpi];
+            if(
+                cast<usize>(lc.linkIndexA) >= linkCount
+                || cast<usize>(lc.linkIndexB) >= linkCount
+                || lc.linkIndexA == lc.linkIndexB
+                || !IsValidPositionVec3(VectorSingle(lc.localAnchorA))
+                || !IsValidPositionVec3(VectorSingle(lc.localAnchorB))
+                || !ValidPhysicsQuaternion(VectorSingle(lc.relOrientation))
+                || !IsFinite(VectorSingle(lc.compliance))
+                || lc.compliance < 0.0f
+            )
+                return false;
+        }
+        if(!linkJointIndices.empty() && linkJointIndices.size() != linkCount)
+            return false;
+        if(!this.validArticulationImportedGeoms(collisionGeoms, linkCount) || !this.validArticulationImportedGeoms(visualGeoms, linkCount))
+            return false;
+        return true;
+    }
+
+    public b8 articulationFieldsPayloadBytes(
+        in Vector<ArticulationLinkDef> links,
+        in Vector<ArticulationMimicConstraint> mimicConstraints,
+        in Vector<ArticulationTendonConstraint> tendonConstraints,
+        in Vector<ArticulationSpatialTendon> spatialTendons,
+        in Vector<ArticulationLoopConstraint> loopConstraints,
+        in Vector<u32> linkJointIndices,
+        in Vector<ArticulationImportedVisualGeom> collisionGeoms,
+        in Vector<ArticulationImportedVisualGeom> visualGeoms,
+        mut usize outBytes
+    )const{
+        if(
+            links.size() > cast<usize>(u32.max)
+            || mimicConstraints.size() > cast<usize>(u32.max)
+            || tendonConstraints.size() > cast<usize>(u32.max)
+            || spatialTendons.size() > cast<usize>(u32.max)
+            || loopConstraints.size() > cast<usize>(u32.max)
+            || linkJointIndices.size() > cast<usize>(u32.max)
+        )
+            return false;
+        outBytes = size_of<ArticulationPayloadHeaderBinary>();
+        return AddPayloadItemsBytes(outBytes, links.size(), size_of<ArticulationLinkFullBinary>())
+            && AddPayloadItemsBytes(outBytes, mimicConstraints.size(), size_of<ArticulationMimicFullBinary>())
+            && AddPayloadItemsBytes(outBytes, tendonConstraints.size(), size_of<ArticulationTendonFullBinary>())
+            && AddPayloadItemsBytes(outBytes, spatialTendons.size(), size_of<ArticulationSpatialTendonBinary>())
+            && AddPayloadItemsBytes(outBytes, loopConstraints.size(), size_of<ArticulationLoopFullBinary>())
+            && AddPayloadItemsBytes(outBytes, linkJointIndices.size(), size_of<u32>())
+            && this.addArticulationImportedGeomsBytes(collisionGeoms, outBytes)
+            && this.addArticulationImportedGeomsBytes(visualGeoms, outBytes);
+    }
+
+    public b8 appendArticulationFieldsReserved(
+        in Vector<ArticulationLinkDef> links,
+        in b8 isFixedBase,
+        in u32 subSteps,
+        in u32 solverIterations,
+        in b8 enableContactCoupling,
+        in b8 overrideContactFriction,
+        in f32 contactRestitution,
+        in f32 contactFriction,
+        in Filter contactFilter,
+        in Vector<ArticulationMimicConstraint> mimicConstraints,
+        in Vector<ArticulationTendonConstraint> tendonConstraints,
+        in Vector<ArticulationSpatialTendon> spatialTendons,
+        in Vector<ArticulationLoopConstraint> loopConstraints,
+        in b8 enableSelfCollision,
+        in f32 selfCollisionMargin,
+        in b8 enableCcd,
+        in f32 ccdMotionThreshold,
+        in b8 enableSleep,
+        in f32 sleepLinearThreshold,
+        in f32 sleepAngularThreshold,
+        in f32 sleepTimeThreshold,
+        in f32 driveStrengthMultiplier,
+        in Vector<u32> linkJointIndices,
+        in b8 hasRootTransform,
+        in Transform3D rootTransform,
+        in Vector<ArticulationImportedVisualGeom> collisionGeoms,
+        in Vector<ArticulationImportedVisualGeom> visualGeoms,
+        mut Vector<u8> outBinary
+    )const{
+        static_assert(
+            size_of<ArticulationPayloadHeaderBinary>() == 144u
+            && size_of<ArticulationLinkFullBinary>() == 368u
+            && size_of<ArticulationMimicFullBinary>() == 32u
+            && size_of<ArticulationTendonFullBinary>() == 128u
+            && size_of<ArticulationSpatialTendonBinary>() == 192u
+            && size_of<ArticulationLoopFullBinary>() == 64u
+            && size_of<ArticulationImportedGeomBinary>() == 64u
+        );
+
+        ArticulationPayloadHeaderBinary hdr;
+        hdr.contactFilter = PhysicsAssetBinaryCodec().packFilter(contactFilter);
+        hdr.linkCount = cast<u32>(links.size());
+        hdr.mimicCount = cast<u32>(mimicConstraints.size());
+        hdr.tendonCount = cast<u32>(tendonConstraints.size());
+        hdr.spatialTendonCount = cast<u32>(spatialTendons.size());
+        hdr.loopCount = cast<u32>(loopConstraints.size());
+        hdr.linkJointIndexCount = cast<u32>(linkJointIndices.size());
+        hdr.collisionGeomCount = cast<u32>(collisionGeoms.size());
+        hdr.visualGeomCount = cast<u32>(visualGeoms.size());
+        hdr.subSteps = subSteps;
+        hdr.solverIterations = solverIterations;
+        hdr.contactRestitution = contactRestitution;
+        hdr.contactFriction = contactFriction;
+        hdr.selfCollisionMargin = selfCollisionMargin;
+        hdr.ccdMotionThreshold = ccdMotionThreshold;
+        hdr.sleepLinearThreshold = sleepLinearThreshold;
+        hdr.sleepAngularThreshold = sleepAngularThreshold;
+        hdr.sleepTimeThreshold = sleepTimeThreshold;
+        hdr.driveStrengthMultiplier = driveStrengthMultiplier;
+        if(isFixedBase) hdr.flags |= s_ArticulationFlagIsFixedBase;
+        if(enableContactCoupling) hdr.flags |= s_ArticulationFlagEnableContactCoupling;
+        if(overrideContactFriction) hdr.flags |= s_ArticulationFlagOverrideContactFriction;
+        if(enableSelfCollision) hdr.flags |= s_ArticulationFlagEnableSelfCollision;
+        if(enableCcd) hdr.flags |= s_ArticulationFlagEnableCcd;
+        if(enableSleep) hdr.flags |= s_ArticulationFlagEnableSleep;
+        if(hasRootTransform){
+            hdr.flags |= s_ArticulationFlagHasRootTransform;
+            hdr.rootTransformPos = rootTransform.position;
+            hdr.rootTransformRot = rootTransform.rotation;
+        }
+        AppendPOD(outBinary, hdr);
+
+        for(usize li = 0u; li < links.size(); ++li){
+            in ArticulationLinkDef l = links[li];
+            ArticulationLinkFullBinary lbin;
+            lbin.parentToJointPos = l.parentToJoint.position;
+            lbin.parentToJointRot = l.parentToJoint.rotation;
+            lbin.jointToChildPos = l.jointToChild.position;
+            lbin.jointToChildRot = l.jointToChild.rotation;
+            lbin.jointAxisLocal = l.jointAxisLocal;
+            lbin.jointAxisSecondaryLocal = l.jointAxisSecondaryLocal;
+            lbin.comLocal = l.comLocal;
+            lbin.inertiaDiag = l.inertiaDiag;
+            lbin.lowerLimits = l.lowerLimits;
+            lbin.upperLimits = l.upperLimits;
+            lbin.driveTargetPos3 = l.driveTargetPos3;
+            lbin.driveTargetVel3 = l.driveTargetVel3;
+            lbin.driveStiffness3 = l.driveStiffness3;
+            lbin.driveDamping3 = l.driveDamping3;
+            lbin.driveMaxForce3 = l.driveMaxForce3;
+            lbin.armature = l.armature;
+            lbin.driveTargetQuat = l.driveTargetQuat;
+            lbin.maxVelocity3 = l.maxVelocity3;
+            lbin.parentIndex = l.parentIndex;
+            lbin.mass = l.mass;
+            lbin.inertiaM00 = l.inertiaTensor.m00;
+            lbin.inertiaM01 = l.inertiaTensor.m01;
+            lbin.inertiaM02 = l.inertiaTensor.m02;
+            lbin.inertiaM11 = l.inertiaTensor.m11;
+            lbin.inertiaM12 = l.inertiaTensor.m12;
+            lbin.inertiaM22 = l.inertiaTensor.m22;
+            lbin.limitStiffness = l.limitStiffness;
+            lbin.limitDamping = l.limitDamping;
+            lbin.jointDamping = l.jointDamping;
+            lbin.jointFriction = l.jointFriction;
+            lbin.limitRestitution = l.limitRestitution;
+            lbin.screwPitch = l.screwPitch;
+            lbin.breakForce = l.breakForce;
+            lbin.breakTorque = l.breakTorque;
+            if(l.useFullInertiaTensor) lbin.flags |= s_ArticulationLinkFlagUseFullInertiaTensor;
+            if(l.enableLimit) lbin.flags |= s_ArticulationLinkFlagEnableLimit;
+            if(l.enableDrive) lbin.flags |= s_ArticulationLinkFlagEnableDrive;
+            if(l.useImplicitDrive) lbin.flags |= s_ArticulationLinkFlagUseImplicitDrive;
+            if(l.useEllipticConeLimit) lbin.flags |= s_ArticulationLinkFlagUseEllipticConeLimit;
+            if(l.useQuatDrive) lbin.flags |= s_ArticulationLinkFlagUseQuatDrive;
+            if(l.floatingRoot) lbin.flags |= s_ArticulationLinkFlagFloatingRoot;
+            lbin.jointType = cast<u8>(l.jointType);
+            lbin.limitDofMask = l.limitDofMask;
+            lbin.driveDofMask = l.driveDofMask;
+            AppendPOD(outBinary, lbin);
+        }
+
+        for(usize mi = 0u; mi < mimicConstraints.size(); ++mi){
+            in ArticulationMimicConstraint mc = mimicConstraints[mi];
+            ArticulationMimicFullBinary mbin;
+            mbin.linkIndex = mc.linkIndex;
+            mbin.dofIndex = mc.dofIndex;
+            mbin.targetLinkIndex = mc.targetLinkIndex;
+            mbin.targetDofIndex = mc.targetDofIndex;
+            mbin.gearRatio = mc.gearRatio;
+            mbin.offset = mc.offset;
+            mbin.compliance = mc.compliance;
+            if(mc.enabled)
+                mbin.flags = s_ArticulationConstraintFlagEnabled;
+            AppendPOD(outBinary, mbin);
+        }
+
+        for(usize ti = 0u; ti < tendonConstraints.size(); ++ti){
+            in ArticulationTendonConstraint tc = tendonConstraints[ti];
+            ArticulationTendonFullBinary tbin;
+            tbin.entryCount = cast<u32>(tc.linkIndices.size());
+            for(usize ei = 0u; ei < tc.linkIndices.size() && ei < 8u; ++ei){
+                tbin.linkIndices[ei] = tc.linkIndices[ei];
+                tbin.dofIndices[ei] = tc.dofIndices[ei];
+                tbin.coefficients[ei] = tc.coefficients[ei];
+            }
+            tbin.restLength = tc.restLength;
+            tbin.lowerLimit = tc.lowerLimit;
+            tbin.upperLimit = tc.upperLimit;
+            tbin.compliance = tc.compliance;
+            if(tc.enabled) tbin.flags |= s_ArticulationConstraintFlagEnabled;
+            if(tc.isEquality) tbin.flags |= s_ArticulationConstraintFlagSecond;
+            AppendPOD(outBinary, tbin);
+        }
+
+        for(usize si = 0u; si < spatialTendons.size(); ++si){
+            in ArticulationSpatialTendon st = spatialTendons[si];
+            ArticulationSpatialTendonBinary stbin;
+            stbin.attachmentCount = cast<u32>(st.attachments.size());
+            for(usize ai = 0u; ai < st.attachments.size() && ai < 8u; ++ai){
+                stbin.localPoints[ai] = st.attachments[ai].localPoint;
+                stbin.linkIndices[ai] = st.attachments[ai].linkIndex;
+            }
+            stbin.restLength = st.restLength;
+            stbin.lowerLimit = st.lowerLimit;
+            stbin.upperLimit = st.upperLimit;
+            stbin.stiffness = st.stiffness;
+            stbin.damping = st.damping;
+            stbin.compliance = st.compliance;
+            if(st.enabled) stbin.flags |= s_ArticulationConstraintFlagEnabled;
+            if(st.isEquality) stbin.flags |= s_ArticulationConstraintFlagSecond;
+            AppendPOD(outBinary, stbin);
+        }
+
+        for(usize lpi = 0u; lpi < loopConstraints.size(); ++lpi){
+            in ArticulationLoopConstraint lc = loopConstraints[lpi];
+            ArticulationLoopFullBinary lpbin;
+            lpbin.localAnchorA = lc.localAnchorA;
+            lpbin.localAnchorB = lc.localAnchorB;
+            lpbin.relOrientation = lc.relOrientation;
+            lpbin.linkIndexA = lc.linkIndexA;
+            lpbin.linkIndexB = lc.linkIndexB;
+            lpbin.compliance = lc.compliance;
+            if(lc.enabled) lpbin.flags |= s_ArticulationConstraintFlagEnabled;
+            if(lc.lockOrientation) lpbin.flags |= s_ArticulationConstraintFlagSecond;
+            AppendPOD(outBinary, lpbin);
+        }
+
+        if(!AppendBinaryVectorPayload(outBinary, linkJointIndices).has_value())
+            return false;
+        return this.appendArticulationImportedGeoms(collisionGeoms, outBinary)
+            && this.appendArticulationImportedGeoms(visualGeoms, outBinary);
+    }
+
+    public b8 readArticulationFieldsInto(
+        in Span<u8> binary,
+        mut usize cursor,
+        in b8 allowEmptyLinks,
+        mut Vector<ArticulationLinkDef> links,
+        mut b8 isFixedBase,
+        mut u32 subSteps,
+        mut u32 solverIterations,
+        mut b8 enableContactCoupling,
+        mut b8 overrideContactFriction,
+        mut f32 contactRestitution,
+        mut f32 contactFriction,
+        mut Filter contactFilter,
+        mut Vector<ArticulationMimicConstraint> mimicConstraints,
+        mut Vector<ArticulationTendonConstraint> tendonConstraints,
+        mut Vector<ArticulationSpatialTendon> spatialTendons,
+        mut Vector<ArticulationLoopConstraint> loopConstraints,
+        mut b8 enableSelfCollision,
+        mut f32 selfCollisionMargin,
+        mut b8 enableCcd,
+        mut f32 ccdMotionThreshold,
+        mut b8 enableSleep,
+        mut f32 sleepLinearThreshold,
+        mut f32 sleepAngularThreshold,
+        mut f32 sleepTimeThreshold,
+        mut f32 driveStrengthMultiplier,
+        mut Vector<u32> linkJointIndices,
+        mut b8 hasRootTransform,
+        mut Transform3D rootTransform,
+        mut Vector<ArticulationImportedVisualGeom> collisionGeoms,
+        mut Vector<ArticulationImportedVisualGeom> visualGeoms
+    )const{
+        const Expected<ArticulationPayloadHeaderBinary> hdrRes = ReadPOD<ArticulationPayloadHeaderBinary>(binary, cursor);
+        if(!hdrRes.has_value())
+            return false;
+        in ArticulationPayloadHeaderBinary hdr = hdrRes.value();
+        if(hdr.reserved0 != 0u || hdr.reserved1 != 0u || hdr.reserved2 != 0u || (hdr.flags & ~s_ArticulationAllFlagsMask) != 0u)
+            return false;
+
+        const u64 expectedBytes =
+            cast<u64>(hdr.linkCount) * cast<u64>(size_of<ArticulationLinkFullBinary>())
+            + cast<u64>(hdr.mimicCount) * cast<u64>(size_of<ArticulationMimicFullBinary>())
+            + cast<u64>(hdr.tendonCount) * cast<u64>(size_of<ArticulationTendonFullBinary>())
+            + cast<u64>(hdr.spatialTendonCount) * cast<u64>(size_of<ArticulationSpatialTendonBinary>())
+            + cast<u64>(hdr.loopCount) * cast<u64>(size_of<ArticulationLoopFullBinary>())
+            + cast<u64>(hdr.linkJointIndexCount) * cast<u64>(size_of<u32>())
+            + cast<u64>(hdr.collisionGeomCount) * cast<u64>(size_of<ArticulationImportedGeomBinary>())
+            + cast<u64>(hdr.visualGeomCount) * cast<u64>(size_of<ArticulationImportedGeomBinary>());
+        if(expectedBytes > cast<u64>(binary.size() - cursor))
+            return false;
+
+        const Expected<Filter> filterRes = PhysicsAssetBinaryCodec().unpackFilter(hdr.contactFilter);
+        if(!filterRes.has_value())
+            return false;
+
+        contactFilter = filterRes.value();
+        subSteps = hdr.subSteps;
+        solverIterations = hdr.solverIterations;
+        contactRestitution = hdr.contactRestitution;
+        contactFriction = hdr.contactFriction;
+        selfCollisionMargin = hdr.selfCollisionMargin;
+        ccdMotionThreshold = hdr.ccdMotionThreshold;
+        sleepLinearThreshold = hdr.sleepLinearThreshold;
+        sleepAngularThreshold = hdr.sleepAngularThreshold;
+        sleepTimeThreshold = hdr.sleepTimeThreshold;
+        driveStrengthMultiplier = hdr.driveStrengthMultiplier;
+        isFixedBase = (hdr.flags & s_ArticulationFlagIsFixedBase) != 0u;
+        enableContactCoupling = (hdr.flags & s_ArticulationFlagEnableContactCoupling) != 0u;
+        overrideContactFriction = (hdr.flags & s_ArticulationFlagOverrideContactFriction) != 0u;
+        enableSelfCollision = (hdr.flags & s_ArticulationFlagEnableSelfCollision) != 0u;
+        enableCcd = (hdr.flags & s_ArticulationFlagEnableCcd) != 0u;
+        enableSleep = (hdr.flags & s_ArticulationFlagEnableSleep) != 0u;
+        hasRootTransform = (hdr.flags & s_ArticulationFlagHasRootTransform) != 0u;
+        if(hasRootTransform)
+            rootTransform = Transform3D(VectorSingle(hdr.rootTransformPos), VectorSingle(hdr.rootTransformRot));
+        else
+            rootTransform = Transform3D();
+
+        links.clear();
+        links.resize(hdr.linkCount);
+        for(u32 li = 0u; li < hdr.linkCount; ++li){
+            const Expected<ArticulationLinkFullBinary> lRes = ReadPOD<ArticulationLinkFullBinary>(binary, cursor);
+            if(!lRes.has_value())
+                return false;
+            in ArticulationLinkFullBinary lbin = lRes.value();
+            if(
+                lbin.reserved0 != 0u || lbin.reserved1 != 0u || lbin.reserved2 != 0u
+                || (lbin.flags & ~s_ArticulationLinkAllFlagsMask) != 0u
+                || lbin.jointType >= cast<u8>(ArticulationJointType::kCount)
+            )
+                return false;
+            links[li].parentIndex = lbin.parentIndex;
+            links[li].jointType = cast<ArticulationJointType>(lbin.jointType);
+            links[li].parentToJoint = Transform3D(VectorSingle(lbin.parentToJointPos), VectorSingle(lbin.parentToJointRot));
+            links[li].jointToChild = Transform3D(VectorSingle(lbin.jointToChildPos), VectorSingle(lbin.jointToChildRot));
+            links[li].jointAxisLocal = lbin.jointAxisLocal;
+            links[li].jointAxisSecondaryLocal = lbin.jointAxisSecondaryLocal;
+            links[li].mass = lbin.mass;
+            links[li].comLocal = lbin.comLocal;
+            links[li].inertiaDiag = lbin.inertiaDiag;
+            links[li].inertiaTensor.m00 = lbin.inertiaM00;
+            links[li].inertiaTensor.m01 = lbin.inertiaM01;
+            links[li].inertiaTensor.m02 = lbin.inertiaM02;
+            links[li].inertiaTensor.m11 = lbin.inertiaM11;
+            links[li].inertiaTensor.m12 = lbin.inertiaM12;
+            links[li].inertiaTensor.m22 = lbin.inertiaM22;
+            links[li].lowerLimits = lbin.lowerLimits;
+            links[li].upperLimits = lbin.upperLimits;
+            links[li].limitStiffness = lbin.limitStiffness;
+            links[li].limitDamping = lbin.limitDamping;
+            links[li].driveTargetPos3 = lbin.driveTargetPos3;
+            links[li].driveTargetVel3 = lbin.driveTargetVel3;
+            links[li].jointDamping = lbin.jointDamping;
+            links[li].jointFriction = lbin.jointFriction;
+            links[li].limitRestitution = lbin.limitRestitution;
+            links[li].screwPitch = lbin.screwPitch;
+            links[li].limitDofMask = lbin.limitDofMask;
+            links[li].driveDofMask = lbin.driveDofMask;
+            links[li].driveStiffness3 = lbin.driveStiffness3;
+            links[li].driveDamping3 = lbin.driveDamping3;
+            links[li].driveMaxForce3 = lbin.driveMaxForce3;
+            links[li].armature = lbin.armature;
+            links[li].driveTargetQuat = lbin.driveTargetQuat;
+            links[li].maxVelocity3 = lbin.maxVelocity3;
+            links[li].breakForce = lbin.breakForce;
+            links[li].breakTorque = lbin.breakTorque;
+            links[li].useFullInertiaTensor = (lbin.flags & s_ArticulationLinkFlagUseFullInertiaTensor) != 0u;
+            links[li].enableLimit = (lbin.flags & s_ArticulationLinkFlagEnableLimit) != 0u;
+            links[li].enableDrive = (lbin.flags & s_ArticulationLinkFlagEnableDrive) != 0u;
+            links[li].useImplicitDrive = (lbin.flags & s_ArticulationLinkFlagUseImplicitDrive) != 0u;
+            links[li].useEllipticConeLimit = (lbin.flags & s_ArticulationLinkFlagUseEllipticConeLimit) != 0u;
+            links[li].useQuatDrive = (lbin.flags & s_ArticulationLinkFlagUseQuatDrive) != 0u;
+            links[li].floatingRoot = (lbin.flags & s_ArticulationLinkFlagFloatingRoot) != 0u;
+        }
+
+        mimicConstraints.resize(hdr.mimicCount);
+        for(u32 mi = 0u; mi < hdr.mimicCount; ++mi){
+            const Expected<ArticulationMimicFullBinary> mRes = ReadPOD<ArticulationMimicFullBinary>(binary, cursor);
+            if(!mRes.has_value() || mRes.value().reserved0 != 0u || mRes.value().reserved1 != 0u || (mRes.value().flags & ~s_ArticulationConstraintFlagEnabled) != 0u)
+                return false;
+            mimicConstraints[mi].linkIndex = mRes.value().linkIndex;
+            mimicConstraints[mi].dofIndex = mRes.value().dofIndex;
+            mimicConstraints[mi].targetLinkIndex = mRes.value().targetLinkIndex;
+            mimicConstraints[mi].targetDofIndex = mRes.value().targetDofIndex;
+            mimicConstraints[mi].gearRatio = mRes.value().gearRatio;
+            mimicConstraints[mi].offset = mRes.value().offset;
+            mimicConstraints[mi].compliance = mRes.value().compliance;
+            mimicConstraints[mi].enabled = (mRes.value().flags & s_ArticulationConstraintFlagEnabled) != 0u;
+        }
+
+        tendonConstraints.clear();
+        tendonConstraints.resize(hdr.tendonCount);
+        for(u32 ti = 0u; ti < hdr.tendonCount; ++ti){
+            const Expected<ArticulationTendonFullBinary> tRes = ReadPOD<ArticulationTendonFullBinary>(binary, cursor);
+            if(!tRes.has_value())
+                return false;
+            in ArticulationTendonFullBinary tbin = tRes.value();
+            if(tbin.reserved0 != 0u || tbin.reserved1 != 0u || tbin.reserved2 != 0u || tbin.entryCount > 8u || (tbin.flags & ~(s_ArticulationConstraintFlagEnabled | s_ArticulationConstraintFlagSecond)) != 0u)
+                return false;
+            for(u32 ei = 0u; ei < tbin.entryCount; ++ei){
+                tendonConstraints[ti].linkIndices.push_back(tbin.linkIndices[ei]);
+                tendonConstraints[ti].dofIndices.push_back(tbin.dofIndices[ei]);
+                tendonConstraints[ti].coefficients.push_back(tbin.coefficients[ei]);
+            }
+            tendonConstraints[ti].restLength = tbin.restLength;
+            tendonConstraints[ti].lowerLimit = tbin.lowerLimit;
+            tendonConstraints[ti].upperLimit = tbin.upperLimit;
+            tendonConstraints[ti].compliance = tbin.compliance;
+            tendonConstraints[ti].enabled = (tbin.flags & s_ArticulationConstraintFlagEnabled) != 0u;
+            tendonConstraints[ti].isEquality = (tbin.flags & s_ArticulationConstraintFlagSecond) != 0u;
+        }
+
+        spatialTendons.clear();
+        spatialTendons.resize(hdr.spatialTendonCount);
+        for(u32 si = 0u; si < hdr.spatialTendonCount; ++si){
+            const Expected<ArticulationSpatialTendonBinary> sRes = ReadPOD<ArticulationSpatialTendonBinary>(binary, cursor);
+            if(!sRes.has_value())
+                return false;
+            in ArticulationSpatialTendonBinary stbin = sRes.value();
+            if(stbin.reserved0 != 0u || stbin.reserved1 != 0u || stbin.attachmentCount > 8u || (stbin.flags & ~(s_ArticulationConstraintFlagEnabled | s_ArticulationConstraintFlagSecond)) != 0u)
+                return false;
+            for(u32 ai = 0u; ai < stbin.attachmentCount; ++ai){
+                ArticulationSpatialTendonAttachment att;
+                att.linkIndex = stbin.linkIndices[ai];
+                att.localPoint = stbin.localPoints[ai];
+                spatialTendons[si].attachments.push_back(att);
+            }
+            spatialTendons[si].restLength = stbin.restLength;
+            spatialTendons[si].lowerLimit = stbin.lowerLimit;
+            spatialTendons[si].upperLimit = stbin.upperLimit;
+            spatialTendons[si].stiffness = stbin.stiffness;
+            spatialTendons[si].damping = stbin.damping;
+            spatialTendons[si].compliance = stbin.compliance;
+            spatialTendons[si].enabled = (stbin.flags & s_ArticulationConstraintFlagEnabled) != 0u;
+            spatialTendons[si].isEquality = (stbin.flags & s_ArticulationConstraintFlagSecond) != 0u;
+        }
+
+        loopConstraints.resize(hdr.loopCount);
+        for(u32 lpi = 0u; lpi < hdr.loopCount; ++lpi){
+            const Expected<ArticulationLoopFullBinary> lpRes = ReadPOD<ArticulationLoopFullBinary>(binary, cursor);
+            if(!lpRes.has_value())
+                return false;
+            in ArticulationLoopFullBinary lpbin = lpRes.value();
+            if(lpbin.reserved0 != 0u || lpbin.reserved1 != 0u || (lpbin.flags & ~(s_ArticulationConstraintFlagEnabled | s_ArticulationConstraintFlagSecond)) != 0u)
+                return false;
+            loopConstraints[lpi].linkIndexA = lpbin.linkIndexA;
+            loopConstraints[lpi].linkIndexB = lpbin.linkIndexB;
+            loopConstraints[lpi].localAnchorA = lpbin.localAnchorA;
+            loopConstraints[lpi].localAnchorB = lpbin.localAnchorB;
+            loopConstraints[lpi].relOrientation = lpbin.relOrientation;
+            loopConstraints[lpi].compliance = lpbin.compliance;
+            loopConstraints[lpi].enabled = (lpbin.flags & s_ArticulationConstraintFlagEnabled) != 0u;
+            loopConstraints[lpi].lockOrientation = (lpbin.flags & s_ArticulationConstraintFlagSecond) != 0u;
+        }
+
+        if(!ReadBinaryVectorPayload(binary, hdr.linkJointIndexCount, cursor, linkJointIndices).has_value())
+            return false;
+        if(!this.readArticulationImportedGeoms(binary, cursor, hdr.collisionGeomCount, collisionGeoms))
+            return false;
+        if(!this.readArticulationImportedGeoms(binary, cursor, hdr.visualGeomCount, visualGeoms))
+            return false;
+
+        return this.validArticulationFields(
+            links,
+            subSteps,
+            solverIterations,
+            contactRestitution,
+            contactFriction,
+            contactFilter,
+            mimicConstraints,
+            tendonConstraints,
+            spatialTendons,
+            loopConstraints,
+            selfCollisionMargin,
+            ccdMotionThreshold,
+            sleepLinearThreshold,
+            sleepAngularThreshold,
+            sleepTimeThreshold,
+            driveStrengthMultiplier,
+            linkJointIndices,
+            hasRootTransform,
+            rootTransform,
+            collisionGeoms,
+            visualGeoms,
+            allowEmptyLinks
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -8,7 +8,7 @@
 #include <impl/ecs_render/gi/quality_settings.adhd>
 #include <impl/ecs_render/gi/rt_surfel_gi_state.adhd>
 #include <impl/ecs_render/gi/rt_surfel_internal.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/raytrace/graph_snapshots.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>

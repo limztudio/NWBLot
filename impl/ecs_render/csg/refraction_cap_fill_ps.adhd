@@ -4,7 +4,7 @@
 
 #include "cap_surface.adhd"
 #include <impl/ecs_render/deferred/composite_pipeline.adhd>
-#include "impl/ecs_render/avboit/binding_slots.adhd"
+#include "impl/ecs_render/avboit/constants.adhd"
 #include "impl/ecs_render/avboit/refraction_identity.adhd"
 #include "impl/ecs_render/refraction/ior.adhd"
 #include "impl/ecs_render/deferred/bindless_resources.adhd"

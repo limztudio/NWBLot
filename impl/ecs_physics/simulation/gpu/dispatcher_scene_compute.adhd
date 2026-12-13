@@ -1,0 +1,333 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/gpu/dispatcher_rigid_compute.adhd>
+#include <impl/ecs_physics/simulation/gpu/export_render_transforms_cs.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_env_subsystems_cs.adhd>
+#include <impl/ecs_physics/simulation/gpu/spatial_query_cs.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class PhysicsApplyEnvironmentComputeParams{
+    public GpuBuffer<GpuPhysicsBodySim> bodySims;
+    public GpuBuffer<GpuPhysicsBodyState> bodyStates;
+    public GpuBuffer<GpuPhysicsBodyFilter> bodyFilters;
+    public GpuBuffer<GpuPhysicsEvent> envEvents;
+    public GpuRWRawBuffer envCounters;
+    public GpuBuffer<f32x4> bodyVolumes;
+    public GpuBuffer<f32x4> vecGrids;
+    public GpuBuffer<GpuPhysicsForceField> fields;
+    public GpuBuffer<GpuPhysicsFluidVolume> fluids;
+    public GpuBuffer<GpuPhysicsFluidGerstnerWave> gerstnerWaves;
+
+    public u32 awakeCount = 0u;
+    public u32 fieldCount = 0u;
+    public u32 fluidCount = 0u;
+    public u32 envMaxEvents = 0u;
+    public f32 timeSec = 0.0f;
+    public f32 invDt = 0.0f;
+    public f32x4 gravity(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+b8 RecordGpuApplyEnvironmentCompute(mut GpuKernelCommandContext ctx, in PhysicsApplyEnvironmentComputeParams params){
+    if(params.awakeCount == 0u)
+        return true;
+
+
+    b8 lastOk = true;
+    if(params.fieldCount > 0u){
+        lastOk = GpuDispatch(
+            ctx,
+            EnvApplyForceFieldsKernel,
+            params.awakeCount,
+            params.bodySims,
+            params.bodyStates,
+            params.fields,
+            params.bodyFilters,
+            params.envEvents,
+            params.envCounters,
+            params.bodyVolumes,
+            params.vecGrids,
+            params.fieldCount,
+            params.envMaxEvents,
+            params.timeSec,
+            params.invDt,
+            params.gravity.x,
+            params.gravity.y,
+            params.gravity.z
+        );
+        if(!lastOk)
+            return false;
+    }
+
+    if(params.fluidCount > 0u){
+        lastOk = GpuDispatch(
+            ctx,
+            EnvApplyFluidBuoyancyKernel,
+            params.awakeCount,
+            params.bodySims,
+            params.bodyStates,
+            params.fluids,
+            params.bodyVolumes,
+            params.gerstnerWaves,
+            params.bodyFilters,
+            params.envEvents,
+            params.envCounters,
+            params.fluidCount,
+            params.envMaxEvents,
+            params.timeSec,
+            params.invDt,
+            params.gravity.x,
+            params.gravity.y,
+            params.gravity.z
+        );
+    }
+
+    return lastOk;
+}
+
+class PhysicsApplyExplosionComputeParams{
+    public GpuBuffer<GpuPhysicsBodySim> bodySims;
+    public GpuBuffer<GpuPhysicsBodyState> bodyStates;
+    public GpuBuffer<GpuPhysicsBodyOut> bodyOuts;
+    public GpuBuffer<GpuPhysicsBodyFilter> bodyFilters;
+    public GpuBuffer<f32x4> bodyVolumes;
+
+    public u32 awakeCount = 0u;
+    public u32 categoryBits = 0u;
+    public u32 maskBits = 0u;
+    public i32 groupIndex = 0;
+    public f32 impulsePerLength = 0.0f;
+    public f32 radius = 0.0f;
+    public f32 falloff = 0.0f;
+    public f32x4 pos(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+b8 RecordGpuApplyExplosionCompute(mut GpuKernelCommandContext ctx, in PhysicsApplyExplosionComputeParams params){
+    if(params.awakeCount == 0u)
+        return true;
+
+
+    return GpuDispatch(
+        ctx,
+        EnvApplyExplosionKernel,
+        params.awakeCount,
+        params.bodySims,
+        params.bodyStates,
+        params.bodyOuts,
+        params.bodyFilters,
+        params.bodyVolumes,
+        params.categoryBits,
+        params.maskBits,
+        params.groupIndex,
+        params.impulsePerLength,
+        params.radius,
+        params.falloff,
+        params.pos.x,
+        params.pos.y,
+        params.pos.z
+    );
+}
+
+class PhysicsBatchSpatialQueryComputeParams{
+    public GpuBuffer<GpuPhysicsBodyPose> bodyPoses;
+    public GpuBuffer<GpuPhysicsShapeProxy> shapes;
+    public GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs;
+    public GpuBuffer<u32> lbvhMorton;
+    public GpuBuffer<u32> lbvhMortonTemp;
+    public GpuBuffer<u32> lbvhRadixHist;
+    public GpuBuffer<GpuPhysicsLbvhNode> lbvhNodes;
+    public GpuBuffer<u32> lbvhMeta;
+    public GpuBuffer<GpuPhysicsSpatialQuery> queriesHandle;
+    public GpuBuffer<GpuPhysicsSpatialQueryResult> resultsHandle;
+    public GpuBuffer<GpuPhysicsSpatialQueryAux> auxHandle;
+    public GpuBuffer<GpuPhysicsSpatialQueryResult> multiHitHandle;
+    public GpuBuffer<GpuPhysicsSpatialQueryShape> queryShapeHandle;
+    public u32 maxHitsPerQuery = 1u;
+    public GpuRawBuffer geomArena;
+    public GpuBuffer<GpuPhysicsMeshBvhNode> meshNodesHandle;
+    public GpuBuffer<GpuPhysicsMeshTriangle> meshTrisHandle;
+    public GpuBuffer<GpuPhysicsBodySim> residentBodySims;
+    public GpuBuffer<GpuPhysicsBodyOut> residentBodyOuts;
+    public u32 residentSyncCount = 0u;
+    public u32 residentPoseOffset = 0u;
+    public u32 updateAabbOffset = 0u;
+    public u32 updateAabbCount = 0u;
+    public u32 shapeCount = 0u;
+    public u32 queryCount = 0u;
+    public b8 useLbvh = false;
+    public b8 useGpuLbvhBounds = false;
+    public b8 rebuildSceneAccel = false;
+    public b8 hasStandardQueries = false;
+    public b8 queryHasMesh = false;
+    public b8 hasShapeQueries = false;
+    public b8 hasRotShapeQueries = false;
+    public u32 lbvhPaddedCount = 0u;
+    public f32x4 lbvhSceneMin(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 lbvhInvExtent(1.0f, 1.0f, 1.0f, 0.0f);
+}
+
+b8 DispatchSpatialQueryProfile<const PhysicsSpatialQueryProfile Profile>(
+    mut GpuKernelCommandContext ctx,
+    in PhysicsBatchSpatialQueryComputeParams params,
+    in u32 queryLbvhBit,
+    in GpuBuffer<GpuPhysicsSpatialQueryResult> resultsHandle,
+    in GpuBuffer<GpuPhysicsSpatialQueryResult> multiHitHandle
+){
+    return GpuDispatch(
+        ctx,
+        SpatialQueryKernel<Profile>,
+        params.queryCount,
+        params.shapeCount,
+        0u,
+        params.maxHitsPerQuery,
+        queryLbvhBit,
+        params.bodyPoses,
+        params.shapeAabbs,
+        params.shapes,
+        params.lbvhNodes,
+        params.queriesHandle,
+        resultsHandle,
+        params.geomArena,
+        params.meshNodesHandle,
+        params.meshTrisHandle,
+        params.auxHandle,
+        multiHitHandle,
+        params.queryShapeHandle
+    );
+}
+
+b8 RecordGpuBatchSpatialQueryCompute(mut GpuKernelCommandContext ctx, in PhysicsBatchSpatialQueryComputeParams params){
+    if(params.queryCount == 0u || (!params.hasStandardQueries && !params.hasShapeQueries && !params.hasRotShapeQueries))
+        return false;
+
+    const b8 doResidentSync = params.rebuildSceneAccel && params.residentSyncCount > 0u;
+    if(doResidentSync){
+        if(!GpuDispatch(
+            ctx,
+            ResidentSyncPosesKernel,
+            params.residentSyncCount,
+            params.residentBodySims,
+            params.residentBodyOuts,
+            params.bodyPoses,
+            0u,
+            params.residentPoseOffset,
+            0.0f
+        ))
+            return false;
+    }
+
+    if(params.rebuildSceneAccel && params.shapeCount > 0u){
+        if(params.updateAabbCount > 0u){
+            if(!DispatchBroadphaseUpdateAabbsKernel(ctx, params.bodyPoses, params.shapes, params.shapeAabbs, params.updateAabbCount, params.updateAabbOffset))
+                return false;
+        }
+
+        if(params.useLbvh && params.shapeCount >= 2u && params.lbvhPaddedCount >= 2u){
+            if(!RecordLbvhBuildCommands(
+                ctx,
+                params.shapeAabbs,
+                params.lbvhMorton,
+                params.lbvhMortonTemp,
+                params.lbvhRadixHist,
+                params.lbvhNodes,
+                params.lbvhMeta,
+                params.shapeCount,
+                params.lbvhPaddedCount,
+                VectorSingle(params.lbvhSceneMin),
+                VectorSingle(params.lbvhInvExtent),
+                params.useGpuLbvhBounds
+            ))
+                return false;
+        }
+    }
+
+    u32 queryLbvhBit = 0u;
+    if(params.useLbvh && params.shapeCount >= 2u)
+        queryLbvhBit = 1u;
+
+    b8 lastOk = true;
+    if(params.hasStandardQueries){
+        if(params.queryHasMesh)
+            lastOk = DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::StandardMesh>(ctx, params, queryLbvhBit, params.resultsHandle, params.multiHitHandle);
+        else
+            lastOk = DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::StandardNoMesh>(ctx, params, queryLbvhBit, params.resultsHandle, params.multiHitHandle);
+        if(!lastOk)
+            return false;
+    }
+    if(params.hasShapeQueries){
+        lastOk = DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::ShapeOp>(ctx, params, queryLbvhBit, params.resultsHandle, params.multiHitHandle);
+        if(!lastOk)
+            return false;
+    }
+    if(params.hasRotShapeQueries)
+        lastOk = DispatchSpatialQueryProfile<PhysicsSpatialQueryProfile::RotShapeCast>(ctx, params, queryLbvhBit, params.resultsHandle, params.multiHitHandle);
+
+    return lastOk;
+}
+
+b8 RecordExportRenderTransformsDispatchesBody(
+    mut GpuKernelCommandContext ctx,
+    in GpuBuffer<GpuPhysicsRenderTransformBinding> bindings,
+    in GpuBuffer<GpuPhysicsBodyOut> resOuts,
+    in GpuBuffer<GpuPhysicsBodySim> resSims,
+    in GpuBuffer<f32x4> resPrevPoses,
+    in u32 resBodyCount,
+    in GpuBuffer<GpuPhysicsExportPose> exportPoses,
+    in u32 poseCount,
+    in GpuBuffer<f32x4> outFloat4,
+    in u32 exportMode,
+    in u32 strideFloat4,
+    in f32 interpAlpha,
+    in u32 bindBase,
+    in u32 poseBase,
+    in u32 baseFloat4Offset,
+    in u32 resCount,
+    in u32 poseBindCount
+){
+    b8 lastOk = true;
+    if(resCount > 0u && resBodyCount > 0u){
+        const GpuSpan<GpuPhysicsRenderTransformBinding> resBindSpan(bindings, resCount, bindBase * cast<u32>(size_of<GpuPhysicsRenderTransformBinding>()));
+        const GpuSpan<GpuPhysicsBodyOut> bodyOutSpan(resOuts, resBodyCount, 0u);
+        const GpuSpan<GpuPhysicsBodySim> bodySimSpan(resSims, resBodyCount, 0u);
+        lastOk = GpuDispatch(
+            ctx,
+            ExportRenderTransformsBodyOutPatchKernel,
+            resCount,
+            resBindSpan,
+            bodyOutSpan,
+            bodySimSpan,
+            resPrevPoses,
+            outFloat4,
+            exportMode,
+            strideFloat4,
+            baseFloat4Offset,
+            interpAlpha
+        );
+        if(!lastOk)
+            return false;
+    }
+    if(poseBindCount > 0u && poseCount > 0u){
+        const GpuSpan<GpuPhysicsRenderTransformBinding> poseBindSpan(bindings, poseBindCount, (bindBase + resCount) * cast<u32>(size_of<GpuPhysicsRenderTransformBinding>()));
+        const GpuSpan<GpuPhysicsExportPose> bodyPoseSpan(exportPoses, poseCount, poseBase * cast<u32>(size_of<GpuPhysicsExportPose>()));
+        lastOk = GpuDispatch(
+            ctx,
+            ExportRenderTransformsBodyPosePatchKernel,
+            poseBindCount,
+            poseBindSpan,
+            bodyPoseSpan,
+            outFloat4,
+            exportMode,
+            strideFloat4,
+            baseFloat4Offset
+        );
+    }
+    return lastOk;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

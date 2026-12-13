@@ -1,0 +1,199 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/articulation_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 Articulation::computeLinkEffectiveInvMassAlong(in usize linkIdx, in VectorSingle worldPoint, in VectorSingle unitDir)const{
+    const usize n = this.linkDefs.size();
+    if(linkIdx >= n
+        || this.m_iaList.size() != n
+        || this.m_abcData.size() != n
+        || this.m_relP2C.size() != n
+        || this.m_linkSubspaces.size() != n)
+        return 0.0f;
+    const VectorSingle dir = SafeNormalizeVec3(unitDir, VectorSingle(0.0f));
+    if(LengthSq(dir) <= s_NormalizeEpsilonSq)
+        return 0.0f;
+
+    in Transform3D lXf = this.linkStates[linkIdx].worldTransform;
+    const VectorSingle qLink = SafeNormalizeQuat(VectorSingle(lXf.rotation));
+    const VectorSingle rLocal = Vector3InverseRotate(worldPoint - VectorSingle(lXf.position), qLink);
+    const VectorSingle fLocal = Vector3InverseRotate(dir, qLink);
+    SpatialVec pAccum = SpatialVecMake(Cross(rLocal, fLocal), fLocal);
+
+    BvhSpillStack<ArticulationEffMassNode, 64u> chainStack;
+    usize cur = linkIdx;
+    while(cur < n && !this.isRootLink(cur)){
+        in ArticulationLinkDef d = this.linkDefs[cur];
+        in ArticulationSubspace sub = this.m_linkSubspaces[cur];
+        in ArticulationAbcLinkData fac = this.m_abcData[cur];
+        SpatialVec pMod = pAccum;
+        Array<f32, 3u> uArr;
+        uArr[0u] = 0.0f; uArr[1u] = 0.0f; uArr[2u] = 0.0f;
+        if(sub.dofCount > 0u && fac.dValid){
+            for(u32 a = 0u; a < sub.dofCount; ++a)
+                uArr[a] = SpatialDot(sub.cols[a], pMod);
+            for(u32 a = 0u; a < sub.dofCount; ++a){
+                f32 est = 0.0f;
+                for(u32 b = 0u; b < sub.dofCount; ++b)
+                    est += fac.dInv[cast<usize>(a) * 3u + cast<usize>(b)] * uArr[b];
+                pMod = SpatialSub(pMod, SpatialScale(fac.uSub[a], est));
+            }
+        }
+        ArticulationEffMassNode cNode;
+        cNode.linkIdx = cur;
+        cNode.uVal = f32x4(uArr[0u], uArr[1u], uArr[2u], 0.0f);
+        chainStack.push(cNode);
+        in Transform3D rp = this.m_relP2C[cur];
+        pAccum = SpatialTransformForceC2P(VectorSingle(rp.position), VectorSingle(rp.rotation), pMod);
+        cur = cast<usize>(d.parentIndex);
+    }
+
+    SpatialVec dvCur;
+    if(cur < n && this.isFloatingRootLink(cur)){
+        if(cur < this.m_rootFactors.size() && this.m_rootFactors[cur].valid)
+            dvCur = SolveSpatial6x6Factor(this.m_rootFactors[cur], pAccum);
+        else
+            dvCur = SolveSpatial6x6(this.m_iaList[cur], pAccum);
+    }
+
+    ArticulationEffMassNode popNode;
+    while(chainStack.pop(popNode)){
+        const usize cIdx = popNode.linkIdx;
+        in ArticulationSubspace sub = this.m_linkSubspaces[cIdx];
+        in ArticulationAbcLinkData fac = this.m_abcData[cIdx];
+        in Transform3D rp = this.m_relP2C[cIdx];
+        const SpatialVec dvPrime = SpatialTransformMotionP2C(VectorSingle(rp.position), VectorSingle(rp.rotation), dvCur);
+        if(sub.dofCount > 0u && fac.dValid){
+            Array<f32, 3u> uIn;
+            uIn[0u] = popNode.uVal.x; uIn[1u] = popNode.uVal.y; uIn[2u] = popNode.uVal.z;
+            Array<f32, 3u> rhs;
+            for(u32 a = 0u; a < sub.dofCount; ++a)
+                rhs[a] = uIn[a] - SpatialDot(fac.uSub[a], dvPrime);
+            SpatialVec dvOut = dvPrime;
+            for(u32 a = 0u; a < sub.dofCount; ++a){
+                f32 acc = 0.0f;
+                for(u32 b = 0u; b < sub.dofCount; ++b)
+                    acc += fac.dInv[cast<usize>(a) * 3u + cast<usize>(b)] * rhs[b];
+                dvOut = SpatialAdd(dvOut, SpatialScale(sub.cols[a], acc));
+            }
+            dvCur = dvOut;
+        }
+        else{
+            dvCur = dvPrime;
+        }
+    }
+
+    const VectorSingle vPtLocal = VectorSingle(dvCur.lin) + Cross(VectorSingle(dvCur.ang), rLocal);
+    const VectorSingle vPtWorld = Vector3Rotate(vPtLocal, qLink);
+    return Max(0.0f, Dot(dir.xyz, vPtWorld.xyz));
+}
+
+void Articulation::applyCachedUnitImpulseDelta(in usize unitBaseOff, in u32 unitCount, in f32 scale){
+    const usize n = this.linkDefs.size();
+    const usize cnt = cast<usize>(unitCount);
+    for(usize ei = 0u; ei < cnt; ++ei){
+        const usize idx = unitBaseOff + ei;
+        const usize k = cast<usize>(this.m_pgsUnitLinksScratch[idx]);
+        if(k >= n)
+            continue;
+        if(this.isRootLink(k)){
+            if(this.isFloatingRootLink(k)){
+                this.linkStates[k].spatialVelocity = SpatialAdd(this.linkStates[k].spatialVelocity, SpatialScale(this.m_pgsUnitDvScratch[idx], scale));
+                if(k == 0u)
+                    this.baseVelocity = this.linkStates[0u].spatialVelocity;
+            }
+            continue;
+        }
+        mut ArticulationLinkState sk = this.linkStates[k];
+        sk.qd3 = f32x4(VectorSingle(sk.qd3) + VectorSingle(this.m_pgsUnitDqdScratch[idx]) * scale, 0.0f);
+        sk.spatialVelocity = SpatialAdd(sk.spatialVelocity, SpatialScale(this.m_pgsUnitDvScratch[idx], scale));
+    }
+}
+
+void Articulation::accumulateReactionWrenchOnLink(in usize linkIdx, in SpatialVec localWrenchImpulse, in f32 invSubDt){
+    if(!this.m_recordReactionForcesThisSubstep || linkIdx >= this.linkDefs.size() || invSubDt <= 0.0f)
+        return;
+    const SpatialVec wrench = SpatialScale(localWrenchImpulse, invSubDt);
+    mut Vector<SpatialVec> reac = this.m_reactionForceScratch;
+    if(reac.size() != this.linkDefs.size())
+        reac.resize(this.linkDefs.size());
+    reac[linkIdx] = wrench;
+    usize cur = linkIdx;
+    while(cur < this.linkDefs.size()){
+        mut ArticulationLinkState s = this.linkStates[cur];
+        s.measuredReactionForce = SpatialAdd(s.measuredReactionForce, reac[cur]);
+        if(this.isRootLink(cur))
+            break;
+        in ArticulationLinkDef d = this.linkDefs[cur];
+        if(cur < this.m_linkSubspaces.size()){
+            in ArticulationSubspace sub = this.m_linkSubspaces[cur];
+            for(u32 a = 0u; a < sub.dofCount; ++a){
+                const f32 tau = SpatialDot(sub.cols[a], reac[cur]);
+                const f32 prev = this.readLinkDofVal(VectorSingle(s.measuredJointTorque3), a);
+                s.measuredJointTorque3 = f32x4(this.withVecComp(VectorSingle(s.measuredJointTorque3), a, prev + tau), 0.0f);
+            }
+        }
+        if(d.parentIndex >= this.linkDefs.size() || cur >= this.m_relP2C.size())
+            break;
+        in Transform3D rp = this.m_relP2C[cur];
+        reac[d.parentIndex] = SpatialTransformForceC2P(VectorSingle(rp.position), VectorSingle(rp.rotation), reac[cur]);
+        cur = cast<usize>(d.parentIndex);
+    }
+}
+
+void Articulation::accumulateReactionImpulseOnLink(in usize linkIdx, in VectorSingle worldPoint, in VectorSingle worldImpulse, in f32 invSubDt){
+    if(!this.m_recordReactionForcesThisSubstep || linkIdx >= this.linkDefs.size() || invSubDt <= 0.0f)
+        return;
+    in Transform3D xf = this.linkStates[linkIdx].worldTransform;
+    const VectorSingle qLink = SafeNormalizeQuat(VectorSingle(xf.rotation));
+    const VectorSingle rLocal = Vector3InverseRotate(worldPoint - VectorSingle(xf.position), qLink);
+    const VectorSingle fLocalImpulse = Vector3InverseRotate(worldImpulse, qLink);
+    const SpatialVec localWrenchImpulse = SpatialVecMake(Cross(rLocal, fLocalImpulse), fLocalImpulse);
+    this.accumulateReactionWrenchOnLink(linkIdx, localWrenchImpulse, invSubDt);
+}
+
+void Articulation::accumulateJointReactionImpulse(in usize linkIdx, in u32 dofIdx, in f32 jImpulse, in f32 invSubDt){
+    if(!this.m_recordReactionForcesThisSubstep || this.isRootLink(linkIdx) || linkIdx >= this.linkDefs.size() || invSubDt <= 0.0f)
+        return;
+    if(linkIdx >= this.m_linkSubspaces.size() || dofIdx >= this.m_linkSubspaces[linkIdx].dofCount)
+        return;
+    const f32 tau = jImpulse * invSubDt;
+    mut ArticulationLinkState s = this.linkStates[linkIdx];
+    const f32 curMeas = this.readLinkDofVal(VectorSingle(s.measuredJointTorque3), dofIdx);
+    s.measuredJointTorque3 = f32x4(this.withVecComp(VectorSingle(s.measuredJointTorque3), dofIdx, curMeas + tau), 0.0f);
+    s.measuredReactionForce = SpatialAdd(s.measuredReactionForce, SpatialScale(this.m_linkSubspaces[linkIdx].cols[dofIdx], tau));
+}
+
+void Articulation::applySpatialImpulseToLink(in usize linkIdx, in VectorSingle worldPoint, in VectorSingle linearImpulse){
+    const usize n = this.linkDefs.size();
+    if(linkIdx >= n)
+        return;
+    this.wake();
+    if(this.m_iaList.size() != n || this.m_abcData.size() != n || this.m_linkSubspaces.size() != n)
+        this.computeForwardDynamicsABA(VectorSingle(0.0f));
+    if(!this.evaluateWorldImpulseSweep(linkIdx, worldPoint, linearImpulse, this.m_impU3, this.m_impDv))
+        return;
+    this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, 1.0f);
+}
+
+void Articulation::applyAngularImpulseToLink(in usize linkIdx, in VectorSingle worldTorqueImpulse){
+    const usize n = this.linkDefs.size();
+    if(linkIdx >= n || LengthSq(VectorSingle(worldTorqueImpulse, 0.0f).xyz) <= 1.0e-12f)
+        return;
+    this.wake();
+    if(this.m_iaList.size() != n || this.m_abcData.size() != n || this.m_linkSubspaces.size() != n)
+        this.computeForwardDynamicsABA(VectorSingle(0.0f));
+    if(!this.evaluateWorldAngularImpulseSweep(linkIdx, worldTorqueImpulse, this.m_impU3, this.m_impDv))
+        return;
+    this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, 1.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "spatial_constants.adhd"
+#include "frame_constants.adhd"
 #include "impl/ecs_render/deferred/bindless_resource_types.adhd"
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
 #include "impl/ecs_render/mesh/view_buffer.adhd"

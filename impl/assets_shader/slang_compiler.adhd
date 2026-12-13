@@ -2,6 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 ValidateNonEmptyCompilerVersionText(in StringView compilerPathText, in StringView versionText){
+    if(!TrimView(versionText).empty())
+        return true;
+
+    error("ShaderCook: configured compiler '{}' returned empty version text", compilerPathText);
+    return false;
+}
+
 b8 ValidateUnexpectedCompilerDiagnosticsEmpty(
     in StringView shaderName,
     in StringView variantName,

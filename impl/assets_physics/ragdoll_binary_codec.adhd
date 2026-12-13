@@ -1,0 +1,790 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_physics/physics_asset_binary_codec.adhd>
+#include <impl/assets_physics/physics_rig_assets.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u8 s_RagdollFlagEnableSelfCollision = 0x01u;
+const u8 s_RagdollFlagAutoExcludeInitialOverlaps = 0x02u;
+const u8 s_RagdollFlagUseBoxForRoot = 0x04u;
+const u8 s_RagdollFlagEnableActiveBalance = 0x08u;
+const u8 s_RagdollFlagBalanceVerticalOnly = 0x10u;
+const u8 s_RagdollAllFlagsMask = 0x1fu;
+
+const u16 s_PhysicsShapeFlagIsSensor = 0x0001u;
+const u16 s_PhysicsShapeFlagContactEvents = 0x0002u;
+const u16 s_PhysicsShapeFlagHitEvents = 0x0004u;
+const u16 s_PhysicsShapeFlagSensorEvents = 0x0008u;
+const u16 s_PhysicsShapeFlagPreSolveEvents = 0x0010u;
+const u16 s_PhysicsShapeFlagPostSolveEvents = 0x0020u;
+const u16 s_PhysicsShapeFlagInvokeCreation = 0x0040u;
+const u16 s_PhysicsShapeFlagUpdateBodyMass = 0x0080u;
+const u16 s_PhysicsShapeAllFlagsMask = 0x00ffu;
+
+const u8 s_PhysicsBodyFlagEnableSleep = 0x01u;
+const u8 s_PhysicsBodyFlagIsAwake = 0x02u;
+const u8 s_PhysicsBodyFlagIsBullet = 0x04u;
+const u8 s_PhysicsBodyFlagIsEnabled = 0x08u;
+const u8 s_PhysicsBodyFlagAllowFastRotation = 0x10u;
+const u8 s_PhysicsBodyFlagEnableGyroscopicTorque = 0x20u;
+const u8 s_PhysicsBodyAllFlagsMask = 0x3fu;
+
+const u8 s_RagdollBoneExtraFlagUseSixDof = 0x01u;
+const u8 s_RagdollBoneExtraFlagApplyPresetOnCreate = 0x02u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[serialize]
+class RagdollPayloadHeaderBinary{
+    public u32 boneCount = 0u;
+    public u32 disabledSelfCollisionPairCount = 0u;
+    public u32 boneKinematicMaskCount = 0u;
+    public u32 boneJointIndexCount = 0u;
+    public f32 minBoneLength = 0.05f;
+    public f32 defaultRadiusRatio = 0.22f;
+    public f32 minCapsuleRadius = 0.04f;
+    public f32 maxCapsuleRadius = 0.22f;
+    public f32 defaultDensity = 1000.0f;
+    public f32 defaultSwingLimit = 0.7f;
+    public f32 driveStrengthMultiplier = 1.0f;
+    public f32 balanceComStiffness = 45.0f;
+    public f32 balanceComDamping = 10.0f;
+    public f32 balanceMaxTorque = 150.0f;
+    public f32 balanceSupportRadius = 0.2f;
+    public f32 balanceMinSupportNormalDot = 0.5f;
+    public f32 balanceChainTorqueFraction = 0.5f;
+    public f32 balanceGetUpBlendRate = 2.0f;
+    public f32 balanceFallenUpDotThreshold = 0.35f;
+    public u8 mode = cast<u8>(RagdollMode::Joints);
+    public u8 flags = 0u;
+    public u16 reserved0 = 0u;
+}
+
+[serialize]
+class RagdollBoneFullBinary{
+    public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 rotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 linearVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 angularVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 capsuleCenter1Radius(0.0f, -0.5f, 0.0f, 0.25f);
+    public f32x4 capsuleCenter2(0.0f, 0.5f, 0.0f, 0.0f);
+    public f32x4 sphereCenterRadius(0.0f, 0.0f, 0.0f, 0.5f);
+    public f32x4 boxHalfExtents(0.1f, 0.2f, 0.1f, 0.0f);
+    public f32x4 shapeLocalPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 shapeLocalRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 jointAnchorWorld(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 jointAxisWorld(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32x4 jointToBodyOffsetPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 jointToBodyOffsetRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public PhysicsSurfaceMaterialBinary shapeMaterial;
+    public PhysicsFilterBinary shapeFilter;
+    public u64 bodyUserData = 0u;
+    public u64 shapeUserData = 0u;
+    public u32 parentIndex = s_NullIndex;
+    public u32 bodyMotionLocks = 0u;
+    public f32 linearDamping = 0.0f;
+    public f32 angularDamping = 0.01f;
+    public f32 gravityScale = 1.0f;
+    public f32 sleepThreshold = s_DefaultSleepThreshold;
+    public f32 maxAngularVelocity = 0.0f;
+    public f32 shapeDensity = 1.0f;
+    public f32 hullRadius = 0.0f;
+    public u32 hullVertexCount = 0u;
+    public u32 extraShapeCount = 0u;
+    public f32 swingLimitY = 0.7f;
+    public f32 swingLimitZ = 0.7f;
+    public f32 twistMin = -0.5f;
+    public f32 twistMax = 0.5f;
+    public f32 motorMaxTorque = 0.0f;
+    public f32 motorHertz = 8.0f;
+    public f32 motorDamping = 1.0f;
+    public f32 breakForce = 0.0f;
+    public f32 breakTorque = 0.0f;
+    public u16 shapeFlags = 0u;
+    public u8 bodyType = cast<u8>(BodyType::Dynamic);
+    public u8 bodyFlags = 0u;
+    public u8 extraFlags = 0u;
+    public u8 shapeType = cast<u8>(RagdollBoneShapeType::Capsule);
+    public u8 preset = cast<u8>(RagdollJointPreset::BallSocket);
+    public u8 reserved0 = 0u;
+    public Array<u8, 6u> sixDofMotions;
+    public Array<u8, 6u> sixDofFlags;
+    public Array<f32, 42u> sixDofParams;
+    public u8 minVelocityIterations = 0u;
+    public u8 minPositionIterations = 0u;
+    public u16 reserved1 = 0u;
+    public u32 reserved2 = 0u;
+    public u32 reserved3 = 0u;
+}
+
+[serialize]
+class RagdollExtraShapeFullBinary{
+    public f32x4 capsuleCenter1Radius(0.0f, -0.5f, 0.0f, 0.25f);
+    public f32x4 capsuleCenter2(0.0f, 0.5f, 0.0f, 0.0f);
+    public f32x4 sphereCenterRadius(0.0f, 0.0f, 0.0f, 0.5f);
+    public f32x4 boxHalfExtents(0.1f, 0.2f, 0.1f, 0.0f);
+    public f32x4 localOffset(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 shapeLocalPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 shapeLocalRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public PhysicsSurfaceMaterialBinary shapeMaterial;
+    public PhysicsFilterBinary shapeFilter;
+    public u64 shapeUserData = 0u;
+    public f32 shapeDensity = 1.0f;
+    public f32 hullRadius = 0.0f;
+    public u32 hullVertexCount = 0u;
+    public u16 shapeFlags = 0u;
+    public u8 shapeType = cast<u8>(RagdollBoneShapeType::Capsule);
+    public u8 reserved0 = 0u;
+}
+
+[serialize]
+class RagdollSelfPairBinary{
+    public u32 boneA = 0u;
+    public u32 boneB = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class RagdollBinaryCodec{
+    private u16 packShapeDefFlags(in ShapeDef sd)const{
+        u16 flags = 0u;
+        if(sd.isSensor) flags |= s_PhysicsShapeFlagIsSensor;
+        if(sd.enableContactEvents) flags |= s_PhysicsShapeFlagContactEvents;
+        if(sd.enableHitEvents) flags |= s_PhysicsShapeFlagHitEvents;
+        if(sd.enableSensorEvents) flags |= s_PhysicsShapeFlagSensorEvents;
+        if(sd.enablePreSolveEvents) flags |= s_PhysicsShapeFlagPreSolveEvents;
+        if(sd.enablePostSolveEvents) flags |= s_PhysicsShapeFlagPostSolveEvents;
+        if(sd.invokeContactCreation) flags |= s_PhysicsShapeFlagInvokeCreation;
+        if(sd.updateBodyMass) flags |= s_PhysicsShapeFlagUpdateBodyMass;
+        return flags;
+    }
+
+    private void unpackShapeDefFlags(in u16 flags, mut ShapeDef sd)const{
+        sd.isSensor = (flags & s_PhysicsShapeFlagIsSensor) != 0u;
+        sd.enableContactEvents = (flags & s_PhysicsShapeFlagContactEvents) != 0u;
+        sd.enableHitEvents = (flags & s_PhysicsShapeFlagHitEvents) != 0u;
+        sd.enableSensorEvents = (flags & s_PhysicsShapeFlagSensorEvents) != 0u;
+        sd.enablePreSolveEvents = (flags & s_PhysicsShapeFlagPreSolveEvents) != 0u;
+        sd.enablePostSolveEvents = (flags & s_PhysicsShapeFlagPostSolveEvents) != 0u;
+        sd.invokeContactCreation = (flags & s_PhysicsShapeFlagInvokeCreation) != 0u;
+        sd.updateBodyMass = (flags & s_PhysicsShapeFlagUpdateBodyMass) != 0u;
+    }
+
+    private b8 validRagdollShapeFields(
+        in RagdollBoneShapeType shapeType,
+        in CapsuleShape cap,
+        in SphereShape sph,
+        in VectorSingle boxHalfExtents,
+        in Span<f32x4> hullVertices,
+        in f32 hullRadius,
+        in ShapeDef sd
+    )const{
+        const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
+        if(cast<u8>(shapeType) >= cast<u8>(RagdollBoneShapeType::kCount))
+            return false;
+        if(
+            !IsValidPositionVec3(VectorSingle(sd.localTransform.position))
+            || !ValidPhysicsQuaternion(VectorSingle(sd.localTransform.rotation))
+            || !IsFinite(VectorSingle(sd.density, hullRadius, 0.0f, 0.0f))
+            || sd.density < 0.0f
+            || hullRadius < 0.0f
+            || !assetCodec.validSurfaceMaterial(sd.material)
+            || !assetCodec.validFilter(sd.filter)
+        )
+            return false;
+        if(shapeType == RagdollBoneShapeType::Capsule){
+            if(!IsValidPositionVec3(cap.center1()) || !IsValidPositionVec3(cap.center2Vec()) || !IsFinite(VectorSingle(cap.radius())) || cap.radius() <= 0.0f)
+                return false;
+        }
+        else if(shapeType == RagdollBoneShapeType::Sphere){
+            if(!IsValidPositionVec3(sph.center()) || !IsFinite(VectorSingle(sph.radius())) || sph.radius() <= 0.0f)
+                return false;
+        }
+        else if(shapeType == RagdollBoneShapeType::Box){
+            if(!IsFinite(boxHalfExtents.xyz) || boxHalfExtents.x <= 0.0f || boxHalfExtents.y <= 0.0f || boxHalfExtents.z <= 0.0f)
+                return false;
+        }
+        else if(shapeType == RagdollBoneShapeType::Hull){
+            if(hullVertices.size() < 4u || hullVertices.size() > 32u)
+                return false;
+        }
+        for(usize vi = 0u; vi < hullVertices.size(); ++vi){
+            if(!IsValidPositionVec3(VectorSingle(hullVertices[vi])))
+                return false;
+        }
+        return true;
+    }
+
+    private b8 hasRagdollParentCycle(in Vector<RagdollBoneDef> bones, mut Span<u8> visitState)const{
+        const usize boneCount = bones.size();
+        for(usize bi = 0u; bi < boneCount; ++bi){
+            if(visitState[bi] != 0u)
+                continue;
+            u32 cur = cast<u32>(bi);
+            while(cur != s_NullIndex && visitState[cur] == 0u){
+                visitState[cur] = 1u;
+                cur = bones[cur].parentIndex;
+            }
+            if(cur != s_NullIndex && visitState[cur] == 1u)
+                return true;
+            u32 mark = cast<u32>(bi);
+            while(mark != cur){
+                visitState[mark] = 2u;
+                mark = bones[mark].parentIndex;
+            }
+        }
+        return false;
+    }
+
+    public b8 validRagdollFields(
+        in Vector<RagdollBoneDef> bones,
+        in RagdollMode mode,
+        in Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
+        in RagdollAutoGenParams autoGenParams,
+        in f32 driveStrengthMultiplier,
+        in RagdollBalanceParams balanceParams,
+        in Vector<b8> boneKinematicMask,
+        in Vector<u32> boneJointIndices,
+        in b8 allowEmptyBones
+    )const{
+        if(cast<u8>(mode) >= cast<u8>(RagdollMode::kCount))
+            return false;
+        if(
+            !IsFinite(VectorSingle(driveStrengthMultiplier))
+            || driveStrengthMultiplier < 0.0f
+            || !IsFinite(VectorSingle(autoGenParams.minBoneLength, autoGenParams.defaultRadiusRatio, autoGenParams.minCapsuleRadius, autoGenParams.maxCapsuleRadius))
+            || !IsFinite(VectorSingle(autoGenParams.defaultDensity, autoGenParams.defaultSwingLimit, 0.0f, 0.0f))
+            || autoGenParams.minBoneLength <= 0.0f
+            || autoGenParams.defaultRadiusRatio <= 0.0f
+            || autoGenParams.minCapsuleRadius <= 0.0f
+            || autoGenParams.maxCapsuleRadius < autoGenParams.minCapsuleRadius
+            || autoGenParams.defaultDensity <= 0.0f
+            || autoGenParams.defaultSwingLimit < 0.0f
+            || !IsFinite(VectorSingle(balanceParams.comStiffness, balanceParams.comDamping, balanceParams.maxTorque, balanceParams.supportRadius))
+            || !IsFinite(VectorSingle(balanceParams.minSupportNormalDot, balanceParams.chainTorqueFraction, balanceParams.getUpBlendRate, balanceParams.fallenUpDotThreshold))
+            || balanceParams.comStiffness < 0.0f
+            || balanceParams.comDamping < 0.0f
+            || balanceParams.maxTorque < 0.0f
+            || balanceParams.supportRadius < 0.0f
+            || balanceParams.minSupportNormalDot < -1.0f || balanceParams.minSupportNormalDot > 1.0f
+            || balanceParams.chainTorqueFraction < 0.0f || balanceParams.chainTorqueFraction > 1.0f
+            || balanceParams.getUpBlendRate < 0.0f
+            || balanceParams.fallenUpDotThreshold < -1.0f || balanceParams.fallenUpDotThreshold > 1.0f
+        )
+            return false;
+        if(bones.empty())
+            return allowEmptyBones && disabledSelfCollisionPairs.empty() && boneKinematicMask.size() <= cast<usize>(u32.max) && boneJointIndices.size() <= cast<usize>(u32.max);
+        if(bones.size() > cast<usize>(u32.max))
+            return false;
+
+        const usize boneCount = bones.size();
+        for(usize bi = 0u; bi < boneCount; ++bi){
+            in RagdollBoneDef b = bones[bi];
+            if(b.parentIndex != s_NullIndex && (cast<usize>(b.parentIndex) >= boneCount || cast<usize>(b.parentIndex) == bi))
+                return false;
+            if(cast<u8>(b.bodyDef.type) >= cast<u8>(BodyType::kCount) || cast<u8>(b.preset) >= cast<u8>(RagdollJointPreset::kCount))
+                return false;
+            if(
+                !IsValidPositionVec3(VectorSingle(b.bodyDef.position))
+                || !ValidPhysicsQuaternion(VectorSingle(b.bodyDef.rotation))
+                || !IsFinite(VectorSingle(b.bodyDef.linearVelocity))
+                || !IsFinite(VectorSingle(b.bodyDef.angularVelocity))
+                || !IsFinite(VectorSingle(b.bodyDef.linearDamping, b.bodyDef.angularDamping, b.bodyDef.gravityScale, b.bodyDef.sleepThreshold))
+                || !IsFinite(VectorSingle(b.bodyDef.maxAngularVelocity))
+                || b.bodyDef.linearDamping < 0.0f
+                || b.bodyDef.angularDamping < 0.0f
+                || b.bodyDef.sleepThreshold < 0.0f
+                || b.bodyDef.maxAngularVelocity < 0.0f
+            )
+                return false;
+            if(
+                !this.validRagdollShapeFields(
+                    b.shapeType,
+                    b.capsule,
+                    b.sphere,
+                    VectorSingle(b.boxHalfExtents),
+                    Span<f32x4>(b.hullVertices.data(), b.hullVertices.size()),
+                    b.hullRadius,
+                    b.shapeDef
+                )
+            )
+                return false;
+            if(b.extraShapes.size() > 4u)
+                return false;
+            for(usize ei = 0u; ei < b.extraShapes.size(); ++ei){
+                in RagdollExtraShapeDef es = b.extraShapes[ei];
+                if(
+                    !IsValidPositionVec3(VectorSingle(es.localOffset))
+                    || !ValidPhysicsQuaternion(VectorSingle(es.localRotation))
+                    || !this.validRagdollShapeFields(
+                        es.shapeType,
+                        es.capsule,
+                        es.sphere,
+                        VectorSingle(es.boxHalfExtents),
+                        Span<f32x4>(es.hullVertices.data(), es.hullVertices.size()),
+                        es.hullRadius,
+                        es.shapeDef
+                    )
+                )
+                    return false;
+            }
+            if(
+                !IsValidPositionVec3(VectorSingle(b.jointAnchorWorld))
+                || !ValidPhysicsVec3NonZero(VectorSingle(b.jointAxisWorld))
+                || !IsValidPositionVec3(VectorSingle(b.jointToBodyOffset.position))
+                || !ValidPhysicsQuaternion(VectorSingle(b.jointToBodyOffset.rotation))
+                || !IsFinite(VectorSingle(b.swingLimitY, b.swingLimitZ, b.twistMin, b.twistMax))
+                || !IsFinite(VectorSingle(b.motorMaxTorque, b.motorHertz, b.motorDamping, 0.0f))
+                || !IsFinite(VectorSingle(b.breakForce, b.breakTorque, 0.0f, 0.0f))
+                || b.swingLimitY < 0.0f || b.swingLimitZ < 0.0f || b.twistMin > b.twistMax
+                || b.motorMaxTorque < 0.0f || b.motorHertz < 0.0f || b.motorDamping < 0.0f
+                || b.breakForce < 0.0f || b.breakTorque < 0.0f
+            )
+                return false;
+            if(!ValidateSixDofAxes(b.sixDofAxes))
+                return false;
+        }
+
+        if(boneCount <= 128u){
+            FixedVector<u8, 128u> localVisit;
+            localVisit.resize(boneCount);
+            if(this.hasRagdollParentCycle(bones, localVisit))
+                return false;
+        }
+        else{
+            Vector<u8> visitState;
+            visitState.assign(boneCount, 0u);
+            if(this.hasRagdollParentCycle(bones, visitState))
+                return false;
+        }
+
+        for(usize pi = 0u; pi < disabledSelfCollisionPairs.size(); ++pi){
+            in RagdollSelfCollisionPair pair = disabledSelfCollisionPairs[pi];
+            if(cast<usize>(pair.boneA) >= boneCount || cast<usize>(pair.boneB) >= boneCount || pair.boneA == pair.boneB)
+                return false;
+        }
+        if(!boneKinematicMask.empty() && boneKinematicMask.size() != boneCount)
+            return false;
+        if(!boneJointIndices.empty() && boneJointIndices.size() != boneCount)
+            return false;
+        return true;
+    }
+
+    public b8 ragdollFieldsPayloadBytes(
+        in Vector<RagdollBoneDef> bones,
+        in Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
+        in Vector<b8> boneKinematicMask,
+        in Vector<u32> boneJointIndices,
+        mut usize outBytes
+    )const{
+        if(
+            bones.size() > cast<usize>(u32.max)
+            || disabledSelfCollisionPairs.size() > cast<usize>(u32.max)
+            || boneKinematicMask.size() > cast<usize>(u32.max)
+            || boneJointIndices.size() > cast<usize>(u32.max)
+        )
+            return false;
+        outBytes = size_of<RagdollPayloadHeaderBinary>();
+        if(!AddPayloadItemsBytes(outBytes, bones.size(), size_of<RagdollBoneFullBinary>()))
+            return false;
+        for(usize bi = 0u; bi < bones.size(); ++bi){
+            in RagdollBoneDef b = bones[bi];
+            if(b.hullVertices.size() > cast<usize>(u32.max) || b.extraShapes.size() > cast<usize>(u32.max))
+                return false;
+            if(!AddPayloadItemsBytes(outBytes, b.hullVertices.size(), size_of<f32x4>()))
+                return false;
+            if(!AddPayloadItemsBytes(outBytes, b.extraShapes.size(), size_of<RagdollExtraShapeFullBinary>()))
+                return false;
+            for(usize ei = 0u; ei < b.extraShapes.size(); ++ei){
+                in RagdollExtraShapeDef es = b.extraShapes[ei];
+                if(es.hullVertices.size() > cast<usize>(u32.max))
+                    return false;
+                if(!AddPayloadItemsBytes(outBytes, es.hullVertices.size(), size_of<f32x4>()))
+                    return false;
+            }
+        }
+        return AddPayloadItemsBytes(outBytes, disabledSelfCollisionPairs.size(), size_of<RagdollSelfPairBinary>())
+            && AddPayloadBytes(outBytes, boneKinematicMask.size())
+            && AddPayloadItemsBytes(outBytes, boneJointIndices.size(), size_of<u32>());
+    }
+
+    public b8 appendRagdollFieldsReserved(
+        in Vector<RagdollBoneDef> bones,
+        in RagdollMode mode,
+        in b8 enableSelfCollision,
+        in b8 autoExcludeInitialOverlaps,
+        in Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
+        in RagdollAutoGenParams autoGenParams,
+        in f32 driveStrengthMultiplier,
+        in b8 enableActiveBalance,
+        in RagdollBalanceParams balanceParams,
+        in Vector<b8> boneKinematicMask,
+        in Vector<u32> boneJointIndices,
+        mut Vector<u8> outBinary
+    )const{
+        static_assert(size_of<RagdollPayloadHeaderBinary>() == 80u && size_of<RagdollBoneFullBinary>() == 624u && size_of<RagdollExtraShapeFullBinary>() == 256u && size_of<RagdollSelfPairBinary>() == 8u);
+
+        const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
+        RagdollPayloadHeaderBinary hdr;
+        hdr.boneCount = cast<u32>(bones.size());
+        hdr.disabledSelfCollisionPairCount = cast<u32>(disabledSelfCollisionPairs.size());
+        hdr.boneKinematicMaskCount = cast<u32>(boneKinematicMask.size());
+        hdr.boneJointIndexCount = cast<u32>(boneJointIndices.size());
+        hdr.minBoneLength = autoGenParams.minBoneLength;
+        hdr.defaultRadiusRatio = autoGenParams.defaultRadiusRatio;
+        hdr.minCapsuleRadius = autoGenParams.minCapsuleRadius;
+        hdr.maxCapsuleRadius = autoGenParams.maxCapsuleRadius;
+        hdr.defaultDensity = autoGenParams.defaultDensity;
+        hdr.defaultSwingLimit = autoGenParams.defaultSwingLimit;
+        hdr.driveStrengthMultiplier = driveStrengthMultiplier;
+        hdr.balanceComStiffness = balanceParams.comStiffness;
+        hdr.balanceComDamping = balanceParams.comDamping;
+        hdr.balanceMaxTorque = balanceParams.maxTorque;
+        hdr.balanceSupportRadius = balanceParams.supportRadius;
+        hdr.balanceMinSupportNormalDot = balanceParams.minSupportNormalDot;
+        hdr.balanceChainTorqueFraction = balanceParams.chainTorqueFraction;
+        hdr.balanceGetUpBlendRate = balanceParams.getUpBlendRate;
+        hdr.balanceFallenUpDotThreshold = balanceParams.fallenUpDotThreshold;
+        hdr.mode = cast<u8>(mode);
+        if(enableSelfCollision) hdr.flags |= s_RagdollFlagEnableSelfCollision;
+        if(autoExcludeInitialOverlaps) hdr.flags |= s_RagdollFlagAutoExcludeInitialOverlaps;
+        if(autoGenParams.useBoxForRoot) hdr.flags |= s_RagdollFlagUseBoxForRoot;
+        if(enableActiveBalance) hdr.flags |= s_RagdollFlagEnableActiveBalance;
+        if(balanceParams.balanceVerticalOnly) hdr.flags |= s_RagdollFlagBalanceVerticalOnly;
+        AppendPOD(outBinary, hdr);
+
+        for(usize bi = 0u; bi < bones.size(); ++bi){
+            in RagdollBoneDef b = bones[bi];
+            RagdollBoneFullBinary bbin;
+            bbin.position = b.bodyDef.position;
+            bbin.rotation = b.bodyDef.rotation;
+            bbin.linearVelocity = b.bodyDef.linearVelocity;
+            bbin.angularVelocity = b.bodyDef.angularVelocity;
+            bbin.capsuleCenter1Radius = b.capsule.center1Radius;
+            bbin.capsuleCenter2 = b.capsule.center2;
+            bbin.sphereCenterRadius = b.sphere.centerRadius;
+            bbin.boxHalfExtents = b.boxHalfExtents;
+            bbin.shapeLocalPosition = b.shapeDef.localTransform.position;
+            bbin.shapeLocalRotation = b.shapeDef.localTransform.rotation;
+            bbin.jointAnchorWorld = b.jointAnchorWorld;
+            bbin.jointAxisWorld = b.jointAxisWorld;
+            bbin.jointToBodyOffsetPos = b.jointToBodyOffset.position;
+            bbin.jointToBodyOffsetRot = b.jointToBodyOffset.rotation;
+            bbin.shapeMaterial = assetCodec.packSurfaceMaterialFields(b.shapeDef.material);
+            bbin.shapeFilter = assetCodec.packFilter(b.shapeDef.filter);
+            bbin.bodyUserData = b.bodyDef.userData;
+            bbin.shapeUserData = b.shapeDef.userData;
+            bbin.parentIndex = b.parentIndex;
+            bbin.bodyMotionLocks = cast<u32>(b.bodyDef.motionLocks);
+            bbin.linearDamping = b.bodyDef.linearDamping;
+            bbin.angularDamping = b.bodyDef.angularDamping;
+            bbin.gravityScale = b.bodyDef.gravityScale;
+            bbin.sleepThreshold = b.bodyDef.sleepThreshold;
+            bbin.maxAngularVelocity = b.bodyDef.maxAngularVelocity;
+            bbin.shapeDensity = b.shapeDef.density;
+            bbin.hullRadius = b.hullRadius;
+            bbin.hullVertexCount = cast<u32>(b.hullVertices.size());
+            bbin.extraShapeCount = cast<u32>(b.extraShapes.size());
+            bbin.swingLimitY = b.swingLimitY;
+            bbin.swingLimitZ = b.swingLimitZ;
+            bbin.twistMin = b.twistMin;
+            bbin.twistMax = b.twistMax;
+            bbin.motorMaxTorque = b.motorMaxTorque;
+            bbin.motorHertz = b.motorHertz;
+            bbin.motorDamping = b.motorDamping;
+            bbin.breakForce = b.breakForce;
+            bbin.breakTorque = b.breakTorque;
+            bbin.shapeFlags = this.packShapeDefFlags(b.shapeDef);
+            bbin.bodyType = cast<u8>(b.bodyDef.type);
+            if(b.bodyDef.enableSleep) bbin.bodyFlags |= s_PhysicsBodyFlagEnableSleep;
+            if(b.bodyDef.isAwake) bbin.bodyFlags |= s_PhysicsBodyFlagIsAwake;
+            if(b.bodyDef.isBullet) bbin.bodyFlags |= s_PhysicsBodyFlagIsBullet;
+            if(b.bodyDef.isEnabled) bbin.bodyFlags |= s_PhysicsBodyFlagIsEnabled;
+            if(b.bodyDef.allowFastRotation) bbin.bodyFlags |= s_PhysicsBodyFlagAllowFastRotation;
+            if(b.bodyDef.enableGyroscopicTorque) bbin.bodyFlags |= s_PhysicsBodyFlagEnableGyroscopicTorque;
+            if(b.useSixDof) bbin.extraFlags |= s_RagdollBoneExtraFlagUseSixDof;
+            if(b.applyPresetOnCreate) bbin.extraFlags |= s_RagdollBoneExtraFlagApplyPresetOnCreate;
+            bbin.shapeType = cast<u8>(b.shapeType);
+            bbin.preset = cast<u8>(b.preset);
+            bbin.minVelocityIterations = b.bodyDef.minVelocityIterations;
+            bbin.minPositionIterations = b.bodyDef.minPositionIterations;
+            for(usize ai = 0u; ai < 6u; ++ai)
+                PackSixDofAxisBinary(b.sixDofAxes[ai], ai, bbin.sixDofMotions[ai], bbin.sixDofFlags[ai], bbin.sixDofParams);
+            AppendPOD(outBinary, bbin);
+            for(usize hi = 0u; hi < b.hullVertices.size(); ++hi)
+                AppendPOD(outBinary, b.hullVertices[hi]);
+            for(usize ei = 0u; ei < b.extraShapes.size(); ++ei){
+                in RagdollExtraShapeDef es = b.extraShapes[ei];
+                RagdollExtraShapeFullBinary esBin;
+                esBin.capsuleCenter1Radius = es.capsule.center1Radius;
+                esBin.capsuleCenter2 = es.capsule.center2;
+                esBin.sphereCenterRadius = es.sphere.centerRadius;
+                esBin.boxHalfExtents = es.boxHalfExtents;
+                esBin.localOffset = es.localOffset;
+                esBin.localRotation = es.localRotation;
+                esBin.shapeLocalPosition = es.shapeDef.localTransform.position;
+                esBin.shapeLocalRotation = es.shapeDef.localTransform.rotation;
+                esBin.shapeMaterial = assetCodec.packSurfaceMaterialFields(es.shapeDef.material);
+                esBin.shapeFilter = assetCodec.packFilter(es.shapeDef.filter);
+                esBin.shapeUserData = es.shapeDef.userData;
+                esBin.shapeDensity = es.shapeDef.density;
+                esBin.hullRadius = es.hullRadius;
+                esBin.hullVertexCount = cast<u32>(es.hullVertices.size());
+                esBin.shapeFlags = this.packShapeDefFlags(es.shapeDef);
+                esBin.shapeType = cast<u8>(es.shapeType);
+                AppendPOD(outBinary, esBin);
+                for(usize ehi = 0u; ehi < es.hullVertices.size(); ++ehi)
+                    AppendPOD(outBinary, es.hullVertices[ehi]);
+            }
+        }
+
+        for(usize pi = 0u; pi < disabledSelfCollisionPairs.size(); ++pi){
+            RagdollSelfPairBinary pbin;
+            pbin.boneA = disabledSelfCollisionPairs[pi].boneA;
+            pbin.boneB = disabledSelfCollisionPairs[pi].boneB;
+            AppendPOD(outBinary, pbin);
+        }
+        for(usize ki = 0u; ki < boneKinematicMask.size(); ++ki){
+            u8 val = 0u;
+            if(boneKinematicMask[ki])
+                val = 1u;
+            outBinary.push_back(val);
+        }
+        return AppendBinaryVectorPayload(outBinary, boneJointIndices).has_value();
+    }
+
+    public b8 readRagdollFieldsInto(
+        in Span<u8> binary,
+        mut usize cursor,
+        in b8 allowEmptyBones,
+        mut Vector<RagdollBoneDef> bones,
+        mut RagdollMode mode,
+        mut b8 enableSelfCollision,
+        mut b8 autoExcludeInitialOverlaps,
+        mut Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
+        mut RagdollAutoGenParams autoGenParams,
+        mut f32 driveStrengthMultiplier,
+        mut b8 enableActiveBalance,
+        mut RagdollBalanceParams balanceParams,
+        mut Vector<b8> boneKinematicMask,
+        mut Vector<u32> boneJointIndices
+    )const{
+        const Expected<RagdollPayloadHeaderBinary> hdrRes = ReadPOD<RagdollPayloadHeaderBinary>(binary, cursor);
+        if(!hdrRes.has_value())
+            return false;
+        in RagdollPayloadHeaderBinary hdr = hdrRes.value();
+        if(
+            hdr.reserved0 != 0u
+            || hdr.mode >= cast<u8>(RagdollMode::kCount)
+            || (hdr.flags & ~s_RagdollAllFlagsMask) != 0u
+        )
+            return false;
+
+        const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
+        mode = cast<RagdollMode>(hdr.mode);
+        enableSelfCollision = (hdr.flags & s_RagdollFlagEnableSelfCollision) != 0u;
+        autoExcludeInitialOverlaps = (hdr.flags & s_RagdollFlagAutoExcludeInitialOverlaps) != 0u;
+        autoGenParams = RagdollAutoGenParams();
+        autoGenParams.minBoneLength = hdr.minBoneLength;
+        autoGenParams.defaultRadiusRatio = hdr.defaultRadiusRatio;
+        autoGenParams.minCapsuleRadius = hdr.minCapsuleRadius;
+        autoGenParams.maxCapsuleRadius = hdr.maxCapsuleRadius;
+        autoGenParams.defaultDensity = hdr.defaultDensity;
+        autoGenParams.defaultSwingLimit = hdr.defaultSwingLimit;
+        autoGenParams.useBoxForRoot = (hdr.flags & s_RagdollFlagUseBoxForRoot) != 0u;
+        driveStrengthMultiplier = hdr.driveStrengthMultiplier;
+        enableActiveBalance = (hdr.flags & s_RagdollFlagEnableActiveBalance) != 0u;
+        balanceParams = RagdollBalanceParams();
+        balanceParams.comStiffness = hdr.balanceComStiffness;
+        balanceParams.comDamping = hdr.balanceComDamping;
+        balanceParams.maxTorque = hdr.balanceMaxTorque;
+        balanceParams.supportRadius = hdr.balanceSupportRadius;
+        balanceParams.minSupportNormalDot = hdr.balanceMinSupportNormalDot;
+        balanceParams.chainTorqueFraction = hdr.balanceChainTorqueFraction;
+        balanceParams.getUpBlendRate = hdr.balanceGetUpBlendRate;
+        balanceParams.fallenUpDotThreshold = hdr.balanceFallenUpDotThreshold;
+        balanceParams.balanceVerticalOnly = (hdr.flags & s_RagdollFlagBalanceVerticalOnly) != 0u;
+
+        if(cast<u64>(hdr.boneCount) * cast<u64>(size_of<RagdollBoneFullBinary>()) > cast<u64>(binary.size() - cursor))
+            return false;
+        bones.clear();
+        bones.resize(hdr.boneCount);
+        for(u32 bi = 0u; bi < hdr.boneCount; ++bi){
+            const Expected<RagdollBoneFullBinary> bRes = ReadPOD<RagdollBoneFullBinary>(binary, cursor);
+            if(!bRes.has_value())
+                return false;
+            in RagdollBoneFullBinary bbin = bRes.value();
+            if(
+                bbin.reserved0 != 0u
+                || bbin.reserved1 != 0u
+                || bbin.reserved2 != 0u
+                || bbin.reserved3 != 0u
+                || bbin.hullVertexCount > 32u
+                || bbin.extraShapeCount > 4u
+                || (bbin.shapeFlags & ~s_PhysicsShapeAllFlagsMask) != 0u
+                || (bbin.bodyFlags & ~s_PhysicsBodyAllFlagsMask) != 0u
+                || (bbin.extraFlags & ~(s_RagdollBoneExtraFlagUseSixDof | s_RagdollBoneExtraFlagApplyPresetOnCreate)) != 0u
+                || bbin.bodyType >= cast<u8>(BodyType::kCount)
+                || bbin.shapeType >= cast<u8>(RagdollBoneShapeType::kCount)
+                || bbin.preset >= cast<u8>(RagdollJointPreset::kCount)
+            )
+                return false;
+            const Expected<SurfaceMaterial> sMat = assetCodec.unpackSurfaceMaterialFields(bbin.shapeMaterial);
+            const Expected<Filter> sFilter = assetCodec.unpackFilter(bbin.shapeFilter);
+            if(!sMat.has_value() || !sFilter.has_value())
+                return false;
+
+            bones[bi].parentIndex = bbin.parentIndex;
+            bones[bi].bodyDef.type = cast<BodyType>(bbin.bodyType);
+            bones[bi].bodyDef.position = bbin.position;
+            bones[bi].bodyDef.rotation = bbin.rotation;
+            bones[bi].bodyDef.linearVelocity = bbin.linearVelocity;
+            bones[bi].bodyDef.angularVelocity = bbin.angularVelocity;
+            bones[bi].bodyDef.linearDamping = bbin.linearDamping;
+            bones[bi].bodyDef.angularDamping = bbin.angularDamping;
+            bones[bi].bodyDef.gravityScale = bbin.gravityScale;
+            bones[bi].bodyDef.sleepThreshold = bbin.sleepThreshold;
+            bones[bi].bodyDef.maxAngularVelocity = bbin.maxAngularVelocity;
+            bones[bi].bodyDef.motionLocks = cast<MotionLockFlags>(bbin.bodyMotionLocks);
+            bones[bi].bodyDef.enableSleep = (bbin.bodyFlags & s_PhysicsBodyFlagEnableSleep) != 0u;
+            bones[bi].bodyDef.isAwake = (bbin.bodyFlags & s_PhysicsBodyFlagIsAwake) != 0u;
+            bones[bi].bodyDef.isBullet = (bbin.bodyFlags & s_PhysicsBodyFlagIsBullet) != 0u;
+            bones[bi].bodyDef.isEnabled = (bbin.bodyFlags & s_PhysicsBodyFlagIsEnabled) != 0u;
+            bones[bi].bodyDef.allowFastRotation = (bbin.bodyFlags & s_PhysicsBodyFlagAllowFastRotation) != 0u;
+            bones[bi].bodyDef.enableGyroscopicTorque = (bbin.bodyFlags & s_PhysicsBodyFlagEnableGyroscopicTorque) != 0u;
+            bones[bi].bodyDef.minVelocityIterations = bbin.minVelocityIterations;
+            bones[bi].bodyDef.minPositionIterations = bbin.minPositionIterations;
+            bones[bi].bodyDef.userData = bbin.bodyUserData;
+            bones[bi].shapeType = cast<RagdollBoneShapeType>(bbin.shapeType);
+            bones[bi].capsule.center1Radius = bbin.capsuleCenter1Radius;
+            bones[bi].capsule.center2 = bbin.capsuleCenter2;
+            bones[bi].sphere.centerRadius = bbin.sphereCenterRadius;
+            bones[bi].boxHalfExtents = bbin.boxHalfExtents;
+            bones[bi].hullRadius = bbin.hullRadius;
+            bones[bi].shapeDef.localTransform = Transform3D(VectorSingle(bbin.shapeLocalPosition), VectorSingle(bbin.shapeLocalRotation));
+            bones[bi].shapeDef.material = sMat.value();
+            bones[bi].shapeDef.filter = sFilter.value();
+            bones[bi].shapeDef.density = bbin.shapeDensity;
+            bones[bi].shapeDef.userData = bbin.shapeUserData;
+            this.unpackShapeDefFlags(bbin.shapeFlags, bones[bi].shapeDef);
+            bones[bi].useSixDof = (bbin.extraFlags & s_RagdollBoneExtraFlagUseSixDof) != 0u;
+            bones[bi].applyPresetOnCreate = (bbin.extraFlags & s_RagdollBoneExtraFlagApplyPresetOnCreate) != 0u;
+            bones[bi].jointAnchorWorld = bbin.jointAnchorWorld;
+            bones[bi].jointAxisWorld = bbin.jointAxisWorld;
+            bones[bi].jointToBodyOffset = Transform3D(VectorSingle(bbin.jointToBodyOffsetPos), VectorSingle(bbin.jointToBodyOffsetRot));
+            bones[bi].swingLimitY = bbin.swingLimitY;
+            bones[bi].swingLimitZ = bbin.swingLimitZ;
+            bones[bi].twistMin = bbin.twistMin;
+            bones[bi].twistMax = bbin.twistMax;
+            bones[bi].motorMaxTorque = bbin.motorMaxTorque;
+            bones[bi].motorHertz = bbin.motorHertz;
+            bones[bi].motorDamping = bbin.motorDamping;
+            bones[bi].breakForce = bbin.breakForce;
+            bones[bi].breakTorque = bbin.breakTorque;
+            bones[bi].preset = cast<RagdollJointPreset>(bbin.preset);
+            for(usize ai = 0u; ai < 6u; ++ai){
+                if(!UnpackSixDofAxisBinary(bbin.sixDofMotions[ai], bbin.sixDofFlags[ai], bbin.sixDofParams, ai, bones[bi].sixDofAxes[ai]))
+                    return false;
+            }
+            if(cast<u64>(bbin.hullVertexCount) * cast<u64>(size_of<f32x4>()) > cast<u64>(binary.size() - cursor))
+                return false;
+            bones[bi].hullVertices.resize(bbin.hullVertexCount);
+            for(u32 hi = 0u; hi < bbin.hullVertexCount; ++hi){
+                const Expected<f32x4> hvRes = ReadPOD<f32x4>(binary, cursor);
+                if(!hvRes.has_value())
+                    return false;
+                bones[bi].hullVertices[hi] = hvRes.value();
+            }
+            if(cast<u64>(bbin.extraShapeCount) * cast<u64>(size_of<RagdollExtraShapeFullBinary>()) > cast<u64>(binary.size() - cursor))
+                return false;
+            bones[bi].extraShapes.resize(bbin.extraShapeCount);
+            for(u32 ei = 0u; ei < bbin.extraShapeCount; ++ei){
+                const Expected<RagdollExtraShapeFullBinary> esRes = ReadPOD<RagdollExtraShapeFullBinary>(binary, cursor);
+                if(!esRes.has_value())
+                    return false;
+                in RagdollExtraShapeFullBinary esBin = esRes.value();
+                if(esBin.reserved0 != 0u || esBin.hullVertexCount > 32u || (esBin.shapeFlags & ~s_PhysicsShapeAllFlagsMask) != 0u || esBin.shapeType >= cast<u8>(RagdollBoneShapeType::kCount))
+                    return false;
+                const Expected<SurfaceMaterial> esMat = assetCodec.unpackSurfaceMaterialFields(esBin.shapeMaterial);
+                const Expected<Filter> esFilter = assetCodec.unpackFilter(esBin.shapeFilter);
+                if(!esMat.has_value() || !esFilter.has_value())
+                    return false;
+                bones[bi].extraShapes[ei].shapeType = cast<RagdollBoneShapeType>(esBin.shapeType);
+                bones[bi].extraShapes[ei].capsule.center1Radius = esBin.capsuleCenter1Radius;
+                bones[bi].extraShapes[ei].capsule.center2 = esBin.capsuleCenter2;
+                bones[bi].extraShapes[ei].sphere.centerRadius = esBin.sphereCenterRadius;
+                bones[bi].extraShapes[ei].boxHalfExtents = esBin.boxHalfExtents;
+                bones[bi].extraShapes[ei].localOffset = esBin.localOffset;
+                bones[bi].extraShapes[ei].localRotation = esBin.localRotation;
+                bones[bi].extraShapes[ei].hullRadius = esBin.hullRadius;
+                bones[bi].extraShapes[ei].shapeDef.localTransform = Transform3D(VectorSingle(esBin.shapeLocalPosition), VectorSingle(esBin.shapeLocalRotation));
+                bones[bi].extraShapes[ei].shapeDef.material = esMat.value();
+                bones[bi].extraShapes[ei].shapeDef.filter = esFilter.value();
+                bones[bi].extraShapes[ei].shapeDef.density = esBin.shapeDensity;
+                bones[bi].extraShapes[ei].shapeDef.userData = esBin.shapeUserData;
+                this.unpackShapeDefFlags(esBin.shapeFlags, bones[bi].extraShapes[ei].shapeDef);
+                if(cast<u64>(esBin.hullVertexCount) * cast<u64>(size_of<f32x4>()) > cast<u64>(binary.size() - cursor))
+                    return false;
+                bones[bi].extraShapes[ei].hullVertices.resize(esBin.hullVertexCount);
+                for(u32 ehi = 0u; ehi < esBin.hullVertexCount; ++ehi){
+                    const Expected<f32x4> hvRes = ReadPOD<f32x4>(binary, cursor);
+                    if(!hvRes.has_value())
+                        return false;
+                    bones[bi].extraShapes[ei].hullVertices[ehi] = hvRes.value();
+                }
+            }
+        }
+
+        const u64 tailBytes =
+            cast<u64>(hdr.disabledSelfCollisionPairCount) * cast<u64>(size_of<RagdollSelfPairBinary>())
+            + cast<u64>(hdr.boneKinematicMaskCount)
+            + cast<u64>(hdr.boneJointIndexCount) * cast<u64>(size_of<u32>());
+        if(tailBytes > cast<u64>(binary.size() - cursor))
+            return false;
+
+        disabledSelfCollisionPairs.resize(hdr.disabledSelfCollisionPairCount);
+        for(u32 pi = 0u; pi < hdr.disabledSelfCollisionPairCount; ++pi){
+            const Expected<RagdollSelfPairBinary> pRes = ReadPOD<RagdollSelfPairBinary>(binary, cursor);
+            if(!pRes.has_value())
+                return false;
+            disabledSelfCollisionPairs[pi].boneA = pRes.value().boneA;
+            disabledSelfCollisionPairs[pi].boneB = pRes.value().boneB;
+        }
+        boneKinematicMask.resize(hdr.boneKinematicMaskCount);
+        for(u32 ki = 0u; ki < hdr.boneKinematicMaskCount; ++ki){
+            const u8 val = binary[cursor];
+            ++cursor;
+            if(val > 1u)
+                return false;
+            boneKinematicMask[ki] = (val != 0u);
+        }
+        if(!ReadBinaryVectorPayload(binary, hdr.boneJointIndexCount, cursor, boneJointIndices).has_value())
+            return false;
+
+        return this.validRagdollFields(
+            bones,
+            mode,
+            disabledSelfCollisionPairs,
+            autoGenParams,
+            driveStrengthMultiplier,
+            balanceParams,
+            boneKinematicMask,
+            boneJointIndices,
+            allowEmptyBones
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,807 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsWorld::evalCompoundSubShapeOverlap(
+    in ShapeProxyView queryView,
+    in VectorSingle queryPos,
+    in VectorSingle queryRot,
+    in CompoundSubShape ch,
+    in u32 chIdx,
+    in ShapeId targetShapeId,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in Filter queryFilter,
+    in b8 useQueryFilter,
+    mut f32 bestSep,
+    mut Manifold outManifold,
+    mut u32 outSubShapeIdx,
+    mut u32 outSegmentIdx
+)const{
+    if(!this.passesSubShapeFilterLeaf(targetShapeId, chIdx, s_NullIndex))
+        return;
+    if(!this.passesCompoundSubShapeFilter(ch, queryFilter, useQueryFilter))
+        return;
+    Shape chShape;
+    chShape.type = ch.type;
+    chShape.geom0 = ch.geom0;
+    chShape.geom1 = ch.geom1;
+    chShape.geometryIndex = ch.geometryIndex;
+    chShape.localTransform = ch.localTransform;
+    chShape.setFlag(ShapeFlags::HasLocalTransform, !IsIdentityTransform(ch.localTransform));
+    VectorSingle chPos(0.0f);
+    VectorSingle chRot(0.0f, 0.0f, 0.0f, 1.0f);
+    chShape.worldTransformValues(posB, rotB, chPos, chRot);
+    Manifold candM;
+    u32 cSub = s_NullIndex;
+    u32 cSeg = s_NullIndex;
+    this.collideProxyViewWithShapeForOverlap(queryView, queryPos, queryRot, chShape, targetShapeId, chPos, chRot, queryFilter, useQueryFilter, chIdx, candM, cSub, cSeg);
+    if(candM.pointCount() == 0u)
+        return;
+    f32 candMinSep = s_MaxF32;
+    for(u32 pi = 0u; pi < candM.pointCount(); ++pi){
+        const f32 pSep = candM.points[pi].separation();
+        if(pSep < candMinSep)
+            candMinSep = pSep;
+    }
+    if(outManifold.pointCount() == 0u || candMinSep < bestSep){
+        bestSep = candMinSep;
+        outManifold = candM;
+        if(cSub != s_NullIndex)
+            outSubShapeIdx = cSub;
+        else
+            outSubShapeIdx = chIdx;
+        outSegmentIdx = cSeg;
+    }
+}
+
+void PhysicsWorld::testChainSegmentOverlap(
+    in ShapeProxyView queryView,
+    in VectorSingle queryPos,
+    in VectorSingle queryRot,
+    in ChainShape ch,
+    in ShapeId targetShapeId,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in b8 hasTriFilter,
+    in u32 currentSubShapeIdx,
+    in usize vCount,
+    in u32 segIdx,
+    mut f32 ioBestSep,
+    mut Manifold outManifold,
+    mut u32 outSegmentIdx
+)const{
+    if(!this.passesSubShapeFilterLeaf(targetShapeId, currentSubShapeIdx, segIdx))
+        return;
+    if(hasTriFilter && !this.m_triangleFilterCallback.value()(targetShapeId, segIdx))
+        return;
+    const usize si = cast<usize>(segIdx);
+    Array<f32x3u, 2u> segPts;
+    segPts[0u] = f32x3u(ch.vertices[si].x, ch.vertices[si].y, ch.vertices[si].z);
+    const usize nextV = (si + 1u) % vCount;
+    segPts[1u] = f32x3u(ch.vertices[nextV].x, ch.vertices[nextV].y, ch.vertices[nextV].z);
+    const ShapeProxyView segView = MakeSpanProxyView(Span<f32x3u>(segPts), ch.radius);
+    const Manifold candM = CollideConvexProxyViews(queryView, queryPos, queryRot, segView, posB, rotB, 0.0f);
+    if(candM.pointCount() == 0u)
+        return;
+    f32 candSep = s_MaxF32;
+    for(u32 pi = 0u; pi < candM.pointCount(); ++pi){
+        if(candM.points[pi].separation() < candSep)
+            candSep = candM.points[pi].separation();
+    }
+    if(outManifold.pointCount() == 0u || candSep < ioBestSep){
+        ioBestSep = candSep;
+        outManifold = candM;
+        outSegmentIdx = segIdx;
+    }
+}
+
+void PhysicsWorld::collideProxyViewWithShapeForOverlap(
+    in ShapeProxyView queryView,
+    in VectorSingle queryPos,
+    in VectorSingle queryRot,
+    in Shape targetShape,
+    in ShapeId targetShapeId,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in Filter queryFilter,
+    in b8 useQueryFilter,
+    in u32 currentSubShapeIdx,
+    mut Manifold outManifold,
+    mut u32 outSubShapeIdx,
+    mut u32 outSegmentIdx
+)const{
+    outManifold = Manifold();
+    outSubShapeIdx = s_NullIndex;
+    outSegmentIdx = s_NullIndex;
+    if(targetShape.type == ShapeType::Plane){
+        outManifold = CollideConvexProxyVsPlane(queryView, queryPos, queryRot, targetShape.planeShape(), posB, rotB, 0.0f);
+        return;
+    }
+    if(targetShape.type == ShapeType::Heightfield){
+        if(targetShape.geometryIndex < this.m_heightfieldShapes.size()){
+            FixedVector<Manifold, s_MaxExtraManifoldsPerContact> dummyExtras;
+            CollideConvexProxyAndHeightfieldMulti(queryView, queryPos, queryRot, this.m_heightfieldShapes[targetShape.geometryIndex], posB, rotB, 0.0f, targetShapeId, this.makeEffectiveTriangleFilter(currentSubShapeIdx), outManifold, dummyExtras);
+        }
+        return;
+    }
+    if(targetShape.type == ShapeType::Mesh){
+        if(targetShape.geometryIndex < this.m_meshShapes.size()){
+            FixedVector<Manifold, s_MaxExtraManifoldsPerContact> dummyExtras;
+            CollideConvexProxyAndMeshMulti(queryView, queryPos, queryRot, this.m_meshShapes[targetShape.geometryIndex], posB, rotB, 0.0f, targetShapeId, this.makeEffectiveTriangleFilter(currentSubShapeIdx), outManifold, dummyExtras);
+        }
+        return;
+    }
+    if(targetShape.type == ShapeType::Chain){
+        if(targetShape.geometryIndex < this.m_chainShapes.size()){
+            in ChainShape ch = this.m_chainShapes[targetShape.geometryIndex];
+            if(!this.m_subShapeFilterCallback.has_value()){
+                FixedVector<Manifold, s_MaxExtraManifoldsPerContact> dummyExtras;
+                CollideConvexProxyAndChainMulti(queryView, queryPos, queryRot, ch, posB, rotB, 0.0f, targetShapeId, this.makeEffectiveTriangleFilter(currentSubShapeIdx), outManifold, dummyExtras);
+                if(outManifold.pointCount() > 0u)
+                    outSegmentIdx = outManifold.materialTriangleB;
+            }
+            else if(ch.isValid()){
+                const b8 hasTriFilter = this.m_triangleFilterCallback.has_value();
+                const usize segCount = ch.segmentCount();
+                const usize vCount = ch.vertices.size();
+                f32 bestSep = s_MaxF32;
+                if(!ch.nodes.empty() && ch.bvhSegmentOrder.size() == segCount){
+                    const VectorSingle qLocalPos = InverseTransformPointValues(posB, rotB, queryPos);
+                    const VectorSingle qLocalRot = SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(rotB), queryRot));
+                    VectorSingle qLocalMin(0.0f);
+                    VectorSingle qLocalMax(0.0f);
+                    ComputeShapeProxyViewWorldAabbValues(queryView, qLocalPos, qLocalRot, ch.radius + s_LinearSlop, qLocalMin, qLocalMax);
+                    BvhSpillStack<u32, 128u> stack;
+                    stack.push(0u);
+                    u32 nodeIdx = 0u;
+                    while(stack.pop(nodeIdx)){
+                        in MeshBvhNode node = ch.nodes[nodeIdx];
+                        if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), qLocalMin, qLocalMax))
+                            continue;
+                        if(node.isLeaf()){
+                            const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
+                            for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
+                                const u32 segIdx = ch.bvhSegmentOrder[oi];
+                                this.testChainSegmentOverlap(queryView, queryPos, queryRot, ch, targetShapeId, posB, rotB, hasTriFilter, currentSubShapeIdx, vCount, segIdx, bestSep, outManifold, outSegmentIdx);
+                            }
+                        }
+                        else{
+                            stack.push(node.rightOrCount());
+                            stack.push(node.leftOrFirst());
+                        }
+                    }
+                }
+                else{
+                    for(usize si = 0u; si < segCount; ++si)
+                        this.testChainSegmentOverlap(queryView, queryPos, queryRot, ch, targetShapeId, posB, rotB, hasTriFilter, currentSubShapeIdx, vCount, cast<u32>(si), bestSep, outManifold, outSegmentIdx);
+                }
+            }
+        }
+        return;
+    }
+    if(targetShape.type == ShapeType::Sdf){
+        if(targetShape.geometryIndex < this.m_sdfShapes.size()){
+            FixedVector<Manifold, s_MaxExtraManifoldsPerContact> dummyExtras;
+            CollideConvexProxyAndSdfMulti(queryView, queryPos, queryRot, this.m_sdfShapes[targetShape.geometryIndex], posB, rotB, 0.0f, outManifold, dummyExtras);
+        }
+        return;
+    }
+    if(targetShape.type == ShapeType::Compound){
+        if(targetShape.geometryIndex >= this.m_compoundShapes.size())
+            return;
+        in CompoundShape comp = this.m_compoundShapes[targetShape.geometryIndex];
+        if(!comp.isValid())
+            return;
+        f32 bestSep = s_MaxF32;
+        if(!comp.nodes.empty()){
+            const VectorSingle qLocalPos = InverseTransformPointValues(posB, rotB, queryPos);
+            const VectorSingle qLocalRot = SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(rotB), queryRot));
+            VectorSingle qLocalMin(0.0f);
+            VectorSingle qLocalMax(0.0f);
+            ComputeShapeProxyViewWorldAabbValues(queryView, qLocalPos, qLocalRot, 0.0f, qLocalMin, qLocalMax);
+            BvhSpillStack<u32, 128u> stack;
+            stack.push(0u);
+            u32 nodeIdx = 0u;
+            while(stack.pop(nodeIdx)){
+                in MeshBvhNode node = comp.nodes[nodeIdx];
+                if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), qLocalMin, qLocalMax))
+                    continue;
+                if(node.isLeaf()){
+                    const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
+                    for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
+                        const u32 chIdx = comp.bvhChildOrder[oi];
+                        this.evalCompoundSubShapeOverlap(queryView, queryPos, queryRot, comp.children[chIdx], chIdx, targetShapeId, posB, rotB, queryFilter, useQueryFilter, bestSep, outManifold, outSubShapeIdx, outSegmentIdx);
+                    }
+                }
+                else{
+                    stack.push(node.rightOrCount());
+                    stack.push(node.leftOrFirst());
+                }
+            }
+        }
+        else{
+            for(usize ci = 0u; ci < comp.children.size(); ++ci)
+                this.evalCompoundSubShapeOverlap(queryView, queryPos, queryRot, comp.children[ci], cast<u32>(ci), targetShapeId, posB, rotB, queryFilter, useQueryFilter, bestSep, outManifold, outSubShapeIdx, outSegmentIdx);
+        }
+        return;
+    }
+    if(targetShape.type == ShapeType::Scaled && !IsConvexShapeForProxy(targetShape, this.m_scaledShapes)){
+        Shape chShape;
+        VectorSingle totalScale(1.0f, 1.0f, 1.0f, 0.0f);
+        VectorSingle invS(1.0f, 1.0f, 1.0f, 0.0f);
+        if(!this.unwrapScaledShapeForQuery(targetShape, chShape, totalScale, invS))
+            return;
+        const VectorSingle relPos = InverseTransformPointValues(posB, rotB, queryPos);
+        const VectorSingle relRot = SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(rotB), queryRot));
+        Manifold localM;
+        if(this.isIsotropicSameSignScale(invS)){
+            const ShapeProxyView scaledView = MakeScaledProxyView(queryView, invS);
+            this.collideProxyViewWithShapeForOverlap(scaledView, relPos * invS, relRot, chShape, targetShapeId, VectorSingle(0.0f), QuaternionIdentity(), queryFilter, useQueryFilter, currentSubShapeIdx, localM, outSubShapeIdx, outSegmentIdx);
+        }
+        else{
+            FixedVector<f32x3u, s_MaxHullVertices> scaledPts;
+            ShapeProxyView scaledView;
+            this.bakeScaledQueryViewAtRotation(queryView, relRot, invS, scaledPts, scaledView);
+            this.collideProxyViewWithShapeForOverlap(scaledView, relPos * invS, QuaternionIdentity(), chShape, targetShapeId, VectorSingle(0.0f), QuaternionIdentity(), queryFilter, useQueryFilter, currentSubShapeIdx, localM, outSubShapeIdx, outSegmentIdx);
+        }
+        if(localM.pointCount() > 0u){
+            const VectorSingle nLocalRaw = localM.normal();
+            const VectorSingle scaledNormalVec = nLocalRaw * invS;
+            const f32 invNLen = Length(scaledNormalVec.xyz);
+            const VectorSingle nLocal = SafeNormalizeVec3(scaledNormalVec, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const VectorSingle worldN = SafeNormalizeVec3(Vector3Rotate(nLocal, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            f32 sepScale = 1.0f;
+            if(invNLen > 1.0e-12f)
+                sepScale = 1.0f / invNLen;
+            localM.setNormal(worldN);
+            for(u32 pi = 0u; pi < localM.pointCount(); ++pi){
+                const VectorSingle scaledAnchorB = localM.points[pi].anchorB() * totalScale;
+                const VectorSingle worldPt = TransformPointValues(posB, rotB, scaledAnchorB);
+                localM.points[pi].pointSeparation = f32x4(worldPt, localM.points[pi].separation() * sepScale);
+                localM.points[pi].anchorANormalImpulse = f32x4(VectorSingle(worldPt - queryPos, 0.0f), localM.points[pi].normalImpulse());
+                localM.points[pi].anchorBTotalImpulse = f32x4(VectorSingle(worldPt - posB, 0.0f), localM.points[pi].totalNormalImpulse());
+            }
+            outManifold = localM;
+        }
+        return;
+    }
+    Array<f32x3u, 2u> inlineTargetPts;
+    const ShapeProxyView targetProxy = MakeShapeProxyViewFromShape(targetShape, this.m_hullShapes, this.m_scaledShapes, inlineTargetPts);
+    outManifold = CollideConvexProxyViews(queryView, queryPos, queryRot, targetProxy, posB, rotB, 0.0f);
+}
+
+b8 PhysicsWorld::evalOverlapShapeSingleCandidate(
+    in u32 shapeIdx,
+    in ShapeProxyView queryViewRef,
+    in VectorSingle queryPos,
+    in VectorSingle queryRot,
+    in Filter filterRef,
+    in b8 hitSensors,
+    in BodyId ignoreBodyId,
+    in ShapeId ignoreShapeId,
+    in b8 useCustomFilter,
+    in Optional<ShapeQueryFilterCallback> queryFilter,
+    in SphereShape qSphereRef,
+    in CapsuleShape qCapRef,
+    mut u8 queryKind,
+    mut b8 queryHullAttempted,
+    mut HullShape queryHull,
+    mut ShapeOverlapHit outHit,
+    mut b8 outHasHit
+)const{
+    outHasHit = false;
+    if(!this.passesQueryShapeFilter(shapeIdx, filterRef, ignoreBodyId, ignoreShapeId, hitSensors, useCustomFilter, queryFilter))
+        return true;
+    if(!queryHullAttempted && queryKind == 0u && queryViewRef.scaleMinMargin.w < 0.0f && queryViewRef.kind == ProxyKind::PointCloud && queryViewRef.points.size() >= 3u){
+        in ShapeType st = this.m_shapes[shapeIdx].type;
+        if(st != ShapeType::Plane && st != ShapeType::Heightfield){
+            queryHullAttempted = true;
+            FixedVector<f32x4, s_MaxHullVertices> hullPts;
+            for(usize i = 0u; i < queryViewRef.points.size(); ++i)
+                hullPts.push_back(f32x4(VectorSingle(queryViewRef.points[i], 0.0f), 0.0f));
+            const Expected<HullShape> built = BuildConvexHull(Span<f32x4>(hullPts), queryViewRef.radius);
+            if(built.has_value()){
+                queryKind = 3u;
+                queryHull = built.value();
+            }
+        }
+    }
+    return this.evalOverlapShapeSingleCore(
+        shapeIdx,
+        queryViewRef,
+        queryPos,
+        queryRot,
+        filterRef,
+        queryKind,
+        qSphereRef,
+        qCapRef,
+        queryHull,
+        outHit,
+        outHasHit
+    );
+}
+
+b8 PhysicsWorld::evalOverlapShapeSingleCore(
+    in u32 shapeIdx,
+    in ShapeProxyView queryViewRef,
+    in VectorSingle queryPos,
+    in VectorSingle queryRot,
+    in Filter filterRef,
+    in u8 queryKind,
+    in SphereShape qSphereRef,
+    in CapsuleShape qCapRef,
+    in HullShape qHullRef,
+    mut ShapeOverlapHit outHit,
+    mut b8 outHasHit
+)const{
+    in Shape shape = this.m_shapes[shapeIdx];
+    in Body body = this.m_bodies[shape.bodyId];
+    in Transform3D bodyXfB = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    VectorSingle posB(0.0f);
+    VectorSingle rotB(0.0f, 0.0f, 0.0f, 1.0f);
+    shape.worldTransformValues(VectorSingle(bodyXfB.position), VectorSingle(bodyXfB.rotation), posB, rotB);
+
+    const ShapeId shapeId = this.makeShapeId(shapeIdx);
+    const Optional<TriangleFilterCallback> effTriFilter = this.makeEffectiveTriangleFilter(s_NullIndex);
+    Manifold m;
+    b8 flipOrder = false;
+    u32 subIdx = s_NullIndex;
+    u32 segIdx = s_NullIndex;
+    if(
+        shape.type == ShapeType::Plane
+        || shape.type == ShapeType::Heightfield
+        || shape.type == ShapeType::Chain
+        || shape.type == ShapeType::Sdf
+        || shape.type == ShapeType::Compound
+        || (shape.type == ShapeType::Scaled && !IsConvexShapeForProxy(shape, this.m_scaledShapes))
+    ){
+        this.collideProxyViewWithShapeForOverlap(queryViewRef, queryPos, queryRot, shape, shapeId, posB, rotB, filterRef, true, s_NullIndex, m, subIdx, segIdx);
+    }
+    else if(queryKind == 1u){
+        if(shape.type == ShapeType::Sphere){
+            m = CollideSpheres(qSphereRef, queryPos, queryRot, shape.sphereShape(), posB, rotB, 0.0f);
+        }
+        else if(shape.type == ShapeType::Capsule){
+            m = CollideSphereAndCapsule(qSphereRef, queryPos, queryRot, shape.capsuleShape(), posB, rotB, 0.0f);
+        }
+        else if(shape.type == ShapeType::Mesh){
+            m = CollideSphereAndMeshFiltered(qSphereRef, queryPos, queryRot, this.m_meshShapes[shape.geometryIndex], posB, rotB, 0.0f, shapeId, effTriFilter);
+        }
+        else if(shape.type == ShapeType::Hull){
+            m = CollideSphereAndHull(qSphereRef, queryPos, queryRot, this.m_hullShapes[shape.geometryIndex], posB, rotB, 0.0f);
+        }
+        else{
+            Array<f32x3u, 2u> inlineTargetPts;
+            const ShapeProxyView targetProxy = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, inlineTargetPts);
+            m = CollideConvexProxyViews(queryViewRef, queryPos, queryRot, targetProxy, posB, rotB, 0.0f);
+        }
+    }
+    else if(queryKind == 2u){
+        if(shape.type == ShapeType::Sphere){
+            m = CollideSphereAndCapsule(shape.sphereShape(), posB, rotB, qCapRef, queryPos, queryRot, 0.0f);
+            flipOrder = true;
+        }
+        else if(shape.type == ShapeType::Capsule){
+            m = CollideCapsules(qCapRef, queryPos, queryRot, shape.capsuleShape(), posB, rotB, 0.0f);
+        }
+        else if(shape.type == ShapeType::Mesh){
+            m = CollideCapsuleAndMeshFiltered(qCapRef, queryPos, queryRot, this.m_meshShapes[shape.geometryIndex], posB, rotB, 0.0f, shapeId, effTriFilter);
+        }
+        else if(shape.type == ShapeType::Hull){
+            m = CollideCapsuleAndHull(qCapRef, queryPos, queryRot, this.m_hullShapes[shape.geometryIndex], posB, rotB, 0.0f);
+        }
+        else{
+            Array<f32x3u, 2u> inlineTargetPts;
+            const ShapeProxyView targetProxy = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, inlineTargetPts);
+            m = CollideConvexProxyViews(queryViewRef, queryPos, queryRot, targetProxy, posB, rotB, 0.0f);
+        }
+    }
+    else if(queryKind == 3u){
+        if(shape.type == ShapeType::Sphere){
+            m = CollideSphereAndHull(shape.sphereShape(), posB, rotB, qHullRef, queryPos, queryRot, 0.0f);
+            flipOrder = true;
+        }
+        else if(shape.type == ShapeType::Capsule){
+            m = CollideCapsuleAndHull(shape.capsuleShape(), posB, rotB, qHullRef, queryPos, queryRot, 0.0f);
+            flipOrder = true;
+        }
+        else if(shape.type == ShapeType::Mesh){
+            FixedVector<Manifold, s_MaxExtraManifoldsPerContact> dummyExtras;
+            CollideHullAndMeshMulti(qHullRef, queryPos, queryRot, this.m_meshShapes[shape.geometryIndex], posB, rotB, 0.0f, shapeId, effTriFilter, m, dummyExtras);
+        }
+        else if(shape.type == ShapeType::Hull){
+            m = CollideHulls(qHullRef, queryPos, queryRot, this.m_hullShapes[shape.geometryIndex], posB, rotB, 0.0f);
+        }
+        else{
+            Array<f32x3u, 2u> inlineTargetPts;
+            const ShapeProxyView targetProxy = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, inlineTargetPts);
+            m = CollideConvexProxyViews(queryViewRef, queryPos, queryRot, targetProxy, posB, rotB, 0.0f);
+        }
+    }
+    else{
+        if(shape.type == ShapeType::Mesh){
+            FixedVector<Manifold, s_MaxExtraManifoldsPerContact> dummyExtras;
+            CollideConvexProxyAndMeshMulti(queryViewRef, queryPos, queryRot, this.m_meshShapes[shape.geometryIndex], posB, rotB, 0.0f, shapeId, effTriFilter, m, dummyExtras);
+        }
+        else{
+            Array<f32x3u, 2u> inlineTargetPts;
+            const ShapeProxyView targetProxy = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, inlineTargetPts);
+            m = CollideConvexProxyViews(queryViewRef, queryPos, queryRot, targetProxy, posB, rotB, 0.0f);
+        }
+    }
+
+    if(m.pointCount() > 0u){
+        outHit = this.buildOverlapManifoldHit(shapeId, shape.type, queryPos, posB, m, flipOrder);
+        if(subIdx != s_NullIndex)
+            outHit.subShapeIndex = subIdx;
+        if(segIdx != s_NullIndex)
+            outHit.segmentIndex = segIdx;
+        outHasHit = true;
+        return true;
+    }
+
+    if(
+        (queryKind == 0u || shape.type == ShapeType::Mesh)
+        && shape.type != ShapeType::Plane
+        && shape.type != ShapeType::Heightfield
+        && shape.type != ShapeType::Chain
+        && shape.type != ShapeType::Sdf
+        && shape.type != ShapeType::Compound
+        && !(shape.type == ShapeType::Scaled && !IsConvexShapeForProxy(shape, this.m_scaledShapes))
+    ){
+        if(shape.type == ShapeType::Mesh){
+            in MeshShape mesh = this.m_meshShapes[shape.geometryIndex];
+            VectorSingle posQueryInMesh(0.0f);
+            VectorSingle rotQueryInMesh(0.0f, 0.0f, 0.0f, 1.0f);
+            RelativeTransformValues(posB, rotB, queryPos, queryRot, posQueryInMesh, rotQueryInMesh);
+            const f32 combR = queryViewRef.radius + mesh.radius();
+            b8 foundFallback = false;
+            u32 bestFallbackTri = s_NullIndex;
+            DistanceOutput bestFallbackDist;
+
+            if(queryKind == 0u){
+                b8 useLocalPts = false;
+                FixedVector<f32x3u, s_MaxHullVertices> qPtsInMesh;
+                VectorSingle cMin(0.0f);
+                VectorSingle cMax(0.0f);
+                BuildConvexLocalAabbAndPoints(queryViewRef, posQueryInMesh, rotQueryInMesh, useLocalPts, qPtsInMesh, cMin, cMax);
+                const ShapeProxyView qViewInMesh = MakeSpanProxyView(Span<f32x3u>(qPtsInMesh), queryViewRef.radius);
+                const VectorSingle crVec(combR, combR, combR, 0.0f);
+                const VectorSingle localMin = cMin - crVec;
+                const VectorSingle localMax = cMax + crVec;
+                const b8 cullBackFaces = (mesh.isClosed() || mesh.sidedness() == MeshSidedness::SingleSided);
+                const VectorSingle shapeCenterB = TransformPointValues(posQueryInMesh, rotQueryInMesh, ComputeProxyViewCenter(queryViewRef));
+                const f32 cullR = ComputeProxyViewBoundingRadius(queryViewRef, ComputeProxyViewCenter(queryViewRef)) + mesh.radius();
+
+                const b8 hasTriFilter = effTriFilter.has_value();
+                const auto evalOverlapFallbackTriangle = lambda[in shapeId, in hasTriFilter, in effTriFilter, in mesh, in cullBackFaces, in shapeCenterB, in cullR, in useLocalPts, in qViewInMesh, in queryViewRef, in posQueryInMesh, in rotQueryInMesh, in combR, mut foundFallback, mut bestFallbackTri, mut bestFallbackDist](in u32 ti) -> b8{
+                    if(hasTriFilter && !effTriFilter.value()(shapeId, ti))
+                        return false;
+                    in MeshTriangle tri = mesh.triangles[ti];
+                    const VectorSingle tv0(tri.v0, 0.0f);
+                    const VectorSingle triN(tri.normal, 0.0f);
+                    if(cullBackFaces && Dot(triN.xyz, VectorSingle(shapeCenterB - tv0, 0.0f).xyz) < -cullR - s_LinearSlop)
+                        return false;
+                    Array<f32x3u, 3u> triPts;
+                    triPts[0u] = tri.v0;
+                    triPts[1u] = tri.v1;
+                    triPts[2u] = tri.v2;
+                    const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), mesh.radius());
+                    SimplexCache cache;
+                    DistanceOutput d;
+                    if(useLocalPts)
+                        d = ShapeDistanceLocalProxyViews(qViewInMesh, triView, false, cache);
+                    else
+                        d = ShapeDistanceProxyViews(queryViewRef, posQueryInMesh, rotQueryInMesh, triView, VectorSingle(0.0f), QuaternionIdentity(), false, cache);
+                    if(d.distance() <= combR){
+                        if(cullBackFaces){
+                            if(d.distance() > 1.0e-5f){
+                                if(Dot(triN.xyz, d.normal().xyz) > 0.0f)
+                                    return false;
+                            }
+                            else if(Dot(triN.xyz, VectorSingle(shapeCenterB - tv0, 0.0f).xyz) < -s_LinearSlop){
+                                return false;
+                            }
+                        }
+                        foundFallback = true;
+                        bestFallbackTri = ti;
+                        bestFallbackDist = d;
+                        return true;
+                    }
+                    return false;
+                };
+
+                if(mesh.nodes.empty()){
+                    for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
+                        if(evalOverlapFallbackTriangle(cast<u32>(ti)))
+                            break;
+                    }
+                }
+                else{
+                    BvhSpillStack<u32, 256u> stack;
+                    stack.push(0u);
+                    u32 nodeIdx = 0u;
+                    while(stack.pop(nodeIdx)){
+                        in MeshBvhNode node = mesh.nodes[nodeIdx];
+                        if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), localMin, localMax))
+                            continue;
+                        if(node.isLeaf()){
+                            const u32 firstTri = node.leftOrFirst();
+                            const u32 endTri = firstTri + node.rightOrCount();
+                            for(u32 ti = firstTri; ti < endTri; ++ti){
+                                if(foundFallback && ti >= bestFallbackTri)
+                                    continue;
+                                in MeshTriangle tri = mesh.triangles[ti];
+                                const VectorSingle tv0(tri.v0, 0.0f);
+                                const VectorSingle tv1(tri.v1, 0.0f);
+                                const VectorSingle tv2(tri.v2, 0.0f);
+                                if(!AabbOverlapsValues(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), localMin, localMax))
+                                    continue;
+                                evalOverlapFallbackTriangle(ti);
+                            }
+                        }
+                        else{
+                            stack.push(node.rightOrCount());
+                            stack.push(node.leftOrFirst());
+                        }
+                    }
+                }
+            }
+
+            if(foundFallback){
+                outHit.shapeId = this.makeShapeId(shapeIdx);
+                outHit.normal = f32x4(SafeNormalizeVec3(Vector3Rotate(bestFallbackDist.normal(), rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+                outHit.penetrationDepth = Max(0.0f, combR - bestFallbackDist.distance());
+                outHit.pointA = f32x4(TransformPointValues(posB, rotB, bestFallbackDist.pointA()), 0.0f);
+                outHit.pointB = f32x4(TransformPointValues(posB, rotB, VectorSingle(bestFallbackDist.pointB)), 0.0f);
+                outHit.triangleIndex = bestFallbackTri;
+                outHasHit = true;
+                return true;
+            }
+
+            if(mesh.isClosed()){
+                const VectorSingle localOrigin = TransformPointValues(posQueryInMesh, rotQueryInMesh, ComputeProxyViewCenter(queryViewRef));
+                if(IsPointInsideClosedMeshFiltered(mesh, localOrigin, shapeId, effTriFilter)){
+                    VectorSingle closePt(0.0f);
+                    VectorSingle closeN(0.0f, 1.0f, 0.0f, 0.0f);
+                    u32 closeTri = s_NullIndex;
+                    if(FindClosestPointOnClosedMeshFiltered(mesh, localOrigin, shapeId, effTriFilter, closePt, closeN, closeTri)){
+                        const f32 distToSurf = Length(VectorSingle(closePt - localOrigin, 0.0f).xyz);
+                        const VectorSingle worldOutN = SafeNormalizeVec3(Vector3Rotate(closeN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                        outHit.shapeId = shapeId;
+                        outHit.normal = f32x4(-worldOutN, 0.0f);
+                        outHit.penetrationDepth = Max(0.0f, combR + distToSurf);
+                        outHit.pointA = f32x4(TransformPointValues(posB, rotB, localOrigin), 0.0f);
+                        outHit.pointB = f32x4(TransformPointValues(posB, rotB, closePt), 0.0f);
+                        outHit.triangleIndex = closeTri;
+                        outHasHit = true;
+                        return true;
+                    }
+                }
+            }
+        }
+        else if(queryKind == 0u){
+            Array<f32x3u, 2u> inlineTargetPts;
+            const ShapeProxyView targetProxy = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, inlineTargetPts);
+            SimplexCache cache;
+            const DistanceOutput d = ShapeDistanceProxyViews(queryViewRef, queryPos, queryRot, targetProxy, posB, rotB, false, cache);
+            const f32 combR = queryViewRef.radius + targetProxy.radius;
+            if(d.distance() <= combR){
+                outHit.shapeId = shapeId;
+                outHit.normal = f32x4(d.normal(), 0.0f);
+                outHit.penetrationDepth = Max(0.0f, combR - d.distance());
+                outHit.pointA = f32x4(d.pointA(), 0.0f);
+                outHit.pointB = f32x4(VectorSingle(d.pointB), 0.0f);
+                outHasHit = true;
+            }
+        }
+    }
+    return true;
+}
+
+ShapeOverlapHit PhysicsWorld::buildOverlapManifoldHit(
+    in ShapeId shapeId,
+    in ShapeType shapeType,
+    in VectorSingle posA,
+    in VectorSingle posB,
+    in Manifold m,
+    in b8 flipOrder
+)const{
+    u32 bestPt = 0u;
+    f32 bestSep = m.points[0u].separation();
+    for(u32 pi = 1u; pi < m.pointCount(); ++pi){
+        if(m.points[pi].separation() < bestSep){
+            bestSep = m.points[pi].separation();
+            bestPt = pi;
+        }
+    }
+    in ManifoldPoint mp = m.points[bestPt];
+    ShapeOverlapHit ov;
+    ov.shapeId = shapeId;
+    ov.penetrationDepth = Max(0.0f, -bestSep);
+    if(flipOrder){
+        ov.normal = f32x4(-m.normal(), 0.0f);
+        ov.pointA = f32x4(posB + mp.anchorB(), 0.0f);
+        ov.pointB = f32x4(posA + mp.anchorA(), 0.0f);
+        if(shapeType != ShapeType::Chain){
+            if(m.materialTriangleA != s_NullIndex)
+                ov.triangleIndex = m.materialTriangleA;
+            else if(shapeType == ShapeType::Mesh)
+                ov.triangleIndex = (m.pointId(bestPt) >> 24u) & 0xffu;
+        }
+        if(m.materialSubShapeA != s_NullIndex)
+            ov.subShapeIndex = m.materialSubShapeA;
+        if(shapeType == ShapeType::Chain)
+            ov.segmentIndex = m.materialTriangleA;
+    }
+    else{
+        ov.normal = f32x4(m.normal(), 0.0f);
+        ov.pointA = f32x4(posA + mp.anchorA(), 0.0f);
+        ov.pointB = f32x4(posB + mp.anchorB(), 0.0f);
+        if(shapeType != ShapeType::Chain){
+            if(m.materialTriangleB != s_NullIndex)
+                ov.triangleIndex = m.materialTriangleB;
+            else if(shapeType == ShapeType::Mesh || shapeType == ShapeType::Heightfield)
+                ov.triangleIndex = m.pointId(bestPt) & 0xffu;
+        }
+        if(m.materialSubShapeB != s_NullIndex)
+            ov.subShapeIndex = m.materialSubShapeB;
+        if(shapeType == ShapeType::Chain)
+            ov.segmentIndex = m.materialTriangleB;
+    }
+    return ov;
+}
+
+void PhysicsWorld::overlapShapeCollectView(
+    in ShapeProxyView queryView,
+    in Transform3D queryTransform,
+    in Filter filter,
+    in b8 hitSensors,
+    in BodyId ignoreBodyId,
+    in ShapeId ignoreShapeId,
+    in OverlapCollectorCallback collector
+)const{
+    const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
+    this.overlapShapeCollectImpl(queryView, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, emptyFilter, collector);
+}
+
+b8 PhysicsWorld::evalOverlapShapeCollectCandidate(
+    in u32 shapeIdx,
+    in ShapeProxyView queryViewRef,
+    in VectorSingle queryPos,
+    in VectorSingle queryRot,
+    in Filter filterRef,
+    in b8 hitSensors,
+    in BodyId ignoreBodyId,
+    in ShapeId ignoreShapeId,
+    in b8 useCustomFilter,
+    in Optional<ShapeQueryFilterCallback> queryFilter,
+    in SphereShape qSphereRef,
+    in CapsuleShape qCapRef,
+    in OverlapCollectorCallback collectorRef,
+    mut u8 queryKind,
+    mut b8 queryHullAttempted,
+    mut HullShape queryHull,
+    mut b8 stopped
+)const{
+    if(stopped)
+        return false;
+    ShapeOverlapHit singleHit;
+    b8 hasHit = false;
+    this.evalOverlapShapeSingleCandidate(shapeIdx, queryViewRef, queryPos, queryRot, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, qSphereRef, qCapRef, queryKind, queryHullAttempted, queryHull, singleHit, hasHit);
+    if(hasHit){
+        if(!collectorRef(singleHit)){
+            stopped = true;
+            return false;
+        }
+    }
+    return true;
+}
+
+void PhysicsWorld::overlapShapeCollectImpl(
+    in ShapeProxyView queryView,
+    in Transform3D queryTransform,
+    in Filter filter,
+    in b8 hitSensors,
+    in BodyId ignoreBodyId,
+    in ShapeId ignoreShapeId,
+    in b8 useCustomFilter,
+    in Optional<ShapeQueryFilterCallback> queryFilter,
+    in OverlapCollectorCallback collector
+)const{
+    const VectorSingle queryPos(queryTransform.position);
+    const VectorSingle rawQueryRot(queryTransform.rotation);
+    if(!this.validateShapeQueryProxyView(queryView) || !IsValidPositionVec3(queryPos) || !IsFinite(rawQueryRot))
+        return;
+
+    const VectorSingle queryRot = SafeNormalizeQuat(rawQueryRot);
+    VectorSingle qMin(0.0f);
+    VectorSingle qMax(0.0f);
+    ComputeShapeProxyViewWorldAabbValues(queryView, queryPos, queryRot, 0.0f, qMin, qMax);
+    const Aabb3D queryBox(qMin, qMax);
+
+    const u64 queryMask = this.broadPhaseQueryMask(filter);
+    const u32 queryLayerMask = this.broadPhaseQueryLayerMask(filter);
+    if(queryMask == 0u || queryLayerMask == 0u)
+        return;
+    u8 reqNodeFlags = s_TreeNodeHasNonSensor;
+    if(hitSensors)
+        reqNodeFlags = 0u;
+
+    SphereShape querySphere;
+    CapsuleShape queryCapsule;
+    HullShape queryHull;
+    u8 queryKind = 0u;
+    b8 queryHullAttempted = false;
+    if(queryView.kind == ProxyKind::PointCloud && queryView.scaleMinMargin.w < 0.0f){
+        if(queryView.points.size() == 1u){
+            queryKind = 1u;
+            querySphere.centerRadius = f32x4(VectorSingle(queryView.points[0u], 0.0f), queryView.radius);
+        }
+        else if(queryView.points.size() == 2u){
+            queryKind = 2u;
+            queryCapsule.center1Radius = f32x4(VectorSingle(queryView.points[0u], 0.0f), queryView.radius);
+            queryCapsule.center2 = f32x4(VectorSingle(queryView.points[1u], 0.0f), 0.0f);
+        }
+    }
+
+    b8 stopped = false;
+    in ShapeProxyView queryViewRef = queryView;
+    in Filter filterRef = filter;
+    in SphereShape qSphereRef = querySphere;
+    in CapsuleShape qCapRef = queryCapsule;
+    in OverlapCollectorCallback collectorRef = collector;
+    for(usize t = 0u; t < s_TreeCount; ++t){
+        this.m_broadPhase.trees[t].queryAabbFiltered(
+            queryBox,
+            queryMask,
+            queryLayerMask,
+            reqNodeFlags,
+            lambda[in this, in t, in queryViewRef, in queryPos, in queryRot, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, in qSphereRef, in qCapRef, in collectorRef, mut queryKind, mut queryHullAttempted, mut queryHull, mut stopped](in u32 proxyId, in u32 shapeIdx) -> b8{
+                if(stopped)
+                    return false;
+                if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
+                    return true;
+                return this.evalOverlapShapeCollectCandidate(shapeIdx, queryViewRef, queryPos, queryRot, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, qSphereRef, qCapRef, collectorRef, queryKind, queryHullAttempted, queryHull, stopped);
+            }
+        );
+        if(stopped)
+            return;
+    }
+    this.queryAwakeShapesAabb(
+        qMin,
+        qMax,
+        queryMask,
+        queryLayerMask,
+        reqNodeFlags,
+        lambda[in this, in queryViewRef, in queryPos, in queryRot, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, in qSphereRef, in qCapRef, in collectorRef, mut queryKind, mut queryHullAttempted, mut queryHull, mut stopped](in u32 shapeIdx) -> b8{
+            return this.evalOverlapShapeCollectCandidate(shapeIdx, queryViewRef, queryPos, queryRot, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, qSphereRef, qCapRef, collectorRef, queryKind, queryHullAttempted, queryHull, stopped);
+        }
+    );
+}
+
+void PhysicsWorld::overlapShapeCollectByIdImpl(
+    in ShapeId queryShapeId,
+    in Transform3D queryTransform,
+    in Filter filter,
+    in b8 hitSensors,
+    in BodyId ignoreBodyId,
+    in ShapeId ignoreShapeId,
+    in b8 useCustomFilter,
+    in Optional<ShapeQueryFilterCallback> queryFilter,
+    in OverlapCollectorCallback collector
+)const{
+    Vector<ShapeId> unusedOutShapes;
+    this.overlapShapeByIdCore(queryShapeId, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, true, unusedOutShapes, Optional<OverlapCollectorCallback>(collector));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -3,7 +3,7 @@
 
 
 #include <impl/ecs_render/optics/task_graph_optical_scene_upload.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/raytrace/graph_snapshots.adhd>
 #include <impl/ecs_render/raytrace/types.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>

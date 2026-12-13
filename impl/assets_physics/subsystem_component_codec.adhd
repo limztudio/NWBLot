@@ -410,7 +410,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         in CharacterControllerDef d = c.def;
         if(cast<u8>(d.shapeType) >= cast<u8>(CharacterShapeType::kCount))
             return false;
-        if(!PhysicsRigBinaryCodec().validFilter(d.filter))
+        if(!PhysicsAssetBinaryCodec().validFilter(d.filter))
             return false;
         if(!IsFinite(VectorSingle(d.radius, d.halfHeight, d.skinWidth, d.maxSlopeAngleRad)))
             return false;
@@ -458,7 +458,6 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(!CanAppendBytes(outBinary, size_of<CharacterControllerComponentBinary>()))
             return false;
         in CharacterControllerDef d = c.def;
-        const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
         CharacterControllerComponentBinary bin;
         bin.up = d.up;
         bin.boxHalfExtents = d.boxHalfExtents;
@@ -466,7 +465,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         bin.collisionLayerHash = c.collisionLayer.hash();
         bin.customHullAssetHash = c.customHullAsset.name().hash();
         bin.customCompoundAssetHash = c.customCompoundAsset.name().hash();
-        bin.filter = rigCodec.packFilter(d.filter);
+        bin.filter = PhysicsAssetBinaryCodec().packFilter(d.filter);
         bin.radius = d.radius;
         bin.halfHeight = d.halfHeight;
         bin.skinWidth = d.skinWidth;
@@ -523,7 +522,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             error("CharacterControllerComponentAsset::loadComponentPayload failed: unsupported flags");
             return MakeUnexpected(Failure());
         }
-        const Expected<Filter> fltRes = PhysicsRigBinaryCodec().unpackFilter(bin.filter);
+        const Expected<Filter> fltRes = PhysicsAssetBinaryCodec().unpackFilter(bin.filter);
         if(!fltRes.has_value()){
             error("CharacterControllerComponentAsset::loadComponentPayload failed: invalid filter");
             return MakeUnexpected(Failure());
@@ -649,7 +648,7 @@ class SubsystemPhysicsComponentBinaryCodec{
     }
 
     public b8 validVehicleData(in VehicleComponent v)const{
-        if(!PhysicsRigBinaryCodec().validVehicleFields(v.engine, v.wheels, v.queryFilter, v.wheelSlipEventThreshold, VectorSingle(v.trailerLocalHitchChassis), VectorSingle(v.trailerLocalHitchTrailer), v.trailerSwingLimitRad, true))
+        if(!VehicleBinaryCodec().validVehicleFields(v.engine, v.wheels, v.queryFilter, v.wheelSlipEventThreshold, VectorSingle(v.trailerLocalHitchChassis), VectorSingle(v.trailerLocalHitchTrailer), v.trailerSwingLimitRad, true))
             return false;
         return this.validVehicleComponentExtras(v);
     }
@@ -665,10 +664,10 @@ class SubsystemPhysicsComponentBinaryCodec{
         static_assert(size_of<VehicleComponentBinary>() == 296u && offset_of<VehicleComponentBinary>(reserved2) == 292u);
         if(v.wheelEntityNames.size() > cast<usize>(u32.max) || v.wheelJointIndices.size() > cast<usize>(u32.max))
             return false;
-        const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
+        const VehicleBinaryCodec payloadCodec = VehicleBinaryCodec();
         usize reqBytes = size_of<VehicleComponentBinary>();
         usize rigBytes = 0u;
-        if(!rigCodec.vehicleFieldsPayloadBytes(v.engine, v.wheels, rigBytes)
+        if(!payloadCodec.vehicleFieldsPayloadBytes(v.engine, v.wheels, rigBytes)
             || !AddPayloadBytes(reqBytes, rigBytes)
             || !AddPayloadItemsBytes(reqBytes, v.wheelEntityNames.size(), size_of<NameHash>())
             || !AddPayloadItemsBytes(reqBytes, v.wheelJointIndices.size(), size_of<u32>()))
@@ -694,7 +693,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(v.writeBackToSkeleton) bin.flags |= s_VehicleCompFlagWriteBackToSkeleton;
         AppendPOD(outBinary, bin);
 
-        if(!rigCodec.appendVehicleFieldsReserved(v.engine, v.wheels, v.queryFilter, v.wheelSlipEventThreshold, VectorSingle(v.trailerLocalHitchChassis), VectorSingle(v.trailerLocalHitchTrailer), v.trailerSwingLimitRad, outBinary))
+        if(!payloadCodec.appendVehicleFieldsReserved(v.engine, v.wheels, v.queryFilter, v.wheelSlipEventThreshold, VectorSingle(v.trailerLocalHitchChassis), VectorSingle(v.trailerLocalHitchTrailer), v.trailerSwingLimitRad, outBinary))
             return false;
         AppendNameHashList(v.wheelEntityNames, outBinary);
         return AppendBinaryVectorPayload(outBinary, v.wheelJointIndices).has_value();
@@ -722,7 +721,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         VehicleComponent v;
         VectorSingle hitchChassis(0.0f);
         VectorSingle hitchTrailer(0.0f);
-        if(!PhysicsRigBinaryCodec().readVehicleFieldsInto(
+        if(!VehicleBinaryCodec().readVehicleFieldsInto(
             payload,
             cursor,
             true,
@@ -779,7 +778,7 @@ class SubsystemPhysicsComponentBinaryCodec{
     }
 
     public b8 validRagdollData(in RagdollComponent r)const{
-        if(!PhysicsRigBinaryCodec().validRagdollFields(r.bones, r.mode, r.disabledSelfCollisionPairs, r.autoGenParams, r.driveStrengthMultiplier, r.balanceParams, r.boneKinematicMask, r.boneJointIndices, true))
+        if(!RagdollBinaryCodec().validRagdollFields(r.bones, r.mode, r.disabledSelfCollisionPairs, r.autoGenParams, r.driveStrengthMultiplier, r.balanceParams, r.boneKinematicMask, r.boneJointIndices, true))
             return false;
         return this.validRagdollComponentExtras(r);
     }
@@ -801,10 +800,10 @@ class SubsystemPhysicsComponentBinaryCodec{
             || r.boneEntityNames.size() > cast<usize>(u32.max)
             || r.boneMaterialAssets.size() > cast<usize>(u32.max))
             return false;
-        const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
+        const RagdollBinaryCodec payloadCodec = RagdollBinaryCodec();
         usize reqBytes = size_of<RagdollComponentBinary>();
         usize rigBytes = 0u;
-        if(!rigCodec.ragdollFieldsPayloadBytes(r.bones, r.disabledSelfCollisionPairs, r.boneKinematicMask, r.boneJointIndices, rigBytes)
+        if(!payloadCodec.ragdollFieldsPayloadBytes(r.bones, r.disabledSelfCollisionPairs, r.boneKinematicMask, r.boneJointIndices, rigBytes)
             || !AddPayloadBytes(reqBytes, rigBytes)
             || !AddPayloadItemsBytes(reqBytes, r.targetPose.size(), size_of<Transform3D>())
             || !AddPayloadItemsBytes(reqBytes, r.boneEntityNames.size(), size_of<NameHash>())
@@ -831,7 +830,20 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(r.autoGenerateFromSkeleton) hdr.flags |= s_RagdollCompFlagAutoGenerateFromSkeleton;
         AppendPOD(outBinary, hdr);
 
-        if(!rigCodec.appendRagdollFieldsReserved(r.bones, r.mode, r.enableSelfCollision, r.autoExcludeInitialOverlaps, r.disabledSelfCollisionPairs, r.autoGenParams, r.driveStrengthMultiplier, r.enableActiveBalance, r.balanceParams, r.boneKinematicMask, r.boneJointIndices, outBinary))
+        if(!payloadCodec.appendRagdollFieldsReserved(
+            r.bones,
+            r.mode,
+            r.enableSelfCollision,
+            r.autoExcludeInitialOverlaps,
+            r.disabledSelfCollisionPairs,
+            r.autoGenParams,
+            r.driveStrengthMultiplier,
+            r.enableActiveBalance,
+            r.balanceParams,
+            r.boneKinematicMask,
+            r.boneJointIndices,
+            outBinary
+        ))
             return false;
         if(!AppendBinaryVectorPayload(outBinary, r.targetPose).has_value())
             return false;
@@ -860,7 +872,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         RagdollComponent r;
-        if(!PhysicsRigBinaryCodec().readRagdollFieldsInto(
+        if(!RagdollBinaryCodec().readRagdollFieldsInto(
             payload,
             cursor,
             true,
@@ -913,7 +925,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         in FluidVolume v = f.volume;
         if(cast<u8>(v.shape) >= cast<u8>(FluidVolumeShape::kCount))
             return false;
-        if(!PhysicsRigBinaryCodec().validFilter(v.filter))
+        if(!PhysicsAssetBinaryCodec().validFilter(v.filter))
             return false;
         if(!IsFinite(VectorSingle(v.surfaceNormalOffset))
             || !IsFinite(VectorSingle(v.bounds.lowerBound))
@@ -1042,7 +1054,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         bin.flowVelocity = v.flowVelocity;
         bin.waveGridOrigin = v.waveGridOrigin;
         bin.collisionLayerHash = f.collisionLayer.hash();
-        bin.filter = PhysicsRigBinaryCodec().packFilter(v.filter);
+        bin.filter = PhysicsAssetBinaryCodec().packFilter(v.filter);
         bin.density = v.density;
         bin.linearDrag = v.linearDrag;
         bin.angularDrag = v.angularDrag;
@@ -1120,7 +1132,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             error("FluidVolumeComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
         }
-        const Expected<Filter> fltRes = PhysicsRigBinaryCodec().unpackFilter(bin.filter);
+        const Expected<Filter> fltRes = PhysicsAssetBinaryCodec().unpackFilter(bin.filter);
         if(!fltRes.has_value()){
             error("FluidVolumeComponentAsset::loadComponentPayload failed: invalid filter");
             return MakeUnexpected(Failure());
@@ -1211,7 +1223,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             || cast<u8>(field.shape) >= cast<u8>(ForceFieldShape::kCount)
             || cast<u8>(field.falloffMode) >= cast<u8>(ForceFieldFalloffMode::kCount))
             return false;
-        if(!PhysicsRigBinaryCodec().validFilter(field.filter))
+        if(!PhysicsAssetBinaryCodec().validFilter(field.filter))
             return false;
         if(!IsFinite(VectorSingle(field.bounds.lowerBound))
             || !IsFinite(VectorSingle(field.bounds.upperBound))
@@ -1285,7 +1297,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         bin.originOrDirection = field.originOrDirection;
         bin.axis = field.axis;
         bin.collisionLayerHash = ff.collisionLayer.hash();
-        bin.filter = PhysicsRigBinaryCodec().packFilter(field.filter);
+        bin.filter = PhysicsAssetBinaryCodec().packFilter(field.filter);
         bin.capsuleRadius = field.capsuleRadius;
         bin.strength = field.strength;
         bin.minDistance = field.minDistance;
@@ -1332,7 +1344,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             error("ForceFieldComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
         }
-        const Expected<Filter> fltRes = PhysicsRigBinaryCodec().unpackFilter(bin.filter);
+        const Expected<Filter> fltRes = PhysicsAssetBinaryCodec().unpackFilter(bin.filter);
         if(!fltRes.has_value()){
             error("ForceFieldComponentAsset::loadComponentPayload failed: invalid filter");
             return MakeUnexpected(Failure());
@@ -1438,7 +1450,7 @@ class SubsystemPhysicsComponentBinaryCodec{
     }
 
     public b8 validArticulationData(in ArticulationComponent a)const{
-        if(!PhysicsRigBinaryCodec().validArticulationFields(
+        if(!ArticulationBinaryCodec().validArticulationFields(
             a.links,
             a.subSteps,
             a.solverIterations,
@@ -1487,10 +1499,10 @@ class SubsystemPhysicsComponentBinaryCodec{
             || a.urdfXml.size() > cast<usize>(u32.max)
             || a.mjcfXml.size() > cast<usize>(u32.max))
             return false;
-        const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
+        const ArticulationBinaryCodec payloadCodec = ArticulationBinaryCodec();
         usize reqBytes = size_of<ArticulationComponentBinary>();
         usize rigBytes = 0u;
-        if(!rigCodec.articulationFieldsPayloadBytes(a.links, a.mimicConstraints, a.tendonConstraints, a.spatialTendons, a.loopConstraints, a.linkJointIndices, a.importedCollisionGeoms, a.importedVisualGeoms, rigBytes))
+        if(!payloadCodec.articulationFieldsPayloadBytes(a.links, a.mimicConstraints, a.tendonConstraints, a.spatialTendons, a.loopConstraints, a.linkJointIndices, a.importedCollisionGeoms, a.importedVisualGeoms, rigBytes))
             return false;
         if(
             !AddPayloadBytes(reqBytes, rigBytes)
@@ -1533,7 +1545,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(a.createImportedCollisionProxies) hdr.flags |= s_ArticulationCompFlagCreateImportedCollisionProxies;
         AppendPOD(outBinary, hdr);
 
-        if(!rigCodec.appendArticulationFieldsReserved(
+        if(!payloadCodec.appendArticulationFieldsReserved(
             a.links,
             a.isFixedBase,
             a.subSteps,
@@ -1620,7 +1632,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         ArticulationComponent a;
-        if(!PhysicsRigBinaryCodec().readArticulationFieldsInto(
+        if(!ArticulationBinaryCodec().readArticulationFieldsInto(
             payload,
             cursor,
             true,
@@ -1797,7 +1809,7 @@ class SubsystemPhysicsComponentBinaryCodec{
     }
 
     public b8 validSoftBodyData(in SoftBodyComponent sb)const{
-        if(!PhysicsRigBinaryCodec().validSoftBodyData(sb.softBody, true))
+        if(!SoftBodyBinaryCodec().validSoftBodyData(sb.softBody, true))
             return false;
         return this.validSoftBodyComponentExtras(sb);
     }
@@ -1813,11 +1825,11 @@ class SubsystemPhysicsComponentBinaryCodec{
         static_assert(size_of<SoftBodyComponentBinary>() == 200u && offset_of<SoftBodyComponentBinary>(reserved1) == 198u);
         if(sb.attachmentBodyEntityNames.size() > cast<usize>(u32.max))
             return false;
-        const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
+        const SoftBodyBinaryCodec payloadCodec = SoftBodyBinaryCodec();
         usize reqBytes = size_of<SoftBodyComponentBinary>();
         usize rigBytes = 0u;
         if(
-            !rigCodec.softBodyPayloadBytes(sb.softBody, rigBytes)
+            !payloadCodec.softBodyPayloadBytes(sb.softBody, rigBytes)
             || !AddPayloadBytes(reqBytes, rigBytes)
             || !AddPayloadItemsBytes(reqBytes, sb.attachmentBodyEntityNames.size(), size_of<NameHash>())
             || !CanAppendBytes(outBinary, reqBytes)
@@ -1833,7 +1845,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(sb.enabled) hdr.flags |= s_SoftBodyCompFlagEnabled;
         AppendPOD(outBinary, hdr);
 
-        if(!rigCodec.appendSoftBodyPayloadReserved(sb.softBody, outBinary))
+        if(!payloadCodec.appendSoftBodyPayloadReserved(sb.softBody, outBinary))
             return false;
         AppendNameHashList(sb.attachmentBodyEntityNames, outBinary);
         return true;
@@ -1859,7 +1871,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         SoftBodyComponent sb;
-        if(!PhysicsRigBinaryCodec().readSoftBodyPayloadInto(payload, cursor, true, sb.softBody)){
+        if(!SoftBodyBinaryCodec().readSoftBodyPayloadInto(payload, cursor, true, sb.softBody)){
             error("SoftBodyComponentAsset::loadComponentPayload failed: invalid soft body payload");
             return MakeUnexpected(Failure());
         }
@@ -1880,7 +1892,7 @@ class SubsystemPhysicsComponentBinaryCodec{
     public b8 validFractureData(in FractureComponent fc)const{
         if(cast<u8>(fc.pattern) >= cast<u8>(FracturePatternType::kCount) || fc.chunkCount < 2u)
             return false;
-        if(!PhysicsRigBinaryCodec().validFilter(fc.collisionFilter))
+        if(!PhysicsAssetBinaryCodec().validFilter(fc.collisionFilter))
             return false;
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         if(!assetCodec.validSurfaceMaterial(fc.material))
@@ -1921,7 +1933,6 @@ class SubsystemPhysicsComponentBinaryCodec{
     public b8 appendFractureValidated(in FractureComponent fc, mut Vector<u8> outBinary)const{
         static_assert(size_of<FractureComponentBinary>() == 400u && offset_of<FractureComponentBinary>(reserved2) == 392u);
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
-        const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
         const b8 hasHull = fc.useCustomHull || !fc.customHull.vertices.empty();
         usize reqBytes = size_of<FractureComponentBinary>();
         if(hasHull){
@@ -1938,7 +1949,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         bin.collisionLayerHash = fc.collisionLayer.hash();
         bin.materialAssetHash = fc.materialAsset.name().hash();
         bin.fractureAssetHash = fc.fractureAsset.name().hash();
-        bin.collisionFilter = rigCodec.packFilter(fc.collisionFilter);
+        bin.collisionFilter = assetCodec.packFilter(fc.collisionFilter);
         bin.chunkCount = fc.chunkCount;
         bin.seed = fc.seed;
         bin.convexRadius = fc.convexRadius;
@@ -1997,7 +2008,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         }
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         const Expected<SurfaceMaterial> matRes = assetCodec.unpackSurfaceMaterialFields(bin.material);
-        const Expected<Filter> fltRes = PhysicsRigBinaryCodec().unpackFilter(bin.collisionFilter);
+        const Expected<Filter> fltRes = assetCodec.unpackFilter(bin.collisionFilter);
         if(!matRes.has_value() || !fltRes.has_value()){
             error("FractureComponentAsset::loadComponentPayload failed: invalid material or collision filter");
             return MakeUnexpected(Failure());

@@ -1,0 +1,613 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_graphics/common/math.adhd>
+#include <impl/assets_mesh/skin_asset.adhd>
+#include <impl/assets_mesh/meshlet_triangle_indices.adhd>
+#include <impl/assets_skeleton/joint_types.adhd>
+#include <impl/ecs_skeleton/components.adhd>
+#include <impl/ecs_mesh/components.adhd>
+#include <impl/ecs_physics/sync_collider_signatures.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 EcsColliderHasAnySkinnedSync(in ColliderComponent col){
+    if(col.primaryShape.syncSkinnedMesh && col.primaryShape.shapeType == ShapeType::Mesh)
+        return true;
+    for(usize i = 0u; i < col.extraShapes.size(); ++i){
+        in ColliderShapeEntry e = col.extraShapes[i];
+        if(e.syncSkinnedMesh && e.shapeType == ShapeType::Mesh)
+            return true;
+    }
+    return false;
+}
+
+EntityID ResolveSkinnedColliderSkeletonEntity(
+    in EntityID entity,
+    in SkinnedMeshBindingComponent binding,
+    in EcsScopedEntityNames scopedNames,
+    mut World world
+){
+    EntityID skelEnt = binding.skeletonEntity;
+    if((!skelEnt.valid() || !world.alive(skelEnt)) && binding.skeletonEntityName != s_NameNone)
+        skelEnt = scopedNames.resolve(entity, binding.skeletonEntityName);
+    if(!skelEnt.valid() || !world.alive(skelEnt))
+        return entity;
+    return skelEnt;
+}
+
+u64 MixJointMatrixVectorHash(in u64 hIn, in Vector<SkeletonJointMatrix> joints){
+    u64 h = PhysicsHashMixU64(hIn, cast<u64>(joints.size()));
+    for(usize ji = 0u; ji < joints.size(); ++ji){
+        const MatrixSingle jm(joints[ji]);
+        h = PhysicsHashMixVec4(h, jm[0u]);
+        h = PhysicsHashMixVec4(h, jm[1u]);
+        h = PhysicsHashMixVec4(h, jm[2u]);
+    }
+    return h;
+}
+
+u64 ComputeEcsEntitySkinInputSignature(
+    in EntityID entity,
+    in EcsScopedEntityNames scopedNames,
+    mut World world
+){
+    if(!entity.valid() || !world.alive(entity) || !world.hasComponent<SkinnedMeshBindingComponent>(entity))
+        return 0u;
+    in SkinnedMeshBindingComponent binding = world.getComponent<SkinnedMeshBindingComponent>(entity);
+    if(!binding.skin.valid())
+        return 0u;
+    const EntityID skelEnt = ResolveSkinnedColliderSkeletonEntity(entity, binding, scopedNames, world);
+    u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, FoldNameHash64(binding.skin.name().hash()));
+    h = PhysicsHashMixU64(h, cast<u64>(skelEnt.id));
+    if(skelEnt.valid() && world.alive(skelEnt) && world.hasComponent<SkeletonJointPaletteComponent>(skelEnt)){
+        in SkeletonJointPaletteComponent pal = world.getComponent<SkeletonJointPaletteComponent>(skelEnt);
+        h = PhysicsHashMixU64(h, 1u);
+        h = PhysicsHashMixU64(h, cast<u64>(pal.skinningMode));
+        h = MixJointMatrixVectorHash(h, pal.joints);
+    }
+    else if(skelEnt.valid() && world.alive(skelEnt) && world.hasComponent<SkeletonPoseComponent>(skelEnt)){
+        in SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(skelEnt);
+        h = PhysicsHashMixU64(h, 2u);
+        h = PhysicsHashMixU64(h, cast<u64>(pose.skinningMode));
+        h = MixJointMatrixVectorHash(h, pose.localJoints);
+        h = PhysicsHashMixU64(h, cast<u64>(pose.parentJoints.size()));
+        for(usize pi = 0u; pi < pose.parentJoints.size(); ++pi)
+            h = PhysicsHashMixU64(h, cast<u64>(pose.parentJoints[pi]));
+    }
+    if(h == 0u)
+        h = 1u;
+    return h;
+}
+
+b8 TryExtractCpuSkinnedMeshVertices(
+    in EntityID entity,
+    in AssetRef<Mesh> expectedMesh,
+    in Optional<mut AssetManager> assetManager,
+    in EcsScopedEntityNames scopedNames,
+    in b8 copyIndices,
+    mut World world,
+    mut EcsPhysicsAssetCache assetCache,
+    mut EcsPhysicsSyncScratch scratch,
+    mut Vector<f32x4> outVertices,
+    mut Vector<u32> outIndices,
+    mut usize outTriIndexCount
+){
+    outVertices.clear();
+    outIndices.clear();
+    outTriIndexCount = 0u;
+
+    if(!assetManager.has_value() || !entity.valid() || !world.alive(entity) || !world.hasComponent<SkinnedMeshBindingComponent>(entity))
+        return false;
+    in SkinnedMeshBindingComponent binding = world.getComponent<SkinnedMeshBindingComponent>(entity);
+    if(!binding.skin.valid())
+        return false;
+
+    const Name skinName = binding.skin.name();
+    if(assetCache.skinnedColliderDataCache.find(skinName) == assetCache.skinnedColliderDataCache.end()){
+        const auto skinRes = LoadTypedAssetSync<Skin>(assetManager.value(), skinName, "PhysicsSkinnedCollider");
+        if(!skinRes.has_value())
+            return false;
+        in Skin skinAsset = skinRes.value().deref();
+        in AssetRef<Mesh> skinMeshRef = skinAsset.mesh();
+        if(!skinMeshRef.valid())
+            return false;
+        if(expectedMesh.valid() && expectedMesh.name() != skinMeshRef.name())
+            return false;
+
+        const auto meshRes = LoadTypedAssetSync<Mesh>(assetManager.value(), skinMeshRef.name(), "PhysicsSkinnedCollider");
+        if(!meshRes.has_value())
+            return false;
+        in Mesh loadedMesh = meshRes.value().deref();
+        const Expected<Vector<u32>> indicesRes = BuildMeshletTriangleIndices(loadedMesh);
+        if(!indicesRes.has_value())
+            return false;
+        in Vector<f32x3u> restPosStream = loadedMesh.positionStream();
+        if(restPosStream.empty() || indicesRes.value().size() < 3u)
+            return false;
+
+        EcsCachedSkinnedColliderData cachedData;
+        cachedData.meshName = skinMeshRef.name();
+        cachedData.restPositions = restPosStream;
+        cachedData.triangleIndices = indicesRes.value();
+        cachedData.influences = skinAsset.influences();
+        cachedData.inverseBindMatrices = skinAsset.inverseBindMatrices();
+        cachedData.posToSkinIdx.assign(restPosStream.size(), s_NullIndex);
+
+        in Vector<MeshletDesc> meshlets = loadedMesh.meshlets();
+        in Vector<u8> posRefDeltasVec = loadedMesh.meshletPositionRefDeltas();
+        const Span<u8> posRefDeltas(posRefDeltasVec.data(), posRefDeltasVec.size());
+        for(usize mi = 0u; mi < meshlets.size(); ++mi){
+            in MeshletDesc ml = meshlets[mi];
+            if(ml.skinBase == s_MeshMissingStreamIndex)
+                continue;
+            const Expected<MeshletPositionRefEncodingLayout> layoutRes = TryBuildMeshletPositionRefEncodingLayout(ml, true);
+            if(!layoutRes.has_value())
+                continue;
+            const u32 mlPosCount = MeshletPositionCount(ml);
+            for(u32 lvi = 0u; lvi < mlPosCount; ++lvi){
+                const Expected<MeshletPositionStreamRef> refRes = TryDecodeMeshletPositionRefWithLayout(posRefDeltas, ml, layoutRes.value(), lvi, true);
+                if(!refRes.has_value())
+                    continue;
+                const u32 posIdx = refRes.value().position;
+                if(cast<usize>(posIdx) < cachedData.restPositions.size() && cachedData.posToSkinIdx[posIdx] == s_NullIndex)
+                    cachedData.posToSkinIdx[posIdx] = refRes.value().skin;
+            }
+        }
+        assetCache.skinnedColliderDataCache.insert_or_assign(skinName, cachedData);
+    }
+
+    in EcsCachedSkinnedColliderData cached = assetCache.skinnedColliderDataCache.at(skinName);
+    if(expectedMesh.valid() && expectedMesh.name() != cached.meshName)
+        return false;
+
+    in Vector<f32x3u> restPositions = cached.restPositions;
+    outTriIndexCount = cached.triangleIndices.size();
+    if(copyIndices)
+        outIndices = cached.triangleIndices;
+
+    const EntityID skelEnt = ResolveSkinnedColliderSkeletonEntity(entity, binding, scopedNames, world);
+    Span<SkeletonJointMatrix> poseJointsSpan;
+    u32 skinningMode = cast<u32>(SkeletonSkinningMode::LinearBlend);
+    if(skelEnt.valid() && world.alive(skelEnt) && world.hasComponent<SkeletonJointPaletteComponent>(skelEnt)){
+        in SkeletonJointPaletteComponent pal = world.getComponent<SkeletonJointPaletteComponent>(skelEnt);
+        poseJointsSpan = Span<SkeletonJointMatrix>(pal.joints.data(), pal.joints.size());
+        skinningMode = pal.skinningMode;
+    }
+    else if(skelEnt.valid() && world.alive(skelEnt) && world.hasComponent<SkeletonPoseComponent>(skelEnt)){
+        mut Vector<SkeletonJointMatrix> poseJoints = scratch.skinnedPoseJointsScratch;
+        poseJoints.clear();
+        in SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(skelEnt);
+        const Expected<u32> palModeRes = TryBuildStoredJointPaletteVectorFromSkeletonPose(pose, poseJoints);
+        if(!palModeRes.has_value())
+            return false;
+        poseJointsSpan = Span<SkeletonJointMatrix>(poseJoints.data(), poseJoints.size());
+        skinningMode = palModeRes.value();
+    }
+
+    in InfluenceVector influences = cached.influences;
+    if(poseJointsSpan.empty() || influences.empty()){
+        outVertices.resize(restPositions.size());
+        for(usize vi = 0u; vi < restPositions.size(); ++vi)
+            outVertices[vi] = f32x4(restPositions[vi].x, restPositions[vi].y, restPositions[vi].z, 0.0f);
+        return true;
+    }
+
+    in InverseBindMatrixVector invBinds = cached.inverseBindMatrices;
+    const b8 hasInvBinds = !invBinds.empty();
+    if(hasInvBinds && invBinds.size() != poseJointsSpan.size())
+        return false;
+
+    const usize jointCount = poseJointsSpan.size();
+    mut Vector<SkeletonJointMatrix> resolvedMatrices = scratch.skinnedResolvedMatricesScratch;
+    resolvedMatrices.assign(jointCount, SkeletonJointMatrix(MatrixIdentity()));
+    mut Vector<u8> jointValid = scratch.skinnedJointValidScratch;
+    jointValid.assign(jointCount, 0u);
+    b8 useDualQuat = (skinningMode == cast<u32>(SkeletonSkinningMode::DualQuaternion));
+    mut Vector<f32x4> dqReals = scratch.skinnedDqRealsScratch;
+    mut Vector<f32x4> dqDuals = scratch.skinnedDqDualsScratch;
+    if(useDualQuat){
+        dqReals.assign(jointCount, f32x4(0.0f, 0.0f, 0.0f, 1.0f));
+        dqDuals.assign(jointCount, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+    }
+
+    for(usize ji = 0u; ji < jointCount; ++ji){
+        MatrixSingle invBindMat = MatrixIdentity();
+        if(hasInvBinds)
+            invBindMat = MatrixSingle(invBinds[ji]);
+        MatrixSingle resolvedMat = MatrixIdentity();
+        if(TryResolveSkinningJointMatrix3x4Prevalidated(
+            MatrixSingle(poseJointsSpan[ji]),
+            false,
+            hasInvBinds,
+            invBindMat,
+            false,
+            s_SkinValidationEpsilon,
+            resolvedMat
+        )){
+            resolvedMatrices[ji] = SkeletonJointMatrix(resolvedMat);
+            jointValid[ji] = 1u;
+            if(useDualQuat){
+                VectorSingle realQ(0.0f);
+                VectorSingle dualQ(0.0f);
+                if(MatrixTryBuildRigidDualQuaternion(resolvedMat, s_SkeletonAffineEpsilon, s_SkeletonRigidJointEpsilon, realQ, dualQ)){
+                    dqReals[ji] = f32x4(realQ);
+                    dqDuals[ji] = f32x4(dualQ);
+                }
+                else{
+                    useDualQuat = false;
+                }
+            }
+        }
+    }
+
+    mut Vector<f32x4> col0Scratch = scratch.skinnedCol0Scratch;
+    mut Vector<f32x4> col1Scratch = scratch.skinnedCol1Scratch;
+    mut Vector<f32x4> col2Scratch = scratch.skinnedCol2Scratch;
+    mut Vector<f32x4> col3Scratch = scratch.skinnedCol3Scratch;
+    if(!useDualQuat){
+        col0Scratch.resize(jointCount);
+        col1Scratch.resize(jointCount);
+        col2Scratch.resize(jointCount);
+        col3Scratch.resize(jointCount);
+        for(usize ji = 0u; ji < jointCount; ++ji){
+            if(jointValid[ji] == 0u)
+                continue;
+            const MatrixSingle jm(resolvedMatrices[ji]);
+            const VectorSingle r0 = jm[0u];
+            const VectorSingle r1 = jm[1u];
+            const VectorSingle r2 = jm[2u];
+            col0Scratch[ji] = f32x4(r0.x, r1.x, r2.x, 0.0f);
+            col1Scratch[ji] = f32x4(r0.y, r1.y, r2.y, 0.0f);
+            col2Scratch[ji] = f32x4(r0.z, r1.z, r2.z, 0.0f);
+            col3Scratch[ji] = f32x4(r0.w, r1.w, r2.w, 0.0f);
+        }
+    }
+
+    in Vector<u32> posToSkinIdx = cached.posToSkinIdx;
+    outVertices.resize(restPositions.size());
+    for(usize vi = 0u; vi < restPositions.size(); ++vi){
+        const f32x3u rp = restPositions[vi];
+        u32 skinIdx = posToSkinIdx[vi];
+        if(skinIdx == s_NullIndex && vi < influences.size())
+            skinIdx = cast<u32>(vi);
+        if(cast<usize>(skinIdx) >= influences.size()){
+            outVertices[vi] = f32x4(rp.x, rp.y, rp.z, 0.0f);
+            continue;
+        }
+        in SkinInfluence4 inf = influences[skinIdx];
+        const VectorSingle wVec = VectorSingle(inf.weight);
+        const VectorSingle absWVec = Abs(wVec);
+        Array<f32, 4u> wArr;
+        wArr[0u] = wVec.x;
+        wArr[1u] = wVec.y;
+        wArr[2u] = wVec.z;
+        wArr[3u] = wVec.w;
+        Array<f32, 4u> absWArr;
+        absWArr[0u] = absWVec.x;
+        absWArr[1u] = absWVec.y;
+        absWArr[2u] = absWVec.z;
+        absWArr[3u] = absWVec.w;
+
+        if(useDualQuat){
+            VectorSingle blendedReal(0.0f);
+            VectorSingle blendedDual(0.0f);
+            VectorSingle refReal(0.0f);
+            b8 hasRef = false;
+            f32 totalW = 0.0f;
+            for(u32 ii = 0u; ii < 4u; ++ii){
+                const f32 wi = wArr[ii];
+                const u32 ji = cast<u32>(inf.joint[ii]);
+                if(absWArr[ii] <= 1.0e-5f || cast<usize>(ji) >= jointCount || jointValid[ji] == 0u)
+                    continue;
+                VectorSingle rq(dqReals[ji]);
+                VectorSingle dq(dqDuals[ji]);
+                if(!hasRef){
+                    refReal = rq;
+                    hasRef = true;
+                }
+                else if(Dot(refReal, rq) < 0.0f){
+                    rq = -rq;
+                    dq = -dq;
+                }
+                blendedReal = blendedReal + rq * wi;
+                blendedDual = blendedDual + dq * wi;
+                totalW += wi;
+            }
+            if(hasRef && Abs(VectorSingle(totalW)).x > 1.0e-5f){
+                if(NwbNormalizeDualQuaternion(blendedReal, blendedDual, 1.0e-8f)){
+                    outVertices[vi] = f32x4(NwbTransformDualQuaternionPosition(blendedReal, blendedDual, VectorSingle(rp.x, rp.y, rp.z, 0.0f)));
+                    continue;
+                }
+            }
+            outVertices[vi] = f32x4(rp.x, rp.y, rp.z, 0.0f);
+        }
+        else{
+            VectorSingle bCol0(0.0f);
+            VectorSingle bCol1(0.0f);
+            VectorSingle bCol2(0.0f);
+            VectorSingle bCol3(0.0f);
+            f32 totalW = 0.0f;
+            for(u32 ii = 0u; ii < 4u; ++ii){
+                const f32 wi = wArr[ii];
+                const u32 ji = cast<u32>(inf.joint[ii]);
+                if(absWArr[ii] <= 1.0e-5f || cast<usize>(ji) >= jointCount || jointValid[ji] == 0u)
+                    continue;
+                const VectorSingle wSplat(wi);
+                bCol0 = VectorMultiplyAdd(VectorSingle(col0Scratch[ji]), wSplat, bCol0);
+                bCol1 = VectorMultiplyAdd(VectorSingle(col1Scratch[ji]), wSplat, bCol1);
+                bCol2 = VectorMultiplyAdd(VectorSingle(col2Scratch[ji]), wSplat, bCol2);
+                bCol3 = VectorMultiplyAdd(VectorSingle(col3Scratch[ji]), wSplat, bCol3);
+                totalW += wi;
+            }
+            if(Abs(VectorSingle(totalW)).x > 1.0e-5f){
+                const VectorSingle rpVec(rp.x, rp.y, rp.z, 0.0f);
+                const VectorSingle tp = VectorMultiplyAdd(
+                    bCol0,
+                    VectorSplatX(rpVec),
+                    VectorMultiplyAdd(bCol1, VectorSplatY(rpVec), VectorMultiplyAdd(bCol2, VectorSplatZ(rpVec), bCol3))
+                );
+                outVertices[vi] = f32x4(tp * (1.0f / totalW), 0.0f);
+            }
+            else{
+                outVertices[vi] = f32x4(rp.x, rp.y, rp.z, 0.0f);
+            }
+        }
+    }
+    return true;
+}
+
+b8 ApplySkinnedVerticesToSingleMeshShape(
+    in EntityID entity,
+    in ShapeId shapeId,
+    in ColliderShapeEntry entry,
+    in VectorSingle signedScale,
+    in u64 skinInputSig,
+    in Optional<mut AssetManager> assetManager,
+    in EcsScopedEntityNames scopedNames,
+    mut EcsPhysicsAssetCache assetCache,
+    mut EcsPhysicsSyncScratch scratch,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut u64 inOutEntrySig,
+    mut b8 outBodyMassNeedsUpdate
+){
+    outBodyMassNeedsUpdate = false;
+    if(
+        !shapeId.valid()
+        || !physicsWorld.isValidShape(shapeId)
+        || !entry.syncSkinnedMesh
+        || entry.syncCsgCuts
+        || entry.shapeType != ShapeType::Mesh
+        || entry.autoConvexDecompose
+        || entry.compoundHullAsset.valid()
+    )
+        return false;
+
+    const AssetRef<Mesh> fallbackMesh = ResolveEcsShapeEntryFallbackMeshAsset(entity, entry, world);
+    AssetRef<Mesh> expectedMesh = entry.meshAsset;
+    if(!expectedMesh.valid())
+        expectedMesh = fallbackMesh;
+
+    u64 entrySig = PhysicsHashMixU64(skinInputSig, FoldNameHash64(expectedMesh.name().hash()));
+    entrySig = PhysicsHashMixVec4(entrySig, signedScale);
+    entrySig = PhysicsHashMixVec4(entrySig, VectorSingle(entry.localRotation));
+    entrySig = PhysicsHashMixVec4(entrySig, VectorSingle(entry.center));
+    entrySig = PhysicsHashMixF32(entrySig, entry.skinRadius);
+    entrySig = PhysicsHashMixU64(entrySig, cast<u64>(entry.cullBackfaces));
+    if(entrySig == 0u)
+        entrySig = 1u;
+
+    in Shape curShape = physicsWorld.m_shapes[shapeId.index];
+    const b8 hasInlineRefitSlot =
+        curShape.type == ShapeType::Mesh
+        && curShape.geometryIndex < physicsWorld.m_meshOwnedByUser.size()
+        && curShape.geometryIndex < physicsWorld.m_meshRefCounts.size()
+        && physicsWorld.m_meshOwnedByUser[curShape.geometryIndex] == 0u
+        && physicsWorld.m_meshRefCounts[curShape.geometryIndex] == 1u;
+    if(hasInlineRefitSlot && inOutEntrySig == entrySig)
+        return false;
+
+    usize extractedTriIdxCount = 0u;
+    if(!TryExtractCpuSkinnedMeshVertices(
+        entity,
+        expectedMesh,
+        assetManager,
+        scopedNames,
+        !hasInlineRefitSlot,
+        world,
+        assetCache,
+        scratch,
+        scratch.skinnedExtractVertsScratch,
+        scratch.skinnedExtractIndicesScratch,
+        extractedTriIdxCount
+    ))
+        return false;
+
+    const VectorSingle absScale = Abs(signedScale);
+    const f32 maxS = Vector3MaxComponent(absScale).x;
+    const b8 isMirrored = (signedScale.x * signedScale.y * signedScale.z) < 0.0f;
+    const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
+    const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
+    const VectorSingle scaledOffset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
+    const b8 isIdentityXform = !hasRot
+        && !isMirrored
+        && Vector3LessOrEqual(Abs(VectorSingle(entry.center.x, entry.center.y, entry.center.z, 0.0f)), VectorSingle(1.0e-6f))
+        && Vector3LessOrEqual(Abs(VectorSetW(signedScale, 0.0f) - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f)), VectorSingle(1.0e-5f));
+
+    if(!isIdentityXform){
+        TransformEcsPointArray(
+            Span<f32x4>(scratch.skinnedExtractVertsScratch.data(), scratch.skinnedExtractVertsScratch.size()),
+            signedScale,
+            localRot,
+            hasRot,
+            scaledOffset,
+            scratch.skinnedTransformedVertsScratch
+        );
+    }
+
+    Span<f32x4> vertsSpan(scratch.skinnedExtractVertsScratch.data(), scratch.skinnedExtractVertsScratch.size());
+    if(!isIdentityXform)
+        vertsSpan = Span<f32x4>(scratch.skinnedTransformedVertsScratch.data(), scratch.skinnedTransformedVertsScratch.size());
+
+    if(hasInlineRefitSlot && physicsWorld.m_meshShapes[curShape.geometryIndex].triangles.size() * 3u == extractedTriIdxCount){
+        if(physicsWorld.updateShapeMeshVertices(shapeId, vertsSpan)){
+            inOutEntrySig = entrySig;
+            outBodyMassNeedsUpdate = true;
+            return true;
+        }
+    }
+
+    if(hasInlineRefitSlot){
+        in World wRef = world;
+        if(!wRef.hasComponent<SkinnedMeshBindingComponent>(entity))
+            return false;
+        const Name skinName = wRef.getComponent<SkinnedMeshBindingComponent>(entity).skin.name();
+        const auto cacheIt = assetCache.skinnedColliderDataCache.find(skinName);
+        if(cacheIt == assetCache.skinnedColliderDataCache.end())
+            return false;
+        scratch.skinnedExtractIndicesScratch = cacheIt.value().triangleIndices;
+    }
+
+    if(isMirrored)
+        FlipMeshTriangleWindingInPlace(scratch.skinnedExtractIndicesScratch);
+    MeshSidedness sidedness = MeshSidedness::DoubleSided;
+    if(entry.cullBackfaces)
+        sidedness = MeshSidedness::SingleSided;
+    const Expected<MeshShape> builtMesh = MakeMeshShapeWithMaterials(
+        vertsSpan,
+        Span<u32>(scratch.skinnedExtractIndicesScratch.data(), scratch.skinnedExtractIndicesScratch.size()),
+        Max(entry.skinRadius * maxS, 0.0f),
+        sidedness,
+        Span<SurfaceMaterial>(),
+        Span<u16>(),
+        Span<u32>()
+    );
+    if(!builtMesh.has_value() || !physicsWorld.setMeshShape(shapeId, builtMesh.value()))
+        return false;
+    inOutEntrySig = entrySig;
+    outBodyMassNeedsUpdate = true;
+    return true;
+}
+
+void SyncEcsSkinnedMeshColliders(
+    in Optional<mut AssetManager> assetManager,
+    in EcsScopedEntityNames scopedNames,
+    in b8 hasAnyPhysicsParents,
+    mut EcsPhysicsAssetCache assetCache,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    mut EcsPhysicsSyncScratch scratch
+){
+    if(!scratch.skinnedColliderEntrySigs.empty()){
+        scratch.csgEraseScratch.clear();
+        for(in auto kv : scratch.skinnedColliderEntrySigs){
+            const EntityID ent = kv.first;
+            if(!ent.valid() || !world.alive(ent) || !world.hasComponent<ColliderComponent>(ent) || !world.hasComponent<SkinnedMeshBindingComponent>(ent)){
+                scratch.csgEraseScratch.push_back(ent);
+                continue;
+            }
+            if(!EcsColliderHasAnySkinnedSync(world.getComponent<ColliderComponent>(ent)))
+                scratch.csgEraseScratch.push_back(ent);
+        }
+        for(usize ei = 0u; ei < scratch.csgEraseScratch.size(); ++ei)
+            scratch.skinnedColliderEntrySigs.erase(scratch.csgEraseScratch[ei]);
+    }
+
+    if(!assetManager.has_value())
+        return;
+
+    const auto skinnedView = world.view<ColliderComponent, SkinnedMeshBindingComponent, TransformComponent>();
+    if(skinnedView.candidateCount() == 0u)
+        return;
+
+    skinnedView.each(
+        lambda[in assetManager, in scopedNames, in hasAnyPhysicsParents, in entityRecords, mut assetCache, mut world, mut physicsWorld, mut scratch](
+            in EntityID entity,
+            in ColliderComponent col,
+            in SkinnedMeshBindingComponent binding,
+            in TransformComponent xf
+        ) -> void{
+            if(!EcsColliderHasAnySkinnedSync(col) || !binding.skin.valid())
+                return;
+            const auto recIt = entityRecords.find(entity);
+            if(recIt == entityRecords.end())
+                return;
+            if(
+                !recIt.value().hasColliderSync
+                || !recIt.value().primaryShapeId.valid()
+                || !col.boundBodyId.valid()
+                || !physicsWorld.isValidBody(col.boundBodyId)
+            )
+                return;
+
+            VectorSingle worldScale(xf.scale);
+            if(hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity))
+                worldScale = ResolveEntityWorldScaleFast(entity, world, scratch.writeBackPoseCache);
+            const VectorSingle signedScale = ResolveSignedColliderScale(worldScale);
+            const u64 skinInputSig = ComputeEcsEntitySkinInputSignature(entity, scopedNames, world);
+            if(skinInputSig == 0u)
+                return;
+
+            mut Vector<u64> sigs = scratch.skinnedColliderEntrySigs.try_emplace(entity, Vector<u64>()).first.value();
+            const usize totalSlots = 1u + col.extraShapes.size();
+            if(sigs.size() != totalSlots)
+                sigs.resize(totalSlots, 0u);
+
+            b8 anyUpdated = false;
+            if(!recIt.value().hasDecomposedShapes || (col.primaryShape.shapeType == ShapeType::Mesh && !col.primaryShape.autoConvexDecompose && !col.primaryShape.compoundHullAsset.valid())){
+                b8 entryChanged = false;
+                u64 sigVal = sigs[0u];
+                if(ApplySkinnedVerticesToSingleMeshShape(entity, recIt.value().primaryShapeId, col.primaryShape, signedScale, skinInputSig, assetManager, scopedNames, assetCache, scratch, world, physicsWorld, sigVal, entryChanged)){
+                    sigs[0u] = sigVal;
+                    if(entryChanged)
+                        anyUpdated = true;
+                }
+            }
+
+            if(!col.extraShapes.empty()){
+                for(usize ei = 0u; ei < col.extraShapes.size(); ++ei){
+                    ShapeId extraShapeId;
+                    u32 matchCount = 0u;
+                    for(usize si = 0u; si < recIt.value().extraShapeIds.size() && si < recIt.value().extraShapeEntryIndices.size(); ++si){
+                        if(recIt.value().extraShapeEntryIndices[si] == cast<u32>(ei)){
+                            extraShapeId = recIt.value().extraShapeIds[si];
+                            ++matchCount;
+                        }
+                    }
+                    if(matchCount != 1u || !extraShapeId.valid())
+                        continue;
+                    b8 entryChanged = false;
+                    u64 sigVal = sigs[1u + ei];
+                    if(ApplySkinnedVerticesToSingleMeshShape(entity, extraShapeId, col.extraShapes[ei], signedScale, skinInputSig, assetManager, scopedNames, assetCache, scratch, world, physicsWorld, sigVal, entryChanged)){
+                        sigs[1u + ei] = sigVal;
+                        if(entryChanged)
+                            anyUpdated = true;
+                    }
+                }
+            }
+
+            if(anyUpdated){
+                const Expected<BodyType> btExp = physicsWorld.tryGetBodyType(col.boundBodyId);
+                if(btExp.has_value() && btExp.value() == BodyType::Dynamic){
+                    b8 useCustomMass = false;
+                    EntityID massOwner = entity;
+                    if(recIt.value().attachedToParentBody && recIt.value().parentBodyEntity.valid())
+                        massOwner = recIt.value().parentBodyEntity;
+                    if(massOwner.valid() && world.alive(massOwner) && world.hasComponent<RigidBodyComponent>(massOwner))
+                        useCustomMass = world.getComponent<RigidBodyComponent>(massOwner).useCustomMass;
+                    if(!useCustomMass)
+                        physicsWorld.updateBodyMass(col.boundBodyId);
+                }
+            }
+        }
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

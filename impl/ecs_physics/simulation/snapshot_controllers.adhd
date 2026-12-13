@@ -1,0 +1,417 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/snapshot_articulation.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 SnapWriteRagdollInstance<TSink : ISnapshotSink>(in RagdollInstance rag, mut TSink w){
+    if(!w.writeCount(rag.boneBodies.size()))
+        return false;
+    for(usize i = 0u; i < rag.boneBodies.size(); ++i)
+        SnapWriteBodyId(w, rag.boneBodies[i]);
+    if(!w.writeCount(rag.joints.size()))
+        return false;
+    for(usize i = 0u; i < rag.joints.size(); ++i)
+        SnapWriteJointId(rag.joints[i], w);
+    if(!w.writeCount(rag.boneJointIds.size()))
+        return false;
+    for(usize i = 0u; i < rag.boneJointIds.size(); ++i)
+        SnapWriteJointId(rag.boneJointIds[i], w);
+    if(
+        !SnapshotWriteU32Vec(w, rag.parentIndices)
+        || !SnapshotWriteF32Vec(rag.maxMotorTorques, w)
+        || !SnapshotWriteF32Vec(rag.motorHertzes, w)
+        || !SnapshotWriteF32Vec(rag.motorDampings, w)
+    )
+        return false;
+    w.writeB8(rag.enableSelfCollision);
+    w.writeB8(rag.autoExcludeInitialOverlaps);
+    w.writeU8(cast<u8>(rag.mode));
+    if(!w.writeCount(rag.disabledSelfCollisionPairs.size()))
+        return false;
+    for(usize i = 0u; i < rag.disabledSelfCollisionPairs.size(); ++i){
+        in RagdollSelfCollisionPair pair = rag.disabledSelfCollisionPairs[i];
+        w.writeU32(pair.boneA);
+        w.writeU32(pair.boneB);
+    }
+
+    if(!w.writeCount(rag.boneJointToBodyOffsets.size()))
+        return false;
+    for(usize i = 0u; i < rag.boneJointToBodyOffsets.size(); ++i)
+        SnapWriteTransform3D(w, rag.boneJointToBodyOffsets[i]);
+
+    if(!SnapWriteArticulation(rag.articulation, w))
+        return false;
+
+    const Span<f32> inertias = rag.snapshotBoneMaxInertias();
+    if(!w.writeCount(inertias.size()))
+        return false;
+    w.writeF32Span(inertias);
+
+    const Span<Mat3> localInertias = rag.snapshotBoneLocalInertias();
+    if(!w.writeCount(localInertias.size()))
+        return false;
+    for(usize i = 0u; i < localInertias.size(); ++i)
+        SnapWriteMat3(w, localInertias[i]);
+
+    const Span<f32x4> refQuats = rag.snapshotJointRestRefQuats();
+    if(!w.writeCount(refQuats.size()))
+        return false;
+    for(usize i = 0u; i < refQuats.size(); ++i)
+        SnapWriteVec4(w, VectorSingle(refQuats[i]));
+
+    w.writeB8(rag.snapshotArticulationKinematic());
+    const Span<u8> boneKinMask = rag.snapshotArticulationBoneKinMask();
+    if(!w.writeCount(boneKinMask.size()))
+        return false;
+    w.writeBytes(boneKinMask);
+    w.writeB8(rag.isBalanceGrounded);
+    w.writeF32(rag.balanceRecoveryBlend);
+    if(!w.writeCount(rag.hitReactions.size()))
+        return false;
+    for(usize i = 0u; i < rag.hitReactions.size(); ++i){
+        in RagdollHitReactionEntry hr = rag.hitReactions[i];
+        w.writeU32(hr.boneIndex);
+        w.writeF32(hr.remainingTime);
+        w.writeF32(hr.totalDuration);
+        w.writeF32(hr.minStrengthScale);
+    }
+    return true;
+}
+
+b8 SnapReadRagdollInstance(in Span<u8> bytes, mut SnapshotByteReader r, mut RagdollInstance outRag){
+    u32 bodyCnt = 0u;
+    if(!r.readCount(bytes, 8u, bodyCnt))
+        return false;
+    outRag.boneBodies.resize(bodyCnt);
+    for(u32 i = 0u; i < bodyCnt; ++i){
+        if(!r.readBodyId(bytes, outRag.boneBodies[i]))
+            return false;
+    }
+
+    u32 jointCnt = 0u;
+    if(!r.readCount(bytes, 8u, jointCnt))
+        return false;
+    outRag.joints.resize(jointCnt);
+    for(u32 i = 0u; i < jointCnt; ++i){
+        if(!r.readJointId(bytes, outRag.joints[i]))
+            return false;
+    }
+
+    u32 boneJointCnt = 0u;
+    if(!r.readCount(bytes, 8u, boneJointCnt))
+        return false;
+    outRag.boneJointIds.resize(boneJointCnt);
+    for(u32 i = 0u; i < boneJointCnt; ++i){
+        if(!r.readJointId(bytes, outRag.boneJointIds[i]))
+            return false;
+    }
+
+    u8 modeByte = 0u;
+    if(
+        !SnapshotReadU32Vec(bytes, r, outRag.parentIndices)
+        || !SnapshotReadF32Vec(bytes, r, outRag.maxMotorTorques)
+        || !SnapshotReadF32Vec(bytes, r, outRag.motorHertzes)
+        || !SnapshotReadF32Vec(bytes, r, outRag.motorDampings)
+        || !r.readB8(bytes, outRag.enableSelfCollision)
+        || !r.readB8(bytes, outRag.autoExcludeInitialOverlaps)
+        || !r.readU8(bytes, modeByte)
+    )
+        return false;
+    if(modeByte >= cast<u8>(RagdollMode::kCount))
+        return false;
+    outRag.mode = cast<RagdollMode>(modeByte);
+
+    u32 pairCnt = 0u;
+    if(!r.readCount(bytes, 8u, pairCnt))
+        return false;
+    outRag.disabledSelfCollisionPairs.resize(pairCnt);
+    for(u32 i = 0u; i < pairCnt; ++i){
+        mut RagdollSelfCollisionPair pair = outRag.disabledSelfCollisionPairs[i];
+        if(!r.readU32(bytes, pair.boneA) || !r.readU32(bytes, pair.boneB))
+            return false;
+    }
+
+    u32 offCnt = 0u;
+    if(!r.readCount(bytes, 32u, offCnt))
+        return false;
+    outRag.boneJointToBodyOffsets.resize(offCnt);
+    for(u32 i = 0u; i < offCnt; ++i){
+        if(!r.readTransform3D(bytes, outRag.boneJointToBodyOffsets[i]))
+            return false;
+    }
+
+    if(!SnapReadArticulation(bytes, r, outRag.articulation))
+        return false;
+
+    Vector<f32> tmpInertias;
+    Vector<Mat3> tmpLocalInertias;
+    Vector<f32x4> tmpRestQ;
+    if(!SnapshotReadF32Vec(bytes, r, tmpInertias))
+        return false;
+    u32 localInertiaCnt = 0u;
+    if(!r.readCount(bytes, 48u, localInertiaCnt))
+        return false;
+    tmpLocalInertias.resize(localInertiaCnt);
+    for(u32 i = 0u; i < localInertiaCnt; ++i){
+        if(!r.readMat3(bytes, tmpLocalInertias[i]))
+            return false;
+    }
+    b8 artKin = false;
+    Vector<u8> tmpBoneKinMask;
+    b8 balGrounded = false;
+    f32 balBlend = 1.0f;
+    if(
+        !SnapshotReadVec4Vec(bytes, r, tmpRestQ)
+        || !r.readB8(bytes, artKin)
+        || !SnapshotReadU8Vec(bytes, r, tmpBoneKinMask)
+        || !r.readB8(bytes, balGrounded)
+        || !r.readF32(bytes, balBlend)
+    )
+        return false;
+
+    outRag.finalizeSnapshotRestore(
+        Span<f32>(tmpInertias),
+        Span<Mat3>(tmpLocalInertias),
+        Span<f32x4>(tmpRestQ),
+        artKin,
+        Span<u8>(tmpBoneKinMask)
+    );
+    outRag.isBalanceGrounded = balGrounded;
+    outRag.balanceRecoveryBlend = balBlend;
+    u32 hrCnt = 0u;
+    if(!r.readCount(bytes, 16u, hrCnt))
+        return false;
+    outRag.hitReactions.resize(hrCnt);
+    for(u32 i = 0u; i < hrCnt; ++i){
+        mut RagdollHitReactionEntry hr = outRag.hitReactions[i];
+        if(
+            !r.readU32(bytes, hr.boneIndex)
+            || !r.readF32(bytes, hr.remainingTime)
+            || !r.readF32(bytes, hr.totalDuration)
+            || !r.readF32(bytes, hr.minStrengthScale)
+        )
+            return false;
+    }
+    return true;
+}
+
+b8 SnapWriteCharacterController<TSink : ISnapshotSink>(in CharacterController ch, mut TSink w){
+    in CharacterControllerDef def = ch.def;
+    w.writeF32(def.radius);
+    w.writeF32(def.halfHeight);
+    w.writeF32(def.skinWidth);
+    w.writeF32(def.maxSlopeAngleRad);
+    w.writeF32(def.stepUpHeight);
+    w.writeF32(def.stepDownHeight);
+    w.writeF32(def.maxStrength);
+    w.writeF32(def.mass);
+    w.writeF32(def.predictiveContactDistance);
+    w.writeU32(def.maxCollisionIterations);
+    w.writeU32(def.maxConstraintIterations);
+    w.writeU8(cast<u8>(def.shapeType));
+    SnapWriteVec4(w, VectorSingle(def.boxHalfExtents));
+    SnapWriteFilter(w, def.filter);
+    SnapWriteBodyId(w, def.ignoreBodyId);
+    SnapWriteShapeId(w, def.ignoreShapeId);
+    w.writeB8(def.hitSensors);
+    w.writeB8(def.stickToFloor);
+    w.writeB8(def.pushDynamicBodies);
+    w.writeB8(def.applyStandingWeight);
+    w.writeB8(def.followPlatformPitchRoll);
+    w.writeB8(def.enableGravityAndSlopeSlide);
+    w.writeF32(def.gravityScale);
+    w.writeF32(def.slopeSlideAcceleration);
+    w.writeB8(def.inheritPlatformVelocity);
+    SnapWriteVec4(w, VectorSingle(def.up));
+    SnapWriteHullGeometryId(w, def.customHullGeometryId);
+    SnapWriteCompoundGeometryId(w, def.customCompoundGeometryId);
+    SnapWriteVec4(w, VectorSingle(def.customShapeScale));
+    w.writeB8(def.enableGroundFriction);
+    w.writeF32(def.characterFriction);
+    w.writeF32(def.characterRestitution);
+    w.writeB8(def.enableRotationalSweep);
+    w.writeF32(def.swimSubmersionThreshold);
+    w.writeF32(def.swimLinearDamping);
+    w.writeB8(def.enableAirborneStepUp);
+
+    SnapWriteVec4(w, VectorSingle(ch.position));
+    SnapWriteVec4(w, VectorSingle(ch.rotation));
+    SnapWriteVec4(w, VectorSingle(ch.linearVelocity));
+    SnapWriteVec4(w, VectorSingle(ch.angularVelocity));
+    SnapWriteVec4(w, VectorSingle(ch.groundNormal));
+    SnapWriteVec4(w, VectorSingle(ch.groundVelocity));
+    SnapWriteVec4(w, VectorSingle(ch.groundPoint));
+    w.writeU8(cast<u8>(ch.groundState));
+    SnapWriteBodyId(w, ch.groundBodyId);
+    SnapWriteShapeId(w, ch.groundShapeId);
+    w.writeU32(ch.groundTriangleIndex);
+    w.writeU32(ch.groundSubShapeIndex);
+    SnapWriteSurfaceMaterial(w, ch.groundMaterial);
+    w.writeB8(ch.hitCeiling);
+    w.writeB8(ch.isCrushed);
+    w.writeB8(ch.isInWater);
+    w.writeB8(ch.isSwimming);
+    w.writeF32(ch.submergedFraction);
+    w.writeF32(ch.waterSurfaceHeight);
+    SnapWriteVec4(w, VectorSingle(ch.waterFlowVelocity));
+    SnapWriteVec4(w, VectorSingle(ch.waterSurfaceNormal));
+    SnapWriteVec4(w, VectorSingle(ch.platformInheritedVelocity));
+    SnapWriteTransform3D(w, ch.prevGroundTransform);
+    w.writeB8(ch.hasPrevGroundTransform);
+
+    if(!w.writeCount(ch.activeContacts.size()))
+        return false;
+    for(usize i = 0u; i < ch.activeContacts.size(); ++i){
+        in CharacterContactInfo ci = ch.activeContacts[i];
+        SnapWriteShapeId(w, ci.shapeId);
+        w.writeU32(ci.triangleIndex);
+        SnapWriteBodyId(w, ci.bodyId);
+        SnapWriteVec4(w, VectorSingle(ci.point));
+        SnapWriteVec4(w, VectorSingle(ci.normal));
+        w.writeF32(ci.penetrationDepth);
+        w.writeB8(ci.isWalkable);
+    }
+
+    SnapWriteVec4(w, ch.snapshotGroundConveyorVelocity());
+    SnapWriteVec4(w, ch.snapshotPrevProxyRotation());
+    w.writeB8(ch.snapshotHasPrevProxyRotation());
+    SnapWriteVec4(w, ch.groundShapeRotForSnapshot());
+    w.writeF32(ch.ledgeProbeDistance);
+    w.writeB8(ch.onLedge);
+    SnapWriteVec4(w, VectorSingle(ch.ledgeEdgeNormal));
+    w.writeF32(ch.ledgeDropDistance);
+    return true;
+}
+
+b8 SnapReadCharacterController(in Span<u8> bytes, mut SnapshotByteReader r, mut CharacterController outCh){
+    mut CharacterControllerDef def = outCh.def;
+    u8 shapeTypeByte = 0u;
+    if(
+        !r.readF32(bytes, def.radius)
+        || !r.readF32(bytes, def.halfHeight)
+        || !r.readF32(bytes, def.skinWidth)
+        || !r.readF32(bytes, def.maxSlopeAngleRad)
+        || !r.readF32(bytes, def.stepUpHeight)
+        || !r.readF32(bytes, def.stepDownHeight)
+        || !r.readF32(bytes, def.maxStrength)
+        || !r.readF32(bytes, def.mass)
+        || !r.readF32(bytes, def.predictiveContactDistance)
+        || !r.readU32(bytes, def.maxCollisionIterations)
+        || !r.readU32(bytes, def.maxConstraintIterations)
+        || !r.readU8(bytes, shapeTypeByte)
+        || !r.readVec4F(bytes, def.boxHalfExtents.x, def.boxHalfExtents.y, def.boxHalfExtents.z, def.boxHalfExtents.w)
+        || !r.readFilter(bytes, def.filter)
+        || !r.readBodyId(bytes, def.ignoreBodyId)
+        || !r.readShapeId(bytes, def.ignoreShapeId)
+        || !r.readB8(bytes, def.hitSensors)
+        || !r.readB8(bytes, def.stickToFloor)
+        || !r.readB8(bytes, def.pushDynamicBodies)
+        || !r.readB8(bytes, def.applyStandingWeight)
+        || !r.readB8(bytes, def.followPlatformPitchRoll)
+        || !r.readB8(bytes, def.enableGravityAndSlopeSlide)
+        || !r.readF32(bytes, def.gravityScale)
+        || !r.readF32(bytes, def.slopeSlideAcceleration)
+        || !r.readB8(bytes, def.inheritPlatformVelocity)
+        || !r.readVec4F(bytes, def.up.x, def.up.y, def.up.z, def.up.w)
+        || !r.readHullGeometryId(bytes, def.customHullGeometryId)
+        || !r.readCompoundGeometryId(bytes, def.customCompoundGeometryId)
+        || !r.readVec4F(bytes, def.customShapeScale.x, def.customShapeScale.y, def.customShapeScale.z, def.customShapeScale.w)
+        || !r.readB8(bytes, def.enableGroundFriction)
+        || !r.readF32(bytes, def.characterFriction)
+        || !r.readF32(bytes, def.characterRestitution)
+        || !r.readB8(bytes, def.enableRotationalSweep)
+        || !r.readF32(bytes, def.swimSubmersionThreshold)
+        || !r.readF32(bytes, def.swimLinearDamping)
+        || !r.readB8(bytes, def.enableAirborneStepUp)
+    )
+        return false;
+    if(shapeTypeByte >= cast<u8>(CharacterShapeType::kCount))
+        return false;
+    def.shapeType = cast<CharacterShapeType>(shapeTypeByte);
+
+    u8 groundStateByte = 0u;
+    if(
+        !r.readVec4F(bytes, outCh.position.x, outCh.position.y, outCh.position.z, outCh.position.w)
+        || !r.readVec4F(bytes, outCh.rotation.x, outCh.rotation.y, outCh.rotation.z, outCh.rotation.w)
+        || !r.readVec4F(bytes, outCh.linearVelocity.x, outCh.linearVelocity.y, outCh.linearVelocity.z, outCh.linearVelocity.w)
+        || !r.readVec4F(bytes, outCh.angularVelocity.x, outCh.angularVelocity.y, outCh.angularVelocity.z, outCh.angularVelocity.w)
+        || !r.readVec4F(bytes, outCh.groundNormal.x, outCh.groundNormal.y, outCh.groundNormal.z, outCh.groundNormal.w)
+        || !r.readVec4F(bytes, outCh.groundVelocity.x, outCh.groundVelocity.y, outCh.groundVelocity.z, outCh.groundVelocity.w)
+        || !r.readVec4F(bytes, outCh.groundPoint.x, outCh.groundPoint.y, outCh.groundPoint.z, outCh.groundPoint.w)
+        || !r.readU8(bytes, groundStateByte)
+        || !r.readBodyId(bytes, outCh.groundBodyId)
+        || !r.readShapeId(bytes, outCh.groundShapeId)
+        || !r.readU32(bytes, outCh.groundTriangleIndex)
+        || !r.readU32(bytes, outCh.groundSubShapeIndex)
+        || !r.readSurfaceMaterial(bytes, outCh.groundMaterial)
+        || !r.readB8(bytes, outCh.hitCeiling)
+        || !r.readB8(bytes, outCh.isCrushed)
+        || !r.readB8(bytes, outCh.isInWater)
+        || !r.readB8(bytes, outCh.isSwimming)
+        || !r.readF32(bytes, outCh.submergedFraction)
+        || !r.readF32(bytes, outCh.waterSurfaceHeight)
+        || !r.readVec4F(bytes, outCh.waterFlowVelocity.x, outCh.waterFlowVelocity.y, outCh.waterFlowVelocity.z, outCh.waterFlowVelocity.w)
+        || !r.readVec4F(bytes, outCh.waterSurfaceNormal.x, outCh.waterSurfaceNormal.y, outCh.waterSurfaceNormal.z, outCh.waterSurfaceNormal.w)
+        || !r.readVec4F(bytes, outCh.platformInheritedVelocity.x, outCh.platformInheritedVelocity.y, outCh.platformInheritedVelocity.z, outCh.platformInheritedVelocity.w)
+        || !r.readTransform3D(bytes, outCh.prevGroundTransform)
+        || !r.readB8(bytes, outCh.hasPrevGroundTransform)
+    )
+        return false;
+    if(groundStateByte > cast<u8>(CharacterGroundState::InAir))
+        return false;
+    outCh.groundState = cast<CharacterGroundState>(groundStateByte);
+
+    u32 contactCnt = 0u;
+    if(!r.readCount(bytes, 32u, contactCnt))
+        return false;
+    outCh.activeContacts.resize(contactCnt);
+    for(u32 i = 0u; i < contactCnt; ++i){
+        mut CharacterContactInfo ci = outCh.activeContacts[i];
+        if(
+            !r.readShapeId(bytes, ci.shapeId)
+            || !r.readU32(bytes, ci.triangleIndex)
+            || !r.readBodyId(bytes, ci.bodyId)
+            || !r.readVec4F(bytes, ci.point.x, ci.point.y, ci.point.z, ci.point.w)
+            || !r.readVec4F(bytes, ci.normal.x, ci.normal.y, ci.normal.z, ci.normal.w)
+            || !r.readF32(bytes, ci.penetrationDepth)
+            || !r.readB8(bytes, ci.isWalkable)
+        )
+            return false;
+    }
+
+    f32 gcx = 0.0f;
+    f32 gcy = 0.0f;
+    f32 gcz = 0.0f;
+    f32 gcw = 0.0f;
+    f32 prx = 0.0f;
+    f32 pry = 0.0f;
+    f32 prz = 0.0f;
+    f32 prw = 1.0f;
+    b8 hasPrevProxyRot = false;
+    f32 gsrx = 0.0f;
+    f32 gsry = 0.0f;
+    f32 gsrz = 0.0f;
+    f32 gsrw = 1.0f;
+    if(
+        !r.readVec4F(bytes, gcx, gcy, gcz, gcw)
+        || !r.readVec4F(bytes, prx, pry, prz, prw)
+        || !r.readB8(bytes, hasPrevProxyRot)
+        || !r.readVec4F(bytes, gsrx, gsry, gsrz, gsrw)
+        || !r.readF32(bytes, outCh.ledgeProbeDistance)
+        || !r.readB8(bytes, outCh.onLedge)
+        || !r.readVec4F(bytes, outCh.ledgeEdgeNormal.x, outCh.ledgeEdgeNormal.y, outCh.ledgeEdgeNormal.z, outCh.ledgeEdgeNormal.w)
+        || !r.readF32(bytes, outCh.ledgeDropDistance)
+    )
+        return false;
+    outCh.finalizeSnapshotRestore(VectorSingle(gcx, gcy, gcz, gcw), VectorSingle(prx, pry, prz, prw), hasPrevProxyRot, VectorSingle(gsrx, gsry, gsrz, gsrw));
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

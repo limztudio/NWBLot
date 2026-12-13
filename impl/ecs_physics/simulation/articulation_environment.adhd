@@ -1,0 +1,379 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/articulation_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 Articulation::applyFluidVolumeInternal(in PhysicsWorld world, in FluidVolume fluid, in f32 timeSec, in f32 dt){
+    if(!fluid.enabled || dt <= 0.0f || this.linkDefs.empty())
+        return false;
+    const usize n = this.linkDefs.size();
+    if(n != this.linkStates.size())
+        return false;
+
+    if(this.m_cachesDirty)
+        this.ensureLinkCaches();
+    this.ensureForwardKinematicsValid();
+    this.ensureLinkShapeCache(world);
+    const VectorSingle surfNorm = fluid.normalizedSurfaceNormal();
+    Aabb3D fluidBox;
+    if(this.m_aggregateEnvAabbValid && TryBuildFluidQueryAabb(fluid, surfNorm, fluidBox)){
+        if(!AabbOverlapsValues(VectorSingle(this.m_aggregateEnvAabb.lowerBound), VectorSingle(this.m_aggregateEnvAabb.upperBound), VectorSingle(fluidBox.lowerBound), VectorSingle(fluidBox.upperBound)))
+            return false;
+    }
+
+    if(this.m_cachesDirty || this.m_iaList.size() != n || this.m_abcData.size() != n || this.m_linkSubspaces.size() != n)
+        this.computeForwardDynamicsABA(VectorSingle(0.0f));
+
+    const VectorSingle grav = world.gravity();
+    const b8 wantNormal = (fluid.liftCoeff != 0.0f);
+    const f32 fluidDens = fluid.density;
+    const f32 linDrag = fluid.linearDrag;
+    const f32 addedCoeff = Max(0.0f, fluid.addedMassCoeff);
+    const f32 tol = Max(0.0f, fluid.sleepWrenchTolerance);
+    VectorSingle waveT1(0.0f);
+    VectorSingle waveT2(0.0f);
+    fluid.computeSurfaceTangentBasis(surfNorm, waveT1, waveT2);
+    const b8 trustCache = fluid.isPreparedCacheValidForBatch(surfNorm);
+
+    this.m_sweepExtImpScratch.assign(n, SpatialVec());
+    b8 anyWrench = false;
+    b8 anySubmerged = false;
+    b8 wokeOnce = false;
+
+    for(usize i = 0u; i < n; ++i){
+        if(this.isLinkDetached(i))
+            continue;
+        in ArticulationLinkDef d = this.linkDefs[i];
+        in Transform3D lXf = this.linkStates[i].worldTransform;
+        const VectorSingle posL(lXf.position);
+        const VectorSingle rotL = SafeNormalizeQuat(VectorSingle(lXf.rotation));
+        const VectorSingle comLocal(d.comLocal);
+        const VectorSingle comW = TransformPointValues(posL, rotL, comLocal);
+
+        f32 totalVol = 0.0f;
+        f32 subVol = 0.0f;
+        VectorSingle weightedCob(0.0f);
+        f32 areaEst = 0.0f;
+        const b8 hadAnyShapes = ((this.m_selfColLinkHasShapesScratch[i] & 1u) != 0u && this.m_selfColShapeCountsScratch[i] > 0u);
+        if(hadAnyShapes){
+            const usize sOff = cast<usize>(this.m_selfColShapeOffsetsScratch[i]);
+            const usize sCnt = cast<usize>(this.m_selfColShapeCountsScratch[i]);
+            for(usize si = 0u; si < sCnt; ++si){
+                const usize slot = sOff + si;
+                const ShapeId sId = this.m_selfColAllShapesScratch[slot];
+                if(!world.isValidShape(sId))
+                    continue;
+                in Shape s = world.m_shapes[sId.index];
+                if(s.type == ShapeType::Plane && !s.planeShape().isFiniteExtent())
+                    continue;
+                if(!ShouldCollideFilters(s.filter, fluid.filter))
+                    continue;
+                in Aabb3D sBox = this.m_selfColShapeAabbsScratch[slot];
+                AccumulateShapeSubmersion(
+                    world,
+                    s,
+                    posL,
+                    rotL,
+                    VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
+                    sBox,
+                    fluid,
+                    surfNorm,
+                    waveT1,
+                    waveT2,
+                    timeSec,
+                    trustCache,
+                    0u,
+                    this.m_buoyancyScratch,
+                    totalVol,
+                    subVol,
+                    weightedCob,
+                    areaEst
+                );
+            }
+        }
+
+        f32 subFrac = 0.0f;
+        VectorSingle cobW = comW;
+        f32 displacedMass = 0.0f;
+        f32 depth = 0.0f;
+        VectorSingle surfVel(0.0f);
+        VectorSingle localNorm(0.0f);
+        f32 effDens = fluidDens;
+        if(totalVol > 1.0e-6f){
+            if(subVol <= 1.0e-6f)
+                continue;
+            subFrac = Clamp(subVol / totalVol, 0.0f, 1.0f);
+            cobW = weightedCob * (1.0f / subVol);
+            fluid.evaluateSurfaceWithWaveBasisTrusted(cobW, surfNorm, waveT1, waveT2, timeSec, wantNormal, trustCache, depth, surfVel, localNorm);
+            effDens = fluid.effectiveDensityAtDepth(depth);
+            displacedMass = subVol * effDens;
+        }
+        else{
+            if(hadAnyShapes)
+                continue;
+            if(!ShouldCollideFilters(this.contactFilter, fluid.filter))
+                continue;
+            fluid.evaluateSurfaceWithWaveBasisTrusted(comW, surfNorm, waveT1, waveT2, timeSec, wantNormal, trustCache, depth, surfVel, localNorm);
+            const f32 approxVol = Max(1.0e-4f, d.mass) * 0.001f;
+            f32 approxRadius = 0.05f;
+            if(i < this.m_linkApproxEnvRadius.size())
+                approxRadius = this.m_linkApproxEnvRadius[i];
+            else
+                approxRadius = Max(0.05f, Pow(VectorSingle(approxVol * (3.0f / (4.0f * s_Pi))), VectorSingle(1.0f / 3.0f)).x);
+            subFrac = Clamp((depth + approxRadius) / (2.0f * approxRadius), 0.0f, 1.0f);
+            if(subFrac <= 1.0e-5f)
+                continue;
+            effDens = fluid.effectiveDensityAtDepth(depth);
+            displacedMass = approxVol * effDens * subFrac;
+            areaEst = s_Pi * approxRadius * approxRadius * subFrac;
+        }
+        anySubmerged = true;
+        const f32 localQuadDragHalfDens = 0.5f * effDens * fluid.quadraticDrag;
+        const f32 localLiftHalfDens = 0.5f * effDens * fluid.liftCoeff;
+
+        const VectorSingle buoyForce = -grav * displacedMass;
+        const VectorSingle cobLocal = Vector3InverseRotate(cobW - posL, rotL);
+        const VectorSingle vLink = this.linkPointWorldVelocityCached(i, rotL, cobLocal);
+        const VectorSingle vRel = vLink - surfVel;
+        const f32 relSpeed = Length(vRel.xyz);
+        const VectorSingle dragForce = -vRel * (linDrag * subFrac * d.mass) - vRel * (localQuadDragHalfDens * areaEst * relSpeed);
+        VectorSingle liftForce(0.0f);
+        if(wantNormal && relSpeed > 1.0e-5f){
+            const VectorSingle relDir = vRel * (1.0f / relSpeed);
+            const VectorSingle liftDir = SafeNormalizeVec3(localNorm - relDir * Dot(localNorm.xyz, relDir.xyz), localNorm);
+            liftForce = liftDir * (localLiftHalfDens * areaEst * relSpeed * relSpeed);
+        }
+        const f32 addedMass = addedCoeff * displacedMass;
+        const f32 effRatio = d.mass / Max(1.0e-4f, d.mass + addedMass);
+        const VectorSingle totalForce = (buoyForce + dragForce + liftForce) * effRatio - grav * (addedMass * effRatio);
+        const VectorSingle torqueCom = Cross(cobW - comW, totalForce);
+        if(
+            this.isSleeping
+            && !wokeOnce
+            && Length(totalForce.xyz) / Max(1.0e-3f, d.mass) < tol
+            && Length(torqueCom.xyz) / Max(1.0e-3f, d.mass) < tol
+        )
+            continue;
+        wokeOnce = true;
+        const VectorSingle fLocal = Vector3InverseRotate(totalForce * dt, rotL);
+        this.m_sweepExtImpScratch[i] = SpatialVecMake(Cross(cobLocal, fLocal), fLocal);
+        anyWrench = true;
+    }
+    if(anyWrench){
+        if(this.isSleeping)
+            this.wake();
+        if(this.evaluateGeneralImpulseSweep(Span<SpatialVec>(this.m_sweepExtImpScratch), Span<f32x4>(), this.m_impU3, this.m_impDv, this.m_sweepPAccumScratch, this.m_sweepUValScratch))
+            this.applyImpulseSweepDelta(this.m_impU3, this.m_impDv, 1.0f);
+    }
+    this.m_sweepExtImpScratch.assign(n, SpatialVec());
+    return anySubmerged;
+}
+
+void Articulation::applyForceField(in PhysicsWorld world, in ForceField field, in f32 timeSec, in f32 dt){
+    if(!field.enabled || dt <= 0.0f || this.linkDefs.empty())
+        return;
+    if(field.type == ForceFieldType::LocalGravityOverride)
+        this.m_envGravSubtractedScratch.assign(this.linkDefs.size(), 0u);
+    else if(!this.m_envGravSubtractedScratch.empty())
+        this.m_envGravSubtractedScratch.clear();
+    this.applyForceFieldInternal(world, field, timeSec, dt, true, this.m_envGravSubtractedScratch);
+}
+
+void Articulation::applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt){
+    if(dt <= 0.0f || this.linkDefs.empty())
+        return;
+    b8 anyFluidSubmerged = false;
+    for(usize fi = 0u; fi < env.fluids.size(); ++fi){
+        if(this.applyFluidVolumeInternal(world, env.fluids[fi], env.elapsedTimeSec, dt))
+            anyFluidSubmerged = true;
+    }
+    if(anyFluidSubmerged){
+        this.ensureForwardKinematicsValid();
+        this.computeLinkSpatialVelocitiesInternal();
+        const usize nLinks = Min(this.linkDefs.size(), this.linkStates.size());
+        for(usize li = 0u; li < nLinks; ++li){
+            if(this.isLinkDetached(li))
+                continue;
+            in ArticulationLinkDef d = this.linkDefs[li];
+            in ArticulationLinkState s = this.linkStates[li];
+            const VectorSingle lPos(s.worldTransform.position);
+            const VectorSingle lRot = SafeNormalizeQuat(VectorSingle(s.worldTransform.rotation));
+            const VectorSingle comW = TransformPointValues(lPos, lRot, VectorSingle(d.comLocal));
+            const VectorSingle vLocal = VectorSingle(s.spatialVelocity.lin) + Cross(VectorSingle(s.spatialVelocity.ang), VectorSingle(d.comLocal));
+            const VectorSingle vW = Vector3Rotate(vLocal, lRot);
+            const f32 iSum = Max(0.0f, d.inertiaDiag.x + d.inertiaDiag.y + d.inertiaDiag.z);
+            const f32 estRad = Clamp(Sqrt(VectorSingle(iSum / (1.2f * Max(0.05f, d.mass)))).x, 0.15f, 2.0f);
+            env.disturbFluidAndEmitSplash(comW, vW, estRad, Max(1.0f, d.mass), dt);
+        }
+    }
+    b8 hasLocalGravOverride = false;
+    for(usize ffi = 0u; ffi < env.forceFields.size(); ++ffi){
+        in ForceField ff = env.forceFields[ffi];
+        if(ff.enabled && ff.type == ForceFieldType::LocalGravityOverride){
+            hasLocalGravOverride = true;
+            break;
+        }
+    }
+    if(hasLocalGravOverride)
+        this.m_envGravSubtractedScratch.assign(this.linkDefs.size(), 0u);
+    else if(!this.m_envGravSubtractedScratch.empty())
+        this.m_envGravSubtractedScratch.clear();
+    for(usize ffi = 0u; ffi < env.forceFields.size(); ++ffi)
+        this.applyForceFieldInternal(world, env.forceFields[ffi], env.elapsedTimeSec, dt, true, this.m_envGravSubtractedScratch);
+}
+
+void Articulation::updateSensors(in VectorSingle gravity){
+    const usize n = this.linkStates.size();
+    for(usize si = 0u; si < this.imuSensors.size(); ++si){
+        mut ArticulationImuSensor sens = this.imuSensors[si];
+        const usize idx = cast<usize>(sens.linkIndex);
+        if(idx >= n || this.isLinkDetached(idx))
+            continue;
+        in Transform3D lXf = this.linkStates[idx].worldTransform;
+        in SpatialVec vel = this.linkStates[idx].spatialVelocity;
+        SpatialVec acc;
+        if(idx < this.m_imuTotalAccelScratch.size())
+            acc = this.m_imuTotalAccelScratch[idx];
+        else if(idx < this.m_accel.size())
+            acc = this.m_accel[idx];
+        const VectorSingle qLink = SafeNormalizeQuat(VectorSingle(lXf.rotation));
+        const VectorSingle sPos(sens.localPose.position);
+        const VectorSingle qRelS = SafeNormalizeQuat(VectorSingle(sens.localPose.rotation));
+        const VectorSingle qSensorW = SafeNormalizeQuat(QuaternionMultiply(qLink, qRelS));
+        const VectorSingle wLoc(vel.ang);
+        const VectorSingle vLoc(vel.lin);
+        const VectorSingle alphaLoc(acc.ang);
+        const VectorSingle aLinLoc(acc.lin);
+        const VectorSingle aPointLoc = aLinLoc + Cross(wLoc, vLoc) + Cross(alphaLoc, sPos) + Cross(wLoc, Cross(wLoc, sPos));
+        const VectorSingle aPointW = Vector3Rotate(aPointLoc, qLink);
+        sens.linearAccel = f32x4(Vector3InverseRotate(aPointW - gravity, qSensorW), 0.0f);
+        sens.angularVelocity = f32x4(Vector3InverseRotate(wLoc, qRelS), 0.0f);
+        sens.orientation = f32x4(qSensorW);
+    }
+    for(usize si = 0u; si < this.forceTorqueSensors.size(); ++si){
+        mut ArticulationForceTorqueSensor sens = this.forceTorqueSensors[si];
+        const usize idx = cast<usize>(sens.linkIndex);
+        if(idx >= n || this.isLinkDetached(idx))
+            continue;
+        in SpatialVec reac = this.linkStates[idx].measuredReactionForce;
+        const VectorSingle sPos(sens.localPose.position);
+        const VectorSingle qRelS = SafeNormalizeQuat(VectorSingle(sens.localPose.rotation));
+        const VectorSingle tauAtSensorLink = VectorSingle(reac.ang) - Cross(sPos, VectorSingle(reac.lin));
+        sens.force = f32x4(Vector3InverseRotate(VectorSingle(reac.lin), qRelS), 0.0f);
+        sens.torque = f32x4(Vector3InverseRotate(tauAtSensorLink, qRelS), 0.0f);
+    }
+    if(this.contactSensors.size() > 1u && !this.m_contactConstraintsScratch.empty()){
+        this.m_sensorAccumScratch.assign(n, ArticulationContactSensorAccum());
+        for(usize ci = 0u; ci < this.m_contactConstraintsScratch.size(); ++ci){
+            in ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
+            const f32 imp = Max(0.0f, c.lambdaN);
+            if(c.linkIdx < n){
+                mut ArticulationContactSensorAccum accA = this.m_sensorAccumScratch[c.linkIdx];
+                const VectorSingle ptA(c.ptA);
+                const VectorSingle nA(c.normalOut);
+                ++accA.contactCount;
+                accA.totalNormalImpulse += imp;
+                accA.weightedPt = f32x4(VectorSingle(accA.weightedPt) + ptA * imp, 0.0f);
+                accA.weightedN = f32x4(VectorSingle(accA.weightedN) + nA * imp, 0.0f);
+                accA.sumPt = f32x4(VectorSingle(accA.sumPt) + ptA, 0.0f);
+                accA.sumN = f32x4(VectorSingle(accA.sumN) + nA, 0.0f);
+            }
+            if(c.isSelfCollision && c.linkIdxB < n && c.linkIdxB != c.linkIdx){
+                mut ArticulationContactSensorAccum accB = this.m_sensorAccumScratch[c.linkIdxB];
+                const VectorSingle ptB(c.ptB);
+                const VectorSingle nB = VectorSingle(0.0f) - VectorSingle(c.normalOut);
+                ++accB.contactCount;
+                accB.totalNormalImpulse += imp;
+                accB.weightedPt = f32x4(VectorSingle(accB.weightedPt) + ptB * imp, 0.0f);
+                accB.weightedN = f32x4(VectorSingle(accB.weightedN) + nB * imp, 0.0f);
+                accB.sumPt = f32x4(VectorSingle(accB.sumPt) + ptB, 0.0f);
+                accB.sumN = f32x4(VectorSingle(accB.sumN) + nB, 0.0f);
+            }
+        }
+        for(usize si = 0u; si < this.contactSensors.size(); ++si){
+            mut ArticulationContactSensor sens = this.contactSensors[si];
+            sens.contactCount = 0u;
+            sens.totalNormalImpulse = 0.0f;
+            sens.averageContactPoint = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            sens.averageContactNormal = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            const usize idx = cast<usize>(sens.linkIndex);
+            if(idx >= n)
+                continue;
+            in ArticulationContactSensorAccum acc = this.m_sensorAccumScratch[idx];
+            if(acc.contactCount == 0u)
+                continue;
+            sens.contactCount = acc.contactCount;
+            sens.totalNormalImpulse = acc.totalNormalImpulse;
+            if(acc.totalNormalImpulse > 1.0e-7f){
+                const f32 invImp = 1.0f / acc.totalNormalImpulse;
+                sens.averageContactPoint = f32x4(VectorSingle(acc.weightedPt) * invImp, 0.0f);
+                sens.averageContactNormal = f32x4(SafeNormalizeVec3(VectorSingle(acc.weightedN), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+            }
+            else{
+                const f32 invCnt = 1.0f / cast<f32>(acc.contactCount);
+                sens.averageContactPoint = f32x4(VectorSingle(acc.sumPt) * invCnt, 0.0f);
+                sens.averageContactNormal = f32x4(SafeNormalizeVec3(VectorSingle(acc.sumN), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+            }
+        }
+        return;
+    }
+    for(usize si = 0u; si < this.contactSensors.size(); ++si){
+        mut ArticulationContactSensor sens = this.contactSensors[si];
+        sens.contactCount = 0u;
+        sens.totalNormalImpulse = 0.0f;
+        sens.averageContactPoint = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        sens.averageContactNormal = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        const usize idx = cast<usize>(sens.linkIndex);
+        if(idx >= n)
+            continue;
+        VectorSingle weightedPt(0.0f);
+        VectorSingle weightedN(0.0f);
+        VectorSingle sumPt(0.0f);
+        VectorSingle sumN(0.0f);
+        for(usize ci = 0u; ci < this.m_contactConstraintsScratch.size(); ++ci){
+            in ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
+            b8 matches = (c.linkIdx == idx);
+            b8 flipN = false;
+            if(!matches && c.isSelfCollision && c.linkIdxB == idx){
+                matches = true;
+                flipN = true;
+            }
+            if(!matches)
+                continue;
+            VectorSingle pt(c.ptA);
+            VectorSingle norm(c.normalOut);
+            if(flipN){
+                pt = VectorSingle(c.ptB);
+                norm = VectorSingle(0.0f) - norm;
+            }
+            const f32 imp = Max(0.0f, c.lambdaN);
+            ++sens.contactCount;
+            sens.totalNormalImpulse += imp;
+            weightedPt = weightedPt + pt * imp;
+            weightedN = weightedN + norm * imp;
+            sumPt = sumPt + pt;
+            sumN = sumN + norm;
+        }
+        if(sens.contactCount > 0u){
+            if(sens.totalNormalImpulse > 1.0e-7f){
+                const f32 invImp = 1.0f / sens.totalNormalImpulse;
+                sens.averageContactPoint = f32x4(weightedPt * invImp, 0.0f);
+                sens.averageContactNormal = f32x4(SafeNormalizeVec3(weightedN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+            }
+            else{
+                const f32 invCnt = 1.0f / cast<f32>(sens.contactCount);
+                sens.averageContactPoint = f32x4(sumPt * invCnt, 0.0f);
+                sens.averageContactNormal = f32x4(SafeNormalizeVec3(sumN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

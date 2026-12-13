@@ -1,0 +1,1203 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/debug_draw_bodies.adhd>
+#include <impl/ecs_physics/debug_draw_shapes.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendPhysicsDebugScaledLocalAabbObb<TSink : IPhysicsDebugLineSink>(
+    in VectorSingle xfPos,
+    in VectorSingle xfRot,
+    in Aabb3D localAabb,
+    in VectorSingle scale,
+    in VectorSingle color,
+    mut TSink sink,
+    mut PhysicsDebugPhaseBudget budget
+){
+    const VectorSingle lo = VectorSingle(localAabb.lowerBound) * scale;
+    const VectorSingle hi = VectorSingle(localAabb.upperBound) * scale;
+    const VectorSingle cenLocal = (lo + hi) * 0.5f;
+    const VectorSingle he = Max(Abs((hi - lo) * 0.5f), VectorSingle(1.0e-4f, 1.0e-4f, 1.0e-4f, 0.0f));
+    VectorSingle ax(0.0f);
+    VectorSingle ay(0.0f);
+    VectorSingle az(0.0f);
+    ExtractScaledBasisAxes(xfRot, he, ax, ay, az);
+    AppendPhysicsDebugOrientedBoxEdges(TransformDebugPoint(xfPos, xfRot, cenLocal), ax, ay, az, color, sink, budget);
+}
+
+void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
+    in EntityID entity,
+    in CharacterControllerComponent cc,
+    in PhysicsWorld physicsWorld,
+    in PhysicsDebugDrawOptions options,
+    in PhysicsDebugScreenProjector projector,
+    in b8 useProjector,
+    in Optional<in PhysicsSystem> physicsSystemOpt,
+    mut PhysicsDebugDrawScratch scratch,
+    mut TSink sink,
+    mut PhysicsDebugPhaseBudget budget
+){
+    if(!cc.enabled)
+        return;
+    VectorSingle pos = VectorSingle(cc.controller.position);
+    VectorSingle rot = SafeNormalizeQuat(VectorSingle(cc.controller.rotation));
+    if(options.useInterpolatedTransforms && physicsSystemOpt.has_value()){
+        const Expected<Transform3D> interp = physicsSystemOpt.value().tryGetInterpolatedCharacterTransform(entity);
+        if(interp.has_value()){
+            pos = VectorSingle(interp.value().position);
+            rot = SafeNormalizeQuat(VectorSingle(interp.value().rotation));
+        }
+    }
+    const VectorSingle fallbackUp = SafeNormalizeVec3(VectorSingle(cc.controller.def.up), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle up = SafeNormalizeVec3(Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), rot), fallbackUp);
+    const f32 r = cc.controller.def.radius;
+    const f32 hh = cc.controller.def.halfHeight;
+    const VectorSingle boxHe(cc.controller.def.boxHalfExtents);
+    f32 shapeExtent = r + hh;
+    b8 validCustomHull = false;
+    b8 validCustomCompound = false;
+    f32 customTopOff = r + hh;
+    VectorSingle customScale(1.0f, 1.0f, 1.0f, 0.0f);
+    if(cc.controller.def.shapeType == CharacterShapeType::ConvexHull || cc.controller.def.shapeType == CharacterShapeType::Compound){
+        const VectorSingle absS = Abs(VectorSingle(cc.controller.def.customShapeScale, 0.0f));
+        if(IsFinite(absS.xyz)){
+            if(absS.x > 1.0e-4f)
+                customScale = VectorSingle(absS.x, customScale.y, customScale.z, 0.0f);
+            if(absS.y > 1.0e-4f)
+                customScale = VectorSingle(customScale.x, absS.y, customScale.z, 0.0f);
+            if(absS.z > 1.0e-4f)
+                customScale = VectorSingle(customScale.x, customScale.y, absS.z, 0.0f);
+        }
+    }
+    if(cc.controller.def.shapeType == CharacterShapeType::Box){
+        shapeExtent = Length(VectorSingle(boxHe, 0.0f).xyz);
+    }
+    else if(cc.controller.def.shapeType == CharacterShapeType::Sphere){
+        shapeExtent = r;
+    }
+    else if(cc.controller.def.shapeType == CharacterShapeType::ConvexHull && physicsWorld.isHullGeometryValid(cc.controller.def.customHullGeometryId)){
+        validCustomHull = true;
+        in Aabb3D la = physicsWorld.m_hullLocalAabbs[cc.controller.def.customHullGeometryId.index];
+        const VectorSingle lo = VectorSingle(la.lowerBound) * customScale;
+        const VectorSingle hi = VectorSingle(la.upperBound) * customScale;
+        shapeExtent = Max(Length(VectorSingle(lo, 0.0f).xyz), Length(VectorSingle(hi, 0.0f).xyz));
+        customTopOff = Max(Abs(hi.y), 0.05f);
+    }
+    else if(cc.controller.def.shapeType == CharacterShapeType::Compound && physicsWorld.isCompoundGeometryValid(cc.controller.def.customCompoundGeometryId)){
+        validCustomCompound = true;
+        in Aabb3D la = physicsWorld.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index].localAabb;
+        const VectorSingle lo = VectorSingle(la.lowerBound) * customScale;
+        const VectorSingle hi = VectorSingle(la.upperBound) * customScale;
+        shapeExtent = Max(Length(VectorSingle(lo, 0.0f).xyz), Length(VectorSingle(hi, 0.0f).xyz));
+        customTopOff = Max(Abs(hi.y), 0.05f);
+    }
+    const VectorSingle vel = VectorSingle(cc.controller.linearVelocity);
+    f32 cullR = shapeExtent + cc.controller.def.skinWidth + 0.1f;
+    VectorSingle velArrow(0.0f);
+    f32 velOutLen = 0.0f;
+    const b8 hasVel = ScaleAndClampDebugVector(vel, 0.25f, 1.0e-5f, 2.0f, velArrow, velOutLen);
+    if(hasVel)
+        cullR = Max(cullR, velOutLen + 0.1f);
+    if(useProjector && !projector.isSphereVisible(pos, cullR))
+        return;
+    if(IsPhysicsDebugPhaseFull(sink, budget)){
+        budget.noteOverflow();
+        return;
+    }
+
+    VectorSingle charCol(0.25f, 0.85f, 0.98f, 0.95f);
+    VectorSingle groundCol(0.98f, 0.92f, 0.25f, 0.95f);
+    if(cc.controller.groundState == CharacterGroundState::OnGround){
+        charCol = VectorSingle(0.25f, 0.95f, 0.55f, 0.95f);
+        groundCol = VectorSingle(0.25f, 0.98f, 0.45f, 0.95f);
+    }
+    else if(cc.controller.groundState == CharacterGroundState::OnSteepGround){
+        charCol = VectorSingle(0.98f, 0.55f, 0.15f, 0.95f);
+        groundCol = VectorSingle(0.98f, 0.55f, 0.15f, 0.95f);
+    }
+    else if(cc.controller.groundState == CharacterGroundState::NotSupported){
+        charCol = VectorSingle(0.98f, 0.88f, 0.22f, 0.95f);
+        groundCol = VectorSingle(0.98f, 0.88f, 0.22f, 0.95f);
+    }
+
+    if(cc.controller.def.shapeType == CharacterShapeType::Box){
+        VectorSingle ax(0.0f); VectorSingle ay(0.0f); VectorSingle az(0.0f);
+        ExtractScaledBasisAxes(rot, boxHe, ax, ay, az);
+        AppendPhysicsDebugOrientedBoxEdges(pos, ax, ay, az, charCol, sink, budget);
+        if(cc.controller.def.skinWidth > 1.0e-4f){
+            const VectorSingle swHe = boxHe + VectorSingle(cc.controller.def.skinWidth);
+            ExtractScaledBasisAxes(rot, swHe, ax, ay, az);
+            AppendPhysicsDebugOrientedBoxEdges(pos, ax, ay, az, VectorSingle(charCol.x, charCol.y, charCol.z, 0.40f), sink, budget);
+        }
+    }
+    else if(cc.controller.def.shapeType == CharacterShapeType::Cylinder){
+        VectorSingle ex(0.0f); VectorSingle ey(0.0f); VectorSingle ez(0.0f);
+        ExtractScaledBasisAxes(rot, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), ex, ey, ez);
+        const VectorSingle top = pos + ey * hh;
+        const VectorSingle bot = pos - ey * hh;
+        const VectorSingle exR = ex * r;
+        const VectorSingle ezR = ez * r;
+        AppendPhysicsDebugCylinderWireframe(top, bot, exR, ezR, charCol, sink, budget);
+        if(cc.controller.def.skinWidth > 1.0e-4f){
+            const VectorSingle skinCol(charCol.x, charCol.y, charCol.z, 0.40f);
+            const f32 rOut = r + cc.controller.def.skinWidth;
+            const VectorSingle tOut = pos + ey * (hh + cc.controller.def.skinWidth);
+            const VectorSingle bOut = pos - ey * (hh + cc.controller.def.skinWidth);
+            AppendPhysicsDebugCircleAxes(tOut, ex * rOut, ez * rOut, skinCol, sink, budget);
+            AppendPhysicsDebugCircleAxes(bOut, ex * rOut, ez * rOut, skinCol, sink, budget);
+        }
+    }
+    else if(cc.controller.def.shapeType == CharacterShapeType::Sphere){
+        VectorSingle rx(0.0f); VectorSingle ry(0.0f); VectorSingle rz(0.0f);
+        ExtractScaledBasisAxes(rot, VectorSingle(r, r, r, 0.0f), rx, ry, rz);
+        AppendPhysicsDebugSphereWireframeAxes(pos, rx, ry, rz, charCol, sink, budget);
+        if(cc.controller.def.skinWidth > 1.0e-4f){
+            const VectorSingle skinCol(charCol.x, charCol.y, charCol.z, 0.40f);
+            const f32 rOut = r + cc.controller.def.skinWidth;
+            ExtractScaledBasisAxes(rot, VectorSingle(rOut, rOut, rOut, 0.0f), rx, ry, rz);
+            AppendPhysicsDebugCircleAxes(pos, rx, ry, skinCol, sink, budget);
+        }
+    }
+    else if(validCustomHull){
+        const u32 hIdx = cc.controller.def.customHullGeometryId.index;
+        AppendPhysicsDebugHullWithSkin(pos, rot, physicsWorld.m_hullShapes[hIdx], customScale, charCol, cc.controller.def.skinWidth, VectorSingle(charCol.x, charCol.y, charCol.z, 0.40f), sink, budget);
+    }
+    else if(validCustomCompound){
+        in CompoundShape comp = physicsWorld.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index];
+        AppendPhysicsDebugScaledLocalAabbObb(pos, rot, comp.localAabb, customScale, VectorSingle(charCol.x, charCol.y, charCol.z, 0.35f), sink, budget);
+        AppendPhysicsDebugShapeGeomScaled(physicsWorld, ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), cc.controller.def.customCompoundGeometryId.index, pos, rot, customScale, 0u, projector, useProjector, true, false, false, charCol, scratch, sink, budget);
+    }
+    else{
+        AppendPhysicsDebugCapsuleShape(pos - up * hh, pos + up * hh, r, r, charCol, sink, budget);
+        if(cc.controller.def.skinWidth > 1.0e-4f){
+            const f32 rOut = r + cc.controller.def.skinWidth;
+            AppendPhysicsDebugCapsuleShape(pos - up * hh, pos + up * hh, rOut, rOut, VectorSingle(charCol.x, charCol.y, charCol.z, 0.40f), sink, budget);
+        }
+    }
+
+    if(cc.controller.groundState != CharacterGroundState::InAir && !IsPhysicsDebugPhaseFull(sink, budget)){
+        const VectorSingle gp = VectorSingle(cc.controller.groundPoint);
+        const VectorSingle gn = SafeNormalizeVec3(VectorSingle(cc.controller.groundNormal), up);
+        AppendPhysicsDebugCompactArrow(gp, gp + gn * 0.35f, 0.07f, 0.03f, groundCol, sink, budget);
+    }
+    if(cc.controller.hitCeiling && !IsPhysicsDebugPhaseFull(sink, budget)){
+        f32 topOff = hh + r;
+        if(cc.controller.def.shapeType == CharacterShapeType::Box)
+            topOff = boxHe.y;
+        else if(cc.controller.def.shapeType == CharacterShapeType::Cylinder)
+            topOff = hh;
+        else if(cc.controller.def.shapeType == CharacterShapeType::Sphere)
+            topOff = r;
+        else if(validCustomHull || validCustomCompound)
+            topOff = customTopOff;
+        const VectorSingle ceilPt = pos + up * topOff;
+        const VectorSingle ceilCol(0.98f, 0.22f, 0.22f, 0.98f);
+        AppendPhysicsDebugLine(ceilPt - VectorSingle(0.08f, 0.0f, 0.0f, 0.0f), ceilPt + VectorSingle(0.08f, 0.0f, 0.0f, 0.0f), ceilCol, sink, budget);
+        AppendPhysicsDebugLine(ceilPt - VectorSingle(0.0f, 0.0f, 0.08f, 0.0f), ceilPt + VectorSingle(0.0f, 0.0f, 0.08f, 0.0f), ceilCol, sink, budget);
+    }
+    for(usize ci = 0u; ci < cc.controller.activeContacts.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++ci){
+        in CharacterContactInfo cInfo = cc.controller.activeContacts[ci];
+        const VectorSingle cp = VectorSingle(cInfo.point);
+        const VectorSingle cn = SafeNormalizeVec3(VectorSingle(cInfo.normal), up);
+        VectorSingle cCol(0.98f, 0.45f, 0.18f, 0.90f);
+        if(cInfo.isWalkable)
+            cCol = VectorSingle(0.25f, 0.98f, 0.55f, 0.90f);
+        AppendPhysicsDebugLine(cp - VectorSingle(0.04f, 0.0f, 0.0f, 0.0f), cp + VectorSingle(0.04f, 0.0f, 0.0f, 0.0f), cCol, sink, budget);
+        AppendPhysicsDebugLine(cp - VectorSingle(0.0f, 0.0f, 0.04f, 0.0f), cp + VectorSingle(0.0f, 0.0f, 0.04f, 0.0f), cCol, sink, budget);
+        AppendPhysicsDebugCompactArrow(cp, cp + cn * 0.22f, 0.05f, 0.022f, cCol, sink, budget);
+        if(cInfo.penetrationDepth > 1.0e-4f)
+            AppendPhysicsDebugLine(cp, cp - cn * Min(cInfo.penetrationDepth, 0.35f), VectorSingle(0.95f, 0.15f, 0.85f, 0.95f), sink, budget);
+    }
+    if(hasVel && !IsPhysicsDebugPhaseFull(sink, budget))
+        AppendPhysicsDebugCompactArrow(pos, pos + velArrow, 0.09f, 0.036f, VectorSingle(0.20f, 0.95f, 0.95f, 0.95f), sink, budget);
+}
+
+void AppendEcsVehicleDebugLineItem<TSink : IPhysicsDebugLineSink>(
+    in VehicleComponent vc,
+    in PhysicsWorld physicsWorld,
+    in PhysicsDebugDrawOptions options,
+    in PhysicsDebugScreenProjector projector,
+    in b8 useProjector,
+    in Optional<in PhysicsSystem> physicsSystemOpt,
+    in VectorSingle suspCol,
+    in VectorSingle wheelCol,
+    mut PhysicsDebugDrawScratch scratch,
+    mut TSink sink,
+    mut PhysicsDebugPhaseBudget budget
+){
+    if(!vc.enabled || !vc.controller.chassisBodyId.valid())
+        return;
+    const u32 chIdx = vc.controller.chassisBodyId.index;
+    if(chIdx >= physicsWorld.m_bodies.size())
+        return;
+    in Body chBody = physicsWorld.m_bodies[chIdx];
+    if(!chBody.alive || chBody.generation != vc.controller.chassisBodyId.generation || (!options.drawDisabledBodies && chBody.setIndex == s_DisabledSetIndex))
+        return;
+    VectorSingle chassisPos(0.0f);
+    VectorSingle chassisRot(0.0f, 0.0f, 0.0f, 1.0f);
+    ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, chIdx, chBody, scratch, chassisPos, chassisRot);
+    const VectorSingle chassisQ = SafeNormalizeQuat(chassisRot);
+    const Transform3D chassisXf(chassisPos, chassisQ);
+    VectorSingle trailerPos = chassisPos;
+    VectorSingle trailerRot = chassisRot;
+    b8 hasTrailer = false;
+    if(vc.controller.trailerBodyId.valid()){
+        const u32 trIdx = vc.controller.trailerBodyId.index;
+        if(trIdx < physicsWorld.m_bodies.size()){
+            in Body trBody = physicsWorld.m_bodies[trIdx];
+            if(trBody.alive && trBody.generation == vc.controller.trailerBodyId.generation && trBody.setIndex < physicsWorld.m_solverSets.size() && trBody.localIndex < physicsWorld.m_solverSets[trBody.setIndex].sims.size() && (options.drawDisabledBodies || trBody.setIndex != s_DisabledSetIndex)){
+                ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, trIdx, trBody, scratch, trailerPos, trailerRot);
+                hasTrailer = true;
+            }
+        }
+    }
+    const VectorSingle trailerQ = SafeNormalizeQuat(trailerRot);
+    const Transform3D trailerXf(trailerPos, trailerQ);
+    if(hasTrailer && !IsPhysicsDebugPhaseFull(sink, budget)){
+        const VectorSingle hitchA = TransformPointValues(chassisPos, chassisQ, VectorSingle(vc.trailerLocalHitchChassis));
+        const VectorSingle hitchB = TransformPointValues(trailerPos, trailerQ, VectorSingle(vc.trailerLocalHitchTrailer));
+        const VectorSingle hitchCol(0.95f, 0.78f, 0.25f, 0.92f);
+        AppendPhysicsDebugLine(hitchA, hitchB, hitchCol, sink, budget);
+        AppendPhysicsDebugCrossMarker(hitchA, 0.05f, hitchCol, sink, budget);
+        AppendPhysicsDebugCrossMarker(hitchB, 0.05f, hitchCol, sink, budget);
+    }
+    f32 interpAlpha = 1.0f;
+    if(options.useInterpolatedTransforms && physicsSystemOpt.has_value())
+        interpAlpha = Clamp(physicsSystemOpt.value().interpolationAlpha(), 0.0f, 1.0f);
+    const usize wCount = Min(vc.controller.wheelDefs.size(), vc.controller.wheelStates.size());
+    const VectorSingle wheelContactCol(0.25f, 0.98f, 0.45f, 0.95f);
+    for(usize wi = 0u; wi < wCount; ++wi){
+        in VehicleWheelDef wd = vc.controller.wheelDefs[wi];
+        VehicleWheelState interpState = vc.controller.wheelStates[wi];
+        interpState.suspensionLength = Lerp(VectorSingle(interpState.prevSuspensionLength), VectorSingle(interpState.suspensionLength), VectorSingle(interpAlpha)).x;
+        Transform3D ownerXf = chassisXf;
+        VectorSingle ownerPos = chassisPos;
+        VectorSingle ownerQ = chassisQ;
+        if(hasTrailer && wd.attachedToTrailer){
+            ownerXf = trailerXf;
+            ownerPos = trailerPos;
+            ownerQ = trailerQ;
+        }
+        const Transform3D wheelXf = vc.controller.computeInterpolatedWheelWorldTransform(ownerXf, wi, interpAlpha);
+        const VectorSingle attachW = TransformPointValues(ownerPos, ownerQ, VectorSingle(wd.attachmentPoint));
+        const VectorSingle sDirW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(wd.suspensionDirection), ownerQ), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+        const VectorSingle wheelPos = VectorSingle(wheelXf.position);
+        if(useProjector && !projector.isSphereVisible((attachW + wheelPos) * 0.5f, wd.wheelRadius + wd.wheelWidth * 0.5f + Abs(VectorSingle(interpState.suspensionLength)).x * 0.5f + 0.35f))
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+
+        VectorSingle activeSuspCol = suspCol;
+        const f32 minSusp = Max(0.0f, wd.suspensionRestLength - wd.suspensionMaxTravel);
+        if(interpState.suspensionLength <= minSusp + 1.0e-3f)
+            activeSuspCol = VectorSingle(0.98f, 0.25f, 0.20f, 0.98f);
+        AppendPhysicsDebugLine(attachW, wheelPos, activeSuspCol, sink, budget);
+
+        const VectorSingle wq = SafeNormalizeQuat(VectorSingle(wheelXf.rotation));
+        const VectorSingle wAxle = SafeNormalizeVec3(Vector3Rotate(VectorSingle(wd.axleAxis), wq), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        VectorSingle wFwd = Vector3Rotate(VectorSingle(wd.forwardAxis), wq);
+        wFwd = wFwd - wAxle * Dot(wFwd.xyz, wAxle.xyz);
+        if(LengthSq(VectorSingle(wFwd, 0.0f).xyz) <= s_NormalizeEpsilonSq){
+            VectorSingle dummyV(0.0f);
+            ComputePhysicsDebugBasisFromUnitAxis(wAxle, wFwd, dummyV);
+        }
+        else{
+            wFwd = SafeNormalizeVec3(wFwd, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        }
+        const VectorSingle wUp = VectorSingle(Cross(wAxle, wFwd), 0.0f);
+
+        const VectorSingle restPt = attachW + sDirW * wd.suspensionRestLength;
+        const VectorSingle maxTravelPt = attachW + sDirW * (wd.suspensionRestLength + wd.suspensionMaxTravel);
+        AppendPhysicsDebugLine(restPt - wAxle * 0.06f, restPt + wAxle * 0.06f, VectorSingle(0.98f, 0.88f, 0.25f, 0.90f), sink, budget);
+        AppendPhysicsDebugLine(maxTravelPt - wAxle * 0.05f, maxTravelPt + wAxle * 0.05f, VectorSingle(0.65f, 0.65f, 0.72f, 0.75f), sink, budget);
+
+        const f32 halfW = Max(0.02f, wd.wheelWidth * 0.5f);
+        const VectorSingle rimPosA = wheelPos - wAxle * halfW;
+        const VectorSingle rimPosB = wheelPos + wAxle * halfW;
+        VectorSingle activeWheelCol = wheelCol;
+        if(interpState.isGrounded){
+            const f32 slipMag = Clamp(Abs(VectorSingle(interpState.longitudinalSlip)).x + Abs(VectorSingle(interpState.lateralSlip)).x, 0.0f, 1.0f);
+            activeWheelCol = Lerp(wheelCol, VectorSingle(0.98f, 0.35f, 0.18f, 0.98f), VectorSingle(slipMag * 0.8f));
+        }
+        AppendPhysicsDebugCylinderWireframe(rimPosA, rimPosB, wFwd * wd.wheelRadius, wUp * wd.wheelRadius, activeWheelCol, sink, budget);
+        AppendPhysicsDebugLine(wheelPos - wFwd * wd.wheelRadius, wheelPos + wFwd * wd.wheelRadius, VectorSingle(0.98f, 0.95f, 0.45f, 0.95f), sink, budget);
+
+        if(interpState.isGrounded && interpState.groundBodyId.valid() && !IsPhysicsDebugPhaseFull(sink, budget)){
+            const VectorSingle cp = wheelPos + sDirW * wd.wheelRadius;
+            const VectorSingle cn = SafeNormalizeVec3(VectorSingle(interpState.contactNormal), -sDirW);
+            const f32 cSz = 0.04f;
+            AppendPhysicsDebugLine(cp - VectorSingle(cSz, 0.0f, 0.0f, 0.0f), cp + VectorSingle(cSz, 0.0f, 0.0f, 0.0f), wheelContactCol, sink, budget);
+            AppendPhysicsDebugLine(cp - VectorSingle(0.0f, 0.0f, cSz, 0.0f), cp + VectorSingle(0.0f, 0.0f, cSz, 0.0f), wheelContactCol, sink, budget);
+            AppendPhysicsDebugCompactArrow(cp, cp + cn * 0.25f, 0.06f, 0.025f, wheelContactCol, sink, budget);
+            if(options.drawVehicleForces){
+                VectorSingle latVec(0.0f);
+                VectorSingle fwdVec(0.0f);
+                f32 forceLen = 0.0f;
+                const VectorSingle wFwdFlat = SafeNormalizeVec3(wFwd - cn * Dot(wFwd.xyz, cn.xyz), wFwd);
+                const VectorSingle wLatFlat = SafeNormalizeVec3(Cross(cn, wFwdFlat), wAxle);
+                if(ScaleAndClampDebugVector(cn * interpState.suspensionForce, 2.0e-4f, 1.0e-4f, 1.0f, latVec, forceLen))
+                    AppendPhysicsDebugCompactArrow(cp, cp + latVec, 0.07f, 0.03f, VectorSingle(0.35f, 0.95f, 0.98f, 0.95f), sink, budget);
+                if(ScaleAndClampDebugVector(wFwdFlat * interpState.longitudinalForce, 2.0e-4f, 1.0e-4f, 1.0f, fwdVec, forceLen))
+                    AppendPhysicsDebugCompactArrow(cp, cp + fwdVec, 0.07f, 0.03f, VectorSingle(0.98f, 0.88f, 0.20f, 0.95f), sink, budget);
+                if(ScaleAndClampDebugVector(wLatFlat * interpState.lateralForce, 2.0e-4f, 1.0e-4f, 1.0f, latVec, forceLen))
+                    AppendPhysicsDebugCompactArrow(cp, cp + latVec, 0.07f, 0.03f, VectorSingle(0.98f, 0.30f, 0.65f, 0.95f), sink, budget);
+            }
+        }
+    }
+}
+
+void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
+    in EntityID entity,
+    mut World ecsWorld,
+    in RagdollComponent rc,
+    in PhysicsWorld physicsWorld,
+    in PhysicsDebugDrawOptions options,
+    in PhysicsDebugScreenProjector projector,
+    in b8 useProjector,
+    in Optional<in PhysicsSystem> physicsSystemOpt,
+    in EcsScopedEntityNames scopedNames,
+    in VectorSingle boneCol,
+    in VectorSingle jointCol,
+    mut PhysicsDebugDrawScratch scratch,
+    mut TSink sink,
+    mut PhysicsDebugPhaseBudget budget
+){
+    if(!rc.enabled || !rc.initialized || rc.instance.boneBodies.empty())
+        return;
+    const VectorSingle kinematicBoneCol(0.98f, 0.86f, 0.22f, 0.95f);
+    const usize boneCount = rc.instance.boneBodies.size();
+    for(usize bi = 0u; bi < boneCount; ++bi){
+        const BodyId bId = rc.instance.boneBodies[bi];
+        if(!bId.valid() || bId.index >= physicsWorld.m_bodies.size())
+            continue;
+        in Body body = physicsWorld.m_bodies[bId.index];
+        if(!body.alive || body.generation != bId.generation || (!options.drawDisabledBodies && body.setIndex == s_DisabledSetIndex))
+            continue;
+        if(body.setIndex >= physicsWorld.m_solverSets.size() || body.localIndex >= physicsWorld.m_solverSets[body.setIndex].sims.size())
+            continue;
+        VectorSingle bPos(0.0f);
+        VectorSingle bRot(0.0f, 0.0f, 0.0f, 1.0f);
+        ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, bId.index, body, scratch, bPos, bRot);
+
+        b8 hasParent = false;
+        VectorSingle pPos = bPos;
+        if(bi < rc.instance.parentIndices.size()){
+            const u32 pIdx = rc.instance.parentIndices[bi];
+            if(pIdx != s_NullIndex && cast<usize>(pIdx) < boneCount){
+                const BodyId pId = rc.instance.boneBodies[pIdx];
+                if(pId.valid() && pId.index < physicsWorld.m_bodies.size()){
+                    in Body pBody = physicsWorld.m_bodies[pId.index];
+                    if(pBody.alive && pBody.generation == pId.generation && pBody.setIndex < physicsWorld.m_solverSets.size() && pBody.localIndex < physicsWorld.m_solverSets[pBody.setIndex].sims.size()){
+                        VectorSingle pRot(0.0f, 0.0f, 0.0f, 1.0f);
+                        ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, pId.index, pBody, scratch, pPos, pRot);
+                        hasParent = true;
+                    }
+                }
+            }
+        }
+        if(useProjector){
+            const f32 cullR = Length(VectorSingle(bPos - pPos, 0.0f).xyz) * 0.5f + 0.35f;
+            if(!projector.isSphereVisible((bPos + pPos) * 0.5f, cullR))
+                continue;
+        }
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        b8 isBoneKinematic = rc.kinematic;
+        if(!isBoneKinematic && bi < rc.boneKinematicMask.size() && rc.boneKinematicMask[bi])
+            isBoneKinematic = true;
+        VectorSingle activeBoneCol = boneCol;
+        if(isBoneKinematic)
+            activeBoneCol = kinematicBoneCol;
+        if(hasParent)
+            AppendPhysicsDebugLine(pPos, bPos, activeBoneCol, sink, budget);
+        AppendPhysicsDebugCrossMarker(bPos, 0.045f, jointCol, sink, budget);
+        if(!options.drawShapes){
+            const VectorSingle shapeCol(activeBoneCol.x, activeBoneCol.y, activeBoneCol.z, 0.55f);
+            u32 sId = body.headShapeId;
+            while(sId != s_NullIndex && cast<usize>(sId) < physicsWorld.m_shapes.size() && !IsPhysicsDebugPhaseFull(sink, budget)){
+                in Shape bShape = physicsWorld.m_shapes[sId];
+                if(bShape.alive())
+                    AppendPhysicsDebugSingleShape(physicsWorld, bShape, bPos, bRot, projector, useProjector, true, false, options.deduplicateMeshEdges, shapeCol, scratch, sink, budget);
+                sId = bShape.nextShapeId;
+            }
+        }
+    }
+
+    const b8 wantTargetPose = options.drawRagdollTargetPose && (rc.driveFromSkeleton || (rc.driveToPose && !rc.targetPose.empty()));
+    if(wantTargetPose && !IsPhysicsDebugPhaseFull(sink, budget)){
+        scratch.ragdollTargetScratch.clear();
+        if(rc.driveFromSkeleton){
+            EntityID skelEnt = rc.skeletonEntity;
+            if(!skelEnt.valid() || !ecsWorld.alive(skelEnt)){
+                const u64 scopedSig = cast<u64>(scopedNames.index.fallback.size()) | (cast<u64>(scopedNames.entityToScope.size()) << 32u);
+                mut EcsResolvedNamedEntityCacheEntry sCache = scratch.ragdollSkeletonNameCache.try_emplace(entity, EcsResolvedNamedEntityCacheEntry()).first.value();
+                if(!TryGetCachedResolvedEntity(sCache, rc.skeletonEntityName, scopedSig, ecsWorld, skelEnt)){
+                    skelEnt = ResolveEcsSkeletonTargetEntity(entity, rc.skeletonEntity, rc.skeletonEntityName, scopedNames, ecsWorld);
+                    StoreCachedResolvedEntity(rc.skeletonEntityName, skelEnt, scopedSig, ecsWorld, sCache);
+                }
+            }
+            ComputeRagdollBoneToJointOffsetsFromDef(rc, scratch.ragdollOffsetsScratch);
+            BuildEcsRagdollSkeletonWorldTargetPose(
+                entity,
+                skelEnt,
+                rc,
+                Span<Transform3D>(scratch.ragdollOffsetsScratch.data(), scratch.ragdollOffsetsScratch.size()),
+                true,
+                physicsWorld,
+                ecsWorld,
+                scratch.worldPoseCache,
+                scratch.skeletonModelJointsScratch,
+                scratch.ragdollTargetScratch
+            );
+        }
+        else{
+            EcsWorldPose rootPose;
+            const b8 hasRootPose = ResolveEcsSubsystemWorldPoseCached(entity, true, ecsWorld, scratch.worldPoseCache, rootPose);
+            BuildRagdollWorldTargetPose(Span<Transform3D>(rc.targetPose.data(), rc.targetPose.size()), rootPose, hasRootPose, scratch.ragdollTargetScratch);
+        }
+
+        const VectorSingle targetCol(0.25f, 0.92f, 0.98f, 0.72f);
+        const VectorSingle tetherCol(0.25f, 0.92f, 0.98f, 0.40f);
+        const usize tgtCount = Min(boneCount, scratch.ragdollTargetScratch.size());
+        for(usize bi = 0u; bi < tgtCount && !IsPhysicsDebugPhaseFull(sink, budget); ++bi){
+            const VectorSingle tPos(scratch.ragdollTargetScratch[bi].position);
+            if(useProjector && !projector.isSphereVisible(tPos, 0.5f))
+                continue;
+            if(bi < rc.instance.parentIndices.size()){
+                const u32 pIdx = rc.instance.parentIndices[bi];
+                if(pIdx != s_NullIndex && cast<usize>(pIdx) < tgtCount)
+                    AppendPhysicsDebugLine(VectorSingle(scratch.ragdollTargetScratch[pIdx].position), tPos, targetCol, sink, budget);
+            }
+            const BodyId bId = rc.instance.boneBodies[bi];
+            if(bId.valid() && bId.index < physicsWorld.m_bodies.size()){
+                in Body body = physicsWorld.m_bodies[bId.index];
+                if(body.alive && body.generation == bId.generation && body.setIndex < physicsWorld.m_solverSets.size() && body.localIndex < physicsWorld.m_solverSets[body.setIndex].sims.size()){
+                    VectorSingle bPos(0.0f);
+                    VectorSingle bRot(0.0f, 0.0f, 0.0f, 1.0f);
+                    ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, bId.index, body, scratch, bPos, bRot);
+                    AppendPhysicsDebugLine(bPos, tPos, tetherCol, sink, budget);
+                }
+            }
+        }
+    }
+}
+
+void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
+    in EntityID entity,
+    in SoftBodyComponent sbc,
+    in PhysicsWorld physicsWorld,
+    in PhysicsDebugDrawOptions options,
+    in PhysicsDebugScreenProjector projector,
+    in b8 useProjector,
+    in Optional<in PhysicsSystem> physicsSystemOpt,
+    in VectorSingle softCol,
+    mut PhysicsDebugDrawScratch scratch,
+    mut TSink sink,
+    mut PhysicsDebugPhaseBudget budget
+){
+    if(!sbc.enabled || sbc.softBody.particles.empty())
+        return;
+    if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
+        return;
+    const Aabb3D worldAabb = sbc.softBody.computeWorldAabb();
+    scratch.frameSoftBodyAabbCache.insert_or_assign(entity, worldAabb);
+    scratch.frameSoftBodyAabbStepStamp = physicsWorld.m_stepPoseVersion;
+    if(useProjector && !projector.isAabbVisible(worldAabb))
+        return;
+    scratch.seenMeshEdges.beginPass();
+    const usize pCount = sbc.softBody.particles.size();
+    const b8 hasTearThresh = sbc.softBody.tearStrainThreshold > 1.0f;
+    for(usize ci = 0u; ci < sbc.softBody.distanceConstraints.size(); ++ci){
+        in SoftBodyDistanceConstraint dc = sbc.softBody.distanceConstraints[ci];
+        if(dc.p0 >= pCount || dc.p1 >= pCount)
+            continue;
+        if(!scratch.seenMeshEdges.tryInsertPairU32(dc.p0, dc.p1))
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        const VectorSingle pA = VectorSingle(sbc.softBody.particles[dc.p0].position);
+        const VectorSingle pB = VectorSingle(sbc.softBody.particles[dc.p1].position);
+        VectorSingle edgeCol = softCol;
+        if(hasTearThresh && dc.restLength > 1.0e-5f){
+            const f32 curLen = Length(VectorSingle(pB - pA, 0.0f).xyz);
+            const f32 strainRatio = Clamp((curLen - dc.restLength) / (dc.restLength * (sbc.softBody.tearStrainThreshold - 1.0f)), 0.0f, 1.0f);
+            if(strainRatio > 0.05f){
+                const VectorSingle warnCol(0.98f, 0.88f, 0.18f, 0.95f);
+                const VectorSingle tearCol(1.0f, 0.15f, 0.15f, 0.98f);
+                if(strainRatio < 0.5f)
+                    edgeCol = Lerp(softCol, warnCol, VectorSingle(strainRatio * 2.0f));
+                else
+                    edgeCol = Lerp(warnCol, tearCol, VectorSingle((strainRatio - 0.5f) * 2.0f));
+            }
+        }
+        AppendPhysicsDebugLine(pA, pB, edgeCol, sink, budget);
+    }
+    const VectorSingle bendCol(softCol.x * 0.85f, softCol.y * 0.90f, softCol.z, softCol.w * 0.65f);
+    for(usize bi = 0u; bi < sbc.softBody.bendingConstraints.size(); ++bi){
+        in SoftBodyBendingConstraint bc = sbc.softBody.bendingConstraints[bi];
+        if(bc.p0 >= pCount || bc.p1 >= pCount)
+            continue;
+        if(!scratch.seenMeshEdges.tryInsertPairU32(bc.p0, bc.p1))
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        AppendPhysicsDebugLine(VectorSingle(sbc.softBody.particles[bc.p0].position), VectorSingle(sbc.softBody.particles[bc.p1].position), bendCol, sink, budget);
+    }
+    const VectorSingle dihedralCol(0.78f, 0.58f, 0.98f, 0.72f);
+    for(usize di = 0u; di < sbc.softBody.dihedralBendingConstraints.size(); ++di){
+        in SoftBodyDihedralBendingConstraint dbc = sbc.softBody.dihedralBendingConstraints[di];
+        if(dbc.p2 >= pCount || dbc.p3 >= pCount)
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        AppendPhysicsDebugLine(VectorSingle(sbc.softBody.particles[dbc.p2].position), VectorSingle(sbc.softBody.particles[dbc.p3].position), dihedralCol, sink, budget);
+    }
+    const VectorSingle triCol(softCol.x, softCol.y * 0.82f, softCol.z * 0.92f, softCol.w * 0.75f);
+    const VectorSingle normCol(0.35f, 0.95f, 0.65f, 0.85f);
+    const usize normStride = Max(cast<usize>(1u), sbc.softBody.surfaceTriangles.size() / 64u);
+    for(usize ti = 0u; ti < sbc.softBody.surfaceTriangles.size(); ++ti){
+        in SoftBodyTriangle st = sbc.softBody.surfaceTriangles[ti];
+        if(st.p0 >= pCount || st.p1 >= pCount || st.p2 >= pCount)
+            continue;
+        const b8 draw01 = scratch.seenMeshEdges.tryInsertPairU32(st.p0, st.p1);
+        const b8 draw12 = scratch.seenMeshEdges.tryInsertPairU32(st.p1, st.p2);
+        const b8 draw20 = scratch.seenMeshEdges.tryInsertPairU32(st.p2, st.p0);
+        const b8 drawTriNorm = options.drawSoftBodyNormals && ((ti % normStride) == 0u);
+        if(!(draw01 || draw12 || draw20 || drawTriNorm))
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        const VectorSingle v0 = VectorSingle(sbc.softBody.particles[st.p0].position);
+        const VectorSingle v1 = VectorSingle(sbc.softBody.particles[st.p1].position);
+        const VectorSingle v2 = VectorSingle(sbc.softBody.particles[st.p2].position);
+        if(draw01)
+            AppendPhysicsDebugLine(v0, v1, triCol, sink, budget);
+        if(draw12)
+            AppendPhysicsDebugLine(v1, v2, triCol, sink, budget);
+        if(draw20)
+            AppendPhysicsDebugLine(v2, v0, triCol, sink, budget);
+        if(drawTriNorm){
+            const VectorSingle tCen = (v0 + v1 + v2) * (1.0f / 3.0f);
+            const VectorSingle triN = SafeNormalizeVec3(Cross(v1 - v0, v2 - v0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            AppendPhysicsDebugLine(tCen, tCen + triN * 0.14f, normCol, sink, budget);
+        }
+    }
+    const VectorSingle volCol(0.45f, 0.88f, 0.95f, softCol.w * 0.65f);
+    for(usize vi = 0u; vi < sbc.softBody.volumeConstraints.size(); ++vi){
+        in SoftBodyVolumeConstraint vc = sbc.softBody.volumeConstraints[vi];
+        if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
+            continue;
+        const b8 draw01 = scratch.seenMeshEdges.tryInsertPairU32(vc.p0, vc.p1);
+        const b8 draw02 = scratch.seenMeshEdges.tryInsertPairU32(vc.p0, vc.p2);
+        const b8 draw03 = scratch.seenMeshEdges.tryInsertPairU32(vc.p0, vc.p3);
+        const b8 draw12 = scratch.seenMeshEdges.tryInsertPairU32(vc.p1, vc.p2);
+        const b8 draw13 = scratch.seenMeshEdges.tryInsertPairU32(vc.p1, vc.p3);
+        const b8 draw23 = scratch.seenMeshEdges.tryInsertPairU32(vc.p2, vc.p3);
+        if(!(draw01 || draw02 || draw03 || draw12 || draw13 || draw23))
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        const VectorSingle v0 = VectorSingle(sbc.softBody.particles[vc.p0].position);
+        const VectorSingle v1 = VectorSingle(sbc.softBody.particles[vc.p1].position);
+        const VectorSingle v2 = VectorSingle(sbc.softBody.particles[vc.p2].position);
+        const VectorSingle v3 = VectorSingle(sbc.softBody.particles[vc.p3].position);
+        if(draw01)
+            AppendPhysicsDebugLine(v0, v1, volCol, sink, budget);
+        if(draw02)
+            AppendPhysicsDebugLine(v0, v2, volCol, sink, budget);
+        if(draw03)
+            AppendPhysicsDebugLine(v0, v3, volCol, sink, budget);
+        if(draw12)
+            AppendPhysicsDebugLine(v1, v2, volCol, sink, budget);
+        if(draw13)
+            AppendPhysicsDebugLine(v1, v3, volCol, sink, budget);
+        if(draw23)
+            AppendPhysicsDebugLine(v2, v3, volCol, sink, budget);
+    }
+    const VectorSingle attCol(0.98f, 0.88f, 0.25f, 0.95f);
+    for(usize ai = 0u; ai < sbc.softBody.attachments.size(); ++ai){
+        in SoftBodyAttachment att = sbc.softBody.attachments[ai];
+        if(att.particleIndex >= pCount || !att.bodyId.valid())
+            continue;
+        const u32 bIdx = att.bodyId.index;
+        if(bIdx >= physicsWorld.m_bodies.size())
+            continue;
+        in Body body = physicsWorld.m_bodies[bIdx];
+        if(!body.alive || body.generation != att.bodyId.generation || (!options.drawDisabledBodies && body.setIndex == s_DisabledSetIndex))
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        VectorSingle bodyPos(0.0f);
+        VectorSingle bodyRot(0.0f, 0.0f, 0.0f, 1.0f);
+        ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, bIdx, body, scratch, bodyPos, bodyRot);
+        const VectorSingle pPos = VectorSingle(sbc.softBody.particles[att.particleIndex].position);
+        const VectorSingle aPos = TransformPointValues(bodyPos, bodyRot, VectorSingle(att.localAnchor));
+        AppendPhysicsDebugLine(pPos, aPos, attCol, sink, budget);
+    }
+    const VectorSingle goalCol(0.30f, 0.96f, 0.45f, 0.90f);
+    for(usize gi = 0u; gi < sbc.softBody.goalConstraints.size(); ++gi){
+        in SoftBodyGoalConstraint gc = sbc.softBody.goalConstraints[gi];
+        if(gc.particleIndex >= pCount)
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        const VectorSingle gp = VectorSingle(sbc.softBody.particles[gc.particleIndex].position);
+        const VectorSingle gt = VectorSingle(gc.targetPosition);
+        AppendPhysicsDebugLine(gp, gt, goalCol, sink, budget);
+        AppendPhysicsDebugLine(gt - VectorSingle(0.03f, 0.0f, 0.0f, 0.0f), gt + VectorSingle(0.03f, 0.0f, 0.0f, 0.0f), goalCol, sink, budget);
+        AppendPhysicsDebugLine(gt - VectorSingle(0.0f, 0.03f, 0.0f, 0.0f), gt + VectorSingle(0.0f, 0.03f, 0.0f, 0.0f), goalCol, sink, budget);
+    }
+    const VectorSingle backCol(0.98f, 0.48f, 0.20f, 0.90f);
+    for(usize bsi = 0u; bsi < sbc.softBody.backstopConstraints.size(); ++bsi){
+        in SoftBodyBackstopConstraint bs = sbc.softBody.backstopConstraints[bsi];
+        if(bs.particleIndex >= pCount)
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        const VectorSingle pp = VectorSingle(sbc.softBody.particles[bs.particleIndex].position);
+        const VectorSingle cen = VectorSingle(bs.center);
+        const VectorSingle n = SafeNormalizeVec3(VectorSingle(bs.normal), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        VectorSingle bU(0.0f); VectorSingle bV(0.0f); ComputeTangentBasisFromUnitNormal(n, bU, bV);
+        AppendPhysicsDebugLine(pp, cen, backCol, sink, budget);
+        AppendPhysicsDebugLine(cen, cen + n * 0.14f, VectorSingle(0.25f, 0.95f, 0.95f, 0.90f), sink, budget);
+        if(bs.maxDistance > 1.0e-4f)
+            AppendPhysicsDebugCircle(cen, bU, bV, bs.maxDistance, VectorSingle(backCol.x, backCol.y, backCol.z, 0.55f), sink, budget);
+        if(bs.backstopRadius > 1.0e-4f){
+            const VectorSingle exclCen = cen - n * bs.backstopRadius;
+            AppendPhysicsDebugCircle(exclCen, bU, n, bs.backstopRadius, VectorSingle(0.98f, 0.25f, 0.25f, 0.85f), sink, budget);
+        }
+    }
+    const VectorSingle tetherNormCol(0.95f, 0.72f, 0.18f, 0.75f);
+    const VectorSingle tetherTautCol(1.0f, 0.25f, 0.18f, 0.95f);
+    for(usize ti = 0u; ti < sbc.softBody.tetherConstraints.size(); ++ti){
+        in SoftBodyTetherConstraint tc = sbc.softBody.tetherConstraints[ti];
+        if(tc.anchorIndex >= pCount || tc.particleIndex >= pCount)
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        const VectorSingle pAnchor = VectorSingle(sbc.softBody.particles[tc.anchorIndex].position);
+        const VectorSingle pNode = VectorSingle(sbc.softBody.particles[tc.particleIndex].position);
+        VectorSingle tCol = tetherNormCol;
+        if(Length((pNode - pAnchor).xyz) > tc.maxDistance + 1.0e-4f)
+            tCol = tetherTautCol;
+        AppendPhysicsDebugLine(pAnchor, pNode, tCol, sink, budget);
+    }
+    if(!sbc.softBody.anisotropicConstraints.empty() && !IsPhysicsDebugPhaseFull(sink, budget)){
+        const usize anisoStep = Max(cast<usize>(1u), sbc.softBody.anisotropicConstraints.size() / 48u);
+        const VectorSingle warpCol(0.98f, 0.28f, 0.78f, 0.92f);
+        const VectorSingle weftCol(0.25f, 0.92f, 0.98f, 0.92f);
+        for(usize ai = 0u; ai < sbc.softBody.anisotropicConstraints.size() && !IsPhysicsDebugPhaseFull(sink, budget); ai += anisoStep){
+            in SoftBodyAnisotropicClothConstraint ac = sbc.softBody.anisotropicConstraints[ai];
+            if(ac.p0 >= pCount || ac.p1 >= pCount || ac.p2 >= pCount)
+                continue;
+            const VectorSingle v0 = VectorSingle(sbc.softBody.particles[ac.p0].position);
+            const VectorSingle v1 = VectorSingle(sbc.softBody.particles[ac.p1].position);
+            const VectorSingle v2 = VectorSingle(sbc.softBody.particles[ac.p2].position);
+            const VectorSingle cen = (v0 + v1 + v2) * (1.0f / 3.0f);
+            const VectorSingle d10 = v1 - v0;
+            const VectorSingle d20 = v2 - v0;
+            const VectorSingle warpDir = SafeNormalizeVec3(d10 * ac.uvInvRow0.x + d20 * ac.uvInvRow0.y, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+            const VectorSingle weftDir = SafeNormalizeVec3(d10 * ac.uvInvRow1.x + d20 * ac.uvInvRow1.y, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+            AppendPhysicsDebugLine(cen, cen + warpDir * 0.08f, warpCol, sink, budget);
+            AppendPhysicsDebugLine(cen, cen + weftDir * 0.08f, weftCol, sink, budget);
+        }
+    }
+    if(!sbc.softBody.cageBinding.empty() && !sbc.softBody.volumeConstraints.empty() && !IsPhysicsDebugPhaseFull(sink, budget)){
+        const usize bindCount = sbc.softBody.cageBinding.bindings.size();
+        const usize tetCount = sbc.softBody.volumeConstraints.size();
+        const usize bindStep = Max(cast<usize>(1u), bindCount / 48u);
+        const VectorSingle cageCol(0.65f, 0.98f, 0.45f, 0.72f);
+        for(usize bi = 0u; bi < bindCount && !IsPhysicsDebugPhaseFull(sink, budget); bi += bindStep){
+            in SoftBodyTetBindWeight bw = sbc.softBody.cageBinding.bindings[bi];
+            if(cast<usize>(bw.tetIndex) >= tetCount)
+                continue;
+            in SoftBodyVolumeConstraint vc = sbc.softBody.volumeConstraints[bw.tetIndex];
+            if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
+                continue;
+            const VectorSingle q0 = VectorSingle(sbc.softBody.particles[vc.p0].position);
+            const VectorSingle q1 = VectorSingle(sbc.softBody.particles[vc.p1].position);
+            const VectorSingle q2 = VectorSingle(sbc.softBody.particles[vc.p2].position);
+            const VectorSingle q3 = VectorSingle(sbc.softBody.particles[vc.p3].position);
+            const VectorSingle pOut = q0 * bw.baryWeights.x + q1 * bw.baryWeights.y + q2 * bw.baryWeights.z + q3 * bw.baryWeights.w;
+            const VectorSingle tetCen = (q0 + q1 + q2 + q3) * 0.25f;
+            AppendPhysicsDebugLine(tetCen, pOut, cageCol, sink, budget);
+            AppendPhysicsDebugCrossMarker(pOut, 0.02f, cageCol, sink, budget);
+        }
+    }
+    if(sbc.softBody.useAttachmentReferenceFrame && !IsPhysicsDebugPhaseFull(sink, budget)){
+        const VectorSingle refPos = VectorSingle(sbc.softBody.referenceFramePosition);
+        const VectorSingle refRot = SafeNormalizeQuat(VectorSingle(sbc.softBody.referenceFrameRotation));
+        VectorSingle rx(0.0f);
+        VectorSingle ry(0.0f);
+        VectorSingle rz(0.0f);
+        ExtractScaledBasisAxes(refRot, VectorSingle(0.25f, 0.25f, 0.25f, 0.0f), rx, ry, rz);
+        AppendPhysicsDebugLine(refPos, refPos + rx, VectorSingle(0.98f, 0.22f, 0.22f, 0.95f), sink, budget);
+        AppendPhysicsDebugLine(refPos, refPos + ry, VectorSingle(0.25f, 0.95f, 0.35f, 0.95f), sink, budget);
+        AppendPhysicsDebugLine(refPos, refPos + rz, VectorSingle(0.25f, 0.65f, 0.98f, 0.95f), sink, budget);
+    }
+    const VectorSingle pinCol(0.25f, 0.95f, 0.95f, 0.95f);
+    for(usize pi = 0u; pi < pCount; ++pi){
+        in SoftBodyParticle pt = sbc.softBody.particles[pi];
+        if(!pt.isFixed && pt.invMass > 0.0f)
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        AppendPhysicsDebugCrossMarker(VectorSingle(pt.position), 0.04f, pinCol, sink, budget);
+    }
+    if(sbc.softBody.enableSelfCollision && sbc.softBody.selfCollisionRadius > 1.0e-4f && !IsPhysicsDebugPhaseFull(sink, budget)){
+        const f32 scRad = sbc.softBody.selfCollisionRadius;
+        const usize scStride = Max(cast<usize>(1u), pCount / 16u);
+        const VectorSingle scCol(0.95f, 0.65f, 0.25f, 0.50f);
+        for(usize pi = 0u; pi < pCount && !IsPhysicsDebugPhaseFull(sink, budget); pi += scStride){
+            const VectorSingle p = VectorSingle(sbc.softBody.particles[pi].position);
+            AppendPhysicsDebugCircle(p, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), scRad, scCol, sink, budget);
+        }
+    }
+    if(options.drawSoftBodyVelocities && !IsPhysicsDebugPhaseFull(sink, budget)){
+        const usize vStride = Max(cast<usize>(1u), pCount / 48u);
+        const VectorSingle pVelCol(0.20f, 0.95f, 0.95f, 0.90f);
+        for(usize pi = 0u; pi < pCount && !IsPhysicsDebugPhaseFull(sink, budget); pi += vStride){
+            VectorSingle vArrow(0.0f);
+            f32 vLen = 0.0f;
+            if(ScaleAndClampDebugVector(VectorSingle(sbc.softBody.particles[pi].velocity), 0.2f, 1.0e-5f, 0.8f, vArrow, vLen)){
+                const VectorSingle p = VectorSingle(sbc.softBody.particles[pi].position);
+                AppendPhysicsDebugCompactArrow(p, p + vArrow, 0.05f, 0.02f, pVelCol, sink, budget);
+            }
+        }
+    }
+    VectorSingle windArrow(0.0f);
+    f32 windLen = 0.0f;
+    if(ScaleAndClampDebugVector(VectorSingle(sbc.softBody.windVelocity), 0.25f, 1.0e-5f, 1.5f, windArrow, windLen) && !IsPhysicsDebugPhaseFull(sink, budget)){
+        const VectorSingle sbCen = (VectorSingle(worldAabb.lowerBound) + VectorSingle(worldAabb.upperBound)) * 0.5f;
+        AppendPhysicsDebugArrow(sbCen, sbCen + windArrow, 0.12f, 0.05f, VectorSingle(0.45f, 0.92f, 1.0f, 0.95f), sink, budget);
+    }
+}
+
+void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
+    in EntityID entity,
+    in ArticulationComponent ac,
+    in PhysicsWorld physicsWorld,
+    in PhysicsDebugDrawOptions options,
+    in PhysicsDebugScreenProjector projector,
+    in b8 useProjector,
+    in Optional<in PhysicsSystem> physicsSystemOpt,
+    in VectorSingle boneCol,
+    mut PhysicsDebugDrawScratch scratch,
+    mut TSink sink,
+    mut PhysicsDebugPhaseBudget budget
+){
+    if(!ac.enabled || !ac.initialized)
+        return;
+    const usize linkCount = Min(ac.articulation.linkDefs.size(), ac.articulation.linkStates.size());
+    Transform3D baseXf = ac.articulation.baseTransform;
+    if(options.useInterpolatedTransforms && physicsSystemOpt.has_value()){
+        const Expected<Transform3D> interpBase = physicsSystemOpt.value().tryGetInterpolatedArticulationBaseTransform(entity);
+        if(interpBase.has_value())
+            baseXf = interpBase.value();
+    }
+    VectorSingle activeBoneCol = boneCol;
+    if(ac.articulation.isSleeping)
+        activeBoneCol = VectorSingle(boneCol.x * 0.45f, boneCol.y * 0.65f, 0.92f, 0.60f);
+    const VectorSingle jointAxisCol(0.98f, 0.92f, 0.22f, 0.95f);
+    const VectorSingle secAxisCol(0.98f, 0.52f, 0.18f, 0.95f);
+    const VectorSingle driveCol(0.25f, 0.95f, 0.85f, 0.95f);
+
+    scratch.resolvedLinkXfsScratch.resize(linkCount);
+    for(usize li = 0u; li < linkCount; ++li){
+        scratch.resolvedLinkXfsScratch[li] = ac.articulation.linkStates[li].worldTransform;
+        if(options.useInterpolatedTransforms && physicsSystemOpt.has_value()){
+            const Expected<Transform3D> interpLink = physicsSystemOpt.value().tryGetInterpolatedArticulationLinkTransform(entity, li);
+            if(interpLink.has_value())
+                scratch.resolvedLinkXfsScratch[li] = interpLink.value();
+        }
+    }
+
+    for(usize li = 0u; li < linkCount; ++li){
+        in ArticulationLinkDef def = ac.articulation.linkDefs[li];
+        in ArticulationLinkState st = ac.articulation.linkStates[li];
+        in Transform3D linkXf = scratch.resolvedLinkXfsScratch[li];
+        const VectorSingle linkPos = VectorSingle(linkXf.position);
+        Transform3D parentXf = baseXf;
+        if(def.parentIndex != s_NullIndex && cast<usize>(def.parentIndex) < linkCount)
+            parentXf = scratch.resolvedLinkXfsScratch[def.parentIndex];
+        const VectorSingle parentPos = VectorSingle(parentXf.position);
+        if(useProjector){
+            const f32 spanRadius = Length(VectorSingle(linkPos - parentPos, 0.0f).xyz) * 0.5f + 0.35f;
+            if(!projector.isSphereVisible((linkPos + parentPos) * 0.5f, spanRadius))
+                continue;
+        }
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        AppendPhysicsDebugLine(parentPos, linkPos, activeBoneCol, sink, budget);
+        const VectorSingle linkQ = SafeNormalizeQuat(VectorSingle(linkXf.rotation));
+        AppendPhysicsDebugMiniAxes(linkPos, linkQ, 0.12f, sink, budget);
+
+        if(li > 0u && def.jointType != ArticulationJointType::Fixed){
+            const VectorSingle pQ = SafeNormalizeQuat(VectorSingle(parentXf.rotation));
+            const VectorSingle pivotPos = TransformPointValues(parentPos, pQ, VectorSingle(def.parentToJoint.position));
+            const VectorSingle pivotQ = SafeNormalizeQuat(QuaternionMultiply(pQ, SafeNormalizeQuat(VectorSingle(def.parentToJoint.rotation))));
+            const VectorSingle a0Local = SafeNormalizeVec3(VectorSingle(def.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+            const VectorSingle rawSec = VectorSingle(def.jointAxisSecondaryLocal);
+            const VectorSingle perp = rawSec - a0Local * Dot(a0Local.xyz, rawSec.xyz);
+            VectorSingle a1Local(0.0f, 1.0f, 0.0f, 0.0f);
+            if(LengthSq(VectorSingle(perp, 0.0f).xyz) > 1.0e-6f){
+                a1Local = SafeNormalizeVec3(perp, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            }
+            else{
+                VectorSingle alt(0.0f, 1.0f, 0.0f, 0.0f);
+                if(Abs(VectorSingle(a0Local.y)).x > 0.9f)
+                    alt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                a1Local = SafeNormalizeVec3(Cross(a0Local, alt), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            }
+            const VectorSingle a2Local = SafeNormalizeVec3(Cross(a0Local, a1Local), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+            const VectorSingle wAxis0 = SafeNormalizeVec3(Vector3Rotate(a0Local, pivotQ), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+            const VectorSingle wAxis1 = SafeNormalizeVec3(Vector3Rotate(a1Local, pivotQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const VectorSingle wAxis2 = SafeNormalizeVec3(Vector3Rotate(a2Local, pivotQ), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+
+            if(def.jointType == ArticulationJointType::Revolute){
+                AppendPhysicsDebugLine(pivotPos - wAxis0 * 0.22f, pivotPos + wAxis0 * 0.22f, jointAxisCol, sink, budget);
+                if(def.enableLimit && def.lowerLimits.x <= def.upperLimits.x){
+                    const f32 lo = Clamp(def.lowerLimits.x, -s_Pi, s_Pi);
+                    const f32 hi = Clamp(def.upperLimits.x, -s_Pi, s_Pi);
+                    AppendPhysicsDebugArc(pivotPos, wAxis1, wAxis2, 0.14f, lo, hi, jointAxisCol, sink, budget);
+                }
+                if(def.enableDrive){
+                    const f32 tgtAng = def.driveTargetPos3.x;
+                    VectorSingle sT(0.0f); VectorSingle cT(0.0f);
+                    VectorSinCos(sT, cT, VectorSingle(tgtAng, 0.0f, 0.0f, 0.0f));
+                    AppendPhysicsDebugLine(pivotPos, pivotPos + (wAxis1 * cT.x + wAxis2 * sT.x) * 0.16f, driveCol, sink, budget);
+                }
+            }
+            else if(def.jointType == ArticulationJointType::Prismatic){
+                f32 lo = -0.3f;
+                f32 hi = 0.3f;
+                if(def.enableLimit && def.lowerLimits.x <= def.upperLimits.x){
+                    lo = Clamp(def.lowerLimits.x, -20.0f, 20.0f);
+                    hi = Clamp(def.upperLimits.x, -20.0f, 20.0f);
+                }
+                AppendPhysicsDebugLine(pivotPos + wAxis0 * lo, pivotPos + wAxis0 * hi, jointAxisCol, sink, budget);
+                const VectorSingle curPos = pivotPos + wAxis0 * st.q3.x;
+                AppendPhysicsDebugLine(curPos - wAxis1 * 0.07f, curPos + wAxis1 * 0.07f, VectorSingle(1.0f, 0.98f, 0.45f, 0.98f), sink, budget);
+                if(def.enableDrive){
+                    const VectorSingle dPt = pivotPos + wAxis0 * def.driveTargetPos3.x;
+                    AppendPhysicsDebugLine(dPt - wAxis2 * 0.07f, dPt + wAxis2 * 0.07f, driveCol, sink, budget);
+                }
+            }
+            else if(def.jointType == ArticulationJointType::Universal){
+                const VectorSingle qRot1 = QuaternionRotationNormal(wAxis0, st.q3.x);
+                const VectorSingle wSecRot = SafeNormalizeVec3(Vector3Rotate(wAxis1, qRot1), wAxis1);
+                AppendPhysicsDebugLine(pivotPos - wAxis0 * 0.22f, pivotPos + wAxis0 * 0.22f, jointAxisCol, sink, budget);
+                AppendPhysicsDebugLine(pivotPos - wSecRot * 0.22f, pivotPos + wSecRot * 0.22f, secAxisCol, sink, budget);
+                AppendPhysicsDebugCircle(pivotPos, wAxis1, wAxis2, 0.11f, jointAxisCol, sink, budget);
+            }
+            else if(def.jointType == ArticulationJointType::Spherical){
+                AppendPhysicsDebugLine(pivotPos - wAxis0 * 0.18f, pivotPos + wAxis0 * 0.18f, jointAxisCol, sink, budget);
+                AppendPhysicsDebugLine(pivotPos - wAxis1 * 0.18f, pivotPos + wAxis1 * 0.18f, secAxisCol, sink, budget);
+                AppendPhysicsDebugLine(pivotPos - wAxis2 * 0.18f, pivotPos + wAxis2 * 0.18f, VectorSingle(0.35f, 0.75f, 0.98f, 0.95f), sink, budget);
+                AppendPhysicsDebugCircle(pivotPos, wAxis0, wAxis1, 0.12f, jointAxisCol, sink, budget);
+            }
+            else if(def.jointType == ArticulationJointType::Planar){
+                AppendPhysicsDebugLine(pivotPos - wAxis0 * 0.22f, pivotPos + wAxis0 * 0.22f, jointAxisCol, sink, budget);
+                AppendPhysicsDebugLine(pivotPos - wAxis1 * 0.22f, pivotPos + wAxis1 * 0.22f, secAxisCol, sink, budget);
+                AppendPhysicsDebugLine(pivotPos, pivotPos + wAxis2 * 0.14f, VectorSingle(0.35f, 0.75f, 0.98f, 0.95f), sink, budget);
+                const VectorSingle curPos = pivotPos + wAxis0 * st.q3.x + wAxis1 * st.q3.y;
+                AppendPhysicsDebugCircle(curPos, wAxis0, wAxis1, 0.08f, driveCol, sink, budget);
+            }
+            else if(def.jointType == ArticulationJointType::Helical){
+                AppendPhysicsDebugLine(pivotPos - wAxis0 * 0.24f, pivotPos + wAxis0 * 0.24f, jointAxisCol, sink, budget);
+                AppendPhysicsDebugCircle(pivotPos + wAxis0 * (def.screwPitch * st.q3.x), wAxis1, wAxis2, 0.11f, secAxisCol, sink, budget);
+                VectorSingle sT(0.0f); VectorSingle cT(0.0f);
+                VectorSinCos(sT, cT, VectorSingle(st.q3.x, 0.0f, 0.0f, 0.0f));
+                const VectorSingle curPt = pivotPos + wAxis0 * (def.screwPitch * st.q3.x);
+                AppendPhysicsDebugLine(curPt, curPt + (wAxis1 * cT.x + wAxis2 * sT.x) * 0.12f, driveCol, sink, budget);
+            }
+        }
+    }
+
+    const VectorSingle mimicCol(0.25f, 0.92f, 0.95f, 0.90f);
+    for(usize mi = 0u; mi < ac.articulation.mimicConstraints.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++mi){
+        in ArticulationMimicConstraint mc = ac.articulation.mimicConstraints[mi];
+        if(!mc.enabled || mc.linkIndex >= linkCount || mc.targetLinkIndex >= linkCount)
+            continue;
+        AppendPhysicsDebugLine(VectorSingle(scratch.resolvedLinkXfsScratch[mc.linkIndex].position), VectorSingle(scratch.resolvedLinkXfsScratch[mc.targetLinkIndex].position), mimicCol, sink, budget);
+    }
+    const VectorSingle tendonCol(0.95f, 0.35f, 0.92f, 0.92f);
+    for(usize ti = 0u; ti < ac.articulation.tendonConstraints.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++ti){
+        in ArticulationTendonConstraint tc = ac.articulation.tendonConstraints[ti];
+        if(!tc.enabled || tc.linkIndices.size() < 2u)
+            continue;
+        for(usize k = 1u; k < tc.linkIndices.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++k){
+            const u32 lA = tc.linkIndices[k - 1u];
+            const u32 lB = tc.linkIndices[k];
+            if(lA < linkCount && lB < linkCount)
+                AppendPhysicsDebugLine(VectorSingle(scratch.resolvedLinkXfsScratch[lA].position), VectorSingle(scratch.resolvedLinkXfsScratch[lB].position), tendonCol, sink, budget);
+        }
+    }
+    const VectorSingle spatialTendonCol(0.98f, 0.65f, 0.25f, 0.92f);
+    for(usize sti = 0u; sti < ac.articulation.spatialTendons.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++sti){
+        in ArticulationSpatialTendon stn = ac.articulation.spatialTendons[sti];
+        if(!stn.enabled || stn.attachments.size() < 2u)
+            continue;
+        for(usize k = 1u; k < stn.attachments.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++k){
+            in ArticulationSpatialTendonAttachment a0 = stn.attachments[k - 1u];
+            in ArticulationSpatialTendonAttachment a1 = stn.attachments[k];
+            if(a0.linkIndex < linkCount && a1.linkIndex < linkCount){
+                in Transform3D xf0 = scratch.resolvedLinkXfsScratch[a0.linkIndex];
+                in Transform3D xf1 = scratch.resolvedLinkXfsScratch[a1.linkIndex];
+                const VectorSingle w0 = TransformPointValues(VectorSingle(xf0.position), SafeNormalizeQuat(VectorSingle(xf0.rotation)), VectorSingle(a0.localPoint));
+                const VectorSingle w1 = TransformPointValues(VectorSingle(xf1.position), SafeNormalizeQuat(VectorSingle(xf1.rotation)), VectorSingle(a1.localPoint));
+                AppendPhysicsDebugLine(w0, w1, spatialTendonCol, sink, budget);
+            }
+        }
+    }
+    for(usize lci = 0u; lci < ac.articulation.loopConstraints.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++lci){
+        in ArticulationLoopConstraint lc = ac.articulation.loopConstraints[lci];
+        if(!lc.enabled || lc.linkIndexA >= linkCount || lc.linkIndexB >= linkCount)
+            continue;
+        in Transform3D xfA = scratch.resolvedLinkXfsScratch[lc.linkIndexA];
+        in Transform3D xfB = scratch.resolvedLinkXfsScratch[lc.linkIndexB];
+        const VectorSingle wA = TransformPointValues(VectorSingle(xfA.position), SafeNormalizeQuat(VectorSingle(xfA.rotation)), VectorSingle(lc.localAnchorA));
+        const VectorSingle wB = TransformPointValues(VectorSingle(xfB.position), SafeNormalizeQuat(VectorSingle(xfB.rotation)), VectorSingle(lc.localAnchorB));
+        const f32 gap = Length(VectorSingle(wB - wA, 0.0f).xyz);
+        VectorSingle loopCol(0.25f, 0.98f, 0.45f, 0.95f);
+        if(gap > 0.04f)
+            loopCol = VectorSingle(0.98f, 0.25f, 0.20f, 0.95f);
+        AppendPhysicsDebugLine(VectorSingle(xfA.position), wA, loopCol, sink, budget);
+        AppendPhysicsDebugLine(VectorSingle(xfB.position), wB, loopCol, sink, budget);
+        AppendPhysicsDebugLine(wA, wB, loopCol, sink, budget);
+    }
+    for(usize rbi = 0u; rbi < ac.articulation.rigidBodyConstraints.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++rbi){
+        in ArticulationRigidBodyConstraint rc = ac.articulation.rigidBodyConstraints[rbi];
+        if(!rc.enabled || rc.linkIndex >= linkCount || !rc.bodyId.valid() || !physicsWorld.isValidBody(rc.bodyId))
+            continue;
+        in Body body = physicsWorld.m_bodies[rc.bodyId.index];
+        if(!body.alive || body.setIndex >= physicsWorld.m_solverSets.size() || body.localIndex >= physicsWorld.m_solverSets[body.setIndex].sims.size())
+            continue;
+        VectorSingle bodyPos(0.0f);
+        VectorSingle bodyRot(0.0f, 0.0f, 0.0f, 1.0f);
+        ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, rc.bodyId.index, body, scratch, bodyPos, bodyRot);
+        in Transform3D xfL = scratch.resolvedLinkXfsScratch[rc.linkIndex];
+        const VectorSingle wLink = TransformPointValues(VectorSingle(xfL.position), SafeNormalizeQuat(VectorSingle(xfL.rotation)), VectorSingle(rc.localAnchorLink));
+        const VectorSingle wBody = TransformPointValues(bodyPos, bodyRot, VectorSingle(rc.localAnchorBody));
+        const f32 gap = Length(VectorSingle(wBody - wLink, 0.0f).xyz);
+        VectorSingle rbCol(0.25f, 0.92f, 0.98f, 0.95f);
+        if(gap > 0.04f)
+            rbCol = VectorSingle(0.98f, 0.25f, 0.20f, 0.95f);
+        AppendPhysicsDebugLine(VectorSingle(xfL.position), wLink, rbCol, sink, budget);
+        AppendPhysicsDebugLine(bodyPos, wBody, rbCol, sink, budget);
+        AppendPhysicsDebugLine(wLink, wBody, rbCol, sink, budget);
+    }
+}
+
+void AppendEcsFractureExtraBodyGroup<TSink : IPhysicsDebugLineSink>(
+    in Span<BodyId> bodyIds,
+    in PhysicsWorld physicsWorld,
+    in PhysicsDebugDrawOptions options,
+    in PhysicsDebugScreenProjector projector,
+    in b8 useProjector,
+    in Optional<in PhysicsSystem> physicsSystemOpt,
+    in b8 hasValidRoot,
+    in VectorSingle rootPos,
+    in VectorSingle groupCol,
+    mut PhysicsDebugDrawScratch scratch,
+    mut TSink sink,
+    mut PhysicsDebugPhaseBudget budget
+){
+    const VectorSingle shapeCol(groupCol.x, groupCol.y, groupCol.z, 0.65f);
+    for(usize bi = 0u; bi < bodyIds.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++bi){
+        const BodyId bId = bodyIds[bi];
+        if(!bId.valid() || !physicsWorld.isValidBody(bId))
+            continue;
+        in Body body = physicsWorld.m_bodies[bId.index];
+        if(!body.alive || body.generation != bId.generation || (!options.drawDisabledBodies && body.setIndex == s_DisabledSetIndex))
+            continue;
+        if(body.setIndex >= physicsWorld.m_solverSets.size() || body.localIndex >= physicsWorld.m_solverSets[body.setIndex].sims.size())
+            continue;
+        VectorSingle bPos(0.0f);
+        VectorSingle bRot(0.0f, 0.0f, 0.0f, 1.0f);
+        ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, bId.index, body, scratch, bPos, bRot);
+        if(hasValidRoot)
+            AppendPhysicsDebugLine(rootPos, bPos, groupCol, sink, budget);
+        if(!options.drawShapes){
+            u32 sId = body.headShapeId;
+            while(sId != s_NullIndex && cast<usize>(sId) < physicsWorld.m_shapes.size() && !IsPhysicsDebugPhaseFull(sink, budget)){
+                in Shape bShape = physicsWorld.m_shapes[sId];
+                if(bShape.alive())
+                    AppendPhysicsDebugSingleShape(physicsWorld, bShape, bPos, bRot, projector, useProjector, true, false, options.deduplicateMeshEdges, shapeCol, scratch, sink, budget);
+                sId = bShape.nextShapeId;
+            }
+        }
+    }
+}
+
+void AppendEcsFractureDebugLineItem<TSink : IPhysicsDebugLineSink>(
+    in FractureComponent fc,
+    in PhysicsWorld physicsWorld,
+    in PhysicsDebugDrawOptions options,
+    in PhysicsDebugScreenProjector projector,
+    in b8 useProjector,
+    in Optional<in PhysicsSystem> physicsSystemOpt,
+    mut PhysicsDebugDrawScratch scratch,
+    mut TSink sink,
+    mut PhysicsDebugPhaseBudget budget
+){
+    if(!fc.enabled || !fc.initialized || fc.cluster.chunks.empty())
+        return;
+
+    VectorSingle rootPos(fc.cluster.initialWorldTransform.position);
+    VectorSingle rootRot = SafeNormalizeQuat(VectorSingle(fc.cluster.initialWorldTransform.rotation));
+    b8 hasValidRoot = false;
+    if(physicsWorld.isValidBody(fc.cluster.rootBodyId)){
+        const u32 bIdx = fc.cluster.rootBodyId.index;
+        in Body body = physicsWorld.m_bodies[bIdx];
+        if(body.alive && body.setIndex < physicsWorld.m_solverSets.size() && body.localIndex < physicsWorld.m_solverSets[body.setIndex].sims.size()){
+            ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, bIdx, body, scratch, rootPos, rootRot);
+            rootRot = SafeNormalizeQuat(rootRot);
+            hasValidRoot = true;
+        }
+    }
+
+    if(useProjector){
+        VectorSingle boxMin(s_MaxF32);
+        VectorSingle boxMax(-s_MaxF32);
+        b8 hasAnyBounds = false;
+        for(usize ci = 0u; ci < fc.cluster.chunks.size(); ++ci){
+            if(fc.cluster.chunkActive.size() > ci && fc.cluster.chunkActive[ci] == 0u)
+                continue;
+            in FractureChunkSpec ch = fc.cluster.chunks[ci];
+            const VectorSingle minL(ch.localAabbMin);
+            const VectorSingle maxL(ch.localAabbMax);
+            const VectorSingle midL = (minL + maxL) * 0.5f;
+            const VectorSingle heL = Max((maxL - minL) * 0.5f, VectorSingle(0.01f, 0.01f, 0.01f, 0.0f));
+            VectorSingle ex(0.0f);
+            VectorSingle ey(0.0f);
+            VectorSingle ez(0.0f);
+            ExtractScaledBasisAxes(rootRot, heL, ex, ey, ez);
+            const VectorSingle wCen = TransformPointValues(rootPos, rootRot, midL);
+            const VectorSingle wExt = Abs(ex) + Abs(ey) + Abs(ez);
+            if(!hasAnyBounds){
+                boxMin = wCen - wExt;
+                boxMax = wCen + wExt;
+                hasAnyBounds = true;
+            }
+            else{
+                boxMin = Min(boxMin, wCen - wExt);
+                boxMax = Max(boxMax, wCen + wExt);
+            }
+        }
+        const VectorSingle padVec(1.0f, 1.0f, 1.0f, 0.0f);
+        for(usize di = 0u; di < fc.cluster.detachedBodies.size(); ++di){
+            const BodyId dBody = fc.cluster.detachedBodies[di];
+            if(physicsWorld.isValidBody(dBody)){
+                in Body body = physicsWorld.m_bodies[dBody.index];
+                if(body.alive && body.setIndex < physicsWorld.m_solverSets.size() && body.localIndex < physicsWorld.m_solverSets[body.setIndex].sims.size()){
+                    VectorSingle bPos(0.0f);
+                    VectorSingle bRot(0.0f, 0.0f, 0.0f, 1.0f);
+                    ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, dBody.index, body, scratch, bPos, bRot);
+                    if(!hasAnyBounds){
+                        boxMin = bPos - padVec;
+                        boxMax = bPos + padVec;
+                        hasAnyBounds = true;
+                    }
+                    else{
+                        boxMin = Min(boxMin, bPos - padVec);
+                        boxMax = Max(boxMax, bPos + padVec);
+                    }
+                }
+            }
+        }
+        for(usize ai = 0u; ai < fc.cluster.anchoredBodies.size(); ++ai){
+            const BodyId aBody = fc.cluster.anchoredBodies[ai];
+            if(physicsWorld.isValidBody(aBody)){
+                in Body body = physicsWorld.m_bodies[aBody.index];
+                if(body.alive && body.setIndex < physicsWorld.m_solverSets.size() && body.localIndex < physicsWorld.m_solverSets[body.setIndex].sims.size()){
+                    VectorSingle bPos(0.0f);
+                    VectorSingle bRot(0.0f, 0.0f, 0.0f, 1.0f);
+                    ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, aBody.index, body, scratch, bPos, bRot);
+                    if(!hasAnyBounds){
+                        boxMin = bPos - padVec;
+                        boxMax = bPos + padVec;
+                        hasAnyBounds = true;
+                    }
+                    else{
+                        boxMin = Min(boxMin, bPos - padVec);
+                        boxMax = Max(boxMax, bPos + padVec);
+                    }
+                }
+            }
+        }
+        if(hasAnyBounds && !projector.isAabbVisible(Aabb3D(boxMin, boxMax)))
+            return;
+    }
+
+    const VectorSingle activeCol(0.95f, 0.78f, 0.25f, 0.90f);
+    const VectorSingle anchoredCol(0.22f, 0.85f, 0.98f, 0.95f);
+    const VectorSingle detachedCol(0.98f, 0.55f, 0.22f, 0.85f);
+
+    for(usize ci = 0u; ci < fc.cluster.chunks.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++ci){
+        in FractureChunkSpec ch = fc.cluster.chunks[ci];
+        if(fc.cluster.chunkActive.size() > ci && fc.cluster.chunkActive[ci] == 0u)
+            continue;
+        VectorSingle col = activeCol;
+        if(ci < fc.cluster.chunkAnchored.size() && fc.cluster.chunkAnchored[ci] != 0u)
+            col = anchoredCol;
+        const VectorSingle minL(ch.localAabbMin);
+        const VectorSingle maxL(ch.localAabbMax);
+        const VectorSingle midL = (minL + maxL) * 0.5f;
+        const VectorSingle he = Max((maxL - minL) * 0.5f, VectorSingle(0.01f, 0.01f, 0.01f, 0.0f));
+        AppendPhysicsDebugBoxEdges(rootPos, rootRot, midL, he, VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), col, sink, budget);
+    }
+
+    for(usize bi = 0u; bi < fc.cluster.bonds.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++bi){
+        in FractureClusterBond b = fc.cluster.bonds[bi];
+        if(b.chunkA >= fc.cluster.chunks.size() || b.chunkB >= fc.cluster.chunks.size())
+            continue;
+        const VectorSingle pA = TransformPointValues(rootPos, rootRot, VectorSingle(fc.cluster.chunks[b.chunkA].localCentroid));
+        const VectorSingle pB = TransformPointValues(rootPos, rootRot, VectorSingle(fc.cluster.chunks[b.chunkB].localCentroid));
+        if(b.broken){
+            AppendPhysicsDebugLine(pA, pB, VectorSingle(0.98f, 0.20f, 0.20f, 0.65f), sink, budget);
+        }
+        else{
+            const f32 stressRatio = Clamp(b.accumulatedStress / Max(1.0e-4f, b.strength), 0.0f, 1.0f);
+            const VectorSingle bCol = Lerp(VectorSingle(0.25f, 0.92f, 0.35f, 0.95f), VectorSingle(0.98f, 0.28f, 0.18f, 0.95f), VectorSingle(stressRatio));
+            AppendPhysicsDebugLine(pA, pB, bCol, sink, budget);
+        }
+    }
+
+    AppendEcsFractureExtraBodyGroup(Span<BodyId>(fc.cluster.detachedBodies.data(), fc.cluster.detachedBodies.size()), physicsWorld, options, projector, useProjector, physicsSystemOpt, hasValidRoot, rootPos, detachedCol, scratch, sink, budget);
+    AppendEcsFractureExtraBodyGroup(Span<BodyId>(fc.cluster.anchoredBodies.data(), fc.cluster.anchoredBodies.size()), physicsWorld, options, projector, useProjector, physicsSystemOpt, hasValidRoot, rootPos, anchoredCol, scratch, sink, budget);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

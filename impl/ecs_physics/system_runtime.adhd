@@ -1,0 +1,522 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 PhysicsSystem::rebuildCsgCollider(in EntityID entity){
+    if(!entity.valid() || !this.m_world.alive(entity) || !this.m_world.hasComponent<ColliderComponent>(entity))
+        return false;
+    const Optional<mut ColliderComponent> colOpt = this.m_world.borrowComponent<ColliderComponent>(entity);
+    if(!colOpt.has_value())
+        return false;
+    const b8 hasAnyPhysicsParents = RefreshPhysicsHierarchyCache(this.m_world, this.m_syncScratch);
+    if(hasAnyPhysicsParents)
+        this.m_syncScratch.writeBackPoseCache.clear();
+    u64 globalCutterSig = 0u;
+    GatherActiveEcsCsgCutters(this.m_world, this.m_csgShapeRegistry, this.m_syncScratch.csgGatheredCuttersScratch, globalCutterSig);
+    const Span<EcsGatheredCsgCutter> cuttersSpan(this.m_syncScratch.csgGatheredCuttersScratch.data(), this.m_syncScratch.csgGatheredCuttersScratch.size());
+    mut ColliderComponent col = colOpt.value();
+    return RebuildSingleEntityCsgCollider(
+        entity,
+        this.m_assetManager,
+        this.m_scopedNames,
+        this.m_csgShapeRegistry,
+        cuttersSpan,
+        globalCutterSig,
+        hasAnyPhysicsParents,
+        true,
+        this.m_assetCache,
+        this.m_world,
+        col,
+        this.m_syncScratch
+    );
+}
+
+void PhysicsSystem::setAssetManager(mut AssetManager assetManager){
+    this.m_assetManager = Optional<mut AssetManager>(assetManager);
+    for(in auto kv : this.m_entityRecords){
+        mut EcsEntityPhysicsRecord rec = this.m_entityRecords.at(kv.first);
+        ClearFailedColliderAssets(rec);
+    }
+    this.m_syncScratch.failedCollisionLayerMatrixName = s_NameNone;
+    this.m_syncScratch.failedRagdollAssets.clear();
+    this.m_syncScratch.failedFractureAssets.clear();
+    for(auto it = this.m_syncScratch.vehicleEventSyncStates.begin(); it != this.m_syncScratch.vehicleEventSyncStates.end(); ++it)
+        it.value().failedVehicleAsset = s_NameNone;
+    for(auto it = this.m_syncScratch.articulationLiveStates.begin(); it != this.m_syncScratch.articulationLiveStates.end(); ++it)
+        it.value().failedArticulationAsset = s_NameNone;
+    for(auto it = this.m_syncScratch.softBodySyncStates.begin(); it != this.m_syncScratch.softBodySyncStates.end(); ++it)
+        it.value().failedSoftBodyAsset = s_NameNone;
+    ReleaseEcsPhysicsAssetCache(this.m_assetCache, this.m_physicsWorld, true);
+}
+
+void PhysicsSystem::clearEventCallbacks(){
+    this.m_onContactBegin.reset();
+    this.m_onContactEnd.reset();
+    this.m_onContactPersist.reset();
+    this.m_onContactHit.reset();
+    this.m_onSensorBegin.reset();
+    this.m_onSensorEnd.reset();
+    this.m_onSensorStay.reset();
+    this.m_onBodyMove.reset();
+    this.m_onBodyWake.reset();
+    this.m_onJointBreak.reset();
+    this.m_onCharacterEvent.reset();
+    this.m_onCharacterGroundChanged.reset();
+    this.m_onVehicleEvent.reset();
+    this.m_onVehicleState.reset();
+    this.m_onFluidSplash.reset();
+    this.m_onFluidVolume.reset();
+    this.m_onSoftBodyTear.reset();
+    this.m_onSoftBodyConstraintTear.reset();
+    this.m_onSoftBodyImpact.reset();
+    this.m_onFractureEvent.reset();
+    this.m_onArticulationJointBreakEvent.reset();
+}
+
+Expected<Transform3D> PhysicsSystem::tryGetInterpolatedTransform(in EntityID entity)const{
+    if(!entity.valid())
+        return MakeUnexpected(Failure());
+    const auto found = this.m_entityRecords.find(entity);
+    if(found == this.m_entityRecords.end())
+        return MakeUnexpected(Failure());
+    const BodyId bodyId = found.value().bodyId;
+    if(!bodyId.valid())
+        return MakeUnexpected(Failure());
+    if(bodyId.index < cast<u32>(this.m_bodyTransformSnapshots.size()) && bodyId.index < cast<u32>(this.m_bodyTransformSnapshotMeta.size())){
+        if(EcsSnapshotMetaMatches(this.m_bodyTransformSnapshotMeta[bodyId.index], bodyId.generation)){
+            in EcsBodyTransformSnapshot snap = this.m_bodyTransformSnapshots[bodyId.index];
+            return InterpolatePhysicsTransform(snap.prevTransform, snap.currTransform, this.m_interpolationAlpha);
+        }
+    }
+    return this.m_physicsWorld.tryGetBodyTransform(bodyId);
+}
+
+Transform3D PhysicsSystem::tryGetInterpolatedBodyTransform(in u32 bodyIdx, in u16 bodyGen)const{
+    if(cast<usize>(bodyIdx) >= this.m_physicsWorld.m_bodies.size())
+        return Transform3D();
+    in Body body = this.m_physicsWorld.m_bodies[bodyIdx];
+    if(
+        !body.alive
+        || body.generation != bodyGen
+        || body.setIndex >= this.m_physicsWorld.m_solverSets.size()
+        || body.localIndex >= this.m_physicsWorld.m_solverSets[body.setIndex].sims.size()
+    )
+        return Transform3D();
+    in Transform3D physicsXf = this.m_physicsWorld.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    if(
+        this.m_interpolationAlpha < 1.0f - 1.0e-6f
+        && bodyIdx < cast<u32>(this.m_bodyTransformSnapshots.size())
+        && bodyIdx < cast<u32>(this.m_bodyTransformSnapshotMeta.size())
+        && EcsSnapshotMetaMatches(this.m_bodyTransformSnapshotMeta[bodyIdx], bodyGen)
+    ){
+        in EcsBodyTransformSnapshot snap = this.m_bodyTransformSnapshots[bodyIdx];
+        return InterpolatePhysicsTransform(snap.prevTransform, snap.currTransform, this.m_interpolationAlpha);
+    }
+    return physicsXf;
+}
+
+Expected<Transform3D> PhysicsSystem::tryGetInterpolatedCharacterTransform(in EntityID entity)const{
+    if(!entity.valid())
+        return MakeUnexpected(Failure());
+    const auto found = this.m_syncScratch.characterSyncStates.find(entity);
+    if(found == this.m_syncScratch.characterSyncStates.end())
+        return MakeUnexpected(Failure());
+    const EcsCharacterControllerSyncState st = found.value();
+    if(!st.hasPrevSnapshot)
+        return MakeUnexpected(Failure());
+    const Transform3D prevXf(VectorSingle(st.prevPosition), VectorSingle(st.prevRotation));
+    const Transform3D currXf(VectorSingle(st.currPosition), VectorSingle(st.currRotation));
+    return InterpolatePhysicsTransform(prevXf, currXf, this.m_interpolationAlpha);
+}
+
+void PhysicsSystem::registerNamedSceneEntities(in InstantiatedSceneEntities sceneEntities){
+    const u32 scopeId = this.allocateEntityNameScope();
+    for(usize i = 0u; i < sceneEntities.entities.size(); ++i){
+        const EntityID ent = sceneEntities.entities[i];
+        if(ent.valid())
+            this.m_scopedNames.entityToScope.insert_or_assign(ent, scopeId);
+    }
+    for(in auto kv : sceneEntities.namedEntities){
+        if(kv.first != s_NameNone && kv.second.valid()){
+            this.m_scopedNames.insertScopedName(scopeId, kv.first, kv.second, true);
+            this.m_syncScratch.manualNamedEntities.insert_or_assign(kv.first, kv.second);
+        }
+    }
+    this.m_syncScratch.manualNamedEntitiesDirty = true;
+    ++this.m_syncScratch.namedEntitiesVersion;
+}
+
+void PhysicsSystem::resolveIgnoreEntityTarget(in EntityID ignoreEntity, mut BodyId outBodyId, mut ShapeId outShapeId)const{
+    outBodyId = BodyId();
+    outShapeId = ShapeId();
+    if(!ignoreEntity.valid())
+        return;
+    const auto recIt = this.m_entityRecords.find(ignoreEntity);
+    if(recIt == this.m_entityRecords.end())
+        return;
+    const EcsEntityPhysicsRecord rec = recIt.value();
+    if(!rec.attachedToParentBody){
+        if(rec.bodyId.valid() && this.m_physicsWorld.isValidBody(rec.bodyId))
+            outBodyId = rec.bodyId;
+        return;
+    }
+    if(rec.primaryShapeId.valid() && this.m_physicsWorld.isValidShape(rec.primaryShapeId))
+        outShapeId = rec.primaryShapeId;
+}
+
+EcsClosestPointHit PhysicsSystem::closestPoint(in VectorSingle worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors, in EntityID ignoreEntity)const{
+    BodyId ignoreBodyId;
+    ShapeId ignoreShapeId;
+    this.resolveIgnoreEntityTarget(ignoreEntity, ignoreBodyId, ignoreShapeId);
+    EcsClosestPointHit outHit;
+    if(!ignoreShapeId.valid())
+        outHit.hit = this.m_physicsWorld.closestPoint(worldPoint, maxDistance, filter, hitSensors, ignoreBodyId);
+    else
+        outHit.hit = this.m_physicsWorld.closestPoint(worldPoint, maxDistance, filter, hitSensors, ignoreBodyId, ignoreShapeId, ShapeQueryFilterCallback(lambda[](in ShapeId id) -> b8{ return true; }));
+    if(outHit.hit.hit)
+        outHit.entity = this.entityForShape(outHit.hit.shapeId);
+    return outHit;
+}
+
+b8 PhysicsSystem::setBodyEnabled(in EntityID entity, in b8 enabled){
+    const auto found = this.m_entityRecords.find(entity);
+    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        return false;
+    const BodyId bodyId = found.value().bodyId;
+    if(!this.m_physicsWorld.setBodyEnabled(bodyId, enabled))
+        return false;
+    ClearStaticBodyPoseCacheIfMatches(bodyId, this.m_syncScratch.staticBodyPoseCache);
+    if(this.m_world.alive(entity)){
+        const Optional<mut RigidBodyComponent> rbOpt = this.m_world.borrowComponent<RigidBodyComponent>(entity);
+        if(rbOpt.has_value()){
+            rbOpt.value().isEnabled = enabled;
+            SyncRigidBodyVelocityAndAwakeDirect(this.m_physicsWorld, bodyId.index, rbOpt.value());
+        }
+    }
+    return true;
+}
+
+b8 PhysicsSystem::setBodyType(in EntityID entity, in BodyType newType){
+    const auto found = this.m_entityRecords.find(entity);
+    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        return false;
+    const BodyId bodyId = found.value().bodyId;
+    if(!this.m_physicsWorld.setBodyType(bodyId, newType))
+        return false;
+    ClearStaticBodyPoseCacheIfMatches(bodyId, this.m_syncScratch.staticBodyPoseCache);
+    if(newType != BodyType::Static){
+        const Expected<Transform3D> curXf = this.m_physicsWorld.tryGetBodyTransform(bodyId);
+        if(curXf.has_value())
+            SetBodyTransformSnapshotBoth(bodyId, curXf.value(), this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta);
+    }
+    if(this.m_world.alive(entity)){
+        const Optional<mut RigidBodyComponent> rbOpt = this.m_world.borrowComponent<RigidBodyComponent>(entity);
+        if(rbOpt.has_value()){
+            rbOpt.value().type = newType;
+            SyncRigidBodyVelocityAndAwakeDirect(this.m_physicsWorld, bodyId.index, rbOpt.value());
+        }
+    }
+    return true;
+}
+
+void PhysicsSystem::finalizeSetBodyTransform(in EntityID entity, in BodyId bodyId, in Transform3D normXf){
+    if(this.m_physicsWorld.m_bodies[bodyId.index].type == BodyType::Static)
+        MarkStaticBodyMoved(bodyId, this.m_syncScratch.movedStaticBodyFlags, this.m_syncScratch.movedStaticBodyIndices);
+    SetBodySyncedPose(bodyId, normXf, this.m_syncScratch.bodySyncedPoses);
+    SetBodyTransformSnapshotBoth(bodyId, normXf, this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta);
+    ClearStaticBodyPoseCacheIfMatches(bodyId, this.m_syncScratch.staticBodyPoseCache);
+    if(this.m_world.alive(entity)){
+        if(this.m_hasAnyPhysicsParents)
+            this.m_syncScratch.writeBackPoseCache.clear();
+        WriteWorldPoseBackToEntityTransform(entity, normXf, this.m_hasAnyPhysicsParents, this.m_world, this.m_syncScratch.writeBackPoseCache);
+        this.syncEcsRigidBodyRuntimeState(entity, bodyId);
+    }
+}
+
+b8 PhysicsSystem::setBodyTransformDouble(in EntityID entity, in VectorDouble position, in VectorSingle rotation){
+    const auto found = this.m_entityRecords.find(entity);
+    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        return false;
+    const BodyId bodyId = found.value().bodyId;
+    if(!this.m_physicsWorld.setBodyTransformDouble(bodyId, position, rotation))
+        return false;
+    const VectorDouble originOff = this.m_physicsWorld.worldOriginOffset();
+    const VectorSingle localPos(
+        cast<f32>(position.x - originOff.x),
+        cast<f32>(position.y - originOff.y),
+        cast<f32>(position.z - originOff.z),
+        0.0f
+    );
+    this.finalizeSetBodyTransform(entity, bodyId, Transform3D(localPos, SafeNormalizeQuat(rotation)));
+    return true;
+}
+
+b8 PhysicsSystem::updateEntityMeshColliderVertices(in EntityID entity, in Span<f32x4> localVertices){
+    if(!entity.valid() || !this.m_world.alive(entity) || localVertices.empty())
+        return false;
+    const auto recIt = this.m_entityRecords.find(entity);
+    if(recIt == this.m_entityRecords.end())
+        return false;
+    const ShapeId shapeId = recIt.value().primaryShapeId;
+    if(!shapeId.valid() || !this.m_physicsWorld.isValidShape(shapeId))
+        return false;
+    if(shapeId.index >= cast<u32>(this.m_physicsWorld.m_shapes.size()) || this.m_physicsWorld.m_shapes[shapeId.index].type != ShapeType::Mesh)
+        return false;
+    const Optional<mut ColliderComponent> colOpt = this.m_world.borrowComponent<ColliderComponent>(entity);
+    const Optional<mut TransformComponent> xfOpt = this.m_world.borrowComponent<TransformComponent>(entity);
+    if(!colOpt.has_value() || !xfOpt.has_value())
+        return false;
+    in ColliderShapeEntry primary = colOpt.value().primaryShape;
+    if(primary.shapeType != ShapeType::Mesh)
+        return false;
+    VectorSingle worldScale = VectorSingle(xfOpt.value().scale);
+    if(this.m_hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(this.m_world, entity))
+        worldScale = ResolveEntityWorldScale(entity, this.m_world);
+    const VectorSingle signedScale = ResolveSignedColliderScale(worldScale);
+    const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(primary.localRotation));
+    const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
+    const VectorSingle scaledOffset = VectorSetW(VectorSingle(primary.center) * signedScale, 0.0f);
+    mut Vector<f32x4> transformedVerts = this.m_syncScratch.dynamicMeshVertsScratch;
+    transformedVerts.clear();
+    TransformEcsPointArray(localVertices, signedScale, localRot, hasRot, scaledOffset, transformedVerts);
+    if(this.m_physicsWorld.updateShapeMeshVertices(shapeId, Span<f32x4>(transformedVerts.data(), transformedVerts.size())))
+        return true;
+    in Shape curShape = this.m_physicsWorld.m_shapes[shapeId.index];
+    if(curShape.geometryIndex >= this.m_physicsWorld.m_meshShapes.size())
+        return false;
+    in MeshShape curMesh = this.m_physicsWorld.m_meshShapes[curShape.geometryIndex];
+    const usize triCount = curMesh.triangles.size();
+    if(triCount == 0u)
+        return false;
+    mut Vector<u32> indices = this.m_syncScratch.dynamicMeshIndicesScratch;
+    indices.resize(triCount * 3u);
+    const usize vCount = transformedVerts.size();
+    for(usize ti = 0u; ti < triCount; ++ti){
+        const usize wBase = ti * 3u;
+        const u32 i0 = curMesh.triangleMetaWordAt(wBase);
+        const u32 i1 = curMesh.triangleMetaWordAt(wBase + 1u);
+        const u32 i2 = curMesh.triangleMetaWordAt(wBase + 2u);
+        if(cast<usize>(i0) >= vCount || cast<usize>(i1) >= vCount || cast<usize>(i2) >= vCount)
+            return false;
+        indices[wBase] = i0;
+        indices[wBase + 1u] = i1;
+        indices[wBase + 2u] = i2;
+    }
+    const Expected<MeshShape> built = MakeMeshShapeWithMaterials(
+        Span<f32x4>(transformedVerts.data(), transformedVerts.size()),
+        Span<u32>(indices.data(), indices.size()),
+        curMesh.radius(),
+        curMesh.sidedness(),
+        Span<SurfaceMaterial>(curMesh.materials.data(), curMesh.materials.size()),
+        Span<u16>(curMesh.triangleMaterialIndices.data(), curMesh.triangleMaterialIndices.size()),
+        Span<u32>(curMesh.triangleUserData.data(), curMesh.triangleUserData.size())
+    );
+    if(!built.has_value())
+        return false;
+    return this.m_physicsWorld.setMeshShape(shapeId, built.value());
+}
+
+b8 PhysicsSystem::attachVehicleTrailer(
+    in EntityID vehicleEntity,
+    in EntityID trailerEntity,
+    in VectorSingle localHitchChassis,
+    in VectorSingle localHitchTrailer,
+    in f32 swingLimitRad
+){
+    if(!vehicleEntity.valid() || !this.m_world.alive(vehicleEntity) || !trailerEntity.valid() || !this.m_world.alive(trailerEntity))
+        return false;
+    const Optional<mut VehicleComponent> vcOpt = this.m_world.borrowComponent<VehicleComponent>(vehicleEntity);
+    if(!vcOpt.has_value())
+        return false;
+    const BodyId trailerBodyId = this.bodyForEntity(trailerEntity);
+    if(!trailerBodyId.valid())
+        return false;
+    const VectorSingle vehScale = Abs(ResolveEntityWorldScale(vehicleEntity, this.m_world));
+    const VectorSingle trScale = Abs(ResolveEntityWorldScale(trailerEntity, this.m_world));
+    const VectorSingle scaledChassis = VectorSetW(VectorSingle(localHitchChassis) * vehScale, 0.0f);
+    const VectorSingle scaledTrailer = VectorSetW(VectorSingle(localHitchTrailer) * trScale, 0.0f);
+    return vcOpt.value().controller.attachTrailer(this.m_physicsWorld, trailerBodyId, scaledChassis, scaledTrailer, swingLimitRad);
+}
+
+b8 PhysicsSystem::setGravityScale(in EntityID entity, in f32 gravityScale){
+    const auto found = this.m_entityRecords.find(entity);
+    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        return false;
+    const BodyId bodyId = found.value().bodyId;
+    if(!this.m_physicsWorld.setGravityScale(bodyId, gravityScale))
+        return false;
+    if(this.m_world.alive(entity)){
+        const Optional<mut RigidBodyComponent> rbOpt = this.m_world.borrowComponent<RigidBodyComponent>(entity);
+        if(rbOpt.has_value())
+            rbOpt.value().gravityScale = gravityScale;
+    }
+    return true;
+}
+
+b8 PhysicsSystem::setBodyBullet(in EntityID entity, in b8 isBullet){
+    const auto found = this.m_entityRecords.find(entity);
+    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        return false;
+    const BodyId bodyId = found.value().bodyId;
+    if(!this.m_physicsWorld.setBodyBullet(bodyId, isBullet))
+        return false;
+    if(this.m_world.alive(entity)){
+        const Optional<mut RigidBodyComponent> rbOpt = this.m_world.borrowComponent<RigidBodyComponent>(entity);
+        if(rbOpt.has_value())
+            rbOpt.value().isBullet = isBullet;
+    }
+    return true;
+}
+
+b8 PhysicsSystem::setBodyMaxAngularVelocity(in EntityID entity, in f32 maxAngularVelocity){
+    const auto found = this.m_entityRecords.find(entity);
+    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        return false;
+    const BodyId bodyId = found.value().bodyId;
+    if(!this.m_physicsWorld.setBodyMaxAngularVelocity(bodyId, maxAngularVelocity))
+        return false;
+    if(this.m_world.alive(entity)){
+        const Optional<mut RigidBodyComponent> rbOpt = this.m_world.borrowComponent<RigidBodyComponent>(entity);
+        if(rbOpt.has_value()){
+            rbOpt.value().maxAngularVelocity = maxAngularVelocity;
+            rbOpt.value().hasCustomMaxAngularVelocity = (maxAngularVelocity > 0.0f);
+        }
+    }
+    return true;
+}
+
+void PhysicsSystem::reset(){
+    this.m_physicsWorld.clear();
+    this.m_gpuDispatcher.invalidateWorldCaches();
+    this.m_collisionLayerMatrix = CollisionLayerMatrix();
+    this.m_preStepCallback.reset();
+    this.clearEventCallbacks();
+    this.m_entityRecords.clear();
+    this.m_entityJoints.clear();
+    this.m_syncScratch.fractureChunkEntityToBody.clear();
+    for(auto fracIt = this.m_activeFractures.begin(); fracIt != this.m_activeFractures.end(); ++fracIt)
+        DestroyTrackedFractureChunkEntities(this.m_world, fracIt.value(), this.m_syncScratch.fractureChunkEntityToBody);
+    this.m_activeRagdolls.clear();
+    this.m_activeFractures.clear();
+    this.m_environmentScratch = PhysicsEnvironment();
+    this.m_bodyTransformSnapshots.clear();
+    this.m_bodyTransformSnapshotMeta.clear();
+    this.m_bodyIndexToEntity.clear();
+    this.m_shapeIndexToEntity.clear();
+    this.m_jointIndexToEntity.clear();
+    this.m_scopedNames = EcsScopedEntityNames();
+    this.m_syncedRigidBodyTags.clear();
+    this.m_syncedColliderTags.clear();
+    this.m_syncScratch = EcsPhysicsSyncScratch();
+    ReleaseEcsPhysicsAssetCache(this.m_assetCache, this.m_physicsWorld, false);
+    this.m_exportBindingsScratch.clear();
+    this.m_exportCustomPosesScratch.clear();
+    this.m_batchExportTargetsScratch.clear();
+    this.m_gpuResidentEventsScratch.clear();
+    this.m_gpuEventDecoder.clear();
+    this.clearFrameEvents();
+    this.m_publishEventsToMessageBus = false;
+    this.m_publishContinuousEventsToMessageBus = false;
+    this.m_cfgPublishEventsToMessageBus = false;
+    this.m_cfgPublishContinuousEventsToMessageBus = false;
+    this.m_accumulator = 0.0f;
+    this.m_interpolationAlpha = 1.0f;
+    this.m_pendingSingleStep = false;
+    this.m_hasAnyPhysicsParents = false;
+    this.m_hasActiveInstanceTransformPatches = false;
+    this.m_interpolateTransforms = false;
+    this.m_activeInstanceTransformPatchMembershipSig = 0u;
+    this.m_lastStepStats = WorldStepStats();
+    this.m_lastStepMs = 0.0;
+    this.m_lastStepTopologyVersion = 0u;
+}
+
+b8 PhysicsSystem::tryResolveSoftBodyGpuParticles(in EntityID entity, mut SoftBodyGpuParticleSourceDesc outDesc)const{
+    outDesc = SoftBodyGpuParticleSourceDesc();
+    if(!entity.valid() || !this.m_world.alive(entity) || !this.m_world.hasComponent<SoftBodyComponent>(entity))
+        return false;
+    PhysicsSoftBodyGpuParticlesView view;
+    if(!this.m_gpuDispatcher.tryGetSoftBodyGpuParticles(entity.id, view))
+        return false;
+    outDesc.positionBuffer = view.positionBuffer;
+    outDesc.positionBufferHandle = view.positionBufferHandle;
+    outDesc.particleCount = view.particleCount;
+    outDesc.particleOffset = 0u;
+    outDesc.gpuDeformRevision = view.gpuDeformRevision;
+    outDesc.readyToken = view.readyToken;
+    outDesc.worldBoundsMin = view.worldBounds.lowerBound;
+    outDesc.worldBoundsMax = view.worldBounds.upperBound;
+    outDesc.hasWorldBounds = view.hasWorldBounds;
+    return true;
+}
+
+b8 PhysicsSystem::syncGpuResidentBodiesToWorldOnly(){
+    if(!this.m_gpuDispatcher.isGpuResidentDirtyCpu())
+        return true;
+    this.m_gpuDispatcher.syncGpuResidentToWorld(this.m_physicsWorld);
+    PreparePrevEcsBodyTransformSnapshots(
+        this.m_physicsWorld,
+        this.m_physicsWorld.bodyMoveEvents(),
+        this.m_syncScratch.dirtyPrevSnapshotBodyIndices,
+        this.m_syncScratch.snapshotBodyStamps,
+        this.m_syncScratch.snapshotStamp,
+        this.m_bodyTransformSnapshots,
+        this.m_bodyTransformSnapshotMeta
+    );
+    WriteBackPhysicsTransformsToEcs(
+        this.m_physicsWorld,
+        this.m_physicsWorld.bodyMoveEvents(),
+        this.m_bodyIndexToEntity,
+        this.m_hasAnyPhysicsParents,
+        true,
+        false,
+        1.0f,
+        this.m_world,
+        this.m_syncScratch,
+        this.m_bodyTransformSnapshots,
+        this.m_bodyTransformSnapshotMeta
+    );
+    return true;
+}
+
+b8 PhysicsSystem::prepareInstanceTransformPatches(){
+    if(this.debugDrawEnabled() && this.m_gpuDispatcher.hasPendingFrameGraphTasks())
+        this.m_gpuDispatcher.flushPendingFrameGraphTasksStandalone();
+    const u32 residentCount = this.m_gpuDispatcher.liveResidentBodyCount(this.m_physicsWorld);
+    const u32 exportCount = cast<u32>(this.m_world.view<GpuRenderTransformExportComponent>().candidateCount());
+    const u32 activeCandidates = residentCount + exportCount;
+    this.m_hasActiveInstanceTransformPatches = (activeCandidates > 0u);
+    if(!this.m_hasActiveInstanceTransformPatches){
+        this.m_activeInstanceTransformPatchMembershipSig = 0u;
+        return true;
+    }
+    u64 sig = 14695981039346656037u;
+    sig = UpdateFnv64U64(sig, this.m_gpuDispatcher.residentPatchMembershipSignature(this.m_physicsWorld));
+    sig = UpdateFnv64U32(sig, exportCount);
+    sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<GpuRenderTransformExportComponent>());
+    sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<RigidBodyComponent>());
+    sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<PhysicsParentComponent>());
+    sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<SceneParentComponent>());
+    sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<LocalTransformComponent>());
+    sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<CharacterControllerComponent>());
+    sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<VehicleComponent>());
+    sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<RagdollComponent>());
+    sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<ArticulationComponent>());
+    sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<FractureComponent>());
+    sig = UpdateFnv64U64(sig, this.m_physicsWorld.m_topologyVersion);
+    if(sig == 0u)
+        sig = 1u;
+    this.m_activeInstanceTransformPatchMembershipSig = sig;
+    this.m_syncScratch.writeBackPoseCache.clear();
+    return this.m_gpuDispatcher.beginRenderExportFrame(activeCandidates * 6u, activeCandidates * 3u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

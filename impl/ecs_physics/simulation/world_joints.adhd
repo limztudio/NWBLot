@@ -1,0 +1,1209 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 PhysicsWorld::areBodiesConnectedNonColliding(in u32 bodyIdA, in u32 bodyIdB)const{
+    if(bodyIdA >= this.m_bodies.size() || bodyIdB >= this.m_bodies.size())
+        return false;
+    u32 walkBody = bodyIdA;
+    u32 otherBody = bodyIdB;
+    if(this.m_bodies[bodyIdB].jointCount < this.m_bodies[bodyIdA].jointCount){
+        walkBody = bodyIdB;
+        otherBody = bodyIdA;
+    }
+    u32 key = this.m_bodies[walkBody].headJointKey;
+    while(key != s_NullIndex){
+        const u32 jId = DecodeJointKeyId(key);
+        const u32 edgeIdx = DecodeJointKeyEdge(key);
+        in Joint j = this.m_joints[jId];
+        if(j.alive() && j.enabled() && !j.collideConnected() && j.edges[edgeIdx ^ 1u].bodyId == otherBody)
+            return true;
+        key = j.edges[edgeIdx].nextKey;
+    }
+    return false;
+}
+
+u32 PhysicsWorld::allocJointExtraDataInternal(){
+    u32 idx = s_NullIndex;
+    if(!this.m_freeJointExtraData.empty()){
+        idx = this.m_freeJointExtraData[this.m_freeJointExtraData.size() - 1u];
+        this.m_freeJointExtraData.pop_back();
+        this.m_jointExtraData[idx] = JointExtraData();
+    }
+    else{
+        idx = cast<u32>(this.m_jointExtraData.size());
+        this.m_jointExtraData.push_back(JointExtraData());
+    }
+    this.m_jointExtraData[idx].alive = true;
+    return idx;
+}
+
+void PhysicsWorld::wakeJointCollisionPeersInternal(in u32 bodyIdA, in u32 bodyIdB, in b8 collideConnected){
+    if(!collideConnected){
+        u32 cKey = this.m_bodies[bodyIdA].headContactKey;
+        while(cKey != s_NullIndex){
+            const u32 cId = DecodeContactKeyId(cKey);
+            const u32 edgeIdx = DecodeContactKeyEdge(cKey);
+            const u32 nextKey = this.m_contacts[cId].edges[edgeIdx].nextKey;
+            if(this.m_contacts[cId].edges[edgeIdx ^ 1u].bodyId == bodyIdB && (this.m_contacts[cId].flags & cast<u32>(ContactFlags::Sensor)) == 0u)
+                this.destroyContactInternal(cId);
+            cKey = nextKey;
+        }
+        return;
+    }
+    u32 shapeIdx = this.m_bodies[bodyIdA].headShapeId;
+    while(shapeIdx != s_NullIndex){
+        in Shape s = this.m_shapes[shapeIdx];
+        if(s.proxyKey != s_NullIndex)
+            this.m_broadPhase.bufferMove(s.proxyKey);
+        shapeIdx = s.nextShapeId;
+    }
+    shapeIdx = this.m_bodies[bodyIdB].headShapeId;
+    while(shapeIdx != s_NullIndex){
+        in Shape s = this.m_shapes[shapeIdx];
+        if(s.proxyKey != s_NullIndex)
+            this.m_broadPhase.bufferMove(s.proxyKey);
+        shapeIdx = s.nextShapeId;
+    }
+}
+
+Expected<JointId> PhysicsWorld::createJoint(in JointDef def){
+    if(!this.isValidBody(def.bodyIdA) || !this.isValidBody(def.bodyIdB))
+        return MakeUnexpected(Failure());
+    if(def.referenceJointA.valid() && !this.isValidJoint(def.referenceJointA))
+        return MakeUnexpected(Failure());
+    if(def.referenceJointB.valid() && !this.isValidJoint(def.referenceJointB))
+        return MakeUnexpected(Failure());
+    const u32 bodyIdA = def.bodyIdA.index;
+    const u32 bodyIdB = def.bodyIdB.index;
+    if(bodyIdA == bodyIdB)
+        return MakeUnexpected(Failure());
+    if(this.m_bodies[bodyIdA].type != BodyType::Dynamic && this.m_bodies[bodyIdB].type != BodyType::Dynamic)
+        return MakeUnexpected(Failure());
+    in JointSettings ds = def.settings;
+    if(cast<u8>(ds.type) >= cast<u8>(JointType::kCount))
+        return MakeUnexpected(Failure());
+
+    if(
+        !IsFinite(VectorSingle(ds.localAnchorA).xyz)
+        || !IsFinite(VectorSingle(ds.localAnchorB).xyz)
+        || !IsFinite(VectorSingle(ds.localAxisA).xyz)
+        || !IsFinite(VectorSingle(ds.localAxisB).xyz)
+        || !IsFinite(VectorSingle(ds.referenceRotation))
+        || !IsFinite(VectorSingle(ds.length, ds.minLength, ds.maxLength, ds.lowerLimit))
+        || !IsFinite(VectorSingle(ds.upperLimit, ds.motorSpeed, ds.maxMotorForce, ds.hertz))
+        || !IsFinite(VectorSingle(ds.dampingRatio, ds.correctionFactor, ds.maxTorque, ds.swingLimit))
+        || !IsFinite(VectorSingle(ds.linearOffset).xyz)
+        || !IsFinite(VectorSingle(ds.swingLimitY, ds.springTarget, ds.steeringAngle, ds.suspensionRestLength))
+        || !IsFinite(VectorSingle(ds.suspensionHertz, ds.suspensionDampingRatio, ds.breakForce, ds.breakTorque))
+        || !IsFinite(VectorSingle(ds.invMassScaleA, ds.invMassScaleB, ds.invInertiaScaleA, ds.invInertiaScaleB))
+        || !IsFinite(VectorSingle(ds.limitRestitution, ds.limitHertz, ds.limitDampingRatio, ds.projectionLinearTolerance))
+        || !IsFinite(VectorSingle(ds.projectionAngularTolerance, ds.ratio, ds.lengthA, ds.lengthB))
+        || !IsFinite(VectorSingle(ds.groundAnchorA).xyz)
+        || !IsFinite(VectorSingle(ds.groundAnchorB).xyz)
+        || !IsFinite(VectorSingle(ds.targetOrientation))
+        || !IsFinite(VectorSingle(ds.slerpHertz, ds.slerpDampingRatio, ds.slerpMaxTorque, ds.sixDofSwingLimitY))
+        || !IsFinite(VectorSingle(ds.sixDofSwingLimitZ))
+        || cast<u8>(ds.sixDofSwingLimitMode) >= cast<u8>(SixDofSwingLimitMode::kCount)
+        || ds.length < 0.0f
+        || ds.minLength < 0.0f
+        || ds.maxLength < ds.minLength
+        || ds.upperLimit < ds.lowerLimit
+        || ds.hertz < 0.0f
+        || ds.dampingRatio < 0.0f
+        || ds.maxMotorForce < 0.0f
+        || ds.correctionFactor < 0.0f
+        || ds.maxTorque < 0.0f
+        || ds.swingLimit < 0.0f
+        || ds.swingLimitY < 0.0f
+        || ds.suspensionHertz < 0.0f
+        || ds.suspensionDampingRatio < 0.0f
+        || ds.breakForce < 0.0f
+        || ds.breakTorque < 0.0f
+        || ds.invMassScaleA < 0.0f
+        || ds.invMassScaleB < 0.0f
+        || ds.invInertiaScaleA < 0.0f
+        || ds.invInertiaScaleB < 0.0f
+        || ds.limitRestitution < 0.0f
+        || ds.limitHertz < 0.0f
+        || ds.limitDampingRatio < 0.0f
+        || ds.projectionLinearTolerance < 0.0f
+        || ds.projectionAngularTolerance < 0.0f
+        || ds.lengthA < 0.0f
+        || ds.lengthB < 0.0f
+        || ds.slerpHertz < 0.0f
+        || ds.slerpDampingRatio < 0.0f
+        || ds.slerpMaxTorque < 0.0f
+        || ds.sixDofSwingLimitY < 0.0f
+        || ds.sixDofSwingLimitZ < 0.0f
+    )
+        return MakeUnexpected(Failure());
+
+    if((ds.type == JointType::Gear || ds.type == JointType::RackAndPinion) && Abs(VectorSingle(ds.ratio)).x <= 1.0e-7f)
+        return MakeUnexpected(Failure());
+    if(ds.type == JointType::Pulley && ds.ratio <= 0.0f)
+        return MakeUnexpected(Failure());
+    if(ds.type == JointType::Path){
+        if(def.pathPoints.size() < 2u)
+            return MakeUnexpected(Failure());
+        for(usize pi = 0u; pi < def.pathPoints.size(); ++pi){
+            if(!IsFinite(VectorSingle(def.pathPoints[pi]).xyz))
+                return MakeUnexpected(Failure());
+        }
+    }
+    if(ds.type == JointType::SixDof){
+        for(usize k = 0u; k < 6u; ++k){
+            in SixDofAxisConfig cfg = ds.sixDofAxes[k];
+            if(
+                cast<u8>(cfg.motion) >= cast<u8>(JointMotion::kCount)
+                || !IsFinite(VectorSingle(cfg.lowerLimit, cfg.upperLimit, cfg.motorTargetVelocity, cfg.motorTargetPosition))
+                || !IsFinite(VectorSingle(cfg.maxMotorForce, cfg.springHertz, cfg.springDampingRatio, 0.0f))
+                || cfg.upperLimit < cfg.lowerLimit
+                || cfg.maxMotorForce < 0.0f
+                || cfg.springHertz < 0.0f
+                || cfg.springDampingRatio < 0.0f
+            )
+                return MakeUnexpected(Failure());
+        }
+    }
+
+    const b8 needsAxisA =
+        (ds.type == JointType::Spherical)
+        || (ds.type == JointType::Revolute)
+        || (ds.type == JointType::Prismatic)
+        || (ds.type == JointType::Wheel)
+        || (ds.type == JointType::Gear)
+        || (ds.type == JointType::RackAndPinion)
+    ;
+    const b8 needsAxisB =
+        (ds.type == JointType::Spherical)
+        || (ds.type == JointType::Revolute)
+        || (ds.type == JointType::Wheel)
+        || (ds.type == JointType::Gear)
+        || (ds.type == JointType::RackAndPinion)
+        || (ds.type == JointType::Path && ds.pathLockRotation)
+    ;
+    if(needsAxisA && LengthSq(VectorSingle(ds.localAxisA, 0.0f).xyz) <= s_NormalizeEpsilonSq)
+        return MakeUnexpected(Failure());
+    if(needsAxisB && LengthSq(VectorSingle(ds.localAxisB, 0.0f).xyz) <= s_NormalizeEpsilonSq)
+        return MakeUnexpected(Failure());
+
+    u32 jIdx = s_NullIndex;
+    if(!this.m_freeJointIds.empty()){
+        jIdx = this.m_freeJointIds[this.m_freeJointIds.size() - 1u];
+        this.m_freeJointIds.pop_back();
+    }
+    else{
+        jIdx = cast<u32>(this.m_joints.size());
+        this.m_joints.push_back(Joint());
+    }
+
+    mut Joint joint = this.m_joints[jIdx];
+    u16 nextGen = joint.generation + 1u;
+    if(nextGen == 0u)
+        nextGen = 1u;
+
+    joint = Joint();
+    joint.jointId = jIdx;
+    joint.generation = nextGen;
+    joint.type = ds.type;
+    joint.setLocalAnchorA(VectorSingle(ds.localAnchorA));
+    joint.setLocalAnchorB(VectorSingle(ds.localAnchorB));
+    joint.setLocalAxisA(SafeNormalizeVec3(VectorSingle(ds.localAxisA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
+    joint.setLocalAxisB(SafeNormalizeVec3(VectorSingle(ds.localAxisB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
+
+    if(ds.useReferenceRotation){
+        joint.referenceRotation = f32x4(SafeNormalizeQuat(VectorSingle(ds.referenceRotation)));
+    }
+    else{
+        in Body bA = this.m_bodies[bodyIdA];
+        in Body bB = this.m_bodies[bodyIdB];
+        const VectorSingle qA = VectorSingle(this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform.rotation);
+        const VectorSingle qB = VectorSingle(this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform.rotation);
+        joint.referenceRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(qA), qB)));
+    }
+
+    joint.setLength(ds.length);
+    joint.setMinLength(ds.minLength);
+    f32 maxLen = ds.maxLength;
+    if(ds.type == JointType::Rope && maxLen >= s_HugeCoordinate * 0.5f)
+        maxLen = ds.length;
+    joint.setMaxLength(maxLen);
+    joint.setLowerLimit(ds.lowerLimit);
+    joint.setUpperLimit(ds.upperLimit);
+    joint.setMotorSpeed(ds.motorSpeed);
+    joint.maxMotorForce = ds.maxMotorForce;
+    joint.hertz = ds.hertz;
+    joint.dampingRatio = ds.dampingRatio;
+    joint.setLinearOffset(VectorSingle(ds.linearOffset));
+    joint.correctionFactor = Clamp(ds.correctionFactor, 0.0f, 1.0f);
+    joint.maxTorque = ds.maxTorque;
+    joint.swingLimit = ds.swingLimit;
+    joint.swingLimitY = ds.swingLimitY;
+    joint.springTarget = ds.springTarget;
+    joint.steeringAngle = ds.steeringAngle;
+    joint.suspensionRestLength = ds.suspensionRestLength;
+    joint.suspensionHertz = ds.suspensionHertz;
+    joint.suspensionDampingRatio = ds.suspensionDampingRatio;
+    joint.invMassScaleA = ds.invMassScaleA;
+    joint.invMassScaleB = ds.invMassScaleB;
+    joint.invInertiaScaleA = ds.invInertiaScaleA;
+    joint.invInertiaScaleB = ds.invInertiaScaleB;
+    joint.limitRestitution = ds.limitRestitution;
+    joint.limitHertz = ds.limitHertz;
+    joint.limitDampingRatio = ds.limitDampingRatio;
+    joint.projectionLinearTolerance = ds.projectionLinearTolerance;
+    joint.projectionAngularTolerance = ds.projectionAngularTolerance;
+    joint.ratio = ds.ratio;
+    joint.breakForce = ds.breakForce;
+    joint.breakTorque = ds.breakTorque;
+    if(joint.breakForce > 0.0f || joint.breakTorque > 0.0f)
+        ++this.m_breakableJointCount;
+    joint.setFlag(JointFlags::EnableLimit, ds.enableLimit);
+    b8 enableMot = ds.enableMotor;
+    if(ds.type == JointType::Motor)
+        enableMot = true;
+    joint.setFlag(JointFlags::EnableMotor, enableMot);
+    joint.setFlag(JointFlags::EnableSpring, ds.enableSpring);
+    joint.setFlag(JointFlags::CollideConnected, ds.collideConnected);
+    joint.setFlag(JointFlags::Enabled, ds.enabled);
+    joint.setFlag(JointFlags::EnableProjection, ds.enableProjection);
+    joint.setFlag(JointFlags::EnableTwistLimit, ds.enableTwistLimit);
+    joint.referenceJointA = def.referenceJointA;
+    joint.referenceJointB = def.referenceJointB;
+    if(joint.referenceJointA.index != s_NullIndex || joint.referenceJointB.index != s_NullIndex)
+        ++this.m_referenceJointCount;
+    joint.userData = def.userData;
+    joint.setFlag(JointFlags::Alive, true);
+
+    const b8 needSphericalExtra = (
+        ds.type == JointType::Spherical
+        && (
+            ds.enableSlerpDrive
+            || ds.slerpHertz > 0.0f
+            || ds.targetOrientation.x != 0.0f
+            || ds.targetOrientation.y != 0.0f
+            || ds.targetOrientation.z != 0.0f
+            || Abs(VectorSingle(ds.targetOrientation.w)).x < 1.0f - 1.0e-5f
+        )
+    );
+    if(ds.type == JointType::SixDof || ds.type == JointType::Pulley || ds.type == JointType::Path || needSphericalExtra){
+        const u32 extraIdx = this.allocJointExtraDataInternal();
+        joint.extraDataIndex = extraIdx;
+        mut JointExtraData extra = this.m_jointExtraData[extraIdx];
+        if(ds.type == JointType::SixDof){
+            for(usize k = 0u; k < 6u; ++k)
+                extra.sixDofAxes[k] = ds.sixDofAxes[k];
+            extra.sixDofSwingLimitMode = ds.sixDofSwingLimitMode;
+            extra.sixDofSwingLimitY = ds.sixDofSwingLimitY;
+            extra.sixDofSwingLimitZ = ds.sixDofSwingLimitZ;
+            extra.enableSlerpDrive = ds.enableSlerpDrive;
+            extra.targetOrientation = f32x4(SafeNormalizeQuat(VectorSingle(ds.targetOrientation)));
+            extra.slerpHertz = ds.slerpHertz;
+            extra.slerpDampingRatio = ds.slerpDampingRatio;
+            extra.slerpMaxTorque = ds.slerpMaxTorque;
+        }
+        else if(ds.type == JointType::Spherical){
+            extra.enableSlerpDrive = ds.enableSlerpDrive;
+            extra.targetOrientation = f32x4(SafeNormalizeQuat(VectorSingle(ds.targetOrientation)));
+            extra.slerpHertz = ds.slerpHertz;
+            extra.slerpDampingRatio = ds.slerpDampingRatio;
+            extra.slerpMaxTorque = ds.slerpMaxTorque;
+        }
+        else if(ds.type == JointType::Pulley){
+            extra.groundAnchorA = ds.groundAnchorA;
+            extra.groundAnchorB = ds.groundAnchorB;
+            if(ds.lengthA > 0.0f || ds.lengthB > 0.0f){
+                extra.pulleyConstant = ds.lengthA + ds.ratio * ds.lengthB;
+            }
+            else{
+                in Body bA = this.m_bodies[bodyIdA];
+                in Body bB = this.m_bodies[bodyIdB];
+                in Transform3D xfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+                in Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+                const VectorSingle pA0 = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), joint.localAnchorA());
+                const VectorSingle pB0 = TransformPointValues(VectorSingle(xfB.position), VectorSingle(xfB.rotation), joint.localAnchorB());
+                const f32 dA = Length(VectorSingle(pA0 - VectorSingle(ds.groundAnchorA), 0.0f).xyz);
+                const f32 dB = Length(VectorSingle(pB0 - VectorSingle(ds.groundAnchorB), 0.0f).xyz);
+                extra.pulleyConstant = dA + ds.ratio * dB;
+                if(extra.pulleyConstant <= 0.0f && ds.length > 0.0f)
+                    extra.pulleyConstant = ds.length;
+            }
+            joint.setLength(extra.pulleyConstant);
+        }
+        else if(ds.type == JointType::Path){
+            extra.pathPoints.reserve(def.pathPoints.size());
+            for(usize pi = 0u; pi < def.pathPoints.size(); ++pi)
+                extra.pathPoints.push_back(def.pathPoints[pi]);
+            extra.pathClosed = ds.pathClosed;
+            extra.pathLockRotation = ds.pathLockRotation;
+            extra.rebuildPathCache();
+        }
+    }
+
+    joint.edges[0u].bodyId = bodyIdA;
+    joint.edges[0u].prevKey = s_NullIndex;
+    joint.edges[0u].nextKey = this.m_bodies[bodyIdA].headJointKey;
+    if(this.m_bodies[bodyIdA].headJointKey != s_NullIndex){
+        const u32 oldId = DecodeJointKeyId(this.m_bodies[bodyIdA].headJointKey);
+        const u32 oldEdge = DecodeJointKeyEdge(this.m_bodies[bodyIdA].headJointKey);
+        this.m_joints[oldId].edges[oldEdge].prevKey = EncodeJointKey(jIdx, 0u);
+    }
+    this.m_bodies[bodyIdA].headJointKey = EncodeJointKey(jIdx, 0u);
+    ++this.m_bodies[bodyIdA].jointCount;
+
+    joint.edges[1u].bodyId = bodyIdB;
+    joint.edges[1u].prevKey = s_NullIndex;
+    joint.edges[1u].nextKey = this.m_bodies[bodyIdB].headJointKey;
+    if(this.m_bodies[bodyIdB].headJointKey != s_NullIndex){
+        const u32 oldId = DecodeJointKeyId(this.m_bodies[bodyIdB].headJointKey);
+        const u32 oldEdge = DecodeJointKeyEdge(this.m_bodies[bodyIdB].headJointKey);
+        this.m_joints[oldId].edges[oldEdge].prevKey = EncodeJointKey(jIdx, 1u);
+    }
+    this.m_bodies[bodyIdB].headJointKey = EncodeJointKey(jIdx, 1u);
+    ++this.m_bodies[bodyIdB].jointCount;
+
+    if(ds.enabled && !ds.collideConnected){
+        ++this.m_nonCollideJointVersion;
+        this.wakeJointCollisionPeersInternal(bodyIdA, bodyIdB, false);
+    }
+
+    if(ds.enabled && this.m_bodies[bodyIdA].setIndex != s_DisabledSetIndex && this.m_bodies[bodyIdB].setIndex != s_DisabledSetIndex){
+        LinkJointToIslandWithGraph(
+            this.m_graph,
+            this.m_bodies,
+            this.m_islands,
+            this.m_freeIslandIds,
+            this.m_solverSets,
+            this.m_freeSolverSetIds,
+            this.m_contacts,
+            this.m_joints,
+            jIdx
+        );
+    }
+
+    ++this.m_jointTopologyVersion;
+    return this.makeJointId(jIdx);
+}
+
+b8 PhysicsWorld::setJointMotorSpeed(in JointId jointId, in f32 motorSpeed){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(motorSpeed)))
+        return false;
+    this.m_joints[jointId.index].setMotorSpeed(motorSpeed);
+    ++this.m_jointTopologyVersion;
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[0u].bodyId));
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[1u].bodyId));
+    return true;
+}
+
+b8 PhysicsWorld::setJointMaxMotorForce(in JointId jointId, in f32 maxMotorForce){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(maxMotorForce)) || maxMotorForce < 0.0f)
+        return false;
+    this.m_joints[jointId.index].maxMotorForce = maxMotorForce;
+    if(maxMotorForce <= 0.0f){
+        this.m_joints[jointId.index].setMotorImpulse(0.0f);
+        if(this.m_joints[jointId.index].type == JointType::Motor)
+            this.m_joints[jointId.index].setLinearImpulse(VectorSingle(0.0f));
+    }
+    ++this.m_jointTopologyVersion;
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[0u].bodyId));
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[1u].bodyId));
+    return true;
+}
+
+b8 PhysicsWorld::setJointEnableMotor(in JointId jointId, in b8 enableMotor){
+    if(!this.isValidJoint(jointId))
+        return false;
+    this.m_joints[jointId.index].setFlag(JointFlags::EnableMotor, enableMotor);
+    if(!enableMotor){
+        this.m_joints[jointId.index].setMotorImpulse(0.0f);
+        if(this.m_joints[jointId.index].type == JointType::Motor){
+            this.m_joints[jointId.index].setLinearImpulse(VectorSingle(0.0f));
+            this.m_joints[jointId.index].setAngularImpulse(VectorSingle(0.0f));
+        }
+    }
+    ++this.m_jointTopologyVersion;
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[0u].bodyId));
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[1u].bodyId));
+    return true;
+}
+
+b8 PhysicsWorld::setJointEnableLimit(in JointId jointId, in b8 enableLimit){
+    if(!this.isValidJoint(jointId))
+        return false;
+    this.m_joints[jointId.index].setFlag(JointFlags::EnableLimit, enableLimit);
+    if(!enableLimit){
+        this.m_joints[jointId.index].setLimitImpulse(0.0f);
+        if(this.m_joints[jointId.index].type == JointType::Spherical)
+            this.m_joints[jointId.index].setConeOrSuspensionImpulse(0.0f);
+    }
+    ++this.m_jointTopologyVersion;
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[0u].bodyId));
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[1u].bodyId));
+    return true;
+}
+
+b8 PhysicsWorld::setJointLimits(in JointId jointId, in f32 lowerLimit, in f32 upperLimit){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(lowerLimit, upperLimit, 0.0f, 0.0f)) || upperLimit < lowerLimit)
+        return false;
+    this.m_joints[jointId.index].setLowerLimit(lowerLimit);
+    this.m_joints[jointId.index].setUpperLimit(upperLimit);
+    ++this.m_jointTopologyVersion;
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[0u].bodyId));
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[1u].bodyId));
+    return true;
+}
+
+b8 PhysicsWorld::setJointSpring(in JointId jointId, in b8 enableSpring, in f32 hertz, in f32 dampingRatio){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(hertz, dampingRatio, 0.0f, 0.0f)) || hertz < 0.0f || dampingRatio < 0.0f)
+        return false;
+    this.m_joints[jointId.index].setFlag(JointFlags::EnableSpring, enableSpring);
+    this.m_joints[jointId.index].hertz = hertz;
+    this.m_joints[jointId.index].dampingRatio = dampingRatio;
+    ++this.m_jointTopologyVersion;
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[0u].bodyId));
+    this.wakeBody(this.makeBodyId(this.m_joints[jointId.index].edges[1u].bodyId));
+    return true;
+}
+
+void PhysicsWorld::resetJointWarmStartAndWake(in u32 jointIdx){
+    ++this.m_jointTopologyVersion;
+    mut Joint j = this.m_joints[jointIdx];
+    j.setLinearImpulse(VectorSingle(0.0f));
+    j.setLimitImpulse(0.0f);
+    j.setAngularImpulse(VectorSingle(0.0f));
+    j.setMotorImpulse(0.0f);
+    j.setConeOrSuspensionImpulse(0.0f);
+    if(j.extraDataIndex < this.m_jointExtraData.size()){
+        mut JointExtraData extra = this.m_jointExtraData[j.extraDataIndex];
+        for(usize k = 0u; k < 6u; ++k){
+            extra.sixDofLowerImpulses[k] = 0.0f;
+            extra.sixDofUpperImpulses[k] = 0.0f;
+            extra.sixDofMotorImpulses[k] = 0.0f;
+            extra.sixDofSpringImpulses[k] = 0.0f;
+        }
+        extra.slerpImpulse = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        extra.sixDofSwingImpulse = 0.0f;
+    }
+    this.wakeJointBodies(jointIdx);
+}
+
+b8 PhysicsWorld::setJointLocalAxisA(in JointId jointId, in VectorSingle localAxisA){
+    if(!this.isValidJoint(jointId) || !IsFinite(localAxisA.xyz))
+        return false;
+    if(LengthSq(VectorSingle(localAxisA, 0.0f).xyz) <= s_NormalizeEpsilonSq)
+        return false;
+    this.m_joints[jointId.index].setLocalAxisA(SafeNormalizeVec3(localAxisA, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
+    this.resetJointWarmStartAndWake(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointLocalAxisB(in JointId jointId, in VectorSingle localAxisB){
+    if(!this.isValidJoint(jointId) || !IsFinite(localAxisB.xyz))
+        return false;
+    if(LengthSq(VectorSingle(localAxisB, 0.0f).xyz) <= s_NormalizeEpsilonSq)
+        return false;
+    this.m_joints[jointId.index].setLocalAxisB(SafeNormalizeVec3(localAxisB, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
+    this.resetJointWarmStartAndWake(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointLinearOffset(in JointId jointId, in VectorSingle linearOffset){
+    if(!this.isValidJoint(jointId) || !IsFinite(linearOffset.xyz))
+        return false;
+    this.m_joints[jointId.index].setLinearOffset(linearOffset);
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointLength(in JointId jointId, in f32 length){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(length)) || length < 0.0f)
+        return false;
+    mut Joint j = this.m_joints[jointId.index];
+    j.setLength(length);
+    if(j.type == JointType::Pulley && j.extraDataIndex < this.m_jointExtraData.size())
+        this.m_jointExtraData[j.extraDataIndex].pulleyConstant = length;
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointLengthRange(in JointId jointId, in f32 minLength, in f32 maxLength){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(minLength, maxLength, 0.0f, 0.0f)) || minLength < 0.0f || maxLength < minLength)
+        return false;
+    this.m_joints[jointId.index].setMinLength(minLength);
+    this.m_joints[jointId.index].setMaxLength(maxLength);
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointMaxTorque(in JointId jointId, in f32 maxTorque){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(maxTorque)) || maxTorque < 0.0f)
+        return false;
+    this.m_joints[jointId.index].maxTorque = maxTorque;
+    if(maxTorque <= 0.0f && this.m_joints[jointId.index].type == JointType::Motor)
+        this.m_joints[jointId.index].setAngularImpulse(VectorSingle(0.0f));
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointCorrectionFactor(in JointId jointId, in f32 correctionFactor){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(correctionFactor)) || correctionFactor < 0.0f)
+        return false;
+    this.m_joints[jointId.index].correctionFactor = Clamp(correctionFactor, 0.0f, 1.0f);
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointTargetRotation(in JointId jointId, in VectorSingle referenceRotation){
+    if(!this.isValidJoint(jointId) || !IsFinite(referenceRotation))
+        return false;
+    this.m_joints[jointId.index].referenceRotation = f32x4(SafeNormalizeQuat(referenceRotation));
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointSuspension(in JointId jointId, in f32 hertz, in f32 dampingRatio){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(hertz, dampingRatio, 0.0f, 0.0f)) || hertz < 0.0f || dampingRatio < 0.0f)
+        return false;
+    this.m_joints[jointId.index].suspensionHertz = hertz;
+    this.m_joints[jointId.index].suspensionDampingRatio = dampingRatio;
+    if(hertz <= 0.0f && this.m_joints[jointId.index].type == JointType::Wheel)
+        this.m_joints[jointId.index].setConeOrSuspensionImpulse(0.0f);
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointBreakThresholds(in JointId jointId, in f32 breakForce, in f32 breakTorque){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(breakForce, breakTorque, 0.0f, 0.0f)) || breakForce < 0.0f || breakTorque < 0.0f)
+        return false;
+    mut Joint joint = this.m_joints[jointId.index];
+    const b8 wasBreakable = joint.breakForce > 0.0f || joint.breakTorque > 0.0f;
+    const b8 nowBreakable = breakForce > 0.0f || breakTorque > 0.0f;
+    joint.breakForce = breakForce;
+    joint.breakTorque = breakTorque;
+    if(!wasBreakable && nowBreakable)
+        ++this.m_breakableJointCount;
+    else if(wasBreakable && !nowBreakable && this.m_breakableJointCount > 0u)
+        --this.m_breakableJointCount;
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointCollideConnected(in JointId jointId, in b8 collideConnected){
+    if(!this.isValidJoint(jointId))
+        return false;
+    const u32 idx = jointId.index;
+    if(this.m_joints[idx].collideConnected() == collideConnected)
+        return true;
+    this.m_joints[idx].setFlag(JointFlags::CollideConnected, collideConnected);
+    ++this.m_nonCollideJointVersion;
+    ++this.m_jointTopologyVersion;
+    const u32 bodyIdA = this.m_joints[idx].edges[0u].bodyId;
+    const u32 bodyIdB = this.m_joints[idx].edges[1u].bodyId;
+    this.wakeJointCollisionPeersInternal(bodyIdA, bodyIdB, collideConnected);
+    this.wakeJointBodies(idx);
+    return true;
+}
+
+b8 PhysicsWorld::setJointEnabled(in JointId jointId, in b8 enabled){
+    if(!this.isValidJoint(jointId))
+        return false;
+    const u32 idx = jointId.index;
+    if(this.m_joints[idx].enabled() == enabled)
+        return true;
+    this.m_joints[idx].setFlag(JointFlags::Enabled, enabled);
+    const u32 bodyIdA = this.m_joints[idx].edges[0u].bodyId;
+    const u32 bodyIdB = this.m_joints[idx].edges[1u].bodyId;
+    if(!enabled){
+        this.resetJointWarmStartAndWake(idx);
+        if(this.m_joints[idx].islandId != s_NullIndex)
+            UnlinkJointFromIsland(this.m_islands, this.m_solverSets, this.m_joints, idx);
+    }
+    else{
+        if(
+            this.m_joints[idx].islandId == s_NullIndex
+            && this.m_bodies[bodyIdA].setIndex != s_DisabledSetIndex
+            && this.m_bodies[bodyIdB].setIndex != s_DisabledSetIndex
+        ){
+            LinkJointToIslandWithGraph(
+                this.m_graph,
+                this.m_bodies,
+                this.m_islands,
+                this.m_freeIslandIds,
+                this.m_solverSets,
+                this.m_freeSolverSetIds,
+                this.m_contacts,
+                this.m_joints,
+                idx
+            );
+        }
+        this.wakeJointBodies(idx);
+    }
+    if(!this.m_joints[idx].collideConnected()){
+        ++this.m_nonCollideJointVersion;
+        this.wakeJointCollisionPeersInternal(bodyIdA, bodyIdB, !enabled);
+    }
+    ++this.m_jointTopologyVersion;
+    return true;
+}
+
+b8 PhysicsWorld::setJointSpringTarget(in JointId jointId, in f32 springTarget){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(springTarget)))
+        return false;
+    this.m_joints[jointId.index].springTarget = springTarget;
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointSwingLimits(in JointId jointId, in f32 swingLimitX, in f32 swingLimitY){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(swingLimitX, swingLimitY, 0.0f, 0.0f)) || swingLimitX < 0.0f || swingLimitY < 0.0f)
+        return false;
+    this.m_joints[jointId.index].swingLimit = swingLimitX;
+    this.m_joints[jointId.index].swingLimitY = swingLimitY;
+    if(swingLimitX <= 0.0f && swingLimitY <= 0.0f)
+        this.m_joints[jointId.index].setConeOrSuspensionImpulse(0.0f);
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointLimitProperties(in JointId jointId, in f32 restitution, in f32 hertz, in f32 dampingRatio){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(restitution, hertz, dampingRatio, 0.0f)) || restitution < 0.0f || hertz < 0.0f || dampingRatio < 0.0f)
+        return false;
+    this.m_joints[jointId.index].limitRestitution = restitution;
+    this.m_joints[jointId.index].limitHertz = hertz;
+    this.m_joints[jointId.index].limitDampingRatio = dampingRatio;
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointMassScales(in JointId jointId, in f32 invMassA, in f32 invMassB, in f32 invInertiaA, in f32 invInertiaB){
+    if(
+        !this.isValidJoint(jointId)
+        || !IsFinite(VectorSingle(invMassA, invMassB, invInertiaA, invInertiaB))
+        || invMassA < 0.0f || invMassB < 0.0f || invInertiaA < 0.0f || invInertiaB < 0.0f
+    )
+        return false;
+    mut Joint j = this.m_joints[jointId.index];
+    j.invMassScaleA = invMassA;
+    j.invMassScaleB = invMassB;
+    j.invInertiaScaleA = invInertiaA;
+    j.invInertiaScaleB = invInertiaB;
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointProjection(in JointId jointId, in b8 enableProjection, in f32 linTol, in f32 angTol){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(linTol, angTol, 0.0f, 0.0f)) || linTol < 0.0f || angTol < 0.0f)
+        return false;
+    mut Joint j = this.m_joints[jointId.index];
+    j.setFlag(JointFlags::EnableProjection, enableProjection);
+    j.projectionLinearTolerance = linTol;
+    j.projectionAngularTolerance = angTol;
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointSteeringAngle(in JointId jointId, in f32 steeringAngle){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(steeringAngle)))
+        return false;
+    this.m_joints[jointId.index].steeringAngle = steeringAngle;
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointSuspensionRestLength(in JointId jointId, in f32 restLength){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(restLength)))
+        return false;
+    this.m_joints[jointId.index].suspensionRestLength = restLength;
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointRatio(in JointId jointId, in f32 ratio){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(ratio)))
+        return false;
+    in JointType jt = this.m_joints[jointId.index].type;
+    if((jt == JointType::Gear || jt == JointType::RackAndPinion) && Abs(VectorSingle(ratio)).x <= 1.0e-7f)
+        return false;
+    if(jt == JointType::Pulley && ratio <= 0.0f)
+        return false;
+    this.m_joints[jointId.index].ratio = ratio;
+    this.resetJointWarmStartAndWake(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointSixDofAxis(in JointId jointId, in u32 axisIndex, in SixDofAxisConfig cfg){
+    if(!this.isValidJoint(jointId) || axisIndex >= 6u)
+        return false;
+    mut Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::SixDof || j.extraDataIndex >= this.m_jointExtraData.size())
+        return false;
+    if(
+        cast<u8>(cfg.motion) >= cast<u8>(JointMotion::kCount)
+        || !IsFinite(VectorSingle(cfg.lowerLimit, cfg.upperLimit, cfg.motorTargetVelocity, cfg.motorTargetPosition))
+        || !IsFinite(VectorSingle(cfg.maxMotorForce, cfg.springHertz, cfg.springDampingRatio, 0.0f))
+        || cfg.upperLimit < cfg.lowerLimit
+        || cfg.maxMotorForce < 0.0f
+        || cfg.springHertz < 0.0f
+        || cfg.springDampingRatio < 0.0f
+    )
+        return false;
+    mut JointExtraData extra = this.m_jointExtraData[j.extraDataIndex];
+    extra.sixDofAxes[axisIndex] = cfg;
+    this.resetJointWarmStartAndWake(jointId.index);
+    return true;
+}
+
+u32 PhysicsWorld::ensureJointSlerpExtraDataInternal(in u32 jointIdx){
+    mut Joint j = this.m_joints[jointIdx];
+    if(j.extraDataIndex >= this.m_jointExtraData.size()){
+        const u32 extraIdx = this.allocJointExtraDataInternal();
+        j.extraDataIndex = extraIdx;
+    }
+    return j.extraDataIndex;
+}
+
+b8 PhysicsWorld::setJointSlerpDrive(in JointId jointId, in b8 enable, in f32 hertz, in f32 dampingRatio, in f32 maxTorque){
+    if(!this.isValidJoint(jointId))
+        return false;
+    in JointType jt = this.m_joints[jointId.index].type;
+    if(jt != JointType::Spherical && jt != JointType::SixDof)
+        return false;
+    if(!IsFinite(VectorSingle(hertz, dampingRatio, maxTorque, 0.0f)) || hertz < 0.0f || dampingRatio < 0.0f || maxTorque < 0.0f)
+        return false;
+    const u32 extraIdx = this.ensureJointSlerpExtraDataInternal(jointId.index);
+    mut JointExtraData extra = this.m_jointExtraData[extraIdx];
+    extra.enableSlerpDrive = enable;
+    extra.slerpHertz = hertz;
+    extra.slerpDampingRatio = dampingRatio;
+    extra.slerpMaxTorque = maxTorque;
+    if(!enable || hertz <= 0.0f)
+        extra.slerpImpulse = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointTargetOrientation(in JointId jointId, in VectorSingle targetOrientation){
+    if(!this.isValidJoint(jointId) || !IsFinite(targetOrientation))
+        return false;
+    in JointType jt = this.m_joints[jointId.index].type;
+    if(jt != JointType::Spherical && jt != JointType::SixDof)
+        return false;
+    const u32 extraIdx = this.ensureJointSlerpExtraDataInternal(jointId.index);
+    this.m_jointExtraData[extraIdx].targetOrientation = f32x4(SafeNormalizeQuat(targetOrientation));
+    ++this.m_jointTopologyVersion;
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointSixDofSwingLimits(in JointId jointId, in SixDofSwingLimitMode mode, in f32 limitY, in f32 limitZ){
+    if(!this.isValidJoint(jointId) || cast<u8>(mode) >= cast<u8>(SixDofSwingLimitMode::kCount))
+        return false;
+    if(!IsFinite(VectorSingle(limitY, limitZ, 0.0f, 0.0f)) || limitY < 0.0f || limitZ < 0.0f)
+        return false;
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::SixDof || j.extraDataIndex >= this.m_jointExtraData.size())
+        return false;
+    mut JointExtraData extra = this.m_jointExtraData[j.extraDataIndex];
+    extra.sixDofSwingLimitMode = mode;
+    extra.sixDofSwingLimitY = limitY;
+    extra.sixDofSwingLimitZ = limitZ;
+    this.resetJointWarmStartAndWake(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointPathPoints(in JointId jointId, in Span<f32x4> points, in b8 closed, in b8 lockRotation){
+    if(!this.isValidJoint(jointId) || points.size() < 2u)
+        return false;
+    mut Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Path || j.extraDataIndex >= this.m_jointExtraData.size())
+        return false;
+    if(lockRotation && LengthSq(j.localAxisB().xyz) <= s_NormalizeEpsilonSq)
+        return false;
+    for(usize pi = 0u; pi < points.size(); ++pi){
+        if(!IsFinite(VectorSingle(points[pi]).xyz))
+            return false;
+    }
+    mut JointExtraData extra = this.m_jointExtraData[j.extraDataIndex];
+    extra.pathPoints.clear();
+    extra.pathPoints.reserve(points.size());
+    for(usize pi = 0u; pi < points.size(); ++pi)
+        extra.pathPoints.push_back(points[pi]);
+    extra.pathClosed = closed;
+    extra.pathLockRotation = lockRotation;
+    extra.rebuildPathCache();
+    this.resetJointWarmStartAndWake(jointId.index);
+    return true;
+}
+
+Expected<SixDofAxisConfig> PhysicsWorld::tryGetJointSixDofAxis(in JointId jointId, in u32 axisIndex)const{
+    if(!this.isValidJoint(jointId) || axisIndex >= 6u)
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::SixDof || j.extraDataIndex >= this.m_jointExtraData.size())
+        return MakeUnexpected(Failure());
+    return this.m_jointExtraData[j.extraDataIndex].sixDofAxes[axisIndex];
+}
+
+Expected<b8> PhysicsWorld::tryGetJointSlerpDriveEnable(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Spherical && j.type != JointType::SixDof)
+        return MakeUnexpected(Failure());
+    if(j.extraDataIndex >= this.m_jointExtraData.size())
+        return false;
+    return this.m_jointExtraData[j.extraDataIndex].enableSlerpDrive;
+}
+
+Expected<f32> PhysicsWorld::tryGetJointSlerpHertz(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Spherical && j.type != JointType::SixDof)
+        return MakeUnexpected(Failure());
+    if(j.extraDataIndex >= this.m_jointExtraData.size())
+        return 0.0f;
+    return this.m_jointExtraData[j.extraDataIndex].slerpHertz;
+}
+
+Expected<f32> PhysicsWorld::tryGetJointSlerpDampingRatio(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Spherical && j.type != JointType::SixDof)
+        return MakeUnexpected(Failure());
+    if(j.extraDataIndex >= this.m_jointExtraData.size())
+        return 1.0f;
+    return this.m_jointExtraData[j.extraDataIndex].slerpDampingRatio;
+}
+
+Expected<f32> PhysicsWorld::tryGetJointSlerpMaxTorque(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Spherical && j.type != JointType::SixDof)
+        return MakeUnexpected(Failure());
+    if(j.extraDataIndex >= this.m_jointExtraData.size())
+        return 0.0f;
+    return this.m_jointExtraData[j.extraDataIndex].slerpMaxTorque;
+}
+
+Expected<f32x4> PhysicsWorld::tryGetJointTargetOrientation(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Spherical && j.type != JointType::SixDof)
+        return MakeUnexpected(Failure());
+    if(j.extraDataIndex >= this.m_jointExtraData.size())
+        return f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+    return this.m_jointExtraData[j.extraDataIndex].targetOrientation;
+}
+
+Expected<SixDofSwingLimitMode> PhysicsWorld::tryGetJointSixDofSwingLimitMode(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::SixDof || j.extraDataIndex >= this.m_jointExtraData.size())
+        return MakeUnexpected(Failure());
+    return this.m_jointExtraData[j.extraDataIndex].sixDofSwingLimitMode;
+}
+
+Expected<f32> PhysicsWorld::tryGetJointSixDofSwingLimitY(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::SixDof || j.extraDataIndex >= this.m_jointExtraData.size())
+        return MakeUnexpected(Failure());
+    return this.m_jointExtraData[j.extraDataIndex].sixDofSwingLimitY;
+}
+
+Expected<f32> PhysicsWorld::tryGetJointSixDofSwingLimitZ(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::SixDof || j.extraDataIndex >= this.m_jointExtraData.size())
+        return MakeUnexpected(Failure());
+    return this.m_jointExtraData[j.extraDataIndex].sixDofSwingLimitZ;
+}
+
+Expected<Vector<f32x4>> PhysicsWorld::tryGetJointPathPoints(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Path || j.extraDataIndex >= this.m_jointExtraData.size())
+        return MakeUnexpected(Failure());
+    return this.m_jointExtraData[j.extraDataIndex].pathPoints;
+}
+
+Expected<b8> PhysicsWorld::tryGetJointPathClosed(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Path || j.extraDataIndex >= this.m_jointExtraData.size())
+        return MakeUnexpected(Failure());
+    return this.m_jointExtraData[j.extraDataIndex].pathClosed;
+}
+
+Expected<b8> PhysicsWorld::tryGetJointPathLockRotation(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Path || j.extraDataIndex >= this.m_jointExtraData.size())
+        return MakeUnexpected(Failure());
+    return this.m_jointExtraData[j.extraDataIndex].pathLockRotation;
+}
+
+Expected<f32x4> PhysicsWorld::tryGetJointGroundAnchorA(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Pulley || j.extraDataIndex >= this.m_jointExtraData.size())
+        return MakeUnexpected(Failure());
+    return this.m_jointExtraData[j.extraDataIndex].groundAnchorA;
+}
+
+Expected<f32x4> PhysicsWorld::tryGetJointGroundAnchorB(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Pulley || j.extraDataIndex >= this.m_jointExtraData.size())
+        return MakeUnexpected(Failure());
+    return this.m_jointExtraData[j.extraDataIndex].groundAnchorB;
+}
+
+Expected<f32> PhysicsWorld::tryGetJointPulleyConstant(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Pulley || j.extraDataIndex >= this.m_jointExtraData.size())
+        return MakeUnexpected(Failure());
+    return this.m_jointExtraData[j.extraDataIndex].pulleyConstant;
+}
+
+b8 PhysicsWorld::setJointGroundAnchorA(in JointId jointId, in VectorSingle groundAnchorA){
+    if(!this.isValidJoint(jointId) || !IsFinite(groundAnchorA.xyz))
+        return false;
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Pulley || j.extraDataIndex >= this.m_jointExtraData.size())
+        return false;
+    this.m_jointExtraData[j.extraDataIndex].groundAnchorA = f32x4(groundAnchorA, 0.0f);
+    this.resetJointWarmStartAndWake(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointGroundAnchorB(in JointId jointId, in VectorSingle groundAnchorB){
+    if(!this.isValidJoint(jointId) || !IsFinite(groundAnchorB.xyz))
+        return false;
+    in Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Pulley || j.extraDataIndex >= this.m_jointExtraData.size())
+        return false;
+    this.m_jointExtraData[j.extraDataIndex].groundAnchorB = f32x4(groundAnchorB, 0.0f);
+    this.resetJointWarmStartAndWake(jointId.index);
+    return true;
+}
+
+b8 PhysicsWorld::setJointPulleyConstant(in JointId jointId, in f32 pulleyConstant){
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(pulleyConstant)) || pulleyConstant < 0.0f)
+        return false;
+    mut Joint j = this.m_joints[jointId.index];
+    if(j.type != JointType::Pulley || j.extraDataIndex >= this.m_jointExtraData.size())
+        return false;
+    this.m_jointExtraData[j.extraDataIndex].pulleyConstant = pulleyConstant;
+    j.setLength(pulleyConstant);
+    this.wakeJointBodies(jointId.index);
+    return true;
+}
+
+Expected<f32> PhysicsWorld::tryGetJointAngle(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    if(j.hasContinuousAngle)
+        return j.continuousAngle;
+    in Body bA = this.m_bodies[j.edges[0u].bodyId];
+    in Body bB = this.m_bodies[j.edges[1u].bodyId];
+    const VectorSingle qA = VectorSingle(this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform.rotation);
+    const VectorSingle qB = VectorSingle(this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform.rotation);
+    const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(j.referenceRotation)));
+    VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qB, QuaternionConjugate(qTarget)));
+    if(qErr.w < 0.0f)
+        qErr = -qErr;
+    VectorSingle axis = VectorSingle(0.0f);
+    if(j.type == JointType::Wheel){
+        const VectorSingle suspAxis = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        axis = SafeNormalizeVec3(Vector3Rotate(j.localAxisB(), qTarget), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        if(j.steeringAngle != 0.0f){
+            const f32 halfA = 0.5f * j.steeringAngle;
+            VectorSingle sinSteer(0.0f);
+            VectorSingle cosSteer(0.0f);
+            VectorSinCos(sinSteer, cosSteer, VectorSingle(halfA));
+            const VectorSingle qSteer(suspAxis * sinSteer.x, cosSteer.x);
+            axis = SafeNormalizeVec3(Vector3Rotate(axis, qSteer), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        }
+    }
+    else if(j.type == JointType::Spherical)
+        axis = SafeNormalizeVec3(Vector3Rotate(j.localAxisB(), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    else
+        axis = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const f32 projSin = Dot(qErr.xyz, axis.xyz);
+    return 2.0f * ATan2(VectorSingle(projSin), VectorSingle(qErr.w)).x;
+}
+
+Expected<f32> PhysicsWorld::tryGetJointTranslation(in JointId jointId)const{
+    if(!this.isValidJoint(jointId))
+        return MakeUnexpected(Failure());
+    in Joint j = this.m_joints[jointId.index];
+    in Body bA = this.m_bodies[j.edges[0u].bodyId];
+    in Body bB = this.m_bodies[j.edges[1u].bodyId];
+    in Transform3D xfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+    in Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+    const VectorSingle posA(xfA.position);
+    const VectorSingle rotA(xfA.rotation);
+    const VectorSingle pA = TransformPointValues(posA, rotA, j.localAnchorA());
+    const VectorSingle pB = TransformPointValues(VectorSingle(xfB.position), VectorSingle(xfB.rotation), j.localAnchorB());
+    if(j.type == JointType::Pulley && j.extraDataIndex < this.m_jointExtraData.size()){
+        in JointExtraData extra = this.m_jointExtraData[j.extraDataIndex];
+        const f32 dA = Length(VectorSingle(pA - VectorSingle(extra.groundAnchorA), 0.0f).xyz);
+        const f32 dB = Length(VectorSingle(pB - VectorSingle(extra.groundAnchorB), 0.0f).xyz);
+        return dA + j.ratio * dB;
+    }
+    const VectorSingle delta(pB - pA, 0.0f);
+    if(j.type == JointType::Path && j.extraDataIndex < this.m_jointExtraData.size()){
+        in JointExtraData extra = this.m_jointExtraData[j.extraDataIndex];
+        if(extra.pathPoints.size() >= 2u){
+            VectorSingle cpLocal(0.0f);
+            VectorSingle tanLocal(1.0f, 0.0f, 0.0f, 0.0f);
+            f32 arcPos = 0.0f;
+            f32 totalLen = 0.0f;
+            EvaluatePathClosestPoint(extra, Vector3InverseRotate(delta, rotA), cpLocal, tanLocal, arcPos, totalLen);
+            return arcPos;
+        }
+        return 0.0f;
+    }
+    if(j.type == JointType::Distance || j.type == JointType::Rope)
+        return Length(delta.xyz);
+    const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), rotA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    return Dot(delta.xyz, axisA.xyz);
+}
+
+void PhysicsWorld::destroyJointInternal(in u32 jointIdx){
+    if(jointIdx >= this.m_joints.size() || !this.m_joints[jointIdx].alive())
+        return;
+
+    const b8 wasCollideConnected = this.m_joints[jointIdx].collideConnected();
+    const b8 wasEnabled = this.m_joints[jointIdx].enabled();
+    const u32 bodyIdA = this.m_joints[jointIdx].edges[0u].bodyId;
+    const u32 bodyIdB = this.m_joints[jointIdx].edges[1u].bodyId;
+    if(bodyIdA < this.m_bodies.size() && this.m_bodies[bodyIdA].alive){
+        WakeBodyWithGraph(
+            this.m_graph,
+            this.m_bodies,
+            this.m_islands,
+            this.m_solverSets,
+            this.m_freeSolverSetIds,
+            this.m_contacts,
+            bodyIdA
+        );
+    }
+    if(bodyIdB < this.m_bodies.size() && this.m_bodies[bodyIdB].alive){
+        WakeBodyWithGraph(
+            this.m_graph,
+            this.m_bodies,
+            this.m_islands,
+            this.m_solverSets,
+            this.m_freeSolverSetIds,
+            this.m_contacts,
+            bodyIdB
+        );
+    }
+
+    if(this.m_joints[jointIdx].islandId != s_NullIndex)
+        UnlinkJointFromIsland(this.m_islands, this.m_solverSets, this.m_joints, jointIdx);
+
+    for(u32 edgeIdx = 0u; edgeIdx < 2u; ++edgeIdx){
+        const u32 bodyId = this.m_joints[jointIdx].edges[edgeIdx].bodyId;
+        const u32 prevKey = this.m_joints[jointIdx].edges[edgeIdx].prevKey;
+        const u32 nextKey = this.m_joints[jointIdx].edges[edgeIdx].nextKey;
+        if(prevKey != s_NullIndex){
+            const u32 pId = DecodeJointKeyId(prevKey);
+            const u32 pEdge = DecodeJointKeyEdge(prevKey);
+            this.m_joints[pId].edges[pEdge].nextKey = nextKey;
+        }
+        else if(bodyId < this.m_bodies.size()){
+            this.m_bodies[bodyId].headJointKey = nextKey;
+        }
+        if(nextKey != s_NullIndex){
+            const u32 nId = DecodeJointKeyId(nextKey);
+            const u32 nEdge = DecodeJointKeyEdge(nextKey);
+            this.m_joints[nId].edges[nEdge].prevKey = prevKey;
+        }
+        if(bodyId < this.m_bodies.size() && this.m_bodies[bodyId].jointCount > 0u)
+            --this.m_bodies[bodyId].jointCount;
+    }
+
+    if((this.m_joints[jointIdx].breakForce > 0.0f || this.m_joints[jointIdx].breakTorque > 0.0f) && this.m_breakableJointCount > 0u)
+        --this.m_breakableJointCount;
+    if((this.m_joints[jointIdx].referenceJointA.index != s_NullIndex || this.m_joints[jointIdx].referenceJointB.index != s_NullIndex) && this.m_referenceJointCount > 0u)
+        --this.m_referenceJointCount;
+    const u32 oldExtra = this.m_joints[jointIdx].extraDataIndex;
+    if(oldExtra != s_NullIndex){
+        this.freeJointExtraDataInternal(oldExtra);
+        this.m_joints[jointIdx].extraDataIndex = s_NullIndex;
+    }
+    this.m_joints[jointIdx].setFlag(JointFlags::Alive, false);
+    this.m_joints[jointIdx].setFlag(JointFlags::Enabled, false);
+    if(!wasCollideConnected && wasEnabled)
+        ++this.m_nonCollideJointVersion;
+    this.m_joints[jointIdx].islandId = s_NullIndex;
+    this.m_joints[jointIdx].islandIndex = s_NullIndex;
+    this.m_freeJointIds.push_back(jointIdx);
+    ++this.m_jointTopologyVersion;
+
+    if(!wasCollideConnected){
+        if(bodyIdA < this.m_bodies.size() && this.m_bodies[bodyIdA].alive){
+            u32 shapeIdx = this.m_bodies[bodyIdA].headShapeId;
+            while(shapeIdx != s_NullIndex){
+                in Shape s = this.m_shapes[shapeIdx];
+                if(s.proxyKey != s_NullIndex)
+                    this.m_broadPhase.bufferMove(s.proxyKey);
+                shapeIdx = s.nextShapeId;
+            }
+        }
+        if(bodyIdB < this.m_bodies.size() && this.m_bodies[bodyIdB].alive){
+            u32 shapeIdx = this.m_bodies[bodyIdB].headShapeId;
+            while(shapeIdx != s_NullIndex){
+                in Shape s = this.m_shapes[shapeIdx];
+                if(s.proxyKey != s_NullIndex)
+                    this.m_broadPhase.bufferMove(s.proxyKey);
+                shapeIdx = s.nextShapeId;
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

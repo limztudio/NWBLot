@@ -1,0 +1,978 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/snapshot_io.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void SnapWriteManifold<TSink : ISnapshotSink>(in Manifold m, mut TSink w){
+    for(usize pi = 0u; pi < s_MaxManifoldPoints; ++pi){
+        SnapWriteVec4(w, VectorSingle(m.points[pi].pointSeparation));
+        SnapWriteVec4(w, VectorSingle(m.points[pi].anchorANormalImpulse));
+        SnapWriteVec4(w, VectorSingle(m.points[pi].anchorBTotalImpulse));
+        SnapWriteVec2F(w, m.pointFrictionImpulses[pi].x, m.pointFrictionImpulses[pi].y);
+        w.writeF32(m.postSolveTangentImpulses[pi]);
+    }
+    SnapWriteVec4(w, VectorSingle(m.normalTwist));
+    SnapWriteVec3U32F(w, m.rollingImpulseMeta.x, m.rollingImpulseMeta.y, m.rollingImpulseMeta.z, m.rollingImpulseMeta.w);
+    SnapWriteU32x4F(w, m.pointIds.x, m.pointIds.y, m.pointIds.z, m.pointIds.w);
+    SnapWriteVec2F(w, m.frictionImpulse.x, m.frictionImpulse.y);
+    w.writeU32(m.materialTriangleA);
+    w.writeU32(m.materialTriangleB);
+    w.writeU32(m.materialSubShapeA);
+    w.writeU32(m.materialSubShapeB);
+}
+
+b8 SnapReadManifold(in Span<u8> bytes, mut SnapshotByteReader r, mut Manifold outM){
+    for(usize pi = 0u; pi < s_MaxManifoldPoints; ++pi){
+        if(
+            !r.readVec4F(bytes, outM.points[pi].pointSeparation.x, outM.points[pi].pointSeparation.y, outM.points[pi].pointSeparation.z, outM.points[pi].pointSeparation.w)
+            || !r.readVec4F(bytes, outM.points[pi].anchorANormalImpulse.x, outM.points[pi].anchorANormalImpulse.y, outM.points[pi].anchorANormalImpulse.z, outM.points[pi].anchorANormalImpulse.w)
+            || !r.readVec4F(bytes, outM.points[pi].anchorBTotalImpulse.x, outM.points[pi].anchorBTotalImpulse.y, outM.points[pi].anchorBTotalImpulse.z, outM.points[pi].anchorBTotalImpulse.w)
+            || !r.readVec2F(bytes, outM.pointFrictionImpulses[pi].x, outM.pointFrictionImpulses[pi].y)
+            || !r.readF32(bytes, outM.postSolveTangentImpulses[pi])
+        )
+            return false;
+    }
+    if(
+        !r.readVec4F(bytes, outM.normalTwist.x, outM.normalTwist.y, outM.normalTwist.z, outM.normalTwist.w)
+        || !r.readVec3U32F(bytes, outM.rollingImpulseMeta.x, outM.rollingImpulseMeta.y, outM.rollingImpulseMeta.z, outM.rollingImpulseMeta.w)
+        || !r.readU32x4F(bytes, outM.pointIds.x, outM.pointIds.y, outM.pointIds.z, outM.pointIds.w)
+        || !r.readVec2F(bytes, outM.frictionImpulse.x, outM.frictionImpulse.y)
+        || !r.readU32(bytes, outM.materialTriangleA)
+        || !r.readU32(bytes, outM.materialTriangleB)
+        || !r.readU32(bytes, outM.materialSubShapeA)
+        || !r.readU32(bytes, outM.materialSubShapeB)
+    )
+        return false;
+    return true;
+}
+
+b8 SnapWriteMeshBvhNodes<TSink : ISnapshotSink>(in Vector<MeshBvhNode> nodes, mut TSink w){
+    if(!w.writeCount(nodes.size()))
+        return false;
+    for(usize k = 0u; k < nodes.size(); ++k){
+        SnapWriteVec3U32F(w, nodes[k].aabbMinLeft.x, nodes[k].aabbMinLeft.y, nodes[k].aabbMinLeft.z, nodes[k].aabbMinLeft.w);
+        SnapWriteVec3U32F(w, nodes[k].aabbMaxRight.x, nodes[k].aabbMaxRight.y, nodes[k].aabbMaxRight.z, nodes[k].aabbMaxRight.w);
+    }
+    return true;
+}
+
+b8 SnapReadMeshBvhNodes(in Span<u8> bytes, mut SnapshotByteReader r, mut Vector<MeshBvhNode> outNodes){
+    u32 nc = 0u;
+    if(!r.readCount(bytes, 32u, nc))
+        return false;
+    outNodes.resize(nc);
+    for(u32 k = 0u; k < nc; ++k){
+        if(
+            !r.readVec3U32F(bytes, outNodes[k].aabbMinLeft.x, outNodes[k].aabbMinLeft.y, outNodes[k].aabbMinLeft.z, outNodes[k].aabbMinLeft.w)
+            || !r.readVec3U32F(bytes, outNodes[k].aabbMaxRight.x, outNodes[k].aabbMaxRight.y, outNodes[k].aabbMaxRight.z, outNodes[k].aabbMaxRight.w)
+        )
+            return false;
+    }
+    return true;
+}
+
+b8 SnapWriteSurfaceMaterials<TSink : ISnapshotSink>(in Vector<SurfaceMaterial> mats, mut TSink w){
+    if(!w.writeCount(mats.size()))
+        return false;
+    for(usize k = 0u; k < mats.size(); ++k)
+        SnapWriteSurfaceMaterial(w, mats[k]);
+    return true;
+}
+
+b8 SnapReadSurfaceMaterials(in Span<u8> bytes, mut SnapshotByteReader r, mut Vector<SurfaceMaterial> outMats){
+    u32 mc = 0u;
+    if(!r.readCount(bytes, 16u, mc))
+        return false;
+    outMats.resize(mc);
+    for(u32 k = 0u; k < mc; ++k){
+        if(!r.readSurfaceMaterial(bytes, outMats[k]))
+            return false;
+    }
+    return true;
+}
+
+b8 SnapWriteShapePoolMeta<TSink : ISnapshotSink>(
+    in Vector<u32> refCounts,
+    in Vector<u16> generations,
+    in Vector<u8> ownedByUser,
+    in Vector<u32> freeIds,
+    mut TSink w
+){
+    return
+        SnapshotWriteU32Vec(w, refCounts)
+        && SnapshotWriteU16Vec(w, generations)
+        && SnapshotWriteU8Vec(w, ownedByUser)
+        && SnapshotWriteU32Vec(w, freeIds)
+    ;
+}
+
+b8 SnapReadShapePoolMeta(
+    in Span<u8> bytes,
+    mut SnapshotByteReader r,
+    in usize expectedSize,
+    mut Vector<u32> outRefCounts,
+    mut Vector<u16> outGenerations,
+    mut Vector<u8> outOwnedByUser,
+    mut Vector<u32> outFreeIds
+){
+    if(
+        !SnapshotReadU32Vec(bytes, r, outRefCounts)
+        || !SnapshotReadU16Vec(bytes, r, outGenerations)
+        || !SnapshotReadU8Vec(bytes, r, outOwnedByUser)
+        || !SnapshotReadU32Vec(bytes, r, outFreeIds)
+    )
+        return false;
+    return outRefCounts.size() == expectedSize && outGenerations.size() == expectedSize && outOwnedByUser.size() == expectedSize;
+}
+
+void SnapWriteWorldGlobals<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    SnapWriteVec4(w, VectorSingle(world.m_def.gravity));
+    w.writeF32(world.m_def.restitutionThreshold);
+    w.writeF32(world.m_def.hitEventThreshold);
+    w.writeF32(world.m_def.contactHertz);
+    w.writeF32(world.m_def.contactDampingRatio);
+    w.writeF32(world.m_def.maxLinearVelocity);
+    w.writeF32(world.m_def.timeToSleep);
+    w.writeB8(world.m_def.enableSleep);
+    w.writeB8(world.m_def.enableContinuous);
+    w.writeB8(world.m_def.enableContactSoftening);
+    w.writeB8(world.m_def.enableGpuCollision);
+    w.writeB8(world.m_def.forceGpuCollision);
+    w.writeB8(world.m_def.gpuResidentMode);
+    w.writeB8(world.m_def.useGpuLbvhBroadphase);
+    w.writeB8(world.m_def.enableBlockSolver);
+    w.writeB8(world.m_def.enableShockPropagation);
+    w.writeB8(world.m_def.deterministicMode);
+    w.writeB8(world.m_def.enableGlobalCcd);
+    w.writeB8(world.m_def.enablePerPointFriction);
+    w.writeB8(world.m_def.enableDoublePrecisionPositions);
+    w.writeB8(world.m_def.enableSplitImpulse);
+    w.writeB8(world.m_def.enableXpbdContacts);
+    w.writeF32(world.m_def.contactCompliance);
+    w.writeB8(world.m_def.enableStaticStaticSensorEvents);
+    w.writeB8(world.m_def.enableKinematicStaticContacts);
+    for(usize li = 0u; li < 32u; ++li)
+        w.writeU32(world.m_def.broadPhaseLayerMasks[li]);
+
+    w.writeU8(cast<u8>(world.m_backendMode));
+    w.writeU32(world.m_gpuDispatchThreshold);
+    w.writeB8(world.m_enableWarmStarting);
+    w.writeB8(world.m_hasDirtyBodyMass);
+    w.writeB8(world.m_cpuBroadphaseDirty);
+    w.writeU32(world.m_sensorEventShapeCount);
+    w.writeU32(world.m_hitEventShapeCount);
+    w.writeU32(world.m_restitutionShapeCount);
+    w.writeU32(world.m_breakableJointCount);
+    w.writeU32(world.m_bulletBodyCount);
+    w.writeF64(world.m_worldOriginOffset.x);
+    w.writeF64(world.m_worldOriginOffset.y);
+    w.writeF64(world.m_worldOriginOffset.z);
+}
+
+b8 SnapReadWorldGlobals(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    if(
+        !r.readVec4F(bytes, tmp.m_def.gravity.x, tmp.m_def.gravity.y, tmp.m_def.gravity.z, tmp.m_def.gravity.w)
+        || !r.readF32(bytes, tmp.m_def.restitutionThreshold)
+        || !r.readF32(bytes, tmp.m_def.hitEventThreshold)
+        || !r.readF32(bytes, tmp.m_def.contactHertz)
+        || !r.readF32(bytes, tmp.m_def.contactDampingRatio)
+        || !r.readF32(bytes, tmp.m_def.maxLinearVelocity)
+        || !r.readF32(bytes, tmp.m_def.timeToSleep)
+        || !r.readB8(bytes, tmp.m_def.enableSleep)
+        || !r.readB8(bytes, tmp.m_def.enableContinuous)
+        || !r.readB8(bytes, tmp.m_def.enableContactSoftening)
+        || !r.readB8(bytes, tmp.m_def.enableGpuCollision)
+        || !r.readB8(bytes, tmp.m_def.forceGpuCollision)
+        || !r.readB8(bytes, tmp.m_def.gpuResidentMode)
+        || !r.readB8(bytes, tmp.m_def.useGpuLbvhBroadphase)
+        || !r.readB8(bytes, tmp.m_def.enableBlockSolver)
+        || !r.readB8(bytes, tmp.m_def.enableShockPropagation)
+        || !r.readB8(bytes, tmp.m_def.deterministicMode)
+        || !r.readB8(bytes, tmp.m_def.enableGlobalCcd)
+        || !r.readB8(bytes, tmp.m_def.enablePerPointFriction)
+        || !r.readB8(bytes, tmp.m_def.enableDoublePrecisionPositions)
+        || !r.readB8(bytes, tmp.m_def.enableSplitImpulse)
+        || !r.readB8(bytes, tmp.m_def.enableXpbdContacts)
+        || !r.readF32(bytes, tmp.m_def.contactCompliance)
+        || !r.readB8(bytes, tmp.m_def.enableStaticStaticSensorEvents)
+        || !r.readB8(bytes, tmp.m_def.enableKinematicStaticContacts)
+    )
+        return false;
+    for(usize li = 0u; li < 32u; ++li){
+        if(!r.readU32(bytes, tmp.m_def.broadPhaseLayerMasks[li]))
+            return false;
+    }
+
+    u8 backendByte = 0u;
+    f64 ox = 0.0;
+    f64 oy = 0.0;
+    f64 oz = 0.0;
+    if(
+        !r.readU8(bytes, backendByte)
+        || !r.readU32(bytes, tmp.m_gpuDispatchThreshold)
+        || !r.readB8(bytes, tmp.m_enableWarmStarting)
+        || !r.readB8(bytes, tmp.m_hasDirtyBodyMass)
+        || !r.readB8(bytes, tmp.m_cpuBroadphaseDirty)
+        || !r.readU32(bytes, tmp.m_sensorEventShapeCount)
+        || !r.readU32(bytes, tmp.m_hitEventShapeCount)
+        || !r.readU32(bytes, tmp.m_restitutionShapeCount)
+        || !r.readU32(bytes, tmp.m_breakableJointCount)
+        || !r.readU32(bytes, tmp.m_bulletBodyCount)
+        || !r.readF64(bytes, ox)
+        || !r.readF64(bytes, oy)
+        || !r.readF64(bytes, oz)
+    )
+        return false;
+    if(backendByte >= cast<u8>(PhysicsBackendMode::kCount))
+        return false;
+    const f64x4 originVec(ox, oy, oz, 0.0);
+    if(!IsFinite(VectorDouble(ox, oy, oz, 0.0)))
+        return false;
+    tmp.m_backendMode = cast<PhysicsBackendMode>(backendByte);
+    tmp.m_worldOriginOffset = originVec;
+    return true;
+}
+
+void SnapWriteBody<TSink : ISnapshotSink>(in Body b, mut TSink w){
+    w.writeU64(b.userData);
+    w.writeU32(b.setIndex);
+    w.writeU32(b.localIndex);
+    w.writeU32(b.headContactKey);
+    w.writeU32(b.contactCount);
+    w.writeU32(b.headJointKey);
+    w.writeU32(b.jointCount);
+    w.writeU32(b.headShapeId);
+    w.writeU32(b.shapeCount);
+    w.writeU32(b.islandId);
+    w.writeU32(b.islandIndex);
+    w.writeF32(b.sleepThreshold);
+    w.writeF32(b.sleepTime);
+    w.writeF32(b.mass);
+    SnapWriteSymMat3(w, b.inertiaLocal);
+    w.writeF32(b.maxAngularVelocity);
+    w.writeU32(b.bodyMoveIndex);
+    w.writeU32(b.id);
+    w.writeU32(b.flags);
+    w.writeU8(cast<u8>(b.type));
+    w.writeU16(b.generation);
+    w.writeU8(b.minVelocityIterations);
+    w.writeU8(b.minPositionIterations);
+    w.writeB8(b.alive);
+}
+
+b8 SnapReadBody(in Span<u8> bytes, mut SnapshotByteReader r, mut Body b){
+    u8 bType = 0u;
+    if(
+        !r.readU64(bytes, b.userData)
+        || !r.readU32(bytes, b.setIndex)
+        || !r.readU32(bytes, b.localIndex)
+        || !r.readU32(bytes, b.headContactKey)
+        || !r.readU32(bytes, b.contactCount)
+        || !r.readU32(bytes, b.headJointKey)
+        || !r.readU32(bytes, b.jointCount)
+        || !r.readU32(bytes, b.headShapeId)
+        || !r.readU32(bytes, b.shapeCount)
+        || !r.readU32(bytes, b.islandId)
+        || !r.readU32(bytes, b.islandIndex)
+        || !r.readF32(bytes, b.sleepThreshold)
+        || !r.readF32(bytes, b.sleepTime)
+        || !r.readF32(bytes, b.mass)
+        || !r.readSymMat3(bytes, b.inertiaLocal)
+        || !r.readF32(bytes, b.maxAngularVelocity)
+        || !r.readU32(bytes, b.bodyMoveIndex)
+        || !r.readU32(bytes, b.id)
+        || !r.readU32(bytes, b.flags)
+        || !r.readU8(bytes, bType)
+        || !r.readU16(bytes, b.generation)
+        || !r.readU8(bytes, b.minVelocityIterations)
+        || !r.readU8(bytes, b.minPositionIterations)
+        || !r.readB8(bytes, b.alive)
+    )
+        return false;
+    if(bType >= cast<u8>(BodyType::kCount))
+        return false;
+    b.type = cast<BodyType>(bType);
+    return true;
+}
+
+void SnapWriteShape<TSink : ISnapshotSink>(in Shape s, mut TSink w){
+    SnapWriteVec4(w, VectorSingle(s.geom0));
+    SnapWriteVec4(w, VectorSingle(s.geom1));
+    SnapWriteAabb3D(w, s.aabb);
+    SnapWriteTransform3D(w, s.localTransform);
+    w.writeU64(s.userData);
+    SnapWriteSurfaceMaterial(w, s.material);
+    SnapWriteFilter(w, s.filter);
+    w.writeU32(s.bodyId);
+    w.writeU32(s.id);
+    w.writeU32(s.nextShapeId);
+    w.writeU32(s.proxyKey);
+    w.writeU32(s.geometryIndex);
+    w.writeF32(s.density);
+    w.writeU16(s.generation);
+    w.writeU8(cast<u8>(s.type));
+    w.writeU16(s.flags);
+}
+
+b8 SnapReadShape(in Span<u8> bytes, mut SnapshotByteReader r, mut Shape s){
+    u8 sType = 0u;
+    if(
+        !r.readVec4F(bytes, s.geom0.x, s.geom0.y, s.geom0.z, s.geom0.w)
+        || !r.readVec4F(bytes, s.geom1.x, s.geom1.y, s.geom1.z, s.geom1.w)
+        || !r.readAabb3D(bytes, s.aabb)
+        || !r.readTransform3D(bytes, s.localTransform)
+        || !r.readU64(bytes, s.userData)
+        || !r.readSurfaceMaterial(bytes, s.material)
+        || !r.readFilter(bytes, s.filter)
+        || !r.readU32(bytes, s.bodyId)
+        || !r.readU32(bytes, s.id)
+        || !r.readU32(bytes, s.nextShapeId)
+        || !r.readU32(bytes, s.proxyKey)
+        || !r.readU32(bytes, s.geometryIndex)
+        || !r.readF32(bytes, s.density)
+        || !r.readU16(bytes, s.generation)
+        || !r.readU8(bytes, sType)
+        || !r.readU16(bytes, s.flags)
+    )
+        return false;
+    if(sType >= cast<u8>(ShapeType::kCount))
+        return false;
+    s.type = cast<ShapeType>(sType);
+    return true;
+}
+
+b8 SnapWriteHullShape<TSink : ISnapshotSink>(in HullShape h, mut TSink w){
+    SnapWriteVec4(w, VectorSingle(h.centroidRadius));
+    SnapWriteVec3U32F(w, h.halfExtentsFlags.x, h.halfExtentsFlags.y, h.halfExtentsFlags.z, h.halfExtentsFlags.w);
+    SnapWriteVec4(w, VectorSingle(h.boxRotation));
+    if(!w.writeCount(h.vertices.size()))
+        return false;
+    for(usize k = 0u; k < h.vertices.size(); ++k)
+        SnapWriteVec3(w, VectorSingle(h.vertices[k], 0.0f));
+    if(!w.writeCount(h.facePlanes.size()))
+        return false;
+    for(usize k = 0u; k < h.facePlanes.size(); ++k)
+        SnapWriteVec4(w, VectorSingle(h.facePlanes[k].normalOffset));
+    if(!w.writeCount(h.faceTopologies.size()))
+        return false;
+    for(usize k = 0u; k < h.faceTopologies.size(); ++k){
+        w.writeU8(h.faceTopologies[k].edge);
+        w.writeU8(h.faceTopologies[k].vertexCount);
+    }
+    if(!w.writeCount(h.halfEdges.size()))
+        return false;
+    for(usize k = 0u; k < h.halfEdges.size(); ++k){
+        w.writeU8(h.halfEdges[k].tail);
+        w.writeU8(h.halfEdges[k].face);
+        w.writeU8(h.halfEdges[k].next);
+        w.writeU8(h.halfEdges[k].twin);
+    }
+    return true;
+}
+
+b8 SnapReadHullShape(in Span<u8> bytes, mut SnapshotByteReader r, mut HullShape outH){
+    if(
+        !r.readVec4F(bytes, outH.centroidRadius.x, outH.centroidRadius.y, outH.centroidRadius.z, outH.centroidRadius.w)
+        || !r.readVec3U32F(bytes, outH.halfExtentsFlags.x, outH.halfExtentsFlags.y, outH.halfExtentsFlags.z, outH.halfExtentsFlags.w)
+        || !r.readVec4F(bytes, outH.boxRotation.x, outH.boxRotation.y, outH.boxRotation.z, outH.boxRotation.w)
+    )
+        return false;
+    u32 vc = 0u;
+    if(!r.readCount(bytes, 12u, vc))
+        return false;
+    outH.vertices.resize(vc);
+    for(u32 k = 0u; k < vc; ++k){
+        if(!r.readVec3F(bytes, outH.vertices[k].x, outH.vertices[k].y, outH.vertices[k].z))
+            return false;
+    }
+    u32 fpc = 0u;
+    if(!r.readCount(bytes, 16u, fpc))
+        return false;
+    outH.facePlanes.resize(fpc);
+    for(u32 k = 0u; k < fpc; ++k){
+        if(!r.readVec4F(bytes, outH.facePlanes[k].normalOffset.x, outH.facePlanes[k].normalOffset.y, outH.facePlanes[k].normalOffset.z, outH.facePlanes[k].normalOffset.w))
+            return false;
+    }
+    u32 ftc = 0u;
+    if(!r.readCount(bytes, 2u, ftc))
+        return false;
+    outH.faceTopologies.resize(ftc);
+    for(u32 k = 0u; k < ftc; ++k){
+        if(!r.readU8(bytes, outH.faceTopologies[k].edge) || !r.readU8(bytes, outH.faceTopologies[k].vertexCount))
+            return false;
+    }
+    u32 hec = 0u;
+    if(!r.readCount(bytes, 4u, hec))
+        return false;
+    outH.halfEdges.resize(hec);
+    for(u32 k = 0u; k < hec; ++k){
+        if(
+            !r.readU8(bytes, outH.halfEdges[k].tail)
+            || !r.readU8(bytes, outH.halfEdges[k].face)
+            || !r.readU8(bytes, outH.halfEdges[k].next)
+            || !r.readU8(bytes, outH.halfEdges[k].twin)
+        )
+            return false;
+    }
+    PrepareHullBuoyancyCaches(outH);
+    return true;
+}
+
+b8 SnapWriteHullPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    if(!w.writeCount(world.m_hullShapes.size()))
+        return false;
+    for(usize i = 0u; i < world.m_hullShapes.size(); ++i){
+        if(!SnapWriteHullShape(world.m_hullShapes[i], w))
+            return false;
+    }
+    if(!w.writeCount(world.m_hullLocalAabbs.size()))
+        return false;
+    for(usize i = 0u; i < world.m_hullLocalAabbs.size(); ++i)
+        SnapWriteAabb3D(w, world.m_hullLocalAabbs[i]);
+    return SnapWriteShapePoolMeta(world.m_hullRefCounts, world.m_hullGenerations, world.m_hullOwnedByUser, world.m_freeHullShapeIds, w);
+}
+
+b8 SnapReadHullPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    u32 hullCount = 0u;
+    if(!r.readCount(bytes, 32u, hullCount))
+        return false;
+    tmp.m_hullShapes.resize(hullCount);
+    for(u32 i = 0u; i < hullCount; ++i){
+        if(!SnapReadHullShape(bytes, r, tmp.m_hullShapes[i]))
+            return false;
+    }
+    u32 hullAabbCount = 0u;
+    if(!r.readCount(bytes, 32u, hullAabbCount) || hullAabbCount != hullCount)
+        return false;
+    tmp.m_hullLocalAabbs.resize(hullAabbCount);
+    for(u32 i = 0u; i < hullAabbCount; ++i){
+        if(!r.readAabb3D(bytes, tmp.m_hullLocalAabbs[i]))
+            return false;
+    }
+    return SnapReadShapePoolMeta(bytes, r, hullCount, tmp.m_hullRefCounts, tmp.m_hullGenerations, tmp.m_hullOwnedByUser, tmp.m_freeHullShapeIds);
+}
+
+b8 SnapWriteMeshPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    if(!w.writeCount(world.m_meshShapes.size()))
+        return false;
+    for(usize i = 0u; i < world.m_meshShapes.size(); ++i){
+        in MeshShape m = world.m_meshShapes[i];
+        SnapWriteVec4(w, VectorSingle(m.localAabbMinRadius));
+        SnapWriteVec3U32F(w, m.localAabbMaxMeta.x, m.localAabbMaxMeta.y, m.localAabbMaxMeta.z, m.localAabbMaxMeta.w);
+        if(!w.writeCount(m.triangles.size()))
+            return false;
+        for(usize k = 0u; k < m.triangles.size(); ++k){
+            SnapWriteVec3(w, VectorSingle(m.triangles[k].v0, 0.0f));
+            SnapWriteVec3(w, VectorSingle(m.triangles[k].v1, 0.0f));
+            SnapWriteVec3(w, VectorSingle(m.triangles[k].v2, 0.0f));
+            SnapWriteVec3(w, VectorSingle(m.triangles[k].normal, 0.0f));
+        }
+        if(
+            !SnapWriteMeshBvhNodes(m.nodes, w)
+            || !SnapWriteSurfaceMaterials(m.materials, w)
+            || !SnapshotWriteU16Vec(w, m.triangleMaterialIndices)
+            || !SnapshotWriteU32Vec(w, m.triangleUserData)
+        )
+            return false;
+    }
+    return SnapWriteShapePoolMeta(world.m_meshRefCounts, world.m_meshGenerations, world.m_meshOwnedByUser, world.m_freeMeshShapeIds, w);
+}
+
+b8 SnapReadMeshPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    u32 meshCount = 0u;
+    if(!r.readCount(bytes, 32u, meshCount))
+        return false;
+    tmp.m_meshShapes.resize(meshCount);
+    for(u32 i = 0u; i < meshCount; ++i){
+        mut MeshShape m = tmp.m_meshShapes[i];
+        if(!r.readVec4F(bytes, m.localAabbMinRadius.x, m.localAabbMinRadius.y, m.localAabbMinRadius.z, m.localAabbMinRadius.w) || !r.readVec3U32F(bytes, m.localAabbMaxMeta.x, m.localAabbMaxMeta.y, m.localAabbMaxMeta.z, m.localAabbMaxMeta.w))
+            return false;
+        u32 tc = 0u;
+        if(!r.readCount(bytes, 48u, tc))
+            return false;
+        m.triangles.resize(tc);
+        for(u32 k = 0u; k < tc; ++k){
+            if(
+                !r.readVec3F(bytes, m.triangles[k].v0.x, m.triangles[k].v0.y, m.triangles[k].v0.z)
+                || !r.readVec3F(bytes, m.triangles[k].v1.x, m.triangles[k].v1.y, m.triangles[k].v1.z)
+                || !r.readVec3F(bytes, m.triangles[k].v2.x, m.triangles[k].v2.y, m.triangles[k].v2.z)
+                || !r.readVec3F(bytes, m.triangles[k].normal.x, m.triangles[k].normal.y, m.triangles[k].normal.z)
+            )
+                return false;
+        }
+        if(
+            !SnapReadMeshBvhNodes(bytes, r, m.nodes)
+            || !SnapReadSurfaceMaterials(bytes, r, m.materials)
+            || !SnapshotReadU16Vec(bytes, r, m.triangleMaterialIndices)
+            || !SnapshotReadU32Vec(bytes, r, m.triangleUserData)
+        )
+            return false;
+        PrepareMeshBuoyancyVolumeCache(m);
+    }
+    tmp.m_meshRefitCaches.clear();
+    return SnapReadShapePoolMeta(bytes, r, meshCount, tmp.m_meshRefCounts, tmp.m_meshGenerations, tmp.m_meshOwnedByUser, tmp.m_freeMeshShapeIds);
+}
+
+b8 SnapWriteHeightfieldPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    if(!w.writeCount(world.m_heightfieldShapes.size()))
+        return false;
+    for(usize i = 0u; i < world.m_heightfieldShapes.size(); ++i){
+        in HeightfieldShape hf = world.m_heightfieldShapes[i];
+        w.writeU32(hf.rows);
+        w.writeU32(hf.cols);
+        SnapWriteVec4(w, VectorSingle(hf.scaleMinMaxY));
+        SnapWriteVec4(w, VectorSingle(hf.originMaxY));
+        w.writeF32(hf.thickness);
+        if(!SnapshotWriteF32Vec(hf.heights, w))
+            return false;
+        if(!SnapshotWriteU16Vec(w, hf.cellMaterialIndices))
+            return false;
+        if(!SnapshotWriteU8Vec(w, hf.cellHoles))
+            return false;
+        w.writeB8(hf.flipDiagonal);
+        if(!SnapWriteSurfaceMaterials(hf.materials, w))
+            return false;
+    }
+    return SnapWriteShapePoolMeta(world.m_heightfieldRefCounts, world.m_heightfieldGenerations, world.m_heightfieldOwnedByUser, world.m_freeHeightfieldShapeIds, w);
+}
+
+b8 SnapReadHeightfieldPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    u32 hfCount = 0u;
+    if(!r.readCount(bytes, 32u, hfCount))
+        return false;
+    tmp.m_heightfieldShapes.resize(hfCount);
+    for(u32 i = 0u; i < hfCount; ++i){
+        mut HeightfieldShape hf = tmp.m_heightfieldShapes[i];
+        if(
+            !r.readU32(bytes, hf.rows)
+            || !r.readU32(bytes, hf.cols)
+            || !r.readVec4F(bytes, hf.scaleMinMaxY.x, hf.scaleMinMaxY.y, hf.scaleMinMaxY.z, hf.scaleMinMaxY.w)
+            || !r.readVec4F(bytes, hf.originMaxY.x, hf.originMaxY.y, hf.originMaxY.z, hf.originMaxY.w)
+            || !r.readF32(bytes, hf.thickness)
+        )
+            return false;
+        if(!SnapshotReadF32Vec(bytes, r, hf.heights))
+            return false;
+        if(!SnapshotReadU16Vec(bytes, r, hf.cellMaterialIndices))
+            return false;
+        if(!SnapshotReadU8Vec(bytes, r, hf.cellHoles))
+            return false;
+        if(!r.readB8(bytes, hf.flipDiagonal))
+            return false;
+        if(!SnapReadSurfaceMaterials(bytes, r, hf.materials))
+            return false;
+        hf.buildHierarchy();
+    }
+    return SnapReadShapePoolMeta(bytes, r, hfCount, tmp.m_heightfieldRefCounts, tmp.m_heightfieldGenerations, tmp.m_heightfieldOwnedByUser, tmp.m_freeHeightfieldShapeIds);
+}
+
+b8 SnapWriteCompoundPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    if(!w.writeCount(world.m_compoundShapes.size()))
+        return false;
+    for(usize i = 0u; i < world.m_compoundShapes.size(); ++i){
+        in CompoundShape comp = world.m_compoundShapes[i];
+        if(!w.writeCount(comp.children.size()))
+            return false;
+        for(usize k = 0u; k < comp.children.size(); ++k){
+            in CompoundSubShape sub = comp.children[k];
+            SnapWriteTransform3D(w, sub.localTransform);
+            SnapWriteVec4(w, VectorSingle(sub.geom0));
+            SnapWriteVec4(w, VectorSingle(sub.geom1));
+            SnapWriteSurfaceMaterial(w, sub.material);
+            SnapWriteFilter(w, sub.filter);
+            w.writeU64(sub.userData);
+            w.writeU32(sub.geometryIndex);
+            w.writeF32(sub.density);
+            w.writeU8(cast<u8>(sub.type));
+            w.writeB8(sub.overrideFilter);
+        }
+        if(!SnapWriteMeshBvhNodes(comp.nodes, w) || !SnapshotWriteU32Vec(w, comp.bvhChildOrder))
+            return false;
+        SnapWriteAabb3D(w, comp.localAabb);
+        w.writeF32(comp.cachedBuoyancyVolume);
+        if(!w.writeCount(comp.childLocalAabbs.size()))
+            return false;
+        for(usize k = 0u; k < comp.childLocalAabbs.size(); ++k)
+            SnapWriteAabb3D(w, comp.childLocalAabbs[k]);
+    }
+    return SnapWriteShapePoolMeta(world.m_compoundRefCounts, world.m_compoundGenerations, world.m_compoundOwnedByUser, world.m_freeCompoundShapeIds, w);
+}
+
+b8 SnapReadCompoundPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    u32 compCount = 0u;
+    if(!r.readCount(bytes, 36u, compCount))
+        return false;
+    tmp.m_compoundShapes.resize(compCount);
+    for(u32 i = 0u; i < compCount; ++i){
+        mut CompoundShape comp = tmp.m_compoundShapes[i];
+        u32 childCount = 0u;
+        if(!r.readCount(bytes, 64u, childCount))
+            return false;
+        comp.children.resize(childCount);
+        for(u32 k = 0u; k < childCount; ++k){
+            mut CompoundSubShape sub = comp.children[k];
+            u8 subType = 0u;
+            if(
+                !r.readTransform3D(bytes, sub.localTransform)
+                || !r.readVec4F(bytes, sub.geom0.x, sub.geom0.y, sub.geom0.z, sub.geom0.w)
+                || !r.readVec4F(bytes, sub.geom1.x, sub.geom1.y, sub.geom1.z, sub.geom1.w)
+                || !r.readSurfaceMaterial(bytes, sub.material)
+                || !r.readFilter(bytes, sub.filter)
+                || !r.readU64(bytes, sub.userData)
+                || !r.readU32(bytes, sub.geometryIndex)
+                || !r.readF32(bytes, sub.density)
+                || !r.readU8(bytes, subType)
+                || !r.readB8(bytes, sub.overrideFilter)
+            )
+                return false;
+            if(subType >= cast<u8>(ShapeType::kCount))
+                return false;
+            sub.type = cast<ShapeType>(subType);
+        }
+        if(
+            !SnapReadMeshBvhNodes(bytes, r, comp.nodes)
+            || !SnapshotReadU32Vec(bytes, r, comp.bvhChildOrder)
+            || !r.readAabb3D(bytes, comp.localAabb)
+            || !r.readF32(bytes, comp.cachedBuoyancyVolume)
+        )
+            return false;
+        u32 childAabbCount = 0u;
+        if(!r.readCount(bytes, 32u, childAabbCount))
+            return false;
+        comp.childLocalAabbs.resize(childAabbCount);
+        for(u32 k = 0u; k < childAabbCount; ++k){
+            if(!r.readAabb3D(bytes, comp.childLocalAabbs[k]))
+                return false;
+        }
+    }
+    return SnapReadShapePoolMeta(bytes, r, compCount, tmp.m_compoundRefCounts, tmp.m_compoundGenerations, tmp.m_compoundOwnedByUser, tmp.m_freeCompoundShapeIds);
+}
+
+b8 SnapWriteScaledPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    if(!w.writeCount(world.m_scaledShapes.size()))
+        return false;
+    for(usize i = 0u; i < world.m_scaledShapes.size(); ++i){
+        in ScaledShape sc = world.m_scaledShapes[i];
+        SnapWriteVec4(w, VectorSingle(sc.geom0));
+        SnapWriteVec4(w, VectorSingle(sc.geom1));
+        SnapWriteVec4(w, VectorSingle(sc.scale));
+        SnapWriteVec4(w, VectorSingle(sc.invScale));
+        w.writeU32(sc.childGeometryIndex);
+        w.writeU8(cast<u8>(sc.childType));
+        w.writeF32(sc.cachedBuoyancyVolume);
+    }
+    return SnapWriteShapePoolMeta(world.m_scaledRefCounts, world.m_scaledGenerations, world.m_scaledOwnedByUser, world.m_freeScaledShapeIds, w);
+}
+
+b8 SnapReadScaledPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    u32 scaledCount = 0u;
+    if(!r.readCount(bytes, 73u, scaledCount))
+        return false;
+    tmp.m_scaledShapes.resize(scaledCount);
+    for(u32 i = 0u; i < scaledCount; ++i){
+        mut ScaledShape sc = tmp.m_scaledShapes[i];
+        u8 cType = 0u;
+        if(
+            !r.readVec4F(bytes, sc.geom0.x, sc.geom0.y, sc.geom0.z, sc.geom0.w)
+            || !r.readVec4F(bytes, sc.geom1.x, sc.geom1.y, sc.geom1.z, sc.geom1.w)
+            || !r.readVec4F(bytes, sc.scale.x, sc.scale.y, sc.scale.z, sc.scale.w)
+            || !r.readVec4F(bytes, sc.invScale.x, sc.invScale.y, sc.invScale.z, sc.invScale.w)
+            || !r.readU32(bytes, sc.childGeometryIndex)
+            || !r.readU8(bytes, cType)
+            || !r.readF32(bytes, sc.cachedBuoyancyVolume)
+        )
+            return false;
+        if(cType >= cast<u8>(ShapeType::kCount) || cType == cast<u8>(ShapeType::Scaled))
+            return false;
+        sc.childType = cast<ShapeType>(cType);
+    }
+    return SnapReadShapePoolMeta(bytes, r, scaledCount, tmp.m_scaledRefCounts, tmp.m_scaledGenerations, tmp.m_scaledOwnedByUser, tmp.m_freeScaledShapeIds);
+}
+
+b8 SnapWriteChainPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    if(!w.writeCount(world.m_chainShapes.size()))
+        return false;
+    for(usize i = 0u; i < world.m_chainShapes.size(); ++i){
+        in ChainShape ch = world.m_chainShapes[i];
+        if(
+            !SnapshotWriteVec4Vec(ch.vertices, w)
+            || !SnapWriteMeshBvhNodes(ch.nodes, w)
+            || !SnapshotWriteU32Vec(w, ch.bvhSegmentOrder)
+            || !SnapWriteSurfaceMaterials(ch.materials, w)
+            || !SnapshotWriteU16Vec(w, ch.segmentMaterialIndices)
+        )
+            return false;
+        SnapWriteAabb3D(w, ch.localAabb);
+        SnapWriteVec4(w, VectorSingle(ch.ghostStart));
+        SnapWriteVec4(w, VectorSingle(ch.ghostEnd));
+        SnapWriteSurfaceMaterial(w, ch.material);
+        w.writeF32(ch.radius);
+        w.writeB8(ch.isLoop);
+        w.writeB8(ch.hasGhostStart);
+        w.writeB8(ch.hasGhostEnd);
+    }
+    return SnapWriteShapePoolMeta(world.m_chainRefCounts, world.m_chainGenerations, world.m_chainOwnedByUser, world.m_freeChainShapeIds, w);
+}
+
+b8 SnapReadChainPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    u32 chainCount = 0u;
+    if(!r.readCount(bytes, 64u, chainCount))
+        return false;
+    tmp.m_chainShapes.resize(chainCount);
+    for(u32 i = 0u; i < chainCount; ++i){
+        mut ChainShape ch = tmp.m_chainShapes[i];
+        if(
+            !SnapshotReadVec4Vec(bytes, r, ch.vertices)
+            || !SnapReadMeshBvhNodes(bytes, r, ch.nodes)
+            || !SnapshotReadU32Vec(bytes, r, ch.bvhSegmentOrder)
+            || !SnapReadSurfaceMaterials(bytes, r, ch.materials)
+            || !SnapshotReadU16Vec(bytes, r, ch.segmentMaterialIndices)
+            || !r.readAabb3D(bytes, ch.localAabb)
+            || !r.readVec4F(bytes, ch.ghostStart.x, ch.ghostStart.y, ch.ghostStart.z, ch.ghostStart.w)
+            || !r.readVec4F(bytes, ch.ghostEnd.x, ch.ghostEnd.y, ch.ghostEnd.z, ch.ghostEnd.w)
+            || !r.readSurfaceMaterial(bytes, ch.material)
+            || !r.readF32(bytes, ch.radius)
+            || !r.readB8(bytes, ch.isLoop)
+            || !r.readB8(bytes, ch.hasGhostStart)
+            || !r.readB8(bytes, ch.hasGhostEnd)
+        )
+            return false;
+    }
+    return SnapReadShapePoolMeta(bytes, r, chainCount, tmp.m_chainRefCounts, tmp.m_chainGenerations, tmp.m_chainOwnedByUser, tmp.m_freeChainShapeIds);
+}
+
+b8 SnapWriteSdfPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
+    if(!w.writeCount(world.m_sdfShapes.size()))
+        return false;
+    for(usize i = 0u; i < world.m_sdfShapes.size(); ++i){
+        in SdfShape sdf = world.m_sdfShapes[i];
+        if(!SnapshotWriteF32Vec(sdf.distances, w))
+            return false;
+        SnapWriteVec4(w, VectorSingle(sdf.boundsMin));
+        SnapWriteVec4(w, VectorSingle(sdf.boundsMax));
+        SnapWriteVec4(w, VectorSingle(sdf.cellSize));
+        SnapWriteVec4(w, VectorSingle(sdf.invCellSize));
+        w.writeU32(sdf.dimX);
+        w.writeU32(sdf.dimY);
+        w.writeU32(sdf.dimZ);
+        w.writeF32(sdf.margin);
+        w.writeB8(sdf.isClosed);
+        w.writeF32(sdf.cachedBuoyancyVolume);
+    }
+    return SnapWriteShapePoolMeta(world.m_sdfRefCounts, world.m_sdfGenerations, world.m_sdfOwnedByUser, world.m_freeSdfShapeIds, w);
+}
+
+b8 SnapReadSdfPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld tmp){
+    u32 sdfCount = 0u;
+    if(!r.readCount(bytes, 64u, sdfCount))
+        return false;
+    tmp.m_sdfShapes.resize(sdfCount);
+    for(u32 i = 0u; i < sdfCount; ++i){
+        mut SdfShape sdf = tmp.m_sdfShapes[i];
+        if(
+            !SnapshotReadF32Vec(bytes, r, sdf.distances)
+            || !r.readVec4F(bytes, sdf.boundsMin.x, sdf.boundsMin.y, sdf.boundsMin.z, sdf.boundsMin.w)
+            || !r.readVec4F(bytes, sdf.boundsMax.x, sdf.boundsMax.y, sdf.boundsMax.z, sdf.boundsMax.w)
+            || !r.readVec4F(bytes, sdf.cellSize.x, sdf.cellSize.y, sdf.cellSize.z, sdf.cellSize.w)
+            || !r.readVec4F(bytes, sdf.invCellSize.x, sdf.invCellSize.y, sdf.invCellSize.z, sdf.invCellSize.w)
+            || !r.readU32(bytes, sdf.dimX)
+            || !r.readU32(bytes, sdf.dimY)
+            || !r.readU32(bytes, sdf.dimZ)
+            || !r.readF32(bytes, sdf.margin)
+            || !r.readB8(bytes, sdf.isClosed)
+            || !r.readF32(bytes, sdf.cachedBuoyancyVolume)
+        )
+            return false;
+    }
+    return SnapReadShapePoolMeta(bytes, r, sdfCount, tmp.m_sdfRefCounts, tmp.m_sdfGenerations, tmp.m_sdfOwnedByUser, tmp.m_freeSdfShapeIds);
+}
+
+void SnapWriteMaterialParams<TSink : ISnapshotSink>(in ContactSolverMaterialParams mat, in u32 matFlags, mut TSink w){
+    SnapWriteVec4(w, VectorSingle(mat.surfaceVelocity));
+    SnapWriteVec4(w, VectorSingle(mat.anisotropicFriction));
+    SnapWriteVec4(w, VectorSingle(mat.frictionDirection));
+    w.writeF32(mat.friction);
+    w.writeF32(mat.staticFriction);
+    w.writeF32(mat.restitution);
+    w.writeF32(mat.rollingResistance);
+    w.writeF32(mat.tangentSpeed);
+    w.writeF32(mat.invMassScaleA);
+    w.writeF32(mat.invMassScaleB);
+    w.writeF32(mat.invInertiaScaleA);
+    w.writeF32(mat.invInertiaScaleB);
+    w.writeF32(mat.maxNormalImpulse);
+    w.writeU32(matFlags);
+}
+
+b8 SnapReadMaterialParams(in Span<u8> bytes, mut SnapshotByteReader r, mut ContactSolverMaterialParams outMat, mut u32 outFlags){
+    return
+        r.readVec4F(bytes, outMat.surfaceVelocity.x, outMat.surfaceVelocity.y, outMat.surfaceVelocity.z, outMat.surfaceVelocity.w)
+        && r.readVec4F(bytes, outMat.anisotropicFriction.x, outMat.anisotropicFriction.y, outMat.anisotropicFriction.z, outMat.anisotropicFriction.w)
+        && r.readVec4F(bytes, outMat.frictionDirection.x, outMat.frictionDirection.y, outMat.frictionDirection.z, outMat.frictionDirection.w)
+        && r.readF32(bytes, outMat.friction)
+        && r.readF32(bytes, outMat.staticFriction)
+        && r.readF32(bytes, outMat.restitution)
+        && r.readF32(bytes, outMat.rollingResistance)
+        && r.readF32(bytes, outMat.tangentSpeed)
+        && r.readF32(bytes, outMat.invMassScaleA)
+        && r.readF32(bytes, outMat.invMassScaleB)
+        && r.readF32(bytes, outMat.invInertiaScaleA)
+        && r.readF32(bytes, outMat.invInertiaScaleB)
+        && r.readF32(bytes, outMat.maxNormalImpulse)
+        && r.readU32(bytes, outFlags)
+    ;
+}
+
+void SnapWriteContact<TSink : ISnapshotSink>(in Contact c, mut TSink w){
+    w.writeU64(c.pairKey);
+    w.writeU32(c.edges[0u].bodyId); w.writeU32(c.edges[0u].prevKey); w.writeU32(c.edges[0u].nextKey);
+    w.writeU32(c.edges[1u].bodyId); w.writeU32(c.edges[1u].prevKey); w.writeU32(c.edges[1u].nextKey);
+    SnapWriteMaterialParams(c.material, c.flags, w);
+    w.writeU32(c.contactId);
+    w.writeU32(c.shapeIdA);
+    w.writeU32(c.shapeIdB);
+    w.writeU32(c.colorIndex);
+    w.writeU32(c.localIndex);
+    w.writeU32(c.islandId);
+    w.writeU32(c.islandIndex);
+    SnapWriteManifold(c.manifold, w);
+}
+
+b8 SnapReadContact(in Span<u8> bytes, mut SnapshotByteReader r, mut Contact c){
+    if(
+        !r.readU64(bytes, c.pairKey)
+        || !r.readU32(bytes, c.edges[0u].bodyId) || !r.readU32(bytes, c.edges[0u].prevKey) || !r.readU32(bytes, c.edges[0u].nextKey)
+        || !r.readU32(bytes, c.edges[1u].bodyId) || !r.readU32(bytes, c.edges[1u].prevKey) || !r.readU32(bytes, c.edges[1u].nextKey)
+        || !SnapReadMaterialParams(bytes, r, c.material, c.flags)
+        || !r.readU32(bytes, c.contactId)
+        || !r.readU32(bytes, c.shapeIdA)
+        || !r.readU32(bytes, c.shapeIdB)
+        || !r.readU32(bytes, c.colorIndex)
+        || !r.readU32(bytes, c.localIndex)
+        || !r.readU32(bytes, c.islandId)
+        || !r.readU32(bytes, c.islandIndex)
+    )
+        return false;
+    return SnapReadManifold(bytes, r, c.manifold);
+}
+
+void SnapWriteJoint<TSink : ISnapshotSink>(in Joint j, mut TSink w){
+    SnapWriteVec4(w, VectorSingle(j.localAnchorALength));
+    SnapWriteVec4(w, VectorSingle(j.localAnchorBMinLength));
+    SnapWriteVec4(w, VectorSingle(j.localAxisAMaxLength));
+    SnapWriteVec4(w, VectorSingle(j.localAxisBLowerLimit));
+    SnapWriteVec4(w, VectorSingle(j.referenceRotation));
+    SnapWriteVec4(w, VectorSingle(j.linearOffsetUpperLimit));
+    SnapWriteVec4(w, VectorSingle(j.linearImpulseLimit));
+    SnapWriteVec4(w, VectorSingle(j.angularImpulseMotor));
+    SnapWriteVec4(w, VectorSingle(j.lastForceConeSusp));
+    SnapWriteVec4(w, VectorSingle(j.lastTorqueMotorSpeed));
+    w.writeU64(j.userData);
+    w.writeU32(j.edges[0u].bodyId); w.writeU32(j.edges[0u].prevKey); w.writeU32(j.edges[0u].nextKey);
+    w.writeU32(j.edges[1u].bodyId); w.writeU32(j.edges[1u].prevKey); w.writeU32(j.edges[1u].nextKey);
+    w.writeU32(j.jointId);
+    w.writeU32(j.islandId);
+    w.writeU32(j.islandIndex);
+    w.writeU32(j.extraDataIndex);
+    w.writeF32(j.maxMotorForce);
+    w.writeF32(j.hertz);
+    w.writeF32(j.dampingRatio);
+    w.writeF32(j.correctionFactor);
+    w.writeF32(j.maxTorque);
+    w.writeF32(j.swingLimit);
+    w.writeF32(j.swingLimitY);
+    w.writeF32(j.springTarget);
+    w.writeF32(j.suspensionHertz);
+    w.writeF32(j.suspensionDampingRatio);
+    w.writeF32(j.steeringAngle);
+    w.writeF32(j.suspensionRestLength);
+    w.writeF32(j.invMassScaleA);
+    w.writeF32(j.invMassScaleB);
+    w.writeF32(j.invInertiaScaleA);
+    w.writeF32(j.invInertiaScaleB);
+    w.writeF32(j.limitRestitution);
+    w.writeF32(j.limitHertz);
+    w.writeF32(j.limitDampingRatio);
+    w.writeF32(j.projectionLinearTolerance);
+    w.writeF32(j.projectionAngularTolerance);
+    w.writeF32(j.ratio);
+    w.writeF32(j.breakForce);
+    w.writeF32(j.breakTorque);
+    SnapWriteJointId(j.referenceJointA, w);
+    SnapWriteJointId(j.referenceJointB, w);
+    w.writeF32(j.continuousAngle);
+    w.writeF32(j.accumulatedPhaseError);
+    w.writeB8(j.hasContinuousAngle);
+    w.writeU16(j.generation);
+    w.writeU8(cast<u8>(j.type));
+    w.writeU8(j.flags);
+}
+
+b8 SnapReadJoint(in Span<u8> bytes, mut SnapshotByteReader r, mut Joint j){
+    u8 jType = 0u;
+    if(
+        !r.readVec4F(bytes, j.localAnchorALength.x, j.localAnchorALength.y, j.localAnchorALength.z, j.localAnchorALength.w)
+        || !r.readVec4F(bytes, j.localAnchorBMinLength.x, j.localAnchorBMinLength.y, j.localAnchorBMinLength.z, j.localAnchorBMinLength.w)
+        || !r.readVec4F(bytes, j.localAxisAMaxLength.x, j.localAxisAMaxLength.y, j.localAxisAMaxLength.z, j.localAxisAMaxLength.w)
+        || !r.readVec4F(bytes, j.localAxisBLowerLimit.x, j.localAxisBLowerLimit.y, j.localAxisBLowerLimit.z, j.localAxisBLowerLimit.w)
+        || !r.readVec4F(bytes, j.referenceRotation.x, j.referenceRotation.y, j.referenceRotation.z, j.referenceRotation.w)
+        || !r.readVec4F(bytes, j.linearOffsetUpperLimit.x, j.linearOffsetUpperLimit.y, j.linearOffsetUpperLimit.z, j.linearOffsetUpperLimit.w)
+        || !r.readVec4F(bytes, j.linearImpulseLimit.x, j.linearImpulseLimit.y, j.linearImpulseLimit.z, j.linearImpulseLimit.w)
+        || !r.readVec4F(bytes, j.angularImpulseMotor.x, j.angularImpulseMotor.y, j.angularImpulseMotor.z, j.angularImpulseMotor.w)
+        || !r.readVec4F(bytes, j.lastForceConeSusp.x, j.lastForceConeSusp.y, j.lastForceConeSusp.z, j.lastForceConeSusp.w)
+        || !r.readVec4F(bytes, j.lastTorqueMotorSpeed.x, j.lastTorqueMotorSpeed.y, j.lastTorqueMotorSpeed.z, j.lastTorqueMotorSpeed.w)
+        || !r.readU64(bytes, j.userData)
+        || !r.readU32(bytes, j.edges[0u].bodyId) || !r.readU32(bytes, j.edges[0u].prevKey) || !r.readU32(bytes, j.edges[0u].nextKey)
+        || !r.readU32(bytes, j.edges[1u].bodyId) || !r.readU32(bytes, j.edges[1u].prevKey) || !r.readU32(bytes, j.edges[1u].nextKey)
+        || !r.readU32(bytes, j.jointId)
+        || !r.readU32(bytes, j.islandId)
+        || !r.readU32(bytes, j.islandIndex)
+        || !r.readU32(bytes, j.extraDataIndex)
+        || !r.readF32(bytes, j.maxMotorForce)
+        || !r.readF32(bytes, j.hertz)
+        || !r.readF32(bytes, j.dampingRatio)
+        || !r.readF32(bytes, j.correctionFactor)
+        || !r.readF32(bytes, j.maxTorque)
+        || !r.readF32(bytes, j.swingLimit)
+        || !r.readF32(bytes, j.swingLimitY)
+        || !r.readF32(bytes, j.springTarget)
+        || !r.readF32(bytes, j.suspensionHertz)
+        || !r.readF32(bytes, j.suspensionDampingRatio)
+        || !r.readF32(bytes, j.steeringAngle)
+        || !r.readF32(bytes, j.suspensionRestLength)
+        || !r.readF32(bytes, j.invMassScaleA)
+        || !r.readF32(bytes, j.invMassScaleB)
+        || !r.readF32(bytes, j.invInertiaScaleA)
+        || !r.readF32(bytes, j.invInertiaScaleB)
+        || !r.readF32(bytes, j.limitRestitution)
+        || !r.readF32(bytes, j.limitHertz)
+        || !r.readF32(bytes, j.limitDampingRatio)
+        || !r.readF32(bytes, j.projectionLinearTolerance)
+        || !r.readF32(bytes, j.projectionAngularTolerance)
+        || !r.readF32(bytes, j.ratio)
+        || !r.readF32(bytes, j.breakForce)
+        || !r.readF32(bytes, j.breakTorque)
+        || !r.readJointId(bytes, j.referenceJointA)
+        || !r.readJointId(bytes, j.referenceJointB)
+        || !r.readF32(bytes, j.continuousAngle)
+        || !r.readF32(bytes, j.accumulatedPhaseError)
+        || !r.readB8(bytes, j.hasContinuousAngle)
+        || !r.readU16(bytes, j.generation)
+        || !r.readU8(bytes, jType)
+        || !r.readU8(bytes, j.flags)
+    )
+        return false;
+    if(jType >= cast<u8>(JointType::kCount))
+        return false;
+    j.type = cast<JointType>(jType);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

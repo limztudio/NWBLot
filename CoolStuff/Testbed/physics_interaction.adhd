@@ -1,0 +1,1148 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/debug_draw.adhd>
+#include "project_world_interop.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> TestbedGrabTargetKind{
+    None = 0u,
+    RigidBody = 1u,
+    RagdollBone = 2u,
+    SoftBodyParticle = 3u,
+    ArticulationLink = 4u,
+    GizmoAxis = 5u,
+    kCount
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class TestbedGrabState{
+    public b8 active = false;
+    public EntityID entity = s_InvalidEntityId;
+    public TestbedGrabTargetKind targetKind = TestbedGrabTargetKind::None;
+    public u32 targetSubIndex = 0u;
+    public f32x4 localAnchor(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 grabWorldPoint(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 targetWorldPoint(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 distance = 0.0f;
+    public f32x4 gizmoAxisWorld(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 gizmoStartOrigin(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 gizmoStartParam = 0.0f;
+    public b8 hoveredGizmoActive = false;
+    public u32 hoveredGizmoAxis = s_NullIndex;
+}
+
+class TestbedSelectedEntityInfo{
+    public b8 valid = false;
+    public b8 hasBody = false;
+    public b8 isAwake = false;
+    public BodyType bodyType = BodyType::Static;
+    public u8 subsystemTag = 0u;
+    public f32 gravityScale = 1.0f;
+    public f32 mass = 0.0f;
+    public f32 speed = 0.0f;
+    public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class TestbedSoftBodyCentroidCache{
+    public EntityID entity = s_InvalidEntityId;
+    public u64 deformVersion = 0u;
+    public usize particleCount = 0u;
+    public f32x4 centroid(0.0f, 0.0f, 0.0f, 0.0f);
+    public b8 valid = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ComputeCameraMouseRay(
+    mut World world,
+    in f32 vpW,
+    in f32 vpH,
+    in f32 mouseX,
+    in f32 mouseY,
+    mut VectorSingle outOrigin,
+    mut VectorSingle outDir
+){
+    if(vpW <= 0.0f || vpH <= 0.0f || !IsFinite(VectorSingle(vpW, vpH, mouseX, mouseY)))
+        return false;
+    const SceneCameraView cameraView = ResolveSceneCameraView(world, vpW / vpH);
+    if(!cameraView.valid())
+        return false;
+    in TransformComponent camXf = cameraView.components.value().transform;
+    in CameraProjection camProj = cameraView.projection;
+    if(camProj.projectionParams.x <= 0.0f || camProj.projectionParams.y <= 0.0f)
+        return false;
+    const MatrixSingle basis = BuildSceneViewBasis(VectorSingle(camXf.position), SafeNormalizeQuat(VectorSingle(camXf.rotation)));
+    const VectorSingle right = basis[0u];
+    const VectorSingle up = basis[1u];
+    const VectorSingle forward = basis[2u];
+    outOrigin = basis[3u];
+    const f32 ndcX = (mouseX / vpW) * 2.0f - 1.0f;
+    const f32 ndcY = 1.0f - (mouseY / vpH) * 2.0f;
+    const VectorSingle rawDir = forward + right * (ndcX / camProj.projectionParams.x) + up * (ndcY / camProj.projectionParams.y);
+    outDir = SafeNormalizeVec3(rawDir, forward);
+    return true;
+}
+
+b8 TestbedRaySphereHit(
+    in VectorSingle rayOrigin,
+    in VectorSingle rayDir,
+    in VectorSingle center,
+    in f32 radius,
+    in f32 maxDist,
+    mut f32 outDist,
+    mut VectorSingle outPoint
+){
+    const VectorSingle oc = VectorSingle(rayOrigin - center, 0.0f);
+    const f32 b = Dot(oc.xyz, rayDir.xyz);
+    const f32 c = LengthSq(oc.xyz) - radius * radius;
+    const f32 disc = b * b - c;
+    if(disc < 0.0f)
+        return false;
+    const f32 s = Sqrt(VectorSingle(disc)).x;
+    f32 t = -b - s;
+    if(t < 0.0f)
+        t = -b + s;
+    if(t < 0.0f || t > maxDist)
+        return false;
+    outDist = t;
+    outPoint = rayOrigin + rayDir * t;
+    return true;
+}
+
+b8 ComputeTestbedSoftBodyCentroid(in SoftBodyComponent sbc, mut VectorSingle outPos){
+    const usize pCount = sbc.softBody.particles.size();
+    if(pCount == 0u)
+        return false;
+    VectorSingle sum(0.0f);
+    for(usize i = 0u; i < pCount; ++i)
+        sum = sum + VectorSingle(sbc.softBody.particles[i].position);
+    outPos = sum * (1.0f / cast<f32>(pCount));
+    return true;
+}
+
+b8 TryGetTestbedEntityWorldPose(
+    mut World world,
+    in EntityID entity,
+    mut TestbedSoftBodyCentroidCache centroidCache,
+    mut VectorSingle outPos,
+    mut VectorSingle outRot
+){
+    if(!entity.valid() || !world.alive(entity))
+        return false;
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(physicsSystem.has_value()){
+        if(world.hasComponent<CharacterControllerComponent>(entity)){
+            const Expected<Transform3D> chXf = physicsSystem.value().tryGetInterpolatedCharacterTransform(entity);
+            if(chXf.has_value()){
+                outPos = VectorSingle(chXf.value().position);
+                outRot = SafeNormalizeQuat(VectorSingle(chXf.value().rotation));
+                return true;
+            }
+            in CharacterControllerComponent cc = world.getComponent<CharacterControllerComponent>(entity);
+            outPos = VectorSingle(cc.controller.position);
+            outRot = SafeNormalizeQuat(VectorSingle(cc.controller.rotation));
+            return true;
+        }
+        if(world.hasComponent<ArticulationComponent>(entity)){
+            const Expected<Transform3D> artXf = physicsSystem.value().tryGetInterpolatedArticulationBaseTransform(entity);
+            if(artXf.has_value()){
+                outPos = VectorSingle(artXf.value().position);
+                outRot = SafeNormalizeQuat(VectorSingle(artXf.value().rotation));
+                return true;
+            }
+        }
+        if(world.hasComponent<RigidBodyComponent>(entity)){
+            const Expected<Transform3D> rbXf = physicsSystem.value().tryGetBodyTransform(entity);
+            if(rbXf.has_value()){
+                outPos = VectorSingle(rbXf.value().position);
+                outRot = SafeNormalizeQuat(VectorSingle(rbXf.value().rotation));
+                return true;
+            }
+        }
+        if(world.hasComponent<RagdollComponent>(entity)){
+            in RagdollComponent rc = world.getComponent<RagdollComponent>(entity);
+            if(!rc.instance.boneBodies.empty()){
+                const Expected<Transform3D> b0Xf = physicsSystem.value().physicsWorld().tryGetBodyTransform(rc.instance.boneBodies[0u]);
+                if(b0Xf.has_value()){
+                    outPos = VectorSingle(b0Xf.value().position);
+                    outRot = SafeNormalizeQuat(VectorSingle(b0Xf.value().rotation));
+                    return true;
+                }
+            }
+        }
+    }
+    if(world.hasComponent<SoftBodyComponent>(entity)){
+        in SoftBodyComponent sbc = world.getComponent<SoftBodyComponent>(entity);
+        const usize pCount = sbc.softBody.particles.size();
+        if(pCount > 0u){
+            outRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+            if(physicsSystem.has_value()){
+                SoftBodyGpuParticleSourceDesc gpuDesc;
+                if(physicsSystem.value().tryResolveSoftBodyGpuParticles(entity, gpuDesc) && gpuDesc.hasWorldBounds){
+                    outPos = (VectorSingle(gpuDesc.worldBoundsMin) + VectorSingle(gpuDesc.worldBoundsMax)) * 0.5f;
+                    return true;
+                }
+            }
+            if(centroidCache.valid && centroidCache.entity == entity && centroidCache.deformVersion == sbc.softBody.deformVersion && centroidCache.particleCount == pCount){
+                outPos = VectorSingle(centroidCache.centroid);
+                return true;
+            }
+            VectorSingle centroid(0.0f);
+            if(ComputeTestbedSoftBodyCentroid(sbc, centroid)){
+                outPos = centroid;
+                centroidCache.entity = entity;
+                centroidCache.deformVersion = sbc.softBody.deformVersion;
+                centroidCache.particleCount = pCount;
+                centroidCache.centroid = f32x4(centroid, 0.0f);
+                centroidCache.valid = true;
+                return true;
+            }
+        }
+    }
+    if(world.hasComponent<TransformComponent>(entity)){
+        in TransformComponent xf = world.getComponent<TransformComponent>(entity);
+        outPos = VectorSingle(xf.position);
+        outRot = SafeNormalizeQuat(VectorSingle(xf.rotation));
+        return true;
+    }
+    return false;
+}
+
+f32 ComputeScreenPointSegmentDistSq(in f32 px, in f32 py, in VectorSingle seg){
+    const VectorSingle a(seg.x, seg.y, 0.0f, 0.0f);
+    const VectorSingle b(seg.z, seg.w, 0.0f, 0.0f);
+    const VectorSingle p(px, py, 0.0f, 0.0f);
+    const VectorSingle ab = b - a;
+    const f32 lenSq = LengthSq(ab.xyz);
+    f32 u = 0.0f;
+    if(lenSq > 1.0e-5f)
+        u = Clamp(Dot((p - a).xyz, ab.xyz) / lenSq, 0.0f, 1.0f);
+    const VectorSingle diff = a + ab * u - p;
+    return LengthSq(diff.xyz);
+}
+
+VectorSingle TestbedGizmoWorldAxisDir(in u32 axisIdx){
+    if(axisIdx == 0u)
+        return VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    if(axisIdx == 1u)
+        return VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    return VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+}
+
+u32 HitTestSelectedTestbedGizmoAxis(
+    mut World world,
+    in EntityID selectedEntity,
+    in f32 vpW,
+    in f32 vpH,
+    in f32 mouseX,
+    in f32 mouseY,
+    mut TestbedSoftBodyCentroidCache centroidCache
+){
+    if(!selectedEntity.valid() || !world.alive(selectedEntity))
+        return s_NullIndex;
+    if(vpW <= 0.0f || vpH <= 0.0f)
+        return s_NullIndex;
+    VectorSingle gizmoPos(0.0f);
+    VectorSingle gizmoRot(0.0f, 0.0f, 0.0f, 1.0f);
+    if(!TryGetTestbedEntityWorldPose(world, selectedEntity, centroidCache, gizmoPos, gizmoRot))
+        return s_NullIndex;
+    const SceneCameraView cameraView = ResolveSceneCameraView(world, vpW / vpH);
+    if(!cameraView.valid())
+        return s_NullIndex;
+    in TransformComponent camXf = cameraView.components.value().transform;
+    in CameraProjection camProj = cameraView.projection;
+    const PhysicsDebugScreenProjector projector(camXf, camProj, vpW, vpH);
+    if(!projector.valid())
+        return s_NullIndex;
+    f32 bestDistSq = 14.0f * 14.0f;
+    u32 bestAxis = s_NullIndex;
+    const f32 axisLen = 0.75f;
+    for(u32 ai = 0u; ai < 3u; ++ai){
+        const VectorSingle axisEnd = gizmoPos + TestbedGizmoWorldAxisDir(ai) * axisLen;
+        VectorSingle seg(0.0f);
+        if(!projector.projectSegment(gizmoPos, axisEnd, seg))
+            continue;
+        const f32 dSq = ComputeScreenPointSegmentDistSq(mouseX, mouseY, seg);
+        if(dSq < bestDistSq){
+            bestDistSq = dSq;
+            bestAxis = ai;
+        }
+    }
+    return bestAxis;
+}
+
+b8 ComputeRayToLineClosestParam(
+    in VectorSingle lineOrigin,
+    in VectorSingle lineDir,
+    in VectorSingle rayOrigin,
+    in VectorSingle rayDir,
+    mut f32 outLineParam
+){
+    const VectorSingle w0 = VectorSingle(lineOrigin - rayOrigin, 0.0f);
+    const f32 b = Dot(lineDir.xyz, rayDir.xyz);
+    const f32 d = Dot(lineDir.xyz, w0.xyz);
+    const f32 e = Dot(rayDir.xyz, w0.xyz);
+    const f32 denom = 1.0f - b * b;
+    if(denom <= 1.0e-5f)
+        return false;
+    outLineParam = (b * e - d) / denom;
+    return IsFinite(VectorSingle(outLineParam));
+}
+
+void UpdateTestbedGizmoHover(
+    mut NotNullUniquePtr<World> worldHandle,
+    in EntityID selectedEntity,
+    in f32 vpW,
+    in f32 vpH,
+    in f32 mouseX,
+    in f32 mouseY,
+    mut TestbedSoftBodyCentroidCache centroidCache,
+    mut TestbedGrabState inOutGrab
+){
+    if(inOutGrab.active && inOutGrab.targetKind == TestbedGrabTargetKind::GizmoAxis){
+        inOutGrab.hoveredGizmoActive = true;
+        inOutGrab.hoveredGizmoAxis = inOutGrab.targetSubIndex;
+        return;
+    }
+    const u32 hitAxis = HitTestSelectedTestbedGizmoAxis(worldHandle.deref(), selectedEntity, vpW, vpH, mouseX, mouseY, centroidCache);
+    inOutGrab.hoveredGizmoAxis = hitAxis;
+    inOutGrab.hoveredGizmoActive = (hitAxis < 3u);
+}
+
+void ClearActiveSubsystemsGrabForce(mut World world, in TestbedGrabState grab){
+    if(grab.targetKind != TestbedGrabTargetKind::ArticulationLink || !grab.entity.valid() || !world.alive(grab.entity))
+        return;
+    if(!world.hasComponent<ArticulationComponent>(grab.entity))
+        return;
+    mut ArticulationComponent ac = world.getComponent<ArticulationComponent>(grab.entity);
+    for(usize i = 0u; i < ac.articulation.linkStates.size(); ++i)
+        ac.articulation.linkStates[i].externalForce = SpatialVec();
+}
+
+void ReleaseTestbedGrab(mut TestbedGrabState outGrab){
+    outGrab.active = false;
+    outGrab.entity = s_InvalidEntityId;
+    outGrab.targetKind = TestbedGrabTargetKind::None;
+    outGrab.targetSubIndex = 0u;
+}
+
+void ReleaseTestbedGrabWithWorld(mut NotNullUniquePtr<World> worldHandle, mut TestbedGrabState outGrab){
+    ClearActiveSubsystemsGrabForce(worldHandle.deref(), outGrab);
+    ReleaseTestbedGrab(outGrab);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void TryPickTestbedSphere(
+    in VectorSingle rayOrigin,
+    in VectorSingle rayDir,
+    in VectorSingle center,
+    in f32 radius,
+    in EntityID ent,
+    in TestbedGrabTargetKind kind,
+    in u32 subIndex,
+    mut f32 bestDist,
+    mut EntityID bestEntity,
+    mut TestbedGrabTargetKind bestKind,
+    mut u32 bestSubIndex,
+    mut VectorSingle bestHitPt
+){
+    f32 t = 0.0f;
+    VectorSingle pt(0.0f);
+    if(TestbedRaySphereHit(rayOrigin, rayDir, center, radius, bestDist, t, pt)){
+        bestDist = t;
+        bestEntity = ent;
+        bestKind = kind;
+        bestSubIndex = subIndex;
+        bestHitPt = pt;
+    }
+}
+
+b8 BeginTestbedPickOrGrab(
+    mut NotNullUniquePtr<World> worldHandle,
+    in f32 vpW,
+    in f32 vpH,
+    in f32 mouseX,
+    in f32 mouseY,
+    in b8 allowGrab,
+    mut TestbedSoftBodyCentroidCache centroidCache,
+    mut EntityID inOutSelectedEntity,
+    mut TestbedGrabState outGrab
+){
+    ClearActiveSubsystemsGrabForce(worldHandle.deref(), outGrab);
+    ReleaseTestbedGrab(outGrab);
+    mut World world = worldHandle.deref();
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(!physicsSystem.has_value())
+        return false;
+
+    VectorSingle rayOrigin(0.0f);
+    VectorSingle rayDir(0.0f, 0.0f, -1.0f, 0.0f);
+    if(!ComputeCameraMouseRay(world, vpW, vpH, mouseX, mouseY, rayOrigin, rayDir))
+        return false;
+
+    const u32 gizmoAxis = HitTestSelectedTestbedGizmoAxis(world, inOutSelectedEntity, vpW, vpH, mouseX, mouseY, centroidCache);
+    if(gizmoAxis < 3u){
+        VectorSingle selPos(0.0f);
+        VectorSingle selRot(0.0f, 0.0f, 0.0f, 1.0f);
+        if(TryGetTestbedEntityWorldPose(world, inOutSelectedEntity, centroidCache, selPos, selRot)){
+            const VectorSingle axisDir = TestbedGizmoWorldAxisDir(gizmoAxis);
+            f32 startParam = 0.0f;
+            if(ComputeRayToLineClosestParam(selPos, axisDir, rayOrigin, rayDir, startParam)){
+                outGrab.active = true;
+                outGrab.entity = inOutSelectedEntity;
+                outGrab.targetKind = TestbedGrabTargetKind::GizmoAxis;
+                outGrab.targetSubIndex = gizmoAxis;
+                outGrab.gizmoAxisWorld = f32x4(axisDir, 0.0f);
+                outGrab.gizmoStartOrigin = f32x4(selPos, 0.0f);
+                outGrab.gizmoStartParam = startParam;
+                outGrab.grabWorldPoint = f32x4(selPos, 0.0f);
+                outGrab.targetWorldPoint = f32x4(selPos, 0.0f);
+                outGrab.hoveredGizmoActive = true;
+                outGrab.hoveredGizmoAxis = gizmoAxis;
+                return true;
+            }
+        }
+    }
+
+    f32 bestDist = 100.0f;
+    EntityID bestEntity = s_InvalidEntityId;
+    TestbedGrabTargetKind bestKind = TestbedGrabTargetKind::None;
+    u32 bestSubIndex = 0u;
+    VectorSingle bestHitPt(0.0f);
+
+    RayCastInput rayInput;
+    rayInput.origin = f32x4(rayOrigin, 0.0f);
+    rayInput.translation = f32x4(rayDir * bestDist, 0.0f);
+    rayInput.useCustomFilter = true;
+    const EcsRayCastHit rbHit = physicsSystem.value().rayCastClosest(rayInput);
+    if(rbHit.hit.hit && rbHit.entity.valid() && world.alive(rbHit.entity)){
+        bestDist = rbHit.hit.fraction * 100.0f;
+        bestEntity = rbHit.entity;
+        bestKind = TestbedGrabTargetKind::RigidBody;
+        bestHitPt = VectorSingle(rbHit.hit.point);
+    }
+
+    in PhysicsWorld pw = physicsSystem.value().physicsWorld();
+    const auto ragView = world.view<RagdollComponent>();
+    ragView.each(
+        lambda[in rayOrigin, in rayDir, in pw, mut bestDist, mut bestEntity, mut bestKind, mut bestSubIndex, mut bestHitPt](in EntityID ent, in RagdollComponent rc) -> void{
+            if(!rc.enabled)
+                return;
+            for(usize bi = 0u; bi < rc.instance.boneBodies.size(); ++bi){
+                const Expected<Transform3D> bXf = pw.tryGetBodyTransform(rc.instance.boneBodies[bi]);
+                if(bXf.has_value())
+                    TryPickTestbedSphere(rayOrigin, rayDir, VectorSingle(bXf.value().position), 0.22f, ent, TestbedGrabTargetKind::RagdollBone, cast<u32>(bi), bestDist, bestEntity, bestKind, bestSubIndex, bestHitPt);
+            }
+        }
+    );
+
+    const auto artView = world.view<ArticulationComponent>();
+    artView.each(
+        lambda[in rayOrigin, in rayDir, mut bestDist, mut bestEntity, mut bestKind, mut bestSubIndex, mut bestHitPt](in EntityID ent, in ArticulationComponent ac) -> void{
+            if(!ac.enabled)
+                return;
+            for(usize li = 0u; li < ac.articulation.linkStates.size(); ++li)
+                TryPickTestbedSphere(rayOrigin, rayDir, VectorSingle(ac.articulation.linkStates[li].worldTransform.position), 0.24f, ent, TestbedGrabTargetKind::ArticulationLink, cast<u32>(li), bestDist, bestEntity, bestKind, bestSubIndex, bestHitPt);
+        }
+    );
+
+    mut PhysicsSystem physicsSysRef = physicsSystem.value();
+    const auto softView = world.view<SoftBodyComponent>();
+    softView.each(
+        lambda[mut physicsSysRef, in rayOrigin, in rayDir, mut bestDist, mut bestEntity, mut bestKind, mut bestSubIndex, mut bestHitPt](in EntityID ent, in SoftBodyComponent sbc) -> void{
+            if(!sbc.enabled)
+                return;
+            physicsSysRef.syncSoftBodyGpuToCpu(ent);
+            for(usize pi = 0u; pi < sbc.softBody.particles.size(); ++pi)
+                TryPickTestbedSphere(rayOrigin, rayDir, VectorSingle(sbc.softBody.particles[pi].position), 0.18f, ent, TestbedGrabTargetKind::SoftBodyParticle, cast<u32>(pi), bestDist, bestEntity, bestKind, bestSubIndex, bestHitPt);
+        }
+    );
+
+    const auto charView = world.view<CharacterControllerComponent>();
+    charView.each(
+        lambda[in rayOrigin, in rayDir, mut bestDist, mut bestEntity, mut bestKind, mut bestSubIndex, mut bestHitPt](in EntityID ent, in CharacterControllerComponent cc) -> void{
+            if(cc.enabled)
+                TryPickTestbedSphere(rayOrigin, rayDir, VectorSingle(cc.controller.position), Max(0.35f, cc.def.radius + 0.1f), ent, TestbedGrabTargetKind::None, 0u, bestDist, bestEntity, bestKind, bestSubIndex, bestHitPt);
+        }
+    );
+
+    if(!bestEntity.valid() || !world.alive(bestEntity))
+        return false;
+
+    inOutSelectedEntity = bestEntity;
+    if(!allowGrab || bestKind == TestbedGrabTargetKind::None)
+        return true;
+
+    VectorSingle localAnchor(0.0f);
+    u32 grabSubIndex = bestSubIndex;
+    if(bestKind == TestbedGrabTargetKind::RigidBody){
+        if(!world.hasComponent<RigidBodyComponent>(bestEntity) || world.getComponent<RigidBodyComponent>(bestEntity).type != BodyType::Dynamic)
+            return true;
+        const Expected<Transform3D> bodyXfRes = physicsSystem.value().tryGetBodyTransform(bestEntity);
+        if(!bodyXfRes.has_value())
+            return true;
+        in Transform3D bodyXf = bodyXfRes.value();
+        localAnchor = Vector3Rotate(VectorSingle(bestHitPt - VectorSingle(bodyXf.position), 0.0f), QuaternionConjugate(SafeNormalizeQuat(VectorSingle(bodyXf.rotation))));
+        grabSubIndex = 0u;
+    }
+    else if(bestKind == TestbedGrabTargetKind::RagdollBone){
+        in RagdollComponent rc = world.getComponent<RagdollComponent>(bestEntity);
+        if(cast<usize>(bestSubIndex) >= rc.instance.boneBodies.size())
+            return true;
+        const Expected<Transform3D> bXf = pw.tryGetBodyTransform(rc.instance.boneBodies[bestSubIndex]);
+        if(!bXf.has_value())
+            return true;
+        localAnchor = Vector3Rotate(VectorSingle(bestHitPt - VectorSingle(bXf.value().position), 0.0f), QuaternionConjugate(SafeNormalizeQuat(VectorSingle(bXf.value().rotation))));
+    }
+
+    outGrab.active = true;
+    outGrab.entity = bestEntity;
+    outGrab.targetKind = bestKind;
+    outGrab.targetSubIndex = grabSubIndex;
+    outGrab.localAnchor = f32x4(localAnchor, 0.0f);
+    outGrab.grabWorldPoint = f32x4(bestHitPt, 0.0f);
+    outGrab.targetWorldPoint = f32x4(bestHitPt, 0.0f);
+    outGrab.distance = bestDist;
+    return true;
+}
+
+VectorSingle ComputeTestbedSpringGrabImpulse(
+    in VectorSingle anchorW,
+    in VectorSingle anchorVel,
+    in f32 mass,
+    in VectorSingle targetWorldPoint,
+    in f32 fixedDt
+){
+    const VectorSingle err = VectorSingle(targetWorldPoint - anchorW, 0.0f);
+    const f32 safeDt = Clamp(fixedDt, 1.0e-4f, 0.05f);
+    VectorSingle impulse = (err * 140.0f - anchorVel * 16.0f) * (mass * safeDt);
+    const f32 maxImp = mass * 28.0f * safeDt;
+    const f32 impLenSq = LengthSq(VectorSingle(impulse, 0.0f).xyz);
+    if(impLenSq > maxImp * maxImp && impLenSq > 1.0e-8f)
+        impulse = impulse * (maxImp * Rsqrt(VectorSingle(impLenSq)).x);
+    return impulse;
+}
+
+void ResolveTestbedGrabWorldAnchor(
+    in Transform3D xf,
+    in VectorSingle localAnchor,
+    mut VectorSingle outBodyOrigin,
+    mut VectorSingle outAnchorW
+){
+    outBodyOrigin = VectorSingle(xf.position);
+    const VectorSingle bodyRot = SafeNormalizeQuat(VectorSingle(xf.rotation));
+    outAnchorW = TransformPointValues(outBodyOrigin, bodyRot, localAnchor);
+}
+
+f32 ResolvePositiveGrabMass(in Expected<f32> massOpt){
+    if(massOpt.has_value() && massOpt.value() > 0.0f)
+        return massOpt.value();
+    return 1.0f;
+}
+
+void ApplyTestbedBodySpringGrab(
+    mut PhysicsWorld pw,
+    in BodyId bodyId,
+    in VectorSingle localAnchor,
+    in VectorSingle targetWorldPoint,
+    in f32 fixedDt,
+    mut VectorSingle outGrabWorldPoint
+){
+    const Expected<Transform3D> xfOpt = pw.tryGetBodyTransform(bodyId);
+    if(!xfOpt.has_value())
+        return;
+    VectorSingle bodyOrigin(0.0f);
+    VectorSingle anchorW(0.0f);
+    ResolveTestbedGrabWorldAnchor(xfOpt.value(), localAnchor, bodyOrigin, anchorW);
+    outGrabWorldPoint = anchorW;
+
+    const f32 mass = ResolvePositiveGrabMass(pw.tryGetBodyMass(bodyId));
+
+    VectorSingle comW = bodyOrigin;
+    const Expected<f32x4> comOpt = pw.tryGetWorldCenterOfMass(bodyId);
+    if(comOpt.has_value())
+        comW = VectorSingle(comOpt.value());
+
+    VectorSingle linVel(0.0f);
+    const Expected<f32x4> linOpt = pw.tryGetLinearVelocity(bodyId);
+    if(linOpt.has_value())
+        linVel = VectorSingle(linOpt.value());
+
+    VectorSingle angVel(0.0f);
+    const Expected<f32x4> angOpt = pw.tryGetAngularVelocity(bodyId);
+    if(angOpt.has_value())
+        angVel = VectorSingle(angOpt.value());
+
+    const VectorSingle leverW = VectorSingle(anchorW - comW, 0.0f);
+    const VectorSingle anchorVel = linVel + Cross(angVel, leverW);
+    const VectorSingle impulse = ComputeTestbedSpringGrabImpulse(anchorW, anchorVel, mass, targetWorldPoint, fixedDt);
+    pw.applyLinearImpulseAtPoint(bodyId, impulse, anchorW, true);
+}
+
+void ApplyTestbedEntitySpringGrab(
+    mut PhysicsSystem physicsSystem,
+    in EntityID entity,
+    in VectorSingle localAnchor,
+    in VectorSingle targetWorldPoint,
+    in f32 fixedDt,
+    mut VectorSingle outGrabWorldPoint
+){
+    const Expected<Transform3D> xfOpt = physicsSystem.tryGetBodyTransform(entity);
+    if(!xfOpt.has_value())
+        return;
+    VectorSingle unusedOrigin(0.0f);
+    VectorSingle anchorW(0.0f);
+    ResolveTestbedGrabWorldAnchor(xfOpt.value(), localAnchor, unusedOrigin, anchorW);
+    outGrabWorldPoint = anchorW;
+
+    const f32 mass = ResolvePositiveGrabMass(physicsSystem.tryGetBodyMass(entity));
+
+    VectorSingle anchorVel(0.0f);
+    const Expected<f32x4> ptVelOpt = physicsSystem.tryGetPointVelocity(entity, anchorW);
+    if(ptVelOpt.has_value())
+        anchorVel = VectorSingle(ptVelOpt.value());
+
+    const VectorSingle impulse = ComputeTestbedSpringGrabImpulse(anchorW, anchorVel, mass, targetWorldPoint, fixedDt);
+    physicsSystem.applyLinearImpulseAtPoint(entity, impulse, anchorW, true);
+}
+
+void UpdateTestbedPointerDragTarget(
+    mut NotNullUniquePtr<World> worldHandle,
+    in f32 vpW,
+    in f32 vpH,
+    in f32 mouseX,
+    in f32 mouseY,
+    mut TestbedSoftBodyCentroidCache centroidCache,
+    mut TestbedGrabState inOutGrab
+){
+    if(!inOutGrab.active)
+        return;
+    mut World world = worldHandle.deref();
+    if(!inOutGrab.entity.valid() || !world.alive(inOutGrab.entity)){
+        ReleaseTestbedGrab(inOutGrab);
+        return;
+    }
+    VectorSingle rayOrigin(0.0f);
+    VectorSingle rayDir(0.0f, 0.0f, -1.0f, 0.0f);
+    if(!ComputeCameraMouseRay(world, vpW, vpH, mouseX, mouseY, rayOrigin, rayDir))
+        return;
+
+    if(inOutGrab.targetKind == TestbedGrabTargetKind::GizmoAxis){
+        const VectorSingle axisDir = VectorSingle(inOutGrab.gizmoAxisWorld);
+        const VectorSingle startOrigin = VectorSingle(inOutGrab.gizmoStartOrigin);
+        f32 param = 0.0f;
+        if(!ComputeRayToLineClosestParam(startOrigin, axisDir, rayOrigin, rayDir, param))
+            return;
+        const f32 deltaAlongAxis = param - inOutGrab.gizmoStartParam;
+        const VectorSingle newPos = startOrigin + axisDir * deltaAlongAxis;
+        VectorSingle prevPos(0.0f);
+        VectorSingle prevRot(0.0f, 0.0f, 0.0f, 1.0f);
+        TryGetTestbedEntityWorldPose(world, inOutGrab.entity, centroidCache, prevPos, prevRot);
+        const VectorSingle posDelta = VectorSingle(newPos - prevPos, 0.0f);
+
+        const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+        if(world.hasComponent<RigidBodyComponent>(inOutGrab.entity) && physicsSystem.has_value()){
+            physicsSystem.value().setBodyTransform(inOutGrab.entity, newPos, prevRot);
+            physicsSystem.value().setLinearVelocity(inOutGrab.entity, VectorSingle(0.0f));
+            physicsSystem.value().setBodyAwake(inOutGrab.entity, true);
+        }
+        if(world.hasComponent<CharacterControllerComponent>(inOutGrab.entity)){
+            mut CharacterControllerComponent cc = world.getComponent<CharacterControllerComponent>(inOutGrab.entity);
+            cc.controller.position = f32x4(newPos, 0.0f);
+            cc.controller.linearVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            cc.syncFromTransform = true;
+        }
+        if(world.hasComponent<SoftBodyComponent>(inOutGrab.entity)){
+            if(physicsSystem.has_value())
+                physicsSystem.value().syncSoftBodyGpuToCpu(inOutGrab.entity);
+            mut SoftBodyComponent sbc = world.getComponent<SoftBodyComponent>(inOutGrab.entity);
+            for(usize i = 0u; i < sbc.softBody.particles.size(); ++i){
+                const VectorSingle np = VectorSingle(sbc.softBody.particles[i].position) + posDelta;
+                sbc.softBody.particles[i].position = f32x4(np, 0.0f);
+                sbc.softBody.particles[i].prevPosition = f32x4(np, 0.0f);
+            }
+            ++sbc.softBody.deformVersion;
+            if(centroidCache.entity == inOutGrab.entity)
+                centroidCache.valid = false;
+        }
+        if(world.hasComponent<TransformComponent>(inOutGrab.entity))
+            world.getComponent<TransformComponent>(inOutGrab.entity).position = f32x4(newPos, 0.0f);
+        if(world.hasComponent<ArticulationComponent>(inOutGrab.entity))
+            world.getComponent<ArticulationComponent>(inOutGrab.entity).articulation.computeForwardKinematics();
+        inOutGrab.grabWorldPoint = f32x4(newPos, 0.0f);
+        inOutGrab.targetWorldPoint = f32x4(newPos, 0.0f);
+        return;
+    }
+
+    inOutGrab.targetWorldPoint = f32x4(rayOrigin + rayDir * inOutGrab.distance, 0.0f);
+}
+
+void ApplyTestbedGrabPreStep(
+    mut World world,
+    mut PhysicsWorld pw,
+    in f32 fixedDt,
+    mut TestbedGrabState inOutGrab
+){
+    if(!inOutGrab.active || inOutGrab.targetKind == TestbedGrabTargetKind::GizmoAxis || inOutGrab.targetKind == TestbedGrabTargetKind::None)
+        return;
+    if(!inOutGrab.entity.valid() || !world.alive(inOutGrab.entity)){
+        ReleaseTestbedGrab(inOutGrab);
+        return;
+    }
+    const VectorSingle targetW = VectorSingle(inOutGrab.targetWorldPoint);
+    if(inOutGrab.targetKind == TestbedGrabTargetKind::RigidBody){
+        if(!world.hasComponent<RigidBodyComponent>(inOutGrab.entity)){
+            ReleaseTestbedGrab(inOutGrab);
+            return;
+        }
+        const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+        if(physicsSystem.has_value()){
+            VectorSingle grabW(inOutGrab.grabWorldPoint);
+            ApplyTestbedEntitySpringGrab(physicsSystem.value(), inOutGrab.entity, VectorSingle(inOutGrab.localAnchor), targetW, fixedDt, grabW);
+            inOutGrab.grabWorldPoint = f32x4(grabW, 0.0f);
+        }
+        return;
+    }
+    if(inOutGrab.targetKind == TestbedGrabTargetKind::RagdollBone){
+        if(!world.hasComponent<RagdollComponent>(inOutGrab.entity)){
+            ReleaseTestbedGrab(inOutGrab);
+            return;
+        }
+        in RagdollComponent rc = world.getComponent<RagdollComponent>(inOutGrab.entity);
+        if(cast<usize>(inOutGrab.targetSubIndex) >= rc.instance.boneBodies.size()){
+            ReleaseTestbedGrab(inOutGrab);
+            return;
+        }
+        VectorSingle grabW(inOutGrab.grabWorldPoint);
+        ApplyTestbedBodySpringGrab(pw, rc.instance.boneBodies[inOutGrab.targetSubIndex], VectorSingle(inOutGrab.localAnchor), targetW, fixedDt, grabW);
+        inOutGrab.grabWorldPoint = f32x4(grabW, 0.0f);
+        return;
+    }
+    if(inOutGrab.targetKind == TestbedGrabTargetKind::SoftBodyParticle){
+        if(!world.hasComponent<SoftBodyComponent>(inOutGrab.entity)){
+            ReleaseTestbedGrab(inOutGrab);
+            return;
+        }
+        const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+        if(physicsSystem.has_value())
+            physicsSystem.value().syncSoftBodyGpuToCpu(inOutGrab.entity);
+        mut SoftBodyComponent sbc = world.getComponent<SoftBodyComponent>(inOutGrab.entity);
+        if(cast<usize>(inOutGrab.targetSubIndex) >= sbc.softBody.particles.size()){
+            ReleaseTestbedGrab(inOutGrab);
+            return;
+        }
+        mut SoftBodyParticle pt = sbc.softBody.particles[inOutGrab.targetSubIndex];
+        const VectorSingle pPos(pt.position);
+        inOutGrab.grabWorldPoint = f32x4(pPos, 0.0f);
+        if(!pt.isFixed && pt.invMass > 1.0e-8f){
+            const VectorSingle pVel(pt.velocity);
+            const VectorSingle err = VectorSingle(targetW - pPos, 0.0f);
+            const f32 safeDt = Clamp(fixedDt, 1.0e-4f, 0.05f);
+            const VectorSingle dv = (err * 90.0f - pVel * 14.0f) * safeDt;
+            const VectorSingle nextV = VectorSingle(pt.velocity) + dv;
+            const f32 maxV = 12.0f;
+            const f32 vSq = LengthSq(VectorSingle(nextV, 0.0f).xyz);
+            if(vSq > maxV * maxV && vSq > 1.0e-8f)
+                pt.velocity = f32x4(nextV * (maxV * Rsqrt(VectorSingle(vSq)).x), 0.0f);
+            else
+                pt.velocity = f32x4(nextV, 0.0f);
+            ++sbc.softBody.deformVersion;
+        }
+        return;
+    }
+    if(inOutGrab.targetKind == TestbedGrabTargetKind::ArticulationLink){
+        if(!world.hasComponent<ArticulationComponent>(inOutGrab.entity)){
+            ReleaseTestbedGrab(inOutGrab);
+            return;
+        }
+        mut ArticulationComponent ac = world.getComponent<ArticulationComponent>(inOutGrab.entity);
+        if(cast<usize>(inOutGrab.targetSubIndex) >= ac.articulation.linkStates.size()){
+            ReleaseTestbedGrab(inOutGrab);
+            return;
+        }
+        ac.articulation.isSleeping = false;
+        ac.articulation.sleepTimer = 0.0f;
+        mut ArticulationLinkState ls = ac.articulation.linkStates[inOutGrab.targetSubIndex];
+        const VectorSingle lPos(ls.worldTransform.position);
+        inOutGrab.grabWorldPoint = f32x4(lPos, 0.0f);
+        const VectorSingle err = VectorSingle(targetW - lPos, 0.0f);
+        const VectorSingle lVel(ls.spatialVelocity.lin);
+        VectorSingle force = err * 120.0f - lVel * 14.0f;
+        const f32 fSq = LengthSq(VectorSingle(force, 0.0f).xyz);
+        if(fSq > 150.0f * 150.0f)
+            force = force * (150.0f * Rsqrt(VectorSingle(fSq)).x);
+        ls.externalForce.lin = f32x4(force, 0.0f);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void QueryTestbedSelectedEntityInfo(
+    mut NotNullUniquePtr<World> worldHandle,
+    in EntityID entity,
+    mut TestbedSoftBodyCentroidCache centroidCache,
+    mut TestbedSelectedEntityInfo outInfo
+){
+    outInfo = TestbedSelectedEntityInfo();
+    if(!entity.valid())
+        return;
+    mut World world = worldHandle.deref();
+    if(!world.alive(entity))
+        return;
+    outInfo.valid = true;
+
+    if(world.hasComponent<CharacterControllerComponent>(entity))
+        outInfo.subsystemTag = 1u;
+    else if(world.hasComponent<VehicleComponent>(entity))
+        outInfo.subsystemTag = 2u;
+    else if(world.hasComponent<RagdollComponent>(entity))
+        outInfo.subsystemTag = 3u;
+    else if(world.hasComponent<ArticulationComponent>(entity))
+        outInfo.subsystemTag = 4u;
+    else if(world.hasComponent<SoftBodyComponent>(entity))
+        outInfo.subsystemTag = 5u;
+    else if(world.hasComponent<FluidVolumeComponent>(entity))
+        outInfo.subsystemTag = 6u;
+    else if(world.hasComponent<ForceFieldComponent>(entity))
+        outInfo.subsystemTag = 7u;
+
+    VectorSingle worldPos(0.0f);
+    VectorSingle worldRot(0.0f, 0.0f, 0.0f, 1.0f);
+    if(TryGetTestbedEntityWorldPose(world, entity, centroidCache, worldPos, worldRot))
+        outInfo.position = f32x4(worldPos, 0.0f);
+
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(world.hasComponent<RigidBodyComponent>(entity)){
+        in RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
+        outInfo.hasBody = true;
+        outInfo.bodyType = rb.type;
+        outInfo.gravityScale = rb.gravityScale;
+        outInfo.isAwake = rb.isAwake;
+        if(physicsSystem.has_value()){
+            in PhysicsSystem ps = physicsSystem.value();
+            const Expected<Transform3D> bodyXf = ps.tryGetBodyTransform(entity);
+            if(bodyXf.has_value()){
+                outInfo.position = bodyXf.value().position;
+                outInfo.isAwake = ps.isBodyAwake(entity);
+            }
+            const Expected<f32> massOpt = ps.tryGetBodyMass(entity);
+            if(massOpt.has_value() && massOpt.value() > 0.0f)
+                outInfo.mass = massOpt.value();
+            const Expected<f32x4> linVel = ps.tryGetLinearVelocity(entity);
+            if(linVel.has_value())
+                outInfo.speed = Length(VectorSingle(linVel.value(), 0.0f).xyz);
+        }
+    }
+}
+
+b8 HasSelectedRigidBodyEntity(in World world, in EntityID entity){
+    return entity.valid() && world.alive(entity) && world.hasComponent<RigidBodyComponent>(entity);
+}
+
+Optional<mut PhysicsSystem> BorrowSelectedRigidBodyPhysicsSystem(mut World world, in EntityID entity){
+    if(!HasSelectedRigidBodyEntity(world, entity))
+        return Optional<mut PhysicsSystem>();
+    return world.borrowSystem<PhysicsSystem>();
+}
+
+void ApplySelectedEntityToggleWake(mut NotNullUniquePtr<World> worldHandle, in EntityID entity){
+    mut World world = worldHandle.deref();
+    const Optional<mut PhysicsSystem> physicsSystem = BorrowSelectedRigidBodyPhysicsSystem(world, entity);
+    if(!physicsSystem.has_value())
+        return;
+    const b8 nextAwake = !physicsSystem.value().isBodyAwake(entity);
+    physicsSystem.value().setBodyAwake(entity, nextAwake);
+}
+
+void ApplySelectedEntityToggleEnabled(mut NotNullUniquePtr<World> worldHandle, in EntityID entity){
+    mut World world = worldHandle.deref();
+    if(!HasSelectedRigidBodyEntity(world, entity))
+        return;
+    const b8 nextEnabled = !world.getComponent<RigidBodyComponent>(entity).isEnabled;
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    const b8 applied = physicsSystem.has_value() && physicsSystem.value().setBodyEnabled(entity, nextEnabled);
+    if(!applied){
+        mut RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
+        rb.isEnabled = nextEnabled;
+        rb.dirty = true;
+    }
+}
+
+void ApplySelectedEntityCycleBodyType(mut NotNullUniquePtr<World> worldHandle, in EntityID entity){
+    mut World world = worldHandle.deref();
+    if(!HasSelectedRigidBodyEntity(world, entity))
+        return;
+    const BodyType curType = world.getComponent<RigidBodyComponent>(entity).type;
+    BodyType nextType = BodyType::Dynamic;
+    if(curType == BodyType::Dynamic)
+        nextType = BodyType::Kinematic;
+    else if(curType == BodyType::Kinematic)
+        nextType = BodyType::Static;
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    const b8 applied = physicsSystem.has_value() && physicsSystem.value().setBodyType(entity, nextType);
+    if(!applied){
+        mut RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
+        rb.type = nextType;
+        rb.dirty = true;
+    }
+}
+
+void ApplySelectedEntityToggleBullet(mut NotNullUniquePtr<World> worldHandle, in EntityID entity){
+    mut World world = worldHandle.deref();
+    const Optional<mut PhysicsSystem> physicsSystem = BorrowSelectedRigidBodyPhysicsSystem(world, entity);
+    if(physicsSystem.has_value())
+        physicsSystem.value().setBodyBullet(entity, !world.getComponent<RigidBodyComponent>(entity).isBullet);
+}
+
+void ApplySelectedEntityGravityScale(mut NotNullUniquePtr<World> worldHandle, in EntityID entity, in f32 gravityScale){
+    mut World world = worldHandle.deref();
+    const Optional<mut PhysicsSystem> physicsSystem = BorrowSelectedRigidBodyPhysicsSystem(world, entity);
+    if(physicsSystem.has_value())
+        physicsSystem.value().setGravityScale(entity, gravityScale);
+}
+
+void ApplySelectedEntityUpwardImpulse(mut NotNullUniquePtr<World> worldHandle, in EntityID entity){
+    mut World world = worldHandle.deref();
+    const Optional<mut PhysicsSystem> physicsSystem = BorrowSelectedRigidBodyPhysicsSystem(world, entity);
+    if(physicsSystem.has_value())
+        physicsSystem.value().applyLinearImpulse(entity, VectorSingle(0.0f, 6.5f, 0.0f, 0.0f), true);
+}
+
+void ApplySelectedEntityZeroVelocity(mut NotNullUniquePtr<World> worldHandle, in EntityID entity){
+    mut World world = worldHandle.deref();
+    const Optional<mut PhysicsSystem> physicsSystem = BorrowSelectedRigidBodyPhysicsSystem(world, entity);
+    if(!physicsSystem.has_value())
+        return;
+    physicsSystem.value().setLinearVelocity(entity, VectorSingle(0.0f));
+    physicsSystem.value().setAngularVelocity(entity, VectorSingle(0.0f));
+}
+
+void DeleteSelectedTestbedEntity(
+    mut NotNullUniquePtr<World> worldHandle,
+    mut EntityID inOutSelectedEntity,
+    mut TestbedShowcaseRefs refs,
+    mut Vector<EntityID> allEntities,
+    mut Vector<EntityID> postSnapEntities
+){
+    if(!inOutSelectedEntity.valid())
+        return;
+    mut World world = worldHandle.deref();
+    if(inOutSelectedEntity == refs.characterEntity)
+        refs.characterEntity = s_InvalidEntityId;
+    if(inOutSelectedEntity == refs.vehicleEntity)
+        refs.vehicleEntity = s_InvalidEntityId;
+    if(inOutSelectedEntity == refs.oscKinematicEntity)
+        refs.oscKinematicEntity = s_InvalidEntityId;
+    for(usize i = 0u; i < allEntities.size(); ++i){
+        if(allEntities[i] == inOutSelectedEntity)
+            allEntities[i] = s_InvalidEntityId;
+    }
+    for(usize i = 0u; i < postSnapEntities.size(); ++i){
+        if(postSnapEntities[i] == inOutSelectedEntity)
+            postSnapEntities[i] = s_InvalidEntityId;
+    }
+    if(world.alive(inOutSelectedEntity))
+        world.destroyEntity(inOutSelectedEntity);
+    inOutSelectedEntity = s_InvalidEntityId;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void UpdateTestbedChaseOrOrbitCamera(
+    mut NotNullUniquePtr<World> worldHandle,
+    in TestbedCameraMode cameraMode,
+    in EntityID targetEntity,
+    in VectorSingle mouseDelta,
+    mut TestbedSoftBodyCentroidCache centroidCache,
+    mut f32 inOutOrbitYaw,
+    mut f32 inOutOrbitPitch,
+    in f32 orbitDistance
+){
+    if(cameraMode == TestbedCameraMode::Fly)
+        return;
+    mut World world = worldHandle.deref();
+    const SceneCameraView cameraView = ResolveSceneCameraView(world);
+    if(!cameraView.valid())
+        return;
+    VectorSingle tgtPos(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle tgtRot(0.0f, 0.0f, 0.0f, 1.0f);
+    if(!TryGetTestbedEntityWorldPose(world, targetEntity, centroidCache, tgtPos, tgtRot))
+        return;
+    Entity cameraEntity = world.entity(cameraView.entity);
+    mut TransformComponent camXf = cameraEntity.getComponent<TransformComponent>();
+    VectorSingle outPos(0.0f);
+    VectorSingle outRot(0.0f, 0.0f, 0.0f, 1.0f);
+    if(cameraMode == TestbedCameraMode::Chase){
+        const MatrixSingle tgtBasis = BuildSceneViewBasis(tgtPos, tgtRot);
+        ResolveChaseCameraPose(tgtPos, tgtBasis[2u], orbitDistance, Max(1.4f, orbitDistance * 0.35f), outPos, outRot);
+    }
+    else{
+        const FlyCameraMotion motion = FlyCameraMotion();
+        motion.resolveOrbitRotation(mouseDelta, inOutOrbitYaw, inOutOrbitPitch);
+        ResolveOrbitCameraPose(tgtPos, inOutOrbitYaw, inOutOrbitPitch, orbitDistance, outPos, outRot);
+    }
+    camXf.position = f32x4(outPos, 0.0f);
+    camXf.rotation = f32x4(outRot);
+}
+
+void FocusTestbedCameraOnEntity(
+    mut NotNullUniquePtr<World> worldHandle,
+    in EntityID entity,
+    mut TestbedSoftBodyCentroidCache centroidCache,
+    in f32 orbitYaw,
+    in f32 orbitPitch,
+    in f32 distance
+){
+    mut World world = worldHandle.deref();
+    const SceneCameraView cameraView = ResolveSceneCameraView(world);
+    if(!cameraView.valid())
+        return;
+    VectorSingle tgtPos(0.0f);
+    VectorSingle tgtRot(0.0f, 0.0f, 0.0f, 1.0f);
+    if(!TryGetTestbedEntityWorldPose(world, entity, centroidCache, tgtPos, tgtRot))
+        return;
+    Entity cameraEntity = world.entity(cameraView.entity);
+    mut TransformComponent camXf = cameraEntity.getComponent<TransformComponent>();
+    VectorSingle outPos(0.0f);
+    VectorSingle outRot(0.0f, 0.0f, 0.0f, 1.0f);
+    ResolveOrbitCameraPose(tgtPos, orbitYaw, orbitPitch, distance, outPos, outRot);
+    camXf.position = f32x4(outPos, 0.0f);
+    camXf.rotation = f32x4(outRot);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+PhysicsDebugDrawStats PaintPhysicsDebugOverlay(
+    in PhysicsDebugDrawOptions options,
+    in b8 drawPhysicsWorldDebug,
+    in TestbedGrabState grabState,
+    in EntityID selectedEntity,
+    mut NotNullUniquePtr<World> worldHandle,
+    mut UiPaintContext context,
+    mut TestbedSoftBodyCentroidCache centroidCache,
+    mut PhysicsDebugDrawScratch debugScratch
+){
+    const b8 showGizmo = selectedEntity.valid() && worldHandle.deref().alive(selectedEntity);
+    if(!drawPhysicsWorldDebug && !grabState.active && !showGizmo)
+        return PhysicsDebugDrawStats();
+
+    mut World world = worldHandle.deref();
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(!physicsSystem.has_value())
+        return PhysicsDebugDrawStats();
+
+    const DisplayMetrics metrics = context.paint.displayMetrics();
+    if(metrics.logicalWidth <= 0.0f || metrics.logicalHeight <= 0.0f)
+        return PhysicsDebugDrawStats();
+
+    const VectorSingle hVec(metrics.logicalHeight);
+    const VectorSingle oneVec(1.0f);
+    const SceneCameraView cameraView = ResolveSceneCameraView(world, metrics.logicalWidth / VectorSelect(oneVec, hVec, VectorGreater(hVec, oneVec)).x);
+    if(!cameraView.valid())
+        return PhysicsDebugDrawStats();
+
+    in TransformComponent camXf = cameraView.components.value().transform;
+    in CameraProjection camProj = cameraView.projection;
+    const PhysicsDebugScreenProjector projector(camXf, camProj, metrics.logicalWidth, metrics.logicalHeight);
+    if(!projector.valid())
+        return PhysicsDebugDrawStats();
+
+    PhysicsDebugDrawStats stats;
+    if(drawPhysicsWorldDebug)
+        stats = physicsSystem.value().lastDebugDrawStats();
+    const f32 lineThickness = ResolvePhysicsDebugLineThickness(options);
+    FixedVector<PaintLineSegment, 4u> screenLines;
+    if(grabState.active && grabState.targetKind != TestbedGrabTargetKind::GizmoAxis){
+        VectorSingle grabSeg(0.0f);
+        if(projector.projectSegment(VectorSingle(grabState.grabWorldPoint), VectorSingle(grabState.targetWorldPoint), grabSeg)){
+            PaintLineSegment grabLine;
+            grabLine.start = Point(grabSeg.x, grabSeg.y);
+            grabLine.end = Point(grabSeg.z, grabSeg.w);
+            grabLine.color = Color(0.98f, 0.92f, 0.20f, 1.0f);
+            grabLine.thickness = Max(2.2f, lineThickness * 1.4f);
+            screenLines.push_back(grabLine);
+        }
+    }
+    if(showGizmo){
+        VectorSingle gizmoPos(0.0f);
+        VectorSingle gizmoRot(0.0f, 0.0f, 0.0f, 1.0f);
+        if(TryGetTestbedEntityWorldPose(world, selectedEntity, centroidCache, gizmoPos, gizmoRot)){
+            const f32 axisLen = 0.75f;
+            const f32 gizmoThickness = Max(2.6f, lineThickness * 1.75f);
+            for(u32 ai = 0u; ai < 3u; ++ai){
+                const VectorSingle axisEnd = gizmoPos + TestbedGizmoWorldAxisDir(ai) * axisLen;
+                VectorSingle seg(0.0f);
+                if(!projector.projectSegment(gizmoPos, axisEnd, seg))
+                    continue;
+                PaintLineSegment gLine;
+                gLine.start = Point(seg.x, seg.y);
+                gLine.end = Point(seg.z, seg.w);
+                const b8 isHot = (grabState.active && grabState.targetKind == TestbedGrabTargetKind::GizmoAxis && grabState.targetSubIndex == ai)
+                    || (grabState.hoveredGizmoActive && grabState.hoveredGizmoAxis == ai);
+                if(isHot){
+                    gLine.color = Color(1.0f, 0.96f, 0.35f, 1.0f);
+                    gLine.thickness = gizmoThickness * 1.35f;
+                }
+                else{
+                    if(ai == 0u) gLine.color = Color(0.96f, 0.22f, 0.22f, 1.0f);
+                    else if(ai == 1u) gLine.color = Color(0.22f, 0.94f, 0.32f, 1.0f);
+                    else gLine.color = Color(0.25f, 0.56f, 1.0f, 1.0f);
+                    gLine.thickness = gizmoThickness;
+                }
+                screenLines.push_back(gLine);
+            }
+        }
+    }
+    if(!screenLines.empty())
+        context.paint.drawLineBatch(Span<PaintLineSegment>(screenLines.data(), screenLines.size()), lineThickness);
+
+    if(drawPhysicsWorldDebug && options.drawLabels){
+        debugScratch.worldLabels.clear();
+        debugScratch.projectedLabels.clear();
+        BuildEcsPhysicsDebugLabels(world, physicsSystem.value(), options, projector, debugScratch, debugScratch.worldLabels);
+        ProjectPhysicsDebugLabels(projector, Span<PhysicsDebugLabel>(debugScratch.worldLabels.data(), debugScratch.worldLabels.size()), debugScratch.projectedLabels);
+        for(usize li = 0u; li < debugScratch.projectedLabels.size(); ++li){
+            in PhysicsDebugScreenLabel sl = debugScratch.projectedLabels[li];
+            ShapeRequest req;
+            req.text = sl.text.view();
+            req.fontSize = 11.5f;
+            const auto measured = context.text.layoutAndMeasureShared(req, metrics);
+            if(!measured.has_value() || !measured.value().layout.valid())
+                continue;
+            in Rect tb = measured.value().bounds;
+            const f32 padX = 4.0f;
+            const f32 padY = 2.0f;
+            const f32 bgW = Max(10.0f, tb.width + padX * 2.0f);
+            const f32 bgH = Max(12.0f, tb.height + padY * 2.0f);
+            const Rect bgRect(sl.screenPosDepth.x - bgW * 0.5f, sl.screenPosDepth.y - bgH - 4.0f, bgW, bgH);
+            context.paint.fillRect(bgRect, Color(0.06f, 0.08f, 0.12f, 0.78f));
+            const Point topLeft(bgRect.x + padX - tb.x, bgRect.y + padY - tb.y);
+            const Color txtCol(sl.color.x, sl.color.y, sl.color.z, sl.color.w);
+            context.text.paint(context.paint, measured.value().layout.deref(), topLeft, txtCol);
+        }
+    }
+    return stats;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -5,7 +5,7 @@
 #include <impl/ecs_ui/toolkit/input/event_types.adhd>
 #include <impl/ecs_ui/toolkit/widgets/list_navigation.adhd>
 #include <impl/ecs_ui/toolkit/widgets/window_geometry.adhd>
-#include <impl/ecs_ui/toolkit/widgets/slider_gesture.adhd>
+#include <impl/ecs_ui/toolkit/widgets/slider.adhd>
 #include <impl/ecs_ui/toolkit/widgets/radio_group_placement.adhd>
 #include <impl/ecs_ui/toolkit/widgets/scroll_viewport_placement.adhd>
 #include <impl/ecs_ui/toolkit/widgets/tab_bar.adhd>

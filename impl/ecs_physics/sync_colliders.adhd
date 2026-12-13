@@ -1,0 +1,1277 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/sync_collider_signatures.adhd>
+#include <impl/ecs_physics/sync_csg.adhd>
+#include <impl/ecs_physics/sync_lifecycle.adhd>
+#include <impl/ecs_physics/sync_shape_attachment.adhd>
+#include <impl/ecs_physics/sync_skinning.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void ApplyColliderBodyMassUpdate(
+    in BodyId targetBodyId,
+    in b8 useCustomMass,
+    in BodyType targetBodyType,
+    in Optional<mut RigidBodyComponent> rbOpt,
+    in VectorSingle worldScale,
+    mut PhysicsWorld physicsWorld
+){
+    if(useCustomMass && targetBodyType == BodyType::Dynamic && rbOpt.has_value()){
+        in RigidBodyComponent rbRef = rbOpt.value();
+        physicsWorld.setBodyMassData(targetBodyId, BuildCustomMassData(rbRef, worldScale));
+    }
+    else if(!useCustomMass && targetBodyType == BodyType::Dynamic){
+        physicsWorld.updateBodyMass(targetBodyId);
+    }
+}
+
+b8 PrepareEcsExtraColliderShapeEntry(
+    in EntityID entity,
+    in ColliderShapeEntry extraSrc,
+    in b8 hasCsgEntity,
+    in Span<EcsCsgColliderState> csgExtras,
+    in usize extraIdx,
+    in World world,
+    mut ColliderShapeEntry outEntry
+){
+    outEntry = extraSrc;
+    const AssetRef<Mesh> extraFallback = ResolveEcsShapeEntryFallbackMeshAsset(entity, extraSrc, world);
+    if(extraFallback.valid() && !outEntry.meshAsset.valid())
+        outEntry.meshAsset = extraFallback;
+    if(
+        extraSrc.syncCsgCuts
+        && extraSrc.shapeType == ShapeType::Mesh
+        && hasCsgEntity
+        && extraIdx < csgExtras.size()
+        && csgExtras[extraIdx].hasCarvedGeometry
+    ){
+        outEntry.collisionMeshAsset = AssetRef<CollisionMeshAsset>();
+        outEntry.meshAsset = AssetRef<Mesh>();
+        outEntry.compoundHullAsset = AssetRef<CompoundHullAsset>();
+        return true;
+    }
+    return false;
+}
+
+class EcsResolvedExtraColliderCsg{
+    public ColliderShapeEntry entry;
+    public Span<f32x4> meshVerts;
+    public Span<u32> meshIndices;
+    public b8 hasActiveExtraCsg = false;
+}
+
+EcsResolvedExtraColliderCsg ResolveExtraColliderCsgEntryAndSpans(
+    in EntityID entity,
+    in ColliderShapeEntry extraSrc,
+    in b8 hasCsgEntity,
+    in Span<EcsCsgColliderState> csgExtras,
+    in usize ei,
+    mut World world
+){
+    EcsResolvedExtraColliderCsg res;
+    res.hasActiveExtraCsg = PrepareEcsExtraColliderShapeEntry(entity, extraSrc, hasCsgEntity, csgExtras, ei, world, res.entry);
+    if(res.hasActiveExtraCsg){
+        res.meshVerts = Span<f32x4>(csgExtras[ei].carvedMeshVertices.data(), csgExtras[ei].carvedMeshVertices.size());
+        res.meshIndices = Span<u32>(csgExtras[ei].carvedMeshIndices.data(), csgExtras[ei].carvedMeshIndices.size());
+    }
+    else{
+        res.meshVerts = Span<f32x4>(extraSrc.meshVertices.data(), extraSrc.meshVertices.size());
+        res.meshIndices = Span<u32>(extraSrc.meshIndices.data(), extraSrc.meshIndices.size());
+    }
+    return res;
+}
+
+void SyncEntityColliderRecord(
+    in Optional<mut AssetManager> assetsRef,
+    in Optional<mut RigidBodyComponent> rbOpt,
+    in EntityID entity,
+    in BodyId targetBodyId,
+    in b8 useCustomMass,
+    in BodyType targetBodyType,
+    in VectorSingle worldScale,
+    in Transform3D localTransform,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    in b8 collisionLayerMatrixChanged,
+    in Vector<EcsSlotOwner> bodyIndexToEntityRef,
+    in b8 hasAnyPhysicsParents,
+    in HashMap<EntityID, EcsCsgColliderEntityState> csgColliderStates,
+    mut World world,
+    mut HashMap<EntityID, EcsWorldPose> poseCache,
+    mut EcsPhysicsAssetCache assetCache,
+    mut ColliderComponent col,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut HashMap<u64, EntityID> destroyedShapeOwners,
+    mut Vector<EcsColliderScaleCache> colliderScaleCache,
+    mut Vector<ShapeId> primaryScratch,
+    mut Vector<ShapeId> extraScratch,
+    mut EcsEntityPhysicsRecord rec,
+    mut b8 outAssetCacheMayPrune
+){
+    outAssetCacheMayPrune = false;
+    const b8 bodyChanged = !(col.boundBodyId == targetBodyId);
+    const b8 scaleChanged = !rec.hasColliderSync || !EcsVec4NearlyEqual(VectorSingle(rec.syncedColliderScale), worldScale, 1.0e-5f);
+    const b8 extraCountChanged = rec.hasColliderSync && (rec.syncedExtraShapeCount != col.extraShapes.size());
+    const b8 layerRefreshNeeded = collisionLayerMatrixChanged && EcsColliderUsesNamedLayer(col);
+    const AssetRef<Mesh> primaryFallbackMesh = ResolveEcsShapeEntryFallbackMeshAsset(entity, col.primaryShape, world);
+    const u64 fallbackMeshSig = ComputeEcsColliderFallbackSignature(entity, col, world);
+    const b8 fallbackChanged = rec.hasColliderSync && (rec.resolvedFallbackMeshSig != fallbackMeshSig);
+    u64 curCsgRevision = 0u;
+    const auto csgIt = csgColliderStates.find(entity);
+    const b8 hasCsgEntity = csgIt != csgColliderStates.end();
+    if(hasCsgEntity)
+        curCsgRevision = csgIt.value().combinedRevision;
+    const b8 hasActivePrimaryCsgCarve = col.primaryShape.syncCsgCuts && col.primaryShape.shapeType == ShapeType::Mesh && hasCsgEntity && csgIt.value().primary.hasCarvedGeometry;
+    const b8 csgRevisionChanged = (rec.syncedCsgRevision != curCsgRevision);
+
+    b8 existingShapesValid = true;
+    if(rec.primaryShapeId.valid() && !physicsWorld.isValidShape(rec.primaryShapeId))
+        existingShapesValid = false;
+    if(existingShapesValid){
+        for(usize si = 0u; si < rec.extraShapeIds.size(); ++si){
+            if(!physicsWorld.isValidShape(rec.extraShapeIds[si])){
+                existingShapesValid = false;
+                break;
+            }
+        }
+    }
+
+    if(!col.dirty && !bodyChanged && !scaleChanged && !extraCountChanged && !layerRefreshNeeded && !fallbackChanged && !csgRevisionChanged && !rec.hasColliderSync && rec.failedMeshSignature != 0u){
+        const u64 failSig = ComputeColliderAssetFailureSignature(col, fallbackMeshSig);
+        if(MatchesFailedColliderAssets(rec, col, primaryFallbackMesh.name(), failSig))
+            return;
+    }
+
+    if(!bodyChanged && !scaleChanged && !extraCountChanged && !layerRefreshNeeded && !fallbackChanged && !csgRevisionChanged && rec.hasFailedInlineShapes && rec.failedInlineSignature != 0u && existingShapesValid){
+        if(ComputeColliderInlineFailureSignature(col) == rec.failedInlineSignature)
+            return;
+    }
+
+    const b8 hasExactShapeSlots = !rec.hasDecomposedShapes && (rec.extraShapeIds.size() == col.extraShapes.size());
+    const b8 hasValidAttachedShapes = existingShapesValid && rec.primaryShapeId.valid() && (rec.hasDecomposedShapes || rec.extraShapeIds.size() == col.extraShapes.size());
+
+    const b8 needsSync = !rec.hasColliderSync || !hasValidAttachedShapes || col.dirty || bodyChanged || scaleChanged || extraCountChanged || layerRefreshNeeded || fallbackChanged || csgRevisionChanged;
+    if(!needsSync)
+        return;
+
+    ColliderShapeEntry primaryEntry = col.primaryShape;
+    if(primaryFallbackMesh.valid() && !primaryEntry.meshAsset.valid())
+        primaryEntry.meshAsset = primaryFallbackMesh;
+    const Span<f32x4> primaryHullSpan(col.primaryShape.hullPoints.data(), col.primaryShape.hullPoints.size());
+    Span<f32x4> primaryMeshVertsSpan(col.primaryShape.meshVertices.data(), col.primaryShape.meshVertices.size());
+    Span<u32> primaryMeshIndicesSpan(col.primaryShape.meshIndices.data(), col.primaryShape.meshIndices.size());
+    if(hasActivePrimaryCsgCarve){
+        primaryEntry.collisionMeshAsset = AssetRef<CollisionMeshAsset>();
+        primaryEntry.meshAsset = AssetRef<Mesh>();
+        primaryEntry.compoundHullAsset = AssetRef<CompoundHullAsset>();
+        primaryMeshVertsSpan = Span<f32x4>(csgIt.value().primary.carvedMeshVertices.data(), csgIt.value().primary.carvedMeshVertices.size());
+        primaryMeshIndicesSpan = Span<u32>(csgIt.value().primary.carvedMeshIndices.data(), csgIt.value().primary.carvedMeshIndices.size());
+    }
+    const Span<f32> primaryHfSpan(col.primaryShape.heightfieldHeights.data(), col.primaryShape.heightfieldHeights.size());
+    const Span<SurfaceMaterial> primaryHfMatsSpan(col.primaryShape.heightfieldMaterials.data(), col.primaryShape.heightfieldMaterials.size());
+    const Span<u16> primaryHfCellIdxSpan(col.primaryShape.heightfieldCellMaterialIndices.data(), col.primaryShape.heightfieldCellMaterialIndices.size());
+    const Span<f32x4> primaryChainSpan(col.primaryShape.chainPoints.data(), col.primaryShape.chainPoints.size());
+    const VectorSingle signedScale = ResolveSignedColliderScale(worldScale);
+
+    if(hasExactShapeSlots && hasValidAttachedShapes && !bodyChanged && (col.dirty || scaleChanged || layerRefreshNeeded || fallbackChanged || csgRevisionChanged)){
+        b8 canUpdateInPlace = CanUpdateEcsShapeEntryInPlace(primaryEntry.shapeType, primaryEntry.autoConvexDecompose, primaryEntry.compoundHullAsset.valid(), rec.hasDecomposedShapes, rec.primaryShapeId, physicsWorld);
+        for(usize ei = 0u; ei < col.extraShapes.size() && canUpdateInPlace; ++ei){
+            in ColliderShapeEntry ee = col.extraShapes[ei];
+            if(!CanUpdateEcsShapeEntryInPlace(ee.shapeType, ee.autoConvexDecompose, ee.compoundHullAsset.valid(), false, rec.extraShapeIds[ei], physicsWorld)){
+                canUpdateInPlace = false;
+                break;
+            }
+        }
+
+        if(canUpdateInPlace){
+            if(rec.extraMeshTopologySigs.size() != col.extraShapes.size())
+                rec.extraMeshTopologySigs.resize(col.extraShapes.size(), 0u);
+            b8 anyMassNeedsUpdate = false;
+            b8 shapeMassChanged = false;
+            u64 primaryTopoSig = rec.primaryMeshTopologySig;
+            b8 inPlaceOk = ApplyEcsColliderPropertiesInPlace(
+                rec.primaryShapeId,
+                primaryEntry,
+                primaryHullSpan,
+                primaryMeshVertsSpan,
+                primaryMeshIndicesSpan,
+                primaryHfSpan,
+                primaryHfMatsSpan,
+                primaryHfCellIdxSpan,
+                primaryChainSpan,
+                signedScale,
+                localTransform,
+                collisionLayerMatrix,
+                assetsRef,
+                assetCache,
+                physicsWorld,
+                primaryTopoSig,
+                shapeMassChanged
+            );
+            rec.primaryMeshTopologySig = primaryTopoSig;
+            if((shapeMassChanged || scaleChanged) && primaryEntry.updateBodyMass)
+                anyMassNeedsUpdate = true;
+            for(usize ei = 0u; ei < col.extraShapes.size() && inPlaceOk; ++ei){
+                in ColliderShapeEntry extraSrc = col.extraShapes[ei];
+                Span<EcsCsgColliderState> csgExtras;
+                if(hasCsgEntity)
+                    csgExtras = Span<EcsCsgColliderState>(csgIt.value().extras.data(), csgIt.value().extras.size());
+                const EcsResolvedExtraColliderCsg resolvedExtra = ResolveExtraColliderCsgEntryAndSpans(entity, extraSrc, hasCsgEntity, csgExtras, ei, world);
+                b8 extraMassChanged = false;
+                u64 extraTopoSig = rec.extraMeshTopologySigs[ei];
+                inPlaceOk = ApplyEcsColliderPropertiesInPlace(
+                    rec.extraShapeIds[ei],
+                    resolvedExtra.entry,
+                    Span<f32x4>(extraSrc.hullPoints.data(), extraSrc.hullPoints.size()),
+                    resolvedExtra.meshVerts,
+                    resolvedExtra.meshIndices,
+                    Span<f32>(extraSrc.heightfieldHeights.data(), extraSrc.heightfieldHeights.size()),
+                    Span<SurfaceMaterial>(extraSrc.heightfieldMaterials.data(), extraSrc.heightfieldMaterials.size()),
+                    Span<u16>(extraSrc.heightfieldCellMaterialIndices.data(), extraSrc.heightfieldCellMaterialIndices.size()),
+                    Span<f32x4>(extraSrc.chainPoints.data(), extraSrc.chainPoints.size()),
+                    signedScale,
+                    localTransform,
+                    collisionLayerMatrix,
+                    assetsRef,
+                    assetCache,
+                    physicsWorld,
+                    extraTopoSig,
+                    extraMassChanged
+                );
+                rec.extraMeshTopologySigs[ei] = extraTopoSig;
+                if((extraMassChanged || scaleChanged) && resolvedExtra.entry.updateBodyMass)
+                    anyMassNeedsUpdate = true;
+            }
+
+            if(inPlaceOk){
+                if(anyMassNeedsUpdate){
+                    outAssetCacheMayPrune = true;
+                    ApplyColliderBodyMassUpdate(targetBodyId, useCustomMass, targetBodyType, rbOpt, worldScale, physicsWorld);
+                }
+                col.runtimeShapeId = rec.primaryShapeId;
+                col.runtimeExtraShapeIds.clear();
+                for(usize ei = 0u; ei < rec.extraShapeIds.size(); ++ei)
+                    col.runtimeExtraShapeIds.push_back(rec.extraShapeIds[ei]);
+                col.boundBodyId = targetBodyId;
+                col.dirty = false;
+                StoreColliderScaleCache(col.runtimeShapeId, worldScale, col.extraShapes.size(), fallbackMeshSig, EcsColliderCanUseMeshFallback(col), colliderScaleCache);
+                rec.syncedColliderScale = f32x4(worldScale);
+                rec.syncedExtraShapeCount = col.extraShapes.size();
+                rec.syncedRelativeTransform = localTransform;
+                rec.resolvedFallbackMeshSig = fallbackMeshSig;
+                rec.syncedCsgRevision = curCsgRevision;
+                rec.hasColliderSync = true;
+                rec.hasFailedInlineShapes = false;
+                ClearFailedColliderAssets(rec);
+                return;
+            }
+        }
+    }
+
+    const BodyId prevBoundBodyId = col.boundBodyId;
+    const b8 hadOldShapes = rec.primaryShapeId.valid() || !rec.extraShapeIds.empty();
+    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, destroyedShapeOwners, colliderScaleCache, rec);
+    if(hadOldShapes)
+        outAssetCacheMayPrune = true;
+    if(bodyChanged && prevBoundBodyId.valid() && physicsWorld.isValidBody(prevBoundBodyId)){
+        const EntityID prevOwner = ResolveEcsBodyOwnerEntity(prevBoundBodyId, bodyIndexToEntityRef);
+        RefreshEcsBodyMassRespectingCustomMass(prevOwner, prevBoundBodyId, hasAnyPhysicsParents, world, physicsWorld, poseCache);
+    }
+    col.runtimeShapeId = ShapeId();
+    col.runtimeExtraShapeIds.clear();
+    rec.primaryMeshTopologySig = 0u;
+    rec.extraMeshTopologySigs.assign(col.extraShapes.size(), 0u);
+
+    const b8 primaryOk = AttachEcsColliderEntryMulti(
+        primaryEntry,
+        primaryHullSpan,
+        primaryMeshVertsSpan,
+        primaryMeshIndicesSpan,
+        primaryHfSpan,
+        primaryHfMatsSpan,
+        primaryHfCellIdxSpan,
+        primaryChainSpan,
+        targetBodyId,
+        worldScale,
+        localTransform,
+        collisionLayerMatrix,
+        assetsRef,
+        assetCache,
+        physicsWorld,
+        primaryScratch
+    );
+    b8 decomposedAny = false;
+    if(primaryOk && !primaryScratch.empty()){
+        rec.primaryShapeId = primaryScratch[0u];
+        col.runtimeShapeId = primaryScratch[0u];
+        InsertSlotOwner(primaryScratch[0u].index, primaryScratch[0u].generation, entity, shapeIndexToEntity);
+        const b8 primaryIsMultiHull = (primaryScratch.size() > 1u) || (primaryEntry.shapeType != ShapeType::Compound && primaryEntry.compoundHullAsset.valid());
+        if(primaryIsMultiHull){
+            decomposedAny = true;
+            for(usize pi = 1u; pi < primaryScratch.size(); ++pi){
+                rec.extraShapeIds.push_back(primaryScratch[pi]);
+                rec.extraShapeEntryIndices.push_back(s_NullIndex);
+                col.runtimeExtraShapeIds.push_back(primaryScratch[pi]);
+                InsertSlotOwner(primaryScratch[pi].index, primaryScratch[pi].generation, entity, shapeIndexToEntity);
+            }
+        }
+        else{
+            rec.primaryMeshTopologySig = ResolveEcsAttachedInlineMeshTopologySignature(primaryScratch[0u], primaryEntry, primaryMeshVertsSpan, primaryMeshIndicesSpan, signedScale, physicsWorld);
+        }
+    }
+
+    b8 extraAllOk = true;
+    b8 anyAssetRef = EcsColliderEntryHasAssetRefs(primaryEntry);
+    b8 anyMassUpdates = primaryOk && primaryEntry.updateBodyMass;
+    for(usize ei = 0u; ei < col.extraShapes.size(); ++ei){
+        in ColliderShapeEntry extraSrc = col.extraShapes[ei];
+        Span<EcsCsgColliderState> csgExtras;
+        if(hasCsgEntity)
+            csgExtras = Span<EcsCsgColliderState>(csgIt.value().extras.data(), csgIt.value().extras.size());
+        const EcsResolvedExtraColliderCsg resolvedExtra = ResolveExtraColliderCsgEntryAndSpans(entity, extraSrc, hasCsgEntity, csgExtras, ei, world);
+        if(EcsColliderEntryHasAssetRefs(resolvedExtra.entry))
+            anyAssetRef = true;
+        const b8 ok = AttachEcsColliderEntryMulti(
+            resolvedExtra.entry,
+            Span<f32x4>(extraSrc.hullPoints.data(), extraSrc.hullPoints.size()),
+            resolvedExtra.meshVerts,
+            resolvedExtra.meshIndices,
+            Span<f32>(extraSrc.heightfieldHeights.data(), extraSrc.heightfieldHeights.size()),
+            Span<SurfaceMaterial>(extraSrc.heightfieldMaterials.data(), extraSrc.heightfieldMaterials.size()),
+            Span<u16>(extraSrc.heightfieldCellMaterialIndices.data(), extraSrc.heightfieldCellMaterialIndices.size()),
+            Span<f32x4>(extraSrc.chainPoints.data(), extraSrc.chainPoints.size()),
+            targetBodyId,
+            worldScale,
+            localTransform,
+            collisionLayerMatrix,
+            assetsRef,
+            assetCache,
+            physicsWorld,
+            extraScratch
+        );
+        if(ok && !extraScratch.empty()){
+            if(resolvedExtra.entry.updateBodyMass)
+                anyMassUpdates = true;
+            const b8 extraIsMultiHull = (extraScratch.size() > 1u) || (resolvedExtra.entry.shapeType != ShapeType::Compound && resolvedExtra.entry.compoundHullAsset.valid());
+            if(extraIsMultiHull)
+                decomposedAny = true;
+            else
+                rec.extraMeshTopologySigs[ei] = ResolveEcsAttachedInlineMeshTopologySignature(extraScratch[0u], resolvedExtra.entry, resolvedExtra.meshVerts, resolvedExtra.meshIndices, signedScale, physicsWorld);
+            for(usize ki = 0u; ki < extraScratch.size(); ++ki){
+                rec.extraShapeIds.push_back(extraScratch[ki]);
+                rec.extraShapeEntryIndices.push_back(cast<u32>(ei));
+                InsertSlotOwner(extraScratch[ki].index, extraScratch[ki].generation, entity, shapeIndexToEntity);
+                col.runtimeExtraShapeIds.push_back(extraScratch[ki]);
+            }
+        }
+        else{
+            if(!(resolvedExtra.hasActiveExtraCsg && resolvedExtra.meshVerts.empty()))
+                extraAllOk = false;
+        }
+    }
+
+    if(anyMassUpdates)
+        ApplyColliderBodyMassUpdate(targetBodyId, useCustomMass, targetBodyType, rbOpt, worldScale, physicsWorld);
+
+    const b8 allAttached = primaryOk && rec.primaryShapeId.valid() && extraAllOk;
+    rec.hasDecomposedShapes = decomposedAny;
+    rec.syncedColliderScale = f32x4(worldScale);
+    rec.syncedExtraShapeCount = col.extraShapes.size();
+    rec.syncedRelativeTransform = localTransform;
+    rec.resolvedFallbackMeshSig = fallbackMeshSig;
+    rec.syncedCsgRevision = curCsgRevision;
+    rec.hasColliderSync = allAttached || !anyAssetRef;
+    rec.hasFailedInlineShapes = !allAttached && !anyAssetRef;
+    col.boundBodyId = targetBodyId;
+    if(allAttached && col.runtimeShapeId.valid())
+        StoreColliderScaleCache(col.runtimeShapeId, worldScale, col.extraShapes.size(), fallbackMeshSig, EcsColliderCanUseMeshFallback(col), colliderScaleCache);
+    if(allAttached){
+        col.dirty = false;
+        ClearFailedColliderAssets(rec);
+    }
+    else if(anyAssetRef){
+        rec.failedMeshAsset = primaryEntry.meshAsset.name();
+        rec.failedHullAsset = primaryEntry.convexHullAsset.name();
+        rec.failedCompoundHullAsset = primaryEntry.compoundHullAsset.name();
+        rec.failedCollisionMeshAsset = primaryEntry.collisionMeshAsset.name();
+        rec.failedHeightfieldAsset = primaryEntry.heightfieldAsset.name();
+        rec.failedSdfAsset = primaryEntry.sdfAsset.name();
+        rec.failedChainAsset = primaryEntry.chainAsset.name();
+        rec.failedCompoundShapeAsset = primaryEntry.compoundShapeAsset.name();
+        rec.failedMaterialAsset = primaryEntry.materialAsset.name();
+        rec.failedMeshSignature = ComputeColliderAssetFailureSignature(col, fallbackMeshSig);
+        col.dirty = false;
+    }
+    else{
+        ClearFailedColliderAssets(rec);
+        rec.hasFailedInlineShapes = true;
+        rec.failedInlineSignature = ComputeColliderInlineFailureSignature(col);
+        if(hasActivePrimaryCsgCarve && primaryMeshVertsSpan.empty())
+            col.dirty = false;
+    }
+}
+
+void CollectAttachablePhysicsAncestors(
+    in EntityID childEntity,
+    mut World world,
+    mut Vector<EntityID> outAncestors
+){
+    outAncestors.clear();
+    if(!childEntity.valid() || !world.alive(childEntity))
+        return;
+    const Optional<mut PhysicsParentComponent> selfPpOpt = world.borrowComponent<PhysicsParentComponent>(childEntity);
+    if(!selfPpOpt.has_value() || !selfPpOpt.value().attachColliderToParentBody)
+        return;
+
+    HashSet<EntityID> visited;
+    visited.insert(childEntity);
+    EntityID cur = childEntity;
+    while(true){
+        EntityID parent = s_InvalidEntityId;
+        b8 inheritScale = false;
+        if(!TryGetPhysicsOrSceneParent(world, cur, parent, inheritScale))
+            break;
+        if(!parent.valid() || !world.alive(parent) || !world.hasComponent<TransformComponent>(parent))
+            break;
+        if(!visited.insert(parent).second)
+            break;
+        outAncestors.push_back(parent);
+        cur = parent;
+    }
+}
+
+b8 ResolveAncestorRigidBody(
+    in EntityID childEntity,
+    mut World world,
+    in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    in PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsWorldPose> poseCache,
+    mut EntityID outAncestorEntity,
+    mut BodyId outAncestorBodyId,
+    mut BodyType outAncestorBodyType,
+    mut b8 outAncestorUsesCustomMass,
+    mut Transform3D outRelativeTransform,
+    mut VectorSingle outChildWorldScale
+){
+    outAncestorEntity = s_InvalidEntityId;
+    outAncestorBodyId = BodyId();
+    outAncestorBodyType = BodyType::Static;
+    outAncestorUsesCustomMass = false;
+    outRelativeTransform = Transform3D();
+    outChildWorldScale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+
+    Vector<EntityID> ancestors;
+    CollectAttachablePhysicsAncestors(childEntity, world, ancestors);
+    for(usize ai = 0u; ai < ancestors.size(); ++ai){
+        const EntityID parent = ancestors[ai];
+        const Optional<mut RigidBodyComponent> parentRbOpt = world.borrowComponent<RigidBodyComponent>(parent);
+        BodyId ancBodyId;
+        BodyType ancBodyType = BodyType::Static;
+        b8 ancCustomMass = false;
+        if(parentRbOpt.has_value()){
+            in RigidBodyComponent prb = parentRbOpt.value();
+            ancBodyId = prb.runtimeBodyId;
+            if(!ancBodyId.valid()){
+                const auto ancRecIt = entityRecords.find(parent);
+                if(ancRecIt != entityRecords.end() && !ancRecIt.value().attachedToParentBody)
+                    ancBodyId = ancRecIt.value().bodyId;
+            }
+            ancBodyType = prb.type;
+            ancCustomMass = prb.useCustomMass;
+        }
+        else{
+            const auto ancRecIt = entityRecords.find(parent);
+            if(ancRecIt != entityRecords.end() && !ancRecIt.value().attachedToParentBody)
+                ancBodyId = ancRecIt.value().bodyId;
+        }
+        if(ancBodyId.valid() && physicsWorld.isValidBody(ancBodyId)){
+            const EcsWorldPose childPose = ResolveEntityWorldPoseMemoized(childEntity, world, poseCache);
+            const EcsWorldPose ancPose = ResolveEntityWorldPoseMemoized(parent, world, poseCache);
+            outAncestorEntity = parent;
+            outAncestorBodyId = ancBodyId;
+            outAncestorBodyType = ancBodyType;
+            outAncestorUsesCustomMass = ancCustomMass;
+            VectorSingle relPos(0.0f);
+            VectorSingle relRot(0.0f, 0.0f, 0.0f, 1.0f);
+            RelativeTransformValues(
+                VectorSingle(ancPose.transform.position),
+                VectorSingle(ancPose.transform.rotation),
+                VectorSingle(childPose.transform.position),
+                VectorSingle(childPose.transform.rotation),
+                relPos,
+                relRot
+            );
+            outRelativeTransform = Transform3D(relPos, relRot);
+            outChildWorldScale = VectorSingle(childPose.scale);
+            return true;
+        }
+    }
+    return false;
+}
+
+void InsertNewRigidBodyEntityRecord(
+    in EntityID entity,
+    in BodyId bodyId,
+    in b8 useCustomMass,
+    in b8 hasParentNow,
+    mut HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords
+){
+    EcsEntityPhysicsRecord newRec;
+    newRec.bodyId = bodyId;
+    newRec.syncedUseCustomMass = useCustomMass;
+    newRec.hadPhysicsParent = hasParentNow;
+    entityRecords.insert_or_assign(entity, newRec);
+}
+
+void UpdateAttachedColliderLocalTransforms(
+    in BodyId targetBodyId,
+    in Transform3D localShapeTransform,
+    in VectorSingle ancChildScale,
+    in BodyType ancBodyType,
+    in b8 ancCustomMass,
+    in ColliderComponent col,
+    mut PhysicsWorld physicsWorld,
+    mut EcsEntityPhysicsRecord existingRec
+){
+    if(EcsTransformsNearlyEqual(existingRec.syncedRelativeTransform, localShapeTransform))
+        return;
+    in ColliderShapeEntry primaryLocalEntry = col.primaryShape;
+    const VectorSingle pSignedScale = ResolveSignedColliderScale(ancChildScale);
+    physicsWorld.setShapeLocalTransform(existingRec.primaryShapeId, ComputeEcsShapeEntryLocalTransform(localShapeTransform, primaryLocalEntry, pSignedScale));
+    for(usize si = 0u; si < existingRec.extraShapeIds.size(); ++si){
+        u32 entryIdx = s_NullIndex;
+        if(si < existingRec.extraShapeEntryIndices.size())
+            entryIdx = existingRec.extraShapeEntryIndices[si];
+        if(entryIdx == s_NullIndex)
+            physicsWorld.setShapeLocalTransform(existingRec.extraShapeIds[si], ComputeEcsShapeEntryLocalTransform(localShapeTransform, primaryLocalEntry, pSignedScale));
+        else if(cast<usize>(entryIdx) < col.extraShapes.size())
+            physicsWorld.setShapeLocalTransform(existingRec.extraShapeIds[si], ComputeEcsShapeEntryLocalTransform(localShapeTransform, col.extraShapes[entryIdx], pSignedScale));
+        else
+            physicsWorld.setShapeLocalTransform(existingRec.extraShapeIds[si], localShapeTransform);
+    }
+    if(ancBodyType == BodyType::Dynamic && !ancCustomMass)
+        physicsWorld.updateBodyMass(targetBodyId);
+    existingRec.syncedRelativeTransform = localShapeTransform;
+}
+
+void CreateAndSyncNewColliderEntityRecord(
+    in Optional<mut AssetManager> assetsRef,
+    in Optional<mut RigidBodyComponent> rbOpt,
+    in EntityID entity,
+    in BodyId targetBodyId,
+    in b8 useCustomMass,
+    in BodyType targetBodyType,
+    in VectorSingle worldScale,
+    in Transform3D localShapeTransform,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    in b8 layerMatrixDirty,
+    in b8 attachedToParentBody,
+    in EntityID parentBodyEntity,
+    in b8 hasParentNow,
+    in Vector<EcsSlotOwner> bodyIndexToEntityRef,
+    in b8 hasAnyPhysicsParents,
+    in HashMap<EntityID, EcsCsgColliderEntityState> csgColliderStates,
+    mut World world,
+    mut HashMap<EntityID, EcsWorldPose> poseCache,
+    mut EcsPhysicsAssetCache assetCache,
+    mut ColliderComponent col,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut HashMap<u64, EntityID> destroyedShapeOwners,
+    mut Vector<EcsColliderScaleCache> colliderScaleCache,
+    mut Vector<ShapeId> colliderScratchPrimary,
+    mut Vector<ShapeId> colliderScratchExtra,
+    mut HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    mut b8 outAssetCacheMayPrune
+){
+    EcsEntityPhysicsRecord newRec;
+    newRec.bodyId = targetBodyId;
+    newRec.attachedToParentBody = attachedToParentBody;
+    newRec.parentBodyEntity = parentBodyEntity;
+    newRec.hadPhysicsParent = hasParentNow;
+    SyncEntityColliderRecord(
+        assetsRef,
+        rbOpt,
+        entity,
+        targetBodyId,
+        useCustomMass,
+        targetBodyType,
+        worldScale,
+        localShapeTransform,
+        collisionLayerMatrix,
+        layerMatrixDirty,
+        bodyIndexToEntityRef,
+        hasAnyPhysicsParents,
+        csgColliderStates,
+        world,
+        poseCache,
+        assetCache,
+        col,
+        physicsWorld,
+        shapeIndexToEntity,
+        destroyedShapeOwners,
+        colliderScaleCache,
+        colliderScratchPrimary,
+        colliderScratchExtra,
+        newRec,
+        outAssetCacheMayPrune
+    );
+    entityRecords.insert_or_assign(entity, newRec);
+}
+
+b8 HasAttachablePhysicsAncestor(in EntityID childEntity, mut World world){
+    Vector<EntityID> ancestors;
+    CollectAttachablePhysicsAncestors(childEntity, world, ancestors);
+    for(usize ai = 0u; ai < ancestors.size(); ++ai){
+        const EntityID parent = ancestors[ai];
+        if(world.hasComponent<RigidBodyComponent>(parent) || world.hasComponent<ColliderComponent>(parent))
+            return true;
+    }
+    return false;
+}
+
+b8 AreExtraShapeOwnersValid(
+    in EntityID entity,
+    in Span<ShapeId> extraShapeIds,
+    in Vector<EcsSlotOwner> shapeIndexToEntity,
+    in b8 shapeHandlesTrusted,
+    in PhysicsWorld physicsWorld
+){
+    for(usize ei = 0u; ei < extraShapeIds.size(); ++ei){
+        const ShapeId extraId = extraShapeIds[ei];
+        if(
+            !extraId.valid()
+            || extraId.index >= cast<u32>(shapeIndexToEntity.size())
+            || shapeIndexToEntity[extraId.index].entity != entity
+            || shapeIndexToEntity[extraId.index].generation != extraId.generation
+            || (!shapeHandlesTrusted && !physicsWorld.isValidShape(extraId))
+        )
+            return false;
+    }
+    return true;
+}
+
+b8 CreateStaticColliderEntityBody(
+    in EntityID entity,
+    in b8 hasAnyPhysicsParents,
+    in b8 hasJoints,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut TransformComponent xf,
+    mut EcsPhysicsSyncScratch scratch,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut BodyId outBodyId,
+    mut VectorSingle outWorldScale,
+    mut b8 outHasParentNow,
+    mut b8 anyBodyScaleChangedThisFrame
+){
+    EcsWorldPose worldPose;
+    outHasParentNow = hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity);
+    if(outHasParentNow){
+        worldPose = ResolveEntityWorldPoseMemoized(entity, world, scratch.writeBackPoseCache);
+        SyncEntityWorldTransformFromPose(worldPose, xf);
+    }
+    else{
+        worldPose.transform = Transform3D(VectorSingle(xf.position), SafeNormalizeQuat(VectorSingle(xf.rotation)));
+        worldPose.scale = xf.scale;
+    }
+    outWorldScale = VectorSingle(worldPose.scale);
+    BodyDef bd;
+    bd.type = BodyType::Static;
+    bd.position = worldPose.transform.position;
+    bd.rotation = worldPose.transform.rotation;
+    const Expected<BodyId> created = physicsWorld.createBody(bd);
+    if(!created.has_value())
+        return false;
+    outBodyId = created.value();
+    InsertBodySlotOwner(outBodyId.index, outBodyId.generation, entity, outHasParentNow, bodyIndexToEntity);
+    MarkStaticBodyMoved(outBodyId, scratch.movedStaticBodyFlags, scratch.movedStaticBodyIndices);
+    if(!outHasParentNow)
+        SetStaticBodyPoseCache(outBodyId, entity, worldPose.transform, scratch.staticBodyPoseCache);
+    else
+        ClearStaticBodyPoseCacheIfMatches(outBodyId, scratch.staticBodyPoseCache);
+    SetBodySyncedPoseWithScale(outBodyId, worldPose.transform, outWorldScale, scratch.bodySyncedPoses);
+    if(hasJoints)
+        anyBodyScaleChangedThisFrame = true;
+    return true;
+}
+
+void RefreshAttachedParentCustomMass(
+    in b8 useCustomMass,
+    in BodyType targetBodyType,
+    in EntityID parentBodyEntity,
+    in BodyId targetBodyId,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsWorldPose> poseCache
+){
+    if(useCustomMass && targetBodyType == BodyType::Dynamic){
+        const Optional<mut RigidBodyComponent> ancRbOpt = world.borrowComponent<RigidBodyComponent>(parentBodyEntity);
+        if(ancRbOpt.has_value())
+            physicsWorld.setBodyMassData(targetBodyId, BuildCustomMassData(ancRbOpt.value(), ResolveEntityWorldScaleFast(parentBodyEntity, world, poseCache)));
+    }
+}
+
+u64 ResolveEcsColliderFallbackSigCached(
+    in EntityID entity,
+    in ColliderComponent col,
+    in World world,
+    mut b8 inOutHasSig,
+    mut u64 inOutSig
+){
+    if(!inOutHasSig){
+        inOutSig = ComputeEcsColliderFallbackSignature(entity, col, world);
+        inOutHasSig = true;
+    }
+    return inOutSig;
+}
+
+void ResolveEcsColliderSyncFlagsCached(
+    in ColliderComponent col,
+    mut b8 inOutHasFlags,
+    mut b8 inOutHasCsgSync,
+    mut b8 inOutHasSkinnedSync
+){
+    if(!inOutHasFlags){
+        inOutHasCsgSync = EcsColliderHasAnyCsgSync(col);
+        inOutHasSkinnedSync = EcsColliderHasAnySkinnedSync(col);
+        inOutHasFlags = true;
+    }
+}
+
+b8 SyncSingleColliderEntity(
+    in EntityID entity,
+    mut ColliderComponent col,
+    mut TransformComponent xf,
+    in b8 allowDefer,
+    in Optional<mut AssetManager> assetsRef,
+    in CollisionLayerMatrix layerMatrixRef,
+    in b8 layerMatrixDirty,
+    in b8 hasAnyPhysicsParents,
+    in b8 didPrepassTags,
+    in b8 needTagRecovery,
+    in b8 shapeHandlesTrusted,
+    in b8 hasJoints,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut EcsPhysicsAssetCache assetCache,
+    mut EcsScopedEntityNames scopedNames,
+    mut HashMap<EntityID, Name> syncedColliderTags,
+    mut HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    mut Vector<u32> bodyTransformSnapshotMeta,
+    mut EcsPhysicsSyncScratch scratch,
+    mut b8 anyTagErased,
+    mut b8 anyAssetCacheMayPrune,
+    mut b8 anyBodyScaleChangedThisFrame
+){
+    if(allowDefer && !didPrepassTags && (col.entityTag != s_NameNone || !syncedColliderTags.empty())){
+        if(SyncComponentEntityTag(entity, col.entityTag, needTagRecovery, world, scopedNames, syncedColliderTags, anyTagErased))
+            ++scratch.namedEntitiesVersion;
+    }
+
+    const b8 bypassLayerSkip = layerMatrixDirty && EcsColliderUsesNamedLayer(col);
+    const Optional<mut RigidBodyComponent> rbOpt = world.borrowComponent<RigidBodyComponent>(entity);
+    const b8 wantsAttachToParent = hasAnyPhysicsParents && HasAttachablePhysicsAncestor(entity, world);
+    b8 hasFallbackSig = false;
+    u64 fallbackSigCache = 0u;
+    b8 hasSyncFlags = false;
+    b8 hasCsgSync = false;
+    b8 hasSkinnedSync = false;
+
+    if(
+        !bypassLayerSkip
+        && !wantsAttachToParent
+        && rbOpt.has_value()
+        && !col.dirty
+        && col.runtimeExtraShapeIds.size() >= col.extraShapes.size()
+        && col.runtimeShapeId.valid()
+        && col.boundBodyId.valid()
+        && (col.boundBodyId == rbOpt.value().runtimeBodyId)
+        && col.runtimeShapeId.index < cast<u32>(scratch.colliderScaleCache.size())
+        && col.runtimeShapeId.index < cast<u32>(shapeIndexToEntity.size())
+        && shapeIndexToEntity[col.runtimeShapeId.index].entity == entity
+        && shapeIndexToEntity[col.runtimeShapeId.index].generation == col.runtimeShapeId.generation
+        && (shapeHandlesTrusted || physicsWorld.isValidShape(col.runtimeShapeId))
+    ){
+        in EcsColliderScaleCache scaleCache = scratch.colliderScaleCache[col.runtimeShapeId.index];
+        if(
+            scaleCache.valid
+            && scaleCache.generation == col.runtimeShapeId.generation
+            && scaleCache.syncedExtraShapeCount == col.extraShapes.size()
+            && (!scaleCache.usesMeshFallback || scaleCache.fallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache))
+        ){
+            b8 hasParent = false;
+            if(hasAnyPhysicsParents){
+                if(col.boundBodyId.index < cast<u32>(bodyIndexToEntity.size()) && bodyIndexToEntity[col.boundBodyId.index].entity == entity && bodyIndexToEntity[col.boundBodyId.index].generation == col.boundBodyId.generation)
+                    hasParent = bodyIndexToEntity[col.boundBodyId.index].hasPhysicsParent;
+                else
+                    hasParent = EntityUsesLocalHierarchyTransform(world, entity);
+            }
+            VectorSingle curWorldScale = VectorSingle(xf.scale);
+            if(hasParent)
+                curWorldScale = ResolveEntityWorldScaleFast(entity, world, scratch.writeBackPoseCache);
+            if(EcsVec4NearlyEqual(VectorSingle(scaleCache.worldScale), curWorldScale, 1.0e-5f)){
+                if(AreExtraShapeOwnersValid(entity, Span<ShapeId>(col.runtimeExtraShapeIds.data(), col.runtimeExtraShapeIds.size()), shapeIndexToEntity, shapeHandlesTrusted, physicsWorld))
+                    return true;
+            }
+        }
+    }
+
+    if(
+        !bypassLayerSkip
+        && !wantsAttachToParent
+        && !rbOpt.has_value()
+        && !col.dirty
+        && col.boundBodyId.valid()
+        && col.runtimeShapeId.valid()
+        && col.runtimeExtraShapeIds.size() >= col.extraShapes.size()
+        && col.runtimeShapeId.index < cast<u32>(scratch.colliderScaleCache.size())
+        && col.boundBodyId.index < cast<u32>(scratch.staticBodyPoseCache.size())
+        && col.boundBodyId.index < cast<u32>(bodyIndexToEntity.size())
+        && bodyIndexToEntity[col.boundBodyId.index].entity == entity
+        && bodyIndexToEntity[col.boundBodyId.index].generation == col.boundBodyId.generation
+        && (!hasAnyPhysicsParents || !bodyIndexToEntity[col.boundBodyId.index].hasPhysicsParent)
+        && col.runtimeShapeId.index < cast<u32>(shapeIndexToEntity.size())
+        && shapeIndexToEntity[col.runtimeShapeId.index].entity == entity
+        && shapeIndexToEntity[col.runtimeShapeId.index].generation == col.runtimeShapeId.generation
+    ){
+        in EcsColliderScaleCache scaleCache = scratch.colliderScaleCache[col.runtimeShapeId.index];
+        in EcsStaticBodyPoseCache staticCache = scratch.staticBodyPoseCache[col.boundBodyId.index];
+        if(
+            scaleCache.valid
+            && scaleCache.generation == col.runtimeShapeId.generation
+            && scaleCache.syncedExtraShapeCount == col.extraShapes.size()
+            && staticCache.valid
+            && staticCache.generation == col.boundBodyId.generation
+            && staticCache.entity == entity
+            && EcsVec4NearlyEqual(VectorSingle(scaleCache.worldScale), VectorSingle(xf.scale), 1.0e-5f)
+            && (shapeHandlesTrusted || MatchesPhysicsBodyTypeAndEnabled(physicsWorld, col.boundBodyId, BodyType::Static, true))
+            && (shapeHandlesTrusted || physicsWorld.isValidShape(col.runtimeShapeId))
+            && EcsTransformMatchesSynced(xf, staticCache.syncedTransform)
+            && (!scaleCache.usesMeshFallback || scaleCache.fallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache))
+        ){
+            if(AreExtraShapeOwnersValid(entity, Span<ShapeId>(col.runtimeExtraShapeIds.data(), col.runtimeExtraShapeIds.size()), shapeIndexToEntity, shapeHandlesTrusted, physicsWorld))
+                return true;
+        }
+    }
+
+    if(
+        !bypassLayerSkip
+        && wantsAttachToParent
+        && !col.dirty
+        && hasAnyPhysicsParents
+        && col.boundBodyId.valid()
+        && col.runtimeShapeId.valid()
+        && col.runtimeExtraShapeIds.size() >= col.extraShapes.size()
+        && col.runtimeShapeId.index < cast<u32>(scratch.colliderScaleCache.size())
+        && col.runtimeShapeId.index < cast<u32>(shapeIndexToEntity.size())
+        && shapeIndexToEntity[col.runtimeShapeId.index].entity == entity
+        && shapeIndexToEntity[col.runtimeShapeId.index].generation == col.runtimeShapeId.generation
+        && (shapeHandlesTrusted || physicsWorld.isValidShape(col.runtimeShapeId))
+    ){
+        in EcsColliderScaleCache scaleCache = scratch.colliderScaleCache[col.runtimeShapeId.index];
+        if(
+            scaleCache.valid
+            && scaleCache.generation == col.runtimeShapeId.generation
+            && scaleCache.attachedToParentBody
+            && scaleCache.syncedExtraShapeCount == col.extraShapes.size()
+            && scaleCache.parentEntity.valid()
+            && scaleCache.parentBodyId.valid()
+            && (col.boundBodyId == scaleCache.parentBodyId)
+            && scaleCache.parentBodyId.index < cast<u32>(bodyIndexToEntity.size())
+            && bodyIndexToEntity[scaleCache.parentBodyId.index].entity == scaleCache.parentEntity
+            && bodyIndexToEntity[scaleCache.parentBodyId.index].generation == scaleCache.parentBodyId.generation
+            && (shapeHandlesTrusted || physicsWorld.isValidBody(scaleCache.parentBodyId))
+        ){
+            ResolveEcsColliderSyncFlagsCached(col, hasSyncFlags, hasCsgSync, hasSkinnedSync);
+            if(
+                !hasCsgSync
+                && !hasSkinnedSync
+                && (!scaleCache.usesMeshFallback || scaleCache.fallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache))
+            ){
+                const Optional<mut PhysicsParentComponent> selfPpOpt = world.borrowComponent<PhysicsParentComponent>(entity);
+                EntityID dirParent = s_InvalidEntityId;
+                b8 inheritScale = false;
+                if(
+                    selfPpOpt.has_value()
+                    && selfPpOpt.value().attachColliderToParentBody
+                    && TryGetPhysicsOrSceneParent(world, entity, dirParent, inheritScale)
+                    && inheritScale == scaleCache.syncedInheritScale
+                    && dirParent == scaleCache.parentEntity
+                    && world.alive(dirParent)
+                    && !EntityUsesLocalHierarchyTransform(world, dirParent)
+                    && world.hasComponent<LocalTransformComponent>(entity)
+                    && world.hasComponent<TransformComponent>(dirParent)
+                ){
+                    in LocalTransformComponent childLocalXf = world.getComponent<LocalTransformComponent>(entity);
+                    in TransformComponent parentXf = world.getComponent<TransformComponent>(dirParent);
+                    if(
+                        EcsVec4NearlyEqual(VectorSingle(scaleCache.syncedEntityLocalPos), VectorSingle(childLocalXf.position), 1.0e-5f)
+                        && EcsVec4NearlyEqual(VectorSingle(scaleCache.syncedEntityLocalRot), VectorSingle(childLocalXf.rotation), 1.0e-5f)
+                        && EcsVec4NearlyEqual(VectorSingle(scaleCache.syncedEntityLocalScale), VectorSingle(childLocalXf.scale), 1.0e-5f)
+                        && EcsVec4NearlyEqual(VectorSingle(scaleCache.syncedParentPos), VectorSingle(parentXf.position), 1.0e-5f)
+                        && EcsVec4NearlyEqual(VectorSingle(scaleCache.syncedParentRot), VectorSingle(parentXf.rotation), 1.0e-5f)
+                        && EcsVec4NearlyEqual(VectorSingle(scaleCache.syncedParentScale), VectorSingle(parentXf.scale), 1.0e-5f)
+                        && EcsVec4NearlyEqual(VectorSingle(scaleCache.syncedChildWorldPos), VectorSingle(xf.position), 1.0e-5f)
+                        && EcsVec4NearlyEqual(VectorSingle(scaleCache.syncedChildWorldRot), VectorSingle(xf.rotation), 1.0e-5f)
+                        && EcsVec4NearlyEqual(VectorSingle(scaleCache.syncedChildWorldScale), VectorSingle(xf.scale), 1.0e-5f)
+                    ){
+                        if(AreExtraShapeOwnersValid(entity, Span<ShapeId>(col.runtimeExtraShapeIds.data(), col.runtimeExtraShapeIds.size()), shapeIndexToEntity, shapeHandlesTrusted, physicsWorld))
+                            return true;
+                    }
+                }
+            }
+        }
+    }
+
+    if(wantsAttachToParent)
+        ResolveEcsColliderSyncFlagsCached(col, hasSyncFlags, hasCsgSync, hasSkinnedSync);
+
+    const auto initialRecIt = entityRecords.find(entity);
+    BodyId targetBodyId;
+    b8 useCustomMass = false;
+    BodyType targetBodyType = BodyType::Static;
+    VectorSingle worldScale = VectorSingle(xf.scale);
+    Transform3D localShapeTransform;
+    b8 attachedToParentBody = false;
+    EntityID parentBodyEntity = s_InvalidEntityId;
+    b8 hasExistingRecord = false;
+    Optional<mut RigidBodyComponent> syncRbOpt = rbOpt;
+    b8 curInheritScale = true;
+    {
+        EntityID tmpParent = s_InvalidEntityId;
+        TryGetPhysicsOrSceneParent(world, entity, tmpParent, curInheritScale);
+    }
+
+    if(!wantsAttachToParent && rbOpt.has_value()){
+        in RigidBodyComponent rb = rbOpt.value();
+        targetBodyId = rb.runtimeBodyId;
+        useCustomMass = rb.useCustomMass;
+        targetBodyType = rb.type;
+        if(hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity))
+            worldScale = ResolveEntityWorldScaleFast(entity, world, scratch.writeBackPoseCache);
+        hasExistingRecord = initialRecIt != entityRecords.end();
+        if(hasExistingRecord && initialRecIt.value().attachedToParentBody){
+            mut EcsEntityPhysicsRecord oldChildRec = initialRecIt.value();
+            const BodyId prevParentBody = oldChildRec.bodyId;
+            const EntityID prevParentEntity = oldChildRec.parentBodyEntity;
+            if(oldChildRec.primaryShapeId.valid() || !oldChildRec.extraShapeIds.empty())
+                anyAssetCacheMayPrune = true;
+            DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, oldChildRec);
+            RefreshEcsBodyMassRespectingCustomMass(prevParentEntity, prevParentBody, hasAnyPhysicsParents, world, physicsWorld, scratch.writeBackPoseCache);
+            oldChildRec.bodyId = targetBodyId;
+            oldChildRec.attachedToParentBody = false;
+            oldChildRec.parentBodyEntity = s_InvalidEntityId;
+        }
+    }
+    else{
+        EntityID ancEnt = s_InvalidEntityId;
+        BodyId ancBodyId;
+        BodyType ancBodyType = BodyType::Static;
+        b8 ancCustomMass = false;
+        Transform3D ancRelXf;
+        VectorSingle ancChildScale(1.0f, 1.0f, 1.0f, 0.0f);
+        const b8 foundAncestorRb = wantsAttachToParent && ResolveAncestorRigidBody(
+            entity,
+            world,
+            entityRecords,
+            physicsWorld,
+            scratch.writeBackPoseCache,
+            ancEnt,
+            ancBodyId,
+            ancBodyType,
+            ancCustomMass,
+            ancRelXf,
+            ancChildScale
+        );
+
+        if(wantsAttachToParent && !foundAncestorRb && allowDefer)
+            return false;
+
+        if(foundAncestorRb){
+            if(EntityUsesLocalHierarchyTransform(world, entity))
+                SyncEntityWorldTransformFromPose(ResolveEntityWorldPoseMemoized(entity, world, scratch.writeBackPoseCache), xf);
+            targetBodyId = ancBodyId;
+            useCustomMass = ancCustomMass;
+            targetBodyType = ancBodyType;
+            worldScale = ancChildScale;
+            localShapeTransform = ancRelXf;
+            attachedToParentBody = true;
+            parentBodyEntity = ancEnt;
+            syncRbOpt = Optional<mut RigidBodyComponent>();
+
+            if(initialRecIt != entityRecords.end()){
+                hasExistingRecord = true;
+                mut EcsEntityPhysicsRecord existingRec = initialRecIt.value();
+                if(!existingRec.attachedToParentBody && existingRec.bodyId.valid()){
+                    const BodyId oldOwnBody = existingRec.bodyId;
+                    if(existingRec.primaryShapeId.valid() || !existingRec.extraShapeIds.empty())
+                        anyAssetCacheMayPrune = true;
+                    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, existingRec);
+                    DestroyOwnedEntityPhysicsBody(oldOwnBody, physicsWorld, bodyIndexToEntity, scratch.destroyedBodyOwners, bodyTransformSnapshots, bodyTransformSnapshotMeta, scratch);
+                }
+                else if(existingRec.attachedToParentBody && !(existingRec.bodyId == targetBodyId)){
+                    const BodyId oldAncBody = existingRec.bodyId;
+                    const EntityID oldAncEntity = existingRec.parentBodyEntity;
+                    if(existingRec.primaryShapeId.valid() || !existingRec.extraShapeIds.empty())
+                        anyAssetCacheMayPrune = true;
+                    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, existingRec);
+                    RefreshEcsBodyMassRespectingCustomMass(oldAncEntity, oldAncBody, hasAnyPhysicsParents, world, physicsWorld, scratch.writeBackPoseCache);
+                }
+                existingRec.bodyId = targetBodyId;
+                existingRec.attachedToParentBody = true;
+                existingRec.parentBodyEntity = parentBodyEntity;
+                existingRec.hadPhysicsParent = true;
+
+                if(
+                    !col.dirty
+                    && !hasCsgSync
+                    && existingRec.hasColliderSync
+                    && existingRec.primaryShapeId.valid()
+                    && (shapeHandlesTrusted || physicsWorld.isValidShape(existingRec.primaryShapeId))
+                    && existingRec.syncedExtraShapeCount == col.extraShapes.size()
+                    && (existingRec.hasDecomposedShapes || existingRec.extraShapeIds.size() == col.extraShapes.size())
+                    && existingRec.syncedInheritScale == curInheritScale
+                    && EcsVec4NearlyEqual(VectorSingle(existingRec.syncedColliderScale), ancChildScale, 1.0e-5f)
+                    && existingRec.resolvedFallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache)
+                ){
+                    b8 extraChildShapesValid = true;
+                    for(usize si = 0u; si < existingRec.extraShapeIds.size(); ++si){
+                        if(!shapeHandlesTrusted && !physicsWorld.isValidShape(existingRec.extraShapeIds[si])){
+                            extraChildShapesValid = false;
+                            break;
+                        }
+                    }
+                    if(extraChildShapesValid && !bypassLayerSkip){
+                        UpdateAttachedColliderLocalTransforms(targetBodyId, localShapeTransform, ancChildScale, ancBodyType, ancCustomMass, col, physicsWorld, existingRec);
+                        if(!hasCsgSync && !hasSkinnedSync)
+                            TryCacheAttachedChildColliderFastPath(entity, col, targetBodyId, parentBodyEntity, xf, world, scratch.colliderScaleCache);
+                        return true;
+                    }
+                }
+            }
+        }
+        else if(initialRecIt != entityRecords.end() && initialRecIt.value().attachedToParentBody){
+            hasExistingRecord = true;
+            mut EcsEntityPhysicsRecord existingRec = initialRecIt.value();
+            const BodyId oldAncBody = existingRec.bodyId;
+            const EntityID oldAncEntity = existingRec.parentBodyEntity;
+            if(existingRec.primaryShapeId.valid() || !existingRec.extraShapeIds.empty())
+                anyAssetCacheMayPrune = true;
+            DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, existingRec);
+            RefreshEcsBodyMassRespectingCustomMass(oldAncEntity, oldAncBody, hasAnyPhysicsParents, world, physicsWorld, scratch.writeBackPoseCache);
+            existingRec.bodyId = BodyId();
+            existingRec.attachedToParentBody = false;
+            existingRec.parentBodyEntity = s_InvalidEntityId;
+
+            b8 hasParentNow = false;
+            if(!CreateStaticColliderEntityBody(entity, hasAnyPhysicsParents, hasJoints, world, physicsWorld, xf, scratch, bodyIndexToEntity, targetBodyId, worldScale, hasParentNow, anyBodyScaleChangedThisFrame))
+                return true;
+            existingRec.bodyId = targetBodyId;
+            existingRec.hadPhysicsParent = hasParentNow;
+            syncRbOpt = Optional<mut RigidBodyComponent>();
+        }
+        else if(initialRecIt != entityRecords.end() && !initialRecIt.value().attachedToParentBody && initialRecIt.value().bodyId.valid() && physicsWorld.isValidBody(initialRecIt.value().bodyId)){
+            hasExistingRecord = true;
+            mut EcsEntityPhysicsRecord existingRec = initialRecIt.value();
+            targetBodyId = existingRec.bodyId;
+            const Expected<BodyType> curBt = physicsWorld.tryGetBodyType(targetBodyId);
+            if(curBt.has_value() && curBt.value() != BodyType::Static){
+                physicsWorld.setBodyType(targetBodyId, BodyType::Static);
+                ClearBodyTransformSnapshotIfMatches(targetBodyId, bodyTransformSnapshots, bodyTransformSnapshotMeta);
+                ClearStaticBodyPoseCacheIfMatches(targetBodyId, scratch.staticBodyPoseCache);
+                ClearBodySyncedPoseIfMatches(targetBodyId, scratch.bodySyncedPoses);
+                existingRec.syncedUseCustomMass = false;
+            }
+            if(!physicsWorld.isBodyEnabled(targetBodyId)){
+                physicsWorld.setBodyEnabled(targetBodyId, true);
+                ClearStaticBodyPoseCacheIfMatches(targetBodyId, scratch.staticBodyPoseCache);
+                ClearBodySyncedPoseIfMatches(targetBodyId, scratch.bodySyncedPoses);
+            }
+            Transform3D prevBodyXf;
+            const b8 hasPrevBodyPose = TryGetBodySyncedCompareTransform(targetBodyId, scratch.bodySyncedPoses, false, prevBodyXf);
+            if(hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity)){
+                const EcsWorldPose worldPose = ResolveEntityWorldPoseMemoized(entity, world, scratch.writeBackPoseCache);
+                SyncEntityWorldTransformFromPose(worldPose, xf);
+                worldScale = worldPose.scale;
+                if(hasJoints)
+                    CheckAndUpdateBodySyncedScale(targetBodyId, VectorSingle(worldPose.scale), !anyBodyScaleChangedThisFrame, scratch.bodySyncedPoses, anyBodyScaleChangedThisFrame);
+                const b8 poseMoved = !hasPrevBodyPose || !EcsTransformsNearlyEqual(prevBodyXf, worldPose.transform);
+                if(col.dirty || poseMoved){
+                    physicsWorld.setBodyTransform(targetBodyId, VectorSingle(worldPose.transform.position), VectorSingle(worldPose.transform.rotation));
+                    MarkStaticBodyMoved(targetBodyId, scratch.movedStaticBodyFlags, scratch.movedStaticBodyIndices);
+                    SetBodySyncedPoseWithScale(targetBodyId, worldPose.transform, VectorSingle(worldPose.scale), scratch.bodySyncedPoses);
+                }
+                ClearStaticBodyPoseCacheIfMatches(targetBodyId, scratch.staticBodyPoseCache);
+            }
+            else{
+                if(hasJoints)
+                    CheckAndUpdateBodySyncedScale(targetBodyId, VectorSingle(xf.scale), !anyBodyScaleChangedThisFrame, scratch.bodySyncedPoses, anyBodyScaleChangedThisFrame);
+                Transform3D normalizedXf;
+                const b8 poseMatches = hasPrevBodyPose && EcsTransformMatchesSyncedRawOrNormalized(xf, prevBodyXf, normalizedXf);
+                if(col.dirty || !poseMatches){
+                    if(!hasPrevBodyPose)
+                        normalizedXf = Transform3D(VectorSingle(xf.position), SafeNormalizeQuat(VectorSingle(xf.rotation)));
+                    physicsWorld.setBodyTransform(targetBodyId, VectorSingle(normalizedXf.position), VectorSingle(normalizedXf.rotation));
+                    MarkStaticBodyMoved(targetBodyId, scratch.movedStaticBodyFlags, scratch.movedStaticBodyIndices);
+                    SetBodySyncedPoseWithScale(targetBodyId, normalizedXf, VectorSingle(xf.scale), scratch.bodySyncedPoses);
+                    SetStaticBodyPoseCache(targetBodyId, entity, normalizedXf, scratch.staticBodyPoseCache);
+                }
+                else{
+                    SetStaticBodyPoseCache(targetBodyId, entity, prevBodyXf, scratch.staticBodyPoseCache);
+                }
+            }
+            syncRbOpt = Optional<mut RigidBodyComponent>();
+        }
+        else{
+            if(initialRecIt != entityRecords.end() && !initialRecIt.value().attachedToParentBody && initialRecIt.value().bodyId.valid()){
+                const BodyId staleBodyId = initialRecIt.value().bodyId;
+                EraseSlotOwnerAndRecordDestroyed(staleBodyId.index, staleBodyId.generation, bodyIndexToEntity, scratch.destroyedBodyOwners);
+                ClearBodyTransformSnapshotIfMatches(staleBodyId, bodyTransformSnapshots, bodyTransformSnapshotMeta);
+                ClearStaticBodyPoseCacheIfMatches(staleBodyId, scratch.staticBodyPoseCache);
+                ClearBodySyncedPoseIfMatches(staleBodyId, scratch.bodySyncedPoses);
+            }
+            b8 hasParentNow = false;
+            if(!CreateStaticColliderEntityBody(entity, hasAnyPhysicsParents, hasJoints, world, physicsWorld, xf, scratch, bodyIndexToEntity, targetBodyId, worldScale, hasParentNow, anyBodyScaleChangedThisFrame))
+                return true;
+            syncRbOpt = Optional<mut RigidBodyComponent>();
+            if(initialRecIt != entityRecords.end()){
+                hasExistingRecord = true;
+                mut EcsEntityPhysicsRecord existingRec = initialRecIt.value();
+                existingRec.bodyId = targetBodyId;
+                existingRec.hadPhysicsParent = hasParentNow;
+            }
+            else{
+                b8 entryAssetPrune = false;
+                CreateAndSyncNewColliderEntityRecord(
+                    assetsRef,
+                    syncRbOpt,
+                    entity,
+                    targetBodyId,
+                    useCustomMass,
+                    targetBodyType,
+                    worldScale,
+                    localShapeTransform,
+                    layerMatrixRef,
+                    layerMatrixDirty,
+                    false,
+                    s_InvalidEntityId,
+                    hasParentNow,
+                    bodyIndexToEntity,
+                    hasAnyPhysicsParents,
+                    scratch.csgColliderStates,
+                    world,
+                    scratch.writeBackPoseCache,
+                    assetCache,
+                    col,
+                    physicsWorld,
+                    shapeIndexToEntity,
+                    scratch.destroyedShapeOwners,
+                    scratch.colliderScaleCache,
+                    scratch.colliderScratchPrimary,
+                    scratch.colliderScratchExtra,
+                    entityRecords,
+                    entryAssetPrune
+                );
+                if(entryAssetPrune)
+                    anyAssetCacheMayPrune = true;
+                return true;
+            }
+        }
+    }
+
+    if(!physicsWorld.isValidBody(targetBodyId))
+        return true;
+
+    b8 entryAssetPrune = false;
+    if(hasExistingRecord){
+        mut EcsEntityPhysicsRecord existingRec = initialRecIt.value();
+        existingRec.syncedInheritScale = curInheritScale;
+        const f32x4 prevSyncedScale = existingRec.syncedColliderScale;
+        if(hasJoints && !anyBodyScaleChangedThisFrame && !EcsVec4NearlyEqual(VectorSingle(prevSyncedScale), worldScale, 1.0e-5f))
+            anyBodyScaleChangedThisFrame = true;
+        SyncEntityColliderRecord(
+            assetsRef,
+            syncRbOpt,
+            entity,
+            targetBodyId,
+            useCustomMass,
+            targetBodyType,
+            worldScale,
+            localShapeTransform,
+            layerMatrixRef,
+            layerMatrixDirty,
+            bodyIndexToEntity,
+            hasAnyPhysicsParents,
+            scratch.csgColliderStates,
+            world,
+            scratch.writeBackPoseCache,
+            assetCache,
+            col,
+            physicsWorld,
+            shapeIndexToEntity,
+            scratch.destroyedShapeOwners,
+            scratch.colliderScaleCache,
+            scratch.colliderScratchPrimary,
+            scratch.colliderScratchExtra,
+            existingRec,
+            entryAssetPrune
+        );
+    }
+    else{
+        if(hasJoints)
+            anyBodyScaleChangedThisFrame = true;
+        CreateAndSyncNewColliderEntityRecord(
+            assetsRef,
+            syncRbOpt,
+            entity,
+            targetBodyId,
+            useCustomMass,
+            targetBodyType,
+            worldScale,
+            localShapeTransform,
+            layerMatrixRef,
+            layerMatrixDirty,
+            attachedToParentBody,
+            parentBodyEntity,
+            hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity),
+            bodyIndexToEntity,
+            hasAnyPhysicsParents,
+            scratch.csgColliderStates,
+            world,
+            scratch.writeBackPoseCache,
+            assetCache,
+            col,
+            physicsWorld,
+            shapeIndexToEntity,
+            scratch.destroyedShapeOwners,
+            scratch.colliderScaleCache,
+            scratch.colliderScratchPrimary,
+            scratch.colliderScratchExtra,
+            entityRecords,
+            entryAssetPrune
+        );
+        const auto insertedRecIt = entityRecords.find(entity);
+        if(insertedRecIt != entityRecords.end())
+            insertedRecIt.value().syncedInheritScale = curInheritScale;
+    }
+    if(entryAssetPrune)
+        anyAssetCacheMayPrune = true;
+    if(attachedToParentBody){
+        if(!hasCsgSync && !hasSkinnedSync)
+            TryCacheAttachedChildColliderFastPath(entity, col, targetBodyId, parentBodyEntity, xf, world, scratch.colliderScaleCache);
+        RefreshAttachedParentCustomMass(useCustomMass, targetBodyType, parentBodyEntity, targetBodyId, world, physicsWorld, scratch.writeBackPoseCache);
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

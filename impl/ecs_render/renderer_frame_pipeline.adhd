@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/kernel/graphics_prefix_timing_ticket.adhd>
+#include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/assets_graphics/csg_subsystem.adhd>
 #include <impl/assets_graphics/transparent_subsystem.adhd>
 #include <impl/ecs_render/avboit/avboit_system.adhd>
@@ -32,7 +32,6 @@
 #include <impl/assets_scene/asset.adhd>
 #include <impl/ecs_csg/frame_state.adhd>
 #include <impl/ecs_csg/shape_registry.adhd>
-#include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/kernel/task_graph_clear_timing.adhd>
 #include <impl/ecs_render/render_feature.adhd>
 #include <impl/ecs_render/shared/frame_push_constants.adhd>

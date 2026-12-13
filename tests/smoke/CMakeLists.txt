@@ -533,6 +533,11 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
             nwb_declare_executable(nwb_physics_stress_smoke)
             nwb_target_adhd_sources(nwb_physics_stress_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
                 "${CMAKE_CURRENT_LIST_DIR}/physics_stress_scene.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics_parity_helpers.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics_solver_parity.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics_export_parity.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics_mesh_parity.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics_resident_parity.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/physics_stress_smoke.adhd"
             )
             nwb_configure_runtime_smoke_target(nwb_physics_stress_smoke "${_nwb_physics_stress_runtime_root}" physics_stress_smoke nwb_physics nwb_physics_gpu nwb_ecs_physics nwb_ecs_mesh nwb_ecs_mesh_soft_body nwb_test_common_physics)

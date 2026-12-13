@@ -1,0 +1,1143 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsGpuDispatcherState::populateQueryBodyIdToGpuSlotMap(
+    in PhysicsWorld world,
+    in u32 queryStaticBodyCount,
+    in u32 queryAwakeBodyOffset,
+    in b8 residentDirtyActive,
+    in u32 resSyncCount,
+    in u32 awakeSetIdx
+){
+    this.m_queryBodyIdToGpuSlotScratch.clear();
+    this.m_queryBodyIdToGpuSlotScratch.resize(world.m_bodies.size(), s_NullIndex);
+    for(usize i = 0u; i < this.m_queryStaticCache.bodyIds.size(); ++i){
+        const u32 bId = this.m_queryStaticCache.bodyIds[i];
+        if(cast<usize>(bId) < this.m_queryBodyIdToGpuSlotScratch.size())
+            this.m_queryBodyIdToGpuSlotScratch[bId] = cast<u32>(i);
+    }
+    for(usize i = 0u; i < this.m_querySleepingCache.bodyIds.size(); ++i){
+        const u32 bId = this.m_querySleepingCache.bodyIds[i];
+        if(cast<usize>(bId) < this.m_queryBodyIdToGpuSlotScratch.size())
+            this.m_queryBodyIdToGpuSlotScratch[bId] = queryStaticBodyCount + cast<u32>(i);
+    }
+    if(residentDirtyActive){
+        for(u32 resSlot = 0u; resSlot < resSyncCount; ++resSlot){
+            if(cast<usize>(resSlot) < this.m_residentSlotToBodyIdScratch.size()){
+                const u32 resBodyId = this.m_residentSlotToBodyIdScratch[resSlot];
+                if(cast<usize>(resBodyId) < this.m_queryBodyIdToGpuSlotScratch.size())
+                    this.m_queryBodyIdToGpuSlotScratch[resBodyId] = queryAwakeBodyOffset + resSlot;
+            }
+        }
+    }
+    if(cast<usize>(awakeSetIdx) < world.m_solverSets.size()){
+        in SolverSet awakeSet = world.m_solverSets[awakeSetIdx];
+        u32 nonResIdx = 0u;
+        for(usize bi = 0u; bi < awakeSet.sims.size(); ++bi){
+            in BodySim sim = awakeSet.sims[bi];
+            if(sim.bodyId >= world.m_bodies.size())
+                continue;
+            if(residentDirtyActive && cast<usize>(sim.bodyId) < this.m_residentBodyIdToSlotScratch.size() && this.m_residentBodyIdToSlotScratch[sim.bodyId] < resSyncCount)
+                continue;
+            in Body body = world.m_bodies[sim.bodyId];
+            if(!body.alive || body.setIndex != awakeSetIdx)
+                continue;
+            this.m_queryBodyIdToGpuSlotScratch[sim.bodyId] = queryAwakeBodyOffset + resSyncCount + nonResIdx;
+            ++nonResIdx;
+        }
+    }
+}
+
+void PhysicsGpuDispatcherState::populateSpatialQueryPendingInputs(
+    in Span<GpuPhysicsSpatialQuery> queries,
+    in Span<GpuPhysicsSpatialQueryAux> queryAux,
+    in Span<ShapeProxy> cpuQueryShapes,
+    in Span<Transform3D> cpuQueryTransforms,
+    in Span<f32x4> cpuQueryEndRotations,
+    in Span<u8> cpuQueryHasRotation,
+    in u32 maxHitsPerQuery,
+    in u32 resSyncCount,
+    in b8 hasAux,
+    in b8 useMultiHit,
+    in b8 residentDirtyActive,
+    in b8 forceCpuFallbackAll,
+    in b8 needCpuFallbackCopies,
+    mut PhysicsBatchSpatialQueryPending pending
+)const{
+    if(needCpuFallbackCopies){
+        pending.queries.resize(queries.size());
+        for(usize qi = 0u; qi < queries.size(); ++qi)
+            pending.queries[qi] = queries[qi];
+        pending.queryAux.resize(queryAux.size());
+        for(usize ai = 0u; ai < queryAux.size(); ++ai)
+            pending.queryAux[ai] = queryAux[ai];
+        pending.cpuQueryShapes.resize(cpuQueryShapes.size());
+        for(usize si = 0u; si < cpuQueryShapes.size(); ++si)
+            pending.cpuQueryShapes[si] = cpuQueryShapes[si];
+        pending.cpuQueryTransforms.resize(cpuQueryTransforms.size());
+        for(usize ti = 0u; ti < cpuQueryTransforms.size(); ++ti)
+            pending.cpuQueryTransforms[ti] = cpuQueryTransforms[ti];
+        pending.cpuQueryEndRotations.resize(cpuQueryEndRotations.size());
+        for(usize ri = 0u; ri < cpuQueryEndRotations.size(); ++ri)
+            pending.cpuQueryEndRotations[ri] = cpuQueryEndRotations[ri];
+        pending.cpuQueryHasRotation.resize(cpuQueryHasRotation.size());
+        for(usize hi = 0u; hi < cpuQueryHasRotation.size(); ++hi)
+            pending.cpuQueryHasRotation[hi] = cpuQueryHasRotation[hi];
+    }
+    pending.queryCount = cast<u32>(queries.size());
+    pending.maxHitsPerQuery = maxHitsPerQuery;
+    pending.residentSyncCount = resSyncCount;
+    pending.hasAux = hasAux;
+    pending.useMultiHit = useMultiHit;
+    pending.residentDirtyActive = residentDirtyActive;
+    pending.forceCpuFallbackAll = forceCpuFallbackAll;
+    pending.valid = true;
+}
+
+void PhysicsGpuDispatcherState::rebuildQuerySetRangeCache(
+    in PhysicsWorld world,
+    in usize beginSetIdx,
+    in usize endSetIdx,
+    in u32 gpuBodyOffset,
+    in b8 requireLocalIdxMatch,
+    in Span<u32> dataOffSpan,
+    in Span<u32> dataMetaSpan,
+    in u64 setStampVal,
+    in u64 memberStampVal,
+    mut PhysicsGpuQueryBodyShapeCache cache
+)const{
+    cache.poses.clear();
+    cache.shapes.clear();
+    cache.bodyIds.clear();
+    VectorSingle bMin(s_MaxF32);
+    VectorSingle bMax(-s_MaxF32);
+    b8 hasBounds = false;
+    VectorSingle fullMin(s_MaxF32);
+    VectorSingle fullMax(-s_MaxF32);
+    b8 hasFull = false;
+    b8 hasMesh = false;
+    const usize cappedEnd = Min(endSetIdx, world.m_solverSets.size());
+    for(usize sIdx = beginSetIdx; sIdx < cappedEnd; ++sIdx){
+        in SolverSet setRef = world.m_solverSets[sIdx];
+        for(usize bi = 0u; bi < setRef.sims.size(); ++bi){
+            in BodySim sim = setRef.sims[bi];
+            if(sim.bodyId >= world.m_bodies.size())
+                continue;
+            in Body body = world.m_bodies[sim.bodyId];
+            if(!body.alive || body.setIndex != cast<u32>(sIdx) || (requireLocalIdxMatch && body.localIndex != cast<u32>(bi)))
+                continue;
+            const u32 gpuBodyIdx = gpuBodyOffset + cast<u32>(cache.poses.size());
+            const GpuPhysicsBodyPose pose = PackGpuBodyPose(sim);
+            cache.poses.push_back(pose);
+            cache.bodyIds.push_back(sim.bodyId);
+            const usize prevShCount = cache.shapes.size();
+            AppendBodyQueryShapes(world, body, gpuBodyIdx, dataOffSpan, dataMetaSpan, cache.shapes);
+            for(usize si = prevShCount; si < cache.shapes.size(); ++si){
+                in GpuPhysicsShapeProxy sh = cache.shapes[si];
+                if(sh.bodyIndexTypeShape.y == cast<u32>(ShapeType::Mesh))
+                    hasMesh = true;
+                AccumulateQueryShapeBounds(pose, sh, bMin, bMax, hasBounds, fullMin, fullMax, hasFull);
+            }
+        }
+    }
+    cache.cacheValid = true;
+    cache.bodyGpuValid = false;
+    cache.shapeGpuValid = false;
+    cache.worldIndex = world.m_worldIndex;
+    cache.worldGen = world.m_worldGeneration;
+    cache.setStamp = setStampVal;
+    cache.memberStamp = memberStampVal;
+    cache.geomBakeStamp = this.m_geomBakeStamp;
+    cache.geomDataStamp = world.m_geomDataStamp;
+    cache.minBounds = f32x4(bMin, 0.0f);
+    cache.maxBounds = f32x4(bMax, 0.0f);
+    cache.fullMin = f32x4(fullMin, 0.0f);
+    cache.fullMax = f32x4(fullMax, 0.0f);
+    cache.hasBounds = hasBounds;
+    cache.hasFull = hasFull;
+    cache.hasMesh = hasMesh;
+}
+
+PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQueriesAsyncWithShapes(
+    in PhysicsWorld world,
+    in Span<GpuPhysicsSpatialQuery> queries,
+    in Span<GpuPhysicsSpatialQueryAux> queryAux,
+    in Span<GpuPhysicsSpatialQueryShape> queryShapes,
+    in Span<f32x4> extraQueryHullVerts,
+    in Span<ShapeProxy> cpuQueryShapes,
+    in Span<Transform3D> cpuQueryTransforms,
+    in Span<f32x4> cpuQueryEndRotations,
+    in Span<u8> cpuQueryHasRotation,
+    in u32 maxHitsPerQuery
+){
+    PhysicsBatchSpatialQueryPending pending;
+    if(queries.empty()){
+        pending.valid = true;
+        return pending;
+    }
+    if(!this.validateResources() || !this.isReady())
+        return pending;
+    if(!this.m_pendingDeferredOps.empty() && !this.flushPendingFrameGraphTasksStandalone())
+        return pending;
+    if(this.m_spatialQueryBatchInFlight && this.m_graphics.has_value() && (this.m_lastComputeToken.valid() || !this.m_activeComputeTokens.empty())){
+        mut GraphicsRuntime graphicsPending = this.m_graphics.value();
+        mut Device devicePending = graphicsPending.getDevice();
+        if(!this.waitForLastCompute(devicePending))
+            return pending;
+        this.m_spatialQueryBatchInFlight = false;
+    }
+
+    const usize solverSetCount = world.m_solverSets.size();
+    u64 staticVersion = 0u;
+    if(cast<usize>(s_StaticSetIndex) < solverSetCount)
+        staticVersion = world.m_solverSets[s_StaticSetIndex].membershipVersion;
+    u64 awakeVersion = 0u;
+    if(cast<usize>(s_AwakeSetIndex) < solverSetCount)
+        awakeVersion = world.m_solverSets[s_AwakeSetIndex].membershipVersion;
+    u64 sleepingMemberSum = 0u;
+    for(usize sIdx = 3u; sIdx < solverSetCount; ++sIdx)
+        sleepingMemberSum += world.m_solverSets[sIdx].membershipVersion;
+    const u64 poseVersion = world.m_poseMutationVersion;
+    const u64 stepVersion = world.m_stepPoseVersion;
+    const b8 residentDirtyActive =
+        this.m_gpuResidentValid
+        && this.m_gpuResidentDirtyCpu
+        && this.m_gpuResidentBodyCount > 0u
+        && this.m_cachedResidentWorldIndex == world.m_worldIndex
+        && this.m_cachedResidentWorldGen == world.m_worldGeneration
+        && this.m_cachedResidentAwakeStamp == world.m_awakeSetStamp
+        && this.m_cachedResidentAwakeVersion == awakeVersion
+        && this.m_cachedResidentPoseVersion == poseVersion
+        && this.m_solverBodySimSlot.hasValidUav()
+        && this.m_bodyOutSlot.hasValidUav()
+        && this.ensurePipeline(GpuShaderId(ResidentSyncPosesKernel), s_PhysicsShaderDefaultVariant)
+    ;
+    u32 resSyncCount = 0u;
+    if(residentDirtyActive)
+        resSyncCount = this.m_gpuResidentBodyCount;
+
+    const b8 forceCpuFallbackAll = world.m_customFilterCallback.has_value() || world.m_triangleFilterCallback.has_value() || world.m_subShapeFilterCallback.has_value();
+    if(forceCpuFallbackAll){
+        this.populateSpatialQueryPendingInputs(
+            queries,
+            queryAux,
+            cpuQueryShapes,
+            cpuQueryTransforms,
+            cpuQueryEndRotations,
+            cpuQueryHasRotation,
+            maxHitsPerQuery,
+            resSyncCount,
+            !queryAux.empty(),
+            maxHitsPerQuery > 0u,
+            residentDirtyActive,
+            true,
+            true,
+            pending
+        );
+        return pending;
+    }
+
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!heap.isInitialized())
+        return pending;
+    if(!this.ensureStaticGeometry(world, graphics, heap))
+        return pending;
+    const u32 extraHullUpOff = cast<u32>(this.m_cachedGeomArenaBytes.size());
+    if(!extraQueryHullVerts.empty()){
+        const b8 prevGeomValid = this.m_geomArenaSlot.hasValidView();
+        const u32 prevGeomCap = this.m_geomArenaSlot.byteCapacity;
+        const u32 neededGeomBytes = extraHullUpOff + cast<u32>(extraQueryHullVerts.size()) * cast<u32>(size_of<f32x4>());
+        if(!this.ensureRawBuffer<GpuRawBuffer>(graphics, device, heap, Name("physics/gpu/geom_arena"), neededGeomBytes, false, this.m_geomArenaSlot))
+            return pending;
+        if(!prevGeomValid || this.m_geomArenaSlot.byteCapacity != prevGeomCap)
+            this.m_geomArenaUploadedBytes = 0u;
+    }
+
+    const b8 queryStaticValid = this.m_queryStaticCache.matchesCommonMeta(world, world.m_staticSetStamp, staticVersion, this.m_geomBakeStamp);
+    const Span<u32> dataOffSpan = Span<u32>(this.m_shapeDataOffset);
+    const Span<u32> dataMetaSpan = Span<u32>(this.m_shapeDataMeta);
+    if(!queryStaticValid){
+        this.rebuildQuerySetRangeCache(
+            world,
+            cast<usize>(s_StaticSetIndex),
+            cast<usize>(s_StaticSetIndex) + 1u,
+            0u,
+            false,
+            dataOffSpan,
+            dataMetaSpan,
+            world.m_staticSetStamp,
+            staticVersion,
+            this.m_queryStaticCache
+        );
+    }
+
+    const u32 queryStaticBodyCount = cast<u32>(this.m_queryStaticCache.poses.size());
+    const u32 queryStaticShapeCount = cast<u32>(this.m_queryStaticCache.shapes.size());
+    const b8 querySleepingValid =
+        queryStaticValid
+        && this.m_querySleepingCache.matchesCommonMeta(world, world.m_sleepingSetStamp, sleepingMemberSum, this.m_geomBakeStamp)
+        && this.m_cachedQuerySleepingStaticBodyCount == queryStaticBodyCount
+        && this.m_cachedQuerySleepingStaticShapeCount == queryStaticShapeCount
+        && this.m_cachedQuerySleepingSolverSetCount == solverSetCount
+    ;
+    if(!querySleepingValid){
+        this.rebuildQuerySetRangeCache(
+            world,
+            3u,
+            solverSetCount,
+            queryStaticBodyCount,
+            true,
+            dataOffSpan,
+            dataMetaSpan,
+            world.m_sleepingSetStamp,
+            sleepingMemberSum,
+            this.m_querySleepingCache
+        );
+        this.m_cachedQuerySleepingStaticBodyCount = queryStaticBodyCount;
+        this.m_cachedQuerySleepingStaticShapeCount = queryStaticShapeCount;
+        this.m_cachedQuerySleepingSolverSetCount = solverSetCount;
+    }
+
+    const u32 querySleepingBodyCount = cast<u32>(this.m_querySleepingCache.poses.size());
+    const u32 querySleepingShapeCount = cast<u32>(this.m_querySleepingCache.shapes.size());
+    const u32 queryAwakeBodyOffset = queryStaticBodyCount + querySleepingBodyCount;
+    const u32 queryAwakeShapeOffset = queryStaticShapeCount + querySleepingShapeCount;
+
+    const b8 queryAwakeShapeValid =
+        queryStaticValid
+        && querySleepingValid
+        && this.m_queryAwakeShapeCacheValid
+        && this.m_cachedQueryUsedResidentSync == residentDirtyActive
+        && (!residentDirtyActive || (this.m_cachedQueryResidentStepStamp == this.m_residentStepStamp && this.m_cachedQueryResidentBodyCount == resSyncCount))
+        && this.m_cachedQueryAwakeWorldIndex == world.m_worldIndex
+        && this.m_cachedQueryAwakeWorldGen == world.m_worldGeneration
+        && this.m_cachedQueryAwakeSetStamp == world.m_awakeSetStamp
+        && this.m_cachedQueryAwakeMemberStamp == awakeVersion
+        && this.m_cachedQueryAwakeGeomBakeStamp == this.m_geomBakeStamp
+        && this.m_cachedQueryAwakeGeomDataStamp == world.m_geomDataStamp
+        && this.m_cachedQueryAwakeStaticBodyCount == queryStaticBodyCount
+        && this.m_cachedQueryAwakeSleepingBodyCount == querySleepingBodyCount
+        && this.m_cachedQueryAwakeStaticShapeCount == queryStaticShapeCount
+        && this.m_cachedQueryAwakeSleepingShapeCount == querySleepingShapeCount
+    ;
+
+    u32 shapeCount = 0u;
+    b8 useLbvh = false;
+    b8 canReuseAccel = false;
+    if(
+        queryAwakeShapeValid
+        && (!residentDirtyActive || this.m_cachedQueryResidentGpuPoseStamp == this.m_residentGpuPoseStamp)
+        && this.m_queryAccelCacheValid
+        && this.m_queryStaticCache.bodyGpuValid
+        && this.m_queryStaticCache.shapeGpuValid
+        && this.m_querySleepingCache.bodyGpuValid
+        && this.m_querySleepingCache.shapeGpuValid
+        && this.m_queryAwakeShapeGpuValid
+        && this.m_cachedQueryPoseStamp == poseVersion
+        && this.m_cachedQueryStepStamp == stepVersion
+        && this.m_queryBodyPoseSlot.hasValidUav()
+        && this.m_queryShapeSlot.hasValidUav()
+        && this.m_queryShapeAabbSlot.hasValidUav()
+    ){
+        shapeCount = this.m_cachedQueryShapeCount;
+        useLbvh = (world.m_def.useGpuLbvhBroadphase || shapeCount >= 32u) && shapeCount >= 2u && shapeCount <= s_GpuLbvhMaxShapes && this.ensureLbvhPipelines();
+        const b8 lbvhCacheOk = !useLbvh || (
+            this.m_cachedQueryUseLbvh
+            && this.m_queryLbvhMortonSlot.hasValidUav()
+            && this.m_queryLbvhNodeSlot.hasValidUav()
+        );
+        if(lbvhCacheOk)
+            canReuseAccel = true;
+    }
+
+    const u32 queryCount = cast<u32>(queries.size());
+    const b8 hasAuxUpload = !queryAux.empty();
+    const b8 useMultiHit = maxHitsPerQuery > 0u;
+    if(!this.ensureTypedBuffer<GpuPhysicsSpatialQuery>(graphics, device, heap, Name("physics/gpu/spatial_queries"), queryCount, false, this.m_spatialQuerySlot))
+        return pending;
+    if(!this.ensureTypedBuffer<GpuPhysicsSpatialQueryResult>(graphics, device, heap, Name("physics/gpu/spatial_query_results"), queryCount, false, this.m_spatialQueryResultSlot))
+        return pending;
+
+    GpuBuffer<GpuPhysicsSpatialQueryAux> auxHandle;
+    if(hasAuxUpload){
+        if(!this.ensureTypedBuffer<GpuPhysicsSpatialQueryAux>(graphics, device, heap, Name("physics/gpu/spatial_query_aux"), queryCount, false, this.m_spatialQueryAuxSlot))
+            return pending;
+        auxHandle = this.m_spatialQueryAuxSlot.handle();
+    }
+
+    GpuBuffer<GpuPhysicsSpatialQueryResult> multiHitHandle;
+    if(useMultiHit){
+        if(!this.ensureTypedBuffer<GpuPhysicsSpatialQueryResult>(graphics, device, heap, Name("physics/gpu/spatial_query_multi_hits"), queryCount * maxHitsPerQuery, false, this.m_spatialQueryMultiHitSlot))
+            return pending;
+        multiHitHandle = this.m_spatialQueryMultiHitSlot.handle();
+    }
+    GpuBuffer<GpuPhysicsSpatialQueryShape> queryShapeHandle;
+    Span<GpuPhysicsSpatialQueryShape> queryShapesUploadSpan;
+    if(!queryShapes.empty()){
+        if(!this.ensureTypedBuffer<GpuPhysicsSpatialQueryShape>(graphics, device, heap, Name("physics/gpu/spatial_query_shapes"), queryCount, false, this.m_spatialQueryShapeSlot))
+            return pending;
+        this.m_queryShapeUploadScratch.resize(queryCount);
+        for(u32 qi = 0u; qi < queryCount; ++qi){
+            GpuPhysicsSpatialQueryShape qs;
+            qs.proxy.bodyIndexTypeShape = u32x4(s_NullIndex, s_NullIndex, s_NullIndex, 0u);
+            if(cast<usize>(qi) < queryShapes.size()){
+                qs = queryShapes[qi];
+                if(qs.proxy.bodyIndexTypeShape.y == cast<u32>(ShapeType::Hull) && qs.proxy.filterData.w != s_NullIndex)
+                    qs.proxy.filterData.w += extraHullUpOff;
+            }
+            this.m_queryShapeUploadScratch[qi] = qs;
+        }
+        queryShapeHandle = this.m_spatialQueryShapeSlot.handle();
+        queryShapesUploadSpan = Span<GpuPhysicsSpatialQueryShape>(this.m_queryShapeUploadScratch);
+    }
+
+    u32 lbvhPaddedCount = 0u;
+    GpuBuffer<u32> lbvhMortonHandle;
+    GpuBuffer<u32> lbvhMortonTempHandle;
+    GpuBuffer<u32> lbvhRadixHistHandle;
+    GpuBuffer<GpuPhysicsLbvhNode> lbvhNodeHandle;
+    GpuBuffer<u32> lbvhMetaHandle;
+    VectorSingle sceneMin(0.0f);
+    VectorSingle invExtent(1.0f);
+    Span<GpuPhysicsBodyPose> staticPoseSpan;
+    Span<GpuPhysicsBodyPose> sleepingPoseSpan;
+    Span<GpuPhysicsBodyPose> awakePoseSpan;
+    Span<GpuPhysicsShapeProxy> staticShapeSpan;
+    Span<GpuPhysicsShapeProxy> sleepingShapeSpan;
+    Span<GpuPhysicsShapeProxy> awakeShapeSpan;
+    u32 updateAabbOffset = 0u;
+    u32 updateAabbCount = 0u;
+    b8 rebuildSceneAccel = false;
+    b8 useGpuLbvhBounds = false;
+
+    if(canReuseAccel){
+        if(hasAuxUpload && this.m_queryBodyIdToGpuSlotScratch.size() < world.m_bodies.size())
+            this.populateQueryBodyIdToGpuSlotMap(world, queryStaticBodyCount, queryAwakeBodyOffset, residentDirtyActive, resSyncCount, s_AwakeSetIndex);
+        if(useLbvh){
+            lbvhPaddedCount = this.m_cachedQueryLbvhPaddedCount;
+            lbvhMortonHandle = this.m_queryLbvhMortonSlot.handle();
+            lbvhNodeHandle = this.m_queryLbvhNodeSlot.handle();
+            sceneMin = VectorSingle(this.m_cachedQuerySceneMin.x, this.m_cachedQuerySceneMin.y, this.m_cachedQuerySceneMin.z);
+            invExtent = VectorSingle(this.m_cachedQueryInvExtent.x, this.m_cachedQueryInvExtent.y, this.m_cachedQueryInvExtent.z);
+        }
+    }
+    else{
+        this.m_queryAccelCacheValid = false;
+        this.m_queryAwakePosesScratch.clear();
+        if(!queryAwakeShapeValid){
+            this.m_cachedQueryAwakeShapes.clear();
+            if(residentDirtyActive){
+                for(u32 resSlot = 0u; resSlot < resSyncCount; ++resSlot){
+                    u32 bodyId = s_NullIndex;
+                    if(cast<usize>(resSlot) < this.m_residentSlotToBodyIdScratch.size())
+                        bodyId = this.m_residentSlotToBodyIdScratch[resSlot];
+                    if(bodyId >= world.m_bodies.size())
+                        continue;
+                    in Body body = world.m_bodies[bodyId];
+                    if(!body.alive || body.setIndex >= solverSetCount || body.localIndex >= world.m_solverSets[body.setIndex].sims.size())
+                        continue;
+                    AppendBodyQueryShapes(world, body, queryAwakeBodyOffset + resSlot, dataOffSpan, dataMetaSpan, this.m_cachedQueryAwakeShapes);
+                }
+            }
+        }
+        if(cast<usize>(s_AwakeSetIndex) < solverSetCount){
+            in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+            for(usize bi = 0u; bi < awakeSet.sims.size(); ++bi){
+                in BodySim sim = awakeSet.sims[bi];
+                if(sim.bodyId >= world.m_bodies.size())
+                    continue;
+                if(residentDirtyActive && cast<usize>(sim.bodyId) < this.m_residentBodyIdToSlotScratch.size() && this.m_residentBodyIdToSlotScratch[sim.bodyId] < resSyncCount)
+                    continue;
+                in Body body = world.m_bodies[sim.bodyId];
+                if(!body.alive || body.setIndex != s_AwakeSetIndex)
+                    continue;
+                const u32 gpuBodyIdx = queryAwakeBodyOffset + resSyncCount + cast<u32>(this.m_queryAwakePosesScratch.size());
+                this.m_queryAwakePosesScratch.push_back(PackGpuBodyPose(sim));
+                if(!queryAwakeShapeValid)
+                    AppendBodyQueryShapes(world, body, gpuBodyIdx, dataOffSpan, dataMetaSpan, this.m_cachedQueryAwakeShapes);
+            }
+        }
+        this.populateQueryBodyIdToGpuSlotMap(world, queryStaticBodyCount, queryAwakeBodyOffset, residentDirtyActive, resSyncCount, s_AwakeSetIndex);
+        if(!queryAwakeShapeValid){
+            b8 awHasMesh = false;
+            for(usize si = 0u; si < this.m_cachedQueryAwakeShapes.size(); ++si){
+                if(this.m_cachedQueryAwakeShapes[si].bodyIndexTypeShape.y == cast<u32>(ShapeType::Mesh)){
+                    awHasMesh = true;
+                    break;
+                }
+            }
+            this.m_cachedQueryAwakeHasMesh = awHasMesh;
+            this.m_queryAwakeShapeCacheValid = true;
+            this.m_queryAwakeShapeGpuValid = false;
+            this.m_cachedQueryUsedResidentSync = residentDirtyActive;
+            this.m_cachedQueryResidentStepStamp = this.m_residentStepStamp;
+            this.m_cachedQueryResidentBodyCount = resSyncCount;
+            this.m_cachedQueryAwakeWorldIndex = world.m_worldIndex;
+            this.m_cachedQueryAwakeWorldGen = world.m_worldGeneration;
+            this.m_cachedQueryAwakeSetStamp = world.m_awakeSetStamp;
+            this.m_cachedQueryAwakeMemberStamp = awakeVersion;
+            this.m_cachedQueryAwakeGeomBakeStamp = this.m_geomBakeStamp;
+            this.m_cachedQueryAwakeGeomDataStamp = world.m_geomDataStamp;
+            this.m_cachedQueryAwakeStaticBodyCount = queryStaticBodyCount;
+            this.m_cachedQueryAwakeSleepingBodyCount = querySleepingBodyCount;
+            this.m_cachedQueryAwakeStaticShapeCount = queryStaticShapeCount;
+            this.m_cachedQueryAwakeSleepingShapeCount = querySleepingShapeCount;
+        }
+
+        const u32 poseCount = queryAwakeBodyOffset + resSyncCount + cast<u32>(this.m_queryAwakePosesScratch.size());
+        shapeCount = queryAwakeShapeOffset + cast<u32>(this.m_cachedQueryAwakeShapes.size());
+        useLbvh = (world.m_def.useGpuLbvhBroadphase || shapeCount >= 32u) && shapeCount >= 2u && shapeCount <= s_GpuLbvhMaxShapes && this.ensureLbvhPipelines();
+
+        const u32 prevPoseCap = this.m_queryBodyPoseSlot.capacity;
+        const b8 prevPoseUav = this.m_queryBodyPoseSlot.hasValidUav();
+        if(!this.ensureTypedBuffer<GpuPhysicsBodyPose>(graphics, device, heap, Name("physics/gpu/query_body_poses"), Max(poseCount, 1u), false, this.m_queryBodyPoseSlot))
+            return pending;
+        if(!prevPoseUav || this.m_queryBodyPoseSlot.capacity != prevPoseCap){
+            this.m_queryStaticCache.bodyGpuValid = false;
+            this.m_querySleepingCache.bodyGpuValid = false;
+        }
+
+        const u32 prevShapeCap = this.m_queryShapeSlot.capacity;
+        const b8 prevShapeUav = this.m_queryShapeSlot.hasValidUav();
+        if(!this.ensureTypedBuffer<GpuPhysicsShapeProxy>(graphics, device, heap, Name("physics/gpu/query_shapes"), Max(shapeCount, 1u), false, this.m_queryShapeSlot))
+            return pending;
+        if(!prevShapeUav || this.m_queryShapeSlot.capacity != prevShapeCap){
+            this.m_queryStaticCache.shapeGpuValid = false;
+            this.m_querySleepingCache.shapeGpuValid = false;
+            this.m_queryAwakeShapeGpuValid = false;
+        }
+
+        const u32 prevAabbCap = this.m_queryShapeAabbSlot.capacity;
+        const b8 prevAabbUav = this.m_queryShapeAabbSlot.hasValidUav();
+        if(!this.ensureTypedBuffer<GpuPhysicsShapeAabb>(graphics, device, heap, Name("physics/gpu/query_shape_aabbs"), Max(shapeCount, 1u), false, this.m_queryShapeAabbSlot))
+            return pending;
+        const b8 aabbReallocated = !prevAabbUav || this.m_queryShapeAabbSlot.capacity != prevAabbCap;
+
+        if(!this.m_queryStaticCache.bodyGpuValid && !this.m_queryStaticCache.poses.empty())
+            staticPoseSpan = Span<GpuPhysicsBodyPose>(this.m_queryStaticCache.poses);
+        if(!this.m_querySleepingCache.bodyGpuValid && !this.m_querySleepingCache.poses.empty())
+            sleepingPoseSpan = Span<GpuPhysicsBodyPose>(this.m_querySleepingCache.poses);
+        if(!this.m_queryAwakePosesScratch.empty())
+            awakePoseSpan = Span<GpuPhysicsBodyPose>(this.m_queryAwakePosesScratch);
+
+        if(!this.m_queryStaticCache.shapeGpuValid && !this.m_queryStaticCache.shapes.empty())
+            staticShapeSpan = Span<GpuPhysicsShapeProxy>(this.m_queryStaticCache.shapes);
+        if(!this.m_querySleepingCache.shapeGpuValid && !this.m_querySleepingCache.shapes.empty())
+            sleepingShapeSpan = Span<GpuPhysicsShapeProxy>(this.m_querySleepingCache.shapes);
+        if(!this.m_queryAwakeShapeGpuValid && !this.m_cachedQueryAwakeShapes.empty())
+            awakeShapeSpan = Span<GpuPhysicsShapeProxy>(this.m_cachedQueryAwakeShapes);
+
+        updateAabbOffset = queryAwakeShapeOffset;
+        if(aabbReallocated || !this.m_queryStaticCache.shapeGpuValid || !this.m_queryStaticCache.bodyGpuValid)
+            updateAabbOffset = 0u;
+        else if(!this.m_querySleepingCache.shapeGpuValid || !this.m_querySleepingCache.bodyGpuValid)
+            updateAabbOffset = queryStaticShapeCount;
+        updateAabbCount = shapeCount - updateAabbOffset;
+
+        if(useLbvh){
+            const b8 useLbvhRadix = shapeCount > s_GpuLbvhLocalSortSize;
+            lbvhPaddedCount = shapeCount;
+            if(!useLbvhRadix)
+                lbvhPaddedCount = ComputeNextPow2AtLeast2(shapeCount);
+            if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/query_lbvh_morton"), lbvhPaddedCount * 2u, false, this.m_queryLbvhMortonSlot))
+                return pending;
+            if(!this.ensureTypedBuffer<GpuPhysicsLbvhNode>(graphics, device, heap, Name("physics/gpu/query_lbvh_nodes"), shapeCount * 2u - 1u, false, this.m_queryLbvhNodeSlot))
+                return pending;
+            if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/lbvh_meta"), (shapeCount * 2u - 1u) * 2u, false, this.m_lbvhMetaSlot))
+                return pending;
+            if(useLbvhRadix){
+                const u32 numBlocks = (shapeCount + s_GpuLbvhRadixBlockSize - 1u) / s_GpuLbvhRadixBlockSize;
+                if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/lbvh_morton_temp"), shapeCount * 2u, false, this.m_lbvhMortonTempSlot))
+                    return pending;
+                if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/lbvh_radix_hist"), (numBlocks + 1u) * 256u, false, this.m_lbvhRadixHistSlot))
+                    return pending;
+                lbvhMortonTempHandle = this.m_lbvhMortonTempSlot.handle();
+                lbvhRadixHistHandle = this.m_lbvhRadixHistSlot.handle();
+            }
+            lbvhMortonHandle = this.m_queryLbvhMortonSlot.handle();
+            lbvhNodeHandle = this.m_queryLbvhNodeSlot.handle();
+            lbvhMetaHandle = this.m_lbvhMetaSlot.handle();
+
+            useGpuLbvhBounds = residentDirtyActive;
+            if(!useGpuLbvhBounds){
+                VectorSingle bMin(s_MaxF32);
+                VectorSingle bMax(-s_MaxF32);
+                b8 hasBounds = false;
+                VectorSingle fullMin(s_MaxF32);
+                VectorSingle fullMax(-s_MaxF32);
+                b8 hasFull = false;
+                this.m_queryStaticCache.accumulateBoundsInto(bMin, bMax, hasBounds, fullMin, fullMax, hasFull);
+                this.m_querySleepingCache.accumulateBoundsInto(bMin, bMax, hasBounds, fullMin, fullMax, hasFull);
+                const u32 nonResBodyOffset = queryAwakeBodyOffset + resSyncCount;
+                for(usize si = 0u; si < this.m_cachedQueryAwakeShapes.size(); ++si){
+                    in GpuPhysicsShapeProxy sp = this.m_cachedQueryAwakeShapes[si];
+                    const u32 bodyIdx = sp.bodyIndexTypeShape.x;
+                    if(bodyIdx >= nonResBodyOffset){
+                        const u32 nonResIdx = bodyIdx - nonResBodyOffset;
+                        if(cast<usize>(nonResIdx) < this.m_queryAwakePosesScratch.size())
+                            AccumulateQueryShapeBounds(this.m_queryAwakePosesScratch[nonResIdx], sp, bMin, bMax, hasBounds, fullMin, fullMax, hasFull);
+                    }
+                }
+                FinalizeQuerySceneBoundsForLbvh(bMin, bMax, hasBounds, fullMin, fullMax, hasFull, sceneMin, invExtent);
+            }
+        }
+        rebuildSceneAccel = (shapeCount > 0u);
+        if(rebuildSceneAccel && !this.ensureBroadphasePipelines())
+            return pending;
+    }
+
+    Span<GpuPhysicsSpatialQueryAux> auxUploadSpan;
+    if(hasAuxUpload){
+        this.m_queryAuxUploadScratch.resize(queryCount);
+        for(u32 qi = 0u; qi < queryCount; ++qi){
+            GpuPhysicsSpatialQueryAux mapped;
+            mapped.ignoreBodyId = s_NullIndex;
+            mapped.ignoreShapeId = s_NullIndex;
+            mapped.groupIndex = 0;
+            mapped.pad = 0u;
+            if(cast<usize>(qi) < queryAux.size()){
+                mapped = queryAux[qi];
+                if(mapped.ignoreBodyId != s_NullIndex){
+                    if(cast<usize>(mapped.ignoreBodyId) < this.m_queryBodyIdToGpuSlotScratch.size())
+                        mapped.ignoreBodyId = this.m_queryBodyIdToGpuSlotScratch[mapped.ignoreBodyId];
+                    else
+                        mapped.ignoreBodyId = s_NullIndex;
+                }
+            }
+            this.m_queryAuxUploadScratch[qi] = mapped;
+        }
+        auxUploadSpan = Span<GpuPhysicsSpatialQueryAux>(this.m_queryAuxUploadScratch);
+    }
+
+    const u32 hullUpOff = this.m_geomArenaUploadedBytes;
+    const u32 nodeUpOff = this.m_meshNodeUploadedCount;
+    const u32 triUpOff = this.m_meshTriUploadedCount;
+    const Span<u8> geomArenaSpan = this.sliceTailSpan<u8>(this.m_cachedGeomArenaBytes, hullUpOff);
+    const Span<GpuPhysicsMeshBvhNode> meshNodeSpan = this.sliceTailSpan<GpuPhysicsMeshBvhNode>(this.m_cachedMeshNodes, nodeUpOff);
+    const Span<GpuPhysicsMeshTriangle> meshTriSpan = this.sliceTailSpan<GpuPhysicsMeshTriangle>(this.m_cachedMeshTris, triUpOff);
+
+    GpuBuffer<GpuPhysicsBodySim> resSyncSimHandle;
+    GpuBuffer<GpuPhysicsBodyOut> resSyncOutHandle;
+    if(residentDirtyActive){
+        resSyncSimHandle = this.m_solverBodySimSlot.handle();
+        resSyncOutHandle = this.m_bodyOutSlot.handle();
+    }
+
+    b8 hasStandardQueries = false;
+    b8 hasShapeQueries = false;
+    b8 hasRotShapeQueries = false;
+    for(usize qi = 0u; qi < queries.size(); ++qi){
+        const u32 qType = queries[qi].params.x;
+        if(qType == s_GpuQueryTypeShapeCast && (queries[qi].params.w & s_GpuQueryFlagHasRotation) != 0u)
+            hasRotShapeQueries = true;
+        else if(qType == s_GpuQueryTypeShapeCast || qType == s_GpuQueryTypeOverlapShape)
+            hasShapeQueries = true;
+        else
+            hasStandardQueries = true;
+        if(hasStandardQueries && hasShapeQueries && hasRotShapeQueries)
+            break;
+    }
+
+    const b8 queryHasMesh = this.m_queryStaticCache.hasMesh || this.m_querySleepingCache.hasMesh || this.m_cachedQueryAwakeHasMesh;
+    if(hasStandardQueries){
+        if(queryHasMesh){
+            if(!this.ensurePipeline(GpuShaderId(SpatialQueryKernel<PhysicsSpatialQueryProfile::StandardMesh>), s_PhysicsShaderDefaultVariant))
+                return pending;
+        }
+        else{
+            if(!this.ensurePipeline(GpuShaderId(SpatialQueryKernel<PhysicsSpatialQueryProfile::StandardNoMesh>), s_PhysicsShaderDefaultVariant))
+                return pending;
+        }
+    }
+    if(hasShapeQueries){
+        if(!this.ensurePipeline(GpuShaderId(SpatialQueryKernel<PhysicsSpatialQueryProfile::ShapeOp>), s_PhysicsShaderDefaultVariant))
+            return pending;
+    }
+    if(hasRotShapeQueries){
+        if(!this.ensurePipeline(GpuShaderId(SpatialQueryKernel<PhysicsSpatialQueryProfile::RotShapeCast>), s_PhysicsShaderDefaultVariant))
+            return pending;
+    }
+
+    GpuRawBuffer queryGeomArenaHandle;
+    if(this.m_geomArenaSlot.hasValidView())
+        queryGeomArenaHandle = this.m_geomArenaSlot.handle();
+
+    this.m_pipelineCache.deref().beginFrame();
+    if(!this.m_retiredComputeBuffers.empty())
+        this.reclaimRetiredComputeBuffers(device, heap);
+    if(!this.ensureComputeQueue(device))
+        return pending;
+
+    PendingRecordingLease heapLease = heap.acquirePendingRecordingLease();
+    if(!heapLease.valid())
+        return pending;
+
+    PhysicsBatchSpatialQueryComputeParams sqParams;
+    sqParams.bodyPoses = this.m_queryBodyPoseSlot.handle();
+    sqParams.shapes = this.m_queryShapeSlot.handle();
+    sqParams.shapeAabbs = this.m_queryShapeAabbSlot.handle();
+    sqParams.lbvhMorton = lbvhMortonHandle;
+    sqParams.lbvhMortonTemp = lbvhMortonTempHandle;
+    sqParams.lbvhRadixHist = lbvhRadixHistHandle;
+    sqParams.lbvhNodes = lbvhNodeHandle;
+    sqParams.lbvhMeta = lbvhMetaHandle;
+    sqParams.queriesHandle = this.m_spatialQuerySlot.handle();
+    sqParams.resultsHandle = this.m_spatialQueryResultSlot.handle();
+    sqParams.auxHandle = auxHandle;
+    sqParams.multiHitHandle = multiHitHandle;
+    sqParams.queryShapeHandle = queryShapeHandle;
+    sqParams.maxHitsPerQuery = maxHitsPerQuery;
+    sqParams.geomArena = queryGeomArenaHandle;
+    sqParams.meshNodesHandle = this.m_meshNodeSlot.handle();
+    sqParams.meshTrisHandle = this.m_meshTriSlot.handle();
+    sqParams.residentBodySims = resSyncSimHandle;
+    sqParams.residentBodyOuts = resSyncOutHandle;
+    sqParams.residentSyncCount = resSyncCount;
+    sqParams.residentPoseOffset = queryAwakeBodyOffset;
+    sqParams.updateAabbOffset = updateAabbOffset;
+    sqParams.updateAabbCount = updateAabbCount;
+    sqParams.shapeCount = shapeCount;
+    sqParams.queryCount = queryCount;
+    sqParams.useLbvh = useLbvh;
+    sqParams.useGpuLbvhBounds = useGpuLbvhBounds;
+    sqParams.rebuildSceneAccel = rebuildSceneAccel;
+    sqParams.hasStandardQueries = hasStandardQueries;
+    sqParams.queryHasMesh = queryHasMesh;
+    sqParams.hasShapeQueries = hasShapeQueries;
+    sqParams.hasRotShapeQueries = hasRotShapeQueries;
+    sqParams.lbvhPaddedCount = lbvhPaddedCount;
+    sqParams.lbvhSceneMin = f32x4(sceneMin, 0.0f);
+    sqParams.lbvhInvExtent = f32x4(invExtent, 0.0f);
+
+    const u64 batchEpoch = ++this.m_graphDeclarationEpoch;
+    Name batchPrefix = Name("physics/gpu/spatial_query_batch");
+    const Expected<Name> batchPrefixRes = BuildPhysicsIndexedName(batchPrefix, batchEpoch);
+    if(batchPrefixRes.has_value())
+        batchPrefix = batchPrefixRes.value();
+
+    const Expected<QueueSubmissionToken> token = graphics.standaloneGraph().submitStandaloneTaskGraph(
+        lambda[
+            mut this,
+            mut graphics,
+            mut device,
+            in batchPrefix,
+            in sqParams,
+            in staticPoseSpan,
+            in sleepingPoseSpan,
+            in awakePoseSpan,
+            in staticShapeSpan,
+            in sleepingShapeSpan,
+            in awakeShapeSpan,
+            in queries,
+            in auxUploadSpan,
+            in queryShapesUploadSpan,
+            in geomArenaSpan,
+            in extraQueryHullVerts,
+            in meshNodeSpan,
+            in meshTriSpan,
+            in queryStaticBodyCount,
+            in queryAwakeBodyOffset,
+            in resSyncCount,
+            in queryStaticShapeCount,
+            in queryAwakeShapeOffset,
+            in hullUpOff,
+            in extraHullUpOff,
+            in nodeUpOff,
+            in triUpOff,
+            in residentDirtyActive,
+            in rebuildSceneAccel,
+            in updateAabbCount,
+            in shapeCount,
+            in lbvhPaddedCount,
+            in useLbvh,
+            in hasAuxUpload,
+            in useMultiHit,
+            in maxHitsPerQuery,
+            in queryCount,
+            in queryGeomArenaHandle
+        ](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+            Vector<GpuExternalCompletionId> extWaits;
+            if(!this.importPhysicsExternalWaits(device, graph, batchPrefix, Span<QueueSubmissionToken>(), extWaits))
+                return MakeUnexpected(Failure());
+
+            GpuTaskId chainDep;
+            b8 appliedExt = false;
+            const Span<GpuExternalCompletionId> extWaitSpan(extWaits);
+            u64 upIdx = 0u;
+
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsBodyPose>(graph, this.m_queryBodyPoseSlot.buffer(), staticPoseSpan, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload query static poses", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsBodyPose>(graph, this.m_queryBodyPoseSlot.buffer(), sleepingPoseSpan, cast<u64>(queryStaticBodyCount) * cast<u64>(size_of<GpuPhysicsBodyPose>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload query sleeping poses", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsBodyPose>(graph, this.m_queryBodyPoseSlot.buffer(), awakePoseSpan, cast<u64>(queryAwakeBodyOffset + resSyncCount) * cast<u64>(size_of<GpuPhysicsBodyPose>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload query awake poses", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsShapeProxy>(graph, this.m_queryShapeSlot.buffer(), staticShapeSpan, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload query static shapes", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsShapeProxy>(graph, this.m_queryShapeSlot.buffer(), sleepingShapeSpan, cast<u64>(queryStaticShapeCount) * cast<u64>(size_of<GpuPhysicsShapeProxy>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload query sleeping shapes", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsShapeProxy>(graph, this.m_queryShapeSlot.buffer(), awakeShapeSpan, cast<u64>(queryAwakeShapeOffset) * cast<u64>(size_of<GpuPhysicsShapeProxy>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload query awake shapes", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+
+            if(!this.appendStandaloneGraphUploadBytes(graph, this.m_geomArenaSlot.buffer(), geomArenaSpan, cast<u64>(hullUpOff), ResourceStates::Common, batchPrefix, upIdx++, "Physics upload query geom arena", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+            if(!this.appendStandaloneGraphUpload<f32x4>(graph, this.m_geomArenaSlot.buffer(), extraQueryHullVerts, cast<u64>(extraHullUpOff), ResourceStates::Common, batchPrefix, upIdx++, "Physics upload extra query hull verts", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsMeshBvhNode>(graph, this.m_meshNodeSlot.buffer(), meshNodeSpan, cast<u64>(nodeUpOff) * cast<u64>(size_of<GpuPhysicsMeshBvhNode>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload query mesh nodes", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsMeshTriangle>(graph, this.m_meshTriSlot.buffer(), meshTriSpan, cast<u64>(triUpOff) * cast<u64>(size_of<GpuPhysicsMeshTriangle>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload query mesh tris", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsSpatialQuery>(graph, this.m_spatialQuerySlot.buffer(), queries, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload spatial queries", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+            if(hasAuxUpload && !this.appendStandaloneGraphUpload<GpuPhysicsSpatialQueryAux>(graph, this.m_spatialQueryAuxSlot.buffer(), auxUploadSpan, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload spatial query aux", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+            if(!queryShapesUploadSpan.empty() && !this.appendStandaloneGraphUpload<GpuPhysicsSpatialQueryShape>(graph, this.m_spatialQueryShapeSlot.buffer(), queryShapesUploadSpan, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload spatial query shapes", extWaitSpan, appliedExt, chainDep))
+                return MakeUnexpected(Failure());
+
+            GpuGraphResourceUseCollector<24u> collector(true);
+            GpuTaskResourceAccess poseAccess = GpuTaskResourceAccess::Read;
+            if(rebuildSceneAccel && resSyncCount > 0u)
+                poseAccess = GpuTaskResourceAccess::ReadWrite;
+            GpuTaskResourceAccess aabbAccess = GpuTaskResourceAccess::Read;
+            if(rebuildSceneAccel && updateAabbCount > 0u)
+                aabbAccess = GpuTaskResourceAccess::ReadWrite;
+
+            b8 usesOk =
+                this.addPhysicsBufferUse(graph, this.m_queryBodyPoseSlot.buffer(), "Physics query body poses", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, poseAccess, collector)
+                && this.addPhysicsBufferUse(graph, this.m_queryShapeSlot.buffer(), "Physics query shapes", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector)
+                && this.addPhysicsBufferUse(graph, this.m_queryShapeAabbSlot.buffer(), "Physics query shape AABBs", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, aabbAccess, collector)
+                && this.addPhysicsBufferUse(graph, this.m_spatialQuerySlot.buffer(), "Physics spatial queries", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector)
+                && this.addPhysicsBufferUse(graph, this.m_spatialQueryResultSlot.buffer(), "Physics spatial query results", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write, collector)
+            ;
+            if(rebuildSceneAccel && resSyncCount > 0u && residentDirtyActive){
+                usesOk = usesOk
+                    && this.addPhysicsBufferUse(graph, this.m_solverBodySimSlot.buffer(), "Physics resident body sims", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector)
+                    && this.addPhysicsBufferUse(graph, this.m_bodyOutSlot.buffer(), "Physics body outputs", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector)
+                ;
+            }
+            if(useLbvh){
+                if(rebuildSceneAccel && shapeCount >= 2u && lbvhPaddedCount >= 2u){
+                    usesOk = usesOk
+                        && this.addPhysicsBufferUse(graph, this.m_queryLbvhMortonSlot.buffer(), "Physics query LBVH morton", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector)
+                        && this.addPhysicsBufferUse(graph, this.m_queryLbvhNodeSlot.buffer(), "Physics query LBVH nodes", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector)
+                        && this.addPhysicsBufferUse(graph, this.m_lbvhMetaSlot.buffer(), "Physics LBVH meta", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector)
+                    ;
+                    if(sqParams.lbvhMortonTemp.valid() && this.m_lbvhMortonTempSlot.hasValidUav())
+                        usesOk = usesOk && this.addPhysicsBufferUse(graph, this.m_lbvhMortonTempSlot.buffer(), "Physics LBVH morton temp", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector);
+                    if(sqParams.lbvhRadixHist.valid() && this.m_lbvhRadixHistSlot.hasValidUav())
+                        usesOk = usesOk && this.addPhysicsBufferUse(graph, this.m_lbvhRadixHistSlot.buffer(), "Physics LBVH radix hist", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector);
+                }
+                else if(this.m_queryLbvhNodeSlot.hasValidUav())
+                    usesOk = usesOk && this.addPhysicsBufferUse(graph, this.m_queryLbvhNodeSlot.buffer(), "Physics query LBVH nodes", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector);
+            }
+            if(hasAuxUpload)
+                usesOk = usesOk && this.addPhysicsBufferUse(graph, this.m_spatialQueryAuxSlot.buffer(), "Physics spatial query aux", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector);
+            if(useMultiHit)
+                usesOk = usesOk && this.addPhysicsBufferUse(graph, this.m_spatialQueryMultiHitSlot.buffer(), "Physics spatial query multi hits", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write, collector);
+            if(!queryShapesUploadSpan.empty())
+                usesOk = usesOk && this.addPhysicsBufferUse(graph, this.m_spatialQueryShapeSlot.buffer(), "Physics spatial query shapes", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector);
+            if(queryGeomArenaHandle.valid())
+                usesOk = usesOk && this.addPhysicsBufferUse(graph, this.m_geomArenaSlot.buffer(), "Physics geom arena", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, collector);
+            if(this.m_meshNodeSlot.hasValidUav())
+                usesOk = usesOk && this.addPhysicsBufferUse(graph, this.m_meshNodeSlot.buffer(), "Physics mesh BVH nodes", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector);
+            if(this.m_meshTriSlot.hasValidUav())
+                usesOk = usesOk && this.addPhysicsBufferUse(graph, this.m_meshTriSlot.buffer(), "Physics mesh triangles", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector);
+            if(!usesOk)
+                return MakeUnexpected(Failure());
+
+            const Expected<Name> compNameRes = DeriveName(batchPrefix, ".compute");
+            if(!compNameRes.has_value())
+                return MakeUnexpected(Failure());
+            GpuTaskSchedulingHint compSched;
+            compSched.cost = GpuTaskCostHint::Medium;
+            compSched.allowPacketMerge = true;
+            compSched.mergeWithPrevious = chainDep.valid();
+            GpuTaskDesc compDesc;
+            compDesc.setIdentity(compNameRes.value())
+                .setMarkerLabel("Physics batch spatial query")
+                .setScheduling(compSched)
+                .setResourceUses(collector.span())
+            ;
+            if(chainDep.valid())
+                compDesc.setDependency(chainDep);
+            else if(!appliedExt && !extWaits.empty()){
+                compDesc.setExternalDependencies(extWaitSpan);
+                appliedExt = true;
+            }
+
+            GpuGraphComputePass computePass(graph, compDesc, graphics, this.m_pipelineCache.deref());
+            computePass.setRequiresPrimaryGraphicsQueue(false);
+            const Expected<GpuTaskId> compTaskRes = computePass.submitBatch(
+                lambda[in sqParams](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext recordContext) -> b8{
+                    return RecordGpuBatchSpatialQueryCompute(ctx, sqParams);
+                }
+            );
+            if(!compTaskRes.has_value())
+                return MakeUnexpected(Failure());
+            chainDep = compTaskRes.value();
+
+            GpuGraphResourceId resultRes;
+            const Expected<Name> resRbNameRes = DeriveName(batchPrefix, ".results_rb");
+            if(
+                !this.importPhysicsBufferForGraph(graph, this.m_spatialQueryResultSlot.buffer(), "Physics spatial query results", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), resultRes)
+                || !resRbNameRes.has_value()
+            )
+                return MakeUnexpected(Failure());
+
+            GpuTaskSchedulingHint rbSched;
+            rbSched.cost = GpuTaskCostHint::Tiny;
+            rbSched.allowPacketMerge = false;
+            GpuTaskDesc resRbDesc;
+            resRbDesc.setIdentity(resRbNameRes.value())
+                .setMarkerLabel("Physics spatial query results readback")
+                .setScheduling(rbSched)
+                .setDependency(chainDep)
+            ;
+            GpuTaskLifecycleHooks resRbHooks;
+            resRbHooks.setAccepted(lambda[mut this](in QueueSubmissionToken acceptedTok) -> void{
+                this.m_spatialQueryResultReadback.attachToken(acceptedTok);
+            });
+            resRbHooks.setDiscarded(lambda[mut this]() -> void{
+                this.m_spatialQueryResultReadback.cancel();
+            });
+            const Expected<GpuTaskId> resRbTaskRes = this.m_spatialQueryResultReadback.scheduleGraphReadback(
+                graph,
+                resRbDesc,
+                device,
+                resultRes,
+                queryCount,
+                0u,
+                ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
+                this.nextUniqueBufferDebugName(Name("physics/gpu/spatial_query_results_rb")),
+                resRbHooks
+            );
+            if(!resRbTaskRes.has_value())
+                return MakeUnexpected(Failure());
+            chainDep = resRbTaskRes.value();
+
+            if(useMultiHit){
+                GpuGraphResourceId multiRes;
+                const Expected<Name> multiRbNameRes = DeriveName(batchPrefix, ".multi_hits_rb");
+                if(
+                    !this.importPhysicsBufferForGraph(graph, this.m_spatialQueryMultiHitSlot.buffer(), "Physics spatial query multi hits", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), multiRes)
+                    || !multiRbNameRes.has_value()
+                ){
+                    this.m_spatialQueryResultReadback.cancel();
+                    return MakeUnexpected(Failure());
+                }
+                GpuTaskDesc multiRbDesc;
+                multiRbDesc.setIdentity(multiRbNameRes.value())
+                    .setMarkerLabel("Physics spatial query multi hits readback")
+                    .setScheduling(rbSched)
+                    .setDependency(chainDep)
+                ;
+                GpuTaskLifecycleHooks multiRbHooks;
+                multiRbHooks.setAccepted(lambda[mut this](in QueueSubmissionToken acceptedTok) -> void{
+                    this.m_spatialQueryMultiHitReadback.attachToken(acceptedTok);
+                });
+                multiRbHooks.setDiscarded(lambda[mut this]() -> void{
+                    this.m_spatialQueryMultiHitReadback.cancel();
+                });
+                const Expected<GpuTaskId> multiRbTaskRes = this.m_spatialQueryMultiHitReadback.scheduleGraphReadback(
+                    graph,
+                    multiRbDesc,
+                    device,
+                    multiRes,
+                    queryCount * maxHitsPerQuery,
+                    0u,
+                    ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
+                    this.nextUniqueBufferDebugName(Name("physics/gpu/spatial_query_multi_hits_rb")),
+                    multiRbHooks
+                );
+                if(!multiRbTaskRes.has_value()){
+                    this.m_spatialQueryResultReadback.cancel();
+                    return MakeUnexpected(Failure());
+                }
+                chainDep = multiRbTaskRes.value();
+            }
+
+            return Expected<GpuTaskId>(chainDep);
+        },
+        GpuPhysicalQueueId()
+    );
+    if(!token.has_value())
+        return pending;
+    this.recordComputeToken(token.value());
+
+    this.markStaticGeomUploaded();
+
+    if(!canReuseAccel){
+        this.m_queryStaticCache.bodyGpuValid = true;
+        this.m_queryStaticCache.shapeGpuValid = true;
+        this.m_querySleepingCache.bodyGpuValid = true;
+        this.m_querySleepingCache.shapeGpuValid = true;
+        this.m_queryAwakeShapeGpuValid = true;
+        this.m_queryAccelCacheValid = true;
+        this.m_cachedQueryResidentGpuPoseStamp = this.m_residentGpuPoseStamp;
+        this.m_cachedQueryUseLbvh = useLbvh;
+        this.m_cachedQueryPoseStamp = poseVersion;
+        this.m_cachedQueryStepStamp = stepVersion;
+        this.m_cachedQueryShapeCount = shapeCount;
+        this.m_cachedQueryLbvhPaddedCount = lbvhPaddedCount;
+        this.m_cachedQuerySceneMin = f32x4(sceneMin, 0.0f);
+        this.m_cachedQueryInvExtent = f32x4(invExtent, 0.0f);
+    }
+
+    const b8 needCpuFallbackCopies =
+        hasShapeQueries
+        || !cpuQueryShapes.empty()
+        || useLbvh
+        || queryHasMesh
+        || world.m_gpuUnsupportedGeomRefTotal != 0u
+        || world.m_gpuUnsupportedFilterShapeCount != 0u
+    ;
+    pending.token = token.value();
+    this.m_spatialQueryBatchInFlight = true;
+    this.populateSpatialQueryPendingInputs(
+        queries,
+        queryAux,
+        cpuQueryShapes,
+        cpuQueryTransforms,
+        cpuQueryEndRotations,
+        cpuQueryHasRotation,
+        maxHitsPerQuery,
+        resSyncCount,
+        hasAuxUpload,
+        useMultiHit,
+        residentDirtyActive,
+        false,
+        needCpuFallbackCopies,
+        pending
+    );
+    return pending;
+}
+
+b8 PhysicsGpuDispatcherState::isSpatialQueryBatchReady(in PhysicsBatchSpatialQueryPending pending){
+    if(!pending.valid)
+        return false;
+    if(pending.queryCount == 0u || pending.forceCpuFallbackAll)
+        return true;
+    if(!pending.token.valid() || !this.validateResources() || !this.m_graphics.has_value())
+        return false;
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    return device.isSubmissionTokenComplete(pending.token);
+}
+
+void PhysicsGpuDispatcherState::resetSpatialQueryBatchScratch(in usize n, in b8 reserveEndRotations){
+    this.m_queryBatchQueriesScratch.clear();
+    this.m_queryBatchQueriesScratch.reserve(n);
+    this.m_queryBatchAuxScratch.clear();
+    this.m_queryBatchAuxScratch.reserve(n);
+    this.m_queryShapeUploadScratch.clear();
+    this.m_queryShapeUploadScratch.reserve(n);
+    this.m_queryHullTempScratch.clear();
+    this.m_queryBatchCpuShapesScratch.clear();
+    this.m_queryBatchCpuShapesScratch.reserve(n);
+    this.m_queryBatchCpuTransformsScratch.clear();
+    this.m_queryBatchCpuTransformsScratch.reserve(n);
+    this.m_queryBatchCpuEndRotationsScratch.clear();
+    this.m_queryBatchCpuHasRotationScratch.clear();
+    if(reserveEndRotations){
+        this.m_queryBatchCpuEndRotationsScratch.reserve(n);
+        this.m_queryBatchCpuHasRotationScratch.reserve(n);
+    }
+}
+
+PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitCastShapeBatchGpuAsync(
+    in PhysicsWorld world,
+    in Span<ShapeProxy> queryProxies,
+    in Span<ShapeCastInput> inputs,
+    in u32 maxHitsPerQuery
+){
+    PhysicsBatchSpatialQueryPending invalidPending;
+    if(queryProxies.size() != inputs.size())
+        return invalidPending;
+    if(queryProxies.empty()){
+        invalidPending.valid = true;
+        return invalidPending;
+    }
+    const usize n = queryProxies.size();
+    this.resetSpatialQueryBatchScratch(n, true);
+    b8 anyAux = false;
+
+    for(usize i = 0u; i < n; ++i){
+        in ShapeProxy qp = queryProxies[i];
+        in ShapeCastInput sci = inputs[i];
+        const f32 extraR = Max(sci.radius, 0.0f);
+
+        GpuPhysicsSpatialQuery q;
+        q.originMin = f32x4(sci.originTransform.position.x, sci.originTransform.position.y, sci.originTransform.position.z, extraR);
+        q.dirMax = f32x4(sci.translation.x, sci.translation.y, sci.translation.z, 1.0f);
+        u32 qFlags = 0u;
+        if(sci.hitSensors)
+            qFlags |= s_GpuQueryFlagIncludeSensors;
+        if(maxHitsPerQuery > 0u)
+            qFlags |= s_GpuQueryFlagMultiHit;
+        if(sci.filter.groupIndex != 0)
+            qFlags |= s_GpuQueryFlagUseGroupIndex | ((cast<u32>(cast<i16>(sci.filter.groupIndex)) & 0xffffu) << 16u);
+
+        GpuPhysicsSpatialQueryAux aux;
+        ApplySpatialQueryIgnoreAux(sci.filter.groupIndex != 0, sci.filter.groupIndex, sci.ignoreBodyId, sci.ignoreShapeId, qFlags, aux, anyAux);
+
+        GpuPhysicsSpatialQueryShape qShape;
+        qShape.proxy = PackQueryShapeProxy(qp, extraR, sci.originTransform, this.m_queryHullTempScratch);
+        if(sci.hasRotation){
+            const VectorSingle qStart = SafeNormalizeQuat(VectorSingle(sci.originTransform.rotation));
+            const VectorSingle qEnd = SafeNormalizeQuat(VectorSingle(sci.endRotation));
+            VectorSingle qDelta = SafeNormalizeQuat(QuaternionMultiply(qEnd, QuaternionConjugate(qStart)));
+            if(qDelta.w < 0.0f)
+                qDelta = VectorSingle(0.0f) - qDelta;
+            qShape.deltaRotation = f32x4(qDelta.x, qDelta.y, qDelta.z, qDelta.w);
+            qFlags |= s_GpuQueryFlagHasRotation;
+        }
+        q.params = u32x4(s_GpuQueryTypeShapeCast, cast<u32>(sci.filter.categoryBits), cast<u32>(sci.filter.maskBits), qFlags);
+
+        this.m_queryBatchQueriesScratch.push_back(q);
+        this.m_queryBatchAuxScratch.push_back(aux);
+        this.m_queryShapeUploadScratch.push_back(qShape);
+        this.m_queryBatchCpuShapesScratch.push_back(qp);
+        this.m_queryBatchCpuTransformsScratch.push_back(sci.originTransform);
+        this.m_queryBatchCpuEndRotationsScratch.push_back(sci.endRotation);
+        u8 hasRotByte = 0u;
+        if(sci.hasRotation)
+            hasRotByte = 1u;
+        this.m_queryBatchCpuHasRotationScratch.push_back(hasRotByte);
+    }
+
+    Span<GpuPhysicsSpatialQueryAux> auxSpan;
+    if(anyAux)
+        auxSpan = Span<GpuPhysicsSpatialQueryAux>(this.m_queryBatchAuxScratch);
+    const Span<GpuPhysicsSpatialQuery> qSpan(this.m_queryBatchQueriesScratch);
+    const Span<GpuPhysicsSpatialQueryShape> shSpan(this.m_queryShapeUploadScratch);
+    const Span<f32x4> hullSpan(this.m_queryHullTempScratch);
+    const Span<ShapeProxy> cpuShSpan(this.m_queryBatchCpuShapesScratch);
+    const Span<Transform3D> cpuXfSpan(this.m_queryBatchCpuTransformsScratch);
+    const Span<f32x4> cpuEndRotSpan(this.m_queryBatchCpuEndRotationsScratch);
+    const Span<u8> cpuHasRotSpan(this.m_queryBatchCpuHasRotationScratch);
+    return this.submitBatchSpatialQueriesAsyncWithShapes(
+        world,
+        qSpan,
+        auxSpan,
+        shSpan,
+        hullSpan,
+        cpuShSpan,
+        cpuXfSpan,
+        cpuEndRotSpan,
+        cpuHasRotSpan,
+        maxHitsPerQuery
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,1141 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/physics_mesh_fixture.adhd>
+#include <impl/ecs_physics/system.adhd>
+#include <impl/ecs_physics/simulation/snapshot.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyPhysicsEdgeCases_ConstraintGraphOverflowColor23(){
+    PhysicsWorld physWorld;
+
+    WorldDef wd;
+    wd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    wd.enableSleep = false;
+    physWorld.setWorldDef(wd);
+
+    BodyDef hubDef;
+    hubDef.type = BodyType::Dynamic;
+    hubDef.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    const BodyId hubId = physWorld.createBody(hubDef).value();
+    ShapeDef hubShapeDef;
+    hubShapeDef.density = 10.0f;
+    ASSERT_TRUE(physWorld.createSphereShape(hubId, hubShapeDef, MakeSphereShape(VectorSingle(0.0f), 2.0f).value()).has_value());
+
+    const f32 satRadius = 0.35f;
+    const f32 orbitR = 2.0f + satRadius - 0.03f;
+    const SphereShape satSphere = MakeSphereShape(VectorSingle(0.0f), satRadius).value();
+    ShapeDef satShapeDef;
+    satShapeDef.density = 1.0f;
+
+    Vector<BodyId> satellites;
+    const u32 satCount = 28u;
+    const f32 goldenAngle = 2.39996323f;
+    for(u32 i = 0u; i < satCount; ++i){
+        const f32 t = (cast<f32>(i) + 0.5f) / cast<f32>(satCount);
+        const f32 y = 1.0f - 2.0f * t;
+        const VectorSingle radSqRaw(1.0f - y * y);
+        const VectorSingle radSq = VectorSelect(radSqRaw, VectorSingle(0.0f), VectorGreater(VectorSingle(0.0f), radSqRaw));
+        const f32 r = VectorSqrt(radSq).x;
+        const f32 theta = goldenAngle * cast<f32>(i);
+        VectorSingle sinTheta(0.0f);
+        VectorSingle cosTheta(0.0f);
+        VectorSinCos(sinTheta, cosTheta, VectorSingle(theta));
+        const VectorSingle dirXZ = VectorSingle(cosTheta.x, 0.0f, sinTheta.x, 0.0f) * VectorSingle(r) + VectorSingle(0.0f, y, 0.0f, 0.0f);
+
+        BodyDef bd;
+        bd.type = BodyType::Dynamic;
+        bd.position = f32x4(dirXZ * VectorSingle(orbitR), 0.0f);
+        const BodyId satId = physWorld.createBody(bd).value();
+        ASSERT_TRUE(physWorld.createSphereShape(satId, satShapeDef, satSphere).has_value());
+        satellites.push_back(satId);
+    }
+
+    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
+    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
+
+    const WorldStepStats stats = physWorld.lastStepStats();
+    EXPECT_GE(stats.contactCount, satCount);
+    EXPECT_GT(stats.overflowContactCount, 0u);
+    for(usize i = 0u; i < satellites.size(); ++i){
+        const Expected<Transform3D> xf = physWorld.tryGetBodyTransform(satellites[i]);
+        ASSERT_TRUE(xf.has_value());
+        EXPECT_TRUE(IsValidPositionVec3(VectorSingle(xf.value().position)));
+    }
+}
+
+void VerifyPhysicsEdgeCases_SpeculativeContactAndFastImpact(){
+    PhysicsWorld physWorld;
+
+    BodyDef floorDef;
+    floorDef.type = BodyType::Static;
+    floorDef.position = f32x4(0.0f, -0.05f, 0.0f, 0.0f);
+    const BodyId floorId = physWorld.createBody(floorDef).value();
+    ShapeDef floorSd;
+    ASSERT_TRUE(physWorld.createHullShape(floorId, floorSd, MakeBoxHull(5.0f, 0.05f, 5.0f, 0.0f).value()).has_value());
+
+    BodyDef bulletDef;
+    bulletDef.type = BodyType::Dynamic;
+    bulletDef.isBullet = true;
+    bulletDef.position = f32x4(0.0f, 0.265f, 0.0f, 0.0f);
+    bulletDef.linearVelocity = f32x4(0.0f, -30.0f, 0.0f, 0.0f);
+    const BodyId bulletId = physWorld.createBody(bulletDef).value();
+
+    ShapeDef bulletSd;
+    bulletSd.density = 1.0f;
+    bulletSd.enableContactEvents = true;
+    bulletSd.enableHitEvents = true;
+    ASSERT_TRUE(physWorld.createSphereShape(bulletId, bulletSd, MakeSphereShape(VectorSingle(0.0f), 0.25f).value()).has_value());
+
+    b8 sawHitOrContact = false;
+    for(u32 step = 0u; step < 15u; ++step){
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
+        if(!physWorld.contactBeginEvents().empty() || !physWorld.contactHitEvents().empty())
+            sawHitOrContact = true;
+        const Transform3D xf = physWorld.tryGetBodyTransform(bulletId).value();
+        EXPECT_GT(xf.position.y, 0.15f);
+    }
+    EXPECT_TRUE(sawHitOrContact);
+}
+
+void VerifyPhysicsEdgeCases_SleepingStackWakeupAndSensorEvents(){
+    {
+        PhysicsWorld physWorld;
+
+        BodyDef floorDef;
+        floorDef.type = BodyType::Static;
+        floorDef.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        const BodyId floorId = physWorld.createBody(floorDef).value();
+        ShapeDef floorSd;
+        floorSd.material.friction = 0.7f;
+        ASSERT_TRUE(physWorld.createHullShape(floorId, floorSd, MakeBoxHull(6.0f, 0.5f, 6.0f, 0.0f).value()).has_value());
+
+        Array<BodyId, 4u> boxes;
+        const HullShape boxHull = MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value();
+        ShapeDef boxSd;
+        boxSd.density = 1.0f;
+        boxSd.material.friction = 0.7f;
+        for(u32 i = 0u; i < 4u; ++i){
+            BodyDef bd;
+            bd.type = BodyType::Dynamic;
+            bd.enableSleep = true;
+            bd.position = f32x4(0.0f, 0.505f + cast<f32>(i) * 1.01f, 0.0f, 0.0f);
+            boxes[i] = physWorld.createBody(bd).value();
+            ASSERT_TRUE(physWorld.createHullShape(boxes[i], boxSd, boxHull).has_value());
+        }
+
+        const f32 dt = 1.0f / 60.0f;
+        for(u32 s = 0u; s < 180u; ++s)
+            StepPhysicsWorld(physWorld, dt, 4u);
+        ASSERT_FALSE(physWorld.isBodyAwake(boxes[0u]));
+        ASSERT_FALSE(physWorld.isBodyAwake(boxes[3u]));
+
+        BodyDef strikerDef;
+        strikerDef.type = BodyType::Dynamic;
+        strikerDef.position = f32x4(-1.2f, 3.5f, 0.0f, 0.0f);
+        strikerDef.linearVelocity = f32x4(8.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId strikerId = physWorld.createBody(strikerDef).value();
+        ShapeDef strikerSd;
+        strikerSd.density = 2.0f;
+        ASSERT_TRUE(physWorld.createSphereShape(strikerId, strikerSd, MakeSphereShape(VectorSingle(0.0f), 0.35f).value()).has_value());
+
+        for(u32 s = 0u; s < 60u; ++s){
+            StepPhysicsWorld(physWorld, dt, 4u);
+            const f32 baseY = physWorld.tryGetBodyTransform(boxes[0u]).value().position.y;
+            EXPECT_GT(baseY, 0.45f);
+        }
+    }
+
+    {
+        PhysicsWorld physWorld;
+
+        BodyDef sensorBd;
+        sensorBd.type = BodyType::Static;
+        sensorBd.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId sensorBody = physWorld.createBody(sensorBd).value();
+        ShapeDef sensorSd;
+        sensorSd.isSensor = true;
+        sensorSd.enableSensorEvents = true;
+        const ShapeId sensorShape = physWorld.createSphereShape(sensorBody, sensorSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).value();
+
+        BodyDef visitorBd;
+        visitorBd.type = BodyType::Kinematic;
+        visitorBd.position = f32x4(-1.2f, 0.0f, 0.0f, 0.0f);
+        visitorBd.linearVelocity = f32x4(3.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId visitorBody = physWorld.createBody(visitorBd).value();
+        ShapeDef visitorSd;
+        const ShapeId visitorShape = physWorld.createSphereShape(visitorBody, visitorSd, MakeSphereShape(VectorSingle(0.0f), 0.4f).value()).value();
+
+        u32 beginCount = 0u;
+        u32 endCount = 0u;
+        for(u32 s = 0u; s < 60u; ++s){
+            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 2u);
+            for(usize i = 0u; i < physWorld.sensorBeginEvents().size(); ++i){
+                in SensorBeginTouchEvent ev = physWorld.sensorBeginEvents()[i];
+                EXPECT_TRUE(ev.sensorShapeId == sensorShape);
+                EXPECT_TRUE(ev.visitorShapeId == visitorShape);
+                ++beginCount;
+            }
+            for(usize i = 0u; i < physWorld.sensorEndEvents().size(); ++i){
+                in SensorEndTouchEvent ev = physWorld.sensorEndEvents()[i];
+                EXPECT_TRUE(ev.sensorShapeId == sensorShape);
+                EXPECT_TRUE(ev.visitorShapeId == visitorShape);
+                ++endCount;
+            }
+        }
+        EXPECT_EQ(beginCount, 1u);
+        EXPECT_EQ(endCount, 1u);
+
+        EXPECT_TRUE(physWorld.setBodyTransform(visitorBody, VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), QuaternionIdentity()));
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 2u);
+        EXPECT_EQ(physWorld.sensorBeginEvents().size(), 1u);
+        EXPECT_TRUE(physWorld.destroyBody(visitorBody));
+        EXPECT_FALSE(physWorld.sensorEndEvents().empty());
+    }
+}
+
+void VerifyPhysicsEdgeCases_BodyMutatorsGyroAndRotationClamp(){
+    PhysicsWorld physWorld;
+    WorldDef wd = physWorld.worldDef();
+    wd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    wd.enableSleep = false;
+    physWorld.setWorldDef(wd);
+
+    BodyDef bd;
+    bd.type = BodyType::Dynamic;
+    bd.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    const BodyId bodyId = physWorld.createBody(bd).value();
+    ShapeDef sd;
+    sd.density = 1.0f;
+    sd.updateBodyMass = false;
+    ASSERT_TRUE(physWorld.createHullShape(bodyId, sd, MakeBoxHull(0.5f, 0.2f, 1.0f, 0.0f).value()).has_value());
+    EXPECT_FLOAT_EQ(physWorld.tryGetBodyMass(bodyId).value_or(-1.0f), 0.0f);
+    physWorld.flushDirtyBodyMasses();
+    EXPECT_GT(physWorld.tryGetBodyMass(bodyId).value_or(0.0f), 0.7f);
+
+    EXPECT_TRUE(physWorld.applyLinearImpulseAtPoint(bodyId, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.8f, 0.0f), true));
+    const f32x4 linV = physWorld.tryGetLinearVelocity(bodyId).value();
+    const f32x4 angV = physWorld.tryGetAngularVelocity(bodyId).value();
+    EXPECT_GT(linV.y, 0.5f);
+    EXPECT_LT(angV.x, -0.5f);
+
+    EXPECT_TRUE(physWorld.setBodyGyroscopicTorque(bodyId, true));
+    EXPECT_TRUE(physWorld.setAngularDamping(bodyId, 0.0f));
+    EXPECT_TRUE(physWorld.setBodyAllowFastRotation(bodyId, true));
+    EXPECT_TRUE(physWorld.setLinearVelocity(bodyId, VectorSingle(0.0f)));
+    EXPECT_TRUE(physWorld.setAngularVelocity(bodyId, VectorSingle(2.0f, 25.0f, 1.5f, 0.0f)));
+    const f32 initAngSpeedSq = 2.0f * 2.0f + 25.0f * 25.0f + 1.5f * 1.5f;
+    for(u32 s = 0u; s < 120u; ++s)
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
+    const f32x4 wAfter = physWorld.tryGetAngularVelocity(bodyId).value();
+    const f32 afterSq = wAfter.x * wAfter.x + wAfter.y * wAfter.y + wAfter.z * wAfter.z;
+    EXPECT_LE(afterSq, initAngSpeedSq * 1.05f);
+
+    BodyDef clampDef;
+    clampDef.type = BodyType::Dynamic;
+    clampDef.allowFastRotation = false;
+    clampDef.angularDamping = 0.0f;
+    clampDef.angularVelocity = f32x4(0.0f, 200.0f, 0.0f, 0.0f);
+    const BodyId clampBody = physWorld.createBody(clampDef).value();
+    ShapeDef sphSd;
+    ASSERT_TRUE(physWorld.createSphereShape(clampBody, sphSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
+    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 1u);
+    const f32x4 qStep = physWorld.tryGetBodyTransform(clampBody).value().rotation;
+    const VectorSingle absW = VectorAbs(VectorSingle(qStep.w));
+    const VectorSingle zero(0.0f);
+    const VectorSingle one(1.0f);
+    const VectorSingle clampedW = VectorSelect(zero, VectorSelect(absW, one, VectorGreater(absW, one)), VectorGreater(absW, zero));
+    const f32 stepAngle = 2.0f * VectorACos(clampedW).x;
+    EXPECT_LE(stepAngle, s_MaxRotation + 0.02f);
+
+    EXPECT_TRUE(physWorld.setBodyEnabled(clampBody, false));
+    EXPECT_EQ(physWorld.awakeBodyCount(), 1u);
+    EXPECT_TRUE(physWorld.setBodyEnabled(clampBody, true));
+    EXPECT_EQ(physWorld.awakeBodyCount(), 2u);
+    EXPECT_TRUE(physWorld.setBodyType(clampBody, BodyType::Static));
+    EXPECT_EQ(physWorld.tryGetBodyType(clampBody).value(), BodyType::Static);
+    EXPECT_FLOAT_EQ(physWorld.tryGetBodyMass(clampBody).value_or(-1.0f), 0.0f);
+}
+
+void VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks(){
+    {
+        WorldDef wd;
+        wd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        wd.maxLinearVelocity = 400.0f;
+        wd.enableContinuous = true;
+        PhysicsWorld physWorld(wd);
+
+        BodyDef wallBd;
+        wallBd.type = BodyType::Static;
+        wallBd.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId wallId = physWorld.createBody(wallBd).value();
+        ShapeDef wallSd;
+        ASSERT_TRUE(physWorld.createHullShape(wallId, wallSd, MakeBoxHull(0.02f, 4.0f, 4.0f, 0.0f).value()).has_value());
+
+        BodyDef bulletBd;
+        bulletBd.type = BodyType::Dynamic;
+        bulletBd.position = f32x4(-1.5f, 0.0f, 0.0f, 0.0f);
+        bulletBd.linearVelocity = f32x4(240.0f, 0.0f, 0.0f, 0.0f);
+        bulletBd.isBullet = true;
+        const BodyId bulletId = physWorld.createBody(bulletBd).value();
+        ShapeDef bulletSd;
+        bulletSd.density = 1.0f;
+        bulletSd.material.restitution = 0.0f;
+        ASSERT_TRUE(physWorld.createSphereShape(bulletId, bulletSd, MakeSphereShape(VectorSingle(0.0f), 0.2f).value()).has_value());
+
+        b8 sawToi = false;
+        f32 maxCenterX = -10.0f;
+        for(u32 step = 0u; step < 5u; ++step){
+            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
+            if(physWorld.didBodyHaveTimeOfImpact(bulletId))
+                sawToi = true;
+            const f32 x = physWorld.tryGetBodyTransform(bulletId).value().position.x;
+            if(x > maxCenterX)
+                maxCenterX = x;
+        }
+        EXPECT_TRUE(sawToi);
+        EXPECT_LT(maxCenterX, 0.0f);
+    }
+
+    {
+        WorldDef wd;
+        wd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        wd.maxLinearVelocity = 50.0f;
+        PhysicsWorld physWorld(wd);
+
+        BodyDef fastBd;
+        fastBd.type = BodyType::Dynamic;
+        fastBd.position = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+        fastBd.linearVelocity = f32x4(120.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId fastId = physWorld.createBody(fastBd).value();
+        ShapeDef fastSd;
+        fastSd.density = 1.0f;
+        ASSERT_TRUE(physWorld.createSphereShape(fastId, fastSd, MakeSphereShape(VectorSingle(0.0f), 0.25f).value()).has_value());
+
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
+        EXPECT_TRUE(physWorld.isBodySpeedCapped(fastId));
+        EXPECT_LE(physWorld.tryGetLinearVelocity(fastId).value().x, 50.01f);
+    }
+
+    {
+        PhysicsWorld physWorld;
+
+        BodyDef gBd;
+        gBd.type = BodyType::Static;
+        gBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        const BodyId gId = physWorld.createBody(gBd).value();
+        ShapeDef gSd;
+        const ShapeId gShape = physWorld.createHullShape(gId, gSd, MakeBoxHull(5.0f, 0.5f, 5.0f, 0.0f).value()).value();
+
+        BodyDef bBd;
+        bBd.type = BodyType::Dynamic;
+        bBd.position = f32x4(0.0f, 0.25f, 0.0f, 0.0f);
+        const BodyId bId = physWorld.createBody(bBd).value();
+        ShapeDef bSd;
+        bSd.density = 1.0f;
+        bSd.invokeContactCreation = true;
+        const ShapeId bShape = physWorld.createSphereShape(bId, bSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).value();
+        EXPECT_TRUE(physWorld.isValidShape(bShape));
+        EXPECT_GT(physWorld.m_pairContactMap.size(), 0u);
+
+        physWorld.destroyBody(bId);
+        physWorld.setCustomFilterCallback(lambda[in gShape](in ShapeId sA, in ShapeId sB) -> b8{
+            return !(sA == gShape || sB == gShape);
+        });
+
+        BodyDef passBd;
+        passBd.type = BodyType::Dynamic;
+        passBd.position = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        const BodyId passId = physWorld.createBody(passBd).value();
+        ShapeDef passSd;
+        passSd.density = 1.0f;
+        passSd.enablePreSolveEvents = true;
+        ASSERT_TRUE(physWorld.createSphereShape(passId, passSd, MakeSphereShape(VectorSingle(0.0f), 0.4f).value()).has_value());
+
+        for(u32 s = 0u; s < 40u; ++s)
+            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
+        EXPECT_EQ(physWorld.m_pairContactMap.size(), 0u);
+        EXPECT_LT(physWorld.tryGetBodyTransform(passId).value().position.y, -0.5f);
+
+        physWorld.clearCustomFilterCallback();
+        EXPECT_TRUE(physWorld.destroyShape(gShape, false));
+        ShapeDef gPreSd;
+        gPreSd.enablePreSolveEvents = true;
+        const ShapeId gPreShape = physWorld.createHullShape(gId, gPreSd, MakeBoxHull(5.0f, 0.5f, 5.0f, 0.0f).value()).value();
+
+        u32 preSolveCalls = 0u;
+        physWorld.setPreSolveCallback(lambda[mut preSolveCalls](mut PreSolveContext ctx) -> b8{
+            ++preSolveCalls;
+            ctx.enabled = false;
+            return true;
+        });
+
+        BodyDef dropBd;
+        dropBd.type = BodyType::Dynamic;
+        dropBd.position = f32x4(0.0f, 0.8f, 0.0f, 0.0f);
+        const BodyId dropId = physWorld.createBody(dropBd).value();
+        ShapeDef dropSd;
+        dropSd.density = 1.0f;
+        dropSd.enablePreSolveEvents = true;
+        ASSERT_TRUE(physWorld.createSphereShape(dropId, dropSd, MakeSphereShape(VectorSingle(0.0f), 0.35f).value()).has_value());
+        for(u32 s = 0u; s < 45u; ++s)
+            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
+        EXPECT_GT(preSolveCalls, 0u);
+        EXPECT_LT(physWorld.tryGetBodyTransform(dropId).value().position.y, -0.5f);
+        EXPECT_TRUE(physWorld.isValidShape(gPreShape));
+    }
+}
+
+void VerifyPhysicsEdgeCases_WakeupsEventsGettersPreSolveAndHullMerge(){
+    Vector<f32x4> hullPts;
+    hullPts.push_back(f32x4(-1.0f, -1.0f, -1.0f, 0.0f));
+    hullPts.push_back(f32x4(1.0f, -1.0f, -1.0f, 0.0f));
+    hullPts.push_back(f32x4(1.0f, 1.0f, -1.0f, 0.0f));
+    hullPts.push_back(f32x4(-1.0f, 1.0f, -1.0f, 0.0f));
+    hullPts.push_back(f32x4(-1.0f, -1.0f, 1.0f, 0.0f));
+    hullPts.push_back(f32x4(1.0f, -1.0f, 1.0f, 0.0f));
+    hullPts.push_back(f32x4(1.0f, 1.0f, 1.0f, 0.0f));
+    hullPts.push_back(f32x4(-1.0f, 1.0f, 1.0f, 0.0f));
+    hullPts.push_back(f32x4(0.0f, 1.0f, 0.0f, 0.0f));
+    hullPts.push_back(f32x4(0.0f, -1.0f, 0.0f, 0.0f));
+    hullPts.push_back(f32x4(0.0f, 1.0f, 0.5f, 0.0f));
+    hullPts.push_back(f32x4(0.5f, -1.0f, 0.0f, 0.0f));
+    const Expected<HullShape> mergedHullRes = BuildConvexHull(Span<f32x4>(hullPts.data(), hullPts.size()), 0.0f);
+    ASSERT_TRUE(mergedHullRes.has_value());
+    EXPECT_LE(mergedHullRes.value().facePlanes.size(), cast<usize>(6u));
+
+    EcsTestWorld tw;
+    PhysicsWorld pw;
+    WorldDef wd;
+    wd.gravity = f32x4(0.0f, -10.0f, 0.0f, 0.0f);
+    pw.setWorldDef(wd);
+
+    const HullShape floorBox = MakeBoxHull(5.0f, 0.5f, 5.0f, 0.0f).value();
+    const HullShape boxSmall = MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value();
+
+    BodyDef floorBd;
+    floorBd.type = BodyType::Static;
+    floorBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+    const BodyId floor1 = pw.createBody(floorBd).value();
+    ASSERT_TRUE(pw.createHullShape(floor1, ShapeDef(), floorBox).has_value());
+
+    floorBd.position = f32x4(0.0f, -2.5f, 0.0f, 0.0f);
+    const BodyId floor2 = pw.createBody(floorBd).value();
+    ASSERT_TRUE(pw.createHullShape(floor2, ShapeDef(), floorBox).has_value());
+
+    BodyDef dynBd;
+    dynBd.type = BodyType::Dynamic;
+    dynBd.position = f32x4(0.0f, 0.5f, 0.0f, 0.0f);
+    dynBd.sleepThreshold = 0.25f;
+    dynBd.userData = 101u;
+    dynBd.allowFastRotation = true;
+    dynBd.enableGyroscopicTorque = true;
+    const BodyId boxId = pw.createBody(dynBd).value();
+    ShapeDef boxSd;
+    boxSd.material.friction = 0.6f;
+    boxSd.enableContactEvents = true;
+    boxSd.userData = 202u;
+    const ShapeId boxShape = pw.createHullShape(boxId, boxSd, boxSmall).value();
+
+    for(u32 s = 0u; s < 180u; ++s){
+        SolveStepCpu(pw, 1.0f / 60.0f, 4u);
+        if(!pw.isBodyAwake(boxId))
+            break;
+    }
+    EXPECT_FALSE(pw.isBodyAwake(boxId));
+
+    pw.setBodyTransform(floor1, VectorSingle(0.0f, -10.0f, 0.0f, 0.0f), QuaternionIdentity());
+    EXPECT_TRUE(pw.isBodyAwake(boxId));
+
+    for(u32 s = 0u; s < 220u; ++s){
+        SolveStepCpu(pw, 1.0f / 60.0f, 4u);
+        if(!pw.isBodyAwake(boxId))
+            break;
+    }
+    EXPECT_FALSE(pw.isBodyAwake(boxId));
+    pw.destroyBody(floor2);
+    EXPECT_TRUE(pw.isBodyAwake(boxId));
+
+    Vector<ShapeId> bShapes;
+    pw.bodyShapes(boxId, bShapes);
+    EXPECT_EQ(bShapes.size(), cast<usize>(1u));
+    EXPECT_TRUE(pw.isBodyEnabled(boxId));
+    EXPECT_TRUE(pw.tryGetBodyAllowFastRotation(boxId).value());
+    EXPECT_TRUE(pw.tryGetBodyGyroscopicTorque(boxId).value());
+    EXPECT_NEAR(pw.tryGetSleepThreshold(boxId).value(), 0.25f, 1.0e-5f);
+    EXPECT_TRUE(pw.tryGetHullShape(boxShape).has_value());
+    EXPECT_TRUE(pw.tryGetShapeEnableContactEvents(boxShape).value());
+
+    PhysicsWorld jointPw;
+    BodyDef jBd;
+    jBd.type = BodyType::Dynamic;
+    jBd.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    const BodyId jBodyA = jointPw.createBody(jBd).value();
+    jBd.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    const BodyId jBodyB = jointPw.createBody(jBd).value();
+    SphereShape jSp;
+    jSp.centerRadius = f32x4(0.0f, 0.0f, 0.0f, 0.25f);
+    ASSERT_TRUE(jointPw.createSphereShape(jBodyA, ShapeDef(), jSp).has_value());
+    ASSERT_TRUE(jointPw.createSphereShape(jBodyB, ShapeDef(), jSp).has_value());
+
+    JointDef jd;
+    jd.bodyIdA = jBodyA;
+    jd.bodyIdB = jBodyB;
+    jd.settings.type = JointType::Distance;
+    jd.settings.length = 1.0f;
+    jd.settings.minLength = 1.0f;
+    jd.settings.maxLength = 1.0f;
+    jd.settings.breakForce = 1.0f;
+    jd.userData = 777u;
+    const JointId jId = jointPw.createJoint(jd).value();
+    EXPECT_NEAR(jointPw.tryGetJointLength(jId).value(), 1.0f, 1.0e-5f);
+    EXPECT_NEAR(jointPw.tryGetJointBreakForce(jId).value(), 1.0f, 1.0e-5f);
+    Vector<JointId> bJoints;
+    jointPw.bodyJoints(jBodyA, bJoints);
+    EXPECT_EQ(bJoints.size(), cast<usize>(1u));
+
+    jointPw.applyLinearImpulse(jBodyB, VectorSingle(30.0f, 0.0f, 0.0f, 0.0f), true);
+    SolveStepCpu(jointPw, 1.0f / 60.0f, 4u);
+    EXPECT_EQ(jointPw.jointBreakEvents().size(), cast<usize>(1u));
+    if(!jointPw.jointBreakEvents().empty()){
+        EXPECT_TRUE(jointPw.jointBreakEvents()[0u].jointId == jId);
+        EXPECT_EQ(jointPw.jointBreakEvents()[0u].userData, cast<u64>(777u));
+    }
+    EXPECT_FALSE(jointPw.isValidJoint(jId));
+
+    PhysicsWorld psPw;
+    WorldDef psWd;
+    psWd.gravity = f32x4(0.0f, -10.0f, 0.0f, 0.0f);
+    psPw.setWorldDef(psWd);
+    BodyDef pfBd;
+    pfBd.type = BodyType::Static;
+    pfBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+    const BodyId psFloor = psPw.createBody(pfBd).value();
+    ShapeDef psFloorSd;
+    psFloorSd.material.friction = 0.6f;
+    psFloorSd.enablePreSolveEvents = true;
+    ASSERT_TRUE(psPw.createHullShape(psFloor, psFloorSd, floorBox).has_value());
+
+    BodyDef pdBd;
+    pdBd.type = BodyType::Dynamic;
+    pdBd.position = f32x4(0.0f, 0.45f, 0.0f, 0.0f);
+    const BodyId psDyn = psPw.createBody(pdBd).value();
+    ShapeDef psDynSd;
+    psDynSd.material.friction = 0.6f;
+    psDynSd.enablePreSolveEvents = true;
+    ASSERT_TRUE(psPw.createHullShape(psDyn, psDynSd, boxSmall).has_value());
+
+    f32 observedSecondStepFriction = 0.0f;
+    u32 preSolveStep = 0u;
+    psPw.setPreSolveCallback(lambda[mut observedSecondStepFriction, mut preSolveStep](mut PreSolveContext ctx) -> b8{
+        ++preSolveStep;
+        if(preSolveStep == 1u)
+            ctx.friction = 0.05f;
+        else if(preSolveStep == 2u)
+            observedSecondStepFriction = ctx.friction;
+        return true;
+    });
+    SolveStepCpu(psPw, 1.0f / 60.0f, 1u);
+    SolveStepCpu(psPw, 1.0f / 60.0f, 1u);
+    EXPECT_NEAR(observedSecondStepFriction, 0.6f, 1.0e-5f);
+    Vector<ContactPairInfo> cPairs;
+    psPw.bodyContacts(psDyn, cPairs);
+    EXPECT_GE(cPairs.size(), cast<usize>(1u));
+
+    PhysicsWorld expPw;
+    WorldDef zeroGravWd;
+    zeroGravWd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    expPw.setWorldDef(zeroGravWd);
+    BodyDef wallBd;
+    wallBd.type = BodyType::Static;
+    wallBd.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    const BodyId wallBody = expPw.createBody(wallBd).value();
+    ASSERT_TRUE(expPw.createHullShape(wallBody, ShapeDef(), MakeBoxHull(0.5f, 4.0f, 4.0f, 0.0f).value()).has_value());
+
+    BodyDef tBd;
+    tBd.type = BodyType::Dynamic;
+    tBd.position = f32x4(3.0f, 0.0f, 0.0f, 0.0f);
+    const BodyId shieldedBody = expPw.createBody(tBd).value();
+    ASSERT_TRUE(expPw.createSphereShape(shieldedBody, ShapeDef(), jSp).has_value());
+
+    tBd.position = f32x4(-6.0f, 0.0f, 0.0f, 0.0f);
+    const BodyId exposedBody = expPw.createBody(tBd).value();
+    ASSERT_TRUE(expPw.createSphereShape(exposedBody, ShapeDef(), jSp).has_value());
+
+    ExplosionDef expDef;
+    expDef.position = f32x4(-3.0f, 0.0f, 0.0f, 0.0f);
+    expDef.radius = 10.0f;
+    expDef.falloff = 0.0f;
+    expDef.impulsePerLength = 20.0f;
+    expDef.checkOcclusion = true;
+    expPw.explode(expDef);
+
+    EXPECT_NEAR(Length(VectorSingle(expPw.tryGetLinearVelocity(shieldedBody).value()).xyz), 0.0f, 1.0e-4f);
+    EXPECT_LT(expPw.tryGetLinearVelocity(exposedBody).value().x, -0.5f);
+}
+
+void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
+    PhysicsWorld lockWorld;
+    WorldDef lockWd = lockWorld.worldDef();
+    lockWd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    lockWd.enableSleep = false;
+    lockWorld.setWorldDef(lockWd);
+
+    BodyDef baseBd;
+    baseBd.type = BodyType::Static;
+    const BodyId baseId = lockWorld.createBody(baseBd).value();
+    ASSERT_TRUE(lockWorld.createSphereShape(baseId, ShapeDef(), MakeSphereShape(VectorSingle(0.0f), 0.2f).value()).has_value());
+
+    BodyDef lockedRotBd;
+    lockedRotBd.type = BodyType::Dynamic;
+    lockedRotBd.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    lockedRotBd.motionLocks = MotionLockFlags::LockAngularZ;
+    const BodyId lockedRotId = lockWorld.createBody(lockedRotBd).value();
+    ShapeDef sphSd;
+    sphSd.density = 1.0f;
+    ASSERT_TRUE(lockWorld.createSphereShape(lockedRotId, sphSd, MakeSphereShape(VectorSingle(0.0f), 0.4f).value()).has_value());
+
+    JointDef sphJd;
+    sphJd.settings.type = JointType::Spherical;
+    sphJd.bodyIdA = baseId;
+    sphJd.bodyIdB = lockedRotId;
+    sphJd.settings.localAnchorA = f32x4(0.5f, 0.0f, 0.0f, 0.0f);
+    sphJd.settings.localAnchorB = f32x4(-0.5f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(lockWorld.createJoint(sphJd).has_value());
+    EXPECT_TRUE(lockWorld.applyAngularImpulse(lockedRotId, VectorSingle(0.5f, 0.6f, 2.0f, 0.0f), true));
+    StepPhysicsWorld(lockWorld, 1.0f / 60.0f, 2u);
+    const f32x4 rotAngVel = lockWorld.tryGetAngularVelocity(lockedRotId).value();
+    EXPECT_TRUE(IsFinite(VectorSingle(rotAngVel.x, rotAngVel.y, rotAngVel.z, 0.0f).xyz));
+    EXPECT_NEAR(rotAngVel.z, 0.0f, 1.0e-5f);
+
+    PhysicsWorld rollWorld;
+    WorldDef rollWd = rollWorld.worldDef();
+    rollWd.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
+    rollWd.enableSleep = false;
+    rollWorld.setWorldDef(rollWd);
+
+    BodyDef floorBd;
+    floorBd.type = BodyType::Static;
+    floorBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+    const BodyId floorId = rollWorld.createBody(floorBd).value();
+    ShapeDef floorSd;
+    floorSd.material.friction = 0.6f;
+    floorSd.material.rollingResistance = 0.25f;
+    ASSERT_TRUE(rollWorld.createHullShape(floorId, floorSd, MakeBoxHull(5.0f, 0.5f, 5.0f, 0.0f).value()).has_value());
+
+    BodyDef lockLinBd;
+    lockLinBd.type = BodyType::Dynamic;
+    lockLinBd.position = f32x4(0.0f, 0.49f, 0.0f, 0.0f);
+    lockLinBd.angularVelocity = f32x4(2.5f, 0.0f, 0.0f, 0.0f);
+    lockLinBd.motionLocks = MotionLockFlags::LockLinearX | MotionLockFlags::LockLinearY | MotionLockFlags::LockLinearZ;
+    const BodyId lockLinId = rollWorld.createBody(lockLinBd).value();
+    ShapeDef ballSd;
+    ballSd.density = 1.0f;
+    ballSd.material.friction = 0.6f;
+    ballSd.material.rollingResistance = 0.25f;
+    ASSERT_TRUE(rollWorld.createSphereShape(lockLinId, ballSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
+
+    for(u32 s = 0u; s < 15u; ++s)
+        StepPhysicsWorld(rollWorld, 1.0f / 60.0f, 2u);
+    const f32x4 lockLinV = rollWorld.tryGetLinearVelocity(lockLinId).value();
+    const f32x4 lockAngV = rollWorld.tryGetAngularVelocity(lockLinId).value();
+    EXPECT_TRUE(IsFinite(VectorSingle(lockAngV.x, lockAngV.y, lockAngV.z, 0.0f).xyz));
+    EXPECT_NEAR(lockLinV.x, 0.0f, 1.0e-5f);
+    EXPECT_NEAR(lockLinV.y, 0.0f, 1.0e-5f);
+    EXPECT_NEAR(lockLinV.z, 0.0f, 1.0e-5f);
+    EXPECT_LT(Abs(VectorSingle(lockAngV.x)).x, 2.5f);
+
+    {
+        PhysicsWorld qWorld;
+        qWorld.setWorldDef(lockWd);
+
+        BodyDef dBd;
+        dBd.type = BodyType::Dynamic;
+        const BodyId dId = qWorld.createBody(dBd).value();
+        EXPECT_TRUE(qWorld.setBodyEnabled(dId, false));
+        EXPECT_TRUE(qWorld.setLinearVelocity(dId, VectorSingle(3.0f, -1.0f, 0.5f, 0.0f)));
+        EXPECT_TRUE(qWorld.setAngularVelocity(dId, VectorSingle(0.2f, 0.4f, -0.6f, 0.0f)));
+        EXPECT_NEAR(qWorld.tryGetLinearVelocity(dId).value().x, 3.0f, 1.0e-5f);
+        EXPECT_NEAR(qWorld.tryGetAngularVelocity(dId).value().z, -0.6f, 1.0e-5f);
+        EXPECT_TRUE(qWorld.setBodyEnabled(dId, true));
+        EXPECT_TRUE(qWorld.isBodyAwake(dId));
+        EXPECT_NEAR(qWorld.tryGetLinearVelocity(dId).value().x, 3.0f, 1.0e-5f);
+        EXPECT_NEAR(qWorld.tryGetAngularVelocity(dId).value().z, -0.6f, 1.0e-5f);
+        EXPECT_TRUE(qWorld.setBodyType(dId, BodyType::Static));
+        EXPECT_TRUE(qWorld.setBodyType(dId, BodyType::Dynamic));
+        EXPECT_NEAR(qWorld.tryGetLinearVelocity(dId).value().x, 0.0f, 1.0e-5f);
+        EXPECT_NEAR(qWorld.tryGetAngularVelocity(dId).value().z, 0.0f, 1.0e-5f);
+
+        BodyDef sBdA;
+        sBdA.type = BodyType::Static;
+        const BodyId sIdA = qWorld.createBody(sBdA).value();
+        ShapeDef senSd;
+        senSd.isSensor = true;
+        senSd.enableSensorEvents = true;
+        const ShapeId senShape = qWorld.createSphereShape(sIdA, senSd, MakeSphereShape(VectorSingle(0.0f), 1.0f).value()).value();
+
+        BodyDef sBdB;
+        sBdB.type = BodyType::Dynamic;
+        sBdB.position = f32x4(0.2f, 0.0f, 0.0f, 0.0f);
+        const BodyId sIdB = qWorld.createBody(sBdB).value();
+        ShapeDef visSd;
+        visSd.enableSensorEvents = true;
+        ASSERT_TRUE(qWorld.createSphereShape(sIdB, visSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
+
+        StepPhysicsWorld(qWorld, 1.0f / 60.0f, 1u);
+        EXPECT_FALSE(qWorld.sensorBeginEvents().empty());
+        EXPECT_TRUE(qWorld.setShapeSensor(senShape, false));
+        StepPhysicsWorld(qWorld, 1.0f / 60.0f, 1u);
+        EXPECT_FALSE(qWorld.sensorEndEvents().empty());
+
+        DynamicTree zeroCatTree;
+        const Aabb3D unitBox(VectorSingle(-0.5f, -0.5f, -0.5f, 0.0f), VectorSingle(0.5f, 0.5f, 0.5f, 0.0f));
+        const u32 proxy = zeroCatTree.createProxyWithFlags(unitBox, 0u, 1u, 0u, 77u);
+        EXPECT_NE(proxy, s_NullIndex);
+        u32 hitProxyCount = 0u;
+        zeroCatTree.queryAabbFiltered(
+            unitBox,
+            u64.max,
+            u32.max,
+            0u,
+            lambda[mut hitProxyCount](in u32 pId, in u32 uData) -> b8{
+                if(uData == 77u)
+                    ++hitProxyCount;
+                return true;
+            }
+        );
+        EXPECT_EQ(hitProxyCount, 1u);
+
+        BodyDef hullBd;
+        hullBd.type = BodyType::Static;
+        hullBd.position = f32x4(20.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId hullBody = qWorld.createBody(hullBd).value();
+        const HullShape roundedHull = MakeBoxHull(1.0f, 1.0f, 1.0f, 0.5f).value();
+        ASSERT_TRUE(qWorld.createHullShape(hullBody, ShapeDef(), roundedHull).has_value());
+
+        RayCastInput cornerRay;
+        cornerRay.origin = f32x4(21.45f, 1.45f, 2.0f, 0.0f);
+        cornerRay.translation = f32x4(0.0f, 0.0f, -4.0f, 0.0f);
+        EXPECT_FALSE(qWorld.rayCastClosest(cornerRay).hit);
+
+        RayCastInput faceRay;
+        faceRay.origin = f32x4(21.45f, 0.0f, 2.0f, 0.0f);
+        faceRay.translation = f32x4(0.0f, 0.0f, -4.0f, 0.0f);
+        EXPECT_TRUE(qWorld.rayCastClosest(faceRay).hit);
+
+        JointDef badLimJd;
+        badLimJd.settings.type = JointType::Revolute;
+        badLimJd.bodyIdA = dId;
+        badLimJd.bodyIdB = sIdB;
+        badLimJd.settings.enableLimit = true;
+        badLimJd.settings.lowerLimit = 1.0f;
+        badLimJd.settings.upperLimit = -1.0f;
+        EXPECT_FALSE(qWorld.createJoint(badLimJd).has_value());
+
+        JointDef goodJd;
+        goodJd.settings.type = JointType::Revolute;
+        goodJd.bodyIdA = dId;
+        goodJd.bodyIdB = sIdB;
+        const JointId jId = qWorld.createJoint(goodJd).value();
+        EXPECT_TRUE(qWorld.setJointLocalAnchorA(jId, VectorSingle(0.25f, -0.5f, 0.75f, 0.0f)));
+        EXPECT_TRUE(qWorld.setJointLocalAnchorB(jId, VectorSingle(-0.1f, 0.2f, -0.3f, 0.0f)));
+        EXPECT_TRUE(qWorld.setJointLocalAxisA(jId, VectorSingle(0.0f, 3.0f, 4.0f, 0.0f)));
+        EXPECT_TRUE(qWorld.setJointLocalAxisB(jId, VectorSingle(0.0f, 0.0f, 2.0f, 0.0f)));
+        EXPECT_NEAR(qWorld.tryGetJointLocalAnchorA(jId).value().z, 0.75f, 1.0e-5f);
+        EXPECT_NEAR(qWorld.tryGetJointLocalAnchorB(jId).value().y, 0.2f, 1.0e-5f);
+        EXPECT_NEAR(qWorld.tryGetJointLocalAxisA(jId).value().y, 0.6f, 1.0e-5f);
+        EXPECT_NEAR(qWorld.tryGetJointLocalAxisB(jId).value().z, 1.0f, 1.0e-5f);
+    }
+
+    {
+        PhysicsWorld toiWorld;
+        WorldDef toiWd = toiWorld.worldDef();
+        toiWd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        toiWd.enableContinuous = true;
+        toiWd.enableSleep = true;
+        toiWorld.setWorldDef(toiWd);
+
+        BodyDef thinSenBd;
+        thinSenBd.type = BodyType::Static;
+        thinSenBd.position = f32x4(0.5f, 0.0f, 0.0f, 0.0f);
+        const BodyId thinSenBody = toiWorld.createBody(thinSenBd).value();
+        ShapeDef thinSenSd;
+        thinSenSd.isSensor = true;
+        thinSenSd.enableSensorEvents = true;
+        ASSERT_TRUE(toiWorld.createHullShape(thinSenBody, thinSenSd, MakeBoxHull(0.05f, 4.0f, 4.0f, 0.0f).value()).has_value());
+
+        BodyDef kinWallBd;
+        kinWallBd.type = BodyType::Kinematic;
+        kinWallBd.position = f32x4(3.5f, 0.0f, 0.0f, 0.0f);
+        kinWallBd.linearVelocity = f32x4(-30.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId kinWallBody = toiWorld.createBody(kinWallBd).value();
+        ShapeDef wallSd;
+        wallSd.material.friction = 0.9f;
+        wallSd.material.restitution = 0.0f;
+        wallSd.enableContactEvents = true;
+        ASSERT_TRUE(toiWorld.createHullShape(kinWallBody, wallSd, MakeBoxHull(0.5f, 4.0f, 4.0f, 0.0f).value()).has_value());
+
+        BodyDef bulletBd;
+        bulletBd.type = BodyType::Dynamic;
+        bulletBd.position = f32x4(-1.0f, 0.0f, 0.0f, 0.0f);
+        bulletBd.linearVelocity = f32x4(180.0f, 10.0f, 0.0f, 0.0f);
+        bulletBd.isBullet = true;
+        bulletBd.enableSleep = true;
+        const BodyId bulletBody = toiWorld.createBody(bulletBd).value();
+        ShapeDef bulletSd;
+        bulletSd.density = 1.0f;
+        bulletSd.material.friction = 0.9f;
+        bulletSd.material.restitution = 0.0f;
+        bulletSd.enableContactEvents = true;
+        bulletSd.enableSensorEvents = true;
+        const ShapeId bulletShape = toiWorld.createSphereShape(bulletBody, bulletSd, MakeSphereShape(VectorSingle(0.0f), 0.25f).value()).value();
+
+        StepPhysicsWorld(toiWorld, 1.0f / 30.0f, 1u);
+        EXPECT_FALSE(toiWorld.sensorBeginEvents().empty());
+        EXPECT_FALSE(toiWorld.sensorEndEvents().empty());
+        EXPECT_FALSE(toiWorld.contactBeginEvents().empty());
+        EXPECT_LT(toiWorld.tryGetBodyTransform(bulletBody).value().position.x, toiWorld.tryGetBodyTransform(kinWallBody).value().position.x);
+        EXPECT_LT(toiWorld.tryGetLinearVelocity(bulletBody).value().y, 9.5f);
+
+        EXPECT_TRUE(toiWorld.setBodyAwake(bulletBody, false));
+        EXPECT_EQ(toiWorld.m_shapes[bulletShape.index].flags & cast<u32>(ShapeFlags::EnlargeAabb), 0u);
+    }
+}
+
+void SetupWave1DeterminismWorld(mut PhysicsWorld w, mut Vector<BodyId> outBodies){
+    WorldDef wd = w.worldDef();
+    wd.deterministicMode = true;
+    w.setWorldDef(wd);
+    BodyDef fBd;
+    fBd.type = BodyType::Static;
+    fBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+    const BodyId fId = w.createBody(fBd).value();
+    ASSERT_TRUE(w.createHullShape(fId, ShapeDef(), MakeBoxHull(30.0f, 0.5f, 30.0f, 0.0f).value()).has_value());
+    for(u32 isl = 0u; isl < 4u; ++isl){
+        const f32 xOff = cast<f32>(isl) * 5.0f;
+        BodyDef b0;
+        b0.type = BodyType::Dynamic;
+        b0.position = f32x4(xOff, 2.0f, 0.0f, 0.0f);
+        b0.minVelocityIterations = 4u;
+        b0.minPositionIterations = 6u;
+        const BodyId id0 = w.createBody(b0).value();
+        ShapeDef sd;
+        sd.density = 1.0f;
+        ASSERT_TRUE(w.createHullShape(id0, sd, MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value()).has_value());
+        outBodies.push_back(id0);
+    }
+}
+
+void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
+    const f32 dt = 1.0f / 60.0f;
+    const MeshShape cubeMesh = BuildClosedCubeMesh(0.5f).value();
+
+    {
+        PhysicsWorld mirWorld;
+        BodyDef floorBd;
+        floorBd.type = BodyType::Static;
+        floorBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        const BodyId floorId = mirWorld.createBody(floorBd).value();
+        ShapeDef floorSd;
+        ASSERT_TRUE(mirWorld.createHullShape(floorId, floorSd, MakeBoxHull(4.0f, 0.5f, 4.0f, 0.0f).value()).has_value());
+
+        const MeshGeometryId meshGeom = mirWorld.createMeshGeometry(cubeMesh).value();
+        BodyDef dynBd;
+        dynBd.type = BodyType::Dynamic;
+        dynBd.position = f32x4(0.0f, 1.5f, 0.0f, 0.0f);
+        const BodyId dynId = mirWorld.createBody(dynBd).value();
+        ShapeDef scSd;
+        scSd.density = 1.0f;
+        const ScaledShape mirShape = MakeScaledShape(ShapeType::Mesh, VectorSingle(0.0f), VectorSingle(0.0f), meshGeom.index, VectorSingle(-1.0f, 1.0f, 1.0f, 0.0f)).value();
+        ASSERT_TRUE(mirWorld.createScaledShape(dynId, scSd, mirShape).has_value());
+
+        for(u32 s = 0u; s < 90u; ++s)
+            StepPhysicsWorld(mirWorld, dt, 4u);
+        const Transform3D restXf = mirWorld.tryGetBodyTransform(dynId).value();
+        EXPECT_GT(restXf.position.y, 0.25f);
+        EXPECT_LT(restXf.position.y, 1.0f);
+
+        Vector<u8> snapBytes;
+        ASSERT_TRUE(SerializePhysicsWorldSnapshot(mirWorld, snapBytes));
+        PhysicsWorld restoredWorld;
+        ASSERT_TRUE(RestorePhysicsWorldSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), restoredWorld));
+        StepPhysicsWorld(restoredWorld, dt, 4u);
+        const Transform3D postRestoreXf = restoredWorld.tryGetBodyTransform(dynId).value();
+        EXPECT_GT(postRestoreXf.position.y, 0.25f);
+    }
+
+    {
+        PhysicsWorld compWorld;
+        f32 observedPreSolveFriction = -1.0f;
+        compWorld.setPreSolveCallback(
+            lambda[mut observedPreSolveFriction](mut PreSolveContext ctx) -> b8{
+                observedPreSolveFriction = ctx.friction;
+                return true;
+            }
+        );
+
+        BodyDef compBd;
+        compBd.type = BodyType::Static;
+        const BodyId compBody = compWorld.createBody(compBd).value();
+        Vector<CompoundSubShape> subs;
+        subs.resize(2u);
+        const HullShape boxHull = MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value();
+        const HullGeometryId boxGeom = compWorld.createHullGeometry(boxHull).value();
+        subs[0u].type = ShapeType::Hull;
+        subs[0u].geometryIndex = boxGeom.index;
+        subs[0u].localTransform.position = f32x4(-2.0f, 0.0f, 0.0f, 0.0f);
+        subs[0u].overrideFilter = true;
+        subs[0u].filter.categoryBits = 2u;
+        subs[0u].filter.maskBits = 0xffffu;
+        subs[0u].material.friction = 0.05f;
+        subs[0u].userData = 101u;
+        subs[1u].type = ShapeType::Hull;
+        subs[1u].geometryIndex = boxGeom.index;
+        subs[1u].localTransform.position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
+        subs[1u].overrideFilter = true;
+        subs[1u].filter.categoryBits = 4u;
+        subs[1u].filter.maskBits = 0xffffu;
+        subs[1u].material.friction = 0.9f;
+        subs[1u].userData = 202u;
+        ShapeDef compSd;
+        const ShapeId compShape = compWorld.createCompoundShape(compBody, compSd, Span<CompoundSubShape>(subs.data(), subs.size())).value();
+        EXPECT_EQ(compWorld.tryGetCompoundSubShapeUserData(compShape, 0u).value(), 101u);
+        EXPECT_EQ(compWorld.tryGetCompoundSubShapeUserData(compShape, 1u).value(), 202u);
+
+        BodyDef sliderBd;
+        sliderBd.type = BodyType::Dynamic;
+        sliderBd.position = f32x4(2.0f, 0.85f, 0.0f, 0.0f);
+        sliderBd.gravityScale = 0.0f;
+        const BodyId sliderId = compWorld.createBody(sliderBd).value();
+        ShapeDef sliderSd;
+        sliderSd.density = 1.0f;
+        sliderSd.enablePreSolveEvents = true;
+        sliderSd.material.friction = 0.9f;
+        sliderSd.material.frictionCombineMode = MaterialCombineMode::Average;
+        ASSERT_TRUE(compWorld.createSphereShape(sliderId, sliderSd, MakeSphereShape(VectorSingle(0.0f), 0.4f).value()).has_value());
+        StepPhysicsWorld(compWorld, dt, 1u);
+        EXPECT_NEAR(observedPreSolveFriction, 0.9f, 0.05f);
+
+        RayCastInput rOnly4;
+        rOnly4.origin = f32x4(-2.0f, 2.0f, 0.0f, 0.0f);
+        rOnly4.translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        rOnly4.filter.maskBits = 4u;
+        EXPECT_FALSE(compWorld.rayCastClosest(rOnly4).hit);
+
+        RayCastInput rHitChild1;
+        rHitChild1.origin = f32x4(2.0f, 2.0f, 0.0f, 0.0f);
+        rHitChild1.translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        rHitChild1.filter.maskBits = 4u;
+        const RayCastHit child1Hit = compWorld.rayCastClosest(rHitChild1);
+        ASSERT_TRUE(child1Hit.hit);
+        EXPECT_EQ(child1Hit.subShapeIndex, 1u);
+
+        compWorld.setSubShapeFilterCallback(
+            lambda[](in ShapeId sId, in u32 subIdx, in u32 triIdx) -> b8{
+                return subIdx != 1u;
+            }
+        );
+        EXPECT_FALSE(compWorld.rayCastClosest(rHitChild1).hit);
+    }
+
+    {
+        PhysicsWorld dynWorld;
+        BodyDef floorBd;
+        floorBd.type = BodyType::Static;
+        floorBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        const BodyId floorId = dynWorld.createBody(floorBd).value();
+        ASSERT_TRUE(dynWorld.createHullShape(floorId, ShapeDef(), MakeBoxHull(10.0f, 0.5f, 10.0f, 0.0f).value()).has_value());
+
+        BodyDef meshDynBd;
+        meshDynBd.type = BodyType::Dynamic;
+        meshDynBd.position = f32x4(0.0f, 1.5f, 0.0f, 0.0f);
+        const BodyId meshDynId = dynWorld.createBody(meshDynBd).value();
+        ShapeDef meshSd;
+        meshSd.density = 2.0f;
+        const ShapeId dynMeshShape = dynWorld.createMeshShape(meshDynId, meshSd, cubeMesh).value();
+        EXPECT_GT(dynWorld.dynamicMeshShapeCount(), 0u);
+        const MassData meshMass = dynWorld.tryGetBodyMassData(meshDynId).value();
+        EXPECT_GT(meshMass.mass(), 0.5f);
+
+        Vector<f32> hfH;
+        hfH.resize(9u, 0.0f);
+        EXPECT_FALSE(dynWorld.createHeightfieldShape(meshDynId, meshSd, MakeHeightfieldShape(3u, 3u, Span<f32>(hfH.data(), 9u), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f)).value()).has_value());
+
+        BodyDef chDynBd;
+        chDynBd.type = BodyType::Dynamic;
+        chDynBd.position = f32x4(4.0f, 1.5f, 0.0f, 0.0f);
+        const BodyId chDynId = dynWorld.createBody(chDynBd).value();
+        ChainDef cDef;
+        cDef.radius = 0.15f;
+        cDef.isLoop = true;
+        cDef.shapeDef.density = 1.0f;
+        cDef.points.push_back(f32x4(-0.5f, 0.0f, -0.5f, 0.0f));
+        cDef.points.push_back(f32x4( 0.5f, 0.0f, -0.5f, 0.0f));
+        cDef.points.push_back(f32x4( 0.5f, 0.0f,  0.5f, 0.0f));
+        cDef.points.push_back(f32x4(-0.5f, 0.0f,  0.5f, 0.0f));
+        ASSERT_TRUE(dynWorld.createChainShape(chDynId, cDef).has_value());
+        EXPECT_GT(dynWorld.tryGetBodyMassData(chDynId).value().mass(), 0.1f);
+
+        for(u32 s = 0u; s < 90u; ++s)
+            StepPhysicsWorld(dynWorld, dt, 4u);
+        const Transform3D settledMeshXf = dynWorld.tryGetBodyTransform(meshDynId).value();
+        EXPECT_GT(settledMeshXf.position.y, 0.25f);
+        EXPECT_LT(settledMeshXf.position.y, 1.0f);
+
+        ExplosionDef expDef;
+        expDef.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        expDef.radius = 6.0f;
+        expDef.impulsePerLength = 25.0f;
+        dynWorld.explode(expDef);
+        const f32x4 postExpVel = dynWorld.tryGetLinearVelocity(meshDynId).value();
+        EXPECT_GT(postExpVel.y, 0.5f);
+
+        dynWorld.optimizeBroadPhase(true);
+        RayCastInput optRay;
+        optRay.origin = f32x4(0.0f, 5.0f, 0.0f, 0.0f);
+        optRay.translation = f32x4(0.0f, -10.0f, 0.0f, 0.0f);
+        const RayCastHit optHit = dynWorld.rayCastClosest(optRay);
+        EXPECT_TRUE(optHit.hit);
+        EXPECT_TRUE(optHit.shapeId.index == dynMeshShape.index || optHit.shapeId.index != s_NullIndex);
+    }
+
+    {
+        Vector<BodyId> serialBodies;
+        Vector<BodyId> parBodies;
+        PhysicsWorld wSerial;
+        PhysicsWorld wPar;
+        SetupWave1DeterminismWorld(wSerial, serialBodies);
+        SetupWave1DeterminismWorld(wPar, parBodies);
+        wSerial.setCpuParallelEnabled(false);
+        wPar.setCpuParallelEnabled(true);
+
+        for(u32 s = 0u; s < 30u; ++s){
+            StepPhysicsWorld(wSerial, dt, 4u);
+            StepPhysicsWorld(wPar, dt, 4u);
+        }
+        for(usize i = 0u; i < serialBodies.size(); ++i){
+            const Transform3D xfS = wSerial.tryGetBodyTransform(serialBodies[i]).value();
+            const Transform3D xfP = wPar.tryGetBodyTransform(parBodies[i]).value();
+            EXPECT_EQ(bit_cast<u32>(xfS.position.x), bit_cast<u32>(xfP.position.x));
+            EXPECT_EQ(bit_cast<u32>(xfS.position.y), bit_cast<u32>(xfP.position.y));
+            EXPECT_EQ(bit_cast<u32>(xfS.position.z), bit_cast<u32>(xfP.position.z));
+            EXPECT_EQ(bit_cast<u32>(xfS.rotation.w), bit_cast<u32>(xfP.rotation.w));
+        }
+        EXPECT_EQ(wSerial.getBodyMinVelocityIterations(serialBodies[0u]), 4u);
+        EXPECT_EQ(wSerial.getBodyMinPositionIterations(serialBodies[0u]), 6u);
+        wSerial.setBodySolverIterations(serialBodies[0u], 8u, 10u);
+        EXPECT_EQ(wSerial.getBodyMinVelocityIterations(serialBodies[0u]), 8u);
+        EXPECT_EQ(wSerial.getBodyMinPositionIterations(serialBodies[0u]), 10u);
+    }
+
+    {
+        PhysicsWorld rollWorld;
+        BodyDef fBd;
+        fBd.type = BodyType::Static;
+        fBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        const BodyId fId = rollWorld.createBody(fBd).value();
+        ShapeDef fSd;
+        fSd.material.rollingResistance = 0.8f;
+        ASSERT_TRUE(rollWorld.createHullShape(fId, fSd, MakeBoxHull(10.0f, 0.5f, 10.0f, 0.0f).value()).has_value());
+
+        BodyDef spBd;
+        spBd.type = BodyType::Dynamic;
+        spBd.position = f32x4(0.0f, 0.5f, 0.0f, 0.0f);
+        spBd.angularVelocity = f32x4(8.0f, 0.0f, 0.0f, 0.0f);
+        spBd.motionLocks = MotionLockFlags::LockAngularZ | MotionLockFlags::LockAngularY;
+        const BodyId spId = rollWorld.createBody(spBd).value();
+        ShapeDef spSd;
+        spSd.density = 1.0f;
+        spSd.material.rollingResistance = 0.8f;
+        ASSERT_TRUE(rollWorld.createSphereShape(spId, spSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
+
+        for(u32 s = 0u; s < 30u; ++s)
+            StepPhysicsWorld(rollWorld, dt, 4u);
+        const f32x4 postW = rollWorld.tryGetAngularVelocity(spId).value();
+        EXPECT_TRUE(IsFinite(VectorSingle(postW)));
+        EXPECT_LT(Abs(postW.x), 7.5f);
+    }
+
+    {
+        PhysicsWorld qWorld;
+        BodyDef statBd;
+        statBd.type = BodyType::Static;
+        statBd.position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId statId = qWorld.createBody(statBd).value();
+        const ShapeId statBox = qWorld.createHullShape(statId, ShapeDef(), MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value()).value();
+
+        BodyDef qBd;
+        qBd.type = BodyType::Dynamic;
+        qBd.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId qId = qWorld.createBody(qBd).value();
+        const ShapeId qMesh = qWorld.createMeshShape(qId, ShapeDef(), cubeMesh).value();
+
+        Vector<ShapeId> ovHits;
+        qWorld.overlapShapeById(qMesh, Transform3D(VectorSingle(1.6f, 0.0f, 0.0f, 0.0f), QuaternionIdentity()), Filter(), false, ovHits);
+        ASSERT_FALSE(ovHits.empty());
+        EXPECT_EQ(ovHits[0u].index, statBox.index);
+
+        ShapeCastInput scIn;
+        scIn.originTransform = Transform3D(VectorSingle(0.0f), QuaternionIdentity());
+        scIn.translation = f32x4(4.0f, 0.0f, 0.0f, 0.0f);
+        const ShapeCastHit scHit = qWorld.shapeCastClosestShape(qMesh, scIn);
+        EXPECT_TRUE(scHit.hit);
+        EXPECT_LT(scHit.fraction, 0.5f);
+
+        const MeshGeometryId cGeom = qWorld.createMeshGeometry(cubeMesh).value();
+        const ScaledShape scMesh = MakeScaledShape(ShapeType::Mesh, VectorSingle(0.0f), VectorSingle(0.0f), cGeom.index, VectorSingle(2.0f, 1.0f, 1.0f, 0.0f)).value();
+        BodyDef scBd2;
+        scBd2.type = BodyType::Static;
+        scBd2.position = f32x4(-5.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId scId2 = qWorld.createBody(scBd2).value();
+        const ShapeId scMeshShape = qWorld.createScaledShape(scId2, ShapeDef(), scMesh).value();
+        const Expected<DistanceOutput> dRes = qWorld.shapeDistance(scMeshShape, statBox);
+        ASSERT_TRUE(dRes.has_value());
+        EXPECT_GT(dRes.value().distance(), 4.5f);
+
+        BodyDef bulBd;
+        bulBd.type = BodyType::Dynamic;
+        bulBd.isBullet = true;
+        bulBd.gravityScale = 0.0f;
+        bulBd.position = f32x4(0.0f, 3.0f, 0.0f, 0.0f);
+        bulBd.linearVelocity = f32x4(120.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId bulId = qWorld.createBody(bulBd).value();
+        ASSERT_TRUE(qWorld.createMeshShape(bulId, ShapeDef(), cubeMesh).has_value());
+
+        BodyDef infPlBd;
+        infPlBd.type = BodyType::Static;
+        infPlBd.position = f32x4(1.2f, 3.0f, 0.0f, 0.0f);
+        const BodyId infPlId = qWorld.createBody(infPlBd).value();
+        PlaneShape plDef;
+        plDef.normalOffset = f32x4(-1.0f, 0.0f, 0.0f, 0.0f);
+        plDef.halfExtent = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        ASSERT_TRUE(qWorld.createPlaneShape(infPlId, ShapeDef(), plDef).has_value());
+
+        StepPhysicsWorld(qWorld, dt, 4u);
+        const Transform3D bulPost = qWorld.tryGetBodyTransform(bulId).value();
+        EXPECT_LT(bulPost.position.x, 1.5f);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(PhysicsEdgeCases, ConstraintGraphOverflowColor23, VerifyPhysicsEdgeCases_ConstraintGraphOverflowColor23)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SpeculativeContactAndFastImpact, VerifyPhysicsEdgeCases_SpeculativeContactAndFastImpact)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SleepingStackWakeupAndSensorEvents, VerifyPhysicsEdgeCases_SleepingStackWakeupAndSensorEvents)
+NWB_ADHD_GTEST(PhysicsEdgeCases, BodyMutatorsGyroAndRotationClamp, VerifyPhysicsEdgeCases_BodyMutatorsGyroAndRotationClamp)
+NWB_ADHD_GTEST(PhysicsEdgeCases, BulletToiContinuousAndCallbacks, VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks)
+NWB_ADHD_GTEST(PhysicsEdgeCases, WakeupsEventsGettersPreSolveAndHullMerge, VerifyPhysicsEdgeCases_WakeupsEventsGettersPreSolveAndHullMerge)
+NWB_ADHD_GTEST(PhysicsEdgeCases, PostMergeSolverLocksToiAndQueries, VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries)
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave1CoreFixesAndFeatures, VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

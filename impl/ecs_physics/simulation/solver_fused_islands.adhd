@@ -1,0 +1,847 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/solver_partitions.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void SolveSingleComponentFusedCpu(
+    mut PhysicsWorld world,
+    mut Span<BodySim> sims,
+    mut Span<BodyState> states,
+    mut Span<JointExtraData> jointExtraData,
+    mut CpuBucketSolverScratch bucketScratch,
+    in Span<u32> compBodyIndices,
+    in u32 bodyStart,
+    in u32 bodyEnd,
+    in Span<u32> compContactIds,
+    in u32 contactStart,
+    in u32 contactEnd,
+    in Span<u32> compJointIds,
+    in u32 jointStart,
+    in u32 jointEnd,
+    in VectorSingle gravity,
+    in u32 subStepCount,
+    in f32 dt,
+    in f32 h,
+    in f32 invH,
+    in f32 maxLinVel,
+    in f32 restThresh,
+    in f32 hitThresh,
+    in f32 contactHertz,
+    in f32 contactDampingRatio,
+    in b8 enableContactSoftening,
+    in Softness dynamicSoftness,
+    in Softness staticSoftness,
+    in f32 jointDefaultHertz,
+    in b8 enableWarmStarting,
+    in b8 checkHitEvents,
+    in b8 checkBreakJoints,
+    in Span<u32> movingKinSlots,
+    in Span<BodyState> movingKinStates,
+    in u32 kinStride
+){
+    const f32 defaultMaxAngSpeed = s_MaxRotation * invH;
+    const usize conCnt = cast<usize>(contactEnd - contactStart);
+    const usize jntCnt = cast<usize>(jointEnd - jointStart);
+    mut Vector<ContactConstraint> localConstraints = bucketScratch.localConstraints;
+    mut Vector<ContactConstraintStepCache> localCaches = bucketScratch.localCaches;
+    mut Vector<JointConstraint> localJoints = bucketScratch.localJoints;
+    mut Vector<JointConstraintStepCache> localJointCaches = bucketScratch.localJointCaches;
+    if(localConstraints.size() < conCnt)
+        localConstraints.resize(conCnt);
+    if(localCaches.size() < conCnt)
+        localCaches.resize(conCnt);
+    if(localJoints.size() < jntCnt)
+        localJoints.resize(jntCnt);
+    if(localJointCaches.size() < jntCnt)
+        localJointCaches.resize(jntCnt);
+
+    const usize extraStart = bucketScratch.extraConstraints.size();
+    mut Vector<ContactConstraint> extraConstraints = bucketScratch.extraConstraints;
+    mut Vector<ContactConstraintStepCache> extraCaches = bucketScratch.extraCaches;
+    for(usize i = 0u; i < conCnt; ++i){
+        const u32 cId = compContactIds[cast<usize>(contactStart) + i];
+        PrepareContactConstraintWithCache(
+            world.m_bodies,
+            world.m_solverSets,
+            world.m_contacts[cId],
+            dynamicSoftness,
+            staticSoftness,
+            contactHertz,
+            contactDampingRatio,
+            h,
+            enableContactSoftening,
+            enableWarmStarting,
+            world.m_def.enablePerPointFriction,
+            localConstraints[i],
+            localCaches[i]
+        );
+        if(!world.m_extraContactManifolds.empty())
+            TryAppendExtraManifoldConstraints(world, cId, dynamicSoftness, staticSoftness, contactHertz, contactDampingRatio, h, enableContactSoftening, enableWarmStarting, extraConstraints, extraCaches);
+    }
+    const usize extraEnd = extraConstraints.size();
+    for(usize i = 0u; i < jntCnt; ++i){
+        const u32 jId = compJointIds[cast<usize>(jointStart) + i];
+        PrepareJointConstraintWithExtra(world.m_bodies, world.m_solverSets, world.m_joints, world.m_joints[jId], jointDefaultHertz, h, enableWarmStarting, world.m_def.restitutionThreshold, world.m_jointExtraData, localJoints[i]);
+        BuildJointConstraintStepCache(states, localJoints[i], localJointCaches[i]);
+        InitJointConstraintStepCacheFromJoint(world.m_joints[jId], world.m_jointExtraData, localJoints[i], h, localJointCaches[i]);
+    }
+
+    const b8 enableBlockSolver = world.m_def.enableBlockSolver;
+    const b8 enableSplitImpulse = world.m_def.enableSplitImpulse;
+    const b8 enableXpbdContacts = world.m_def.enableXpbdContacts;
+    f32 xpbdAlpha = 0.0f;
+    if(enableXpbdContacts && world.m_def.contactCompliance > 0.0f)
+        xpbdAlpha = world.m_def.contactCompliance * invH * invH;
+    u32 velIters = 1u;
+    u32 projIters = 4u;
+    u32 contactPosIters = 0u;
+    ComputeRangeSolverIterations(world, sims, compBodyIndices, cast<usize>(bodyStart), cast<usize>(bodyEnd), velIters, projIters, contactPosIters);
+    for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
+        for(u32 bi = bodyStart; bi < bodyEnd; ++bi)
+            IntegrateBodyVelocitiesRange(Span<Body>(world.m_bodies), sims, states, gravity, h, maxLinVel, defaultMaxAngSpeed, cast<usize>(compBodyIndices[bi]));
+
+        if(enableWarmStarting){
+            for(usize i = 0u; i < conCnt; ++i)
+                WarmStartContactConstraintCached(states, localConstraints[i], localCaches[i]);
+            for(usize ei = extraStart; ei < extraEnd; ++ei)
+                WarmStartContactConstraintCached(states, extraConstraints[ei], extraCaches[ei]);
+            for(usize i = 0u; i < jntCnt; ++i)
+                WarmStartJointConstraintWithExtra(states, localJoints[i], world.m_jointExtraData);
+        }
+        else{
+            if(subStep > 0u){
+                for(usize i = 0u; i < conCnt; ++i)
+                    ResetContactConstraintSubStepImpulses(localConstraints[i]);
+                for(usize ei = extraStart; ei < extraEnd; ++ei)
+                    ResetContactConstraintSubStepImpulses(extraConstraints[ei]);
+            }
+            for(usize i = 0u; i < jntCnt; ++i){
+                mut JointConstraint jc = localJoints[i];
+                if(subStep > 0u || jc.type == JointType::SixDof || (jc.type == JointType::Spherical && jc.extraDataIndex < jointExtraData.size()))
+                    ResetJointConstraintSubStepImpulsesWithExtra(jc, jointExtraData);
+            }
+        }
+
+        for(u32 vIter = 0u; vIter < velIters; ++vIter){
+            for(usize i = 0u; i < conCnt; ++i)
+                SolveContactConstraintCachedWithKinematics(states, localConstraints[i], localCaches[i], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStep);
+            for(usize ei = extraStart; ei < extraEnd; ++ei)
+                SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStep);
+            for(usize i = 0u; i < jntCnt; ++i)
+                SolveJointConstraintCachedWithExtraWithKinematics(states, localJoints[i], localJointCaches[i], h, true, jointExtraData, movingKinSlots, movingKinStates, kinStride, subStep);
+        }
+
+        for(u32 bi = bodyStart; bi < bodyEnd; ++bi)
+            IntegrateBodyStatePosition(sims[cast<usize>(compBodyIndices[bi])], h, defaultMaxAngSpeed, states[cast<usize>(compBodyIndices[bi])]);
+
+        const u32 postStage = subStep + 1u;
+        for(u32 vIter = 0u; vIter < velIters; ++vIter){
+            const b8 postReuseSep = (vIter > 0u);
+            for(usize i = 0u; i < conCnt; ++i)
+                SolveContactConstraintCachedWithKinematics(states, localConstraints[i], localCaches[i], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, postStage);
+            for(usize ei = extraStart; ei < extraEnd; ++ei)
+                SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, postStage);
+            for(usize i = 0u; i < jntCnt; ++i)
+                SolveJointConstraintCachedWithExtraWithKinematics(states, localJoints[i], localJointCaches[i], h, false, jointExtraData, movingKinSlots, movingKinStates, kinStride, postStage);
+        }
+    }
+
+    u32 effectiveContactPosIters = contactPosIters;
+    if((enableSplitImpulse || enableXpbdContacts) && effectiveContactPosIters < 2u)
+        effectiveContactPosIters = 2u;
+    for(u32 posIter = 0u; posIter < effectiveContactPosIters; ++posIter){
+        b8 anyContactPosProjected = false;
+        for(usize i = 0u; i < conCnt; ++i){
+            if(ProjectContactConstraintPositionWithKinematics(states, localConstraints[i], localCaches[i], enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStepCount))
+                anyContactPosProjected = true;
+        }
+        for(usize ei = extraStart; ei < extraEnd; ++ei){
+            if(ProjectContactConstraintPositionWithKinematics(states, extraConstraints[ei], extraCaches[ei], enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStepCount))
+                anyContactPosProjected = true;
+        }
+        if(!anyContactPosProjected)
+            break;
+    }
+
+    for(u32 projIter = 0u; projIter < projIters; ++projIter){
+        b8 anyProjected = false;
+        for(usize i = 0u; i < jntCnt; ++i){
+            if(ProjectJointConstraintWithKinematics(localJoints[i], world.m_jointExtraData, movingKinSlots, movingKinStates, kinStride, subStepCount, states, localJointCaches[i]))
+                anyProjected = true;
+        }
+        if(!anyProjected)
+            break;
+    }
+
+    if(world.m_def.enableShockPropagation){
+        ApplyShockPropagationLinearPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepCount, movingKinSlots, movingKinStates, kinStride, states, localConstraints, localCaches, extraConstraints, extraCaches, cast<u32>(conCnt), extraStart, extraEnd, bucketScratch.shockDynLevels, bucketScratch.shockCandidates, bucketScratch.shockCandidatePairs, bucketScratch.shockGroundedRefs, bucketScratch.shockConstraints, bucketScratch.shockCaches);
+    }
+
+    const u32 hitEvtBit = cast<u32>(ContactFlags::EnableHitEvents);
+    const u32 hasExtraBit = cast<u32>(ContactFlags::HasExtraManifolds);
+    const usize totalContacts = world.m_contacts.size();
+    for(usize ei = extraStart; ei < extraEnd; ++ei){
+        mut ContactConstraint ecc = extraConstraints[ei];
+        ApplyRestitutionContactConstraintCached(states, ecc, extraCaches[ei], restThresh);
+        if(cast<usize>(ecc.contactId) >= totalContacts || (world.m_contacts[ecc.contactId].flags & hasExtraBit) == 0u || world.m_extraContactManifolds.empty())
+            continue;
+        const auto itExtras = world.m_extraContactManifolds.find(ecc.contactId);
+        if(itExtras != world.m_extraContactManifolds.end()){
+            mut FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras = itExtras.value();
+            if(ecc.extraManifoldIndex < extras.size()){
+                mut Manifold extraM = extras[ecc.extraManifoldIndex].manifold;
+                StoreContactConstraintImpulsesToManifold(ecc, extraM);
+                if(checkHitEvents){
+                    in Contact eContact = world.m_contacts[ecc.contactId];
+                    if((eContact.flags & hitEvtBit) != 0u)
+                        EmitContactHitEventForManifold(world, ecc, eContact, extraM, bucketScratch.hitEvents);
+                }
+            }
+        }
+    }
+
+    for(usize i = 0u; i < conCnt; ++i){
+        mut ContactConstraint cc = localConstraints[i];
+        ApplyRestitutionContactConstraintCached(states, cc, localCaches[i], restThresh);
+        mut Contact contact = world.m_contacts[cc.contactId];
+        StoreContactConstraintImpulsesToManifold(cc, contact.manifold);
+        if(checkHitEvents && (contact.flags & hitEvtBit) != 0u){
+            f32 maxApproach = 0.0f;
+            u32 maxApproachIdx = 0u;
+            for(u32 p = 0u; p < cc.pointCount; ++p){
+                const f32 relVel = cc.points[p].relativeVelocity();
+                if(-relVel > maxApproach && cc.points[p].totalNormalImpulse > 0.0f){
+                    maxApproach = -relVel;
+                    maxApproachIdx = p;
+                }
+            }
+            if(maxApproach >= hitThresh && maxApproachIdx < contact.manifold.pointCount()){
+                ContactHitEvent hitEv;
+                hitEv.shapeIdA = world.makeShapeId(contact.shapeIdA);
+                hitEv.shapeIdB = world.makeShapeId(contact.shapeIdB);
+                hitEv.point = f32x4(contact.manifold.points[maxApproachIdx].point(), cc.points[maxApproachIdx].totalNormalImpulse);
+                hitEv.normalApproachSpeed = f32x4(contact.manifold.normal(), maxApproach);
+                bucketScratch.hitEvents.push_back(hitEv);
+            }
+        }
+    }
+    for(usize i = 0u; i < jntCnt; ++i){
+        mut JointConstraint jc = localJoints[i];
+        mut Joint joint = world.m_joints[jc.jointId];
+        StoreJointConstraintImpulsesWithExtraCached(jc, invH, world.m_jointExtraData, localJointCaches[i], joint);
+        if(checkBreakJoints)
+            CheckAndEmitJointBreakEvent(world.makeJointId(jc.jointId), world.makeBodyId(joint.edges[0u].bodyId), world.makeBodyId(joint.edges[1u].bodyId), jc, invH, joint, bucketScratch.breakEvents, bucketScratch.brokenJointIds);
+    }
+    for(u32 bi = bodyStart; bi < bodyEnd; ++bi)
+        FinalizeAwakeBodyAt(world, dt, cast<usize>(compBodyIndices[bi]));
+}
+
+b8 ResolveFusedIslandEdgeLocation(
+    in PhysicsWorld world,
+    in Span<u32> awakeBodyIslLoc,
+    in u32 bodyIdA,
+    in u32 bodyIdB,
+    mut Vector<u64> crossIslandEdges,
+    mut u32 outIslLoc
+){
+    in Body bA = world.m_bodies[bodyIdA];
+    in Body bB = world.m_bodies[bodyIdB];
+    u32 locA = s_NullIndex;
+    u32 locB = s_NullIndex;
+    if(bA.type == BodyType::Dynamic){
+        if(bA.setIndex != s_AwakeSetIndex)
+            return false;
+        locA = awakeBodyIslLoc[bA.localIndex];
+    }
+    if(bB.type == BodyType::Dynamic){
+        if(bB.setIndex != s_AwakeSetIndex)
+            return false;
+        locB = awakeBodyIslLoc[bB.localIndex];
+    }
+    if(locA != s_NullIndex && locB != s_NullIndex){
+        if(locA != locB)
+            crossIslandEdges.push_back((cast<u64>(locA) << 32u) | cast<u64>(locB));
+        outIslLoc = locA;
+    }
+    else if(locA != s_NullIndex){
+        outIslLoc = locA;
+    }
+    else{
+        outIslLoc = locB;
+    }
+    return true;
+}
+
+b8 TrySolveIslandsFusedCpu(
+    mut PhysicsWorld world,
+    mut Vector<u32> outBrokenJointIds,
+    mut b8 outHandled,
+    in f32 dt,
+    in u32 subStepCount
+){
+    outHandled = false;
+    const usize totalAwake = world.m_solverSets[s_AwakeSetIndex].states.size();
+    in Vector<u32> awakeIslIds = world.m_solverSets[s_AwakeSetIndex].islands;
+    const usize awakeIslandCount = awakeIslIds.size();
+    if(totalAwake == 0u || dt <= 0.0f || subStepCount == 0u || awakeIslandCount == 0u)
+        return true;
+
+    const b8 isParEnabled = IsPhysicsCpuParallelEnabled(world);
+    mut Vector<u32> islStamps = world.m_cpuScratch.parIslandLocalStamps;
+    mut Vector<u32> islLocals = world.m_cpuScratch.parIslandLocalIndices;
+    const u32 islStamp = NextPhysicsStamp(islStamps, world.m_cpuScratch.parIslandLocalStamp, world.m_islands.size());
+    if(islLocals.size() < world.m_islands.size())
+        islLocals.resize(world.m_islands.size(), s_NullIndex);
+    u32 maxIslBodies = 0u;
+    u32 maxIslContacts = 0u;
+    for(usize ii = 0u; ii < awakeIslandCount; ++ii){
+        const u32 islId = awakeIslIds[ii];
+        if(islId >= world.m_islands.size())
+            return true;
+        in Island isl = world.m_islands[islId];
+        if(!isl.alive || isl.setIndex != s_AwakeSetIndex || isl.localIndex >= awakeIslandCount)
+            return true;
+        islStamps[islId] = islStamp;
+        islLocals[islId] = isl.localIndex;
+        const u32 islB = cast<u32>(isl.bodies.size());
+        const u32 islC = cast<u32>(isl.contacts.size());
+        if(islB > maxIslBodies)
+            maxIslBodies = islB;
+        if(islC > maxIslContacts)
+            maxIslContacts = islC;
+    }
+    if(isParEnabled && !world.m_def.deterministicMode && maxIslContacts >= s_CpuColorParallelThreshold && cast<usize>(maxIslBodies) * 3u > totalAwake * 2u){
+        world.m_cpuScratch.parSkipComponentPartition = true;
+        return true;
+    }
+
+    const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
+    in Vector<BodyState> statesView = world.m_solverSets[s_AwakeSetIndex].states;
+    in Vector<BodySim> simsView = world.m_solverSets[s_AwakeSetIndex].sims;
+
+    mut Vector<u32> awakeBodyIslLoc = world.m_cpuScratch.parAwakeToLocal;
+    awakeBodyIslLoc.clear();
+    awakeBodyIslLoc.resize(totalAwake, s_NullIndex);
+    mut Vector<u32> dynAwakeIndices = world.m_cpuScratch.parDynAwakeIndices;
+    mut Vector<u32> kinAwakeIndices = world.m_cpuScratch.parKinAwakeIndices;
+    dynAwakeIndices.clear();
+    kinAwakeIndices.clear();
+    dynAwakeIndices.reserve(totalAwake);
+
+    const b8 checkJoints = !world.m_joints.empty();
+    u32 jointStamp = 0u;
+    mut Vector<u32> visitStamps = world.m_cpuScratch.jointVisitStamps;
+    mut Vector<u32> activeJointIds = world.m_cpuScratch.activeJointIds;
+    activeJointIds.clear();
+    if(checkJoints)
+        jointStamp = NextPhysicsStamp(visitStamps, world.m_cpuScratch.jointVisitStamp, world.m_joints.size());
+
+    b8 anyKin = false;
+    for(usize i = 0u; i < totalAwake; ++i){
+        in BodyState st = statesView[i];
+        if((st.flags() & dynBit) == 0u){
+            anyKin = true;
+            kinAwakeIndices.push_back(cast<u32>(i));
+        }
+        else{
+            in Body body = world.m_bodies[simsView[i].bodyId];
+            const u32 islId = body.islandId;
+            if(islId >= islStamps.size() || islStamps[islId] != islStamp)
+                return true;
+            awakeBodyIslLoc[i] = islLocals[islId];
+            dynAwakeIndices.push_back(cast<u32>(i));
+            if(checkJoints && body.alive && body.type == BodyType::Dynamic){
+                u32 jKey = body.headJointKey;
+                while(jKey != s_NullIndex){
+                    const u32 jId = DecodeJointKeyId(jKey);
+                    const u32 edgeIdx = DecodeJointKeyEdge(jKey);
+                    in Joint joint = world.m_joints[jId];
+                    jKey = joint.edges[edgeIdx].nextKey;
+                    if(visitStamps[jId] == jointStamp)
+                        continue;
+                    visitStamps[jId] = jointStamp;
+                    if(!joint.alive() || !joint.enabled())
+                        continue;
+                    in Body bA = world.m_bodies[joint.edges[0u].bodyId];
+                    in Body bB = world.m_bodies[joint.edges[1u].bodyId];
+                    if(!bA.alive || !bB.alive || bA.setIndex == s_DisabledSetIndex || bB.setIndex == s_DisabledSetIndex)
+                        continue;
+                    activeJointIds.push_back(jId);
+                }
+            }
+        }
+    }
+    if(world.m_def.deterministicMode && activeJointIds.size() > 1u){
+        SortSequence<u32>(
+            activeJointIds,
+            lambda[](in u32 lhs, in u32 rhs) -> b8{
+                return lhs < rhs;
+            }
+        );
+    }
+    world.m_cpuScratch.parAllAwakeDynamic = !anyKin;
+
+    const usize dynCount = dynAwakeIndices.size();
+    if(dynCount == 0u && kinAwakeIndices.empty())
+        return true;
+
+    mut Vector<u64> crossIslandEdges = world.m_cpuScratch.parCrossIslandEdges;
+    crossIslandEdges.clear();
+    mut Vector<u32> flatContactIds = world.m_cpuScratch.parFlatContactIds;
+    mut Vector<u32> flatContactIslands = world.m_cpuScratch.parFlatContactComps;
+    mut Vector<u8> flatContactPoints = world.m_cpuScratch.parFlatContactPoints;
+    flatContactIds.clear();
+    flatContactIslands.clear();
+    flatContactPoints.clear();
+    usize estContacts = 0u;
+    for(usize c = 0u; c < s_GraphColorCount; ++c)
+        estContacts += world.m_graph.colors[c].contactIds.size();
+    flatContactIds.reserve(estContacts);
+    flatContactIslands.reserve(estContacts);
+    if(isParEnabled)
+        flatContactPoints.reserve(estContacts);
+
+    const u32 cAliveBit = cast<u32>(ContactFlags::Alive);
+    const u32 cSensorBit = cast<u32>(ContactFlags::Sensor);
+    for(usize c = 0u; c < s_GraphColorCount; ++c){
+        in Vector<u32> cIds = world.m_graph.colors[c].contactIds;
+        for(usize idx = 0u; idx < cIds.size(); ++idx){
+            const u32 cId = cIds[idx];
+            in Contact contact = world.m_contacts[cId];
+            const usize ptCount = contact.manifold.pointCount();
+            if((contact.flags & (cAliveBit | cSensorBit)) != cAliveBit || ptCount == 0u)
+                continue;
+            u32 islLoc = s_NullIndex;
+            if(contact.islandId < islStamps.size() && islStamps[contact.islandId] == islStamp)
+                islLoc = islLocals[contact.islandId];
+            if(islLoc == s_NullIndex && !ResolveFusedIslandEdgeLocation(world, awakeBodyIslLoc, contact.edges[0u].bodyId, contact.edges[1u].bodyId, crossIslandEdges, islLoc))
+                return true;
+            if(islLoc != s_NullIndex){
+                flatContactIds.push_back(cId);
+                flatContactIslands.push_back(islLoc);
+                if(isParEnabled)
+                    flatContactPoints.push_back(cast<u8>(ptCount));
+            }
+        }
+    }
+
+    mut Vector<u32> flatJointIds = world.m_cpuScratch.parFlatJointIds;
+    mut Vector<u32> flatJointIslands = world.m_cpuScratch.parFlatJointComps;
+    flatJointIds.clear();
+    flatJointIslands.clear();
+    flatJointIds.reserve(activeJointIds.size());
+    flatJointIslands.reserve(activeJointIds.size());
+    for(usize ji = 0u; ji < activeJointIds.size(); ++ji){
+        const u32 jId = activeJointIds[ji];
+        in Joint joint = world.m_joints[jId];
+        u32 islLoc = s_NullIndex;
+        if(joint.islandId < islStamps.size() && islStamps[joint.islandId] == islStamp)
+            islLoc = islLocals[joint.islandId];
+        if(islLoc == s_NullIndex && !ResolveFusedIslandEdgeLocation(world, awakeBodyIslLoc, joint.edges[0u].bodyId, joint.edges[1u].bodyId, crossIslandEdges, islLoc))
+            return true;
+        if(islLoc != s_NullIndex){
+            flatJointIds.push_back(jId);
+            flatJointIslands.push_back(islLoc);
+        }
+    }
+
+    mut Vector<u32> islDsuParents = world.m_cpuScratch.parDsuParents;
+    mut Vector<u8> islDsuRanks = world.m_cpuScratch.parDsuRanks;
+    const b8 hasCrossEdges = !crossIslandEdges.empty();
+    if(hasCrossEdges){
+        islDsuParents.resize(awakeIslandCount);
+        islDsuRanks.clear();
+        islDsuRanks.resize(awakeIslandCount, 0u);
+        for(usize ii = 0u; ii < awakeIslandCount; ++ii)
+            islDsuParents[ii] = cast<u32>(ii);
+        for(usize ei = 0u; ei < crossIslandEdges.size(); ++ei){
+            const u64 edge = crossIslandEdges[ei];
+            JoinDisjointSets(cast<isize>(edge >> 32u), cast<isize>(edge & 0xffffffffull), islDsuParents, islDsuRanks);
+        }
+    }
+
+    mut Vector<u32> rootToComp = world.m_cpuScratch.parRootToComp;
+    rootToComp.clear();
+    rootToComp.resize(awakeIslandCount, s_NullIndex);
+    mut Vector<u32> compContactOffsets = world.m_cpuScratch.parCompContactOffsets;
+    compContactOffsets.clear();
+    compContactOffsets.push_back(0u);
+    mut Vector<u32> compPointCounts = world.m_cpuScratch.parCompPointCounts;
+    compPointCounts.clear();
+    mut Vector<u32> compJointOffsets = world.m_cpuScratch.parCompJointOffsets;
+    compJointOffsets.clear();
+    compJointOffsets.push_back(0u);
+    usize compCount = 0u;
+    for(usize fi = 0u; fi < flatContactIds.size(); ++fi){
+        u32 root = flatContactIslands[fi];
+        if(hasCrossEdges)
+            root = cast<u32>(FindDisjointRoot(cast<isize>(root), islDsuParents));
+        u32 compIdx = rootToComp[root];
+        if(compIdx == s_NullIndex){
+            compIdx = cast<u32>(compCount);
+            rootToComp[root] = compIdx;
+            ++compCount;
+            compContactOffsets.push_back(0u);
+            if(isParEnabled)
+                compPointCounts.push_back(0u);
+            compJointOffsets.push_back(0u);
+        }
+        flatContactIslands[fi] = compIdx;
+        ++compContactOffsets[cast<usize>(compIdx) + 1u];
+        if(isParEnabled)
+            compPointCounts[compIdx] += cast<u32>(flatContactPoints[fi]);
+    }
+    for(usize fi = 0u; fi < flatJointIds.size(); ++fi){
+        u32 root = flatJointIslands[fi];
+        if(hasCrossEdges)
+            root = cast<u32>(FindDisjointRoot(cast<isize>(root), islDsuParents));
+        u32 compIdx = rootToComp[root];
+        if(compIdx == s_NullIndex){
+            compIdx = cast<u32>(compCount);
+            rootToComp[root] = compIdx;
+            ++compCount;
+            compContactOffsets.push_back(0u);
+            if(isParEnabled)
+                compPointCounts.push_back(0u);
+            compJointOffsets.push_back(0u);
+        }
+        flatJointIslands[fi] = compIdx;
+        ++compJointOffsets[cast<usize>(compIdx) + 1u];
+    }
+
+    if(isParEnabled && !world.m_def.deterministicMode){
+        if(compCount == 1u && flatContactIds.size() >= s_CpuColorParallelThreshold){
+            world.m_cpuScratch.parSkipComponentPartition = true;
+            return true;
+        }
+        if(compCount >= 2u){
+            u32 maxCompContacts = 0u;
+            u32 maxCompWork = 0u;
+            u32 totalWork = 0u;
+            for(usize ci = 0u; ci < compCount; ++ci){
+                const u32 cCnt = compContactOffsets[ci + 1u];
+                const u32 jCnt = compJointOffsets[ci + 1u];
+                const u32 w = cCnt + compPointCounts[ci] + jCnt * 3u;
+                if(cCnt > maxCompContacts)
+                    maxCompContacts = cCnt;
+                if(w > maxCompWork)
+                    maxCompWork = w;
+                totalWork += w;
+            }
+            if(maxCompContacts >= s_CpuColorParallelThreshold && maxCompWork * 2u > totalWork){
+                world.m_cpuScratch.parSkipComponentPartition = true;
+                return true;
+            }
+        }
+    }
+
+    mut Vector<u32> freeBodyIndices = world.m_cpuScratch.parFreeBodyIndices;
+    freeBodyIndices.clear();
+    mut Vector<u32> dynBodyComps = world.m_cpuScratch.parDynBodyComps;
+    dynBodyComps.resize(dynCount);
+    mut Vector<u32> compBodyOffsets = world.m_cpuScratch.parCompBodyOffsets;
+    compBodyOffsets.clear();
+    compBodyOffsets.resize(compCount + 1u, 0u);
+    for(usize i = 0u; i < dynCount; ++i){
+        const u32 awakeIdx = dynAwakeIndices[i];
+        u32 root = awakeBodyIslLoc[awakeIdx];
+        if(hasCrossEdges)
+            root = cast<u32>(FindDisjointRoot(cast<isize>(root), islDsuParents));
+        const u32 compIdx = rootToComp[root];
+        dynBodyComps[i] = compIdx;
+        if(compIdx == s_NullIndex)
+            freeBodyIndices.push_back(awakeIdx);
+        else
+            ++compBodyOffsets[compIdx + 1u];
+    }
+    for(usize ci = 1u; ci <= compCount; ++ci)
+        compBodyOffsets[ci] += compBodyOffsets[ci - 1u];
+
+    mut Vector<u32> compBodyCursors = world.m_cpuScratch.parCompBodyCursors;
+    compBodyCursors.resize(compCount + 1u);
+    for(usize ci = 0u; ci <= compCount; ++ci)
+        compBodyCursors[ci] = compBodyOffsets[ci];
+    mut Vector<u32> compBodyIndices = world.m_cpuScratch.parCompBodyIndices;
+    compBodyIndices.resize(dynCount - freeBodyIndices.size());
+    for(usize i = 0u; i < dynCount; ++i){
+        const u32 compIdx = dynBodyComps[i];
+        if(compIdx == s_NullIndex)
+            continue;
+        const u32 dst = compBodyCursors[compIdx];
+        compBodyCursors[compIdx] = dst + 1u;
+        compBodyIndices[dst] = dynAwakeIndices[i];
+    }
+
+    for(usize ci = 1u; ci <= compCount; ++ci)
+        compContactOffsets[ci] += compContactOffsets[ci - 1u];
+    mut Vector<u32> compContactCursors = world.m_cpuScratch.parCursors;
+    compContactCursors.resize(compCount + 1u);
+    for(usize ci = 0u; ci <= compCount; ++ci)
+        compContactCursors[ci] = compContactOffsets[ci];
+    mut Vector<u32> compContactIds = world.m_cpuScratch.parCompContactIds;
+    compContactIds.resize(flatContactIds.size());
+    for(usize fi = 0u; fi < flatContactIds.size(); ++fi){
+        const u32 compIdx = flatContactIslands[fi];
+        const u32 dst = compContactCursors[compIdx];
+        compContactCursors[compIdx] = dst + 1u;
+        compContactIds[dst] = flatContactIds[fi];
+    }
+
+    for(usize ci = 1u; ci <= compCount; ++ci)
+        compJointOffsets[ci] += compJointOffsets[ci - 1u];
+    mut Vector<u32> compJointCursors = world.m_cpuScratch.parCursors;
+    compJointCursors.resize(compCount + 1u);
+    for(usize ci = 0u; ci <= compCount; ++ci)
+        compJointCursors[ci] = compJointOffsets[ci];
+    mut Vector<u32> compJointIndices = world.m_cpuScratch.parCompJointIndices;
+    compJointIndices.resize(flatJointIds.size());
+    for(usize fi = 0u; fi < flatJointIds.size(); ++fi){
+        const u32 compIdx = flatJointIslands[fi];
+        const u32 dst = compJointCursors[compIdx];
+        compJointCursors[compIdx] = dst + 1u;
+        compJointIndices[dst] = flatJointIds[fi];
+    }
+
+    const f32 h = dt / cast<f32>(subStepCount);
+    const f32 invH = 1.0f / h;
+    const f32 defaultMaxAngSpeed = s_MaxRotation * invH;
+    const VectorSingle gravity = VectorSingle(world.m_def.gravity);
+    const f32 maxLinVel = world.m_def.maxLinearVelocity;
+    const f32 restThresh = world.m_def.restitutionThreshold;
+    const f32 hitThresh = world.m_def.hitEventThreshold;
+    const f32 contactHertz = world.m_def.contactHertz;
+    const f32 contactDampingRatio = world.m_def.contactDampingRatio;
+    const b8 enableContactSoftening = world.m_def.enableContactSoftening;
+    const Softness dynamicSoftness = MakeSoftness(contactHertz, contactDampingRatio, h);
+    const Softness staticSoftness = MakeSoftness(2.0f * contactHertz, contactDampingRatio, h);
+    const f32 jointDefaultHertz = Max(contactHertz, 30.0f);
+    const b8 enableWarmStarting = world.m_enableWarmStarting;
+    const b8 checkHitEvents = world.m_hitEventShapeCount > 0u;
+    const b8 checkBreakJoints = world.m_breakableJointCount > 0u;
+    mut Vector<BodySim> sims = world.m_solverSets[s_AwakeSetIndex].sims;
+    mut Vector<BodyState> states = world.m_solverSets[s_AwakeSetIndex].states;
+
+    const usize freeCount = freeBodyIndices.size();
+    const Span<u32> freeSpan = Span<u32>(freeBodyIndices);
+
+    mut Vector<u32> movingKinSlots = world.m_cpuScratch.parMovingKinSlots;
+    mut Vector<u32> movingKinAwakeIndices = world.m_cpuScratch.parMovingKinAwakeIndices;
+    mut Vector<BodyState> movingKinStates = world.m_cpuScratch.parMovingKinSubstepStates;
+    BuildMovingKinematicSubstepTable(sims, states, Span<u32>(kinAwakeIndices), subStepCount, h, movingKinSlots, movingKinAwakeIndices, movingKinStates);
+    const Span<u32> movingKinSlotsSpan = Span<u32>(movingKinSlots);
+    const Span<BodyState> movingKinStatesSpan = Span<BodyState>(movingKinStates);
+    const u32 kinStride = subStepCount + 1u;
+
+    const Span<Body> bodiesSpan = Span<Body>(world.m_bodies);
+    mut Span<BodySim> simsSpan(sims);
+    mut Span<BodyState> statesSpan(states);
+    mut Span<JointExtraData> jointExtraSpan(world.m_jointExtraData);
+    usize usedBuckets = 0u;
+    if(compCount >= 2u && isParEnabled){
+        mut Vector<u32> compScores = world.m_cpuScratch.parCompScores;
+        mut Vector<usize> compOrder = world.m_cpuScratch.parCompOrder;
+        compScores.resize(compCount);
+        for(usize ci = 0u; ci < compCount; ++ci){
+            const u32 bCnt = compBodyOffsets[ci + 1u] - compBodyOffsets[ci];
+            const u32 cCnt = compContactOffsets[ci + 1u] - compContactOffsets[ci];
+            const u32 jCnt = compJointOffsets[ci + 1u] - compJointOffsets[ci];
+            compScores[ci] = bCnt + cCnt + compPointCounts[ci] + jCnt * 3u;
+        }
+        const usize bucketCount = ComputePhysicsBucketCount(compCount);
+        mut Vector<Vector<usize>> buckets = world.m_cpuScratch.parBuckets;
+        mut Vector<u64> bucketLoads = world.m_cpuScratch.parBucketLoads;
+        AssignComponentsToBucketsLpt(Span<u32>(compScores), compCount, bucketCount, compOrder, world.m_cpuScratch.parLptOverflowOrder, buckets, bucketLoads);
+
+        mut Vector<CpuBucketSolverScratch> bucketScratches = world.m_cpuScratch.parBucketScratch;
+        if(bucketScratches.size() < bucketCount)
+            bucketScratches.resize(bucketCount);
+        for(usize b = 0u; b < bucketCount; ++b)
+            bucketScratches[b].clear();
+
+        const Span<u32> bodyOffSpan = Span<u32>(compBodyOffsets);
+        const Span<u32> bodyIdxSpan = Span<u32>(compBodyIndices);
+        const Span<u32> contactOffSpan = Span<u32>(compContactOffsets);
+        const Span<u32> contactIdSpan = Span<u32>(compContactIds);
+        const Span<u32> jointOffSpan = Span<u32>(compJointOffsets);
+        const Span<u32> jointIdxSpan = Span<u32>(compJointIndices);
+        const Span<Vector<usize>> bucketSpan = Span<Vector<usize>>(buckets);
+        mut Span<CpuBucketSolverScratch> bucketScratchesSpan(bucketScratches);
+
+        parallel_for(usize bucketIdx = 0u; bucketIdx < bucketCount; ++bucketIdx){
+            in Vector<usize> compIds = bucketSpan[bucketIdx];
+            mut CpuBucketSolverScratch bScratch = bucketScratchesSpan[bucketIdx];
+            for(usize k = 0u; k < compIds.size(); ++k){
+                const usize ci = compIds[k];
+                SolveSingleComponentFusedCpu(
+                    world,
+                    simsSpan,
+                    statesSpan,
+                    jointExtraSpan,
+                    bScratch,
+                    bodyIdxSpan,
+                    bodyOffSpan[ci],
+                    bodyOffSpan[ci + 1u],
+                    contactIdSpan,
+                    contactOffSpan[ci],
+                    contactOffSpan[ci + 1u],
+                    jointIdxSpan,
+                    jointOffSpan[ci],
+                    jointOffSpan[ci + 1u],
+                    gravity,
+                    subStepCount,
+                    dt,
+                    h,
+                    invH,
+                    maxLinVel,
+                    restThresh,
+                    hitThresh,
+                    contactHertz,
+                    contactDampingRatio,
+                    enableContactSoftening,
+                    dynamicSoftness,
+                    staticSoftness,
+                    jointDefaultHertz,
+                    enableWarmStarting,
+                    checkHitEvents,
+                    checkBreakJoints,
+                    movingKinSlotsSpan,
+                    movingKinStatesSpan,
+                    kinStride
+                );
+            }
+            const usize freeStart = (freeCount * bucketIdx) / bucketCount;
+            const usize freeEnd = (freeCount * (bucketIdx + 1u)) / bucketCount;
+            for(usize fi = freeStart; fi < freeEnd; ++fi){
+                const usize bIdx = cast<usize>(freeSpan[fi]);
+                IntegrateFreeBodySubSteps(world, bodiesSpan, simsSpan, statesSpan, gravity, subStepCount, dt, h, defaultMaxAngSpeed, maxLinVel, bIdx);
+            }
+        }
+        usedBuckets = bucketCount;
+    }
+    else{
+        if(freeCount >= s_CpuParallelThreshold && isParEnabled){
+            const usize grain = ComputePhysicsGrain(freeCount, cast<usize>(64u));
+            parallel_for(usize fi = 0u; fi < freeCount; fi += grain){
+                const usize bIdx = cast<usize>(freeSpan[fi]);
+                IntegrateFreeBodySubSteps(world, bodiesSpan, simsSpan, statesSpan, gravity, subStepCount, dt, h, defaultMaxAngSpeed, maxLinVel, bIdx);
+            }
+        }
+        else{
+            for(usize fi = 0u; fi < freeCount; ++fi){
+                const usize bIdx = cast<usize>(freeBodyIndices[fi]);
+                IntegrateFreeBodySubSteps(world, bodiesSpan, sims, states, gravity, subStepCount, dt, h, defaultMaxAngSpeed, maxLinVel, bIdx);
+            }
+        }
+        if(compCount > 0u){
+            mut Vector<CpuBucketSolverScratch> bucketScratches = world.m_cpuScratch.parBucketScratch;
+            if(bucketScratches.empty())
+                bucketScratches.resize(1u);
+            bucketScratches[0u].clear();
+            mut CpuBucketSolverScratch bScratch = bucketScratches[0u];
+            const Span<u32> bodyIdxSpan = Span<u32>(compBodyIndices);
+            const Span<u32> contactIdSpan = Span<u32>(compContactIds);
+            const Span<u32> jointIdxSpan = Span<u32>(compJointIndices);
+            for(usize ci = 0u; ci < compCount; ++ci){
+                SolveSingleComponentFusedCpu(
+                    world,
+                    simsSpan,
+                    statesSpan,
+                    jointExtraSpan,
+                    bScratch,
+                    bodyIdxSpan,
+                    compBodyOffsets[ci],
+                    compBodyOffsets[ci + 1u],
+                    contactIdSpan,
+                    compContactOffsets[ci],
+                    compContactOffsets[ci + 1u],
+                    jointIdxSpan,
+                    compJointOffsets[ci],
+                    compJointOffsets[ci + 1u],
+                    gravity,
+                    subStepCount,
+                    dt,
+                    h,
+                    invH,
+                    maxLinVel,
+                    restThresh,
+                    hitThresh,
+                    contactHertz,
+                    contactDampingRatio,
+                    enableContactSoftening,
+                    dynamicSoftness,
+                    staticSoftness,
+                    jointDefaultHertz,
+                    enableWarmStarting,
+                    checkHitEvents,
+                    checkBreakJoints,
+                    movingKinSlotsSpan,
+                    movingKinStatesSpan,
+                    kinStride
+                );
+            }
+            usedBuckets = 1u;
+        }
+    }
+
+    if(!kinAwakeIndices.empty())
+        CommitKinematicSubstepsAndFinalize(world, Span<u32>(kinAwakeIndices), Span<u32>(movingKinAwakeIndices), movingKinStatesSpan, subStepCount, dt);
+
+    const usize prevHitCount = world.m_contactHitEvents.size();
+    const usize prevBreakCount = world.m_jointBreakEvents.size();
+    const usize prevBrokenCount = outBrokenJointIds.size();
+    for(usize b = 0u; b < usedBuckets; ++b){
+        in CpuBucketSolverScratch bs = world.m_cpuScratch.parBucketScratch[b];
+        for(usize k = 0u; k < bs.hitEvents.size(); ++k)
+            world.m_contactHitEvents.push_back(bs.hitEvents[k]);
+        for(usize k = 0u; k < bs.breakEvents.size(); ++k)
+            world.m_jointBreakEvents.push_back(bs.breakEvents[k]);
+        for(usize k = 0u; k < bs.brokenJointIds.size(); ++k)
+            outBrokenJointIds.push_back(bs.brokenJointIds[k]);
+    }
+    if(world.m_def.deterministicMode && usedBuckets > 1u){
+        if(prevHitCount == 0u && world.m_contactHitEvents.size() > 1u){
+            SortSequence<ContactHitEvent>(
+                world.m_contactHitEvents,
+                lambda[](in ContactHitEvent lhs, in ContactHitEvent rhs) -> b8{
+                    if(lhs.shapeIdA.index != rhs.shapeIdA.index)
+                        return lhs.shapeIdA.index < rhs.shapeIdA.index;
+                    if(lhs.shapeIdB.index != rhs.shapeIdB.index)
+                        return lhs.shapeIdB.index < rhs.shapeIdB.index;
+                    if(lhs.point.x != rhs.point.x)
+                        return lhs.point.x < rhs.point.x;
+                    if(lhs.point.y != rhs.point.y)
+                        return lhs.point.y < rhs.point.y;
+                    return lhs.point.z < rhs.point.z;
+                }
+            );
+        }
+        if(prevBreakCount == 0u && world.m_jointBreakEvents.size() > 1u){
+            SortSequence<JointBreakEvent>(
+                world.m_jointBreakEvents,
+                lambda[](in JointBreakEvent lhs, in JointBreakEvent rhs) -> b8{
+                    return lhs.jointId.index < rhs.jointId.index;
+                }
+            );
+        }
+        if(prevBrokenCount == 0u && outBrokenJointIds.size() > 1u){
+            SortSequence<u32>(
+                outBrokenJointIds,
+                lambda[](in u32 lhs, in u32 rhs) -> b8{
+                    return lhs < rhs;
+                }
+            );
+        }
+    }
+
+    outHandled = true;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

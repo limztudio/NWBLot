@@ -1,0 +1,743 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_mesh/asset.adhd>
+#include <impl/ecs_physics/sync_transforms.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 EraseSyncedTagIfUnused(
+    in EntityID entity,
+    in Name oldTag,
+    mut World world,
+    mut EcsScopedEntityNames scopedNames
+){
+    if(oldTag == s_NameNone)
+        return false;
+    b8 stillInUse = false;
+    if(world.alive(entity)){
+        const Optional<mut SceneEntityNameComponent> sceneNameOpt = world.borrowComponent<SceneEntityNameComponent>(entity);
+        if(sceneNameOpt.has_value() && sceneNameOpt.value().name == oldTag)
+            stillInUse = true;
+        if(!stillInUse && world.hasComponent<TransformComponent>(entity)){
+            const Optional<mut RigidBodyComponent> rbOpt = world.borrowComponent<RigidBodyComponent>(entity);
+            if(rbOpt.has_value() && rbOpt.value().entityTag == oldTag)
+                stillInUse = true;
+            const Optional<mut ColliderComponent> colOpt = world.borrowComponent<ColliderComponent>(entity);
+            if(!stillInUse && colOpt.has_value() && colOpt.value().entityTag == oldTag)
+                stillInUse = true;
+        }
+    }
+    if(stillInUse)
+        return false;
+    return scopedNames.eraseIfMatches(oldTag, entity);
+}
+
+b8 SyncComponentEntityTag(
+    in EntityID entity,
+    in Name entityTag,
+    in b8 needTagRecovery,
+    mut World world,
+    mut EcsScopedEntityNames scopedNames,
+    mut HashMap<EntityID, Name> syncedTags,
+    mut b8 outErasedTag
+){
+    Name prevTag = s_NameNone;
+    const auto prevIt = syncedTags.find(entity);
+    if(prevIt != syncedTags.end())
+        prevTag = prevIt.value();
+    if(entityTag != prevTag){
+        if(prevTag != s_NameNone){
+            if(EraseSyncedTagIfUnused(entity, prevTag, world, scopedNames))
+                outErasedTag = true;
+        }
+        if(entityTag != s_NameNone){
+            syncedTags.insert_or_assign(entity, entityTag);
+            scopedNames.insertName(entityTag, entity, true);
+        }
+        else{
+            syncedTags.erase(entity);
+        }
+        return true;
+    }
+    if(needTagRecovery && entityTag != s_NameNone)
+        return scopedNames.recoverName(entityTag, entity, world);
+    return false;
+}
+
+b8 RestoreMissingNamedEntities(
+    in b8 restoreComponents,
+    in HashMap<Name, EntityID> manualNamedEntities,
+    in HashMap<EntityID, Name> syncedSceneEntityNames,
+    in HashMap<EntityID, Name> syncedRigidBodyTags,
+    in HashMap<EntityID, Name> syncedColliderTags,
+    in World world,
+    mut EcsScopedEntityNames scopedNames
+){
+    b8 restored = false;
+    for(in auto kv : manualNamedEntities){
+        if(scopedNames.recoverName(kv.first, kv.second, world))
+            restored = true;
+    }
+    for(in auto kv : syncedSceneEntityNames){
+        if(scopedNames.recoverName(kv.second, kv.first, world))
+            restored = true;
+    }
+    if(!restoreComponents)
+        return restored;
+    for(in auto kv : syncedRigidBodyTags){
+        if(scopedNames.recoverName(kv.second, kv.first, world))
+            restored = true;
+    }
+    for(in auto kv : syncedColliderTags){
+        if(scopedNames.recoverName(kv.second, kv.first, world))
+            restored = true;
+    }
+    return restored;
+}
+
+b8 SyncEcsSceneEntityNames(
+    in b8 forceResync,
+    mut World world,
+    mut EcsScopedEntityNames scopedNames,
+    mut EcsPhysicsSyncScratch scratch
+){
+    const auto nameView = world.view<SceneEntityNameComponent>();
+    const u64 curVer = world.componentMutationVersion<SceneEntityNameComponent>();
+    const u64 curCount = cast<u64>(nameView.candidateCount());
+    if(
+        scratch.syncedSceneEntityNameVersionValid
+        && !forceResync
+        && curVer == scratch.syncedSceneEntityNameMutationVersion
+        && curCount == scratch.syncedSceneEntityNamePoolCount
+    )
+        return false;
+
+    b8 anyChanged = false;
+    if(!scratch.syncedSceneEntityNames.empty()){
+        scratch.staleSceneNamedEntities.clear();
+        for(in auto kv : scratch.syncedSceneEntityNames){
+            const EntityID ent = kv.first;
+            const Name prevName = kv.second;
+            const Optional<mut SceneEntityNameComponent> compOpt = world.borrowComponent<SceneEntityNameComponent>(ent);
+            if(!world.alive(ent) || !compOpt.has_value() || compOpt.value().name != prevName)
+                scratch.staleSceneNamedEntities.push_back(ent);
+        }
+        for(usize i = 0u; i < scratch.staleSceneNamedEntities.size(); ++i){
+            const EntityID ent = scratch.staleSceneNamedEntities[i];
+            const auto foundPrev = scratch.syncedSceneEntityNames.find(ent);
+            if(foundPrev != scratch.syncedSceneEntityNames.end()){
+                const Name oldTag = foundPrev.value();
+                if(EraseSyncedTagIfUnused(ent, oldTag, world, scopedNames))
+                    anyChanged = true;
+                scratch.syncedSceneEntityNames.erase(ent);
+            }
+        }
+        scratch.staleSceneNamedEntities.clear();
+    }
+
+    if(curCount > 0u){
+        mut World worldMut = world;
+        nameView.each(lambda[mut worldMut, mut scopedNames, mut scratch, mut anyChanged](
+            in EntityID entity,
+            in SceneEntityNameComponent comp
+        ) -> void{
+            if(!worldMut.alive(entity))
+                return;
+            b8 hasPhysScope = false;
+            u32 physScope = 0u;
+            if(comp.scopeId != 0u){
+                const auto scopeMapIt = scratch.sceneScopeIdToPhysicsScopeId.find(comp.scopeId);
+                if(scopeMapIt != scratch.sceneScopeIdToPhysicsScopeId.end()){
+                    physScope = scopeMapIt.value();
+                    hasPhysScope = scopedNames.isValidScope(physScope);
+                }
+                if(!hasPhysScope){
+                    physScope = scopedNames.allocateScope();
+                    scratch.sceneScopeIdToPhysicsScopeId.insert_or_assign(comp.scopeId, physScope);
+                    hasPhysScope = true;
+                }
+                const auto existingScopeIt = scopedNames.entityToScope.find(entity);
+                if(existingScopeIt == scopedNames.entityToScope.end() || existingScopeIt.value() != physScope){
+                    scopedNames.entityToScope.insert_or_assign(entity, physScope);
+                    anyChanged = true;
+                }
+            }
+            if(comp.name != s_NameNone){
+                const auto syncedIt = scratch.syncedSceneEntityNames.find(entity);
+                const b8 isNewEntry = syncedIt == scratch.syncedSceneEntityNames.end() || syncedIt.value() != comp.name;
+                if(isNewEntry){
+                    scratch.syncedSceneEntityNames.insert_or_assign(entity, comp.name);
+                    anyChanged = true;
+                }
+                const auto fallbackIt = scopedNames.index.fallback.find(comp.name);
+                if(isNewEntry || fallbackIt == scopedNames.index.fallback.end() || fallbackIt.value() != entity){
+                    scopedNames.index.fallback.insert_or_assign(comp.name, entity);
+                    anyChanged = true;
+                }
+                if(hasPhysScope){
+                    const SceneScopedNameKey key(physScope, comp.name);
+                    const auto scopedIt = scopedNames.index.scoped.find(key);
+                    if(scopedIt == scopedNames.index.scoped.end() || scopedIt.value() != entity){
+                        scopedNames.index.scoped.insert_or_assign(key, entity);
+                        anyChanged = true;
+                    }
+                }
+            }
+        });
+    }
+
+    scratch.syncedSceneEntityNameMutationVersion = curVer;
+    scratch.syncedSceneEntityNamePoolCount = curCount;
+    scratch.syncedSceneEntityNameVersionValid = true;
+    return anyChanged;
+}
+
+b8 EcsCompoundChildTypeIsDynamicIllegal(in ShapeType st, in VectorSingle halfExtents){
+    if(st == ShapeType::Mesh || st == ShapeType::Heightfield || st == ShapeType::Chain)
+        return true;
+    if(st == ShapeType::Plane && (halfExtents.x <= 0.0f || halfExtents.z <= 0.0f))
+        return true;
+    return false;
+}
+
+b8 EcsCompoundSubShapesContainDynamicIllegalWithDepth(in Vector<CompoundSubShapeEntry> subs, in u32 depth, in Optional<mut AssetManager> assetManager){
+    if(depth >= 8u)
+        return true;
+    for(usize i = 0u; i < subs.size(); ++i){
+        in CompoundSubShapeEntry sub = subs[i];
+        if(EcsCompoundChildTypeIsDynamicIllegal(sub.shapeType, VectorSingle(sub.halfExtents)))
+            return true;
+        if(sub.shapeType == ShapeType::Scaled){
+            if(EcsCompoundChildTypeIsDynamicIllegal(sub.scaledChildType, VectorSingle(sub.halfExtents)))
+                return true;
+            if(sub.scaledChildType == ShapeType::Compound){
+                if(EcsCompoundSubShapesContainDynamicIllegalWithDepth(sub.compoundSubShapes, depth + 1u, assetManager) || EcsCompoundAssetContainsDynamicIllegal(sub.compoundShapeAsset, assetManager))
+                    return true;
+            }
+        }
+        else if(sub.shapeType == ShapeType::Compound){
+            if(EcsCompoundSubShapesContainDynamicIllegalWithDepth(sub.compoundSubShapes, depth + 1u, assetManager) || EcsCompoundAssetContainsDynamicIllegal(sub.compoundShapeAsset, assetManager))
+                return true;
+        }
+    }
+    return false;
+}
+
+b8 EcsCompoundSubShapesContainDynamicIllegal(in Vector<CompoundSubShapeEntry> subs, in Optional<mut AssetManager> assetManager){
+    return EcsCompoundSubShapesContainDynamicIllegalWithDepth(subs, 0u, assetManager);
+}
+
+b8 EcsCompoundAssetContainsDynamicIllegal(in AssetRef<CompoundShapeAsset> assetRef, in Optional<mut AssetManager> assetManager){
+    if(!assetRef.valid() || !assetManager.has_value())
+        return false;
+    const auto compAssetRes = LoadTypedAssetSync<CompoundShapeAsset>(assetManager.value(), assetRef.name(), "PhysicsCollider");
+    if(!compAssetRes.has_value())
+        return false;
+    in CompoundShapeAssetData data = compAssetRes.value().deref().compoundShape();
+    for(usize ci = 0u; ci < data.children.size(); ++ci){
+        in CompoundAssetChild ch = data.children[ci];
+        if(EcsCompoundChildTypeIsDynamicIllegal(ch.type, VectorSingle(ch.geom0)))
+            return true;
+        if(ch.type == ShapeType::Scaled && EcsCompoundChildTypeIsDynamicIllegal(ch.scaledChildType, VectorSingle(ch.geom0)))
+            return true;
+    }
+    return false;
+}
+
+b8 EcsColliderEntryIsDynamicIllegal(in ColliderShapeEntry entry, in Optional<mut AssetManager> assetManager){
+    if(entry.shapeType == ShapeType::Mesh && !entry.autoConvexDecompose && !entry.compoundHullAsset.valid())
+        return true;
+    if(entry.shapeType == ShapeType::Heightfield)
+        return true;
+    if(entry.shapeType == ShapeType::Chain)
+        return true;
+    if(entry.shapeType == ShapeType::Plane && (entry.halfExtents.x <= 0.0f || entry.halfExtents.z <= 0.0f))
+        return true;
+    if(entry.shapeType == ShapeType::Compound)
+        return EcsCompoundSubShapesContainDynamicIllegal(entry.compoundSubShapes, assetManager) || EcsCompoundAssetContainsDynamicIllegal(entry.compoundShapeAsset, assetManager);
+    if(entry.shapeType == ShapeType::Scaled){
+        if(
+            entry.scaledChildType == ShapeType::Mesh
+            || entry.scaledChildType == ShapeType::Heightfield
+            || entry.scaledChildType == ShapeType::Chain
+        )
+            return true;
+        if(entry.scaledChildType == ShapeType::Plane && (entry.halfExtents.x <= 0.0f || entry.halfExtents.z <= 0.0f))
+            return true;
+        if(entry.scaledChildType == ShapeType::Compound)
+            return EcsCompoundSubShapesContainDynamicIllegal(entry.compoundSubShapes, assetManager) || EcsCompoundAssetContainsDynamicIllegal(entry.compoundShapeAsset, assetManager);
+    }
+    return false;
+}
+
+b8 EcsColliderHasDynamicIllegalShape(in ColliderComponent col, in Optional<mut AssetManager> assetManager){
+    if(EcsColliderEntryIsDynamicIllegal(col.primaryShape, assetManager))
+        return true;
+    for(usize i = 0u; i < col.extraShapes.size(); ++i){
+        if(EcsColliderEntryIsDynamicIllegal(col.extraShapes[i], assetManager))
+            return true;
+    }
+    return false;
+}
+
+void ApplyEcsRigidBodyMassVelocitiesAndAwake(
+    mut PhysicsWorld physicsWorld,
+    in BodyId bodyId,
+    in b8 prevCustomMass,
+    in b8 forceUpdateBodyMass,
+    in b8 wasAwakeInPhysics,
+    in b8 poseChanged,
+    in VectorSingle worldScale,
+    in RigidBodyComponent rb
+){
+    if(rb.useCustomMass && rb.type == BodyType::Dynamic)
+        physicsWorld.setBodyMassData(bodyId, BuildCustomMassData(rb, worldScale));
+    else if((forceUpdateBodyMass || prevCustomMass) && !rb.useCustomMass && rb.type == BodyType::Dynamic)
+        physicsWorld.updateBodyMass(bodyId);
+    if(rb.type != BodyType::Static){
+        in Body curBody = physicsWorld.m_bodies[bodyId.index];
+        const u32 curFlags = curBody.flags;
+        VectorSingle curLin(0.0f);
+        VectorSingle curAng(0.0f);
+        if(
+            (curBody.setIndex == s_AwakeSetIndex || curBody.setIndex == s_DisabledSetIndex)
+            && curBody.localIndex < physicsWorld.m_solverSets[curBody.setIndex].states.size()
+        ){
+            in BodyState curState = physicsWorld.m_solverSets[curBody.setIndex].states[curBody.localIndex];
+            curLin = VectorSingle(curState.linearVelocity);
+            curAng = VectorSingle(curState.angularVelocity);
+        }
+        const VectorSingle targetLin(rb.linearVelocity);
+        const VectorSingle targetAng(rb.angularVelocity);
+        const b8 linValid = IsFinite(targetLin.xyz);
+        const b8 angValid = IsFinite(targetAng.xyz);
+        const VectorSingle maskedLin = ApplyLinearLocks(targetLin, curFlags);
+        const VectorSingle maskedAng = ApplyAngularLocks(targetAng, curFlags);
+        if(!linValid || !EcsF32x3BitEqual(curLin, maskedLin))
+            physicsWorld.setLinearVelocity(bodyId, targetLin);
+        if(!angValid || !EcsF32x3BitEqual(curAng, maskedAng))
+            physicsWorld.setAngularVelocity(bodyId, targetAng);
+        if(rb.type == BodyType::Dynamic && rb.isEnabled){
+            const f32 lvSq = LengthSq(targetLin.xyz);
+            const f32 avSq = LengthSq(targetAng.xyz);
+            const b8 hasNonZeroVel = lvSq > 1.0e-12f || avSq > 1.0e-12f;
+            const u32 setAfterVel = physicsWorld.m_bodies[bodyId.index].setIndex;
+            const f32 sleepAfterVel = physicsWorld.m_bodies[bodyId.index].sleepTime;
+            if(rb.isAwake){
+                if(setAfterVel != s_AwakeSetIndex || sleepAfterVel != 0.0f)
+                    physicsWorld.setBodyAwake(bodyId, true);
+            }
+            else if(wasAwakeInPhysics || (!hasNonZeroVel && !poseChanged)){
+                if(setAfterVel == s_AwakeSetIndex)
+                    physicsWorld.setBodyAwake(bodyId, false);
+            }
+        }
+    }
+}
+
+void ClearFailedColliderAssets(mut EcsEntityPhysicsRecord rec){
+    rec.failedMeshAsset = s_NameNone;
+    rec.failedHullAsset = s_NameNone;
+    rec.failedCompoundHullAsset = s_NameNone;
+    rec.failedCollisionMeshAsset = s_NameNone;
+    rec.failedHeightfieldAsset = s_NameNone;
+    rec.failedSdfAsset = s_NameNone;
+    rec.failedChainAsset = s_NameNone;
+    rec.failedCompoundShapeAsset = s_NameNone;
+    rec.failedMaterialAsset = s_NameNone;
+    rec.failedMeshSignature = 0u;
+    rec.failedInlineSignature = 0u;
+}
+
+void DestroyEcsRecordColliderShapes(
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut HashMap<u64, EntityID> destroyedShapeOwners,
+    mut Vector<EcsColliderScaleCache> colliderScaleCache,
+    mut EcsEntityPhysicsRecord rec
+){
+    if(rec.primaryShapeId.valid()){
+        EraseColliderScaleCache(rec.primaryShapeId, colliderScaleCache);
+        EraseSlotOwnerAndRecordDestroyed(rec.primaryShapeId.index, rec.primaryShapeId.generation, shapeIndexToEntity, destroyedShapeOwners);
+        if(physicsWorld.isValidShape(rec.primaryShapeId))
+            physicsWorld.destroyShape(rec.primaryShapeId, false);
+    }
+    for(usize si = 0u; si < rec.extraShapeIds.size(); ++si){
+        const ShapeId oldShapeId = rec.extraShapeIds[si];
+        if(oldShapeId.valid()){
+            EraseSlotOwnerAndRecordDestroyed(oldShapeId.index, oldShapeId.generation, shapeIndexToEntity, destroyedShapeOwners);
+            if(physicsWorld.isValidShape(oldShapeId))
+                physicsWorld.destroyShape(oldShapeId, false);
+        }
+    }
+    rec.primaryShapeId = ShapeId();
+    rec.extraShapeIds.clear();
+    rec.extraShapeEntryIndices.clear();
+    rec.hasColliderSync = false;
+    rec.hasDecomposedShapes = false;
+    rec.hasFailedInlineShapes = false;
+    rec.failedInlineSignature = 0u;
+}
+
+void DestroyOwnedEntityPhysicsBody(
+    in BodyId bodyId,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut HashMap<u64, EntityID> destroyedBodyOwners,
+    mut Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    mut Vector<u32> bodyTransformSnapshotMeta,
+    mut EcsPhysicsSyncScratch scratch
+){
+    EraseSlotOwnerAndRecordDestroyed(bodyId.index, bodyId.generation, bodyIndexToEntity, destroyedBodyOwners);
+    ClearBodyTransformSnapshotIfMatches(bodyId, bodyTransformSnapshots, bodyTransformSnapshotMeta);
+    ClearStaticBodyPoseCacheIfMatches(bodyId, scratch.staticBodyPoseCache);
+    ClearBodySyncedPoseIfMatches(bodyId, scratch.bodySyncedPoses);
+    if(physicsWorld.isValidBody(bodyId))
+        physicsWorld.destroyBody(bodyId);
+}
+
+void PruneRemovedEcsComponentMap<TComp, TVal>(
+    mut World world,
+    mut HashMap<EntityID, TVal> map,
+    mut Vector<EntityID> deadScratch
+){
+    if(map.empty())
+        return;
+    deadScratch.clear();
+    for(in auto kv : map){
+        const EntityID ent = kv.first;
+        if(!world.alive(ent) || !world.hasComponent<TComp>(ent))
+            deadScratch.push_back(ent);
+    }
+    for(usize i = 0u; i < deadScratch.size(); ++i)
+        map.erase(deadScratch[i]);
+    deadScratch.clear();
+}
+
+void PruneDeadEntityMapKeys<TVal>(
+    in World world,
+    mut HashMap<EntityID, TVal> map,
+    mut Vector<EntityID> deadScratch
+){
+    if(map.empty())
+        return;
+    deadScratch.clear();
+    for(in auto kv : map){
+        if(!world.alive(kv.first))
+            deadScratch.push_back(kv.first);
+    }
+    for(usize i = 0u; i < deadScratch.size(); ++i)
+        map.erase(deadScratch[i]);
+    deadScratch.clear();
+}
+
+void PruneSyncedEntityTags<TComp>(
+    mut World world,
+    mut HashMap<EntityID, Name> tagMap,
+    mut EcsScopedEntityNames scopedNames,
+    mut Vector<EntityID> staleScratch,
+    mut b8 outPrunedAny
+){
+    if(tagMap.empty())
+        return;
+    staleScratch.clear();
+    for(in auto kv : tagMap){
+        const EntityID e = kv.first;
+        const Name oldTag = kv.second;
+        const Optional<mut TComp> compOpt = world.borrowComponent<TComp>(e);
+        if(!world.alive(e) || !world.hasComponent<TransformComponent>(e) || !compOpt.has_value() || compOpt.value().entityTag != oldTag){
+            EraseSyncedTagIfUnused(e, oldTag, world, scopedNames);
+            staleScratch.push_back(e);
+        }
+    }
+    for(usize i = 0u; i < staleScratch.size(); ++i){
+        tagMap.erase(staleScratch[i]);
+        outPrunedAny = true;
+    }
+    staleScratch.clear();
+}
+
+void PruneEntityPhysicsRecordsByFlags(
+    in b8 needShapePrune,
+    in b8 needBodyPrune,
+    in b8 needParentPrune,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut EcsScopedEntityNames scopedNames,
+    mut HashMap<EntityID, Name> syncedRigidBodyTags,
+    mut HashMap<EntityID, Name> syncedColliderTags,
+    mut Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    mut Vector<u32> bodyTransformSnapshotMeta,
+    mut EcsPhysicsSyncScratch scratch,
+    mut b8 outPrunedAnyTag,
+    mut b8 outDestroyedAnyShapes
+){
+    if((needShapePrune || needBodyPrune || needParentPrune) && !entityRecords.empty()){
+        scratch.deadShapes.clear();
+        scratch.deadBodies.clear();
+        scratch.deadParentChanges.clear();
+        for(in auto kv : entityRecords){
+            const EntityID e = kv.first;
+            in EcsEntityPhysicsRecord rec = kv.second;
+            const b8 eAlive = world.alive(e);
+            const b8 hasXf = eAlive && world.hasComponent<TransformComponent>(e);
+            const b8 hasCol = (needShapePrune || needBodyPrune) && hasXf && world.hasComponent<ColliderComponent>(e);
+
+            if(needShapePrune && (rec.hasColliderSync || rec.primaryShapeId.valid() || !rec.extraShapeIds.empty()) && !hasCol)
+                scratch.deadShapes.push_back(e);
+            if(needBodyPrune && !(hasXf && (hasCol || world.hasComponent<RigidBodyComponent>(e))))
+                scratch.deadBodies.push_back(e);
+            if(needParentPrune){
+                const b8 hasParentNow = eAlive && EntityUsesLocalHierarchyTransform(world, e);
+                if(rec.hadPhysicsParent != hasParentNow)
+                    scratch.deadParentChanges.push_back(e);
+            }
+        }
+
+        if(needShapePrune){
+            for(usize i = 0u; i < scratch.deadShapes.size(); ++i){
+                const EntityID e = scratch.deadShapes[i];
+                const auto recIt = entityRecords.find(e);
+                if(recIt == entityRecords.end())
+                    continue;
+                mut EcsEntityPhysicsRecord rec = recIt.value();
+                const b8 hadShapes = rec.primaryShapeId.valid() || !rec.extraShapeIds.empty();
+                DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, rec);
+                if(hadShapes){
+                    outDestroyedAnyShapes = true;
+                    EntityID ownerEnt = e;
+                    if(rec.attachedToParentBody)
+                        ownerEnt = rec.parentBodyEntity;
+                    if(!ownerEnt.valid())
+                        ownerEnt = ResolveEcsBodyOwnerEntity(rec.bodyId, bodyIndexToEntity);
+                    RefreshEcsBodyMassRespectingCustomMass(ownerEnt, rec.bodyId, false, world, physicsWorld, scratch.writeBackPoseCache);
+                }
+                rec.syncedExtraShapeCount = 0u;
+                rec.syncedColliderScale = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+                ClearFailedColliderAssets(rec);
+            }
+        }
+
+        if(needBodyPrune){
+            for(usize i = 0u; i < scratch.deadBodies.size(); ++i){
+                const EntityID e = scratch.deadBodies[i];
+                mut EcsEntityPhysicsRecord rec = entityRecords.at(e);
+                if(rec.attachedToParentBody){
+                    const b8 hadShapes = rec.primaryShapeId.valid() || !rec.extraShapeIds.empty();
+                    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, rec);
+                    if(hadShapes){
+                        outDestroyedAnyShapes = true;
+                        EntityID ownerEnt = rec.parentBodyEntity;
+                        if(!ownerEnt.valid())
+                            ownerEnt = ResolveEcsBodyOwnerEntity(rec.bodyId, bodyIndexToEntity);
+                        RefreshEcsBodyMassRespectingCustomMass(ownerEnt, rec.bodyId, false, world, physicsWorld, scratch.writeBackPoseCache);
+                    }
+                    entityRecords.erase(e);
+                    continue;
+                }
+                const BodyId bId = rec.bodyId;
+                if(rec.primaryShapeId.valid()){
+                    EraseColliderScaleCache(rec.primaryShapeId, scratch.colliderScaleCache);
+                    EraseSlotOwnerAndRecordDestroyed(rec.primaryShapeId.index, rec.primaryShapeId.generation, shapeIndexToEntity, scratch.destroyedShapeOwners);
+                    outDestroyedAnyShapes = true;
+                }
+                for(usize si = 0u; si < rec.extraShapeIds.size(); ++si){
+                    const ShapeId extraId = rec.extraShapeIds[si];
+                    if(extraId.valid()){
+                        EraseSlotOwnerAndRecordDestroyed(extraId.index, extraId.generation, shapeIndexToEntity, scratch.destroyedShapeOwners);
+                        outDestroyedAnyShapes = true;
+                    }
+                }
+                DestroyOwnedEntityPhysicsBody(bId, physicsWorld, bodyIndexToEntity, scratch.destroyedBodyOwners, bodyTransformSnapshots, bodyTransformSnapshotMeta, scratch);
+                entityRecords.erase(e);
+            }
+        }
+
+        if(needParentPrune){
+            for(usize i = 0u; i < scratch.deadParentChanges.size(); ++i){
+                const EntityID e = scratch.deadParentChanges[i];
+                const auto recIt = entityRecords.find(e);
+                if(recIt == entityRecords.end())
+                    continue;
+                mut EcsEntityPhysicsRecord rec = recIt.value();
+                const b8 hasParentNow = world.alive(e) && EntityUsesLocalHierarchyTransform(world, e);
+                if(rec.hadPhysicsParent && !hasParentNow && rec.bodyId.valid() && physicsWorld.isValidBody(rec.bodyId))
+                    scratch.pendingWriteBackBodyIndices.push_back(rec.bodyId.index);
+                if(rec.bodyId.valid() && rec.bodyId.index < cast<u32>(bodyIndexToEntity.size()) && bodyIndexToEntity[rec.bodyId.index].generation == rec.bodyId.generation)
+                    bodyIndexToEntity[rec.bodyId.index].hasPhysicsParent = hasParentNow;
+                ClearStaticBodyPoseCacheIfMatches(rec.bodyId, scratch.staticBodyPoseCache);
+                rec.hadPhysicsParent = hasParentNow;
+            }
+        }
+    }
+
+    if(needBodyPrune){
+        if(scopedNames.pruneDeadNames(world, scratch.staleNames))
+            outPrunedAnyTag = true;
+        PruneDeadEntityMapKeys<u32>(world, scopedNames.entityToScope, scratch.staleRbTags);
+        PruneSyncedEntityTags<RigidBodyComponent>(world, syncedRigidBodyTags, scopedNames, scratch.staleRbTags, outPrunedAnyTag);
+    }
+
+    if(needShapePrune)
+        PruneSyncedEntityTags<ColliderComponent>(world, syncedColliderTags, scopedNames, scratch.staleColTags, outPrunedAnyTag);
+}
+
+void DestroyTrackedEcsJoint(
+    in JointId jointId,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
+    mut EcsPhysicsSyncScratch scratch
+){
+    if(!jointId.valid())
+        return;
+    EraseSlotOwnerAndRecordDestroyed(jointId.index, jointId.generation, jointIndexToEntity, scratch.destroyedJointOwners);
+    ClearJointFastCacheIfMatches(jointId, scratch.jointFastCache);
+    if(physicsWorld.isValidJoint(jointId))
+        physicsWorld.destroyJoint(jointId);
+}
+
+void PruneRemovedPhysicsEntities(
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    mut HashMap<EntityID, EcsJointSyncRecord> entityJoints,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
+    mut EcsScopedEntityNames scopedNames,
+    mut HashMap<EntityID, Name> syncedRigidBodyTags,
+    mut HashMap<EntityID, Name> syncedColliderTags,
+    mut Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    mut Vector<u32> bodyTransformSnapshotMeta,
+    mut EcsPhysicsSyncScratch scratch,
+    mut b8 outPrunedAnyTag,
+    mut b8 outDestroyedAnyShapes,
+    mut b8 outDeferredTransformPrune
+){
+    outPrunedAnyTag = false;
+    outDestroyedAnyShapes = false;
+    outDeferredTransformPrune = false;
+    const u64 jointVer = world.componentMutationVersion<JointComponent>();
+    const u64 rbVer = world.componentMutationVersion<RigidBodyComponent>();
+    const u64 colVer = world.componentMutationVersion<ColliderComponent>();
+    const u64 xfVer = world.componentMutationVersion<TransformComponent>();
+    const u64 parentVer = world.componentMutationVersion<PhysicsParentComponent>();
+    const u64 sceneParentVer = world.componentMutationVersion<SceneParentComponent>();
+    const u64 localXfVer = world.componentMutationVersion<LocalTransformComponent>();
+    const u64 jointCount = cast<u64>(world.view<JointComponent>().candidateCount());
+    const u64 rbCount = cast<u64>(world.view<RigidBodyComponent>().candidateCount());
+    const u64 colCount = cast<u64>(world.view<ColliderComponent>().candidateCount());
+    const u64 xfCount = cast<u64>(world.view<TransformComponent>().candidateCount());
+
+    const b8 jointAddOnly = scratch.mutationVersionsValid
+        && jointCount >= scratch.lastJointPoolCount
+        && jointVer >= scratch.lastJointMutationVersion
+        && (jointVer - scratch.lastJointMutationVersion) == (jointCount - scratch.lastJointPoolCount);
+    const b8 rbAddOnly = scratch.mutationVersionsValid
+        && rbCount >= scratch.lastRigidBodyPoolCount
+        && rbVer >= scratch.lastRigidBodyMutationVersion
+        && (rbVer - scratch.lastRigidBodyMutationVersion) == (rbCount - scratch.lastRigidBodyPoolCount);
+    const b8 colAddOnly = scratch.mutationVersionsValid
+        && colCount >= scratch.lastColliderPoolCount
+        && colVer >= scratch.lastColliderMutationVersion
+        && (colVer - scratch.lastColliderMutationVersion) == (colCount - scratch.lastColliderPoolCount);
+    const b8 xfAddOnly = scratch.mutationVersionsValid
+        && xfCount >= scratch.lastTransformPoolCount
+        && xfVer >= scratch.lastTransformMutationVersion
+        && (xfVer - scratch.lastTransformMutationVersion) == (xfCount - scratch.lastTransformPoolCount);
+
+    const b8 needJointPrune = !jointAddOnly;
+    const b8 needShapePrune = !colAddOnly || !xfAddOnly;
+    const b8 needBodyPrune = !rbAddOnly || !colAddOnly || !xfAddOnly;
+    const b8 needParentPrune = !scratch.mutationVersionsValid
+        || parentVer != scratch.lastPhysicsParentMutationVersion
+        || sceneParentVer != scratch.lastSceneParentMutationVersion
+        || localXfVer != scratch.lastLocalTransformMutationVersion;
+
+    if(needJointPrune && !entityJoints.empty()){
+        scratch.deadJoints.clear();
+        for(in auto kv : entityJoints){
+            const EntityID e = kv.first;
+            const b8 keepJoint = world.alive(e) && world.hasComponent<JointComponent>(e);
+            if(!keepJoint)
+                scratch.deadJoints.push_back(e);
+        }
+        for(usize i = 0u; i < scratch.deadJoints.size(); ++i){
+            const EntityID e = scratch.deadJoints[i];
+            in EcsJointSyncRecord jRec = entityJoints.at(e);
+            DestroyTrackedEcsJoint(jRec.jointId, physicsWorld, jointIndexToEntity, scratch);
+            for(usize ej = 0u; ej < jRec.extraJointIds.size(); ++ej)
+                DestroyTrackedEcsJoint(jRec.extraJointIds[ej], physicsWorld, jointIndexToEntity, scratch);
+            entityJoints.erase(e);
+        }
+    }
+
+    const b8 canDeferTransformPrune = rbAddOnly && colAddOnly && !needParentPrune && !xfAddOnly && scratch.hasSyncedPhysicsEntityCounts;
+    if(canDeferTransformPrune){
+        outDeferredTransformPrune = true;
+    }
+    else if(needShapePrune || needBodyPrune || needParentPrune){
+        PruneEntityPhysicsRecordsByFlags(
+            needShapePrune,
+            needBodyPrune,
+            needParentPrune,
+            world,
+            physicsWorld,
+            entityRecords,
+            bodyIndexToEntity,
+            shapeIndexToEntity,
+            scopedNames,
+            syncedRigidBodyTags,
+            syncedColliderTags,
+            bodyTransformSnapshots,
+            bodyTransformSnapshotMeta,
+            scratch,
+            outPrunedAnyTag,
+            outDestroyedAnyShapes
+        );
+    }
+
+    scratch.lastJointMutationVersion = jointVer;
+    scratch.lastRigidBodyMutationVersion = rbVer;
+    scratch.lastColliderMutationVersion = colVer;
+    scratch.lastTransformMutationVersion = xfVer;
+    scratch.lastPhysicsParentMutationVersion = parentVer;
+    scratch.lastSceneParentMutationVersion = sceneParentVer;
+    scratch.lastLocalTransformMutationVersion = localXfVer;
+    scratch.lastJointPoolCount = jointCount;
+    scratch.lastRigidBodyPoolCount = rbCount;
+    scratch.lastColliderPoolCount = colCount;
+    scratch.lastTransformPoolCount = xfCount;
+    scratch.mutationVersionsValid = true;
+
+    if(!scratch.manualNamedEntities.empty()){
+        scratch.staleNames.clear();
+        for(in auto kv : scratch.manualNamedEntities){
+            if(!kv.second.valid() || !world.alive(kv.second))
+                scratch.staleNames.push_back(kv.first);
+        }
+        for(usize i = 0u; i < scratch.staleNames.size(); ++i){
+            const Name deadTag = scratch.staleNames[i];
+            const auto manualIt = scratch.manualNamedEntities.find(deadTag);
+            if(manualIt != scratch.manualNamedEntities.end()){
+                scopedNames.eraseIfMatches(deadTag, manualIt.value());
+                scratch.manualNamedEntities.erase(deadTag);
+            }
+            outPrunedAnyTag = true;
+        }
+    }
+
+    if(needParentPrune)
+        PruneRemovedEcsComponentMap<PhysicsParentComponent, Name>(world, scratch.syncedParentNames, scratch.deadParentChanges);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

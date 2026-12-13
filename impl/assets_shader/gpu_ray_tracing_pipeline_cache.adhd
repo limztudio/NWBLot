@@ -1,0 +1,1198 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/gpu_command_bindings.adhd>
+#include <impl/assets_shader/gpu_pipeline_options.adhd>
+#include <impl/assets_shader/gpu_spill_allocator.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuRayTracingHitGroupConfig{
+    public StringView exportName = StringView();
+    public b8 hasClosestHit = false;
+    public b8 hasAnyHit = false;
+    public b8 hasIntersection = false;
+    public b8 isProcedural = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuRayTracingPipelineStateConfig{
+    public u32 maxPayloadSize = 0u;
+    public u32 maxAttributeSize = 8u;
+    public u32 maxRecursionDepth = 1u;
+    public b8 allowOpacityMicromaps = false;
+    public b8 allowClusterAccelerationStructures = false;
+    public b8 allowSpheres = false;
+    public b8 allowLinearSweptSpheres = false;
+    public FixedVector<GpuRayTracingHitGroupConfig, 16u> hitGroups;
+
+    public void addHitGroup(
+        in StringView exportName,
+        in b8 hasClosestHit,
+        in b8 hasAnyHit,
+        in b8 hasIntersection,
+        in b8 isProcedural
+    ){
+        GpuRayTracingHitGroupConfig hg;
+        hg.exportName = exportName;
+        hg.hasClosestHit = hasClosestHit;
+        hg.hasAnyHit = hasAnyHit;
+        hg.hasIntersection = hasIntersection;
+        hg.isProcedural = isProcedural;
+        this.hitGroups.push_back(hg);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u64 Fnv1a64MixString(in u64 hIn, in StringView text){
+    u64 h = Fnv1a64MixU32(hIn, cast<u32>(text.size()));
+    for(usize i = 0u; i < text.size(); ++i)
+        h = Fnv1a64MixByte(h, cast<u8>(text[i]));
+    return h;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+String FormatIndexedRayTracingExportName(in StringView prefix, in usize index){
+    String out(prefix);
+    out.push_back('_');
+    String rev;
+    usize value = index;
+    if(value == 0u){
+        rev.push_back('0');
+    }
+    else{
+        while(value > 0u){
+            PushDecimalDigit(rev, value % 10u);
+            value = value / 10u;
+        }
+    }
+    usize i = rev.size();
+    while(i > 0u){
+        --i;
+        out.push_back(rev[i]);
+    }
+    return out;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuRayTracingShaderEntryDesc{
+    public Name shaderId;
+    public String exportName;
+    public String variantName;
+    public ShaderLoadOptions loadOptions;
+    public Vector<u8> recordData;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuRayTracingHitGroupEntryDesc{
+    public Name closestHitShaderId;
+    public Name anyHitShaderId;
+    public Name intersectionShaderId;
+    public String exportName;
+    public String closestHitVariantName;
+    public String anyHitVariantName;
+    public String intersectionVariantName;
+    public ShaderLoadOptions closestHitLoadOptions;
+    public ShaderLoadOptions anyHitLoadOptions;
+    public ShaderLoadOptions intersectionLoadOptions;
+    public Vector<u8> recordData;
+    public b8 isProcedural = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuRayTracingShaderTableDesc{
+    public GpuRayTracingShaderEntryDesc rayGeneration;
+    public Vector<GpuRayTracingShaderEntryDesc> missShaders;
+    public Vector<GpuRayTracingHitGroupEntryDesc> hitGroups;
+    public Vector<GpuRayTracingShaderEntryDesc> callableShaders;
+    public String variantName;
+    public u64 stateKey = 0u;
+    public u32 maxPayloadSize = 0u;
+    public u32 maxAttributeSize = 8u;
+    public u32 maxRecursionDepth = 1u;
+    public b8 allowOpacityMicromaps = false;
+    public b8 allowClusterAccelerationStructures = false;
+    public b8 allowSpheres = false;
+    public b8 allowLinearSweptSpheres = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+String ResolveRayTracingShaderTableExportName(in StringView explicitName, in StringView defaultPrefix, in b8 indexed, in usize index){
+    if(!explicitName.empty())
+        return String(explicitName);
+    if(indexed)
+        return FormatIndexedRayTracingExportName(defaultPrefix, index);
+    return String(defaultPrefix);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u64 Fnv1a64MixByteVector(in u64 hIn, in Vector<u8> bytes){
+    u64 h = Fnv1a64MixU32(hIn, cast<u32>(bytes.size()));
+    for(usize i = 0u; i < bytes.size(); ++i)
+        h = Fnv1a64MixByte(h, bytes[i]);
+    return h;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u64 ComputeGpuRayTracingShaderTableLayoutKey(in GpuRayTracingShaderTableDesc tableDesc){
+    const StringView effectiveVariant = ResolveEffectiveShaderVariant(tableDesc.variantName);
+    const auto resolveEntryVariant = lambda[in effectiveVariant](in StringView entryVar) -> StringView{
+        if(entryVar.empty())
+            return effectiveVariant;
+        return ResolveEffectiveShaderVariant(entryVar);
+    };
+    u64 h = 14695981039346656037ull;
+    h = Fnv1a64MixString(h, effectiveVariant);
+    h = Fnv1a64MixU64(h, tableDesc.stateKey);
+    h = Fnv1a64MixU32(h, tableDesc.maxPayloadSize);
+    h = Fnv1a64MixU32(h, tableDesc.maxAttributeSize);
+    h = Fnv1a64MixU32(h, tableDesc.maxRecursionDepth);
+    h = Fnv1a64MixBool(h, tableDesc.allowOpacityMicromaps);
+    h = Fnv1a64MixBool(h, tableDesc.allowClusterAccelerationStructures);
+    h = Fnv1a64MixBool(h, tableDesc.allowSpheres);
+    h = Fnv1a64MixBool(h, tableDesc.allowLinearSweptSpheres);
+    h = UpdateFnv64NameHash(h, tableDesc.rayGeneration.shaderId.identityHash());
+    h = Fnv1a64MixString(h, ResolveRayTracingShaderTableExportName(tableDesc.rayGeneration.exportName, "raygen", false, 0u));
+    h = Fnv1a64MixString(h, resolveEntryVariant(tableDesc.rayGeneration.variantName));
+    h = Fnv1a64MixU64(h, ComputeShaderLoadOptionsKey(tableDesc.rayGeneration.loadOptions));
+    h = Fnv1a64MixByteVector(h, tableDesc.rayGeneration.recordData);
+    h = Fnv1a64MixU32(h, cast<u32>(tableDesc.missShaders.size()));
+    for(usize i = 0u; i < tableDesc.missShaders.size(); ++i){
+        h = UpdateFnv64NameHash(h, tableDesc.missShaders[i].shaderId.identityHash());
+        h = Fnv1a64MixString(h, ResolveRayTracingShaderTableExportName(tableDesc.missShaders[i].exportName, "miss", true, i));
+        h = Fnv1a64MixString(h, resolveEntryVariant(tableDesc.missShaders[i].variantName));
+        h = Fnv1a64MixU64(h, ComputeShaderLoadOptionsKey(tableDesc.missShaders[i].loadOptions));
+        h = Fnv1a64MixByteVector(h, tableDesc.missShaders[i].recordData);
+    }
+    h = Fnv1a64MixU32(h, cast<u32>(tableDesc.hitGroups.size()));
+    for(usize i = 0u; i < tableDesc.hitGroups.size(); ++i){
+        h = UpdateFnv64NameHash(h, tableDesc.hitGroups[i].closestHitShaderId.identityHash());
+        h = UpdateFnv64NameHash(h, tableDesc.hitGroups[i].anyHitShaderId.identityHash());
+        h = UpdateFnv64NameHash(h, tableDesc.hitGroups[i].intersectionShaderId.identityHash());
+        h = Fnv1a64MixString(h, ResolveRayTracingShaderTableExportName(tableDesc.hitGroups[i].exportName, "hitGroup", true, i));
+        h = Fnv1a64MixString(h, resolveEntryVariant(tableDesc.hitGroups[i].closestHitVariantName));
+        h = Fnv1a64MixString(h, resolveEntryVariant(tableDesc.hitGroups[i].anyHitVariantName));
+        h = Fnv1a64MixString(h, resolveEntryVariant(tableDesc.hitGroups[i].intersectionVariantName));
+        h = Fnv1a64MixU64(h, ComputeShaderLoadOptionsKey(tableDesc.hitGroups[i].closestHitLoadOptions));
+        h = Fnv1a64MixU64(h, ComputeShaderLoadOptionsKey(tableDesc.hitGroups[i].anyHitLoadOptions));
+        h = Fnv1a64MixU64(h, ComputeShaderLoadOptionsKey(tableDesc.hitGroups[i].intersectionLoadOptions));
+        h = Fnv1a64MixByteVector(h, tableDesc.hitGroups[i].recordData);
+        h = Fnv1a64MixBool(h, tableDesc.hitGroups[i].isProcedural || tableDesc.hitGroups[i].intersectionShaderId != s_NameNone);
+    }
+    h = Fnv1a64MixU32(h, cast<u32>(tableDesc.callableShaders.size()));
+    for(usize i = 0u; i < tableDesc.callableShaders.size(); ++i){
+        h = UpdateFnv64NameHash(h, tableDesc.callableShaders[i].shaderId.identityHash());
+        h = Fnv1a64MixString(h, ResolveRayTracingShaderTableExportName(tableDesc.callableShaders[i].exportName, "callable", true, i));
+        h = Fnv1a64MixString(h, resolveEntryVariant(tableDesc.callableShaders[i].variantName));
+        h = Fnv1a64MixU64(h, ComputeShaderLoadOptionsKey(tableDesc.callableShaders[i].loadOptions));
+        h = Fnv1a64MixByteVector(h, tableDesc.callableShaders[i].recordData);
+    }
+    return h;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class CachedRayTracingPipeline{
+    public Name missShaderId;
+    public Name closestHitShaderId;
+    public Name anyHitShaderId;
+    public Name intersectionShaderId;
+    public Name callableShaderId;
+    public u64 stateKey = 0u;
+    public u64 loadOptionsKey = 0u;
+    public String variantName;
+    public RayTracingShaderTableHandle shaderTable;
+
+    public b8 matches(
+        in Name missId,
+        in Name closestHitId,
+        in Name anyHitId,
+        in Name intersectionId,
+        in Name callableId,
+        in u64 key,
+        in u64 optionsKey,
+        in StringView effectiveVariant
+    )const{
+        return this.missShaderId == missId
+            && this.closestHitShaderId == closestHitId
+            && this.anyHitShaderId == anyHitId
+            && this.intersectionShaderId == intersectionId
+            && this.callableShaderId == callableId
+            && this.stateKey == key
+            && this.loadOptionsKey == optionsKey
+            && this.variantName == effectiveVariant;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuRayTracingPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
+    private mut GraphicsRuntime m_graphics;
+    private Futex m_mutex;
+    private BindingLayoutHandle m_rayTracingPushLayout;
+    private HashMap<Name, Vector<CachedRayTracingPipeline>> m_pipelines;
+    private HashMap<u64, RayTracingShaderTableHandle> m_shaderTablesByKey;
+    private HashMap<u64, Vector<Name>> m_shaderTableDepsByKey;
+    private Optional<Func<64u, Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64, in GpuRayTracingShaderLoadOptions)>> m_autoAcquire;
+    private Optional<Func<64u, Expected<ShaderHandle>(in Name, in StringView, in ShaderType, in ShaderLoadOptions)>> m_declaredShaderLoader;
+    private GpuSpillParamAllocator m_spillAllocator;
+    private u64 m_shaderInvalidationListenerId;
+
+    public GpuRayTracingPipelineCache(mut GraphicsRuntime graphics){
+        this.m_graphics = graphics;
+        this.m_shaderInvalidationListenerId = this.m_graphics.registerShaderInvalidationListener(
+            lambda[mut this](in Name shaderAssetId) -> u32{
+                return this.invalidateShader(shaderAssetId);
+            }
+        );
+    }
+
+    public ~GpuRayTracingPipelineCache(){
+        if(this.m_shaderInvalidationListenerId != 0u){
+            this.m_graphics.unregisterShaderInvalidationListener(this.m_shaderInvalidationListenerId);
+            this.m_shaderInvalidationListenerId = 0u;
+        }
+        this.reset();
+    }
+
+    public void reset(){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        this.m_spillAllocator.release(this.m_graphics);
+        this.m_pipelines.clear();
+        this.m_shaderTablesByKey.clear();
+        this.m_shaderTableDepsByKey.clear();
+        this.m_rayTracingPushLayout.reset();
+        this.m_autoAcquire.reset();
+        this.m_declaredShaderLoader.reset();
+    }
+
+    public in BindingLayoutHandle bindingLayout()const{
+        return this.m_rayTracingPushLayout;
+    }
+
+    public mut GpuSpillParamAllocator spillAllocator()override{
+        return this.m_spillAllocator;
+    }
+
+    public b8 beginFrame(){
+        return this.m_spillAllocator.beginFrame(this.m_graphics);
+    }
+
+    public void recordSpillSubmission(in QueueSubmissionToken token){
+        this.m_spillAllocator.recordSubmission(this.m_graphics.getDevice(), token);
+    }
+
+    public void recordSpillSubmissionForFrame(in u64 frameIndex, in QueueSubmissionToken token)override{
+        this.m_spillAllocator.recordSubmissionForFrame(this.m_graphics.getDevice(), frameIndex, token);
+    }
+
+    public b8 ensureBindingLayout(){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        return EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), s_GpuKernelPushConstantBytes, ShaderTypeMask::AllRayTracing, this.m_rayTracingPushLayout);
+    }
+
+    public void setAutoAcquire(in Func<64u, Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64, in GpuRayTracingShaderLoadOptions)> acquireFn){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        this.m_autoAcquire = Optional<Func<64u, Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64, in GpuRayTracingShaderLoadOptions)>>(acquireFn);
+    }
+
+    public void setDeclaredShaderLoader(in Func<64u, Expected<ShaderHandle>(in Name, in StringView, in ShaderType, in ShaderLoadOptions)> loaderFn){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        this.m_declaredShaderLoader = Optional<Func<64u, Expected<ShaderHandle>(in Name, in StringView, in ShaderType, in ShaderLoadOptions)>>(loaderFn);
+    }
+
+    public b8 hasDeclaredShaderLoader()const{
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        return this.m_declaredShaderLoader.has_value();
+    }
+
+    private Optional<RayTracingShaderTableHandle> findLocked(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 stateKey,
+        in u64 loadOptionsKey
+    )const{
+        if(!this.m_pipelines.contains(rayGenShaderId))
+            return Optional<RayTracingShaderTableHandle>();
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        in Vector<CachedRayTracingPipeline> variants = this.m_pipelines.at(rayGenShaderId);
+        for(usize i = 0u; i < variants.size(); ++i){
+            in CachedRayTracingPipeline entry = variants[i];
+            if(entry.matches(
+                missShaderId,
+                closestHitShaderId,
+                anyHitShaderId,
+                intersectionShaderId,
+                callableShaderId,
+                stateKey,
+                loadOptionsKey,
+                effectiveVariant
+            ) && entry.shaderTable.valid())
+                return Optional<RayTracingShaderTableHandle>(entry.shaderTable);
+        }
+        return Optional<RayTracingShaderTableHandle>();
+    }
+
+    public Optional<RayTracingShaderTableHandle> find(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 stateKey,
+        in u64 loadOptionsKey
+    )const{
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        return this.findLocked(
+            rayGenShaderId,
+            missShaderId,
+            closestHitShaderId,
+            anyHitShaderId,
+            intersectionShaderId,
+            callableShaderId,
+            variantName,
+            stateKey,
+            loadOptionsKey
+        );
+    }
+
+    public Optional<RayTracingShaderTableHandle> find(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 stateKey
+    )const{
+        return this.find(rayGenShaderId, missShaderId, closestHitShaderId, anyHitShaderId, intersectionShaderId, callableShaderId, variantName, stateKey, 0u);
+    }
+
+    public b8 registerShaderTable(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 stateKey,
+        in RayTracingShaderTableHandle shaderTable,
+        in u64 loadOptionsKey
+    ){
+        if(!shaderTable.valid() || rayGenShaderId == s_NameNone)
+            return false;
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        mut Vector<CachedRayTracingPipeline> variants = this.m_pipelines[rayGenShaderId];
+        for(usize i = 0u; i < variants.size(); ++i){
+            if(variants[i].matches(
+                missShaderId,
+                closestHitShaderId,
+                anyHitShaderId,
+                intersectionShaderId,
+                callableShaderId,
+                stateKey,
+                loadOptionsKey,
+                effectiveVariant
+            )){
+                variants[i].shaderTable = shaderTable;
+                return true;
+            }
+        }
+        CachedRayTracingPipeline added;
+        added.missShaderId = missShaderId;
+        added.closestHitShaderId = closestHitShaderId;
+        added.anyHitShaderId = anyHitShaderId;
+        added.intersectionShaderId = intersectionShaderId;
+        added.callableShaderId = callableShaderId;
+        added.stateKey = stateKey;
+        added.loadOptionsKey = loadOptionsKey;
+        added.variantName = String(effectiveVariant);
+        added.shaderTable = shaderTable;
+        variants.push_back(added);
+        return true;
+    }
+
+    public b8 registerShaderTable(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 stateKey,
+        in RayTracingShaderTableHandle shaderTable
+    ){
+        return this.registerShaderTable(rayGenShaderId, missShaderId, closestHitShaderId, anyHitShaderId, intersectionShaderId, callableShaderId, variantName, stateKey, shaderTable, 0u);
+    }
+
+    public u32 invalidateShader(in Name shaderAssetId){
+        if(shaderAssetId == s_NameNone)
+            return 0u;
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        u32 removed = 0u;
+        if(this.m_pipelines.contains(shaderAssetId)){
+            removed += cast<u32>(this.m_pipelines.at(shaderAssetId).size());
+            this.m_pipelines.erase(shaderAssetId);
+        }
+        Vector<Name> keys;
+        keys.reserve(this.m_pipelines.size());
+        for(in auto bucket : this.m_pipelines)
+            keys.push_back(bucket.first);
+        for(in Name key : keys){
+            mut Vector<CachedRayTracingPipeline> variants = this.m_pipelines.at(key);
+            usize writeIndex = 0u;
+            for(usize i = 0u; i < variants.size(); ++i){
+                in CachedRayTracingPipeline entry = variants[i];
+                if(
+                    entry.missShaderId == shaderAssetId
+                    || entry.closestHitShaderId == shaderAssetId
+                    || entry.anyHitShaderId == shaderAssetId
+                    || entry.intersectionShaderId == shaderAssetId
+                    || entry.callableShaderId == shaderAssetId
+                ){
+                    ++removed;
+                    continue;
+                }
+                if(writeIndex != i)
+                    variants[writeIndex] = entry;
+                ++writeIndex;
+            }
+            if(writeIndex != variants.size())
+                variants.resize(writeIndex);
+            if(variants.empty())
+                this.m_pipelines.erase(key);
+        }
+        Vector<u64> keyedRemove;
+        for(in auto depEntry : this.m_shaderTableDepsByKey){
+            b8 usesShader = false;
+            for(usize di = 0u; di < depEntry.second.size(); ++di){
+                if(depEntry.second[di] == shaderAssetId){
+                    usesShader = true;
+                    break;
+                }
+            }
+            if(usesShader)
+                keyedRemove.push_back(depEntry.first);
+        }
+        for(usize ki = 0u; ki < keyedRemove.size(); ++ki){
+            this.m_shaderTableDepsByKey.erase(keyedRemove[ki]);
+            if(this.m_shaderTablesByKey.contains(keyedRemove[ki])){
+                this.m_shaderTablesByKey.erase(keyedRemove[ki]);
+                ++removed;
+            }
+        }
+        return removed;
+    }
+
+    public u32 invalidateAll(){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        u32 removed = 0u;
+        for(in auto bucket : this.m_pipelines)
+            removed += cast<u32>(bucket.second.size());
+        removed += cast<u32>(this.m_shaderTablesByKey.size());
+        this.m_pipelines.clear();
+        this.m_shaderTablesByKey.clear();
+        this.m_shaderTableDepsByKey.clear();
+        return removed;
+    }
+
+    public Optional<RayTracingShaderTableHandle> findShaderTable(in u64 layoutKey)const{
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        if(!this.m_shaderTablesByKey.contains(layoutKey))
+            return Optional<RayTracingShaderTableHandle>();
+        in RayTracingShaderTableHandle table = this.m_shaderTablesByKey.at(layoutKey);
+        if(!table.valid())
+            return Optional<RayTracingShaderTableHandle>();
+        return Optional<RayTracingShaderTableHandle>(table);
+    }
+
+    public b8 registerShaderTableByKeyWithDeps(in u64 layoutKey, in RayTracingShaderTableHandle shaderTable, in Vector<Name> shaderDeps){
+        if(!shaderTable.valid())
+            return false;
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        this.m_shaderTablesByKey[layoutKey] = shaderTable;
+        this.m_shaderTableDepsByKey[layoutKey] = shaderDeps;
+        return true;
+    }
+
+    public b8 registerShaderTableByKey(in u64 layoutKey, in RayTracingShaderTableHandle shaderTable){
+        Vector<Name> emptyDeps;
+        return this.registerShaderTableByKeyWithDeps(layoutKey, shaderTable, emptyDeps);
+    }
+
+    private void configureRayTracingPipelineDesc(
+        in GpuDescriptorHeap heap,
+        in u32 maxPayloadSize,
+        in u32 maxAttributeSize,
+        in u32 maxRecursionDepth,
+        in b8 allowOpacityMicromaps,
+        in b8 allowClusterAccelerationStructures,
+        in b8 allowSpheres,
+        in b8 allowLinearSweptSpheres,
+        mut RayTracingPipelineDesc desc
+    )const{
+        desc.setMaxPayloadSize(maxPayloadSize).setMaxRecursionDepth(maxRecursionDepth);
+        desc.maxAttributeSize = maxAttributeSize;
+        desc.allowOpacityMicromaps = allowOpacityMicromaps;
+        desc.allowClusterAccelerationStructures = allowClusterAccelerationStructures;
+        desc.allowSpheres = allowSpheres;
+        desc.allowLinearSweptSpheres = allowLinearSweptSpheres;
+        desc.addBindingLayout(this.m_rayTracingPushLayout)
+            .addBindingLayout(heap.getResourceLayout())
+            .addBindingLayout(heap.getSamplerLayout())
+        ;
+        if(heap.hasAccelStructLayout())
+            desc.addBindingLayout(heap.getAccelStructLayout());
+    }
+
+    public Optional<RayTracingShaderTableHandle> acquireOrFind(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 stateKey,
+        in GpuRayTracingShaderLoadOptions loadOptions
+    ){
+        const u64 loadOptionsKey = loadOptions.cacheKey();
+        Optional<RayTracingShaderTableHandle> existing;
+        Optional<Func<64u, Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64, in GpuRayTracingShaderLoadOptions)>> autoAcquire;
+        {
+            const FutexGuard lock = AcquireFutex(this.m_mutex);
+            existing = this.findLocked(
+                rayGenShaderId,
+                missShaderId,
+                closestHitShaderId,
+                anyHitShaderId,
+                intersectionShaderId,
+                callableShaderId,
+                variantName,
+                stateKey,
+                loadOptionsKey
+            );
+            if(!existing.has_value())
+                autoAcquire = this.m_autoAcquire;
+        }
+        if(existing.has_value() || !autoAcquire.has_value())
+            return existing;
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        const Expected<RayTracingShaderTableHandle> acquired = autoAcquire.value()(
+            rayGenShaderId,
+            missShaderId,
+            closestHitShaderId,
+            anyHitShaderId,
+            intersectionShaderId,
+            callableShaderId,
+            effectiveVariant,
+            stateKey,
+            loadOptions
+        );
+        if(!acquired.has_value())
+            return Optional<RayTracingShaderTableHandle>();
+        this.registerShaderTable(
+            rayGenShaderId,
+            missShaderId,
+            closestHitShaderId,
+            anyHitShaderId,
+            intersectionShaderId,
+            callableShaderId,
+            effectiveVariant,
+            stateKey,
+            acquired.value(),
+            loadOptionsKey
+        );
+        return Optional<RayTracingShaderTableHandle>(acquired.value());
+    }
+
+    public Optional<RayTracingShaderTableHandle> acquireOrFind(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 stateKey
+    ){
+        return this.acquireOrFind(
+            rayGenShaderId,
+            missShaderId,
+            closestHitShaderId,
+            anyHitShaderId,
+            intersectionShaderId,
+            callableShaderId,
+            variantName,
+            stateKey,
+            GpuRayTracingShaderLoadOptions()
+        );
+    }
+
+    public Optional<RayTracingShaderTableHandle> acquireDeclaredRayTracingPipeline<PipelineT>(
+        in StringView variantName,
+        in u64 stateKey,
+        in GpuRayTracingShaderLoadOptions loadOptions
+    ){
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        StringView rgenVariant = effectiveVariant;
+        StringView missVariant = effectiveVariant;
+        StringView chitVariant = effectiveVariant;
+        StringView ahitVariant = effectiveVariant;
+        StringView isectVariant = effectiveVariant;
+        StringView callVariant = effectiveVariant;
+        SplitRayTracingStageCacheVariantKey(effectiveVariant, rgenVariant, missVariant, chitVariant, ahitVariant, isectVariant, callVariant);
+
+        GpuRayTracingShaderTableDesc tableDesc;
+        tableDesc.variantName = String(effectiveVariant);
+        GpuDeclaredPopulateRayTracingShaderTableDesc<
+            PipelineT,
+            GpuRayTracingShaderTableDesc,
+            GpuRayTracingShaderEntryDesc,
+            GpuRayTracingHitGroupEntryDesc,
+            GpuRayTracingShaderLoadOptions
+        >(rgenVariant, missVariant, chitVariant, ahitVariant, isectVariant, callVariant, stateKey, loadOptions, tableDesc);
+
+        const u64 layoutKey = ComputeGpuRayTracingShaderTableLayoutKey(tableDesc);
+        Optional<RayTracingShaderTableHandle> existing = this.findShaderTable(layoutKey);
+        if(existing.has_value())
+            return existing;
+
+        Optional<Func<64u, Expected<ShaderHandle>(in Name, in StringView, in ShaderType, in ShaderLoadOptions)>> declaredLoader;
+        {
+            const FutexGuard lock = AcquireFutex(this.m_mutex);
+            declaredLoader = this.m_declaredShaderLoader;
+        }
+        if(!declaredLoader.has_value()){
+            Name rgenId = s_NameNone;
+            Name missId = s_NameNone;
+            Name chitId = s_NameNone;
+            Name ahitId = s_NameNone;
+            Name isectId = s_NameNone;
+            Name callId = s_NameNone;
+            GpuDeclaredRayTracingShaderIds<PipelineT>(rgenId, missId, chitId, ahitId, isectId, callId);
+            const GpuRayTracingShaderLoadOptions effectiveLoadOptions = MergeDeclaredRayTracingLoadOptions<PipelineT>(loadOptions);
+            return this.acquireOrFind(rgenId, missId, chitId, ahitId, isectId, callId, variantName, stateKey, effectiveLoadOptions);
+        }
+
+        const Expected<RayTracingShaderTableHandle> res = this.acquireShaderTableWithContext(
+            tableDesc,
+            declaredLoader.value(),
+            lambda[](
+                in Func<64u, Expected<ShaderHandle>(in Name, in StringView, in ShaderType, in ShaderLoadOptions)> fn,
+                in Name shaderId,
+                in StringView varName,
+                in ShaderType stageType,
+                in ShaderLoadOptions loadOpts
+            ) -> Expected<ShaderHandle>{
+                return fn(shaderId, varName, stageType, loadOpts);
+            }
+        );
+        if(!res.has_value())
+            return Optional<RayTracingShaderTableHandle>();
+        return Optional<RayTracingShaderTableHandle>(res.value());
+    }
+
+    public Expected<RayTracingShaderTableHandle> acquireWithConfig<PathResolverT>(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 stateKey,
+        in GpuRayTracingPipelineStateConfig config,
+        in GpuRayTracingShaderLoadOptions loadOptions,
+        in AssetManager assetManager,
+        mut PathResolverT shaderPathResolver
+    ){
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        StringView rgenVariant = effectiveVariant;
+        StringView missVariant = effectiveVariant;
+        StringView chitVariant = effectiveVariant;
+        StringView ahitVariant = effectiveVariant;
+        StringView isectVariant = effectiveVariant;
+        StringView callVariant = effectiveVariant;
+        SplitRayTracingStageCacheVariantKey(effectiveVariant, rgenVariant, missVariant, chitVariant, ahitVariant, isectVariant, callVariant);
+        const u64 loadOptionsKey = loadOptions.cacheKey();
+        const Optional<RayTracingShaderTableHandle> existing = this.find(rayGenShaderId, missShaderId, closestHitShaderId, anyHitShaderId, intersectionShaderId, callableShaderId, effectiveVariant, stateKey, loadOptionsKey);
+        if(existing.has_value())
+            return existing.value();
+        if(!this.ensureBindingLayout())
+            return MakeUnexpected(Failure());
+
+        mut Device device = this.m_graphics.getDevice();
+        in GpuDescriptorHeap heap = device.getDescriptorHeap();
+        if(!heap.isInitialized())
+            return MakeUnexpected(Failure());
+
+        ShaderHandle rgenShader;
+        if(!Load<RayGenerationShader, PathResolverT>(rayGenShaderId, rgenVariant, rayGenShaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.rayGeneration, rgenShader))
+            return MakeUnexpected(Failure());
+
+        ShaderHandle missShader;
+        if(missShaderId != s_NameNone && !Load<MissShader, PathResolverT>(missShaderId, missVariant, missShaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.miss, missShader))
+            return MakeUnexpected(Failure());
+
+        ShaderHandle chitShader;
+        if(closestHitShaderId != s_NameNone && !Load<ClosestHitShader, PathResolverT>(closestHitShaderId, chitVariant, closestHitShaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.closestHit, chitShader))
+            return MakeUnexpected(Failure());
+
+        ShaderHandle ahitShader;
+        if(anyHitShaderId != s_NameNone && !Load<AnyHitShader, PathResolverT>(anyHitShaderId, ahitVariant, anyHitShaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.anyHit, ahitShader))
+            return MakeUnexpected(Failure());
+
+        ShaderHandle isectShader;
+        if(intersectionShaderId != s_NameNone && !Load<IntersectionShader, PathResolverT>(intersectionShaderId, isectVariant, intersectionShaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.intersection, isectShader))
+            return MakeUnexpected(Failure());
+
+        ShaderHandle callableShader;
+        if(callableShaderId != s_NameNone && !Load<CallableShader, PathResolverT>(callableShaderId, callVariant, callableShaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.callable, callableShader))
+            return MakeUnexpected(Failure());
+
+        RayTracingPipelineDesc desc = device.makeRayTracingPipelineDesc();
+        this.configureRayTracingPipelineDesc(
+            heap,
+            config.maxPayloadSize,
+            config.maxAttributeSize,
+            config.maxRecursionDepth,
+            config.allowOpacityMicromaps,
+            config.allowClusterAccelerationStructures,
+            config.allowSpheres,
+            config.allowLinearSweptSpheres,
+            desc
+        );
+
+        RayTracingPipelineShaderDesc rgenDesc;
+        rgenDesc.setShader(rgenShader).setExportName("raygen");
+        desc.addShader(rgenDesc);
+        if(missShader.valid()){
+            RayTracingPipelineShaderDesc missDesc;
+            missDesc.setShader(missShader).setExportName("miss");
+            desc.addShader(missDesc);
+        }
+        if(callableShader.valid()){
+            RayTracingPipelineShaderDesc callableDesc;
+            callableDesc.setShader(callableShader).setExportName("callable");
+            desc.addShader(callableDesc);
+        }
+
+        if(!config.hitGroups.empty()){
+            for(usize hi = 0u; hi < config.hitGroups.size(); ++hi){
+                in GpuRayTracingHitGroupConfig hg = config.hitGroups[hi];
+                RayTracingPipelineHitGroupDesc hitGroup;
+                hitGroup.setExportName(hg.exportName);
+                if(hg.hasClosestHit && chitShader.valid())
+                    hitGroup.setClosestHitShader(chitShader);
+                if(hg.hasAnyHit && ahitShader.valid())
+                    hitGroup.setAnyHitShader(ahitShader);
+                if(hg.hasIntersection && isectShader.valid()){
+                    hitGroup.setIntersectionShader(isectShader);
+                    hitGroup.setIsProceduralPrimitive(true);
+                }
+                else{
+                    hitGroup.setIsProceduralPrimitive(hg.isProcedural);
+                }
+                desc.addHitGroup(hitGroup);
+            }
+        }
+        else if(chitShader.valid() || ahitShader.valid() || isectShader.valid()){
+            RayTracingPipelineHitGroupDesc hitGroup;
+            hitGroup.setExportName("hitGroup");
+            if(chitShader.valid())
+                hitGroup.setClosestHitShader(chitShader);
+            if(ahitShader.valid())
+                hitGroup.setAnyHitShader(ahitShader);
+            if(isectShader.valid()){
+                hitGroup.setIntersectionShader(isectShader);
+                hitGroup.setIsProceduralPrimitive(true);
+            }
+            desc.addHitGroup(hitGroup);
+        }
+
+        const Expected<RayTracingPipelineHandle> pipelineRes = device.createRayTracingPipeline(desc);
+        if(!pipelineRes.has_value())
+            return MakeUnexpected(Failure());
+
+        const Expected<RayTracingShaderTableHandle> tableRes = pipelineRes.value().deref().createShaderTable();
+        if(!tableRes.has_value())
+            return MakeUnexpected(Failure());
+
+        mut RayTracingShaderTable table = tableRes.value().deref();
+        if(!table.setRayGenerationShader("raygen"))
+            return MakeUnexpected(Failure());
+        if(missShader.valid() && !table.addMissShader("miss").has_value())
+            return MakeUnexpected(Failure());
+        if(!config.hitGroups.empty()){
+            for(usize hi = 0u; hi < config.hitGroups.size(); ++hi){
+                if(!table.addHitGroup(config.hitGroups[hi].exportName).has_value())
+                    return MakeUnexpected(Failure());
+            }
+        }
+        else if(chitShader.valid() || ahitShader.valid() || isectShader.valid()){
+            if(!table.addHitGroup("hitGroup").has_value())
+                return MakeUnexpected(Failure());
+        }
+        if(callableShader.valid() && !table.addCallableShader("callable").has_value())
+            return MakeUnexpected(Failure());
+
+        this.registerShaderTable(
+            rayGenShaderId,
+            missShaderId,
+            closestHitShaderId,
+            anyHitShaderId,
+            intersectionShaderId,
+            callableShaderId,
+            effectiveVariant,
+            stateKey,
+            tableRes.value(),
+            loadOptionsKey
+        );
+        return tableRes.value();
+    }
+
+    public Expected<RayTracingShaderTableHandle> acquireWithConfig<PathResolverT>(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 stateKey,
+        in GpuRayTracingPipelineStateConfig config,
+        in AssetManager assetManager,
+        mut PathResolverT shaderPathResolver
+    ){
+        return this.acquireWithConfig<PathResolverT>(
+            rayGenShaderId,
+            missShaderId,
+            closestHitShaderId,
+            anyHitShaderId,
+            intersectionShaderId,
+            callableShaderId,
+            variantName,
+            stateKey,
+            config,
+            GpuRayTracingShaderLoadOptions(),
+            assetManager,
+            shaderPathResolver
+        );
+    }
+
+    public Expected<RayTracingShaderTableHandle> acquire<PathResolverT>(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 stateKey,
+        in u32 maxPayloadSize,
+        in u32 maxAttributeSize,
+        in u32 maxRecursionDepth,
+        in GpuRayTracingShaderLoadOptions loadOptions,
+        in AssetManager assetManager,
+        mut PathResolverT shaderPathResolver
+    ){
+        GpuRayTracingPipelineStateConfig config;
+        config.maxPayloadSize = maxPayloadSize;
+        config.maxAttributeSize = maxAttributeSize;
+        config.maxRecursionDepth = maxRecursionDepth;
+        return this.acquireWithConfig<PathResolverT>(
+            rayGenShaderId,
+            missShaderId,
+            closestHitShaderId,
+            anyHitShaderId,
+            intersectionShaderId,
+            callableShaderId,
+            variantName,
+            stateKey,
+            config,
+            loadOptions,
+            assetManager,
+            shaderPathResolver
+        );
+    }
+
+    public Expected<RayTracingShaderTableHandle> acquire<PathResolverT>(
+        in Name rayGenShaderId,
+        in Name missShaderId,
+        in Name closestHitShaderId,
+        in Name anyHitShaderId,
+        in Name intersectionShaderId,
+        in Name callableShaderId,
+        in StringView variantName,
+        in u64 stateKey,
+        in u32 maxPayloadSize,
+        in u32 maxAttributeSize,
+        in u32 maxRecursionDepth,
+        in AssetManager assetManager,
+        mut PathResolverT shaderPathResolver
+    ){
+        GpuRayTracingPipelineStateConfig config;
+        config.maxPayloadSize = maxPayloadSize;
+        config.maxAttributeSize = maxAttributeSize;
+        config.maxRecursionDepth = maxRecursionDepth;
+        return this.acquireWithConfig<PathResolverT>(
+            rayGenShaderId,
+            missShaderId,
+            closestHitShaderId,
+            anyHitShaderId,
+            intersectionShaderId,
+            callableShaderId,
+            variantName,
+            stateKey,
+            config,
+            assetManager,
+            shaderPathResolver
+        );
+    }
+
+    private Expected<RayTracingShaderTableHandle> acquireShaderTableWithContext<CtxT, LoaderT>(
+        in GpuRayTracingShaderTableDesc tableDesc,
+        in CtxT ctx,
+        in LoaderT loaderFn
+    ){
+        if(tableDesc.rayGeneration.shaderId == s_NameNone)
+            return MakeUnexpected(Failure());
+
+        const u64 layoutKey = ComputeGpuRayTracingShaderTableLayoutKey(tableDesc);
+        const Optional<RayTracingShaderTableHandle> existing = this.findShaderTable(layoutKey);
+        if(existing.has_value())
+            return existing.value();
+        if(!this.ensureBindingLayout())
+            return MakeUnexpected(Failure());
+
+        mut Device device = this.m_graphics.getDevice();
+        in GpuDescriptorHeap heap = device.getDescriptorHeap();
+        if(!heap.isInitialized())
+            return MakeUnexpected(Failure());
+
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(tableDesc.variantName);
+        const auto resolveEntryVariant = lambda[in effectiveVariant](in StringView entryVar) -> StringView{
+            if(entryVar.empty())
+                return effectiveVariant;
+            return ResolveEffectiveShaderVariant(entryVar);
+        };
+        Vector<Name> shaderDeps;
+
+        const StringView rgenVar = resolveEntryVariant(tableDesc.rayGeneration.variantName);
+        const Expected<ShaderHandle> rgenRes = loaderFn(ctx, tableDesc.rayGeneration.shaderId, rgenVar, ShaderType::RayGenerationStage, tableDesc.rayGeneration.loadOptions);
+        if(!rgenRes.has_value() || !rgenRes.value().valid())
+            return MakeUnexpected(Failure());
+        const ShaderHandle rgenShader = rgenRes.value();
+        shaderDeps.push_back(tableDesc.rayGeneration.shaderId);
+
+        RayTracingPipelineDesc desc = device.makeRayTracingPipelineDesc();
+        this.configureRayTracingPipelineDesc(
+            heap,
+            tableDesc.maxPayloadSize,
+            tableDesc.maxAttributeSize,
+            tableDesc.maxRecursionDepth,
+            tableDesc.allowOpacityMicromaps,
+            tableDesc.allowClusterAccelerationStructures,
+            tableDesc.allowSpheres,
+            tableDesc.allowLinearSweptSpheres,
+            desc
+        );
+
+        const String raygenExport = ResolveRayTracingShaderTableExportName(tableDesc.rayGeneration.exportName, "raygen", false, 0u);
+        RayTracingPipelineShaderDesc rgenDesc;
+        rgenDesc.setShader(rgenShader).setExportName(raygenExport);
+        desc.addShader(rgenDesc);
+
+        Vector<String> missExports;
+        missExports.reserve(tableDesc.missShaders.size());
+        for(usize mi = 0u; mi < tableDesc.missShaders.size(); ++mi){
+            in GpuRayTracingShaderEntryDesc missEntry = tableDesc.missShaders[mi];
+            if(missEntry.shaderId == s_NameNone)
+                return MakeUnexpected(Failure());
+            const Expected<ShaderHandle> missRes = loaderFn(ctx, missEntry.shaderId, resolveEntryVariant(missEntry.variantName), ShaderType::MissStage, missEntry.loadOptions);
+            if(!missRes.has_value() || !missRes.value().valid())
+                return MakeUnexpected(Failure());
+            shaderDeps.push_back(missEntry.shaderId);
+            const String missExport = ResolveRayTracingShaderTableExportName(missEntry.exportName, "miss", true, mi);
+            RayTracingPipelineShaderDesc missDesc;
+            missDesc.setShader(missRes.value()).setExportName(missExport);
+            desc.addShader(missDesc);
+            missExports.push_back(missExport);
+        }
+
+        Vector<String> hitGroupExports;
+        hitGroupExports.reserve(tableDesc.hitGroups.size());
+        for(usize hi = 0u; hi < tableDesc.hitGroups.size(); ++hi){
+            in GpuRayTracingHitGroupEntryDesc hgEntry = tableDesc.hitGroups[hi];
+            if(hgEntry.closestHitShaderId == s_NameNone && hgEntry.anyHitShaderId == s_NameNone && hgEntry.intersectionShaderId == s_NameNone)
+                return MakeUnexpected(Failure());
+            const String hgExport = ResolveRayTracingShaderTableExportName(hgEntry.exportName, "hitGroup", true, hi);
+            RayTracingPipelineHitGroupDesc hitGroup;
+            hitGroup.setExportName(hgExport);
+            if(hgEntry.closestHitShaderId != s_NameNone){
+                const Expected<ShaderHandle> chitRes = loaderFn(ctx, hgEntry.closestHitShaderId, resolveEntryVariant(hgEntry.closestHitVariantName), ShaderType::ClosestHitStage, hgEntry.closestHitLoadOptions);
+                if(!chitRes.has_value() || !chitRes.value().valid())
+                    return MakeUnexpected(Failure());
+                shaderDeps.push_back(hgEntry.closestHitShaderId);
+                hitGroup.setClosestHitShader(chitRes.value());
+            }
+            if(hgEntry.anyHitShaderId != s_NameNone){
+                const Expected<ShaderHandle> ahitRes = loaderFn(ctx, hgEntry.anyHitShaderId, resolveEntryVariant(hgEntry.anyHitVariantName), ShaderType::AnyHitStage, hgEntry.anyHitLoadOptions);
+                if(!ahitRes.has_value() || !ahitRes.value().valid())
+                    return MakeUnexpected(Failure());
+                shaderDeps.push_back(hgEntry.anyHitShaderId);
+                hitGroup.setAnyHitShader(ahitRes.value());
+            }
+            if(hgEntry.intersectionShaderId != s_NameNone){
+                const Expected<ShaderHandle> isectRes = loaderFn(ctx, hgEntry.intersectionShaderId, resolveEntryVariant(hgEntry.intersectionVariantName), ShaderType::IntersectionStage, hgEntry.intersectionLoadOptions);
+                if(!isectRes.has_value() || !isectRes.value().valid())
+                    return MakeUnexpected(Failure());
+                shaderDeps.push_back(hgEntry.intersectionShaderId);
+                hitGroup.setIntersectionShader(isectRes.value());
+                hitGroup.setIsProceduralPrimitive(true);
+            }
+            else{
+                hitGroup.setIsProceduralPrimitive(hgEntry.isProcedural);
+            }
+            desc.addHitGroup(hitGroup);
+            hitGroupExports.push_back(hgExport);
+        }
+
+        Vector<String> callableExports;
+        callableExports.reserve(tableDesc.callableShaders.size());
+        for(usize ci = 0u; ci < tableDesc.callableShaders.size(); ++ci){
+            in GpuRayTracingShaderEntryDesc callEntry = tableDesc.callableShaders[ci];
+            if(callEntry.shaderId == s_NameNone)
+                return MakeUnexpected(Failure());
+            const Expected<ShaderHandle> callRes = loaderFn(ctx, callEntry.shaderId, resolveEntryVariant(callEntry.variantName), ShaderType::CallableStage, callEntry.loadOptions);
+            if(!callRes.has_value() || !callRes.value().valid())
+                return MakeUnexpected(Failure());
+            shaderDeps.push_back(callEntry.shaderId);
+            const String callExport = ResolveRayTracingShaderTableExportName(callEntry.exportName, "callable", true, ci);
+            RayTracingPipelineShaderDesc callDesc;
+            callDesc.setShader(callRes.value()).setExportName(callExport);
+            desc.addShader(callDesc);
+            callableExports.push_back(callExport);
+        }
+
+        const Expected<RayTracingPipelineHandle> pipelineRes = device.createRayTracingPipeline(desc);
+        if(!pipelineRes.has_value())
+            return MakeUnexpected(Failure());
+
+        const Expected<RayTracingShaderTableHandle> tableRes = pipelineRes.value().deref().createShaderTable();
+        if(!tableRes.has_value())
+            return MakeUnexpected(Failure());
+
+        mut RayTracingShaderTable table = tableRes.value().deref();
+        if(!GpuTableSetRayGenerationShader(table, raygenExport, tableDesc.rayGeneration.recordData))
+            return MakeUnexpected(Failure());
+        for(usize mi = 0u; mi < missExports.size(); ++mi){
+            if(!GpuTableAddMissShader(table, missExports[mi], tableDesc.missShaders[mi].recordData))
+                return MakeUnexpected(Failure());
+        }
+        for(usize hi = 0u; hi < hitGroupExports.size(); ++hi){
+            if(!GpuTableAddHitGroup(table, hitGroupExports[hi], tableDesc.hitGroups[hi].recordData))
+                return MakeUnexpected(Failure());
+        }
+        for(usize ci = 0u; ci < callableExports.size(); ++ci){
+            if(!GpuTableAddCallableShader(table, callableExports[ci], tableDesc.callableShaders[ci].recordData))
+                return MakeUnexpected(Failure());
+        }
+
+        this.registerShaderTableByKeyWithDeps(layoutKey, tableRes.value(), shaderDeps);
+        return tableRes.value();
+    }
+
+    public Expected<RayTracingShaderTableHandle> acquireShaderTable<PathResolverT>(
+        in GpuRayTracingShaderTableDesc tableDesc,
+        in AssetManager assetManager,
+        mut PathResolverT shaderPathResolver
+    ){
+        const auto loaderFn = lambda[mut this, mut shaderPathResolver](
+            in AssetManager assetMgr,
+            in Name shaderId,
+            in StringView variantName,
+            in ShaderType stageType,
+            in ShaderLoadOptions loadOpts
+        ) -> Expected<ShaderHandle>{
+            ShaderHandle loaded;
+            b8 ok = false;
+            switch(stageType){
+            case ShaderType::RayGenerationStage:
+                ok = Load<RayGenerationShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetMgr, shaderPathResolver, Optional<Name>(), loadOpts, loaded);
+                break;
+            case ShaderType::MissStage:
+                ok = Load<MissShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetMgr, shaderPathResolver, Optional<Name>(), loadOpts, loaded);
+                break;
+            case ShaderType::ClosestHitStage:
+                ok = Load<ClosestHitShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetMgr, shaderPathResolver, Optional<Name>(), loadOpts, loaded);
+                break;
+            case ShaderType::AnyHitStage:
+                ok = Load<AnyHitShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetMgr, shaderPathResolver, Optional<Name>(), loadOpts, loaded);
+                break;
+            case ShaderType::IntersectionStage:
+                ok = Load<IntersectionShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetMgr, shaderPathResolver, Optional<Name>(), loadOpts, loaded);
+                break;
+            case ShaderType::CallableStage:
+                ok = Load<CallableShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, this.m_graphics, assetMgr, shaderPathResolver, Optional<Name>(), loadOpts, loaded);
+                break;
+            default:
+                break;
+            }
+            if(!ok || !loaded.valid())
+                return MakeUnexpected(Failure());
+            return loaded;
+        };
+        return this.acquireShaderTableWithContext(tableDesc, assetManager, loaderFn);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

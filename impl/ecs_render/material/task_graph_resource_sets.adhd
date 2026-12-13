@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/material/material_system.adhd>
 #include <impl/ecs_render/material/sampled_texture_collection.adhd>
 #include <impl/ecs_render/material/task_graph_compute_emulation_plan.adhd>

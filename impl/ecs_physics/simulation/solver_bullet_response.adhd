@@ -1,0 +1,710 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/solver_bullet_queries.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void EmitPostSolveContextForManifold(in PhysicsWorld world, in Contact c, in Manifold m){
+    if(!world.m_postSolveCallback.has_value() || m.pointCount() == 0u)
+        return;
+    if(c.shapeIdA >= world.m_shapes.size() || c.shapeIdB >= world.m_shapes.size())
+        return;
+    in Shape sA = world.m_shapes[c.shapeIdA];
+    in Shape sB = world.m_shapes[c.shapeIdB];
+    if(!sA.alive() || !sB.alive() || (!sA.enablePostSolveEvents() && !sB.enablePostSolveEvents()))
+        return;
+
+    const u32 pCount = Min(m.pointCount(), cast<u32>(s_MaxManifoldPoints));
+    f32 totalNorm = 0.0f;
+    for(u32 p = 0u; p < pCount; ++p)
+        totalNorm += Max(0.0f, m.points[p].totalNormalImpulse());
+    if((c.flags & cast<u32>(ContactFlags::Touching)) == 0u && totalNorm <= 0.0f)
+        return;
+
+    PostSolveContext ctx;
+    ctx.shapeIdA = world.makeShapeId(c.shapeIdA);
+    ctx.shapeIdB = world.makeShapeId(c.shapeIdB);
+    ctx.normal = f32x4(m.normal(), 0.0f);
+    ctx.pointCount = pCount;
+    b8 hasStoredPostSolveTangents = false;
+    for(u32 p = 0u; p < pCount; ++p){
+        if(m.postSolveTangentImpulses[p] > 0.0f){
+            hasStoredPostSolveTangents = true;
+            break;
+        }
+    }
+    const f32 totalTangMag = Sqrt(VectorSingle(m.frictionImpulse.x * m.frictionImpulse.x + m.frictionImpulse.y * m.frictionImpulse.y)).x;
+    for(u32 p = 0u; p < pCount; ++p){
+        const f32 pn = Max(0.0f, m.points[p].totalNormalImpulse());
+        ctx.points[p] = m.points[p].pointSeparation;
+        ctx.normalImpulses[p] = pn;
+        if(hasStoredPostSolveTangents)
+            ctx.tangentImpulses[p] = m.postSolveTangentImpulses[p];
+        else if(totalNorm > 0.0f)
+            ctx.tangentImpulses[p] = totalTangMag * (pn / totalNorm);
+        else
+            ctx.tangentImpulses[p] = totalTangMag / cast<f32>(pCount);
+    }
+    world.m_postSolveCallback.value()(ctx);
+}
+
+b8 CanAppendUniqueU32(in Span<u32> items, in u32 val, in usize cap){
+    if(items.size() >= cap)
+        return false;
+    for(usize i = 0u; i < items.size(); ++i){
+        if(items[i] == val)
+            return false;
+    }
+    return true;
+}
+
+void SolveBulletToiCoupledJoints(
+    mut PhysicsWorld world,
+    in u32 rootBodyIdA,
+    in u32 rootBodyIdB,
+    in f32 bestT,
+    in f32 remFrac,
+    in f32 dt,
+    mut FixedVector<u32, 64u> outCoupledBodyIds
+){
+    outCoupledBodyIds.clear();
+    if(world.m_joints.empty())
+        return;
+
+    const b8 hasJointA = (rootBodyIdA < world.m_bodies.size() && world.m_bodies[rootBodyIdA].headJointKey != s_NullIndex);
+    const b8 hasJointB = (rootBodyIdB < world.m_bodies.size() && world.m_bodies[rootBodyIdB].headJointKey != s_NullIndex);
+    if(!hasJointA && !hasJointB)
+        return;
+
+    const u32 toiBit = cast<u32>(BodyFlags::HadTimeOfImpact);
+    const usize maxCompBodies = 64u;
+    const usize maxCompJoints = 64u;
+    FixedVector<u32, 64u> visitedBodyIds;
+    FixedVector<u32, 64u> queueBodyIds;
+    mut Vector<u32> toiJointIds = world.m_cpuScratch.bulletToiJointIds;
+    toiJointIds.clear();
+    if(rootBodyIdA < world.m_bodies.size() && world.m_bodies[rootBodyIdA].alive && world.m_bodies[rootBodyIdA].type == BodyType::Dynamic){
+        visitedBodyIds.push_back(rootBodyIdA);
+        queueBodyIds.push_back(rootBodyIdA);
+    }
+    if(rootBodyIdB < world.m_bodies.size() && world.m_bodies[rootBodyIdB].alive && world.m_bodies[rootBodyIdB].type == BodyType::Dynamic){
+        if(CanAppendUniqueU32(Span<u32>(visitedBodyIds.data(), visitedBodyIds.size()), rootBodyIdB, maxCompBodies)){
+            visitedBodyIds.push_back(rootBodyIdB);
+            queueBodyIds.push_back(rootBodyIdB);
+        }
+    }
+
+    usize qHead = 0u;
+    while(qHead < queueBodyIds.size()){
+        const u32 curBodyId = queueBodyIds[qHead];
+        ++qHead;
+        u32 jKey = world.m_bodies[curBodyId].headJointKey;
+        while(jKey != s_NullIndex){
+            const u32 jId = DecodeJointKeyId(jKey);
+            const u32 edgeIdx = DecodeJointKeyEdge(jKey);
+            in Joint j = world.m_joints[jId];
+            jKey = j.edges[edgeIdx].nextKey;
+            if(!j.alive() || !j.enabled())
+                continue;
+            const u32 otherBodyId = j.edges[edgeIdx ^ 1u].bodyId;
+            if(otherBodyId >= world.m_bodies.size())
+                continue;
+            in Body bOther = world.m_bodies[otherBodyId];
+            if(!bOther.alive || bOther.setIndex == s_DisabledSetIndex)
+                continue;
+
+            if(CanAppendUniqueU32(Span<u32>(toiJointIds), jId, maxCompJoints))
+                toiJointIds.push_back(jId);
+            if(bOther.type == BodyType::Dynamic){
+                if(world.m_bodies[otherBodyId].setIndex >= 3u)
+                    WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, otherBodyId);
+                if(CanAppendUniqueU32(Span<u32>(visitedBodyIds.data(), visitedBodyIds.size()), otherBodyId, maxCompBodies)){
+                    visitedBodyIds.push_back(otherBodyId);
+                    queueBodyIds.push_back(otherBodyId);
+                    if(otherBodyId != rootBodyIdA && otherBodyId != rootBodyIdB){
+                        mut Body bMut = world.m_bodies[otherBodyId];
+                        if(bMut.setIndex == s_AwakeSetIndex && (bMut.flags & toiBit) == 0u){
+                            mut BodySim simO = world.m_solverSets[s_AwakeSetIndex].sims[bMut.localIndex];
+                            mut BodyState stateO = world.m_solverSets[s_AwakeSetIndex].states[bMut.localIndex];
+                            const Sweep3D sweepO = MakeBodySweep3D(simO, true);
+                            VectorSingle hitPosO(0.0f);
+                            VectorSingle hitRotO(0.0f, 0.0f, 0.0f, 1.0f);
+                            NwbPhysicsEvalSweepPose(VectorSingle(sweepO.c0), VectorSingle(sweepO.c1), VectorSingle(sweepO.q0), VectorSingle(sweepO.q1), VectorSingle(sweepO.localCenter), bestT, hitPosO, hitRotO);
+                            if(world.m_def.enableDoublePrecisionPositions){
+                                const VectorSingle deltaPosO = hitPosO - VectorSingle(simO.transform.position);
+                                const VectorDouble posDO = simO.positionDoubleValues() + VectorDouble(cast<f64>(deltaPosO.x), cast<f64>(deltaPosO.y), cast<f64>(deltaPosO.z), 0.0);
+                                simO.setPositionDoubleValues(posDO);
+                                hitPosO = VectorSingle(cast<f32>(posDO.x), cast<f32>(posDO.y), cast<f32>(posDO.z), 0.0f);
+                            }
+                            else{
+                                simO.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosO.x), cast<f64>(hitPosO.y), cast<f64>(hitPosO.z), 0.0));
+                            }
+                            const VectorSingle hitCenterO = TransformPointValues(hitPosO, hitRotO, simO.localCenter());
+                            simO.transform = Transform3D(hitPosO, hitRotO);
+                            simO.setCenter(hitCenterO);
+                            simO.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(hitRotO, Matrix3FromSymMat3(simO.invInertiaLocal)));
+                            bMut.flags |= toiBit;
+                            simO.flags |= toiBit;
+                            stateO.setFlags(stateO.flags() | toiBit);
+                            outCoupledBodyIds.push_back(otherBodyId);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if(toiJointIds.empty())
+        return;
+
+    const f32 h = Max(bestT * remFrac * dt, 1.0e-5f);
+    const f32 jointDefaultHertz = Max(world.m_def.contactHertz, 30.0f);
+    mut Vector<JointConstraint> jcs = world.m_cpuScratch.bulletToiJcs;
+    mut Vector<JointConstraintStepCache> jCaches = world.m_cpuScratch.bulletToiJCaches;
+    jcs.clear();
+    jCaches.clear();
+    jcs.resize(toiJointIds.size());
+    jCaches.resize(toiJointIds.size());
+    for(usize ji = 0u; ji < toiJointIds.size(); ++ji){
+        const u32 jId = toiJointIds[ji];
+        PrepareJointConstraintWithExtra(world.m_bodies, world.m_solverSets, world.m_joints, world.m_joints[jId], jointDefaultHertz, h, false, world.m_def.restitutionThreshold, world.m_jointExtraData, jcs[ji]);
+        BuildJointConstraintStepCache(world.m_solverSets[s_AwakeSetIndex].states, jcs[ji], jCaches[ji]);
+        InitJointConstraintStepCacheFromJoint(world.m_joints[jId], world.m_jointExtraData, jcs[ji], h, jCaches[ji]);
+    }
+
+    for(u32 velIter = 0u; velIter < 4u; ++velIter){
+        for(usize ji = 0u; ji < jcs.size(); ++ji)
+            SolveJointConstraintCachedWithExtra(world.m_solverSets[s_AwakeSetIndex].states, jcs[ji], jCaches[ji], h, false, world.m_jointExtraData);
+    }
+
+    for(u32 projIter = 0u; projIter < 2u; ++projIter){
+        b8 anyProjected = false;
+        for(usize ji = 0u; ji < jcs.size(); ++ji){
+            if(ProjectJointConstraint(jcs[ji], world.m_jointExtraData, world.m_solverSets[s_AwakeSetIndex].states, jCaches[ji]))
+                anyProjected = true;
+        }
+        if(!anyProjected)
+            break;
+    }
+
+    for(usize bi = 0u; bi < visitedBodyIds.size(); ++bi){
+        const u32 bId = visitedBodyIds[bi];
+        in Body b = world.m_bodies[bId];
+        if(!b.alive || b.type != BodyType::Dynamic || b.setIndex != s_AwakeSetIndex)
+            continue;
+        mut BodySim sim = world.m_solverSets[s_AwakeSetIndex].sims[b.localIndex];
+        mut BodyState st = world.m_solverSets[s_AwakeSetIndex].states[b.localIndex];
+        const VectorSingle dP = VectorSingle(st.deltaPositionFlags, 0.0f);
+        const VectorSingle dQ = VectorSingle(st.deltaRotation);
+        const b8 hasLin = (dP.x != 0.0f || dP.y != 0.0f || dP.z != 0.0f);
+        const b8 hasRot = (dQ.x != 0.0f || dQ.y != 0.0f || dQ.z != 0.0f);
+        if(hasLin || hasRot){
+            const VectorSingle oldRot = VectorSingle(sim.transform.rotation);
+            VectorSingle newRot = oldRot;
+            if(hasRot)
+                newRot = SafeNormalizeQuat(QuaternionMultiply(dQ, newRot));
+            const VectorSingle localCenter = VectorSingle(sim.localCenterMinExtent, 0.0f);
+            const b8 hasLocalCenter = (localCenter.x != 0.0f || localCenter.y != 0.0f || localCenter.z != 0.0f);
+            VectorSingle newCenter(0.0f);
+            VectorSingle newPos(0.0f);
+            if(world.m_def.enableDoublePrecisionPositions){
+                VectorSingle deltaOrigin = dP;
+                VectorSingle newCenterOffset(0.0f);
+                if(hasLocalCenter){
+                    const VectorSingle oldCenterOffset = Vector3Rotate(localCenter, oldRot);
+                    newCenterOffset = Vector3Rotate(localCenter, newRot);
+                    deltaOrigin = dP + oldCenterOffset - newCenterOffset;
+                }
+                const VectorDouble posD = sim.positionDoubleValues() + VectorDouble(cast<f64>(deltaOrigin.x), cast<f64>(deltaOrigin.y), cast<f64>(deltaOrigin.z), 0.0);
+                sim.setPositionDoubleValues(posD);
+                newPos = VectorSingle(cast<f32>(posD.x), cast<f32>(posD.y), cast<f32>(posD.z), 0.0f);
+                newCenter = VectorSingle(cast<f32>(posD.x + cast<f64>(newCenterOffset.x)), cast<f32>(posD.y + cast<f64>(newCenterOffset.y)), cast<f32>(posD.z + cast<f64>(newCenterOffset.z)), 0.0f);
+            }
+            else{
+                newCenter = VectorSingle(sim.centerInvMass, 0.0f) + dP;
+                newPos = newCenter;
+                if(hasLocalCenter)
+                    newPos = newCenter - Vector3Rotate(localCenter, newRot);
+                sim.setPositionDoubleValues(VectorDouble(cast<f64>(newPos.x), cast<f64>(newPos.y), cast<f64>(newPos.z), 0.0));
+            }
+            sim.centerInvMass = f32x4(newCenter, sim.centerInvMass.w);
+            sim.transform = Transform3D(newPos, newRot);
+            if(hasRot)
+                sim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(newRot, Matrix3FromSymMat3(sim.invInertiaLocal)));
+            st.setDeltaPosition(VectorSingle(0.0f));
+            st.deltaRotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        }
+    }
+}
+
+void ApplyBulletContinuousToiResultWithBounce(
+    mut PhysicsWorld world,
+    in BulletToiQueryResult hit,
+    in f32 remFrac,
+    in f32 dt,
+    mut f32 outNextRemFrac,
+    mut b8 outCanContinue,
+    mut u32 outBodyBIdx,
+    mut FixedVector<u32, 64u> outCoupledBodyIds
+){
+    outNextRemFrac = 0.0f;
+    outCanContinue = false;
+    outBodyBIdx = s_NullIndex;
+    outCoupledBodyIds.clear();
+
+    const u32 toiBit = cast<u32>(BodyFlags::HadTimeOfImpact);
+    const usize idx = cast<usize>(hit.awakeIdx);
+    const u32 bodyIdA = hit.bodyIdA;
+    const f32 bestT = hit.bestT;
+    const u32 bestShapeIdxA = hit.bestShapeIdxA;
+    const u32 bestShapeIdxB = hit.bestShapeIdxB;
+    const VectorSingle bestNormal = VectorSingle(hit.bestNormal);
+    const VectorSingle bestPoint = VectorSingle(hit.bestPoint);
+
+    in Shape hitShapeA = world.m_shapes[bestShapeIdxA];
+    in Shape hitShapeB = world.m_shapes[bestShapeIdxB];
+    const u32 bodyIdB = hitShapeB.bodyId;
+    outBodyBIdx = bodyIdB;
+    in Body bodyBInit = world.m_bodies[bodyIdB];
+    in BodySim simBInit = world.m_solverSets[bodyBInit.setIndex].sims[bodyBInit.localIndex];
+
+    VectorSingle hitPosB = VectorSingle(simBInit.transform.position);
+    VectorSingle hitRotB = SafeNormalizeQuat(VectorSingle(simBInit.transform.rotation));
+    VectorSingle hitCenterB = simBInit.center();
+    MatrixSingle hitInvIBMat = Matrix3FromSymMat3(simBInit.invInertiaWorld);
+    if(bodyBInit.type != BodyType::Static && bodyBInit.setIndex == s_AwakeSetIndex){
+        NwbPhysicsEvalSweepPose(
+            VectorSingle(hit.bestSweepB.c0),
+            VectorSingle(hit.bestSweepB.c1),
+            VectorSingle(hit.bestSweepB.q0),
+            VectorSingle(hit.bestSweepB.q1),
+            VectorSingle(hit.bestSweepB.localCenter),
+            bestT,
+            hitPosB,
+            hitRotB
+        );
+        hitCenterB = TransformPointValues(hitPosB, hitRotB, simBInit.localCenter());
+        hitInvIBMat = RotateSymMatrix3(hitRotB, Matrix3FromSymMat3(simBInit.invInertiaLocal));
+        if(bodyBInit.type == BodyType::Dynamic){
+            mut BodySim mutSimB = world.m_solverSets[s_AwakeSetIndex].sims[bodyBInit.localIndex];
+            mut BodyState mutStateB = world.m_solverSets[s_AwakeSetIndex].states[bodyBInit.localIndex];
+            mut Body mutBodyB = world.m_bodies[bodyIdB];
+            if(world.m_def.enableDoublePrecisionPositions){
+                const VectorSingle deltaPosB = hitPosB - VectorSingle(mutSimB.transform.position);
+                const VectorDouble posDB = mutSimB.positionDoubleValues() + VectorDouble(cast<f64>(deltaPosB.x), cast<f64>(deltaPosB.y), cast<f64>(deltaPosB.z), 0.0);
+                mutSimB.setPositionDoubleValues(posDB);
+                hitPosB = VectorSingle(cast<f32>(posDB.x), cast<f32>(posDB.y), cast<f32>(posDB.z), 0.0f);
+                hitCenterB = TransformPointValues(hitPosB, hitRotB, simBInit.localCenter());
+            }
+            else{
+                mutSimB.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosB.x), cast<f64>(hitPosB.y), cast<f64>(hitPosB.z), 0.0));
+            }
+            mutSimB.transform = Transform3D(hitPosB, hitRotB);
+            mutSimB.setCenter(hitCenterB);
+            mutSimB.invInertiaWorld = SymMat3FromMatrix3(hitInvIBMat);
+            mutBodyB.flags |= toiBit;
+            mutSimB.flags |= toiBit;
+            mutStateB.setFlags(mutStateB.flags() | toiBit);
+        }
+    }
+
+    in Body bodyAInit = world.m_bodies[bodyIdA];
+    const BodyType typeA = bodyAInit.type;
+    VectorSingle hitPosA(0.0f);
+    VectorSingle hitRotA(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle hitCenterA(0.0f);
+    MatrixSingle effInvIAMat = MatrixSingle(0.0f);
+    f32 invMassA = 0.0f;
+    f32 maxExtentA = 0.0f;
+    u32 flagsA = 0u;
+    VectorSingle vA(0.0f);
+    VectorSingle wA(0.0f);
+    {
+        mut BodySim simA = world.m_solverSets[s_AwakeSetIndex].sims[idx];
+        mut BodyState stateA = world.m_solverSets[s_AwakeSetIndex].states[idx];
+        mut Body bodyA = world.m_bodies[bodyIdA];
+
+        NwbPhysicsEvalSweepPose(
+            VectorSingle(hit.sweepA.c0),
+            VectorSingle(hit.sweepA.c1),
+            VectorSingle(hit.sweepA.q0),
+            VectorSingle(hit.sweepA.q1),
+            VectorSingle(hit.sweepA.localCenter),
+            bestT,
+            hitPosA,
+            hitRotA
+        );
+        hitCenterA = TransformPointValues(hitPosA, hitRotA, simA.localCenter());
+        flagsA = bodyA.flags;
+        maxExtentA = simA.maxExtent();
+        vA = VectorSingle(stateA.linearVelocity);
+        wA = VectorSingle(stateA.angularVelocity);
+        if(typeA == BodyType::Dynamic){
+            if(world.m_def.enableDoublePrecisionPositions){
+                const VectorSingle deltaPosA = hitPosA - VectorSingle(simA.transform.position);
+                const VectorDouble posDA = simA.positionDoubleValues() + VectorDouble(cast<f64>(deltaPosA.x), cast<f64>(deltaPosA.y), cast<f64>(deltaPosA.z), 0.0);
+                simA.setPositionDoubleValues(posDA);
+                hitPosA = VectorSingle(cast<f32>(posDA.x), cast<f32>(posDA.y), cast<f32>(posDA.z), 0.0f);
+                hitCenterA = TransformPointValues(hitPosA, hitRotA, simA.localCenter());
+            }
+            else{
+                simA.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosA.x), cast<f64>(hitPosA.y), cast<f64>(hitPosA.z), 0.0));
+            }
+            simA.transform = Transform3D(hitPosA, hitRotA);
+            simA.setCenter(hitCenterA);
+            const MatrixSingle worldIAMat = RotateSymMatrix3(hitRotA, Matrix3FromSymMat3(simA.invInertiaLocal));
+            simA.invInertiaWorld = SymMat3FromMatrix3(worldIAMat);
+            bodyA.flags |= toiBit;
+            simA.flags |= toiBit;
+            stateA.setFlags(stateA.flags() | toiBit);
+            effInvIAMat = Matrix3Scale(Matrix3MaskAngularLocks(worldIAMat, flagsA), hit.bestInvInertiaScaleA);
+            invMassA = simA.invMass() * hit.bestInvMassScaleA;
+        }
+    }
+
+    VectorSingle vB(0.0f);
+    VectorSingle wB(0.0f);
+    if(bodyBInit.setIndex == s_AwakeSetIndex){
+        vB = VectorSingle(world.m_solverSets[s_AwakeSetIndex].states[bodyBInit.localIndex].linearVelocity);
+        wB = VectorSingle(world.m_solverSets[s_AwakeSetIndex].states[bodyBInit.localIndex].angularVelocity);
+    }
+
+    const BodyType typeB = bodyBInit.type;
+    MatrixSingle effInvIBMat = MatrixSingle(0.0f);
+    f32 invMassB = 0.0f;
+    if(typeB == BodyType::Dynamic){
+        effInvIBMat = Matrix3Scale(Matrix3MaskAngularLocks(hitInvIBMat, bodyBInit.flags), hit.bestInvInertiaScaleB);
+        invMassB = simBInit.invMass() * hit.bestInvMassScaleB;
+    }
+    const u32 flagsB = bodyBInit.flags;
+
+    u32 ptCount = Min(hit.bestManifold.pointCount(), cast<u32>(s_MaxManifoldPoints));
+    if(ptCount == 0u)
+        ptCount = 1u;
+    Array<f32x4, s_MaxManifoldPoints> ptPosSep;
+    Array<f32, s_MaxManifoldPoints> ptNormalImpulses;
+    Array<f32, s_MaxManifoldPoints> ptTangentImpulses;
+    if(hit.bestManifold.pointCount() == 0u){
+        ptPosSep[0u] = f32x4(bestPoint, hit.bestSeparation);
+        ptNormalImpulses[0u] = 0.0f;
+        ptTangentImpulses[0u] = 0.0f;
+    }
+    else{
+        for(u32 p = 0u; p < ptCount; ++p){
+            ptPosSep[p] = hit.bestManifold.points[p].pointSeparation;
+            ptNormalImpulses[p] = 0.0f;
+            ptTangentImpulses[p] = 0.0f;
+        }
+    }
+
+    Contact fallbackMat;
+    fallbackMat.manifold.materialTriangleA = hit.bestMaterialTriangleA;
+    fallbackMat.manifold.materialTriangleB = hit.bestMaterialTriangleB;
+    fallbackMat.manifold.materialSubShapeA = hit.bestMaterialSubShapeA;
+    fallbackMat.manifold.materialSubShapeB = hit.bestMaterialSubShapeB;
+    if(hit.bestRestitution < 0.0f || hit.bestFriction < 0.0f)
+        world.applyCombinedContactMaterials(hitShapeA, hitRotA, hitShapeB, hitRotB, fallbackMat);
+
+    f32 restitution = hit.bestRestitution;
+    if(restitution < 0.0f)
+        restitution = fallbackMat.material.restitution;
+    f32 friction = hit.bestFriction;
+    f32 staticFric = hit.bestStaticFriction;
+    f32 tangentSpd = hit.bestTangentSpeed;
+    f32 rollRes = hit.bestRollingResistance;
+    f32x4 surfVel = hit.bestSurfaceVelocity;
+    f32x4 anisoFric = hit.bestAnisotropicFriction;
+    f32x4 fricDir = hit.bestFrictionDirection;
+    b8 hasSurfVel = hit.bestHasSurfaceVelocity;
+    b8 hasAnisoFric = hit.bestHasAnisotropicFriction;
+    if(friction < 0.0f){
+        friction = fallbackMat.material.friction;
+        staticFric = fallbackMat.material.staticFriction;
+        tangentSpd = fallbackMat.material.tangentSpeed;
+        rollRes = fallbackMat.material.rollingResistance;
+        surfVel = fallbackMat.material.surfaceVelocity;
+        anisoFric = fallbackMat.material.anisotropicFriction;
+        fricDir = fallbackMat.material.frictionDirection;
+        hasSurfVel = (fallbackMat.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
+        hasAnisoFric = (fallbackMat.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
+    }
+
+    VectorSingle baseT1(0.0f);
+    VectorSingle baseT2(0.0f);
+    f32 anisoScale1 = 1.0f;
+    f32 anisoScale2 = 1.0f;
+    ComputeAnisotropicFrictionBasisAndScales(hasAnisoFric, bestNormal, VectorSingle(anisoFric), VectorSingle(fricDir), baseT1, baseT2, anisoScale1, anisoScale2);
+
+    f32 totalAppliedNormalImpulse = 0.0f;
+    f32 maxApproachSpeed = 0.0f;
+    VectorSingle maxApproachPt = bestPoint;
+    f32 maxApproachImpulse = 0.0f;
+    b8 wokeBodyB = false;
+
+    for(u32 p = 0u; p < ptCount; ++p){
+        const VectorSingle curPt(ptPosSep[p], 0.0f);
+        const VectorSingle rA(curPt - hitCenterA, 0.0f);
+        const VectorSingle rB(curPt - hitCenterB, 0.0f);
+        const VectorSingle velA = vA + Cross(wA, rA);
+        const VectorSingle velB = vB + Cross(wB, rB);
+        const VectorSingle relV(velB - velA, 0.0f);
+        const f32 vn = Dot(relV.xyz, bestNormal.xyz);
+        const VectorSingle rnA = Cross(rA, bestNormal);
+        const VectorSingle rnB = Cross(rB, bestNormal);
+        const f32 kNormal =
+            LinearInvMassDot(bestNormal, bestNormal, invMassA, flagsA)
+            + LinearInvMassDot(bestNormal, bestNormal, invMassB, flagsB)
+            + Dot(rnA.xyz, Matrix3SymMulVec(effInvIAMat, rnA).xyz)
+            + Dot(rnB.xyz, Matrix3SymMulVec(effInvIBMat, rnB).xyz)
+        ;
+        if(vn >= 0.0f || kNormal <= s_NormalizeEpsilonSq)
+            continue;
+
+        f32 e = 0.0f;
+        if(-vn >= world.m_def.restitutionThreshold)
+            e = restitution;
+        f32 jN = -(1.0f + e) * vn / kNormal;
+        if(IsFinite(VectorSingle(hit.bestMaxNormalImpulse)) && hit.bestMaxNormalImpulse >= 0.0f && jN > hit.bestMaxNormalImpulse)
+            jN = hit.bestMaxNormalImpulse;
+        if(jN <= 0.0f)
+            continue;
+
+        ptNormalImpulses[p] = jN;
+        totalAppliedNormalImpulse += jN;
+        if(-vn > maxApproachSpeed){
+            maxApproachSpeed = -vn;
+            maxApproachPt = curPt;
+            maxApproachImpulse = jN;
+        }
+        const VectorSingle impulse = bestNormal * jN;
+        if(typeA == BodyType::Dynamic){
+            mut BodyState stateA = world.m_solverSets[s_AwakeSetIndex].states[idx];
+            vA = ApplyLinearLocks(vA - impulse * invMassA, flagsA);
+            wA = ApplyAngularLocks(wA - Matrix3SymMulVec(effInvIAMat, Cross(rA, impulse)), flagsA);
+            stateA.linearVelocity = f32x4(vA, 0.0f);
+            stateA.angularVelocity = f32x4(wA, 0.0f);
+        }
+        if(typeB == BodyType::Dynamic){
+            if(!wokeBodyB && world.m_bodies[bodyIdB].setIndex >= 3u){
+                WakeBodyWithGraph(
+                    world.m_graph,
+                    world.m_bodies,
+                    world.m_islands,
+                    world.m_solverSets,
+                    world.m_freeSolverSetIds,
+                    world.m_contacts,
+                    bodyIdB
+                );
+            }
+            wokeBodyB = true;
+            in Body awakeB = world.m_bodies[bodyIdB];
+            if(awakeB.setIndex == s_AwakeSetIndex){
+                mut BodyState stateB = world.m_solverSets[s_AwakeSetIndex].states[awakeB.localIndex];
+                vB = ApplyLinearLocks(VectorSingle(stateB.linearVelocity) + impulse * invMassB, flagsB);
+                wB = ApplyAngularLocks(VectorSingle(stateB.angularVelocity) + Matrix3SymMulVec(effInvIBMat, Cross(rB, impulse)), flagsB);
+                stateB.linearVelocity = f32x4(vB, 0.0f);
+                stateB.angularVelocity = f32x4(wB, 0.0f);
+            }
+        }
+
+        if(friction > 0.0f || staticFric > 0.0f){
+            VectorSingle targetTangVel = baseT1 * tangentSpd;
+            if(hasSurfVel){
+                const VectorSingle sv(surfVel.x, surfVel.y, surfVel.z, 0.0f);
+                const VectorSingle svTang(sv - bestNormal * Dot(sv.xyz, bestNormal.xyz), 0.0f);
+                targetTangVel = targetTangVel + svTang;
+            }
+            const VectorSingle postVelA = vA + Cross(wA, rA);
+            const VectorSingle postVelB = vB + Cross(wB, rB);
+            const VectorSingle postRelV(postVelB - postVelA, 0.0f);
+            const VectorSingle tangVel(postRelV - bestNormal * Dot(postRelV.xyz, bestNormal.xyz) - targetTangVel, 0.0f);
+            const f32 tangLenSq = LengthSq(tangVel.xyz);
+            if(tangLenSq > 1.0e-12f){
+                const VectorSingle tDir = tangVel * Rsqrt(VectorSingle(tangLenSq));
+                const f32 vt = Sqrt(tangLenSq);
+                f32 effFric = friction;
+                if(staticFric > friction && vt <= s_LinearSlop)
+                    effFric = staticFric;
+                if(hasAnisoFric){
+                    const f32 c1 = Dot(tDir.xyz, baseT1.xyz);
+                    const f32 c2 = Dot(tDir.xyz, baseT2.xyz);
+                    const f32 sx = anisoScale1 * c1;
+                    const f32 sy = anisoScale2 * c2;
+                    effFric = effFric * Sqrt(sx * sx + sy * sy);
+                }
+                const VectorSingle rtA = Cross(rA, tDir);
+                const VectorSingle rtB = Cross(rB, tDir);
+                const f32 kTang =
+                    LinearInvMassDot(tDir, tDir, invMassA, flagsA)
+                    + LinearInvMassDot(tDir, tDir, invMassB, flagsB)
+                    + Dot(rtA.xyz, Matrix3SymMulVec(effInvIAMat, rtA).xyz)
+                    + Dot(rtB.xyz, Matrix3SymMulVec(effInvIBMat, rtB).xyz)
+                ;
+                if(kTang > s_NormalizeEpsilonSq && effFric > 0.0f){
+                    const f32 maxF = effFric * jN;
+                    const f32 jT = Clamp(-vt / kTang, -maxF, maxF);
+                    ptTangentImpulses[p] = Abs(jT);
+                    const VectorSingle fImpulse = tDir * jT;
+                    if(typeA == BodyType::Dynamic){
+                        mut BodyState stateA = world.m_solverSets[s_AwakeSetIndex].states[idx];
+                        vA = ApplyLinearLocks(vA - fImpulse * invMassA, flagsA);
+                        wA = ApplyAngularLocks(wA - Matrix3SymMulVec(effInvIAMat, Cross(rA, fImpulse)), flagsA);
+                        stateA.linearVelocity = f32x4(vA, 0.0f);
+                        stateA.angularVelocity = f32x4(wA, 0.0f);
+                    }
+                    if(typeB == BodyType::Dynamic){
+                        in Body awakeB = world.m_bodies[bodyIdB];
+                        if(awakeB.setIndex == s_AwakeSetIndex){
+                            mut BodyState stateB = world.m_solverSets[s_AwakeSetIndex].states[awakeB.localIndex];
+                            vB = ApplyLinearLocks(VectorSingle(stateB.linearVelocity) + fImpulse * invMassB, flagsB);
+                            wB = ApplyAngularLocks(VectorSingle(stateB.angularVelocity) + Matrix3SymMulVec(effInvIBMat, Cross(rB, fImpulse)), flagsB);
+                            stateB.linearVelocity = f32x4(vB, 0.0f);
+                            stateB.angularVelocity = f32x4(wB, 0.0f);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if(totalAppliedNormalImpulse > 0.0f && rollRes > 0.0f){
+        const VectorSingle relWRaw(wB - wA, 0.0f);
+        const VectorSingle dw(relWRaw - bestNormal * Dot(relWRaw.xyz, bestNormal.xyz), 0.0f);
+        if(LengthSq(dw.xyz) > 1.0e-12f){
+            const SymMat3 rollMass = ComputeTangentPlaneRollingMass(SymMat3FromMatrix3(effInvIAMat), SymMat3FromMatrix3(effInvIBMat), baseT1, baseT2);
+            VectorSingle rImpulse = -SymMat3MulVec(rollMass, dw);
+            rImpulse = VectorSingle(rImpulse - bestNormal * Dot(rImpulse.xyz, bestNormal.xyz), 0.0f);
+            const f32 maxRoll = rollRes * totalAppliedNormalImpulse;
+            const f32 rLenSq = LengthSq(rImpulse.xyz);
+            if(rLenSq > maxRoll * maxRoll && rLenSq > 1.0e-18f)
+                rImpulse = rImpulse * (maxRoll * Rsqrt(VectorSingle(rLenSq)).x);
+            if(rImpulse.x != 0.0f || rImpulse.y != 0.0f || rImpulse.z != 0.0f){
+                if(typeA == BodyType::Dynamic){
+                    mut BodyState stateA = world.m_solverSets[s_AwakeSetIndex].states[idx];
+                    wA = ApplyAngularLocks(wA - Matrix3SymMulVec(effInvIAMat, rImpulse), flagsA);
+                    stateA.angularVelocity = f32x4(wA, 0.0f);
+                }
+                if(typeB == BodyType::Dynamic){
+                    in Body awakeB = world.m_bodies[bodyIdB];
+                    if(awakeB.setIndex == s_AwakeSetIndex){
+                        mut BodyState stateB = world.m_solverSets[s_AwakeSetIndex].states[awakeB.localIndex];
+                        wB = ApplyAngularLocks(VectorSingle(stateB.angularVelocity) + Matrix3SymMulVec(effInvIBMat, rImpulse), flagsB);
+                        stateB.angularVelocity = f32x4(wB, 0.0f);
+                    }
+                }
+            }
+        }
+    }
+
+    if(totalAppliedNormalImpulse > 0.0f || maxApproachSpeed > 0.0f){
+        const u32 toiContactId = world.createContactInternal(bestShapeIdxA, bestShapeIdxB);
+        if(toiContactId != s_NullIndex){
+            mut Contact toiContact = world.m_contacts[toiContactId];
+            if(toiContact.manifold.pointCount() == 0u){
+                const b8 swappedOrder = (toiContact.shapeIdA == bestShapeIdxB && toiContact.shapeIdB == bestShapeIdxA);
+                toiContact.manifold = Manifold();
+                if(swappedOrder){
+                    toiContact.manifold.setNormal(-bestNormal);
+                    toiContact.manifold.materialTriangleA = hit.bestMaterialTriangleB;
+                    toiContact.manifold.materialTriangleB = hit.bestMaterialTriangleA;
+                    toiContact.manifold.materialSubShapeA = hit.bestMaterialSubShapeB;
+                    toiContact.manifold.materialSubShapeB = hit.bestMaterialSubShapeA;
+                }
+                else{
+                    toiContact.manifold.setNormal(bestNormal);
+                    toiContact.manifold.materialTriangleA = hit.bestMaterialTriangleA;
+                    toiContact.manifold.materialTriangleB = hit.bestMaterialTriangleB;
+                    toiContact.manifold.materialSubShapeA = hit.bestMaterialSubShapeA;
+                    toiContact.manifold.materialSubShapeB = hit.bestMaterialSubShapeB;
+                }
+                toiContact.manifold.setPointCount(ptCount);
+                for(u32 p = 0u; p < ptCount; ++p){
+                    const VectorSingle curPt(ptPosSep[p], 0.0f);
+                    VectorSingle anchorA(curPt - hitPosA, 0.0f);
+                    VectorSingle anchorB(curPt - hitPosB, 0.0f);
+                    if(swappedOrder){
+                        anchorA = VectorSingle(curPt - hitPosB, 0.0f);
+                        anchorB = VectorSingle(curPt - hitPosA, 0.0f);
+                    }
+                    u32 ptId = 0x40000000u + p;
+                    if(hit.bestManifold.pointCount() > 0u)
+                        ptId = hit.bestManifold.pointId(p);
+                    toiContact.manifold.setPointId(p, ptId);
+                    toiContact.manifold.setPersisted(p, false);
+                    toiContact.manifold.points[p].pointSeparation = ptPosSep[p];
+                    toiContact.manifold.points[p].anchorANormalImpulse = f32x4(anchorA, ptNormalImpulses[p]);
+                    toiContact.manifold.points[p].anchorBTotalImpulse = f32x4(anchorB, ptNormalImpulses[p]);
+                }
+                if(swappedOrder)
+                    world.applyCombinedContactMaterials(hitShapeB, hitRotB, hitShapeA, hitRotA, toiContact);
+                else
+                    world.applyCombinedContactMaterials(hitShapeA, hitRotA, hitShapeB, hitRotB, toiContact);
+            }
+            if((toiContact.flags & cast<u32>(ContactFlags::Touching)) == 0u){
+                toiContact.flags |= cast<u32>(ContactFlags::Touching);
+                if((toiContact.flags & cast<u32>(ContactFlags::EnableContactEvents)) != 0u){
+                    ContactBeginTouchEvent ev;
+                    ev.shapeIdA = world.makeShapeId(toiContact.shapeIdA);
+                    ev.shapeIdB = world.makeShapeId(toiContact.shapeIdB);
+                    world.m_contactBeginEvents.push_back(ev);
+                }
+            }
+        }
+
+        if((hitShapeA.enableHitEvents() || hitShapeB.enableHitEvents()) && maxApproachSpeed >= world.m_def.hitEventThreshold){
+            ContactHitEvent hitEv;
+            hitEv.shapeIdA = world.makeShapeId(bestShapeIdxA);
+            hitEv.shapeIdB = world.makeShapeId(bestShapeIdxB);
+            hitEv.point = f32x4(maxApproachPt, maxApproachImpulse);
+            hitEv.normalApproachSpeed = f32x4(bestNormal, maxApproachSpeed);
+            world.m_contactHitEvents.push_back(hitEv);
+        }
+
+        SolveBulletToiCoupledJoints(world, bodyIdA, bodyIdB, bestT, remFrac, dt, outCoupledBodyIds);
+        if(typeA == BodyType::Dynamic){
+            in BodyState postStA = world.m_solverSets[s_AwakeSetIndex].states[idx];
+            vA = VectorSingle(postStA.linearVelocity);
+            wA = VectorSingle(postStA.angularVelocity);
+        }
+        if(typeB == BodyType::Dynamic && world.m_bodies[bodyIdB].setIndex == s_AwakeSetIndex){
+            in BodyState postStB = world.m_solverSets[s_AwakeSetIndex].states[world.m_bodies[bodyIdB].localIndex];
+            vB = VectorSingle(postStB.linearVelocity);
+            wB = VectorSingle(postStB.angularVelocity);
+        }
+
+        if(totalAppliedNormalImpulse > 0.0f && world.m_postSolveCallback.has_value() && (hitShapeA.enablePostSolveEvents() || hitShapeB.enablePostSolveEvents())){
+            PostSolveContext postCtx;
+            postCtx.shapeIdA = world.makeShapeId(bestShapeIdxA);
+            postCtx.shapeIdB = world.makeShapeId(bestShapeIdxB);
+            postCtx.normal = f32x4(bestNormal, 0.0f);
+            postCtx.pointCount = ptCount;
+            for(u32 p = 0u; p < ptCount; ++p){
+                postCtx.points[p] = ptPosSep[p];
+                postCtx.normalImpulses[p] = ptNormalImpulses[p];
+                postCtx.tangentImpulses[p] = ptTangentImpulses[p];
+            }
+            world.m_postSolveCallback.value()(postCtx);
+        }
+    }
+
+    if(typeA != BodyType::Dynamic)
+        return;
+
+    outNextRemFrac = remFrac * Max(0.0f, 1.0f - bestT);
+    if(outNextRemFrac > s_BulletToiRemainingEpsilon && dt > 0.0f){
+        const f32 remDt = outNextRemFrac * dt;
+        const f32 postComVn = Dot(VectorSingle(vB - vA, 0.0f).xyz, bestNormal.xyz);
+        const f32 angSweepRateA = Length(VectorSingle(ApplyAngularLocks(wA, flagsA), 0.0f).xyz) * maxExtentA;
+        const f32 angSweepRateB = Length(VectorSingle(ApplyAngularLocks(wB, flagsB), 0.0f).xyz) * simBInit.maxExtent();
+        if(postComVn > angSweepRateA + angSweepRateB && postComVn * remDt > s_LinearSlop)
+            outCanContinue = true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

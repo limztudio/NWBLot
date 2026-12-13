@@ -5,7 +5,7 @@
 #include <impl/ecs_render/csg/csg_graph_resource_snapshot.adhd>
 #include <impl/ecs_render/csg/csg_system.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
-#include <impl/ecs_render/kernel/graphics_prefix_timing_ticket.adhd>
+#include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/material/material_system.adhd>
 #include <impl/ecs_render/shared/task_graph_draw_snapshots.adhd>
 

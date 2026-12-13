@@ -1,0 +1,792 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/shapes.adhd>
+#include <impl/ecs_physics/simulation/shared/spatial_query_common.adhd>
+#include <impl/ecs_physics/simulation/shared/manifold_common.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> ProxyKind{
+    PointCloud = 0u,
+    Cylinder = 1u,
+    Cone = 2u,
+    TaperedCapsule = 3u,
+    kCount
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ShapeProxy{
+    public FixedVector<f32x3u, s_MaxHullVertices> points;
+    public f32x4 param0(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 param1(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 scaleMinMargin(1.0f, 1.0f, 1.0f, -1.0f);
+    public f32 radius = 0.0f;
+    public ProxyKind kind = ProxyKind::PointCloud;
+}
+
+class ShapeProxyView{
+    public Span<f32x3u> points;
+    public f32x4 param0(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 param1(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 scaleMinMargin(1.0f, 1.0f, 1.0f, -1.0f);
+    public f32 radius = 0.0f;
+    public ProxyKind kind = ProxyKind::PointCloud;
+}
+
+class SimplexCache{
+    public Array<u8, 3u> indexA;
+    public Array<u8, 3u> indexB;
+    public u16 count = 0u;
+}
+
+class DistanceInput{
+    public ShapeProxy proxyA;
+    public ShapeProxy proxyB;
+    public Transform3D transformA;
+    public Transform3D transformB;
+    public b8 useRadii = false;
+}
+
+class DistanceOutput{
+    public f32x4 pointADistance(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 pointB(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x3_u32 normalIterations(0.0f, 1.0f, 0.0f, 0u);
+
+    public VectorSingle pointA()const{
+        return VectorSingle(this.pointADistance, 0.0f);
+    }
+
+    public f32 distance()const{
+        return this.pointADistance.w;
+    }
+
+    public VectorSingle normal()const{
+        return VectorSingle(this.normalIterations, 0.0f);
+    }
+
+    public u32 iterations()const{
+        return this.normalIterations.w;
+    }
+}
+
+class SimplexVertex{
+    public f32x3_u32 wAIndexA(0.0f, 0.0f, 0.0f, 0u);
+    public f32x3_u32 wBIndexB(0.0f, 0.0f, 0.0f, 0u);
+    public f32x4 wU(0.0f, 0.0f, 0.0f, 0.0f);
+
+    public VectorSingle wA()const{
+        return VectorSingle(this.wAIndexA, 0.0f);
+    }
+
+    public u8 indexA()const{
+        return cast<u8>(this.wAIndexA.w);
+    }
+
+    public VectorSingle wB()const{
+        return VectorSingle(this.wBIndexB, 0.0f);
+    }
+
+    public u8 indexB()const{
+        return cast<u8>(this.wBIndexB.w);
+    }
+
+    public VectorSingle w()const{
+        return VectorSingle(this.wU, 0.0f);
+    }
+
+    public f32 u()const{
+        return this.wU.w;
+    }
+
+    public void setU(in f32 val){
+        this.wU.w = val;
+    }
+}
+
+class Simplex{
+    public Array<SimplexVertex, 4u> v;
+    public u32 count = 0u;
+}
+
+class LocalRayHit{
+    public f32x4 pointFraction(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x3_u32 normalHit(0.0f, 1.0f, 0.0f, 0u);
+
+    public VectorSingle point()const{
+        return VectorSingle(this.pointFraction, 0.0f);
+    }
+
+    public f32 fraction()const{
+        return this.pointFraction.w;
+    }
+
+    public VectorSingle normal()const{
+        return VectorSingle(this.normalHit, 0.0f);
+    }
+
+    public b8 hit()const{
+        return this.normalHit.w != 0u;
+    }
+}
+
+class Sweep3D{
+    public f32x4 c0(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 c1(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 q0(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 q1(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 localCenter(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class TimeOfImpactOutput{
+    public f32x4 pointFraction(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x3_u32 normalFlags(0.0f, 1.0f, 0.0f, 0u);
+    public u32 hitTriangleIndex = s_NullIndex;
+
+    public VectorSingle point()const{
+        return VectorSingle(this.pointFraction, 0.0f);
+    }
+
+    public f32 fraction()const{
+        return this.pointFraction.w;
+    }
+
+    public VectorSingle normal()const{
+        return VectorSingle(this.normalFlags, 0.0f);
+    }
+
+    public b8 hit()const{
+        return (this.normalFlags.w & 1u) != 0u;
+    }
+
+    public b8 initialOverlap()const{
+        return (this.normalFlags.w & 2u) != 0u;
+    }
+}
+
+class EpaFace{
+    public f32x4 normalDist(0.0f, 1.0f, 0.0f, 0.0f);
+    public Array<u16, 3u> v;
+    public b8 alive = true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ShapeProxy MakeSphereProxy(in SphereShape s){
+    ShapeProxy p;
+    p.points.push_back(f32x3u(s.centerRadius.x, s.centerRadius.y, s.centerRadius.z));
+    p.radius = s.centerRadius.w;
+    return p;
+}
+
+ShapeProxy MakeCapsuleProxy(in CapsuleShape c){
+    ShapeProxy p;
+    p.points.push_back(f32x3u(c.center1Radius.x, c.center1Radius.y, c.center1Radius.z));
+    p.points.push_back(f32x3u(c.center2.x, c.center2.y, c.center2.z));
+    p.radius = c.center1Radius.w;
+    return p;
+}
+
+ShapeProxy MakeHullProxy(in HullShape hull){
+    ShapeProxy p;
+    for(usize i = 0u; i < hull.vertices.size(); ++i)
+        p.points.push_back(hull.vertices[i]);
+    p.radius = hull.centroidRadius.w;
+    return p;
+}
+
+ShapeProxy MakePointProxy(in VectorSingle point, in f32 radius){
+    ShapeProxy p;
+    p.points.push_back(f32x3u(point.x, point.y, point.z));
+    p.radius = radius;
+    return p;
+}
+
+ShapeProxy MakeCylinderProxy(in CylinderShape cyl){
+    ShapeProxy p;
+    p.kind = ProxyKind::Cylinder;
+    p.param0 = f32x4(cyl.center(), cyl.radius());
+    p.param1 = f32x4(cyl.halfHeight(), 0.0f, 0.0f, 0.0f);
+    p.radius = cyl.convexRadius();
+    return p;
+}
+
+ShapeProxy MakeConeProxy(in ConeShape cone){
+    ShapeProxy p;
+    p.kind = ProxyKind::Cone;
+    p.param0 = f32x4(cone.center(), cone.radius());
+    p.param1 = f32x4(cone.halfHeight(), 0.0f, 0.0f, 0.0f);
+    p.radius = cone.convexRadius();
+    return p;
+}
+
+ShapeProxy MakeTaperedCapsuleProxy(in TaperedCapsuleShape tc){
+    ShapeProxy p;
+    const f32 r1 = tc.radius1();
+    const f32 r2 = tc.radius2();
+    const f32 minR = Min(r1, r2);
+    p.kind = ProxyKind::TaperedCapsule;
+    p.param0 = f32x4(tc.center1(), r1 - minR);
+    p.param1 = f32x4(tc.center2(), r2 - minR);
+    p.radius = minR;
+    return p;
+}
+
+ShapeProxy MakeSegmentProxy(in SegmentShape seg){
+    ShapeProxy p;
+    const VectorSingle sp1 = seg.point1();
+    const VectorSingle sp2 = seg.point2();
+    p.points.push_back(f32x3u(sp1.x, sp1.y, sp1.z));
+    p.points.push_back(f32x3u(sp2.x, sp2.y, sp2.z));
+    p.radius = seg.radius();
+    return p;
+}
+
+ShapeProxyView MakeSpanProxyView(in Span<f32x3u> points, in f32 radius){
+    ShapeProxyView v;
+    v.points = points;
+    v.radius = radius;
+    v.kind = ProxyKind::PointCloud;
+    return v;
+}
+
+ShapeProxyView MakeShapeProxyView(in ShapeProxy p){
+    ShapeProxyView v;
+    v.points = Span<f32x3u>(p.points);
+    v.param0 = p.param0;
+    v.param1 = p.param1;
+    v.scaleMinMargin = p.scaleMinMargin;
+    v.radius = p.radius;
+    v.kind = p.kind;
+    return v;
+}
+
+ShapeProxyView MakeScaledProxyView(in ShapeProxyView child, in VectorSingle scale){
+    ShapeProxyView v = child;
+    const VectorSingle sRaw = VectorSingle(scale, 0.0f);
+    const VectorSingle sMag = Max(Abs(sRaw), VectorSingle(1.0e-4f));
+    const VectorSingle clampedScale = VectorSelect(sMag, -sMag, VectorLess(sRaw, VectorSingle(0.0f)));
+    if(child.scaleMinMargin.w >= 0.0f)
+        v.scaleMinMargin = f32x4(VectorSingle(child.scaleMinMargin, 0.0f) * clampedScale, child.scaleMinMargin.w);
+    else
+        v.scaleMinMargin = f32x4(clampedScale, Max(child.radius, 0.0f));
+    v.radius = 0.0f;
+    return v;
+}
+
+ShapeProxyView MakeHullProxyView(in HullShape hull){
+    ShapeProxyView v;
+    v.points = Span<f32x3u>(hull.vertices);
+    v.radius = hull.centroidRadius.w;
+    v.kind = ProxyKind::PointCloud;
+    return v;
+}
+
+ShapeProxyView MakeFinitePlaneQuadProxyView(in PlaneShape pl, mut Array<f32x3u, 4u> outPts){
+    const VectorSingle nLocal = SafeNormalizeVec3(pl.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    VectorSingle t1(0.0f);
+    VectorSingle t2(0.0f);
+    ComputeTangentBasisFromUnitNormal(nLocal, t1, t2);
+    const VectorSingle cPlane = nLocal * pl.offset();
+    const VectorSingle e1 = t1 * pl.halfExtent.x;
+    const VectorSingle e2 = t2 * pl.halfExtent.z;
+    outPts[0u] = f32x3u(cPlane - e1 - e2);
+    outPts[1u] = f32x3u(cPlane + e1 - e2);
+    outPts[2u] = f32x3u(cPlane + e1 + e2);
+    outPts[3u] = f32x3u(cPlane - e1 + e2);
+    return MakeSpanProxyView(Span<f32x3u>(outPts), 0.0f);
+}
+
+b8 IsProxyViewEmpty(in ShapeProxyView p){
+    return p.kind == ProxyKind::PointCloud && p.points.empty();
+}
+
+VectorSingle ComputeProxyViewInitialPoint(in ShapeProxyView proxy){
+    VectorSingle pt(0.0f);
+    if(proxy.kind == ProxyKind::PointCloud){
+        if(proxy.points.empty())
+            return pt;
+        const f32x3u p0 = proxy.points[0u];
+        pt = VectorSingle(p0.x, p0.y, p0.z, 0.0f);
+    }
+    else if(proxy.kind == ProxyKind::TaperedCapsule){
+        pt = (VectorSingle(proxy.param0, 0.0f) + VectorSingle(proxy.param1, 0.0f)) * 0.5f;
+    }
+    else{
+        pt = VectorSingle(proxy.param0, 0.0f);
+    }
+    if(proxy.scaleMinMargin.w >= 0.0f)
+        return pt * VectorSingle(proxy.scaleMinMargin, 0.0f);
+    return pt;
+}
+
+VectorSingle ComputeProxyViewCenter(in ShapeProxyView proxy){
+    VectorSingle c(0.0f);
+    if(proxy.kind == ProxyKind::PointCloud){
+        if(proxy.points.empty())
+            return c;
+        VectorSingle sum(0.0f);
+        for(usize i = 0u; i < proxy.points.size(); ++i){
+            const f32x3u p = proxy.points[i];
+            sum = sum + VectorSingle(p.x, p.y, p.z, 0.0f);
+        }
+        c = sum / cast<f32>(proxy.points.size());
+    }
+    else if(proxy.kind == ProxyKind::TaperedCapsule){
+        c = (VectorSingle(proxy.param0, 0.0f) + VectorSingle(proxy.param1, 0.0f)) * 0.5f;
+    }
+    else{
+        c = VectorSingle(proxy.param0, 0.0f);
+    }
+    if(proxy.scaleMinMargin.w >= 0.0f)
+        return c * VectorSingle(proxy.scaleMinMargin, 0.0f);
+    return c;
+}
+
+void ComputeProxyViewLocalBounds(in ShapeProxyView proxy, mut VectorSingle outMin, mut VectorSingle outMax){
+    VectorSingle bMin(0.0f);
+    VectorSingle bMax(0.0f);
+    if(proxy.kind == ProxyKind::PointCloud){
+        if(!proxy.points.empty()){
+            const f32x3u p0 = proxy.points[0u];
+            bMin = VectorSingle(p0.x, p0.y, p0.z, 0.0f);
+            bMax = bMin;
+            for(usize i = 1u; i < proxy.points.size(); ++i){
+                const f32x3u pt = proxy.points[i];
+                const VectorSingle v(pt.x, pt.y, pt.z, 0.0f);
+                bMin = Min(bMin, v);
+                bMax = Max(bMax, v);
+            }
+        }
+    }
+    else if(proxy.kind == ProxyKind::TaperedCapsule){
+        const VectorSingle c1 = VectorSingle(proxy.param0, 0.0f);
+        const f32 dr1 = proxy.param0.w;
+        const VectorSingle c2 = VectorSingle(proxy.param1, 0.0f);
+        const f32 dr2 = proxy.param1.w;
+        const VectorSingle e1(dr1, dr1, dr1, 0.0f);
+        const VectorSingle e2(dr2, dr2, dr2, 0.0f);
+        bMin = Min(c1 - e1, c2 - e2);
+        bMax = Max(c1 + e1, c2 + e2);
+    }
+    else{
+        const VectorSingle c = VectorSingle(proxy.param0, 0.0f);
+        const f32 r = proxy.param0.w;
+        const f32 hh = proxy.param1.x;
+        const VectorSingle ext(r, hh, r, 0.0f);
+        bMin = c - ext;
+        bMax = c + ext;
+    }
+    if(proxy.scaleMinMargin.w >= 0.0f){
+        const VectorSingle pad(proxy.scaleMinMargin.w, proxy.scaleMinMargin.w, proxy.scaleMinMargin.w, 0.0f);
+        const VectorSingle s(proxy.scaleMinMargin, 0.0f);
+        const VectorSingle scaledA = (bMin - pad) * s;
+        const VectorSingle scaledB = (bMax + pad) * s;
+        outMin = Min(scaledA, scaledB);
+        outMax = Max(scaledA, scaledB);
+        return;
+    }
+    outMin = bMin;
+    outMax = bMax;
+}
+
+VectorSingle ComputeUnscaledProxyViewSupport(in ShapeProxyView proxy, in VectorSingle localDir, mut u8 outIdx){
+    if(proxy.kind == ProxyKind::PointCloud){
+        outIdx = FindSupportVertexIndexView(proxy, localDir);
+        const f32x3u pt = proxy.points[outIdx];
+        return VectorSingle(pt.x, pt.y, pt.z, 0.0f);
+    }
+    outIdx = 0xffu;
+    if(proxy.kind == ProxyKind::Cylinder){
+        const VectorSingle c = VectorSingle(proxy.param0, 0.0f);
+        return c + NwbPhysicsSupportCylinderLocal(proxy.param0.w, proxy.param1.x, localDir);
+    }
+    if(proxy.kind == ProxyKind::Cone){
+        const VectorSingle c = VectorSingle(proxy.param0, 0.0f);
+        return c + NwbPhysicsSupportConeLocal(proxy.param0.w, proxy.param1.x, localDir);
+    }
+    return NwbPhysicsSupportTaperedCapsuleLocal(
+        VectorSingle(proxy.param0, 0.0f),
+        VectorSingle(proxy.param1, 0.0f),
+        proxy.param0.w,
+        proxy.param1.w,
+        localDir
+    );
+}
+
+VectorSingle ComputeProxyViewSupport(in ShapeProxyView proxy, in VectorSingle localDir, mut u8 outIdx){
+    if(proxy.scaleMinMargin.w >= 0.0f){
+        const VectorSingle s(proxy.scaleMinMargin, 0.0f);
+        const VectorSingle scaledDir = VectorSingle(localDir, 0.0f) * s;
+        VectorSingle core = ComputeUnscaledProxyViewSupport(proxy, scaledDir, outIdx);
+        if(proxy.scaleMinMargin.w > 0.0f){
+            const VectorSingle u = SafeNormalizeVec3(scaledDir, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            core = core + u * proxy.scaleMinMargin.w;
+        }
+        return core * s;
+    }
+    return ComputeUnscaledProxyViewSupport(proxy, localDir, outIdx);
+}
+
+u8 FindSupportVertexIndexView(in ShapeProxyView proxy, in VectorSingle dir){
+    if(proxy.points.empty())
+        return 0u;
+
+    const VectorSingle dirZero = VectorSingle(dir, 0.0f);
+    u8 bestIdx = 0u;
+    const f32x3u p0 = proxy.points[0u];
+    f32 bestDot = Dot(VectorSingle(p0).xyz, dirZero.xyz);
+    for(usize i = 1u; i < proxy.points.size(); ++i){
+        const f32x3u pi = proxy.points[i];
+        const f32 d = Dot(VectorSingle(pi).xyz, dirZero.xyz);
+        if(d > bestDot){
+            bestDot = d;
+            bestIdx = cast<u8>(i);
+        }
+    }
+    return bestIdx;
+}
+
+VectorSingle ComputeSimplexClosestPoint(in Simplex s){
+    if(s.count == 1u)
+        return s.v[0u].w();
+    if(s.count == 2u)
+        return s.v[0u].w() * s.v[0u].u() + s.v[1u].w() * s.v[1u].u();
+    if(s.count == 3u)
+        return s.v[0u].w() * s.v[0u].u() + s.v[1u].w() * s.v[1u].u() + s.v[2u].w() * s.v[2u].u();
+    return VectorSingle(0.0f);
+}
+
+void GetSimplexWitnessPoints(in Simplex s, mut VectorSingle outA, mut VectorSingle outB){
+    if(s.count == 1u){
+        outA = s.v[0u].wA();
+        outB = s.v[0u].wB();
+        return;
+    }
+    if(s.count == 2u){
+        outA = s.v[0u].wA() * s.v[0u].u() + s.v[1u].wA() * s.v[1u].u();
+        outB = s.v[0u].wB() * s.v[0u].u() + s.v[1u].wB() * s.v[1u].u();
+        return;
+    }
+    if(s.count == 3u){
+        outA = s.v[0u].wA() * s.v[0u].u() + s.v[1u].wA() * s.v[1u].u() + s.v[2u].wA() * s.v[2u].u();
+        outB = s.v[0u].wB() * s.v[0u].u() + s.v[1u].wB() * s.v[1u].u() + s.v[2u].wB() * s.v[2u].u();
+        return;
+    }
+    outA = s.v[0u].wA() * s.v[0u].u() + s.v[1u].wA() * s.v[1u].u() + s.v[2u].wA() * s.v[2u].u() + s.v[3u].wA() * s.v[3u].u();
+    outB = outA;
+}
+
+void ApplySimplexSlotSolution(mut Simplex s, in Array<u32, 4u> slots, in Array<f32, 4u> weights, in u32 count){
+    Array<SimplexVertex, 4u> prev = s.v;
+    for(u32 k = 0u; k < count; ++k){
+        s.v[k] = prev[slots[k]];
+        s.v[k].setU(weights[k]);
+    }
+    s.count = count;
+}
+
+void SolveSimplex2(mut Simplex s){
+    Array<u32, 4u> slots;
+    Array<f32, 4u> weights;
+    u32 count = 0u;
+    NwbPhysicsSolveSimplex2Slots(s.v[0u].w(), s.v[1u].w(), slots, weights, count);
+    ApplySimplexSlotSolution(s, slots, weights, count);
+}
+
+void SolveSimplex3(mut Simplex s){
+    Array<u32, 4u> slots;
+    Array<f32, 4u> weights;
+    u32 count = 0u;
+    NwbPhysicsSolveSimplex3Slots(s.v[0u].w(), s.v[1u].w(), s.v[2u].w(), slots, weights, count);
+    ApplySimplexSlotSolution(s, slots, weights, count);
+}
+
+void SolveSimplex4(mut Simplex s){
+    Array<f32x4, 4u> w;
+    for(u32 i = 0u; i < 4u; ++i)
+        w[i] = s.v[i].wU;
+    Array<u32, 4u> slots;
+    Array<f32, 4u> weights;
+    u32 count = 0u;
+    NwbPhysicsSolveSimplex4Slots(w, slots, weights, count);
+    ApplySimplexSlotSolution(s, slots, weights, count);
+}
+
+DistanceOutput ShapeDistanceCoreWithSimplexViews(
+    in ShapeProxyView proxyA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in ShapeProxyView proxyB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in b8 applyTransforms,
+    in b8 useRadii,
+    mut SimplexCache cache,
+    mut Simplex outSimplex
+){
+    DistanceOutput out;
+    outSimplex.count = 0u;
+    if(IsProxyViewEmpty(proxyA) || IsProxyViewEmpty(proxyB))
+        return out;
+
+    const b8 bothPointClouds =
+        proxyA.kind == ProxyKind::PointCloud
+        && proxyB.kind == ProxyKind::PointCloud
+        && proxyA.scaleMinMargin.w < 0.0f
+        && proxyB.scaleMinMargin.w < 0.0f
+    ;
+
+    VectorSingle axA(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle ayA(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle azA(0.0f, 0.0f, 1.0f, 0.0f);
+    VectorSingle invAxA(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle invAyA(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle invAzA(0.0f, 0.0f, 1.0f, 0.0f);
+    VectorSingle axB(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle ayB(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle azB(0.0f, 0.0f, 1.0f, 0.0f);
+    VectorSingle invAxB(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle invAyB(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle invAzB(0.0f, 0.0f, 1.0f, 0.0f);
+    if(applyTransforms){
+        QuatToBasisAxes(rotA, axA, ayA, azA);
+        const MatrixSingle invMatA = Transpose(MatrixSingle(axA, ayA, azA));
+        invAxA = invMatA[0u];
+        invAyA = invMatA[1u];
+        invAzA = invMatA[2u];
+        QuatToBasisAxes(rotB, axB, ayB, azB);
+        const MatrixSingle invMatB = Transpose(MatrixSingle(axB, ayB, azB));
+        invAxB = invMatB[0u];
+        invAyB = invMatB[1u];
+        invAzB = invMatB[2u];
+    }
+
+    Simplex s;
+    if(bothPointClouds && cache.count > 0u && cache.count <= 3u){
+        s.count = cast<u32>(cache.count);
+        for(usize i = 0u; i < cast<usize>(cache.count); ++i){
+            u8 idxA = 0u;
+            if(cache.indexA[i] < proxyA.points.size())
+                idxA = cache.indexA[i];
+            u8 idxB = 0u;
+            if(cache.indexB[i] < proxyB.points.size())
+                idxB = cache.indexB[i];
+            const f32x3u ptA = proxyA.points[idxA];
+            const f32x3u ptB = proxyB.points[idxB];
+            VectorSingle wA(ptA.x, ptA.y, ptA.z, 0.0f);
+            VectorSingle wB(ptB.x, ptB.y, ptB.z, 0.0f);
+            if(applyTransforms){
+                wA = VectorMultiplyAdd(axA, VectorSplatX(wA), VectorMultiplyAdd(ayA, VectorSplatY(wA), VectorMultiplyAdd(azA, VectorSplatZ(wA), posA)));
+                wB = VectorMultiplyAdd(axB, VectorSplatX(wB), VectorMultiplyAdd(ayB, VectorSplatY(wB), VectorMultiplyAdd(azB, VectorSplatZ(wB), posB)));
+            }
+            s.v[i].wAIndexA = f32x3_u32(wA.x, wA.y, wA.z, cast<u32>(idxA));
+            s.v[i].wBIndexB = f32x3_u32(wB.x, wB.y, wB.z, cast<u32>(idxB));
+            s.v[i].wU = f32x4(wB - wA, 0.0f);
+        }
+    }
+    else{
+        s.count = 1u;
+        VectorSingle wA = ComputeProxyViewInitialPoint(proxyA);
+        VectorSingle wB = ComputeProxyViewInitialPoint(proxyB);
+        if(applyTransforms){
+            wA = VectorMultiplyAdd(axA, VectorSplatX(wA), VectorMultiplyAdd(ayA, VectorSplatY(wA), VectorMultiplyAdd(azA, VectorSplatZ(wA), posA)));
+            wB = VectorMultiplyAdd(axB, VectorSplatX(wB), VectorMultiplyAdd(ayB, VectorSplatY(wB), VectorMultiplyAdd(azB, VectorSplatZ(wB), posB)));
+        }
+        s.v[0u].wAIndexA = f32x3_u32(wA.x, wA.y, wA.z, 0u);
+        s.v[0u].wBIndexB = f32x3_u32(wB.x, wB.y, wB.z, 0u);
+        s.v[0u].wU = f32x4(wB - wA, 1.0f);
+    }
+
+    Array<u8, 3u> saveA;
+    Array<u8, 3u> saveB;
+    u32 saveCount = 0u;
+    u32 iterCount = 0u;
+
+    for(usize iter = 0u; iter < s_GjkMaxIterations; ++iter){
+        saveCount = s.count;
+        for(usize i = 0u; i < cast<usize>(saveCount) && i < 3u; ++i){
+            saveA[i] = s.v[i].indexA();
+            saveB[i] = s.v[i].indexB();
+        }
+
+        if(s.count == 2u)
+            SolveSimplex2(s);
+        else if(s.count == 3u)
+            SolveSimplex3(s);
+        else if(s.count == 4u)
+            SolveSimplex4(s);
+
+        if(s.count == 4u)
+            break;
+
+        const VectorSingle p = ComputeSimplexClosestPoint(s);
+        const f32 pLenSq = LengthSq(p.xyz);
+        if(pLenSq <= 1.0e-12f)
+            break;
+
+        VectorSingle localDirA = p;
+        VectorSingle localDirB = -p;
+        if(applyTransforms){
+            localDirA = VectorMultiplyAdd(invAxA, VectorSplatX(p), VectorMultiplyAdd(invAyA, VectorSplatY(p), invAzA * VectorSplatZ(p)));
+            localDirB = VectorMultiplyAdd(invAxB, VectorSplatX(localDirB), VectorMultiplyAdd(invAyB, VectorSplatY(localDirB), invAzB * VectorSplatZ(localDirB)));
+        }
+
+        u8 idxA = 0xffu;
+        u8 idxB = 0xffu;
+        VectorSingle wA = ComputeProxyViewSupport(proxyA, localDirA, idxA);
+        VectorSingle wB = ComputeProxyViewSupport(proxyB, localDirB, idxB);
+
+        if(bothPointClouds){
+            b8 duplicate = false;
+            for(usize i = 0u; i < cast<usize>(saveCount) && i < 3u; ++i){
+                if(idxA == saveA[i] && idxB == saveB[i]){
+                    duplicate = true;
+                    break;
+                }
+            }
+            if(duplicate)
+                break;
+        }
+
+        if(applyTransforms){
+            wA = VectorMultiplyAdd(axA, VectorSplatX(wA), VectorMultiplyAdd(ayA, VectorSplatY(wA), VectorMultiplyAdd(azA, VectorSplatZ(wA), posA)));
+            wB = VectorMultiplyAdd(axB, VectorSplatX(wB), VectorMultiplyAdd(ayB, VectorSplatY(wB), VectorMultiplyAdd(azB, VectorSplatZ(wB), posB)));
+        }
+        const VectorSingle w = VectorSingle(wB - wA, 0.0f);
+
+        if(Dot((p - w).xyz, p.xyz) <= 1.0e-6f * pLenSq)
+            break;
+
+        SimplexVertex newV;
+        newV.wAIndexA = f32x3_u32(wA.x, wA.y, wA.z, cast<u32>(idxA));
+        newV.wBIndexB = f32x3_u32(wB.x, wB.y, wB.z, cast<u32>(idxB));
+        newV.wU = f32x4(w, 0.0f);
+        s.v[s.count] = newV;
+        ++s.count;
+        iterCount = cast<u32>(iter + 1u);
+        if(iter + 1u == s_GjkMaxIterations && s.count == 4u)
+            SolveSimplex4(s);
+    }
+
+    VectorSingle pA = VectorSingle(0.0f);
+    VectorSingle pB = VectorSingle(0.0f);
+    GetSimplexWitnessPoints(s, pA, pB);
+
+    const VectorSingle delta = VectorSingle(pB - pA, 0.0f);
+    const f32 dist = Length(delta.xyz);
+    VectorSingle n(0.0f, 1.0f, 0.0f, 0.0f);
+    f32 outDist = dist;
+
+    if(dist > 1.0e-6f){
+        n = delta * (1.0f / dist);
+        if(useRadii){
+            const f32 rA = proxyA.radius;
+            const f32 rB = proxyB.radius;
+            if(dist > rA + rB){
+                pA = pA + n * rA;
+                pB = pB - n * rB;
+                outDist = dist - (rA + rB);
+            }
+            else{
+                const VectorSingle mid = (pA + n * rA + pB - n * rB) * 0.5f;
+                pA = mid;
+                pB = mid;
+                outDist = 0.0f;
+            }
+        }
+    }
+
+    out.pointADistance = f32x4(pA, outDist);
+    out.pointB = f32x4(pB, 0.0f);
+    out.normalIterations = f32x3_u32(n.x, n.y, n.z, iterCount);
+
+    if(bothPointClouds){
+        cache.count = cast<u16>(Min(s.count, 3u));
+        for(usize i = 0u; i < cast<usize>(cache.count); ++i){
+            cache.indexA[i] = s.v[i].indexA();
+            cache.indexB[i] = s.v[i].indexB();
+        }
+    }
+    else{
+        cache.count = 0u;
+    }
+
+    outSimplex = s;
+    return out;
+}
+
+DistanceOutput ShapeDistanceWithSimplexViews(
+    in ShapeProxyView proxyA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in ShapeProxyView proxyB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in b8 useRadii,
+    mut SimplexCache cache,
+    mut Simplex outSimplex
+){
+    return ShapeDistanceCoreWithSimplexViews(proxyA, posA, rotA, proxyB, posB, rotB, true, useRadii, cache, outSimplex);
+}
+
+DistanceOutput ShapeDistanceProxyViews(
+    in ShapeProxyView proxyA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in ShapeProxyView proxyB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in b8 useRadii,
+    mut SimplexCache cache
+){
+    Simplex unusedSimplex;
+    return ShapeDistanceWithSimplexViews(proxyA, posA, rotA, proxyB, posB, rotB, useRadii, cache, unusedSimplex);
+}
+
+DistanceOutput ShapeDistanceLocalWithSimplexViews(
+    in ShapeProxyView proxyA,
+    in ShapeProxyView proxyB,
+    in b8 useRadii,
+    mut SimplexCache cache,
+    mut Simplex outSimplex
+){
+    const VectorSingle zeroPos(0.0f);
+    const VectorSingle identityRot(0.0f, 0.0f, 0.0f, 1.0f);
+    return ShapeDistanceCoreWithSimplexViews(proxyA, zeroPos, identityRot, proxyB, zeroPos, identityRot, false, useRadii, cache, outSimplex);
+}
+
+DistanceOutput ShapeDistanceLocalProxyViews(
+    in ShapeProxyView proxyA,
+    in ShapeProxyView proxyB,
+    in b8 useRadii,
+    mut SimplexCache cache
+){
+    Simplex unusedSimplex;
+    return ShapeDistanceLocalWithSimplexViews(proxyA, proxyB, useRadii, cache, unusedSimplex);
+}
+
+DistanceOutput ShapeDistance(in DistanceInput input, mut SimplexCache cache){
+    return ShapeDistanceProxyViews(
+        MakeShapeProxyView(input.proxyA),
+        VectorSingle(input.transformA.position),
+        VectorSingle(input.transformA.rotation),
+        MakeShapeProxyView(input.proxyB),
+        VectorSingle(input.transformB.position),
+        VectorSingle(input.transformB.rotation),
+        input.useRadii,
+        cache
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

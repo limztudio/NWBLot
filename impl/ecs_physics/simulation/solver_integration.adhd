@@ -1,0 +1,348 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+#include <impl/ecs_physics/simulation/shared/solver_body_common.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle ApplyGyroscopicTorqueStep(in Span<Body> bodies, in BodySim sim, in VectorSingle curRot, in VectorSingle w, in f32 h){
+    VectorSingle outW = w;
+    if(sim.bodyId < bodies.size()){
+        in SymMat3 inertiaLocal = bodies[sim.bodyId].inertiaLocal;
+        NwbPhysicsApplyGyroscopicStepFromInertia(curRot, SymMat3PackM0(inertiaLocal), SymMat3PackM1(inertiaLocal), h, outW);
+        return outW;
+    }
+    NwbPhysicsApplyGyroscopicStep(curRot, SymMat3PackM0(sim.invInertiaLocal), SymMat3PackM1(sim.invInertiaLocal), h, outW);
+    return outW;
+}
+
+void ClampAngularVelocityForBody(
+    in BodySim sim,
+    in u32 stateFlags,
+    in f32 h,
+    in f32 defaultMaxAngSpeed,
+    mut VectorSingle w,
+    mut u32 outFlags
+){
+    if(h <= 0.0f)
+        return;
+    const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(stateFlags, sim.maxAngularVelocity, defaultMaxAngSpeed);
+    NwbPhysicsClampBodyAngVel(maxAngSpeed, w, outFlags);
+}
+
+void IntegrateBodyVelocitiesRange(
+    in Span<Body> bodies,
+    mut Span<BodySim> sims,
+    mut Span<BodyState> states,
+    in VectorSingle gravity,
+    in f32 h,
+    in f32 maxLinearVelocity,
+    in f32 defaultMaxAngSpeed,
+    in usize idx
+){
+    mut BodyState state = states[idx];
+    const u32 stateFlags = state.flags();
+    if((stateFlags & cast<u32>(BodyFlags::Dynamic)) == 0u)
+        return;
+
+    in BodySim sim = sims[idx];
+    const f32 invMass = sim.invMass();
+    if(invMass <= 0.0f)
+        return;
+
+    VectorSingle v = VectorSingle(state.linearVelocity);
+    VectorSingle w = VectorSingle(state.angularVelocity);
+
+    v = v + sim.force() * (h * invMass) + gravity * (h * sim.gravityScale);
+    const f32 linDamp = sim.linearDamping();
+    if(linDamp > 0.0f)
+        v = v * (1.0f / (1.0f + h * linDamp));
+
+    const VectorSingle torque = sim.torque();
+    const b8 hasTorque = torque.x != 0.0f || torque.y != 0.0f || torque.z != 0.0f;
+    const b8 hasGyro = (stateFlags & cast<u32>(BodyFlags::EnableGyroscopicTorque)) != 0u;
+    if(hasTorque || hasGyro){
+        VectorSingle curRot = VectorSingle(sim.transform.rotation);
+        const b8 hasDeltaRot = (state.deltaRotation.x != 0.0f || state.deltaRotation.y != 0.0f || state.deltaRotation.z != 0.0f);
+        if(hasDeltaRot){
+            curRot = SafeNormalizeQuat(QuaternionMultiply(VectorSingle(state.deltaRotation), curRot));
+            if(hasTorque){
+                const MatrixSingle curInvInertiaWorld = RotateSymMatrix3(curRot, Matrix3FromSymMat3(sim.invInertiaLocal));
+                w = w + Matrix3SymMulVec(curInvInertiaWorld, torque) * h;
+            }
+        }
+        else if(hasTorque){
+            w = w + SymMat3MulVec(sim.invInertiaWorld, torque) * h;
+        }
+        if(hasGyro)
+            w = ApplyGyroscopicTorqueStep(bodies, sim, curRot, w, h);
+    }
+    const f32 angDamp = sim.angularDamping();
+    if(angDamp > 0.0f)
+        w = w * (1.0f / (1.0f + h * angDamp));
+
+    u32 outFlags = stateFlags;
+    f32 maxAngSpeed = -1.0f;
+    if(h > 0.0f)
+        maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(stateFlags, sim.maxAngularVelocity, defaultMaxAngSpeed);
+    NwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, outFlags);
+
+    state.linearVelocity = f32x4(v, 0.0f);
+    state.angularVelocity = f32x4(w, 0.0f);
+    state.setFlags(outFlags);
+}
+
+void IntegrateBodyStatePosition(in BodySim sim, in f32 h, in f32 defaultMaxAngSpeed, mut BodyState state){
+    const u32 stateFlags = state.flags();
+    const VectorSingle v = VectorSingle(state.linearVelocity);
+    VectorSingle w = VectorSingle(state.angularVelocity);
+    u32 outFlags = stateFlags;
+    f32 maxAngSpeed = -1.0f;
+    if(h > 0.0f)
+        maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(stateFlags, sim.maxAngularVelocity, defaultMaxAngSpeed);
+    VectorSingle deltaPos = state.deltaPosition();
+    VectorSingle deltaRot = VectorSingle(state.deltaRotation);
+    NwbPhysicsIntegrateBodyPositionWithMaxAng(v, h, maxAngSpeed, w, outFlags, deltaPos, deltaRot);
+    if((stateFlags & cast<u32>(BodyFlags::Dynamic)) != 0u){
+        state.angularVelocity = f32x4(w, 0.0f);
+        state.setFlags(outFlags);
+    }
+    state.setDeltaPosition(deltaPos);
+    state.deltaRotation = f32x4(deltaRot);
+}
+
+void BuildMovingKinematicSubstepTable(
+    in Vector<BodySim> sims,
+    in Vector<BodyState> states,
+    in Span<u32> kinAwakeIndices,
+    in u32 subStepCount,
+    in f32 h,
+    mut Vector<u32> outAwakeToMovingKinSlot,
+    mut Vector<u32> outMovingKinAwakeIndices,
+    mut Vector<BodyState> outMovingKinStates
+){
+    outMovingKinAwakeIndices.clear();
+    outMovingKinStates.clear();
+    for(usize ki = 0u; ki < kinAwakeIndices.size(); ++ki){
+        const u32 kinIdx = kinAwakeIndices[ki];
+        in BodyState st = states[kinIdx];
+        if(LengthSq(VectorSingle(st.linearVelocity).xyz) > 0.0f || LengthSq(VectorSingle(st.angularVelocity).xyz) > 0.0f)
+            outMovingKinAwakeIndices.push_back(kinIdx);
+    }
+    if(outMovingKinAwakeIndices.empty()){
+        outAwakeToMovingKinSlot.clear();
+        return;
+    }
+    outAwakeToMovingKinSlot.clear();
+    outAwakeToMovingKinSlot.resize(states.size(), s_NullIndex);
+    const usize stride = cast<usize>(subStepCount) + 1u;
+    outMovingKinStates.resize(outMovingKinAwakeIndices.size() * stride);
+    f32 defaultMaxAngSpeed = -1.0f;
+    if(h > 0.0f)
+        defaultMaxAngSpeed = s_MaxRotation / h;
+    for(usize mi = 0u; mi < outMovingKinAwakeIndices.size(); ++mi){
+        const u32 kinIdx = outMovingKinAwakeIndices[mi];
+        outAwakeToMovingKinSlot[kinIdx] = cast<u32>(mi);
+        BodyState curState = states[kinIdx];
+        in BodySim sim = sims[kinIdx];
+        const usize baseOff = mi * stride;
+        outMovingKinStates[baseOff] = curState;
+        for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
+            IntegrateBodyStatePosition(sim, h, defaultMaxAngSpeed, curState);
+            outMovingKinStates[baseOff + cast<usize>(subStep) + 1u] = curState;
+        }
+    }
+}
+
+void IntegrateFreeBodySubSteps(
+    mut PhysicsWorld world,
+    in Span<Body> bodies,
+    mut Span<BodySim> sims,
+    mut Span<BodyState> states,
+    in VectorSingle gravity,
+    in u32 subStepCount,
+    in f32 dt,
+    in f32 h,
+    in f32 defaultMaxAngSpeed,
+    in f32 maxLinearVelocity,
+    in usize idx
+){
+    mut BodyState state = states[idx];
+    mut BodySim sim = sims[idx];
+    mut Body body = world.m_bodies[sim.bodyId];
+
+    VectorSingle v = VectorSingle(state.linearVelocity);
+    VectorSingle w = VectorSingle(state.angularVelocity);
+    VectorSingle deltaP = VectorSingle(state.deltaPositionFlags, 0.0f);
+    VectorSingle deltaQ = VectorSingle(state.deltaRotation);
+    u32 outFlags = state.flags();
+
+    const f32 invMass = sim.invMass();
+    const b8 isDyn = (outFlags & cast<u32>(BodyFlags::Dynamic)) != 0u && invMass > 0.0f;
+    const VectorSingle forceAcc = sim.force() * (h * invMass) + gravity * (h * sim.gravityScale);
+    const f32 linDamp = sim.linearDamping();
+    const f32 angDamp = sim.angularDamping();
+    const f32 linDampScale = 1.0f / (1.0f + h * linDamp);
+    const f32 angDampScale = 1.0f / (1.0f + h * angDamp);
+    const VectorSingle torque = sim.torque();
+    const b8 hasTorque = torque.x != 0.0f || torque.y != 0.0f || torque.z != 0.0f;
+    VectorSingle torqueImp(0.0f);
+    if(hasTorque)
+        torqueImp = SymMat3MulVec(sim.invInertiaWorld, torque) * h;
+    const b8 hasGyro = (outFlags & cast<u32>(BodyFlags::EnableGyroscopicTorque)) != 0u;
+    const b8 hasLinLocks = (outFlags & 0x07u) != 0u;
+    const b8 hasAngLocks = (outFlags & 0x38u) != 0u;
+    const f32 maxLinVelSq = maxLinearVelocity * maxLinearVelocity;
+    const u32 speedCapBit = cast<u32>(BodyFlags::IsSpeedCapped);
+
+    for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
+        if(isDyn){
+            v = v + forceAcc;
+            if(linDamp > 0.0f)
+                v = v * linDampScale;
+            VectorSingle curRot = VectorSingle(sim.transform.rotation);
+            const b8 hasSubRot = (deltaQ.x != 0.0f || deltaQ.y != 0.0f || deltaQ.z != 0.0f);
+            if(hasTorque){
+                if(hasSubRot){
+                    curRot = SafeNormalizeQuat(QuaternionMultiply(deltaQ, curRot));
+                    const MatrixSingle curInvI = RotateSymMatrix3(curRot, Matrix3FromSymMat3(sim.invInertiaLocal));
+                    w = w + Matrix3SymMulVec(curInvI, torque) * h;
+                }
+                else{
+                    w = w + torqueImp;
+                }
+            }
+            if(hasGyro){
+                if(!hasTorque && hasSubRot)
+                    curRot = SafeNormalizeQuat(QuaternionMultiply(deltaQ, curRot));
+                w = ApplyGyroscopicTorqueStep(bodies, sim, curRot, w, h);
+            }
+            if(angDamp > 0.0f)
+                w = w * angDampScale;
+            if(hasLinLocks)
+                v = ApplyLinearLocks(v, outFlags);
+            if(hasAngLocks)
+                w = ApplyAngularLocks(w, outFlags);
+            const f32 speedSq = LengthSq(VectorSingle(v, 0.0f).xyz);
+            if(speedSq > maxLinVelSq && speedSq > s_NormalizeEpsilonSq){
+                v = v * (maxLinearVelocity * Rsqrt(VectorSingle(speedSq)).x);
+                outFlags |= speedCapBit;
+            }
+            ClampAngularVelocityForBody(sim, outFlags, h, defaultMaxAngSpeed, w, outFlags);
+            deltaP = deltaP + v * h;
+            deltaQ = IntegrateDeltaQuaternion(deltaQ, w, h);
+        }
+        else{
+            if(hasLinLocks)
+                v = ApplyLinearLocks(v, outFlags);
+            if(hasAngLocks)
+                w = ApplyAngularLocks(w, outFlags);
+            VectorSingle wPos = w;
+            u32 unusedKinFlags = outFlags;
+            ClampAngularVelocityForBody(sim, outFlags, h, defaultMaxAngSpeed, wPos, unusedKinFlags);
+            deltaP = deltaP + v * h;
+            deltaQ = IntegrateDeltaQuaternion(deltaQ, wPos, h);
+        }
+    }
+
+    state.linearVelocity = f32x4(v, 0.0f);
+    state.angularVelocity = f32x4(w, 0.0f);
+    state.setFlags(outFlags);
+    state.setDeltaPosition(deltaP);
+    state.deltaRotation = f32x4(deltaQ);
+    CommitBodyStepTransformAndSleep(dt, VectorSingle(v, 0.0f), VectorSingle(w, 0.0f), outFlags, world.m_def.enableDoublePrecisionPositions, body, sim, state);
+}
+
+void CommitBodyStepTransformAndSleep(
+    in f32 dt,
+    in VectorSingle v,
+    in VectorSingle w,
+    in u32 checkFlags,
+    in b8 enableDoublePrecisionPositions,
+    mut Body body,
+    mut BodySim sim,
+    mut BodyState state
+){
+    const VectorSingle deltaP = VectorSingle(state.deltaPositionFlags, 0.0f);
+    const VectorSingle deltaQ = VectorSingle(state.deltaRotation);
+
+    const VectorSingle prevCenter = VectorSingle(sim.centerInvMass, 0.0f);
+    sim.center0MaxExtent.x = prevCenter.x;
+    sim.center0MaxExtent.y = prevCenter.y;
+    sim.center0MaxExtent.z = prevCenter.z;
+    sim.rotation0 = sim.transform.rotation;
+
+    const VectorSingle prevRot = VectorSingle(sim.transform.rotation);
+    VectorSingle newRot = prevRot;
+    const b8 hasRotChange = (deltaQ.x != 0.0f || deltaQ.y != 0.0f || deltaQ.z != 0.0f);
+    if(hasRotChange)
+        newRot = SafeNormalizeQuat(QuaternionMultiply(deltaQ, newRot));
+    const VectorSingle localCenter = VectorSingle(sim.localCenterMinExtent, 0.0f);
+    const b8 hasLocalCenter = (localCenter.x != 0.0f || localCenter.y != 0.0f || localCenter.z != 0.0f);
+    VectorSingle newCenter(0.0f);
+    VectorSingle newPos(0.0f);
+    if(enableDoublePrecisionPositions){
+        VectorSingle deltaPos = deltaP;
+        VectorSingle newCenterOffset(0.0f);
+        if(hasLocalCenter){
+            const VectorSingle oldCenterOffset = Vector3Rotate(localCenter, prevRot);
+            newCenterOffset = Vector3Rotate(localCenter, newRot);
+            deltaPos = deltaP + oldCenterOffset - newCenterOffset;
+        }
+        const VectorDouble posD = sim.positionDoubleValues() + VectorDouble(cast<f64>(deltaPos.x), cast<f64>(deltaPos.y), cast<f64>(deltaPos.z), 0.0);
+        sim.setPositionDoubleValues(posD);
+        newPos = VectorSingle(cast<f32>(posD.x), cast<f32>(posD.y), cast<f32>(posD.z), 0.0f);
+        newCenter = VectorSingle(cast<f32>(posD.x + cast<f64>(newCenterOffset.x)), cast<f32>(posD.y + cast<f64>(newCenterOffset.y)), cast<f32>(posD.z + cast<f64>(newCenterOffset.z)), 0.0f);
+    }
+    else{
+        newCenter = prevCenter + deltaP;
+        newPos = newCenter;
+        if(hasLocalCenter)
+            newPos = newCenter - Vector3Rotate(localCenter, newRot);
+        sim.setPositionDoubleValues(VectorDouble(cast<f64>(newPos.x), cast<f64>(newPos.y), cast<f64>(newPos.z), 0.0));
+    }
+
+    sim.centerInvMass = f32x4(newCenter, sim.centerInvMass.w);
+    sim.transform = Transform3D(newPos, newRot);
+    if(hasRotChange)
+        sim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(newRot, Matrix3FromSymMat3(sim.invInertiaLocal)));
+    sim.forceLinearDamping = f32x4(0.0f, 0.0f, 0.0f, sim.forceLinearDamping.w);
+    sim.torqueAngularDamping = f32x4(0.0f, 0.0f, 0.0f, sim.torqueAngularDamping.w);
+
+    state.setDeltaPosition(VectorSingle(0.0f));
+    state.deltaRotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+
+    const u32 speedCapBit = cast<u32>(BodyFlags::IsSpeedCapped);
+    if((checkFlags & speedCapBit) != 0u){
+        body.flags |= speedCapBit;
+        sim.flags |= speedCapBit;
+    }
+    else{
+        body.flags &= ~speedCapBit;
+        sim.flags &= ~speedCapBit;
+    }
+
+    const f32 minExt = Max(sim.localCenterMinExtent.w, 1.0e-3f);
+    const f32 linSq = LengthSq(v.xyz);
+    const f32 angSq = LengthSq(w.xyz) * minExt * minExt;
+    const f32 thresh = body.sleepThreshold;
+    if(body.type == BodyType::Dynamic && (linSq + angSq) <= thresh * thresh)
+        body.sleepTime += dt;
+    else
+        body.sleepTime = 0.0f;
+}
+
+void FinalizeAwakeBodyAt(mut PhysicsWorld world, in f32 dt, in usize idx){
+    mut BodySim sim = world.m_solverSets[s_AwakeSetIndex].sims[idx];
+    mut BodyState state = world.m_solverSets[s_AwakeSetIndex].states[idx];
+    mut Body body = world.m_bodies[sim.bodyId];
+    CommitBodyStepTransformAndSleep(dt, VectorSingle(state.linearVelocity), VectorSingle(state.angularVelocity), state.flags(), world.m_def.enableDoublePrecisionPositions, body, sim, state);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,884 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 PhysicsWorld::closestPointChainFilteredInternal(
+    in ChainShape chain,
+    in VectorSingle localPt,
+    in ShapeId shapeId,
+    in u32 subShapeIdx,
+    in f32 maxDistSq,
+    mut VectorSingle outClosest,
+    mut VectorSingle outNormal,
+    mut u32 outSegIdx
+)const{
+    outSegIdx = s_NullIndex;
+    if(!chain.isValid())
+        return false;
+    if(!this.m_subShapeFilterCallback.has_value())
+        return ClosestPointOnChainLocal(chain, localPt, outClosest, outNormal, outSegIdx);
+    const usize segCount = chain.segmentCount();
+    const usize vCount = chain.vertices.size();
+    b8 found = false;
+    f32 bestDSq = maxDistSq;
+    if(!chain.nodes.empty() && chain.bvhSegmentOrder.size() == segCount){
+        in MeshBvhNode rootNode = chain.nodes[0u];
+        const f32 rootDSq = LengthSq(Max(Max(VectorSingle(rootNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rootNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f)).xyz);
+        BvhMetricSpillStack<128u> stack;
+        if(rootDSq <= bestDSq)
+            stack.push(0u, rootDSq);
+        u32 nodeIdx = 0u;
+        f32 poppedDSq = 0.0f;
+        while(stack.pop(nodeIdx, poppedDSq)){
+            if(poppedDSq > bestDSq)
+                continue;
+            in MeshBvhNode node = chain.nodes[nodeIdx];
+            if(node.isLeaf()){
+                const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
+                for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
+                    const u32 segIdx = chain.bvhSegmentOrder[oi];
+                    if(!this.passesSubShapeFilterLeaf(shapeId, subShapeIdx, segIdx))
+                        continue;
+                    const usize si = cast<usize>(segIdx);
+                    SegmentShape seg;
+                    seg.point1Radius = f32x4(VectorSingle(chain.vertices[si], 0.0f), chain.radius);
+                    seg.point2Meta = f32x4(VectorSingle(chain.vertices[(si + 1u) % vCount], 0.0f), 0.0f);
+                    VectorSingle segNormal(0.0f, 1.0f, 0.0f, 0.0f);
+                    const VectorSingle segClosest = ClosestPointOnSegmentLocal(seg, localPt, segNormal);
+                    const f32 dSq = LengthSq(VectorSingle(localPt - segClosest, 0.0f).xyz);
+                    if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
+                        found = true;
+                        bestDSq = dSq;
+                        outClosest = segClosest;
+                        outNormal = segNormal;
+                        outSegIdx = segIdx;
+                    }
+                }
+            }
+            else{
+                const u32 leftIdx = node.leftOrFirst();
+                const u32 rightIdx = node.rightOrCount();
+                in MeshBvhNode leftNode = chain.nodes[leftIdx];
+                in MeshBvhNode rightNode = chain.nodes[rightIdx];
+                const f32 dSqL = LengthSq(Max(Max(VectorSingle(leftNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(leftNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f)).xyz);
+                const f32 dSqR = LengthSq(Max(Max(VectorSingle(rightNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rightNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f)).xyz);
+                stack.pushOrderedPair(leftIdx, dSqL <= bestDSq, dSqL, rightIdx, dSqR <= bestDSq, dSqR);
+            }
+        }
+        return found;
+    }
+    for(usize si = 0u; si < segCount; ++si){
+        const u32 segIdx = cast<u32>(si);
+        if(!this.passesSubShapeFilterLeaf(shapeId, subShapeIdx, segIdx))
+            continue;
+        SegmentShape seg;
+        seg.point1Radius = f32x4(VectorSingle(chain.vertices[si], 0.0f), chain.radius);
+        seg.point2Meta = f32x4(VectorSingle(chain.vertices[(si + 1u) % vCount], 0.0f), 0.0f);
+        VectorSingle segNormal(0.0f, 1.0f, 0.0f, 0.0f);
+        const VectorSingle segClosest = ClosestPointOnSegmentLocal(seg, localPt, segNormal);
+        const f32 dSq = LengthSq(VectorSingle(localPt - segClosest, 0.0f).xyz);
+        if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
+            found = true;
+            bestDSq = dSq;
+            outClosest = segClosest;
+            outNormal = segNormal;
+            outSegIdx = segIdx;
+        }
+    }
+    return found;
+}
+
+void PhysicsWorld::evalCompoundSubShapeClosest(
+    in CompoundSubShape ch,
+    in u32 chIdx,
+    in ShapeId shapeId,
+    in VectorSingle localPt,
+    in Filter queryFilter,
+    in b8 useQueryFilter,
+    mut b8 found,
+    mut f32 bestDSq,
+    mut VectorSingle outClosest,
+    mut VectorSingle outNormal,
+    mut u32 outTriIdx,
+    mut u32 outSubIdx,
+    mut u32 outSegIdx
+)const{
+    if(!this.passesSubShapeFilterLeaf(shapeId, chIdx, s_NullIndex))
+        return;
+    if(!this.passesCompoundSubShapeFilter(ch, queryFilter, useQueryFilter))
+        return;
+    const VectorSingle chPos(ch.localTransform.position);
+    const VectorSingle chRot = SafeNormalizeQuat(VectorSingle(ch.localTransform.rotation));
+    const VectorSingle ptInCh = InverseTransformPointValues(chPos, chRot, localPt);
+    Shape chShape;
+    chShape.type = ch.type;
+    chShape.geom0 = ch.geom0;
+    chShape.geom1 = ch.geom1;
+    chShape.geometryIndex = ch.geometryIndex;
+    VectorSingle chClosest(0.0f);
+    VectorSingle chNormal(0.0f, 1.0f, 0.0f, 0.0f);
+    u32 chTri = s_NullIndex;
+    u32 chSub = s_NullIndex;
+    u32 chSeg = s_NullIndex;
+    f32 childMaxDist = s_MaxF32;
+    if(bestDSq < 1.0e36f)
+        childMaxDist = Sqrt(Max(0.0f, bestDSq));
+    if(this.closestPointLocalForShape(chShape, shapeId, ptInCh, queryFilter, useQueryFilter, chIdx, childMaxDist, bestDSq, chClosest, chNormal, chTri, chSub, chSeg)){
+        const VectorSingle candClosest = TransformPointValues(chPos, chRot, chClosest);
+        const f32 dSq = LengthSq(VectorSingle(localPt - candClosest, 0.0f).xyz);
+        if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
+            found = true;
+            bestDSq = dSq;
+            outClosest = candClosest;
+            outNormal = SafeNormalizeVec3(Vector3Rotate(chNormal, chRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            outTriIdx = chTri;
+            if(chSub != s_NullIndex)
+                outSubIdx = chSub;
+            else
+                outSubIdx = chIdx;
+            outSegIdx = chSeg;
+        }
+    }
+}
+
+b8 PhysicsWorld::closestPointLocalForShape(
+    in Shape shape,
+    in ShapeId shapeId,
+    in VectorSingle localPt,
+    in Filter queryFilter,
+    in b8 useQueryFilter,
+    in u32 currentSubShapeIdx,
+    in f32 maxDistance,
+    in f32 maxDistSq,
+    mut VectorSingle outClosest,
+    mut VectorSingle outNormal,
+    mut u32 outTriIdx,
+    mut u32 outSubIdx,
+    mut u32 outSegIdx
+)const{
+    outClosest = localPt;
+    outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    outTriIdx = s_NullIndex;
+    outSubIdx = s_NullIndex;
+    outSegIdx = s_NullIndex;
+    if(shape.type == ShapeType::Sphere){
+        const SphereShape sp = shape.sphereShape();
+        const VectorSingle c = sp.center();
+        VectorSingle relClosest = VectorSingle(0.0f);
+        f32 distSq = 0.0f;
+        NwbPhysicsClosestPointSphereLocal(VectorSingle(localPt - c, 0.0f), sp.radius(), relClosest, outNormal, distSq);
+        outClosest = c + relClosest;
+        return true;
+    }
+    if(shape.type == ShapeType::Capsule){
+        const CapsuleShape cap = shape.capsuleShape();
+        f32 distSq = 0.0f;
+        NwbPhysicsClosestPointCapsuleLocal(localPt, cap.center1(), cap.center2Vec(), cap.radius(), outClosest, outNormal, distSq);
+        return true;
+    }
+    if(shape.type == ShapeType::Cylinder){
+        outClosest = ClosestPointOnCylinderLocal(shape.cylinderShape(), localPt, outNormal);
+        return true;
+    }
+    if(shape.type == ShapeType::Cone){
+        outClosest = ClosestPointOnConeLocal(shape.coneShape(), localPt, outNormal);
+        return true;
+    }
+    if(shape.type == ShapeType::TaperedCapsule){
+        outClosest = ClosestPointOnTaperedCapsuleLocal(shape.taperedCapsuleShape(), localPt, outNormal);
+        return true;
+    }
+    if(shape.type == ShapeType::Plane){
+        outClosest = ClosestPointOnPlaneLocal(shape.planeShape(), localPt, outNormal);
+        return true;
+    }
+    if(shape.type == ShapeType::Segment){
+        outClosest = ClosestPointOnSegmentLocal(shape.segmentShape(), localPt, outNormal);
+        return true;
+    }
+    if(shape.type == ShapeType::Heightfield){
+        if(shape.geometryIndex < this.m_heightfieldShapes.size())
+            return ClosestPointOnHeightfield(this.m_heightfieldShapes[shape.geometryIndex], localPt, shapeId, this.makeEffectiveTriangleFilter(currentSubShapeIdx), outClosest, outNormal, outTriIdx);
+        return false;
+    }
+    if(shape.type == ShapeType::Mesh){
+        if(shape.geometryIndex < this.m_meshShapes.size())
+            return ClosestPointOnMeshAny(this.m_meshShapes[shape.geometryIndex], localPt, shapeId, this.makeEffectiveTriangleFilter(currentSubShapeIdx), outClosest, outNormal, outTriIdx);
+        return false;
+    }
+    if(shape.type == ShapeType::Chain){
+        if(shape.geometryIndex < this.m_chainShapes.size())
+            return this.closestPointChainFilteredInternal(this.m_chainShapes[shape.geometryIndex], localPt, shapeId, currentSubShapeIdx, maxDistSq, outClosest, outNormal, outSegIdx);
+        return false;
+    }
+    if(shape.type == ShapeType::Sdf){
+        if(shape.geometryIndex < this.m_sdfShapes.size())
+            return ClosestPointOnSdfLocal(this.m_sdfShapes[shape.geometryIndex], localPt, outClosest, outNormal);
+        return false;
+    }
+    if(shape.type == ShapeType::Compound){
+        if(shape.geometryIndex >= this.m_compoundShapes.size())
+            return false;
+        in CompoundShape comp = this.m_compoundShapes[shape.geometryIndex];
+        if(!comp.isValid())
+            return false;
+        b8 found = false;
+        f32 bestDSq = maxDistSq;
+        if(!comp.nodes.empty()){
+            in MeshBvhNode rootNode = comp.nodes[0u];
+            const VectorSingle rootDiff = Max(Max(VectorSingle(rootNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rootNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f));
+            const f32 rootDSq = LengthSq(rootDiff.xyz);
+            BvhMetricSpillStack<128u> stack;
+            if(rootDSq <= bestDSq)
+                stack.push(0u, rootDSq);
+            u32 nodeIdx = 0u;
+            f32 poppedDSq = 0.0f;
+            while(stack.pop(nodeIdx, poppedDSq)){
+                if(poppedDSq > bestDSq)
+                    continue;
+                in MeshBvhNode node = comp.nodes[nodeIdx];
+                if(node.isLeaf()){
+                    const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
+                    for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
+                        const u32 chIdx = comp.bvhChildOrder[oi];
+                        this.evalCompoundSubShapeClosest(comp.children[chIdx], chIdx, shapeId, localPt, queryFilter, useQueryFilter, found, bestDSq, outClosest, outNormal, outTriIdx, outSubIdx, outSegIdx);
+                    }
+                }
+                else{
+                    const u32 leftIdx = node.leftOrFirst();
+                    const u32 rightIdx = node.rightOrCount();
+                    in MeshBvhNode leftNode = comp.nodes[leftIdx];
+                    in MeshBvhNode rightNode = comp.nodes[rightIdx];
+                    const VectorSingle diffL = Max(Max(VectorSingle(leftNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(leftNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f));
+                    const VectorSingle diffR = Max(Max(VectorSingle(rightNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rightNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f));
+                    const f32 dSqL = LengthSq(diffL.xyz);
+                    const f32 dSqR = LengthSq(diffR.xyz);
+                    stack.pushOrderedPair(leftIdx, dSqL <= bestDSq, dSqL, rightIdx, dSqR <= bestDSq, dSqR);
+                }
+            }
+        }
+        else{
+            for(usize ci = 0u; ci < comp.children.size(); ++ci)
+                this.evalCompoundSubShapeClosest(comp.children[ci], cast<u32>(ci), shapeId, localPt, queryFilter, useQueryFilter, found, bestDSq, outClosest, outNormal, outTriIdx, outSubIdx, outSegIdx);
+        }
+        return found;
+    }
+    if(shape.type == ShapeType::Scaled){
+        Shape chShape;
+        VectorSingle totalScale(1.0f, 1.0f, 1.0f, 0.0f);
+        VectorSingle invS(1.0f, 1.0f, 1.0f, 0.0f);
+        if(!this.unwrapScaledShapeForQuery(shape, chShape, totalScale, invS))
+            return false;
+        const VectorSingle absS = Abs(totalScale);
+        const f32 maxS = Max(absS.x, Max(absS.y, absS.z));
+        const f32 uniTol = 1.0e-4f * maxS;
+        const b8 isUniformScale =
+            Abs(VectorSingle(absS.x - maxS)).x <= uniTol
+            && Abs(VectorSingle(absS.y - maxS)).x <= uniTol
+            && Abs(VectorSingle(absS.z - maxS)).x <= uniTol
+        ;
+        if(!isUniformScale){
+            const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
+            if(IsConvexShapeForProxy(shape, this.m_scaledShapes)){
+                Array<f32x3u, 2u> pts;
+                const ShapeProxyView pv = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, pts);
+                if(!IsProxyViewEmpty(pv)){
+                    Array<f32x3u, 1u> qPt;
+                    qPt[0u] = f32x3u(localPt);
+                    const ShapeProxyView qView = MakeSpanProxyView(Span<f32x3u>(qPt), 0.0f);
+                    SimplexCache scCache;
+                    const DistanceOutput dOut = ShapeDistanceLocalProxyViews(pv, qView, false, scCache);
+                    if(dOut.distance() > 1.0e-5f){
+                        outClosest = dOut.pointA();
+                        outNormal = SafeNormalizeVec3(dOut.normal(), up);
+                        return true;
+                    }
+                    VectorSingle chClosest(0.0f);
+                    VectorSingle chNormal(0.0f, 1.0f, 0.0f, 0.0f);
+                    if(this.closestPointLocalForShape(chShape, shapeId, localPt * invS, queryFilter, useQueryFilter, currentSubShapeIdx, s_MaxF32, s_MaxF32, chClosest, chNormal, outTriIdx, outSubIdx, outSegIdx)){
+                        outClosest = localPt;
+                        outNormal = SafeNormalizeVec3(chNormal * invS, up);
+                        return true;
+                    }
+                }
+            }
+            if(chShape.type == ShapeType::Mesh && chShape.geometryIndex < this.m_meshShapes.size()){
+                in MeshShape mesh = this.m_meshShapes[chShape.geometryIndex];
+                if(mesh.nodes.empty() || mesh.triangles.empty())
+                    return false;
+                const Optional<TriangleFilterCallback> effTriFilter = this.makeEffectiveTriangleFilter(currentSubShapeIdx);
+                const b8 hasTriFilter = effTriFilter.has_value();
+                b8 found = false;
+                f32 bestDSq = maxDistSq;
+                VectorSingle bestPt(0.0f);
+                VectorSingle bestTriN = up;
+                VectorSingle rootMin(0.0f);
+                VectorSingle rootMax(0.0f);
+                TransformAabbByScaleValues(VectorSingle(mesh.nodes[0u].aabbMinLeft, 0.0f), VectorSingle(mesh.nodes[0u].aabbMaxRight, 0.0f), totalScale, rootMin, rootMax);
+                const VectorSingle rootDiff = Max(Max(rootMin - localPt, localPt - rootMax), VectorSingle(0.0f));
+                const f32 rootDSq = LengthSq(rootDiff.xyz);
+                BvhMetricSpillStack<128u> stack;
+                if(rootDSq <= bestDSq)
+                    stack.push(0u, rootDSq);
+                u32 nodeIdx = 0u;
+                f32 poppedDSq = 0.0f;
+                while(stack.pop(nodeIdx, poppedDSq)){
+                    if(poppedDSq > bestDSq)
+                        continue;
+                    in MeshBvhNode node = mesh.nodes[nodeIdx];
+                    if(node.isLeaf()){
+                        const u32 endTri = node.leftOrFirst() + node.rightOrCount();
+                        for(u32 ti = node.leftOrFirst(); ti < endTri; ++ti){
+                            if(hasTriFilter && !effTriFilter.value()(shapeId, ti))
+                                continue;
+                            in MeshTriangle tri = mesh.triangles[ti];
+                            const VectorSingle sv0 = VectorSingle(tri.v0, 0.0f) * totalScale;
+                            const VectorSingle sv1 = VectorSingle(tri.v1, 0.0f) * totalScale;
+                            const VectorSingle sv2 = VectorSingle(tri.v2, 0.0f) * totalScale;
+                            const VectorSingle cp = ClosestPointOnTriangleLocal(localPt, sv0, sv1, sv2);
+                            const f32 dSq = LengthSq(VectorSingle(localPt - cp, 0.0f).xyz);
+                            if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
+                                found = true;
+                                bestDSq = dSq;
+                                bestPt = cp;
+                                bestTriN = SafeNormalizeVec3(VectorSingle(tri.normal, 0.0f) * invS, up);
+                                outTriIdx = ti;
+                            }
+                        }
+                    }
+                    else{
+                        const u32 leftIdx = node.leftOrFirst();
+                        const u32 rightIdx = node.rightOrCount();
+                        VectorSingle minL(0.0f);
+                        VectorSingle maxL(0.0f);
+                        VectorSingle minR(0.0f);
+                        VectorSingle maxR(0.0f);
+                        TransformAabbByScaleValues(VectorSingle(mesh.nodes[leftIdx].aabbMinLeft, 0.0f), VectorSingle(mesh.nodes[leftIdx].aabbMaxRight, 0.0f), totalScale, minL, maxL);
+                        TransformAabbByScaleValues(VectorSingle(mesh.nodes[rightIdx].aabbMinLeft, 0.0f), VectorSingle(mesh.nodes[rightIdx].aabbMaxRight, 0.0f), totalScale, minR, maxR);
+                        const f32 dSqL = LengthSq(Max(Max(minL - localPt, localPt - maxL), VectorSingle(0.0f)).xyz);
+                        const f32 dSqR = LengthSq(Max(Max(minR - localPt, localPt - maxR), VectorSingle(0.0f)).xyz);
+                        stack.pushOrderedPair(leftIdx, dSqL <= bestDSq, dSqL, rightIdx, dSqR <= bestDSq, dSqR);
+                    }
+                }
+                if(!found)
+                    return false;
+                outClosest = bestPt;
+                if(bestDSq > 1.0e-10f)
+                    outNormal = SafeNormalizeVec3(VectorSingle(localPt - bestPt, 0.0f), bestTriN);
+                else
+                    outNormal = bestTriN;
+                return true;
+            }
+            if(chShape.type == ShapeType::Chain && chShape.geometryIndex < this.m_chainShapes.size()){
+                in ChainShape ch = this.m_chainShapes[chShape.geometryIndex];
+                if(!ch.isValid())
+                    return false;
+                const Optional<TriangleFilterCallback> effTriFilter = this.makeEffectiveTriangleFilter(currentSubShapeIdx);
+                const b8 hasTriFilter = effTriFilter.has_value();
+                const usize segCount = ch.segmentCount();
+                const usize vCount = ch.vertices.size();
+                const f32 effR = ch.radius * Min(absS.x, Min(absS.y, absS.z));
+                f32 bestDSq = s_MaxF32;
+                if(maxDistance < 1.0e18f){
+                    const f32 lim = maxDistance + effR;
+                    if(lim < 1.0e18f)
+                        bestDSq = lim * lim;
+                }
+                b8 found = false;
+                VectorSingle bestPt(0.0f);
+                if(!ch.nodes.empty() && ch.bvhSegmentOrder.size() == segCount){
+                    VectorSingle rootMin(0.0f);
+                    VectorSingle rootMax(0.0f);
+                    TransformAabbByScaleValues(VectorSingle(ch.nodes[0u].aabbMinLeft, 0.0f), VectorSingle(ch.nodes[0u].aabbMaxRight, 0.0f), totalScale, rootMin, rootMax);
+                    const f32 rootDSq = LengthSq(Max(Max(rootMin - localPt, localPt - rootMax), VectorSingle(0.0f)).xyz);
+                    BvhMetricSpillStack<128u> stack;
+                    if(rootDSq <= bestDSq)
+                        stack.push(0u, rootDSq);
+                    u32 nodeIdx = 0u;
+                    f32 poppedDSq = 0.0f;
+                    while(stack.pop(nodeIdx, poppedDSq)){
+                        if(poppedDSq > bestDSq)
+                            continue;
+                        in MeshBvhNode node = ch.nodes[nodeIdx];
+                        if(node.isLeaf()){
+                            const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
+                            for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
+                                const u32 segIdx = ch.bvhSegmentOrder[oi];
+                                if(hasTriFilter && !effTriFilter.value()(shapeId, segIdx))
+                                    continue;
+                                const usize si = cast<usize>(segIdx);
+                                const VectorSingle p0 = VectorSingle(ch.vertices[si], 0.0f) * totalScale;
+                                const VectorSingle p1 = VectorSingle(ch.vertices[(si + 1u) % vCount], 0.0f) * totalScale;
+                                const VectorSingle seg = VectorSingle(p1 - p0, 0.0f);
+                                const f32 lenSq = LengthSq(seg.xyz);
+                                VectorSingle cp = p0;
+                                if(lenSq > s_NormalizeEpsilonSq)
+                                    cp = p0 + seg * Clamp(Dot(VectorSingle(localPt - p0, 0.0f).xyz, seg.xyz) / lenSq, 0.0f, 1.0f);
+                                const f32 dSq = LengthSq(VectorSingle(localPt - cp, 0.0f).xyz);
+                                if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
+                                    found = true;
+                                    bestDSq = dSq;
+                                    bestPt = cp;
+                                    outSegIdx = segIdx;
+                                }
+                            }
+                        }
+                        else{
+                            const u32 leftIdx = node.leftOrFirst();
+                            const u32 rightIdx = node.rightOrCount();
+                            VectorSingle minL(0.0f);
+                            VectorSingle maxL(0.0f);
+                            VectorSingle minR(0.0f);
+                            VectorSingle maxR(0.0f);
+                            TransformAabbByScaleValues(VectorSingle(ch.nodes[leftIdx].aabbMinLeft, 0.0f), VectorSingle(ch.nodes[leftIdx].aabbMaxRight, 0.0f), totalScale, minL, maxL);
+                            TransformAabbByScaleValues(VectorSingle(ch.nodes[rightIdx].aabbMinLeft, 0.0f), VectorSingle(ch.nodes[rightIdx].aabbMaxRight, 0.0f), totalScale, minR, maxR);
+                            const f32 dSqL = LengthSq(Max(Max(minL - localPt, localPt - maxL), VectorSingle(0.0f)).xyz);
+                            const f32 dSqR = LengthSq(Max(Max(minR - localPt, localPt - maxR), VectorSingle(0.0f)).xyz);
+                            stack.pushOrderedPair(leftIdx, dSqL <= bestDSq, dSqL, rightIdx, dSqR <= bestDSq, dSqR);
+                        }
+                    }
+                }
+                else{
+                    for(usize si = 0u; si < segCount; ++si){
+                        const u32 segIdx = cast<u32>(si);
+                        if(hasTriFilter && !effTriFilter.value()(shapeId, segIdx))
+                            continue;
+                        const VectorSingle p0 = VectorSingle(ch.vertices[si], 0.0f) * totalScale;
+                        const VectorSingle p1 = VectorSingle(ch.vertices[(si + 1u) % vCount], 0.0f) * totalScale;
+                        const VectorSingle seg = VectorSingle(p1 - p0, 0.0f);
+                        const f32 lenSq = LengthSq(seg.xyz);
+                        VectorSingle cp = p0;
+                        if(lenSq > s_NormalizeEpsilonSq)
+                            cp = p0 + seg * Clamp(Dot(VectorSingle(localPt - p0, 0.0f).xyz, seg.xyz) / lenSq, 0.0f, 1.0f);
+                        const f32 dSq = LengthSq(VectorSingle(localPt - cp, 0.0f).xyz);
+                        if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
+                            found = true;
+                            bestDSq = dSq;
+                            bestPt = cp;
+                            outSegIdx = segIdx;
+                        }
+                    }
+                }
+                if(!found)
+                    return false;
+                outNormal = SafeNormalizeVec3(VectorSingle(localPt - bestPt, 0.0f), up);
+                if(effR > 0.0f){
+                    if(bestDSq <= effR * effR)
+                        outClosest = localPt;
+                    else
+                        outClosest = bestPt + outNormal * effR;
+                }
+                else{
+                    outClosest = bestPt;
+                }
+                return true;
+            }
+        }
+        VectorSingle chClosest(0.0f);
+        VectorSingle chNormal(0.0f, 1.0f, 0.0f, 0.0f);
+        if(!this.closestPointLocalForShape(chShape, shapeId, localPt * invS, queryFilter, useQueryFilter, currentSubShapeIdx, s_MaxF32, s_MaxF32, chClosest, chNormal, outTriIdx, outSubIdx, outSegIdx))
+            return false;
+        outClosest = chClosest * totalScale;
+        outNormal = SafeNormalizeVec3(chNormal * invS, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        return true;
+    }
+    if(shape.geometryIndex < this.m_hullShapes.size()){
+        outClosest = ClosestPointOnHullLocal(this.m_hullShapes[shape.geometryIndex], localPt, outNormal);
+        return true;
+    }
+    return false;
+}
+
+ClosestPointHit PhysicsWorld::testClosestPointShapeAtFiltered(
+    in u32 shapeIdx,
+    in VectorSingle bodyPos,
+    in VectorSingle bodyRot,
+    in VectorSingle worldPoint,
+    in f32 maxDistance,
+    in Filter queryFilter,
+    in b8 useQueryFilter
+)const{
+    ClosestPointHit hit;
+    hit.distance = maxDistance;
+    if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
+        return hit;
+    in Shape shape = this.m_shapes[shapeIdx];
+    VectorSingle xfPos(0.0f);
+    VectorSingle xfRot(0.0f, 0.0f, 0.0f, 1.0f);
+    shape.worldTransformValues(bodyPos, bodyRot, xfPos, xfRot);
+    const VectorSingle localPt = InverseTransformPointValues(xfPos, xfRot, worldPoint);
+    VectorSingle localClosest = localPt;
+    VectorSingle localNormal(0.0f, 1.0f, 0.0f, 0.0f);
+    u32 triIdx = s_NullIndex;
+    u32 subIdx = s_NullIndex;
+    u32 segIdx = s_NullIndex;
+    const ShapeId shapeId = this.makeShapeId(shapeIdx);
+    f32 maxDistSq = s_MaxF32;
+    if(maxDistance < 1.0e18f)
+        maxDistSq = maxDistance * maxDistance;
+    if(!this.closestPointLocalForShape(shape, shapeId, localPt, queryFilter, useQueryFilter, s_NullIndex, maxDistance, maxDistSq, localClosest, localNormal, triIdx, subIdx, segIdx))
+        return hit;
+    const VectorSingle worldClosest = TransformPointValues(xfPos, xfRot, localClosest);
+    const f32 dist = Sqrt(LengthSq(VectorSingle(worldPoint - worldClosest, 0.0f).xyz));
+    if(dist <= maxDistance){
+        hit.hit = true;
+        hit.distance = dist;
+        hit.shapeId = shapeId;
+        hit.point = f32x4(worldClosest, 0.0f);
+        hit.normal = f32x4(SafeNormalizeVec3(Vector3Rotate(localNormal, xfRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+        hit.triangleIndex = triIdx;
+        hit.subShapeIndex = subIdx;
+        hit.segmentIndex = segIdx;
+    }
+    return hit;
+}
+
+ClosestPointHit PhysicsWorld::testClosestPointShapeAt(
+    in u32 shapeIdx,
+    in VectorSingle bodyPos,
+    in VectorSingle bodyRot,
+    in VectorSingle worldPoint,
+    in f32 maxDistance
+)const{
+    return this.testClosestPointShapeAtFiltered(shapeIdx, bodyPos, bodyRot, worldPoint, maxDistance, Filter(), false);
+}
+
+b8 PhysicsWorld::evalClosestPointCandidate(
+    in u32 shapeIdx,
+    in VectorSingle worldPoint,
+    in Filter filterRef,
+    in b8 hitSensors,
+    in BodyId ignoreBodyId,
+    in ShapeId ignoreShapeId,
+    in b8 useCustomFilter,
+    in Optional<ShapeQueryFilterCallback> queryFilter,
+    mut ClosestPointHit best
+)const{
+    if(!this.passesQueryShapeFilter(shapeIdx, filterRef, ignoreBodyId, ignoreShapeId, hitSensors, useCustomFilter, queryFilter))
+        return true;
+
+    in Shape shape = this.m_shapes[shapeIdx];
+    in Body body = this.m_bodies[shape.bodyId];
+    in Transform3D bodyXf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    const ClosestPointHit cand = this.testClosestPointShapeAtFiltered(shapeIdx, VectorSingle(bodyXf.position), VectorSingle(bodyXf.rotation), worldPoint, best.distance, filterRef, true);
+    if(cand.hit && (!best.hit || cand.distance < best.distance))
+        best = cand;
+    return true;
+}
+
+ClosestPointHit PhysicsWorld::closestPointImpl(
+    in VectorSingle worldPoint,
+    in f32 maxDistance,
+    in Filter filter,
+    in b8 hitSensors,
+    in BodyId ignoreBodyId,
+    in ShapeId ignoreShapeId,
+    in b8 useCustomFilter,
+    in Optional<ShapeQueryFilterCallback> queryFilter
+)const{
+    ClosestPointHit best;
+    if(!IsValidPositionVec3(worldPoint) || !IsFinite(VectorSingle(maxDistance)) || maxDistance < 0.0f)
+        return best;
+    best.distance = maxDistance;
+    best.hit = false;
+
+    const u64 queryMask = this.broadPhaseQueryMask(filter);
+    const u32 queryLayerMask = this.broadPhaseQueryLayerMask(filter);
+    if(queryMask == 0u || queryLayerMask == 0u)
+        return best;
+    u8 reqNodeFlags = s_TreeNodeHasNonSensor;
+    if(hitSensors)
+        reqNodeFlags = 0u;
+    in Filter filterRef = filter;
+    for(usize t = 0u; t < s_TreeCount; ++t){
+        this.m_broadPhase.trees[t].closestPointFiltered(
+            worldPoint,
+            best.distance,
+            queryMask,
+            queryLayerMask,
+            reqNodeFlags,
+            lambda[in this, in t, in worldPoint, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, mut best](in u32 proxyId, in u32 shapeIdx) -> f32{
+                if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
+                    return best.distance;
+                this.evalClosestPointCandidate(shapeIdx, worldPoint, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, best);
+                return best.distance;
+            }
+        );
+    }
+    if(!best.hit || best.distance > 0.0f){
+        const VectorSingle rVec(best.distance, best.distance, best.distance, 0.0f);
+        const VectorSingle qMin = worldPoint - rVec;
+        const VectorSingle qMax = worldPoint + rVec;
+        this.queryAwakeShapesAabb(
+            qMin,
+            qMax,
+            queryMask,
+            queryLayerMask,
+            reqNodeFlags,
+            lambda[in this, in worldPoint, in filterRef, in hitSensors, in ignoreBodyId, in ignoreShapeId, in useCustomFilter, in queryFilter, mut best](in u32 shapeIdx) -> b8{
+                return this.evalClosestPointCandidate(shapeIdx, worldPoint, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, best);
+            }
+        );
+    }
+    return best;
+}
+
+b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeId, in Filter queryFilter, in b8 useQueryFilter, in u32 currentSubShapeIdx, in VectorSingle localPt)const{
+    if(shape.type == ShapeType::Sphere){
+        const SphereShape sphere = shape.sphereShape();
+        const VectorSingle d(localPt - sphere.center(), 0.0f);
+        return LengthSq(d.xyz) <= sphere.radius() * sphere.radius();
+    }
+    if(shape.type == ShapeType::Capsule){
+        const CapsuleShape capsule = shape.capsuleShape();
+        const VectorSingle a = capsule.center1();
+        const VectorSingle ab(capsule.center2Vec() - a, 0.0f);
+        const f32 lenSq = LengthSq(ab.xyz);
+        VectorSingle closest = a;
+        if(lenSq > s_NormalizeEpsilonSq){
+            const f32 t = Clamp(Dot(VectorSingle(localPt - a, 0.0f).xyz, ab.xyz) / lenSq, 0.0f, 1.0f);
+            closest = a + ab * t;
+        }
+        return LengthSq(VectorSingle(localPt - closest, 0.0f).xyz) <= capsule.radius() * capsule.radius();
+    }
+    if(shape.type == ShapeType::Plane){
+        const PlaneShape pl = shape.planeShape();
+        const f32 sd = Dot(pl.normal().xyz, localPt.xyz) - pl.offset();
+        if(sd > 0.0f)
+            return false;
+        if(pl.isFiniteExtent()){
+            if(sd < -0.05f)
+                return false;
+            VectorSingle t1(0.0f);
+            VectorSingle t2(0.0f);
+            ComputeTangentBasisFromUnitNormal(pl.normal(), t1, t2);
+            const VectorSingle rel = VectorSingle(localPt - pl.normal() * pl.offset(), 0.0f);
+            const VectorSingle absRel = Abs(VectorSingle(Dot(rel.xyz, t1.xyz), Dot(rel.xyz, t2.xyz), 0.0f, 0.0f));
+            if(absRel.x > pl.halfExtent.x || absRel.y > pl.halfExtent.z)
+                return false;
+        }
+        return true;
+    }
+    if(shape.type == ShapeType::Segment){
+        VectorSingle dummyN(0.0f);
+        const VectorSingle cp = ClosestPointOnSegmentLocal(shape.segmentShape(), localPt, dummyN);
+        return LengthSq(VectorSingle(localPt - cp, 0.0f).xyz) <= 1.0e-8f;
+    }
+    if(shape.type == ShapeType::Heightfield){
+        if(shape.geometryIndex >= this.m_heightfieldShapes.size())
+            return false;
+        VectorSingle cp(0.0f);
+        VectorSingle n(0.0f);
+        u32 cellIdx = s_NullIndex;
+        if(!ClosestPointOnHeightfield(this.m_heightfieldShapes[shape.geometryIndex], localPt, shapeId, this.makeEffectiveTriangleFilter(currentSubShapeIdx), cp, n, cellIdx))
+            return false;
+        return LengthSq(VectorSingle(localPt - cp, 0.0f).xyz) <= 1.0e-8f;
+    }
+    if(shape.type == ShapeType::Chain){
+        if(shape.geometryIndex >= this.m_chainShapes.size())
+            return false;
+        in ChainShape chain = this.m_chainShapes[shape.geometryIndex];
+        if(!chain.isValid())
+            return false;
+        VectorSingle cp(0.0f);
+        VectorSingle n(0.0f);
+        u32 segIdx = s_NullIndex;
+        const f32 lim = chain.radius + 1.0e-5f;
+        const f32 limSq = lim * lim;
+        if(!this.closestPointChainFilteredInternal(chain, localPt, shapeId, currentSubShapeIdx, limSq, cp, n, segIdx))
+            return false;
+        return LengthSq(VectorSingle(localPt - cp, 0.0f).xyz) <= limSq;
+    }
+    if(shape.type == ShapeType::Sdf){
+        if(shape.geometryIndex >= this.m_sdfShapes.size())
+            return false;
+        in SdfShape sdf = this.m_sdfShapes[shape.geometryIndex];
+        return sdf.isValid() && sdf.sampleEffectiveDistance(localPt) <= 1.0e-5f;
+    }
+    if(shape.type == ShapeType::Compound){
+        if(shape.geometryIndex >= this.m_compoundShapes.size())
+            return false;
+        in CompoundShape comp = this.m_compoundShapes[shape.geometryIndex];
+        if(!comp.isValid() || comp.nodes.empty())
+            return false;
+        BvhSpillStack<u32, 128u> stack;
+        stack.push(0u);
+        u32 nodeIdx = 0u;
+        while(stack.pop(nodeIdx)){
+            in MeshBvhNode node = comp.nodes[nodeIdx];
+            if(!AabbContainsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), localPt, localPt))
+                continue;
+            if(node.isLeaf()){
+                const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
+                for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
+                    const u32 chIdx = comp.bvhChildOrder[oi];
+                    if(!this.passesSubShapeFilterLeaf(shapeId, chIdx, s_NullIndex))
+                        continue;
+                    in CompoundSubShape ch = comp.children[chIdx];
+                    if(!this.passesCompoundSubShapeFilter(ch, queryFilter, useQueryFilter))
+                        continue;
+                    const VectorSingle chPos(ch.localTransform.position);
+                    const VectorSingle chRot = SafeNormalizeQuat(VectorSingle(ch.localTransform.rotation));
+                    const VectorSingle ptInCh = InverseTransformPointValues(chPos, chRot, localPt);
+                    Shape chShape;
+                    chShape.type = ch.type;
+                    chShape.geom0 = ch.geom0;
+                    chShape.geom1 = ch.geom1;
+                    chShape.geometryIndex = ch.geometryIndex;
+                    if(this.testLocalPointInShapeInternal(chShape, shapeId, queryFilter, useQueryFilter, chIdx, ptInCh))
+                        return true;
+                }
+            }
+            else{
+                stack.push(node.leftOrFirst());
+                stack.push(node.rightOrCount());
+            }
+        }
+        return false;
+    }
+    if(shape.type == ShapeType::Scaled){
+        Shape chShape;
+        VectorSingle totalScale(1.0f, 1.0f, 1.0f, 0.0f);
+        VectorSingle invS(1.0f, 1.0f, 1.0f, 0.0f);
+        if(!this.unwrapScaledShapeForQuery(shape, chShape, totalScale, invS))
+            return false;
+        return this.testLocalPointInShapeInternal(chShape, shapeId, queryFilter, useQueryFilter, currentSubShapeIdx, localPt * invS);
+    }
+    if(shape.type == ShapeType::Mesh){
+        if(shape.geometryIndex >= this.m_meshShapes.size())
+            return false;
+        in MeshShape mesh = this.m_meshShapes[shape.geometryIndex];
+        if(mesh.nodes.empty() || mesh.triangles.empty())
+            return false;
+        const Optional<TriangleFilterCallback> effTriFilter = this.makeEffectiveTriangleFilter(currentSubShapeIdx);
+        const b8 hasTriFilter = effTriFilter.has_value();
+        const f32 r = Max(mesh.radius(), 1.0e-4f);
+        const f32 rSq = r * r;
+        const VectorSingle rVec(r, r, r, 0.0f);
+        BvhSpillStack<u32, 256u> stack;
+        stack.push(0u);
+        u32 nodeIdx = 0u;
+        while(stack.pop(nodeIdx)){
+            in MeshBvhNode node = mesh.nodes[nodeIdx];
+            if(!AabbContainsValues(VectorSingle(node.aabbMinLeft, 0.0f) - rVec, VectorSingle(node.aabbMaxRight, 0.0f) + rVec, localPt, localPt))
+                continue;
+            if(node.isLeaf()){
+                const u32 endTri = node.leftOrFirst() + node.rightOrCount();
+                for(u32 ti = node.leftOrFirst(); ti < endTri; ++ti){
+                    if(hasTriFilter && !effTriFilter.value()(shapeId, ti))
+                        continue;
+                    in MeshTriangle tri = mesh.triangles[ti];
+                    const VectorSingle cp = ClosestPointOnTriangleLocal(localPt, VectorSingle(tri.v0, 0.0f), VectorSingle(tri.v1, 0.0f), VectorSingle(tri.v2, 0.0f));
+                    if(LengthSq(VectorSingle(localPt - cp, 0.0f).xyz) <= rSq)
+                        return true;
+                }
+            }
+            else{
+                stack.push(node.leftOrFirst());
+                stack.push(node.rightOrCount());
+            }
+        }
+        if(mesh.isClosed() && IsPointInsideClosedMeshFiltered(mesh, localPt, shapeId, effTriFilter))
+            return true;
+        return false;
+    }
+
+    if(shape.type == ShapeType::Hull){
+        in HullShape hull = this.m_hullShapes[shape.geometryIndex];
+        const f32 r = hull.radius();
+        if(hull.isBox()){
+            const VectorSingle q = SafeNormalizeQuat(VectorSingle(hull.boxRotation));
+            const VectorSingle localD = Vector3InverseRotate(VectorSingle(localPt - hull.centroid(), 0.0f), q);
+            const VectorSingle ext = hull.halfExtents();
+            const VectorSingle clamped = Clamp(localD, -ext, ext);
+            const f32 lim = r + 1.0e-5f;
+            return LengthSq(VectorSingle(localD - clamped, 0.0f).xyz) <= lim * lim;
+        }
+        if(!hull.facePlanes.empty()){
+            f32 maxSigned = -s_MaxF32;
+            for(usize fi = 0u; fi < hull.facePlanes.size(); ++fi){
+                in Plane3D plane = hull.facePlanes[fi];
+                const f32 sd = Dot(VectorSingle(plane.normalOffset, 0.0f).xyz, localPt.xyz) - plane.normalOffset.w;
+                if(sd > maxSigned)
+                    maxSigned = sd;
+            }
+            if(maxSigned <= 1.0e-5f)
+                return true;
+            if(maxSigned > r + 1.0e-5f)
+                return false;
+        }
+    }
+    else if(shape.type == ShapeType::Cylinder){
+        const CylinderShape cyl = shape.cylinderShape();
+        const VectorSingle d = VectorSingle(localPt - cyl.center(), 0.0f);
+        const f32 rCore = cyl.radius();
+        const f32 hhCore = cyl.halfHeight();
+        const f32 lim = cyl.convexRadius() + 1.0e-5f;
+        const f32 radialSq = d.x * d.x + d.z * d.z;
+        const f32 dy = Max(Abs(VectorSingle(d.y)).x - hhCore, 0.0f);
+        if(radialSq <= rCore * rCore)
+            return dy <= lim;
+        const f32 dr = Sqrt(radialSq) - rCore;
+        return (dr * dr + dy * dy) <= lim * lim;
+    }
+    else if(shape.type == ShapeType::Cone){
+        const ConeShape cone = shape.coneShape();
+        const VectorSingle d = VectorSingle(localPt - cone.center(), 0.0f);
+        const f32 r = cone.radius();
+        const f32 hh = cone.halfHeight();
+        const f32 lim = cone.convexRadius() + 1.0e-5f;
+        const f32 radialSq = d.x * d.x + d.z * d.z;
+        if(Abs(VectorSingle(d.y)).x > hh + lim || radialSq > (r + lim) * (r + lim))
+            return false;
+        const f32 tApex = Clamp((hh - d.y) / Max(2.0f * hh, 1.0e-6f), 0.0f, 1.0f);
+        const f32 rAtY = r * tApex;
+        if(d.y >= -hh && d.y <= hh && radialSq <= rAtY * rAtY)
+            return true;
+    }
+    else if(shape.type == ShapeType::TaperedCapsule){
+        const TaperedCapsuleShape tc = shape.taperedCapsuleShape();
+        const VectorSingle a = tc.center1();
+        const VectorSingle ab = VectorSingle(tc.center2() - a, 0.0f);
+        const f32 r1 = tc.radius1();
+        const f32 r2 = tc.radius2();
+        const f32 maxLim = Max(r1, r2) + 1.0e-5f;
+        const f32 minLim = Min(r1, r2) + 1.0e-5f;
+        const f32 lenSq = LengthSq(ab.xyz);
+        if(lenSq <= s_NormalizeEpsilonSq)
+            return LengthSq(VectorSingle(localPt - a, 0.0f).xyz) <= maxLim * maxLim;
+        const f32 u = Clamp(Dot(VectorSingle(localPt - a, 0.0f).xyz, ab.xyz) / lenSq, 0.0f, 1.0f);
+        const f32 dSq = LengthSq(VectorSingle(localPt - (a + ab * u), 0.0f).xyz);
+        if(dSq > maxLim * maxLim)
+            return false;
+        if(dSq <= minLim * minLim)
+            return true;
+    }
+
+    Array<f32x3u, 1u> ptPts;
+    ptPts[0] = f32x3u(0.0f, 0.0f, 0.0f);
+    const ShapeProxyView ptProxy = MakeSpanProxyView(Span<f32x3u>(ptPts), 0.0f);
+    Array<f32x3u, 2u> inlineTargetPts;
+    const ShapeProxyView targetProxy = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, inlineTargetPts);
+    SimplexCache cache;
+    const DistanceOutput dist = ShapeDistanceProxyViews(ptProxy, localPt, QuaternionIdentity(), targetProxy, VectorSingle(0.0f), QuaternionIdentity(), false, cache);
+    return dist.distance() <= targetProxy.radius + 1.0e-5f;
+}
+
+b8 PhysicsWorld::testPoint(in ShapeId shapeId, in VectorSingle worldPoint)const{
+    if(!this.isValidShape(shapeId) || !IsValidPositionVec3(worldPoint))
+        return false;
+    in Shape shape = this.m_shapes[shapeId.index];
+    in Body body = this.m_bodies[shape.bodyId];
+    in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+    return this.testPointInShapeWithId(shape, shapeId, VectorSingle(xf.position), VectorSingle(xf.rotation), worldPoint, Filter(), false);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,878 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/gpu_graphics_pipeline_cache.adhd>
+#include <impl/assets_shader/gpu_write_back.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuGraphicsCommandContext : IGpuCommandListProvider, IGpuGraphCommandContext, IGpuGraphicsSpecializationTarget, NoCopy{
+    private mut GraphicsRuntime m_graphics;
+    private mut GpuGraphicsPipelineCache m_pipelineCache;
+    private mut CommandList m_commandList;
+    private FramebufferHandle m_framebuffer;
+    private Optional<ViewportState> m_viewport;
+    private Optional<Rect> m_scissor;
+    private Vector<VertexBufferBinding> m_vertexBuffers;
+    private Optional<IndexBufferBinding> m_indexBuffer;
+    private GraphicsPipelineHandle m_boundGraphicsPipeline;
+    private MeshletPipelineHandle m_boundMeshletPipeline;
+    private Name m_boundVertexShaderId = s_NameNone;
+    private Name m_boundHullShaderId = s_NameNone;
+    private Name m_boundDomainShaderId = s_NameNone;
+    private Name m_boundGeometryShaderId = s_NameNone;
+    private Name m_boundAmplificationShaderId = s_NameNone;
+    private Name m_boundMeshShaderId = s_NameNone;
+    private Name m_boundFragmentShaderId = s_NameNone;
+    private String m_boundVariant;
+    private u64 m_boundStateKey = 0u;
+    private u64 m_boundLoadOptionsKey = 0u;
+    private usize m_boundIndirectBufferIdentity = 0u;
+    private GpuBoundAccelStructList m_explicitAccelStructHandles;
+    private GpuBoundAccelStructList m_declaredAccelStructHandles;
+    private GpuBoundAccelStructList m_boundAccelStructHandles;
+    private GpuGraphicsShaderLoadOptions m_graphicsLoadOptions;
+    private GpuMeshletShaderLoadOptions m_meshletLoadOptions;
+    private u64 m_stateKey = 0u;
+    private b8 m_hasExplicitStateKey = false;
+    private b8 m_stateDirty = true;
+    private b8 m_hasBoundAny = false;
+    private b8 m_recordingOk = true;
+    private Shared<GpuGraphWriteBackState> m_writeBackState;
+
+    public GpuGraphicsCommandContext(
+        mut GraphicsRuntime graphics,
+        mut GpuGraphicsPipelineCache pipelineCache,
+        mut CommandList commandList
+    ){
+        this.m_graphics = graphics;
+        this.m_pipelineCache = pipelineCache;
+        this.m_commandList = commandList;
+    }
+
+    public ~GpuGraphicsCommandContext(){
+        if(this.m_writeBackState.valid()){
+            DestroyWriteBackStateOnCmdContext(
+                this.m_writeBackState,
+                "GpuGraphicsCommandContext destroyed with unapplied pending write-backs"
+            );
+        }
+    }
+
+    public GpuGraphWriteBackBatch writeBackBatch()const{
+        return GpuGraphWriteBackBatch(this.m_writeBackState);
+    }
+
+    public usize pendingWriteBackCount()const{
+        return PendingWriteBackCountForState(this.m_writeBackState);
+    }
+
+    public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> hostDst, in b8 uploadInitial){
+        return StageWriteBackSpanOnCmdContext<T>(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackBufferHandle<T> stageWriteBackBuffer<T>(mut Span<T> hostDst, in b8 uploadInitial){
+        return StageWriteBackBufferOnCmdContext<T>(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackRawHandle stageWriteBackRaw(mut Span<u8> hostDst, in b8 uploadInitial){
+        return StageWriteBackRawOnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackBoolHandle stageWriteBackBool(mut Span<b8> hostBool, in b8 uploadInitial){
+        return StageWriteBackBoolOnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostBool, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackSpanHandle<f32> stageWriteBackSimdFloat4(mut VectorSingle hostVec, in b8 uploadInitial){
+        return StageWriteBackSimdFloat4OnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostVec, uploadInitial, this.m_recordingOk);
+    }
+
+    public GpuWriteBackSpanHandle<f64> stageWriteBackSimdDouble4(mut VectorDouble hostVec, in b8 uploadInitial){
+        return StageWriteBackSimdDouble4OnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostVec, uploadInitial, this.m_recordingOk);
+    }
+
+    public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public void commitWriteBackBuffer<T>(in GpuWriteBackBufferHandle<T> handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public void commitWriteBackRaw(in GpuWriteBackRawHandle handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public void commitWriteBackBool(in GpuWriteBackBoolHandle handle){
+        if(handle.valid)
+            CommitWriteBackIndexOnCmdContext(this.m_commandList, this.m_writeBackState, handle.entryIndex);
+    }
+
+    public b8 applyPendingWriteBacks(){
+        GpuGraphWriteBackBatch batch(this.m_writeBackState);
+        return batch.applyPending();
+    }
+
+    public b8 flushAndApplyWriteBacks(in QueueSubmissionToken token){
+        GpuGraphWriteBackBatch batch(this.m_writeBackState);
+        return batch.flushAndApply(token);
+    }
+
+    public void setGraphicsShaderLoadOptions(in GpuGraphicsShaderLoadOptions loadOptions){
+        this.m_graphicsLoadOptions = loadOptions;
+        this.m_stateDirty = true;
+    }
+
+    public void clearGraphicsShaderLoadOptions(){
+        this.m_graphicsLoadOptions = GpuGraphicsShaderLoadOptions();
+        this.m_stateDirty = true;
+    }
+
+    public void setMeshletShaderLoadOptions(in GpuMeshletShaderLoadOptions loadOptions){
+        this.m_meshletLoadOptions = loadOptions;
+        this.m_stateDirty = true;
+    }
+
+    public void clearMeshletShaderLoadOptions(){
+        this.m_meshletLoadOptions = GpuMeshletShaderLoadOptions();
+        this.m_stateDirty = true;
+    }
+
+    public void restoreGraphicsLoadOptionsOpt(
+        in Optional<GpuGraphicsShaderLoadOptions> previousGraphics,
+        in Optional<GpuMeshletShaderLoadOptions> previousMeshlet
+    )override{
+        if(previousGraphics.has_value())
+            this.m_graphicsLoadOptions = previousGraphics.value();
+        else
+            this.m_graphicsLoadOptions = GpuGraphicsShaderLoadOptions();
+        if(previousMeshlet.has_value())
+            this.m_meshletLoadOptions = previousMeshlet.value();
+        else
+            this.m_meshletLoadOptions = GpuMeshletShaderLoadOptions();
+        this.m_stateDirty = true;
+    }
+
+    public GpuGraphicsSpecializationGuard<GpuGraphicsCommandContext> pushSpecializations(in Span<ShaderSpecialization> entries){
+        const Optional<GpuGraphicsShaderLoadOptions> previousGraphics = Optional<GpuGraphicsShaderLoadOptions>(this.m_graphicsLoadOptions);
+        const Optional<GpuMeshletShaderLoadOptions> previousMeshlet = Optional<GpuMeshletShaderLoadOptions>(this.m_meshletLoadOptions);
+        if(!ApplySpecializationsToGraphicsLoadOptions(this.m_graphicsLoadOptions, entries)
+            || !ApplySpecializationsToMeshletLoadOptions(this.m_meshletLoadOptions, entries)){
+            this.m_recordingOk = false;
+        }
+        this.m_stateDirty = true;
+        return GpuGraphicsSpecializationGuard<GpuGraphicsCommandContext>(this, previousGraphics, previousMeshlet);
+    }
+
+    public void setStateKey(in u64 stateKey){
+        if(this.m_hasExplicitStateKey && this.m_stateKey == stateKey)
+            return;
+        this.m_stateKey = stateKey;
+        this.m_hasExplicitStateKey = true;
+        this.m_stateDirty = true;
+    }
+
+    public void clearStateKey(){
+        if(!this.m_hasExplicitStateKey && this.m_stateKey == 0u)
+            return;
+        this.m_stateKey = 0u;
+        this.m_hasExplicitStateKey = false;
+        this.m_stateDirty = true;
+    }
+
+    private u64 resolveEffectiveStateKey(in u64 defaultStateKey)const{
+        if(this.m_hasExplicitStateKey)
+            return this.m_stateKey;
+        if(this.m_framebuffer.valid())
+            return CombinePipelineStateKeyWithFramebuffer(defaultStateKey, FramebufferInfo(this.m_framebuffer.deref().getFramebufferInfo()));
+        return defaultStateKey;
+    }
+
+    public void setAccelStructHandle(in GpuDescriptorHandle accelStructHandle)override{
+        GpuBoundAccelStructList updated;
+        if(accelStructHandle.valid()){
+            if(!AppendUniqueAccelStructHandle(updated, accelStructHandle)){
+                this.m_explicitAccelStructHandles.clear();
+                this.m_recordingOk = false;
+                this.m_stateDirty = true;
+                return;
+            }
+        }
+        if(AccelStructHandleListsEqual(this.m_explicitAccelStructHandles, updated))
+            return;
+        this.m_explicitAccelStructHandles = updated;
+        this.m_stateDirty = true;
+    }
+
+    public void setAccelStructHandles(in Span<GpuDescriptorHandle> accelStructHandles)override{
+        GpuBoundAccelStructList updated;
+        for(usize i = 0u; i < accelStructHandles.size(); ++i){
+            if(!AppendUniqueAccelStructHandle(updated, accelStructHandles[i])){
+                this.m_explicitAccelStructHandles.clear();
+                this.m_recordingOk = false;
+                this.m_stateDirty = true;
+                return;
+            }
+        }
+        if(AccelStructHandleListsEqual(this.m_explicitAccelStructHandles, updated))
+            return;
+        this.m_explicitAccelStructHandles = updated;
+        this.m_stateDirty = true;
+    }
+
+    public void addAccelStructHandle(in GpuDescriptorHandle accelStructHandle){
+        if(!accelStructHandle.valid())
+            return;
+        GpuBoundAccelStructList updated = this.m_explicitAccelStructHandles;
+        if(!AppendUniqueAccelStructHandle(updated, accelStructHandle)){
+            this.m_recordingOk = false;
+            return;
+        }
+        if(AccelStructHandleListsEqual(this.m_explicitAccelStructHandles, updated))
+            return;
+        this.m_explicitAccelStructHandles = updated;
+        this.m_stateDirty = true;
+    }
+
+    public void clearAccelStructHandle(){
+        this.clearAccelStructHandles();
+    }
+
+    public void clearAccelStructHandles(){
+        if(this.m_explicitAccelStructHandles.empty())
+            return;
+        this.m_explicitAccelStructHandles.clear();
+        this.m_stateDirty = true;
+    }
+
+    private b8 resolveEffectiveAccelStructHandles(mut GpuBoundAccelStructList outEffective){
+        if(MergeUniqueAccelStructHandles(this.m_explicitAccelStructHandles, this.m_declaredAccelStructHandles, outEffective))
+            return true;
+        this.m_recordingOk = false;
+        return false;
+    }
+
+    public void setFramebuffer(in FramebufferHandle framebuffer){
+        this.m_framebuffer = framebuffer;
+        this.m_stateDirty = true;
+    }
+
+    public void setViewport(in ViewportState viewport){
+        this.m_viewport = Optional<ViewportState>(viewport);
+        this.m_stateDirty = true;
+    }
+
+    public void setScissorRect(in Rect scissor){
+        this.m_scissor = Optional<Rect>(scissor);
+        if(!this.m_stateDirty && (this.m_boundGraphicsPipeline.valid() || this.m_boundMeshletPipeline.valid()) && this.m_commandList.isRenderPassActive())
+            this.m_commandList.setScissorRect(scissor);
+        else
+            this.m_stateDirty = true;
+    }
+
+    public void clearScissorRect(){
+        this.m_scissor.reset();
+        this.m_stateDirty = true;
+    }
+
+    public void addVertexBuffer(in VertexBufferBinding vertexBuffer){
+        this.m_vertexBuffers.push_back(vertexBuffer);
+        this.m_stateDirty = true;
+    }
+
+    public void clearVertexBuffers(){
+        this.m_vertexBuffers.clear();
+        this.m_stateDirty = true;
+    }
+
+    public void setIndexBuffer(in IndexBufferBinding indexBuffer){
+        this.m_indexBuffer = Optional<IndexBufferBinding>(indexBuffer);
+        this.m_stateDirty = true;
+    }
+
+    public void clearIndexBuffer(){
+        this.m_indexBuffer.reset();
+        this.m_stateDirty = true;
+    }
+
+    public b8 lastBindSucceeded()const override{
+        return this.m_hasBoundAny && this.m_recordingOk;
+    }
+
+    public mut CommandList commandList()override{
+        return this.m_commandList;
+    }
+
+    public mut GraphicsRuntime graphics()override{
+        return this.m_graphics;
+    }
+
+    public void endRenderPass()override{
+        this.m_commandList.endRenderPass();
+        this.resetBoundPipelines();
+    }
+
+    public b8 hasCommandRecordingFailed()const{
+        return this.m_commandList.commandRecordingFailed();
+    }
+
+    private void resetBoundPipelines(){
+        this.m_boundGraphicsPipeline.reset();
+        this.m_boundMeshletPipeline.reset();
+        this.m_boundVertexShaderId = s_NameNone;
+        this.m_boundHullShaderId = s_NameNone;
+        this.m_boundDomainShaderId = s_NameNone;
+        this.m_boundGeometryShaderId = s_NameNone;
+        this.m_boundAmplificationShaderId = s_NameNone;
+        this.m_boundMeshShaderId = s_NameNone;
+        this.m_boundFragmentShaderId = s_NameNone;
+        this.m_boundVariant.clear();
+        this.m_boundLoadOptionsKey = 0u;
+        this.m_boundAccelStructHandles.clear();
+        this.m_boundIndirectBufferIdentity = 0u;
+        this.m_stateDirty = true;
+    }
+
+    private Optional<ViewportState> resolveViewportState()const{
+        if(!this.m_viewport.has_value() && !this.m_scissor.has_value())
+            return Optional<ViewportState>();
+        ViewportState viewState;
+        if(this.m_viewport.has_value())
+            viewState = this.m_viewport.value();
+        if(this.m_scissor.has_value()){
+            viewState.scissorRects.clear();
+            viewState.addScissorRect(this.m_scissor.value());
+        }
+        return Optional<ViewportState>(viewState);
+    }
+
+    private void populateGraphicsState(mut GraphicsState state, in GraphicsPipelineHandle pipeline)const{
+        state.setPipeline(pipeline.deref());
+        if(this.m_framebuffer.valid())
+            state.setFramebuffer(this.m_framebuffer.deref());
+        for(usize i = 0u; i < this.m_vertexBuffers.size(); ++i)
+            state.addVertexBuffer(this.m_vertexBuffers[i]);
+        if(this.m_indexBuffer.has_value())
+            state.setIndexBuffer(this.m_indexBuffer.value());
+        const Optional<ViewportState> viewState = this.resolveViewportState();
+        if(viewState.has_value())
+            state.setViewport(viewState.value());
+    }
+
+    private void populateMeshletState(mut MeshletState state, in MeshletPipelineHandle pipeline)const{
+        state.setPipeline(pipeline.deref());
+        if(this.m_framebuffer.valid())
+            state.setFramebuffer(this.m_framebuffer.deref());
+        const Optional<ViewportState> viewState = this.resolveViewportState();
+        if(viewState.has_value())
+            state.setViewport(viewState.value());
+    }
+
+    private b8 bindIndirectGraphicsState(in BufferHandle indirectBuffer){
+        if(!this.m_boundGraphicsPipeline.valid() || !indirectBuffer.valid()){
+            this.m_recordingOk = false;
+            return false;
+        }
+        GpuBoundAccelStructList effectiveHandles;
+        if(!this.resolveEffectiveAccelStructHandles(effectiveHandles))
+            return false;
+        const usize indirectIdentity = indirectBuffer.identity();
+        if(!this.m_stateDirty && this.m_boundIndirectBufferIdentity == indirectIdentity && AccelStructHandleListsEqual(this.m_boundAccelStructHandles, effectiveHandles))
+            return true;
+        GraphicsState state;
+        this.populateGraphicsState(state, this.m_boundGraphicsPipeline);
+        state.setIndirectParams(indirectBuffer.deref());
+        this.m_commandList.setGraphicsState(state);
+        this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(this.m_commandList, this.m_boundGraphicsPipeline.deref(), Span<GpuDescriptorHandle>(effectiveHandles));
+        this.m_boundAccelStructHandles = effectiveHandles;
+        this.m_boundIndirectBufferIdentity = indirectIdentity;
+        this.m_stateDirty = false;
+        return true;
+    }
+
+    private b8 bindIndirectMeshletState(in BufferHandle indirectBuffer){
+        if(!this.m_boundMeshletPipeline.valid() || !indirectBuffer.valid()){
+            this.m_recordingOk = false;
+            return false;
+        }
+        GpuBoundAccelStructList effectiveHandles;
+        if(!this.resolveEffectiveAccelStructHandles(effectiveHandles))
+            return false;
+        const usize indirectIdentity = indirectBuffer.identity();
+        if(!this.m_stateDirty && this.m_boundIndirectBufferIdentity == indirectIdentity && AccelStructHandleListsEqual(this.m_boundAccelStructHandles, effectiveHandles))
+            return true;
+        MeshletState state;
+        this.populateMeshletState(state, this.m_boundMeshletPipeline);
+        state.setIndirectParams(indirectBuffer.deref());
+        this.m_commandList.setMeshletState(state);
+        this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(this.m_commandList, this.m_boundMeshletPipeline.deref(), Span<GpuDescriptorHandle>(effectiveHandles));
+        this.m_boundAccelStructHandles = effectiveHandles;
+        this.m_boundIndirectBufferIdentity = indirectIdentity;
+        this.m_stateDirty = false;
+        return true;
+    }
+
+    private void commitBoundGraphicsPipeline(
+        in GraphicsPipelineHandle pipeline,
+        in Name vertexShaderId,
+        in Name hullShaderId,
+        in Name domainShaderId,
+        in Name geometryShaderId,
+        in Name fragmentShaderId,
+        in StringView effectiveVariant,
+        in u64 effectiveStateKey,
+        in u64 loadOptionsKey,
+        in GpuBoundAccelStructList effectiveHandles
+    ){
+        this.m_boundGraphicsPipeline = pipeline;
+        this.m_boundMeshletPipeline.reset();
+        this.m_boundVertexShaderId = vertexShaderId;
+        this.m_boundHullShaderId = hullShaderId;
+        this.m_boundDomainShaderId = domainShaderId;
+        this.m_boundGeometryShaderId = geometryShaderId;
+        this.m_boundAmplificationShaderId = s_NameNone;
+        this.m_boundMeshShaderId = s_NameNone;
+        this.m_boundFragmentShaderId = fragmentShaderId;
+        this.m_boundVariant = String(effectiveVariant);
+        this.m_boundStateKey = effectiveStateKey;
+        this.m_boundLoadOptionsKey = loadOptionsKey;
+        this.m_boundAccelStructHandles = effectiveHandles;
+        this.m_boundIndirectBufferIdentity = 0u;
+        this.m_stateDirty = false;
+        GraphicsState state;
+        this.populateGraphicsState(state, pipeline);
+        this.m_commandList.setGraphicsState(state);
+        this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(this.m_commandList, pipeline.deref(), Span<GpuDescriptorHandle>(effectiveHandles));
+        this.m_hasBoundAny = true;
+    }
+
+    private void commitBoundMeshletPipeline(
+        in MeshletPipelineHandle pipeline,
+        in Name amplificationShaderId,
+        in Name meshShaderId,
+        in Name fragmentShaderId,
+        in StringView effectiveVariant,
+        in u64 effectiveStateKey,
+        in u64 loadOptionsKey,
+        in GpuBoundAccelStructList effectiveHandles
+    ){
+        this.m_boundMeshletPipeline = pipeline;
+        this.m_boundGraphicsPipeline.reset();
+        this.m_boundVertexShaderId = s_NameNone;
+        this.m_boundHullShaderId = s_NameNone;
+        this.m_boundDomainShaderId = s_NameNone;
+        this.m_boundGeometryShaderId = s_NameNone;
+        this.m_boundAmplificationShaderId = amplificationShaderId;
+        this.m_boundMeshShaderId = meshShaderId;
+        this.m_boundFragmentShaderId = fragmentShaderId;
+        this.m_boundVariant = String(effectiveVariant);
+        this.m_boundStateKey = effectiveStateKey;
+        this.m_boundLoadOptionsKey = loadOptionsKey;
+        this.m_boundAccelStructHandles = effectiveHandles;
+        this.m_boundIndirectBufferIdentity = 0u;
+        this.m_stateDirty = false;
+        MeshletState state;
+        this.populateMeshletState(state, pipeline);
+        this.m_commandList.setMeshletState(state);
+        this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(this.m_commandList, pipeline.deref(), Span<GpuDescriptorHandle>(effectiveHandles));
+        this.m_hasBoundAny = true;
+    }
+
+    private void bindGraphicsPipelineWithOptions(
+        in Name vertexShaderId,
+        in Name hullShaderId,
+        in Name domainShaderId,
+        in Name geometryShaderId,
+        in Name fragmentShaderId,
+        in StringView variantName,
+        in u64 defaultStateKey,
+        in GpuGraphicsShaderLoadOptions loadOptions
+    ){
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        const u64 effectiveStateKey = this.resolveEffectiveStateKey(defaultStateKey);
+        const u64 loadOptionsKey = loadOptions.cacheKey();
+        GpuBoundAccelStructList effectiveHandles;
+        if(!this.resolveEffectiveAccelStructHandles(effectiveHandles)){
+            this.resetBoundPipelines();
+            return;
+        }
+        if(
+            !this.m_stateDirty
+            && this.m_boundGraphicsPipeline.valid()
+            && this.m_boundVertexShaderId == vertexShaderId
+            && this.m_boundHullShaderId == hullShaderId
+            && this.m_boundDomainShaderId == domainShaderId
+            && this.m_boundGeometryShaderId == geometryShaderId
+            && this.m_boundFragmentShaderId == fragmentShaderId
+            && StringView(this.m_boundVariant) == effectiveVariant
+            && this.m_boundStateKey == effectiveStateKey
+            && this.m_boundLoadOptionsKey == loadOptionsKey
+            && AccelStructHandleListsEqual(this.m_boundAccelStructHandles, effectiveHandles)
+        )
+            return;
+        const Optional<GraphicsPipelineHandle> pipelineOpt = this.m_pipelineCache.acquireOrFindGraphics(
+            vertexShaderId,
+            hullShaderId,
+            domainShaderId,
+            geometryShaderId,
+            fragmentShaderId,
+            effectiveVariant,
+            effectiveStateKey,
+            !effectiveHandles.empty(),
+            loadOptions
+        );
+        if(!pipelineOpt.has_value()){
+            this.resetBoundPipelines();
+            this.m_recordingOk = false;
+            return;
+        }
+        this.commitBoundGraphicsPipeline(pipelineOpt.value(), vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, effectiveVariant, effectiveStateKey, loadOptionsKey, effectiveHandles);
+    }
+
+    public void bindGraphicsPipeline(
+        in Name vertexShaderId,
+        in Name hullShaderId,
+        in Name domainShaderId,
+        in Name geometryShaderId,
+        in Name fragmentShaderId,
+        in StringView variantName,
+        in u64 defaultStateKey
+    ){
+        this.bindGraphicsPipelineWithOptions(vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, variantName, defaultStateKey, this.m_graphicsLoadOptions);
+    }
+
+    public void bindGraphicsPipeline(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 defaultStateKey){
+        this.bindGraphicsPipeline(vertexShaderId, s_NameNone, s_NameNone, s_NameNone, fragmentShaderId, variantName, defaultStateKey);
+    }
+
+    private void bindMeshletPipelineWithOptions(
+        in Name amplificationShaderId,
+        in Name meshShaderId,
+        in Name fragmentShaderId,
+        in StringView variantName,
+        in u64 defaultStateKey,
+        in GpuMeshletShaderLoadOptions loadOptions
+    ){
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        const u64 effectiveStateKey = this.resolveEffectiveStateKey(defaultStateKey);
+        const u64 loadOptionsKey = loadOptions.cacheKey();
+        GpuBoundAccelStructList effectiveHandles;
+        if(!this.resolveEffectiveAccelStructHandles(effectiveHandles)){
+            this.resetBoundPipelines();
+            return;
+        }
+        if(
+            !this.m_stateDirty
+            && this.m_boundMeshletPipeline.valid()
+            && this.m_boundAmplificationShaderId == amplificationShaderId
+            && this.m_boundMeshShaderId == meshShaderId
+            && this.m_boundFragmentShaderId == fragmentShaderId
+            && StringView(this.m_boundVariant) == effectiveVariant
+            && this.m_boundStateKey == effectiveStateKey
+            && this.m_boundLoadOptionsKey == loadOptionsKey
+            && AccelStructHandleListsEqual(this.m_boundAccelStructHandles, effectiveHandles)
+        )
+            return;
+        const Optional<MeshletPipelineHandle> pipelineOpt = this.m_pipelineCache.acquireOrFindMeshlet(amplificationShaderId, meshShaderId, fragmentShaderId, effectiveVariant, effectiveStateKey, !effectiveHandles.empty(), loadOptions);
+        if(!pipelineOpt.has_value()){
+            this.resetBoundPipelines();
+            this.m_recordingOk = false;
+            return;
+        }
+        this.commitBoundMeshletPipeline(pipelineOpt.value(), amplificationShaderId, meshShaderId, fragmentShaderId, effectiveVariant, effectiveStateKey, loadOptionsKey, effectiveHandles);
+    }
+
+    public void bindMeshletPipeline(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName, in u64 defaultStateKey){
+        this.bindMeshletPipelineWithOptions(amplificationShaderId, meshShaderId, fragmentShaderId, variantName, defaultStateKey, this.m_meshletLoadOptions);
+    }
+
+    private b8 prepareDeclaredRasterPipeline<PipelineT>(
+        in StringView variantName,
+        out StringView outEffectiveVariant,
+        out FramebufferInfo outEffectiveFbInfo,
+        out b8 outHasFbInfo,
+        out u64 outEffectiveStateKey,
+        out GpuBoundAccelStructList outEffectiveHandles
+    ){
+        const u64 defaultStateKey = GpuDeclaredStateKey<PipelineT>();
+        outEffectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        outEffectiveFbInfo = FramebufferInfo();
+        outHasFbInfo = false;
+        if(this.m_framebuffer.valid()){
+            outEffectiveFbInfo = FramebufferInfo(this.m_framebuffer.deref().getFramebufferInfo());
+            outHasFbInfo = true;
+        }
+        else if(GpuDeclaredHasFramebufferInfo<PipelineT>() && this.m_pipelineCache.hasDeclaredShaderLoader()){
+            outEffectiveFbInfo = GpuDeclaredFramebufferInfo<PipelineT>();
+            outHasFbInfo = true;
+        }
+        outEffectiveStateKey = defaultStateKey;
+        if(this.m_hasExplicitStateKey)
+            outEffectiveStateKey = this.m_stateKey;
+        else if(outHasFbInfo)
+            outEffectiveStateKey = CombinePipelineStateKeyWithFramebuffer(defaultStateKey, outEffectiveFbInfo);
+        if(!this.resolveEffectiveAccelStructHandles(outEffectiveHandles)){
+            this.resetBoundPipelines();
+            return false;
+        }
+        return true;
+    }
+
+    public void bindDeclaredGraphicsPipeline<PipelineT>(in StringView variantName){
+        Name vsId = s_NameNone;
+        Name hsId = s_NameNone;
+        Name dsId = s_NameNone;
+        Name gsId = s_NameNone;
+        Name fsId = s_NameNone;
+        GpuDeclaredGraphicsShaderIds<PipelineT>(vsId, hsId, dsId, gsId, fsId);
+        const GpuGraphicsShaderLoadOptions effectiveLoadOptions = MergeDeclaredGraphicsLoadOptions<PipelineT>(this.m_graphicsLoadOptions);
+        const u64 loadOptionsKey = effectiveLoadOptions.cacheKey();
+        StringView effectiveVariant = "";
+        FramebufferInfo effectiveFbInfo;
+        b8 hasFbInfo = false;
+        u64 effectiveStateKey = 0u;
+        GpuBoundAccelStructList effectiveHandles;
+        if(!this.prepareDeclaredRasterPipeline<PipelineT>(variantName, effectiveVariant, effectiveFbInfo, hasFbInfo, effectiveStateKey, effectiveHandles))
+            return;
+        if(
+            !this.m_stateDirty
+            && this.m_boundGraphicsPipeline.valid()
+            && this.m_boundVertexShaderId == vsId
+            && this.m_boundHullShaderId == hsId
+            && this.m_boundDomainShaderId == dsId
+            && this.m_boundGeometryShaderId == gsId
+            && this.m_boundFragmentShaderId == fsId
+            && StringView(this.m_boundVariant) == effectiveVariant
+            && this.m_boundStateKey == effectiveStateKey
+            && this.m_boundLoadOptionsKey == loadOptionsKey
+            && AccelStructHandleListsEqual(this.m_boundAccelStructHandles, effectiveHandles)
+        )
+            return;
+        const Optional<GraphicsPipelineHandle> pipelineOpt = this.m_pipelineCache.acquireDeclaredGraphicsPipeline<PipelineT>(
+            effectiveVariant,
+            effectiveStateKey,
+            effectiveFbInfo,
+            hasFbInfo,
+            !effectiveHandles.empty(),
+            effectiveLoadOptions
+        );
+        if(!pipelineOpt.has_value()){
+            this.resetBoundPipelines();
+            this.m_recordingOk = false;
+            return;
+        }
+        this.commitBoundGraphicsPipeline(pipelineOpt.value(), vsId, hsId, dsId, gsId, fsId, effectiveVariant, effectiveStateKey, loadOptionsKey, effectiveHandles);
+    }
+
+    public void bindDeclaredMeshletPipeline<PipelineT>(in StringView variantName){
+        Name asId = s_NameNone;
+        Name msId = s_NameNone;
+        Name fsId = s_NameNone;
+        GpuDeclaredMeshletShaderIds<PipelineT>(asId, msId, fsId);
+        const GpuMeshletShaderLoadOptions effectiveLoadOptions = MergeDeclaredMeshletLoadOptions<PipelineT>(this.m_meshletLoadOptions);
+        const u64 loadOptionsKey = effectiveLoadOptions.cacheKey();
+        StringView effectiveVariant = "";
+        FramebufferInfo effectiveFbInfo;
+        b8 hasFbInfo = false;
+        u64 effectiveStateKey = 0u;
+        GpuBoundAccelStructList effectiveHandles;
+        if(!this.prepareDeclaredRasterPipeline<PipelineT>(variantName, effectiveVariant, effectiveFbInfo, hasFbInfo, effectiveStateKey, effectiveHandles))
+            return;
+        if(
+            !this.m_stateDirty
+            && this.m_boundMeshletPipeline.valid()
+            && this.m_boundAmplificationShaderId == asId
+            && this.m_boundMeshShaderId == msId
+            && this.m_boundFragmentShaderId == fsId
+            && StringView(this.m_boundVariant) == effectiveVariant
+            && this.m_boundStateKey == effectiveStateKey
+            && this.m_boundLoadOptionsKey == loadOptionsKey
+            && AccelStructHandleListsEqual(this.m_boundAccelStructHandles, effectiveHandles)
+        )
+            return;
+        const Optional<MeshletPipelineHandle> pipelineOpt = this.m_pipelineCache.acquireDeclaredMeshletPipeline<PipelineT>(
+            effectiveVariant,
+            effectiveStateKey,
+            effectiveFbInfo,
+            hasFbInfo,
+            !effectiveHandles.empty(),
+            effectiveLoadOptions
+        );
+        if(!pipelineOpt.has_value()){
+            this.resetBoundPipelines();
+            this.m_recordingOk = false;
+            return;
+        }
+        this.commitBoundMeshletPipeline(pipelineOpt.value(), asId, msId, fsId, effectiveVariant, effectiveStateKey, loadOptionsKey, effectiveHandles);
+    }
+
+    public void declareKernelResources<const usize N>(in GpuResourceBindings<N> bindings){
+        this.m_boundIndirectBufferIdentity = 0u;
+        GpuBoundAccelStructList declared;
+        if(!CollectBoundAccelStructHandles<N>(bindings, declared))
+            this.m_recordingOk = false;
+        if(!AccelStructHandleListsEqual(this.m_declaredAccelStructHandles, declared)){
+            this.m_declaredAccelStructHandles = declared;
+            this.m_stateDirty = true;
+        }
+        this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
+    }
+
+    public ResolvedIndirectBuffer declareKernelResourcesWithIndirect<const usize N, IndirectT>(in GpuResourceBindings<N> bindings, in IndirectT indirectBuf){
+        this.m_boundIndirectBufferIdentity = 0u;
+        const ResolvedIndirectBuffer resolvedIndirect = ResolveIndirectBufferWithRange(this.m_graphics.getDevice(), indirectBuf);
+        if(!resolvedIndirect.buffer.valid())
+            this.m_recordingOk = false;
+        GpuBoundAccelStructList declared;
+        if(!CollectBoundAccelStructHandles<N>(bindings, declared))
+            this.m_recordingOk = false;
+        if(!AccelStructHandleListsEqual(this.m_declaredAccelStructHandles, declared)){
+            this.m_declaredAccelStructHandles = declared;
+            this.m_stateDirty = true;
+        }
+        if(resolvedIndirect.buffer.valid())
+            this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings, resolvedIndirect.buffer.deref(), resolvedIndirect.range);
+        else
+            this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
+        return resolvedIndirect;
+    }
+
+    public GpuParamsSpillHandle uploadKernelParams<T>(in T params){
+        return this.m_pipelineCache.spillAllocator().upload<T>(this.m_graphics, params);
+    }
+
+    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> values){
+        return UploadReadOnlySpanForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values);
+    }
+
+    public GpuBuffer<T> uploadReadOnlyBuffer<T>(in Span<T> values){
+        return UploadReadOnlyBufferForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values);
+    }
+
+    public GpuRawBuffer uploadReadOnlyRaw(in Span<u8> bytes){
+        return UploadReadOnlyRawForCmdContext(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, bytes);
+    }
+
+    public GpuConstant<T> uploadConstant<T>(in T value){
+        return this.m_pipelineCache.spillAllocator().uploadConstant<T>(this.m_graphics, value);
+    }
+
+    public GpuSpan<T> findResidentSpan<T>(in Span<T> values)const{
+        return FindResidentWriteBackSpan<T>(this.m_writeBackState, values);
+    }
+
+    public GpuBuffer<T> findResidentBuffer<T>(in Span<T> values)const{
+        return FindResidentWriteBackBuffer<T>(this.m_writeBackState, values);
+    }
+
+    public GpuRawBuffer findResidentRaw(in Span<u8> bytes)const{
+        return FindResidentWriteBackRaw(this.m_writeBackState, bytes);
+    }
+
+    public b8 hasPendingWriteBack<T>(in Span<T> values)const{
+        return HasPendingWriteBackInState<T>(this.m_writeBackState, values);
+    }
+
+    public b8 hasPendingWriteBackRaw(in Span<u8> bytes)const{
+        return HasPendingWriteBackRawInState(this.m_writeBackState, bytes);
+    }
+
+    public void setPushConstants<T>(in T params){
+        this.m_commandList.setPushConstants(params);
+    }
+
+    public void draw(in u32 vertexCount, in u32 instanceCount, in u32 startVertex, in u32 startInstance){
+        DrawArguments args;
+        args.setVertexCount(vertexCount)
+            .setInstanceCount(instanceCount)
+            .setStartVertexLocation(startVertex)
+            .setStartInstanceLocation(startInstance)
+        ;
+        this.m_commandList.draw(args);
+        this.m_declaredAccelStructHandles.clear();
+    }
+
+    public void drawIndexed(in u32 indexCount, in u32 instanceCount, in u32 startIndex, in i32 baseVertex, in u32 startInstance){
+        DrawArguments args;
+        args.setVertexCount(indexCount)
+            .setInstanceCount(instanceCount)
+            .setStartIndexLocation(startIndex)
+            .setStartVertexLocation(cast<u32>(baseVertex))
+            .setStartInstanceLocation(startInstance)
+        ;
+        this.m_commandList.drawIndexed(args);
+        this.m_declaredAccelStructHandles.clear();
+    }
+
+    private b8 resolveIndirectOffset(in ResolvedIndirectBuffer indirect, in u32 byteOffset, out u32 outEffectiveOffset){
+        if(!ComputeIndirectEffectiveOffset(indirect, byteOffset, outEffectiveOffset)){
+            this.m_recordingOk = false;
+            this.m_declaredAccelStructHandles.clear();
+            return false;
+        }
+        return true;
+    }
+
+    public void drawIndirect(in BufferHandle indirectBuffer, in u32 byteOffset, in u32 drawCount){
+        if(!this.bindIndirectGraphicsState(indirectBuffer)){
+            this.m_declaredAccelStructHandles.clear();
+            return;
+        }
+        this.m_commandList.drawIndirect(byteOffset, drawCount);
+        this.m_declaredAccelStructHandles.clear();
+    }
+
+    public void drawIndirect(in ResolvedIndirectBuffer indirect, in u32 byteOffset, in u32 drawCount){
+        u32 effectiveOffset = 0u;
+        if(!this.resolveIndirectOffset(indirect, byteOffset, effectiveOffset))
+            return;
+        this.drawIndirect(indirect.buffer, effectiveOffset, drawCount);
+    }
+
+    public void drawIndexedIndirect(in BufferHandle indirectBuffer, in u32 byteOffset, in u32 drawCount){
+        if(!this.bindIndirectGraphicsState(indirectBuffer)){
+            this.m_declaredAccelStructHandles.clear();
+            return;
+        }
+        this.m_commandList.drawIndexedIndirect(byteOffset, drawCount);
+        this.m_declaredAccelStructHandles.clear();
+    }
+
+    public void drawIndexedIndirect(in ResolvedIndirectBuffer indirect, in u32 byteOffset, in u32 drawCount){
+        u32 effectiveOffset = 0u;
+        if(!this.resolveIndirectOffset(indirect, byteOffset, effectiveOffset))
+            return;
+        this.drawIndexedIndirect(indirect.buffer, effectiveOffset, drawCount);
+    }
+
+    public void dispatchMesh(in u32 groupX, in u32 groupY, in u32 groupZ){
+        this.m_commandList.dispatchMesh(groupX, groupY, groupZ);
+        this.m_declaredAccelStructHandles.clear();
+    }
+
+    public void dispatchMeshIndirect(in BufferHandle indirectBuffer, in u32 byteOffset, in u32 drawCount){
+        if(!this.bindIndirectMeshletState(indirectBuffer)){
+            this.m_declaredAccelStructHandles.clear();
+            return;
+        }
+        this.m_commandList.dispatchMeshIndirect(byteOffset, drawCount);
+        this.m_declaredAccelStructHandles.clear();
+    }
+
+    public void dispatchMeshIndirect(in ResolvedIndirectBuffer indirect, in u32 byteOffset, in u32 drawCount){
+        u32 effectiveOffset = 0u;
+        if(!this.resolveIndirectOffset(indirect, byteOffset, effectiveOffset))
+            return;
+        this.dispatchMeshIndirect(indirect.buffer, effectiveOffset, drawCount);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

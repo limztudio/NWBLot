@@ -11,11 +11,10 @@
 #include <impl/ecs_render/material/material_typed_private.adhd>
 #include <impl/ecs_render/kernel/instance_transform_patch.adhd>
 #include <impl/ecs_render/kernel/task_graph_scheduling.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/kernel/renderer_constants_private.adhd>
 #include <impl/ecs_render/refraction/types.adhd>
 #include <impl/ecs_render/shared/renderer_frame_bindings.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,0 +1,472 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "paint_stroke_emission.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 EmitPaintLineBatchColorCheck(
+    in Color color,
+    mut b8 hasCachedValidColor,
+    mut u32 cachedR,
+    mut u32 cachedG,
+    mut u32 cachedB,
+    mut u32 cachedA,
+    mut b8 cachedVisible,
+    mut Color cachedPremul
+){
+    const u32 rb = bit_cast<u32>(color.r);
+    const u32 gb = bit_cast<u32>(color.g);
+    const u32 bb = bit_cast<u32>(color.b);
+    const u32 ab = bit_cast<u32>(color.a);
+    if(hasCachedValidColor && rb == cachedR && gb == cachedG && bb == cachedB && ab == cachedA)
+        return true;
+    if(!IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a < 0.0f || color.a > 1.0f){
+        ReportPaintLineInvalidColor();
+        return false;
+    }
+    hasCachedValidColor = true;
+    cachedR = rb;
+    cachedG = gb;
+    cachedB = bb;
+    cachedA = ab;
+    cachedVisible = color.a > 0.0f;
+    cachedPremul = PremultiplyPaintColor(color);
+    return true;
+}
+
+b8 TryFastPaintLineBatchColorCheck(
+    in Color color,
+    mut b8 hasCachedValidColor,
+    mut u32 cachedR,
+    mut u32 cachedG,
+    mut u32 cachedB,
+    mut u32 cachedA,
+    mut b8 cachedVisible,
+    mut Color cachedPremul
+){
+    const u32 rb = bit_cast<u32>(color.r);
+    const u32 gb = bit_cast<u32>(color.g);
+    const u32 bb = bit_cast<u32>(color.b);
+    const u32 ab = bit_cast<u32>(color.a);
+    if(hasCachedValidColor && rb == cachedR && gb == cachedG && bb == cachedB && ab == cachedA)
+        return cachedVisible;
+    if(!IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a <= 0.0f || color.a > 1.0f)
+        return false;
+    hasCachedValidColor = true;
+    cachedR = rb;
+    cachedG = gb;
+    cachedB = bb;
+    cachedA = ab;
+    cachedVisible = true;
+    cachedPremul = PremultiplyPaintColor(color);
+    return true;
+}
+
+b8 EmitPaintSingleLineNoTransform(
+    in PaintClipEntry clipEntry,
+    in PaintLineSegment seg,
+    in b8 hasDefaultThickness,
+    in f32 defaultHalfW,
+    in f32 defaultMinX,
+    in f32 defaultMaxX,
+    in f32 defaultMinY,
+    in f32 defaultMaxY,
+    mut b8 hasCachedValidColor,
+    mut u32 cachedR,
+    mut u32 cachedG,
+    mut u32 cachedB,
+    mut u32 cachedA,
+    mut b8 cachedVisible,
+    mut Color cachedPremul,
+    mut Vector<Vertex> vertices,
+    mut Vector<u32> indices,
+    mut u32 inOutEmittedIndices
+){
+    if(!EmitPaintLineBatchColorCheck(seg.color, hasCachedValidColor, cachedR, cachedG, cachedB, cachedA, cachedVisible, cachedPremul) || !cachedVisible)
+        return true;
+
+    const b8 useSegThickness = seg.thickness != 0.0f && IsFinite(VectorSingle(seg.thickness)) && seg.thickness > 0.0f;
+    if(!useSegThickness && !hasDefaultThickness)
+        return true;
+
+    in Point p0 = seg.start;
+    in Point p1 = seg.end;
+    f32 halfW = defaultHalfW;
+    f32 minX = defaultMinX;
+    f32 maxX = defaultMaxX;
+    f32 minY = defaultMinY;
+    f32 maxY = defaultMaxY;
+    if(useSegThickness){
+        halfW = 0.5f * seg.thickness;
+        minX = clipEntry.rect.x - halfW;
+        maxX = clipEntry.right + halfW;
+        minY = clipEntry.rect.y - halfW;
+        maxY = clipEntry.bottom + halfW;
+    }
+
+    const VectorSingle p0V(p0.x, p0.y, 0.0f, 0.0f);
+    const VectorSingle p1V(p1.x, p1.y, 0.0f, 0.0f);
+    if(!IsFinite(VectorSingle(p0.x, p0.y, p1.x, p1.y)))
+        return true;
+    const VectorSingle endMax = Max(p0V, p1V);
+    const VectorSingle endMin = Min(p0V, p1V);
+    if(endMax.x < minX || endMin.x > maxX || endMax.y < minY || endMin.y > maxY)
+        return true;
+
+    const f32 dx = p1.x - p0.x;
+    const f32 dy = p1.y - p0.y;
+    const VectorSingle lenSqVec(dx * dx + dy * dy);
+    if(!IsFinite(lenSqVec) || lenSqVec.x <= 1.0e-8f)
+        return true;
+
+    const f32 invLen = Rsqrt(lenSqVec).x;
+    return EmitPaintStrokeSegmentPreNormalized(
+        clipEntry, minX, maxX, minY, maxY,
+        p0, p1, dx * invLen, dy * invLen, halfW, cachedPremul, false, false, false, 1.0f,
+        vertices, indices, inOutEmittedIndices
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void EmitPaintLineBatchCore(
+    in b8 recording,
+    in PaintClipEntry clipEntry,
+    in Span<PaintLineSegment> lines,
+    in f32 thickness,
+    in b8 hasTransform,
+    in PaintTransform2D xf,
+    in f32 xfScale,
+    in u32 layer,
+    mut Vector<Vertex> vertices,
+    mut Vector<u32> indices,
+    mut Vector<DrawCommand> commands,
+    mut b8 inOutCommandsOrdered,
+    mut b8 inOutCommandsStrictlyDescending
+){
+    if(!recording){
+        ReportPaintLineRecordingOff();
+        return;
+    }
+    if(lines.empty())
+        return;
+    b8 uniformScale = true;
+    f32 resolvedXfScale = 1.0f;
+    if(hasTransform)
+        uniformScale = TryResolveUniformPaintTransformScale(xf, resolvedXfScale);
+    f32 scaleCheck = xfScale;
+    if(uniformScale)
+        scaleCheck = resolvedXfScale;
+    const f32 scaledDefaultThickness = thickness * scaleCheck;
+    const b8 hasDefaultThickness = IsFinite(VectorSingle(thickness, scaledDefaultThickness, 0.0f, 0.0f).xy) && thickness > 0.0f;
+    if(!(clipEntry.rect.width > 0.0f) || !(clipEntry.rect.height > 0.0f) || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, 0.0f, 0.0f).xy)){
+        for(usize li = 0u; li < lines.size(); ++li){
+            in Color color = lines[li].color;
+            if(!IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a < 0.0f || color.a > 1.0f)
+                ReportPaintLineInvalidColor();
+        }
+        return;
+    }
+
+    const usize maxQuadVertsAvail = (cast<usize>(u32.max) - vertices.size()) / cast<usize>(s_PaintQuadVertexCount);
+    const usize maxQuadIndicesAvail = (cast<usize>(u32.max) - indices.size()) / cast<usize>(s_PaintQuadIndexCount);
+    const usize reserveLines = Min(lines.size(), Min(maxQuadVertsAvail, maxQuadIndicesAvail));
+    if(reserveLines > 0u){
+        ReservePaintVectorGeometric(vertices.size() + reserveLines * cast<usize>(s_PaintQuadVertexCount), vertices);
+        ReservePaintVectorGeometric(indices.size() + reserveLines * cast<usize>(s_PaintQuadIndexCount), indices);
+    }
+
+    const f32 defaultHalfW = 0.5f * scaledDefaultThickness;
+    const f32 defaultMinX = clipEntry.rect.x - defaultHalfW;
+    const f32 defaultMaxX = clipEntry.right + defaultHalfW;
+    const f32 defaultMinY = clipEntry.rect.y - defaultHalfW;
+    const f32 defaultMaxY = clipEntry.bottom + defaultHalfW;
+
+    const u32 firstBatchIndex = cast<u32>(indices.size());
+    u32 emittedIndices = 0u;
+
+    b8 hasCachedValidColor = false;
+    u32 cachedR = 0u;
+    u32 cachedG = 0u;
+    u32 cachedB = 0u;
+    u32 cachedA = 0u;
+    b8 cachedVisible = false;
+    Color cachedPremul;
+
+    if(!hasTransform){
+        const usize lineCount = lines.size();
+        usize li = 0u;
+        if(hasDefaultThickness){
+            const VectorSingle defMinXV(defaultMinX);
+            const VectorSingle defMaxXV(defaultMaxX);
+            const VectorSingle defMinYV(defaultMinY);
+            const VectorSingle defMaxYV(defaultMaxY);
+            const VectorSingle clipMinXV(clipEntry.rect.x);
+            const VectorSingle clipMaxXV(clipEntry.right);
+            const VectorSingle clipMinYV(clipEntry.rect.y);
+            const VectorSingle clipMaxYV(clipEntry.bottom);
+            const VectorSingle defHalfWV(defaultHalfW);
+            const VectorSingle epsLenV(1.0e-8f);
+            const VectorSingle maxFinV(3.4028234e38f);
+            b8 brokeEarly = false;
+            while(li + 4u <= lineCount){
+                in PaintLineSegment seg0 = lines[li];
+                in PaintLineSegment seg1 = lines[li + 1u];
+                in PaintLineSegment seg2 = lines[li + 2u];
+                in PaintLineSegment seg3 = lines[li + 3u];
+                b8 simdReady =
+                    seg0.thickness == 0.0f
+                    && seg1.thickness == 0.0f
+                    && seg2.thickness == 0.0f
+                    && seg3.thickness == 0.0f;
+                Color premul0;
+                Color premul1;
+                Color premul2;
+                Color premul3;
+                if(simdReady){
+                    simdReady = TryFastPaintLineBatchColorCheck(seg0.color, hasCachedValidColor, cachedR, cachedG, cachedB, cachedA, cachedVisible, cachedPremul);
+                    if(simdReady){
+                        premul0 = cachedPremul;
+                        simdReady = TryFastPaintLineBatchColorCheck(seg1.color, hasCachedValidColor, cachedR, cachedG, cachedB, cachedA, cachedVisible, cachedPremul);
+                    }
+                    if(simdReady){
+                        premul1 = cachedPremul;
+                        simdReady = TryFastPaintLineBatchColorCheck(seg2.color, hasCachedValidColor, cachedR, cachedG, cachedB, cachedA, cachedVisible, cachedPremul);
+                    }
+                    if(simdReady){
+                        premul2 = cachedPremul;
+                        simdReady = TryFastPaintLineBatchColorCheck(seg3.color, hasCachedValidColor, cachedR, cachedG, cachedB, cachedA, cachedVisible, cachedPremul);
+                    }
+                    if(simdReady)
+                        premul3 = cachedPremul;
+                }
+                if(simdReady){
+                    const VectorSingle sx(seg0.start.x, seg1.start.x, seg2.start.x, seg3.start.x);
+                    const VectorSingle sy(seg0.start.y, seg1.start.y, seg2.start.y, seg3.start.y);
+                    const VectorSingle ex(seg0.end.x, seg1.end.x, seg2.end.x, seg3.end.x);
+                    const VectorSingle ey(seg0.end.y, seg1.end.y, seg2.end.y, seg3.end.y);
+                    if(IsFinite(sx) && IsFinite(sy) && IsFinite(ex) && IsFinite(ey)){
+                        const VectorSingle minX4 = Min(sx, ex);
+                        const VectorSingle maxX4 = Max(sx, ex);
+                        const VectorSingle minY4 = Min(sy, ey);
+                        const VectorSingle maxY4 = Max(sy, ey);
+                        const VectorSingle inPadded = VectorAndInt(
+                            VectorAndInt(VectorGreaterOrEqual(maxX4, defMinXV), VectorLessOrEqual(minX4, defMaxXV)),
+                            VectorAndInt(VectorGreaterOrEqual(maxY4, defMinYV), VectorLessOrEqual(minY4, defMaxYV))
+                        );
+                        const VectorSingle dx4 = ex - sx;
+                        const VectorSingle dy4 = ey - sy;
+                        const VectorSingle lenSq4 = dx4 * dx4 + dy4 * dy4;
+                        const VectorSingle validLen = VectorAndInt(VectorGreater(lenSq4, epsLenV), VectorLess(lenSq4, maxFinV));
+                        const VectorSingle activeMaskV = VectorAndInt(inPadded, validLen);
+                        const u32 activeMask = VectorMoveMask(activeMaskV) & 0xFu;
+                        if(activeMask != 0u){
+                            const VectorSingle safeLenSq = VectorSelect(VectorSingle(1.0f), lenSq4, activeMaskV);
+                            const VectorSingle invLen4 = Rsqrt(safeLenSq);
+                            const VectorSingle ux4 = dx4 * invLen4;
+                            const VectorSingle uy4 = dy4 * invLen4;
+                            const VectorSingle nx4 = -uy4 * defHalfWV;
+                            const VectorSingle ny4 = ux4 * defHalfWV;
+                            const VectorSingle trivV = VectorAndInt(
+                                VectorAndInt(VectorGreaterOrEqual(minX4, clipMinXV), VectorLessOrEqual(maxX4, clipMaxXV)),
+                                VectorAndInt(VectorGreaterOrEqual(minY4, clipMinYV), VectorLessOrEqual(maxY4, clipMaxYV))
+                            );
+                            const u32 trivMask = VectorMoveMask(trivV) & 0xFu;
+                            const Array<f32, 4u> uxA(ux4.x, ux4.y, ux4.z, ux4.w);
+                            const Array<f32, 4u> uyA(uy4.x, uy4.y, uy4.z, uy4.w);
+                            const Array<f32, 4u> nxA(nx4.x, nx4.y, nx4.z, nx4.w);
+                            const Array<f32, 4u> nyA(ny4.x, ny4.y, ny4.z, ny4.w);
+                            const Array<Color, 4u> premulA(premul0, premul1, premul2, premul3);
+                            for(u32 k = 0u; k < 4u; ++k){
+                                if((activeMask & (1u << k)) == 0u)
+                                    continue;
+                                in PaintLineSegment seg = lines[li + cast<usize>(k)];
+                                if((trivMask & (1u << k)) != 0u){
+                                    const f32 nxk = nxA[k];
+                                    const f32 nyk = nyA[k];
+                                    const Color ck = premulA[k];
+                                    if(!PushSolidQuadToBuffers(
+                                        Point(seg.start.x + nxk, seg.start.y + nyk),
+                                        Point(seg.end.x + nxk, seg.end.y + nyk),
+                                        Point(seg.end.x - nxk, seg.end.y - nyk),
+                                        Point(seg.start.x - nxk, seg.start.y - nyk),
+                                        ck, ck, ck, ck, vertices, indices, emittedIndices
+                                    )){
+                                        brokeEarly = true;
+                                        break;
+                                    }
+                                }
+                                else{
+                                    if(!EmitPaintStrokeSegmentPreNormalized(
+                                        clipEntry, defaultMinX, defaultMaxX, defaultMinY, defaultMaxY,
+                                        seg.start, seg.end, uxA[k], uyA[k], defaultHalfW, premulA[k],
+                                        false, false, false, 1.0f, vertices, indices, emittedIndices
+                                    )){
+                                        brokeEarly = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if(brokeEarly)
+                            break;
+                        li += 4u;
+                        continue;
+                    }
+                }
+                for(usize sub = 0u; sub < 4u; ++sub){
+                    if(!EmitPaintSingleLineNoTransform(
+                        clipEntry, lines[li], hasDefaultThickness, defaultHalfW, defaultMinX, defaultMaxX, defaultMinY, defaultMaxY,
+                        hasCachedValidColor, cachedR, cachedG, cachedB, cachedA, cachedVisible, cachedPremul,
+                        vertices, indices, emittedIndices
+                    )){
+                        brokeEarly = true;
+                        break;
+                    }
+                    ++li;
+                }
+                if(brokeEarly)
+                    break;
+            }
+        }
+        while(li < lineCount){
+            if(!EmitPaintSingleLineNoTransform(
+                clipEntry, lines[li], hasDefaultThickness, defaultHalfW, defaultMinX, defaultMaxX, defaultMinY, defaultMaxY,
+                hasCachedValidColor, cachedR, cachedG, cachedB, cachedA, cachedVisible, cachedPremul,
+                vertices, indices, emittedIndices
+            ))
+                break;
+            ++li;
+        }
+    }
+    else{
+        for(usize li = 0u; li < lines.size(); ++li){
+            in PaintLineSegment seg = lines[li];
+            if(!EmitPaintLineBatchColorCheck(seg.color, hasCachedValidColor, cachedR, cachedG, cachedB, cachedA, cachedVisible, cachedPremul) || !cachedVisible)
+                continue;
+
+            const b8 useSegThickness = seg.thickness != 0.0f && IsFinite(VectorSingle(seg.thickness)) && seg.thickness > 0.0f;
+            if(!useSegThickness && !hasDefaultThickness)
+                continue;
+
+            Point p0 = seg.start;
+            Point p1 = seg.end;
+            f32 halfW = defaultHalfW;
+            f32 minX = defaultMinX;
+            f32 maxX = defaultMaxX;
+            f32 minY = defaultMinY;
+            f32 maxY = defaultMaxY;
+
+            const f32 ldx = seg.end.x - seg.start.x;
+            const f32 ldy = seg.end.y - seg.start.y;
+            const VectorSingle lLenSqVec(ldx * ldx + ldy * ldy);
+            if(!IsFinite(lLenSqVec) || lLenSqVec.x <= 1.0e-8f)
+                continue;
+            p0 = ApplyPaintTransform(xf, p0);
+            p1 = ApplyPaintTransform(xf, p1);
+            if(uniformScale){
+                if(useSegThickness){
+                    const f32 resolvedThickness = seg.thickness * resolvedXfScale;
+                    if(!IsFinite(VectorSingle(resolvedThickness)) || !(resolvedThickness > 0.0f))
+                        continue;
+                    halfW = 0.5f * resolvedThickness;
+                    minX = clipEntry.rect.x - halfW;
+                    maxX = clipEntry.right + halfW;
+                    minY = clipEntry.rect.y - halfW;
+                    maxY = clipEntry.bottom + halfW;
+                }
+            }
+            else{
+                f32 rawThickness = thickness;
+                if(useSegThickness)
+                    rawThickness = seg.thickness;
+                const f32 invLLen = Rsqrt(lLenSqVec).x;
+                const f32 perpScale = ComputePaintTransformedPerpScale(xf, ldx * invLLen, ldy * invLLen);
+                const f32 resolvedThickness = rawThickness * perpScale;
+                if(!IsFinite(VectorSingle(resolvedThickness)) || !(resolvedThickness > 0.0f))
+                    continue;
+                halfW = 0.5f * resolvedThickness;
+                minX = clipEntry.rect.x - halfW;
+                maxX = clipEntry.right + halfW;
+                minY = clipEntry.rect.y - halfW;
+                maxY = clipEntry.bottom + halfW;
+            }
+            const VectorSingle p0V(p0.x, p0.y, 0.0f, 0.0f);
+            const VectorSingle p1V(p1.x, p1.y, 0.0f, 0.0f);
+            if(!IsFinite(VectorSingle(p0.x, p0.y, p1.x, p1.y)))
+                continue;
+            const VectorSingle endMax = Max(p0V, p1V);
+            const VectorSingle endMin = Min(p0V, p1V);
+            if(endMax.x < minX || endMin.x > maxX || endMax.y < minY || endMin.y > maxY)
+                continue;
+
+            const f32 dx = p1.x - p0.x;
+            const f32 dy = p1.y - p0.y;
+            const VectorSingle lenSqVec(dx * dx + dy * dy);
+            if(!IsFinite(lenSqVec) || lenSqVec.x <= 1.0e-8f)
+                continue;
+
+            const f32 invLen = Rsqrt(lenSqVec).x;
+            if(!EmitPaintStrokeSegmentPreNormalized(
+                clipEntry, minX, maxX, minY, maxY,
+                p0, p1, dx * invLen, dy * invLen, halfW, cachedPremul, false, false, false, 1.0f,
+                vertices, indices, emittedIndices
+            ))
+                break;
+        }
+    }
+
+    AppendPaintCommand(
+        clipEntry, firstBatchIndex, emittedIndices, layer, PaintMaterial::Solid,
+        u32.max, u32.max, 0u, u32.max, u32.max,
+        commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+    );
+}
+
+void EmitPaintLineBatch(
+    in b8 recording,
+    in PaintClipEntry clipEntry,
+    in Span<PaintLineSegment> lines,
+    in f32 thickness,
+    in u32 layer,
+    mut Vector<Vertex> vertices,
+    mut Vector<u32> indices,
+    mut Vector<DrawCommand> commands,
+    mut b8 inOutCommandsOrdered,
+    mut b8 inOutCommandsStrictlyDescending
+){
+    EmitPaintLineBatchCore(
+        recording, clipEntry, lines, thickness, false, PaintTransformIdentity(), 1.0f,
+        layer, vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+    );
+}
+
+void EmitPaintLineBatchTransformed(
+    in b8 recording,
+    in PaintClipEntry clipEntry,
+    in Span<PaintLineSegment> lines,
+    in f32 thickness,
+    in PaintTransform2D xf,
+    in f32 xfScale,
+    in u32 layer,
+    mut Vector<Vertex> vertices,
+    mut Vector<u32> indices,
+    mut Vector<DrawCommand> commands,
+    mut b8 inOutCommandsOrdered,
+    mut b8 inOutCommandsStrictlyDescending
+){
+    EmitPaintLineBatchCore(
+        recording, clipEntry, lines, thickness, true, xf, xfScale,
+        layer, vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

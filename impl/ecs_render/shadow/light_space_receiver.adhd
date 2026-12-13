@@ -18,7 +18,7 @@
 #include "impl/ecs_render/csg/context_types.adhd"
 #if NWB_LIGHT_SPACE_CSG_ENABLED
 #include "impl/ecs_render/mesh/view_ray.adhd"
-#include "impl/ecs_render/csg/interval_sample_state.adhd"
+#include "impl/ecs_render/csg/context_access.adhd"
 #include "impl/ecs_render/csg/removed_cap_sample.adhd"
 #endif
 

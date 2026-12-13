@@ -11,7 +11,7 @@
 #include <impl/ecs_render/deferred/lighting_stage_builder.adhd>
 #include <impl/ecs_render/deferred/task_graph_suffix_builder.adhd>
 #include <impl/ecs_render/kernel/task_graph_clear_timing.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/material/task_graph_object_geometry_cache.adhd>
 #include <impl/ecs_render/optics/task_graph_optical_scene_upload.adhd>
@@ -20,7 +20,6 @@
 #include <impl/ecs_render/reflection/frame_graph_reflection_resolve.adhd>
 #include <impl/ecs_render/refraction/task_graph_refraction_resolve.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
-#include <impl/ecs_render/kernel/graphics_prefix_timing_ticket.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

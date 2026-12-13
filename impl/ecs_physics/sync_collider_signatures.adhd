@@ -1,0 +1,376 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_mesh/components.adhd>
+#include <impl/ecs_physics/sync_mesh_terrain.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u64 ComputeEcsInlineMeshHash(in Span<f32x4> vertices, in Span<u32> indices){
+    u64 h = PhysicsHashMixU64(0x243F6A8885A308D3u, cast<u64>(vertices.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(indices.size()));
+    for(usize vi = 0u; vi < vertices.size(); ++vi)
+        h = PhysicsHashMixVec4(h, VectorSingle(vertices[vi]));
+    for(usize ii = 0u; ii < indices.size(); ++ii)
+        h = PhysicsHashMixU64(h, cast<u64>(indices[ii]));
+    return h;
+}
+
+u64 MixColliderCompoundSubShapeInlineSignatureWithDepth(in u64 hIn, in CompoundSubShapeEntry sub, in u32 depth){
+    u64 h = PhysicsHashMixU64(hIn, cast<u64>(sub.shapeType));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.localPosition));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.localRotation));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.center));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.center2));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.halfExtents));
+    h = PhysicsHashMixF32(h, sub.radius);
+    h = PhysicsHashMixF32(h, sub.topRadius);
+    h = PhysicsHashMixF32(h, sub.cylinderHalfHeight);
+    h = PhysicsHashMixF32(h, sub.skinRadius);
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.planeNormalOffset));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.isBox));
+    h = PhysicsHashMixF32(h, sub.density);
+    h = PhysicsHashMixU64(h, cast<u64>(sub.overrideMaterial));
+    if(sub.overrideMaterial)
+        h = MixColliderSurfaceMaterialHash(h, sub.material);
+    h = PhysicsHashMixU64(h, cast<u64>(sub.cullBackfaces));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.heightfieldRows));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.heightfieldCols));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.heightfieldHeights.size()));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.heightfieldScale));
+    h = PhysicsHashMixF32(h, sub.heightfieldThickness);
+    h = PhysicsHashMixU64(h, cast<u64>(sub.heightfieldFlipDiagonal));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.heightfieldCellHoles.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.scaledChildType));
+    h = PhysicsHashMixVec4(h, VectorSingle(sub.scaledFactor));
+    h = PhysicsHashMixU64(h, cast<u64>(sub.compoundSubShapes.size()));
+    if(depth < 7u){
+        for(usize i = 0u; i < sub.compoundSubShapes.size(); ++i)
+            h = MixColliderCompoundSubShapeInlineSignatureWithDepth(h, sub.compoundSubShapes[i], depth + 1u);
+    }
+    h = PhysicsHashMixU64(h, cast<u64>(sub.hullPoints.size()));
+    for(usize i = 0u; i < sub.hullPoints.size(); ++i)
+        h = PhysicsHashMixVec4(h, VectorSingle(sub.hullPoints[i]));
+    return PhysicsHashMixU64(h, ComputeEcsInlineMeshHash(
+        Span<f32x4>(sub.meshVertices.data(), sub.meshVertices.size()),
+        Span<u32>(sub.meshIndices.data(), sub.meshIndices.size())
+    ));
+}
+
+u64 MixColliderCompoundSubShapeInlineSignature(in u64 hIn, in CompoundSubShapeEntry sub){
+    return MixColliderCompoundSubShapeInlineSignatureWithDepth(hIn, sub, 0u);
+}
+
+u64 MixColliderShapeEntryInlineSignature(in u64 hIn, in ColliderShapeEntry e){
+    u64 h = PhysicsHashMixU64(hIn, cast<u64>(e.shapeType));
+    h = PhysicsHashMixU64(h, cast<u64>(e.isBox));
+    h = PhysicsHashMixU64(h, cast<u64>(e.updateBodyMass));
+    h = PhysicsHashMixU64(h, cast<u64>(e.autoConvexDecompose));
+    h = PhysicsHashMixU64(h, cast<u64>(e.enablePostSolveEvents));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.center));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.center2));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.halfExtents));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.localRotation));
+    h = PhysicsHashMixF32(h, e.radius);
+    h = PhysicsHashMixF32(h, e.skinRadius);
+    h = PhysicsHashMixF32(h, e.cylinderHalfHeight);
+    h = PhysicsHashMixF32(h, e.topRadius);
+    h = PhysicsHashMixVec4(h, VectorSingle(e.planeNormalOffset));
+    h = PhysicsHashMixU64(h, cast<u64>(e.hullPoints.size()));
+    for(usize i = 0u; i < e.hullPoints.size(); ++i)
+        h = PhysicsHashMixVec4(h, VectorSingle(e.hullPoints[i]));
+    h = PhysicsHashMixU64(h, ComputeEcsInlineMeshHash(
+        Span<f32x4>(e.meshVertices.data(), e.meshVertices.size()),
+        Span<u32>(e.meshIndices.data(), e.meshIndices.size())
+    ));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldRows));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldCols));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldHeights.size()));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.heightfieldScale));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldFlipDiagonal));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldCellHoles.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainClosed));
+    h = PhysicsHashMixF32(h, e.chainRadius);
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainPoints.size()));
+    for(usize i = 0u; i < e.chainPoints.size(); ++i)
+        h = PhysicsHashMixVec4(h, VectorSingle(e.chainPoints[i]));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainMaterials.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainSegmentMaterialIndices.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainHasGhostStart));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainHasGhostEnd));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.chainGhostStart));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.chainGhostEnd));
+    h = PhysicsHashMixU64(h, cast<u64>(e.compoundSubShapes.size()));
+    for(usize i = 0u; i < e.compoundSubShapes.size(); ++i)
+        h = MixColliderCompoundSubShapeInlineSignature(h, e.compoundSubShapes[i]);
+    h = PhysicsHashMixU64(h, cast<u64>(e.scaledChildType));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.scaledFactor));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.sdfBoundsMin));
+    h = PhysicsHashMixVec4(h, VectorSingle(e.sdfBoundsMax));
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfDimX));
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfDimY));
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfDimZ));
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfDistances.size()));
+    for(usize i = 0u; i < e.sdfDistances.size(); ++i)
+        h = PhysicsHashMixF32(h, e.sdfDistances[i]);
+    h = PhysicsHashMixF32(h, e.sdfMargin);
+    h = PhysicsHashMixF32(h, e.sdfPadding);
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfIsClosed));
+    h = PhysicsHashMixU64(h, cast<u64>(e.sdfBuildFromMesh));
+    h = PhysicsHashMixU64(h, cast<u64>(e.vhacdMaxHulls));
+    h = PhysicsHashMixU64(h, cast<u64>(e.vhacdMaxRecursionDepth));
+    h = PhysicsHashMixF32(h, e.vhacdConcavityThreshold);
+    h = PhysicsHashMixU64(h, cast<u64>(e.vhacdMaxVerticesPerHull));
+    h = PhysicsHashMixF32(h, e.vhacdMinVolumeRatio);
+    h = PhysicsHashMixU64(h, cast<u64>(e.vhacdEnableArbitraryPlanes));
+    h = PhysicsHashMixU64(h, cast<u64>(e.vhacdEnableHullMerging));
+    h = PhysicsHashMixF32(h, e.vhacdMergeVolumeTolerance);
+    h = PhysicsHashMixU64(h, cast<u64>(e.syncCsgCuts));
+    h = PhysicsHashMixU64(h, cast<u64>(e.syncSkinnedMesh));
+    return PhysicsHashMixU64(h, cast<u64>(e.useMeshComponentFallback));
+}
+
+u64 ComputeColliderInlineFailureSignature(in ColliderComponent col){
+    u64 h = MixColliderShapeEntryInlineSignature(0x9E3779B97F4A7C15u, col.primaryShape);
+    h = PhysicsHashMixU64(h, cast<u64>(col.extraShapes.size()));
+    for(usize i = 0u; i < col.extraShapes.size(); ++i)
+        h = MixColliderShapeEntryInlineSignature(h, col.extraShapes[i]);
+    if(h == 0u)
+        h = 1u;
+    return h;
+}
+
+b8 EcsColliderShapeCanUseMeshFallback(in ColliderShapeEntry entry){
+    if(!entry.useMeshComponentFallback)
+        return false;
+    ShapeType targetType = entry.shapeType;
+    if(targetType == ShapeType::Scaled)
+        targetType = entry.scaledChildType;
+    if(targetType == ShapeType::Mesh){
+        return !entry.collisionMeshAsset.valid()
+            && !entry.meshAsset.valid()
+            && !entry.compoundHullAsset.valid()
+            && entry.meshVertices.empty()
+            && entry.meshIndices.empty();
+    }
+    if(targetType == ShapeType::Sdf && (entry.sdfBuildFromMesh || entry.sdfDistances.empty())){
+        return !entry.sdfAsset.valid()
+            && !entry.collisionMeshAsset.valid()
+            && !entry.meshAsset.valid()
+            && !entry.compoundHullAsset.valid()
+            && entry.meshVertices.empty()
+            && entry.meshIndices.empty();
+    }
+    if(targetType == ShapeType::Hull && !entry.isBox){
+        return !entry.convexHullAsset.valid()
+            && !entry.compoundHullAsset.valid()
+            && !entry.meshAsset.valid()
+            && entry.hullPoints.empty();
+    }
+    if(targetType == ShapeType::Compound && entry.autoConvexDecompose && entry.compoundSubShapes.empty()){
+        return !entry.compoundShapeAsset.valid()
+            && !entry.collisionMeshAsset.valid()
+            && !entry.meshAsset.valid()
+            && !entry.compoundHullAsset.valid()
+            && entry.meshVertices.empty()
+            && entry.meshIndices.empty();
+    }
+    return false;
+}
+
+b8 EcsColliderCanUseMeshFallback(in ColliderComponent col){
+    if(EcsColliderShapeCanUseMeshFallback(col.primaryShape))
+        return true;
+    for(usize i = 0u; i < col.extraShapes.size(); ++i){
+        if(EcsColliderShapeCanUseMeshFallback(col.extraShapes[i]))
+            return true;
+    }
+    return false;
+}
+
+AssetRef<Mesh> ResolveEcsShapeEntryFallbackMeshAsset(in EntityID entity, in ColliderShapeEntry entry, in World world){
+    if(!EcsColliderShapeCanUseMeshFallback(entry) || !entity.valid() || !world.alive(entity) || !world.hasComponent<MeshComponent>(entity))
+        return AssetRef<Mesh>();
+    return world.getComponent<MeshComponent>(entity).mesh;
+}
+
+u64 ComputeEcsColliderFallbackSignature(in EntityID entity, in ColliderComponent col, in World world){
+    u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, FoldNameHash64(ResolveEcsShapeEntryFallbackMeshAsset(entity, col.primaryShape, world).name().hash()));
+    h = PhysicsHashMixU64(h, cast<u64>(col.extraShapes.size()));
+    for(usize i = 0u; i < col.extraShapes.size(); ++i)
+        h = PhysicsHashMixU64(h, FoldNameHash64(ResolveEcsShapeEntryFallbackMeshAsset(entity, col.extraShapes[i], world).name().hash()));
+    if(h == 0u)
+        h = 1u;
+    return h;
+}
+
+u64 MixColliderCompoundSubShapeAssetSignatureWithDepth(in u64 hIn, in CompoundSubShapeEntry sub, in u32 depth){
+    u64 h = PhysicsHashMixU64(hIn, FoldNameHash64(sub.meshAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.convexHullAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.collisionMeshAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.chainAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.sdfAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.heightfieldAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.compoundShapeAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.compoundHullAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(sub.materialAsset.name().hash()));
+    if(depth < 7u){
+        for(usize i = 0u; i < sub.compoundSubShapes.size(); ++i)
+            h = MixColliderCompoundSubShapeAssetSignatureWithDepth(h, sub.compoundSubShapes[i], depth + 1u);
+    }
+    return h;
+}
+
+u64 MixColliderShapeEntryAssetSignature(in u64 hIn, in ColliderShapeEntry e){
+    u64 h = PhysicsHashMixU64(hIn, cast<u64>(e.shapeType));
+    h = PhysicsHashMixU64(h, cast<u64>(e.autoConvexDecompose));
+    h = PhysicsHashMixU64(h, cast<u64>(e.useMeshComponentFallback));
+    h = PhysicsHashMixU64(h, cast<u64>(e.scaledChildType));
+    h = PhysicsHashMixU64(h, cast<u64>(e.meshVertices.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.meshIndices.size()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.meshAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.convexHullAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.compoundHullAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.collisionMeshAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.heightfieldAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.sdfAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.chainAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.compoundShapeAsset.name().hash()));
+    h = PhysicsHashMixU64(h, FoldNameHash64(e.materialAsset.name().hash()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldMaterialAssets.size()));
+    for(usize i = 0u; i < e.heightfieldMaterialAssets.size(); ++i)
+        h = PhysicsHashMixU64(h, FoldNameHash64(e.heightfieldMaterialAssets[i].name().hash()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.chainMaterialAssets.size()));
+    for(usize i = 0u; i < e.chainMaterialAssets.size(); ++i)
+        h = PhysicsHashMixU64(h, FoldNameHash64(e.chainMaterialAssets[i].name().hash()));
+    h = PhysicsHashMixU64(h, cast<u64>(e.compoundSubShapes.size()));
+    for(usize i = 0u; i < e.compoundSubShapes.size(); ++i)
+        h = MixColliderCompoundSubShapeAssetSignatureWithDepth(h, e.compoundSubShapes[i], 0u);
+    return h;
+}
+
+u64 ComputeColliderAssetFailureSignature(in ColliderComponent col, in u64 fallbackMeshSig){
+    u64 h = PhysicsHashMixU64(0x9E3779B97F4A7C15u, fallbackMeshSig);
+    h = MixColliderShapeEntryAssetSignature(h, col.primaryShape);
+    h = PhysicsHashMixU64(h, cast<u64>(col.extraShapes.size()));
+    for(usize i = 0u; i < col.extraShapes.size(); ++i)
+        h = MixColliderShapeEntryAssetSignature(h, col.extraShapes[i]);
+    if(h == 0u)
+        h = 1u;
+    return h;
+}
+
+b8 MatchesFailedColliderAssets(in EcsEntityPhysicsRecord rec, in ColliderComponent col, in Name primaryFallbackMeshName, in u64 sig){
+    Name expectedMeshAsset = col.primaryShape.meshAsset.name();
+    if(!col.primaryShape.meshAsset.valid())
+        expectedMeshAsset = primaryFallbackMeshName;
+    return rec.failedMeshSignature != 0u
+        && rec.failedMeshSignature == sig
+        && rec.failedMeshAsset == expectedMeshAsset
+        && rec.failedHullAsset == col.primaryShape.convexHullAsset.name()
+        && rec.failedCompoundHullAsset == col.primaryShape.compoundHullAsset.name()
+        && rec.failedCollisionMeshAsset == col.primaryShape.collisionMeshAsset.name()
+        && rec.failedHeightfieldAsset == col.primaryShape.heightfieldAsset.name()
+        && rec.failedSdfAsset == col.primaryShape.sdfAsset.name()
+        && rec.failedChainAsset == col.primaryShape.chainAsset.name()
+        && rec.failedCompoundShapeAsset == col.primaryShape.compoundShapeAsset.name()
+        && rec.failedMaterialAsset == col.primaryShape.materialAsset.name();
+}
+
+b8 CanUpdateEcsShapeEntryInPlace(
+    in ShapeType entryType,
+    in b8 autoDecompose,
+    in b8 isCompoundHull,
+    in b8 recDecomposed,
+    in ShapeId existingShapeId,
+    in PhysicsWorld physicsWorld
+){
+    if(recDecomposed)
+        return false;
+    if(entryType != ShapeType::Compound && (autoDecompose || isCompoundHull))
+        return false;
+    const Expected<ShapeType> curType = physicsWorld.tryGetShapeType(existingShapeId);
+    return curType.has_value() && curType.value() == entryType;
+}
+
+b8 EcsCompoundSubShapesHaveAssetRefsWithDepth(in Vector<CompoundSubShapeEntry> subs, in u32 depth){
+    if(depth >= 8u)
+        return false;
+    for(usize i = 0u; i < subs.size(); ++i){
+        in CompoundSubShapeEntry sub = subs[i];
+        if(
+            sub.meshAsset.valid()
+            || sub.collisionMeshAsset.valid()
+            || sub.convexHullAsset.valid()
+            || sub.chainAsset.valid()
+            || sub.sdfAsset.valid()
+            || sub.heightfieldAsset.valid()
+            || sub.compoundShapeAsset.valid()
+            || sub.compoundHullAsset.valid()
+            || sub.materialAsset.valid()
+            || EcsCompoundSubShapesHaveAssetRefsWithDepth(sub.compoundSubShapes, depth + 1u)
+        )
+            return true;
+    }
+    return false;
+}
+
+b8 EcsColliderEntryHasAssetRefs(in ColliderShapeEntry entry){
+    if(
+        entry.meshAsset.valid()
+        || entry.collisionMeshAsset.valid()
+        || entry.convexHullAsset.valid()
+        || entry.compoundHullAsset.valid()
+        || entry.heightfieldAsset.valid()
+        || entry.sdfAsset.valid()
+        || entry.chainAsset.valid()
+        || entry.compoundShapeAsset.valid()
+        || entry.materialAsset.valid()
+    )
+        return true;
+    for(usize i = 0u; i < entry.heightfieldMaterialAssets.size(); ++i){
+        if(entry.heightfieldMaterialAssets[i].valid())
+            return true;
+    }
+    for(usize i = 0u; i < entry.chainMaterialAssets.size(); ++i){
+        if(entry.chainMaterialAssets[i].valid())
+            return true;
+    }
+    return EcsCompoundSubShapesHaveAssetRefsWithDepth(entry.compoundSubShapes, 0u);
+}
+
+u64 ResolveEcsAttachedInlineMeshTopologySignature(
+    in ShapeId shapeId,
+    in ColliderShapeEntry entry,
+    in Span<f32x4> meshVerts,
+    in Span<u32> meshIndices,
+    in VectorSingle signedScale,
+    in PhysicsWorld physicsWorld
+){
+    if(
+        !shapeId.valid()
+        || shapeId.index >= cast<u32>(physicsWorld.m_shapes.size())
+        || entry.shapeType != ShapeType::Mesh
+        || entry.autoConvexDecompose
+        || entry.compoundHullAsset.valid()
+        || entry.collisionMeshAsset.valid()
+        || entry.meshAsset.valid()
+        || meshVerts.empty()
+        || meshIndices.size() < 3u
+    )
+        return 0u;
+    in Shape s = physicsWorld.m_shapes[shapeId.index];
+    if(s.type != ShapeType::Mesh || s.geometryIndex >= physicsWorld.m_meshShapes.size())
+        return 0u;
+    if(physicsWorld.m_meshShapes[s.geometryIndex].triangles.size() * 3u != meshIndices.size())
+        return 0u;
+    const b8 isMirrored = (signedScale.x * signedScale.y * signedScale.z) < 0.0f;
+    return ComputeEcsMeshEntryTopologySignature(meshIndices, meshVerts.size(), entry.skinRadius, entry.cullBackfaces, isMirrored);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

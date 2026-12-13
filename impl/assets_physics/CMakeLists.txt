@@ -6,6 +6,10 @@ nwb_target_adhd_sources(nwb_assets_physics_data_types
         "${CMAKE_CURRENT_LIST_DIR}/physics_asset_binary_codec.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/physics_rig_assets.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/physics_rig_binary_codec.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/soft_body_binary_codec.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/ragdoll_binary_codec.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/articulation_binary_codec.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/vehicle_binary_codec.adhd"
 )
 target_link_libraries(nwb_assets_physics_data_types PUBLIC nwb_assets nwb_physics)
 
@@ -43,6 +47,10 @@ if(NWB_BUILD_PIPELINE)
             "${CMAKE_CURRENT_LIST_DIR}/runtime_components.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/cook_physics_assets.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/cook_physics_rig_assets.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/cook_soft_body_asset.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/cook_ragdoll_asset.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/cook_articulation_asset.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/cook_vehicle_asset.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/cook_components.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/cook_subsystem_components.adhd"
     )

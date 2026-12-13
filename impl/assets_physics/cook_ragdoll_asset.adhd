@@ -1,0 +1,443 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_physics/cook_physics_rig_assets.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ParseRigRagdollJointPresetValue(in Path file, in MetascriptValue fieldVal, in StringView prefix, mut RagdollJointPreset outPreset){
+    const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, "preset");
+    if(!text.has_value())
+        return false;
+    const StringView s = text.value();
+    if(s == "free") outPreset = RagdollJointPreset::Free;
+    else if(s == "locked") outPreset = RagdollJointPreset::Locked;
+    else if(s == "hinge") outPreset = RagdollJointPreset::Hinge;
+    else if(s == "ball_socket") outPreset = RagdollJointPreset::BallSocket;
+    else if(s == "humanoid_shoulder") outPreset = RagdollJointPreset::HumanoidShoulder;
+    else if(s == "humanoid_elbow") outPreset = RagdollJointPreset::HumanoidElbow;
+    else if(s == "humanoid_hip") outPreset = RagdollJointPreset::HumanoidHip;
+    else if(s == "humanoid_knee") outPreset = RagdollJointPreset::HumanoidKnee;
+    else if(s == "humanoid_spine") outPreset = RagdollJointPreset::HumanoidSpine;
+    else if(s == "humanoid_neck") outPreset = RagdollJointPreset::HumanoidNeck;
+    else{
+        error("{} '{}': unsupported ragdoll joint preset '{}'", prefix, PathToString(file), s);
+        return false;
+    }
+    return true;
+}
+
+b8 ApplyRigRagdollShapeField(
+    in Path file,
+    in StringView key,
+    in MetascriptValue fieldVal,
+    in StringView prefix,
+    mut RagdollBoneShapeType outShapeType,
+    mut CapsuleShape outCapsule,
+    mut SphereShape outSphere,
+    mut VectorSingle outBoxHalfExtents,
+    mut FixedVector<f32x4, 32u> outHullVertices,
+    mut f32 outHullRadius,
+    mut ShapeDef outShapeDef,
+    mut b8 outHandled
+){
+    outHandled = true;
+    if(key == "shape_type"){
+        const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+        if(!text.has_value()) return false;
+        if(text.value() == "capsule") outShapeType = RagdollBoneShapeType::Capsule;
+        else if(text.value() == "box") outShapeType = RagdollBoneShapeType::Box;
+        else if(text.value() == "sphere") outShapeType = RagdollBoneShapeType::Sphere;
+        else if(text.value() == "hull") outShapeType = RagdollBoneShapeType::Hull;
+        else{
+            error("{} '{}': field 'shape_type' must be 'capsule', 'box', 'sphere', or 'hull'", prefix, PathToString(file));
+            return false;
+        }
+        return true;
+    }
+    if(key == "capsule_center1"){
+        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, outCapsule.radius());
+        if(!v.has_value()) return false;
+        outCapsule.center1Radius = v.value();
+        return true;
+    }
+    if(key == "capsule_center2"){
+        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
+        if(!v.has_value()) return false;
+        outCapsule.center2 = v.value();
+        return true;
+    }
+    if(key == "capsule_radius"){
+        f32 r = 0.25f;
+        if(!ReadPhysicsF32Value(file, fieldVal, prefix, key, r)) return false;
+        outCapsule.center1Radius = f32x4(outCapsule.center1(), r);
+        return true;
+    }
+    if(key == "sphere"){
+        if(!fieldVal.isMap()){
+            error("{} '{}': field 'sphere' must be a map", prefix, PathToString(file));
+            return false;
+        }
+        return fieldVal.forEachMapEntry(lambda[in file, in prefix, mut outSphere](in StringView sKey, in MetascriptValue sVal) -> b8{
+            if(sKey == "center"){
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, sVal, prefix, sKey, outSphere.radius());
+                if(!v.has_value()) return false;
+                outSphere.centerRadius = v.value();
+                return true;
+            }
+            if(sKey == "radius"){
+                f32 r = 0.5f;
+                if(!ReadPhysicsF32Value(file, sVal, prefix, sKey, r)) return false;
+                outSphere.centerRadius = f32x4(outSphere.center(), r);
+                return true;
+            }
+            error("{} '{}': unsupported sphere field '{}'", prefix, PathToString(file), sKey);
+            return false;
+        });
+    }
+    if(key == "box_half_extents"){
+        VectorSingle v(0.0f);
+        if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, v)) return false;
+        outBoxHalfExtents = VectorSingle(v, 0.0f);
+        return true;
+    }
+    if(key == "hull_vertices"){
+        Vector<f32x4> pts;
+        if(!ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, pts)) return false;
+        if(pts.size() > 32u){
+            error("{} '{}': field 'hull_vertices' accepts at most 32 points", prefix, PathToString(file));
+            return false;
+        }
+        outHullVertices.clear();
+        for(usize hi = 0u; hi < pts.size(); ++hi)
+            outHullVertices.push_back(pts[hi]);
+        return true;
+    }
+    if(key == "hull_radius") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outHullRadius);
+    if(key == "shape_def") return ParseRigPhysicsShapeDefMap(file, fieldVal, prefix, outShapeDef);
+    outHandled = false;
+    return true;
+}
+
+b8 ParseRigRagdollBoneMap(in Path file, in MetascriptValue mapVal, in StringView prefix, mut RagdollBoneDef outBone){
+    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outBone](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(key == "parent_index") return ReadPhysicsU32Value(file, fieldVal, prefix, key, outBone.parentIndex);
+        if(key == "body_def") return ParseRigPhysicsBodyDefMap(file, fieldVal, prefix, outBone.bodyDef);
+        b8 shapeHandled = false;
+        VectorSingle boxHalfExtents(outBone.boxHalfExtents);
+        if(!ApplyRigRagdollShapeField(
+            file, key, fieldVal, prefix,
+            outBone.shapeType, outBone.capsule, outBone.sphere,
+            boxHalfExtents, outBone.hullVertices, outBone.hullRadius, outBone.shapeDef,
+            shapeHandled
+        ))
+            return false;
+        if(shapeHandled){
+            outBone.boxHalfExtents = f32x4(boxHalfExtents, 0.0f);
+            return true;
+        }
+        if(key == "extra_shapes"){
+            if(!fieldVal.isList() || fieldVal.listView().size() > 4u){
+                error("{} '{}': field 'extra_shapes' must be a list of at most 4 maps", prefix, PathToString(file));
+                return false;
+            }
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outBone.extraShapes.clear();
+            for(usize ei = 0u; ei < items.size(); ++ei){
+                if(!items[ei].isMap()){
+                    error("{} '{}': 'extra_shapes[{}]' must be a map", prefix, PathToString(file), ei);
+                    return false;
+                }
+                RagdollExtraShapeDef ex;
+                u32 rotFieldCount = 0u;
+                if(!items[ei].forEachMapEntry(lambda[in file, in prefix, mut ex, mut rotFieldCount](in StringView eKey, in MetascriptValue eVal) -> b8{
+                    b8 handled = false;
+                    VectorSingle bhe(ex.boxHalfExtents);
+                    if(!ApplyRigRagdollShapeField(
+                        file, eKey, eVal, prefix,
+                        ex.shapeType, ex.capsule, ex.sphere,
+                        bhe, ex.hullVertices, ex.hullRadius, ex.shapeDef,
+                        handled
+                    ))
+                        return false;
+                    if(handled){
+                        ex.boxHalfExtents = f32x4(bhe, 0.0f);
+                        return true;
+                    }
+                    if(eKey == "local_offset"){
+                        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, eVal, prefix, eKey, 0.0f);
+                        if(!v.has_value()) return false;
+                        ex.localOffset = v.value();
+                        return true;
+                    }
+                    VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
+                    b8 rotOk = false;
+                    if(TryReadPhysicsRotationField(file, eKey, eVal, prefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", rotFieldCount, q, rotOk)){
+                        if(rotOk)
+                            ex.localRotation = f32x4(q);
+                        return rotOk;
+                    }
+                    error("{} '{}': unsupported extra shape field '{}'", prefix, PathToString(file), eKey);
+                    return false;
+                }))
+                    return false;
+                outBone.extraShapes.push_back(ex);
+            }
+            return true;
+        }
+        if(key == "joint_anchor_world" || key == "joint_axis_world"){
+            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
+            if(!v.has_value()) return false;
+            if(key == "joint_anchor_world") outBone.jointAnchorWorld = v.value();
+            else outBone.jointAxisWorld = v.value();
+            return true;
+        }
+        if(key == "joint_to_body_offset") return ParseRigPhysicsTransformMap(file, fieldVal, prefix, key, outBone.jointToBodyOffset);
+        if(key == "swing_limit_y") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.swingLimitY);
+        if(key == "swing_limit_z") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.swingLimitZ);
+        if(key == "twist_min") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.twistMin);
+        if(key == "twist_max") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.twistMax);
+        if(key == "motor_max_torque") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.motorMaxTorque);
+        if(key == "motor_hertz") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.motorHertz);
+        if(key == "motor_damping") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.motorDamping);
+        if(key == "break_force") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.breakForce);
+        if(key == "break_torque") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.breakTorque);
+        if(key == "preset") return ParseRigRagdollJointPresetValue(file, fieldVal, prefix, outBone.preset);
+        if(key == "apply_preset_on_create") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outBone.applyPresetOnCreate);
+        if(key == "use_six_dof") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outBone.useSixDof);
+        if(key == "six_dof_axes") return ParseSixDofAxesList(file, fieldVal, prefix, true, outBone.sixDofAxes);
+        error("{} '{}': unsupported bone field '{}'", prefix, PathToString(file), key);
+        return false;
+    });
+}
+
+b8 ParseRigRagdollAutoGenParamsMap(in Path file, in MetascriptValue mapVal, in StringView prefix, mut RagdollAutoGenParams outParams){
+    if(!mapVal.isMap()){
+        error("{} '{}': field 'auto_gen_params' must be a map", prefix, PathToString(file));
+        return false;
+    }
+    return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outParams](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(key == "min_bone_length") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.minBoneLength);
+        if(key == "default_radius_ratio") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.defaultRadiusRatio);
+        if(key == "min_capsule_radius") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.minCapsuleRadius);
+        if(key == "max_capsule_radius") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.maxCapsuleRadius);
+        if(key == "default_density") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.defaultDensity);
+        if(key == "default_swing_limit") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.defaultSwingLimit);
+        if(key == "use_box_for_root") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outParams.useBoxForRoot);
+        error("{} '{}': unsupported auto_gen_params field '{}'", prefix, PathToString(file), key);
+        return false;
+    });
+}
+
+b8 ParseRigRagdollDataFromMapWithExtra(
+    in Path file,
+    in MetascriptValue mapVal,
+    in StringView prefix,
+    mut RagdollAssetData outData,
+    in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField
+){
+    b8 hasSourceSkeleton = false;
+    StringView sourceSkeleton = "";
+    b8 hasBonesList = false;
+    VectorSingle rootPos(0.0f);
+    VectorSingle rootRot(0.0f, 0.0f, 0.0f, 1.0f);
+    u32 rootRotCount = 0u;
+    b8 hasRootTransformFields = false;
+    b8 hasExplicitBoneJointIndices = false;
+
+    if(!mapVal.forEachMapEntry(lambda[
+        in file, in prefix, mut outData,
+        mut hasSourceSkeleton, mut sourceSkeleton, mut hasBonesList,
+        mut rootPos, mut rootRot, mut rootRotCount, mut hasRootTransformFields, mut hasExplicitBoneJointIndices,
+        in onExtraField
+    ](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(key == "mode"){
+            const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+            if(!text.has_value()) return false;
+            if(text.value() == "joints") outData.mode = RagdollMode::Joints;
+            else if(text.value() == "articulation") outData.mode = RagdollMode::Articulation;
+            else{
+                error("{} '{}': field 'mode' must be 'joints' or 'articulation'", prefix, PathToString(file));
+                return false;
+            }
+            return true;
+        }
+        if(key == "enable_self_collision") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.enableSelfCollision);
+        if(key == "auto_exclude_initial_overlaps") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.autoExcludeInitialOverlaps);
+        if(key == "drive_strength_multiplier") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.driveStrengthMultiplier);
+        if(key == "enable_active_balance") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.enableActiveBalance);
+        if(key == "balance_com_stiffness") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.comStiffness);
+        if(key == "balance_com_damping") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.comDamping);
+        if(key == "balance_max_torque") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.maxTorque);
+        if(key == "balance_support_radius") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.supportRadius);
+        if(key == "balance_min_support_normal_dot") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.minSupportNormalDot);
+        if(key == "balance_chain_torque_fraction") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.chainTorqueFraction);
+        if(key == "balance_get_up_blend_rate") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.getUpBlendRate);
+        if(key == "balance_fallen_up_dot_threshold") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.fallenUpDotThreshold);
+        if(key == "balance_vertical_only") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.balanceParams.balanceVerticalOnly);
+        if(key == "auto_gen_params") return ParseRigRagdollAutoGenParamsMap(file, fieldVal, prefix, outData.autoGenParams);
+        if(key == "bone_joint_indices"){
+            hasExplicitBoneJointIndices = true;
+            return ReadPhysicsU32ArrayValue(file, fieldVal, prefix, key, outData.boneJointIndices);
+        }
+        if(key == "bone_kinematic_mask"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field 'bone_kinematic_mask' must be a list of booleans", prefix, PathToString(file));
+                return false;
+            }
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outData.boneKinematicMask.clear();
+            outData.boneKinematicMask.resize(items.size(), false);
+            for(usize mi = 0u; mi < items.size(); ++mi){
+                b8 val = false;
+                if(!ReadPhysicsBoolValue(file, items[mi], prefix, key, val)) return false;
+                outData.boneKinematicMask[mi] = val;
+            }
+            return true;
+        }
+        if(key == "disabled_self_collision_pairs"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field 'disabled_self_collision_pairs' must be a list", prefix, PathToString(file));
+                return false;
+            }
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outData.disabledSelfCollisionPairs.clear();
+            outData.disabledSelfCollisionPairs.resize(items.size());
+            for(usize pi = 0u; pi < items.size(); ++pi){
+                mut RagdollSelfCollisionPair pair = outData.disabledSelfCollisionPairs[pi];
+                in MetascriptValue pVal = items[pi];
+                if(!pVal.isList() || pVal.listView().size() != 2u){
+                    error("{} '{}': 'disabled_self_collision_pairs[{}]' must be [a, b]", prefix, PathToString(file), pi);
+                    return false;
+                }
+                const Span<MetascriptValue> pairItems = pVal.listView();
+                if(!ReadPhysicsU32Value(file, pairItems[0u], prefix, key, pair.boneA) || !ReadPhysicsU32Value(file, pairItems[1u], prefix, key, pair.boneB))
+                    return false;
+            }
+            return true;
+        }
+        if(key == "bones"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field 'bones' must be a list of bone maps", prefix, PathToString(file));
+                return false;
+            }
+            hasBonesList = true;
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outData.bones.clear();
+            outData.bones.resize(items.size());
+            for(usize bi = 0u; bi < items.size(); ++bi){
+                if(!items[bi].isMap()){
+                    error("{} '{}': 'bones[{}]' must be a map", prefix, PathToString(file), bi);
+                    return false;
+                }
+                if(!ParseRigRagdollBoneMap(file, items[bi], prefix, outData.bones[bi])) return false;
+            }
+            return true;
+        }
+        b8 skelHandled = false;
+        b8 skelOk = false;
+        if(TryParseRigSourceSkeletonField(file, key, fieldVal, prefix, hasSourceSkeleton, sourceSkeleton, rootPos, rootRot, rootRotCount, hasRootTransformFields, skelHandled, skelOk) || skelHandled)
+            return skelOk;
+        b8 extraHandled = false;
+        if(!onExtraField(key, fieldVal, extraHandled))
+            return false;
+        if(extraHandled)
+            return true;
+        error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
+        return false;
+    }))
+        return false;
+
+    if(hasSourceSkeleton && hasBonesList){
+        error("{} '{}': 'source_skeleton' cannot be combined with explicit 'bones'", prefix, PathToString(file));
+        return false;
+    }
+    const Optional<in MetascriptValue> overridesOpt = mapVal.borrowField("joint_overrides");
+    if(!ValidateRigSourceSkeletonRequirements(file, prefix, hasSourceSkeleton, hasRootTransformFields, overridesOpt.has_value()))
+        return false;
+
+    if(hasSourceSkeleton){
+        RigSkeletonLoadResult skel;
+        if(!LoadCookSkeletonFromNwb(file, sourceSkeleton, prefix, skel))
+            return false;
+        Vector<RagdollSkeletonJointInput> skelInputs;
+        skelInputs.resize(skel.joints.size());
+        for(usize ji = 0u; ji < skel.joints.size(); ++ji){
+            skelInputs[ji].parentIndex = skel.joints[ji].parentIndex;
+            skelInputs[ji].localBindPose = skel.joints[ji].localBindPose;
+        }
+        if(overridesOpt.has_value()){
+            if(!overridesOpt.value().forEachMapEntry(lambda[in file, in prefix, in skel, mut skelInputs](in StringView jKey, in MetascriptValue jVal) -> b8{
+                usize ji = 0u;
+                if(!ResolveSkeletonJointOverrideIndex(file, prefix, jKey, jVal, skel, ji))
+                    return false;
+                mut RagdollSkeletonJointInput inp = skelInputs[ji];
+                return jVal.forEachMapEntry(lambda[in file, in prefix, mut inp](in StringView oKey, in MetascriptValue oVal) -> b8{
+                    if(oKey == "capsule_radius") return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.capsuleRadius);
+                    if(oKey == "density") return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.density);
+                    if(oKey == "swing_limit") return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.swingLimit);
+                    if(oKey == "twist_min") return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.twistMin);
+                    if(oKey == "twist_max") return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.twistMax);
+                    if(oKey == "motor_max_torque") return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorMaxTorque);
+                    if(oKey == "motor_hertz") return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorHertz);
+                    if(oKey == "motor_damping") return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorDamping);
+                    error("{} '{}': unsupported ragdoll joint override field '{}'", prefix, PathToString(file), oKey);
+                    return false;
+                });
+            }))
+                return false;
+        }
+        const Expected<Vector<RagdollBoneDef>> bonesRes = BuildRagdollBonesFromSkeleton(
+            Span<RagdollSkeletonJointInput>(skelInputs.data(), skelInputs.size()),
+            Transform3D(rootPos, SafeNormalizeQuat(rootRot)),
+            outData.autoGenParams
+        );
+        if(!bonesRes.has_value()){
+            error("{} '{}': failed to generate ragdoll bones from skeleton '{}'", prefix, PathToString(file), sourceSkeleton);
+            return false;
+        }
+        outData.bones = bonesRes.value();
+        if(!hasExplicitBoneJointIndices)
+            FillIdentityJointIndices(skel.joints.size(), outData.boneJointIndices);
+    }
+    return true;
+}
+
+Expected<RagdollCookEntry> ParseRagdollCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+    RagdollCookEntry entry;
+    if(!CheckMetadataAssetMap(file, value, s_RagdollDiagnosticPrefix)
+        || !AssignCookEntryVirtualPath(virtualPath, file, s_RagdollDiagnosticPrefix, entry))
+        return MakeUnexpected(Failure());
+
+    if(!ParseRigRagdollDataFromMapWithExtra(
+        file,
+        value,
+        s_RagdollDiagnosticPrefix,
+        entry.ragdoll,
+        lambda[](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+            outHandled = false;
+            return true;
+        }
+    ))
+        return MakeUnexpected(Failure());
+
+    if(!PhysicsRigBinaryCodec().validateRagdoll(entry.ragdoll, entry.virtualPath))
+        return MakeUnexpected(Failure());
+    entry.validated = true;
+    return entry;
+}
+
+Expected<RagdollAsset> BuildRagdollAsset(in RagdollCookEntry entry){
+    RagdollAsset asset(entry.virtualPath);
+    asset.setRagdoll(entry.ragdoll);
+    if(!entry.validated && !asset.validatePayload())
+        return MakeUnexpected(Failure());
+    return asset;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

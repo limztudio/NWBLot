@@ -14,7 +14,7 @@
 #include <impl/ecs_render/caustic/graph_types.adhd>
 #include <impl/ecs_render/caustic/settings.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/raytrace/types.adhd>
 
 

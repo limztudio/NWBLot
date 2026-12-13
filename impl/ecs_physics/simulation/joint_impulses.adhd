@@ -1,0 +1,568 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/joint_preparation.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void WarmStartJointConstraintWithExtra(
+    mut Span<BodyState> states,
+    in JointConstraint jc,
+    in Span<JointExtraData> jointExtraData
+){
+    const f32 invMassA = jc.invMassA();
+    const f32 invMassB = jc.invMassB();
+    const MatrixSingle invIAMat = Matrix3FromSymMat3(jc.invIA);
+    const MatrixSingle invIBMat = Matrix3FromSymMat3(jc.invIB);
+    const VectorSingle rA0 = jc.rA0();
+    const VectorSingle rB0 = jc.rB0();
+    const VectorSingle baseDelta = jc.baseCenterDelta();
+    const VectorSingle linImp = jc.linearImpulse();
+    const VectorSingle angImp = jc.angularImpulse();
+
+    if(jc.type == JointType::Distance){
+        const f32 totalLin = linImp.x + jc.lowerLimitImpulse + jc.upperLimitImpulse;
+        if(totalLin == 0.0f)
+            return;
+        const VectorSingle d0 = baseDelta + rB0 - rA0;
+        const VectorSingle u0 = SafeNormalizeVec3(d0, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle p = u0 * totalLin;
+        ApplyVelocityImpulseToBody(states, jc.indexA, invMassA, invIAMat, rA0, p, -1.0f);
+        ApplyVelocityImpulseToBody(states, jc.indexB, invMassB, invIBMat, rB0, p, 1.0f);
+        return;
+    }
+
+    if(jc.type == JointType::Rope){
+        if(jc.upperLimitImpulse == 0.0f)
+            return;
+        const VectorSingle d0 = baseDelta + rB0 - rA0;
+        const VectorSingle u0 = SafeNormalizeVec3(d0, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle p = u0 * jc.upperLimitImpulse;
+        ApplyVelocityImpulseToBody(states, jc.indexA, invMassA, invIAMat, rA0, p, -1.0f);
+        ApplyVelocityImpulseToBody(states, jc.indexB, invMassB, invIBMat, rB0, p, 1.0f);
+        return;
+    }
+
+    if(jc.type == JointType::Gear || jc.type == JointType::RackAndPinion){
+        f32 imp = linImp.x;
+        if(jc.type == JointType::Gear)
+            imp = angImp.x;
+        if(imp == 0.0f)
+            return;
+        Array<GearRackSlotTerm, 4u> terms;
+        u32 termCount = 0u;
+        f32 dummyCDot = 0.0f;
+        f32 dummyPhase = 0.0f;
+        BuildGearOrRackSlotTerms(
+            jc,
+            states,
+            VectorSingle(0.0f),
+            VectorSingle(0.0f),
+            VectorSingle(0.0f),
+            VectorSingle(0.0f),
+            VectorSingle(0.0f),
+            VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
+            VectorSingle(0.0f),
+            VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
+            rA0,
+            VectorSingle(jc.qA0),
+            rB0,
+            VectorSingle(jc.qB0),
+            Span<u32>(),
+            Span<BodyState>(),
+            0u,
+            0u,
+            false,
+            terms,
+            termCount,
+            dummyCDot,
+            dummyPhase
+        );
+        const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
+        for(u32 i = 0u; i < termCount; ++i){
+            in GearRackSlotTerm term = terms[i];
+            mut BodyState st = states[term.bodyStateIdx];
+            const u32 fl = st.flags();
+            if((fl & dynBit) == 0u)
+                continue;
+            const VectorSingle dv = term.fVecValue() * (term.invMass * imp);
+            const VectorSingle dw = Matrix3MulVec(term.invIMatrix(), term.tVecValue() * imp);
+            st.linearVelocity = f32x4(ApplyLinearLocks(VectorSingle(st.linearVelocity) + dv, fl), 0.0f);
+            st.angularVelocity = f32x4(ApplyAngularLocks(VectorSingle(st.angularVelocity) + dw, fl), 0.0f);
+        }
+        return;
+    }
+
+    if(jc.type == JointType::Pulley){
+        const f32 pImp = linImp.x;
+        if(pImp == 0.0f)
+            return;
+        const VectorSingle uA0 = SafeNormalizeVec3(jc.localAxisA() + rA0, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle uB0 = SafeNormalizeVec3(jc.localAxisB() + rB0, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        ApplyVelocityImpulseToBody(states, jc.indexA, invMassA, invIAMat, rA0, uA0 * pImp, 1.0f);
+        ApplyVelocityImpulseToBody(states, jc.indexB, invMassB, invIBMat, rB0, uB0 * (jc.ratio * pImp), 1.0f);
+        return;
+    }
+
+    if(jc.type == JointType::Path){
+        if(jc.extraDataIndex >= jointExtraData.size())
+            return;
+        in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+        if(extra.pathPoints.size() < 2u)
+            return;
+        const VectorSingle qA0 = VectorSingle(jc.qA0);
+        const VectorSingle d0 = baseDelta + rB0 - rA0;
+        VectorSingle cpLocal(0.0f);
+        VectorSingle tanLocal(1.0f, 0.0f, 0.0f, 0.0f);
+        f32 arcPos = 0.0f;
+        f32 totalLen = 0.0f;
+        EvaluatePathClosestPoint(extra, Vector3InverseRotate(d0, qA0), cpLocal, tanLocal, arcPos, totalLen);
+        const VectorSingle cpWorldOff = Vector3Rotate(cpLocal, qA0);
+        const VectorSingle tanWorld0 = SafeNormalizeVec3(Vector3Rotate(tanLocal, qA0), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const f32 axialLin = jc.motorImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse;
+        const VectorSingle linP = linImp + tanWorld0 * axialLin;
+        if(linP.x != 0.0f || linP.y != 0.0f || linP.z != 0.0f){
+            const VectorSingle rA0Eff = rA0 + cpWorldOff;
+            ApplyVelocityImpulseToBody(states, jc.indexA, invMassA, invIAMat, rA0Eff, linP, -1.0f);
+            ApplyVelocityImpulseToBody(states, jc.indexB, invMassB, invIBMat, rB0, linP, 1.0f);
+        }
+        if(angImp.x != 0.0f || angImp.y != 0.0f || angImp.z != 0.0f){
+            ApplyAngularImpulseToBody(states, jc.indexA, invIAMat, angImp, -1.0f);
+            ApplyAngularImpulseToBody(states, jc.indexB, invIBMat, angImp, 1.0f);
+        }
+        return;
+    }
+
+    if(jc.type == JointType::SixDof){
+        if(jc.extraDataIndex >= jointExtraData.size())
+            return;
+        in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+        const VectorSingle qA0 = VectorSingle(jc.qA0);
+        VectorSingle e0(0.0f);
+        VectorSingle e1(0.0f);
+        VectorSingle e2(0.0f);
+        ComputeSixDofBasis(jc, qA0, e0, e1, e2);
+        const f32 l0 = jc.linearImpulseMax.x + extra.sixDofLowerImpulses[0u] + extra.sixDofUpperImpulses[0u] + extra.sixDofMotorImpulses[0u] + extra.sixDofSpringImpulses[0u];
+        const f32 l1 = jc.linearImpulseMax.y + extra.sixDofLowerImpulses[1u] + extra.sixDofUpperImpulses[1u] + extra.sixDofMotorImpulses[1u] + extra.sixDofSpringImpulses[1u];
+        const f32 l2 = jc.linearImpulseMax.z + extra.sixDofLowerImpulses[2u] + extra.sixDofUpperImpulses[2u] + extra.sixDofMotorImpulses[2u] + extra.sixDofSpringImpulses[2u];
+        const f32 a0 = jc.angularImpulseMax.x + extra.sixDofLowerImpulses[3u] + extra.sixDofUpperImpulses[3u] + extra.sixDofMotorImpulses[3u] + extra.sixDofSpringImpulses[3u];
+        const f32 a1 = jc.angularImpulseMax.y + extra.sixDofLowerImpulses[4u] + extra.sixDofUpperImpulses[4u] + extra.sixDofMotorImpulses[4u] + extra.sixDofSpringImpulses[4u];
+        const f32 a2 = jc.angularImpulseMax.z + extra.sixDofLowerImpulses[5u] + extra.sixDofUpperImpulses[5u] + extra.sixDofMotorImpulses[5u] + extra.sixDofSpringImpulses[5u];
+        const VectorSingle totalLinP = e0 * l0 + e1 * l1 + e2 * l2;
+        VectorSingle totalAngP = e0 * a0 + e1 * a1 + e2 * a2;
+        if(extra.enableSlerpDrive)
+            totalAngP = totalAngP + VectorSingle(extra.slerpImpulse, 0.0f);
+        if(extra.sixDofSwingLimitMode == SixDofSwingLimitMode::Cone && extra.sixDofSwingImpulse != 0.0f){
+            const VectorSingle qTarget0 = SafeNormalizeQuat(QuaternionMultiply(qA0, VectorSingle(jc.referenceRotation)));
+            const VectorSingle qErr0 = QuaternionMultiply(VectorSingle(jc.qB0), QuaternionConjugate(qTarget0));
+            VectorSingle qSwing0(0.0f, 0.0f, 0.0f, 1.0f);
+            VectorSingle qTwist0(0.0f, 0.0f, 0.0f, 1.0f);
+            DecomposeSwingTwist(qErr0, e0, qSwing0, qTwist0);
+            const VectorSingle swingVec0 = ExtractRotationAngleVec(qSwing0);
+            const f32 sy0 = Dot(swingVec0.xyz, e1.xyz);
+            const f32 sz0 = Dot(swingVec0.xyz, e2.xyz);
+            VectorSingle swingDir0 = e1;
+            f32 swingViol0 = 0.0f;
+            if(ComputeSixDofConeSwingAxisAndViolation(e1, e2, swingVec0, sy0, sz0, extra, swingDir0, swingViol0))
+                totalAngP = totalAngP + swingDir0 * extra.sixDofSwingImpulse;
+        }
+        if(totalLinP.x != 0.0f || totalLinP.y != 0.0f || totalLinP.z != 0.0f){
+            const VectorSingle rA0Eff = rA0 + (baseDelta + rB0 - rA0);
+            ApplyVelocityImpulseToBody(states, jc.indexA, invMassA, invIAMat, rA0Eff, totalLinP, -1.0f);
+            ApplyVelocityImpulseToBody(states, jc.indexB, invMassB, invIBMat, rB0, totalLinP, 1.0f);
+        }
+        if(totalAngP.x != 0.0f || totalAngP.y != 0.0f || totalAngP.z != 0.0f){
+            ApplyAngularImpulseToBody(states, jc.indexA, invIAMat, totalAngP, -1.0f);
+            ApplyAngularImpulseToBody(states, jc.indexB, invIBMat, totalAngP, 1.0f);
+        }
+        return;
+    }
+
+    if(jc.type == JointType::Prismatic){
+        f32 springAx = 0.0f;
+        if(jc.isSpring())
+            springAx = jc.coneOrSuspensionImpulse;
+        const f32 axialLin = jc.motorImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse + springAx;
+        VectorSingle linP = linImp;
+        if(axialLin != 0.0f){
+            const VectorSingle axisA0 = SafeNormalizeVec3(
+                Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)),
+                VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)
+            );
+            linP = linP + axisA0 * axialLin;
+        }
+        if(linP.x != 0.0f || linP.y != 0.0f || linP.z != 0.0f){
+            const VectorSingle rA0Eff = rA0 + (baseDelta + rB0 - rA0);
+            ApplyVelocityImpulseToBody(states, jc.indexA, invMassA, invIAMat, rA0Eff, linP, -1.0f);
+            ApplyVelocityImpulseToBody(states, jc.indexB, invMassB, invIBMat, rB0, linP, 1.0f);
+        }
+        if(angImp.x != 0.0f || angImp.y != 0.0f || angImp.z != 0.0f){
+            ApplyAngularImpulseToBody(states, jc.indexA, invIAMat, angImp, -1.0f);
+            ApplyAngularImpulseToBody(states, jc.indexB, invIBMat, angImp, 1.0f);
+        }
+        return;
+    }
+
+    if(jc.type == JointType::Wheel){
+        const VectorSingle axisA0 = SafeNormalizeVec3(
+            Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)),
+            VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)
+        );
+        const f32 axialLin = jc.coneOrSuspensionImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse;
+        VectorSingle linP = linImp;
+        if(axialLin != 0.0f)
+            linP = linP + axisA0 * axialLin;
+        if(linP.x != 0.0f || linP.y != 0.0f || linP.z != 0.0f){
+            const VectorSingle rA0Eff = rA0 + (baseDelta + rB0 - rA0);
+            ApplyVelocityImpulseToBody(states, jc.indexA, invMassA, invIAMat, rA0Eff, linP, -1.0f);
+            ApplyVelocityImpulseToBody(states, jc.indexB, invMassB, invIBMat, rB0, linP, 1.0f);
+        }
+        VectorSingle angP = angImp;
+        if(jc.motorImpulse != 0.0f){
+            const VectorSingle axleA0 = ComputeWheelSteeredAxle(jc, VectorSingle(jc.qA0), axisA0);
+            angP = angP + axleA0 * jc.motorImpulse;
+        }
+        if(angP.x != 0.0f || angP.y != 0.0f || angP.z != 0.0f){
+            ApplyAngularImpulseToBody(states, jc.indexA, invIAMat, angP, -1.0f);
+            ApplyAngularImpulseToBody(states, jc.indexB, invIBMat, angP, 1.0f);
+        }
+        return;
+    }
+
+    if(linImp.x != 0.0f || linImp.y != 0.0f || linImp.z != 0.0f){
+        ApplyVelocityImpulseToBody(states, jc.indexA, invMassA, invIAMat, rA0, linImp, -1.0f);
+        ApplyVelocityImpulseToBody(states, jc.indexB, invMassB, invIBMat, rB0, linImp, 1.0f);
+    }
+
+    VectorSingle angP = angImp;
+    if(jc.type == JointType::Revolute){
+        f32 springAng = 0.0f;
+        if(jc.isSpring())
+            springAng = jc.coneOrSuspensionImpulse;
+        const f32 axialAng = jc.motorImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse + springAng;
+        if(axialAng != 0.0f){
+            const VectorSingle axisA0 = SafeNormalizeVec3(
+                Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)),
+                VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)
+            );
+            angP = angP + axisA0 * axialAng;
+        }
+    }
+    else if(jc.type == JointType::Spherical){
+        const f32 twistImp = jc.lowerLimitImpulse + jc.upperLimitImpulse + jc.motorImpulse;
+        const f32 coneImp = jc.coneOrSuspensionImpulse;
+        if(twistImp != 0.0f || coneImp != 0.0f){
+            const VectorSingle axisB0 = SafeNormalizeVec3(
+                Vector3Rotate(jc.localAxisB(), VectorSingle(jc.qB0)),
+                VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)
+            );
+            angP = angP + axisB0 * twistImp;
+            if(coneImp != 0.0f){
+                const VectorSingle axisA0 = SafeNormalizeVec3(
+                    Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)),
+                    VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)
+                );
+                VectorSingle swingAxis0(0.0f);
+                f32 dummyViol = 0.0f;
+                ComputeSphericalConeSwingAxisAndViolation(jc, VectorSingle(jc.qA0), axisA0, axisB0, swingAxis0, dummyViol);
+                angP = angP + swingAxis0 * coneImp;
+            }
+        }
+        if(jc.extraDataIndex < jointExtraData.size()){
+            in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+            if(extra.enableSlerpDrive)
+                angP = angP + VectorSingle(extra.slerpImpulse, 0.0f);
+        }
+    }
+
+    if(
+        (jc.type == JointType::Fixed || jc.type == JointType::Revolute || jc.type == JointType::Motor || jc.type == JointType::Spherical)
+        && (angP.x != 0.0f || angP.y != 0.0f || angP.z != 0.0f)
+    ){
+        ApplyAngularImpulseToBody(states, jc.indexA, invIAMat, angP, -1.0f);
+        ApplyAngularImpulseToBody(states, jc.indexB, invIBMat, angP, 1.0f);
+    }
+}
+
+void ResetJointConstraintSubStepImpulsesWithExtra(mut JointConstraint jc, mut Span<JointExtraData> jointExtraData){
+    jc.setLinearImpulse(VectorSingle(0.0f));
+    jc.setAngularImpulse(VectorSingle(0.0f));
+    jc.lowerLimitImpulse = 0.0f;
+    jc.upperLimitImpulse = 0.0f;
+    jc.motorImpulse = 0.0f;
+    jc.coneOrSuspensionImpulse = 0.0f;
+    if(jc.extraDataIndex < jointExtraData.size()){
+        mut JointExtraData extra = jointExtraData[jc.extraDataIndex];
+        if(jc.type == JointType::SixDof){
+            for(usize k = 0u; k < 6u; ++k){
+                extra.sixDofLowerImpulses[k] = 0.0f;
+                extra.sixDofUpperImpulses[k] = 0.0f;
+                extra.sixDofMotorImpulses[k] = 0.0f;
+                extra.sixDofSpringImpulses[k] = 0.0f;
+            }
+            extra.sixDofSwingImpulse = 0.0f;
+            extra.slerpImpulse = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        }
+        else if(jc.type == JointType::Spherical){
+            extra.slerpImpulse = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        }
+    }
+}
+
+void ComputeJointConstraintTotalImpulsesWithExtra(
+    in JointConstraint jc,
+    in Span<JointExtraData> jointExtraData,
+    mut VectorSingle outLinP,
+    mut VectorSingle outAngL
+){
+    outLinP = jc.linearImpulse();
+    outAngL = jc.angularImpulse();
+    if(jc.type == JointType::Distance){
+        const f32 totalLin = outLinP.x + jc.lowerLimitImpulse + jc.upperLimitImpulse;
+        if(totalLin == 0.0f){
+            outLinP = VectorSingle(0.0f);
+            return;
+        }
+        const VectorSingle d0 = jc.baseCenterDelta() + jc.rB0() - jc.rA0();
+        const VectorSingle u0 = SafeNormalizeVec3(d0, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outLinP = u0 * totalLin;
+    }
+    else if(jc.type == JointType::Rope){
+        const VectorSingle d0 = jc.baseCenterDelta() + jc.rB0() - jc.rA0();
+        const VectorSingle u0 = SafeNormalizeVec3(d0, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outLinP = u0 * jc.upperLimitImpulse;
+    }
+    else if(jc.type == JointType::Gear){
+        const f32 gImp = outAngL.x;
+        if(Abs(VectorSingle(jc.ratio)).x > 1.0f){
+            const VectorSingle axisB = SafeNormalizeVec3(Vector3Rotate(jc.localAxisB(), VectorSingle(jc.qB0)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            outAngL = axisB * (jc.ratio * gImp);
+        }
+        else{
+            const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            outAngL = axisA * gImp;
+        }
+        outLinP = VectorSingle(0.0f);
+    }
+    else if(jc.type == JointType::Pulley){
+        const VectorSingle uA0 = SafeNormalizeVec3(jc.localAxisA() + jc.rA0(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outLinP = uA0 * outLinP.x;
+        outAngL = VectorSingle(0.0f);
+    }
+    else if(jc.type == JointType::RackAndPinion){
+        const f32 imp = outLinP.x;
+        const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const VectorSingle axisB = SafeNormalizeVec3(Vector3Rotate(jc.localAxisB(), VectorSingle(jc.qB0)), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        outLinP = axisA * imp;
+        outAngL = axisB * (-jc.ratio * imp);
+    }
+    else if(jc.type == JointType::Path){
+        if(jc.extraDataIndex < jointExtraData.size()){
+            in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+            if(extra.pathPoints.size() >= 2u){
+                const VectorSingle qA = VectorSingle(jc.qA0);
+                const VectorSingle d0 = jc.baseCenterDelta() + jc.rB0() - jc.rA0();
+                VectorSingle cpLocal(0.0f);
+                VectorSingle tanLocal(1.0f, 0.0f, 0.0f, 0.0f);
+                f32 arcPos = 0.0f;
+                f32 totalLen = 0.0f;
+                EvaluatePathClosestPoint(extra, Vector3InverseRotate(d0, qA), cpLocal, tanLocal, arcPos, totalLen);
+                const VectorSingle tanW = SafeNormalizeVec3(Vector3Rotate(tanLocal, qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                outLinP = outLinP + tanW * (jc.motorImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse);
+            }
+        }
+    }
+    else if(jc.type == JointType::SixDof){
+        outLinP = VectorSingle(0.0f);
+        outAngL = VectorSingle(0.0f);
+        if(jc.extraDataIndex < jointExtraData.size()){
+            in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+            const VectorSingle qA = VectorSingle(jc.qA0);
+            VectorSingle e0(0.0f);
+            VectorSingle e1(0.0f);
+            VectorSingle e2(0.0f);
+            ComputeSixDofBasis(jc, qA, e0, e1, e2);
+            const f32 l0 = jc.linearImpulseMax.x + extra.sixDofLowerImpulses[0u] + extra.sixDofUpperImpulses[0u] + extra.sixDofMotorImpulses[0u] + extra.sixDofSpringImpulses[0u];
+            const f32 l1 = jc.linearImpulseMax.y + extra.sixDofLowerImpulses[1u] + extra.sixDofUpperImpulses[1u] + extra.sixDofMotorImpulses[1u] + extra.sixDofSpringImpulses[1u];
+            const f32 l2 = jc.linearImpulseMax.z + extra.sixDofLowerImpulses[2u] + extra.sixDofUpperImpulses[2u] + extra.sixDofMotorImpulses[2u] + extra.sixDofSpringImpulses[2u];
+            const f32 a0 = jc.angularImpulseMax.x + extra.sixDofLowerImpulses[3u] + extra.sixDofUpperImpulses[3u] + extra.sixDofMotorImpulses[3u] + extra.sixDofSpringImpulses[3u];
+            const f32 a1 = jc.angularImpulseMax.y + extra.sixDofLowerImpulses[4u] + extra.sixDofUpperImpulses[4u] + extra.sixDofMotorImpulses[4u] + extra.sixDofSpringImpulses[4u];
+            const f32 a2 = jc.angularImpulseMax.z + extra.sixDofLowerImpulses[5u] + extra.sixDofUpperImpulses[5u] + extra.sixDofMotorImpulses[5u] + extra.sixDofSpringImpulses[5u];
+            outLinP = e0 * l0 + e1 * l1 + e2 * l2;
+            outAngL = e0 * a0 + e1 * a1 + e2 * a2;
+            if(extra.enableSlerpDrive)
+                outAngL = outAngL + VectorSingle(extra.slerpImpulse, 0.0f);
+            if(extra.sixDofSwingLimitMode == SixDofSwingLimitMode::Cone && extra.sixDofSwingImpulse != 0.0f){
+                const VectorSingle qTarget0 = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(jc.referenceRotation)));
+                const VectorSingle qErr0 = QuaternionMultiply(VectorSingle(jc.qB0), QuaternionConjugate(qTarget0));
+                VectorSingle qSwing0(0.0f, 0.0f, 0.0f, 1.0f);
+                VectorSingle qTwist0(0.0f, 0.0f, 0.0f, 1.0f);
+                DecomposeSwingTwist(qErr0, e0, qSwing0, qTwist0);
+                const VectorSingle swingVec0 = ExtractRotationAngleVec(qSwing0);
+                const f32 sy0 = Dot(swingVec0.xyz, e1.xyz);
+                const f32 sz0 = Dot(swingVec0.xyz, e2.xyz);
+                VectorSingle swingDir0 = e1;
+                f32 swingViol0 = 0.0f;
+                if(ComputeSixDofConeSwingAxisAndViolation(e1, e2, swingVec0, sy0, sz0, extra, swingDir0, swingViol0))
+                    outAngL = outAngL + swingDir0 * extra.sixDofSwingImpulse;
+            }
+        }
+    }
+    else if(jc.type == JointType::Prismatic){
+        f32 springAx = 0.0f;
+        if(jc.isSpring())
+            springAx = jc.coneOrSuspensionImpulse;
+        const f32 axialLin = jc.motorImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse + springAx;
+        if(axialLin != 0.0f){
+            const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            outLinP = outLinP + axisA * axialLin;
+        }
+    }
+    else if(jc.type == JointType::Wheel){
+        const VectorSingle qA = VectorSingle(jc.qA0);
+        const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const f32 axialLin = jc.coneOrSuspensionImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse;
+        if(axialLin != 0.0f)
+            outLinP = outLinP + axisA * axialLin;
+        if(jc.motorImpulse != 0.0f){
+            const VectorSingle axleA = ComputeWheelSteeredAxle(jc, qA, axisA);
+            outAngL = outAngL + axleA * jc.motorImpulse;
+        }
+    }
+    else if(jc.type == JointType::Revolute){
+        f32 springAng = 0.0f;
+        if(jc.isSpring())
+            springAng = jc.coneOrSuspensionImpulse;
+        const f32 axialAng = jc.motorImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse + springAng;
+        if(axialAng != 0.0f){
+            const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            outAngL = outAngL + axisA * axialAng;
+        }
+    }
+    else if(jc.type == JointType::Spherical){
+        const f32 twistImp = jc.lowerLimitImpulse + jc.upperLimitImpulse + jc.motorImpulse;
+        const f32 coneImp = jc.coneOrSuspensionImpulse;
+        if(twistImp != 0.0f || coneImp != 0.0f){
+            const VectorSingle axisB = SafeNormalizeVec3(Vector3Rotate(jc.localAxisB(), VectorSingle(jc.qB0)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            outAngL = outAngL + axisB * twistImp;
+            if(coneImp != 0.0f){
+                const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                VectorSingle swingAxis(0.0f);
+                f32 dummyViol = 0.0f;
+                ComputeSphericalConeSwingAxisAndViolation(jc, VectorSingle(jc.qA0), axisA, axisB, swingAxis, dummyViol);
+                outAngL = outAngL + swingAxis * coneImp;
+            }
+        }
+        if(jc.extraDataIndex < jointExtraData.size()){
+            in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+            if(extra.enableSlerpDrive)
+                outAngL = outAngL + VectorSingle(extra.slerpImpulse, 0.0f);
+        }
+    }
+}
+
+void ComputeJointConstraintTotalImpulsesWithExtraCached(
+    in JointConstraint jc,
+    in Span<JointExtraData> jointExtraData,
+    in JointConstraintStepCache cache,
+    mut VectorSingle outLinP,
+    mut VectorSingle outAngL
+){
+    if(jc.type == JointType::Path && cache.hasCachedPathTan){
+        outLinP = jc.linearImpulse() + VectorSingle(cache.cachedPathTanW) * (jc.motorImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse);
+        outAngL = jc.angularImpulse();
+        return;
+    }
+    ComputeJointConstraintTotalImpulsesWithExtra(jc, jointExtraData, outLinP, outAngL);
+}
+
+void InitJointConstraintStepCacheFromJoint(
+    in Joint joint,
+    in Vector<JointExtraData> jointExtraData,
+    in JointConstraint jc,
+    in f32 h,
+    mut JointConstraintStepCache outCache
+){
+    outCache.hasRevoluteAngle = false;
+    outCache.slerpSoftnessReady = false;
+    outCache.revoluteBaseAngle = 0.0f;
+    outCache.revoluteRawAngle0 = 0.0f;
+    outCache.revoluteContinuousAngle = 0.0f;
+    outCache.phaseError0 = 0.0f;
+    outCache.phaseErrorFinal = 0.0f;
+
+    if(jc.type == JointType::Revolute){
+        const VectorSingle qA0 = SafeNormalizeQuat(VectorSingle(jc.qA0));
+        const VectorSingle qB0 = SafeNormalizeQuat(VectorSingle(jc.qB0));
+        const VectorSingle axisA0 = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), qA0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle qTarget0 = SafeNormalizeQuat(QuaternionMultiply(qA0, VectorSingle(jc.referenceRotation)));
+        const VectorSingle qErr0 = QuaternionMultiply(qB0, QuaternionConjugate(qTarget0));
+        VectorSingle qSwing0(0.0f, 0.0f, 0.0f, 1.0f);
+        VectorSingle qTwist0(0.0f, 0.0f, 0.0f, 1.0f);
+        DecomposeSwingTwist(qErr0, axisA0, qSwing0, qTwist0);
+        const f32 projSin0 = Dot(qTwist0.xyz, axisA0.xyz);
+        const f32 rawAngle0 = 2.0f * ATan2(VectorSingle(projSin0), VectorSingle(qTwist0.w)).x;
+        f32 baseAngle = rawAngle0;
+        if(joint.hasContinuousAngle)
+            baseAngle = joint.continuousAngle + WrapAnglePi(rawAngle0 - joint.continuousAngle);
+        outCache.revoluteBaseAngle = baseAngle;
+        outCache.revoluteRawAngle0 = rawAngle0;
+        outCache.revoluteContinuousAngle = baseAngle;
+        outCache.hasRevoluteAngle = true;
+    }
+    else if(jc.type == JointType::Gear || jc.type == JointType::RackAndPinion){
+        outCache.phaseError0 = joint.accumulatedPhaseError;
+        outCache.phaseErrorFinal = joint.accumulatedPhaseError;
+    }
+
+    if((jc.type == JointType::Spherical || jc.type == JointType::SixDof) && jc.extraDataIndex < jointExtraData.size()){
+        in JointExtraData extra = jointExtraData[jc.extraDataIndex];
+        if(extra.enableSlerpDrive && extra.slerpHertz > 0.0f){
+            outCache.slerpSoftness = MakeSoftness(extra.slerpHertz, Max(extra.slerpDampingRatio, 0.0f), h);
+            outCache.slerpSoftnessReady = true;
+            outCache.kAngInv = SymMat3FromMatrix3(Matrix3InvertSymmetric(Matrix3FromSymMat3(outCache.sumInvI)));
+        }
+    }
+}
+
+void BuildJointConstraintStepCache(in Span<BodyState> states, in JointConstraint jc, mut JointConstraintStepCache outCache){
+    outCache.hasCachedPose = false;
+    outCache.cachedPointMassValid = false;
+    outCache.sixDofSoftnessReady = false;
+    outCache.hasCachedPathTan = false;
+    outCache.hasRevoluteAngle = false;
+    outCache.slerpSoftnessReady = false;
+    outCache.kAngInvValid = false;
+    outCache.maxLinImpSq = 0.0f;
+    outCache.maxAngImpSq = 0.0f;
+    outCache.revoluteBaseAngle = 0.0f;
+    outCache.revoluteRawAngle0 = 0.0f;
+    outCache.revoluteContinuousAngle = 0.0f;
+    outCache.phaseError0 = 0.0f;
+    outCache.phaseErrorFinal = 0.0f;
+    const MatrixSingle invIAMat = Matrix3FromSymMat3(jc.invIA);
+    const MatrixSingle invIBMat = Matrix3FromSymMat3(jc.invIB);
+    const MatrixSingle sumInvIMat = Matrix3Add(invIAMat, invIBMat);
+    outCache.sumInvI = SymMat3FromMatrix3(sumInvIMat);
+    if(jc.type == JointType::Fixed || jc.type == JointType::Prismatic || jc.type == JointType::Path || (jc.type == JointType::Motor && jc.maxTorque > 0.0f)){
+        outCache.kAngInv = SymMat3FromMatrix3(Matrix3InvertSymmetric(sumInvIMat));
+        outCache.kAngInvValid = true;
+    }
+    if(jc.type == JointType::Spherical || jc.type == JointType::Fixed || jc.type == JointType::Revolute || jc.type == JointType::Motor){
+        u32 flagsA = 0u;
+        if(jc.indexA < states.size())
+            flagsA = states[jc.indexA].flags();
+        u32 flagsB = 0u;
+        if(jc.indexB < states.size())
+            flagsB = states[jc.indexB].flags();
+        const MatrixSingle effMass0 = ComputePointEffectiveMass(jc.invMassA(), jc.invMassB(), invIAMat, invIBMat, jc.rA0(), jc.rB0(), flagsA, flagsB);
+        outCache.pointEffectiveMass0 = Mat3(effMass0[0u], effMass0[1u], effMass0[2u]);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

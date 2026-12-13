@@ -1,0 +1,815 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/metascript/suite.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAdhdCompiler_Wave4GpuForEnhancements(){
+    AdhdTestArena arena = AdhdTestArena();
+    HeapStorageVector<GlobalString> emptyDirs(arena.arena);
+
+    const StringView w4Src = "enum<u32> ScaleMode{\r\n    One = 1u,\r\n    Two = 2u,\r\n}\r\nclass GpuWriteBackSpanHandle<T>{\r\n    public GpuSpan<T> span;\r\n    public b8 valid = false;\r\n}\r\nclass GpuResourceBindings<const usize N>{\r\n}\r\nclass MockW4Cmd{\r\n    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 gx, in u32 gy, in u32 gz){}\r\n    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> v){ return GpuSpan<T>(); }\r\n    public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> d, in b8 uploadInitial){ return GpuWriteBackSpanHandle<T>(); }\r\n    public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> h){}\r\n}\r\nclass GpuOwnedDualTextureCube<T>{\r\n    public GpuTextureCube<T> gpuSrv()const{ return GpuTextureCube<T>(); }\r\n    public GpuCpuTextureCube<T> cpuTexture()const{ return GpuCpuTextureCube<T>(); }\r\n    public GpuTextureCube<T> acquireGpuRead<CmdT>(mut CmdT cmd)const{ return GpuTextureCube<T>(); }\r\n    public GpuCpuTextureCube<T> acquireCpuRead()const{ return GpuCpuTextureCube<T>(); }\r\n}\r\nclass MockW4GraphPass{\r\n    public u32 submit<const usize N, FnT>(in GpuResourceBindings<N> b, in StringView v, in FnT f){ return 1u; }\r\n    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> v){ return GpuSpan<T>(); }\r\n    public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> d, in b8 uploadInitial){ return GpuWriteBackSpanHandle<T>(); }\r\n    public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> h){}\r\n}\r\nconst f32 s_W4GlobalBias = 1.0f;\r\nf32 W4FreeScale(in f32 x){ return x * 2.0f; }\r\nclass W4WholeHolder{\r\n    public f32 m_gain = 2.0f;\r\n    public f32 m_unused = 99.0f;\r\n    public void runBareThis(mut MockW4Cmd cmd, mut Vector<f32> wbVec){\r\n        gpu_for(cmd, u32 k = 0u; k < 2u; ++k){\r\n            wbVec[k] = ReadWholeW4Gain(this) + cast<f32>(k);\r\n        }\r\n    }\r\n}\r\nf32 ReadWholeW4Gain(in W4WholeHolder obj){ return obj.m_gain + obj.m_unused; }\r\ninterface IW4Eval{\r\n    f32 compute(in f32 x)const;\r\n}\r\nclass W4Derived : IW4Eval{\r\n    public f32 m_gain = 2.0f;\r\n    public f32 m_unused = 99.0f;\r\n    public f32 m_extra = 3.0f;\r\n    public f32 compute(in f32 x)const override{ return x * this.m_gain + this.m_extra; }\r\n    public f32 overloadHelper(in f32 v)const{ return v + 1.0f; }\r\n    public u32 overloadHelper(in u32 v)const{ return v + 10u; }\r\n    public f32 callOverload(in f32 v)const{ return this.overloadHelper(v); }\r\n    public T templatedPick<T>(in T a, in T b)const{ return a; }\r\n    public void runAll(mut MockW4Cmd cmd, mut MockW4GraphPass pass, in Vector<f32> roVec, mut Vector<f32> wbVec, in GpuDualBuffer<f32> dualBuf, in GpuDualTextureCube<f32x4> dualCube, in GpuOwnedDualTextureCube<f32x4> ownedCube, in GpuDualAccelStruct dualAccel, in GpuSampler smp, in u64 thr){\r\n        u32 redSum = 0u;\r\n        f32 redMin = 100.0f;\r\n        f32 redMax = -100.0f;\r\n        u32 redOr = 0u;\r\n        u32 redAnd = 0xffffffffu;\r\n        u32 redXor = 0u;\r\n        u32 genAcc = 0u;\r\n        const StringView dynVar = \"USE_FAST=1\";\r\n        [numthreads(8, 1, 1), shader_opt(\"high\"), shader_define(\"USE_FAST\", \"0\", \"1\"), shader_variant(dynVar)]\r\n        gpu_for(pass, u32 i = 0u; i < 4u; ++i){\r\n            if(i == 99u){ continue; }\r\n            const f32 baseV = roVec[i] + dualBuf[i] + this.compute(1.0f) + this.callOverload(1.0f) + this.templatedPick<f32>(6.0f, 3.0f) + W4FreeScale(s_W4GlobalBias) + cast<f32>(ScaleMode::One);\r\n            wbVec[i] = baseV;\r\n            redSum += i + 1u;\r\n            redMin = Min(redMin, baseV);\r\n            redMax = Max(redMax, baseV);\r\n            redOr |= (1u << i);\r\n            redAnd &= (1u | (i + 1u));\r\n            redXor ^= (i + 3u);\r\n        }\r\n        [numthreads(4, 1, 1), cpu_threshold(thr)]\r\n        gpu_for(cmd, u32 i = 0u; i < 4u; ++i){\r\n            const f32 bVal = dualBuf[i];\r\n            const f32x4 cSample = dualCube.sampleLevel(smp, f32x3u(0.0f, 0.0f, 1.0f), 0.0f);\r\n            const f32x4 oSample = ownedCube.sampleLevel(smp, f32x3u(1.0f, 0.0f, 0.0f), 0.0f);\r\n            RayDesc r;\r\n            r.Origin = f32x3u(0.0f, 0.0f, -1.0f);\r\n            r.TMin = 0.001f;\r\n            r.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n            r.TMax = 100.0f;\r\n            RayQuery<RAY_FLAG_NONE> rq;\r\n            rq.TraceRayInline(dualAccel.get(), RAY_FLAG_NONE, 0xffu, r);\r\n            while(rq.Proceed()){}\r\n            u32 hit = 0u;\r\n            if(rq.CommittedStatus() == COMMITTED_TRIANGLE_HIT){ hit = 1u; }\r\n            if(i == 0u){ genAcc += hit; }\r\n            wbVec[i] = wbVec[i] + bVal + cSample.x + oSample.x + cast<f32>(genAcc);\r\n        }\r\n        [shader_opt(\"high\"), shader_define(\"MODE\", \"1\")]\r\n        gpu_for(cmd, u32 y = 0u; y < 2u; ++y){\r\n            gpu_for(cmd, u32 x = 0u; x < 4u; ++x){\r\n                wbVec[y * 4u + x] = cast<f32>(x + y);\r\n            }\r\n        }\r\n        gpu_for(cmd, u32 outer = 0u; outer < 3u; ++outer){\r\n            gpu_for(cmd, u32 inner = 0u; inner < outer + 1u; ++inner){\r\n                redSum += outer + inner;\r\n            }\r\n        }\r\n    }\r\n}\r\n";
+
+    CompilerOptions opts;
+    opts.source = w4Src;
+    opts.virtualFilePath = "impl/w4/enhancements.adhd";
+    CompileResult res(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+
+    const StringView hdr = GeneratedHeaderView(res);
+    const StringView src = GeneratedSourceView(res);
+    const StringView slang = GeneratedSlangView(res);
+
+    EXPECT_NE(src.find("RunCpu("), usize.max);
+    EXPECT_NE(hdr.find("GraphDispatchVariant(__adhd_gf_cmd, ::StringView(dynVar)"), usize.max);
+    EXPECT_NE(hdr.find("commitWriteBackSpan(__adhd_gf_wb_"), usize.max);
+    EXPECT_NE(hdr.find("(void)GpuFor_W4Derived_runAll_0GpuKernel::GraphDispatchVariant("), usize.max);
+    EXPECT_NE(hdr.find("stageWriteBackSpan"), usize.max);
+    EXPECT_NE(hdr.find("DispatchVariant("), usize.max);
+    EXPECT_NE(hdr.find("MODE=1"), usize.max);
+
+    EXPECT_NE(slang.find("WaveActiveAnyTrue"), usize.max);
+    EXPECT_NE(slang.find("WaveActiveSum"), usize.max);
+    EXPECT_NE(slang.find("WaveActiveMin"), usize.max);
+    EXPECT_NE(slang.find("WaveActiveMax"), usize.max);
+    EXPECT_NE(slang.find("WaveActiveBitOr"), usize.max);
+    EXPECT_NE(slang.find("WaveActiveBitAnd"), usize.max);
+    EXPECT_NE(slang.find("WaveIsFirstLane"), usize.max);
+    EXPECT_NE(slang.find("bit_cast<float>(0x7f800000u)"), usize.max);
+    EXPECT_NE(slang.find("bit_cast<float>(0xff800000u)"), usize.max);
+    EXPECT_NE(slang.find("atomicXor"), usize.max);
+    EXPECT_NE(slang.find("W4FreeScale"), usize.max);
+    EXPECT_NE(slang.find("s_W4GlobalBias"), usize.max);
+    EXPECT_NE(slang.find("__adhd_tid.xy"), usize.max);
+    EXPECT_NE(slang.find("for(uint inner"), usize.max);
+    EXPECT_EQ(slang.find("override "), usize.max);
+
+    EXPECT_NE(hdr.find("RunCpu("), usize.max);
+    EXPECT_NE(hdr.find("const ::GpuCpuAccelStruct&"), usize.max);
+    EXPECT_NE(hdr.find("const ::GpuCpuTextureCube<const Float4>&"), usize.max);
+
+    HeapStorageVector<GlobalString> metaSources(arena.arena);
+    HeapStorageVector<GlobalString> metaPaths(arena.arena);
+    metaSources.push_back(GlobalString(w4Src, arena.arena));
+    metaPaths.push_back(GlobalString("impl/w4/enhancements.adhd", arena.arena));
+    CompilerShaderMetadataTestResult metaRes(arena.arena);
+    RunExtractShaderMetadata(metaSources, metaPaths, arena.arena, metaRes);
+    ASSERT_TRUE(metaRes.ok);
+    EXPECT_EQ(metaRes.entryCount, 5u);
+    EXPECT_NE(StringView(metaRes.summary).find("impl/w4/enhancements/GpuFor_W4Derived_runAll_0"), usize.max);
+    EXPECT_NE(StringView(metaRes.summary).find("|high|USE_FAST=0,1\n"), usize.max);
+    EXPECT_NE(StringView(metaRes.summary).find("|high|MODE=1\n"), usize.max);
+
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid BadRoVec(mut Cmd c, in Vector<f32> ro){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ ro[i] = 1.0f; } }\r\n",
+        "impl/w4/bad_ro_vec.adhd",
+        emptyDirs,
+        emptyDirs,
+        "cannot mutate read-only"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nclass Holder{ public f32 v = 1.0f; public void bad(mut Cmd c){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ Holder other; this = other; } } }\r\n",
+        "impl/w4/bad_mut_this.adhd",
+        emptyDirs,
+        emptyDirs,
+        "cannot mutate 'this' as a whole value"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid BadMultiDef(mut Cmd c){ [shader_define(\"K\", \"0\", \"1\")] gpu_for(c, u32 i = 0u; i < 4u; ++i){} }\r\n",
+        "impl/w4/bad_multidef.adhd",
+        emptyDirs,
+        emptyDirs,
+        "requires '[shader_variant(...)]'"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid BadVariantType(mut Cmd c){ const u32 v = 1u; [shader_variant(v)] gpu_for(c, u32 i = 0u; i < 4u; ++i){} }\r\n",
+        "impl/w4/bad_variant_type.adhd",
+        emptyDirs,
+        emptyDirs,
+        "must be a 'StringView' or 'String'"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid BadNestedCmd(mut Cmd a, mut Cmd b){ gpu_for(a, u32 y = 0u; y < 2u; ++y){ gpu_for(b, u32 x = 0u; x < 2u; ++x){} } }\r\n",
+        "impl/w4/bad_nested_cmd.adhd",
+        emptyDirs,
+        emptyDirs,
+        "must target the same command/pass expression"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid BadNestedAttr(mut Cmd a){ gpu_for(a, u32 y = 0u; y < 2u; ++y){ [numthreads(4, 1, 1)] gpu_for(a, u32 x = 0u; x < 2u; ++x){} } }\r\n",
+        "impl/w4/bad_nested_attr.adhd",
+        emptyDirs,
+        emptyDirs,
+        "cannot use separate task, indirect, range, or dispatch/cook attributes"
+    );
+}
+
+void VerifyAdhdCompiler_Group2CpuGpuDagAndGpuForUnification(){
+    AdhdTestArena arena = AdhdTestArena();
+    HeapStorageVector<GlobalString> emptyDirs(arena.arena);
+
+    const StringView scopeMocks = "enum<u32> GpuCpuDependencyStage{ Execute = 0u, }\r\nclass GpuTaskId{ public b8 valid()const{ return true; } }\r\nclass GpuResourceBindings<const usize N>{}\r\nclass GpuTaskGraph{\r\n    public void dummy(){}\r\n}\r\nclass GpuWriteBackSpanHandle<T>{ public GpuSpan<T> span; public b8 valid = false; public u32 entryIndex = 0u; }\r\nclass GpuWriteBackBoolHandle{ public GpuSpan<u32> span; public b8 valid = false; public u32 entryIndex = 0u; }\r\nclass GpuGraphWriteBackBatch{\r\n    public b8 applyEntry(in u32 idx)const{ return true; }\r\n}\r\nclass GpuGraphComputeScope{\r\n    public Expected<GpuTaskId> submit<const usize N, FnT>(in GpuResourceBindings<N> b, in StringView v, in FnT fn){ return MakeUnexpected(Failure()); }\r\n    public Expected<GpuTaskId> submitWithIndirect<const usize N, IndT, FnT>(in GpuResourceBindings<N> b, in IndT ib, in StringView v, in FnT fn){ return MakeUnexpected(Failure()); }\r\n    public void addTaskDependency(in GpuTaskId dep){}\r\n    public b8 addCpuTaskDependency<T>(in T cpuTask, in GpuCpuDependencyStage stage){ return true; }\r\n    public b8 bindTaskCompletion<T, SchedT>(in GpuTaskId t, in T completion, mut SchedT sched){ return true; }\r\n    public GpuGraphWriteBackBatch writeBackBatch()const{ return GpuGraphWriteBackBatch(); }\r\n    public b8 hasUpstreamGraphDependencies<const usize N>(in GpuResourceBindings<N> b)const{ return false; }\r\n    public Expected<GpuTaskId> submitCpuCompletedBarrier(){ return MakeUnexpected(Failure()); }\r\n    public b8 hasUnsubmittedTasks()const{ return false; }\r\n    public b8 flushAsync(){ return true; }\r\n    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> s){ return GpuSpan<T>(); }\r\n    public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> d, in b8 uploadInitial){ return GpuWriteBackSpanHandle<T>(); }\r\n    public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> h){}\r\n    public GpuWriteBackBoolHandle stageWriteBackBool(mut Span<b8> d, in b8 uploadInitial){ return GpuWriteBackBoolHandle(); }\r\n    public GpuWriteBackSpanHandle<f32> stageWriteBackSimdFloat4(mut VectorSingle v, in b8 uploadInitial){ return GpuWriteBackSpanHandle<f32>(); }\r\n    public GpuWriteBackSpanHandle<f64> stageWriteBackSimdDouble4(mut VectorDouble v, in b8 uploadInitial){ return GpuWriteBackSpanHandle<f64>(); }\r\n    public void commitWriteBackBool(in GpuWriteBackBoolHandle h){}\r\n}\r\nclass GpuGraphComputeScopeAutoFlushGuard{\r\n    public GpuGraphComputeScopeAutoFlushGuard(mut GpuGraphComputeScope scope){}\r\n}\r\nclass GpuOwnedDualBuffer<T>{\r\n    public GpuSpan<T> prepareGraphRead(mut GpuGraphComputeScope scope)const{ return this.m_gpu; }\r\n    public mut GpuSpan<T> prepareGraphWrite(mut GpuGraphComputeScope scope, in b8 overwriteAll){ return this.m_gpu; }\r\n    public GpuSpan<T> gpuSpan()const{ return this.m_gpu; }\r\n    public Span<T> acquireCpuRead()const{ return Span<T>(); }\r\n    public Span<T> acquireCpuWrite(in b8 overwriteAll){ return Span<T>(); }\r\n    private GpuSpan<T> m_gpu;\r\n}\r\n";
+
+    // 1. Unified parallel <-> gpu_for DAG + GpuGraphComputeScopeAutoFlushGuard + JoinGuard + async write-back apply
+    {
+        String dagSrc;
+        dagSrc.append(scopeMocks);
+        dagSrc.append("class RedPair{\r\n    public u32 sum = 0u;\r\n    public f32 prod = 1.0f;\r\n}\r\nclass ReductionWorker{\r\n    public void accumInMethod(in u32 v, mut f32 accSum){ accSum += cast<f32>(v); }\r\n    public void runDag(\r\n        mut GpuGraphComputeScope gpu,\r\n        mut Vector<u32> hostData,\r\n        in GpuSpan<f32> roSpan,\r\n        mut GpuSpan<u32> rwSpan,\r\n        mut GpuOwnedDualBuffer<u32> outDual,\r\n        mut GpuOwnedDualBuffer<u32> fullDual,\r\n        in GpuRawBuffer indBuf,\r\n        mut Vector<u32> uncondOut,\r\n        mut Vector<u32> fullOut,\r\n        mut Vector<u32> earlyExitOut,\r\n        mut Vector<u32> condOut,\r\n        mut Vector<u32> outSink,\r\n        mut f64 redF64,\r\n        mut f16 redF16,\r\n        mut VectorSingle redVecF,\r\n        mut VectorDouble redVecD,\r\n        mut RedPair redPod,\r\n        mut b8 anyHit,\r\n        mut b8 allPositive,\r\n        mut f32 methSum,\r\n        in u64 thr\r\n    ){\r\n        u32 prodMul = 1u;\r\n        f32 addAssign = 0.0f;\r\n        parallel prep{\r\n            if(hostData.size() > 0u){ hostData[0u] = 2u; }\r\n        }\r\n        u32 postPrepGuard = 0u;\r\n        gpu_for step1(gpu, mut u32 x : rwSpan) : prep {\r\n            x = x + 1u;\r\n        }\r\n        [cpu_threshold(thr)]\r\n        gpu_for step2(gpu, u32 i = 0u; i < 4u; ++i) : step1 {\r\n            const u32 h = hostData[i];\r\n            uncondOut[i] = h + i;\r\n            outDual[i] = h;\r\n            if(i > 0u){ condOut[i] = h; }\r\n            prodMul *= (h + 1u);\r\n            redF64 += cast<f64>(h);\r\n            redF16 += cast<f16>(1.0f);\r\n            redVecF += VectorSingle(cast<f32>(i), 1.0f, 2.0f, 3.0f);\r\n            redVecD += VectorDouble(cast<f64>(i), 1.0, 2.0, 3.0);\r\n            redPod.sum += h;\r\n            redPod.prod *= 2.0f;\r\n            anyHit = anyHit || (h > 10u);\r\n            allPositive = allPositive && (h > 0u);\r\n            addAssign = addAssign + 1.5f;\r\n            this.accumInMethod(h, methSum);\r\n        }\r\n        gpu_for(gpu, u32 k = 0u; k < fullOut.size(); ++k){\r\n            fullOut[k] = k + 1u;\r\n        }\r\n        gpu_for(gpu, out u32 y : fullDual){\r\n            y = 7u;\r\n        }\r\n        gpu_for(gpu, u32 m = 0u; m < earlyExitOut.size(); ++m){\r\n            if(m == 0u) return;\r\n            earlyExitOut[m] = m;\r\n        }\r\n        gpu_for(gpu, in f32 val : roSpan){\r\n            outSink[0u] = cast<u32>(val);\r\n        }\r\n        gpu_for(gpu, indirect(indBuf, 16u), u32 idx){\r\n            condOut[idx] = idx;\r\n        }\r\n        parallel post : step2 {\r\n            if(prodMul > 0u && redPod.sum > 0u && anyHit && allPositive){}\r\n        }\r\n        wait(step1, post);\r\n    }\r\n}\r\n");
+        CompilerOptions dagOpts;
+        dagOpts.source = StringView(dagSrc);
+        dagOpts.virtualFilePath = "impl/g2/dag_full.adhd";
+        CompileResult dagRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(dagOpts, arena.arena, dagRes));
+
+        const StringView hdr = GeneratedHeaderView(dagRes);
+        const StringView slang = GeneratedSlangView(dagRes);
+        EXPECT_NE(hdr.find("GpuGraphComputeScopeAutoFlushGuard __adhd_gpu_scope_guard_"), usize.max);
+        EXPECT_NE(hdr.find("::NWB::Core::CpuTaskScope::JoinGuard"), usize.max);
+        EXPECT_NE(hdr.find("addCpuTaskDependency(__adhd_task_prep"), usize.max);
+        EXPECT_NE(hdr.find("addTaskDependency(__adhd_gpu_task_step1)"), usize.max);
+        EXPECT_NE(hdr.find("bindTaskCompletion(__adhd_gf_task_res.value(), __adhd_gf_gpu_done, s_AdhdTaskScheduler)"), usize.max);
+        EXPECT_NE(hdr.find(".applyEntry(__adhd_gf_wb_idx_"), usize.max);
+        EXPECT_NE(hdr.find(".flushAsync()"), usize.max);
+        EXPECT_NE(hdr.find("hasUpstreamGraphDependencies("), usize.max);
+        EXPECT_NE(hdr.find("submitCpuCompletedBarrier()"), usize.max);
+        EXPECT_NE(hdr.find("GraphDispatchIndirect("), usize.max);
+        EXPECT_NE(hdr.find("stageWriteBackSpan<u32>(::Span<u32>(__adhd_c.data(), __adhd_c.size()), static_cast<::usize>(__adhd_gf_cnt_0) < __adhd_c.size())"), usize.max);
+        EXPECT_NE(hdr.find("stageWriteBackSpan<u32>(::Span<u32>(__adhd_c.data(), __adhd_c.size()), false)"), usize.max);
+        EXPECT_NE(hdr.find("stageWriteBackSpan<u32>(::Span<u32>(__adhd_c.data(), __adhd_c.size()), true)"), usize.max);
+        EXPECT_NE(hdr.find("__adhd_d.prepareGraphWrite(__adhd_gf_cmd, static_cast<::usize>(__adhd_gf_cnt_0) >= __adhd_d.gpuSpan().size())"), usize.max);
+        EXPECT_NE(hdr.find("prepareGraphWrite(__adhd_gf_cmd, true)"), usize.max);
+        EXPECT_NE(slang.find("atomicMul("), usize.max);
+    }
+
+    // 2. Line-invariant gpu_for naming across blank/comment insertions, overloads, and out-of-line methods
+    {
+        const StringView baseNameSrc = "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid FreeOverload(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\nvoid FreeOverload(mut Cmd c, mut GpuSpan<f32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = cast<f32>(i); } }\r\nclass OolWorker{\r\n    public void run(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\n    public void run(mut Cmd c, mut GpuSpan<f32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = cast<f32>(i); } }\r\n    public void oolStep(mut Cmd c, mut GpuSpan<u32> b);\r\n}\r\nvoid OolWorker::oolStep(mut Cmd c, mut GpuSpan<u32> b){\r\n    gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i + 1u; }\r\n    gpu_for(c, u32 j = 0u; j < 4u; ++j){ b[j] = j + 2u; }\r\n}\r\n";
+        const StringView shiftedNameSrc = "// Added header comment 1\r\n// Added header comment 2\r\n\r\n\r\nclass Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\n// Comment between decls\r\n\r\nvoid FreeOverload(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\nvoid FreeOverload(mut Cmd c, mut GpuSpan<f32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = cast<f32>(i); } }\r\nclass OolWorker{\r\n    public void run(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\n    public void run(mut Cmd c, mut GpuSpan<f32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = cast<f32>(i); } }\r\n    public void oolStep(mut Cmd c, mut GpuSpan<u32> b);\r\n}\r\n\r\n\r\nvoid OolWorker::oolStep(mut Cmd c, mut GpuSpan<u32> b){\r\n    gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i + 1u; }\r\n    gpu_for(c, u32 j = 0u; j < 4u; ++j){ b[j] = j + 2u; }\r\n}\r\n";
+
+        HeapStorageVector<GlobalString> baseSrcs(arena.arena);
+        HeapStorageVector<GlobalString> shiftedSrcs(arena.arena);
+        HeapStorageVector<GlobalString> paths(arena.arena);
+        baseSrcs.push_back(GlobalString(baseNameSrc, arena.arena));
+        shiftedSrcs.push_back(GlobalString(shiftedNameSrc, arena.arena));
+        paths.push_back(GlobalString("impl/g2/naming.adhd", arena.arena));
+        CompilerShaderMetadataTestResult metaA(arena.arena);
+        CompilerShaderMetadataTestResult metaB(arena.arena);
+        RunExtractShaderMetadata(baseSrcs, paths, arena.arena, metaA);
+        RunExtractShaderMetadata(shiftedSrcs, paths, arena.arena, metaB);
+        ASSERT_TRUE(metaA.ok && metaB.ok);
+        EXPECT_EQ(StringView(metaA.summary), StringView(metaB.summary));
+        EXPECT_EQ(metaA.entryCount, 6u);
+        EXPECT_NE(StringView(metaA.summary).find("GpuFor_FreeOverload_0|"), usize.max);
+        EXPECT_NE(StringView(metaA.summary).find("GpuFor_FreeOverload_O1_0|"), usize.max);
+        EXPECT_NE(StringView(metaA.summary).find("GpuFor_OolWorker_run_0|"), usize.max);
+        EXPECT_NE(StringView(metaA.summary).find("GpuFor_OolWorker_run_O1_0|"), usize.max);
+        EXPECT_NE(StringView(metaA.summary).find("GpuFor_OolWorker_oolStep_0|"), usize.max);
+        EXPECT_NE(StringView(metaA.summary).find("GpuFor_OolWorker_oolStep_1|"), usize.max);
+    }
+
+    // 3. Rejections: gpu_for inside templates, non-atomic scalar mutation, raw GpuTaskGraph,
+    //    parallel consumer without graph scope, non-thread-safe GPU handle mutation in parallel
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nclass TplHost<T>{ public void run(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } } }\r\n",
+        "impl/g2/bad_tpl_class.adhd",
+        emptyDirs,
+        emptyDirs,
+        "'gpu_for' is not supported inside templated classes or templated functions"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid TplFn<T>(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\n",
+        "impl/g2/bad_tpl_fn.adhd",
+        emptyDirs,
+        emptyDirs,
+        "'gpu_for' is not supported inside templated classes or templated functions"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid BadRace(mut Cmd c){ u32 s = 0u; gpu_for(c, u32 i = 0u; i < 4u; ++i){ s = i; } }\r\n",
+        "impl/g2/bad_scalar_race.adhd",
+        emptyDirs,
+        emptyDirs,
+        "non-atomic mutation of captured host scalar inside 'gpu_for'"
+    );
+    {
+        String badParBuf;
+        badParBuf.append("void BadParGpu(mut GpuSpan<u32> b){ parallel p{ b[0u] = 1u; } }\r\n");
+        ExpectCompilationFails(arena.arena, StringView(badParBuf), "impl/g2/bad_par_gpu_span.adhd");
+    }
+    {
+        String badParOwned;
+        badParOwned.append(scopeMocks);
+        badParOwned.append("void BadParOwned(mut GpuOwnedDualBuffer<u32> d){ parallel p{ d.acquireCpuWrite(true); } }\r\n");
+        ExpectCompilationFails(arena.arena, StringView(badParOwned), "impl/g2/bad_par_owned.adhd");
+    }
+    {
+        String badRawGraph;
+        badRawGraph.append(scopeMocks);
+        badRawGraph.append("void BadRawGraph(mut GpuTaskGraph g, mut GpuSpan<u32> b){ gpu_for(g, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\n");
+        ExpectSlangDirCompileFailsWithMessage(
+            arena.arena,
+            StringView(badRawGraph),
+            "impl/g2/bad_raw_graph.adhd",
+            emptyDirs,
+            emptyDirs,
+            "raw 'GpuTaskGraph' cannot be passed directly to 'gpu_for'"
+        );
+    }
+    {
+        String badConsumer;
+        badConsumer.append("class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid BadConsumer(mut Cmd c, mut GpuSpan<u32> b){ gpu_for g1(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } parallel p : g1 {} }\r\n");
+        ExpectSlangDirCompileFailsWithMessage(
+            arena.arena,
+            StringView(badConsumer),
+            "impl/g2/bad_par_consumer.adhd",
+            emptyDirs,
+            emptyDirs,
+            "CPU 'parallel' or 'wait' consumers of a named 'gpu_for' require 'GpuGraphComputeScope' or 'GpuGraphComputePass'"
+        );
+    }
+}
+
+void VerifyAdhdCompiler_Group2ResourceTrackingAndAliasing(){
+    AdhdTestArena arena = AdhdTestArena();
+    HeapStorageVector<GlobalString> emptyDirs(arena.arena);
+
+    const StringView src = "class GpuResourceBindings<const usize N>{ public usize size()const{ return N; } }\r\nclass GpuWriteBackSpanHandle<T>{ public GpuSpan<T> span; public b8 valid = false; }\r\nclass GpuOwnedDualBuffer<T>{\r\n    public GpuSpan<T> acquireGpuRead(mut GpuCmdMock c)const{ return this.m_gpu; }\r\n    public GpuSpan<T> prepareGraphRead(mut GpuGraphMock p)const{ return this.m_gpu; }\r\n    private GpuSpan<T> m_gpu;\r\n}\r\nclass GpuOwnedDualRawBuffer{\r\n    public GpuRawBuffer acquireGpuRead(mut GpuCmdMock c)const{ return this.m_ro; }\r\n    public GpuRawBuffer prepareGraphRead(mut GpuGraphMock p)const{ return this.m_ro; }\r\n    private GpuRawBuffer m_ro;\r\n}\r\nclass GpuCmdMock{\r\n    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public I declareKernelResourcesWithIndirect<B, I>(in B b, in I ib){ return ib; }\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n    public void dispatchIndirect(in GpuRawBuffer b, in u32 off){}\r\n    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> s){ return GpuSpan<T>(); }\r\n    public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> d, in b8 uploadInitial){ return GpuWriteBackSpanHandle<T>(); }\r\n    public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> h){}\r\n}\r\nclass GpuGraphMock{\r\n    public u32 submit<B, FnT>(in B b, in StringView v, in FnT f){ return 1u; }\r\n    public u32 submitWithIndirect<B, I, FnT>(in B b, in I ib, in StringView v, in FnT f){ return 1u; }\r\n    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> s){ return GpuSpan<T>(); }\r\n    public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> d, in b8 uploadInitial){ return GpuWriteBackSpanHandle<T>(); }\r\n    public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> h){}\r\n}\r\n[gpu_kernel(32)]\r\nvoid Stage5Kernel(\r\n    in Ptr<u32> roPtr,\r\n    mut Ptr<f32> rwPtr,\r\n    in GpuSpan<u32> roSpan,\r\n    mut GpuSpan<u32> mutSpan,\r\n    out GpuSpan<u32> outSpan\r\n){\r\n    const u32 tid = GpuIndex();\r\n    const u32 v = roPtr[tid] + roSpan[tid];\r\n    rwPtr.atomicAdd(tid, cast<f32>(v));\r\n    mutSpan[tid] = mutSpan[tid] + v;\r\n    outSpan[tid] = v;\r\n}\r\nvoid DriveStage5(\r\n    mut GpuCmdMock cmd,\r\n    mut GpuGraphMock graph,\r\n    in Ptr<u32> roPtr,\r\n    mut Ptr<f32> rwPtr,\r\n    in GpuSpan<u32> roSpan,\r\n    mut GpuSpan<u32> mutSpan,\r\n    out GpuSpan<u32> outSpan,\r\n    in Vector<u32> hostIn,\r\n    mut Vector<u32> hostMut,\r\n    mut Vector<u32> hostOut,\r\n    in GpuOwnedDualRawBuffer dualRawInd,\r\n    in GpuDualRawBuffer dualRawView\r\n){\r\n    const auto res = GpuCollectResources(Stage5Kernel, roPtr, rwPtr, roSpan, mutSpan, outSpan);\r\n    if(res.size() == 0u){}\r\n    GpuGraphDispatch(graph, Stage5Kernel, 32u, roPtr, rwPtr, hostIn, hostMut, hostOut);\r\n    GpuDispatchIndirect(cmd, Stage5Kernel, dualRawInd, 0u, roPtr, rwPtr, roSpan, mutSpan, outSpan);\r\n    GpuGraphDispatchIndirect(graph, Stage5Kernel, dualRawView, 8u, roPtr, rwPtr, roSpan, mutSpan, outSpan);\r\n    GpuDispatch(cmd, Stage5Kernel, 32u, roPtr, rwPtr, roSpan, mutSpan, outSpan);\r\n}\r\n";
+
+    CompilerOptions opts;
+    opts.source = src;
+    opts.virtualFilePath = "impl/g2/stage5.adhd";
+    CompileResult res(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+    const StringView hdr = GeneratedHeaderView(res);
+
+    // Ptr<T> DeviceAddress + empty GpuSpan sentinel + Read/ReadWrite/Write preservation + Graph mut/out auto-staging + Indirect adaptation
+    EXPECT_NE(hdr.find("::GpuResourceKind::DeviceAddress, ::GpuResourceAccess::Read, 0ull, 0ull, roPtr.address"), usize.max);
+    EXPECT_NE(hdr.find("::GpuResourceKind::DeviceAddress, ::GpuResourceAccess::ReadWrite, 0ull, 0ull, rwPtr.address"), usize.max);
+    EXPECT_NE(hdr.find("(roSpan.count != 0u ? roSpan.slot : ::Limit<::u32>::s_Max), ::GpuResourceKind::Buffer, ::GpuResourceAccess::Read"), usize.max);
+    EXPECT_NE(hdr.find("::GpuResourceKind::Buffer, ::GpuResourceAccess::ReadWrite"), usize.max);
+    EXPECT_NE(hdr.find("::GpuResourceKind::Buffer, ::GpuResourceAccess::Write"), usize.max);
+    EXPECT_NE(hdr.find("declareKernelResourcesWithIndirect("), usize.max);
+    EXPECT_NE(hdr.find("submitWithIndirect("), usize.max);
+    EXPECT_NE(hdr.find("stageWriteBackSpan<u32>(::Span<u32>(__adhd_c.data(), __adhd_c.size()), true)"), usize.max);
+    EXPECT_NE(hdr.find("stageWriteBackSpan<u32>(::Span<u32>(__adhd_c.data(), __adhd_c.size()), false)"), usize.max);
+    EXPECT_NE(hdr.find("dualRawInd).acquireGpuRead(__adhd_cmd)"), usize.max);
+    EXPECT_NE(hdr.find("dualRawView).prepareGraphRead(__adhd_cmd)"), usize.max);
+
+    // Aliased in+in is allowed even without mut/out params
+    {
+        CompilerOptions roAliasOpts;
+        roAliasOpts.virtualFilePath = "impl/g2/ok_ro_alias.adhd";
+        roAliasOpts.source = "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\n[gpu_kernel(32)] void ReadTwo(in GpuSpan<u32> a, in GpuSpan<u32> b){ const u32 v = a[0u] + b[0u]; }\r\nvoid OkAlias(mut Cmd c, in GpuSpan<u32> s){ GpuDispatch(c, ReadTwo, 32u, s, s); }\r\n";
+        CompileResult roAliasRes(arena.arena);
+        EXPECT_TRUE(CompileOptionsResult(roAliasOpts, arena.arena, roAliasRes));
+    }
+
+    // Same-call GPU aliasing rejections: in+mut, mut+mut, indirect+mut, struct-prefix s + s.buf
+    const StringView aliasCmdDecls = "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public I declareKernelResourcesWithIndirect<B, I>(in B b, in I ib){ return ib; } public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} public void dispatchIndirect(in GpuSpan<u32> b, in u32 off){} }\r\n";
+
+    {
+        String badInMut;
+        badInMut.append(aliasCmdDecls);
+        badInMut.append("[gpu_kernel(32)] void KInMut(in GpuSpan<u32> a, mut GpuSpan<u32> b){ b[0u] = a[0u]; }\r\nvoid F(mut Cmd c, mut GpuSpan<u32> s){ GpuDispatch(c, KInMut, 32u, s, s); }\r\n");
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badInMut), "impl/g2/alias_in_mut.adhd", emptyDirs, emptyDirs, "aliased GPU resource passed to multiple parameters");
+    }
+    {
+        String badMutMut;
+        badMutMut.append(aliasCmdDecls);
+        badMutMut.append("[gpu_kernel(32)] void KMutMut(mut GpuSpan<u32> a, mut GpuSpan<u32> b){ a[0u] = 1u; b[0u] = 2u; }\r\nvoid F(mut Cmd c, mut GpuSpan<u32> s){ GpuDispatch(c, KMutMut, 32u, s, s); }\r\n");
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badMutMut), "impl/g2/alias_mut_mut.adhd", emptyDirs, emptyDirs, "aliased GPU resource passed to multiple parameters");
+    }
+    {
+        String badIndMut;
+        badIndMut.append(aliasCmdDecls);
+        badIndMut.append("[gpu_kernel(32)] void KIndMut(mut GpuSpan<u32> a){ a[0u] = 1u; }\r\nvoid F(mut Cmd c, mut GpuSpan<u32> s){ GpuDispatchIndirect(c, KIndMut, s, 0u, s); }\r\n");
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badIndMut), "impl/g2/alias_ind_mut.adhd", emptyDirs, emptyDirs, "aliased GPU resource passed to multiple parameters");
+    }
+    {
+        String badStructAlias;
+        badStructAlias.append(aliasCmdDecls);
+        badStructAlias.append("class WrapS{ public GpuSpan<u32> buf; }\r\n[gpu_kernel(32)] void KWrap(mut WrapS w, in GpuSpan<u32> r){ w.buf[0u] = r[0u]; }\r\nvoid F(mut Cmd c, mut WrapS s){ GpuDispatch(c, KWrap, 32u, s, s.buf); }\r\n");
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badStructAlias), "impl/g2/alias_struct_prefix.adhd", emptyDirs, emptyDirs, "aliased GPU resource passed to multiple parameters");
+    }
+}
+
+void VerifyAdhdCompiler_Group4RunCpuPortabilityAndDispatchAuto(){
+    AdhdTestArena arena = AdhdTestArena();
+    HeapStorageVector<GlobalString> emptyDirs(arena.arena);
+
+    // 1. Positive compilation of RunCpu portability additions, [cpu_threshold] on kernel & compute pipeline, and GpuDispatchAuto/Variant
+    {
+        String src;
+        src.append("[spec_const] const u32 s_G4SpecMul = 3u;\r\n");
+        src.append("T G4LoadAtTmpl<T>(in GpuBuffer<T> buf, in u32 index){ return buf[index]; }\r\n");
+        src.append("class G4HandleBox<T>{\r\n");
+        src.append("    public GpuBuffer<T> items;\r\n");
+        src.append("    public GpuRWRawBuffer scratch;\r\n");
+        src.append("}\r\n");
+        src.append("class G4NestedTable{\r\n");
+        src.append("    public const GpuBuffer<u32> roBuf;\r\n");
+        src.append("    public GpuBuffer<u32> rwBuf;\r\n");
+        src.append("    public GpuRWRawBuffer rawOut;\r\n");
+        src.append("    public GpuRWTexture2D<f32x4> texOut;\r\n");
+        src.append("    public GpuTexture1D<f32> tex1d;\r\n");
+        src.append("    public GpuTexture2DMS<f32x4> texMs;\r\n");
+        src.append("    public GpuTextureCubeArray<f32x4> texCubeArr;\r\n");
+        src.append("    public Ptr<u32> bdaPtr;\r\n");
+        src.append("}\r\n");
+        src.append("u32x4u G4ReadUnalignedVec(in GpuRawBuffer rawBuf, in u32 byteOffset){\r\n");
+        src.append("    return rawBuf.loadU32x4(byteOffset);\r\n");
+        src.append("}\r\n");
+        src.append("G4HandleBox<u32> G4LoadBoxFromRaw(in GpuRawBuffer rawBoxes, in u32 idx){\r\n");
+        src.append("    return rawBoxes.load<G4HandleBox<u32>>(idx * cast<u32>(size_of<G4HandleBox<u32>>()));\r\n");
+        src.append("}\r\n");
+        src.append("[gpu_kernel(32), cpu_threshold(16u), shader_define(\"FAST_MODE\", \"0\", \"1\")]\r\n");
+        src.append("void G4PortableTmplKernel<T>(in GpuConstant<G4NestedTable> tbl, in GpuRawBuffer rawBoxes, in GpuSpan<G4HandleBox<T>> nestedSpan, in u32 slotNum){\r\n");
+        src.append("    const u32 idx = GpuIndex();\r\n");
+        src.append("    G4NestedTable t = tbl.loadUniform();\r\n");
+        src.append("    const u32x4u vecU = G4ReadUnalignedVec(rawBoxes, 0u);\r\n");
+        src.append("    const G4HandleBox<u32> box = G4LoadBoxFromRaw(rawBoxes, 0u);\r\n");
+        src.append("    const GpuBuffer<u32> ctorBuf = GpuBuffer<u32>(slotNum);\r\n");
+        src.append("    const f32 p1d = t.tex1d.load(i32x2u(0, 0));\r\n");
+        src.append("    const f32x4 pms = t.texMs.load(i32x2u(0, 0), 0);\r\n");
+        src.append("    const f32x4 pca = t.texCubeArr.load(i32x4u(0, 0, 0, 0));\r\n");
+        src.append("    u32 acc = (vecU.x + s_G4SpecMul) * 2u;\r\n");
+        src.append("    if(ctorBuf.valid() && box.items.valid() && t.roBuf.valid()){\r\n");
+        src.append("        acc = acc + G4LoadAtTmpl<u32>(ctorBuf, idx) + box.items[0u] + t.roBuf[0u];\r\n");
+        src.append("    }\r\n");
+        src.append("    if(nestedSpan.valid() && nestedSpan.size() > 0u){\r\n");
+        src.append("        const T elem0 = nestedSpan[0u].items[0u];\r\n");
+        src.append("        acc = acc + cast<u32>(elem0);\r\n");
+        src.append("    }\r\n");
+        src.append("    if(t.bdaPtr.valid()){\r\n");
+        src.append("        t.bdaPtr[idx] = acc;\r\n");
+        src.append("    }\r\n");
+        src.append("    t.rwBuf[idx] = acc + cast<u32>(p1d);\r\n");
+        src.append("    t.rawOut.storeU32(idx * 4u, acc);\r\n");
+        src.append("    t.texOut.store(u32x2u(idx, 0u), f32x4(VectorSingle(pms) + VectorSingle(pca)));\r\n");
+        src.append("}\r\n");
+        src.append("gpu_instantiate G4PortableTmplKernel<f32>;\r\n");
+        src.append("[gpu_pipeline, cpu_threshold(8u, parallel), shader_define(\"G4_VAR\", \"0\", \"1\")]\r\n");
+        src.append("class G4AutoPipe{\r\n");
+        src.append("    [numthreads(4, 1, 1)]\r\n");
+        src.append("    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<u32> outVals, in u32 addVal){\r\n");
+        src.append("        if(tid.x < outVals.size()){\r\n");
+        src.append("            outVals[tid.x] = outVals[tid.x] + addVal * s_G4SpecMul;\r\n");
+        src.append("        }\r\n");
+        src.append("    }\r\n");
+        src.append("}\r\n");
+        src.append("class G4WbSpan<T>{\r\n");
+        src.append("    public GpuSpan<T> span;\r\n");
+        src.append("}\r\n");
+        src.append("class G4MockCmd{\r\n");
+        src.append("    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n");
+        src.append("    public void declareKernelResources<B>(in B b){}\r\n");
+        src.append("    public void setPushConstants<P>(in P p){}\r\n");
+        src.append("    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n");
+        src.append("    public b8 lastBindSucceeded()const{ return true; }\r\n");
+        src.append("    public GpuSpan<T> findResidentSpan<T>(in Span<T> s)const{ return GpuSpan<T>(); }\r\n");
+        src.append("    public GpuBuffer<T> findResidentBuffer<T>(in Span<T> s)const{ return GpuBuffer<T>(); }\r\n");
+        src.append("    public GpuRawBuffer findResidentRaw(in Span<u8> s)const{ return GpuRawBuffer(); }\r\n");
+        src.append("    public b8 hasPendingWriteBack<T>(in Span<T> s)const{ return false; }\r\n");
+        src.append("    public b8 hasPendingWriteBackRaw(in Span<u8> s)const{ return false; }\r\n");
+        src.append("    public G4WbSpan<T> stageWriteBackSpan<T>(mut Span<T> s, in b8 upload){ return G4WbSpan<T>(); }\r\n");
+        src.append("    public void commitWriteBackSpan<T>(in G4WbSpan<T> h){}\r\n");
+        src.append("    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> s){ return GpuSpan<T>(); }\r\n");
+        src.append("    public GpuRawBuffer uploadReadOnlyRaw(in Span<u8> s){ return GpuRawBuffer(); }\r\n");
+        src.append("    public GpuConstant<T> uploadConstant<T>(in T c){ return GpuConstant<T>(); }\r\n");
+        src.append("    public void flushResidentWriteBacks(){}\r\n");
+        src.append("}\r\n");
+        src.append("class G4MockPass{\r\n");
+        src.append("    public GpuSpan<T> findResidentSpan<T>(in Span<T> s)const{ return GpuSpan<T>(); }\r\n");
+        src.append("    public GpuBuffer<T> findResidentBuffer<T>(in Span<T> s)const{ return GpuBuffer<T>(); }\r\n");
+        src.append("    public GpuRawBuffer findResidentRaw(in Span<u8> s)const{ return GpuRawBuffer(); }\r\n");
+        src.append("    public b8 hasPendingWriteBack<T>(in Span<T> s)const{ return false; }\r\n");
+        src.append("    public b8 hasPendingWriteBackRaw(in Span<u8> s)const{ return false; }\r\n");
+        src.append("    public b8 hasUpstreamGraphDependencies<B>(in B b)const{ return false; }\r\n");
+        src.append("    public Expected<GpuTaskId> submitCpuCompletedBarrier(){ return Expected<GpuTaskId>(GpuTaskId()); }\r\n");
+        src.append("    public Expected<GpuTaskId> submit<B, Fn>(in B b, in StringView v, in Fn fn){ return Expected<GpuTaskId>(GpuTaskId()); }\r\n");
+        src.append("    public G4WbSpan<T> stageWriteBackSpan<T>(mut Span<T> s, in b8 upload){ return G4WbSpan<T>(); }\r\n");
+        src.append("    public void commitWriteBackSpan<T>(in G4WbSpan<T> h){}\r\n");
+        src.append("}\r\n");
+        src.append("void LaunchG4(\r\n");
+        src.append("    mut G4MockCmd cmd,\r\n");
+        src.append("    mut G4MockPass pass,\r\n");
+        src.append("    in G4NestedTable tbl,\r\n");
+        src.append("    in Vector<u8> rawBoxes,\r\n");
+        src.append("    in Vector<G4HandleBox<f32>> nestedSpan,\r\n");
+        src.append("    mut Vector<u32> hostOut\r\n");
+        src.append("){\r\n");
+        src.append("    G4PortableTmplKernel<f32>::SpecConstants sp;\r\n");
+        src.append("    sp.s_G4SpecMul = 5u;\r\n");
+        src.append("    GpuRunCpu(G4PortableTmplKernel<f32>, sp, 1u, tbl, rawBoxes, nestedSpan, 2u);\r\n");
+        src.append("    const b8 okCmdK = GpuDispatchAutoVariant(cmd, G4PortableTmplKernel<f32>, G4PortableTmplKernel<f32>::FastMode::V0, sp, 4u, tbl, rawBoxes, nestedSpan, 2u);\r\n");
+        src.append("    const b8 okCmdP = GpuDispatchAuto(cmd, G4AutoPipe, 4u, hostOut, 7u);\r\n");
+        src.append("    const Expected<GpuTaskId> okPassP = GpuDispatchAutoVariant(pass, G4AutoPipe, G4AutoPipe::G4Var::V0, 4u, hostOut, 9u);\r\n");
+        src.append("    if(!okCmdK || !okCmdP || !okPassP.has_value())\r\n");
+        src.append("        return;\r\n");
+        src.append("}\r\n");
+
+        CompilerOptions opts;
+        opts.source = StringView(src);
+        opts.virtualFilePath = "impl/g4/runcpu_dispatch_auto.adhd";
+        opts.customNamespace = "NWB::Impl";
+        CompileResult res(arena.arena);
+        const b8 compiled = CompileOptionsResult(opts, arena.arena, res);
+        if(!compiled && !res.errors.empty())
+            EXPECT_EQ(StringView(res.errors[0u].message), StringView(""));
+        ASSERT_TRUE(compiled);
+
+        const StringView hdr = GeneratedHeaderView(res);
+        EXPECT_NE(hdr.find("static constexpr ::b8 s_HasDefaultCpuThreshold = true;"), usize.max);
+        EXPECT_NE(hdr.find("static constexpr ::u64 s_DefaultCpuThreshold = static_cast<::u64>(16u);"), usize.max);
+        EXPECT_NE(hdr.find("static constexpr ::u64 s_DefaultCpuThreshold = static_cast<::u64>(8u);"), usize.max);
+        EXPECT_NE(hdr.find("static constexpr ::b8 s_DefaultCpuThresholdParallel = true;"), usize.max);
+        EXPECT_NE(hdr.find("struct G4PortableTmplKernelGpuKernel<f32>"), usize.max);
+        EXPECT_NE(hdr.find("s_G4SpecMul"), usize.max);
+        EXPECT_NE(hdr.find("if(__adhd_total < "), usize.max);
+        EXPECT_NE(hdr.find("hasUpstreamGraphDependencies"), usize.max);
+        EXPECT_NE(hdr.find("submitCpuCompletedBarrier()"), usize.max);
+    }
+
+    // 2. Negative validations for non-CPU-runnable target & missing [cpu_threshold]
+    {
+        String badMissingThreshold;
+        badMissingThreshold.append("[gpu_kernel(32)]\r\nvoid NoThrK(mut GpuSpan<u32> b){ b[GpuIndex()] = 1u; }\r\n");
+        badMissingThreshold.append("class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\n");
+        badMissingThreshold.append("void F(mut Cmd c, mut GpuSpan<u32> b){ const b8 ok = GpuDispatchAuto(c, NoThrK, 4u, b); }\r\n");
+        ExpectSlangDirCompileFailsWithMessage(
+            arena.arena,
+            StringView(badMissingThreshold),
+            "impl/g4/bad_missing_thr.adhd",
+            emptyDirs,
+            emptyDirs,
+            "'GpuDispatchAuto'/'GpuDispatchAutoVariant' requires '[cpu_threshold(N[, parallel])]' on the target '[gpu_kernel]'"
+        );
+
+        String badNonCpuRun;
+        badNonCpuRun.append("[gpu_kernel(32)]\r\nvoid NonCpuK(mut GpuSpan<f32> b){ CoopVec<f32, 4> cv; cv.fill(1.0f); b[GpuIndex()] = cv[0]; }\r\n");
+        badNonCpuRun.append("void F(mut Vector<f32> v){ GpuRunCpu(NonCpuK, 4u, v); }\r\n");
+        ExpectSlangDirCompileFailsWithMessage(
+            arena.arena,
+            StringView(badNonCpuRun),
+            "impl/g4/bad_non_cpu_run.adhd",
+            emptyDirs,
+            emptyDirs,
+            "'[gpu_kernel]' uses shader-only intrinsics or unsupported resource types and cannot run on CPU"
+        );
+
+        String badAutoNonCpuRun;
+        badAutoNonCpuRun.append("[gpu_kernel(32), cpu_threshold(16u)]\r\nvoid NonCpuAutoK(mut GpuSpan<f32> b){ CoopVec<f32, 4> cv; cv.fill(1.0f); b[GpuIndex()] = cv[0]; }\r\n");
+        badAutoNonCpuRun.append("class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\n");
+        badAutoNonCpuRun.append("void F(mut Cmd c, mut GpuSpan<f32> b){ const b8 ok = GpuDispatchAuto(c, NonCpuAutoK, 4u, b); }\r\n");
+        ExpectSlangDirCompileFailsWithMessage(
+            arena.arena,
+            StringView(badAutoNonCpuRun),
+            "impl/g4/bad_auto_non_cpu_run.adhd",
+            emptyDirs,
+            emptyDirs,
+            "'[cpu_threshold(...)]' on '[gpu_kernel]' uses shader-only intrinsics or unsupported resource types and cannot execute on CPU"
+        );
+    }
+}
+
+void VerifyAdhdCompiler_Buckets1To3Regressions(){
+    AdhdTestArena arena = AdhdTestArena();
+    HeapStorageVector<GlobalString> emptyDirs(arena.arena);
+
+    // 1. Positive Buckets 1-3 regressions: builtins, 16B Std140 handle struct, HandleMethod RunCpu,
+    //    barrier [gpu_kernel] without auto early-return, gpu_for in ctor/lambda/class-field [shader_variant],
+    //    nested gpu_for [wavesize], and [gpu_pipeline] wave sizes / Draw* offsets / pre-bind zero checks.
+    {
+        String src;
+        src.append("flag<u64> RegWideFlags{ None = 0u, LowBit, NextBit }\r\n");
+        src.append("Array<u32, 4u> MakeRegArr4(){ Array<u32, 4u> a; return a; }\r\n");
+        src.append("class HandleMethodBox{\r\n");
+        src.append("    public GpuBuffer<u32> buf;\r\n");
+        src.append("    public u32 bias = 0u;\r\n");
+        src.append("    public u32 readAt(in u32 idx)const{ return this.buf[idx] + this.bias; }\r\n");
+        src.append("}\r\n");
+        src.append("class CpuHandleMethodBox{\r\n");
+        src.append("    public Span<u32> buf;\r\n");
+        src.append("    public u32 bias = 0u;\r\n");
+        src.append("}\r\n");
+        src.append("class RegVertIn{\r\n");
+        src.append("    [semantic(\"POSITION\")] public f32x3u pos = f32x3u(0.0f);\r\n");
+        src.append("}\r\n");
+        src.append("class RegVertOut{\r\n");
+        src.append("    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n");
+        src.append("}\r\n");
+        src.append("class RegMockCmd{\r\n");
+        src.append("    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n");
+        src.append("    public void bindGraphicsPipeline(in Name vsId, in Name fsId, in StringView v, in u64 sk){}\r\n");
+        src.append("    public void declareKernelResources<B>(in B b){}\r\n");
+        src.append("    public void setPushConstants<P>(in P p){}\r\n");
+        src.append("    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n");
+        src.append("    public void draw(in u32 vc, in u32 ic, in u32 sv, in u32 si){}\r\n");
+        src.append("    public void drawIndexed(in u32 ic, in u32 inc, in u32 si, in i32 bv, in u32 sin){}\r\n");
+        src.append("    public b8 lastBindSucceeded()const{ return true; }\r\n");
+        src.append("}\r\n");
+        src.append("[gpu_kernel(8)]\r\n");
+        src.append("void RegB1Kernel(\r\n");
+        src.append("    mut GpuSpan<u32> outU,\r\n");
+        src.append("    mut GpuSpan<f32> outF,\r\n");
+        src.append("    in GpuConstant<HandleMethodBox> cb,\r\n");
+        src.append("    in GpuTexture2D<u32> uTex,\r\n");
+        src.append("    in GpuTexture2D<i32> iTex,\r\n");
+        src.append("    in GpuTexture2D<u16> u16Tex,\r\n");
+        src.append("    in GpuTexture2D<i8> i8Tex,\r\n");
+        src.append("    in GpuSampler smp\r\n");
+        src.append("){\r\n");
+        src.append("    const u32 idx = GpuIndex();\r\n");
+        src.append("    const u32 lsb32 = LowestSetBit(idx + 0x18u);\r\n");
+        src.append("    const u64 lsb64 = LowestSetBit(cast<u64>(idx + 0x18u));\r\n");
+        src.append("    const i32 ctz32 = CountTrailingZeros(idx + 0x18u);\r\n");
+        src.append("    const i32 ctz64 = CountTrailingZeros(cast<u64>(idx + 0x18u));\r\n");
+        src.append("    const u32 pop = CountSetBits(lsb32);\r\n");
+        src.append("    const f32 det4 = MatrixDeterminant(MatrixIdentity<MatrixSingle>()).x;\r\n");
+        src.append("    const f64 det4d = MatrixDoubleDeterminant(MatrixIdentity<MatrixDouble>()).x;\r\n");
+        src.append("    const f32x3x3u inv3 = Inverse(f32x3x3u());\r\n");
+        src.append("    const f64x3x3u inv3d = Inverse(f64x3x3u());\r\n");
+        src.append("    const f32x3x4 m34 = MatrixIdentity<f32x3x4>();\r\n");
+        src.append("    Array<u32, 4u> a4;\r\n");
+        src.append("    const b8 emptyArr = a4.empty();\r\n");
+        src.append("    const b8 emptyTmpArr = MakeRegArr4().empty();\r\n");
+        src.append("    const u32x4 ug = uTex.gatherRed(smp, f32x2u(0.5f, 0.5f));\r\n");
+        src.append("    const i32x4 ig = iTex.gatherRed(smp, f32x2u(0.5f, 0.5f));\r\n");
+        src.append("    const u16x4 u16g = u16Tex.gatherRed(smp, f32x2u(0.5f, 0.5f));\r\n");
+        src.append("    const i8x4 i8g = i8Tex.gatherRed(smp, f32x2u(0.5f, 0.5f));\r\n");
+        src.append("    const u32 dv = DivideUp(idx + 9u, 4u) + AlignUp(idx + 9u, 4u);\r\n");
+        src.append("    const f32 rnd = Round(cast<f32>(idx) + 1.5f);\r\n");
+        src.append("    const HandleMethodBox h = cb.loadUniform();\r\n");
+        src.append("    f32 emptyBias = 0.0f;\r\n");
+        src.append("    if(emptyArr || emptyTmpArr){ emptyBias = 1.0f; }\r\n");
+        src.append("    outU[idx] = lsb32 + cast<u32>(lsb64) + cast<u32>(ctz32 + ctz64) + pop + dv + ug.x + cast<u32>(ig.x) + cast<u32>(u16g.x) + cast<u32>(i8g.x) + h.bias + cast<u32>(RegWideFlags::LowBit);\r\n");
+        src.append("    outF[idx] = rnd + det4 + cast<f32>(det4d) + inv3._11 + cast<f32>(inv3d._11) + m34._11 + emptyBias;\r\n");
+        src.append("}\r\n");
+        src.append("[gpu_kernel(4)]\r\n");
+        src.append("void RegHandleMethodKernel(mut GpuSpan<u32> dst, in HandleMethodBox hb){\r\n");
+        src.append("    const u32 idx = GpuIndex();\r\n");
+        src.append("    if(idx < dst.size())\r\n");
+        src.append("        dst[idx] = hb.readAt(idx);\r\n");
+        src.append("}\r\n");
+        src.append("[gpu_kernel(8)]\r\n");
+        src.append("void RegBarrierKernel(mut GpuSpan<u32> dst){\r\n");
+        src.append("    [groupshared] Array<u32, 8u> gs;\r\n");
+        src.append("    const u32 lid = GpuLocalIndex();\r\n");
+        src.append("    const u32 idx = GpuIndex();\r\n");
+        src.append("    u32 loaded = 0u;\r\n");
+        src.append("    if(idx < dst.size()){ loaded = dst[idx]; }\r\n");
+        src.append("    gs[lid] = loaded;\r\n");
+        src.append("    GroupMemoryBarrierWithGroupSync();\r\n");
+        src.append("    if(idx < dst.size())\r\n");
+        src.append("        dst[idx] = gs[lid] + 1u;\r\n");
+        src.append("}\r\n");
+        src.append("[gpu_pipeline]\r\n");
+        src.append("class RegGfxPipe{\r\n");
+        src.append("    public RegVertOut vertex(in RegVertIn v, in f32 tint){\r\n");
+        src.append("        RegVertOut o;\r\n");
+        src.append("        o.svPos = f32x4(v.pos.x + tint, v.pos.y, v.pos.z, 1.0f);\r\n");
+        src.append("        return o;\r\n");
+        src.append("    }\r\n");
+        src.append("    [wavesize(32)]\r\n");
+        src.append("    public f32x4 fragment(in RegVertOut v, in f32 tint){\r\n");
+        src.append("        return f32x4(v.svPos.x, tint, 0.0f, 1.0f);\r\n");
+        src.append("    }\r\n");
+        src.append("}\r\n");
+        src.append("[gpu_pipeline]\r\n");
+        src.append("class RegCompPipe{\r\n");
+        src.append("    [numthreads(8, 1, 1)]\r\n");
+        src.append("    public void compute(mut GpuSpan<u32> dst, in u32 add){\r\n");
+        src.append("        const u32 idx = GpuIndex();\r\n");
+        src.append("        if(idx < dst.size()) dst[idx] = dst[idx] + add;\r\n");
+        src.append("    }\r\n");
+        src.append("}\r\n");
+        src.append("class RegDriver{\r\n");
+        src.append("    public u32 m_bias = 5u;\r\n");
+        src.append("    public StringView m_var = \"V_MODE=1\";\r\n");
+        src.append("    public RegDriver(mut RegMockCmd cmd, mut GpuSpan<u32> dst){\r\n");
+        src.append("        gpu_for(cmd, u32 i = 0u; i < 4u; ++i){\r\n");
+        src.append("            dst[i] = i + this.m_bias;\r\n");
+        src.append("        }\r\n");
+        src.append("    }\r\n");
+        src.append("    public void runAll(mut RegMockCmd cmd, mut GpuSpan<u32> dst, mut Span<u32> cpuDst, in CpuHandleMethodBox cpuBox){\r\n");
+        src.append("        [shader_define(\"V_MODE\", \"0\", \"1\"), shader_variant(this.m_var)]\r\n");
+        src.append("        gpu_for(cmd, u32 i = 0u; i < 4u; ++i){\r\n");
+        src.append("            dst[i] = this.m_bias + i;\r\n");
+        src.append("        }\r\n");
+        src.append("        [wavesize(32)]\r\n");
+        src.append("        gpu_for(cmd, u32 y = 0u; y < 2u; ++y){\r\n");
+        src.append("            gpu_for(cmd, u32 x = 0u; x < 4u; ++x){\r\n");
+        src.append("                dst[y * 4u + x] = x + y;\r\n");
+        src.append("            }\r\n");
+        src.append("        }\r\n");
+        src.append("        const auto launch = lambda[mut cmd, mut dst]() -> void{\r\n");
+        src.append("            gpu_for(cmd, u32 k = 0u; k < 2u; ++k){\r\n");
+        src.append("                dst[k] = k + 9u;\r\n");
+        src.append("            }\r\n");
+        src.append("        };\r\n");
+        src.append("        launch();\r\n");
+        src.append("        GpuRunCpu(RegHandleMethodKernel, 4u, cpuDst, cpuBox);\r\n");
+        src.append("        GpuRunCpu(RegBarrierKernel, 5u, cpuDst);\r\n");
+        src.append("        GpuDraw(cmd, RegGfxPipe, 3u, 1u, 2u, 4u, 0.5f);\r\n");
+        src.append("        GpuDrawIndexed(cmd, RegGfxPipe, 6u, 1u, 1u, 2, 3u, 0.5f);\r\n");
+        src.append("        GpuDispatchGroups(cmd, RegCompPipe, 1u, 1u, 1u, dst, 2u);\r\n");
+        src.append("    }\r\n");
+        src.append("}\r\n");
+
+        CompilerOptions opts;
+        opts.source = StringView(src);
+        opts.virtualFilePath = "impl/reg/buckets1_to_3_pos.adhd";
+        opts.customNamespace = "NWB::Impl::Reg";
+        CompileResult res(arena.arena);
+        const b8 compiled = CompileOptionsResult(opts, arena.arena, res);
+        if(!compiled && !res.errors.empty())
+            EXPECT_EQ(StringView(res.errors[0u].message), StringView(""));
+        ASSERT_TRUE(compiled);
+
+        const StringView hdr = GeneratedHeaderView(res);
+        const StringView slang = GeneratedSlangView(res);
+
+        // Bucket 1 checks in Slang
+        EXPECT_NE(slang.find("uint64_t(1) << 0u"), usize.max);
+        EXPECT_NE(slang.find("firstbitlow"), usize.max);
+        EXPECT_NE(slang.find("countbits"), usize.max);
+        EXPECT_NE(slang.find("determinant("), usize.max);
+        EXPECT_NE(slang.find("rint("), usize.max);
+        EXPECT_NE(slang.find("__adhd_divide_up"), usize.max);
+        EXPECT_NE(slang.find("__adhd_align_up"), usize.max);
+        EXPECT_NE(slang.find("float3x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)"), usize.max);
+        EXPECT_NE(slang.find("__adhd_array_size("), usize.max);
+        EXPECT_NE(slang.find("uint4 gatherRed("), usize.max);
+        EXPECT_NE(slang.find("int4 gatherRed("), usize.max);
+        EXPECT_NE(slang.find("vector<uint16_t, 4> gatherRed("), usize.max);
+        EXPECT_NE(slang.find("vector<int8_t, 4> gatherRed("), usize.max);
+
+        // Bucket 3 checks in Hdr / Cpp / Slang
+        EXPECT_NE(hdr.find("static constexpr ::u32 s_VertexWaveSize = 0u;"), usize.max);
+        EXPECT_NE(hdr.find("static constexpr ::u32 s_FragmentWaveSize = 32u;"), usize.max);
+        EXPECT_NE(hdr.find("const ::u32 __adhd_vertexCount, const ::u32 __adhd_instanceCount, const ::u32 __adhd_startVertex, const ::u32 __adhd_startInstance"), usize.max);
+        EXPECT_NE(hdr.find("cmd.draw(__adhd_vertexCount, __adhd_instanceCount, __adhd_startVertex, __adhd_startInstance);"), usize.max);
+        EXPECT_NE(hdr.find("const ::u32 __adhd_indexCount, const ::u32 __adhd_instanceCount, const ::u32 __adhd_startIndex, const ::i32 __adhd_baseVertex, const ::u32 __adhd_startInstance"), usize.max);
+        EXPECT_NE(hdr.find("cmd.drawIndexed(__adhd_indexCount, __adhd_instanceCount, __adhd_startIndex, __adhd_baseVertex, __adhd_startInstance);"), usize.max);
+        const usize zeroDrawPos = hdr.find("if(__adhd_vertexCount == 0u || __adhd_instanceCount == 0u) return true;");
+        const usize drawBindPos = hdr.find("cmd.template bindDeclaredGraphicsPipeline<SelfT>(variantName);", zeroDrawPos);
+        EXPECT_NE(zeroDrawPos, usize.max);
+        EXPECT_NE(drawBindPos, usize.max);
+        EXPECT_LT(zeroDrawPos, drawBindPos);
+        const usize zeroDispPos = hdr.find("if(__adhd_groupX == 0u || __adhd_groupY == 0u || __adhd_groupZ == 0u) return true;");
+        const usize dispBindPos = hdr.find("cmd.bindKernel", zeroDispPos);
+        EXPECT_NE(zeroDispPos, usize.max);
+        EXPECT_NE(dispBindPos, usize.max);
+        EXPECT_LT(zeroDispPos, dispBindPos);
+
+        // Non-gpu_for barrier kernel omits automatic early return before user body in Slang and RunCpu
+        const usize barrierKernelPos = slang.find("void RegBarrierKernel");
+        ASSERT_NE(barrierKernelPos, usize.max);
+        const usize nextEntryPos = slang.find("[shader(", barrierKernelPos + 1u);
+        usize barrierSliceLen = slang.size() - barrierKernelPos;
+        if(nextEntryPos != usize.max)
+            barrierSliceLen = nextEntryPos - barrierKernelPos;
+        const StringView barrierSlice = slang.substr(barrierKernelPos, barrierSliceLen);
+        EXPECT_EQ(barrierSlice.find(".__adhd_count_x"), usize.max);
+        EXPECT_NE(hdr.find("struct __AdhdCpuStruct_HandleMethodBox"), usize.max);
+        EXPECT_NE(hdr.find("readAt("), usize.max);
+    }
+
+    // 2. Bucket 1 negative: DivideUp / AlignUp reject non-integer args on GPU
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_kernel] void K(mut GpuSpan<u32> dst){ dst[0u] = cast<u32>(DivideUp(1.5f, 2.0f)); }\r\n",
+        "impl/reg/bad_divup.adhd",
+        emptyDirs,
+        emptyDirs,
+        "integer"
+    );
+
+    // 3. Bucket 2 negative: ABI holes caught
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_kernel] void K(in GpuSpan<b8> s){}\r\n",
+        "impl/reg/bad_b8_span.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU ABI"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_kernel] void K(in GpuSpan<b8x2> s){}\r\n",
+        "impl/reg/bad_b8x2_span.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU ABI"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_kernel] void K(in GpuSpan<f64x3> s){}\r\n",
+        "impl/reg/bad_f64x3_span.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU ABI"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class ArrBool{ public Array<b8, 4> flags; }\r\n[gpu_kernel] void K(in GpuBuffer<ArrBool> b){}\r\n",
+        "impl/reg/bad_arr_b8.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU ABI"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class TailStride{ public f32x4 v = f32x4(0.0f); public u32 tail = 0u; }\r\n[gpu_kernel] void K(in GpuConstant<TailStride> cb){}\r\n",
+        "impl/reg/bad_cb_stride.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU ABI size/stride mismatch on 'TailStride'"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class EmptyGpu{}\r\n[gpu_kernel] void K(in GpuBuffer<EmptyGpu> b){}\r\n",
+        "impl/reg/bad_empty_gpu.adhd",
+        emptyDirs,
+        emptyDirs,
+        "empty struct has 1-byte C++ sizeof vs 0-byte GPU layout"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[align(16)] class BadAlign{ public u32 x = 0u; }\r\n[gpu_kernel] void K(in GpuBuffer<BadAlign> b){}\r\n",
+        "impl/reg/bad_align_gpu.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU ABI size/stride mismatch on 'BadAlign'"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class SmallStd140Handle{ public GpuBuffer<u32> b; public u32 x = 0u; }\r\n[gpu_kernel] void K(mut GpuSpan<u32> dst){ const ConstantBuffer<SmallStd140Handle, Std140DataLayout> cb = ConstantBuffer<SmallStd140Handle, Std140DataLayout>(); dst[0u] = cb.x; }\r\n",
+        "impl/reg/bad_std140_handle.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU ABI mismatch on 'SmallStd140Handle.b'"
+    );
+
+    // 4. Bucket 3 negative: gpu_for field initializer, non-pure sub-field scalar mutation, barrier in gpu_for,
+    //    and RunCpu rejection when handle-struct method uses GPU-only intrinsics/barriers.
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class BadCmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nclass BadInit{\r\n    public u32 x = (lambda[]() -> u32{ BadCmd c; gpu_for(c, u32 i = 0u; i < 4u; ++i){} return 0u; })();\r\n}\r\n",
+        "impl/reg/bad_gf_field_init.adhd",
+        emptyDirs,
+        emptyDirs,
+        "'gpu_for' is not supported inside field or global variable initializers"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class BadCmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nclass ScalarPair{ public u32 x = 0u; public u32 y = 0u; }\r\nvoid BadScalarSub(mut BadCmd cmd){\r\n    ScalarPair p;\r\n    gpu_for(cmd, u32 i = 0u; i < 4u; ++i){\r\n        p.x += 1u;\r\n        p.x = 2u;\r\n    }\r\n}\r\n",
+        "impl/reg/bad_gf_scalar_sub.adhd",
+        emptyDirs,
+        emptyDirs,
+        "non-atomic mutation of captured host scalar inside 'gpu_for'"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class BadCmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid BadBarrierGf(mut BadCmd cmd, mut GpuSpan<u32> dst){\r\n    gpu_for(cmd, u32 i = 0u; i < 4u; ++i){\r\n        GroupMemoryBarrierWithGroupSync();\r\n        dst[i] = i;\r\n    }\r\n}\r\n",
+        "impl/reg/bad_gf_barrier.adhd",
+        emptyDirs,
+        emptyDirs,
+        "'gpu_for' cannot call group-synchronizing barriers"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class GpuOnlyMethodBox{\r\n    public GpuBuffer<u32> buf;\r\n    public u32 readBarrier(in u32 i)const{ GroupMemoryBarrierWithGroupSync(); return this.buf[i]; }\r\n}\r\nclass CpuGpuOnlyBox{ public Span<u32> buf; }\r\n[gpu_kernel(4)]\r\nvoid BadHandleRunCpuK(mut GpuSpan<u32> dst, in GpuOnlyMethodBox box){\r\n    dst[GpuIndex()] = box.readBarrier(GpuIndex());\r\n}\r\nvoid HostRun(mut Span<u32> cpuDst, in CpuGpuOnlyBox box){\r\n    GpuRunCpu(BadHandleRunCpuK, 4u, cpuDst, box);\r\n}\r\n",
+        "impl/reg/bad_handle_runcpu.adhd",
+        emptyDirs,
+        emptyDirs,
+        "cannot run on CPU"
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AdhdCompiler, Wave4GpuForEnhancements, VerifyAdhdCompiler_Wave4GpuForEnhancements)
+NWB_ADHD_GTEST(AdhdCompiler, Group2CpuGpuDagAndGpuForUnification, VerifyAdhdCompiler_Group2CpuGpuDagAndGpuForUnification)
+NWB_ADHD_GTEST(AdhdCompiler, Group2ResourceTrackingAndAliasing, VerifyAdhdCompiler_Group2ResourceTrackingAndAliasing)
+NWB_ADHD_GTEST(AdhdCompiler, Group4RunCpuPortabilityAndDispatchAuto, VerifyAdhdCompiler_Group4RunCpuPortabilityAndDispatchAuto)
+NWB_ADHD_GTEST(AdhdCompiler, Buckets1To3Regressions, VerifyAdhdCompiler_Buckets1To3Regressions)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

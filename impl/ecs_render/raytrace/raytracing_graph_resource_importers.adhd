@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/material/task_graph_resource_sets.adhd>
 #include <impl/ecs_render/mesh/mesh_system.adhd>
 #include <impl/ecs_render/optics/task_graph_optical_scene_upload.adhd>

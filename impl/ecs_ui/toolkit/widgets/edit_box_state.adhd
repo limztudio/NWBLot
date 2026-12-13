@@ -4,7 +4,7 @@
 
 #include "edit_box.adhd"
 #include "edit_box_style.adhd"
-#include <impl/ecs_ui/toolkit/edit/actions.adhd>
+#include <impl/ecs_ui/toolkit/edit/model.adhd>
 #include <impl/ecs_ui/toolkit/edit/vertical_navigation.adhd>
 #include <impl/ecs_ui/toolkit/id.adhd>
 #include <impl/ecs_ui/toolkit/input/popup.adhd>

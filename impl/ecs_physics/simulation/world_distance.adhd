@@ -1,0 +1,1374 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<DistanceOutput> PhysicsWorld::shapeDistance(in ShapeId shapeIdA, in ShapeId shapeIdB)const{
+    if(!this.isValidShape(shapeIdA) || !this.isValidShape(shapeIdB))
+        return MakeUnexpected(Failure());
+    in Shape sA = this.m_shapes[shapeIdA.index];
+    in Shape sB = this.m_shapes[shapeIdB.index];
+    in Body bA = this.m_bodies[sA.bodyId];
+    in Body bB = this.m_bodies[sB.bodyId];
+    if(bA.setIndex >= this.m_solverSets.size() || bA.localIndex >= this.m_solverSets[bA.setIndex].sims.size())
+        return MakeUnexpected(Failure());
+    if(bB.setIndex >= this.m_solverSets.size() || bB.localIndex >= this.m_solverSets[bB.setIndex].sims.size())
+        return MakeUnexpected(Failure());
+    in Transform3D bodyXfA = this.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+    in Transform3D bodyXfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+    VectorSingle posA(0.0f);
+    VectorSingle rotA(0.0f, 0.0f, 0.0f, 1.0f);
+    sA.worldTransformValues(VectorSingle(bodyXfA.position), VectorSingle(bodyXfA.rotation), posA, rotA);
+    VectorSingle posB(0.0f);
+    VectorSingle rotB(0.0f, 0.0f, 0.0f, 1.0f);
+    sB.worldTransformValues(VectorSingle(bodyXfB.position), VectorSingle(bodyXfB.rotation), posB, rotB);
+    return this.shapePairDistanceInternal(sA, posA, rotA, sB, posB, rotB);
+}
+
+Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
+    in Shape sA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in Shape sB,
+    in VectorSingle posB,
+    in VectorSingle rotB
+)const{
+    Optional<TriangleFilterCallback> noTriFilter;
+    Optional<SubShapeFilterCallback> noSubFilter;
+    Manifold ovM;
+    FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ovExtras;
+    CollideShapePairMulti(
+        sA,
+        posA,
+        rotA,
+        sB,
+        posB,
+        rotB,
+        0.0f,
+        this.m_hullShapes,
+        this.m_meshShapes,
+        this.m_heightfieldShapes,
+        this.m_compoundShapes,
+        this.m_scaledShapes,
+        this.m_chainShapes,
+        this.m_sdfShapes,
+        ShapeId(),
+        ShapeId(),
+        noTriFilter,
+        noSubFilter,
+        this.m_def.broadPhaseLayerMasks,
+        ovM,
+        ovExtras
+    );
+    b8 hasOverlap = false;
+    f32 deepestSep = 1.0f;
+    VectorSingle deepPtA(0.0f);
+    VectorSingle deepPtB(0.0f);
+    VectorSingle deepN(0.0f, 1.0f, 0.0f, 0.0f);
+    if(ovM.pointCount() > 0u){
+        for(u32 pi = 0u; pi < ovM.pointCount(); ++pi){
+            in ManifoldPoint pt = ovM.points[pi];
+            if(pt.separation() <= 0.0f && (!hasOverlap || pt.separation() < deepestSep)){
+                hasOverlap = true;
+                deepestSep = pt.separation();
+                deepPtA = posA + pt.anchorA();
+                deepPtB = posB + pt.anchorB();
+                deepN = SafeNormalizeVec3(ovM.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            }
+        }
+    }
+    for(usize ei = 0u; ei < ovExtras.size(); ++ei){
+        in Manifold exM = ovExtras[ei];
+        for(u32 pi = 0u; pi < exM.pointCount(); ++pi){
+            in ManifoldPoint pt = exM.points[pi];
+            if(pt.separation() <= 0.0f && (!hasOverlap || pt.separation() < deepestSep)){
+                hasOverlap = true;
+                deepestSep = pt.separation();
+                deepPtA = posA + pt.anchorA();
+                deepPtB = posB + pt.anchorB();
+                deepN = SafeNormalizeVec3(exM.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            }
+        }
+    }
+    if(hasOverlap){
+        DistanceOutput ovOut;
+        ovOut.pointADistance = f32x4(deepPtA, 0.0f);
+        ovOut.pointB = f32x4(deepPtB, 0.0f);
+        ovOut.normalIterations = f32x3_u32(deepN, 1u);
+        return ovOut;
+    }
+
+    VectorSingle bMinW(0.0f);
+    VectorSingle bMaxW(0.0f);
+    ComputeShapeWorldAabbValues(sB, posB, rotB, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, bMinW, bMaxW);
+    VectorSingle aMinW(0.0f);
+    VectorSingle aMaxW(0.0f);
+    ComputeShapeWorldAabbValues(sA, posA, rotA, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, aMinW, aMaxW);
+
+    const VectorSingle bCenter = (bMinW + bMaxW) * 0.5f;
+    const VectorSingle aCenter = (aMinW + aMaxW) * 0.5f;
+    Array<f32x4, 7u> seeds;
+    seeds[0u] = f32x4(bCenter, 0.0f);
+    if(sB.type == ShapeType::Plane && !sB.planeShape().isFiniteExtent()){
+        seeds[0u] = f32x4(aCenter, 0.0f);
+        for(usize si = 1u; si < 7u; ++si)
+            seeds[si] = f32x4(aCenter, 0.0f);
+    }
+    else{
+        seeds[1u] = f32x4(bMinW.x, bCenter.y, bCenter.z, 0.0f);
+        seeds[2u] = f32x4(bMaxW.x, bCenter.y, bCenter.z, 0.0f);
+        seeds[3u] = f32x4(bCenter.x, bMinW.y, bCenter.z, 0.0f);
+        seeds[4u] = f32x4(bCenter.x, bMaxW.y, bCenter.z, 0.0f);
+        seeds[5u] = f32x4(bCenter.x, bCenter.y, bMinW.z, 0.0f);
+        seeds[6u] = f32x4(bCenter.x, bCenter.y, bMaxW.z, 0.0f);
+    }
+
+    VectorSingle effPosA(0.0f);
+    VectorSingle effRotA(0.0f, 0.0f, 0.0f, 1.0f);
+    sA.worldTransformValues(posA, rotA, effPosA, effRotA);
+    VectorSingle effPosB(0.0f);
+    VectorSingle effRotB(0.0f, 0.0f, 0.0f, 1.0f);
+    sB.worldTransformValues(posB, rotB, effPosB, effRotB);
+
+    b8 found = false;
+    DistanceOutput bestOut;
+    bestOut.pointADistance = f32x4(0.0f, 0.0f, 0.0f, s_MaxF32);
+    usize seedLimit = 7u;
+    if(sB.type == ShapeType::Plane && !sB.planeShape().isFiniteExtent())
+        seedLimit = 1u;
+    for(usize si = 0u; si < seedLimit; ++si){
+        VectorSingle curW(seeds[si], 0.0f);
+        VectorSingle lastA(0.0f);
+        VectorSingle lastB(0.0f);
+        VectorSingle lastNB(0.0f, 1.0f, 0.0f, 0.0f);
+        b8 seedValid = true;
+        for(u32 it = 0u; it < 4u; ++it){
+            VectorSingle clA(0.0f);
+            VectorSingle nA(0.0f, 1.0f, 0.0f, 0.0f);
+            u32 triA = s_NullIndex;
+            u32 subA = s_NullIndex;
+            u32 segA = s_NullIndex;
+            if(!this.closestPointLocalForShape(sA, ShapeId(), InverseTransformPointValues(effPosA, effRotA, curW), Filter(), false, s_NullIndex, s_MaxF32, s_MaxF32, clA, nA, triA, subA, segA)){
+                seedValid = false;
+                break;
+            }
+            lastA = TransformPointValues(effPosA, effRotA, clA);
+
+            VectorSingle clB(0.0f);
+            VectorSingle nB(0.0f, 1.0f, 0.0f, 0.0f);
+            u32 triB = s_NullIndex;
+            u32 subB = s_NullIndex;
+            u32 segB = s_NullIndex;
+            if(!this.closestPointLocalForShape(sB, ShapeId(), InverseTransformPointValues(effPosB, effRotB, lastA), Filter(), false, s_NullIndex, s_MaxF32, s_MaxF32, clB, nB, triB, subB, segB)){
+                seedValid = false;
+                break;
+            }
+            lastB = TransformPointValues(effPosB, effRotB, clB);
+            lastNB = SafeNormalizeVec3(Vector3Rotate(nB, effRotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            curW = lastB;
+        }
+        if(seedValid){
+            const VectorSingle delta(lastB - lastA, 0.0f);
+            const f32 dist = Max(0.0f, Length(delta.xyz));
+            if(!found || dist < bestOut.distance()){
+                found = true;
+                const VectorSingle wn = SafeNormalizeVec3(delta, -lastNB);
+                bestOut.pointADistance = f32x4(lastA, dist);
+                bestOut.pointB = f32x4(lastB, 0.0f);
+                bestOut.normalIterations = f32x3_u32(wn, 4u);
+            }
+        }
+    }
+    if(!found)
+        return MakeUnexpected(Failure());
+    return bestOut;
+}
+
+b8 PhysicsWorld::evalCompoundChildDistance(
+    in CompoundSubShape ch,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in Shape sB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    mut b8 ioFound,
+    mut DistanceOutput ioBestOut
+)const{
+    Shape chShape;
+    chShape.type = ch.type;
+    chShape.geom0 = ch.geom0;
+    chShape.geom1 = ch.geom1;
+    chShape.geometryIndex = ch.geometryIndex;
+    chShape.localTransform = ch.localTransform;
+    chShape.setFlag(ShapeFlags::HasLocalTransform, !IsIdentityTransform(ch.localTransform));
+    VectorSingle chPos(0.0f);
+    VectorSingle chRot(0.0f, 0.0f, 0.0f, 1.0f);
+    chShape.worldTransformValues(posA, rotA, chPos, chRot);
+    const Expected<DistanceOutput> cand = this.shapePairDistanceInternal(chShape, chPos, chRot, sB, posB, rotB);
+    if(cand.has_value() && (!ioFound || cand.value().distance() < ioBestOut.distance())){
+        ioFound = true;
+        ioBestOut = cand.value();
+        if(ioBestOut.distance() <= 1.0e-6f)
+            return true;
+    }
+    return false;
+}
+
+Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
+    in Shape sA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in Shape sB,
+    in VectorSingle posB,
+    in VectorSingle rotB
+)const{
+    if(sA.type == ShapeType::Compound){
+        if(sA.geometryIndex >= this.m_compoundShapes.size())
+            return MakeUnexpected(Failure());
+        in CompoundShape comp = this.m_compoundShapes[sA.geometryIndex];
+        if(!comp.isValid())
+            return MakeUnexpected(Failure());
+        b8 found = false;
+        DistanceOutput bestOut;
+        bestOut.pointADistance = f32x4(0.0f, 0.0f, 0.0f, s_MaxF32);
+        const b8 sBIsInfinitePlane = (sB.type == ShapeType::Plane && !sB.planeShape().isFiniteExtent());
+        if(!comp.nodes.empty() && !sBIsInfinitePlane){
+            VectorSingle relPosB(0.0f);
+            VectorSingle relRotB(0.0f, 0.0f, 0.0f, 1.0f);
+            RelativeTransformValues(posA, rotA, posB, rotB, relPosB, relRotB);
+            VectorSingle bMinInA(0.0f);
+            VectorSingle bMaxInA(0.0f);
+            if(sB.hasLocalTransform()){
+                Shape evalSB = sB;
+                evalSB.setFlag(ShapeFlags::HasLocalTransform, false);
+                ComputeShapeWorldAabbValues(evalSB, relPosB, relRotB, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, bMinInA, bMaxInA);
+            }
+            else{
+                ComputeShapeWorldAabbValues(sB, relPosB, relRotB, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, bMinInA, bMaxInA);
+            }
+            f32 bestPruneSq = s_MaxF32;
+            BvhSpillStack<MeshDistBvhPair, 128u> stack;
+            MeshDistBvhPair rootPair;
+            rootPair.nodeA = 0u;
+            in MeshBvhNode rootNode = comp.nodes[0u];
+            rootPair.lowerBoundSq = AabbPairMinDistanceSq(VectorSingle(rootNode.aabbMinLeft, 0.0f), VectorSingle(rootNode.aabbMaxRight, 0.0f), bMinInA, bMaxInA);
+            stack.push(rootPair);
+            MeshDistBvhPair topPair;
+            while(stack.pop(topPair)){
+                if(found && topPair.lowerBoundSq >= bestPruneSq)
+                    continue;
+                in MeshBvhNode node = comp.nodes[topPair.nodeA];
+                if(node.isLeaf()){
+                    const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
+                    for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
+                        const u32 ci = comp.bvhChildOrder[oi];
+                        if(this.evalCompoundChildDistance(comp.children[ci], posA, rotA, sB, posB, rotB, found, bestOut))
+                            return bestOut;
+                        if(found){
+                            const f32 pruneBound = bestOut.distance() + 1.0e-4f;
+                            bestPruneSq = pruneBound * pruneBound;
+                        }
+                    }
+                }
+                else{
+                    const u32 leftIdx = node.leftOrFirst();
+                    const u32 rightIdx = node.rightOrCount();
+                    in MeshBvhNode lNode = comp.nodes[leftIdx];
+                    in MeshBvhNode rNode = comp.nodes[rightIdx];
+                    const f32 lLb = AabbPairMinDistanceSq(VectorSingle(lNode.aabbMinLeft, 0.0f), VectorSingle(lNode.aabbMaxRight, 0.0f), bMinInA, bMaxInA);
+                    const f32 rLb = AabbPairMinDistanceSq(VectorSingle(rNode.aabbMinLeft, 0.0f), VectorSingle(rNode.aabbMaxRight, 0.0f), bMinInA, bMaxInA);
+                    const b8 keepL = !found || lLb < bestPruneSq;
+                    const b8 keepR = !found || rLb < bestPruneSq;
+                    MeshDistBvhPair pL;
+                    pL.nodeA = leftIdx;
+                    pL.lowerBoundSq = lLb;
+                    MeshDistBvhPair pR;
+                    pR.nodeA = rightIdx;
+                    pR.lowerBoundSq = rLb;
+                    if(keepL && keepR){
+                        if(lLb < rLb){
+                            stack.push(pR);
+                            stack.push(pL);
+                        }
+                        else{
+                            stack.push(pL);
+                            stack.push(pR);
+                        }
+                    }
+                    else if(keepL){
+                        stack.push(pL);
+                    }
+                    else if(keepR){
+                        stack.push(pR);
+                    }
+                }
+            }
+            if(!found)
+                return MakeUnexpected(Failure());
+            return bestOut;
+        }
+        for(usize ci = 0u; ci < comp.children.size(); ++ci){
+            if(this.evalCompoundChildDistance(comp.children[ci], posA, rotA, sB, posB, rotB, found, bestOut))
+                return bestOut;
+        }
+        if(!found)
+            return MakeUnexpected(Failure());
+        return bestOut;
+    }
+    if(sB.type == ShapeType::Compound){
+        const Expected<DistanceOutput> rev = this.shapePairDistanceInternal(sB, posB, rotB, sA, posA, rotA);
+        if(!rev.has_value())
+            return MakeUnexpected(Failure());
+        return this.flipDistanceOutput(rev.value());
+    }
+
+    const b8 sAConvex = IsConvexShapeForProxy(sA, this.m_scaledShapes);
+    const b8 sBConvex = IsConvexShapeForProxy(sB, this.m_scaledShapes);
+    if(sAConvex && sBConvex){
+        Array<f32x3u, 2u> ptsA;
+        Array<f32x3u, 2u> ptsB;
+        const ShapeProxyView pA = MakeShapeProxyViewFromShape(sA, this.m_hullShapes, this.m_scaledShapes, ptsA);
+        const ShapeProxyView pB = MakeShapeProxyViewFromShape(sB, this.m_hullShapes, this.m_scaledShapes, ptsB);
+        SimplexCache cache;
+        return ShapeDistanceProxyViews(pA, posA, rotA, pB, posB, rotB, true, cache);
+    }
+
+    if(sA.type == ShapeType::Scaled && !sAConvex){
+        if(sA.geometryIndex >= this.m_scaledShapes.size())
+            return MakeUnexpected(Failure());
+        in ScaledShape sc = this.m_scaledShapes[sA.geometryIndex];
+        if(!sc.isValid())
+            return MakeUnexpected(Failure());
+        Shape childA;
+        childA.type = sc.childType;
+        childA.geom0 = sc.geom0;
+        childA.geom1 = sc.geom1;
+        childA.geometryIndex = sc.childGeometryIndex;
+        if(sBConvex){
+            Array<f32x3u, 2u> ptsB;
+            const ShapeProxyView pB = MakeShapeProxyViewFromShape(sB, this.m_hullShapes, this.m_scaledShapes, ptsB);
+            const VectorSingle invS = sc.invScaleVec();
+            VectorSingle posBInA(0.0f);
+            VectorSingle rotBInA(0.0f, 0.0f, 0.0f, 1.0f);
+            RelativeTransformValues(posA, rotA, posB, rotB, posBInA, rotBInA);
+            const VectorSingle relCenter = TransformPointValues(posBInA, rotBInA, ComputeProxyViewCenter(pB));
+            VectorSingle clLocal(0.0f);
+            VectorSingle nLocal(0.0f, 1.0f, 0.0f, 0.0f);
+            u32 triIdx = s_NullIndex;
+            u32 subIdx = s_NullIndex;
+            u32 segIdx = s_NullIndex;
+            if(this.closestPointLocalForShape(childA, ShapeId(), relCenter * invS, Filter(), false, s_NullIndex, s_MaxF32, s_MaxF32, clLocal, nLocal, triIdx, subIdx, segIdx)){
+                const VectorSingle wPtA = TransformPointValues(posA, rotA, clLocal * sc.scaleVec());
+                const VectorSingle dirW = SafeNormalizeVec3(Vector3Rotate(SafeNormalizeVec3(nLocal * invS, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), rotA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                u8 dummySup = 0xffu;
+                const VectorSingle supBLocal = ComputeProxyViewSupport(pB, Vector3InverseRotate(-dirW, rotB), dummySup);
+                const VectorSingle wPtB = TransformPointValues(posB, rotB, supBLocal) - dirW * pB.radius;
+                const VectorSingle diff(wPtB - wPtA, 0.0f);
+                const f32 dist = Max(0.0f, Dot(diff.xyz, dirW.xyz));
+                DistanceOutput outD;
+                outD.pointADistance = f32x4(wPtA, dist);
+                outD.pointB = f32x4(wPtB, 0.0f);
+                outD.normalIterations = f32x3_u32(dirW, 1u);
+                return outD;
+            }
+        }
+        return this.computeAlternatingClosestPairDistance(sA, posA, rotA, sB, posB, rotB);
+    }
+    if(sB.type == ShapeType::Scaled && !sBConvex){
+        const Expected<DistanceOutput> rev = this.shapePairDistanceInternal(sB, posB, rotB, sA, posA, rotA);
+        if(!rev.has_value())
+            return MakeUnexpected(Failure());
+        return this.flipDistanceOutput(rev.value());
+    }
+
+    if(sA.type == ShapeType::Chain && sB.type != ShapeType::Chain){
+        const Expected<DistanceOutput> rev = this.shapePairDistanceInternal(sB, posB, rotB, sA, posA, rotA);
+        if(!rev.has_value())
+            return MakeUnexpected(Failure());
+        return this.flipDistanceOutput(rev.value());
+    }
+    if(sB.type == ShapeType::Chain){
+        if(sB.geometryIndex >= this.m_chainShapes.size())
+            return MakeUnexpected(Failure());
+        in ChainShape chainB = this.m_chainShapes[sB.geometryIndex];
+        if(!chainB.isValid())
+            return MakeUnexpected(Failure());
+        const usize segCount = chainB.segmentCount();
+        const usize vCount = chainB.vertices.size();
+        b8 found = false;
+        DistanceOutput bestOut;
+        bestOut.pointADistance = f32x4(0.0f, 0.0f, 0.0f, s_MaxF32);
+        for(usize si = 0u; si < segCount; ++si){
+            SegmentShape seg;
+            seg.point1Radius = f32x4(VectorSingle(chainB.vertices[si], 0.0f), chainB.radius);
+            seg.point2Meta = f32x4(VectorSingle(chainB.vertices[(si + 1u) % vCount], 0.0f), 0.0f);
+            Shape segShape;
+            segShape.type = ShapeType::Segment;
+            segShape.setSegment(seg);
+            const Expected<DistanceOutput> cand = this.shapePairDistanceInternal(sA, posA, rotA, segShape, posB, rotB);
+            if(cand.has_value() && (!found || cand.value().distance() < bestOut.distance())){
+                found = true;
+                bestOut = cand.value();
+                if(bestOut.distance() <= 1.0e-6f)
+                    return bestOut;
+            }
+        }
+        if(!found)
+            return MakeUnexpected(Failure());
+        return bestOut;
+    }
+
+    if(sA.type == ShapeType::Sdf && sB.type != ShapeType::Sdf){
+        const Expected<DistanceOutput> rev = this.shapePairDistanceInternal(sB, posB, rotB, sA, posA, rotA);
+        if(!rev.has_value())
+            return MakeUnexpected(Failure());
+        return this.flipDistanceOutput(rev.value());
+    }
+    if(sB.type == ShapeType::Sdf){
+        if(sB.geometryIndex >= this.m_sdfShapes.size())
+            return MakeUnexpected(Failure());
+        in SdfShape sdfB = this.m_sdfShapes[sB.geometryIndex];
+        if(!sdfB.isValid())
+            return MakeUnexpected(Failure());
+        if(sAConvex){
+            Array<f32x3u, 2u> ptsA;
+            const ShapeProxyView pA = MakeShapeProxyViewFromShape(sA, this.m_hullShapes, this.m_scaledShapes, ptsA);
+            VectorSingle posInSdf(0.0f);
+            VectorSingle rotInSdf(0.0f, 0.0f, 0.0f, 1.0f);
+            RelativeTransformValues(posB, rotB, posA, rotA, posInSdf, rotInSdf);
+            VectorSingle wLocalSdf(0.0f);
+            VectorSingle gLocalSdf(0.0f, 1.0f, 0.0f, 0.0f);
+            FindMinSdfConvexSeparation(pA, posInSdf, rotInSdf, sdfB, wLocalSdf, gLocalSdf);
+            const f32 phiW = sdfB.sampleEffectiveDistance(wLocalSdf);
+            const f32 dSurf = Max(0.0f, phiW);
+            const VectorSingle surfLocalSdf = wLocalSdf - gLocalSdf * dSurf;
+            const VectorSingle wpA = TransformPointValues(posB, rotB, wLocalSdf);
+            const VectorSingle wpB = TransformPointValues(posB, rotB, surfLocalSdf);
+            const VectorSingle wn = SafeNormalizeVec3(Vector3Rotate(-gLocalSdf, rotB), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+            DistanceOutput outD;
+            outD.pointADistance = f32x4(wpA, dSurf);
+            outD.pointB = f32x4(wpB, 0.0f);
+            outD.normalIterations = f32x3_u32(wn, 1u);
+            return outD;
+        }
+        return this.computeAlternatingClosestPairDistance(sA, posA, rotA, sB, posB, rotB);
+    }
+
+    if(sA.type == ShapeType::Plane || sB.type == ShapeType::Plane){
+        if(sA.type == ShapeType::Plane && sB.type == ShapeType::Plane){
+            const PlaneShape plA = sA.planeShape();
+            const PlaneShape plB = sB.planeShape();
+            if(!plA.isFiniteExtent() && !plB.isFiniteExtent())
+                return ComputeInfinitePlaneVsInfinitePlaneDistance(plA, posA, rotA, plB, posB, rotB);
+            if(plA.isFiniteExtent() && plB.isFiniteExtent()){
+                Array<f32x3u, 4u> quadPtsA;
+                Array<f32x3u, 4u> quadPtsB;
+                const ShapeProxyView pA = MakeFinitePlaneQuadProxyView(plA, quadPtsA);
+                const ShapeProxyView pB = MakeFinitePlaneQuadProxyView(plB, quadPtsB);
+                SimplexCache cache;
+                return ShapeDistanceProxyViews(pA, posA, rotA, pB, posB, rotB, true, cache);
+            }
+            PlaneShape infPl = plB;
+            VectorSingle posInf = posB;
+            VectorSingle rotInf = rotB;
+            PlaneShape finPl = plA;
+            VectorSingle posFin = posA;
+            VectorSingle rotFin = rotA;
+            const b8 infIsA = !plA.isFiniteExtent();
+            if(infIsA){
+                infPl = plA;
+                posInf = posA;
+                rotInf = rotA;
+                finPl = plB;
+                posFin = posB;
+                rotFin = rotB;
+            }
+            Array<f32x3u, 4u> quadPts;
+            const ShapeProxyView pQuad = MakeFinitePlaneQuadProxyView(finPl, quadPts);
+            const VectorSingle worldPlaneN = SafeNormalizeVec3(Vector3Rotate(infPl.normal(), rotInf), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const VectorSingle planeOrigin = TransformPointValues(posInf, rotInf, infPl.normal() * infPl.offset());
+            u8 dummyIdx = 0xffu;
+            const VectorSingle supLocal = ComputeProxyViewSupport(pQuad, Vector3InverseRotate(-worldPlaneN, rotFin), dummyIdx);
+            const VectorSingle ptC = TransformPointValues(posFin, rotFin, supLocal);
+            const f32 signedD = Dot(VectorSingle(ptC - planeOrigin, 0.0f).xyz, worldPlaneN.xyz);
+            const f32 dist = Max(0.0f, signedD);
+            const VectorSingle ptP = ptC - worldPlaneN * signedD;
+            DistanceOutput outD;
+            if(infIsA){
+                outD.pointADistance = f32x4(ptP, dist);
+                outD.pointB = f32x4(ptC, 0.0f);
+                outD.normalIterations = f32x3_u32(worldPlaneN.x, worldPlaneN.y, worldPlaneN.z, 1u);
+            }
+            else{
+                outD.pointADistance = f32x4(ptC, dist);
+                outD.pointB = f32x4(ptP, 0.0f);
+                outD.normalIterations = f32x3_u32(-worldPlaneN.x, -worldPlaneN.y, -worldPlaneN.z, 1u);
+            }
+            return outD;
+        }
+        if(sA.type == ShapeType::Mesh || sB.type == ShapeType::Mesh){
+            const b8 flipOrder = (sA.type == ShapeType::Mesh);
+            PlaneShape pl = sA.planeShape();
+            VectorSingle posPlane = posA;
+            VectorSingle rotPlane = rotA;
+            u32 meshGeom = sB.geometryIndex;
+            VectorSingle posMesh = posB;
+            VectorSingle rotMesh = rotB;
+            if(flipOrder){
+                pl = sB.planeShape();
+                posPlane = posB;
+                rotPlane = rotB;
+                meshGeom = sA.geometryIndex;
+                posMesh = posA;
+                rotMesh = rotA;
+            }
+            if(meshGeom >= this.m_meshShapes.size())
+                return MakeUnexpected(Failure());
+            if(!pl.isFiniteExtent())
+                return ComputeInfinitePlaneMeshDistance(pl, posPlane, rotPlane, this.m_meshShapes[meshGeom], posMesh, rotMesh, flipOrder);
+            Array<f32x3u, 4u> quadPts;
+            const ShapeProxyView pQuad = MakeFinitePlaneQuadProxyView(pl, quadPts);
+            return this.shapeProxyViewVsMeshDistance(pQuad, posPlane, rotPlane, this.m_meshShapes[meshGeom], posMesh, rotMesh, flipOrder);
+        }
+        if(sA.type == ShapeType::Heightfield || sB.type == ShapeType::Heightfield){
+            const b8 flipOrder = (sA.type == ShapeType::Heightfield);
+            PlaneShape pl = sA.planeShape();
+            VectorSingle posPlane = posA;
+            VectorSingle rotPlane = rotA;
+            u32 hfGeom = sB.geometryIndex;
+            VectorSingle posHf = posB;
+            VectorSingle rotHf = rotB;
+            if(flipOrder){
+                pl = sB.planeShape();
+                posPlane = posB;
+                rotPlane = rotB;
+                hfGeom = sA.geometryIndex;
+                posHf = posA;
+                rotHf = rotA;
+            }
+            if(hfGeom >= this.m_heightfieldShapes.size())
+                return MakeUnexpected(Failure());
+            in HeightfieldShape hf = this.m_heightfieldShapes[hfGeom];
+            if(!hf.isValid())
+                return MakeUnexpected(Failure());
+            if(!pl.isFiniteExtent())
+                return ComputeInfinitePlaneHeightfieldDistance(pl, posPlane, rotPlane, hf, posHf, rotHf, flipOrder);
+            Array<f32x3u, 4u> quadPts;
+            const ShapeProxyView pQuad = MakeFinitePlaneQuadProxyView(pl, quadPts);
+            return this.shapeProxyViewVsHeightfieldDistance(pQuad, posPlane, rotPlane, hf, posHf, rotHf, flipOrder);
+        }
+
+        in Shape convexS = sA;
+        VectorSingle posConvex = posA;
+        VectorSingle rotConvex = rotA;
+        PlaneShape pl = sB.planeShape();
+        VectorSingle posPlane = posB;
+        VectorSingle rotPlane = rotB;
+        if(sA.type == ShapeType::Plane){
+            convexS = sB;
+            posConvex = posB;
+            rotConvex = rotB;
+            pl = sA.planeShape();
+            posPlane = posA;
+            rotPlane = rotA;
+        }
+        Array<f32x3u, 2u> cPts;
+        const ShapeProxyView pConvex = MakeShapeProxyViewFromShape(convexS, this.m_hullShapes, this.m_scaledShapes, cPts);
+        if(pl.isFiniteExtent()){
+            Array<f32x3u, 4u> quadPts;
+            const ShapeProxyView pPlane = MakeFinitePlaneQuadProxyView(pl, quadPts);
+            SimplexCache cache;
+            if(sA.type == ShapeType::Plane)
+                return ShapeDistanceProxyViews(pPlane, posPlane, rotPlane, pConvex, posConvex, rotConvex, true, cache);
+            return ShapeDistanceProxyViews(pConvex, posConvex, rotConvex, pPlane, posPlane, rotPlane, true, cache);
+        }
+        const VectorSingle worldPlaneN = SafeNormalizeVec3(Vector3Rotate(pl.normal(), rotPlane), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle planeOrigin = TransformPointValues(posPlane, rotPlane, pl.normal() * pl.offset());
+        u8 dummyIdx = 0xffu;
+        const VectorSingle supLocal = ComputeProxyViewSupport(pConvex, Vector3InverseRotate(-worldPlaneN, rotConvex), dummyIdx);
+        const VectorSingle ptC = TransformPointValues(posConvex, rotConvex, supLocal) - worldPlaneN * pConvex.radius;
+        const f32 dist = Max(0.0f, Dot(VectorSingle(ptC - planeOrigin, 0.0f).xyz, worldPlaneN.xyz));
+        const VectorSingle ptP = ptC - worldPlaneN * Dot(VectorSingle(ptC - planeOrigin, 0.0f).xyz, worldPlaneN.xyz);
+        DistanceOutput outD;
+        if(sA.type == ShapeType::Plane){
+            outD.pointADistance = f32x4(ptP, dist);
+            outD.pointB = f32x4(ptC, 0.0f);
+            outD.normalIterations = f32x3_u32(worldPlaneN.x, worldPlaneN.y, worldPlaneN.z, 1u);
+        }
+        else{
+            outD.pointADistance = f32x4(ptC, dist);
+            outD.pointB = f32x4(ptP, 0.0f);
+            outD.normalIterations = f32x3_u32(-worldPlaneN.x, -worldPlaneN.y, -worldPlaneN.z, 1u);
+        }
+        return outD;
+    }
+
+    if(sA.type == ShapeType::Heightfield && sB.type == ShapeType::Heightfield){
+        if(sA.geometryIndex >= this.m_heightfieldShapes.size() || sB.geometryIndex >= this.m_heightfieldShapes.size())
+            return MakeUnexpected(Failure());
+        in HeightfieldShape hfA = this.m_heightfieldShapes[sA.geometryIndex];
+        in HeightfieldShape hfB = this.m_heightfieldShapes[sB.geometryIndex];
+        if(!hfA.isValid() || !hfB.isValid())
+            return MakeUnexpected(Failure());
+        return this.shapeHeightfieldNonConvexDistance(hfA, posA, rotA, hfB.computeLocalAabb(), hfB.thickness, posB, rotB, false, s_NullIndex, sB.geometryIndex, false);
+    }
+
+    if((sA.type == ShapeType::Heightfield && sB.type == ShapeType::Mesh) || (sA.type == ShapeType::Mesh && sB.type == ShapeType::Heightfield)){
+        const b8 flipOrder = (sA.type == ShapeType::Mesh);
+        u32 hfGeom = sB.geometryIndex;
+        VectorSingle posHf = posB;
+        VectorSingle rotHf = rotB;
+        u32 meshGeom = sA.geometryIndex;
+        VectorSingle posMesh = posA;
+        VectorSingle rotMesh = rotA;
+        if(!flipOrder){
+            hfGeom = sA.geometryIndex;
+            posHf = posA;
+            rotHf = rotA;
+            meshGeom = sB.geometryIndex;
+            posMesh = posB;
+            rotMesh = rotB;
+        }
+        if(hfGeom >= this.m_heightfieldShapes.size() || meshGeom >= this.m_meshShapes.size())
+            return MakeUnexpected(Failure());
+        in HeightfieldShape hf = this.m_heightfieldShapes[hfGeom];
+        in MeshShape mesh = this.m_meshShapes[meshGeom];
+        if(!hf.isValid() || mesh.triangles.empty())
+            return MakeUnexpected(Failure());
+        return this.shapeHeightfieldNonConvexDistance(hf, posHf, rotHf, mesh.localAabb(), mesh.radius(), posMesh, rotMesh, true, meshGeom, s_NullIndex, flipOrder);
+    }
+
+    if(sA.type == ShapeType::Heightfield || sB.type == ShapeType::Heightfield){
+        in Shape convexS = sA;
+        VectorSingle posConvex = posA;
+        VectorSingle rotConvex = rotA;
+        u32 hfIdx = sB.geometryIndex;
+        VectorSingle posHf = posB;
+        VectorSingle rotHf = rotB;
+        if(sA.type == ShapeType::Heightfield){
+            convexS = sB;
+            posConvex = posB;
+            rotConvex = rotB;
+            hfIdx = sA.geometryIndex;
+            posHf = posA;
+            rotHf = rotA;
+        }
+        if(hfIdx >= this.m_heightfieldShapes.size())
+            return MakeUnexpected(Failure());
+        in HeightfieldShape hf = this.m_heightfieldShapes[hfIdx];
+        if(!hf.isValid())
+            return MakeUnexpected(Failure());
+        Array<f32x3u, 2u> convexPts;
+        const ShapeProxyView pConvex = MakeShapeProxyViewFromShape(convexS, this.m_hullShapes, this.m_scaledShapes, convexPts);
+        return this.shapeProxyViewVsHeightfieldDistance(pConvex, posConvex, rotConvex, hf, posHf, rotHf, sA.type == ShapeType::Heightfield);
+    }
+
+    if(sA.type == ShapeType::Mesh && sB.type == ShapeType::Mesh){
+        in MeshShape meshA = this.m_meshShapes[sA.geometryIndex];
+        in MeshShape meshB = this.m_meshShapes[sB.geometryIndex];
+        if(meshA.triangles.empty() || meshB.triangles.empty())
+            return MakeUnexpected(Failure());
+
+        VectorSingle relPosB(0.0f);
+        VectorSingle relRotB(0.0f, 0.0f, 0.0f, 1.0f);
+        RelativeTransformValues(posA, rotA, posB, rotB, relPosB, relRotB);
+        const VectorSingle ax0 = Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), relRotB);
+        const VectorSingle ax1 = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), relRotB);
+        const VectorSingle ax2 = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), relRotB);
+        const VectorSingle absAx0 = Abs(ax0);
+        const VectorSingle absAx1 = Abs(ax1);
+        const VectorSingle absAx2 = Abs(ax2);
+        const f32 combR = meshA.radius() + meshB.radius();
+
+        b8 bestFound = false;
+        DistanceOutput bestOut;
+        bestOut.pointADistance = f32x4(0.0f, 0.0f, 0.0f, s_MaxF32);
+        bestOut.normalIterations = f32x3_u32(0.0f, 1.0f, 0.0f, 0u);
+        f32 bestSurfDist = s_MaxF32;
+        f32 bestCoreBoundSq = s_MaxF32;
+        u32 bestAi = s_NullIndex;
+        u32 bestBi = s_NullIndex;
+
+        if(meshA.nodes.empty() || meshB.nodes.empty()){
+            for(usize ai = 0u; ai < meshA.triangles.size(); ++ai){
+                in MeshTriangle tA = meshA.triangles[ai];
+                Array<f32x3u, 3u> ptsA;
+                ptsA[0u] = tA.v0;
+                ptsA[1u] = tA.v1;
+                ptsA[2u] = tA.v2;
+                const ShapeProxyView pA = MakeSpanProxyView(Span<f32x3u>(ptsA), meshA.radius());
+                for(usize bi = 0u; bi < meshB.triangles.size(); ++bi){
+                    in MeshTriangle tB = meshB.triangles[bi];
+                    Array<f32x3u, 3u> ptsB;
+                    ptsB[0u] = f32x3u(TransformPointValues(relPosB, relRotB, VectorSingle(tB.v0, 0.0f)));
+                    ptsB[1u] = f32x3u(TransformPointValues(relPosB, relRotB, VectorSingle(tB.v1, 0.0f)));
+                    ptsB[2u] = f32x3u(TransformPointValues(relPosB, relRotB, VectorSingle(tB.v2, 0.0f)));
+                    const ShapeProxyView pB = MakeSpanProxyView(Span<f32x3u>(ptsB), meshB.radius());
+                    SimplexCache cache;
+                    const DistanceOutput d = ShapeDistanceLocalProxyViews(pA, pB, true, cache);
+                    const f32 dist = d.distance();
+                    if(!bestFound || dist < bestSurfDist || (dist == bestSurfDist && (cast<u32>(ai) < bestAi || (cast<u32>(ai) == bestAi && cast<u32>(bi) < bestBi)))){
+                        bestFound = true;
+                        bestOut = d;
+                        bestSurfDist = dist;
+                        bestAi = cast<u32>(ai);
+                        bestBi = cast<u32>(bi);
+                    }
+                }
+            }
+        }
+        else{
+            BvhSpillStack<MeshDistBvhPair, 256u> stack;
+            MeshDistBvhPair rootPair;
+            rootPair.nodeA = 0u;
+            rootPair.nodeB = 0u;
+            in MeshBvhNode rootNodeA = meshA.nodes[0u];
+            in MeshBvhNode rootNodeB = meshB.nodes[0u];
+            VectorSingle rMinB(0.0f);
+            VectorSingle rMaxB(0.0f);
+            TransformAabbValuesWithBasis(VectorSingle(rootNodeB.aabbMinLeft, 0.0f), VectorSingle(rootNodeB.aabbMaxRight, 0.0f), relPosB, ax0, ax1, ax2, absAx0, absAx1, absAx2, rMinB, rMaxB);
+            rootPair.lowerBoundSq = AabbPairMinDistanceSq(VectorSingle(rootNodeA.aabbMinLeft, 0.0f), VectorSingle(rootNodeA.aabbMaxRight, 0.0f), rMinB, rMaxB);
+            stack.push(rootPair);
+
+            MeshDistBvhPair topPair;
+            while(stack.pop(topPair)){
+                if(bestFound && topPair.lowerBoundSq > bestCoreBoundSq)
+                    continue;
+
+                in MeshBvhNode nodeA = meshA.nodes[topPair.nodeA];
+                in MeshBvhNode nodeB = meshB.nodes[topPair.nodeB];
+                if(nodeA.isLeaf() && nodeB.isLeaf()){
+                    const u32 firstA = nodeA.leftOrFirst();
+                    const u32 endA = firstA + nodeA.rightOrCount();
+                    const u32 firstB = nodeB.leftOrFirst();
+                    const u32 cntB = nodeB.rightOrCount();
+                    FixedVector<f32x3u, 48u> triVertsBInA;
+                    FixedVector<Aabb3D, 16u> triBoxesBInA;
+                    for(u32 biOff = 0u; biOff < cntB; ++biOff){
+                        in MeshTriangle tB = meshB.triangles[firstB + biOff];
+                        const VectorSingle bv0 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v0, 0.0f));
+                        const VectorSingle bv1 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v1, 0.0f));
+                        const VectorSingle bv2 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v2, 0.0f));
+                        if(triBoxesBInA.size() < 16u){
+                            triVertsBInA.push_back(f32x3u(bv0));
+                            triVertsBInA.push_back(f32x3u(bv1));
+                            triVertsBInA.push_back(f32x3u(bv2));
+                            triBoxesBInA.push_back(Aabb3D(Min(bv0, Min(bv1, bv2)), Max(bv0, Max(bv1, bv2))));
+                        }
+                    }
+                    for(u32 ai = firstA; ai < endA; ++ai){
+                        in MeshTriangle tA = meshA.triangles[ai];
+                        const VectorSingle av0(tA.v0, 0.0f);
+                        const VectorSingle av1(tA.v1, 0.0f);
+                        const VectorSingle av2(tA.v2, 0.0f);
+                        const VectorSingle minA = Min(av0, Min(av1, av2));
+                        const VectorSingle maxA = Max(av0, Max(av1, av2));
+                        Array<f32x3u, 3u> ptsA;
+                        ptsA[0u] = tA.v0;
+                        ptsA[1u] = tA.v1;
+                        ptsA[2u] = tA.v2;
+                        const ShapeProxyView pA = MakeSpanProxyView(Span<f32x3u>(ptsA), meshA.radius());
+                        for(u32 biOff = 0u; biOff < cntB; ++biOff){
+                            Array<f32x3u, 3u> ptsB;
+                            VectorSingle minB(0.0f);
+                            VectorSingle maxB(0.0f);
+                            if(biOff < cast<u32>(triBoxesBInA.size())){
+                                const usize baseV = cast<usize>(biOff) * 3u;
+                                ptsB[0u] = triVertsBInA[baseV];
+                                ptsB[1u] = triVertsBInA[baseV + 1u];
+                                ptsB[2u] = triVertsBInA[baseV + 2u];
+                                in Aabb3D bCached = triBoxesBInA[biOff];
+                                minB = VectorSingle(bCached.lowerBound);
+                                maxB = VectorSingle(bCached.upperBound);
+                            }
+                            else{
+                                in MeshTriangle tB = meshB.triangles[firstB + biOff];
+                                const VectorSingle bv0 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v0, 0.0f));
+                                const VectorSingle bv1 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v1, 0.0f));
+                                const VectorSingle bv2 = TransformPointValues(relPosB, relRotB, VectorSingle(tB.v2, 0.0f));
+                                ptsB[0u] = f32x3u(bv0);
+                                ptsB[1u] = f32x3u(bv1);
+                                ptsB[2u] = f32x3u(bv2);
+                                minB = Min(bv0, Min(bv1, bv2));
+                                maxB = Max(bv0, Max(bv1, bv2));
+                            }
+                            if(bestFound && AabbPairMinDistanceSq(minA, maxA, minB, maxB) > bestCoreBoundSq)
+                                continue;
+                            const ShapeProxyView pB = MakeSpanProxyView(Span<f32x3u>(ptsB), meshB.radius());
+                            SimplexCache cache;
+                            const DistanceOutput d = ShapeDistanceLocalProxyViews(pA, pB, true, cache);
+                            const f32 dist = d.distance();
+                            const u32 bi = firstB + biOff;
+                            if(!bestFound || dist < bestSurfDist || (dist == bestSurfDist && (ai < bestAi || (ai == bestAi && bi < bestBi)))){
+                                bestFound = true;
+                                bestOut = d;
+                                bestSurfDist = dist;
+                                const f32 bound = dist + combR + 1.0e-4f;
+                                bestCoreBoundSq = bound * bound;
+                                bestAi = ai;
+                                bestBi = bi;
+                            }
+                        }
+                    }
+                    continue;
+                }
+
+                const VectorSingle boxAMin(nodeA.aabbMinLeft, 0.0f);
+                const VectorSingle boxAMax(nodeA.aabbMaxRight, 0.0f);
+                VectorSingle boxBInAMin(0.0f);
+                VectorSingle boxBInAMax(0.0f);
+                TransformAabbValuesWithBasis(VectorSingle(nodeB.aabbMinLeft, 0.0f), VectorSingle(nodeB.aabbMaxRight, 0.0f), relPosB, ax0, ax1, ax2, absAx0, absAx1, absAx2, boxBInAMin, boxBInAMax);
+                const f32 sizeSqA = LengthSq((boxAMax - boxAMin).xyz);
+                const f32 sizeSqB = LengthSq((boxBInAMax - boxBInAMin).xyz);
+                b8 descendA = !nodeA.isLeaf() && (nodeB.isLeaf() || sizeSqA >= sizeSqB);
+
+                MeshDistBvhPair c0;
+                MeshDistBvhPair c1;
+                if(descendA){
+                    c0.nodeA = nodeA.leftOrFirst();
+                    c0.nodeB = topPair.nodeB;
+                    in MeshBvhNode nA0 = meshA.nodes[c0.nodeA];
+                    c0.lowerBoundSq = AabbPairMinDistanceSq(VectorSingle(nA0.aabbMinLeft, 0.0f), VectorSingle(nA0.aabbMaxRight, 0.0f), boxBInAMin, boxBInAMax);
+                    c1.nodeA = nodeA.rightOrCount();
+                    c1.nodeB = topPair.nodeB;
+                    in MeshBvhNode nA1 = meshA.nodes[c1.nodeA];
+                    c1.lowerBoundSq = AabbPairMinDistanceSq(VectorSingle(nA1.aabbMinLeft, 0.0f), VectorSingle(nA1.aabbMaxRight, 0.0f), boxBInAMin, boxBInAMax);
+                }
+                else{
+                    c0.nodeA = topPair.nodeA;
+                    c0.nodeB = nodeB.leftOrFirst();
+                    in MeshBvhNode nB0 = meshB.nodes[c0.nodeB];
+                    VectorSingle c0Min(0.0f);
+                    VectorSingle c0Max(0.0f);
+                    TransformAabbValuesWithBasis(VectorSingle(nB0.aabbMinLeft, 0.0f), VectorSingle(nB0.aabbMaxRight, 0.0f), relPosB, ax0, ax1, ax2, absAx0, absAx1, absAx2, c0Min, c0Max);
+                    c0.lowerBoundSq = AabbPairMinDistanceSq(boxAMin, boxAMax, c0Min, c0Max);
+                    c1.nodeA = topPair.nodeA;
+                    c1.nodeB = nodeB.rightOrCount();
+                    in MeshBvhNode nB1 = meshB.nodes[c1.nodeB];
+                    VectorSingle c1Min(0.0f);
+                    VectorSingle c1Max(0.0f);
+                    TransformAabbValuesWithBasis(VectorSingle(nB1.aabbMinLeft, 0.0f), VectorSingle(nB1.aabbMaxRight, 0.0f), relPosB, ax0, ax1, ax2, absAx0, absAx1, absAx2, c1Min, c1Max);
+                    c1.lowerBoundSq = AabbPairMinDistanceSq(boxAMin, boxAMax, c1Min, c1Max);
+                }
+
+                const b8 keep0 = (!bestFound || c0.lowerBoundSq <= bestCoreBoundSq);
+                const b8 keep1 = (!bestFound || c1.lowerBoundSq <= bestCoreBoundSq);
+                if(keep0 && keep1){
+                    MeshDistBvhPair pushFirst = c0;
+                    MeshDistBvhPair pushSecond = c1;
+                    if(c0.lowerBoundSq <= c1.lowerBoundSq){
+                        pushFirst = c1;
+                        pushSecond = c0;
+                    }
+                    stack.push(pushFirst);
+                    stack.push(pushSecond);
+                }
+                else if(keep0){
+                    stack.push(c0);
+                }
+                else if(keep1){
+                    stack.push(c1);
+                }
+            }
+        }
+
+        if(bestFound){
+            const VectorSingle wpA = TransformPointValues(posA, rotA, bestOut.pointA());
+            const VectorSingle wpB = TransformPointValues(posA, rotA, VectorSingle(bestOut.pointB));
+            const VectorSingle wn = SafeNormalizeVec3(Vector3Rotate(bestOut.normal(), rotA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            bestOut.pointADistance = f32x4(wpA, bestSurfDist);
+            bestOut.pointB = f32x4(wpB, 0.0f);
+            bestOut.normalIterations = f32x3_u32(wn, bestOut.iterations());
+        }
+        return bestOut;
+    }
+
+    if(sA.type == ShapeType::Mesh)
+        return this.shapeConvexVsMeshDistance(sB, posB, rotB, sA, posA, rotA, true);
+    return this.shapeConvexVsMeshDistance(sA, posA, rotA, sB, posB, rotB, false);
+}
+
+Expected<DistanceOutput> PhysicsWorld::shapeConvexVsMeshDistance(
+    in Shape convexShape,
+    in VectorSingle convexPos,
+    in VectorSingle convexRot,
+    in Shape meshShapeWrap,
+    in VectorSingle meshPos,
+    in VectorSingle meshRot,
+    in b8 flipOrder
+)const{
+    if(meshShapeWrap.geometryIndex >= this.m_meshShapes.size())
+        return MakeUnexpected(Failure());
+    Array<f32x3u, 2u> convexPts;
+    const ShapeProxyView pConvex = MakeShapeProxyViewFromShape(convexShape, this.m_hullShapes, this.m_scaledShapes, convexPts);
+    return this.shapeProxyViewVsMeshDistance(pConvex, convexPos, convexRot, this.m_meshShapes[meshShapeWrap.geometryIndex], meshPos, meshRot, flipOrder);
+}
+
+Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsHeightfieldDistanceWithRel(
+    in ShapeProxyView pConvex,
+    in VectorSingle posConvexInHf,
+    in VectorSingle rotConvexInHf,
+    in HeightfieldShape hf,
+    in VectorSingle posHf,
+    in VectorSingle rotHf,
+    in b8 flipOrder,
+    in b8 hasInitialBound,
+    in f32 initialBestSurfDist,
+    in f32 initialCoreBoundSq
+)const{
+    if(!hf.isValid())
+        return MakeUnexpected(Failure());
+    b8 useLocalPts = false;
+    FixedVector<f32x3u, s_MaxHullVertices> convexPtsInHf;
+    VectorSingle cMin(0.0f);
+    VectorSingle cMax(0.0f);
+    BuildConvexLocalAabbAndPoints(pConvex, posConvexInHf, rotConvexInHf, useLocalPts, convexPtsInHf, cMin, cMax);
+    const ShapeProxyView convexViewInHf = MakeSpanProxyView(Span<f32x3u>(convexPtsInHf), pConvex.radius);
+    const f32 combR = pConvex.radius + hf.thickness;
+
+    const u32 cellCols = hf.cols - 1u;
+    b8 bestFound = false;
+    b8 hasBound = hasInitialBound;
+    DistanceOutput bestOut;
+    bestOut.pointADistance = f32x4(0.0f, 0.0f, 0.0f, s_MaxF32);
+    bestOut.normalIterations = f32x3_u32(0.0f, 1.0f, 0.0f, 0u);
+    f32 bestSurfDist = initialBestSurfDist;
+    f32 bestCoreBoundSq = initialCoreBoundSq;
+    u32 bestKey = s_NullIndex;
+
+    in HeightfieldShape hfRef = hf;
+    in ShapeProxyView convexViewRef = convexViewInHf;
+    in ShapeProxyView pConvexRef = pConvex;
+    TraverseHeightfieldDistanceRings(
+        hf,
+        cMin,
+        cMax,
+        false,
+        initialBestSurfDist,
+        bestSurfDist,
+        bestCoreBoundSq,
+        bestFound,
+        hasBound,
+        lambda[in hfRef, in cellCols, in cMin, in cMax, in combR, in convexViewRef, in pConvexRef, in posConvexInHf, in rotConvexInHf, in useLocalPts, mut hasBound, mut bestOut, mut bestSurfDist, mut bestCoreBoundSq, mut bestKey](in u32 cx, in u32 cz) -> void{
+            EvalHeightfieldDistanceCell(hfRef, cx, cz, cellCols, cMin, cMax, combR, convexViewRef, pConvexRef, posConvexInHf, rotConvexInHf, useLocalPts, hasBound, bestOut, bestSurfDist, bestCoreBoundSq, bestKey);
+        }
+    );
+
+    if(hasInitialBound && !bestFound)
+        return MakeUnexpected(Failure());
+    if(!hasInitialBound)
+        bestFound = hasBound;
+
+    if(bestFound){
+        const VectorSingle wpA = TransformPointValues(posHf, rotHf, bestOut.pointA());
+        const VectorSingle wpB = TransformPointValues(posHf, rotHf, VectorSingle(bestOut.pointB));
+        const VectorSingle wn = SafeNormalizeVec3(Vector3Rotate(bestOut.normal(), rotHf), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        if(flipOrder){
+            bestOut.pointADistance = f32x4(wpB, bestSurfDist);
+            bestOut.pointB = f32x4(wpA, 0.0f);
+            bestOut.normalIterations = f32x3_u32(-wn, bestOut.iterations());
+        }
+        else{
+            bestOut.pointADistance = f32x4(wpA, bestSurfDist);
+            bestOut.pointB = f32x4(wpB, 0.0f);
+            bestOut.normalIterations = f32x3_u32(wn, bestOut.iterations());
+        }
+    }
+    return bestOut;
+}
+
+Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsHeightfieldDistance(
+    in ShapeProxyView pConvex,
+    in VectorSingle convexPos,
+    in VectorSingle convexRot,
+    in HeightfieldShape hf,
+    in VectorSingle posHf,
+    in VectorSingle rotHf,
+    in b8 flipOrder
+)const{
+    if(!hf.isValid())
+        return MakeUnexpected(Failure());
+    VectorSingle posConvexInHf(0.0f);
+    VectorSingle rotConvexInHf(0.0f, 0.0f, 0.0f, 1.0f);
+    RelativeTransformValues(posHf, rotHf, convexPos, convexRot, posConvexInHf, rotConvexInHf);
+    return this.shapeProxyViewVsHeightfieldDistanceWithRel(pConvex, posConvexInHf, rotConvexInHf, hf, posHf, rotHf, flipOrder, false, s_MaxF32, s_MaxF32);
+}
+
+void PhysicsWorld::evalHeightfieldNonConvexDistanceCell(
+    in HeightfieldShape hf,
+    in u32 cx,
+    in u32 cz,
+    in VectorSingle cMin,
+    in VectorSingle cMax,
+    in f32 combR,
+    in VectorSingle posOther,
+    in VectorSingle rotOther,
+    in VectorSingle posHfInOther,
+    in VectorSingle rotHfInOther,
+    in b8 targetIsMesh,
+    in u32 meshIdx,
+    in u32 hfBIdx,
+    in b8 flipOrder,
+    mut b8 bestFound,
+    mut DistanceOutput bestOut,
+    mut f32 bestSurfDist,
+    mut f32 bestCoreBoundSq
+)const{
+    if(bestFound && bestSurfDist <= 0.0f)
+        return;
+    VectorSingle v00(0.0f);
+    VectorSingle v10(0.0f);
+    VectorSingle v01(0.0f);
+    VectorSingle v11(0.0f);
+    if(!LoadHeightfieldCellVerticesInCoreBound(hf, cx, cz, bestFound, cMin, cMax, bestCoreBoundSq, v00, v10, v01, v11))
+        return;
+
+    for(usize ti = 0u; ti < 2u; ++ti){
+        VectorSingle tv0(0.0f);
+        VectorSingle tv1(0.0f);
+        VectorSingle tv2(0.0f);
+        ExtractHeightfieldCellTriangle(hf.flipDiagonal, ti, v00, v10, v01, v11, tv0, tv1, tv2);
+        Array<f32x3u, 3u> triPts;
+        triPts[0u] = f32x3u(tv0);
+        triPts[1u] = f32x3u(tv1);
+        triPts[2u] = f32x3u(tv2);
+        const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), hf.thickness);
+        Expected<DistanceOutput> triRes = MakeUnexpected(Failure());
+        if(targetIsMesh)
+            triRes = this.shapeProxyViewVsMeshDistanceWithRel(triView, posHfInOther, rotHfInOther, this.m_meshShapes[meshIdx], posOther, rotOther, flipOrder, bestFound, bestSurfDist, bestCoreBoundSq);
+        else
+            triRes = this.shapeProxyViewVsHeightfieldDistanceWithRel(triView, posHfInOther, rotHfInOther, this.m_heightfieldShapes[hfBIdx], posOther, rotOther, flipOrder, bestFound, bestSurfDist, bestCoreBoundSq);
+        if(!triRes.has_value())
+            continue;
+        in DistanceOutput d = triRes.value();
+        const f32 dist = d.distance();
+        if(!bestFound || dist < bestSurfDist){
+            bestFound = true;
+            bestOut = d;
+            bestSurfDist = dist;
+            const f32 bound = dist + combR + 1.0e-4f;
+            bestCoreBoundSq = bound * bound;
+            if(bestSurfDist <= 0.0f)
+                return;
+        }
+    }
+}
+
+Expected<DistanceOutput> PhysicsWorld::shapeHeightfieldNonConvexDistance(
+    in HeightfieldShape hf,
+    in VectorSingle posHf,
+    in VectorSingle rotHf,
+    in Aabb3D otherLocalBox,
+    in f32 otherRad,
+    in VectorSingle posOther,
+    in VectorSingle rotOther,
+    in b8 targetIsMesh,
+    in u32 meshIdx,
+    in u32 hfBIdx,
+    in b8 flipOrder
+)const{
+    VectorSingle relPosOther(0.0f);
+    VectorSingle relRotOther(0.0f, 0.0f, 0.0f, 1.0f);
+    RelativeTransformValues(posHf, rotHf, posOther, rotOther, relPosOther, relRotOther);
+    VectorSingle posHfInOther(0.0f);
+    VectorSingle rotHfInOther(0.0f, 0.0f, 0.0f, 1.0f);
+    RelativeTransformValues(posOther, rotOther, posHf, rotHf, posHfInOther, rotHfInOther);
+    VectorSingle cMin(0.0f);
+    VectorSingle cMax(0.0f);
+    TransformLocalAabbValuesToWorld(VectorSingle(otherLocalBox.lowerBound), VectorSingle(otherLocalBox.upperBound), 0.0f, relPosOther, relRotOther, cMin, cMax);
+
+    const f32 combR = hf.thickness + otherRad;
+
+    b8 bestFound = false;
+    DistanceOutput bestOut;
+    bestOut.pointADistance = f32x4(0.0f, 0.0f, 0.0f, s_MaxF32);
+    bestOut.normalIterations = f32x3_u32(0.0f, 1.0f, 0.0f, 0u);
+    f32 bestSurfDist = s_MaxF32;
+    f32 bestCoreBoundSq = s_MaxF32;
+
+    in HeightfieldShape hfRef = hf;
+    TraverseHeightfieldDistanceRings(
+        hf,
+        cMin,
+        cMax,
+        true,
+        s_MaxF32,
+        bestSurfDist,
+        bestCoreBoundSq,
+        bestFound,
+        bestFound,
+        lambda[in this, in hfRef, in cMin, in cMax, in combR, in posOther, in rotOther, in posHfInOther, in rotHfInOther, in targetIsMesh, in meshIdx, in hfBIdx, in flipOrder, mut bestFound, mut bestOut, mut bestSurfDist, mut bestCoreBoundSq](in u32 cx, in u32 cz) -> void{
+            this.evalHeightfieldNonConvexDistanceCell(hfRef, cx, cz, cMin, cMax, combR, posOther, rotOther, posHfInOther, rotHfInOther, targetIsMesh, meshIdx, hfBIdx, flipOrder, bestFound, bestOut, bestSurfDist, bestCoreBoundSq);
+        }
+    );
+    return bestOut;
+}
+
+Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
+    in ShapeProxyView pConvex,
+    in VectorSingle posConvexInMesh,
+    in VectorSingle rotConvexInMesh,
+    in MeshShape mesh,
+    in VectorSingle meshPos,
+    in VectorSingle meshRot,
+    in b8 flipOrder,
+    in b8 hasInitialBound,
+    in f32 initialBestSurfDist,
+    in f32 initialCoreBoundSq
+)const{
+    if(mesh.triangles.empty())
+        return MakeUnexpected(Failure());
+    b8 useLocalPts = false;
+    FixedVector<f32x3u, s_MaxHullVertices> convexPtsInMesh;
+    VectorSingle cMin(0.0f);
+    VectorSingle cMax(0.0f);
+    BuildConvexLocalAabbAndPoints(pConvex, posConvexInMesh, rotConvexInMesh, useLocalPts, convexPtsInMesh, cMin, cMax);
+    const ShapeProxyView convexViewInMesh = MakeSpanProxyView(Span<f32x3u>(convexPtsInMesh), pConvex.radius);
+    const f32 combR = pConvex.radius + mesh.radius();
+
+    b8 bestFound = false;
+    b8 hasBound = hasInitialBound;
+    DistanceOutput bestOut;
+    bestOut.pointADistance = f32x4(0.0f, 0.0f, 0.0f, s_MaxF32);
+    bestOut.normalIterations = f32x3_u32(0.0f, 1.0f, 0.0f, 0u);
+    f32 bestSurfDist = initialBestSurfDist;
+    f32 bestCoreBoundSq = initialCoreBoundSq;
+    u32 bestTriIdx = s_NullIndex;
+
+    if(mesh.nodes.empty()){
+        for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
+            in MeshTriangle tri = mesh.triangles[ti];
+            Array<f32x3u, 3u> triPts;
+            triPts[0u] = tri.v0;
+            triPts[1u] = tri.v1;
+            triPts[2u] = tri.v2;
+            const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), mesh.radius());
+            SimplexCache cache;
+            DistanceOutput d;
+            if(useLocalPts)
+                d = ShapeDistanceLocalProxyViews(convexViewInMesh, triView, true, cache);
+            else
+                d = ShapeDistanceProxyViews(pConvex, posConvexInMesh, rotConvexInMesh, triView, VectorSingle(0.0f), QuaternionIdentity(), true, cache);
+            const f32 dist = d.distance();
+            if((!hasBound && !bestFound) || dist < bestSurfDist || (bestFound && dist == bestSurfDist && cast<u32>(ti) < bestTriIdx)){
+                bestFound = true;
+                hasBound = true;
+                bestOut = d;
+                bestSurfDist = dist;
+                const f32 bound = dist + combR + 1.0e-4f;
+                bestCoreBoundSq = bound * bound;
+                bestTriIdx = cast<u32>(ti);
+            }
+        }
+    }
+    else{
+        BvhMetricSpillStack<256u> stack;
+        in MeshBvhNode rootNode = mesh.nodes[0u];
+        stack.push(0u, AabbPairMinDistanceSq(cMin, cMax, VectorSingle(rootNode.aabbMinLeft, 0.0f), VectorSingle(rootNode.aabbMaxRight, 0.0f)));
+        f32 lbSq = 0.0f;
+        u32 nodeIdx = 0u;
+        while(stack.pop(nodeIdx, lbSq)){
+            if(hasBound && lbSq > bestCoreBoundSq)
+                continue;
+            in MeshBvhNode node = mesh.nodes[nodeIdx];
+            if(node.isLeaf()){
+                const u32 firstTri = node.leftOrFirst();
+                const u32 endTri = firstTri + node.rightOrCount();
+                for(u32 ti = firstTri; ti < endTri; ++ti){
+                    in MeshTriangle tri = mesh.triangles[ti];
+                    const VectorSingle tv0(tri.v0, 0.0f);
+                    const VectorSingle tv1(tri.v1, 0.0f);
+                    const VectorSingle tv2(tri.v2, 0.0f);
+                    if(hasBound && AabbPairMinDistanceSq(cMin, cMax, Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2))) > bestCoreBoundSq)
+                        continue;
+                    Array<f32x3u, 3u> triPts;
+                    triPts[0u] = tri.v0;
+                    triPts[1u] = tri.v1;
+                    triPts[2u] = tri.v2;
+                    const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), mesh.radius());
+                    SimplexCache cache;
+                    DistanceOutput d;
+                    if(useLocalPts)
+                        d = ShapeDistanceLocalProxyViews(convexViewInMesh, triView, true, cache);
+                    else
+                        d = ShapeDistanceProxyViews(pConvex, posConvexInMesh, rotConvexInMesh, triView, VectorSingle(0.0f), QuaternionIdentity(), true, cache);
+                    const f32 dist = d.distance();
+                    if((!hasBound && !bestFound) || dist < bestSurfDist || (bestFound && dist == bestSurfDist && ti < bestTriIdx)){
+                        bestFound = true;
+                        hasBound = true;
+                        bestOut = d;
+                        bestSurfDist = dist;
+                        const f32 bound = dist + combR + 1.0e-4f;
+                        bestCoreBoundSq = bound * bound;
+                        bestTriIdx = ti;
+                    }
+                }
+            }
+            else{
+                const u32 leftIdx = node.leftOrFirst();
+                const u32 rightIdx = node.rightOrCount();
+                in MeshBvhNode nLeft = mesh.nodes[leftIdx];
+                in MeshBvhNode nRight = mesh.nodes[rightIdx];
+                const f32 lbLeft = AabbPairMinDistanceSq(cMin, cMax, VectorSingle(nLeft.aabbMinLeft, 0.0f), VectorSingle(nLeft.aabbMaxRight, 0.0f));
+                const f32 lbRight = AabbPairMinDistanceSq(cMin, cMax, VectorSingle(nRight.aabbMinLeft, 0.0f), VectorSingle(nRight.aabbMaxRight, 0.0f));
+                const b8 keepL = (!hasBound || lbLeft <= bestCoreBoundSq);
+                const b8 keepR = (!hasBound || lbRight <= bestCoreBoundSq);
+                stack.pushOrderedPair(leftIdx, keepL, lbLeft, rightIdx, keepR, lbRight);
+            }
+        }
+    }
+
+    if(hasInitialBound && !bestFound)
+        return MakeUnexpected(Failure());
+
+    if(bestFound){
+        const VectorSingle wpA = TransformPointValues(meshPos, meshRot, bestOut.pointA());
+        const VectorSingle wpB = TransformPointValues(meshPos, meshRot, VectorSingle(bestOut.pointB));
+        const VectorSingle wn = SafeNormalizeVec3(Vector3Rotate(bestOut.normal(), meshRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        if(flipOrder){
+            bestOut.pointADistance = f32x4(wpB, bestSurfDist);
+            bestOut.pointB = f32x4(wpA, 0.0f);
+            bestOut.normalIterations = f32x3_u32(-wn, bestOut.iterations());
+        }
+        else{
+            bestOut.pointADistance = f32x4(wpA, bestSurfDist);
+            bestOut.pointB = f32x4(wpB, 0.0f);
+            bestOut.normalIterations = f32x3_u32(wn, bestOut.iterations());
+        }
+    }
+    return bestOut;
+}
+
+Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistance(
+    in ShapeProxyView pConvex,
+    in VectorSingle convexPos,
+    in VectorSingle convexRot,
+    in MeshShape mesh,
+    in VectorSingle meshPos,
+    in VectorSingle meshRot,
+    in b8 flipOrder
+)const{
+    if(mesh.triangles.empty())
+        return MakeUnexpected(Failure());
+    VectorSingle posConvexInMesh(0.0f);
+    VectorSingle rotConvexInMesh(0.0f, 0.0f, 0.0f, 1.0f);
+    RelativeTransformValues(meshPos, meshRot, convexPos, convexRot, posConvexInMesh, rotConvexInMesh);
+    return this.shapeProxyViewVsMeshDistanceWithRel(pConvex, posConvexInMesh, rotConvexInMesh, mesh, meshPos, meshRot, flipOrder, false, s_MaxF32, s_MaxF32);
+}
+
+PenetrationResult PhysicsWorld::computePenetrationImpl(
+    in ShapeProxyView queryView,
+    in ShapeId queryShapeId,
+    in b8 useShapeId,
+    in Transform3D queryTransform,
+    in Filter filter,
+    in b8 hitSensors,
+    in BodyId ignoreBodyId,
+    in ShapeId ignoreShapeId,
+    in u32 maxIterations
+)const{
+    PenetrationResult outResult;
+    const VectorSingle startPos(queryTransform.position);
+    const VectorSingle rawRot(queryTransform.rotation);
+    if(!IsValidPositionVec3(startPos) || !IsFinite(rawRot))
+        return outResult;
+    if(useShapeId && !this.isValidShape(queryShapeId))
+        return outResult;
+    if(!useShapeId && !this.validateShapeQueryProxyView(queryView))
+        return outResult;
+
+    const u32 iterLimit = Clamp(maxIterations, 1u, 32u);
+    VectorSingle curPos = startPos;
+    const VectorSingle rot = SafeNormalizeQuat(rawRot);
+    const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
+
+    ShapeId effIgnoreShape = ignoreShapeId;
+    b8 resolvedConvex = false;
+    b8 resolvedLeaves = false;
+    Array<f32x3u, 2u> convexPts;
+    ShapeProxyView convexView = queryView;
+    VectorSingle convexOffset(0.0f);
+    VectorSingle convexRot = rot;
+    Vector<ShapeProxy> leafProxies;
+    Vector<Transform3D> leafTransforms;
+    Vector<f32x4> leafWorldOffsets;
+    Vector<f32x4> leafWorldRots;
+    if(useShapeId){
+        if(!effIgnoreShape.valid())
+            effIgnoreShape = queryShapeId;
+        in Shape qShape = this.m_shapes[queryShapeId.index];
+        if(IsConvexShapeForProxy(qShape, this.m_scaledShapes)){
+            convexView = MakeShapeProxyViewFromShape(qShape, this.m_hullShapes, this.m_scaledShapes, convexPts);
+            if(!IsProxyViewEmpty(convexView)){
+                resolvedConvex = true;
+                if(qShape.hasLocalTransform()){
+                    convexOffset = Vector3Rotate(VectorSingle(qShape.localTransform.position), rot);
+                    convexRot = SafeNormalizeQuat(QuaternionMultiply(rot, SafeNormalizeQuat(VectorSingle(qShape.localTransform.rotation))));
+                }
+            }
+        }
+        if(!resolvedConvex && this.gatherCastQueryLeavesForShapeId(queryShapeId, leafProxies, leafTransforms) && !leafProxies.empty()){
+            resolvedLeaves = true;
+            leafWorldOffsets.reserve(leafProxies.size());
+            leafWorldRots.reserve(leafProxies.size());
+            for(usize li = 0u; li < leafProxies.size(); ++li){
+                in Transform3D relXf = leafTransforms[li];
+                leafWorldOffsets.push_back(f32x4(Vector3Rotate(VectorSingle(relXf.position), rot), 0.0f));
+                leafWorldRots.push_back(f32x4(SafeNormalizeQuat(QuaternionMultiply(rot, VectorSingle(relXf.rotation)))));
+            }
+        }
+    }
+
+    for(u32 iter = 0u; iter < iterLimit; ++iter){
+        u32 iterHitCount = 0u;
+        f32 maxIterDepth = 0.0f;
+        VectorSingle iterDelta(0.0f);
+        const OverlapCollectorCallback penCollector(lambda[mut iterHitCount, mut maxIterDepth, mut iterDelta](in ShapeOverlapHit hit) -> b8{
+            ++iterHitCount;
+            if(hit.penetrationDepth > maxIterDepth)
+                maxIterDepth = hit.penetrationDepth;
+            const f32 depth = Max(0.0f, hit.penetrationDepth);
+            if(depth > 0.0f){
+                const VectorSingle pushDir = VectorSingle(0.0f) - SafeNormalizeVec3(VectorSingle(hit.normal), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                const f32 remaining = depth - Dot(iterDelta.xyz, pushDir.xyz);
+                if(remaining > 0.0f)
+                    iterDelta = iterDelta + pushDir * remaining;
+            }
+            return true;
+        });
+        if(useShapeId){
+            if(resolvedConvex)
+                this.overlapShapeCollectImpl(convexView, Transform3D(curPos + convexOffset, convexRot), filter, hitSensors, ignoreBodyId, effIgnoreShape, true, emptyFilter, penCollector);
+            else if(resolvedLeaves){
+                for(usize li = 0u; li < leafProxies.size(); ++li)
+                    this.overlapShapeCollectImpl(MakeShapeProxyView(leafProxies[li]), Transform3D(curPos + VectorSingle(leafWorldOffsets[li]), VectorSingle(leafWorldRots[li])), filter, hitSensors, ignoreBodyId, effIgnoreShape, true, emptyFilter, penCollector);
+            }
+            else
+                this.overlapShapeCollectByIdImpl(queryShapeId, Transform3D(curPos, rot), filter, hitSensors, ignoreBodyId, effIgnoreShape, true, emptyFilter, penCollector);
+        }
+        else{
+            this.overlapShapeCollectImpl(queryView, Transform3D(curPos, rot), filter, hitSensors, ignoreBodyId, ignoreShapeId, true, emptyFilter, penCollector);
+        }
+        if(iterHitCount == 0u || maxIterDepth <= 1.0e-5f)
+            break;
+        if(iter == 0u){
+            outResult.overlapped = true;
+            outResult.contactCount = iterHitCount;
+        }
+        curPos = curPos + iterDelta;
+        outResult.iterations = iter + 1u;
+        if(LengthSq(iterDelta.xyz) <= 1.0e-10f)
+            break;
+    }
+    outResult.translation = f32x4(curPos - startPos, 0.0f);
+    return outResult;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

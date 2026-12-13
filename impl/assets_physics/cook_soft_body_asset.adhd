@@ -1,0 +1,1185 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_physics/cook_physics_rig_assets.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SoftBodyTetBoundaryFace{
+    public u32 i0 = 0u;
+    public u32 i1 = 0u;
+    public u32 i2 = 0u;
+    public u32 opp = 0u;
+    public u32 count = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 FinalizeSoftBodyVolumeConstraintRestState(mut SoftBody sb){
+    for(usize vi = 0u; vi < sb.volumeConstraints.size(); ++vi){
+        mut SoftBodyVolumeConstraint vc = sb.volumeConstraints[vi];
+        if(cast<usize>(vc.p0) >= sb.particles.size() || cast<usize>(vc.p1) >= sb.particles.size() || cast<usize>(vc.p2) >= sb.particles.size() || cast<usize>(vc.p3) >= sb.particles.size())
+            return false;
+        if(!vc.hasRestFrame){
+            const VectorSingle p0(sb.particles[vc.p0].position);
+            const VectorSingle p1(sb.particles[vc.p1].position);
+            const VectorSingle p2(sb.particles[vc.p2].position);
+            const VectorSingle p3(sb.particles[vc.p3].position);
+            const VectorSingle d01 = p1 - p0;
+            const VectorSingle d02 = p2 - p0;
+            const VectorSingle d03 = p3 - p0;
+            VectorSingle ic0(0.0f);
+            VectorSingle ic1(0.0f);
+            VectorSingle ic2(0.0f);
+            f32 det = 0.0f;
+            if(!InvertSoftBodyMat3Cols(d01, d02, d03, ic0, ic1, ic2, det))
+                return false;
+            vc.restVolume = det / 6.0f;
+            if(vc.restVolume < 0.0f){
+                const u32 tmp = vc.p1;
+                vc.p1 = vc.p2;
+                vc.p2 = tmp;
+                const VectorSingle sd01 = VectorSingle(sb.particles[vc.p1].position) - p0;
+                const VectorSingle sd02 = VectorSingle(sb.particles[vc.p2].position) - p0;
+                if(!InvertSoftBodyMat3Cols(sd01, sd02, d03, ic0, ic1, ic2, det))
+                    return false;
+                vc.restVolume = det / 6.0f;
+                SetSoftBodyVolumeRestEdgeLengths(vc, sd01, sd02, d03);
+            }
+            else{
+                SetSoftBodyVolumeRestEdgeLengths(vc, d01, d02, d03);
+            }
+            vc.restCol0 = f32x4(ic0, 0.0f);
+            vc.restCol1 = f32x4(ic1, 0.0f);
+            vc.restCol2 = f32x4(ic2, 0.0f);
+            vc.hasRestFrame = true;
+        }
+    }
+    return true;
+}
+
+b8 BuildSoftBodyFromExternalTetMesh(
+    in Path file,
+    in Vector<f32x4> verts4,
+    in Vector<u32> tetIndices,
+    in f32 totalMass,
+    in f32 edgeCompliance,
+    in f32 volumeCompliance,
+    in f32 youngsModulus,
+    in f32 poissonsRatio,
+    in StringView prefix,
+    mut SoftBody outSb
+){
+    if(verts4.size() < 4u || verts4.size() > 2097151u || tetIndices.empty() || (tetIndices.size() % 4u) != 0u){
+        error("{} '{}': invalid external tet mesh topology", prefix, PathToString(file));
+        return false;
+    }
+    const usize pCount = verts4.size();
+    f32 perParticleInvMass = 1.0f;
+    if(totalMass > 0.0f)
+        perParticleInvMass = cast<f32>(pCount) / totalMass;
+
+    outSb.particles.clear();
+    outSb.particles.reserve(pCount);
+    outSb.restLocalPositions.clear();
+    outSb.restLocalPositions.reserve(pCount);
+    for(usize vi = 0u; vi < pCount; ++vi){
+        SoftBodyParticle pt;
+        pt.position = verts4[vi];
+        pt.prevPosition = verts4[vi];
+        pt.invMass = perParticleInvMass;
+        outSb.particles.push_back(pt);
+        outSb.restLocalPositions.push_back(verts4[vi]);
+    }
+
+    HashMap<u64, u8> seenEdges;
+    HashMap<u64, SoftBodyTetBoundaryFace> faceCounts;
+    const usize tetCount = tetIndices.size() / 4u;
+    seenEdges.reserve(tetCount * 2u + pCount);
+    faceCounts.reserve(tetCount * 3u);
+    outSb.volumeConstraints.clear();
+    outSb.distanceConstraints.clear();
+    outSb.volumeConstraints.reserve(tetCount);
+    outSb.distanceConstraints.reserve(tetCount * 2u + pCount);
+
+    for(usize ti = 0u; ti < tetCount; ++ti){
+        u32 p0 = tetIndices[ti * 4u + 0u];
+        u32 p1 = tetIndices[ti * 4u + 1u];
+        u32 p2 = tetIndices[ti * 4u + 2u];
+        u32 p3 = tetIndices[ti * 4u + 3u];
+        if(cast<usize>(p0) >= pCount || cast<usize>(p1) >= pCount || cast<usize>(p2) >= pCount || cast<usize>(p3) >= pCount){
+            error("{} '{}': tet index out of vertex bounds", prefix, PathToString(file));
+            return false;
+        }
+        const VectorSingle vp0(outSb.particles[p0].position);
+        const VectorSingle vp1(outSb.particles[p1].position);
+        const VectorSingle vp2(outSb.particles[p2].position);
+        const VectorSingle vp3(outSb.particles[p3].position);
+        if(Dot((vp1 - vp0).xyz, Cross((vp2 - vp0).xyz, (vp3 - vp0).xyz).xyz) < 0.0f){
+            const u32 tmp = p1;
+            p1 = p2;
+            p2 = tmp;
+        }
+
+        const VectorSingle d01 = VectorSingle(outSb.particles[p1].position) - vp0;
+        const VectorSingle d02 = VectorSingle(outSb.particles[p2].position) - vp0;
+        const VectorSingle d03 = VectorSingle(outSb.particles[p3].position) - vp0;
+        VectorSingle ic0(0.0f);
+        VectorSingle ic1(0.0f);
+        VectorSingle ic2(0.0f);
+        f32 det = 0.0f;
+        if(!InvertSoftBodyMat3Cols(d01, d02, d03, ic0, ic1, ic2, det))
+            continue;
+
+        SoftBodyVolumeConstraint vc;
+        vc.p0 = p0;
+        vc.p1 = p1;
+        vc.p2 = p2;
+        vc.p3 = p3;
+        vc.restVolume = det / 6.0f;
+        vc.compliance = volumeCompliance;
+        vc.youngsModulus = youngsModulus;
+        vc.poissonsRatio = poissonsRatio;
+        vc.restCol0 = f32x4(ic0, 0.0f);
+        vc.restCol1 = f32x4(ic1, 0.0f);
+        vc.restCol2 = f32x4(ic2, 0.0f);
+        vc.hasRestFrame = true;
+        SetSoftBodyVolumeRestEdgeLengths(vc, d01, d02, d03);
+        outSb.volumeConstraints.push_back(vc);
+
+        const Span<SoftBodyParticle> pSpan(outSb.particles.data(), outSb.particles.size());
+        AppendSoftBodyTriangleEdgeConstraint(pSpan, p0, p1, edgeCompliance, seenEdges, outSb.distanceConstraints);
+        AppendSoftBodyTriangleEdgeConstraint(pSpan, p0, p2, edgeCompliance, seenEdges, outSb.distanceConstraints);
+        AppendSoftBodyTriangleEdgeConstraint(pSpan, p0, p3, edgeCompliance, seenEdges, outSb.distanceConstraints);
+        AppendSoftBodyTriangleEdgeConstraint(pSpan, p1, p2, edgeCompliance, seenEdges, outSb.distanceConstraints);
+        AppendSoftBodyTriangleEdgeConstraint(pSpan, p1, p3, edgeCompliance, seenEdges, outSb.distanceConstraints);
+        AppendSoftBodyTriangleEdgeConstraint(pSpan, p2, p3, edgeCompliance, seenEdges, outSb.distanceConstraints);
+
+        Array<u32, 4u> fv0;
+        Array<u32, 4u> fv1;
+        Array<u32, 4u> fv2;
+        Array<u32, 4u> fopp;
+        fv0[0u] = p0; fv1[0u] = p2; fv2[0u] = p1; fopp[0u] = p3;
+        fv0[1u] = p0; fv1[1u] = p1; fv2[1u] = p3; fopp[1u] = p2;
+        fv0[2u] = p1; fv1[2u] = p2; fv2[2u] = p3; fopp[2u] = p0;
+        fv0[3u] = p2; fv1[3u] = p0; fv2[3u] = p3; fopp[3u] = p1;
+        for(usize fi = 0u; fi < 4u; ++fi){
+            const u64 fKey = MakeSoftBodySortedTriKey(fv0[fi], fv1[fi], fv2[fi]);
+            auto it = faceCounts.find(fKey);
+            if(it == faceCounts.end()){
+                SoftBodyTetBoundaryFace rec;
+                rec.i0 = fv0[fi];
+                rec.i1 = fv1[fi];
+                rec.i2 = fv2[fi];
+                rec.opp = fopp[fi];
+                rec.count = 1u;
+                faceCounts.insert_or_assign(fKey, rec);
+            }
+            else{
+                ++it.value().count;
+            }
+        }
+    }
+
+    outSb.surfaceTriangles.clear();
+    for(auto it = faceCounts.begin(); it != faceCounts.end(); ++it){
+        const SoftBodyTetBoundaryFace rec = it.value();
+        if(rec.count != 1u)
+            continue;
+        const VectorSingle a(outSb.particles[rec.i0].position);
+        const VectorSingle b(outSb.particles[rec.i1].position);
+        const VectorSingle c(outSb.particles[rec.i2].position);
+        const VectorSingle d(outSb.particles[rec.opp].position);
+        SoftBodyTriangle st;
+        st.p0 = rec.i0;
+        if(Dot(Cross((b - a).xyz, (c - a).xyz).xyz, (d - a).xyz) > 0.0f){
+            st.p1 = rec.i2;
+            st.p2 = rec.i1;
+        }
+        else{
+            st.p1 = rec.i1;
+            st.p2 = rec.i2;
+        }
+        outSb.surfaceTriangles.push_back(st);
+    }
+
+    if(outSb.volumeConstraints.empty()){
+        error("{} '{}': external tet mesh contained no non-degenerate tetrahedra", prefix, PathToString(file));
+        return false;
+    }
+    return true;
+}
+
+b8 ParseRigSoftBodyDataFromMapWithExtra(
+    in Path file,
+    in MetascriptValue mapVal,
+    in StringView prefix,
+    mut SoftBody outSb,
+    in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField,
+    in Func<64u, b8(in usize, in usize, in StringView, in MetascriptValue, mut b8)> onAttachmentExtraField
+){
+    StringView meshMode = "cloth";
+    f32 tetCellSize = 0.25f;
+    SoftBodyMeshCreateParams meshParams;
+    b8 hasSourceTetMesh = false;
+    StringView sourceTetMesh = "";
+    PhysicsSourceMeshOptions srcOpts;
+    f32 tetTotalMass = 4.0f;
+    f32 tetEdgeCompliance = 1.0e-4f;
+    f32 tetVolumeCompliance = 1.0e-4f;
+    f32 tetYoungsModulus = 0.0f;
+    f32 tetPoissonsRatio = 0.35f;
+
+    b8 hasClothGrid = false;
+    b8 hasTetraBox = false;
+    b8 hasExplicitTopology = false;
+    SoftBody generatedBody;
+    Vector<u32> fixedParticleList;
+    b8 hasFixedParticleList = false;
+    b8 buildAnisoCloth = false;
+    f32 anisoWarp = 100.0f;
+    f32 anisoWeft = 100.0f;
+    f32 anisoShear = 50.0f;
+    Vector<f32x4> anisoUvs;
+    b8 buildTethers = false;
+    f32 tetherMaxStretch = 1.05f;
+    f32 tetherCompliance = 0.0f;
+
+    b8 hasWind = false;
+    VectorSingle windVel(0.0f);
+    b8 hasRefPos = false;
+    VectorSingle refPos(0.0f);
+    b8 hasRefRot = false;
+    VectorSingle refRot(0.0f, 0.0f, 0.0f, 1.0f);
+    u32 refRotCount = 0u;
+    b8 hasParticleRadius = false;
+    f32 particleRadiusVal = 0.03f;
+    b8 hasDamping = false;
+    f32 dampingVal = 0.02f;
+    b8 hasAeroDrag = false;
+    f32 aeroDragVal = 0.02f;
+    b8 hasLiftCoeff = false;
+    f32 liftCoeffVal = 0.0f;
+    b8 hasMaterialMap = false;
+    SurfaceMaterial materialVal;
+    materialVal.friction = 0.4f;
+    materialVal.restitution = 0.0f;
+    b8 hasTearStrain = false;
+    f32 tearStrainVal = 0.0f;
+    b8 hasEnableSelfCol = false;
+    b8 enableSelfColVal = false;
+    b8 hasSelfColRadius = false;
+    f32 selfColRadiusVal = 0.0f;
+    b8 hasSelfColStiff = false;
+    f32 selfColStiffVal = 0.5f;
+    b8 hasSelfColFric = false;
+    f32 selfColFricVal = 0.2f;
+    b8 hasTriEdgeSelf = false;
+    b8 triEdgeSelfVal = true;
+    b8 hasContSelf = false;
+    b8 contSelfVal = false;
+    b8 hasVertexSplit = false;
+    b8 vertexSplitVal = false;
+    b8 hasParticleCcd = false;
+    b8 particleCcdVal = false;
+    b8 hasSurfTriCol = false;
+    b8 surfTriColVal = false;
+    b8 hasInertialBlend = false;
+    f32 inertialBlendVal = 1.0f;
+    b8 hasUseRefFrame = false;
+    b8 useRefFrameVal = false;
+    b8 hasEnableSleep = false;
+    b8 enableSleepVal = false;
+    b8 hasSleepLin = false;
+    f32 sleepLinVal = 0.05f;
+    b8 hasSleepTime = false;
+    f32 sleepTimeVal = 0.5f;
+    b8 hasPressureCoeff = false;
+    f32 pressureCoeffVal = 0.0f;
+    b8 hasRestSurfVol = false;
+    f32 restSurfVolVal = 0.0f;
+    b8 hasPressureComp = false;
+    f32 pressureCompVal = 0.0f;
+    b8 hasShapeMatch = false;
+    b8 shapeMatchVal = false;
+    b8 hasShapeMatchStiff = false;
+    f32 shapeMatchStiffVal = 0.0f;
+    b8 hasShapeMatchComp = false;
+    f32 shapeMatchCompVal = 0.0f;
+    b8 hasExplicitTethers = false;
+    b8 hasExplicitAniso = false;
+    b8 hasSubSteps = false;
+    u32 subStepsVal = 4u;
+    b8 hasSolverIter = false;
+    u32 solverIterVal = 4u;
+    b8 hasCollisionFilter = false;
+    Filter collisionFilterVal;
+    b8 hasCollideWithWorld = false;
+    b8 collideWithWorldVal = true;
+    b8 hasImpactThreshold = false;
+    f32 impactThresholdVal = 0.02f;
+
+    if(!mapVal.forEachMapEntry(lambda[
+        in file, in prefix, mut outSb,
+        mut meshMode, mut tetCellSize, mut meshParams,
+        mut hasSourceTetMesh, mut sourceTetMesh, mut srcOpts,
+        mut tetTotalMass, mut tetEdgeCompliance, mut tetVolumeCompliance, mut tetYoungsModulus, mut tetPoissonsRatio,
+        mut hasClothGrid, mut hasTetraBox, mut hasExplicitTopology, mut generatedBody,
+        mut fixedParticleList, mut hasFixedParticleList,
+        mut buildAnisoCloth, mut anisoWarp, mut anisoWeft, mut anisoShear, mut anisoUvs,
+        mut buildTethers, mut tetherMaxStretch, mut tetherCompliance,
+        mut hasWind, mut windVel, mut hasRefPos, mut refPos, mut hasRefRot, mut refRot, mut refRotCount,
+        mut hasParticleRadius, mut particleRadiusVal, mut hasDamping, mut dampingVal,
+        mut hasAeroDrag, mut aeroDragVal, mut hasLiftCoeff, mut liftCoeffVal,
+        mut hasMaterialMap, mut materialVal,
+        mut hasTearStrain, mut tearStrainVal, mut hasEnableSelfCol, mut enableSelfColVal,
+        mut hasSelfColRadius, mut selfColRadiusVal, mut hasSelfColStiff, mut selfColStiffVal, mut hasSelfColFric, mut selfColFricVal,
+        mut hasTriEdgeSelf, mut triEdgeSelfVal, mut hasContSelf, mut contSelfVal, mut hasVertexSplit, mut vertexSplitVal,
+        mut hasParticleCcd, mut particleCcdVal, mut hasSurfTriCol, mut surfTriColVal, mut hasInertialBlend, mut inertialBlendVal,
+        mut hasUseRefFrame, mut useRefFrameVal, mut hasEnableSleep, mut enableSleepVal, mut hasSleepLin, mut sleepLinVal, mut hasSleepTime, mut sleepTimeVal,
+        mut hasPressureCoeff, mut pressureCoeffVal, mut hasRestSurfVol, mut restSurfVolVal, mut hasPressureComp, mut pressureCompVal,
+        mut hasShapeMatch, mut shapeMatchVal, mut hasShapeMatchStiff, mut shapeMatchStiffVal, mut hasShapeMatchComp, mut shapeMatchCompVal,
+        mut hasExplicitTethers, mut hasExplicitAniso,
+        mut hasSubSteps, mut subStepsVal, mut hasSolverIter, mut solverIterVal,
+        mut hasCollisionFilter, mut collisionFilterVal, mut hasCollideWithWorld, mut collideWithWorldVal,
+        mut hasImpactThreshold, mut impactThresholdVal,
+        in onExtraField, in onAttachmentExtraField
+    ](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(key == "wind_velocity"){ hasWind = true; return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, windVel); }
+        if(key == "reference_frame_position"){ hasRefPos = true; return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, refPos); }
+        b8 refRotOk = false;
+        if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "reference_frame_rotation", "reference_frame_rotation_euler", "reference_frame_rotation_euler_degrees", refRotCount, refRot, refRotOk)){
+            hasRefRot = true;
+            return refRotOk;
+        }
+        if(key == "particle_radius"){ hasParticleRadius = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, particleRadiusVal); }
+        if(key == "damping"){ hasDamping = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, dampingVal); }
+        if(key == "aerodynamic_drag"){ hasAeroDrag = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, aeroDragVal); }
+        if(key == "lift_coeff"){ hasLiftCoeff = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, liftCoeffVal); }
+        if(key == "material"){ hasMaterialMap = true; return ParseSurfaceMaterialWithSourceMap(file, fieldVal, prefix, "material", materialVal); }
+        if(key == "tear_strain_threshold"){ hasTearStrain = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, tearStrainVal); }
+        if(key == "enable_self_collision"){ hasEnableSelfCol = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, enableSelfColVal); }
+        if(key == "self_collision_radius"){ hasSelfColRadius = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, selfColRadiusVal); }
+        if(key == "self_collision_stiffness"){ hasSelfColStiff = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, selfColStiffVal); }
+        if(key == "self_collision_friction"){ hasSelfColFric = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, selfColFricVal); }
+        if(key == "enable_triangle_edge_self_collision"){ hasTriEdgeSelf = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, triEdgeSelfVal); }
+        if(key == "enable_continuous_self_collision"){ hasContSelf = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, contSelfVal); }
+        if(key == "enable_vertex_split_tearing"){ hasVertexSplit = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, vertexSplitVal); }
+        if(key == "enable_particle_ccd"){ hasParticleCcd = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, particleCcdVal); }
+        if(key == "enable_surface_triangle_collision"){ hasSurfTriCol = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, surfTriColVal); }
+        if(key == "inertial_blend_factor"){ hasInertialBlend = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, inertialBlendVal); }
+        if(key == "use_attachment_reference_frame"){ hasUseRefFrame = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, useRefFrameVal); }
+        if(key == "enable_sleep"){ hasEnableSleep = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, enableSleepVal); }
+        if(key == "sleep_linear_threshold"){ hasSleepLin = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, sleepLinVal); }
+        if(key == "sleep_time_threshold"){ hasSleepTime = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, sleepTimeVal); }
+        if(key == "pressure_coeff"){ hasPressureCoeff = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, pressureCoeffVal); }
+        if(key == "rest_surface_volume"){ hasRestSurfVol = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, restSurfVolVal); }
+        if(key == "pressure_compliance"){ hasPressureComp = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, pressureCompVal); }
+        if(key == "enable_shape_matching"){ hasShapeMatch = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, shapeMatchVal); }
+        if(key == "shape_matching_stiffness"){ hasShapeMatchStiff = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, shapeMatchStiffVal); }
+        if(key == "shape_matching_compliance"){ hasShapeMatchComp = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, shapeMatchCompVal); }
+        if(key == "sub_steps"){ hasSubSteps = true; return ReadPhysicsU32Value(file, fieldVal, prefix, key, subStepsVal); }
+        if(key == "solver_iterations"){ hasSolverIter = true; return ReadPhysicsU32Value(file, fieldVal, prefix, key, solverIterVal); }
+        if(key == "collision_filter"){ hasCollisionFilter = true; return ParseRigPhysicsFilterMap(file, fieldVal, prefix, key, collisionFilterVal); }
+        if(key == "collide_with_world"){ hasCollideWithWorld = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, collideWithWorldVal); }
+        if(key == "impact_event_threshold"){ hasImpactThreshold = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, impactThresholdVal); }
+
+        if(key == "mesh_mode"){
+            const Expected<StringView> modeRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+            if(!modeRes.has_value()) return false;
+            if(modeRes.value() != "cloth" && modeRes.value() != "tet_cage"){
+                error("{} '{}': field 'mesh_mode' must be 'cloth' or 'tet_cage'", prefix, PathToString(file));
+                return false;
+            }
+            meshMode = modeRes.value();
+            return true;
+        }
+        if(key == "tet_cell_size") return ReadPhysicsF32Value(file, fieldVal, prefix, key, tetCellSize);
+        if(key == "total_mass"){
+            if(!ReadPhysicsF32Value(file, fieldVal, prefix, key, meshParams.totalMass))
+                return false;
+            tetTotalMass = meshParams.totalMass;
+            return true;
+        }
+        if(key == "stretch_compliance") return ReadPhysicsF32Value(file, fieldVal, prefix, key, meshParams.stretchCompliance);
+        if(key == "bend_compliance") return ReadPhysicsF32Value(file, fieldVal, prefix, key, meshParams.bendCompliance);
+        if(key == "add_dihedral_bending") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, meshParams.addDihedralBending);
+        if(key == "add_two_hop_bending") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, meshParams.addTwoHopBending);
+        if(key == "weld_epsilon") return ReadPhysicsF32Value(file, fieldVal, prefix, key, meshParams.weldEpsilon);
+        if(key == "compute_rest_positions") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, meshParams.computeRestPositions);
+
+        if(key == "source_tet_mesh"){
+            const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+            if(!srcRes.has_value()) return false;
+            sourceTetMesh = srcRes.value();
+            hasSourceTetMesh = true;
+            return true;
+        }
+        if(key == "tet_edge_compliance") return ReadPhysicsF32Value(file, fieldVal, prefix, key, tetEdgeCompliance);
+        if(key == "tet_volume_compliance") return ReadPhysicsF32Value(file, fieldVal, prefix, key, tetVolumeCompliance);
+        if(key == "tet_youngs_modulus") return ReadPhysicsF32Value(file, fieldVal, prefix, key, tetYoungsModulus);
+        if(key == "tet_poissons_ratio") return ReadPhysicsF32Value(file, fieldVal, prefix, key, tetPoissonsRatio);
+
+        b8 srcHandled = false;
+        const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled);
+        if(srcHandled)
+            return srcOk;
+
+        if(key == "fixed_particles"){
+            hasFixedParticleList = true;
+            return ReadPhysicsU32ArrayValue(file, fieldVal, prefix, key, fixedParticleList);
+        }
+        if(key == "build_anisotropic_cloth"){
+            if(!fieldVal.isMap()){
+                error("{} '{}': field 'build_anisotropic_cloth' must be a map", prefix, PathToString(file));
+                return false;
+            }
+            buildAnisoCloth = true;
+            return fieldVal.forEachMapEntry(lambda[in file, in prefix, mut anisoWarp, mut anisoWeft, mut anisoShear, mut anisoUvs](in StringView aKey, in MetascriptValue aVal) -> b8{
+                if(aKey == "warp_stiffness") return ReadPhysicsF32Value(file, aVal, prefix, aKey, anisoWarp);
+                if(aKey == "weft_stiffness") return ReadPhysicsF32Value(file, aVal, prefix, aKey, anisoWeft);
+                if(aKey == "shear_stiffness") return ReadPhysicsF32Value(file, aVal, prefix, aKey, anisoShear);
+                if(aKey == "uvs"){
+                    if(!aVal.isList()){
+                        error("{} '{}': field 'uvs' must be a list", prefix, PathToString(file));
+                        return false;
+                    }
+                    const Span<MetascriptValue> items = aVal.listView();
+                    anisoUvs.clear();
+                    anisoUvs.reserve(items.size());
+                    for(usize ui = 0u; ui < items.size(); ++ui){
+                        if(!items[ui].isList() || items[ui].listView().size() != 2u){
+                            error("{} '{}': 'uvs[{}]' must be [u, v]", prefix, PathToString(file), ui);
+                            return false;
+                        }
+                        const Span<MetascriptValue> coords = items[ui].listView();
+                        f32 u = 0.0f;
+                        f32 v = 0.0f;
+                        if(!ReadPhysicsF32Value(file, coords[0u], prefix, "uvs", u) || !ReadPhysicsF32Value(file, coords[1u], prefix, "uvs", v))
+                            return false;
+                        anisoUvs.push_back(f32x4(u, v, 0.0f, 0.0f));
+                    }
+                    return true;
+                }
+                error("{} '{}': unsupported 'build_anisotropic_cloth' field '{}'", prefix, PathToString(file), aKey);
+                return false;
+            });
+        }
+        if(key == "build_tethers"){
+            if(!fieldVal.isMap()){
+                error("{} '{}': field 'build_tethers' must be a map", prefix, PathToString(file));
+                return false;
+            }
+            buildTethers = true;
+            return fieldVal.forEachMapEntry(lambda[in file, in prefix, mut tetherMaxStretch, mut tetherCompliance](in StringView tKey, in MetascriptValue tVal) -> b8{
+                if(tKey == "max_stretch_scale") return ReadPhysicsF32Value(file, tVal, prefix, tKey, tetherMaxStretch);
+                if(tKey == "compliance") return ReadPhysicsF32Value(file, tVal, prefix, tKey, tetherCompliance);
+                error("{} '{}': unsupported 'build_tethers' field '{}'", prefix, PathToString(file), tKey);
+                return false;
+            });
+        }
+
+        if(key == "cloth_grid"){
+            if(!fieldVal.isMap()){
+                error("{} '{}': field 'cloth_grid' must be a map", prefix, PathToString(file));
+                return false;
+            }
+            if(hasClothGrid || hasTetraBox){
+                error("{} '{}': duplicate generator", prefix, PathToString(file));
+                return false;
+            }
+            hasClothGrid = true;
+            VectorSingle origin(0.0f);
+            VectorSingle rightDir(1.0f, 0.0f, 0.0f, 0.0f);
+            VectorSingle forwardDir(0.0f, 0.0f, 1.0f, 0.0f);
+            u32 cols = 4u;
+            u32 rows = 4u;
+            f32 spacing = 0.25f;
+            f32 particleMass = 0.2f;
+            f32 structComp = 0.0f;
+            f32 bendComp = 1.0e-3f;
+            b8 addDihedral = false;
+            Vector<u32> gridFixed;
+            if(!fieldVal.forEachMapEntry(lambda[
+                in file, in prefix, mut origin, mut rightDir, mut forwardDir, mut cols, mut rows,
+                mut spacing, mut particleMass, mut structComp, mut bendComp, mut addDihedral, mut gridFixed
+            ](in StringView gKey, in MetascriptValue gVal) -> b8{
+                if(gKey == "origin") return DecodePhysicsFloat3Value(file, gVal, prefix, gKey, origin);
+                if(gKey == "right_dir") return DecodePhysicsFloat3Value(file, gVal, prefix, gKey, rightDir);
+                if(gKey == "forward_dir") return DecodePhysicsFloat3Value(file, gVal, prefix, gKey, forwardDir);
+                if(gKey == "cols") return ReadPhysicsU32Value(file, gVal, prefix, gKey, cols);
+                if(gKey == "rows") return ReadPhysicsU32Value(file, gVal, prefix, gKey, rows);
+                if(gKey == "spacing") return ReadPhysicsF32Value(file, gVal, prefix, gKey, spacing);
+                if(gKey == "particle_mass") return ReadPhysicsF32Value(file, gVal, prefix, gKey, particleMass);
+                if(gKey == "structural_compliance") return ReadPhysicsF32Value(file, gVal, prefix, gKey, structComp);
+                if(gKey == "bend_compliance") return ReadPhysicsF32Value(file, gVal, prefix, gKey, bendComp);
+                if(gKey == "add_dihedral_bending") return ReadPhysicsBoolValue(file, gVal, prefix, gKey, addDihedral);
+                if(gKey == "fixed_particles") return ReadPhysicsU32ArrayValue(file, gVal, prefix, gKey, gridFixed);
+                error("{} '{}': unsupported cloth_grid field '{}'", prefix, PathToString(file), gKey);
+                return false;
+            }))
+                return false;
+            if(cols < 2u || rows < 2u || !IsValidPositionVec3(origin) || LengthSq(rightDir) <= s_NormalizeEpsilonSq || LengthSq(forwardDir) <= s_NormalizeEpsilonSq || spacing <= 0.0f || particleMass <= 0.0f || structComp < 0.0f || bendComp < 0.0f){
+                error("{} '{}': invalid 'cloth_grid' parameters", prefix, PathToString(file));
+                return false;
+            }
+            generatedBody = CreateClothGrid(origin, rightDir, forwardDir, cols, rows, spacing, particleMass, structComp, bendComp);
+            if(addDihedral)
+                BuildDihedralBendingConstraintsFromTriangles(generatedBody, bendComp);
+            for(usize fi = 0u; fi < gridFixed.size(); ++fi)
+                fixedParticleList.push_back(gridFixed[fi]);
+            if(!gridFixed.empty())
+                hasFixedParticleList = true;
+            return true;
+        }
+        if(key == "tetrahedral_box"){
+            if(!fieldVal.isMap()){
+                error("{} '{}': field '{}' must be a map", prefix, PathToString(file), key);
+                return false;
+            }
+            if(hasClothGrid || hasTetraBox){
+                error("{} '{}': duplicate generator", prefix, PathToString(file));
+                return false;
+            }
+            hasTetraBox = true;
+            VectorSingle center(0.0f);
+            VectorSingle halfExtents(0.5f, 0.5f, 0.5f, 0.0f);
+            f32 totalMass = 4.0f;
+            f32 edgeComp = 1.0e-4f;
+            f32 volComp = 1.0e-4f;
+            Vector<u32> boxFixed;
+            if(!fieldVal.forEachMapEntry(lambda[
+                in file, in prefix, mut center, mut halfExtents, mut totalMass, mut edgeComp, mut volComp, mut boxFixed
+            ](in StringView tKey, in MetascriptValue tVal) -> b8{
+                if(tKey == "center") return DecodePhysicsFloat3Value(file, tVal, prefix, tKey, center);
+                if(tKey == "half_extents") return DecodePhysicsFloat3Value(file, tVal, prefix, tKey, halfExtents);
+                if(tKey == "total_mass") return ReadPhysicsF32Value(file, tVal, prefix, tKey, totalMass);
+                if(tKey == "edge_compliance") return ReadPhysicsF32Value(file, tVal, prefix, tKey, edgeComp);
+                if(tKey == "volume_compliance") return ReadPhysicsF32Value(file, tVal, prefix, tKey, volComp);
+                if(tKey == "fixed_particles") return ReadPhysicsU32ArrayValue(file, tVal, prefix, tKey, boxFixed);
+                error("{} '{}': unsupported tetrahedral_box field '{}'", prefix, PathToString(file), tKey);
+                return false;
+            }))
+                return false;
+            if(!IsValidPositionVec3(center) || halfExtents.x <= 0.0f || halfExtents.y <= 0.0f || halfExtents.z <= 0.0f || totalMass <= 0.0f || edgeComp < 0.0f || volComp < 0.0f){
+                error("{} '{}': invalid 'tetrahedral_box' parameters", prefix, PathToString(file));
+                return false;
+            }
+            generatedBody = CreateTetrahedralBox(center, halfExtents, totalMass, edgeComp, volComp);
+            for(usize fi = 0u; fi < boxFixed.size(); ++fi)
+                fixedParticleList.push_back(boxFixed[fi]);
+            if(!boxFixed.empty())
+                hasFixedParticleList = true;
+            return true;
+        }
+
+        if(key == "particles"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field 'particles' must be a list", prefix, PathToString(file));
+                return false;
+            }
+            hasExplicitTopology = true;
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSb.particles.clear();
+            outSb.particles.resize(items.size());
+            for(usize pi = 0u; pi < items.size(); ++pi){
+                if(!items[pi].isMap()){
+                    error("{} '{}': 'particles[{}]' must be a map", prefix, PathToString(file), pi);
+                    return false;
+                }
+                mut SoftBodyParticle pt = outSb.particles[pi];
+                if(!items[pi].forEachMapEntry(lambda[in file, in prefix, mut pt](in StringView pKey, in MetascriptValue pVal) -> b8{
+                    if(pKey == "position" || pKey == "velocity" || pKey == "external_force"){
+                        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, pVal, prefix, pKey, 0.0f);
+                        if(!v.has_value()) return false;
+                        if(pKey == "position"){
+                            pt.position = v.value();
+                            pt.prevPosition = pt.position;
+                        }
+                        else if(pKey == "velocity") pt.velocity = v.value();
+                        else pt.externalForce = v.value();
+                        return true;
+                    }
+                    if(pKey == "inv_mass") return ReadPhysicsF32Value(file, pVal, prefix, pKey, pt.invMass);
+                    if(pKey == "is_fixed") return ReadPhysicsBoolValue(file, pVal, prefix, pKey, pt.isFixed);
+                    error("{} '{}': unsupported particle field '{}'", prefix, PathToString(file), pKey);
+                    return false;
+                }))
+                    return false;
+            }
+            return true;
+        }
+        if(key == "distance_constraints"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field '{}' must be a list", prefix, PathToString(file), key);
+                return false;
+            }
+            hasExplicitTopology = true;
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSb.distanceConstraints.clear();
+            outSb.distanceConstraints.resize(items.size());
+            for(usize i = 0u; i < items.size(); ++i){
+                if(!items[i].isMap()){
+                    error("{} '{}': '{}[{}]' must be a map", prefix, PathToString(file), key, i);
+                    return false;
+                }
+                mut SoftBodyDistanceConstraint dc = outSb.distanceConstraints[i];
+                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut dc](in StringView cKey, in MetascriptValue cVal) -> b8{
+                    if(cKey == "p0") return ReadPhysicsU32Value(file, cVal, prefix, cKey, dc.p0);
+                    if(cKey == "p1") return ReadPhysicsU32Value(file, cVal, prefix, cKey, dc.p1);
+                    if(cKey == "rest_length") return ReadPhysicsF32Value(file, cVal, prefix, cKey, dc.restLength);
+                    if(cKey == "compliance") return ReadPhysicsF32Value(file, cVal, prefix, cKey, dc.compliance);
+                    error("{} '{}': unsupported distance constraint field '{}'", prefix, PathToString(file), cKey);
+                    return false;
+                }))
+                    return false;
+            }
+            return true;
+        }
+        if(key == "bending_constraints"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field '{}' must be a list", prefix, PathToString(file), key);
+                return false;
+            }
+            hasExplicitTopology = true;
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSb.bendingConstraints.clear();
+            outSb.bendingConstraints.resize(items.size());
+            for(usize i = 0u; i < items.size(); ++i){
+                if(!items[i].isMap()){
+                    error("{} '{}': '{}[{}]' must be a map", prefix, PathToString(file), key, i);
+                    return false;
+                }
+                mut SoftBodyBendingConstraint bc = outSb.bendingConstraints[i];
+                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut bc](in StringView cKey, in MetascriptValue cVal) -> b8{
+                    if(cKey == "p0") return ReadPhysicsU32Value(file, cVal, prefix, cKey, bc.p0);
+                    if(cKey == "p1") return ReadPhysicsU32Value(file, cVal, prefix, cKey, bc.p1);
+                    if(cKey == "rest_length") return ReadPhysicsF32Value(file, cVal, prefix, cKey, bc.restLength);
+                    if(cKey == "compliance") return ReadPhysicsF32Value(file, cVal, prefix, cKey, bc.compliance);
+                    error("{} '{}': unsupported bending constraint field '{}'", prefix, PathToString(file), cKey);
+                    return false;
+                }))
+                    return false;
+            }
+            return true;
+        }
+        if(key == "dihedral_bending_constraints"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field '{}' must be a list", prefix, PathToString(file), key);
+                return false;
+            }
+            hasExplicitTopology = true;
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSb.dihedralBendingConstraints.clear();
+            outSb.dihedralBendingConstraints.resize(items.size());
+            for(usize i = 0u; i < items.size(); ++i){
+                if(!items[i].isMap()){
+                    error("{} '{}': '{}[{}]' must be a map", prefix, PathToString(file), key, i);
+                    return false;
+                }
+                mut SoftBodyDihedralBendingConstraint dbc = outSb.dihedralBendingConstraints[i];
+                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut dbc](in StringView cKey, in MetascriptValue cVal) -> b8{
+                    if(cKey == "p0") return ReadPhysicsU32Value(file, cVal, prefix, cKey, dbc.p0);
+                    if(cKey == "p1") return ReadPhysicsU32Value(file, cVal, prefix, cKey, dbc.p1);
+                    if(cKey == "p2") return ReadPhysicsU32Value(file, cVal, prefix, cKey, dbc.p2);
+                    if(cKey == "p3") return ReadPhysicsU32Value(file, cVal, prefix, cKey, dbc.p3);
+                    if(cKey == "rest_angle") return ReadPhysicsF32Value(file, cVal, prefix, cKey, dbc.restAngle);
+                    if(cKey == "compliance") return ReadPhysicsF32Value(file, cVal, prefix, cKey, dbc.compliance);
+                    error("{} '{}': unsupported dihedral bending field '{}'", prefix, PathToString(file), cKey);
+                    return false;
+                }))
+                    return false;
+            }
+            return true;
+        }
+        if(key == "volume_constraints"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field '{}' must be a list", prefix, PathToString(file), key);
+                return false;
+            }
+            hasExplicitTopology = true;
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSb.volumeConstraints.clear();
+            outSb.volumeConstraints.resize(items.size());
+            for(usize i = 0u; i < items.size(); ++i){
+                if(!items[i].isMap()){
+                    error("{} '{}': '{}[{}]' must be a map", prefix, PathToString(file), key, i);
+                    return false;
+                }
+                mut SoftBodyVolumeConstraint vc = outSb.volumeConstraints[i];
+                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut vc](in StringView cKey, in MetascriptValue cVal) -> b8{
+                    if(cKey == "p0") return ReadPhysicsU32Value(file, cVal, prefix, cKey, vc.p0);
+                    if(cKey == "p1") return ReadPhysicsU32Value(file, cVal, prefix, cKey, vc.p1);
+                    if(cKey == "p2") return ReadPhysicsU32Value(file, cVal, prefix, cKey, vc.p2);
+                    if(cKey == "p3") return ReadPhysicsU32Value(file, cVal, prefix, cKey, vc.p3);
+                    if(cKey == "rest_volume") return ReadPhysicsF32Value(file, cVal, prefix, cKey, vc.restVolume);
+                    if(cKey == "compliance") return ReadPhysicsF32Value(file, cVal, prefix, cKey, vc.compliance);
+                    if(cKey == "youngs_modulus") return ReadPhysicsF32Value(file, cVal, prefix, cKey, vc.youngsModulus);
+                    if(cKey == "poissons_ratio") return ReadPhysicsF32Value(file, cVal, prefix, cKey, vc.poissonsRatio);
+                    if(cKey == "plastic_yield") return ReadPhysicsF32Value(file, cVal, prefix, cKey, vc.plasticYield);
+                    if(cKey == "plastic_creep") return ReadPhysicsF32Value(file, cVal, prefix, cKey, vc.plasticCreep);
+                    if(cKey == "plastic_max_strain") return ReadPhysicsF32Value(file, cVal, prefix, cKey, vc.plasticMaxStrain);
+                    if(cKey == "rest_col0"){
+                        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, cVal, prefix, cKey, 0.0f);
+                        if(!v.has_value()) return false;
+                        vc.restCol0 = v.value();
+                        vc.hasRestFrame = true;
+                        return true;
+                    }
+                    if(cKey == "rest_col1" || cKey == "rest_col2"){
+                        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, cVal, prefix, cKey, 0.0f);
+                        if(!v.has_value()) return false;
+                        if(cKey == "rest_col1") vc.restCol1 = v.value();
+                        else vc.restCol2 = v.value();
+                        return true;
+                    }
+                    error("{} '{}': unsupported volume constraint field '{}'", prefix, PathToString(file), cKey);
+                    return false;
+                }))
+                    return false;
+            }
+            return true;
+        }
+        if(key == "surface_triangles"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field '{}' must be a list", prefix, PathToString(file), key);
+                return false;
+            }
+            hasExplicitTopology = true;
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSb.surfaceTriangles.clear();
+            outSb.surfaceTriangles.resize(items.size());
+            for(usize i = 0u; i < items.size(); ++i){
+                if(!items[i].isList() || items[i].listView().size() != 3u){
+                    error("{} '{}': 'surface_triangles[{}]' must be [p0, p1, p2]", prefix, PathToString(file), i);
+                    return false;
+                }
+                const Span<MetascriptValue> triIdx = items[i].listView();
+                if(!ReadPhysicsU32Value(file, triIdx[0u], prefix, key, outSb.surfaceTriangles[i].p0)
+                    || !ReadPhysicsU32Value(file, triIdx[1u], prefix, key, outSb.surfaceTriangles[i].p1)
+                    || !ReadPhysicsU32Value(file, triIdx[2u], prefix, key, outSb.surfaceTriangles[i].p2))
+                    return false;
+            }
+            return true;
+        }
+        if(key == "attachments"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field '{}' must be a list", prefix, PathToString(file), key);
+                return false;
+            }
+            const Span<MetascriptValue> items = fieldVal.listView();
+            const usize attachCount = items.size();
+            outSb.attachments.clear();
+            outSb.attachments.resize(attachCount);
+            for(usize i = 0u; i < attachCount; ++i){
+                if(!items[i].isMap()){
+                    error("{} '{}': '{}[{}]' must be a map", prefix, PathToString(file), key, i);
+                    return false;
+                }
+                mut SoftBodyAttachment att = outSb.attachments[i];
+                if(!items[i].forEachMapEntry(lambda[in file, in prefix, in i, in attachCount, mut att, in onAttachmentExtraField](in StringView aKey, in MetascriptValue aVal) -> b8{
+                    if(aKey == "particle_index") return ReadPhysicsU32Value(file, aVal, prefix, aKey, att.particleIndex);
+                    if(aKey == "local_anchor"){
+                        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, aVal, prefix, aKey, 0.0f);
+                        if(!v.has_value()) return false;
+                        att.localAnchor = v.value();
+                        return true;
+                    }
+                    if(aKey == "compliance") return ReadPhysicsF32Value(file, aVal, prefix, aKey, att.compliance);
+                    b8 handled = false;
+                    if(!onAttachmentExtraField(i, attachCount, aKey, aVal, handled))
+                        return false;
+                    if(handled)
+                        return true;
+                    error("{} '{}': unsupported attachment field '{}'", prefix, PathToString(file), aKey);
+                    return false;
+                }))
+                    return false;
+            }
+            return true;
+        }
+        if(key == "backstop_constraints"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field '{}' must be a list", prefix, PathToString(file), key);
+                return false;
+            }
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSb.backstopConstraints.clear();
+            outSb.backstopConstraints.resize(items.size());
+            for(usize i = 0u; i < items.size(); ++i){
+                if(!items[i].isMap()){
+                    error("{} '{}': '{}[{}]' must be a map", prefix, PathToString(file), key, i);
+                    return false;
+                }
+                mut SoftBodyBackstopConstraint bs = outSb.backstopConstraints[i];
+                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut bs](in StringView bKey, in MetascriptValue bVal) -> b8{
+                    if(bKey == "particle_index") return ReadPhysicsU32Value(file, bVal, prefix, bKey, bs.particleIndex);
+                    if(bKey == "center" || bKey == "normal"){
+                        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, bVal, prefix, bKey, 0.0f);
+                        if(!v.has_value()) return false;
+                        if(bKey == "center") bs.center = v.value();
+                        else bs.normal = v.value();
+                        return true;
+                    }
+                    if(bKey == "max_distance") return ReadPhysicsF32Value(file, bVal, prefix, bKey, bs.maxDistance);
+                    if(bKey == "backstop_radius") return ReadPhysicsF32Value(file, bVal, prefix, bKey, bs.backstopRadius);
+                    error("{} '{}': unsupported backstop field '{}'", prefix, PathToString(file), bKey);
+                    return false;
+                }))
+                    return false;
+            }
+            return true;
+        }
+        if(key == "goal_constraints"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field '{}' must be a list", prefix, PathToString(file), key);
+                return false;
+            }
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSb.goalConstraints.clear();
+            outSb.goalConstraints.resize(items.size());
+            for(usize i = 0u; i < items.size(); ++i){
+                if(!items[i].isMap()){
+                    error("{} '{}': '{}[{}]' must be a map", prefix, PathToString(file), key, i);
+                    return false;
+                }
+                mut SoftBodyGoalConstraint gc = outSb.goalConstraints[i];
+                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut gc](in StringView gKey, in MetascriptValue gVal) -> b8{
+                    if(gKey == "particle_index") return ReadPhysicsU32Value(file, gVal, prefix, gKey, gc.particleIndex);
+                    if(gKey == "target_position"){
+                        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, gVal, prefix, gKey, 0.0f);
+                        if(!v.has_value()) return false;
+                        gc.targetPosition = v.value();
+                        return true;
+                    }
+                    if(gKey == "stiffness") return ReadPhysicsF32Value(file, gVal, prefix, gKey, gc.stiffness);
+                    if(gKey == "damping") return ReadPhysicsF32Value(file, gVal, prefix, gKey, gc.damping);
+                    error("{} '{}': unsupported goal constraint field '{}'", prefix, PathToString(file), gKey);
+                    return false;
+                }))
+                    return false;
+            }
+            return true;
+        }
+        if(key == "rest_local_positions") return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, outSb.restLocalPositions);
+        if(key == "particle_source_indices") return ReadPhysicsU32ArrayValue(file, fieldVal, prefix, key, outSb.particleSourceIndices);
+        if(key == "shape_match_clusters"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field '{}' must be a list", prefix, PathToString(file), key);
+                return false;
+            }
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSb.shapeMatchClusters.clear();
+            outSb.shapeMatchClusters.resize(items.size());
+            for(usize i = 0u; i < items.size(); ++i){
+                if(!items[i].isMap()){
+                    error("{} '{}': '{}[{}]' must be a map", prefix, PathToString(file), key, i);
+                    return false;
+                }
+                mut SoftBodyShapeMatchCluster cl = outSb.shapeMatchClusters[i];
+                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut cl](in StringView cKey, in MetascriptValue cVal) -> b8{
+                    if(cKey == "particle_indices") return ReadPhysicsU32ArrayValue(file, cVal, prefix, cKey, cl.particleIndices);
+                    if(cKey == "rest_local_positions") return ReadPhysicsFloat3ArrayValue(file, cVal, prefix, cKey, cl.restLocalPositions);
+                    if(cKey == "stiffness") return ReadPhysicsF32Value(file, cVal, prefix, cKey, cl.stiffness);
+                    if(cKey == "compliance") return ReadPhysicsF32Value(file, cVal, prefix, cKey, cl.compliance);
+                    error("{} '{}': unsupported shape match cluster field '{}'", prefix, PathToString(file), cKey);
+                    return false;
+                }))
+                    return false;
+                if(cl.particleIndices.empty() || cl.restLocalPositions.size() != cl.particleIndices.size()){
+                    error("{} '{}': 'shape_match_clusters[{}]' must have non-empty matching particle_indices and rest_local_positions", prefix, PathToString(file), i);
+                    return false;
+                }
+            }
+            return true;
+        }
+        if(key == "tether_constraints"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field '{}' must be a list", prefix, PathToString(file), key);
+                return false;
+            }
+            hasExplicitTethers = true;
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSb.tetherConstraints.clear();
+            outSb.tetherConstraints.resize(items.size());
+            for(usize i = 0u; i < items.size(); ++i){
+                if(!items[i].isMap()){
+                    error("{} '{}': '{}[{}]' must be a map", prefix, PathToString(file), key, i);
+                    return false;
+                }
+                mut SoftBodyTetherConstraint tc = outSb.tetherConstraints[i];
+                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut tc](in StringView tKey, in MetascriptValue tVal) -> b8{
+                    if(tKey == "anchor_index") return ReadPhysicsU32Value(file, tVal, prefix, tKey, tc.anchorIndex);
+                    if(tKey == "particle_index") return ReadPhysicsU32Value(file, tVal, prefix, tKey, tc.particleIndex);
+                    if(tKey == "max_distance") return ReadPhysicsF32Value(file, tVal, prefix, tKey, tc.maxDistance);
+                    if(tKey == "compliance") return ReadPhysicsF32Value(file, tVal, prefix, tKey, tc.compliance);
+                    error("{} '{}': unsupported tether constraint field '{}'", prefix, PathToString(file), tKey);
+                    return false;
+                }))
+                    return false;
+            }
+            return true;
+        }
+        if(key == "anisotropic_constraints"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field '{}' must be a list", prefix, PathToString(file), key);
+                return false;
+            }
+            hasExplicitAniso = true;
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSb.anisotropicConstraints.clear();
+            outSb.anisotropicConstraints.resize(items.size());
+            for(usize i = 0u; i < items.size(); ++i){
+                if(!items[i].isMap()){
+                    error("{} '{}': '{}[{}]' must be a map", prefix, PathToString(file), key, i);
+                    return false;
+                }
+                mut SoftBodyAnisotropicClothConstraint ac = outSb.anisotropicConstraints[i];
+                if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut ac](in StringView aKey, in MetascriptValue aVal) -> b8{
+                    if(aKey == "p0") return ReadPhysicsU32Value(file, aVal, prefix, aKey, ac.p0);
+                    if(aKey == "p1") return ReadPhysicsU32Value(file, aVal, prefix, aKey, ac.p1);
+                    if(aKey == "p2") return ReadPhysicsU32Value(file, aVal, prefix, aKey, ac.p2);
+                    if(aKey == "rest_area") return ReadPhysicsF32Value(file, aVal, prefix, aKey, ac.restArea);
+                    if(aKey == "warp_stiffness") return ReadPhysicsF32Value(file, aVal, prefix, aKey, ac.warpStiffness);
+                    if(aKey == "weft_stiffness") return ReadPhysicsF32Value(file, aVal, prefix, aKey, ac.weftStiffness);
+                    if(aKey == "shear_stiffness") return ReadPhysicsF32Value(file, aVal, prefix, aKey, ac.shearStiffness);
+                    if(aKey == "uv_inv_row0" || aKey == "uv_inv_row1"){
+                        Vector<f32> rowVals;
+                        if(!ReadPhysicsF32ArrayValue(file, aVal, prefix, aKey, false, rowVals))
+                            return false;
+                        if(rowVals.size() != 2u){
+                            error("{} '{}': field '{}' must have 2 floats [x, y]", prefix, PathToString(file), aKey);
+                            return false;
+                        }
+                        if(aKey == "uv_inv_row0")
+                            ac.uvInvRow0 = f32x4(rowVals[0u], rowVals[1u], 0.0f, 0.0f);
+                        else
+                            ac.uvInvRow1 = f32x4(rowVals[0u], rowVals[1u], 0.0f, 0.0f);
+                        return true;
+                    }
+                    if(aKey == "plastic_yield") return ReadPhysicsF32Value(file, aVal, prefix, aKey, ac.plasticYield);
+                    if(aKey == "plastic_creep") return ReadPhysicsF32Value(file, aVal, prefix, aKey, ac.plasticCreep);
+                    if(aKey == "plastic_max_strain") return ReadPhysicsF32Value(file, aVal, prefix, aKey, ac.plasticMaxStrain);
+                    if(aKey == "initial_rest_area") return ReadPhysicsF32Value(file, aVal, prefix, aKey, ac.initialRestArea);
+                    error("{} '{}': unsupported anisotropic constraint field '{}'", prefix, PathToString(file), aKey);
+                    return false;
+                }))
+                    return false;
+            }
+            return true;
+        }
+
+        b8 extraHandled = false;
+        if(!onExtraField(key, fieldVal, extraHandled))
+            return false;
+        if(extraHandled)
+            return true;
+        error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
+        return false;
+    }))
+        return false;
+
+    u32 generatorCount = 0u;
+    if(srcOpts.hasSourceMesh) ++generatorCount;
+    if(hasSourceTetMesh) ++generatorCount;
+    if(hasClothGrid) ++generatorCount;
+    if(hasTetraBox) ++generatorCount;
+    if(generatorCount > 1u || (generatorCount > 0u && hasExplicitTopology)){
+        error("{} '{}': soft body topology generators and explicit topology cannot be mixed", prefix, PathToString(file));
+        return false;
+    }
+    if(hasExplicitTethers && buildTethers){
+        error("{} '{}': explicit 'tether_constraints' cannot be mixed with 'build_tethers'", prefix, PathToString(file));
+        return false;
+    }
+    if(hasExplicitAniso && buildAnisoCloth){
+        error("{} '{}': explicit 'anisotropic_constraints' cannot be mixed with 'build_anisotropic_cloth'", prefix, PathToString(file));
+        return false;
+    }
+    if(!ValidatePhysicsSourceMeshOptions(file, prefix, srcOpts, srcOpts.hasSourceMesh || hasSourceTetMesh))
+        return false;
+
+    if(srcOpts.hasSourceMesh){
+        Vector<f32x4> verts4;
+        Vector<u32> indices;
+        if(!LoadPhysicsSourceMeshTriangles(file, srcOpts, prefix, verts4, indices))
+            return false;
+        Vector<f32x3u> verts3;
+        verts3.reserve(verts4.size());
+        for(usize vi = 0u; vi < verts4.size(); ++vi)
+            verts3.push_back(f32x3u(verts4[vi].x, verts4[vi].y, verts4[vi].z));
+        if(hasParticleRadius)
+            meshParams.particleRadius = particleRadiusVal;
+        if(hasShapeMatch)
+            meshParams.enableShapeMatching = shapeMatchVal;
+        if(hasShapeMatchStiff)
+            meshParams.shapeMatchingStiffness = shapeMatchStiffVal;
+        if(hasPressureCoeff)
+            meshParams.pressureCoeff = pressureCoeffVal;
+        if(meshMode == "tet_cage"){
+            SoftBodyCageBinding cageBind;
+            generatedBody = CreateTetrahedralSoftBodyFromMesh(
+                Span<f32x3u>(verts3.data(), verts3.size()),
+                Span<u32>(indices.data(), indices.size()),
+                tetCellSize,
+                meshParams,
+                cageBind
+            );
+        }
+        else{
+            Vector<u32> srcToParticle;
+            generatedBody = CreateSoftBodyFromTriangles(
+                Span<f32x3u>(verts3.data(), verts3.size()),
+                Span<u32>(indices.data(), indices.size()),
+                meshParams,
+                srcToParticle
+            );
+        }
+    }
+    else if(hasSourceTetMesh){
+        Path resolvedTet;
+        ResolvePhysicsSourcePath(file, sourceTetMesh, resolvedTet);
+        Vector<f32x4> verts4;
+        Vector<u32> tetIndices;
+        if(!LoadExternalTetMeshFile(resolvedTet, verts4, tetIndices)){
+            error("{} '{}': failed to load external tet mesh '{}'", prefix, PathToString(file), sourceTetMesh);
+            return false;
+        }
+        b8 invertedTetOrientation = false;
+        if(!TransformPhysicsSourceVertices(VectorSingle(srcOpts.sourceScale), VectorSingle(srcOpts.sourceRotation), VectorSingle(srcOpts.sourceOffset), verts4, invertedTetOrientation)){
+            error("{} '{}': invalid source mesh transform", prefix, PathToString(file));
+            return false;
+        }
+        if(invertedTetOrientation)
+            ReverseTetrahedronWinding(tetIndices);
+        if(!BuildSoftBodyFromExternalTetMesh(file, verts4, tetIndices, tetTotalMass, tetEdgeCompliance, tetVolumeCompliance, tetYoungsModulus, tetPoissonsRatio, prefix, generatedBody))
+            return false;
+    }
+
+    if(generatorCount > 0u){
+        outSb.particles = generatedBody.particles;
+        outSb.distanceConstraints = generatedBody.distanceConstraints;
+        outSb.bendingConstraints = generatedBody.bendingConstraints;
+        outSb.dihedralBendingConstraints = generatedBody.dihedralBendingConstraints;
+        outSb.volumeConstraints = generatedBody.volumeConstraints;
+        if(!hasExplicitAniso)
+            outSb.anisotropicConstraints = generatedBody.anisotropicConstraints;
+        if(!hasExplicitTethers)
+            outSb.tetherConstraints = generatedBody.tetherConstraints;
+        outSb.surfaceTriangles = generatedBody.surfaceTriangles;
+        outSb.cageBinding = generatedBody.cageBinding;
+        outSb.restLocalPositions = generatedBody.restLocalPositions;
+        outSb.particleSourceIndices = generatedBody.particleSourceIndices;
+        if(!hasRestSurfVol)
+            outSb.restSurfaceVolume = generatedBody.restSurfaceVolume;
+    }
+    else{
+        if(!FinalizeSoftBodyVolumeConstraintRestState(outSb)){
+            error("{} '{}': failed to compute rest matrices for volume_constraints", prefix, PathToString(file));
+            return false;
+        }
+    }
+
+    if(hasFixedParticleList){
+        for(usize fi = 0u; fi < fixedParticleList.size(); ++fi){
+            const u32 pIdx = fixedParticleList[fi];
+            if(cast<usize>(pIdx) >= outSb.particles.size()){
+                error("{} '{}': fixed particle index {} out of bounds ({})", prefix, PathToString(file), pIdx, outSb.particles.size());
+                return false;
+            }
+            outSb.particles[pIdx].invMass = 0.0f;
+            outSb.particles[pIdx].isFixed = true;
+        }
+    }
+
+    if(buildAnisoCloth){
+        Vector<f32x3u> uvs3;
+        uvs3.reserve(anisoUvs.size());
+        for(usize ui = 0u; ui < anisoUvs.size(); ++ui)
+            uvs3.push_back(f32x3u(anisoUvs[ui].x, anisoUvs[ui].y, 0.0f));
+        BuildAnisotropicClothConstraints(Span<f32x3u>(uvs3.data(), uvs3.size()), anisoWarp, anisoWeft, anisoShear, outSb);
+    }
+    if(buildTethers)
+        BuildTetherConstraintsFromFixedParticles(tetherMaxStretch, tetherCompliance, outSb);
+
+    if(hasWind) outSb.windVelocity = f32x4(windVel, 0.0f);
+    if(hasRefPos) outSb.referenceFramePosition = f32x4(refPos, 0.0f);
+    if(hasRefRot) outSb.referenceFrameRotation = f32x4(refRot);
+    if(hasParticleRadius) outSb.particleRadius = particleRadiusVal;
+    if(hasDamping) outSb.damping = dampingVal;
+    if(hasAeroDrag) outSb.aerodynamicDrag = aeroDragVal;
+    if(hasLiftCoeff) outSb.liftCoeff = liftCoeffVal;
+    if(hasMaterialMap) outSb.surfaceMaterial = materialVal;
+    if(hasTearStrain) outSb.tearStrainThreshold = tearStrainVal;
+    if(hasEnableSelfCol) outSb.enableSelfCollision = enableSelfColVal;
+    if(hasSelfColRadius) outSb.selfCollisionRadius = selfColRadiusVal;
+    if(hasSelfColStiff) outSb.selfCollisionStiffness = selfColStiffVal;
+    if(hasSelfColFric) outSb.selfCollisionFriction = selfColFricVal;
+    if(hasTriEdgeSelf) outSb.enableTriangleEdgeSelfCollision = triEdgeSelfVal;
+    if(hasContSelf) outSb.enableContinuousSelfCollision = contSelfVal;
+    if(hasVertexSplit) outSb.enableVertexSplitTearing = vertexSplitVal;
+    if(hasParticleCcd) outSb.enableParticleCcd = particleCcdVal;
+    if(hasSurfTriCol) outSb.enableSurfaceTriangleCollision = surfTriColVal;
+    if(hasInertialBlend) outSb.inertialBlendFactor = inertialBlendVal;
+    if(hasUseRefFrame) outSb.useAttachmentReferenceFrame = useRefFrameVal;
+    if(hasEnableSleep) outSb.enableSleep = enableSleepVal;
+    if(hasSleepLin) outSb.sleepLinearThreshold = sleepLinVal;
+    if(hasSleepTime) outSb.sleepTimeThreshold = sleepTimeVal;
+    if(hasPressureCoeff) outSb.pressureCoeff = pressureCoeffVal;
+    if(hasRestSurfVol) outSb.restSurfaceVolume = restSurfVolVal;
+    if(hasPressureComp) outSb.pressureCompliance = pressureCompVal;
+    if(hasShapeMatch) outSb.enableShapeMatching = shapeMatchVal;
+    if(hasShapeMatchStiff) outSb.shapeMatchingStiffness = shapeMatchStiffVal;
+    if(hasShapeMatchComp) outSb.shapeMatchingCompliance = shapeMatchCompVal;
+    if(hasSubSteps) outSb.subSteps = subStepsVal;
+    if(hasSolverIter) outSb.solverIterations = solverIterVal;
+    if(hasCollisionFilter) outSb.collisionFilter = collisionFilterVal;
+    if(hasCollideWithWorld) outSb.collideWithWorld = collideWithWorldVal;
+    if(hasImpactThreshold) outSb.impactEventThreshold = impactThresholdVal;
+    return true;
+}
+
+Expected<SoftBodyCookEntry> ParseSoftBodyCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
+    SoftBodyCookEntry entry;
+    if(!CheckMetadataAssetMap(file, value, s_SoftBodyDiagnosticPrefix)
+        || !AssignCookEntryVirtualPath(virtualPath, file, s_SoftBodyDiagnosticPrefix, entry))
+        return MakeUnexpected(Failure());
+
+    if(!ParseRigSoftBodyDataFromMapWithExtra(
+        file,
+        value,
+        s_SoftBodyDiagnosticPrefix,
+        entry.softBody,
+        lambda[](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+            outHandled = false;
+            return true;
+        },
+        lambda[](in usize attachIdx, in usize attachCount, in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
+            outHandled = false;
+            return true;
+        }
+    ))
+        return MakeUnexpected(Failure());
+
+    if(!PhysicsRigBinaryCodec().validateSoftBody(entry.softBody, entry.virtualPath))
+        return MakeUnexpected(Failure());
+    entry.validated = true;
+    return entry;
+}
+
+Expected<SoftBodyAsset> BuildSoftBodyAsset(in SoftBodyCookEntry entry){
+    SoftBodyAsset asset(entry.virtualPath);
+    asset.setSoftBody(entry.softBody);
+    if(!entry.validated && !asset.validatePayload())
+        return MakeUnexpected(Failure());
+    return asset;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

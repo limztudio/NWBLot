@@ -27,7 +27,7 @@
 #include <impl/ecs_render/csg/transparent_csg_interval_builder.adhd>
 #include <impl/ecs_render/deferred/import_types.adhd>
 #include <impl/ecs_render/kernel/task_graph_clear_timing.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/kernel/task_graph_scheduling.adhd>
 #include <impl/ecs_render/kernel/task_timing_feedback.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>

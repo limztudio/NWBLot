@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/caustic/hw_binding_slots.adhd>
+#include <impl/ecs_render/caustic/photon_binding_slots.adhd>
 #include <impl/ecs_render/caustic/resolve_binding_slots.adhd>
 #include <impl/ecs_render/caustic/caustic_resolve_state.adhd>
 #include <impl/ecs_render/caustic/caustic_emission_target_buffer.adhd>

@@ -3,7 +3,6 @@
 
 
 #include <impl/ecs_render/bvh/constants.adhd>
-#include <impl/ecs_render/bvh/binding_slots.adhd>
 #include <impl/ecs_render/raytrace/constants.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>

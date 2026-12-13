@@ -1,0 +1,998 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/character_controller.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 CharacterController::pushDynamicBody(
+    in ShapeId shapeId,
+    in VectorSingle hitPt,
+    in VectorSingle outNormal,
+    in VectorSingle approachVel,
+    in f32 combinedRestitution,
+    in f32 restitutionThreshold,
+    in f32 dt,
+    in b8 applyPushImpulse,
+    in b8 deferImpulse,
+    mut PhysicsWorld world
+){
+    const f32 vC_n = Dot(approachVel.xyz, outNormal.xyz);
+    const Expected<BodyId> bodyRes = world.tryGetShapeBody(shapeId);
+    if(!bodyRes.has_value()){
+        if(combinedRestitution > 0.0f && -vC_n > restitutionThreshold)
+            return combinedRestitution * (-vC_n);
+        return 0.0f;
+    }
+    const BodyId otherBody = bodyRes.value();
+    if(!world.isValidBody(otherBody)){
+        if(combinedRestitution > 0.0f && -vC_n > restitutionThreshold)
+            return combinedRestitution * (-vC_n);
+        return 0.0f;
+    }
+
+    in Body otherBodyRec = world.m_bodies[otherBody.index];
+    if(otherBodyRec.type == BodyType::Static){
+        if(combinedRestitution > 0.0f && -vC_n > restitutionThreshold)
+            return combinedRestitution * (-vC_n);
+        return 0.0f;
+    }
+
+    in BodySim bSim = world.m_solverSets[otherBodyRec.setIndex].sims[otherBodyRec.localIndex];
+    in BodyState bState = world.m_solverSets[otherBodyRec.setIndex].states[otherBodyRec.localIndex];
+    const VectorSingle r = hitPt - bSim.center();
+    const VectorSingle bodyVelAtHit = VectorSingle(bState.linearVelocity) + Cross(VectorSingle(bState.angularVelocity), r);
+    const f32 vB_n = Dot(bodyVelAtHit.xyz, outNormal.xyz);
+
+    if(otherBodyRec.type != BodyType::Dynamic){
+        if(combinedRestitution > 0.0f && (vB_n - vC_n) > restitutionThreshold)
+            return vB_n + combinedRestitution * (vB_n - vC_n);
+        return vB_n;
+    }
+
+    const f32 approachSpeed = vB_n - vC_n;
+    if(approachSpeed <= 0.0f || !this.def.pushDynamicBodies || !applyPushImpulse || dt <= 0.0f)
+        return vB_n;
+
+    f32 invMB_lin = 0.0f;
+    if((otherBodyRec.flags & 0x07u) != 0x07u)
+        invMB_lin = bSim.invMass();
+    const VectorSingle rn = Cross(r, outNormal);
+    const MatrixSingle invIWorld = Matrix3MaskAngularLocks(Matrix3FromSymMat3(bSim.invInertiaWorld), otherBodyRec.flags);
+    const f32 invMB_ang = Max(0.0f, Dot(rn.xyz, Matrix3MulVec(invIWorld, rn).xyz));
+    const f32 invMB_eff = invMB_lin + invMB_ang;
+    const f32 invMC = 1.0f / Max(1.0f, this.def.mass);
+
+    f32 effRest = 0.0f;
+    if(approachSpeed > restitutionThreshold)
+        effRest = combinedRestitution;
+    const f32 jRaw = ((1.0f + effRest) * approachSpeed) / Max(1.0e-6f, invMC + invMB_eff);
+    const f32 maxImpulse = Max(0.0f, this.def.maxStrength) * dt;
+    const f32 jPush = Min(jRaw, maxImpulse);
+    if(jPush > 1.0e-5f){
+        if(deferImpulse){
+            CharacterDeferredPushImpulse rec;
+            rec.bodyId = otherBody;
+            rec.impulse = f32x4(outNormal * (-jPush), 0.0f);
+            rec.point = f32x4(hitPt, 0.0f);
+            this.m_deferredStepPushes.push_back(rec);
+        }
+        else{
+            world.applyLinearImpulseAtPoint(otherBody, outNormal * (-jPush), hitPt, true);
+        }
+    }
+
+    const f32 vB_n_after = vB_n - jPush * invMB_eff;
+    const f32 vC_n_after = vC_n + jPush * invMC;
+    return Max(vB_n_after, vC_n_after);
+}
+
+void CharacterController::depenetrateCached(
+    in b8 useMulti,
+    in ShapeProxyView skinView,
+    in Span<ShapeProxy> leafSkins,
+    in Span<Transform3D> leafXfs,
+    in VectorSingle effRot,
+    in VectorSingle halfExt,
+    in f32 dt,
+    mut PhysicsWorld world,
+    mut b8 ioCacheValid,
+    mut VectorSingle ioCandMin,
+    mut VectorSingle ioCandMax,
+    mut b8 outMovedAny,
+    mut b8 outLastProbeClean
+){
+    outMovedAny = false;
+    outLastProbeClean = false;
+    VectorSingle pos = VectorSingle(this.position);
+    const f32 depMargin = 1.0e-3f;
+    const f32 charMass = Max(1.0f, this.def.mass);
+    const f32 invMC = 1.0f / charMass;
+    FixedVector<f32x4, 16u> lastIterNormals;
+    FixedVector<u32, 16u> impulseAppliedBodies;
+
+    for(u32 iter = 0u; iter < this.def.maxConstraintIterations; ++iter){
+        this.gatherOverlapsWithCache(world, useMulti, skinView, leafSkins, leafXfs, effRot, halfExt, pos, ioCacheValid, ioCandMin, ioCandMax);
+        const usize hitCount = this.m_scratchHits.size();
+        if(hitCount == 0u){
+            outLastProbeClean = true;
+            break;
+        }
+        lastIterNormals.clear();
+        VectorSingle totalCorr(0.0f);
+        f32 maxPen = 0.0f;
+        for(usize i = 0u; i < hitCount; ++i){
+            in ShapeOverlapHit ov = this.m_scratchHits[i];
+            const VectorSingle outN = SafeNormalizeVec3(-VectorSingle(ov.normal), this.upDirection());
+            const f32 depth = ov.penetrationDepth;
+            if(!this.validateContactHit(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), outN, depth))
+                continue;
+            if(lastIterNormals.size() < 16u)
+                lastIterNormals.push_back(f32x4(outN, 0.0f));
+            this.recordContactTo(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), outN, depth, true, this.activeContacts);
+            if(depth > maxPen)
+                maxPen = depth;
+            if(depth > 1.0e-5f){
+                const f32 target = depth + depMargin;
+                const f32 already = Dot(totalCorr.xyz, outN.xyz);
+                if(target > already)
+                    totalCorr = totalCorr + outN * (target - already);
+
+                if(dt > 0.0f && ov.shapeId.valid() && world.isValidShape(ov.shapeId)){
+                    const u32 bodyIdx = world.m_shapes[ov.shapeId.index].bodyId;
+                    if(bodyIdx < world.m_bodies.size()){
+                        in Body bRec = world.m_bodies[bodyIdx];
+                        if(bRec.type == BodyType::Dynamic){
+                            b8 seenBody = false;
+                            for(usize bi = 0u; bi < impulseAppliedBodies.size(); ++bi){
+                                if(impulseAppliedBodies[bi] == bodyIdx){
+                                    seenBody = true;
+                                    break;
+                                }
+                            }
+                            if(!seenBody && impulseAppliedBodies.size() < 16u){
+                                impulseAppliedBodies.push_back(bodyIdx);
+                                in BodySim bSim = world.m_solverSets[bRec.setIndex].sims[bRec.localIndex];
+                                in BodyState bState = world.m_solverSets[bRec.setIndex].states[bRec.localIndex];
+                                const VectorSingle hitPt(ov.pointB);
+                                const VectorSingle r = hitPt - bSim.center();
+                                const VectorSingle bVel = VectorSingle(bState.linearVelocity) + Cross(VectorSingle(bState.angularVelocity), r);
+                                const VectorSingle cVel = VectorSingle(this.linearVelocity);
+                                const f32 relN = Dot((bVel - cVel).xyz, outN.xyz);
+                                if(relN > 1.0e-4f){
+                                    f32 invMB_lin = 0.0f;
+                                    if((bRec.flags & 0x07u) != 0x07u)
+                                        invMB_lin = bSim.invMass();
+                                    const VectorSingle rn = Cross(r, outN);
+                                    const MatrixSingle invIWorld = Matrix3MaskAngularLocks(Matrix3FromSymMat3(bSim.invInertiaWorld), bRec.flags);
+                                    const f32 invMB_eff = invMB_lin + Max(0.0f, Dot(rn.xyz, Matrix3MulVec(invIWorld, rn).xyz));
+                                    if(invMB_eff > 0.0f){
+                                        const f32 reducedM = 1.0f / Max(1.0e-6f, invMC + invMB_eff);
+                                        const f32 jTransfer = reducedM * relN;
+                                        this.linearVelocity = f32x4(cVel + outN * (jTransfer * invMC), 0.0f);
+                                        if(this.def.pushDynamicBodies){
+                                            const f32 jBody = Min(jTransfer, Max(0.0f, this.def.maxStrength) * dt);
+                                            if(jBody > 1.0e-5f)
+                                                world.applyLinearImpulseAtPoint(world.makeBodyId(bodyIdx), outN * (-jBody), hitPt, true);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if(maxPen <= 1.0e-5f || LengthSq(VectorSingle(totalCorr, 0.0f).xyz) <= 1.0e-10f){
+            outLastProbeClean = true;
+            break;
+        }
+        pos = pos + totalCorr;
+        outMovedAny = true;
+    }
+
+    if(!outLastProbeClean && lastIterNormals.size() >= 2u){
+        for(usize a = 0u; a < lastIterNormals.size(); ++a){
+            const VectorSingle nA = VectorSingle(lastIterNormals[a]);
+            for(usize b = a + 1u; b < lastIterNormals.size(); ++b){
+                if(Dot(nA.xyz, VectorSingle(lastIterNormals[b]).xyz) < -0.7f){
+                    this.isCrushed = true;
+                    break;
+                }
+            }
+            if(this.isCrushed)
+                break;
+        }
+    }
+    this.position = f32x4(pos, 0.0f);
+}
+
+void CharacterController::depenetrate(mut PhysicsWorld world){
+    world.ensureCpuBroadphaseSynced();
+    this.ensureCustomLocalBounds(world);
+    Array<f32x3u, 8u> ptsSkin;
+    ShapeProxyView singleSkin;
+    Span<ShapeProxy> leafSkins;
+    Span<Transform3D> leafXfs;
+    const b8 useMulti = this.tryUseCachedCompound(world, this.def.skinWidth);
+    if(useMulti){
+        leafSkins = Span<ShapeProxy>(this.m_cachedCompoundLeafSkins);
+        leafXfs = Span<Transform3D>(this.m_cachedCompoundLeafTransforms);
+    }
+    else{
+        singleSkin = this.resolveSingleShapeView(world, this.def.skinWidth, ptsSkin);
+    }
+    const VectorSingle effRot = this.effectiveProxyRotation();
+    const VectorSingle halfExt = this.computeLocalHalfExtent(useMulti, singleSkin, leafSkins, leafXfs, effRot);
+    b8 cacheValid = false;
+    VectorSingle candMin(0.0f);
+    VectorSingle candMax(0.0f);
+    b8 unusedMoved = false;
+    b8 unusedClean = false;
+    this.depenetrateCached(useMulti, singleSkin, leafSkins, leafXfs, effRot, halfExt, 0.0f, world, cacheValid, candMin, candMax, unusedMoved, unusedClean);
+}
+
+void CharacterController::pushOrMergeStepEvent(in CharacterControllerEvent ev){
+    if(ev.type == CharacterControllerEventType::WallHit || ev.type == CharacterControllerEventType::CeilingHit){
+        for(usize i = 0u; i < this.stepEvents.size(); ++i){
+            mut CharacterControllerEvent ex = this.stepEvents[i];
+            if(ex.type == ev.type && ex.otherShapeId == ev.otherShapeId){
+                if(ev.speed > ex.speed){
+                    ex.speed = ev.speed;
+                    ex.point = ev.point;
+                    ex.normal = ev.normal;
+                    ex.triangleIndex = ev.triangleIndex;
+                }
+                return;
+            }
+        }
+    }
+    this.stepEvents.push_back(ev);
+}
+
+b8 CharacterController::tryStepUp(
+    in VectorSingle startPos,
+    in VectorSingle horizDelta,
+    in f32 dt,
+    in b8 useMulti,
+    in ShapeProxyView baseView,
+    in ShapeProxyView skinView,
+    in Span<ShapeProxy> leafBases,
+    in Span<ShapeProxy> leafSkins,
+    in Span<Transform3D> leafXfs,
+    in VectorSingle effRot,
+    in VectorSingle halfExt,
+    mut PhysicsWorld world,
+    mut b8 ioCacheValid,
+    mut VectorSingle ioCandMin,
+    mut VectorSingle ioCandMax,
+    mut VectorSingle outSteppedPos
+){
+    if(this.def.stepUpHeight <= 1.0e-4f)
+        return false;
+    const VectorSingle up = this.upDirection();
+    const VectorSingle upVec = up * this.def.stepUpHeight;
+    const ShapeCastHit upHit = this.castValidatedWithCache(world, useMulti, baseView, leafBases, leafXfs, effRot, effRot, false, halfExt, startPos, upVec, ioCacheValid, ioCandMin, ioCandMax);
+    f32 lifted = this.def.stepUpHeight;
+    if(upHit.hit)
+        lifted = Max(0.0f, upHit.fraction - 0.002f) * this.def.stepUpHeight;
+    if(lifted <= this.def.skinWidth)
+        return false;
+
+    this.m_scratchStepContacts.clear();
+    this.m_deferredStepPushes.clear();
+    const VectorSingle topPos = startPos + up * lifted;
+    b8 hitSteep = false;
+    b8 hitCeil = false;
+    f32 unusedBounce = 0.0f;
+    VectorSingle movedTop = this.slideMoveFrom(topPos, horizDelta, dt, this.def.pushDynamicBodies, true, false, false, useMulti, baseView, leafBases, leafXfs, effRot, halfExt, world, ioCacheValid, ioCandMin, ioCandMax, this.m_scratchStepContacts, hitSteep, hitCeil, unusedBounce);
+
+    const VectorSingle downVec = up * (-(lifted + this.def.stepDownHeight));
+    ShapeCastHit downHit = this.castValidatedWithCache(world, useMulti, baseView, leafBases, leafXfs, effRot, effRot, false, halfExt, movedTop, downVec, ioCacheValid, ioCandMin, ioCandMax);
+    if(!downHit.hit)
+        return false;
+
+    VectorSingle landN = SafeNormalizeVec3(VectorSingle(downHit.normal), up);
+    if(!this.isWalkableNormal(landN)){
+        if(Dot(landN.xyz, up.xyz) <= 0.05f)
+            return false;
+        const f32 horizLenSq = LengthSq(VectorSingle(horizDelta, 0.0f).xyz);
+        if(horizLenSq <= 1.0e-10f)
+            return false;
+        const f32 effR = this.horizontalExtent() + this.def.skinWidth;
+        const f32 maxSlopeSin = Sqrt(VectorSingle(Max(0.0f, 1.0f - this.m_minWalkableCos * this.m_minWalkableCos))).x;
+        const f32 extraForward = effR * (1.0f - maxSlopeSin) + 0.02f;
+        const VectorSingle extraHoriz = horizDelta * (extraForward * Rsqrt(VectorSingle(horizLenSq)).x);
+        const VectorSingle probeTop = this.slideMoveFrom(movedTop, extraHoriz, dt, this.def.pushDynamicBodies, true, false, false, useMulti, baseView, leafBases, leafXfs, effRot, halfExt, world, ioCacheValid, ioCandMin, ioCandMax, this.m_scratchStepContacts, hitSteep, hitCeil, unusedBounce);
+        const ShapeCastHit probeDown = this.castValidatedWithCache(world, useMulti, baseView, leafBases, leafXfs, effRot, effRot, false, halfExt, probeTop, downVec, ioCacheValid, ioCandMin, ioCandMax);
+        if(!probeDown.hit)
+            return false;
+        const VectorSingle probeLandN = SafeNormalizeVec3(VectorSingle(probeDown.normal), up);
+        if(!this.isWalkableNormal(probeLandN))
+            return false;
+        movedTop = probeTop;
+        downHit = probeDown;
+        landN = probeLandN;
+    }
+
+    const VectorSingle candidate = movedTop + downVec * Max(0.0f, downHit.fraction - 0.001f) + up * 0.002f;
+    const VectorSingle deltaCand = candidate - startPos;
+    const VectorSingle horizCand = deltaCand - up * Dot(deltaCand.xyz, up.xyz);
+    const f32 candDistSq = LengthSq(VectorSingle(horizCand, 0.0f).xyz);
+    if(candDistSq <= 1.0e-7f)
+        return false;
+
+    this.gatherOverlapsWithCache(world, useMulti, skinView, leafSkins, leafXfs, effRot, halfExt, candidate, ioCacheValid, ioCandMin, ioCandMax);
+    for(usize i = 0u; i < this.m_scratchHits.size(); ++i){
+        in ShapeOverlapHit ov = this.m_scratchHits[i];
+        if(ov.penetrationDepth > this.def.skinWidth){
+            const VectorSingle outN = SafeNormalizeVec3(-VectorSingle(ov.normal), up);
+            if(this.validateContactHit(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), outN, ov.penetrationDepth))
+                return false;
+        }
+    }
+
+    this.recordContactTo(world, downHit.shapeId, downHit.triangleIndex, VectorSingle(downHit.point), landN, 0.0f, false, this.m_scratchStepContacts);
+    outSteppedPos = candidate;
+    return true;
+}
+
+VectorSingle CharacterController::computeEffectiveProxyRotationFor(in VectorSingle rawRot)const{
+    const VectorSingle baseRot = SafeNormalizeQuat(rawRot);
+    const VectorSingle upW = SafeNormalizeVec3(this.upDirection(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle rotY = SafeNormalizeVec3(Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), baseRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const f32 cosA = Clamp(Dot(rotY.xyz, upW.xyz), -1.0f, 1.0f);
+    if(cosA >= 0.99999f)
+        return baseRot;
+    VectorSingle alignQ(0.0f, 0.0f, 0.0f, 1.0f);
+    if(cosA <= -0.99999f){
+        VectorSingle ortho = Cross(rotY, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        if(LengthSq(ortho.xyz) <= 1.0e-6f)
+            ortho = Cross(rotY, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        ortho = SafeNormalizeVec3(ortho, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        alignQ = VectorSingle(ortho.x, ortho.y, ortho.z, 0.0f);
+    }
+    else{
+        const VectorSingle axis = Cross(rotY, upW);
+        alignQ = SafeNormalizeQuat(VectorSingle(axis.x, axis.y, axis.z, 1.0f + cosA));
+    }
+    return SafeNormalizeQuat(QuaternionMultiply(alignQ, baseRot));
+}
+
+void CharacterController::computeCombinedGroundFriction(
+    in VectorSingle surfNormal,
+    in VectorSingle moveDir,
+    mut f32 outMuKinetic,
+    mut f32 outMuStatic
+)const{
+    const MaterialCombineMode fricMode = ResolveMaterialCombineMode(MaterialCombineMode::GeometricMean, this.groundMaterial.frictionCombineMode, MaterialCombineMode::GeometricMean);
+    const f32 charMu = Max(0.0f, this.def.characterFriction);
+    f32 matStat = this.groundMaterial.staticFriction;
+    if(matStat < 0.0f)
+        matStat = this.groundMaterial.friction;
+    const f32 aniso = ComputeAnisotropicFrictionScaleAlongDir(this.groundMaterial, VectorSingle(this.m_groundShapeRot), surfNormal, moveDir);
+    outMuKinetic = Max(0.0f, CombineMaterialWithMode(charMu, Max(0.0f, this.groundMaterial.friction), fricMode) * aniso);
+    outMuStatic = Max(outMuKinetic, CombineMaterialWithMode(charMu, Max(0.0f, matStat), fricMode) * aniso);
+}
+
+void CharacterController::updateGroundMaterialAndConveyor(in PhysicsWorld world, in ShapeId shapeId, in u32 triIdx, in u32 subShapeIdx, mut VectorSingle inoutGroundVel){
+    this.m_groundConveyorVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    this.groundSubShapeIndex = subShapeIdx;
+    if(!shapeId.valid() || !world.isValidShape(shapeId)){
+        this.groundMaterial = SurfaceMaterial();
+        this.m_groundShapeRot = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        this.groundSubShapeIndex = s_NullIndex;
+        return;
+    }
+    in Shape gShape = world.m_shapes[shapeId.index];
+    this.groundMaterial = world.resolveShapeContactMaterial(gShape, triIdx, subShapeIdx);
+    const VectorSingle shapeRot = ComputeBodyWorldShapeRotation(world, this.groundBodyId, gShape);
+    this.m_groundShapeRot = f32x4(shapeRot);
+    if(this.groundMaterial.hasSurfaceVelocity && IsFinite(VectorSingle(this.groundMaterial.surfaceVelocity).xyz)){
+        const VectorSingle convW = Vector3Rotate(VectorSingle(this.groundMaterial.surfaceVelocity, 0.0f), shapeRot);
+        this.m_groundConveyorVelocity = f32x4(convW, 0.0f);
+        inoutGroundVel = inoutGroundVel + convW;
+    }
+}
+
+VectorSingle CharacterController::computeGroundPointVelocity(in PhysicsWorld world, in BodyId bodyId, in VectorSingle bodyPos, in VectorSingle worldPt)const{
+    VectorSingle gVel(0.0f);
+    const Expected<f32x4> lvRes = world.tryGetLinearVelocity(bodyId);
+    if(lvRes.has_value())
+        gVel = VectorSingle(lvRes.value());
+    const Expected<f32x4> avRes = world.tryGetAngularVelocity(bodyId);
+    if(avRes.has_value()){
+        VectorSingle refCenter = bodyPos;
+        const Expected<f32x4> comRes = world.tryGetWorldCenterOfMass(bodyId);
+        if(comRes.has_value())
+            refCenter = VectorSingle(comRes.value());
+        gVel = gVel + Cross(VectorSingle(avRes.value()), worldPt - refCenter);
+    }
+    return gVel;
+}
+
+void CharacterController::applySupportedGroundHit(
+    in PhysicsWorld world,
+    in ShapeId hitShapeId,
+    in u32 hitTriIdx,
+    in u32 hitSubIdx,
+    in VectorSingle hitPt
+){
+    VectorSingle gVel(0.0f);
+    const Expected<BodyId> bodyRes = world.tryGetShapeBody(hitShapeId);
+    if(bodyRes.has_value()){
+        this.groundBodyId = bodyRes.value();
+        const Expected<Transform3D> xfRes = world.tryGetBodyTransform(this.groundBodyId);
+        if(xfRes.has_value()){
+            this.prevGroundTransform = xfRes.value();
+            this.hasPrevGroundTransform = true;
+            gVel = this.computeGroundPointVelocity(world, this.groundBodyId, VectorSingle(xfRes.value().position), hitPt);
+        }
+        else{
+            this.hasPrevGroundTransform = false;
+            gVel = this.computeGroundPointVelocity(world, this.groundBodyId, hitPt, hitPt);
+        }
+    }
+    else{
+        this.groundBodyId = BodyId();
+        this.hasPrevGroundTransform = false;
+    }
+    this.updateGroundMaterialAndConveyor(world, hitShapeId, hitTriIdx, hitSubIdx, gVel);
+    this.groundVelocity = f32x4(gVel, 0.0f);
+}
+
+void CharacterController::updateGroundState(
+    in PhysicsWorld world,
+    in b8 useMulti,
+    in ShapeProxyView baseView,
+    in ShapeProxyView skinView,
+    in Span<ShapeProxy> leafBases,
+    in Span<ShapeProxy> leafSkins,
+    in Span<Transform3D> leafXfs,
+    in VectorSingle effRot,
+    in VectorSingle halfExt,
+    in b8 hasPrecomputedStickHit,
+    in ShapeCastHit stickHit,
+    in b8 reuseDepOverlaps,
+    mut b8 ioCacheValid,
+    mut VectorSingle ioCandMin,
+    mut VectorSingle ioCandMax
+){
+    const VectorSingle up = this.upDirection();
+    const VectorSingle curPos = VectorSingle(this.position);
+    const f32 probeDist = this.def.skinWidth + Max(0.02f, this.def.predictiveContactDistance);
+    ShapeCastHit groundHit;
+    if(hasPrecomputedStickHit)
+        groundHit = stickHit;
+    else
+        groundHit = this.castValidatedWithCache(world, useMulti, baseView, leafBases, leafXfs, effRot, effRot, false, halfExt, curPos, up * (-probeDist), ioCacheValid, ioCandMin, ioCandMax);
+
+    if(groundHit.hit){
+        const VectorSingle n = SafeNormalizeVec3(VectorSingle(groundHit.normal), up);
+        this.groundNormal = f32x4(n, 0.0f);
+        this.groundPoint = groundHit.point;
+        this.groundShapeId = groundHit.shapeId;
+        this.groundTriangleIndex = groundHit.triangleIndex;
+        if(this.isWalkableNormal(n))
+            this.groundState = CharacterGroundState::OnGround;
+        else
+            this.groundState = CharacterGroundState::OnSteepGround;
+        this.applySupportedGroundHit(world, groundHit.shapeId, groundHit.triangleIndex, groundHit.subShapeIndex, VectorSingle(groundHit.point));
+        return;
+    }
+
+    if(!reuseDepOverlaps)
+        this.gatherOverlapsWithCache(world, useMulti, skinView, leafSkins, leafXfs, effRot, halfExt, curPos, ioCacheValid, ioCandMin, ioCandMax);
+    f32 minWalkCos = this.m_minWalkableCos;
+    if(this.def.maxSlopeAngleRad != this.m_cachedSlopeAngleRad)
+        minWalkCos = Cos(Clamp(VectorSingle(this.def.maxSlopeAngleRad), VectorSingle(0.0f), VectorSingle(1.56f))).x;
+    b8 foundAny = false;
+    f32 bestDot = -2.0f;
+    VectorSingle bestN = up;
+    VectorSingle bestPt = curPos;
+    ShapeId bestShape;
+    u32 bestTriIdx = s_NullIndex;
+    u32 bestSubIdx = s_NullIndex;
+    for(usize i = 0u; i < this.m_scratchHits.size(); ++i){
+        in ShapeOverlapHit ov = this.m_scratchHits[i];
+        const VectorSingle n = SafeNormalizeVec3(-VectorSingle(ov.normal), up);
+        if(!this.validateContactHit(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), n, ov.penetrationDepth))
+            continue;
+        const f32 d = Dot(n.xyz, up.xyz);
+        if(!foundAny || d > bestDot){
+            foundAny = true;
+            bestDot = d;
+            bestN = n;
+            bestPt = VectorSingle(ov.pointB);
+            bestShape = ov.shapeId;
+            bestTriIdx = ov.triangleIndex;
+            bestSubIdx = ov.subShapeIndex;
+        }
+    }
+    if(foundAny){
+        const b8 foundWalkable = (bestDot >= minWalkCos - 1.0e-4f);
+        this.groundNormal = f32x4(bestN, 0.0f);
+        this.groundPoint = f32x4(bestPt, 0.0f);
+        this.groundShapeId = bestShape;
+        this.groundTriangleIndex = bestTriIdx;
+        if(foundWalkable){
+            this.groundState = CharacterGroundState::OnGround;
+            this.applySupportedGroundHit(world, bestShape, bestTriIdx, bestSubIdx, bestPt);
+        }
+        else if(bestDot > 0.05f){
+            this.groundState = CharacterGroundState::OnSteepGround;
+            this.applySupportedGroundHit(world, bestShape, bestTriIdx, bestSubIdx, bestPt);
+        }
+        else{
+            this.groundState = CharacterGroundState::NotSupported;
+            this.groundBodyId = BodyId();
+            this.groundSubShapeIndex = s_NullIndex;
+            this.groundMaterial = SurfaceMaterial();
+            this.m_groundShapeRot = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+            this.m_groundConveyorVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            this.groundVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            this.hasPrevGroundTransform = false;
+        }
+    }
+    else{
+        this.groundState = CharacterGroundState::InAir;
+        this.groundNormal = f32x4(up, 0.0f);
+        this.groundShapeId = ShapeId();
+        this.groundTriangleIndex = s_NullIndex;
+        this.groundSubShapeIndex = s_NullIndex;
+        this.groundBodyId = BodyId();
+        this.groundMaterial = SurfaceMaterial();
+        this.m_groundShapeRot = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        this.m_groundConveyorVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        this.groundVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        this.hasPrevGroundTransform = false;
+    }
+}
+
+void CharacterController::update(mut PhysicsWorld world, in f32 dt){
+    this.stepEvents.clear();
+    if(dt <= 0.0f)
+        return;
+    world.ensureCpuBroadphaseSynced();
+    world.flushDirtyBodyMasses();
+    this.syncWalkableCos();
+    this.ensureCustomLocalBounds(world);
+    this.activeContacts.clear();
+    this.m_lastBlockingNormals.clear();
+    this.hitCeiling = false;
+    this.isCrushed = false;
+    const VectorSingle up = this.upDirection();
+    const CharacterGroundState prevGroundState = this.groundState;
+    const b8 wasOnGround = (prevGroundState == CharacterGroundState::OnGround);
+    const b8 wasGroundedAny = (prevGroundState == CharacterGroundState::OnGround || prevGroundState == CharacterGroundState::OnSteepGround);
+    VectorSingle stepExitGroundVel = VectorSingle(this.groundVelocity);
+
+    if(this.def.enableGravityAndSlopeSlide){
+        if(prevGroundState == CharacterGroundState::InAir || prevGroundState == CharacterGroundState::NotSupported){
+            this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + world.gravity() * (this.def.gravityScale * dt), 0.0f);
+        }
+        else if(prevGroundState == CharacterGroundState::OnSteepGround && !this.isSwimming){
+            const VectorSingle slopeN = SafeNormalizeVec3(VectorSingle(this.groundNormal), up);
+            const VectorSingle downSlope = -up + slopeN * Dot(up.xyz, slopeN.xyz);
+            const VectorSingle downSlopeDir = SafeNormalizeVec3(downSlope, VectorSingle(0.0f));
+            f32 muK = 0.0f;
+            f32 muS = 0.0f;
+            this.computeCombinedGroundFriction(slopeN, downSlopeDir, muK, muS);
+            const f32 slopeCos = Clamp(Dot(slopeN.xyz, up.xyz), 0.0f, 1.0f);
+            const f32 effSlideAcc = this.def.slopeSlideAcceleration * Max(0.2f, 1.0f - 0.5f * muK * slopeCos);
+            this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + downSlopeDir * (effSlideAcc * dt), 0.0f);
+        }
+    }
+    if(this.isSwimming && this.def.swimLinearDamping > 0.0f){
+        const VectorSingle wFlow = VectorSingle(this.waterFlowVelocity);
+        const f32 swimDamp = Exp(VectorSingle(-this.def.swimLinearDamping * dt)).x;
+        this.linearVelocity = f32x4(wFlow + (VectorSingle(this.linearVelocity) - wFlow) * swimDamp, 0.0f);
+    }
+    if(prevGroundState == CharacterGroundState::OnGround && this.def.enableGroundFriction){
+        const VectorSingle gN = SafeNormalizeVec3(VectorSingle(this.groundNormal), up);
+        const VectorSingle vRel = VectorSingle(this.linearVelocity) - stepExitGroundVel;
+        const VectorSingle vTan = vRel - gN * Dot(vRel.xyz, gN.xyz);
+        const f32 tanSq = LengthSq(vTan.xyz);
+        if(tanSq > 1.0e-10f){
+            const f32 tanSp = Sqrt(VectorSingle(tanSq)).x;
+            const VectorSingle tanDir = vTan * (1.0f / tanSp);
+            f32 muK = 0.0f;
+            f32 muS = 0.0f;
+            this.computeCombinedGroundFriction(gN, tanDir, muK, muS);
+            const f32 normAccel = Max(0.0f, -Dot((world.gravity() * this.def.gravityScale).xyz, gN.xyz));
+            if(normAccel > 0.0f){
+                if(tanSp <= muS * normAccel * dt)
+                    this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) - vTan, 0.0f);
+                else
+                    this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) - tanDir * Min(tanSp, muK * normAccel * dt), 0.0f);
+            }
+        }
+    }
+
+    const VectorSingle rawAngVel = VectorSingle(this.angularVelocity);
+    if(LengthSq(rawAngVel.xyz) > 1.0e-12f){
+        VectorSingle effW = rawAngVel;
+        if(!this.def.followPlatformPitchRoll)
+            effW = up * Dot(rawAngVel.xyz, up.xyz);
+        const f32 wSq = LengthSq(effW.xyz);
+        if(wSq > 1.0e-12f){
+            const f32 wMag = Sqrt(VectorSingle(wSq)).x;
+            const f32 halfAng = 0.5f * wMag * dt;
+            VectorSingle sV(0.0f);
+            VectorSingle cV(0.0f);
+            VectorSinCos(sV, cV, VectorSingle(halfAng, 0.0f, 0.0f, 0.0f));
+            const VectorSingle wAxis = effW * (sV.x / wMag);
+            const VectorSingle dq(wAxis.x, wAxis.y, wAxis.z, cV.x);
+            this.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(dq, VectorSingle(this.rotation))));
+        }
+    }
+
+    VectorSingle effRot = this.effectiveProxyRotation();
+    Array<f32x3u, 8u> ptsBase;
+    Array<f32x3u, 8u> ptsSkin;
+    ShapeProxyView baseView;
+    ShapeProxyView skinView;
+    Span<ShapeProxy> leafProxies;
+    Span<ShapeProxy> leafSkins;
+    Span<Transform3D> leafTransforms;
+    const b8 useMulti = this.tryUseCachedCompound(world, 0.0f);
+    if(useMulti){
+        leafProxies = Span<ShapeProxy>(this.m_cachedCompoundLeafProxies);
+        leafTransforms = Span<Transform3D>(this.m_cachedCompoundLeafTransforms);
+        if(this.ensureCompoundLeafSkinsCached(world, this.def.skinWidth))
+            leafSkins = Span<ShapeProxy>(this.m_cachedCompoundLeafSkins);
+        else
+            leafSkins = leafProxies;
+    }
+    else{
+        baseView = this.resolveSingleShapeView(world, 0.0f, ptsBase);
+        skinView = this.makePrimitiveProxyViewForDef(this.def, this.def.skinWidth, ptsSkin);
+        if(this.def.shapeType == CharacterShapeType::ConvexHull && world.isHullGeometryValid(this.def.customHullGeometryId)){
+            skinView = baseView;
+            skinView.radius += this.def.skinWidth;
+        }
+    }
+
+    VectorSingle halfExt = this.computeLocalHalfExtent(useMulti, skinView, leafSkins, leafTransforms, effRot);
+    b8 cacheValid = false;
+    VectorSingle candMin(0.0f);
+    VectorSingle candMax(0.0f);
+    {
+        const VectorSingle startPos = VectorSingle(this.position);
+        const VectorSingle estVel = VectorSingle(this.linearVelocity) + world.gravity() * (this.def.gravityScale * dt) + VectorSingle(this.m_groundConveyorVelocity);
+        const VectorSingle estEnd = startPos + estVel * dt;
+        const VectorSingle pad = halfExt + VectorSingle(this.def.stepUpHeight + this.def.stepDownHeight + this.def.predictiveContactDistance + 0.5f);
+        candMin = Min(startPos, estEnd) - pad;
+        candMax = Max(startPos, estEnd) + pad;
+        cacheValid = true;
+        world.gatherCandidateShapesAabb(candMin, candMax, this.def.filter, this.def.hitSensors, this.def.ignoreBodyId, this.def.ignoreShapeId, this.m_scratchCandShapes);
+    }
+
+    if(this.m_hasPrevProxyRotation && this.isRotationalSweepRelevant(VectorSingle(this.m_prevProxyRotation), effRot)){
+        const ShapeCastHit uRotHit = this.castValidatedWithCache(world, useMulti, baseView, leafProxies, leafTransforms, VectorSingle(this.m_prevProxyRotation), effRot, true, halfExt, VectorSingle(this.position), VectorSingle(0.0f), cacheValid, candMin, candMax);
+        if(uRotHit.hit){
+            const f32 safeU = Max(0.0f, uRotHit.fraction - 0.002f);
+            effRot = QuatSlerp(VectorSingle(this.m_prevProxyRotation), effRot, safeU);
+            this.rotation = f32x4(effRot);
+            this.angularVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            halfExt = this.computeLocalHalfExtent(useMulti, skinView, leafSkins, leafTransforms, effRot);
+        }
+    }
+
+    if(wasGroundedAny && this.hasPrevGroundTransform && this.groundBodyId.valid() && world.isValidBody(this.groundBodyId)){
+        const Expected<Transform3D> curGroundRes = world.tryGetBodyTransform(this.groundBodyId);
+        if(curGroundRes.has_value()){
+            in Transform3D curG = curGroundRes.value();
+            if(world.tryGetLinearVelocity(this.groundBodyId).has_value()){
+                const VectorSingle cgV = this.computeGroundPointVelocity(world, this.groundBodyId, VectorSingle(curG.position), VectorSingle(this.groundPoint));
+                stepExitGroundVel = cgV + VectorSingle(this.m_groundConveyorVelocity);
+            }
+
+            const VectorSingle localP = InverseTransformPointValues(VectorSingle(this.prevGroundTransform.position), VectorSingle(this.prevGroundTransform.rotation), VectorSingle(this.position));
+            const VectorSingle carriedP = TransformPointValues(VectorSingle(curG.position), VectorSingle(curG.rotation), localP);
+            const VectorSingle carryDelta = carriedP - VectorSingle(this.position);
+            const f32 carryLenSq = LengthSq(VectorSingle(carryDelta, 0.0f).xyz);
+            const VectorSingle dQ = SafeNormalizeQuat(QuaternionMultiply(VectorSingle(curG.rotation), QuaternionConjugate(VectorSingle(this.prevGroundTransform.rotation))));
+            VectorSingle applyRotQ = dQ;
+            if(!this.def.followPlatformPitchRoll){
+                const VectorSingle proj = up * Dot(dQ.xyz, up.xyz);
+                applyRotQ = SafeNormalizeQuat(VectorSingle(proj.x, proj.y, proj.z, dQ.w));
+            }
+            const VectorSingle preCarryBaseRot = VectorSingle(this.rotation);
+            const VectorSingle postCarryBaseRot = SafeNormalizeQuat(QuaternionMultiply(applyRotQ, preCarryBaseRot));
+            const VectorSingle postCarryEffRot = this.computeEffectiveProxyRotationFor(postCarryBaseRot);
+            const b8 rotCarryChanged = this.isRotationalSweepRelevant(effRot, postCarryEffRot);
+
+            if(carryLenSq > 1.0e-10f || rotCarryChanged){
+                this.m_scratchStepContacts.clear();
+                b8 carrySteep = false;
+                b8 carryCeil = false;
+                f32 unusedCarryBounce = 0.0f;
+                const VectorSingle carryBefore = VectorSingle(this.position);
+                VectorSingle slideStartPos = carryBefore;
+                VectorSingle remCarryDelta = carryDelta;
+                VectorSingle activeCarryEffRot = effRot;
+
+                if(rotCarryChanged){
+                    const ShapeCastHit rotHit = this.castValidatedWithCache(world, useMulti, baseView, leafProxies, leafTransforms, effRot, postCarryEffRot, true, halfExt, carryBefore, carryDelta, cacheValid, candMin, candMax);
+                    if(!rotHit.hit){
+                        this.position = f32x4(carryBefore + carryDelta, 0.0f);
+                        this.rotation = f32x4(postCarryBaseRot);
+                        remCarryDelta = VectorSingle(0.0f);
+                    }
+                    else{
+                        const f32 safeRotFrac = Max(0.0f, rotHit.fraction - 0.002f);
+                        const VectorSingle rotHitN = SafeNormalizeVec3(VectorSingle(rotHit.normal), up);
+                        const f32 rotNDotUp = Dot(rotHitN.xyz, up.xyz);
+                        if(rotNDotUp < -0.5f)
+                            carryCeil = true;
+                        if(!this.isWalkableNormal(rotHitN))
+                            carrySteep = true;
+                        this.rotation = f32x4(QuatSlerp(preCarryBaseRot, postCarryBaseRot, safeRotFrac));
+                        activeCarryEffRot = this.effectiveProxyRotation();
+                        f32 pushClear = 2.0e-4f;
+                        if(rotHit.fraction <= 1.0e-4f)
+                            pushClear = Max(1.0e-3f, this.def.skinWidth * 0.25f);
+                        slideStartPos = carryBefore + carryDelta * safeRotFrac + rotHitN * pushClear;
+                        remCarryDelta = carryDelta * (1.0f - safeRotFrac);
+                        const f32 intoRotN = Dot(remCarryDelta.xyz, rotHitN.xyz);
+                        if(intoRotN < 0.0f)
+                            remCarryDelta = remCarryDelta - rotHitN * intoRotN;
+                        this.recordContactTo(world, rotHit.shapeId, rotHit.triangleIndex, VectorSingle(rotHit.point), rotHitN, 0.0f, false, this.m_scratchStepContacts);
+                    }
+                }
+                else{
+                    this.rotation = f32x4(postCarryBaseRot);
+                    activeCarryEffRot = this.effectiveProxyRotation();
+                }
+
+                VectorSingle carriedEnd = slideStartPos;
+                if(LengthSq(VectorSingle(remCarryDelta, 0.0f).xyz) > 1.0e-10f){
+                    b8 subCarrySteep = false;
+                    b8 subCarryCeil = false;
+                    carriedEnd = this.slideMoveFrom(slideStartPos, remCarryDelta, dt, this.def.pushDynamicBodies, false, false, false, useMulti, baseView, leafProxies, leafTransforms, activeCarryEffRot, halfExt, world, cacheValid, candMin, candMax, this.m_scratchStepContacts, subCarrySteep, subCarryCeil, unusedCarryBounce);
+                    if(subCarrySteep)
+                        carrySteep = true;
+                    if(subCarryCeil)
+                        carryCeil = true;
+                }
+                this.position = f32x4(carriedEnd, 0.0f);
+
+                if(carryLenSq > 1.0e-10f){
+                    const f32 carryLen = Sqrt(VectorSingle(carryLenSq)).x;
+                    const VectorSingle carryDir = carryDelta * (1.0f / carryLen);
+                    const f32 movedAlong = Dot((carriedEnd - carryBefore).xyz, carryDir.xyz);
+                    if((carryCeil || carrySteep) && (carryLen - movedAlong) > this.def.skinWidth * 1.5f){
+                        if(carryCeil){
+                            this.isCrushed = true;
+                        }
+                        else{
+                            this.gatherOverlapsWithCache(world, useMulti, skinView, leafSkins, leafTransforms, activeCarryEffRot, halfExt, carriedEnd, cacheValid, candMin, candMax);
+                            for(usize oi = 0u; oi < this.m_scratchHits.size(); ++oi){
+                                in ShapeOverlapHit ov = this.m_scratchHits[oi];
+                                if(ov.penetrationDepth > 1.0e-5f){
+                                    const VectorSingle ovN = SafeNormalizeVec3(-VectorSingle(ov.normal), up);
+                                    if(this.validateContactHit(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), ovN, ov.penetrationDepth) && Dot(ovN.xyz, carryDir.xyz) < -0.5f){
+                                        this.isCrushed = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                for(usize ci = 0u; ci < this.m_scratchStepContacts.size(); ++ci){
+                    in CharacterContactInfo sc = this.m_scratchStepContacts[ci];
+                    this.recordContactTo(world, sc.shapeId, sc.triangleIndex, VectorSingle(sc.point), VectorSingle(sc.normal), sc.penetrationDepth, true, this.activeContacts);
+                }
+            }
+            else{
+                this.rotation = f32x4(postCarryBaseRot);
+            }
+
+            effRot = this.effectiveProxyRotation();
+            halfExt = this.computeLocalHalfExtent(useMulti, skinView, leafSkins, leafTransforms, effRot);
+        }
+    }
+
+    b8 depMoved = false;
+    b8 depClean = false;
+    this.depenetrateCached(useMulti, skinView, leafSkins, leafTransforms, effRot, halfExt, dt, world, cacheValid, candMin, candMax, depMoved, depClean);
+
+    const VectorSingle vel = VectorSingle(this.linearVelocity);
+    VectorSingle fullDelta = vel * dt;
+    if(wasGroundedAny)
+        fullDelta = fullDelta + VectorSingle(this.m_groundConveyorVelocity) * dt;
+    const f32 vUp = Dot(fullDelta.xyz, up.xyz);
+    const VectorSingle vertDelta = up * vUp;
+    const VectorSingle horizDelta = fullDelta - vertDelta;
+
+    const VectorSingle curPos = VectorSingle(this.position);
+    b8 hitSteep = false;
+    b8 hitCeil = false;
+    f32 bestFloorBounceVn = 0.0f;
+    VectorSingle flatEndPos = curPos;
+
+    const f32 fullDistSq = LengthSq(VectorSingle(fullDelta, 0.0f).xyz);
+    const f32 maxStepDist = Max(0.1f, this.horizontalExtent() * 0.75f);
+    u32 moveSubSteps = 1u;
+    if(fullDistSq > maxStepDist * maxStepDist){
+        const f32 fullDist = Sqrt(VectorSingle(fullDistSq)).x;
+        moveSubSteps = Clamp(cast<u32>(fullDist / maxStepDist) + 1u, 1u, 8u);
+    }
+    const f32 invSub = 1.0f / cast<f32>(moveSubSteps);
+    const VectorSingle subDelta = fullDelta * invSub;
+    const f32 subDt = dt * invSub;
+    this.m_lastBlockingNormals.clear();
+    for(u32 ms = 0u; ms < moveSubSteps; ++ms){
+        b8 subSteep = false;
+        b8 subCeil = false;
+        f32 subBounce = 0.0f;
+        flatEndPos = this.slideMoveFrom(flatEndPos, subDelta, subDt, true, false, true, true, useMulti, baseView, leafProxies, leafTransforms, effRot, halfExt, world, cacheValid, candMin, candMax, this.activeContacts, subSteep, subCeil, subBounce);
+        if(subSteep)
+            hitSteep = true;
+        if(subCeil)
+            hitCeil = true;
+        if(subBounce > bestFloorBounceVn)
+            bestFloorBounceVn = subBounce;
+    }
+
+    if(hitCeil){
+        this.hitCeiling = true;
+        const f32 vUpVel = Dot(VectorSingle(this.linearVelocity).xyz, up.xyz);
+        if(vUpVel > 0.0f)
+            this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) - up * vUpVel, 0.0f);
+    }
+    for(usize bi = 0u; bi < this.m_lastBlockingNormals.size(); ++bi){
+        const f32x4 bRec = this.m_lastBlockingNormals[bi];
+        const VectorSingle bn(bRec.x, bRec.y, bRec.z, 0.0f);
+        const f32 targetVn = bRec.w;
+        const f32 vn = Dot(VectorSingle(this.linearVelocity).xyz, bn.xyz);
+        if(vn < targetVn && !this.isWalkableNormal(bn))
+            this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + bn * (targetVn - vn), 0.0f);
+    }
+    b8 bouncedOnFloor = false;
+    if(bestFloorBounceVn > 0.0f){
+        const f32 vUpNow = Dot(VectorSingle(this.linearVelocity).xyz, up.xyz);
+        if(vUpNow < bestFloorBounceVn){
+            this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + up * (bestFloorBounceVn - vUpNow), 0.0f);
+            bouncedOnFloor = true;
+        }
+    }
+
+    if((wasOnGround || (this.def.enableAirborneStepUp && !this.isSwimming)) && hitSteep && LengthSq(VectorSingle(horizDelta, 0.0f).xyz) > 1.0e-8f){
+        VectorSingle steppedPos(0.0f);
+        this.m_deferredStepPushes.clear();
+        if(this.tryStepUp(curPos, horizDelta, dt, useMulti, baseView, skinView, leafProxies, leafSkins, leafTransforms, effRot, halfExt, world, cacheValid, candMin, candMax, steppedPos)){
+            const VectorSingle dFlat = flatEndPos - curPos;
+            const VectorSingle hFlat = dFlat - up * Dot(dFlat.xyz, up.xyz);
+            const VectorSingle dStep = steppedPos - curPos;
+            const VectorSingle hStep = dStep - up * Dot(dStep.xyz, up.xyz);
+            if(LengthSq(VectorSingle(hStep, 0.0f).xyz) > LengthSq(VectorSingle(hFlat, 0.0f).xyz) + 1.0e-5f){
+                flatEndPos = steppedPos;
+                for(usize pi = 0u; pi < this.m_deferredStepPushes.size(); ++pi){
+                    in CharacterDeferredPushImpulse dp = this.m_deferredStepPushes[pi];
+                    world.applyLinearImpulseAtPoint(dp.bodyId, VectorSingle(dp.impulse), VectorSingle(dp.point), true);
+                }
+                for(usize si = 0u; si < this.m_scratchStepContacts.size(); ++si){
+                    in CharacterContactInfo sc = this.m_scratchStepContacts[si];
+                    this.recordContactTo(world, sc.shapeId, sc.triangleIndex, VectorSingle(sc.point), VectorSingle(sc.normal), sc.penetrationDepth, true, this.activeContacts);
+                }
+                CharacterControllerEvent stepEv;
+                stepEv.type = CharacterControllerEventType::StepUp;
+                if(!this.m_scratchStepContacts.empty()){
+                    in CharacterContactInfo sc0 = this.m_scratchStepContacts[0u];
+                    stepEv.otherBodyId = sc0.bodyId;
+                    stepEv.otherShapeId = sc0.shapeId;
+                    stepEv.triangleIndex = sc0.triangleIndex;
+                }
+                stepEv.point = f32x4(steppedPos, 0.0f);
+                stepEv.normal = f32x4(up, 0.0f);
+                stepEv.speed = Max(0.0f, Dot((steppedPos - curPos).xyz, up.xyz));
+                this.stepEvents.push_back(stepEv);
+            }
+        }
+        this.m_deferredStepPushes.clear();
+    }
+
+    this.position = f32x4(flatEndPos, 0.0f);
+
+    b8 stickProbeHit = false;
+    ShapeCastHit floorProbe;
+    const f32 velUp = Dot(VectorSingle(this.linearVelocity).xyz, up.xyz);
+    if(!bouncedOnFloor && !this.isSwimming && this.def.stickToFloor && wasOnGround && velUp <= 0.1f){
+        const f32 stickDist = this.def.stepDownHeight + this.def.skinWidth;
+        floorProbe = this.castValidatedWithCache(world, useMulti, baseView, leafProxies, leafTransforms, effRot, effRot, false, halfExt, VectorSingle(this.position), up * (-stickDist), cacheValid, candMin, candMax);
+        if(floorProbe.hit){
+            const VectorSingle n = SafeNormalizeVec3(VectorSingle(floorProbe.normal), up);
+            if(this.isWalkableNormal(n)){
+                const f32 dropDist = stickDist * floorProbe.fraction;
+                if(dropDist > this.def.skinWidth){
+                    const VectorSingle snapped = VectorSingle(this.position) + up * (-Max(0.0f, dropDist - 1.0e-3f));
+                    this.position = f32x4(snapped, 0.0f);
+                    stickProbeHit = true;
+                }
+                else if(dropDist <= this.def.skinWidth + Max(0.02f, this.def.predictiveContactDistance)){
+                    stickProbeHit = true;
+                }
+            }
+        }
+    }
+
+    this.depenetrateCached(useMulti, skinView, leafSkins, leafTransforms, effRot, halfExt, dt, world, cacheValid, candMin, candMax, depMoved, depClean);
+    const b8 reuseStick = stickProbeHit && !depMoved;
+    this.updateGroundState(world, useMulti, baseView, skinView, leafProxies, leafSkins, leafTransforms, effRot, halfExt, reuseStick, floorProbe, depClean, cacheValid, candMin, candMax);
+    const b8 nowGroundedAny = (this.groundState == CharacterGroundState::OnGround || this.groundState == CharacterGroundState::OnSteepGround);
+    if(!wasGroundedAny && nowGroundedAny){
+        this.platformInheritedVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        CharacterControllerEvent landEv;
+        landEv.type = CharacterControllerEventType::Landed;
+        landEv.otherBodyId = this.groundBodyId;
+        landEv.otherShapeId = this.groundShapeId;
+        landEv.triangleIndex = this.groundTriangleIndex;
+        landEv.point = this.groundPoint;
+        landEv.normal = this.groundNormal;
+        landEv.speed = Max(0.0f, -Dot(vel.xyz, up.xyz));
+        this.stepEvents.push_back(landEv);
+    }
+    else if(wasGroundedAny && !nowGroundedAny){
+        this.platformInheritedVelocity = f32x4(stepExitGroundVel, 0.0f);
+        if(this.def.inheritPlatformVelocity && LengthSq(stepExitGroundVel.xyz) > 1.0e-6f)
+            this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + stepExitGroundVel, 0.0f);
+        CharacterControllerEvent airEv;
+        airEv.type = CharacterControllerEventType::LeftGround;
+        airEv.point = this.position;
+        airEv.normal = this.groundNormal;
+        airEv.speed = Abs(VectorSingle(Dot(VectorSingle(this.linearVelocity).xyz, up.xyz))).x;
+        this.stepEvents.push_back(airEv);
+    }
+
+    if(
+        this.def.applyStandingWeight
+        && dt > 0.0f
+        && (this.groundState == CharacterGroundState::OnGround || this.groundState == CharacterGroundState::OnSteepGround)
+        && this.groundBodyId.valid()
+        && world.isValidBody(this.groundBodyId)
+    ){
+        const Expected<BodyType> gbType = world.tryGetBodyType(this.groundBodyId);
+        if(gbType.has_value() && gbType.value() == BodyType::Dynamic && this.def.mass > 0.0f){
+            const f32 gIntoGround = -Dot((world.gravity() * this.def.gravityScale).xyz, VectorSingle(this.groundNormal).xyz);
+            if(gIntoGround > 0.0f)
+                world.applyLinearImpulseAtPoint(this.groundBodyId, VectorSingle(this.groundNormal) * (-(this.def.mass * gIntoGround * dt)), VectorSingle(this.groundPoint), true);
+        }
+    }
+
+    if(this.def.ignoreBodyId.valid() && world.isValidBody(this.def.ignoreBodyId)){
+        const Expected<BodyType> ibType = world.tryGetBodyType(this.def.ignoreBodyId);
+        if(ibType.has_value() && ibType.value() == BodyType::Kinematic){
+            const Transform3D targetXf(VectorSingle(this.position), effRot);
+            world.setKinematicTarget(this.def.ignoreBodyId, targetXf, dt);
+        }
+    }
+    this.m_prevProxyRotation = f32x4(effRot);
+    this.m_hasPrevProxyRotation = true;
+    this.onLedge = false;
+    this.ledgeEdgeNormal = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    this.ledgeDropDistance = 0.0f;
+    if(this.ledgeProbeDistance > 0.0f && (this.groundState == CharacterGroundState::OnGround || this.groundState == CharacterGroundState::OnSteepGround)){
+        const VectorSingle curVel(this.linearVelocity);
+        VectorSingle probeDir = curVel - up * Dot(curVel.xyz, up.xyz);
+        if(LengthSq(probeDir.xyz) <= 1.0e-6f)
+            probeDir = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), effRot);
+        f32 dropDist = 0.0f;
+        if(this.detectLedgeInternal(world, probeDir, Max(0.05f, this.def.radius + 0.1f), this.ledgeProbeDistance, cacheValid, candMin, candMax, dropDist)){
+            this.onLedge = true;
+            this.ledgeDropDistance = dropDist;
+            const VectorSingle edgeN = SafeNormalizeVec3(-probeDir, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
+            this.ledgeEdgeNormal = f32x4(edgeN, 0.0f);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

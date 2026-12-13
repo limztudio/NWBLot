@@ -1,0 +1,714 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsGpuDispatcherState::appendExportRenderTransformSpans(
+    in PhysicsWorld world,
+    in Span<GpuPhysicsRenderTransformBinding> bindings,
+    in Span<GpuPhysicsExportPose> customPoses,
+    in u32 poseBaseOffset,
+    mut u32 outMaxDstCount
+){
+    outMaxDstCount = cast<u32>(bindings.size());
+    const b8 residentActive = this.hasAnyLiveResidentBodies(world);
+    for(usize bi = 0u; bi < bindings.size(); ++bi){
+        GpuPhysicsRenderTransformBinding b = bindings[bi];
+        const u32 bodyId = b.bodyDestFlags.x;
+        if((bodyId & s_GpuRenderBindingCustomPoseBit) != 0u){
+            const u32 customIdx = bodyId & ~s_GpuRenderBindingCustomPoseBit;
+            if(customIdx >= cast<u32>(customPoses.size()))
+                continue;
+            if(b.bodyDestFlags.y >= outMaxDstCount)
+                outMaxDstCount = b.bodyDestFlags.y + 1u;
+            const u32 poseIdx = cast<u32>(this.m_exportPosesScratch.size()) - poseBaseOffset;
+            this.m_exportPosesScratch.push_back(customPoses[customIdx]);
+            b.bodyDestFlags.x = poseIdx;
+            this.m_exportPoseBindingsScratch.push_back(b);
+            continue;
+        }
+        if(bodyId >= world.m_bodies.size() || !world.m_bodies[bodyId].alive)
+            continue;
+        if(b.bodyDestFlags.y >= outMaxDstCount)
+            outMaxDstCount = b.bodyDestFlags.y + 1u;
+        if(residentActive && cast<usize>(bodyId) < this.m_residentBodyIdToSlotScratch.size()){
+            const u32 resSlot = this.m_residentBodyIdToSlotScratch[bodyId];
+            if(resSlot != s_NullIndex && resSlot < this.m_gpuResidentBodyCount){
+                b.bodyDestFlags.x = resSlot;
+                this.m_exportResBindingsScratch.push_back(b);
+                continue;
+            }
+        }
+        in Body body = world.m_bodies[bodyId];
+        in BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
+        const u32 poseIdx = cast<u32>(this.m_exportPosesScratch.size()) - poseBaseOffset;
+        VectorSingle linVel(0.0f);
+        VectorSingle angVel(0.0f);
+        if(body.localIndex < world.m_solverSets[body.setIndex].states.size()){
+            in BodyState bState = world.m_solverSets[body.setIndex].states[body.localIndex];
+            linVel = VectorSingle(bState.linearVelocity);
+            angVel = VectorSingle(bState.angularVelocity);
+        }
+        VectorSingle originVec(sim.transform.position);
+        VectorSingle rotVec = SafeNormalizeQuat(VectorSingle(sim.transform.rotation));
+        if(b.localOffsetPosFlag.w > 0.5f){
+            const VectorSingle relPos(b.localOffsetPosFlag.x, b.localOffsetPosFlag.y, b.localOffsetPosFlag.z, 0.0f);
+            const VectorSingle relRot = SafeNormalizeQuat(VectorSingle(b.localOffsetRot));
+            const VectorSingle rotatedRelPos = Vector3Rotate(relPos, rotVec);
+            originVec = originVec + rotatedRelPos;
+            rotVec = SafeNormalizeQuat(QuaternionMultiply(rotVec, relRot));
+            linVel = linVel + Cross(angVel, rotatedRelPos);
+        }
+        GpuPhysicsExportPose outPose;
+        outPose.originSleepTime = f32x4(originVec.x, originVec.y, originVec.z, body.sleepTime);
+        outPose.rotation = f32x4(rotVec);
+        outPose.linearVelocityPad = f32x4(linVel.x, linVel.y, linVel.z, 0.0f);
+        this.m_exportPosesScratch.push_back(outPose);
+        b.bodyDestFlags.x = poseIdx;
+        this.m_exportPoseBindingsScratch.push_back(b);
+    }
+}
+
+void PhysicsGpuDispatcherState::reclaimRetiredExportBuffers(mut Device device, mut GpuDescriptorHeap heap){
+    usize keepIdx = 0u;
+    const u16 activeDevGen = device.getDeviceGeneration();
+    for(usize i = 0u; i < this.m_retiredExportBuffers.size(); ++i){
+        RetiredPhysicsGpuExportBuffer entry = this.m_retiredExportBuffers[i];
+        if(!entry.tokenBoundToUsingGraph){
+            in PhysicsGpuExportSubmissionTracker tracker = this.m_exportTrackers[entry.ringSlotIndex];
+            if(entry.retiredFrameStamp != 0u && tracker.lastSubmittedFrameStamp >= entry.retiredFrameStamp){
+                entry.retireAfterTokens = tracker.queueTokens;
+                entry.tokenBoundToUsingGraph = true;
+            }
+            else if(entry.retiredFrameStamp != 0u && tracker.discardedFrameStamp >= entry.retiredFrameStamp){
+                entry.tokenBoundToUsingGraph = true;
+            }
+        }
+        b8 canFree = false;
+        if(entry.tokenBoundToUsingGraph){
+            canFree = true;
+            for(usize ti = 0u; ti < entry.retireAfterTokens.size(); ++ti){
+                in QueueSubmissionToken tok = entry.retireAfterTokens[ti];
+                if(!tok.valid() || !tok.hasPhysicalQueueIdentity() || tok.deviceGeneration != activeDevGen)
+                    continue;
+                if(!device.isSubmissionTokenComplete(tok)){
+                    canFree = false;
+                    break;
+                }
+            }
+        }
+        if(canFree){
+            if(entry.descriptor != GpuDescriptorHandleInvalid())
+                heap.free(entry.descriptor);
+            entry.buffer.reset();
+        }
+        else{
+            this.m_retiredExportBuffers[keepIdx] = entry;
+            ++keepIdx;
+        }
+    }
+    this.m_retiredExportBuffers.resize(keepIdx);
+}
+
+b8 PhysicsGpuDispatcherState::beginRenderExportFrame(in u32 estimatedBindings, in u32 estimatedPoses){
+    if(!this.validateResources() || !this.isReady())
+        return true;
+
+    if(this.m_pipelineCache.valid())
+        this.m_pipelineCache.deref().beginFrame();
+
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!heap.isInitialized())
+        return false;
+
+    this.reclaimRetiredExportBuffers(device, heap);
+    this.m_exportRingIndex = (this.m_exportRingIndex + 1u) % s_PhysicsGpuExportRingSlots;
+    const usize ringIdx = this.m_exportRingIndex;
+    this.m_exportFrameStamp += 1u;
+    this.m_exportGraphBindingCursor = 0u;
+    this.m_exportGraphPoseCursor = 0u;
+    this.m_exportGraphDispatches[ringIdx].clear();
+
+    if(estimatedBindings > 0u){
+        u32 unusedBase = 0u;
+        mut u32 bindGen = this.m_renderBindingBufferGens[ringIdx];
+        mut PhysicsGpuTypedSlot<GpuPhysicsRenderTransformBinding> bindSlot = this.m_renderBindingSlots[ringIdx];
+        if(!this.ensureSuballocatedExportSlot<GpuPhysicsRenderTransformBinding>(
+            graphics,
+            heap,
+            ringIdx,
+            "physics/gpu/render_bindings",
+            Name("physics/gpu/render_bindings"),
+            0u,
+            estimatedBindings,
+            true,
+            bindGen,
+            unusedBase,
+            bindSlot
+        ))
+            return false;
+    }
+    if(estimatedPoses > 0u){
+        u32 unusedPoseBase = 0u;
+        mut u32 poseGen = this.m_exportPoseBufferGens[ringIdx];
+        mut PhysicsGpuTypedSlot<GpuPhysicsExportPose> poseSlot = this.m_exportPoseSlots[ringIdx];
+        if(!this.ensureSuballocatedExportSlot<GpuPhysicsExportPose>(
+            graphics,
+            heap,
+            ringIdx,
+            "physics/gpu/export_poses",
+            Name("physics/gpu/export_poses"),
+            0u,
+            estimatedPoses,
+            true,
+            poseGen,
+            unusedPoseBase,
+            poseSlot
+        ))
+            return false;
+    }
+    return true;
+}
+
+b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
+    mut GpuTaskGraph graph,
+    in PhysicsWorld world,
+    in Span<GpuPhysicsRenderTransformBinding> packedBindings,
+    in Span<GpuPhysicsExportPose> customPoses,
+    in Span<PhysicsBatchExportTargetInput> targets,
+    in Name passIdentityPrefix,
+    in b8 mergeWithPrevious,
+    in b8 allowMergeAcrossConsumerFrontier,
+    in f32 interpolationAlpha,
+    in GpuTaskId dependency,
+    mut GpuTaskId outTaskId
+){
+    outTaskId = GpuTaskId();
+    if(targets.empty() || packedBindings.empty()){
+        outTaskId = dependency;
+        return true;
+    }
+    if(!this.validateResources() || !this.isReady() || !this.ensureExportRenderTransformsPipelines())
+        return false;
+
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!heap.isInitialized())
+        return false;
+
+    const usize ringIdx = this.m_exportRingIndex;
+    this.reclaimRetiredExportBuffers(device, heap);
+
+    this.m_batchExportBindingsScratch.clear();
+    this.m_exportPosesScratch.clear();
+    this.m_batchExportSliceRelBindOffsScratch.clear();
+    this.m_batchExportSliceRelPoseStartsScratch.clear();
+    this.m_batchExportSliceResCountsScratch.clear();
+    this.m_batchExportSlicePoseBindCountsScratch.clear();
+    this.m_batchExportSlicePoseCountsScratch.clear();
+    this.m_batchExportRawDispatchesScratch.clear();
+    this.m_batchExportUniqueTargetsScratch.clear();
+    this.m_batchExportUsesScratch.clear();
+    this.m_batchExportSliceMapScratch.clear();
+    this.m_batchExportTargetSetScratch.clear();
+
+    this.m_batchExportSliceRelBindOffsScratch.reserve(targets.size());
+    this.m_batchExportSliceRelPoseStartsScratch.reserve(targets.size());
+    this.m_batchExportSliceResCountsScratch.reserve(targets.size());
+    this.m_batchExportSlicePoseBindCountsScratch.reserve(targets.size());
+    this.m_batchExportSlicePoseCountsScratch.reserve(targets.size());
+    this.m_batchExportRawDispatchesScratch.reserve(targets.size());
+    this.m_batchExportUniqueTargetsScratch.reserve(targets.size());
+    u32 totalResCount = 0u;
+    u32 totalPoseBindCount = 0u;
+
+    for(usize ti = 0u; ti < targets.size(); ++ti){
+        in PhysicsBatchExportTargetInput t = targets[ti];
+        if(t.bindingCount == 0u)
+            continue;
+        if(!t.targetResource.valid() || !t.targetBuffer.valid() || t.instanceStrideFloat4 < 3u)
+            return false;
+        if(t.bindingOffset > cast<u32>(packedBindings.size()) || t.bindingCount > cast<u32>(packedBindings.size()) - t.bindingOffset)
+            return false;
+
+        const u64 sliceKey = (cast<u64>(t.bindingOffset) << 32u) | cast<u64>(t.bindingCount);
+        usize sliceIdx = this.m_batchExportSliceResCountsScratch.size();
+        const auto sliceIt = this.m_batchExportSliceMapScratch.find(sliceKey);
+        if(sliceIt != this.m_batchExportSliceMapScratch.end())
+            sliceIdx = sliceIt.value();
+        if(sliceIdx == this.m_batchExportSliceResCountsScratch.size()){
+            this.m_exportResBindingsScratch.clear();
+            this.m_exportPoseBindingsScratch.clear();
+            const u32 relPoseStart = cast<u32>(this.m_exportPosesScratch.size());
+            u32 maxDstCount = 0u;
+            this.appendExportRenderTransformSpans(world, packedBindings.subspan(t.bindingOffset, t.bindingCount), customPoses, relPoseStart, maxDstCount);
+            const u32 sResCount = cast<u32>(this.m_exportResBindingsScratch.size());
+            const u32 sPoseBindCount = cast<u32>(this.m_exportPoseBindingsScratch.size());
+            const u32 sPoseCount = cast<u32>(this.m_exportPosesScratch.size()) - relPoseStart;
+            const u32 relBindOff = cast<u32>(this.m_batchExportBindingsScratch.size());
+            for(usize i = 0u; i < this.m_exportResBindingsScratch.size(); ++i)
+                this.m_batchExportBindingsScratch.push_back(this.m_exportResBindingsScratch[i]);
+            for(usize i = 0u; i < this.m_exportPoseBindingsScratch.size(); ++i)
+                this.m_batchExportBindingsScratch.push_back(this.m_exportPoseBindingsScratch[i]);
+
+            this.m_batchExportSliceMapScratch.emplace(sliceKey, sliceIdx);
+            this.m_batchExportSliceRelBindOffsScratch.push_back(relBindOff);
+            this.m_batchExportSliceRelPoseStartsScratch.push_back(relPoseStart);
+            this.m_batchExportSliceResCountsScratch.push_back(sResCount);
+            this.m_batchExportSlicePoseBindCountsScratch.push_back(sPoseBindCount);
+            this.m_batchExportSlicePoseCountsScratch.push_back(sPoseCount);
+            totalResCount += sResCount;
+            totalPoseBindCount += sPoseBindCount;
+        }
+
+        const u32 sResCount = this.m_batchExportSliceResCountsScratch[sliceIdx];
+        const u32 sPoseBindCount = this.m_batchExportSlicePoseBindCountsScratch[sliceIdx];
+        if(sResCount + sPoseBindCount == 0u)
+            continue;
+
+        PhysicsBatchExportTargetDispatch d;
+        d.outBuffer = t.targetBuffer;
+        d.exportMode = t.exportMode;
+        d.strideFloat4 = t.instanceStrideFloat4;
+        d.bindBase = this.m_batchExportSliceRelBindOffsScratch[sliceIdx];
+        d.poseBase = this.m_batchExportSliceRelPoseStartsScratch[sliceIdx];
+        d.baseFloat4Offset = t.baseFloat4Offset;
+        d.resCount = sResCount;
+        d.poseBindCount = sPoseBindCount;
+        d.poseCount = this.m_batchExportSlicePoseCountsScratch[sliceIdx];
+        this.m_batchExportRawDispatchesScratch.push_back(d);
+
+        if(this.m_batchExportTargetSetScratch.find(t.targetResource.index) == this.m_batchExportTargetSetScratch.end()){
+            this.m_batchExportTargetSetScratch.emplace(t.targetResource.index);
+            this.m_batchExportUniqueTargetsScratch.push_back(t.targetResource);
+        }
+    }
+
+    const u32 totalActive = cast<u32>(this.m_batchExportBindingsScratch.size());
+    const u32 totalPoseCount = cast<u32>(this.m_exportPosesScratch.size());
+    if(totalActive == 0u || this.m_batchExportRawDispatchesScratch.empty()){
+        outTaskId = dependency;
+        return true;
+    }
+
+    mut PhysicsGpuExportSubmissionTracker activeTracker = this.m_exportTrackers[ringIdx];
+    u32 bindBase = 0u;
+    mut u32 bindGen = this.m_renderBindingBufferGens[ringIdx];
+    mut PhysicsGpuTypedSlot<GpuPhysicsRenderTransformBinding> activeBindSlot = this.m_renderBindingSlots[ringIdx];
+    if(!this.ensureSuballocatedExportSlot<GpuPhysicsRenderTransformBinding>(
+        graphics,
+        heap,
+        ringIdx,
+        "physics/gpu/render_bindings",
+        Name("physics/gpu/render_bindings"),
+        this.m_exportGraphBindingCursor,
+        totalActive,
+        false,
+        bindGen,
+        bindBase,
+        activeBindSlot
+    )){
+        activeTracker.discard(this.m_exportFrameStamp);
+        return false;
+    }
+    this.m_exportGraphBindingCursor = bindBase + totalActive;
+
+    u32 poseBase = 0u;
+    mut u32 poseGen = this.m_exportPoseBufferGens[ringIdx];
+    mut PhysicsGpuTypedSlot<GpuPhysicsExportPose> activePoseSlot = this.m_exportPoseSlots[ringIdx];
+    if(totalPoseCount > 0u){
+        if(!this.ensureSuballocatedExportSlot<GpuPhysicsExportPose>(
+            graphics,
+            heap,
+            ringIdx,
+            "physics/gpu/export_poses",
+            Name("physics/gpu/export_poses"),
+            this.m_exportGraphPoseCursor,
+            totalPoseCount,
+            false,
+            poseGen,
+            poseBase,
+            activePoseSlot
+        )){
+            activeTracker.discard(this.m_exportFrameStamp);
+            return false;
+        }
+        this.m_exportGraphPoseCursor = poseBase + totalPoseCount;
+    }
+
+    Name taskPrefix = passIdentityPrefix;
+    if(taskPrefix == s_NameNone)
+        taskPrefix = Name("physics/gpu");
+    const Expected<Name> bindUploadName = DeriveName(taskPrefix, ".upload_bindings");
+    const Expected<Name> exportPoseUploadName = DeriveName(taskPrefix, ".upload_export_poses");
+    const Expected<Name> exportTaskName = DeriveName(taskPrefix, ".export_render_transforms");
+    if(!bindUploadName.has_value() || !exportPoseUploadName.has_value() || !exportTaskName.has_value()){
+        activeTracker.discard(this.m_exportFrameStamp);
+        return false;
+    }
+
+    const Expected<Name> bindResIdentityRes = BuildPhysicsExportBufferName("physics/gpu/render_bindings", bindGen);
+    const Expected<Name> poseResIdentityRes = BuildPhysicsExportBufferName("physics/gpu/export_poses", poseGen);
+    if(!bindResIdentityRes.has_value() || !poseResIdentityRes.has_value()){
+        activeTracker.discard(this.m_exportFrameStamp);
+        return false;
+    }
+
+    const u16 activeDevGen = device.getDeviceGeneration();
+    b8 hasTriedImportCompute = false;
+    Optional<GpuExternalCompletionId> computeReady;
+    b8 hasTriedImportExport = false;
+    Optional<GpuExternalCompletionId> exportReady;
+    b8 importedAnyFreshExportBuffer = false;
+    b8 importedAnyFreshComputeBuffer = false;
+
+    b8 bindImportedFresh = false;
+    GpuGraphResourceId bindRes;
+    if(!this.findOrImportPhysicsGraphBuffer(
+        activeBindSlot.buffer(),
+        bindResIdentityRes.value(),
+        "Physics render bindings",
+        taskPrefix,
+        ".export_ready",
+        "Physics export readiness",
+        activeTracker.lastToken,
+        activeDevGen,
+        graph,
+        hasTriedImportExport,
+        exportReady,
+        bindRes,
+        bindImportedFresh
+    )){
+        activeTracker.discard(this.m_exportFrameStamp);
+        return false;
+    }
+    if(bindImportedFresh)
+        importedAnyFreshExportBuffer = true;
+
+    GpuTaskId chainDep = dependency;
+
+    this.m_batchExportUsesScratch.reserve(this.m_batchExportUniqueTargetsScratch.size() + 5u);
+    for(usize ui = 0u; ui < this.m_batchExportUniqueTargetsScratch.size(); ++ui){
+        GpuTaskResourceUse targetUse;
+        targetUse.resource = this.m_batchExportUniqueTargetsScratch[ui];
+        targetUse.requiredState = ResourceStates::UnorderedAccess;
+        targetUse.access = GpuTaskResourceAccess::ReadWrite;
+        this.m_batchExportUsesScratch.push_back(targetUse);
+    }
+
+    GpuTaskResourceUse bindUse;
+    bindUse.resource = bindRes;
+    bindUse.requiredState = ResourceStates::UnorderedAccess;
+    bindUse.access = GpuTaskResourceAccess::Read;
+    this.m_batchExportUsesScratch.push_back(bindUse);
+
+    Vector<GpuExternalCompletionId> exportExtWaits;
+    if(!activeTracker.queueTokens.empty()){
+        if(!this.importExportTrackerWaits(device, taskPrefix, ".export_qwait_", activeDevGen, Span<QueueSubmissionToken>(activeTracker.queueTokens), graph, exportExtWaits)){
+            activeTracker.discard(this.m_exportFrameStamp);
+            return false;
+        }
+    }
+
+    {
+        const auto blobRes = graph.copyUploadElements<GpuPhysicsRenderTransformBinding>(Span<GpuPhysicsRenderTransformBinding>(this.m_batchExportBindingsScratch));
+        if(!blobRes.has_value()){
+            activeTracker.discard(this.m_exportFrameStamp);
+            return false;
+        }
+        GpuTaskSchedulingHint upSched;
+        upSched.cost = GpuTaskCostHint::Tiny;
+        upSched.forceSubmissionBoundary = false;
+        upSched.allowPacketMerge = true;
+        upSched.mergeWithPrevious = mergeWithPrevious && chainDep.valid();
+        upSched.avoidQueueCrossing = mergeWithPrevious;
+        upSched.allowMergeAcrossConsumerFrontier = allowMergeAcrossConsumerFrontier && upSched.mergeWithPrevious;
+        GpuUploadBufferTaskDesc upDesc;
+        upDesc.source = blobRes.value();
+        upDesc.destination = bindRes;
+        upDesc.destinationOffsetBytes = cast<u64>(bindBase) * cast<u64>(cast<u32>(size_of<GpuPhysicsRenderTransformBinding>()));
+        upDesc.finalState = ResourceStates::UnorderedAccess;
+        GpuTaskDesc upTaskDesc;
+        upTaskDesc.setIdentity(bindUploadName.value()).setMarkerLabel("Physics upload bindings").setScheduling(upSched);
+        if(chainDep.valid())
+            upTaskDesc.setDependency(chainDep);
+        if(!exportExtWaits.empty())
+            upTaskDesc.setExternalDependencies(Span<GpuExternalCompletionId>(exportExtWaits));
+        const auto upTaskRes = graph.addUploadBufferTask(upTaskDesc, upDesc);
+        if(!upTaskRes.has_value()){
+            activeTracker.discard(this.m_exportFrameStamp);
+            return false;
+        }
+        chainDep = upTaskRes.value();
+    }
+
+    GpuBuffer<GpuPhysicsBodyOut> resOutHandle;
+    GpuBuffer<GpuPhysicsBodySim> resSimHandle;
+    GpuBuffer<f32x4> resPrevPoseHandle;
+    f32 clampedInterpAlpha = 1.0f;
+    if(totalResCount > 0u){
+        if(this.m_bodyOutSlot.hasValidUav()){
+            resOutHandle = this.m_bodyOutSlot.handle();
+            b8 outImportedFresh = false;
+            GpuGraphResourceId outRes;
+            if(!this.findOrImportPhysicsGraphBuffer(
+                this.m_bodyOutSlot.buffer(),
+                Name("physics/gpu/body_outputs"),
+                "Physics resident body outputs",
+                taskPrefix,
+                ".compute_ready",
+                "Physics compute readiness",
+                this.m_lastComputeToken,
+                activeDevGen,
+                graph,
+                hasTriedImportCompute,
+                computeReady,
+                outRes,
+                outImportedFresh
+            )){
+                activeTracker.discard(this.m_exportFrameStamp);
+                return false;
+            }
+            if(outImportedFresh)
+                importedAnyFreshComputeBuffer = true;
+            GpuTaskResourceUse outUse;
+            outUse.resource = outRes;
+            outUse.requiredState = ResourceStates::UnorderedAccess;
+            outUse.access = GpuTaskResourceAccess::Read;
+            this.m_batchExportUsesScratch.push_back(outUse);
+        }
+        if(this.m_solverBodySimSlot.hasValidUav()){
+            resSimHandle = this.m_solverBodySimSlot.handle();
+            b8 simImportedFresh = false;
+            GpuGraphResourceId simRes;
+            if(!this.findOrImportPhysicsGraphBuffer(
+                this.m_solverBodySimSlot.buffer(),
+                Name("physics/gpu/solver_body_sims"),
+                "Physics resident body sims",
+                taskPrefix,
+                ".compute_ready",
+                "Physics compute readiness",
+                this.m_lastComputeToken,
+                activeDevGen,
+                graph,
+                hasTriedImportCompute,
+                computeReady,
+                simRes,
+                simImportedFresh
+            )){
+                activeTracker.discard(this.m_exportFrameStamp);
+                return false;
+            }
+            if(simImportedFresh)
+                importedAnyFreshComputeBuffer = true;
+            GpuTaskResourceUse simUse;
+            simUse.resource = simRes;
+            simUse.requiredState = ResourceStates::UnorderedAccess;
+            simUse.access = GpuTaskResourceAccess::Read;
+            this.m_batchExportUsesScratch.push_back(simUse);
+        }
+        const f32 candAlpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
+        if(candAlpha < (1.0f - 1.0e-6f) && this.m_resPrevPoseValid && this.m_resPrevPoseSlot.hasValidUav()){
+            clampedInterpAlpha = candAlpha;
+            resPrevPoseHandle = this.m_resPrevPoseSlot.handle();
+            b8 prevPoseImportedFresh = false;
+            GpuGraphResourceId prevPoseRes;
+            if(!this.findOrImportPhysicsGraphBuffer(
+                this.m_resPrevPoseSlot.buffer(),
+                Name("physics/gpu/res_prev_pose"),
+                "Physics resident prev poses",
+                taskPrefix,
+                ".compute_ready",
+                "Physics compute readiness",
+                this.m_lastComputeToken,
+                activeDevGen,
+                graph,
+                hasTriedImportCompute,
+                computeReady,
+                prevPoseRes,
+                prevPoseImportedFresh
+            )){
+                activeTracker.discard(this.m_exportFrameStamp);
+                return false;
+            }
+            if(prevPoseImportedFresh)
+                importedAnyFreshComputeBuffer = true;
+            GpuTaskResourceUse prevPoseUse;
+            prevPoseUse.resource = prevPoseRes;
+            prevPoseUse.requiredState = ResourceStates::UnorderedAccess;
+            prevPoseUse.access = GpuTaskResourceAccess::Read;
+            this.m_batchExportUsesScratch.push_back(prevPoseUse);
+        }
+    }
+
+    GpuBuffer<GpuPhysicsExportPose> exportPoseHandle;
+    if(totalPoseBindCount > 0u && totalPoseCount > 0u && activePoseSlot.hasValidUav()){
+        exportPoseHandle = activePoseSlot.handle();
+        b8 poseImportedFresh = false;
+        GpuGraphResourceId poseRes;
+        if(!this.findOrImportPhysicsGraphBuffer(
+            activePoseSlot.buffer(),
+            poseResIdentityRes.value(),
+            "Physics export poses",
+            taskPrefix,
+            ".export_ready",
+            "Physics export readiness",
+            activeTracker.lastToken,
+            activeDevGen,
+            graph,
+            hasTriedImportExport,
+            exportReady,
+            poseRes,
+            poseImportedFresh
+        )){
+            activeTracker.discard(this.m_exportFrameStamp);
+            return false;
+        }
+        if(poseImportedFresh)
+            importedAnyFreshExportBuffer = true;
+        GpuTaskResourceUse poseUse;
+        poseUse.resource = poseRes;
+        poseUse.requiredState = ResourceStates::UnorderedAccess;
+        poseUse.access = GpuTaskResourceAccess::Read;
+        this.m_batchExportUsesScratch.push_back(poseUse);
+
+        const auto poseBlobRes = graph.copyUploadElements<GpuPhysicsExportPose>(Span<GpuPhysicsExportPose>(this.m_exportPosesScratch));
+        if(!poseBlobRes.has_value()){
+            activeTracker.discard(this.m_exportFrameStamp);
+            return false;
+        }
+        GpuTaskSchedulingHint upSched;
+        upSched.cost = GpuTaskCostHint::Tiny;
+        upSched.forceSubmissionBoundary = false;
+        upSched.allowPacketMerge = true;
+        upSched.mergeWithPrevious = mergeWithPrevious && chainDep.valid();
+        upSched.avoidQueueCrossing = mergeWithPrevious;
+        upSched.allowMergeAcrossConsumerFrontier = allowMergeAcrossConsumerFrontier && upSched.mergeWithPrevious;
+        GpuUploadBufferTaskDesc poseUpDesc;
+        poseUpDesc.source = poseBlobRes.value();
+        poseUpDesc.destination = poseRes;
+        poseUpDesc.destinationOffsetBytes = cast<u64>(poseBase) * cast<u64>(cast<u32>(size_of<GpuPhysicsExportPose>()));
+        poseUpDesc.finalState = ResourceStates::UnorderedAccess;
+        GpuTaskDesc poseUpTaskDesc;
+        poseUpTaskDesc.setIdentity(exportPoseUploadName.value()).setMarkerLabel("Physics upload export poses").setScheduling(upSched);
+        if(chainDep.valid())
+            poseUpTaskDesc.setDependency(chainDep);
+        if(poseImportedFresh && !exportExtWaits.empty())
+            poseUpTaskDesc.setExternalDependencies(Span<GpuExternalCompletionId>(exportExtWaits));
+        const auto poseUpRes = graph.addUploadBufferTask(poseUpTaskDesc, poseUpDesc);
+        if(!poseUpRes.has_value()){
+            activeTracker.discard(this.m_exportFrameStamp);
+            return false;
+        }
+        chainDep = poseUpRes.value();
+    }
+
+    Vector<GpuExternalCompletionId> computeExtWaits;
+    if(importedAnyFreshComputeBuffer && !this.m_activeComputeTokens.empty()){
+        if(!this.importExportTrackerWaits(device, taskPrefix, ".compute_qwait_", activeDevGen, Span<QueueSubmissionToken>(this.m_activeComputeTokens), graph, computeExtWaits)){
+            activeTracker.discard(this.m_exportFrameStamp);
+            return false;
+        }
+    }
+
+    mut Vector<PhysicsBatchExportTargetDispatch> ringDispatches = this.m_exportGraphDispatches[ringIdx];
+    const usize dispatchOffset = ringDispatches.size();
+    const usize dispatchCount = this.m_batchExportRawDispatchesScratch.size();
+    ringDispatches.reserve(dispatchOffset + dispatchCount);
+    for(usize di = 0u; di < dispatchCount; ++di){
+        PhysicsBatchExportTargetDispatch d = this.m_batchExportRawDispatchesScratch[di];
+        d.bindBase += bindBase;
+        d.poseBase += poseBase;
+        ringDispatches.push_back(d);
+    }
+
+    PhysicsExportRenderTransformsBatchState batchState;
+    batchState.bindings = activeBindSlot.handle();
+    batchState.resOuts = resOutHandle;
+    batchState.resSims = resSimHandle;
+    batchState.resPrevPoses = resPrevPoseHandle;
+    batchState.resBodyCount = this.m_gpuResidentBodyCount;
+    batchState.exportPoses = exportPoseHandle;
+    batchState.interpAlpha = clampedInterpAlpha;
+    batchState.ringIndex = ringIdx;
+    batchState.dispatchOffset = dispatchOffset;
+    batchState.dispatchCount = dispatchCount;
+    const u64 exportFrameStamp = this.m_exportFrameStamp;
+
+    GpuTaskSchedulingHint taskSched;
+    taskSched.cost = GpuTaskCostHint::Tiny;
+    taskSched.forceSubmissionBoundary = false;
+    taskSched.allowPacketMerge = true;
+    taskSched.mergeWithPrevious = mergeWithPrevious && chainDep.valid();
+    taskSched.avoidQueueCrossing = mergeWithPrevious;
+    taskSched.allowMergeAcrossConsumerFrontier = allowMergeAcrossConsumerFrontier && taskSched.mergeWithPrevious;
+
+    GpuTaskDesc taskDesc;
+    taskDesc.setIdentity(exportTaskName.value()).setMarkerLabel("Physics export render transforms").setScheduling(taskSched);
+    if(chainDep.valid())
+        taskDesc.setDependency(chainDep);
+    if(!computeExtWaits.empty())
+        taskDesc.setExternalDependencies(Span<GpuExternalCompletionId>(computeExtWaits));
+    taskDesc.setResourceUses(Span<GpuTaskResourceUse>(this.m_batchExportUsesScratch.data(), this.m_batchExportUsesScratch.size()));
+    GpuGraphComputePass exportPass(graph, taskDesc, graphics, this.m_pipelineCache.deref());
+    exportPass.setRequiresPrimaryGraphicsQueue(mergeWithPrevious);
+    exportPass.setAccepted(lambda[mut activeTracker, in exportFrameStamp](in QueueSubmissionToken token) -> void{
+        activeTracker.accept(token, exportFrameStamp);
+    });
+    exportPass.setDiscarded(lambda[mut activeTracker, in exportFrameStamp]() -> void{
+        activeTracker.discard(exportFrameStamp);
+    });
+    const auto addRes = exportPass.submitBatch(
+        lambda[in this, in batchState](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext recordContext) -> b8{
+            if(batchState.dispatchCount == 0u || batchState.ringIndex >= s_PhysicsGpuExportRingSlots)
+                return false;
+            in Vector<PhysicsBatchExportTargetDispatch> dispatches = this.m_exportGraphDispatches[batchState.ringIndex];
+            if(batchState.dispatchOffset > dispatches.size() || batchState.dispatchCount > dispatches.size() - batchState.dispatchOffset)
+                return false;
+            for(usize di = 0u; di < batchState.dispatchCount; ++di){
+                in PhysicsBatchExportTargetDispatch d = dispatches[batchState.dispatchOffset + di];
+                if(!RecordExportRenderTransformsDispatchesBody(
+                    ctx,
+                    batchState.bindings,
+                    batchState.resOuts,
+                    batchState.resSims,
+                    batchState.resPrevPoses,
+                    batchState.resBodyCount,
+                    batchState.exportPoses,
+                    d.poseCount,
+                    d.outBuffer,
+                    d.exportMode,
+                    d.strideFloat4,
+                    batchState.interpAlpha,
+                    d.bindBase,
+                    d.poseBase,
+                    d.baseFloat4Offset,
+                    d.resCount,
+                    d.poseBindCount
+                ))
+                    return false;
+            }
+            return true;
+        }
+    );
+    if(!addRes.has_value() || !addRes.value().valid()){
+        ringDispatches.resize(dispatchOffset);
+        activeTracker.discard(this.m_exportFrameStamp);
+        return false;
+    }
+
+    outTaskId = addRes.value();
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

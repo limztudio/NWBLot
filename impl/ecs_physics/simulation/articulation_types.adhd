@@ -1,0 +1,779 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/buoyancy.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> ArticulationJointType{
+    Fixed = 0u,
+    Revolute = 1u,
+    Prismatic = 2u,
+    Universal = 3u,
+    Spherical = 4u,
+    Planar = 5u,
+    Helical = 6u,
+    kCount
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SpatialVec{
+    public f32x4 ang(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 lin(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class SpatialMat6{
+    public Mat3 tl;
+    public Mat3 tr;
+    public Mat3 bl;
+    public Mat3 br;
+
+    public SpatialMat6(){
+        this.tl = Mat3();
+        this.tr = Mat3();
+        this.bl = Mat3();
+        this.br = Mat3();
+    }
+}
+
+MatrixSingle Matrix3FromMat3(in Mat3 m){
+    return MatrixSingle(VectorSingle(m.row0), VectorSingle(m.row1), VectorSingle(m.row2));
+}
+
+Mat3 Mat3FromMatrix3(in MatrixSingle m){
+    return Mat3(m[0u], m[1u], m[2u]);
+}
+
+SpatialVec SpatialVecMake(in VectorSingle a, in VectorSingle l){
+    SpatialVec r;
+    r.ang = f32x4(a, 0.0f);
+    r.lin = f32x4(l, 0.0f);
+    return r;
+}
+
+SpatialVec SpatialAdd(in SpatialVec a, in SpatialVec b){
+    SpatialVec r;
+    r.ang = f32x4(VectorSingle(a.ang) + VectorSingle(b.ang), 0.0f);
+    r.lin = f32x4(VectorSingle(a.lin) + VectorSingle(b.lin), 0.0f);
+    return r;
+}
+
+SpatialVec SpatialSub(in SpatialVec a, in SpatialVec b){
+    SpatialVec r;
+    r.ang = f32x4(VectorSingle(a.ang) - VectorSingle(b.ang), 0.0f);
+    r.lin = f32x4(VectorSingle(a.lin) - VectorSingle(b.lin), 0.0f);
+    return r;
+}
+
+SpatialVec SpatialScale(in SpatialVec a, in f32 s){
+    SpatialVec r;
+    r.ang = f32x4(VectorSingle(a.ang) * s, 0.0f);
+    r.lin = f32x4(VectorSingle(a.lin) * s, 0.0f);
+    return r;
+}
+
+f32 SpatialDot(in SpatialVec a, in SpatialVec b){
+    return Dot(VectorSingle(a.ang).xyz, VectorSingle(b.ang).xyz) + Dot(VectorSingle(a.lin).xyz, VectorSingle(b.lin).xyz);
+}
+
+SpatialVec SpatialCrossMotion(in SpatialVec v, in SpatialVec m){
+    const VectorSingle va(v.ang);
+    const VectorSingle vl(v.lin);
+    const VectorSingle ma(m.ang);
+    const VectorSingle ml(m.lin);
+    return SpatialVecMake(Cross(va, ma), Cross(va, ml) + Cross(vl, ma));
+}
+
+SpatialVec SpatialCrossForce(in SpatialVec v, in SpatialVec f){
+    const VectorSingle va(v.ang);
+    const VectorSingle vl(v.lin);
+    const VectorSingle fa(f.ang);
+    const VectorSingle fl(f.lin);
+    return SpatialVecMake(Cross(va, fa) + Cross(vl, fl), Cross(va, fl));
+}
+
+SpatialVec SpatialMulMat6Vec(in SpatialMat6 m, in SpatialVec v){
+    const VectorSingle va(v.ang);
+    const VectorSingle vl(v.lin);
+    const MatrixSingle tl = Matrix3FromMat3(m.tl);
+    const MatrixSingle tr = Matrix3FromMat3(m.tr);
+    const MatrixSingle bl = Matrix3FromMat3(m.bl);
+    const MatrixSingle br = Matrix3FromMat3(m.br);
+    return SpatialVecMake(Matrix3MulVec(tl, va) + Matrix3MulVec(tr, vl), Matrix3MulVec(bl, va) + Matrix3MulVec(br, vl));
+}
+
+SpatialMat6 SpatialMat6Add(in SpatialMat6 a, in SpatialMat6 b){
+    SpatialMat6 r;
+    r.tl = Mat3FromMatrix3(Matrix3Add(Matrix3FromMat3(a.tl), Matrix3FromMat3(b.tl)));
+    r.tr = Mat3FromMatrix3(Matrix3Add(Matrix3FromMat3(a.tr), Matrix3FromMat3(b.tr)));
+    r.bl = Mat3FromMatrix3(Matrix3Add(Matrix3FromMat3(a.bl), Matrix3FromMat3(b.bl)));
+    r.br = Mat3FromMatrix3(Matrix3Add(Matrix3FromMat3(a.br), Matrix3FromMat3(b.br)));
+    return r;
+}
+
+SpatialMat6 SpatialMat6Sub(in SpatialMat6 a, in SpatialMat6 b){
+    SpatialMat6 r;
+    r.tl = Mat3FromMatrix3(Matrix3Sub(Matrix3FromMat3(a.tl), Matrix3FromMat3(b.tl)));
+    r.tr = Mat3FromMatrix3(Matrix3Sub(Matrix3FromMat3(a.tr), Matrix3FromMat3(b.tr)));
+    r.bl = Mat3FromMatrix3(Matrix3Sub(Matrix3FromMat3(a.bl), Matrix3FromMat3(b.bl)));
+    r.br = Mat3FromMatrix3(Matrix3Sub(Matrix3FromMat3(a.br), Matrix3FromMat3(b.br)));
+    return r;
+}
+
+SpatialMat6 SpatialMat6FromOuter(in SpatialVec u, in SpatialVec v, in f32 scale){
+    const VectorSingle ua = VectorSingle(u.ang) * scale;
+    const VectorSingle ul = VectorSingle(u.lin) * scale;
+    const VectorSingle va = VectorSingle(v.ang);
+    const VectorSingle vl = VectorSingle(v.lin);
+    SpatialMat6 m;
+    m.tl = Mat3(va * ua.x, va * ua.y, va * ua.z);
+    m.tr = Mat3(vl * ua.x, vl * ua.y, vl * ua.z);
+    m.bl = Mat3(va * ul.x, va * ul.y, va * ul.z);
+    m.br = Mat3(vl * ul.x, vl * ul.y, vl * ul.z);
+    return m;
+}
+
+SpatialMat6 SpatialInertiaMatrix(in f32 mass, in VectorSingle comLocal, in SymMat3 inertiaLocal){
+    const MatrixSingle cSkew = Matrix3SkewSymmetric(comLocal);
+    const MatrixSingle cSkewT = Matrix3Transpose(cSkew);
+    const MatrixSingle mC = Matrix3Scale(cSkew, mass);
+    const MatrixSingle mCT = Matrix3Scale(cSkewT, mass);
+    const MatrixSingle rotPart = Matrix3Add(
+        Matrix3FromSymMat3(inertiaLocal),
+        Matrix3Scale(Matrix3Mul(cSkew, cSkewT), mass)
+    );
+    SpatialMat6 m;
+    m.tl = Mat3FromMatrix3(rotPart);
+    m.tr = Mat3FromMatrix3(mC);
+    m.bl = Mat3FromMatrix3(mCT);
+    m.br = Mat3(
+        VectorSingle(mass, 0.0f, 0.0f, 0.0f),
+        VectorSingle(0.0f, mass, 0.0f, 0.0f),
+        VectorSingle(0.0f, 0.0f, mass, 0.0f)
+    );
+    return m;
+}
+
+SpatialVec SpatialTransformMotionP2C(in VectorSingle relPos, in VectorSingle relRot, in SpatialVec vParent){
+    const VectorSingle qInv = QuaternionConjugate(relRot);
+    const VectorSingle wC = Vector3Rotate(VectorSingle(vParent.ang), qInv);
+    const VectorSingle vC = Vector3Rotate(VectorSingle(vParent.lin) + Cross(VectorSingle(vParent.ang), relPos), qInv);
+    return SpatialVecMake(wC, vC);
+}
+
+SpatialVec SpatialTransformForceC2P(in VectorSingle relPos, in VectorSingle relRot, in SpatialVec fChild){
+    const VectorSingle fP = Vector3Rotate(VectorSingle(fChild.lin), relRot);
+    const VectorSingle tP = Vector3Rotate(VectorSingle(fChild.ang), relRot) + Cross(relPos, fP);
+    return SpatialVecMake(tP, fP);
+}
+
+MatrixSingle MulSkewLeft(in VectorSingle r, in MatrixSingle m){
+    const VectorSingle r0 = m[0u];
+    const VectorSingle r1 = m[1u];
+    const VectorSingle r2 = m[2u];
+    return MatrixSingle(
+        r2 * r.y - r1 * r.z,
+        r0 * r.z - r2 * r.x,
+        r1 * r.x - r0 * r.y
+    );
+}
+
+MatrixSingle MulSkewRight(in MatrixSingle m, in VectorSingle r){
+    return MatrixSingle(
+        Cross(m[0u], r),
+        Cross(m[1u], r),
+        Cross(m[2u], r)
+    );
+}
+
+SpatialMat6 SpatialTransformInertiaC2P(in VectorSingle relPos, in VectorSingle relRot, in SpatialMat6 iaChild){
+    const MatrixSingle rMat = MatrixRotationQuaternion(relRot);
+    const MatrixSingle rT = Matrix3Transpose(rMat);
+    const MatrixSingle jr = Matrix3Mul(rMat, Matrix3Mul(Matrix3FromMat3(iaChild.tl), rT));
+    const MatrixSingle cr = Matrix3Mul(rMat, Matrix3Mul(Matrix3FromMat3(iaChild.tr), rT));
+    const MatrixSingle mr = Matrix3Mul(rMat, Matrix3Mul(Matrix3FromMat3(iaChild.br), rT));
+
+    const MatrixSingle trOut = Matrix3Add(cr, MulSkewLeft(relPos, mr));
+    const MatrixSingle blOut = Matrix3Transpose(trOut);
+    const MatrixSingle tlOut = Matrix3Add(Matrix3Sub(jr, MulSkewRight(cr, relPos)), MulSkewLeft(relPos, blOut));
+
+    SpatialMat6 outM;
+    outM.br = Mat3FromMatrix3(mr);
+    outM.tr = Mat3FromMatrix3(trOut);
+    outM.bl = Mat3FromMatrix3(blOut);
+    outM.tl = Mat3FromMatrix3(tlOut);
+    return outM;
+}
+
+b8 TryInvertSymmetricMat3Simd(in MatrixSingle m, mut MatrixSingle outInv){
+    const VectorSingle r0 = m[0u];
+    const VectorSingle r1 = m[1u];
+    const VectorSingle r2 = m[2u];
+    const VectorSingle c0 = Cross(r1, r2);
+    const VectorSingle c1 = Cross(r2, r0);
+    const VectorSingle c2 = Cross(r0, r1);
+    const f32 det = Dot(r0.xyz, c0.xyz);
+    if(!IsFinite(VectorSingle(det)) || Abs(VectorSingle(det)).x <= 1.0e-18f)
+        return false;
+    const f32 invDet = 1.0f / det;
+    if(!IsFinite(VectorSingle(invDet)))
+        return false;
+    const VectorSingle vInvDet = VectorReplicate(invDet);
+    outInv = MatrixSingle(c0 * vInvDet, c1 * vInvDet, c2 * vInvDet);
+    return true;
+}
+
+class Spatial6x6Factor{
+    public Mat3 invA;
+    public Mat3 kMat;
+    public Mat3 kT;
+    public Mat3 invS;
+    public b8 valid = false;
+}
+
+Spatial6x6Factor FactorSpatial6x6(in SpatialMat6 mat){
+    Spatial6x6Factor f;
+    MatrixSingle a = Matrix3FromMat3(mat.tl);
+    const MatrixSingle b = Matrix3FromMat3(mat.tr);
+    const MatrixSingle c = Matrix3FromMat3(mat.bl);
+    const MatrixSingle d = Matrix3FromMat3(mat.br);
+    a = Matrix3Add(a, Matrix3FromSymMat3(SymMat3(1.0e-6f, 0.0f, 0.0f, 1.0e-6f, 0.0f, 1.0e-6f)));
+
+    MatrixSingle invA = MatrixSingle();
+    if(!TryInvertSymmetricMat3Simd(a, invA))
+        return f;
+
+    const MatrixSingle k = Matrix3Mul(c, invA);
+    const MatrixSingle kT = Matrix3Mul(invA, b);
+    MatrixSingle s = Matrix3Sub(d, Matrix3Mul(k, b));
+    s = Matrix3Add(s, Matrix3FromSymMat3(SymMat3(1.0e-6f, 0.0f, 0.0f, 1.0e-6f, 0.0f, 1.0e-6f)));
+
+    MatrixSingle invS = MatrixSingle();
+    if(!TryInvertSymmetricMat3Simd(s, invS))
+        return f;
+
+    f.invA = Mat3FromMatrix3(invA);
+    f.kMat = Mat3FromMatrix3(k);
+    f.kT = Mat3FromMatrix3(kT);
+    f.invS = Mat3FromMatrix3(invS);
+    f.valid = true;
+    return f;
+}
+
+SpatialVec SolveSpatial6x6Factor(in Spatial6x6Factor factor, in SpatialVec rhs){
+    if(!factor.valid)
+        return SpatialVec();
+    const VectorSingle x0 = Matrix3MulVec(Matrix3FromMat3(factor.invA), VectorSingle(rhs.ang));
+    const VectorSingle rhs1 = VectorSingle(rhs.lin) - Matrix3MulVec(Matrix3FromMat3(factor.kMat), VectorSingle(rhs.ang));
+    const VectorSingle y1 = Matrix3MulVec(Matrix3FromMat3(factor.invS), rhs1);
+    const VectorSingle y0 = x0 - Matrix3MulVec(Matrix3FromMat3(factor.kT), y1);
+    if(!IsFinite(y0.xyz) || !IsFinite(y1.xyz))
+        return SpatialVec();
+    return SpatialVecMake(y0, y1);
+}
+
+SpatialVec SolveSpatial6x6(in SpatialMat6 mat, in SpatialVec rhs){
+    return SolveSpatial6x6Factor(FactorSpatial6x6(mat), rhs);
+}
+
+b8 InvertArticulationDMatrix(in Array<f32, 9u> dMat, in u32 dofCount, mut Array<f32, 9u> outDInv){
+    for(usize k = 0u; k < 9u; ++k)
+        outDInv[k] = 0.0f;
+    if(dofCount == 0u)
+        return false;
+    if(dofCount == 1u){
+        const f32 d0 = dMat[0u];
+        if(d0 <= 1.0e-9f)
+            return false;
+        outDInv[0u] = 1.0f / d0;
+        return true;
+    }
+    if(dofCount == 2u){
+        const f32 a00 = dMat[0u];
+        const f32 a01 = dMat[1u];
+        const f32 a10 = dMat[3u];
+        const f32 a11 = dMat[4u];
+        const f32 det = a00 * a11 - a01 * a10;
+        if(Abs(VectorSingle(det)).x <= 1.0e-11f)
+            return false;
+        const f32 invDet = 1.0f / det;
+        outDInv[0u] = a11 * invDet;
+        outDInv[1u] = -a01 * invDet;
+        outDInv[3u] = -a10 * invDet;
+        outDInv[4u] = a00 * invDet;
+        return true;
+    }
+    const MatrixSingle m(
+        VectorSingle(dMat[0u], dMat[1u], dMat[2u], 0.0f),
+        VectorSingle(dMat[3u], dMat[4u], dMat[5u], 0.0f),
+        VectorSingle(dMat[6u], dMat[7u], dMat[8u], 0.0f)
+    );
+    MatrixSingle invM = MatrixSingle();
+    if(!TryInvertSymmetricMat3Simd(m, invM))
+        return false;
+    const VectorSingle r0 = invM[0u];
+    const VectorSingle r1 = invM[1u];
+    const VectorSingle r2 = invM[2u];
+    if(!IsFinite(r0) || !IsFinite(r1) || !IsFinite(r2))
+        return false;
+    outDInv[0u] = r0.x; outDInv[1u] = r0.y; outDInv[2u] = r0.z;
+    outDInv[3u] = r1.x; outDInv[4u] = r1.y; outDInv[5u] = r1.z;
+    outDInv[6u] = r2.x; outDInv[7u] = r2.y; outDInv[8u] = r2.z;
+    return true;
+}
+
+VectorSingle ArticulationQuatFromRotVec(in VectorSingle rotVec){
+    const f32 angSq = LengthSq(rotVec.xyz);
+    if(angSq <= 1.0e-12f)
+        return VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    const f32 ang = Sqrt(VectorSingle(angSq)).x;
+    return QuaternionRotationNormal(rotVec * (1.0f / ang), ang);
+}
+
+void ResolveArticulationLinkJointBasis(in ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2){
+    outAxis0 = SafeNormalizeVec3(VectorSingle(d.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    const VectorSingle rawSec = VectorSingle(d.jointAxisSecondaryLocal);
+    const VectorSingle perp = rawSec - outAxis0 * Dot(outAxis0.xyz, rawSec.xyz);
+    if(LengthSq(VectorSingle(perp, 0.0f).xyz) > s_NormalizeEpsilonSq){
+        outAxis1 = SafeNormalizeVec3(perp, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outAxis2 = SafeNormalizeVec3(Cross(outAxis0, outAxis1), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    }
+    else{
+        ComputeTangentBasis(outAxis0, outAxis1, outAxis2);
+    }
+}
+
+VectorSingle ArticulationRotVecFromQuat(in VectorSingle qIn){
+    VectorSingle q = SafeNormalizeQuat(qIn);
+    if(q.w < 0.0f)
+        q = -q;
+    const VectorSingle v(q.x, q.y, q.z, 0.0f);
+    const f32 vLen = Length(v.xyz);
+    if(vLen <= 1.0e-7f)
+        return v * 2.0f;
+    const f32 ang = 2.0f * ATan2(VectorSingle(vLen), VectorSingle(q.w)).x;
+    return v * (ang / vLen);
+}
+
+void DecomposeSwingTwistAroundAxis(
+    in VectorSingle qIn,
+    in VectorSingle twistAxis,
+    in VectorSingle swingAxisY,
+    in VectorSingle swingAxisZ,
+    mut f32 outTwistAngle,
+    mut f32 outSwingY,
+    mut f32 outSwingZ
+){
+    VectorSingle qSwing(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle qTwist(0.0f, 0.0f, 0.0f, 1.0f);
+    DecomposeSwingTwist(qIn, twistAxis, qSwing, qTwist);
+    const f32 imagMag = Dot(qTwist.xyz, twistAxis.xyz);
+    outTwistAngle = 2.0f * ATan2(VectorSingle(Abs(VectorSingle(imagMag)).x), VectorSingle(Max(1.0e-6f, qTwist.w))).x;
+    if(imagMag < 0.0f)
+        outTwistAngle = -outTwistAngle;
+    const VectorSingle rvSwing = ArticulationRotVecFromQuat(qSwing);
+    outSwingY = Dot(rvSwing.xyz, swingAxisY.xyz);
+    outSwingZ = Dot(rvSwing.xyz, swingAxisZ.xyz);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ArticulationLinkDef{
+    public u32 parentIndex = s_NullIndex;
+    public ArticulationJointType jointType = ArticulationJointType::Revolute;
+    public Transform3D parentToJoint;
+    public Transform3D jointToChild;
+    public f32x4 jointAxisLocal(0.0f, 0.0f, 1.0f, 0.0f);
+    public f32x4 jointAxisSecondaryLocal(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32 mass = 1.0f;
+    public f32x4 comLocal(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 inertiaDiag(0.1f, 0.1f, 0.1f, 0.0f);
+    public SymMat3 inertiaTensor;
+    public b8 useFullInertiaTensor = false;
+    public b8 enableLimit = false;
+    public f32x4 lowerLimits(-s_Pi, -s_Pi, -s_Pi, 0.0f);
+    public f32x4 upperLimits(s_Pi, s_Pi, s_Pi, 0.0f);
+    public f32 limitStiffness = 0.0f;
+    public f32 limitDamping = 0.0f;
+    public b8 enableDrive = false;
+    public f32x4 driveTargetPos3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 driveTargetVel3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 jointDamping = 0.0f;
+    public f32 jointFriction = 0.0f;
+    public f32 limitRestitution = 0.0f;
+    [transient]
+    public BodyId proxyBodyId;
+    public f32 screwPitch = 0.0f;
+    public u8 limitDofMask = 0x7u;
+    public u8 driveDofMask = 0x7u;
+    public f32x4 driveStiffness3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 driveDamping3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 driveMaxForce3(1.0e6f, 1.0e6f, 1.0e6f, 0.0f);
+    public f32x4 armature(0.0f, 0.0f, 0.0f, 0.0f);
+    public b8 useImplicitDrive = true;
+    public b8 useEllipticConeLimit = false;
+    public f32x4 driveTargetQuat(0.0f, 0.0f, 0.0f, 1.0f);
+    public b8 useQuatDrive = false;
+    public f32 breakForce = 0.0f;
+    public f32 breakTorque = 0.0f;
+    public f32x4 maxVelocity3(0.0f, 0.0f, 0.0f, 0.0f);
+    public b8 floatingRoot = false;
+}
+
+class ArticulationLinkState{
+    public f32x4 q3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 qd3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 qdd3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 externalTau3(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 jointRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 measuredJointTorque3(0.0f, 0.0f, 0.0f, 0.0f);
+    public SpatialVec measuredReactionForce;
+    public Transform3D worldTransform;
+    public SpatialVec spatialVelocity;
+    public SpatialVec externalForce;
+    public b8 jointBroken = false;
+    public b8 isKinematic = false;
+    public f32x4 kinematicTargetVel3(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class ArticulationMimicConstraint{
+    public u32 linkIndex = 0u;
+    public u32 dofIndex = 0u;
+    public u32 targetLinkIndex = 0u;
+    public u32 targetDofIndex = 0u;
+    public f32 gearRatio = 1.0f;
+    public f32 offset = 0.0f;
+    public f32 compliance = 0.0f;
+    public b8 enabled = true;
+}
+
+class ArticulationTendonConstraint{
+    public FixedVector<u32, 8u> linkIndices;
+    public FixedVector<u32, 8u> dofIndices;
+    public FixedVector<f32, 8u> coefficients;
+    public f32 restLength = 0.0f;
+    public f32 lowerLimit = -s_MaxF32;
+    public f32 upperLimit = s_MaxF32;
+    public f32 compliance = 0.0f;
+    public b8 isEquality = true;
+    public b8 enabled = true;
+}
+
+class ArticulationSpatialTendonAttachment{
+    public u32 linkIndex = 0u;
+    public f32x4 localPoint(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class ArticulationSpatialTendon{
+    public FixedVector<ArticulationSpatialTendonAttachment, 8u> attachments;
+    public f32 restLength = 0.0f;
+    public f32 lowerLimit = 0.0f;
+    public f32 upperLimit = s_MaxF32;
+    public f32 stiffness = 0.0f;
+    public f32 damping = 0.0f;
+    public f32 compliance = 0.0f;
+    public b8 isEquality = true;
+    public b8 enabled = true;
+}
+
+class ArticulationLoopConstraint{
+    public u32 linkIndexA = 0u;
+    public u32 linkIndexB = 0u;
+    public f32x4 localAnchorA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localAnchorB(0.0f, 0.0f, 0.0f, 0.0f);
+    public b8 lockOrientation = false;
+    public f32x4 relOrientation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32 compliance = 0.0f;
+    public b8 enabled = true;
+}
+
+class ArticulationRigidBodyConstraint{
+    public u32 linkIndex = 0u;
+    [transient]
+    public BodyId bodyId;
+    public f32x4 localAnchorLink(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localAnchorBody(0.0f, 0.0f, 0.0f, 0.0f);
+    public b8 lockOrientation = false;
+    public f32x4 relOrientation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32 compliance = 0.0f;
+    public b8 enabled = true;
+}
+
+class ArticulationJointBreakEvent{
+    public u32 linkIndex = 0u;
+    public f32 forceMagnitude = 0.0f;
+    public f32 torqueMagnitude = 0.0f;
+}
+
+class ArticulationImuSensor{
+    public u32 linkIndex = 0u;
+    public Transform3D localPose;
+    public f32x4 linearAccel(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 angularVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 orientation(0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+class ArticulationForceTorqueSensor{
+    public u32 linkIndex = 0u;
+    public Transform3D localPose;
+    public f32x4 force(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 torque(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class ArticulationContactSensor{
+    public u32 linkIndex = 0u;
+    public u32 contactCount = 0u;
+    public f32 totalNormalImpulse = 0.0f;
+    public f32x4 averageContactPoint(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 averageContactNormal(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+enum<u8> ArticulationIkMethod{
+    Dls = 0u,
+    Ccd = 1u,
+    Fabrik = 2u,
+    kCount = 3u
+}
+
+class ArticulationIkTarget{
+    public u32 linkIndex = 0u;
+    public f32x4 localOffset(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 targetPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 targetRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public b8 matchPosition = true;
+    public b8 matchRotation = false;
+    public f32 positionWeight = 1.0f;
+    public f32 rotationWeight = 0.5f;
+}
+
+class ArticulationIkParams{
+    public ArticulationIkMethod method = ArticulationIkMethod::Dls;
+    public u32 maxIterations = 24u;
+    public f32 positionTolerance = 1.0e-3f;
+    public f32 rotationTolerance = 1.0e-2f;
+    public f32 damping = 0.05f;
+    public f32 stepScale = 1.0f;
+    public b8 enforceLimits = true;
+}
+
+class ArticulationIkResult{
+    public b8 converged = false;
+    public u32 iterations = 0u;
+    public f32 maxPositionError = 0.0f;
+    public f32 maxRotationError = 0.0f;
+}
+
+class ArticulationEffMassNode{
+    public usize linkIdx = 0u;
+    public f32x4 uVal(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class ArticulationContactConstraint{
+    public usize linkIdx = 0u;
+    public BodyId hitBodyId;
+    public ShapeId linkShapeId;
+    public ShapeId hitShapeId;
+    public u64 warmKey = 0u;
+    public u32 hitTriangleIndex = s_NullIndex;
+    public f32x4 ptA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 ptB(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 normalOut(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32x4 nA2B(0.0f, -1.0f, 0.0f, 0.0f);
+    public f32 depth = 0.0f;
+    public f32 friction = 0.5f;
+    public f32 staticFriction = 0.5f;
+    public f32 restitution = 0.0f;
+    public f32 rollingResistance = 0.0f;
+    public f32 tangentSpeed = 0.0f;
+    public f32x4 anisotropicFriction(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 frictionDirection(1.0f, 0.0f, 0.0f, 0.0f);
+    public b8 useAnisotropicFriction = false;
+    public f32 invMassScaleA = 1.0f;
+    public f32 invInertiaScaleA = 1.0f;
+    public f32 invMassScaleB = 1.0f;
+    public f32 invInertiaScaleB = 1.0f;
+    public f32 maxNormalImpulse = s_MaxF32;
+    public f32x4 effSurfVel(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 lambdaN = 0.0f;
+    public f32x4 lambdaT(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 invHitMass = 0.0f;
+    public SymMat3 invHitInertiaWorld;
+    public f32x4 comHit(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 vHit(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 hitApproach = 0.0f;
+    public b8 hitIsDynamic = false;
+    public b8 emitHitEvent = false;
+    public b8 isSelfCollision = false;
+    public usize linkIdxB = s_NullIndex;
+    public f32 effInvN = 0.0f;
+    public usize unitOffset = 0u;
+    public u32 unitCount = 0u;
+    public b8 hasCachedUnit = false;
+    public f32x4 t1Dir(1.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 t2Dir(0.0f, 0.0f, 1.0f, 0.0f);
+    public f32 anisoScale1 = 1.0f;
+    public f32 anisoScale2 = 1.0f;
+    public f32 effInvT1 = 0.0f;
+    public f32 effInvT2 = 0.0f;
+    public usize unitOffsetT1 = 0u;
+    public usize unitOffsetT2 = 0u;
+    public u32 unitCountT1 = 0u;
+    public u32 unitCountT2 = 0u;
+    public b8 hasCachedUnitT1 = false;
+    public b8 hasCachedUnitT2 = false;
+    public b8 hasTangentCache = false;
+    public usize unitOffsetB = 0u;
+    public usize unitOffsetBT1 = 0u;
+    public usize unitOffsetBT2 = 0u;
+    public u32 unitCountB = 0u;
+    public u32 unitCountBT1 = 0u;
+    public u32 unitCountBT2 = 0u;
+    public b8 hasCachedUnitB = false;
+    public b8 hasCachedUnitBT1 = false;
+    public b8 hasCachedUnitBT2 = false;
+    public b8 hitCanMove = false;
+    public f32x4 cachedQA(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 cachedRLocA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 cachedQB(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 cachedRLocB(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class ArticulationSkeletonJointInput{
+    public u32 parentIndex = s_NullIndex;
+    public f32x3x4 localBindPose;
+    public ArticulationJointType jointType = ArticulationJointType::Revolute;
+    public f32x4 jointAxisLocal(0.0f, 0.0f, 1.0f, 0.0f);
+    public f32x4 jointAxisSecondaryLocal(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32 mass = 1.0f;
+    public f32x4 inertiaDiag(0.05f, 0.05f, 0.05f, 0.0f);
+    public b8 enableLimit = false;
+    public f32 lowerLimit = -s_Pi;
+    public f32 upperLimit = s_Pi;
+    public f32 jointDamping = 0.0f;
+
+    public ArticulationSkeletonJointInput(){
+        this.localBindPose = f32x3x4(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+    }
+}
+
+class ArticulationSubspace{
+    public Array<SpatialVec, 3u> cols;
+    public u32 dofCount = 0u;
+}
+
+class ArticulationAbcLinkData{
+    public Array<SpatialVec, 3u> uSub;
+    public Array<f32, 9u> dInv;
+    public f32x4 uTau(0.0f, 0.0f, 0.0f, 0.0f);
+    public b8 dValid = false;
+
+    public ArticulationAbcLinkData(){
+        for(usize k = 0u; k < 9u; ++k)
+            this.dInv[k] = 0.0f;
+    }
+}
+
+class ArticulationLinkCacheKey{
+    public u32 parentIndex = s_NullIndex;
+    public Transform3D parentToJoint;
+    public Transform3D jointToChild;
+    public f32x4 comLocal(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 inertiaDiag(0.1f, 0.1f, 0.1f, 0.0f);
+    public SymMat3 inertiaTensor;
+    public f32x4 jointAxisLocal(0.0f, 0.0f, 1.0f, 0.0f);
+    public f32x4 jointAxisSecondaryLocal(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32 mass = 1.0f;
+    public f32 screwPitch = 0.0f;
+    public ArticulationJointType jointType = ArticulationJointType::Fixed;
+    public b8 useFullInertiaTensor = false;
+    public b8 floatingRoot = false;
+}
+
+class RneaLinkScratch{
+    public f32x4 worldRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public Transform3D relXf;
+    public SpatialVec v;
+    public SpatialVec a;
+    public SpatialVec f;
+}
+
+class ArticulationDynamicsScratch{
+    public Vector<RneaLinkScratch> rneaWork;
+    public Vector<ArticulationSubspace> localSubs;
+    public Vector<SpatialMat6> crbaIcList;
+    public Vector<Transform3D> crbaRelP2C;
+    public Vector<ArticulationSubspace> crbaSubs;
+    public Vector<u32> crbaOffsets;
+    public Vector<Transform3D> jacLinkWorldXfs;
+}
+
+class ArticulationContactSensorAccum{
+    public f32x4 weightedPt(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 weightedN(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 sumPt(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 sumN(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 totalNormalImpulse = 0.0f;
+    public u32 contactCount = 0u;
+}
+
+class ArticulationPgsUnitMeta{
+    public usize unitOffset = 0u;
+    public u32 unitCount = 0u;
+    public f32 effInv = 0.0f;
+    public f32 posErr = 0.0f;
+    public f32 compReg = 0.0f;
+    public b8 lowerOnly = false;
+    public b8 upperOnly = false;
+    public b8 cached = false;
+    public b8 active = false;
+}
+
+class ArticulationLoopUnitMeta{
+    public Array<usize, 6u> unitOffsets;
+    public Array<u32, 6u> unitCounts;
+    public Array<f32, 6u> effInv;
+    public Array<u8, 6u> cached;
+    public f32 compReg = 0.0f;
+    public f32x4 rALoc(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 rBLoc(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 qA(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 qB(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 posErrVec(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 rotErr(0.0f, 0.0f, 0.0f, 0.0f);
+    public b8 active = false;
+
+    public ArticulationLoopUnitMeta(){
+        for(usize k = 0u; k < 6u; ++k){
+            this.unitOffsets[k] = 0u;
+            this.unitCounts[k] = 0u;
+            this.effInv[k] = 0.0f;
+            this.cached[k] = 0u;
+        }
+    }
+}
+
+class ArticulationSpatialTendonMeta{
+    public usize unitOffset = 0u;
+    public u32 unitCount = 0u;
+    public f32 effInv = 0.0f;
+    public f32 posErr = 0.0f;
+    public f32 effComp = 0.0f;
+    public b8 clampNegOnly = false;
+    public b8 clampPosOnly = false;
+    public b8 cached = false;
+    public b8 active = false;
+    public FixedVector<u32, 8u> uniqueLinks;
+    public FixedVector<SpatialVec, 8u> linkWrenches;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

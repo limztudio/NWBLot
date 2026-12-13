@@ -1,0 +1,1162 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/physics_mesh_fixture.adhd>
+#include <impl/assets_physics/runtime_components.adhd>
+#include <impl/ecs_physics/system.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/physics/suite.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyPhysicsEdgeCases_EcsLifecycleHierarchyAndDebugDraw(){
+    EcsTestWorld tw;
+    mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+
+    Entity cfgEnt = tw.world.createEntity();
+    mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
+    cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
+    cfg.subStepCount = 1u;
+
+    Entity parentEnt = tw.world.createEntity();
+    mut TransformComponent pXf = parentEnt.addComponent<TransformComponent>();
+    pXf.position = f32x4(0.0f, 5.0f, 0.0f, 0.0f);
+    mut RigidBodyComponent pRb = parentEnt.addComponent<RigidBodyComponent>();
+    pRb.type = BodyType::Dynamic;
+    pRb.entityTag = Name("ecs_hierarchy_parent");
+    mut ColliderComponent pCol = parentEnt.addComponent<ColliderComponent>();
+    pCol.primaryShape.shapeType = ShapeType::Sphere;
+    pCol.primaryShape.radius = 0.5f;
+
+    Entity childEnt = tw.world.createEntity();
+    childEnt.addComponent<TransformComponent>();
+    mut LocalTransformComponent cLocalXf = childEnt.addComponent<LocalTransformComponent>();
+    cLocalXf.position = f32x4(0.0f, 1.2f, 0.0f, 0.0f);
+    mut PhysicsParentComponent cParent = childEnt.addComponent<PhysicsParentComponent>();
+    cParent.parentEntityName = Name("ecs_hierarchy_parent");
+    cParent.inheritScale = false;
+    mut RigidBodyComponent cRb = childEnt.addComponent<RigidBodyComponent>();
+    cRb.type = BodyType::Dynamic;
+    cRb.entityTag = Name("ecs_hierarchy_child");
+    mut ColliderComponent cCol = childEnt.addComponent<ColliderComponent>();
+    cCol.primaryShape.shapeType = ShapeType::Capsule;
+    cCol.primaryShape.center = f32x4(0.0f, -0.3f, 0.0f, 0.0f);
+    cCol.primaryShape.center2 = f32x4(0.0f, 0.3f, 0.0f, 0.0f);
+    cCol.primaryShape.radius = 0.25f;
+
+    Entity jointEnt = tw.world.createEntity();
+    mut JointComponent jc = jointEnt.addComponent<JointComponent>();
+    jc.primaryJoint.settings.type = JointType::Revolute;
+    jc.primaryJoint.bodyEntityNameA = Name("ecs_hierarchy_parent");
+    jc.primaryJoint.bodyEntityNameB = Name("ecs_hierarchy_child");
+    jc.primaryJoint.settings.localAnchorA = f32x4(0.0f, 1.2f, 0.0f, 0.0f);
+    jc.primaryJoint.settings.localAnchorB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+
+    Entity manualNamed = tw.world.createEntity();
+    manualNamed.addComponent<TransformComponent>();
+    physSys.registerNamedEntity(Name("manual_alive_tag"), manualNamed.id());
+
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_TRUE(childEnt.getComponent<PhysicsParentComponent>().parent == parentEnt.id());
+    EXPECT_TRUE(physSys.findNamedEntity(Name("manual_alive_tag")) == manualNamed.id());
+
+    const ShapeId initialShape = parentEnt.getComponent<ColliderComponent>().runtimeShapeId;
+    const JointId initialJoint = jointEnt.getComponent<JointComponent>().runtimeJointId;
+    ASSERT_TRUE(initialShape.valid());
+    ASSERT_TRUE(initialJoint.valid());
+
+    mut ColliderComponent pColMut = parentEnt.getComponent<ColliderComponent>();
+    pColMut.primaryShape.radius = 0.75f;
+    pColMut.primaryShape.friction = 0.2f;
+    pColMut.dirty = true;
+    mut JointComponent jcMut = jointEnt.getComponent<JointComponent>();
+    jcMut.primaryJoint.settings.enableMotor = true;
+    jcMut.primaryJoint.settings.motorSpeed = 2.0f;
+    jcMut.primaryJoint.settings.maxMotorForce = 10.0f;
+    jcMut.dirty = true;
+
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_TRUE(parentEnt.getComponent<ColliderComponent>().runtimeShapeId == initialShape);
+    EXPECT_TRUE(jointEnt.getComponent<JointComponent>().runtimeJointId == initialJoint);
+    EXPECT_NEAR(childEnt.getComponent<LocalTransformComponent>().position.y, 1.2f, 0.15f);
+    EXPECT_NEAR(childEnt.getComponent<TransformComponent>().position.y - parentEnt.getComponent<TransformComponent>().position.y, 1.2f, 0.15f);
+
+    const ShapeProxy querySphere = MakePointProxy(VectorSingle(0.0f), 0.4f);
+    Vector<EntityID> shapeHits;
+    physSys.overlapShape(querySphere, Transform3D(VectorSingle(parentEnt.getComponent<TransformComponent>().position), QuaternionIdentity()), Filter(), false, shapeHits);
+    EXPECT_GE(shapeHits.size(), cast<usize>(1u));
+
+    childEnt.removeComponent<RigidBodyComponent>();
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_EQ(physSys.physicsWorld().tryGetBodyType(childEnt.getComponent<ColliderComponent>().boundBodyId).value(), BodyType::Static);
+    EXPECT_FALSE(physSys.findNamedEntity(Name("ecs_hierarchy_child")).valid());
+
+    Entity touchA = tw.world.createEntity();
+    mut TransformComponent taXf = touchA.addComponent<TransformComponent>();
+    taXf.position = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
+    mut RigidBodyComponent taRb = touchA.addComponent<RigidBodyComponent>();
+    taRb.gravityScale = 0.0f;
+    mut ColliderComponent taCol = touchA.addComponent<ColliderComponent>();
+    taCol.primaryShape.shapeType = ShapeType::Sphere;
+    taCol.primaryShape.radius = 0.6f;
+    taCol.primaryShape.enableContactEvents = true;
+
+    Entity touchB = tw.world.createEntity();
+    mut TransformComponent tbXf = touchB.addComponent<TransformComponent>();
+    tbXf.position = f32x4(10.8f, 0.0f, 0.0f, 0.0f);
+    mut RigidBodyComponent tbRb = touchB.addComponent<RigidBodyComponent>();
+    tbRb.gravityScale = 0.0f;
+    mut ColliderComponent tbCol = touchB.addComponent<ColliderComponent>();
+    tbCol.primaryShape.shapeType = ShapeType::Sphere;
+    tbCol.primaryShape.radius = 0.6f;
+    tbCol.primaryShape.enableContactEvents = true;
+
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    tw.world.destroyEntity(touchB.id());
+    mut PhysicsWorldConfigComponent cfgMut = cfgEnt.getComponent<PhysicsWorldConfigComponent>();
+    cfgMut.paused = true;
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_GE(physSys.contactEndEvents().size(), cast<usize>(1u));
+
+    PhysicsWorld dbgWorld;
+    BodyDef dbgBd;
+    dbgBd.type = BodyType::Dynamic;
+    dbgBd.isEnabled = false;
+    const BodyId disabledBody = dbgWorld.createBody(dbgBd).value();
+    const CapsuleShape dbgCap = MakeCapsuleShape(VectorSingle(0.0f, -0.5f, 0.0f, 0.0f), VectorSingle(0.0f, 0.5f, 0.0f, 0.0f), 0.25f).value();
+    ASSERT_TRUE(dbgWorld.createCapsuleShape(disabledBody, ShapeDef(), dbgCap).has_value());
+    PhysicsDebugDrawOptions dbgOpts;
+    Vector<TestPhysicsDebugLine> dbgLines;
+    CollectPhysicsDebugLinesForTest(dbgWorld, dbgOpts, dbgLines);
+    EXPECT_EQ(dbgLines.size(), cast<usize>(0u));
+
+    dbgBd.isEnabled = true;
+    const BodyId enA = dbgWorld.createBody(dbgBd).value();
+    dbgBd.position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
+    const BodyId enB = dbgWorld.createBody(dbgBd).value();
+    ASSERT_TRUE(dbgWorld.createCapsuleShape(enA, ShapeDef(), dbgCap).has_value());
+    ASSERT_TRUE(dbgWorld.createCapsuleShape(enB, ShapeDef(), dbgCap).has_value());
+    Array<JointDef, 7u> jTypes;
+    jTypes[0u].settings.type = JointType::Distance; jTypes[0u].settings.enableLimit = true; jTypes[0u].settings.minLength = 0.5f; jTypes[0u].settings.maxLength = 3.0f;
+    jTypes[1u].settings.type = JointType::Spherical; jTypes[1u].settings.enableLimit = true; jTypes[1u].settings.swingLimit = 0.5f;
+    jTypes[2u].settings.type = JointType::Revolute; jTypes[2u].settings.enableLimit = true; jTypes[2u].settings.lowerLimit = -0.4f; jTypes[2u].settings.upperLimit = 0.4f;
+    jTypes[3u].settings.type = JointType::Prismatic; jTypes[3u].settings.enableLimit = true; jTypes[3u].settings.lowerLimit = -0.3f; jTypes[3u].settings.upperLimit = 0.3f;
+    jTypes[4u].settings.type = JointType::Fixed;
+    jTypes[5u].settings.type = JointType::Motor;
+    jTypes[6u].settings.type = JointType::Wheel; jTypes[6u].settings.enableLimit = true; jTypes[6u].settings.lowerLimit = -0.2f; jTypes[6u].settings.upperLimit = 0.2f;
+    for(u32 ji = 0u; ji < 7u; ++ji){
+        jTypes[ji].bodyIdA = enA;
+        jTypes[ji].bodyIdB = enB;
+        ASSERT_TRUE(dbgWorld.createJoint(jTypes[ji]).has_value());
+    }
+    CollectPhysicsDebugLinesForTest(dbgWorld, dbgOpts, dbgLines);
+    if(CanEnableDebugRuntime())
+        EXPECT_GT(dbgLines.size(), cast<usize>(80u));
+    else
+        EXPECT_EQ(dbgLines.size(), cast<usize>(0u));
+}
+
+void VerifyPhysicsEdgeCases_PostMergeEcsSyncAndLifecycle(){
+    EcsTestWorld tw;
+    mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+
+    AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), 1.0f / 60.0f, 1u, false);
+
+    Entity cmEnt = tw.world.createEntity();
+    cmEnt.addComponent<TransformComponent>();
+    mut RigidBodyComponent cmRb = cmEnt.addComponent<RigidBodyComponent>();
+    cmRb.type = BodyType::Dynamic;
+    cmRb.useCustomMass = true;
+    cmRb.customMass = 12.5f;
+    mut ColliderComponent cmCol = cmEnt.addComponent<ColliderComponent>();
+    cmCol.primaryShape.shapeType = ShapeType::Sphere;
+    cmCol.primaryShape.radius = 0.5f;
+
+    Entity staticEnt = tw.world.createEntity();
+    mut TransformComponent staticXf = staticEnt.addComponent<TransformComponent>();
+    staticXf.position = f32x4(7.0f, 3.0f, -2.0f, 0.0f);
+    mut RigidBodyComponent staticRb = staticEnt.addComponent<RigidBodyComponent>();
+    staticRb.type = BodyType::Static;
+    mut ColliderComponent staticCol = staticEnt.addComponent<ColliderComponent>();
+    staticCol.primaryShape.shapeType = ShapeType::Sphere;
+    staticCol.primaryShape.radius = 0.4f;
+
+    Entity swapEnt = tw.world.createEntity();
+    mut TransformComponent swapXf = swapEnt.addComponent<TransformComponent>();
+    swapXf.position = f32x4(0.0f, 8.0f, 0.0f, 0.0f);
+    mut RigidBodyComponent swapRb = swapEnt.addComponent<RigidBodyComponent>();
+    swapRb.type = BodyType::Static;
+    mut ColliderComponent swapCol = swapEnt.addComponent<ColliderComponent>();
+    swapCol.primaryShape.shapeType = ShapeType::Mesh;
+    swapCol.primaryShape.meshVertices.push_back(f32x4(-1.0f, 0.0f, -1.0f, 0.0f));
+    swapCol.primaryShape.meshVertices.push_back(f32x4(-1.0f, 0.0f, 1.0f, 0.0f));
+    swapCol.primaryShape.meshVertices.push_back(f32x4(1.0f, 0.0f, 1.0f, 0.0f));
+    swapCol.primaryShape.meshVertices.push_back(f32x4(1.0f, 0.0f, -1.0f, 0.0f));
+    swapCol.primaryShape.meshIndices.push_back(0u); swapCol.primaryShape.meshIndices.push_back(1u); swapCol.primaryShape.meshIndices.push_back(2u);
+    swapCol.primaryShape.meshIndices.push_back(0u); swapCol.primaryShape.meshIndices.push_back(2u); swapCol.primaryShape.meshIndices.push_back(3u);
+
+    Entity sleepEnt = tw.world.createEntity();
+    mut TransformComponent sleepXf = sleepEnt.addComponent<TransformComponent>();
+    sleepXf.position = f32x4(-4.0f, 0.0f, 0.0f, 0.0f);
+    mut RigidBodyComponent sleepRb = sleepEnt.addComponent<RigidBodyComponent>();
+    sleepRb.type = BodyType::Dynamic;
+    sleepRb.isAwake = false;
+    mut ColliderComponent sleepCol = sleepEnt.addComponent<ColliderComponent>();
+    sleepCol.primaryShape.shapeType = ShapeType::Sphere;
+    sleepCol.primaryShape.radius = 0.5f;
+
+    Entity disEnt = tw.world.createEntity();
+    disEnt.addComponent<TransformComponent>();
+    mut RigidBodyComponent disRb = disEnt.addComponent<RigidBodyComponent>();
+    disRb.type = BodyType::Dynamic;
+    disRb.isEnabled = false;
+    mut ColliderComponent disCol = disEnt.addComponent<ColliderComponent>();
+    disCol.primaryShape.shapeType = ShapeType::Sphere;
+    disCol.primaryShape.radius = 0.4f;
+
+    Entity extraEnt = tw.world.createEntity();
+    mut TransformComponent extraXf = extraEnt.addComponent<TransformComponent>();
+    extraXf.position = f32x4(-8.0f, 0.0f, 0.0f, 0.0f);
+    extraEnt.addComponent<RigidBodyComponent>();
+    mut ColliderComponent extraCol = extraEnt.addComponent<ColliderComponent>();
+    extraCol.primaryShape.shapeType = ShapeType::Sphere;
+    extraCol.primaryShape.radius = 0.4f;
+    ColliderShapeEntry badExtra;
+    badExtra.shapeType = ShapeType::Capsule;
+    badExtra.center = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    badExtra.center2 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    badExtra.radius = 0.2f;
+    extraCol.extraShapes.push_back(badExtra);
+
+    Entity parentEnt = tw.world.createEntity();
+    mut TransformComponent pXf = parentEnt.addComponent<TransformComponent>();
+    pXf.position = f32x4(5.0f, 0.0f, 0.0f, 0.0f);
+    mut RigidBodyComponent pRb = parentEnt.addComponent<RigidBodyComponent>();
+    pRb.type = BodyType::Static;
+    pRb.entityTag = Name("pm_parent_tag");
+
+    Entity childEnt = tw.world.createEntity();
+    childEnt.addComponent<TransformComponent>();
+    mut LocalTransformComponent cLocalXf = childEnt.addComponent<LocalTransformComponent>();
+    cLocalXf.position = f32x4(1.0f, 2.0f, 0.0f, 0.0f);
+    mut PhysicsParentComponent cPar = childEnt.addComponent<PhysicsParentComponent>();
+    cPar.parentEntityName = Name("pm_parent_tag");
+    cPar.inheritScale = false;
+    mut RigidBodyComponent cRb = childEnt.addComponent<RigidBodyComponent>();
+    cRb.type = BodyType::Dynamic;
+    cRb.isAwake = false;
+    cRb.entityTag = Name("pm_child_tag");
+    mut ColliderComponent cCol = childEnt.addComponent<ColliderComponent>();
+    cCol.primaryShape.shapeType = ShapeType::Sphere;
+    cCol.primaryShape.radius = 0.3f;
+
+    Entity jBodyA = tw.world.createEntity();
+    jBodyA.addComponent<TransformComponent>();
+    mut RigidBodyComponent jRbA = jBodyA.addComponent<RigidBodyComponent>();
+    jRbA.type = BodyType::Static;
+    jRbA.entityTag = Name("pm_joint_a");
+
+    Entity jBodyB = tw.world.createEntity();
+    jBodyB.addComponent<TransformComponent>();
+    mut RigidBodyComponent jRbB = jBodyB.addComponent<RigidBodyComponent>();
+    jRbB.type = BodyType::Dynamic;
+    jRbB.entityTag = Name("pm_joint_b");
+
+    Entity jointEnt = tw.world.createEntity();
+    mut JointComponent jc = jointEnt.addComponent<JointComponent>();
+    jc.primaryJoint.settings.type = JointType::Revolute;
+    jc.primaryJoint.bodyEntityNameA = Name("pm_joint_a");
+    jc.primaryJoint.bodyEntityNameB = Name("pm_joint_b");
+
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+
+    EXPECT_NEAR(physSys.physicsWorld().tryGetBodyMassData(cmEnt.getComponent<RigidBodyComponent>().runtimeBodyId).value().mass(), 12.5f, 1.0e-4f);
+    EXPECT_NEAR(physSys.physicsWorld().tryGetBodyTransform(staticEnt.getComponent<RigidBodyComponent>().runtimeBodyId).value().position.x, 7.0f, 1.0e-5f);
+    EXPECT_FALSE(physSys.physicsWorld().isBodyAwake(sleepEnt.getComponent<RigidBodyComponent>().runtimeBodyId));
+    EXPECT_FALSE(physSys.physicsWorld().isBodyEnabled(disEnt.getComponent<RigidBodyComponent>().runtimeBodyId));
+    EXPECT_TRUE(extraEnt.getComponent<ColliderComponent>().dirty);
+    EXPECT_TRUE(extraEnt.getComponent<ColliderComponent>().runtimeExtraShapeIds.empty());
+    EXPECT_TRUE(jointEnt.getComponent<JointComponent>().runtimeJointId.valid());
+    EXPECT_NEAR(childEnt.getComponent<LocalTransformComponent>().position.x, 1.0f, 1.0e-4f);
+    EXPECT_NEAR(childEnt.getComponent<TransformComponent>().position.x, 6.0f, 1.0e-4f);
+    EXPECT_NEAR(childEnt.getComponent<TransformComponent>().position.y, 2.0f, 1.0e-4f);
+
+    cmEnt.removeComponent<ColliderComponent>();
+
+    staticEnt.removeComponent<RigidBodyComponent>();
+
+    mut RigidBodyComponent swapRbMut = swapEnt.getComponent<RigidBodyComponent>();
+    swapRbMut.type = BodyType::Dynamic;
+    swapRbMut.dirty = true;
+    mut ColliderComponent swapColMut = swapEnt.getComponent<ColliderComponent>();
+    swapColMut.primaryShape.shapeType = ShapeType::Sphere;
+    swapColMut.primaryShape.radius = 0.5f;
+    swapColMut.primaryShape.meshVertices.clear();
+    swapColMut.primaryShape.meshIndices.clear();
+    swapColMut.dirty = true;
+
+    mut RigidBodyComponent sleepRbMut = sleepEnt.getComponent<RigidBodyComponent>();
+    sleepRbMut.linearVelocity = f32x4(4.0f, 0.0f, 0.0f, 0.0f);
+    sleepRbMut.dirty = true;
+
+    disEnt.removeComponent<RigidBodyComponent>();
+
+    mut ColliderComponent extraColMut = extraEnt.getComponent<ColliderComponent>();
+    extraColMut.extraShapes[0u].center2 = f32x4(0.0f, 0.5f, 0.0f, 0.0f);
+
+    mut JointComponent jcFail = jointEnt.getComponent<JointComponent>();
+    jcFail.primaryJoint.settings.localAnchorA = f32x4(0.1f, 0.0f, 0.0f, 0.0f);
+    jcFail.primaryJoint.settings.enableLimit = true;
+    jcFail.primaryJoint.settings.lowerLimit = 1.0f;
+    jcFail.primaryJoint.settings.upperLimit = -1.0f;
+    jcFail.dirty = true;
+
+    childEnt.removeComponent<PhysicsParentComponent>();
+    childEnt.removeComponent<LocalTransformComponent>();
+
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+
+    EXPECT_NEAR(physSys.physicsWorld().tryGetBodyMassData(cmEnt.getComponent<RigidBodyComponent>().runtimeBodyId).value().mass(), 12.5f, 1.0e-4f);
+    EXPECT_NEAR(physSys.physicsWorld().tryGetBodyTransform(staticEnt.getComponent<ColliderComponent>().boundBodyId).value().position.x, 7.0f, 1.0e-5f);
+    EXPECT_EQ(swapEnt.getComponent<RigidBodyComponent>().type, BodyType::Dynamic);
+    EXPECT_EQ(physSys.physicsWorld().tryGetBodyType(swapEnt.getComponent<RigidBodyComponent>().runtimeBodyId).value(), BodyType::Dynamic);
+    EXPECT_GT(physSys.physicsWorld().tryGetLinearVelocity(sleepEnt.getComponent<RigidBodyComponent>().runtimeBodyId).value().x, 3.5f);
+    EXPECT_TRUE(physSys.physicsWorld().isBodyEnabled(disEnt.getComponent<ColliderComponent>().boundBodyId));
+    EXPECT_EQ(physSys.physicsWorld().tryGetBodyType(disEnt.getComponent<ColliderComponent>().boundBodyId).value(), BodyType::Static);
+    EXPECT_FALSE(extraEnt.getComponent<ColliderComponent>().dirty);
+    EXPECT_EQ(extraEnt.getComponent<ColliderComponent>().runtimeExtraShapeIds.size(), cast<usize>(1u));
+    EXPECT_FALSE(jointEnt.getComponent<JointComponent>().runtimeJointId.valid());
+    EXPECT_FALSE(jointEnt.getComponent<JointComponent>().boundBodyIdA.valid());
+    EXPECT_NEAR(childEnt.getComponent<TransformComponent>().position.x, 6.0f, 1.0e-4f);
+    EXPECT_NEAR(childEnt.getComponent<TransformComponent>().position.y, 2.0f, 1.0e-4f);
+
+    mut JointComponent jcRecover = jointEnt.getComponent<JointComponent>();
+    jcRecover.primaryJoint.settings.upperLimit = 2.0f;
+    jcRecover.dirty = true;
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_TRUE(jointEnt.getComponent<JointComponent>().runtimeJointId.valid());
+
+    mut JointComponent jcMiss = jointEnt.getComponent<JointComponent>();
+    jcMiss.primaryJoint.bodyEntityNameA = Name("pm_missing_tag");
+    jcMiss.dirty = true;
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_FALSE(jointEnt.getComponent<JointComponent>().primaryJoint.bodyEntityA.valid());
+    EXPECT_FALSE(jointEnt.getComponent<JointComponent>().runtimeJointId.valid());
+}
+
+void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
+    const f32 dt = 1.0f / 60.0f;
+
+    {
+        EcsTestWorld tw;
+        mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+        physSys.setPublishEventsToMessageBus(true);
+
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), dt, 1u, false);
+
+        const u32 scopeA = physSys.allocateEntityNameScope();
+        const u32 scopeB = physSys.allocateEntityNameScope();
+
+        Entity bodyA1 = tw.world.createEntity();
+        bodyA1.addComponent<TransformComponent>().position = f32x4(-5.0f, 0.0f, 0.0f, 0.0f);
+        bodyA1.addComponent<RigidBodyComponent>().type = BodyType::Static;
+        bodyA1.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+
+        Entity bodyB1 = tw.world.createEntity();
+        bodyB1.addComponent<TransformComponent>().position = f32x4(-4.0f, 0.0f, 0.0f, 0.0f);
+        {
+            mut RigidBodyComponent rbB1 = bodyB1.addComponent<RigidBodyComponent>();
+            rbB1.type = BodyType::Dynamic;
+            rbB1.gravityScale = 0.0f;
+        }
+        bodyB1.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+
+        Entity joint1 = tw.world.createEntity();
+        {
+            mut JointComponent jc1 = joint1.addComponent<JointComponent>();
+            jc1.primaryJoint.settings.type = JointType::Revolute;
+            jc1.primaryJoint.bodyEntityNameA = Name("partA");
+            jc1.primaryJoint.bodyEntityNameB = Name("partB");
+            jc1.primaryJoint.settings.localAnchorA = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+            jc1.primaryJoint.settings.enableMotor = true;
+            jc1.primaryJoint.settings.motorSpeed = 2.0f;
+            jc1.primaryJoint.settings.maxTorque = 25.0f;
+            JointEntry extraJ1;
+            extraJ1.settings.type = JointType::Prismatic;
+            extraJ1.bodyEntityNameA = Name("partA");
+            extraJ1.bodyEntityNameB = Name("partB");
+            extraJ1.settings.localAnchorA = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+            extraJ1.settings.localAxisA = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+            jc1.extraJoints.push_back(extraJ1);
+        }
+
+        physSys.assignEntityToNameScope(bodyA1.id(), scopeA);
+        physSys.assignEntityToNameScope(bodyB1.id(), scopeA);
+        physSys.assignEntityToNameScope(joint1.id(), scopeA);
+        physSys.registerScopedNamedEntity(scopeA, Name("partA"), bodyA1.id());
+        physSys.registerScopedNamedEntity(scopeA, Name("partB"), bodyB1.id());
+
+        Entity bodyA2 = tw.world.createEntity();
+        bodyA2.addComponent<TransformComponent>().position = f32x4(5.0f, 0.0f, 0.0f, 0.0f);
+        bodyA2.addComponent<RigidBodyComponent>().type = BodyType::Static;
+        bodyA2.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+
+        Entity bodyB2 = tw.world.createEntity();
+        bodyB2.addComponent<TransformComponent>().position = f32x4(6.0f, 0.0f, 0.0f, 0.0f);
+        {
+            mut RigidBodyComponent rbB2 = bodyB2.addComponent<RigidBodyComponent>();
+            rbB2.type = BodyType::Dynamic;
+            rbB2.gravityScale = 0.0f;
+        }
+        bodyB2.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+
+        Entity joint2 = tw.world.createEntity();
+        {
+            mut JointComponent jc2 = joint2.addComponent<JointComponent>();
+            jc2.primaryJoint.settings.type = JointType::Spherical;
+            jc2.primaryJoint.bodyEntityNameA = Name("partA");
+            jc2.primaryJoint.bodyEntityNameB = Name("partB");
+            jc2.primaryJoint.settings.enableTwistLimit = true;
+            jc2.primaryJoint.settings.lowerLimit = -0.3f;
+            jc2.primaryJoint.settings.upperLimit = 0.3f;
+            jc2.primaryJoint.settings.enableSlerpDrive = true;
+            jc2.primaryJoint.settings.slerpHertz = 6.0f;
+            jc2.primaryJoint.settings.slerpDampingRatio = 0.8f;
+            jc2.primaryJoint.settings.slerpMaxTorque = 50.0f;
+        }
+
+        Entity joint6Dof = tw.world.createEntity();
+        {
+            mut JointComponent jc6 = joint6Dof.addComponent<JointComponent>();
+            jc6.primaryJoint.settings.type = JointType::SixDof;
+            jc6.primaryJoint.bodyEntityA = bodyA2.id();
+            jc6.primaryJoint.bodyEntityB = bodyB2.id();
+            jc6.primaryJoint.settings.sixDofSwingLimitMode = SixDofSwingLimitMode::Pyramid;
+            jc6.primaryJoint.settings.sixDofSwingLimitY = 0.4f;
+            jc6.primaryJoint.settings.sixDofSwingLimitZ = 0.6f;
+        }
+
+        physSys.assignEntityToNameScope(bodyA2.id(), scopeB);
+        physSys.assignEntityToNameScope(bodyB2.id(), scopeB);
+        physSys.assignEntityToNameScope(joint2.id(), scopeB);
+        physSys.registerScopedNamedEntity(scopeB, Name("partA"), bodyA2.id());
+        physSys.registerScopedNamedEntity(scopeB, Name("partB"), bodyB2.id());
+
+        EXPECT_EQ(physSys.findNamedEntity(joint1.id(), Name("partB")), bodyB1.id());
+        EXPECT_EQ(physSys.findNamedEntity(joint2.id(), Name("partB")), bodyB2.id());
+        EXPECT_FALSE(physSys.findNamedEntity(Name("partB")).valid());
+
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+
+        in JointComponent jc1 = joint1.getComponent<JointComponent>();
+        in JointComponent jc2 = joint2.getComponent<JointComponent>();
+        in JointComponent jc6 = joint6Dof.getComponent<JointComponent>();
+        in RigidBodyComponent rbB1 = bodyB1.getComponent<RigidBodyComponent>();
+        in RigidBodyComponent rbB2 = bodyB2.getComponent<RigidBodyComponent>();
+
+        ASSERT_TRUE(jc1.runtimeJointId.valid());
+        ASSERT_TRUE(jc2.runtimeJointId.valid());
+        ASSERT_TRUE(jc6.runtimeJointId.valid());
+        EXPECT_EQ(jc1.boundBodyIdB, rbB1.runtimeBodyId);
+        EXPECT_EQ(jc2.boundBodyIdB, rbB2.runtimeBodyId);
+        const u32 ex2 = physSys.physicsWorld().m_joints[jc2.runtimeJointId.index].extraDataIndex;
+        ASSERT_NE(ex2, s_NullIndex);
+        EXPECT_TRUE(physSys.physicsWorld().m_jointExtraData[ex2].enableSlerpDrive);
+        EXPECT_TRUE((physSys.physicsWorld().m_joints[jc2.runtimeJointId.index].flags & cast<u8>(JointFlags::EnableTwistLimit)) != 0u);
+        const u32 ex6 = physSys.physicsWorld().m_joints[jc6.runtimeJointId.index].extraDataIndex;
+        ASSERT_NE(ex6, s_NullIndex);
+        EXPECT_EQ(physSys.physicsWorld().m_jointExtraData[ex6].sixDofSwingLimitMode, SixDofSwingLimitMode::Pyramid);
+        EXPECT_FLOAT_EQ(physSys.physicsWorld().m_jointExtraData[ex6].sixDofSwingLimitY, 0.4f);
+        EXPECT_FLOAT_EQ(physSys.physicsWorld().m_jointExtraData[ex6].sixDofSwingLimitZ, 0.6f);
+
+        Vector<JointId> b1Joints;
+        physSys.jointsForEntity(joint1.id(), b1Joints);
+        EXPECT_EQ(b1Joints.size(), 2u);
+        ASSERT_EQ(jc1.runtimeExtraJointIds.size(), 1u);
+        EXPECT_TRUE(physSys.tryGetJointAngle(joint1.id()).has_value());
+        EXPECT_TRUE(physSys.physicsWorld().tryGetJointAngle(jc1.runtimeJointId).has_value());
+        EXPECT_TRUE(physSys.physicsWorld().tryGetJointTranslation(jc1.runtimeExtraJointIds[0u]).has_value());
+        EXPECT_TRUE(physSys.tryGetJointConstraintForce(joint1.id()).has_value());
+        EXPECT_TRUE(physSys.tryGetJointConstraintTorque(joint1.id()).has_value());
+
+        ASSERT_TRUE(physSys.applyVelocityChange(bodyB2.id(), VectorSingle(0.0f, 3.0f, 0.0f, 0.0f), true));
+        ASSERT_TRUE(physSys.applyAcceleration(bodyB2.id(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true));
+        ASSERT_TRUE(physSys.applyAngularAcceleration(bodyB2.id(), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), true));
+        ASSERT_TRUE(physSys.applyAngularVelocityChange(bodyB2.id(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true));
+        ASSERT_TRUE(physSys.applyForceAtLocalPoint(bodyB2.id(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.25f, 0.0f, 0.0f, 0.0f), true));
+        const Expected<f32x4> ptVel = physSys.tryGetPointVelocity(bodyB2.id(), VectorSingle(6.2f, 0.0f, 0.0f, 0.0f));
+        ASSERT_TRUE(ptVel.has_value());
+        EXPECT_GT(ptVel.value().y, 2.5f);
+
+        u32 rayCollectCount = 0u;
+        RayCastInput rIn;
+        rIn.origin = f32x4(-5.0f, 3.0f, 0.0f, 0.0f);
+        rIn.translation = f32x4(0.0f, -6.0f, 0.0f, 0.0f);
+        physSys.rayCastCollect(
+            rIn,
+            lambda[mut rayCollectCount](in RayCastHit h) -> f32{
+                if(h.hit)
+                    ++rayCollectCount;
+                return h.fraction;
+            }
+        );
+        EXPECT_GE(rayCollectCount, 1u);
+
+        u32 shapeCollectCount = 0u;
+        ShapeCastInput sIn;
+        sIn.originTransform = Transform3D(VectorSingle(-5.0f, 3.0f, 0.0f, 0.0f), QuaternionIdentity());
+        sIn.translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        physSys.shapeCastCollect(
+            MakePointProxy(VectorSingle(0.0f), 0.3f),
+            sIn,
+            lambda[mut shapeCollectCount](in ShapeCastHit h) -> f32{
+                if(h.hit)
+                    ++shapeCollectCount;
+                return h.fraction;
+            }
+        );
+        EXPECT_GE(shapeCollectCount, 1u);
+
+        u32 ovCollectCount = 0u;
+        physSys.overlapShapeCollect(
+            MakePointProxy(VectorSingle(0.0f), 1.5f),
+            Transform3D(VectorSingle(-5.0f, 0.0f, 0.0f, 0.0f), QuaternionIdentity()),
+            Filter(),
+            false,
+            bodyA1.id(),
+            lambda[mut ovCollectCount](in ShapeOverlapHit h) -> b8{
+                ++ovCollectCount;
+                return true;
+            }
+        );
+        EXPECT_GE(ovCollectCount, 1u);
+
+        Vector<EntityID> igEnts;
+        physSys.overlapPoint(VectorSingle(-5.0f, 0.0f, 0.0f, 0.0f), Filter(), false, bodyA1.id(), igEnts);
+        EXPECT_TRUE(igEnts.empty());
+        physSys.overlapAabb(Aabb3D(VectorSingle(-5.3f, -0.3f, -0.3f, 0.0f), VectorSingle(-4.7f, 0.3f, 0.3f, 0.0f)), Filter(), false, bodyA1.id(), igEnts);
+        EXPECT_TRUE(igEnts.empty());
+        physSys.overlapShape(MakePointProxy(VectorSingle(0.0f), 0.35f), Transform3D(VectorSingle(-5.0f, 0.0f, 0.0f, 0.0f), QuaternionIdentity()), Filter(), false, bodyA1.id(), igEnts);
+        EXPECT_TRUE(igEnts.empty());
+        const EcsClosestPointHit cpIgnored = physSys.closestPoint(VectorSingle(-5.0f, 0.0f, 0.0f, 0.0f), 0.7f, Filter(), false, bodyA1.id());
+        EXPECT_NE(cpIgnored.entity, bodyA1.id());
+    }
+
+    {
+        EcsTestWorld tw;
+        mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), dt, 1u, false);
+
+        Entity ent = tw.world.createEntity();
+        ent.addComponent<TransformComponent>().position = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+        {
+            mut RigidBodyComponent rb = ent.addComponent<RigidBodyComponent>();
+            rb.type = BodyType::Dynamic;
+            rb.useCustomMass = true;
+            rb.customMass = 17.5f;
+            rb.customCenterOfMass = f32x4(0.1f, -0.05f, 0.0f, 0.0f);
+            rb.customInertiaDiag = f32x4(2.5f, 3.5f, 4.5f, 0.0f);
+        }
+        {
+            mut ColliderComponent col = ent.addComponent<ColliderComponent>();
+            col.primaryShape.shapeType = ShapeType::Sphere;
+            col.primaryShape.radius = 0.5f;
+            ColliderShapeEntry goodExtra;
+            goodExtra.shapeType = ShapeType::Hull;
+            goodExtra.isBox = true;
+            goodExtra.halfExtents = f32x4(0.3f, 0.3f, 0.3f, 0.0f);
+            ColliderShapeEntry badExtra;
+            badExtra.shapeType = ShapeType::Hull;
+            badExtra.isBox = false;
+            col.extraShapes.push_back(goodExtra);
+            col.extraShapes.push_back(badExtra);
+        }
+
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        EXPECT_NEAR(physSys.physicsWorld().tryGetBodyMass(ent.getComponent<RigidBodyComponent>().runtimeBodyId).value_or(0.0f), 17.5f, 1.0e-4f);
+        ASSERT_EQ(ent.getComponent<ColliderComponent>().runtimeExtraShapeIds.size(), 1u);
+        const ShapeId stableExtra0 = ent.getComponent<ColliderComponent>().runtimeExtraShapeIds[0u];
+        EXPECT_TRUE(stableExtra0.valid());
+
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        ASSERT_EQ(ent.getComponent<ColliderComponent>().runtimeExtraShapeIds.size(), 1u);
+        EXPECT_EQ(ent.getComponent<ColliderComponent>().runtimeExtraShapeIds[0u], stableExtra0);
+        EXPECT_NEAR(physSys.physicsWorld().tryGetBodyMass(ent.getComponent<RigidBodyComponent>().runtimeBodyId).value_or(0.0f), 17.5f, 1.0e-4f);
+
+        {
+            mut ColliderComponent colMut = ent.getComponent<ColliderComponent>();
+            colMut.extraShapes.pop_back();
+            colMut.dirty = true;
+        }
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        EXPECT_NEAR(physSys.physicsWorld().tryGetBodyMass(ent.getComponent<RigidBodyComponent>().runtimeBodyId).value_or(0.0f), 17.5f, 1.0e-4f);
+
+        u32 activeHullsBefore = 0u;
+        for(usize hi = 0u; hi < physSys.physicsWorld().m_hullRefCounts.size(); ++hi){
+            if(physSys.physicsWorld().m_hullRefCounts[hi] > 0u)
+                ++activeHullsBefore;
+        }
+
+        Entity hullEnt = tw.world.createEntity();
+        {
+            mut TransformComponent hullXf = hullEnt.addComponent<TransformComponent>();
+            hullXf.position = f32x4(4.0f, 0.0f, 0.0f, 0.0f);
+            hullXf.scale = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+        }
+        {
+            mut ColliderComponent hullCol = hullEnt.addComponent<ColliderComponent>();
+            hullCol.primaryShape.shapeType = ShapeType::Hull;
+            hullCol.primaryShape.hullPoints.push_back(f32x4(-0.5f, -0.5f, -0.5f, 0.0f));
+            hullCol.primaryShape.hullPoints.push_back(f32x4(0.5f, -0.5f, -0.5f, 0.0f));
+            hullCol.primaryShape.hullPoints.push_back(f32x4(0.0f, -0.5f, 0.5f, 0.0f));
+            hullCol.primaryShape.hullPoints.push_back(f32x4(0.0f, 0.5f, 0.0f, 0.0f));
+        }
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        hullEnt.getComponent<TransformComponent>().scale = f32x4(2.0f, 2.0f, 2.0f, 0.0f);
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        u32 activeHullsDuring = 0u;
+        for(usize hi = 0u; hi < physSys.physicsWorld().m_hullRefCounts.size(); ++hi){
+            if(physSys.physicsWorld().m_hullRefCounts[hi] > 0u)
+                ++activeHullsDuring;
+        }
+        EXPECT_GT(activeHullsDuring, activeHullsBefore);
+        hullEnt.destroy();
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        u32 activeHulls = 0u;
+        for(usize hi = 0u; hi < physSys.physicsWorld().m_hullRefCounts.size(); ++hi){
+            if(physSys.physicsWorld().m_hullRefCounts[hi] > 0u)
+                ++activeHulls;
+        }
+        EXPECT_EQ(activeHulls, activeHullsBefore);
+
+        Entity hfEnt = tw.world.createEntity();
+        hfEnt.addComponent<TransformComponent>().position = f32x4(-10.0f, 0.0f, 0.0f, 0.0f);
+        {
+            mut ColliderComponent hfCol = hfEnt.addComponent<ColliderComponent>();
+            hfCol.primaryShape.shapeType = ShapeType::Heightfield;
+            hfCol.primaryShape.heightfieldRows = 3u;
+            hfCol.primaryShape.heightfieldCols = 3u;
+            hfCol.primaryShape.heightfieldHeights.resize(9u, 0.0f);
+            hfCol.primaryShape.heightfieldFlipDiagonal = true;
+            hfCol.primaryShape.heightfieldCellHoles.resize(1u, 0u);
+            hfCol.primaryShape.heightfieldCellHoles[0u] = 1u;
+        }
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        const ShapeId hfShapeId = hfEnt.getComponent<ColliderComponent>().runtimeShapeId;
+        ASSERT_TRUE(hfShapeId.valid());
+        const Expected<HeightfieldShape> hfShapeRes = physSys.physicsWorld().tryGetHeightfieldShape(hfShapeId);
+        ASSERT_TRUE(hfShapeRes.has_value());
+        EXPECT_TRUE(hfShapeRes.value().flipDiagonal);
+        EXPECT_TRUE(hfShapeRes.value().isCellHole(0u, 0u));
+        RayCastInput holeRay;
+        holeRay.origin = f32x4(-9.5f, 2.0f, 0.5f, 0.0f);
+        holeRay.translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        EXPECT_FALSE(physSys.rayCastShape(hfShapeId, holeRay).hit.hit);
+        RayCastInput solidRay;
+        solidRay.origin = f32x4(-8.5f, 2.0f, 1.5f, 0.0f);
+        solidRay.translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        EXPECT_TRUE(physSys.rayCastShape(hfShapeId, solidRay).hit.hit);
+
+        Entity vhEnt = tw.world.createEntity();
+        vhEnt.addComponent<TransformComponent>().position = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
+        {
+            mut ColliderComponent vhCol = vhEnt.addComponent<ColliderComponent>();
+            vhCol.primaryShape.shapeType = ShapeType::Mesh;
+            vhCol.primaryShape.autoConvexDecompose = true;
+            vhCol.primaryShape.vhacdMaxHulls = 4u;
+            vhCol.primaryShape.vhacdEnableArbitraryPlanes = true;
+            vhCol.primaryShape.vhacdEnableHullMerging = false;
+            vhCol.primaryShape.vhacdMergeVolumeTolerance = 0.01f;
+            AppendClosedCubeVerticesIndices(1.0f, vhCol.primaryShape.meshVertices, vhCol.primaryShape.meshIndices);
+        }
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        EXPECT_TRUE(vhEnt.getComponent<ColliderComponent>().runtimeShapeId.valid());
+    }
+
+    {
+        EcsTestWorld tw;
+        mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+        physSys.setPublishEventsToMessageBus(true);
+
+        Entity cfgEnt = AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), dt, 1u, false);
+
+        Entity floorEnt = tw.world.createEntity();
+        floorEnt.addComponent<TransformComponent>().position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        {
+            mut ColliderComponent floorCol = floorEnt.addComponent<ColliderComponent>();
+            floorCol.primaryShape.shapeType = ShapeType::Hull;
+            floorCol.primaryShape.isBox = true;
+            floorCol.primaryShape.halfExtents = f32x4(40.0f, 0.5f, 40.0f, 0.0f);
+        }
+
+        Entity ragEnt = tw.world.createEntity();
+        ragEnt.addComponent<TransformComponent>().position = f32x4(-6.0f, 5.0f, 0.0f, 0.0f);
+        {
+            mut RagdollComponent rc = ragEnt.addComponent<RagdollComponent>();
+            rc.enableSelfCollision = false;
+            RagdollBoneDef b0;
+            b0.parentIndex = s_NullIndex;
+            b0.shapeType = RagdollBoneShapeType::Sphere;
+            b0.sphere = MakeSphereShape(VectorSingle(0.0f), 0.25f).value();
+            b0.bodyDef.position = f32x4(0.0f, 1.5f, 0.0f, 0.0f);
+            RagdollBoneDef b1;
+            b1.parentIndex = 0u;
+            b1.shapeType = RagdollBoneShapeType::Sphere;
+            b1.sphere = MakeSphereShape(VectorSingle(0.0f), 0.2f).value();
+            b1.bodyDef.position = f32x4(0.0f, 2.1f, 0.0f, 0.0f);
+            b1.jointAnchorWorld = f32x4(0.0f, 1.8f, 0.0f, 0.0f);
+            rc.bones.push_back(b0);
+            rc.bones.push_back(b1);
+        }
+
+        Entity chEnt = tw.world.createEntity();
+        {
+            mut TransformComponent chXf = chEnt.addComponent<TransformComponent>();
+            chXf.position = f32x4(0.0f, 1.35f, 0.0f, 0.0f);
+            chXf.scale = f32x4(2.0f, 1.5f, 2.5f, 0.0f);
+        }
+        chEnt.addComponent<RigidBodyComponent>().type = BodyType::Dynamic;
+        {
+            mut ColliderComponent chCol = chEnt.addComponent<ColliderComponent>();
+            chCol.primaryShape.shapeType = ShapeType::Hull;
+            chCol.primaryShape.isBox = true;
+        }
+        Entity wheelEnt = tw.world.createEntity();
+        wheelEnt.addComponent<TransformComponent>();
+        physSys.registerNamedEntity(Name("w0"), wheelEnt.id());
+        {
+            mut VehicleComponent vc = chEnt.addComponent<VehicleComponent>();
+            vc.engine.torqueCurvePoints.push_back(f32x2u(900.0f, 300.0f));
+            vc.engine.torqueCurvePoints.push_back(f32x2u(4000.0f, 450.0f));
+            VehicleWheelDef w0;
+            w0.attachmentPoint = f32x4(0.0f, -0.3f, 0.5f, 0.0f);
+            w0.wheelRadius = 0.35f;
+            w0.suspensionRestLength = 0.3f;
+            w0.suspensionMaxTravel = 0.2f;
+            w0.wheelWidth = 0.2f;
+            vc.wheels.push_back(w0);
+            vc.wheelEntityNames.push_back(Name("w0"));
+            vc.input.throttle = 0.8f;
+        }
+
+        Entity proxyKinEnt = tw.world.createEntity();
+        proxyKinEnt.addComponent<TransformComponent>().position = f32x4(8.0f, 3.0f, 0.0f, 0.0f);
+        {
+            mut RigidBodyComponent proxyKinRb = proxyKinEnt.addComponent<RigidBodyComponent>();
+            proxyKinRb.type = BodyType::Kinematic;
+            proxyKinRb.gravityScale = 0.0f;
+        }
+        proxyKinEnt.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+        physSys.registerNamedEntity(Name("artKin"), proxyKinEnt.id());
+
+        Entity proxyStatEnt = tw.world.createEntity();
+        proxyStatEnt.addComponent<TransformComponent>().position = f32x4(8.0f, 4.0f, 0.0f, 0.0f);
+        proxyStatEnt.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+        physSys.registerNamedEntity(Name("artStat"), proxyStatEnt.id());
+
+        Entity artEnt = tw.world.createEntity();
+        {
+            mut TransformComponent artXf = artEnt.addComponent<TransformComponent>();
+            artXf.position = f32x4(8.0f, 4.0f, 0.0f, 0.0f);
+            artXf.scale = f32x4(2.0f, 2.0f, 2.0f, 0.0f);
+        }
+        {
+            mut ArticulationComponent ac = artEnt.addComponent<ArticulationComponent>();
+            ac.enableSelfCollision = true;
+            ac.enableSleep = false;
+            ArticulationLinkDef l0;
+            l0.parentIndex = s_NullIndex;
+            ArticulationLinkDef l1;
+            l1.parentIndex = 0u;
+            l1.jointType = ArticulationJointType::Revolute;
+            l1.jointToChild = Transform3D(VectorSingle(0.0f, -0.5f, 0.0f, 0.0f), QuaternionIdentity());
+            l1.enableDrive = true;
+            l1.driveStiffness3 = f32x4(50.0f, 0.0f, 0.0f, 0.0f);
+            l1.driveDamping3 = f32x4(5.0f, 0.0f, 0.0f, 0.0f);
+            l1.driveTargetPos3 = f32x4(0.4f, 0.0f, 0.0f, 0.0f);
+            ac.links.push_back(l0);
+            ac.links.push_back(l1);
+            ac.proxyEntityNames.push_back(Name("artStat"));
+            ac.proxyEntityNames.push_back(Name("artKin"));
+            ArticulationLoopConstraint loopC;
+            loopC.linkIndexA = 0u;
+            loopC.linkIndexB = 1u;
+            loopC.enabled = false;
+            ac.loopConstraints.push_back(loopC);
+        }
+
+        Entity charEnt = tw.world.createEntity();
+        {
+            mut TransformComponent charXf = charEnt.addComponent<TransformComponent>();
+            charXf.position = f32x4(-12.0f, 1.8f, 0.0f, 0.0f);
+            charXf.scale = f32x4(2.0f, 2.0f, 2.0f, 0.0f);
+        }
+        {
+            mut ColliderComponent charSelfCol = charEnt.addComponent<ColliderComponent>();
+            charSelfCol.primaryShape.shapeType = ShapeType::Sphere;
+            charSelfCol.primaryShape.radius = 0.3f;
+        }
+        {
+            mut CharacterControllerComponent cc = charEnt.addComponent<CharacterControllerComponent>();
+            cc.def.shapeType = CharacterShapeType::Sphere;
+            cc.def.radius = 0.4f;
+        }
+
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+
+        BodyId ragBone0Before;
+        {
+            mut RagdollComponent rc = ragEnt.getComponent<RagdollComponent>();
+            EXPECT_TRUE(rc.initialized);
+            EXPECT_FALSE(rc.instance.enableSelfCollision);
+            EXPECT_NEAR(ragEnt.getComponent<TransformComponent>().position.y, physSys.physicsWorld().tryGetBodyTransform(rc.instance.boneBodies[0u]).value().position.y - 1.5f, 1.0e-3f);
+            rc.enableSelfCollision = true;
+            ragBone0Before = rc.instance.boneBodies[0u];
+        }
+
+        {
+            in VehicleComponent vc = chEnt.getComponent<VehicleComponent>();
+            EXPECT_TRUE(vc.initialized);
+            ASSERT_EQ(vc.controller.wheelDefs.size(), 1u);
+            EXPECT_NEAR(vc.controller.wheelDefs[0u].wheelRadius, 0.35f * 2.5f, 1.0e-4f);
+            EXPECT_NEAR(vc.controller.wheelStates[0u].worldTransform.position.y, wheelEnt.getComponent<TransformComponent>().position.y, 1.0e-3f);
+        }
+
+        {
+            in ArticulationComponent ac = artEnt.getComponent<ArticulationComponent>();
+            EXPECT_TRUE(ac.initialized);
+            EXPECT_FLOAT_EQ(ac.articulation.linkDefs[1u].jointToChild.position.y, -1.0f);
+            const BodyId artStatBodyId = physSys.bodyForEntity(proxyStatEnt.id());
+            ASSERT_TRUE(artStatBodyId.valid());
+            EXPECT_NEAR(physSys.physicsWorld().tryGetBodyTransform(artStatBodyId).value().position.y, ac.articulation.linkStates[0u].worldTransform.position.y, 1.0e-3f);
+        }
+
+        {
+            in CharacterControllerComponent cc = charEnt.getComponent<CharacterControllerComponent>();
+            EXPECT_TRUE(cc.initialized);
+            EXPECT_FLOAT_EQ(cc.controller.def.radius, 0.8f);
+            EXPECT_EQ(cc.controller.def.ignoreBodyId, physSys.bodyForEntity(charEnt.id()));
+        }
+
+        b8 sawVehicleEvt = false;
+        b8 sawCharGroundEvt = false;
+        for(u32 step = 0u; step < 30u; ++step){
+            charEnt.getComponent<CharacterControllerComponent>().controller.linearVelocity = f32x4(0.0f, -6.0f, 0.0f, 0.0f);
+            ASSERT_TRUE(tw.world.tick(dt).has_value());
+            if(!physSys.ecsVehicleStateEvents().empty())
+                sawVehicleEvt = true;
+            if(!physSys.ecsCharacterGroundChangedEvents().empty())
+                sawCharGroundEvt = true;
+            tw.world.swapMessageBuffers();
+            tw.world.consumeMessages<EcsVehicleStateEvent>(lambda[mut sawVehicleEvt](in EcsVehicleStateEvent ev) -> void{ sawVehicleEvt = true; });
+            tw.world.consumeMessages<EcsCharacterGroundChangedEvent>(lambda[mut sawCharGroundEvt](in EcsCharacterGroundChangedEvent ev) -> void{ sawCharGroundEvt = true; });
+        }
+        EXPECT_TRUE(sawVehicleEvt);
+        EXPECT_TRUE(sawCharGroundEvt);
+        EXPECT_EQ(ragEnt.getComponent<RagdollComponent>().instance.boneBodies[0u], ragBone0Before);
+        EXPECT_TRUE(ragEnt.getComponent<RagdollComponent>().instance.enableSelfCollision);
+
+        cfgEnt.getComponent<PhysicsWorldConfigComponent>().interpolateTransforms = true;
+        cfgEnt.getComponent<PhysicsWorldConfigComponent>().dirty = true;
+        ASSERT_TRUE(physSys.setLinearVelocity(chEnt.id(), VectorSingle(0.0f, 0.0f, 6.0f, 0.0f)));
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        charEnt.getComponent<TransformComponent>().position = f32x4(-12.0f, 9.0f, 0.0f, 0.0f);
+        charEnt.getComponent<CharacterControllerComponent>().syncFromTransform = true;
+        const f32 wheelZAtStep = chEnt.getComponent<VehicleComponent>().controller.wheelStates[0u].worldTransform.position.z;
+        ASSERT_TRUE(tw.world.tick(dt * 0.25f).has_value());
+        EXPECT_NEAR(charEnt.getComponent<TransformComponent>().position.y, 9.0f, 1.0e-4f);
+        EXPECT_NE(wheelEnt.getComponent<TransformComponent>().position.z, wheelZAtStep);
+    }
+
+    {
+        EcsTestWorld tw;
+        mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+        physSys.setPublishEventsToMessageBus(true);
+
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), dt, 1u, false);
+
+        Entity fluidEnt = tw.world.createEntity();
+        fluidEnt.addComponent<TransformComponent>().position = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        {
+            mut FluidVolumeComponent flComp = fluidEnt.addComponent<FluidVolumeComponent>();
+            flComp.volume.shape = FluidVolumeShape::BoxAabb;
+            flComp.volume.bounds = Aabb3D(VectorSingle(-2.0f, -1.0f, -2.0f, 0.0f), VectorSingle(2.0f, 1.0f, 2.0f, 0.0f));
+            flComp.volume.density = 1.0f;
+        }
+
+        Entity boxEnt = tw.world.createEntity();
+        boxEnt.addComponent<TransformComponent>().position = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        boxEnt.addComponent<RigidBodyComponent>().type = BodyType::Dynamic;
+        {
+            mut ColliderComponent boxCol = boxEnt.addComponent<ColliderComponent>();
+            boxCol.primaryShape.shapeType = ShapeType::Hull;
+            boxCol.primaryShape.isBox = true;
+        }
+
+        Entity sbEnt = tw.world.createEntity();
+        {
+            mut TransformComponent sbXf = sbEnt.addComponent<TransformComponent>();
+            sbXf.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            sbXf.scale = f32x4(-1.0f, 1.0f, 1.0f, 0.0f);
+        }
+        {
+            mut SoftBodyComponent sbComp = sbEnt.addComponent<SoftBodyComponent>();
+            sbComp.softBody.particles.resize(2u);
+            sbComp.softBody.particles[0u].position = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+            sbComp.softBody.particles[0u].prevPosition = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+            sbComp.softBody.particles[0u].isFixed = true;
+            sbComp.softBody.particles[0u].invMass = 0.0f;
+            sbComp.softBody.particles[1u].position = f32x4(1.0f, 2.0f, 0.0f, 0.0f);
+            sbComp.softBody.particles[1u].prevPosition = f32x4(1.0f, 2.0f, 0.0f, 0.0f);
+            sbComp.softBody.tearStrainThreshold = 1.2f;
+            SoftBodyDistanceConstraint tearDc;
+            tearDc.p0 = 0u;
+            tearDc.p1 = 1u;
+            tearDc.restLength = 0.3f;
+            sbComp.softBody.distanceConstraints.push_back(tearDc);
+        }
+
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        EXPECT_LT(sbEnt.getComponent<SoftBodyComponent>().softBody.particles[1u].position.x, -0.5f);
+        const Span<EcsFluidVolumeEvent> enterEvs = physSys.ecsFluidVolumeEvents();
+        ASSERT_GE(enterEvs.size(), 1u);
+        EXPECT_TRUE(enterEvs[0u].entered);
+        const Span<EcsSoftBodyTearEvent> tearEvs = physSys.ecsSoftBodyTearEvents();
+        ASSERT_GE(tearEvs.size(), 1u);
+        EXPECT_GE(tearEvs[0u].tornConstraintCount, 1u);
+
+        sbEnt.getComponent<TransformComponent>().position = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
+        sbEnt.getComponent<SoftBodyComponent>().dirty = true;
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        EXPECT_GT(sbEnt.getComponent<SoftBodyComponent>().softBody.particles[0u].position.x, 8.0f);
+
+        ASSERT_TRUE(physSys.setBodyTransform(boxEnt.id(), VectorSingle(50.0f, 50.0f, 50.0f, 0.0f), QuaternionIdentity()));
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        const Span<EcsFluidVolumeEvent> exitEvs = physSys.ecsFluidVolumeEvents();
+        ASSERT_GE(exitEvs.size(), 1u);
+        EXPECT_FALSE(exitEvs[0u].entered);
+    }
+
+    {
+        EcsTestWorld tw;
+        mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+
+        Entity a = tw.world.createEntity();
+        a.addComponent<TransformComponent>().position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        a.addComponent<RigidBodyComponent>().type = BodyType::Static;
+        a.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+
+        Entity b = tw.world.createEntity();
+        b.addComponent<TransformComponent>().position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
+        {
+            mut RigidBodyComponent bRb = b.addComponent<RigidBodyComponent>();
+            bRb.type = BodyType::Dynamic;
+            bRb.gravityScale = 0.0f;
+        }
+        b.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+
+        Entity jEnt = tw.world.createEntity();
+        {
+            mut JointComponent jc = jEnt.addComponent<JointComponent>();
+            jc.primaryJoint.settings.type = JointType::Distance;
+            jc.primaryJoint.bodyEntityA = a.id();
+            jc.primaryJoint.bodyEntityB = b.id();
+            jc.primaryJoint.settings.length = 2.0f;
+            jc.primaryJoint.settings.breakForce = 0.01f;
+        }
+
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        const JointId brokenJId = jEnt.getComponent<JointComponent>().runtimeJointId;
+        ASSERT_TRUE(brokenJId.valid());
+        EXPECT_TRUE(physSys.jointBreakEvents().empty());
+
+        ASSERT_TRUE(physSys.applyVelocityChange(b.id(), VectorSingle(50.0f, 0.0f, 0.0f, 0.0f), true));
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        ASSERT_GE(physSys.jointBreakEvents().size(), 1u);
+        ASSERT_GE(physSys.ecsJointBreakEvents().size(), 1u);
+        EXPECT_EQ(physSys.ecsJointBreakEvents()[0u].entity, jEnt.id());
+        EXPECT_EQ(physSys.entityForJoint(brokenJId), jEnt.id());
+        EXPECT_EQ(physSys.entityForJointIncludingDestroyed(brokenJId), jEnt.id());
+
+        jEnt.destroy();
+        Entity jEnt2 = tw.world.createEntity();
+        {
+            mut JointComponent jc2 = jEnt2.addComponent<JointComponent>();
+            jc2.primaryJoint.settings.type = JointType::Distance;
+            jc2.primaryJoint.bodyEntityA = a.id();
+            jc2.primaryJoint.bodyEntityB = b.id();
+        }
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        const JointId reusedJId = jEnt2.getComponent<JointComponent>().runtimeJointId;
+        EXPECT_EQ(reusedJId.index, brokenJId.index);
+        EXPECT_EQ(physSys.entityForJoint(reusedJId), jEnt2.id());
+        EXPECT_FALSE(physSys.entityForJoint(brokenJId).valid());
+        EXPECT_EQ(physSys.entityForJointIncludingDestroyed(brokenJId), jEnt.id());
+    }
+
+    {
+        EcsTestWorld tw;
+        mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+
+        Entity cfgEnt = tw.world.createEntity();
+        {
+            mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
+            cfg.gravity = f32x4(0.0f, -7.5f, 0.0f, 0.0f);
+            cfg.fixedDeltaTime = dt;
+            cfg.subStepCount = 1u;
+            cfg.enableWarmStarting = false;
+        }
+
+        Entity bodyEnt = tw.world.createEntity();
+        bodyEnt.addComponent<TransformComponent>().position = f32x4(0.0f, 3.0f, 0.0f, 0.0f);
+        {
+            mut RigidBodyComponent rb = bodyEnt.addComponent<RigidBodyComponent>();
+            rb.type = BodyType::Dynamic;
+            rb.linearDamping = 0.25f;
+            rb.angularDamping = 0.35f;
+            rb.motionLocks = MotionLockFlags::LockLinearX;
+            rb.enableSleep = false;
+            rb.allowFastRotation = true;
+            rb.enableGyroscopicTorque = true;
+            rb.sleepThreshold = 0.07f;
+            rb.userData = 12345u;
+            rb.useCustomMass = true;
+            rb.customMass = 9.0f;
+        }
+        bodyEnt.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+
+        Entity fluidEnt = tw.world.createEntity();
+        fluidEnt.addComponent<TransformComponent>();
+        {
+            mut FluidVolumeComponent flComp = fluidEnt.addComponent<FluidVolumeComponent>();
+            flComp.volume.shape = FluidVolumeShape::HalfSpacePlane;
+            flComp.volume.surfaceNormalOffset = f32x4(0.0f, 1.0f, 0.0f, -5.0f);
+        }
+
+        Entity windEnt = tw.world.createEntity();
+        windEnt.addComponent<TransformComponent>();
+        windEnt.addComponent<ForceFieldComponent>().field.type = ForceFieldType::BoxWind;
+
+        Entity sbEnt = tw.world.createEntity();
+        sbEnt.addComponent<TransformComponent>();
+        {
+            mut SoftBodyComponent sbComp = sbEnt.addComponent<SoftBodyComponent>();
+            sbComp.softBody.particles.resize(2u);
+            sbComp.softBody.particles[0u].position = f32x4(2.0f, 3.0f, 0.0f, 0.0f);
+            sbComp.softBody.particles[1u].position = f32x4(2.5f, 3.0f, 0.0f, 0.0f);
+        }
+
+        Entity vehEnt = tw.world.createEntity();
+        vehEnt.addComponent<TransformComponent>().position = f32x4(-4.0f, 2.0f, 0.0f, 0.0f);
+        vehEnt.addComponent<RigidBodyComponent>().type = BodyType::Dynamic;
+        {
+            mut ColliderComponent vehCol = vehEnt.addComponent<ColliderComponent>();
+            vehCol.primaryShape.shapeType = ShapeType::Hull;
+            vehCol.primaryShape.isBox = true;
+        }
+        {
+            mut VehicleComponent vehComp = vehEnt.addComponent<VehicleComponent>();
+            vehComp.engine.torqueCurvePoints.push_back(f32x2u(900.0f, 300.0f));
+            vehComp.wheels.push_back(VehicleWheelDef());
+        }
+
+        Entity ragEnt = tw.world.createEntity();
+        ragEnt.addComponent<TransformComponent>().position = f32x4(6.0f, 4.0f, 0.0f, 0.0f);
+        {
+            mut RagdollComponent ragComp = ragEnt.addComponent<RagdollComponent>();
+            RagdollBoneDef rBone;
+            rBone.parentIndex = s_NullIndex;
+            rBone.shapeType = RagdollBoneShapeType::Sphere;
+            rBone.sphere = MakeSphereShape(VectorSingle(0.0f), 0.2f).value();
+            ragComp.bones.push_back(rBone);
+        }
+
+        Entity charEnt = tw.world.createEntity();
+        {
+            mut TransformComponent charXf = charEnt.addComponent<TransformComponent>();
+            charXf.position = f32x4(4.0f, 2.0f, 0.0f, 0.0f);
+            charXf.scale = f32x4(1.5f, 2.0f, 1.2f, 0.0f);
+        }
+        {
+            mut CharacterControllerComponent charComp = charEnt.addComponent<CharacterControllerComponent>();
+            charComp.def.shapeType = CharacterShapeType::Box;
+            charComp.def.boxHalfExtents = f32x4(0.3f, 0.9f, 0.3f, 0.0f);
+        }
+
+        Entity artEnt = tw.world.createEntity();
+        artEnt.addComponent<TransformComponent>().position = f32x4(-6.0f, 3.0f, 0.0f, 0.0f);
+        {
+            mut ArticulationComponent artComp = artEnt.addComponent<ArticulationComponent>();
+            ArticulationLinkDef aLink;
+            aLink.parentIndex = s_NullIndex;
+            artComp.links.push_back(aLink);
+        }
+
+        Entity orphanTestEnt = tw.world.createEntity();
+        orphanTestEnt.addComponent<TransformComponent>().position = f32x4(25.0f, 5.0f, 0.0f, 0.0f);
+        orphanTestEnt.addComponent<RigidBodyComponent>().type = BodyType::Dynamic;
+        orphanTestEnt.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        EXPECT_EQ(physSys.physicsWorld().activeBodyCount(), 4u);
+        EXPECT_NEAR(charEnt.getComponent<CharacterControllerComponent>().controller.def.boxHalfExtents.y, 1.8f, 1.0e-4f);
+        Vector<u8> fullSnap;
+        ASSERT_TRUE(physSys.captureWorldSnapshot(fullSnap));
+        const f32 charYAtSnap = charEnt.getComponent<CharacterControllerComponent>().controller.position.y;
+        const f32 sbYAtSnap = sbEnt.getComponent<SoftBodyComponent>().softBody.particles[0u].position.y;
+        const f32 artYAtSnap = artEnt.getComponent<ArticulationComponent>().articulation.linkStates[0u].worldTransform.position.y;
+
+        {
+            mut PhysicsWorldConfigComponent cfg = cfgEnt.getComponent<PhysicsWorldConfigComponent>();
+            cfg.gravity = f32x4(0.0f, -20.0f, 0.0f, 0.0f);
+            cfg.enableWarmStarting = true;
+            cfg.dirty = true;
+        }
+        {
+            mut RigidBodyComponent rb = bodyEnt.getComponent<RigidBodyComponent>();
+            rb.linearDamping = 0.9f;
+            rb.dirty = true;
+        }
+        orphanTestEnt.destroy();
+
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        ASSERT_TRUE(physSys.restoreWorldSnapshot(Span<u8>(fullSnap)));
+
+        in PhysicsWorldConfigComponent restoredCfg = cfgEnt.getComponent<PhysicsWorldConfigComponent>();
+        in RigidBodyComponent restoredRb = bodyEnt.getComponent<RigidBodyComponent>();
+        EXPECT_FLOAT_EQ(restoredCfg.gravity.y, -7.5f);
+        EXPECT_FALSE(restoredCfg.enableWarmStarting);
+        EXPECT_FLOAT_EQ(restoredRb.linearDamping, 0.25f);
+        EXPECT_FLOAT_EQ(restoredRb.angularDamping, 0.35f);
+        EXPECT_EQ(restoredRb.motionLocks, MotionLockFlags::LockLinearX);
+        EXPECT_FALSE(restoredRb.enableSleep);
+        EXPECT_TRUE(restoredRb.allowFastRotation);
+        EXPECT_TRUE(restoredRb.enableGyroscopicTorque);
+        EXPECT_FLOAT_EQ(restoredRb.sleepThreshold, 0.07f);
+        EXPECT_EQ(restoredRb.userData, 12345u);
+        EXPECT_FLOAT_EQ(restoredRb.customMass, 9.0f);
+        EXPECT_NEAR(charEnt.getComponent<CharacterControllerComponent>().controller.position.y, charYAtSnap, 1.0e-5f);
+        EXPECT_NEAR(sbEnt.getComponent<SoftBodyComponent>().softBody.particles[0u].position.y, sbYAtSnap, 1.0e-5f);
+        EXPECT_NEAR(artEnt.getComponent<ArticulationComponent>().articulation.linkStates[0u].worldTransform.position.y, artYAtSnap, 1.0e-5f);
+        EXPECT_EQ(physSys.physicsWorld().activeBodyCount(), 3u);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(PhysicsEdgeCases, EcsLifecycleHierarchyAndDebugDraw, VerifyPhysicsEdgeCases_EcsLifecycleHierarchyAndDebugDraw)
+NWB_ADHD_GTEST(PhysicsEdgeCases, PostMergeEcsSyncAndLifecycle, VerifyPhysicsEdgeCases_PostMergeEcsSyncAndLifecycle)
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3AEcsPhysicsSyncBridgesSnapshotEvents, VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

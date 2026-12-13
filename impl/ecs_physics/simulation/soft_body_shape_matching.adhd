@@ -1,0 +1,489 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/soft_body_geometry.adhd>
+#include <impl/ecs_physics/simulation/soft_body_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void SoftBody::ensureShapeMatchRestPositions(in usize pCount){
+    if(this.restLocalPositions.size() == pCount)
+        return;
+    VectorSingle cmSum(0.0f);
+    f32 massSum = 0.0f;
+    for(usize pi = 0u; pi < pCount; ++pi){
+        f32 m = 1.0f;
+        if(this.particles[pi].invMass > 0.0f)
+            m = 1.0f / this.particles[pi].invMass;
+        cmSum = cmSum + VectorSingle(this.particles[pi].position) * m;
+        massSum += m;
+    }
+    const VectorSingle cm0 = cmSum * (1.0f / Max(1.0e-6f, massSum));
+    this.restLocalPositions.resize(pCount);
+    for(usize pi = 0u; pi < pCount; ++pi)
+        this.restLocalPositions[pi] = f32x4(VectorSingle(this.particles[pi].position) - cm0, 0.0f);
+    this.m_shapeMatchQuat = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+void SoftBody::accumulateShapeMatchingSerial(
+    in usize pCount,
+    mut VectorSingle outCurCm,
+    mut VectorSingle outRow0,
+    mut VectorSingle outRow1,
+    mut VectorSingle outRow2
+){
+    const VectorSingle refP = VectorSingle(this.particles[0u].position);
+    VectorSingle sumMDp(0.0f);
+    f32 sumM = 0.0f;
+    VectorSingle sumMQ(0.0f);
+    VectorSingle rawRow0(0.0f);
+    VectorSingle rawRow1(0.0f);
+    VectorSingle rawRow2(0.0f);
+    for(usize pi = 0u; pi < pCount; ++pi){
+        in SoftBodyParticle pt = this.particles[pi];
+        f32 m = 1.0f;
+        if(pt.invMass > 0.0f)
+            m = 1.0f / pt.invMass;
+        const VectorSingle mDp = (VectorSingle(pt.position) - refP) * m;
+        const VectorSingle qRel = VectorSingle(this.restLocalPositions[pi]);
+        sumMDp = sumMDp + mDp;
+        sumM += m;
+        sumMQ = sumMQ + qRel * m;
+        rawRow0 = rawRow0 + qRel * mDp.x;
+        rawRow1 = rawRow1 + qRel * mDp.y;
+        rawRow2 = rawRow2 + qRel * mDp.z;
+    }
+    const VectorSingle cmRel = sumMDp * (1.0f / Max(1.0e-6f, sumM));
+    outCurCm = refP + cmRel;
+    outRow0 = rawRow0 - sumMQ * cmRel.x;
+    outRow1 = rawRow1 - sumMQ * cmRel.y;
+    outRow2 = rawRow2 - sumMQ * cmRel.z;
+}
+
+f32 SoftBody::computeShapeMatchFixedBlend(in f32 stiffness, in f32 h)const{
+    const f32 sClamp = Clamp(stiffness, 0.0f, 1.0f);
+    if(sClamp <= 0.0f)
+        return 0.0f;
+    if(sClamp >= 1.0f - 1.0e-6f)
+        return 1.0f;
+    return 1.0f - Pow(VectorSingle(1.0f - sClamp), VectorSingle(Clamp(h * 60.0f, 1.0e-4f, 4.0f))).x;
+}
+
+u32 SoftBody::nextParSafeEpoch(in usize pCount){
+    if(this.m_parSafeEpochScratch.size() < pCount)
+        this.m_parSafeEpochScratch.resize(pCount, 0u);
+    if(this.m_parSafeEpochCounter >= u32.max - 1u){
+        for(usize i = 0u; i < pCount; ++i)
+            this.m_parSafeEpochScratch[i] = 0u;
+        this.m_parSafeEpochCounter = 0u;
+    }
+    ++this.m_parSafeEpochCounter;
+    return this.m_parSafeEpochCounter;
+}
+
+void SoftBody::buildShapeMatchClusters(in u32 targetClusterCount){
+    this.shapeMatchClusters.clear();
+    const usize pCount = this.particles.size();
+    if(targetClusterCount == 0u || pCount < 3u)
+        return;
+    this.ensureShapeMatchRestPositions(pCount);
+
+    VectorSingle bMin = VectorSingle(this.restLocalPositions[0u]);
+    VectorSingle bMax = bMin;
+    for(usize pi = 1u; pi < pCount; ++pi){
+        const VectorSingle q = VectorSingle(this.restLocalPositions[pi]);
+        bMin = Min(bMin, q);
+        bMax = Max(bMax, q);
+    }
+    const VectorSingle span = Max(bMax - bMin, VectorSingle(1.0e-4f, 1.0e-4f, 1.0e-4f, 0.0f));
+    const u32 target = Clamp(targetClusterCount, 1u, Min(cast<u32>(64u), cast<u32>(pCount / 3u)));
+    if(target <= 1u){
+        SoftBodyShapeMatchCluster singleC;
+        singleC.stiffness = Max(0.05f, this.shapeMatchingStiffness);
+        singleC.compliance = this.shapeMatchingCompliance;
+        singleC.particleIndices.reserve(pCount);
+        singleC.restLocalPositions = this.restLocalPositions;
+        for(usize pi = 0u; pi < pCount; ++pi)
+            singleC.particleIndices.push_back(cast<u32>(pi));
+        this.shapeMatchClusters.push_back(singleC);
+        return;
+    }
+
+    const f32 maxS = Vector3MaxComponent(span).x;
+    const f32 baseK = Pow(VectorSingle(cast<f32>(target)), VectorSingle(1.0f / 3.0f)).x;
+    u32 gx = Max(1u, cast<u32>(Round(VectorSingle(baseK * (span.x / maxS))).x));
+    u32 gy = Max(1u, cast<u32>(Round(VectorSingle(baseK * (span.y / maxS))).x));
+    u32 gz = Max(1u, cast<u32>(Round(VectorSingle(baseK * (span.z / maxS))).x));
+    while(gx * gy * gz < target){
+        if(span.x / cast<f32>(gx) >= span.y / cast<f32>(gy) && span.x / cast<f32>(gx) >= span.z / cast<f32>(gz))
+            ++gx;
+        else if(span.y / cast<f32>(gy) >= span.z / cast<f32>(gz))
+            ++gy;
+        else
+            ++gz;
+    }
+    const usize binCount = cast<usize>(gx * gy * gz);
+    Vector<Vector<u32>> bins;
+    bins.resize(binCount);
+    for(usize pi = 0u; pi < pCount; ++pi){
+        const VectorSingle rel = (VectorSingle(this.restLocalPositions[pi]) - bMin) / span;
+        const u32 ix = Min(gx - 1u, cast<u32>(Max(0.0f, Floor(VectorSingle(rel.x * cast<f32>(gx))).x)));
+        const u32 iy = Min(gy - 1u, cast<u32>(Max(0.0f, Floor(VectorSingle(rel.y * cast<f32>(gy))).x)));
+        const u32 iz = Min(gz - 1u, cast<u32>(Max(0.0f, Floor(VectorSingle(rel.z * cast<f32>(gz))).x)));
+        const usize bi = (cast<usize>(iz) * cast<usize>(gy) + cast<usize>(iy)) * cast<usize>(gx) + cast<usize>(ix);
+        bins[bi].push_back(cast<u32>(pi));
+    }
+
+    Vector<Vector<u32>> validBins;
+    Vector<f32x4> validComs;
+    Vector<u32> strayPts;
+    for(usize bi = 0u; bi < binCount; ++bi){
+        if(bins[bi].empty())
+            continue;
+        if(bins[bi].size() < 3u){
+            for(usize k = 0u; k < bins[bi].size(); ++k)
+                strayPts.push_back(bins[bi][k]);
+            continue;
+        }
+        VectorSingle sumC(0.0f);
+        for(usize k = 0u; k < bins[bi].size(); ++k)
+            sumC = sumC + VectorSingle(this.restLocalPositions[bins[bi][k]]);
+        validComs.push_back(f32x4(sumC * (1.0f / cast<f32>(bins[bi].size())), 0.0f));
+        validBins.push_back(bins[bi]);
+    }
+    if(validBins.empty()){
+        SoftBodyShapeMatchCluster fallbackC;
+        fallbackC.stiffness = Max(0.05f, this.shapeMatchingStiffness);
+        fallbackC.compliance = this.shapeMatchingCompliance;
+        fallbackC.particleIndices.reserve(pCount);
+        fallbackC.restLocalPositions = this.restLocalPositions;
+        for(usize pi = 0u; pi < pCount; ++pi)
+            fallbackC.particleIndices.push_back(cast<u32>(pi));
+        this.shapeMatchClusters.push_back(fallbackC);
+        return;
+    }
+    for(usize si = 0u; si < strayPts.size(); ++si){
+        const u32 pi = strayPts[si];
+        const VectorSingle qp = VectorSingle(this.restLocalPositions[pi]);
+        usize bestCi = 0u;
+        f32 bestDSq = 1.0e30f;
+        for(usize ci = 0u; ci < validComs.size(); ++ci){
+            const f32 dSq = LengthSq((qp - VectorSingle(validComs[ci])).xyz);
+            if(dSq < bestDSq){
+                bestDSq = dSq;
+                bestCi = ci;
+            }
+        }
+        validBins[bestCi].push_back(pi);
+    }
+
+    this.shapeMatchClusters.reserve(validBins.size());
+    for(usize ci = 0u; ci < validBins.size(); ++ci){
+        in Vector<u32> cPts = validBins[ci];
+        if(cPts.size() < 3u)
+            continue;
+        SoftBodyShapeMatchCluster cl;
+        cl.stiffness = Max(0.05f, this.shapeMatchingStiffness);
+        cl.compliance = this.shapeMatchingCompliance;
+        cl.particleIndices = cPts;
+        VectorSingle cmSum(0.0f);
+        f32 mSum = 0.0f;
+        for(usize k = 0u; k < cPts.size(); ++k){
+            const u32 pi = cPts[k];
+            f32 m = 1.0f;
+            if(this.particles[pi].invMass > 0.0f)
+                m = 1.0f / this.particles[pi].invMass;
+            cmSum = cmSum + VectorSingle(this.restLocalPositions[pi]) * m;
+            mSum += m;
+        }
+        const VectorSingle cm0 = cmSum * (1.0f / Max(1.0e-6f, mSum));
+        cl.restLocalPositions.resize(cPts.size());
+        for(usize k = 0u; k < cPts.size(); ++k)
+            cl.restLocalPositions[k] = f32x4(VectorSingle(this.restLocalPositions[cPts[k]]) - cm0, 0.0f);
+        this.shapeMatchClusters.push_back(cl);
+    }
+}
+
+void SoftBody::solveShapeMatchClusters(in f32 h, in f32 invDt2){
+    const usize clCount = this.shapeMatchClusters.size();
+    if(clCount == 0u)
+        return;
+    const usize pCount = this.particles.size();
+    const f32x4 zero4(0.0f, 0.0f, 0.0f, 0.0f);
+    this.m_shapeChunkAccumScratch.assign(pCount, zero4);
+    if(clCount < 4u){
+        b8 anyApplied = false;
+        for(usize ci = 0u; ci < clCount; ++ci){
+            mut SoftBodyShapeMatchCluster cl = this.shapeMatchClusters[ci];
+            VectorSingle curCm(0.0f);
+            VectorSingle rotC0(0.0f);
+            VectorSingle rotC1(0.0f);
+            VectorSingle rotC2(0.0f);
+            if(!ComputeSoftBodyShapeMatchClusterTransform(this.particles, pCount, cl, curCm, rotC0, rotC1, rotC2))
+                continue;
+
+            const b8 useCompliance = (cl.compliance > 0.0f);
+            const f32 compDt2 = cl.compliance * invDt2;
+            f32 fixedBlend = 0.0f;
+            if(!useCompliance)
+                fixedBlend = this.computeShapeMatchFixedBlend(cl.stiffness, h);
+            if(!useCompliance && fixedBlend <= 0.0f)
+                continue;
+            if(AccumulateSoftBodyShapeMatchClusterDeltas(cl, this.particles, curCm, rotC0, rotC1, rotC2, fixedBlend, useCompliance, compDt2, this.m_shapeChunkAccumScratch))
+                anyApplied = true;
+        }
+        if(!anyApplied)
+            return;
+        for(usize pi = 0u; pi < pCount; ++pi){
+            const f32x4 acc = this.m_shapeChunkAccumScratch[pi];
+            if(acc.w <= 0.0f)
+                continue;
+            const VectorSingle avgDelta = VectorSingle(acc, 0.0f) * (1.0f / acc.w);
+            this.particles[pi].position = f32x4(VectorSingle(this.particles[pi].position) + avgDelta, 0.0f);
+        }
+        return;
+    }
+
+    this.m_clusterSolveCmScratch.resize(clCount, zero4);
+    this.m_clusterSolveC0Scratch.resize(clCount, zero4);
+    this.m_clusterSolveC1Scratch.resize(clCount, zero4);
+    this.m_clusterSolveC2Scratch.resize(clCount, zero4);
+    this.m_clusterSolveValidScratch.assign(clCount, 0u);
+
+    parallel_for(usize ci = 0u; ci < clCount; ++ci){
+        VectorSingle curCm(0.0f);
+        VectorSingle rotC0(0.0f);
+        VectorSingle rotC1(0.0f);
+        VectorSingle rotC2(0.0f);
+        if(ComputeSoftBodyShapeMatchClusterTransform(this.particles, pCount, this.shapeMatchClusters[ci], curCm, rotC0, rotC1, rotC2)){
+            this.m_clusterSolveCmScratch[ci] = f32x4(curCm, 0.0f);
+            this.m_clusterSolveC0Scratch[ci] = f32x4(rotC0, 0.0f);
+            this.m_clusterSolveC1Scratch[ci] = f32x4(rotC1, 0.0f);
+            this.m_clusterSolveC2Scratch[ci] = f32x4(rotC2, 0.0f);
+            this.m_clusterSolveValidScratch[ci] = 1u;
+        }
+    }
+
+    b8 anyApplied = false;
+    for(usize ci = 0u; ci < clCount; ++ci){
+        if(this.m_clusterSolveValidScratch[ci] == 0u)
+            continue;
+        in SoftBodyShapeMatchCluster cl = this.shapeMatchClusters[ci];
+        const b8 useCompliance = (cl.compliance > 0.0f);
+        const f32 compDt2 = cl.compliance * invDt2;
+        f32 fixedBlend = 0.0f;
+        if(!useCompliance)
+            fixedBlend = this.computeShapeMatchFixedBlend(cl.stiffness, h);
+        if(!useCompliance && fixedBlend <= 0.0f)
+            continue;
+        if(AccumulateSoftBodyShapeMatchClusterDeltas(
+            cl,
+            this.particles,
+            VectorSingle(this.m_clusterSolveCmScratch[ci]),
+            VectorSingle(this.m_clusterSolveC0Scratch[ci]),
+            VectorSingle(this.m_clusterSolveC1Scratch[ci]),
+            VectorSingle(this.m_clusterSolveC2Scratch[ci]),
+            fixedBlend,
+            useCompliance,
+            compDt2,
+            this.m_shapeChunkAccumScratch
+        ))
+            anyApplied = true;
+    }
+    if(!anyApplied)
+        return;
+
+    if(pCount >= s_SoftBodyParallelThreshold){
+        parallel_for(usize pi = 0u; pi < pCount; pi += 32u){
+            const f32x4 acc = this.m_shapeChunkAccumScratch[pi];
+            if(acc.w > 0.0f){
+                const VectorSingle avgDelta = VectorSingle(acc, 0.0f) * (1.0f / acc.w);
+                this.particles[pi].position = f32x4(VectorSingle(this.particles[pi].position) + avgDelta, 0.0f);
+            }
+        }
+        return;
+    }
+    for(usize pi = 0u; pi < pCount; ++pi){
+        const f32x4 acc = this.m_shapeChunkAccumScratch[pi];
+        if(acc.w <= 0.0f)
+            continue;
+        const VectorSingle avgDelta = VectorSingle(acc, 0.0f) * (1.0f / acc.w);
+        this.particles[pi].position = f32x4(VectorSingle(this.particles[pi].position) + avgDelta, 0.0f);
+    }
+}
+
+void SoftBody::solveGlobalShapeMatchingSerial(in usize pCount, in f32 h, in f32 invDt2){
+    this.ensureShapeMatchRestPositions(pCount);
+
+    VectorSingle curCm(0.0f);
+    VectorSingle aRow0(0.0f);
+    VectorSingle aRow1(0.0f);
+    VectorSingle aRow2(0.0f);
+    this.accumulateShapeMatchingSerial(pCount, curCm, aRow0, aRow1, aRow2);
+    VectorSingle rotQ = VectorSingle(this.m_shapeMatchQuat);
+    ExtractPolarRotationQuat(MatrixSingle(aRow0, aRow1, aRow2), rotQ);
+    this.m_shapeMatchQuat = f32x4(rotQ);
+
+    const MatrixSingle rotT = Matrix3Transpose(MatrixRotationQuaternion(rotQ));
+    const VectorSingle rotC0 = VectorSingle(rotT[0u], 0.0f);
+    const VectorSingle rotC1 = VectorSingle(rotT[1u], 0.0f);
+    const VectorSingle rotC2 = VectorSingle(rotT[2u], 0.0f);
+    const b8 useCompliance = (this.shapeMatchingCompliance > 0.0f);
+    const f32 compDt2 = this.shapeMatchingCompliance * invDt2;
+    f32 fixedBlend = 0.0f;
+    if(!useCompliance)
+        fixedBlend = this.computeShapeMatchFixedBlend(this.shapeMatchingStiffness, h);
+    if(!useCompliance && fixedBlend <= 0.0f)
+        return;
+    for(usize pi = 0u; pi < pCount; ++pi){
+        mut SoftBodyParticle pt = this.particles[pi];
+        if(pt.isFixed || pt.invMass <= 0.0f)
+            continue;
+        f32 shapeBlend = fixedBlend;
+        if(useCompliance)
+            shapeBlend = pt.invMass / (pt.invMass + compDt2);
+        if(shapeBlend <= 0.0f)
+            continue;
+        const VectorSingle curPos = VectorSingle(pt.position);
+        const f32x4 rLocal = this.restLocalPositions[pi];
+        const VectorSingle goalPos = curCm + rotC0 * rLocal.x + rotC1 * rLocal.y + rotC2 * rLocal.z;
+        pt.position = f32x4(curPos + (goalPos - curPos) * shapeBlend, 0.0f);
+    }
+}
+
+void SoftBody::solveGoalAndShapeMatching(in f32 h, in f32 invDt2){
+    const usize pCount = this.particles.size();
+    const usize gCount = this.goalConstraints.size();
+    b8 parallelGoals = false;
+    if(gCount >= s_SoftBodyParallelThreshold && pCount > 0u){
+        if(this.m_goalsParSafeTopoVer != this.topologyVersion || this.m_goalsParSafeCount != gCount || this.m_goalsParSafePCount != pCount){
+            this.m_goalsParSafeTopoVer = this.topologyVersion;
+            this.m_goalsParSafeCount = gCount;
+            this.m_goalsParSafePCount = pCount;
+            const u32 epoch = this.nextParSafeEpoch(pCount);
+            this.m_goalsParSafe = true;
+            for(usize gi = 0u; gi < gCount; ++gi){
+                const u32 pIdx = this.goalConstraints[gi].particleIndex;
+                if(cast<usize>(pIdx) >= pCount || this.m_parSafeEpochScratch[pIdx] == epoch){
+                    this.m_goalsParSafe = false;
+                    break;
+                }
+                this.m_parSafeEpochScratch[pIdx] = epoch;
+            }
+        }
+        parallelGoals = this.m_goalsParSafe;
+    }
+    if(parallelGoals){
+        mut Span<SoftBodyParticle> partsSpan(this.particles);
+        parallel_for(usize gi = 0u; gi < gCount; gi += 32u){
+            SolveSoftBodyGoalItem(h, pCount, this.goalConstraints[gi], partsSpan);
+        }
+    }
+    else{
+        for(usize gi = 0u; gi < gCount; ++gi)
+            SolveSoftBodyGoalItem(h, pCount, this.goalConstraints[gi], this.particles);
+    }
+
+    if(this.enableShapeMatching && (this.shapeMatchingStiffness > 0.0f || this.shapeMatchingCompliance > 0.0f) && pCount >= 3u){
+        if(pCount < s_SoftBodyParallelThreshold){
+            this.solveGlobalShapeMatchingSerial(pCount, h, invDt2);
+        }
+        else{
+            this.ensureShapeMatchRestPositions(pCount);
+            const usize chunks = Min(cast<usize>(16u), Max(cast<usize>(1u), (pCount + s_SoftBodyParallelThreshold - 1u) / s_SoftBodyParallelThreshold));
+            const usize chunkSize = (pCount + chunks - 1u) / chunks;
+            this.m_shapeChunkAccumScratch.resize(chunks * 5u);
+            const VectorSingle refP = VectorSingle(this.particles[0u].position);
+            parallel_for(usize ci = 0u; ci < chunks; ++ci){
+                const usize s = ci * chunkSize;
+                const usize e = Min(s + chunkSize, pCount);
+                VectorSingle sumMDp(0.0f);
+                f32 sumM = 0.0f;
+                VectorSingle sumMQ(0.0f);
+                VectorSingle r0(0.0f);
+                VectorSingle r1(0.0f);
+                VectorSingle r2(0.0f);
+                for(usize pi = s; pi < e; ++pi){
+                    in SoftBodyParticle pt = this.particles[pi];
+                    f32 m = 1.0f;
+                    if(pt.invMass > 0.0f)
+                        m = 1.0f / pt.invMass;
+                    const VectorSingle mDp = (VectorSingle(pt.position) - refP) * m;
+                    const VectorSingle qRel = VectorSingle(this.restLocalPositions[pi]);
+                    sumMDp = sumMDp + mDp;
+                    sumM += m;
+                    sumMQ = sumMQ + qRel * m;
+                    r0 = r0 + qRel * mDp.x;
+                    r1 = r1 + qRel * mDp.y;
+                    r2 = r2 + qRel * mDp.z;
+                }
+                const usize base = ci * 5u;
+                this.m_shapeChunkAccumScratch[base + 0u] = f32x4(sumMDp, sumM);
+                this.m_shapeChunkAccumScratch[base + 1u] = f32x4(sumMQ, 0.0f);
+                this.m_shapeChunkAccumScratch[base + 2u] = f32x4(r0, 0.0f);
+                this.m_shapeChunkAccumScratch[base + 3u] = f32x4(r1, 0.0f);
+                this.m_shapeChunkAccumScratch[base + 4u] = f32x4(r2, 0.0f);
+            }
+            VectorSingle sumMDp(0.0f);
+            f32 sumM = 0.0f;
+            VectorSingle sumMQ(0.0f);
+            VectorSingle rawRow0(0.0f);
+            VectorSingle rawRow1(0.0f);
+            VectorSingle rawRow2(0.0f);
+            for(usize ci = 0u; ci < chunks; ++ci){
+                const usize base = ci * 5u;
+                const f32x4 v0 = this.m_shapeChunkAccumScratch[base + 0u];
+                sumMDp = sumMDp + VectorSingle(v0, 0.0f);
+                sumM += v0.w;
+                sumMQ = sumMQ + VectorSingle(this.m_shapeChunkAccumScratch[base + 1u]);
+                rawRow0 = rawRow0 + VectorSingle(this.m_shapeChunkAccumScratch[base + 2u]);
+                rawRow1 = rawRow1 + VectorSingle(this.m_shapeChunkAccumScratch[base + 3u]);
+                rawRow2 = rawRow2 + VectorSingle(this.m_shapeChunkAccumScratch[base + 4u]);
+            }
+            const VectorSingle cmRel = sumMDp * (1.0f / Max(1.0e-6f, sumM));
+            const VectorSingle curCm = refP + cmRel;
+            const VectorSingle aRow0 = rawRow0 - sumMQ * cmRel.x;
+            const VectorSingle aRow1 = rawRow1 - sumMQ * cmRel.y;
+            const VectorSingle aRow2 = rawRow2 - sumMQ * cmRel.z;
+            VectorSingle rotQ = VectorSingle(this.m_shapeMatchQuat);
+            ExtractPolarRotationQuat(MatrixSingle(aRow0, aRow1, aRow2), rotQ);
+            this.m_shapeMatchQuat = f32x4(rotQ);
+
+            const MatrixSingle rotT = Matrix3Transpose(MatrixRotationQuaternion(rotQ));
+            const VectorSingle rotC0 = VectorSingle(rotT[0u], 0.0f);
+            const VectorSingle rotC1 = VectorSingle(rotT[1u], 0.0f);
+            const VectorSingle rotC2 = VectorSingle(rotT[2u], 0.0f);
+            const b8 useCompliance = (this.shapeMatchingCompliance > 0.0f);
+            const f32 compDt2 = this.shapeMatchingCompliance * invDt2;
+            f32 fixedBlend = 0.0f;
+            if(!useCompliance)
+                fixedBlend = this.computeShapeMatchFixedBlend(this.shapeMatchingStiffness, h);
+            if(useCompliance || fixedBlend > 0.0f){
+                parallel_for(usize pi = 0u; pi < pCount; pi += 32u){
+                    mut SoftBodyParticle pt = this.particles[pi];
+                    if(!pt.isFixed && pt.invMass > 0.0f){
+                        f32 shapeBlend = fixedBlend;
+                        if(useCompliance)
+                            shapeBlend = pt.invMass / (pt.invMass + compDt2);
+                        if(shapeBlend > 0.0f){
+                            const VectorSingle curPos = VectorSingle(pt.position);
+                            const f32x4 rLocal = this.restLocalPositions[pi];
+                            const VectorSingle goalPos = curCm + rotC0 * rLocal.x + rotC1 * rLocal.y + rotC2 * rLocal.z;
+                            pt.position = f32x4(curPos + (goalPos - curPos) * shapeBlend, 0.0f);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if(!this.shapeMatchClusters.empty())
+        this.solveShapeMatchClusters(h, invDt2);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

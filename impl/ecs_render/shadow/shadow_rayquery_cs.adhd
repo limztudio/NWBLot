@@ -3,7 +3,6 @@
 
 
 #include "impl/assets_graphics/common/shader_math.adhd"
-#include "binding_slots.adhd"
 #include "constants.adhd"
 #include "impl/ecs_render/scene/binding_slots.adhd"
 #include "shadow_heap_resources.adhd"

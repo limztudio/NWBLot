@@ -3,7 +3,7 @@
 
 
 #include <impl/assets_graphics/bindless/binding_slots.adhd>
-#include <impl/ecs_render/bvh/binding_slots.adhd>
+#include <impl/ecs_render/bvh/constants.adhd>
 #include <impl/ecs_render/bvh/bvh_bitonic_sort_cs.adhd>
 #include <impl/ecs_render/bvh/bvh_fit_cs.adhd>
 #include <impl/ecs_render/bvh/bvh_morton_cs.adhd>

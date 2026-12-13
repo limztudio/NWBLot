@@ -33,14 +33,35 @@ nwb_target_adhd_sources(nwb_assets_shader
 )
 target_link_libraries(nwb_assets_shader PUBLIC nwb_assets nwb_assets_shader_types PRIVATE nwb_shader_bytecode)
 
+set(_nwb_assets_shader_loader_adhd_sources
+    "${CMAKE_CURRENT_LIST_DIR}/loader.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_graph_resource_collector.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_readback.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_command_bindings.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_pipeline_options.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_descriptors.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_spill_allocator.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_owned_resources.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_dual_sync.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_dual_buffer.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_dual_texture.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_dual_layered_texture.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_write_back.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_compute_pipeline.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_graphics_pipeline_cache.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_graphics_context.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_ray_tracing_pipeline_cache.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_ray_tracing_context.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_graph_direct_pass.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_graph_render_passes.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_kernel_dispatcher.adhd"
+)
+
 nwb_declare_static_library(nwb_assets_shader_loader)
 nwb_target_adhd_sources(nwb_assets_shader_loader
     NAMESPACE "NWB::Impl::ShaderAssetLoader"
     SOURCES
-        "${CMAKE_CURRENT_LIST_DIR}/loader.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/gpu_graph_resource_collector.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/gpu_readback.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/gpu_kernel_dispatcher.adhd"
+        ${_nwb_assets_shader_loader_adhd_sources}
 )
 target_sources(nwb_assets_shader_loader PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/declared_pipeline_bridge.h"
@@ -55,10 +76,7 @@ if(NWB_BUILD_PIPELINE)
     list(REMOVE_ITEM _nwb_assets_shader_cook_adhd_sources
         ${_nwb_assets_shader_type_adhd_sources}
         ${_nwb_assets_shader_runtime_only_adhd_sources}
-        "${CMAKE_CURRENT_LIST_DIR}/loader.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/gpu_graph_resource_collector.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/gpu_readback.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/gpu_kernel_dispatcher.adhd"
+        ${_nwb_assets_shader_loader_adhd_sources}
     )
 
     nwb_declare_static_library(nwb_assets_shader_cook)
@@ -77,3 +95,4 @@ if(NWB_BUILD_PIPELINE)
 endif()
 unset(_nwb_assets_shader_type_adhd_sources)
 unset(_nwb_assets_shader_runtime_only_adhd_sources)
+unset(_nwb_assets_shader_loader_adhd_sources)

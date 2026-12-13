@@ -1,0 +1,1258 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/solver_types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ShouldCollideFilters(in Filter filterA, in Filter filterB){
+    if(filterA.groupIndex == filterB.groupIndex && filterA.groupIndex != 0)
+        return filterA.groupIndex > 0;
+    return ((filterA.categoryBits & filterB.maskBits) != cast<u64>(0u)) && ((filterB.categoryBits & filterA.maskBits) != cast<u64>(0u));
+}
+
+b8 ShouldCollideFiltersWithLayers(in Filter filterA, in Filter filterB, in Array<u32, 32u> layerMasks){
+    if(filterA.broadPhaseLayer >= 32u || filterB.broadPhaseLayer >= 32u)
+        return false;
+    const u32 bitA = 1u << filterA.broadPhaseLayer;
+    const u32 bitB = 1u << filterB.broadPhaseLayer;
+    if((layerMasks[filterA.broadPhaseLayer] & bitB) == 0u || (layerMasks[filterB.broadPhaseLayer] & bitA) == 0u)
+        return false;
+    return ShouldCollideFilters(filterA, filterB);
+}
+
+b8 ComputeUnscaledShapeLocalAabbValues(
+    in ShapeType shapeType,
+    in VectorSingle geom0,
+    in VectorSingle geom1,
+    in u32 geometryIndex,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes,
+    mut VectorSingle outMin,
+    mut VectorSingle outMax
+){
+    const VectorSingle zeroPos(0.0f);
+    const VectorSingle identRot = QuaternionIdentity();
+    ShapeType curType = shapeType;
+    VectorSingle curG0 = geom0;
+    VectorSingle curG1 = geom1;
+    u32 curIdx = geometryIndex;
+    VectorSingle accumScale(1.0f, 1.0f, 1.0f, 1.0f);
+    for(u32 depth = 0u; depth < 8u && curType == ShapeType::Scaled; ++depth){
+        if(curIdx >= scaledShapes.size())
+            return false;
+        in ScaledShape sc = scaledShapes[curIdx];
+        accumScale = accumScale * sc.scaleVec();
+        curType = sc.childType;
+        curG0 = VectorSingle(sc.geom0);
+        curG1 = VectorSingle(sc.geom1);
+        curIdx = sc.childGeometryIndex;
+    }
+    if(curType == ShapeType::Scaled)
+        return false;
+
+    VectorSingle baseMin(0.0f);
+    VectorSingle baseMax(0.0f);
+    b8 ok = false;
+    if(curType == ShapeType::Mesh){
+        if(curIdx < meshShapes.size()){
+            in MeshShape mesh = meshShapes[curIdx];
+            baseMin = VectorSingle(mesh.localAabbMinRadius, 0.0f);
+            baseMax = VectorSingle(mesh.localAabbMaxMeta, 0.0f);
+            ok = true;
+        }
+    }
+    else if(curType == ShapeType::Heightfield){
+        if(curIdx < heightfieldShapes.size()){
+            const Aabb3D localBox = heightfieldShapes[curIdx].computeLocalAabb();
+            baseMin = VectorSingle(localBox.lowerBound);
+            baseMax = VectorSingle(localBox.upperBound);
+            ok = true;
+        }
+    }
+    else if(curType == ShapeType::Compound){
+        if(curIdx < compoundShapes.size()){
+            in CompoundShape comp = compoundShapes[curIdx];
+            baseMin = VectorSingle(comp.localAabb.lowerBound);
+            baseMax = VectorSingle(comp.localAabb.upperBound);
+            ok = true;
+        }
+    }
+    else if(curType == ShapeType::Chain){
+        if(curIdx < chainShapes.size()){
+            in ChainShape chain = chainShapes[curIdx];
+            baseMin = VectorSingle(chain.localAabb.lowerBound);
+            baseMax = VectorSingle(chain.localAabb.upperBound);
+            ok = true;
+        }
+    }
+    else if(curType == ShapeType::Sdf){
+        if(curIdx < sdfShapes.size()){
+            in SdfShape sdf = sdfShapes[curIdx];
+            TransformLocalAabbValuesToWorld(VectorSingle(sdf.boundsMin, 0.0f), VectorSingle(sdf.boundsMax, 0.0f), sdf.margin, zeroPos, identRot, baseMin, baseMax);
+            ok = true;
+        }
+    }
+    else{
+        ok = ComputePrimitiveChildAabbValues(curType, curG0, curG1, curIdx, zeroPos, identRot, hullShapes, baseMin, baseMax);
+    }
+    if(!ok)
+        return false;
+    const VectorSingle a = baseMin * accumScale;
+    const VectorSingle b = baseMax * accumScale;
+    outMin = Min(a, b);
+    outMax = Max(a, b);
+    return true;
+}
+
+void ComputeShapeWorldAabbValues(
+    in Shape shape,
+    in VectorSingle xfPos,
+    in VectorSingle xfRot,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes,
+    mut VectorSingle outMin,
+    mut VectorSingle outMax
+){
+    VectorSingle effPos = xfPos;
+    VectorSingle effRot = xfRot;
+    if(shape.hasLocalTransform())
+        shape.worldTransformValues(xfPos, xfRot, effPos, effRot);
+    if(shape.type == ShapeType::Sphere){
+        ComputeSphereAabbValues(shape.sphereShape(), effPos, effRot, outMin, outMax);
+        return;
+    }
+    if(shape.type == ShapeType::Capsule){
+        ComputeCapsuleAabbValues(shape.capsuleShape(), effPos, effRot, outMin, outMax);
+        return;
+    }
+    if(shape.type == ShapeType::Cylinder){
+        ComputeCylinderAabbValues(shape.cylinderShape(), effPos, effRot, outMin, outMax);
+        return;
+    }
+    if(shape.type == ShapeType::Cone){
+        ComputeConeAabbValues(shape.coneShape(), effPos, effRot, outMin, outMax);
+        return;
+    }
+    if(shape.type == ShapeType::TaperedCapsule){
+        ComputeTaperedCapsuleAabbValues(shape.taperedCapsuleShape(), effPos, effRot, outMin, outMax);
+        return;
+    }
+    if(shape.type == ShapeType::Plane){
+        ComputePlaneAabbValues(shape.planeShape(), effPos, effRot, outMin, outMax);
+        return;
+    }
+    if(shape.type == ShapeType::Segment){
+        ComputeSegmentAabbValues(shape.segmentShape(), effPos, effRot, outMin, outMax);
+        return;
+    }
+    if(shape.type == ShapeType::Heightfield){
+        if(shape.geometryIndex < heightfieldShapes.size()){
+            ComputeHeightfieldAabbValues(heightfieldShapes[shape.geometryIndex], effPos, effRot, outMin, outMax);
+            return;
+        }
+        outMin = VectorSingle(0.0f);
+        outMax = VectorSingle(0.0f);
+        return;
+    }
+    if(shape.type == ShapeType::Mesh){
+        if(shape.geometryIndex < meshShapes.size()){
+            ComputeMeshAabbValues(meshShapes[shape.geometryIndex], effPos, effRot, outMin, outMax);
+            return;
+        }
+        outMin = VectorSingle(0.0f);
+        outMax = VectorSingle(0.0f);
+        return;
+    }
+    if(shape.type == ShapeType::Compound){
+        if(shape.geometryIndex < compoundShapes.size()){
+            in CompoundShape compound = compoundShapes[shape.geometryIndex];
+            TransformLocalAabbValuesToWorld(VectorSingle(compound.localAabb.lowerBound), VectorSingle(compound.localAabb.upperBound), 0.0f, effPos, effRot, outMin, outMax);
+            return;
+        }
+        outMin = VectorSingle(0.0f);
+        outMax = VectorSingle(0.0f);
+        return;
+    }
+    if(shape.type == ShapeType::Chain){
+        if(shape.geometryIndex < chainShapes.size()){
+            in ChainShape chain = chainShapes[shape.geometryIndex];
+            TransformLocalAabbValuesToWorld(VectorSingle(chain.localAabb.lowerBound), VectorSingle(chain.localAabb.upperBound), 0.0f, effPos, effRot, outMin, outMax);
+            return;
+        }
+        outMin = VectorSingle(0.0f);
+        outMax = VectorSingle(0.0f);
+        return;
+    }
+    if(shape.type == ShapeType::Sdf){
+        if(shape.geometryIndex < sdfShapes.size()){
+            in SdfShape sdf = sdfShapes[shape.geometryIndex];
+            TransformLocalAabbValuesToWorld(VectorSingle(sdf.boundsMin, 0.0f), VectorSingle(sdf.boundsMax, 0.0f), sdf.margin, effPos, effRot, outMin, outMax);
+            return;
+        }
+        outMin = VectorSingle(0.0f);
+        outMax = VectorSingle(0.0f);
+        return;
+    }
+    if(shape.type == ShapeType::Scaled){
+        VectorSingle childMin(0.0f);
+        VectorSingle childMax(0.0f);
+        if(ComputeUnscaledShapeLocalAabbValues(shape.type, VectorSingle(shape.geom0), VectorSingle(shape.geom1), shape.geometryIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, childMin, childMax)){
+            TransformLocalAabbValuesToWorld(childMin, childMax, 0.0f, effPos, effRot, outMin, outMax);
+            return;
+        }
+        outMin = VectorSingle(0.0f);
+        outMax = VectorSingle(0.0f);
+        return;
+    }
+    if(shape.geometryIndex < hullShapes.size()){
+        ComputeHullAabbValues(hullShapes[shape.geometryIndex], effPos, effRot, outMin, outMax);
+        return;
+    }
+    outMin = VectorSingle(0.0f);
+    outMax = VectorSingle(0.0f);
+}
+
+void ComputeShapeLocalAabbValues(
+    in Shape shape,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes,
+    mut VectorSingle outMin,
+    mut VectorSingle outMax
+){
+    ComputeShapeWorldAabbValues(shape, VectorSingle(0.0f), QuaternionIdentity(), hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, outMin, outMax);
+}
+
+void ComputeShapeLocalAabbCachedValues(
+    in Shape shape,
+    in Vector<HullShape> hullShapes,
+    in Vector<Aabb3D> hullLocalAabbs,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes,
+    mut VectorSingle outMin,
+    mut VectorSingle outMax
+){
+    if(!shape.hasLocalTransform()){
+        if(shape.type == ShapeType::Hull && shape.geometryIndex < hullLocalAabbs.size()){
+            in Aabb3D cached = hullLocalAabbs[shape.geometryIndex];
+            outMin = VectorSingle(cached.lowerBound);
+            outMax = VectorSingle(cached.upperBound);
+            return;
+        }
+        if(shape.type == ShapeType::Mesh){
+            if(shape.geometryIndex < meshShapes.size()){
+                in MeshShape mesh = meshShapes[shape.geometryIndex];
+                outMin = VectorSingle(mesh.localAabbMinRadius, 0.0f);
+                outMax = VectorSingle(mesh.localAabbMaxMeta, 0.0f);
+                return;
+            }
+            outMin = VectorSingle(0.0f);
+            outMax = VectorSingle(0.0f);
+            return;
+        }
+        if(shape.type == ShapeType::Heightfield){
+            if(shape.geometryIndex < heightfieldShapes.size()){
+                const Aabb3D localBox = heightfieldShapes[shape.geometryIndex].computeLocalAabb();
+                outMin = VectorSingle(localBox.lowerBound);
+                outMax = VectorSingle(localBox.upperBound);
+                return;
+            }
+            outMin = VectorSingle(0.0f);
+            outMax = VectorSingle(0.0f);
+            return;
+        }
+        if(shape.type == ShapeType::Compound){
+            if(shape.geometryIndex < compoundShapes.size()){
+                in Aabb3D compBox = compoundShapes[shape.geometryIndex].localAabb;
+                outMin = VectorSingle(compBox.lowerBound);
+                outMax = VectorSingle(compBox.upperBound);
+                return;
+            }
+            outMin = VectorSingle(0.0f);
+            outMax = VectorSingle(0.0f);
+            return;
+        }
+        if(shape.type == ShapeType::Chain){
+            if(shape.geometryIndex < chainShapes.size()){
+                in Aabb3D chBox = chainShapes[shape.geometryIndex].localAabb;
+                outMin = VectorSingle(chBox.lowerBound);
+                outMax = VectorSingle(chBox.upperBound);
+                return;
+            }
+            outMin = VectorSingle(0.0f);
+            outMax = VectorSingle(0.0f);
+            return;
+        }
+    }
+    ComputeShapeWorldAabbValues(shape, VectorSingle(0.0f), QuaternionIdentity(), hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, outMin, outMax);
+}
+
+Shape MakeShapeFromCompoundSubShape(in CompoundSubShape sub){
+    Shape s;
+    s.type = sub.type;
+    s.geom0 = sub.geom0;
+    s.geom1 = sub.geom1;
+    s.geometryIndex = sub.geometryIndex;
+    s.material = sub.material;
+    return s;
+}
+
+VectorSingle SafeReciprocalScaleVec(in VectorSingle scale){
+    const VectorSingle absSafe = Max(Abs(scale), VectorSingle(1.0e-4f));
+    const VectorSingle signMask = VectorLess(scale, VectorZero());
+    const VectorSingle signedSafe = VectorSelect(absSafe, -absSafe, signMask);
+    return VectorSingle(1.0f, 1.0f, 1.0f, 1.0f) / signedSafe;
+}
+
+b8 ValidateShapeChildNodeInternal(
+    in ShapeType childType,
+    in VectorSingle geom0,
+    in VectorSingle geom1,
+    in u32 geometryIndex,
+    in u32 selfCompoundIndex,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes
+){
+    FixedVector<u32x2u, 64u> compStack;
+    ShapeType curType = childType;
+    VectorSingle curG0 = geom0;
+    VectorSingle curG1 = geom1;
+    u32 curIdx = geometryIndex;
+    u32 curDepth = 0u;
+    for(u32 s = 0u; s < 8u && curType == ShapeType::Scaled; ++s){
+        if(curIdx >= scaledShapes.size())
+            return false;
+        in ScaledShape sc = scaledShapes[curIdx];
+        if(!sc.isValid())
+            return false;
+        curType = sc.childType;
+        curG0 = VectorSingle(sc.geom0);
+        curG1 = VectorSingle(sc.geom1);
+        curIdx = sc.childGeometryIndex;
+        ++curDepth;
+    }
+    if(curType == ShapeType::Scaled || curType == ShapeType::kCount)
+        return false;
+    if(!IsFinite(curG0) || !IsFinite(curG1))
+        return false;
+
+    if(curType == ShapeType::Compound){
+        if(curDepth >= 7u || curIdx == selfCompoundIndex || curIdx >= compoundShapes.size())
+            return false;
+        if(!compoundShapes[curIdx].isValid())
+            return false;
+        compStack.push_back(u32x2u(curIdx, curDepth + 1u));
+    }
+    else if(curType == ShapeType::Hull){
+        if(curIdx >= hullShapes.size() || hullShapes[curIdx].vertices.empty())
+            return false;
+    }
+    else if(curType == ShapeType::Mesh){
+        if(curIdx >= meshShapes.size() || meshShapes[curIdx].triangles.empty() || meshShapes[curIdx].nodes.empty())
+            return false;
+    }
+    else if(curType == ShapeType::Heightfield){
+        if(curIdx >= heightfieldShapes.size() || !heightfieldShapes[curIdx].isValid())
+            return false;
+    }
+    else if(curType == ShapeType::Chain){
+        if(curIdx >= chainShapes.size() || !chainShapes[curIdx].isValid())
+            return false;
+    }
+    else if(curType == ShapeType::Sdf){
+        if(curIdx >= sdfShapes.size() || !sdfShapes[curIdx].isValid())
+            return false;
+    }
+
+    while(!compStack.empty()){
+        const u32x2u entry = compStack[compStack.size() - 1u];
+        compStack.pop_back();
+        const u32 compIdx = entry.x;
+        const u32 baseDepth = entry.y;
+        in CompoundShape nested = compoundShapes[compIdx];
+        for(usize ci = 0u; ci < nested.children.size(); ++ci){
+            in CompoundSubShape sub = nested.children[ci];
+            if(!IsFinite(VectorSingle(sub.localTransform.position)) || !IsFinite(VectorSingle(sub.localTransform.rotation)))
+                return false;
+            if(LengthSq(VectorSingle(sub.localTransform.rotation)) <= 1.0e-12f)
+                return false;
+            ShapeType subType = sub.type;
+            VectorSingle subG0(sub.geom0);
+            VectorSingle subG1(sub.geom1);
+            u32 subIdx = sub.geometryIndex;
+            u32 subDepth = baseDepth;
+            for(u32 s = 0u; s < 8u && subType == ShapeType::Scaled; ++s){
+                if(subDepth >= 8u || subIdx >= scaledShapes.size())
+                    return false;
+                in ScaledShape sc = scaledShapes[subIdx];
+                if(!sc.isValid())
+                    return false;
+                subType = sc.childType;
+                subG0 = VectorSingle(sc.geom0);
+                subG1 = VectorSingle(sc.geom1);
+                subIdx = sc.childGeometryIndex;
+                ++subDepth;
+            }
+            if(subType == ShapeType::Scaled || subType == ShapeType::kCount)
+                return false;
+            if(!IsFinite(subG0) || !IsFinite(subG1))
+                return false;
+            if(subType == ShapeType::Compound){
+                if(subDepth >= 7u || subIdx == selfCompoundIndex || subIdx == compIdx || subIdx >= compoundShapes.size())
+                    return false;
+                if(!compoundShapes[subIdx].isValid())
+                    return false;
+                if(compStack.size() >= 64u)
+                    return false;
+                compStack.push_back(u32x2u(subIdx, subDepth + 1u));
+            }
+            else if(subType == ShapeType::Hull){
+                if(subIdx >= hullShapes.size() || hullShapes[subIdx].vertices.empty())
+                    return false;
+            }
+            else if(subType == ShapeType::Mesh){
+                if(subIdx >= meshShapes.size() || meshShapes[subIdx].triangles.empty() || meshShapes[subIdx].nodes.empty())
+                    return false;
+            }
+            else if(subType == ShapeType::Heightfield){
+                if(subIdx >= heightfieldShapes.size() || !heightfieldShapes[subIdx].isValid())
+                    return false;
+            }
+            else if(subType == ShapeType::Chain){
+                if(subIdx >= chainShapes.size() || !chainShapes[subIdx].isValid())
+                    return false;
+            }
+            else if(subType == ShapeType::Sdf){
+                if(subIdx >= sdfShapes.size() || !sdfShapes[subIdx].isValid())
+                    return false;
+            }
+        }
+    }
+    return true;
+}
+
+b8 RebuildCompoundShapeBvh(
+    in u32 selfCompoundIndex,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes,
+    mut CompoundShape compound
+){
+    if(compound.children.empty())
+        return false;
+
+    const usize count = compound.children.size();
+    compound.childLocalAabbs.resize(count);
+    compound.bvhChildOrder.resize(count);
+    compound.nodes.clear();
+
+    VectorSingle totalMin(s_MaxF32);
+    VectorSingle totalMax(-s_MaxF32);
+    for(usize i = 0u; i < count; ++i){
+        in CompoundSubShape sub = compound.children[i];
+        if(!IsFinite(VectorSingle(sub.localTransform.position)) || !IsFinite(VectorSingle(sub.localTransform.rotation)))
+            return false;
+        const VectorSingle lRot = VectorSingle(sub.localTransform.rotation);
+        if(LengthSq(lRot) <= 1.0e-12f)
+            return false;
+        if(!ValidateShapeChildNodeInternal(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, selfCompoundIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes))
+            return false;
+
+        const Shape leaf = MakeShapeFromCompoundSubShape(sub);
+        VectorSingle cMin(0.0f);
+        VectorSingle cMax(0.0f);
+        ComputeShapeWorldAabbValues(
+            leaf,
+            VectorSingle(sub.localTransform.position),
+            SafeNormalizeQuat(lRot),
+            hullShapes,
+            meshShapes,
+            heightfieldShapes,
+            compoundShapes,
+            scaledShapes,
+            chainShapes,
+            sdfShapes,
+            cMin,
+            cMax
+        );
+        compound.childLocalAabbs[i] = Aabb3D(cMin, cMax);
+        compound.bvhChildOrder[i] = cast<u32>(i);
+        totalMin = Min(totalMin, cMin);
+        totalMax = Max(totalMax, cMax);
+    }
+
+    compound.localAabb = Aabb3D(totalMin, totalMax);
+    BuildAabbBvhRecursive(compound.nodes, Span<Aabb3D>(compound.childLocalAabbs), 4u, compound.bvhChildOrder, 0u, count, 0u);
+    compound.cachedBuoyancyVolume = -1.0f;
+    return !compound.nodes.empty();
+}
+
+Expected<CompoundShape> MakeCompoundShape(
+    in Span<CompoundSubShape> children,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes
+){
+    if(children.empty())
+        return MakeUnexpected(Failure());
+
+    CompoundShape c;
+    c.children.reserve(children.size());
+    for(usize i = 0u; i < children.size(); ++i)
+        c.children.push_back(children[i]);
+
+    if(!RebuildCompoundShapeBvh(s_NullIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, c))
+        return MakeUnexpected(Failure());
+    return c;
+}
+
+f32 ComputeShapeGeometricVolumeInternal(
+    in ShapeType shapeType,
+    in VectorSingle geom0,
+    in VectorSingle geom1,
+    in u32 geometryIndex,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<SdfShape> sdfShapes,
+    in Vector<ChainShape> chainShapes,
+    in u32 depth
+){
+    if(depth >= 8u)
+        return 0.0f;
+
+    ShapeType curType = shapeType;
+    VectorSingle curG0 = geom0;
+    VectorSingle curG1 = geom1;
+    u32 curIdx = geometryIndex;
+    f32 scaleVol = 1.0f;
+    u32 curDepth = depth;
+    for(u32 s = 0u; s < 8u && curType == ShapeType::Scaled; ++s){
+        if(curDepth >= 8u || curIdx >= scaledShapes.size())
+            return 0.0f;
+        in ScaledShape sc = scaledShapes[curIdx];
+        if(!sc.isValid())
+            return 0.0f;
+        scaleVol *= Abs(VectorSingle(sc.scale.w)).x;
+        curType = sc.childType;
+        curG0 = VectorSingle(sc.geom0);
+        curG1 = VectorSingle(sc.geom1);
+        curIdx = sc.childGeometryIndex;
+        ++curDepth;
+    }
+    if(curType == ShapeType::Scaled)
+        return 0.0f;
+
+    f32 vol = 0.0f;
+    const f32x4 g0 = f32x4(curG0);
+    const f32x4 g1 = f32x4(curG1);
+    if(curType == ShapeType::Sphere){
+        const f32 r = g0.w;
+        if(r > 0.0f)
+            vol = (4.0f / 3.0f) * s_Pi * r * r * r;
+    }
+    else if(curType == ShapeType::Capsule){
+        const f32 r = g0.w;
+        if(r > 0.0f){
+            const f32 len = Length(VectorSingle(VectorSingle(g1) - VectorSingle(g0), 0.0f).xyz);
+            vol = s_Pi * r * r * (len + (4.0f / 3.0f) * r);
+        }
+    }
+    else if(curType == ShapeType::Cylinder){
+        const f32 r = g0.w + g1.y;
+        const f32 h = 2.0f * (g1.x + g1.y);
+        if(r > 0.0f && h > 0.0f)
+            vol = s_Pi * r * r * h;
+    }
+    else if(curType == ShapeType::Cone){
+        const f32 r = g0.w + g1.y;
+        const f32 h = 2.0f * (g1.x + g1.y);
+        if(r > 0.0f && h > 0.0f)
+            vol = (s_Pi / 3.0f) * r * r * h;
+    }
+    else if(curType == ShapeType::TaperedCapsule){
+        const f32 r1 = g0.w;
+        const f32 r2 = g1.w;
+        if(r1 > 0.0f && r2 > 0.0f){
+            const VectorSingle d = VectorSingle(VectorSingle(g1) - VectorSingle(g0), 0.0f);
+            const f32 len = Length(d.xyz);
+            if(len <= Abs(VectorSingle(r1 - r2)).x + 1.0e-5f){
+                const f32 mr = Max(r1, r2);
+                vol = (4.0f / 3.0f) * s_Pi * mr * mr * mr;
+            }
+            else{
+                const f32 sinA = Clamp((r1 - r2) / len, -0.99999f, 0.99999f);
+                const f32 cosA = Sqrt(Max(0.0f, 1.0f - sinA * sinA));
+                const f32 h1 = r1 * (1.0f + sinA);
+                const f32 h2 = r2 * (1.0f - sinA);
+                const f32 cap1 = (s_Pi / 3.0f) * h1 * h1 * (3.0f * r1 - h1);
+                const f32 cap2 = (s_Pi / 3.0f) * h2 * h2 * (3.0f * r2 - h2);
+                const f32 ra = r1 * cosA;
+                const f32 rb = r2 * cosA;
+                const f32 frustumH = len + (r2 - r1) * sinA;
+                const f32 frustum = (s_Pi / 3.0f) * frustumH * (ra * ra + ra * rb + rb * rb);
+                vol = cap1 + cap2 + Max(0.0f, frustum);
+            }
+        }
+    }
+    else if(curType == ShapeType::Plane){
+        if(g1.x > 0.0f && g1.z > 0.0f)
+            vol = 4.0f * g1.x * g1.z * 0.02f;
+    }
+    else if(curType == ShapeType::Segment){
+        const f32 len = Length(VectorSingle(VectorSingle(g1) - VectorSingle(g0), 0.0f).xyz);
+        const f32 r = Max(g0.w, 0.01f);
+        vol = s_Pi * r * r * Max(len, 0.02f);
+    }
+    else if(curType == ShapeType::Hull && curIdx < hullShapes.size()){
+        in HullShape hull = hullShapes[curIdx];
+        if(hull.cachedBuoyancyVolume >= 0.0f)
+            vol = hull.cachedBuoyancyVolume;
+        else
+            vol = ComputeHullBuoyancyVolume(hull);
+    }
+    else if(curType == ShapeType::Mesh && curIdx < meshShapes.size()){
+        in MeshShape mesh = meshShapes[curIdx];
+        if(mesh.cachedBuoyancyVolume >= 0.0f)
+            vol = mesh.cachedBuoyancyVolume;
+        else
+            vol = ComputeMeshBuoyancyVolume(mesh);
+    }
+    else if(curType == ShapeType::Heightfield && curIdx < heightfieldShapes.size()){
+        in HeightfieldShape hf = heightfieldShapes[curIdx];
+        if(hf.isValid())
+            vol = cast<f32>(hf.cols - 1u) * hf.cellSizeX() * cast<f32>(hf.rows - 1u) * hf.cellSizeZ() * Max(2.0f * hf.thickness, 0.02f);
+    }
+    else if(curType == ShapeType::Sdf && curIdx < sdfShapes.size()){
+        in SdfShape sdf = sdfShapes[curIdx];
+        if(sdf.cachedBuoyancyVolume >= 0.0f)
+            vol = sdf.cachedBuoyancyVolume;
+        else
+            vol = ComputeSdfVolume(sdf);
+    }
+    else if(curType == ShapeType::Chain && curIdx < chainShapes.size()){
+        in ChainShape chain = chainShapes[curIdx];
+        if(chain.isValid()){
+            const usize segCount = chain.segmentCount();
+            const usize vCount = chain.vertices.size();
+            f32 segLenTotal = 0.0f;
+            for(usize si = 0u; si < segCount; ++si){
+                const usize nextIdx = (si + 1u) % vCount;
+                segLenTotal += Length((VectorSingle(chain.vertices[nextIdx], 0.0f) - VectorSingle(chain.vertices[si], 0.0f)).xyz);
+            }
+            const f32 r = Max(chain.radius, 0.01f);
+            vol = s_Pi * r * r * Max(segLenTotal, 0.02f);
+        }
+    }
+    else if(curType == ShapeType::Compound && curIdx < compoundShapes.size()){
+        in CompoundShape comp = compoundShapes[curIdx];
+        if(comp.cachedBuoyancyVolume >= 0.0f){
+            vol = comp.cachedBuoyancyVolume;
+        }
+        else{
+            for(usize ci = 0u; ci < comp.children.size(); ++ci){
+                in CompoundSubShape sub = comp.children[ci];
+                vol += ComputeShapeGeometricVolumeInternal(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, sdfShapes, chainShapes, curDepth + 1u);
+            }
+        }
+    }
+    return Max(0.0f, vol * scaleVol);
+}
+
+f32 ComputeCompoundGeometricVolume(
+    in CompoundShape compound,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<SdfShape> sdfShapes,
+    in Vector<ChainShape> chainShapes
+){
+    f32 vol = 0.0f;
+    for(usize ci = 0u; ci < compound.children.size(); ++ci){
+        in CompoundSubShape sub = compound.children[ci];
+        vol += ComputeShapeGeometricVolumeInternal(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, sdfShapes, chainShapes, 1u);
+    }
+    return vol;
+}
+
+void FinalizeAccumulatedMassData(
+    in f32 totalMass,
+    in VectorSingle weightedCenter,
+    in VectorSingle r0,
+    in VectorSingle r1,
+    in VectorSingle r2,
+    mut MassData outMass
+){
+    if(totalMass <= 0.0f){
+        outMass = MassData();
+        return;
+    }
+    const VectorSingle localCom = weightedCenter / totalMass;
+    outMass.setCenterMass(localCom, totalMass);
+    VectorSingle s0 = r0;
+    VectorSingle s1 = r1;
+    VectorSingle s2 = r2;
+    AddParallelAxisInertiaShift(s0, s1, s2, -totalMass, localCom);
+    const VectorSingle clampedDiag = Max(VectorSingle(s0.x, s1.y, s2.z, 0.0f), VectorSingle(0.0f));
+    outMass.inertia = Mat3(
+        VectorSingle(clampedDiag.x, s0.y, s0.z, 0.0f),
+        VectorSingle(s0.y, clampedDiag.y, s1.z, 0.0f),
+        VectorSingle(s0.z, s1.z, clampedDiag.z, 0.0f)
+    );
+}
+
+MassData ComputeShapeMassDataRecursive(
+    in ShapeType shapeType,
+    in VectorSingle geom0,
+    in VectorSingle geom1,
+    in u32 geometryIndex,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<SdfShape> sdfShapes,
+    in f32 density,
+    in u32 depth
+){
+    MassData outMass;
+    if(depth >= 8u || !IsFinite(VectorSingle(density)) || density <= 0.0f)
+        return outMass;
+
+    if(shapeType == ShapeType::Scaled){
+        if(geometryIndex < scaledShapes.size()){
+            in ScaledShape sc = scaledShapes[geometryIndex];
+            if(sc.isValid()){
+                const MassData childMd = ComputeShapeMassDataRecursive(sc.childType, VectorSingle(sc.geom0), VectorSingle(sc.geom1), sc.childGeometryIndex, hullShapes, meshShapes, chainShapes, compoundShapes, scaledShapes, sdfShapes, density, depth + 1u);
+                if(childMd.mass() > 0.0f)
+                    return ScaleMassDataDiagonal(childMd, sc.scaleVec());
+            }
+        }
+        return outMass;
+    }
+
+    if(shapeType == ShapeType::Compound){
+        if(geometryIndex < compoundShapes.size()){
+            in CompoundShape comp = compoundShapes[geometryIndex];
+            f32 totalMass = 0.0f;
+            VectorSingle weightedCenter(0.0f);
+            VectorSingle r0(0.0f);
+            VectorSingle r1(0.0f);
+            VectorSingle r2(0.0f);
+            for(usize ci = 0u; ci < comp.children.size(); ++ci){
+                in CompoundSubShape sub = comp.children[ci];
+                const f32 effDensity = density * Max(sub.density, 0.0f);
+                if(effDensity <= 0.0f)
+                    continue;
+                const MassData md = ComputeShapeMassDataRecursive(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, hullShapes, meshShapes, chainShapes, compoundShapes, scaledShapes, sdfShapes, effDensity, depth + 1u);
+                const f32 m = md.mass();
+                if(m <= 0.0f)
+                    continue;
+                const VectorSingle lPos(sub.localTransform.position);
+                const VectorSingle lRot = SafeNormalizeQuat(VectorSingle(sub.localTransform.rotation));
+                const VectorSingle sc = TransformPointValues(lPos, lRot, md.center());
+                MatrixSingle localInertiaMat(
+                    VectorSingle(md.inertia.row0),
+                    VectorSingle(md.inertia.row1),
+                    VectorSingle(md.inertia.row2)
+                );
+                localInertiaMat = RotateSymMatrix3(lRot, localInertiaMat);
+                totalMass += m;
+                weightedCenter = weightedCenter + sc * m;
+                r0 = r0 + localInertiaMat[0u];
+                r1 = r1 + localInertiaMat[1u];
+                r2 = r2 + localInertiaMat[2u];
+                AddParallelAxisInertiaShift(r0, r1, r2, m, sc);
+            }
+            FinalizeAccumulatedMassData(totalMass, weightedCenter, r0, r1, r2, outMass);
+        }
+        return outMass;
+    }
+
+    if(shapeType == ShapeType::Mesh){
+        if(geometryIndex < meshShapes.size())
+            return ComputeMeshMass(meshShapes[geometryIndex], density);
+        return outMass;
+    }
+
+    if(shapeType == ShapeType::Chain){
+        if(geometryIndex < chainShapes.size())
+            return ComputeChainMass(chainShapes[geometryIndex], density);
+        return outMass;
+    }
+
+    if(shapeType == ShapeType::Sdf){
+        if(geometryIndex < sdfShapes.size())
+            return ComputeSdfMass(sdfShapes[geometryIndex], density);
+        return outMass;
+    }
+
+    ComputePrimitiveChildMass(shapeType, geom0, geom1, geometryIndex, hullShapes, density, outMass);
+    return outMass;
+}
+
+MassData ComputeShapeMassData(
+    in Shape shape,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<SdfShape> sdfShapes,
+    in f32 density
+){
+    return ComputeShapeMassDataRecursive(shape.type, VectorSingle(shape.geom0), VectorSingle(shape.geom1), shape.geometryIndex, hullShapes, meshShapes, chainShapes, compoundShapes, scaledShapes, sdfShapes, density, 0u);
+}
+
+ShapeProxy MakeUnscaledChildProxy(
+    in ShapeType shapeType,
+    in VectorSingle geom0,
+    in VectorSingle geom1,
+    in u32 geometryIndex,
+    in Vector<HullShape> hullShapes
+){
+    const f32x4 g0 = f32x4(geom0);
+    const f32x4 g1 = f32x4(geom1);
+    if(shapeType == ShapeType::Sphere){
+        SphereShape s;
+        s.centerRadius = g0;
+        return MakeSphereProxy(s);
+    }
+    if(shapeType == ShapeType::Capsule){
+        CapsuleShape c;
+        c.center1Radius = g0;
+        c.center2 = g1;
+        return MakeCapsuleProxy(c);
+    }
+    if(shapeType == ShapeType::Cylinder){
+        CylinderShape cyl;
+        cyl.centerRadius = g0;
+        cyl.halfHeightRadiusConvex = g1;
+        return MakeCylinderProxy(cyl);
+    }
+    if(shapeType == ShapeType::Cone){
+        ConeShape cone;
+        cone.centerRadius = g0;
+        cone.halfHeightRadiusConvex = g1;
+        return MakeConeProxy(cone);
+    }
+    if(shapeType == ShapeType::TaperedCapsule){
+        TaperedCapsuleShape tc;
+        tc.center1Radius1 = g0;
+        tc.center2Radius2 = g1;
+        return MakeTaperedCapsuleProxy(tc);
+    }
+    if(shapeType == ShapeType::Segment){
+        SegmentShape seg;
+        seg.point1Radius = g0;
+        seg.point2Meta = g1;
+        return MakeSegmentProxy(seg);
+    }
+    if(shapeType == ShapeType::Hull && geometryIndex < hullShapes.size())
+        return MakeHullProxy(hullShapes[geometryIndex]);
+    return ShapeProxy();
+}
+
+ShapeProxy MakeShapeProxyFromShape(
+    in Shape shape,
+    in Vector<HullShape> hullShapes,
+    in Vector<ScaledShape> scaledShapes
+){
+    if(shape.type == ShapeType::Scaled){
+        ShapeType curType = shape.type;
+        VectorSingle curG0(shape.geom0);
+        VectorSingle curG1(shape.geom1);
+        u32 curIdx = shape.geometryIndex;
+        VectorSingle accumScale(1.0f, 1.0f, 1.0f, 1.0f);
+        for(u32 depth = 0u; depth < 8u && curType == ShapeType::Scaled; ++depth){
+            if(curIdx >= scaledShapes.size())
+                return ShapeProxy();
+            in ScaledShape sc = scaledShapes[curIdx];
+            accumScale = accumScale * sc.scaleVec();
+            curType = sc.childType;
+            curG0 = VectorSingle(sc.geom0);
+            curG1 = VectorSingle(sc.geom1);
+            curIdx = sc.childGeometryIndex;
+        }
+        if(curType == ShapeType::Scaled)
+            return ShapeProxy();
+        ShapeProxy p = MakeUnscaledChildProxy(curType, curG0, curG1, curIdx, hullShapes);
+        if(p.kind != ProxyKind::PointCloud || !p.points.empty()){
+            p.scaleMinMargin = f32x4(accumScale, Max(p.radius, 0.0f));
+            p.radius = 0.0f;
+            return p;
+        }
+        return ShapeProxy();
+    }
+    return MakeUnscaledChildProxy(shape.type, VectorSingle(shape.geom0), VectorSingle(shape.geom1), shape.geometryIndex, hullShapes);
+}
+
+ShapeProxyView MakeUnscaledChildProxyView(
+    in ShapeType shapeType,
+    in VectorSingle geom0,
+    in VectorSingle geom1,
+    in u32 geometryIndex,
+    in Vector<HullShape> hullShapes,
+    mut Array<f32x3u, 2u> outInlinePts
+){
+    const f32x4 g0 = f32x4(geom0);
+    const f32x4 g1 = f32x4(geom1);
+    if(shapeType == ShapeType::Sphere){
+        outInlinePts[0u] = f32x3u(geom0.x, geom0.y, geom0.z);
+        return MakeSpanProxyView(Span<f32x3u>(outInlinePts).subspan(0u, 1u), geom0.w);
+    }
+    if(shapeType == ShapeType::Capsule){
+        outInlinePts[0u] = f32x3u(geom0.x, geom0.y, geom0.z);
+        outInlinePts[1u] = f32x3u(geom1.x, geom1.y, geom1.z);
+        return MakeSpanProxyView(Span<f32x3u>(outInlinePts), geom0.w);
+    }
+    if(shapeType == ShapeType::Segment){
+        SegmentShape seg;
+        seg.point1Radius = g0;
+        seg.point2Meta = g1;
+        outInlinePts[0u] = f32x3u(geom0.x, geom0.y, geom0.z);
+        outInlinePts[1u] = f32x3u(geom1.x, geom1.y, geom1.z);
+        return MakeSpanProxyView(Span<f32x3u>(outInlinePts), seg.radius());
+    }
+    if(shapeType == ShapeType::Cylinder){
+        CylinderShape cyl;
+        cyl.centerRadius = g0;
+        cyl.halfHeightRadiusConvex = g1;
+        ShapeProxyView v;
+        v.kind = ProxyKind::Cylinder;
+        v.param0 = f32x4(cyl.center(), cyl.radius());
+        v.param1 = f32x4(cyl.halfHeight(), 0.0f, 0.0f, 0.0f);
+        v.radius = cyl.convexRadius();
+        return v;
+    }
+    if(shapeType == ShapeType::Cone){
+        ConeShape cone;
+        cone.centerRadius = g0;
+        cone.halfHeightRadiusConvex = g1;
+        ShapeProxyView v;
+        v.kind = ProxyKind::Cone;
+        v.param0 = f32x4(cone.center(), cone.radius());
+        v.param1 = f32x4(cone.halfHeight(), 0.0f, 0.0f, 0.0f);
+        v.radius = cone.convexRadius();
+        return v;
+    }
+    if(shapeType == ShapeType::TaperedCapsule){
+        TaperedCapsuleShape tc;
+        tc.center1Radius1 = g0;
+        tc.center2Radius2 = g1;
+        const f32 r1 = tc.radius1();
+        const f32 r2 = tc.radius2();
+        const f32 minR = Min(r1, r2);
+        ShapeProxyView v;
+        v.kind = ProxyKind::TaperedCapsule;
+        v.param0 = f32x4(tc.center1(), r1 - minR);
+        v.param1 = f32x4(tc.center2(), r2 - minR);
+        v.radius = minR;
+        return v;
+    }
+    if(shapeType == ShapeType::Hull && geometryIndex < hullShapes.size())
+        return MakeHullProxyView(hullShapes[geometryIndex]);
+    return ShapeProxyView();
+}
+
+ShapeProxyView MakeShapeProxyViewFromShape(
+    in Shape shape,
+    in Vector<HullShape> hullShapes,
+    in Vector<ScaledShape> scaledShapes,
+    mut Array<f32x3u, 2u> outInlinePts
+){
+    if(shape.type == ShapeType::Scaled){
+        ShapeType curType = shape.type;
+        VectorSingle curG0(shape.geom0);
+        VectorSingle curG1(shape.geom1);
+        u32 curIdx = shape.geometryIndex;
+        VectorSingle accumScale(1.0f, 1.0f, 1.0f, 1.0f);
+        for(u32 depth = 0u; depth < 8u && curType == ShapeType::Scaled; ++depth){
+            if(curIdx >= scaledShapes.size())
+                return ShapeProxyView();
+            in ScaledShape sc = scaledShapes[curIdx];
+            accumScale = accumScale * sc.scaleVec();
+            curType = sc.childType;
+            curG0 = VectorSingle(sc.geom0);
+            curG1 = VectorSingle(sc.geom1);
+            curIdx = sc.childGeometryIndex;
+        }
+        if(curType == ShapeType::Scaled)
+            return ShapeProxyView();
+        const ShapeProxyView child = MakeUnscaledChildProxyView(curType, curG0, curG1, curIdx, hullShapes, outInlinePts);
+        if(!IsProxyViewEmpty(child))
+            return MakeScaledProxyView(child, accumScale);
+        return ShapeProxyView();
+    }
+    return MakeUnscaledChildProxyView(shape.type, VectorSingle(shape.geom0), VectorSingle(shape.geom1), shape.geometryIndex, hullShapes, outInlinePts);
+}
+
+b8 IsConvexTypeForProxy(in ShapeType t){
+    return
+        t == ShapeType::Sphere
+        || t == ShapeType::Capsule
+        || t == ShapeType::Cylinder
+        || t == ShapeType::Cone
+        || t == ShapeType::TaperedCapsule
+        || t == ShapeType::Segment
+        || t == ShapeType::Hull
+    ;
+}
+
+b8 UnwrapScaledShapeLeaf(
+    in Shape s,
+    in Vector<ScaledShape> scaledShapes,
+    mut ShapeType outChildType,
+    mut VectorSingle outG0,
+    mut VectorSingle outG1,
+    mut u32 outGeomIdx,
+    mut VectorSingle outScale,
+    mut VectorSingle outInvScale,
+    mut b8 outIsScaled
+){
+    outChildType = s.type;
+    outG0 = VectorSingle(s.geom0);
+    outG1 = VectorSingle(s.geom1);
+    outGeomIdx = s.geometryIndex;
+    outScale = VectorSingle(1.0f, 1.0f, 1.0f, 1.0f);
+    outInvScale = VectorSingle(1.0f, 1.0f, 1.0f, 1.0f);
+    outIsScaled = false;
+    if(s.type != ShapeType::Scaled)
+        return s.type != ShapeType::kCount;
+    for(u32 depth = 0u; depth < 8u && outChildType == ShapeType::Scaled; ++depth){
+        if(outGeomIdx >= scaledShapes.size())
+            return false;
+        in ScaledShape sc = scaledShapes[outGeomIdx];
+        outScale = outScale * sc.scaleVec();
+        outChildType = sc.childType;
+        outG0 = VectorSingle(sc.geom0);
+        outG1 = VectorSingle(sc.geom1);
+        outGeomIdx = sc.childGeometryIndex;
+        outIsScaled = true;
+    }
+    if(outChildType == ShapeType::Scaled)
+        return false;
+    outInvScale = SafeReciprocalScaleVec(outScale);
+    return true;
+}
+
+b8 IsConvexShapeForProxy(in Shape s, in Vector<ScaledShape> scaledShapes){
+    ShapeType leafType = ShapeType::kCount;
+    VectorSingle g0(0.0f);
+    VectorSingle g1(0.0f);
+    u32 gIdx = s_NullIndex;
+    VectorSingle sc(1.0f);
+    VectorSingle invSc(1.0f);
+    b8 isSc = false;
+    if(!UnwrapScaledShapeLeaf(s, scaledShapes, leafType, g0, g1, gIdx, sc, invSc, isSc))
+        return false;
+    return IsConvexTypeForProxy(leafType);
+}
+
+Manifold CollideInfinitePlanes(
+    in PlaneShape planeA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in PlaneShape planeB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance
+){
+    Manifold m;
+    const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
+    const VectorSingle nA = SafeNormalizeVec3(Vector3Rotate(planeA.normal(), rotA), up);
+    const VectorSingle p0A = TransformPointValues(posA, rotA, planeA.normal() * planeA.offset());
+    const VectorSingle nB = SafeNormalizeVec3(Vector3Rotate(planeB.normal(), rotB), up);
+    const VectorSingle p0B = TransformPointValues(posB, rotB, planeB.normal() * planeB.offset());
+    const f32 dA = Dot(nA.xyz, p0A.xyz);
+    const f32 dB = Dot(nB.xyz, p0B.xyz);
+    const f32 dotN = Dot(nA.xyz, nB.xyz);
+    if(dotN > 0.9999f){
+        const f32 overlapDepth = Min(Max(Abs(VectorSingle(dA - dB)).x, s_LinearSlop), 1.0f);
+        const f32 sep = -overlapDepth;
+        if(sep <= maxDistance){
+            VectorSingle nAtoB = nA;
+            if(dA >= dB)
+                nAtoB = -nA;
+            const VectorSingle midPt = (p0A + p0B) * 0.5f;
+            m.normalTwist = f32x4(nAtoB, 0.0f);
+            m.setPointCount(1u);
+            SetManifoldPoint(m, 0u, midPt, midPt - posA, midPt - posB, sep, MakeFeatureId(6u, 0u, 6u, 0u));
+        }
+        return m;
+    }
+    if(dotN < -0.9999f){
+        const f32 sep = -(dA + dB);
+        if(sep <= maxDistance){
+            const VectorSingle wA = p0A;
+            const VectorSingle wB = p0A + nA * sep;
+            m.normalTwist = f32x4(nA, 0.0f);
+            m.setPointCount(1u);
+            SetManifoldPoint(m, 0u, (wA + wB) * 0.5f, wA - posA, wB - posB, sep, MakeFeatureId(6u, 0u, 6u, 0u));
+        }
+        return m;
+    }
+    if(0.0f > maxDistance)
+        return m;
+    const f32 det = 1.0f - dotN * dotN;
+    if(det <= 1.0e-6f)
+        return m;
+    const f32 c1 = (dA - dotN * dB) / det;
+    const f32 c2 = (dB - dotN * dA) / det;
+    const VectorSingle linePt = nA * c1 + nB * c2;
+    const VectorSingle nAtoB = SafeNormalizeVec3(VectorSingle(nA - nB, 0.0f), nA);
+    m.normalTwist = f32x4(nAtoB, 0.0f);
+    m.setPointCount(1u);
+    SetManifoldPoint(m, 0u, linePt, linePt - posA, linePt - posB, 0.0f, MakeFeatureId(6u, 0u, 6u, 0u));
+    return m;
+}
+
+void TransformAabbByScaleValues(
+    in VectorSingle boxMin,
+    in VectorSingle boxMax,
+    in VectorSingle scale,
+    mut VectorSingle outMin,
+    mut VectorSingle outMax
+){
+    const VectorSingle center = (boxMin + boxMax) * 0.5f;
+    const VectorSingle halfExt = (boxMax - boxMin) * 0.5f * Abs(scale);
+    const VectorSingle scaledCenter = center * scale;
+    outMin = scaledCenter - halfExt;
+    outMax = scaledCenter + halfExt;
+}
+
+f32 ComputeAabbMinSignedDistToPlaneValues(
+    in VectorSingle boxMin,
+    in VectorSingle boxMax,
+    in VectorSingle planeN,
+    in f32 planeD
+){
+    const VectorSingle minCorner = VectorSelect(boxMin, boxMax, VectorLess(planeN, VectorZero()));
+    return Dot(planeN.xyz, minCorner.xyz) - planeD;
+}
+
+Manifold CollidePlaneAndMeshRaw(
+    in PlaneShape planeA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in MeshShape meshB,
+    in VectorSingle scaleB,
+    in VectorSingle invScaleB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance,
+    in ShapeId meshShapeId,
+    in Optional<TriangleFilterCallback> triFilter
+){
+    Manifold m;
+    if(meshB.nodes.empty() || meshB.triangles.empty())
+        return m;
+    const b8 hasTriFilter = triFilter.has_value();
+    const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
+    const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(planeA.normal(), rotA), up);
+    const VectorSingle worldPlanePt = TransformPointValues(posA, rotA, planeA.normal() * planeA.offset());
+    const VectorSingle planeNInB = SafeNormalizeVec3(Vector3InverseRotate(nAtoB, rotB), up);
+    const VectorSingle planePtInB = InverseTransformPointValues(posB, rotB, worldPlanePt);
+    const f32 planeDInB = Dot(planeNInB.xyz, planePtInB.xyz);
+    const VectorSingle planeNInBUnscaled = planeNInB * scaleB;
+    const f32 effR = Max(Length(planeNInBUnscaled.xyz), 0.0f) * meshB.radius();
+    const f32 thresh = effR + maxDistance;
+
+    const b8 singleSided = (meshB.isClosed() || meshB.sidedness() == MeshSidedness::SingleSided);
+    FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
+    BvhSpillStack<u32, 256u> stack;
+    stack.push(0u);
+    u32 nodeIdx = 0u;
+    while(stack.pop(nodeIdx)){
+        in MeshBvhNode node = meshB.nodes[nodeIdx];
+        if(ComputeAabbMinSignedDistToPlaneValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), planeNInBUnscaled, planeDInB) > thresh)
+            continue;
+        if(node.isLeaf()){
+            const u32 firstTri = node.leftOrFirst();
+            const u32 endTri = firstTri + node.rightOrCount();
+            for(u32 ti = firstTri; ti < endTri; ++ti){
+                if(hasTriFilter && !triFilter.value()(meshShapeId, ti))
+                    continue;
+                in MeshTriangle tri = meshB.triangles[ti];
+                if(singleSided){
+                    const VectorSingle triScaledN = SafeNormalizeVec3(VectorSingle(tri.normal, 0.0f) * invScaleB, up);
+                    if(Dot(triScaledN.xyz, planeNInB.xyz) > 0.0f)
+                        continue;
+                }
+                Array<f32x3u, 3u> triPts;
+                triPts[0u] = tri.v0;
+                triPts[1u] = tri.v1;
+                triPts[2u] = tri.v2;
+                for(u32 vi = 0u; vi < 3u; ++vi){
+                    const VectorSingle v = VectorSingle(triPts[vi], 0.0f) * scaleB;
+                    const f32 sd = Dot(planeNInB.xyz, v.xyz) - planeDInB - effR;
+                    if(sd <= maxDistance){
+                        const VectorSingle wB = TransformPointValues(posB, rotB, v) - nAtoB * effR;
+                        const VectorSingle wA = wB - nAtoB * sd;
+                        PushMeshCandidateWithTris(
+                            (wA + wB) * 0.5f,
+                            wA - posA,
+                            wB - posB,
+                            nAtoB,
+                            sd,
+                            MakeFeatureId(6u, 0u, 3u, cast<u8>(ti & 0xffu)),
+                            s_NullIndex,
+                            ti,
+                            candidates
+                        );
+                    }
+                }
+            }
+        }
+        else{
+            stack.push(node.leftOrFirst());
+            stack.push(node.rightOrCount());
+        }
+    }
+    if(!candidates.empty())
+        ReduceSinglePlaneMeshCandidates(nAtoB, candidates, false, m);
+    return m;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

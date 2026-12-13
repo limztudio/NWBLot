@@ -1,0 +1,801 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/loader.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::IsGpuUintTextureElement")]
+extern b8 IsGpuUintTextureElement<T>();
+[cpp_header("<global/gpu_span.h>"), cpp_name("::IsGpuAccelStructHandle")]
+extern b8 IsGpuAccelStructHandle<T>();
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuDescriptorHandle> AllocateAndWriteGpuDescriptor(
+    mut GpuDescriptorHeap heap,
+    in GpuDescriptorClass descriptorClass,
+    in DescriptorWriteItem item
+){
+    if(!heap.isInitialized())
+        return MakeUnexpected(Failure());
+
+    const Expected<GpuDescriptorHandle> allocRes = heap.allocate(descriptorClass);
+    if(!allocRes.has_value())
+        return MakeUnexpected(Failure());
+
+    in GpuDescriptorHandle handle = allocRes.value();
+    if(!heap.write(handle, item)){
+        heap.free(handle);
+        return MakeUnexpected(Failure());
+    }
+    return handle;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuTypedDescriptor<HandleT>{
+    public GpuDescriptorHandle descriptor = GpuDescriptorHandleInvalid();
+    public HandleT handle;
+
+    public b8 valid()const{
+        return this.descriptor.valid();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        if(this.descriptor.valid()){
+            heap.free(this.descriptor);
+            this.descriptor = GpuDescriptorHandleInvalid();
+        }
+        this.handle = HandleT();
+    }
+}
+
+Expected<GpuTypedDescriptor<HandleT>> RegisterTypedSlotDescriptor<HandleT>(
+    mut GpuDescriptorHeap heap,
+    in b8 handleValid,
+    in GpuDescriptorClass descriptorClass,
+    in DescriptorWriteItem item
+){
+    if(!handleValid)
+        return MakeUnexpected(Failure());
+    const Expected<GpuDescriptorHandle> descRes = AllocateAndWriteGpuDescriptor(heap, descriptorClass, item);
+    if(!descRes.has_value())
+        return MakeUnexpected(Failure());
+    GpuTypedDescriptor<HandleT> result;
+    result.descriptor = descRes.value();
+    result.handle = HandleT(result.descriptor.slot());
+    return result;
+}
+
+TextureSubresourceSet MakeDefaultUavSubresources(){
+    TextureSubresourceSet subresources;
+    subresources.baseMipLevel = 0u;
+    subresources.numMipLevels = 1u;
+    subresources.baseArraySlice = 0u;
+    subresources.numArraySlices = s_AllArraySlices;
+    return subresources;
+}
+
+TextureSubresourceSet MakeMipSliceSubresources(
+    in u32 mipLevel,
+    in u32 numMips,
+    in u32 baseSlice,
+    in u32 numSlices
+){
+    TextureSubresourceSet subresources;
+    subresources.baseMipLevel = mipLevel;
+    subresources.numMipLevels = numMips;
+    subresources.baseArraySlice = baseSlice;
+    subresources.numArraySlices = numSlices;
+    return subresources;
+}
+
+TextureSubresourceSet MakeMipSliceSubresources(in u32 mipLevel){
+    return MakeMipSliceSubresources(mipLevel, 1u, 0u, 1u);
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer, in BufferRange range){
+    return RegisterTypedSlotDescriptor<GpuBuffer<T>>(
+        heap,
+        buffer.valid(),
+        GpuDescriptorClass::StorageBuffer,
+        DescriptorWriteItemStructuredBufferSrv(0u, buffer.deref(), Format::UNKNOWN, range)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+    return RegisterGpuBuffer<T>(heap, buffer, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuBuffer<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+    return RegisterTypedSlotDescriptor<GpuBuffer<T>>(
+        heap,
+        true,
+        GpuDescriptorClass::StorageBuffer,
+        DescriptorWriteItemStructuredBufferSrv(0u, buffer)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuRWBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer, in BufferRange range){
+    return RegisterTypedSlotDescriptor<GpuBuffer<T>>(
+        heap,
+        buffer.valid(),
+        GpuDescriptorClass::StorageBuffer,
+        DescriptorWriteItemStructuredBufferUav(0u, buffer.deref(), Format::UNKNOWN, range)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuRWBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+    return RegisterGpuRWBuffer<T>(heap, buffer, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuRWBuffer<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+    return RegisterTypedSlotDescriptor<GpuBuffer<T>>(
+        heap,
+        true,
+        GpuDescriptorClass::StorageBuffer,
+        DescriptorWriteItemStructuredBufferUav(0u, buffer)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuSpan<T>>> RegisterGpuSpan<T>(
+    mut GpuDescriptorHeap heap,
+    in BufferHandle buffer,
+    in u32 count,
+    in u32 byteOffset,
+    in BufferRange range
+){
+    if(!buffer.valid())
+        return MakeUnexpected(Failure());
+    const Expected<GpuDescriptorHandle> descRes = AllocateAndWriteGpuDescriptor(
+        heap,
+        GpuDescriptorClass::StorageBuffer,
+        DescriptorWriteItemStructuredBufferUav(0u, buffer.deref(), Format::UNKNOWN, range)
+    );
+    if(!descRes.has_value())
+        return MakeUnexpected(Failure());
+    GpuTypedDescriptor<GpuSpan<T>> result;
+    result.descriptor = descRes.value();
+    result.handle = GpuSpan<T>(result.descriptor.slot(), count, byteOffset);
+    return result;
+}
+
+Expected<GpuTypedDescriptor<GpuSpan<T>>> RegisterGpuSpan<T>(
+    mut GpuDescriptorHeap heap,
+    in BufferHandle buffer,
+    in u32 count,
+    in u32 byteOffset
+){
+    return RegisterGpuSpan<T>(heap, buffer, count, byteOffset, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterGpuRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer, in BufferRange range){
+    return RegisterTypedSlotDescriptor<GpuRawBuffer>(
+        heap,
+        buffer.valid(),
+        GpuDescriptorClass::StorageBuffer,
+        DescriptorWriteItemRawBufferSrv(0u, buffer.deref(), range)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterGpuRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+    return RegisterGpuRawBuffer(heap, buffer, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterGpuRWRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer, in BufferRange range){
+    return RegisterTypedSlotDescriptor<GpuRWRawBuffer>(
+        heap,
+        buffer.valid(),
+        GpuDescriptorClass::StorageBuffer,
+        DescriptorWriteItemRawBufferUav(0u, buffer.deref(), range)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterGpuRWRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+    return RegisterGpuRWRawBuffer(heap, buffer, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuConstant<T>>> RegisterGpuConstant<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer, in BufferRange range){
+    return RegisterTypedSlotDescriptor<GpuConstant<T>>(
+        heap,
+        buffer.valid(),
+        GpuDescriptorClass::UniformBuffer,
+        DescriptorWriteItemConstantBuffer(0u, buffer.deref(), range)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuConstant<T>>> RegisterGpuConstant<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+    return RegisterGpuConstant<T>(heap, buffer, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuConstant<T>>> RegisterGpuConstant<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+    return RegisterTypedSlotDescriptor<GpuConstant<T>>(
+        heap,
+        true,
+        GpuDescriptorClass::UniformBuffer,
+        DescriptorWriteItemConstantBuffer(0u, buffer)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuTexture2D<T>>> RegisterGpuTexture2D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuTexture2D<T>>(
+        heap,
+        localTex.valid(),
+        GpuDescriptorClass::SampledImage,
+        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuTexture2D<T>>> RegisterGpuTexture2D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+    return RegisterGpuTexture2D<T>(heap, texture, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture2D<T>>> RegisterGpuRWTexture2D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuRWTexture2D<T>>(
+        heap,
+        localTex.valid(),
+        GpuDescriptorClass::StorageImage,
+        DescriptorWriteItemTextureUav(0u, localTex.deref(), format, subresources, dimension)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture2D<T>>> RegisterGpuRWTexture2D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureDimension dimension
+){
+    return RegisterGpuRWTexture2D<T>(heap, texture, format, MakeDefaultUavSubresources(), dimension);
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture2D<T>>> RegisterGpuRWTexture2D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+    return RegisterGpuRWTexture2D<T>(heap, texture, Format::UNKNOWN, MakeDefaultUavSubresources(), TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuTexture2DArray<T>>> RegisterGpuTexture2DArray<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    GpuDescriptorClass descriptorClass = GpuDescriptorClass::SampledImage2DArray;
+    if(IsGpuUintTextureElement<T>())
+        descriptorClass = GpuDescriptorClass::SampledImage2DArrayUint;
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuTexture2DArray<T>>(
+        heap,
+        localTex.valid(),
+        descriptorClass,
+        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuTexture2DArray<T>>> RegisterGpuTexture2DArray<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+    return RegisterGpuTexture2DArray<T>(heap, texture, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture2DArray<T>>> RegisterGpuRWTexture2DArray<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuRWTexture2DArray<T>>(
+        heap,
+        localTex.valid(),
+        GpuDescriptorClass::StorageImage,
+        DescriptorWriteItemTextureUav(0u, localTex.deref(), format, subresources, dimension)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture2DArray<T>>> RegisterGpuRWTexture2DArray<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureDimension dimension
+){
+    return RegisterGpuRWTexture2DArray<T>(heap, texture, format, MakeDefaultUavSubresources(), dimension);
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture2DArray<T>>> RegisterGpuRWTexture2DArray<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+    return RegisterGpuRWTexture2DArray<T>(heap, texture, Format::UNKNOWN, MakeDefaultUavSubresources(), TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuTexture3D<T>>> RegisterGpuTexture3D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuTexture3D<T>>(
+        heap,
+        localTex.valid(),
+        GpuDescriptorClass::SampledImage3D,
+        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuTexture3D<T>>> RegisterGpuTexture3D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+    return RegisterGpuTexture3D<T>(heap, texture, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture3D<T>>> RegisterGpuRWTexture3D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuRWTexture3D<T>>(
+        heap,
+        localTex.valid(),
+        GpuDescriptorClass::StorageImage,
+        DescriptorWriteItemTextureUav(0u, localTex.deref(), format, subresources, dimension)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture3D<T>>> RegisterGpuRWTexture3D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureDimension dimension
+){
+    return RegisterGpuRWTexture3D<T>(heap, texture, format, MakeDefaultUavSubresources(), dimension);
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture3D<T>>> RegisterGpuRWTexture3D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+    return RegisterGpuRWTexture3D<T>(heap, texture, Format::UNKNOWN, MakeDefaultUavSubresources(), TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuTextureCube<T>>> RegisterGpuTextureCube<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuTextureCube<T>>(
+        heap,
+        localTex.valid(),
+        GpuDescriptorClass::SampledImageCube,
+        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, TextureDimension::TextureCube)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuTexture1D<T>>> RegisterGpuTexture1D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuTexture1D<T>>(
+        heap,
+        localTex.valid(),
+        GpuDescriptorClass::SampledImage1D,
+        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuTexture1D<T>>> RegisterGpuTexture1D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+    return RegisterGpuTexture1D<T>(heap, texture, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture1D<T>>> RegisterGpuRWTexture1D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuRWTexture1D<T>>(
+        heap,
+        localTex.valid(),
+        GpuDescriptorClass::StorageImage,
+        DescriptorWriteItemTextureUav(0u, localTex.deref(), format, subresources, dimension)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture1D<T>>> RegisterGpuRWTexture1D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureDimension dimension
+){
+    return RegisterGpuRWTexture1D<T>(heap, texture, format, MakeDefaultUavSubresources(), dimension);
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture1D<T>>> RegisterGpuRWTexture1D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+    return RegisterGpuRWTexture1D<T>(heap, texture, Format::UNKNOWN, MakeDefaultUavSubresources(), TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuTexture2DMS<T>>> RegisterGpuTexture2DMS<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuTexture2DMS<T>>(
+        heap,
+        localTex.valid(),
+        GpuDescriptorClass::SampledImage2DMS,
+        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuTexture2DMS<T>>> RegisterGpuTexture2DMS<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+    return RegisterGpuTexture2DMS<T>(heap, texture, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuTextureCubeArray<T>>> RegisterGpuTextureCubeArray<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuTextureCubeArray<T>>(
+        heap,
+        localTex.valid(),
+        GpuDescriptorClass::SampledImageCubeArray,
+        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, TextureDimension::TextureCubeArray)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuTextureCubeArray<T>>> RegisterGpuTextureCubeArray<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+    return RegisterGpuTextureCubeArray<T>(heap, texture, Format::UNKNOWN, s_AllSubresources);
+}
+
+Expected<GpuTypedDescriptor<GpuSampler>> RegisterGpuSampler(mut GpuDescriptorHeap heap, in SamplerHandle sampler){
+    return RegisterTypedSlotDescriptor<GpuSampler>(
+        heap,
+        sampler.valid(),
+        GpuDescriptorClass::Sampler,
+        DescriptorWriteItemSampler(0u, sampler.deref())
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuSampler>> RegisterGpuSampler(mut GpuDescriptorHeap heap, mut RhiSampler sampler){
+    return RegisterTypedSlotDescriptor<GpuSampler>(
+        heap,
+        true,
+        GpuDescriptorClass::Sampler,
+        DescriptorWriteItemSampler(0u, sampler)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuAccelStruct>> RegisterGpuAccelStruct(mut GpuDescriptorHeap heap, in RayTracingAccelStructHandle accelStruct){
+    return RegisterTypedSlotDescriptor<GpuAccelStruct>(
+        heap,
+        accelStruct.valid(),
+        GpuDescriptorClass::AccelStruct,
+        DescriptorWriteItemRayTracingAccelStruct(0u, accelStruct.deref())
+    );
+}
+
+Ptr<T> GetGpuBufferPtr<T>(in BufferHandle buf, in u64 byteOffset){
+    if(!buf.valid())
+        return Ptr<T>();
+    return Ptr<T>(buf.deref().getGpuVirtualAddress() + byteOffset);
+}
+
+GpuTexture2D<T> TryToGpuTexture2D<T>(in GpuDescriptorHandle handle){
+    if(handle.valid() && handle.descriptorClass() == GpuDescriptorClass::SampledImage)
+        return GpuTexture2D<T>(handle.slot());
+    return GpuTexture2D<T>();
+}
+
+GpuTexture1D<T> TryToGpuTexture1D<T>(in GpuDescriptorHandle handle){
+    if(handle.valid() && handle.descriptorClass() == GpuDescriptorClass::SampledImage1D)
+        return GpuTexture1D<T>(handle.slot());
+    return GpuTexture1D<T>();
+}
+
+GpuRWTexture1D<T> TryToGpuRWTexture1D<T>(in GpuDescriptorHandle handle){
+    if(handle.valid() && handle.descriptorClass() == GpuDescriptorClass::StorageImage)
+        return GpuRWTexture1D<T>(handle.slot());
+    return GpuRWTexture1D<T>();
+}
+
+GpuTexture2DMS<T> TryToGpuTexture2DMS<T>(in GpuDescriptorHandle handle){
+    if(handle.valid() && handle.descriptorClass() == GpuDescriptorClass::SampledImage2DMS)
+        return GpuTexture2DMS<T>(handle.slot());
+    return GpuTexture2DMS<T>();
+}
+
+GpuTextureCubeArray<T> TryToGpuTextureCubeArray<T>(in GpuDescriptorHandle handle){
+    if(handle.valid() && handle.descriptorClass() == GpuDescriptorClass::SampledImageCubeArray)
+        return GpuTextureCubeArray<T>(handle.slot());
+    return GpuTextureCubeArray<T>();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuDescriptorTracker{
+    private Vector<GpuDescriptorHandle> m_descriptors;
+
+    public b8 empty()const{
+        return this.m_descriptors.empty();
+    }
+
+    public usize count()const{
+        return this.m_descriptors.size();
+    }
+
+    public void track(in GpuDescriptorHandle desc){
+        if(desc.valid())
+            this.m_descriptors.push_back(desc);
+    }
+
+    private Expected<HandleT> recordTypedDescriptor<HandleT>(in Expected<GpuTypedDescriptor<HandleT>> descRes){
+        if(!descRes.has_value())
+            return MakeUnexpected(Failure());
+        in GpuTypedDescriptor<HandleT> typed = descRes.value();
+        this.track(typed.descriptor);
+        return typed.handle;
+    }
+
+    public Expected<GpuBuffer<T>> registerBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+        return this.recordTypedDescriptor<GpuBuffer<T>>(RegisterGpuBuffer<T>(heap, buffer));
+    }
+
+    public Expected<GpuBuffer<T>> registerBuffer<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+        return this.recordTypedDescriptor<GpuBuffer<T>>(RegisterGpuBuffer<T>(heap, buffer));
+    }
+
+    public Expected<GpuBuffer<T>> registerRWBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+        return this.recordTypedDescriptor<GpuBuffer<T>>(RegisterGpuRWBuffer<T>(heap, buffer));
+    }
+
+    public Expected<GpuBuffer<T>> registerRWBuffer<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+        return this.recordTypedDescriptor<GpuBuffer<T>>(RegisterGpuRWBuffer<T>(heap, buffer));
+    }
+
+    public Expected<GpuRawBuffer> registerRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+        return this.recordTypedDescriptor<GpuRawBuffer>(RegisterGpuRawBuffer(heap, buffer));
+    }
+
+    public Expected<GpuRWRawBuffer> registerRWRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+        return this.recordTypedDescriptor<GpuRWRawBuffer>(RegisterGpuRWRawBuffer(heap, buffer));
+    }
+
+    public Expected<GpuConstant<T>> registerConstant<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+        return this.recordTypedDescriptor<GpuConstant<T>>(RegisterGpuConstant<T>(heap, buffer));
+    }
+
+    public Expected<GpuConstant<T>> registerConstant<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+        return this.recordTypedDescriptor<GpuConstant<T>>(RegisterGpuConstant<T>(heap, buffer));
+    }
+
+    public Expected<GpuTexture2D<T>> registerTexture2D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuTexture2D<T>>(RegisterGpuTexture2D<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuTexture2D<T>> registerTexture2D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuTexture2D<T>>(RegisterGpuTexture2D<T>(heap, texture));
+    }
+
+    public Expected<GpuRWTexture2D<T>> registerRWTexture2D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture2D<T>>(RegisterGpuRWTexture2D<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuRWTexture2D<T>> registerRWTexture2D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture2D<T>>(RegisterGpuRWTexture2D<T>(heap, texture, format, dimension));
+    }
+
+    public Expected<GpuRWTexture2D<T>> registerRWTexture2D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuRWTexture2D<T>>(RegisterGpuRWTexture2D<T>(heap, texture));
+    }
+
+    public Expected<GpuTexture2DArray<T>> registerTexture2DArray<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuTexture2DArray<T>>(RegisterGpuTexture2DArray<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuTexture2DArray<T>> registerTexture2DArray<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuTexture2DArray<T>>(RegisterGpuTexture2DArray<T>(heap, texture));
+    }
+
+    public Expected<GpuRWTexture2DArray<T>> registerRWTexture2DArray<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture2DArray<T>>(RegisterGpuRWTexture2DArray<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuRWTexture2DArray<T>> registerRWTexture2DArray<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture2DArray<T>>(RegisterGpuRWTexture2DArray<T>(heap, texture, format, dimension));
+    }
+
+    public Expected<GpuRWTexture2DArray<T>> registerRWTexture2DArray<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuRWTexture2DArray<T>>(RegisterGpuRWTexture2DArray<T>(heap, texture));
+    }
+
+    public Expected<GpuTexture3D<T>> registerTexture3D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuTexture3D<T>>(RegisterGpuTexture3D<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuTexture3D<T>> registerTexture3D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuTexture3D<T>>(RegisterGpuTexture3D<T>(heap, texture));
+    }
+
+    public Expected<GpuRWTexture3D<T>> registerRWTexture3D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture3D<T>>(RegisterGpuRWTexture3D<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuRWTexture3D<T>> registerRWTexture3D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture3D<T>>(RegisterGpuRWTexture3D<T>(heap, texture, format, dimension));
+    }
+
+    public Expected<GpuRWTexture3D<T>> registerRWTexture3D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuRWTexture3D<T>>(RegisterGpuRWTexture3D<T>(heap, texture));
+    }
+
+    public Expected<GpuTexture1D<T>> registerTexture1D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuTexture1D<T>>(RegisterGpuTexture1D<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuTexture1D<T>> registerTexture1D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuTexture1D<T>>(RegisterGpuTexture1D<T>(heap, texture));
+    }
+
+    public Expected<GpuRWTexture1D<T>> registerRWTexture1D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture1D<T>>(RegisterGpuRWTexture1D<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuRWTexture1D<T>> registerRWTexture1D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture1D<T>>(RegisterGpuRWTexture1D<T>(heap, texture, format, dimension));
+    }
+
+    public Expected<GpuRWTexture1D<T>> registerRWTexture1D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuRWTexture1D<T>>(RegisterGpuRWTexture1D<T>(heap, texture));
+    }
+
+    public Expected<GpuTexture2DMS<T>> registerTexture2DMS<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuTexture2DMS<T>>(RegisterGpuTexture2DMS<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuTexture2DMS<T>> registerTexture2DMS<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuTexture2DMS<T>>(RegisterGpuTexture2DMS<T>(heap, texture));
+    }
+
+    public Expected<GpuTextureCubeArray<T>> registerTextureCubeArray<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources
+    ){
+        return this.recordTypedDescriptor<GpuTextureCubeArray<T>>(RegisterGpuTextureCubeArray<T>(heap, texture, format, subresources));
+    }
+
+    public Expected<GpuTextureCubeArray<T>> registerTextureCubeArray<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuTextureCubeArray<T>>(RegisterGpuTextureCubeArray<T>(heap, texture));
+    }
+
+    public Expected<GpuSampler> registerSampler(mut GpuDescriptorHeap heap, in SamplerHandle sampler){
+        return this.recordTypedDescriptor<GpuSampler>(RegisterGpuSampler(heap, sampler));
+    }
+
+    public Expected<GpuSampler> registerSampler(mut GpuDescriptorHeap heap, mut RhiSampler sampler){
+        return this.recordTypedDescriptor<GpuSampler>(RegisterGpuSampler(heap, sampler));
+    }
+
+    public void releaseAll(mut GpuDescriptorHeap heap){
+        if(heap.isInitialized()){
+            for(usize i = this.m_descriptors.size(); i > 0u; --i){
+                in GpuDescriptorHandle desc = this.m_descriptors[i - 1u];
+                if(desc.valid())
+                    heap.free(desc);
+            }
+        }
+        this.m_descriptors.clear();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,646 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/subsystem_skeleton.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void DestroyTrackedVehicleTrailerJoints(mut PhysicsWorld physicsWorld, mut EcsVehicleEventSyncState state){
+    for(usize i = state.syncedTrailerChainJointIds.size(); i > 0u; --i){
+        const JointId jId = state.syncedTrailerChainJointIds[i - 1u];
+        if(jId.valid() && physicsWorld.isValidJoint(jId))
+            physicsWorld.destroyJoint(jId);
+    }
+    state.syncedTrailerChainJointIds.clear();
+    if(state.syncedTrailerJointId.valid() && physicsWorld.isValidJoint(state.syncedTrailerJointId))
+        physicsWorld.destroyJoint(state.syncedTrailerJointId);
+    state.syncedTrailerJointId = JointId();
+    state.ecsManagedTrailer = false;
+    state.syncedTrailerBodyId = BodyId();
+}
+
+void SyncTrackedVehicleTrailerJoints(in VehicleController controller, mut EcsVehicleEventSyncState state){
+    state.syncedTrailerJointId = controller.trailerJointId;
+    state.syncedTrailerChainJointIds = controller.trailerChainJointIds;
+}
+
+void PruneRemovedEcsVehicleSyncStates(
+    in World world,
+    mut PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsVehicleEventSyncState> vehicleStates,
+    mut Vector<EntityID> scratchRemove,
+    in b8 destroyAll
+){
+    if(vehicleStates.empty())
+        return;
+    if(destroyAll){
+        for(auto it = vehicleStates.begin(); it != vehicleStates.end(); ++it)
+            DestroyTrackedVehicleTrailerJoints(physicsWorld, it.value());
+        vehicleStates.clear();
+        return;
+    }
+    scratchRemove.clear();
+    for(auto it = vehicleStates.begin(); it != vehicleStates.end(); ++it){
+        const EntityID ent = it.key();
+        if(!ent.valid() || !world.alive(ent) || !world.hasComponent<VehicleComponent>(ent)){
+            DestroyTrackedVehicleTrailerJoints(physicsWorld, it.value());
+            scratchRemove.push_back(ent);
+        }
+    }
+    for(usize i = 0u; i < scratchRemove.size(); ++i)
+        vehicleStates.erase(scratchRemove[i]);
+    scratchRemove.clear();
+}
+
+void BuildScaledEcsVehicleDefs(
+    in EntityID entity,
+    in b8 hasAnyPhysicsParents,
+    mut World world,
+    mut HashMap<EntityID, EcsWorldPose> poseCache,
+    in VehicleComponent vc,
+    mut VehicleEngineDef outEngine,
+    mut Vector<VehicleWheelDef> outWheels,
+    mut VectorSingle outSignedScale
+){
+    outEngine = vc.engine;
+    outWheels = vc.wheels;
+    outSignedScale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+    EcsWorldPose worldPose;
+    if(!ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, poseCache, worldPose))
+        return;
+    outSignedScale = ResolveSignedColliderScale(VectorSingle(worldPose.scale));
+    const VectorSingle absScale = Max(Abs(outSignedScale), VectorSingle(1.0e-4f));
+    if(EcsVec3NearlyEqual(outSignedScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f))
+        return;
+    outEngine.trackWidth *= absScale.x;
+    outEngine.wheelbase *= absScale.z;
+    outWheels.resize(vc.wheels.size());
+    for(usize wi = 0u; wi < vc.wheels.size(); ++wi){
+        VehicleWheelDef w = vc.wheels[wi];
+        const VectorSingle suspAxis = SafeNormalizeVec3(VectorSingle(w.suspensionDirection), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+        const VectorSingle axleAxis = SafeNormalizeVec3(VectorSingle(w.axleAxis), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const VectorSingle fwdAxis = SafeNormalizeVec3(VectorSingle(w.forwardAxis), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        const f32 suspScale = Max(Length((suspAxis * absScale).xyz), 1.0e-4f);
+        const f32 widthScale = Max(Length((axleAxis * absScale).xyz), 1.0e-4f);
+        const f32 fwdScale = Max(Length((fwdAxis * absScale).xyz), 1.0e-4f);
+        const f32 wheelRadScale = Max(suspScale, fwdScale);
+        w.attachmentPoint = f32x4(VectorSetW(VectorSingle(w.attachmentPoint) * outSignedScale, 0.0f));
+        w.wheelRadius = Max(w.wheelRadius * wheelRadScale, 1.0e-3f);
+        w.wheelWidth = Max(w.wheelWidth * widthScale, 1.0e-3f);
+        w.suspensionRestLength = Max(w.suspensionRestLength * suspScale, 0.0f);
+        w.suspensionMaxTravel = Max(w.suspensionMaxTravel * suspScale, 0.0f);
+        outWheels[wi] = w;
+    }
+}
+
+void ResetEcsCharacterSyncSnapshot(in CharacterController controller, mut EcsCharacterControllerSyncState syncState){
+    syncState.prevPosition = controller.position;
+    syncState.prevRotation = controller.rotation;
+    syncState.currPosition = controller.position;
+    syncState.currRotation = controller.rotation;
+    syncState.hasPrevSnapshot = true;
+    syncState.prevGroundState = CharacterGroundState::InAir;
+    syncState.prevGroundBodyId = BodyId();
+    syncState.prevHitCeiling = false;
+    syncState.hasPrevGroundState = true;
+}
+
+CharacterControllerDef BuildScaledCharacterControllerDef(in CharacterControllerDef src, in VectorSingle worldScale){
+    CharacterControllerDef outDef = src;
+    const VectorSingle absScale = Max(Abs(worldScale), VectorSingle(1.0e-4f));
+    const f32 radialScale = Max(absScale.x, absScale.z);
+    if(src.shapeType == CharacterShapeType::Sphere)
+        outDef.radius = src.radius * Vector3MaxComponent(absScale).x;
+    else
+        outDef.radius = src.radius * radialScale;
+    outDef.halfHeight = src.halfHeight * absScale.y;
+    outDef.boxHalfExtents = f32x4(VectorSetW(VectorSingle(src.boxHalfExtents) * absScale, 0.0f));
+    outDef.customShapeScale = f32x4(VectorSetW(VectorSingle(src.customShapeScale) * absScale, 0.0f));
+    return outDef;
+}
+
+void SyncEcsCharacterCustomAssets(
+    in Optional<mut AssetManager> assetManager,
+    mut PhysicsWorld physicsWorld,
+    mut EcsPhysicsAssetCache assetCache,
+    mut CharacterControllerComponent cc,
+    mut EcsCharacterControllerSyncState syncState
+){
+    if(cc.customHullAsset.valid()){
+        const Name wantHull = cc.customHullAsset.name();
+        if(syncState.syncedHullAsset != wantHull || cc.dirty || !physicsWorld.isHullGeometryValid(cc.def.customHullGeometryId)){
+            if(syncState.failedHullAsset != wantHull || cc.dirty){
+                ColliderShapeEntry entry;
+                entry.shapeType = ShapeType::Hull;
+                entry.convexHullAsset = cc.customHullAsset;
+                HullGeometryId hullId;
+                if(ResolveOrCreateCachedHullGeometry(entry, Span<f32x4>(), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), assetManager, physicsWorld, assetCache, hullId)){
+                    cc.def.customHullGeometryId = hullId;
+                    syncState.syncedHullAsset = wantHull;
+                    syncState.failedHullAsset = s_NameNone;
+                }
+                else{
+                    syncState.failedHullAsset = wantHull;
+                }
+            }
+        }
+    }
+    else{
+        if(syncState.syncedHullAsset != s_NameNone)
+            cc.def.customHullGeometryId = HullGeometryId();
+        syncState.syncedHullAsset = s_NameNone;
+        syncState.failedHullAsset = s_NameNone;
+    }
+
+    if(cc.customCompoundAsset.valid()){
+        const Name wantComp = cc.customCompoundAsset.name();
+        if(syncState.syncedCompoundAsset != wantComp || cc.dirty || !physicsWorld.isCompoundGeometryValid(cc.def.customCompoundGeometryId)){
+            if(syncState.failedCompoundAsset != wantComp || cc.dirty){
+                ColliderShapeEntry entry;
+                entry.shapeType = ShapeType::Compound;
+                entry.compoundShapeAsset = cc.customCompoundAsset;
+                SurfaceMaterial mat;
+                mat.friction = cc.def.characterFriction;
+                mat.restitution = cc.def.characterRestitution;
+                CompoundGeometryId compId;
+                if(ResolveOrCreateCachedCompoundGeometry(entry, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), mat, assetManager, physicsWorld, assetCache, compId)){
+                    cc.def.customCompoundGeometryId = compId;
+                    syncState.syncedCompoundAsset = wantComp;
+                    syncState.failedCompoundAsset = s_NameNone;
+                }
+                else{
+                    syncState.failedCompoundAsset = wantComp;
+                }
+            }
+        }
+    }
+    else{
+        if(syncState.syncedCompoundAsset != s_NameNone)
+            cc.def.customCompoundGeometryId = CompoundGeometryId();
+        syncState.syncedCompoundAsset = s_NameNone;
+        syncState.failedCompoundAsset = s_NameNone;
+    }
+}
+
+u64 HashEcsFilterSig(in u64 seed, in Filter f){
+    u64 h = PhysicsHashMixU64(seed, cast<u64>(f.categoryBits));
+    h = PhysicsHashMixU64(h, cast<u64>(f.maskBits));
+    return PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(f.groupIndex)));
+}
+
+u64 HashEcsNameSig(in u64 seed, in Name n){
+    return PhysicsHashMixU64(seed, FoldNameHash64(n.hash()));
+}
+
+u64 ComputeEcsCharacterLiveSyncSignature(in CharacterControllerComponent cc, in VectorSingle worldScale){
+    in CharacterControllerDef d = cc.def;
+    u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(d.shapeType));
+    h = PhysicsHashMixU64(h, cast<u64>(d.maxCollisionIterations));
+    h = PhysicsHashMixU64(h, cast<u64>(d.maxConstraintIterations));
+    h = PhysicsHashMixU64(h, cast<u64>(d.enableGroundFriction));
+    h = PhysicsHashMixU64(h, cast<u64>(d.enableRotationalSweep));
+    h = PhysicsHashMixU64(h, cast<u64>(d.hitSensors));
+    h = PhysicsHashMixU64(h, cast<u64>(d.stickToFloor));
+    h = PhysicsHashMixU64(h, cast<u64>(d.pushDynamicBodies));
+    h = PhysicsHashMixU64(h, cast<u64>(d.applyStandingWeight));
+    h = PhysicsHashMixU64(h, cast<u64>(d.followPlatformPitchRoll));
+    h = PhysicsHashMixU64(h, cast<u64>(d.enableGravityAndSlopeSlide));
+    h = PhysicsHashMixU64(h, cast<u64>(d.inheritPlatformVelocity));
+    h = PhysicsHashMixU64(h, cast<u64>(d.enableAirborneStepUp));
+    h = HashEcsFilterSig(h, d.filter);
+    h = HashEcsNameSig(h, cc.collisionLayer);
+    h = HashEcsNameSig(h, cc.customHullAsset.name());
+    h = HashEcsNameSig(h, cc.customCompoundAsset.name());
+    h = PhysicsHashMixU64(h, cast<u64>(d.customHullGeometryId.index));
+    h = PhysicsHashMixU64(h, cast<u64>(d.customHullGeometryId.generation));
+    h = PhysicsHashMixU64(h, cast<u64>(d.customCompoundGeometryId.index));
+    h = PhysicsHashMixU64(h, cast<u64>(d.customCompoundGeometryId.generation));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.radius, d.halfHeight, d.skinWidth, d.maxSlopeAngleRad));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.stepUpHeight, d.stepDownHeight, d.maxStrength, d.mass));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.predictiveContactDistance, d.characterFriction, d.characterRestitution, d.gravityScale));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.slopeSlideAcceleration, d.swimSubmersionThreshold, d.swimLinearDamping, 0.0f));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.boxHalfExtents));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.customShapeScale));
+    h = PhysicsHashMixVec4(h, VectorSingle(d.up));
+    h = PhysicsHashMixVec4(h, VectorSetW(worldScale, 0.0f));
+    return h;
+}
+
+u64 ComputeEcsVehicleLiveSyncSignature(in VehicleComponent vc, in VectorSingle signedScale){
+    in VehicleEngineDef eng = vc.engine;
+    u64 h = PhysicsHashMixU64(cast<u64>(0x517cc1b727220a95u), cast<u64>(vc.wheels.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.gearCount));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.archetype));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.centerDifferentialMode));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.axleDifferentialMode));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.subSteps));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.useAckermanSteering));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.automaticTransmission));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.useTorqueConverter));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.enableAbs));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.enableTcs));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.enableEsp));
+    h = PhysicsHashMixU64(h, cast<u64>(eng.torqueCurvePoints.size()));
+    h = HashEcsFilterSig(h, vc.queryFilter);
+    h = HashEcsNameSig(h, vc.collisionLayer);
+    h = PhysicsHashMixVec4(h, VectorSetW(signedScale, 0.0f));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.maxTorque, eng.idleRpm, eng.maxRpm, eng.revLimiterRpm));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.shiftUpRpm, eng.shiftDownRpm, eng.finalDriveRatio, eng.reverseRatio));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.differentialBias, eng.torsenBiasRatio, eng.centerDiffFrontSplit, eng.differentialLockTorque));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.clutchStrength, eng.torqueConverterStallRpm, eng.torqueConverterMaxTorqueRatio, eng.engineInertia));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.dragCoeff, eng.downforceCoeff, eng.frontalArea, eng.airDensity));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.ambientWindVelocity));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.chassisForwardAxis));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.chassisUpAxis));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.steerSlewRateRadPerSec, eng.rearSteerRatio, eng.motorcycleLeanGain, eng.motorcycleLeanMaxRad));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.trackWidth, eng.wheelbase, eng.espStrength, eng.espMaxBrakeTorque));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.steerSelfCenteringGain, eng.trailerBrakeForce, eng.motorcycleCasterAngleRad, eng.motorcycleTrail));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.motorcycleCounterSteerGain, eng.motorcycleGyroGain, eng.forwardGearRatios[0u], eng.forwardGearRatios[1u]));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.forwardGearRatios[2u], eng.forwardGearRatios[3u], eng.forwardGearRatios[4u], eng.forwardGearRatios[5u]));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.forwardGearRatios[6u], eng.forwardGearRatios[7u], eng.forwardGearRatios[8u], eng.forwardGearRatios[9u]));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.axleTorqueSplits[0u], eng.axleTorqueSplits[1u], eng.axleTorqueSplits[2u], eng.axleTorqueSplits[3u]));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.axleTorqueSplits[4u], eng.axleTorqueSplits[5u], eng.axleTorqueSplits[6u], eng.axleTorqueSplits[7u]));
+    h = PhysicsHashMixVec4(h, VectorSingle(eng.engineBrakingTorque, eng.stallRpm, 0.0f, 0.0f));
+    for(usize ti = 0u; ti < eng.torqueCurvePoints.size(); ++ti){
+        const f32x2u pt = eng.torqueCurvePoints[ti];
+        h = PhysicsHashMixVec4(h, VectorSingle(pt.x, pt.y, 0.0f, 0.0f));
+    }
+    for(usize wi = 0u; wi < vc.wheels.size(); ++wi){
+        in VehicleWheelDef w = vc.wheels[wi];
+        h = PhysicsHashMixVec4(h, VectorSingle(w.attachmentPoint));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.suspensionDirection));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.axleAxis));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.forwardAxis));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.suspensionRestLength, w.suspensionMaxTravel, w.suspensionStiffness, w.suspensionDamping));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.wheelRadius, w.wheelWidth, w.wheelChamfer, w.wheelInertia));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.maxSteerAngleRad, w.rearSteerRatio, w.camberAngleRad, w.toeAngleRad));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.driveFraction, w.maxBrakeTorque, w.maxHandbrakeTorque, w.frictionMultiplier));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.loadSensitivity, w.nominalWheelLoad, w.rollingResistanceCoeff, w.longitudinalStiffness));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.lateralStiffness, w.pacejkaShapeC, w.pacejkaCurvatureE, w.pacejkaShapeCLat));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.pacejkaCurvatureELat, w.relaxationLengthLong, w.relaxationLengthLat, w.selfAligningTrail));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.antiRollStiffness, w.camberGainPerMeter, w.toeGainPerMeter, w.casterAngleRad));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.sidewallStiffness, w.optimalTireTemp, w.tireHeatRate, w.tireCoolRate));
+        h = PhysicsHashMixVec4(h, VectorSingle(w.tireWearRate, 0.0f, 0.0f, 0.0f));
+        h = PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(w.axleIndex)));
+        h = PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(w.antiRollPairIndex)));
+        h = PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(w.trackSide)));
+        h = PhysicsHashMixU64(h, cast<u64>(w.wheelCastMode));
+        h = PhysicsHashMixU64(h, cast<u64>(w.isSteerable) | (cast<u64>(w.isDriven) << 1u) | (cast<u64>(w.handbrakeAffected) << 2u) | (cast<u64>(w.attachedToTrailer) << 3u) | (cast<u64>(w.enableTireThermalWear) << 4u));
+    }
+    return h;
+}
+
+b8 IsSoftBodyPoseNonIdentity(in VectorSingle pos, in VectorSingle rot, in VectorSingle signedScale){
+    const VectorSingle absScale = Abs(signedScale);
+    return !EcsVec4NearlyEqual(pos, VectorSingle(0.0f), 1.0e-5f)
+        || !EcsVec4NearlyEqual(absScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f)
+        || Abs(VectorSingle(1.0f) - Abs(VectorSingle(rot.w, rot.w, rot.w, 0.0f))).x > 1.0e-5f
+        || signedScale.x < 0.0f || signedScale.y < 0.0f || signedScale.z < 0.0f;
+}
+
+void TransformSoftBodyPairRestLength(
+    in Span<SoftBodyParticle> particles,
+    in u32 p0,
+    in u32 p1,
+    in VectorSingle rot,
+    in VectorSingle signedScale,
+    in f32 fallbackScale,
+    in b8 toWorld,
+    mut f32 inOutRestLength
+){
+    if(p0 < particles.size() && p1 < particles.size()){
+        const VectorSingle d = VectorSingle(particles[p1].position) - VectorSingle(particles[p0].position);
+        const f32 oldLenSq = LengthSq(d.xyz);
+        if(oldLenSq > 1.0e-10f){
+            VectorSingle mapped = d * signedScale;
+            if(!toWorld)
+                mapped = Vector3InverseRotate(d, rot) / signedScale;
+            inOutRestLength *= Sqrt(LengthSq(mapped.xyz) / oldLenSq);
+            return;
+        }
+    }
+    inOutRestLength *= fallbackScale;
+}
+
+void TransformSoftBodyPoseInPlace(
+    in VectorSingle pos,
+    in VectorSingle rot,
+    in VectorSingle signedScale,
+    in b8 toWorld,
+    mut SoftBody sb
+){
+    const usize pCount = sb.particles.size();
+    const VectorSingle absScale = Abs(signedScale);
+    const f32 maxS = Vector3MaxComponent(absScale).x;
+    const f32 volS = Max(absScale.x * absScale.y * absScale.z, 1.0e-8f);
+    f32 linRatio = maxS;
+    f32 volRatio = volS;
+    f32 uvScale = 1.0f / Max(1.0e-5f, maxS);
+    if(!toWorld){
+        linRatio = uvScale;
+        volRatio = 1.0f / volS;
+        uvScale = maxS;
+    }
+    const b8 isMirrored = (signedScale.x * signedScale.y * signedScale.z) < 0.0f;
+    const VectorSingle invScale = VectorSingle(1.0f) / signedScale;
+    const Span<SoftBodyParticle> ptSpan(sb.particles.data(), pCount);
+
+    for(usize di = 0u; di < sb.distanceConstraints.size(); ++di){
+        mut SoftBodyDistanceConstraint dc = sb.distanceConstraints[di];
+        const f32 prevDistRest = dc.restLength;
+        TransformSoftBodyPairRestLength(ptSpan, dc.p0, dc.p1, rot, signedScale, linRatio, toWorld, dc.restLength);
+        if(dc.initialRestLength > 0.0f && prevDistRest > 1.0e-6f)
+            dc.initialRestLength *= dc.restLength / prevDistRest;
+    }
+    for(usize bi = 0u; bi < sb.bendingConstraints.size(); ++bi){
+        mut SoftBodyBendingConstraint bc = sb.bendingConstraints[bi];
+        TransformSoftBodyPairRestLength(ptSpan, bc.p0, bc.p1, rot, signedScale, linRatio, toWorld, bc.restLength);
+    }
+    for(usize vi = 0u; vi < sb.volumeConstraints.size(); ++vi){
+        mut SoftBodyVolumeConstraint vc = sb.volumeConstraints[vi];
+        if(isMirrored){
+            const u32 tmpIdx = vc.p1;
+            vc.p1 = vc.p2;
+            vc.p2 = tmpIdx;
+        }
+        vc.restVolume *= volRatio;
+        vc.restCol0 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        vc.restCol1 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        vc.restCol2 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        vc.hasRestFrame = false;
+        vc.hasRestEdgeLengths = false;
+    }
+    if(isMirrored){
+        for(usize ti = 0u; ti < sb.surfaceTriangles.size(); ++ti){
+            mut SoftBodyTriangle tri = sb.surfaceTriangles[ti];
+            const u32 tmpIdx = tri.p1;
+            tri.p1 = tri.p2;
+            tri.p2 = tmpIdx;
+        }
+    }
+    for(usize bsi = 0u; bsi < sb.backstopConstraints.size(); ++bsi){
+        mut SoftBodyBackstopConstraint bs = sb.backstopConstraints[bsi];
+        if(toWorld){
+            bs.center = f32x4(TransformPointValues(pos, rot, VectorSingle(bs.center) * signedScale), 0.0f);
+            bs.normal = f32x4(SafeNormalizeVec3(Vector3Rotate(VectorSingle(bs.normal) * invScale, rot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+        }
+        else{
+            bs.center = f32x4(InverseTransformPointValues(pos, rot, VectorSingle(bs.center)) * invScale, 0.0f);
+            bs.normal = f32x4(SafeNormalizeVec3(Vector3InverseRotate(VectorSingle(bs.normal), rot) * signedScale, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+        }
+        bs.maxDistance *= linRatio;
+        bs.backstopRadius *= linRatio;
+    }
+    for(usize gi = 0u; gi < sb.goalConstraints.size(); ++gi){
+        mut SoftBodyGoalConstraint gc = sb.goalConstraints[gi];
+        if(toWorld)
+            gc.targetPosition = f32x4(TransformPointValues(pos, rot, VectorSingle(gc.targetPosition) * signedScale), 0.0f);
+        else
+            gc.targetPosition = f32x4(InverseTransformPointValues(pos, rot, VectorSingle(gc.targetPosition)) * invScale, 0.0f);
+    }
+    for(usize tti = 0u; tti < sb.tetherConstraints.size(); ++tti)
+        sb.tetherConstraints[tti].maxDistance *= linRatio;
+    for(usize ri = 0u; ri < sb.restLocalPositions.size(); ++ri){
+        if(toWorld)
+            sb.restLocalPositions[ri] = f32x4(Vector3Rotate(VectorSingle(sb.restLocalPositions[ri]) * signedScale, rot), 0.0f);
+        else
+            sb.restLocalPositions[ri] = f32x4(Vector3InverseRotate(VectorSingle(sb.restLocalPositions[ri]), rot) * invScale, 0.0f);
+    }
+    for(usize ci = 0u; ci < sb.shapeMatchClusters.size(); ++ci){
+        mut SoftBodyShapeMatchCluster cl = sb.shapeMatchClusters[ci];
+        for(usize ri = 0u; ri < cl.restLocalPositions.size(); ++ri){
+            if(toWorld)
+                cl.restLocalPositions[ri] = f32x4(Vector3Rotate(VectorSingle(cl.restLocalPositions[ri]) * signedScale, rot), 0.0f);
+            else
+                cl.restLocalPositions[ri] = f32x4(Vector3InverseRotate(VectorSingle(cl.restLocalPositions[ri]), rot) * invScale, 0.0f);
+        }
+    }
+    if(sb.restSurfaceVolume > 0.0f)
+        sb.restSurfaceVolume *= volRatio;
+    for(usize pi = 0u; pi < pCount; ++pi){
+        mut SoftBodyParticle pt = sb.particles[pi];
+        if(toWorld){
+            pt.position = f32x4(TransformPointValues(pos, rot, VectorSingle(pt.position) * signedScale), 0.0f);
+            pt.prevPosition = f32x4(TransformPointValues(pos, rot, VectorSingle(pt.prevPosition) * signedScale), 0.0f);
+            pt.velocity = f32x4(Vector3Rotate(VectorSingle(pt.velocity) * signedScale, rot), 0.0f);
+        }
+        else{
+            pt.position = f32x4(InverseTransformPointValues(pos, rot, VectorSingle(pt.position)) * invScale, 0.0f);
+            pt.prevPosition = f32x4(InverseTransformPointValues(pos, rot, VectorSingle(pt.prevPosition)) * invScale, 0.0f);
+            pt.velocity = f32x4(Vector3InverseRotate(VectorSingle(pt.velocity), rot) * invScale, 0.0f);
+        }
+    }
+    for(usize ai = 0u; ai < sb.anisotropicConstraints.size(); ++ai){
+        mut SoftBodyAnisotropicClothConstraint ac = sb.anisotropicConstraints[ai];
+        if(isMirrored){
+            const u32 tmpIdx = ac.p1;
+            ac.p1 = ac.p2;
+            ac.p2 = tmpIdx;
+            const f32x4 tmpRow = ac.uvInvRow0;
+            ac.uvInvRow0 = ac.uvInvRow1;
+            ac.uvInvRow1 = tmpRow;
+        }
+        ac.uvInvRow0 = f32x4(ac.uvInvRow0.x * uvScale, ac.uvInvRow0.y * uvScale, 0.0f, 0.0f);
+        ac.uvInvRow1 = f32x4(ac.uvInvRow1.x * uvScale, ac.uvInvRow1.y * uvScale, 0.0f, 0.0f);
+        const f32 prevAnisoRestArea = ac.restArea;
+        if(ac.p0 < pCount && ac.p1 < pCount && ac.p2 < pCount){
+            const VectorSingle x0 = VectorSingle(sb.particles[ac.p0].position);
+            const VectorSingle x1 = VectorSingle(sb.particles[ac.p1].position);
+            const VectorSingle x2 = VectorSingle(sb.particles[ac.p2].position);
+            ac.restArea = 0.5f * Length(Cross(x1 - x0, x2 - x0).xyz);
+        }
+        else{
+            ac.restArea *= linRatio * linRatio;
+        }
+        if(ac.initialRestArea > 0.0f){
+            if(prevAnisoRestArea > 1.0e-8f)
+                ac.initialRestArea *= ac.restArea / prevAnisoRestArea;
+            else
+                ac.initialRestArea *= linRatio * linRatio;
+        }
+    }
+    for(usize dbi = 0u; dbi < sb.dihedralBendingConstraints.size(); ++dbi){
+        mut SoftBodyDihedralBendingConstraint dbc = sb.dihedralBendingConstraints[dbi];
+        if(isMirrored){
+            const u32 tmpIdx = dbc.p2;
+            dbc.p2 = dbc.p3;
+            dbc.p3 = tmpIdx;
+            if(dbc.hasInitialRestAngle)
+                dbc.initialRestAngle = -dbc.initialRestAngle;
+        }
+        if(dbc.p0 < pCount && dbc.p1 < pCount && dbc.p2 < pCount && dbc.p3 < pCount){
+            dbc.restAngle = ComputeSoftBodyDihedralAngle(
+                VectorSingle(sb.particles[dbc.p0].position),
+                VectorSingle(sb.particles[dbc.p1].position),
+                VectorSingle(sb.particles[dbc.p2].position),
+                VectorSingle(sb.particles[dbc.p3].position)
+            );
+        }
+    }
+    sb.particleRadius = Max(sb.particleRadius * linRatio, 1.0e-4f);
+    if(sb.selfCollisionRadius > 0.0f)
+        sb.selfCollisionRadius = Max(sb.selfCollisionRadius * linRatio, 1.0e-4f);
+}
+
+void WriteBackEcsVehicleWheelPoses(
+    in PhysicsWorld physicsWorld,
+    in EcsScopedEntityNames scopedNames,
+    in Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
+    in Vector<u32> bodyTransformSnapshotMeta,
+    in b8 interpolateTransforms,
+    in f32 interpolationAlpha,
+    in b8 updateControllerWheelStates,
+    in b8 hasAnyPhysicsParents,
+    mut World world,
+    mut EcsPhysicsSyncScratch scratch
+){
+    const auto vehicleView = world.view<VehicleComponent>();
+    if(vehicleView.candidateCount() == 0u)
+        return;
+    if(hasAnyPhysicsParents)
+        scratch.writeBackPoseCache.clear();
+    in PhysicsWorld physRef = physicsWorld;
+    in EcsScopedEntityNames scopedRef = scopedNames;
+    in Vector<EcsBodyTransformSnapshot> snapsRef = bodyTransformSnapshots;
+    in Vector<u32> snapMetaRef = bodyTransformSnapshotMeta;
+    const f32 alpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
+    const b8 doInterp = interpolateTransforms && (alpha < (1.0f - 1.0e-6f));
+    vehicleView.each(
+        lambda[in physRef, in scopedRef, in snapsRef, in snapMetaRef, in doInterp, in alpha, in updateControllerWheelStates, in hasAnyPhysicsParents, mut world, mut scratch](
+            in EntityID entity,
+            mut VehicleComponent vc
+        ) -> void{
+            if(!vc.enabled || !vc.initialized)
+                return;
+            const BodyId chassisId = vc.controller.chassisBodyId;
+            if(!chassisId.valid() || !physRef.isValidBody(chassisId))
+                return;
+            mut EcsVehicleEventSyncState vehState = scratch.vehicleEventSyncStates.try_emplace(entity, EcsVehicleEventSyncState()).first.value();
+            const BodyId trailerId = vc.controller.trailerBodyId;
+            const b8 hasTrailerBody = trailerId.valid() && physRef.isValidBody(trailerId);
+            b8 isSleeping = chassisId.index < physRef.m_bodies.size() && physRef.m_bodies[chassisId.index].setIndex != s_AwakeSetIndex;
+            if(isSleeping && hasTrailerBody){
+                const b8 trailerSleeping = trailerId.index < physRef.m_bodies.size() && physRef.m_bodies[trailerId.index].setIndex != s_AwakeSetIndex;
+                if(!trailerSleeping)
+                    isSleeping = false;
+            }
+            if(!doInterp && isSleeping && vehState.wroteSleepingPose)
+                return;
+            const Expected<Transform3D> physChassisRes = physRef.tryGetBodyTransform(chassisId);
+            if(!physChassisRes.has_value())
+                return;
+            in Transform3D physChassisXf = physChassisRes.value();
+            Transform3D physTrailerXf = physChassisXf;
+            if(hasTrailerBody){
+                const Expected<Transform3D> physTrailerRes = physRef.tryGetBodyTransform(trailerId);
+                if(physTrailerRes.has_value())
+                    physTrailerXf = physTrailerRes.value();
+            }
+
+            Transform3D visChassisXf = physChassisXf;
+            Transform3D visTrailerXf = physTrailerXf;
+            if(doInterp){
+                b8 chassisValid = false;
+                const Transform3D interpChassisXf = InterpolateEcsBodyOrFallback(physRef, chassisId, snapsRef, snapMetaRef, true, alpha, chassisValid);
+                if(chassisValid)
+                    visChassisXf = interpChassisXf;
+                if(hasTrailerBody){
+                    b8 trailerValid = false;
+                    const Transform3D interpTrailerXf = InterpolateEcsBodyOrFallback(physRef, trailerId, snapsRef, snapMetaRef, true, alpha, trailerValid);
+                    if(trailerValid)
+                        visTrailerXf = interpTrailerXf;
+                }
+            }
+
+            const usize wCount = Min(vc.controller.wheelDefs.size(), vc.controller.wheelStates.size());
+            const Span<EntityID> explicitWheels(vc.wheelEntities.data(), vc.wheelEntities.size());
+            const Span<Name> namedWheels(vc.wheelEntityNames.data(), vc.wheelEntityNames.size());
+            EntityID skelEnt = s_InvalidEntityId;
+            if(vc.writeBackToSkeleton)
+                skelEnt = ResolveEcsSkeletonTargetEntityCached(entity, vc.skeletonEntity, vc.skeletonEntityName, scopedRef, world, scratch);
+            const b8 syncSkel = vc.writeBackToSkeleton && skelEnt.valid();
+            if(syncSkel){
+                scratch.skeletonMappedJointsScratch.clear();
+                scratch.skeletonMappedWorldXfsScratch.clear();
+                scratch.skeletonMappedJointsScratch.reserve(wCount);
+                scratch.skeletonMappedWorldXfsScratch.reserve(wCount);
+            }
+            for(usize wi = 0u; wi < wCount; ++wi){
+                const b8 useTrailer = hasTrailerBody && vc.controller.wheelDefs[wi].attachedToTrailer;
+                Transform3D physBaseXf = physChassisXf;
+                Transform3D visBaseXf = visChassisXf;
+                if(useTrailer){
+                    physBaseXf = physTrailerXf;
+                    visBaseXf = visTrailerXf;
+                }
+                if(updateControllerWheelStates)
+                    vc.controller.wheelStates[wi].worldTransform = vc.controller.computeWheelWorldTransform(physBaseXf, wi);
+
+                Transform3D wheelVisXf;
+                if(doInterp)
+                    wheelVisXf = vc.controller.computeInterpolatedWheelWorldTransform(visBaseXf, wi, alpha);
+                else
+                    wheelVisXf = vc.controller.computeWheelWorldTransform(visBaseXf, wi);
+
+                const EntityID wEnt = ResolveEcsBoundTargetEntityCached(entity, wi, explicitWheels, namedWheels, scopedRef, world, scratch);
+                if(wEnt.valid() && world.alive(wEnt))
+                    WriteWorldPoseBackToEntityTransform(wEnt, wheelVisXf, hasAnyPhysicsParents, world, scratch.writeBackPoseCache);
+
+                if(syncSkel){
+                    u32 jointIdx = cast<u32>(wi);
+                    if(!vc.wheelJointIndices.empty()){
+                        if(wi >= vc.wheelJointIndices.size() || vc.wheelJointIndices[wi] == s_SkeletonInvalidJointIndex)
+                            continue;
+                        jointIdx = vc.wheelJointIndices[wi];
+                    }
+                    scratch.skeletonMappedJointsScratch.push_back(jointIdx);
+                    scratch.skeletonMappedWorldXfsScratch.push_back(wheelVisXf);
+                }
+            }
+            if(syncSkel && !scratch.skeletonMappedJointsScratch.empty())
+                WriteWorldJointTransformsToSkeleton(skelEnt, Span<u32>(scratch.skeletonMappedJointsScratch.data(), scratch.skeletonMappedJointsScratch.size()), Span<Transform3D>(scratch.skeletonMappedWorldXfsScratch.data(), scratch.skeletonMappedWorldXfsScratch.size()), hasAnyPhysicsParents, world, scratch);
+            if(!doInterp && isSleeping)
+                vehState.wroteSleepingPose = true;
+            else if(!isSleeping)
+                vehState.wroteSleepingPose = false;
+        }
+    );
+}
+
+void ApplyInterpolatedCharacterTransformsToEcs(
+    in HashMap<EntityID, EcsCharacterControllerSyncState> charSyncStates,
+    in f32 interpolationAlpha,
+    in b8 hasAnyPhysicsParents,
+    mut World world,
+    mut HashMap<EntityID, EcsWorldPose> poseCache
+){
+    if(charSyncStates.empty())
+        return;
+    const auto charView = world.view<CharacterControllerComponent>();
+    if(charView.candidateCount() == 0u)
+        return;
+    const f32 alpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
+    in HashMap<EntityID, EcsCharacterControllerSyncState> charSyncRef = charSyncStates;
+    charView.each(
+        lambda[in charSyncRef, in alpha, in hasAnyPhysicsParents, mut world, mut poseCache](in EntityID entity, in CharacterControllerComponent cc) -> void{
+            if(!cc.enabled || !cc.initialized || cc.syncFromTransform)
+                return;
+            const auto syncIt = charSyncRef.find(entity);
+            if(syncIt == charSyncRef.end())
+                return;
+            const EcsCharacterControllerSyncState syncState = syncIt.value();
+            if(!syncState.hasPrevSnapshot)
+                return;
+            const Transform3D prevXf(VectorSingle(syncState.prevPosition), VectorSingle(syncState.prevRotation));
+            const Transform3D currXf(VectorSingle(syncState.currPosition), VectorSingle(syncState.currRotation));
+            WriteWorldPoseBackToEntityTransform(entity, InterpolatePhysicsTransform(prevXf, currXf, alpha), hasAnyPhysicsParents, world, poseCache);
+        }
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

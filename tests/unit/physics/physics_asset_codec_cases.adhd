@@ -1,0 +1,911 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_physics/physics_asset_binary_codec.adhd>
+#include <impl/assets_physics/runtime_components.adhd>
+#include <impl/ecs_physics/system.adhd>
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/physics/suite.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyPhysicsEdgeCases_Wave3AAssetsPhysicsCodecsAndCompoundHull(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    const f32 dt = 1.0f / 60.0f;
+
+    PhysicsAssetBinaryCodec assetCodec;
+    PhysicsComponentBinaryCodec compCodec;
+    SubsystemPhysicsComponentBinaryCodec subCodec;
+
+    Vector<HullShape> hulls;
+    hulls.push_back(MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value());
+    hulls.push_back(MakeBoxHull(0.25f, 0.75f, 0.25f, 0.0f).value());
+
+    const Name compoundName("tests/physics/edge_compound");
+    CompoundHullAsset chAsset(compoundName);
+    chAsset.setHulls(hulls);
+    ASSERT_TRUE(chAsset.validatePayload());
+
+    Vector<u8> chBin;
+    ASSERT_TRUE(assetCodec.serializeCompoundHull(chAsset.hullShapes(), chBin));
+    CompoundHullAsset chLoaded(compoundName);
+    ASSERT_TRUE(chLoaded.loadBinary(chBin));
+    ASSERT_EQ(chLoaded.hullShapes().size(), cast<usize>(2u));
+
+    Vector<u8> chBadMagic = chBin;
+    chBadMagic[0u] ^= 0x1u;
+    EXPECT_FALSE(chLoaded.loadBinary(chBadMagic));
+
+    Vector<u8> chBadRes = chBin;
+    const usize chResOffset = offset_of<CompoundHullHeaderBinary>(reserved0);
+    chBadRes[chResOffset] = 1u;
+    EXPECT_FALSE(chLoaded.loadBinary(chBadRes));
+
+    Vector<u8> chTrunc = chBin;
+    chTrunc.pop_back();
+    EXPECT_FALSE(chLoaded.loadBinary(chTrunc));
+
+    Vector<HullShape> emptyHulls;
+    Vector<u8> emptyBin;
+    EXPECT_FALSE(assetCodec.serializeCompoundHull(emptyHulls, emptyBin));
+
+    Vector<u8> chZeroCount = chBin;
+    const usize chCountOffset = offset_of<CompoundHullHeaderBinary>(hullCount);
+    chZeroCount[chCountOffset] = 0u;
+    chZeroCount[chCountOffset + 1u] = 0u;
+    chZeroCount[chCountOffset + 2u] = 0u;
+    chZeroCount[chCountOffset + 3u] = 0u;
+    EXPECT_FALSE(chLoaded.loadBinary(chZeroCount));
+
+    {
+        EcsTestWorld tw;
+        mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+        InMemoryAssetManagerFixture assetFix;
+        const Name sharedCompoundName("tests/physics/shared_compound");
+        assetFix.setBinary(sharedCompoundName, Span<u8>(chBin.data(), chBin.size()));
+        physSys.setAssetManager(assetFix.manager());
+
+        Entity entA = tw.world.createEntity();
+        entA.addComponent<TransformComponent>().position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        entA.addComponent<RigidBodyComponent>().type = BodyType::Static;
+        {
+            mut ColliderComponent colA = entA.addComponent<ColliderComponent>();
+            colA.primaryShape.shapeType = ShapeType::Mesh;
+            colA.primaryShape.isBox = false;
+            colA.primaryShape.compoundHullAsset.virtualPath = sharedCompoundName;
+        }
+
+        Entity entB = tw.world.createEntity();
+        entB.addComponent<TransformComponent>().position = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
+        entB.addComponent<RigidBodyComponent>().type = BodyType::Static;
+        {
+            mut ColliderComponent colB = entB.addComponent<ColliderComponent>();
+            colB.primaryShape.shapeType = ShapeType::Mesh;
+            colB.primaryShape.isBox = false;
+            colB.primaryShape.compoundHullAsset.virtualPath = sharedCompoundName;
+        }
+
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        in ColliderComponent colAAfter = tw.world.getComponent<ColliderComponent>(entA.id());
+        in ColliderComponent colBAfter = tw.world.getComponent<ColliderComponent>(entB.id());
+        ASSERT_TRUE(colAAfter.runtimeShapeId.valid());
+        ASSERT_TRUE(colBAfter.runtimeShapeId.valid());
+        ASSERT_EQ(colAAfter.runtimeExtraShapeIds.size(), cast<usize>(1u));
+        ASSERT_EQ(colBAfter.runtimeExtraShapeIds.size(), cast<usize>(1u));
+        EXPECT_EQ(physSys.physicsWorld().m_hullShapes.size(), cast<usize>(2u));
+        EXPECT_EQ(physSys.physicsWorld().m_shapes[colAAfter.runtimeShapeId.index].geometryIndex, physSys.physicsWorld().m_shapes[colBAfter.runtimeShapeId.index].geometryIndex);
+
+        entA.destroy();
+        entB.destroy();
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        EXPECT_EQ(physSys.physicsWorld().activeShapeCount(), 0u);
+        EXPECT_EQ(physSys.physicsWorld().m_freeHullShapeIds.size(), cast<usize>(2u));
+    }
+
+    {
+        Vector<f32> hfHeights;
+        hfHeights.resize(9u, 0.0f);
+        hfHeights[4u] = 1.25f;
+        Expected<HeightfieldShape> hfRes = MakeHeightfieldShape(3u, 3u, Span<f32>(hfHeights.data(), 9u), VectorSingle(2.0f, 1.0f, 2.0f, 0.0f), VectorSingle(-2.0f, 0.0f, -2.0f, 0.0f));
+        ASSERT_TRUE(hfRes.has_value());
+        mut HeightfieldShape hfShape = hfRes.value();
+        hfShape.flipDiagonal = true;
+        hfShape.cellHoles.push_back(0x02u);
+
+        HeightfieldAsset hfAsset(Name("tests/physics/wave3a_hf"));
+        hfAsset.setHeightfield(hfShape);
+        ASSERT_TRUE(hfAsset.validatePayload());
+        Vector<u8> hfBin;
+        ASSERT_TRUE(assetCodec.serializeHeightfield(hfAsset.heightfieldShape(), hfBin));
+        HeightfieldAsset hfLoaded(Name("tests/physics/wave3a_hf"));
+        ASSERT_TRUE(hfLoaded.loadBinary(hfBin));
+        EXPECT_TRUE(hfLoaded.heightfieldShape().flipDiagonal);
+        EXPECT_TRUE(hfLoaded.heightfieldShape().isCellHole(1u, 0u));
+        EXPECT_FALSE(hfLoaded.heightfieldShape().isCellHole(0u, 0u));
+        EXPECT_FALSE(hfLoaded.heightfieldShape().hierarchy.empty());
+
+        Vector<u8> hfBadFlags = hfBin;
+        const usize hfFlagsOffset = offset_of<HeightfieldHeaderBinary>(flags);
+        hfBadFlags[hfFlagsOffset] ^= 0x2u;
+        EXPECT_FALSE(hfLoaded.loadBinary(hfBadFlags));
+
+        Vector<u8> hfBadReserved = hfBin;
+        const usize hfResOffset = offset_of<HeightfieldHeaderBinary>(reserved4);
+        hfBadReserved[hfResOffset] = 1u;
+        EXPECT_FALSE(hfLoaded.loadBinary(hfBadReserved));
+
+        Vector<u8> hfBadHoleBytes = hfBin;
+        const usize hfHoleBytesOffset = offset_of<HeightfieldHeaderBinary>(cellHoleByteCount);
+        hfBadHoleBytes[hfHoleBytesOffset] = 3u;
+        EXPECT_FALSE(hfLoaded.loadBinary(hfBadHoleBytes));
+    }
+
+    Vector<u8> payload;
+    {
+        ColliderComponent colMeshIn;
+        colMeshIn.primaryShape.shapeType = ShapeType::Mesh;
+        colMeshIn.primaryShape.isBox = false;
+        colMeshIn.primaryShape.autoConvexDecompose = true;
+        colMeshIn.primaryShape.compoundHullAsset.virtualPath = compoundName;
+        colMeshIn.primaryShape.vhacdMaxHulls = 12u;
+        colMeshIn.primaryShape.vhacdMaxRecursionDepth = 5u;
+        colMeshIn.primaryShape.vhacdConcavityThreshold = 0.04f;
+        colMeshIn.primaryShape.vhacdMaxVerticesPerHull = 24u;
+        colMeshIn.primaryShape.vhacdMinVolumeRatio = 0.01f;
+        colMeshIn.primaryShape.vhacdEnableArbitraryPlanes = false;
+        colMeshIn.primaryShape.vhacdEnableHullMerging = false;
+        colMeshIn.primaryShape.vhacdMergeVolumeTolerance = 0.12f;
+        ASSERT_TRUE(compCodec.serializeCollider(colMeshIn, payload));
+        const Expected<ColliderComponent> colMeshOut = compCodec.deserializeCollider(payload);
+        ASSERT_TRUE(colMeshOut.has_value());
+        EXPECT_EQ(colMeshOut.value().primaryShape.compoundHullAsset.name(), compoundName);
+        EXPECT_EQ(colMeshOut.value().primaryShape.vhacdMaxHulls, 12u);
+        EXPECT_EQ(colMeshOut.value().primaryShape.vhacdMaxRecursionDepth, 5u);
+        EXPECT_NEAR(colMeshOut.value().primaryShape.vhacdConcavityThreshold, 0.04f, 1.0e-5f);
+        EXPECT_EQ(colMeshOut.value().primaryShape.vhacdMaxVerticesPerHull, 24u);
+        EXPECT_NEAR(colMeshOut.value().primaryShape.vhacdMinVolumeRatio, 0.01f, 1.0e-5f);
+        EXPECT_FALSE(colMeshOut.value().primaryShape.vhacdEnableArbitraryPlanes);
+        EXPECT_FALSE(colMeshOut.value().primaryShape.vhacdEnableHullMerging);
+        EXPECT_NEAR(colMeshOut.value().primaryShape.vhacdMergeVolumeTolerance, 0.12f, 1.0e-5f);
+
+        ColliderComponent colHfIn;
+        colHfIn.primaryShape.shapeType = ShapeType::Heightfield;
+        colHfIn.primaryShape.heightfieldRows = 3u;
+        colHfIn.primaryShape.heightfieldCols = 3u;
+        colHfIn.primaryShape.heightfieldHeights.resize(9u, 0.5f);
+        colHfIn.primaryShape.heightfieldFlipDiagonal = true;
+        colHfIn.primaryShape.heightfieldCellHoles.push_back(0x02u);
+        ASSERT_TRUE(compCodec.serializeCollider(colHfIn, payload));
+        const Expected<ColliderComponent> colHfOut = compCodec.deserializeCollider(payload);
+        ASSERT_TRUE(colHfOut.has_value());
+        EXPECT_TRUE(colHfOut.value().primaryShape.heightfieldFlipDiagonal);
+        ASSERT_EQ(colHfOut.value().primaryShape.heightfieldCellHoles.size(), cast<usize>(1u));
+        EXPECT_EQ(colHfOut.value().primaryShape.heightfieldCellHoles[0u], 0x02u);
+
+        JointComponent jIn;
+        jIn.primaryJoint.settings.type = JointType::SixDof;
+        jIn.primaryJoint.settings.enableTwistLimit = true;
+        jIn.primaryJoint.settings.enableSlerpDrive = true;
+        jIn.primaryJoint.settings.targetOrientation = f32x4(0.0f, 0.25881904f, 0.0f, 0.9659258f);
+        jIn.primaryJoint.settings.slerpHertz = 6.0f;
+        jIn.primaryJoint.settings.slerpDampingRatio = 0.8f;
+        jIn.primaryJoint.settings.slerpMaxTorque = 150.0f;
+        jIn.primaryJoint.settings.sixDofSwingLimitMode = SixDofSwingLimitMode::Cone;
+        jIn.primaryJoint.settings.sixDofSwingLimitY = 0.6f;
+        jIn.primaryJoint.settings.sixDofSwingLimitZ = 0.45f;
+        ASSERT_TRUE(compCodec.serializeJoint(jIn, payload));
+        const Expected<JointComponent> jOut = compCodec.deserializeJoint(payload);
+        ASSERT_TRUE(jOut.has_value());
+        EXPECT_TRUE(jOut.value().primaryJoint.settings.enableTwistLimit);
+        EXPECT_TRUE(jOut.value().primaryJoint.settings.enableSlerpDrive);
+        EXPECT_NEAR(jOut.value().primaryJoint.settings.targetOrientation.y, 0.25881904f, 1.0e-5f);
+        EXPECT_NEAR(jOut.value().primaryJoint.settings.targetOrientation.w, 0.9659258f, 1.0e-5f);
+        EXPECT_NEAR(jOut.value().primaryJoint.settings.slerpHertz, 6.0f, 1.0e-5f);
+        EXPECT_NEAR(jOut.value().primaryJoint.settings.slerpDampingRatio, 0.8f, 1.0e-5f);
+        EXPECT_NEAR(jOut.value().primaryJoint.settings.slerpMaxTorque, 150.0f, 1.0e-5f);
+        EXPECT_EQ(cast<u8>(jOut.value().primaryJoint.settings.sixDofSwingLimitMode), cast<u8>(SixDofSwingLimitMode::Cone));
+        EXPECT_NEAR(jOut.value().primaryJoint.settings.sixDofSwingLimitY, 0.6f, 1.0e-5f);
+        EXPECT_NEAR(jOut.value().primaryJoint.settings.sixDofSwingLimitZ, 0.45f, 1.0e-5f);
+
+        JointComponent badZeroQuat = jIn;
+        badZeroQuat.primaryJoint.settings.targetOrientation = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        EXPECT_FALSE(compCodec.serializeJoint(badZeroQuat, payload));
+
+        JointComponent badSwingMode = jIn;
+        badSwingMode.primaryJoint.settings.sixDofSwingLimitMode = cast<SixDofSwingLimitMode>(9u);
+        EXPECT_FALSE(compCodec.serializeJoint(badSwingMode, payload));
+    }
+
+    {
+        RagdollComponent cycleRag;
+        RagdollBoneDef cb0;
+        cb0.parentIndex = 1u;
+        RagdollBoneDef cb1;
+        cb1.parentIndex = 0u;
+        cycleRag.bones.push_back(cb0);
+        cycleRag.bones.push_back(cb1);
+        EXPECT_FALSE(subCodec.serializeRagdoll(cycleRag, payload));
+
+        RagdollComponent ragIn;
+        ragIn.collisionLayer = Name("ragdoll_layer");
+        RagdollBoneDef rb0;
+        rb0.shapeType = RagdollBoneShapeType::Sphere;
+        rb0.sphere = MakeSphereShape(VectorSingle(0.0f), 0.3f).value();
+        RagdollExtraShapeDef ex0;
+        ex0.shapeType = RagdollBoneShapeType::Box;
+        ex0.boxHalfExtents = f32x4(0.2f, 0.1f, 0.15f, 0.0f);
+        ex0.localOffset = f32x4(0.1f, 0.0f, 0.0f, 0.0f);
+        rb0.extraShapes.push_back(ex0);
+        RagdollBoneDef rb1;
+        rb1.parentIndex = 0u;
+        ragIn.bones.push_back(rb0);
+        ragIn.bones.push_back(rb1);
+        RagdollSelfCollisionPair scPair;
+        scPair.boneA = 0u;
+        scPair.boneB = 1u;
+        ragIn.disabledSelfCollisionPairs.push_back(scPair);
+        ASSERT_TRUE(subCodec.serializeRagdoll(ragIn, payload));
+        const Expected<RagdollComponent> ragOut = subCodec.deserializeRagdoll(payload);
+        ASSERT_TRUE(ragOut.has_value());
+        EXPECT_EQ(ragOut.value().collisionLayer, Name("ragdoll_layer"));
+        ASSERT_EQ(ragOut.value().bones.size(), cast<usize>(2u));
+        EXPECT_EQ(cast<u8>(ragOut.value().bones[0u].shapeType), cast<u8>(RagdollBoneShapeType::Sphere));
+        EXPECT_NEAR(ragOut.value().bones[0u].sphere.radius(), 0.3f, 1.0e-5f);
+        ASSERT_EQ(ragOut.value().bones[0u].extraShapes.size(), cast<usize>(1u));
+        EXPECT_EQ(cast<u8>(ragOut.value().bones[0u].extraShapes[0u].shapeType), cast<u8>(RagdollBoneShapeType::Box));
+        EXPECT_NEAR(ragOut.value().bones[0u].extraShapes[0u].localOffset.x, 0.1f, 1.0e-5f);
+        ASSERT_EQ(ragOut.value().disabledSelfCollisionPairs.size(), cast<usize>(1u));
+        EXPECT_EQ(ragOut.value().disabledSelfCollisionPairs[0u].boneB, 1u);
+
+        ArticulationComponent artIn;
+        artIn.collisionLayer = Name("art_layer");
+        ArticulationLinkDef rootL;
+        rootL.parentIndex = s_NullIndex;
+        rootL.jointType = ArticulationJointType::Fixed;
+        rootL.useFullInertiaTensor = true;
+        rootL.inertiaTensor = SymMat3(0.2f, 0.01f, 0.02f, 0.3f, 0.03f, 0.4f);
+        ArticulationLinkDef uniL;
+        uniL.parentIndex = 0u;
+        uniL.jointType = ArticulationJointType::Universal;
+        uniL.jointAxisLocal = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        uniL.jointAxisSecondaryLocal = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        uniL.lowerLimits = f32x4(-0.5f, -0.4f, 0.0f, 0.0f);
+        uniL.upperLimits = f32x4(0.5f, 0.4f, 0.0f, 0.0f);
+        ArticulationLinkDef sphL;
+        sphL.parentIndex = 1u;
+        sphL.jointType = ArticulationJointType::Spherical;
+        artIn.links.push_back(rootL);
+        artIn.links.push_back(uniL);
+        artIn.links.push_back(sphL);
+        ArticulationMimicConstraint mimic;
+        mimic.linkIndex = 1u;
+        mimic.dofIndex = 0u;
+        mimic.targetLinkIndex = 2u;
+        mimic.targetDofIndex = 1u;
+        mimic.gearRatio = 0.5f;
+        artIn.mimicConstraints.push_back(mimic);
+        ArticulationTendonConstraint tendon;
+        tendon.linkIndices.push_back(1u);
+        tendon.linkIndices.push_back(2u);
+        tendon.dofIndices.push_back(0u);
+        tendon.dofIndices.push_back(0u);
+        tendon.coefficients.push_back(1.0f);
+        tendon.coefficients.push_back(-1.0f);
+        artIn.tendonConstraints.push_back(tendon);
+        ArticulationLoopConstraint loopC;
+        loopC.linkIndexA = 0u;
+        loopC.linkIndexB = 2u;
+        loopC.lockOrientation = true;
+        artIn.loopConstraints.push_back(loopC);
+        ASSERT_TRUE(subCodec.serializeArticulation(artIn, payload));
+        const Expected<ArticulationComponent> artOut = subCodec.deserializeArticulation(payload);
+        ASSERT_TRUE(artOut.has_value());
+        EXPECT_EQ(artOut.value().collisionLayer, Name("art_layer"));
+        ASSERT_EQ(artOut.value().links.size(), cast<usize>(3u));
+        EXPECT_TRUE(artOut.value().links[0u].useFullInertiaTensor);
+        EXPECT_NEAR(artOut.value().links[0u].inertiaTensor.m02, 0.02f, 1.0e-5f);
+        EXPECT_EQ(cast<u8>(artOut.value().links[1u].jointType), cast<u8>(ArticulationJointType::Universal));
+        EXPECT_EQ(cast<u8>(artOut.value().links[2u].jointType), cast<u8>(ArticulationJointType::Spherical));
+        ASSERT_EQ(artOut.value().mimicConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(artOut.value().mimicConstraints[0u].gearRatio, 0.5f, 1.0e-5f);
+        ASSERT_EQ(artOut.value().tendonConstraints.size(), cast<usize>(1u));
+        ASSERT_EQ(artOut.value().loopConstraints.size(), cast<usize>(1u));
+        EXPECT_TRUE(artOut.value().loopConstraints[0u].lockOrientation);
+
+        ArticulationComponent badMimicArt = artIn;
+        badMimicArt.mimicConstraints[0u].targetLinkIndex = 99u;
+        EXPECT_FALSE(subCodec.serializeArticulation(badMimicArt, payload));
+
+        VehicleComponent vehIn;
+        vehIn.collisionLayer = Name("veh_layer");
+        vehIn.engine.centerDifferentialMode = VehicleDifferentialMode::Locked;
+        vehIn.engine.axleDifferentialMode = VehicleDifferentialMode::Open;
+        vehIn.engine.torqueCurvePoints.push_back(f32x2u(1000.0f, 200.0f));
+        vehIn.engine.torqueCurvePoints.push_back(f32x2u(4000.0f, 400.0f));
+        VehicleWheelDef vw0;
+        VehicleWheelDef vw1;
+        vw0.antiRollPairIndex = 1;
+        vw1.antiRollPairIndex = 0;
+        vehIn.wheels.push_back(vw0);
+        vehIn.wheels.push_back(vw1);
+        ASSERT_TRUE(subCodec.serializeVehicle(vehIn, payload));
+        const Expected<VehicleComponent> vehOut = subCodec.deserializeVehicle(payload);
+        ASSERT_TRUE(vehOut.has_value());
+        EXPECT_EQ(vehOut.value().collisionLayer, Name("veh_layer"));
+        EXPECT_EQ(cast<u8>(vehOut.value().engine.centerDifferentialMode), cast<u8>(VehicleDifferentialMode::Locked));
+        EXPECT_EQ(cast<u8>(vehOut.value().engine.axleDifferentialMode), cast<u8>(VehicleDifferentialMode::Open));
+        ASSERT_EQ(vehOut.value().engine.torqueCurvePoints.size(), cast<usize>(2u));
+        EXPECT_NEAR(vehOut.value().engine.torqueCurvePoints[1u].y, 400.0f, 1.0e-5f);
+
+        VehicleComponent badCurveVeh = vehIn;
+        badCurveVeh.engine.torqueCurvePoints[1u].x = 900.0f;
+        EXPECT_FALSE(subCodec.serializeVehicle(badCurveVeh, payload));
+
+        VehicleComponent badSelfAntiRoll = vehIn;
+        badSelfAntiRoll.wheels[0u].antiRollPairIndex = 0;
+        EXPECT_FALSE(subCodec.serializeVehicle(badSelfAntiRoll, payload));
+
+        VehicleComponent badNegInertia = vehIn;
+        badNegInertia.wheels[0u].wheelInertia = -1.0f;
+        EXPECT_FALSE(subCodec.serializeVehicle(badNegInertia, payload));
+
+        SoftBodyComponent sbIn;
+        sbIn.collisionLayer = Name("soft_layer");
+        for(u32 pi = 0u; pi < 4u; ++pi)
+            sbIn.softBody.particles.push_back(SoftBodyParticle());
+        SoftBodyDihedralBendingConstraint dib;
+        dib.p0 = 0u;
+        dib.p1 = 1u;
+        dib.p2 = 2u;
+        dib.p3 = 3u;
+        dib.restAngle = 0.2f;
+        sbIn.softBody.dihedralBendingConstraints.push_back(dib);
+        SoftBodyGoalConstraint goal;
+        goal.particleIndex = 0u;
+        goal.targetPosition = f32x4(1.0f, 2.0f, 3.0f, 0.0f);
+        goal.stiffness = 0.75f;
+        sbIn.softBody.goalConstraints.push_back(goal);
+        SoftBodyVolumeConstraint volC;
+        volC.p0 = 0u;
+        volC.p1 = 1u;
+        volC.p2 = 2u;
+        volC.p3 = 3u;
+        volC.youngsModulus = 5000.0f;
+        volC.poissonsRatio = 0.35f;
+        volC.plasticYield = 0.05f;
+        volC.plasticCreep = 0.2f;
+        volC.plasticMaxStrain = 0.6f;
+        volC.restCol0 = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        volC.restCol1 = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        volC.restCol2 = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        sbIn.softBody.volumeConstraints.push_back(volC);
+        ASSERT_TRUE(subCodec.serializeSoftBody(sbIn, payload));
+        const Expected<SoftBodyComponent> sbOut = subCodec.deserializeSoftBody(payload);
+        ASSERT_TRUE(sbOut.has_value());
+        EXPECT_EQ(sbOut.value().collisionLayer, Name("soft_layer"));
+        ASSERT_EQ(sbOut.value().softBody.dihedralBendingConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(sbOut.value().softBody.dihedralBendingConstraints[0u].restAngle, 0.2f, 1.0e-5f);
+        ASSERT_EQ(sbOut.value().softBody.goalConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(sbOut.value().softBody.goalConstraints[0u].stiffness, 0.75f, 1.0e-5f);
+        ASSERT_EQ(sbOut.value().softBody.volumeConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(sbOut.value().softBody.volumeConstraints[0u].plasticYield, 0.05f, 1.0e-5f);
+        EXPECT_NEAR(sbOut.value().softBody.volumeConstraints[0u].restCol2.z, 1.0f, 1.0e-5f);
+
+        SoftBodyComponent badBackstopSb = sbIn;
+        SoftBodyBackstopConstraint badBs;
+        badBs.particleIndex = 0u;
+        badBs.normal = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        badBackstopSb.softBody.backstopConstraints.push_back(badBs);
+        EXPECT_FALSE(subCodec.serializeSoftBody(badBackstopSb, payload));
+    }
+
+    {
+        EcsTestWorld tw;
+        mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+        CollisionLayerMatrix mat;
+        mat.layerNames[1u] = Name("player");
+        mat.layerNames[2u] = Name("enemy");
+        ASSERT_TRUE(mat.setLayersCollide(1u, 2u, false));
+        physSys.setCollisionLayerMatrix(mat);
+
+        Entity charEnt = tw.world.createEntity();
+        charEnt.addComponent<TransformComponent>().position = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+        {
+            mut CharacterControllerComponent ch = charEnt.addComponent<CharacterControllerComponent>();
+            ch.collisionLayer = Name("player");
+        }
+
+        Entity vehEnt = tw.world.createEntity();
+        vehEnt.addComponent<TransformComponent>().position = f32x4(5.0f, 2.0f, 0.0f, 0.0f);
+        vehEnt.addComponent<RigidBodyComponent>().type = BodyType::Dynamic;
+        vehEnt.addComponent<ColliderComponent>();
+        {
+            mut VehicleComponent veh = vehEnt.addComponent<VehicleComponent>();
+            veh.collisionLayer = Name("player");
+            veh.wheels.push_back(VehicleWheelDef());
+        }
+
+        Entity artEnt = tw.world.createEntity();
+        artEnt.addComponent<TransformComponent>().position = f32x4(10.0f, 2.0f, 0.0f, 0.0f);
+        {
+            mut ArticulationComponent art = artEnt.addComponent<ArticulationComponent>();
+            art.collisionLayer = Name("player");
+            art.links.push_back(ArticulationLinkDef());
+        }
+
+        Entity sbEnt = tw.world.createEntity();
+        sbEnt.addComponent<TransformComponent>();
+        {
+            mut SoftBodyComponent sb = sbEnt.addComponent<SoftBodyComponent>();
+            sb.collisionLayer = Name("player");
+            sb.softBody.particles.resize(2u);
+        }
+
+        Entity ragEnt = tw.world.createEntity();
+        ragEnt.addComponent<TransformComponent>().position = f32x4(-5.0f, 3.0f, 0.0f, 0.0f);
+        {
+            mut RagdollComponent rag = ragEnt.addComponent<RagdollComponent>();
+            rag.collisionLayer = Name("player");
+            RagdollBoneDef b0;
+            b0.shapeType = RagdollBoneShapeType::Sphere;
+            b0.sphere = MakeSphereShape(VectorSingle(0.0f), 0.25f).value();
+            rag.bones.push_back(b0);
+        }
+
+        Entity fvEnt = tw.world.createEntity();
+        fvEnt.addComponent<TransformComponent>();
+        {
+            mut FluidVolumeComponent fv = fvEnt.addComponent<FluidVolumeComponent>();
+            fv.collisionLayer = Name("player");
+        }
+
+        Entity ffEnt = tw.world.createEntity();
+        ffEnt.addComponent<TransformComponent>();
+        {
+            mut ForceFieldComponent ff = ffEnt.addComponent<ForceFieldComponent>();
+            ff.collisionLayer = Name("player");
+        }
+
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        EXPECT_EQ(charEnt.getComponent<CharacterControllerComponent>().controller.def.filter.categoryBits, 1u << 1u);
+        EXPECT_EQ(charEnt.getComponent<CharacterControllerComponent>().controller.def.filter.maskBits & (1u << 2u), 0u);
+        EXPECT_EQ(vehEnt.getComponent<VehicleComponent>().controller.queryFilter.maskBits & (1u << 2u), 0u);
+        EXPECT_EQ(artEnt.getComponent<ArticulationComponent>().articulation.contactFilter.maskBits & (1u << 2u), 0u);
+        EXPECT_EQ(sbEnt.getComponent<SoftBodyComponent>().softBody.collisionFilter.maskBits & (1u << 2u), 0u);
+        Vector<ShapeId> ragShapes;
+        ASSERT_FALSE(ragEnt.getComponent<RagdollComponent>().instance.boneBodies.empty());
+        physSys.physicsWorld().bodyShapes(ragEnt.getComponent<RagdollComponent>().instance.boneBodies[0u], ragShapes);
+        ASSERT_FALSE(ragShapes.empty());
+        EXPECT_EQ(physSys.physicsWorld().tryGetShapeFilter(ragShapes[0u]).value().maskBits & (1u << 2u), 0u);
+
+        ASSERT_TRUE(mat.setLayersCollide(1u, 2u, true));
+        physSys.setCollisionLayerMatrix(mat);
+        ASSERT_TRUE(tw.world.tick(dt).has_value());
+        EXPECT_NE(charEnt.getComponent<CharacterControllerComponent>().controller.def.filter.maskBits & (1u << 2u), 0u);
+        EXPECT_NE(vehEnt.getComponent<VehicleComponent>().controller.queryFilter.maskBits & (1u << 2u), 0u);
+        EXPECT_NE(artEnt.getComponent<ArticulationComponent>().articulation.contactFilter.maskBits & (1u << 2u), 0u);
+        EXPECT_NE(sbEnt.getComponent<SoftBodyComponent>().softBody.collisionFilter.maskBits & (1u << 2u), 0u);
+        EXPECT_NE(physSys.physicsWorld().tryGetShapeFilter(ragShapes[0u]).value().maskBits & (1u << 2u), 0u);
+    }
+}
+
+void VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+    PhysicsComponentBinaryCodec compCodec;
+    SubsystemPhysicsComponentBinaryCodec subCodec;
+    PhysicsRigBinaryCodec rigCodec;
+    Vector<u8> payload;
+
+    {
+        ColliderComponent colIn;
+        colIn.primaryShape.shapeType = ShapeType::Sphere;
+        colIn.primaryShape.categoryBits = 1ull << 60u;
+        colIn.primaryShape.maskBits = (1ull << 60u) | (1ull << 63u);
+        colIn.primaryShape.broadPhaseLayer = 31u;
+        ASSERT_TRUE(compCodec.serializeCollider(colIn, payload));
+        const Expected<ColliderComponent> colOut = compCodec.deserializeCollider(payload);
+        ASSERT_TRUE(colOut.has_value());
+        EXPECT_EQ(colOut.value().primaryShape.categoryBits, 1ull << 60u);
+        EXPECT_EQ(colOut.value().primaryShape.maskBits, (1ull << 60u) | (1ull << 63u));
+        EXPECT_EQ(colOut.value().primaryShape.broadPhaseLayer, cast<u8>(31u));
+
+        Vector<u8> badColPayload = payload;
+        const usize bpByte = size_of<ColliderComponentPayloadHeaderBinary>() + offset_of<ColliderShapeEntryHeaderBinary>(broadPhaseLayer);
+        badColPayload[bpByte] = 32u;
+        EXPECT_FALSE(compCodec.deserializeCollider(badColPayload).has_value());
+
+        colIn.primaryShape.broadPhaseLayer = 32u;
+        EXPECT_FALSE(compCodec.serializeCollider(colIn, payload));
+
+        JointComponent jIn;
+        jIn.primaryJoint.bodyEntityNameA = Name("a");
+        jIn.primaryJoint.bodyEntityNameB = Name("b");
+        jIn.primaryJoint.referenceJointEntityNameA = Name("ref_a");
+        jIn.primaryJoint.referenceJointEntityNameB = Name("ref_b");
+        jIn.primaryJoint.settings.type = JointType::Gear;
+        jIn.primaryJoint.settings.ratio = 1.5f;
+        JointEntry exJ;
+        exJ.bodyEntityNameA = Name("c");
+        exJ.bodyEntityNameB = Name("d");
+        exJ.referenceJointEntityNameA = Name("ex_ref_a");
+        exJ.referenceJointEntityNameB = Name("ex_ref_b");
+        exJ.settings.type = JointType::RackAndPinion;
+        exJ.settings.ratio = -2.0f;
+        jIn.extraJoints.push_back(exJ);
+        ASSERT_TRUE(compCodec.serializeJoint(jIn, payload));
+        const Expected<JointComponent> jOut = compCodec.deserializeJoint(payload);
+        ASSERT_TRUE(jOut.has_value());
+        EXPECT_EQ(jOut.value().primaryJoint.referenceJointEntityNameA, Name("ref_a"));
+        EXPECT_EQ(jOut.value().primaryJoint.referenceJointEntityNameB, Name("ref_b"));
+        ASSERT_EQ(jOut.value().extraJoints.size(), cast<usize>(1u));
+        EXPECT_EQ(jOut.value().extraJoints[0u].referenceJointEntityNameA, Name("ex_ref_a"));
+        EXPECT_EQ(jOut.value().extraJoints[0u].referenceJointEntityNameB, Name("ex_ref_b"));
+
+        PhysicsWorldConfigComponent wcIn;
+        wcIn.broadPhaseLayerMasks[5u] = u32.max & ~(1u << 7u);
+        wcIn.splashImpulseThreshold = 4.25f;
+        wcIn.enableDoublePrecisionPositions = true;
+        ASSERT_TRUE(compCodec.serializeWorldConfig(wcIn, payload));
+        const Expected<PhysicsWorldConfigComponent> wcOut = compCodec.deserializeWorldConfig(payload);
+        ASSERT_TRUE(wcOut.has_value());
+        EXPECT_EQ(wcOut.value().broadPhaseLayerMasks[5u], u32.max & ~(1u << 7u));
+        EXPECT_NEAR(wcOut.value().splashImpulseThreshold, 4.25f, 1.0e-5f);
+        EXPECT_TRUE(wcOut.value().enableDoublePrecisionPositions);
+    }
+
+    {
+        RagdollAsset ragAsset(Name("physics/wave4_rag_asset"));
+        RagdollAssetData ragData;
+        RagdollBoneDef b0;
+        RagdollBoneDef b1;
+        b1.parentIndex = 0u;
+        ragData.bones.push_back(b0);
+        ragData.bones.push_back(b1);
+        ragAsset.setRagdoll(ragData);
+        ASSERT_TRUE(ragAsset.validatePayload());
+        ASSERT_TRUE(rigCodec.serializeRagdoll(ragData, payload));
+        RagdollAsset ragReloaded(Name("physics/wave4_rag_asset"));
+        ASSERT_TRUE(ragReloaded.loadBinary(payload));
+        EXPECT_EQ(ragReloaded.ragdollData().bones.size(), cast<usize>(2u));
+
+        RagdollAssetData cycData = ragData;
+        cycData.bones[0u].parentIndex = 1u;
+        RagdollAsset badCycAsset(Name("physics/wave4_rag_cyc"));
+        badCycAsset.setRagdoll(cycData);
+        EXPECT_FALSE(badCycAsset.validatePayload());
+        EXPECT_FALSE(rigCodec.serializeRagdoll(cycData, payload));
+
+        RagdollAssetData badFilterRag = ragData;
+        badFilterRag.bones[0u].shapeDef.filter.broadPhaseLayer = 32u;
+        EXPECT_FALSE(rigCodec.serializeRagdoll(badFilterRag, payload));
+
+        SoftBodyAsset sbAsset(Name("physics/wave4_sb_asset"));
+        SoftBody sbData;
+        sbData.particles.push_back(SoftBodyParticle());
+        sbData.collisionFilter.categoryBits = 1ull << 55u;
+        sbData.collisionFilter.maskBits = 1ull << 55u;
+        sbData.collisionFilter.broadPhaseLayer = 31u;
+        sbAsset.setSoftBody(sbData);
+        ASSERT_TRUE(sbAsset.validatePayload());
+        ASSERT_TRUE(rigCodec.serializeSoftBody(sbData, payload));
+        SoftBodyAsset sbReloaded(Name("physics/wave4_sb_asset"));
+        ASSERT_TRUE(sbReloaded.loadBinary(payload));
+        EXPECT_EQ(sbReloaded.softBody().collisionFilter.categoryBits, 1ull << 55u);
+        EXPECT_EQ(sbReloaded.softBody().collisionFilter.broadPhaseLayer, cast<u8>(31u));
+
+        SoftBody badSbLayer = sbData;
+        badSbLayer.collisionFilter.broadPhaseLayer = 32u;
+        EXPECT_FALSE(rigCodec.serializeSoftBody(badSbLayer, payload));
+
+        SoftBody badSbOrphan;
+        badSbOrphan.distanceConstraints.push_back(SoftBodyDistanceConstraint());
+        EXPECT_FALSE(rigCodec.serializeSoftBody(badSbOrphan, payload));
+
+        ArticulationAsset artAsset(Name("physics/wave4_art_asset"));
+        ArticulationAssetData artData;
+        artData.links.push_back(ArticulationLinkDef());
+        artData.contactFilter.categoryBits = 1ull << 51u;
+        artData.contactFilter.broadPhaseLayer = 31u;
+        artAsset.setArticulation(artData);
+        ASSERT_TRUE(artAsset.validatePayload());
+        ASSERT_TRUE(rigCodec.serializeArticulation(artData, payload));
+        ArticulationAsset artReloaded(Name("physics/wave4_art_asset"));
+        ASSERT_TRUE(artReloaded.loadBinary(payload));
+        EXPECT_EQ(artReloaded.articulationData().contactFilter.categoryBits, 1ull << 51u);
+        EXPECT_EQ(artReloaded.articulationData().contactFilter.broadPhaseLayer, cast<u8>(31u));
+        artData.contactFilter.broadPhaseLayer = 32u;
+        EXPECT_FALSE(rigCodec.serializeArticulation(artData, payload));
+
+        VehicleAsset vehAsset(Name("physics/wave4_veh_asset"));
+        VehicleAssetData vehData;
+        vehData.wheels.push_back(VehicleWheelDef());
+        vehData.queryFilter.categoryBits = 1ull << 49u;
+        vehData.queryFilter.broadPhaseLayer = 31u;
+        vehAsset.setVehicle(vehData);
+        ASSERT_TRUE(vehAsset.validatePayload());
+        ASSERT_TRUE(rigCodec.serializeVehicle(vehData, payload));
+        VehicleAsset vehReloaded(Name("physics/wave4_veh_asset"));
+        ASSERT_TRUE(vehReloaded.loadBinary(payload));
+        EXPECT_EQ(vehReloaded.vehicleData().queryFilter.categoryBits, 1ull << 49u);
+        EXPECT_EQ(vehReloaded.vehicleData().queryFilter.broadPhaseLayer, cast<u8>(31u));
+        vehData.queryFilter.broadPhaseLayer = 32u;
+        EXPECT_FALSE(rigCodec.serializeVehicle(vehData, payload));
+    }
+
+    {
+        CharacterControllerComponent ccIn;
+        ccIn.def.filter.categoryBits = 1ull << 52u;
+        ccIn.def.filter.maskBits = 1ull << 53u;
+        ccIn.def.filter.broadPhaseLayer = 19u;
+        ccIn.def.boxHalfExtents = f32x4(0.4f, 0.9f, 0.4f, 0.0f);
+        ccIn.def.customShapeScale = f32x4(1.2f, 1.1f, 1.2f, 0.0f);
+        ASSERT_TRUE(subCodec.serializeCharacterController(ccIn, payload));
+        const Expected<CharacterControllerComponent> ccOut = subCodec.deserializeCharacterController(payload);
+        ASSERT_TRUE(ccOut.has_value());
+        EXPECT_EQ(ccOut.value().def.filter.categoryBits, 1ull << 52u);
+        EXPECT_EQ(ccOut.value().def.filter.maskBits, 1ull << 53u);
+        EXPECT_EQ(ccOut.value().def.filter.broadPhaseLayer, cast<u8>(19u));
+        EXPECT_NEAR(ccOut.value().def.boxHalfExtents.y, 0.9f, 1.0e-5f);
+        EXPECT_NEAR(ccOut.value().def.customShapeScale.x, 1.2f, 1.0e-5f);
+        ccIn.def.filter.broadPhaseLayer = 32u;
+        EXPECT_FALSE(subCodec.serializeCharacterController(ccIn, payload));
+
+        VehicleComponentAsset vehAsset(Name("physics/wave4_veh_comp"));
+        vehAsset.component.wheels.push_back(VehicleWheelDef());
+        vehAsset.component.trailerEntityName = Name("trailer_ent");
+        vehAsset.component.trailerLocalHitchChassis = f32x4(0.0f, 0.2f, -2.5f, 0.0f);
+        vehAsset.component.trailerSwingLimitRad = 0.85f;
+        vehAsset.component.vehicleAsset.virtualPath = Name("project/physics/veh_rig");
+        vehAsset.component.queryFilter.categoryBits = 1ull << 47u;
+        vehAsset.component.queryFilter.broadPhaseLayer = 12u;
+        ASSERT_TRUE(vehAsset.serializeComponentPayload(payload));
+        VehicleComponentAsset vehLoaded(Name("physics/wave4_veh_comp"));
+        ASSERT_TRUE(vehLoaded.loadComponentPayload(payload));
+        EXPECT_EQ(vehLoaded.component.trailerEntityName, Name("trailer_ent"));
+        EXPECT_NEAR(vehLoaded.component.trailerLocalHitchChassis.z, -2.5f, 1.0e-5f);
+        EXPECT_NEAR(vehLoaded.component.trailerSwingLimitRad, 0.85f, 1.0e-5f);
+        EXPECT_EQ(vehLoaded.component.vehicleAsset.name(), Name("project/physics/veh_rig"));
+        EXPECT_EQ(vehLoaded.component.queryFilter.categoryBits, 1ull << 47u);
+        EXPECT_EQ(vehLoaded.component.queryFilter.broadPhaseLayer, cast<u8>(12u));
+
+        vehAsset.component.trailerEntity = EntityID(44u, 1u);
+        EcsTestWorld tw;
+        Entity vehApplyEnt = tw.world.createEntity();
+        vehAsset.applyToEntity(vehApplyEnt);
+        EXPECT_EQ(vehApplyEnt.getComponent<VehicleComponent>().trailerEntity, s_InvalidEntityId);
+
+        VehicleComponent badThrottle = vehLoaded.component;
+        badThrottle.input.throttle = 2.0f;
+        EXPECT_FALSE(subCodec.serializeVehicle(badThrottle, payload));
+
+        RagdollComponent ragIn;
+        ragIn.skeletonAsset.virtualPath = Name("project/skel/hero");
+        ragIn.ragdollAsset.virtualPath = Name("project/physics/hero_rag");
+        ragIn.materialAsset.virtualPath = Name("project/physics/mat_default");
+        ragIn.boneMaterialAssets.resize(3u);
+        ragIn.boneMaterialAssets[0u].virtualPath = Name("project/physics/mat_a");
+        ragIn.boneMaterialAssets[2u].virtualPath = Name("project/physics/mat_c");
+        ragIn.mode = RagdollMode::Articulation;
+        ragIn.boneJointIndices.push_back(1u);
+        ragIn.boneJointIndices.push_back(4u);
+        ragIn.targetPose.push_back(Transform3D());
+        ASSERT_TRUE(subCodec.serializeRagdoll(ragIn, payload));
+        const Expected<RagdollComponent> ragOut = subCodec.deserializeRagdoll(payload);
+        ASSERT_TRUE(ragOut.has_value());
+        EXPECT_EQ(ragOut.value().skeletonAsset.name(), Name("project/skel/hero"));
+        EXPECT_EQ(ragOut.value().ragdollAsset.name(), Name("project/physics/hero_rag"));
+        EXPECT_EQ(ragOut.value().materialAsset.name(), Name("project/physics/mat_default"));
+        ASSERT_EQ(ragOut.value().boneMaterialAssets.size(), cast<usize>(3u));
+        EXPECT_EQ(ragOut.value().boneMaterialAssets[0u].name(), Name("project/physics/mat_a"));
+        EXPECT_FALSE(ragOut.value().boneMaterialAssets[1u].valid());
+        EXPECT_EQ(ragOut.value().boneMaterialAssets[2u].name(), Name("project/physics/mat_c"));
+        EXPECT_EQ(ragOut.value().mode, RagdollMode::Articulation);
+        EXPECT_EQ(ragOut.value().boneJointIndices.size(), cast<usize>(2u));
+        EXPECT_EQ(ragOut.value().targetPose.size(), cast<usize>(1u));
+
+        RagdollComponent badRagCycle;
+        RagdollBoneDef rb0;
+        rb0.parentIndex = 1u;
+        RagdollBoneDef rb1;
+        rb1.parentIndex = 0u;
+        badRagCycle.bones.push_back(rb0);
+        badRagCycle.bones.push_back(rb1);
+        EXPECT_FALSE(subCodec.serializeRagdoll(badRagCycle, payload));
+
+        FluidVolumeComponentAsset fvAsset(Name("physics/wave4_fluid"));
+        fvAsset.component.volume.shape = FluidVolumeShape::GerstnerOcean;
+        FluidGerstnerWave gw;
+        gw.amplitude = 0.35f;
+        gw.wavelength = 8.0f;
+        fvAsset.component.volume.gerstnerWaves.push_back(gw);
+        fvAsset.component.volume.enableDynamicWaveGrid = true;
+        fvAsset.component.volume.waveGridDimX = 2u;
+        fvAsset.component.volume.waveGridDimZ = 2u;
+        fvAsset.component.volume.waveHeights.resize(4u, 0.1f);
+        fvAsset.component.volume.waveVelocities.resize(4u, 0.2f);
+        ASSERT_TRUE(fvAsset.serializeComponentPayload(payload));
+        FluidVolumeComponentAsset fvLoaded(Name("physics/wave4_fluid"));
+        ASSERT_TRUE(fvLoaded.loadComponentPayload(payload));
+        EXPECT_EQ(fvLoaded.component.volume.shape, FluidVolumeShape::GerstnerOcean);
+        ASSERT_EQ(fvLoaded.component.volume.gerstnerWaves.size(), cast<usize>(1u));
+        EXPECT_NEAR(fvLoaded.component.volume.gerstnerWaves[0u].wavelength, 8.0f, 1.0e-5f);
+        EXPECT_TRUE(fvLoaded.component.volume.enableDynamicWaveGrid);
+        EXPECT_EQ(fvLoaded.component.volume.waveHeights.size(), cast<usize>(4u));
+        EXPECT_EQ(fvLoaded.component.volume.waveVelocities.size(), cast<usize>(4u));
+        Entity fvApplyEnt = tw.world.createEntity();
+        fvAsset.applyToEntity(fvApplyEnt);
+        EXPECT_TRUE(fvApplyEnt.getComponent<FluidVolumeComponent>().volume.enableDynamicWaveGrid);
+
+        FluidVolumeComponent badFluidGrid = fvLoaded.component;
+        badFluidGrid.volume.waveHeights.resize(3u, 0.0f);
+        EXPECT_FALSE(subCodec.serializeFluidVolume(badFluidGrid, payload));
+
+        ForceFieldComponent ffIn;
+        ffIn.field.type = ForceFieldType::VectorField;
+        ffIn.field.vectorFieldDimX = 2u;
+        ffIn.field.vectorFieldDimY = 2u;
+        ffIn.field.vectorFieldDimZ = 2u;
+        ffIn.field.vectorFieldSamples.resize(8u, f32x4(1.0f, 0.0f, 0.0f, 0.0f));
+        ASSERT_TRUE(subCodec.serializeForceField(ffIn, payload));
+        const Expected<ForceFieldComponent> ffOut = subCodec.deserializeForceField(payload);
+        ASSERT_TRUE(ffOut.has_value());
+        EXPECT_EQ(ffOut.value().field.type, ForceFieldType::VectorField);
+        EXPECT_EQ(ffOut.value().field.vectorFieldSamples.size(), cast<usize>(8u));
+        ffIn.field.vectorFieldSamples.resize(7u, f32x4(1.0f, 0.0f, 0.0f, 0.0f));
+        EXPECT_FALSE(subCodec.serializeForceField(ffIn, payload));
+
+        ArticulationComponent artIn;
+        artIn.skeletonAsset.virtualPath = Name("project/skel/bot");
+        artIn.articulationAsset.virtualPath = Name("project/physics/bot_art");
+        artIn.materialAsset.virtualPath = Name("project/physics/bot_mat");
+        artIn.urdfXml.assign("<robot name=\"arm\"/>");
+        artIn.contactFilter.categoryBits = 1ull << 58u;
+        artIn.contactFilter.broadPhaseLayer = 15u;
+        ASSERT_TRUE(subCodec.serializeArticulation(artIn, payload));
+        const Expected<ArticulationComponent> artOut = subCodec.deserializeArticulation(payload);
+        ASSERT_TRUE(artOut.has_value());
+        EXPECT_EQ(artOut.value().skeletonAsset.name(), Name("project/skel/bot"));
+        EXPECT_EQ(artOut.value().articulationAsset.name(), Name("project/physics/bot_art"));
+        EXPECT_EQ(artOut.value().materialAsset.name(), Name("project/physics/bot_mat"));
+        EXPECT_EQ(StringView(artOut.value().urdfXml), StringView("<robot name=\"arm\"/>"));
+        EXPECT_EQ(artOut.value().contactFilter.categoryBits, 1ull << 58u);
+        EXPECT_EQ(artOut.value().contactFilter.broadPhaseLayer, cast<u8>(15u));
+        artIn.contactFilter.broadPhaseLayer = 32u;
+        EXPECT_FALSE(subCodec.serializeArticulation(artIn, payload));
+
+        SoftBodyComponent sbIn;
+        sbIn.softBodyAsset.virtualPath = Name("project/physics/cloth_rig");
+        sbIn.materialAsset.virtualPath = Name("project/physics/cloth_mat");
+        sbIn.attachmentBodyEntityNames.push_back(Name("pin_a"));
+        for(u32 pi = 0u; pi < 4u; ++pi){
+            SoftBodyParticle pt;
+            pt.position = f32x4(cast<f32>(pi), 0.0f, 0.0f, 0.0f);
+            sbIn.softBody.particles.push_back(pt);
+        }
+        SoftBodyDihedralBendingConstraint dbc;
+        dbc.p0 = 0u; dbc.p1 = 1u; dbc.p2 = 2u; dbc.p3 = 3u;
+        sbIn.softBody.dihedralBendingConstraints.push_back(dbc);
+        SoftBodyVolumeConstraint vc;
+        vc.p0 = 0u; vc.p1 = 1u; vc.p2 = 2u; vc.p3 = 3u;
+        vc.restCol0 = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        vc.restCol1 = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        vc.restCol2 = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        vc.hasRestFrame = true;
+        vc.restVolume = 0.5f;
+        sbIn.softBody.volumeConstraints.push_back(vc);
+        SoftBodyAnisotropicClothConstraint ac;
+        ac.p0 = 0u; ac.p1 = 1u; ac.p2 = 2u; ac.restArea = 0.5f;
+        sbIn.softBody.anisotropicConstraints.push_back(ac);
+        SoftBodyTetherConstraint tc;
+        tc.anchorIndex = 0u; tc.particleIndex = 1u; tc.maxDistance = 1.0f;
+        sbIn.softBody.tetherConstraints.push_back(tc);
+        SoftBodyGoalConstraint gc;
+        gc.particleIndex = 0u; gc.targetPosition = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        sbIn.softBody.goalConstraints.push_back(gc);
+        SoftBodyTetBindWeight bw;
+        bw.tetIndex = 0u;
+        sbIn.softBody.cageBinding.bindings.push_back(bw);
+        ASSERT_TRUE(subCodec.serializeSoftBody(sbIn, payload));
+        const Expected<SoftBodyComponent> sbOut = subCodec.deserializeSoftBody(payload);
+        ASSERT_TRUE(sbOut.has_value());
+        EXPECT_EQ(sbOut.value().softBodyAsset.name(), Name("project/physics/cloth_rig"));
+        EXPECT_EQ(sbOut.value().materialAsset.name(), Name("project/physics/cloth_mat"));
+        ASSERT_EQ(sbOut.value().attachmentBodyEntityNames.size(), cast<usize>(1u));
+        EXPECT_EQ(sbOut.value().attachmentBodyEntityNames[0u], Name("pin_a"));
+        EXPECT_EQ(sbOut.value().softBody.dihedralBendingConstraints.size(), cast<usize>(1u));
+        EXPECT_EQ(sbOut.value().softBody.volumeConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(sbOut.value().softBody.volumeConstraints[0u].restVolume, 0.5f, 1.0e-5f);
+        EXPECT_EQ(sbOut.value().softBody.anisotropicConstraints.size(), cast<usize>(1u));
+        EXPECT_EQ(sbOut.value().softBody.tetherConstraints.size(), cast<usize>(1u));
+        EXPECT_EQ(sbOut.value().softBody.goalConstraints.size(), cast<usize>(1u));
+        EXPECT_EQ(sbOut.value().softBody.cageBinding.bindings.size(), cast<usize>(1u));
+
+        SoftBodyComponent badSbComp;
+        badSbComp.softBody.distanceConstraints.push_back(SoftBodyDistanceConstraint());
+        EXPECT_FALSE(subCodec.serializeSoftBody(badSbComp, payload));
+
+        FractureComponentAsset frBoxAsset(Name("physics/wave4_fr_box"));
+        frBoxAsset.component.useCustomHull = false;
+        frBoxAsset.component.materialAsset.virtualPath = Name("project/physics/mat_stone");
+        frBoxAsset.component.fractureAsset.virtualPath = Name("project/physics/fr_col");
+        frBoxAsset.component.collisionFilter.categoryBits = 1ull << 59u;
+        frBoxAsset.component.collisionFilter.broadPhaseLayer = 11u;
+        ASSERT_TRUE(frBoxAsset.serializeComponentPayload(payload));
+        FractureComponentAsset frBoxLoaded(Name("physics/wave4_fr_box"));
+        ASSERT_TRUE(frBoxLoaded.loadComponentPayload(payload));
+        EXPECT_FALSE(frBoxLoaded.component.useCustomHull);
+        EXPECT_EQ(frBoxLoaded.component.materialAsset.name(), Name("project/physics/mat_stone"));
+        EXPECT_EQ(frBoxLoaded.component.fractureAsset.name(), Name("project/physics/fr_col"));
+        EXPECT_EQ(frBoxLoaded.component.collisionFilter.categoryBits, 1ull << 59u);
+        EXPECT_EQ(frBoxLoaded.component.collisionFilter.broadPhaseLayer, cast<u8>(11u));
+
+        FractureComponentAsset frHullAsset(Name("physics/wave4_fr_hull"));
+        frHullAsset.component.useCustomHull = true;
+        frHullAsset.component.customHull = MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value();
+        const usize origVerts = frHullAsset.component.customHull.vertices.size();
+        const usize origPlanes = frHullAsset.component.customHull.facePlanes.size();
+        ASSERT_TRUE(frHullAsset.serializeComponentPayload(payload));
+        FractureComponentAsset frHullLoaded(Name("physics/wave4_fr_hull"));
+        ASSERT_TRUE(frHullLoaded.loadComponentPayload(payload));
+        EXPECT_TRUE(frHullLoaded.component.useCustomHull);
+        EXPECT_EQ(frHullLoaded.component.customHull.vertices.size(), origVerts);
+        EXPECT_EQ(frHullLoaded.component.customHull.facePlanes.size(), origPlanes);
+
+        frHullAsset.component.chunkVisualMeshes.push_back(FractureChunkMesh());
+        frHullAsset.component.detachedChunkEntities.push_back(EntityID(15u, 1u));
+        frHullAsset.component.initialized = true;
+        Entity frApplyEnt = tw.world.createEntity();
+        frHullAsset.applyToEntity(frApplyEnt);
+        in FractureComponent appliedFr = frApplyEnt.getComponent<FractureComponent>();
+        EXPECT_TRUE(appliedFr.chunkVisualMeshes.empty());
+        EXPECT_TRUE(appliedFr.detachedChunkEntities.empty());
+        EXPECT_TRUE(appliedFr.cluster.chunks.empty());
+        EXPECT_TRUE(appliedFr.dirty);
+        EXPECT_FALSE(appliedFr.initialized);
+
+        FractureComponentAsset frBadEmptyHull(Name("physics/wave4_fr_bad_hull"));
+        frBadEmptyHull.component.useCustomHull = true;
+        EXPECT_FALSE(frBadEmptyHull.validatePayload());
+
+        FractureComponentAsset frBadLayer(Name("physics/wave4_fr_bad_layer"));
+        frBadLayer.component.collisionFilter.broadPhaseLayer = 32u;
+        EXPECT_FALSE(frBadLayer.validatePayload());
+
+        GpuRenderTransformExportComponent gxIn;
+        gxIn.target = GpuRenderTransformExportTarget::FractureBody;
+        gxIn.subTargetIndex = 3u;
+        gxIn.flags = GpuRenderTransformExportFlags::UserBit0 | GpuRenderTransformExportFlags::UserBit2;
+        gxIn.localScale = f32x4(2.0f, 3.0f, 4.0f, 0.0f);
+        ASSERT_TRUE(subCodec.serializeGpuRenderTransformExport(gxIn, payload));
+        const Expected<GpuRenderTransformExportComponent> gxOut = subCodec.deserializeGpuRenderTransformExport(payload);
+        ASSERT_TRUE(gxOut.has_value());
+        EXPECT_EQ(gxOut.value().target, GpuRenderTransformExportTarget::FractureBody);
+        EXPECT_EQ(gxOut.value().subTargetIndex, 3u);
+        EXPECT_EQ(gxOut.value().flags, GpuRenderTransformExportFlags::UserBit0 | GpuRenderTransformExportFlags::UserBit2);
+        EXPECT_NEAR(gxOut.value().localScale.x, 2.0f, 1.0e-5f);
+        EXPECT_NEAR(gxOut.value().localScale.y, 3.0f, 1.0e-5f);
+        EXPECT_NEAR(gxOut.value().localScale.z, 4.0f, 1.0e-5f);
+
+        gxIn.localScale = f32x4(bit_cast<f32>(0x7FC00000u), 1.0f, 1.0f, 0.0f);
+        EXPECT_FALSE(subCodec.serializeGpuRenderTransformExport(gxIn, payload));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3AAssetsPhysicsCodecsAndCompoundHull, VerifyPhysicsEdgeCases_Wave3AAssetsPhysicsCodecsAndCompoundHull)
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4CodecsRigAssetsAndFractureComponent, VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

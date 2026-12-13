@@ -1,0 +1,1498 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsGpuDispatcherState::invalidateSoftBodyGpuInstance(in u64 instanceId){
+    if(!this.m_pendingDeferredOps.empty()){
+        if(this.m_graphics.has_value())
+            this.flushPendingFrameGraphTasksStandalone();
+        else{
+            this.clearPendingDeferredQueue();
+            this.releaseRetiredPendingDeferredBatchWait();
+        }
+    }
+    const auto it = this.m_softBodyInstances.find(instanceId);
+    if(it == this.m_softBodyInstances.end())
+        return;
+    mut SoftBodyGpuInstanceSlot inst = it.value();
+    if(this.m_graphics.has_value()){
+        mut Device device = this.m_graphics.value().getDevice();
+        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        if(heap.isInitialized()){
+            this.retireSoftInstanceStorage(heap, inst);
+        }
+        else{
+            inst.statsRing.discardPending();
+            inst.statsRing.release();
+        }
+    }
+    else{
+        inst.statsRing.discardPending();
+        inst.statsRing.release();
+    }
+    this.m_softBodyInstances.erase(it);
+}
+
+void PhysicsGpuDispatcherState::invalidateAllSoftBodyGpuInstances(){
+    if(!this.m_pendingDeferredOps.empty()){
+        if(this.m_graphics.has_value())
+            this.flushPendingFrameGraphTasksStandalone();
+        else{
+            this.clearPendingDeferredQueue();
+            this.releaseRetiredPendingDeferredBatchWait();
+        }
+    }
+    if(this.m_softBodyInstances.empty())
+        return;
+    if(this.m_graphics.has_value()){
+        mut Device device = this.m_graphics.value().getDevice();
+        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        if(heap.isInitialized()){
+            for(auto it = this.m_softBodyInstances.begin(); it != this.m_softBodyInstances.end(); ++it){
+                mut SoftBodyGpuInstanceSlot inst = it.value();
+                this.retireSoftInstanceStorage(heap, inst);
+            }
+            this.m_softBodyInstances.clear();
+            return;
+        }
+    }
+    for(auto it = this.m_softBodyInstances.begin(); it != this.m_softBodyInstances.end(); ++it){
+        mut SoftBodyGpuInstanceSlot inst = it.value();
+        inst.statsRing.discardPending();
+        inst.statsRing.release();
+    }
+    this.m_softBodyInstances.clear();
+}
+
+b8 PhysicsGpuDispatcherState::tryGetSoftBodyGpuParticles(in u64 instanceId, mut PhysicsSoftBodyGpuParticlesView outView)const{
+    outView = PhysicsSoftBodyGpuParticlesView();
+    const auto it = this.m_softBodyInstances.find(instanceId);
+    if(it == this.m_softBodyInstances.end())
+        return false;
+    if(!it.value().gpuResidentValid || it.value().particleCount == 0u)
+        return false;
+    const u32 activeIdx = it.value().activePosIndex & 1u;
+    if(!it.value().posSlots[activeIdx].hasValidUav())
+        return false;
+    outView.positionBuffer = it.value().posSlots[activeIdx].buffer();
+    outView.positionBufferHandle = it.value().posSlots[activeIdx].handle();
+    outView.particleCount = it.value().particleCount;
+    outView.gpuDeformRevision = it.value().gpuDeformRevision;
+    if(it.value().hasPendingDeferredWrite)
+        outView.readyToken = QueueSubmissionToken();
+    else
+        outView.readyToken = it.value().lastWriteToken;
+    outView.worldBounds = it.value().cachedWorldAabb;
+    outView.hasWorldBounds = it.value().hasCachedWorldAabb;
+    return true;
+}
+
+void PhysicsGpuDispatcherState::notifySoftBodyGpuParticlesConsumed(in u64 instanceId, in QueueSubmissionToken consumerToken){
+    if(!consumerToken.valid())
+        return;
+    const auto it = this.m_softBodyInstances.find(instanceId);
+    if(it == this.m_softBodyInstances.end())
+        return;
+    mut SoftBodyGpuInstanceSlot inst = it.value();
+    if(
+        !inst.lastConsumerToken.valid()
+        || inst.lastConsumerToken.deviceGeneration != consumerToken.deviceGeneration
+        || inst.lastConsumerToken.physicalQueueIndex != consumerToken.physicalQueueIndex
+        || consumerToken.value > inst.lastConsumerToken.value
+    )
+        inst.lastConsumerToken = consumerToken;
+}
+
+b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBody softBody){
+    if(!this.m_pendingDeferredOps.empty()){
+        if(!this.flushPendingFrameGraphTasksStandalone())
+            return false;
+    }
+    const auto it = this.m_softBodyInstances.find(instanceId);
+    if(it == this.m_softBodyInstances.end())
+        return true;
+    mut SoftBodyGpuInstanceSlot inst = it.value();
+    if(!inst.gpuDirtyCpu)
+        return true;
+    if(!this.validateResources() || !this.isReady() || !this.m_graphics.has_value())
+        return false;
+
+    const u32 particleCount = inst.particleCount;
+    if(!inst.gpuResidentValid || particleCount == 0u || cast<usize>(particleCount) != softBody.particles.size())
+        return false;
+
+    in PhysicsGpuTypedSlot<f32x4> activeSlot = inst.posSlots[inst.activePosIndex & 1u];
+    if(!activeSlot.hasValidUav() || !inst.stateSlot.hasValidUav())
+        return false;
+
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    Vector<QueueSubmissionToken> extraWaits;
+    if(inst.lastWriteToken.valid())
+        extraWaits.push_back(inst.lastWriteToken);
+    if(inst.lastConsumerToken.valid())
+        extraWaits.push_back(inst.lastConsumerToken);
+
+    const BufferHandle srcPosBuf = activeSlot.buffer();
+    const BufferHandle srcStateBuf = inst.stateSlot.buffer();
+    const u64 epoch = ++this.m_graphDeclarationEpoch;
+    const Name posTaskId = this.nextUniqueBufferDebugName(Name("physics/gpu/soft_sync_pos"));
+    const Name stateTaskId = this.nextUniqueBufferDebugName(Name("physics/gpu/soft_sync_state"));
+    const Expected<QueueSubmissionToken> token = graphics.standaloneGraph().submitStandaloneTaskGraph(
+        lambda[mut this, mut device, in srcPosBuf, in srcStateBuf, in particleCount, in epoch, in posTaskId, in stateTaskId, in extraWaits](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+            GpuGraphResourceId posRes;
+            GpuGraphResourceId stateRes;
+            if(
+                !this.importPhysicsBufferForGraph(graph, srcPosBuf, "Physics soft body positions", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), posRes)
+                || !this.importPhysicsBufferForGraph(graph, srcStateBuf, "Physics soft body state", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), stateRes)
+            )
+                return MakeUnexpected(Failure());
+
+            Name waitPrefix = posTaskId;
+            const Expected<Name> waitPrefixRes = BuildPhysicsIndexedName(Name("physics/gpu/soft_sync"), epoch);
+            if(waitPrefixRes.has_value())
+                waitPrefix = waitPrefixRes.value();
+            Vector<GpuExternalCompletionId> extWaits;
+            if(!this.importPhysicsExternalWaits(device, graph, waitPrefix, Span<QueueSubmissionToken>(extraWaits), extWaits))
+                return MakeUnexpected(Failure());
+
+            GpuTaskSchedulingHint sched;
+            sched.cost = GpuTaskCostHint::Tiny;
+            sched.allowPacketMerge = false;
+
+            GpuTaskDesc posDesc;
+            posDesc.setIdentity(posTaskId)
+                .setMarkerLabel("Physics Soft Body Sync Pos Readback")
+                .setScheduling(sched)
+            ;
+            if(!extWaits.empty())
+                posDesc.setExternalDependencies(Span<GpuExternalCompletionId>(extWaits));
+            GpuTaskLifecycleHooks posHooks;
+            posHooks.setAccepted(lambda[mut this](in QueueSubmissionToken acceptedToken) -> void{
+                this.m_softParticlePosReadback.attachToken(acceptedToken);
+            });
+            posHooks.setDiscarded(lambda[mut this]() -> void{
+                this.m_softParticlePosReadback.cancel();
+            });
+            const Expected<GpuTaskId> posTaskRes = this.m_softParticlePosReadback.scheduleGraphReadback(
+                graph,
+                posDesc,
+                device,
+                posRes,
+                particleCount,
+                0u,
+                ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
+                Name("physics/gpu/soft_particle_pos_rb"),
+                posHooks
+            );
+            if(!posTaskRes.has_value())
+                return MakeUnexpected(Failure());
+
+            GpuTaskDesc stateDesc;
+            stateDesc.setIdentity(stateTaskId)
+                .setMarkerLabel("Physics Soft Body Sync State Readback")
+                .setScheduling(sched)
+                .setDependency(posTaskRes.value())
+            ;
+            GpuTaskLifecycleHooks stateHooks;
+            stateHooks.setAccepted(lambda[mut this](in QueueSubmissionToken acceptedToken) -> void{
+                this.m_softParticleStateReadback.attachToken(acceptedToken);
+            });
+            stateHooks.setDiscarded(lambda[mut this]() -> void{
+                this.m_softParticleStateReadback.cancel();
+            });
+            const Expected<GpuTaskId> stateTaskRes = this.m_softParticleStateReadback.scheduleGraphReadback(
+                graph,
+                stateDesc,
+                device,
+                stateRes,
+                particleCount,
+                0u,
+                ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
+                Name("physics/gpu/soft_particle_state_rb"),
+                stateHooks
+            );
+            if(!stateTaskRes.has_value()){
+                this.m_softParticlePosReadback.cancel();
+                return MakeUnexpected(Failure());
+            }
+            return stateTaskRes;
+        },
+        GpuPhysicalQueueId()
+    );
+    if(!token.has_value()){
+        this.m_softParticlePosReadback.cancel();
+        this.m_softParticleStateReadback.cancel();
+        return false;
+    }
+    this.m_softParticlePosReadback.attachToken(token.value());
+    this.m_softParticleStateReadback.attachToken(token.value());
+    if(
+        !this.m_softParticlePosReadback.waitAndRead(device, this.m_softParticlePosScratch)
+        || !this.m_softParticleStateReadback.waitAndRead(device, this.m_softParticleStateScratch)
+    )
+        return false;
+    if(this.m_softParticlePosScratch.size() < cast<usize>(particleCount) || this.m_softParticleStateScratch.size() < cast<usize>(particleCount))
+        return false;
+
+    VectorSingle rbMin(s_MaxF32);
+    VectorSingle rbMax(-s_MaxF32);
+    for(u32 i = 0u; i < particleCount; ++i){
+        const f32x4 posInvMass = this.m_softParticlePosScratch[i];
+        in GpuPhysicsSoftParticleState gs = this.m_softParticleStateScratch[i];
+        mut SoftBodyParticle pt = softBody.particles[i];
+        const VectorSingle postPos(posInvMass.x, posInvMass.y, posInvMass.z, 0.0f);
+        rbMin = Min(rbMin, postPos);
+        rbMax = Max(rbMax, postPos);
+        pt.position = f32x4(postPos);
+        pt.prevPosition = f32x4(gs.prevPosition.x, gs.prevPosition.y, gs.prevPosition.z, 0.0f);
+        pt.velocity = f32x4(gs.velPad.x, gs.velPad.y, gs.velPad.z, 0.0f);
+        pt.externalForce = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    const f32 pad = Max(0.01f, softBody.particleRadius);
+    const VectorSingle padVec(pad, pad, pad, 0.0f);
+    inst.cachedWorldAabb = Aabb3D(rbMin - padVec, rbMax + padVec);
+    inst.hasCachedWorldAabb = true;
+    inst.gpuDirtyCpu = false;
+    inst.syncedCpuDeformVersion = softBody.deformVersion;
+    return true;
+}
+
+usize PhysicsGpuDispatcherState::acquireSoftTopoCacheSlot(
+    mut GpuDescriptorHeap heap,
+    in u64 topoKey,
+    in u64 topoVersion,
+    in u32 particleCount,
+    in u32 distCount,
+    in u32 bendCount,
+    in u32 dihBendCount,
+    in u32 surfTriCount,
+    in u32 volCount,
+    in u32 tetherCount,
+    mut b8 outHit
+){
+    outHit = false;
+    ++this.m_softCacheEpoch;
+    for(usize s = 0u; s < this.m_softTopoCacheSlots.size(); ++s){
+        mut SoftBodyGpuTopoCacheSlot slot = this.m_softTopoCacheSlots[s];
+        if(
+            slot.valid
+            && slot.topoVersion == topoVersion
+            && slot.particleCount == particleCount
+            && slot.distCount == distCount
+            && slot.bendCount == bendCount
+            && slot.dihBendCount == dihBendCount
+            && slot.surfTriCount == surfTriCount
+            && slot.volCount == volCount
+            && slot.tetherCount == tetherCount
+            && slot.topoKey == topoKey
+        ){
+            slot.lastUsedEpoch = this.m_softCacheEpoch;
+            outHit = true;
+            return s;
+        }
+    }
+    usize bestSlot = 0u;
+    b8 foundReuseSlot = false;
+    u64 bestEpoch = u64.max;
+    for(usize s = 0u; s < this.m_softTopoCacheSlots.size(); ++s){
+        in SoftBodyGpuTopoCacheSlot slot = this.m_softTopoCacheSlots[s];
+        if(!slot.valid){
+            bestSlot = s;
+            foundReuseSlot = true;
+            break;
+        }
+        if(this.m_softCacheEpoch > slot.lastUsedEpoch + s_SoftBodyGpuCacheStaleEpochs && slot.lastUsedEpoch < bestEpoch){
+            bestEpoch = slot.lastUsedEpoch;
+            bestSlot = s;
+            foundReuseSlot = true;
+        }
+    }
+    if(foundReuseSlot){
+        mut SoftBodyGpuTopoCacheSlot chosen = this.m_softTopoCacheSlots[bestSlot];
+        this.retireSoftTopoCacheSlotBuffers(heap, chosen);
+        chosen.clearState();
+        chosen.lastUsedEpoch = this.m_softCacheEpoch;
+        return bestSlot;
+    }
+    this.m_softTopoCacheSlots.push_back(SoftBodyGpuTopoCacheSlot());
+    const usize newIdx = this.m_softTopoCacheSlots.size() - 1u;
+    this.m_softTopoCacheSlots[newIdx].lastUsedEpoch = this.m_softCacheEpoch;
+    return newIdx;
+}
+
+usize PhysicsGpuDispatcherState::acquireAndPopulateSoftBodyTopoSlot(
+    mut GpuDescriptorHeap heap,
+    mut SoftBody softBody,
+    in u32 particleCount,
+    in u64 fixedHash
+){
+    u64 softKey = s_Fnv64OffsetBasis;
+    softKey = (softKey ^ softBody.computeOrGetGpuTopoContentHash()) * s_Fnv64Prime;
+    softKey = (softKey ^ cast<u64>(particleCount)) * s_Fnv64Prime;
+    softKey = (softKey ^ cast<u64>(softBody.restLocalPositions.size())) * s_Fnv64Prime;
+    softKey = (softKey ^ cast<u64>(softBody.tetherConstraints.size())) * s_Fnv64Prime;
+    softKey = (softKey ^ fixedHash) * s_Fnv64Prime;
+
+    b8 topoCacheHit = false;
+    const usize topoSlotIdx = this.acquireSoftTopoCacheSlot(
+        heap,
+        softKey,
+        softBody.topologyVersion,
+        particleCount,
+        cast<u32>(softBody.distanceConstraints.size()),
+        cast<u32>(softBody.bendingConstraints.size()),
+        cast<u32>(softBody.dihedralBendingConstraints.size()),
+        cast<u32>(softBody.surfaceTriangles.size()),
+        cast<u32>(softBody.volumeConstraints.size()),
+        cast<u32>(softBody.tetherConstraints.size()),
+        topoCacheHit
+    );
+    if(!topoCacheHit){
+        mut SoftBodyGpuTopoCacheSlot tCache = this.m_softTopoCacheSlots[topoSlotIdx];
+        BuildSoftBodyDistanceConstraintColors(softBody, tCache.distCons, tCache.distSlices, this.m_softColorScratch);
+        BuildSoftBodyVolumeConstraintColors(softBody, tCache.volCons, tCache.volSlices, this.m_softColorScratch);
+        BuildSoftBodyBendingConstraintColors(softBody, tCache.bendCons, tCache.bendSlices, this.m_softColorScratch);
+        BuildSoftBodyTetherConstraintColors(softBody, tCache.tetherCons, tCache.tetherSlices, this.m_softColorScratch);
+        BuildSoftBodyAdjacencyCsr(
+            softBody,
+            particleCount,
+            this.m_softCsrDegsScratch,
+            this.m_softCsrStartsScratch,
+            this.m_softCsrListScratch,
+            this.m_softCsrCursorsScratch,
+            this.m_softCsrSeenStampScratch,
+            this.m_softCsrStamp,
+            tCache.adjRange,
+            tCache.adjList
+        );
+        BuildSoftBodyAeroCsr(
+            softBody,
+            particleCount,
+            this.m_softCsrDegsScratch,
+            this.m_softCsrCursorsScratch,
+            tCache.aeroRange,
+            tCache.aeroList,
+            tCache.surfTris
+        );
+        tCache.valid = true;
+        tCache.topoVersion = softBody.topologyVersion;
+        tCache.particleCount = particleCount;
+        tCache.distCount = cast<u32>(softBody.distanceConstraints.size());
+        tCache.bendCount = cast<u32>(softBody.bendingConstraints.size());
+        tCache.dihBendCount = cast<u32>(softBody.dihedralBendingConstraints.size());
+        tCache.surfTriCount = cast<u32>(softBody.surfaceTriangles.size());
+        tCache.volCount = cast<u32>(softBody.volumeConstraints.size());
+        tCache.tetherCount = cast<u32>(softBody.tetherConstraints.size());
+        tCache.topoKey = softKey;
+        tCache.restRelValid = false;
+        tCache.distGpuValid = false;
+        tCache.volGpuValid = false;
+        tCache.bendGpuValid = false;
+        tCache.tetherGpuValid = false;
+        tCache.adjGpuValid = false;
+        tCache.aeroGpuValid = false;
+        tCache.surfTriGpuValid = false;
+        tCache.restRelGpuValid = false;
+    }
+    return topoSlotIdx;
+}
+
+b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
+    in u64 instanceId,
+    mut SoftBody softBody,
+    in PhysicsWorld world,
+    in Optional<in PhysicsEnvironment> env,
+    in f32 dt,
+    mut Aabb3D outWorldAabb,
+    in b8 constraintsPrevalidated
+){
+    outWorldAabb = Aabb3D();
+    if(dt <= 0.0f)
+        return false;
+    const u32 particleCount = cast<u32>(softBody.particles.size());
+    if(particleCount == 0u)
+        return true;
+    if(!CanGpuHandleSoftBodyFastFlags(softBody, false))
+        return false;
+    if(!constraintsPrevalidated && SoftBodyHasGpuUnsupportedConstraints(softBody))
+        return false;
+
+    auto instFound = this.m_softBodyInstances.find(instanceId);
+    if(instFound == this.m_softBodyInstances.end())
+        instFound = this.m_softBodyInstances.try_emplace(instanceId, SoftBodyGpuInstanceSlot()).first;
+    mut SoftBodyGpuInstanceSlot inst = instFound.value();
+
+    const b8 hasLiveResidentForSoftSleep = softBody.collideWithWorld && this.hasAnyLiveResidentBodies(world);
+    if(softBody.enableSleep && (!softBody.isSleeping || !hasLiveResidentForSoftSleep)){
+        Optional<Aabb3D> sleepAabbOverride;
+        if(inst.hasCachedWorldAabb)
+            sleepAabbOverride = Optional<Aabb3D>(inst.cachedWorldAabb);
+        if(softBody.checkAndResetWakeOrSleepWithAabb(world, sleepAabbOverride)){
+            if(inst.hasCachedWorldAabb){
+                outWorldAabb = inst.cachedWorldAabb;
+                return true;
+            }
+            VectorSingle sleepMin(s_MaxF32);
+            VectorSingle sleepMax(-s_MaxF32);
+            for(u32 i = 0u; i < particleCount; ++i){
+                const VectorSingle pV(softBody.particles[i].position, 0.0f);
+                sleepMin = Min(sleepMin, pV);
+                sleepMax = Max(sleepMax, pV);
+            }
+            const f32 pad = Max(0.01f, softBody.particleRadius);
+            const VectorSingle padVec(pad, pad, pad, 0.0f);
+            outWorldAabb = Aabb3D(sleepMin - padVec, sleepMax + padVec);
+            return true;
+        }
+    }
+    if(
+        !this.validateResources()
+        || !this.isReady()
+        || !this.ensureSoftStepPipelines()
+        || !this.ensureSoftGlobalPipelines()
+    )
+        return false;
+
+    if(env.has_value()){
+        in PhysicsEnvironment envCheck = env.value();
+        for(usize i = 0u; i < envCheck.forceFields.size(); ++i){
+            if(envCheck.forceFields[i].enabled && !CanGpuHandleGpuForceField(envCheck.forceFields[i]))
+                return false;
+        }
+        for(usize i = 0u; i < envCheck.fluids.size(); ++i){
+            if(envCheck.fluids[i].enabled && !CanGpuHandleGpuFluidVolume(envCheck.fluids[i]))
+                return false;
+        }
+    }
+
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!heap.isInitialized())
+        return false;
+
+    u32 startPosIdx = inst.activePosIndex & 1u;
+    const b8 needUploadParticles =
+        !inst.gpuResidentValid
+        || inst.particleCount != particleCount
+        || inst.syncedTopologyVersion != softBody.topologyVersion
+        || inst.syncedCpuDeformVersion != softBody.deformVersion
+        || !inst.posSlots[startPosIdx].hasValidUav()
+        || !inst.stateSlot.hasValidUav();
+
+    VectorSingle sbMin(s_MaxF32);
+    VectorSingle sbMax(-s_MaxF32);
+    f32 maxVelSq = 0.0f;
+    f32 maxExtAccSq = 0.0f;
+    u64 fixedHash = inst.cachedFixedHash;
+    if(needUploadParticles){
+        startPosIdx = 0u;
+        inst.activePosIndex = 0u;
+        inst.statsRing.discardPending();
+        inst.lastStatsStepStamp = 0u;
+        fixedHash = softBody.computeOrGetGpuRestPositionsHash();
+        this.m_softParticlePosScratch.resize(particleCount);
+        this.m_softParticleStateScratch.resize(particleCount);
+        for(u32 i = 0u; i < particleCount; ++i){
+            in SoftBodyParticle pt = softBody.particles[i];
+            GpuPhysicsSoftParticleState gs;
+            f32 invMass = pt.invMass;
+            u32 pFlags = 0u;
+            if(pt.isFixed || invMass <= 0.0f){
+                invMass = 0.0f;
+                pFlags = 1u;
+                fixedHash = (fixedHash ^ cast<u64>(i + 1u)) * s_Fnv64Prime;
+            }
+            fixedHash = (fixedHash ^ cast<u64>(bit_cast<u32>(invMass))) * s_Fnv64Prime;
+            const VectorSingle posV(pt.position, 0.0f);
+            sbMin = Min(sbMin, posV);
+            sbMax = Max(sbMax, posV);
+            if(pFlags == 0u){
+                maxVelSq = Max(maxVelSq, LengthSq(VectorSingle(pt.velocity, 0.0f).xyz));
+                const f32 extAccSq = LengthSq(VectorSingle(pt.externalForce, 0.0f).xyz) * invMass * invMass;
+                maxExtAccSq = Max(maxExtAccSq, extAccSq);
+            }
+            this.m_softParticlePosScratch[i] = f32x4(pt.position.x, pt.position.y, pt.position.z, invMass);
+            gs.prevPosition = f32x3u(pt.prevPosition.x, pt.prevPosition.y, pt.prevPosition.z);
+            gs.flags = pFlags;
+            gs.velPad = f32x4(pt.velocity.x, pt.velocity.y, pt.velocity.z, 0.0f);
+            gs.extForcePad = f32x4(pt.externalForce.x, pt.externalForce.y, pt.externalForce.z, 0.0f);
+            this.m_softParticleStateScratch[i] = gs;
+        }
+        inst.cachedFixedHash = fixedHash;
+    }
+    else{
+        VectorSingle polledMin(inst.cachedWorldAabb.lowerBound);
+        VectorSingle polledMax(inst.cachedWorldAabb.upperBound);
+        f32 polledMaxVelSq = inst.cachedMaxVelSq;
+        if(inst.statsRing.pollLatest(device, this.m_softStatsScratch, polledMin, polledMax, polledMaxVelSq, inst.lastStatsStepStamp)){
+            const f32 statPad = Max(0.01f, softBody.particleRadius);
+            const VectorSingle statPadVec(statPad, statPad, statPad, 0.0f);
+            inst.cachedWorldAabb = Aabb3D(polledMin - statPadVec, polledMax + statPadVec);
+            inst.hasCachedWorldAabb = true;
+            inst.cachedMaxVelSq = polledMaxVelSq;
+        }
+        sbMin = VectorSingle(inst.cachedWorldAabb.lowerBound);
+        sbMax = VectorSingle(inst.cachedWorldAabb.upperBound);
+        maxVelSq = inst.cachedMaxVelSq;
+    }
+
+    const b8 wantPressure = softBody.pressureCoeff > 0.0f && !softBody.surfaceTriangles.empty() && !softBody.snapshotPressureShellTorn();
+    if(wantPressure && softBody.restSurfaceVolume <= 1.0e-7f){
+        VectorSingle shift(0.0f);
+        for(usize pi = 0u; pi < softBody.particles.size(); ++pi)
+            shift = shift + VectorSingle(softBody.particles[pi].position, 0.0f);
+        shift = shift * (1.0f / cast<f32>(softBody.particles.size()));
+        f32 vol6 = 0.0f;
+        for(usize ti = 0u; ti < softBody.surfaceTriangles.size(); ++ti){
+            in SoftBodyTriangle tr = softBody.surfaceTriangles[ti];
+            if(tr.p0 >= particleCount || tr.p1 >= particleCount || tr.p2 >= particleCount)
+                continue;
+            const VectorSingle x0 = VectorSingle(softBody.particles[tr.p0].position, 0.0f) - shift;
+            const VectorSingle x1 = VectorSingle(softBody.particles[tr.p1].position, 0.0f) - shift;
+            const VectorSingle x2 = VectorSingle(softBody.particles[tr.p2].position, 0.0f) - shift;
+            vol6 += Dot(x0.xyz, Cross(x1.xyz, x2.xyz).xyz);
+        }
+        softBody.restSurfaceVolume = Max(1.0e-5f, Abs(VectorSingle(vol6 / 6.0f)).x);
+    }
+
+    const b8 wantShapeMatch = softBody.enableShapeMatching && (softBody.shapeMatchingStiffness > 0.0f || softBody.shapeMatchingCompliance > 0.0f) && particleCount >= 3u;
+    const b8 wantSelfCollide = softBody.enableSelfCollision && particleCount >= 2u && softBody.selfCollisionStiffness > 0.0f && (softBody.selfCollisionRadius > 1.0e-5f || softBody.particleRadius > 1.0e-5f);
+    f32 scRadius = softBody.particleRadius;
+    if(softBody.selfCollisionRadius > 0.0f)
+        scRadius = softBody.selfCollisionRadius;
+
+    const b8 wantAero = !softBody.surfaceTriangles.empty() && (softBody.aerodynamicDrag > 0.0f || Abs(VectorSingle(softBody.liftCoeff)).x > 1.0e-6f);
+
+    const usize topoSlotIdx = this.acquireAndPopulateSoftBodyTopoSlot(heap, softBody, particleCount, fixedHash);
+    mut SoftBodyGpuTopoCacheSlot tCache = this.m_softTopoCacheSlots[topoSlotIdx];
+    if(wantShapeMatch){
+        if(!tCache.restRelValid){
+            BuildSoftBodyShapeMatchingRestRel(softBody, particleCount, tCache.restRel);
+            tCache.restRelValid = true;
+            tCache.restRelGpuValid = false;
+        }
+    }
+    else{
+        tCache.restRel.clear();
+        tCache.restRelValid = false;
+    }
+
+    BuildSoftBodyGroupedBackstops(
+        softBody,
+        particleCount,
+        this.m_softBsRangeScratch,
+        this.m_softBsCursorScratch,
+        this.m_softBackstopsGroupedScratch
+    );
+
+    this.m_forceFieldsScratch.clear();
+    this.m_forceFieldVecGridScratch.clear();
+    this.m_fluidVolumesScratch.clear();
+    this.m_gerstnerWavesScratch.clear();
+    f32 timeSec = 0.0f;
+    if(env.has_value()){
+        in PhysicsEnvironment envRef = env.value();
+        timeSec = envRef.elapsedTimeSec + dt;
+        for(usize i = 0u; i < envRef.forceFields.size(); ++i){
+            if(ShouldCollideFilters(softBody.collisionFilter, envRef.forceFields[i].filter))
+                this.m_forceFieldsScratch.push_back(PackGpuForceField(envRef.forceFields[i], this.m_forceFieldVecGridScratch));
+        }
+        AppendFluidGerstnerWaves(
+            Span<FluidVolume>(envRef.fluids),
+            this.m_gerstnerWavesScratch,
+            this.m_fluidVolumesScratch,
+            true,
+            softBody.collisionFilter
+        );
+    }
+    this.m_softGoalsScratch.clear();
+    const u32 goalCount = cast<u32>(softBody.goalConstraints.size());
+    if(goalCount > 0u){
+        this.m_softGoalsScratch.reserve(cast<usize>(goalCount));
+        for(u32 gi = 0u; gi < goalCount; ++gi){
+            in SoftBodyGoalConstraint gc = softBody.goalConstraints[gi];
+            GpuPhysicsSoftGoal goal;
+            goal.targetPositionStiffness = f32x4(gc.targetPosition.x, gc.targetPosition.y, gc.targetPosition.z, gc.stiffness);
+            goal.particleIndex = gc.particleIndex;
+            goal.damping = gc.damping;
+            this.m_softGoalsScratch.push_back(goal);
+        }
+    }
+
+    const b8 useResidentAwakeShapes =
+        softBody.collideWithWorld
+        && this.hasAnyLiveResidentBodies(world)
+        && this.m_resCollisionSetupValid
+        && this.m_cachedResidentTopologyVersion == world.m_topologyVersion
+        && this.m_resAwakeShapeCount > 0u
+        && this.m_bodyPoseSlot.hasValidUav()
+        && this.m_shapeSlot.hasValidUav()
+        && this.m_shapeAabbSlot.hasValidUav()
+    ;
+    if(useResidentAwakeShapes && !this.ensurePipeline(GpuShaderId(BroadphaseUpdateAabbsKernel), s_PhysicsShaderDefaultVariant))
+        return false;
+
+    this.m_softWorldShapesScratch.clear();
+    this.m_softWorldPosesScratch.clear();
+    this.m_softWorldAabbsScratch.clear();
+    if(softBody.collideWithWorld){
+        if(!this.ensureStaticGeometry(world, graphics, heap))
+            return false;
+        f32 maxFieldAcc = 0.0f;
+        for(usize fi = 0u; fi < this.m_forceFieldsScratch.size(); ++fi)
+            maxFieldAcc += Abs(VectorSingle(this.m_forceFieldsScratch[fi].originOrDirStrength.w)).x;
+        const f32 gravMag = Length(VectorSingle(world.m_def.gravity, 0.0f).xyz);
+        f32 broadphaseDt = dt;
+        if(!needUploadParticles)
+            broadphaseDt = dt * Min<f32>(cast<f32>(Max<u64>(1u, inst.stepCounter - inst.lastStatsStepStamp + 1u)), 8.0f);
+        const f32 queryPad = Max(softBody.particleRadius, 0.0f) + Sqrt(maxVelSq) * broadphaseDt + (gravMag + Sqrt(maxExtAccSq) + maxFieldAcc) * broadphaseDt * broadphaseDt + 0.5f;
+        const VectorSingle queryPadVec(queryPad, queryPad, queryPad, 0.0f);
+        const VectorSingle sbQueryMin = sbMin - queryPadVec;
+        const VectorSingle sbQueryMax = sbMax + queryPadVec;
+        const Aabb3D sbQueryBox(sbQueryMin, sbQueryMax);
+
+        const usize bodyCount = world.m_bodies.size();
+        if(this.m_softWorldBodyToPoseSlotScratch.size() < bodyCount)
+            this.m_softWorldBodyToPoseSlotScratch.resize(bodyCount, 0u);
+        if(this.m_softWorldBodyStampScratch.size() < bodyCount)
+            this.m_softWorldBodyStampScratch.resize(bodyCount, 0u);
+        ++this.m_softWorldQueryStamp;
+        if(this.m_softWorldQueryStamp == 0u){
+            this.m_softWorldBodyStampScratch.assign(this.m_softWorldBodyStampScratch.size(), 0u);
+            this.m_softWorldQueryStamp = 1u;
+        }
+        const u32 curStamp = this.m_softWorldQueryStamp;
+        const u64 sbMask = world.broadPhaseQueryMask(softBody.collisionFilter);
+        const u32 sbLayerMask = world.broadPhaseQueryLayerMask(softBody.collisionFilter);
+        const b8 skipAwakeInTrees = world.m_cpuBroadphaseDirty || useResidentAwakeShapes;
+        in PhysicsWorld worldRef = world;
+        in Filter softFilterRef = softBody.collisionFilter;
+        const Span<u32> shapeOffSpan = Span<u32>(this.m_shapeDataOffset);
+        const Span<u32> shapeMetaSpan = Span<u32>(this.m_shapeDataMeta);
+        mut Vector<u32> bodyStamp = this.m_softWorldBodyStampScratch;
+        mut Vector<u32> bodyPoseSlot = this.m_softWorldBodyToPoseSlotScratch;
+        mut Vector<GpuPhysicsBodyPose> worldPoses = this.m_softWorldPosesScratch;
+        mut Vector<GpuPhysicsShapeProxy> worldShapes = this.m_softWorldShapesScratch;
+        mut Vector<GpuPhysicsShapeAabb> worldAabbs = this.m_softWorldAabbsScratch;
+        b8 hasUnsupportedShape = false;
+
+        for(usize t = 0u; t < s_TreeCount && !hasUnsupportedShape; ++t){
+            world.m_broadPhase.trees[t].queryAabbFilteredScratch(
+                sbQueryBox,
+                sbMask,
+                sbLayerMask,
+                s_TreeNodeHasNonSensor,
+                lambda[in worldRef, in softFilterRef, in sbQueryMin, in sbQueryMax, in skipAwakeInTrees, in shapeOffSpan, in shapeMetaSpan, in curStamp, mut bodyStamp, mut bodyPoseSlot, mut worldPoses, mut worldShapes, mut worldAabbs, mut hasUnsupportedShape](in u32 proxyId, in u32 sId) -> b8{
+                    if(!TryAppendSoftWorldShape(worldRef, softFilterRef, sbQueryMin, sbQueryMax, sId, skipAwakeInTrees, shapeOffSpan, shapeMetaSpan, curStamp, bodyStamp, bodyPoseSlot, worldPoses, worldShapes, worldAabbs)){
+                        hasUnsupportedShape = true;
+                        return false;
+                    }
+                    return true;
+                },
+                this.m_softWorldTreeStackScratch
+            );
+        }
+        if(hasUnsupportedShape)
+            return false;
+
+        if(skipAwakeInTrees && !useResidentAwakeShapes && s_AwakeSetIndex < world.m_solverSets.size()){
+            in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+            for(usize bi = 0u; bi < awakeSet.sims.size(); ++bi){
+                in BodySim sim = awakeSet.sims[bi];
+                if(sim.bodyId >= world.m_bodies.size())
+                    continue;
+                in Body body = world.m_bodies[sim.bodyId];
+                if(!body.alive)
+                    continue;
+                u32 sId = body.headShapeId;
+                while(sId != s_NullIndex){
+                    const u32 nextSId = world.m_shapes[sId].nextShapeId;
+                    if(!TryAppendSoftWorldShape(world, softBody.collisionFilter, sbQueryMin, sbQueryMax, sId, false, shapeOffSpan, shapeMetaSpan, curStamp, bodyStamp, bodyPoseSlot, worldPoses, worldShapes, worldAabbs))
+                        return false;
+                    sId = nextSId;
+                }
+            }
+        }
+    }
+
+    const u32 distCount = cast<u32>(tCache.distCons.size());
+    const u32 volCount = cast<u32>(tCache.volCons.size());
+    const u32 bendCount = cast<u32>(tCache.bendCons.size());
+    const u32 tetherCount = cast<u32>(tCache.tetherCons.size());
+    const u32 backstopCount = cast<u32>(this.m_softBackstopsGroupedScratch.size());
+    const u32 fieldCount = cast<u32>(this.m_forceFieldsScratch.size());
+    const u32 vecGridVec4Count = cast<u32>(this.m_forceFieldVecGridScratch.size());
+    const u32 fluidCount = cast<u32>(this.m_fluidVolumesScratch.size());
+    const u32 waveVec4Count = cast<u32>(this.m_gerstnerWavesScratch.size());
+    const u32 worldShapeCount = cast<u32>(this.m_softWorldShapesScratch.size());
+    const u32 surfTriCount = cast<u32>(tCache.surfTris.size());
+    const b8 wantAeroOrPressure = (wantAero || wantPressure) && surfTriCount > 0u;
+    const b8 needPosTmp = (wantAero && surfTriCount > 0u) || wantSelfCollide;
+
+    b8 pos0Realloc = false;
+    b8 pos1Realloc = false;
+    b8 stateRealloc = false;
+    b8 statsRealloc = false;
+    b8 shapeOutRealloc = false;
+    if(!this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_pos0", instanceId, 0u, inst.posBufferGen, inst.lastConsumerToken, particleCount, inst.posSlots[0u], pos0Realloc))
+        return false;
+    if((needPosTmp || startPosIdx == 1u) && !this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_pos1", instanceId, 1u, inst.posBufferGen, inst.lastConsumerToken, particleCount, inst.posSlots[1u], pos1Realloc))
+        return false;
+    if(!this.ensureSoftInstanceTypedSlot<GpuPhysicsSoftParticleState>(graphics, device, heap, "physics/gpu/soft_inst_state", instanceId, 2u, inst.posBufferGen, inst.lastConsumerToken, particleCount, inst.stateSlot, stateRealloc))
+        return false;
+    if(!this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_stats", instanceId, 3u, inst.posBufferGen, inst.lastConsumerToken, s_GpuSoftStatsVec4Count, inst.statsSlot, statsRealloc))
+        return false;
+
+    b8 uploadDistCons = false;
+    if(distCount > 0u){
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_dist_constraints"), distCount, tCache.distGpuValid, tCache.distConSlot, uploadDistCons))
+            return false;
+    }
+
+    b8 uploadVolCons = false;
+    if(volCount > 0u){
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_vol_constraints"), volCount, tCache.volGpuValid, tCache.volConSlot, uploadVolCons))
+            return false;
+    }
+
+    b8 uploadBendCons = false;
+    if(bendCount > 0u){
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_bend_constraints"), bendCount, tCache.bendGpuValid, tCache.bendConSlot, uploadBendCons))
+            return false;
+    }
+
+    b8 uploadTetherCons = false;
+    if(tetherCount > 0u){
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_tether_constraints"), tetherCount, tCache.tetherGpuValid, tCache.tetherConSlot, uploadTetherCons))
+            return false;
+    }
+
+    if(goalCount > 0u){
+        if(!this.ensureTypedBuffer<GpuPhysicsSoftGoal>(graphics, device, heap, Name("physics/gpu/soft_goals"), goalCount, false, this.m_softGoalSlot))
+            return false;
+    }
+
+    if(backstopCount > 0u){
+        if(!this.ensureTypedBuffer<GpuPhysicsSoftBackstop>(graphics, device, heap, Name("physics/gpu/soft_backstops"), backstopCount, false, this.m_softBackstopSlot))
+            return false;
+        if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_backstop_ranges"), particleCount * 2u, false, this.m_softBsRangeSlot))
+            return false;
+    }
+
+    b8 uploadAdj = false;
+    u32 scTableSize = 64u;
+    if(wantSelfCollide){
+        if(!this.ensureTrackedTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_adj_ranges"), particleCount * 2u, tCache.adjGpuValid, tCache.adjRangeSlot, uploadAdj))
+            return false;
+        if(!tCache.adjList.empty()){
+            if(!this.ensureTrackedTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_adj_list"), cast<u32>(tCache.adjList.size()), tCache.adjGpuValid, tCache.adjListSlot, uploadAdj))
+                return false;
+        }
+        scTableSize = ComputeNextPow2AtLeast2(Max(particleCount * 2u, 64u));
+        if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_sc_head"), scTableSize, false, this.m_softScHeadSlot))
+            return false;
+        if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_sc_next"), particleCount, false, this.m_softScNextSlot))
+            return false;
+    }
+
+    b8 uploadAero = false;
+    b8 uploadSurfTris = false;
+    if(wantAeroOrPressure){
+        if(!this.ensureTrackedTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_aero_ranges"), particleCount * 2u, tCache.aeroGpuValid, tCache.aeroRangeSlot, uploadAero))
+            return false;
+        if(!tCache.aeroList.empty()){
+            if(!this.ensureTrackedTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_aero_list"), cast<u32>(tCache.aeroList.size()), tCache.aeroGpuValid, tCache.aeroListSlot, uploadAero))
+                return false;
+        }
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftSurfaceTri>(graphics, device, heap, Name("physics/gpu/soft_surf_tris"), surfTriCount, tCache.surfTriGpuValid, tCache.surfTriSlot, uploadSurfTris))
+            return false;
+    }
+
+    b8 uploadRestRel = false;
+    if(wantShapeMatch){
+        if(!this.ensureTrackedTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/soft_rest_rel"), particleCount, tCache.restRelGpuValid, tCache.restRelSlot, uploadRestRel))
+            return false;
+    }
+    if(wantShapeMatch || wantPressure){
+        if(!this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_shape_out", instanceId, 4u, inst.posBufferGen, inst.lastConsumerToken, s_GpuSoftReduceTotalVec4Count, inst.shapeOutSlot, shapeOutRealloc))
+            return false;
+    }
+    const b8 initShapeOutNow = (wantShapeMatch || wantPressure) && (!inst.shapeOutInitialized || shapeOutRealloc || needUploadParticles);
+    if(wantPressure){
+        if(!this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/soft_pressure_grads"), particleCount, false, this.m_softPressureGradSlot))
+            return false;
+    }
+
+    if(fieldCount > 0u){
+        if(!this.ensureTypedBuffer<GpuPhysicsForceField>(graphics, device, heap, Name("physics/gpu/force_fields"), fieldCount, false, this.m_forceFieldSlot))
+            return false;
+        if(vecGridVec4Count > 0u){
+            if(!this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/force_field_vec_grids"), vecGridVec4Count, false, this.m_forceFieldVecGridSlot))
+                return false;
+        }
+    }
+    if(fluidCount > 0u){
+        if(!this.ensureTypedBuffer<GpuPhysicsFluidVolume>(graphics, device, heap, Name("physics/gpu/fluid_volumes"), fluidCount, false, this.m_fluidVolumeSlot))
+            return false;
+    }
+    if(waveVec4Count > 0u){
+        if(!this.ensureTypedBuffer<GpuPhysicsFluidGerstnerWave>(graphics, device, heap, Name("physics/gpu/gerstner_waves"), waveVec4Count, false, this.m_gerstnerWaveSlot))
+            return false;
+    }
+    if(worldShapeCount > 0u){
+        if(!this.ensureTypedBuffer<GpuPhysicsBodyPose>(graphics, device, heap, Name("physics/gpu/soft_world_poses"), cast<u32>(this.m_softWorldPosesScratch.size()), false, this.m_softWorldPoseSlot))
+            return false;
+        if(!this.ensureTypedBuffer<GpuPhysicsShapeProxy>(graphics, device, heap, Name("physics/gpu/soft_world_shapes"), worldShapeCount, false, this.m_softWorldShapeSlot))
+            return false;
+        if(!this.ensureTypedBuffer<GpuPhysicsShapeAabb>(graphics, device, heap, Name("physics/gpu/soft_world_aabbs"), worldShapeCount, false, this.m_softWorldAabbSlot))
+            return false;
+    }
+
+    const b8 needSoftCollidePipeline = (backstopCount > 0u || wantSelfCollide || worldShapeCount > 0u || useResidentAwakeShapes);
+    if(needSoftCollidePipeline && !this.ensureSoftCollidePipelines())
+        return false;
+
+    const u32 hullUpOff = this.m_geomArenaUploadedBytes;
+    const u32 nodeUpOff = this.m_meshNodeUploadedCount;
+    const u32 triUpOff = this.m_meshTriUploadedCount;
+    const b8 anyWorldShapes = (worldShapeCount > 0u) || useResidentAwakeShapes;
+    const b8 uploadHulls = anyWorldShapes && this.m_staticGeomDirtyUpload && this.m_cachedGeomArenaBytes.size() > cast<usize>(hullUpOff);
+    const b8 uploadNodes = anyWorldShapes && this.m_staticGeomDirtyUpload && this.m_cachedMeshNodes.size() > cast<usize>(nodeUpOff);
+    const b8 uploadTris = anyWorldShapes && this.m_staticGeomDirtyUpload && this.m_cachedMeshTris.size() > cast<usize>(triUpOff);
+
+    const u32 subStepsExpected = Max(softBody.subSteps, 1u);
+    u32 swapsPerSub = 0u;
+    if(wantAero && surfTriCount > 0u)
+        ++swapsPerSub;
+    if(wantSelfCollide)
+        ++swapsPerSub;
+    const u32 finalPosIdx = (startPosIdx + ((subStepsExpected * swapsPerSub) & 1u)) & 1u;
+
+    if(!this.m_pendingDeferredOps.empty()){
+        if(this.countQueuedSoftStatsReadbacks(instanceId) >= inst.statsRing.freeSlotCount(device)){
+            if(!this.flushPendingFrameGraphTasksStandalone())
+                return false;
+        }
+    }
+
+    const usize rollbackUp = this.m_deferredUploads.size();
+    const usize rollbackClr = this.m_deferredClears.size();
+    const usize rollbackUse = this.m_deferredComputeUses.size();
+    const usize rollbackBytes = this.m_deferredUploadBytes.size();
+
+    PhysicsDeferredGpuOp op;
+    op.kind = PhysicsDeferredOpKind::SoftBodyStep;
+    op.markerLabel = "Physics Soft Body Step";
+    op.uploadBegin = rollbackUp;
+    op.clearBegin = rollbackClr;
+    op.useBegin = rollbackUse;
+
+    b8 prepOk = true;
+    if(needUploadParticles){
+        prepOk =
+            this.appendDeferredUploadTyped<f32x4>(inst.posSlots[startPosIdx].buffer(), Span<f32x4>(this.m_softParticlePosScratch), 0u, ResourceStates::UnorderedAccess)
+            && this.appendDeferredUploadTyped<GpuPhysicsSoftParticleState>(inst.stateSlot.buffer(), Span<GpuPhysicsSoftParticleState>(this.m_softParticleStateScratch), 0u, ResourceStates::UnorderedAccess)
+        ;
+    }
+    if(prepOk && uploadDistCons)
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.distConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.distCons), 0u, ResourceStates::UnorderedAccess);
+    if(prepOk && uploadVolCons)
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.volConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.volCons), 0u, ResourceStates::UnorderedAccess);
+    if(prepOk && uploadBendCons)
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.bendConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.bendCons), 0u, ResourceStates::UnorderedAccess);
+    if(prepOk && uploadTetherCons)
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCache.tetherConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCache.tetherCons), 0u, ResourceStates::UnorderedAccess);
+    if(prepOk && goalCount > 0u)
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftGoal>(this.m_softGoalSlot.buffer(), Span<GpuPhysicsSoftGoal>(this.m_softGoalsScratch), 0u, ResourceStates::UnorderedAccess);
+    if(prepOk && backstopCount > 0u){
+        prepOk =
+            this.appendDeferredUploadTyped<GpuPhysicsSoftBackstop>(this.m_softBackstopSlot.buffer(), Span<GpuPhysicsSoftBackstop>(this.m_softBackstopsGroupedScratch), 0u, ResourceStates::UnorderedAccess)
+            && this.appendDeferredUploadTyped<u32>(this.m_softBsRangeSlot.buffer(), Span<u32>(this.m_softBsRangeScratch), 0u, ResourceStates::UnorderedAccess)
+        ;
+    }
+    if(prepOk && uploadAdj){
+        prepOk = this.appendDeferredUploadTyped<u32>(tCache.adjRangeSlot.buffer(), Span<u32>(tCache.adjRange), 0u, ResourceStates::UnorderedAccess);
+        if(prepOk && !tCache.adjList.empty())
+            prepOk = this.appendDeferredUploadTyped<u32>(tCache.adjListSlot.buffer(), Span<u32>(tCache.adjList), 0u, ResourceStates::UnorderedAccess);
+    }
+    if(prepOk && uploadAero){
+        prepOk = this.appendDeferredUploadTyped<u32>(tCache.aeroRangeSlot.buffer(), Span<u32>(tCache.aeroRange), 0u, ResourceStates::UnorderedAccess);
+        if(prepOk && !tCache.aeroList.empty())
+            prepOk = this.appendDeferredUploadTyped<u32>(tCache.aeroListSlot.buffer(), Span<u32>(tCache.aeroList), 0u, ResourceStates::UnorderedAccess);
+    }
+    if(prepOk && uploadSurfTris)
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftSurfaceTri>(tCache.surfTriSlot.buffer(), Span<GpuPhysicsSoftSurfaceTri>(tCache.surfTris), 0u, ResourceStates::UnorderedAccess);
+    if(prepOk && uploadRestRel)
+        prepOk = this.appendDeferredUploadTyped<f32x4>(tCache.restRelSlot.buffer(), Span<f32x4>(tCache.restRel), 0u, ResourceStates::UnorderedAccess);
+    if(prepOk && initShapeOutNow){
+        Array<f32x4, 2u> initShapeOut;
+        initShapeOut[0u] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        const VectorSingle smQ = SafeNormalizeQuat(softBody.snapshotShapeMatchQuat());
+        initShapeOut[1u] = f32x4(smQ.x, smQ.y, smQ.z, smQ.w);
+        prepOk = this.appendDeferredUploadTyped<f32x4>(inst.shapeOutSlot.buffer(), Span<f32x4>(initShapeOut.data(), 2u), 0u, ResourceStates::UnorderedAccess);
+    }
+    if(prepOk && fieldCount > 0u){
+        this.m_envFieldsGpuValid = false;
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsForceField>(this.m_forceFieldSlot.buffer(), Span<GpuPhysicsForceField>(this.m_forceFieldsScratch), 0u, ResourceStates::UnorderedAccess);
+        if(prepOk && vecGridVec4Count > 0u){
+            this.m_envVecGridGpuValid = false;
+            prepOk = this.appendDeferredUploadTyped<f32x4>(this.m_forceFieldVecGridSlot.buffer(), Span<f32x4>(this.m_forceFieldVecGridScratch), 0u, ResourceStates::UnorderedAccess);
+        }
+    }
+    if(prepOk && fluidCount > 0u){
+        this.m_envFluidsGpuValid = false;
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsFluidVolume>(this.m_fluidVolumeSlot.buffer(), Span<GpuPhysicsFluidVolume>(this.m_fluidVolumesScratch), 0u, ResourceStates::UnorderedAccess);
+    }
+    if(prepOk && waveVec4Count > 0u){
+        this.m_envWavesGpuValid = false;
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWaveSlot.buffer(), Span<GpuPhysicsFluidGerstnerWave>(this.m_gerstnerWavesScratch), 0u, ResourceStates::UnorderedAccess);
+    }
+    if(prepOk && worldShapeCount > 0u){
+        prepOk =
+            this.appendDeferredUploadTyped<GpuPhysicsBodyPose>(this.m_softWorldPoseSlot.buffer(), Span<GpuPhysicsBodyPose>(this.m_softWorldPosesScratch), 0u, ResourceStates::UnorderedAccess)
+            && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_softWorldShapeSlot.buffer(), Span<GpuPhysicsShapeProxy>(this.m_softWorldShapesScratch), 0u, ResourceStates::UnorderedAccess)
+            && this.appendDeferredUploadTyped<GpuPhysicsShapeAabb>(this.m_softWorldAabbSlot.buffer(), Span<GpuPhysicsShapeAabb>(this.m_softWorldAabbsScratch), 0u, ResourceStates::UnorderedAccess)
+        ;
+    }
+    if(prepOk)
+        prepOk = this.appendDeferredStaticGeomTailUploads(hullUpOff, nodeUpOff, triUpOff, uploadHulls, uploadNodes, uploadTris);
+    if(!prepOk){
+        this.m_deferredUploads.resize(rollbackUp);
+        this.m_deferredClears.resize(rollbackClr);
+        this.m_deferredComputeUses.resize(rollbackUse);
+        this.m_deferredUploadBytes.resize(rollbackBytes);
+        return false;
+    }
+
+    const u32 subSteps = Max(softBody.subSteps, 1u);
+    const u32 solverIters = Max(softBody.solverIterations, 1u);
+    const f32 h = dt / cast<f32>(subSteps);
+    const f32 shapeBlend = softBody.computeShapeMatchFixedBlend(softBody.shapeMatchingStiffness, h);
+    const f32 pressureTargetVol = softBody.pressureCoeff * softBody.restSurfaceVolume;
+
+    op.softBodyParams.posHandles[startPosIdx] = inst.posSlots[startPosIdx].handle();
+    if(needPosTmp)
+        op.softBodyParams.posHandles[1u - startPosIdx] = inst.posSlots[1u - startPosIdx].handle();
+    op.softBodyParams.stateBuf = inst.stateSlot.handle();
+    op.softBodyParams.statsBuf = inst.statsSlot.handle();
+    if(wantSelfCollide){
+        op.softBodyParams.scHeads = this.m_softScHeadSlot.handle();
+        op.softBodyParams.scNext = this.m_softScNextSlot.handle();
+        op.softBodyParams.adjRanges = tCache.adjRangeSlot.handle();
+        if(!tCache.adjList.empty())
+            op.softBodyParams.adjList = tCache.adjListSlot.handle();
+    }
+    if(distCount > 0u)
+        op.softBodyParams.distCons = tCache.distConSlot.handle();
+    if(volCount > 0u)
+        op.softBodyParams.volCons = tCache.volConSlot.handle();
+    if(bendCount > 0u)
+        op.softBodyParams.bendCons = tCache.bendConSlot.handle();
+    if(tetherCount > 0u)
+        op.softBodyParams.tetherCons = tCache.tetherConSlot.handle();
+    if(goalCount > 0u)
+        op.softBodyParams.goals = this.m_softGoalSlot.handle();
+    if(backstopCount > 0u){
+        op.softBodyParams.backstops = this.m_softBackstopSlot.handle();
+        op.softBodyParams.bsRanges = this.m_softBsRangeSlot.handle();
+    }
+    if(wantAeroOrPressure){
+        op.softBodyParams.aeroRanges = tCache.aeroRangeSlot.handle();
+        if(!tCache.aeroList.empty())
+            op.softBodyParams.aeroList = tCache.aeroListSlot.handle();
+        op.softBodyParams.surfTris = tCache.surfTriSlot.handle();
+    }
+    if(wantShapeMatch)
+        op.softBodyParams.restRel = tCache.restRelSlot.handle();
+    if(wantShapeMatch || wantPressure)
+        op.softBodyParams.shapeOut = inst.shapeOutSlot.handle();
+    if(wantPressure)
+        op.softBodyParams.pressureGrad = this.m_softPressureGradSlot.handle();
+    if(fieldCount > 0u){
+        op.softBodyParams.fields = this.m_forceFieldSlot.handle();
+        if(vecGridVec4Count > 0u)
+            op.softBodyParams.vecGrids = this.m_forceFieldVecGridSlot.handle();
+    }
+    if(fluidCount > 0u)
+        op.softBodyParams.fluids = this.m_fluidVolumeSlot.handle();
+    if(waveVec4Count > 0u)
+        op.softBodyParams.gerstnerWaves = this.m_gerstnerWaveSlot.handle();
+    if(worldShapeCount > 0u){
+        op.softBodyParams.worldShapes = this.m_softWorldShapeSlot.handle();
+        op.softBodyParams.worldPoses = this.m_softWorldPoseSlot.handle();
+        op.softBodyParams.worldAabbs = this.m_softWorldAabbSlot.handle();
+    }
+    if(useResidentAwakeShapes){
+        op.softBodyParams.resPoses = this.m_bodyPoseSlot.handle();
+        op.softBodyParams.resShapes = this.m_shapeSlot.handle();
+        op.softBodyParams.resAabbs = this.m_shapeAabbSlot.handle();
+    }
+    if(anyWorldShapes){
+        if(this.m_geomArenaSlot.hasValidView())
+            op.softBodyParams.hullVerts = this.m_geomArenaSlot.handle();
+        if(this.m_meshNodeSlot.hasValidUav())
+            op.softBodyParams.meshNodes = this.m_meshNodeSlot.handle();
+        if(this.m_meshTriSlot.hasValidUav())
+            op.softBodyParams.meshTris = this.m_meshTriSlot.handle();
+    }
+    op.softBodyParams.distSlices = tCache.distSlices;
+    op.softBodyParams.volSlices = tCache.volSlices;
+    op.softBodyParams.bendSlices = tCache.bendSlices;
+    op.softBodyParams.tetherSlices = tCache.tetherSlices;
+    op.softBodyParams.startPosIdx = startPosIdx;
+    op.softBodyParams.subSteps = subSteps;
+    op.softBodyParams.solverIters = solverIters;
+    op.softBodyParams.particleCount = particleCount;
+    op.softBodyParams.goalCount = goalCount;
+    op.softBodyParams.backstopCount = backstopCount;
+    op.softBodyParams.surfTriCount = surfTriCount;
+    op.softBodyParams.fieldCount = fieldCount;
+    op.softBodyParams.fluidCount = fluidCount;
+    op.softBodyParams.worldShapeCount = worldShapeCount;
+    op.softBodyParams.useResidentAwakeShapes = useResidentAwakeShapes;
+    op.softBodyParams.resAwakeShapeOffset = this.m_resAwakeShapeOffset;
+    op.softBodyParams.resAwakeShapeCount = this.m_resAwakeShapeCount;
+    op.softBodyParams.needPosTmp = needPosTmp;
+    op.softBodyParams.wantAero = wantAero;
+    op.softBodyParams.wantPressure = wantPressure;
+    op.softBodyParams.wantShapeMatch = wantShapeMatch;
+    op.softBodyParams.wantSelfCollide = wantSelfCollide;
+    op.softBodyParams.scTableSize = scTableSize;
+    op.softBodyParams.dt = dt;
+    op.softBodyParams.timeSec = timeSec;
+    op.softBodyParams.damping = softBody.damping;
+    op.softBodyParams.aerodynamicDrag = softBody.aerodynamicDrag;
+    op.softBodyParams.liftCoeff = softBody.liftCoeff;
+    op.softBodyParams.windVelocity = f32x4(softBody.windVelocity.x, softBody.windVelocity.y, softBody.windVelocity.z, 0.0f);
+    op.softBodyParams.particleRadius = softBody.particleRadius;
+    op.softBodyParams.gravity = f32x4(world.m_def.gravity.x, world.m_def.gravity.y, world.m_def.gravity.z, 0.0f);
+    op.softBodyParams.surfaceRestitution = softBody.surfaceMaterial.restitution;
+    op.softBodyParams.surfaceFriction = softBody.surfaceMaterial.friction;
+    op.softBodyParams.shapeMatchBlend = shapeBlend;
+    op.softBodyParams.shapeMatchCompliance = softBody.shapeMatchingCompliance;
+    op.softBodyParams.pressureTargetVol = pressureTargetVol;
+    op.softBodyParams.pressureCompliance = softBody.pressureCompliance;
+    op.softBodyParams.selfCollisionStiffness = softBody.selfCollisionStiffness;
+    op.softBodyParams.selfCollisionRadius = scRadius;
+    op.softBodyParams.selfCollisionFriction = softBody.selfCollisionFriction;
+    op.softBodyParams.softCatBits = softBody.collisionFilter.categoryBits;
+    op.softBodyParams.softMaskBits = softBody.collisionFilter.maskBits;
+    op.softBodyParams.softGroupIndex = softBody.collisionFilter.groupIndex;
+
+    this.appendDeferredUse(inst.posSlots[startPosIdx].buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    if(needPosTmp)
+        this.appendDeferredUse(inst.posSlots[1u - startPosIdx].buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    this.appendDeferredUse(inst.stateSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    this.appendDeferredUse(inst.statsSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write);
+    if(wantSelfCollide){
+        this.appendDeferredUse(this.m_softScHeadSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+        this.appendDeferredUse(this.m_softScNextSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+        this.appendDeferredUse(tCache.adjRangeSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        if(!tCache.adjList.empty())
+            this.appendDeferredUse(tCache.adjListSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    }
+    if(distCount > 0u)
+        this.appendDeferredUse(tCache.distConSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    if(volCount > 0u)
+        this.appendDeferredUse(tCache.volConSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    if(bendCount > 0u)
+        this.appendDeferredUse(tCache.bendConSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    if(tetherCount > 0u)
+        this.appendDeferredUse(tCache.tetherConSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    if(goalCount > 0u)
+        this.appendDeferredUse(this.m_softGoalSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    if(backstopCount > 0u){
+        this.appendDeferredUse(this.m_softBackstopSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        this.appendDeferredUse(this.m_softBsRangeSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    }
+    if(wantAeroOrPressure){
+        this.appendDeferredUse(tCache.aeroRangeSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        if(!tCache.aeroList.empty())
+            this.appendDeferredUse(tCache.aeroListSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        this.appendDeferredUse(tCache.surfTriSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    }
+    if(wantShapeMatch)
+        this.appendDeferredUse(tCache.restRelSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    if(wantShapeMatch || wantPressure)
+        this.appendDeferredUse(inst.shapeOutSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    if(wantPressure)
+        this.appendDeferredUse(this.m_softPressureGradSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    if(fieldCount > 0u){
+        this.appendDeferredUse(this.m_forceFieldSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        if(vecGridVec4Count > 0u)
+            this.appendDeferredUse(this.m_forceFieldVecGridSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    }
+    if(fluidCount > 0u)
+        this.appendDeferredUse(this.m_fluidVolumeSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    if(waveVec4Count > 0u)
+        this.appendDeferredUse(this.m_gerstnerWaveSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    if(worldShapeCount > 0u){
+        this.appendDeferredUse(this.m_softWorldPoseSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        this.appendDeferredUse(this.m_softWorldShapeSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        this.appendDeferredUse(this.m_softWorldAabbSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    }
+    if(useResidentAwakeShapes){
+        this.appendDeferredUse(this.m_bodyPoseSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+        this.appendDeferredUse(this.m_shapeSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        this.appendDeferredUse(this.m_shapeAabbSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    }
+    if(anyWorldShapes){
+        if(this.m_geomArenaSlot.hasValidView())
+            this.appendDeferredUse(this.m_geomArenaSlot.buffer(), ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
+        if(this.m_meshNodeSlot.hasValidUav())
+            this.appendDeferredUse(this.m_meshNodeSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        if(this.m_meshTriSlot.hasValidUav())
+            this.appendDeferredUse(this.m_meshTriSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    }
+
+    const u64 nextStepStamp = inst.stepCounter + 1u;
+    op.hasSoftBodyWrite = true;
+    op.softBodyInstanceId = instanceId;
+    op.readbackSoftStats = true;
+    op.softStatsBuf = inst.statsSlot.buffer();
+    op.softBodyStepStamp = nextStepStamp;
+    op.uploadCount = this.m_deferredUploads.size() - op.uploadBegin;
+    op.clearCount = this.m_deferredClears.size() - op.clearBegin;
+    op.useCount = this.m_deferredComputeUses.size() - op.useBegin;
+    this.m_pendingDeferredOps.push_back(op);
+
+    if(uploadDistCons)
+        tCache.distGpuValid = true;
+    if(uploadVolCons)
+        tCache.volGpuValid = true;
+    if(uploadBendCons)
+        tCache.bendGpuValid = true;
+    if(uploadTetherCons)
+        tCache.tetherGpuValid = true;
+    if(uploadAdj)
+        tCache.adjGpuValid = true;
+    if(uploadAero)
+        tCache.aeroGpuValid = true;
+    if(uploadSurfTris)
+        tCache.surfTriGpuValid = true;
+    if(uploadRestRel)
+        tCache.restRelGpuValid = true;
+    if(uploadHulls)
+        this.m_geomArenaUploadedBytes = cast<u32>(this.m_cachedGeomArenaBytes.size());
+    if(uploadNodes)
+        this.m_meshNodeUploadedCount = cast<u32>(this.m_cachedMeshNodes.size());
+    if(uploadTris)
+        this.m_meshTriUploadedCount = cast<u32>(this.m_cachedMeshTris.size());
+    if(
+        cast<usize>(this.m_geomArenaUploadedBytes) >= this.m_cachedGeomArenaBytes.size()
+        && cast<usize>(this.m_meshNodeUploadedCount) >= this.m_cachedMeshNodes.size()
+        && cast<usize>(this.m_meshTriUploadedCount) >= this.m_cachedMeshTris.size()
+    )
+        this.m_staticGeomDirtyUpload = false;
+
+    inst.hasPendingDeferredWrite = true;
+    inst.activePosIndex = finalPosIdx;
+    inst.stepCounter = nextStepStamp;
+    ++inst.gpuDeformRevision;
+    inst.gpuResidentValid = true;
+    inst.particleCount = particleCount;
+    inst.syncedTopologyVersion = softBody.topologyVersion;
+    if(initShapeOutNow)
+        inst.shapeOutInitialized = true;
+
+    const f32 pad = Max(0.01f, softBody.particleRadius);
+    const VectorSingle padVec(pad, pad, pad, 0.0f);
+    if(!this.shouldDeferToUnifiedFrameGraph()){
+        if(!this.flushPendingFrameGraphTasksStandalone())
+            return false;
+    }
+    if(needUploadParticles){
+        inst.cachedWorldAabb = Aabb3D(sbMin - padVec, sbMax + padVec);
+        inst.hasCachedWorldAabb = true;
+        inst.cachedMaxVelSq = maxVelSq;
+    }
+    inst.gpuDirtyCpu = true;
+    ++softBody.deformVersion;
+    inst.syncedCpuDeformVersion = softBody.deformVersion;
+    outWorldAabb = inst.cachedWorldAabb;
+    if(inst.lastStatsStepStamp > 0u){
+        softBody.updatePostStepSleepFromMaxSpeedSq(dt, inst.cachedMaxVelSq);
+    }
+    else{
+        const f32 awakeSpeed = Max(0.0f, softBody.sleepLinearThreshold) + 1.0f;
+        softBody.updatePostStepSleepFromMaxSpeedSq(dt, awakeSpeed * awakeSpeed);
+    }
+    return true;
+}
+
+b8 PhysicsGpuDispatcherState::collideSoftBodiesGpu(
+    in u64 idA,
+    mut SoftBody sbA,
+    in u64 idB,
+    mut SoftBody sbB,
+    in f32 friction,
+    in f32 stiffness
+){
+    if(idA == idB)
+        return false;
+    f32 rA = sbA.particleRadius;
+    if(sbA.selfCollisionRadius > 0.0f)
+        rA = sbA.selfCollisionRadius;
+    f32 rB = sbB.particleRadius;
+    if(sbB.selfCollisionRadius > 0.0f)
+        rB = sbB.selfCollisionRadius;
+    const f32 minDist = rA + rB;
+    if(minDist <= 1.0e-5f)
+        return true;
+
+    const auto itA = this.m_softBodyInstances.find(idA);
+    const auto itB = this.m_softBodyInstances.find(idB);
+    if(itA == this.m_softBodyInstances.end() || itB == this.m_softBodyInstances.end())
+        return false;
+    mut SoftBodyGpuInstanceSlot instA = itA.value();
+    mut SoftBodyGpuInstanceSlot instB = itB.value();
+
+    const u32 pCountA = instA.particleCount;
+    const u32 pCountB = instB.particleCount;
+    if(
+        !instA.gpuResidentValid
+        || !instB.gpuResidentValid
+        || pCountA == 0u
+        || pCountB == 0u
+        || cast<usize>(pCountA) != sbA.particles.size()
+        || cast<usize>(pCountB) != sbB.particles.size()
+        || instA.syncedTopologyVersion != sbA.topologyVersion
+        || instB.syncedTopologyVersion != sbB.topologyVersion
+        || instA.syncedCpuDeformVersion != sbA.deformVersion
+        || instB.syncedCpuDeformVersion != sbB.deformVersion
+    )
+        return false;
+
+    const u32 startIdxA = instA.activePosIndex & 1u;
+    const u32 outIdxA = 1u - startIdxA;
+    const u32 startIdxB = instB.activePosIndex & 1u;
+    const u32 outIdxB = 1u - startIdxB;
+    if(
+        !instA.posSlots[startIdxA].hasValidUav()
+        || !instA.stateSlot.hasValidUav()
+        || !instA.statsSlot.hasValidUav()
+        || !instB.posSlots[startIdxB].hasValidUav()
+        || !instB.stateSlot.hasValidUav()
+        || !instB.statsSlot.hasValidUav()
+    )
+        return false;
+
+    if(!this.validateResources() || !this.isReady() || !this.ensureSoftPairwiseCollidePipelines())
+        return false;
+
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!heap.isInitialized())
+        return false;
+
+    b8 unusedPosRealloc = false;
+    if(!this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_pos_out_a", idA, outIdxA, instA.posBufferGen, instA.lastConsumerToken, pCountA, instA.posSlots[outIdxA], unusedPosRealloc))
+        return false;
+    if(!this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_pos_out_b", idB, outIdxB, instB.posBufferGen, instB.lastConsumerToken, pCountB, instB.posSlots[outIdxB], unusedPosRealloc))
+        return false;
+
+    const u32 maxParticles = Max(pCountA, pCountB);
+    const u32 scTableSize = ComputeNextPow2AtLeast2(Max(maxParticles * 2u, 64u));
+    if(
+        !this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_sc_head"), scTableSize, false, this.m_softScHeadSlot)
+        || !this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_sc_next"), maxParticles, false, this.m_softScNextSlot)
+        || !this.ensureTypedBuffer<i32>(graphics, device, heap, Name("physics/gpu/soft_pair_delta_a"), pCountA * 4u, false, this.m_softPairDeltaASlot)
+        || !this.ensureTypedBuffer<i32>(graphics, device, heap, Name("physics/gpu/soft_pair_delta_b"), pCountB * 4u, false, this.m_softPairDeltaBSlot)
+    )
+        return false;
+
+    const usize topoIdxA = this.acquireAndPopulateSoftBodyTopoSlot(heap, sbA, pCountA, instA.cachedFixedHash);
+    const usize topoIdxB = this.acquireAndPopulateSoftBodyTopoSlot(heap, sbB, pCountB, instB.cachedFixedHash);
+    const b8 sameTopo = (topoIdxA == topoIdxB);
+    mut SoftBodyGpuTopoCacheSlot tCacheA = this.m_softTopoCacheSlots[topoIdxA];
+    mut SoftBodyGpuTopoCacheSlot tCacheB = this.m_softTopoCacheSlots[topoIdxB];
+
+    const u32 edgeCountA = cast<u32>(tCacheA.distCons.size());
+    const u32 surfTriCountA = cast<u32>(tCacheA.surfTris.size());
+    const u32 edgeCountB = cast<u32>(tCacheB.distCons.size());
+    const u32 surfTriCountB = cast<u32>(tCacheB.surfTris.size());
+
+    b8 uploadDistA = false;
+    b8 uploadSurfA = false;
+    if(edgeCountA > 0u){
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_dist_constraints"), edgeCountA, tCacheA.distGpuValid, tCacheA.distConSlot, uploadDistA))
+            return false;
+    }
+    if(surfTriCountA > 0u){
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftSurfaceTri>(graphics, device, heap, Name("physics/gpu/soft_surf_tris"), surfTriCountA, tCacheA.surfTriGpuValid, tCacheA.surfTriSlot, uploadSurfA))
+            return false;
+    }
+
+    b8 uploadDistB = false;
+    b8 uploadSurfB = false;
+    if(!sameTopo){
+        if(edgeCountB > 0u){
+            if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_dist_constraints"), edgeCountB, tCacheB.distGpuValid, tCacheB.distConSlot, uploadDistB))
+                return false;
+        }
+        if(surfTriCountB > 0u){
+            if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftSurfaceTri>(graphics, device, heap, Name("physics/gpu/soft_surf_tris"), surfTriCountB, tCacheB.surfTriGpuValid, tCacheB.surfTriSlot, uploadSurfB))
+                return false;
+        }
+    }
+
+    if(!this.m_pendingDeferredOps.empty()){
+        if(
+            this.countQueuedSoftStatsReadbacks(idA) >= instA.statsRing.freeSlotCount(device)
+            || this.countQueuedSoftStatsReadbacks(idB) >= instB.statsRing.freeSlotCount(device)
+        ){
+            if(!this.flushPendingFrameGraphTasksStandalone())
+                return false;
+        }
+    }
+
+    const usize rollbackUp = this.m_deferredUploads.size();
+    const usize rollbackClr = this.m_deferredClears.size();
+    const usize rollbackUse = this.m_deferredComputeUses.size();
+    const usize rollbackBytes = this.m_deferredUploadBytes.size();
+
+    PhysicsDeferredGpuOp op;
+    op.kind = PhysicsDeferredOpKind::SoftBodyPairwiseCollide;
+    op.markerLabel = "Physics Soft Body Pairwise Collide";
+    op.uploadBegin = rollbackUp;
+    op.clearBegin = rollbackClr;
+    op.useBegin = rollbackUse;
+
+    b8 prepOk = true;
+    if(uploadDistA)
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCacheA.distConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCacheA.distCons), 0u, ResourceStates::UnorderedAccess);
+    if(prepOk && uploadSurfA)
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftSurfaceTri>(tCacheA.surfTriSlot.buffer(), Span<GpuPhysicsSoftSurfaceTri>(tCacheA.surfTris), 0u, ResourceStates::UnorderedAccess);
+    if(prepOk && uploadDistB)
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftConstraint>(tCacheB.distConSlot.buffer(), Span<GpuPhysicsSoftConstraint>(tCacheB.distCons), 0u, ResourceStates::UnorderedAccess);
+    if(prepOk && uploadSurfB)
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsSoftSurfaceTri>(tCacheB.surfTriSlot.buffer(), Span<GpuPhysicsSoftSurfaceTri>(tCacheB.surfTris), 0u, ResourceStates::UnorderedAccess);
+    if(!prepOk){
+        this.m_deferredUploads.resize(rollbackUp);
+        this.m_deferredClears.resize(rollbackClr);
+        this.m_deferredComputeUses.resize(rollbackUse);
+        this.m_deferredUploadBytes.resize(rollbackBytes);
+        return false;
+    }
+
+    op.softBodyPairwiseParams.posAIn = instA.posSlots[startIdxA].handle();
+    op.softBodyPairwiseParams.posAOut = instA.posSlots[outIdxA].handle();
+    op.softBodyPairwiseParams.stateA = instA.stateSlot.handle();
+    op.softBodyPairwiseParams.statsA = instA.statsSlot.handle();
+    op.softBodyPairwiseParams.deltasA = this.m_softPairDeltaASlot.handle();
+    op.softBodyPairwiseParams.posBIn = instB.posSlots[startIdxB].handle();
+    op.softBodyPairwiseParams.posBOut = instB.posSlots[outIdxB].handle();
+    op.softBodyPairwiseParams.stateB = instB.stateSlot.handle();
+    op.softBodyPairwiseParams.statsB = instB.statsSlot.handle();
+    op.softBodyPairwiseParams.deltasB = this.m_softPairDeltaBSlot.handle();
+    op.softBodyPairwiseParams.scHeads = this.m_softScHeadSlot.handle();
+    op.softBodyPairwiseParams.scNext = this.m_softScNextSlot.handle();
+    if(edgeCountA > 0u)
+        op.softBodyPairwiseParams.distConsA = tCacheA.distConSlot.handle();
+    if(surfTriCountA > 0u)
+        op.softBodyPairwiseParams.surfTrisA = tCacheA.surfTriSlot.handle();
+    if(edgeCountB > 0u)
+        op.softBodyPairwiseParams.distConsB = tCacheB.distConSlot.handle();
+    if(surfTriCountB > 0u)
+        op.softBodyPairwiseParams.surfTrisB = tCacheB.surfTriSlot.handle();
+    op.softBodyPairwiseParams.pCountA = pCountA;
+    op.softBodyPairwiseParams.edgeCountA = edgeCountA;
+    op.softBodyPairwiseParams.surfTriCountA = surfTriCountA;
+    op.softBodyPairwiseParams.pCountB = pCountB;
+    op.softBodyPairwiseParams.edgeCountB = edgeCountB;
+    op.softBodyPairwiseParams.surfTriCountB = surfTriCountB;
+    op.softBodyPairwiseParams.scTableSize = scTableSize;
+    op.softBodyPairwiseParams.minDist = minDist;
+    op.softBodyPairwiseParams.stiffness = Clamp(stiffness, 0.0f, 1.0f);
+    op.softBodyPairwiseParams.friction = Clamp(friction, 0.0f, 1.0f);
+
+    this.appendDeferredUse(instA.posSlots[startIdxA].buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    this.appendDeferredUse(instA.posSlots[outIdxA].buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    this.appendDeferredUse(instA.stateSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    this.appendDeferredUse(instA.statsSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    this.appendDeferredUse(instB.posSlots[startIdxB].buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    this.appendDeferredUse(instB.posSlots[outIdxB].buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    this.appendDeferredUse(instB.stateSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    this.appendDeferredUse(instB.statsSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    this.appendDeferredUse(this.m_softScHeadSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    this.appendDeferredUse(this.m_softScNextSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    this.appendDeferredUse(this.m_softPairDeltaASlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    this.appendDeferredUse(this.m_softPairDeltaBSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    if(edgeCountA > 0u)
+        this.appendDeferredUse(tCacheA.distConSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    if(surfTriCountA > 0u)
+        this.appendDeferredUse(tCacheA.surfTriSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    if(!sameTopo){
+        if(edgeCountB > 0u)
+            this.appendDeferredUse(tCacheB.distConSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+        if(surfTriCountB > 0u)
+            this.appendDeferredUse(tCacheB.surfTriSlot.buffer(), ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read);
+    }
+
+    const u64 nextStepStampA = instA.stepCounter + 1u;
+    const u64 nextStepStampB = instB.stepCounter + 1u;
+    op.hasSoftBodyWrite = true;
+    op.softBodyInstanceId = idA;
+    op.readbackSoftStats = true;
+    op.softStatsBuf = instA.statsSlot.buffer();
+    op.softBodyStepStamp = nextStepStampA;
+    op.hasSoftBodyWriteB = true;
+    op.softBodyInstanceIdB = idB;
+    op.readbackSoftStatsB = true;
+    op.softStatsBufB = instB.statsSlot.buffer();
+    op.softBodyStepStampB = nextStepStampB;
+    op.uploadCount = this.m_deferredUploads.size() - op.uploadBegin;
+    op.clearCount = this.m_deferredClears.size() - op.clearBegin;
+    op.useCount = this.m_deferredComputeUses.size() - op.useBegin;
+    this.m_pendingDeferredOps.push_back(op);
+
+    if(uploadDistA)
+        tCacheA.distGpuValid = true;
+    if(uploadSurfA)
+        tCacheA.surfTriGpuValid = true;
+    if(uploadDistB)
+        tCacheB.distGpuValid = true;
+    if(uploadSurfB)
+        tCacheB.surfTriGpuValid = true;
+
+    instA.hasPendingDeferredWrite = true;
+    instA.activePosIndex = outIdxA;
+    instA.stepCounter = nextStepStampA;
+    ++instA.gpuDeformRevision;
+    instA.gpuDirtyCpu = true;
+
+    instB.hasPendingDeferredWrite = true;
+    instB.activePosIndex = outIdxB;
+    instB.stepCounter = nextStepStampB;
+    ++instB.gpuDeformRevision;
+    instB.gpuDirtyCpu = true;
+
+    if(!this.shouldDeferToUnifiedFrameGraph()){
+        if(!this.flushPendingFrameGraphTasksStandalone())
+            return false;
+    }
+
+    if(sbA.isSleeping)
+        sbA.wake();
+    ++sbA.deformVersion;
+    instA.syncedCpuDeformVersion = sbA.deformVersion;
+
+    if(sbB.isSleeping)
+        sbB.wake();
+    ++sbB.deformVersion;
+    instB.syncedCpuDeformVersion = sbB.deformVersion;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

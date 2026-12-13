@@ -3,7 +3,7 @@
 
 
 #include "impl/assets_graphics/common/shader_math.adhd"
-#include "hw_binding_slots.adhd"
+#include "photon_binding_slots.adhd"
 #include "caustic_photon_common.adhd"
 #include "impl/ecs_render/raytrace/constants.adhd"
 #include "impl/ecs_render/shadow/shadow_surface.adhd"
@@ -331,3 +331,4 @@ void NwbCausticFastTracePhoton(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

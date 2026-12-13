@@ -1,0 +1,537 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ShapeCastInput PhysicsWorld::makeSubShapeCastInput(in ShapeCastInput baseInput, in Transform3D relXf)const{
+    ShapeCastInput sub = baseInput;
+    const VectorSingle originPos(baseInput.originTransform.position);
+    const VectorSingle originRot = SafeNormalizeQuat(VectorSingle(baseInput.originTransform.rotation));
+    const VectorSingle relPos(relXf.position);
+    const VectorSingle relRot = SafeNormalizeQuat(VectorSingle(relXf.rotation));
+    const VectorSingle subStartPos = originPos + Vector3Rotate(relPos, originRot);
+    const VectorSingle subStartRot = SafeNormalizeQuat(QuaternionMultiply(originRot, relRot));
+    sub.originTransform = Transform3D(subStartPos, subStartRot);
+    if(baseInput.hasRotation){
+        const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(baseInput.endRotation));
+        const VectorSingle subEndPos = originPos + VectorSingle(baseInput.translation) + Vector3Rotate(relPos, endRot);
+        sub.translation = f32x4(subEndPos - subStartPos, 0.0f);
+        sub.endRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(endRot, relRot)));
+    }
+    return sub;
+}
+
+b8 PhysicsWorld::tryCollideQueryShapeAt(
+    in Shape queryShape,
+    in VectorSingle pA,
+    in VectorSingle rA,
+    in VectorSingle qLMin,
+    in VectorSingle qLMax,
+    in Shape targetShape,
+    in VectorSingle targetPos,
+    in VectorSingle targetRot,
+    in VectorSingle tWMin,
+    in VectorSingle tWMax,
+    in f32 safeMaxDist,
+    in ShapeId queryShapeId,
+    in ShapeId targetShapeId,
+    mut Manifold outManifold
+)const{
+    VectorSingle qWMin(0.0f);
+    VectorSingle qWMax(0.0f);
+    TransformLocalAabbValuesToWorld(qLMin, qLMax, 0.0f, pA, rA, qWMin, qWMax);
+    if(!AabbOverlapsValues(qWMin, qWMax, tWMin, tWMax))
+        return false;
+    Manifold candP;
+    FixedVector<Manifold, s_MaxExtraManifoldsPerContact> extras;
+    CollideShapePairMulti(
+        queryShape,
+        pA,
+        rA,
+        targetShape,
+        targetPos,
+        targetRot,
+        safeMaxDist,
+        this.m_hullShapes,
+        this.m_meshShapes,
+        this.m_heightfieldShapes,
+        this.m_compoundShapes,
+        this.m_scaledShapes,
+        this.m_chainShapes,
+        this.m_sdfShapes,
+        queryShapeId,
+        targetShapeId,
+        this.m_triangleFilterCallback,
+        this.m_subShapeFilterCallback,
+        this.m_def.broadPhaseLayerMasks,
+        candP,
+        extras
+    );
+    if(candP.pointCount() == 0u && extras.empty())
+        return false;
+    if(candP.pointCount() > 0u)
+        outManifold = candP;
+    else
+        outManifold = extras[0u];
+    return true;
+}
+
+LocalRayHit PhysicsWorld::sweepNonConvexQueryShapeAgainstTarget(
+    in Shape queryShape,
+    in ShapeId queryShapeId,
+    in VectorSingle startPos,
+    in VectorSingle startRot,
+    in VectorSingle trans,
+    in b8 hasRotation,
+    in VectorSingle endRot,
+    in f32 inflateRadius,
+    in Shape targetShape,
+    in ShapeId targetShapeId,
+    in VectorSingle targetPos,
+    in VectorSingle targetRot,
+    in f32 maxFrac,
+    mut u32 outTriIdx,
+    mut u32 outSubIdx
+)const{
+    outTriIdx = s_NullIndex;
+    outSubIdx = s_NullIndex;
+    LocalRayHit outHit;
+    if(maxFrac < 0.0f)
+        return outHit;
+
+    const f32 safeMaxDist = Max(0.0f, inflateRadius);
+    VectorSingle qEnd = startRot;
+    if(hasRotation){
+        qEnd = SafeNormalizeQuat(endRot);
+        if(Dot(startRot, qEnd) < 0.0f)
+            qEnd = -qEnd;
+    }
+    const VectorSingle endPos = startPos + VectorSingle(trans, 0.0f);
+    VectorSingle qLMin(0.0f);
+    VectorSingle qLMax(0.0f);
+    ComputeShapeLocalAabbCachedValues(queryShape, this.m_hullShapes, this.m_hullLocalAabbs, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, qLMin, qLMax);
+    VectorSingle tLMin(0.0f);
+    VectorSingle tLMax(0.0f);
+    ComputeShapeLocalAabbCachedValues(targetShape, this.m_hullShapes, this.m_hullLocalAabbs, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, tLMin, tLMax);
+    VectorSingle tWMin(0.0f);
+    VectorSingle tWMax(0.0f);
+    TransformLocalAabbValuesToWorld(tLMin, tLMax, safeMaxDist + s_LinearSlop, targetPos, targetRot, tWMin, tWMax);
+
+    Manifold hitM0;
+    if(this.tryCollideQueryShapeAt(queryShape, startPos, startRot, qLMin, qLMax, targetShape, targetPos, targetRot, tWMin, tWMax, safeMaxDist, queryShapeId, targetShapeId, hitM0)){
+        outTriIdx = hitM0.materialTriangleB;
+        outSubIdx = hitM0.materialSubShapeB;
+        VectorSingle hitPt(0.0f);
+        if(hitM0.pointCount() > 0u)
+            hitPt = hitM0.points[0u].point();
+        const VectorSingle hitN = SafeNormalizeVec3(hitM0.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outHit.pointFraction = f32x4(hitPt, 0.0f);
+        outHit.normalHit = f32x3_u32(hitN, 1u);
+        return outHit;
+    }
+    if(maxFrac <= 0.0f)
+        return outHit;
+
+    const VectorSingle qExt = qLMax - qLMin;
+    const VectorSingle tExt = tLMax - tLMin;
+    const f32 minDimQ = Max(0.02f, Min(qExt.x, Min(qExt.y, qExt.z)));
+    const f32 minDimT = Max(0.02f, Min(tExt.x, Min(tExt.y, tExt.z)));
+    const f32 minDim = Min(minDimQ, minDimT);
+    const f32 maxDimQ = Max(qExt.x, Max(qExt.y, qExt.z));
+    const f32 travelLen = Length(VectorSingle(trans, 0.0f).xyz) * maxFrac;
+    f32 rotTravel = 0.0f;
+    if(hasRotation){
+        const f32 qDot = Abs(Dot(startRot, qEnd));
+        rotTravel = Sqrt(Max(0.0f, 1.0f - qDot)) * maxDimQ * maxFrac;
+    }
+    const f32 estSteps = ((travelLen + rotTravel) / (0.5f * minDim)) + 8.0f;
+    const u32 stepCount = Clamp(cast<u32>(estSteps + 0.5f), 16u, 128u);
+    f32 prevT = 0.0f;
+    f32 hitT = maxFrac;
+    b8 found = false;
+    Manifold hitManifold;
+    for(u32 k = 1u; k <= stepCount; ++k){
+        const f32 t = maxFrac * (cast<f32>(k) / cast<f32>(stepCount));
+        VectorSingle pA(0.0f);
+        VectorSingle rA(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(startPos, endPos, startRot, qEnd, VectorSingle(0.0f), t, pA, rA);
+        if(this.tryCollideQueryShapeAt(queryShape, pA, rA, qLMin, qLMax, targetShape, targetPos, targetRot, tWMin, tWMax, safeMaxDist, queryShapeId, targetShapeId, hitManifold)){
+            found = true;
+            hitT = t;
+            break;
+        }
+        prevT = t;
+    }
+    if(!found)
+        return outHit;
+
+    f32 lo = prevT;
+    f32 hi = hitT;
+    for(u32 bi = 0u; bi < 10u; ++bi){
+        const f32 mid = 0.5f * (lo + hi);
+        VectorSingle pA(0.0f);
+        VectorSingle rA(0.0f, 0.0f, 0.0f, 1.0f);
+        NwbPhysicsEvalSweepPose(startPos, endPos, startRot, qEnd, VectorSingle(0.0f), mid, pA, rA);
+        Manifold candHitM;
+        if(this.tryCollideQueryShapeAt(queryShape, pA, rA, qLMin, qLMax, targetShape, targetPos, targetRot, tWMin, tWMax, safeMaxDist, queryShapeId, targetShapeId, candHitM)){
+            hi = mid;
+            hitManifold = candHitM;
+        }
+        else{
+            lo = mid;
+        }
+    }
+    outTriIdx = hitManifold.materialTriangleB;
+    outSubIdx = hitManifold.materialSubShapeB;
+    VectorSingle hitPt(0.0f);
+    if(hitManifold.pointCount() > 0u)
+        hitPt = hitManifold.points[0u].point();
+    const VectorSingle hitN = SafeNormalizeVec3(hitManifold.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    outHit.pointFraction = f32x4(hitPt, hi);
+    outHit.normalHit = f32x3_u32(hitN, 1u);
+    return outHit;
+}
+
+b8 PhysicsWorld::prepareNonConvexShapeCastQuery(
+    in Shape shape,
+    in ShapeCastInput effInput,
+    mut VectorSingle outStartPos,
+    mut VectorSingle outStartRot,
+    mut VectorSingle outEndRot,
+    mut VectorSingle outTrans,
+    mut u64 outQueryMask,
+    mut u32 outQueryLayerMask,
+    mut u8 outReqNodeFlags,
+    mut VectorSingle outCastCenterOrigin,
+    mut VectorSingle outCastHalfExtent,
+    mut Shape outEffQuery
+)const{
+    outStartPos = VectorSingle(effInput.originTransform.position);
+    const VectorSingle rawStartRot(effInput.originTransform.rotation);
+    const VectorSingle rawEndRot(effInput.endRotation);
+    outTrans = VectorSingle(effInput.translation);
+    if(
+        !IsValidPositionVec3(outStartPos)
+        || !IsFinite(rawStartRot)
+        || !IsFinite(outTrans.xyz)
+        || (effInput.hasRotation && !IsFinite(rawEndRot))
+    )
+        return false;
+    outStartRot = SafeNormalizeQuat(rawStartRot);
+    outEndRot = SafeNormalizeQuat(rawEndRot);
+    outQueryMask = this.broadPhaseQueryMask(effInput.filter);
+    outQueryLayerMask = this.broadPhaseQueryLayerMask(effInput.filter);
+    if(outQueryMask == 0u || outQueryLayerMask == 0u)
+        return false;
+    outReqNodeFlags = s_TreeNodeHasNonSensor;
+    if(effInput.hitSensors)
+        outReqNodeFlags = 0u;
+
+    VectorSingle qMin0(0.0f);
+    VectorSingle qMax0(0.0f);
+    ComputeShapeWorldAabbValues(shape, outStartPos, outStartRot, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, qMin0, qMax0);
+    if(effInput.hasRotation){
+        const VectorSingle aabbCenter0 = (qMin0 + qMax0) * 0.5f;
+        const f32 halfDiag = Length(((qMax0 - qMin0) * 0.5f).xyz) + Max(0.0f, effInput.radius);
+        const VectorSingle rotPadVec(halfDiag, halfDiag, halfDiag, 0.0f);
+        qMin0 = aabbCenter0 - rotPadVec;
+        qMax0 = aabbCenter0 + rotPadVec;
+    }
+    else if(effInput.radius > 0.0f){
+        const VectorSingle radVec(effInput.radius, effInput.radius, effInput.radius, 0.0f);
+        qMin0 = qMin0 - radVec;
+        qMax0 = qMax0 + radVec;
+    }
+    outCastCenterOrigin = (qMin0 + qMax0) * 0.5f;
+    outCastHalfExtent = Max((qMax0 - qMin0) * 0.5f, VectorSingle(0.0f));
+    outEffQuery = shape;
+    outEffQuery.filter = effInput.filter;
+    return true;
+}
+
+void PhysicsWorld::populateNonConvexShapeCastHit(
+    in Shape candShape,
+    in ShapeId sId,
+    in LocalRayHit castHit,
+    in u32 triIdx,
+    in u32 subIdx,
+    mut ShapeCastHit outHit
+)const{
+    outHit.hit = true;
+    outHit.fraction = castHit.fraction();
+    outHit.point = f32x4(castHit.point(), 0.0f);
+    outHit.normal = f32x4(-castHit.normal(), 0.0f);
+    outHit.shapeId = sId;
+    outHit.subShapeIndex = subIdx;
+    outHit.barycentrics = f32x2u(0.0f, 0.0f);
+    b8 candIsChain = (candShape.type == ShapeType::Chain);
+    if(candShape.type == ShapeType::Scaled && candShape.geometryIndex < this.m_scaledShapes.size())
+        candIsChain = (this.m_scaledShapes[candShape.geometryIndex].childType == ShapeType::Chain);
+    if(candIsChain){
+        outHit.segmentIndex = triIdx;
+        outHit.triangleIndex = s_NullIndex;
+    }
+    else{
+        outHit.triangleIndex = triIdx;
+        outHit.segmentIndex = s_NullIndex;
+    }
+}
+
+ShapeCastHit PhysicsWorld::shapeCastClosestShapeImpl(in ShapeId queryShapeId, in ShapeCastInput input, in Optional<ShapeQueryFilterCallback> queryFilter)const{
+    ShapeCastHit best;
+    if(!this.isValidShape(queryShapeId))
+        return best;
+    ShapeCastInput effInput = input;
+    if(!effInput.ignoreShapeId.valid())
+        effInput.ignoreShapeId = queryShapeId;
+    in Shape shape = this.m_shapes[queryShapeId.index];
+    if(IsConvexShapeForProxy(shape, this.m_scaledShapes)){
+        Array<f32x3u, 2u> pts;
+        const ShapeProxyView pv = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, pts);
+        if(!IsProxyViewEmpty(pv)){
+            if(shape.hasLocalTransform()){
+                const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, shape.localTransform);
+                return this.shapeCastClosestImpl(pv, subIn, queryFilter);
+            }
+            return this.shapeCastClosestImpl(pv, effInput, queryFilter);
+        }
+    }
+    Vector<ShapeProxy> leafProxies;
+    Vector<Transform3D> leafTransforms;
+    if(this.gatherCastQueryLeavesForShapeId(queryShapeId, leafProxies, leafTransforms)){
+        best.fraction = 1.0f;
+        for(usize li = 0u; li < leafProxies.size(); ++li){
+            const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, leafTransforms[li]);
+            const ShapeCastHit cand = this.shapeCastClosestImplWithMaxFraction(MakeShapeProxyView(leafProxies[li]), subIn, best.fraction, queryFilter);
+            if(cand.hit && (!best.hit || cand.fraction < best.fraction)){
+                best = cand;
+                if(best.fraction <= 0.0f)
+                    break;
+            }
+        }
+        return best;
+    }
+
+    VectorSingle startPos(0.0f);
+    VectorSingle startRot(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle endRot(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle trans(0.0f);
+    u64 queryMask = 0u;
+    u32 queryLayerMask = 0u;
+    u8 reqNodeFlags = 0u;
+    VectorSingle castCenterOrigin(0.0f);
+    VectorSingle castHalfExtent(0.0f);
+    Shape effQuery;
+    if(!this.prepareNonConvexShapeCastQuery(shape, effInput, startPos, startRot, endRot, trans, queryMask, queryLayerMask, reqNodeFlags, castCenterOrigin, castHalfExtent, effQuery))
+        return best;
+
+    best.fraction = 1.0f;
+    best.hit = false;
+    in ShapeCastInput inputRef = effInput;
+    in Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
+    in Shape effQueryRef = effQuery;
+    const auto evalCand = lambda[in this, in effQueryRef, in queryShapeId, in startPos, in startRot, in trans, in endRot, in inputRef, in filterRef, mut best](in u32 candShapeIdx) -> void{
+        if(!this.passesQueryShapeFilter(candShapeIdx, inputRef.filter, inputRef.ignoreBodyId, inputRef.ignoreShapeId, inputRef.hitSensors, inputRef.useCustomFilter, filterRef))
+            return;
+        in Shape candShape = this.m_shapes[candShapeIdx];
+        in Body candBody = this.m_bodies[candShape.bodyId];
+        in Transform3D xfB = this.m_solverSets[candBody.setIndex].sims[candBody.localIndex].transform;
+        u32 triIdx = s_NullIndex;
+        u32 subIdx = s_NullIndex;
+        const ShapeId sId = this.makeShapeId(candShapeIdx);
+        const LocalRayHit castHit = this.sweepNonConvexQueryShapeAgainstTarget(effQueryRef, queryShapeId, startPos, startRot, trans, inputRef.hasRotation, endRot, inputRef.radius, candShape, sId, VectorSingle(xfB.position), VectorSingle(xfB.rotation), best.fraction, triIdx, subIdx);
+        if(castHit.hit() && (!best.hit || castHit.fraction() < best.fraction))
+            this.populateNonConvexShapeCastHit(candShape, sId, castHit, triIdx, subIdx, best);
+    };
+
+    for(usize t = 0u; t < s_TreeCount; ++t){
+        this.m_broadPhase.trees[t].shapeCastFiltered(
+            castCenterOrigin,
+            castHalfExtent,
+            trans,
+            queryMask,
+            queryLayerMask,
+            best.fraction,
+            reqNodeFlags,
+            lambda[in this, in t, in evalCand, mut best](in u32 proxyId, in u32 candShapeIdx, in f32 curMaxFraction) -> f32{
+                if(this.isAwakeShapeDuringDirtyTree(t, candShapeIdx))
+                    return curMaxFraction;
+                evalCand(candShapeIdx);
+                return best.fraction;
+            }
+        );
+    }
+    if(best.fraction > 0.0f){
+        const VectorSingle c0Min = castCenterOrigin - castHalfExtent;
+        const VectorSingle c0Max = castCenterOrigin + castHalfExtent;
+        const VectorSingle tMaxTrans = trans * best.fraction;
+        const VectorSingle awakeMin = Min(c0Min, c0Min + tMaxTrans);
+        const VectorSingle awakeMax = Max(c0Max, c0Max + tMaxTrans);
+        this.queryAwakeShapesAabb(
+            awakeMin,
+            awakeMax,
+            queryMask,
+            queryLayerMask,
+            reqNodeFlags,
+            lambda[in evalCand, mut best](in u32 candShapeIdx) -> b8{
+                evalCand(candShapeIdx);
+                return best.fraction > 0.0f;
+            }
+        );
+    }
+    return best;
+}
+
+void PhysicsWorld::shapeCastCollectShapeImpl(
+    in ShapeId queryShapeId,
+    in ShapeCastInput input,
+    in Optional<ShapeQueryFilterCallback> queryFilter,
+    in ShapeCastCollectorCallback collector
+)const{
+    if(!this.isValidShape(queryShapeId))
+        return;
+    ShapeCastInput effInput = input;
+    if(!effInput.ignoreShapeId.valid())
+        effInput.ignoreShapeId = queryShapeId;
+    in Shape shape = this.m_shapes[queryShapeId.index];
+    if(IsConvexShapeForProxy(shape, this.m_scaledShapes)){
+        Array<f32x3u, 2u> pts;
+        const ShapeProxyView pv = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, pts);
+        if(!IsProxyViewEmpty(pv)){
+            if(shape.hasLocalTransform())
+                this.shapeCastCollectViewImpl(pv, this.makeSubShapeCastInput(effInput, shape.localTransform), queryFilter, collector);
+            else
+                this.shapeCastCollectViewImpl(pv, effInput, queryFilter, collector);
+            return;
+        }
+    }
+    Vector<ShapeProxy> leafProxies;
+    Vector<Transform3D> leafTransforms;
+    if(this.gatherCastQueryLeavesForShapeId(queryShapeId, leafProxies, leafTransforms)){
+        for(usize li = 0u; li < leafProxies.size(); ++li){
+            const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, leafTransforms[li]);
+            this.shapeCastCollectViewImpl(MakeShapeProxyView(leafProxies[li]), subIn, queryFilter, collector);
+        }
+        return;
+    }
+
+    VectorSingle startPos(0.0f);
+    VectorSingle startRot(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle endRot(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle trans(0.0f);
+    u64 queryMask = 0u;
+    u32 queryLayerMask = 0u;
+    u8 reqNodeFlags = 0u;
+    VectorSingle castCenterOrigin(0.0f);
+    VectorSingle castHalfExtent(0.0f);
+    Shape effQuery;
+    if(!this.prepareNonConvexShapeCastQuery(shape, effInput, startPos, startRot, endRot, trans, queryMask, queryLayerMask, reqNodeFlags, castCenterOrigin, castHalfExtent, effQuery))
+        return;
+
+    f32 curMaxFrac = 1.0f;
+    b8 stopped = false;
+    in ShapeCastInput inputRef = effInput;
+    in Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
+    in Shape effQueryRef = effQuery;
+    in ShapeCastCollectorCallback collectorRef = collector;
+    const auto evalCand = lambda[in this, in effQueryRef, in queryShapeId, in startPos, in startRot, in trans, in endRot, in inputRef, in filterRef, in collectorRef, mut curMaxFrac, mut stopped](in u32 candShapeIdx) -> void{
+        if(stopped || curMaxFrac <= 0.0f)
+            return;
+        if(!this.passesQueryShapeFilter(candShapeIdx, inputRef.filter, inputRef.ignoreBodyId, inputRef.ignoreShapeId, inputRef.hitSensors, inputRef.useCustomFilter, filterRef))
+            return;
+        in Shape candShape = this.m_shapes[candShapeIdx];
+        in Body candBody = this.m_bodies[candShape.bodyId];
+        in Transform3D xfB = this.m_solverSets[candBody.setIndex].sims[candBody.localIndex].transform;
+        u32 triIdx = s_NullIndex;
+        u32 subIdx = s_NullIndex;
+        const ShapeId sId = this.makeShapeId(candShapeIdx);
+        const LocalRayHit castHit = this.sweepNonConvexQueryShapeAgainstTarget(effQueryRef, queryShapeId, startPos, startRot, trans, inputRef.hasRotation, endRot, inputRef.radius, candShape, sId, VectorSingle(xfB.position), VectorSingle(xfB.rotation), curMaxFrac, triIdx, subIdx);
+        if(castHit.hit() && castHit.fraction() <= curMaxFrac){
+            ShapeCastHit h;
+            this.populateNonConvexShapeCastHit(candShape, sId, castHit, triIdx, subIdx, h);
+            const f32 nextMax = this.invokeShapeCastCollector(collectorRef, h);
+            if(!IsFinite(VectorSingle(nextMax)) || nextMax <= 0.0f){
+                curMaxFrac = 0.0f;
+                stopped = true;
+            }
+            else if(nextMax < curMaxFrac){
+                curMaxFrac = nextMax;
+            }
+        }
+    };
+
+    for(usize t = 0u; t < s_TreeCount; ++t){
+        this.m_broadPhase.trees[t].shapeCastFiltered(
+            castCenterOrigin,
+            castHalfExtent,
+            trans,
+            queryMask,
+            queryLayerMask,
+            curMaxFrac,
+            reqNodeFlags,
+            lambda[in this, in t, in evalCand, mut curMaxFrac](in u32 proxyId, in u32 candShapeIdx, in f32 treeMaxFrac) -> f32{
+                if(this.isAwakeShapeDuringDirtyTree(t, candShapeIdx))
+                    return curMaxFrac;
+                evalCand(candShapeIdx);
+                return curMaxFrac;
+            }
+        );
+    }
+    if(!stopped && curMaxFrac > 0.0f){
+        const VectorSingle c0Min = castCenterOrigin - castHalfExtent;
+        const VectorSingle c0Max = castCenterOrigin + castHalfExtent;
+        const VectorSingle tMaxTrans = trans * curMaxFrac;
+        const VectorSingle awakeMin = Min(c0Min, c0Min + tMaxTrans);
+        const VectorSingle awakeMax = Max(c0Max, c0Max + tMaxTrans);
+        this.queryAwakeShapesAabb(
+            awakeMin,
+            awakeMax,
+            queryMask,
+            queryLayerMask,
+            reqNodeFlags,
+            lambda[in evalCand, mut stopped, mut curMaxFrac](in u32 candShapeIdx) -> b8{
+                evalCand(candShapeIdx);
+                return !stopped && curMaxFrac > 0.0f;
+            }
+        );
+    }
+}
+
+b8 PhysicsWorld::shapeCastAnyShape(in ShapeId queryShapeId, in ShapeCastInput input)const{
+    const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
+    b8 hitAny = false;
+    this.shapeCastCollectShapeImpl(
+        queryShapeId,
+        input,
+        emptyFilter,
+        lambda[mut hitAny](in ShapeCastHit hit) -> f32{
+            hitAny = true;
+            return 0.0f;
+        }
+    );
+    return hitAny;
+}
+
+b8 PhysicsWorld::shapeCastAnyShape(in ShapeId queryShapeId, in ShapeCastInput input, in ShapeQueryFilterCallback filterCallback)const{
+    const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
+    b8 hitAny = false;
+    this.shapeCastCollectShapeImpl(
+        queryShapeId,
+        input,
+        queryFilter,
+        lambda[mut hitAny](in ShapeCastHit hit) -> f32{
+            hitAny = true;
+            return 0.0f;
+        }
+    );
+    return hitAny;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

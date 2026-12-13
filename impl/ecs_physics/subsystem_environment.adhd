@@ -1,0 +1,768 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/subsystem_skeleton.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Aabb3D TransformAabbByPoseAndScale(in Aabb3D localBounds, in VectorSingle xfPos, in VectorSingle xfRot, in VectorSingle worldScale){
+    const VectorSingle bMin = VectorSetW(VectorSingle(localBounds.lowerBound) * worldScale, 0.0f);
+    const VectorSingle bMax = VectorSetW(VectorSingle(localBounds.upperBound) * worldScale, 0.0f);
+    const VectorSingle lo = Min(bMin, bMax);
+    const VectorSingle hi = Max(bMin, bMax);
+    const VectorSingle cLocal = (lo + hi) * 0.5f;
+    const VectorSingle eLocal = (hi - lo) * 0.5f;
+    const VectorSingle ax = Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), xfRot);
+    const VectorSingle ay = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), xfRot);
+    const VectorSingle az = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), xfRot);
+    const VectorSingle wCenter = xfPos + ax * cLocal.x + ay * cLocal.y + az * cLocal.z;
+    const VectorSingle wExt = Abs(ax) * eLocal.x + Abs(ay) * eLocal.y + Abs(az) * eLocal.z;
+    return Aabb3D(wCenter - wExt, wCenter + wExt);
+}
+
+void TransformFluidVolumeInto(
+    in FluidVolume src,
+    in b8 applyTransform,
+    in Transform3D xf,
+    in VectorSingle worldScale,
+    in Filter resolvedFilter,
+    mut FluidVolume dst
+){
+    dst = src;
+    dst.filter = resolvedFilter;
+    if(!applyTransform)
+        return;
+    const VectorSingle rot = SafeNormalizeQuat(VectorSingle(xf.rotation));
+    const VectorSingle pos(xf.position);
+    dst.flowVelocity = f32x4(Vector3Rotate(VectorSingle(src.flowVelocity), rot), 0.0f);
+    if(src.shape == FluidVolumeShape::HalfSpacePlane || src.shape == FluidVolumeShape::GerstnerOcean){
+        const VectorSingle absScale = Max(Abs(worldScale), VectorSingle(1.0e-4f));
+        const VectorSingle localN = src.normalizedSurfaceNormal();
+        const f32 nScale = Max(Length((localN * absScale).xyz), 1.0e-4f);
+        VectorSingle t1(0.0f);
+        VectorSingle t2(0.0f);
+        ComputeTangentBasisFromUnitNormal(localN, t1, t2);
+        const f32 tScale = Max(0.5f * (Length((t1 * absScale).xyz) + Length((t2 * absScale).xyz)), 1.0e-4f);
+        dst.waveAmplitude = src.waveAmplitude * nScale;
+        dst.waveFrequency = src.waveFrequency / tScale;
+        for(usize wi = 0u; wi < dst.gerstnerWaves.size(); ++wi){
+            in FluidGerstnerWave sw = src.gerstnerWaves[wi];
+            const VectorSingle wDir = SafeNormalizeVec3(Vector3Rotate(VectorSingle(sw.directionAndSteepness.x, sw.directionAndSteepness.y, sw.directionAndSteepness.z, 0.0f), rot), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+            dst.gerstnerWaves[wi].directionAndSteepness = f32x4(wDir, sw.directionAndSteepness.w);
+            dst.gerstnerWaves[wi].amplitude = sw.amplitude * nScale;
+            dst.gerstnerWaves[wi].wavelength = sw.wavelength * tScale;
+        }
+        const VectorSingle worldN = SafeNormalizeVec3(Vector3Rotate(localN, rot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle localPt = localN * src.surfaceNormalOffset.w;
+        const VectorSingle scaledLocalPt = VectorSetW(localPt * worldScale, 0.0f);
+        const VectorSingle worldPt = pos + Vector3Rotate(scaledLocalPt, rot);
+        dst.surfaceNormalOffset = f32x4(worldN, Dot(worldN.xyz, worldPt.xyz));
+    }
+    else if(src.shape == FluidVolumeShape::Sphere){
+        const VectorSingle scaledCenter = VectorSetW(VectorSingle(src.surfaceNormalOffset) * worldScale, 0.0f);
+        const VectorSingle worldCenter = pos + Vector3Rotate(scaledCenter, rot);
+        const f32 scaledRadius = Max(0.0f, src.surfaceNormalOffset.w) * Vector3MaxComponent(Abs(worldScale)).x;
+        dst.surfaceNormalOffset = f32x4(worldCenter, scaledRadius);
+    }
+    else if(src.shape == FluidVolumeShape::Obb){
+        const VectorSingle scaledC = VectorSetW(VectorSingle(src.obbCenter) * worldScale, 0.0f);
+        dst.obbCenter = f32x4(pos + Vector3Rotate(scaledC, rot), 0.0f);
+        dst.obbHalfExtents = f32x4(Max(VectorSingle(src.obbHalfExtents) * Abs(worldScale), VectorSingle(1.0e-3f)), 0.0f);
+        dst.obbRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(rot, SafeNormalizeQuat(VectorSingle(src.obbRotation)))));
+    }
+    else if(src.shape == FluidVolumeShape::ConvexHull || src.shape == FluidVolumeShape::Mesh){
+        const VectorSingle scaledLocalPos = VectorSetW(VectorSingle(src.shapeTransform.position) * worldScale, 0.0f);
+        dst.shapeTransform.position = f32x4(pos + Vector3Rotate(scaledLocalPos, rot), 0.0f);
+        dst.shapeTransform.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(rot, SafeNormalizeQuat(VectorSingle(src.shapeTransform.rotation)))));
+        if(!EcsVec3NearlyEqual(worldScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f)){
+            const VectorSingle signedScale = ResolveSignedColliderScale(worldScale);
+            if(src.shape == FluidVolumeShape::ConvexHull){
+                for(usize vi = 0u; vi < dst.hullVertices.size(); ++vi)
+                    dst.hullVertices[vi] = f32x4(VectorSetW(VectorSingle(dst.hullVertices[vi]) * signedScale, 0.0f));
+                if(dst.hullVertices.size() >= 4u){
+                    dst.rebuildHullPlanesFromVertices();
+                }
+                else{
+                    const VectorSingle invScale = VectorSingle(1.0f) / signedScale;
+                    for(usize pi = 0u; pi < dst.hullPlanes.size(); ++pi){
+                        const f32x4 pl = dst.hullPlanes[pi];
+                        const VectorSingle nRaw = VectorSetW(VectorSingle(pl) * invScale, 0.0f);
+                        const f32 nLen = Length(nRaw.xyz);
+                        if(nLen > 1.0e-6f)
+                            dst.hullPlanes[pi] = f32x4(nRaw * (1.0f / nLen), pl.w / nLen);
+                    }
+                    dst.invalidateStaticCaches();
+                }
+            }
+            else{
+                for(usize vi = 0u; vi < dst.meshVertices.size(); ++vi)
+                    dst.meshVertices[vi] = f32x4(VectorSetW(VectorSingle(dst.meshVertices[vi]) * signedScale, 0.0f));
+                const b8 isMirrored = (signedScale.x * signedScale.y * signedScale.z) < 0.0f;
+                if(isMirrored){
+                    for(usize ti = 0u; ti + 2u < dst.meshIndices.size(); ti += 3u){
+                        const u32 tmpIdx = dst.meshIndices[ti + 1u];
+                        dst.meshIndices[ti + 1u] = dst.meshIndices[ti + 2u];
+                        dst.meshIndices[ti + 2u] = tmpIdx;
+                    }
+                }
+                dst.invalidateStaticCaches();
+            }
+        }
+    }
+    else if(src.shape == FluidVolumeShape::SplineRiver){
+        for(usize pi = 0u; pi < src.riverPoints.size(); ++pi){
+            const VectorSingle sp = VectorSetW(VectorSingle(src.riverPoints[pi]) * worldScale, 0.0f);
+            dst.riverPoints[pi] = f32x4(pos + Vector3Rotate(sp, rot), 0.0f);
+        }
+        const f32 horizScale = Max(Abs(worldScale).x, Abs(worldScale).z);
+        dst.riverHalfWidth = src.riverHalfWidth * Max(horizScale, 1.0e-4f);
+        dst.riverDepth = src.riverDepth * Max(Abs(worldScale).y, 1.0e-4f);
+    }
+    else{
+        dst.bounds = TransformAabbByPoseAndScale(src.bounds, pos, rot, worldScale);
+    }
+    if(src.hasDynamicWaveGrid()){
+        const VectorSingle scaledWaveOrigin = VectorSetW(VectorSingle(src.waveGridOrigin) * worldScale, 0.0f);
+        dst.waveGridOrigin = f32x4(pos + Vector3Rotate(scaledWaveOrigin, rot), 0.0f);
+        const f32 waveHorizScale = Max(Abs(worldScale).x, Abs(worldScale).z);
+        dst.waveGridCellSize = src.waveGridCellSize * Max(waveHorizScale, 1.0e-4f);
+        dst.waveMaxAmplitude = src.waveMaxAmplitude * Max(Abs(worldScale).y, 1.0e-4f);
+    }
+}
+
+void ApplyForceFieldWorldTransform(
+    in ForceField src,
+    in b8 applyTransform,
+    in Transform3D xf,
+    in VectorSingle worldScale,
+    in Filter resolvedFilter,
+    mut ForceField dst
+){
+    dst.filter = resolvedFilter;
+    if(!applyTransform)
+        return;
+    const VectorSingle rot = SafeNormalizeQuat(VectorSingle(xf.rotation));
+    const VectorSingle pos(xf.position);
+    const VectorSingle absScale = Abs(worldScale);
+    const f32 maxS = Vector3MaxComponent(absScale).x;
+    if(src.useBounds || (src.type == ForceFieldType::VectorField && !src.vectorFieldSamples.empty())){
+        dst.bounds = TransformAabbByPoseAndScale(src.bounds, pos, rot, worldScale);
+        if(src.shape == ForceFieldShape::Obb || src.hasExplicitCenter()){
+            const VectorSingle scaledObbC = VectorSetW(VectorSingle(src.obbCenter) * worldScale, 0.0f);
+            dst.obbCenter = f32x4(pos + Vector3Rotate(scaledObbC, rot), 0.0f);
+        }
+        dst.obbHalfExtents = f32x4(Max(VectorSingle(src.obbHalfExtents) * absScale, VectorSingle(1.0e-3f)), 0.0f);
+        dst.obbRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(rot, SafeNormalizeQuat(VectorSingle(src.obbRotation)))));
+        const VectorSingle scaledCapA = VectorSetW(VectorSingle(src.capsulePointA) * worldScale, 0.0f);
+        const VectorSingle scaledCapB = VectorSetW(VectorSingle(src.capsulePointB) * worldScale, 0.0f);
+        dst.capsulePointA = f32x4(pos + Vector3Rotate(scaledCapA, rot), 0.0f);
+        dst.capsulePointB = f32x4(pos + Vector3Rotate(scaledCapB, rot), 0.0f);
+        dst.capsuleRadius = src.capsuleRadius * maxS;
+    }
+    if(
+        src.type == ForceFieldType::PointGravity
+        || src.type == ForceFieldType::Vortex
+        || src.type == ForceFieldType::RadialImpulse
+        || src.type == ForceFieldType::Attractor
+    ){
+        const VectorSingle scaledOrigin = VectorSetW(VectorSingle(src.originOrDirection) * worldScale, 0.0f);
+        dst.originOrDirection = f32x4(pos + Vector3Rotate(scaledOrigin, rot), 0.0f);
+        dst.radius = src.radius * maxS;
+        dst.minDistance = src.minDistance * maxS;
+        if(src.type == ForceFieldType::Vortex)
+            dst.axis = f32x4(SafeNormalizeVec3(Vector3Rotate(VectorSingle(src.axis), rot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+    }
+    else{
+        dst.originOrDirection = f32x4(Vector3Rotate(VectorSingle(src.originOrDirection), rot), 0.0f);
+        if(src.radius > 0.0f)
+            dst.radius = src.radius * maxS;
+    }
+}
+
+void SyncForceFieldVectorSamples(
+    in ForceField src,
+    in b8 sameGrid,
+    in b8 applyTransform,
+    in Transform3D xf,
+    mut ForceField dst
+){
+    if(src.vectorFieldSamples.empty()){
+        dst.vectorFieldSamples.clear();
+        return;
+    }
+    const b8 rotateSamples = applyTransform && (src.type == ForceFieldType::VectorField) && (src.shape != ForceFieldShape::Obb);
+    if(rotateSamples){
+        const VectorSingle rot = SafeNormalizeQuat(VectorSingle(xf.rotation));
+        const usize n = src.vectorFieldSamples.size();
+        dst.vectorFieldSamples.resize(n);
+        for(usize i = 0u; i < n; ++i){
+            const VectorSingle s(src.vectorFieldSamples[i]);
+            dst.vectorFieldSamples[i] = f32x4(Vector3Rotate(s, rot), s.w);
+        }
+    }
+    else if(!sameGrid){
+        dst.vectorFieldSamples = src.vectorFieldSamples;
+    }
+}
+
+u64 ComputeEcsFluidVolumeContentSignature(in FluidVolume vol){
+    u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(vol.shape));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.enabled));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.enableDynamicWaveGrid));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.waveGridDimX));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.waveGridDimZ));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.waveHeights.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.waveVelocities.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.hasSurfaceCallback()));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.filter.categoryBits));
+    h = PhysicsHashMixU64(h, cast<u64>(vol.filter.maskBits));
+    h = PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(vol.filter.groupIndex)));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.surfaceNormalOffset));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.bounds.lowerBound));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.bounds.upperBound));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.obbCenter));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.obbHalfExtents));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.obbRotation));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.shapeTransform.position));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.shapeTransform.rotation));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.flowVelocity));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.waveGridOrigin));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.waveGridCellSize, vol.waveGridSpeed, vol.waveDamping, vol.waveMaxAmplitude));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.waveImpulseScale, vol.riverHalfWidth, vol.riverDepth, vol.riverFlowSpeed));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.density, vol.linearDrag, vol.angularDrag, vol.quadraticDrag));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.liftCoeff, vol.addedMassCoeff, vol.waveAmplitude, vol.waveFrequency));
+    h = PhysicsHashMixVec4(h, VectorSingle(vol.waveSpeed, vol.sleepWrenchTolerance, 0.0f, 0.0f));
+    h = PhysicsHashMixU64(h, vol.computeGerstnerWaveSignature());
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(vol.hullVertices));
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(vol.hullPlanes));
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(vol.meshVertices));
+    h = PhysicsHashMixU64(h, PhysicsHashU32Sig(vol.meshIndices));
+    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(vol.riverPoints));
+    return h;
+}
+
+u64 ComputeEcsForceFieldScalarSignature(in ForceField fld){
+    u64 h = PhysicsHashMixU64(cast<u64>(0x517cc1b727220a95u), cast<u64>(fld.type));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.shape));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.falloffMode));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.useBounds));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.enableOcclusion));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.enabled));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.vectorFieldDimX));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.vectorFieldDimY));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.vectorFieldDimZ));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.vectorFieldSamples.size()));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.filter.categoryBits));
+    h = PhysicsHashMixU64(h, cast<u64>(fld.filter.maskBits));
+    h = PhysicsHashMixU64(h, cast<u64>(bit_cast<u32>(fld.filter.groupIndex)));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.bounds.lowerBound));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.bounds.upperBound));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.obbCenter));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.obbHalfExtents));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.obbRotation));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.capsulePointA));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.capsulePointB));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.originOrDirection));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.axis));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.capsuleRadius, fld.strength, fld.minDistance, fld.radius));
+    h = PhysicsHashMixVec4(h, VectorSingle(fld.falloffPower, fld.inwardSuction, fld.turbulenceAmplitude, fld.turbulenceFrequency));
+    return h;
+}
+
+void CopyForceFieldScalarsAndShapeInto(in ForceField src, mut ForceField dst){
+    dst.type = src.type;
+    dst.shape = src.shape;
+    dst.falloffMode = src.falloffMode;
+    dst.bounds = src.bounds;
+    dst.useBounds = src.useBounds;
+    dst.obbCenter = src.obbCenter;
+    dst.obbHalfExtents = src.obbHalfExtents;
+    dst.obbRotation = src.obbRotation;
+    dst.capsulePointA = src.capsulePointA;
+    dst.capsulePointB = src.capsulePointB;
+    dst.capsuleRadius = src.capsuleRadius;
+    dst.originOrDirection = src.originOrDirection;
+    dst.axis = src.axis;
+    dst.strength = src.strength;
+    dst.minDistance = src.minDistance;
+    dst.radius = src.radius;
+    dst.falloffPower = src.falloffPower;
+    dst.inwardSuction = src.inwardSuction;
+    dst.turbulenceAmplitude = src.turbulenceAmplitude;
+    dst.turbulenceFrequency = src.turbulenceFrequency;
+    dst.filter = src.filter;
+    dst.enableOcclusion = src.enableOcclusion;
+    dst.enabled = src.enabled;
+    if(src.hasExplicitCenter())
+        dst.setSphereCenter(VectorSingle(dst.obbCenter));
+    else
+        dst.clearExplicitCenter();
+    dst.vectorFieldDimX = src.vectorFieldDimX;
+    dst.vectorFieldDimY = src.vectorFieldDimY;
+    dst.vectorFieldDimZ = src.vectorFieldDimZ;
+}
+
+b8 DoesEcsEnvSlotBaseMatch<TSlot>(
+    in TSlot slotCache,
+    in VectorSingle cachedPoseScale,
+    in EntityID ent,
+    in b8 applyTransform,
+    in Transform3D xf,
+    in VectorSingle worldScale,
+    in Filter resolvedFilter,
+    in b8 targetIsEnvScratch
+){
+    if(
+        !slotCache.valid
+        || slotCache.cachedIntoEnvScratch != targetIsEnvScratch
+        || slotCache.entity != ent
+        || slotCache.hasPose != applyTransform
+        || slotCache.resolvedFilter.categoryBits != resolvedFilter.categoryBits
+        || slotCache.resolvedFilter.maskBits != resolvedFilter.maskBits
+        || slotCache.resolvedFilter.groupIndex != resolvedFilter.groupIndex
+    )
+        return false;
+    return !applyTransform
+        || (EcsTransformsNearlyEqual(slotCache.poseTransform, xf) && EcsVec4NearlyEqual(cachedPoseScale, worldScale, 1.0e-5f));
+}
+
+void StoreEcsEnvSlotBaseCache<TSlot>(
+    mut TSlot slotCache,
+    in EntityID ent,
+    in b8 applyTransform,
+    in Transform3D xf,
+    in Filter resolvedFilter,
+    in b8 targetIsEnvScratch,
+    in u64 contentSig
+){
+    slotCache.entity = ent;
+    slotCache.valid = true;
+    slotCache.hasPose = applyTransform;
+    slotCache.cachedIntoEnvScratch = targetIsEnvScratch;
+    slotCache.poseTransform = xf;
+    slotCache.resolvedFilter = resolvedFilter;
+    slotCache.contentSig = contentSig;
+}
+
+b8 ResolveEcsCachedFluidVolumeWithTarget(
+    in EntityID ent,
+    in FluidVolume srcVolume,
+    in b8 applyTransform,
+    in Transform3D xf,
+    in VectorSingle worldScale,
+    in Filter resolvedFilter,
+    in b8 targetIsEnvScratch,
+    in b8 copyWaveGridOnHit,
+    mut EcsEnvFluidSlotCache slotCache,
+    mut FluidVolume outFluid
+){
+    const u64 contentSig = ComputeEcsFluidVolumeContentSignature(srcVolume);
+    if(
+        DoesEcsEnvSlotBaseMatch(slotCache, VectorSingle(slotCache.poseScale), ent, applyTransform, xf, worldScale, resolvedFilter, targetIsEnvScratch)
+        && slotCache.contentSig == contentSig
+    ){
+        if(srcVolume.hasSurfaceCallback())
+            outFluid.copySurfaceCallbackFrom(srcVolume);
+        if(copyWaveGridOnHit && srcVolume.hasDynamicWaveGrid()){
+            outFluid.waveHeights = srcVolume.waveHeights;
+            outFluid.waveVelocities = srcVolume.waveVelocities;
+        }
+        return true;
+    }
+
+    TransformFluidVolumeInto(srcVolume, applyTransform, xf, worldScale, resolvedFilter, outFluid);
+    StoreEcsEnvSlotBaseCache(slotCache, ent, applyTransform, xf, resolvedFilter, targetIsEnvScratch, contentSig);
+    slotCache.poseScale = f32x4(worldScale, 0.0f);
+    return false;
+}
+
+void PrepareEcsTransformedFluidVolumeCached(
+    in EntityID ent,
+    in b8 hasAnyPhysicsParents,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    in b8 targetIsEnvScratch,
+    in b8 canSwapWaveGrid,
+    mut FluidVolumeComponent fvc,
+    mut World world,
+    mut HashMap<EntityID, EcsWorldPose> poseCache,
+    mut EcsEnvFluidSlotCache slotCache,
+    mut FluidVolume outFluid
+){
+    EcsWorldPose pose;
+    const b8 hasPose = ResolveEcsSubsystemWorldPoseCached(ent, hasAnyPhysicsParents, world, poseCache, pose);
+    const Filter resolvedFilter = ResolveEcsNamedLayerFilter(fvc.volume.filter, fvc.collisionLayer, collisionLayerMatrix);
+    const b8 cacheHit = ResolveEcsCachedFluidVolumeWithTarget(
+        ent,
+        fvc.volume,
+        hasPose,
+        pose.transform,
+        VectorSingle(pose.scale),
+        resolvedFilter,
+        targetIsEnvScratch,
+        !canSwapWaveGrid,
+        slotCache,
+        outFluid
+    );
+    if(cacheHit && canSwapWaveGrid && fvc.volume.hasDynamicWaveGrid()){
+        fvc.volume.waveHeights.swap(outFluid.waveHeights);
+        fvc.volume.waveVelocities.swap(outFluid.waveVelocities);
+    }
+}
+
+void ResolveEcsCachedForceFieldWithTarget(
+    in EntityID ent,
+    in ForceField srcField,
+    in b8 applyTransform,
+    in Transform3D xf,
+    in VectorSingle worldScale,
+    in Filter resolvedFilter,
+    in b8 targetIsEnvScratch,
+    mut EcsEnvForceFieldSlotCache slotCache,
+    mut ForceField outField
+){
+    const u64 contentSig = ComputeEcsForceFieldScalarSignature(srcField);
+    const u64 vfRev = srcField.vectorFieldRevision();
+    const b8 baseMatch = DoesEcsEnvSlotBaseMatch(slotCache, VectorSingle(slotCache.poseScale), ent, applyTransform, xf, worldScale, resolvedFilter, targetIsEnvScratch);
+    const b8 sameVectorGrid =
+        baseMatch
+        && slotCache.vectorFieldRevision == vfRev
+        && outField.vectorFieldDimX == srcField.vectorFieldDimX
+        && outField.vectorFieldDimY == srcField.vectorFieldDimY
+        && outField.vectorFieldDimZ == srcField.vectorFieldDimZ
+        && outField.vectorFieldSamples.size() == srcField.vectorFieldSamples.size();
+
+    if(sameVectorGrid && slotCache.contentSig == contentSig)
+        return;
+
+    CopyForceFieldScalarsAndShapeInto(srcField, outField);
+    ApplyForceFieldWorldTransform(srcField, applyTransform, xf, worldScale, resolvedFilter, outField);
+    const b8 needUnrotatedRestore = !applyTransform && slotCache.hasPose && (srcField.type == ForceFieldType::VectorField) && (srcField.shape != ForceFieldShape::Obb);
+    SyncForceFieldVectorSamples(srcField, sameVectorGrid && !needUnrotatedRestore, applyTransform, xf, outField);
+
+    StoreEcsEnvSlotBaseCache(slotCache, ent, applyTransform, xf, resolvedFilter, targetIsEnvScratch, contentSig);
+    slotCache.poseScale = f32x4(worldScale, 0.0f);
+    slotCache.vectorFieldRevision = vfRev;
+}
+
+void PrepareEcsTransformedForceFieldCached(
+    in EntityID ent,
+    in ForceFieldComponent ffc,
+    in b8 hasAnyPhysicsParents,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    in b8 targetIsEnvScratch,
+    mut World world,
+    mut HashMap<EntityID, EcsWorldPose> poseCache,
+    mut EcsEnvForceFieldSlotCache slotCache,
+    mut ForceField outField
+){
+    EcsWorldPose pose;
+    const b8 hasPose = ResolveEcsSubsystemWorldPoseCached(ent, hasAnyPhysicsParents, world, poseCache, pose);
+    const Filter resolvedFilter = ResolveEcsNamedLayerFilter(ffc.field.filter, ffc.collisionLayer, collisionLayerMatrix);
+    ResolveEcsCachedForceFieldWithTarget(ent, ffc.field, hasPose, pose.transform, VectorSingle(pose.scale), resolvedFilter, targetIsEnvScratch, slotCache, outField);
+}
+
+void StepEcsTransformedFluidVolume(
+    in EntityID ent,
+    in f32 activeTimeSec,
+    in f32 dt,
+    in b8 hasAnyPhysicsParents,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    in b8 targetIsEnvScratch,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut PhysicsEnvironment envScratch,
+    mut EcsPhysicsSyncScratch scratch,
+    mut EcsEnvFluidSlotCache slotCache,
+    mut FluidVolumeComponent fvc,
+    mut FluidVolume targetFluid
+){
+    const b8 canSwapWaveGrid = !targetIsEnvScratch;
+    PrepareEcsTransformedFluidVolumeCached(ent, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, canSwapWaveGrid, fvc, world, scratch.writeBackPoseCache, slotCache, targetFluid);
+    StepFluidVolumeWithEvents(
+        physicsWorld,
+        targetFluid,
+        ent.id,
+        activeTimeSec,
+        dt,
+        envScratch.splashImpulseThreshold,
+        scratch.ecsFluidSamplesScratch,
+        scratch.ecsFluidImmersionState,
+        scratch.ecsFluidSplashScratch,
+        scratch.ecsFluidReconcileScratch
+    );
+    if(targetFluid.hasDynamicWaveGrid()){
+        if(canSwapWaveGrid){
+            fvc.volume.waveHeights.swap(targetFluid.waveHeights);
+            fvc.volume.waveVelocities.swap(targetFluid.waveVelocities);
+        }
+        else{
+            fvc.volume.waveHeights = targetFluid.waveHeights;
+            fvc.volume.waveVelocities = targetFluid.waveVelocities;
+        }
+    }
+}
+
+void StepEcsTransformedForceField(
+    in EntityID ent,
+    in ForceFieldComponent ffc,
+    in f32 activeTimeSec,
+    in f32 dt,
+    in b8 hasAnyPhysicsParents,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    in b8 targetIsEnvScratch,
+    in u32 gravEpoch,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut EcsPhysicsSyncScratch scratch,
+    mut EcsEnvForceFieldSlotCache slotCache,
+    mut ForceField targetField
+){
+    PrepareEcsTransformedForceFieldCached(ent, ffc, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, world, scratch.writeBackPoseCache, slotCache, targetField);
+    ApplyForceFieldEpoch(physicsWorld, targetField, activeTimeSec, dt, gravEpoch);
+}
+
+void EnsureEnvVectorSlot<T>(in usize slotIdx, mut Vector<T> vec){
+    if(slotIdx >= vec.size())
+        vec.resize(slotIdx + 1u);
+}
+
+void CollectEcsPhysicsEnvironment(
+    in b8 hasAnyPhysicsParents,
+    in CollisionLayerMatrix collisionLayerMatrix,
+    mut World world,
+    mut EcsPhysicsSyncScratch scratch,
+    mut PhysicsEnvironment envScratch
+){
+    if(hasAnyPhysicsParents)
+        scratch.writeBackPoseCache.clear();
+    scratch.envFluidEntitiesScratch.clear();
+    const auto fluidView = world.view<FluidVolumeComponent>();
+    const usize fluidCount = fluidView.candidateCount();
+    usize activeFluidCount = 0u;
+    if(fluidCount > 0u){
+        scratch.envFluidEntitiesScratch.reserve(fluidCount);
+        fluidView.each(
+            lambda[in hasAnyPhysicsParents, in collisionLayerMatrix, mut world, mut scratch, mut envScratch, mut activeFluidCount](in EntityID ent, mut FluidVolumeComponent fvc) -> void{
+                if(!fvc.enabled || !fvc.volume.enabled)
+                    return;
+                const usize slotIdx = activeFluidCount;
+                ++activeFluidCount;
+                EnsureEnvVectorSlot<FluidVolume>(slotIdx, envScratch.fluids);
+                EnsureEnvVectorSlot<EcsEnvFluidSlotCache>(slotIdx, scratch.envFluidSlotCache);
+                PrepareEcsTransformedFluidVolumeCached(
+                    ent,
+                    hasAnyPhysicsParents,
+                    collisionLayerMatrix,
+                    true,
+                    false,
+                    fvc,
+                    world,
+                    scratch.writeBackPoseCache,
+                    scratch.envFluidSlotCache[slotIdx],
+                    envScratch.fluids[slotIdx]
+                );
+                scratch.envFluidEntitiesScratch.push_back(ent);
+            }
+        );
+    }
+    envScratch.fluids.resize(activeFluidCount);
+    scratch.envFluidSlotCache.resize(activeFluidCount);
+
+    const auto fieldView = world.view<ForceFieldComponent>();
+    const usize fieldCount = fieldView.candidateCount();
+    usize activeFieldCount = 0u;
+    if(fieldCount > 0u){
+        fieldView.each(
+            lambda[in hasAnyPhysicsParents, in collisionLayerMatrix, mut world, mut scratch, mut envScratch, mut activeFieldCount](in EntityID ent, in ForceFieldComponent ffc) -> void{
+                if(!ffc.enabled || !ffc.field.enabled)
+                    return;
+                const usize slotIdx = activeFieldCount;
+                ++activeFieldCount;
+                EnsureEnvVectorSlot<ForceField>(slotIdx, envScratch.forceFields);
+                EnsureEnvVectorSlot<EcsEnvForceFieldSlotCache>(slotIdx, scratch.envForceFieldSlotCache);
+                PrepareEcsTransformedForceFieldCached(
+                    ent,
+                    ffc,
+                    hasAnyPhysicsParents,
+                    collisionLayerMatrix,
+                    true,
+                    world,
+                    scratch.writeBackPoseCache,
+                    scratch.envForceFieldSlotCache[slotIdx],
+                    envScratch.forceFields[slotIdx]
+                );
+            }
+        );
+    }
+    envScratch.forceFields.resize(activeFieldCount);
+    scratch.envForceFieldSlotCache.resize(activeFieldCount);
+}
+
+EntityID ResolveEcsBodyOrShapeOwnerEntity(
+    in BodyId bodyId,
+    in ShapeId shapeId,
+    in Vector<EcsSlotOwner> bodyIndexToEntity,
+    in Vector<EcsSlotOwner> shapeIndexToEntity
+){
+    const EntityID bodyOwner = ResolveEcsBodyOwnerEntity(bodyId, bodyIndexToEntity);
+    if(bodyOwner.valid())
+        return bodyOwner;
+    if(shapeId.valid() && shapeId.index < cast<u32>(shapeIndexToEntity.size())){
+        in EcsSlotOwner sOwner = shapeIndexToEntity[shapeId.index];
+        if(sOwner.entity.valid() && sOwner.generation == shapeId.generation)
+            return sOwner.entity;
+    }
+    return s_InvalidEntityId;
+}
+
+void EmitEcsFluidSplashBatch(
+    in Span<FluidSplashEvent> rawEvents,
+    in HashMap<u32, EntityID> fluidEntitiesById,
+    in Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsFluidSplashEvent> outSplashEvents,
+    mut Vector<EcsFluidVolumeEvent> outVolumeEvents
+){
+    for(usize i = 0u; i < rawEvents.size(); ++i){
+        in FluidSplashEvent ev = rawEvents[i];
+        EntityID fluidEnt = s_InvalidEntityId;
+        const auto fIt = fluidEntitiesById.find(ev.fluidIndex);
+        if(fIt != fluidEntitiesById.end())
+            fluidEnt = fIt.value();
+        const EntityID bodyEnt = ResolveEcsBodyOwnerEntity(ev.bodyId, bodyIndexToEntity);
+
+        EcsFluidSplashEvent splashEv;
+        splashEv.fluidEntity = fluidEnt;
+        splashEv.bodyEntity = bodyEnt;
+        splashEv.event = ev;
+        outSplashEvents.push_back(splashEv);
+
+        if(ev.type == FluidSplashEventType::EnteredFluid || ev.type == FluidSplashEventType::ExitedFluid){
+            EcsFluidVolumeEvent volEv;
+            volEv.fluidEntity = fluidEnt;
+            volEv.bodyEntity = bodyEnt;
+            volEv.entered = (ev.type == FluidSplashEventType::EnteredFluid);
+            volEv.submergedFraction = ev.submergedFraction;
+            volEv.centerOfBuoyancy = ev.point;
+            outVolumeEvents.push_back(volEv);
+        }
+    }
+}
+
+void CompactUnseenEcsFluidImmersions(
+    in HashSet<u32> seenFluidIds,
+    mut Vector<FluidImmersionRecord> immersionState,
+    mut Vector<FluidSplashEvent> outExitEvents
+){
+    if(immersionState.empty())
+        return;
+    usize writeIdx = 0u;
+    for(usize i = 0u; i < immersionState.size(); ++i){
+        in FluidImmersionRecord rec = immersionState[i];
+        if(seenFluidIds.find(rec.fluidIndex) == seenFluidIds.end()){
+            FluidSplashEvent exitEv;
+            exitEv.type = FluidSplashEventType::ExitedFluid;
+            exitEv.bodyId = rec.bodyId;
+            exitEv.fluidIndex = rec.fluidIndex;
+            exitEv.submergedFraction = 0.0f;
+            exitEv.impactSpeed = 0.0f;
+            exitEv.point = rec.lastPoint;
+            exitEv.normal = rec.lastNormal;
+            outExitEvents.push_back(exitEv);
+            continue;
+        }
+        if(writeIdx != i)
+            immersionState[writeIdx] = rec;
+        ++writeIdx;
+    }
+    immersionState.resize(writeIdx);
+}
+
+void PruneUnseenFluidEntitiesMap(
+    in HashSet<u32> seenFluidIds,
+    mut HashMap<u32, EntityID> fluidEntitiesById,
+    mut Vector<u32> staleIdsScratch
+){
+    if(fluidEntitiesById.empty())
+        return;
+    staleIdsScratch.clear();
+    for(in auto kv : fluidEntitiesById){
+        if(seenFluidIds.find(kv.first) == seenFluidIds.end())
+            staleIdsScratch.push_back(kv.first);
+    }
+    for(usize i = 0u; i < staleIdsScratch.size(); ++i)
+        fluidEntitiesById.erase(staleIdsScratch[i]);
+}
+
+void FinalizeEcsFluidStepEvents(
+    in Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut EcsPhysicsSyncScratch scratch
+){
+    if(!scratch.ecsFluidImmersionState.empty()){
+        CompactUnseenEcsFluidImmersions(
+            scratch.seenFluidIdsThisStep,
+            scratch.ecsFluidImmersionState,
+            scratch.ecsFluidSplashScratch
+        );
+    }
+    if(!scratch.ecsFluidSplashScratch.empty()){
+        EmitEcsFluidSplashBatch(
+            Span<FluidSplashEvent>(scratch.ecsFluidSplashScratch.data(), scratch.ecsFluidSplashScratch.size()),
+            scratch.activeFluidEntitiesById,
+            bodyIndexToEntity,
+            scratch.frameFluidSplashEvents,
+            scratch.frameFluidVolumeEvents
+        );
+        scratch.ecsFluidSplashScratch.clear();
+    }
+    PruneUnseenFluidEntitiesMap(scratch.seenFluidIdsThisStep, scratch.activeFluidEntitiesById, scratch.staleFluidIdsScratch);
+}
+
+void StepEcsCollectedEnvironment(
+    in b8 advanceTime,
+    in b8 writeBackWaveGrid,
+    in f32 dt,
+    mut PhysicsWorld physicsWorld,
+    mut World world,
+    mut PhysicsEnvironment envScratch,
+    mut EcsPhysicsSyncScratch scratch
+){
+    if(advanceTime)
+        envScratch.elapsedTimeSec += dt;
+    const usize fluidCount = Min(envScratch.fluids.size(), scratch.envFluidEntitiesScratch.size());
+    for(usize fi = 0u; fi < fluidCount; ++fi){
+        const EntityID fEnt = scratch.envFluidEntitiesScratch[fi];
+        scratch.seenFluidIdsThisStep.insert(fEnt.id);
+        scratch.activeFluidEntitiesById.insert_or_assign(fEnt.id, fEnt);
+        StepFluidVolumeWithEvents(
+            physicsWorld,
+            envScratch.fluids[fi],
+            fEnt.id,
+            envScratch.elapsedTimeSec,
+            dt,
+            envScratch.splashImpulseThreshold,
+            scratch.ecsFluidSamplesScratch,
+            scratch.ecsFluidImmersionState,
+            scratch.ecsFluidSplashScratch,
+            scratch.ecsFluidReconcileScratch
+        );
+        if(writeBackWaveGrid && envScratch.fluids[fi].hasDynamicWaveGrid() && fEnt.valid() && world.alive(fEnt)){
+            const Optional<mut FluidVolumeComponent> fvcOpt = world.borrowComponent<FluidVolumeComponent>(fEnt);
+            if(fvcOpt.has_value()){
+                fvcOpt.value().volume.waveHeights = envScratch.fluids[fi].waveHeights;
+                fvcOpt.value().volume.waveVelocities = envScratch.fluids[fi].waveVelocities;
+            }
+        }
+    }
+    if(!envScratch.forceFields.empty()){
+        const u32 gravEpoch = ResetWorldForceFieldGravityOverrideEpoch(physicsWorld);
+        for(usize fi = 0u; fi < envScratch.forceFields.size(); ++fi)
+            ApplyForceFieldEpoch(physicsWorld, envScratch.forceFields[fi], envScratch.elapsedTimeSec, dt, gravEpoch);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

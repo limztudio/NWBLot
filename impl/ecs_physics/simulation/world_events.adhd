@@ -1,0 +1,377 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/world.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 PhysicsWorld::computeBodyListenerMask(in BodyEventListener l)const{
+    u32 mask = 0u;
+    if(l.onContactBegin.has_value()) mask |= (1u << 0u);
+    if(l.onContactEnd.has_value()) mask |= (1u << 1u);
+    if(l.onContactPersist.has_value()) mask |= (1u << 2u);
+    if(l.onContactHit.has_value()) mask |= (1u << 3u);
+    if(l.onSensorBegin.has_value()) mask |= (1u << 4u);
+    if(l.onSensorEnd.has_value()) mask |= (1u << 5u);
+    if(l.onSensorStay.has_value()) mask |= (1u << 6u);
+    if(l.onBodyWake.has_value()) mask |= (1u << 7u);
+    if(l.onJointBreak.has_value()) mask |= (1u << 8u);
+    return mask;
+}
+
+u32 PhysicsWorld::computeShapeListenerMask(in ShapeEventListener l)const{
+    u32 mask = 0u;
+    if(l.onContactBegin.has_value()) mask |= (1u << 0u);
+    if(l.onContactEnd.has_value()) mask |= (1u << 1u);
+    if(l.onContactPersist.has_value()) mask |= (1u << 2u);
+    if(l.onContactHit.has_value()) mask |= (1u << 3u);
+    if(l.onSensorBegin.has_value()) mask |= (1u << 4u);
+    if(l.onSensorEnd.has_value()) mask |= (1u << 5u);
+    if(l.onSensorStay.has_value()) mask |= (1u << 6u);
+    return mask;
+}
+
+b8 PhysicsWorld::setBodyEventListener(in BodyId bodyId, in BodyEventListener listener){
+    if(!this.isValidBody(bodyId))
+        return false;
+    const b8 replacing = (this.m_bodyEventListeners.find(bodyId.index) != this.m_bodyEventListeners.end());
+    this.m_bodyEventListeners.insert_or_assign(bodyId.index, listener);
+    if(replacing)
+        this.rebuildBodyListenerEventMask();
+    else
+        this.m_bodyListenerEventMask |= this.computeBodyListenerMask(listener);
+    return true;
+}
+
+b8 PhysicsWorld::setShapeEventListener(in ShapeId shapeId, in ShapeEventListener listener){
+    if(!this.isValidShape(shapeId))
+        return false;
+    const b8 replacing = (this.m_shapeEventListeners.find(shapeId.index) != this.m_shapeEventListeners.end());
+    this.m_shapeEventListeners.insert_or_assign(shapeId.index, listener);
+    if(replacing)
+        this.rebuildShapeListenerEventMask();
+    else
+        this.m_shapeListenerEventMask |= this.computeShapeListenerMask(listener);
+    return true;
+}
+
+void PhysicsWorld::dispatchEventListeners(){
+    if(this.m_bodyEventListeners.empty() && this.m_shapeEventListeners.empty())
+        return;
+
+    if(((this.m_bodyListenerEventMask | this.m_shapeListenerEventMask) & (1u << 0u)) != 0u){
+        const b8 listenShape = (this.m_shapeListenerEventMask & (1u << 0u)) != 0u;
+        const b8 listenBody = (this.m_bodyListenerEventMask & (1u << 0u)) != 0u;
+        for(usize i = 0u; i < this.m_contactBeginEvents.size(); ++i){
+            const ContactBeginTouchEvent ev = this.m_contactBeginEvents[i];
+            if(listenShape){
+                const auto itSA = this.m_shapeEventListeners.find(ev.shapeIdA.index);
+                if(itSA != this.m_shapeEventListeners.end() && itSA.value().onContactBegin.has_value()){
+                    const ContactBeginEventCallback cb = itSA.value().onContactBegin.value();
+                    cb(ev);
+                }
+                if(ev.shapeIdB.index != ev.shapeIdA.index){
+                    const auto itSB = this.m_shapeEventListeners.find(ev.shapeIdB.index);
+                    if(itSB != this.m_shapeEventListeners.end() && itSB.value().onContactBegin.has_value()){
+                        const ContactBeginEventCallback cb = itSB.value().onContactBegin.value();
+                        cb(ev);
+                    }
+                }
+            }
+            if(listenBody){
+                const u32 bodyA = this.resolveValidShapeBodyIndex(ev.shapeIdA);
+                const u32 bodyB = this.resolveValidShapeBodyIndex(ev.shapeIdB);
+                if(bodyA != s_NullIndex){
+                    const auto itBA = this.m_bodyEventListeners.find(bodyA);
+                    if(itBA != this.m_bodyEventListeners.end() && itBA.value().onContactBegin.has_value()){
+                        const ContactBeginEventCallback cb = itBA.value().onContactBegin.value();
+                        cb(ev);
+                    }
+                }
+                if(bodyB != s_NullIndex && bodyB != bodyA){
+                    const auto itBB = this.m_bodyEventListeners.find(bodyB);
+                    if(itBB != this.m_bodyEventListeners.end() && itBB.value().onContactBegin.has_value()){
+                        const ContactBeginEventCallback cb = itBB.value().onContactBegin.value();
+                        cb(ev);
+                    }
+                }
+            }
+        }
+    }
+
+    if(((this.m_bodyListenerEventMask | this.m_shapeListenerEventMask) & (1u << 1u)) != 0u){
+        const b8 listenShape = (this.m_shapeListenerEventMask & (1u << 1u)) != 0u;
+        const b8 listenBody = (this.m_bodyListenerEventMask & (1u << 1u)) != 0u;
+        for(usize i = 0u; i < this.m_contactEndEvents.size(); ++i){
+            const ContactEndTouchEvent ev = this.m_contactEndEvents[i];
+            if(listenShape){
+                const auto itSA = this.m_shapeEventListeners.find(ev.shapeIdA.index);
+                if(itSA != this.m_shapeEventListeners.end() && itSA.value().onContactEnd.has_value()){
+                    const ContactEndEventCallback cb = itSA.value().onContactEnd.value();
+                    cb(ev);
+                }
+                if(ev.shapeIdB.index != ev.shapeIdA.index){
+                    const auto itSB = this.m_shapeEventListeners.find(ev.shapeIdB.index);
+                    if(itSB != this.m_shapeEventListeners.end() && itSB.value().onContactEnd.has_value()){
+                        const ContactEndEventCallback cb = itSB.value().onContactEnd.value();
+                        cb(ev);
+                    }
+                }
+            }
+            if(listenBody){
+                const u32 bodyA = this.resolveValidShapeBodyIndex(ev.shapeIdA);
+                const u32 bodyB = this.resolveValidShapeBodyIndex(ev.shapeIdB);
+                if(bodyA != s_NullIndex){
+                    const auto itBA = this.m_bodyEventListeners.find(bodyA);
+                    if(itBA != this.m_bodyEventListeners.end() && itBA.value().onContactEnd.has_value()){
+                        const ContactEndEventCallback cb = itBA.value().onContactEnd.value();
+                        cb(ev);
+                    }
+                }
+                if(bodyB != s_NullIndex && bodyB != bodyA){
+                    const auto itBB = this.m_bodyEventListeners.find(bodyB);
+                    if(itBB != this.m_bodyEventListeners.end() && itBB.value().onContactEnd.has_value()){
+                        const ContactEndEventCallback cb = itBB.value().onContactEnd.value();
+                        cb(ev);
+                    }
+                }
+            }
+        }
+    }
+
+    if(((this.m_bodyListenerEventMask | this.m_shapeListenerEventMask) & (1u << 2u)) != 0u){
+        const b8 listenShape = (this.m_shapeListenerEventMask & (1u << 2u)) != 0u;
+        const b8 listenBody = (this.m_bodyListenerEventMask & (1u << 2u)) != 0u;
+        for(usize i = 0u; i < this.m_contactPersistEvents.size(); ++i){
+            const ContactPersistEvent ev = this.m_contactPersistEvents[i];
+            if(listenShape){
+                const auto itSA = this.m_shapeEventListeners.find(ev.shapeIdA.index);
+                if(itSA != this.m_shapeEventListeners.end() && itSA.value().onContactPersist.has_value()){
+                    const ContactPersistEventCallback cb = itSA.value().onContactPersist.value();
+                    cb(ev);
+                }
+                if(ev.shapeIdB.index != ev.shapeIdA.index){
+                    const auto itSB = this.m_shapeEventListeners.find(ev.shapeIdB.index);
+                    if(itSB != this.m_shapeEventListeners.end() && itSB.value().onContactPersist.has_value()){
+                        const ContactPersistEventCallback cb = itSB.value().onContactPersist.value();
+                        cb(ev);
+                    }
+                }
+            }
+            if(listenBody){
+                const u32 bodyA = this.resolveValidShapeBodyIndex(ev.shapeIdA);
+                const u32 bodyB = this.resolveValidShapeBodyIndex(ev.shapeIdB);
+                if(bodyA != s_NullIndex){
+                    const auto itBA = this.m_bodyEventListeners.find(bodyA);
+                    if(itBA != this.m_bodyEventListeners.end() && itBA.value().onContactPersist.has_value()){
+                        const ContactPersistEventCallback cb = itBA.value().onContactPersist.value();
+                        cb(ev);
+                    }
+                }
+                if(bodyB != s_NullIndex && bodyB != bodyA){
+                    const auto itBB = this.m_bodyEventListeners.find(bodyB);
+                    if(itBB != this.m_bodyEventListeners.end() && itBB.value().onContactPersist.has_value()){
+                        const ContactPersistEventCallback cb = itBB.value().onContactPersist.value();
+                        cb(ev);
+                    }
+                }
+            }
+        }
+    }
+
+    if(((this.m_bodyListenerEventMask | this.m_shapeListenerEventMask) & (1u << 3u)) != 0u){
+        const b8 listenShape = (this.m_shapeListenerEventMask & (1u << 3u)) != 0u;
+        const b8 listenBody = (this.m_bodyListenerEventMask & (1u << 3u)) != 0u;
+        for(usize i = 0u; i < this.m_contactHitEvents.size(); ++i){
+            const ContactHitEvent ev = this.m_contactHitEvents[i];
+            if(listenShape){
+                const auto itSA = this.m_shapeEventListeners.find(ev.shapeIdA.index);
+                if(itSA != this.m_shapeEventListeners.end() && itSA.value().onContactHit.has_value()){
+                    const ContactHitEventCallback cb = itSA.value().onContactHit.value();
+                    cb(ev);
+                }
+                if(ev.shapeIdB.index != ev.shapeIdA.index){
+                    const auto itSB = this.m_shapeEventListeners.find(ev.shapeIdB.index);
+                    if(itSB != this.m_shapeEventListeners.end() && itSB.value().onContactHit.has_value()){
+                        const ContactHitEventCallback cb = itSB.value().onContactHit.value();
+                        cb(ev);
+                    }
+                }
+            }
+            if(listenBody){
+                const u32 bodyA = this.resolveValidShapeBodyIndex(ev.shapeIdA);
+                const u32 bodyB = this.resolveValidShapeBodyIndex(ev.shapeIdB);
+                if(bodyA != s_NullIndex){
+                    const auto itBA = this.m_bodyEventListeners.find(bodyA);
+                    if(itBA != this.m_bodyEventListeners.end() && itBA.value().onContactHit.has_value()){
+                        const ContactHitEventCallback cb = itBA.value().onContactHit.value();
+                        cb(ev);
+                    }
+                }
+                if(bodyB != s_NullIndex && bodyB != bodyA){
+                    const auto itBB = this.m_bodyEventListeners.find(bodyB);
+                    if(itBB != this.m_bodyEventListeners.end() && itBB.value().onContactHit.has_value()){
+                        const ContactHitEventCallback cb = itBB.value().onContactHit.value();
+                        cb(ev);
+                    }
+                }
+            }
+        }
+    }
+
+    if(((this.m_bodyListenerEventMask | this.m_shapeListenerEventMask) & (1u << 4u)) != 0u){
+        const b8 listenShape = (this.m_shapeListenerEventMask & (1u << 4u)) != 0u;
+        const b8 listenBody = (this.m_bodyListenerEventMask & (1u << 4u)) != 0u;
+        for(usize i = 0u; i < this.m_sensorBeginEvents.size(); ++i){
+            const SensorBeginTouchEvent ev = this.m_sensorBeginEvents[i];
+            if(listenShape){
+                const auto itSA = this.m_shapeEventListeners.find(ev.sensorShapeId.index);
+                if(itSA != this.m_shapeEventListeners.end() && itSA.value().onSensorBegin.has_value()){
+                    const SensorBeginEventCallback cb = itSA.value().onSensorBegin.value();
+                    cb(ev);
+                }
+                if(ev.visitorShapeId.index != ev.sensorShapeId.index){
+                    const auto itSB = this.m_shapeEventListeners.find(ev.visitorShapeId.index);
+                    if(itSB != this.m_shapeEventListeners.end() && itSB.value().onSensorBegin.has_value()){
+                        const SensorBeginEventCallback cb = itSB.value().onSensorBegin.value();
+                        cb(ev);
+                    }
+                }
+            }
+            if(listenBody){
+                const u32 bodyA = this.resolveValidShapeBodyIndex(ev.sensorShapeId);
+                const u32 bodyB = this.resolveValidShapeBodyIndex(ev.visitorShapeId);
+                if(bodyA != s_NullIndex){
+                    const auto itBA = this.m_bodyEventListeners.find(bodyA);
+                    if(itBA != this.m_bodyEventListeners.end() && itBA.value().onSensorBegin.has_value()){
+                        const SensorBeginEventCallback cb = itBA.value().onSensorBegin.value();
+                        cb(ev);
+                    }
+                }
+                if(bodyB != s_NullIndex && bodyB != bodyA){
+                    const auto itBB = this.m_bodyEventListeners.find(bodyB);
+                    if(itBB != this.m_bodyEventListeners.end() && itBB.value().onSensorBegin.has_value()){
+                        const SensorBeginEventCallback cb = itBB.value().onSensorBegin.value();
+                        cb(ev);
+                    }
+                }
+            }
+        }
+    }
+
+    if(((this.m_bodyListenerEventMask | this.m_shapeListenerEventMask) & (1u << 5u)) != 0u){
+        const b8 listenShape = (this.m_shapeListenerEventMask & (1u << 5u)) != 0u;
+        const b8 listenBody = (this.m_bodyListenerEventMask & (1u << 5u)) != 0u;
+        for(usize i = 0u; i < this.m_sensorEndEvents.size(); ++i){
+            const SensorEndTouchEvent ev = this.m_sensorEndEvents[i];
+            if(listenShape){
+                const auto itSA = this.m_shapeEventListeners.find(ev.sensorShapeId.index);
+                if(itSA != this.m_shapeEventListeners.end() && itSA.value().onSensorEnd.has_value()){
+                    const SensorEndEventCallback cb = itSA.value().onSensorEnd.value();
+                    cb(ev);
+                }
+                if(ev.visitorShapeId.index != ev.sensorShapeId.index){
+                    const auto itSB = this.m_shapeEventListeners.find(ev.visitorShapeId.index);
+                    if(itSB != this.m_shapeEventListeners.end() && itSB.value().onSensorEnd.has_value()){
+                        const SensorEndEventCallback cb = itSB.value().onSensorEnd.value();
+                        cb(ev);
+                    }
+                }
+            }
+            if(listenBody){
+                const u32 bodyA = this.resolveValidShapeBodyIndex(ev.sensorShapeId);
+                const u32 bodyB = this.resolveValidShapeBodyIndex(ev.visitorShapeId);
+                if(bodyA != s_NullIndex){
+                    const auto itBA = this.m_bodyEventListeners.find(bodyA);
+                    if(itBA != this.m_bodyEventListeners.end() && itBA.value().onSensorEnd.has_value()){
+                        const SensorEndEventCallback cb = itBA.value().onSensorEnd.value();
+                        cb(ev);
+                    }
+                }
+                if(bodyB != s_NullIndex && bodyB != bodyA){
+                    const auto itBB = this.m_bodyEventListeners.find(bodyB);
+                    if(itBB != this.m_bodyEventListeners.end() && itBB.value().onSensorEnd.has_value()){
+                        const SensorEndEventCallback cb = itBB.value().onSensorEnd.value();
+                        cb(ev);
+                    }
+                }
+            }
+        }
+    }
+
+    if(((this.m_bodyListenerEventMask | this.m_shapeListenerEventMask) & (1u << 6u)) != 0u){
+        const b8 listenShape = (this.m_shapeListenerEventMask & (1u << 6u)) != 0u;
+        const b8 listenBody = (this.m_bodyListenerEventMask & (1u << 6u)) != 0u;
+        for(usize i = 0u; i < this.m_sensorStayEvents.size(); ++i){
+            const SensorStayEvent ev = this.m_sensorStayEvents[i];
+            if(listenShape){
+                const auto itSA = this.m_shapeEventListeners.find(ev.sensorShapeId.index);
+                if(itSA != this.m_shapeEventListeners.end() && itSA.value().onSensorStay.has_value()){
+                    const SensorStayEventCallback cb = itSA.value().onSensorStay.value();
+                    cb(ev);
+                }
+                if(ev.visitorShapeId.index != ev.sensorShapeId.index){
+                    const auto itSB = this.m_shapeEventListeners.find(ev.visitorShapeId.index);
+                    if(itSB != this.m_shapeEventListeners.end() && itSB.value().onSensorStay.has_value()){
+                        const SensorStayEventCallback cb = itSB.value().onSensorStay.value();
+                        cb(ev);
+                    }
+                }
+            }
+            if(listenBody){
+                const u32 bodyA = this.resolveValidShapeBodyIndex(ev.sensorShapeId);
+                const u32 bodyB = this.resolveValidShapeBodyIndex(ev.visitorShapeId);
+                if(bodyA != s_NullIndex){
+                    const auto itBA = this.m_bodyEventListeners.find(bodyA);
+                    if(itBA != this.m_bodyEventListeners.end() && itBA.value().onSensorStay.has_value()){
+                        const SensorStayEventCallback cb = itBA.value().onSensorStay.value();
+                        cb(ev);
+                    }
+                }
+                if(bodyB != s_NullIndex && bodyB != bodyA){
+                    const auto itBB = this.m_bodyEventListeners.find(bodyB);
+                    if(itBB != this.m_bodyEventListeners.end() && itBB.value().onSensorStay.has_value()){
+                        const SensorStayEventCallback cb = itBB.value().onSensorStay.value();
+                        cb(ev);
+                    }
+                }
+            }
+        }
+    }
+
+    if((this.m_bodyListenerEventMask & (1u << 7u)) != 0u){
+        for(usize i = 0u; i < this.m_bodyWakeEvents.size(); ++i){
+            const BodyWakeEvent ev = this.m_bodyWakeEvents[i];
+            const auto itB = this.m_bodyEventListeners.find(ev.bodyId.index);
+            if(itB != this.m_bodyEventListeners.end() && itB.value().onBodyWake.has_value()){
+                const BodyWakeEventCallback cb = itB.value().onBodyWake.value();
+                cb(ev);
+            }
+        }
+    }
+
+    if((this.m_bodyListenerEventMask & (1u << 8u)) != 0u){
+        for(usize i = 0u; i < this.m_jointBreakEvents.size(); ++i){
+            const JointBreakEvent ev = this.m_jointBreakEvents[i];
+            const auto itBA = this.m_bodyEventListeners.find(ev.bodyIdA.index);
+            if(itBA != this.m_bodyEventListeners.end() && itBA.value().onJointBreak.has_value()){
+                const JointBreakEventCallback cb = itBA.value().onJointBreak.value();
+                cb(ev);
+            }
+            if(ev.bodyIdB.index != ev.bodyIdA.index){
+                const auto itBB = this.m_bodyEventListeners.find(ev.bodyIdB.index);
+                if(itBB != this.m_bodyEventListeners.end() && itBB.value().onJointBreak.has_value()){
+                    const JointBreakEventCallback cb = itBB.value().onJointBreak.value();
+                    cb(ev);
+                }
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

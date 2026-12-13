@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "shadow_reproject_merge_binding_slots.adhd"
 #include "shadow_resolve_binding_slots.adhd"
 #include "sw_binding_slots.adhd"
 #include "shadow_heap_resources.adhd"

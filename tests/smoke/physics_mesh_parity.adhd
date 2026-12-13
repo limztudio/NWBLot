@@ -1,0 +1,951 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <loader/project_entry.adhd>
+#include <impl/assets_scene/asset.adhd>
+#include <impl/ecs_mesh/soft_body/system.adhd>
+#include <impl/ecs_mesh/system.adhd>
+#include <impl/ecs_physics/system.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
+#include <tests/common/physics_mesh_fixture.adhd>
+#include "physics_parity_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 VerifyWave4CInstancePatchBuffer(
+    in Span<f32x4> buf,
+    in TransformComponent xf0,
+    in TransformComponent xf1,
+    in Span<u32> entIds,
+    in u32 passIdx
+){
+    for(u32 idx = 0u; idx < 2u; ++idx){
+        TransformComponent expectedXf = xf0;
+        if(idx == 1u)
+            expectedXf = xf1;
+        f32x4 expectedScale(1.5f, 2.0f, 0.75f, 0.0f);
+        if(idx == 1u)
+            expectedScale = f32x4(2.5f, 1.0f, 0.5f, 0.0f);
+
+        const usize fBase = cast<usize>(idx) * 6u;
+        if(
+            ComputeQuatAbsDot(VectorSingle(buf[fBase + 0u]), VectorSingle(expectedXf.rotation)) <= 0.999f
+            || ComputeVec3MaxDiff(VectorSingle(buf[fBase + 1u]), VectorSingle(expectedXf.position)) >= 0.02f
+            || ComputeVec3MaxDiff(VectorSingle(buf[fBase + 2u]), VectorSingle(expectedScale)) >= 1.0e-4f
+            || BitCast<u32>(buf[fBase + 1u].w) != (0x12345000u + idx)
+            || BitCast<u32>(buf[fBase + 2u].w) != entIds[idx]
+        ){
+            error("PhysicsStressSmoke: Wave4C pass {} instance {} transform/sentinel mismatch", passIdx, idx);
+            return false;
+        }
+        for(u32 g = 0u; g < 3u; ++g){
+            const f32x4 gw = buf[fBase + 3u + cast<usize>(g)];
+            const u32 slotBase = 0xA0000000u + idx * 32u + g * 4u;
+            if(
+                BitCast<u32>(gw.x) != (slotBase + 0u)
+                || BitCast<u32>(gw.y) != (slotBase + 1u)
+                || BitCast<u32>(gw.z) != (slotBase + 2u)
+                || BitCast<u32>(gw.w) != (slotBase + 3u)
+            ){
+                error("PhysicsStressSmoke: Wave4C pass {} instance {} geometryHeapSlots clobbered", passIdx, idx);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+b8 ExecuteSmokeDualBufferBatchPatch(
+    in GpuPhysicalQueueId graphicsQueue,
+    in Name slotAName,
+    in Name slotBName,
+    in Name resAName,
+    in StringView resALabel,
+    in Name upAName,
+    in StringView upALabel,
+    in Name resBName,
+    in StringView resBLabel,
+    in Name upBName,
+    in StringView upBLabel,
+    in Name batchName,
+    in Span<u32> initWordsA,
+    in Span<u32> initWordsB,
+    in Span<u32> entityIdSpan,
+    in u32 strideA,
+    in u32 baseOffsetA,
+    in GpuTaskGraphInstanceTransformPatchLayout layoutA,
+    in u32 strideB,
+    in u32 baseOffsetB,
+    in GpuTaskGraphInstanceTransformPatchLayout layoutB,
+    in b8 allowMergeAcrossConsumerFrontier,
+    in StringView errPrefix,
+    mut GraphicsRuntime graphics,
+    mut Device device,
+    mut GpuDescriptorHeap heap,
+    mut PhysicsSystem physSys,
+    mut Vector<f32x4> outReadA,
+    mut Vector<f32x4> outReadB
+){
+    PhysicsGpuTypedSlot<f32x4> slotA;
+    PhysicsGpuTypedSlot<f32x4> slotB;
+    GpuReadbackHandle<f32x4> readbackA;
+    GpuReadbackHandle<f32x4> readbackB;
+    b8 ok =
+        AllocatePhysicsGpuTypedBuffer<f32x4>(graphics, heap, slotAName, 64u, false, slotA)
+        && AllocatePhysicsGpuTypedBuffer<f32x4>(graphics, heap, slotBName, 64u, false, slotB)
+        && readbackA.ensureStagingCapacity(device, 64u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/patch_rb_a"))
+        && readbackB.ensureStagingCapacity(device, 64u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/patch_rb_b"))
+        && physSys.prepareInstanceTransformPatches();
+    if(ok){
+        in BufferHandle bufA = slotA.buffer();
+        in BufferHandle bufB = slotB.buffer();
+        in BufferHandle rbBufA = readbackA.stagingBuffer();
+        in BufferHandle rbBufB = readbackB.stagingBuffer();
+        const GpuBuffer<f32x4> gpuBufA = slotA.handle();
+        const GpuBuffer<f32x4> gpuBufB = slotB.handle();
+        const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
+            lambda[
+                mut physSys, in entityIdSpan, in initWordsA, in initWordsB,
+                in bufA, in bufB, in rbBufA, in rbBufB, in gpuBufA, in gpuBufB,
+                in resAName, in resALabel, in upAName, in upALabel,
+                in resBName, in resBLabel, in upBName, in upBLabel,
+                in batchName, in strideA, in baseOffsetA, in layoutA,
+                in strideB, in baseOffsetB, in layoutB, in allowMergeAcrossConsumerFrontier
+            ](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+                GpuGraphResourceId resA;
+                GpuGraphResourceId resB;
+                GpuTaskId upTaskA;
+                GpuTaskId upTaskB;
+                const GpuTaskId noDep = GpuTaskId();
+                if(
+                    !AddSmokeBufferUploadTask(graph, bufA, initWordsA, resAName, resALabel, upAName, upALabel, noDep, false, resA, upTaskA)
+                    || !AddSmokeBufferUploadTask(graph, bufB, initWordsB, resBName, resBLabel, upBName, upBLabel, upTaskA, true, resB, upTaskB)
+                )
+                    return MakeUnexpected(Failure());
+
+                Array<GpuTaskGraphInstanceTransformPatchRequest, 2u> reqs;
+                reqs[0u].instanceBufferResource = resA;
+                reqs[0u].instanceBuffer = gpuBufA;
+                reqs[0u].instanceStrideFloat4 = strideA;
+                reqs[0u].baseFloat4Offset = baseOffsetA;
+                reqs[0u].layout = layoutA;
+                reqs[1u].instanceBufferResource = resB;
+                reqs[1u].instanceBuffer = gpuBufB;
+                reqs[1u].instanceStrideFloat4 = strideB;
+                reqs[1u].baseFloat4Offset = baseOffsetB;
+                reqs[1u].layout = layoutB;
+                Array<u32, 2u> offsets;
+                offsets[0u] = 0u;
+                offsets[1u] = 0u;
+                Array<u32, 2u> counts;
+                counts[0u] = cast<u32>(entityIdSpan.size());
+                counts[1u] = cast<u32>(entityIdSpan.size());
+                const auto patchTask = physSys.declareBatchInstanceTransformPatches(
+                    Span<GpuTaskGraphInstanceTransformPatchRequest>(reqs.data(), 2u),
+                    entityIdSpan,
+                    Span<u32>(offsets.data(), 2u),
+                    Span<u32>(counts.data(), 2u),
+                    batchName,
+                    upTaskB,
+                    true,
+                    allowMergeAcrossConsumerFrontier,
+                    graph
+                );
+                if(!patchTask.has_value())
+                    return patchTask;
+
+                GpuGraphResourceDesc rbDescA;
+                rbDescA.setIdentity(rbBufA.deref().getCreationDescription().debugName).setMarkerLabel("Physics smoke patch readback A").setType(GpuGraphResourceType::Buffer)
+                    .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+                GpuGraphResourceDesc rbDescB;
+                rbDescB.setIdentity(rbBufB.deref().getCreationDescription().debugName).setMarkerLabel("Physics smoke patch readback B").setType(GpuGraphResourceType::Buffer)
+                    .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+                const auto rbResA = graph.importBuffer(rbBufA, rbDescA);
+                const auto rbResB = graph.importBuffer(rbBufB, rbDescB);
+                if(!rbResA.has_value() || !rbResB.has_value())
+                    return MakeUnexpected(Failure());
+
+                const u64 copyBytes = 64u * cast<u64>(size_of<f32x4>());
+                GpuCopyBufferTaskRegion regA;
+                regA.source = resA;
+                regA.destination = rbResA.value();
+                regA.dataSizeBytes = copyBytes;
+                GpuCopyBufferTaskRegion regB;
+                regB.source = resB;
+                regB.destination = rbResB.value();
+                regB.dataSizeBytes = copyBytes;
+                const Array<GpuCopyBufferTaskRegion, 2u> copyRegions(regA, regB);
+                GpuTaskDesc copyDesc;
+                copyDesc.setIdentity(Name("physics/smoke/patch_rb_copy")).setMarkerLabel("Physics smoke patch readback copy").setDependency(patchTask.value());
+                return graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(copyRegions));
+            },
+            graphicsQueue
+        );
+        b8 readOk = false;
+        if(token.has_value()){
+            readbackA.markGraphCopyScheduled(64u);
+            readbackB.markGraphCopyScheduled(64u);
+            readbackA.attachToken(token.value());
+            readbackB.attachToken(token.value());
+            readOk = physSys.syncGpuResidentToWorld() && readbackA.waitAndRead(device, outReadA) && readbackB.waitAndRead(device, outReadB);
+        }
+        if(!readOk){
+            error("PhysicsStressSmoke: {} dual-buffer patch execution/readback failed", errPrefix);
+            ok = false;
+        }
+    }
+    else{
+        error("PhysicsStressSmoke: {} failed to prepare contributor buffers", errPrefix);
+    }
+
+    readbackA.release();
+    readbackB.release();
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, slotA);
+    ReleasePhysicsGpuTypedSlot<f32x4>(heap, slotB);
+    return ok;
+}
+
+b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
+    mut ProjectRuntimeContext context,
+    in ActiveSceneSubsystemsRef activeSubsystems
+){
+    mut GraphicsRuntime graphics = context.graphics;
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!heap.isInitialized()){
+        error("PhysicsStressSmoke: Wave4C subtest requires initialized descriptor heap");
+        return false;
+    }
+
+    const GpuPhysicalQueueId graphicsQueue = device.getPrimaryPhysicalQueue(CommandQueue::Graphics);
+
+    {
+        World world(context.objectArena, context.cpuTasks);
+        mut PhysicsSystem physSys = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
+        if(!ConfigureSmokeGpuResidentEcsWorld(world, physSys, activeSubsystems, "Wave4C"))
+            return false;
+
+        Entity e0 = SpawnSmokeGpuResidentBodyEntity(world, VectorSingle(0.0f, 2.0f, 0.0f, 0.0f), VectorSingle(2.0f, 0.0f, 0.0f, 0.0f), false, VectorSingle(0.0f), 0.35f, VectorSingle(1.5f, 2.0f, 0.75f, 0.0f));
+        Entity e1 = SpawnSmokeGpuResidentBodyEntity(world, VectorSingle(5.0f, 2.0f, 0.0f, 0.0f), VectorSingle(2.0f, 0.0f, 0.0f, 0.0f), false, VectorSingle(0.0f), 0.35f, VectorSingle(2.5f, 1.0f, 0.5f, 0.0f));
+
+        const f32 dt = 1.0f / 60.0f;
+        for(u32 s = 0u; s < 4u; ++s){
+            if(!world.tick(dt).has_value()){
+                error("PhysicsStressSmoke: Wave4C zero-readback tick {} failed", s);
+                physSys.invalidateResources();
+                world.taskScope().wait();
+                return false;
+            }
+        }
+
+        if(e0.getComponent<TransformComponent>().position.x >= 0.01f){
+            error("PhysicsStressSmoke: expected zero-readback gpuResidentMode to keep ECS transform unchanged before sync (x={})", e0.getComponent<TransformComponent>().position.x);
+            physSys.invalidateResources();
+            world.taskScope().wait();
+            return false;
+        }
+
+        Array<u32, 2u> entIds;
+        entIds[0u] = cast<u32>(e0.id().id);
+        entIds[1u] = cast<u32>(e1.id().id);
+
+        Vector<u32> initWords;
+        initWords.assign(48u, 0u);
+        for(u32 idx = 0u; idx < 2u; ++idx){
+            const usize wBase = cast<usize>(idx) * 24u;
+            initWords[wBase + 7u] = 0x12345000u + idx;
+            initWords[wBase + 11u] = entIds[idx];
+            for(u32 slot = 0u; slot < 12u; ++slot)
+                initWords[wBase + 12u + cast<usize>(slot)] = 0xA0000000u + idx * 32u + slot;
+        }
+
+        const Span<u32> entityIdSpan(entIds.data(), 2u);
+        const Span<u32> initWordSpan(initWords.data(), initWords.size());
+        Vector<f32x4> readOpaque;
+        Vector<f32x4> readAvboit;
+        readOpaque.resize(12u);
+        readAvboit.resize(12u);
+        b8 subOk = ExecuteSmokeDualBufferBatchPatch(
+            graphicsQueue,
+            Name("physics/smoke/wave4c_opaque"),
+            Name("physics/smoke/wave4c_avboit"),
+            Name("physics/smoke/wave4c_opaque_res"),
+            "Wave4C Opaque Instances",
+            Name("physics/smoke/wave4c_up_opaque"),
+            "Wave4C Init Opaque",
+            Name("physics/smoke/wave4c_avboit_res"),
+            "Wave4C AVBOIT Instances",
+            Name("physics/smoke/wave4c_up_avboit"),
+            "Wave4C Init AVBOIT",
+            Name("smoke.wave4c.physics_patch_batch"),
+            initWordSpan,
+            initWordSpan,
+            entityIdSpan,
+            6u,
+            0u,
+            GpuTaskGraphInstanceTransformPatchLayout::InstanceTrs,
+            6u,
+            0u,
+            GpuTaskGraphInstanceTransformPatchLayout::InstanceTrs,
+            false,
+            "Wave4C",
+            graphics,
+            device,
+            heap,
+            physSys,
+            readOpaque,
+            readAvboit
+        );
+        if(subOk){
+            const TransformComponent xf0 = e0.getComponent<TransformComponent>();
+            const TransformComponent xf1 = e1.getComponent<TransformComponent>();
+            if(xf0.position.x <= 0.1f || xf1.position.x <= 5.1f){
+                error("PhysicsStressSmoke: Wave4C syncGpuResidentToWorld did not advance ECS transforms (x0={} x1={})", xf0.position.x, xf1.position.x);
+                subOk = false;
+            }
+
+            if(
+                !VerifyWave4CInstancePatchBuffer(Span<f32x4>(readOpaque), xf0, xf1, entityIdSpan, 0u)
+                || !VerifyWave4CInstancePatchBuffer(Span<f32x4>(readAvboit), xf0, xf1, entityIdSpan, 1u)
+            )
+                subOk = false;
+        }
+
+        physSys.invalidateResources();
+        world.taskScope().wait();
+        if(!subOk)
+            return false;
+    }
+
+    {
+        World world(context.objectArena, context.cpuTasks);
+        mut MeshSystem meshSystem = world.addSystem<MeshSystem>(world);
+        mut SoftBodyMeshSystem softBodyMeshSystem = world.addSystem<SoftBodyMeshSystem>(world, graphics, context.assetManager, meshSystem, context.shaderPathResolver);
+
+        Vector<f32x3u> gridPos;
+        gridPos.reserve(9u);
+        for(u32 iz = 0u; iz < 3u; ++iz){
+            for(u32 ix = 0u; ix < 3u; ++ix)
+                gridPos.push_back(f32x3u(cast<f32>(ix), 0.0f, cast<f32>(iz)));
+        }
+        Vector<u32> gridIndices;
+        for(u32 iz = 0u; iz < 2u; ++iz){
+            for(u32 ix = 0u; ix < 2u; ++ix){
+                const u32 v0 = iz * 3u + ix;
+                const u32 v1 = v0 + 1u;
+                const u32 v2 = v0 + 3u;
+                const u32 v3 = v2 + 1u;
+                gridIndices.push_back(v0);
+                gridIndices.push_back(v2);
+                gridIndices.push_back(v1);
+                gridIndices.push_back(v1);
+                gridIndices.push_back(v2);
+                gridIndices.push_back(v3);
+            }
+        }
+        SoftBodyMeshCreateParams sbParams;
+        sbParams.weldEpsilon = 0.0f;
+
+        Entity sbEnt = world.createEntity();
+        sbEnt.addComponent<TransformComponent>();
+        {
+            mut SoftBodyComponent sbComp = sbEnt.addComponent<SoftBodyComponent>();
+            Vector<u32> sbSrcToParticle;
+            sbComp.softBody = CreateSoftBodyFromTriangles(Span<f32x3u>(gridPos), Span<u32>(gridIndices), sbParams, sbSrcToParticle);
+            sbComp.enabled = true;
+        }
+
+        const FramebufferPtr fb = graphics.getFramebuffer(0u);
+        b8 sbOk = softBodyMeshSystem.prepareResources(fb);
+        if(sbOk)
+            softBodyMeshSystem.render(fb);
+
+        Name meshKey1 = s_NameNone;
+        u64 version1 = 0u;
+        u64 contentRev1 = 0u;
+        if(sbOk){
+            const auto r1 = meshSystem.resolveRenderableMeshStatus(sbEnt.id());
+            if(!r1.has_value() || !r1.value().runtime || !r1.value().runtimeMesh.valid() || r1.value().runtimeMesh.version != 1u || r1.value().runtimeMesh.geometryContentRevision < 1u){
+                error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem initial resolve failed");
+                sbOk = false;
+            }
+            else{
+                meshKey1 = r1.value().runtimeMesh.meshKey;
+                version1 = r1.value().runtimeMesh.version;
+                contentRev1 = r1.value().runtimeMesh.geometryContentRevision;
+            }
+        }
+
+        if(sbOk){
+            mut SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
+            sbComp.softBody.particles[4u].position.y += 1.5f;
+            sbComp.softBody.particles[4u].prevPosition = sbComp.softBody.particles[4u].position;
+            ++sbComp.softBody.deformVersion;
+            sbOk = softBodyMeshSystem.prepareResources(fb);
+            if(sbOk)
+                softBodyMeshSystem.render(fb);
+            const auto r2 = meshSystem.resolveRenderableMeshStatus(sbEnt.id());
+            if(
+                !r2.has_value()
+                || !r2.value().runtime
+                || !r2.value().runtimeMesh.valid()
+                || r2.value().runtimeMesh.meshKey != meshKey1
+                || r2.value().runtimeMesh.version != version1
+                || r2.value().runtimeMesh.geometryContentRevision <= contentRev1
+            ){
+                error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem deformation update mismatch");
+                sbOk = false;
+            }
+            else{
+                GpuReadbackHandle<f32x3u> posRb;
+                GpuReadbackHandle<NwbRuntimeMeshBounds> boundsRb;
+                if(
+                    !posRb.ensureStagingCapacity(device, 9u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/sb_pos_rb"))
+                    || !boundsRb.ensureStagingCapacity(device, 1u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/sb_bounds_rb"))
+                ){
+                    posRb.release();
+                    boundsRb.release();
+                    error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem readback alloc failed");
+                    sbOk = false;
+                }
+                else{
+                    in BufferHandle srcPosBuf = r2.value().runtimeMesh.buffers.positionBuffer;
+                    in BufferHandle srcBoundsBuf = r2.value().runtimeMesh.localBoundsBuffer;
+                    in BufferHandle dstPosBuf = posRb.stagingBuffer();
+                    in BufferHandle dstBoundsBuf = boundsRb.stagingBuffer();
+                    const auto rbToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
+                        lambda[in srcPosBuf, in srcBoundsBuf, in dstPosBuf, in dstBoundsBuf](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+                            GpuGraphResourceDesc posSrcDesc;
+                            posSrcDesc.setIdentity(srcPosBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB Pos Src")
+                                .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::Common).setQueueSharing(srcPosBuf.deref().getCreationDescription().queueSharing);
+                            GpuGraphResourceDesc bndSrcDesc;
+                            bndSrcDesc.setIdentity(srcBoundsBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB Bounds Src")
+                                .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::Common).setQueueSharing(srcBoundsBuf.deref().getCreationDescription().queueSharing);
+                            GpuGraphResourceDesc posDstDesc;
+                            posDstDesc.setIdentity(dstPosBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB Pos Dst")
+                                .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+                            GpuGraphResourceDesc bndDstDesc;
+                            bndDstDesc.setIdentity(dstBoundsBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB Bounds Dst")
+                                .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+
+                            const auto sPos = graph.importBuffer(srcPosBuf, posSrcDesc);
+                            const auto sBnd = graph.importBuffer(srcBoundsBuf, bndSrcDesc);
+                            const auto dPos = graph.importBuffer(dstPosBuf, posDstDesc);
+                            const auto dBnd = graph.importBuffer(dstBoundsBuf, bndDstDesc);
+                            if(!sPos.has_value() || !sBnd.has_value() || !dPos.has_value() || !dBnd.has_value())
+                                return MakeUnexpected(Failure());
+
+                            Array<GpuCopyBufferTaskRegion, 2u> regions;
+                            regions[0u].source = sPos.value();
+                            regions[0u].destination = dPos.value();
+                            regions[0u].dataSizeBytes = 9u * cast<u64>(size_of<f32x3u>());
+                            regions[1u].source = sBnd.value();
+                            regions[1u].destination = dBnd.value();
+                            regions[1u].dataSizeBytes = cast<u64>(size_of<NwbRuntimeMeshBounds>());
+                            GpuTaskDesc copyDesc;
+                            copyDesc.setIdentity(Name("physics/smoke/sb_deform_rb_copy")).setMarkerLabel("SoftBody Deform Readback Copy");
+                            return graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(regions));
+                        },
+                        graphicsQueue
+                    );
+                    Vector<f32x3u> readPositions;
+                    Vector<NwbRuntimeMeshBounds> readBounds;
+                    b8 rbOk = false;
+                    if(rbToken.has_value()){
+                        posRb.markGraphCopyScheduled(9u);
+                        boundsRb.markGraphCopyScheduled(1u);
+                        posRb.attachToken(rbToken.value());
+                        boundsRb.attachToken(rbToken.value());
+                        rbOk = posRb.waitAndRead(device, readPositions) && boundsRb.waitAndRead(device, readBounds);
+                    }
+                    posRb.release();
+                    boundsRb.release();
+                    if(
+                        !rbOk
+                        || readPositions.size() < 9u
+                        || readBounds.empty()
+                        || Abs(readPositions[4u].y - 1.5f) > 1.0e-3f
+                        || readBounds[0u].maxBounds.y < 1.49f
+                    ){
+                        error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem GPU deform readback mismatch");
+                        sbOk = false;
+                    }
+                }
+            }
+        }
+
+        if(sbOk){
+            mut SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
+            sbComp.softBody.surfaceTriangles.pop_back();
+            ++sbComp.softBody.topologyVersion;
+            sbOk = softBodyMeshSystem.prepareResources(fb);
+            if(sbOk)
+                softBodyMeshSystem.render(fb);
+            const auto r3 = meshSystem.resolveRenderableMeshStatus(sbEnt.id());
+            if(
+                !r3.has_value()
+                || !r3.value().runtime
+                || !r3.value().runtimeMesh.valid()
+                || r3.value().runtimeMesh.meshKey == meshKey1
+                || r3.value().runtimeMesh.version <= version1
+            ){
+                error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem topology rebuild mismatch");
+                sbOk = false;
+            }
+            else{
+                RuntimeMeshRequestSet liveReq(4u);
+                liveReq.add(r3.value().runtimeMesh.meshKey, r3.value().runtimeMesh.version);
+                meshSystem.markLiveRuntimeMeshes(liveReq);
+                if(!liveReq.containsLive(r3.value().runtimeMesh.meshKey, r3.value().runtimeMesh.version) || !liveReq.complete()){
+                    error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem markLiveRuntimeMeshes failed");
+                    sbOk = false;
+                }
+            }
+        }
+
+        if(sbOk){
+            mut SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
+            sbComp.softBody.surfaceTriangles.clear();
+            ++sbComp.softBody.topologyVersion;
+            sbOk = softBodyMeshSystem.prepareResources(fb);
+            if(sbOk)
+                softBodyMeshSystem.render(fb);
+            const auto r4 = meshSystem.resolveRenderableMeshStatus(sbEnt.id());
+            if(
+                r4.has_value()
+                || r4.error() != RenderableMeshResolution::Empty
+                || !meshSystem.hasRuntimeMeshBinding(sbEnt.id())
+            ){
+                error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem empty surface resolution failed");
+                sbOk = false;
+            }
+        }
+
+        softBodyMeshSystem.invalidateResources();
+        world.taskScope().wait();
+        if(!sbOk)
+            return false;
+    }
+
+    {
+        World world(context.objectArena, context.cpuTasks);
+        mut PhysicsSystem physSys = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
+        if(!ConfigureSmokeGpuResidentEcsWorld(world, physSys, activeSubsystems, "SoftBodyGpuToGpu"))
+            return false;
+        world.view<PhysicsWorldConfigComponent>().each(
+            lambda[](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+                cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
+                cfg.dirty = true;
+            }
+        );
+
+        mut MeshSystem meshSystem = world.addSystem<MeshSystem>(world);
+        mut SoftBodyMeshSystem softBodyMeshSystem = world.addSystem<SoftBodyMeshSystem>(world, graphics, context.assetManager, meshSystem, context.shaderPathResolver);
+        softBodyMeshSystem.setGpuParticleProvider(physSys);
+        if(!softBodyMeshSystem.validateResources(64u, 64u, 1u)){
+            error("PhysicsStressSmoke: SoftBodyGpuToGpu SoftBodyMeshSystem validateResources failed");
+            return false;
+        }
+
+        Vector<f32x3u> gridPos;
+        gridPos.reserve(9u);
+        for(u32 iz = 0u; iz < 3u; ++iz){
+            for(u32 ix = 0u; ix < 3u; ++ix)
+                gridPos.push_back(f32x3u(cast<f32>(ix), 3.0f, cast<f32>(iz)));
+        }
+        Vector<u32> gridIndices;
+        for(u32 iz = 0u; iz < 2u; ++iz){
+            for(u32 ix = 0u; ix < 2u; ++ix){
+                const u32 v0 = iz * 3u + ix;
+                const u32 v1 = v0 + 1u;
+                const u32 v2 = v0 + 3u;
+                const u32 v3 = v2 + 1u;
+                gridIndices.push_back(v0);
+                gridIndices.push_back(v2);
+                gridIndices.push_back(v1);
+                gridIndices.push_back(v1);
+                gridIndices.push_back(v2);
+                gridIndices.push_back(v3);
+            }
+        }
+        SoftBodyMeshCreateParams sbParams;
+        sbParams.weldEpsilon = 0.0f;
+
+        Entity sbEnt = world.createEntity();
+        sbEnt.addComponent<TransformComponent>();
+        {
+            mut SoftBodyComponent sbComp = sbEnt.addComponent<SoftBodyComponent>();
+            Vector<u32> sbSrcToParticle;
+            sbComp.softBody = CreateSoftBodyFromTriangles(Span<f32x3u>(gridPos), Span<u32>(gridIndices), sbParams, sbSrcToParticle);
+            for(u32 pi = 0u; pi < 3u; ++pi){
+                sbComp.softBody.particles[pi].invMass = 0.0f;
+                sbComp.softBody.particles[pi].isFixed = true;
+            }
+            sbComp.softBody.setWorldSpaceBaked(true);
+            sbComp.enabled = true;
+        }
+
+        const FramebufferPtr fb = graphics.getFramebuffer(0u);
+        b8 sbGpuOk = true;
+        const f32 dt = 1.0f / 60.0f;
+        for(u32 frame = 0u; frame < 15u; ++frame){
+            if(!world.tick(dt).has_value()){
+                error("PhysicsStressSmoke: SoftBodyGpuToGpu world tick {} failed", frame);
+                sbGpuOk = false;
+                break;
+            }
+            if(!softBodyMeshSystem.prepareResources(fb)){
+                error("PhysicsStressSmoke: SoftBodyGpuToGpu prepareResources {} failed", frame);
+                sbGpuOk = false;
+                break;
+            }
+            softBodyMeshSystem.render(fb);
+        }
+
+        SoftBodyGpuParticleSourceDesc gpuDesc;
+        if(sbGpuOk){
+            if(!physSys.tryResolveSoftBodyGpuParticles(sbEnt.id(), gpuDesc) || !gpuDesc.positionBuffer.valid() || gpuDesc.gpuDeformRevision < 15u){
+                error("PhysicsStressSmoke: SoftBodyGpuToGpu expected live GPU particle descriptor (rev={})", gpuDesc.gpuDeformRevision);
+                sbGpuOk = false;
+            }
+        }
+        if(sbGpuOk){
+            in SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
+            if(Abs(sbComp.softBody.particles[8u].position.y - 3.0f) >= 1.0e-5f){
+                error("PhysicsStressSmoke: SoftBodyGpuToGpu expected zero CPU readback before sync (y={})", sbComp.softBody.particles[8u].position.y);
+                sbGpuOk = false;
+            }
+        }
+
+        Vector<f32x3u> readPositions;
+        if(sbGpuOk){
+            const auto rMesh = meshSystem.resolveRenderableMeshStatus(sbEnt.id());
+            if(!rMesh.has_value() || !rMesh.value().runtime || !rMesh.value().runtimeMesh.valid()){
+                error("PhysicsStressSmoke: SoftBodyGpuToGpu renderable mesh resolve failed");
+                sbGpuOk = false;
+            }
+            else{
+                GpuReadbackHandle<f32x3u> posRb;
+                if(!posRb.ensureStagingCapacity(device, 9u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/sb_g2g_pos_rb"))){
+                    posRb.release();
+                    error("PhysicsStressSmoke: SoftBodyGpuToGpu readback alloc failed");
+                    sbGpuOk = false;
+                }
+                else{
+                    in BufferHandle srcPosBuf = rMesh.value().runtimeMesh.buffers.positionBuffer;
+                    in BufferHandle dstPosBuf = posRb.stagingBuffer();
+                    const auto rbToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
+                        lambda[in srcPosBuf, in dstPosBuf](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+                            GpuGraphResourceDesc posSrcDesc;
+                            posSrcDesc.setIdentity(srcPosBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB G2G Pos Src")
+                                .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::Common).setQueueSharing(srcPosBuf.deref().getCreationDescription().queueSharing);
+                            GpuGraphResourceDesc posDstDesc;
+                            posDstDesc.setIdentity(dstPosBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB G2G Pos Dst")
+                                .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+
+                            const auto sPos = graph.importBuffer(srcPosBuf, posSrcDesc);
+                            const auto dPos = graph.importBuffer(dstPosBuf, posDstDesc);
+                            if(!sPos.has_value() || !dPos.has_value())
+                                return MakeUnexpected(Failure());
+
+                            Array<GpuCopyBufferTaskRegion, 1u> regions;
+                            regions[0u].source = sPos.value();
+                            regions[0u].destination = dPos.value();
+                            regions[0u].dataSizeBytes = 9u * cast<u64>(size_of<f32x3u>());
+                            GpuTaskDesc copyDesc;
+                            copyDesc.setIdentity(Name("physics/smoke/sb_g2g_rb_copy")).setMarkerLabel("SoftBody G2G Readback Copy");
+                            return graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(regions));
+                        },
+                        graphicsQueue
+                    );
+                    b8 rbOk = false;
+                    if(rbToken.has_value()){
+                        posRb.markGraphCopyScheduled(9u);
+                        posRb.attachToken(rbToken.value());
+                        rbOk = posRb.waitAndRead(device, readPositions);
+                    }
+                    posRb.release();
+                    if(!rbOk || readPositions.size() < 9u || readPositions[8u].y >= 2.85f){
+                        error("PhysicsStressSmoke: SoftBodyGpuToGpu render mesh did not deform directly from GPU particles");
+                        sbGpuOk = false;
+                    }
+                }
+            }
+        }
+
+        if(sbGpuOk){
+            if(!physSys.syncSoftBodyGpuToCpu(sbEnt.id())){
+                error("PhysicsStressSmoke: SoftBodyGpuToGpu syncSoftBodyGpuToCpu failed");
+                sbGpuOk = false;
+            }
+            else{
+                in SoftBodyComponent sbComp = sbEnt.getComponent<SoftBodyComponent>();
+                for(usize pi = 0u; pi < 9u; ++pi){
+                    const VectorSingle cpuP(sbComp.softBody.particles[pi].position);
+                    const VectorSingle gpuP(readPositions[pi].x, readPositions[pi].y, readPositions[pi].z, 0.0f);
+                    if(ComputeVec3MaxDiff(cpuP, gpuP) >= 1.0e-3f){
+                        error("PhysicsStressSmoke: SoftBodyGpuToGpu synced CPU vs render GPU mismatch at vertex {}", pi);
+                        sbGpuOk = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        softBodyMeshSystem.invalidateResources();
+        physSys.invalidateResources();
+        world.taskScope().wait();
+        if(!sbGpuOk)
+            return false;
+    }
+
+    return true;
+}
+
+b8 RunGpuParityWave5And6Subtest(
+    mut GraphicsRuntime graphics,
+    mut PhysicsGpuDispatcher gpuDispatcher,
+    mut ProjectRuntimeContext context,
+    in ActiveSceneSubsystemsRef activeSubsystems
+){
+    {
+        PhysicsWorld qWorld;
+        qWorld.setBackendMode(PhysicsBackendMode::CpuOnly);
+        ShapeDef sd;
+
+        const Expected<SphereShape> sphShape = MakeSphereShape(VectorSingle(0.0f), 0.6f);
+        const Expected<SphereShape> castSph = MakeSphereShape(VectorSingle(0.0f), 0.35f);
+        const Expected<CapsuleShape> castCap = MakeCapsuleShape(VectorSingle(0.0f, -0.35f, 0.0f), VectorSingle(0.0f, 0.35f, 0.0f), 0.25f);
+        const Expected<MeshShape> plateMeshRes = BuildQuadMeshFloor(2.0f, 0.05f, true);
+        if(!sphShape.has_value() || !castSph.has_value() || !castCap.has_value() || !plateMeshRes.has_value())
+            return false;
+        const MeshShape plateMesh = plateMeshRes.value();
+
+        BodyDef bd;
+        bd.type = BodyType::Static;
+        bd.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        const ShapeId sMesh = qWorld.createMeshShape(qWorld.createBody(bd).value(), sd, plateMesh).value();
+        bd.position = f32x4(5.0f, 1.0f, 0.0f, 0.0f);
+        const ShapeId sSphere = qWorld.createSphereShape(qWorld.createBody(bd).value(), sd, sphShape.value()).value();
+        qWorld.ensureCpuBroadphaseSynced();
+
+        Array<GpuPhysicsSpatialQuery, 1u> rayQueries;
+        rayQueries[0u].originMin = f32x4(0.25f, 3.0f, 0.15f, 0.0f);
+        rayQueries[0u].dirMax = f32x4(0.0f, -6.0f, 0.0f, 1.0f);
+        rayQueries[0u].params = u32x4(s_GpuQueryTypeRaycastClosest, 0xFFFFFFFFu, 0xFFFFFFFFu, 0u);
+        Vector<GpuPhysicsSpatialQueryResult> rayResults;
+        if(!gpuDispatcher.dispatchBatchSpatialQueries(qWorld, Span<GpuPhysicsSpatialQuery>(rayQueries.data(), 1u), rayResults) || rayResults.size() != 1u){
+            error("PhysicsStressSmoke: Wave5 mesh raycast failed");
+            return false;
+        }
+        in GpuPhysicsSpatialQueryResult mr = rayResults[0u];
+        const f32 barySum = mr.hitBary.x + mr.hitBary.y + mr.hitBary.z;
+        if(
+            mr.hitIds.w == 0u
+            || mr.hitIds.x != sMesh.index
+            || mr.hitBary.x < -1.0e-4f
+            || mr.hitBary.y < -1.0e-4f
+            || mr.hitBary.z < -1.0e-4f
+            || Abs(VectorSingle(barySum - 1.0f)).x >= 1.0e-3f
+            || mr.hitTriangleIndex >= 2u
+        ){
+            error("PhysicsStressSmoke: Wave5 hitBary verification failed");
+            return false;
+        }
+
+        Array<ShapeProxy, 2u> castProxies;
+        castProxies[0u] = MakeSphereProxy(castSph.value());
+        castProxies[1u] = MakeCapsuleProxy(castCap.value());
+        Array<ShapeCastInput, 2u> castInputs;
+        castInputs[0u].originTransform = Transform3D(VectorSingle(0.0f, 2.0f, 0.0f), QuaternionIdentity());
+        castInputs[0u].translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        castInputs[1u].originTransform = Transform3D(VectorSingle(5.0f, 3.0f, 0.0f), QuaternionIdentity());
+        castInputs[1u].translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        Vector<GpuPhysicsSpatialQueryResult> castResults;
+        if(!gpuDispatcher.castShapeBatchGpu(qWorld, Span<ShapeProxy>(castProxies.data(), 2u), Span<ShapeCastInput>(castInputs.data(), 2u), castResults) || castResults.size() != 2u){
+            error("PhysicsStressSmoke: Wave5 castShapeBatchGpu failed");
+            return false;
+        }
+        if(castResults[0u].hitIds.w == 0u || castResults[0u].hitIds.x != sMesh.index || castResults[1u].hitIds.w == 0u || castResults[1u].hitIds.x != sSphere.index){
+            error("PhysicsStressSmoke: Wave5 castShapeBatchGpu hit mismatch (hit0={} s0={} hit1={} s1={})", castResults[0u].hitIds.w, castResults[0u].hitIds.x, castResults[1u].hitIds.w, castResults[1u].hitIds.x);
+            return false;
+        }
+
+        Array<ShapeProxy, 2u> overlapProxies;
+        overlapProxies[0u] = MakeSphereProxy(sphShape.value());
+        overlapProxies[1u] = MakeSphereProxy(castSph.value());
+        Array<Transform3D, 2u> overlapTransforms;
+        overlapTransforms[0u] = Transform3D(VectorSingle(5.0f, 1.2f, 0.0f), QuaternionIdentity());
+        overlapTransforms[1u] = Transform3D(VectorSingle(50.0f, 50.0f, 50.0f), QuaternionIdentity());
+        Vector<GpuPhysicsSpatialQueryResult> overlapResults;
+        Vector<GpuPhysicsSpatialQueryResult> overlapMultiHits;
+        if(!gpuDispatcher.overlapShapeBatchGpu(qWorld, Span<ShapeProxy>(overlapProxies.data(), 2u), Span<Transform3D>(overlapTransforms.data(), 2u), Filter(), false, Span<BodyId>(), Span<ShapeId>(), overlapResults, overlapMultiHits, 4u) || overlapResults.size() != 2u){
+            error("PhysicsStressSmoke: Wave5 overlapShapeBatchGpu failed");
+            return false;
+        }
+        if(overlapResults[0u].hitIds.w == 0u || overlapResults[0u].hitIds.z == 0u || overlapResults[1u].hitIds.w != 0u){
+            error("PhysicsStressSmoke: Wave5 overlapShapeBatchGpu count mismatch");
+            return false;
+        }
+    }
+
+    {
+        mut Device device = graphics.getDevice();
+        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        if(!heap.isInitialized()){
+            error("PhysicsStressSmoke: Wave6 subtest requires initialized descriptor heap");
+            return false;
+        }
+        const GpuPhysicalQueueId graphicsQueue = device.getPrimaryPhysicalQueue(CommandQueue::Graphics);
+
+        World world(context.objectArena, context.cpuTasks);
+        mut PhysicsSystem physSys = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
+        if(!ConfigureSmokeGpuResidentEcsWorld(world, physSys, activeSubsystems, "Wave6"))
+            return false;
+
+        Entity e0 = SpawnSmokeGpuResidentBodyEntity(world, VectorSingle(2.0f, 3.0f, 0.0f, 0.0f), VectorSingle(3.0f, 0.0f, 0.0f, 0.0f), true, VectorSingle(0.5f, 0.5f, 0.5f, 0.0f), 0.0f, VectorSingle(2.0f, 0.5f, 4.0f, 0.0f));
+        Entity e1 = SpawnSmokeGpuResidentBodyEntity(world, VectorSingle(-4.0f, 1.0f, 5.0f, 0.0f), VectorSingle(0.0f, 2.0f, 0.0f, 0.0f), false, VectorSingle(0.0f), 0.4f, VectorSingle(1.0f, 2.0f, 1.0f, 0.0f));
+
+        const f32 dt = 1.0f / 60.0f;
+        for(u32 s = 0u; s < 3u; ++s){
+            if(!world.tick(dt).has_value()){
+                error("PhysicsStressSmoke: Wave6 tick {} failed", s);
+                physSys.invalidateResources();
+                world.taskScope().wait();
+                return false;
+            }
+        }
+
+        physSys.setDebugDrawEnabled(true);
+        PhysicsDebugDrawOptions dbgOpts;
+        dbgOpts.drawShapes = true;
+        dbgOpts.depthTest = true;
+        physSys.setDebugDrawOptions(dbgOpts);
+        if(!physSys.hasDebugLines()){
+            error("PhysicsStressSmoke: Wave6 hasDebugLines expected true");
+            physSys.invalidateResources();
+            world.taskScope().wait();
+            return false;
+        }
+        GpuDebugLineCollector collector;
+        const MatrixSingle noCullViewProj = MatrixSet(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+        physSys.collectDebugLines(collector, noCullViewProj);
+        if(collector.depthTestedVertices().empty() || !collector.overlayVertices().empty()){
+            error("PhysicsStressSmoke: Wave6 depthTest=true collectDebugLines bucket mismatch");
+            physSys.invalidateResources();
+            world.taskScope().wait();
+            return false;
+        }
+        collector.clear();
+        dbgOpts.depthTest = false;
+        physSys.setDebugDrawOptions(dbgOpts);
+        physSys.collectDebugLines(collector, noCullViewProj);
+        if(!collector.depthTestedVertices().empty() || collector.overlayVertices().empty()){
+            error("PhysicsStressSmoke: Wave6 depthTest=false collectDebugLines bucket mismatch");
+            physSys.invalidateResources();
+            world.taskScope().wait();
+            return false;
+        }
+        physSys.setDebugDrawEnabled(false);
+
+        Array<u32, 2u> entIds;
+        entIds[0u] = cast<u32>(e0.id().id);
+        entIds[1u] = cast<u32>(e1.id().id);
+
+        Vector<u32> initObjWords;
+        initObjWords.assign(32u, 0x11112222u);
+        for(u32 idx = 0u; idx < 2u; ++idx)
+            initObjWords[cast<usize>(idx) * 16u + 15u] = 0x24680000u + idx;
+
+        Vector<u32> initInvWords;
+        initInvWords.assign(64u, 0x55AA0000u);
+        for(usize w = 0u; w < 64u; ++w)
+            initInvWords[w] = 0x55AA0000u + cast<u32>(w);
+
+        const Span<u32> entityIdSpan(entIds.data(), 2u);
+        const Span<u32> objInitSpan(initObjWords.data(), initObjWords.size());
+        const Span<u32> invInitSpan(initInvWords.data(), initInvWords.size());
+        Vector<f32x4> readObj;
+        Vector<f32x4> readInv;
+        readObj.resize(8u);
+        readInv.resize(16u);
+        b8 ok = ExecuteSmokeDualBufferBatchPatch(
+            graphicsQueue,
+            Name("physics/smoke/wave6_obj"),
+            Name("physics/smoke/wave6_inv"),
+            Name("physics/smoke/wave6_obj_res"),
+            "Wave6 ObjToWorld",
+            Name("physics/smoke/wave6_up_obj"),
+            "Wave6 Init Obj",
+            Name("physics/smoke/wave6_inv_res"),
+            "Wave6 WorldToObj",
+            Name("physics/smoke/wave6_up_inv"),
+            "Wave6 Init Inv",
+            Name("smoke.wave6.physics_patch_batch"),
+            objInitSpan,
+            invInitSpan,
+            entityIdSpan,
+            4u,
+            0u,
+            GpuTaskGraphInstanceTransformPatchLayout::Affine3x4ObjectToWorld,
+            6u,
+            3u,
+            GpuTaskGraphInstanceTransformPatchLayout::Affine3x4WorldToObject,
+            true,
+            "Wave6",
+            graphics,
+            device,
+            heap,
+            physSys,
+            readObj,
+            readInv
+        );
+        if(ok){
+            const TransformComponent xf0 = e0.getComponent<TransformComponent>();
+            const TransformComponent xf1 = e1.getComponent<TransformComponent>();
+            if(
+                Abs(VectorSingle(readObj[0u].x - 2.0f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readObj[1u].y - 0.5f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readObj[2u].z - 4.0f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readObj[0u].w - xf0.position.x)).x >= 0.02f
+                || Abs(VectorSingle(readObj[1u].w - xf0.position.y)).x >= 0.02f
+                || Abs(VectorSingle(readObj[4u].w - xf1.position.x)).x >= 0.02f
+                || Abs(VectorSingle(readObj[5u].w - xf1.position.y)).x >= 0.02f
+                || BitCast<u32>(readObj[3u].w) != 0x24680000u
+                || BitCast<u32>(readObj[7u].w) != 0x24680001u
+            ){
+                error("PhysicsStressSmoke: Wave6 Affine3x4ObjectToWorld verification failed");
+                ok = false;
+            }
+            if(
+                Abs(VectorSingle(readInv[3u].x - 0.5f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readInv[4u].y - 2.0f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readInv[5u].z - 0.25f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readInv[3u].w + xf0.position.x * 0.5f)).x >= 0.02f
+                || Abs(VectorSingle(readInv[4u].w + xf0.position.y * 2.0f)).x >= 0.02f
+                || Abs(VectorSingle(readInv[9u].w + xf1.position.x)).x >= 0.02f
+                || Abs(VectorSingle(readInv[10u].w + xf1.position.y * 0.5f)).x >= 0.02f
+                || BitCast<u32>(readInv[2u].w) != (0x55AA0000u + 11u)
+                || BitCast<u32>(readInv[6u].x) != (0x55AA0000u + 24u)
+                || BitCast<u32>(readInv[15u].w) != (0x55AA0000u + 63u)
+            ){
+                error("PhysicsStressSmoke: Wave6 Affine3x4WorldToObject baseFloat4Offset verification failed");
+                ok = false;
+            }
+        }
+
+        physSys.invalidateResources();
+        world.taskScope().wait();
+        if(!ok)
+            return false;
+    }
+
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

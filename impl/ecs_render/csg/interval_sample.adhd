@@ -4,7 +4,7 @@
 
 #include "constants.adhd"
 #include "runtime.adhd"
-#include "interval_sample_state.adhd"
+#include "context_access.adhd"
 #include "bindless_resources.adhd"
 #include "removed_cap_sample.adhd"
 #include "impl/ecs_render/mesh/view_ray.adhd"

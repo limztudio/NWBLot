@@ -1,0 +1,950 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/articulation_model.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void Articulation::reset(){
+    this.linkDefs.clear();
+    this.linkStates.clear();
+    this.baseTransform = Transform3D();
+    this.baseVelocity = SpatialVec();
+    this.baseKinematicVelocityDriven = false;
+    this.mimicConstraints.clear();
+    this.tendonConstraints.clear();
+    this.spatialTendons.clear();
+    this.loopConstraints.clear();
+    this.rigidBodyConstraints.clear();
+    this.stepBreakEvents.clear();
+    this.enableBreakEvents = false;
+    this.imuSensors.clear();
+    this.forceTorqueSensors.clear();
+    this.contactSensors.clear();
+    this.m_imuPrePgsVelScratch.clear();
+    this.m_imuTotalAccelScratch.clear();
+    this.m_linkSpatialInertia.clear();
+    this.m_linkSubspaces.clear();
+    this.m_linkCacheKeys.clear();
+    this.m_linkBasisAxis0.clear();
+    this.m_linkBasisAxis1.clear();
+    this.m_linkBasisAxis2.clear();
+    this.m_linkDofOffsets.clear();
+    this.m_totalDofCount = 0u;
+    this.m_cachedFixedBase = true;
+    this.m_hasPoseDependentSubspace = false;
+    this.m_cachesDirty = true;
+    this.m_syncedBaseTransform = Transform3D();
+    this.m_fkDirty = true;
+    this.m_fkValid = false;
+    this.m_linkShapeCacheValid = false;
+    this.m_aggregateAabb = Aabb3D();
+    this.m_aggregateAabbValid = false;
+    this.m_aggregateEnvAabb = Aabb3D();
+    this.m_aggregateEnvAabbValid = false;
+    this.m_sleepAggregateAabb = Aabb3D();
+    this.m_sleepAggregateAabbValid = false;
+    this.m_recordReactionForcesThisSubstep = true;
+    this.m_relP2C.clear();
+    this.m_biasC.clear();
+    this.m_zeroAccelBiasForce.clear();
+    this.m_iaList.clear();
+    this.m_pAList.clear();
+    this.m_abcData.clear();
+    this.m_accel.clear();
+    this.m_reactionForceScratch.clear();
+    this.m_impU3.clear();
+    this.m_impDv.clear();
+    this.m_syncedQ3.clear();
+    this.m_syncedJointRot.clear();
+    this.m_proxyShapesScratch.clear();
+    this.m_broadphaseShapeScratch.clear();
+    this.m_broadphaseStampScratch.clear();
+    this.m_broadphaseQueryStamp = 1u;
+    this.m_sweepPAccumScratch.clear();
+    this.m_sweepUValScratch.clear();
+    this.m_sweepExtImpScratch.clear();
+    this.m_constraintJointImpScratch.clear();
+    this.m_selfColLinkAabbsScratch.clear();
+    this.m_selfColLinkHasShapesScratch.clear();
+    this.m_selfColShapeOffsetsScratch.clear();
+    this.m_selfColShapeCountsScratch.clear();
+    this.m_selfColAllShapesScratch.clear();
+    this.m_selfColShapeAabbsScratch.clear();
+    this.m_selfColShapeFilterOkScratch.clear();
+    this.m_cachedLinkPosScratch.clear();
+    this.m_cachedLinkRotScratch.clear();
+    this.m_sleepCandShapesScratch.clear();
+    this.m_sleepActiveCandsScratch.clear();
+    this.m_cachedProxyBodies.clear();
+    this.m_ownBodyLookup.clear();
+    this.m_ownBodyIdxMin = 0u;
+    this.m_ownBodyFallbackMap.clear();
+    this.m_ownBodyUseMap = false;
+    this.m_sparseChainStampScratch.clear();
+    this.m_sparseChainStampVal = 1u;
+    this.m_sparseChainActiveStampScratch.clear();
+    this.m_impActiveLinksScratch.clear();
+    this.m_pgsUnitDqdScratch.clear();
+    this.m_pgsUnitDvScratch.clear();
+    this.m_mimicUnitMetaScratch.clear();
+    this.m_tendonUnitMetaScratch.clear();
+    this.m_spTendonUnitMetaScratch.clear();
+    this.m_loopUnitMetaScratch.clear();
+    this.m_rbConstraintUnitMetaScratch.clear();
+    this.m_contactConstraintsScratch.clear();
+    this.m_pairContactsScratch.clear();
+    this.m_sensorAccumScratch.clear();
+    this.m_warmContactLambdaN.clear();
+    this.m_warmContactLambdaT.clear();
+    this.m_tendonLambdaScratch.clear();
+    this.m_spatialTendonLambdaScratch.clear();
+    this.m_prevLinkTransformsScratch.clear();
+    this.m_linkDetachedMask.clear();
+    this.m_envGravSubtractedScratch.clear();
+    this.m_ikJacScratch.clear();
+    this.m_ikJRowsScratch.clear();
+    this.m_ikErrScratch.clear();
+    this.m_ikNormalMatScratch.clear();
+    this.m_ikDualSolScratch.clear();
+    this.m_ikDqScratch.clear();
+    this.m_ikChainScratch.clear();
+    this.m_ikPtsScratch.clear();
+    this.m_ikSegLensScratch.clear();
+    this.m_rootFactors.clear();
+    this.m_sensorAccumScratch.clear();
+    this.m_prevRootTransformsScratch.clear();
+    this.m_prevQ3Scratch.clear();
+    this.m_prevJointRotScratch.clear();
+    this.m_warmMimicLambda.clear();
+    this.m_warmTendonLambda.clear();
+    this.m_warmSpatialTendonLambda.clear();
+    this.m_warmLoopLambda.clear();
+    this.m_warmRbConstraintLambda.clear();
+    this.isSleeping = false;
+    this.sleepTimer = 0.0f;
+}
+
+void Articulation::markCachesDirty(){
+    this.m_cachesDirty = true;
+    this.m_fkDirty = true;
+    this.m_linkShapeCacheValid = false;
+    this.m_aggregateAabbValid = false;
+    this.m_aggregateEnvAabbValid = false;
+    this.m_sleepAggregateAabbValid = false;
+    this.m_cachedProxyBodies.clear();
+}
+
+void Articulation::finalizeSnapshotRestore(
+    in Span<u64> warmNKeys,
+    in Span<f32> warmNVals,
+    in Span<u64> warmTKeys,
+    in Span<f32x4> warmTVals
+){
+    const usize n = this.linkDefs.size();
+    this.m_cachesDirty = true;
+    this.m_fkDirty = true;
+    this.m_fkValid = false;
+    this.m_linkShapeCacheValid = false;
+    this.m_aggregateAabbValid = false;
+    this.m_aggregateEnvAabbValid = false;
+    this.m_sleepAggregateAabbValid = false;
+    this.m_contactConstraintsScratch.clear();
+    this.m_pairContactsScratch.clear();
+    this.m_sensorAccumScratch.clear();
+    this.m_imuPrePgsVelScratch.clear();
+    this.m_imuTotalAccelScratch.clear();
+    this.m_recordReactionForcesThisSubstep = true;
+    this.m_cachedProxyBodies.clear();
+    this.m_ownBodyLookup.clear();
+    this.m_ownBodyFallbackMap.clear();
+    this.m_ownBodyUseMap = false;
+    this.m_syncedQ3.clear();
+    this.m_syncedJointRot.clear();
+    this.m_rootFactors.resize(n);
+    this.m_relP2C.resize(n);
+    this.m_biasC.resize(n);
+    this.m_zeroAccelBiasForce.resize(n);
+    this.m_iaList.resize(n);
+    this.m_pAList.resize(n);
+    this.m_abcData.resize(n);
+    this.m_accel.resize(n);
+    this.m_reactionForceScratch.resize(n);
+    this.m_warmContactLambdaN.clear();
+    const usize warmNCount = Min(warmNKeys.size(), warmNVals.size());
+    this.m_warmContactLambdaN.reserve(warmNCount);
+    for(usize i = 0u; i < warmNCount; ++i)
+        this.m_warmContactLambdaN.insert_or_assign(warmNKeys[i], warmNVals[i]);
+    this.m_warmContactLambdaT.clear();
+    const usize warmTCount = Min(warmTKeys.size(), warmTVals.size());
+    if(warmTCount > 0u)
+        this.m_warmContactLambdaT.reserve(warmTCount);
+    for(usize i = 0u; i < warmTCount; ++i)
+        this.m_warmContactLambdaT.insert_or_assign(warmTKeys[i], warmTVals[i]);
+    this.m_warmMimicLambda.clear();
+    this.m_warmTendonLambda.clear();
+    this.m_warmSpatialTendonLambda.clear();
+    this.m_warmLoopLambda.clear();
+    this.m_warmRbConstraintLambda.clear();
+    this.m_rbConstraintUnitMetaScratch.clear();
+    this.stepBreakEvents.clear();
+    this.refreshDetachedMask();
+    this.ensureLinkCaches();
+    this.computeForwardKinematics();
+    this.computeLinkSpatialVelocities();
+}
+
+void Articulation::snapshotRestoreWarmConstraints(
+    in Span<f32> inMimic,
+    in Span<f32> inTendon,
+    in Span<f32> inSpatialTendon,
+    in Span<f32> inLoop,
+    in Span<f32> inRb
+){
+    this.m_warmMimicLambda.resize(inMimic.size());
+    for(usize i = 0u; i < inMimic.size(); ++i)
+        this.m_warmMimicLambda[i] = inMimic[i];
+    this.m_warmTendonLambda.resize(inTendon.size());
+    for(usize i = 0u; i < inTendon.size(); ++i)
+        this.m_warmTendonLambda[i] = inTendon[i];
+    this.m_warmSpatialTendonLambda.resize(inSpatialTendon.size());
+    for(usize i = 0u; i < inSpatialTendon.size(); ++i)
+        this.m_warmSpatialTendonLambda[i] = inSpatialTendon[i];
+    const usize loopCnt = inLoop.size() / 6u;
+    this.m_warmLoopLambda.resize(loopCnt);
+    for(usize i = 0u; i < loopCnt; ++i){
+        for(usize k = 0u; k < 6u; ++k)
+            this.m_warmLoopLambda[i][k] = inLoop[i * 6u + k];
+    }
+    const usize rbCnt = inRb.size() / 6u;
+    this.m_warmRbConstraintLambda.resize(rbCnt);
+    for(usize i = 0u; i < rbCnt; ++i){
+        for(usize k = 0u; k < 6u; ++k)
+            this.m_warmRbConstraintLambda[i][k] = inRb[i * 6u + k];
+    }
+}
+
+void Articulation::refreshDetachedMask(){
+    const usize n = this.linkDefs.size();
+    this.m_linkDetachedMask.assign(n, 0u);
+    const usize ns = Min(n, this.linkStates.size());
+    for(usize i = 1u; i < ns; ++i){
+        in ArticulationLinkDef d = this.linkDefs[i];
+        b8 det = this.linkStates[i].jointBroken;
+        if(!det && d.parentIndex != s_NullIndex && cast<usize>(d.parentIndex) < i && this.m_linkDetachedMask[d.parentIndex] != 0u)
+            det = true;
+        if(det)
+            this.m_linkDetachedMask[i] = 1u;
+    }
+}
+
+u32 Articulation::linkDofCount(in usize idx)const{
+    if(idx >= this.linkDefs.size())
+        return 0u;
+    if(this.isRootLink(idx)){
+        if(this.isFloatingRootLink(idx))
+            return 6u;
+        return 0u;
+    }
+    in ArticulationLinkDef d = this.linkDefs[idx];
+    if(d.jointType == ArticulationJointType::Fixed)
+        return 0u;
+    if(d.jointType == ArticulationJointType::Revolute || d.jointType == ArticulationJointType::Prismatic || d.jointType == ArticulationJointType::Helical)
+        return 1u;
+    if(d.jointType == ArticulationJointType::Universal)
+        return 2u;
+    if(d.jointType == ArticulationJointType::Spherical || d.jointType == ArticulationJointType::Planar)
+        return 3u;
+    return 0u;
+}
+
+u32 Articulation::totalDofCount()const{
+    if(!this.m_cachesDirty && this.m_cachedFixedBase == this.fixedBase && this.m_linkDofOffsets.size() == this.linkDefs.size())
+        return this.m_totalDofCount;
+    u32 total = 0u;
+    for(usize i = 0u; i < this.linkDefs.size(); ++i)
+        total += this.linkDofCount(i);
+    return total;
+}
+
+u32 Articulation::linkDofOffset(in usize linkIdx)const{
+    if(!this.m_cachesDirty && this.m_cachedFixedBase == this.fixedBase && linkIdx < this.m_linkDofOffsets.size())
+        return this.m_linkDofOffsets[linkIdx];
+    u32 offset = 0u;
+    const usize lim = Min(linkIdx, this.linkDefs.size());
+    for(usize i = 0u; i < lim; ++i)
+        offset += this.linkDofCount(i);
+    return offset;
+}
+
+void Articulation::resolveLinkBasis(in usize idx, in ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2)const{
+    if(!this.m_cachesDirty && idx < this.m_linkBasisAxis0.size() && idx < this.m_linkBasisAxis1.size() && idx < this.m_linkBasisAxis2.size()){
+        outAxis0 = VectorSingle(this.m_linkBasisAxis0[idx]);
+        outAxis1 = VectorSingle(this.m_linkBasisAxis1[idx]);
+        outAxis2 = VectorSingle(this.m_linkBasisAxis2[idx]);
+        return;
+    }
+    ResolveArticulationLinkJointBasis(d, outAxis0, outAxis1, outAxis2);
+}
+
+SymMat3 Articulation::resolveLinkInertiaSym(in ArticulationLinkDef d)const{
+    if(d.useFullInertiaTensor){
+        return SymMat3(
+            Max(1.0e-5f, d.inertiaTensor.m00),
+            d.inertiaTensor.m01,
+            d.inertiaTensor.m02,
+            Max(1.0e-5f, d.inertiaTensor.m11),
+            d.inertiaTensor.m12,
+            Max(1.0e-5f, d.inertiaTensor.m22)
+        );
+    }
+    return SymMat3(
+        Max(1.0e-5f, d.inertiaDiag.x),
+        0.0f,
+        0.0f,
+        Max(1.0e-5f, d.inertiaDiag.y),
+        0.0f,
+        Max(1.0e-5f, d.inertiaDiag.z)
+    );
+}
+
+ArticulationSubspace Articulation::computeJointSubspaceFromBasis(in usize idx, in VectorSingle a0, in VectorSingle a1, in VectorSingle a2)const{
+    ArticulationSubspace sub;
+    if(idx >= this.linkDefs.size() || this.isRootLink(idx))
+        return sub;
+    in ArticulationLinkDef d = this.linkDefs[idx];
+    if(d.jointType == ArticulationJointType::Fixed || cast<u8>(d.jointType) >= cast<u8>(ArticulationJointType::kCount))
+        return sub;
+
+    const VectorSingle qJC = SafeNormalizeQuat(VectorSingle(d.jointToChild.rotation));
+    const VectorSingle pOffInChild = Vector3InverseRotate(VectorSingle(d.jointToChild.position), qJC);
+
+    if(d.jointType == ArticulationJointType::Revolute){
+        sub.dofCount = 1u;
+        const VectorSingle axisC = SafeNormalizeVec3(Vector3InverseRotate(a0, qJC), a0);
+        sub.cols[0u] = SpatialVecMake(axisC, Cross(axisC, pOffInChild));
+        return sub;
+    }
+    if(d.jointType == ArticulationJointType::Helical){
+        sub.dofCount = 1u;
+        const VectorSingle axisC = SafeNormalizeVec3(Vector3InverseRotate(a0, qJC), a0);
+        sub.cols[0u] = SpatialVecMake(axisC, axisC * d.screwPitch + Cross(axisC, pOffInChild));
+        return sub;
+    }
+    if(d.jointType == ArticulationJointType::Prismatic){
+        sub.dofCount = 1u;
+        const VectorSingle axisC = SafeNormalizeVec3(Vector3InverseRotate(a0, qJC), a0);
+        sub.cols[0u] = SpatialVecMake(VectorSingle(0.0f), axisC);
+        return sub;
+    }
+    if(d.jointType == ArticulationJointType::Universal){
+        sub.dofCount = 2u;
+        const f32 q1 = this.linkStates[idx].q3.y;
+        const VectorSingle qRot1 = QuaternionRotationNormal(a1, q1);
+        const VectorSingle c0 = SafeNormalizeVec3(Vector3InverseRotate(Vector3InverseRotate(a0, qRot1), qJC), a0);
+        const VectorSingle c1 = SafeNormalizeVec3(Vector3InverseRotate(a1, qJC), a1);
+        sub.cols[0u] = SpatialVecMake(c0, Cross(c0, pOffInChild));
+        sub.cols[1u] = SpatialVecMake(c1, Cross(c1, pOffInChild));
+        return sub;
+    }
+    if(d.jointType == ArticulationJointType::Planar){
+        sub.dofCount = 3u;
+        const f32 q2 = this.linkStates[idx].q3.z;
+        const VectorSingle qRot2 = QuaternionRotationNormal(a2, q2);
+        const VectorSingle c0 = SafeNormalizeVec3(Vector3InverseRotate(Vector3InverseRotate(a0, qRot2), qJC), a0);
+        const VectorSingle c1 = SafeNormalizeVec3(Vector3InverseRotate(Vector3InverseRotate(a1, qRot2), qJC), a1);
+        const VectorSingle c2 = SafeNormalizeVec3(Vector3InverseRotate(a2, qJC), a2);
+        sub.cols[0u] = SpatialVecMake(VectorSingle(0.0f), c0);
+        sub.cols[1u] = SpatialVecMake(VectorSingle(0.0f), c1);
+        sub.cols[2u] = SpatialVecMake(c2, Cross(c2, pOffInChild));
+        return sub;
+    }
+    sub.dofCount = 3u;
+    const VectorSingle c0 = SafeNormalizeVec3(Vector3InverseRotate(a0, qJC), a0);
+    const VectorSingle c1 = SafeNormalizeVec3(Vector3InverseRotate(a1, qJC), a1);
+    const VectorSingle c2 = SafeNormalizeVec3(Vector3InverseRotate(a2, qJC), a2);
+    sub.cols[0u] = SpatialVecMake(c0, Cross(c0, pOffInChild));
+    sub.cols[1u] = SpatialVecMake(c1, Cross(c1, pOffInChild));
+    sub.cols[2u] = SpatialVecMake(c2, Cross(c2, pOffInChild));
+    return sub;
+}
+
+ArticulationSubspace Articulation::computeJointSubspace(in usize idx)const{
+    if(idx >= this.linkDefs.size() || this.isRootLink(idx))
+        return ArticulationSubspace();
+    VectorSingle a0(0.0f);
+    VectorSingle a1(0.0f);
+    VectorSingle a2(0.0f);
+    this.resolveLinkBasis(idx, this.linkDefs[idx], a0, a1, a2);
+    return this.computeJointSubspaceFromBasis(idx, a0, a1, a2);
+}
+
+b8 Articulation::cacheKeyMatches(in ArticulationLinkDef d, in ArticulationLinkCacheKey k)const{
+    return k.parentIndex == d.parentIndex
+        && k.mass == d.mass
+        && k.screwPitch == d.screwPitch
+        && k.jointType == d.jointType
+        && k.useFullInertiaTensor == d.useFullInertiaTensor
+        && k.floatingRoot == d.floatingRoot
+        && k.comLocal.x == d.comLocal.x && k.comLocal.y == d.comLocal.y && k.comLocal.z == d.comLocal.z
+        && k.inertiaDiag.x == d.inertiaDiag.x && k.inertiaDiag.y == d.inertiaDiag.y && k.inertiaDiag.z == d.inertiaDiag.z
+        && k.inertiaTensor.m00 == d.inertiaTensor.m00 && k.inertiaTensor.m01 == d.inertiaTensor.m01 && k.inertiaTensor.m02 == d.inertiaTensor.m02
+        && k.inertiaTensor.m11 == d.inertiaTensor.m11 && k.inertiaTensor.m12 == d.inertiaTensor.m12 && k.inertiaTensor.m22 == d.inertiaTensor.m22
+        && k.jointAxisLocal.x == d.jointAxisLocal.x && k.jointAxisLocal.y == d.jointAxisLocal.y && k.jointAxisLocal.z == d.jointAxisLocal.z
+        && k.jointAxisSecondaryLocal.x == d.jointAxisSecondaryLocal.x && k.jointAxisSecondaryLocal.y == d.jointAxisSecondaryLocal.y && k.jointAxisSecondaryLocal.z == d.jointAxisSecondaryLocal.z
+        && k.parentToJoint.position.x == d.parentToJoint.position.x && k.parentToJoint.position.y == d.parentToJoint.position.y && k.parentToJoint.position.z == d.parentToJoint.position.z
+        && k.parentToJoint.rotation.x == d.parentToJoint.rotation.x && k.parentToJoint.rotation.y == d.parentToJoint.rotation.y
+        && k.parentToJoint.rotation.z == d.parentToJoint.rotation.z && k.parentToJoint.rotation.w == d.parentToJoint.rotation.w
+        && k.jointToChild.position.x == d.jointToChild.position.x && k.jointToChild.position.y == d.jointToChild.position.y && k.jointToChild.position.z == d.jointToChild.position.z
+        && k.jointToChild.rotation.x == d.jointToChild.rotation.x && k.jointToChild.rotation.y == d.jointToChild.rotation.y
+        && k.jointToChild.rotation.z == d.jointToChild.rotation.z && k.jointToChild.rotation.w == d.jointToChild.rotation.w;
+}
+
+void Articulation::writeCacheKey(in ArticulationLinkDef d, mut ArticulationLinkCacheKey k)const{
+    k.parentIndex = d.parentIndex;
+    k.parentToJoint = d.parentToJoint;
+    k.mass = d.mass;
+    k.screwPitch = d.screwPitch;
+    k.jointType = d.jointType;
+    k.useFullInertiaTensor = d.useFullInertiaTensor;
+    k.floatingRoot = d.floatingRoot;
+    k.comLocal = d.comLocal;
+    k.inertiaDiag = d.inertiaDiag;
+    k.inertiaTensor = d.inertiaTensor;
+    k.jointAxisLocal = d.jointAxisLocal;
+    k.jointAxisSecondaryLocal = d.jointAxisSecondaryLocal;
+    k.jointToChild = d.jointToChild;
+}
+
+b8 Articulation::baseTransformChangedSinceSync()const{
+    return this.baseTransform.position.x != this.m_syncedBaseTransform.position.x
+        || this.baseTransform.position.y != this.m_syncedBaseTransform.position.y
+        || this.baseTransform.position.z != this.m_syncedBaseTransform.position.z
+        || this.baseTransform.rotation.x != this.m_syncedBaseTransform.rotation.x
+        || this.baseTransform.rotation.y != this.m_syncedBaseTransform.rotation.y
+        || this.baseTransform.rotation.z != this.m_syncedBaseTransform.rotation.z
+        || this.baseTransform.rotation.w != this.m_syncedBaseTransform.rotation.w;
+}
+
+void Articulation::syncDofStateInputs(){
+    const usize n = this.linkStates.size();
+    const b8 resizeSync = (this.m_syncedQ3.size() != n);
+    if(resizeSync){
+        this.m_syncedQ3.resize(n, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        this.m_syncedJointRot.resize(n, f32x4(0.0f, 0.0f, 0.0f, 1.0f));
+        this.m_fkDirty = true;
+    }
+    if(this.baseTransformChangedSinceSync())
+        this.m_fkDirty = true;
+    for(usize i = 0u; i < n; ++i){
+        in ArticulationLinkDef d = this.linkDefs[i];
+        mut ArticulationLinkState s = this.linkStates[i];
+        if(s.q3.x != this.m_syncedQ3[i].x || s.q3.y != this.m_syncedQ3[i].y || s.q3.z != this.m_syncedQ3[i].z)
+            this.m_fkDirty = true;
+
+        if(d.jointType == ArticulationJointType::Spherical && !this.isRootLink(i)){
+            const f32 q3DeltaSq = LengthSq((VectorSingle(s.q3) - VectorSingle(this.m_syncedQ3[i])).xyz);
+            const f32 jrDeltaSq = LengthSq(VectorSingle(s.jointRotation) - VectorSingle(this.m_syncedJointRot[i]));
+            if(!this.m_fkValid || resizeSync || q3DeltaSq > 1.0e-10f || jrDeltaSq > 1.0e-10f){
+                VectorSingle a0(0.0f);
+                VectorSingle a1(0.0f);
+                VectorSingle a2(0.0f);
+                this.resolveLinkBasis(i, d, a0, a1, a2);
+                if(q3DeltaSq > 1.0e-10f && jrDeltaSq <= 1.0e-10f){
+                    const VectorSingle rvPost = a0 * s.q3.x + a1 * s.q3.y + a2 * s.q3.z;
+                    s.jointRotation = f32x4(ArticulationQuatFromRotVec(rvPost));
+                }
+                else{
+                    const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
+                    s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
+                }
+                this.m_fkDirty = true;
+            }
+        }
+
+        this.m_syncedQ3[i] = s.q3;
+        this.m_syncedJointRot[i] = s.jointRotation;
+    }
+    if(this.m_fkDirty){
+        this.m_linkShapeCacheValid = false;
+        this.m_aggregateAabbValid = false;
+    }
+}
+
+void Articulation::commitDofStateOutputs(){
+    const usize n = this.linkStates.size();
+    if(this.m_syncedQ3.size() != n){
+        this.m_syncedQ3.resize(n, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        this.m_syncedJointRot.resize(n, f32x4(0.0f, 0.0f, 0.0f, 1.0f));
+    }
+    for(usize i = 0u; i < n; ++i){
+        mut ArticulationLinkState s = this.linkStates[i];
+        if(!this.isRootLink(i) && i < this.linkDefs.size() && this.linkDefs[i].jointType == ArticulationJointType::Spherical){
+            VectorSingle a0(0.0f);
+            VectorSingle a1(0.0f);
+            VectorSingle a2(0.0f);
+            this.resolveLinkBasis(i, this.linkDefs[i], a0, a1, a2);
+            const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
+            s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
+        }
+        this.m_syncedQ3[i] = s.q3;
+        this.m_syncedJointRot[i] = s.jointRotation;
+    }
+    this.m_syncedBaseTransform = this.baseTransform;
+}
+
+void Articulation::refreshPoseDependentSubspaces(){
+    if(!this.m_hasPoseDependentSubspace)
+        return;
+    const usize n = this.linkDefs.size();
+    for(usize i = 1u; i < n; ++i){
+        const ArticulationJointType jt = this.linkDefs[i].jointType;
+        if(jt == ArticulationJointType::Universal || jt == ArticulationJointType::Planar){
+            this.m_linkSubspaces[i] = this.computeJointSubspaceFromBasis(
+                i,
+                VectorSingle(this.m_linkBasisAxis0[i]),
+                VectorSingle(this.m_linkBasisAxis1[i]),
+                VectorSingle(this.m_linkBasisAxis2[i])
+            );
+        }
+    }
+}
+
+void Articulation::refreshOwnProxyLookup(){
+    const usize n = this.linkDefs.size();
+    b8 unchanged = (this.m_cachedProxyBodies.size() == n);
+    if(unchanged){
+        for(usize i = 0u; i < n; ++i){
+            if(
+                this.m_cachedProxyBodies[i].index != this.linkDefs[i].proxyBodyId.index
+                || this.m_cachedProxyBodies[i].generation != this.linkDefs[i].proxyBodyId.generation
+            ){
+                unchanged = false;
+                break;
+            }
+        }
+    }
+    if(unchanged)
+        return;
+
+    this.m_cachedProxyBodies.resize(n);
+    this.m_ownBodyLookup.clear();
+    this.m_ownBodyFallbackMap.clear();
+    this.m_ownBodyUseMap = false;
+    this.m_ownBodyIdxMin = 0u;
+    u32 minIdx = s_NullIndex;
+    u32 maxIdx = 0u;
+    b8 anyValid = false;
+    for(usize i = 0u; i < n; ++i){
+        const BodyId bid = this.linkDefs[i].proxyBodyId;
+        this.m_cachedProxyBodies[i] = bid;
+        if(bid.valid()){
+            if(!anyValid){
+                minIdx = bid.index;
+                maxIdx = bid.index;
+                anyValid = true;
+            }
+            else{
+                minIdx = Min(minIdx, bid.index);
+                maxIdx = Max(maxIdx, bid.index);
+            }
+        }
+    }
+    if(!anyValid)
+        return;
+    if((maxIdx - minIdx) <= 4096u){
+        this.m_ownBodyIdxMin = minIdx;
+        this.m_ownBodyLookup.assign(cast<usize>(maxIdx - minIdx) + 1u, BodyId());
+        for(usize i = 0u; i < n; ++i){
+            const BodyId bid = this.m_cachedProxyBodies[i];
+            if(bid.valid())
+                this.m_ownBodyLookup[cast<usize>(bid.index - minIdx)] = bid;
+        }
+    }
+    else{
+        this.m_ownBodyUseMap = true;
+        for(usize i = 0u; i < n; ++i){
+            const BodyId bid = this.m_cachedProxyBodies[i];
+            if(bid.valid())
+                this.m_ownBodyFallbackMap.insert_or_assign(cast<u64>(bid.index), cast<u32>(i));
+        }
+    }
+}
+
+void Articulation::ensureLinkCaches(){
+    const usize n = this.linkDefs.size();
+    const b8 sizeMismatch = (
+        this.m_cachesDirty
+        || this.m_linkSpatialInertia.size() != n
+        || this.m_linkSubspaces.size() != n
+        || this.m_linkCacheKeys.size() != n
+        || this.m_linkBasisAxis0.size() != n
+        || this.m_linkBasisAxis1.size() != n
+        || this.m_linkBasisAxis2.size() != n
+        || this.m_linkDofOffsets.size() != n
+        || this.m_linkApproxEnvRadius.size() != n
+    );
+    if(sizeMismatch){
+        this.m_linkSpatialInertia.resize(n);
+        this.m_linkSubspaces.resize(n);
+        this.m_linkCacheKeys.resize(n);
+        this.m_linkBasisAxis0.resize(n);
+        this.m_linkBasisAxis1.resize(n);
+        this.m_linkBasisAxis2.resize(n);
+        this.m_linkDofOffsets.resize(n, 0u);
+        this.m_linkApproxEnvRadius.resize(n, 0.05f);
+    }
+    b8 offsetsDirty = sizeMismatch || (this.m_cachedFixedBase != this.fixedBase);
+    for(usize i = 0u; i < n; ++i){
+        in ArticulationLinkDef d = this.linkDefs[i];
+        if(sizeMismatch || !this.cacheKeyMatches(d, this.m_linkCacheKeys[i])){
+            const f32 safeMass = Max(1.0e-3f, d.mass);
+            this.m_linkSpatialInertia[i] = SpatialInertiaMatrix(safeMass, VectorSingle(d.comLocal), this.resolveLinkInertiaSym(d));
+            const f32 approxVol = Max(1.0e-4f, d.mass) * 0.001f;
+            this.m_linkApproxEnvRadius[i] = Max(0.05f, Pow(VectorSingle(approxVol * (3.0f / (4.0f * s_Pi))), VectorSingle(1.0f / 3.0f)).x);
+            VectorSingle a0(0.0f);
+            VectorSingle a1(0.0f);
+            VectorSingle a2(0.0f);
+            ResolveArticulationLinkJointBasis(d, a0, a1, a2);
+            this.m_linkBasisAxis0[i] = f32x4(a0, 0.0f);
+            this.m_linkBasisAxis1[i] = f32x4(a1, 0.0f);
+            this.m_linkBasisAxis2[i] = f32x4(a2, 0.0f);
+            if(this.isRootLink(i))
+                this.m_linkSubspaces[i] = ArticulationSubspace();
+            else
+                this.m_linkSubspaces[i] = this.computeJointSubspaceFromBasis(i, a0, a1, a2);
+            this.writeCacheKey(d, this.m_linkCacheKeys[i]);
+            offsetsDirty = true;
+            this.m_fkDirty = true;
+            this.m_linkShapeCacheValid = false;
+            this.m_aggregateAabbValid = false;
+            this.m_sleepAggregateAabbValid = false;
+        }
+        else if(!this.isRootLink(i) && (d.jointType == ArticulationJointType::Universal || d.jointType == ArticulationJointType::Planar)){
+            this.m_linkSubspaces[i] = this.computeJointSubspaceFromBasis(
+                i,
+                VectorSingle(this.m_linkBasisAxis0[i]),
+                VectorSingle(this.m_linkBasisAxis1[i]),
+                VectorSingle(this.m_linkBasisAxis2[i])
+            );
+        }
+    }
+    if(offsetsDirty){
+        u32 running = 0u;
+        b8 anyDynamicSub = false;
+        for(usize i = 0u; i < n; ++i){
+            this.m_linkDofOffsets[i] = running;
+            running += this.linkDofCount(i);
+            if(!this.isRootLink(i)){
+                const ArticulationJointType jt = this.linkDefs[i].jointType;
+                if(jt == ArticulationJointType::Universal || jt == ArticulationJointType::Planar)
+                    anyDynamicSub = true;
+            }
+        }
+        this.m_totalDofCount = running;
+        this.m_cachedFixedBase = this.fixedBase;
+        this.m_hasPoseDependentSubspace = anyDynamicSub;
+    }
+    this.m_cachesDirty = false;
+}
+
+b8 Articulation::init(in Transform3D rootTransform, in b8 isFixedBase, in Span<ArticulationLinkDef> links){
+    if(links.empty())
+        return false;
+    this.linkDefs.clear();
+    this.linkStates.clear();
+    this.m_linkSpatialInertia.clear();
+    this.m_linkSubspaces.clear();
+    this.m_linkCacheKeys.clear();
+    this.m_linkBasisAxis0.clear();
+    this.m_linkBasisAxis1.clear();
+    this.m_linkBasisAxis2.clear();
+    this.m_linkDofOffsets.clear();
+    this.m_totalDofCount = 0u;
+    this.m_hasPoseDependentSubspace = false;
+    this.m_syncedQ3.clear();
+    this.m_syncedJointRot.clear();
+    this.m_cachedProxyBodies.clear();
+    this.m_ownBodyLookup.clear();
+    this.m_ownBodyFallbackMap.clear();
+    this.m_ownBodyUseMap = false;
+    this.m_fkDirty = true;
+    this.m_fkValid = false;
+    this.m_linkShapeCacheValid = false;
+    this.m_aggregateAabbValid = false;
+    this.m_aggregateEnvAabbValid = false;
+    this.m_sleepAggregateAabbValid = false;
+    this.m_recordReactionForcesThisSubstep = true;
+    this.m_warmContactLambdaN.clear();
+    this.m_warmContactLambdaT.clear();
+    this.m_warmMimicLambda.clear();
+    this.m_warmTendonLambda.clear();
+    this.m_warmSpatialTendonLambda.clear();
+    this.m_warmLoopLambda.clear();
+    this.m_warmRbConstraintLambda.clear();
+    this.m_prevRootTransformsScratch.clear();
+    this.m_prevQ3Scratch.clear();
+    this.m_prevJointRotScratch.clear();
+    this.m_rbConstraintUnitMetaScratch.clear();
+    this.m_pairContactsScratch.clear();
+    this.m_envGravSubtractedScratch.clear();
+    this.stepBreakEvents.clear();
+    this.m_linkDetachedMask.assign(links.size(), 0u);
+    this.baseTransform = rootTransform;
+    this.baseVelocity = SpatialVec();
+    this.fixedBase = isFixedBase;
+    this.isSleeping = false;
+    this.sleepTimer = 0.0f;
+
+    for(usize i = 0u; i < links.size(); ++i){
+        ArticulationLinkDef d = links[i];
+        if(i == 0u)
+            d.parentIndex = s_NullIndex;
+        else if(d.parentIndex != s_NullIndex && d.parentIndex >= cast<u32>(i))
+            return false;
+        if(cast<u8>(d.jointType) >= cast<u8>(ArticulationJointType::kCount))
+            d.jointType = ArticulationJointType::Fixed;
+        d.mass = Max(1.0e-3f, d.mass);
+        const VectorSingle clampedInertia = Max(VectorSingle(1.0e-4f), VectorSingle(d.inertiaDiag));
+        d.inertiaDiag = f32x4(clampedInertia.x, clampedInertia.y, clampedInertia.z, 0.0f);
+        d.jointAxisLocal = f32x4(SafeNormalizeVec3(VectorSingle(d.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)), 0.0f);
+        this.linkDefs.push_back(d);
+        ArticulationLinkState initState;
+        if(i > 0u && d.parentIndex == s_NullIndex)
+            initState.worldTransform = ComposeTransform(rootTransform, d.parentToJoint);
+        this.linkStates.push_back(initState);
+    }
+
+    const usize n = this.linkDefs.size();
+    this.m_cachesDirty = true;
+    this.ensureLinkCaches();
+    this.refreshOwnProxyLookup();
+    this.refreshDetachedMask();
+    this.m_rootFactors.resize(n);
+    this.m_relP2C.resize(n);
+    this.m_biasC.resize(n);
+    this.m_zeroAccelBiasForce.resize(n);
+    this.m_iaList.resize(n);
+    this.m_pAList.resize(n);
+    this.m_abcData.resize(n);
+    this.m_accel.resize(n);
+    this.m_reactionForceScratch.resize(n);
+
+    this.computeForwardDynamicsABA(VectorSingle(0.0f));
+    for(usize i = 0u; i < n; ++i){
+        this.linkStates[i].qdd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        this.m_accel[i] = SpatialVec();
+    }
+    this.commitDofStateOutputs();
+    return true;
+}
+
+b8 Articulation::detachSubtreeToArticulation(in usize breakLinkIdx, mut Articulation outDetached){
+    const usize n = this.linkDefs.size();
+    if(breakLinkIdx >= n || this.isRootLink(breakLinkIdx) || this.linkStates.size() != n)
+        return false;
+    this.ensureLinkCaches();
+    this.ensureForwardKinematicsValid();
+    this.computeLinkSpatialVelocitiesInternal();
+
+    this.linkStates[breakLinkIdx].jointBroken = true;
+    this.refreshDetachedMask();
+
+    Vector<u8> inSub;
+    inSub.assign(n, 0u);
+    Vector<u32> oldToSub;
+    oldToSub.assign(n, s_NullIndex);
+    Vector<usize> subIndices;
+    Vector<ArticulationLinkDef> subDefs;
+    inSub[breakLinkIdx] = 1u;
+
+    for(usize i = breakLinkIdx; i < n; ++i){
+        b8 take = (i == breakLinkIdx);
+        if(!take){
+            const u32 p = this.linkDefs[i].parentIndex;
+            if(p != s_NullIndex && cast<usize>(p) < n && inSub[p] != 0u)
+                take = true;
+        }
+        if(!take)
+            continue;
+        inSub[i] = 1u;
+        oldToSub[i] = cast<u32>(subDefs.size());
+        subIndices.push_back(i);
+        ArticulationLinkDef d = this.linkDefs[i];
+        if(i == breakLinkIdx){
+            d.parentIndex = s_NullIndex;
+            d.jointType = ArticulationJointType::Fixed;
+            d.parentToJoint = Transform3D();
+            d.jointToChild = Transform3D();
+            d.floatingRoot = true;
+        }
+        else{
+            d.parentIndex = oldToSub[d.parentIndex];
+        }
+        subDefs.push_back(d);
+    }
+    if(subDefs.empty())
+        return false;
+
+    outDetached.reset();
+    outDetached.subSteps = this.subSteps;
+    outDetached.solverIterations = this.solverIterations;
+    outDetached.enableContactCoupling = this.enableContactCoupling;
+    outDetached.overrideContactFriction = this.overrideContactFriction;
+    outDetached.contactRestitution = this.contactRestitution;
+    outDetached.contactFriction = this.contactFriction;
+    outDetached.contactFilter = this.contactFilter;
+    outDetached.enableSelfCollision = this.enableSelfCollision;
+    outDetached.selfCollisionMargin = this.selfCollisionMargin;
+    outDetached.enableCcd = this.enableCcd;
+    outDetached.ccdMotionThreshold = this.ccdMotionThreshold;
+    outDetached.enableSleep = this.enableSleep;
+    outDetached.sleepLinearThreshold = this.sleepLinearThreshold;
+    outDetached.sleepAngularThreshold = this.sleepAngularThreshold;
+    outDetached.sleepTimeThreshold = this.sleepTimeThreshold;
+    outDetached.enableBreakEvents = this.enableBreakEvents;
+
+    in ArticulationLinkState breakState = this.linkStates[breakLinkIdx];
+    if(!outDetached.init(breakState.worldTransform, false, Span<ArticulationLinkDef>(subDefs.data(), subDefs.size())))
+        return false;
+    outDetached.baseVelocity = breakState.spatialVelocity;
+    for(usize m = 0u; m < subIndices.size(); ++m){
+        in ArticulationLinkState srcS = this.linkStates[subIndices[m]];
+        mut ArticulationLinkState dstS = outDetached.linkStates[m];
+        dstS = srcS;
+        dstS.jointBroken = false;
+        if(m == 0u){
+            dstS.q3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            dstS.qd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            dstS.qdd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            dstS.jointRotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        }
+    }
+
+    outDetached.mimicConstraints.clear();
+    Vector<ArticulationMimicConstraint> keepMimics;
+    for(usize mi = 0u; mi < this.mimicConstraints.size(); ++mi){
+        ArticulationMimicConstraint mc = this.mimicConstraints[mi];
+        const b8 aIn = (cast<usize>(mc.linkIndex) < n && inSub[mc.linkIndex] != 0u);
+        const b8 bIn = (cast<usize>(mc.targetLinkIndex) < n && inSub[mc.targetLinkIndex] != 0u);
+        if(aIn && bIn){
+            const u32 subA = oldToSub[mc.linkIndex];
+            const u32 subB = oldToSub[mc.targetLinkIndex];
+            if(subA > 0u && subB > 0u){
+                mc.linkIndex = subA;
+                mc.targetLinkIndex = subB;
+                outDetached.mimicConstraints.push_back(mc);
+            }
+        }
+        else if(!aIn && !bIn){
+            keepMimics.push_back(mc);
+        }
+    }
+    this.mimicConstraints = keepMimics;
+
+    outDetached.tendonConstraints.clear();
+    Vector<ArticulationTendonConstraint> keepTendons;
+    for(usize ti = 0u; ti < this.tendonConstraints.size(); ++ti){
+        ArticulationTendonConstraint tc = this.tendonConstraints[ti];
+        b8 anyIn = false;
+        b8 allValidSub = !tc.linkIndices.empty();
+        for(usize k = 0u; k < tc.linkIndices.size(); ++k){
+            const u32 lIdx = tc.linkIndices[k];
+            if(cast<usize>(lIdx) < n && inSub[lIdx] != 0u){
+                anyIn = true;
+                if(oldToSub[lIdx] == 0u)
+                    allValidSub = false;
+            }
+            else{
+                allValidSub = false;
+            }
+        }
+        if(anyIn){
+            if(allValidSub){
+                for(usize k = 0u; k < tc.linkIndices.size(); ++k)
+                    tc.linkIndices[k] = oldToSub[tc.linkIndices[k]];
+                outDetached.tendonConstraints.push_back(tc);
+            }
+        }
+        else{
+            keepTendons.push_back(tc);
+        }
+    }
+    this.tendonConstraints = keepTendons;
+
+    outDetached.spatialTendons.clear();
+    Vector<ArticulationSpatialTendon> keepSpatial;
+    for(usize si = 0u; si < this.spatialTendons.size(); ++si){
+        ArticulationSpatialTendon st = this.spatialTendons[si];
+        b8 anyIn = false;
+        b8 allIn = !st.attachments.empty();
+        for(usize k = 0u; k < st.attachments.size(); ++k){
+            const u32 lIdx = st.attachments[k].linkIndex;
+            if(cast<usize>(lIdx) < n && inSub[lIdx] != 0u)
+                anyIn = true;
+            else
+                allIn = false;
+        }
+        if(anyIn){
+            if(allIn){
+                for(usize k = 0u; k < st.attachments.size(); ++k)
+                    st.attachments[k].linkIndex = oldToSub[st.attachments[k].linkIndex];
+                outDetached.spatialTendons.push_back(st);
+            }
+        }
+        else{
+            keepSpatial.push_back(st);
+        }
+    }
+    this.spatialTendons = keepSpatial;
+
+    outDetached.loopConstraints.clear();
+    Vector<ArticulationLoopConstraint> keepLoops;
+    for(usize li = 0u; li < this.loopConstraints.size(); ++li){
+        ArticulationLoopConstraint lc = this.loopConstraints[li];
+        const b8 aIn = (cast<usize>(lc.linkIndexA) < n && inSub[lc.linkIndexA] != 0u);
+        const b8 bIn = (cast<usize>(lc.linkIndexB) < n && inSub[lc.linkIndexB] != 0u);
+        if(aIn && bIn){
+            lc.linkIndexA = oldToSub[lc.linkIndexA];
+            lc.linkIndexB = oldToSub[lc.linkIndexB];
+            outDetached.loopConstraints.push_back(lc);
+        }
+        else if(!aIn && !bIn){
+            keepLoops.push_back(lc);
+        }
+    }
+    this.loopConstraints = keepLoops;
+
+    outDetached.rigidBodyConstraints.clear();
+    Vector<ArticulationRigidBodyConstraint> keepRbs;
+    for(usize ri = 0u; ri < this.rigidBodyConstraints.size(); ++ri){
+        ArticulationRigidBodyConstraint rc = this.rigidBodyConstraints[ri];
+        if(cast<usize>(rc.linkIndex) < n && inSub[rc.linkIndex] != 0u){
+            rc.linkIndex = oldToSub[rc.linkIndex];
+            outDetached.rigidBodyConstraints.push_back(rc);
+        }
+        else{
+            keepRbs.push_back(rc);
+        }
+    }
+    this.rigidBodyConstraints = keepRbs;
+
+    this.m_warmMimicLambda.clear();
+    this.m_warmTendonLambda.clear();
+    this.m_warmSpatialTendonLambda.clear();
+    this.m_warmLoopLambda.clear();
+    this.m_warmRbConstraintLambda.clear();
+
+    outDetached.markCachesDirty();
+    outDetached.ensureLinkCaches();
+    outDetached.computeForwardKinematics();
+    outDetached.computeLinkSpatialVelocities();
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

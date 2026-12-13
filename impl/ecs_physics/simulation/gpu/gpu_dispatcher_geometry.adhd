@@ -1,0 +1,851 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PhysicsGpuDispatcherState::applyOutBodiesScratchToWorld(mut PhysicsWorld world){
+    world.m_bodyMoveEvents.clear();
+    world.m_bodyMoveEvents.reserve(this.m_gpuResidentBodyCount);
+    mut SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+    for(u32 resSlot = 0u; resSlot < this.m_gpuResidentBodyCount; ++resSlot){
+        if(cast<usize>(resSlot) >= this.m_residentSlotToBodyIdScratch.size() || cast<usize>(resSlot) >= this.m_outBodiesScratch.size())
+            continue;
+        const u32 bodyId = this.m_residentSlotToBodyIdScratch[resSlot];
+        if(bodyId >= world.m_bodies.size())
+            continue;
+        mut Body body = world.m_bodies[bodyId];
+        if(!body.alive || body.setIndex != s_AwakeSetIndex || body.localIndex >= awakeSet.sims.size())
+            continue;
+        mut BodySim sim = awakeSet.sims[body.localIndex];
+        mut BodyState state = awakeSet.states[body.localIndex];
+        const VectorSingle prevPos(sim.transform.position);
+        const VectorSingle prevRot(sim.transform.rotation);
+        in GpuPhysicsBodyOut bo = this.m_outBodiesScratch[resSlot];
+        ApplyGpuBodyOutToBody(bo, body, sim, state);
+        const VectorSingle xfPos(sim.transform.position);
+        const VectorSingle xfRot(sim.transform.rotation);
+        const b8 moved = LengthSq((xfPos - prevPos).xyz) > 1.0e-12f || Abs(Dot(xfRot, prevRot)) < 0.999999f;
+        if(body.type == BodyType::Dynamic || (body.type == BodyType::Kinematic && moved)){
+            BodyMoveEvent moveEv;
+            moveEv.bodyId = world.makeBodyId(bodyId);
+            moveEv.positionFlags = f32x3_u32(xfPos, 0u);
+            moveEv.rotation = sim.transform.rotation;
+            moveEv.userData = body.userData;
+            if((bo.flags & cast<u32>(BodyFlags::GpuSleeping)) != 0u)
+                moveEv.setFellAsleep(true);
+            body.bodyMoveIndex = cast<u32>(world.m_bodyMoveEvents.size());
+            world.m_bodyMoveEvents.push_back(moveEv);
+        }
+        u32 sId = body.headShapeId;
+        while(sId != s_NullIndex){
+            mut Shape shape = world.m_shapes[sId];
+            if(shape.alive()){
+                VectorSingle aMin(0.0f);
+                VectorSingle aMax(0.0f);
+                ComputeShapeWorldAabbValues(shape, xfPos, xfRot, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, aMin, aMax);
+                shape.aabb = Aabb3D(aMin, aMax);
+            }
+            sId = shape.nextShapeId;
+        }
+    }
+    world.m_cpuBroadphaseDirty = true;
+    this.m_gpuResidentDirtyCpu = false;
+}
+
+b8 PhysicsGpuDispatcherState::canSyncResidentWorld(in PhysicsWorld world)const{
+    return this.m_gpuResidentValid
+        && this.m_gpuResidentBodyCount > 0u
+        && this.m_bodyOutSlot.hasValidUav()
+        && this.m_graphics.has_value()
+        && world.m_worldIndex == this.m_cachedResidentWorldIndex
+        && world.m_worldGeneration == this.m_cachedResidentWorldGen
+        && world.m_awakeSetStamp == this.m_cachedResidentAwakeStamp
+        && s_AwakeSetIndex < world.m_solverSets.size()
+        && this.m_cachedResidentAwakeVersion == world.m_solverSets[s_AwakeSetIndex].membershipVersion
+        && this.m_cachedResidentPoseVersion == world.m_poseMutationVersion;
+}
+
+b8 PhysicsGpuDispatcherState::completePendingBodyOutReadback(mut Device device, mut PhysicsWorld world){
+    if(!this.m_pendingDeferredOps.empty()){
+        if(!this.flushPendingFrameGraphTasksStandalone())
+            return false;
+    }
+    if(!this.m_resBodyOutCopyPending){
+        this.m_outBodiesScratch.clear();
+        return this.copySlotToReadbackAndRead<GpuPhysicsBodyOut>(device, Name("physics/gpu/body_outputs_rb"), this.m_gpuResidentBodyCount, this.m_bodyOutSlot, this.m_bodyOutReadback, this.m_outBodiesScratch);
+    }
+    this.m_resBodyOutCopyPending = false;
+    const QueueSubmissionToken pendingTok = this.m_bodyOutReadback.token();
+    if(pendingTok.valid()){
+        if(!device.waitForSubmissionToken(pendingTok)){
+            this.m_bodyOutReadback.cancel();
+            return false;
+        }
+        this.clearCompletedComputeTokens(device, pendingTok);
+    }
+    else if(!this.waitForLastCompute(device)){
+        this.m_bodyOutReadback.cancel();
+        return false;
+    }
+    this.m_outBodiesScratch.resize(this.m_gpuResidentBodyCount);
+    const b8 ok = this.m_bodyOutReadback.stagingBuffer().valid() && device.readMappedBuffer(this.m_bodyOutReadback.stagingBuffer().deref(), this.m_outBodiesScratch);
+    this.m_bodyOutReadback.cancel();
+    return ok;
+}
+
+void PhysicsGpuDispatcherState::syncDirtyGpuResidentToWorld(mut PhysicsWorld world){
+    if(!this.m_pendingDeferredOps.empty())
+        this.flushPendingFrameGraphTasksStandalone();
+    if(!this.m_gpuResidentDirtyCpu)
+        return;
+    this.m_resAsyncBodyOutReadbackRing.discardPending();
+    this.m_resAsyncBodyOutStepHasUnmergedToi = false;
+    if(!this.canSyncResidentWorld(world)){
+        this.m_gpuResidentValid = false;
+        this.m_gpuResidentDirtyCpu = false;
+        this.m_resBodyOutCopyPending = false;
+        this.m_bodyOutReadback.cancel();
+        return;
+    }
+
+    mut GraphicsRuntime graphics = this.m_graphics.value();
+    mut Device device = graphics.getDevice();
+    if(!this.completePendingBodyOutReadback(device, world)){
+        this.m_gpuResidentDirtyCpu = false;
+        return;
+    }
+    this.applyOutBodiesScratchToWorld(world);
+}
+
+b8 PhysicsGpuDispatcherState::ensureStaticGeometry(
+    in PhysicsWorld world,
+    mut GraphicsRuntime graphics,
+    mut GpuDescriptorHeap heap
+){
+    const usize totalShapes = world.m_shapes.size();
+    const usize hullSlotCount = world.m_hullShapes.size();
+    const usize meshSlotCount = world.m_meshShapes.size();
+    const usize hfSlotCount = world.m_heightfieldShapes.size();
+    const usize sdfSlotCount = world.m_sdfShapes.size();
+
+    b8 anyGeomSlotInvalidated = false;
+    b8 worldReset =
+        !this.m_staticGeomValid
+        || this.m_cachedWorldIndex != world.m_worldIndex
+        || this.m_cachedWorldGeneration != world.m_worldGeneration
+        || hullSlotCount < this.m_cachedHullGen.size()
+        || meshSlotCount < this.m_cachedMeshGen.size()
+        || hfSlotCount < this.m_cachedHfGen.size()
+        || sdfSlotCount < this.m_cachedSdfGen.size()
+    ;
+    if(!worldReset){
+        for(usize hi = 0u; hi < this.m_cachedHullGen.size(); ++hi){
+            if(this.m_cachedHullValid[hi] != 0u && this.m_cachedHullGen[hi] != world.m_hullGenerations[hi]){
+                this.m_cachedHullValid[hi] = 0u;
+                this.m_deadGeomArenaBytes += cast<u64>(this.m_cachedHullByteCount[hi]);
+                this.m_cachedHullByteCount[hi] = 0u;
+                anyGeomSlotInvalidated = true;
+            }
+        }
+        for(usize mi = 0u; mi < this.m_cachedMeshGen.size(); ++mi){
+            if(this.m_cachedMeshValid[mi] != 0u && this.m_cachedMeshGen[mi] != world.m_meshGenerations[mi]){
+                this.m_cachedMeshValid[mi] = 0u;
+                this.m_deadMeshNodeCount += cast<u64>(this.m_cachedMeshNodeCount[mi]);
+                this.m_deadMeshTriCount += cast<u64>(this.m_cachedMeshTriCount[mi]);
+                this.m_cachedMeshNodeCount[mi] = 0u;
+                this.m_cachedMeshTriCount[mi] = 0u;
+                anyGeomSlotInvalidated = true;
+            }
+        }
+        for(usize hi = 0u; hi < this.m_cachedHfGen.size(); ++hi){
+            if(this.m_cachedHfValid[hi] != 0u && this.m_cachedHfGen[hi] != world.m_heightfieldGenerations[hi]){
+                this.m_cachedHfValid[hi] = 0u;
+                this.m_deadGeomArenaBytes += cast<u64>(this.m_cachedHfByteCount[hi]);
+                this.m_cachedHfByteCount[hi] = 0u;
+                anyGeomSlotInvalidated = true;
+            }
+        }
+        for(usize si = 0u; si < this.m_cachedSdfGen.size(); ++si){
+            if(this.m_cachedSdfValid[si] != 0u && this.m_cachedSdfGen[si] != world.m_sdfGenerations[si]){
+                this.m_cachedSdfValid[si] = 0u;
+                this.m_deadGeomArenaBytes += cast<u64>(this.m_cachedSdfByteCount[si]);
+                this.m_cachedSdfByteCount[si] = 0u;
+                anyGeomSlotInvalidated = true;
+            }
+        }
+        if(
+            (this.m_deadGeomArenaBytes * 2u > cast<u64>(this.m_cachedGeomArenaBytes.size()) && this.m_deadGeomArenaBytes > 65536u)
+            || (this.m_deadMeshNodeCount * 2u > cast<u64>(this.m_cachedMeshNodes.size()) && this.m_deadMeshNodeCount > 8192u)
+            || (this.m_deadMeshTriCount * 2u > cast<u64>(this.m_cachedMeshTris.size()) && this.m_deadMeshTriCount > 8192u)
+        )
+            worldReset = true;
+    }
+
+    if(worldReset){
+        this.resetStaticGeomSlotCaches();
+        ++this.m_geomBakeStamp;
+    }
+    else if(anyGeomSlotInvalidated){
+        ++this.m_geomBakeStamp;
+    }
+
+    const b8 rebuildMap =
+        !this.m_staticGeomValid
+        || worldReset
+        || anyGeomSlotInvalidated
+        || this.m_cachedGeomDataStamp != world.m_geomDataStamp
+        || totalShapes < this.m_shapeDataOffset.size()
+    ;
+    if(!rebuildMap && totalShapes > this.m_shapeDataOffset.size()){
+        this.m_shapeDataOffset.resize(totalShapes, 0u);
+        this.m_shapeDataMeta.resize(totalShapes, 0u);
+    }
+    if(rebuildMap){
+        this.m_cachedHullValid.resize(hullSlotCount, 0u);
+        this.m_cachedHullGen.resize(hullSlotCount, 0u);
+        this.m_cachedHullOffset.resize(hullSlotCount, 0u);
+        this.m_cachedHullMeta.resize(hullSlotCount, 0u);
+        this.m_cachedHullByteCount.resize(hullSlotCount, 0u);
+        this.m_cachedMeshValid.resize(meshSlotCount, 0u);
+        this.m_cachedMeshGen.resize(meshSlotCount, 0u);
+        this.m_cachedMeshNodeBase.resize(meshSlotCount, s_NullIndex);
+        this.m_cachedMeshTriBase.resize(meshSlotCount, s_NullIndex);
+        this.m_cachedMeshNodeCount.resize(meshSlotCount, 0u);
+        this.m_cachedMeshTriCount.resize(meshSlotCount, 0u);
+        this.m_cachedHfValid.resize(hfSlotCount, 0u);
+        this.m_cachedHfGen.resize(hfSlotCount, 0u);
+        this.m_cachedHfOffset.resize(hfSlotCount, s_NullIndex);
+        this.m_cachedHfMeta.resize(hfSlotCount, 0u);
+        this.m_cachedHfByteCount.resize(hfSlotCount, 0u);
+        this.m_cachedSdfValid.resize(sdfSlotCount, 0u);
+        this.m_cachedSdfGen.resize(sdfSlotCount, 0u);
+        this.m_cachedSdfOffset.resize(sdfSlotCount, s_NullIndex);
+        this.m_cachedSdfMeta.resize(sdfSlotCount, 0u);
+        this.m_cachedSdfByteCount.resize(sdfSlotCount, 0u);
+
+        this.m_shapeDataOffset.clear();
+        this.m_shapeDataOffset.resize(totalShapes, 0u);
+        this.m_shapeDataMeta.clear();
+        this.m_shapeDataMeta.resize(totalShapes, 0u);
+
+        for(usize sId = 0u; sId < totalShapes; ++sId){
+            in Shape shape = world.m_shapes[sId];
+            if(!shape.alive())
+                continue;
+            if(shape.type == ShapeType::Hull){
+                const usize gIdx = shape.geometryIndex;
+                if(gIdx >= hullSlotCount)
+                    continue;
+                in HullShape hull = world.m_hullShapes[gIdx];
+                if(!hull.isBox()){
+                    if(this.m_cachedHullValid[gIdx] == 0u){
+                        const u32 vOffset = cast<u32>(this.m_cachedGeomArenaBytes.size());
+                        const u32 vCount = cast<u32>(Min(hull.vertices.size(), cast<usize>(s_MaxHullVertices)));
+                        const u32 fCount = cast<u32>(Min(hull.facePlanes.size(), cast<usize>(s_MaxHullFaces)));
+
+                        this.m_hullUniqueEdgesScratch.clear();
+                        const usize heCount = hull.halfEdges.size();
+                        this.m_hullUniqueEdgesScratch.reserve(heCount / 2u);
+                        for(usize ei = 0u; ei < heCount; ++ei){
+                            in HalfEdge he = hull.halfEdges[ei];
+                            const usize twinIdx = cast<usize>(he.twin);
+                            if(twinIdx < heCount && ei < twinIdx && cast<usize>(he.next) < heCount){
+                                in HalfEdge nextHe = hull.halfEdges[he.next];
+                                in HalfEdge twinHe = hull.halfEdges[twinIdx];
+                                const u32 v0 = cast<u32>(he.tail);
+                                const u32 v1 = cast<u32>(nextHe.tail);
+                                const u32 f0 = cast<u32>(he.face);
+                                const u32 f1 = cast<u32>(twinHe.face);
+                                if(v0 < vCount && v1 < vCount && f0 < fCount && f1 < fCount && v0 < 256u && v1 < 256u && f0 < 256u && f1 < 256u){
+                                    const u32 packed = (v0 & 0xffu) | ((v1 & 0xffu) << 8u) | ((f0 & 0xffu) << 16u) | ((f1 & 0xffu) << 24u);
+                                    this.m_hullUniqueEdgesScratch.push_back(packed);
+                                }
+                            }
+                        }
+                        const u32 eCount = cast<u32>(this.m_hullUniqueEdgesScratch.size());
+
+                        this.m_hullFaceDescsScratch.clear();
+                        this.m_hullFaceVertsScratch.clear();
+                        this.m_hullFaceDescsScratch.resize(fCount, 0u);
+                        const usize topoCount = hull.faceTopologies.size();
+                        for(u32 fi = 0u; fi < fCount; ++fi){
+                            if(fi >= topoCount)
+                                continue;
+                            in HullFaceTopology topo = hull.faceTopologies[fi];
+                            const u32 cnt = cast<u32>(topo.vertexCount);
+                            if(cnt < 3u || cnt > 16u)
+                                continue;
+                            const usize startIdx = this.m_hullFaceVertsScratch.size();
+                            if(startIdx > 0xffffu)
+                                continue;
+                            Array<u8, 16u> tempIndices;
+                            u32 eIdx = cast<u32>(topo.edge);
+                            b8 validFace = true;
+                            for(u32 k = 0u; k < cnt; ++k){
+                                if(eIdx >= heCount){
+                                    validFace = false;
+                                    break;
+                                }
+                                in HalfEdge he = hull.halfEdges[eIdx];
+                                if(cast<u32>(he.tail) >= vCount){
+                                    validFace = false;
+                                    break;
+                                }
+                                tempIndices[k] = he.tail;
+                                eIdx = cast<u32>(he.next);
+                            }
+                            if(!validFace)
+                                continue;
+                            for(u32 k = 0u; k < cnt; ++k)
+                                this.m_hullFaceVertsScratch.push_back(tempIndices[k]);
+                            this.m_hullFaceDescsScratch[fi] = (cast<u32>(startIdx) & 0xffffu) | ((cnt & 0xffu) << 16u);
+                        }
+
+                        const usize edgeBytes = ((this.m_hullUniqueEdgesScratch.size() + 3u) & ~3u) * 4u;
+                        const usize descBytes = ((this.m_hullFaceDescsScratch.size() + 3u) & ~3u) * 4u;
+                        const usize vertIdxBytes = (this.m_hullFaceVertsScratch.size() + 15u) & ~15u;
+                        this.m_cachedGeomArenaBytes.reserve(
+                            this.m_cachedGeomArenaBytes.size()
+                            + cast<usize>(vCount + fCount) * 16u
+                            + edgeBytes
+                            + descBytes
+                            + vertIdxBytes
+                        );
+
+                        for(u32 i = 0u; i < vCount; ++i)
+                            AppendGpuBytesF32x4(this.m_cachedGeomArenaBytes, VectorSingle(hull.vertices[i].x, hull.vertices[i].y, hull.vertices[i].z, 0.0f));
+                        for(u32 i = 0u; i < fCount; ++i)
+                            AppendGpuBytesF32x4(this.m_cachedGeomArenaBytes, VectorSingle(hull.facePlanes[i].normalOffset));
+
+                        for(usize wi = 0u; wi < this.m_hullUniqueEdgesScratch.size(); ++wi)
+                            AppendGpuBytesU32(this.m_cachedGeomArenaBytes, this.m_hullUniqueEdgesScratch[wi]);
+                        AppendGpuBytesPad16(this.m_cachedGeomArenaBytes);
+
+                        for(usize fi = 0u; fi < this.m_hullFaceDescsScratch.size(); ++fi)
+                            AppendGpuBytesU32(this.m_cachedGeomArenaBytes, this.m_hullFaceDescsScratch[fi]);
+                        AppendGpuBytesPad16(this.m_cachedGeomArenaBytes);
+
+                        for(usize bi = 0u; bi < this.m_hullFaceVertsScratch.size(); ++bi)
+                            AppendGpuBytesU8(this.m_cachedGeomArenaBytes, this.m_hullFaceVertsScratch[bi]);
+                        AppendGpuBytesPad16(this.m_cachedGeomArenaBytes);
+
+                        this.m_cachedHullOffset[gIdx] = vOffset;
+                        this.m_cachedHullMeta[gIdx] = (vCount & 0xffu) | ((fCount & 0xffu) << 8u) | ((eCount & 0xffffu) << 16u);
+                        this.m_cachedHullByteCount[gIdx] = cast<u32>(this.m_cachedGeomArenaBytes.size() - cast<usize>(vOffset));
+                        this.m_cachedHullGen[gIdx] = world.m_hullGenerations[gIdx];
+                        this.m_cachedHullValid[gIdx] = 1u;
+                    }
+                    this.m_shapeDataOffset[sId] = this.m_cachedHullOffset[gIdx];
+                    this.m_shapeDataMeta[sId] = this.m_cachedHullMeta[gIdx];
+                }
+            }
+            else if(shape.type == ShapeType::Mesh){
+                const usize gIdx = shape.geometryIndex;
+                if(gIdx >= meshSlotCount)
+                    continue;
+                if(this.m_cachedMeshValid[gIdx] == 0u){
+                    in MeshShape mesh = world.m_meshShapes[gIdx];
+                    const u32 bvhCount = mesh.bvhNodeCount();
+                    if(bvhCount > 0u && !mesh.triangles.empty()){
+                        const u32 nodeBase = cast<u32>(this.m_cachedMeshNodes.size());
+                        const u32 triBase = cast<u32>(this.m_cachedMeshTris.size());
+                        const u32 addNodeCount = bvhCount;
+                        const u32 addTriCount = cast<u32>(mesh.triangles.size());
+                        this.m_cachedMeshNodes.reserve(this.m_cachedMeshNodes.size() + cast<usize>(addNodeCount));
+                        this.m_cachedMeshTris.reserve(this.m_cachedMeshTris.size() + cast<usize>(addTriCount));
+                        for(u32 ni = 0u; ni < bvhCount; ++ni){
+                            in MeshBvhNode node = mesh.nodes[ni];
+                            const Aabb3D nodeAabb = node.aabb();
+                            u32 metaBits = node.rightOrCount() & 0x7fffffffu;
+                            if(node.isLeaf())
+                                metaBits |= 0x80000000u;
+                            GpuPhysicsMeshBvhNode gpuNode;
+                            gpuNode.minBounds = f32x3u(nodeAabb.lowerBound.x, nodeAabb.lowerBound.y, nodeAabb.lowerBound.z);
+                            gpuNode.leftOrFirst = node.leftOrFirst();
+                            gpuNode.maxBounds = f32x3u(nodeAabb.upperBound.x, nodeAabb.upperBound.y, nodeAabb.upperBound.z);
+                            gpuNode.meta = metaBits;
+                            this.m_cachedMeshNodes.push_back(gpuNode);
+                        }
+                        u32 meshFlags = 0u;
+                        if(mesh.isClosed())
+                            meshFlags |= s_GpuMeshFlagClosed;
+                        if(mesh.sidedness() == MeshSidedness::SingleSided)
+                            meshFlags |= s_GpuMeshFlagCullBackfaces;
+                        for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
+                            in MeshTriangle tri = mesh.triangles[ti];
+                            GpuPhysicsMeshTriangle gpuTri;
+                            gpuTri.v0 = f32x3u(tri.v0.x, tri.v0.y, tri.v0.z);
+                            gpuTri.edgeFlags = cast<u32>(mesh.triangleEdgeFlag(cast<u32>(ti)));
+                            gpuTri.v1 = f32x3u(tri.v1.x, tri.v1.y, tri.v1.z);
+                            gpuTri.meshFlags = meshFlags;
+                            gpuTri.v2 = f32x3u(tri.v2.x, tri.v2.y, tri.v2.z);
+                            gpuTri.normalZ = tri.normal.z;
+                            this.m_cachedMeshTris.push_back(gpuTri);
+                        }
+                        this.m_cachedMeshNodeBase[gIdx] = nodeBase;
+                        this.m_cachedMeshTriBase[gIdx] = triBase;
+                        this.m_cachedMeshNodeCount[gIdx] = addNodeCount;
+                        this.m_cachedMeshTriCount[gIdx] = addTriCount;
+                    }
+                    else{
+                        this.m_cachedMeshNodeBase[gIdx] = s_NullIndex;
+                        this.m_cachedMeshTriBase[gIdx] = s_NullIndex;
+                        this.m_cachedMeshNodeCount[gIdx] = 0u;
+                        this.m_cachedMeshTriCount[gIdx] = 0u;
+                    }
+                    this.m_cachedMeshGen[gIdx] = world.m_meshGenerations[gIdx];
+                    this.m_cachedMeshValid[gIdx] = 1u;
+                }
+                this.m_shapeDataOffset[sId] = this.m_cachedMeshNodeBase[gIdx];
+                this.m_shapeDataMeta[sId] = this.m_cachedMeshTriBase[gIdx];
+            }
+            else if(shape.type == ShapeType::Heightfield){
+                const usize gIdx = shape.geometryIndex;
+                if(gIdx >= hfSlotCount)
+                    continue;
+                if(this.m_cachedHfValid[gIdx] == 0u){
+                    in HeightfieldShape hf = world.m_heightfieldShapes[gIdx];
+                    if(hf.isValid()){
+                        const u32 hfOffset = cast<u32>(this.m_cachedGeomArenaBytes.size());
+                        const u32 sampleCount = hf.cols * hf.rows;
+                        const u32 heightPadBytes = ((sampleCount + 3u) & ~3u) * 4u;
+                        const b8 hasHoles = !hf.cellHoles.empty();
+                        u32 holePadBytes = 0u;
+                        u32 holeWordCount = 0u;
+                        if(hasHoles){
+                            const u32 cellCount = (hf.cols - 1u) * (hf.rows - 1u);
+                            holeWordCount = (cellCount + 31u) >> 5u;
+                            holePadBytes = ((holeWordCount + 3u) & ~3u) * 4u;
+                        }
+                        this.m_cachedGeomArenaBytes.reserve(
+                            this.m_cachedGeomArenaBytes.size()
+                            + size_of<GpuPhysicsHeightfieldHeader>()
+                            + cast<usize>(heightPadBytes)
+                            + cast<usize>(holePadBytes)
+                        );
+                        u32 hfFlags = 0u;
+                        if(hf.flipDiagonal)
+                            hfFlags |= s_GpuHfFlagFlipDiagonal;
+                        if(hasHoles)
+                            hfFlags |= s_GpuHfFlagHasHoles;
+                        GpuPhysicsHeightfieldHeader hfHdr;
+                        hfHdr.origin = f32x3u(hf.originMaxY.x, hf.originMaxY.y, hf.originMaxY.z);
+                        hfHdr.maxY = hf.originMaxY.w;
+                        hfHdr.scale = f32x3u(hf.scaleMinMaxY.x, hf.scaleMinMaxY.y, hf.scaleMinMaxY.z);
+                        hfHdr.minY = hf.scaleMinMaxY.w;
+                        hfHdr.cols = hf.cols;
+                        hfHdr.rows = hf.rows;
+                        hfHdr.flags = hfFlags;
+                        hfHdr.thickness = hf.thickness;
+                        AppendTriviallyCopyableVector(this.m_cachedGeomArenaBytes, PodBytes(hfHdr));
+                        for(usize hi = 0u; hi < cast<usize>(sampleCount); ++hi)
+                            AppendGpuBytesF32(this.m_cachedGeomArenaBytes, hf.heights[hi]);
+                        AppendGpuBytesPad16(this.m_cachedGeomArenaBytes);
+                        if(hasHoles){
+                            const usize holeByteSize = hf.cellHoles.size();
+                            for(u32 wi = 0u; wi < holeWordCount; ++wi){
+                                u32 pw = 0u;
+                                const usize byteBase = cast<usize>(wi) * 4u;
+                                for(usize byteLane = 0u; byteLane < 4u; ++byteLane){
+                                    const usize bIdx = byteBase + byteLane;
+                                    if(bIdx < holeByteSize)
+                                        pw |= cast<u32>(hf.cellHoles[bIdx]) << cast<u32>(byteLane * 8u);
+                                }
+                                AppendGpuBytesU32(this.m_cachedGeomArenaBytes, pw);
+                            }
+                            AppendGpuBytesPad16(this.m_cachedGeomArenaBytes);
+                        }
+                        this.m_cachedHfOffset[gIdx] = hfOffset;
+                        this.m_cachedHfMeta[gIdx] = hfFlags;
+                        this.m_cachedHfByteCount[gIdx] = cast<u32>(this.m_cachedGeomArenaBytes.size() - cast<usize>(hfOffset));
+                    }
+                    else{
+                        this.m_cachedHfOffset[gIdx] = s_NullIndex;
+                        this.m_cachedHfMeta[gIdx] = 0u;
+                        this.m_cachedHfByteCount[gIdx] = 0u;
+                    }
+                    this.m_cachedHfGen[gIdx] = world.m_heightfieldGenerations[gIdx];
+                    this.m_cachedHfValid[gIdx] = 1u;
+                }
+                this.m_shapeDataOffset[sId] = this.m_cachedHfOffset[gIdx];
+                this.m_shapeDataMeta[sId] = this.m_cachedHfMeta[gIdx];
+            }
+            else if(shape.type == ShapeType::Sdf){
+                const usize gIdx = shape.geometryIndex;
+                if(gIdx >= sdfSlotCount)
+                    continue;
+                if(this.m_cachedSdfValid[gIdx] == 0u){
+                    in SdfShape sdf = world.m_sdfShapes[gIdx];
+                    if(sdf.isValid()){
+                        const u32 sdfOffset = cast<u32>(this.m_cachedGeomArenaBytes.size());
+                        const usize sampleCount = sdf.distances.size();
+                        const usize distPadBytes = ((sampleCount + 3u) & ~3u) * 4u;
+                        this.m_cachedGeomArenaBytes.reserve(this.m_cachedGeomArenaBytes.size() + size_of<GpuPhysicsSdfHeader>() + distPadBytes);
+                        u32 dimZFlags = sdf.dimZ & 0x7fffffffu;
+                        u32 sdfMeta = 0u;
+                        if(sdf.isClosed){
+                            dimZFlags |= 0x80000000u;
+                            sdfMeta = 1u;
+                        }
+                        GpuPhysicsSdfHeader sdfHdr;
+                        sdfHdr.boundsMin = f32x3u(sdf.boundsMin.x, sdf.boundsMin.y, sdf.boundsMin.z);
+                        sdfHdr.dimX = sdf.dimX;
+                        sdfHdr.boundsMax = f32x3u(sdf.boundsMax.x, sdf.boundsMax.y, sdf.boundsMax.z);
+                        sdfHdr.dimY = sdf.dimY;
+                        sdfHdr.invCellSize = f32x3u(sdf.invCellSize.x, sdf.invCellSize.y, sdf.invCellSize.z);
+                        sdfHdr.dimZFlags = dimZFlags;
+                        sdfHdr.cellSize = f32x3u(sdf.cellSize.x, sdf.cellSize.y, sdf.cellSize.z);
+                        sdfHdr.margin = sdf.margin;
+                        AppendTriviallyCopyableVector(this.m_cachedGeomArenaBytes, PodBytes(sdfHdr));
+                        for(usize di = 0u; di < sampleCount; ++di)
+                            AppendGpuBytesF32(this.m_cachedGeomArenaBytes, sdf.distances[di]);
+                        AppendGpuBytesPad16(this.m_cachedGeomArenaBytes);
+                        this.m_cachedSdfOffset[gIdx] = sdfOffset;
+                        this.m_cachedSdfMeta[gIdx] = sdfMeta;
+                        this.m_cachedSdfByteCount[gIdx] = cast<u32>(this.m_cachedGeomArenaBytes.size() - cast<usize>(sdfOffset));
+                    }
+                    else{
+                        this.m_cachedSdfOffset[gIdx] = s_NullIndex;
+                        this.m_cachedSdfMeta[gIdx] = 0u;
+                        this.m_cachedSdfByteCount[gIdx] = 0u;
+                    }
+                    this.m_cachedSdfGen[gIdx] = world.m_sdfGenerations[gIdx];
+                    this.m_cachedSdfValid[gIdx] = 1u;
+                }
+                this.m_shapeDataOffset[sId] = this.m_cachedSdfOffset[gIdx];
+                this.m_shapeDataMeta[sId] = this.m_cachedSdfMeta[gIdx];
+            }
+        }
+        this.m_cachedGeomDataStamp = world.m_geomDataStamp;
+        this.m_cachedWorldIndex = world.m_worldIndex;
+        this.m_cachedWorldGeneration = world.m_worldGeneration;
+        this.m_staticGeomValid = true;
+    }
+
+    const b8 prevGeomValid = this.m_geomArenaSlot.hasValidView();
+    const u32 prevGeomCap = this.m_geomArenaSlot.byteCapacity;
+    const b8 prevNodeValid = this.m_meshNodeSlot.hasValidUav();
+    const u32 prevNodeCap = this.m_meshNodeSlot.capacity;
+    const b8 prevTriValid = this.m_meshTriSlot.hasValidUav();
+    const u32 prevTriCap = this.m_meshTriSlot.capacity;
+
+    mut Device device = graphics.getDevice();
+    if(!this.ensureRawBuffer<GpuRawBuffer>(graphics, device, heap, Name("physics/gpu/geom_arena"), Max(cast<u32>(this.m_cachedGeomArenaBytes.size()), 64u), false, this.m_geomArenaSlot))
+        return false;
+    if(!this.ensureTypedBuffer<GpuPhysicsMeshBvhNode>(graphics, device, heap, Name("physics/gpu/mesh_nodes"), Max(cast<u32>(this.m_cachedMeshNodes.size()), 1u), false, this.m_meshNodeSlot))
+        return false;
+    if(!this.ensureTypedBuffer<GpuPhysicsMeshTriangle>(graphics, device, heap, Name("physics/gpu/mesh_tris"), Max(cast<u32>(this.m_cachedMeshTris.size()), 1u), false, this.m_meshTriSlot))
+        return false;
+
+    if(!prevGeomValid || this.m_geomArenaSlot.byteCapacity != prevGeomCap)
+        this.m_geomArenaUploadedBytes = 0u;
+    if(!prevNodeValid || this.m_meshNodeSlot.capacity != prevNodeCap)
+        this.m_meshNodeUploadedCount = 0u;
+    if(!prevTriValid || this.m_meshTriSlot.capacity != prevTriCap)
+        this.m_meshTriUploadedCount = 0u;
+
+    this.m_staticGeomDirtyUpload =
+        cast<usize>(this.m_geomArenaUploadedBytes) < this.m_cachedGeomArenaBytes.size()
+        || cast<usize>(this.m_meshNodeUploadedCount) < this.m_cachedMeshNodes.size()
+        || cast<usize>(this.m_meshTriUploadedCount) < this.m_cachedMeshTris.size()
+    ;
+    return true;
+}
+
+f32 PhysicsGpuDispatcherState::computeBodyMaxRadiusForToi(in PhysicsWorld world, in Body body, in VectorSingle localCenter)const{
+    f32 maxRadius = 0.0f;
+    f32 maxRadiusSq = 0.0f;
+    u32 sId = body.headShapeId;
+    while(sId != s_NullIndex){
+        in Shape s = world.m_shapes[sId];
+        if(s.alive() && !s.isSensor()){
+            if(s.hasLocalTransform() || cast<u32>(s.type) > cast<u32>(ShapeType::Mesh)){
+                VectorSingle minP(0.0f);
+                VectorSingle maxP(0.0f);
+                ComputeShapeWorldAabbValues(s, VectorSingle(0.0f), QuaternionIdentity(), world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, minP, maxP);
+                const VectorSingle farCorner = Max(Abs(minP - localCenter), Abs(maxP - localCenter));
+                maxRadiusSq = Max(maxRadiusSq, LengthSq(VectorSingle(farCorner, 0.0f).xyz));
+            }
+            else if(s.type == ShapeType::Sphere){
+                const SphereShape sphere = s.sphereShape();
+                const f32 dSq = LengthSq(VectorSingle(sphere.center() - localCenter, 0.0f).xyz);
+                maxRadiusSq = Max(maxRadiusSq, dSq);
+            }
+            else if(s.type == ShapeType::Capsule){
+                const CapsuleShape capsule = s.capsuleShape();
+                const f32 d1Sq = LengthSq(VectorSingle(capsule.center1() - localCenter, 0.0f).xyz);
+                const f32 d2Sq = LengthSq(VectorSingle(capsule.center2Vec() - localCenter, 0.0f).xyz);
+                maxRadiusSq = Max(maxRadiusSq, Max(d1Sq, d2Sq));
+            }
+            else if(s.type == ShapeType::Hull){
+                in HullShape hull = world.m_hullShapes[s.geometryIndex];
+                if(hull.isBox()){
+                    const f32 d = Length(VectorSingle(hull.centroid() - localCenter, 0.0f).xyz) + Length(VectorSingle(hull.halfExtents(), 0.0f).xyz);
+                    maxRadius = Max(maxRadius, d);
+                }
+                else{
+                    for(usize vi = 0u; vi < hull.vertices.size(); ++vi)
+                        maxRadiusSq = Max(maxRadiusSq, LengthSq(VectorSingle(VectorSingle(hull.vertices[vi], 0.0f) - localCenter, 0.0f).xyz));
+                }
+            }
+            else if(s.type == ShapeType::Mesh){
+                in MeshShape mesh = world.m_meshShapes[s.geometryIndex];
+                const Aabb3D box = mesh.localAabb();
+                const VectorSingle farCorner = Max(Abs(VectorSingle(box.lowerBound) - localCenter), Abs(VectorSingle(box.upperBound) - localCenter));
+                maxRadiusSq = Max(maxRadiusSq, LengthSq(VectorSingle(farCorner, 0.0f).xyz));
+            }
+        }
+        sId = s.nextShapeId;
+    }
+    if(maxRadiusSq > 0.0f)
+        maxRadius = Max(maxRadius, Sqrt(maxRadiusSq));
+    return maxRadius;
+}
+
+void PhysicsGpuDispatcherState::refreshNonCollideBodyFlagsCache(in PhysicsWorld world){
+    const b8 nonCollideFlagsValid =
+        this.m_nonCollideFlagsValid
+        && this.m_cachedNonCollideFlagsWorldIndex == world.m_worldIndex
+        && this.m_cachedNonCollideFlagsWorldGen == world.m_worldGeneration
+        && this.m_cachedNonCollideFlagsBodyCount == world.m_bodies.size()
+        && this.m_cachedNonCollideFlagsJointVersion == world.m_nonCollideJointVersion
+    ;
+    if(!nonCollideFlagsValid){
+        this.m_hasAnyNonCollideJoints = BuildNonCollideBodyFlags(world, this.m_nonCollideBodyFlagsScratch);
+        this.m_nonCollideFlagsValid = true;
+        this.m_cachedNonCollideFlagsWorldIndex = world.m_worldIndex;
+        this.m_cachedNonCollideFlagsWorldGen = world.m_worldGeneration;
+        this.m_cachedNonCollideFlagsBodyCount = world.m_bodies.size();
+        this.m_cachedNonCollideFlagsJointVersion = world.m_nonCollideJointVersion;
+    }
+}
+
+void PhysicsGpuDispatcherState::refreshStaticAndSleepingPoseCaches(
+    in PhysicsWorld world,
+    in u64 staticVersion,
+    in u64 sleepingMemberSum,
+    mut b8 outStaticCacheValid,
+    mut b8 outSleepingCacheValid
+){
+    outStaticCacheValid =
+        this.m_staticPoseCacheValid
+        && this.m_cachedStaticWorldIndex == world.m_worldIndex
+        && this.m_cachedStaticWorldGen == world.m_worldGeneration
+        && this.m_cachedStaticSetStamp == world.m_staticSetStamp
+        && this.m_cachedStaticGeomBakeStamp == this.m_geomBakeStamp
+        && this.m_cachedStaticGeomDataStamp == world.m_geomDataStamp
+        && this.m_cachedStaticVersion == staticVersion
+        && this.m_cachedStaticNonCollideJointVersion == world.m_nonCollideJointVersion
+    ;
+    if(!outStaticCacheValid){
+        this.m_cachedStaticBodyIds.clear();
+        this.m_cachedStaticPoses.clear();
+        this.m_cachedStaticShapes.clear();
+        this.m_cachedStaticExtentAccum = 0.0f;
+        this.m_cachedStaticExtentCount = 0u;
+        this.m_cachedStaticHasComplex = false;
+
+        in SolverSet staticSet = world.m_solverSets[s_StaticSetIndex];
+        for(usize bi = 0u; bi < staticSet.sims.size(); ++bi){
+            in BodySim sim = staticSet.sims[bi];
+            if(sim.bodyId >= world.m_bodies.size())
+                continue;
+            in Body body = world.m_bodies[sim.bodyId];
+            if(!body.alive || body.setIndex != s_StaticSetIndex)
+                continue;
+            const u32 gpuBodyIdx = cast<u32>(this.m_cachedStaticPoses.size());
+            this.m_cachedStaticBodyIds.push_back(sim.bodyId);
+            this.m_cachedStaticPoses.push_back(PackGpuBodyPose(sim));
+            u32 bodyExtraShapeFlags = 0u;
+            if(this.m_hasAnyNonCollideJoints && sim.bodyId < this.m_nonCollideBodyFlagsScratch.size() && this.m_nonCollideBodyFlagsScratch[sim.bodyId] != 0u)
+                bodyExtraShapeFlags = s_GpuShapeFlagHasNonCollideJoint;
+            this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, bodyExtraShapeFlags, this.m_cachedStaticShapes, this.m_cachedStaticExtentAccum, this.m_cachedStaticExtentCount, this.m_cachedStaticHasComplex);
+        }
+
+        this.m_staticPoseCacheValid = true;
+        this.m_staticBodyGpuValid = false;
+        this.m_staticShapeGpuValid = false;
+        this.m_cachedStaticWorldIndex = world.m_worldIndex;
+        this.m_cachedStaticWorldGen = world.m_worldGeneration;
+        this.m_cachedStaticSetStamp = world.m_staticSetStamp;
+        this.m_cachedStaticGeomBakeStamp = this.m_geomBakeStamp;
+        this.m_cachedStaticGeomDataStamp = world.m_geomDataStamp;
+        this.m_cachedStaticVersion = staticVersion;
+        this.m_cachedStaticNonCollideJointVersion = world.m_nonCollideJointVersion;
+    }
+
+    const u32 staticBodyCount = cast<u32>(this.m_cachedStaticPoses.size());
+    const u32 staticShapeCount = cast<u32>(this.m_cachedStaticShapes.size());
+    outSleepingCacheValid =
+        outStaticCacheValid
+        && this.m_sleepingPoseCacheValid
+        && this.m_cachedSleepingWorldIndex == world.m_worldIndex
+        && this.m_cachedSleepingWorldGen == world.m_worldGeneration
+        && this.m_cachedSleepingSetStamp == world.m_sleepingSetStamp
+        && this.m_cachedSleepingMemberSum == sleepingMemberSum
+        && this.m_cachedSleepingGeomBakeStamp == this.m_geomBakeStamp
+        && this.m_cachedSleepingGeomDataStamp == world.m_geomDataStamp
+        && this.m_cachedSleepingStaticVersion == staticVersion
+        && this.m_cachedSleepingStaticBodyCount == staticBodyCount
+        && this.m_cachedSleepingStaticShapeCount == staticShapeCount
+        && this.m_cachedSleepingSolverSetCount == world.m_solverSets.size()
+        && this.m_cachedSleepingNonCollideJointVersion == world.m_nonCollideJointVersion
+    ;
+    if(!outSleepingCacheValid){
+        this.m_cachedSleepingBodyIds.clear();
+        this.m_cachedSleepingPoses.clear();
+        this.m_cachedSleepingShapes.clear();
+        this.m_cachedSleepingExtentAccum = 0.0f;
+        this.m_cachedSleepingExtentCount = 0u;
+        this.m_cachedSleepingHasComplex = false;
+
+        for(usize sIdx = 3u; sIdx < world.m_solverSets.size(); ++sIdx){
+            in SolverSet sleepSet = world.m_solverSets[sIdx];
+            for(usize bi = 0u; bi < sleepSet.sims.size(); ++bi){
+                in BodySim sim = sleepSet.sims[bi];
+                if(sim.bodyId >= world.m_bodies.size())
+                    continue;
+                in Body body = world.m_bodies[sim.bodyId];
+                if(!body.alive || body.setIndex != cast<u32>(sIdx) || body.localIndex != cast<u32>(bi))
+                    continue;
+                const u32 gpuBodyIdx = staticBodyCount + cast<u32>(this.m_cachedSleepingPoses.size());
+                u32 sleepPoseFlags = 0u;
+                if((body.flags & (cast<u32>(BodyFlags::IsFast) | cast<u32>(BodyFlags::IsBullet))) != 0u)
+                    sleepPoseFlags = s_GpuShapeFlagFastOrBullet;
+                this.m_cachedSleepingBodyIds.push_back(sim.bodyId);
+                this.m_cachedSleepingPoses.push_back(PackGpuBodyPoseWithSweep(sim, VectorSingle(0.0f), sleepPoseFlags));
+                u32 bodyExtraShapeFlags = 0u;
+                if(this.m_hasAnyNonCollideJoints && sim.bodyId < this.m_nonCollideBodyFlagsScratch.size() && this.m_nonCollideBodyFlagsScratch[sim.bodyId] != 0u)
+                    bodyExtraShapeFlags = s_GpuShapeFlagHasNonCollideJoint;
+                this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, bodyExtraShapeFlags, this.m_cachedSleepingShapes, this.m_cachedSleepingExtentAccum, this.m_cachedSleepingExtentCount, this.m_cachedSleepingHasComplex);
+            }
+        }
+
+        this.m_sleepingPoseCacheValid = true;
+        this.m_sleepingBodyGpuValid = false;
+        this.m_sleepingShapeGpuValid = false;
+        this.m_cachedSleepingWorldIndex = world.m_worldIndex;
+        this.m_cachedSleepingWorldGen = world.m_worldGeneration;
+        this.m_cachedSleepingSetStamp = world.m_sleepingSetStamp;
+        this.m_cachedSleepingMemberSum = sleepingMemberSum;
+        this.m_cachedSleepingGeomBakeStamp = this.m_geomBakeStamp;
+        this.m_cachedSleepingGeomDataStamp = world.m_geomDataStamp;
+        this.m_cachedSleepingStaticVersion = staticVersion;
+        this.m_cachedSleepingStaticBodyCount = staticBodyCount;
+        this.m_cachedSleepingStaticShapeCount = staticShapeCount;
+        this.m_cachedSleepingSolverSetCount = world.m_solverSets.size();
+        this.m_cachedSleepingNonCollideJointVersion = world.m_nonCollideJointVersion;
+    }
+}
+
+void PhysicsGpuDispatcherState::refreshNonCollidePairHashCache(
+    in PhysicsWorld world,
+    in u64 staticVersion,
+    in u64 sleepingMemberSum,
+    in u64 awakeVersion,
+    in u32 staticBodyCount,
+    in u32 sleepingBodyCount,
+    in u32 awakeBodyOffset
+){
+    const b8 nonCollideCacheValid =
+        this.m_nonCollideHashCacheValid
+        && this.m_cachedNonCollideWorldIndex == world.m_worldIndex
+        && this.m_cachedNonCollideWorldGen == world.m_worldGeneration
+        && this.m_cachedNonCollideStaticSetStamp == world.m_staticSetStamp
+        && this.m_cachedNonCollideSleepingSetStamp == world.m_sleepingSetStamp
+        && this.m_cachedNonCollideSleepingMemberSum == sleepingMemberSum
+        && this.m_cachedNonCollideAwakeSetStamp == world.m_awakeSetStamp
+        && this.m_cachedNonCollideStaticVersion == staticVersion
+        && this.m_cachedNonCollideAwakeVersion == awakeVersion
+        && this.m_cachedNonCollideJointVersion == world.m_nonCollideJointVersion
+        && this.m_cachedNonCollideStaticBodyCount == staticBodyCount
+        && this.m_cachedNonCollideSleepingBodyCount == sleepingBodyCount
+        && this.m_cachedNonCollideSolverSetCount == world.m_solverSets.size()
+    ;
+    if(!nonCollideCacheValid){
+        if(!this.m_hasAnyNonCollideJoints){
+            this.m_nonCollideHashScratch.clear();
+            this.m_cachedNonCollideHashMask = 0u;
+            this.m_nonCollideGpuValid = true;
+        }
+        else{
+            BuildNonCollideBodyPairHashTable(
+                world,
+                this.m_hasAnyNonCollideJoints,
+                this.m_cachedStaticBodyIds,
+                this.m_cachedSleepingBodyIds,
+                this.m_prevAwakeBodyIdsScratch,
+                staticBodyCount,
+                awakeBodyOffset,
+                this.m_bodyIdToGpuColSlotScratch,
+                this.m_nonCollidePairLosScratch,
+                this.m_nonCollidePairHisScratch,
+                this.m_nonCollideHashScratch,
+                this.m_cachedNonCollideHashMask
+            );
+            this.m_nonCollideGpuValid = false;
+        }
+        this.m_nonCollideHashCacheValid = true;
+        this.m_cachedNonCollideWorldIndex = world.m_worldIndex;
+        this.m_cachedNonCollideWorldGen = world.m_worldGeneration;
+        this.m_cachedNonCollideStaticSetStamp = world.m_staticSetStamp;
+        this.m_cachedNonCollideSleepingSetStamp = world.m_sleepingSetStamp;
+        this.m_cachedNonCollideSleepingMemberSum = sleepingMemberSum;
+        this.m_cachedNonCollideAwakeSetStamp = world.m_awakeSetStamp;
+        this.m_cachedNonCollideStaticVersion = staticVersion;
+        this.m_cachedNonCollideAwakeVersion = awakeVersion;
+        this.m_cachedNonCollideJointVersion = world.m_nonCollideJointVersion;
+        this.m_cachedNonCollideStaticBodyCount = staticBodyCount;
+        this.m_cachedNonCollideSleepingBodyCount = sleepingBodyCount;
+        this.m_cachedNonCollideSolverSetCount = world.m_solverSets.size();
+    }
+}
+
+void PhysicsGpuDispatcherState::buildCollisionBufferGroup(
+    in b8 useLbvh,
+    in u32 shapeCount,
+    mut PhysicsCollisionBufferGroup outBufs
+)const{
+    outBufs = PhysicsCollisionBufferGroup();
+    outBufs.indirectArgsBuffer = this.m_indirectArgsSlot.buffer();
+
+    outBufs.bodyPoses = this.m_bodyPoseSlot.handle();
+    outBufs.shapes = this.m_shapeSlot.handle();
+    outBufs.shapeAabbs = this.m_shapeAabbSlot.handle();
+    outBufs.pairs = this.m_pairSlot.handle();
+    outBufs.surfacePairs = this.m_surfacePairSlot.handle();
+    outBufs.counters = this.m_counterSlot.handle();
+    outBufs.countersRaw = this.m_counterSlot.rawHandle();
+    outBufs.indirectArgs = this.m_indirectArgsSlot.handle();
+    if(!useLbvh && shapeCount > 64u){
+        outBufs.grid = this.m_gridSlot.handle();
+        outBufs.largeList = this.m_largeListSlot.handle();
+    }
+    if(this.m_geomArenaSlot.hasValidView())
+        outBufs.geomArena = this.m_geomArenaSlot.handle();
+    outBufs.meshNodes = this.m_meshNodeSlot.handle();
+    outBufs.meshTris = this.m_meshTriSlot.handle();
+    outBufs.manifolds = this.m_manifoldSlot.handle();
+    if(!this.m_nonCollideHashScratch.empty() && this.m_nonCollideHashSlot.hasValidUav()){
+        outBufs.nonCollideHash = this.m_nonCollideHashSlot.handle();
+        outBufs.nonCollideHashMask = this.m_cachedNonCollideHashMask;
+    }
+    if(useLbvh){
+        outBufs.lbvhMorton = this.m_lbvhMortonSlot.handle();
+        outBufs.lbvhNodes = this.m_lbvhNodeSlot.handle();
+        outBufs.lbvhMeta = this.m_lbvhMetaSlot.handle();
+        if(shapeCount > s_GpuLbvhLocalSortSize){
+            outBufs.lbvhMortonTemp = this.m_lbvhMortonTempSlot.handle();
+            outBufs.lbvhRadixHist = this.m_lbvhRadixHistSlot.handle();
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

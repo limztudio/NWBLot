@@ -233,7 +233,7 @@ b8 AttachRagdollShape(
     if(cast<u8>(shapeType) >= cast<u8>(RagdollBoneShapeType::kCount))
         return false;
     const VectorSingle rotQ = SafeNormalizeQuat(localRotation);
-    const b8 hasXf = (Vector3LengthSq(VectorSingle(localOffset, 0.0f)).x > 1.0e-10f) || (Abs(VectorSingle(rotQ.w)).x < 0.99999f);
+    const b8 hasXf = (LengthSq(VectorSingle(localOffset, 0.0f).xyz) > 1.0e-10f) || (Abs(VectorSingle(rotQ.w)).x < 0.99999f);
 
     if(shapeType == RagdollBoneShapeType::Sphere){
         SphereShape sp = sphere;
@@ -1358,7 +1358,7 @@ class RagdollInstance{
                 const VectorSingle p2jRot = SafeNormalizeQuat(VectorSingle(d.parentToJoint.rotation));
                 const VectorSingle jOriginInP2J = Vector3InverseRotate(cPosInPar - VectorSingle(d.parentToJoint.position), p2jRot);
                 const VectorSingle jtPos = jOriginInP2J - VectorSingle(d.jointToChild.position);
-                const f32 q0 = Vector3Dot(jtPos, a0).x;
+                const f32 q0 = Dot(jtPos.xyz, a0.xyz);
                 s.q3 = f32x4(q0, 0.0f, 0.0f, 0.0f);
             }
             else if(d.jointType == ArticulationJointType::Planar){
@@ -1369,16 +1369,16 @@ class RagdollInstance{
                 const VectorSingle cPosInPar = Vector3InverseRotate(VectorSingle(childXf.position) - VectorSingle(parXf.position), parQ);
                 const VectorSingle p2jRot = SafeNormalizeQuat(VectorSingle(d.parentToJoint.rotation));
                 const VectorSingle jOriginInP2J = Vector3InverseRotate(cPosInPar - VectorSingle(d.parentToJoint.position), p2jRot);
-                const f32 q2 = Vector3Dot(ArticulationRotVecFromQuat(jointQ), a2).x;
+                const f32 q2 = Dot(ArticulationRotVecFromQuat(jointQ).xyz, a2.xyz);
                 const VectorSingle jtPos = jOriginInP2J - Vector3Rotate(VectorSingle(d.jointToChild.position), QuaternionRotationNormal(a2, q2));
-                const f32 q0 = Vector3Dot(jtPos, a0).x;
-                const f32 q1 = Vector3Dot(jtPos, a1).x;
+                const f32 q0 = Dot(jtPos.xyz, a0.xyz);
+                const f32 q1 = Dot(jtPos.xyz, a1.xyz);
                 s.q3 = f32x4(q0, q1, q2, 0.0f);
             }
             else if(d.jointType == ArticulationJointType::Revolute){
                 const VectorSingle ax0 = SafeNormalizeVec3(VectorSingle(d.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
                 const VectorSingle rv = ArticulationRotVecFromQuat(jointQ);
-                const f32 ang = Vector3Dot(rv, ax0).x;
+                const f32 ang = Dot(rv.xyz, ax0.xyz);
                 s.q3 = f32x4(ang, 0.0f, 0.0f, 0.0f);
             }
             else if(d.jointType == ArticulationJointType::Universal){
@@ -1387,9 +1387,9 @@ class RagdollInstance{
                 VectorSingle a2(0.0f);
                 ResolveArticulationLinkJointBasis(d, a0, a1, a2);
                 const VectorSingle rA1 = Vector3Rotate(a1, jointQ);
-                const f32 q0 = ATan2(VectorSingle(Vector3Dot(rA1, a2).x), VectorSingle(Vector3Dot(rA1, a1).x)).x;
+                const f32 q0 = ATan2(VectorSingle(Dot(rA1.xyz, a2.xyz)), VectorSingle(Dot(rA1.xyz, a1.xyz))).x;
                 const VectorSingle rInvA0 = Vector3InverseRotate(a0, jointQ);
-                const f32 q1 = ATan2(VectorSingle(Vector3Dot(rInvA0, a2).x), VectorSingle(Vector3Dot(rInvA0, a0).x)).x;
+                const f32 q1 = ATan2(VectorSingle(Dot(rInvA0.xyz, a2.xyz)), VectorSingle(Dot(rInvA0.xyz, a0.xyz))).x;
                 s.q3 = f32x4(q0, q1, 0.0f, 0.0f);
             }
             else{
@@ -1398,9 +1398,9 @@ class RagdollInstance{
                 VectorSingle a2(0.0f);
                 ResolveArticulationLinkJointBasis(d, a0, a1, a2);
                 const VectorSingle rv = ArticulationRotVecFromQuat(jointQ);
-                const f32 c0 = Vector3Dot(rv, a0).x;
-                const f32 c1 = Vector3Dot(rv, a1).x;
-                const f32 c2 = Vector3Dot(rv, a2).x;
+                const f32 c0 = Dot(rv.xyz, a0.xyz);
+                const f32 c1 = Dot(rv.xyz, a1.xyz);
+                const f32 c2 = Dot(rv.xyz, a2.xyz);
                 s.q3 = f32x4(c0, c1, c2, 0.0f);
             }
         }
@@ -1597,7 +1597,7 @@ class RagdollInstance{
                 const VectorSingle pBlend = Lerp(VectorSingle(curXf.position), VectorSingle(tgtXf.position), tVec);
                 const VectorSingle q0 = SafeNormalizeQuat(VectorSingle(curXf.rotation));
                 VectorSingle q1 = SafeNormalizeQuat(VectorSingle(tgtXf.rotation));
-                if(Vector4Dot(q0, q1).x < 0.0f)
+                if(Dot(q0, q1) < 0.0f)
                     q1 = -q1;
                 const VectorSingle qBlend = SafeNormalizeQuat(Lerp(q0, q1, tVec));
                 this.m_poseScratchXf[i] = Transform3D(pBlend, qBlend);
@@ -1618,7 +1618,7 @@ class RagdollInstance{
             const VectorSingle pBlend = Lerp(VectorSingle(curXf.position), VectorSingle(tgtXf.position), tVec);
             VectorSingle q0 = SafeNormalizeQuat(VectorSingle(curXf.rotation));
             VectorSingle q1 = SafeNormalizeQuat(VectorSingle(tgtXf.rotation));
-            if(Vector4Dot(q0, q1).x < 0.0f)
+            if(Dot(q0, q1) < 0.0f)
                 q1 = -q1;
             const VectorSingle qBlend = SafeNormalizeQuat(Lerp(q0, q1, tVec));
             world.setBodyTransform(bodyId, pBlend, qBlend);
@@ -1927,7 +1927,7 @@ class RagdollInstance{
             effTau = Matrix3MulVec(iWorldChild, desiredAlpha);
         }
         VectorSingle torque = effTau * (1.0f / torqueDenom);
-        const f32 tMagSq = Vector3LengthSq(VectorSingle(torque, 0.0f)).x;
+        const f32 tMagSq = LengthSq(VectorSingle(torque, 0.0f).xyz);
         if(tMagSq > maxTorque * maxTorque && tMagSq > 1.0e-10f)
             torque = torque * (maxTorque * Rsqrt(VectorSingle(tMagSq)).x);
         world.applyTorque(this.boneBodies[childIdx], torque, true);
@@ -1991,10 +1991,10 @@ class RagdollInstance{
                         localI0 = this.m_boneLocalInertias[0u];
                     const MatrixSingle iWorld0 = RotateSymMatrix3(curQ, Matrix3FromMat3(localI0));
                     VectorSingle torque0 = Matrix3MulVec(iWorld0, desiredAlpha0) * (1.0f / impDenom0);
-                    const f32 t0MagSq = Vector3LengthSq(VectorSingle(torque0, 0.0f)).x;
+                    const f32 t0MagSq = LengthSq(VectorSingle(torque0, 0.0f).xyz);
                     if(t0MagSq > baseMaxT * baseMaxT && t0MagSq > 1.0e-10f)
                         torque0 = torque0 * (baseMaxT * Rsqrt(VectorSingle(t0MagSq)).x);
-                    if(Vector3LengthSq(VectorSingle(torque0, 0.0f)).x > 1.0e-12f)
+                    if(LengthSq(VectorSingle(torque0, 0.0f).xyz) > 1.0e-12f)
                         this.articulation.applyAngularImpulseToLink(0u, torque0 * dt);
                 }
             }
@@ -2052,8 +2052,8 @@ class RagdollInstance{
                 }
 
                 if(ad.jointType == ArticulationJointType::Revolute){
-                    const f32 tgtAng = Vector3Dot(ArticulationRotVecFromQuat(slerpTargetQ), a0).x;
-                    const f32 tgtVel = Vector3Dot(localW, a0).x;
+                    const f32 tgtAng = Dot(ArticulationRotVecFromQuat(slerpTargetQ).xyz, a0.xyz);
+                    const f32 tgtVel = Dot(localW.xyz, a0.xyz);
                     ad.driveTargetPos3 = f32x4(tgtAng, 0.0f, 0.0f, 0.0f);
                     ad.driveTargetVel3 = f32x4(tgtVel, 0.0f, 0.0f, 0.0f);
                 }
@@ -2065,7 +2065,7 @@ class RagdollInstance{
                     const VectorSingle p2jRot = SafeNormalizeQuat(VectorSingle(d.parentToJoint.rotation));
                     const VectorSingle jOriginInP2J = Vector3InverseRotate(cPosInPar - VectorSingle(d.parentToJoint.position), p2jRot);
                     const VectorSingle jtPos = jOriginInP2J - VectorSingle(d.jointToChild.position);
-                    const f32 tgtQ0 = Vector3Dot(jtPos, a0).x;
+                    const f32 tgtQ0 = Dot(jtPos.xyz, a0.xyz);
                     ad.driveTargetPos3 = f32x4(tgtQ0, 0.0f, 0.0f, 0.0f);
                     ad.driveTargetVel3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
                 }
@@ -2076,29 +2076,29 @@ class RagdollInstance{
                     );
                     const VectorSingle p2jRot = SafeNormalizeQuat(VectorSingle(d.parentToJoint.rotation));
                     const VectorSingle jOriginInP2J = Vector3InverseRotate(cPosInPar - VectorSingle(d.parentToJoint.position), p2jRot);
-                    const f32 tgtQ2 = Vector3Dot(ArticulationRotVecFromQuat(slerpTargetQ), a2).x;
+                    const f32 tgtQ2 = Dot(ArticulationRotVecFromQuat(slerpTargetQ).xyz, a2.xyz);
                     const VectorSingle jtPos = jOriginInP2J - Vector3Rotate(VectorSingle(d.jointToChild.position), QuaternionRotationNormal(a2, tgtQ2));
-                    const f32 tgtQ0 = Vector3Dot(jtPos, a0).x;
-                    const f32 tgtQ1 = Vector3Dot(jtPos, a1).x;
-                    const f32 v2 = Vector3Dot(localW, a2).x;
+                    const f32 tgtQ0 = Dot(jtPos.xyz, a0.xyz);
+                    const f32 tgtQ1 = Dot(jtPos.xyz, a1.xyz);
+                    const f32 v2 = Dot(localW.xyz, a2.xyz);
                     ad.driveTargetPos3 = f32x4(tgtQ0, tgtQ1, tgtQ2, 0.0f);
                     ad.driveTargetVel3 = f32x4(0.0f, 0.0f, v2, 0.0f);
                 }
                 else if(ad.jointType == ArticulationJointType::Universal){
                     const VectorSingle rA1 = Vector3Rotate(a1, slerpTargetQ);
-                    const f32 tgtQ0 = ATan2(VectorSingle(Vector3Dot(rA1, a2).x), VectorSingle(Vector3Dot(rA1, a1).x)).x;
+                    const f32 tgtQ0 = ATan2(VectorSingle(Dot(rA1.xyz, a2.xyz)), VectorSingle(Dot(rA1.xyz, a1.xyz))).x;
                     const VectorSingle rInvA0 = Vector3InverseRotate(a0, slerpTargetQ);
-                    const f32 tgtQ1 = ATan2(VectorSingle(Vector3Dot(rInvA0, a2).x), VectorSingle(Vector3Dot(rInvA0, a0).x)).x;
-                    const f32 v0 = Vector3Dot(localW, a0).x;
-                    const f32 v1 = Vector3Dot(localW, a1).x;
+                    const f32 tgtQ1 = ATan2(VectorSingle(Dot(rInvA0.xyz, a2.xyz)), VectorSingle(Dot(rInvA0.xyz, a0.xyz))).x;
+                    const f32 v0 = Dot(localW.xyz, a0.xyz);
+                    const f32 v1 = Dot(localW.xyz, a1.xyz);
                     ad.driveTargetPos3 = f32x4(tgtQ0, tgtQ1, 0.0f, 0.0f);
                     ad.driveTargetVel3 = f32x4(v0, v1, 0.0f, 0.0f);
                 }
                 else{
                     ad.driveTargetQuat = f32x4(slerpTargetQ);
-                    const f32 v0 = Vector3Dot(localW, a0).x;
-                    const f32 v1 = Vector3Dot(localW, a1).x;
-                    const f32 v2 = Vector3Dot(localW, a2).x;
+                    const f32 v0 = Dot(localW.xyz, a0.xyz);
+                    const f32 v1 = Dot(localW.xyz, a1.xyz);
+                    const f32 v2 = Dot(localW.xyz, a2.xyz);
                     ad.driveTargetVel3 = f32x4(v0, v1, v2, 0.0f);
                 }
             }
@@ -2187,7 +2187,7 @@ class RagdollInstance{
 
                     if(!targetAngularVelocities.empty() && i < targetAngularVelocities.size()){
                         const VectorSingle tgtRelW = VectorSingle(this.m_driveTargetAngVels[i]) - VectorSingle(this.m_driveTargetAngVels[pIdx]);
-                        if(Vector3LengthSq(VectorSingle(tgtRelW, 0.0f)).x > 1.0e-10f){
+                        if(LengthSq(VectorSingle(tgtRelW, 0.0f).xyz) > 1.0e-10f){
                             const b8 parentIsDyn = ((this.m_driveFlags[pIdx] & 2u) != 0u);
                             const f32 omegaN = 2.0f * s_Pi * hertz;
                             const f32 kd = 2.0f * this.motorDampings[i] * omegaN;
@@ -2355,7 +2355,7 @@ class RagdollInstance{
                 in ArticulationContactConstraint c = artContacts[ci];
                 if(c.isSelfCollision || c.linkIdx >= n)
                     continue;
-                if(Vector3Dot(VectorSingle(c.normalOut), upDir).x >= params.minSupportNormalDot){
+                if(Dot(VectorSingle(c.normalOut).xyz, upDir.xyz) >= params.minSupportNormalDot){
                     supportSum = supportSum + VectorSingle(c.ptA);
                     ++supportCnt;
                     this.m_balanceGroundedMaskScratch[c.linkIdx] = 1u;
@@ -2411,9 +2411,9 @@ class RagdollInstance{
                 for(u32 pi = 0u; pi < pCount; ++pi){
                     const VectorSingle pt(pair.points[pi]);
                     VectorSingle effN = pairN;
-                    if(Vector3Dot(effN, bp - pt).x < 0.0f)
+                    if(Dot(effN.xyz, (bp - pt).xyz) < 0.0f)
                         effN = -effN;
-                    if(Vector3Dot(effN, upDir).x >= params.minSupportNormalDot){
+                    if(Dot(effN.xyz, upDir.xyz) >= params.minSupportNormalDot){
                         supportSum = supportSum + pt;
                         ++supportCnt;
                         this.m_balanceGroundedMaskScratch[i] = 1u;
@@ -2425,7 +2425,7 @@ class RagdollInstance{
         this.isBalanceGrounded = (supportCnt > 0u);
         const f32 blendDelta = Max(0.0f, params.getUpBlendRate) * dt;
         const VectorSingle curUp = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), rootRot);
-        const f32 upDot = Vector3Dot(curUp, upDir).x;
+        const f32 upDot = Dot(curUp.xyz, upDir.xyz);
         if(!this.isBalanceGrounded){
             this.balanceRecoveryBlend = Max(0.0f, this.balanceRecoveryBlend - blendDelta);
             return;
@@ -2441,24 +2441,24 @@ class RagdollInstance{
         VectorSingle torque(0.0f);
         if(params.balanceVerticalOnly){
             const VectorSingle tiltErr = Cross(curUp, upDir);
-            const VectorSingle perpAngVel = rootAngVel - upDir * Vector3Dot(rootAngVel, upDir).x;
+            const VectorSingle perpAngVel = rootAngVel - upDir * Dot(rootAngVel.xyz, upDir.xyz);
             torque = tiltErr * params.comStiffness - perpAngVel * params.comDamping;
         }
         else{
             const VectorSingle comDelta = comPos - supportPos;
-            const VectorSingle horizOff = comDelta - upDir * Vector3Dot(comDelta, upDir).x;
-            const f32 hLen = Vector3Length(VectorSingle(horizOff, 0.0f)).x;
+            const VectorSingle horizOff = comDelta - upDir * Dot(comDelta.xyz, upDir.xyz);
+            const f32 hLen = Length(VectorSingle(horizOff, 0.0f).xyz);
             VectorSingle horizErr(0.0f);
             const f32 safeRad = Max(0.0f, params.supportRadius);
             if(hLen > safeRad && hLen > 1.0e-6f)
                 horizErr = horizOff * ((hLen - safeRad) / hLen);
-            const VectorSingle horizVel = comVel - upDir * Vector3Dot(comVel, upDir).x;
+            const VectorSingle horizVel = comVel - upDir * Dot(comVel.xyz, upDir.xyz);
             torque = Cross(horizErr, upDir) * params.comStiffness + Cross(horizVel, upDir) * params.comDamping;
         }
 
         torque = torque * this.balanceRecoveryBlend;
         const f32 maxT = Max(0.0f, params.maxTorque);
-        const f32 tMagSq = Vector3LengthSq(VectorSingle(torque, 0.0f)).x;
+        const f32 tMagSq = LengthSq(VectorSingle(torque, 0.0f).xyz);
         if(tMagSq <= 1.0e-12f)
             return;
         if(tMagSq > maxT * maxT)
@@ -2656,7 +2656,7 @@ Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeleton(
         const VectorSingle lp(r0.w, r1.w, r2.w, 0.0f);
         const VectorSingle c0 = SafeNormalizeVec3(VectorSingle(r0.x, r1.x, r2.x, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
         const VectorSingle rawC1(r0.y, r1.y, r2.y, 0.0f);
-        const VectorSingle c1 = SafeNormalizeVec3(rawC1 - c0 * Vector3Dot(c0, rawC1).x, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle c1 = SafeNormalizeVec3(rawC1 - c0 * Dot(c0.xyz, rawC1.xyz), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorSingle c2 = SafeNormalizeVec3(Cross(c0, c1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
         localXfs[i] = Transform3D(lp, QuatFromBasisCols(c0, c1, c2));
     }
@@ -2723,13 +2723,13 @@ Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeleton(
         }
         else if(jIn.parentIndex != s_NullIndex){
             const VectorSingle parDelta = jPos - VectorSingle(worldXfs[jIn.parentIndex].position);
-            const f32 parLen = Vector3Length(parDelta).x;
+            const f32 parLen = Length(parDelta.xyz);
             const VectorSingle leafDir = SafeNormalizeVec3(parDelta, Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), jRot));
             endPos = jPos + leafDir * Max(minLen, parLen * 0.5f);
         }
 
         const VectorSingle boneVec = endPos - jPos;
-        const f32 rawLen = Vector3Length(boneVec).x;
+        const f32 rawLen = Length(boneVec.xyz);
         const f32 effLen = Max(minLen, rawLen);
         const VectorSingle boneDir = SafeNormalizeVec3(boneVec, Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), jRot));
         const VectorSingle midPos = jPos + boneDir * (effLen * 0.5f);

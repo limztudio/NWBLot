@@ -45,7 +45,7 @@ VectorSingle OriginalSingle(in VectorSingle position, in VectorSingle halfExtent
     const VectorSingle outside = VectorMax(q, VectorZero());
     const VectorSingle signedOutside = VectorSelect(VectorNegate(outside), outside, VectorGreaterOrEqual(position, VectorZero()));
     const VectorSingle outsideNormal = Vector3NormalizeOr(signedOutside, fallback, minLengthSquared);
-    const VectorSingle useOutside = VectorGreater(Vector3LengthSq(outside), VectorReplicate(minLengthSquared));
+    const VectorSingle useOutside = VectorGreater(VectorSingle(LengthSq(outside.xyz)), VectorReplicate(minLengthSquared));
 
     const VectorSingle qX = VectorSplatX(q);
     const VectorSingle qY = VectorSplatY(q);
@@ -65,7 +65,7 @@ VectorDouble OriginalDouble(in VectorDouble position, in VectorDouble halfExtent
     const VectorDouble outside = VectorDoubleMax(q, VectorDoubleZero());
     const VectorDouble signedOutside = VectorDoubleSelect(VectorDoubleNegate(outside), outside, VectorDoubleGreaterOrEqual(position, VectorDoubleZero()));
     const VectorDouble outsideNormal = VectorDouble3NormalizeOr(signedOutside, fallback, minLengthSquared);
-    const VectorDouble useOutside = VectorDoubleGreater(VectorDouble3LengthSq(outside), VectorDoubleReplicate(minLengthSquared));
+    const VectorDouble useOutside = VectorDoubleGreater(VectorDouble(LengthSq(outside.xyz)), VectorDoubleReplicate(minLengthSquared));
 
     const VectorDouble qX = VectorDoubleSplatX(q);
     const VectorDouble qY = VectorDoubleSplatY(q);

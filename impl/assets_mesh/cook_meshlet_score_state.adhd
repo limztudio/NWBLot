@@ -103,7 +103,7 @@ Expected<f32> TryComputeMeshletScoreConeCutoffFromActiveNormals(
 
     VectorSingle minDot(1.0f);
     if(hasExtraValidNormal){
-        minDot = Vector3Dot(axis, extraUnitNormal);
+        minDot = VectorSingle(Dot(axis.xyz, extraUnitNormal.xyz));
         if(!(minDot.x > 0.0f))
             return MakeUnexpected(Failure());
         if(activeCount == 0u)

@@ -1089,7 +1089,7 @@ void VerifyPhysicsCook_Wave4BAssetsCodecsAndExternalImporters(){
         EXPECT_NEAR(verts[1u].x, -1.0f, 1.0e-5f);
         const VectorSingle e1 = VectorSingle(verts[indices[1u]]) - VectorSingle(verts[indices[0u]]);
         const VectorSingle e2 = VectorSingle(verts[indices[2u]]) - VectorSingle(verts[indices[0u]]);
-        const f32x4 crossN(Vector3Cross(e1, e2));
+        const f32x4 crossN(Cross(e1.xyz, e2.xyz));
         EXPECT_GT(crossN.z, 0.0f);
 
         const Path dracoPath = tempRoot / "bad_draco.gltf";

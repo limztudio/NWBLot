@@ -104,17 +104,11 @@ void SourceEmitter::emitSimdRegExpr(MString& out, const Expr& expr, const MStrin
                 return;
             }
             if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::Identifier){
-                const MStringView callee = expr.lhs->text;
-                const MStringView scalarReductionSuffix = MapSimdScalarReductionSuffix(callee);
+                const MStringView scalarReductionSuffix = SimdScalarReductionSuffixForCall(expr);
                 if(!scalarReductionSuffix.empty() && !expr.arguments.empty() && expr.arguments[0] && IsRegisterPromotableSimdType(expr.arguments[0]->resolvedSimdType)){
                     const MStringView argSimd = expr.arguments[0]->resolvedSimdType;
                     if(IsDoubleSimdType(argSimd) == isDouble){
-                        u32 effLanes = SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[0], &m_symbols);
-                        if(expr.arguments.size() == 2u && expr.arguments[1]){
-                            const u32 effLanes1 = SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[1], &m_symbols);
-                            if(effLanes1 > effLanes)
-                                effLanes = effLanes1;
-                        }
+                        const u32 effLanes = SimdMathCallLanes(expr);
                         AppendSimdLaneCountIntrinsicPrefix(out, isDouble, effLanes, scalarReductionSuffix);
                         for(usize i = 0u; i < expr.arguments.size(); ++i){
                             if(i > 0u)

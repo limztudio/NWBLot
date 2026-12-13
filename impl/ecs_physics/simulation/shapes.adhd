@@ -435,7 +435,7 @@ Expected<SphereShape> MakeSphereShape(in VectorSingle center, in f32 radius){
 Expected<CapsuleShape> MakeCapsuleShape(in VectorSingle center1, in VectorSingle center2, in f32 radius){
     if(!IsValidPositionVec3(center1) || !IsValidPositionVec3(center2) || !IsFinite(VectorSingle(radius)) || radius <= 0.0f)
         return MakeUnexpected(Failure());
-    const f32 lenSq = Vector3LengthSq(VectorSingle(center2 - center1, 0.0f)).x;
+    const f32 lenSq = LengthSq(VectorSingle(center2 - center1, 0.0f).xyz);
     if(!IsFinite(VectorSingle(lenSq)) || lenSq < s_MinCapsuleLength * s_MinCapsuleLength)
         return MakeUnexpected(Failure());
     CapsuleShape c;
@@ -472,7 +472,7 @@ MassData ComputeCapsuleMass(in CapsuleShape capsule, in f32 density){
     const VectorSingle p1 = capsule.center1();
     const VectorSingle p2 = capsule.center2Vec();
     const VectorSingle d = VectorSingle(p2 - p1, 0.0f);
-    const f32 length = Vector3Length(d).x;
+    const f32 length = Length(d.xyz);
     const f32 rr = r * r;
 
     const f32 cylMass = density * s_Pi * rr * length;
@@ -581,7 +581,7 @@ MassData ComputeHullMass(in HullShape hull, in f32 density){
         for(u8 t = 2u; t < face.vertexCount; ++t){
             eIdx = hull.halfEdges[eIdx].next;
             const VectorSingle vCurr = VectorSingle(hull.vertices[hull.halfEdges[eIdx].tail], 0.0f) - refPoint;
-            const f32 det = Vector3Dot(v0, Cross(vPrev, vCurr)).x;
+            const f32 det = Dot(v0.xyz, Cross(vPrev, vCurr).xyz);
             volume6 += det;
             comAccum = comAccum + (v0 + vPrev + vCurr) * (0.25f * det);
 
@@ -648,7 +648,7 @@ MassData ComputeHullMass(in HullShape hull, in f32 density){
             eIdx = hull.halfEdges[eIdx].next;
             const VectorSingle vCurr = VectorSingle(hull.vertices[hull.halfEdges[eIdx].tail], 0.0f);
             const VectorSingle cr = Cross(VectorSingle(vPrev - v0, 0.0f), VectorSingle(vCurr - v0, 0.0f));
-            const f32 twiceArea = Vector3Length(cr).x;
+            const f32 twiceArea = Length(cr.xyz);
             if(twiceArea > 1.0e-10f){
                 const f32 dm = density * (0.5f * twiceArea * r);
                 const VectorSingle triN = cr * (1.0f / twiceArea);
@@ -719,9 +719,9 @@ void ComputeHullBuoyancyCoreAndTotal(in HullShape hull, mut f32 outCoreVol, mut 
             eIdx = hull.halfEdges[eIdx].next;
             const VectorSingle wCurr = VectorSingle(hull.vertices[hull.halfEdges[eIdx].tail], 0.0f);
             const VectorSingle vCurr = wCurr - refPoint;
-            volume6 += Vector3Dot(v0, Cross(vPrev, vCurr)).x;
+            volume6 += Dot(v0.xyz, Cross(vPrev, vCurr).xyz);
             if(r > 0.0f){
-                const f32 twiceArea = Vector3Length(Cross(VectorSingle(wPrev - w0, 0.0f), VectorSingle(wCurr - w0, 0.0f))).x;
+                const f32 twiceArea = Length(Cross(VectorSingle(wPrev - w0, 0.0f), VectorSingle(wCurr - w0, 0.0f)).xyz);
                 if(twiceArea > 1.0e-10f)
                     skinVol += 0.5f * twiceArea * r;
             }
@@ -1064,7 +1064,7 @@ void WeldMeshVerticesByPosition(in Span<f32x4> vertices, mut Vector<u32> outWeld
                     u32 cand = foundBucket.value();
                     while(cand != s_NullIndex){
                         const VectorSingle cp(vertices[cand].x, vertices[cand].y, vertices[cand].z, 0.0f);
-                        if(Vector3LengthSq(VectorSingle(vp - cp, 0.0f)).x <= weldEpsSq){
+                        if(LengthSq(VectorSingle(vp - cp, 0.0f).xyz) <= weldEpsSq){
                             matchedId = outWeldedVerts[cand];
                             matched = true;
                             break;
@@ -1182,8 +1182,8 @@ void ComputeMeshInternalEdgeFlags(
 
         const VectorSingle pEdgeA = VectorSingle(vertices[edgeVertA]);
         const VectorSingle pOppB = VectorSingle(vertices[oppVertB]);
-        const b8 coplanar = Vector3Dot(nA, nB).x >= 0.999f;
-        const b8 concave = Vector3Dot(nA, VectorSingle(pOppB - pEdgeA, 0.0f)).x > 1.0e-5f;
+        const b8 coplanar = Dot(nA.xyz, nB.xyz) >= 0.999f;
+        const b8 concave = Dot(nA.xyz, VectorSingle(pOppB - pEdgeA, 0.0f).xyz) > 1.0e-5f;
         if(coplanar || concave){
             outEdgeFlags[tA] |= cast<u8>(1u << eA);
             outEdgeFlags[tB] |= cast<u8>(1u << eB);
@@ -1241,9 +1241,9 @@ void ComputeMeshBuoyancyCoreAndTotal(in MeshShape mesh, mut f32 outCoreVol, mut 
             const VectorSingle tv0 = VectorSingle(tri.v0, 0.0f);
             const VectorSingle tv1 = VectorSingle(tri.v1, 0.0f);
             const VectorSingle tv2 = VectorSingle(tri.v2, 0.0f);
-            volume6 += Vector3Dot(tv0 - refPt, Cross(tv1 - refPt, tv2 - refPt)).x;
+            volume6 += Dot((tv0 - refPt).xyz, Cross(tv1 - refPt, tv2 - refPt).xyz);
             if(r > 0.0f){
-                const f32 twiceArea = Vector3Length(Cross(tv1 - tv0, tv2 - tv0)).x;
+                const f32 twiceArea = Length(Cross(tv1 - tv0, tv2 - tv0).xyz);
                 if(twiceArea > 1.0e-10f)
                     skinVol += 0.5f * twiceArea * r;
             }
@@ -1261,7 +1261,7 @@ void ComputeMeshBuoyancyCoreAndTotal(in MeshShape mesh, mut f32 outCoreVol, mut 
         const VectorSingle tv0 = VectorSingle(tri.v0, 0.0f);
         const VectorSingle tv1 = VectorSingle(tri.v1, 0.0f);
         const VectorSingle tv2 = VectorSingle(tri.v2, 0.0f);
-        const f32 twiceArea = Vector3Length(Cross(tv1 - tv0, tv2 - tv0)).x;
+        const f32 twiceArea = Length(Cross(tv1 - tv0, tv2 - tv0).xyz);
         surfArea += 0.5f * twiceArea;
     }
     outTotalVol = surfArea * Max(2.0f * r, 0.02f);
@@ -1405,7 +1405,7 @@ Expected<MeshShape> MakeMeshShapeWithMaterials(
         const VectorSingle p1 = VectorSingle(vertices[i1]);
         const VectorSingle p2 = VectorSingle(vertices[i2]);
         const VectorSingle cr = Cross(VectorSingle(p1 - p0, 0.0f), VectorSingle(p2 - p0, 0.0f));
-        if(Vector3LengthSq(cr).x <= 1.0e-12f)
+        if(LengthSq(cr.xyz) <= 1.0e-12f)
             continue;
 
         MeshTriangle tri;
@@ -1581,8 +1581,8 @@ b8 MeshShape::refitBvhWithCache(
             const VectorSingle nB(triB.normal.x, triB.normal.y, triB.normal.z, 0.0f);
             const VectorSingle pEdgeA = GetMeshTriangleCornerPos(triA, e);
             const VectorSingle pOppB = GetMeshTriangleCornerPos(triB, oppOppSlot);
-            const b8 coplanar = Vector3Dot(nA, nB).x >= 0.999f;
-            const b8 concave = Vector3Dot(nA, VectorSingle(pOppB - pEdgeA, 0.0f)).x > 1.0e-5f;
+            const b8 coplanar = Dot(nA.xyz, nB.xyz) >= 0.999f;
+            const b8 concave = Dot(nA.xyz, VectorSingle(pOppB - pEdgeA, 0.0f).xyz) > 1.0e-5f;
             if(coplanar || concave){
                 edgeFlagsScratch[ti] |= cast<u8>(1u << e);
                 edgeFlagsScratch[oppTri] |= cast<u8>(1u << oppEdge);
@@ -1737,7 +1737,7 @@ Expected<TaperedCapsuleShape> MakeTaperedCapsuleShape(in VectorSingle center1, i
         return MakeUnexpected(Failure());
     if(radius1 <= 0.0f || radius2 <= 0.0f)
         return MakeUnexpected(Failure());
-    const f32 lenSq = Vector3LengthSq(VectorSingle(center2 - center1, 0.0f)).x;
+    const f32 lenSq = LengthSq(VectorSingle(center2 - center1, 0.0f).xyz);
     if(!IsFinite(VectorSingle(lenSq)) || lenSq < s_MinCapsuleLength * s_MinCapsuleLength)
         return MakeUnexpected(Failure());
     TaperedCapsuleShape tc;
@@ -1751,7 +1751,7 @@ Expected<PlaneShape> MakePlaneShape(in VectorSingle normal, in f32 offset, in Ve
         return MakeUnexpected(Failure());
     if(halfExtent.x < 0.0f || halfExtent.z < 0.0f || Abs(VectorSingle(offset)).x > s_HugeCoordinate)
         return MakeUnexpected(Failure());
-    const f32 nLenSq = Vector3LengthSq(VectorSingle(normal, 0.0f)).x;
+    const f32 nLenSq = LengthSq(VectorSingle(normal, 0.0f).xyz);
     if(!IsFinite(VectorSingle(nLenSq)) || nLenSq <= s_NormalizeEpsilonSq)
         return MakeUnexpected(Failure());
     const VectorSingle unitN = SafeNormalizeVec3(normal, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -1764,7 +1764,7 @@ Expected<PlaneShape> MakePlaneShape(in VectorSingle normal, in f32 offset, in Ve
 Expected<SegmentShape> MakeSegmentShape(in VectorSingle point1, in VectorSingle point2, in f32 radius){
     if(!IsValidPositionVec3(point1) || !IsValidPositionVec3(point2) || !IsFinite(VectorSingle(radius)) || radius < 0.0f)
         return MakeUnexpected(Failure());
-    const f32 lenSq = Vector3LengthSq(VectorSingle(point2 - point1, 0.0f)).x;
+    const f32 lenSq = LengthSq(VectorSingle(point2 - point1, 0.0f).xyz);
     if(!IsFinite(VectorSingle(lenSq)) || lenSq < s_MinCapsuleLength * s_MinCapsuleLength)
         return MakeUnexpected(Failure());
     SegmentShape seg;
@@ -1823,7 +1823,7 @@ MassData ComputeTaperedCapsuleMass(in TaperedCapsuleShape tc, in f32 density){
     const VectorSingle p1 = tc.center1();
     const VectorSingle p2 = tc.center2();
     const VectorSingle d = VectorSingle(p2 - p1, 0.0f);
-    const f32 len = Vector3Length(d).x;
+    const f32 len = Length(d.xyz);
     if(len <= Abs(VectorSingle(r1 - r2)).x + 1.0e-5f){
         SphereShape sp;
         if(r1 >= r2)
@@ -1971,7 +1971,7 @@ MassData ComputeSegmentMass(in SegmentShape seg, in f32 density){
     const VectorSingle p1 = seg.point1();
     const VectorSingle p2 = seg.point2();
     const VectorSingle d = VectorSingle(p2 - p1, 0.0f);
-    const f32 len = Vector3Length(d).x;
+    const f32 len = Length(d.xyz);
     if(len <= 1.0e-6f)
         return outMass;
     const f32 mass = density * len * 1.0e-4f;
@@ -2770,7 +2770,7 @@ Expected<ChainShape> MakeChainShape(
     for(usize si = 0u; si < segCnt; ++si){
         const VectorSingle a(chain.vertices[si], 0.0f);
         const VectorSingle b(chain.vertices[(si + 1u) % chain.vertices.size()], 0.0f);
-        if(Vector3LengthSq(VectorSingle(b - a, 0.0f)).x < s_MinCapsuleLength * s_MinCapsuleLength)
+        if(LengthSq(VectorSingle(b - a, 0.0f).xyz) < s_MinCapsuleLength * s_MinCapsuleLength)
             return MakeUnexpected(Failure());
         const VectorSingle sMin = Min(a, b) - padVec;
         const VectorSingle sMax = Max(a, b) + padVec;
@@ -2802,7 +2802,7 @@ f32 ComputeSdfVolume(in SdfShape sdf){
     if(!sdf.isValid())
         return 0.0f;
     const f32 voxelVol = sdf.cellSize.x * sdf.cellSize.y * sdf.cellSize.z;
-    const f32 cellDiag = Vector3Length(VectorSingle(sdf.cellSize, 0.0f)).x;
+    const f32 cellDiag = Length(VectorSingle(sdf.cellSize, 0.0f).xyz);
     const f32 band = Max(0.5f * cellDiag, 1.0e-4f);
     f32 totalVol = 0.0f;
     for(u32 z = 0u; z + 1u < sdf.dimZ; ++z){
@@ -2829,7 +2829,7 @@ MassData ComputeSdfMass(in SdfShape sdf, in f32 density){
     if(!sdf.isValid() || !IsFinite(VectorSingle(density)) || density <= 0.0f)
         return outMass;
     const f32 voxelMassBase = density * sdf.cellSize.x * sdf.cellSize.y * sdf.cellSize.z;
-    const f32 cellDiag = Vector3Length(VectorSingle(sdf.cellSize, 0.0f)).x;
+    const f32 cellDiag = Length(VectorSingle(sdf.cellSize, 0.0f).xyz);
     const f32 band = Max(0.5f * cellDiag, 1.0e-4f);
     const f32 vxIxx = (1.0f / 12.0f) * (sdf.cellSize.y * sdf.cellSize.y + sdf.cellSize.z * sdf.cellSize.z);
     const f32 vxIyy = (1.0f / 12.0f) * (sdf.cellSize.x * sdf.cellSize.x + sdf.cellSize.z * sdf.cellSize.z);
@@ -2915,7 +2915,7 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
             const VectorSingle v0 = VectorSingle(tri.v0, 0.0f) - refPoint;
             const VectorSingle v1 = VectorSingle(tri.v1, 0.0f) - refPoint;
             const VectorSingle v2 = VectorSingle(tri.v2, 0.0f) - refPoint;
-            const f32 det = Vector3Dot(v0, Cross(v1, v2)).x;
+            const f32 det = Dot(v0.xyz, Cross(v1, v2).xyz);
             volume6 += det;
             comAccum = comAccum + (v0 + v1 + v2) * (0.25f * det);
 
@@ -2964,7 +2964,7 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
                 const VectorSingle v1 = VectorSingle(tri.v1, 0.0f);
                 const VectorSingle v2 = VectorSingle(tri.v2, 0.0f);
                 const VectorSingle cr = Cross(VectorSingle(v1 - v0, 0.0f), VectorSingle(v2 - v0, 0.0f)) * signW;
-                const f32 twiceArea = Vector3Length(cr).x;
+                const f32 twiceArea = Length(cr.xyz);
                 if(twiceArea > 1.0e-10f){
                     const f32 dm = density * (0.5f * twiceArea * r);
                     const VectorSingle triN = cr * (1.0f / twiceArea);
@@ -3005,7 +3005,7 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
         const VectorSingle v0 = VectorSingle(tri.v0, 0.0f) - refPoint;
         const VectorSingle v1 = VectorSingle(tri.v1, 0.0f) - refPoint;
         const VectorSingle v2 = VectorSingle(tri.v2, 0.0f) - refPoint;
-        const f32 twiceArea = Vector3Length(Cross(VectorSingle(v1 - v0, 0.0f), VectorSingle(v2 - v0, 0.0f))).x;
+        const f32 twiceArea = Length(Cross(VectorSingle(v1 - v0, 0.0f), VectorSingle(v2 - v0, 0.0f)).xyz);
         if(twiceArea <= 1.0e-10f)
             continue;
         const f32 dm = density * (0.5f * twiceArea * shellThickness);

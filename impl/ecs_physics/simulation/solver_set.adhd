@@ -486,7 +486,7 @@ class JointExtraData{
             const VectorSingle p0(this.pathPoints[si], 0.0f);
             const VectorSingle p1(this.pathPoints[i1], 0.0f);
             const VectorSingle seg = VectorSingle(p1 - p0, 0.0f);
-            const f32 segLenSq = Vector3LengthSq(seg).x;
+            const f32 segLenSq = LengthSq(seg.xyz);
             f32 segLen = 0.0f;
             f32 invLenSq = 0.0f;
             VectorSingle tan(0.0f);
@@ -1163,7 +1163,7 @@ b8 ValidateShapeChildNodeInternal(
             in CompoundSubShape sub = nested.children[ci];
             if(!IsFinite(VectorSingle(sub.localTransform.position)) || !IsFinite(VectorSingle(sub.localTransform.rotation)))
                 return false;
-            if(Vector4LengthSq(VectorSingle(sub.localTransform.rotation)).x <= 1.0e-12f)
+            if(LengthSq(VectorSingle(sub.localTransform.rotation)) <= 1.0e-12f)
                 return false;
             ShapeType subType = sub.type;
             VectorSingle subG0(sub.geom0);
@@ -1246,7 +1246,7 @@ b8 RebuildCompoundShapeBvh(
         if(!IsFinite(VectorSingle(sub.localTransform.position)) || !IsFinite(VectorSingle(sub.localTransform.rotation)))
             return false;
         const VectorSingle lRot = VectorSingle(sub.localTransform.rotation);
-        if(Vector4LengthSq(lRot).x <= 1.0e-12f)
+        if(LengthSq(lRot) <= 1.0e-12f)
             return false;
         if(!ValidateShapeChildNodeInternal(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, selfCompoundIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes))
             return false;
@@ -1353,7 +1353,7 @@ f32 ComputeShapeGeometricVolumeInternal(
     else if(curType == ShapeType::Capsule){
         const f32 r = g0.w;
         if(r > 0.0f){
-            const f32 len = Vector3Length(VectorSingle(VectorSingle(g1) - VectorSingle(g0), 0.0f)).x;
+            const f32 len = Length(VectorSingle(VectorSingle(g1) - VectorSingle(g0), 0.0f).xyz);
             vol = s_Pi * r * r * (len + (4.0f / 3.0f) * r);
         }
     }
@@ -1374,7 +1374,7 @@ f32 ComputeShapeGeometricVolumeInternal(
         const f32 r2 = g1.w;
         if(r1 > 0.0f && r2 > 0.0f){
             const VectorSingle d = VectorSingle(VectorSingle(g1) - VectorSingle(g0), 0.0f);
-            const f32 len = Vector3Length(d).x;
+            const f32 len = Length(d.xyz);
             if(len <= Abs(VectorSingle(r1 - r2)).x + 1.0e-5f){
                 const f32 mr = Max(r1, r2);
                 vol = (4.0f / 3.0f) * s_Pi * mr * mr * mr;
@@ -1399,7 +1399,7 @@ f32 ComputeShapeGeometricVolumeInternal(
             vol = 4.0f * g1.x * g1.z * 0.02f;
     }
     else if(curType == ShapeType::Segment){
-        const f32 len = Vector3Length(VectorSingle(VectorSingle(g1) - VectorSingle(g0), 0.0f)).x;
+        const f32 len = Length(VectorSingle(VectorSingle(g1) - VectorSingle(g0), 0.0f).xyz);
         const f32 r = Max(g0.w, 0.01f);
         vol = s_Pi * r * r * Max(len, 0.02f);
     }
@@ -1437,7 +1437,7 @@ f32 ComputeShapeGeometricVolumeInternal(
             f32 segLenTotal = 0.0f;
             for(usize si = 0u; si < segCount; ++si){
                 const usize nextIdx = (si + 1u) % vCount;
-                segLenTotal += Vector3Length(VectorSingle(chain.vertices[nextIdx], 0.0f) - VectorSingle(chain.vertices[si], 0.0f)).x;
+                segLenTotal += Length((VectorSingle(chain.vertices[nextIdx], 0.0f) - VectorSingle(chain.vertices[si], 0.0f)).xyz);
             }
             const f32 r = Max(chain.radius, 0.01f);
             vol = s_Pi * r * r * Max(segLenTotal, 0.02f);
@@ -1865,9 +1865,9 @@ Manifold CollideInfinitePlanes(
     const VectorSingle p0A = TransformPointValues(posA, rotA, planeA.normal() * planeA.offset());
     const VectorSingle nB = SafeNormalizeVec3(Vector3Rotate(planeB.normal(), rotB), up);
     const VectorSingle p0B = TransformPointValues(posB, rotB, planeB.normal() * planeB.offset());
-    const f32 dA = Vector3Dot(nA, p0A).x;
-    const f32 dB = Vector3Dot(nB, p0B).x;
-    const f32 dotN = Vector3Dot(nA, nB).x;
+    const f32 dA = Dot(nA.xyz, p0A.xyz);
+    const f32 dB = Dot(nB.xyz, p0B.xyz);
+    const f32 dotN = Dot(nA.xyz, nB.xyz);
     if(dotN > 0.9999f){
         const f32 overlapDepth = Min(Max(Abs(VectorSingle(dA - dB)).x, s_LinearSlop), 1.0f);
         const f32 sep = -overlapDepth;
@@ -1929,7 +1929,7 @@ f32 ComputeAabbMinSignedDistToPlaneValues(
     in f32 planeD
 ){
     const VectorSingle minCorner = VectorSelect(boxMin, boxMax, VectorLess(planeN, VectorZero()));
-    return Vector3Dot(planeN, minCorner).x - planeD;
+    return Dot(planeN.xyz, minCorner.xyz) - planeD;
 }
 
 Manifold CollidePlaneAndMeshRaw(
@@ -1954,9 +1954,9 @@ Manifold CollidePlaneAndMeshRaw(
     const VectorSingle worldPlanePt = TransformPointValues(posA, rotA, planeA.normal() * planeA.offset());
     const VectorSingle planeNInB = SafeNormalizeVec3(Vector3InverseRotate(nAtoB, rotB), up);
     const VectorSingle planePtInB = InverseTransformPointValues(posB, rotB, worldPlanePt);
-    const f32 planeDInB = Vector3Dot(planeNInB, planePtInB).x;
+    const f32 planeDInB = Dot(planeNInB.xyz, planePtInB.xyz);
     const VectorSingle planeNInBUnscaled = planeNInB * scaleB;
-    const f32 effR = Max(Vector3Length(planeNInBUnscaled).x, 0.0f) * meshB.radius();
+    const f32 effR = Max(Length(planeNInBUnscaled.xyz), 0.0f) * meshB.radius();
     const f32 thresh = effR + maxDistance;
 
     const b8 singleSided = (meshB.isClosed() || meshB.sidedness() == MeshSidedness::SingleSided);
@@ -1977,7 +1977,7 @@ Manifold CollidePlaneAndMeshRaw(
                 in MeshTriangle tri = meshB.triangles[ti];
                 if(singleSided){
                     const VectorSingle triScaledN = SafeNormalizeVec3(VectorSingle(tri.normal, 0.0f) * invScaleB, up);
-                    if(Vector3Dot(triScaledN, planeNInB).x > 0.0f)
+                    if(Dot(triScaledN.xyz, planeNInB.xyz) > 0.0f)
                         continue;
                 }
                 Array<f32x3u, 3u> triPts;
@@ -1986,7 +1986,7 @@ Manifold CollidePlaneAndMeshRaw(
                 triPts[2u] = tri.v2;
                 for(u32 vi = 0u; vi < 3u; ++vi){
                     const VectorSingle v = VectorSingle(triPts[vi], 0.0f) * scaleB;
-                    const f32 sd = Vector3Dot(planeNInB, v).x - planeDInB - effR;
+                    const f32 sd = Dot(planeNInB.xyz, v.xyz) - planeDInB - effR;
                     if(sd <= maxDistance){
                         const VectorSingle wB = TransformPointValues(posB, rotB, v) - nAtoB * effR;
                         const VectorSingle wA = wB - nAtoB * sd;
@@ -2036,11 +2036,11 @@ Manifold CollidePlaneAndHeightfieldRaw(
     const VectorSingle worldPlanePt = TransformPointValues(posA, rotA, planeA.normal() * planeA.offset());
     const VectorSingle planeNInB = SafeNormalizeVec3(Vector3InverseRotate(nAtoB, rotB), up);
     const VectorSingle planePtInB = InverseTransformPointValues(posB, rotB, worldPlanePt);
-    const f32 planeDInB = Vector3Dot(planeNInB, planePtInB).x;
+    const f32 planeDInB = Dot(planeNInB.xyz, planePtInB.xyz);
     const Aabb3D localBox = hfB.computeLocalAabb();
     const f32 thick = hfB.thickness;
     const VectorSingle planeNInBUnscaled = planeNInB * scaleB;
-    const f32 effThick = Max(Vector3Length(planeNInBUnscaled).x, 0.0f) * thick;
+    const f32 effThick = Max(Length(planeNInBUnscaled.xyz), 0.0f) * thick;
     if(ComputeAabbMinSignedDistToPlaneValues(VectorSingle(localBox.lowerBound), VectorSingle(localBox.upperBound), planeNInBUnscaled, planeDInB) > effThick + maxDistance)
         return m;
 
@@ -2107,7 +2107,7 @@ Manifold CollidePlaneAndHeightfieldRaw(
                                 localBlockMask |= localBit;
                                 const f32 rawH = hfB.heights[cast<usize>(vz) * cast<usize>(hfB.cols) + cast<usize>(vx)];
                                 const VectorSingle v = VectorSingle(ox + cast<f32>(vx) * sx, hfB.originMaxY.y + rawH * hfB.scaleMinMaxY.y, pz, 0.0f) * scaleB;
-                                const f32 sd = Vector3Dot(planeNInB, v).x - planeDInB - effThick;
+                                const f32 sd = Dot(planeNInB.xyz, v.xyz) - planeDInB - effThick;
                                 if(sd <= maxDistance){
                                     const u64 vKey = ((cast<u64>(vz) << 32u) | cast<u64>(vx)) + 1u;
                                     u32 slot = ((vx * 73856093u) ^ (vz * 19349663u)) & 255u;
@@ -2174,7 +2174,7 @@ Manifold CollidePlaneAndHeightfieldRaw(
                 pz,
                 0.0f
             ) * scaleB;
-            const f32 sd = Vector3Dot(planeNInB, v).x - planeDInB - effThick;
+            const f32 sd = Dot(planeNInB.xyz, v.xyz) - planeDInB - effThick;
             if(sd <= maxDistance){
                 const u32 cellX = Min(cx, maxCx);
                 const u32 cellIdx = cellZ * (hfB.cols - 1u) + cellX;
@@ -2209,8 +2209,8 @@ void ShiftManifoldAnchorsByDelta(
     const u32 count = m.pointCount();
     if(count == 0u)
         return;
-    const b8 hasShiftA = Vector3LengthSq(VectorSingle(shiftA, 0.0f)).x > 0.0f;
-    const b8 hasShiftB = Vector3LengthSq(VectorSingle(shiftB, 0.0f)).x > 0.0f;
+    const b8 hasShiftA = LengthSq(VectorSingle(shiftA, 0.0f).xyz) > 0.0f;
+    const b8 hasShiftB = LengthSq(VectorSingle(shiftB, 0.0f).xyz) > 0.0f;
     if(!hasShiftA && !hasShiftB)
         return;
     for(u32 pi = 0u; pi < count; ++pi){
@@ -2307,7 +2307,7 @@ PlaneShape MakeScaledPlaneShape(in PlaneShape pl, in VectorSingle scale, in Vect
     const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
     const VectorSingle nLocal = SafeNormalizeVec3(pl.normal(), up);
     const VectorSingle scaledN = nLocal * VectorSingle(invScale, 0.0f);
-    const f32 nLen = Max(Vector3Length(scaledN).x, 1.0e-6f);
+    const f32 nLen = Max(Length(scaledN.xyz), 1.0e-6f);
     const VectorSingle unitN = SafeNormalizeVec3(scaledN, up);
     const f32 newOffset = pl.offset() / nLen;
     PlaneShape out = pl;
@@ -2316,9 +2316,9 @@ PlaneShape MakeScaledPlaneShape(in PlaneShape pl, in VectorSingle scale, in Vect
         VectorSingle t1(0.0f);
         VectorSingle t2(0.0f);
         ComputeTangentBasisFromUnitNormal(nLocal, t1, t2);
-        const f32 hxNew = Max(Vector3Length(VectorSingle(t1 * scale, 0.0f)).x * pl.halfExtent.x, 1.0e-4f);
-        const f32 hyNew = Abs(VectorSingle(pl.halfExtent.y * Vector3Dot(Abs(unitN), Abs(scale)).x)).x;
-        const f32 hzNew = Max(Vector3Length(VectorSingle(t2 * scale, 0.0f)).x * pl.halfExtent.z, 1.0e-4f);
+        const f32 hxNew = Max(Length(VectorSingle(t1 * scale, 0.0f).xyz) * pl.halfExtent.x, 1.0e-4f);
+        const f32 hyNew = Abs(VectorSingle(pl.halfExtent.y * Dot(Abs(unitN).xyz, Abs(scale).xyz))).x;
+        const f32 hzNew = Max(Length(VectorSingle(t2 * scale, 0.0f).xyz) * pl.halfExtent.z, 1.0e-4f);
         out.halfExtent = f32x4(hxNew, hyNew, hzNew, pl.halfExtent.w);
     }
     else{
@@ -2424,7 +2424,7 @@ void CollideConvexProxyAndScaledMeshMulti(
                         VectorSingle smoothedMeshToA = rawMeshToA;
                         if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, localTriPtB, rawMeshToA, smoothedMeshToA)){
                             const VectorSingle localPtA = InverseTransformPointValues(posB, rotB, worldPtA);
-                            const f32 signedPlane = Vector3Dot(triN, VectorSingle(localPtA - tv0, 0.0f)).x - meshR;
+                            const f32 signedPlane = Dot(triN.xyz, VectorSingle(localPtA - tv0, 0.0f).xyz) - meshR;
                             if(signedPlane > maxDistance)
                                 continue;
                             sep = signedPlane;
@@ -2433,7 +2433,7 @@ void CollideConvexProxyAndScaledMeshMulti(
                             candPt = (worldPtA + posB + candAncB) * 0.5f;
                         }
                     }
-                    if(cullBackFaces && Vector3Dot(candN, triWorldN).x >= 0.0f)
+                    if(cullBackFaces && Dot(candN.xyz, triWorldN.xyz) >= 0.0f)
                         continue;
                     if(sep < deepestSep){
                         deepestSep = sep;
@@ -2470,7 +2470,7 @@ void CollideConvexProxyAndScaledMeshMulti(
             const VectorSingle scaledOutN = SafeNormalizeVec3(closeN * invScaleB, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             const VectorSingle worldOutN = SafeNormalizeVec3(Vector3Rotate(scaledOutN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             const VectorSingle nAtoBFallback = -worldOutN;
-            const f32 centerDist = Vector3Length(VectorSingle(worldSurf - worldCenter, 0.0f)).x;
+            const f32 centerDist = Length(VectorSingle(worldSurf - worldCenter, 0.0f).xyz);
             chosenNormal = nAtoBFallback;
             PushMeshCandidateWithTris(
                 (worldCenter + worldSurf) * 0.5f,
@@ -2659,7 +2659,7 @@ void CollideConvexProxyAndScaledSdfMulti(
             VectorSingle gUnscaled(0.0f, 1.0f, 0.0f, 0.0f);
             sdfB.sampleEffectiveDistanceAndGradient(sampleScaled * invScaleB, dUnscaled, gUnscaled);
             const VectorSingle gScaledVec = gUnscaled * invScaleB;
-            const f32 gradScaleLen = Max(Vector3Length(gScaledVec).x, 1.0e-6f);
+            const f32 gradScaleLen = Max(Length(gScaledVec.xyz), 1.0e-6f);
             const VectorSingle gOut = SafeNormalizeVec3(gScaledVec, up);
             VectorSingle ptAOnSurf = sampleScaled - gOut * proxyA.radius;
             if(scaledProxyA){
@@ -2699,7 +2699,7 @@ void CollideConvexProxyAndScaledSdfMulti(
             VectorSingle gUnscaled(0.0f, 1.0f, 0.0f, 0.0f);
             sdfB.sampleEffectiveDistanceAndGradient(ptAOnSurf * invScaleB, dUnscaled, gUnscaled);
             const VectorSingle gScaledVec = gUnscaled * invScaleB;
-            const f32 gradScaleLen = Max(Vector3Length(gScaledVec).x, 1.0e-6f);
+            const f32 gradScaleLen = Max(Length(gScaledVec.xyz), 1.0e-6f);
             const VectorSingle gOut = SafeNormalizeVec3(gScaledVec, up);
             const f32 sep = dUnscaled / gradScaleLen;
             if(sep < bestSep){
@@ -2708,7 +2708,7 @@ void CollideConvexProxyAndScaledSdfMulti(
                 bestGOut = gOut;
             }
             const VectorSingle nextDir = -gOut;
-            if(Vector3Dot(nextDir, dirB).x > 0.9999f)
+            if(Dot(nextDir.xyz, dirB.xyz) > 0.9999f)
                 break;
             dirB = nextDir;
         }
@@ -2760,9 +2760,9 @@ void CollidePlaneAndChainMulti(
     const VectorSingle worldPlanePt = TransformPointValues(posA, rotA, planeA.normal() * planeA.offset());
     const VectorSingle planeNInB = SafeNormalizeVec3(Vector3InverseRotate(nAtoB, rotB), up);
     const VectorSingle planePtInB = InverseTransformPointValues(posB, rotB, worldPlanePt);
-    const f32 planeDInB = Vector3Dot(planeNInB, planePtInB).x;
+    const f32 planeDInB = Dot(planeNInB.xyz, planePtInB.xyz);
     const VectorSingle planeNInBUnscaled = planeNInB * scaleB;
-    const f32 chainR = Max(Vector3Length(planeNInBUnscaled).x, 0.0f) * chainB.radius;
+    const f32 chainR = Max(Length(planeNInBUnscaled.xyz), 0.0f) * chainB.radius;
     const f32 thresh = chainR + maxDistance;
 
     FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
@@ -2787,7 +2787,7 @@ void CollidePlaneAndChainMulti(
                     VectorSingle v = v0;
                     if(vi == 1u)
                         v = v1;
-                    const f32 sd = Vector3Dot(planeNInB, v).x - planeDInB - chainR;
+                    const f32 sd = Dot(planeNInB.xyz, v.xyz) - planeDInB - chainR;
                     if(sd <= maxDistance){
                         const VectorSingle wB = TransformPointValues(posB, rotB, v) - nAtoB * chainR;
                         const VectorSingle wA = wB - nAtoB * sd;
@@ -2834,15 +2834,15 @@ void CollidePlaneAndSdfMulti(
     const VectorSingle worldPlanePt = TransformPointValues(posA, rotA, planeA.normal() * planeA.offset());
     const VectorSingle planeNInB = SafeNormalizeVec3(Vector3InverseRotate(nAtoB, rotB), up);
     const VectorSingle planePtInB = InverseTransformPointValues(posB, rotB, worldPlanePt);
-    const f32 planeDInB = Vector3Dot(planeNInB, planePtInB).x;
+    const f32 planeDInB = Dot(planeNInB.xyz, planePtInB.xyz);
     const VectorSingle planeNInBUnscaled = planeNInB * scaleB;
     const VectorSingle padVec(sdfB.margin, sdfB.margin, sdfB.margin, 0.0f);
     if(ComputeAabbMinSignedDistToPlaneValues(VectorSingle(sdfB.boundsMin, 0.0f) - padVec, VectorSingle(sdfB.boundsMax, 0.0f) + padVec, planeNInBUnscaled, planeDInB) > maxDistance)
         return;
 
     FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
-    const f32 cellDiag = Vector3Length(VectorSingle(sdfB.cellSize, 0.0f)).x;
-    const f32 planeScaleLen = Vector3Length(planeNInBUnscaled).x;
+    const f32 cellDiag = Length(VectorSingle(sdfB.cellSize, 0.0f).xyz);
+    const f32 planeScaleLen = Length(planeNInBUnscaled.xyz);
     const f32 maxPlaneDistP = maxDistance + cellDiag * planeScaleLen;
     const f32 quickRejectBandB = cellDiag * 1.001f + 1.0e-5f;
     const b8 closedB = sdfB.isClosed;
@@ -2874,7 +2874,7 @@ void CollidePlaneAndSdfMulti(
                 if(Abs(VectorSingle(dSurf)).x > cellDiag)
                     continue;
                 const VectorSingle surfLocal = (p - gUnscaled * dSurf) * scaleB;
-                const f32 sd = Vector3Dot(planeNInB, surfLocal).x - planeDInB;
+                const f32 sd = Dot(planeNInB.xyz, surfLocal.xyz) - planeDInB;
                 if(sd <= maxDistance){
                     const VectorSingle wB = TransformPointValues(posB, rotB, surfLocal);
                     const VectorSingle wA = wB - nAtoB * sd;
@@ -2978,14 +2978,14 @@ void CollideSdfAndHeightfieldMulti(
                     VectorSingle gUnscaled(0.0f, 1.0f, 0.0f, 0.0f);
                     sdfA.sampleEffectiveDistanceAndGradient(ptInA * invScaleA, dUnscaled, gUnscaled);
                     const VectorSingle gScaledVec = gUnscaled * invScaleA;
-                    const f32 gradLen = Max(Vector3Length(gScaledVec).x, 1.0e-6f);
+                    const f32 gradLen = Max(Length(gScaledVec.xyz), 1.0e-6f);
                     const VectorSingle gA = SafeNormalizeVec3(gScaledVec, up);
                     const f32 dScaled = dUnscaled / gradLen;
                     const f32 sep = dScaled - thickB;
                     if(sep > maxDistance)
                         continue;
                     const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(gA, rotA), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
-                    if(Vector3Dot(nAtoB, triWorldN).x >= 0.0f)
+                    if(Dot(nAtoB.xyz, triWorldN.xyz) >= 0.0f)
                         continue;
                     const VectorSingle worldPtA = TransformPointValues(posA, rotA, ptInA - gA * dScaled);
                     const VectorSingle worldPtB = TransformPointValues(posB, rotB, ptB) - nAtoB * thickB;
@@ -3082,7 +3082,7 @@ void CollideSdfAndChainMulti(
                     VectorSingle gUnscaled(0.0f, 1.0f, 0.0f, 0.0f);
                     sdfA.sampleEffectiveDistanceAndGradient(ptInA * invScaleA, dUnscaled, gUnscaled);
                     const VectorSingle gScaledVec = gUnscaled * invScaleA;
-                    const f32 gradLen = Max(Vector3Length(gScaledVec).x, 1.0e-6f);
+                    const f32 gradLen = Max(Length(gScaledVec.xyz), 1.0e-6f);
                     const VectorSingle gA = SafeNormalizeVec3(gScaledVec, up);
                     const f32 dScaled = dUnscaled / gradLen;
                     const f32 sep = dScaled - chainR;
@@ -3498,7 +3498,7 @@ void CollideScaledMeshAndMeshDualBvh(
                         const VectorSingle bv1(cbv1B[bi].x, cbv1B[bi].y, cbv1B[bi].z, 0.0f);
                         const VectorSingle bv2(cbv2B[bi].x, cbv2B[bi].y, cbv2B[bi].z, 0.0f);
                         const VectorSingle triNB(cbNB[bi]);
-                        if(cullBackFacesB && Vector3Dot(triNB, VectorSingle(triCenterInB - bv0, 0.0f)).x < -meshRA - s_LinearSlop)
+                        if(cullBackFacesB && Dot(triNB.xyz, VectorSingle(triCenterInB - bv0, 0.0f).xyz) < -meshRA - s_LinearSlop)
                             continue;
                         Array<f32x3u, 3u> triPtsB;
                         triPtsB[0u] = cbv0B[bi];
@@ -3520,7 +3520,7 @@ void CollideScaledMeshAndMeshDualBvh(
                                 VectorSingle smoothedMeshToA = rawMeshToA;
                                 const VectorSingle localTriPtB = localPtB - rawMeshToA * meshRB;
                                 if(SmoothMeshContactNormal(bv0, bv1, bv2, triNB, edgeFlagsB, localTriPtB, rawMeshToA, smoothedMeshToA)){
-                                    const f32 signedPlane = Vector3Dot(triNB, VectorSingle(localPtA - bv0, 0.0f)).x - meshRB;
+                                    const f32 signedPlane = Dot(triNB.xyz, VectorSingle(localPtA - bv0, 0.0f).xyz) - meshRB;
                                     if(signedPlane > maxDistance)
                                         continue;
                                     sep = signedPlane;
@@ -3528,7 +3528,7 @@ void CollideScaledMeshAndMeshDualBvh(
                                     localPtB = localPtA + candLocalN * sep;
                                 }
                             }
-                            if(cullBackFacesB && Vector3Dot(candLocalN, triNB).x >= 0.0f)
+                            if(cullBackFacesB && Dot(candLocalN.xyz, triNB.xyz) >= 0.0f)
                                 continue;
                             const VectorSingle candN = SafeNormalizeVec3(Vector3Rotate(candLocalN, rotB), fallbackUp);
                             const VectorSingle worldAncB = Vector3Rotate(localPtB, rotB);
@@ -3555,7 +3555,7 @@ void CollideScaledMeshAndMeshDualBvh(
                 }
             }
         }
-        else if(!nA.isLeaf() && (nB.isLeaf() || Vector3Dot(aMax - aMin, VectorSingle(1.0f)).x >= Vector3Dot(bInAMax - bInAMin, VectorSingle(1.0f)).x)){
+        else if(!nA.isLeaf() && (nB.isLeaf() || Dot((aMax - aMin).xyz, VectorSingle(1.0f).xyz) >= Dot((bInAMax - bInAMin).xyz, VectorSingle(1.0f).xyz))){
             stack.push(u32x2u(nA.leftOrFirst(), pair.y));
             stack.push(u32x2u(nA.rightOrCount(), pair.y));
         }
@@ -3806,14 +3806,14 @@ void CollideScaledSdfAndScaledMeshMulti(
                     VectorSingle gUnscaled(0.0f, 1.0f, 0.0f, 0.0f);
                     sdfA.sampleEffectiveDistanceAndGradient(ptInA * invScaleA, dUnscaled, gUnscaled);
                     const VectorSingle gScaledVec = gUnscaled * invScaleA;
-                    const f32 gradLen = Max(Vector3Length(gScaledVec).x, 1.0e-6f);
+                    const f32 gradLen = Max(Length(gScaledVec.xyz), 1.0e-6f);
                     const VectorSingle gA = SafeNormalizeVec3(gScaledVec, up);
                     const f32 dScaled = dUnscaled / gradLen;
                     const f32 sep = dScaled - meshRB;
                     if(sep > maxDistance)
                         continue;
                     const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(gA, rotA), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
-                    if(singleSided && Vector3Dot(nAtoB, triWorldN).x >= 0.0f)
+                    if(singleSided && Dot(nAtoB.xyz, triWorldN.xyz) >= 0.0f)
                         continue;
                     const VectorSingle worldPtA = TransformPointValues(posA, rotA, ptInA - gA * dScaled);
                     const VectorSingle worldPtB = TransformPointValues(posB, rotB, ptB) - nAtoB * meshRB;
@@ -3879,7 +3879,7 @@ void CollideScaledSdfAndScaledSdfMulti(
     f32 deepestSep = s_MaxF32;
     const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
 
-    const f32 diagB = Vector3Length(VectorSingle(sdfB.cellSize, 0.0f)).x;
+    const f32 diagB = Length(VectorSingle(sdfB.cellSize, 0.0f).xyz);
     const u32 sxB = Max(1u, sdfB.dimX / 10u);
     const u32 syB = Max(1u, sdfB.dimY / 10u);
     const u32 szB = Max(1u, sdfB.dimZ / 10u);
@@ -3927,7 +3927,7 @@ void CollideScaledSdfAndScaledSdfMulti(
                     VectorSingle gUnscaledA(0.0f, 1.0f, 0.0f, 0.0f);
                     sdfA.sampleEffectiveDistanceAndGradient(ptInA * invScaleA, dUnscaledA, gUnscaledA);
                     const VectorSingle gScaledA = gUnscaledA * invScaleA;
-                    const f32 gradLenA = Max(Vector3Length(gScaledA).x, 1.0e-6f);
+                    const f32 gradLenA = Max(Length(gScaledA.xyz), 1.0e-6f);
                     const VectorSingle gA = SafeNormalizeVec3(gScaledA, up);
                     const f32 sep = dUnscaledA / gradLenA;
                     if(sep > maxDistance)
@@ -3945,7 +3945,7 @@ void CollideScaledSdfAndScaledSdfMulti(
         }
     }
 
-    const f32 diagA = Vector3Length(VectorSingle(sdfA.cellSize, 0.0f)).x;
+    const f32 diagA = Length(VectorSingle(sdfA.cellSize, 0.0f).xyz);
     const u32 sxA = Max(1u, sdfA.dimX / 10u);
     const u32 syA = Max(1u, sdfA.dimY / 10u);
     const u32 szA = Max(1u, sdfA.dimZ / 10u);
@@ -3996,7 +3996,7 @@ void CollideScaledSdfAndScaledSdfMulti(
                     VectorSingle gUnscaledB(0.0f, 1.0f, 0.0f, 0.0f);
                     sdfB.sampleEffectiveDistanceAndGradient(ptInB * invScaleB, dUnscaledB, gUnscaledB);
                     const VectorSingle gScaledB = gUnscaledB * invScaleB;
-                    const f32 gradLenB = Max(Vector3Length(gScaledB).x, 1.0e-6f);
+                    const f32 gradLenB = Max(Length(gScaledB.xyz), 1.0e-6f);
                     const VectorSingle gB = SafeNormalizeVec3(gScaledB, up);
                     const f32 sep = dUnscaledB / gradLenB;
                     if(sep > maxDistance)
@@ -4491,9 +4491,9 @@ VectorSingle DirectionalScaleForRotatedChild(in VectorSingle parentScale, in Vec
     const VectorSingle rx = Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), lRot) * parentScale;
     const VectorSingle ry = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), lRot) * parentScale;
     const VectorSingle rz = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), lRot) * parentScale;
-    f32 sx = Max(Vector3Length(rx).x, 1.0e-4f);
-    const f32 sy = Max(Vector3Length(ry).x, 1.0e-4f);
-    const f32 sz = Max(Vector3Length(rz).x, 1.0e-4f);
+    f32 sx = Max(Length(rx.xyz), 1.0e-4f);
+    const f32 sy = Max(Length(ry.xyz), 1.0e-4f);
+    const f32 sz = Max(Length(rz.xyz), 1.0e-4f);
     if(parentScale.x * parentScale.y * parentScale.z < 0.0f)
         sx = -sx;
     return VectorSingle(sx, sy, sz, 1.0f);
@@ -4692,7 +4692,7 @@ b8 ResolveCompoundSubShape(
     }
 
     const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
-    const f32 rotMagSq = Vector3LengthSq(VectorSingle(lRot.x, lRot.y, lRot.z, 0.0f)).x;
+    const f32 rotMagSq = LengthSq(lRot.xyz);
     const b8 isNearIdentRot = (rotMagSq <= 1.0e-8f);
     const b8 isSignedUniformP = (
         Max(
@@ -4717,7 +4717,7 @@ b8 ResolveCompoundSubShape(
         const VectorSingle rotN = SafeNormalizeVec3(Vector3Rotate(pl.normal(), lRot), up);
         const VectorSingle rotPt = Vector3Rotate(pl.normal() * pl.offset(), lRot) * parentScale;
         const VectorSingle newN = SafeNormalizeVec3(rotN * invParent, up);
-        const f32 newOffset = Vector3Dot(newN, rotPt).x;
+        const f32 newOffset = Dot(newN.xyz, rotPt.xyz);
         outG0 = VectorSingle(newN.x, newN.y, newN.z, newOffset);
         outG1 = VectorSingle(0.0f);
         outEffScale = VectorSingle(1.0f, 1.0f, 1.0f, 1.0f);
@@ -5546,7 +5546,7 @@ void CollideCompoundPairWithScaleMulti(
                     }
                 }
             }
-            else if(!nA.isLeaf() && (nB.isLeaf() || Vector3Dot(aMax - aMin, VectorSingle(1.0f)).x >= Vector3Dot(bInAMax - bInAMin, VectorSingle(1.0f)).x)){
+            else if(!nA.isLeaf() && (nB.isLeaf() || Dot((aMax - aMin).xyz, VectorSingle(1.0f).xyz) >= Dot((bInAMax - bInAMin).xyz, VectorSingle(1.0f).xyz))){
                 stack.push(u32x2u(nA.leftOrFirst(), pair.y));
                 stack.push(u32x2u(nA.rightOrCount(), pair.y));
             }
@@ -5795,7 +5795,7 @@ void CombineResolvedSurfaceMaterialsCore(
         if(hasAnisoA && hasAnisoB){
             const VectorSingle dirA = SafeNormalizeVec3(Vector3Rotate(VectorSingle(matA.frictionDirection, 0.0f), rotA), dir);
             VectorSingle dirB = SafeNormalizeVec3(Vector3Rotate(VectorSingle(matB.frictionDirection, 0.0f), rotB), dir);
-            if(Vector3Dot(dirA, dirB).x < 0.0f)
+            if(Dot(dirA.xyz, dirB.xyz) < 0.0f)
                 dirB = -dirB;
             f32 wA = Abs(VectorSingle(afA.x - afA.y)).x + Abs(VectorSingle(afA.x - afA.z)).x;
             f32 wB = Abs(VectorSingle(afB.x - afB.y)).x + Abs(VectorSingle(afB.x - afB.z)).x;

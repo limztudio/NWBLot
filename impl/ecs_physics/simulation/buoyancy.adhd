@@ -68,19 +68,19 @@ b8 FluidRayHitsTriangleStrict(
     const VectorSingle e1 = v1 - v0;
     const VectorSingle e2 = v2 - v0;
     const VectorSingle pvec = Cross(dir, e2);
-    const f32 det = Vector3Dot(e1, pvec).x;
+    const f32 det = Dot(e1.xyz, pvec.xyz);
     if(Abs(VectorSingle(det)).x <= 1.0e-10f)
         return false;
     const f32 invDet = 1.0f / det;
     const VectorSingle tvec = orig - v0;
-    const f32 u = Vector3Dot(tvec, pvec).x * invDet;
+    const f32 u = Dot(tvec.xyz, pvec.xyz) * invDet;
     if(u <= 0.0f || u >= 1.0f)
         return false;
     const VectorSingle qvec = Cross(tvec, e1);
-    const f32 v = Vector3Dot(dir, qvec).x * invDet;
+    const f32 v = Dot(dir.xyz, qvec.xyz) * invDet;
     if(v <= 0.0f || (u + v) >= 1.0f)
         return false;
-    return Vector3Dot(e2, qvec).x * invDet > 0.0f;
+    return Dot(e2.xyz, qvec.xyz) * invDet > 0.0f;
 }
 
 f32 FluidStepDynamicWaveVelSpan(
@@ -502,7 +502,7 @@ class FluidVolume{
                         if(wi < wCount){
                             in FluidGerstnerWave w = this.gerstnerWaves[wi];
                             const VectorSingle rawDir(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, 0.0f);
-                            const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfN * Vector3Dot(rawDir, surfN).x, t1);
+                            const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfN * Dot(rawDir.xyz, surfN.xyz), t1);
                             const f32 k = (2.0f * s_Pi) / Max(0.05f, w.wavelength);
                             const f32 steep = Clamp(w.directionAndSteepness.w, 0.0f, 1.0f);
                             dx[li] = projDir.x;
@@ -685,8 +685,8 @@ class FluidVolume{
         const u32 nx = this.waveGridDimX;
         const u32 nz = this.waveGridDimZ;
         const VectorSingle rel = worldPos - VectorSingle(this.waveGridOrigin);
-        const f32 gx = Vector3Dot(rel, t1).x / safeCell + 0.5f * cast<f32>(nx - 1u);
-        const f32 gz = Vector3Dot(rel, t2).x / safeCell + 0.5f * cast<f32>(nz - 1u);
+        const f32 gx = Dot(rel.xyz, t1.xyz) / safeCell + 0.5f * cast<f32>(nx - 1u);
+        const f32 gz = Dot(rel.xyz, t2.xyz) / safeCell + 0.5f * cast<f32>(nz - 1u);
         const f32 safeRad = Max(safeCell * 0.75f, radius);
         const i32 rCells = Max(1, cast<i32>(Ceil(VectorSingle(safeRad / safeCell)).x));
         const i32 cx = cast<i32>(Floor(VectorSingle(gx + 0.5f)).x);
@@ -866,8 +866,8 @@ class FluidVolume{
             return;
         const f32 safeCell = Max(1.0e-3f, this.waveGridCellSize);
         const VectorSingle rel = p - VectorSingle(this.waveGridOrigin);
-        const f32 gx = Vector3Dot(rel, t1).x / safeCell + 0.5f * cast<f32>(nx - 1u);
-        const f32 gz = Vector3Dot(rel, t2).x / safeCell + 0.5f * cast<f32>(nz - 1u);
+        const f32 gx = Dot(rel.xyz, t1.xyz) / safeCell + 0.5f * cast<f32>(nx - 1u);
+        const f32 gz = Dot(rel.xyz, t2.xyz) / safeCell + 0.5f * cast<f32>(nz - 1u);
         if(gx < 0.0f || gz < 0.0f || gx >= cast<f32>(nx - 1u) || gz >= cast<f32>(nz - 1u))
             return;
         const u32 i0 = Min(nx - 2u, cast<u32>(Floor(VectorSingle(gx)).x));
@@ -931,21 +931,21 @@ class FluidVolume{
         VectorSingle waveT2(0.0f);
         ComputeTangentBasisFromUnitNormal(surfN, waveT1, waveT2);
         if(this.waveAmplitude != 0.0f){
-            this.wavePhaseOffsetU -= Vector3Dot(d, waveT1).x * this.waveFrequency;
-            this.wavePhaseOffsetV -= Vector3Dot(d, waveT2).x * (this.waveFrequency * 0.77f);
+            this.wavePhaseOffsetU -= Dot(d.xyz, waveT1.xyz) * this.waveFrequency;
+            this.wavePhaseOffsetV -= Dot(d.xyz, waveT2.xyz) * (this.waveFrequency * 0.77f);
         }
         if(!this.gerstnerWaves.empty()){
             for(usize gi = 0u; gi < this.gerstnerWaves.size(); ++gi){
                 mut FluidGerstnerWave w = this.gerstnerWaves[gi];
                 const VectorSingle rawDir(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, 0.0f);
-                const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfN * Vector3Dot(rawDir, surfN).x, waveT1);
+                const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfN * Dot(rawDir.xyz, surfN.xyz), waveT1);
                 const f32 k = (2.0f * s_Pi) / Max(0.05f, w.wavelength);
-                w.phase -= k * Vector3Dot(d, projDir).x;
+                w.phase -= k * Dot(d.xyz, projDir.xyz);
             }
             this.invalidateStaticCaches();
         }
         if(this.shape == FluidVolumeShape::HalfSpacePlane || this.shape == FluidVolumeShape::GerstnerOcean){
-            this.surfaceNormalOffset.w += Vector3Dot(surfN, d).x;
+            this.surfaceNormalOffset.w += Dot(surfN.xyz, d.xyz);
         }
         else if(this.shape == FluidVolumeShape::Sphere){
             this.surfaceNormalOffset = f32x4(VectorSingle(this.surfaceNormalOffset, 0.0f) + d, this.surfaceNormalOffset.w);
@@ -1020,7 +1020,7 @@ class FluidVolume{
             f32 waveOff = this.computeWaveHeightOffset(p, waveT1, waveT2, timeSec, slope);
             this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveOff, slope);
             const f32 surfaceOff = this.surfaceNormalOffset.w + waveOff;
-            outDepth = surfaceOff - Vector3Dot(p, surfNorm).x;
+            outDepth = surfaceOff - Dot(p.xyz, surfNorm.xyz);
             if(wantNormal && (this.waveAmplitude != 0.0f || hasDynWave))
                 outNormal = SafeNormalizeVec3(surfNorm - slope, surfNorm);
             return;
@@ -1033,7 +1033,7 @@ class FluidVolume{
             if(this.gerstnerWaves.empty()){
                 if(this.waveAmplitude != 0.0f){
                     const f32 k = this.waveFrequency;
-                    const f32 phase = Vector3Dot(p, waveT1).x * k - timeSec * this.waveSpeed;
+                    const f32 phase = Dot(p.xyz, waveT1.xyz) * k - timeSec * this.waveSpeed;
                     VectorSingle sinV(0.0f);
                     VectorSingle cosV(0.0f);
                     VectorSinCos(sinV, cosV, VectorSingle(phase, 0.0f, 0.0f, 0.0f));
@@ -1067,9 +1067,9 @@ class FluidVolume{
                         VectorSinCos(sin0, cos0, ph0);
                         const VectorSingle stW = cos0 * VectorSingle(blk.steepAmp);
                         trochShift = trochShift + VectorSingle(
-                            Vector4Dot(stW, VectorSingle(blk.dirX)).x,
-                            Vector4Dot(stW, VectorSingle(blk.dirY)).x,
-                            Vector4Dot(stW, VectorSingle(blk.dirZ)).x,
+                            Dot(stW, VectorSingle(blk.dirX)),
+                            Dot(stW, VectorSingle(blk.dirY)),
+                            Dot(stW, VectorSingle(blk.dirZ)),
                             0.0f
                         );
                     }
@@ -1084,14 +1084,14 @@ class FluidVolume{
                         VectorSingle sinV(0.0f);
                         VectorSingle cosV(0.0f);
                         VectorSinCos(sinV, cosV, phase);
-                        waveSum += Vector4Dot(sinV, VectorSingle(blk.ampVal)).x;
+                        waveSum += Dot(sinV, VectorSingle(blk.ampVal));
                         if(wantFlowVel){
                             const VectorSingle orbW = sinV * VectorSingle(blk.ampKSpeed);
-                            const f32 vertOrb = -Vector4Dot(cosV, VectorSingle(blk.ampKSpeed)).x;
+                            const f32 vertOrb = -Dot(cosV, VectorSingle(blk.ampKSpeed));
                             orbitalVel = orbitalVel + VectorSingle(
-                                Vector4Dot(orbW, VectorSingle(blk.dirX)).x,
-                                Vector4Dot(orbW, VectorSingle(blk.dirY)).x,
-                                Vector4Dot(orbW, VectorSingle(blk.dirZ)).x,
+                                Dot(orbW, VectorSingle(blk.dirX)),
+                                Dot(orbW, VectorSingle(blk.dirY)),
+                                Dot(orbW, VectorSingle(blk.dirZ)),
                                 0.0f
                             ) + surfNorm * vertOrb;
                         }
@@ -1099,9 +1099,9 @@ class FluidVolume{
                             const VectorSingle denom = Max(VectorSingle(0.2f), VectorSingle(1.0f) - sinV * VectorSingle(blk.steepAmpKHalf));
                             const VectorSingle slopeW = (cosV * VectorSingle(blk.ampK)) / denom;
                             slope = slope + VectorSingle(
-                                Vector4Dot(slopeW, VectorSingle(blk.dirX)).x,
-                                Vector4Dot(slopeW, VectorSingle(blk.dirY)).x,
-                                Vector4Dot(slopeW, VectorSingle(blk.dirZ)).x,
+                                Dot(slopeW, VectorSingle(blk.dirX)),
+                                Dot(slopeW, VectorSingle(blk.dirY)),
+                                Dot(slopeW, VectorSingle(blk.dirZ)),
                                 0.0f
                             );
                         }
@@ -1112,10 +1112,10 @@ class FluidVolume{
                     for(usize wi = 0u; wi < wCount; ++wi){
                         in FluidGerstnerWave w = this.gerstnerWaves[wi];
                         const VectorSingle rawDir(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, 0.0f);
-                        const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfNorm * Vector3Dot(rawDir, surfNorm).x, waveT1);
+                        const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfNorm * Dot(rawDir.xyz, surfNorm.xyz), waveT1);
                         const f32 k = (2.0f * s_Pi) / Max(0.05f, w.wavelength);
                         const f32 steep = Clamp(w.directionAndSteepness.w, 0.0f, 1.0f);
-                        const f32 phase = k * Vector3Dot(p, projDir).x - (k * w.speed) * timeSec + w.phase;
+                        const f32 phase = k * Dot(p.xyz, projDir.xyz) - (k * w.speed) * timeSec + w.phase;
                         VectorSingle sinV(0.0f);
                         VectorSingle cosV(0.0f);
                         VectorSinCos(sinV, cosV, VectorSingle(phase, 0.0f, 0.0f, 0.0f));
@@ -1125,10 +1125,10 @@ class FluidVolume{
                     for(usize wi = 0u; wi < wCount; ++wi){
                         in FluidGerstnerWave w = this.gerstnerWaves[wi];
                         const VectorSingle rawDir(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, 0.0f);
-                        const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfNorm * Vector3Dot(rawDir, surfNorm).x, waveT1);
+                        const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfNorm * Dot(rawDir.xyz, surfNorm.xyz), waveT1);
                         const f32 k = (2.0f * s_Pi) / Max(0.05f, w.wavelength);
                         const f32 steep = Clamp(w.directionAndSteepness.w, 0.0f, 1.0f);
-                        const f32 phase = k * Vector3Dot(pEval, projDir).x - (k * w.speed) * timeSec + w.phase;
+                        const f32 phase = k * Dot(pEval.xyz, projDir.xyz) - (k * w.speed) * timeSec + w.phase;
                         VectorSingle sinV(0.0f);
                         VectorSingle cosV(0.0f);
                         VectorSinCos(sinV, cosV, VectorSingle(phase, 0.0f, 0.0f, 0.0f));
@@ -1147,7 +1147,7 @@ class FluidVolume{
             this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveSum, slope);
             if(wantFlowVel)
                 outFlowVel = outFlowVel + orbitalVel;
-            outDepth = (this.surfaceNormalOffset.w + waveSum) - Vector3Dot(p, surfNorm).x;
+            outDepth = (this.surfaceNormalOffset.w + waveSum) - Dot(p.xyz, surfNorm.xyz);
             if(wantNormal)
                 outNormal = SafeNormalizeVec3(surfNorm - slope, surfNorm);
             return;
@@ -1157,12 +1157,12 @@ class FluidVolume{
             const VectorSingle center = VectorSingle(this.surfaceNormalOffset, 0.0f);
             const f32 radius = Max(0.0f, this.surfaceNormalOffset.w);
             const VectorSingle diff(p - center, 0.0f);
-            const f32 len = Vector3Length(diff).x;
+            const f32 len = Length(diff.xyz);
             const VectorSingle radialNorm = SafeNormalizeVec3(diff, surfNorm);
             VectorSingle slope(0.0f);
             f32 waveOff = this.computeWaveHeightOffset(p, waveT1, waveT2, timeSec, slope);
             this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveOff, slope);
-            const f32 surfFactor = Clamp(Vector3Dot(radialNorm, surfNorm).x, 0.0f, 1.0f);
+            const f32 surfFactor = Clamp(Dot(radialNorm.xyz, surfNorm.xyz), 0.0f, 1.0f);
             outDepth = (radius + waveOff * surfFactor) - len;
             if(wantNormal)
                 outNormal = SafeNormalizeVec3(radialNorm - slope * surfFactor, surfNorm);
@@ -1176,7 +1176,7 @@ class FluidVolume{
             const VectorSingle pL = Vector3InverseRotate(p - c, r);
             if(!Vector3LessOrEqual(-he, pL) || (VectorMoveMask(VectorGreater(pL, he)) & 0x5u) != 0u){
                 const VectorSingle q = Clamp(pL, -he, he);
-                outDepth = -Vector3Length(VectorSingle(pL - q, 0.0f)).x;
+                outDepth = -Length(VectorSingle(pL - q, 0.0f).xyz);
                 if(wantNormal)
                     outNormal = SafeNormalizeVec3(Vector3Rotate(pL - q, r), surfNorm);
                 return;
@@ -1203,14 +1203,14 @@ class FluidVolume{
                 for(usize pi = 0u; pi < this.hullPlanes.size(); ++pi){
                     const f32x4 pl = this.hullPlanes[pi];
                     const VectorSingle pn(pl.x, pl.y, pl.z, 0.0f);
-                    const f32 sd = Vector3Dot(pn, pL).x - pl.w;
+                    const f32 sd = Dot(pn.xyz, pL.xyz) - pl.w;
                     if(sd > maxSigned){
                         maxSigned = sd;
                         bestNorm = pn;
                     }
                 }
                 const VectorSingle worldBestN = SafeNormalizeVec3(Vector3Rotate(bestNorm, xRot), surfNorm);
-                const f32 topWeight = Clamp(Vector3Dot(worldBestN, surfNorm).x, 0.0f, 1.0f);
+                const f32 topWeight = Clamp(Dot(worldBestN.xyz, surfNorm.xyz), 0.0f, 1.0f);
                 outDepth = (-maxSigned) + waveOff * topWeight;
                 if(wantNormal)
                     outNormal = SafeNormalizeVec3(worldBestN - slope * topWeight, surfNorm);
@@ -1245,14 +1245,14 @@ class FluidVolume{
                 }
                 const VectorSingle q = Clamp(pL, hMin, hMax);
                 if(!Vector3LessOrEqual(hMin, pL) || !Vector3LessOrEqual(pL, hMax)){
-                    outDepth = -Vector3Length(VectorSingle(pL - q, 0.0f)).x;
+                    outDepth = -Length(VectorSingle(pL - q, 0.0f).xyz);
                     if(wantNormal)
                         outNormal = SafeNormalizeVec3(Vector3Rotate(pL - q, xRot), surfNorm);
                     return;
                 }
                 const VectorSingle localSurfNorm = SafeNormalizeVec3(Vector3InverseRotate(surfNorm, xRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                const f32 topProjD = Vector3Dot((hMin + hMax) * 0.5f, localSurfNorm).x + Vector3Dot((hMax - hMin) * 0.5f, Abs(localSurfNorm)).x;
-                outDepth = (topProjD + waveOff) - Vector3Dot(pL, localSurfNorm).x;
+                const f32 topProjD = Dot(((hMin + hMax) * 0.5f).xyz, localSurfNorm.xyz) + Dot(((hMax - hMin) * 0.5f).xyz, Abs(localSurfNorm).xyz);
+                outDepth = (topProjD + waveOff) - Dot(pL.xyz, localSurfNorm.xyz);
                 if(wantNormal)
                     outNormal = SafeNormalizeVec3(surfNorm - slope, surfNorm);
                 return;
@@ -1328,7 +1328,7 @@ class FluidVolume{
                             const VectorSingle v2(this.meshVertices[i2], 0.0f);
                             if(triBoxDSq < minDistSq){
                                 const VectorSingle cp = ClosestPointOnTriangleLocal(pL, v0, v1, v2);
-                                const f32 dSq = Vector3LengthSq(VectorSingle(pL - cp, 0.0f)).x;
+                                const f32 dSq = LengthSq(VectorSingle(pL - cp, 0.0f).xyz);
                                 if(dSq < minDistSq){
                                     minDistSq = dSq;
                                     bestTriCross = Cross(v1 - v0, v2 - v0);
@@ -1359,7 +1359,7 @@ class FluidVolume{
                     const VectorSingle v1(this.meshVertices[i1], 0.0f);
                     const VectorSingle v2(this.meshVertices[i2], 0.0f);
                     const VectorSingle cp = ClosestPointOnTriangleLocal(pL, v0, v1, v2);
-                    const f32 dSq = Vector3LengthSq(VectorSingle(pL - cp, 0.0f)).x;
+                    const f32 dSq = LengthSq(VectorSingle(pL - cp, 0.0f).xyz);
                     if(dSq < minDistSq){
                         minDistSq = dSq;
                         bestTriCross = Cross(v1 - v0, v2 - v0);
@@ -1384,7 +1384,7 @@ class FluidVolume{
                 VectorSingle slope(0.0f);
                 f32 waveOff = this.computeWaveHeightOffset(p, waveT1, waveT2, timeSec, slope);
                 this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveOff, slope);
-                const f32 topWeight = Clamp(Vector3Dot(worldMeshNorm, surfNorm).x, 0.0f, 1.0f);
+                const f32 topWeight = Clamp(Dot(worldMeshNorm.xyz, surfNorm.xyz), 0.0f, 1.0f);
                 outDepth += waveOff * topWeight;
                 if(wantNormal)
                     outNormal = SafeNormalizeVec3(worldMeshNorm - slope * topWeight, surfNorm);
@@ -1430,7 +1430,7 @@ class FluidVolume{
                             const VectorSingle b(this.riverPoints[si + 1u], 0.0f);
                             f32 segT = 0.0f;
                             const VectorSingle cp = ClosestPointOnSegmentValues(p, a, b, segT);
-                            const f32 dSq = Vector3LengthSq(VectorSingle(p - cp, 0.0f)).x;
+                            const f32 dSq = LengthSq(VectorSingle(p - cp, 0.0f).xyz);
                             if(dSq < bestSegDistSq){
                                 bestSegDistSq = dSq;
                                 bestClosest = cp;
@@ -1458,7 +1458,7 @@ class FluidVolume{
                     const VectorSingle b(this.riverPoints[si + 1u], 0.0f);
                     f32 segT = 0.0f;
                     const VectorSingle cp = ClosestPointOnSegmentValues(p, a, b, segT);
-                    const f32 dSq = Vector3LengthSq(VectorSingle(p - cp, 0.0f)).x;
+                    const f32 dSq = LengthSq(VectorSingle(p - cp, 0.0f).xyz);
                     if(dSq < bestSegDistSq){
                         bestSegDistSq = dSq;
                         bestClosest = cp;
@@ -1470,9 +1470,9 @@ class FluidVolume{
             f32 waveOff = this.computeWaveHeightOffset(p, waveT1, waveT2, timeSec, slope);
             this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveOff, slope);
             const VectorSingle delta = p - bestClosest;
-            const f32 hBelow = -Vector3Dot(delta, surfNorm).x;
+            const f32 hBelow = -Dot(delta.xyz, surfNorm.xyz);
             const VectorSingle lat = delta + surfNorm * hBelow;
-            const f32 latDist = Vector3Length(VectorSingle(lat, 0.0f)).x;
+            const f32 latDist = Length(VectorSingle(lat, 0.0f).xyz);
             const f32 hw = Max(0.05f, this.riverHalfWidth);
             const f32 rd = Max(0.05f, this.riverDepth);
             if(wantFlowVel)
@@ -1506,7 +1506,7 @@ class FluidVolume{
         if(!Vector3LessOrEqual(bMin, p) || !Vector3LessOrEqual(p, bMax)){
             if(this.waveAmplitude == 0.0f && !hasDynWave){
                 const VectorSingle q = Clamp(p, bMin, bMax);
-                outDepth = -Vector3Length(VectorSingle(p - q, 0.0f)).x;
+                outDepth = -Length(VectorSingle(p - q, 0.0f).xyz);
                 if(wantNormal)
                     outNormal = SafeNormalizeVec3(p - q, surfNorm);
                 return;
@@ -1514,10 +1514,10 @@ class FluidVolume{
             const VectorSingle boxMidCheck = (bMin + bMax) * 0.5f;
             const VectorSingle boxHeCheck = (bMax - bMin) * 0.5f;
             const VectorSingle lateralRel = Abs(p - boxMidCheck);
-            const f32 topSigned = Vector3Dot(p - boxMidCheck, surfNorm).x - Vector3Dot(boxHeCheck, Abs(surfNorm)).x;
+            const f32 topSigned = Dot((p - boxMidCheck).xyz, surfNorm.xyz) - Dot(boxHeCheck.xyz, Abs(surfNorm).xyz);
             if(topSigned < 0.0f || lateralRel.x > boxHeCheck.x || lateralRel.z > boxHeCheck.z){
                 const VectorSingle q = Clamp(p, bMin, bMax);
-                outDepth = -Vector3Length(VectorSingle(p - q, 0.0f)).x;
+                outDepth = -Length(VectorSingle(p - q, 0.0f).xyz);
                 if(wantNormal)
                     outNormal = SafeNormalizeVec3(p - q, surfNorm);
                 return;
@@ -1528,8 +1528,8 @@ class FluidVolume{
         this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, boxWaveOff, boxSlope);
         const VectorSingle boxMid = (bMin + bMax) * 0.5f;
         const VectorSingle boxHe = (bMax - bMin) * 0.5f;
-        const f32 topPlaneD = Vector3Dot(boxMid, surfNorm).x + Vector3Dot(boxHe, Abs(surfNorm)).x;
-        outDepth = (topPlaneD + boxWaveOff) - Vector3Dot(p, surfNorm).x;
+        const f32 topPlaneD = Dot(boxMid.xyz, surfNorm.xyz) + Dot(boxHe.xyz, Abs(surfNorm).xyz);
+        outDepth = (topPlaneD + boxWaveOff) - Dot(p.xyz, surfNorm.xyz);
         if(wantNormal)
             outNormal = SafeNormalizeVec3(surfNorm - boxSlope, surfNorm);
     }
@@ -1987,10 +1987,10 @@ void ClipAndAccumulateSubmergedTriangle(
         return;
 
     if(d0 >= 0.0f && d1 >= 0.0f && d2 >= 0.0f){
-        const f32 triArea = 0.5f * Vector3Length(VectorSingle(Cross(v1 - v0, v2 - v0), 0.0f)).x;
+        const f32 triArea = 0.5f * Length(VectorSingle(Cross(v1 - v0, v2 - v0), 0.0f).xyz);
         inOutArea += triArea;
         if(solidVolume){
-            const f32 dV = Vector3Dot(v0 - apex, Cross(v1 - apex, v2 - apex)).x * (1.0f / 6.0f);
+            const f32 dV = Dot((v0 - apex).xyz, Cross(v1 - apex, v2 - apex).xyz) * (1.0f / 6.0f);
             inOutVol += dV;
             inOutWeightedCob = inOutWeightedCob + (apex + v0 + v1 + v2) * (0.25f * dV);
         }
@@ -2032,10 +2032,10 @@ void ClipAndAccumulateSubmergedTriangle(
     for(usize k = 1u; k + 1u < clipped.size(); ++k){
         const VectorSingle p1 = VectorSingle(clipped[k]);
         const VectorSingle p2 = VectorSingle(clipped[k + 1u]);
-        const f32 triArea = 0.5f * Vector3Length(VectorSingle(Cross(p1 - p0, p2 - p0), 0.0f)).x;
+        const f32 triArea = 0.5f * Length(VectorSingle(Cross(p1 - p0, p2 - p0), 0.0f).xyz);
         inOutArea += triArea;
         if(solidVolume){
-            const f32 dV = Vector3Dot(p0 - apex, Cross(p1 - apex, p2 - apex)).x * (1.0f / 6.0f);
+            const f32 dV = Dot((p0 - apex).xyz, Cross(p1 - apex, p2 - apex).xyz) * (1.0f / 6.0f);
             inOutVol += dV;
             inOutWeightedCob = inOutWeightedCob + (apex + p0 + p1 + p2) * (0.25f * dV);
         }
@@ -2119,12 +2119,12 @@ void AccumulateAxisymmetricFrustumSlices(
     mut f32 inOutArea
 ){
     const VectorSingle axisVec = p1 - p0;
-    const f32 segLen = Vector3Length(VectorSingle(axisVec, 0.0f)).x;
+    const f32 segLen = Length(VectorSingle(axisVec, 0.0f).xyz);
     const VectorSingle axisDir = SafeNormalizeVec3(axisVec, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     const b8 useCallbackNormal = fluid.hasSurfaceCallback() || fluid.hasDynamicWaveGrid();
     const b8 isSphereFluid = (!useCallbackNormal && fluid.shape == FluidVolumeShape::Sphere);
     const VectorSingle sphereCenter(fluid.surfaceNormalOffset, 0.0f);
-    const f32 constCosTilt = Abs(Vector3Dot(axisDir, surfNorm)).x;
+    const f32 constCosTilt = Abs(Dot(axisDir.xyz, surfNorm.xyz));
     const f32 constSinTilt = Sqrt(VectorSingle(Max(0.0f, 1.0f - constCosTilt * constCosTilt))).x;
     const u32 bodySlices = 8u;
     if(segLen > 1.0e-5f){
@@ -2142,7 +2142,7 @@ void AccumulateAxisymmetricFrustumSlices(
             f32 cosTilt = constCosTilt;
             f32 sinTilt = constSinTilt;
             if(useCallbackNormal || isSphereFluid){
-                cosTilt = Abs(Vector3Dot(axisDir, localN)).x;
+                cosTilt = Abs(Dot(axisDir.xyz, localN.xyz));
                 sinTilt = Sqrt(VectorSingle(Max(0.0f, 1.0f - cosTilt * cosTilt))).x;
             }
             const f32 effR = rk * sinTilt + 0.5f * dz * cosTilt;
@@ -2217,7 +2217,7 @@ void AccumulateHullFaceSubmergedTriangles(
             const VectorSingle wCurr(vertWorldPos[idxCurr]);
             const f32 dWCurr = vertDepths[idxCurr];
             if(!hasCachedCore)
-                coreVol6 += Vector3Dot(w0 - refW, Cross(wPrev - refW, wCurr - refW)).x;
+                coreVol6 += Dot((w0 - refW).xyz, Cross(wPrev - refW, wCurr - refW).xyz);
             ClipAndAccumulateSubmergedTriangle(w0, wPrev, wCurr, dW0, dWPrev, dWCurr, apex, true, 0.0f, accVol, accCob, accArea);
             wPrev = wCurr;
             dWPrev = dWCurr;
@@ -2423,10 +2423,10 @@ b8 TryComputeExactPlaneSubmersionForShape(
                 f32 vol6 = 0.0f;
                 for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
                     in MeshTriangle tri = mesh.triangles[ti];
-                    vol6 += Vector3Dot(
-                        VectorSingle(tri.v0, 0.0f) * shapeScale - refLocal,
-                        Cross(VectorSingle(tri.v1, 0.0f) * shapeScale - refLocal, VectorSingle(tri.v2, 0.0f) * shapeScale - refLocal)
-                    ).x;
+                    vol6 += Dot(
+                        (VectorSingle(tri.v0, 0.0f) * shapeScale - refLocal).xyz,
+                        Cross(VectorSingle(tri.v1, 0.0f) * shapeScale - refLocal, VectorSingle(tri.v2, 0.0f) * shapeScale - refLocal).xyz
+                    );
                 }
                 if(vol6 < 0.0f){
                     flipWinding = true;
@@ -2449,7 +2449,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
             const f32 ampPad = fluid.resolveWaveMaxAmplitude(trustPreparedCache);
             const f32 maxPlaneDepthPad = fluid.surfaceNormalOffset.w + ampPad + 1.0e-5f;
             const VectorSingle localNormScale = Vector3InverseRotate(surfNorm, shapeRot) * shapeScale;
-            const f32 basePosDot = Vector3Dot(shapePos, surfNorm).x;
+            const f32 basePosDot = Dot(shapePos.xyz, surfNorm.xyz);
             const VectorSingle negNormMask = VectorLess(localNormScale, VectorZero());
             BvhSpillStack<u32, 64u> bvhStack;
             bvhStack.push(0u);
@@ -2459,7 +2459,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
                 const VectorSingle nMin(node.aabbMinLeft.x, node.aabbMinLeft.y, node.aabbMinLeft.z, 0.0f);
                 const VectorSingle nMax(node.aabbMaxRight.x, node.aabbMaxRight.y, node.aabbMaxRight.z, 0.0f);
                 const VectorSingle minCorner = VectorSelect(nMin, nMax, negNormMask);
-                const f32 minDot = basePosDot + Vector3Dot(minCorner, localNormScale).x;
+                const f32 minDot = basePosDot + Dot(minCorner.xyz, localNormScale.xyz);
                 if(maxPlaneDepthPad - minDot <= 0.0f)
                     continue;
                 if(node.isLeaf()){
@@ -2523,8 +2523,8 @@ b8 TryComputeExactPlaneSubmersionForShape(
         const VectorSingle stepZ = axZ * sz;
         const VectorSingle worldOrigin = shapePos + axX * ox + axY * oy + axZ * oz;
         const f32 heZ = sz * 0.5f;
-        const f32 rowProjYZ = Abs(Vector3Dot(axY, surfNorm).x) * heY + Abs(Vector3Dot(axZ, surfNorm).x) * heZ;
-        const f32 absDotXNorm = Abs(Vector3Dot(axX, surfNorm).x);
+        const f32 rowProjYZ = Abs(Dot(axY.xyz, surfNorm.xyz)) * heY + Abs(Dot(axZ.xyz, surfNorm.xyz)) * heZ;
+        const f32 absDotXNorm = Abs(Dot(axX.xyz, surfNorm.xyz));
 
         f32 accVol = 0.0f;
         VectorSingle accCob(0.0f);
@@ -2549,7 +2549,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
             for(u32 cz = 0u; cz < totalCellsZ; ++cz){
                 const f32 midZ = oz + cast<f32>(cz) * sz + heZ;
                 const VectorSingle rowMidW = shapePos + axX * midX + axY * midY + axZ * midZ;
-                if(maxPlaneDepthPad - Vector3Dot(rowMidW, surfNorm).x + stripProjR <= 0.0f){
+                if(maxPlaneDepthPad - Dot(rowMidW.xyz, surfNorm.xyz) + stripProjR <= 0.0f){
                     cachedRowIdx = s_NullIndex;
                     continue;
                 }
@@ -2681,8 +2681,8 @@ b8 TryComputeExactBoxSubmersionForShape(
             ext = boxHalf.z;
         const VectorSingle pMin = boxCenter - ax * ext;
         const VectorSingle pMax = boxCenter + ax * ext;
-        clipPlanes[ai * 2u + 0u] = f32x4(ax, Vector3Dot(ax, pMin).x);
-        clipPlanes[ai * 2u + 1u] = f32x4(-ax, Vector3Dot(-ax, pMax).x);
+        clipPlanes[ai * 2u + 0u] = f32x4(ax, Dot(ax.xyz, pMin.xyz));
+        clipPlanes[ai * 2u + 1u] = f32x4(-ax, Dot((-ax).xyz, pMax.xyz));
     }
 
     scratch.transformedVerts.resize(vCount);
@@ -2697,7 +2697,7 @@ b8 TryComputeExactBoxSubmersionForShape(
         f32 minD = s_MaxF32;
         f32 maxD = -s_MaxF32;
         for(usize vi = 0u; vi < vCount; ++vi){
-            const f32 d = Vector3Dot(nIn, VectorSingle(scratch.transformedVerts[vi])).x - pOff;
+            const f32 d = Dot(nIn.xyz, VectorSingle(scratch.transformedVerts[vi]).xyz) - pOff;
             minD = Min(minD, d);
             maxD = Max(maxD, d);
         }
@@ -2741,7 +2741,7 @@ b8 TryComputeExactBoxSubmersionForShape(
         const VectorSingle p0(scratch.vertsA[startOff]);
         const VectorSingle p1(scratch.vertsA[startOff + 1u]);
         const VectorSingle p2(scratch.vertsA[startOff + 2u]);
-        if(Vector3Dot(Cross(p1 - p0, p2 - p0), p0 - hullCent).x < 0.0f){
+        if(Dot(Cross(p1 - p0, p2 - p0).xyz, (p0 - hullCent).xyz) < 0.0f){
             for(u32 vi = 0u; vi < vCnt / 2u; ++vi){
                 const u32 opp = vCnt - 1u - vi;
                 const f32x4 tmp = scratch.vertsA[startOff + vi];
@@ -2778,8 +2778,8 @@ b8 TryComputeExactBoxSubmersionForShape(
                 const u32 ni = (vi + 1u) % fCnt;
                 const VectorSingle a(scratch.vertsA[fStart + vi]);
                 const VectorSingle b(scratch.vertsA[fStart + ni]);
-                const f32 da = Vector3Dot(nIn, a).x - pOff;
-                const f32 db = Vector3Dot(nIn, b).x - pOff;
+                const f32 da = Dot(nIn.xyz, a.xyz) - pOff;
+                const f32 db = Dot(nIn.xyz, b.xyz) - pOff;
                 if(da < -eps)
                     anyStrictlyOutside = true;
                 else if(da > eps)
@@ -2787,7 +2787,7 @@ b8 TryComputeExactBoxSubmersionForShape(
                 else{
                     b8 dupOn = false;
                     for(usize oi = 0u; oi < scratch.onPlanePts.size(); ++oi){
-                        if(Vector3LengthSq(VectorSingle(a - VectorSingle(scratch.onPlanePts[oi]), 0.0f)).x <= 1.0e-10f){
+                        if(LengthSq(VectorSingle(a - VectorSingle(scratch.onPlanePts[oi]), 0.0f).xyz) <= 1.0e-10f){
                             dupOn = true;
                             break;
                         }
@@ -2803,7 +2803,7 @@ b8 TryComputeExactBoxSubmersionForShape(
                     scratch.clippedPoly.push_back(f32x4(inter, 0.0f));
                     b8 dupCap = false;
                     for(usize ci = 0u; ci < scratch.capPts.size(); ++ci){
-                        if(Vector3LengthSq(VectorSingle(inter - VectorSingle(scratch.capPts[ci]), 0.0f)).x <= 1.0e-10f){
+                        if(LengthSq(VectorSingle(inter - VectorSingle(scratch.capPts[ci]), 0.0f).xyz) <= 1.0e-10f){
                             dupCap = true;
                             break;
                         }
@@ -2829,7 +2829,7 @@ b8 TryComputeExactBoxSubmersionForShape(
                 const VectorSingle op(scratch.onPlanePts[oi]);
                 b8 dupCap = false;
                 for(usize ci = 0u; ci < scratch.capPts.size(); ++ci){
-                    if(Vector3LengthSq(VectorSingle(op - VectorSingle(scratch.capPts[ci]), 0.0f)).x <= 1.0e-10f){
+                    if(LengthSq(VectorSingle(op - VectorSingle(scratch.capPts[ci]), 0.0f).xyz) <= 1.0e-10f){
                         dupCap = true;
                         break;
                     }
@@ -2853,14 +2853,14 @@ b8 TryComputeExactBoxSubmersionForShape(
             for(usize i = 1u; i < scratch.capPts.size(); ++i){
                 const f32x4 key = scratch.capPts[i];
                 const VectorSingle relK = VectorSingle(key) - capCenter;
-                const f32 uK = Vector3Dot(relK, tU).x;
-                const f32 vK = Vector3Dot(relK, tV).x;
+                const f32 uK = Dot(relK.xyz, tU.xyz);
+                const f32 vK = Dot(relK.xyz, tV.xyz);
                 const b8 upK = (vK > 0.0f) || (vK == 0.0f && uK >= 0.0f);
                 usize j = i;
                 while(j > 0u){
                     const VectorSingle relJ = VectorSingle(scratch.capPts[j - 1u]) - capCenter;
-                    const f32 uJ = Vector3Dot(relJ, tU).x;
-                    const f32 vJ = Vector3Dot(relJ, tV).x;
+                    const f32 uJ = Dot(relJ.xyz, tU.xyz);
+                    const f32 vJ = Dot(relJ.xyz, tV.xyz);
                     const b8 upJ = (vJ > 0.0f) || (vJ == 0.0f && uJ >= 0.0f);
                     b8 kBeforeJ = false;
                     if(upK != upJ)
@@ -2908,7 +2908,7 @@ b8 TryComputeExactBoxSubmersionForShape(
         for(u32 ti = 1u; ti + 1u < fCnt; ++ti){
             const VectorSingle v1 = VectorSingle(scratch.vertsA[fStart + ti]) - refPt;
             const VectorSingle v2 = VectorSingle(scratch.vertsA[fStart + ti + 1u]) - refPt;
-            const f32 tet6 = Vector3Dot(v0, Cross(v1, v2)).x;
+            const f32 tet6 = Dot(v0.xyz, Cross(v1, v2).xyz);
             vol6 += tet6;
             const VectorSingle tetCent = refPt + (v0 + v1 + v2) * 0.25f;
             weightedSum = weightedSum + tetCent * tet6;
@@ -3037,7 +3037,7 @@ void AccumulateShapeSubmersion(
             const VectorSingle fc = VectorSingle(fluid.surfaceNormalOffset, 0.0f);
             const f32 rf = Max(1.0e-4f, fluid.surfaceNormalOffset.w);
             const VectorSingle delta = fc - wc;
-            const f32 dist = Vector3Length(VectorSingle(delta, 0.0f)).x;
+            const f32 dist = Length(VectorSingle(delta, 0.0f).xyz);
             if(dist >= r + rf)
                 return;
             if(dist + r <= rf){
@@ -3202,7 +3202,7 @@ void AccumulateShapeSubmersion(
         in SdfShape sdfShape = world.m_sdfShapes[shape.geometryIndex];
         const VectorSingle stepSdf = span * 0.25f;
         const VectorSingle baseSdf = bMin + stepSdf * 0.5f;
-        const f32 cellDiag = Max(Vector3Length(stepSdf).x, 1.0e-4f);
+        const f32 cellDiag = Max(Length(stepSdf.xyz), 1.0e-4f);
         const VectorSingle invScale = VectorSingle(1.0f / Max(1.0e-4f, parentScale.x), 1.0f / Max(1.0e-4f, parentScale.y), 1.0f / Max(1.0e-4f, parentScale.z), 0.0f);
         const VectorSingle localBaseSdf = InverseTransformPointValues(xfPos, xfRot, baseSdf) * invScale;
         const VectorSingle lStepX = Vector3InverseRotate(VectorSingle(stepSdf.x, 0.0f, 0.0f, 0.0f), xfRot) * invScale;
@@ -3378,12 +3378,12 @@ FluidSubmersionResult ComputeBodySubmersionEstimateWithNormalAndBasisScratch(
                 const VectorSingle sCenter = VectorSingle(fluid.surfaceNormalOffset, 0.0f);
                 const f32 sRadius = Max(0.0f, fluid.surfaceNormalOffset.w);
                 const VectorSingle nearPt = Clamp(sCenter, bMin, bMax);
-                if(Vector3LengthSq(VectorSingle(nearPt - sCenter, 0.0f)).x >= sRadius * sRadius){
+                if(LengthSq(VectorSingle(nearPt - sCenter, 0.0f).xyz) >= sRadius * sRadius){
                     dry = true;
                 }
                 else{
                     const VectorSingle farD = Max(Abs(sCenter - bMin), Abs(bMax - sCenter));
-                    if(Vector3LengthSq(VectorSingle(farD, 0.0f)).x < sRadius * sRadius)
+                    if(LengthSq(VectorSingle(farD, 0.0f).xyz) < sRadius * sRadius)
                         fullSub = true;
                 }
             }
@@ -3393,9 +3393,9 @@ FluidSubmersionResult ComputeBodySubmersionEstimateWithNormalAndBasisScratch(
                 const VectorSingle minCorner = VectorSelect(bMax, bMin, negMask);
                 const f32 surfOff = fluid.surfaceNormalOffset.w;
                 const f32 totalAmp = gerstnerMaxAmp + dynWavePad;
-                if((surfOff + totalAmp) - Vector3Dot(maxCorner, surfNorm).x <= 0.0f)
+                if((surfOff + totalAmp) - Dot(maxCorner.xyz, surfNorm.xyz) <= 0.0f)
                     dry = true;
-                else if((surfOff - totalAmp) - Vector3Dot(minCorner, surfNorm).x > 0.0f)
+                else if((surfOff - totalAmp) - Dot(minCorner.xyz, surfNorm.xyz) > 0.0f)
                     fullSub = true;
             }
         }
@@ -3755,24 +3755,24 @@ b8 ComputeFluidBodyWrenchWithSubmersion(
     if(addedMass > 1.0e-7f){
         const f32 rSq = Max(Pow(Max(sub.submergedVolume * 0.2387324f, 1.0e-6f), 2.0f / 3.0f), 1.0e-4f);
         const f32 addedInertia = addedMass * 0.4f * rSq;
-        const f32 tLenSq = Vector3LengthSq(totalTorque).x;
+        const f32 tLenSq = LengthSq(totalTorque.xyz);
         if(tLenSq > 1.0e-12f){
             const VectorSingle tAxis = totalTorque * Rsqrt(VectorSingle(tLenSq)).x;
-            const f32 axisInvI = Vector3Dot(tAxis, Matrix3MulVec(Matrix3FromSymMat3(sim.invInertiaWorld), tAxis)).x;
+            const f32 axisInvI = Dot(tAxis.xyz, Matrix3MulVec(Matrix3FromSymMat3(sim.invInertiaWorld), tAxis).xyz);
             if(axisInvI > 1.0e-10f){
                 const f32 bodyAxisI = 1.0f / axisInvI;
                 totalTorque = totalTorque * (bodyAxisI / (bodyAxisI + addedInertia));
             }
         }
     }
-    const f32 angSpeedSq = Vector3LengthSq(VectorSingle(angV, 0.0f)).x;
+    const f32 angSpeedSq = LengthSq(VectorSingle(angV, 0.0f).xyz);
     if(angSpeedSq > 1.0e-10f){
         const f32 invAngSpeed = Rsqrt(VectorSingle(angSpeedSq)).x;
         const f32 angSpeed = angSpeedSq * invAngSpeed;
         const VectorSingle angDir = angV * invAngSpeed;
         const f32 rawTorqueMag = fluid.angularDrag * sub.submergedFraction * Max(0.1f, sim.maxExtent()) * angSpeed;
         f32 clampedTorqueMag = rawTorqueMag;
-        const f32 kInvI = Vector3Dot(angDir, Matrix3MulVec(Matrix3FromSymMat3(sim.invInertiaWorld), angDir)).x;
+        const f32 kInvI = Dot(angDir.xyz, Matrix3MulVec(Matrix3FromSymMat3(sim.invInertiaWorld), angDir).xyz);
         if(kInvI > 1.0e-10f){
             const f32 maxSafeTorque = (1.0f / kInvI) * angSpeed * invDt * 0.9f;
             clampedTorqueMag = Min(rawTorqueMag, maxSafeTorque);
@@ -3818,7 +3818,7 @@ b8 IsForceFieldPointOccluded(
     }
     else if(field.type == ForceFieldType::Vortex){
         const VectorSingle vOrigin(field.originOrDirection, 0.0f);
-        rayOrig = vOrigin + hoistedDir * Vector3Dot(pos - vOrigin, hoistedDir).x;
+        rayOrig = vOrigin + hoistedDir * Dot((pos - vOrigin).xyz, hoistedDir.xyz);
         hasOcclRay = true;
     }
     else if(
@@ -3844,7 +3844,7 @@ b8 IsForceFieldPointOccluded(
     }
     if(hasOcclRay){
         const VectorSingle rayTrans = pos - rayOrig;
-        if(Vector3LengthSq(VectorSingle(rayTrans, 0.0f)).x > 1.0e-6f){
+        if(LengthSq(VectorSingle(rayTrans, 0.0f).xyz) > 1.0e-6f){
             RayCastInput rayIn;
             rayIn.origin = f32x4(rayOrig, 0.0f);
             rayIn.translation = f32x4(rayTrans, 0.0f);
@@ -4139,8 +4139,8 @@ void TryWakeFluidSleepingBody(
         wf = wf * budgetScale;
         wt = wt * budgetScale;
         const f32 bodyMass = 1.0f / Max(1.0e-6f, sSim.invMass());
-        const f32 fAcc = Vector3Length(wf).x / bodyMass;
-        const f32 tNorm = Vector3Length(wt).x / Max(0.1f, sSim.maxExtent());
+        const f32 fAcc = Length(wf.xyz) / bodyMass;
+        const f32 tNorm = Length(wt.xyz) / Max(0.1f, sSim.maxExtent());
         if(fAcc < tol && tNorm < tol){
             if(staticSig != 0u)
                 reconcileScratch.settledSleepBodyPoses[fluidIndex].insert_or_assign(bodyKey, poseSig);
@@ -4156,7 +4156,7 @@ void TryWakeFluidSleepingBody(
             FluidCandidateSample ws;
             ws.bodyId = world.makeBodyId(bIdx);
             ws.submergedFraction = wSub.submergedFraction * budgetScale;
-            ws.impactSpeed = Max(0.0f, -Vector3Dot(VectorSingle(sSt.linearVelocity), impactNorm).x);
+            ws.impactSpeed = Max(0.0f, -Dot(VectorSingle(sSt.linearVelocity).xyz, impactNorm.xyz));
             ws.impactImpulse = bodyMass * ws.impactSpeed;
             ws.cob = wSub.centerOfBuoyancy;
             ws.localSurfNorm = f32x4(impactNorm, 0.0f);
@@ -4601,7 +4601,7 @@ void ApplyFluidSampleForAwakeBody(
         const VectorSingle impactNorm = ResolveFluidSampleImpactNormal(fluidRef, surfNorm, sub, timeSec);
         cs.bodyId = worldRef.makeBodyId(sim.bodyId);
         cs.submergedFraction = sub.submergedFraction * budgetScale;
-        cs.impactSpeed = Max(0.0f, -Vector3Dot(VectorSingle(st.linearVelocity), impactNorm).x);
+        cs.impactSpeed = Max(0.0f, -Dot(VectorSingle(st.linearVelocity).xyz, impactNorm.xyz));
         cs.impactImpulse = bodyMass * cs.impactSpeed;
         cs.cob = sub.centerOfBuoyancy;
         cs.localSurfNorm = f32x4(impactNorm, 0.0f);
@@ -5011,8 +5011,8 @@ b8 ApplyFluidVolumeToSingleBodyPrepared(
 
     if(b.setIndex != s_AwakeSetIndex){
         const f32 bodyMass = 1.0f / Max(1.0e-6f, sSim.invMass());
-        const f32 fAcc = Vector3Length(f).x / bodyMass;
-        const f32 tNorm = Vector3Length(t).x / Max(0.1f, sSim.maxExtent());
+        const f32 fAcc = Length(f.xyz) / bodyMass;
+        const f32 tNorm = Length(t.xyz) / Max(0.1f, sSim.maxExtent());
         const f32 tol = Max(0.0f, fluid.sleepWrenchTolerance);
         if(fAcc < tol && tNorm < tol)
             return false;
@@ -5178,8 +5178,8 @@ class PhysicsEnvironment{
         if(depth < -safeRadius)
             return;
         const VectorSingle relV(velocity - flowV, 0.0f);
-        const f32 relSpeed = Vector3Length(relV).x;
-        const f32 entrySpeed = Max(-Vector3Dot(relV, surfN).x, 0.0f) + 0.25f * relSpeed;
+        const f32 relSpeed = Length(relV.xyz);
+        const f32 entrySpeed = Max(-Dot(relV.xyz, surfN.xyz), 0.0f) + 0.25f * relSpeed;
         if(fl.hasDynamicWaveGrid()){
             const f32 imp = Clamp(safeMass * entrySpeed * fl.waveImpulseScale, 0.0f, Max(0.05f, fl.waveMaxAmplitude));
             if(imp > 1.0e-5f)

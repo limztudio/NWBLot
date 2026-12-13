@@ -31,14 +31,14 @@ const StringView s_ColorsStreamLabelText = "colors";
 b8 IsValidMeshDirectionVector(in VectorSingle direction){
     if(!IsFinite(direction.xyz))
         return false;
-    const VectorSingle difference = Vector3LengthSq(direction) - VectorSingle(1.0f);
+    const VectorSingle difference = VectorSingle(LengthSq(direction.xyz)) - VectorSingle(1.0f);
     return Abs(difference).x <= s_DirectionLengthTolerance;
 }
 
 b8 IsValidMeshTangentVector(in VectorSingle tangent){
     if(!IsFinite(tangent))
         return false;
-    const VectorSingle lengthDifference = Vector3LengthSq(tangent) - VectorSingle(1.0f);
+    const VectorSingle lengthDifference = VectorSingle(LengthSq(tangent.xyz)) - VectorSingle(1.0f);
     if(!(Abs(lengthDifference).x <= s_DirectionLengthTolerance))
         return false;
     const VectorSingle handednessDifference = Abs(tangent.wwww) - VectorSingle(1.0f);

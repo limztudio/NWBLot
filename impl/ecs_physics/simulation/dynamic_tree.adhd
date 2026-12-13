@@ -492,7 +492,7 @@ class DynamicTree{
 
         f32 maxDistSq = initialMaxDistance * initialMaxDistance;
         const VectorSingle rootDiff = Max(Max(VectorSingle(rootNode.aabbMinUser, 0.0f) - queryPoint, queryPoint - VectorSingle(rootNode.aabbMaxLayer, 0.0f)), VectorSingle(0.0f));
-        const f32 rootDistSq = Vector3LengthSq(rootDiff).x;
+        const f32 rootDistSq = LengthSq(rootDiff.xyz);
         if(rootDistSq > maxDistSq)
             return;
         if(rootNode.isLeaf()){
@@ -533,7 +533,7 @@ class DynamicTree{
                             && (requiredNodeFlags == 0u || (child.nodeFlags & requiredNodeFlags) != 0u)
                         ){
                             const VectorSingle cDiff = Max(Max(VectorSingle(child.aabbMinUser, 0.0f) - queryPoint, queryPoint - VectorSingle(child.aabbMaxLayer, 0.0f)), VectorSingle(0.0f));
-                            const f32 dSq = Vector3LengthSq(cDiff).x;
+                            const f32 dSq = LengthSq(cDiff.xyz);
                             if(dSq <= maxDistSq){
                                 hits[ci] = true;
                                 dSqs[ci] = dSq;

@@ -54,6 +54,11 @@ void AppendIntSimdLaneExtract(MString& out, MStringView varName, u32 lane, b8 is
 [[nodiscard]] MStringView MapBuiltinMathFunction(MStringView name)noexcept;
 [[nodiscard]] MStringView MapSimdRegisterCall(MStringView callee)noexcept;
 [[nodiscard]] MStringView MapSimdScalarReductionSuffix(MStringView callee)noexcept;
+[[nodiscard]] inline MStringView SimdScalarReductionSuffixForCall(const Expr& call)noexcept{
+    if(call.lhs->text == "Cross" && SimdMathCallLanes(call) == 2u)
+        return "Cross";
+    return MapSimdScalarReductionSuffix(call.lhs->text);
+}
 [[nodiscard]] b8 IsSimdScalarReductionFunction(MStringView callee)noexcept;
 [[nodiscard]] b8 IsSimdZeroPreservingCall(MStringView callee)noexcept;
 [[nodiscard]] MStringView MapSimdUnaryFloatIntrinsic(MStringView callee, b8 isDouble)noexcept;

@@ -189,7 +189,7 @@ f32 GatherBoundaryValue(in VectorSingle position, in b8 validateCell){
             if(validateCell && !NwbSurfelSameCell(record.cell, visitedCell))
                 continue;
             const VectorSingle delta = biasedPositionVec - VectorSingle(record.position.x, record.position.y, record.position.z, 0.0f);
-            const f32 distance = VectorSqrt(Vector3LengthSq(delta)).x;
+            const f32 distance = Length(delta.xyz);
             const VectorSingle rawWeight(1.0f - (distance / s_ShaderSurfelDefaultRadius));
             const f32 weight = VectorSelect(VectorSingle(0.0f), rawWeight, VectorGreater(rawWeight, VectorSingle(0.0f))).x;
             irradiance += record.radiance * weight;

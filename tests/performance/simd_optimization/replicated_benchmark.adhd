@@ -162,11 +162,11 @@ VectorDouble ReplicatedKernelReplicatedATan2(in VectorDouble y, in VectorDouble 
 
 VectorDouble ReplicatedKernelDot<const u32 Dimension>(in VectorDouble lhs, in VectorDouble rhs){
     if(Dimension == 2u)
-        return VectorDouble2Dot(lhs, rhs);
+        return VectorDouble(Dot(lhs.xy, rhs.xy));
     else if(Dimension == 3u)
-        return VectorDouble3Dot(lhs, rhs);
+        return VectorDouble(Dot(lhs.xyz, rhs.xyz));
     else
-        return VectorDouble4Dot(lhs, rhs);
+        return VectorDouble(Dot(lhs, rhs));
 }
 
 VectorDouble ReplicatedKernelReciprocalLength<const u32 Dimension>(in VectorDouble value){
@@ -203,7 +203,7 @@ VectorDouble ReplicatedKernelQuaternionLn<const b8 Candidate>(in VectorDouble va
 }
 
 VectorDouble ReplicatedKernelQuaternionExp<const b8 Candidate>(in VectorDouble value){
-    const VectorDouble theta = VectorDouble3Length(value);
+    const VectorDouble theta = VectorDouble(Length(value.xyz));
     VectorDouble sine = VectorDoubleZero();
     VectorDouble cosine = VectorDoubleZero();
     if(Candidate)
@@ -256,11 +256,11 @@ VectorDouble ReplicatedKernelLength<const u32 Dimension, const b8 Reciprocal, co
         return ReplicatedKernelReciprocalLength<Dimension>(value);
     else{
         if(Dimension == 2u)
-            return VectorDouble2Length(value);
+            return VectorDouble(Length(value.xy));
         else if(Dimension == 3u)
-            return VectorDouble3Length(value);
+            return VectorDouble(Length(value.xyz));
         else
-            return VectorDouble4Length(value);
+            return VectorDouble(Length(value));
     }
 }
 
@@ -340,11 +340,11 @@ VectorDouble ReplicatedKernelProductionValue<const u32 KindIndex, const b8 Estim
     else if(KindIndex == 8u)
         return QuaternionDoubleSlerp(lhs, rhs, 0.375);
     else if(KindIndex == 9u)
-        return VectorDouble2Length(lhs);
+        return VectorDouble(Length(lhs.xy));
     else if(KindIndex == 10u)
-        return VectorDouble3Length(lhs);
+        return VectorDouble(Length(lhs.xyz));
     else if(KindIndex == 11u)
-        return VectorDouble4Length(lhs);
+        return VectorDouble(Length(lhs));
     else if(KindIndex == 12u)
         return VectorDouble2ReciprocalLength(lhs);
     else if(KindIndex == 13u)

@@ -185,7 +185,7 @@ namespace __hidden_simd_lane_zero_analysis{
             switch(FindSimdLaneZeroRule(callee)){
             case SimdLaneZeroRuleKind::Preserve2Or3LanesFromArg0:{
                 if(expr.arguments.size() == 1u && expr.arguments[0]){
-                    const u32 effLanes = SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[0], symbols);
+                    const u32 effLanes = SimdMathCallLanes(expr);
                     if(effLanes >= 2u && effLanes <= 3u)
                         return effLanes;
                     return 4u;
@@ -194,10 +194,7 @@ namespace __hidden_simd_lane_zero_analysis{
             }
             case SimdLaneZeroRuleKind::AtLeast3LanesFromTwoArgs:{
                 if(expr.arguments.size() == 2u && expr.arguments[0] && expr.arguments[1]){
-                    const u32 eff0 = SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[0], symbols);
-                    const u32 eff1 = SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[1], symbols);
-                    const u32 effLanes = eff0 > eff1 ? eff0 : eff1;
-                    if(effLanes >= 3u)
+                    if(SimdMathCallLanes(expr) == 3u)
                         return 3u;
                     return 4u;
                 }

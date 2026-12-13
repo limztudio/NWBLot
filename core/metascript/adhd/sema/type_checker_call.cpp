@@ -30,6 +30,30 @@ NWB_ADHD_BEGIN
 
 namespace __hidden_adhd_type_checker_call{
 
+[[nodiscard]] b8 DescribeRetiredSimdCall(const MStringView name, MString& msg){
+    const usize dimension = name.starts_with("VectorDouble") ? MStringView("VectorDouble").size() : MStringView("Vector").size();
+    if(name.size() <= dimension || name[dimension] < '2' || name[dimension] > '4')
+        return false;
+    const MStringView op = name.substr(dimension + 1u);
+    const b8 binary = op == "Dot" || op == "Cross" || op == "Refract";
+    if(!binary && op != "Length" && op != "LengthSq" && op != "Normalize" && op != "IsFinite" && op != "IsInfinite" && op != "IsNaN")
+        return false;
+    const MStringView mask = name[dimension] == '2' ? ".xy" : (name[dimension] == '3' ? ".xyz" : "");
+    msg.append("'").append(name).append("' is retired in ADHD. Use '");
+    msg.append(op == "IsInfinite" ? MStringView("IsInf") : op).append("(");
+    if(binary){
+        msg.append("lhs").append(mask).append(", rhs").append(mask);
+        if(op == "Refract")
+            msg.append(", eta");
+    }
+    else
+        msg.append("value").append(mask);
+    msg.append(")'");
+    if(op == "Dot" || op == "Length" || op == "LengthSq" || (op == "Cross" && name[dimension] == '2'))
+        msg.append(" for a scalar result");
+    return true;
+}
+
 [[nodiscard]] b8 IsGpuDispatchInterfaceOuterCall(const Expr& expr)noexcept{
     return expr.kind == ExprKind::Call
         && expr.lhs
@@ -746,6 +770,16 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
             const TypeRef* lhsTypeRef = inferExprTypeRef(ownerClass, &method, *expr.lhs, scope);
             invokedFuncType = m_symbols.unwrapTypeAlias(lhsTypeRef);
             calleeSignatureKnown = (invokedFuncType && invokedFuncType->isFuncType);
+        }
+    }
+    if(!calleeSignatureKnown && expr.lhs && (expr.lhs->kind == ExprKind::Identifier || expr.lhs->kind == ExprKind::ScopeAccess)){
+        const MStringView name = expr.lhs->scopeChain.empty() ? expr.lhs->text : expr.lhs->scopeChain.back();
+        if(name.starts_with("Vector")){
+            MString msg(m_arena);
+            if(__hidden_adhd_type_checker_call::DescribeRetiredSimdCall(name, msg)){
+                reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
+                return false;
+            }
         }
     }
     if(m_parallelDepth > 0u && localCallable && localCallable->lambdaExpr && localCallable->lambdaExpr->hasMutContainerCapture && localCallable->declaredParallelDepth < m_parallelDepth){

@@ -54,7 +54,7 @@ b8 ValidSkinInfluenceWeights(in VectorSingle weights){
         || weights.w < 0.0f
     )
         return false;
-    const VectorSingle sum = Vector4Dot(weights, VectorSingle(1.0f));
+    const VectorSingle sum = VectorSingle(Dot(weights, VectorSingle(1.0f)));
     if(!IsFinite(sum))
         return false;
     const VectorSingle difference = sum - VectorSingle(1.0f);

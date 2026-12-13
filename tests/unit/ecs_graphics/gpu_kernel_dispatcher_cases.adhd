@@ -2333,3 +2333,68 @@ NWB_ADHD_GTEST(EcsGraphics, SharedIntegerCpuGpuParity, VerifySharedIntegerCpuGpu
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+[gpu_kernel(1)]
+void SharedSimdSwizzles(in GpuSpan<f32x4> inputs, mut GpuSpan<f32> results){
+    const VectorSingle a = VectorSingle(inputs[0u]);
+    const VectorSingle b = VectorSingle(inputs[1u]);
+    const VectorSingle normal = Normalize(a.xy);
+    const VectorSingle perpendicular = Cross(a.xyz, b.xyz);
+    results[0u] = Dot(a.xy, b.xy);
+    results[1u] = Dot(a.xyz, b.xyz);
+    results[2u] = Dot(a, b);
+    results[3u] = Dot(a.zyx, b.xyz);
+    results[4u] = Dot((a - b).xyz, b.xyz);
+    results[5u] = LengthSq(a.xyz);
+    results[6u] = Length(a.xy - b.xy);
+    results[7u] = Cross(a.xy, b.xy);
+    results[8u] = perpendicular.x;
+    results[9u] = perpendicular.y;
+    results[10u] = perpendicular.z;
+    results[11u] = perpendicular.w;
+    results[12u] = normal.x;
+    results[13u] = normal.y;
+    results[14u] = normal.z;
+    results[15u] = normal.w;
+}
+
+void VerifySharedSimdSwizzles(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        mut Device device = session.device();
+        CompiledTestShaderLibrary shaderLib;
+        GpuKernelPipelineCache kernelCache(graphics);
+        ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
+
+        const Array<f32x4, 2u> inputs(f32x4(3.0f, 4.0f, 12.0f, 7.0f), f32x4(2.0f, -3.0f, 5.0f, 11.0f));
+        const Array<f32, 16u> expected(
+            -6.0f, 54.0f, 131.0f, 27.0f, 16.0f, 169.0f, Sqrt(50.0f), -17.0f,
+            56.0f, 9.0f, -17.0f, 0.0f, 0.6f, 0.8f, 0.0f, 0.0f
+        );
+        Vector<f32> cpu(expected.size(), -1.0f);
+        Vector<f32> gpu(expected.size(), -1.0f);
+        GpuRunCpu(SharedSimdSwizzles, 1u, inputs, cpu);
+        {
+            GpuGraphComputeScope scope(graphics, kernelCache, "unit.shared_simd_swizzles");
+            const Expected<GpuTaskId> task = GpuGraphDispatch(scope, SharedSimdSwizzles, 1u, inputs, gpu);
+            ASSERT_TRUE(task.has_value());
+            ASSERT_TRUE(scope.executeAndSync());
+        }
+        for(usize i = 0u; i < expected.size(); ++i){
+            EXPECT_NEAR(cpu[i], expected[i], 0.00001f);
+            EXPECT_NEAR(gpu[i], expected[i], 0.00001f);
+        }
+        kernelCache.reset();
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, SharedSimdSwizzles, VerifySharedSimdSwizzles)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

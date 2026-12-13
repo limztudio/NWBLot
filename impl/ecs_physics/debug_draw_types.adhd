@@ -152,7 +152,7 @@ PhysicsDebugFrustumPlanesSoa BuildDebugFrustumPlanesSoa(in Array<f32x4, 6u> plan
 }
 
 f32x4 NormalizeDebugFrustumPlane(in VectorSingle rawNormal, in f32 rawDist){
-    const VectorSingle lenSq = Vector3LengthSq(VectorSingle(rawNormal, 0.0f));
+    const VectorSingle lenSq = VectorSingle(LengthSq(VectorSingle(rawNormal, 0.0f).xyz));
     if(!IsFinite(lenSq) || lenSq.x <= s_NormalizeEpsilonSq)
         return f32x4(0.0f, 0.0f, 0.0f, 1.0f);
     const VectorSingle invLen = Rsqrt(lenSq);
@@ -258,9 +258,9 @@ class PhysicsDebugScreenProjector{
         const VectorSingle camPos = basis[3u];
         const VectorSingle rScaled = right * projection.projectionParams.x;
         const VectorSingle uScaled = up * projection.projectionParams.y;
-        const f32 negDotRight = -Vector3Dot(camPos, rScaled).x;
-        const f32 negDotUp = -Vector3Dot(camPos, uScaled).x;
-        const f32 negDotForward = -Vector3Dot(camPos, forward).x;
+        const f32 negDotRight = -Dot(camPos.xyz, rScaled.xyz);
+        const f32 negDotUp = -Dot(camPos.xyz, uScaled.xyz);
+        const f32 negDotForward = -Dot(camPos.xyz, forward.xyz);
         this.m_projCol0 = f32x4(rScaled.x, uScaled.x, forward.x, 0.0f);
         this.m_projCol1 = f32x4(rScaled.y, uScaled.y, forward.y, 0.0f);
         this.m_projCol2 = f32x4(rScaled.z, uScaled.z, forward.z, 0.0f);
@@ -304,10 +304,10 @@ class PhysicsDebugScreenProjector{
         const VectorSingle rawFar = r3 - r2;
 
         if(
-            Vector3LengthSq(VectorSingle(rawLeft, 0.0f)).x <= s_NormalizeEpsilonSq
-            || Vector3LengthSq(VectorSingle(rawRight, 0.0f)).x <= s_NormalizeEpsilonSq
-            || Vector3LengthSq(VectorSingle(rawBottom, 0.0f)).x <= s_NormalizeEpsilonSq
-            || Vector3LengthSq(VectorSingle(rawTop, 0.0f)).x <= s_NormalizeEpsilonSq
+            LengthSq(VectorSingle(rawLeft, 0.0f).xyz) <= s_NormalizeEpsilonSq
+            || LengthSq(VectorSingle(rawRight, 0.0f).xyz) <= s_NormalizeEpsilonSq
+            || LengthSq(VectorSingle(rawBottom, 0.0f).xyz) <= s_NormalizeEpsilonSq
+            || LengthSq(VectorSingle(rawTop, 0.0f).xyz) <= s_NormalizeEpsilonSq
         )
             return;
 

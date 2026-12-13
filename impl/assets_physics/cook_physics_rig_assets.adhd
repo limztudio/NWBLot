@@ -627,7 +627,7 @@ b8 BuildSoftBodyFromExternalTetMesh(
         const VectorSingle vp1(outSb.particles[p1].position);
         const VectorSingle vp2(outSb.particles[p2].position);
         const VectorSingle vp3(outSb.particles[p3].position);
-        if(Vector3Dot(vp1 - vp0, Vector3Cross(vp2 - vp0, vp3 - vp0)).x < 0.0f){
+        if(Dot((vp1 - vp0).xyz, Cross((vp2 - vp0).xyz, (vp3 - vp0).xyz).xyz) < 0.0f){
             const u32 tmp = p1;
             p1 = p2;
             p2 = tmp;
@@ -704,7 +704,7 @@ b8 BuildSoftBodyFromExternalTetMesh(
         const VectorSingle d(outSb.particles[rec.opp].position);
         SoftBodyTriangle st;
         st.p0 = rec.i0;
-        if(Vector3Dot(Vector3Cross(b - a, c - a), d - a).x > 0.0f){
+        if(Dot(Cross((b - a).xyz, (c - a).xyz).xyz, (d - a).xyz) > 0.0f){
             st.p1 = rec.i2;
             st.p2 = rec.i1;
         }

@@ -560,6 +560,24 @@ template<typename UnwrapTypeFn, typename ResolveBaseNameFn, typename IsKnownPort
 [[nodiscard]] b8 IsAssetHandleType(MStringView name)noexcept;
 [[nodiscard]] b8 CheckSwizzlePattern(MStringView text, u32 maxLanes, b8& outIsPattern, b8& outValidLanes)noexcept;
 
+[[nodiscard]] inline u32 SimdMathOperandLanes(const Expr& operand)noexcept{
+    if(operand.isSwizzle && operand.text.size() >= 2u)
+        return static_cast<u32>(operand.text.size());
+    if(operand.kind == ExprKind::Unary && operand.lhs)
+        return SimdMathOperandLanes(*operand.lhs);
+    if(operand.kind == ExprKind::Binary && operand.lhs && operand.rhs)
+        return Min(SimdMathOperandLanes(*operand.lhs), SimdMathOperandLanes(*operand.rhs));
+    return 4u;
+}
+
+[[nodiscard]] inline u32 SimdMathCallLanes(const Expr& call)noexcept{
+    const u32 lhs = !call.arguments.empty() && call.arguments[0] ? SimdMathOperandLanes(*call.arguments[0]) : 4u;
+    const u32 rhs = call.arguments.size() >= 2u && call.arguments[1] ? SimdMathOperandLanes(*call.arguments[1]) : 4u;
+    if(call.lhs && call.lhs->text == "Cross")
+        return lhs == 2u && rhs == 2u ? 2u : 3u;
+    return Min(lhs, rhs);
+}
+
 [[nodiscard]] b8 IsVoidTypeRef(const TypeRef* ref)noexcept;
 
 [[nodiscard]] i32 ScoreCallableParams(const SymbolTable& symbols, Span<const ParamDecl> params, Span<const MStringView> argTypeNames, Span<const u8> argIsMut)noexcept;

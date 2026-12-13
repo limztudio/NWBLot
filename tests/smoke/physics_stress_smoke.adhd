@@ -288,7 +288,7 @@ f32 ComputeVec3MaxDiff(in VectorSingle a, in VectorSingle b){
 }
 
 f32 ComputeQuatAbsDot(in VectorSingle a, in VectorSingle b){
-    return Abs(Vector4Dot(a, b)).x;
+    return Abs(Dot(a, b));
 }
 
 b8 BuildNonBoxTaperedHull(mut HullShape outHull){
@@ -1967,13 +1967,13 @@ b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
             !IsFinite(VectorSingle(nearVel))
             || nearVel.x <= 1.0f
             || nearVel.y <= 0.4f
-            || Vector3Length(VectorSingle(farVel)).x >= 1.0e-4f
+            || Length(VectorSingle(farVel).xyz) >= 1.0e-4f
         ){
             error(
                 "PhysicsStressSmoke: applyExplosionDefGpu velocity check failed (near=({:.3f},{:.3f}) farMag={:.4f})"
                 , nearVel.x
                 , nearVel.y
-                , Vector3Length(VectorSingle(farVel)).x
+                , Length(VectorSingle(farVel).xyz)
             );
             return false;
         }

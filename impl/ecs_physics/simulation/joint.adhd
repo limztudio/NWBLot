@@ -301,7 +301,7 @@ VectorSingle ComputePathTargetRelativeRotation(in JointConstraint jc, in VectorS
     const VectorSingle baseB = SafeNormalizeVec3(jc.localAxisB(), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     const VectorSingle dir0 = SafeNormalizeVec3(Vector3Rotate(baseB, qRef), baseB);
     const VectorSingle tLoc = SafeNormalizeVec3(tanLocal, dir0);
-    const f32 dotD = Vector3Dot(dir0, tLoc).x;
+    const f32 dotD = Dot(dir0.xyz, tLoc.xyz);
     if(dotD >= 1.0f - 1.0e-6f)
         return qRef;
     VectorSingle qAlign(0.0f, 0.0f, 0.0f, 1.0f);
@@ -785,25 +785,25 @@ f32 ComputeGearOrRackStepPhaseFromRefs(
         }
         const VectorSingle relThetaA = VectorSingle(thetaDeltaA - thetaDeltaRefA, 0.0f);
         const VectorSingle relThetaB = VectorSingle(thetaDeltaB - thetaDeltaRefB, 0.0f);
-        return Vector3Dot(relThetaA, axisA).x + jc.ratio * Vector3Dot(relThetaB, axisB).x;
+        return Dot(relThetaA.xyz, axisA.xyz) + jc.ratio * Dot(relThetaB.xyz, axisB.xyz);
     }
 
     if(!jc.hasRefA && !jc.hasRefB){
         const VectorSingle thetaDeltaA = ExtractRotationAngleVec(deltaRotA);
-        const f32 linStep = Vector3Dot((deltaPosA + (rA - jc.rA0())) - (deltaPosB + (rB - jc.rB0())), axisA).x;
-        const f32 angStep = Vector3Dot(VectorSingle(thetaDeltaB - thetaDeltaA, 0.0f), axisB).x;
+        const f32 linStep = Dot(((deltaPosA + (rA - jc.rA0())) - (deltaPosB + (rB - jc.rB0()))).xyz, axisA.xyz);
+        const f32 angStep = Dot(VectorSingle(thetaDeltaB - thetaDeltaA, 0.0f).xyz, axisB.xyz);
         return linStep + jc.ratio * angStep;
     }
 
     const VectorSingle rRefA0(jc.rRefA0, 0.0f);
     const VectorSingle rRefA = Vector3Rotate(rRefA0, dRotRefA);
-    f32 linStep = Vector3Dot(deltaPosA + (rA - jc.rA0()), axisA).x;
+    f32 linStep = Dot((deltaPosA + (rA - jc.rA0())).xyz, axisA.xyz);
     if(jc.hasRefA)
-        linStep -= Vector3Dot(dPosRefA + (rRefA - rRefA0), axisA).x;
+        linStep -= Dot((dPosRefA + (rRefA - rRefA0)).xyz, axisA.xyz);
     VectorSingle thetaDeltaRefB(0.0f);
     if(jc.hasRefB)
         thetaDeltaRefB = ExtractRotationAngleVec(dRotRefB);
-    const f32 angStep = Vector3Dot(VectorSingle(thetaDeltaB - thetaDeltaRefB, 0.0f), axisB).x;
+    const f32 angStep = Dot(VectorSingle(thetaDeltaB - thetaDeltaRefB, 0.0f).xyz, axisB.xyz);
     return linStep + jc.ratio * angStep;
 }
 
@@ -913,7 +913,7 @@ void BuildGearOrRackSlotTerms(
         const VectorSingle axisB = SafeNormalizeVec3(Vector3Rotate(jc.localAxisB(), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorSingle relWA = VectorSingle(wA - wRefA, 0.0f);
         const VectorSingle relWB = VectorSingle(wB - wRefB, 0.0f);
-        outCDot = Vector3Dot(relWA, axisA).x + jc.ratio * Vector3Dot(relWB, axisB).x;
+        outCDot = Dot(relWA.xyz, axisA.xyz) + jc.ratio * Dot(relWB.xyz, axisB.xyz);
         if(needStepPhase)
             outStepPhase = ComputeGearOrRackStepPhaseFromRefs(jc, axisA, axisB, deltaPosA, deltaRotA, deltaPosB, deltaRotB, rA, rB, dPosRefA, dRotRefA, dRotRefB);
 
@@ -934,7 +934,7 @@ void BuildGearOrRackSlotTerms(
     if(!jc.hasRefA && !jc.hasRefB){
         const VectorSingle pVelA = vA + Cross(wA, rA);
         const VectorSingle pVelB = vB + Cross(wB, rB);
-        outCDot = Vector3Dot(pVelA - pVelB, axisA).x + jc.ratio * Vector3Dot(VectorSingle(wB - wA, 0.0f), axisB).x;
+        outCDot = Dot((pVelA - pVelB).xyz, axisA.xyz) + jc.ratio * Dot(VectorSingle(wB - wA, 0.0f).xyz, axisB.xyz);
 
         AppendGearRackBodyTerm(jc.indexA, jc.invMassA(), invIAMat, axisA, Cross(rA, axisA) - axisB * jc.ratio, outTerms, outTermCount);
         AppendGearRackBodyTerm(jc.indexB, jc.invMassB(), invIBMat, -axisA, -Cross(rB, axisA) + axisB * jc.ratio, outTerms, outTermCount);
@@ -946,10 +946,10 @@ void BuildGearOrRackSlotTerms(
     const VectorSingle pVelA = vA + Cross(wA, rA);
     const VectorSingle pVelRefA = vRefA + Cross(wRefA, rRefA);
 
-    f32 linVelRel = Vector3Dot(pVelA, axisA).x;
+    f32 linVelRel = Dot(pVelA.xyz, axisA.xyz);
     if(jc.hasRefA)
-        linVelRel -= Vector3Dot(pVelRefA, axisA).x;
-    const f32 angVelRel = Vector3Dot(VectorSingle(wB - wRefB, 0.0f), axisB).x;
+        linVelRel -= Dot(pVelRefA.xyz, axisA.xyz);
+    const f32 angVelRel = Dot(VectorSingle(wB - wRefB, 0.0f).xyz, axisB.xyz);
     outCDot = linVelRel + jc.ratio * angVelRel;
 
     AppendGearRackBodyTerm(jc.indexA, jc.invMassA(), invIAMat, axisA, Cross(rA, axisA), outTerms, outTermCount);
@@ -1359,8 +1359,8 @@ void WarmStartJointConstraintWithExtra(
             VectorSingle qTwist0(0.0f, 0.0f, 0.0f, 1.0f);
             DecomposeSwingTwist(qErr0, e0, qSwing0, qTwist0);
             const VectorSingle swingVec0 = ExtractRotationAngleVec(qSwing0);
-            const f32 sy0 = Vector3Dot(swingVec0, e1).x;
-            const f32 sz0 = Vector3Dot(swingVec0, e2).x;
+            const f32 sy0 = Dot(swingVec0.xyz, e1.xyz);
+            const f32 sz0 = Dot(swingVec0.xyz, e2.xyz);
             VectorSingle swingDir0 = e1;
             f32 swingViol0 = 0.0f;
             if(ComputeSixDofConeSwingAxisAndViolation(e1, e2, swingVec0, sy0, sz0, extra, swingDir0, swingViol0))
@@ -1599,8 +1599,8 @@ void ComputeJointConstraintTotalImpulsesWithExtra(
                 VectorSingle qTwist0(0.0f, 0.0f, 0.0f, 1.0f);
                 DecomposeSwingTwist(qErr0, e0, qSwing0, qTwist0);
                 const VectorSingle swingVec0 = ExtractRotationAngleVec(qSwing0);
-                const f32 sy0 = Vector3Dot(swingVec0, e1).x;
-                const f32 sz0 = Vector3Dot(swingVec0, e2).x;
+                const f32 sy0 = Dot(swingVec0.xyz, e1.xyz);
+                const f32 sz0 = Dot(swingVec0.xyz, e2.xyz);
                 VectorSingle swingDir0 = e1;
                 f32 swingViol0 = 0.0f;
                 if(ComputeSixDofConeSwingAxisAndViolation(e1, e2, swingVec0, sy0, sz0, extra, swingDir0, swingViol0))
@@ -1700,7 +1700,7 @@ void InitJointConstraintStepCacheFromJoint(
         VectorSingle qSwing0(0.0f, 0.0f, 0.0f, 1.0f);
         VectorSingle qTwist0(0.0f, 0.0f, 0.0f, 1.0f);
         DecomposeSwingTwist(qErr0, axisA0, qSwing0, qTwist0);
-        const f32 projSin0 = Vector3Dot(VectorSingle(qTwist0.x, qTwist0.y, qTwist0.z, 0.0f), axisA0).x;
+        const f32 projSin0 = Dot(qTwist0.xyz, axisA0.xyz);
         const f32 rawAngle0 = 2.0f * ATan2(VectorSingle(projSin0), VectorSingle(qTwist0.w)).x;
         f32 baseAngle = rawAngle0;
         if(joint.hasContinuousAngle)
@@ -1868,8 +1868,8 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
     const f32 invMassA = jc.invMassA();
     const f32 invMassB = jc.invMassB();
     const b8 zeroDeltaRot =
-        Vector3LengthSq(VectorSingle(deltaRotA, 0.0f)).x <= 1.0e-12f
-        && Vector3LengthSq(VectorSingle(deltaRotB, 0.0f)).x <= 1.0e-12f
+        LengthSq(VectorSingle(deltaRotA, 0.0f).xyz) <= 1.0e-12f
+        && LengthSq(VectorSingle(deltaRotB, 0.0f).xyz) <= 1.0e-12f
     ;
     const b8 needOrient =
         (jc.type != JointType::Distance)
@@ -2002,7 +2002,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                 const f32 swingMass = NwbPhysicsCompute1DAngularEffectiveMass(invIA0, invIA1, invIB0, invIB1, swingAxis, iaSw, ibSw);
                 f32 wSwing = 0.0f;
                 if(swingViol > 0.0f)
-                    wSwing = Vector3Dot(VectorSingle(wB - wA, 0.0f), swingAxis).x;
+                    wSwing = Dot(VectorSingle(wB - wA, 0.0f).xyz, swingAxis.xyz);
                 f32 coneImp = jc.coneOrSuspensionImpulse;
                 const f32 appliedCone = NwbPhysicsStepJointLimitScalar(swingViol > 0.0f, swingViol, wSwing, swingMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, false, coneImp);
                 jc.coneOrSuspensionImpulse = coneImp;
@@ -2099,7 +2099,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         ComputeTangentBasisFromUnitNormal(axisA, u1, u2);
 
         VectorSingle crossAB = Cross(axisA, axisB);
-        if(Vector3Dot(axisA, axisB).x < -0.99f && Vector3LengthSq(crossAB).x < 1.0e-4f)
+        if(Dot(axisA.xyz, axisB.xyz) < -0.99f && LengthSq(crossAB.xyz) < 1.0e-4f)
             crossAB = u1;
 
         Solve2DAngularPerpRows(crossAB, u1, u2, useBias, cache.sumInvI, invIAMat, invIBMat, flagsA, flagsB, jc, wA, wB);
@@ -2164,8 +2164,8 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
             rB,
             u1,
             u2,
-            Vector3Dot(d, u1).x,
-            Vector3Dot(d, u2).x,
+            Dot(d.xyz, u1.xyz),
+            Dot(d.xyz, u2.xyz),
             jc.linearSoftness,
             useBias,
             flagsA,
@@ -2200,7 +2200,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         VectorSingle iRnB(0.0f);
         const f32 axialMass = NwbPhysicsCompute1DLinearEffectiveMass(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rAEff, rB, axisA, flagsA, flagsB, iRnA, iRnB);
 
-        const f32 trans = Vector3Dot(d, axisA).x;
+        const f32 trans = Dot(d.xyz, axisA.xyz);
         if(useBias && jc.isSpring() && jc.freeSpringSoftness.massScale > 0.0f && axialMass > 0.0f){
             const VectorSingle freeSoftVec(jc.freeSpringSoftness.biasRate, jc.freeSpringSoftness.massScale, jc.freeSpringSoftness.impulseScale, 0.0f);
             f32 maxSpr = 0.0f;
@@ -2235,7 +2235,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         const MatrixSingle kInv = ResolveJointPointEffectiveMass(cache, invMassA, invMassB, invIAMat, invIBMat, rA, rB, flagsA, flagsB, zeroDeltaRot);
         const f32 corrRate = jc.correctionFactor() / h;
         VectorSingle linBias = errLin * corrRate;
-        const f32 bLenSq = Vector3LengthSq(linBias).x;
+        const f32 bLenSq = LengthSq(linBias.xyz);
         if(bLenSq > s_MaxJointBiasSpeed * s_MaxJointBiasSpeed && bLenSq > s_NormalizeEpsilonSq)
             linBias = linBias * (s_MaxJointBiasSpeed * Rsqrt(VectorSingle(bLenSq)).x);
 
@@ -2244,7 +2244,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
             const VectorSingle dP = Matrix3MulVec(kInv, -(dv + linBias));
             VectorSingle newP = oldP + dP;
             const f32 maxP = jc.maxMotorForce * h;
-            const f32 lenSq = Vector3LengthSq(VectorSingle(newP, 0.0f)).x;
+            const f32 lenSq = LengthSq(VectorSingle(newP, 0.0f).xyz);
             if(lenSq > maxP * maxP && lenSq > s_NormalizeEpsilonSq)
                 newP = newP * (maxP * Rsqrt(VectorSingle(lenSq)).x);
             const VectorSingle appliedP = newP - oldP;
@@ -2260,9 +2260,9 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                 qErr = -qErr;
             VectorSingle thetaErr = VectorSingle(qErr.x, qErr.y, qErr.z, 0.0f) * 2.0f;
             if(jc.motorSpeed != 0.0f)
-                thetaErr = VectorSingle(thetaErr - axisA * Vector3Dot(thetaErr, axisA).x, 0.0f);
+                thetaErr = VectorSingle(thetaErr - axisA * Dot(thetaErr.xyz, axisA.xyz), 0.0f);
             VectorSingle angBias = thetaErr * corrRate;
-            const f32 aLenSq = Vector3LengthSq(angBias).x;
+            const f32 aLenSq = LengthSq(angBias.xyz);
             if(aLenSq > s_MaxJointBiasSpeed * s_MaxJointBiasSpeed && aLenSq > s_NormalizeEpsilonSq)
                 angBias = angBias * (s_MaxJointBiasSpeed * Rsqrt(VectorSingle(aLenSq)).x);
             const VectorSingle relW = VectorSingle(wB - wA, 0.0f) - axisA * jc.motorSpeed;
@@ -2270,7 +2270,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
             const VectorSingle dL = SymMat3MulVec(cache.kAngInv, -(relW + angBias));
             VectorSingle newL = oldL + dL;
             const f32 maxL = jc.maxTorque * h;
-            const f32 lenSq = Vector3LengthSq(VectorSingle(newL, 0.0f)).x;
+            const f32 lenSq = LengthSq(VectorSingle(newL, 0.0f).xyz);
             if(lenSq > maxL * maxL && lenSq > s_NormalizeEpsilonSq)
                 newL = newL * (maxL * Rsqrt(VectorSingle(lenSq)).x);
             const VectorSingle appliedL = newL - oldL;
@@ -2301,8 +2301,8 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                 rB,
                 u1,
                 u2,
-                Vector3Dot(d, u1).x,
-                Vector3Dot(d, u2).x,
+                Dot(d.xyz, u1.xyz),
+                Dot(d.xyz, u2.xyz),
                 jc.linearSoftness,
                 useBias,
                 flagsA,
@@ -2323,14 +2323,14 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         if(useBias && jc.suspensionSoftness.massScale > 0.0f && suspMass > 0.0f){
             const VectorSingle suspSoftVec(jc.suspensionSoftness.biasRate, jc.suspensionSoftness.massScale, jc.suspensionSoftness.impulseScale, 0.0f);
             f32 suspImp = jc.coneOrSuspensionImpulse;
-            NwbPhysicsSolve1DLinearSoftRow(invMassA, invMassB, iRnA, iRnB, rAEff, rB, suspAxis, Vector3Dot(d, suspAxis).x - jc.suspensionRestLength, suspMass, suspSoftVec, true, 0.0f, flagsA, flagsB, suspImp, vA, wA, vB, wB);
+            NwbPhysicsSolve1DLinearSoftRow(invMassA, invMassB, iRnA, iRnB, rAEff, rB, suspAxis, Dot(d.xyz, suspAxis.xyz) - jc.suspensionRestLength, suspMass, suspSoftVec, true, 0.0f, flagsA, flagsB, suspImp, vA, wA, vB, wB);
             jc.coneOrSuspensionImpulse = suspImp;
         }
 
         if(jc.enableLimit() && jc.lowerLimit <= jc.upperLimit && suspMass > 0.0f){
             f32 lowImp = jc.lowerLimitImpulse;
             f32 highImp = jc.upperLimitImpulse;
-            NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rAEff, rB, suspAxis, Vector3Dot(d, suspAxis).x, jc.lowerLimit, jc.upperLimit, suspMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
+            NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rAEff, rB, suspAxis, Dot(d.xyz, suspAxis.xyz), jc.lowerLimit, jc.upperLimit, suspMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
             jc.lowerLimitImpulse = lowImp;
             jc.upperLimitImpulse = highImp;
         }
@@ -2342,7 +2342,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         ComputeTangentBasisFromUnitNormal(axleA, wU1, wU2);
 
         VectorSingle crossAB = Cross(axleA, axleB);
-        if(Vector3Dot(axleA, axleB).x < -0.99f && Vector3LengthSq(crossAB).x < 1.0e-4f)
+        if(Dot(axleA.xyz, axleB.xyz) < -0.99f && LengthSq(crossAB.xyz) < 1.0e-4f)
             crossAB = wU1;
 
         Solve2DAngularPerpRows(crossAB, wU1, wU2, useBias, cache.sumInvI, invIAMat, invIBMat, flagsA, flagsB, jc, wA, wB);
@@ -2395,8 +2395,8 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                 VectorSingle dummyIRnA(0.0f);
                 VectorSingle dummyIRnB(0.0f);
                 const f32 effM = NwbPhysicsCompute1DLinearEffectiveMass(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rAEff, rB, axis, flagsA, flagsB, dummyIRnA, dummyIRnB);
-                const f32 posErr = Vector3Dot(d, axis).x;
-                const f32 vRel = Vector3Dot(relPointVel, axis).x;
+                const f32 posErr = Dot(d.xyz, axis.xyz);
+                const f32 vRel = Dot(relPointVel.xyz, axis.xyz);
                 f32 dAxisImp = 0.0f;
                 SolveSixDofAxisConstraint(
                     cfg.motion,
@@ -2447,8 +2447,8 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                 VectorSingle qTwist(0.0f, 0.0f, 0.0f, 1.0f);
                 const f32 twistAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, VectorSingle(jc.referenceRotation), e0, qSwing, qTwist);
                 const VectorSingle swingVec = ExtractRotationAngleVec(qSwing);
-                const f32 swingY = Vector3Dot(swingVec, e1).x;
-                const f32 swingZ = Vector3Dot(swingVec, e2).x;
+                const f32 swingY = Dot(swingVec.xyz, e1.xyz);
+                const f32 swingZ = Dot(swingVec.xyz, e2.xyz);
 
                 Array<f32, 3u> angErrs;
                 angErrs[0u] = twistAngle;
@@ -2476,7 +2476,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                     VectorSingle ibAx(0.0f);
                     const f32 effM = NwbPhysicsCompute1DAngularEffectiveMass(invIA0, invIA1, invIB0, invIB1, axis, iaAx, ibAx);
                     const f32 posErr = angErrs[k];
-                    const f32 wRel = Vector3Dot(VectorSingle(wB - wA, 0.0f), axis).x;
+                    const f32 wRel = Dot(VectorSingle(wB - wA, 0.0f).xyz, axis.xyz);
                     f32 dAxisImp = 0.0f;
                     SolveSixDofAxisConstraint(
                         axisMotion,
@@ -2519,7 +2519,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                         VectorSingle iaSw(0.0f);
                         VectorSingle ibSw(0.0f);
                         const f32 swingMass = NwbPhysicsCompute1DAngularEffectiveMass(invIA0, invIA1, invIB0, invIB1, swingDir, iaSw, ibSw);
-                        const f32 wSwing = Vector3Dot(VectorSingle(wB - wA, 0.0f), swingDir).x;
+                        const f32 wSwing = Dot(VectorSingle(wB - wA, 0.0f).xyz, swingDir.xyz);
                         f32 swingImp = extra.sixDofSwingImpulse;
                         const f32 appliedCone = NwbPhysicsStepJointLimitScalar(true, swingViol, wSwing, swingMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, false, swingImp);
                         extra.sixDofSwingImpulse = swingImp;
@@ -2581,7 +2581,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
             const u32 fl = states[term.bodyStateIdx].flags();
             if((fl & dynBit) == 0u)
                 continue;
-            kEff += LinearInvMassDot(term.fVecValue(), term.fVecValue(), term.invMass, fl) + Vector3Dot(term.tVecValue(), Matrix3MulVec(term.invIMatrix(), term.tVecValue())).x;
+            kEff += LinearInvMassDot(term.fVecValue(), term.fVecValue(), term.invMass, fl) + Dot(term.tVecValue().xyz, Matrix3MulVec(term.invIMatrix(), term.tVecValue()).xyz);
         }
         if(kEff > 1.0e-12f){
             f32 oldImp = jc.linearImpulseMax.x;
@@ -2700,8 +2700,8 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                         rB,
                         u1,
                         u2,
-                        Vector3Dot(errPath, u1).x,
-                        Vector3Dot(errPath, u2).x,
+                        Dot(errPath.xyz, u1.xyz),
+                        Dot(errPath.xyz, u2.xyz),
                         jc.linearSoftness,
                         useBias,
                         flagsA,
@@ -2733,7 +2733,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                             pathMax = Clamp(jc.upperLimit, pathMin, totalLen);
                         }
                     }
-                    const f32 cAlong = Vector3Dot(errPath, tanWorld).x;
+                    const f32 cAlong = Dot(errPath.xyz, tanWorld.xyz);
                     f32 sSigned = arcPos + cAlong;
                     if(extra.pathClosed && jc.enableLimit())
                         sSigned = NwbPhysicsWrapClosedPathCoord(sSigned, pathMin, pathMax, totalLen);
@@ -2807,12 +2807,12 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         VectorSingle curAngL(0.0f);
         ComputeJointConstraintTotalImpulsesWithExtraCached(jc, jointExtraData, cache, curLinP, curAngL);
         if(jc.breakForce > 0.0f){
-            const f32 linSq = Vector3LengthSq(curLinP).x;
+            const f32 linSq = LengthSq(curLinP.xyz);
             if(linSq > cache.maxLinImpSq)
                 cache.maxLinImpSq = linSq;
         }
         if(jc.breakTorque > 0.0f){
-            const f32 angSq = Vector3LengthSq(curAngL).x;
+            const f32 angSq = LengthSq(curAngL.xyz);
             if(angSq > cache.maxAngImpSq)
                 cache.maxAngImpSq = angSq;
         }
@@ -2955,7 +2955,7 @@ b8 ProjectJointConstraintWithKinematics(
     }
     else if(jc.type == JointType::Prismatic || jc.type == JointType::Wheel){
         const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        const f32 para = Vector3Dot(d, axisA).x;
+        const f32 para = Dot(d.xyz, axisA.xyz);
         linErr = VectorSingle(d - axisA * para, 0.0f);
         if(jc.enableLimit() && jc.lowerLimit <= jc.upperLimit){
             if(para < jc.lowerLimit)
@@ -3012,7 +3012,7 @@ b8 ProjectJointConstraintWithKinematics(
                         pathMax = Clamp(jc.upperLimit, pathMin, totalLen);
                     }
                 }
-                f32 sSigned = arcPos + Vector3Dot(pathDiff, tanWorld).x;
+                f32 sSigned = arcPos + Dot(pathDiff.xyz, tanWorld.xyz);
                 if(extra.pathClosed && jc.enableLimit())
                     sSigned = NwbPhysicsWrapClosedPathCoord(sSigned, pathMin, pathMax, totalLen);
                 if(sSigned < pathMin)
@@ -3035,7 +3035,7 @@ b8 ProjectJointConstraintWithKinematics(
         for(usize k = 0u; k < 3u; ++k){
             in SixDofAxisConfig cfg = extra.sixDofAxes[k];
             const VectorSingle axis(axes[k]);
-            const f32 p = Vector3Dot(d, axis).x;
+            const f32 p = Dot(d.xyz, axis.xyz);
             if(cfg.motion == JointMotion::Locked)
                 linErr = linErr + axis * p;
             else if(cfg.motion == JointMotion::Limited && cfg.lowerLimit <= cfg.upperLimit){
@@ -3048,7 +3048,7 @@ b8 ProjectJointConstraintWithKinematics(
     }
 
     b8 anyProjected = false;
-    const f32 linMag = Vector3Length(VectorSingle(linErr, 0.0f)).x;
+    const f32 linMag = Length(VectorSingle(linErr, 0.0f).xyz);
     if(linMag > jc.projectionLinearTolerance){
         const f32 invMassA = jc.invMassA();
         const f32 invMassB = jc.invMassB();
@@ -3067,12 +3067,12 @@ b8 ProjectJointConstraintWithKinematics(
         const VectorSingle dpB = VectorSingle(-linRes * invMB, 0.0f);
         const VectorSingle remLinErr = VectorSingle(VectorSelect(linErr, VectorZero(), validMask), 0.0f);
 
-        if(jc.indexA != s_NullIndex && (flagsA & dynBit) != 0u && Vector3LengthSq(dpA).x > 1.0e-24f){
+        if(jc.indexA != s_NullIndex && (flagsA & dynBit) != 0u && LengthSq(dpA.xyz) > 1.0e-24f){
             deltaPosA = deltaPosA + dpA;
             states[jc.indexA].setDeltaPosition(deltaPosA);
             anyProjected = true;
         }
-        if(jc.indexB != s_NullIndex && (flagsB & dynBit) != 0u && Vector3LengthSq(dpB).x > 1.0e-24f){
+        if(jc.indexB != s_NullIndex && (flagsB & dynBit) != 0u && LengthSq(dpB.xyz) > 1.0e-24f){
             deltaPosB = deltaPosB + dpB;
             states[jc.indexB].setDeltaPosition(deltaPosB);
             anyProjected = true;
@@ -3080,7 +3080,7 @@ b8 ProjectJointConstraintWithKinematics(
         if(anyProjected)
             d = jc.baseCenterDelta() + deltaPosB - deltaPosA + rB - rA;
 
-        if(Vector3LengthSq(remLinErr).x > jc.projectionLinearTolerance * jc.projectionLinearTolerance){
+        if(LengthSq(remLinErr.xyz) > jc.projectionLinearTolerance * jc.projectionLinearTolerance){
             VectorSingle rALin = rA;
             if(jc.type == JointType::Prismatic || jc.type == JointType::Wheel || jc.type == JointType::SixDof)
                 rALin = rA + d;
@@ -3088,12 +3088,12 @@ b8 ProjectJointConstraintWithKinematics(
                 rALin = rA + pathCpWorldOff;
             const MatrixSingle kInv = ComputePointEffectiveMass(0.0f, 0.0f, invIAMat, invIBMat, rALin, rB, flagsA, flagsB);
             const VectorSingle corr = Matrix3MulVec(kInv, remLinErr);
-            if(Vector3LengthSq(corr).x > 1.0e-24f){
+            if(LengthSq(corr.xyz) > 1.0e-24f){
                 const f32 maxProjAngle = 0.25f;
                 b8 anyAngFallback = false;
                 if(jc.indexA != s_NullIndex && (flagsA & dynBit) != 0u){
                     VectorSingle dThA = ApplyAngularLocks(Matrix3MulVec(invIAMat, Cross(rALin, corr)), flagsA);
-                    const f32 dThASq = Vector3LengthSq(VectorSingle(dThA, 0.0f)).x;
+                    const f32 dThASq = LengthSq(VectorSingle(dThA, 0.0f).xyz);
                     if(dThASq > maxProjAngle * maxProjAngle)
                         dThA = dThA * (maxProjAngle * Rsqrt(VectorSingle(dThASq)).x);
                     if(dThASq > 1.0e-24f){
@@ -3106,7 +3106,7 @@ b8 ProjectJointConstraintWithKinematics(
                 }
                 if(jc.indexB != s_NullIndex && (flagsB & dynBit) != 0u){
                     VectorSingle dThB = ApplyAngularLocks(Matrix3MulVec(invIBMat, Cross(rB, -corr)), flagsB);
-                    const f32 dThBSq = Vector3LengthSq(VectorSingle(dThB, 0.0f)).x;
+                    const f32 dThBSq = LengthSq(VectorSingle(dThB, 0.0f).xyz);
                     if(dThBSq > maxProjAngle * maxProjAngle)
                         dThB = dThB * (maxProjAngle * Rsqrt(VectorSingle(dThBSq)).x);
                     if(dThBSq > 1.0e-24f){
@@ -3143,8 +3143,8 @@ b8 ProjectJointConstraintWithKinematics(
             const VectorSingle rnB = Cross(rB, uB);
             const f32 kPull =
                 LinearInvMassDot(uA, uA, invMassA, flagsA)
-                + Vector3Dot(rnA, Matrix3MulVec(invIAMat, rnA)).x
-                + jc.ratio * jc.ratio * (LinearInvMassDot(uB, uB, invMassB, flagsB) + Vector3Dot(rnB, Matrix3MulVec(invIBMat, rnB)).x)
+                + Dot(rnA.xyz, Matrix3MulVec(invIAMat, rnA).xyz)
+                + jc.ratio * jc.ratio * (LinearInvMassDot(uB, uB, invMassB, flagsB) + Dot(rnB.xyz, Matrix3MulVec(invIBMat, rnB).xyz))
             ;
             if(kPull > 1.0e-12f){
                 const f32 corrMag = cErr / kPull;
@@ -3209,7 +3209,7 @@ b8 ProjectJointConstraintWithKinematics(
                 const u32 fl = states[term.bodyStateIdx].flags();
                 if((fl & dynBit) == 0u)
                     continue;
-                kEff += LinearInvMassDot(term.fVecValue(), term.fVecValue(), term.invMass, fl) + Vector3Dot(term.tVecValue(), Matrix3MulVec(term.invIMatrix(), term.tVecValue())).x;
+                kEff += LinearInvMassDot(term.fVecValue(), term.fVecValue(), term.invMass, fl) + Dot(term.tVecValue().xyz, Matrix3MulVec(term.invIMatrix(), term.tVecValue()).xyz);
             }
             if(kEff > 1.0e-12f){
                 const f32 corr = -cErr / kEff;
@@ -3348,8 +3348,8 @@ b8 ProjectJointConstraintWithKinematics(
         VectorSingle qTwist(0.0f, 0.0f, 0.0f, 1.0f);
         const f32 twistAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, VectorSingle(jc.referenceRotation), e0, qSwing, qTwist);
         const VectorSingle swingVec = ExtractRotationAngleVec(qSwing);
-        const f32 swingY = Vector3Dot(swingVec, e1).x;
-        const f32 swingZ = Vector3Dot(swingVec, e2).x;
+        const f32 swingY = Dot(swingVec.xyz, e1.xyz);
+        const f32 swingZ = Dot(swingVec.xyz, e2.xyz);
         Array<f32, 3u> angErrs;
         angErrs[0u] = twistAngle;
         angErrs[1u] = swingY;
@@ -3380,7 +3380,7 @@ b8 ProjectJointConstraintWithKinematics(
             angErr = angErr + swingDir * swingViol;
     }
 
-    const f32 angMag = Vector3Length(VectorSingle(angErr, 0.0f)).x;
+    const f32 angMag = Length(VectorSingle(angErr, 0.0f).xyz);
     if(angMag > jc.projectionAngularTolerance){
         if(!cache.kAngInvValid){
             cache.kAngInv = SymMat3FromMatrix3(Matrix3InvertSymmetric(Matrix3FromSymMat3(cache.sumInvI)));
@@ -3388,7 +3388,7 @@ b8 ProjectJointConstraintWithKinematics(
         }
         const MatrixSingle kAngInvMat = Matrix3FromSymMat3(cache.kAngInv);
         const VectorSingle dTheta = Matrix3MulVec(kAngInvMat, angErr);
-        if(Vector3LengthSq(dTheta).x > 1.0e-24f){
+        if(LengthSq(dTheta.xyz) > 1.0e-24f){
             if(jc.indexA != s_NullIndex && (flagsA & dynBit) != 0u){
                 const VectorSingle wA = ApplyAngularLocks(Matrix3MulVec(invIAMat, dTheta), flagsA);
                 states[jc.indexA].deltaRotation = f32x4(IntegrateDeltaQuaternion(deltaRotA, wA, 1.0f));

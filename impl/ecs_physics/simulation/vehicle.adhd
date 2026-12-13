@@ -346,7 +346,7 @@ VehicleWheelCastResult CastSingleVehicleWheel(
             wheelView.param1 = f32x4(coreHalfW, 0.0f, 0.0f, 0.0f);
             wheelView.radius = chamfer;
             const VectorSingle yAxis(0.0f, 1.0f, 0.0f, 0.0f);
-            const f32 dotYA = Clamp(Vector3Dot(yAxis, axleLocal).x, -1.0f, 1.0f);
+            const f32 dotYA = Clamp(Dot(yAxis.xyz, axleLocal.xyz), -1.0f, 1.0f);
             VectorSingle alignQ(0.0f, 0.0f, 0.0f, 1.0f);
             if(dotYA < -0.9999f){
                 alignQ = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
@@ -429,10 +429,10 @@ f32 ComputeVehiclePointInvEffMass(
     in MatrixSingle invInertiaB
 ){
     const VectorSingle rxuA = Cross(armA, dirUnit);
-    f32 invEff = invMassA + Vector3Dot(rxuA, Matrix3MulVec(invInertiaA, rxuA)).x;
+    f32 invEff = invMassA + Dot(rxuA.xyz, Matrix3MulVec(invInertiaA, rxuA).xyz);
     if(hasGroundB && invMassB > 0.0f){
         const VectorSingle rxuB = Cross(armB, dirUnit);
-        invEff += invMassB + Vector3Dot(rxuB, Matrix3MulVec(invInertiaB, rxuB)).x;
+        invEff += invMassB + Dot(rxuB.xyz, Matrix3MulVec(invInertiaB, rxuB).xyz);
     }
     return Max(invEff, 1.0e-6f);
 }
@@ -822,7 +822,7 @@ class VehicleController{
         VectorSingle localSide(this.m_cachedLocalSideAxis);
         if(this.m_cachedWheelAxleIndices.size() != this.wheelDefs.size())
             localSide = this.computeLocalChassisSideAxis();
-        const f32 latSign = Vector3Dot(VectorSingle(wDef.attachmentPoint), localSide).x;
+        const f32 latSign = Dot(VectorSingle(wDef.attachmentPoint).xyz, localSide.xyz);
         const b8 isInner = (effInput > 0.0f && latSign > 0.0f) || (effInput < 0.0f && latSign < 0.0f);
         f32 denom = turnRadius + halfTrack;
         if(isInner)
@@ -894,7 +894,7 @@ class VehicleController{
         f32 desiredLean = 0.0f;
         f32 speedBlend = 0.0f;
         if(isMoto){
-            curLean = ATan2(VectorSingle(Vector3Dot(chassisSide, worldUp).x), VectorSingle(Vector3Dot(chassisUp, worldUp).x)).x;
+            curLean = ATan2(VectorSingle(Dot(chassisSide.xyz, worldUp.xyz)), VectorSingle(Dot(chassisUp.xyz, worldUp.xyz))).x;
             const f32 vFwdAbs = Abs(VectorSingle(this.currentSpeedMps)).x;
             speedBlend = Clamp((vFwdAbs - 2.0f) / 4.0f, 0.0f, 1.0f);
             if(!zeroSteer){
@@ -964,7 +964,7 @@ class VehicleController{
         VectorSingle localSide(this.m_cachedLocalSideAxis);
         if(this.m_cachedWheelTrackSides.size() != this.wheelDefs.size())
             localSide = this.computeLocalChassisSideAxis();
-        const f32 latCoord = Vector3Dot(VectorSingle(wDef.attachmentPoint), localSide).x;
+        const f32 latCoord = Dot(VectorSingle(wDef.attachmentPoint).xyz, localSide.xyz);
         const f32 comp = Max(0.0f, wDef.suspensionRestLength + wDef.suspensionMaxTravel - suspLength);
         const f32 steerSin = Sin(VectorSingle(steerAngle)).x;
         outDynCamberRad = wDef.camberAngleRad + wDef.camberGainPerMeter * comp + wDef.casterAngleRad * steerSin;
@@ -1167,7 +1167,7 @@ class VehicleController{
         if(wDef.axleIndex >= 0 && wDef.axleIndex < cast<i32>(s_MaxVehicleAxles))
             return wDef.axleIndex;
         const VectorSingle chFwdLocal = SafeNormalizeVec3(VectorSingle(this.engine.chassisForwardAxis), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        if(Vector3Dot(VectorSingle(wDef.attachmentPoint), chFwdLocal).x >= 0.0f)
+        if(Dot(VectorSingle(wDef.attachmentPoint).xyz, chFwdLocal.xyz) >= 0.0f)
             return 0;
         return 1;
     }
@@ -1193,7 +1193,7 @@ class VehicleController{
             return 1;
         if(wDef.trackSide < 0)
             return -1;
-        const f32 latCoord = Vector3Dot(VectorSingle(wDef.attachmentPoint), localSideAxis).x;
+        const f32 latCoord = Dot(VectorSingle(wDef.attachmentPoint).xyz, localSideAxis.xyz);
         if(latCoord > 1.0e-4f)
             return 1;
         if(latCoord < -1.0e-4f)
@@ -1328,8 +1328,8 @@ class VehicleController{
                 const VectorSingle sideTan(this.m_stepSideTan[wi]);
                 const VectorSingle armW = VectorSingle(this.m_stepContactPt[wi]) - ownerCenter;
                 const VectorSingle dVelW = dvLin + Cross(dvAng, armW);
-                const f32 dVL = Vector3Dot(dVelW, fwdTan).x;
-                const f32 dVS = Vector3Dot(dVelW, sideTan).x;
+                const f32 dVL = Dot(dVelW.xyz, fwdTan.xyz);
+                const f32 dVS = Dot(dVelW.xyz, sideTan.xyz);
                 const f32 resL = (this.m_stepVLong[wi] + dVL) / Max(this.m_stepInvEffLong[wi] * safeDt, 1.0e-6f);
                 const f32 resS = (this.m_stepVLat[wi] + dVS) / Max(this.m_stepInvEffLat[wi] * safeDt, 1.0e-6f);
                 const f32 oldL = this.m_stepFrcLong[wi];
@@ -1480,7 +1480,7 @@ class VehicleController{
                 else{
                     const VectorSingle hubPos = VectorSingle(this.m_attachW[i]) + VectorSingle(this.m_suspDirW[i]) * wState.suspensionLength;
                     const VectorSingle velHub = (ownerLinVel + Cross(ownerAngVel, hubPos - ownerCenter)) - gVel;
-                    suspVel = -Vector3Dot(velHub, VectorSingle(this.m_suspDirW[i])).x;
+                    suspVel = -Dot(velHub.xyz, VectorSingle(this.m_suspDirW[i]).xyz);
                 }
                 f32 activeDamping = wDef.suspensionDamping;
                 if(suspVel > 0.0f && wDef.suspensionReboundDamping >= 0.0f)
@@ -1567,7 +1567,7 @@ class VehicleController{
                 const VectorSingle hubPos = VectorSingle(this.m_attachW[i]) + VectorSingle(this.m_suspDirW[i]) * wState.suspensionLength;
                 const VectorSingle contactPt = VectorSingle(wState.contactPoint);
                 const VectorSingle velHub = (ownerLinVel + Cross(ownerAngVel, hubPos - ownerCenter)) - VectorSingle(wState.groundVelocity);
-                const f32 vAlongN = Vector3Dot(velHub, hitN).x;
+                const f32 vAlongN = Dot(velHub.xyz, hitN.xyz);
                 const b8 hasDynGround = (this.m_stepHasDynGround[i] != 0u);
                 const VectorSingle gbCenter(this.m_stepGbCenter[i]);
                 const f32 gbInvMass = this.m_stepGbInvMass[i];
@@ -1608,7 +1608,7 @@ class VehicleController{
             const VectorSingle hubPos = VectorSingle(this.m_attachW[i]) + VectorSingle(this.m_suspDirW[i]) * wState.suspensionLength;
             const VectorSingle contactPt = VectorSingle(wState.contactPoint);
             const VectorSingle velHub = (ownerLinVel + Cross(ownerAngVel, hubPos - ownerCenter)) - VectorSingle(wState.groundVelocity);
-            const f32 vAlongN = Vector3Dot(velHub, hitN).x;
+            const f32 vAlongN = Dot(velHub.xyz, hitN.xyz);
             if(-vAlongN > world.m_def.restitutionThreshold){
                 const b8 hasDynGround = (this.m_stepHasDynGround[i] != 0u);
                 const VectorSingle gbCenter(this.m_stepGbCenter[i]);
@@ -1897,7 +1897,7 @@ class VehicleController{
         f32 rearSteerCountF = 0.0f;
         for(usize i = 0u; i < wheelCount; ++i){
             if(this.wheelDefs[i].isSteerable){
-                if(Vector3Dot(VectorSingle(this.wheelDefs[i].attachmentPoint), chFwdLocal).x >= 0.0f){
+                if(Dot(VectorSingle(this.wheelDefs[i].attachmentPoint).xyz, chFwdLocal.xyz) >= 0.0f){
                     frontSteerSum += this.wheelStates[i].steerAngle;
                     frontSteerCountF += 1.0f;
                 }
@@ -1921,7 +1921,7 @@ class VehicleController{
             -maxGripYaw,
             maxGripYaw
         );
-        const f32 actualYawRate = Vector3Dot(chassisAngVel, chassisUp).x;
+        const f32 actualYawRate = Dot(chassisAngVel.xyz, chassisUp.xyz);
         const f32 yawError = actualYawRate - desiredYawRate;
         const b8 espActive = this.engine.enableEsp && vFwdAbs > 2.0f && Abs(VectorSingle(yawError)).x > 0.08f;
 
@@ -1976,13 +1976,13 @@ class VehicleController{
             if(wState.isGrounded){
                 const VectorSingle hitN = VectorSingle(wState.contactNormal);
                 const VectorSingle forwardW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(wDef.forwardAxis), wheelRot), chassisFwd);
-                const VectorSingle fwdTan = SafeNormalizeVec3(forwardW - hitN * Vector3Dot(forwardW, hitN).x, chassisFwd);
+                const VectorSingle fwdTan = SafeNormalizeVec3(forwardW - hitN * Dot(forwardW.xyz, hitN.xyz), chassisFwd);
                 const VectorSingle sideTan = SafeNormalizeVec3(Cross(hitN, fwdTan), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
                 const VectorSingle contactPt = VectorSingle(wState.contactPoint);
                 const VectorSingle arm = contactPt - ownerCenter;
                 const VectorSingle velAtPatch = (ownerLinVel + Cross(ownerAngVel, arm)) - VectorSingle(wState.groundVelocity);
-                const f32 vLong = Vector3Dot(velAtPatch, fwdTan).x;
-                const f32 vLat = Vector3Dot(velAtPatch, sideTan).x;
+                const f32 vLong = Dot(velAtPatch.xyz, fwdTan.xyz);
+                const f32 vLat = Dot(velAtPatch.xyz, sideTan.xyz);
 
                 const b8 hasDynGround = (this.m_stepHasDynGround[i] != 0u);
                 const VectorSingle gbCenter(this.m_stepGbCenter[i]);
@@ -2014,7 +2014,7 @@ class VehicleController{
                     f32 brakeForceDir = -1.0f;
                     if(vLong < 0.0f)
                         brakeForceDir = 1.0f;
-                    const f32 yawBrakeSign = Vector3Dot(Cross(arm, fwdTan * brakeForceDir), chassisUp).x;
+                    const f32 yawBrakeSign = Dot(Cross(arm, fwdTan * brakeForceDir).xyz, chassisUp.xyz);
                     if(yawBrakeSign * yawError < 0.0f){
                         const f32 espBrake = Min(
                             this.engine.espMaxBrakeTorque,
@@ -2089,7 +2089,7 @@ class VehicleController{
             const VectorSingle hitN = VectorSingle(wState.contactNormal);
             const VectorSingle suspDirW = VectorSingle(this.m_suspDirW[i]);
             const VectorSingle baseSuspForceVec = (-suspDirW) * this.m_normalLoads[i];
-            const f32 normalLoad = Max(0.0f, Vector3Dot(baseSuspForceVec, hitN).x) + (this.m_bumpImpulses[i] / safeDt);
+            const f32 normalLoad = Max(0.0f, Dot(baseSuspForceVec.xyz, hitN.xyz)) + (this.m_bumpImpulses[i] / safeDt);
             const f32 vLong = this.m_stepVLong[i];
             const f32 vLat = this.m_stepVLat[i];
             const f32 invEffLong = this.m_stepInvEffLong[i];
@@ -2215,7 +2215,7 @@ class VehicleController{
                 fLong = sinVals.x * peakFricLong;
                 fLat = sinVals.y * peakFricLat;
                 if(Abs(VectorSingle(wState.dynamicCamberRad)).x >= 1.0e-5f){
-                    const f32 latCoord = Vector3Dot(VectorSingle(wDef.attachmentPoint), localSideAxis).x;
+                    const f32 latCoord = Dot(VectorSingle(wDef.attachmentPoint).xyz, localSideAxis.xyz);
                     f32 cambSign = 1.0f;
                     if(latCoord < -1.0e-4f)
                         cambSign = -1.0f;
@@ -2360,7 +2360,7 @@ class VehicleController{
                         }
                     }
                     const VectorSingle ownerHubVel = swOwnerLinVel + Cross(swOwnerAngVel, hubPosSw - swOwnerCenter);
-                    const f32 vIntoWall = Vector3Dot(hitVel - ownerHubVel, bestN).x;
+                    const f32 vIntoWall = Dot((hitVel - ownerHubVel).xyz, bestN.xyz);
                     const f32 swForceMag = Max(0.0f, wDef.sidewallStiffness * bestPen + 0.08f * wDef.sidewallStiffness * vIntoWall);
                     const f32 maxSwImp = Max(1.0f, swOwnerMass) * 20.0f;
                     const f32 swImpMag = Min(swForceMag * dt, maxSwImp);
@@ -2421,10 +2421,10 @@ class VehicleController{
                 const VectorSingle omegaFrame = chassisAngVel + (-suspDirW) * steerRate;
                 VectorSingle tauGyro = Cross(spinAngMom, omegaFrame) * this.engine.motorcycleGyroGain;
                 const f32 maxGyro = chassisMass * 40.0f;
-                const f32 tauSq = Vector3LengthSq(tauGyro).x;
+                const f32 tauSq = LengthSq(tauGyro.xyz);
                 if(tauSq > maxGyro * maxGyro)
                     tauGyro = tauGyro * (maxGyro * Rsqrt(VectorSingle(tauSq)).x);
-                if(Vector3LengthSq(tauGyro).x > 1.0e-6f)
+                if(LengthSq(tauGyro.xyz) > 1.0e-6f)
                     this.applyBodyAngularVec(this.chassisBodyId, true, tauGyro, dt, outSubImpAng, world);
             }
 
@@ -2448,17 +2448,17 @@ class VehicleController{
         }
 
         if(isMoto && groundedCount > 0u){
-            const f32 curLean = ATan2(VectorSingle(Vector3Dot(chassisSide, worldUp).x), VectorSingle(Vector3Dot(chassisUp, worldUp).x)).x;
+            const f32 curLean = ATan2(VectorSingle(Dot(chassisSide.xyz, worldUp.xyz)), VectorSingle(Dot(chassisUp.xyz, worldUp.xyz))).x;
             const f32 gravScale = 9.81f / Max(0.5f, gravMag);
             const f32 targetLean = Clamp(-deltaAvg * this.currentSpeedMps * this.engine.motorcycleLeanGain * 0.2f * gravScale, -this.engine.motorcycleLeanMaxRad, this.engine.motorcycleLeanMaxRad);
-            const f32 curRollVel = Vector3Dot(chassisAngVel, chassisFwd).x;
+            const f32 curRollVel = Dot(chassisAngVel.xyz, chassisFwd.xyz);
             const f32 rollTorqueMag = chassisMass * (45.0f * (targetLean - curLean) - 8.0f * curRollVel);
             this.applyBodyAngularVec(this.chassisBodyId, true, chassisFwd * rollTorqueMag, dt, outSubImpAng, world);
         }
 
         const VectorSingle effWind = VectorSingle(this.engine.ambientWindVelocity, 0.0f) + VectorSingle(this.m_envWindVelocity, 0.0f);
         const VectorSingle relAirVel = chassisLinVel - effWind;
-        const f32 speedSq = Vector3LengthSq(VectorSingle(relAirVel, 0.0f)).x;
+        const f32 speedSq = LengthSq(VectorSingle(relAirVel, 0.0f).xyz);
         if(speedSq > 1.0e-4f){
             const f32 dynPressure = 0.5f * Max(0.0f, this.engine.airDensity) * Max(0.0f, this.engine.frontalArea);
             const VectorSingle aeroDrag = (-relAirVel) * (dynPressure * this.engine.dragCoeff * Sqrt(VectorSingle(speedSq)).x);
@@ -2466,7 +2466,7 @@ class VehicleController{
             const VectorSingle aeroTotal = aeroDrag + downForce;
             const VectorSingle aeroImp = aeroTotal * dt;
             const b8 chassisSleeping = (world.m_bodies[this.chassisBodyId.index].setIndex != s_AwakeSetIndex);
-            const f32 aeroImpMag = Vector3Length(aeroImp).x;
+            const f32 aeroImpMag = Length(aeroImp.xyz);
             if(!chassisSleeping || aeroImpMag >= Max(0.0f, this.sleepWindImpulseThreshold)){
                 world.applyLinearImpulse(this.chassisBodyId, aeroImp, true);
                 outSubImpLin = outSubImpLin + aeroImp;
@@ -2489,8 +2489,8 @@ class VehicleController{
         const b8 allowTrailerFallbackBrake = (trailerWheelCount == 0u) || (trailerGroundedCount > 0u && !hasTrailerWheelBrakes);
         if(hasTrailer && allowTrailerFallbackBrake && (driverBrakeInput > 0.0f || input.handbrake > 0.0f) && this.engine.trailerBrakeForce > 0.0f && trailerInvMass > 0.0f){
             const f32 brakeLevel = Max(driverBrakeInput, Clamp(input.handbrake, 0.0f, 1.0f));
-            const VectorSingle trHorizVel = trailerLinVel - worldUp * Vector3Dot(trailerLinVel, worldUp).x;
-            const f32 hSpSq = Vector3LengthSq(trHorizVel).x;
+            const VectorSingle trHorizVel = trailerLinVel - worldUp * Dot(trailerLinVel.xyz, worldUp.xyz);
+            const f32 hSpSq = LengthSq(trHorizVel.xyz);
             if(hSpSq > 1.0e-6f){
                 const f32 hSp = Sqrt(VectorSingle(hSpSq)).x;
                 const VectorSingle hDir = trHorizVel * (1.0f / hSp);
@@ -2809,7 +2809,7 @@ class VehicleController{
                             const VectorSingle buoyF = (-grav) * (effDens * wheelVol * subFrac);
                             const VectorSingle wVel = VectorSingle(ownerLinVel[oi]) + Cross(VectorSingle(ownerAngVel[oi]), wPos - VectorSingle(ownerCenter[oi]));
                             const VectorSingle vRel = wVel - flowVel;
-                            const f32 vRelMag = Vector3Length(vRel).x;
+                            const f32 vRelMag = Length(vRel.xyz);
                             const f32 linDragCoeff = fvLinDrag * subFrac * wheelShareMass;
                             const f32 quadDragCoeff = fvQuadHalfDens * wheelArea * subFrac;
                             f32 dragScale = linDragCoeff + quadDragCoeff * vRelMag;
@@ -2817,7 +2817,7 @@ class VehicleController{
                             if(dragScale > maxStableDrag)
                                 dragScale = maxStableDrag;
                             const VectorSingle netForce = buoyF - vRel * dragScale;
-                            const f32 netForceMag = Vector3Length(netForce).x;
+                            const f32 netForceMag = Length(netForce.xyz);
                             const b8 allowWake = !ownerSleeping[oi] || (netForceMag * dt >= sleepTolImp);
                             if(netForceMag > 1.0e-4f && allowWake)
                                 world.applyForceAtPoint(ownerIds[oi], netForce, wPos, true);
@@ -2940,7 +2940,7 @@ class VehicleController{
         outChassisFwd = SafeNormalizeVec3(Vector3Rotate(localFwd, chassisRot), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
         outChassisUp = SafeNormalizeVec3(Vector3Rotate(localUp, chassisRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         outChassisSide = SafeNormalizeVec3(Vector3Rotate(localSide, chassisRot), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-        this.currentSpeedMps = Vector3Dot(chassisLinVel, outChassisFwd).x;
+        this.currentSpeedMps = Dot(chassisLinVel.xyz, outChassisFwd.xyz);
         if(this.shiftCooldown > 0.0f)
             this.shiftCooldown = Max(0.0f, this.shiftCooldown - dt);
         this.prepareWheelTransformsAndSteer(chassisPos, chassisRot, hasTrailer, trailerPos, trailerRot, outChassisUp, outChassisSide, worldUp, gravMag, wheelCount, input.steer, dt);
@@ -3005,7 +3005,7 @@ class VehicleController{
         const f32 stepsF = cast<f32>(steps);
         const f32 subDt = dt / stepsF;
         const VectorSingle worldGrav = world.gravity();
-        const f32 gravMag = Max(1.0e-3f, Vector3Length(worldGrav).x);
+        const f32 gravMag = Max(1.0e-3f, Length(worldGrav.xyz));
         const VectorSingle worldUp = SafeNormalizeVec3(-worldGrav, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         this.refreshPerStepWheelCaches(wheelCount);
         const VectorSingle localSideAxis(this.m_cachedLocalSideAxis);

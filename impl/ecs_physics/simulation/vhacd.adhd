@@ -169,8 +169,8 @@ void PrepareVhacdTriSatCache(
     outCache.rE0 = f32x4(hy * ae0.z + hz * ae0.y, hx * ae0.z + hz * ae0.x, hx * ae0.y + hy * ae0.x, 0.0f);
     outCache.rE1 = f32x4(hy * ae1.z + hz * ae1.y, hx * ae1.z + hz * ae1.x, hx * ae1.y + hy * ae1.x, 0.0f);
     outCache.rE2 = f32x4(hy * ae2.z + hz * ae2.y, hx * ae2.z + hz * ae2.x, hx * ae2.y + hy * ae2.x, 0.0f);
-    outCache.nDotV0 = Vector3Dot(norm, p0).x;
-    outCache.rNorm = Vector3Dot(Abs(norm), halfExt).x;
+    outCache.nDotV0 = Dot(norm.xyz, p0.xyz);
+    outCache.rNorm = Dot(Abs(norm).xyz, halfExt.xyz);
 }
 
 b8 VhacdTriSatOverlapsBoxCenter(
@@ -190,7 +190,7 @@ b8 VhacdTriSatOverlapsBoxCenter(
     )
         return false;
 
-    const f32 nDist = cache.nDotV0 - Vector3Dot(VectorSingle(cache.n), boxCenter).x;
+    const f32 nDist = cache.nDotV0 - Dot(VectorSingle(cache.n).xyz, boxCenter.xyz);
     if(Abs(VectorSingle(nDist)).x > cache.rNorm)
         return false;
 
@@ -965,7 +965,7 @@ b8 BuildExtrudedSlabHullFromPoints(
         for(usize ti = 0u; ti < fallbackTris.size(); ++ti){
             in VhacdTri t = fallbackTris[ti];
             const VectorSingle cr = Cross(VectorSingle(t.v1) - VectorSingle(t.v0), VectorSingle(t.v2) - VectorSingle(t.v0));
-            const f32 lenSq = Vector3LengthSq(cr).x;
+            const f32 lenSq = LengthSq(cr.xyz);
             if(lenSq > maxAreaSq){
                 maxAreaSq = lenSq;
                 maxCross = cr;
@@ -973,7 +973,7 @@ b8 BuildExtrudedSlabHullFromPoints(
         }
         if(maxAreaSq > 1.0e-12f){
             const VectorSingle triN = SafeNormalizeVec3(maxCross, slabAxis);
-            const f32 alignment = Abs(Vector3Dot(triN, slabAxis).x);
+            const f32 alignment = Abs(Dot(triN.xyz, slabAxis.xyz));
             if(alignment > 0.5f)
                 slabAxis = triN;
         }
@@ -1014,7 +1014,7 @@ void AppendClippedPolygonTriangles(
         const VectorSingle p0 = VectorSingle(poly[0u]);
         const VectorSingle p1 = VectorSingle(poly[i]);
         const VectorSingle p2 = VectorSingle(poly[i + 1u]);
-        if(Vector3LengthSq(Cross(VectorSingle(p1 - p0, 0.0f), VectorSingle(p2 - p0, 0.0f))).x > 1.0e-12f){
+        if(LengthSq(Cross(VectorSingle(p1 - p0, 0.0f), VectorSingle(p2 - p0, 0.0f)).xyz) > 1.0e-12f){
             ioMin = Min(ioMin, Min(p0, Min(p1, p2)));
             ioMax = Max(ioMax, Max(p0, Max(p1, p2)));
             VhacdTri t;
@@ -1040,9 +1040,9 @@ void ClipVhacdTriangleByPlane(
     const VectorSingle p0 = VectorSingle(tri.v0);
     const VectorSingle p1 = VectorSingle(tri.v1);
     const VectorSingle p2 = VectorSingle(tri.v2);
-    const f32 d0 = Vector3Dot(planeNormal, p0).x - planeOffset;
-    const f32 d1 = Vector3Dot(planeNormal, p1).x - planeOffset;
-    const f32 d2 = Vector3Dot(planeNormal, p2).x - planeOffset;
+    const f32 d0 = Dot(planeNormal.xyz, p0.xyz) - planeOffset;
+    const f32 d1 = Dot(planeNormal.xyz, p1.xyz) - planeOffset;
+    const f32 d2 = Dot(planeNormal.xyz, p2.xyz) - planeOffset;
     const f32 minD = Min(d0, Min(d1, d2));
     const f32 maxD = Max(d0, Max(d1, d2));
     if(maxD < -1.0e-5f){
@@ -1113,7 +1113,7 @@ void ComputeCovariancePrincipalAxes3x3(
         const VectorSingle p0 = VectorSingle(t.v0);
         const VectorSingle p1 = VectorSingle(t.v1);
         const VectorSingle p2 = VectorSingle(t.v2);
-        const f32 w3 = Max(Vector3Length(VectorSingle(Cross(p1 - p0, p2 - p0), 0.0f)).x, 1.0e-5f);
+        const f32 w3 = Max(Length(VectorSingle(Cross(p1 - p0, p2 - p0), 0.0f).xyz), 1.0e-5f);
         const f32 w = w3 * (1.0f / 3.0f);
         meanSum = meanSum + (p0 + p1 + p2) * w;
         totalWeight += w3;
@@ -1136,7 +1136,7 @@ void ComputeCovariancePrincipalAxes3x3(
 
     for(usize col = 0u; col < 3u; ++col){
         const VectorSingle axis = SafeNormalizeVec3(VectorSingle(v[col], 0.0f), VectorSingle(0.0f));
-        if(Vector3LengthSq(VectorSingle(axis, 0.0f)).x > 0.5f)
+        if(LengthSq(VectorSingle(axis, 0.0f).xyz) > 0.5f)
             outAxes[col] = f32x4(axis, 0.0f);
     }
 }
@@ -1192,7 +1192,7 @@ void AccumulateHullTriangleConcavityDepth(
             if(maxFaceSigned < pruneThresh){
                 while(fi < faceCount){
                     const f32x4 pl = hull.facePlanes[fi].normalOffset;
-                    const f32 sd = Vector3Dot(VectorSingle(pl.x, pl.y, pl.z, 0.0f), pt).x - pl.w;
+                    const f32 sd = Dot(VectorSingle(pl).xyz, pt.xyz) - pl.w;
                     if(sd > maxFaceSigned){
                         maxFaceSigned = sd;
                         if(maxFaceSigned >= pruneThresh)
@@ -1380,7 +1380,7 @@ void EvaluateVhacdCandidateSplit(
         if(targetVoxelCenters.size() == voxCount){
             for(usize vi = 0u; vi < voxCount; ++vi){
                 const u32 vid = target.voxelIds[vi];
-                if(Vector3Dot(planeN, VectorSingle(targetVoxelCenters[vi])).x <= sp)
+                if(Dot(planeN.xyz, VectorSingle(targetVoxelCenters[vi]).xyz) <= sp)
                     outEval.neg.voxelIds.push_back(vid);
                 else
                     outEval.pos.voxelIds.push_back(vid);
@@ -1389,7 +1389,7 @@ void EvaluateVhacdCandidateSplit(
         else{
             for(usize vi = 0u; vi < voxCount; ++vi){
                 const u32 vid = target.voxelIds[vi];
-                if(Vector3Dot(planeN, grid.voxelCenter(vid)).x <= sp)
+                if(Dot(planeN.xyz, grid.voxelCenter(vid).xyz) <= sp)
                     outEval.neg.voxelIds.push_back(vid);
                 else
                     outEval.pos.voxelIds.push_back(vid);
@@ -1706,7 +1706,7 @@ void SplitPartitionVoxelIslands(
         for(usize kj = 0u; kj < compCount; ++kj){
             if(scratch.islandKeepComp[kj] == 0u)
                 continue;
-            const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(scratch.islandCompCentroids[kj]) - curC, 0.0f)).x;
+            const f32 dSq = LengthSq(VectorSingle(VectorSingle(scratch.islandCompCentroids[kj]) - curC, 0.0f).xyz);
             if(dSq < bestDistSq){
                 bestDistSq = dSq;
                 bestTarget = scratch.islandCompRemap[kj];
@@ -1755,7 +1755,7 @@ void SplitPartitionVoxelIslands(
             f32 bestDistSq = s_MaxF32;
             targetIsland = 0u;
             for(usize ki = 0u; ki < keptCount; ++ki){
-                const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(scratch.islandKeptCentroids[ki]) - cen, 0.0f)).x;
+                const f32 dSq = LengthSq(VectorSingle(VectorSingle(scratch.islandKeptCentroids[ki]) - cen, 0.0f).xyz);
                 if(dSq < bestDistSq){
                     bestDistSq = dSq;
                     targetIsland = cast<u32>(ki);
@@ -1918,7 +1918,7 @@ Expected<VhacdResult> ComputeConvexDecomposition(
         const VectorSingle p0 = VectorSingle(vertices[i0]);
         const VectorSingle p1 = VectorSingle(vertices[i1]);
         const VectorSingle p2 = VectorSingle(vertices[i2]);
-        if(Vector3LengthSq(Cross(VectorSingle(p1 - p0, 0.0f), VectorSingle(p2 - p0, 0.0f))).x <= 1.0e-12f)
+        if(LengthSq(Cross(VectorSingle(p1 - p0, 0.0f), VectorSingle(p2 - p0, 0.0f)).xyz) <= 1.0e-12f)
             continue;
         VhacdTri t;
         t.v0 = f32x4(p0, 0.0f);
@@ -1944,9 +1944,9 @@ Expected<VhacdResult> ComputeConvexDecomposition(
         ComputeCovariancePrincipalAxes3x3(Span<VhacdTri>(root.triangles), axes);
         const VectorSingle raw0(axes[0u]);
         const VectorSingle raw1(axes[1u]);
-        if(Vector3LengthSq(VectorSingle(raw0, 0.0f)).x > 0.5f && Vector3LengthSq(VectorSingle(raw1, 0.0f)).x > 0.5f){
+        if(LengthSq(VectorSingle(raw0, 0.0f).xyz) > 0.5f && LengthSq(VectorSingle(raw1, 0.0f).xyz) > 0.5f){
             pcaAx0 = SafeNormalizeVec3(raw0, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-            pcaAx1 = SafeNormalizeVec3(raw1 - pcaAx0 * Vector3Dot(raw1, pcaAx0).x, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            pcaAx1 = SafeNormalizeVec3(raw1 - pcaAx0 * Dot(raw1.xyz, pcaAx0.xyz), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             pcaAx2 = SafeNormalizeVec3(Cross(pcaAx0, pcaAx1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
             VectorSingle sumV(0.0f);
             for(usize ti = 0u; ti < root.triangles.size(); ++ti){
@@ -1959,9 +1959,9 @@ Expected<VhacdResult> ComputeConvexDecomposition(
                 const VectorSingle d0 = VectorSingle(tr.v0) - pcaMean;
                 const VectorSingle d1 = VectorSingle(tr.v1) - pcaMean;
                 const VectorSingle d2 = VectorSingle(tr.v2) - pcaMean;
-                tr.v0 = f32x4(Vector3Dot(d0, pcaAx0).x, Vector3Dot(d0, pcaAx1).x, Vector3Dot(d0, pcaAx2).x, 0.0f);
-                tr.v1 = f32x4(Vector3Dot(d1, pcaAx0).x, Vector3Dot(d1, pcaAx1).x, Vector3Dot(d1, pcaAx2).x, 0.0f);
-                tr.v2 = f32x4(Vector3Dot(d2, pcaAx0).x, Vector3Dot(d2, pcaAx1).x, Vector3Dot(d2, pcaAx2).x, 0.0f);
+                tr.v0 = f32x4(Dot(d0.xyz, pcaAx0.xyz), Dot(d0.xyz, pcaAx1.xyz), Dot(d0.xyz, pcaAx2.xyz), 0.0f);
+                tr.v1 = f32x4(Dot(d1.xyz, pcaAx0.xyz), Dot(d1.xyz, pcaAx1.xyz), Dot(d1.xyz, pcaAx2.xyz), 0.0f);
+                tr.v2 = f32x4(Dot(d2.xyz, pcaAx0.xyz), Dot(d2.xyz, pcaAx1.xyz), Dot(d2.xyz, pcaAx2.xyz), 0.0f);
             }
             usePcaAlign = true;
         }
@@ -1974,7 +1974,7 @@ Expected<VhacdResult> ComputeConvexDecomposition(
         rootMin = Min(rootMin, Min(VectorSingle(t.v0), Min(VectorSingle(t.v1), VectorSingle(t.v2))));
         rootMax = Max(rootMax, Max(VectorSingle(t.v0), Max(VectorSingle(t.v1), VectorSingle(t.v2))));
     }
-    const f32 rootDiag = Max(Vector3Length(VectorSingle(rootMax - rootMin, 0.0f)).x, 1.0e-4f);
+    const f32 rootDiag = Max(Length(VectorSingle(rootMax - rootMin, 0.0f).xyz), 1.0e-4f);
     const usize maxVerts = Max(cast<usize>(4u), Min(cast<usize>(params.maxVerticesPerHull), s_MaxHullVertices));
 
     VhacdVoxelGrid grid;
@@ -2057,11 +2057,11 @@ Expected<VhacdResult> ComputeConvexDecomposition(
             ComputeCovariancePrincipalAxes3x3(Span<VhacdTri>(target.triangles), pcaAxes);
             for(usize ai = 0u; ai < 3u; ++ai){
                 const VectorSingle pa = VectorSingle(pcaAxes[ai]);
-                if(Vector3LengthSq(VectorSingle(pa, 0.0f)).x <= 0.5f)
+                if(LengthSq(VectorSingle(pa, 0.0f).xyz) <= 0.5f)
                     continue;
                 b8 dupAxis = false;
                 for(usize ei = 0u; ei < candNormals.size(); ++ei){
-                    if(Abs(Vector3Dot(pa, VectorSingle(candNormals[ei]))).x > 0.985f){
+                    if(Abs(Dot(pa.xyz, VectorSingle(candNormals[ei]).xyz)) > 0.985f){
                         dupAxis = true;
                         break;
                     }
@@ -2096,9 +2096,9 @@ Expected<VhacdResult> ComputeConvexDecomposition(
             else{
                 for(usize ti = 0u; ti < target.triangles.size(); ++ti){
                     in VhacdTri tr = target.triangles[ti];
-                    const f32 p0 = Vector3Dot(planeN, VectorSingle(tr.v0)).x;
-                    const f32 p1 = Vector3Dot(planeN, VectorSingle(tr.v1)).x;
-                    const f32 p2 = Vector3Dot(planeN, VectorSingle(tr.v2)).x;
+                    const f32 p0 = Dot(planeN.xyz, VectorSingle(tr.v0).xyz);
+                    const f32 p1 = Dot(planeN.xyz, VectorSingle(tr.v1).xyz);
+                    const f32 p2 = Dot(planeN.xyz, VectorSingle(tr.v2).xyz);
                     lo = Min(lo, Min(p0, Min(p1, p2)));
                     hi = Max(hi, Max(p0, Max(p1, p2)));
                 }
@@ -2106,13 +2106,13 @@ Expected<VhacdResult> ComputeConvexDecomposition(
             const f32 span = hi - lo;
             if(span <= 1.0e-4f)
                 continue;
-            const f32 centProj = Vector3Dot(planeN, targetCentroid).x;
+            const f32 centProj = Dot(planeN.xyz, targetCentroid.xyz);
 
             FixedVector<f32, 13u> offsets;
             const f32 denomF = cast<f32>(sliceCount + 1u);
             for(u32 k = 1u; k <= sliceCount; ++k)
                 offsets.push_back(lo + span * (cast<f32>(k) / denomF));
-            const f32 deepOff = Clamp(Vector3Dot(planeN, VectorSingle(target.deepestPt)).x, lo + 1.0e-4f, hi - 1.0e-4f);
+            const f32 deepOff = Clamp(Dot(planeN.xyz, VectorSingle(target.deepestPt).xyz), lo + 1.0e-4f, hi - 1.0e-4f);
             b8 dupDeep = false;
             for(usize oi = 0u; oi < offsets.size(); ++oi){
                 if(Abs(VectorSingle(offsets[oi] - deepOff)).x <= 1.0e-4f){
@@ -2635,7 +2635,7 @@ Expected<VhacdResult> ComputeConvexDecomposition(
                                     continue;
                                 in VhacdTri tr = origTrianglesForShrinkwrap[ti];
                                 const VectorSingle cp = ClosestPointOnTriangleLocal(hv, VectorSingle(tr.v0), VectorSingle(tr.v1), VectorSingle(tr.v2));
-                                const f32 dSq = Vector3LengthSq(VectorSingle(cp - hv, 0.0f)).x;
+                                const f32 dSq = LengthSq(VectorSingle(cp - hv, 0.0f).xyz);
                                 if(dSq <= bestDistSq){
                                     bestDistSq = dSq;
                                     bestPt = cp;

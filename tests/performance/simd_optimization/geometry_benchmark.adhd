@@ -178,9 +178,9 @@ b8 GeometryCurrentDot3Baseline(in VectorDouble a0, in VectorDouble a1, in Vector
     auto separated = lambda[in zero, in relativeA1, in relativeA2, in relativeB0, in relativeB1, in relativeB2, in roundoffA1, in roundoffA2, in roundoffB0, in roundoffB1, in roundoffB2](in VectorDouble axis) -> b8{
         const VectorDouble absoluteAxis = VectorDoubleAbs(axis);
         auto projectionInterval = lambda[in absoluteAxis, in axis](in VectorDouble relative, in VectorDouble roundoff) -> VectorDouble{
-            const VectorDouble projection = VectorDouble3Dot(relative, axis);
-            const VectorDouble magnitude = VectorDouble3Dot(VectorDoubleAbs(relative), absoluteAxis);
-            const VectorDouble coordinateError = VectorDouble3Dot(VectorDoubleAbs(roundoff), absoluteAxis);
+            const VectorDouble projection = VectorDouble(Dot(relative.xyz, axis.xyz));
+            const VectorDouble magnitude = VectorDouble(Dot(VectorDoubleAbs(relative).xyz, absoluteAxis.xyz));
+            const VectorDouble coordinateError = VectorDouble(Dot(VectorDoubleAbs(roundoff).xyz, absoluteAxis.xyz));
             const VectorDouble allowance = VectorDoubleMultiplyAddExpression(VectorDoubleAdd(magnitude, coordinateError), VectorDoubleReplicate(0x1p-49), coordinateError);
             return VectorDoubleSelect(VectorDoubleSubtract(projection, allowance), VectorDoubleAdd(projection, allowance), VectorDouble(u64x4(0u, u64.max, 0u, 0u)));
         };
@@ -273,9 +273,9 @@ b8 GeometryZeroAxis(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2, 
             return false;
         const VectorDouble absoluteAxis = VectorDoubleAbs(axis);
         auto projectionInterval = lambda[in absoluteAxis, in axis](in VectorDouble relative, in VectorDouble roundoff) -> VectorDouble{
-            const VectorDouble projection = VectorDouble3Dot(relative, axis);
-            const VectorDouble magnitude = VectorDouble3Dot(VectorDoubleAbs(relative), absoluteAxis);
-            const VectorDouble coordinateError = VectorDouble3Dot(VectorDoubleAbs(roundoff), absoluteAxis);
+            const VectorDouble projection = VectorDouble(Dot(relative.xyz, axis.xyz));
+            const VectorDouble magnitude = VectorDouble(Dot(VectorDoubleAbs(relative).xyz, absoluteAxis.xyz));
+            const VectorDouble coordinateError = VectorDouble(Dot(VectorDoubleAbs(roundoff).xyz, absoluteAxis.xyz));
             const VectorDouble allowance = VectorDoubleMultiplyAddExpression(VectorDoubleAdd(magnitude, coordinateError), VectorDoubleReplicate(0x1p-49), coordinateError);
             return VectorDoubleSelect(VectorDoubleSubtract(projection, allowance), VectorDoubleAdd(projection, allowance), VectorDouble(u64x4(0u, u64.max, 0u, 0u)));
         };
@@ -373,9 +373,9 @@ b8 GeometryAbsHoisted(in VectorDouble a0, in VectorDouble a1, in VectorDouble a2
             return false;
         const VectorDouble absoluteAxis = VectorDoubleAbs(axis);
         auto projectionInterval = lambda[in absoluteAxis, in axis](in VectorDouble relative, in VectorDouble absoluteRelative, in VectorDouble absoluteRoundoff) -> VectorDouble{
-            const VectorDouble projection = VectorDouble3Dot(relative, axis);
-            const VectorDouble magnitude = VectorDouble3Dot(absoluteRelative, absoluteAxis);
-            const VectorDouble coordinateError = VectorDouble3Dot(absoluteRoundoff, absoluteAxis);
+            const VectorDouble projection = VectorDouble(Dot(relative.xyz, axis.xyz));
+            const VectorDouble magnitude = VectorDouble(Dot(absoluteRelative.xyz, absoluteAxis.xyz));
+            const VectorDouble coordinateError = VectorDouble(Dot(absoluteRoundoff.xyz, absoluteAxis.xyz));
             const VectorDouble allowance = VectorDoubleMultiplyAddExpression(VectorDoubleAdd(magnitude, coordinateError), VectorDoubleReplicate(0x1p-49), coordinateError);
             return VectorDoubleSelect(VectorDoubleSubtract(projection, allowance), VectorDoubleAdd(projection, allowance), VectorDouble(u64x4(0u, u64.max, 0u, 0u)));
         };

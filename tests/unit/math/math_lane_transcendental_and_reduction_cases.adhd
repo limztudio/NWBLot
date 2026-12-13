@@ -41,11 +41,11 @@ VectorDouble ReferenceReduction(in u32 kind, in VectorDouble input, in VectorDou
 
 VectorDouble CurrentReduction(in u32 kind, in VectorDouble input, in VectorDouble multiplier){
     if(kind == 0u)
-        return VectorDouble2Dot(input, multiplier);
+        return VectorDouble(Dot(input.xy, multiplier.xy));
     if(kind == 1u)
-        return VectorDouble3Dot(input, multiplier);
+        return VectorDouble(Dot(input.xyz, multiplier.xyz));
     if(kind == 2u)
-        return VectorDouble4Dot(input, multiplier);
+        return VectorDouble(Dot(input, multiplier));
     return VectorDoubleSum(input);
 }
 
@@ -63,10 +63,10 @@ b8 ObserveReductionByIndex(in u32 kind, in VectorDouble input, in VectorDouble m
 
 VectorDouble ReferenceReciprocalLength(in u32 dimension, in VectorDouble input){
     if(dimension == 2u)
-        return VectorDoubleReciprocalSqrt(VectorDouble2LengthSq(input));
+        return VectorDoubleReciprocalSqrt(VectorDouble(LengthSq(input.xy)));
     if(dimension == 3u)
-        return VectorDoubleReciprocalSqrt(VectorDouble3LengthSq(input));
-    return VectorDoubleReciprocalSqrt(VectorDouble4LengthSq(input));
+        return VectorDoubleReciprocalSqrt(VectorDouble(LengthSq(input.xyz)));
+    return VectorDoubleReciprocalSqrt(VectorDouble(LengthSq(input)));
 }
 
 VectorDouble CurrentReciprocalLength(in u32 dimension, in b8 estimate, in VectorDouble input){
@@ -119,30 +119,6 @@ VectorDouble EvalLaneVectorDoubleSelect(in VectorDouble first, in VectorDouble s
 
 VectorDouble EvalLaneVectorDoubleAddInt(in VectorDouble lhs, in VectorDouble rhs){
     return VectorDoubleAddInt(lhs, rhs);
-}
-
-VectorDouble EvalLaneVectorDouble2Dot(in VectorDouble lhs, in VectorDouble rhs){
-    return VectorDouble2Dot(lhs, rhs);
-}
-
-VectorDouble EvalLaneVectorDouble3Dot(in VectorDouble lhs, in VectorDouble rhs){
-    return VectorDouble3Dot(lhs, rhs);
-}
-
-VectorDouble EvalLaneVectorDouble2Cross(in VectorDouble lhs, in VectorDouble rhs){
-    return VectorDouble2Cross(lhs, rhs);
-}
-
-VectorSingle EvalLaneVector2Dot(in VectorSingle lhs, in VectorSingle rhs){
-    return Vector2Dot(lhs, rhs);
-}
-
-VectorSingle EvalLaneVector3Dot(in VectorSingle lhs, in VectorSingle rhs){
-    return Vector3Dot(lhs, rhs);
-}
-
-VectorSingle EvalLaneVector2Cross(in VectorSingle lhs, in VectorSingle rhs){
-    return Vector2Cross(lhs, rhs);
 }
 
 VectorDouble EvalLaneVectorDoubleTanH(in VectorDouble vec){
@@ -199,11 +175,14 @@ void VerifyMath_DoubleDotAndNearlyParallelCrossRetainResidualBeyondFloatPrecisio
 
     const VectorDouble dotLhs = VectorDouble(pow40 + 1.0, -pow40, 0.0, qnan);
     const VectorDouble dotRhs = VectorDouble(1.0, 1.0, 1.0, posInf);
-    const VectorDouble dot = EvalLaneVectorDouble3Dot(dotLhs, dotRhs);
-    for(usize lane = 0u; lane < 4u; ++lane)
-        EXPECT_EQ(GetDoubleLaneFloat(dot, lane), 1.0);
+    const f64 dot = Dot(dotLhs.xyz, dotRhs.xyz);
+    EXPECT_EQ(dot, 1.0);
 
-    const VectorDouble cross = Cross(VectorDouble(1.0, 1.0 + powNeg40, 0.0, qnan), VectorDouble(1.0, 1.0, 0.0, posInf));
+    const VectorDouble crossLhs = VectorDouble(1.0, 1.0 + powNeg40, 0.0, qnan);
+    const VectorDouble crossRhs = VectorDouble(1.0, 1.0, 0.0, posInf);
+    const f64 determinant = Cross(crossLhs.xy, crossRhs.xy);
+    EXPECT_EQ(determinant, -powNeg40);
+    const VectorDouble cross = Cross(crossLhs.xyz, crossRhs.xyz);
     EXPECT_EQ(cross.z, -powNeg40);
     EXPECT_EQ(bit_cast<u64>(cross.w), 0u);
 }
@@ -222,18 +201,16 @@ void VerifyMath_SinglePartialLaneDotIgnoresNonfiniteInactiveLanesWithoutInvalidE
         const VectorSingle lhs2 = MakeVolatileSingleBits(0x40000000u, 0x40400000u, leftInactive[index], leftInactive[index]);
         const VectorSingle rhs2 = MakeVolatileSingleBits(0x40a00000u, 0x40e00000u, rightInactive[index], rightInactive[index]);
         ASSERT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
-        const VectorSingle dot2 = EvalLaneVector2Dot(lhs2, rhs2);
+        const f32 dot2 = Dot(lhs2.xy, rhs2.xy);
         EXPECT_EQ(TestFloatingPointExceptions(s_FeInvalid), 0);
-        for(usize lane = 0u; lane < 4u; ++lane)
-            EXPECT_EQ(GetSingleLaneFloat(dot2, lane), 31.0f);
+        EXPECT_EQ(dot2, 31.0f);
 
         const VectorSingle lhs3 = MakeVolatileSingleBits(0x40000000u, 0x40400000u, 0x40800000u, leftInactive[index]);
         const VectorSingle rhs3 = MakeVolatileSingleBits(0x40a00000u, 0x40e00000u, 0x41300000u, rightInactive[index]);
         ASSERT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
-        const VectorSingle dot3 = EvalLaneVector3Dot(lhs3, rhs3);
+        const f32 dot3 = Dot(lhs3.xyz, rhs3.xyz);
         EXPECT_EQ(TestFloatingPointExceptions(s_FeInvalid), 0);
-        for(usize lane = 0u; lane < 4u; ++lane)
-            EXPECT_EQ(GetSingleLaneFloat(dot3, lane), 75.0f);
+        EXPECT_EQ(dot3, 75.0f);
     }
 }
 
@@ -256,15 +233,14 @@ void VerifyMath_SinglePartialLaneCrossIgnoresNonfiniteAndOverflowingInactiveLane
         const VectorSingle lhs2 = MakeVolatileSingleBits(0x40000000u, 0x40400000u, leftInactive[index], leftInactive[index]);
         const VectorSingle rhs2 = MakeVolatileSingleBits(0x40a00000u, 0x40e00000u, rightInactive[index], rightInactive[index]);
         ASSERT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
-        const VectorSingle cross2 = EvalLaneVector2Cross(lhs2, rhs2);
+        const f32 cross2 = Cross(lhs2.xy, rhs2.xy);
         EXPECT_EQ(TestFloatingPointExceptions(s_FeInvalid | s_FeOverflow), 0);
-        for(usize lane = 0u; lane < 4u; ++lane)
-            EXPECT_EQ(GetSingleLaneFloat(cross2, lane), -1.0f);
+        EXPECT_EQ(cross2, -1.0f);
 
         const VectorSingle lhs3 = MakeVolatileSingleBits(0x40000000u, 0x40400000u, 0x40800000u, leftInactive[index]);
         const VectorSingle rhs3 = MakeVolatileSingleBits(0x40a00000u, 0x40e00000u, 0x41300000u, rightInactive[index]);
         ASSERT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
-        const VectorSingle cross3 = Cross(lhs3, rhs3);
+        const VectorSingle cross3 = Cross(lhs3.xyz, rhs3.xyz);
         EXPECT_EQ(TestFloatingPointExceptions(s_FeInvalid | s_FeOverflow), 0);
         EXPECT_EQ(cross3.x, 5.0f);
         EXPECT_EQ(cross3.y, -2.0f);
@@ -276,7 +252,7 @@ void VerifyMath_SinglePartialLaneCrossIgnoresNonfiniteAndOverflowingInactiveLane
     const VectorSingle lhs = VectorSingle(2.0f, 3.0f, 0.0f, 0.0f);
     const VectorSingle rhs = VectorSingle(posInf, 7.0f, 0.0f, 0.0f);
     ASSERT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
-    const VectorSingle cross = EvalLaneVector2Cross(lhs, rhs);
+    const VectorSingle cross = VectorSingle(Cross(lhs.xy, rhs.xy));
     EXPECT_EQ(TestFloatingPointExceptions(s_FeInvalid | s_FeOverflow), 0);
     for(usize lane = 0u; lane < 4u; ++lane)
         EXPECT_EQ(GetSingleLaneFloat(cross, lane), -posInf);
@@ -300,31 +276,58 @@ void VerifyMath_DoublePartialLaneDotAndCrossIgnoreNonfiniteInactiveLanesWithoutI
         const VectorDouble rhs2 = VectorDouble(5.0, 7.0, rhsInactive[index], rhsInactive[index]);
 
         EXPECT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
-        const VectorDouble dot2 = EvalLaneVectorDouble2Dot(lhs2, rhs2);
+        const f64 dot2 = Dot(lhs2.xy, rhs2.xy);
         EXPECT_EQ(TestFloatingPointExceptions(s_FeInvalid), 0);
-        for(usize lane = 0u; lane < 4u; ++lane)
-            EXPECT_EQ(GetDoubleLaneFloat(dot2, lane), 31.0);
+        EXPECT_EQ(dot2, 31.0);
 
         EXPECT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
-        const VectorDouble cross2 = EvalLaneVectorDouble2Cross(lhs2, rhs2);
+        const f64 cross2 = Cross(lhs2.xy, rhs2.xy);
         EXPECT_EQ(TestFloatingPointExceptions(s_FeInvalid), 0);
-        for(usize lane = 0u; lane < 4u; ++lane)
-            EXPECT_EQ(GetDoubleLaneFloat(cross2, lane), -1.0);
+        EXPECT_EQ(cross2, -1.0);
 
         const VectorDouble lhs3 = VectorDouble(2.0, 3.0, 4.0, lhsInactive[index]);
         const VectorDouble rhs3 = VectorDouble(5.0, 7.0, 11.0, rhsInactive[index]);
         EXPECT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
-        const VectorDouble dot3 = EvalLaneVectorDouble3Dot(lhs3, rhs3);
+        const f64 dot3 = Dot(lhs3.xyz, rhs3.xyz);
         EXPECT_EQ(TestFloatingPointExceptions(s_FeInvalid), 0);
-        for(usize lane = 0u; lane < 4u; ++lane)
-            EXPECT_EQ(GetDoubleLaneFloat(dot3, lane), 75.0);
+        EXPECT_EQ(dot3, 75.0);
 
         EXPECT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
-        const VectorDouble cross3 = Cross(lhs3, rhs3);
+        const VectorDouble cross3 = Cross(lhs3.xyz, rhs3.xyz);
         EXPECT_EQ(TestFloatingPointExceptions(s_FeInvalid), 0);
         for(usize lane = 0u; lane < 4u; ++lane)
             EXPECT_EQ(GetDoubleLaneFloat(cross3, lane), cross3Expected[lane]);
     }
+}
+
+void VerifyMath_PartialLengthsAndNormalizationExcludeOverflowingInactiveSquares(){
+    ScopedHeldFloatingPointEnvironment envGuard = ScopedHeldFloatingPointEnvironment();
+    ASSERT_TRUE(envGuard.valid());
+
+    const VectorSingle planar = MakeVolatileSingleBits(0x40400000u, 0x40800000u, 0x7f7fffffu, 0xff7fffffu);
+    ASSERT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
+    const f32 planarLength = Length(planar.xy);
+    const f32 planarSquared = LengthSq(planar.xy);
+    const VectorSingle planarUnit = Normalize(planar.xy);
+    EXPECT_EQ(TestFloatingPointExceptions(s_FeInvalid | s_FeOverflow), 0);
+    EXPECT_EQ(planarLength, 5.0f);
+    EXPECT_EQ(planarSquared, 25.0f);
+    EXPECT_TRUE(NearlyEqual4(planarUnit, 0.6f, 0.8f, 0.0f, 0.0f));
+    EXPECT_EQ(GetSingleLaneBits(planarUnit, 2u), 0u);
+    EXPECT_EQ(GetSingleLaneBits(planarUnit, 3u), 0u);
+
+    const VectorDouble spatial = MakeVolatileDoubleBits(0x4008000000000000u, 0x4010000000000000u, 0x4028000000000000u, 0xffefffffffffffffu);
+    ASSERT_TRUE(ClearFloatingPointExceptions(s_FeAllExcept).has_value());
+    const f64 spatialLength = Length(spatial.xyz);
+    const f64 spatialSquared = LengthSq(spatial.xyz);
+    const VectorDouble spatialUnit = Normalize(spatial.xyz);
+    EXPECT_EQ(TestFloatingPointExceptions(s_FeInvalid | s_FeOverflow), 0);
+    EXPECT_EQ(spatialLength, 13.0);
+    EXPECT_EQ(spatialSquared, 169.0);
+    EXPECT_NEAR(spatialUnit.x, 3.0 / 13.0, 1.0e-15);
+    EXPECT_NEAR(spatialUnit.y, 4.0 / 13.0, 1.0e-15);
+    EXPECT_NEAR(spatialUnit.z, 12.0 / 13.0, 1.0e-15);
+    EXPECT_EQ(GetDoubleLaneBits(spatialUnit, 3u), 0u);
 }
 
 void VerifyMath_SingleLog2KeepsSubnormalExponentsAndZeroInfinityNaNDomains(){
@@ -407,10 +410,10 @@ void VerifyMath_RefractCriticalAngle(){
     const VectorSingle criticalIncident = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const VectorSingle totalInternalIncident = VectorSingle(0.866025404f, -0.5f, 0.0f, 0.0f);
 
-    EXPECT_TRUE(NearlyEqual4(EvalVector2Refract(criticalIncident, normal, 1.0f), 1.0f, 0.0f, 0.0f, 0.0f));
-    EXPECT_TRUE(NearlyEqual4(EvalVector3Refract(criticalIncident, normal, 1.0f), 1.0f, 0.0f, 0.0f, 0.0f));
-    EXPECT_TRUE(NearlyEqual4(EvalVector4Refract(criticalIncident, normal, 1.0f), 1.0f, 0.0f, 0.0f, 0.0f));
-    EXPECT_TRUE(NearlyEqual4(EvalVector3Refract(totalInternalIncident, normal, 2.0f), 0.0f, 0.0f, 0.0f, 0.0f));
+    EXPECT_TRUE(NearlyEqual4(Refract(criticalIncident.xy, normal.xy, 1.0f), 1.0f, 0.0f, 0.0f, 0.0f));
+    EXPECT_TRUE(NearlyEqual4(Refract(criticalIncident.xyz, normal.xyz, 1.0f), 1.0f, 0.0f, 0.0f, 0.0f));
+    EXPECT_TRUE(NearlyEqual4(Refract(criticalIncident, normal, 1.0f), 1.0f, 0.0f, 0.0f, 0.0f));
+    EXPECT_TRUE(NearlyEqual4(Refract(totalInternalIncident.xyz, normal.xyz, 2.0f), 0.0f, 0.0f, 0.0f, 0.0f));
 }
 
 void VerifyMath_NormalizeOrUsesFallbackForZeroAndNonfiniteInput(){
@@ -596,7 +599,7 @@ void VerifyMathNativeReduction_PackedDot3KeepsInvalidPriorityWhenAnotherActiveLa
             ExitTestChild(4);
         const VectorDouble left = MakeVolatileDoubleBits(0x7fefffffffffffffu, 0x3ff0000000000000u, 0u, 0u);
         const VectorDouble right = VectorDouble(2.0, 1.0, bit_cast<f64>(s_F64InfinityBits), 0.0);
-        if(ExtractMask(VectorDouble3Dot(left, right)) != 0u)
+        if(ExtractMask(VectorDouble(Dot(left.xyz, right.xyz))) != 0u)
             ExitTestChild(2);
         ExitTestChild(5);
     }
@@ -622,6 +625,7 @@ NWB_ADHD_GTEST(Math, DoubleDotAndNearlyParallelCrossRetainResidualBeyondFloatPre
 NWB_ADHD_GTEST(Math, SinglePartialLaneDotIgnoresNonfiniteInactiveLanesWithoutInvalidExceptions, VerifyMath_SinglePartialLaneDotIgnoresNonfiniteInactiveLanesWithoutInvalidExceptions)
 NWB_ADHD_GTEST(Math, SinglePartialLaneCrossIgnoresNonfiniteAndOverflowingInactiveLanes, VerifyMath_SinglePartialLaneCrossIgnoresNonfiniteAndOverflowingInactiveLanes)
 NWB_ADHD_GTEST(Math, DoublePartialLaneDotAndCrossIgnoreNonfiniteInactiveLanesWithoutInvalidExceptions, VerifyMath_DoublePartialLaneDotAndCrossIgnoreNonfiniteInactiveLanesWithoutInvalidExceptions)
+NWB_ADHD_GTEST(Math, PartialLengthsAndNormalizationExcludeOverflowingInactiveSquares, VerifyMath_PartialLengthsAndNormalizationExcludeOverflowingInactiveSquares)
 NWB_ADHD_GTEST(Math, SingleLog2KeepsSubnormalExponentsAndZeroInfinityNaNDomains, VerifyMath_SingleLog2KeepsSubnormalExponentsAndZeroInfinityNaNDomains)
 NWB_ADHD_GTEST(Math, DoubleTranscendentalsHandleLargeArgumentsNonfiniteDomainsAndSignedZero, VerifyMath_DoubleTranscendentalsHandleLargeArgumentsNonfiniteDomainsAndSignedZero)
 NWB_ADHD_GTEST(Math, HyperbolicTangentSaturatesAndPreservesSignedZero, VerifyMath_HyperbolicTangentSaturatesAndPreservesSignedZero)

@@ -15,11 +15,11 @@ Name DecodeOptionalPhysicsName(in NameHash hash){
 }
 
 b8 ValidPhysicsVec3NonZero(in VectorSingle v){
-    return IsFinite(v.xyz) && Vector3LengthSq(v).x > s_NormalizeEpsilonSq;
+    return IsFinite(v.xyz) && LengthSq(v.xyz) > s_NormalizeEpsilonSq;
 }
 
 b8 ValidPhysicsQuaternion(in VectorSingle q){
-    return IsFinite(q) && Vector4LengthSq(q).x > s_NormalizeEpsilonSq;
+    return IsFinite(q) && LengthSq(q) > s_NormalizeEpsilonSq;
 }
 
 b8 AllFiniteF32Span(in Span<f32> vals){
@@ -1551,7 +1551,7 @@ class PhysicsAssetBinaryCodec{
         for(usize si = 0u; si < segCount; ++si){
             const VectorSingle a(chain.vertices[si], 0.0f);
             const VectorSingle b(chain.vertices[(si + 1u) % chain.vertices.size()], 0.0f);
-            if(Vector3LengthSq(b - a).x < s_MinCapsuleLength * s_MinCapsuleLength)
+            if(LengthSq((b - a).xyz) < s_MinCapsuleLength * s_MinCapsuleLength)
                 return false;
         }
         if(!chain.segmentMaterialIndices.empty()){
@@ -1740,21 +1740,21 @@ class PhysicsAssetBinaryCodec{
         if(leafType == ShapeType::Sphere)
             return IsValidPositionVec3(g0) && g0.w > 0.0f;
         if(leafType == ShapeType::Capsule){
-            const f32 lenSq = Vector3LengthSq(VectorSingle(g1 - g0, 0.0f)).x;
+            const f32 lenSq = LengthSq(VectorSingle(g1 - g0, 0.0f).xyz);
             return IsValidPositionVec3(g0) && IsValidPositionVec3(g1) && g0.w > 0.0f && lenSq >= s_MinCapsuleLength * s_MinCapsuleLength;
         }
         if(leafType == ShapeType::Cylinder || leafType == ShapeType::Cone)
             return IsValidPositionVec3(g0) && g0.w > 0.0f && g1.x > 0.0f && g1.y >= 0.0f;
         if(leafType == ShapeType::TaperedCapsule){
-            const f32 lenSq = Vector3LengthSq(VectorSingle(g1 - g0, 0.0f)).x;
+            const f32 lenSq = LengthSq(VectorSingle(g1 - g0, 0.0f).xyz);
             return IsValidPositionVec3(g0) && IsValidPositionVec3(g1) && g0.w > 0.0f && g1.w > 0.0f && lenSq >= s_MinCapsuleLength * s_MinCapsuleLength;
         }
         if(leafType == ShapeType::Plane){
-            const f32 nLenSq = Vector3LengthSq(VectorSingle(g0, 0.0f)).x;
+            const f32 nLenSq = LengthSq(VectorSingle(g0, 0.0f).xyz);
             return nLenSq > s_NormalizeEpsilonSq && Abs(VectorSingle(g0.w)).x <= s_HugeCoordinate && g1.x >= 0.0f && g1.z >= 0.0f;
         }
         if(leafType == ShapeType::Segment){
-            const f32 lenSq = Vector3LengthSq(VectorSingle(g1 - g0, 0.0f)).x;
+            const f32 lenSq = LengthSq(VectorSingle(g1 - g0, 0.0f).xyz);
             return IsValidPositionVec3(g0) && IsValidPositionVec3(g1) && g0.w >= 0.0f && lenSq >= s_MinCapsuleLength * s_MinCapsuleLength;
         }
         return true;

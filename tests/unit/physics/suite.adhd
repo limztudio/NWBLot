@@ -1263,7 +1263,7 @@ void VerifyPhysicsEdgeCases_WakeupsEventsGettersPreSolveAndHullMerge(){
     expDef.checkOcclusion = true;
     expPw.explode(expDef);
 
-    EXPECT_NEAR(Vector3Length(VectorSingle(expPw.tryGetLinearVelocity(shieldedBody).value())).x, 0.0f, 1.0e-4f);
+    EXPECT_NEAR(Length(VectorSingle(expPw.tryGetLinearVelocity(shieldedBody).value()).xyz), 0.0f, 1.0e-4f);
     EXPECT_LT(expPw.tryGetLinearVelocity(exposedBody).value().x, -0.5f);
 }
 
@@ -2777,13 +2777,13 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
 
         const u32 dynLocal = trWorld.m_bodies[dynId.index].localIndex;
         const VectorSingle wOut = VectorSingle(trWorld.m_solverSets[s_AwakeSetIndex].states[dynLocal].angularVelocity);
-        EXPECT_GT(Vector3Length(wOut).x, 0.0f);
+        EXPECT_GT(Length(wOut.xyz), 0.0f);
 
         trWorld.m_solverSets[s_AwakeSetIndex].states[dynLocal].angularVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         PrepareContactConstraintWithCache(trWorld.m_bodies, trWorld.m_solverSets, c, soft, soft, 30.0f, 10.0f, 1.0f / 60.0f, false, true, false, cc, cache);
         WarmStartContactConstraintCached(trWorld.m_solverSets[s_AwakeSetIndex].states, cc, cache);
         const VectorSingle wClean = VectorSingle(trWorld.m_solverSets[s_AwakeSetIndex].states[dynLocal].angularVelocity);
-        EXPECT_NEAR(Vector3Length(wClean).x, 0.0f, 1.0e-6f);
+        EXPECT_NEAR(Length(wClean.xyz), 0.0f, 1.0e-6f);
     }
 
     {
@@ -2791,7 +2791,7 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
         const VectorSingle newN = SafeNormalizeVec3(VectorSingle(0.4355f, 0.90019f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         ASSERT_LT(Abs(oldN).y, 0.9f);
         ASSERT_GT(Abs(newN).y, 0.9f);
-        ASSERT_GT(Vector3Dot(oldN, newN).x, 0.99999f);
+        ASSERT_GT(Dot(oldN.xyz, newN.xyz), 0.99999f);
 
         Manifold oldM;
         oldM.setPointCount(1u);
@@ -2814,7 +2814,7 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
         ComputeTangentBasisFromUnitNormal(newN, newT1, newT2);
         const VectorSingle worldOldF = oldT1 * oldM.frictionImpulse.x + oldT2 * oldM.frictionImpulse.y;
         const VectorSingle worldNewF = newT1 * newM.frictionImpulse.x + newT2 * newM.frictionImpulse.y;
-        EXPECT_LT(Vector3Length(VectorSingle(worldNewF - worldOldF, 0.0f)).x, 1.0e-2f);
+        EXPECT_LT(Length(VectorSingle(worldNewF - worldOldF, 0.0f).xyz), 1.0e-2f);
     }
 
     {
@@ -2985,8 +2985,8 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
         if(CanEnableDebugRuntime()){
             f32 maxDiff = 0.0f;
             for(usize li = 0u; li < idBoxLines.size(); ++li){
-                maxDiff = Max(maxDiff, Vector3Length(VectorSingle(rotBoxLines[li].start) - VectorSingle(idBoxLines[li].start)).x);
-                maxDiff = Max(maxDiff, Vector3Length(VectorSingle(rotBoxLines[li].end) - VectorSingle(idBoxLines[li].end)).x);
+                maxDiff = Max(maxDiff, Length((VectorSingle(rotBoxLines[li].start) - VectorSingle(idBoxLines[li].start)).xyz));
+                maxDiff = Max(maxDiff, Length((VectorSingle(rotBoxLines[li].end) - VectorSingle(idBoxLines[li].end)).xyz));
             }
             EXPECT_GT(maxDiff, 1.0e-4f);
         }
@@ -3247,8 +3247,8 @@ void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
         const VectorSingle p0 = VectorSingle(art.linkStates[0u].worldTransform.position);
         const VectorSingle p1 = VectorSingle(art.linkStates[1u].worldTransform.position);
         const VectorSingle p2 = VectorSingle(art.linkStates[2u].worldTransform.position);
-        const f32 len01 = Vector3Length(VectorSingle(p1 - p0, 0.0f)).x;
-        const f32 len12 = Vector3Length(VectorSingle(p2 - p1, 0.0f)).x;
+        const f32 len01 = Length(VectorSingle(p1 - p0, 0.0f).xyz);
+        const f32 len12 = Length(VectorSingle(p2 - p1, 0.0f).xyz);
         EXPECT_NEAR(len01, 1.0f, 1.0e-4f);
         EXPECT_NEAR(len12, 1.0f, 1.0e-4f);
         EXPECT_LT(p1.y, p0.y - 0.1f);
@@ -4899,7 +4899,7 @@ void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
         Vector<f32x4> clothNormals;
         windCloth.computeSurfaceNormals(clothNormals);
         ASSERT_EQ(clothNormals.size(), windCloth.particles.size());
-        EXPECT_NEAR(Vector3Length(VectorSingle(clothNormals[0u])).x, 1.0f, 1.0e-3f);
+        EXPECT_NEAR(Length(VectorSingle(clothNormals[0u]).xyz), 1.0f, 1.0e-3f);
 
         SoftBody bsSb;
         SoftBodyParticle bsP;
@@ -5396,7 +5396,7 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         for(u32 st = 0u; st < 30u; ++st)
             StepPhysicsWorld(jw, dt, 2u);
         const VectorSingle curQ = SafeNormalizeQuat(VectorSingle(jw.tryGetBodyTransform(dynId).value().rotation));
-        EXPECT_GT(Abs(VectorSingle(Vector4Dot(curQ, targetQ).x)).x, 0.9f);
+        EXPECT_GT(Abs(VectorSingle(Dot(curQ, targetQ))).x, 0.9f);
     }
 
     {
@@ -5729,7 +5729,7 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         }
         EXPECT_GT(ccPlat.position.x, 0.35f);
         const VectorSingle ccUp = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), SafeNormalizeQuat(VectorSingle(ccPlat.rotation)));
-        EXPECT_GT(Vector3Dot(ccUp, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)).x, 0.999f);
+        EXPECT_GT(Dot(ccUp.xyz, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f).xyz), 0.999f);
 
         PhysicsWorld resizeW;
         BodyDef plankBd;
@@ -5818,9 +5818,9 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
 
         EXPECT_GT(Abs(VectorSingle(art.linkStates[1u].q3.x)).x, 0.05f);
         EXPECT_GT(Abs(VectorSingle(art.linkStates[1u].q3.y)).x, 0.05f);
-        EXPECT_GT(Vector4LengthSq(VectorSingle(art.linkStates[2u].jointRotation) - QuaternionIdentity()).x, 1.0e-4f);
-        EXPECT_GT(Vector3LengthSq(VectorSingle(art.linkStates[1u].measuredJointTorque3)).x, 1.0e-4f);
-        EXPECT_GT(Vector3LengthSq(VectorSingle(art.linkStates[1u].measuredReactionForce.lin)).x, 1.0e-4f);
+        EXPECT_GT(LengthSq(VectorSingle(art.linkStates[2u].jointRotation) - QuaternionIdentity()), 1.0e-4f);
+        EXPECT_GT(LengthSq(VectorSingle(art.linkStates[1u].measuredJointTorque3).xyz), 1.0e-4f);
+        EXPECT_GT(LengthSq(VectorSingle(art.linkStates[1u].measuredReactionForce.lin).xyz), 1.0e-4f);
 
         PhysicsWorld mimW;
         Array<ArticulationLinkDef, 3u> mLinks;
@@ -8023,7 +8023,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
         StepPhysicsWorld(toiWorld, dt, 4u);
         const Transform3D bulXf = toiWorld.tryGetBodyTransform(bulletId).value();
         const Transform3D folXf = toiWorld.tryGetBodyTransform(followerId).value();
-        const f32 distAB = Vector3Length(VectorSingle(bulXf.position) - VectorSingle(folXf.position)).x;
+        const f32 distAB = Length((VectorSingle(bulXf.position) - VectorSingle(folXf.position)).xyz);
         EXPECT_LT(bulXf.position.x, 1.55f);
         EXPECT_LT(distAB, 1.35f);
     }
@@ -8178,7 +8178,7 @@ void VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases(){
         coneArt.linkStates[2u].q3 = f32x4(0.8f, 0.0f, 0.0f, 0.0f);
         for(u32 st = 0u; st < 20u; ++st)
             coneArt.step(artW, dt);
-        const f32 tipDist = Vector3Length(VectorSingle(coneArt.linkStates[2u].worldTransform.position) - VectorSingle(coneArt.baseTransform.position)).x;
+        const f32 tipDist = Length((VectorSingle(coneArt.linkStates[2u].worldTransform.position) - VectorSingle(coneArt.baseTransform.position)).xyz);
         EXPECT_LT(tipDist, 2.3f);
         EXPECT_TRUE(IsFinite(VectorSingle(coneArt.linkStates[1u].jointRotation)));
     }
@@ -8188,7 +8188,7 @@ void VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases(){
         wedgeNormals[0u] = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
         wedgeNormals[1u] = f32x4(-1.0f, 0.0f, 0.0f, 0.0f);
         const VectorSingle lcpRes = SolveCharacterMultiPlaneLcp(Span<f32x4>(wedgeNormals.data(), 2u), VectorSingle(2.0f, 0.0f, 0.0f, 0.0f));
-        EXPECT_NEAR(Vector3LengthSq(lcpRes).x, 0.0f, 1.0e-6f);
+        EXPECT_NEAR(LengthSq(lcpRes.xyz), 0.0f, 1.0e-6f);
 
         PhysicsWorld ccW;
         BodyDef steepBd;
@@ -10105,7 +10105,7 @@ void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
         }
         f32 maxSubstepDiff = 0.0f;
         for(usize pi = 0u; pi < sm1.particles.size(); ++pi){
-            const f32 d = Vector3Length(VectorSingle(sm1.particles[pi].position) - VectorSingle(sm4.particles[pi].position)).x;
+            const f32 d = Length((VectorSingle(sm1.particles[pi].position) - VectorSingle(sm4.particles[pi].position)).xyz);
             maxSubstepDiff = Max(maxSubstepDiff, d);
         }
         EXPECT_LT(maxSubstepDiff, 0.1f);
@@ -10766,7 +10766,7 @@ void VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures(){
 
         art.step(pw, 1.0f / 60.0f);
         EXPECT_LE(art.linkStates[1u].qd3.x, 1.2501f);
-        const f32 rNorm = Vector3Length(VectorSingle(art.linkStates[1u].measuredReactionForce.lin)).x;
+        const f32 rNorm = Length(VectorSingle(art.linkStates[1u].measuredReactionForce.lin).xyz);
         EXPECT_GT(rNorm, 1.0e-4f);
 
         Articulation detached;
@@ -11367,7 +11367,7 @@ void VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes(){
         EXPECT_NEAR(outOrigin.x, 5.0f, 1.0e-4f);
         EXPECT_NEAR(outOrigin.y, 4.0f, 1.0e-4f);
         EXPECT_NEAR(outOrigin.z, 8.0f, 1.0e-4f);
-        EXPECT_NEAR(Vector4Length(outRot).x, 1.0f, 1.0e-5f);
+        EXPECT_NEAR(Length(outRot), 1.0f, 1.0e-5f);
     }
 
     {

@@ -351,7 +351,7 @@ class FractureBondGraph{
                 continue;
             }
             const VectorSingle pos = VectorSingle(bond.worldAnchor);
-            const f32 distSq = Vector3LengthSq(VectorSingle(pos - worldOrigin, 0.0f)).x;
+            const f32 distSq = LengthSq(VectorSingle(pos - worldOrigin, 0.0f).xyz);
             if(distSq >= radSq)
                 continue;
             const f32 dist = Sqrt(VectorSingle(distSq)).x;
@@ -553,7 +553,7 @@ b8 IsPointInsideConvexHullLocal(in HullShape hull, in VectorSingle localPt, in f
         return false;
     for(usize fi = 0u; fi < hull.facePlanes.size(); ++fi){
         const VectorSingle n(hull.facePlanes[fi].normalOffset.x, hull.facePlanes[fi].normalOffset.y, hull.facePlanes[fi].normalOffset.z, 0.0f);
-        const f32 sd = Vector3Dot(n, localPt).x - hull.facePlanes[fi].normalOffset.w;
+        const f32 sd = Dot(n.xyz, localPt.xyz) - hull.facePlanes[fi].normalOffset.w;
         if(sd > tolerance)
             return false;
     }
@@ -676,7 +676,7 @@ void BuildPolyhedronPoolFromHull(in HullShape hull, mut VoronoiPolyhedronPool ou
 
 void PushUniqueNearPoint(in VectorSingle p, in f32 epsSq, mut Vector<f32x4> outPts){
     for(usize i = 0u; i < outPts.size(); ++i){
-        if(Vector3LengthSq(VectorSingle(p - VectorSingle(outPts[i]), 0.0f)).x <= epsSq)
+        if(LengthSq(VectorSingle(p - VectorSingle(outPts[i]), 0.0f).xyz) <= epsSq)
             return;
     }
     outPts.push_back(f32x4(p, 0.0f));
@@ -698,7 +698,7 @@ void ComputePolygonAreaAndCentroid(
     for(usize i = 1u; i + 1u < poly.size(); ++i){
         const VectorSingle p1(poly[i]);
         const VectorSingle p2(poly[i + 1u]);
-        const f32 triDoubleArea = Abs(VectorSingle(Vector3Dot(Cross(p1 - p0, p2 - p0), planeN).x)).x;
+        const f32 triDoubleArea = Abs(VectorSingle(Dot(Cross(p1 - p0, p2 - p0).xyz, planeN.xyz))).x;
         totalDoubleArea += triDoubleArea;
         accumCentroid = accumCentroid + (p0 + p1 + p2) * (triDoubleArea / 3.0f);
     }
@@ -735,12 +735,12 @@ void ClipPolyhedronPoolByPlane(
         const usize vBase = cast<usize>(face.vertStart);
         scratch.clippedPoly.clear();
         VectorSingle prevP(inPool.vertices[vBase + nVerts - 1u]);
-        f32 prevD = Vector3Dot(planeN, prevP).x - planeD;
+        f32 prevD = Dot(planeN.xyz, prevP.xyz) - planeD;
         b8 prevIn = prevD <= onPlaneEps;
 
         for(usize vi = 0u; vi < nVerts; ++vi){
             const VectorSingle curP(inPool.vertices[vBase + vi]);
-            const f32 curD = Vector3Dot(planeN, curP).x - planeD;
+            const f32 curD = Dot(planeN.xyz, curP.xyz) - planeD;
             const b8 curIn = curD <= onPlaneEps;
 
             if(Abs(VectorSingle(curD)).x <= onPlaneEps)
@@ -788,7 +788,7 @@ void ClipPolyhedronPoolByPlane(
         scratch.angles.resize(cnt, 0.0f);
         for(usize i = 0u; i < cnt; ++i){
             const VectorSingle d = VectorSingle(scratch.capPts[i]) - mean;
-            scratch.angles[i] = ATan2(VectorSingle(Vector3Dot(d, tV).x), VectorSingle(Vector3Dot(d, tU).x)).x;
+            scratch.angles[i] = ATan2(VectorSingle(Dot(d.xyz, tV.xyz)), VectorSingle(Dot(d.xyz, tU.xyz))).x;
         }
 
         for(usize i = 1u; i < cnt; ++i){
@@ -831,7 +831,7 @@ void ClipPolyhedronPtsByPlane(
     Vector<f32> signedD;
     signedD.resize(vCount, 0.0f);
     for(usize vi = 0u; vi < vCount; ++vi){
-        const f32 sd = Vector3Dot(planeNormal, VectorSingle(verts[vi])).x - planeOffset;
+        const f32 sd = Dot(planeNormal.xyz, VectorSingle(verts[vi]).xyz) - planeOffset;
         signedD[vi] = sd;
         if(sd <= 1.0e-5f)
             outNegPts.push_back(verts[vi]);
@@ -915,7 +915,7 @@ b8 BuildCenteredChunkSpecFromLocalPtsWithScratch(
     }
     for(usize fi = 0u; fi < hull.facePlanes.size(); ++fi){
         const VectorSingle n(hull.facePlanes[fi].normalOffset, 0.0f);
-        hull.facePlanes[fi].normalOffset.w -= Vector3Dot(n, centroid).x;
+        hull.facePlanes[fi].normalOffset.w -= Dot(n.xyz, centroid.xyz);
     }
     hull.centroidRadius = f32x4(0.0f, 0.0f, 0.0f, hull.radius());
 
@@ -940,7 +940,7 @@ Expected<FractureSlicePairResult> SliceConvexHullByPlane(
         return MakeUnexpected(Failure());
 
     const VectorSingle planeN = SafeNormalizeVec3(VectorSingle(plane.normalOffset, 0.0f), VectorSingle(0.0f));
-    if(Vector3LengthSq(VectorSingle(planeN, 0.0f)).x <= 0.5f)
+    if(LengthSq(VectorSingle(planeN, 0.0f).xyz) <= 0.5f)
         return MakeUnexpected(Failure());
 
     Vector<f32x4> verts;
@@ -1001,7 +1001,7 @@ void GenerateRadialFractureSites(
 ){
     outSites.clear();
     const VectorSingle boxSpan = Max(boxMax - boxMin, VectorSingle(1.0e-4f, 1.0e-4f, 1.0e-4f, 0.0f));
-    const f32 maxR = Max(0.05f, Vector3Length(boxSpan).x * 0.5f);
+    const f32 maxR = Max(0.05f, Length(boxSpan.xyz) * 0.5f);
     const f32 minSepSq = (maxR * 0.02f) * (maxR * 0.02f);
     const f32 bias = Clamp(impactBias, 0.0f, 1.0f);
 
@@ -1133,7 +1133,7 @@ void GenerateFractureSites(
     outSites.clear();
     const VectorSingle boxSpan = Max(boxMax - boxMin, VectorSingle(1.0e-4f, 1.0e-4f, 1.0e-4f, 0.0f));
     const VectorSingle boxCenter = (boxMin + boxMax) * 0.5f;
-    const f32 diagLen = Vector3Length(VectorSingle(boxSpan, 0.0f)).x;
+    const f32 diagLen = Length(VectorSingle(boxSpan, 0.0f).xyz);
     const f32 minSiteSepSq = (diagLen * 0.02f) * (diagLen * 0.02f);
 
     const u32 siteCount = Clamp(params.siteCount, 2u, 256u);
@@ -1141,7 +1141,7 @@ void GenerateFractureSites(
     if(rng == 0u)
         rng = 1337u;
     VectorSingle impactPt = VectorSingle(params.impactLocalPoint);
-    if(!params.hasImpactPoint && Vector3LengthSq(VectorSingle(impactPt, 0.0f)).x <= 1.0e-12f)
+    if(!params.hasImpactPoint && LengthSq(VectorSingle(impactPt, 0.0f).xyz) <= 1.0e-12f)
         impactPt = boxCenter;
 
     const f32 impactBias = Clamp(params.impactPointBias, 0.0f, 1.0f);
@@ -1168,7 +1168,7 @@ void GenerateFractureSites(
                 continue;
             b8 tooClose = false;
             for(usize prevIdx = 0u; prevIdx < outSites.size(); ++prevIdx){
-                if(Vector3LengthSq(VectorSingle(cand - VectorSingle(outSites[prevIdx]), 0.0f)).x < minSiteSepSq){
+                if(LengthSq(VectorSingle(cand - VectorSingle(outSites[prevIdx]), 0.0f).xyz) < minSiteSepSq){
                     tooClose = true;
                     break;
                 }
@@ -1213,7 +1213,7 @@ void BuildSortedVoronoiNeighborOrder(
     for(u32 j = 0u; j < siteCount; ++j){
         if(j == selfIdx)
             continue;
-        const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(sites[j]) - siteI, 0.0f)).x;
+        const f32 dSq = LengthSq(VectorSingle(VectorSingle(sites[j]) - siteI, 0.0f).xyz);
         if(dSq <= 1.0e-10f)
             continue;
         FractureDistSite entry;
@@ -1231,7 +1231,7 @@ void BuildSortedVoronoiNeighborOrder(
 f32 ComputePolyPoolMaxRadiusSq(in VoronoiPolyhedronPool pool, in VectorSingle origin){
     f32 maxRadSq = 0.0f;
     for(usize vi = 0u; vi < pool.vertices.size(); ++vi){
-        const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(pool.vertices[vi]) - origin, 0.0f)).x;
+        const f32 dSq = LengthSq(VectorSingle(VectorSingle(pool.vertices[vi]) - origin, 0.0f).xyz);
         maxRadSq = Max(maxRadSq, dSq);
     }
     return maxRadSq;
@@ -1247,7 +1247,7 @@ void ComputePolyPoolPlaneMinMax(
     outMin = s_MaxF32;
     outMax = -s_MaxF32;
     for(usize vi = 0u; vi < pool.vertices.size(); ++vi){
-        const f32 d = Vector3Dot(bisN, VectorSingle(pool.vertices[vi])).x - bisD;
+        const f32 d = Dot(bisN.xyz, VectorSingle(pool.vertices[vi]).xyz) - bisD;
         outMin = Min(outMin, d);
         outMax = Max(outMax, d);
     }
@@ -1293,7 +1293,7 @@ void BuildVoronoiSiteChunk(
         const VectorSingle diff = siteJ - siteI;
         const VectorSingle bisN = diff * Rsqrt(VectorSingle(cand.distSq)).x;
         const VectorSingle mid = (siteI + siteJ) * 0.5f;
-        const f32 bisD = Vector3Dot(bisN, mid).x;
+        const f32 bisD = Dot(bisN.xyz, mid.xyz);
 
         f32 minProj = s_MaxF32;
         f32 maxProj = -s_MaxF32;
@@ -1670,8 +1670,8 @@ void EarClipAndAppendCapLoop(
     f32 signedArea2 = 0.0f;
     for(usize i = 0u; i < n; ++i){
         const VectorSingle p(loopPts3D[i]);
-        const f32 u = Vector3Dot(p, tU).x;
-        const f32 v = Vector3Dot(p, tV).x;
+        const f32 u = Dot(p.xyz, tU.xyz);
+        const f32 v = Dot(p.xyz, tV.xyz);
         scratch.earPts2d[i] = f32x2u(u, v);
         if(computeTangents)
             scratch.earVertIds[i] = AppendFractureMeshVertex(p, capNormal, tU, f32x2u(u * interiorUvScale, v * interiorUvScale), mesh);
@@ -1823,7 +1823,7 @@ void FinalizeFractureChunkMeshVolume(mut FractureChunkMesh mesh){
         const VectorSingle p0(mesh.positions[i0], 0.0f);
         const VectorSingle p1(mesh.positions[i1], 0.0f);
         const VectorSingle p2(mesh.positions[i2], 0.0f);
-        const f64 v6 = cast<f64>(Vector3Dot(p0, Cross(p1, p2)).x);
+        const f64 v6 = cast<f64>(Dot(p0.xyz, Cross(p1, p2).xyz));
         signedVol6 += v6;
         const VectorSingle triCent = (p0 + p1 + p2) * 0.25f;
         weightedCent = weightedCent + VectorDouble(triCent) * VectorDouble(v6);
@@ -1859,7 +1859,7 @@ void AppendUnclippedExteriorTri(
     const VectorSingle pb(positions[ib], 0.0f);
     const VectorSingle pc(positions[ic], 0.0f);
     const VectorSingle rawCross = Cross(pb - pa, pc - pa);
-    if(Vector3LengthSq(rawCross).x <= 1.0e-14f)
+    if(LengthSq(rawCross.xyz) <= 1.0e-14f)
         return;
     const VectorSingle faceN = SafeNormalizeVec3(rawCross, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
 
@@ -1909,7 +1909,7 @@ void AppendClippedExteriorTri(
     const VectorSingle e1 = p1 - p0;
     const VectorSingle e2 = p2 - p0;
     const VectorSingle rawCross = Cross(e1, e2);
-    if(Vector3LengthSq(rawCross).x <= 1.0e-14f)
+    if(LengthSq(rawCross.xyz) <= 1.0e-14f)
         return;
     const VectorSingle faceN = SafeNormalizeVec3(rawCross, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     const VectorSingle vn0 = SafeNormalizeVec3(n0, faceN);
@@ -2101,7 +2101,7 @@ void BridgeHoleIntoOuterCapLoop(
         const usize srcIdx = (cast<usize>(mIdx) + hi) % holeN;
         const VectorSingle hp(hole.pts3D[srcIdx]);
         scratch.merged3D.push_back(hole.pts3D[srcIdx]);
-        scratch.merged2D.push_back(f32x2u(Vector3Dot(hp, tU).x, Vector3Dot(hp, tV).x));
+        scratch.merged2D.push_back(f32x2u(Dot(hp.xyz, tU.xyz), Dot(hp.xyz, tV.xyz)));
     }
     for(usize k = bridgeOuterIdx; k < outerN; ++k){
         scratch.merged3D.push_back(ioOuter3D[k]);
@@ -2165,7 +2165,7 @@ void StitchAndCapCutSegments(
         VectorSingle endPt = VectorSingle(cutSegs[si].p1);
 
         while(true){
-            if(Vector3LengthSq(VectorSingle(endPt - VectorSingle(scratch.loopPts[0u]), 0.0f)).x <= stitchEpsSq)
+            if(LengthSq(VectorSingle(endPt - VectorSingle(scratch.loopPts[0u]), 0.0f).xyz) <= stitchEpsSq)
                 break;
 
             usize bestSeg = s_NullIndex;
@@ -2185,7 +2185,7 @@ void StitchAndCapCutSegments(
                             u32 cur = bucketIt.value();
                             while(cur != s_NullIndex){
                                 if(scratch.segUsed[cur] == 0u){
-                                    const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(cutSegs[cur].p0) - endPt, 0.0f)).x;
+                                    const f32 dSq = LengthSq(VectorSingle(VectorSingle(cutSegs[cur].p0) - endPt, 0.0f).xyz);
                                     if(dSq < bestDistSq || (dSq == bestDistSq && cast<usize>(cur) < bestSeg)){
                                         bestDistSq = dSq;
                                         bestSeg = cast<usize>(cur);
@@ -2201,7 +2201,7 @@ void StitchAndCapCutSegments(
                 for(usize sj = 0u; sj < segCount; ++sj){
                     if(scratch.segUsed[sj] != 0u)
                         continue;
-                    const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(cutSegs[sj].p0) - endPt, 0.0f)).x;
+                    const f32 dSq = LengthSq(VectorSingle(VectorSingle(cutSegs[sj].p0) - endPt, 0.0f).xyz);
                     if(dSq < bestDistSq){
                         bestDistSq = dSq;
                         bestSeg = sj;
@@ -2224,7 +2224,7 @@ void StitchAndCapCutSegments(
             capLoop.pts2D.resize(ptsCount);
             for(usize k = 0u; k < ptsCount; ++k){
                 const VectorSingle p(capLoop.pts3D[k]);
-                capLoop.pts2D[k] = f32x2u(Vector3Dot(p, tU).x, Vector3Dot(p, tV).x);
+                capLoop.pts2D[k] = f32x2u(Dot(p.xyz, tU.xyz), Dot(p.xyz, tV.xyz));
             }
             f32 area2 = 0.0f;
             for(usize k = 0u; k < ptsCount; ++k){
@@ -2327,7 +2327,7 @@ b8 ClipTriangleMeshByPlaneInternal(
         outPosMesh.clear();
 
     const VectorSingle planeN = SafeNormalizeVec3(planeNormal, VectorSingle(0.0f));
-    if(Vector3LengthSq(planeN).x <= 0.5f || positions.empty() || indices.size() < 3u)
+    if(LengthSq(planeN.xyz) <= 0.5f || positions.empty() || indices.size() < 3u)
         return false;
 
     const usize triCount = indices.size() / 3u;
@@ -2354,9 +2354,9 @@ b8 ClipTriangleMeshByPlaneInternal(
         const VectorSingle pa(positions[ia], 0.0f);
         const VectorSingle pb(positions[ib], 0.0f);
         const VectorSingle pc(positions[ic], 0.0f);
-        const f32 da = Vector3Dot(planeN, pa).x - planeOffset;
-        const f32 db = Vector3Dot(planeN, pb).x - planeOffset;
-        const f32 dc = Vector3Dot(planeN, pc).x - planeOffset;
+        const f32 da = Dot(planeN.xyz, pa.xyz) - planeOffset;
+        const f32 db = Dot(planeN.xyz, pb.xyz) - planeOffset;
+        const f32 dc = Dot(planeN.xyz, pc.xyz) - planeOffset;
 
         u32 matIdx = 0u;
         if(hasMat)
@@ -2499,7 +2499,7 @@ b8 ClipTriangleMeshByPlaneInternal(
                 AppendClippedExteriorTri(VectorSingle(posPolyP[0u]), VectorSingle(posPolyN[0u]), posPolyUv[0u], VectorSingle(posPolyP[2u]), VectorSingle(posPolyN[2u]), posPolyUv[2u], VectorSingle(posPolyP[3u]), VectorSingle(posPolyN[3u]), posPolyUv[3u], matIdx, computeTangents, outPosMesh);
         }
 
-        if(hasEnter && hasExit && Vector3LengthSq(VectorSingle(pExit - pEnter, 0.0f)).x > 1.0e-10f){
+        if(hasEnter && hasExit && LengthSq(VectorSingle(pExit - pEnter, 0.0f).xyz) > 1.0e-10f){
             FractureMeshCutSeg seg;
             seg.p0 = f32x4(pEnter, 0.0f);
             seg.p1 = f32x4(pExit, 0.0f);
@@ -2601,7 +2601,7 @@ void ComputeChunkMeshSpatialBounds(
         const VectorSingle p(positions[i], 0.0f);
         bMin = Min(bMin, p);
         bMax = Max(bMax, p);
-        const f32 dSq = Vector3LengthSq(VectorSingle(p - siteOrigin, 0.0f)).x;
+        const f32 dSq = LengthSq(VectorSingle(p - siteOrigin, 0.0f).xyz);
         maxRadSq = Max(maxRadSq, dSq);
     }
     outMin = bMin;
@@ -2627,9 +2627,9 @@ i32 StepPingPongClipMeshByPlane(
     const VectorSingle negMask = VectorLess(planeN, VectorZero());
     const VectorSingle maxDotPt = VectorSelect(curMax, curMin, negMask);
     const VectorSingle minDotPt = VectorSelect(curMin, curMax, negMask);
-    if(Vector3Dot(planeN, maxDotPt).x - planeD <= 1.0e-5f)
+    if(Dot(planeN.xyz, maxDotPt.xyz) - planeD <= 1.0e-5f)
         return 0;
-    if(Vector3Dot(planeN, minDotPt).x - planeD >= -1.0e-5f)
+    if(Dot(planeN.xyz, minDotPt.xyz) - planeD >= -1.0e-5f)
         return -1;
 
     if(useBase){
@@ -2698,7 +2698,7 @@ void BuildVoronoiSiteChunkMesh(
     VectorSingle extLo = Abs(curMin - siteI);
     VectorSingle extHi = Abs(curMax - siteI);
     VectorSingle extMax = Max(extLo, extHi);
-    f32 curMaxRadSq = Vector3LengthSq(VectorSingle(extMax, 0.0f)).x;
+    f32 curMaxRadSq = LengthSq(VectorSingle(extMax, 0.0f).xyz);
 
     b8 useBase = true;
     b8 useA = true;
@@ -2713,7 +2713,7 @@ void BuildVoronoiSiteChunkMesh(
         const VectorSingle diff = siteJ - siteI;
         const VectorSingle bisN = diff * Rsqrt(VectorSingle(cand.distSq)).x;
         const VectorSingle mid = (siteI + siteJ) * 0.5f;
-        const f32 bisD = Vector3Dot(bisN, mid).x;
+        const f32 bisD = Dot(bisN.xyz, mid.xyz);
 
         const i32 clipStep = StepPingPongClipMeshByPlane(baseMesh, bisN, bisD, interiorUvScale, siteI, clipScratch, workA, workB, useBase, useA, curMin, curMax, curMaxRadSq);
         if(clipStep == 0)
@@ -3034,7 +3034,7 @@ void AccumulateHullVerticesNearOtherHull(
         f32 maxSigned = -s_MaxF32;
         for(usize fi = 0u; fi < otherHull.facePlanes.size(); ++fi){
             in Plane3D hp = otherHull.facePlanes[fi];
-            const f32 d = Vector3Dot(VectorSingle(hp.normalOffset, 0.0f), pInOther).x - hp.normalOffset.w;
+            const f32 d = Dot(VectorSingle(hp.normalOffset, 0.0f).xyz, pInOther.xyz) - hp.normalOffset.w;
             if(d > maxSigned){
                 maxSigned = d;
                 if(maxSigned > adjTol)
@@ -3061,8 +3061,8 @@ b8 TryComputeChunkPairAdjacency(
     const VectorSingle maxA(specA.localAabbMax);
     const VectorSingle minB(specB.localAabbMin);
     const VectorSingle maxB(specB.localAabbMax);
-    const f32 diagA = Vector3Length(VectorSingle(maxA - minA, 0.0f)).x;
-    const f32 diagB = Vector3Length(VectorSingle(maxB - minB, 0.0f)).x;
+    const f32 diagA = Length(VectorSingle(maxA - minA, 0.0f).xyz);
+    const f32 diagB = Length(VectorSingle(maxB - minB, 0.0f).xyz);
     const f32 pad = Max(2.0e-3f, 0.015f * Min(Max(diagA, 1.0e-3f), Max(diagB, 1.0e-3f)));
     const VectorSingle padV(pad, pad, pad, 0.0f);
 
@@ -3088,7 +3088,7 @@ b8 TryComputeChunkPairAdjacency(
             const VectorSingle pa = VectorSingle(hA.vertices[ia], 0.0f) + cA;
             for(usize ib = 0u; ib < hB.vertices.size(); ++ib){
                 const VectorSingle pb = VectorSingle(hB.vertices[ib], 0.0f) + cB;
-                const f32 dSq = Vector3LengthSq(VectorSingle(pb - pa, 0.0f)).x;
+                const f32 dSq = LengthSq(VectorSingle(pb - pa, 0.0f).xyz);
                 if(dSq <= adjTolSq){
                     const VectorSingle mid = (pa + pb) * 0.5f;
                     nearSum = nearSum + mid;
@@ -3128,7 +3128,7 @@ void ComputePaddedChunkAdjacencyBounds(
 ){
     const VectorSingle minP(sp.localAabbMin);
     const VectorSingle maxP(sp.localAabbMax);
-    const f32 diag = Vector3Length(VectorSingle(maxP - minP, 0.0f)).x;
+    const f32 diag = Length(VectorSingle(maxP - minP, 0.0f).xyz);
     const f32 pad = Max(2.0e-3f, 0.015f * Max(diag, 1.0e-3f));
     const VectorSingle padV(pad, pad, pad, 0.0f);
     outMin = minP - padV;
@@ -3523,7 +3523,7 @@ void ClipVisualMeshToChildHullWithScratch(
         in Plane3D pl = childHull.facePlanes[fi];
         const VectorSingle nHull = SafeNormalizeVec3(VectorSingle(pl.normalOffset, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorSingle nSrc = SafeNormalizeVec3(Vector3Rotate(nHull, relHullRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        const f32 dSrc = pl.normalOffset.w + Vector3Dot(nSrc, relHullPos).x + 1.0e-4f;
+        const f32 dSrc = pl.normalOffset.w + Dot(nSrc.xyz, relHullPos.xyz) + 1.0e-4f;
         const i32 clipStep = StepPingPongClipMeshByPlane(srcVisMesh, nSrc, dSrc, 1.0f, VectorZero(), scratch, workA, workB, useSrc, useA, curMin, curMax, unusedRadSq);
         if(clipStep == 0)
             continue;
@@ -3642,7 +3642,7 @@ void TransferExternalJointsFromBrokenBody(
             if(!otherIsDyn && !cIsDyn)
                 continue;
             in Transform3D cXf = candXfs[ci];
-            const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(cXf.position) - oldAnchorW, 0.0f)).x;
+            const f32 dSq = LengthSq(VectorSingle(VectorSingle(cXf.position) - oldAnchorW, 0.0f).xyz);
             if(dSq < bestDistSq){
                 bestDistSq = dSq;
                 bestCand = cand;
@@ -4107,8 +4107,8 @@ class FractureClusterBody{
                 this.m_bondGravArmFactors[bi] = 0.0f;
                 continue;
             }
-            const f32 armA = Vector3Length(VectorSingle(VectorSingle(this.chunks[b.chunkA].localCentroid) - VectorSingle(b.localAnchor), 0.0f)).x;
-            const f32 armB = Vector3Length(VectorSingle(VectorSingle(this.chunks[b.chunkB].localCentroid) - VectorSingle(b.localAnchor), 0.0f)).x;
+            const f32 armA = Length(VectorSingle(VectorSingle(this.chunks[b.chunkA].localCentroid) - VectorSingle(b.localAnchor), 0.0f).xyz);
+            const f32 armB = Length(VectorSingle(VectorSingle(this.chunks[b.chunkB].localCentroid) - VectorSingle(b.localAnchor), 0.0f).xyz);
             this.m_bondGravArmFactors[bi] = Max(this.chunks[b.chunkA].massFraction * armA, this.chunks[b.chunkB].massFraction * armB);
         }
         this.m_bondGravArmFactorsValid = true;
@@ -4514,7 +4514,7 @@ class FractureClusterBody{
                 if(this.m_workGroupMask[ci] == 0u)
                     continue;
                 const VectorSingle cPos(this.chunks[ci].localCentroid);
-                const f32 dSq = Vector3LengthSq(VectorSingle(cPos - localHit, 0.0f)).x;
+                const f32 dSq = LengthSq(VectorSingle(cPos - localHit, 0.0f).xyz);
                 if(dSq <= radSq){
                     const f32 d = Sqrt(VectorSingle(dSq)).x;
                     const f32 atten = Clamp(1.0f - d * invDamageRad, 0.0f, 1.0f);
@@ -4529,7 +4529,7 @@ class FractureClusterBody{
         PropagateFractureBondStressHop(this.bonds, this.m_workGroupMask, decay, this.m_stressA, this.m_stressB);
 
         const VectorSingle gravW = world.gravity();
-        const f32 gMag = Vector3Length(VectorSingle(gravW, 0.0f)).x;
+        const f32 gMag = Length(VectorSingle(gravW, 0.0f).xyz);
         const VectorSingle gDirLocal = Vector3InverseRotate(SafeNormalizeVec3(gravW, VectorSingle(0.0f, -1.0f, 0.0f, 0.0f)), bodyRot);
         if(this.gravityStressScale > 0.0f && gMag > 1.0e-5f){
             this.ensureBondGravArmFactors();
@@ -4546,7 +4546,7 @@ class FractureClusterBody{
 
             f32 bondHitStress = Max(this.m_stressB[b.chunkA], this.m_stressB[b.chunkB]);
             if(impulseMagnitude > 0.0f && damageRadius > 0.0f){
-                const f32 dBondSq = Vector3LengthSq(VectorSingle(VectorSingle(b.localAnchor) - localHit, 0.0f)).x;
+                const f32 dBondSq = LengthSq(VectorSingle(VectorSingle(b.localAnchor) - localHit, 0.0f).xyz);
                 if(dBondSq <= radSq){
                     const f32 attenB = Clamp(1.0f - Sqrt(VectorSingle(dBondSq)).x * invDamageRad, 0.0f, 1.0f);
                     bondHitStress = Max(bondHitStress, impulseMagnitude * attenB);
@@ -4562,9 +4562,9 @@ class FractureClusterBody{
                     VectorSingle supportToLoad = SafeNormalizeVec3(VectorSingle(b.bondNormalLocal), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                     if(dB < dA)
                         supportToLoad = -supportToLoad;
-                    const f32 axialProj = Vector3Dot(gDirLocal, supportToLoad).x;
+                    const f32 axialProj = Dot(gDirLocal.xyz, supportToLoad.xyz);
                     const VectorSingle shearVec = gDirLocal - supportToLoad * axialProj;
-                    const f32 shearMag = Vector3Length(VectorSingle(shearVec, 0.0f)).x;
+                    const f32 shearMag = Length(VectorSingle(shearVec, 0.0f).xyz);
                     f32 axialLoad = axialProj;
                     if(axialProj < 0.0f)
                         axialLoad = (-axialProj) / safeCompMult;
@@ -5267,7 +5267,7 @@ Expected<FractureSpawnResult> SpawnFracturedHullBody(
             resolvedTotalMass = fracture.totalVolume * Max(1.0f, params.fallbackDensity);
     }
 
-    const b8 useImpactBurst = params.hasImpactPoint || Vector3LengthSq(VectorSingle(params.impactLocalPoint, 0.0f)).x > 1.0e-12f;
+    const b8 useImpactBurst = params.hasImpactPoint || LengthSq(VectorSingle(params.impactLocalPoint, 0.0f).xyz) > 1.0e-12f;
     VectorSingle burstOriginW = srcComW;
     if(useImpactBurst)
         burstOriginW = TransformPointValues(srcPos, srcRot, VectorSingle(params.impactLocalPoint));

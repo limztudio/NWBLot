@@ -77,7 +77,7 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
             return true;
         }
 
-        auto emitSimdCallRegArgsAndClose = [&](const Span<Expr* const> callArgs){
+        auto emitSimdCallRegArgsAndClose = [&](const Span<Expr* const> callArgs, const u32 requiredLanes = 0u){
             for(usize i = 0u; i < callArgs.size(); ++i){
                 if(i > 0u)
                     out.append(", ");
@@ -85,7 +85,12 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
                     const MStringView argSimd = (!callArgs[i]->isMutArg && !callArgs[i]->resolvedSimdType.empty())
                         ? callArgs[i]->resolvedSimdType
                         : simdType;
+                    const b8 padXY = requiredLanes == 3u && SimdMathOperandLanes(*callArgs[i]) == 2u;
+                    if(padXY)
+                        out.append(isDouble ? "::VectorDoubleAndInt(" : "::VectorAndInt(");
                     m_emitter.emitSimdRegExpr(out, *callArgs[i], argSimd);
+                    if(padXY)
+                        out.append(", ").append(SimdInPlaceLaneMaskConstant(0x3u, isDouble)).push_back(')');
                 }
             }
             out.push_back(')');
@@ -146,14 +151,14 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
             }
         }
         if(!laneVectorSuffix.empty() && !expr.arguments.empty() && expr.arguments[0]){
-            u32 effLanes = SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[0], &m_emitter.m_symbols);
-            if(expr.arguments.size() >= 2u && expr.arguments[1] && !GetExprVectorOrMatrixType(*expr.arguments[1]).empty()){
-                const u32 effLanes1 = SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[1], &m_emitter.m_symbols);
-                if(effLanes1 > effLanes)
-                    effLanes = effLanes1;
-            }
-            AppendSimdLaneCountIntrinsicPrefix(out, isDouble, effLanes > maxVectorLanes ? maxVectorLanes : effLanes, laneVectorSuffix);
-            emitSimdCallRegArgsAndClose(expr.arguments);
+            const u32 lanes = Min(SimdMathCallLanes(expr), maxVectorLanes);
+            const b8 maskResult = lanes < 4u && (callee == "Reflect" || callee == "Refract");
+            if(maskResult)
+                out.append(isDouble ? "::VectorDoubleAndInt(" : "::VectorAndInt(");
+            AppendSimdLaneCountIntrinsicPrefix(out, isDouble, lanes, laneVectorSuffix);
+            emitSimdCallRegArgsAndClose(expr.arguments, lanes);
+            if(maskResult)
+                out.append(", ").append(SimdInPlaceLaneMaskConstant(lanes == 2u ? 0x3u : 0x7u, isDouble)).push_back(')');
             return true;
         }
         if(specialFn == SpecialFunctionKind::Mul && expr.arguments.size() == 2u && expr.arguments[0] && expr.arguments[1]){

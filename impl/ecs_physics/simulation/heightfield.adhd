@@ -880,7 +880,7 @@ void EvalClosestHeightfieldCell(
         ExtractHeightfieldCellTriangle(flipDiag, ti, v00, v10, v01, v11, v0, v1, v2);
         const VectorSingle cp = ClosestPointOnTriangleLocal(localPoint, v0, v1, v2);
         const VectorSingle diff = VectorSingle(localPoint - cp, 0.0f);
-        const f32 dSq = Vector3LengthSq(diff).x;
+        const f32 dSq = LengthSq(diff.xyz);
         if(dSq < bestDistSq){
             bestDistSq = dSq;
             bestCp = cp;
@@ -1511,7 +1511,7 @@ TimeOfImpactOutput ComputeHeightfieldTimeOfImpactViewsInternal(
 
     const f32 angA = NwbPhysicsQuatAngle(VectorSingle(sweepA.q0), VectorSingle(sweepA.q1));
     const Aabb3D hfLocalBox = hfB.computeLocalAabb();
-    const f32 hfRad = Vector3Length((VectorSingle(hfLocalBox.upperBound) - VectorSingle(hfLocalBox.lowerBound)) * 0.5f).x;
+    const f32 hfRad = Length(((VectorSingle(hfLocalBox.upperBound) - VectorSingle(hfLocalBox.lowerBound)) * 0.5f).xyz);
     const f32 angB = NwbPhysicsQuatAngle(VectorSingle(sweepB.q0), VectorSingle(sweepB.q1));
 
     Array<f32x4, 3u> sampleRelPos;
@@ -1560,7 +1560,7 @@ LocalRayHit ShapeCastHeightfieldViewRotatedDetailed(
     sweepA.c1 = f32x4(startPos + VectorSingle(translation, 0.0f), 0.0f);
     sweepA.q0 = f32x4(startRot);
     VectorSingle q1 = SafeNormalizeQuat(endRotation);
-    if(Vector4Dot(startRot, q1).x < 0.0f)
+    if(Dot(startRot, q1) < 0.0f)
         q1 = -q1;
     sweepA.q1 = f32x4(q1.x, q1.y, q1.z, q1.w);
 
@@ -1987,7 +1987,7 @@ void PushHeightfieldSmoothedPoint(
         VectorSingle smoothedHfToA = rawHfToA;
         if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, localTriPtB, rawHfToA, smoothedHfToA)){
             const VectorSingle localPtA = InverseTransformPointValues(posB, rotB, worldPtA);
-            const f32 signedPlane = Vector3Dot(triN, VectorSingle(localPtA - tv0, 0.0f)).x - hfThickness;
+            const f32 signedPlane = Dot(triN.xyz, VectorSingle(localPtA - tv0, 0.0f).xyz) - hfThickness;
             if(signedPlane > maxDistance)
                 return;
             sep = signedPlane;
@@ -1996,7 +1996,7 @@ void PushHeightfieldSmoothedPoint(
             candPt = (worldPtA + posB + candAncB) * 0.5f;
         }
     }
-    if(Vector3Dot(candN, triWorldN).x >= 0.0f)
+    if(Dot(candN.xyz, triWorldN.xyz) >= 0.0f)
         return;
     if(sep < inoutDeepestSep){
         inoutDeepestSep = sep;
@@ -2069,13 +2069,13 @@ void CollideConvexProxyHeightfieldCell(
         if(!AabbOverlapsValues(triMin, triMax, qMin, qMax))
             continue;
         const VectorSingle triN = ComputeHeightfieldTriNormal(tv0, tv1, tv2);
-        if(Vector3Dot(triN, VectorSingle(shapeCenterB - tv0, 0.0f)).x < -cullR - s_LinearSlop)
+        if(Dot(triN.xyz, VectorSingle(shapeCenterB - tv0, 0.0f).xyz) < -cullR - s_LinearSlop)
             continue;
 
         if(isSphereA){
             VectorSingle qLocal = ClosestPointOnTriangleLocal(sphereCenterB, tv0, tv1, tv2);
             const VectorSingle delta = VectorSingle(sphereCenterB - qLocal, 0.0f);
-            const f32 distSq = Vector3LengthSq(delta).x;
+            const f32 distSq = LengthSq(delta.xyz);
             if(distSq > sphereLimSq)
                 continue;
             VectorSingle localOut = triN;
@@ -2083,13 +2083,13 @@ void CollideConvexProxyHeightfieldCell(
                 const f32 invDist = Rsqrt(VectorSingle(distSq)).x;
                 localOut = delta * invDist;
             }
-            if(Vector3Dot(localOut, triN).x <= 0.0f)
+            if(Dot(localOut.xyz, triN.xyz) <= 0.0f)
                 continue;
             const u8 edgeFlags = CachedHeightfieldTriangleEdgeFlags(hfB, cx, cz, ti, v00, v10, v01, v11, triN);
             f32 sep = Sqrt(distSq) - totalR;
             VectorSingle smoothedOut = localOut;
             if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, qLocal, localOut, smoothedOut)){
-                const f32 signedPlane = Vector3Dot(triN, VectorSingle(sphereCenterB - tv0, 0.0f)).x;
+                const f32 signedPlane = Dot(triN.xyz, VectorSingle(sphereCenterB - tv0, 0.0f).xyz);
                 if(signedPlane - totalR > maxDistance)
                     continue;
                 sep = signedPlane - totalR;
@@ -2381,7 +2381,7 @@ void PushHeightfieldASmoothedPoint(
         VectorSingle smoothedAToB = rawAToB;
         if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlagsA, localTriPtA, rawAToB, smoothedAToB)){
             const VectorSingle localPtB = InverseTransformPointValues(posA, rotA, worldPtB);
-            const f32 signedPlane = Vector3Dot(triN, VectorSingle(localPtB - tv0, 0.0f)).x - hfAThickness;
+            const f32 signedPlane = Dot(triN.xyz, VectorSingle(localPtB - tv0, 0.0f).xyz) - hfAThickness;
             if(signedPlane > maxDistance)
                 return;
             sep = signedPlane;
@@ -2390,7 +2390,7 @@ void PushHeightfieldASmoothedPoint(
             candPt = (posA + candAncA + worldPtB) * 0.5f;
         }
     }
-    if(Vector3Dot(candN, triWorldN).x <= 0.0f)
+    if(Dot(candN.xyz, triWorldN.xyz) <= 0.0f)
         return;
     if(sep < inoutDeepestSep){
         inoutDeepestSep = sep;

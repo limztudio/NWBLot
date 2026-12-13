@@ -29,6 +29,12 @@ extern T ScalarReferenceSaturate<T>(in T a);
 [cpp_name("::Sqrt")]
 extern T ScalarReferenceSqrt<T>(in T a);
 
+[cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::DotSingleReference")]
+extern VectorSingle DotSingleReference(in VectorSingle a, in VectorSingle b);
+
+[cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::DotDoubleReference")]
+extern VectorDouble DotDoubleReference(in VectorDouble a, in VectorDouble b);
+
 [cpp_header("<tests/unit/metascript/scalar_reference.h>"), cpp_name("::NWB::Tests::Metascript::ScalarMultiplyReference")]
 extern T ScalarMultiplyReference<T>(in T a, in T b);
 
@@ -190,7 +196,7 @@ void VerifySimdArithmeticPreservesExceptionalValuesRoundingAndContraction(){
                     if(reference) return VectorSet(ScalarAddReference<f32>(VectorGetX(a), VectorGetX(b)), ScalarSubtractReference<f32>(VectorGetY(a), VectorGetY(b)), ScalarAddReference<f32>(VectorGetZ(a), VectorGetZ(b)), ScalarSubtractReference<f32>(VectorGetW(a), VectorGetW(b)));
                     return IeeeMixedAddSubSingle(a, b);
                 case 18u:
-                    if(reference) return Vector4Dot(a, VectorSet(1.0, 1.0, 1.0, 0.0));
+                    if(reference) return DotSingleReference(a, VectorSet(1.0, 1.0, 1.0, 0.0));
                     return IeeeDotZeroTailSingle(a, b);
                 default: return a;
                 }
@@ -254,7 +260,7 @@ void VerifySimdArithmeticPreservesExceptionalValuesRoundingAndContraction(){
                     if(reference) return VectorDoubleSet(ScalarAddReference<f64>(VectorDoubleGetX(a), VectorDoubleGetX(b)), ScalarSubtractReference<f64>(VectorDoubleGetY(a), VectorDoubleGetY(b)), ScalarAddReference<f64>(VectorDoubleGetZ(a), VectorDoubleGetZ(b)), ScalarSubtractReference<f64>(VectorDoubleGetW(a), VectorDoubleGetW(b)));
                     return IeeeMixedAddSubDouble(a, b);
                 case 18u:
-                    if(reference) return VectorDouble4Dot(a, VectorDoubleSet(1.0, 1.0, 1.0, 0.0));
+                    if(reference) return DotDoubleReference(a, VectorDoubleSet(1.0, 1.0, 1.0, 0.0));
                     return IeeeDotZeroTailDouble(a, b);
                 default: return a;
                 }

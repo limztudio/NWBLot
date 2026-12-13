@@ -416,7 +416,7 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
                 return {};
             }
             if(!expr.arguments.empty() && expr.arguments[0]){
-                if(fnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar){
+                if(fnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || (expr.lhs->text == "Cross" && SimdMathCallLanes(expr) == 2u)){
                     const MStringView argType = inferExprTypeName(ownerClass, method, *expr.arguments[0], scope);
                     if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(argType))
                         return vecInfo->xyzScalarType;

@@ -754,7 +754,7 @@ GpuPhysicsFluidGerstnerWave PackGpuFluidGerstnerWave(
 ){
     GpuPhysicsFluidGerstnerWave outW;
     const VectorSingle rawDir(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, 0.0f);
-    const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfN * Vector3Dot(rawDir, surfN).x, waveT1);
+    const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfN * Dot(rawDir.xyz, surfN.xyz), waveT1);
     const f32 k = (2.0f * s_Pi) / Max(0.05f, w.wavelength);
     const f32 steep = Clamp(w.directionAndSteepness.w, 0.0f, 1.0f);
     const f32 steepHalfKAmp = steep * k * w.amplitude * 0.5f;

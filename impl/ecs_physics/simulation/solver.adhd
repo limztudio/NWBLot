@@ -333,7 +333,7 @@ VectorSingle ComputePredictedBodyRotationEnd(in Body b, in VectorSingle rot, in 
         return rot;
     in BodyState state = sets[b.setIndex].states[b.localIndex];
     const VectorSingle w = ApplyAngularLocks(VectorSingle(state.angularVelocity), b.flags);
-    if(Vector3LengthSq(VectorSingle(w, 0.0f)).x <= 1.0e-12f)
+    if(LengthSq(VectorSingle(w, 0.0f).xyz) <= 1.0e-12f)
         return rot;
     return SafeNormalizeQuat(QuaternionMultiply(IntegrateDeltaQuaternion(QuaternionIdentity(), w, dt), rot));
 }
@@ -416,7 +416,7 @@ b8 EvaluateAndApplyBodyEnlargeStep(
         if(body.type == BodyType::Dynamic)
             outDisp = outDisp + gravity * (0.5f * sim.gravityScale * dt * dt);
         outDisp = ApplyLinearLocks(outDisp, body.flags);
-        const f32 dispLenSq = Vector3LengthSq(VectorSingle(outDisp, 0.0f)).x;
+        const f32 dispLenSq = LengthSq(VectorSingle(outDisp, 0.0f).xyz);
         const f32 fastThresh = Max(sim.minExtent() * 0.5f, s_LinearSlop * 4.0f);
         isFast = dispLenSq > fastThresh * fastThresh;
         if(isBullet || isFast){
@@ -539,7 +539,7 @@ b8 TryAnalyticalSweptSpheres(
     const f32 targetDist = Max(totalR + targetPadding, 0.0f);
     const f32 stopThresh = targetDist + tolerance;
     const VectorSingle m = VectorSingle(wA0 - wB0, 0.0f);
-    const f32 distSq0 = Vector3LengthSq(m).x;
+    const f32 distSq0 = LengthSq(m.xyz);
     const VectorSingle fallbackN = SafeNormalizeVec3(-m, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     if(distSq0 <= stopThresh * stopThresh){
         const f32 dist0 = Sqrt(distSq0);
@@ -554,10 +554,10 @@ b8 TryAnalyticalSweptSpheres(
     }
 
     const VectorSingle d = VectorSingle(vA - vB, 0.0f);
-    const f32 a = Vector3LengthSq(d).x;
+    const f32 a = LengthSq(d.xyz);
     if(a <= 1.0e-12f)
         return false;
-    const f32 b = Vector3Dot(m, d).x;
+    const f32 b = Dot(m.xyz, d.xyz);
     if(b >= 0.0f)
         return false;
     const f32 c = distSq0 - targetDist * targetDist;
@@ -652,7 +652,7 @@ b8 TryAnalyticalSweptSphereBox(
         const VectorSingle pos = p0 + dLocal * t;
         const VectorSingle clamped = Clamp(pos, -hBox, hBox);
         const VectorSingle toSphere = VectorSingle(pos - clamped, 0.0f);
-        const f32 distSq = Vector3LengthSq(toSphere).x;
+        const f32 distSq = LengthSq(toSphere.xyz);
         if(distSq <= stopThreshSq){
             hitT = t;
             foundHit = true;
@@ -662,7 +662,7 @@ b8 TryAnalyticalSweptSphereBox(
         const f32 dist = Sqrt(distSq);
         const f32 invDist = 1.0f / dist;
         const VectorSingle dirToB = toSphere * (-invDist);
-        const f32 approach = Vector3Dot(dirToB, dLocal).x;
+        const f32 approach = Dot(dirToB.xyz, dLocal.xyz);
         if(approach <= 1.0e-6f){
             if(iter > 0u && prevT < Min(t, tMaxSlab)){
                 bracketActive = true;
@@ -697,8 +697,8 @@ b8 TryAnalyticalSweptSphereBox(
         const VectorSingle endPos = p0 + dLocal * hi;
         const VectorSingle endClamped = Clamp(endPos, -hBox, hBox);
         const VectorSingle endToS = VectorSingle(endPos - endClamped, 0.0f);
-        const f32 endDistSq = Vector3LengthSq(endToS).x;
-        const f32 endApproach = Vector3Dot(-endToS, dLocal).x;
+        const f32 endDistSq = LengthSq(endToS.xyz);
+        const f32 endApproach = Dot((-endToS).xyz, dLocal.xyz);
         if(endDistSq <= stopThreshSq){
             foundHit = true;
         }
@@ -708,12 +708,12 @@ b8 TryAnalyticalSweptSphereBox(
                 const VectorSingle mPos = p0 + dLocal * mid;
                 const VectorSingle mClamped = Clamp(mPos, -hBox, hBox);
                 const VectorSingle mToS = VectorSingle(mPos - mClamped, 0.0f);
-                if(Vector3LengthSq(mToS).x <= stopThreshSq){
+                if(LengthSq(mToS.xyz) <= stopThreshSq){
                     hi = mid;
                     foundHit = true;
                     break;
                 }
-                if(Vector3Dot(-mToS, dLocal).x <= 0.0f)
+                if(Dot((-mToS).xyz, dLocal.xyz) <= 0.0f)
                     hi = mid;
                 else
                     lo = mid;
@@ -724,7 +724,7 @@ b8 TryAnalyticalSweptSphereBox(
                 const f32 mid = 0.5f * (lo + hi);
                 const VectorSingle mPos = p0 + dLocal * mid;
                 const VectorSingle mClamped = Clamp(mPos, -hBox, hBox);
-                if(Vector3LengthSq(VectorSingle(mPos - mClamped, 0.0f)).x <= stopThreshSq)
+                if(LengthSq(VectorSingle(mPos - mClamped, 0.0f).xyz) <= stopThreshSq)
                     hi = mid;
                 else
                     lo = mid;
@@ -739,7 +739,7 @@ b8 TryAnalyticalSweptSphereBox(
     const VectorSingle pos = p0 + dLocal * hitT;
     const VectorSingle clamped = Clamp(pos, -hBox, hBox);
     const VectorSingle toSphere = VectorSingle(pos - clamped, 0.0f);
-    const f32 distSq = Vector3LengthSq(toSphere).x;
+    const f32 distSq = LengthSq(toSphere.xyz);
     const f32 dist = Sqrt(distSq);
     if(hitT == 0.0f && (dist < totalR - tolerance || (totalR <= tolerance && dist <= tolerance)))
         outInitialOverlap = true;
@@ -882,7 +882,7 @@ b8 EvalOuterMeshTriangleToi(
             VectorSingle rotOutAtT(0.0f, 0.0f, 0.0f, 1.0f);
             NwbPhysicsEvalSweepPose(VectorSingle(effSweepOuter.c0), VectorSingle(effSweepOuter.c1), VectorSingle(effSweepOuter.q0), VectorSingle(effSweepOuter.q1), VectorSingle(effSweepOuter.localCenter), toi.fraction(), posOutAtT, rotOutAtT);
             const VectorSingle triWorldN = SafeNormalizeVec3(Vector3Rotate(VectorSingle(tri.normal, 0.0f), rotOutAtT), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            if(Vector3Dot(triWorldN, toi.normal()).x <= 0.0f)
+            if(Dot(triWorldN.xyz, toi.normal().xyz) <= 0.0f)
                 return false;
         }
         outBestFrac = toi.fraction();
@@ -948,14 +948,14 @@ b8 SweepMeshVsMeshDirected(
     const VectorSingle localHalf = Abs(lAx0) * wHalf.x + Abs(lAx1) * wHalf.y + Abs(lAx2) * wHalf.z;
     VectorSingle localRelMin = localCenter0 - localHalf - rOutVec;
     VectorSingle localRelMax = localCenter0 + localHalf + rOutVec;
-    if(Vector4LengthSq(VectorSingle(rotOut1 - rotOut0)).x > 1.0e-12f){
+    if(LengthSq(VectorSingle(rotOut1 - rotOut0)) > 1.0e-12f){
         const VectorSingle localCenter1 = InverseTransformPointValues(effOuterPos0, rotOut1, wCenter);
         const VectorSingle lBx0 = Vector3InverseRotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), rotOut1);
         const VectorSingle lBx1 = Vector3InverseRotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), rotOut1);
         const VectorSingle lBx2 = Vector3InverseRotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), rotOut1);
         const VectorSingle localHalf1 = Abs(lBx0) * wHalf.x + Abs(lBx1) * wHalf.y + Abs(lBx2) * wHalf.z;
-        const f32 qDot = Abs(Vector4Dot(rotOut0, rotOut1)).x;
-        const f32 arcSagitta = Max(0.0f, 1.0f - Min(qDot, 1.0f)) * (Vector3Length(localCenter0).x + Vector3Length(wHalf).x);
+        const f32 qDot = Abs(Dot(rotOut0, rotOut1));
+        const f32 arcSagitta = Max(0.0f, 1.0f - Min(qDot, 1.0f)) * (Length(localCenter0.xyz) + Length(wHalf.xyz));
         const VectorSingle sagVec(arcSagitta, arcSagitta, arcSagitta, 0.0f);
         localRelMin = Min(localRelMin, localCenter1 - localHalf1 - rOutVec) - sagVec;
         localRelMax = Max(localRelMax, localCenter1 + localHalf1 + rOutVec) + sagVec;
@@ -1080,10 +1080,10 @@ b8 SweepHeightfieldNonConvexPair(
             Abs(VectorSingle(otherLocalBox.lowerBound) - lcOther),
             Abs(VectorSingle(otherLocalBox.upperBound) - lcOther)
         );
-        otherSweepRad = Vector3Length(meshExt).x;
+        otherSweepRad = Length(meshExt.xyz);
     }
     else{
-        otherSweepRad = Vector3Length((VectorSingle(otherLocalBox.upperBound) - VectorSingle(otherLocalBox.lowerBound)) * 0.5f).x;
+        otherSweepRad = Length(((VectorSingle(otherLocalBox.upperBound) - VectorSingle(otherLocalBox.lowerBound)) * 0.5f).xyz);
     }
 
     Array<f32x4, 3u> sampleRelToiPos;
@@ -1355,8 +1355,8 @@ void AdjustSweptManifoldToStartTransform(
     if(hitPointCount == 0u)
         return;
     const VectorSingle n = SafeNormalizeVec3(m.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    const b8 rotAChanged = Vector4LengthSq(hitRotA - rotA).x > 1.0e-10f;
-    const b8 rotBChanged = Vector4LengthSq(hitRotB - rotB).x > 1.0e-10f;
+    const b8 rotAChanged = LengthSq(hitRotA - rotA) > 1.0e-10f;
+    const b8 rotBChanged = LengthSq(hitRotB - rotB) > 1.0e-10f;
     for(u32 p = 0u; p < hitPointCount; ++p){
         const VectorSingle hitAnchorA = m.points[p].anchorA();
         const VectorSingle hitAnchorB = m.points[p].anchorB();
@@ -1370,7 +1370,7 @@ void AdjustSweptManifoldToStartTransform(
         const VectorSingle pB0 = posB + anchorB0;
         const VectorSingle dispPtA = (hitPosA + hitAnchorA) - pA0;
         const VectorSingle dispPtB = (hitPosB + hitAnchorB) - pB0;
-        const f32 sepDelta = Vector3Dot(VectorSingle(dispPtB - dispPtA, 0.0f), n).x;
+        const f32 sepDelta = Dot(VectorSingle(dispPtB - dispPtA, 0.0f).xyz, n.xyz);
         const f32 adjustedSep = m.points[p].separation() - sepDelta;
         m.points[p].pointSeparation = f32x4((pA0 + pB0) * 0.5f, adjustedSep);
         if(rotAChanged)
@@ -1555,9 +1555,9 @@ b8 TrySweepExtendedShapePairDetailed(
     const f32 minDimB = Max(0.02f, Min(extB.x, Min(extB.y, extB.z)));
     const f32 minDim = Min(minDimA, minDimB);
     const f32 maxDim = Max(Max(extA.x, Max(extA.y, extA.z)), Max(extB.x, Max(extB.y, extB.z)));
-    const f32 relTravel = Vector3Length(VectorSingle(sweptDispB - sweptDispA, 0.0f)).x * maxFrac;
-    const f32 qDotA = Abs(Vector4Dot(VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1))).x;
-    const f32 qDotB = Abs(Vector4Dot(VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1))).x;
+    const f32 relTravel = Length(VectorSingle(sweptDispB - sweptDispA, 0.0f).xyz) * maxFrac;
+    const f32 qDotA = Abs(Dot(VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1)));
+    const f32 qDotB = Abs(Dot(VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1)));
     const f32 rotTravel = Sqrt(Max(0.0f, 1.0f - Min(qDotA, qDotB))) * maxDim * maxFrac;
     const f32 estSteps = ((relTravel + rotTravel) / (0.5f * minDim)) + 8.0f;
     const u32 stepCount = Clamp(cast<u32>(estSteps + 0.5f), 16u, 128u);
@@ -1707,7 +1707,7 @@ void SweepContactPairAfterMissCore(
     outExtraManifolds.clear();
 
     const VectorSingle relDisp = VectorSingle(dispB - dispA, 0.0f);
-    const f32 relDispLenSq = Vector3LengthSq(relDisp).x;
+    const f32 relDispLenSq = LengthSq(relDisp.xyz);
     f32 angA = 0.0f;
     if(rotEndA.x != rotA.x || rotEndA.y != rotA.y || rotEndA.z != rotA.z || rotEndA.w != rotA.w)
         angA = NwbPhysicsQuatAngle(rotA, rotEndA);
@@ -1746,10 +1746,10 @@ void SweepContactPairAfterMissCore(
     }
 
     VectorSingle qEndA = SafeNormalizeQuat(rotEndA);
-    if(Vector4Dot(rotA, qEndA).x < 0.0f)
+    if(Dot(rotA, qEndA) < 0.0f)
         qEndA = -qEndA;
     VectorSingle qEndB = SafeNormalizeQuat(rotEndB);
-    if(Vector4Dot(rotB, qEndB).x < 0.0f)
+    if(Dot(rotB, qEndB) < 0.0f)
         qEndB = -qEndB;
 
     Sweep3D bodySweepA;
@@ -1962,14 +1962,14 @@ void SweepContactPairAfterMissCore(
                         const VectorSingle supLocal = ComputeProxyViewSupport(convexView, Vector3InverseRotate(-worldN, effConvexRot), supIdx);
                         const VectorSingle supW = TransformPointValues(effConvexPos, effConvexRot, supLocal);
                         const VectorSingle relConvDisp = VectorSingle(dispConvex - dispPlane, 0.0f);
-                        const f32 sd0 = Vector3Dot(VectorSingle(supW - planeOrigin, 0.0f), worldN).x;
-                        const f32 sd1 = Vector3Dot(VectorSingle(supW + relConvDisp - planeOrigin, 0.0f), worldN).x;
+                        const f32 sd0 = Dot(VectorSingle(supW - planeOrigin, 0.0f).xyz, worldN.xyz);
+                        const f32 sd1 = Dot(VectorSingle(supW + relConvDisp - planeOrigin, 0.0f).xyz, worldN.xyz);
                         if(sd1 < sd0 && sd1 <= s_SpeculativeDistance){
                             const f32 tPlane = Clamp(sd0 / Max(sd0 - sd1, 1.0e-8f), 0.0f, 1.0f);
                             const VectorSingle supHit = supW + dispConvex * tPlane;
                             const VectorSingle planeHitPos = effPlanePos + dispPlane * tPlane;
                             const VectorSingle planeOriginHit = TransformPointValues(planeHitPos, effPlaneRot, pl.normal() * pl.offset());
-                            const VectorSingle projPt = supHit - worldN * Vector3Dot(VectorSingle(supHit - planeOriginHit, 0.0f), worldN).x;
+                            const VectorSingle projPt = supHit - worldN * Dot(VectorSingle(supHit - planeOriginHit, 0.0f).xyz, worldN.xyz);
                             if(IsPointWithinPlaneExtent(pl, planeHitPos, effPlaneRot, projPt)){
                                 castHit.pointFraction = f32x4(0.0f, 0.0f, 0.0f, tPlane);
                                 castHit.normalHit = f32x3_u32(0.0f, 1.0f, 0.0f, 1u);
@@ -2032,14 +2032,14 @@ void SweepContactPairAfterMissCore(
                 const VectorSingle supLocal = ComputeProxyViewSupport(convexView, Vector3InverseRotate(-worldN, effConvexRot), supIdx);
                 const VectorSingle supW = TransformPointValues(effConvexPos, effConvexRot, supLocal) - worldN * convexView.radius;
                 const VectorSingle relConvDisp = VectorSingle(dispConvex - dispPlane, 0.0f);
-                const f32 sd0 = Vector3Dot(VectorSingle(supW - planeOrigin, 0.0f), worldN).x;
-                const f32 sd1 = Vector3Dot(VectorSingle(supW + relConvDisp - planeOrigin, 0.0f), worldN).x;
+                const f32 sd0 = Dot(VectorSingle(supW - planeOrigin, 0.0f).xyz, worldN.xyz);
+                const f32 sd1 = Dot(VectorSingle(supW + relConvDisp - planeOrigin, 0.0f).xyz, worldN.xyz);
                 if(sd1 < sd0 && sd1 <= s_SpeculativeDistance){
                     const f32 tPlane = Clamp(sd0 / Max(sd0 - sd1, 1.0e-8f), 0.0f, 1.0f);
                     const VectorSingle supHit = supW + dispConvex * tPlane;
                     const VectorSingle planeHitPos = effPlanePos + dispPlane * tPlane;
                     const VectorSingle planeOriginHit = TransformPointValues(planeHitPos, effPlaneRot, pl.normal() * pl.offset());
-                    const VectorSingle projPt = supHit - worldN * Vector3Dot(VectorSingle(supHit - planeOriginHit, 0.0f), worldN).x;
+                    const VectorSingle projPt = supHit - worldN * Dot(VectorSingle(supHit - planeOriginHit, 0.0f).xyz, worldN.xyz);
                     if(IsPointWithinPlaneExtent(pl, planeHitPos, effPlaneRot, projPt)){
                         castHit.pointFraction = f32x4(0.0f, 0.0f, 0.0f, tPlane);
                         castHit.normalHit = f32x3_u32(0.0f, 1.0f, 0.0f, 1u);
@@ -2359,7 +2359,7 @@ b8 IsBodyAwakeForWaking(in PhysicsWorld world, in u32 bodyId){
         return true;
     if(b.type == BodyType::Kinematic && b.localIndex < world.m_solverSets[s_AwakeSetIndex].states.size()){
         in BodyState st = world.m_solverSets[s_AwakeSetIndex].states[b.localIndex];
-        return Vector3LengthSq(VectorSingle(st.linearVelocity)).x > 0.0f || Vector3LengthSq(VectorSingle(st.angularVelocity)).x > 0.0f;
+        return LengthSq(VectorSingle(st.linearVelocity).xyz) > 0.0f || LengthSq(VectorSingle(st.angularVelocity).xyz) > 0.0f;
     }
     return false;
 }
@@ -2460,7 +2460,7 @@ void ApplyPreSolveContextMaterialAndManifold(
     mut Manifold newM
 ){
     const VectorSingle ctxN = VectorSingle(ctx.normal);
-    if(IsFinite(ctxN.xyz) && Vector3LengthSq(VectorSingle(ctxN, 0.0f)).x > s_NormalizeEpsilonSq)
+    if(IsFinite(ctxN.xyz) && LengthSq(VectorSingle(ctxN, 0.0f).xyz) > s_NormalizeEpsilonSq)
         newM.setNormal(SafeNormalizeVec3(ctxN, newM.normal()));
     if(IsFinite(VectorSingle(ctx.friction)) && ctx.friction >= 0.0f)
         outFriction = ctx.friction;
@@ -2754,7 +2754,7 @@ void MatchExtraManifoldFromExistingList(
     for(usize pi = 0u; pi < existingExtras.size(); ++pi){
         if((ioUsedMask & cast<u8>(1u << pi)) != 0u)
             continue;
-        const f32 d = Vector3Dot(existingExtras[pi].manifold.normal(), curN).x;
+        const f32 d = Dot(existingExtras[pi].manifold.normal().xyz, curN.xyz);
         if(d >= bestDot){
             bestDot = d;
             outBestPrevIdx = pi;
@@ -4204,7 +4204,7 @@ void BuildMovingKinematicSubstepTable(
     for(usize ki = 0u; ki < kinAwakeIndices.size(); ++ki){
         const u32 kinIdx = kinAwakeIndices[ki];
         in BodyState st = states[kinIdx];
-        if(Vector3LengthSq(VectorSingle(st.linearVelocity)).x > 0.0f || Vector3LengthSq(VectorSingle(st.angularVelocity)).x > 0.0f)
+        if(LengthSq(VectorSingle(st.linearVelocity).xyz) > 0.0f || LengthSq(VectorSingle(st.angularVelocity).xyz) > 0.0f)
             outMovingKinAwakeIndices.push_back(kinIdx);
     }
     if(outMovingKinAwakeIndices.empty()){
@@ -4301,7 +4301,7 @@ void IntegrateFreeBodySubSteps(
                 v = ApplyLinearLocks(v, outFlags);
             if(hasAngLocks)
                 w = ApplyAngularLocks(w, outFlags);
-            const f32 speedSq = Vector3LengthSq(VectorSingle(v, 0.0f)).x;
+            const f32 speedSq = LengthSq(VectorSingle(v, 0.0f).xyz);
             if(speedSq > maxLinVelSq && speedSq > s_NormalizeEpsilonSq){
                 v = v * (maxLinearVelocity * Rsqrt(VectorSingle(speedSq)).x);
                 outFlags |= speedCapBit;
@@ -4401,8 +4401,8 @@ void CommitBodyStepTransformAndSleep(
     }
 
     const f32 minExt = Max(sim.localCenterMinExtent.w, 1.0e-3f);
-    const f32 linSq = Vector3LengthSq(v).x;
-    const f32 angSq = Vector3LengthSq(w).x * minExt * minExt;
+    const f32 linSq = LengthSq(v.xyz);
+    const f32 angSq = LengthSq(w.xyz) * minExt * minExt;
     const f32 thresh = body.sleepThreshold;
     if(body.type == BodyType::Dynamic && (linSq + angSq) <= thresh * thresh)
         body.sleepTime += dt;
@@ -4425,7 +4425,7 @@ b8 IsPointWithinPlaneExtent(in PlaneShape planeB, in VectorSingle planePos, in V
     VectorSingle t2(0.0f);
     ComputeTangentBasisFromUnitNormal(planeB.normal(), t1, t2);
     const VectorSingle rel = VectorSingle(localPt - planeB.normal() * planeB.offset(), 0.0f);
-    return Vector3LessOrEqual(Abs(VectorSingle(Vector3Dot(rel, t1).x, Vector3Dot(rel, t2).x, 0.0f, 0.0f)), VectorSingle(planeB.halfExtent.x + 1.0e-3f, planeB.halfExtent.z + 1.0e-3f, 1.0f, 1.0f));
+    return Vector3LessOrEqual(Abs(VectorSingle(Dot(rel.xyz, t1.xyz), Dot(rel.xyz, t2.xyz), 0.0f, 0.0f)), VectorSingle(planeB.halfExtent.x + 1.0e-3f, planeB.halfExtent.z + 1.0e-3f, 1.0f, 1.0f));
 }
 
 TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
@@ -4458,7 +4458,7 @@ TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
     u8 supIdx = 0xffu;
     const VectorSingle supLocal0 = ComputeProxyViewSupport(proxyA, Vector3InverseRotate(-worldN0, rotA0), supIdx);
     const VectorSingle pt0 = TransformPointValues(posA0, rotA0, supLocal0) - worldN0 * proxyA.radius;
-    const f32 sd0 = Vector3Dot(VectorSingle(pt0 - planeOrigin0, 0.0f), worldN0).x;
+    const f32 sd0 = Dot(VectorSingle(pt0 - planeOrigin0, 0.0f).xyz, worldN0.xyz);
 
     if(sd0 <= hitThreshold){
         if(IsPointWithinPlaneExtent(planeB, posB0, rotB0, pt0 - worldN0 * sd0)){
@@ -4477,7 +4477,7 @@ TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
         NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), qB0, qB1, VectorSingle(sweepB.localCenter), tMax, posBEnd, rotBEnd);
         const VectorSingle planeOriginEnd = TransformPointValues(posBEnd, rotBEnd, planeB.normal() * planeB.offset());
         const VectorSingle ptEnd = TransformPointValues(posAEnd, rotAEnd, supLocal0) - worldN0 * proxyA.radius;
-        const f32 sdEnd = Vector3Dot(VectorSingle(ptEnd - planeOriginEnd, 0.0f), worldN0).x;
+        const f32 sdEnd = Dot(VectorSingle(ptEnd - planeOriginEnd, 0.0f).xyz, worldN0.xyz);
         if(sdEnd < sd0 && sdEnd <= hitThreshold){
             const f32 hitT = Clamp((sd0 / Max(sd0 - sdEnd, 1.0e-8f)) * tMax, 0.0f, tMax);
             VectorSingle posBHit(0.0f);
@@ -4485,7 +4485,7 @@ TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
             NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), qB0, qB1, VectorSingle(sweepB.localCenter), hitT, posBHit, rotBHit);
             const VectorSingle ptHit = Lerp(pt0, ptEnd, VectorSingle(hitT / tMax));
             const VectorSingle planeOriginHit = TransformPointValues(posBHit, rotBHit, planeB.normal() * planeB.offset());
-            const VectorSingle projPt = ptHit - worldN0 * Vector3Dot(VectorSingle(ptHit - planeOriginHit, 0.0f), worldN0).x;
+            const VectorSingle projPt = ptHit - worldN0 * Dot(VectorSingle(ptHit - planeOriginHit, 0.0f).xyz, worldN0.xyz);
             if(IsPointWithinPlaneExtent(planeB, posBHit, rotBHit, projPt)){
                 out.pointFraction = f32x4(projPt, hitT);
                 out.normalFlags = f32x3_u32(-worldN0.x, -worldN0.y, -worldN0.z, 1u);
@@ -4514,7 +4514,7 @@ TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
         u8 idxT = 0xffu;
         const VectorSingle supLocalT = ComputeProxyViewSupport(proxyA, Vector3InverseRotate(-worldNT, rotAT), idxT);
         const VectorSingle ptT = TransformPointValues(posAT, rotAT, supLocalT) - worldNT * proxyA.radius;
-        const f32 sdT = Vector3Dot(VectorSingle(ptT - planeOriginT, 0.0f), worldNT).x;
+        const f32 sdT = Dot(VectorSingle(ptT - planeOriginT, 0.0f).xyz, worldNT.xyz);
         if(sdT <= hitThreshold){
             f32 lo = prevFrac;
             f32 hi = frac;
@@ -4531,7 +4531,7 @@ TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
                 u8 idxM = 0xffu;
                 const VectorSingle supLocalM = ComputeProxyViewSupport(proxyA, Vector3InverseRotate(-worldNM, rotAM), idxM);
                 const VectorSingle ptM = TransformPointValues(posAM, rotAM, supLocalM) - worldNM * proxyA.radius;
-                const f32 sdM = Vector3Dot(VectorSingle(ptM - planeOriginM, 0.0f), worldNM).x;
+                const f32 sdM = Dot(VectorSingle(ptM - planeOriginM, 0.0f).xyz, worldNM.xyz);
                 if(sdM <= hitThreshold)
                     hi = mid;
                 else
@@ -4584,7 +4584,7 @@ void BuildDirtyAwakeBulletShapeEntries(in PhysicsWorld world, mut Vector<AwakeBr
         const VectorSingle disp = sim.center() - sim.center0();
         const VectorSingle expNeg = Min(disp, VectorSingle(0.0f));
         const VectorSingle expPos = Max(disp, VectorSingle(0.0f));
-        const f32 qDot = Abs(Vector4Dot(VectorSingle(sim.transform.rotation), VectorSingle(sim.rotation0))).x;
+        const f32 qDot = Abs(Dot(VectorSingle(sim.transform.rotation), VectorSingle(sim.rotation0)));
         const f32 sinHalf = Sqrt(Max(0.0f, 1.0f - qDot * qDot));
         const f32 rotPad = 2.0f * sim.maxExtent() * sinHalf;
 
@@ -4756,7 +4756,7 @@ b8 EvaluateBulletToiPreSolve(
         if(!keep || !ctx.enabled)
             return false;
         const VectorSingle ctxN = VectorSingle(ctx.normal);
-        if(IsFinite(ctxN.xyz) && Vector3LengthSq(VectorSingle(ctxN, 0.0f)).x > s_NormalizeEpsilonSq){
+        if(IsFinite(ctxN.xyz) && LengthSq(VectorSingle(ctxN, 0.0f).xyz) > s_NormalizeEpsilonSq){
             inOutNormal = SafeNormalizeVec3(ctxN, inOutNormal);
             inOutManifold.setNormal(inOutNormal);
         }
@@ -5448,9 +5448,9 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
     VectorSingle qDeltaA = QuaternionMultiply(VectorSingle(simInit.transform.rotation), QuaternionConjugate(VectorSingle(simInit.rotation0)));
     if(qDeltaA.w < 0.0f)
         qDeltaA = -qDeltaA;
-    const f32 sinHalfA = Vector3Length(VectorSingle(qDeltaA.x, qDeltaA.y, qDeltaA.z, 0.0f)).x;
+    const f32 sinHalfA = Length(qDeltaA.xyz);
     const f32 angDispA = 2.0f * ATan2(VectorSingle(sinHalfA), VectorSingle(Clamp(qDeltaA.w, -1.0f, 1.0f))).x * simInit.maxExtent();
-    if(Vector3LengthSq(dispA).x <= s_LinearSlop * s_LinearSlop && angDispA <= s_LinearSlop)
+    if(LengthSq(dispA.xyz) <= s_LinearSlop * s_LinearSlop && angDispA <= s_LinearSlop)
         return;
 
     Sweep3D sweepA;
@@ -6034,14 +6034,14 @@ void ApplyBulletContinuousToiResultWithBounce(
         const VectorSingle velA = vA + Cross(wA, rA);
         const VectorSingle velB = vB + Cross(wB, rB);
         const VectorSingle relV(velB - velA, 0.0f);
-        const f32 vn = Vector3Dot(relV, bestNormal).x;
+        const f32 vn = Dot(relV.xyz, bestNormal.xyz);
         const VectorSingle rnA = Cross(rA, bestNormal);
         const VectorSingle rnB = Cross(rB, bestNormal);
         const f32 kNormal =
             LinearInvMassDot(bestNormal, bestNormal, invMassA, flagsA)
             + LinearInvMassDot(bestNormal, bestNormal, invMassB, flagsB)
-            + Vector3Dot(rnA, Matrix3SymMulVec(effInvIAMat, rnA)).x
-            + Vector3Dot(rnB, Matrix3SymMulVec(effInvIBMat, rnB)).x
+            + Dot(rnA.xyz, Matrix3SymMulVec(effInvIAMat, rnA).xyz)
+            + Dot(rnB.xyz, Matrix3SymMulVec(effInvIBMat, rnB).xyz)
         ;
         if(vn >= 0.0f || kNormal <= s_NormalizeEpsilonSq)
             continue;
@@ -6097,14 +6097,14 @@ void ApplyBulletContinuousToiResultWithBounce(
             VectorSingle targetTangVel = baseT1 * tangentSpd;
             if(hasSurfVel){
                 const VectorSingle sv(surfVel.x, surfVel.y, surfVel.z, 0.0f);
-                const VectorSingle svTang(sv - bestNormal * Vector3Dot(sv, bestNormal).x, 0.0f);
+                const VectorSingle svTang(sv - bestNormal * Dot(sv.xyz, bestNormal.xyz), 0.0f);
                 targetTangVel = targetTangVel + svTang;
             }
             const VectorSingle postVelA = vA + Cross(wA, rA);
             const VectorSingle postVelB = vB + Cross(wB, rB);
             const VectorSingle postRelV(postVelB - postVelA, 0.0f);
-            const VectorSingle tangVel(postRelV - bestNormal * Vector3Dot(postRelV, bestNormal).x - targetTangVel, 0.0f);
-            const f32 tangLenSq = Vector3LengthSq(tangVel).x;
+            const VectorSingle tangVel(postRelV - bestNormal * Dot(postRelV.xyz, bestNormal.xyz) - targetTangVel, 0.0f);
+            const f32 tangLenSq = LengthSq(tangVel.xyz);
             if(tangLenSq > 1.0e-12f){
                 const VectorSingle tDir = tangVel * Rsqrt(VectorSingle(tangLenSq));
                 const f32 vt = Sqrt(tangLenSq);
@@ -6112,8 +6112,8 @@ void ApplyBulletContinuousToiResultWithBounce(
                 if(staticFric > friction && vt <= s_LinearSlop)
                     effFric = staticFric;
                 if(hasAnisoFric){
-                    const f32 c1 = Vector3Dot(tDir, baseT1).x;
-                    const f32 c2 = Vector3Dot(tDir, baseT2).x;
+                    const f32 c1 = Dot(tDir.xyz, baseT1.xyz);
+                    const f32 c2 = Dot(tDir.xyz, baseT2.xyz);
                     const f32 sx = anisoScale1 * c1;
                     const f32 sy = anisoScale2 * c2;
                     effFric = effFric * Sqrt(sx * sx + sy * sy);
@@ -6123,8 +6123,8 @@ void ApplyBulletContinuousToiResultWithBounce(
                 const f32 kTang =
                     LinearInvMassDot(tDir, tDir, invMassA, flagsA)
                     + LinearInvMassDot(tDir, tDir, invMassB, flagsB)
-                    + Vector3Dot(rtA, Matrix3SymMulVec(effInvIAMat, rtA)).x
-                    + Vector3Dot(rtB, Matrix3SymMulVec(effInvIBMat, rtB)).x
+                    + Dot(rtA.xyz, Matrix3SymMulVec(effInvIAMat, rtA).xyz)
+                    + Dot(rtB.xyz, Matrix3SymMulVec(effInvIBMat, rtB).xyz)
                 ;
                 if(kTang > s_NormalizeEpsilonSq && effFric > 0.0f){
                     const f32 maxF = effFric * jN;
@@ -6155,13 +6155,13 @@ void ApplyBulletContinuousToiResultWithBounce(
 
     if(totalAppliedNormalImpulse > 0.0f && rollRes > 0.0f){
         const VectorSingle relWRaw(wB - wA, 0.0f);
-        const VectorSingle dw(relWRaw - bestNormal * Vector3Dot(relWRaw, bestNormal).x, 0.0f);
-        if(Vector3LengthSq(dw).x > 1.0e-12f){
+        const VectorSingle dw(relWRaw - bestNormal * Dot(relWRaw.xyz, bestNormal.xyz), 0.0f);
+        if(LengthSq(dw.xyz) > 1.0e-12f){
             const SymMat3 rollMass = ComputeTangentPlaneRollingMass(SymMat3FromMatrix3(effInvIAMat), SymMat3FromMatrix3(effInvIBMat), baseT1, baseT2);
             VectorSingle rImpulse = -SymMat3MulVec(rollMass, dw);
-            rImpulse = VectorSingle(rImpulse - bestNormal * Vector3Dot(rImpulse, bestNormal).x, 0.0f);
+            rImpulse = VectorSingle(rImpulse - bestNormal * Dot(rImpulse.xyz, bestNormal.xyz), 0.0f);
             const f32 maxRoll = rollRes * totalAppliedNormalImpulse;
-            const f32 rLenSq = Vector3LengthSq(rImpulse).x;
+            const f32 rLenSq = LengthSq(rImpulse.xyz);
             if(rLenSq > maxRoll * maxRoll && rLenSq > 1.0e-18f)
                 rImpulse = rImpulse * (maxRoll * Rsqrt(VectorSingle(rLenSq)).x);
             if(rImpulse.x != 0.0f || rImpulse.y != 0.0f || rImpulse.z != 0.0f){
@@ -6279,9 +6279,9 @@ void ApplyBulletContinuousToiResultWithBounce(
     outNextRemFrac = remFrac * Max(0.0f, 1.0f - bestT);
     if(outNextRemFrac > s_BulletToiRemainingEpsilon && dt > 0.0f){
         const f32 remDt = outNextRemFrac * dt;
-        const f32 postComVn = Vector3Dot(VectorSingle(vB - vA, 0.0f), bestNormal).x;
-        const f32 angSweepRateA = Vector3Length(VectorSingle(ApplyAngularLocks(wA, flagsA), 0.0f)).x * maxExtentA;
-        const f32 angSweepRateB = Vector3Length(VectorSingle(ApplyAngularLocks(wB, flagsB), 0.0f)).x * simBInit.maxExtent();
+        const f32 postComVn = Dot(VectorSingle(vB - vA, 0.0f).xyz, bestNormal.xyz);
+        const f32 angSweepRateA = Length(VectorSingle(ApplyAngularLocks(wA, flagsA), 0.0f).xyz) * maxExtentA;
+        const f32 angSweepRateB = Length(VectorSingle(ApplyAngularLocks(wB, flagsB), 0.0f).xyz) * simBInit.maxExtent();
         if(postComVn > angSweepRateA + angSweepRateB && postComVn * remDt > s_LinearSlop)
             outCanContinue = true;
     }
@@ -6317,8 +6317,8 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, in Span<
         if(!bodyA.alive || bodyA.type == BodyType::Static || ((bodyA.flags & fastOrBulletMask) == 0u && (!globalCcd || bodyA.type != BodyType::Dynamic)))
             continue;
         const VectorSingle dispA = simA.center() - simA.center0();
-        const b8 rotMoved = Vector4LengthSq(VectorSingle(simA.transform.rotation) - VectorSingle(simA.rotation0)).x > 1.0e-6f;
-        if(Vector3LengthSq(VectorSingle(dispA, 0.0f)).x <= s_LinearSlop * s_LinearSlop && !rotMoved)
+        const b8 rotMoved = LengthSq(VectorSingle(simA.transform.rotation) - VectorSingle(simA.rotation0)) > 1.0e-6f;
+        if(LengthSq(VectorSingle(dispA, 0.0f).xyz) <= s_LinearSlop * s_LinearSlop && !rotMoved)
             continue;
 
         const VectorSingle c0A = simA.center0();
@@ -6335,7 +6335,7 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, in Span<
             VectorSingle qDeltaA = QuaternionMultiply(rotEndA, QuaternionConjugate(rotStartA));
             if(qDeltaA.w < 0.0f)
                 qDeltaA = -qDeltaA;
-            const f32 sinHalfA = Vector3Length(VectorSingle(qDeltaA.x, qDeltaA.y, qDeltaA.z, 0.0f)).x;
+            const f32 sinHalfA = Length(qDeltaA.xyz);
             rotPad = Min(2.0f * simA.maxExtent() * sinHalfA, simA.maxExtent());
             NwbPhysicsEvalSweepPose(VectorSingle(c0A, 0.0f), simA.center(), rotStartA, rotEndA, lcA, 0.5f, midPosA, midRotA);
         }
@@ -6925,8 +6925,8 @@ b8 HasMovedFastOrBulletBody(in PhysicsWorld world){
         if((sim.flags & fastOrBulletMask) == 0u && (!globalCcd || body.type != BodyType::Dynamic))
             continue;
         const VectorSingle disp = sim.center() - sim.center0();
-        const b8 rotMoved = Vector4LengthSq(VectorSingle(sim.transform.rotation) - VectorSingle(sim.rotation0)).x > 1.0e-6f;
-        if(Vector3LengthSq(VectorSingle(disp, 0.0f)).x > s_LinearSlop * s_LinearSlop || rotMoved)
+        const b8 rotMoved = LengthSq(VectorSingle(sim.transform.rotation) - VectorSingle(sim.rotation0)) > 1.0e-6f;
+        if(LengthSq(VectorSingle(disp, 0.0f).xyz) > s_LinearSlop * s_LinearSlop || rotMoved)
             return true;
     }
     return false;
@@ -7020,8 +7020,8 @@ u8 EvaluateAwakeBodyFinalize(
     in BodyState state = worldRef.m_solverSets[s_AwakeSetIndex].states[idx];
     mut Body body = bodiesMut[sim.bodyId];
     const VectorSingle disp = sim.center() - sim.center0();
-    const b8 moved = Vector3LengthSq(VectorSingle(disp, 0.0f)).x > 0.0f
-        || Vector4LengthSq(VectorSingle(sim.transform.rotation) - VectorSingle(sim.rotation0)).x > 0.0f;
+    const b8 moved = LengthSq(VectorSingle(disp, 0.0f).xyz) > 0.0f
+        || LengthSq(VectorSingle(sim.transform.rotation) - VectorSingle(sim.rotation0)) > 0.0f;
 
     b8 keepEnlarged = false;
     const b8 aboutToSleep = worldRef.m_def.enableSleep && ((body.flags & cast<u32>(BodyFlags::EnableSleep)) != 0u) && (body.sleepTime >= worldRef.m_def.timeToSleep);
@@ -7035,7 +7035,7 @@ u8 EvaluateAwakeBodyFinalize(
             if(body.type == BodyType::Dynamic)
                 nextDisp = nextDisp + gravity * (0.5f * sim.gravityScale * dt * dt);
             nextDisp = ApplyLinearLocks(nextDisp, body.flags);
-            const f32 nextDispSq = Vector3LengthSq(VectorSingle(nextDisp, 0.0f)).x;
+            const f32 nextDispSq = LengthSq(VectorSingle(nextDisp, 0.0f).xyz);
             const f32 fastThresh = Max(sim.minExtent() * 0.5f, s_LinearSlop * 4.0f);
             if(isBullet){
                 if(nextDispSq > s_LinearSlop * s_LinearSlop)
@@ -7230,8 +7230,8 @@ void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, in f32 dt, i
         mut BodySim sim = awakeSet.sims[idx];
         mut Body body = world.m_bodies[sim.bodyId];
         const VectorSingle disp = sim.center() - sim.center0();
-        const b8 moved = Vector3LengthSq(VectorSingle(disp, 0.0f)).x > 0.0f
-            || Vector4LengthSq(VectorSingle(sim.transform.rotation) - VectorSingle(sim.rotation0)).x > 0.0f;
+        const b8 moved = LengthSq(VectorSingle(disp, 0.0f).xyz) > 0.0f
+            || LengthSq(VectorSingle(sim.transform.rotation) - VectorSingle(sim.rotation0)) > 0.0f;
         const b8 aboutToSleep = enableSleep && ((body.flags & enableSleepBit) != 0u) && (body.sleepTime >= timeToSleep);
         if(aboutToSleep)
             anyCanSleep = true;
@@ -7244,7 +7244,7 @@ void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, in f32 dt, i
                 if(body.type == BodyType::Dynamic)
                     nextDisp = nextDisp + gravity * (0.5f * sim.gravityScale * dt * dt);
                 nextDisp = ApplyLinearLocks(nextDisp, body.flags);
-                const f32 nextDispSq = Vector3LengthSq(VectorSingle(nextDisp, 0.0f)).x;
+                const f32 nextDispSq = LengthSq(VectorSingle(nextDisp, 0.0f).xyz);
                 const f32 fastThresh = Max(sim.minExtent() * 0.5f, s_LinearSlop * 4.0f);
                 if(isBullet){
                     if(nextDispSq > s_LinearSlop * s_LinearSlop)
@@ -7610,7 +7610,7 @@ void CheckAndEmitJointBreakEvent(
     if(joint.breakForce <= 0.0f && joint.breakTorque <= 0.0f)
         return;
     const VectorSingle peakVec = Max(
-        VectorSingle(Vector3Length(joint.lastConstraintForce()).x, Vector3Length(joint.lastConstraintTorque()).x, 0.0f, 0.0f),
+        VectorSingle(Length(joint.lastConstraintForce().xyz), Length(joint.lastConstraintTorque().xyz), 0.0f, 0.0f),
         VectorSingle(jc.maxLinearImpulseMag(), jc.maxAngularImpulseMag(), 0.0f, 0.0f) * invH
     );
     const f32 peakForce = peakVec.x;
@@ -7993,11 +7993,11 @@ void RecomputeFrozenSingleBodyShockMass(
         f32 kN = baseLinN;
         if(activeIsA){
             outCache.points[i].invIB_rnB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-            kN += Vector3Dot(VectorSingle(outCache.points[i].rnACachedSep, 0.0f), VectorSingle(outCache.points[i].invIA_rnA)).x;
+            kN += Dot(VectorSingle(outCache.points[i].rnACachedSep, 0.0f).xyz, VectorSingle(outCache.points[i].invIA_rnA).xyz);
         }
         else{
             outCache.points[i].invIA_rnA = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-            kN += Vector3Dot(VectorSingle(outCache.points[i].rnB), VectorSingle(outCache.points[i].invIB_rnB)).x;
+            kN += Dot(VectorSingle(outCache.points[i].rnB).xyz, VectorSingle(outCache.points[i].invIB_rnB).xyz);
         }
         if(kN > 1.0e-12f)
             outSc.points[i].normalMass = 1.0f / kN;
@@ -8012,9 +8012,9 @@ void RecomputeFrozenSingleBodyShockMass(
 
     const VectorSingle rt1 = Cross(cActive, t1);
     const VectorSingle rt2 = Cross(cActive, t2);
-    const f32 k00 = LinearInvMassDot(t1, t1, invMassActive, flagsActive) + Vector3Dot(rt1, irt1).x;
-    const f32 k01 = LinearInvMassDot(t1, t2, invMassActive, flagsActive) + Vector3Dot(rt1, irt2).x;
-    const f32 k11 = LinearInvMassDot(t2, t2, invMassActive, flagsActive) + Vector3Dot(rt2, irt2).x;
+    const f32 k00 = LinearInvMassDot(t1, t1, invMassActive, flagsActive) + Dot(rt1.xyz, irt1.xyz);
+    const f32 k01 = LinearInvMassDot(t1, t2, invMassActive, flagsActive) + Dot(rt1.xyz, irt2.xyz);
+    const f32 k11 = LinearInvMassDot(t2, t2, invMassActive, flagsActive) + Dot(rt2.xyz, irt2.xyz);
     const f32 det = k00 * k11 - k01 * k01;
     if(IsFinite(VectorSingle(det)) && Abs(VectorSingle(det)).x > 1.0e-18f){
         const f32 invDet = 1.0f / det;
@@ -8035,7 +8035,7 @@ void RecomputeFrozenSingleBodyShockMass(
     }
     f32 twistMassVal = 0.0f;
     if(outSc.maxLeverArm > 0.0f){
-        const f32 kTwist = Vector3Dot(n, invI_n).x;
+        const f32 kTwist = Dot(n.xyz, invI_n.xyz);
         if(kTwist > 1.0e-12f)
             twistMassVal = 1.0f / kTwist;
     }
@@ -8117,7 +8117,7 @@ void RegisterShockPropagationCandidatePacked(
     const b8 dynB = (c.indexB != s_NullIndex) && ((states[c.indexB].flags() & dynBit) != 0u);
     if(!dynA && !dynB)
         return;
-    const f32 nDotUp = Vector3Dot(VectorSingle(c.normalFriction, 0.0f), upDir).x;
+    const f32 nDotUp = Dot(VectorSingle(c.normalFriction, 0.0f).xyz, upDir.xyz);
     if(Abs(VectorSingle(nDotUp)).x < 0.25f)
         return;
 
@@ -8280,7 +8280,7 @@ void ApplyShockPropagationColorPass(
     mut Vector<ContactConstraint> shockConstraints,
     mut Vector<ContactConstraintStepCache> shockCaches
 ){
-    if(Vector3LengthSq(VectorSingle(gravity, 0.0f)).x <= 1.0e-8f)
+    if(LengthSq(VectorSingle(gravity, 0.0f).xyz) <= 1.0e-8f)
         return;
     const VectorSingle upDir = SafeNormalizeVec3(-VectorSingle(gravity, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
@@ -8362,7 +8362,7 @@ void ApplyShockPropagationLinearPass(
     mut Vector<ContactConstraint> shockConstraints,
     mut Vector<ContactConstraintStepCache> shockCaches
 ){
-    if(Vector3LengthSq(VectorSingle(gravity, 0.0f)).x <= 1.0e-8f)
+    if(LengthSq(VectorSingle(gravity, 0.0f).xyz) <= 1.0e-8f)
         return;
     const VectorSingle upDir = SafeNormalizeVec3(-VectorSingle(gravity, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
@@ -8636,7 +8636,7 @@ void SolveSingleComponentBatchCpu(
         StoreJointConstraintImpulsesWithExtraCached(jc, invH, world.m_jointExtraData, jointCaches[jointIdx], joint);
         if(checkBreakJoints && (joint.breakForce > 0.0f || joint.breakTorque > 0.0f)){
             const VectorSingle peakVec = Max(
-                VectorSingle(Vector3Length(joint.lastConstraintForce()).x, Vector3Length(joint.lastConstraintTorque()).x, 0.0f, 0.0f),
+                VectorSingle(Length(joint.lastConstraintForce().xyz), Length(joint.lastConstraintTorque().xyz), 0.0f, 0.0f),
                 VectorSingle(jc.maxLinearImpulseMag(), jc.maxAngularImpulseMag(), 0.0f, 0.0f) * invH
             );
             const f32 peakForce = peakVec.x;

@@ -36,9 +36,9 @@ VectorSingle HullSupportVertex(in HullShape hull, in VectorSingle dir){
         return VectorSingle(0.0f);
     const VectorSingle dirZero = VectorSingle(dir, 0.0f);
     usize best = 0u;
-    f32 bestDot = Vector3Dot(VectorSingle(hull.vertices[0u], 0.0f), dirZero).x;
+    f32 bestDot = Dot(VectorSingle(hull.vertices[0u], 0.0f).xyz, dirZero.xyz);
     for(usize i = 1u; i < hull.vertices.size(); ++i){
-        const f32 d = Vector3Dot(VectorSingle(hull.vertices[i], 0.0f), dirZero).x;
+        const f32 d = Dot(VectorSingle(hull.vertices[i], 0.0f).xyz, dirZero.xyz);
         if(d > bestDot){
             bestDot = d;
             best = i;
@@ -51,9 +51,9 @@ f32 HullSupportDot(in HullShape hull, in VectorSingle dir){
     if(hull.vertices.empty())
         return 0.0f;
     const VectorSingle dirZero = VectorSingle(dir, 0.0f);
-    f32 bestDot = Vector3Dot(VectorSingle(hull.vertices[0u], 0.0f), dirZero).x;
+    f32 bestDot = Dot(VectorSingle(hull.vertices[0u], 0.0f).xyz, dirZero.xyz);
     for(usize i = 1u; i < hull.vertices.size(); ++i){
-        const f32 d = Vector3Dot(VectorSingle(hull.vertices[i], 0.0f), dirZero).x;
+        const f32 d = Dot(VectorSingle(hull.vertices[i], 0.0f).xyz, dirZero.xyz);
         if(d > bestDot)
             bestDot = d;
     }
@@ -71,7 +71,7 @@ void QueryFaceAxesA(in HullShape hullA, in HullShape hullB, in VectorSingle relP
         const VectorSingle nA = VectorSingle(hullA.facePlanes[i].normalOffset, 0.0f);
         const f32 offsetA = hullA.facePlanes[i].normalOffset.w;
         const VectorSingle dirInB = Vector3InverseRotate(-nA, relRotBtoA);
-        const f32 sep = Vector3Dot(nA, relPosBtoA).x - HullSupportDot(hullB, dirInB) - offsetA;
+        const f32 sep = Dot(nA.xyz, relPosBtoA.xyz) - HullSupportDot(hullB, dirInB) - offsetA;
         if(sep > outBest.separation){
             outBest.separation = sep;
             outBest.indexA = cast<u32>(i);
@@ -89,7 +89,7 @@ void QueryFaceAxesB(in HullShape hullA, in HullShape hullB, in VectorSingle relP
         const VectorSingle nB = VectorSingle(hullB.facePlanes[i].normalOffset, 0.0f);
         const f32 offsetB = hullB.facePlanes[i].normalOffset.w;
         const VectorSingle nBInA = Vector3Rotate(nB, relRotBtoA);
-        const f32 sep = -HullSupportDot(hullA, -nBInA) - Vector3Dot(nBInA, relPosBtoA).x - offsetB;
+        const f32 sep = -HullSupportDot(hullA, -nBInA) - Dot(nBInA.xyz, relPosBtoA.xyz) - offsetB;
         if(sep > outBest.separation){
             outBest.separation = sep;
             outBest.indexB = cast<u32>(i);
@@ -155,7 +155,7 @@ void QueryEdgeAxes(in HullShape hullA, in HullShape hullB, in VectorSingle relPo
         bN0[bCount] = f32x4(nB0, 0.0f);
         bN1[bCount] = f32x4(nB1, 0.0f);
         bEdgeDC[bCount] = f32x4(Cross(nB0, nB1), 0.0f);
-        bDirLenSq[bCount] = Vector3LengthSq(dirB).x;
+        bDirLenSq[bCount] = LengthSq(dirB.xyz);
         bEdgeIds[bCount] = cast<u32>(eB);
         ++bCount;
     }
@@ -169,7 +169,7 @@ void QueryEdgeAxes(in HullShape hullA, in HullShape hullB, in VectorSingle relPo
         const VectorSingle pA0 = VectorSingle(hullA.vertices[heA.tail], 0.0f);
         const VectorSingle pA1 = VectorSingle(hullA.vertices[twinA.tail], 0.0f);
         const VectorSingle dirA = VectorSingle(pA1 - pA0, 0.0f);
-        const f32 lenSqA = Vector3LengthSq(dirA).x;
+        const f32 lenSqA = LengthSq(dirA.xyz);
         const VectorSingle nA0 = VectorSingle(hullA.facePlanes[heA.face].normalOffset, 0.0f);
         const VectorSingle nA1 = VectorSingle(hullA.facePlanes[twinA.face].normalOffset, 0.0f);
         const VectorSingle edgeBA = Cross(nA0, nA1);
@@ -181,16 +181,16 @@ void QueryEdgeAxes(in HullShape hullA, in HullShape hullB, in VectorSingle relPo
                 continue;
 
             const VectorSingle rawCross = Cross(dirA, VectorSingle(bDir[bi]));
-            const f32 lenSq = Vector3LengthSq(rawCross).x;
+            const f32 lenSq = LengthSq(rawCross.xyz);
             const f32 normTol = s_ParallelEdgeTol * s_ParallelEdgeTol * Max(lenSqA * bDirLenSq[bi], 1.0e-12f);
             if(lenSq <= normTol)
                 continue;
 
             VectorSingle axis = rawCross * Rsqrt(VectorSingle(lenSq));
-            if(Vector3Dot(axis, VectorSingle(pA0 - cA, 0.0f)).x < 0.0f)
+            if(Dot(axis.xyz, VectorSingle(pA0 - cA, 0.0f).xyz) < 0.0f)
                 axis = -axis;
 
-            const f32 sep = Vector3Dot(axis, VectorSingle(VectorSingle(bP0[bi]) - pA0, 0.0f)).x;
+            const f32 sep = Dot(axis.xyz, VectorSingle(VectorSingle(bP0[bi]) - pA0, 0.0f).xyz);
             if(sep > outBest.separation){
                 outBest.separation = sep;
                 outBest.indexA = cast<u32>(eA);
@@ -228,7 +228,7 @@ Manifold CollideHullFaces(
     usize incFaceIdx = 0u;
     f32 minDot = s_MaxF32;
     for(usize i = 0u; i < incHull.facePlanes.size(); ++i){
-        const f32 d = Vector3Dot(VectorSingle(incHull.facePlanes[i].normalOffset, 0.0f), refNInInc).x;
+        const f32 d = Dot(VectorSingle(incHull.facePlanes[i].normalOffset, 0.0f).xyz, refNInInc.xyz);
         if(d < minDot){
             minDot = d;
             incFaceIdx = i;
@@ -257,7 +257,7 @@ Manifold CollideHullFaces(
         const VectorSingle v0(refHull.vertices[he.tail], 0.0f);
         const VectorSingle v1(refHull.vertices[refHull.halfEdges[he.next].tail], 0.0f);
         const VectorSingle sideNormal = SafeNormalizeVec3(Cross(VectorSingle(v1 - v0, 0.0f), refLocalN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-        const f32 sideOffset = Vector3Dot(sideNormal, v0).x;
+        const f32 sideOffset = Dot(sideNormal.xyz, v0.xyz);
         if(useA){
             if(ClipPolygonAgainstPlane(polyA, sideNormal, sideOffset, refEdge, polyB) == 0u)
                 return m;
@@ -279,7 +279,7 @@ Manifold CollideHullFaces(
     const f32 totalR = refR + incR;
     for(usize i = 0u; i < polyA.size(); ++i){
         const VectorSingle p(polyA[i].position, 0.0f);
-        const f32 sep = Vector3Dot(refLocalN, p).x - refLocalOffset - totalR;
+        const f32 sep = Dot(refLocalN.xyz, p.xyz) - refLocalOffset - totalR;
         if(sep <= maxDistance){
             ClipVertex kept = polyA[i];
             kept.separation = sep;
@@ -446,7 +446,7 @@ b8 TestHullTriangleEdgeAxis(
     mut usize ioBestEdgeHullIdx,
     mut u32 ioBestEdgeTriIdx
 ){
-    const VectorSingle dBVec(Vector3Dot(axis, tv0).x, Vector3Dot(axis, tv1).x, Vector3Dot(axis, tv2).x, 0.0f);
+    const VectorSingle dBVec(Dot(axis.xyz, tv0.xyz), Dot(axis.xyz, tv1.xyz), Dot(axis.xyz, tv2.xyz), 0.0f);
     const f32 minB = -Vector3MaxComponent(-dBVec).x;
     const f32 maxB = Vector3MaxComponent(dBVec).x;
     const f32 sepPos = minB - maxA - totalR;
@@ -476,7 +476,7 @@ void AppendHullPlanesInMeshSpace(
 ){
     for(usize fi = 0u; fi < hullA.facePlanes.size(); ++fi){
         const VectorSingle fNLocal = Vector3Rotate(VectorSingle(hullA.facePlanes[fi].normalOffset, 0.0f), localHullRot);
-        const f32 fOff = hullA.facePlanes[fi].normalOffset.w + Vector3Dot(fNLocal, localHullPos).x;
+        const f32 fOff = hullA.facePlanes[fi].normalOffset.w + Dot(fNLocal.xyz, localHullPos.xyz);
         outPlanes.push_back(Plane3D(fNLocal, fOff));
     }
 }
@@ -502,7 +502,7 @@ b8 BuildClippedHullFaceAgainstTriangle(
     f32 bestDot = -s_MaxF32;
     for(usize fi = 0u; fi < hullPlanesInB.size(); ++fi){
         const VectorSingle fNInB = VectorSingle(hullPlanesInB[fi].normalOffset, 0.0f);
-        const f32 d = Vector3Dot(fNInB, matchFaceDir).x;
+        const f32 d = Dot(fNInB.xyz, matchFaceDir.xyz);
         if(d > bestDot){
             bestDot = d;
             incFaceIdx = fi;
@@ -532,9 +532,9 @@ b8 BuildClippedHullFaceAgainstTriangle(
     const VectorSingle sn1 = SafeNormalizeVec3(Cross(te1, rawTriN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     const VectorSingle sn2 = SafeNormalizeVec3(Cross(te2, rawTriN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     if(
-        ClipPolygonAgainstPlane(polyA, sn0, Vector3Dot(sn0, tv0).x + s_LinearSlop, 0u, polyB) > 0u
-        && ClipPolygonAgainstPlane(polyB, sn1, Vector3Dot(sn1, tv1).x + s_LinearSlop, 1u, polyA) > 0u
-        && ClipPolygonAgainstPlane(polyA, sn2, Vector3Dot(sn2, tv2).x + s_LinearSlop, 2u, outClipped) > 0u
+        ClipPolygonAgainstPlane(polyA, sn0, Dot(sn0.xyz, tv0.xyz) + s_LinearSlop, 0u, polyB) > 0u
+        && ClipPolygonAgainstPlane(polyB, sn1, Dot(sn1.xyz, tv1.xyz) + s_LinearSlop, 1u, polyA) > 0u
+        && ClipPolygonAgainstPlane(polyA, sn2, Dot(sn2.xyz, tv2.xyz) + s_LinearSlop, 2u, outClipped) > 0u
     )
         return true;
 
@@ -642,14 +642,14 @@ void CollideHullAndMeshMulti(
 
                 const VectorSingle rawTriN(tri.normal, 0.0f);
                 VectorSingle triNLocal = rawTriN;
-                if(!cullBackFaces && Vector3Dot(VectorSingle(hullCentroidB - tv0, 0.0f), triNLocal).x < 0.0f)
+                if(!cullBackFaces && Dot(VectorSingle(hullCentroidB - tv0, 0.0f).xyz, triNLocal.xyz) < 0.0f)
                     triNLocal = -triNLocal;
 
                 const VectorSingle p0Prod = triNLocal * hullBoxMinB;
                 const VectorSingle p1Prod = triNLocal * hullBoxMaxB;
                 const VectorSingle maxProd = Max(p0Prod, p1Prod);
                 const VectorSingle minProd = Min(p0Prod, p1Prod);
-                const f32 triD = Vector3Dot(triNLocal, tv0).x;
+                const f32 triD = Dot(triNLocal.xyz, tv0.xyz);
                 const f32 minSigned = (minProd.x + minProd.y + minProd.z) - triD;
                 const f32 maxSigned = (maxProd.x + maxProd.y + maxProd.z) - triD;
                 if(minSigned > totalR + maxDistance || maxSigned < -(totalR + maxDistance))
@@ -698,7 +698,7 @@ void CollideHullAndMeshMulti(
                     VectorSingle wA(0.0f);
                     VectorSingle wB(0.0f);
                     if(SmoothMeshContactNormal(tv0, tv1, tv2, rawTriN, edgeFlags, localPtB, rawMeshToHullLocal, smoothedLocal)){
-                        const f32 planeDist = Vector3Dot(rawTriN, VectorSingle(localPtA - tv0, 0.0f)).x;
+                        const f32 planeDist = Dot(rawTriN.xyz, VectorSingle(localPtA - tv0, 0.0f).xyz);
                         if(planeDist - totalR > maxDistance)
                             continue;
                         sep = planeDist - totalR;
@@ -713,11 +713,11 @@ void CollideHullAndMeshMulti(
                         wB = TransformPointValues(posB, rotB, localPtB) - nAtoB * meshR;
                     }
 
-                    if(cullBackFaces && Vector3Dot(nAtoB, triWorldN).x >= 0.0f)
+                    if(cullBackFaces && Dot(nAtoB.xyz, triWorldN.xyz) >= 0.0f)
                         continue;
 
                     b8 pushedPatch = false;
-                    if(Abs(Vector3Dot(contactLocalN, rawTriN).x) >= 0.96f){
+                    if(Abs(Dot(contactLocalN.xyz, rawTriN.xyz)) >= 0.96f){
                         if(!hullPlanesReady){
                             AppendHullPlanesInMeshSpace(hullA, localHullPos, localHullRot, hullPlanesInB);
                             hullPlanesReady = true;
@@ -727,7 +727,7 @@ void CollideHullAndMeshMulti(
                             const VectorSingle planeN = -contactLocalN;
                             for(usize k = 0u; k < clippedPoly.size(); ++k){
                                 const VectorSingle ptB(clippedPoly[k].position, 0.0f);
-                                const f32 ptSep = Vector3Dot(planeN, VectorSingle(ptB - tv0, 0.0f)).x - totalR;
+                                const f32 ptSep = Dot(planeN.xyz, VectorSingle(ptB - tv0, 0.0f).xyz) - totalR;
                                 if(ptSep > maxDistance)
                                     continue;
                                 const VectorSingle wV = TransformPointValues(posB, rotB, ptB);
@@ -755,16 +755,16 @@ void CollideHullAndMeshMulti(
 
                 f32 sepTri = 0.0f;
                 if(isBoxA){
-                    const VectorSingle projB = Abs(VectorSingle(Vector3Dot(triNLocal, boxAxB0).x, Vector3Dot(triNLocal, boxAxB1).x, Vector3Dot(triNLocal, boxAxB2).x, 0.0f));
-                    const f32 rBoxOnTri = Vector3Dot(boxHalf, projB).x;
-                    sepTri = (Vector3Dot(triNLocal, boxCenterB).x - rBoxOnTri) - triD - totalR;
+                    const VectorSingle projB = Abs(VectorSingle(Dot(triNLocal.xyz, boxAxB0.xyz), Dot(triNLocal.xyz, boxAxB1.xyz), Dot(triNLocal.xyz, boxAxB2.xyz), 0.0f));
+                    const f32 rBoxOnTri = Dot(boxHalf.xyz, projB.xyz);
+                    sepTri = (Dot(triNLocal.xyz, boxCenterB.xyz) - rBoxOnTri) - triD - totalR;
                 }
                 else{
                     const VectorSingle negTriN = -triNLocal;
                     f32 bestSupDot = -s_MaxF32;
                     for(usize vi = 0u; vi < hullVertsInBU.size(); ++vi){
                         const VectorSingle hv(hullVertsInBU[vi], 0.0f);
-                        const f32 d = Vector3Dot(negTriN, hv).x;
+                        const f32 d = Dot(negTriN.xyz, hv.xyz);
                         if(d > bestSupDot)
                             bestSupDot = d;
                     }
@@ -785,7 +785,7 @@ void CollideHullAndMeshMulti(
                                 continue;
                             in HalfEdge twinA = hullA.halfEdges[heA.twin];
                             const VectorSingle dirA = VectorSingle(hullVertsInBU[twinA.tail], 0.0f) - VectorSingle(hullVertsInBU[heA.tail], 0.0f);
-                            hullEdgeDirsInB.push_back(f32x4(dirA, Vector3LengthSq(VectorSingle(dirA, 0.0f)).x));
+                            hullEdgeDirsInB.push_back(f32x4(dirA, LengthSq(VectorSingle(dirA, 0.0f).xyz)));
                             hullEdgeIds.push_back(cast<u32>(eA));
                             u32 facePair = s_NullIndex;
                             if(cast<usize>(heA.face) < hullPlanesInB.size() && cast<usize>(twinA.face) < hullPlanesInB.size())
@@ -804,9 +804,9 @@ void CollideHullAndMeshMulti(
                 for(usize fi = 0u; fi < hullPlanesInB.size(); ++fi){
                     const VectorSingle fNLocal = VectorSingle(hullPlanesInB[fi].normalOffset, 0.0f);
                     const f32 fOff = hullPlanesInB[fi].normalOffset.w;
-                    const f32 d0 = Vector3Dot(fNLocal, tv0).x;
-                    const f32 d1 = Vector3Dot(fNLocal, tv1).x;
-                    const f32 d2 = Vector3Dot(fNLocal, tv2).x;
+                    const f32 d0 = Dot(fNLocal.xyz, tv0.xyz);
+                    const f32 d1 = Dot(fNLocal.xyz, tv1.xyz);
+                    const f32 d2 = Dot(fNLocal.xyz, tv2.xyz);
                     const f32 sepF = -Vector3MaxComponent(-VectorSingle(d0, d1, d2, 0.0f)).x - fOff - totalR;
                     if(sepF > maxDistance){
                         separated = true;
@@ -825,9 +825,9 @@ void CollideHullAndMeshMulti(
                 const VectorSingle te0 = VectorSingle(tv1 - tv0, 0.0f);
                 const VectorSingle te1 = VectorSingle(tv2 - tv1, 0.0f);
                 const VectorSingle te2 = VectorSingle(tv0 - tv2, 0.0f);
-                const f32 teLenSq0 = Vector3LengthSq(te0).x;
-                const f32 teLenSq1 = Vector3LengthSq(te1).x;
-                const f32 teLenSq2 = Vector3LengthSq(te2).x;
+                const f32 teLenSq0 = LengthSq(te0.xyz);
+                const f32 teLenSq1 = LengthSq(te1.xyz);
+                const f32 teLenSq2 = LengthSq(te2.xyz);
                 f32 bestEdgeSep = -s_MaxF32;
                 VectorSingle bestEdgeAxis(0.0f, 1.0f, 0.0f, 0.0f);
                 usize bestEdgeHullIdx = 0u;
@@ -853,15 +853,15 @@ void CollideHullAndMeshMulti(
                                 dirBLenSq = teLenSq2;
                             }
                             const VectorSingle rawCross = Cross(dirA, dirB);
-                            const f32 lenSq = Vector3LengthSq(rawCross).x;
+                            const f32 lenSq = LengthSq(rawCross.xyz);
                             const f32 normTol = s_ParallelEdgeTol * s_ParallelEdgeTol * Max(dirBLenSq, 1.0e-12f);
                             if(lenSq <= normTol)
                                 continue;
 
                             const VectorSingle axis = rawCross * Rsqrt(VectorSingle(lenSq));
-                            const f32 cProj = Vector3Dot(axis, boxCenterB).x;
-                            const VectorSingle projB = Abs(VectorSingle(Vector3Dot(axis, boxAxB0).x, Vector3Dot(axis, boxAxB1).x, Vector3Dot(axis, boxAxB2).x, 0.0f));
-                            const f32 rBox = Vector3Dot(boxHalf, projB).x;
+                            const f32 cProj = Dot(axis.xyz, boxCenterB.xyz);
+                            const VectorSingle projB = Abs(VectorSingle(Dot(axis.xyz, boxAxB0.xyz), Dot(axis.xyz, boxAxB1.xyz), Dot(axis.xyz, boxAxB2.xyz), 0.0f));
+                            const f32 rBox = Dot(boxHalf.xyz, projB.xyz);
                             const f32 maxA = cProj + rBox;
                             const f32 minA = cProj - rBox;
                             if(!TestHullTriangleEdgeAxis(axis, minA, maxA, tv0, tv1, tv2, totalR, maxDistance, cast<usize>(ai), tk, bestEdgeSep, bestEdgeAxis, bestEdgeHullIdx, bestEdgeTriIdx)){
@@ -898,10 +898,10 @@ void CollideHullAndMeshMulti(
                                 dirB = te2;
                                 dirBLenSq = teLenSq2;
                             }
-                            if(hasGauss && Vector3Dot(nA0, dirB).x * Vector3Dot(nA1, dirB).x > 1.0e-5f * dirBLenSq)
+                            if(hasGauss && Dot(nA0.xyz, dirB.xyz) * Dot(nA1.xyz, dirB.xyz) > 1.0e-5f * dirBLenSq)
                                 continue;
                             const VectorSingle rawCross = Cross(dirA, dirB);
-                            const f32 lenSq = Vector3LengthSq(rawCross).x;
+                            const f32 lenSq = LengthSq(rawCross.xyz);
                             const f32 normTol = s_ParallelEdgeTol * s_ParallelEdgeTol * Max(dirALenSq * dirBLenSq, 1.0e-12f);
                             if(lenSq <= normTol)
                                 continue;
@@ -910,7 +910,7 @@ void CollideHullAndMeshMulti(
                             f32 maxA = -s_MaxF32;
                             f32 minA = s_MaxF32;
                             for(usize vi = 0u; vi < hullVertsInBU.size(); ++vi){
-                                const f32 dv = Vector3Dot(axis, VectorSingle(hullVertsInBU[vi], 0.0f)).x;
+                                const f32 dv = Dot(axis.xyz, VectorSingle(hullVertsInBU[vi], 0.0f).xyz);
                                 if(dv > maxA)
                                     maxA = dv;
                                 if(dv < minA)
@@ -945,7 +945,7 @@ void CollideHullAndMeshMulti(
                     winNInB
                 );
 
-                if(cullBackFaces && Vector3Dot(-winNInB, triNLocal).x <= 0.0f)
+                if(cullBackFaces && Dot((-winNInB).xyz, triNLocal.xyz) <= 0.0f)
                     continue;
 
                 const VectorSingle worldWinN = SafeNormalizeVec3(Vector3Rotate(winNInB, rotB), -triWorldN);
@@ -967,19 +967,19 @@ void CollideHullAndMeshMulti(
                         }
                         if(bestEdgeHullIdx != 0u){
                             f32 sx = boxHalf.x;
-                            if(Vector3Dot(winNInB, boxAxB0).x < 0.0f)
+                            if(Dot(winNInB.xyz, boxAxB0.xyz) < 0.0f)
                                 sx = -sx;
                             edgeCenter = edgeCenter + boxAxB0 * sx;
                         }
                         if(bestEdgeHullIdx != 1u){
                             f32 sy = boxHalf.y;
-                            if(Vector3Dot(winNInB, boxAxB1).x < 0.0f)
+                            if(Dot(winNInB.xyz, boxAxB1.xyz) < 0.0f)
                                 sy = -sy;
                             edgeCenter = edgeCenter + boxAxB1 * sy;
                         }
                         if(bestEdgeHullIdx != 2u){
                             f32 sz = boxHalf.z;
-                            if(Vector3Dot(winNInB, boxAxB2).x < 0.0f)
+                            if(Dot(winNInB.xyz, boxAxB2.xyz) < 0.0f)
                                 sz = -sz;
                             edgeCenter = edgeCenter + boxAxB2 * sz;
                         }
@@ -1031,7 +1031,7 @@ void CollideHullAndMeshMulti(
                         const VectorSingle fv0(hullVertsInBU[he.tail], 0.0f);
                         const VectorSingle fv1(hullVertsInBU[hullA.halfEdges[he.next].tail], 0.0f);
                         const VectorSingle sideN = SafeNormalizeVec3(Cross(VectorSingle(fv1 - fv0, 0.0f), bestHullN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-                        const f32 sideOff = Vector3Dot(sideN, fv0).x;
+                        const f32 sideOff = Dot(sideN.xyz, fv0.xyz);
                         if(useA){
                             if(ClipPolygonAgainstPlane(polyA, sideN, sideOff, hEdge, polyB) == 0u){
                                 clipEmpty = true;
@@ -1055,7 +1055,7 @@ void CollideHullAndMeshMulti(
 
                     for(usize k = 0u; k < polyA.size(); ++k){
                         const VectorSingle ptB(polyA[k].position, 0.0f);
-                        const f32 sep = Vector3Dot(bestHullN, ptB).x - bestHullOff - totalR;
+                        const f32 sep = Dot(bestHullN.xyz, ptB.xyz) - bestHullOff - totalR;
                         if(sep > maxDistance)
                             continue;
                         const VectorSingle wB = TransformPointValues(posB, rotB, ptB) - worldWinN * meshR;
@@ -1072,7 +1072,7 @@ void CollideHullAndMeshMulti(
                     if(BuildClippedHullFaceAgainstTriangle(hullA, Span<f32x3u>(hullVertsInBU), Span<Plane3D>(hullPlanesInB), -triNLocal, -s_MaxF32, tv0, tv1, tv2, rawTriN, ti, polyB)){
                         for(usize k = 0u; k < polyB.size(); ++k){
                             const VectorSingle ptB(polyB[k].position, 0.0f);
-                            const f32 planeDist = Vector3Dot(triNLocal, VectorSingle(ptB - tv0, 0.0f)).x;
+                            const f32 planeDist = Dot(triNLocal.xyz, VectorSingle(ptB - tv0, 0.0f).xyz);
                             const f32 sep = planeDist - totalR;
                             if(sep > maxDistance)
                                 continue;
@@ -1105,7 +1105,7 @@ void CollideHullAndMeshMulti(
             const VectorSingle supLocalA = HullSupportVertex(hullA, Vector3InverseRotate(-closeN, localHullRot));
             const VectorSingle supW = TransformPointValues(posA, rotA, supLocalA);
             const VectorSingle closeW = TransformPointValues(posB, rotB, closePt);
-            const f32 depth = Vector3Dot(VectorSingle(closeW - supW, 0.0f), worldOut).x;
+            const f32 depth = Dot(VectorSingle(closeW - supW, 0.0f).xyz, worldOut.xyz);
             const f32 sep = -(Max(depth, 0.0f) + totalR);
             const VectorSingle wA = supW + nAtoB * hullR;
             const VectorSingle wB = closeW - nAtoB * meshR;
@@ -1254,7 +1254,7 @@ void CollideMeshesMulti(
                             if(edgeFlagsB != 0u){
                                 VectorSingle smoothedNLocal = -nLocalA;
                                 if(SmoothMeshContactNormal(bv0InA, bv1InA, bv2InA, nBInA, edgeFlagsB, VectorSingle(gjk.pointB), -nLocalA, smoothedNLocal)){
-                                    const f32 signedPlane = Vector3Dot(nBInA, VectorSingle(gjk.pointA() - bv0InA, 0.0f)).x - totalR;
+                                    const f32 signedPlane = Dot(nBInA.xyz, VectorSingle(gjk.pointA() - bv0InA, 0.0f).xyz) - totalR;
                                     if(signedPlane > maxDistance)
                                         continue;
                                     sep = signedPlane;
@@ -1264,16 +1264,16 @@ void CollideMeshesMulti(
                             if(edgeFlagsA != 0u){
                                 VectorSingle smoothedNLocal = nLocalA;
                                 if(SmoothMeshContactNormal(av0, av1, av2, rawTriNA, edgeFlagsA, gjk.pointA(), nLocalA, smoothedNLocal)){
-                                    const f32 signedPlane = Vector3Dot(rawTriNA, VectorSingle(VectorSingle(gjk.pointB) - av0, 0.0f)).x - totalR;
+                                    const f32 signedPlane = Dot(rawTriNA.xyz, VectorSingle(VectorSingle(gjk.pointB) - av0, 0.0f).xyz) - totalR;
                                     if(signedPlane > maxDistance)
                                         continue;
                                     sep = signedPlane;
                                     nLocalA = SafeNormalizeVec3(smoothedNLocal, nLocalA);
                                 }
                             }
-                            if(cullA && Vector3Dot(nLocalA, rawTriNA).x <= 0.0f)
+                            if(cullA && Dot(nLocalA.xyz, rawTriNA.xyz) <= 0.0f)
                                 continue;
-                            if(cullB && Vector3Dot(nLocalA, nBInA).x >= 0.0f)
+                            if(cullB && Dot(nLocalA.xyz, nBInA.xyz) >= 0.0f)
                                 continue;
                             const VectorSingle nAtoB = Vector3Rotate(nLocalA, rotA);
                             const VectorSingle wA = TransformPointValues(posA, rotA, gjk.pointA()) + nAtoB * rA;
@@ -1291,8 +1291,8 @@ void CollideMeshesMulti(
                     f32 sTriA = -s_MaxF32;
                     VectorSingle axA = nALocal;
                     {
-                        const f32 dA = Vector3Dot(nALocal, av0).x;
-                        const VectorSingle dBVec(Vector3Dot(nALocal, bv0InA).x, Vector3Dot(nALocal, bv1InA).x, Vector3Dot(nALocal, bv2InA).x, 0.0f);
+                        const f32 dA = Dot(nALocal.xyz, av0.xyz);
+                        const VectorSingle dBVec(Dot(nALocal.xyz, bv0InA.xyz), Dot(nALocal.xyz, bv1InA.xyz), Dot(nALocal.xyz, bv2InA.xyz), 0.0f);
                         const f32 minB = -Vector3MaxComponent(-dBVec).x;
                         const f32 maxB = Vector3MaxComponent(dBVec).x;
                         const f32 sPos = minB - dA - totalR;
@@ -1309,8 +1309,8 @@ void CollideMeshesMulti(
                     f32 sTriB = -s_MaxF32;
                     VectorSingle axB = -nBInA;
                     {
-                        const f32 dB = Vector3Dot(nBInA, bv0InA).x;
-                        const VectorSingle dAVec(Vector3Dot(nBInA, av0).x, Vector3Dot(nBInA, av1).x, Vector3Dot(nBInA, av2).x, 0.0f);
+                        const f32 dB = Dot(nBInA.xyz, bv0InA.xyz);
+                        const VectorSingle dAVec(Dot(nBInA.xyz, av0.xyz), Dot(nBInA.xyz, av1.xyz), Dot(nBInA.xyz, av2.xyz), 0.0f);
                         const f32 minA = -Vector3MaxComponent(-dAVec).x;
                         const f32 maxA = Vector3MaxComponent(dAVec).x;
                         const f32 sPos = dB - maxA - totalR;
@@ -1354,20 +1354,20 @@ void CollideMeshesMulti(
                             if(bk == 1u) dirB = be1;
                             else if(bk == 2u) dirB = be2;
                             const VectorSingle cr = Cross(dirA, dirB);
-                            const f32 lenSq = Vector3LengthSq(cr).x;
-                            const f32 normTol = s_ParallelEdgeTol * s_ParallelEdgeTol * Max(Vector3LengthSq(dirA).x * Vector3LengthSq(dirB).x, 1.0e-12f);
+                            const f32 lenSq = LengthSq(cr.xyz);
+                            const f32 normTol = s_ParallelEdgeTol * s_ParallelEdgeTol * Max(LengthSq(dirA.xyz) * LengthSq(dirB.xyz), 1.0e-12f);
                             if(lenSq <= normTol)
                                 continue;
                             const VectorSingle axis = cr * Rsqrt(VectorSingle(lenSq));
-                            const f32 dA0 = Vector3Dot(axis, av0).x;
-                            const f32 dA1 = Vector3Dot(axis, av1).x;
-                            const f32 dA2 = Vector3Dot(axis, av2).x;
+                            const f32 dA0 = Dot(axis.xyz, av0.xyz);
+                            const f32 dA1 = Dot(axis.xyz, av1.xyz);
+                            const f32 dA2 = Dot(axis.xyz, av2.xyz);
                             const VectorSingle dAVec(dA0, dA1, dA2, 0.0f);
                             const f32 minA = -Vector3MaxComponent(-dAVec).x;
                             const f32 maxA = Vector3MaxComponent(dAVec).x;
-                            const f32 dB0 = Vector3Dot(axis, bv0InA).x;
-                            const f32 dB1 = Vector3Dot(axis, bv1InA).x;
-                            const f32 dB2 = Vector3Dot(axis, bv2InA).x;
+                            const f32 dB0 = Dot(axis.xyz, bv0InA.xyz);
+                            const f32 dB1 = Dot(axis.xyz, bv1InA.xyz);
+                            const f32 dB2 = Dot(axis.xyz, bv2InA.xyz);
                             const VectorSingle dBVec(dB0, dB1, dB2, 0.0f);
                             const f32 minB = -Vector3MaxComponent(-dBVec).x;
                             const f32 maxB = Vector3MaxComponent(dBVec).x;
@@ -1406,9 +1406,9 @@ void CollideMeshesMulti(
                         }
                     }
 
-                    if(cullA && Vector3Dot(bestAxisInA, rawTriNA).x <= 0.0f)
+                    if(cullA && Dot(bestAxisInA.xyz, rawTriNA.xyz) <= 0.0f)
                         continue;
-                    if(cullB && Vector3Dot(bestAxisInA, nBInA).x >= 0.0f)
+                    if(cullB && Dot(bestAxisInA.xyz, nBInA.xyz) >= 0.0f)
                         continue;
 
                     const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(bestAxisInA, rotA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -1422,14 +1422,14 @@ void CollideMeshesMulti(
                         const VectorSingle sn1 = SafeNormalizeVec3(Cross(ae1, rawTriNA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
                         const VectorSingle sn2 = SafeNormalizeVec3(Cross(ae2, rawTriNA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
                         if(
-                            ClipPolygonAgainstPlane(polyA, sn0, Vector3Dot(sn0, av0).x + s_LinearSlop, 0u, polyB) > 0u
-                            && ClipPolygonAgainstPlane(polyB, sn1, Vector3Dot(sn1, av1).x + s_LinearSlop, 1u, polyA) > 0u
-                            && ClipPolygonAgainstPlane(polyA, sn2, Vector3Dot(sn2, av2).x + s_LinearSlop, 2u, polyB) > 0u
+                            ClipPolygonAgainstPlane(polyA, sn0, Dot(sn0.xyz, av0.xyz) + s_LinearSlop, 0u, polyB) > 0u
+                            && ClipPolygonAgainstPlane(polyB, sn1, Dot(sn1.xyz, av1.xyz) + s_LinearSlop, 1u, polyA) > 0u
+                            && ClipPolygonAgainstPlane(polyA, sn2, Dot(sn2.xyz, av2.xyz) + s_LinearSlop, 2u, polyB) > 0u
                         ){
                             b8 pushedAny = false;
                             for(usize k = 0u; k < polyB.size(); ++k){
                                 const VectorSingle ptB(polyB[k].position, 0.0f);
-                                const f32 planeDist = Vector3Dot(bestAxisInA, VectorSingle(ptB - av0, 0.0f)).x;
+                                const f32 planeDist = Dot(bestAxisInA.xyz, VectorSingle(ptB - av0, 0.0f).xyz);
                                 const f32 sep = planeDist - totalR;
                                 if(sep > maxDistance)
                                     continue;
@@ -1447,10 +1447,10 @@ void CollideMeshesMulti(
                                 continue;
                         }
                         VectorSingle bestBv = bv0InA;
-                        f32 minProj = Vector3Dot(bestAxisInA, bv0InA).x;
-                        const f32 p1 = Vector3Dot(bestAxisInA, bv1InA).x;
+                        f32 minProj = Dot(bestAxisInA.xyz, bv0InA.xyz);
+                        const f32 p1 = Dot(bestAxisInA.xyz, bv1InA.xyz);
                         if(p1 < minProj){ minProj = p1; bestBv = bv1InA; }
-                        const f32 p2 = Vector3Dot(bestAxisInA, bv2InA).x;
+                        const f32 p2 = Dot(bestAxisInA.xyz, bv2InA.xyz);
                         if(p2 < minProj){ bestBv = bv2InA; }
                         const VectorSingle wCenter = TransformPointValues(posA, rotA, bestBv);
                         const VectorSingle wB = wCenter - nAtoB * rB;
@@ -1471,14 +1471,14 @@ void CollideMeshesMulti(
                         const VectorSingle sn1 = SafeNormalizeVec3(Cross(be1, nBInA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
                         const VectorSingle sn2 = SafeNormalizeVec3(Cross(be2, nBInA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
                         if(
-                            ClipPolygonAgainstPlane(polyA, sn0, Vector3Dot(sn0, bv0InA).x + s_LinearSlop, 0u, polyB) > 0u
-                            && ClipPolygonAgainstPlane(polyB, sn1, Vector3Dot(sn1, bv1InA).x + s_LinearSlop, 1u, polyA) > 0u
-                            && ClipPolygonAgainstPlane(polyA, sn2, Vector3Dot(sn2, bv2InA).x + s_LinearSlop, 2u, polyB) > 0u
+                            ClipPolygonAgainstPlane(polyA, sn0, Dot(sn0.xyz, bv0InA.xyz) + s_LinearSlop, 0u, polyB) > 0u
+                            && ClipPolygonAgainstPlane(polyB, sn1, Dot(sn1.xyz, bv1InA.xyz) + s_LinearSlop, 1u, polyA) > 0u
+                            && ClipPolygonAgainstPlane(polyA, sn2, Dot(sn2.xyz, bv2InA.xyz) + s_LinearSlop, 2u, polyB) > 0u
                         ){
                             b8 pushedAny = false;
                             for(usize k = 0u; k < polyB.size(); ++k){
                                 const VectorSingle ptA(polyB[k].position, 0.0f);
-                                const f32 planeDist = Vector3Dot(-bestAxisInA, VectorSingle(ptA - bv0InA, 0.0f)).x;
+                                const f32 planeDist = Dot((-bestAxisInA).xyz, VectorSingle(ptA - bv0InA, 0.0f).xyz);
                                 const f32 sep = planeDist - totalR;
                                 if(sep > maxDistance)
                                     continue;
@@ -1496,10 +1496,10 @@ void CollideMeshesMulti(
                                 continue;
                         }
                         VectorSingle bestAv = av0;
-                        f32 maxProj = Vector3Dot(bestAxisInA, av0).x;
-                        const f32 p1 = Vector3Dot(bestAxisInA, av1).x;
+                        f32 maxProj = Dot(bestAxisInA.xyz, av0.xyz);
+                        const f32 p1 = Dot(bestAxisInA.xyz, av1.xyz);
                         if(p1 > maxProj){ maxProj = p1; bestAv = av1; }
-                        const f32 p2 = Vector3Dot(bestAxisInA, av2).x;
+                        const f32 p2 = Dot(bestAxisInA.xyz, av2.xyz);
                         if(p2 > maxProj){ bestAv = av2; }
                         const VectorSingle wCenter = TransformPointValues(posA, rotA, bestAv);
                         const VectorSingle wA = wCenter + nAtoB * rA;
@@ -1584,7 +1584,7 @@ void CollideMeshesMulti(
                     const VectorSingle nAtoB = -worldOut;
                     const VectorSingle wProbe = TransformPointValues(posB, rotB, probeB);
                     const VectorSingle wSurf = TransformPointValues(posB, rotB, closePt);
-                    const f32 dist = Sqrt(Vector3LengthSq(VectorSingle(closePt - probeB, 0.0f)).x);
+                    const f32 dist = Sqrt(LengthSq(VectorSingle(closePt - probeB, 0.0f).xyz));
                     const f32 sep = -(dist + totalR);
                     const VectorSingle wA = wProbe + nAtoB * rA;
                     const VectorSingle wB = wSurf - nAtoB * rB;
@@ -1614,7 +1614,7 @@ void CollideMeshesMulti(
                     const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(closeN, rotA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                     const VectorSingle wProbe = TransformPointValues(posA, rotA, probeA);
                     const VectorSingle wSurf = TransformPointValues(posA, rotA, closePt);
-                    const f32 dist = Sqrt(Vector3LengthSq(VectorSingle(closePt - probeA, 0.0f)).x);
+                    const f32 dist = Sqrt(LengthSq(VectorSingle(closePt - probeA, 0.0f).xyz));
                     const f32 sep = -(dist + totalR);
                     const VectorSingle wA = wSurf + nAtoB * rA;
                     const VectorSingle wB = wProbe - nAtoB * rB;

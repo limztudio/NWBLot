@@ -340,6 +340,18 @@ b8 CallableArgumentChecker::check(
                 m_checker.reportError(errors, arg->span, "SIMD math intrinsics require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                 ok = false;
             }
+            else if(!targetCallable && !localCallable && !invokedFuncType && (builtinFnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || calledMemberName == "Cross" || calledMemberName == "Normalize")){
+                const MStringView type = arg->resolvedSimdType.empty() ? actualArgType : arg->resolvedSimdType;
+                const MStringView first = arguments[0] ? arguments[0]->resolvedSimdType : MStringView{};
+                if(BuiltinTypeSemantics::IsScalarType(type) || SymbolTable::IsSimdRegisterMatrixType(type)){
+                    m_checker.reportError(errors, arg->span, "vector math requires a vector register or a multi-lane swizzle");
+                    ok = false;
+                }
+                else if(i > 0u && type != first && SymbolTable::IsSimdRegisterVectorType(first) && SymbolTable::IsSimdRegisterVectorType(type)){
+                    m_checker.reportError(errors, arg->span, "vector math requires matching vector precisions");
+                    ok = false;
+                }
+            }
         }
         if(builtinArgRule && !builtinArgRule->errorMessage.empty()){
             const TypeRef* actualRef = nullptr;

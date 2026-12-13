@@ -12,7 +12,7 @@ f32 AabbPairMinDistanceSq(in VectorSingle minA, in VectorSingle maxA, in VectorS
     const VectorSingle dMin = Max(minA - maxB, VectorSingle(0.0f));
     const VectorSingle dMax = Max(minB - maxA, VectorSingle(0.0f));
     const VectorSingle d = dMin + dMax;
-    return Vector3LengthSq(d).x;
+    return LengthSq(d.xyz);
 }
 
 void ComputeKinematicTargetVelocities(
@@ -30,7 +30,7 @@ void ComputeKinematicTargetVelocities(
     if(qDelta.w < 0.0f)
         qDelta = -qDelta;
     const VectorSingle qImag(qDelta.x, qDelta.y, qDelta.z, 0.0f);
-    const f32 sinHalf = Vector3Length(qImag).x;
+    const f32 sinHalf = Length(qImag.xyz);
     outAngVel = VectorSingle(0.0f);
     if(sinHalf > 1.0e-6f){
         const f32 angle = 2.0f * ATan2(VectorSingle(sinHalf), VectorSingle(Clamp(qDelta.w, -1.0f, 1.0f))).x;
@@ -52,9 +52,9 @@ Expected<DistanceOutput> ComputeInfinitePlaneVsInfinitePlaneDistance(
     const VectorSingle p0A = TransformPointValues(posA, rotA, plA.normal() * plA.offset());
     const VectorSingle nB = SafeNormalizeVec3(Vector3Rotate(plB.normal(), rotB), up);
     const VectorSingle p0B = TransformPointValues(posB, rotB, plB.normal() * plB.offset());
-    const f32 dA = Vector3Dot(nA, p0A).x;
-    const f32 dB = Vector3Dot(nB, p0B).x;
-    const f32 dotN = Vector3Dot(nA, nB).x;
+    const f32 dA = Dot(nA.xyz, p0A.xyz);
+    const f32 dB = Dot(nB.xyz, p0B.xyz);
+    const f32 dotN = Dot(nA.xyz, nB.xyz);
     DistanceOutput outD;
     if(dotN < -0.9999f){
         const f32 sep = -(dA + dB);
@@ -107,7 +107,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneMeshDistance(
     const VectorSingle planeOriginW = TransformPointValues(posPlane, rotPlane, pl.normal() * pl.offset());
     const VectorSingle planeNInM = SafeNormalizeVec3(Vector3InverseRotate(worldPlaneN, rotMesh), up);
     const VectorSingle planePtInM = InverseTransformPointValues(posMesh, rotMesh, planeOriginW);
-    const f32 planeDInM = Vector3Dot(planeNInM, planePtInM).x;
+    const f32 planeDInM = Dot(planeNInM.xyz, planePtInM.xyz);
     const f32 meshR = mesh.radius();
 
     b8 foundAny = false;
@@ -133,7 +133,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneMeshDistance(
                 triPts[2u] = tri.v2;
                 for(u32 vi = 0u; vi < 3u; ++vi){
                     const VectorSingle v(triPts[vi], 0.0f);
-                    const f32 sd = Vector3Dot(planeNInM, v).x - planeDInM - meshR;
+                    const f32 sd = Dot(planeNInM.xyz, v.xyz) - planeDInM - meshR;
                     if(!foundAny || sd < minSd){
                         foundAny = true;
                         minSd = sd;
@@ -167,7 +167,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneMeshDistance(
         return MakeUnexpected(Failure());
 
     const VectorSingle ptMeshW = TransformPointValues(posMesh, rotMesh, bestPtM);
-    const f32 signedGap = Vector3Dot(VectorSingle(ptMeshW - planeOriginW, 0.0f), worldPlaneN).x;
+    const f32 signedGap = Dot(VectorSingle(ptMeshW - planeOriginW, 0.0f).xyz, worldPlaneN.xyz);
     const f32 dist = Max(0.0f, signedGap);
     const VectorSingle ptPlaneW = ptMeshW - worldPlaneN * signedGap;
     DistanceOutput outD;
@@ -200,7 +200,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneHeightfieldDistance(
     const VectorSingle planeOriginW = TransformPointValues(posPlane, rotPlane, pl.normal() * pl.offset());
     const VectorSingle planeNInHf = SafeNormalizeVec3(Vector3InverseRotate(worldPlaneN, rotHf), up);
     const VectorSingle planePtInHf = InverseTransformPointValues(posHf, rotHf, planeOriginW);
-    const f32 planeDInHf = Vector3Dot(planeNInHf, planePtInHf).x;
+    const f32 planeDInHf = Dot(planeNInHf.xyz, planePtInHf.xyz);
     const f32 thick = hf.thickness;
 
     b8 foundAny = false;
@@ -263,7 +263,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneHeightfieldDistance(
                                 localBlockMask |= vBit;
                                 const f32 rawH = hf.heights[cast<usize>(vz) * cast<usize>(hf.cols) + cast<usize>(vx)];
                                 const VectorSingle v(ox + cast<f32>(vx) * sx, hf.originMaxY.y + rawH * hf.scaleMinMaxY.y, pz, 0.0f);
-                                const f32 sd = Vector3Dot(planeNInHf, v).x - planeDInHf - thick;
+                                const f32 sd = Dot(planeNInHf.xyz, v.xyz) - planeDInHf - thick;
                                 if(!foundAny || sd < minSd){
                                     foundAny = true;
                                     minSd = sd;
@@ -309,7 +309,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneHeightfieldDistance(
                 verts[3u] = f32x4(v11);
                 for(u32 vi = 0u; vi < 4u; ++vi){
                     const VectorSingle v(verts[vi], 0.0f);
-                    const f32 sd = Vector3Dot(planeNInHf, v).x - planeDInHf - thick;
+                    const f32 sd = Dot(planeNInHf.xyz, v.xyz) - planeDInHf - thick;
                     if(!foundAny || sd < minSd){
                         foundAny = true;
                         minSd = sd;
@@ -323,7 +323,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneHeightfieldDistance(
         return MakeUnexpected(Failure());
 
     const VectorSingle ptHfW = TransformPointValues(posHf, rotHf, bestPtHf);
-    const f32 signedGap = Vector3Dot(VectorSingle(ptHfW - planeOriginW, 0.0f), worldPlaneN).x;
+    const f32 signedGap = Dot(VectorSingle(ptHfW - planeOriginW, 0.0f).xyz, worldPlaneN.xyz);
     const f32 dist = Max(0.0f, signedGap);
     const VectorSingle ptPlaneW = ptHfW - worldPlaneN * signedGap;
     DistanceOutput outD;
@@ -2201,7 +2201,7 @@ class PhysicsWorld{
             || oldDef.enableSplitImpulse != def.enableSplitImpulse
             || oldDef.enableXpbdContacts != def.enableXpbdContacts
             || oldDef.contactCompliance != def.contactCompliance
-            || Vector3LengthSq(VectorSingle(gravDelta, 0.0f)).x > 1.0e-12f
+            || LengthSq(VectorSingle(gravDelta, 0.0f).xyz) > 1.0e-12f
         ){
             this.wakeAllSleepingIslands();
         }
@@ -2214,7 +2214,7 @@ class PhysicsWorld{
             return false;
         const VectorSingle gravDelta = VectorSingle(this.m_def.gravity) - gravity;
         this.m_def.gravity = f32x4(gravity, 0.0f);
-        if(Vector3LengthSq(VectorSingle(gravDelta, 0.0f)).x > 1.0e-12f)
+        if(LengthSq(VectorSingle(gravDelta, 0.0f).xyz) > 1.0e-12f)
             this.wakeAllSleepingIslands();
         ++this.m_poseMutationVersion;
         return true;
@@ -2984,7 +2984,7 @@ class PhysicsWorld{
     private b8 validateCompoundSubShapeNode(in CompoundSubShape ch, in u32 selfCompoundIdx)const{
         if(!IsValidPositionVec3(VectorSingle(ch.localTransform.position)) || !IsFinite(VectorSingle(ch.localTransform.rotation)))
             return false;
-        if(Vector4LengthSq(VectorSingle(ch.localTransform.rotation)).x <= s_NormalizeEpsilonSq)
+        if(LengthSq(VectorSingle(ch.localTransform.rotation)) <= s_NormalizeEpsilonSq)
             return false;
         return ValidateShapeChildNodeInternal(
             ch.type,
@@ -3681,7 +3681,7 @@ class PhysicsWorld{
             return false;
         if(!IsValidPositionVec3(VectorSingle(localTransform.position)) || !IsFinite(VectorSingle(localTransform.rotation)))
             return false;
-        if(Vector4LengthSq(VectorSingle(localTransform.rotation)).x <= s_NormalizeEpsilonSq)
+        if(LengthSq(VectorSingle(localTransform.rotation)) <= s_NormalizeEpsilonSq)
             return false;
         const Transform3D oldXf = this.m_compoundShapes[slot].children[childIndex].localTransform;
         this.m_compoundShapes[slot].children[childIndex].localTransform = Transform3D(VectorSingle(localTransform.position), SafeNormalizeQuat(VectorSingle(localTransform.rotation)));
@@ -3892,7 +3892,7 @@ class PhysicsWorld{
             return false;
         if(!IsValidPositionVec3(VectorSingle(def.localTransform.position)) || !IsFinite(VectorSingle(def.localTransform.rotation)))
             return false;
-        if(Vector4LengthSq(VectorSingle(def.localTransform.rotation)).x <= s_NormalizeEpsilonSq)
+        if(LengthSq(VectorSingle(def.localTransform.rotation)) <= s_NormalizeEpsilonSq)
             return false;
         return true;
     }
@@ -4056,7 +4056,7 @@ class PhysicsWorld{
         const VectorSingle c2 = capsule.center2Vec();
         if(!IsValidPositionVec3(c1) || !IsValidPositionVec3(c2) || !IsFinite(VectorSingle(capsule.radius())) || capsule.radius() <= 0.0f)
             return MakeUnexpected(Failure());
-        const f32 lenSq = Vector3LengthSq(VectorSingle(c2 - c1, 0.0f)).x;
+        const f32 lenSq = LengthSq(VectorSingle(c2 - c1, 0.0f).xyz);
         if(!IsFinite(VectorSingle(lenSq)) || lenSq < s_MinCapsuleLength * s_MinCapsuleLength)
             return MakeUnexpected(Failure());
         Shape proto;
@@ -4094,7 +4094,7 @@ class PhysicsWorld{
         const VectorSingle c2 = tc.center2();
         if(!IsValidPositionVec3(c1) || !IsValidPositionVec3(c2) || !IsFinite(VectorSingle(tc.radius1(), tc.radius2(), 0.0f, 0.0f)) || tc.radius1() <= 0.0f || tc.radius2() <= 0.0f)
             return MakeUnexpected(Failure());
-        const f32 lenSq = Vector3LengthSq(VectorSingle(c2 - c1, 0.0f)).x;
+        const f32 lenSq = LengthSq(VectorSingle(c2 - c1, 0.0f).xyz);
         if(!IsFinite(VectorSingle(lenSq)) || lenSq < s_MinCapsuleLength * s_MinCapsuleLength)
             return MakeUnexpected(Failure());
         Shape proto;
@@ -4109,7 +4109,7 @@ class PhysicsWorld{
         if(this.m_bodies[bodyId.index].type == BodyType::Dynamic && !plane.isFiniteExtent())
             return MakeUnexpected(Failure());
         const VectorSingle n = plane.normal();
-        if(!IsFinite(n.xyz) || Vector3LengthSq(n).x <= s_NormalizeEpsilonSq || !IsFinite(VectorSingle(plane.offset(), plane.halfExtent.x, plane.halfExtent.z, 0.0f)) || Abs(VectorSingle(plane.offset())).x > s_HugeCoordinate)
+        if(!IsFinite(n.xyz) || LengthSq(n.xyz) <= s_NormalizeEpsilonSq || !IsFinite(VectorSingle(plane.offset(), plane.halfExtent.x, plane.halfExtent.z, 0.0f)) || Abs(VectorSingle(plane.offset())).x > s_HugeCoordinate)
             return MakeUnexpected(Failure());
         if(plane.halfExtent.x < 0.0f || plane.halfExtent.z < 0.0f)
             return MakeUnexpected(Failure());
@@ -4128,7 +4128,7 @@ class PhysicsWorld{
         const VectorSingle p2 = seg.point2();
         if(!IsValidPositionVec3(p1) || !IsValidPositionVec3(p2) || !IsFinite(VectorSingle(seg.radius())) || seg.radius() < 0.0f)
             return MakeUnexpected(Failure());
-        const f32 lenSq = Vector3LengthSq(VectorSingle(p2 - p1, 0.0f)).x;
+        const f32 lenSq = LengthSq(VectorSingle(p2 - p1, 0.0f).xyz);
         if(!IsFinite(VectorSingle(lenSq)) || lenSq < s_MinCapsuleLength * s_MinCapsuleLength)
             return MakeUnexpected(Failure());
         Shape proto;
@@ -4477,7 +4477,7 @@ class PhysicsWorld{
         if(minLocal.x <= maxLocal.x){
             const VectorSingle ext = (maxLocal - minLocal) * 0.5f;
             sim.setMinExtent(-Vector3MaxComponent(-ext).x);
-            sim.setMaxExtent(Vector3Length(VectorSingle(ext, 0.0f)).x);
+            sim.setMaxExtent(Length(VectorSingle(ext, 0.0f).xyz));
         }
         else{
             sim.setMinExtent(0.0f);
@@ -4599,7 +4599,7 @@ class PhysicsWorld{
         if(minLocal.x <= maxLocal.x){
             const VectorSingle ext = (maxLocal - minLocal) * 0.5f;
             sim.setMinExtent(-Vector3MaxComponent(-ext).x);
-            sim.setMaxExtent(Vector3Length(VectorSingle(ext, 0.0f)).x);
+            sim.setMaxExtent(Length(VectorSingle(ext, 0.0f).xyz));
         }
         else{
             sim.setMinExtent(0.0f);
@@ -4691,7 +4691,7 @@ class PhysicsWorld{
             st.angularVelocity = f32x4(angVel, 0.0f);
         }
 
-        if(Vector3LengthSq(linVel).x > 0.0f || Vector3LengthSq(angVel).x > 0.0f){
+        if(LengthSq(linVel.xyz) > 0.0f || LengthSq(angVel.xyz) > 0.0f){
             const usize wakeBase = this.m_cpuScratch.wakeTargets.size();
             u32 edgeKey = body.headContactKey;
             while(edgeKey != s_NullIndex){
@@ -4758,7 +4758,7 @@ class PhysicsWorld{
             ++this.m_poseMutationVersion;
             return true;
         }
-        if(Vector3LengthSq(VectorSingle(velocity, 0.0f)).x > 0.0f){
+        if(LengthSq(VectorSingle(velocity, 0.0f).xyz) > 0.0f){
             this.wakeBody(bodyId);
             if(this.m_bodies[idx].type == BodyType::Kinematic)
                 this.wakeBodyNeighbors(idx);
@@ -4786,7 +4786,7 @@ class PhysicsWorld{
             ++this.m_poseMutationVersion;
             return true;
         }
-        if(Vector3LengthSq(VectorSingle(velocity, 0.0f)).x > 0.0f){
+        if(LengthSq(VectorSingle(velocity, 0.0f).xyz) > 0.0f){
             this.wakeBody(bodyId);
             if(this.m_bodies[idx].type == BodyType::Kinematic)
                 this.wakeBodyNeighbors(idx);
@@ -5795,7 +5795,7 @@ class PhysicsWorld{
         const VectorSingle c2 = capsule.center2Vec();
         if(!IsValidPositionVec3(c1) || !IsValidPositionVec3(c2) || !IsFinite(VectorSingle(capsule.radius())) || capsule.radius() <= 0.0f)
             return false;
-        const f32 lenSq = Vector3LengthSq(VectorSingle(c2 - c1, 0.0f)).x;
+        const f32 lenSq = LengthSq(VectorSingle(c2 - c1, 0.0f).xyz);
         if(!IsFinite(VectorSingle(lenSq)) || lenSq < s_MinCapsuleLength * s_MinCapsuleLength)
             return false;
         const u32 idx = shapeId.index;
@@ -6278,7 +6278,7 @@ class PhysicsWorld{
         const VectorSingle c2 = tc.center2();
         if(!IsValidPositionVec3(c1) || !IsValidPositionVec3(c2) || !IsFinite(VectorSingle(tc.radius1(), tc.radius2(), 0.0f, 0.0f)) || tc.radius1() <= 0.0f || tc.radius2() <= 0.0f)
             return false;
-        const f32 lenSq = Vector3LengthSq(VectorSingle(c2 - c1, 0.0f)).x;
+        const f32 lenSq = LengthSq(VectorSingle(c2 - c1, 0.0f).xyz);
         if(!IsFinite(VectorSingle(lenSq)) || lenSq < s_MinCapsuleLength * s_MinCapsuleLength)
             return false;
         const u32 idx = shapeId.index;
@@ -6311,7 +6311,7 @@ class PhysicsWorld{
         if(bodyIdx >= this.m_bodies.size() || (this.m_bodies[bodyIdx].type == BodyType::Dynamic && !plane.isFiniteExtent()))
             return false;
         const VectorSingle n = plane.normal();
-        if(!IsFinite(n.xyz) || Vector3LengthSq(n).x <= s_NormalizeEpsilonSq || !IsFinite(VectorSingle(plane.offset(), plane.halfExtent.x, plane.halfExtent.z, 0.0f)) || Abs(VectorSingle(plane.offset())).x > s_HugeCoordinate)
+        if(!IsFinite(n.xyz) || LengthSq(n.xyz) <= s_NormalizeEpsilonSq || !IsFinite(VectorSingle(plane.offset(), plane.halfExtent.x, plane.halfExtent.z, 0.0f)) || Abs(VectorSingle(plane.offset())).x > s_HugeCoordinate)
             return false;
         if(plane.halfExtent.x < 0.0f || plane.halfExtent.z < 0.0f)
             return false;
@@ -6331,7 +6331,7 @@ class PhysicsWorld{
         const VectorSingle p2 = seg.point2();
         if(!IsValidPositionVec3(p1) || !IsValidPositionVec3(p2) || !IsFinite(VectorSingle(seg.radius())) || seg.radius() < 0.0f)
             return false;
-        const f32 lenSq = Vector3LengthSq(VectorSingle(p2 - p1, 0.0f)).x;
+        const f32 lenSq = LengthSq(VectorSingle(p2 - p1, 0.0f).xyz);
         if(!IsFinite(VectorSingle(lenSq)) || lenSq < s_MinCapsuleLength * s_MinCapsuleLength)
             return false;
         const u32 idx = shapeId.index;
@@ -6347,7 +6347,7 @@ class PhysicsWorld{
             return false;
         if(!IsValidPositionVec3(VectorSingle(localXf.position)) || !IsFinite(VectorSingle(localXf.rotation)))
             return false;
-        if(Vector4LengthSq(VectorSingle(localXf.rotation)).x <= s_NormalizeEpsilonSq)
+        if(LengthSq(VectorSingle(localXf.rotation)) <= s_NormalizeEpsilonSq)
             return false;
         const u32 idx = shapeId.index;
         const Transform3D normXf(VectorSingle(localXf.position), SafeNormalizeQuat(VectorSingle(localXf.rotation)));
@@ -7379,9 +7379,9 @@ class PhysicsWorld{
             || (ds.type == JointType::RackAndPinion)
             || (ds.type == JointType::Path && ds.pathLockRotation)
         ;
-        if(needsAxisA && Vector3LengthSq(VectorSingle(ds.localAxisA, 0.0f)).x <= s_NormalizeEpsilonSq)
+        if(needsAxisA && LengthSq(VectorSingle(ds.localAxisA, 0.0f).xyz) <= s_NormalizeEpsilonSq)
             return MakeUnexpected(Failure());
-        if(needsAxisB && Vector3LengthSq(VectorSingle(ds.localAxisB, 0.0f)).x <= s_NormalizeEpsilonSq)
+        if(needsAxisB && LengthSq(VectorSingle(ds.localAxisB, 0.0f).xyz) <= s_NormalizeEpsilonSq)
             return MakeUnexpected(Failure());
 
         u32 jIdx = s_NullIndex;
@@ -7519,8 +7519,8 @@ class PhysicsWorld{
                     in Transform3D xfB = this.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
                     const VectorSingle pA0 = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), joint.localAnchorA());
                     const VectorSingle pB0 = TransformPointValues(VectorSingle(xfB.position), VectorSingle(xfB.rotation), joint.localAnchorB());
-                    const f32 dA = Vector3Length(VectorSingle(pA0 - VectorSingle(ds.groundAnchorA), 0.0f)).x;
-                    const f32 dB = Vector3Length(VectorSingle(pB0 - VectorSingle(ds.groundAnchorB), 0.0f)).x;
+                    const f32 dA = Length(VectorSingle(pA0 - VectorSingle(ds.groundAnchorA), 0.0f).xyz);
+                    const f32 dB = Length(VectorSingle(pB0 - VectorSingle(ds.groundAnchorB), 0.0f).xyz);
                     extra.pulleyConstant = dA + ds.ratio * dB;
                     if(extra.pulleyConstant <= 0.0f && ds.length > 0.0f)
                         extra.pulleyConstant = ds.length;
@@ -7715,7 +7715,7 @@ class PhysicsWorld{
     public b8 setJointLocalAxisA(in JointId jointId, in VectorSingle localAxisA){
         if(!this.isValidJoint(jointId) || !IsFinite(localAxisA.xyz))
             return false;
-        if(Vector3LengthSq(VectorSingle(localAxisA, 0.0f)).x <= s_NormalizeEpsilonSq)
+        if(LengthSq(VectorSingle(localAxisA, 0.0f).xyz) <= s_NormalizeEpsilonSq)
             return false;
         this.m_joints[jointId.index].setLocalAxisA(SafeNormalizeVec3(localAxisA, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
         this.resetJointWarmStartAndWake(jointId.index);
@@ -7725,7 +7725,7 @@ class PhysicsWorld{
     public b8 setJointLocalAxisB(in JointId jointId, in VectorSingle localAxisB){
         if(!this.isValidJoint(jointId) || !IsFinite(localAxisB.xyz))
             return false;
-        if(Vector3LengthSq(VectorSingle(localAxisB, 0.0f)).x <= s_NormalizeEpsilonSq)
+        if(LengthSq(VectorSingle(localAxisB, 0.0f).xyz) <= s_NormalizeEpsilonSq)
             return false;
         this.m_joints[jointId.index].setLocalAxisB(SafeNormalizeVec3(localAxisB, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
         this.resetJointWarmStartAndWake(jointId.index);
@@ -8103,7 +8103,7 @@ class PhysicsWorld{
         mut Joint j = this.m_joints[jointId.index];
         if(j.type != JointType::Path || j.extraDataIndex >= this.m_jointExtraData.size())
             return false;
-        if(lockRotation && Vector3LengthSq(j.localAxisB()).x <= s_NormalizeEpsilonSq)
+        if(lockRotation && LengthSq(j.localAxisB().xyz) <= s_NormalizeEpsilonSq)
             return false;
         for(usize pi = 0u; pi < points.size(); ++pi){
             if(!IsFinite(VectorSingle(points[pi]).xyz))
@@ -8583,7 +8583,7 @@ class PhysicsWorld{
             axis = SafeNormalizeVec3(Vector3Rotate(j.localAxisB(), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         else
             axis = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        const f32 projSin = Vector3Dot(VectorSingle(qErr.x, qErr.y, qErr.z, 0.0f), axis).x;
+        const f32 projSin = Dot(qErr.xyz, axis.xyz);
         return 2.0f * ATan2(VectorSingle(projSin), VectorSingle(qErr.w)).x;
     }
 
@@ -8601,8 +8601,8 @@ class PhysicsWorld{
         const VectorSingle pB = TransformPointValues(VectorSingle(xfB.position), VectorSingle(xfB.rotation), j.localAnchorB());
         if(j.type == JointType::Pulley && j.extraDataIndex < this.m_jointExtraData.size()){
             in JointExtraData extra = this.m_jointExtraData[j.extraDataIndex];
-            const f32 dA = Vector3Length(VectorSingle(pA - VectorSingle(extra.groundAnchorA), 0.0f)).x;
-            const f32 dB = Vector3Length(VectorSingle(pB - VectorSingle(extra.groundAnchorB), 0.0f)).x;
+            const f32 dA = Length(VectorSingle(pA - VectorSingle(extra.groundAnchorA), 0.0f).xyz);
+            const f32 dB = Length(VectorSingle(pB - VectorSingle(extra.groundAnchorB), 0.0f).xyz);
             return dA + j.ratio * dB;
         }
         const VectorSingle delta(pB - pA, 0.0f);
@@ -8619,9 +8619,9 @@ class PhysicsWorld{
             return 0.0f;
         }
         if(j.type == JointType::Distance || j.type == JointType::Rope)
-            return Vector3Length(delta).x;
+            return Length(delta.xyz);
         const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), rotA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        return Vector3Dot(delta, axisA).x;
+        return Dot(delta.xyz, axisA.xyz);
     }
 
     public Expected<f32x4> tryGetJointConstraintForce(in JointId jointId)const{
@@ -9169,16 +9169,16 @@ class PhysicsWorld{
         if(!hasRotation)
             return 1u;
         if(view.kind == ProxyKind::PointCloud && view.points.size() == 1u && view.scaleMinMargin.w < 0.0f){
-            if(Vector3LengthSq(VectorSingle(view.points[0u], 0.0f)).x <= 1.0e-10f)
+            if(LengthSq(VectorSingle(view.points[0u], 0.0f).xyz) <= 1.0e-10f)
                 return 1u;
         }
         VectorSingle dq = QuaternionMultiply(q1, QuaternionConjugate(q0));
         if(dq.w < 0.0f)
             dq = -dq;
-        const f32 sinHalf = Vector3Length(VectorSingle(dq.x, dq.y, dq.z, 0.0f)).x;
+        const f32 sinHalf = Length(dq.xyz);
         const f32 rotAngle = 2.0f * ATan2(VectorSingle(sinHalf), VectorSingle(Clamp(dq.w, -1.0f, 1.0f))).x;
         const f32 boundR = ComputeProxyViewBoundingRadius(view, ComputeProxyViewCenter(view));
-        const f32 travel = rotAngle * boundR + Vector3Length(trans * maxFraction).x;
+        const f32 travel = rotAngle * boundR + Length((trans * maxFraction).xyz);
         return Clamp(cast<usize>(Ceil(VectorSingle(travel / 0.1f)).x), cast<usize>(8u), cast<usize>(64u));
     }
 
@@ -9502,7 +9502,7 @@ class PhysicsWorld{
         const VectorSingle translation = VectorSingle(input.translation);
         if(!IsValidPositionVec3(origin) || !IsFinite(translation.xyz))
             return hit;
-        if(Vector3LengthSq(VectorSingle(translation, 0.0f)).x <= s_NormalizeEpsilonSq)
+        if(LengthSq(VectorSingle(translation, 0.0f).xyz) <= s_NormalizeEpsilonSq)
             return hit;
         in Shape shape = this.m_shapes[shapeId.index];
         in Body body = this.m_bodies[shape.bodyId];
@@ -9613,7 +9613,7 @@ class PhysicsWorld{
         const VectorSingle translation = VectorSingle(input.translation);
         if(!IsValidPositionVec3(origin) || !IsFinite(translation.xyz))
             return best;
-        if(Vector3LengthSq(VectorSingle(translation, 0.0f)).x <= s_NormalizeEpsilonSq)
+        if(LengthSq(VectorSingle(translation, 0.0f).xyz) <= s_NormalizeEpsilonSq)
             return best;
 
         const u64 queryMask = this.broadPhaseQueryMask(input.filter);
@@ -9651,7 +9651,7 @@ class PhysicsWorld{
         const VectorSingle translation = VectorSingle(input.translation);
         if(!IsValidPositionVec3(origin) || !IsFinite(translation.xyz))
             return;
-        if(Vector3LengthSq(VectorSingle(translation, 0.0f)).x <= s_NormalizeEpsilonSq)
+        if(LengthSq(VectorSingle(translation, 0.0f).xyz) <= s_NormalizeEpsilonSq)
             return;
 
         const u64 queryMask = this.broadPhaseQueryMask(input.filter);
@@ -10475,13 +10475,13 @@ class PhysicsWorld{
                 VectorSingle dq = QuaternionMultiply(q1, QuaternionConjugate(normOriginRot));
                 if(dq.w < 0.0f)
                     dq = -dq;
-                const f32 sinHalf = Vector3Length(VectorSingle(dq.x, dq.y, dq.z, 0.0f)).x;
+                const f32 sinHalf = Length(dq.xyz);
                 const f32 rotAngle = 2.0f * ATan2(VectorSingle(sinHalf), VectorSingle(Clamp(dq.w, -1.0f, 1.0f))).x;
                 const f32 proxyBoundR = ComputeProxyViewBoundingRadius(effectiveView, ComputeProxyViewCenter(effectiveView));
-                const f32 sweepTravel = rotAngle * proxyBoundR + Vector3Length(trans * maxFraction).x;
+                const f32 sweepTravel = rotAngle * proxyBoundR + Length((trans * maxFraction).xyz);
                 stepCount = Clamp(cast<usize>(Ceil(VectorSingle(sweepTravel / 0.1f)).x), cast<usize>(8u), cast<usize>(128u));
             }
-            const b8 acceptSlopAtStart = (hasRotation || Vector3Dot(trans, worldN).x < 0.0f);
+            const b8 acceptSlopAtStart = (hasRotation || Dot(trans.xyz, worldN.xyz) < 0.0f);
             for(usize si = 0u; si <= stepCount; ++si){
                 const f32 frac = (cast<f32>(si) / cast<f32>(Max(stepCount, cast<usize>(1u)))) * maxFraction;
                 VectorSingle posT(0.0f);
@@ -10490,7 +10490,7 @@ class PhysicsWorld{
                 u8 dummyIdx = 0xffu;
                 const VectorSingle supLocal = ComputeProxyViewSupport(effectiveView, Vector3InverseRotate(-worldN, rotT), dummyIdx);
                 const VectorSingle supW = TransformPointValues(posT, rotT, supLocal) - worldN * effectiveView.radius;
-                const f32 sd = Vector3Dot(VectorSingle(supW - planePt, 0.0f), worldN).x;
+                const f32 sd = Dot(VectorSingle(supW - planePt, 0.0f).xyz, worldN.xyz);
                 if(sd <= 0.0f || (sd <= s_LinearSlop && (si > 0u || acceptSlopAtStart))){
                     bestT = frac;
                     bestPt = supW - worldN * sd;
@@ -10505,7 +10505,7 @@ class PhysicsWorld{
                             u8 midIdx = 0xffu;
                             const VectorSingle supMidL = ComputeProxyViewSupport(effectiveView, Vector3InverseRotate(-worldN, rotMid), midIdx);
                             const VectorSingle supMidW = TransformPointValues(posMid, rotMid, supMidL) - worldN * effectiveView.radius;
-                            const f32 sdMid = Vector3Dot(VectorSingle(supMidW - planePt, 0.0f), worldN).x;
+                            const f32 sdMid = Dot(VectorSingle(supMidW - planePt, 0.0f).xyz, worldN.xyz);
                             if(sdMid <= s_LinearSlop){
                                 hi = mid;
                                 bestPt = supMidW - worldN * sdMid;
@@ -10520,11 +10520,11 @@ class PhysicsWorld{
                 }
                 if(!hasRotation){
                     const VectorSingle nextXfPos = VectorSingle(supW) + trans * maxFraction;
-                    const f32 sdEnd = Vector3Dot(VectorSingle(nextXfPos - planePt, 0.0f), worldN).x;
+                    const f32 sdEnd = Dot(VectorSingle(nextXfPos - planePt, 0.0f).xyz, worldN.xyz);
                     if(sdEnd < sd && sdEnd <= s_LinearSlop){
                         bestT = Clamp((sd - 0.0f) / Max(sd - sdEnd, 1.0e-8f) * maxFraction, 0.0f, maxFraction);
                         bestPt = (supW + trans * bestT);
-                        bestPt = bestPt - worldN * Vector3Dot(VectorSingle(bestPt - planePt, 0.0f), worldN).x;
+                        bestPt = bestPt - worldN * Dot(VectorSingle(bestPt - planePt, 0.0f).xyz, worldN.xyz);
                     }
                     break;
                 }
@@ -11412,7 +11412,7 @@ class PhysicsWorld{
         VectorSingle qEnd = startRot;
         if(hasRotation){
             qEnd = SafeNormalizeQuat(endRot);
-            if(Vector4Dot(startRot, qEnd).x < 0.0f)
+            if(Dot(startRot, qEnd) < 0.0f)
                 qEnd = -qEnd;
         }
         const VectorSingle endPos = startPos + VectorSingle(trans, 0.0f);
@@ -11447,10 +11447,10 @@ class PhysicsWorld{
         const f32 minDimT = Max(0.02f, Min(tExt.x, Min(tExt.y, tExt.z)));
         const f32 minDim = Min(minDimQ, minDimT);
         const f32 maxDimQ = Max(qExt.x, Max(qExt.y, qExt.z));
-        const f32 travelLen = Vector3Length(VectorSingle(trans, 0.0f)).x * maxFrac;
+        const f32 travelLen = Length(VectorSingle(trans, 0.0f).xyz) * maxFrac;
         f32 rotTravel = 0.0f;
         if(hasRotation){
-            const f32 qDot = Abs(Vector4Dot(startRot, qEnd)).x;
+            const f32 qDot = Abs(Dot(startRot, qEnd));
             rotTravel = Sqrt(Max(0.0f, 1.0f - qDot)) * maxDimQ * maxFrac;
         }
         const f32 estSteps = ((travelLen + rotTravel) / (0.5f * minDim)) + 8.0f;
@@ -11541,7 +11541,7 @@ class PhysicsWorld{
         ComputeShapeWorldAabbValues(shape, outStartPos, outStartRot, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, qMin0, qMax0);
         if(effInput.hasRotation){
             const VectorSingle aabbCenter0 = (qMin0 + qMax0) * 0.5f;
-            const f32 halfDiag = Vector3Length((qMax0 - qMin0) * 0.5f).x + Max(0.0f, effInput.radius);
+            const f32 halfDiag = Length(((qMax0 - qMin0) * 0.5f).xyz) + Max(0.0f, effInput.radius);
             const VectorSingle rotPadVec(halfDiag, halfDiag, halfDiag, 0.0f);
             qMin0 = aabbCenter0 - rotPadVec;
             qMax0 = aabbCenter0 + rotPadVec;
@@ -12080,7 +12080,7 @@ class PhysicsWorld{
             }
             if(seedValid){
                 const VectorSingle delta(lastB - lastA, 0.0f);
-                const f32 dist = Max(0.0f, Vector3Length(delta).x);
+                const f32 dist = Max(0.0f, Length(delta.xyz));
                 if(!found || dist < bestOut.distance()){
                     found = true;
                     const VectorSingle wn = SafeNormalizeVec3(delta, -lastNB);
@@ -12275,7 +12275,7 @@ class PhysicsWorld{
                     const VectorSingle supBLocal = ComputeProxyViewSupport(pB, Vector3InverseRotate(-dirW, rotB), dummySup);
                     const VectorSingle wPtB = TransformPointValues(posB, rotB, supBLocal) - dirW * pB.radius;
                     const VectorSingle diff(wPtB - wPtA, 0.0f);
-                    const f32 dist = Max(0.0f, Vector3Dot(diff, dirW).x);
+                    const f32 dist = Max(0.0f, Dot(diff.xyz, dirW.xyz));
                     DistanceOutput outD;
                     outD.pointADistance = f32x4(wPtA, dist);
                     outD.pointB = f32x4(wPtB, 0.0f);
@@ -12401,7 +12401,7 @@ class PhysicsWorld{
                 u8 dummyIdx = 0xffu;
                 const VectorSingle supLocal = ComputeProxyViewSupport(pQuad, Vector3InverseRotate(-worldPlaneN, rotFin), dummyIdx);
                 const VectorSingle ptC = TransformPointValues(posFin, rotFin, supLocal);
-                const f32 signedD = Vector3Dot(VectorSingle(ptC - planeOrigin, 0.0f), worldPlaneN).x;
+                const f32 signedD = Dot(VectorSingle(ptC - planeOrigin, 0.0f).xyz, worldPlaneN.xyz);
                 const f32 dist = Max(0.0f, signedD);
                 const VectorSingle ptP = ptC - worldPlaneN * signedD;
                 DistanceOutput outD;
@@ -12498,8 +12498,8 @@ class PhysicsWorld{
             u8 dummyIdx = 0xffu;
             const VectorSingle supLocal = ComputeProxyViewSupport(pConvex, Vector3InverseRotate(-worldPlaneN, rotConvex), dummyIdx);
             const VectorSingle ptC = TransformPointValues(posConvex, rotConvex, supLocal) - worldPlaneN * pConvex.radius;
-            const f32 dist = Max(0.0f, Vector3Dot(VectorSingle(ptC - planeOrigin, 0.0f), worldPlaneN).x);
-            const VectorSingle ptP = ptC - worldPlaneN * Vector3Dot(VectorSingle(ptC - planeOrigin, 0.0f), worldPlaneN).x;
+            const f32 dist = Max(0.0f, Dot(VectorSingle(ptC - planeOrigin, 0.0f).xyz, worldPlaneN.xyz));
+            const VectorSingle ptP = ptC - worldPlaneN * Dot(VectorSingle(ptC - planeOrigin, 0.0f).xyz, worldPlaneN.xyz);
             DistanceOutput outD;
             if(sA.type == ShapeType::Plane){
                 outD.pointADistance = f32x4(ptP, dist);
@@ -12729,8 +12729,8 @@ class PhysicsWorld{
                     VectorSingle boxBInAMin(0.0f);
                     VectorSingle boxBInAMax(0.0f);
                     TransformAabbValuesWithBasis(VectorSingle(nodeB.aabbMinLeft, 0.0f), VectorSingle(nodeB.aabbMaxRight, 0.0f), relPosB, ax0, ax1, ax2, absAx0, absAx1, absAx2, boxBInAMin, boxBInAMax);
-                    const f32 sizeSqA = Vector3LengthSq(boxAMax - boxAMin).x;
-                    const f32 sizeSqB = Vector3LengthSq(boxBInAMax - boxBInAMin).x;
+                    const f32 sizeSqA = LengthSq((boxAMax - boxAMin).xyz);
+                    const f32 sizeSqB = LengthSq((boxBInAMax - boxBInAMin).xyz);
                     b8 descendA = !nodeA.isLeaf() && (nodeB.isLeaf() || sizeSqA >= sizeSqB);
 
                     MeshDistBvhPair c0;
@@ -13188,7 +13188,7 @@ class PhysicsWorld{
         f32 bestDSq = maxDistSq;
         if(!chain.nodes.empty() && chain.bvhSegmentOrder.size() == segCount){
             in MeshBvhNode rootNode = chain.nodes[0u];
-            const f32 rootDSq = Vector3LengthSq(Max(Max(VectorSingle(rootNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rootNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f))).x;
+            const f32 rootDSq = LengthSq(Max(Max(VectorSingle(rootNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rootNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f)).xyz);
             BvhMetricSpillStack<128u> stack;
             if(rootDSq <= bestDSq)
                 stack.push(0u, rootDSq);
@@ -13210,7 +13210,7 @@ class PhysicsWorld{
                         seg.point2Meta = f32x4(VectorSingle(chain.vertices[(si + 1u) % vCount], 0.0f), 0.0f);
                         VectorSingle segNormal(0.0f, 1.0f, 0.0f, 0.0f);
                         const VectorSingle segClosest = ClosestPointOnSegmentLocal(seg, localPt, segNormal);
-                        const f32 dSq = Vector3LengthSq(VectorSingle(localPt - segClosest, 0.0f)).x;
+                        const f32 dSq = LengthSq(VectorSingle(localPt - segClosest, 0.0f).xyz);
                         if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
                             found = true;
                             bestDSq = dSq;
@@ -13225,8 +13225,8 @@ class PhysicsWorld{
                     const u32 rightIdx = node.rightOrCount();
                     in MeshBvhNode leftNode = chain.nodes[leftIdx];
                     in MeshBvhNode rightNode = chain.nodes[rightIdx];
-                    const f32 dSqL = Vector3LengthSq(Max(Max(VectorSingle(leftNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(leftNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f))).x;
-                    const f32 dSqR = Vector3LengthSq(Max(Max(VectorSingle(rightNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rightNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f))).x;
+                    const f32 dSqL = LengthSq(Max(Max(VectorSingle(leftNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(leftNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f)).xyz);
+                    const f32 dSqR = LengthSq(Max(Max(VectorSingle(rightNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rightNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f)).xyz);
                     stack.pushOrderedPair(leftIdx, dSqL <= bestDSq, dSqL, rightIdx, dSqR <= bestDSq, dSqR);
                 }
             }
@@ -13241,7 +13241,7 @@ class PhysicsWorld{
             seg.point2Meta = f32x4(VectorSingle(chain.vertices[(si + 1u) % vCount], 0.0f), 0.0f);
             VectorSingle segNormal(0.0f, 1.0f, 0.0f, 0.0f);
             const VectorSingle segClosest = ClosestPointOnSegmentLocal(seg, localPt, segNormal);
-            const f32 dSq = Vector3LengthSq(VectorSingle(localPt - segClosest, 0.0f)).x;
+            const f32 dSq = LengthSq(VectorSingle(localPt - segClosest, 0.0f).xyz);
             if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
                 found = true;
                 bestDSq = dSq;
@@ -13290,7 +13290,7 @@ class PhysicsWorld{
             childMaxDist = Sqrt(Max(0.0f, bestDSq));
         if(this.closestPointLocalForShape(chShape, shapeId, ptInCh, queryFilter, useQueryFilter, chIdx, childMaxDist, bestDSq, chClosest, chNormal, chTri, chSub, chSeg)){
             const VectorSingle candClosest = TransformPointValues(chPos, chRot, chClosest);
-            const f32 dSq = Vector3LengthSq(VectorSingle(localPt - candClosest, 0.0f)).x;
+            const f32 dSq = LengthSq(VectorSingle(localPt - candClosest, 0.0f).xyz);
             if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
                 found = true;
                 bestDSq = dSq;
@@ -13392,7 +13392,7 @@ class PhysicsWorld{
             if(!comp.nodes.empty()){
                 in MeshBvhNode rootNode = comp.nodes[0u];
                 const VectorSingle rootDiff = Max(Max(VectorSingle(rootNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rootNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f));
-                const f32 rootDSq = Vector3LengthSq(rootDiff).x;
+                const f32 rootDSq = LengthSq(rootDiff.xyz);
                 BvhMetricSpillStack<128u> stack;
                 if(rootDSq <= bestDSq)
                     stack.push(0u, rootDSq);
@@ -13416,8 +13416,8 @@ class PhysicsWorld{
                         in MeshBvhNode rightNode = comp.nodes[rightIdx];
                         const VectorSingle diffL = Max(Max(VectorSingle(leftNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(leftNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f));
                         const VectorSingle diffR = Max(Max(VectorSingle(rightNode.aabbMinLeft, 0.0f) - localPt, localPt - VectorSingle(rightNode.aabbMaxRight, 0.0f)), VectorSingle(0.0f));
-                        const f32 dSqL = Vector3LengthSq(diffL).x;
-                        const f32 dSqR = Vector3LengthSq(diffR).x;
+                        const f32 dSqL = LengthSq(diffL.xyz);
+                        const f32 dSqR = LengthSq(diffR.xyz);
                         stack.pushOrderedPair(leftIdx, dSqL <= bestDSq, dSqL, rightIdx, dSqR <= bestDSq, dSqR);
                     }
                 }
@@ -13481,7 +13481,7 @@ class PhysicsWorld{
                     VectorSingle rootMax(0.0f);
                     TransformAabbByScaleValues(VectorSingle(mesh.nodes[0u].aabbMinLeft, 0.0f), VectorSingle(mesh.nodes[0u].aabbMaxRight, 0.0f), totalScale, rootMin, rootMax);
                     const VectorSingle rootDiff = Max(Max(rootMin - localPt, localPt - rootMax), VectorSingle(0.0f));
-                    const f32 rootDSq = Vector3LengthSq(rootDiff).x;
+                    const f32 rootDSq = LengthSq(rootDiff.xyz);
                     BvhMetricSpillStack<128u> stack;
                     if(rootDSq <= bestDSq)
                         stack.push(0u, rootDSq);
@@ -13501,7 +13501,7 @@ class PhysicsWorld{
                                 const VectorSingle sv1 = VectorSingle(tri.v1, 0.0f) * totalScale;
                                 const VectorSingle sv2 = VectorSingle(tri.v2, 0.0f) * totalScale;
                                 const VectorSingle cp = ClosestPointOnTriangleLocal(localPt, sv0, sv1, sv2);
-                                const f32 dSq = Vector3LengthSq(VectorSingle(localPt - cp, 0.0f)).x;
+                                const f32 dSq = LengthSq(VectorSingle(localPt - cp, 0.0f).xyz);
                                 if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
                                     found = true;
                                     bestDSq = dSq;
@@ -13520,8 +13520,8 @@ class PhysicsWorld{
                             VectorSingle maxR(0.0f);
                             TransformAabbByScaleValues(VectorSingle(mesh.nodes[leftIdx].aabbMinLeft, 0.0f), VectorSingle(mesh.nodes[leftIdx].aabbMaxRight, 0.0f), totalScale, minL, maxL);
                             TransformAabbByScaleValues(VectorSingle(mesh.nodes[rightIdx].aabbMinLeft, 0.0f), VectorSingle(mesh.nodes[rightIdx].aabbMaxRight, 0.0f), totalScale, minR, maxR);
-                            const f32 dSqL = Vector3LengthSq(Max(Max(minL - localPt, localPt - maxL), VectorSingle(0.0f))).x;
-                            const f32 dSqR = Vector3LengthSq(Max(Max(minR - localPt, localPt - maxR), VectorSingle(0.0f))).x;
+                            const f32 dSqL = LengthSq(Max(Max(minL - localPt, localPt - maxL), VectorSingle(0.0f)).xyz);
+                            const f32 dSqR = LengthSq(Max(Max(minR - localPt, localPt - maxR), VectorSingle(0.0f)).xyz);
                             stack.pushOrderedPair(leftIdx, dSqL <= bestDSq, dSqL, rightIdx, dSqR <= bestDSq, dSqR);
                         }
                     }
@@ -13555,7 +13555,7 @@ class PhysicsWorld{
                         VectorSingle rootMin(0.0f);
                         VectorSingle rootMax(0.0f);
                         TransformAabbByScaleValues(VectorSingle(ch.nodes[0u].aabbMinLeft, 0.0f), VectorSingle(ch.nodes[0u].aabbMaxRight, 0.0f), totalScale, rootMin, rootMax);
-                        const f32 rootDSq = Vector3LengthSq(Max(Max(rootMin - localPt, localPt - rootMax), VectorSingle(0.0f))).x;
+                        const f32 rootDSq = LengthSq(Max(Max(rootMin - localPt, localPt - rootMax), VectorSingle(0.0f)).xyz);
                         BvhMetricSpillStack<128u> stack;
                         if(rootDSq <= bestDSq)
                             stack.push(0u, rootDSq);
@@ -13575,11 +13575,11 @@ class PhysicsWorld{
                                     const VectorSingle p0 = VectorSingle(ch.vertices[si], 0.0f) * totalScale;
                                     const VectorSingle p1 = VectorSingle(ch.vertices[(si + 1u) % vCount], 0.0f) * totalScale;
                                     const VectorSingle seg = VectorSingle(p1 - p0, 0.0f);
-                                    const f32 lenSq = Vector3LengthSq(seg).x;
+                                    const f32 lenSq = LengthSq(seg.xyz);
                                     VectorSingle cp = p0;
                                     if(lenSq > s_NormalizeEpsilonSq)
-                                        cp = p0 + seg * Clamp(Vector3Dot(VectorSingle(localPt - p0, 0.0f), seg).x / lenSq, 0.0f, 1.0f);
-                                    const f32 dSq = Vector3LengthSq(VectorSingle(localPt - cp, 0.0f)).x;
+                                        cp = p0 + seg * Clamp(Dot(VectorSingle(localPt - p0, 0.0f).xyz, seg.xyz) / lenSq, 0.0f, 1.0f);
+                                    const f32 dSq = LengthSq(VectorSingle(localPt - cp, 0.0f).xyz);
                                     if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
                                         found = true;
                                         bestDSq = dSq;
@@ -13597,8 +13597,8 @@ class PhysicsWorld{
                                 VectorSingle maxR(0.0f);
                                 TransformAabbByScaleValues(VectorSingle(ch.nodes[leftIdx].aabbMinLeft, 0.0f), VectorSingle(ch.nodes[leftIdx].aabbMaxRight, 0.0f), totalScale, minL, maxL);
                                 TransformAabbByScaleValues(VectorSingle(ch.nodes[rightIdx].aabbMinLeft, 0.0f), VectorSingle(ch.nodes[rightIdx].aabbMaxRight, 0.0f), totalScale, minR, maxR);
-                                const f32 dSqL = Vector3LengthSq(Max(Max(minL - localPt, localPt - maxL), VectorSingle(0.0f))).x;
-                                const f32 dSqR = Vector3LengthSq(Max(Max(minR - localPt, localPt - maxR), VectorSingle(0.0f))).x;
+                                const f32 dSqL = LengthSq(Max(Max(minL - localPt, localPt - maxL), VectorSingle(0.0f)).xyz);
+                                const f32 dSqR = LengthSq(Max(Max(minR - localPt, localPt - maxR), VectorSingle(0.0f)).xyz);
                                 stack.pushOrderedPair(leftIdx, dSqL <= bestDSq, dSqL, rightIdx, dSqR <= bestDSq, dSqR);
                             }
                         }
@@ -13611,11 +13611,11 @@ class PhysicsWorld{
                             const VectorSingle p0 = VectorSingle(ch.vertices[si], 0.0f) * totalScale;
                             const VectorSingle p1 = VectorSingle(ch.vertices[(si + 1u) % vCount], 0.0f) * totalScale;
                             const VectorSingle seg = VectorSingle(p1 - p0, 0.0f);
-                            const f32 lenSq = Vector3LengthSq(seg).x;
+                            const f32 lenSq = LengthSq(seg.xyz);
                             VectorSingle cp = p0;
                             if(lenSq > s_NormalizeEpsilonSq)
-                                cp = p0 + seg * Clamp(Vector3Dot(VectorSingle(localPt - p0, 0.0f), seg).x / lenSq, 0.0f, 1.0f);
-                            const f32 dSq = Vector3LengthSq(VectorSingle(localPt - cp, 0.0f)).x;
+                                cp = p0 + seg * Clamp(Dot(VectorSingle(localPt - p0, 0.0f).xyz, seg.xyz) / lenSq, 0.0f, 1.0f);
+                            const f32 dSq = LengthSq(VectorSingle(localPt - cp, 0.0f).xyz);
                             if((!found && dSq <= bestDSq) || (found && dSq < bestDSq)){
                                 found = true;
                                 bestDSq = dSq;
@@ -13684,7 +13684,7 @@ class PhysicsWorld{
         if(!this.closestPointLocalForShape(shape, shapeId, localPt, queryFilter, useQueryFilter, s_NullIndex, maxDistance, maxDistSq, localClosest, localNormal, triIdx, subIdx, segIdx))
             return hit;
         const VectorSingle worldClosest = TransformPointValues(xfPos, xfRot, localClosest);
-        const f32 dist = Sqrt(Vector3LengthSq(VectorSingle(worldPoint - worldClosest, 0.0f)).x);
+        const f32 dist = Sqrt(LengthSq(VectorSingle(worldPoint - worldClosest, 0.0f).xyz));
         if(dist <= maxDistance){
             hit.hit = true;
             hit.distance = dist;
@@ -13817,23 +13817,23 @@ class PhysicsWorld{
         if(shape.type == ShapeType::Sphere){
             const SphereShape sphere = shape.sphereShape();
             const VectorSingle d(localPt - sphere.center(), 0.0f);
-            return Vector3LengthSq(d).x <= sphere.radius() * sphere.radius();
+            return LengthSq(d.xyz) <= sphere.radius() * sphere.radius();
         }
         if(shape.type == ShapeType::Capsule){
             const CapsuleShape capsule = shape.capsuleShape();
             const VectorSingle a = capsule.center1();
             const VectorSingle ab(capsule.center2Vec() - a, 0.0f);
-            const f32 lenSq = Vector3LengthSq(ab).x;
+            const f32 lenSq = LengthSq(ab.xyz);
             VectorSingle closest = a;
             if(lenSq > s_NormalizeEpsilonSq){
-                const f32 t = Clamp(Vector3Dot(VectorSingle(localPt - a, 0.0f), ab).x / lenSq, 0.0f, 1.0f);
+                const f32 t = Clamp(Dot(VectorSingle(localPt - a, 0.0f).xyz, ab.xyz) / lenSq, 0.0f, 1.0f);
                 closest = a + ab * t;
             }
-            return Vector3LengthSq(VectorSingle(localPt - closest, 0.0f)).x <= capsule.radius() * capsule.radius();
+            return LengthSq(VectorSingle(localPt - closest, 0.0f).xyz) <= capsule.radius() * capsule.radius();
         }
         if(shape.type == ShapeType::Plane){
             const PlaneShape pl = shape.planeShape();
-            const f32 sd = Vector3Dot(pl.normal(), localPt).x - pl.offset();
+            const f32 sd = Dot(pl.normal().xyz, localPt.xyz) - pl.offset();
             if(sd > 0.0f)
                 return false;
             if(pl.isFiniteExtent()){
@@ -13843,7 +13843,7 @@ class PhysicsWorld{
                 VectorSingle t2(0.0f);
                 ComputeTangentBasisFromUnitNormal(pl.normal(), t1, t2);
                 const VectorSingle rel = VectorSingle(localPt - pl.normal() * pl.offset(), 0.0f);
-                const VectorSingle absRel = Abs(VectorSingle(Vector3Dot(rel, t1).x, Vector3Dot(rel, t2).x, 0.0f, 0.0f));
+                const VectorSingle absRel = Abs(VectorSingle(Dot(rel.xyz, t1.xyz), Dot(rel.xyz, t2.xyz), 0.0f, 0.0f));
                 if(absRel.x > pl.halfExtent.x || absRel.y > pl.halfExtent.z)
                     return false;
             }
@@ -13852,7 +13852,7 @@ class PhysicsWorld{
         if(shape.type == ShapeType::Segment){
             VectorSingle dummyN(0.0f);
             const VectorSingle cp = ClosestPointOnSegmentLocal(shape.segmentShape(), localPt, dummyN);
-            return Vector3LengthSq(VectorSingle(localPt - cp, 0.0f)).x <= 1.0e-8f;
+            return LengthSq(VectorSingle(localPt - cp, 0.0f).xyz) <= 1.0e-8f;
         }
         if(shape.type == ShapeType::Heightfield){
             if(shape.geometryIndex >= this.m_heightfieldShapes.size())
@@ -13862,7 +13862,7 @@ class PhysicsWorld{
             u32 cellIdx = s_NullIndex;
             if(!ClosestPointOnHeightfield(this.m_heightfieldShapes[shape.geometryIndex], localPt, shapeId, this.makeEffectiveTriangleFilter(currentSubShapeIdx), cp, n, cellIdx))
                 return false;
-            return Vector3LengthSq(VectorSingle(localPt - cp, 0.0f)).x <= 1.0e-8f;
+            return LengthSq(VectorSingle(localPt - cp, 0.0f).xyz) <= 1.0e-8f;
         }
         if(shape.type == ShapeType::Chain){
             if(shape.geometryIndex >= this.m_chainShapes.size())
@@ -13877,7 +13877,7 @@ class PhysicsWorld{
             const f32 limSq = lim * lim;
             if(!this.closestPointChainFilteredInternal(chain, localPt, shapeId, currentSubShapeIdx, limSq, cp, n, segIdx))
                 return false;
-            return Vector3LengthSq(VectorSingle(localPt - cp, 0.0f)).x <= limSq;
+            return LengthSq(VectorSingle(localPt - cp, 0.0f).xyz) <= limSq;
         }
         if(shape.type == ShapeType::Sdf){
             if(shape.geometryIndex >= this.m_sdfShapes.size())
@@ -13959,7 +13959,7 @@ class PhysicsWorld{
                             continue;
                         in MeshTriangle tri = mesh.triangles[ti];
                         const VectorSingle cp = ClosestPointOnTriangleLocal(localPt, VectorSingle(tri.v0, 0.0f), VectorSingle(tri.v1, 0.0f), VectorSingle(tri.v2, 0.0f));
-                        if(Vector3LengthSq(VectorSingle(localPt - cp, 0.0f)).x <= rSq)
+                        if(LengthSq(VectorSingle(localPt - cp, 0.0f).xyz) <= rSq)
                             return true;
                     }
                 }
@@ -13982,13 +13982,13 @@ class PhysicsWorld{
                 const VectorSingle ext = hull.halfExtents();
                 const VectorSingle clamped = Clamp(localD, -ext, ext);
                 const f32 lim = r + 1.0e-5f;
-                return Vector3LengthSq(VectorSingle(localD - clamped, 0.0f)).x <= lim * lim;
+                return LengthSq(VectorSingle(localD - clamped, 0.0f).xyz) <= lim * lim;
             }
             if(!hull.facePlanes.empty()){
                 f32 maxSigned = -s_MaxF32;
                 for(usize fi = 0u; fi < hull.facePlanes.size(); ++fi){
                     in Plane3D plane = hull.facePlanes[fi];
-                    const f32 sd = Vector3Dot(VectorSingle(plane.normalOffset, 0.0f), localPt).x - plane.normalOffset.w;
+                    const f32 sd = Dot(VectorSingle(plane.normalOffset, 0.0f).xyz, localPt.xyz) - plane.normalOffset.w;
                     if(sd > maxSigned)
                         maxSigned = sd;
                 }
@@ -14033,11 +14033,11 @@ class PhysicsWorld{
             const f32 r2 = tc.radius2();
             const f32 maxLim = Max(r1, r2) + 1.0e-5f;
             const f32 minLim = Min(r1, r2) + 1.0e-5f;
-            const f32 lenSq = Vector3LengthSq(ab).x;
+            const f32 lenSq = LengthSq(ab.xyz);
             if(lenSq <= s_NormalizeEpsilonSq)
-                return Vector3LengthSq(VectorSingle(localPt - a, 0.0f)).x <= maxLim * maxLim;
-            const f32 u = Clamp(Vector3Dot(VectorSingle(localPt - a, 0.0f), ab).x / lenSq, 0.0f, 1.0f);
-            const f32 dSq = Vector3LengthSq(VectorSingle(localPt - (a + ab * u), 0.0f)).x;
+                return LengthSq(VectorSingle(localPt - a, 0.0f).xyz) <= maxLim * maxLim;
+            const f32 u = Clamp(Dot(VectorSingle(localPt - a, 0.0f).xyz, ab.xyz) / lenSq, 0.0f, 1.0f);
+            const f32 dSq = LengthSq(VectorSingle(localPt - (a + ab * u), 0.0f).xyz);
             if(dSq > maxLim * maxLim)
                 return false;
             if(dSq <= minLim * minLim)
@@ -14422,7 +14422,7 @@ class PhysicsWorld{
             if(localM.pointCount() > 0u){
                 const VectorSingle nLocalRaw = localM.normal();
                 const VectorSingle scaledNormalVec = nLocalRaw * invS;
-                const f32 invNLen = Vector3Length(scaledNormalVec).x;
+                const f32 invNLen = Length(scaledNormalVec.xyz);
                 const VectorSingle nLocal = SafeNormalizeVec3(scaledNormalVec, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                 const VectorSingle worldN = SafeNormalizeVec3(Vector3Rotate(nLocal, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                 f32 sepScale = 1.0f;
@@ -14802,7 +14802,7 @@ class PhysicsWorld{
                         in MeshTriangle tri = mesh.triangles[ti];
                         const VectorSingle tv0(tri.v0, 0.0f);
                         const VectorSingle triN(tri.normal, 0.0f);
-                        if(cullBackFaces && Vector3Dot(triN, VectorSingle(shapeCenterB - tv0, 0.0f)).x < -cullR - s_LinearSlop)
+                        if(cullBackFaces && Dot(triN.xyz, VectorSingle(shapeCenterB - tv0, 0.0f).xyz) < -cullR - s_LinearSlop)
                             return false;
                         Array<f32x3u, 3u> triPts;
                         triPts[0u] = tri.v0;
@@ -14818,10 +14818,10 @@ class PhysicsWorld{
                         if(d.distance() <= combR){
                             if(cullBackFaces){
                                 if(d.distance() > 1.0e-5f){
-                                    if(Vector3Dot(triN, d.normal()).x > 0.0f)
+                                    if(Dot(triN.xyz, d.normal().xyz) > 0.0f)
                                         return false;
                                 }
-                                else if(Vector3Dot(triN, VectorSingle(shapeCenterB - tv0, 0.0f)).x < -s_LinearSlop){
+                                else if(Dot(triN.xyz, VectorSingle(shapeCenterB - tv0, 0.0f).xyz) < -s_LinearSlop){
                                     return false;
                                 }
                             }
@@ -14888,7 +14888,7 @@ class PhysicsWorld{
                         VectorSingle closeN(0.0f, 1.0f, 0.0f, 0.0f);
                         u32 closeTri = s_NullIndex;
                         if(FindClosestPointOnClosedMeshFiltered(mesh, localOrigin, shapeId, effTriFilter, closePt, closeN, closeTri)){
-                            const f32 distToSurf = Vector3Length(VectorSingle(closePt - localOrigin, 0.0f)).x;
+                            const f32 distToSurf = Length(VectorSingle(closePt - localOrigin, 0.0f).xyz);
                             const VectorSingle worldOutN = SafeNormalizeVec3(Vector3Rotate(closeN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                             outHit.shapeId = shapeId;
                             outHit.normal = f32x4(-worldOutN, 0.0f);
@@ -15705,7 +15705,7 @@ class PhysicsWorld{
                     const SphereShape sp = shape.sphereShape();
                     const VectorSingle localPt = InverseTransformPointValues(posB, rotB, pos);
                     const VectorSingle d = VectorSingle(localPt - sp.center(), 0.0f);
-                    const f32 dSq = Vector3LengthSq(d).x;
+                    const f32 dSq = LengthSq(d.xyz);
                     const f32 r = sp.radius();
                     if(dSq > r * r){
                         const f32 dist = Sqrt(dSq);
@@ -15722,12 +15722,12 @@ class PhysicsWorld{
                     const VectorSingle localPt = InverseTransformPointValues(posB, rotB, pos);
                     const VectorSingle c1 = cap.center1();
                     const VectorSingle ab = VectorSingle(cap.center2Vec() - c1, 0.0f);
-                    const f32 abLenSq = Vector3LengthSq(ab).x;
+                    const f32 abLenSq = LengthSq(ab.xyz);
                     VectorSingle segPt = c1;
                     if(abLenSq > s_NormalizeEpsilonSq)
-                        segPt = c1 + ab * Clamp(Vector3Dot(VectorSingle(localPt - c1, 0.0f), ab).x / abLenSq, 0.0f, 1.0f);
+                        segPt = c1 + ab * Clamp(Dot(VectorSingle(localPt - c1, 0.0f).xyz, ab.xyz) / abLenSq, 0.0f, 1.0f);
                     const VectorSingle d = VectorSingle(localPt - segPt, 0.0f);
-                    const f32 dSq = Vector3LengthSq(d).x;
+                    const f32 dSq = LengthSq(d.xyz);
                     const f32 r = cap.radius();
                     if(dSq > r * r){
                         const f32 dist = Sqrt(dSq);
@@ -15748,7 +15748,7 @@ class PhysicsWorld{
                     const VectorSingle localD = Vector3InverseRotate(VectorSingle(localPt - c, 0.0f), q);
                     const VectorSingle clamped = Clamp(localD, -ext, ext);
                     const VectorSingle diff = VectorSingle(localD - clamped, 0.0f);
-                    const f32 dSq = Vector3LengthSq(diff).x;
+                    const f32 dSq = LengthSq(diff.xyz);
                     const f32 r = hull.radius();
                     if(dSq > r * r){
                         const f32 dist = Sqrt(dSq);
@@ -15769,10 +15769,10 @@ class PhysicsWorld{
                     ComputeTangentBasisFromUnitNormal(nLocal, t1, t2);
                     const VectorSingle centerLocal = nLocal * pl.offset();
                     const VectorSingle rel = VectorSingle(localPt - centerLocal, 0.0f);
-                    const f32 u = Clamp(Vector3Dot(rel, t1).x, -pl.halfExtent.x, pl.halfExtent.x);
-                    const f32 v = Clamp(Vector3Dot(rel, t2).x, -pl.halfExtent.z, pl.halfExtent.z);
+                    const f32 u = Clamp(Dot(rel.xyz, t1.xyz), -pl.halfExtent.x, pl.halfExtent.x);
+                    const f32 v = Clamp(Dot(rel.xyz, t2.xyz), -pl.halfExtent.z, pl.halfExtent.z);
                     const VectorSingle closestLocal = centerLocal + t1 * u + t2 * v;
-                    const f32 dSq = Vector3LengthSq(VectorSingle(localPt - closestLocal, 0.0f)).x;
+                    const f32 dSq = LengthSq(VectorSingle(localPt - closestLocal, 0.0f).xyz);
                     if(dSq > 0.0f){
                         surfDist = Sqrt(dSq);
                         if(surfDist >= maxR)
@@ -15829,7 +15829,7 @@ class PhysicsWorld{
             if(def.checkOcclusion){
                 const VectorSingle targetPt = VectorSingle(hitBodyPoints[i]);
                 const VectorSingle delta(targetPt - pos, 0.0f);
-                if(Vector3LengthSq(delta).x > s_LinearSlop * s_LinearSlop){
+                if(LengthSq(delta.xyz) > s_LinearSlop * s_LinearSlop){
                     RayCastInput occlIn;
                     occlIn.origin = def.position;
                     occlIn.translation = f32x4(delta, 0.0f);
@@ -16508,7 +16508,7 @@ class PhysicsWorld{
                 const f32 depth = Max(0.0f, hit.penetrationDepth);
                 if(depth > 0.0f){
                     const VectorSingle pushDir = VectorSingle(0.0f) - SafeNormalizeVec3(VectorSingle(hit.normal), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                    const f32 remaining = depth - Vector3Dot(iterDelta, pushDir).x;
+                    const f32 remaining = depth - Dot(iterDelta.xyz, pushDir.xyz);
                     if(remaining > 0.0f)
                         iterDelta = iterDelta + pushDir * remaining;
                 }
@@ -16535,7 +16535,7 @@ class PhysicsWorld{
             }
             curPos = curPos + iterDelta;
             outResult.iterations = iter + 1u;
-            if(Vector3LengthSq(iterDelta).x <= 1.0e-10f)
+            if(LengthSq(iterDelta.xyz) <= 1.0e-10f)
                 break;
         }
         outResult.translation = f32x4(curPos - startPos, 0.0f);

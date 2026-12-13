@@ -137,14 +137,14 @@ VectorSingle SolveCharacterMultiPlaneLcp(in Span<f32x4> planeNormals, in VectorS
     if(rawCount == 0u)
         return VectorSingle(desiredVec, 0.0f);
     const VectorSingle desired(desiredVec, 0.0f);
-    if(Vector3LengthSq(desired).x <= 1.0e-12f)
+    if(LengthSq(desired.xyz) <= 1.0e-12f)
         return VectorSingle(0.0f);
 
     Array<f32x4, 8u> unitNormals;
     usize validCount = 0u;
     for(usize i = 0u; i < rawCount; ++i){
         const VectorSingle ni = SafeNormalizeVec3(VectorSingle(planeNormals[i]), VectorSingle(0.0f));
-        if(Vector3LengthSq(ni).x > 1.0e-8f){
+        if(LengthSq(ni.xyz) > 1.0e-8f){
             unitNormals[validCount] = f32x4(ni, 0.0f);
             ++validCount;
         }
@@ -153,11 +153,11 @@ VectorSingle SolveCharacterMultiPlaneLcp(in Span<f32x4> planeNormals, in VectorS
         return desired;
     if(validCount == 1u){
         const VectorSingle u0 = VectorSingle(unitNormals[0u]);
-        const f32 c = Vector3Dot(u0, desired).x;
+        const f32 c = Dot(u0.xyz, desired.xyz);
         VectorSingle v = desired;
         if(c < 0.0f)
             v = desired - u0 * c;
-        if(Vector3Dot(v, desired).x <= 1.0e-8f)
+        if(Dot(v.xyz, desired.xyz) <= 1.0e-8f)
             return VectorSingle(0.0f);
         return v;
     }
@@ -171,7 +171,7 @@ VectorSingle SolveCharacterMultiPlaneLcp(in Span<f32x4> planeNormals, in VectorS
         f32 maxDelta = 0.0f;
         for(usize i = 0u; i < validCount; ++i){
             const VectorSingle ni = VectorSingle(unitNormals[i]);
-            const f32 c = Vector3Dot(ni, v).x;
+            const f32 c = Dot(ni.xyz, v.xyz);
             const f32 oldL = lambdas[i];
             const f32 newL = Max(0.0f, oldL - c);
             const f32 dl = newL - oldL;
@@ -187,10 +187,10 @@ VectorSingle SolveCharacterMultiPlaneLcp(in Span<f32x4> planeNormals, in VectorS
             break;
     }
 
-    if(Vector3Dot(v, desired).x <= 1.0e-8f)
+    if(Dot(v.xyz, desired.xyz) <= 1.0e-8f)
         return VectorSingle(0.0f);
     for(usize i = 0u; i < validCount; ++i){
-        if(Vector3Dot(VectorSingle(unitNormals[i]), v).x < -1.0e-3f)
+        if(Dot(VectorSingle(unitNormals[i]).xyz, v.xyz) < -1.0e-3f)
             return VectorSingle(0.0f);
     }
     return v;
@@ -387,7 +387,7 @@ class CharacterController{
         this.position = f32x4(VectorSingle(this.position, 0.0f) + d, 0.0f);
         this.groundPoint = f32x4(VectorSingle(this.groundPoint, 0.0f) + d, 0.0f);
         if(this.isInWater)
-            this.waterSurfaceHeight += Vector3Dot(d, this.upDirection()).x;
+            this.waterSurfaceHeight += Dot(d.xyz, this.upDirection().xyz);
         if(this.hasPrevGroundTransform)
             this.prevGroundTransform.position = f32x4(VectorSingle(this.prevGroundTransform.position) + d, 0.0f);
         for(usize i = 0u; i < this.activeContacts.size(); ++i)
@@ -469,7 +469,7 @@ class CharacterController{
         f32 minCos = this.m_minWalkableCos;
         if(this.def.maxSlopeAngleRad != this.m_cachedSlopeAngleRad)
             minCos = Cos(Clamp(VectorSingle(this.def.maxSlopeAngleRad), VectorSingle(0.0f), VectorSingle(1.56f))).x;
-        return Vector3Dot(SafeNormalizeVec3(normal, this.upDirection()), this.upDirection()).x >= minCos - 1.0e-4f;
+        return Dot(SafeNormalizeVec3(normal, this.upDirection()).xyz, this.upDirection().xyz) >= minCos - 1.0e-4f;
     }
 
     private b8 isRotationalSweepRelevant(in VectorSingle startRot, in VectorSingle endRot)const{
@@ -479,13 +479,13 @@ class CharacterController{
             return false;
         const VectorSingle qStart = SafeNormalizeQuat(startRot);
         const VectorSingle qEnd = SafeNormalizeQuat(endRot);
-        const f32 qDot = Abs(Vector4Dot(qStart, qEnd)).x;
+        const f32 qDot = Abs(Dot(qStart, qEnd));
         if(qDot >= 1.0f - 1.0e-6f)
             return false;
         if(this.def.shapeType == CharacterShapeType::Capsule || this.def.shapeType == CharacterShapeType::Cylinder){
             const VectorSingle yStart = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), qStart);
             const VectorSingle yEnd = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), qEnd);
-            if(Vector3Dot(yStart, yEnd).x >= 1.0f - 1.0e-6f)
+            if(Dot(yStart.xyz, yEnd.xyz) >= 1.0f - 1.0e-6f)
                 return false;
         }
         return true;
@@ -851,7 +851,7 @@ class CharacterController{
             return ComputeProxyViewBoundingRadius(baseView, VectorSingle(0.0f)) + this.def.skinWidth + 0.02f;
         f32 maxR = 0.05f;
         for(usize li = 0u; li < leafBases.size(); ++li){
-            const f32 offset = Vector3Length(VectorSingle(leafXfs[li].position, 0.0f)).x;
+            const f32 offset = Length(VectorSingle(leafXfs[li].position, 0.0f).xyz);
             const f32 lr = ComputeProxyViewBoundingRadius(MakeShapeProxyView(leafBases[li]), VectorSingle(0.0f));
             maxR = Max(maxR, offset + lr);
         }
@@ -1009,7 +1009,7 @@ class CharacterController{
         in b8 deferImpulse,
         mut PhysicsWorld world
     ){
-        const f32 vC_n = Vector3Dot(approachVel, outNormal).x;
+        const f32 vC_n = Dot(approachVel.xyz, outNormal.xyz);
         const Expected<BodyId> bodyRes = world.tryGetShapeBody(shapeId);
         if(!bodyRes.has_value()){
             if(combinedRestitution > 0.0f && -vC_n > restitutionThreshold)
@@ -1034,7 +1034,7 @@ class CharacterController{
         in BodyState bState = world.m_solverSets[otherBodyRec.setIndex].states[otherBodyRec.localIndex];
         const VectorSingle r = hitPt - bSim.center();
         const VectorSingle bodyVelAtHit = VectorSingle(bState.linearVelocity) + Cross(VectorSingle(bState.angularVelocity), r);
-        const f32 vB_n = Vector3Dot(bodyVelAtHit, outNormal).x;
+        const f32 vB_n = Dot(bodyVelAtHit.xyz, outNormal.xyz);
 
         if(otherBodyRec.type != BodyType::Dynamic){
             if(combinedRestitution > 0.0f && (vB_n - vC_n) > restitutionThreshold)
@@ -1051,7 +1051,7 @@ class CharacterController{
             invMB_lin = bSim.invMass();
         const VectorSingle rn = Cross(r, outNormal);
         const MatrixSingle invIWorld = Matrix3MaskAngularLocks(Matrix3FromSymMat3(bSim.invInertiaWorld), otherBodyRec.flags);
-        const f32 invMB_ang = Max(0.0f, Vector3Dot(rn, Matrix3MulVec(invIWorld, rn)).x);
+        const f32 invMB_ang = Max(0.0f, Dot(rn.xyz, Matrix3MulVec(invIWorld, rn).xyz));
         const f32 invMB_eff = invMB_lin + invMB_ang;
         const f32 invMC = 1.0f / Max(1.0f, this.def.mass);
 
@@ -1126,7 +1126,7 @@ class CharacterController{
                     maxPen = depth;
                 if(depth > 1.0e-5f){
                     const f32 target = depth + depMargin;
-                    const f32 already = Vector3Dot(totalCorr, outN).x;
+                    const f32 already = Dot(totalCorr.xyz, outN.xyz);
                     if(target > already)
                         totalCorr = totalCorr + outN * (target - already);
 
@@ -1150,14 +1150,14 @@ class CharacterController{
                                     const VectorSingle r = hitPt - bSim.center();
                                     const VectorSingle bVel = VectorSingle(bState.linearVelocity) + Cross(VectorSingle(bState.angularVelocity), r);
                                     const VectorSingle cVel = VectorSingle(this.linearVelocity);
-                                    const f32 relN = Vector3Dot(bVel - cVel, outN).x;
+                                    const f32 relN = Dot((bVel - cVel).xyz, outN.xyz);
                                     if(relN > 1.0e-4f){
                                         f32 invMB_lin = 0.0f;
                                         if((bRec.flags & 0x07u) != 0x07u)
                                             invMB_lin = bSim.invMass();
                                         const VectorSingle rn = Cross(r, outN);
                                         const MatrixSingle invIWorld = Matrix3MaskAngularLocks(Matrix3FromSymMat3(bSim.invInertiaWorld), bRec.flags);
-                                        const f32 invMB_eff = invMB_lin + Max(0.0f, Vector3Dot(rn, Matrix3MulVec(invIWorld, rn)).x);
+                                        const f32 invMB_eff = invMB_lin + Max(0.0f, Dot(rn.xyz, Matrix3MulVec(invIWorld, rn).xyz));
                                         if(invMB_eff > 0.0f){
                                             const f32 reducedM = 1.0f / Max(1.0e-6f, invMC + invMB_eff);
                                             const f32 jTransfer = reducedM * relN;
@@ -1175,7 +1175,7 @@ class CharacterController{
                     }
                 }
             }
-            if(maxPen <= 1.0e-5f || Vector3LengthSq(VectorSingle(totalCorr, 0.0f)).x <= 1.0e-10f){
+            if(maxPen <= 1.0e-5f || LengthSq(VectorSingle(totalCorr, 0.0f).xyz) <= 1.0e-10f){
                 outLastProbeClean = true;
                 break;
             }
@@ -1187,7 +1187,7 @@ class CharacterController{
             for(usize a = 0u; a < lastIterNormals.size(); ++a){
                 const VectorSingle nA = VectorSingle(lastIterNormals[a]);
                 for(usize b = a + 1u; b < lastIterNormals.size(); ++b){
-                    if(Vector3Dot(nA, VectorSingle(lastIterNormals[b])).x < -0.7f){
+                    if(Dot(nA.xyz, VectorSingle(lastIterNormals[b]).xyz) < -0.7f){
                         this.isCrushed = true;
                         break;
                     }
@@ -1275,7 +1275,7 @@ class CharacterController{
         FixedVector<f32x4, 8u> clipPlanes;
 
         for(u32 iter = 0u; iter < this.def.maxCollisionIterations; ++iter){
-            const f32 remLenSq = Vector3LengthSq(VectorSingle(remDelta, 0.0f)).x;
+            const f32 remLenSq = LengthSq(VectorSingle(remDelta, 0.0f).xyz);
             if(remLenSq <= 1.0e-10f)
                 break;
             const ShapeCastHit hit = this.castValidatedWithCache(world, useMulti, baseView, leafBases, leafXfs, effRot, effRot, false, halfExt, curPos, remDelta, ioCacheValid, ioCandMin, ioCandMax);
@@ -1287,7 +1287,7 @@ class CharacterController{
 
             const VectorSingle n = SafeNormalizeVec3(VectorSingle(hit.normal), up);
             const b8 walkable = this.isWalkableNormal(n);
-            const f32 nDotUp = Vector3Dot(n, up).x;
+            const f32 nDotUp = Dot(n.xyz, up.xyz);
             if(nDotUp < -0.5f)
                 outHitCeiling = true;
             if(!walkable)
@@ -1306,7 +1306,7 @@ class CharacterController{
                     ev.otherBodyId = world.makeBodyId(world.m_shapes[hit.shapeId.index].bodyId);
                 ev.point = hit.point;
                 ev.normal = f32x4(n, 0.0f);
-                ev.speed = Max(0.0f, -Vector3Dot(approachVel, n).x);
+                ev.speed = Max(0.0f, -Dot(approachVel.xyz, n.xyz));
                 this.pushOrMergeStepEvent(ev);
             }
             const f32 safeFrac = Max(0.0f, hit.fraction - 0.002f);
@@ -1324,7 +1324,7 @@ class CharacterController{
             if(walkable && combinedRest > 0.0f && targetVn > outBestFloorBounceVn)
                 outBestFloorBounceVn = targetVn;
             if(!speculative && nDotUp < -0.5f && combinedRest > 0.0f && targetVn < 0.0f){
-                const f32 curVn = Vector3Dot(VectorSingle(this.linearVelocity), n).x;
+                const f32 curVn = Dot(VectorSingle(this.linearVelocity).xyz, n.xyz);
                 if(curVn < targetVn)
                     this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + n * (targetVn - curVn), 0.0f);
             }
@@ -1334,7 +1334,7 @@ class CharacterController{
             VectorSingle clipN = n;
             if(!walkable && nDotUp > 0.05f){
                 clipN = SafeNormalizeVec3(n - up * nDotUp, n);
-                const f32 remUp = Vector3Dot(remDelta, up).x;
+                const f32 remUp = Dot(remDelta.xyz, up.xyz);
                 if(remUp > 0.0f)
                     remDelta = remDelta - up * remUp;
             }
@@ -1342,7 +1342,7 @@ class CharacterController{
             if(!walkable || !clipPlanes.empty() || iter == 0u){
                 b8 dupPlane = false;
                 for(usize pi = 0u; pi < clipPlanes.size(); ++pi){
-                    if(Vector3Dot(VectorSingle(clipPlanes[pi]), clipN).x >= 0.999f){
+                    if(Dot(VectorSingle(clipPlanes[pi]).xyz, clipN.xyz) >= 0.999f){
                         dupPlane = true;
                         break;
                     }
@@ -1354,7 +1354,7 @@ class CharacterController{
                 remDelta = SolveCharacterMultiPlaneLcp(Span<f32x4>(clipPlanes.data(), clipPlanes.size()), remDelta);
             }
             else{
-                const f32 intoN = Vector3Dot(remDelta, clipN).x;
+                const f32 intoN = Dot(remDelta.xyz, clipN.xyz);
                 if(intoN < 0.0f)
                     remDelta = remDelta - clipN * intoN;
             }
@@ -1407,9 +1407,9 @@ class CharacterController{
 
         VectorSingle landN = SafeNormalizeVec3(VectorSingle(downHit.normal), up);
         if(!this.isWalkableNormal(landN)){
-            if(Vector3Dot(landN, up).x <= 0.05f)
+            if(Dot(landN.xyz, up.xyz) <= 0.05f)
                 return false;
-            const f32 horizLenSq = Vector3LengthSq(VectorSingle(horizDelta, 0.0f)).x;
+            const f32 horizLenSq = LengthSq(VectorSingle(horizDelta, 0.0f).xyz);
             if(horizLenSq <= 1.0e-10f)
                 return false;
             const f32 effR = this.horizontalExtent() + this.def.skinWidth;
@@ -1430,8 +1430,8 @@ class CharacterController{
 
         const VectorSingle candidate = movedTop + downVec * Max(0.0f, downHit.fraction - 0.001f) + up * 0.002f;
         const VectorSingle deltaCand = candidate - startPos;
-        const VectorSingle horizCand = deltaCand - up * Vector3Dot(deltaCand, up).x;
-        const f32 candDistSq = Vector3LengthSq(VectorSingle(horizCand, 0.0f)).x;
+        const VectorSingle horizCand = deltaCand - up * Dot(deltaCand.xyz, up.xyz);
+        const f32 candDistSq = LengthSq(VectorSingle(horizCand, 0.0f).xyz);
         if(candDistSq <= 1.0e-7f)
             return false;
 
@@ -1454,13 +1454,13 @@ class CharacterController{
         const VectorSingle baseRot = SafeNormalizeQuat(rawRot);
         const VectorSingle upW = SafeNormalizeVec3(this.upDirection(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorSingle rotY = SafeNormalizeVec3(Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), baseRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        const f32 cosA = Clamp(Vector3Dot(rotY, upW).x, -1.0f, 1.0f);
+        const f32 cosA = Clamp(Dot(rotY.xyz, upW.xyz), -1.0f, 1.0f);
         if(cosA >= 0.99999f)
             return baseRot;
         VectorSingle alignQ(0.0f, 0.0f, 0.0f, 1.0f);
         if(cosA <= -0.99999f){
             VectorSingle ortho = Cross(rotY, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-            if(Vector3LengthSq(ortho).x <= 1.0e-6f)
+            if(LengthSq(ortho.xyz) <= 1.0e-6f)
                 ortho = Cross(rotY, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
             ortho = SafeNormalizeVec3(ortho, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
             alignQ = VectorSingle(ortho.x, ortho.y, ortho.z, 0.0f);
@@ -1611,7 +1611,7 @@ class CharacterController{
             const VectorSingle n = SafeNormalizeVec3(-VectorSingle(ov.normal), up);
             if(!this.validateContactHit(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), n, ov.penetrationDepth))
                 continue;
-            const f32 d = Vector3Dot(n, up).x;
+            const f32 d = Dot(n.xyz, up.xyz);
             if(!foundAny || d > bestDot){
                 foundAny = true;
                 bestDot = d;
@@ -1686,12 +1686,12 @@ class CharacterController{
             }
             else if(prevGroundState == CharacterGroundState::OnSteepGround && !this.isSwimming){
                 const VectorSingle slopeN = SafeNormalizeVec3(VectorSingle(this.groundNormal), up);
-                const VectorSingle downSlope = -up + slopeN * Vector3Dot(up, slopeN).x;
+                const VectorSingle downSlope = -up + slopeN * Dot(up.xyz, slopeN.xyz);
                 const VectorSingle downSlopeDir = SafeNormalizeVec3(downSlope, VectorSingle(0.0f));
                 f32 muK = 0.0f;
                 f32 muS = 0.0f;
                 this.computeCombinedGroundFriction(slopeN, downSlopeDir, muK, muS);
-                const f32 slopeCos = Clamp(Vector3Dot(slopeN, up).x, 0.0f, 1.0f);
+                const f32 slopeCos = Clamp(Dot(slopeN.xyz, up.xyz), 0.0f, 1.0f);
                 const f32 effSlideAcc = this.def.slopeSlideAcceleration * Max(0.2f, 1.0f - 0.5f * muK * slopeCos);
                 this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + downSlopeDir * (effSlideAcc * dt), 0.0f);
             }
@@ -1704,15 +1704,15 @@ class CharacterController{
         if(prevGroundState == CharacterGroundState::OnGround && this.def.enableGroundFriction){
             const VectorSingle gN = SafeNormalizeVec3(VectorSingle(this.groundNormal), up);
             const VectorSingle vRel = VectorSingle(this.linearVelocity) - stepExitGroundVel;
-            const VectorSingle vTan = vRel - gN * Vector3Dot(vRel, gN).x;
-            const f32 tanSq = Vector3LengthSq(vTan).x;
+            const VectorSingle vTan = vRel - gN * Dot(vRel.xyz, gN.xyz);
+            const f32 tanSq = LengthSq(vTan.xyz);
             if(tanSq > 1.0e-10f){
                 const f32 tanSp = Sqrt(VectorSingle(tanSq)).x;
                 const VectorSingle tanDir = vTan * (1.0f / tanSp);
                 f32 muK = 0.0f;
                 f32 muS = 0.0f;
                 this.computeCombinedGroundFriction(gN, tanDir, muK, muS);
-                const f32 normAccel = Max(0.0f, -Vector3Dot(world.gravity() * this.def.gravityScale, gN).x);
+                const f32 normAccel = Max(0.0f, -Dot((world.gravity() * this.def.gravityScale).xyz, gN.xyz));
                 if(normAccel > 0.0f){
                     if(tanSp <= muS * normAccel * dt)
                         this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) - vTan, 0.0f);
@@ -1723,11 +1723,11 @@ class CharacterController{
         }
 
         const VectorSingle rawAngVel = VectorSingle(this.angularVelocity);
-        if(Vector3LengthSq(rawAngVel).x > 1.0e-12f){
+        if(LengthSq(rawAngVel.xyz) > 1.0e-12f){
             VectorSingle effW = rawAngVel;
             if(!this.def.followPlatformPitchRoll)
-                effW = up * Vector3Dot(rawAngVel, up).x;
-            const f32 wSq = Vector3LengthSq(effW).x;
+                effW = up * Dot(rawAngVel.xyz, up.xyz);
+            const f32 wSq = LengthSq(effW.xyz);
             if(wSq > 1.0e-12f){
                 const f32 wMag = Sqrt(VectorSingle(wSq)).x;
                 const f32 halfAng = 0.5f * wMag * dt;
@@ -1804,11 +1804,11 @@ class CharacterController{
                 const VectorSingle localP = InverseTransformPointValues(VectorSingle(this.prevGroundTransform.position), VectorSingle(this.prevGroundTransform.rotation), VectorSingle(this.position));
                 const VectorSingle carriedP = TransformPointValues(VectorSingle(curG.position), VectorSingle(curG.rotation), localP);
                 const VectorSingle carryDelta = carriedP - VectorSingle(this.position);
-                const f32 carryLenSq = Vector3LengthSq(VectorSingle(carryDelta, 0.0f)).x;
+                const f32 carryLenSq = LengthSq(VectorSingle(carryDelta, 0.0f).xyz);
                 const VectorSingle dQ = SafeNormalizeQuat(QuaternionMultiply(VectorSingle(curG.rotation), QuaternionConjugate(VectorSingle(this.prevGroundTransform.rotation))));
                 VectorSingle applyRotQ = dQ;
                 if(!this.def.followPlatformPitchRoll){
-                    const VectorSingle proj = up * Vector3Dot(VectorSingle(dQ.x, dQ.y, dQ.z, 0.0f), up).x;
+                    const VectorSingle proj = up * Dot(dQ.xyz, up.xyz);
                     applyRotQ = SafeNormalizeQuat(VectorSingle(proj.x, proj.y, proj.z, dQ.w));
                 }
                 const VectorSingle preCarryBaseRot = VectorSingle(this.rotation);
@@ -1836,7 +1836,7 @@ class CharacterController{
                         else{
                             const f32 safeRotFrac = Max(0.0f, rotHit.fraction - 0.002f);
                             const VectorSingle rotHitN = SafeNormalizeVec3(VectorSingle(rotHit.normal), up);
-                            const f32 rotNDotUp = Vector3Dot(rotHitN, up).x;
+                            const f32 rotNDotUp = Dot(rotHitN.xyz, up.xyz);
                             if(rotNDotUp < -0.5f)
                                 carryCeil = true;
                             if(!this.isWalkableNormal(rotHitN))
@@ -1848,7 +1848,7 @@ class CharacterController{
                                 pushClear = Max(1.0e-3f, this.def.skinWidth * 0.25f);
                             slideStartPos = carryBefore + carryDelta * safeRotFrac + rotHitN * pushClear;
                             remCarryDelta = carryDelta * (1.0f - safeRotFrac);
-                            const f32 intoRotN = Vector3Dot(remCarryDelta, rotHitN).x;
+                            const f32 intoRotN = Dot(remCarryDelta.xyz, rotHitN.xyz);
                             if(intoRotN < 0.0f)
                                 remCarryDelta = remCarryDelta - rotHitN * intoRotN;
                             this.recordContactTo(world, rotHit.shapeId, rotHit.triangleIndex, VectorSingle(rotHit.point), rotHitN, 0.0f, false, this.m_scratchStepContacts);
@@ -1860,7 +1860,7 @@ class CharacterController{
                     }
 
                     VectorSingle carriedEnd = slideStartPos;
-                    if(Vector3LengthSq(VectorSingle(remCarryDelta, 0.0f)).x > 1.0e-10f){
+                    if(LengthSq(VectorSingle(remCarryDelta, 0.0f).xyz) > 1.0e-10f){
                         b8 subCarrySteep = false;
                         b8 subCarryCeil = false;
                         carriedEnd = this.slideMoveFrom(slideStartPos, remCarryDelta, dt, this.def.pushDynamicBodies, false, false, false, useMulti, baseView, leafProxies, leafTransforms, activeCarryEffRot, halfExt, world, cacheValid, candMin, candMax, this.m_scratchStepContacts, subCarrySteep, subCarryCeil, unusedCarryBounce);
@@ -1874,7 +1874,7 @@ class CharacterController{
                     if(carryLenSq > 1.0e-10f){
                         const f32 carryLen = Sqrt(VectorSingle(carryLenSq)).x;
                         const VectorSingle carryDir = carryDelta * (1.0f / carryLen);
-                        const f32 movedAlong = Vector3Dot(carriedEnd - carryBefore, carryDir).x;
+                        const f32 movedAlong = Dot((carriedEnd - carryBefore).xyz, carryDir.xyz);
                         if((carryCeil || carrySteep) && (carryLen - movedAlong) > this.def.skinWidth * 1.5f){
                             if(carryCeil){
                                 this.isCrushed = true;
@@ -1885,7 +1885,7 @@ class CharacterController{
                                     in ShapeOverlapHit ov = this.m_scratchHits[oi];
                                     if(ov.penetrationDepth > 1.0e-5f){
                                         const VectorSingle ovN = SafeNormalizeVec3(-VectorSingle(ov.normal), up);
-                                        if(this.validateContactHit(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), ovN, ov.penetrationDepth) && Vector3Dot(ovN, carryDir).x < -0.5f){
+                                        if(this.validateContactHit(world, ov.shapeId, ov.triangleIndex, VectorSingle(ov.pointB), ovN, ov.penetrationDepth) && Dot(ovN.xyz, carryDir.xyz) < -0.5f){
                                             this.isCrushed = true;
                                             break;
                                         }
@@ -1917,7 +1917,7 @@ class CharacterController{
         VectorSingle fullDelta = vel * dt;
         if(wasGroundedAny)
             fullDelta = fullDelta + VectorSingle(this.m_groundConveyorVelocity) * dt;
-        const f32 vUp = Vector3Dot(fullDelta, up).x;
+        const f32 vUp = Dot(fullDelta.xyz, up.xyz);
         const VectorSingle vertDelta = up * vUp;
         const VectorSingle horizDelta = fullDelta - vertDelta;
 
@@ -1927,7 +1927,7 @@ class CharacterController{
         f32 bestFloorBounceVn = 0.0f;
         VectorSingle flatEndPos = curPos;
 
-        const f32 fullDistSq = Vector3LengthSq(VectorSingle(fullDelta, 0.0f)).x;
+        const f32 fullDistSq = LengthSq(VectorSingle(fullDelta, 0.0f).xyz);
         const f32 maxStepDist = Max(0.1f, this.horizontalExtent() * 0.75f);
         u32 moveSubSteps = 1u;
         if(fullDistSq > maxStepDist * maxStepDist){
@@ -1953,7 +1953,7 @@ class CharacterController{
 
         if(hitCeil){
             this.hitCeiling = true;
-            const f32 vUpVel = Vector3Dot(VectorSingle(this.linearVelocity), up).x;
+            const f32 vUpVel = Dot(VectorSingle(this.linearVelocity).xyz, up.xyz);
             if(vUpVel > 0.0f)
                 this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) - up * vUpVel, 0.0f);
         }
@@ -1961,28 +1961,28 @@ class CharacterController{
             const f32x4 bRec = this.m_lastBlockingNormals[bi];
             const VectorSingle bn(bRec.x, bRec.y, bRec.z, 0.0f);
             const f32 targetVn = bRec.w;
-            const f32 vn = Vector3Dot(VectorSingle(this.linearVelocity), bn).x;
+            const f32 vn = Dot(VectorSingle(this.linearVelocity).xyz, bn.xyz);
             if(vn < targetVn && !this.isWalkableNormal(bn))
                 this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + bn * (targetVn - vn), 0.0f);
         }
         b8 bouncedOnFloor = false;
         if(bestFloorBounceVn > 0.0f){
-            const f32 vUpNow = Vector3Dot(VectorSingle(this.linearVelocity), up).x;
+            const f32 vUpNow = Dot(VectorSingle(this.linearVelocity).xyz, up.xyz);
             if(vUpNow < bestFloorBounceVn){
                 this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + up * (bestFloorBounceVn - vUpNow), 0.0f);
                 bouncedOnFloor = true;
             }
         }
 
-        if((wasOnGround || (this.def.enableAirborneStepUp && !this.isSwimming)) && hitSteep && Vector3LengthSq(VectorSingle(horizDelta, 0.0f)).x > 1.0e-8f){
+        if((wasOnGround || (this.def.enableAirborneStepUp && !this.isSwimming)) && hitSteep && LengthSq(VectorSingle(horizDelta, 0.0f).xyz) > 1.0e-8f){
             VectorSingle steppedPos(0.0f);
             this.m_deferredStepPushes.clear();
             if(this.tryStepUp(curPos, horizDelta, dt, useMulti, baseView, skinView, leafProxies, leafSkins, leafTransforms, effRot, halfExt, world, cacheValid, candMin, candMax, steppedPos)){
                 const VectorSingle dFlat = flatEndPos - curPos;
-                const VectorSingle hFlat = dFlat - up * Vector3Dot(dFlat, up).x;
+                const VectorSingle hFlat = dFlat - up * Dot(dFlat.xyz, up.xyz);
                 const VectorSingle dStep = steppedPos - curPos;
-                const VectorSingle hStep = dStep - up * Vector3Dot(dStep, up).x;
-                if(Vector3LengthSq(VectorSingle(hStep, 0.0f)).x > Vector3LengthSq(VectorSingle(hFlat, 0.0f)).x + 1.0e-5f){
+                const VectorSingle hStep = dStep - up * Dot(dStep.xyz, up.xyz);
+                if(LengthSq(VectorSingle(hStep, 0.0f).xyz) > LengthSq(VectorSingle(hFlat, 0.0f).xyz) + 1.0e-5f){
                     flatEndPos = steppedPos;
                     for(usize pi = 0u; pi < this.m_deferredStepPushes.size(); ++pi){
                         in CharacterDeferredPushImpulse dp = this.m_deferredStepPushes[pi];
@@ -2002,7 +2002,7 @@ class CharacterController{
                     }
                     stepEv.point = f32x4(steppedPos, 0.0f);
                     stepEv.normal = f32x4(up, 0.0f);
-                    stepEv.speed = Max(0.0f, Vector3Dot(steppedPos - curPos, up).x);
+                    stepEv.speed = Max(0.0f, Dot((steppedPos - curPos).xyz, up.xyz));
                     this.stepEvents.push_back(stepEv);
                 }
             }
@@ -2013,7 +2013,7 @@ class CharacterController{
 
         b8 stickProbeHit = false;
         ShapeCastHit floorProbe;
-        const f32 velUp = Vector3Dot(VectorSingle(this.linearVelocity), up).x;
+        const f32 velUp = Dot(VectorSingle(this.linearVelocity).xyz, up.xyz);
         if(!bouncedOnFloor && !this.isSwimming && this.def.stickToFloor && wasOnGround && velUp <= 0.1f){
             const f32 stickDist = this.def.stepDownHeight + this.def.skinWidth;
             floorProbe = this.castValidatedWithCache(world, useMulti, baseView, leafProxies, leafTransforms, effRot, effRot, false, halfExt, VectorSingle(this.position), up * (-stickDist), cacheValid, candMin, candMax);
@@ -2046,18 +2046,18 @@ class CharacterController{
             landEv.triangleIndex = this.groundTriangleIndex;
             landEv.point = this.groundPoint;
             landEv.normal = this.groundNormal;
-            landEv.speed = Max(0.0f, -Vector3Dot(vel, up).x);
+            landEv.speed = Max(0.0f, -Dot(vel.xyz, up.xyz));
             this.stepEvents.push_back(landEv);
         }
         else if(wasGroundedAny && !nowGroundedAny){
             this.platformInheritedVelocity = f32x4(stepExitGroundVel, 0.0f);
-            if(this.def.inheritPlatformVelocity && Vector3LengthSq(stepExitGroundVel).x > 1.0e-6f)
+            if(this.def.inheritPlatformVelocity && LengthSq(stepExitGroundVel.xyz) > 1.0e-6f)
                 this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + stepExitGroundVel, 0.0f);
             CharacterControllerEvent airEv;
             airEv.type = CharacterControllerEventType::LeftGround;
             airEv.point = this.position;
             airEv.normal = this.groundNormal;
-            airEv.speed = Abs(VectorSingle(Vector3Dot(VectorSingle(this.linearVelocity), up).x)).x;
+            airEv.speed = Abs(VectorSingle(Dot(VectorSingle(this.linearVelocity).xyz, up.xyz))).x;
             this.stepEvents.push_back(airEv);
         }
 
@@ -2070,7 +2070,7 @@ class CharacterController{
         ){
             const Expected<BodyType> gbType = world.tryGetBodyType(this.groundBodyId);
             if(gbType.has_value() && gbType.value() == BodyType::Dynamic && this.def.mass > 0.0f){
-                const f32 gIntoGround = -Vector3Dot(world.gravity() * this.def.gravityScale, VectorSingle(this.groundNormal)).x;
+                const f32 gIntoGround = -Dot((world.gravity() * this.def.gravityScale).xyz, VectorSingle(this.groundNormal).xyz);
                 if(gIntoGround > 0.0f)
                     world.applyLinearImpulseAtPoint(this.groundBodyId, VectorSingle(this.groundNormal) * (-(this.def.mass * gIntoGround * dt)), VectorSingle(this.groundPoint), true);
             }
@@ -2090,8 +2090,8 @@ class CharacterController{
         this.ledgeDropDistance = 0.0f;
         if(this.ledgeProbeDistance > 0.0f && (this.groundState == CharacterGroundState::OnGround || this.groundState == CharacterGroundState::OnSteepGround)){
             const VectorSingle curVel(this.linearVelocity);
-            VectorSingle probeDir = curVel - up * Vector3Dot(curVel, up).x;
-            if(Vector3LengthSq(probeDir).x <= 1.0e-6f)
+            VectorSingle probeDir = curVel - up * Dot(curVel.xyz, up.xyz);
+            if(LengthSq(probeDir.xyz) <= 1.0e-6f)
                 probeDir = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), effRot);
             f32 dropDist = 0.0f;
             if(this.detectLedgeInternal(world, probeDir, Max(0.05f, this.def.radius + 0.1f), this.ledgeProbeDistance, cacheValid, candMin, candMax, dropDist)){
@@ -2115,8 +2115,8 @@ class CharacterController{
     )const{
         outDropDistance = 0.0f;
         const VectorSingle up = this.upDirection();
-        const VectorSingle horizRaw = moveDir - up * Vector3Dot(moveDir, up).x;
-        if(Vector3LengthSq(horizRaw).x <= 1.0e-8f)
+        const VectorSingle horizRaw = moveDir - up * Dot(moveDir.xyz, up.xyz);
+        if(LengthSq(horizRaw.xyz) <= 1.0e-8f)
             return false;
         const VectorSingle horizDir = SafeNormalizeVec3(horizRaw, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
         const f32 safeUpOffset = Max(0.05f, this.def.stepUpHeight);
@@ -2144,7 +2144,7 @@ class CharacterController{
             return true;
         }
         const VectorSingle hitN = SafeNormalizeVec3(VectorSingle(hit.normal), up);
-        const f32 hitDrop = Vector3Dot(refFloorPt - VectorSingle(hit.point), up).x;
+        const f32 hitDrop = Dot((refFloorPt - VectorSingle(hit.point)).xyz, up.xyz);
         if(!this.isWalkableNormal(hitN) || hitDrop > safeDropThr){
             outDropDistance = Max(0.0f, hitDrop);
             if(outDropDistance <= 0.0f)
@@ -2600,7 +2600,7 @@ class CharacterController{
     ){
         outBlocked = false;
         outBlockNormal = VectorSingle(0.0f);
-        if(Vector3LengthSq(VectorSingle(wantDelta, 0.0f)).x <= 1.0e-10f)
+        if(LengthSq(VectorSingle(wantDelta, 0.0f).xyz) <= 1.0e-10f)
             return VectorSingle(0.0f);
 
         const VectorSingle effRot = this.effectiveProxyRotation();
@@ -2786,12 +2786,12 @@ class CharacterController{
                         hasOverlap = true;
                         deepestPen = penCand;
                         const VectorSingle rawNorm = -VectorSingle(m.normal());
-                        if(Vector3LengthSq(rawNorm).x > 1.0e-10f){
+                        if(LengthSq(rawNorm.xyz) > 1.0e-10f){
                             sepDir = SafeNormalizeVec3(rawNorm, sepDir);
                         }
                         else{
                             const VectorSingle dVec = pA - pB;
-                            if(Vector3LengthSq(dVec).x > 1.0e-8f)
+                            if(LengthSq(dVec.xyz) > 1.0e-8f)
                                 sepDir = SafeNormalizeVec3(dVec, sepDir);
                             else
                                 sepDir = SafeNormalizeVec3(Cross(up, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
@@ -2836,14 +2836,14 @@ class CharacterController{
         const VectorSingle movedA = this.clampCharacterPushAgainstWorld(world, other.def.ignoreShapeId, other.def.ignoreBodyId, fullPushA, blockedA, blockNA);
         const VectorSingle remA = fullPushA - movedA;
         VectorSingle adjPushB = fullPushB;
-        if(Vector3LengthSq(VectorSingle(remA, 0.0f)).x > 1.0e-8f)
+        if(LengthSq(VectorSingle(remA, 0.0f).xyz) > 1.0e-8f)
             adjPushB = adjPushB - remA;
 
         b8 blockedB = false;
         VectorSingle blockNB(0.0f);
         const VectorSingle movedB = other.clampCharacterPushAgainstWorld(world, this.def.ignoreShapeId, this.def.ignoreBodyId, adjPushB, blockedB, blockNB);
         const VectorSingle remB = adjPushB - movedB;
-        if(!blockedA && Vector3LengthSq(VectorSingle(remB, 0.0f)).x > 1.0e-8f){
+        if(!blockedA && LengthSq(VectorSingle(remB, 0.0f).xyz) > 1.0e-8f){
             b8 extraBlockedA = false;
             VectorSingle extraBlockNA(0.0f);
             this.clampCharacterPushAgainstWorld(world, other.def.ignoreShapeId, other.def.ignoreBodyId, -remB, extraBlockedA, extraBlockNA);
@@ -2853,16 +2853,16 @@ class CharacterController{
             }
         }
 
-        const f32 resolvedDist = Vector3Dot(movedA - movedB, sepDir).x;
+        const f32 resolvedDist = Dot((movedA - movedB).xyz, sepDir.xyz);
         const f32 residualPen = Max(0.0f, deepestPen - resolvedDist);
-        if(blockedA && blockedB && residualPen > Max(this.def.skinWidth, other.def.skinWidth) && Vector3Dot(blockNA, blockNB).x < -0.5f){
+        if(blockedA && blockedB && residualPen > Max(this.def.skinWidth, other.def.skinWidth) && Dot(blockNA.xyz, blockNB.xyz) < -0.5f){
             this.isCrushed = true;
             other.isCrushed = true;
         }
 
         const VectorSingle vA = VectorSingle(this.linearVelocity);
         const VectorSingle vB = VectorSingle(other.linearVelocity);
-        const f32 relN = Vector3Dot(vA - vB, sepDir).x;
+        const f32 relN = Dot((vA - vB).xyz, sepDir.xyz);
         if(relN < 0.0f){
             f32 effRest = 0.0f;
             if(-relN > world.m_def.restitutionThreshold){
@@ -2899,7 +2899,7 @@ class CharacterController{
                 this.stepEvents.push_back(landEv);
             }
 
-            if(Vector3Dot(-sepDir, other.upDirection()).x < -0.5f){
+            if(Dot((-sepDir).xyz, other.upDirection().xyz) < -0.5f){
                 other.hitCeiling = true;
                 CharacterControllerEvent ceilEv;
                 ceilEv.type = CharacterControllerEventType::CeilingHit;
@@ -2936,7 +2936,7 @@ class CharacterController{
                 other.stepEvents.push_back(landEvB);
             }
 
-            if(Vector3Dot(sepDir, up).x < -0.5f){
+            if(Dot(sepDir.xyz, up.xyz) < -0.5f){
                 this.hitCeiling = true;
                 CharacterControllerEvent ceilEvA;
                 ceilEvA.type = CharacterControllerEventType::CeilingHit;
@@ -3000,7 +3000,7 @@ class CharacterController{
                 const VectorSingle fc = VectorSingle(fv.surfaceNormalOffset, 0.0f);
                 const f32 rf = Max(1.0e-4f, fv.surfaceNormalOffset.w);
                 const VectorSingle delta = fc - pos;
-                const f32 dist = Vector3Length(VectorSingle(delta, 0.0f)).x;
+                const f32 dist = Length(VectorSingle(delta, 0.0f).xyz);
                 if(dist >= r + rf)
                     return;
                 if(dist + r <= rf){
@@ -3261,7 +3261,7 @@ class CharacterController{
             this.isInWater = true;
             if(subFrac > this.submergedFraction){
                 this.submergedFraction = subFrac;
-                this.waterSurfaceHeight = Vector3Dot(cob + localSurfNorm * cobDepth, up).x;
+                this.waterSurfaceHeight = Dot((cob + localSurfNorm * cobDepth).xyz, up.xyz);
                 this.waterFlowVelocity = f32x4(flowVel, 0.0f);
                 this.waterSurfaceNormal = f32x4(localSurfNorm, 0.0f);
             }
@@ -3269,7 +3269,7 @@ class CharacterController{
             const f32 displacedMass = Max(0.0f, fv.density) * subVol;
             VectorSingle totalFluidAcc = -grav * (this.def.gravityScale * (displacedMass / bodyMass));
             const VectorSingle vRel = flowVel - vel;
-            const f32 relSpeedSq = Vector3LengthSq(vRel).x;
+            const f32 relSpeedSq = LengthSq(vRel.xyz);
             if(relSpeedSq > 1.0e-10f){
                 const f32 invRel = Rsqrt(VectorSingle(relSpeedSq)).x;
                 const f32 relSpeed = relSpeedSq * invRel;
@@ -3280,7 +3280,7 @@ class CharacterController{
                 totalFluidAcc = totalFluidAcc + (relDir * (clampedDragMag / bodyMass));
 
                 if(fv.liftCoeff != 0.0f){
-                    const VectorSingle liftDir = SafeNormalizeVec3(localSurfNorm - relDir * Vector3Dot(localSurfNorm, relDir).x, localSurfNorm);
+                    const VectorSingle liftDir = SafeNormalizeVec3(localSurfNorm - relDir * Dot(localSurfNorm.xyz, relDir.xyz), localSurfNorm);
                     const f32 rawLiftMag = 0.5f * Max(0.0f, fv.density) * fv.liftCoeff * subArea * relSpeedSq;
                     const f32 maxSafeLift = bodyMass * relSpeed * invDt * 2.0f;
                     const f32 clampedLift = Clamp(rawLiftMag, -maxSafeLift, maxSafeLift);
@@ -3297,7 +3297,7 @@ class CharacterController{
             }
             vel = vel + totalFluidAcc * dt;
 
-            const f32 angSpeedSq = Vector3LengthSq(angVel).x;
+            const f32 angSpeedSq = LengthSq(angVel.xyz);
             if(angSpeedSq > 1.0e-10f && fv.angularDrag > 0.0f){
                 const f32 angSpeed = Sqrt(VectorSingle(angSpeedSq)).x;
                 const VectorSingle angDir = angVel * (1.0f / angSpeed);
@@ -3334,14 +3334,14 @@ class CharacterController{
 
             if(ff.type == ForceFieldType::PointGravity || ff.type == ForceFieldType::Attractor){
                 const VectorSingle toCenter = VectorSingle(ff.originOrDirection) - pos;
-                const f32 distSq = Vector3LengthSq(toCenter).x;
+                const f32 distSq = LengthSq(toCenter.xyz);
                 if(distSq > 1.0e-12f && (ff.radius <= 0.0f || distSq <= ff.radius * ff.radius)){
                     const f32 invD = Rsqrt(VectorSingle(distSq)).x;
                     const VectorSingle dir = toCenter * invD;
                     const f32 fall = ComputeForceFieldFalloff(ff, distSq, invD);
                     acc = dir * (ff.strength * fall);
                     if(ff.type == ForceFieldType::Attractor && ff.inwardSuction > 0.0f && distSq < Max(0.05f, ff.minDistance) * Max(0.05f, ff.minDistance)){
-                        const f32 vOut = -Vector3Dot(vel, dir).x;
+                        const f32 vOut = -Dot(vel.xyz, dir.xyz);
                         if(vOut > 0.0f)
                             acc = acc + dir * (vOut * ff.inwardSuction);
                     }
@@ -3349,7 +3349,7 @@ class CharacterController{
             }
             else if(ff.type == ForceFieldType::RadialImpulse){
                 const VectorSingle fromCenter = pos - VectorSingle(ff.originOrDirection);
-                const f32 distSq = Vector3LengthSq(fromCenter).x;
+                const f32 distSq = LengthSq(fromCenter.xyz);
                 if(ff.radius <= 0.0f || distSq <= ff.radius * ff.radius){
                     VectorSingle rDir(0.0f, 1.0f, 0.0f, 0.0f);
                     f32 invD = 1.0f / Max(0.05f, ff.minDistance);
@@ -3375,7 +3375,7 @@ class CharacterController{
                     angAcc = VectorSingle(cosTurb.x, -sinTurb.y, cosTurb.z, 0.0f) * (ff.turbulenceAmplitude * zoneFalloff * 0.25f);
                 }
                 const VectorSingle relWind = windVel - vel;
-                const f32 relSq = Vector3LengthSq(relWind).x;
+                const f32 relSq = LengthSq(relWind.xyz);
                 if(relSq > 1.0e-12f){
                     const f32 invRel = Rsqrt(VectorSingle(relSq)).x;
                     const f32 relSp = relSq * invRel;
@@ -3388,7 +3388,7 @@ class CharacterController{
                 f32 falloff = 1.0f;
                 if(ff.radius > 0.0f && ff.falloffMode != ForceFieldFalloffMode::None){
                     const VectorSingle refPt = ff.sphereShapeCenter();
-                    const f32 dSq = Vector3LengthSq(VectorSingle(pos - refPt, 0.0f)).x;
+                    const f32 dSq = LengthSq(VectorSingle(pos - refPt, 0.0f).xyz);
                     if(dSq > ff.radius * ff.radius && ff.falloffMode != ForceFieldFalloffMode::Exponential)
                         continue;
                     f32 invD = 1.0f;
@@ -3435,14 +3435,14 @@ class CharacterController{
                 if(outsideZone)
                     continue;
                 const f32 damp = Max(0.0f, ff.strength) * zoneFalloff;
-                const f32 speedSq = Vector3LengthSq(vel).x;
+                const f32 speedSq = LengthSq(vel.xyz);
                 if(speedSq > 1.0e-12f && damp > 0.0f){
                     const f32 invSp = Rsqrt(VectorSingle(speedSq)).x;
                     const f32 sp = speedSq * invSp;
                     const f32 dampMag = Min(damp * sp, sp * invDt * 0.9f);
                     acc = (-vel) * (dampMag * invSp);
                 }
-                const f32 wSq = Vector3LengthSq(angVel).x;
+                const f32 wSq = LengthSq(angVel.xyz);
                 if(wSq > 1.0e-12f && damp > 0.0f){
                     const f32 invW = Rsqrt(VectorSingle(wSq)).x;
                     const f32 wSp = wSq * invW;
@@ -3455,7 +3455,7 @@ class CharacterController{
                     continue;
                 const f32 cd = Max(0.0f, ff.strength) * zoneFalloff;
                 const VectorSingle relV = VectorSingle(ff.originOrDirection) - vel;
-                const f32 spSq = Vector3LengthSq(relV).x;
+                const f32 spSq = LengthSq(relV.xyz);
                 if(spSq > 1.0e-12f && cd > 0.0f){
                     const f32 invSp = Rsqrt(VectorSingle(spSq)).x;
                     const f32 sp = spSq * invSp;
@@ -3465,8 +3465,8 @@ class CharacterController{
             }
             else if(ff.type == ForceFieldType::Vortex){
                 const VectorSingle diff = pos - VectorSingle(ff.originOrDirection);
-                const VectorSingle radialPerp = diff - fDir * Vector3Dot(diff, fDir).x;
-                const f32 distSq = Vector3LengthSq(radialPerp).x;
+                const VectorSingle radialPerp = diff - fDir * Dot(diff.xyz, fDir.xyz);
+                const f32 distSq = LengthSq(radialPerp.xyz);
                 if(distSq > 1.0e-12f && (ff.radius <= 0.0f || distSq <= ff.radius * ff.radius)){
                     const f32 invD = Rsqrt(VectorSingle(distSq)).x;
                     const VectorSingle rDir = radialPerp * invD;
@@ -3492,7 +3492,7 @@ class CharacterController{
                 VectorSingle curl(0.0f);
                 ff.sampleVectorFieldVelocityAndCurl(pos, vFlow, curl);
                 const VectorSingle relFlow = vFlow - vel;
-                const f32 relFlowSq = Vector3LengthSq(relFlow).x;
+                const f32 relFlowSq = LengthSq(relFlow.xyz);
                 if(relFlowSq > 1.0e-12f){
                     const f32 invRel = Rsqrt(VectorSingle(relFlowSq)).x;
                     const f32 relSp = relFlowSq * invRel;
@@ -3500,7 +3500,7 @@ class CharacterController{
                     acc = relFlow * (vecAcc * invRel);
                 }
                 const VectorSingle relSpin = (curl * 0.5f) - angVel;
-                const f32 spinSq = Vector3LengthSq(relSpin).x;
+                const f32 spinSq = LengthSq(relSpin.xyz);
                 if(spinSq > 1.0e-12f){
                     const f32 invSpin = Rsqrt(VectorSingle(spinSq)).x;
                     const f32 spinSp = spinSq * invSpin;

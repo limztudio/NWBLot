@@ -79,7 +79,7 @@ SpatialVec SpatialScale(in SpatialVec a, in f32 s){
 }
 
 f32 SpatialDot(in SpatialVec a, in SpatialVec b){
-    return Vector3Dot(VectorSingle(a.ang), VectorSingle(b.ang)).x + Vector3Dot(VectorSingle(a.lin), VectorSingle(b.lin)).x;
+    return Dot(VectorSingle(a.ang).xyz, VectorSingle(b.ang).xyz) + Dot(VectorSingle(a.lin).xyz, VectorSingle(b.lin).xyz);
 }
 
 SpatialVec SpatialCrossMotion(in SpatialVec v, in SpatialVec m){
@@ -218,7 +218,7 @@ b8 TryInvertSymmetricMat3Simd(in MatrixSingle m, mut MatrixSingle outInv){
     const VectorSingle c0 = Cross(r1, r2);
     const VectorSingle c1 = Cross(r2, r0);
     const VectorSingle c2 = Cross(r0, r1);
-    const f32 det = Vector3Dot(r0, c0).x;
+    const f32 det = Dot(r0.xyz, c0.xyz);
     if(!IsFinite(VectorSingle(det)) || Abs(VectorSingle(det)).x <= 1.0e-18f)
         return false;
     const f32 invDet = 1.0f / det;
@@ -329,7 +329,7 @@ b8 InvertArticulationDMatrix(in Array<f32, 9u> dMat, in u32 dofCount, mut Array<
 }
 
 VectorSingle ArticulationQuatFromRotVec(in VectorSingle rotVec){
-    const f32 angSq = Vector3LengthSq(rotVec).x;
+    const f32 angSq = LengthSq(rotVec.xyz);
     if(angSq <= 1.0e-12f)
         return VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     const f32 ang = Sqrt(VectorSingle(angSq)).x;
@@ -339,8 +339,8 @@ VectorSingle ArticulationQuatFromRotVec(in VectorSingle rotVec){
 void ResolveArticulationLinkJointBasis(in ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2){
     outAxis0 = SafeNormalizeVec3(VectorSingle(d.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorSingle rawSec = VectorSingle(d.jointAxisSecondaryLocal);
-    const VectorSingle perp = rawSec - outAxis0 * Vector3Dot(outAxis0, rawSec).x;
-    if(Vector3LengthSq(VectorSingle(perp, 0.0f)).x > s_NormalizeEpsilonSq){
+    const VectorSingle perp = rawSec - outAxis0 * Dot(outAxis0.xyz, rawSec.xyz);
+    if(LengthSq(VectorSingle(perp, 0.0f).xyz) > s_NormalizeEpsilonSq){
         outAxis1 = SafeNormalizeVec3(perp, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         outAxis2 = SafeNormalizeVec3(Cross(outAxis0, outAxis1), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     }
@@ -354,7 +354,7 @@ VectorSingle ArticulationRotVecFromQuat(in VectorSingle qIn){
     if(q.w < 0.0f)
         q = -q;
     const VectorSingle v(q.x, q.y, q.z, 0.0f);
-    const f32 vLen = Vector3Length(v).x;
+    const f32 vLen = Length(v.xyz);
     if(vLen <= 1.0e-7f)
         return v * 2.0f;
     const f32 ang = 2.0f * ATan2(VectorSingle(vLen), VectorSingle(q.w)).x;
@@ -373,13 +373,13 @@ void DecomposeSwingTwistAroundAxis(
     VectorSingle qSwing(0.0f, 0.0f, 0.0f, 1.0f);
     VectorSingle qTwist(0.0f, 0.0f, 0.0f, 1.0f);
     DecomposeSwingTwist(qIn, twistAxis, qSwing, qTwist);
-    const f32 imagMag = Vector3Dot(VectorSingle(qTwist.x, qTwist.y, qTwist.z, 0.0f), twistAxis).x;
+    const f32 imagMag = Dot(qTwist.xyz, twistAxis.xyz);
     outTwistAngle = 2.0f * ATan2(VectorSingle(Abs(VectorSingle(imagMag)).x), VectorSingle(Max(1.0e-6f, qTwist.w))).x;
     if(imagMag < 0.0f)
         outTwistAngle = -outTwistAngle;
     const VectorSingle rvSwing = ArticulationRotVecFromQuat(qSwing);
-    outSwingY = Vector3Dot(rvSwing, swingAxisY).x;
-    outSwingZ = Vector3Dot(rvSwing, swingAxisZ).x;
+    outSwingY = Dot(rvSwing.xyz, swingAxisY.xyz);
+    outSwingZ = Dot(rvSwing.xyz, swingAxisZ.xyz);
 }
 
 
@@ -1548,8 +1548,8 @@ class Articulation{
                 this.m_fkDirty = true;
 
             if(d.jointType == ArticulationJointType::Spherical && !this.isRootLink(i)){
-                const f32 q3DeltaSq = Vector3LengthSq(VectorSingle(s.q3) - VectorSingle(this.m_syncedQ3[i])).x;
-                const f32 jrDeltaSq = Vector4LengthSq(VectorSingle(s.jointRotation) - VectorSingle(this.m_syncedJointRot[i])).x;
+                const f32 q3DeltaSq = LengthSq((VectorSingle(s.q3) - VectorSingle(this.m_syncedQ3[i])).xyz);
+                const f32 jrDeltaSq = LengthSq(VectorSingle(s.jointRotation) - VectorSingle(this.m_syncedJointRot[i]));
                 if(!this.m_fkValid || resizeSync || q3DeltaSq > 1.0e-10f || jrDeltaSq > 1.0e-10f){
                     VectorSingle a0(0.0f);
                     VectorSingle a1(0.0f);
@@ -1561,7 +1561,7 @@ class Articulation{
                     }
                     else{
                         const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
-                        s.q3 = f32x4(Vector3Dot(rv, a0).x, Vector3Dot(rv, a1).x, Vector3Dot(rv, a2).x, 0.0f);
+                        s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
                     }
                     this.m_fkDirty = true;
                 }
@@ -1590,7 +1590,7 @@ class Articulation{
                 VectorSingle a2(0.0f);
                 this.resolveLinkBasis(i, this.linkDefs[i], a0, a1, a2);
                 const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
-                s.q3 = f32x4(Vector3Dot(rv, a0).x, Vector3Dot(rv, a1).x, Vector3Dot(rv, a2).x, 0.0f);
+                s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
             }
             this.m_syncedQ3[i] = s.q3;
             this.m_syncedJointRot[i] = s.jointRotation;
@@ -2185,7 +2185,7 @@ class Articulation{
                 const VectorSingle qCur = SafeNormalizeQuat(VectorSingle(s.jointRotation));
                 const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(qCur)));
                 const VectorSingle rvErr = ArticulationRotVecFromQuat(qErr);
-                quatDriveErr = VectorSingle(Vector3Dot(rvErr, sphA0).x, Vector3Dot(rvErr, sphA1).x, Vector3Dot(rvErr, sphA2).x, 0.0f);
+                quatDriveErr = VectorSingle(Dot(rvErr.xyz, sphA0.xyz), Dot(rvErr.xyz, sphA1.xyz), Dot(rvErr.xyz, sphA2.xyz), 0.0f);
                 hasQuatDriveErr = true;
             }
 
@@ -2373,7 +2373,7 @@ class Articulation{
                 if(this.isFloatingRootLink(i)){
                     this.m_rootFactors[i] = FactorSpatial6x6(iaList[i]);
                     accel[i] = SolveSpatial6x6Factor(this.m_rootFactors[i], SpatialScale(pAList[i], -1.0f));
-                    s.qdd3 = f32x4(Vector3Length(VectorSingle(accel[i].lin)).x, 0.0f, 0.0f, 0.0f);
+                    s.qdd3 = f32x4(Length(VectorSingle(accel[i].lin).xyz), 0.0f, 0.0f, 0.0f);
                 }
                 else{
                     this.m_rootFactors[i] = Spatial6x6Factor();
@@ -2952,7 +2952,7 @@ class Articulation{
 
         const VectorSingle vPtLocal = VectorSingle(dvCur.lin) + Cross(VectorSingle(dvCur.ang), rLocal);
         const VectorSingle vPtWorld = Vector3Rotate(vPtLocal, qLink);
-        return Max(0.0f, Vector3Dot(dir, vPtWorld).x);
+        return Max(0.0f, Dot(dir.xyz, vPtWorld.xyz));
     }
 
     private void applyImpulseSweepDelta(in Vector<f32x4> dqd3, in Vector<SpatialVec> dv, in f32 scale){
@@ -3111,7 +3111,7 @@ class Articulation{
 
     public void applyAngularImpulseToLink(in usize linkIdx, in VectorSingle worldTorqueImpulse){
         const usize n = this.linkDefs.size();
-        if(linkIdx >= n || Vector3LengthSq(VectorSingle(worldTorqueImpulse, 0.0f)).x <= 1.0e-12f)
+        if(linkIdx >= n || LengthSq(VectorSingle(worldTorqueImpulse, 0.0f).xyz) <= 1.0e-12f)
             return;
         this.wake();
         if(this.m_iaList.size() != n || this.m_abcData.size() != n || this.m_linkSubspaces.size() != n)
@@ -3213,7 +3213,7 @@ class Articulation{
                 }
                 else{
                     VectorSingle jRotQ = SafeNormalizeQuat(VectorSingle(s.jointRotation));
-                    if(Vector3LengthSq(VectorSingle(s.q3)).x > 1.0e-12f && Vector4LengthSq(jRotQ - VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)).x <= 1.0e-12f){
+                    if(LengthSq(VectorSingle(s.q3).xyz) > 1.0e-12f && LengthSq(jRotQ - VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)) <= 1.0e-12f){
                         VectorSingle sa0(0.0f); VectorSingle sa1(0.0f); VectorSingle sa2(0.0f);
                         this.resolveLinkBasis(i, d, sa0, sa1, sa2);
                         jRotQ = ArticulationQuatFromRotVec(sa0 * s.q3.x + sa1 * s.q3.y + sa2 * s.q3.z);
@@ -3941,8 +3941,8 @@ class Articulation{
         if(wtIt != this.m_warmContactLambdaT.end() && c.lambdaN > 0.0f){
             const f32x4 warmTVal = wtIt.value();
             const VectorSingle rawT(warmTVal);
-            VectorSingle projT = rawT - nOut * Vector3Dot(rawT, nOut).x;
-            const f32 lenT = Vector3Length(projT).x;
+            VectorSingle projT = rawT - nOut * Dot(rawT.xyz, nOut.xyz);
+            const f32 lenT = Length(projT.xyz);
             f32 anisoScale = 1.0f;
             if(useAniso)
                 anisoScale = Max(0.0f, Max(anisoFriction.x, Max(anisoFriction.y, anisoFriction.z)));
@@ -4266,7 +4266,7 @@ class Articulation{
                     const b8 useAniso = (
                         effHasAniso
                         && (effAnisoFriction.x != 1.0f || effAnisoFriction.y != 1.0f || effAnisoFriction.z != 1.0f)
-                        && Vector3Dot(fDirCheck, fDirCheck).x > 1.0e-8f
+                        && Dot(fDirCheck.xyz, fDirCheck.xyz) > 1.0e-8f
                     );
                     const VectorSingle nOut = -nA2B;
                     f32 invMassHit = 0.0f;
@@ -4294,7 +4294,7 @@ class Articulation{
                         const VectorSingle ptB = posB + m.points[pi].anchorB();
                         const VectorSingle vHitW = linVelHit + Cross(angVelHit, ptB - comHit);
                         const VectorSingle vLinkW = this.linkPointWorldVelocity(i, ptA);
-                        const f32 vRelN = Vector3Dot(vLinkW - vHitW, nOut).x;
+                        const f32 vRelN = Dot((vLinkW - vHitW).xyz, nOut.xyz);
 
                         ArticulationContactConstraint c;
                         c.isSelfCollision = false;
@@ -4528,14 +4528,14 @@ class Articulation{
         mut f32 outDLam1,
         mut f32 outDLam2
     )const{
-        const f32 oldLam1 = Vector3Dot(oldLambdaT, t1).x;
-        const f32 oldLam2 = Vector3Dot(oldLambdaT, t2).x;
+        const f32 oldLam1 = Dot(oldLambdaT.xyz, t1.xyz);
+        const f32 oldLam2 = Dot(oldLambdaT.xyz, t2.xyz);
         f32 cand1 = oldLam1;
         if(effInv1 > 1.0e-8f)
-            cand1 -= (Vector3Dot(vRelAfter, t1).x + ts1) / effInv1;
+            cand1 -= (Dot(vRelAfter.xyz, t1.xyz) + ts1) / effInv1;
         f32 cand2 = oldLam2;
         if(effInv2 > 1.0e-8f)
-            cand2 -= (Vector3Dot(vRelAfter, t2).x + ts2) / effInv2;
+            cand2 -= (Dot(vRelAfter.xyz, t2.xyz) + ts2) / effInv2;
         f32 final1 = 0.0f;
         f32 final2 = 0.0f;
         this.clampFrictionEllipse(cand1, cand2, lim1, lim2, final1, final2);
@@ -4552,15 +4552,15 @@ class Articulation{
             const VectorSingle qLT = SafeNormalizeQuat(VectorSingle(lXfT.rotation));
             const VectorSingle rLocT = Vector3InverseRotate(ptA - VectorSingle(lXfT.position), qLT);
             const VectorSingle vPtLocalT = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rLocT);
-            invArt = Max(0.0f, Vector3Dot(dirT, Vector3Rotate(vPtLocalT, qLT)).x);
+            invArt = Max(0.0f, Dot(dirT.xyz, Vector3Rotate(vPtLocalT, qLT).xyz));
         }
         const VectorSingle rxt = Cross(rB, dirT);
-        const f32 invHit = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxt, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt)).x * c.invInertiaScaleB);
+        const f32 invHit = (c.invHitMass * c.invMassScaleB) + (Dot(rxt.xyz, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt).xyz) * c.invInertiaScaleB);
         return invArt + invHit;
     }
 
     private void applyWorldContactTangentImpulse(mut PhysicsWorld world, in ArticulationContactConstraint c, in VectorSingle impVec, in VectorSingle ptA, in VectorSingle rB, in f32 invSubDt){
-        const f32 impLenSq = Vector3LengthSq(impVec).x;
+        const f32 impLenSq = LengthSq(impVec.xyz);
         if(impLenSq <= 1.0e-12f)
             return;
         const f32 impMag = Sqrt(VectorSingle(impLenSq)).x;
@@ -4624,7 +4624,7 @@ class Articulation{
                 if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, extA, VectorSingle(0.0f), true, c.linkIdxB, extB, VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
                     const VectorSingle dvAW = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc), qA);
                     const VectorSingle dvBW = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
-                    c.effInvN = Max(0.0f, Vector3Dot(nOut, dvAW - dvBW).x);
+                    c.effInvN = Max(0.0f, Dot(nOut.xyz, (dvAW - dvBW).xyz));
                     if(c.effInvN > 1.0e-8f)
                         c.hasCachedUnit = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffset, c.unitCount);
                     if(c.lambdaN > 0.0f){
@@ -4634,8 +4634,8 @@ class Articulation{
                     }
                 }
                 const VectorSingle rawWarmT(c.lambdaT);
-                const VectorSingle warmT = rawWarmT - nOut * Vector3Dot(rawWarmT, nOut).x;
-                const f32 warmTLenSq = Vector3LengthSq(warmT).x;
+                const VectorSingle warmT = rawWarmT - nOut * Dot(rawWarmT.xyz, nOut.xyz);
+                const f32 warmTLenSq = LengthSq(warmT.xyz);
                 if(c.friction > 0.0f || warmTLenSq > 1.0e-12f){
                     VectorSingle t1(0.0f);
                     VectorSingle t2(0.0f);
@@ -4650,11 +4650,11 @@ class Articulation{
                     if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALoc, ft1A), ft1A), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLoc, ft1B), ft1B), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
                         const VectorSingle dvt1A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc), qA);
                         const VectorSingle dvt1B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
-                        c.effInvT1 = Max(0.0f, Vector3Dot(t1, dvt1A - dvt1B).x);
+                        c.effInvT1 = Max(0.0f, Dot(t1.xyz, (dvt1A - dvt1B).xyz));
                         c.hasCachedUnitT1 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT1, c.unitCountT1);
                         okT1 = true;
                         if(warmTLenSq > 1.0e-12f){
-                            const f32 warm1 = Vector3Dot(warmT, t1).x;
+                            const f32 warm1 = Dot(warmT.xyz, t1.xyz);
                             if(Abs(VectorSingle(warm1)).x > 1.0e-9f)
                                 this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, warm1);
                         }
@@ -4665,11 +4665,11 @@ class Articulation{
                     if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALoc, ft2A), ft2A), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLoc, ft2B), ft2B), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
                         const VectorSingle dvt2A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc), qA);
                         const VectorSingle dvt2B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
-                        c.effInvT2 = Max(0.0f, Vector3Dot(t2, dvt2A - dvt2B).x);
+                        c.effInvT2 = Max(0.0f, Dot(t2.xyz, (dvt2A - dvt2B).xyz));
                         c.hasCachedUnitT2 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT2, c.unitCountT2);
                         okT2 = true;
                         if(warmTLenSq > 1.0e-12f){
-                            const f32 warm2 = Vector3Dot(warmT, t2).x;
+                            const f32 warm2 = Dot(warmT.xyz, t2.xyz);
                             if(Abs(VectorSingle(warm2)).x > 1.0e-9f)
                                 this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, warm2);
                         }
@@ -4699,7 +4699,7 @@ class Articulation{
                 if(canActA && this.evaluateWorldImpulseSweepScaled(c.linkIdx, ptA, nOut, c.invMassScaleA, c.invInertiaScaleA, this.m_impU3, this.m_impDv)){
                     const VectorSingle vPtLocal = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rLoc);
                     const VectorSingle vPtWorld = Vector3Rotate(vPtLocal, qL);
-                    invArtN = Max(0.0f, Vector3Dot(nOut, vPtWorld).x);
+                    invArtN = Max(0.0f, Dot(nOut.xyz, vPtWorld.xyz));
                     c.hasCachedUnit = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffset, c.unitCount);
                     if(c.lambdaN > 0.0f){
                         this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, c.lambdaN);
@@ -4708,13 +4708,13 @@ class Articulation{
                 }
                 const VectorSingle rB = ptB - VectorSingle(c.comHit);
                 const VectorSingle rxn = Cross(rB, nOut);
-                const f32 invHitN = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxn, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxn)).x * c.invInertiaScaleB);
+                const f32 invHitN = (c.invHitMass * c.invMassScaleB) + (Dot(rxn.xyz, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxn).xyz) * c.invInertiaScaleB);
                 c.effInvN = invArtN + invHitN;
                 if(c.lambdaN > 0.0f && c.hitIsDynamic)
                     this.applyDynamicHitBodyImpulse(world, c.hitBodyId, nOut * c.lambdaN, rB, c.invMassScaleB, c.invInertiaScaleB);
                 const VectorSingle rawWarmT(c.lambdaT);
-                const VectorSingle warmT = rawWarmT - nOut * Vector3Dot(rawWarmT, nOut).x;
-                const f32 warmTLenSq = Vector3LengthSq(warmT).x;
+                const VectorSingle warmT = rawWarmT - nOut * Dot(rawWarmT.xyz, nOut.xyz);
+                const f32 warmTLenSq = LengthSq(warmT.xyz);
                 if(c.friction > 0.0f || c.staticFriction > 0.0f || warmTLenSq > 1.0e-12f){
                     VectorSingle t1(0.0f);
                     VectorSingle t2(0.0f);
@@ -4728,31 +4728,31 @@ class Articulation{
                     f32 invArtT1 = 0.0f;
                     if(canActA && this.evaluateWorldImpulseSweepScaled(c.linkIdx, ptA, t1, c.invMassScaleA, c.invInertiaScaleA, this.m_impU3, this.m_impDv)){
                         const VectorSingle vPtLocalT1 = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rLoc);
-                        invArtT1 = Max(0.0f, Vector3Dot(t1, Vector3Rotate(vPtLocalT1, qL)).x);
+                        invArtT1 = Max(0.0f, Dot(t1.xyz, Vector3Rotate(vPtLocalT1, qL).xyz));
                         c.hasCachedUnitT1 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT1, c.unitCountT1);
                         if(warmTLenSq > 1.0e-12f){
-                            const f32 warm1 = Vector3Dot(warmT, t1).x;
+                            const f32 warm1 = Dot(warmT.xyz, t1.xyz);
                             if(Abs(VectorSingle(warm1)).x > 1.0e-9f)
                                 this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, warm1);
                         }
                     }
                     const VectorSingle rxt1 = Cross(rB, t1);
-                    const f32 invHitT1 = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxt1, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt1)).x * c.invInertiaScaleB);
+                    const f32 invHitT1 = (c.invHitMass * c.invMassScaleB) + (Dot(rxt1.xyz, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt1).xyz) * c.invInertiaScaleB);
                     c.effInvT1 = invArtT1 + invHitT1;
 
                     f32 invArtT2 = 0.0f;
                     if(canActA && this.evaluateWorldImpulseSweepScaled(c.linkIdx, ptA, t2, c.invMassScaleA, c.invInertiaScaleA, this.m_impU3, this.m_impDv)){
                         const VectorSingle vPtLocalT2 = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rLoc);
-                        invArtT2 = Max(0.0f, Vector3Dot(t2, Vector3Rotate(vPtLocalT2, qL)).x);
+                        invArtT2 = Max(0.0f, Dot(t2.xyz, Vector3Rotate(vPtLocalT2, qL).xyz));
                         c.hasCachedUnitT2 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT2, c.unitCountT2);
                         if(warmTLenSq > 1.0e-12f){
-                            const f32 warm2 = Vector3Dot(warmT, t2).x;
+                            const f32 warm2 = Dot(warmT.xyz, t2.xyz);
                             if(Abs(VectorSingle(warm2)).x > 1.0e-9f)
                                 this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, warm2);
                         }
                     }
                     const VectorSingle rxt2 = Cross(rB, t2);
-                    const f32 invHitT2 = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxt2, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt2)).x * c.invInertiaScaleB);
+                    const f32 invHitT2 = (c.invHitMass * c.invMassScaleB) + (Dot(rxt2.xyz, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt2).xyz) * c.invInertiaScaleB);
                     c.effInvT2 = invArtT2 + invHitT2;
                     c.hasTangentCache = true;
                     if(warmTLenSq > 1.0e-12f){
@@ -4911,7 +4911,7 @@ class Articulation{
             this.m_sweepExtImpScratch.assign(n, SpatialVec());
             for(usize k = 0u; k + 1u < attCount; ++k){
                 const VectorSingle seg = VectorSingle(worldPts[k + 1u]) - VectorSingle(worldPts[k]);
-                const f32 segLen = Vector3Length(seg).x;
+                const f32 segLen = Length(seg.xyz);
                 if(segLen <= 1.0e-6f)
                     continue;
                 totalLen += segLen;
@@ -5028,7 +5028,7 @@ class Articulation{
                     continue;
                 const VectorSingle dvAW = Vector3Rotate(VectorSingle(this.m_impDv[lc.linkIndexA].lin) + Cross(VectorSingle(this.m_impDv[lc.linkIndexA].ang), rALoc), qA);
                 const VectorSingle dvBW = Vector3Rotate(VectorSingle(this.m_impDv[lc.linkIndexB].lin) + Cross(VectorSingle(this.m_impDv[lc.linkIndexB].ang), rBLoc), qB);
-                const f32 effInv = Vector3Dot(dirW, dvAW - dvBW).x + compReg;
+                const f32 effInv = Dot(dirW.xyz, (dvAW - dvBW).xyz) + compReg;
                 meta.effInv[axis] = effInv;
                 if(effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffsets[axis], meta.unitCounts[axis]))
                     meta.cached[axis] = 1u;
@@ -5047,7 +5047,7 @@ class Articulation{
                         continue;
                     const VectorSingle dwAW = Vector3Rotate(VectorSingle(this.m_impDv[lc.linkIndexA].ang), qA);
                     const VectorSingle dwBW = Vector3Rotate(VectorSingle(this.m_impDv[lc.linkIndexB].ang), qB);
-                    const f32 effInv = Vector3Dot(dirW, dwAW - dwBW).x + compReg;
+                    const f32 effInv = Dot(dirW.xyz, (dwAW - dwBW).xyz) + compReg;
                     meta.effInv[3u + axis] = effInv;
                     if(effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis]))
                         meta.cached[3u + axis] = 1u;
@@ -5100,13 +5100,13 @@ class Articulation{
                 b8 cachedOk = false;
                 if(this.evaluateSparseOneLinkImpulseSweep(rc.linkIndex, SpatialVecMake(Cross(rALoc, fAL), fAL), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
                     const VectorSingle dvAW = Vector3Rotate(VectorSingle(this.m_impDv[rc.linkIndex].lin) + Cross(VectorSingle(this.m_impDv[rc.linkIndex].ang), rALoc), qA);
-                    invArt = Max(0.0f, Vector3Dot(dirW, dvAW).x);
+                    invArt = Max(0.0f, Dot(dirW.xyz, dvAW.xyz));
                     cachedOk = true;
                 }
                 f32 invBody = 0.0f;
                 if(bodyDyn){
                     const VectorSingle rxB = Cross(rBCom, dirW);
-                    invBody = invMassB + Vector3Dot(rxB, Matrix3MulVec(invIBMat, rxB)).x;
+                    invBody = invMassB + Dot(rxB.xyz, Matrix3MulVec(invIBMat, rxB).xyz);
                 }
                 const f32 effInv = invArt + invBody + compReg;
                 meta.effInv[axis] = effInv;
@@ -5126,12 +5126,12 @@ class Articulation{
                     b8 cachedOk = false;
                     if(this.evaluateSparseOneLinkImpulseSweep(rc.linkIndex, extA, VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
                         const VectorSingle dwAW = Vector3Rotate(VectorSingle(this.m_impDv[rc.linkIndex].ang), qA);
-                        invArt = Max(0.0f, Vector3Dot(dirW, dwAW).x);
+                        invArt = Max(0.0f, Dot(dirW.xyz, dwAW.xyz));
                         cachedOk = true;
                     }
                     f32 invBody = 0.0f;
                     if(bodyDyn)
-                        invBody = Vector3Dot(dirW, Matrix3MulVec(invIBMat, dirW)).x;
+                        invBody = Dot(dirW.xyz, Matrix3MulVec(invIBMat, dirW).xyz);
                     const f32 effInv = invArt + invBody + compReg;
                     meta.effInv[3u + axis] = effInv;
                     if(cachedOk && effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis]))
@@ -5409,7 +5409,7 @@ class Articulation{
                     const VectorSingle rBLoc(c.cachedRLocB);
                     if(c.effInvN > 1.0e-8f){
                         const VectorSingle vRel = this.linkPointWorldVelocityCached(c.linkIdx, qA, rALoc) - this.linkPointWorldVelocityCached(c.linkIdxB, qB, rBLoc);
-                        const f32 vRelN = Vector3Dot(vRel, nOut).x;
+                        const f32 vRelN = Dot(vRel.xyz, nOut.xyz);
                         f32 targetRelN = 0.0f;
                         if(vRelN < -0.5f && c.lambdaN <= 0.0f)
                             targetRelN = -c.restitution * vRelN;
@@ -5435,8 +5435,8 @@ class Articulation{
                         }
                     }
 
-                    const VectorSingle oldLambdaT = VectorSingle(c.lambdaT) - nOut * Vector3Dot(VectorSingle(c.lambdaT), nOut).x;
-                    if((c.lambdaN > 0.0f && c.friction > 0.0f) || Vector3LengthSq(oldLambdaT).x > 1.0e-12f){
+                    const VectorSingle oldLambdaT = VectorSingle(c.lambdaT) - nOut * Dot(VectorSingle(c.lambdaT).xyz, nOut.xyz);
+                    if((c.lambdaN > 0.0f && c.friction > 0.0f) || LengthSq(oldLambdaT.xyz) > 1.0e-12f){
                         VectorSingle t1(0.0f);
                         VectorSingle t2(0.0f);
                         f32 effInv1 = 0.0f;
@@ -5454,14 +5454,14 @@ class Articulation{
                             if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALoc, ft1A), ft1A), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLoc, ft1B), ft1B), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
                                 const VectorSingle dvt1A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc), qA);
                                 const VectorSingle dvt1B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
-                                effInv1 = Vector3Dot(t1, dvt1A - dvt1B).x;
+                                effInv1 = Dot(t1.xyz, (dvt1A - dvt1B).xyz);
                             }
                             const VectorSingle ft2A = Vector3InverseRotate(t2, qA);
                             const VectorSingle ft2B = Vector3InverseRotate(-t2, qB);
                             if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALoc, ft2A), ft2A), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLoc, ft2B), ft2B), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
                                 const VectorSingle dvt2A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc), qA);
                                 const VectorSingle dvt2B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
-                                effInv2 = Vector3Dot(t2, dvt2A - dvt2B).x;
+                                effInv2 = Dot(t2.xyz, (dvt2A - dvt2B).xyz);
                             }
                         }
                         const VectorSingle vRelAfter = this.linkPointWorldVelocityCached(c.linkIdx, qA, rALoc) - this.linkPointWorldVelocityCached(c.linkIdxB, qB, rBLoc);
@@ -5472,7 +5472,7 @@ class Articulation{
                         VectorSingle dLambdaT(0.0f);
                         this.computeClampedTangentImpulseDelta(oldLambdaT, t1, t2, vRelAfter, effInv1, effInv2, 0.0f, 0.0f, limSelf, limSelf, newLambdaT, dLambdaT, dLam1, dLam2);
                         c.lambdaT = f32x4(newLambdaT, 0.0f);
-                        const f32 dTSq = Vector3LengthSq(dLambdaT).x;
+                        const f32 dTSq = LengthSq(dLambdaT.xyz);
                         if(dTSq > 1.0e-12f){
                             if(c.hasCachedUnitT1 && c.hasCachedUnitT2){
                                 if(Abs(VectorSingle(dLam1)).x > 1.0e-9f)
@@ -5511,7 +5511,7 @@ class Articulation{
                 const VectorSingle rB = ptB - VectorSingle(c.comHit);
                 if(c.effInvN > 1.0e-8f){
                     const VectorSingle vLinkW = this.linkPointWorldVelocityCached(c.linkIdx, qA, rALoc);
-                    const f32 vRelN = Vector3Dot(vLinkW - vHitW, nOut).x;
+                    const f32 vRelN = Dot((vLinkW - vHitW).xyz, nOut.xyz);
                     f32 targetRelN = 0.0f;
                     if(vRelN < -0.5f && c.lambdaN <= 0.0f)
                         targetRelN = -c.restitution * vRelN;
@@ -5548,16 +5548,16 @@ class Articulation{
                     }
                 }
 
-                const VectorSingle oldLambdaT = VectorSingle(c.lambdaT) - nOut * Vector3Dot(VectorSingle(c.lambdaT), nOut).x;
-                if(c.lambdaN > 0.0f || Vector3LengthSq(oldLambdaT).x > 1.0e-12f){
+                const VectorSingle oldLambdaT = VectorSingle(c.lambdaT) - nOut * Dot(VectorSingle(c.lambdaT).xyz, nOut.xyz);
+                if(c.lambdaN > 0.0f || LengthSq(oldLambdaT.xyz) > 1.0e-12f){
                     const VectorSingle vRelAfter = (this.linkPointWorldVelocityCached(c.linkIdx, qA, rALoc) - vHitAfter) + VectorSingle(c.effSurfVel);
-                    const VectorSingle vRelTan = vRelAfter - nOut * Vector3Dot(vRelAfter, nOut).x;
-                    const f32 tanSq = Vector3LengthSq(vRelTan).x;
+                    const VectorSingle vRelTan = vRelAfter - nOut * Dot(vRelAfter.xyz, nOut.xyz);
+                    const f32 tanSq = LengthSq(vRelTan.xyz);
                     const f32 tanSpeed = Sqrt(VectorSingle(tanSq)).x;
                     f32 muUse = c.friction;
                     if(tanSpeed < 0.05f)
                         muUse = c.staticFriction;
-                    if(muUse > 0.0f || Vector3LengthSq(oldLambdaT).x > 1.0e-12f){
+                    if(muUse > 0.0f || LengthSq(oldLambdaT.xyz) > 1.0e-12f){
                         VectorSingle t1(0.0f);
                         VectorSingle t2(0.0f);
                         f32 scale1 = 1.0f;
@@ -5581,8 +5581,8 @@ class Articulation{
                         f32 ts2 = 0.0f;
                         if(c.tangentSpeed != 0.0f && tanSpeed > 1.0e-5f){
                             const f32 tsScale = c.tangentSpeed / tanSpeed;
-                            ts1 = Vector3Dot(vRelTan, t1).x * tsScale;
-                            ts2 = Vector3Dot(vRelTan, t2).x * tsScale;
+                            ts1 = Dot(vRelTan.xyz, t1.xyz) * tsScale;
+                            ts2 = Dot(vRelTan.xyz, t2.xyz) * tsScale;
                         }
                         f32 dLam1 = 0.0f;
                         f32 dLam2 = 0.0f;
@@ -5590,7 +5590,7 @@ class Articulation{
                         VectorSingle dLambdaT(0.0f);
                         this.computeClampedTangentImpulseDelta(oldLambdaT, t1, t2, vRelAfter, effInv1, effInv2, ts1, ts2, muUse * scale1 * c.lambdaN, muUse * scale2 * c.lambdaN, newLambdaT, dLambdaT, dLam1, dLam2);
                         c.lambdaT = f32x4(newLambdaT, 0.0f);
-                        if(Vector3LengthSq(dLambdaT).x > 1.0e-12f){
+                        if(LengthSq(dLambdaT.xyz) > 1.0e-12f){
                             if(Max(c.invMassScaleA, c.invInertiaScaleA) > 0.0f && c.hasCachedUnitT1 && c.hasCachedUnitT2){
                                 if(Abs(VectorSingle(dLam1)).x > 1.0e-9f)
                                     this.applyCachedUnitImpulseDelta(c.unitOffsetT1, c.unitCountT1, dLam1);
@@ -5609,19 +5609,19 @@ class Articulation{
                     if(c.lambdaN > 0.0f && c.rollingResistance > 0.0f){
                         const VectorSingle angW = Vector3Rotate(VectorSingle(this.linkStates[c.linkIdx].spatialVelocity.ang), qA);
                         const VectorSingle relW = angW - angHitW;
-                        const f32 angMag = Vector3Length(relW).x;
+                        const f32 angMag = Length(relW.xyz);
                         if(angMag > 1.0e-4f){
                             const VectorSingle rollDir = relW * (1.0f / angMag);
                             f32 effRotArt = 0.0f;
                             b8 haveArtRoll = false;
                             if(c.invInertiaScaleA > 0.0f && this.evaluateWorldAngularImpulseSweep(c.linkIdx, rollDir, this.m_impU3, this.m_impDv)){
                                 const VectorSingle dwW = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].ang), qA);
-                                effRotArt = Max(0.0f, Vector3Dot(rollDir, dwW).x) * c.invInertiaScaleA;
+                                effRotArt = Max(0.0f, Dot(rollDir.xyz, dwW.xyz)) * c.invInertiaScaleA;
                                 haveArtRoll = true;
                             }
                             f32 effRotHit = 0.0f;
                             if(c.hitIsDynamic && c.invInertiaScaleB > 0.0f)
-                                effRotHit = Vector3Dot(rollDir, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rollDir)).x * c.invInertiaScaleB;
+                                effRotHit = Dot(rollDir.xyz, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rollDir).xyz) * c.invInertiaScaleB;
                             const f32 effRotInv = effRotArt + effRotHit;
                             if(effRotInv > 1.0e-8f){
                                 const f32 jRoll = Clamp(-angMag / effRotInv, -c.rollingResistance * c.lambdaN, 0.0f);
@@ -5780,8 +5780,8 @@ class Articulation{
                     const VectorSingle dirW = VectorSingle(wAxes[axis]);
                     const VectorSingle vA = this.linkPointWorldVelocity(lc.linkIndexA, pA);
                     const VectorSingle vB = this.linkPointWorldVelocity(lc.linkIndexB, pB);
-                    const f32 relV = Vector3Dot(dirW, vA - vB).x;
-                    const f32 bias = 0.25f * invSubDt * Vector3Dot(dirW, posErrVec).x;
+                    const f32 relV = Dot(dirW.xyz, (vA - vB).xyz);
+                    const f32 bias = 0.25f * invSubDt * Dot(dirW.xyz, posErrVec.xyz);
                     const f32 prevLam = this.m_warmLoopLambda[li][axis];
                     const f32 dLam = -(relV + bias + meta.compReg * prevLam) / effInv;
                     const f32 nextLam = prevLam + dLam;
@@ -5812,8 +5812,8 @@ class Articulation{
                         const VectorSingle dirW = VectorSingle(wAxes[axis]);
                         const VectorSingle wA = Vector3Rotate(VectorSingle(this.linkStates[lc.linkIndexA].spatialVelocity.ang), qA);
                         const VectorSingle wB = Vector3Rotate(VectorSingle(this.linkStates[lc.linkIndexB].spatialVelocity.ang), qB);
-                        const f32 relW = Vector3Dot(dirW, wA - wB).x;
-                        const f32 bias = 0.25f * invSubDt * (-Vector3Dot(dirW, rotErr).x);
+                        const f32 relW = Dot(dirW.xyz, (wA - wB).xyz);
+                        const f32 bias = 0.25f * invSubDt * (-Dot(dirW.xyz, rotErr.xyz));
                         const f32 prevLam = this.m_warmLoopLambda[li][3u + axis];
                         const f32 dLam = -(relW + bias + meta.compReg * prevLam) / effInv;
                         const f32 nextLam = prevLam + dLam;
@@ -5869,8 +5869,8 @@ class Articulation{
                         in BodyState stR = ssR.states[bR.localIndex];
                         vB = VectorSingle(stR.linearVelocity) + Cross(VectorSingle(stR.angularVelocity), rBCom);
                     }
-                    const f32 relV = Vector3Dot(dirW, vA - vB).x;
-                    const f32 bias = 0.25f * invSubDt * Vector3Dot(dirW, posErrVec).x;
+                    const f32 relV = Dot(dirW.xyz, (vA - vB).xyz);
+                    const f32 bias = 0.25f * invSubDt * Dot(dirW.xyz, posErrVec.xyz);
                     const f32 prevLam = this.m_warmRbConstraintLambda[ri][axis];
                     const f32 dLam = -(relV + bias + meta.compReg * prevLam) / effInv;
                     const f32 nextLam = prevLam + dLam;
@@ -5903,8 +5903,8 @@ class Articulation{
                         VectorSingle wB(0.0f);
                         if(bodyCanMove && bR.localIndex < ssR.states.size())
                             wB = VectorSingle(ssR.states[bR.localIndex].angularVelocity);
-                        const f32 relW = Vector3Dot(dirW, wA - wB).x;
-                        const f32 bias = 0.25f * invSubDt * (-Vector3Dot(dirW, rotErr).x);
+                        const f32 relW = Dot(dirW.xyz, (wA - wB).xyz);
+                        const f32 bias = 0.25f * invSubDt * (-Dot(dirW.xyz, rotErr.xyz));
                         const f32 prevLam = this.m_warmRbConstraintLambda[ri][3u + axis];
                         const f32 dLam = -(relW + bias + meta.compReg * prevLam) / effInv;
                         const f32 nextLam = prevLam + dLam;
@@ -5958,7 +5958,7 @@ class Articulation{
                         const VectorSingle rBLoc(c.cachedRLocB);
                         dispB = Vector3Rotate(VectorSingle(this.m_posDvScratch[c.linkIdxB].lin) + Cross(VectorSingle(this.m_posDvScratch[c.linkIdxB].ang), rBLoc), qB);
                     }
-                    const f32 curCorr = Vector3Dot(dispA - dispB, nOut).x;
+                    const f32 curCorr = Dot((dispA - dispB).xyz, nOut.xyz);
                     const f32 penErr = (c.depth - 0.002f) - curCorr;
                     const f32 dPosN = penErr / c.effInvN;
                     const f32 prevP = this.m_posLamNScratch[ci];
@@ -6018,7 +6018,7 @@ class Articulation{
             in ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
             if(c.lambdaN > 0.0f)
                 this.m_warmContactLambdaN.insert_or_assign(c.warmKey, c.lambdaN);
-            if(Vector3LengthSq(VectorSingle(c.lambdaT)).x > 0.0f)
+            if(LengthSq(VectorSingle(c.lambdaT).xyz) > 0.0f)
                 this.m_warmContactLambdaT.insert_or_assign(c.warmKey, c.lambdaT);
             if(!c.isSelfCollision && c.emitHitEvent && c.lambdaN > 0.0f){
                 ContactHitEvent hitEv;
@@ -6034,8 +6034,8 @@ class Articulation{
     private b8 checkSleepWakeNeeded(mut PhysicsWorld world){
         if(!this.fixedBase){
             if(
-                Vector3Length(VectorSingle(this.baseVelocity.lin)).x > this.sleepLinearThreshold
-                || Vector3Length(VectorSingle(this.baseVelocity.ang)).x > this.sleepAngularThreshold
+                Length(VectorSingle(this.baseVelocity.lin).xyz) > this.sleepLinearThreshold
+                || Length(VectorSingle(this.baseVelocity.ang).xyz) > this.sleepAngularThreshold
             )
                 return true;
         }
@@ -6045,17 +6045,17 @@ class Articulation{
                 continue;
             in ArticulationLinkDef d = this.linkDefs[i];
             in ArticulationLinkState s = this.linkStates[i];
-            if(Vector3LengthSq(VectorSingle(s.externalTau3)).x > 1.0e-10f)
+            if(LengthSq(VectorSingle(s.externalTau3).xyz) > 1.0e-10f)
                 return true;
             if(
-                Vector3LengthSq(VectorSingle(s.externalForce.ang)).x > 1.0e-10f
-                || Vector3LengthSq(VectorSingle(s.externalForce.lin)).x > 1.0e-10f
+                LengthSq(VectorSingle(s.externalForce.ang).xyz) > 1.0e-10f
+                || LengthSq(VectorSingle(s.externalForce.lin).xyz) > 1.0e-10f
             )
                 return true;
             if(this.isFloatingRootLink(i)){
                 if(
-                    Vector3Length(VectorSingle(s.spatialVelocity.lin)).x > this.sleepLinearThreshold
-                    || Vector3Length(VectorSingle(s.spatialVelocity.ang)).x > this.sleepAngularThreshold
+                    Length(VectorSingle(s.spatialVelocity.lin).xyz) > this.sleepLinearThreshold
+                    || Length(VectorSingle(s.spatialVelocity.ang).xyz) > this.sleepAngularThreshold
                 )
                     return true;
             }
@@ -6069,7 +6069,7 @@ class Articulation{
                     if(linSq > this.sleepLinearThreshold * this.sleepLinearThreshold || Abs(VectorSingle(s.qd3.z)).x > this.sleepAngularThreshold)
                         return true;
                 }
-                else if(Vector3LengthSq(VectorSingle(s.qd3)).x > this.sleepAngularThreshold * this.sleepAngularThreshold){
+                else if(LengthSq(VectorSingle(s.qd3).xyz) > this.sleepAngularThreshold * this.sleepAngularThreshold){
                     return true;
                 }
             }
@@ -6079,7 +6079,7 @@ class Articulation{
                 if(d.useQuatDrive && d.jointType == ArticulationJointType::Spherical){
                     const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(d.driveTargetQuat));
                     const VectorSingle qCur = SafeNormalizeQuat(VectorSingle(s.jointRotation));
-                    const f32 angErr = Vector3Length(ArticulationRotVecFromQuat(SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(qCur))))).x;
+                    const f32 angErr = Length(ArticulationRotVecFromQuat(SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(qCur)))).xyz);
                     for(u32 a = 0u; a < dofs; ++a){
                         if(!this.isDriveEnabledOnDof(d, a))
                             continue;
@@ -6148,7 +6148,7 @@ class Articulation{
                 }
                 else if(b.type == BodyType::Kinematic && b.setIndex < world.m_solverSets.size() && b.localIndex < world.m_solverSets[b.setIndex].states.size()){
                     in BodyState bs = world.m_solverSets[b.setIndex].states[b.localIndex];
-                    if(Vector3LengthSq(VectorSingle(bs.linearVelocity)).x > 1.0e-6f || Vector3LengthSq(VectorSingle(bs.angularVelocity)).x > 1.0e-6f)
+                    if(LengthSq(VectorSingle(bs.linearVelocity).xyz) > 1.0e-6f || LengthSq(VectorSingle(bs.angularVelocity).xyz) > 1.0e-6f)
                         this.m_sleepActiveCandsScratch.push_back(hIdx);
                 }
             }
@@ -6286,7 +6286,7 @@ class Articulation{
                 const VectorSingle qTwistNew = QuaternionRotationNormal(a0, twist);
                 s.jointRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(qSwingNew, qTwistNew)));
                 const VectorSingle rvPost = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
-                s.q3 = f32x4(Vector3Dot(rvPost, a0).x, Vector3Dot(rvPost, a1).x, Vector3Dot(rvPost, a2).x, 0.0f);
+                s.q3 = f32x4(Dot(rvPost.xyz, a0.xyz), Dot(rvPost.xyz, a1.xyz), Dot(rvPost.xyz, a2.xyz), 0.0f);
             }
             return;
         }
@@ -6372,7 +6372,7 @@ class Articulation{
             if(sk.isKinematic || k >= posDqd.size())
                 continue;
             const VectorSingle dq = VectorSingle(posDqd[k]);
-            if(Vector3LengthSq(dq).x <= 1.0e-14f)
+            if(LengthSq(dq.xyz) <= 1.0e-14f)
                 continue;
             if(dk.jointType == ArticulationJointType::Spherical){
                 VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
@@ -6380,7 +6380,7 @@ class Articulation{
                 const VectorSingle dqRot = ArticulationQuatFromRotVec(a0 * dq.x + a1 * dq.y + a2 * dq.z);
                 sk.jointRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(VectorSingle(sk.jointRotation), dqRot)));
                 const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(sk.jointRotation));
-                sk.q3 = f32x4(Vector3Dot(rv, a0).x, Vector3Dot(rv, a1).x, Vector3Dot(rv, a2).x, 0.0f);
+                sk.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
             }
             else{
                 sk.q3 = f32x4(VectorSingle(sk.q3) + dq, 0.0f);
@@ -6436,16 +6436,16 @@ class Articulation{
                 const VectorSingle sPrevRot = SafeNormalizeQuat(QuaternionMultiply(prevRot, localRot));
                 const VectorSingle sCurrRot = SafeNormalizeQuat(QuaternionMultiply(currRot, localRot));
                 const VectorSingle sDisp = sCurrPos - sPrevPos;
-                const f32 sDispSq = Vector3LengthSq(sDisp).x;
+                const f32 sDispSq = LengthSq(sDisp.xyz);
                 VectorSingle dQRot = QuaternionMultiply(sCurrRot, QuaternionConjugate(sPrevRot));
                 if(dQRot.w < 0.0f)
                     dQRot = -dQRot;
-                const f32 rotAngle = Vector3Length(ArticulationRotVecFromQuat(dQRot)).x;
+                const f32 rotAngle = Length(ArticulationRotVecFromQuat(dQRot).xyz);
 
                 VectorSingle sMin(0.0f);
                 VectorSingle sMax(0.0f);
                 ComputeShapeWorldAabbValues(s, VectorSingle(0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, sMin, sMax);
-                const f32 shapeRadius = 0.5f * Vector3Length(sMax - sMin).x;
+                const f32 shapeRadius = 0.5f * Length((sMax - sMin).xyz);
                 if(sDispSq < minMoveSq && (rotAngle * shapeRadius) < this.ccdMotionThreshold)
                     continue;
 
@@ -6487,7 +6487,7 @@ class Articulation{
                     }
                 }
                 const VectorSingle candVLink = this.linkPointWorldVelocity(i, candPt);
-                if(Vector3Dot(candVLink - candVHit, candNOut).x >= 0.0f)
+                if(Dot((candVLink - candVHit).xyz, candNOut.xyz) >= 0.0f)
                     continue;
 
                 minToi = hit.fraction;
@@ -6526,7 +6526,7 @@ class Articulation{
                 this.resolveLinkBasis(k, dk, a0, a1, a2);
                 sk.jointRotation = f32x4(QuatSlerp(VectorSingle(this.m_prevJointRotScratch[k]), VectorSingle(sk.jointRotation), minToi));
                 const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(sk.jointRotation));
-                sk.q3 = f32x4(Vector3Dot(rv, a0).x, Vector3Dot(rv, a1).x, Vector3Dot(rv, a2).x, 0.0f);
+                sk.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
             }
             else{
                 sk.q3 = f32x4(Lerp(VectorSingle(this.m_prevQ3Scratch[k]), VectorSingle(sk.q3), minToi), 0.0f);
@@ -6561,7 +6561,7 @@ class Articulation{
             }
         }
         const VectorSingle vLink = this.linkPointWorldVelocity(hitLinkIdx, hitPt);
-        const f32 vRelN = Vector3Dot(vLink - vHit, hitNOut).x;
+        const f32 vRelN = Dot((vLink - vHit).xyz, hitNOut.xyz);
         if(vRelN < 0.0f){
             f32 invArtN = 0.0f;
             b8 haveArt = false;
@@ -6570,14 +6570,14 @@ class Articulation{
                 const VectorSingle qLink = SafeNormalizeQuat(VectorSingle(lXf.rotation));
                 const VectorSingle rLocal = Vector3InverseRotate(hitPt - VectorSingle(lXf.position), qLink);
                 const VectorSingle vPtLocal = VectorSingle(this.m_impDv[hitLinkIdx].lin) + Cross(VectorSingle(this.m_impDv[hitLinkIdx].ang), rLocal);
-                invArtN = Max(0.0f, Vector3Dot(hitNOut, Vector3Rotate(vPtLocal, qLink)).x);
+                invArtN = Max(0.0f, Dot(hitNOut.xyz, Vector3Rotate(vPtLocal, qLink).xyz));
                 haveArt = true;
             }
             const VectorSingle rB = hitPt - comHit;
             const VectorSingle rxn = Cross(rB, hitNOut);
             f32 invHitN = 0.0f;
             if(hitIsDynamic)
-                invHitN = invHitMass + Vector3Dot(rxn, Matrix3MulVec(Matrix3FromSymMat3(invHitInertiaWorld), rxn)).x;
+                invHitN = invHitMass + Dot(rxn.xyz, Matrix3MulVec(Matrix3FromSymMat3(invHitInertiaWorld), rxn).xyz);
             const f32 effInvN = invArtN + invHitN;
             if(effInvN > 1.0e-8f){
                 const f32 jN = (-(1.0f + Clamp(this.contactRestitution, 0.0f, 1.0f)) * vRelN) / effInvN;
@@ -6725,12 +6725,12 @@ class Articulation{
             const VectorSingle cobLocal = Vector3InverseRotate(cobW - posL, rotL);
             const VectorSingle vLink = this.linkPointWorldVelocityCached(i, rotL, cobLocal);
             const VectorSingle vRel = vLink - surfVel;
-            const f32 relSpeed = Vector3Length(vRel).x;
+            const f32 relSpeed = Length(vRel.xyz);
             const VectorSingle dragForce = -vRel * (linDrag * subFrac * d.mass) - vRel * (localQuadDragHalfDens * areaEst * relSpeed);
             VectorSingle liftForce(0.0f);
             if(wantNormal && relSpeed > 1.0e-5f){
                 const VectorSingle relDir = vRel * (1.0f / relSpeed);
-                const VectorSingle liftDir = SafeNormalizeVec3(localNorm - relDir * Vector3Dot(localNorm, relDir).x, localNorm);
+                const VectorSingle liftDir = SafeNormalizeVec3(localNorm - relDir * Dot(localNorm.xyz, relDir.xyz), localNorm);
                 liftForce = liftDir * (localLiftHalfDens * areaEst * relSpeed * relSpeed);
             }
             const f32 addedMass = addedCoeff * displacedMass;
@@ -6740,8 +6740,8 @@ class Articulation{
             if(
                 this.isSleeping
                 && !wokeOnce
-                && Vector3Length(totalForce).x / Max(1.0e-3f, d.mass) < tol
-                && Vector3Length(torqueCom).x / Max(1.0e-3f, d.mass) < tol
+                && Length(totalForce.xyz) / Max(1.0e-3f, d.mass) < tol
+                && Length(torqueCom.xyz) / Max(1.0e-3f, d.mass) < tol
             )
                 continue;
             wokeOnce = true;
@@ -6833,7 +6833,7 @@ class Articulation{
 
             if(field.type == ForceFieldType::PointGravity || field.type == ForceFieldType::Attractor){
                 const VectorSingle toCenter = originOrDir - comW;
-                const f32 distSq = Vector3LengthSq(toCenter).x;
+                const f32 distSq = LengthSq(toCenter.xyz);
                 if(distSq > 1.0e-12f && (!hasRadius || distSq <= radSq)){
                     const f32 invD = Rsqrt(VectorSingle(distSq)).x;
                     const f32 fall = ComputeForceFieldFalloff(field, distSq, invD);
@@ -6842,7 +6842,7 @@ class Articulation{
             }
             else if(field.type == ForceFieldType::RadialImpulse){
                 const VectorSingle fromCenter = comW - originOrDir;
-                const f32 distSq = Vector3LengthSq(fromCenter).x;
+                const f32 distSq = LengthSq(fromCenter.xyz);
                 if(!hasRadius || distSq <= radSq){
                     VectorSingle rDir(0.0f, 1.0f, 0.0f, 0.0f);
                     f32 invD = radialMinInvD;
@@ -6894,14 +6894,14 @@ class Articulation{
                 if(!outsideZone){
                     const VectorSingle vL = this.linkPointWorldVelocity(i, comW);
                     const VectorSingle relV = originOrDir - vL;
-                    const f32 sp = Vector3Length(relV).x;
+                    const f32 sp = Length(relV.xyz);
                     fOut = relV * (aeroCoeff * sp * zoneFalloff);
                 }
             }
             else if(field.type == ForceFieldType::Vortex){
                 const VectorSingle diff = comW - originOrDir;
-                const VectorSingle radialPerp = diff - vAxis * Vector3Dot(diff, vAxis).x;
-                const f32 distSq = Vector3LengthSq(radialPerp).x;
+                const VectorSingle radialPerp = diff - vAxis * Dot(diff.xyz, vAxis.xyz);
+                const f32 distSq = LengthSq(radialPerp.xyz);
                 if(distSq > 1.0e-12f && (!hasRadius || distSq <= radSq)){
                     const f32 invD = Rsqrt(VectorSingle(distSq)).x;
                     const VectorSingle rDir = radialPerp * invD;
@@ -6929,7 +6929,7 @@ class Articulation{
                         field.sampleVectorFieldVelocityAndCurl(comW, vFlow, curl);
                         const VectorSingle vL = this.linkPointWorldVelocity(i, comW);
                         const VectorSingle relFlow = vFlow - vL;
-                        const f32 relFlowSq = Vector3LengthSq(relFlow).x;
+                        const f32 relFlowSq = LengthSq(relFlow.xyz);
                         if(relFlowSq > 1.0e-12f){
                             const f32 invRel = Rsqrt(VectorSingle(relFlowSq)).x;
                             const f32 relSp = relFlowSq * invRel;
@@ -6938,7 +6938,7 @@ class Articulation{
                         }
                         const VectorSingle angW = Vector3Rotate(VectorSingle(this.linkStates[i].spatialVelocity.ang), rotL);
                         const VectorSingle relSpin = (curl * 0.5f) - angW;
-                        const f32 spinSq = Vector3LengthSq(relSpin).x;
+                        const f32 spinSq = LengthSq(relSpin.xyz);
                         if(spinSq > 1.0e-12f){
                             const f32 invSpin = Rsqrt(VectorSingle(spinSq)).x;
                             const f32 spinSp = spinSq * invSpin;
@@ -6957,7 +6957,7 @@ class Articulation{
                 }
             }
 
-            if(Vector3LengthSq(fOut).x <= 1.0e-10f && Vector3LengthSq(tOut).x <= 1.0e-10f)
+            if(LengthSq(fOut.xyz) <= 1.0e-10f && LengthSq(tOut.xyz) <= 1.0e-10f)
                 continue;
             const VectorSingle fLocal = Vector3InverseRotate(fOut * dt, rotL);
             const VectorSingle tLocal = Vector3InverseRotate(tOut * dt, rotL) + Cross(comLocal, fLocal);
@@ -7295,7 +7295,7 @@ class Articulation{
                     const VectorSingle dqLocal = ArticulationQuatFromRotVec(omegaPost * subDt);
                     s.jointRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(VectorSingle(s.jointRotation), dqLocal)));
                     const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
-                    s.q3 = f32x4(Vector3Dot(rv, a0).x, Vector3Dot(rv, a1).x, Vector3Dot(rv, a2).x, 0.0f);
+                    s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
                 }
                 else{
                     s.q3 = f32x4(VectorSingle(s.q3) + VectorSingle(s.qd3) * subDt, 0.0f);
@@ -7353,8 +7353,8 @@ class Articulation{
                         VectorSingle(d.jointToChild.rotation),
                         this.linkStates[i].measuredReactionForce
                     );
-                    const f32 fMag = Vector3Length(VectorSingle(rJoint.lin)).x;
-                    const f32 tMag = Vector3Length(VectorSingle(rJoint.ang)).x;
+                    const f32 fMag = Length(VectorSingle(rJoint.lin).xyz);
+                    const f32 tMag = Length(VectorSingle(rJoint.ang).xyz);
                     const b8 forceExceeded = (d.breakForce > 0.0f && fMag > d.breakForce);
                     const b8 torqueExceeded = (d.breakTorque > 0.0f && tMag > d.breakTorque);
                     if(forceExceeded || torqueExceeded){
@@ -7439,8 +7439,8 @@ class Articulation{
                 if(this.isLinkDetached(i))
                     continue;
                 in SpatialVec sv = this.linkStates[i].spatialVelocity;
-                maxLinSp = Max(maxLinSp, Vector3Length(VectorSingle(sv.lin)).x);
-                maxAngSp = Max(maxAngSp, Vector3Length(VectorSingle(sv.ang)).x);
+                maxLinSp = Max(maxLinSp, Length(VectorSingle(sv.lin).xyz));
+                maxAngSp = Max(maxAngSp, Length(VectorSingle(sv.ang).xyz));
                 if(!this.isRootLink(i) && i < this.linkDefs.size()){
                     in ArticulationLinkDef d = this.linkDefs[i];
                     in ArticulationLinkState s = this.linkStates[i];
@@ -7451,7 +7451,7 @@ class Articulation{
                         maxAngSp = Max(maxAngSp, Abs(VectorSingle(s.qd3.z)).x);
                     }
                     else
-                        maxAngSp = Max(maxAngSp, Vector3Length(VectorSingle(s.qd3)).x);
+                        maxAngSp = Max(maxAngSp, Length(VectorSingle(s.qd3).xyz));
                 }
             }
             if(maxLinSp <= this.sleepLinearThreshold && maxAngSp <= this.sleepAngularThreshold && !this.checkSleepWakeNeeded(world)){
@@ -7811,7 +7811,7 @@ class Articulation{
             const VectorSingle qTwistNew = QuaternionRotationNormal(a0, twist);
             s.jointRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(qSwingNew, qTwistNew)));
             const VectorSingle rvPost = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
-            s.q3 = f32x4(Vector3Dot(rvPost, a0).x, Vector3Dot(rvPost, a1).x, Vector3Dot(rvPost, a2).x, 0.0f);
+            s.q3 = f32x4(Dot(rvPost.xyz, a0.xyz), Dot(rvPost.xyz, a1.xyz), Dot(rvPost.xyz, a2.xyz), 0.0f);
             return;
         }
 
@@ -7851,13 +7851,13 @@ class Articulation{
             const VectorSingle rotL = SafeNormalizeQuat(VectorSingle(lXf.rotation));
             if(t.matchPosition && t.positionWeight > 0.0f){
                 const VectorSingle pCur = TransformPointValues(posL, rotL, VectorSingle(t.localOffset));
-                const f32 pErr = Vector3Length(VectorSingle(t.targetPosition) - pCur).x;
+                const f32 pErr = Length((VectorSingle(t.targetPosition) - pCur).xyz);
                 outMaxPosErr = Max(outMaxPosErr, pErr);
             }
             if(t.matchRotation && t.rotationWeight > 0.0f){
                 const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(t.targetRotation));
                 const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(rotL)));
-                const f32 rErr = Vector3Length(ArticulationRotVecFromQuat(qErr)).x;
+                const f32 rErr = Length(ArticulationRotVecFromQuat(qErr).xyz);
                 outMaxRotErr = Max(outMaxRotErr, rErr);
             }
         }
@@ -7904,7 +7904,7 @@ class Articulation{
                 const VectorSingle dRot = a0 * dq[off] + a1 * dq[off + 1u] + a2 * dq[off + 2u];
                 s.jointRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(VectorSingle(s.jointRotation), ArticulationQuatFromRotVec(dRot))));
                 const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(s.jointRotation));
-                s.q3 = f32x4(Vector3Dot(rv, a0).x, Vector3Dot(rv, a1).x, Vector3Dot(rv, a2).x, 0.0f);
+                s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
             }
             else{
                 for(u32 a = 0u; a < sub.dofCount; ++a){
@@ -8155,20 +8155,20 @@ class Articulation{
                             if(t.matchPosition && t.positionWeight > 0.0f){
                                 const VectorSingle toCur = endPos - pJ;
                                 const VectorSingle toGoal = VectorSingle(t.targetPosition) - pJ;
-                                const VectorSingle v1 = toCur - axW * Vector3Dot(toCur, axW).x;
-                                const VectorSingle v2 = toGoal - axW * Vector3Dot(toGoal, axW).x;
-                                const f32 l1 = Vector3Length(v1).x;
-                                const f32 l2 = Vector3Length(v2).x;
+                                const VectorSingle v1 = toCur - axW * Dot(toCur.xyz, axW.xyz);
+                                const VectorSingle v2 = toGoal - axW * Dot(toGoal.xyz, axW.xyz);
+                                const f32 l1 = Length(v1.xyz);
+                                const f32 l2 = Length(v2.xyz);
                                 if(l1 > 1.0e-5f && l2 > 1.0e-5f){
                                     const VectorSingle u1 = v1 * (1.0f / l1);
                                     const VectorSingle u2 = v2 * (1.0f / l2);
-                                    dTheta += ATan2(VectorSingle(Vector3Dot(axW, Cross(u1, u2)).x), VectorSingle(Clamp(Vector3Dot(u1, u2).x, -1.0f, 1.0f))).x * t.positionWeight;
+                                    dTheta += ATan2(VectorSingle(Dot(axW.xyz, Cross(u1, u2).xyz)), VectorSingle(Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f))).x * t.positionWeight;
                                 }
                             }
                             if(t.matchRotation && t.rotationWeight > 0.0f){
                                 const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(t.targetRotation));
                                 const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
-                                dTheta += Vector3Dot(ArticulationRotVecFromQuat(qErr), axW).x * t.rotationWeight;
+                                dTheta += Dot(ArticulationRotVecFromQuat(qErr).xyz, axW.xyz) * t.rotationWeight;
                             }
                             dTheta = Clamp(dTheta * stepScale, -0.5f, 0.5f);
                             s.q3 = f32x4(s.q3.x + dTheta, s.q3.y, s.q3.z, 0.0f);
@@ -8179,7 +8179,7 @@ class Articulation{
                             VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
                             this.resolveLinkBasis(cur, d, a0, a1, a2);
                             const VectorSingle axW = Vector3Rotate(a0, qJ);
-                            const f32 dSlide = Clamp(Vector3Dot(VectorSingle(t.targetPosition) - endPos, axW).x * stepScale * t.positionWeight, -0.5f, 0.5f);
+                            const f32 dSlide = Clamp(Dot((VectorSingle(t.targetPosition) - endPos).xyz, axW.xyz) * stepScale * t.positionWeight, -0.5f, 0.5f);
                             s.q3 = f32x4(s.q3.x + dSlide, s.q3.y, s.q3.z, 0.0f);
                             if(params.enforceLimits)
                                 this.clampLinkQ3ToLimits(cur);
@@ -8194,20 +8194,20 @@ class Articulation{
                             if(t.matchPosition && t.positionWeight > 0.0f){
                                 const VectorSingle toCur = endPos - pJ;
                                 const VectorSingle toGoal = VectorSingle(t.targetPosition) - pJ;
-                                const VectorSingle v1 = toCur - ax2W * Vector3Dot(toCur, ax2W).x;
-                                const VectorSingle v2 = toGoal - ax2W * Vector3Dot(toGoal, ax2W).x;
-                                const f32 l1 = Vector3Length(v1).x;
-                                const f32 l2 = Vector3Length(v2).x;
+                                const VectorSingle v1 = toCur - ax2W * Dot(toCur.xyz, ax2W.xyz);
+                                const VectorSingle v2 = toGoal - ax2W * Dot(toGoal.xyz, ax2W.xyz);
+                                const f32 l1 = Length(v1.xyz);
+                                const f32 l2 = Length(v2.xyz);
                                 if(l1 > 1.0e-5f && l2 > 1.0e-5f){
                                     const VectorSingle u1 = v1 * (1.0f / l1);
                                     const VectorSingle u2 = v2 * (1.0f / l2);
-                                    dTheta += ATan2(VectorSingle(Vector3Dot(ax2W, Cross(u1, u2)).x), VectorSingle(Clamp(Vector3Dot(u1, u2).x, -1.0f, 1.0f))).x * t.positionWeight;
+                                    dTheta += ATan2(VectorSingle(Dot(ax2W.xyz, Cross(u1, u2).xyz)), VectorSingle(Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f))).x * t.positionWeight;
                                 }
                             }
                             if(t.matchRotation && t.rotationWeight > 0.0f){
                                 const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(t.targetRotation));
                                 const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
-                                dTheta += Vector3Dot(ArticulationRotVecFromQuat(qErr), ax2W).x * t.rotationWeight;
+                                dTheta += Dot(ArticulationRotVecFromQuat(qErr).xyz, ax2W.xyz) * t.rotationWeight;
                             }
                             dTheta = Clamp(dTheta * stepScale, -0.5f, 0.5f);
                             s.q3 = f32x4(s.q3.x, s.q3.y, s.q3.z + dTheta, 0.0f);
@@ -8217,8 +8217,8 @@ class Articulation{
                                 in Transform3D endPostRotXf = this.linkStates[tIdx].worldTransform;
                                 const VectorSingle endPostRotPos = TransformPointValues(VectorSingle(endPostRotXf.position), SafeNormalizeQuat(VectorSingle(endPostRotXf.rotation)), VectorSingle(t.localOffset));
                                 const VectorSingle linDiff = VectorSingle(t.targetPosition) - endPostRotPos;
-                                const f32 dX = Clamp(Vector3Dot(linDiff, ax0W).x * stepScale * t.positionWeight, -0.5f, 0.5f);
-                                const f32 dY = Clamp(Vector3Dot(linDiff, ax1W).x * stepScale * t.positionWeight, -0.5f, 0.5f);
+                                const f32 dX = Clamp(Dot(linDiff.xyz, ax0W.xyz) * stepScale * t.positionWeight, -0.5f, 0.5f);
+                                const f32 dY = Clamp(Dot(linDiff.xyz, ax1W.xyz) * stepScale * t.positionWeight, -0.5f, 0.5f);
                                 s.q3 = f32x4(s.q3.x + dX, s.q3.y + dY, s.q3.z, 0.0f);
                             }
                             if(params.enforceLimits)
@@ -8229,14 +8229,14 @@ class Articulation{
                             if(t.matchPosition && t.positionWeight > 0.0f){
                                 const VectorSingle toCur = endPos - pJ;
                                 const VectorSingle toGoal = VectorSingle(t.targetPosition) - pJ;
-                                const f32 l1 = Vector3Length(toCur).x;
-                                const f32 l2 = Vector3Length(toGoal).x;
+                                const f32 l1 = Length(toCur.xyz);
+                                const f32 l2 = Length(toGoal.xyz);
                                 if(l1 > 1.0e-5f && l2 > 1.0e-5f){
                                     const VectorSingle u1 = toCur * (1.0f / l1);
                                     const VectorSingle u2 = toGoal * (1.0f / l2);
                                     const VectorSingle cr = Cross(u1, u2);
-                                    const f32 sinA = Vector3Length(cr).x;
-                                    const f32 cosA = Clamp(Vector3Dot(u1, u2).x, -1.0f, 1.0f);
+                                    const f32 sinA = Length(cr.xyz);
+                                    const f32 cosA = Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f);
                                     if(sinA > 1.0e-6f){
                                         const f32 ang = ATan2(VectorSingle(sinA), VectorSingle(cosA)).x;
                                         rotDeltaW = rotDeltaW + (cr * (ang / sinA)) * t.positionWeight;
@@ -8248,7 +8248,7 @@ class Articulation{
                                 const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
                                 rotDeltaW = rotDeltaW + ArticulationRotVecFromQuat(qErr) * t.rotationWeight;
                             }
-                            const f32 deltaLen = Vector3Length(rotDeltaW).x * stepScale;
+                            const f32 deltaLen = Length(rotDeltaW.xyz) * stepScale;
                             if(deltaLen > 1.0e-6f){
                                 const VectorSingle clampedW = SafeNormalizeVec3(rotDeltaW, VectorSingle(0.0f)) * Min(0.5f, deltaLen);
                                 const VectorSingle dLocalJ = Vector3InverseRotate(clampedW, qJ);
@@ -8258,12 +8258,12 @@ class Articulation{
                                     const VectorSingle newJRot = SafeNormalizeQuat(QuaternionMultiply(ArticulationQuatFromRotVec(dLocalJ), VectorSingle(s.jointRotation)));
                                     s.jointRotation = f32x4(newJRot);
                                     const VectorSingle rv = ArticulationRotVecFromQuat(newJRot);
-                                    s.q3 = f32x4(Vector3Dot(rv, a0).x, Vector3Dot(rv, a1).x, Vector3Dot(rv, a2).x, 0.0f);
+                                    s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
                                 }
                                 else{
                                     VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
                                     this.resolveLinkBasis(cur, d, a0, a1, a2);
-                                    s.q3 = f32x4(s.q3.x + Vector3Dot(dLocalJ, a0).x, s.q3.y + Vector3Dot(dLocalJ, a1).x, s.q3.z, 0.0f);
+                                    s.q3 = f32x4(s.q3.x + Dot(dLocalJ.xyz, a0.xyz), s.q3.y + Dot(dLocalJ.xyz, a1.xyz), s.q3.z, 0.0f);
                                 }
                                 if(params.enforceLimits)
                                     this.clampLinkQ3ToLimits(cur);
@@ -8287,14 +8287,14 @@ class Articulation{
                         if(t.matchPosition && t.positionWeight > 0.0f && tIdx != rootIdx){
                             const VectorSingle toCur = endPos - rootPos;
                             const VectorSingle toGoal = VectorSingle(t.targetPosition) - rootPos;
-                            const f32 l1 = Vector3Length(toCur).x;
-                            const f32 l2 = Vector3Length(toGoal).x;
+                            const f32 l1 = Length(toCur.xyz);
+                            const f32 l2 = Length(toGoal.xyz);
                             if(l1 > 1.0e-5f && l2 > 1.0e-5f){
                                 const VectorSingle u1 = toCur * (1.0f / l1);
                                 const VectorSingle u2 = toGoal * (1.0f / l2);
                                 const VectorSingle cr = Cross(u1, u2);
-                                const f32 sinA = Vector3Length(cr).x;
-                                const f32 cosA = Clamp(Vector3Dot(u1, u2).x, -1.0f, 1.0f);
+                                const f32 sinA = Length(cr.xyz);
+                                const f32 cosA = Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f);
                                 if(sinA > 1.0e-6f){
                                     const f32 ang = ATan2(VectorSingle(sinA), VectorSingle(cosA)).x;
                                     rotDeltaW = rotDeltaW + (cr * (ang / sinA)) * t.positionWeight;
@@ -8306,7 +8306,7 @@ class Articulation{
                             const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
                             rotDeltaW = rotDeltaW + ArticulationRotVecFromQuat(qErr) * t.rotationWeight;
                         }
-                        const f32 rLen = Vector3Length(rotDeltaW).x * stepScale;
+                        const f32 rLen = Length(rotDeltaW.xyz) * stepScale;
                         if(rLen > 1.0e-6f){
                             const VectorSingle dqRotW = ArticulationQuatFromRotVec(SafeNormalizeVec3(rotDeltaW, VectorSingle(0.0f)) * Min(0.5f, rLen));
                             const VectorSingle newRootRot = SafeNormalizeQuat(QuaternionMultiply(dqRotW, rootRot));
@@ -8399,7 +8399,7 @@ class Articulation{
 
                             this.m_ikSegLensScratch.resize(cLen);
                             for(usize k = 0u; k < cLen; ++k)
-                                this.m_ikSegLensScratch[k] = Max(1.0e-5f, Vector3Length(VectorSingle(this.m_ikPtsScratch[k + 1u]) - VectorSingle(this.m_ikPtsScratch[k])).x);
+                                this.m_ikSegLensScratch[k] = Max(1.0e-5f, Length((VectorSingle(this.m_ikPtsScratch[k + 1u]) - VectorSingle(this.m_ikPtsScratch[k])).xyz));
 
                             const VectorSingle rootPin = VectorSingle(this.m_ikPtsScratch[0u]);
                             const VectorSingle goalPt = Lerp(VectorSingle(this.m_ikPtsScratch[cLen]), VectorSingle(t.targetPosition), posBlend);
@@ -8417,12 +8417,12 @@ class Articulation{
                                     const VectorSingle span = pNext - pCur;
                                     if(dK.jointType == ArticulationJointType::Prismatic){
                                         const VectorSingle axW = Vector3Rotate(a0, qJK);
-                                        const VectorSingle perp = span - axW * Vector3Dot(span, axW).x;
+                                        const VectorSingle perp = span - axW * Dot(span.xyz, axW.xyz);
                                         this.m_ikPtsScratch[k] = f32x4(pCur + span - perp, 0.0f);
                                     }
                                     else{
                                         const VectorSingle ax2W = Vector3Rotate(a2, qJK);
-                                        const VectorSingle outPlane = ax2W * Vector3Dot(span, ax2W).x;
+                                        const VectorSingle outPlane = ax2W * Dot(span.xyz, ax2W.xyz);
                                         this.m_ikPtsScratch[k] = f32x4(pNext - outPlane, 0.0f);
                                     }
                                 }
@@ -8474,13 +8474,13 @@ class Articulation{
                                 }
                                 const VectorSingle desDir = VectorSingle(this.m_ikPtsScratch[k + 1u]) - pJ;
                                 const VectorSingle curDir = curChildPt - pJ;
-                                const f32 ld = Vector3Length(desDir).x;
-                                const f32 lc = Vector3Length(curDir).x;
+                                const f32 ld = Length(desDir.xyz);
+                                const f32 lc = Length(curDir.xyz);
                                 if(d.jointType == ArticulationJointType::Prismatic){
                                     VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
                                     this.resolveLinkBasis(lIdx, d, a0, a1, a2);
                                     const VectorSingle axW = Vector3Rotate(a0, qJ);
-                                    const f32 dSlide = Clamp(Vector3Dot(VectorSingle(this.m_ikPtsScratch[k + 1u]) - curChildPt, axW).x, -0.5f, 0.5f);
+                                    const f32 dSlide = Clamp(Dot((VectorSingle(this.m_ikPtsScratch[k + 1u]) - curChildPt).xyz, axW.xyz), -0.5f, 0.5f);
                                     s.q3 = f32x4(s.q3.x + dSlide, s.q3.y, s.q3.z, 0.0f);
                                     if(params.enforceLimits)
                                         this.clampLinkQ3ToLimits(lIdx);
@@ -8492,14 +8492,14 @@ class Articulation{
                                     const VectorSingle ax1W = Vector3Rotate(a1, qJ);
                                     const VectorSingle ax2W = Vector3Rotate(a2, qJ);
                                     if(ld > 1.0e-5f && lc > 1.0e-5f){
-                                        const VectorSingle v1 = curDir - ax2W * Vector3Dot(curDir, ax2W).x;
-                                        const VectorSingle v2 = desDir - ax2W * Vector3Dot(desDir, ax2W).x;
-                                        const f32 l1 = Vector3Length(v1).x;
-                                        const f32 l2 = Vector3Length(v2).x;
+                                        const VectorSingle v1 = curDir - ax2W * Dot(curDir.xyz, ax2W.xyz);
+                                        const VectorSingle v2 = desDir - ax2W * Dot(desDir.xyz, ax2W.xyz);
+                                        const f32 l1 = Length(v1.xyz);
+                                        const f32 l2 = Length(v2.xyz);
                                         if(l1 > 1.0e-5f && l2 > 1.0e-5f){
                                             const VectorSingle u1 = v1 * (1.0f / l1);
                                             const VectorSingle u2 = v2 * (1.0f / l2);
-                                            const f32 dAng = Clamp(ATan2(VectorSingle(Vector3Dot(ax2W, Cross(u1, u2)).x), VectorSingle(Clamp(Vector3Dot(u1, u2).x, -1.0f, 1.0f))).x, -0.5f, 0.5f);
+                                            const f32 dAng = Clamp(ATan2(VectorSingle(Dot(ax2W.xyz, Cross(u1, u2).xyz)), VectorSingle(Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f))).x, -0.5f, 0.5f);
                                             s.q3 = f32x4(s.q3.x, s.q3.y, s.q3.z + dAng, 0.0f);
                                             this.recomputeLinkFkTransform(lIdx);
                                         }
@@ -8515,8 +8515,8 @@ class Articulation{
                                         postRotPt = TransformPointValues(VectorSingle(cXf.position), SafeNormalizeQuat(VectorSingle(cXf.rotation)), VectorSingle(t.localOffset));
                                     }
                                     const VectorSingle diffP = VectorSingle(this.m_ikPtsScratch[k + 1u]) - postRotPt;
-                                    const f32 dX = Clamp(Vector3Dot(diffP, ax0W).x, -0.5f, 0.5f);
-                                    const f32 dY = Clamp(Vector3Dot(diffP, ax1W).x, -0.5f, 0.5f);
+                                    const f32 dX = Clamp(Dot(diffP.xyz, ax0W.xyz), -0.5f, 0.5f);
+                                    const f32 dY = Clamp(Dot(diffP.xyz, ax1W.xyz), -0.5f, 0.5f);
                                     s.q3 = f32x4(s.q3.x + dX, s.q3.y + dY, s.q3.z, 0.0f);
                                     if(params.enforceLimits)
                                         this.clampLinkQ3ToLimits(lIdx);
@@ -8526,14 +8526,14 @@ class Articulation{
                                         VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
                                         this.resolveLinkBasis(lIdx, d, a0, a1, a2);
                                         const VectorSingle axW = Vector3Rotate(a0, qJ);
-                                        const VectorSingle v1 = curDir - axW * Vector3Dot(curDir, axW).x;
-                                        const VectorSingle v2 = desDir - axW * Vector3Dot(desDir, axW).x;
-                                        const f32 l1 = Vector3Length(v1).x;
-                                        const f32 l2 = Vector3Length(v2).x;
+                                        const VectorSingle v1 = curDir - axW * Dot(curDir.xyz, axW.xyz);
+                                        const VectorSingle v2 = desDir - axW * Dot(desDir.xyz, axW.xyz);
+                                        const f32 l1 = Length(v1.xyz);
+                                        const f32 l2 = Length(v2.xyz);
                                         if(l1 > 1.0e-5f && l2 > 1.0e-5f){
                                             const VectorSingle u1 = v1 * (1.0f / l1);
                                             const VectorSingle u2 = v2 * (1.0f / l2);
-                                            const f32 dAng = ATan2(VectorSingle(Vector3Dot(axW, Cross(u1, u2)).x), VectorSingle(Clamp(Vector3Dot(u1, u2).x, -1.0f, 1.0f))).x;
+                                            const f32 dAng = ATan2(VectorSingle(Dot(axW.xyz, Cross(u1, u2).xyz)), VectorSingle(Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f))).x;
                                             s.q3 = f32x4(s.q3.x + dAng, s.q3.y, s.q3.z, 0.0f);
                                             if(params.enforceLimits)
                                                 this.clampLinkQ3ToLimits(lIdx);
@@ -8543,8 +8543,8 @@ class Articulation{
                                         const VectorSingle u1 = curDir * (1.0f / lc);
                                         const VectorSingle u2 = desDir * (1.0f / ld);
                                         const VectorSingle cr = Cross(u1, u2);
-                                        const f32 sinA = Vector3Length(cr).x;
-                                        const f32 cosA = Clamp(Vector3Dot(u1, u2).x, -1.0f, 1.0f);
+                                        const f32 sinA = Length(cr.xyz);
+                                        const f32 cosA = Clamp(Dot(u1.xyz, u2.xyz), -1.0f, 1.0f);
                                         if(sinA > 1.0e-6f){
                                             const f32 ang = ATan2(VectorSingle(sinA), VectorSingle(cosA)).x;
                                             const VectorSingle dLocalJ = Vector3InverseRotate(cr * (ang / sinA), qJ);
@@ -8554,12 +8554,12 @@ class Articulation{
                                                 const VectorSingle newJRot = SafeNormalizeQuat(QuaternionMultiply(ArticulationQuatFromRotVec(dLocalJ), VectorSingle(s.jointRotation)));
                                                 s.jointRotation = f32x4(newJRot);
                                                 const VectorSingle rv = ArticulationRotVecFromQuat(newJRot);
-                                                s.q3 = f32x4(Vector3Dot(rv, a0).x, Vector3Dot(rv, a1).x, Vector3Dot(rv, a2).x, 0.0f);
+                                                s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
                                             }
                                             else{
                                                 VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
                                                 this.resolveLinkBasis(lIdx, d, a0, a1, a2);
-                                                s.q3 = f32x4(s.q3.x + Vector3Dot(dLocalJ, a0).x, s.q3.y + Vector3Dot(dLocalJ, a1).x, s.q3.z, 0.0f);
+                                                s.q3 = f32x4(s.q3.x + Dot(dLocalJ.xyz, a0.xyz), s.q3.y + Dot(dLocalJ.xyz, a1.xyz), s.q3.z, 0.0f);
                                             }
                                             if(params.enforceLimits)
                                                 this.clampLinkQ3ToLimits(lIdx);
@@ -8580,7 +8580,7 @@ class Articulation{
                             const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(this.linkStates[tIdx].worldTransform.rotation));
                             const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
                             const VectorSingle rotVec = ArticulationRotVecFromQuat(qErr) * rotScale;
-                            const f32 rLen = Vector3Length(rotVec).x;
+                            const f32 rLen = Length(rotVec.xyz);
                             if(rLen > 1.0e-6f){
                                 const VectorSingle dqW = ArticulationQuatFromRotVec(SafeNormalizeVec3(rotVec, VectorSingle(0.0f)) * Min(0.5f, rLen));
                                 if(rootIdx == 0u)
@@ -8597,7 +8597,7 @@ class Articulation{
                             const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(this.linkStates[tIdx].worldTransform.rotation));
                             const VectorSingle qErr = SafeNormalizeQuat(QuaternionMultiply(qTgt, QuaternionConjugate(endRot)));
                             const VectorSingle rotVec = ArticulationRotVecFromQuat(qErr) * rotScale;
-                            if(Vector3LengthSq(rotVec).x <= 1.0e-12f)
+                            if(LengthSq(rotVec.xyz) <= 1.0e-12f)
                                 continue;
                             in Transform3D pXf = this.linkStates[d.parentIndex].worldTransform;
                             const Transform3D jWorld = ComposeTransform(pXf, d.parentToJoint);
@@ -8606,18 +8606,18 @@ class Articulation{
                                 VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
                                 this.resolveLinkBasis(lIdx, d, a0, a1, a2);
                                 const VectorSingle axW = Vector3Rotate(a0, qJ);
-                                const f32 dAng = Clamp(Vector3Dot(rotVec, axW).x, -0.5f, 0.5f);
+                                const f32 dAng = Clamp(Dot(rotVec.xyz, axW.xyz), -0.5f, 0.5f);
                                 s.q3 = f32x4(s.q3.x + dAng, s.q3.y, s.q3.z, 0.0f);
                             }
                             else if(d.jointType == ArticulationJointType::Planar){
                                 VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
                                 this.resolveLinkBasis(lIdx, d, a0, a1, a2);
                                 const VectorSingle ax2W = Vector3Rotate(a2, qJ);
-                                const f32 dAng = Clamp(Vector3Dot(rotVec, ax2W).x, -0.5f, 0.5f);
+                                const f32 dAng = Clamp(Dot(rotVec.xyz, ax2W.xyz), -0.5f, 0.5f);
                                 s.q3 = f32x4(s.q3.x, s.q3.y, s.q3.z + dAng, 0.0f);
                             }
                             else if(d.jointType == ArticulationJointType::Spherical || d.jointType == ArticulationJointType::Universal){
-                                const f32 rLen = Vector3Length(rotVec).x;
+                                const f32 rLen = Length(rotVec.xyz);
                                 const VectorSingle clampedW = SafeNormalizeVec3(rotVec, VectorSingle(0.0f)) * Min(0.5f, rLen);
                                 const VectorSingle dLocalJ = Vector3InverseRotate(clampedW, qJ);
                                 VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
@@ -8626,10 +8626,10 @@ class Articulation{
                                     const VectorSingle newJRot = SafeNormalizeQuat(QuaternionMultiply(ArticulationQuatFromRotVec(dLocalJ), VectorSingle(s.jointRotation)));
                                     s.jointRotation = f32x4(newJRot);
                                     const VectorSingle rv = ArticulationRotVecFromQuat(newJRot);
-                                    s.q3 = f32x4(Vector3Dot(rv, a0).x, Vector3Dot(rv, a1).x, Vector3Dot(rv, a2).x, 0.0f);
+                                    s.q3 = f32x4(Dot(rv.xyz, a0.xyz), Dot(rv.xyz, a1.xyz), Dot(rv.xyz, a2.xyz), 0.0f);
                                 }
                                 else{
-                                    s.q3 = f32x4(s.q3.x + Vector3Dot(dLocalJ, a0).x, s.q3.y + Vector3Dot(dLocalJ, a1).x, s.q3.z, 0.0f);
+                                    s.q3 = f32x4(s.q3.x + Dot(dLocalJ.xyz, a0.xyz), s.q3.y + Dot(dLocalJ.xyz, a1.xyz), s.q3.z, 0.0f);
                                 }
                             }
                             if(params.enforceLimits)
@@ -8771,11 +8771,11 @@ class Articulation{
 
                             const VectorSingle rALoc = Vector3InverseRotate(ptW - posA, rotA);
                             const VectorSingle vPtAL = VectorSingle(this.m_impDv[ia].lin) + Cross(VectorSingle(this.m_impDv[ia].ang), rALoc);
-                            const f32 invA = Max(0.0f, Vector3Dot(nOut, Vector3Rotate(vPtAL, rotA)).x);
+                            const f32 invA = Max(0.0f, Dot(nOut.xyz, Vector3Rotate(vPtAL, rotA).xyz));
 
                             const VectorSingle rBLoc = Vector3InverseRotate(ptW - posB, rotB);
                             const VectorSingle vPtBL = VectorSingle(other.m_impDv[ib].lin) + Cross(VectorSingle(other.m_impDv[ib].ang), rBLoc);
-                            const f32 invB = Max(0.0f, Vector3Dot(-nOut, Vector3Rotate(vPtBL, rotB)).x);
+                            const f32 invB = Max(0.0f, Dot((-nOut).xyz, Vector3Rotate(vPtBL, rotB).xyz));
 
                             const f32 effInvN = invA + invB;
                             if(effInvN <= 1.0e-8f)
@@ -8811,14 +8811,14 @@ class Articulation{
                                 if(this.evaluateWorldImpulseSweep(ia, ptW, t1, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(ib, ptW, -t1, other.m_impU3, other.m_impDv)){
                                     const VectorSingle vt1A = VectorSingle(this.m_impDv[ia].lin) + Cross(VectorSingle(this.m_impDv[ia].ang), rALoc);
                                     const VectorSingle vt1B = VectorSingle(other.m_impDv[ib].lin) + Cross(VectorSingle(other.m_impDv[ib].ang), rBLoc);
-                                    pc.effInvT1 = Max(0.0f, Vector3Dot(t1, Vector3Rotate(vt1A, rotA)).x) + Max(0.0f, Vector3Dot(-t1, Vector3Rotate(vt1B, rotB)).x);
+                                    pc.effInvT1 = Max(0.0f, Dot(t1.xyz, Vector3Rotate(vt1A, rotA).xyz)) + Max(0.0f, Dot((-t1).xyz, Vector3Rotate(vt1B, rotB).xyz));
                                     pc.hasCachedUnitT1 = this.tryStorePgsUnitResponse(nA, true, unitEntriesUsedA, maxUnitEntriesA, pc.unitOffsetT1, pc.unitCountT1);
                                     pc.hasCachedUnitBT1 = other.tryStorePgsUnitResponse(nB, true, unitEntriesUsedB, maxUnitEntriesB, pc.unitOffsetBT1, pc.unitCountBT1);
                                 }
                                 if(this.evaluateWorldImpulseSweep(ia, ptW, t2, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(ib, ptW, -t2, other.m_impU3, other.m_impDv)){
                                     const VectorSingle vt2A = VectorSingle(this.m_impDv[ia].lin) + Cross(VectorSingle(this.m_impDv[ia].ang), rALoc);
                                     const VectorSingle vt2B = VectorSingle(other.m_impDv[ib].lin) + Cross(VectorSingle(other.m_impDv[ib].ang), rBLoc);
-                                    pc.effInvT2 = Max(0.0f, Vector3Dot(t2, Vector3Rotate(vt2A, rotA)).x) + Max(0.0f, Vector3Dot(-t2, Vector3Rotate(vt2B, rotB)).x);
+                                    pc.effInvT2 = Max(0.0f, Dot(t2.xyz, Vector3Rotate(vt2A, rotA).xyz)) + Max(0.0f, Dot((-t2).xyz, Vector3Rotate(vt2B, rotB).xyz));
                                     pc.hasCachedUnitT2 = this.tryStorePgsUnitResponse(nA, true, unitEntriesUsedA, maxUnitEntriesA, pc.unitOffsetT2, pc.unitCountT2);
                                     pc.hasCachedUnitBT2 = other.tryStorePgsUnitResponse(nB, true, unitEntriesUsedB, maxUnitEntriesB, pc.unitOffsetBT2, pc.unitCountBT2);
                                 }
@@ -8848,7 +8848,7 @@ class Articulation{
                 const VectorSingle rBLoc(c.cachedRLocB);
 
                 const VectorSingle vRel = this.linkPointWorldVelocityCached(c.linkIdx, rotA, rALoc) - other.linkPointWorldVelocityCached(c.linkIdxB, rotB, rBLoc);
-                const f32 vRelN = Vector3Dot(vRel, nOut).x;
+                const f32 vRelN = Dot(vRel.xyz, nOut.xyz);
                 f32 targetRelN = 0.0f;
                 if(vRelN < -0.5f && c.lambdaN <= 0.0f)
                     targetRelN = -c.restitution * vRelN;
@@ -8871,8 +8871,8 @@ class Articulation{
                     }
                 }
 
-                const VectorSingle oldLambdaT = VectorSingle(c.lambdaT) - nOut * Vector3Dot(VectorSingle(c.lambdaT), nOut).x;
-                if((c.lambdaN > 0.0f && c.friction > 0.0f) || Vector3LengthSq(oldLambdaT).x > 1.0e-12f){
+                const VectorSingle oldLambdaT = VectorSingle(c.lambdaT) - nOut * Dot(VectorSingle(c.lambdaT).xyz, nOut.xyz);
+                if((c.lambdaN > 0.0f && c.friction > 0.0f) || LengthSq(oldLambdaT.xyz) > 1.0e-12f){
                     VectorSingle t1(0.0f);
                     VectorSingle t2(0.0f);
                     f32 effInv1 = 0.0f;
@@ -8888,12 +8888,12 @@ class Articulation{
                         if(this.evaluateWorldImpulseSweep(c.linkIdx, ptW, t1, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(c.linkIdxB, ptW, -t1, other.m_impU3, other.m_impDv)){
                             const VectorSingle vt1A = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc);
                             const VectorSingle vt1B = VectorSingle(other.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(other.m_impDv[c.linkIdxB].ang), rBLoc);
-                            effInv1 = Max(0.0f, Vector3Dot(t1, Vector3Rotate(vt1A, rotA)).x) + Max(0.0f, Vector3Dot(-t1, Vector3Rotate(vt1B, rotB)).x);
+                            effInv1 = Max(0.0f, Dot(t1.xyz, Vector3Rotate(vt1A, rotA).xyz)) + Max(0.0f, Dot((-t1).xyz, Vector3Rotate(vt1B, rotB).xyz));
                         }
                         if(this.evaluateWorldImpulseSweep(c.linkIdx, ptW, t2, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(c.linkIdxB, ptW, -t2, other.m_impU3, other.m_impDv)){
                             const VectorSingle vt2A = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc);
                             const VectorSingle vt2B = VectorSingle(other.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(other.m_impDv[c.linkIdxB].ang), rBLoc);
-                            effInv2 = Max(0.0f, Vector3Dot(t2, Vector3Rotate(vt2A, rotA)).x) + Max(0.0f, Vector3Dot(-t2, Vector3Rotate(vt2B, rotB)).x);
+                            effInv2 = Max(0.0f, Dot(t2.xyz, Vector3Rotate(vt2A, rotA).xyz)) + Max(0.0f, Dot((-t2).xyz, Vector3Rotate(vt2B, rotB).xyz));
                         }
                     }
 
@@ -8905,7 +8905,7 @@ class Articulation{
                     VectorSingle dLambdaT(0.0f);
                     this.computeClampedTangentImpulseDelta(oldLambdaT, t1, t2, vRelAfter, effInv1, effInv2, 0.0f, 0.0f, limF, limF, newLambdaT, dLambdaT, dLam1, dLam2);
                     c.lambdaT = f32x4(newLambdaT, 0.0f);
-                    const f32 dTSq = Vector3LengthSq(dLambdaT).x;
+                    const f32 dTSq = LengthSq(dLambdaT.xyz);
                     if(dTSq > 1.0e-12f){
                         if(c.hasCachedUnitT1 && c.hasCachedUnitT2 && c.hasCachedUnitBT1 && c.hasCachedUnitBT2){
                             if(Abs(VectorSingle(dLam1)).x > 1.0e-9f){
@@ -8960,7 +8960,7 @@ class Articulation{
                     const VectorSingle rBLoc(c.cachedRLocB);
                     const VectorSingle dispA = Vector3Rotate(VectorSingle(this.m_posDvScratch[c.linkIdx].lin) + Cross(VectorSingle(this.m_posDvScratch[c.linkIdx].ang), rALoc), rotA);
                     const VectorSingle dispB = Vector3Rotate(VectorSingle(this.m_pairPosDvBScratch[c.linkIdxB].lin) + Cross(VectorSingle(this.m_pairPosDvBScratch[c.linkIdxB].ang), rBLoc), rotB);
-                    const f32 penErr = (c.depth - 0.002f) - Vector3Dot(dispA - dispB, nOut).x;
+                    const f32 penErr = (c.depth - 0.002f) - Dot((dispA - dispB).xyz, nOut.xyz);
                     const f32 dPosN = penErr / c.effInvN;
                     const f32 prevP = this.m_pairPosLamAScratch[ci];
                     const f32 nextP = Max(0.0f, prevP + dPosN);
@@ -9063,7 +9063,7 @@ b8 BuildArticulationFromSkeleton(
         const VectorSingle lp(r0.w, r1.w, r2.w, 0.0f);
         const VectorSingle c0 = SafeNormalizeVec3(VectorSingle(r0.x, r1.x, r2.x, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
         const VectorSingle rawC1(r0.y, r1.y, r2.y, 0.0f);
-        const VectorSingle c1 = SafeNormalizeVec3(rawC1 - c0 * Vector3Dot(c0, rawC1).x, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle c1 = SafeNormalizeVec3(rawC1 - c0 * Dot(c0.xyz, rawC1.xyz), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorSingle c2 = SafeNormalizeVec3(Cross(c0, c1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
 
         mut ArticulationLinkDef d = rawLinks[i];
@@ -10540,7 +10540,7 @@ b8 ParseMjcfArticulation(
                     UrdfParseVec3(posS, jPos);
 
                 if(jCnt == 0u){
-                    if(Vector3LengthSq(jPos).x > 1.0e-10f){
+                    if(LengthSq(jPos.xyz) > 1.0e-10f){
                         d.parentToJoint = ComposeTransform(d.parentToJoint, Transform3D(jPos, VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)));
                         d.jointToChild = Transform3D(-jPos, VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
                     }
@@ -10733,12 +10733,12 @@ b8 ParseMjcfArticulation(
                     const VectorSingle b(ftv[3u], ftv[4u], ftv[5u], 0.0f);
                     gPos = (a + b) * 0.5f;
                     const VectorSingle diff = b - a;
-                    const f32 spanLen = Vector3Length(diff).x;
+                    const f32 spanLen = Length(diff.xyz);
                     g.length = Max(1.0e-3f, spanLen);
                     if(spanLen > 1.0e-5f){
                         const VectorSingle dir = diff * (1.0f / spanLen);
                         const VectorSingle fromAxis(0.0f, 0.0f, 1.0f, 0.0f);
-                        const f32 axisDot = Vector3Dot(fromAxis, dir).x;
+                        const f32 axisDot = Dot(fromAxis.xyz, dir.xyz);
                         if(axisDot < -0.9999f)
                             gRot = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
                         else{

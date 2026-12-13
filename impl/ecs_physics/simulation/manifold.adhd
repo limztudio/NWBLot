@@ -329,7 +329,7 @@ Manifold CollideSphereAndHull(
     usize bestFace = 0u;
     for(usize i = 0u; i < hullB.facePlanes.size(); ++i){
         const VectorSingle faceN = VectorSingle(hullB.facePlanes[i].normalOffset, 0.0f);
-        const f32 d = Vector3Dot(faceN, localSphereC).x - hullB.facePlanes[i].normalOffset.w;
+        const f32 d = Dot(faceN.xyz, localSphereC.xyz) - hullB.facePlanes[i].normalOffset.w;
         if(d > totalR + maxDistance)
             return m;
         if(d > maxPlaneDist){
@@ -395,9 +395,9 @@ b8 TryClipSegmentAgainstHullFace(
         const VectorSingle v0(hullB.vertices[he.tail], 0.0f);
         const VectorSingle v1(hullB.vertices[hullB.halfEdges[he.next].tail], 0.0f);
         const VectorSingle sideN = SafeNormalizeVec3(Cross(VectorSingle(v1 - v0, 0.0f), faceN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-        const f32 sideOff = Vector3Dot(sideN, v0).x;
-        const f32 d0 = Vector3Dot(sideN, clip0).x - sideOff;
-        const f32 d1 = Vector3Dot(sideN, clip1).x - sideOff;
+        const f32 sideOff = Dot(sideN.xyz, v0.xyz);
+        const f32 d0 = Dot(sideN.xyz, clip0.xyz) - sideOff;
+        const f32 d1 = Dot(sideN.xyz, clip1.xyz) - sideOff;
         if(d0 > 0.0f && d1 > 0.0f)
             return false;
         if(d0 > 0.0f){
@@ -413,8 +413,8 @@ b8 TryClipSegmentAgainstHullFace(
 
     const f32 faceOff = hullB.facePlanes[bestFace].normalOffset.w;
     const VectorSingle worldN = SafeNormalizeVec3(-Vector3Rotate(faceN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    const f32 sep0 = Vector3Dot(faceN, clip0).x - faceOff - totalR;
-    const f32 sep1 = Vector3Dot(faceN, clip1).x - faceOff - totalR;
+    const f32 sep0 = Dot(faceN.xyz, clip0.xyz) - faceOff - totalR;
+    const f32 sep1 = Dot(faceN.xyz, clip1.xyz) - faceOff - totalR;
     outM.normalTwist = f32x4(worldN, 0.0f);
     u32 count = 0u;
     if(sep0 <= maxDistance){
@@ -423,7 +423,7 @@ b8 TryClipSegmentAgainstHullFace(
         SetManifoldPoint(outM, count, (wpA + wpB) * 0.5f, wpA - posA, wpB - posB, sep0, MakeFeatureId(0u, 0u, 1u, cast<u8>(bestFace)));
         ++count;
     }
-    if(sep1 <= maxDistance && Vector3LengthSq(VectorSingle(clip1 - clip0, 0.0f)).x > s_MinCapsuleLength * s_MinCapsuleLength){
+    if(sep1 <= maxDistance && LengthSq(VectorSingle(clip1 - clip0, 0.0f).xyz) > s_MinCapsuleLength * s_MinCapsuleLength){
         const VectorSingle wpA = TransformPointValues(posB, rotB, clip1) + worldN * capR;
         const VectorSingle wpB = TransformPointValues(posB, rotB, clip1 - faceN * (sep1 + capR));
         SetManifoldPoint(outM, count, (wpA + wpB) * 0.5f, wpA - posA, wpB - posB, sep1, MakeFeatureId(0u, 1u, 1u, cast<u8>(bestFace)));
@@ -477,8 +477,8 @@ Manifold CollideCapsuleAndHull(
     for(usize i = 0u; i < hullB.facePlanes.size(); ++i){
         const VectorSingle faceN = VectorSingle(hullB.facePlanes[i].normalOffset, 0.0f);
         const f32 offset = hullB.facePlanes[i].normalOffset.w;
-        const f32 d1 = Vector3Dot(faceN, l1).x - offset;
-        const f32 d2 = Vector3Dot(faceN, l2).x - offset;
+        const f32 d1 = Dot(faceN.xyz, l1.xyz) - offset;
+        const f32 d2 = Dot(faceN.xyz, l2.xyz) - offset;
         const f32 sep = Min(d1, d2);
         if(sep > totalR + maxDistance)
             return m;
@@ -502,7 +502,7 @@ Manifold CollideCapsuleAndHull(
         const VectorSingle localN = -gjk.normal();
         const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(gjk.normal(), rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorSingle faceN = VectorSingle(hullB.facePlanes[bestFace].normalOffset, 0.0f);
-        if(Vector3Dot(localN, faceN).x > 0.995f && maxFaceSep <= totalR + maxDistance){
+        if(Dot(localN.xyz, faceN.xyz) > 0.995f && maxFaceSep <= totalR + maxDistance){
             if(TryClipSegmentAgainstHullFace(posA, hullB, posB, rotB, l1, l2, bestFace, capR, totalR, maxDistance, m))
                 return m;
         }
@@ -516,7 +516,7 @@ Manifold CollideCapsuleAndHull(
     }
 
     const VectorSingle dSegHull = VectorSingle(l2 - l1, 0.0f);
-    const f32 segHullLenSq = Vector3LengthSq(dSegHull).x;
+    const f32 segHullLenSq = LengthSq(dSegHull.xyz);
     f32 bestEdgeSep = -s_MaxF32;
     VectorSingle bestEdgeOut(0.0f, 1.0f, 0.0f, 0.0f);
     VectorSingle bestEdgeV0(0.0f);
@@ -536,28 +536,28 @@ Manifold CollideCapsuleAndHull(
             if(hasGauss){
                 n0 = VectorSingle(hullB.facePlanes[he.face].normalOffset, 0.0f);
                 n1 = VectorSingle(hullB.facePlanes[twin.face].normalOffset, 0.0f);
-                if(Vector3Dot(n0, dSegHull).x * Vector3Dot(n1, dSegHull).x > 1.0e-5f * segHullLenSq)
+                if(Dot(n0.xyz, dSegHull.xyz) * Dot(n1.xyz, dSegHull.xyz) > 1.0e-5f * segHullLenSq)
                     continue;
             }
             const VectorSingle e0(hullB.vertices[he.tail], 0.0f);
             const VectorSingle e1(hullB.vertices[twin.tail], 0.0f);
             const VectorSingle eDir = VectorSingle(e1 - e0, 0.0f);
             const VectorSingle cr = Cross(dSegHull, eDir);
-            const f32 crLenSq = Vector3LengthSq(cr).x;
-            const f32 normTol = s_ParallelEdgeTol * s_ParallelEdgeTol * Max(segHullLenSq * Vector3LengthSq(eDir).x, 1.0e-12f);
+            const f32 crLenSq = LengthSq(cr.xyz);
+            const f32 normTol = s_ParallelEdgeTol * s_ParallelEdgeTol * Max(segHullLenSq * LengthSq(eDir.xyz), 1.0e-12f);
             if(crLenSq <= normTol)
                 continue;
 
             const VectorSingle axis = cr * Rsqrt(VectorSingle(crLenSq));
             if(hasGauss){
                 const VectorSingle sumN = VectorSingle(n0 + n1, 0.0f);
-                if(Vector3LengthSq(sumN).x > 1.0e-6f){
+                if(LengthSq(sumN.xyz) > 1.0e-6f){
                     VectorSingle outAxis = axis;
-                    if(Vector3Dot(outAxis, sumN).x < 0.0f)
+                    if(Dot(outAxis.xyz, sumN.xyz) < 0.0f)
                         outAxis = -axis;
-                    if(Vector3Dot(outAxis, sumN).x + 1.0e-4f < 1.0f + Vector3Dot(n0, n1).x)
+                    if(Dot(outAxis.xyz, sumN.xyz) + 1.0e-4f < 1.0f + Dot(n0.xyz, n1.xyz))
                         continue;
-                    const f32 sepE = Vector3Dot(outAxis, VectorSingle(l1 - e0, 0.0f)).x;
+                    const f32 sepE = Dot(outAxis.xyz, VectorSingle(l1 - e0, 0.0f).xyz);
                     if(sepE - totalR > maxDistance)
                         return m;
                     if(!hasEdgeCandidate || sepE > bestEdgeSep){
@@ -575,13 +575,13 @@ Manifold CollideCapsuleAndHull(
             f32 hMax = -s_MaxF32;
             f32 hMin = s_MaxF32;
             for(usize vi = 0u; vi < hullB.vertices.size(); ++vi){
-                const f32 p = Vector3Dot(axis, VectorSingle(hullB.vertices[vi], 0.0f)).x;
+                const f32 p = Dot(axis.xyz, VectorSingle(hullB.vertices[vi], 0.0f).xyz);
                 if(p > hMax)
                     hMax = p;
                 if(p < hMin)
                     hMin = p;
             }
-            const f32 cProj = Vector3Dot(axis, l1).x;
+            const f32 cProj = Dot(axis.xyz, l1.xyz);
             const f32 sPos = cProj - hMax;
             const f32 sNeg = hMin - cProj;
 
@@ -595,7 +595,7 @@ Manifold CollideCapsuleAndHull(
             }
             if(sepE - totalR > maxDistance)
                 return m;
-            if(Abs(VectorSingle(Vector3Dot(outAxis, e0).x - supVal)).x <= 1.0e-4f){
+            if(Abs(VectorSingle(Dot(outAxis.xyz, e0.xyz) - supVal)).x <= 1.0e-4f){
                 if(!hasEdgeCandidate || sepE > bestEdgeSep){
                     hasEdgeCandidate = true;
                     bestEdgeSep = sepE;
@@ -631,8 +631,8 @@ Manifold CollideCapsuleAndHull(
 
     const VectorSingle faceN = VectorSingle(hullB.facePlanes[bestFace].normalOffset, 0.0f);
     const f32 faceOff = hullB.facePlanes[bestFace].normalOffset.w;
-    const f32 d1 = Vector3Dot(faceN, l1).x - faceOff;
-    const f32 d2 = Vector3Dot(faceN, l2).x - faceOff;
+    const f32 d1 = Dot(faceN.xyz, l1.xyz) - faceOff;
+    const f32 d2 = Dot(faceN.xyz, l2.xyz) - faceOff;
     const VectorSingle worldOut = SafeNormalizeVec3(Vector3Rotate(faceN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     const VectorSingle nAtoB = -worldOut;
     m.normalTwist = f32x4(nAtoB, 0.0f);
@@ -748,13 +748,13 @@ void CollideSphereAndMeshCore(
                 if(!AabbOverlapsValues(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), queryMin, queryMax))
                     continue;
                 const VectorSingle triN(tri.normal, 0.0f);
-                const f32 signedPlane = Vector3Dot(triN, VectorSingle(lcA - tv0, 0.0f)).x;
+                const f32 signedPlane = Dot(triN.xyz, VectorSingle(lcA - tv0, 0.0f).xyz);
                 if(signedPlane > queryR)
                     continue;
                 if(cullBackFaces && signedPlane < -s_LinearSlop){
                     if(closedMesh && -signedPlane < minBackfaceDist && -signedPlane <= bestSurfaceDist){
                         const VectorSingle backQ = ClosestPointOnTriangleLocal(lcA, tv0, tv1, tv2);
-                        const f32 backDist = Sqrt(Vector3LengthSq(VectorSingle(backQ - lcA, 0.0f)).x);
+                        const f32 backDist = Sqrt(LengthSq(VectorSingle(backQ - lcA, 0.0f).xyz));
                         if(backDist < minBackfaceDist)
                             minBackfaceDist = backDist;
                     }
@@ -764,7 +764,7 @@ void CollideSphereAndMeshCore(
                     continue;
                 VectorSingle qLocal = ClosestPointOnTriangleLocal(lcA, tv0, tv1, tv2);
                 const VectorSingle dLocal = VectorSingle(qLocal - lcA, 0.0f);
-                const f32 distSq = Vector3LengthSq(dLocal).x;
+                const f32 distSq = LengthSq(dLocal.xyz);
                 if(distSq > queryRSq)
                     continue;
 
@@ -773,9 +773,9 @@ void CollideSphereAndMeshCore(
                 VectorSingle nLocal = -triN;
                 if(dist > 1.0e-5f){
                     const VectorSingle candN = SafeNormalizeVec3(dLocal, nLocal);
-                    if(!cullBackFaces && Vector3Dot(candN, triN).x > -0.95f)
+                    if(!cullBackFaces && Dot(candN.xyz, triN.xyz) > -0.95f)
                         nLocal = candN;
-                    else if(cullBackFaces && Vector3Dot(candN, triN).x < 0.0f)
+                    else if(cullBackFaces && Dot(candN.xyz, triN.xyz) < 0.0f)
                         nLocal = candN;
                 }
 
@@ -851,7 +851,7 @@ void CollideSphereAndMeshCore(
             const VectorSingle worldOut = SafeNormalizeVec3(Vector3Rotate(closeN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             const VectorSingle worldN = -worldOut;
             const VectorSingle worldQ = TransformPointValues(posB, rotB, closePt);
-            const f32 interiorDist = Sqrt(Vector3LengthSq(VectorSingle(closePt - lcA, 0.0f)).x);
+            const f32 interiorDist = Sqrt(LengthSq(VectorSingle(closePt - lcA, 0.0f).xyz));
             const f32 interiorSep = -(interiorDist + totalR);
             if(interiorSep <= maxDistance){
                 const VectorSingle candWorldA = wcA + worldN * sphereR;
@@ -923,7 +923,7 @@ b8 ClipSegmentAgainstTriangleEdgePlane(
     mut VectorSingle ioClip1
 ){
     const VectorSingle sideN = NwbPhysicsSafeNormal(Cross(VectorSingle(ev1 - ev0, 0.0f), triNormal), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    const f32 sideOff = Vector3Dot(sideN, ev0).x + s_LinearSlop;
+    const f32 sideOff = Dot(sideN.xyz, ev0.xyz) + s_LinearSlop;
     f32 tMin = 0.0f;
     f32 tMax = 1.0f;
     NwbPhysicsClipSegmentTrianglePlane(ioClip0, ioClip1, sideN, sideOff, tMin, tMax);
@@ -953,7 +953,7 @@ void TryAppendCapsuleTriangleClipPoint(
     mut u32 ioEmitted,
     mut Manifold ioManifold
 ){
-    const f32 planeD = Vector3Dot(triNormal, VectorSingle(clipPt - triVertex, 0.0f)).x;
+    const f32 planeD = Dot(triNormal.xyz, VectorSingle(clipPt - triVertex, 0.0f).xyz);
     f32 ptSep = planeD - totalR;
     if(flippedSide)
         ptSep = -planeD - totalR;
@@ -1009,7 +1009,7 @@ void CollideCapsuleAndMeshCore(
     const b8 cullBackFaces = (closedMesh || meshB.sidedness() == MeshSidedness::SingleSided);
     const VectorSingle fallbackDown(0.0f, -1.0f, 0.0f, 0.0f);
     const VectorSingle seg = VectorSingle(l2 - l1, 0.0f);
-    const f32 segLenSq = Vector3LengthSq(seg).x;
+    const f32 segLenSq = LengthSq(seg.xyz);
     const b8 hasValidSeg = segLenSq > s_MinCapsuleLength * s_MinCapsuleLength;
     VectorSingle segDir(0.0f, 1.0f, 0.0f, 0.0f);
     if(hasValidSeg)
@@ -1049,8 +1049,8 @@ void CollideCapsuleAndMeshCore(
                     continue;
 
                 const VectorSingle triN(tri.normal, 0.0f);
-                const f32 sDist1 = Vector3Dot(triN, VectorSingle(l1 - tv0, 0.0f)).x;
-                const f32 sDist2 = Vector3Dot(triN, VectorSingle(l2 - tv0, 0.0f)).x;
+                const f32 sDist1 = Dot(triN.xyz, VectorSingle(l1 - tv0, 0.0f).xyz);
+                const f32 sDist2 = Dot(triN.xyz, VectorSingle(l2 - tv0, 0.0f).xyz);
                 if(cullBackFaces){
                     if(sDist1 < -s_LinearSlop && sDist2 < -s_LinearSlop){
                         if(closedMesh){
@@ -1082,7 +1082,7 @@ void CollideCapsuleAndMeshCore(
                     continue;
 
                 VectorSingle triDirN = triN;
-                if(!cullBackFaces && Vector3Dot(VectorSingle(lMid - tv0, 0.0f), triN).x < 0.0f)
+                if(!cullBackFaces && Dot(VectorSingle(lMid - tv0, 0.0f).xyz, triN.xyz) < 0.0f)
                     triDirN = -triDirN;
 
                 VectorSingle nLocal = -triDirN;
@@ -1097,7 +1097,7 @@ void CollideCapsuleAndMeshCore(
                     const u8 edgeFlags = meshB.triangleEdgeFlag(ti);
                     VectorSingle smoothedMeshToCap = rawMeshToCapLocal;
                     if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, localPtB, rawMeshToCapLocal, smoothedMeshToCap)){
-                        const f32 planeDist = Vector3Dot(triN, VectorSingle(localPtA - tv0, 0.0f)).x;
+                        const f32 planeDist = Dot(triN.xyz, VectorSingle(localPtA - tv0, 0.0f).xyz);
                         if(planeDist - totalR > maxDistance)
                             continue;
                         sep = planeDist - totalR;
@@ -1110,7 +1110,7 @@ void CollideCapsuleAndMeshCore(
                         candLocalA = localPtA;
                         candLocalB = localPtB;
                     }
-                    if(cullBackFaces && Vector3Dot(nLocal, triDirN).x >= 0.0f)
+                    if(cullBackFaces && Dot(nLocal.xyz, triDirN.xyz) >= 0.0f)
                         continue;
                     if(gjkDist < bestSurfaceDist)
                         bestSurfaceDist = gjkDist;
@@ -1153,7 +1153,7 @@ void CollideCapsuleAndMeshCore(
                     }
 
                     b8 pushedClipped = false;
-                    if(hasValidSeg && Abs(Vector3Dot(nLocal, triN)).x > 0.99f && Abs(Vector3Dot(segDir, triN)).x < 0.08f){
+                    if(hasValidSeg && Abs(Dot(nLocal.xyz, triN.xyz)) > 0.99f && Abs(Dot(segDir.xyz, triN.xyz)) < 0.08f){
                         VectorSingle clip0 = l1;
                         VectorSingle clip1 = l2;
                         if(
@@ -1161,8 +1161,8 @@ void CollideCapsuleAndMeshCore(
                             && ClipSegmentAgainstTriangleEdgePlane(tv1, tv2, triN, clip0, clip1)
                             && ClipSegmentAgainstTriangleEdgePlane(tv2, tv0, triN, clip0, clip1)
                         ){
-                            const b8 flippedSide = Vector3Dot(nLocal, triN).x > 0.0f;
-                            f32 d0 = Vector3Dot(triN, VectorSingle(clip0 - tv0, 0.0f)).x;
+                            const b8 flippedSide = Dot(nLocal.xyz, triN.xyz) > 0.0f;
+                            f32 d0 = Dot(triN.xyz, VectorSingle(clip0 - tv0, 0.0f).xyz);
                             if(flippedSide)
                                 d0 = -d0;
                             const f32 sep0 = d0 - totalR;
@@ -1173,8 +1173,8 @@ void CollideCapsuleAndMeshCore(
                                 PushMeshCandidateWithTris((w0A + w0B) * 0.5f, w0A - posA, w0B - posB, candWorldN, sep0, MakeFeatureId(3u, 0u, 3u, cast<u8>(ti & 0xffu)), s_NullIndex, ti, candidates);
                                 pushedClipped = true;
                             }
-                            if(Vector3LengthSq(VectorSingle(clip1 - clip0, 0.0f)).x > 2.5e-5f){
-                                f32 d1 = Vector3Dot(triN, VectorSingle(clip1 - tv0, 0.0f)).x;
+                            if(LengthSq(VectorSingle(clip1 - clip0, 0.0f).xyz) > 2.5e-5f){
+                                f32 d1 = Dot(triN.xyz, VectorSingle(clip1 - tv0, 0.0f).xyz);
                                 if(flippedSide)
                                     d1 = -d1;
                                 const f32 sep1 = d1 - totalR;
@@ -1237,7 +1237,7 @@ void CollideCapsuleAndMeshCore(
                 VectorSingle cn(0.0f, 1.0f, 0.0f, 0.0f);
                 u32 cTri = 0u;
                 if(FindClosestPointOnClosedMeshFiltered(meshB, pLocal, meshShapeId, triFilter, cp, cn, cTri)){
-                    const f32 dSq = Vector3LengthSq(VectorSingle(cp - pLocal, 0.0f)).x;
+                    const f32 dSq = LengthSq(VectorSingle(cp - pLocal, 0.0f).xyz);
                     if(!foundInt || dSq < bestIntDistSq){
                         foundInt = true;
                         bestIntDistSq = dSq;
@@ -1292,7 +1292,7 @@ void CollideCapsuleAndMeshCore(
         const VectorSingle bt2(bTri.v2, 0.0f);
         const VectorSingle bTriN(bTri.normal, 0.0f);
         const VectorSingle bTriWorldN = SafeNormalizeVec3(Vector3Rotate(bTriN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        if(hasValidSeg && Abs(Vector3Dot(chosenNormal, bTriWorldN)).x > 0.99f && Abs(Vector3Dot(segDir, bTriN)).x < 0.08f){
+        if(hasValidSeg && Abs(Dot(chosenNormal.xyz, bTriWorldN.xyz)) > 0.99f && Abs(Dot(segDir.xyz, bTriN.xyz)) < 0.08f){
             VectorSingle clip0 = l1;
             VectorSingle clip1 = l2;
             if(
@@ -1300,9 +1300,9 @@ void CollideCapsuleAndMeshCore(
                 && ClipSegmentAgainstTriangleEdgePlane(bt1, bt2, bTriN, clip0, clip1)
                 && ClipSegmentAgainstTriangleEdgePlane(bt2, bt0, bTriN, clip0, clip1)
             ){
-                const b8 flippedSide = Vector3Dot(chosenNormal, bTriWorldN).x > 0.0f;
+                const b8 flippedSide = Dot(chosenNormal.xyz, bTriWorldN.xyz) > 0.0f;
                 TryAppendCapsuleTriangleClipPoint(clip0, bt0, bTriN, flippedSide, totalR, capR, maxDistance, posA, posB, rotB, chosenNormal, bestTriIdx, emitted, outManifold);
-                if(Vector3LengthSq(VectorSingle(clip1 - clip0, 0.0f)).x > 2.5e-5f)
+                if(LengthSq(VectorSingle(clip1 - clip0, 0.0f).xyz) > 2.5e-5f)
                     TryAppendCapsuleTriangleClipPoint(clip1, bt0, bTriN, flippedSide, totalR, capR, maxDistance, posA, posB, rotB, chosenNormal, bestTriIdx, emitted, outManifold);
             }
         }
@@ -1405,7 +1405,7 @@ void MatchManifoldImpulses(in Manifold oldManifold, mut Manifold newManifold, in
 
     const VectorSingle oldN = VectorSingle(oldManifold.normal(), 0.0f);
     const VectorSingle newN = VectorSingle(newManifold.normal(), 0.0f);
-    const f32 nDot = Vector3Dot(oldN, newN).x;
+    const f32 nDot = Dot(oldN.xyz, newN.xyz);
     if(nDot > 0.9f){
         b8 hasFriction = (oldManifold.frictionImpulse.x != 0.0f || oldManifold.frictionImpulse.y != 0.0f);
         if(!hasFriction){
@@ -1437,7 +1437,7 @@ void MatchManifoldImpulses(in Manifold oldManifold, mut Manifold newManifold, in
                 }
                 else{
                     const VectorSingle worldF = oldT1 * oldManifold.frictionImpulse.x + oldT2 * oldManifold.frictionImpulse.y;
-                    newManifold.frictionImpulse = f32x2u(Vector3Dot(worldF, newT1).x, Vector3Dot(worldF, newT2).x);
+                    newManifold.frictionImpulse = f32x2u(Dot(worldF.xyz, newT1.xyz), Dot(worldF.xyz, newT2.xyz));
                 }
             }
 
@@ -1452,7 +1452,7 @@ void MatchManifoldImpulses(in Manifold oldManifold, mut Manifold newManifold, in
                     }
                     else{
                         const VectorSingle worldPf = oldT1 * pf.x + oldT2 * pf.y;
-                        newManifold.pointFrictionImpulses[i] = f32x2u(Vector3Dot(worldPf, newT1).x, Vector3Dot(worldPf, newT2).x);
+                        newManifold.pointFrictionImpulses[i] = f32x2u(Dot(worldPf.xyz, newT1.xyz), Dot(worldPf.xyz, newT2.xyz));
                     }
                 }
             }
@@ -1461,7 +1461,7 @@ void MatchManifoldImpulses(in Manifold oldManifold, mut Manifold newManifold, in
         if(hasTwist)
             newManifold.setTwistImpulse(twistImp);
         if(hasRoll)
-            newManifold.setRollingImpulse(rollImp - newN * Vector3Dot(rollImp, newN).x);
+            newManifold.setRollingImpulse(rollImp - newN * Dot(rollImp.xyz, newN.xyz));
     }
 }
 
@@ -1495,11 +1495,11 @@ u32 ClipPolygonAgainstPlane(
         return 0u;
 
     ClipVertex prev = inVerts[inVerts.size() - 1u];
-    f32 prevDist = Vector3Dot(planeNormal, VectorSingle(prev.position, 0.0f)).x - planeOffset;
+    f32 prevDist = Dot(planeNormal.xyz, VectorSingle(prev.position, 0.0f).xyz) - planeOffset;
 
     for(usize i = 0u; i < inVerts.size(); ++i){
         const ClipVertex cur = inVerts[i];
-        const f32 curDist = Vector3Dot(planeNormal, VectorSingle(cur.position, 0.0f)).x - planeOffset;
+        const f32 curDist = Dot(planeNormal.xyz, VectorSingle(cur.position, 0.0f).xyz) - planeOffset;
 
         if(curDist <= 0.0f){
             if(prevDist > 0.0f && outVerts.size() < s_MaxClipPoints)
@@ -1559,7 +1559,7 @@ void ReduceContactPointsTo4(in VectorSingle refNormal, mut FixedVector<ClipVerte
     f32 bestDistSq1 = -1.0f;
     const VectorSingle p0(candidates[idx0].position, 0.0f);
     for(usize i = 0u; i < candidates.size(); ++i){
-        const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(candidates[i].position, 0.0f) - p0, 0.0f)).x;
+        const f32 dSq = LengthSq(VectorSingle(VectorSingle(candidates[i].position, 0.0f) - p0, 0.0f).xyz);
         if(dSq > bestDistSq1){
             bestDistSq1 = dSq;
             idx1 = i;
@@ -1574,7 +1574,7 @@ void ReduceContactPointsTo4(in VectorSingle refNormal, mut FixedVector<ClipVerte
         if(i == idx0 || i == idx1)
             continue;
         const VectorSingle c = Cross(e01, VectorSingle(VectorSingle(candidates[i].position, 0.0f) - p0, 0.0f));
-        const f32 area = Abs(Vector3Dot(c, refNormal)).x;
+        const f32 area = Abs(Dot(c.xyz, refNormal.xyz));
         if(area > bestArea2){
             bestArea2 = area;
             idx2 = i;
@@ -1586,14 +1586,14 @@ void ReduceContactPointsTo4(in VectorSingle refNormal, mut FixedVector<ClipVerte
     u32 fallbackIdx3 = 0u;
     f32 bestFallbackArea = -1.0f;
     const VectorSingle p2(candidates[idx2].position, 0.0f);
-    const f32 baseSign = Vector3Dot(Cross(e01, VectorSingle(p2 - p0, 0.0f)), refNormal).x;
+    const f32 baseSign = Dot(Cross(e01, VectorSingle(p2 - p0, 0.0f)).xyz, refNormal.xyz);
     for(usize i = 0u; i < candidates.size(); ++i){
         if(i == idx0 || i == idx1 || i == idx2)
             continue;
         const VectorSingle pi(candidates[i].position, 0.0f);
-        const f32 a0 = Vector3Dot(Cross(VectorSingle(p1 - p0, 0.0f), VectorSingle(pi - p0, 0.0f)), refNormal).x;
-        const f32 a1 = Vector3Dot(Cross(VectorSingle(p2 - p1, 0.0f), VectorSingle(pi - p1, 0.0f)), refNormal).x;
-        const f32 a2 = Vector3Dot(Cross(VectorSingle(p0 - p2, 0.0f), VectorSingle(pi - p2, 0.0f)), refNormal).x;
+        const f32 a0 = Dot(Cross(VectorSingle(p1 - p0, 0.0f), VectorSingle(pi - p0, 0.0f)).xyz, refNormal.xyz);
+        const f32 a1 = Dot(Cross(VectorSingle(p2 - p1, 0.0f), VectorSingle(pi - p1, 0.0f)).xyz, refNormal.xyz);
+        const f32 a2 = Dot(Cross(VectorSingle(p0 - p2, 0.0f), VectorSingle(pi - p2, 0.0f)).xyz, refNormal.xyz);
         NwbPhysicsUpdateFourthManifoldPoint(a0, a1, a2, baseSign, cast<u32>(i), bestFallbackArea, fallbackIdx3, bestOutsideArea, idx3);
     }
     if(bestOutsideArea < 0.0f)
@@ -1623,7 +1623,7 @@ void ReduceSinglePlaneMeshCandidatesWithScratch(
     verts.clear();
     const usize limit = Min(candidates.size(), cast<usize>(s_MaxClipPoints));
     for(usize i = 0u; i < limit; ++i){
-        if(Vector3Dot(VectorSingle(candidates[i].normal, 0.0f), normal).x <= 0.7f)
+        if(Dot(VectorSingle(candidates[i].normal, 0.0f).xyz, normal.xyz) <= 0.7f)
             continue;
         ClipVertex cv;
         cv.position = f32x3u(VectorSingle(candidates[i].pointSep));
@@ -1703,7 +1703,7 @@ void ReduceMeshCandidatesMultiManifold(
         const f32 sep = candidates[i].pointSep.w;
         if(sep > maxDistance)
             continue;
-        if(Vector3Dot(VectorSingle(candidates[i].normal, 0.0f), normal).x > 0.7f)
+        if(Dot(VectorSingle(candidates[i].normal, 0.0f).xyz, normal.xyz) > 0.7f)
             continue;
         unclaimedMask |= (1ull << cast<u64>(i));
         if(!foundNext || sep < bestSep){
@@ -1736,7 +1736,7 @@ void ReduceMeshCandidatesMultiManifold(
             if((remainingMask & bit) == 0ull)
                 continue;
             remainingMask &= ~bit;
-            if(Vector3Dot(VectorSingle(candidates[i].normal, 0.0f), nextNormal).x > 0.7f){
+            if(Dot(VectorSingle(candidates[i].normal, 0.0f).xyz, nextNormal.xyz) > 0.7f){
                 unclaimedMask &= ~bit;
                 continue;
             }
@@ -1806,21 +1806,21 @@ void OrderPlanarVerticesCcw(in VectorSingle normal, mut FixedVector<ClipVertex, 
     VectorSingle t1(0.0f);
     VectorSingle t2(0.0f);
     ComputeTangentBasisFromUnitNormal(SafeNormalizeVec3(normal, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), t1, t2);
-    if(Vector3Dot(Cross(t1, t2), normal).x < 0.0f)
+    if(Dot(Cross(t1, t2).xyz, normal.xyz) < 0.0f)
         t2 = -t2;
 
     for(usize i = 1u; i < poly.size(); ++i){
         const ClipVertex key = poly[i];
         const VectorSingle pk = VectorSingle(VectorSingle(key.position, 0.0f) - ctr, 0.0f);
-        const f32 kx = Vector3Dot(pk, t1).x;
-        const f32 ky = Vector3Dot(pk, t2).x;
+        const f32 kx = Dot(pk.xyz, t1.xyz);
+        const f32 ky = Dot(pk.xyz, t2.xyz);
         const b8 kh = (ky > 0.0f) || (ky == 0.0f && kx >= 0.0f);
 
         usize j = i;
         while(j > 0u){
             const VectorSingle pj = VectorSingle(VectorSingle(poly[j - 1u].position, 0.0f) - ctr, 0.0f);
-            const f32 jx = Vector3Dot(pj, t1).x;
-            const f32 jy = Vector3Dot(pj, t2).x;
+            const f32 jx = Dot(pj.xyz, t1.xyz);
+            const f32 jy = Dot(pj.xyz, t2.xyz);
             const b8 jh = (jy > 0.0f) || (jy == 0.0f && jx >= 0.0f);
             b8 keyBeforeJ = false;
             if(kh != jh){
@@ -1920,7 +1920,7 @@ void BuildProxyPlanarPatchWorld(
         if(horizSq > 1.0e-8f){
             const VectorSingle radDir = SafeNormalizeVec3(VectorSingle(localN.x, 0.0f, localN.z, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
             const VectorSingle gen = SafeNormalizeVec3(VectorSingle(-radDir.x * r, 2.0f * hh, -radDir.z * r, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            if(Abs(Vector3Dot(localN, gen)).x < 0.08f){
+            if(Abs(Dot(localN.xyz, gen.xyz)) < 0.08f){
                 ClipVertex c0;
                 c0.position = f32x3u(TransformPointValues(xfPos, xfRot, (c + radDir * r - VectorSingle(0.0f, hh, 0.0f, 0.0f) + localN * margin) * s));
                 c0.id0 = 0u;
@@ -1946,11 +1946,11 @@ void BuildProxyPlanarPatchWorld(
         const VectorSingle p2 = VectorSingle(proxy.param1, 0.0f);
         const f32 r2 = margin + proxy.param1.w;
         const VectorSingle dAxis = VectorSingle(p2 - p1, 0.0f);
-        const f32 len = Vector3Length(dAxis).x;
+        const f32 len = Length(dAxis.xyz);
         if(len > Abs(VectorSingle(r1 - r2)).x + 1.0e-4f){
             const VectorSingle u = dAxis * (1.0f / len);
             const f32 targetDot = (r1 - r2) / len;
-            if(Abs(VectorSingle(Vector3Dot(localN, u).x - targetDot)).x < 0.08f){
+            if(Abs(VectorSingle(Dot(localN.xyz, u.xyz) - targetDot)).x < 0.08f){
                 ClipVertex c0;
                 c0.position = f32x3u(TransformPointValues(xfPos, xfRot, (p1 + localN * r1) * s));
                 c0.id0 = 0u;
@@ -1975,19 +1975,19 @@ void BuildProxyPlanarPatchWorld(
 
     f32 maxDot = -s_MaxF32;
     for(usize i = 0u; i < proxy.points.size(); ++i){
-        const f32 d = Vector3Dot(VectorSingle(proxy.points[i], 0.0f) * s, rotLocalN).x;
+        const f32 d = Dot((VectorSingle(proxy.points[i], 0.0f) * s).xyz, rotLocalN.xyz);
         if(d > maxDot)
             maxDot = d;
     }
     const VectorSingle padLocalScaled = (localN * margin) * s;
     for(usize i = 0u; i < proxy.points.size(); ++i){
         const VectorSingle lPtScaled = VectorSingle(proxy.points[i], 0.0f) * s;
-        const f32 d = Vector3Dot(lPtScaled, rotLocalN).x;
+        const f32 d = Dot(lPtScaled.xyz, rotLocalN.xyz);
         if(maxDot - d <= 0.004f){
             const VectorSingle wp = TransformPointValues(xfPos, xfRot, lPtScaled + padLocalScaled) + nOut * (maxDot - d);
             b8 dup = false;
             for(usize j = 0u; j < outPoly.size(); ++j){
-                if(Vector3LengthSq(VectorSingle(wp - VectorSingle(outPoly[j].position, 0.0f), 0.0f)).x <= 1.0e-8f){
+                if(LengthSq(VectorSingle(wp - VectorSingle(outPoly[j].position, 0.0f), 0.0f).xyz) <= 1.0e-8f){
                     dup = true;
                     break;
                 }
@@ -2040,7 +2040,7 @@ void CollectClippedPolygonCandidates(
 ){
     for(usize k = 0u; k < poly.size(); ++k){
         const VectorSingle wA(poly[k].position, 0.0f);
-        const f32 sepK = Vector3Dot(VectorSingle(wA - vBRef, 0.0f), nPolyB).x;
+        const f32 sepK = Dot(VectorSingle(wA - vBRef, 0.0f).xyz, nPolyB.xyz);
         if(sepK <= maxDistance){
             const VectorSingle wB = wA + nAtoB * sepK;
             PushMeshCandidate((wA + wB) * 0.5f, wA - posA, wB - posB, nAtoB, sepK, MakeFeatureId(5u, poly[k].id0, 5u, poly[k].id1), outCandidates);
@@ -2085,7 +2085,7 @@ Manifold CollideConvexProxyViewsFromGjk(
             u8 idxB = 0xffu;
             wA0 = TransformPointValues(posA, rotA, ComputeProxyViewSupport(proxyA, Vector3InverseRotate(nAtoB, rotA), idxA)) + nAtoB * proxyA.radius;
             wB0 = TransformPointValues(posB, rotB, ComputeProxyViewSupport(proxyB, Vector3InverseRotate(-nAtoB, rotB), idxB)) - nAtoB * proxyB.radius;
-            baseSep = Vector3Dot(VectorSingle(wB0 - wA0, 0.0f), nAtoB).x;
+            baseSep = Dot(VectorSingle(wB0 - wA0, 0.0f).xyz, nAtoB.xyz);
             if(baseSep > 0.0f)
                 baseSep = -baseSep;
         }
@@ -2110,7 +2110,7 @@ Manifold CollideConvexProxyViewsFromGjk(
             const VectorSingle ev0(patchB[ei].position, 0.0f);
             const VectorSingle ev1(patchB[(ei + 1u) % patchB.size()].position, 0.0f);
             const VectorSingle sideN = SafeNormalizeVec3(Cross(VectorSingle(ev1 - ev0, 0.0f), nPolyB), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-            const f32 sideOff = Vector3Dot(sideN, ev0).x + s_LinearSlop;
+            const f32 sideOff = Dot(sideN.xyz, ev0.xyz) + s_LinearSlop;
             if(useA){
                 if(ClipPolygonAgainstPlane(patchA, sideN, sideOff, cast<u8>(ei & 0xffu), workB) == 0u){
                     clipEmpty = true;
@@ -2142,11 +2142,11 @@ Manifold CollideConvexProxyViewsFromGjk(
             endPts[0u] = f32x4(c0, 0.0f);
             endPts[1u] = f32x4(c1, 0.0f);
             usize cnt = 1u;
-            if(Vector3LengthSq(VectorSingle(c1 - c0, 0.0f)).x > 2.5e-5f)
+            if(LengthSq(VectorSingle(c1 - c0, 0.0f).xyz) > 2.5e-5f)
                 cnt = 2u;
             for(usize k = 0u; k < cnt; ++k){
                 const VectorSingle wA = VectorSingle(endPts[k]);
-                const f32 sepK = Vector3Dot(VectorSingle(wA - vBRef, 0.0f), -nAtoB).x;
+                const f32 sepK = Dot(VectorSingle(wA - vBRef, 0.0f).xyz, (-nAtoB).xyz);
                 if(sepK <= maxDistance){
                     const VectorSingle wB = wA + nAtoB * sepK;
                     PushMeshCandidate((wA + wB) * 0.5f, wA - posA, wB - posB, nAtoB, sepK, MakeFeatureId(5u, cast<u8>(k), 5u, 0u), candidates);
@@ -2163,11 +2163,11 @@ Manifold CollideConvexProxyViewsFromGjk(
             endPts[0u] = f32x4(c0, 0.0f);
             endPts[1u] = f32x4(c1, 0.0f);
             usize cnt = 1u;
-            if(Vector3LengthSq(VectorSingle(c1 - c0, 0.0f)).x > 2.5e-5f)
+            if(LengthSq(VectorSingle(c1 - c0, 0.0f).xyz) > 2.5e-5f)
                 cnt = 2u;
             for(usize k = 0u; k < cnt; ++k){
                 const VectorSingle wB = VectorSingle(endPts[k]);
-                const f32 sepK = Vector3Dot(VectorSingle(wB - vARef, 0.0f), nAtoB).x;
+                const f32 sepK = Dot(VectorSingle(wB - vARef, 0.0f).xyz, nAtoB.xyz);
                 if(sepK <= maxDistance){
                     const VectorSingle wA = wB - nAtoB * sepK;
                     PushMeshCandidate((wA + wB) * 0.5f, wA - posA, wB - posB, nAtoB, sepK, MakeFeatureId(5u, 0u, 5u, cast<u8>(k)), candidates);
@@ -2220,8 +2220,8 @@ Manifold CollideConvexProxyVsFinitePlaneSlab(
 ){
     const VectorSingle proxyCenterW = TransformPointValues(posA, rotA, ComputeProxyViewCenter(proxyA));
     const VectorSingle relC = VectorSingle(proxyCenterW - worldPlanePt, 0.0f);
-    const f32 cu = Vector3Dot(relC, wt1).x;
-    const f32 cv = Vector3Dot(relC, wt2).x;
+    const f32 cu = Dot(relC.xyz, wt1.xyz);
+    const f32 cv = Dot(relC.xyz, wt2.xyz);
     const f32 reach = ComputeProxyViewBoundingRadius(proxyA, ComputeProxyViewCenter(proxyA)) + maxDistance + 0.1f;
     const f32 hx = planeB.halfExtent.x;
     const f32 hz = planeB.halfExtent.z;
@@ -2278,7 +2278,7 @@ Manifold CollideConvexProxyVsPlane(
     VectorSingle effPlanePt = worldPlanePt;
     if(isFinitePlane){
         const VectorSingle proxyCenterW = TransformPointValues(posA, rotA, ComputeProxyViewCenter(proxyA));
-        const f32 centerSigned = Vector3Dot(VectorSingle(proxyCenterW - worldPlanePt, 0.0f), worldPlaneN).x;
+        const f32 centerSigned = Dot(VectorSingle(proxyCenterW - worldPlanePt, 0.0f).xyz, worldPlaneN.xyz);
         if(centerSigned < -s_FinitePlaneHalfThickness){
             effPlaneN = -worldPlaneN;
             effPlanePt = worldPlanePt - worldPlaneN * s_FinitePlaneThickness;
@@ -2291,10 +2291,10 @@ Manifold CollideConvexProxyVsPlane(
 
     if(isFinitePlane && patchA.size() >= 3u){
         Array<f32x4, 4u> clipPlanes;
-        clipPlanes[0u] = f32x4(-wt1, Vector3Dot(-wt1, effPlanePt).x + planeB.halfExtent.x + s_LinearSlop);
-        clipPlanes[1u] = f32x4(wt1, Vector3Dot(wt1, effPlanePt).x + planeB.halfExtent.x + s_LinearSlop);
-        clipPlanes[2u] = f32x4(-wt2, Vector3Dot(-wt2, effPlanePt).x + planeB.halfExtent.z + s_LinearSlop);
-        clipPlanes[3u] = f32x4(wt2, Vector3Dot(wt2, effPlanePt).x + planeB.halfExtent.z + s_LinearSlop);
+        clipPlanes[0u] = f32x4(-wt1, Dot((-wt1).xyz, effPlanePt.xyz) + planeB.halfExtent.x + s_LinearSlop);
+        clipPlanes[1u] = f32x4(wt1, Dot(wt1.xyz, effPlanePt.xyz) + planeB.halfExtent.x + s_LinearSlop);
+        clipPlanes[2u] = f32x4(-wt2, Dot((-wt2).xyz, effPlanePt.xyz) + planeB.halfExtent.z + s_LinearSlop);
+        clipPlanes[3u] = f32x4(wt2, Dot(wt2.xyz, effPlanePt.xyz) + planeB.halfExtent.z + s_LinearSlop);
         FixedVector<ClipVertex, s_MaxClipPoints> scratch;
         for(u32 pi = 0u; pi < 4u; ++pi){
             const VectorSingle pN(clipPlanes[pi], 0.0f);
@@ -2318,10 +2318,10 @@ Manifold CollideConvexProxyVsPlane(
         const VectorSingle p1(patchA[1u].position, 0.0f);
         const VectorSingle r0 = VectorSingle(p0 - effPlanePt, 0.0f);
         const VectorSingle r1 = VectorSingle(p1 - effPlanePt, 0.0f);
-        const f32 u0 = Vector3Dot(r0, wt1).x;
-        const f32 u1 = Vector3Dot(r1, wt1).x;
-        const f32 v0 = Vector3Dot(r0, wt2).x;
-        const f32 v1 = Vector3Dot(r1, wt2).x;
+        const f32 u0 = Dot(r0.xyz, wt1.xyz);
+        const f32 u1 = Dot(r1.xyz, wt1.xyz);
+        const f32 v0 = Dot(r0.xyz, wt2.xyz);
+        const f32 v1 = Dot(r1.xyz, wt2.xyz);
         const f32 hx = planeB.halfExtent.x + s_LinearSlop;
         const f32 hz = planeB.halfExtent.z + s_LinearSlop;
         f32 tMin = 0.0f;
@@ -2381,9 +2381,9 @@ Manifold CollideConvexProxyVsPlane(
     if(isFinitePlane && proxyA.kind == ProxyKind::PointCloud && proxyA.points.size() == 1u && proxyA.scaleMinMargin.w < 0.0f){
         const VectorSingle wCenter = TransformPointValues(posA, rotA, VectorSingle(proxyA.points[0u], 0.0f));
         const VectorSingle relC = VectorSingle(wCenter - worldPlanePt, 0.0f);
-        const f32 cu = Vector3Dot(relC, wt1).x;
-        const f32 cn = Vector3Dot(relC, worldPlaneN).x;
-        const f32 cv = Vector3Dot(relC, wt2).x;
+        const f32 cu = Dot(relC.xyz, wt1.xyz);
+        const f32 cn = Dot(relC.xyz, worldPlaneN.xyz);
+        const f32 cv = Dot(relC.xyz, wt2.xyz);
         const VectorSingle absUV = Abs(VectorSingle(cu, cv, 0.0f, 0.0f));
         if(absUV.x > planeB.halfExtent.x || absUV.y > planeB.halfExtent.z){
             const f32 clU = Clamp(cu, -planeB.halfExtent.x, planeB.halfExtent.x);
@@ -2391,7 +2391,7 @@ Manifold CollideConvexProxyVsPlane(
             const f32 clV = Clamp(cv, -planeB.halfExtent.z, planeB.halfExtent.z);
             const VectorSingle closestOnSlab = worldPlanePt + wt1 * clU + worldPlaneN * clN + wt2 * clV;
             const VectorSingle toCenter = VectorSingle(wCenter - closestOnSlab, 0.0f);
-            const f32 distSq = Vector3LengthSq(toCenter).x;
+            const f32 distSq = LengthSq(toCenter.xyz);
             const f32 maxR = proxyA.radius + maxDistance;
             if(distSq <= maxR * maxR){
                 const f32 dist = Sqrt(distSq);
@@ -2412,11 +2412,11 @@ Manifold CollideConvexProxyVsPlane(
         const VectorSingle wA(patchA[i].position, 0.0f);
         const VectorSingle rel = VectorSingle(wA - effPlanePt, 0.0f);
         if(isFinitePlane && patchA.size() == 1u){
-            const VectorSingle absRel = Abs(VectorSingle(Vector3Dot(rel, wt1).x, Vector3Dot(rel, wt2).x, 0.0f, 0.0f));
+            const VectorSingle absRel = Abs(VectorSingle(Dot(rel.xyz, wt1.xyz), Dot(rel.xyz, wt2.xyz), 0.0f, 0.0f));
             if(absRel.x > planeB.halfExtent.x + s_LinearSlop || absRel.y > planeB.halfExtent.z + s_LinearSlop)
                 continue;
         }
-        const f32 sep = Vector3Dot(rel, effPlaneN).x;
+        const f32 sep = Dot(rel.xyz, effPlaneN.xyz);
         if(sep <= maxDistance){
             const VectorSingle wB = wA - effPlaneN * sep;
             PushMeshCandidate((wA + wB) * 0.5f, wA - posA, wB - posB, nAtoB, sep, MakeFeatureId(5u, patchA[i].id0, 6u, 0u), candidates);
@@ -2494,7 +2494,7 @@ void BuildConvexProxyAndMeshCandidates(
                 if(!AabbOverlapsValues(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), queryMin, queryMax))
                     continue;
                 const VectorSingle triN(tri.normal, 0.0f);
-                if(cullBackFaces && Vector3Dot(triN, VectorSingle(shapeCenterB - tv0, 0.0f)).x < -cullR - s_LinearSlop)
+                if(cullBackFaces && Dot(triN.xyz, VectorSingle(shapeCenterB - tv0, 0.0f).xyz) < -cullR - s_LinearSlop)
                     continue;
 
                 Array<f32x3u, 3u> triPts;
@@ -2517,7 +2517,7 @@ void BuildConvexProxyAndMeshCandidates(
                         VectorSingle smoothedMeshToA = rawMeshToA;
                         const VectorSingle localTriPtB = localPtB - rawMeshToA * meshR;
                         if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, localTriPtB, rawMeshToA, smoothedMeshToA)){
-                            const f32 signedPlane = Vector3Dot(triN, VectorSingle(localPtA - tv0, 0.0f)).x - meshR;
+                            const f32 signedPlane = Dot(triN.xyz, VectorSingle(localPtA - tv0, 0.0f).xyz) - meshR;
                             if(signedPlane > maxDistance)
                                 continue;
                             sep = signedPlane;
@@ -2525,7 +2525,7 @@ void BuildConvexProxyAndMeshCandidates(
                             localPtB = localPtA + candLocalN * sep;
                         }
                     }
-                    if(cullBackFaces && Vector3Dot(candLocalN, triN).x >= 0.0f)
+                    if(cullBackFaces && Dot(candLocalN.xyz, triN.xyz) >= 0.0f)
                         continue;
                     const VectorSingle candN = SafeNormalizeVec3(Vector3Rotate(candLocalN, rotB), fallbackUp);
                     const VectorSingle worldAncB = Vector3Rotate(localPtB, rotB);
@@ -2565,7 +2565,7 @@ void BuildConvexProxyAndMeshCandidates(
             const VectorSingle worldSurf = TransformPointValues(posB, rotB, closePt);
             const VectorSingle worldOutN = SafeNormalizeVec3(Vector3Rotate(closeN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             const VectorSingle nAtoBFallback = -worldOutN;
-            const f32 centerDist = Vector3Length(VectorSingle(worldSurf - worldCenter, 0.0f)).x;
+            const f32 centerDist = Length(VectorSingle(worldSurf - worldCenter, 0.0f).xyz);
             const VectorSingle candAncA = (worldCenter - worldOutN * proxyA.radius) - posA;
             const VectorSingle candAncB = (worldSurf + worldOutN * meshR) - posB;
             const f32 sep = -(centerDist + totalR);
@@ -2709,7 +2709,7 @@ void CollideConvexProxyAndChainMultiWithScale(
                     vNext = vNext * scaleB;
                 }
                 const VectorSingle edge = VectorSingle(v2 - v1, 0.0f);
-                const f32 segLenSq = Vector3LengthSq(edge).x;
+                const f32 segLenSq = LengthSq(edge.xyz);
                 if(segLenSq <= s_NormalizeEpsilonSq)
                     continue;
                 const f32 segLen = Sqrt(VectorSingle(segLenSq)).x;
@@ -2739,27 +2739,27 @@ void CollideConvexProxyAndChainMultiWithScale(
                     const VectorSingle localPtB = InverseTransformPointValues(posB, rotB, worldPtB);
                     const VectorSingle localOut = SafeNormalizeVec3(Vector3InverseRotate(-nAtoB, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                     const VectorSingle coreOnSeg = localPtB - localOut * chainR;
-                    const f32 proj = Vector3Dot(VectorSingle(coreOnSeg - v1, 0.0f), tCurr).x;
+                    const f32 proj = Dot(VectorSingle(coreOnSeg - v1, 0.0f).xyz, tCurr.xyz);
 
                     b8 clamped = false;
                     VectorSingle smoothedOut = localOut;
-                    if(hasPrev && proj <= 1.0e-3f && Vector3Dot(localOut, tCurr).x < -1.0e-4f && Vector3Dot(localOut, tPrev).x < 0.0f){
-                        const VectorSingle perp = localOut - tCurr * Vector3Dot(localOut, tCurr).x;
-                        if(Vector3LengthSq(perp).x > s_NormalizeEpsilonSq){
+                    if(hasPrev && proj <= 1.0e-3f && Dot(localOut.xyz, tCurr.xyz) < -1.0e-4f && Dot(localOut.xyz, tPrev.xyz) < 0.0f){
+                        const VectorSingle perp = localOut - tCurr * Dot(localOut.xyz, tCurr.xyz);
+                        if(LengthSq(perp.xyz) > s_NormalizeEpsilonSq){
                             smoothedOut = SafeNormalizeVec3(perp, localOut);
                             clamped = true;
                         }
                     }
-                    else if(hasNext && proj >= segLen - 1.0e-3f && Vector3Dot(localOut, tCurr).x > 1.0e-4f && Vector3Dot(localOut, tNext).x > 0.0f){
-                        const VectorSingle perp = localOut - tCurr * Vector3Dot(localOut, tCurr).x;
-                        if(Vector3LengthSq(perp).x > s_NormalizeEpsilonSq){
+                    else if(hasNext && proj >= segLen - 1.0e-3f && Dot(localOut.xyz, tCurr.xyz) > 1.0e-4f && Dot(localOut.xyz, tNext.xyz) > 0.0f){
+                        const VectorSingle perp = localOut - tCurr * Dot(localOut.xyz, tCurr.xyz);
+                        if(LengthSq(perp.xyz) > s_NormalizeEpsilonSq){
                             smoothedOut = SafeNormalizeVec3(perp, localOut);
                             clamped = true;
                         }
                     }
 
                     if(clamped){
-                        const f32 adjSep = Vector3Dot(smoothedOut, VectorSingle(localPtA - v1, 0.0f)).x - chainR;
+                        const f32 adjSep = Dot(smoothedOut.xyz, VectorSingle(localPtA - v1, 0.0f).xyz) - chainR;
                         if(adjSep > maxDistance)
                             continue;
                         sep = adjSep;
@@ -2994,7 +2994,7 @@ void CollideSdfAndSdfMulti(
     VectorSingle relPosBtoA(0.0f);
     VectorSingle relRotBtoA(0.0f, 0.0f, 0.0f, 1.0f);
     RelativeTransformValues(posA, rotA, posB, rotB, relPosBtoA, relRotBtoA);
-    const f32 surfBandA = Vector3Length(VectorSingle(sdfA.cellSize, 0.0f)).x;
+    const f32 surfBandA = Length(VectorSingle(sdfA.cellSize, 0.0f).xyz);
     VectorSingle bInAMin(0.0f);
     VectorSingle bInAMax(0.0f);
     TransformLocalAabbValuesToWorld(bMinB, bMaxB, maxDistance + surfBandA, relPosBtoA, relRotBtoA, bInAMin, bInAMax);
@@ -3144,7 +3144,7 @@ void CollideSdfAndMeshMulti(
                     if(sep > maxDistance)
                         continue;
                     const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(gA, rotA), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
-                    if(cullBackFaces && Vector3Dot(nAtoB, worldTriN).x >= 0.0f)
+                    if(cullBackFaces && Dot(nAtoB.xyz, worldTriN.xyz) >= 0.0f)
                         continue;
                     const VectorSingle worldPtA = TransformPointValues(posA, rotA, ptInA - gA * distA);
                     const VectorSingle worldPtB = TransformPointValues(posB, rotB, sLocal) - nAtoB * meshR;

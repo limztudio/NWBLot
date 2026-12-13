@@ -26,8 +26,7 @@ NWB_ADHD_BEGIN
     if(SimdExpressionAnalysis::TryMatchSingleLaneAccess(&scalarExpr, laneBase, laneIdx) && laneBase && laneBase->resolvedSimdType == simdType)
         return true;
     if(scalarExpr.kind == ExprKind::Call && scalarExpr.isBuiltinCall && scalarExpr.lhs && scalarExpr.lhs->kind == ExprKind::Identifier){
-        const MStringView callee = scalarExpr.lhs->text;
-        if(!MapSimdScalarReductionSuffix(callee).empty() && !scalarExpr.arguments.empty() && scalarExpr.arguments[0]){
+        if(!SimdScalarReductionSuffixForCall(scalarExpr).empty() && !scalarExpr.arguments.empty() && scalarExpr.arguments[0]){
             const MStringView argSimd = scalarExpr.arguments[0]->resolvedSimdType;
             if(IsRegisterPromotableSimdType(argSimd) && IsDoubleSimdType(argSimd) == isDouble)
                 return true;

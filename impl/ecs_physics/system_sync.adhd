@@ -25,7 +25,7 @@ Transform3D InterpolatePhysicsTransform(in Transform3D prevXf, in Transform3D cu
         return currXf;
     VectorSingle q0 = SafeNormalizeQuat(VectorSingle(prevXf.rotation));
     VectorSingle q1 = SafeNormalizeQuat(VectorSingle(currXf.rotation));
-    if(Vector4Dot(q0, q1).x < 0.0f)
+    if(Dot(q0, q1) < 0.0f)
         q1 = -q1;
     const VectorSingle tVec(clampedAlpha);
     const VectorSingle pos = Lerp(VectorSingle(prevXf.position), VectorSingle(currXf.position), tVec);
@@ -1023,7 +1023,7 @@ b8 EcsVec3NearlyEqual(in VectorSingle a, in VectorSingle b, in f32 eps){
 
 b8 EcsTransformsNearlyEqual(in Transform3D a, in Transform3D b){
     const b8 posEq = EcsVec3NearlyEqual(VectorSingle(a.position), VectorSingle(b.position), 1.0e-5f);
-    const f32 qDot = Abs(Vector4Dot(VectorSingle(a.rotation), VectorSingle(b.rotation))).x;
+    const f32 qDot = Abs(Dot(VectorSingle(a.rotation), VectorSingle(b.rotation)));
     return posEq && qDot >= 0.99999f;
 }
 
@@ -1035,7 +1035,7 @@ b8 EcsTransformMatchesSynced(in TransformComponent xf, in Transform3D syncedXf){
     if(EcsVec4NearlyEqual(rawQ, synQ, 1.0e-5f) || EcsVec4NearlyEqual(rawQ, -synQ, 1.0e-5f))
         return true;
     const VectorSingle normQ = SafeNormalizeQuat(rawQ);
-    const f32 qDot = Abs(Vector4Dot(normQ, synQ)).x;
+    const f32 qDot = Abs(Dot(normQ, synQ));
     return qDot >= 0.99999f;
 }
 
@@ -2314,13 +2314,13 @@ void ComputeScaledCylinderOrConeParams(
 
 f32 ComputePerpendicularCapsuleScale(in VectorSingle axisDir, in VectorSingle absScale){
     VectorSingle refAxis(1.0f, 0.0f, 0.0f, 0.0f);
-    if(Abs(Vector3Dot(axisDir, refAxis)).x > 0.9f)
+    if(Abs(Dot(axisDir.xyz, refAxis.xyz)) > 0.9f)
         refAxis = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     const VectorSingle t1 = SafeNormalizeVec3(Cross(refAxis, axisDir), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     const VectorSingle t2 = SafeNormalizeVec3(Cross(axisDir, t1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     return Max(
-        Vector3Length(VectorSetW(t1 * absScale, 0.0f)).x,
-        Vector3Length(VectorSetW(t2 * absScale, 0.0f)).x
+        Length(VectorSetW(t1 * absScale, 0.0f).xyz),
+        Length(VectorSetW(t2 * absScale, 0.0f).xyz)
     );
 }
 
@@ -2466,7 +2466,7 @@ Expected<HullShape> BuildEcsHullShape(in ColliderShapeEntry entry, in Span<f32x4
     if(!boxHull.has_value())
         return boxHull;
 
-    const b8 hasOffset = (Vector3LengthSq(scaledOffset).x > 1.0e-10f);
+    const b8 hasOffset = (LengthSq(scaledOffset.xyz) > 1.0e-10f);
     if(hasRot || hasOffset){
         mut HullShape h = boxHull.value();
         if(hasRot){
@@ -2475,7 +2475,7 @@ Expected<HullShape> BuildEcsHullShape(in ColliderShapeEntry entry, in Span<f32x4
                 h.vertices[vi] = f32x3u(Vector3Rotate(VectorSingle(h.vertices[vi], 0.0f), localRot) + scaledOffset);
             for(usize fi = 0u; fi < h.facePlanes.size(); ++fi){
                 const VectorSingle rotN = SafeNormalizeVec3(Vector3Rotate(VectorSingle(h.facePlanes[fi].normalOffset), localRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                const f32 d = h.facePlanes[fi].normalOffset.w + Vector3Dot(rotN, scaledOffset).x;
+                const f32 d = h.facePlanes[fi].normalOffset.w + Dot(rotN.xyz, scaledOffset.xyz);
                 h.facePlanes[fi] = Plane3D(rotN, d);
             }
         }
@@ -2484,7 +2484,7 @@ Expected<HullShape> BuildEcsHullShape(in ColliderShapeEntry entry, in Span<f32x4
                 h.vertices[vi] = f32x3u(VectorSingle(h.vertices[vi], 0.0f) + scaledOffset);
             for(usize fi = 0u; fi < h.facePlanes.size(); ++fi){
                 const VectorSingle n = VectorSingle(h.facePlanes[fi].normalOffset);
-                const f32 d = h.facePlanes[fi].normalOffset.w + Vector3Dot(n, scaledOffset).x;
+                const f32 d = h.facePlanes[fi].normalOffset.w + Dot(n.xyz, scaledOffset.xyz);
                 h.facePlanes[fi] = Plane3D(n, d);
             }
         }
@@ -2501,7 +2501,7 @@ b8 ShouldApplyColliderRotationInLocalTransform(in ColliderShapeEntry entry){
     if(entry.shapeType == ShapeType::Cylinder || entry.shapeType == ShapeType::Cone || entry.shapeType == ShapeType::Heightfield)
         return hasRot;
     if(entry.shapeType == ShapeType::Compound || entry.shapeType == ShapeType::Scaled || entry.shapeType == ShapeType::Sdf)
-        return hasRot || Vector3LengthSq(VectorSingle(entry.center)).x > 1.0e-10f;
+        return hasRot || LengthSq(VectorSingle(entry.center).xyz) > 1.0e-10f;
     return false;
 }
 
@@ -2545,8 +2545,8 @@ Expected<PlaneShape> BuildEcsPlaneShape(in ColliderShapeEntry entry, in VectorSi
     const VectorSingle invScaledN = VectorSetW(n / signedScale, 0.0f);
     const VectorSingle unitN = SafeNormalizeVec3(invScaledN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     const VectorSingle scaledCenter = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
-    const f32 scaleLen = Vector3Length(VectorSetW(n * signedScale, 0.0f)).x;
-    const f32 offset = entry.planeNormalOffset.w * Max(scaleLen, 1.0e-4f) + Vector3Dot(unitN, scaledCenter).x;
+    const f32 scaleLen = Length(VectorSetW(n * signedScale, 0.0f).xyz);
+    const f32 offset = entry.planeNormalOffset.w * Max(scaleLen, 1.0e-4f) + Dot(unitN.xyz, scaledCenter.xyz);
     const VectorSingle absScale = Abs(signedScale);
     const VectorSingle halfExt = Max(VectorSingle(entry.halfExtents.x * absScale.x, 0.0f, entry.halfExtents.z * absScale.z, 0.0f), VectorSingle(0.0f));
     return MakePlaneShape(unitN, offset, halfExt);
@@ -2646,7 +2646,7 @@ Expected<HullShape> TransformEcsHullShape(
             for(usize fi = 0u; fi < dst.facePlanes.size(); ++fi){
                 in Plane3D pl = dst.facePlanes[fi];
                 const VectorSingle rotN = SafeNormalizeVec3(Vector3Rotate(VectorSingle(pl.normalOffset), localRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                const f32 d = pl.normalOffset.w * sx + Vector3Dot(rotN, scaledOffset).x;
+                const f32 d = pl.normalOffset.w * sx + Dot(rotN.xyz, scaledOffset.xyz);
                 dst.facePlanes[fi] = Plane3D(rotN, d);
             }
             const VectorSingle c0 = assetHull.centroid();
@@ -2667,7 +2667,7 @@ Expected<HullShape> TransformEcsHullShape(
             for(usize fi = 0u; fi < dst.facePlanes.size(); ++fi){
                 in Plane3D pl = dst.facePlanes[fi];
                 const VectorSingle n = VectorSingle(pl.normalOffset);
-                const f32 d = pl.normalOffset.w * sx + Vector3Dot(n, scaledOffset).x;
+                const f32 d = pl.normalOffset.w * sx + Dot(n.xyz, scaledOffset.xyz);
                 dst.facePlanes[fi] = Plane3D(n, d);
             }
             dst.centroidRadius = f32x4(assetHull.centroid() * sx + scaledOffset, Max(Max(assetHull.radius(), entry.skinRadius) * sx, 0.0f));
@@ -2888,9 +2888,9 @@ u32 AppendUniqueTransformedMeshVertex(
     const VectorSingle p = VectorSingle(rawPos, 0.0f);
     if(hasRot){
         outVerts.push_back(f32x4(
-            Vector3Dot(row0, p).x + scaledOffset.x,
-            Vector3Dot(row1, p).x + scaledOffset.y,
-            Vector3Dot(row2, p).x + scaledOffset.z,
+            Dot(row0.xyz, p.xyz) + scaledOffset.x,
+            Dot(row1.xyz, p.xyz) + scaledOffset.y,
+            Dot(row2.xyz, p.xyz) + scaledOffset.z,
             0.0f
         ));
     }
@@ -3028,9 +3028,9 @@ b8 PrepareEcsMeshColliderGeometry(
                     const VectorSingle v0 = VectorSingle(sTri.v0, 0.0f);
                     const VectorSingle v1 = VectorSingle(sTri.v1, 0.0f);
                     const VectorSingle v2 = VectorSingle(sTri.v2, 0.0f);
-                    dTri.v0 = f32x3u(VectorSingle(Vector3Dot(row0, v0).x + scaledOffset.x, Vector3Dot(row1, v0).x + scaledOffset.y, Vector3Dot(row2, v0).x + scaledOffset.z, 0.0f));
-                    dTri.v1 = f32x3u(VectorSingle(Vector3Dot(row0, v1).x + scaledOffset.x, Vector3Dot(row1, v1).x + scaledOffset.y, Vector3Dot(row2, v1).x + scaledOffset.z, 0.0f));
-                    dTri.v2 = f32x3u(VectorSingle(Vector3Dot(row0, v2).x + scaledOffset.x, Vector3Dot(row1, v2).x + scaledOffset.y, Vector3Dot(row2, v2).x + scaledOffset.z, 0.0f));
+                    dTri.v0 = f32x3u(VectorSingle(Dot(row0.xyz, v0.xyz) + scaledOffset.x, Dot(row1.xyz, v0.xyz) + scaledOffset.y, Dot(row2.xyz, v0.xyz) + scaledOffset.z, 0.0f));
+                    dTri.v1 = f32x3u(VectorSingle(Dot(row0.xyz, v1.xyz) + scaledOffset.x, Dot(row1.xyz, v1.xyz) + scaledOffset.y, Dot(row2.xyz, v1.xyz) + scaledOffset.z, 0.0f));
+                    dTri.v2 = f32x3u(VectorSingle(Dot(row0.xyz, v2.xyz) + scaledOffset.x, Dot(row1.xyz, v2.xyz) + scaledOffset.y, Dot(row2.xyz, v2.xyz) + scaledOffset.z, 0.0f));
                     const VectorSingle nrm = SafeNormalizeVec3(Vector3Rotate(VectorSingle(sTri.normal, 0.0f), localRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                     dTri.normal = f32x3u(nrm);
                     dst.triangles[ti] = dTri;
@@ -3039,15 +3039,15 @@ b8 PrepareEcsMeshColliderGeometry(
                     const Aabb3D box = srcMesh.nodes[ni].aabb();
                     const VectorSingle c = (VectorSingle(box.lowerBound) + VectorSingle(box.upperBound)) * 0.5f;
                     const VectorSingle e = (VectorSingle(box.upperBound) - VectorSingle(box.lowerBound)) * 0.5f;
-                    const VectorSingle tc(Vector3Dot(row0, c).x + scaledOffset.x, Vector3Dot(row1, c).x + scaledOffset.y, Vector3Dot(row2, c).x + scaledOffset.z, 0.0f);
-                    const VectorSingle te(Vector3Dot(absR0, e).x, Vector3Dot(absR1, e).x, Vector3Dot(absR2, e).x, 0.0f);
+                    const VectorSingle tc(Dot(row0.xyz, c.xyz) + scaledOffset.x, Dot(row1.xyz, c.xyz) + scaledOffset.y, Dot(row2.xyz, c.xyz) + scaledOffset.z, 0.0f);
+                    const VectorSingle te(Dot(absR0.xyz, e.xyz), Dot(absR1.xyz, e.xyz), Dot(absR2.xyz, e.xyz), 0.0f);
                     dst.nodes[ni].setAabb(Aabb3D(tc - te, tc + te));
                 }
                 const Aabb3D localBox = srcMesh.localAabb();
                 const VectorSingle lc = (VectorSingle(localBox.lowerBound) + VectorSingle(localBox.upperBound)) * 0.5f;
                 const VectorSingle le = (VectorSingle(localBox.upperBound) - VectorSingle(localBox.lowerBound)) * 0.5f;
-                const VectorSingle tlc(Vector3Dot(row0, lc).x + scaledOffset.x, Vector3Dot(row1, lc).x + scaledOffset.y, Vector3Dot(row2, lc).x + scaledOffset.z, 0.0f);
-                const VectorSingle tle(Vector3Dot(absR0, le).x, Vector3Dot(absR1, le).x, Vector3Dot(absR2, le).x, 0.0f);
+                const VectorSingle tlc(Dot(row0.xyz, lc.xyz) + scaledOffset.x, Dot(row1.xyz, lc.xyz) + scaledOffset.y, Dot(row2.xyz, lc.xyz) + scaledOffset.z, 0.0f);
+                const VectorSingle tle(Dot(absR0.xyz, le.xyz), Dot(absR1.xyz, le.xyz), Dot(absR2.xyz, le.xyz), 0.0f);
                 dst.setLocalAabb(Aabb3D(tlc - tle, tlc + tle));
             }
             else{
@@ -3488,7 +3488,7 @@ Expected<SdfShape> TransformEcsSdfShape(
     in f32 overrideMargin
 ){
     const VectorSingle absScale = Abs(signedScale);
-    const f32 rmsScale = Vector3Length(absScale).x * 0.577350269f;
+    const f32 rmsScale = Length(absScale.xyz) * 0.577350269f;
     if(!IsFinite(VectorSingle(overrideMargin, rmsScale, 0.0f, 0.0f)) || overrideMargin < 0.0f || rmsScale <= 0.0f)
         return MakeUnexpected(Failure());
     f32 baseMargin = srcSdf.margin;
@@ -4145,7 +4145,7 @@ b8 ScaleCompoundAssetChildGeometry(
     if(childType == ShapeType::Plane){
         const VectorSingle n(geom0.x, geom0.y, geom0.z, 0.0f);
         const VectorSingle unitN = SafeNormalizeVec3(VectorSetW(n / signedScale, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        const f32 scaleLen = Vector3Length(VectorSetW(n * signedScale, 0.0f)).x;
+        const f32 scaleLen = Length(VectorSetW(n * signedScale, 0.0f).xyz);
         const f32 offset = geom0.w * Max(scaleLen, 1.0e-4f);
         const VectorSingle halfExt = Max(VectorSingle(geom1.x * absScale.x, 0.0f, geom1.z * absScale.z, 0.0f), VectorSingle(0.0f));
         const Expected<PlaneShape> res = MakePlaneShape(unitN, offset, halfExt);
@@ -4984,7 +4984,7 @@ Expected<SdfShape> BuildEcsSdfShape(
     in Optional<mut AssetManager> assetManager
 ){
     const VectorSingle absScale = Abs(signedScale);
-    const f32 rmsScale = Vector3Length(absScale).x * 0.577350269f;
+    const f32 rmsScale = Length(absScale.xyz) * 0.577350269f;
     if(!IsFinite(VectorSingle(entry.sdfMargin, entry.sdfPadding, rmsScale, 0.0f)) || entry.sdfMargin < 0.0f || entry.sdfPadding < 0.0f || rmsScale <= 0.0f)
         return MakeUnexpected(Failure());
     const f32 scaledMargin = Max(entry.sdfMargin * rmsScale, 0.0f);
@@ -5429,7 +5429,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
             return false;
         in PlaneShape pl = plRes.value();
         const VectorSingle nrm = pl.normal();
-        const b8 validPlaneNrm = IsFinite(nrm.xyz) && Vector3LengthSq(nrm).x > s_NormalizeEpsilonSq && IsFinite(VectorSingle(pl.offset())) && Abs(VectorSingle(pl.offset())).x <= s_HugeCoordinate;
+        const b8 validPlaneNrm = IsFinite(nrm.xyz) && LengthSq(nrm.xyz) > s_NormalizeEpsilonSq && IsFinite(VectorSingle(pl.offset())) && Abs(VectorSingle(pl.offset())).x <= s_HugeCoordinate;
         b8 samePlane = false;
         if(validPlaneNrm && curType == ShapeType::Plane){
             const VectorSingle normN = SafeNormalizeVec3(nrm, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5519,7 +5519,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
                         const f32 skinR = Max(entry.skinRadius * maxS, 0.0f);
                         const VectorSingle scaledOffset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
                         VectorSingle targetOffset(0.0f);
-                        if(Vector3LengthSq(scaledOffset).x > 1.0e-10f)
+                        if(LengthSq(scaledOffset.xyz) > 1.0e-10f)
                             targetOffset = scaledOffset;
                         VectorSingle targetRot(0.0f, 0.0f, 0.0f, 1.0f);
                         if(hasRot)
@@ -5723,7 +5723,7 @@ b8 ApplyEcsColliderPropertiesInPlace(
     if(
         IsValidPositionVec3(VectorSingle(effLocalTransform.position))
         && IsFinite(VectorSingle(effLocalTransform.rotation))
-        && Vector4LengthSq(VectorSingle(effLocalTransform.rotation)).x > s_NormalizeEpsilonSq
+        && LengthSq(VectorSingle(effLocalTransform.rotation)) > s_NormalizeEpsilonSq
     ){
         const Transform3D normXf(VectorSingle(effLocalTransform.position), SafeNormalizeQuat(VectorSingle(effLocalTransform.rotation)));
         if(
@@ -6360,8 +6360,8 @@ void ApplyEcsRigidBodyMassVelocitiesAndAwake(
         if(!angValid || !EcsF32x3BitEqual(curAng, maskedAng))
             physicsWorld.setAngularVelocity(bodyId, targetAng);
         if(rb.type == BodyType::Dynamic && rb.isEnabled){
-            const f32 lvSq = Vector3LengthSq(targetLin).x;
-            const f32 avSq = Vector3LengthSq(targetAng).x;
+            const f32 lvSq = LengthSq(targetLin.xyz);
+            const f32 avSq = LengthSq(targetAng.xyz);
             const b8 hasNonZeroVel = lvSq > 1.0e-12f || avSq > 1.0e-12f;
             const u32 setAfterVel = physicsWorld.m_bodies[bodyId.index].setIndex;
             const f32 sleepAfterVel = physicsWorld.m_bodies[bodyId.index].sleepTime;
@@ -7586,13 +7586,13 @@ f32 ScaleEcsJointLinearValue(in f32 v, in f32 factor){
 
 f32 ComputeEcsJointUniformScale(in VectorSingle scaleVec){
     const VectorSingle absS = Abs(scaleVec);
-    return Max(Vector3Length(absS).x * 0.577350269f, 1.0e-4f);
+    return Max(Length(absS.xyz) * 0.577350269f, 1.0e-4f);
 }
 
 f32 ComputeEcsJointAxisScale(in VectorSingle rawAxis, in VectorSingle scaleVec){
     const VectorSingle unitAxis = SafeNormalizeVec3(rawAxis, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     const VectorSingle scaledAxis = VectorSetW(unitAxis * scaleVec, 0.0f);
-    return Max(Vector3Length(scaledAxis).x, 1.0e-4f);
+    return Max(Length(scaledAxis.xyz), 1.0e-4f);
 }
 
 JointSettings BuildScaledEcsJointSettings(
@@ -8234,8 +8234,8 @@ b8 SyncSingleEcsJointEntry(
                     in Transform3D xfB = xfBRes.value();
                     const VectorSingle pA0 = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), VectorSingle(scaledAnchorA));
                     const VectorSingle pB0 = TransformPointValues(VectorSingle(xfB.position), VectorSingle(xfB.rotation), VectorSingle(scaledAnchorB));
-                    const f32 dA = Vector3Length(VectorSingle(pA0 - gA, 0.0f)).x;
-                    const f32 dB = Vector3Length(VectorSingle(pB0 - gB, 0.0f)).x;
+                    const f32 dA = Length(VectorSingle(pA0 - gA, 0.0f).xyz);
+                    const f32 dB = Length(VectorSingle(pB0 - gB, 0.0f).xyz);
                     const f32 compC = dA + js.ratio * dB;
                     if(compC > 0.0f)
                         pulleyC = compC;
@@ -8943,7 +8943,7 @@ b8 TryExtractCpuSkinnedMeshVertices(
                     refReal = rq;
                     hasRef = true;
                 }
-                else if(Vector4Dot(refReal, rq).x < 0.0f){
+                else if(Dot(refReal, rq) < 0.0f){
                     rq = -rq;
                     dq = -dq;
                 }
@@ -11556,7 +11556,7 @@ void SnapshotDrivenKinematicTargets(
             targetXf = Transform3D(VectorSingle(xf.position), SafeNormalizeQuat(VectorSingle(xf.rotation)));
         const VectorSingle q0 = SafeNormalizeQuat(VectorSingle(curXf.value().rotation));
         VectorSingle q1 = VectorSingle(targetXf.rotation);
-        if(Vector4Dot(q0, q1).x < 0.0f)
+        if(Dot(q0, q1) < 0.0f)
             q1 = -q1;
         EcsKinematicInterpolationTarget entry;
         entry.bodyId = driven.bodyId;
@@ -11621,8 +11621,8 @@ void ApplyKinematicTargetsFromEcs(
                 b8 hasNonZeroVel = false;
                 if(curBody.setIndex == s_AwakeSetIndex && curBody.localIndex < physicsWorld.m_solverSets[s_AwakeSetIndex].states.size()){
                     in BodyState st = physicsWorld.m_solverSets[s_AwakeSetIndex].states[curBody.localIndex];
-                    const f32 linSq = Vector3LengthSq(VectorSingle(st.linearVelocity)).x;
-                    const f32 angSq = Vector3LengthSq(VectorSingle(st.angularVelocity)).x;
+                    const f32 linSq = LengthSq(VectorSingle(st.linearVelocity).xyz);
+                    const f32 angSq = LengthSq(VectorSingle(st.angularVelocity).xyz);
                     hasNonZeroVel = (linSq > 1.0e-12f) || (angSq > 1.0e-12f);
                 }
                 if(!hasNonZeroVel)
@@ -11694,10 +11694,10 @@ b8 StageSingleResidentKinematicTargetPatch(
     ComputeKinematicTargetVelocities(curPos, curQ, targetPos, targetQ, body.flags, invDt, linVel, angVel);
 
     mut BodyState st = physicsWorld.m_solverSets[s_AwakeSetIndex].states[body.localIndex];
-    const f32 prevLinSq = Vector3LengthSq(VectorSingle(st.linearVelocity)).x;
-    const f32 prevAngSq = Vector3LengthSq(VectorSingle(st.angularVelocity)).x;
-    const f32 newLinSq = Vector3LengthSq(linVel).x;
-    const f32 newAngSq = Vector3LengthSq(angVel).x;
+    const f32 prevLinSq = LengthSq(VectorSingle(st.linearVelocity).xyz);
+    const f32 prevAngSq = LengthSq(VectorSingle(st.angularVelocity).xyz);
+    const f32 newLinSq = LengthSq(linVel.xyz);
+    const f32 newAngSq = LengthSq(angVel.xyz);
     if(prevLinSq == 0.0f && prevAngSq == 0.0f && newLinSq == 0.0f && newAngSq == 0.0f)
         return true;
 
@@ -11810,7 +11810,7 @@ void AdvanceDrivenKinematicBodySimsAfterGpuStep(
         VectorSingle deltaRot(0.0f, 0.0f, 0.0f, 1.0f);
         for(u32 s = 0u; s < steps; ++s)
             NwbPhysicsIntegrateBodyPositionWithMaxAng(v, h, maxAngSpeed, w, flags, deltaPos, deltaRot);
-        if(Vector3LengthSq(deltaPos).x == 0.0f && Vector3LengthSq(VectorSingle(deltaRot.x, deltaRot.y, deltaRot.z, 0.0f)).x == 0.0f)
+        if(LengthSq(deltaPos.xyz) == 0.0f && LengthSq(deltaRot.xyz) == 0.0f)
             continue;
         const VectorSingle newCenter = sim.center() + deltaPos;
         const VectorSingle newRot = SafeNormalizeQuat(QuaternionMultiply(deltaRot, VectorSingle(sim.transform.rotation)));

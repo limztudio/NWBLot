@@ -118,19 +118,19 @@ VectorDouble VectorKernelQuaternionNormal<const b8 Candidate>(in f64 angle, in V
 VectorDouble VectorKernelReduce<const u32 KindIndex, const b8 Candidate>(in VectorDouble lhs, in VectorDouble rhs){
     if(KindIndex == 0u){
         if(Candidate)
-            return VectorDouble2Dot(lhs, rhs);
+            return VectorDouble(Dot(lhs.xy, rhs.xy));
         else
             return BaselineDot2(lhs, rhs);
     }
     else if(KindIndex == 1u){
         if(Candidate)
-            return VectorDouble3Dot(lhs, rhs);
+            return VectorDouble(Dot(lhs.xyz, rhs.xyz));
         else
             return BaselineDot3(lhs, rhs);
     }
     else if(KindIndex == 2u){
         if(Candidate)
-            return VectorDouble4Dot(lhs, rhs);
+            return VectorDouble(Dot(lhs, rhs));
         else
             return BaselineDot4(lhs, rhs);
     }

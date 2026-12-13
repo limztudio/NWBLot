@@ -86,18 +86,6 @@ VectorSingle EvalVectorTanH(in VectorSingle vec){
     return VectorTanH(vec);
 }
 
-VectorSingle EvalVector2Refract(in VectorSingle incident, in VectorSingle normal, in f32 refractionIndex){
-    return Vector2Refract(incident, normal, refractionIndex);
-}
-
-VectorSingle EvalVector3Refract(in VectorSingle incident, in VectorSingle normal, in f32 refractionIndex){
-    return Vector3Refract(incident, normal, refractionIndex);
-}
-
-VectorSingle EvalVector4Refract(in VectorSingle incident, in VectorSingle normal, in f32 refractionIndex){
-    return Vector4Refract(incident, normal, refractionIndex);
-}
-
 VectorSingle EvalVector3NormalizeOr(in VectorSingle vec, in VectorSingle fallback, in f32 epsilon){
     return Vector3NormalizeOr(vec, fallback, epsilon);
 }
@@ -184,10 +172,6 @@ VectorDouble EvalVectorDoubleModAngles(in VectorDouble angles){
 
 VectorDouble EvalVectorDouble3NormalizeOr(in VectorDouble vec, in VectorDouble fallback, in f64 epsilon){
     return VectorDouble3NormalizeOr(vec, fallback, epsilon);
-}
-
-VectorDouble EvalVectorDouble3Refract(in VectorDouble incident, in VectorDouble normal, in f64 refractionIndex){
-    return VectorDouble3Refract(incident, normal, refractionIndex);
 }
 
 VectorSingle EvalSuiteVectorAddInt(in VectorSingle lhs, in VectorSingle rhs){
@@ -800,8 +784,8 @@ void VerifyMath_MatrixDecompositionReconstructsCollapsedAxesWithNegativeBasisTie
         MatrixSingle decomp = MatrixSingle();
         ASSERT_TRUE(MatrixDecompose(mat, decomp));
         const VectorSingle decompRotation = GetDecompRotationSingle(decomp);
-        EXPECT_FALSE(Vector4IsNaN(decompRotation));
-        EXPECT_FALSE(Vector4IsInfinite(decompRotation));
+        EXPECT_FALSE(IsNaN(decompRotation));
+        EXPECT_FALSE(IsInf(decompRotation));
         const f32x4x4 actualMat = f32x4x4(MatrixAffineTransformation(GetDecompScaleSingle(decomp), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), decompRotation, GetDecompTranslationSingle(decomp)));
         EXPECT_TRUE(NearlyEqual4(VectorSingle(actualMat._11, actualMat._12, actualMat._13, actualMat._14), expectedMat._11, expectedMat._12, expectedMat._13, expectedMat._14));
         EXPECT_TRUE(NearlyEqual4(VectorSingle(actualMat._21, actualMat._22, actualMat._23, actualMat._24), expectedMat._21, expectedMat._22, expectedMat._23, expectedMat._24));
@@ -1037,9 +1021,9 @@ void VerifyMath_DoubleRefractionDistinguishesCriticalAngleOnEitherSideOfBinary64
     const f64 belowIndex = 1.0 - powNeg40;
     const f64 aboveIndex = 1.0 + powNeg40;
 
-    const VectorDouble critical = EvalVectorDouble3Refract(incident, normal, 1.0);
-    const VectorDouble below = EvalVectorDouble3Refract(incident, normal, belowIndex);
-    const VectorDouble above = EvalVectorDouble3Refract(incident, normal, aboveIndex);
+    const VectorDouble critical = Refract(incident.xyz, normal.xyz, 1.0);
+    const VectorDouble below = Refract(incident.xyz, normal.xyz, belowIndex);
+    const VectorDouble above = Refract(incident.xyz, normal.xyz, aboveIndex);
 
     EXPECT_EQ(critical.x, 1.0);
     EXPECT_EQ(critical.y, 0.0);

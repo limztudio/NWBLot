@@ -159,6 +159,7 @@ struct SlangHelperNeeds{
     b8 needFloat3x3Inverse = false;
     b8 needDouble3x3Inverse = false;
     b8 needLengthSq = false;
+    b8 needNormalize = false;
     b8 needDivideUp = false;
     b8 needAlignUp = false;
     b8 needLowestSetBit = false;
@@ -251,6 +252,9 @@ void ScanExprForSlangHelpers(const Expr& expr, const SymbolTable& symbols, Slang
                 }
                 else if(expr.lhs->text == "LengthSq"){
                     out.needLengthSq = true;
+                }
+                else if(expr.lhs->text == "Normalize"){
+                    out.needNormalize = true;
                 }
                 else if(expr.lhs->text == "DivideUp"){
                     out.needDivideUp = true;
@@ -4121,6 +4125,19 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
         __hidden_adhd_slang_decl_emitter::EmitSlangMatrix3x3InverseHelper(out, "__ADHD_MATRIX_INVERSE_D3_DEFINED", "__adhd_matrix_inverse_d3", "double", "double3", "double3x3", "1.0");
     if(helperNeeds.needLengthSq)
         __hidden_adhd_slang_decl_emitter::EmitSlangLengthSqHelpers(out);
+    if(helperNeeds.needNormalize){
+        out.append(
+            "#ifndef __ADHD_NORMALIZE_DEFINED\r\n"
+            "#define __ADHD_NORMALIZE_DEFINED\r\n"
+            "static vector<T,N> __adhd_normalize<T : __BuiltinFloatingPointType, let N : int>(in vector<T,N> v){\r\n"
+            "    T lenSq = dot(v, v);\r\n"
+            "    if(lenSq == T(0)) return vector<T,N>(T(0));\r\n"
+            "    if(isinf(lenSq)) return vector<T,N>(T(asfloat(0x7fc00000u)));\r\n"
+            "    return v / sqrt(lenSq);\r\n"
+            "}\r\n"
+            "#endif\r\n\r\n"
+        );
+    }
     if(helperNeeds.needDivideUp)
         __hidden_adhd_slang_decl_emitter::EmitSlangDivideUpHelpers(out);
     if(helperNeeds.needAlignUp)

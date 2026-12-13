@@ -143,7 +143,7 @@ VectorSingle Matrix3SolveLinear(in MatrixSingle m, in VectorSingle b){
     const VectorSingle r2 = m[2u];
 
     const VectorSingle c0 = Cross(r1, r2);
-    const VectorSingle detVec = Vector3Dot(r0, c0);
+    const VectorSingle detVec = VectorSingle(Dot(r0.xyz, c0.xyz));
     if(!IsFinite(detVec) || Abs(detVec).x <= 1.0e-30f)
         return VectorSingle(0.0f);
 
@@ -289,7 +289,7 @@ b8 AabbContainsValues(in VectorSingle oMin, in VectorSingle oMax, in VectorSingl
 
 f32 AabbPerimeterValues(in VectorSingle bMin, in VectorSingle bMax){
     const VectorSingle d = bMax - bMin;
-    return 2.0f * Vector3Dot(d, VectorSingle(d.y, d.z, d.x, 0.0f)).x;
+    return 2.0f * Dot(d.xyz, d.yzx);
 }
 
 f32 ComputeAabbMarginValues(in VectorSingle bMin, in VectorSingle bMax){
@@ -698,12 +698,12 @@ f32 ComputeWorldAnisotropicFrictionScaleAlongDir(
     const VectorSingle afVec = Max(VectorSingle(anisoScales.x, anisoScales.y, anisoScales.z, 0.0f), VectorSingle(0.0f));
     const VectorSingle e0 = SafeNormalizeVec3(VectorSingle(frictionDirW.x, frictionDirW.y, frictionDirW.z, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     VectorSingle refUp(0.0f, 1.0f, 0.0f, 0.0f);
-    if(Abs(Vector3Dot(e0, refUp)).x > 0.99f)
+    if(Abs(Dot(e0.xyz, refUp.xyz)) > 0.99f)
         refUp = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     const VectorSingle e2 = SafeNormalizeVec3(Cross(e0, refUp), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorSingle e1 = SafeNormalizeVec3(Cross(e2, e0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    const VectorSingle dots(Vector3Dot(tangentDir, e0).x, Vector3Dot(tangentDir, e1).x, Vector3Dot(tangentDir, e2).x, 0.0f);
-    const f32 sq = Vector3LengthSq(dots * afVec).x;
+    const VectorSingle dots(Dot(tangentDir.xyz, e0.xyz), Dot(tangentDir.xyz, e1.xyz), Dot(tangentDir.xyz, e2.xyz), 0.0f);
+    const f32 sq = LengthSq((dots * afVec).xyz);
     if(sq <= 1.0e-12f)
         return 0.0f;
     return Sqrt(VectorSingle(sq)).x;
@@ -717,18 +717,18 @@ f32 ComputeAnisotropicFrictionScaleAlongDir(
 ){
     if(!mat.hasAnisotropicFriction || !IsFinite(VectorSingle(mat.anisotropicFriction).xyz) || !IsFinite(VectorSingle(mat.frictionDirection).xyz))
         return 1.0f;
-    const VectorSingle tDir = SafeNormalizeVec3(tangentDir - surfNormal * Vector3Dot(tangentDir, surfNormal).x, VectorSingle(0.0f));
-    if(Vector3LengthSq(tDir).x <= 1.0e-10f)
+    const VectorSingle tDir = SafeNormalizeVec3(tangentDir - surfNormal * Dot(tangentDir.xyz, surfNormal.xyz), VectorSingle(0.0f));
+    if(LengthSq(tDir.xyz) <= 1.0e-10f)
         return 1.0f;
     const VectorSingle dirW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(mat.frictionDirection, 0.0f), shapeRot), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    const VectorSingle proj = dirW - surfNormal * Vector3Dot(dirW, surfNormal).x;
-    const b8 hasTanProj = Vector3LengthSq(proj).x > 1.0e-10f;
+    const VectorSingle proj = dirW - surfNormal * Dot(dirW.xyz, surfNormal.xyz);
+    const b8 hasTanProj = LengthSq(proj.xyz) > 1.0e-10f;
     const VectorSingle afVec = Max(VectorSingle(mat.anisotropicFriction.x, mat.anisotropicFriction.y, mat.anisotropicFriction.z, 0.0f), VectorSingle(0.0f));
     if(Abs(VectorSingle(afVec.z - 1.0f)).x <= 1.0e-6f && hasTanProj){
         const VectorSingle t1 = SafeNormalizeVec3(proj, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
         const VectorSingle t2 = SafeNormalizeVec3(Cross(surfNormal, t1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        const f32 c1 = Vector3Dot(tDir, t1).x * afVec.x;
-        const f32 c2 = Vector3Dot(tDir, t2).x * afVec.y;
+        const f32 c1 = Dot(tDir.xyz, t1.xyz) * afVec.x;
+        const f32 c2 = Dot(tDir.xyz, t2.xyz) * afVec.y;
         return Sqrt(VectorSingle(c1 * c1 + c2 * c2)).x;
     }
     return ComputeWorldAnisotropicFrictionScaleAlongDir(dirW, afVec, tDir);
@@ -755,7 +755,7 @@ void FillUnitDirections14(mut Array<f32x4, 14u> outDirs){
 VectorSingle QuatSlerp(in VectorSingle rawQ0, in VectorSingle rawQ1, in f32 t){
     const VectorSingle q0 = SafeNormalizeQuat(rawQ0);
     VectorSingle q1 = SafeNormalizeQuat(rawQ1);
-    f32 dot = Vector4Dot(q0, q1).x;
+    f32 dot = Dot(q0, q1);
     if(dot < 0.0f){
         q1 = -q1;
         dot = -dot;

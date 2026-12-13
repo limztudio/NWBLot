@@ -1148,6 +1148,136 @@ def compile_and_run_cxx(
     return run_res
 
 
+def run_simd_lane_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    out_dir = root / "simd_lanes"
+    out_dir.mkdir()
+    src = root / "lanes.adhd"
+
+    def kernel(precision: str, row: str, suffix: str) -> str:
+        vector = f"Vector{precision}"
+        scalar = "f32" if precision == "Single" else "f64"
+        return f"""[gpu_kernel(1)]
+void Check{precision}(in {vector} a, in {vector} b, mut GpuSpan<{row}> outputs){{
+    outputs[0u] = {row}(Dot(a.xy, b.xy), Dot(a.xyz, b.xyz), Dot(a, b), Dot(a.zx, b.zx));
+    outputs[1u] = {row}(Length(a.xy), Length(a.xyz), Length(a), Length(a.zx));
+    outputs[2u] = {row}(LengthSq(a.xy), LengthSq(a.xyz), LengthSq(a), LengthSq(a.zx));
+    outputs[3u] = {row}(Normalize(a.xy));
+    outputs[4u] = {row}(Normalize(a.xyz));
+    outputs[5u] = {row}(Normalize(a));
+    outputs[6u] = {row}(Cross(a.xyz, b.xyz));
+    outputs[7u] = {row}(Cross(a.yzx, b.yzx));
+    outputs[8u] = {row}(Cross({vector}(1.0{suffix}, 0.0{suffix}, 0.0{suffix}, 0.0{suffix}), {vector}(0.0{suffix}, 1.0{suffix}, 0.0{suffix}, 0.0{suffix})));
+    outputs[9u] = {row}(Cross(a.xy, b.xy), Cross(a.zx, b.zx), Dot(a.xyz, Cross(a.xyz, b.xyz)), Dot(a.xy, b));
+    const {vector} ray = {vector}(0.0{suffix}, -1.0{suffix}, 0.0{suffix}, a.w);
+    const {vector} normal = {vector}(0.0{suffix}, 1.0{suffix}, 0.0{suffix}, b.w);
+    outputs[10u] = {row}(Refract(ray.xyz, normal.xyz, 0.5{suffix}));
+    outputs[11u] = {row}(Normalize((a - a).xy));
+    outputs[12u] = {row}(cast<{scalar}>(IsFinite(a.xyz)), cast<{scalar}>(IsInf(a.xyz)), cast<{scalar}>(IsNaN((a - a).xyz)), cast<{scalar}>(IsInf(a)));
+    outputs[13u] = {row}(Normalize(-a.xyz));
+    outputs[14u] = {row}(Normalize(a.xy - b.xy));
+    outputs[15u] = {row}(Cross(a.xy - b.xy, b.xy), Dot(-a.xyz, b), Length(a.xy - b.xy), LengthSq(-a.xyz));
+}}
+
+"""
+
+    src.write_text(kernel("Single", "f32x4u", "f") + kernel("Double", "f64x4u", ""), encoding="utf-8")
+    args = ["--input", src, "--output", out_dir, "--namespace", "NWB::SimdLanes", "-I", REPO_ROOT]
+    run_adhd_compiler(compiler, args, cwd=root, expect_ok=True, context="SIMD lane selection")
+    for entry in ("CheckSingle", "CheckDouble"):
+        compile_slang_spirv(compiler, out_dir / "lanes.adhd.slangi", "compute", entry, emit_directly=True)
+
+    driver = out_dir / "lanes_driver.cpp"
+    driver.write_text(
+        """#include "lanes.adhd.h"
+#include <cassert>
+#include <cmath>
+#include <limits>
+
+template<typename Row, typename Run, typename Vector>
+void check(Run run, Vector a, Vector b, Vector infiniteW, double tolerance){
+    Row rows[16]{};
+    run(1u, a, b, ::Span<Row>(rows, 16u));
+    const auto expect = [&](unsigned index, double x, double y, double z, double w){
+        assert(std::fabs(rows[index].x - x) < tolerance);
+        assert(std::fabs(rows[index].y - y) < tolerance);
+        assert(std::fabs(rows[index].z - z) < tolerance);
+        assert(std::fabs(rows[index].w - w) < tolerance);
+    };
+    expect(0, 2, 62, -190, 66);
+    expect(1, 5, 13, 85, std::sqrt(153.0));
+    expect(2, 25, 169, 7225, 153);
+    expect(3, 3.0/5, 4.0/5, 0, 0);
+    expect(4, 3.0/13, 4.0/13, 12.0/13, 0);
+    expect(5, 3.0/85, 4.0/85, 12.0/85, 84.0/85);
+    expect(6, 32, 9, -11, 0);
+    expect(7, 9, -11, 32, 0);
+    expect(8, 0, 0, 1, 0);
+    expect(9, -11, 9, 0, 2);
+    expect(10, 0, -1, 0, 0);
+    expect(11, 0, 0, 0, 0);
+    expect(12, 1, 0, 0, 0);
+    expect(13, -3.0/13, -4.0/13, -12.0/13, 0);
+    expect(14, 1.0/std::sqrt(26.0), 5.0/std::sqrt(26.0), 0, 0);
+    expect(15, -11, -62, std::sqrt(26.0), 169);
+    run(1u, infiniteW, b, ::Span<Row>(rows, 16u));
+    assert(rows[0].y == 62 && std::isinf(rows[0].z));
+    assert(rows[1].y == 13 && std::isinf(rows[1].z));
+    expect(4, 3.0/13, 4.0/13, 12.0/13, 0);
+    expect(6, 32, 9, -11, 0);
+    expect(9, -11, 9, 0, 2);
+    expect(10, 0, -1, 0, 0);
+    expect(11, 0, 0, 0, 0);
+    expect(12, 1, 0, 0, 1);
+}
+int main(){
+    using namespace NWB::SimdLanes;
+    check<::Float4U>(CheckSingleGpuKernel::RunCpu, ::VectorSet(3, 4, 12, 84), ::VectorSet(2, -1, 5, -3),
+        ::VectorSet(3, 4, 12, std::numeric_limits<float>::infinity()), 1e-5);
+    check<::Double4U>(CheckDoubleGpuKernel::RunCpu, ::VectorDoubleSet(3, 4, 12, 84), ::VectorDoubleSet(2, -1, 5, -3),
+        ::VectorDoubleSet(3, 4, 12, std::numeric_limits<double>::infinity()), 1e-12);
+}
+""",
+        encoding="utf-8",
+    )
+    compile_and_run_cxx([driver, out_dir / "lanes.adhd.cpp"], out_dir, out_dir / "lanes_driver", label="SIMD lane selection")
+
+    for invalid, expected in (
+        ("f32 Bad(in f32 a){ return Dot(a, a); }", "requires a vector register"),
+        ("f32 Bad(in f32 a){ return Length(a); }", "requires a vector register"),
+        ("VectorSingle Bad(in VectorSingle a, in VectorDouble b){ return Cross(a.xyz, b.xyz); }", "requires matching vector precisions"),
+    ):
+        src.write_text(invalid + "\n", encoding="utf-8")
+        rejected = run_adhd_compiler(compiler, args, cwd=root, expect_ok=False, context=invalid)
+        if expected not in rejected.stdout + rejected.stderr:
+            raise AssertionError(f"missing diagnostic for {invalid}\n{rejected.stdout}\n{rejected.stderr}")
+
+    for dim in (2, 3, 4):
+        for vector, prefix in (("VectorSingle", "Vector"), ("VectorDouble", "VectorDouble")):
+            operations = ["Dot", "Length", "LengthSq", "Normalize", "Cross"]
+            if dim == 3:
+                operations.append("IsFinite")
+            if dim >= 3:
+                operations.extend(("IsInfinite", "IsNaN"))
+            if dim == 3 or vector == "VectorSingle":
+                operations.append("Refract")
+            for op in operations:
+                name = f"{prefix}{dim}{op}"
+                result = "b8" if op.startswith("Is") else vector
+                params = "a, a" if op in ("Dot", "Cross") else "a"
+                if op == "Refract":
+                    params = "a, a, 0.5f" if vector == "VectorSingle" else "a, a, 0.5"
+                src.write_text(
+                    f"#include <global/simd/vector{dim}.adhd>\n"
+                    f"{result} Bad(in {vector} a){{ return {name}({params}); }}\n",
+                    encoding="utf-8",
+                )
+                rejected = run_adhd_compiler(compiler, args, cwd=root, expect_ok=False, context=name)
+                diagnostic = rejected.stdout + rejected.stderr
+                replacement = "IsInf" if op == "IsInfinite" else op
+                if name not in diagnostic or f"{replacement}(" not in diagnostic:
+                    raise AssertionError(f"missing diagnostic for {name}\n{rejected.stdout}\n{rejected.stderr}")
+
+
 def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     slang_src = root / "slang_src"
     slang_out = root / "slang_out"
@@ -8656,6 +8786,7 @@ def main() -> None:
             ("check_unchanged_output_mtime_preserved", lambda case_root: check_unchanged_output_mtime_preserved(compiler, case_root)),
             ("check_asset_cook_roles", lambda case_root: check_asset_cook_roles(compiler, case_root)),
             ("check_conditional_exception_spec", lambda case_root: check_conditional_exception_spec(compiler, case_root)),
+            ("run_simd_lane_cli_tests", lambda case_root: run_simd_lane_cli_tests(compiler, case_root)),
             ("run_slang_cli_tests", lambda case_root: run_slang_cli_tests(compiler, case_root)),
             ("run_shared_specialization_cli_test", lambda case_root: run_shared_specialization_cli_test(compiler, case_root)),
             ("run_cpp_import_cli_tests", lambda case_root: run_cpp_import_cli_tests(compiler, case_root, ninja)),

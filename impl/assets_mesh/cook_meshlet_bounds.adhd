@@ -63,7 +63,7 @@ MeshletBounds FinalizeMeshletBoundsCone(
     if(validFaceNormalCount == primitiveCount && IsValidMeshletDirection3(coneAxis)){
         VectorSingle minDot(1.0f);
         for(u32 primitiveIndex = 0u; primitiveIndex < primitiveCount; ++primitiveIndex){
-            const VectorSingle candidate = Vector3Dot(coneAxis, VectorSingle(unitNormals[cast<usize>(primitiveIndex)]));
+            const VectorSingle candidate = VectorSingle(Dot(coneAxis.xyz, VectorSingle(unitNormals[cast<usize>(primitiveIndex)]).xyz));
             minDot = Min(minDot, candidate);
         }
         coneCutoff = minDot.x;

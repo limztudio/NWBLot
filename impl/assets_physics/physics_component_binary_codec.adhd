@@ -189,7 +189,7 @@ class PhysicsComponentBinaryCodec{
         if(effType == ShapeType::Capsule || effType == ShapeType::TaperedCapsule || effType == ShapeType::Segment){
             if(!IsValidPositionVec3(center2))
                 return false;
-            const VectorSingle lenSq = Vector3LengthSq(center2 - center);
+            const VectorSingle lenSq = VectorSingle(LengthSq((center2 - center).xyz));
             if(!IsFinite(lenSq) || lenSq.x < s_MinCapsuleLength * s_MinCapsuleLength)
                 return false;
         }
@@ -575,7 +575,7 @@ class PhysicsComponentBinaryCodec{
         if(effType == ShapeType::Capsule || effType == ShapeType::TaperedCapsule || effType == ShapeType::Segment){
             if(!IsValidPositionVec3(center2))
                 return false;
-            const VectorSingle lenSq = Vector3LengthSq(center2 - center);
+            const VectorSingle lenSq = VectorSingle(LengthSq((center2 - center).xyz));
             if(!IsFinite(lenSq) || lenSq.x < s_MinCapsuleLength * s_MinCapsuleLength)
                 return false;
         }

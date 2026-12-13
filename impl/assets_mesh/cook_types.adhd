@@ -65,7 +65,7 @@ Expected<void, SkinInfluenceWeightFailure> TryNormalizeSkinInfluenceWeights(in V
     )
         return MakeUnexpected(SkinInfluenceWeightFailure::NegativeWeight);
 
-    const VectorSingle totalWeight = Vector4Dot(weightVec, VectorSingle(1.0f));
+    const VectorSingle totalWeight = VectorSingle(Dot(weightVec, VectorSingle(1.0f)));
     if(!IsFinite(totalWeight) || !(totalWeight.x > s_SkinValidationEpsilon))
         return MakeUnexpected(SkinInfluenceWeightFailure::ZeroTotalWeight);
 

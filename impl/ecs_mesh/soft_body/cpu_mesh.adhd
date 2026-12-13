@@ -549,12 +549,12 @@ class SoftBodyRuntimeMeshCpuState{
                         const f32x3u rpA = src.positions[triSps[ek]];
                         const f32x3u rpB = src.positions[triSps[nk]];
                         const VectorSingle localDiff(rpA.x - rpB.x, rpA.y - rpB.y, rpA.z - rpB.z, 0.0f);
-                        triLocalRestSq[ek] = Max(1.0e-8f, Vector3LengthSq(localDiff).x);
+                        triLocalRestSq[ek] = Max(1.0e-8f, LengthSq(localDiff.xyz));
                         VectorSingle rDiff = localDiff;
                         if(worldBaked)
                             rDiff = rDiff * absScale;
-                        const f32 restSq = Max(1.0e-8f, Vector3LengthSq(rDiff).x);
-                        const f32 defSq = Vector3LengthSq(VectorSingle(defPos[ek]) - VectorSingle(defPos[nk])).x;
+                        const f32 restSq = Max(1.0e-8f, LengthSq(rDiff.xyz));
+                        const f32 defSq = LengthSq((VectorSingle(defPos[ek]) - VectorSingle(defPos[nk])).xyz);
                         if(defSq > maxStretchSq * restSq){
                             splitGap = true;
                             break;
@@ -998,7 +998,7 @@ class SoftBodyRuntimeMeshCpuState{
             if(cast<usize>(edge.vA) >= posCount || cast<usize>(edge.vB) >= posCount)
                 continue;
             const VectorSingle diff = VectorSingle(this.buffers.positions[cast<usize>(edge.vA)]) - VectorSingle(this.buffers.positions[cast<usize>(edge.vB)]);
-            if(Vector3LengthSq(diff).x > edge.maxDefLenSq)
+            if(LengthSq(diff.xyz) > edge.maxDefLenSq)
                 return true;
         }
         return false;
@@ -1076,7 +1076,7 @@ class SoftBodyRuntimeMeshCpuState{
             const VectorSingle pA = this.evaluateCageVertexLocalPosition(cast<usize>(edge.vA), sb, worldBaked, col0, col1, col2, col3);
             const VectorSingle pB = this.evaluateCageVertexLocalPosition(cast<usize>(edge.vB), sb, worldBaked, col0, col1, col2, col3);
             const VectorSingle diff = pA - pB;
-            if(Vector3LengthSq(diff).x > edge.maxDefLenSq)
+            if(LengthSq(diff.xyz) > edge.maxDefLenSq)
                 return true;
         }
         return false;

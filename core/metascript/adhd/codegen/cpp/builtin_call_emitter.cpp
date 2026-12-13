@@ -354,15 +354,10 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
             out.push_back(')');
             return true;
         }
-        const MStringView scalarReductionSuffix = MapSimdScalarReductionSuffix(callee);
+        const MStringView scalarReductionSuffix = SimdScalarReductionSuffixForCall(expr);
         if(!scalarReductionSuffix.empty() && !expr.arguments.empty() && expr.arguments[0] && arg0IsRegVec){
             const b8 isDouble = IsDoubleSimdType(arg0RegType);
-            u32 effLanes = SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[0], &m_emitter.m_symbols);
-            if(expr.arguments.size() == 2u && expr.arguments[1]){
-                const u32 effLanes1 = SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[1], &m_emitter.m_symbols);
-                if(effLanes1 > effLanes)
-                    effLanes = effLanes1;
-            }
+            const u32 effLanes = SimdMathCallLanes(expr);
             const MStringView getXFn = isDouble ? CodegenSymbols::s_SimdGetXDouble : CodegenSymbols::s_SimdGetXSingle;
             out.append(getXFn.data(), getXFn.size());
             AppendSimdLaneCountIntrinsicPrefix(out, isDouble, effLanes, scalarReductionSuffix);

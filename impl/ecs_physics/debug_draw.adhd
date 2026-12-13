@@ -176,18 +176,18 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
 
         const VectorSingle mid = (p0 + p1) * 0.5f;
         const VectorSingle segDir = p1 - p0;
-        const f32 clipW = Max(Abs(VectorSingle(Vector3Dot(mid, VectorSingle(this.m_viewProjRow3.x, this.m_viewProjRow3.y, this.m_viewProjRow3.z, 0.0f)).x + this.m_viewProjRow3.w)).x, 0.1f);
-        const VectorSingle rawPerp = Vector3Cross(segDir, VectorSingle(this.m_camFwd));
-        const f32 rawPerpSq = Vector3LengthSq(rawPerp).x;
+        const f32 clipW = Max(Abs(Dot(mid.xyz, VectorSingle(this.m_viewProjRow3).xyz) + this.m_viewProjRow3.w), 0.1f);
+        const VectorSingle rawPerp = Cross(segDir.xyz, VectorSingle(this.m_camFwd).xyz);
+        const f32 rawPerpSq = LengthSq(rawPerp.xyz);
         VectorSingle perpDir(0.0f);
         if(rawPerpSq > 1.0e-8f){
             perpDir = rawPerp * (1.0f / Sqrt(VectorSingle(rawPerpSq)).x);
         }
         else{
             VectorSingle fallbackUp(0.0f, 1.0f, 0.0f, 0.0f);
-            if(Vector3LengthSq(Vector3Cross(segDir, fallbackUp)).x <= 1.0e-8f)
+            if(LengthSq(Cross(segDir.xyz, fallbackUp.xyz).xyz) <= 1.0e-8f)
                 fallbackUp = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-            perpDir = SafeNormalizeVec3(Vector3Cross(segDir, fallbackUp), fallbackUp);
+            perpDir = SafeNormalizeVec3(Cross(segDir.xyz, fallbackUp.xyz), fallbackUp);
         }
         const f32 stepWorld = clipW * 0.0012f;
 
@@ -242,7 +242,7 @@ void AppendPhysicsDebugArrowWithBarbs<TSink : IPhysicsDebugLineSink>(
         return;
     }
     const VectorSingle diff = VectorSingle(end - start, 0.0f);
-    const VectorSingle lenSq = Vector3LengthSq(diff);
+    const VectorSingle lenSq = VectorSingle(LengthSq(diff.xyz));
     if(!IsFinite(lenSq) || lenSq.x <= 1.0e-10f){
         AppendPhysicsDebugLine(start, end, color, sink, budget);
         return;
@@ -356,7 +356,7 @@ void ComputePhysicsDebugBasisFromUnitAxis(
     mut VectorSingle outV
 ){
     VectorSingle refAxis(1.0f, 0.0f, 0.0f, 0.0f);
-    if(Abs(Vector3Dot(axis, refAxis)).x > 0.9f)
+    if(Abs(Dot(axis.xyz, refAxis.xyz)) > 0.9f)
         refAxis = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     outU = SafeNormalizeVec3(Cross(refAxis, axis), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     outV = VectorSingle(Cross(axis, outU), 0.0f);
@@ -1068,7 +1068,7 @@ void AppendPhysicsDebugMeshLines<TSink : IPhysicsDebugLineSink>(
                 nLocal = Vector3InverseRotate(nWorld, q);
             if(hasScale)
                 nLocal = nLocal * localScale;
-            const f32 dLocal = Vector3Dot(nWorld, pos).x + pl.w;
+            const f32 dLocal = Dot(nWorld.xyz, pos.xyz) + pl.w;
             localPlanes[pi] = f32x4(nLocal.x, nLocal.y, nLocal.z, dLocal);
         }
         localPlanesSoa = BuildDebugFrustumPlanesSoa(localPlanes);
@@ -1129,8 +1129,8 @@ void ComputePhysicsJointRefBasis(
     VectorSingle localRefV(0.0f);
     ComputePhysicsDebugBasis(localAxisA, outLocalRefU, localRefV);
     const VectorSingle rotatedU = Vector3Rotate(outLocalRefU, qTarget);
-    const VectorSingle projU = rotatedU - axisA * Vector3Dot(rotatedU, axisA).x;
-    if(Vector3LengthSq(VectorSingle(projU, 0.0f)).x > s_NormalizeEpsilonSq)
+    const VectorSingle projU = rotatedU - axisA * Dot(rotatedU.xyz, axisA.xyz);
+    if(LengthSq(VectorSingle(projU, 0.0f).xyz) > s_NormalizeEpsilonSq)
         outRefU = SafeNormalizeVec3(projU, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     else
         ComputePhysicsDebugBasisFromUnitAxis(axisA, outRefU, outRefV);
@@ -1187,7 +1187,7 @@ VectorSingle ResolveDebugShapeColor(
         f32 speed = 0.0f;
         if(body.setIndex == s_AwakeSetIndex && body.localIndex < world.m_solverSets[body.setIndex].states.size()){
             const VectorSingle lv = VectorSingle(world.m_solverSets[body.setIndex].states[body.localIndex].linearVelocity);
-            speed = Vector3Length(VectorSingle(lv, 0.0f)).x;
+            speed = Length(VectorSingle(lv, 0.0f).xyz);
         }
         const f32 t = Clamp(speed / 12.0f, 0.0f, 1.0f);
         const VectorSingle blue(0.15f, 0.45f, 0.98f, 0.92f);
@@ -1233,14 +1233,14 @@ VectorSingle ResolveDebugShapeColor(
 }
 
 VectorSingle ClampDebugVectorLength(in VectorSingle v, in f32 maxLen){
-    const VectorSingle lenSq = Vector3LengthSq(VectorSingle(v, 0.0f));
+    const VectorSingle lenSq = VectorSingle(LengthSq(VectorSingle(v, 0.0f).xyz));
     if(!IsFinite(lenSq) || lenSq.x <= maxLen * maxLen)
         return v;
     return v * (Rsqrt(lenSq) * maxLen);
 }
 
 b8 ScaleAndClampDebugVector(in VectorSingle v, in f32 scale, in f32 minSq, in f32 maxLen, mut VectorSingle outScaled, mut f32 outOutLen){
-    const VectorSingle rawSqVec = Vector3LengthSq(VectorSingle(v, 0.0f));
+    const VectorSingle rawSqVec = VectorSingle(LengthSq(VectorSingle(v, 0.0f).xyz));
     if(!IsFinite(rawSqVec) || rawSqVec.x <= minSq)
         return false;
     const f32 rawLenSq = rawSqVec.x;
@@ -1352,10 +1352,10 @@ void ComputePhysicsDebugSixDofBasis(
         return;
     }
     const VectorSingle b0 = SafeNormalizeVec3(axA, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    const VectorSingle rawB1 = VectorSingle(axB - b0 * Vector3Dot(axB, b0).x, 0.0f);
+    const VectorSingle rawB1 = VectorSingle(axB - b0 * Dot(axB.xyz, b0.xyz), 0.0f);
     VectorSingle b1(0.0f);
     VectorSingle b2(0.0f);
-    if(Vector3LengthSq(rawB1).x > 1.0e-8f){
+    if(LengthSq(rawB1.xyz) > 1.0e-8f){
         b1 = SafeNormalizeVec3(rawB1, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         b2 = SafeNormalizeVec3(Cross(b0, b1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     }
@@ -1526,7 +1526,7 @@ void AppendPhysicsDebugCapsuleShape<TSink : IPhysicsDebugLineSink>(
     if(IsPhysicsDebugPhaseFull(sink, budget))
         return;
     const VectorSingle delta = VectorSingle(p1 - p0, 0.0f);
-    const f32 segLen = Vector3Length(delta).x;
+    const f32 segLen = Length(delta.xyz);
     const f32 radDiff = Abs(VectorSingle(r0 - r1)).x;
     if(segLen <= 1.0e-5f || (radDiff > 1.0e-5f && radDiff >= segLen - 1.0e-5f)){
         VectorSingle sphereC = p0;
@@ -2189,7 +2189,7 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
             const VectorSingle p0 = prevW;
             prevW = p1;
             if(useProjector){
-                const f32 cullR = Vector3Length(p1 - p0).x * 0.5f + radScaled + 0.1f;
+                const f32 cullR = Length((p1 - p0).xyz) * 0.5f + radScaled + 0.1f;
                 if(!projector.isSphereVisible((p0 + p1) * 0.5f, cullR))
                     continue;
             }
@@ -2201,13 +2201,13 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
             const VectorSingle ghostCol(color.x, color.y, color.z, color.w * 0.40f);
             if(chain.hasGhostStart){
                 const VectorSingle gStartW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostStart, 0.0f));
-                if(Vector3LengthSq(firstW - gStartW).x > 1.0e-6f)
+                if(LengthSq((firstW - gStartW).xyz) > 1.0e-6f)
                     AppendPhysicsDebugLine(gStartW, firstW, ghostCol, sink, budget);
             }
             if(chain.hasGhostEnd){
                 const VectorSingle gEndW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostEnd, 0.0f));
                 const VectorSingle vLastW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[vCount - 1u], 0.0f));
-                if(Vector3LengthSq(gEndW - vLastW).x > 1.0e-6f)
+                if(LengthSq((gEndW - vLastW).xyz) > 1.0e-6f)
                     AppendPhysicsDebugLine(vLastW, gEndW, ghostCol, sink, budget);
             }
         }
@@ -2494,7 +2494,7 @@ void AppendPhysicsDebugSpringCoil<TSink : IPhysicsDebugLineSink>(
     mut PhysicsDebugPhaseBudget budget
 ){
     const VectorSingle diff = VectorSingle(p1 - p0, 0.0f);
-    const VectorSingle lenSq = Vector3LengthSq(diff);
+    const VectorSingle lenSq = VectorSingle(LengthSq(diff.xyz));
     if(!IsFinite(lenSq) || lenSq.x <= 1.0e-6f)
         return;
     const VectorSingle dir = diff * Rsqrt(lenSq).x;
@@ -2649,7 +2649,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
             f32 bodyCullRadius = 0.35f;
             b8 hasOriginOffset = false;
             if(options.drawBodyOriginVsCom){
-                const VectorSingle originSq = Vector3LengthSq(VectorSingle(c - origin, 0.0f));
+                const VectorSingle originSq = VectorSingle(LengthSq(VectorSingle(c - origin, 0.0f).xyz));
                 if(originSq.x > 1.0e-6f){
                     hasOriginOffset = true;
                     bodyCullRadius = Max(bodyCullRadius, Sqrt(originSq).x + 0.1f);
@@ -2820,14 +2820,14 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                     ComputeTangentBasisFromUnitNormal(n, tU, tV);
                     if((c.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u){
                         const VectorSingle dir(c.material.frictionDirection.x, c.material.frictionDirection.y, c.material.frictionDirection.z, 0.0f);
-                        const VectorSingle proj = VectorSingle(dir - n * Vector3Dot(dir, n).x, 0.0f);
-                        if(Vector3LengthSq(proj).x > 1.0e-10f){
+                        const VectorSingle proj = VectorSingle(dir - n * Dot(dir.xyz, n.xyz), 0.0f);
+                        if(LengthSq(proj.xyz) > 1.0e-10f){
                             tU = SafeNormalizeVec3(proj, tU);
                             tV = SafeNormalizeVec3(Cross(n, tU), tV);
                         }
                     }
                     const VectorSingle frictionVec = ClampDebugVectorLength((tU * c.manifold.frictionImpulse.x + tV * c.manifold.frictionImpulse.y) * 0.05f, 0.5f);
-                    if(Vector3LengthSq(VectorSingle(frictionVec, 0.0f)).x > 1.0e-6f)
+                    if(LengthSq(VectorSingle(frictionVec, 0.0f).xyz) > 1.0e-6f)
                         AppendPhysicsDebugCompactArrow(centroid, centroid + frictionVec, 0.07f, 0.03f, frictionColor, sink, budget);
                 }
                 const f32 twistImp = c.manifold.twistImpulse();
@@ -3071,8 +3071,8 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                             AppendPhysicsDebugLine(aA, arcE, activeJointColor, sink, budget);
                         }
                         const VectorSingle curRotU = Vector3Rotate(localRefU, qB);
-                        const VectorSingle curProjU = curRotU - axisA * Vector3Dot(curRotU, axisA).x;
-                        if(Vector3LengthSq(VectorSingle(curProjU, 0.0f)).x > s_NormalizeEpsilonSq)
+                        const VectorSingle curProjU = curRotU - axisA * Dot(curRotU.xyz, axisA.xyz);
+                        if(LengthSq(VectorSingle(curProjU, 0.0f).xyz) > s_NormalizeEpsilonSq)
                             AppendPhysicsDebugLine(aA, aA + SafeNormalizeVec3(curProjU, twU) * 0.18f, VectorSingle(1.0f, 0.95f, 0.45f, 0.95f), sink, budget);
                     }
                     if(j.extraDataIndex < world.m_jointExtraData.size()){
@@ -3094,8 +3094,8 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                     ComputePhysicsJointRefBasis(axisA, j.localAxisA(), qTarget, refU, refV, localRefU);
                     AppendPhysicsDebugCircle(aA, refU, refV, 0.15f, activeJointColor, sink, budget);
                     const VectorSingle curRotU = Vector3Rotate(localRefU, qB);
-                    const VectorSingle curProjU = curRotU - axisA * Vector3Dot(curRotU, axisA).x;
-                    if(Vector3LengthSq(VectorSingle(curProjU, 0.0f)).x > s_NormalizeEpsilonSq){
+                    const VectorSingle curProjU = curRotU - axisA * Dot(curRotU.xyz, axisA.xyz);
+                    if(LengthSq(VectorSingle(curProjU, 0.0f).xyz) > s_NormalizeEpsilonSq){
                         const VectorSingle curDir = SafeNormalizeVec3(curProjU, refU);
                         AppendPhysicsDebugLine(aA, aA + curDir * 0.18f, VectorSingle(1.0f, 0.95f, 0.45f, 0.98f), sink, budget);
                     }
@@ -3122,7 +3122,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                     AppendPhysicsDebugLine(preMinPt, preMaxPt, activeJointColor, sink, budget);
                     AppendPhysicsDebugLine(preMinPt - jU * 0.08f, preMinPt + jU * 0.08f, activeJointColor, sink, budget);
                     AppendPhysicsDebugLine(preMaxPt - jU * 0.08f, preMaxPt + jU * 0.08f, activeJointColor, sink, budget);
-                    const f32 curSlide = Vector3Dot(aB - aA, preAxisA).x;
+                    const f32 curSlide = Dot((aB - aA).xyz, preAxisA.xyz);
                     const VectorSingle curPt = aA + preAxisA * Clamp(curSlide, -100.0f, 100.0f);
                     AppendPhysicsDebugLine(curPt - jV * 0.07f, curPt + jV * 0.07f, VectorSingle(1.0f, 0.95f, 0.45f, 0.98f), sink, budget);
                     if(j.enableSpring()){
@@ -3278,8 +3278,8 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                     in JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
                     VectorSingle pulleyCol = activeJointColor;
                     if(j.enableLimit() && ex.pulleyConstant > 0.0f){
-                        const f32 lenA = Vector3Length(VectorSingle(aA - preGroundA, 0.0f)).x;
-                        const f32 lenB = Vector3Length(VectorSingle(aB - preGroundB, 0.0f)).x;
+                        const f32 lenA = Length(VectorSingle(aA - preGroundA, 0.0f).xyz);
+                        const f32 lenB = Length(VectorSingle(aB - preGroundB, 0.0f).xyz);
                         if(lenA + j.ratio * lenB >= ex.pulleyConstant * 0.99f)
                             pulleyCol = VectorSingle(0.98f, 0.32f, 0.18f, 1.0f);
                     }
@@ -3348,7 +3348,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                 }
                 else if(j.type == JointType::Rope){
                     VectorSingle ropeCol = activeJointColor;
-                    const f32 dist = Vector3Length(VectorSingle(aB - aA, 0.0f)).x;
+                    const f32 dist = Length(VectorSingle(aB - aA, 0.0f).xyz);
                     if(j.maxLength() > 0.0f && dist >= j.maxLength() * 0.99f){
                         ropeCol = VectorSingle(0.98f, 0.32f, 0.18f, 1.0f);
                         AppendPhysicsDebugLine(aA, aB, ropeCol, sink, budget);
@@ -3405,8 +3405,8 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
             if(options.drawJointForces){
                 const VectorSingle cf = j.lastConstraintForce();
                 const VectorSingle ct = j.lastConstraintTorque();
-                const f32 cfLen = Vector3Length(VectorSingle(cf, 0.0f)).x;
-                const f32 ctLen = Vector3Length(VectorSingle(ct, 0.0f)).x;
+                const f32 cfLen = Length(VectorSingle(cf, 0.0f).xyz);
+                const f32 ctLen = Length(VectorSingle(ct, 0.0f).xyz);
                 if(cfLen > 1.0e-3f)
                     AppendPhysicsDebugCompactArrow(aA, aA + ClampDebugVectorLength(cf * 0.01f, 1.0f), 0.07f, 0.03f, VectorSingle(0.95f, 0.25f, 0.55f, 0.95f), sink, budget);
                 if(ctLen > 1.0e-3f)
@@ -3507,7 +3507,7 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
         }
     }
     if(cc.controller.def.shapeType == CharacterShapeType::Box){
-        shapeExtent = Vector3Length(VectorSingle(boxHe, 0.0f)).x;
+        shapeExtent = Length(VectorSingle(boxHe, 0.0f).xyz);
     }
     else if(cc.controller.def.shapeType == CharacterShapeType::Sphere){
         shapeExtent = r;
@@ -3517,7 +3517,7 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
         in Aabb3D la = physicsWorld.m_hullLocalAabbs[cc.controller.def.customHullGeometryId.index];
         const VectorSingle lo = VectorSingle(la.lowerBound) * customScale;
         const VectorSingle hi = VectorSingle(la.upperBound) * customScale;
-        shapeExtent = Max(Vector3Length(VectorSingle(lo, 0.0f)).x, Vector3Length(VectorSingle(hi, 0.0f)).x);
+        shapeExtent = Max(Length(VectorSingle(lo, 0.0f).xyz), Length(VectorSingle(hi, 0.0f).xyz));
         customTopOff = Max(Abs(hi.y), 0.05f);
     }
     else if(cc.controller.def.shapeType == CharacterShapeType::Compound && physicsWorld.isCompoundGeometryValid(cc.controller.def.customCompoundGeometryId)){
@@ -3525,7 +3525,7 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
         in Aabb3D la = physicsWorld.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index].localAabb;
         const VectorSingle lo = VectorSingle(la.lowerBound) * customScale;
         const VectorSingle hi = VectorSingle(la.upperBound) * customScale;
-        shapeExtent = Max(Vector3Length(VectorSingle(lo, 0.0f)).x, Vector3Length(VectorSingle(hi, 0.0f)).x);
+        shapeExtent = Max(Length(VectorSingle(lo, 0.0f).xyz), Length(VectorSingle(hi, 0.0f).xyz));
         customTopOff = Max(Abs(hi.y), 0.05f);
     }
     const VectorSingle vel = VectorSingle(cc.controller.linearVelocity);
@@ -3735,8 +3735,8 @@ void AppendEcsVehicleDebugLineItem<TSink : IPhysicsDebugLineSink>(
         const VectorSingle wq = SafeNormalizeQuat(VectorSingle(wheelXf.rotation));
         const VectorSingle wAxle = SafeNormalizeVec3(Vector3Rotate(VectorSingle(wd.axleAxis), wq), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
         VectorSingle wFwd = Vector3Rotate(VectorSingle(wd.forwardAxis), wq);
-        wFwd = wFwd - wAxle * Vector3Dot(wFwd, wAxle).x;
-        if(Vector3LengthSq(VectorSingle(wFwd, 0.0f)).x <= s_NormalizeEpsilonSq){
+        wFwd = wFwd - wAxle * Dot(wFwd.xyz, wAxle.xyz);
+        if(LengthSq(VectorSingle(wFwd, 0.0f).xyz) <= s_NormalizeEpsilonSq){
             VectorSingle dummyV(0.0f);
             ComputePhysicsDebugBasisFromUnitAxis(wAxle, wFwd, dummyV);
         }
@@ -3772,7 +3772,7 @@ void AppendEcsVehicleDebugLineItem<TSink : IPhysicsDebugLineSink>(
                 VectorSingle latVec(0.0f);
                 VectorSingle fwdVec(0.0f);
                 f32 forceLen = 0.0f;
-                const VectorSingle wFwdFlat = SafeNormalizeVec3(wFwd - cn * Vector3Dot(wFwd, cn).x, wFwd);
+                const VectorSingle wFwdFlat = SafeNormalizeVec3(wFwd - cn * Dot(wFwd.xyz, cn.xyz), wFwd);
                 const VectorSingle wLatFlat = SafeNormalizeVec3(Cross(cn, wFwdFlat), wAxle);
                 if(ScaleAndClampDebugVector(cn * interpState.suspensionForce, 2.0e-4f, 1.0e-4f, 1.0f, latVec, forceLen))
                     AppendPhysicsDebugCompactArrow(cp, cp + latVec, 0.07f, 0.03f, VectorSingle(0.35f, 0.95f, 0.98f, 0.95f), sink, budget);
@@ -3835,7 +3835,7 @@ void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
             }
         }
         if(useProjector){
-            const f32 cullR = Vector3Length(VectorSingle(bPos - pPos, 0.0f)).x * 0.5f + 0.35f;
+            const f32 cullR = Length(VectorSingle(bPos - pPos, 0.0f).xyz) * 0.5f + 0.35f;
             if(!projector.isSphereVisible((bPos + pPos) * 0.5f, cullR))
                 continue;
         }
@@ -3950,7 +3950,7 @@ void AppendEcsFluidDebugLineItem<TSink : IPhysicsDebugLineSink>(
         const VectorSingle r = SafeNormalizeQuat(VectorSingle(vol.obbRotation));
         const VectorSingle he = Max(VectorSingle(vol.obbHalfExtents, 0.0f), VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f));
         flowCenter = c;
-        if(useProjector && !projector.isSphereVisible(c, Vector3Length(he).x + 0.5f))
+        if(useProjector && !projector.isSphereVisible(c, Length(he.xyz) + 0.5f))
             return;
         if(IsPhysicsDebugPhaseFull(sink, budget)){
             budget.noteOverflow();
@@ -4000,7 +4000,7 @@ void AppendEcsFluidDebugLineItem<TSink : IPhysicsDebugLineSink>(
                     VectorSingle centroidL(0.0f);
                     for(usize vi = 0u; vi < vCount; ++vi){
                         const VectorSingle vL(vol.hullVertices[vi], 0.0f);
-                        if(Abs(VectorSingle(Vector3Dot(nL, vL).x - dL)).x <= 1.0e-3f){
+                        if(Abs(VectorSingle(Dot(nL.xyz, vL.xyz) - dL)).x <= 1.0e-3f){
                             if(faceVerts.size() < 64u){
                                 faceVerts.push_back(cast<u32>(vi));
                                 centroidL = centroidL + vL;
@@ -4017,7 +4017,7 @@ void AppendEcsFluidDebugLineItem<TSink : IPhysicsDebugLineSink>(
                     faceAngles.resize(faceVerts.size());
                     for(usize k = 0u; k < faceVerts.size(); ++k){
                         const VectorSingle dv = VectorSingle(vol.hullVertices[faceVerts[k]], 0.0f) - centroidL;
-                        faceAngles[k] = ATan2(VectorSingle(Vector3Dot(dv, tV).x), VectorSingle(Vector3Dot(dv, tU).x)).x;
+                        faceAngles[k] = ATan2(VectorSingle(Dot(dv.xyz, tV.xyz)), VectorSingle(Dot(dv.xyz, tU.xyz))).x;
                     }
                     for(usize i = 1u; i < faceVerts.size(); ++i){
                         const u32 keyIdx = faceVerts[i];
@@ -4203,7 +4203,7 @@ void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
             occOrigin = c;
             const VectorSingle r = SafeNormalizeQuat(VectorSingle(field.obbRotation));
             const VectorSingle he = Max(VectorSingle(field.obbHalfExtents, 0.0f), VectorSingle(1.0e-3f));
-            if(!useProjector || projector.isSphereVisible(c, Vector3Length(he).x + 0.5f)){
+            if(!useProjector || projector.isSphereVisible(c, Length(he.xyz) + 0.5f)){
                 VectorSingle ax(0.0f); VectorSingle ay(0.0f); VectorSingle az(0.0f);
                 ExtractScaledBasisAxes(r, he, ax, ay, az);
                 AppendPhysicsDebugOrientedBoxEdges(c, ax, ay, az, fieldCol, sink, budget);
@@ -4222,7 +4222,7 @@ void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
             const f32 cr = Clamp(field.capsuleRadius, 0.1f, 25.0f);
             const VectorSingle mid = (a + b) * 0.5f;
             occOrigin = mid;
-            const f32 cullR = Vector3Length(VectorSingle(b - a, 0.0f)).x * 0.5f + cr + 0.25f;
+            const f32 cullR = Length(VectorSingle(b - a, 0.0f).xyz) * 0.5f + cr + 0.25f;
             if(!useProjector || projector.isSphereVisible(mid, cullR)){
                 AppendPhysicsDebugCapsuleShape(a, b, cr, cr, fieldCol, sink, budget);
                 AppendPhysicsDebugLine(a, b, VectorSingle(fieldCol.x, fieldCol.y, fieldCol.z, fieldCol.w * 0.45f), sink, budget);
@@ -4319,20 +4319,20 @@ void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
             occOrigin = obbCenter;
         }
         else{
-            if(field.shape == ForceFieldShape::Sphere && Vector3LengthSq(VectorSingle(gridMax - gridMin, 0.0f)).x <= 1.0e-8f){
+            if(field.shape == ForceFieldShape::Sphere && LengthSq(VectorSingle(gridMax - gridMin, 0.0f).xyz) <= 1.0e-8f){
                 const VectorSingle sc = field.sphereShapeCenter();
                 const VectorSingle rVec(Max(field.radius, 1.0e-3f));
                 gridMin = sc - rVec;
                 gridMax = sc + rVec;
             }
-            else if(field.shape == ForceFieldShape::Capsule && Vector3LengthSq(VectorSingle(gridMax - gridMin, 0.0f)).x <= 1.0e-8f){
+            else if(field.shape == ForceFieldShape::Capsule && LengthSq(VectorSingle(gridMax - gridMin, 0.0f).xyz) <= 1.0e-8f){
                 const VectorSingle rVec(Max(field.capsuleRadius, 1.0e-3f));
                 gridMin = Min(VectorSingle(field.capsulePointA, 0.0f), VectorSingle(field.capsulePointB, 0.0f)) - rVec;
                 gridMax = Max(VectorSingle(field.capsulePointA, 0.0f), VectorSingle(field.capsulePointB, 0.0f)) + rVec;
             }
             occOrigin = (gridMin + gridMax) * 0.5f;
         }
-        const f32 boxCullR = Vector3Length(VectorSingle(gridMax - gridMin, 0.0f)).x * 0.5f + 1.5f;
+        const f32 boxCullR = Length(VectorSingle(gridMax - gridMin, 0.0f).xyz) * 0.5f + 1.5f;
         if(!useProjector || projector.isSphereVisible(occOrigin, boxCullR)){
             const u32 sx = Max(1u, field.vectorFieldDimX / 4u);
             const u32 sy = Max(1u, field.vectorFieldDimY / 4u);
@@ -4436,7 +4436,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
         const VectorSingle pB = VectorSingle(sbc.softBody.particles[dc.p1].position);
         VectorSingle edgeCol = softCol;
         if(hasTearThresh && dc.restLength > 1.0e-5f){
-            const f32 curLen = Vector3Length(VectorSingle(pB - pA, 0.0f)).x;
+            const f32 curLen = Length(VectorSingle(pB - pA, 0.0f).xyz);
             const f32 strainRatio = Clamp((curLen - dc.restLength) / (dc.restLength * (sbc.softBody.tearStrainThreshold - 1.0f)), 0.0f, 1.0f);
             if(strainRatio > 0.05f){
                 const VectorSingle warnCol(0.98f, 0.88f, 0.18f, 0.95f);
@@ -4611,7 +4611,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
         const VectorSingle pAnchor = VectorSingle(sbc.softBody.particles[tc.anchorIndex].position);
         const VectorSingle pNode = VectorSingle(sbc.softBody.particles[tc.particleIndex].position);
         VectorSingle tCol = tetherNormCol;
-        if(Vector3Length(pNode - pAnchor).x > tc.maxDistance + 1.0e-4f)
+        if(Length((pNode - pAnchor).xyz) > tc.maxDistance + 1.0e-4f)
             tCol = tetherTautCol;
         AppendPhysicsDebugLine(pAnchor, pNode, tCol, sink, budget);
     }
@@ -4757,7 +4757,7 @@ void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
             parentXf = scratch.resolvedLinkXfsScratch[def.parentIndex];
         const VectorSingle parentPos = VectorSingle(parentXf.position);
         if(useProjector){
-            const f32 spanRadius = Vector3Length(VectorSingle(linkPos - parentPos, 0.0f)).x * 0.5f + 0.35f;
+            const f32 spanRadius = Length(VectorSingle(linkPos - parentPos, 0.0f).xyz) * 0.5f + 0.35f;
             if(!projector.isSphereVisible((linkPos + parentPos) * 0.5f, spanRadius))
                 continue;
         }
@@ -4775,9 +4775,9 @@ void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
             const VectorSingle pivotQ = SafeNormalizeQuat(QuaternionMultiply(pQ, SafeNormalizeQuat(VectorSingle(def.parentToJoint.rotation))));
             const VectorSingle a0Local = SafeNormalizeVec3(VectorSingle(def.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
             const VectorSingle rawSec = VectorSingle(def.jointAxisSecondaryLocal);
-            const VectorSingle perp = rawSec - a0Local * Vector3Dot(a0Local, rawSec).x;
+            const VectorSingle perp = rawSec - a0Local * Dot(a0Local.xyz, rawSec.xyz);
             VectorSingle a1Local(0.0f, 1.0f, 0.0f, 0.0f);
-            if(Vector3LengthSq(VectorSingle(perp, 0.0f)).x > 1.0e-6f){
+            if(LengthSq(VectorSingle(perp, 0.0f).xyz) > 1.0e-6f){
                 a1Local = SafeNormalizeVec3(perp, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             }
             else{
@@ -4895,7 +4895,7 @@ void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
         in Transform3D xfB = scratch.resolvedLinkXfsScratch[lc.linkIndexB];
         const VectorSingle wA = TransformPointValues(VectorSingle(xfA.position), SafeNormalizeQuat(VectorSingle(xfA.rotation)), VectorSingle(lc.localAnchorA));
         const VectorSingle wB = TransformPointValues(VectorSingle(xfB.position), SafeNormalizeQuat(VectorSingle(xfB.rotation)), VectorSingle(lc.localAnchorB));
-        const f32 gap = Vector3Length(VectorSingle(wB - wA, 0.0f)).x;
+        const f32 gap = Length(VectorSingle(wB - wA, 0.0f).xyz);
         VectorSingle loopCol(0.25f, 0.98f, 0.45f, 0.95f);
         if(gap > 0.04f)
             loopCol = VectorSingle(0.98f, 0.25f, 0.20f, 0.95f);
@@ -4916,7 +4916,7 @@ void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
         in Transform3D xfL = scratch.resolvedLinkXfsScratch[rc.linkIndex];
         const VectorSingle wLink = TransformPointValues(VectorSingle(xfL.position), SafeNormalizeQuat(VectorSingle(xfL.rotation)), VectorSingle(rc.localAnchorLink));
         const VectorSingle wBody = TransformPointValues(bodyPos, bodyRot, VectorSingle(rc.localAnchorBody));
-        const f32 gap = Vector3Length(VectorSingle(wBody - wLink, 0.0f)).x;
+        const f32 gap = Length(VectorSingle(wBody - wLink, 0.0f).xyz);
         VectorSingle rbCol(0.25f, 0.92f, 0.98f, 0.95f);
         if(gap > 0.04f)
             rbCol = VectorSingle(0.98f, 0.25f, 0.20f, 0.95f);
@@ -5362,7 +5362,7 @@ void BuildPhysicsDebugLabels(
             ok = lbl.text.append("kg") && ok;
         }
         if(body.setIndex == s_AwakeSetIndex && body.localIndex < world.m_solverSets[body.setIndex].states.size()){
-            const f32 spd = Vector3Length(VectorSingle(world.m_solverSets[body.setIndex].states[body.localIndex].linearVelocity, 0.0f)).x;
+            const f32 spd = Length(VectorSingle(world.m_solverSets[body.setIndex].states[body.localIndex].linearVelocity, 0.0f).xyz);
             ok = lbl.text.append(" ") && ok;
             ok = AppendPhysicsDebugCentisText(lbl.text, spd) && ok;
             ok = lbl.text.append("m/s") && ok;
@@ -5395,7 +5395,7 @@ void BuildPhysicsDebugLabels(
             const VectorSingle aA = TransformPointValues(posA, rotA, j.localAnchorA());
             if(useProjector && !projector.isSphereVisible(aA, 0.25f))
                 continue;
-            const f32 forceMag = Vector3Length(VectorSingle(j.lastConstraintForce(), 0.0f)).x;
+            const f32 forceMag = Length(VectorSingle(j.lastConstraintForce(), 0.0f).xyz);
             if(forceMag <= 1.0e-3f && j.breakForce <= 0.0f)
                 continue;
             PhysicsDebugLabel lbl;

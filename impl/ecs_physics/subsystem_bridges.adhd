@@ -50,7 +50,7 @@ Transform3D Transform3DFromSkeletonJointMatrix(in MatrixSingle m){
     const VectorSingle pos(r0.w, r1.w, r2.w, 0.0f);
     const VectorSingle c0 = SafeNormalizeVec3(VectorSingle(r0.x, r1.x, r2.x, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     const VectorSingle rawC1(r0.y, r1.y, r2.y, 0.0f);
-    const VectorSingle c1 = SafeNormalizeVec3(rawC1 - c0 * Vector3Dot(c0, rawC1).x, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle c1 = SafeNormalizeVec3(rawC1 - c0 * Dot(c0.xyz, rawC1.xyz), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     const VectorSingle c2 = SafeNormalizeVec3(Cross(c0, c1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     return Transform3D(pos, QuatFromBasisCols(c0, c1, c2));
 }
@@ -203,11 +203,11 @@ void TransformFluidVolumeInto(
     if(src.shape == FluidVolumeShape::HalfSpacePlane || src.shape == FluidVolumeShape::GerstnerOcean){
         const VectorSingle absScale = Max(Abs(worldScale), VectorSingle(1.0e-4f));
         const VectorSingle localN = src.normalizedSurfaceNormal();
-        const f32 nScale = Max(Vector3Length(localN * absScale).x, 1.0e-4f);
+        const f32 nScale = Max(Length((localN * absScale).xyz), 1.0e-4f);
         VectorSingle t1(0.0f);
         VectorSingle t2(0.0f);
         ComputeTangentBasisFromUnitNormal(localN, t1, t2);
-        const f32 tScale = Max(0.5f * (Vector3Length(t1 * absScale).x + Vector3Length(t2 * absScale).x), 1.0e-4f);
+        const f32 tScale = Max(0.5f * (Length((t1 * absScale).xyz) + Length((t2 * absScale).xyz)), 1.0e-4f);
         dst.waveAmplitude = src.waveAmplitude * nScale;
         dst.waveFrequency = src.waveFrequency / tScale;
         for(usize wi = 0u; wi < dst.gerstnerWaves.size(); ++wi){
@@ -221,7 +221,7 @@ void TransformFluidVolumeInto(
         const VectorSingle localPt = localN * src.surfaceNormalOffset.w;
         const VectorSingle scaledLocalPt = VectorSetW(localPt * worldScale, 0.0f);
         const VectorSingle worldPt = pos + Vector3Rotate(scaledLocalPt, rot);
-        dst.surfaceNormalOffset = f32x4(worldN, Vector3Dot(worldN, worldPt).x);
+        dst.surfaceNormalOffset = f32x4(worldN, Dot(worldN.xyz, worldPt.xyz));
     }
     else if(src.shape == FluidVolumeShape::Sphere){
         const VectorSingle scaledCenter = VectorSetW(VectorSingle(src.surfaceNormalOffset) * worldScale, 0.0f);
@@ -252,7 +252,7 @@ void TransformFluidVolumeInto(
                     for(usize pi = 0u; pi < dst.hullPlanes.size(); ++pi){
                         const f32x4 pl = dst.hullPlanes[pi];
                         const VectorSingle nRaw = VectorSetW(VectorSingle(pl) * invScale, 0.0f);
-                        const f32 nLen = Vector3Length(nRaw).x;
+                        const f32 nLen = Length(nRaw.xyz);
                         if(nLen > 1.0e-6f)
                             dst.hullPlanes[pi] = f32x4(nRaw * (1.0f / nLen), pl.w / nLen);
                     }
@@ -1095,9 +1095,9 @@ void BuildScaledEcsVehicleDefs(
         const VectorSingle suspAxis = SafeNormalizeVec3(VectorSingle(w.suspensionDirection), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
         const VectorSingle axleAxis = SafeNormalizeVec3(VectorSingle(w.axleAxis), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
         const VectorSingle fwdAxis = SafeNormalizeVec3(VectorSingle(w.forwardAxis), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        const f32 suspScale = Max(Vector3Length(suspAxis * absScale).x, 1.0e-4f);
-        const f32 widthScale = Max(Vector3Length(axleAxis * absScale).x, 1.0e-4f);
-        const f32 fwdScale = Max(Vector3Length(fwdAxis * absScale).x, 1.0e-4f);
+        const f32 suspScale = Max(Length((suspAxis * absScale).xyz), 1.0e-4f);
+        const f32 widthScale = Max(Length((axleAxis * absScale).xyz), 1.0e-4f);
+        const f32 fwdScale = Max(Length((fwdAxis * absScale).xyz), 1.0e-4f);
         const f32 wheelRadScale = Max(suspScale, fwdScale);
         w.attachmentPoint = f32x4(VectorSetW(VectorSingle(w.attachmentPoint) * outSignedScale, 0.0f));
         w.wheelRadius = Max(w.wheelRadius * wheelRadScale, 1.0e-3f);
@@ -1519,10 +1519,10 @@ void ComputeRagdollBoneToJointOffsetsFromDef(
         }
         else if(bDef.shapeType == RagdollBoneShapeType::Box){
             const VectorSingle delta = bPos - jAnchor;
-            if(Vector3LengthSq(delta).x > 1.0e-8f){
+            if(LengthSq(delta.xyz) > 1.0e-8f){
                 const VectorSingle deltaDir = SafeNormalizeVec3(delta, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                 const VectorSingle axisDir = SafeNormalizeVec3(VectorSingle(bDef.jointAxisWorld), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                if(Vector3Dot(deltaDir, axisDir).x > 0.999f && Vector3LessOrEqual(Abs(localAnchor), VectorSingle(bDef.boxHalfExtents) + VectorSingle(1.0e-3f)))
+                if(Dot(deltaDir.xyz, axisDir.xyz) > 0.999f && Vector3LessOrEqual(Abs(localAnchor), VectorSingle(bDef.boxHalfExtents) + VectorSingle(1.0e-3f)))
                     outOffsets[bi] = Transform3D(localAnchor, identRot);
             }
         }
@@ -1997,14 +1997,14 @@ void BuildRagdollWorldTargetPose(
 
 void ScaleArticulationJointDofs(in ArticulationLinkDef src, in VectorSingle absScale, mut ArticulationLinkDef dst){
     if(src.jointType == ArticulationJointType::Prismatic){
-        const f32 axisScale = Max(Vector3Length(VectorSingle(src.jointAxisLocal) * absScale).x, 1.0e-4f);
+        const f32 axisScale = Max(Length((VectorSingle(src.jointAxisLocal) * absScale).xyz), 1.0e-4f);
         dst.lowerLimits = f32x4(src.lowerLimits.x * axisScale, src.lowerLimits.y, src.lowerLimits.z, 0.0f);
         dst.upperLimits = f32x4(src.upperLimits.x * axisScale, src.upperLimits.y, src.upperLimits.z, 0.0f);
         dst.driveTargetPos3 = f32x4(src.driveTargetPos3.x * axisScale, src.driveTargetPos3.y, src.driveTargetPos3.z, 0.0f);
         dst.driveTargetVel3 = f32x4(src.driveTargetVel3.x * axisScale, src.driveTargetVel3.y, src.driveTargetVel3.z, 0.0f);
     }
     else if(src.jointType == ArticulationJointType::Helical){
-        const f32 axisScale = Max(Vector3Length(VectorSingle(src.jointAxisLocal) * absScale).x, 1.0e-4f);
+        const f32 axisScale = Max(Length((VectorSingle(src.jointAxisLocal) * absScale).xyz), 1.0e-4f);
         dst.screwPitch = src.screwPitch * axisScale;
     }
     else if(src.jointType == ArticulationJointType::Planar){
@@ -2012,11 +2012,11 @@ void ScaleArticulationJointDofs(in ArticulationLinkDef src, in VectorSingle absS
         VectorSingle refUp(0.0f, 1.0f, 0.0f, 0.0f);
         if(Abs(VectorSingle(axis0.y)).x > 0.9f)
             refUp = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-        if(Vector3LengthSq(VectorSingle(src.jointAxisSecondaryLocal)).x > 1.0e-8f)
+        if(LengthSq(VectorSingle(src.jointAxisSecondaryLocal).xyz) > 1.0e-8f)
             refUp = SafeNormalizeVec3(VectorSingle(src.jointAxisSecondaryLocal), refUp);
-        const VectorSingle axis1 = SafeNormalizeVec3(refUp - axis0 * Vector3Dot(refUp, axis0).x, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        const f32 s0 = Max(Vector3Length(axis0 * absScale).x, 1.0e-4f);
-        const f32 s1 = Max(Vector3Length(axis1 * absScale).x, 1.0e-4f);
+        const VectorSingle axis1 = SafeNormalizeVec3(refUp - axis0 * Dot(refUp.xyz, axis0.xyz), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const f32 s0 = Max(Length((axis0 * absScale).xyz), 1.0e-4f);
+        const f32 s1 = Max(Length((axis1 * absScale).xyz), 1.0e-4f);
         dst.lowerLimits = f32x4(src.lowerLimits.x * s0, src.lowerLimits.y * s1, src.lowerLimits.z, 0.0f);
         dst.upperLimits = f32x4(src.upperLimits.x * s0, src.upperLimits.y * s1, src.upperLimits.z, 0.0f);
         dst.driveTargetPos3 = f32x4(src.driveTargetPos3.x * s0, src.driveTargetPos3.y * s1, src.driveTargetPos3.z, 0.0f);
@@ -2155,8 +2155,8 @@ void ResolveEcsArticulationLinkBasis(
 ){
     outAxis0 = SafeNormalizeVec3(VectorSingle(d.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorSingle rawSec = VectorSingle(d.jointAxisSecondaryLocal);
-    const VectorSingle perp = rawSec - outAxis0 * Vector3Dot(outAxis0, rawSec).x;
-    if(Vector3LengthSq(VectorSingle(perp, 0.0f)).x > 1.0e-6f){
+    const VectorSingle perp = rawSec - outAxis0 * Dot(outAxis0.xyz, rawSec.xyz);
+    if(LengthSq(VectorSingle(perp, 0.0f).xyz) > 1.0e-6f){
         outAxis1 = SafeNormalizeVec3(perp, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         outAxis2 = SafeNormalizeVec3(Cross(outAxis0, outAxis1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     }
@@ -2219,7 +2219,7 @@ void ApplyArticulationDriveFromSkeleton(
         }
         if(ad.jointType == ArticulationJointType::Revolute){
             const VectorSingle ax0 = SafeNormalizeVec3(VectorSingle(ad.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-            const f32 ang = Vector3Dot(ArticulationRotVecFromQuat(jointTargetQ), ax0).x;
+            const f32 ang = Dot(ArticulationRotVecFromQuat(jointTargetQ).xyz, ax0.xyz);
             ad.driveTargetPos3 = f32x4(ang, 0.0f, 0.0f, 0.0f);
         }
         else if(ad.jointType == ArticulationJointType::Universal){
@@ -2228,9 +2228,9 @@ void ApplyArticulationDriveFromSkeleton(
             VectorSingle a2(0.0f);
             ResolveEcsArticulationLinkBasis(ad, a0, a1, a2);
             const VectorSingle rA1 = Vector3Rotate(a1, jointTargetQ);
-            const f32 q0 = ATan2(VectorSingle(Vector3Dot(rA1, a2).x), VectorSingle(Vector3Dot(rA1, a1).x)).x;
+            const f32 q0 = ATan2(VectorSingle(Dot(rA1.xyz, a2.xyz)), VectorSingle(Dot(rA1.xyz, a1.xyz))).x;
             const VectorSingle rInvA0 = Vector3InverseRotate(a0, jointTargetQ);
-            const f32 q1 = ATan2(VectorSingle(Vector3Dot(rInvA0, a2).x), VectorSingle(Vector3Dot(rInvA0, a0).x)).x;
+            const f32 q1 = ATan2(VectorSingle(Dot(rInvA0.xyz, a2.xyz)), VectorSingle(Dot(rInvA0.xyz, a0.xyz))).x;
             ad.driveTargetPos3 = f32x4(q0, q1, 0.0f, 0.0f);
         }
         else if(ad.jointType == ArticulationJointType::Spherical){
@@ -2918,12 +2918,12 @@ void TransformSoftBodyPairRestLength(
 ){
     if(p0 < particles.size() && p1 < particles.size()){
         const VectorSingle d = VectorSingle(particles[p1].position) - VectorSingle(particles[p0].position);
-        const f32 oldLenSq = Vector3LengthSq(d).x;
+        const f32 oldLenSq = LengthSq(d.xyz);
         if(oldLenSq > 1.0e-10f){
             VectorSingle mapped = d * signedScale;
             if(!toWorld)
                 mapped = Vector3InverseRotate(d, rot) / signedScale;
-            inOutRestLength *= Sqrt(Vector3LengthSq(mapped) / VectorSingle(oldLenSq)).x;
+            inOutRestLength *= Sqrt(LengthSq(mapped.xyz) / oldLenSq);
             return;
         }
     }
@@ -3055,7 +3055,7 @@ void TransformSoftBodyPoseInPlace(
             const VectorSingle x0 = VectorSingle(sb.particles[ac.p0].position);
             const VectorSingle x1 = VectorSingle(sb.particles[ac.p1].position);
             const VectorSingle x2 = VectorSingle(sb.particles[ac.p2].position);
-            ac.restArea = 0.5f * Vector3Length(Cross(x1 - x0, x2 - x0)).x;
+            ac.restArea = 0.5f * Length(Cross(x1 - x0, x2 - x0).xyz);
         }
         else{
             ac.restArea *= linRatio * linRatio;

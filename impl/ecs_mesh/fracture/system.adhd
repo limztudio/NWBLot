@@ -133,7 +133,7 @@ class FractureRuntimeMeshCpuState{
             const VectorSingle p0(this.buffers.positions[i0], 0.0f);
             const VectorSingle p1(this.buffers.positions[i1], 0.0f);
             const VectorSingle p2(this.buffers.positions[i2], 0.0f);
-            const VectorSingle faceN = SafeNormalizeVec3(Vector3Cross(p1 - p0, p2 - p0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const VectorSingle faceN = SafeNormalizeVec3(Cross((p1 - p0).xyz, (p2 - p0).xyz), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             scratch.cachedFaceNormals[ti] = f32x4(faceN, 0.0f);
         }
 

@@ -8001,7 +8001,7 @@ class PhysicsGpuDispatcherState{
             ApplyGpuBodyOutToBody(bo, body, sim, state);
             const VectorSingle xfPos(sim.transform.position);
             const VectorSingle xfRot(sim.transform.rotation);
-            const b8 moved = Vector3LengthSq(xfPos - prevPos).x > 1.0e-12f || Abs(Vector4Dot(xfRot, prevRot)).x < 0.999999f;
+            const b8 moved = LengthSq((xfPos - prevPos).xyz) > 1.0e-12f || Abs(Dot(xfRot, prevRot)) < 0.999999f;
             if(body.type == BodyType::Dynamic || (body.type == BodyType::Kinematic && moved)){
                 BodyMoveEvent moveEv;
                 moveEv.bodyId = world.makeBodyId(bodyId);
@@ -8594,35 +8594,35 @@ class PhysicsGpuDispatcherState{
                     VectorSingle maxP(0.0f);
                     ComputeShapeWorldAabbValues(s, VectorSingle(0.0f), QuaternionIdentity(), world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, minP, maxP);
                     const VectorSingle farCorner = Max(Abs(minP - localCenter), Abs(maxP - localCenter));
-                    maxRadiusSq = Max(maxRadiusSq, Vector3LengthSq(VectorSingle(farCorner, 0.0f)).x);
+                    maxRadiusSq = Max(maxRadiusSq, LengthSq(VectorSingle(farCorner, 0.0f).xyz));
                 }
                 else if(s.type == ShapeType::Sphere){
                     const SphereShape sphere = s.sphereShape();
-                    const f32 dSq = Vector3LengthSq(VectorSingle(sphere.center() - localCenter, 0.0f)).x;
+                    const f32 dSq = LengthSq(VectorSingle(sphere.center() - localCenter, 0.0f).xyz);
                     maxRadiusSq = Max(maxRadiusSq, dSq);
                 }
                 else if(s.type == ShapeType::Capsule){
                     const CapsuleShape capsule = s.capsuleShape();
-                    const f32 d1Sq = Vector3LengthSq(VectorSingle(capsule.center1() - localCenter, 0.0f)).x;
-                    const f32 d2Sq = Vector3LengthSq(VectorSingle(capsule.center2Vec() - localCenter, 0.0f)).x;
+                    const f32 d1Sq = LengthSq(VectorSingle(capsule.center1() - localCenter, 0.0f).xyz);
+                    const f32 d2Sq = LengthSq(VectorSingle(capsule.center2Vec() - localCenter, 0.0f).xyz);
                     maxRadiusSq = Max(maxRadiusSq, Max(d1Sq, d2Sq));
                 }
                 else if(s.type == ShapeType::Hull){
                     in HullShape hull = world.m_hullShapes[s.geometryIndex];
                     if(hull.isBox()){
-                        const f32 d = Vector3Length(VectorSingle(hull.centroid() - localCenter, 0.0f)).x + Vector3Length(VectorSingle(hull.halfExtents(), 0.0f)).x;
+                        const f32 d = Length(VectorSingle(hull.centroid() - localCenter, 0.0f).xyz) + Length(VectorSingle(hull.halfExtents(), 0.0f).xyz);
                         maxRadius = Max(maxRadius, d);
                     }
                     else{
                         for(usize vi = 0u; vi < hull.vertices.size(); ++vi)
-                            maxRadiusSq = Max(maxRadiusSq, Vector3LengthSq(VectorSingle(VectorSingle(hull.vertices[vi], 0.0f) - localCenter, 0.0f)).x);
+                            maxRadiusSq = Max(maxRadiusSq, LengthSq(VectorSingle(VectorSingle(hull.vertices[vi], 0.0f) - localCenter, 0.0f).xyz));
                     }
                 }
                 else if(s.type == ShapeType::Mesh){
                     in MeshShape mesh = world.m_meshShapes[s.geometryIndex];
                     const Aabb3D box = mesh.localAabb();
                     const VectorSingle farCorner = Max(Abs(VectorSingle(box.lowerBound) - localCenter), Abs(VectorSingle(box.upperBound) - localCenter));
-                    maxRadiusSq = Max(maxRadiusSq, Vector3LengthSq(VectorSingle(farCorner, 0.0f)).x);
+                    maxRadiusSq = Max(maxRadiusSq, LengthSq(VectorSingle(farCorner, 0.0f).xyz));
                 }
             }
             sId = s.nextShapeId;
@@ -10883,9 +10883,9 @@ class PhysicsGpuDispatcherState{
             VectorSingle qDeltaA = QuaternionMultiply(q1A, QuaternionConjugate(q0A));
             if(qDeltaA.w < 0.0f)
                 qDeltaA = -qDeltaA;
-            const f32 sinHalfA = Vector3Length(VectorSingle(qDeltaA.x, qDeltaA.y, qDeltaA.z, 0.0f)).x;
+            const f32 sinHalfA = Length(qDeltaA.xyz);
             const f32 angDispA = 2.0f * ATan2(VectorSingle(sinHalfA), VectorSingle(Clamp(qDeltaA.w, -1.0f, 1.0f))).x * simA.maxExtent();
-            if(Vector3LengthSq(dispA).x <= s_LinearSlop * s_LinearSlop && angDispA <= s_LinearSlop)
+            if(LengthSq(dispA.xyz) <= s_LinearSlop * s_LinearSlop && angDispA <= s_LinearSlop)
                 continue;
 
             const VectorSingle posStart = c0A - Vector3Rotate(simA.localCenter(), q0A);
@@ -11624,7 +11624,7 @@ class PhysicsGpuDispatcherState{
                     if(rHit.shapeId.index < world.m_shapes.size())
                         hBodyId = world.m_shapes[rHit.shapeId.index].bodyId;
                     const VectorSingle hPt(rHit.point);
-                    const f32 hDist = Sqrt(Vector3LengthSq(VectorSingle(hPt - orig, 0.0f)).x);
+                    const f32 hDist = Sqrt(LengthSq(VectorSingle(hPt - orig, 0.0f).xyz));
                     GpuPhysicsSpatialQueryResult mh;
                     mh.hitPointFraction = f32x4(rHit.point.x, rHit.point.y, rHit.point.z, rHit.fraction * maxFrac);
                     mh.hitNormalDist = f32x4(rHit.normal.x, rHit.normal.y, rHit.normal.z, hDist);
@@ -11684,7 +11684,7 @@ class PhysicsGpuDispatcherState{
                         const RayCastHit rHit = worldRef.testRayCastShapeAt(entry.shapeId, livePos, liveRot, orig, rayTrans, testMaxFrac, cullBackFaces);
                         if(rHit.hit){
                             const VectorSingle hPt(rHit.point);
-                            const f32 hDist = Sqrt(Vector3LengthSq(VectorSingle(hPt - orig, 0.0f)).x);
+                            const f32 hDist = Sqrt(LengthSq(VectorSingle(hPt - orig, 0.0f).xyz));
                             GpuPhysicsSpatialQueryResult mh;
                             mh.hitPointFraction = f32x4(rHit.point.x, rHit.point.y, rHit.point.z, rHit.fraction * maxFrac);
                             mh.hitNormalDist = f32x4(rHit.normal.x, rHit.normal.y, rHit.normal.z, hDist);
@@ -11711,7 +11711,7 @@ class PhysicsGpuDispatcherState{
             }
 
             if(hasBest){
-                const f32 bestDist = Sqrt(Vector3LengthSq(VectorSingle(bestPt - orig, 0.0f)).x);
+                const f32 bestDist = Sqrt(LengthSq(VectorSingle(bestPt - orig, 0.0f).xyz));
                 cpuRes.hitPointFraction = f32x4(bestPt.x, bestPt.y, bestPt.z, bestFrac * maxFrac);
                 cpuRes.hitNormalDist = f32x4(bestN.x, bestN.y, bestN.z, bestDist);
                 u32 outCount = 1u;
@@ -11743,7 +11743,7 @@ class PhysicsGpuDispatcherState{
                 in Shape sh = world.m_shapes[sIdx];
                 const VectorSingle shCenter = (VectorSingle(sh.aabb.lowerBound) + VectorSingle(sh.aabb.upperBound)) * 0.5f;
                 const VectorSingle diff = shCenter - qCenter;
-                const f32 dSq = Vector3LengthSq(VectorSingle(diff, 0.0f)).x;
+                const f32 dSq = LengthSq(VectorSingle(diff, 0.0f).xyz);
                 const VectorSingle nOut = SafeNormalizeVec3(diff, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                 GpuPhysicsSpatialQueryResult mh;
                 mh.hitPointFraction = f32x4(shCenter.x, shCenter.y, shCenter.z, 0.0f);
@@ -11773,7 +11773,7 @@ class PhysicsGpuDispatcherState{
                             return true;
                         const VectorSingle shCenter = (VectorSingle(entry.aabb.lowerBound) + VectorSingle(entry.aabb.upperBound)) * 0.5f;
                         const VectorSingle diff = shCenter - qCenter;
-                        const f32 dSq = Vector3LengthSq(VectorSingle(diff, 0.0f)).x;
+                        const f32 dSq = LengthSq(VectorSingle(diff, 0.0f).xyz);
                         const VectorSingle nOut = SafeNormalizeVec3(diff, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                         GpuPhysicsSpatialQueryResult mh;
                         mh.hitPointFraction = f32x4(shCenter.x, shCenter.y, shCenter.z, 0.0f);
@@ -11822,7 +11822,7 @@ class PhysicsGpuDispatcherState{
                 u32 hBodyId = s_NullIndex;
                 if(ov.shapeId.index < world.m_shapes.size())
                     hBodyId = world.m_shapes[ov.shapeId.index].bodyId;
-                const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(ov.pointB, 0.0f) - spCenter, 0.0f)).x;
+                const f32 dSq = LengthSq(VectorSingle(VectorSingle(ov.pointB, 0.0f) - spCenter, 0.0f).xyz);
                 GpuPhysicsSpatialQueryResult mh;
                 mh.hitPointFraction = f32x4(ov.pointB.x, ov.pointB.y, ov.pointB.z, 0.0f);
                 mh.hitNormalDist = f32x4(ov.normal.x, ov.normal.y, ov.normal.z, Sqrt(dSq));
@@ -11868,7 +11868,7 @@ class PhysicsGpuDispatcherState{
                         worldRef.overlapSingleShapePoint(worldRef.makeShapeId(entry.shapeId), effPos, effRot, pointView, pointSphere, spCenter, identRot, sphereHits);
                         for(usize hi = 0u; hi < sphereHits.size(); ++hi){
                             in ShapeOverlapHit ov = sphereHits[hi];
-                            const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(ov.pointB, 0.0f) - spCenter, 0.0f)).x;
+                            const f32 dSq = LengthSq(VectorSingle(VectorSingle(ov.pointB, 0.0f) - spCenter, 0.0f).xyz);
                             GpuPhysicsSpatialQueryResult mh;
                             mh.hitPointFraction = f32x4(ov.pointB.x, ov.pointB.y, ov.pointB.z, 0.0f);
                             mh.hitNormalDist = f32x4(ov.normal.x, ov.normal.y, ov.normal.z, Sqrt(dSq));
@@ -12120,7 +12120,7 @@ class PhysicsGpuDispatcherState{
             const VectorSingle orig(q.originMin.x, q.originMin.y, q.originMin.z, 0.0f);
             const f32 castRadius = Max(q.originMin.w, 0.0f);
             const VectorSingle rayDir(q.dirMax.x, q.dirMax.y, q.dirMax.z, 0.0f);
-            const f32 dirLen = Sqrt(Vector3LengthSq(rayDir).x);
+            const f32 dirLen = Sqrt(LengthSq(rayDir.xyz));
             const f32 maxFrac = Max(q.dirMax.w, 0.0f);
             const VectorSingle rayTrans = rayDir * maxFrac;
             const b8 isGenericShape = (qType == s_GpuQueryTypeShapeCast);
@@ -12357,7 +12357,7 @@ class PhysicsGpuDispatcherState{
                 u32 hBodyId = s_NullIndex;
                 if(ov.shapeId.index < world.m_shapes.size())
                     hBodyId = world.m_shapes[ov.shapeId.index].bodyId;
-                const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(ov.pointB, 0.0f) - qPos, 0.0f)).x;
+                const f32 dSq = LengthSq(VectorSingle(VectorSingle(ov.pointB, 0.0f) - qPos, 0.0f).xyz);
                 GpuPhysicsSpatialQueryResult mh;
                 mh.hitPointFraction = f32x4(ov.pointB.x, ov.pointB.y, ov.pointB.z, 0.0f);
                 mh.hitNormalDist = f32x4(ov.normal.x, ov.normal.y, ov.normal.z, Sqrt(dSq));
@@ -12402,7 +12402,7 @@ class PhysicsGpuDispatcherState{
                                 sh.worldTransformValues(livePos, liveRot, effPos, effRot);
                             const VectorSingle nOut = VectorSingle(-ovM.normal(), 0.0f);
                             const VectorSingle ptB = effPos + ovM.points[0u].anchorB();
-                            const f32 dSq = Vector3LengthSq(VectorSingle(ptB - qPos, 0.0f)).x;
+                            const f32 dSq = LengthSq(VectorSingle(ptB - qPos, 0.0f).xyz);
                             const u32 triIdx = ovM.materialTriangleB;
                             GpuPhysicsSpatialQueryResult mh;
                             mh.hitPointFraction = f32x4(ptB.x, ptB.y, ptB.z, 0.0f);
@@ -15492,8 +15492,8 @@ class PhysicsGpuDispatcherState{
                 sbMin = Min(sbMin, posV);
                 sbMax = Max(sbMax, posV);
                 if(pFlags == 0u){
-                    maxVelSq = Max(maxVelSq, Vector3LengthSq(VectorSingle(pt.velocity, 0.0f)).x);
-                    const f32 extAccSq = Vector3LengthSq(VectorSingle(pt.externalForce, 0.0f)).x * invMass * invMass;
+                    maxVelSq = Max(maxVelSq, LengthSq(VectorSingle(pt.velocity, 0.0f).xyz));
+                    const f32 extAccSq = LengthSq(VectorSingle(pt.externalForce, 0.0f).xyz) * invMass * invMass;
                     maxExtAccSq = Max(maxExtAccSq, extAccSq);
                 }
                 this.m_softParticlePosScratch[i] = f32x4(pt.position.x, pt.position.y, pt.position.z, invMass);
@@ -15535,7 +15535,7 @@ class PhysicsGpuDispatcherState{
                 const VectorSingle x0 = VectorSingle(softBody.particles[tr.p0].position, 0.0f) - shift;
                 const VectorSingle x1 = VectorSingle(softBody.particles[tr.p1].position, 0.0f) - shift;
                 const VectorSingle x2 = VectorSingle(softBody.particles[tr.p2].position, 0.0f) - shift;
-                vol6 += Vector3Dot(x0, Vector3Cross(x1, x2)).x;
+                vol6 += Dot(x0.xyz, Cross(x1.xyz, x2.xyz).xyz);
             }
             softBody.restSurfaceVolume = Max(1.0e-5f, Abs(VectorSingle(vol6 / 6.0f)).x);
         }
@@ -15626,7 +15626,7 @@ class PhysicsGpuDispatcherState{
             f32 maxFieldAcc = 0.0f;
             for(usize fi = 0u; fi < this.m_forceFieldsScratch.size(); ++fi)
                 maxFieldAcc += Abs(VectorSingle(this.m_forceFieldsScratch[fi].originOrDirStrength.w)).x;
-            const f32 gravMag = Vector3Length(VectorSingle(world.m_def.gravity, 0.0f)).x;
+            const f32 gravMag = Length(VectorSingle(world.m_def.gravity, 0.0f).xyz);
             f32 broadphaseDt = dt;
             if(!needUploadParticles)
                 broadphaseDt = dt * Min<f32>(cast<f32>(Max<u64>(1u, inst.stepCounter - inst.lastStatsStepStamp + 1u)), 8.0f);
@@ -16775,7 +16775,7 @@ class PhysicsGpuDispatcherState{
                     f32 bodyMaxExt = 0.0f;
                     if(!TryResolveWakeCandidateBody(worldRef, sId, false, filterRef, curWakeStamp, wakeStamps, bId, bodyPos, bodyMaxExt))
                         return true;
-                    const f32 dist = Vector3Length(VectorSingle(bodyPos - origin, 0.0f)).x;
+                    const f32 dist = Length(VectorSingle(bodyPos - origin, 0.0f).xyz);
                     const f32 ext = Max(bodyMaxExt, 0.05f);
                     if(dist - ext < maxRadius){
                         wakeStamps[bId] = curWakeStamp;
@@ -16799,7 +16799,7 @@ class PhysicsGpuDispatcherState{
                     if(!BodyMatchesFilter(world, sim.bodyId, filter))
                         continue;
                     const VectorSingle pos(sim.centerInvMass, 0.0f);
-                    const f32 dist = Vector3Length(VectorSingle(pos - origin, 0.0f)).x;
+                    const f32 dist = Length(VectorSingle(pos - origin, 0.0f).xyz);
                     const f32 ext = Max(sim.maxExtent(), 0.05f);
                     if(dist - ext < maxRadius)
                         this.m_envWakeBodyIdsScratch.push_back(sim.bodyId);
@@ -18223,7 +18223,7 @@ void PackGpuAwakeBodyPoseAndFlags(
         if(body.type == BodyType::Dynamic)
             disp = disp + gravity * (0.5f * sim.gravityScale * dt * dt);
         disp = ApplyLinearLocks(disp, body.flags);
-        const f32 dispLenSq = Vector3LengthSq(VectorSingle(disp, 0.0f)).x;
+        const f32 dispLenSq = LengthSq(VectorSingle(disp, 0.0f).xyz);
         const f32 fastThresh = Max(sim.minExtent() * 0.5f, s_LinearSlop * 4.0f);
         isFast = dispLenSq > fastThresh * fastThresh;
         if(isBullet || isFast){
@@ -18609,14 +18609,14 @@ void AccumulateQueryShapeBounds(
         sMax = Max(centerW + pad0, p1W + pad1);
     }
     else if(sType == cast<u32>(ShapeType::Cylinder) || sType == cast<u32>(ShapeType::Cone)){
-        const f32 r = Vector3Length(VectorSingle(sp.localExtentOrP1.x, sp.localExtentOrP1.y, 0.0f, 0.0f)).x + sp.localCenterRadius.w;
+        const f32 r = Length(VectorSingle(sp.localExtentOrP1.x, sp.localExtentOrP1.y, 0.0f, 0.0f).xyz) + sp.localCenterRadius.w;
         const VectorSingle pad(r);
         sMin = centerW - pad;
         sMax = centerW + pad;
     }
     else if(sType == cast<u32>(ShapeType::Plane)){
         if(sp.localExtentOrP1.x > 0.0f && sp.localExtentOrP1.z > 0.0f){
-            const f32 r = Vector3Length(VectorSingle(sp.localExtentOrP1.x, 0.0f, sp.localExtentOrP1.z, 0.0f)).x + 0.05f;
+            const f32 r = Length(VectorSingle(sp.localExtentOrP1.x, 0.0f, sp.localExtentOrP1.z, 0.0f).xyz) + 0.05f;
             const VectorSingle pad(r);
             sMin = centerW - pad;
             sMax = centerW + pad;
@@ -18629,7 +18629,7 @@ void AccumulateQueryShapeBounds(
         }
     }
     else{
-        const f32 r = Vector3Length(VectorSingle(sp.localExtentOrP1.x, sp.localExtentOrP1.y, sp.localExtentOrP1.z, 0.0f)).x + sp.localCenterRadius.w;
+        const f32 r = Length(VectorSingle(sp.localExtentOrP1).xyz) + sp.localCenterRadius.w;
         const VectorSingle pad(r);
         sMin = centerW - pad;
         sMax = centerW + pad;
@@ -19034,7 +19034,7 @@ void AppendGpuJointAuxData(
         VectorSingle qSwing0(0.0f, 0.0f, 0.0f, 1.0f);
         VectorSingle qTwist0(0.0f, 0.0f, 0.0f, 1.0f);
         DecomposeSwingTwist(qErr0, axisA0, qSwing0, qTwist0);
-        const f32 projSin0 = Vector3Dot(VectorSingle(qTwist0.x, qTwist0.y, qTwist0.z, 0.0f), axisA0).x;
+        const f32 projSin0 = Dot(qTwist0.xyz, axisA0.xyz);
         const f32 rawAngle0 = 2.0f * ATan2(VectorSingle(projSin0), VectorSingle(qTwist0.w)).x;
         f32 baseAngle = rawAngle0;
         if(joint.hasContinuousAngle)

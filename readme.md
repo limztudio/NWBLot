@@ -8,7 +8,7 @@ NWBLot is a C++ engine with a Vulkan graphics backend, an asset cooker, runtime 
 - Windows ARM64
 - Linux x64
 
-All targets are 64-bit. The checked-in CMake presets build `dbg`, `opt`, and `fin` configurations.
+All targets are 64-bit. The checked-in CMake presets build `dbg`, `opt`, and `fin` configurations, plus `tooldbg` strictly for debugging pipeline and utility tools.
 
 ## Requirements
 
@@ -92,10 +92,13 @@ Use `--with-profile` to start the log server with a launched application. Use `-
 | `dbg` | `NWB_DEBUG` / `FOUNDATION_DEBUG` | `-O0` | `/Od` (`/Ob0`) | Kept (`-fno-omit-frame-pointer` / `/Oy-`) |
 | `opt` | `NWB_OPTIMIZE` / `FOUNDATION_OPTIMIZE` | `-O2` | `/O2` (`/Ob1`) | Kept (`-fno-omit-frame-pointer` / `/Oy-`) |
 | `fin` | `NWB_FINAL` / `FOUNDATION_FINAL` | `-O3` | `/O2` (`/Ob2`) | Omitted (`-fomit-frame-pointer` / `/Oy`) |
+| `tooldbg` | `NWB_DEBUG` / `FOUNDATION_DEBUG` | `-O0` | `/Od` (`/Ob0`) | Kept (`-fno-omit-frame-pointer` / `/Oy-`) |
 
 CMake defines the corresponding `NWB_*` and `FOUNDATION_*` configuration macros directly. Use `defined(NWB_DEBUG)`, `defined(NWB_OPTIMIZE)`, or `defined(NWB_FINAL)` for engine configuration-specific code (`FOUNDATION_*` for neutral `global/` code). First-party headers do not infer NWB modes from `DEBUG`, `_DEBUG`, `NDEBUG`, or `_NDEBUG`; external compiler/runtime uses of those spellings remain separate.
 
-Use the exact lowercase configuration names `dbg`, `opt`, and `fin`. A single-config build tree defaults an omitted or empty `CMAKE_BUILD_TYPE` to `dbg` and rejects every other nonempty name, including `Debug`, `Release`, `OFF`, `0`, and case variants. Multi-config presets expose the same canonical names. Imported third-party libraries may map those names to their vendor `Debug`/`Release` artifacts; the project configuration names remain unchanged.
+In `dbg`, `opt`, and `fin`, pipeline tools and utilities always build and execute as `fin`. The `tooldbg` variant compiles everything (including pipeline tools, utilities, and vendored dependencies) with `dbg` options and is strictly executed for debugging pipeline or utility tools; never use `tooldbg` otherwise.
+
+Use the exact lowercase configuration names `dbg`, `opt`, `fin`, and `tooldbg`. A single-config build tree defaults an omitted or empty `CMAKE_BUILD_TYPE` to `dbg` and rejects every other nonempty name, including `Debug`, `Release`, `OFF`, `0`, and case variants. Multi-config presets expose the same canonical names. Imported third-party libraries may map those names to their vendor `Debug`/`Release` artifacts; the project configuration names remain unchanged.
 
 Configure trees are written below `__cmake/build/<configure-preset>/`. Runtime artifacts use these roots:
 

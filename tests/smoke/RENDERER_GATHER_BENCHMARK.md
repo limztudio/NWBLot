@@ -17,10 +17,9 @@ The runtime case verifies eight resolved runtime renderers and eight owners. It 
 
 ```text
 python -m launcher build nwb_renderer_gather_benchmark --configure-preset windows-clang-arm64 --config opt -D NWB_BUILD_RENDERER_GATHER_BENCHMARK=ON
-ctest --preset windows-clang-arm64-opt --output-on-failure -R "^nwb_renderer_gather_benchmark_analysis_unit$" -j1
 ```
 
-Use `--config dbg` for the launcher build and the debug CTest preset for debug qualification. The fixture is opt-in and no acquisition is registered in the default CTest run. The generator mirrors ordinary project assets into a private combined project root, then adds the benchmark identities and project-owned surface. It validates templates and the exact generated file set, rejecting stale files before writing. A separate short cache root and runtime keep its generated material dispatch separate from ordinary smoke assets.
+Use `--config dbg` for a debug launcher build. The fixture is opt-in and no acquisition is registered in the default CTest run. The generator mirrors ordinary project assets into a private combined project root, then adds the benchmark identities and project-owned surface. It validates templates and the exact generated file set, rejecting stale files before writing. A separate short cache root and runtime keep its generated material dispatch separate from ordinary smoke assets.
 
 For this preset, the executable is `__exec/windows/arm64/full/opt/renderer_gather_benchmark.exe`; the private runtime is `__cmake/build/windows-clang-arm64/Testing/gather_benchmark_runtime/opt`. Generated input identity is recorded in the adjacent `gather_benchmark_generated/opt/generation_identity.json`.
 
@@ -42,6 +41,6 @@ The primary useful-reduction gate is `max(0.02 ms, 3% of baseline graphics.rende
 
 ## Memory observations
 
-Current capture schema 2 records the three caller-owned arenas `impl/ecs_render/prepare`, `impl/ecs_render/render`, and `impl/ecs_render/task_graph`. Preparation and graph owners are required; the record owner remains optional for workloads that do not allocate from it. Lower helpers borrow those arenas. Schema 1 captures used retired helper-owner fields and are rejected by the current analyzer; retain their matching frozen source/analyzer for historical comparisons.
+Capture schema 2 records the three caller-owned arenas `impl/ecs_render/prepare`, `impl/ecs_render/render`, and `impl/ecs_render/task_graph`. Preparation and graph owners are required; the record owner remains optional for workloads that do not allocate from it. Lower helpers borrow those arenas.
 
-Use another output directory with `--mode memory`. This enables per-owner allocation/reallocation/deallocation counters, used/reserved bytes and historical individual-arena peaks. Counters use the end-of-warm-up baseline rather than process-lifetime totals. Required owners must be present; unavailable optional owners are null, not zero savings. Historical arena peaks are neither per-frame nor concurrent process peaks. Memory instrumentation changes the workload, so its CPU/GPU timings must never be pooled with a timing campaign or presented as a measured CPU gain.
+Use another output directory with `--mode memory`. This enables per-owner allocation/reallocation/deallocation counters, used/reserved bytes and cumulative high-water individual-arena peaks. Counters use the end-of-warm-up baseline rather than process-lifetime totals. Required owners must be present; unavailable optional owners are null, not zero savings. Cumulative high-water arena peaks are neither per-frame nor concurrent process peaks. Memory instrumentation changes the workload, so its CPU/GPU timings must never be pooled with a timing campaign or presented as a measured CPU gain.

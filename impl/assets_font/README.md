@@ -30,7 +30,7 @@ The FON2 authoring container retains exact shaping SFNT bytes and compact image 
 
 SFNT bytes must be nonempty and at most 32 MiB. Directories must have 1..256 distinct tables whose ranges stay inside the source buffer. Required outline and metrics tables are checked before FreeType opens the face. `FontSourceValidator::validate(in Span<u8> bytes, in u32 faceIndex)` (`runtime.adhd`) validates the face using a local `FreeTypeLibrary` whose internal `Core::Alloc::GlobalArena` handles FreeType temporary allocations (`freetype_sdk.h`).
 
-The cooked Font runtime payload remains a packed 24-byte `FON1` header followed by exactly its declared SFNT bytes. Runtime loading (`Font::loadBinary`) accepts only the current payload version and checks reserved flags, face index, byte count, SFNT structure, and native face admission before replacing existing state. FON2 authoring files are consumed by the source cooker rather than the runtime asset loader. Glyph rasterization remains a UI text-service operation.
+The cooked Font runtime payload is a packed 24-byte `FON1` header followed by exactly its declared SFNT bytes. Runtime loading (`Font::loadBinary`) accepts only the single payload version and checks reserved flags, face index, byte count, SFNT structure, and native face admission before replacing existing state. FON2 authoring files are consumed by the source cooker rather than the runtime asset loader. Glyph rasterization belongs to the UI text service.
 
 ## Dependencies
 

@@ -8,19 +8,19 @@ Preserve live FP32 values, integer widths, required alignment, resource lifetime
 
 | Payload | Bytes | Preserved data |
 | --- | ---: | --- |
-| Dedicated surfel frame constants | 64 | Four FP32 vector lanes, including cell size, radius, normal bias, accumulation cap and current frame values |
-| Reflection temporal push constants | 40 | Ten live `uint` fields at offsets 0 through 36 |
-| Main skinning push constants | 20 | Meshlet, skin and joint counts, skinning mode and descriptor selector |
-| Meshlet bounds push constants | 8 | Meshlet count and descriptor selector |
-| Local bounds push constants | 8 | Meshlet count and descriptor selector |
-| Normal repack push constants | 8 | Meshlet count and descriptor selector |
-| Cooked and runtime meshlet bounds | 20 | Full FP32 sphere at byte 0 and full packed cone word at byte 16 |
+| `NwbSurfelConstants` | 64 | 16 scalar 32-bit fields (`hashCellCount`, `poolCapacity`, `frameIndex`, `updateDivisor`, `f32 cellSize`, `defaultRadius`, `normalBias`, `u32 maxAccum`, `maxAge`, `raysPerSurfel`, `spawnTile`, `screenWidth`, `screenHeight`, `resolveFactor`, `pad0`, `pad1`) |
+| Reflection temporal push constants | 40 | 3 bindless texture handles (`GpuRWTexture2D`, 2 × `GpuTexture2D`) and 7 `u32` scalars |
+| Main skinning push constants (`SkinningDeformPipeline`) | 64 | 12 bindless buffer handles and 4 `u32` counts/mode (`meshletCount`, `skinCount`, `jointCount`, `skinningMode`) |
+| Meshlet bounds push constants (`RuntimeMeshMeshletBoundsPipeline`) | 32 | 7 bindless buffer handles and `meshletCount` |
+| Local bounds push constants (`RuntimeMeshLocalBoundsPipeline`) | 16 | 2 bindless buffer handles and 2 `u32` fields (`meshletCount`, `modeFlags`) |
+| Normal repack push constants (`RuntimeMeshRepackNormalsPipeline`) | 28 | 6 bindless buffer handles and `meshletCount` |
+| Cooked and runtime meshlet bounds (`MeshletBounds`) | 20 | Full FP32 sphere at byte 0 and packed cone word at byte 16 |
 
-The dedicated surfel constants store cell size in the X component of `cellSizeRadiusBiasAccum`. `BuildSurfelFrameConstants` is the sole producer. Frame values retain their defined conversions. Persistent live and snapshot surfel records have a 96-byte stride and exact signed cell ownership.
+`BuildSurfelFrameConstants` is the sole producer of `NwbSurfelConstants` (`cellSize` is stored at byte offset 16). Frame values retain their exact scalar types and conversions. Persistent live and snapshot surfel records have a 96-byte stride and exact signed cell ownership.
 
-The skinning shader derives attribute counts from each meshlet; the resource cache retains the live attribute counts. Five scalar push fields avoid the tail rounding caused by a `uint4` plus scalar layout.
+The skinning and runtime-mesh shaders take direct bindless handles and live attribute counts directly in their `[gpu_pipeline]` `Params`.
 
-Meshlet bounds use raw SRV/UAV buffers with four-byte alignment. Their sphere and cone reads end at byte 19 of each record. CPU types, cooker serialization, static and posed buffer uploads, culling readers, and the posed bounds writer share `size_of<MeshletBounds>()`. The internal mesh payload admits MSH8 and rejects older payloads at its existing header boundary. Recook incompatible assets through the launcher; asset authors have no version or layout fields to set. Skin payloads reference the separate mesh asset and retain their current contract.
+Meshlet bounds use typed structured buffers `GpuBuffer<MeshletBounds>` with a 20-byte `MeshletBounds` stride. CPU types, cooker serialization, static and posed buffer uploads, culling readers, and the posed bounds writer share `size_of<MeshletBounds>()`. The mesh payload admits `MSH8` at its existing header boundary. Skin payloads reference the separate mesh asset cleanly.
 
 ## Verification and measurement
 
@@ -33,6 +33,6 @@ Freeze baseline executables and matching cooked assets before rebuilding the can
 
 ## Candidates retained at their current sizes
 
-Removing the CSG cutter header padding leaves its compiled 96-byte stride unchanged. Mesh instance, software instance, selector-buffer and AVBOIT tails also retain their required aligned size. These cases do not justify spelling-only conversions.
+Removing the CSG cutter header padding leaves its compiled 96-byte stride unchanged. Mesh instance, software instance, and AVBOIT tails also retain their required aligned size. These cases do not justify spelling-only conversions.
 
 Three `float2` fields can shrink caustic emission targets from 32 to 24 bytes, but the checked coordinate consumer adds a load and the target list is small. The current 32-byte layout remains until a full workload comparison establishes a useful benefit. Packing does not reduce precision or bake frame parameters into shader arithmetic merely to remove more words.

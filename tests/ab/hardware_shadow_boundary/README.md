@@ -18,7 +18,7 @@ python -m launcher hardware-shadow-boundary
 ```
 
 Use `--config dbg` for correctness investigation or `--config opt` for timing evidence. The canonical launcher
-rejects `fin` because Final builds omit the warning diagnostics needed to detect transient hardware-route degradation.
+accepts only `dbg` and `opt` (rejecting `fin` and `tooldbg`) because Final builds omit the warning diagnostics needed to detect transient hardware-route degradation.
 For an optimized binary whose timing names are hashed, forward its generated `.namesym` sidecar with
 `-- --healthy-namesym <path>`. When both arms use the same executable, the runner applies that sidecar to both arms if
 `--baseline-namesym` is omitted. The launcher also accepts an explicit `--baseline-executable` override; provide its

@@ -1,6 +1,6 @@
 # Dependency Inversion Exceptions
 
-Read this before changing code for the dependency-inversion cleanup schedule.
+Architectural dependency-inversion rules and accepted ownership boundaries.
 
 ## Accepted Shape
 
@@ -33,7 +33,7 @@ Runtime SPIR-V entry-point parsing is owned by `core/graphics/spirv_entry_point.
 
 Concrete shader assets reuse that neutral parser at their admission boundary to validate the exact entry point and physical stage. `IShader`, concrete stage types, their codecs, and shared payload encoding remain owned by `impl/assets_shader`; archive roles do not change physical asset types or justify provider-specific consumer includes.
 
-## Still Invalid
+## Disallowed Shapes
 
 Do not use this exception to justify these shapes:
 
@@ -46,6 +46,6 @@ Do not use this exception to justify these shapes:
 - Hardcoded engine lookups of one project asset when the project should provide metadata or typed `AssetRef<T>` selection.
 - Moving shader asset binary payload ownership into `core/graphics` solely to share SPIR-V validation details with Vulkan runtime code.
 
-## Scheduler Rule
+## Enforcement
 
-When the dependency-inversion cleanup schedule runs, read this file first. If a dependency shape matches the accepted shape above, leave it in place and continue looking for real inversions elsewhere.
+Dependency shapes matching the accepted contract above are valid architecture and must stay in place; shapes listed under `Disallowed Shapes` are dependency inversions to fix.

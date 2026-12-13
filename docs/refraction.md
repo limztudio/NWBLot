@@ -8,7 +8,7 @@ changing device capability reporting. Both settings default to enabled. `Rendere
 The renderer retains one primary refractive instance per pixel. A depth-tested
 raster pass captures its normal, IOR, absorption tint, transparent-pass instance
 identity, and front-boundary bit (`s_ShaderAvboitRefractionFrontBoundaryBit` in
-bit 16 of `foregroundColor.x`, packed via `NwbAvboitPackRefractionIdentity`) after opaque visibility and transparent CSG
+bit 16 of `foregroundColor.x`, bound to the `RG32_FLOAT` `refraction_instance` attachment via `NwbAvboitPackRefractionIdentity`) after opaque visibility and transparent CSG
 intervals are ready. Capture uses the same authored material hook and draw
 ordering as the other AVBOIT passes. Its depth attachment is separate from opaque
 depth, which the capture shader checks explicitly. Clear glass may have zero
@@ -27,14 +27,14 @@ On ray-query hardware, the resolve shares the existing scene TLAS, material
 context, and retained geometry. It associates the raster entry with a TLAS
 instance, finds the volume exit, and traces the transmitted background. When the
 scene contains a single unclipped non-CSG refractive instance
-(`RtInstanceMaterialFlag::RefractionEntryCertified`) and the captured pixel is a
+(`s_ShaderRtInstanceMaterialFlagRefractionEntryCertified`) and the captured pixel is a
 front boundary, the resolve reconstructs the exact camera entry position from
 captured depth and starts exit traversal directly without an entry ray query.
 Uncertified, back-facing, or CSG-clipped entries issue a nearest-hit entry query
 that rejects opaque instances from material flags before fetching intersection
 attributes, validates the optical entry surface (`refractionIor`, entity identity,
 and world position), and retains the primary vertex-attribute slot; exit
-candidates then load only the 8-byte packed vertex normals (`Load2` via
+candidates then load `attributeBuffer[triangleBase].packedNormal` from typed structured `GpuBuffer<NwbRayTracePackedVertexAttrib>` (decoded via
 `NwbRayTraceDecodeVertexNormal`) or CSG cutter geometric normal to evaluate the
 world-space exit position and surface normal without reloading instance material
 records, UV attributes, or material surface dispatch. The usual path issues two nearest-hit queries for a
@@ -62,7 +62,7 @@ selecting the `NWB_RT_CSG_ENABLED` shader variant (`impl/ecs_render/refraction/r
 `NwbRayTraceClosestGeometryHit`); the screen-space fallback applies when hardware
 tracing is unavailable/disabled or entry/exit association misses.
 
-This first version does not implement a reflected radiance lobe, dispersion,
+The refraction pass does not implement a reflected radiance lobe, dispersion,
 rough-transmission sampling or denoising, arbitrary nested refractive media, or
 exact transmission through an unlimited stack of transparent objects. Fresnel
 energy allocated to reflection is therefore absent from the displayed result.

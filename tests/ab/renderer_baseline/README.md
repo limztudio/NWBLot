@@ -1,9 +1,8 @@
 # Immutable renderer baselines
 
 This test-owned workflow captures a current renderer image as an immutable reference, then compares a later
-renderer capture against that reference without adding a production feature switch or reviving retired renderer
-paths. `current-renderer-v1` is the formal forward reference for the graph renderer: it protects approved current
-output from later changes, but it is not a retired-legacy parity corpus.
+renderer capture against that reference without adding a production feature switch. `current-renderer-v1` is the formal
+forward reference for the graph renderer and protects approved output against regressions.
 
 Capture a reference from the repository root:
 
@@ -18,7 +17,7 @@ Each run builds only its selected smoke target and writes `baseline.bmp`, `runti
 `.cozter/out/ab-results/renderer-baseline/<profile>/<timestamp>/`. The manifest records the source revision,
 executable checksum, frozen environment, capture settings, and image checksum. Baseline creation refuses a dirty
 source worktree, and an existing artifact directory is never overwritten. The launcher requests GPU validation by
-default; use `dbg` or `opt` for validated captures. A `fin` capture requires `--no-gpu-validation` because its loader
+default; use a non-`fin` build (such as `dbg` or `opt`) for validated captures. A `fin` capture requires `--no-gpu-validation` because its loader
 rejects `--gpudbg`. Validation mode is part of reference identity: a Final capture cannot compare against the formal
 corpus below, which requires validation enabled.
 
@@ -52,11 +51,11 @@ python -m launcher renderer-baseline surfel-gi-complex --no-gpu-validation -- --
 Run this from a clean source revision to create an immutable reference. Comparison with `--reference-dir` currently
 rejects this profile: its manifest records `settled-readback`, but the reference loader expects `frame-locked` for
 its nonzero freeze-frame value. Update the loader before using these captures for comparisons. The formal
-`current-renderer-v1` corpus retains the original open-box `surfel-gi` profile; the complex A/B profile is separate.
+`current-renderer-v1` corpus contains the open-box `surfel-gi` profile; the complex A/B profile is separate.
 Its fixture-only GI materials are cooked only into `Testing/gi_smoke_runtime/<config>`, so `surfel-gi-complex` runs from
-that runtime while `surfel-gi` keeps the shared `skinning_culling_benchmark_runtime` cook.
-Older complex-scene artifacts labeled `surfel-gi` cannot be used as references for `surfel-gi-complex` because the
-profile identity is part of each capture manifest.
+that runtime while `surfel-gi` uses the shared `skinning_culling_benchmark_runtime` cook.
+Artifacts captured under `surfel-gi` cannot serve as references for `surfel-gi-complex` because each
+capture manifest pins its profile identity.
 
 ## Formal current-renderer corpus
 
@@ -87,7 +86,7 @@ python -m launcher renderer-baseline surfel-gi -- \
 ```
 
 `--verify-corpus` is an offline integrity check for all eight baseline images, manifests, and logs. Any missing or
-changed artifact fails closed. The v1 corpus was captured on AMD BC-250 with RADV GFX1013 on Linux and Vulkan
+changed artifact fails closed. The v1 corpus targets AMD BC-250 with RADV GFX1013 on Linux with Vulkan
 validation enabled; use it only on that qualified adapter/driver configuration. The runner enforces validation mode,
 scene settings, and immutable hashes; adapter identity remains part of the operator's qualified-hardware selection.
 
@@ -103,7 +102,7 @@ pinned temporal phase. `transparent-avboit` and `skinned-csg` also set the test-
 same amount on every run. The caustic profile uses the same control with a fixed 360-frame warm-up. Surfel GI also
 uses the fixed 360-frame/`1/60` boundary. Other profiles use their documented fixed settle duration. The soft-shadow
 profile uses the same 360-frame/`1/60` test-only boundary for its temporal shadow history, as does the skinned
-stress profile at M4's established 96-frame/`1/60` capture point. The stress control is separate from its existing
+stress profile at the 96-frame/`1/60` capture point. The stress control is separate from its existing
 M4 async-lighting capture contract.
 
 Available profiles cover opaque sampled images, transparent AVBOIT, static/skinned CSG, soft shadows, caustics,

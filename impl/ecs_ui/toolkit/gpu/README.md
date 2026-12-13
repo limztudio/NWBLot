@@ -37,8 +37,8 @@ frame only when a slot is free. If all slots remain in flight, preparation succe
 with no declared layer and keeps the pending snapshot. No frame waits for GPU idle.
 
 `prepareTaskGraphOutputLayer(acquired)` captures the exact acquired frame.
-`declareTaskGraphOutputLayer(graph)` declares graph-owned geometry uploads (vertex/index buffers plus typed structured effect buffer uploads `ui.effect_gradient_upload`, `ui.effect_drop_shadow_upload`, `ui.effect_analytic_clip_upload`, `ui.effect_blur_upload` when `snapshot.hasEffects()`),
-a transparent target clear, and `ui.raster` for a painted frame. When `!snapshot.effectLayers().empty()`, it allocates `ui.scratch_a` and `ui.scratch_b` (`RGBA16_FLOAT`) scratch targets and splits rendering across indexed main raster passes (`ui.raster/<n>`), offscreen effect-layer captures (`ui.effect_clear/<n>`, `ui.effect_capture/<n>`), and two-pass separable Gaussian blur passes (`ui.effect_clear_b/<n>`, `ui.effect_blur_h/<n>`, `ui.effect_clear_a2/<n>`, `ui.effect_blur_v/<n>`) composited via `PaintMaterial::EffectLayerComposite`. The raster produces
+`declareTaskGraphOutputLayer(graph)` declares graph-owned geometry uploads (vertex/index buffers plus individual typed structured effect buffer uploads `ui.effect_gradient_upload`, `ui.effect_drop_shadow_upload`, `ui.effect_analytic_clip_upload`, `ui.effect_blur_upload` via `DeclareUiTypedBufferUpload` when each corresponding snapshot vector is nonempty),
+a transparent target clear, and `ui.raster` (`GpuGraphGraphicsPass` + `GpuGraphicsPipelineCache` using `GpuShaderId(UiPaintPipeline, ...)` / `GpuShaderId(UiOutputPipeline, ...)`) for a painted frame. When `!snapshot.effectLayers().empty()`, it allocates `ui.scratch_a` and `ui.scratch_b` (`RGBA16_FLOAT`) scratch targets and splits rendering across indexed main raster passes (`ui.raster/<n>`), offscreen effect-layer captures (`ui.effect_clear/<n>`, `ui.effect_capture/<n>`), and two-pass separable Gaussian blur passes (`ui.effect_clear_b/<n>`, `ui.effect_blur_h/<n>`, `ui.effect_clear_a2/<n>`, `ui.effect_blur_v/<n>`) composited via `PaintMaterial::EffectLayerComposite`. The raster produces
 an explicit color resource version. It has no scene dependency, so the graph can
 schedule it alongside scene work. The final output consumer depends on `readyTask`,
 reads `colorVersion`, and samples `sampledImage` before output transfer encoding.
@@ -59,9 +59,9 @@ prefix tokens before reusing its resources. An incomplete prefix cannot expose a
 old acquired generation to a new final consumer.
 
 Coordinates use the snapshot's logical units and saved pixel scales. Vertex RGB is
-premultiplied linear Rec.709. The UI paint pipeline (`impl/ecs_ui/toolkit/gpu/paint_pipeline.adhd`, `UiPaintPipeline` `[gpu_pipeline]` with 60-byte packed params) supports ten `PaintMaterial` modes (`Solid`, `Skin`, `Glyph`, `SdfGlyph`, `Image`, `ColorGlyph`, `Gradient` [linear/radial/conic, up to 16 stops, clamp/repeat/mirror], `DropShadow` [including inset], `Blur` [tap radius up to 24], and `EffectLayerComposite`), up to 8 nested per-draw analytic clip masks (`RoundedRect`, `Ellipse`), and six `PaintBlendMode` pipelines (`Normal`, `Additive`, `Multiply`, `Screen`, `Erase`, `Replace`). The skin shader reads the atlas at base mip with a
-linear clamp sampler. Texture RGB is already linear from offline preparation;
-sampled straight alpha is combined with premultiplied tint (color glyphs use sampled RGB multiplied by input alpha without RGB tinting). Ordinary raster blends
+premultiplied linear Rec.709. The UI paint pipeline (`impl/ecs_ui/toolkit/gpu/paint_pipeline.adhd`, `UiPaintPipeline` `[gpu_pipeline]` with 64-byte packed params `s_ShaderUiPaintParamsByteSize`) supports ten `PaintMaterial` modes (`Solid`, `Skin`, `Glyph`, `SdfGlyph`, `Image`, `ColorGlyph`, `Gradient` [linear/radial/conic, up to 16 stops, clamp/repeat/mirror], `DropShadow` [including inset], `Blur` [kernel tap radius up to 24 across 12 bilinear tap pairs, logical blur radius clamped to 64.0f], and `EffectLayerComposite`), up to 8 nested per-draw analytic clip masks (`RoundedRect`, `Ellipse`), and six `PaintBlendMode` pipelines (`Normal`, `Additive`, `Multiply`, `Screen`, `Erase`, `Replace`). The skin shader reads the atlas at base mip with a
+linear clamp sampler. Texture RGB is linear from offline preparation;
+sampled straight alpha is combined with premultiplied tint (color glyphs premultiply straight sampled RGB by `sampled.a * input.a`). Ordinary raster blends
 source-one over inverse-source-alpha and keeps the layer linear. The default skin
 and custom skins use the same path. The final compositor applies SDR attachment
 encoding or HDR10 encoding once. UI-only HDR uses the shared 203-nit paper-white helper.
@@ -88,7 +88,7 @@ or caller arena. Resize/device recreation uses that same joined invalidation and
 validation boundary. Main-thread setup/submission methods do not provide concurrent
 producer admission.
 
-Raster and output draws support direct native recording and command IR replay.
+Raster and output draws support direct native recording and command IR replay, and `GpuFrameData` tracks prefix/recycle completion through `GpuSubmissionCompletionFrontier`.
 Graph resource imports, versions, barriers, uploads, clears, and `ui.raster`/`ui.output`
 task timing are available to graph capture and telemetry. Standalone presentation
 also records the `render.frame` timing scope around its graph work.

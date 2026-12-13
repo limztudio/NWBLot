@@ -30,11 +30,11 @@ describes the asset contract, named regions, and replacement skins.
 If a converter is already built, the generator can invoke it during generation with `--tex-conv`:
 
 ```powershell
-python -m launcher tex-conv --build-only --arch arm64 --config opt
-python -m launcher ui-skin -- --tex-conv __exec/windows/arm64/full/opt/tex_conv.exe
+python -m launcher tex-conv --build-only --arch arm64 --config dbg
+python -m launcher ui-skin -- --tex-conv __exec/windows/arm64/full/fin/tex_conv.exe
 ```
 
-The path above uses Windows ARM64, the full domain, and the optimized configuration; select the matching path for another
+Native utility tools execute from `fin` (`dbg`/`opt`/`fin` build utilities as `fin`); select the matching path for another
 platform, architecture, or domain. The generator's options are shown by `python -m launcher ui-skin --help`.
 Native build options belong to `tex-conv`; the Python generator accepts `--directory` and `--tex-conv`.
 The generator stages its outputs and restores earlier files if publication fails. It reports the recovery directory if

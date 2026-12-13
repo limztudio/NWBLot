@@ -13,7 +13,7 @@ The `font face;` declaration has no fields. The atlas declares its Font referenc
 
 Every source glyph has one record in source order. Empty glyphs declare only required `advance_units`. Bitmap glyphs declare `group`, `channel`, `x`, `y`, positive `width` and `height`, `plane_left`, `plane_top`, and `advance_units`. Cooking derives glyph ID from the list ordinal, drawable state from bitmap-field presence, and right/bottom plane bounds from the origin, bitmap size, units per em, and bake ppem. Metadata rejects authored `id`, `drawable`, `plane_right`, `plane_bottom`, and fixed-zero geometry on empty glyphs. Float values use nine significant decimal digits so their f32 bits survive cooking.
 
-FON2 stores a 56-byte header, 48-byte image directory entries, the exact SFNT, then tightly interleaved compact image bytes. Internal source/pixel hashes stay in that binary. Previous prepared-source envelopes must be regenerated from the original font.
+FON2 stores a 56-byte header, 48-byte image directory entries, the exact SFNT, then tightly interleaved compact image bytes. Internal source/pixel hashes stay in that binary; prepare fonts directly from TTF/OTF sources.
 
 ## Build and use
 
@@ -40,9 +40,9 @@ All source glyph IDs, including nondrawable whitespace and shaped ligatures, hav
 
 The internal FreeType unsigned-byte SDF encoding uses byte 128 for zero distance and positive distance inside the glyph. The shader decodes `(sample * 255 - 128) * spread / 128` and uses derivatives for antialiasing. Authors choose `raster_mode = "bitmap"` or `"outline"`; the encoding is fixed by the builder and cooker. Current UI SDF rendering is qualified only between 0.75 and 1.5 times the atlas bake ppem. Outside that range the renderer uses native grayscale coverage from the same shaping face; downscaling a baked SDF can lose the bottom antialiasing row of small descenders.
 
-The cooked atlas retains the original `kern`, `GPOS`, and `GDEF` table bytes with lengths and internal hashes. This preserves OpenType `kern` pairs, GPOS class matrices, script and language selection, devices, and lookup order without expanding into a quadratic pair list. Runtime HarfBuzz shaping uses the same SFNT; copied table bytes must not be applied to shaped positions again. Runtime codecs remain FON1 version 1 and FTA1 version 3, separate from the FON2 source envelope.
+The cooked atlas retains the original `kern`, `GPOS`, and `GDEF` table bytes with lengths and internal hashes. This preserves OpenType `kern` pairs, GPOS class matrices, script and language selection, devices, and lookup order without expanding into a quadratic pair list. Runtime HarfBuzz shaping uses the same SFNT; copied table bytes must not be applied to shaped positions again. Runtime codecs use FON1 version 1 and FTA1 version 3, separate from the FON2 source envelope.
 
-Generated output excludes timestamps and host/source paths. Repeating a bake on one platform with identical settings and source bytes produces byte-identical pairs. Cross-platform byte equality still requires execution on both platforms. CLI integration checks generation, metadata cooking, exact glyph float bits, compact image bytes and guards, positioning tables, corruption rejection, deterministic repetition, partial-pair/work-path refusal, overwrite preservation and relocation of both files.
+Generated output excludes timestamps and host/source paths. Repeating a bake on one platform with identical settings and source bytes produces byte-identical pairs. Cross-platform byte verification requires running on both platforms. CLI integration checks generation, metadata cooking, exact glyph float bits, compact image bytes and guards, positioning tables, corruption rejection, deterministic repetition, partial-pair/work-path refusal, overwrite preservation and relocation of both files.
 
 ## Library result contracts
 

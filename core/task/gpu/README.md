@@ -88,5 +88,3 @@ python -m launcher run nwb_gpu_task_tests --config opt --working-directory . -- 
 The launcher builds and runs the target; the test executable writes the XML report in the repository root.
 
 The partial-DAG placement cases in `tests/unit/task/gpu/gpu_task_queue_ownership_and_routing_cases.adhd` cover multiword score preservation across queue moves and rebuilds, sparse-row scratch bounds, relation-state reset on rebuild, assignment exclusion without local assignment, and mask-allocation avoidance for ordered/unused reachability. These complement the independent-task and serial-chain placement controls.
-
-Historical renderer M4 measurement evidence is preserved in the [renderer M4 qualification report](../../../tests/ab/async_shadow_m4/qualification_history.md).

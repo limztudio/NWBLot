@@ -7,8 +7,7 @@ The generator can recreate `source.png` artwork as straight-alpha sRGB color; th
 
 Atlas rectangles use top-left pixel coordinates. The reference density is one artwork pixel per logical UI unit.
 Panels and control backgrounds use six-pixel nine-slice borders, with separate content padding. Icons are sprites.
-Each 24 x 24 region occupies a 32 x 32 tile with four transparent gutter pixels on every side. The initial UI
-renderer should sample the base mip; generated smaller mips do not provide region-isolated filtering.
+Each 24 x 24 region occupies a 32 x 32 tile with four transparent gutter pixels on every side. The UI paint shader samples the base mip via `sampleLevelUniform(..., 0.0f)`.
 
 The utility owns `utilities/ui_skin/launch.py` and is discovered as `ui-skin` by the repository launcher.
 Regenerate the artwork and atlas from the repository root:
@@ -17,11 +16,11 @@ Regenerate the artwork and atlas from the repository root:
 python -m launcher ui-skin
 ```
 
-Regenerate the texture with the existing converter, using the matching built executable:
+Regenerate the texture with the converter (which runs from `fin` in `dbg`/`opt`/`fin`, i.e. `__exec/<platform>/<arch>/<domain>/fin/tex_conv[.exe]`):
 
 ```powershell
-python -m launcher tex-conv --build-only --arch arm64 --config opt
-python -m launcher ui-skin -- --tex-conv __exec/windows/arm64/full/opt/tex_conv.exe
+python -m launcher tex-conv --build-only --arch arm64 --config dbg
+python -m launcher ui-skin -- --tex-conv __exec/windows/arm64/full/fin/tex_conv.exe
 ```
 
 See [the skin generator guide](../../../../../utilities/ui_skin/README.md) for generation and conversion options.
@@ -33,7 +32,7 @@ insets, content padding, and minimum sizes. Skin metadata has no version or sche
 texture and skin metadata in the cooked asset input roots.
 Control behavior and font glyph atlases are independent of the skin artwork.
 
-Fixed-height lists use `list.background`, `list.row.normal`, `list.row.hover`, `list.row.selected`,
+Keyed virtual lists use `list.background`, `list.row.normal`, `list.row.hover`, `list.row.selected`,
 `list.row.disabled`, `scroll.track` and `scroll.thumb`. The background, normal/disabled rows and scroll parts
 are semantic aliases of existing edit/button/panel tiles, so this adds no artwork or texture payload.
 Hover and selected rows keep their authored list tiles; focus uses the independent `focus.overlay`.

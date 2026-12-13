@@ -178,7 +178,7 @@ The service admits every glyph and page binding before emitting any label quads.
 Capacity or raster failure leaves existing builder geometry and page bindings intact,
 although successful cache preparation may remain available for a retry. Limits are
 32 configured faces (`s_TextMaxFontSources`), 1 MiB per text request, 4096 cached glyph entries, and sixteen
-512 x 512 atlas pages (note that `impl/ecs_ui/layer_types.adhd` checks `s_TextMaxFontSources` while its diagnostic string still mentions eight fonts). Exceeding a limit returns failure. Input tint is linear straight
+512 x 512 atlas pages. Exceeding a limit returns failure. Input tint is linear straight
 RGBA; the paint builder premultiplies vertices, and the glyph shader multiplies their
 premultiplied color and alpha by sampled coverage.
 Color glyphs use their sampled RGB and multiply their sampled alpha by the input

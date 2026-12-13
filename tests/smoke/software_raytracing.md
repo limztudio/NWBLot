@@ -81,8 +81,7 @@ same off-screen transport. Its report records that distinction.
 
 The scene captures establish startup, traversal-route and rendered-output
 coverage. The ECS graphics unit tests retain neutral empty-input, geometry
-layout, identity, shadow quality and history edge cases. Native metadata-only
-fixtures and their resource-dependent cases have been removed. A visually
+layout, identity, shadow quality and history edge cases. A visually
 nonempty capture alone is not an exact optical equivalence test.
 
 ## CSG indirect-light regression
@@ -322,8 +321,8 @@ CTest registers fourteen sequences as `nwb_csg_gi_<suffix>_smoke`:
 
 The lighting sequences enable the quality gate; normal/position sequences enable
 the geometry gate; cap-state sequences enable the cap-state gate; overlapping
-span-state sequences enable the span gate. They request GPU validation in `dbg`
-and `opt` and disable that request in `fin`. They use the matching runtime
+span-state sequences enable the span gate. They request GPU validation outside `fin`
+and disable that request in `fin`. They use the matching runtime
 directory and logserver when available, overwrite only their own known capture
 artifacts, and serialize display use through the test resource lock. Unsupported capture
 environments may skip with exit 77. A passing gate verifies those finite

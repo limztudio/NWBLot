@@ -6,14 +6,8 @@ glass with AVBOIT. It supports opaque GGX roughness, strict static-scene tempora
 accumulation, separate spatial filtering, bounded secondary transmission through
 authored optical volumes, and optional screen-miss feedback.
 
-Benchmark methodology and historical GPU timing evidence are documented
-separately in [Reflection performance](REFLECTION_PERFORMANCE.md). Completed
-traversal counters establish work performed; they do not establish a GPU speedup.
-Screen-miss feedback remains disabled by default.
-
-The historical [optical appearance experiment](REFLECTION_OPTICAL_EXPERIMENT.md)
-and subsequent [renderer error cleanup](../RENDERER_VALIDATION.md) retain their
-own point-in-time qualification records separately from this operational guide.
+Completed traversal counters establish work performed; they do not establish a GPU speedup.
+Screen-miss feedback is disabled by default.
 
 The refraction fixture explicitly disables reflection to isolate its transmission
 comparisons. The diagnostics mode records completed-frame statistics and
@@ -28,7 +22,7 @@ primary-glass capture targets; project-defined BXDF `param0/param1` retain their
 existing meanings. Fixtures use the typed `smoke_surface` mutable fields
 `runtime.specular_f0` and `runtime.perceptual_roughness`.
 
-The stage-three route contract keeps `Hardware` as the bounded hardware ray queue,
+The routing contract keeps `Hardware` as the bounded hardware ray queue,
 uses hierarchical screen tracing for `ScreenSpace`, and allows `Hybrid` to continue
 unresolved or uncertain screen samples through hardware. `Disabled` produces
 identity reflection outputs. The on-screen cases test actual SSR marker hits.
@@ -112,8 +106,8 @@ The cases are:
   fixture for confident SSR. Image agreement establishes visible behavior;
   the completed GPU counters below separately establish hardware ray savings.
 
-`reflection_smoke.py` keeps the seven original captures and adds hybrid
-`offscreen`. These eight form `--suite baseline`. The twelve captures in
+The eight `--suite baseline` captures cover all seven scenes above plus hybrid
+`offscreen`. The twelve captures in
 `--suite screen` are all four routes for `onscreen` and `floor`, screen
 `onscreen_moved`, and disabled/screen/hybrid `boundary`. The two additional
 `--suite budget` captures use the same floor geometry in hybrid mode with zero
@@ -177,14 +171,6 @@ to 0.5% of the sampled exterior regions. Panel direct images must cover at least
 thresholds permit visible provisional SSR radiance. Their centroids must follow
 the separate geometric projections, with at most 3% of each marker color outside
 the expected direct/reflected regions. The boundary source and reflection masks must match their mode-specific visibility.
-Independent synthetic analysis tests reject flat tint, missing or stationary
-markers, sparse correctly located patches, missing glass reflection, expanded/lost
-foreground, exterior corruption, malformed frames, direct-image substitution,
-incorrect floor or boundary images, incorrect direct/reflected motion scales, and
-inherited fixture controls. The statistics tests also reject malformed logs, wrong
-configurations, invalid tokens, stale generations/samples, missing warm-up
-completion, budget overruns, invalid outcome partitions, false accepted-screen
-evidence, and apparent ray savings caused by a smaller eligible population.
 
 Visually, wall-mirror SSR rectangles can lose small edge portions and floor-mirror
 screen traces show black missing-background patches just above reflected panels where
@@ -195,7 +181,6 @@ Build and run on the Windows ARM64 debug preset:
 
 ```powershell
 python -m launcher build nwb_reflection_smoke --configure-preset windows-clang-arm64 --config dbg
-ctest --test-dir __cmake/build/windows-clang-arm64 -C dbg --output-on-failure -R '^nwb_reflection_capture_analysis_unit$'
 python tests/smoke/reflection_smoke.py --executable __exec/windows/arm64/full/dbg/reflection_smoke.exe --working-directory __cmake/build/windows-clang-arm64/Testing/smoke_runtime/dbg --output-directory __cmake/build/windows-clang-arm64/Testing/smoke/dbg/reflection_statistics_gpudbg --logserver-executable __exec/windows/arm64/full/dbg/logserver.exe --require-hardware --application-arg=--gpudbg
 ```
 
@@ -216,14 +201,15 @@ Registered reflection capture CTests in `tests/smoke/reflection_smoke.cmake` are
 alongside the caustic smokes in `tests/smoke/CMakeLists.txt`. Helper scripts
 `reflection_cpu_timing_smoke.py` and `reflection_csg_context_smoke.py`
 exercise CPU/GPU diagnostic publications and live CSG context transitions
-respectively, and 13 `nwb_reflection_*` Python analysis/lifecycle unit CTests
-live in `tests/integration/CMakeLists.txt`.
+respectively.
 
-In the renderer (`impl/ecs_render/reflection/`), non-CSG scenes use the split
-`fastHardwarePipeline` and `buildOpticalArgsPipeline` compute pipelines
-(`reflection_pipelines.adhd`, `reflection_graph_tasks.adhd`) while CSG slice
-dispatches process `s_ReflectionTraceSliceRays = 8192u` (`NWB_REFLECTION_TRACE_SLICE_RAYS`)
-rays per slice.
+In the renderer (`impl/ecs_render/reflection/`), non-CSG scenes use
+`ReflectionFrameSnapshot::usesSplitOpticalHardware()` with `fastHardwareVariant`
+and `ReflectionBuildArgsPipeline` (`NwbReflectionOpticalArgs::V1`) across
+`frame_snapshot.adhd`, `reflection_resources_and_pipelines.adhd`, and
+`reflection_graph_tasks.adhd`, while CSG slice dispatches process
+`s_ShaderReflectionTraceSliceRays = 8192u` (`frame_constants.adhd`) rays per
+slice.
 
 The interactive launcher scene is
 `reflection`, with `--reflection-case
@@ -260,24 +246,23 @@ Current scope and limits are explicit:
   screen visibility for hidden geometry or reflected secondary transparent
   transport. The temporal mutation suite validates history rejection.
 - Completion-associated statistics provide frame/route-specific ray and outcome
-  evidence when diagnostics are enabled in the fixture. End-to-end timing
-  benchmarks and diagnostic overhead must be evaluated separately before making a
-  performance claim (see [Reflection performance](REFLECTION_PERFORMANCE.md)).
+  evidence when diagnostics are enabled in the fixture. Evaluate end-to-end timing
+  benchmarks and diagnostic overhead separately before making a performance claim.
 
-For subsequent performance runs, enable `NWB_REFLECTION_SMOKE_TIMING=1` and use
+For timing runs, enable `NWB_REFLECTION_SMOKE_TIMING=1` and use
 `NWB_GPU_TIMING_FILE`. The fixture forwards real frame delta to `FpsProbe` and
-`GpuPassTimingProbe`, while fixed simulation delta remains separate. The current
-reflection scopes are `render.reflection_depth_pyramid`,
+`GpuPassTimingProbe`, while fixed simulation delta remains separate. The reflection
+scopes are `render.reflection_depth_pyramid`,
 `render.reflection_classify` (including screen tracing),
-`render.reflection_build_args`, and `render.reflection_hardware`; stage-five
-filtering adds `render.reflection_temporal` and `render.reflection_spatial`.
+`render.reflection_build_args`, and `render.reflection_hardware`; temporal and
+spatial filtering add `render.reflection_temporal` and `render.reflection_spatial`.
 The probe uses dynamically sized scope storage. The benchmark must still require all
 expected scopes rather than silently accepting missing timings. Decode opt/fin scope hashes with
 the matching `.namesym` file using `tests/ab/gpu_timing_parse.py`.
 
-Timing-file records expose `window_avg_ms`, `window_min_ms`, `window_max_ms`, and
-`published_windows` for publication-window totals and their count. Both parsers reject
-the retired `avg_ms`, `min_ms`, `max_ms`, and `samples` row fields. Records also expose `total_ms`
+Timing-file records expose `window_avg_ms`, `window_min_ms`, and `window_max_ms`, and
+`published_windows` for publication-window totals and their count. Both parsers require
+those fields per row. Records also expose `total_ms`
 (summed GPU duration), `gpu_samples` (actual timed samples), and `sample_avg_ms`
 (`total_ms / gpu_samples`). These raw fields allow normalization by known timed
 work instead of treating asynchronous publication cadence as a frame rate. A
@@ -302,8 +287,7 @@ must retain their originating frame/route and come only from completed accepted
 submissions. Ray savings require actual ray-count evidence, and timing changes
 that also appear in unaffected controls indicate system variance.
 
-The stage-five fixture has two separate bounded suites, leaving the original
-22-capture suite as the default regression. `--suite rough` adds 14 captures:
+Alongside the default 22-capture suite, `--suite rough` adds 14 captures:
 opaque roughness 0, 0.2, 0.4 and 0.6, a second independent seed at roughness 0.4,
 accepted sample caps 8/64/256, an unfiltered
 smooth reference, separate spatial filtering, accumulated and raw white-furnace roughness 0/1, and
@@ -351,8 +335,6 @@ with `--suite rough` or `--suite temporal`; the temporal suite uses the
 `reflection_temporal_smoke_runtime` working directory described above. CTest entries are
 `nwb_reflection_rough_capture_smoke` and
 `nwb_reflection_temporal_capture_smoke`; both share the display resource lock.
-The analysis tests are available as
-`python tests/integration/reflection_roughness_smoke_tests.py`.
 The interactive launcher also accepts `--reflection-case rough`,
 `--reflection-roughness`, `--reflection-history-samples`,
 `--reflection-post-reset-samples`, `--reflection-seed`, and on/off controls
@@ -368,7 +350,7 @@ validated 256-sample maximum bounds the integer rounding implementation. The
 sample index continues beyond the bounded history count. The spatial result is
 stored separately and cannot feed future temporal samples.
 
-Stage six adds a separate `--suite optical` with 30 bounded captures. The
+`--suite optical` runs 46 bounded captures. The
 camera and a smooth opaque mirror face forward; all transport-test glass and
 the unlit striped chart are behind the camera. Camera refraction therefore
 cannot substitute for reflected transport through these objects. Normal and
@@ -441,14 +423,9 @@ relabeled as scene-query counts. These counters establish bounded work, not GPU
 speed. No complete secondary path tracer or reflected caustic-cache lookup is
 claimed.
 
-Run `python tests/integration/reflection_optical_smoke_tests.py` for the physical
-identities and negative image/counter cases;
 `python tests/smoke/generate_reflection_optical_meshes.py --check` compares
 generated optical `.nwb` text byte-for-byte against `tests/smoke/assets/meshes/`
-(note: on `main`, `generate_refraction_gallery_meshes.py::serialize()` still
-emits a leading comment header that checked-in `.nwb` files omit, so `--check`
-reports `stale generated optical mesh` until the generator script omits that
-header). The optical
+(`generate_refraction_gallery_meshes.py::serialize()` emits a leading comment header that checked-in `.nwb` files omit, so `--check` currently flags that header difference). The optical
 capture command uses the same executable, working-directory and logserver
 arguments as the earlier suites, with `--suite optical`. Its CTest name is
 `nwb_reflection_optical_capture_smoke`. Interactive launch supports
@@ -506,13 +483,14 @@ The shared parameter block is 176 bytes. The diagnostic readback covers 100 byte
 (`s_ShaderReflectionCounterSize`, 25 `u32` counters); the allocated counter buffer
 is 104 bytes (`s_ShaderReflectionCounterBufferBytes`) because it also contains the optical-candidate work counter at byte
 100. Both sizes are defined in `impl/ecs_render/reflection/frame_constants.adhd`.
-The parameter block omits unused fields; its CPU mirror, shader declaration,
-upload size, and offset checks use the same current layout. Payload size is a
-layout fact; timing qualification remains separate.
+The parameter block is declared once as the unified 176-byte `[align(4)] class ReflectionFrameParameters`
+in `impl/ecs_render/reflection/frame_parameters_types.adhd` and verified by
+`size_of`/`offset_of` `static_assert`s in `reflection_system.adhd`.
+Payload size is a layout fact; timing qualification remains separate.
 
-The leading parameter lane is an explicit `uint4` containing width, height,
-trace mode and hardware-enabled state, with the remaining fields occupying
-tightly packed scalar lanes for a 176-byte ABI verified by field-offset checks.
+It starts with four scalar `u32` fields (`width`, `height`, `traceMode`, and
+`hardwareEnabled`), followed by bindless heap slots, scalar parameters, and explicit
+trailing `padding0`/`padding1` fields for the 176-byte ABI.
 
 Run the separate 24-capture suite through
 `reflection_smoke.py --suite feedback`, using the same executable, Testing
@@ -551,6 +529,4 @@ contiguous canonical runtime pipeline-cache segments through the shared identity
 helper. CTest entries are `nwb_reflection_feedback_capture_smoke` and
 `nwb_reflection_feedback_diagnostics_off_capture_smoke`.
 
-Screen-miss feedback remains disabled by default; see
-[Reflection performance](REFLECTION_PERFORMANCE.md) for optimized
-diagnostics-off timing methodology and historical benchmark records.
+Screen-miss feedback is disabled by default.

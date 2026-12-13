@@ -223,7 +223,7 @@ view angle, and pixel extent and is recorded in the metrics. All pixels in that
 band still participate in the changed-mask and local coverage checks. This is
 distinct from the one-pixel outside-mask allowance. Captures, runtime logs, and
 `density_capture_metrics.json` retain the measured bounds, coverage, and physical
-acceptance counts. CPU oracle tests reject absent or partial glass, one missing
+acceptance counts. The capture oracle rejects absent or partial glass, one missing
 tile, output outside the mask, a wrong-pitch footprint, black/tinted/excessively
 attenuated output, and a corrupted zero reference.
 
@@ -264,8 +264,7 @@ those paths unambiguously.
 
 For a scheduling-only comparison, retain a frozen unmerged tiled arm as the
 baseline, freeze a separately built tiled candidate with the proposed scheduling
-change, and pass `--baseline-scheduling=tiled`. Do not apply the full-frame patch
-to that baseline. Both arms must publish tile clear and classification, and both
+change, and pass `--baseline-scheduling=tiled`. Both arms must publish tile clear and classification, and both
 costs remain in the aggregate. The default `--baseline-scheduling=full-frame`
 requires the full-frame reference to omit those scopes. Choosing the wrong mode,
 missing a required tiled scope, or mixing declared strategies rejects the
@@ -488,7 +487,7 @@ configuration. `--cases nested,torus,prism` limits the scenes;
 `--variants geometry,automatic,screen,disabled` selects the captures. Both options
 accept comma-separated values. Each child run captures after sixteen graphics frames by
 default and has a sixty-second capture timeout. `--application-arg=--gpudbg` enables
-GPU validation for `dbg` or `opt`; omit it for `fin`, whose loader rejects that option. The runner clears inherited case, geometry, capture, and freeze
+GPU validation outside `fin` (such as `dbg` or `opt`); omit it for `fin`, whose loader rejects that option. The runner clears inherited case, geometry, capture, and freeze
 settings so a previous interactive launch does not alter its cases.
 
 Open `gallery.html` from the output directory to switch cases, compare variants
@@ -554,15 +553,7 @@ checks prevent a priority test from passing with indistinguishable materials.
 `duplicate_comparisons.json` records successful comparisons, while `gallery.html`
 and raw BMP/PNG captures are written before image comparison so a failed oracle
 can be inspected. The corresponding CTest is
-`nwb_refraction_duplicate_capture_smoke`; CPU-only oracle and analysis tests are
-registered in `tests/integration/CMakeLists.txt` as
-`nwb_refraction_capture_analysis_unit`, `nwb_refraction_lifecycle_analysis_unit`,
-`nwb_refraction_density_benchmark_analysis_unit`,
-`nwb_refraction_query_profile_analysis_unit`,
-`nwb_refraction_density_capture_analysis_unit`,
-`nwb_refraction_query_diagnostics_analysis_unit`,
-`nwb_refraction_identity_analysis_unit`, `nwb_refraction_gallery_analysis_unit`,
-and `nwb_refraction_duplicate_analysis_unit`. Additional registered capture
+`nwb_refraction_duplicate_capture_smoke`. Additional registered capture
 CTests in `refraction_smoke.cmake` are `nwb_refraction_density_capture_smoke`,
 `nwb_refraction_query_diagnostics_smoke`, `nwb_refraction_gallery_capture_smoke`,
 `nwb_csg_refraction_capture_smoke`, and `nwb_refraction_identity_capture_smoke`

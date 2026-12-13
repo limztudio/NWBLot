@@ -25,6 +25,7 @@ namespace GpuTaskGraphCompilerDetail{
 
 void GpuTaskQueueLegalityCache::build(const GpuTaskGraph::DeclarationReadView& graph, const GpuPhysicalQueueTopology& topology){
     taskLegalQueueMasks.clear();
+    uncachedOwnershipFamilies.clear();
     classQueueMasks.fill(0u);
     orderedQueueIndicesByClassCount.fill(0u);
     orderedAllQueueCount = 0u;
@@ -183,16 +184,36 @@ void GpuTaskQueueLegalityCache::build(const GpuTaskGraph::DeclarationReadView& g
     }
 }
 
+void GpuTaskQueueLegalityCache::requireOwnershipFamily(const GpuPhysicalQueueTopology& topology, const usize taskCount, const u32 taskIndex, const u32 familyIndex){
+    if(!active){
+        if(uncachedOwnershipFamilies.empty())
+            uncachedOwnershipFamilies.resize(taskCount, Limit<u32>::s_Max);
+        uncachedOwnershipFamilies[taskIndex] = familyIndex;
+        return;
+    }
+    u64& mask = taskLegalQueueMasks[taskIndex];
+    for(u64 remaining = mask; remaining != 0u; remaining &= remaining - 1u){
+        const u32 queueIndex = static_cast<u32>(CountTrailingZeros(remaining));
+        if(topology.queues[queueIndex].familyIndex != familyIndex)
+            mask &= ~BitMask<u64>(queueIndex);
+    }
+}
+
 b8 GpuTaskQueueLegalityCache::isLegal(const GpuTaskGraph::DeclarationReadView& graph, const GpuPhysicalQueueTopology& topology, const GpuTaskGraphTaskView& task, const usize queueIndex)const noexcept{
     if(active)
         return (taskLegalQueueMasks[task.id.index] & BitMask<u64>(static_cast<u32>(queueIndex))) != 0u;
+    if(!uncachedOwnershipFamilies.empty()){
+        const u32 family = uncachedOwnershipFamilies[task.id.index];
+        if(family != Limit<u32>::s_Max && family != topology.queues[queueIndex].familyIndex)
+            return false;
+    }
     return IsLegalQueueAssignmentCandidate(graph, topology, task, topology.queues[queueIndex]);
 }
 
 b8 GpuTaskQueueLegalityCache::isLegal(const GpuTaskGraph::DeclarationReadView& graph, const GpuPhysicalQueueTopology& topology, const GpuTaskId taskId, const usize queueIndex)const noexcept{
     if(active)
         return (taskLegalQueueMasks[taskId.index] & BitMask<u64>(static_cast<u32>(queueIndex))) != 0u;
-    return IsLegalQueueAssignmentCandidate(graph, topology, graph.taskAt(taskId.index), topology.queues[queueIndex]);
+    return isLegal(graph, topology, graph.taskAt(taskId.index), queueIndex);
 }
 
 

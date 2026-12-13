@@ -4,6 +4,7 @@
 
 #include "persistent_state_tracker.h"
 
+#include "compiler_internal.h"
 #include "task_graph.h"
 
 #include <core/graphics/backend_selection/backend.h>
@@ -289,6 +290,71 @@ void GpuPersistentStateTracker::commitAcceptedHandoff(const CommandListResourceS
             .queueSharing = state.queueSharing,
         });
     }
+}
+
+b8 GpuPersistentStateTracker::accumulateInitialOwnershipFamily(
+    const GpuTaskGraph::DeclarationReadView& declarations,
+    const GpuTaskGraphResourceView& resource,
+    const GpuTaskResourceRange& resolvedRange,
+    const GpuPhysicalQueueTopology& topology,
+    u32& inOutFamily
+)const{
+    const auto accumulate = [&](const auto& state)noexcept{
+        if(!state.ownerQueue.valid())
+            return !state.releaseDestinationQueue.valid();
+        const GpuPhysicalQueueInfo* owner = GpuTaskGraphCompilerDetail::FindPhysicalQueueInfo(topology, state.ownerQueue);
+        if(!owner || owner->id.deviceGeneration != m_deviceGeneration)
+            return false;
+        if(state.releaseDestinationQueue.valid())
+            owner = GpuTaskGraphCompilerDetail::FindPhysicalQueueInfo(topology, state.releaseDestinationQueue);
+        if(!owner || (inOutFamily != Limit<u32>::s_Max && inOutFamily != owner->familyIndex))
+            return false;
+        inOutFamily = owner->familyIndex;
+        return true;
+    };
+
+    ScopedLock lock(m_mutex);
+    if(resource.type == GpuGraphResourceType::Texture){
+        const Texture* const texture = declarations.textureForResource(resource.id);
+        if(!texture)
+            return false;
+        const auto it = m_textures.find(texture->getResourceInstanceId());
+        if(it == m_textures.end())
+            return true;
+        const TextureEntry& entry = it.value();
+        if(entry.permanentState.valid)
+            return accumulate(entry.permanentState);
+        for(const SubresourceState& sub : entry.subresources){
+            if(resolvedRange.textureSubresources.contains(TextureSubresourceSet(sub.mipLevel, 1u, sub.arraySlice, 1u)) && !accumulate(sub))
+                return false;
+        }
+        return true;
+    }
+
+    const Buffer* buffer = nullptr;
+    BufferRange range = resolvedRange.bufferRange;
+    if(resource.type == GpuGraphResourceType::Buffer)
+        buffer = declarations.bufferForResource(resource.id);
+    else if(resource.type == GpuGraphResourceType::AccelStruct){
+        RayTracingAccelStruct* const accelStruct = declarations.accelStructForResource(resource.id);
+        buffer = accelStruct ? accelStruct->getBackingBuffer() : nullptr;
+        range = s_EntireBuffer;
+    }
+    if(!buffer)
+        return false;
+    const auto it = m_buffers.find(buffer->getResourceInstanceId());
+    if(it == m_buffers.end())
+        return true;
+    const BufferEntry& entry = it.value();
+    if(entry.permanentState.valid)
+        return accumulate(entry.permanentState);
+    for(const BufferRangeState& sub : entry.ranges){
+        if(!range.overlaps(sub.range))
+            continue;
+        if((sub.releaseDestinationQueue.valid() && !range.contains(sub.range)) || !accumulate(sub))
+            return false;
+    }
+    return true;
 }
 
 b8 GpuPersistentStateTracker::buildPacketPersistentStateSeed(

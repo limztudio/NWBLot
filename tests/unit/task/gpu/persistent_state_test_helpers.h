@@ -43,11 +43,13 @@ struct ClearBufferQueuePayload final{
     u32 clearValue = 0u;
     Core::GpuQueueCapability::Mask requiredCapabilities = Core::GpuQueueCapability::Graphics;
     b8 requiresPrimaryGraphicsQueue = false;
+    Core::GpuPhysicalQueueId externalQueue;
 
     [[nodiscard]] Core::GpuTaskCommandRequirements commandRequirements()const noexcept{
         return Core::GpuTaskCommandRequirements{
             .requiredCapabilities = requiredCapabilities,
             .requiresPrimaryGraphicsQueue = requiresPrimaryGraphicsQueue,
+            .externalQueue = externalQueue,
         };
     }
 
@@ -66,11 +68,13 @@ struct CopyBufferQueuePayload final{
     u64 dataSizeBytes = 0u;
     Core::GpuQueueCapability::Mask requiredCapabilities = Core::GpuQueueCapability::Graphics;
     b8 requiresPrimaryGraphicsQueue = false;
+    Core::GpuPhysicalQueueId externalQueue;
 
     [[nodiscard]] Core::GpuTaskCommandRequirements commandRequirements()const noexcept{
         return Core::GpuTaskCommandRequirements{
             .requiredCapabilities = requiredCapabilities,
             .requiresPrimaryGraphicsQueue = requiresPrimaryGraphicsQueue,
+            .externalQueue = externalQueue,
         };
     }
 
@@ -149,7 +153,8 @@ struct GraphStateResetScope final : NoCopy{
     const u32 pattern,
     const Core::ResourceQueueSharing::Mask queueSharing,
     const Core::GpuQueueCapability::Mask capabilities,
-    const b8 requiresPrimaryGraphicsQueue
+    const b8 requiresPrimaryGraphicsQueue,
+    const Core::GpuPhysicalQueueId externalQueue = {}
 ){
     Core::GpuTaskGraph graph(arena);
     Core::GpuTaskGraphAnalysis analysis(arena);
@@ -190,6 +195,7 @@ struct GraphStateResetScope final : NoCopy{
             .clearValue = pattern,
             .requiredCapabilities = capabilities,
             .requiresPrimaryGraphicsQueue = requiresPrimaryGraphicsQueue,
+            .externalQueue = externalQueue,
         }
     );
     if(!task)
@@ -208,7 +214,8 @@ struct GraphStateResetScope final : NoCopy{
     const Core::ResourceQueueSharing::Mask queueSharing,
     const Core::GpuQueueCapability::Mask capabilities,
     const b8 requiresPrimaryGraphicsQueue,
-    const u32 expectedPattern
+    const u32 expectedPattern,
+    const Core::GpuPhysicalQueueId expectedIncompatibleQueue = {}
 ){
     Core::GpuTaskGraph graph(arena);
     Core::GpuTaskGraphAnalysis analysis(arena);
@@ -267,11 +274,18 @@ struct GraphStateResetScope final : NoCopy{
             .dataSizeBytes = dataSizeBytes,
             .requiredCapabilities = capabilities,
             .requiresPrimaryGraphicsQueue = requiresPrimaryGraphicsQueue,
+            .externalQueue = expectedIncompatibleQueue,
         }
     );
     if(!task)
         return false;
 
+    if(expectedIncompatibleQueue.valid()){
+        if(scheduler.scheduleGraph(graph, Core::GpuTaskGraphCompileOptions{}, analysis, assignments, compiled, recorded, transaction))
+            return false;
+        const auto& diagnostic = assignments.diagnostic();
+        return diagnostic.status == Core::GpuTaskGraphQueueAssignmentStatus::NoCompatibleQueue && diagnostic.task == *task;
+    }
     if(!ScheduleAndExecuteFrame(scheduler, graph, analysis, assignments, compiled, recorded, transaction))
         return false;
 
@@ -363,25 +377,14 @@ struct GraphStateResetScope final : NoCopy{
     if(!firstBlob || !bufResFrame0 || !texResFrame0)
         return false;
 
-    constexpr Core::GpuTaskCommandRequirements s_ExclusiveReadbackQueue{
-        .requiredCapabilities = Core::GpuQueueCapability::Graphics | Core::GpuQueueCapability::Transfer,
-        .requiresPrimaryGraphicsQueue = true,
-    };
     if(!graph.addUploadBufferTask(
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/up_buf_lo")).setMarkerLabel(AStringView("Upload Lo")),
-        Core::GpuUploadBufferTaskDesc{
-            .source = *firstBlob,
-            .destination = *bufResFrame0,
-            .destinationOffsetBytes = 0u,
-            .finalState = Core::ResourceStates::CopyDest,
-            .commands = s_ExclusiveReadbackQueue,
-        }
+        Core::GpuUploadBufferTaskDesc{ .source = *firstBlob, .destination = *bufResFrame0, .destinationOffsetBytes = 0u, .finalState = Core::ResourceStates::CopyDest }
     ))
         return false;
 
     Core::GpuClearTextureTaskDesc clearMip0;
     clearMip0.destination = *texResFrame0;
-    clearMip0.recordHooks.commands = s_ExclusiveReadbackQueue;
     clearMip0.subresources = Core::TextureSubresourceSet{ 0u, 1u, 0u, 1u };
     clearMip0.valueType = Core::GpuClearTextureTaskValueType::Float;
     clearMip0.floatValue = Core::Color(1.f, 0.f, 0.f, 1.f);
@@ -393,7 +396,6 @@ struct GraphStateResetScope final : NoCopy{
 
     Core::GpuClearTextureTaskDesc clearMip1;
     clearMip1.destination = *texResFrame0;
-    clearMip1.recordHooks.commands = s_ExclusiveReadbackQueue;
     clearMip1.subresources = Core::TextureSubresourceSet{ 1u, 1u, 0u, 1u };
     clearMip1.valueType = Core::GpuClearTextureTaskValueType::Float;
     clearMip1.floatValue = Core::Color(0.f, 1.f, 0.f, 1.f);
@@ -424,13 +426,7 @@ struct GraphStateResetScope final : NoCopy{
 
     if(!graph.addUploadBufferTask(
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/up_buf_hi")).setMarkerLabel(AStringView("Upload Hi")),
-        Core::GpuUploadBufferTaskDesc{
-            .source = *secondBlob,
-            .destination = *bufResFrame1,
-            .destinationOffsetBytes = s_HalfBytes,
-            .finalState = Core::ResourceStates::ShaderResource,
-            .commands = s_ExclusiveReadbackQueue,
-        }
+        Core::GpuUploadBufferTaskDesc{ .source = *secondBlob, .destination = *bufResFrame1, .destinationOffsetBytes = s_HalfBytes, .finalState = Core::ResourceStates::ShaderResource }
     ))
         return false;
 
@@ -584,6 +580,24 @@ struct GraphStateResetScope final : NoCopy{
         return false;
 
     if(!WriteBufferPatternFrame(scheduler, arena, *persistentBuf, 0x11223344u, Core::ResourceQueueSharing::Exclusive, Core::GpuQueueCapability::Transfer, true))
+        return false;
+
+    const auto* const graphics = device->getPhysicalQueueInfo(device->getPrimaryPhysicalQueue(Core::CommandQueue::Graphics));
+    if(!graphics)
+        return false;
+    for(const Core::GpuPhysicalQueueInfo& queue : device->getPhysicalQueueTopology().queueSpan()){
+        if(queue.familyIndex == graphics->familyIndex || (queue.capabilities & Core::GpuQueueCapability::Transfer) == Core::GpuQueueCapability::None)
+            continue;
+        if(!ReadBufferPatternFrame(*device, scheduler, arena, *persistentBuf, *rbBuf, s_BufBytes, Core::ResourceQueueSharing::Exclusive, Core::GpuQueueCapability::Transfer, false, 0x11223344u, queue.id))
+            return false;
+        auto otherReadback = device->createBuffer(rbDesc);
+        if(!otherReadback || !WriteBufferPatternFrame(scheduler, arena, *freshBuf, 0xA5A55A5Au, Core::ResourceQueueSharing::Exclusive, Core::GpuQueueCapability::Transfer, false, queue.id))
+            return false;
+        if(!ReadBufferPatternFrame(*device, scheduler, arena, *freshBuf, *otherReadback, s_BufBytes, Core::ResourceQueueSharing::Exclusive, Core::GpuQueueCapability::Transfer, false, 0xA5A55A5Au))
+            return false;
+        break;
+    }
+    if(!ReadBufferPatternFrame(*device, scheduler, arena, *persistentBuf, *rbBuf, s_BufBytes, Core::ResourceQueueSharing::Exclusive, Core::GpuQueueCapability::Transfer, false, 0x11223344u))
         return false;
 
     {

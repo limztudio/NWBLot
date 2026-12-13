@@ -232,7 +232,7 @@ b8 GpuTaskScheduler::compileGraph(
     }
 
     const GpuTaskGraph::DeclarationReadView declarations(graph);
-    const GpuTaskGraphCompiler compiler;
+    const GpuTaskGraphCompiler compiler(m_persistentStateTracker);
     if(!compiler.compile(declarations, topology, resolvedOptions, scratchArena, analysis, assignments, compiledGraph))
         return false;
 

@@ -18,6 +18,61 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+namespace __hidden_gpu_task_graph_compiler_queue_assignment{
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[[nodiscard]] b8 PreferGraphicsForExclusiveWrite(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphAnalysis& analysis, const GpuTaskId taskID)noexcept{
+    using namespace GpuTaskGraphCompilerDetail;
+    const GpuTaskGraphDetail::GpuTaskNode& task = CompilerGraphAccess::TaskNode(graph, taskID.index);
+    const b8 transfer = task.commands.requiredCapabilities == GpuQueueCapability::Transfer && task.commands.alternativeCapabilities == GpuQueueCapability::None;
+    const b8 colorClear = task.commands.requiredCapabilities == GpuQueueCapability::None && task.commands.alternativeCapabilities == (GpuQueueCapability::Compute | GpuQueueCapability::Graphics);
+    if(
+        (!transfer && !colorClear)
+        || task.commands.additionalAlternativeCapabilities != GpuQueueCapability::None
+        || task.commands.externalQueue.valid()
+        || task.scheduling.allowSameClassQueueRouting
+        || task.scheduling.allowTimingFeedbackRouting
+        || task.scheduling.cost != GpuTaskCostHint::Medium
+        || task.timing.policy != GpuTaskTimingPolicy::None
+        || !analysis.schedulingProducers(taskID).empty()
+        || !analysis.schedulingConsumers(taskID).empty()
+    )
+        return false;
+
+    const auto uses = CompilerGraphAccess::TaskResourceUses(graph, task);
+    if(uses.empty() || uses[0].requiredState != ResourceStates::CopyDest)
+        return false;
+    for(const GpuTaskResourceUse& use : uses){
+        if(use.access != GpuTaskResourceAccess::Write || use.resource != uses[0].resource)
+            return false;
+    }
+    const GpuTaskGraphDetail::GpuGraphResourceNode& resource = CompilerGraphAccess::ResourceNode(graph, uses[0].resource.index);
+    return
+        (!colorClear || resource.type == GpuGraphResourceType::Texture)
+        && resource.hasQueueAdmission
+        && !resource.usesConcurrentSharing
+        && resource.queueSharing == ResourceQueueSharing::Exclusive
+        && resource.initialState == ResourceStates::Unknown
+        && !resource.initialOwnerQueue.valid()
+        && resource.initialOwnerHandoffSourceCount == 0u
+        && !resource.directConsumerQueue.valid()
+        && !resource.externalFinalReleaseDestinationQueue.valid()
+    ;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void GpuTaskGraphQueueAssignments::reset()noexcept{
     static_assert(noexcept(m_assignments.clear()));
     static_assert(noexcept(m_assignmentIndicesByTask.clear()));
@@ -137,8 +192,17 @@ b8 GpuTaskGraphCompiler::assignQueuesInternal(
     GpuTaskQueueLegalityCache legalityCache(scratchArena);
     legalityCache.build(graph, topology);
 
+    const GpuPersistentStateTracker* ownershipTracker = nullptr;
+    if(m_persistentStateTracker && hasNonHazardDomainResource){
+        for(const GpuPhysicalQueueInfo& queue : topology.queueSpan()){
+            if(queue.familyIndex != topology.queues[0].familyIndex){
+                ownershipTracker = m_persistentStateTracker;
+                break;
+            }
+        }
+    }
     Vector<GpuTaskQueuePlacementGroup, Alloc::ScratchArena> groups(scratchArena);
-    const auto placementGroups = BuildQueuePlacementGroups(graph, analysis, topology, scratchArena, groups, &legalityCache);
+    const auto placementGroups = BuildQueuePlacementGroups(graph, analysis, topology, scratchArena, groups, &legalityCache, ownershipTracker);
     if(!placementGroups){
         outAssignments.m_diagnostic = placementGroups.error();
         return false;
@@ -259,6 +323,8 @@ b8 GpuTaskGraphCompiler::assignQueuesInternal(
             conservative = conservative || allTasksTiny;
         }
         if(candidateCount > 1u){
+            if(ownershipTracker && group.assignmentCount == 1u && candidates[CommandQueue::Graphics].queue)
+                conservative = conservative || __hidden_gpu_task_graph_compiler_queue_assignment::PreferGraphicsForExclusiveWrite(graph, analysis, analysis.topologicalOrder()[group.assignmentOffset]);
             selectedQueue = nullptr;
             b8 hasIndependentOverlap = false;
             const b8 computeOverlap = !conservative;

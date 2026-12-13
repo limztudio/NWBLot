@@ -79,6 +79,14 @@ public:
     void clear()noexcept;
     void commitAcceptedHandoff(const CommandListResourceStateHandoff& handoff);
 
+    [[nodiscard]] b8 accumulateInitialOwnershipFamily(
+        const GpuTaskGraph::DeclarationReadView& declarations,
+        const GpuTaskGraphResourceView& resource,
+        const GpuTaskResourceRange& resolvedRange,
+        const GpuPhysicalQueueTopology& topology,
+        u32& inOutFamily
+    )const;
+
     [[nodiscard]] b8 buildPacketPersistentStateSeed(
         const Device& device,
         const GpuTaskGraph::DeclarationReadView& declarationAccess,

@@ -3,6 +3,7 @@
 
 
 #include "compiler_internal.h"
+#include "persistent_state_tracker.h"
 
 #include <global/bit.h>
 #include <global/limit.h>
@@ -56,12 +57,23 @@ using namespace GpuTaskGraphCompilerDetail;
 }
 
 
-[[nodiscard]] Expected<void, GpuTaskId> BuildInitialOwnershipQueueConstraints(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphAnalysis& analysis, Alloc::ScratchArena& scratchArena, Vector<GpuPhysicalQueueId, Alloc::ScratchArena>& outQueues){
+[[nodiscard]] Expected<void, GpuTaskId> BuildInitialOwnershipQueueConstraints(
+    const GpuTaskGraph::DeclarationReadView& graph,
+    const GpuTaskGraphAnalysis& analysis,
+    const GpuPhysicalQueueTopology& topology,
+    Alloc::ScratchArena& scratchArena,
+    Span<GpuPhysicalQueueId> outQueues,
+    GpuTaskQueueLegalityCache* const legalityCache,
+    const GpuPersistentStateTracker* const persistentStateTracker
+){
+    const auto hasInitialOwnership = [&](const GpuTaskGraphDetail::GpuGraphResourceNode& resource)noexcept{
+        return resource.initialOwnerQueue.valid() || resource.initialOwnerHandoffSourceCount != 0u || (persistentStateTracker && resource.hasQueueAdmission && !resource.usesConcurrentSharing);
+    };
     const usize resourceCount = CompilerGraphAccess::ResourceCount(graph);
     b8 anyOwnershipConstraint = false;
     for(usize resourceIndex = 0u; resourceIndex < resourceCount; ++resourceIndex){
         const GpuTaskGraphDetail::GpuGraphResourceNode& resource = CompilerGraphAccess::ResourceNode(graph, resourceIndex);
-        if(resource.initialOwnerQueue.valid() || resource.initialOwnerHandoffSourceCount != 0u){
+        if(hasInitialOwnership(resource)){
             anyOwnershipConstraint = true;
             break;
         }
@@ -76,7 +88,7 @@ using namespace GpuTaskGraphCompilerDetail;
         taskUseCapacity = Max(taskUseCapacity, static_cast<usize>(task.resourceUseCount));
         for(const GpuTaskResourceUse& use : CompilerGraphAccess::TaskResourceUses(graph, task)){
             const GpuTaskGraphDetail::GpuGraphResourceNode& resource = CompilerGraphAccess::ResourceNode(graph, use.resource.index);
-            if(resource.initialOwnerQueue.valid() || resource.initialOwnerHandoffSourceCount != 0u)
+            if(hasInitialOwnership(resource))
                 ++ownedResourceUseCount;
         }
     }
@@ -94,13 +106,23 @@ using namespace GpuTaskGraphCompilerDetail;
         const GpuTaskGraphTaskView task = graph.taskAt(taskID.index);
         if(!taskUses.build(task))
             return MakeUnexpected(taskID);
+        u32 initialFamily = Limit<u32>::s_Max;
         for(usize useIndex = 0u; useIndex < task.resourceUseCount; ++useIndex){
             const GpuTaskResourceUse& use = task.resourceUses[useIndex];
+            if(!hasInitialOwnership(CompilerGraphAccess::ResourceNode(graph, use.resource.index)))
+                continue;
             const GpuTaskGraphResourceView resource = graph.resourceAt(use.resource.index);
-            if(resource.type == GpuGraphResourceType::HazardDomain || (!resource.initialOwnerQueue.valid() && resource.initialOwnerHandoffSourceCount == 0u))
+            if(resource.type == GpuGraphResourceType::HazardDomain)
                 continue;
             FOUNDATION_ASSERT(use.requiredState != ResourceStates::Unknown);
 
+            const auto constrainFirstUse = [&](const GpuTaskResourceRange& range){
+                if(!AccumulateInitialOwnershipQueue(graph, resource, range, outQueues[taskID.index]))
+                    return false;
+                if(!persistentStateTracker || resource.initialOwnerHandoffSourceCount != 0u || !resource.hasBackendResource || resource.queueAdmission.usesConcurrentSharing)
+                    return true;
+                return persistentStateTracker->accumulateInitialOwnershipFamily(graph, resource, range, topology, initialFamily);
+            };
             const auto plannedRange = ResolveResourceRangeForPlanning(graph, resource, use.range);
             if(!plannedRange)
                 return MakeUnexpected(taskID);
@@ -110,16 +132,21 @@ using namespace GpuTaskGraphCompilerDetail;
                 if(!CollectLatestResourceStateFragmentsWithScratch(states, history, resource, firstUseRanges, rangeScratch, fragments))
                     return MakeUnexpected(taskID);
                 for(const TrackedResourceStateFragment& fragment : fragments){
-                    if(!fragment.state && !AccumulateInitialOwnershipQueue(graph, resource, fragment.range, outQueues[taskID.index]))
+                    if(!fragment.state && !constrainFirstUse(fragment.range))
                         return MakeUnexpected(taskID);
                 }
             }
             else if(history.last(use.resource) == Limit<usize>::s_Max){
-                if(!AccumulateInitialOwnershipQueue(graph, resource, (*plannedRange), outQueues[taskID.index]))
+                if(!constrainFirstUse(*plannedRange))
                     return MakeUnexpected(taskID);
             }
             if(!history.append(TrackedCompiledResourceState{ .resource = use.resource, .range = (*plannedRange), .task = taskID, .state = use.requiredState, .access = use.access, .queue = {}, }))
                 return MakeUnexpected(taskID);
+        }
+        if(initialFamily != Limit<u32>::s_Max){
+            if(!legalityCache)
+                return MakeUnexpected(taskID);
+            legalityCache->requireOwnershipFamily(topology, outQueues.size(), taskID.index, initialFamily);
         }
     }
     return {};
@@ -233,7 +260,7 @@ namespace GpuTaskGraphCompilerDetail{
         b8 legal = true;
         for(usize taskOffset = 0u; taskOffset < group.assignmentCount && legal; ++taskOffset){
             const GpuTaskId taskID = analysis.topologicalOrder()[group.assignmentOffset + taskOffset];
-            legal = IsLegalQueueAssignmentCandidate(graph, topology, graph.taskAt(taskID.index), candidate);
+            legal = legalityCache ? legalityCache->isLegal(graph, topology, taskID, queueIndex) : IsLegalQueueAssignmentCandidate(graph, topology, graph.taskAt(taskID.index), candidate);
         }
         if(legal)
             result = &candidate;
@@ -248,7 +275,8 @@ namespace GpuTaskGraphCompilerDetail{
     const GpuPhysicalQueueTopology& topology,
     Alloc::ScratchArena& scratchArena,
     Vector<GpuTaskQueuePlacementGroup, Alloc::ScratchArena>& outGroups,
-    const GpuTaskQueueLegalityCache* const legalityCache
+    GpuTaskQueueLegalityCache* const legalityCache,
+    const GpuPersistentStateTracker* const persistentStateTracker
 ){
     using namespace __hidden_gpu_task_graph_compiler_queue_placement;
 
@@ -261,7 +289,7 @@ namespace GpuTaskGraphCompilerDetail{
         return MakeUnexpected(diagnostic);
     };
     Vector<GpuPhysicalQueueId, Alloc::ScratchArena> initialOwnershipQueues(taskCount, scratchArena);
-    const auto ownershipConstraints = BuildInitialOwnershipQueueConstraints(graph, analysis, scratchArena, initialOwnershipQueues);
+    const auto ownershipConstraints = BuildInitialOwnershipQueueConstraints(graph, analysis, topology, scratchArena, initialOwnershipQueues, legalityCache, persistentStateTracker);
     if(!ownershipConstraints)
         return fail(GpuTaskGraphQueueAssignmentStatus::NoCompatibleQueue, ownershipConstraints.error());
 
@@ -300,8 +328,8 @@ namespace GpuTaskGraphCompilerDetail{
                     FOUNDATION_ASSERT(legalityWitness);
                     const b8 witnessLegal = (!combined.initialOwnershipQueue.valid() || combined.initialOwnershipQueue == legalityWitness->id)
                         && (
-                            cacheActive
-                                ? (taskLegalMask & BitMask<u64>(static_cast<u32>(legalityWitnessIndex))) != 0u
+                            legalityCache
+                                ? legalityCache->isLegal(graph, topology, taskID, legalityWitnessIndex)
                                 : IsLegalQueueAssignmentCandidate(graph, topology, graph.taskAt(taskID.index), *legalityWitness)
                         );
                     if(witnessLegal)

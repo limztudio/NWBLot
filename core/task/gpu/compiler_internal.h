@@ -26,7 +26,16 @@ namespace GpuTaskGraphCompilerDetail{
 };
 
 
+class GpuPersistentStateTracker;
+
 class GpuTaskGraphCompiler final : NoCopy{
+public:
+    GpuTaskGraphCompiler()noexcept = default;
+    explicit GpuTaskGraphCompiler(const GpuPersistentStateTracker* const persistentStateTracker)noexcept
+        : m_persistentStateTracker(persistentStateTracker)
+    {}
+
+
 public:
     [[nodiscard]] b8 analyze(const GpuTaskGraph::DeclarationReadView& graph, Alloc::ScratchArena& scratchArena, GpuTaskGraphAnalysis& outAnalysis)const;
 
@@ -68,6 +77,10 @@ private:
         GpuTaskGraphCompilerDetail::DenseDescendantBitMatrix* denseDesc,
         b8 hasNonHazardDomainResource
     )const;
+
+
+private:
+    const GpuPersistentStateTracker* m_persistentStateTracker = nullptr;
 };
 
 
@@ -463,6 +476,7 @@ private:
 
 struct GpuTaskQueueLegalityCache{
     Vector<u64, Alloc::ScratchArena> taskLegalQueueMasks;
+    Vector<u32, Alloc::ScratchArena> uncachedOwnershipFamilies;
     Array<u64, CommandQueue::kCount> classQueueMasks{};
     Array<u8, CommandQueue::kCount> orderedQueueIndicesByClassCount{};
     Array<Array<u8, 64u>, CommandQueue::kCount> orderedQueueIndicesByClass{};
@@ -475,11 +489,13 @@ struct GpuTaskQueueLegalityCache{
 public:
     explicit GpuTaskQueueLegalityCache(Alloc::ScratchArena& scratchArena)noexcept
         : taskLegalQueueMasks(scratchArena)
+        , uncachedOwnershipFamilies(scratchArena)
     {}
 
 
 public:
     void build(const GpuTaskGraph::DeclarationReadView& graph, const GpuPhysicalQueueTopology& topology);
+    void requireOwnershipFamily(const GpuPhysicalQueueTopology& topology, usize taskCount, u32 taskIndex, u32 familyIndex);
     [[nodiscard]] b8 isLegal(const GpuTaskGraph::DeclarationReadView& graph, const GpuPhysicalQueueTopology& topology, const GpuTaskGraphTaskView& task, usize queueIndex)const noexcept;
     [[nodiscard]] b8 isLegal(const GpuTaskGraph::DeclarationReadView& graph, const GpuPhysicalQueueTopology& topology, GpuTaskId taskId, usize queueIndex)const noexcept;
     [[nodiscard]] u64 taskMask(u32 taskIndex)const noexcept{
@@ -622,7 +638,8 @@ struct GpuTaskQueuePlacementGroup{
     const GpuPhysicalQueueTopology& topology,
     Alloc::ScratchArena& scratchArena,
     Vector<GpuTaskQueuePlacementGroup, Alloc::ScratchArena>& outGroups,
-    const GpuTaskQueueLegalityCache* legalityCache = nullptr
+    GpuTaskQueueLegalityCache* legalityCache = nullptr,
+    const GpuPersistentStateTracker* persistentStateTracker = nullptr
 );
 
 [[nodiscard]] GpuQueueAssignmentScore BuildQueuePlacementGroupScore(

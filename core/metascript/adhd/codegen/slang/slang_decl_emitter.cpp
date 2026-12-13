@@ -168,6 +168,7 @@ struct SlangHelperNeeds{
     b8 needMatSplat = false;
     b8 needMatPromote4x4 = false;
     b8 needArrayFill = false;
+    b8 needHalfRounding = false;
     b8 needHalfUpdate = false;
     b8 needArraySize = false;
     u8 mixedVecMask = 0u;
@@ -194,6 +195,9 @@ void ScanTypeRefForSlangHelpers(const TypeRef& type, const SymbolTable& symbols,
     const TypeRef* unw = symbols.unwrapTypeAlias(&type);
     const TypeRef& eff = unw ? *unw : type;
     const MStringView baseName = symbols.resolveBaseTypeName(eff.name);
+    if(baseName == "VectorHalf" || baseName == BuiltinTypeSemantics::Float16ScalarTypeName()
+        || baseName == "f16x2" || baseName == "f16x3" || baseName == "f16x4")
+        out.needHalfRounding = true;
     if(baseName == "f32x3_i32") out.mixedVecMask |= 1u;
     else if(baseName == "f32x3_u32") out.mixedVecMask |= 2u;
     else if(baseName == "f64x3_i64") out.mixedVecMask |= 4u;
@@ -213,6 +217,8 @@ void ScanTypeRefForSlangHelpers(const TypeRef& type, const SymbolTable& symbols,
 }
 
 void ScanExprForSlangHelpers(const Expr& expr, const SymbolTable& symbols, SlangHelperNeeds& out)noexcept{
+    if(expr.resolvedSimdType == "VectorHalf" || expr.resolvedScalarType == BuiltinTypeSemantics::Float16ScalarTypeName())
+        out.needHalfRounding = true;
     if(!out.needHalfUpdate && !SlangExprEmitter::HalfUpdateName(expr, symbols).empty())
         out.needHalfUpdate = true;
     if(expr.targetType)
@@ -539,6 +545,25 @@ void EmitSlangMatrix3x3InverseHelper(
     out.append("}\r\n#endif\r\n\r\n");
 }
 
+void EmitSlangHalfRoundingHelpers(MString& out){
+    out.append(
+        "#ifndef __ADHD_HALF_ROUNDING_DEFINED\r\n"
+        "#define __ADHD_HALF_ROUNDING_DEFINED\r\n"
+        "[ForceInline] static T __adhd_no_contraction<T>(T value){\r\n"
+        "    __target_switch{\r\n"
+        "    case spirv: spirv_asm { OpDecorate $value NoContraction; }; break;\r\n"
+        "    default: break;\r\n"
+        "    }\r\n"
+        "    return value;\r\n"
+        "}\r\n"
+        "[ForceInline] static half __adhd_round_half(half value){ return __adhd_no_contraction(value); }\r\n"
+        "[ForceInline] static half __adhd_round_half(float value){ return __adhd_no_contraction(half(__adhd_no_contraction(value))); }\r\n"
+        "[ForceInline] static vector<half,N> __adhd_round_half<let N : int>(vector<half,N> value){ return __adhd_no_contraction(value); }\r\n"
+        "[ForceInline] static vector<half,N> __adhd_round_half<let N : int>(vector<float,N> value){ return __adhd_no_contraction(vector<half,N>(__adhd_no_contraction(value))); }\r\n"
+        "#endif\r\n\r\n"
+    );
+}
+
 void EmitSlangHalfUpdateHelpers(MString& out){
     out.append("#ifndef __ADHD_HALF_UPDATE_DEFINED\r\n#define __ADHD_HALF_UPDATE_DEFINED\r\n");
     const auto emit = [&](const MStringView name, const char op){
@@ -546,7 +571,7 @@ void EmitSlangHalfUpdateHelpers(MString& out){
             const MStringView type = vector ? "half4" : "half";
             const MStringView wide = vector ? "float4" : "float";
             out.append("static ").append(type).append(" __adhd_half_").append(name).append("(inout ").append(type);
-            out.append(" dst, ").append(wide).append(" rhs){ dst = ").append(type).append("(").append(wide).append("(dst) ");
+            out.append(" dst, ").append(wide).append(" rhs){ dst = __adhd_round_half(").append(wide).append("(dst) ");
             out.push_back(op);
             out.append(" rhs); return dst; }\r\n");
         }
@@ -2475,6 +2500,10 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
     for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
         if(!inst || inst->isImported)
             continue;
+        for(const TypeArg& arg : inst->templateArgs){
+            if(arg.type)
+                __hidden_adhd_slang_decl_emitter::ScanTypeRefForSlangHelpers(*arg.type, m_symbols, helperNeeds);
+        }
         if(inst->concreteKernel && inst->concreteKernel->isGpuReachable)
             scanCallableHelpers(*inst->concreteKernel);
         if(inst->concretePipeline && inst->concretePipeline->isGpuReachable){
@@ -2486,6 +2515,8 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
     }
     if(helperNeeds.mixedVecMask != 0u)
         __hidden_adhd_slang_decl_emitter::EmitSlangMixedVectorHelpers(out, helperNeeds.mixedVecMask);
+    if(helperNeeds.needHalfRounding || helperNeeds.needHalfUpdate)
+        __hidden_adhd_slang_decl_emitter::EmitSlangHalfRoundingHelpers(out);
     if(helperNeeds.needHalfUpdate)
         __hidden_adhd_slang_decl_emitter::EmitSlangHalfUpdateHelpers(out);
     if(helperNeeds.needArrayFill)
@@ -3058,8 +3089,9 @@ void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const
     out.push_back(' ');
     out.append(decl.name.data(), decl.name.size());
     out.append(" = ");
+    const auto initializer = m_exprEmitter.forConstantInitializer();
     if(decl.expr){
-        m_exprEmitter.emitExpr(out, *decl.expr);
+        initializer.emitExpr(out, *decl.expr);
     }
     else if(decl.isCtorInit && effectiveType){
         const MStringView baseType = m_symbols.resolveBaseTypeName(effectiveType->name);
@@ -3070,7 +3102,7 @@ void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const
             out.append("{}");
         }
         else if(!SlangSemantics::MapBuiltinValueType(baseType).empty()){
-            m_exprEmitter.emitBuiltinConstructExpr(out, baseType, decl.arguments);
+            initializer.emitBuiltinConstructExpr(out, baseType, decl.arguments);
         }
         else{
             m_typeEmitter.emitType(out, *effectiveType);
@@ -3079,7 +3111,7 @@ void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const
                 if(i > 0u)
                     out.append(", ");
                 if(decl.arguments[i])
-                    m_exprEmitter.emitExpr(out, *decl.arguments[i]);
+                    initializer.emitExpr(out, *decl.arguments[i]);
             }
             out.push_back(')');
         }
@@ -3244,7 +3276,7 @@ void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl
         out.append(field->name.data(), field->name.size());
         out.append(" = ");
         if(field->defaultExpr){
-            m_exprEmitter.emitExpr(out, *field->defaultExpr);
+            m_exprEmitter.emitValueForType(out, *field->defaultExpr, field->type);
         }
         else{
             const MStringView baseFieldType = m_symbols.resolveBaseTypeName(field->type->name);
@@ -3496,7 +3528,7 @@ void SlangDeclEmitter::emitCallableBodyOrDecl(
     }
     out.append("{\r\n");
     m_exprEmitter.setOwnerClass(ownerClass);
-    m_stmtEmitter.emitStatementList(out, method.body, indent + 1u);
+    m_stmtEmitter.emitCallableBody(out, method.body, indent + 1u, method.returnType);
     m_exprEmitter.setOwnerClass(nullptr);
     m_lineTracker.resetToGenerated(out);
     EmitCodegenIndent(out, indent);
@@ -3571,7 +3603,7 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
             EmitCodegenIndent(out, indent + 1u);
             out.append("{\r\n");
             m_exprEmitter.setOwnerClass(ownerClass);
-            m_stmtEmitter.emitStatementList(out, getMethod->body, indent + 2u);
+            m_stmtEmitter.emitCallableBody(out, getMethod->body, indent + 2u, getMethod->returnType);
             m_exprEmitter.setOwnerClass(nullptr);
             m_lineTracker.resetToGenerated(out);
             EmitCodegenIndent(out, indent + 1u);
@@ -3949,7 +3981,7 @@ void SlangDeclEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipe
                 }
             }
             m_exprEmitter.setGroupSharedRemap(activeGsRemap);
-            m_stmtEmitter.emitStatementList(out, method->body, indent + 2u);
+            m_stmtEmitter.emitCallableBody(out, method->body, indent + 2u, method->returnType);
             m_exprEmitter.setGroupSharedRemap(nullptr);
             m_exprEmitter.setOwnerClass(nullptr);
             m_lineTracker.resetToGenerated(out);
@@ -5411,7 +5443,7 @@ void SlangDeclEmitter::emitCallableDeclsForNamespace(
         m_exprEmitter.setActiveCallableInstIndex(lam.instIndex);
         m_exprEmitter.setGroupSharedRemap(nullptr);
         m_exprEmitter.setForRangeRemap(nullptr);
-        m_stmtEmitter.emitStatementList(out, expr.lambdaBody, indent + 2u);
+        m_stmtEmitter.emitCallableBody(out, expr.lambdaBody, indent + 2u, expr.lambdaReturnType);
         m_exprEmitter.setLambdaThisRemap(false);
         m_exprEmitter.setActiveCallableInstIndex(-1);
         m_exprEmitter.setOwnerClass(nullptr);

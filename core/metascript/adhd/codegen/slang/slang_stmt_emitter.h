@@ -39,6 +39,7 @@ public:
     }
     void setLineTracker(const LineDirectiveTracker* const lineTracker)const noexcept{ m_lineTracker = lineTracker; }
     void setSubscriptRewriteReturnAsSet(const b8 enabled)const noexcept{ m_subscriptRewriteReturnAsSet = enabled; }
+    void emitCallableBody(MString& out, Span<const Stmt* const> statements, u32 indent, const TypeRef* returnType)const;
     void emitStatementList(MString& out, Span<const Stmt* const> statements, u32 indent)const;
     void emitStmt(MString& out, const Stmt& stmt, u32 indent)const;
 
@@ -54,6 +55,7 @@ private:
     const SlangTypeEmitter& m_typeEmitter;
     const SlangExprEmitter& m_exprEmitter;
     mutable const LineDirectiveTracker* m_lineTracker = nullptr;
+    mutable const TypeRef* m_returnType = nullptr;
     mutable u32 m_forRangeCounter = 0u;
     mutable u32 m_activeSwitchOuterContinueFlagId = 0u;
     mutable b8 m_subscriptRewriteReturnAsSet = false;

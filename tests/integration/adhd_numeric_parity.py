@@ -1,4 +1,5 @@
 import pathlib
+import re
 
 
 def run_numeric_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
@@ -37,6 +38,37 @@ void Double(in VectorDouble v, mut GpuSpan<f64x4> dst){
     dst[2u] = f64x4(Truncate(v));
     dst[3u] = f64x4(FMod(v, VectorDouble(2.0)));
     dst[4u] = f64x4(Sqrt(Abs(v)));
+}
+
+type HalfLane = f16;
+type HalfRegister = VectorHalf;
+const HalfLane s_HalfOne = 0.5h + 0.5h;
+
+HalfLane AddBias(in HalfLane value, in f32 bias){
+    return cast<f32>(value) + bias;
+}
+
+[gpu_kernel(1)]
+void HalfRounding(in GpuSpan<f16x4> src, in GpuSpan<f32x4> wide, mut GpuSpan<f16x4> dst){
+    const HalfRegister x = HalfRegister(src[0u]);
+    const HalfRegister y = HalfRegister(src[1u]);
+    const HalfRegister delta = (x + y) - x;
+    const HalfRegister fused = Fma(x, y, y) - x;
+    const HalfLane dot = Dot(x.yx, y.xy) - x.x;
+    const HalfLane scalar = (x.x + s_HalfOne) - x.x;
+    dst[0u] = f16x4(delta.x, fused.y, dot, scalar);
+    HalfRegister updated = x;
+    updated *= y;
+    updated /= x;
+    const VectorSingle a = VectorSingle(wide[0u]);
+    const VectorSingle b = VectorSingle(wide[1u]);
+    const VectorHalf narrowed = VectorHalf(a - b);
+    const f16 lane = cast<f16>(a.y + b.z);
+    dst[1u] = f16x4(updated.x, updated.y, narrowed.z, lane);
+    HalfLane implicitValue = a.x + b.x;
+    implicitValue = cast<f32>(implicitValue) - b.y;
+    updated.x = a.z + b.w;
+    dst[2u] = f16x4(implicitValue, updated.x, AddBias(a.y - b.y, a.z), lane);
 }
 
 [gpu_kernel(1)]
@@ -80,16 +112,55 @@ void Storage(in GpuSpan<f32x3u> src, mut GpuSpan<u32x3u> bits, mut GpuSpan<f32x3
         compiler, ["--input", source, "--output", out, "--namespace", "NWB::Numeric"],
         cwd=out, expect_ok=True, context="numeric CPU and GPU builtins",
     )
-    for entry in ("Single", "Double", "HalfOutputs", "Storage"):
-        compile_slang_spirv(compiler, out / "numeric.adhd.slangi", "compute", entry, emit_directly=True)
+    slangi = out / "numeric.adhd.slangi"
+    for entry in ("Single", "Double", "HalfOutputs", "HalfRounding", "Storage"):
+        compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True)
+
+    asm_path, _ = compile_slang_spirv(
+        compiler, slangi, "compute", "HalfRounding", target="spirv-asm",
+        out_path=out / "HalfRounding.spvasm", emit_directly=True, profile="spirv_1_5",
+        extra_args=("-warnings-as-errors", "all"),
+    )
+    asm = asm_path.read_text(encoding="utf-8")
+    decorations = re.findall(r"OpDecorate (%\S+) NoContraction\b", asm)
+    if len(set(decorations)) != len(decorations):
+        raise AssertionError("duplicate NoContraction decoration on a half operation")
+    operations = re.findall(
+        r"(%\S+) = (OpFAdd|OpFSub|OpFMul|OpFDiv|OpDot|OpExtInst %\S+ %\S+ Fma|OpFConvert %(?:v\d)?half)\b", asm,
+    )
+    if not operations or not any(op == "OpDot" for _, op in operations):
+        raise AssertionError(f"missing arithmetic in half precision shader:\n{asm}")
+    for result, operation in operations:
+        if result not in decorations:
+            raise AssertionError(f"missing NoContraction on {result} = {operation} before Vulkan shader creation")
+
+    specialized = out / "half_specialization.adhd"
+    specialized.write_text(
+        "[gpu_kernel(1)] void Narrow<T>(in f32 a, mut GpuSpan<f32> dst){ dst[0u] = cast<f32>(T(a)); }\n"
+        "gpu_instantiate Narrow<f16>;\n",
+        encoding="utf-8",
+    )
+    run_adhd_compiler(
+        compiler, ["--input", specialized, "--output", out, "--namespace", "NWB::Numeric"],
+        cwd=out, expect_ok=True, context="half constructor in specialized kernel",
+    )
+    shader = out / "half_specialization.adhd.slangi"
+    entries = re.findall(r"void (Narrow__f16__\w+)\(", shader.read_text(encoding="utf-8"))
+    if len(entries) != 1:
+        raise AssertionError(f"expected a single half specialization, got {entries}")
+    compile_slang_spirv(compiler, shader, "compute", entries[0], emit_directly=True)
 
     driver = out / "numeric_driver.cpp"
     driver.write_text(
         """#include "numeric.adhd.h"
+#include "half_specialization.adhd.h"
 #include <cassert>
 #include <cmath>
 
 int main(){
+    f32 narrowed[1]{};
+    NWB::Numeric::NarrowGpuKernel<::Float16>::RunCpu(1u, 2048.75f, ::Span<f32>(narrowed, 1));
+    assert(narrowed[0] == 2048.0f);
     Float4 values[6]{};
     UInt4 bits[1]{};
     const auto v = ::VectorSet(-3.5f, -2.0f, -0.0f, 3.5f);
@@ -126,7 +197,7 @@ int main(){
         encoding="utf-8",
     )
     compile_and_run_cxx(
-        [driver, out / "numeric.adhd.cpp"], out, out / "numeric.exe",
+        [driver, out / "numeric.adhd.cpp", out / "half_specialization.adhd.cpp"], out, out / "numeric.exe",
         cwd=out, label="signed SIMD remainders and vector half conversions",
     )
 

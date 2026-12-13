@@ -164,16 +164,28 @@ public:
     void setLambdaThisRemap(const b8 remap)const noexcept{ m_inLambdaThisRemap = remap; }
     void setCallableRegistry(const SlangCallableRegistry* const registry)const noexcept{ m_callableRegistry = registry; }
     void setActiveCallableInstIndex(const i32 instIndex)const noexcept{ m_activeCallableInstIndex = instIndex; }
+    [[nodiscard]] SlangExprEmitter forConstantInitializer()const noexcept{
+        SlangExprEmitter result(*this);
+        result.m_constantInitializer = true;
+        return result;
+    }
     [[nodiscard]] static b8 IsPureArrayReceiverExpr(const Expr* e)noexcept;
     [[nodiscard]] static MStringView HalfUpdateName(const Expr& expr, const SymbolTable& symbols)noexcept;
     [[nodiscard]] const SlangCallableRegistry* callableRegistry()const noexcept{ return m_callableRegistry; }
     void emitCallableTypeName(MString& out, const Expr& initExpr)const;
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;
+    void emitValueForType(MString& out, const Expr& expr, const TypeRef* destination)const;
     void emitBuiltinConstructExpr(MString& out, MStringView baseType, Span<const Expr* const> arguments)const;
 
 
 private:
-    void emitExprImpl(MString& out, const Expr& expr, b8 omitOuterBinaryParens, b8 padRegSwizzle)const;
+    struct ExpressionOptions{
+        b8 omitOuterBinaryParens = false;
+        b8 padRegSwizzle = true;
+        b8 narrowToHalf = false;
+    };
+
+    void emitExprImpl(MString& out, const Expr& expr, ExpressionOptions options)const;
     void emitCallExpr(MString& out, const Expr& expr)const;
 
 
@@ -183,6 +195,7 @@ private:
     mutable const HashMap<const Stmt*, MString, MetaArena>* m_groupSharedRemap = nullptr;
     mutable const HashMap<const Stmt*, MString, MetaArena>* m_forRangeRemap = nullptr;
     mutable const ClassDecl* m_ownerClass = nullptr;
+    b8 m_constantInitializer = false;
     mutable b8 m_inLambdaThisRemap = false;
     mutable const SlangCallableRegistry* m_callableRegistry = nullptr;
     mutable i32 m_activeCallableInstIndex = -1;

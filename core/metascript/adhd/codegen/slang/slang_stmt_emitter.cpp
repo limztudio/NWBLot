@@ -6,6 +6,8 @@
 #include "slang_semantics.h"
 #include "../codegen_common.h"
 
+#include <global/scope_exit.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -75,6 +77,12 @@ void EmitLoopHint(MString& out, const LoopHintKind::Enum hint, const MStringView
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+void SlangStmtEmitter::emitCallableBody(MString& out, const Span<const Stmt* const> statements, const u32 indent, const TypeRef* const returnType)const{
+    const TypeRef* const previousReturnType = Exchange(m_returnType, returnType);
+    const ScopeExit restoreReturnType([this, previousReturnType]()noexcept{ m_returnType = previousReturnType; });
+    emitStatementList(out, statements, indent);
+}
 
 void SlangStmtEmitter::emitStatementList(MString& out, const Span<const Stmt* const> statements, const u32 indent)const{
     for(const Stmt* stmt : statements){
@@ -167,7 +175,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         }
         else if(stmt.expr){
             out.append(" = ");
-            m_exprEmitter.emitExpr(out, *stmt.expr);
+            m_exprEmitter.emitValueForType(out, *stmt.expr, effectiveType);
         }
         else if(effectiveType){
             const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseType);
@@ -219,7 +227,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         out.append("return");
         if(stmt.expr){
             out.push_back(' ');
-            m_exprEmitter.emitExpr(out, *stmt.expr);
+            m_exprEmitter.emitValueForType(out, *stmt.expr, m_returnType);
         }
         out.append(";\r\n");
         break;
@@ -419,9 +427,9 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
             out.append(stmt.initStmt->name.data(), stmt.initStmt->name.size());
             out.append(" = ");
             if(stmt.initStmt->expr)
-                m_exprEmitter.emitExpr(out, *stmt.initStmt->expr);
+                m_exprEmitter.emitValueForType(out, *stmt.initStmt->expr, initType);
             else if(stmt.initStmt->isCtorInit && !stmt.initStmt->arguments.empty() && stmt.initStmt->arguments[0])
-                m_exprEmitter.emitExpr(out, *stmt.initStmt->arguments[0]);
+                m_exprEmitter.emitValueForType(out, *stmt.initStmt->arguments[0], initType);
             else
                 out.push_back('0');
         }

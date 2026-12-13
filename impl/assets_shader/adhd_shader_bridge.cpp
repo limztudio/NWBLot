@@ -7,7 +7,6 @@
 #include <core/alloc/scratch.h>
 #include <core/assets/asset_producer_fingerprint.h>
 #include <core/metascript/adhd/bridge_utils.h>
-#include <core/metascript/adhd/cache_utils.h>
 #include <core/metascript/adhd/compiler.h>
 #include <core/metascript/adhd/shader_metadata.h>
 
@@ -833,17 +832,6 @@ b8 CompileAdhdShaderToSlang(
 
     outSlangSource.assign(result.generatedSlang.data(), result.generatedSlang.size());
     return true;
-}
-
-b8 QueryShaderDiskFileStamp(
-    const ::Path<::ArenaBase>& filePath,
-    u64& outFileSize,
-    u64& outMtimeLow,
-    u64& outMtimeHigh
-)noexcept{
-    Core::Metascript::MetaArena metaArena(__hidden_adhd_shader_bridge::s_BridgeArenaName);
-    const __hidden_adhd_shader_bridge::MetaPath diskPath(metaArena, filePath);
-    return Core::Metascript::Adhd::CacheDetail::QueryDiskFileStamp(diskPath, outFileSize, outMtimeLow, outMtimeHigh);
 }
 
 b8 CompileSlangSourceToSpirv(

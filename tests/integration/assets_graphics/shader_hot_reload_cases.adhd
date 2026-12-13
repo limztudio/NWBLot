@@ -188,7 +188,14 @@ void VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits(){
     EXPECT_EQ(overrides.overrideCount(), 0u);
     EXPECT_EQ(logger.errorCount(), 0u);
 
+    ASSERT_EQ(colocatedCpuEdit.size(), colocatedGpuEdit.size());
+    ShaderHotReloadSnapshot beforeEdit;
+    Vector<ShaderFileFingerprint> previous;
+    beforeEdit.capture(shaderFiles, previous);
     ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, colocatedGpuEdit));
+    EXPECT_FALSE(beforeEdit.changed(shaderFiles, previous));
+    ShaderHotReloadSnapshot afterEdit;
+    EXPECT_TRUE(afterEdit.changed(shaderFiles, previous));
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
     ASSERT_EQ(reloadedIds.size(), 1u);
     EXPECT_EQ(reloadedIds[0u], Name("assets/shaders/colocated_cpu_gpu/ColocatedProbePipeline_compute"));

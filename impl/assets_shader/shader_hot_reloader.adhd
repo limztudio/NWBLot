@@ -10,27 +10,58 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class ShaderDiskFileStamp{
-    public u64 fileSize = 0u;
-    public u64 mtimeLow = 0u;
-    public u64 mtimeHigh = 0u;
-    public b8 valid = false;
+class ShaderFileFingerprint{
+    public u64 byteSize = 0u;
+    public u64 contentFnv64 = 0u;
+    public b8 readable = false;
 
-    public b8 matches(in ShaderDiskFileStamp other)const{
-        if(this.valid != other.valid)
-            return false;
-        if(!this.valid)
+    public b8 matches(in ShaderFileFingerprint other)const{
+        return this.readable == other.readable && this.byteSize == other.byteSize && this.contentFnv64 == other.contentFnv64;
+    }
+}
+
+class ShaderHotReloadSnapshot{
+    private HashMap<String, ShaderFileFingerprint> m_files;
+    private String m_scratch;
+
+    private ShaderFileFingerprint fingerprint(in Path path){
+        const String key = NativePathComparisonKey(path);
+        const auto cached = this.m_files.find(key);
+        if(cached != this.m_files.end())
+            return cached.value();
+
+        ShaderFileFingerprint result;
+        this.m_scratch.clear();
+        result.readable = ReadBinaryFile(path, this.m_scratch).has_value();
+        if(result.readable){
+            result.byteSize = cast<u64>(this.m_scratch.size());
+            result.contentFnv64 = UpdateFnv64TextExact(s_Fnv64OffsetBasis, StringView(this.m_scratch));
+        }
+        this.m_files.emplace(key, result);
+        return result;
+    }
+
+    public void capture(in Vector<Path> paths, mut Vector<ShaderFileFingerprint> output){
+        output.resize(paths.size());
+        for(usize i = 0u; i < paths.size(); ++i)
+            output[i] = this.fingerprint(paths[i]);
+    }
+
+    public b8 changed(in Vector<Path> paths, in Vector<ShaderFileFingerprint> previous){
+        if(paths.size() != previous.size())
             return true;
-        return this.fileSize == other.fileSize
-            && this.mtimeLow == other.mtimeLow
-            && this.mtimeHigh == other.mtimeHigh;
+        for(usize i = 0u; i < paths.size(); ++i){
+            if(!previous[i].matches(this.fingerprint(paths[i])))
+                return true;
+        }
+        return false;
     }
 }
 
 class ShaderHotReloadWatchedSource{
     public Path sourcePath;
     public Vector<Path> dependencies;
-    public Vector<ShaderDiskFileStamp> stamps;
+    public Vector<ShaderFileFingerprint> fingerprints;
     public Vector<ShaderInterfaceDispatchTable> dispatchTables;
     public HashMap<Name, u64> lastLoweredSlangHashes;
     public ShaderCookEntry programmaticEntry;
@@ -42,26 +73,6 @@ class ShaderHotReloadStagedPayload{
     public Name shaderName = s_NameNone;
     public Name virtualPath = s_NameNone;
     public Vector<u8> payload;
-}
-
-void CaptureShaderDiskFileStamps(in Vector<Path> paths, mut Vector<ShaderDiskFileStamp> outStamps){
-    outStamps.clear();
-    outStamps.resize(paths.size());
-    for(usize i = 0u; i < paths.size(); ++i){
-        mut ShaderDiskFileStamp stamp = outStamps[i];
-        stamp.valid = QueryShaderDiskFileStamp(paths[i], stamp.fileSize, stamp.mtimeLow, stamp.mtimeHigh);
-    }
-}
-
-b8 HaveShaderDiskFileStampsChanged(in Vector<Path> paths, in Vector<ShaderDiskFileStamp> previous, mut Vector<ShaderDiskFileStamp> outCurrent){
-    CaptureShaderDiskFileStamps(paths, outCurrent);
-    if(outCurrent.size() != previous.size())
-        return true;
-    for(usize i = 0u; i < outCurrent.size(); ++i){
-        if(!outCurrent[i].matches(previous[i]))
-            return true;
-    }
-    return false;
 }
 
 b8 GatherShaderHotReloadDependencies(
@@ -158,21 +169,6 @@ b8 ExpandHotReloadEntryVariantCombos(
     return true;
 }
 
-void AppendUniqueHotReloadDependencies(
-    in Vector<Path> additions,
-    mut HashSet<String> seenKeys,
-    mut Vector<Path> outDeps
-){
-    for(in Path dep : additions){
-        Path normalized = dep.lexicallyNormal();
-        const Expected<Path, ErrorCode> absDep = AbsolutePath(dep);
-        if(absDep.has_value())
-            normalized = absDep.value().lexicallyNormal();
-        if(seenKeys.insert(NativePathComparisonKey(normalized)).second)
-            AppendOwnedPath(outDeps, normalized);
-    }
-}
-
 b8 PrepareShaderHotReloadVariant(
     in Path repoRoot,
     in Path sourcePath,
@@ -266,13 +262,9 @@ void CaptureShaderHotReloadLoweredHashes(
     in Span<ShaderOwnedMacroDefinition> optionalVariantDefines,
     in b8 emitDebugInfo,
     in u64 compilerFingerprint,
-    mut HashMap<Name, u64> outHashes,
-    mut Vector<Path> outPrunedDependencies,
-    mut b8 outAllVariantsCompiled
+    mut HashMap<Name, u64> outHashes
 ){
     outHashes.clear();
-    outPrunedDependencies.clear();
-    outAllVariantsCompiled = false;
 
     Vector<ShaderCookEntry> entries;
     if(isProgrammatic){
@@ -290,22 +282,15 @@ void CaptureShaderHotReloadLoweredHashes(
     u64 loweredHash = 0u;
     b8 selfContained = false;
     Vector<Path> variantGpuDeps;
-    HashSet<String> seenPrunedDeps;
     String adhdError;
     Vector<ShaderDefineCombo> combos;
-    b8 compiledAll = !entries.empty();
-    usize compiledVariantCount = 0u;
     for(in ShaderCookEntry entry : entries){
         const Expected<Optional<Name>, NameTextError> parsedShader = ToName(entry.name);
         const Expected<Optional<Name>, NameTextError> parsedStage = ToName(entry.archiveStage);
-        if(!parsedShader.has_value() || !parsedShader.value().has_value() || !parsedStage.has_value() || !parsedStage.value().has_value()){
-            compiledAll = false;
+        if(!parsedShader.has_value() || !parsedShader.value().has_value() || !parsedStage.has_value() || !parsedStage.value().has_value())
             continue;
-        }
-        if(!ExpandHotReloadEntryVariantCombos(entry, optionalVariantDefines, combos)){
-            compiledAll = false;
+        if(!ExpandHotReloadEntryVariantCombos(entry, optionalVariantDefines, combos))
             continue;
-        }
         for(in ShaderDefineCombo combo : combos){
             if(!PrepareShaderHotReloadVariant(
                 repoRoot,
@@ -327,17 +312,12 @@ void CaptureShaderHotReloadLoweredHashes(
                 selfContained,
                 variantGpuDeps,
                 adhdError
-            )){
-                compiledAll = false;
+            ))
                 continue;
-            }
-            ++compiledVariantCount;
-            AppendUniqueHotReloadDependencies(variantGpuDeps, seenPrunedDeps, outPrunedDependencies);
             if(selfContained)
                 outHashes.insert_or_assign(virtualPath, loweredHash);
         }
     }
-    outAllVariantsCompiled = compiledAll && compiledVariantCount > 0u;
 }
 
 b8 CompileShaderSourceOverrides(
@@ -352,11 +332,9 @@ b8 CompileShaderSourceOverrides(
     in u64 compilerFingerprint,
     mut HashMap<Name, u64> inOutLoweredHashes,
     mut Vector<u8> scratchBytecode,
-    mut Vector<ShaderHotReloadStagedPayload> outStaged,
-    mut Vector<Path> outPrunedDependencies
+    mut Vector<ShaderHotReloadStagedPayload> outStaged
 ){
     outStaged.clear();
-    outPrunedDependencies.clear();
     Vector<ShaderCookEntry> entries;
     if(isProgrammatic){
         entries.push_back(programmaticEntry);
@@ -375,7 +353,6 @@ b8 CompileShaderSourceOverrides(
     u64 loweredHash = 0u;
     b8 selfContained = false;
     Vector<Path> variantGpuDeps;
-    HashSet<String> seenPrunedDeps;
     String adhdError;
     Vector<ShaderDefineCombo> combos;
 
@@ -420,7 +397,6 @@ b8 CompileShaderSourceOverrides(
                     error("Shader compile failed for '{}' (variant '{}'):\n{}", entry.name, variant, adhdError);
                 return false;
             }
-            AppendUniqueHotReloadDependencies(variantGpuDeps, seenPrunedDeps, outPrunedDependencies);
 
             if(selfContained){
                 const auto existingHash = inOutLoweredHashes.find(virtualPath);
@@ -493,7 +469,7 @@ class ShaderHotReloader : NoCopy{
         this.m_initialized = false;
     }
 
-    private void finalizeWatchedSource(mut ShaderHotReloadWatchedSource watched){
+    private void finalizeWatchedSource(mut ShaderHotReloadWatchedSource watched, mut ShaderHotReloadSnapshot snapshot){
         GatherShaderHotReloadDependencies(
             watched.sourcePath,
             watched.programmaticEntry.programmaticInstantiation,
@@ -502,8 +478,7 @@ class ShaderHotReloader : NoCopy{
             watched.dependencies,
             watched.dispatchTables
         );
-        Vector<Path> unusedPrunedDeps;
-        b8 unusedAllCompiled = false;
+        snapshot.capture(watched.dependencies, watched.fingerprints);
         CaptureShaderHotReloadLoweredHashes(
             this.m_repoRoot,
             watched.sourcePath,
@@ -514,11 +489,8 @@ class ShaderHotReloader : NoCopy{
             Span<ShaderOwnedMacroDefinition>(watched.optionalVariantDefines),
             this.m_emitDebugInfo,
             this.m_compilerFingerprint,
-            watched.lastLoweredSlangHashes,
-            unusedPrunedDeps,
-            unusedAllCompiled
+            watched.lastLoweredSlangHashes
         );
-        CaptureShaderDiskFileStamps(watched.dependencies, watched.stamps);
     }
 
     public b8 init(
@@ -557,6 +529,7 @@ class ShaderHotReloader : NoCopy{
             return false;
 
         this.m_watchedSources.reserve(shaderFiles.size() + programmaticShaders.size());
+        ShaderHotReloadSnapshot snapshot;
         HashSet<String> seenSources;
         for(in Path rawSource : shaderFiles){
             if(rawSource.empty())
@@ -574,7 +547,7 @@ class ShaderHotReloader : NoCopy{
             mut ShaderHotReloadWatchedSource watched = this.m_watchedSources[this.m_watchedSources.size() - 1u];
             watched.sourcePath = normalizedSource;
             watched.isProgrammatic = false;
-            this.finalizeWatchedSource(watched);
+            this.finalizeWatchedSource(watched, snapshot);
         }
 
         HashSet<String> seenProgrammaticNames;
@@ -597,7 +570,7 @@ class ShaderHotReloader : NoCopy{
             watched.isProgrammatic = true;
             watched.programmaticEntry = progEntry;
             watched.optionalVariantDefines = prog.optionalVariantDefines;
-            this.finalizeWatchedSource(watched);
+            this.finalizeWatchedSource(watched, snapshot);
         }
 
         this.m_initialized = true;
@@ -610,15 +583,14 @@ class ShaderHotReloader : NoCopy{
             return 0u;
 
         HashSet<Name> seenReloaded;
-        Vector<ShaderDiskFileStamp> currentStamps;
+        ShaderHotReloadSnapshot snapshot;
         Vector<ShaderHotReloadStagedPayload> staged;
-        Vector<Path> prunedDeps;
         Vector<Path> refreshedDeps;
         Vector<ShaderInterfaceDispatchTable> refreshedTables;
 
         for(usize i = 0u; i < this.m_watchedSources.size(); ++i){
             mut ShaderHotReloadWatchedSource watched = this.m_watchedSources[i];
-            if(!HaveShaderDiskFileStampsChanged(watched.dependencies, watched.stamps, currentStamps))
+            if(!snapshot.changed(watched.dependencies, watched.fingerprints))
                 continue;
 
             const b8 gathered = GatherShaderHotReloadDependencies(
@@ -634,6 +606,7 @@ class ShaderHotReloader : NoCopy{
                 watched.dependencies = refreshedDeps;
             }
 
+            snapshot.capture(watched.dependencies, watched.fingerprints);
             if(!CompileShaderSourceOverrides(
                 this.m_repoRoot,
                 this.m_includeDirectories,
@@ -646,14 +619,9 @@ class ShaderHotReloader : NoCopy{
                 this.m_compilerFingerprint,
                 watched.lastLoweredSlangHashes,
                 this.m_scratchBytecode,
-                staged,
-                prunedDeps
+                staged
             )){
                 error("ShaderHotReloader: compilation failed for '{}'; preserving previous valid shader binary", watched.sourcePath);
-                if(gathered)
-                    CaptureShaderDiskFileStamps(watched.dependencies, watched.stamps);
-                else
-                    watched.stamps = currentStamps;
                 continue;
             }
 
@@ -663,11 +631,6 @@ class ShaderHotReloader : NoCopy{
                 if(seenReloaded.insert(item.shaderName).second)
                     outReloadedShaderIds.push_back(item.shaderName);
             }
-
-            if(gathered)
-                CaptureShaderDiskFileStamps(watched.dependencies, watched.stamps);
-            else
-                watched.stamps = currentStamps;
         }
 
         return cast<u32>(outReloadedShaderIds.size());

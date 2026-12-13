@@ -129,14 +129,6 @@ extern class OverrideAssetBinarySource : IAssetBinarySource{
     usize overrideCount()const;
 };
 
-[cpp_name("::NWB::Impl::QueryShaderDiskFileStamp")]
-extern b8 QueryShaderDiskFileStamp(
-    in Path filePath,
-    mut u64 outFileSize,
-    mut u64 outMtimeLow,
-    mut u64 outMtimeHigh
-);
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

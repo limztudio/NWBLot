@@ -143,13 +143,6 @@ template<typename SourcePathArenaT, typename RepoPathArenaT>
     AString<::ArenaBase>& outErrorMessage
 );
 
-[[nodiscard]] b8 QueryShaderDiskFileStamp(
-    const ::Path<::ArenaBase>& filePath,
-    u64& outFileSize,
-    u64& outMtimeLow,
-    u64& outMtimeHigh
-)noexcept;
-
 [[nodiscard]] b8 CompileSlangSourceToSpirv(
     AStringView loweredSlang,
     const ::Path<::ArenaBase>& sourcePath,

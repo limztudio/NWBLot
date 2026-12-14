@@ -276,7 +276,6 @@ class SoftBodyRuntimeMeshCpuState{
     public Vector<u32> gpuVertTriRange;
     public Vector<u32> gpuVertTriList;
     public Vector<f32x4> gpuUv0Padded;
-    public b8 gpuUseCage = false;
 
     public Span<u32> packedLocalVertexRefs()const{
         return Span<u32>(this.m_packedLocalVertRefsScratch);
@@ -343,7 +342,6 @@ class SoftBodyRuntimeMeshCpuState{
         this.gpuVertTriRange.clear();
         this.gpuVertTriList.clear();
         this.gpuUv0Padded.clear();
-        this.gpuUseCage = false;
     }
 
     private b8 finalizeEmptySurface(
@@ -371,7 +369,6 @@ class SoftBodyRuntimeMeshCpuState{
         this.gpuVertTriRange.clear();
         this.gpuVertTriList.clear();
         this.gpuUv0Padded.clear();
-        this.gpuUseCage = false;
         this.m_hasNonDegenerateUvs = false;
         this.emptySurface = true;
         this.topologyValid = true;
@@ -926,7 +923,6 @@ class SoftBodyRuntimeMeshCpuState{
         const usize renderVertCount = this.buffers.positions.size();
         const usize triCount = this.buffers.triangleIndices.size() / 3u;
 
-        this.gpuUseCage = this.m_useCageBinding;
         if(!this.m_useCageBinding)
             this.gpuVertToParticle = this.m_renderVertToParticle;
         else
@@ -1114,6 +1110,14 @@ class SoftBodyRuntimeMeshCpuState{
         if(!anyFinite)
             return NwbRuntimeMeshBounds();
         return MakeRuntimeMeshLocalBounds(minVec, maxVec);
+    }
+
+    public b8 usesCageBinding()const{
+        return this.m_useCageBinding;
+    }
+
+    public b8 hasNonDegenerateUvs()const{
+        return this.m_hasNonDegenerateUvs;
     }
 
     public RuntimeMeshDynamicCpuUploadView asUploadView()const{

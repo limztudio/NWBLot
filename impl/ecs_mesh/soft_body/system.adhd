@@ -869,7 +869,70 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             return Optional<GpuTaskId>(this.m_uploadTasksScratch.back());
         }
 
-        if(!this.m_frameParticlesScratch.empty()){
+        Vector<QueueSubmissionToken> importedTokens;
+        Vector<GpuExternalCompletionId> importedCompletions;
+        for(usize di = 0u; di < this.m_pendingDeformItems.size(); ++di){
+            in SoftBodyGpuDeformDispatchItem item = this.m_pendingDeformItems[di];
+            if(!ImportSoftBodyDeformBuffers(graph, item))
+                return MakeUnexpected(Failure());
+            if(!item.usesExternalParticles)
+                continue;
+            in QueueSubmissionToken tok = item.externalReadyToken;
+            if(tok.valid() && (!tok.hasPhysicalQueueIdentity() || tok.deviceGeneration != activeDevGen))
+                return MakeUnexpected(Failure());
+            GpuExternalCompletionId availability;
+            for(usize ti = 0u; ti < importedTokens.size(); ++ti){
+                in QueueSubmissionToken prev = importedTokens[ti];
+                if(
+                    prev.deviceGeneration == tok.deviceGeneration
+                    && prev.physicalQueueIndex == tok.physicalQueueIndex
+                    && prev.queue == tok.queue
+                    && prev.value == tok.value
+                ){
+                    availability = importedCompletions[ti];
+                    break;
+                }
+            }
+            if(tok.valid() && !availability.valid()){
+                const Expected<Name> readyIdentity = BuildSoftBodyPhysReadyCompletionName(cast<u32>(importedTokens.size()));
+                if(!readyIdentity.has_value())
+                    return MakeUnexpected(Failure());
+                GpuExternalCompletionDesc readyDesc;
+                readyDesc.setIdentity(readyIdentity.value());
+                readyDesc.setMarkerLabel("SoftBody Physics Ready");
+                readyDesc.setToken(tok);
+                const auto readyRes = graph.importExternalCompletion(readyDesc);
+                if(!readyRes.has_value())
+                    return MakeUnexpected(Failure());
+                importedTokens.push_back(tok);
+                importedCompletions.push_back(readyRes.value());
+                availability = readyRes.value();
+            }
+            if(!ImportRuntimeMeshGraphBuffer(graph, item.externalParticleBuffer, "SoftBody Physics Particles", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, availability).has_value())
+                return MakeUnexpected(Failure());
+        }
+
+        GpuTaskDesc posDesc;
+        posDesc.setIdentity(s_SoftBodyDeformPositionsTaskName).setMarkerLabel("SoftBody Deform Positions");
+        GpuGraphComputePass posPass(graph, posDesc, this.m_graphics, this.m_kernelPipelineCache);
+        GpuGraphComputeBatch positions(posPass);
+        b8 uploadParticles = false;
+        for(in SoftBodyGpuDeformDispatchItem item : this.m_pendingDeformItems){
+            const auto entry = this.m_entries.find(item.entity);
+            if(entry == this.m_entries.end())
+                return MakeUnexpected(Failure());
+            const usize before = positions.dispatchCount();
+            if(!DispatchSoftBodyDeformPositions(positions, item, entry.value().cpu, this.m_frameParticlesScratch))
+                return MakeUnexpected(Failure());
+            if(positions.dispatchCount() == before){
+                if(!DeclareRuntimeMeshBatchTypedUpload<f32x3u>(graph, item.meshGpu.buffers.positionBuffer, "SoftBody Positions", Span<f32x3u>(entry.value().cpu.buffers.positions), ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), this.m_uploadTasksScratch))
+                    return MakeUnexpected(Failure());
+            }
+            else if(!item.usesExternalParticles)
+                uploadParticles = true;
+        }
+
+        if(uploadParticles){
             const Expected<GpuGraphResourceId> partRes = ImportRuntimeMeshGraphBuffer(
                 graph,
                 this.m_frameParticlesBuffer,
@@ -901,152 +964,11 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             this.m_uploadTasksScratch.push_back(partUpTask.value());
         }
 
-        Vector<QueueSubmissionToken> importedTokens;
-        Vector<GpuExternalCompletionId> importedCompletions;
-        for(usize di = 0u; di < this.m_pendingDeformItems.size(); ++di){
-            in SoftBodyGpuDeformDispatchItem item = this.m_pendingDeformItems[di];
-            if(!item.usesExternalParticles)
-                continue;
-            in QueueSubmissionToken tok = item.externalReadyToken;
-            if(!tok.valid() || !tok.hasPhysicalQueueIdentity() || tok.deviceGeneration != activeDevGen)
-                continue;
-            b8 alreadyImported = false;
-            for(usize ti = 0u; ti < importedTokens.size(); ++ti){
-                in QueueSubmissionToken prev = importedTokens[ti];
-                if(
-                    prev.deviceGeneration == tok.deviceGeneration
-                    && prev.physicalQueueIndex == tok.physicalQueueIndex
-                    && prev.queue == tok.queue
-                    && prev.value == tok.value
-                ){
-                    alreadyImported = true;
-                    break;
-                }
-            }
-            if(alreadyImported)
-                continue;
-            const Expected<Name> readyIdentity = BuildSoftBodyPhysReadyCompletionName(cast<u32>(importedTokens.size()));
-            if(!readyIdentity.has_value())
-                return MakeUnexpected(Failure());
-            GpuExternalCompletionDesc readyDesc;
-            readyDesc.setIdentity(readyIdentity.value());
-            readyDesc.setMarkerLabel("SoftBody Physics Ready");
-            readyDesc.setToken(tok);
-            const auto readyRes = graph.importExternalCompletion(readyDesc);
-            if(!readyRes.has_value())
-                return MakeUnexpected(Failure());
-            importedTokens.push_back(tok);
-            importedCompletions.push_back(readyRes.value());
-        }
-
-        GpuGraphResourceUseCollector<32u> posCol;
-        GpuGraphResourceUseCollector<32u> midCol;
-        GpuGraphResourceUseCollector<32u> lateCol;
-
-        if(!this.m_frameParticlesScratch.empty()){
-            if(!AddSoftBodyGraphResourceUse<32u>(
-                graph,
-                this.m_frameParticlesBuffer,
-                "SoftBody Frame Particles",
-                ResourceStates::Common,
-                ResourceStates::ShaderResource,
-                GpuTaskResourceAccess::Read,
-                ResourceStates::Unknown,
-                GpuExternalCompletionId(),
-                posCol
-            ))
-                return MakeUnexpected(Failure());
-        }
-
-        b8 usesOk = true;
-        for(usize di = 0u; di < this.m_pendingDeformItems.size(); ++di){
-            in SoftBodyGpuDeformDispatchItem item = this.m_pendingDeformItems[di];
-            if(item.usesExternalParticles){
-                GpuExternalCompletionId extAvailId;
-                in QueueSubmissionToken tok = item.externalReadyToken;
-                if(tok.valid() && tok.hasPhysicalQueueIdentity() && tok.deviceGeneration == activeDevGen){
-                    for(usize ti = 0u; ti < importedTokens.size(); ++ti){
-                        in QueueSubmissionToken prev = importedTokens[ti];
-                        if(
-                            prev.deviceGeneration == tok.deviceGeneration
-                            && prev.physicalQueueIndex == tok.physicalQueueIndex
-                            && prev.queue == tok.queue
-                            && prev.value == tok.value
-                        ){
-                            extAvailId = importedCompletions[ti];
-                            break;
-                        }
-                    }
-                }
-                usesOk = usesOk && AddSoftBodyGraphResourceUse<32u>(
-                    graph,
-                    item.externalParticleBuffer,
-                    "SoftBody Physics Particles",
-                    ResourceStates::UnorderedAccess,
-                    ResourceStates::ShaderResource,
-                    GpuTaskResourceAccess::Read,
-                    ResourceStates::UnorderedAccess,
-                    extAvailId,
-                    posCol
-                );
-            }
-            if(item.deformGpu.useCage){
-                usesOk = usesOk
-                    && AddSoftBodyGraphResourceUse<32u>(graph, item.deformGpu.cageParticleIndicesBuffer, "SoftBody CageIndices", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), posCol)
-                    && AddSoftBodyGraphResourceUse<32u>(graph, item.deformGpu.cageBaryWeightsBuffer, "SoftBody CageWeights", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), posCol)
-                ;
-            }
-            else{
-                usesOk = usesOk
-                    && AddSoftBodyGraphResourceUse<32u>(graph, item.deformGpu.vertToParticleBuffer, "SoftBody VertToParticle", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), posCol)
-                ;
-            }
-            usesOk = usesOk
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.positionBuffer, "SoftBody Positions", ResourceStates::Common, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write, ResourceStates::ShaderResource, GpuExternalCompletionId(), posCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.positionBuffer, "SoftBody Positions", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::ShaderResource, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.triangleIndexBuffer, "SoftBody TriIndices", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.deformGpu.vertTriRangeBuffer, "SoftBody VertTriRange", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.deformGpu.vertTriListBuffer, "SoftBody VertTriList", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.deformGpu.uv0PaddedBuffer, "SoftBody Uv0Padded", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.meshletDescBuffer, "SoftBody MeshletDesc", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.meshletPositionRefDeltaBuffer, "SoftBody PositionRefDeltas", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.meshletLocalVertexRefBuffer, "SoftBody LocalVertexRefs", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.meshletPrimitiveIndexBuffer, "SoftBody PrimitiveIndices", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.normalBuffer, "SoftBody Normals", ResourceStates::Common, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write, ResourceStates::ShaderResource, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.tangentBuffer, "SoftBody Tangents", ResourceStates::Common, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write, ResourceStates::ShaderResource, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.meshletBoundsBuffer, "SoftBody MeshletBounds", ResourceStates::Common, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write, ResourceStates::ShaderResource, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.meshletLocalBoundsBuffer, "SoftBody MeshletLocalBounds", ResourceStates::Common, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write, ResourceStates::ShaderResource, GpuExternalCompletionId(), midCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.normalBuffer, "SoftBody Normals", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::ShaderResource, GpuExternalCompletionId(), lateCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.meshletDescBuffer, "SoftBody MeshletDesc", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), lateCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.meshletAttributeRefDeltaBuffer, "SoftBody AttributeRefDeltas", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), lateCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.meshletLocalVertexRefBuffer, "SoftBody LocalVertexRefs", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), lateCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.buffers.meshletPrimitiveIndexBuffer, "SoftBody PrimitiveIndices", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::Unknown, GpuExternalCompletionId(), lateCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.meshletLocalBoundsBuffer, "SoftBody MeshletLocalBounds", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, ResourceStates::ShaderResource, GpuExternalCompletionId(), lateCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.attributeBuffer, "SoftBody RtAttributes", ResourceStates::Common, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write, ResourceStates::ShaderResource, GpuExternalCompletionId(), lateCol)
-                && AddSoftBodyGraphResourceUse<32u>(graph, item.meshGpu.localBoundsBuffer, "SoftBody LocalBounds", ResourceStates::Common, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write, ResourceStates::ShaderResource, GpuExternalCompletionId(), lateCol)
-            ;
-            if(!usesOk)
-                return MakeUnexpected(Failure());
-        }
-
-        Vector<GpuTaskResourceUse> posUses;
-        Vector<GpuTaskResourceUse> midUses;
-        Vector<GpuTaskResourceUse> lateUses;
-        posCol.writeTo(posUses);
-        midCol.writeTo(midUses);
-        lateCol.writeTo(lateUses);
-
         const b8 hasUploads = !this.m_uploadTasksScratch.empty();
-        GpuTaskDesc posDesc;
-        posDesc
-            .setIdentity(s_SoftBodyDeformPositionsTaskName)
-            .setMarkerLabel("SoftBody Deform Positions")
-            .setScheduling(MakeSoftBodyDeformScheduling(hasUploads))
-            .setResourceUses(Span<GpuTaskResourceUse>(posUses))
-        ;
+        posDesc.setScheduling(MakeSoftBodyDeformScheduling(hasUploads));
         if(hasUploads)
             posDesc.setDependency(this.m_uploadTasksScratch.back());
-        GpuGraphComputePass posPass(graph, posDesc, this.m_graphics, this.m_kernelPipelineCache);
+        posPass.setTaskDesc(posDesc);
         posPass.setAccepted(
             lambda[mut this](in QueueSubmissionToken token) -> void{
                 this.notifyPendingExternalParticlesConsumed(token);
@@ -1055,10 +977,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             lambda[mut this]() -> void{
                 this.discardPendingExternalParticles();
             });
-        const Expected<GpuTaskId> posTask = posPass.submitBatch(
-            lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
-                return RecordSoftBodyDeformPositionsBatch(cmdCtx, Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems));
-            });
+        const Expected<GpuTaskId> posTask = positions.finish();
         if(!posTask.has_value())
             return MakeUnexpected(Failure());
 
@@ -1068,13 +987,12 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             .setMarkerLabel("SoftBody Deform Normals & Meshlet Bounds")
             .setScheduling(MakeSoftBodyDeformScheduling(true))
             .setDependency(posTask.value())
-            .setResourceUses(Span<GpuTaskResourceUse>(midUses))
         ;
         GpuGraphComputePass midPass(graph, midDesc, this.m_graphics, this.m_kernelPipelineCache);
-        const Expected<GpuTaskId> midTask = midPass.submitBatch(
-            lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
-                return RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(cmdCtx, Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems));
-            });
+        GpuGraphComputeBatch midBatch(midPass);
+        if(!RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(midBatch, Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems)))
+            return MakeUnexpected(Failure());
+        const Expected<GpuTaskId> midTask = midBatch.finish();
         if(!midTask.has_value())
             return MakeUnexpected(Failure());
 
@@ -1084,7 +1002,6 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             .setMarkerLabel("SoftBody Repack & Local Bounds")
             .setScheduling(MakeSoftBodyDeformScheduling(true))
             .setDependency(midTask.value())
-            .setResourceUses(Span<GpuTaskResourceUse>(lateUses))
         ;
         GpuGraphComputePass latePass(graph, lateDesc, this.m_graphics, this.m_kernelPipelineCache);
         latePass.setAccepted(
@@ -1095,10 +1012,10 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             lambda[mut this]() -> void{
                 this.completePendingGpuDeformBatch(false);
             });
-        const Expected<GpuTaskId> lateTask = latePass.submitBatch(
-            lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
-                return RecordSoftBodyDeformRepackAndLocalBoundsBatch(cmdCtx, Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems));
-            });
+        GpuGraphComputeBatch lateBatch(latePass);
+        if(!RecordSoftBodyDeformRepackAndLocalBoundsBatch(lateBatch, Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems)))
+            return MakeUnexpected(Failure());
+        const Expected<GpuTaskId> lateTask = lateBatch.finish();
         if(!lateTask.has_value())
             return MakeUnexpected(Failure());
         return Optional<GpuTaskId>(lateTask.value());

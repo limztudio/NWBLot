@@ -1149,10 +1149,10 @@ void PhysicsSystem::updateDebugLabels(in PhysicsDebugScreenProjector projector){
 void PhysicsSystem::collectDebugLines(mut GpuDebugLineCollector collector, in MatrixSingle viewProj){
     if(!this.debugDrawEnabled())
         return;
-    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
-        this.syncGpuResidentToWorld();
-    if((this.m_debugDrawOptions.drawSubsystems || this.m_debugDrawOptions.drawSoftBodyNormals || this.m_debugDrawOptions.drawSoftBodyVelocities) && this.m_gpuDispatcher.hasAnySoftBodyGpuDirtyCpu())
-        this.syncAllDirtySoftBodiesToCpu();
+    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu() && !this.syncGpuResidentToWorld())
+        return;
+    if((this.m_debugDrawOptions.drawSubsystems || this.m_debugDrawOptions.drawSoftBodyNormals || this.m_debugDrawOptions.drawSoftBodyVelocities) && !this.syncAllDirtySoftBodiesToCpu())
+        return;
     PhysicsGpuDebugLineSink sink(collector, this.m_debugDrawOptions.maxLines, this.m_debugDrawOptions.depthTest, ResolvePhysicsDebugLineThickness(this.m_debugDrawOptions), viewProj);
     PhysicsDebugScreenProjector projector;
     projector.initFromViewProj(viewProj);

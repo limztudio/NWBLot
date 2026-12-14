@@ -405,6 +405,10 @@ struct Expr{
         b8 isPipelineOnlyLaunch = false;
         b8 isCpuRun = false;
 
+        [[nodiscard]] constexpr b8 isDraw()const noexcept{
+            return isPipelineOnlyLaunch && !isMeshLaunch && !isRayLaunch;
+        }
+
         [[nodiscard]] constexpr b8 isIndirect()const noexcept{
             return isComputeIndirect || isIndirectGraphics || isRayIndirect;
         }

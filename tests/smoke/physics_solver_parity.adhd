@@ -95,7 +95,8 @@ b8 RunGpuParityCoreSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut f32 outHu
 
     for(u32 step = 0u; step < 28u; ++step){
         StepPhysicsWorld(cpuWorld, dt, 4u);
-        StepWorldWithGpu(gpuWorld, gpuDispatcher, dt, 4u);
+        if(!StepWorldWithGpu(gpuWorld, gpuDispatcher, dt, 4u))
+            return false;
         if(gpuWorld.lastStepStats().backendUsed != ExecutionBackendUsed::Gpu){
             error("PhysicsStressSmoke: core parity expected Gpu backend on step {}", step);
             return false;
@@ -378,7 +379,8 @@ b8 RunGpuParityJointsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
 
     for(u32 step = 0u; step < 12u; ++step){
         StepPhysicsWorld(joCpu, dt, 4u);
-        StepWorldWithGpu(joGpu, gpuDispatcher, dt, 4u);
+        if(!StepWorldWithGpu(joGpu, gpuDispatcher, dt, 4u))
+            return false;
         in WorldStepStats st = joGpu.lastStepStats();
         if(st.contactCount != 0u || st.jointCount != 2u || st.backendUsed != ExecutionBackendUsed::Gpu){
             error(
@@ -411,7 +413,8 @@ b8 RunGpuParityJointsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
     b8 gpuSawBreak = false;
     for(u32 step = 0u; step < 18u; ++step){
         StepPhysicsWorld(allCpu, dt, 4u);
-        StepWorldWithGpu(allGpu, gpuDispatcher, dt, 4u);
+        if(!StepWorldWithGpu(allGpu, gpuDispatcher, dt, 4u))
+            return false;
         if(allGpu.lastStepStats().backendUsed != ExecutionBackendUsed::Gpu){
             error("PhysicsStressSmoke: 7-joint parity expected Gpu backend on step {}", step);
             return false;
@@ -479,7 +482,8 @@ b8 RunGpuParityLbvhAndBulletToiSubtest(mut PhysicsGpuDispatcher gpuDispatcher, m
 
     b8 sawLbvhContacts = false;
     for(u32 step = 0u; step < 6u; ++step){
-        StepWorldWithGpu(lbvhWorld, gpuDispatcher, dt, 4u);
+        if(!StepWorldWithGpu(lbvhWorld, gpuDispatcher, dt, 4u))
+            return false;
         in WorldStepStats st = lbvhWorld.lastStepStats();
         if(st.backendUsed != ExecutionBackendUsed::Gpu){
             error("PhysicsStressSmoke: LBVH >512 parity expected Gpu backend on step {}", step);
@@ -557,7 +561,8 @@ b8 RunGpuParityLbvhAndBulletToiSubtest(mut PhysicsGpuDispatcher gpuDispatcher, m
         return false;
 
     for(u32 step = 0u; step < 2u; ++step){
-        StepWorldWithGpu(toiWorld, gpuDispatcher, dt, 4u);
+        if(!StepWorldWithGpu(toiWorld, gpuDispatcher, dt, 4u))
+            return false;
         if(toiWorld.lastStepStats().backendUsed != ExecutionBackendUsed::Gpu){
             error("PhysicsStressSmoke: bullet TOI expected Gpu backend on step {}", step);
             return false;

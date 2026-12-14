@@ -986,6 +986,9 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
     if(targetCallable && expr.callTemplateArgs.empty() && !targetCallable->templateParams.empty())
         CallableTemplateDeduction(*this).deduce(ownerClass, &method, *targetCallable, expr.arguments, scope, expr.deducedTemplateArgs);
 
+    if(ok && targetCallable && expr.lhs && expr.lhs->kind == ExprKind::Identifier && IsNumericHelperTemplate(*targetCallable))
+        specializeNumericHelper(expr, *targetCallable);
+
     if(m_hasGpuForTemplates && targetCallable && !targetCallable->isExtern
         && (!targetCallable->templateParams.empty() || (targetOwnerCls && !targetOwnerCls->templateParams.empty())))
     {
@@ -2829,6 +2832,13 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
         }
     }
 
+    const auto checkLaunchCount = [&](const Expr& arg, const MStringView type){
+        GpuSpanDetail::LaunchInteger count{};
+        if(TryEvaluateLaunchInteger(&arg, m_symbols, type, count) && !count.fits(0, Limit<u32>::s_Max)){
+            reportError(errors, arg.span, "GPU launch count must fit an unsigned 32-bit integer");
+            ok = false;
+        }
+    };
     auto checkIndirectOrCountArgs = [&](const usize argCursor, const usize firstParamIdx, const usize indirectScalarCount, const MStringView directCountError){
         if(isIndirect){
             if(argCursor < expr.arguments.size() && expr.arguments[argCursor]){
@@ -2857,6 +2867,8 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
                         : "indirect draw count must be an integer scalar");
                     ok = false;
                 }
+                else if(k > 1u)
+                    checkLaunchCount(*scalarArg, scalarBase);
             }
             return;
         }
@@ -2872,6 +2884,8 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
                 reportError(errors, cntArg->span, directCountError);
                 ok = false;
             }
+            else if(!kindDesc.isDraw() || i - argCursor < 2u)
+                checkLaunchCount(*cntArg, cntBase);
         }
     };
 

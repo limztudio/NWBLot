@@ -80,7 +80,8 @@ b8 RunGpuParityResidentAndExportSubtest(mut GraphicsRuntime graphics, mut Physic
         return false;
 
     StepPhysicsWorld(cpuWorld, dt, 4u);
-    StepWorldWithGpu(resWorld, gpuDispatcher, dt, 4u);
+    if(!StepWorldWithGpu(resWorld, gpuDispatcher, dt, 4u))
+        return false;
     if(resWorld.lastStepStats().backendUsed != ExecutionBackendUsed::Gpu){
         error("PhysicsStressSmoke: resident step 0 expected Gpu backend");
         return false;

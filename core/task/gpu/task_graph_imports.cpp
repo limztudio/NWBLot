@@ -664,12 +664,16 @@ b8 GpuTaskGraph::collectBindlessResourceUsesImpl(
     return true;
 }
 
-Expected<b8> GpuTaskGraph::hasPendingResourceHazard(const GpuDescriptorHeap& heap, const Span<const GpuResourceBinding> bindings)const{
+Expected<b8> GpuTaskGraph::hasPendingResourceHazard(
+    const GpuDescriptorHeap& heap,
+    const Span<const GpuResourceBinding> bindings,
+    const Span<const GpuTaskResourceUse> pendingUses
+)const{
     const GpuTaskGraphDeclarationReadView declarations(*this);
     if(!declarations.valid())
         return MakeUnexpected(Failure{});
     const usize taskCount = declarations.taskCount();
-    if(taskCount == 0u || bindings.empty())
+    if((taskCount == 0u && pendingUses.empty()) || bindings.empty())
         return false;
 
     Alloc::ScratchArena scratchArena(s_DeclarationScratchArena);
@@ -719,10 +723,8 @@ Expected<b8> GpuTaskGraph::hasPendingResourceHazard(const GpuDescriptorHeap& hea
     if(candidateUses.empty())
         return false;
 
-    for(usize ti = 0u; ti < taskCount; ++ti){
-        const GpuTaskGraphTaskView task = declarations.taskAt(ti);
-        for(usize ui = 0u; ui < task.resourceUseCount; ++ui){
-            const GpuTaskResourceUse& prior = task.resourceUses[ui];
+    const auto conflicts = [&](const Span<const GpuTaskResourceUse> priorUses){
+        for(const GpuTaskResourceUse& prior : priorUses){
             for(const CandidateUse& candidate : candidateUses){
                 if(candidate.resource != prior.resource)
                     continue;
@@ -750,6 +752,14 @@ Expected<b8> GpuTaskGraph::hasPendingResourceHazard(const GpuDescriptorHeap& hea
                 return true;
             }
         }
+        return false;
+    };
+    if(conflicts(pendingUses))
+        return true;
+    for(usize ti = 0u; ti < taskCount; ++ti){
+        const GpuTaskGraphTaskView task = declarations.taskAt(ti);
+        if(conflicts(Span<const GpuTaskResourceUse>(task.resourceUses, task.resourceUseCount)))
+            return true;
     }
     return false;
 }

@@ -943,7 +943,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     rangeBaseName = m_symbols.resolveBaseTypeName(rUnw ? rUnw->name : stmt.gpuForRangeExpr->cachedTypeRef->name);
                 }
                 emitIndent(out, indent + 1u);
-                out.append("const ::u32 __adhd_gf_cnt_0 = ::GpuSpanDetail::GpuForTripCount(0u, __adhd_gf_range");
+                out.append("const ::u32 __adhd_gf_cnt_0 = ::GpuSpanDetail::GpuForTripCount<::u32>(0u, __adhd_gf_range");
                 if(BuiltinTypeSemantics::IsGpuDualSpanTypeName(rangeBaseName))
                     out.append(".gpu.count");
                 else if(BuiltinTypeSemantics::ClassifyGpuHandleType(rangeBaseName) == GpuHandleKind::Span)
@@ -958,14 +958,20 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     const b8 hasStep = stmt.gpuForNeedsStepParam[axis] && stmt.gpuForSteps[axis] != nullptr;
                     if(hasStart){
                         emitIndent(out, indent + 1u);
+                        out.append("const auto __adhd_gf_origin_");
+                        AppendUnsignedDecimal(out, axis);
+                        out.append(" = (");
+                        emitExpr(out, *stmt.gpuForStarts[axis]);
+                        out.append(");\r\n");
+                        emitIndent(out, indent + 1u);
                         out.append("const ");
                         appendAxisCppType(axisTypeRefs[axis]);
                         out.append(" __adhd_gf_start_");
                         AppendUnsignedDecimal(out, axis);
                         out.append(" = static_cast<");
                         appendAxisCppType(axisTypeRefs[axis]);
-                        out.append(">(");
-                        emitExpr(out, *stmt.gpuForStarts[axis]);
+                        out.append(">(__adhd_gf_origin_");
+                        AppendUnsignedDecimal(out, axis);
                         out.append(");\r\n");
                     }
                     if(hasStep){
@@ -983,9 +989,11 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     emitIndent(out, indent + 1u);
                     out.append("const ::u32 __adhd_gf_cnt_");
                     AppendUnsignedDecimal(out, axis);
-                    out.append(" = ::GpuSpanDetail::GpuForTripCount(");
+                    out.append(" = ::GpuSpanDetail::GpuForTripCount<");
+                    appendAxisCppType(axisTypeRefs[axis]);
+                    out.append(">(");
                     if(hasStart){
-                        out.append("__adhd_gf_start_");
+                        out.append("__adhd_gf_origin_");
                         AppendUnsignedDecimal(out, axis);
                     }
                     else

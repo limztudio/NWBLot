@@ -24,13 +24,13 @@ extern GpuDualRawBuffer BorrowGpuDualRawBuffer(mut GpuOwnedDualRawBuffer owner);
 
 class GpuOwnedDualBuffer<T> : MoveOnly{
     private Vector<T> m_cpuData;
-    public GpuOwnedBuffer<GpuSpan<T>> gpuBuffer;
+    private GpuDualAllocation<GpuOwnedBuffer<GpuSpan<T>>, GpuDescriptorHeap> m_gpu;
     private Shared<GpuDualBufferSyncState<T>> m_syncState;
     public u32 m_gpuCapacityCount = 0u;
 
     public b8 valid()const{
-        return this.gpuBuffer.valid()
-            && this.m_cpuData.size() == cast<usize>(this.gpuBuffer.handle().count)
+        return this.m_gpu.resource.valid()
+            && this.m_cpuData.size() == cast<usize>(this.m_gpu.resource.handle().count)
             && this.castCapacityOk();
     }
 
@@ -39,14 +39,19 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     }
 
     public void initializeCpu(in usize count){
-        if(this.m_syncState.valid() || !this.m_cpuData.empty() || this.gpuBuffer.valid())
+        if(this.m_syncState.valid() || !this.m_cpuData.empty() || this.m_gpu.resource.valid())
             TerminateInvariant();
         this.m_cpuData.resize(count);
     }
 
-    public void initializeSyncState(in Shared<GpuDualBufferSyncState<T>> syncState, mut Device device){
+    public in BufferHandle gpuBuffer()const{
+        return this.m_gpu.resource.buffer;
+    }
+
+    public void initializeGpu(in Shared<GpuDualBufferSyncState<T>> syncState, mut Device device, mut GpuOwnedBuffer<GpuSpan<T>> resource){
         if(this.m_syncState.valid())
             TerminateInvariant();
+        this.m_gpu.adopt(device.getDescriptorHeap(), resource);
         this.m_syncState = syncState;
         mut GpuDualBufferSyncState<T> sync = syncState.deref();
         const FutexGuard lock = AcquireFutex(sync.mutex);
@@ -58,7 +63,7 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     }
 
     public u32 size()const{
-        return this.gpuBuffer.handle().count;
+        return this.m_gpu.resource.handle().count;
     }
 
     public u32 capacity()const{
@@ -94,7 +99,7 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     }
 
     public b8 syncFromGpu(){
-        return SyncOwnedDualCpuFromGpuImpl<T>(this.valid(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState);
+        return SyncOwnedDualCpuFromGpuImpl<T>(this.valid(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState);
     }
 
     public in Vector<T> readCpu()const{
@@ -106,14 +111,14 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     }
 
     public Expected<mut Vector<T>> tryWriteCpu(){
-        if(!this.syncFromGpu())
+        if(this.isGraphPending() || !this.syncFromGpu())
             return MakeUnexpected(Failure());
         this.markCpuDirty();
         return Expected<mut Vector<T>>(this.m_cpuData);
     }
 
     public b8 writeCpuElement(in usize index, in T value){
-        if(!this.syncFromGpu())
+        if(this.isGraphPending() || !this.syncFromGpu())
             return false;
         if(index >= this.m_cpuData.size())
             return false;
@@ -123,7 +128,7 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     }
 
     public b8 writeCpuRange(in usize offset, in Span<T> values){
-        if(!this.syncFromGpu())
+        if(this.isGraphPending() || !this.syncFromGpu())
             return false;
         if(offset >= this.m_cpuData.size() || values.empty())
             return offset < this.m_cpuData.size() && values.empty();
@@ -147,11 +152,11 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
         in GpuGraphResourceId sourceBuffer,
         mut GpuReadbackHandle<T> readbackHandle
     ){
-        return ScheduleOwnedDualGraphReadbackImpl<T>(this.valid(), this.gpuBuffer.buffer, device, this.m_cpuData, this.m_syncState, graph, desc, sourceBuffer, readbackHandle);
+        return ScheduleOwnedDualGraphReadbackImpl<T>(this.valid(), this.m_gpu.resource.buffer, device, this.m_cpuData, this.m_syncState, graph, desc, sourceBuffer, readbackHandle);
     }
 
     public b8 applyCompletedGpuToCpuReadback(mut Device device, mut GpuReadbackHandle<T> readbackHandle){
-        return ApplyCompletedOwnedDualReadbackImpl<T>(this.valid(), this.gpuBuffer.buffer, device, this.m_cpuData, this.m_syncState, readbackHandle);
+        return ApplyCompletedOwnedDualReadbackImpl<T>(this.valid(), this.m_gpu.resource.buffer, device, this.m_cpuData, this.m_syncState, readbackHandle);
     }
 
     public GpuDualSpan<T> borrowSpan(){
@@ -163,7 +168,7 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     }
 
     public in GpuSpan<T> gpuSpan()const{
-        return this.gpuBuffer.handle();
+        return this.m_gpu.resource.handle();
     }
 
     public void markCpuDirty(){
@@ -200,27 +205,27 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
 
     public void syncToGpu(mut CommandList cmd){
         EnsureOwnedDualBufferSyncState<T>(this.m_syncState, cmd.getDevice());
-        PrepareOwnedDualBufferGpuAccess<T>(this.valid(), cmd, this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState, false, false);
+        PrepareOwnedDualBufferGpuAccess<T>(this.valid(), cmd, this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState, false, false);
     }
 
     public in GpuSpan<T> acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd){
         this.syncToGpu(cmd.commandList());
-        return this.gpuBuffer.handle();
+        return this.m_gpu.resource.handle();
     }
 
     public in GpuSpan<T> acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd)const{
-        PrepareOwnedDualBufferGpuAccess<T>(this.valid(), cmd.commandList(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState, false, false);
-        return this.gpuBuffer.handle();
+        PrepareOwnedDualBufferGpuAccess<T>(this.valid(), cmd.commandList(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState, false, false);
+        return this.m_gpu.resource.handle();
     }
 
     public mut GpuSpan<T> acquireGpuWrite<CmdT : IGpuCommandListProvider>(mut CmdT cmd, in b8 overwriteAll){
         EnsureOwnedDualBufferSyncState<T>(this.m_syncState, cmd.commandList().getDevice());
-        PrepareOwnedDualBufferGpuAccess<T>(this.valid(), cmd.commandList(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState, true, overwriteAll);
-        return this.gpuBuffer.descriptor.handle;
+        PrepareOwnedDualBufferGpuAccess<T>(this.valid(), cmd.commandList(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState, true, overwriteAll);
+        return this.m_gpu.resource.descriptor.handle;
     }
 
     public GpuBuffer<T> gpuBufferHandle()const{
-        return GpuBuffer<T>(this.gpuBuffer.handle().slot);
+        return GpuBuffer<T>(this.m_gpu.resource.handle().slot);
     }
 
     public GpuBuffer<T> acquireGpuBufferRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd){
@@ -236,14 +241,14 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     }
 
     public in GpuSpan<T> prepareGraphRead<PassT : IGpuGraphPass>(mut PassT pass)const{
-        PrepareOwnedDualBufferGraphImpl<T, PassT>(this.valid(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState, pass, false, false);
-        return this.gpuBuffer.handle();
+        PrepareOwnedDualBufferGraphImpl<T, PassT>(this.valid(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState, pass, false, false);
+        return this.m_gpu.resource.handle();
     }
 
     public mut GpuSpan<T> prepareGraphWrite<PassT : IGpuGraphPass>(mut PassT pass, in b8 overwriteAll){
         EnsureOwnedDualBufferSyncState<T>(this.m_syncState, pass.graphics().getDevice());
-        PrepareOwnedDualBufferGraphImpl<T, PassT>(this.valid(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState, pass, true, overwriteAll);
-        return this.gpuBuffer.descriptor.handle;
+        PrepareOwnedDualBufferGraphImpl<T, PassT>(this.valid(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState, pass, true, overwriteAll);
+        return this.m_gpu.resource.descriptor.handle;
     }
 
     public GpuBuffer<T> prepareGraphBufferRead<PassT : IGpuGraphPass>(mut PassT pass)const{
@@ -261,7 +266,7 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     }
 
     public in Vector<T> acquireCpuRead()const{
-        return AcquireOwnedDualCpuReadConstImpl<T>(this.valid(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState);
+        return AcquireOwnedDualCpuReadConstImpl<T>(this.valid(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState);
     }
 
     public mut Vector<T> acquireCpuWrite(in b8 overwriteAll){
@@ -271,20 +276,8 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
         return this.m_cpuData;
     }
 
-    public Optional<u32> scheduleReadback(mut Device device, mut CommandList cmd){
-        return ScheduleOwnedDualRingReadbackImpl<T>(this.valid(), device, cmd, this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState);
-    }
-
-    public void attachReadbackToken(in u32 slotIndex, in QueueSubmissionToken token){
-        if(!this.m_syncState.valid())
-            return;
-        this.m_syncState.deref().readbackRing.attachToken(slotIndex, token);
-    }
-
-    public void attachLastReadbackToken(in QueueSubmissionToken token){
-        if(!this.m_syncState.valid())
-            return;
-        this.m_syncState.deref().readbackRing.attachLastToken(token);
+    public b8 scheduleReadback(mut Device device, mut CommandList cmd){
+        return ScheduleOwnedDualRingReadbackImpl<T>(this.valid(), device, cmd, this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState);
     }
 
     public b8 isReadbackReady(mut Device device)const{
@@ -316,8 +309,8 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
         if(!this.m_syncState.valid())
             return false;
         const u32 newCountU32 = cast<u32>(newCount);
-        if(this.gpuBuffer.valid() && newCount <= cast<usize>(this.m_gpuCapacityCount)){
-            this.gpuBuffer.descriptor.handle.count = newCountU32;
+        if(this.m_gpu.resource.valid() && newCount <= cast<usize>(this.m_gpuCapacityCount)){
+            this.m_gpu.resource.descriptor.handle.count = newCountU32;
             this.m_cpuData.resize(newCount);
             FinalizeOwnedDualBufferResize<T>(this.m_syncState, newCount);
             return true;
@@ -332,11 +325,10 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
             cast<u32>(size_of<T>()),
             debugName
         );
-        const Expected<GpuOwnedBuffer<GpuSpan<T>>> gpuRes = CreateOwnedGpuSpan<T>(device, desc, newCountU32, 0u);
+        Expected<GpuOwnedBuffer<GpuSpan<T>>> gpuRes = CreateOwnedGpuSpan<T>(device, desc, newCountU32, 0u);
         if(!gpuRes.has_value())
             return false;
-        this.gpuBuffer.release(heap);
-        this.gpuBuffer = gpuRes.value();
+        this.m_gpu.adopt(heap, gpuRes.value());
         this.m_gpuCapacityCount = cast<u32>(grownCount);
         this.m_cpuData.resize(newCount);
         FinalizeOwnedDualBufferResize<T>(this.m_syncState, newCount);
@@ -344,15 +336,15 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     }
 
     public Expected<GpuGraphHandle<GpuSpan<T>>> importToGraph(mut GpuTaskGraph graph, in GpuGraphResourceDesc desc){
-        return this.gpuBuffer.importToGraph(graph, desc);
+        return this.m_gpu.resource.importToGraph(graph, desc);
     }
 
     public void clearGraphBinding(){
-        this.gpuBuffer.clearGraphBinding();
+        this.m_gpu.resource.clearGraphBinding();
     }
 
     public void release(mut GpuDescriptorHeap heap){
-        this.gpuBuffer.release(heap);
+        this.m_gpu.release(heap);
         ReleaseOwnedDualSyncAndStateImpl<T>(this.m_syncState, this.m_cpuData);
         this.m_gpuCapacityCount = 0u;
     }
@@ -370,14 +362,13 @@ Expected<GpuOwnedDualBuffer<T>> CreateOwnedGpuDualBuffer<T>(mut Device device, i
         cast<u32>(size_of<T>()),
         debugName
     );
-    const Expected<GpuOwnedBuffer<GpuSpan<T>>> gpuRes = CreateOwnedGpuSpan<T>(device, desc, cast<u32>(count), 0u);
+    Expected<GpuOwnedBuffer<GpuSpan<T>>> gpuRes = CreateOwnedGpuSpan<T>(device, desc, cast<u32>(count), 0u);
     if(!gpuRes.has_value())
         return MakeUnexpected(Failure());
     GpuOwnedDualBuffer<T> dual;
     dual.initializeCpu(count);
-    dual.gpuBuffer = gpuRes.value();
     dual.m_gpuCapacityCount = cast<u32>(allocCount);
-    dual.initializeSyncState(syncRes.value(), device);
+    dual.initializeGpu(syncRes.value(), device, gpuRes.value());
     if(count > 0u)
         dual.markCpuDirty();
     return dual;
@@ -393,25 +384,30 @@ Expected<GpuOwnedDualBuffer<T>> CreateOwnedGpuDualBufferFromData<T>(mut Device d
 
 class GpuOwnedDualRawBuffer : MoveOnly{
     private Vector<u8> m_cpuData;
-    public GpuOwnedBuffer<GpuRWRawBuffer> gpuBuffer;
+    private GpuDualAllocation<GpuOwnedBuffer<GpuRWRawBuffer>, GpuDescriptorHeap> m_gpu;
     private Shared<GpuDualBufferSyncState<u8>> m_syncState;
     public u64 m_gpuCapacityBytes = 0u;
 
     public b8 valid()const{
-        return this.gpuBuffer.valid()
+        return this.m_gpu.resource.valid()
             && this.m_gpuCapacityBytes >= cast<u64>(this.m_cpuData.size())
-            && this.gpuBuffer.buffer.deref().getDescription().byteSize >= cast<u64>(this.m_cpuData.size());
+            && this.m_gpu.resource.buffer.deref().getDescription().byteSize >= cast<u64>(this.m_cpuData.size());
     }
 
     public void initializeCpu(in usize count){
-        if(this.m_syncState.valid() || !this.m_cpuData.empty() || this.gpuBuffer.valid())
+        if(this.m_syncState.valid() || !this.m_cpuData.empty() || this.m_gpu.resource.valid())
             TerminateInvariant();
         this.m_cpuData.resize(count);
     }
 
-    public void initializeSyncState(in Shared<GpuDualBufferSyncState<u8>> syncState, mut Device device){
+    public in BufferHandle gpuBuffer()const{
+        return this.m_gpu.resource.buffer;
+    }
+
+    public void initializeGpu(in Shared<GpuDualBufferSyncState<u8>> syncState, mut Device device, mut GpuOwnedBuffer<GpuRWRawBuffer> resource){
         if(this.m_syncState.valid())
             TerminateInvariant();
+        this.m_gpu.adopt(device.getDescriptorHeap(), resource);
         this.m_syncState = syncState;
         syncState.deref().device = Optional<mut Device>(device);
     }
@@ -433,7 +429,7 @@ class GpuOwnedDualRawBuffer : MoveOnly{
     }
 
     public b8 syncFromGpu(){
-        return SyncOwnedDualCpuFromGpuImpl<u8>(this.valid(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState);
+        return SyncOwnedDualCpuFromGpuImpl<u8>(this.valid(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState);
     }
 
     public in Vector<u8> readCpu()const{
@@ -445,14 +441,14 @@ class GpuOwnedDualRawBuffer : MoveOnly{
     }
 
     public Expected<mut Vector<u8>> tryWriteCpu(){
-        if(!this.syncFromGpu())
+        if(this.isGraphPending() || !this.syncFromGpu())
             return MakeUnexpected(Failure());
         this.markCpuDirty();
         return Expected<mut Vector<u8>>(this.m_cpuData);
     }
 
     public b8 writeCpuRange(in usize byteOffset, in Span<u8> bytes){
-        if(!this.syncFromGpu())
+        if(this.isGraphPending() || !this.syncFromGpu())
             return false;
         if(byteOffset >= this.m_cpuData.size() || bytes.empty())
             return byteOffset < this.m_cpuData.size() && bytes.empty();
@@ -476,11 +472,11 @@ class GpuOwnedDualRawBuffer : MoveOnly{
         in GpuGraphResourceId sourceBuffer,
         mut GpuReadbackHandle<u8> readbackHandle
     ){
-        return ScheduleOwnedDualGraphReadbackImpl<u8>(this.valid(), this.gpuBuffer.buffer, device, this.m_cpuData, this.m_syncState, graph, desc, sourceBuffer, readbackHandle);
+        return ScheduleOwnedDualGraphReadbackImpl<u8>(this.valid(), this.m_gpu.resource.buffer, device, this.m_cpuData, this.m_syncState, graph, desc, sourceBuffer, readbackHandle);
     }
 
     public b8 applyCompletedGpuToCpuReadback(mut Device device, mut GpuReadbackHandle<u8> readbackHandle){
-        return ApplyCompletedOwnedDualReadbackImpl<u8>(this.valid(), this.gpuBuffer.buffer, device, this.m_cpuData, this.m_syncState, readbackHandle);
+        return ApplyCompletedOwnedDualReadbackImpl<u8>(this.valid(), this.m_gpu.resource.buffer, device, this.m_cpuData, this.m_syncState, readbackHandle);
     }
 
     public GpuDualRawBuffer borrowRaw(){
@@ -488,11 +484,11 @@ class GpuOwnedDualRawBuffer : MoveOnly{
     }
 
     public in GpuRWRawBuffer gpuRaw()const{
-        return this.gpuBuffer.handle();
+        return this.m_gpu.resource.handle();
     }
 
     public GpuRawBuffer readOnlyGpuRaw()const{
-        return GpuRawBuffer(this.gpuBuffer.handle().slot);
+        return GpuRawBuffer(this.m_gpu.resource.handle().slot);
     }
 
     public void markCpuDirty(){
@@ -529,34 +525,34 @@ class GpuOwnedDualRawBuffer : MoveOnly{
 
     public void syncToGpu(mut CommandList cmd){
         EnsureOwnedDualBufferSyncState<u8>(this.m_syncState, cmd.getDevice());
-        PrepareOwnedDualBufferGpuAccess<u8>(this.valid(), cmd, this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState, false, false);
+        PrepareOwnedDualBufferGpuAccess<u8>(this.valid(), cmd, this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState, false, false);
     }
 
     public GpuRawBuffer acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd){
         this.syncToGpu(cmd.commandList());
-        return GpuRawBuffer(this.gpuBuffer.handle().slot);
+        return GpuRawBuffer(this.m_gpu.resource.handle().slot);
     }
 
     public GpuRawBuffer acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd)const{
-        PrepareOwnedDualBufferGpuAccess<u8>(this.valid(), cmd.commandList(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState, false, false);
-        return GpuRawBuffer(this.gpuBuffer.handle().slot);
+        PrepareOwnedDualBufferGpuAccess<u8>(this.valid(), cmd.commandList(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState, false, false);
+        return GpuRawBuffer(this.m_gpu.resource.handle().slot);
     }
 
     public mut GpuRWRawBuffer acquireGpuWrite<CmdT : IGpuCommandListProvider>(mut CmdT cmd, in b8 overwriteAll){
         EnsureOwnedDualBufferSyncState<u8>(this.m_syncState, cmd.commandList().getDevice());
-        PrepareOwnedDualBufferGpuAccess<u8>(this.valid(), cmd.commandList(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState, true, overwriteAll);
-        return this.gpuBuffer.descriptor.handle;
+        PrepareOwnedDualBufferGpuAccess<u8>(this.valid(), cmd.commandList(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState, true, overwriteAll);
+        return this.m_gpu.resource.descriptor.handle;
     }
 
     public GpuRawBuffer prepareGraphRead<PassT : IGpuGraphPass>(mut PassT pass)const{
-        PrepareOwnedDualBufferGraphImpl<u8, PassT>(this.valid(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState, pass, false, false);
-        return GpuRawBuffer(this.gpuBuffer.handle().slot);
+        PrepareOwnedDualBufferGraphImpl<u8, PassT>(this.valid(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState, pass, false, false);
+        return GpuRawBuffer(this.m_gpu.resource.handle().slot);
     }
 
     public mut GpuRWRawBuffer prepareGraphWrite<PassT : IGpuGraphPass>(mut PassT pass, in b8 overwriteAll){
         EnsureOwnedDualBufferSyncState<u8>(this.m_syncState, pass.graphics().getDevice());
-        PrepareOwnedDualBufferGraphImpl<u8, PassT>(this.valid(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState, pass, true, overwriteAll);
-        return this.gpuBuffer.descriptor.handle;
+        PrepareOwnedDualBufferGraphImpl<u8, PassT>(this.valid(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState, pass, true, overwriteAll);
+        return this.m_gpu.resource.descriptor.handle;
     }
 
     public in Vector<u8> acquireCpuRead(){
@@ -566,7 +562,7 @@ class GpuOwnedDualRawBuffer : MoveOnly{
     }
 
     public in Vector<u8> acquireCpuRead()const{
-        return AcquireOwnedDualCpuReadConstImpl<u8>(this.valid(), this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState);
+        return AcquireOwnedDualCpuReadConstImpl<u8>(this.valid(), this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState);
     }
 
     public mut Vector<u8> acquireCpuWrite(in b8 overwriteAll){
@@ -576,20 +572,8 @@ class GpuOwnedDualRawBuffer : MoveOnly{
         return this.m_cpuData;
     }
 
-    public Optional<u32> scheduleReadback(mut Device device, mut CommandList cmd){
-        return ScheduleOwnedDualRingReadbackImpl<u8>(this.valid(), device, cmd, this.gpuBuffer.buffer, this.m_cpuData, this.m_syncState);
-    }
-
-    public void attachReadbackToken(in u32 slotIndex, in QueueSubmissionToken token){
-        if(!this.m_syncState.valid())
-            return;
-        this.m_syncState.deref().readbackRing.attachToken(slotIndex, token);
-    }
-
-    public void attachLastReadbackToken(in QueueSubmissionToken token){
-        if(!this.m_syncState.valid())
-            return;
-        this.m_syncState.deref().readbackRing.attachLastToken(token);
+    public b8 scheduleReadback(mut Device device, mut CommandList cmd){
+        return ScheduleOwnedDualRingReadbackImpl<u8>(this.valid(), device, cmd, this.m_gpu.resource.buffer, this.m_cpuData, this.m_syncState);
     }
 
     public b8 isReadbackReady(mut Device device)const{
@@ -620,7 +604,7 @@ class GpuOwnedDualRawBuffer : MoveOnly{
         EnsureOwnedDualBufferSyncState<u8>(this.m_syncState, device);
         if(!this.m_syncState.valid())
             return false;
-        if(this.gpuBuffer.valid() && cast<u64>(newByteSize) <= this.m_gpuCapacityBytes){
+        if(this.m_gpu.resource.valid() && cast<u64>(newByteSize) <= this.m_gpuCapacityBytes){
             this.m_cpuData.resize(newByteSize);
             FinalizeOwnedDualBufferResize<u8>(this.m_syncState, newByteSize);
             return true;
@@ -633,11 +617,10 @@ class GpuOwnedDualRawBuffer : MoveOnly{
             cast<u32>(size_of<u32>()),
             debugName
         );
-        const Expected<GpuOwnedBuffer<GpuRWRawBuffer>> gpuRes = CreateOwnedGpuRWRawBuffer(device, desc);
+        Expected<GpuOwnedBuffer<GpuRWRawBuffer>> gpuRes = CreateOwnedGpuRWRawBuffer(device, desc);
         if(!gpuRes.has_value())
             return false;
-        this.gpuBuffer.release(heap);
-        this.gpuBuffer = gpuRes.value();
+        this.m_gpu.adopt(heap, gpuRes.value());
         this.m_gpuCapacityBytes = AlignUp<u64>(cast<u64>(grownBytes), cast<u64>(4u));
         this.m_cpuData.resize(newByteSize);
         FinalizeOwnedDualBufferResize<u8>(this.m_syncState, newByteSize);
@@ -645,15 +628,15 @@ class GpuOwnedDualRawBuffer : MoveOnly{
     }
 
     public Expected<GpuGraphHandle<GpuRWRawBuffer>> importToGraph(mut GpuTaskGraph graph, in GpuGraphResourceDesc desc){
-        return this.gpuBuffer.importToGraph(graph, desc);
+        return this.m_gpu.resource.importToGraph(graph, desc);
     }
 
     public void clearGraphBinding(){
-        this.gpuBuffer.clearGraphBinding();
+        this.m_gpu.resource.clearGraphBinding();
     }
 
     public void release(mut GpuDescriptorHeap heap){
-        this.gpuBuffer.release(heap);
+        this.m_gpu.release(heap);
         ReleaseOwnedDualSyncAndStateImpl<u8>(this.m_syncState, this.m_cpuData);
         this.m_gpuCapacityBytes = 0u;
     }
@@ -671,14 +654,13 @@ Expected<GpuOwnedDualRawBuffer> CreateOwnedGpuDualRawBuffer(mut Device device, i
         cast<u32>(size_of<u32>()),
         debugName
     );
-    const Expected<GpuOwnedBuffer<GpuRWRawBuffer>> gpuRes = CreateOwnedGpuRWRawBuffer(device, desc);
+    Expected<GpuOwnedBuffer<GpuRWRawBuffer>> gpuRes = CreateOwnedGpuRWRawBuffer(device, desc);
     if(!gpuRes.has_value())
         return MakeUnexpected(Failure());
     GpuOwnedDualRawBuffer dual;
     dual.initializeCpu(byteSize);
-    dual.gpuBuffer = gpuRes.value();
     dual.m_gpuCapacityBytes = allocBytes;
-    dual.initializeSyncState(syncRes.value(), device);
+    dual.initializeGpu(syncRes.value(), device, gpuRes.value());
     if(byteSize > 0u)
         dual.markCpuDirty();
     return dual;

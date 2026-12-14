@@ -1020,7 +1020,7 @@ private:
                         continue;
                     markCallableAttrConsts(*m);
                     visitCallableSignature(*m, visit);
-                    if(m->hasBody){
+                    if(m->hasBody && (!cls->isGpuPipeline || cls->templateParams.empty())){
                         for(const Stmt* s : m->body){
                             if(s){
                                 visitStmt(*s, false, visit, cls, m);
@@ -1035,7 +1035,7 @@ private:
                     continue;
                 markCallableAttrConsts(*fn);
                 visitCallableSignature(*fn, visit);
-                if(fn->hasBody){
+                if(fn->hasBody && (!fn->isGpuKernel || fn->templateParams.empty())){
                     for(const Stmt* s : fn->body){
                         if(s)
                             visitStmt(*s, false, visit, nullptr, fn);
@@ -1421,6 +1421,10 @@ private:
                             markVisited(gc, DeclKind::GlobalConst, unusedChanged);
                     }
                     visitCallableSignature(*inst->concreteKernel, visitRootFileInst);
+                    for(const Stmt* s : inst->concreteKernel->body){
+                        if(s)
+                            visitStmt(*s, false, visitRootFileInst, nullptr, inst->concreteKernel);
+                    }
                 }
                 if(inst->templatePipeline){
                     markVisited(inst->templatePipeline, DeclKind::Class, unusedChanged);
@@ -1449,6 +1453,10 @@ private:
                             markVisitedConstIdent(cm->maxVertexCountText);
                             markVisitedConstIdent(cm->geometryInstanceCountText);
                             visitCallableSignature(*cm, visitRootFileInst);
+                            for(const Stmt* s : cm->body){
+                                if(s)
+                                    visitStmt(*s, false, visitRootFileInst, inst->concretePipeline, cm);
+                            }
                         }
                     }
                 }

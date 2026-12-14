@@ -77,6 +77,9 @@ public:
         , m_recordedTypeHeaders(arena)
         , m_synthesizedGpuKernels(arena)
         , m_gpuForCalls(arena)
+        , m_pendingNumericHelpers(arena)
+        , m_numericOperatorTemplates(arena)
+        , m_nonNumericHelperCalls(arena)
         , m_activeComputeGroupSharedNames(arena)
         , m_visibleGpuTasks(arena)
         , m_localResolvedGpuVirtualNames(arena)
@@ -292,6 +295,13 @@ private:
         SourceSpan span,
         MVector<ParseError>& errors
     )const;
+    [[nodiscard]] static b8 IsNumericHelperTemplate(const MethodDecl& method)noexcept;
+    [[nodiscard]] b8 canDeferTemplateOperator(const ClassDecl* ownerClass, const MethodDecl& method, const TemplateParamDecl& param);
+    void specializeNumericHelper(Expr& call, const MethodDecl& target);
+    [[nodiscard]] TypeRef* cloneSpecializedType(const TypeRef* type, Span<const TemplateParamDecl> params, Span<const TypeArg> args);
+    [[nodiscard]] MethodDecl* cloneSpecializedMethod(
+        const MethodDecl& original, MStringView name, Span<const TemplateParamDecl> params, Span<const TypeArg> args
+    );
     [[nodiscard]] b8 concretizeGpuTemplateInstantiation(
         TranslationUnit& unit,
         GpuTemplateInstantiation& inst,
@@ -351,6 +361,9 @@ private:
     };
     MVector<MethodDecl*> m_synthesizedGpuKernels;
     MVector<GpuForCall> m_gpuForCalls;
+    MVector<MethodDecl*> m_pendingNumericHelpers;
+    HashSet<const MethodDecl*, MetaArena> m_numericOperatorTemplates;
+    MVector<const Expr*> m_nonNumericHelperCalls;
     b8 m_hasGpuForTemplates = false;
     MVector<MStringView> m_activeComputeGroupSharedNames;
     MVector<Stmt*> m_visibleGpuTasks;

@@ -1788,15 +1788,17 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
 
     public void reset();
 
-    private void syncAllDirtySoftBodiesToCpu(){
+    private b8 syncAllDirtySoftBodiesToCpu(){
         if(!this.m_gpuDispatcher.hasAnySoftBodyGpuDirtyCpu())
-            return;
+            return true;
+        b8 synced = true;
         mut PhysicsGpuDispatcher gpu = this.m_gpuDispatcher;
         this.m_world.view<SoftBodyComponent>().each(
-            lambda[mut gpu](in EntityID entity, mut SoftBodyComponent sb) -> void{
-                if(gpu.isSoftBodyGpuDirtyCpu(entity.id))
-                    gpu.syncSoftBodyGpuToCpu(entity.id, sb.softBody);
+            lambda[mut gpu, mut synced](in EntityID entity, mut SoftBodyComponent sb) -> void{
+                if(synced && gpu.isSoftBodyGpuDirtyCpu(entity.id))
+                    synced = gpu.syncSoftBodyGpuToCpu(entity.id, sb.softBody);
             });
+        return synced;
     }
 
     public b8 tryResolveSoftBodyGpuParticles(in EntityID entity, mut SoftBodyGpuParticleSourceDesc outDesc)const override;
@@ -1813,7 +1815,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             return true;
         const Optional<mut SoftBodyComponent> sbOpt = this.m_world.borrowComponent<SoftBodyComponent>(entity);
         if(!sbOpt.has_value())
-            return true;
+            return false;
         return this.m_gpuDispatcher.syncSoftBodyGpuToCpu(entity.id, sbOpt.value().softBody);
     }
 
@@ -1828,8 +1830,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     private b8 syncGpuResidentBodiesToWorldOnly();
 
     public b8 syncGpuResidentToWorld(){
-        this.syncAllDirtySoftBodiesToCpu();
-        return this.syncGpuResidentBodiesToWorldOnly();
+        return this.syncAllDirtySoftBodiesToCpu() && this.syncGpuResidentBodiesToWorldOnly();
     }
 
     public void attachUnifiedFrameGraphHost()override{

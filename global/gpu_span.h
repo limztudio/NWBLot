@@ -8,6 +8,7 @@
 #include "type.h"
 #include "assert.h"
 #include "adhd_dispatch_profile.h"
+#include "gpu_launch_range.h"
 #include "span.h"
 #include "string_view.h"
 #include "atomic.h"
@@ -588,40 +589,6 @@ namespace GpuSpanDetail{
         || std::is_same_v<ValueT, Half2>
         || std::is_same_v<ValueT, Half3>
         || std::is_same_v<ValueT, Half4>;
-
-    template<typename Index, typename Step>
-    [[nodiscard]] constexpr Index GpuForStride(const Step step)noexcept{
-        if(step <= 0 || static_cast<u64>(step) > static_cast<u64>(Limit<Index>::s_Max))
-            return 0;
-        return static_cast<Index>(step);
-    }
-
-    template<typename Start, typename End, typename Step>
-    [[nodiscard]] constexpr u32 GpuForTripCount(const Start start, const End end, const Step step, const b8 inclusive)noexcept{
-        if(step <= 0)
-            return 0u;
-        const b8 negativeStart = start < 0;
-        const b8 negativeEnd = end < 0;
-        const u64 first = static_cast<u64>(start);
-        const u64 last = static_cast<u64>(end);
-        if(negativeStart != negativeEnd){
-            if(negativeEnd)
-                return 0u;
-        }
-        else if(last < first || (!inclusive && last == first))
-            return 0u;
-        const u64 distance = last - first;
-        if(negativeStart && !negativeEnd && last >= first){
-            FOUNDATION_ASSERT(false && "gpu_for range exceeds 64 bits");
-            return 0u;
-        }
-        const u64 lastTrip = (distance - static_cast<u64>(!inclusive)) / static_cast<u64>(step);
-        if(lastTrip >= Limit<u32>::s_Max){
-            FOUNDATION_ASSERT(false && "gpu_for count exceeds 32 bits");
-            return 0u;
-        }
-        return static_cast<u32>(lastTrip + 1u);
-    }
 
     [[nodiscard]] constexpr u64 GridInvocationCount(const u32 x, const u32 y = 1u, const u32 z = 1u)noexcept{
         return TryMultiply<u64>(static_cast<u64>(x) * y, z).value_or(Limit<u64>::s_Max);

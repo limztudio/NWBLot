@@ -45,6 +45,10 @@ namespace __hidden_adhd_type_checker{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 IsNumericHelperType(const MStringView name)noexcept{
+    return BuiltinTypeSemantics::IsNumericScalarType(name) || SymbolTable::IsSimdRegisterType(name);
+}
+
 [[nodiscard]] b8 TypeRefReferencesAlias(const TypeRef* type, const MStringView targetAliasName, const SymbolTable& symbols, const u32 depth = 0u)noexcept{
     if(!type || depth > 16u)
         return false;
@@ -332,6 +336,9 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     m_recordedTypeHeaders.clear();
     m_synthesizedGpuKernels.clear();
     m_gpuForCalls.clear();
+    m_pendingNumericHelpers.clear();
+    m_numericOperatorTemplates.clear();
+    m_nonNumericHelperCalls.clear();
     m_hasGpuForTemplates = unit.hasGpuForTemplates();
     m_activeComputeGroupSharedNames.clear();
     m_visibleGpuTasks.clear();
@@ -952,6 +959,12 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     drainImportedAndGpuConvergence(true);
     m_recordGlobalHeaders = false;
 
+    for(const Expr* call : m_nonNumericHelperCalls){
+        if(m_numericOperatorTemplates.find(call->resolvedCallee) != m_numericOperatorTemplates.end()){
+            reportError(errors, call->span, "unconstrained template operator requires numeric scalar or SIMD register arguments");
+            ok = false;
+        }
+    }
     for(const PendingCpuRunCheck& chk : m_pendingCpuRunChecks){
         const b8 supported = chk.kernel
             ? GpuPartitionAnalyzer::SupportsCpuKernelRun(*chk.kernel, m_symbols, nullptr, chk.tmplParams, chk.tmplArgs)
@@ -2244,6 +2257,142 @@ b8 TypeChecker::canonicalizeGpuTemplateArgs(
     return true;
 }
 
+b8 TypeChecker::IsNumericHelperTemplate(const MethodDecl& method)noexcept{
+    if(method.templateParams.empty() || method.declaringClass || method.isGpuKernel || method.isExtern || method.isOperator
+        || !method.hasBody || method.returnsReference || !method.returnType || method.isSynthesizedGpuHelper)
+        return false;
+    for(const TemplateParamDecl& param : method.templateParams){
+        if(param.constValueType || !param.interfaceBounds.empty())
+            return false;
+    }
+    const auto isValueType = [&](const TypeRef& type){
+        return type.templateArgs.empty() && type.nestedMemberName.empty() && !type.isFuncType
+            && (FindTemplateParamByName(method.templateParams, type.name) || __hidden_adhd_type_checker::IsNumericHelperType(type.name)
+                || BuiltinTypeSemantics::IsBoolScalarType(type.name));
+    };
+    const b8 returnsValue = method.returnType->name != BuiltinTypeSemantics::VoidTypeName();
+    if(returnsValue && !isValueType(*method.returnType))
+        return false;
+    b8 hasOutput = false;
+    for(const ParamDecl& arg : method.params){
+        if(!arg.type || arg.forwardsArgument || !isValueType(*arg.type))
+            return false;
+        if(arg.mode == ParamPassingMode::Out || arg.mode == ParamPassingMode::Mut)
+            hasOutput = true;
+    }
+    return returnsValue || hasOutput;
+}
+
+b8 TypeChecker::canDeferTemplateOperator(const ClassDecl* ownerClass, const MethodDecl& method, const TemplateParamDecl& param){
+    if(!param.interfaceBounds.empty())
+        return false;
+    if((method.isGpuKernel && !method.templateParams.empty()) || (ownerClass && ownerClass->isGpuPipeline && !ownerClass->templateParams.empty()))
+        return true;
+    if(!IsNumericHelperTemplate(method))
+        return false;
+    m_numericOperatorTemplates.insert(&method);
+    return true;
+}
+
+void TypeChecker::specializeNumericHelper(Expr& call, const MethodDecl& target){
+    const Span<const TypeArg> args = EffectiveCallTemplateArgs(call);
+    if(!m_activeUnit || args.size() != target.templateParams.size())
+        return;
+    MString name("__adhd_numeric_", m_arena);
+    name.append(target.name);
+    MVector<TypeArg> canonical(m_arena);
+    for(const TypeArg& arg : args){
+        const TypeRef* type = m_symbols.unwrapTypeAlias(arg.type);
+        if(!type)
+            return;
+        if(!__hidden_adhd_type_checker::IsNumericHelperType(type->name)){
+            if(m_symbols.hasTypeSymbol(type->name) || BuiltinTypeSemantics::IsBuiltinTypeName(type->name))
+                m_nonNumericHelperCalls.push_back(&call);
+            return;
+        }
+        name.append("_").append(type->name);
+        TypeArg resolved;
+        resolved.type = CloneTypeRef(m_arena, type);
+        canonical.push_back(resolved);
+    }
+    if(m_symbols.hasMultipleFreeFunctions(target.name)){
+        MVector<MethodDecl*> overloads(m_arena);
+        m_symbols.collectFreeFunctionOverloads(target.name, overloads);
+        for(usize i = 0u; i < overloads.size(); ++i){
+            if(overloads[i] == &target){
+                name.append("_o");
+                AppendUnsignedDecimal(name, i);
+                break;
+            }
+        }
+    }
+    name.append("_");
+    AppendUnsignedDecimal(name, MStringViewHash{}(m_activeUnit->shaderVirtualFilePath));
+    MethodDecl* helper = m_symbols.findFreeFunction(name);
+    if(!helper){
+        helper = cloneSpecializedMethod(target, InternArenaString(m_arena, name), target.templateParams, canonical);
+        helper->isInline = true;
+        m_symbols.registerFreeFunction(helper);
+        m_pendingNumericHelpers.push_back(helper);
+    }
+    call.resolvedCallee = helper;
+    call.lhs->text = helper->name;
+    call.callTemplateArgs.clear();
+    call.deducedTemplateArgs.clear();
+}
+
+TypeRef* TypeChecker::cloneSpecializedType(const TypeRef* type, const Span<const TemplateParamDecl> params, const Span<const TypeArg> args){
+    if(!type)
+        return nullptr;
+    TypeRef* cloned = CloneTypeRef(m_arena, type);
+    const TypeRef* sub = m_symbols.substituteTypeParams(*cloned, params, args);
+    return sub ? CloneTypeRef(m_arena, sub) : cloned;
+}
+
+MethodDecl* TypeChecker::cloneSpecializedMethod(
+    const MethodDecl& original, const MStringView name, const Span<const TemplateParamDecl> params, const Span<const TypeArg> args
+){
+    const auto subType = [&](const TypeRef* type){
+        return cloneSpecializedType(type, params, args);
+    };
+    const auto subIdentifier = [&](const MStringView ident, const Span<const MStringView> locals) -> Expr*{
+        if(ident.empty() || ContainsStringView(locals, ident))
+            return nullptr;
+        for(usize i = 0u; i < params.size() && i < args.size(); ++i){
+            if(params[i].name != ident)
+                continue;
+            if(params[i].constValueType && args[i].constantExpr)
+                return CloneExprAst(m_arena, *args[i].constantExpr);
+            if(args[i].type && __hidden_adhd_type_checker::IsNumericHelperType(args[i].type->name)){
+                Expr* typeName = AllocateAstNode<Expr>(m_arena);
+                typeName->kind = ExprKind::Identifier;
+                typeName->text = args[i].type->name;
+                typeName->span = params[i].span;
+                return typeName;
+            }
+        }
+        return nullptr;
+    };
+    MethodDecl* result = AllocateAstNode<MethodDecl>(m_arena);
+    result->name = name;
+    result->span = original.span;
+    result->returnType = subType(original.returnType);
+    result->hasBody = original.hasBody;
+    result->params.reserve(original.params.size());
+    MVector<MStringView> locals(m_arena);
+    for(const ParamDecl& param : original.params){
+        ParamDecl copy = param;
+        copy.type = subType(param.type);
+        result->params.push_back(copy);
+        if(!param.name.empty())
+            locals.push_back(param.name);
+    }
+    result->body.reserve(original.body.size());
+    for(const Stmt* stmt : original.body)
+        result->body.push_back(stmt ? CloneStmtAstWithSubstitution(m_arena, *stmt, subType, subIdentifier, locals) : nullptr);
+    return result;
+}
+
 b8 TypeChecker::concretizeGpuTemplateInstantiation(
     TranslationUnit& unit,
     GpuTemplateInstantiation& inst,
@@ -2258,14 +2407,6 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
         : Span<const TemplateParamDecl>(pipeline->templateParams.data(), pipeline->templateParams.size());
     const Span<const TypeArg> instArgs(inst.templateArgs.data(), inst.templateArgs.size());
     const MStringView effectiveVirtualPath = inst.isImported ? inst.importedSourceFile : unit.shaderVirtualFilePath;
-
-    const auto substituteTypeForInst = [&](const TypeRef* const srcType) -> TypeRef*{
-        if(!srcType)
-            return nullptr;
-        TypeRef* cloned = CloneTypeRef(m_arena, srcType);
-        const TypeRef* sub = m_symbols.substituteTypeParams(*cloned, tmplParams, instArgs);
-        return sub ? CloneTypeRef(m_arena, sub) : cloned;
-    };
 
     const auto substituteNumThreadsForInst = [&](
         const Array<MStringView, 3u>& srcDims,
@@ -2382,49 +2523,10 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
         const b8 overrideImported,
         const MStringView overrideImportedSourceFile
     ) -> MethodDecl*{
-        MethodDecl* cm = AllocateAstNode<MethodDecl>(m_arena);
+        MethodDecl* cm = cloneSpecializedMethod(orig, newName, tmplParams, instArgs);
         cm->declaringClass = concreteOwner;
         cm->access = orig.access;
         cm->ownerClassName = concreteOwner ? concreteOwner->name : MStringView{};
-        cm->returnType = substituteTypeForInst(orig.returnType);
-        cm->name = newName;
-        cm->params.reserve(orig.params.size());
-        for(const ParamDecl& p : orig.params){
-            ParamDecl cp = p;
-            cp.type = substituteTypeForInst(p.type);
-            cm->params.push_back(cp);
-        }
-        cm->body.reserve(orig.body.size());
-        {
-            const auto subTypeFn = [&](const TypeRef* const t) -> TypeRef*{
-                return substituteTypeForInst(t);
-            };
-            const auto subConstFn = [&](const MStringView ident, Span<const MStringView> shadowedLocals) -> Expr*{
-                if(ident.empty())
-                    return nullptr;
-                for(const MStringView shadowed : shadowedLocals){
-                    if(shadowed == ident)
-                        return nullptr;
-                }
-                for(usize pi = 0u; pi < tmplParams.size() && pi < instArgs.size(); ++pi){
-                    if(tmplParams[pi].name == ident && tmplParams[pi].constValueType && instArgs[pi].constantExpr)
-                        return CloneExprAst(m_arena, *instArgs[pi].constantExpr);
-                }
-                return nullptr;
-            };
-            MVector<MStringView> shadowedLocals(m_arena);
-            for(const ParamDecl& cp : orig.params){
-                if(!cp.name.empty())
-                    shadowedLocals.push_back(cp.name);
-            }
-            for(const Stmt* s : orig.body){
-                cm->body.push_back(s
-                    ? CloneStmtAstWithSubstitution(m_arena, *s, subTypeFn, subConstFn, shadowedLocals)
-                    : nullptr);
-            }
-        }
-        cm->span = orig.span;
-        cm->hasBody = orig.hasBody;
         cm->isConst = orig.isConst;
         cm->isOverride = orig.isOverride;
         cm->isConstructor = orig.isConstructor;
@@ -2473,7 +2575,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
         cm->gpuCpuThresholdParallel = orig.gpuCpuThresholdParallel;
         if(orig.gpuCpuThresholdExpr){
             const auto subTypeFn = [&](const TypeRef* const t) -> TypeRef*{
-                return substituteTypeForInst(t);
+                return cloneSpecializedType(t, tmplParams, instArgs);
             };
             const auto subConstFn = [&](const MStringView ident, Span<const MStringView>) -> Expr*{
                 if(ident.empty())
@@ -2567,7 +2669,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
         concrete->gpuCpuThresholdParallel = pipeline->gpuCpuThresholdParallel;
         if(pipeline->gpuCpuThresholdExpr){
             const auto subTypeFn = [&](const TypeRef* const t) -> TypeRef*{
-                return substituteTypeForInst(t);
+                return cloneSpecializedType(t, tmplParams, instArgs);
             };
             const auto subConstFn = [&](const MStringView ident, Span<const MStringView>) -> Expr*{
                 if(ident.empty())
@@ -2586,7 +2688,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
             if(!srcExpr)
                 return nullptr;
             const auto subTypeFn = [&](const TypeRef* const t) -> TypeRef*{
-                return substituteTypeForInst(t);
+                return cloneSpecializedType(t, tmplParams, instArgs);
             };
             const auto subConstFn = [&](const MStringView ident, Span<const MStringView>) -> Expr*{
                 if(ident.empty())
@@ -3007,6 +3109,19 @@ b8 TypeChecker::checkPendingGpuTemplateInstantiationBodies(TranslationUnit& unit
     b8 progress = true;
     while(progress){
         progress = false;
+        if(!m_pendingNumericHelpers.empty()){
+            progress = true;
+            const b8 prevRecordHeaders = m_recordGlobalHeaders;
+            m_recordGlobalHeaders = true;
+            for(usize i = 0u; i < m_pendingNumericHelpers.size(); ++i){
+                MethodDecl* helper = m_pendingNumericHelpers[i];
+                unit.freeFunctions.push_back(helper);
+                if(!checkCallableSignature(nullptr, *helper, errors) || !checkMethodBody(nullptr, *helper, errors))
+                    ok = false;
+            }
+            m_pendingNumericHelpers.clear();
+            m_recordGlobalHeaders = prevRecordHeaders;
+        }
         const usize count = unit.gpuTemplateInstantiations.size();
         for(usize i = 0u; i < count; ++i){
             GpuTemplateInstantiation* const inst = unit.gpuTemplateInstantiations[i];

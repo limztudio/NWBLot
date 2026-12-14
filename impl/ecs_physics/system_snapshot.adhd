@@ -14,7 +14,8 @@ void PhysicsSystem::shiftOrigin(in VectorDouble delta){
     if(delta.x == 0.0 && delta.y == 0.0 && delta.z == 0.0)
         return;
 
-    this.syncAllDirtySoftBodiesToCpu();
+    if(!this.syncAllDirtySoftBodiesToCpu())
+        return;
 
     this.m_physicsWorld.shiftOrigin(delta);
     const VectorSingle negDelta(cast<f32>(-delta.x), cast<f32>(-delta.y), cast<f32>(-delta.z), 0.0f);

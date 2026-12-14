@@ -80,11 +80,28 @@ interface IGpuGraphCommandContext{
     b8 lastBindSucceeded()const;
 }
 
+class GpuPassUpload<TaskT>{
+    public Name identity;
+    public StringView markerLabel;
+    public TaskT upload;
+
+    public GpuPassUpload(in Name id, in StringView label, in TaskT task){
+        this.identity = id;
+        this.markerLabel = label;
+        this.upload = task;
+    }
+}
+
+type GpuPassBufferUpload = GpuPassUpload<GpuUploadBufferTaskDesc>;
+type GpuPassTextureUpload = GpuPassUpload<GpuUploadTextureTaskDesc>;
+
 interface IGpuGraphPass{
     mut GpuTaskGraph graph();
     mut GraphicsRuntime graphics();
     void addRequiredCapabilities(in GpuQueueCapability capabilities);
     void addTaskDependency(in GpuTaskId dep);
+    void stageBufferUpload(in GpuPassBufferUpload upload);
+    void stageTextureUpload(in GpuPassTextureUpload upload);
     void markResourcePreparationFailed();
     void addBeforeLaunchCommandHook(in Func<64u, void(mut CommandList)> fn);
     void addAcceptedHook(in Func<96u, void(in QueueSubmissionToken)> fn);

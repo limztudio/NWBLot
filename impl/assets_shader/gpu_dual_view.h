@@ -5,7 +5,9 @@
 #pragma once
 
 
+#include <global/generic.h>
 #include <global/gpu_span.h>
+#include <global/type_properties.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -15,6 +17,60 @@ namespace NWB::Impl::ShaderAssetLoader{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+template<typename ResourceT, typename HeapT>
+class GpuDualAllocation final : public MoveOnly{
+public:
+    ResourceT resource{};
+
+
+public:
+    GpuDualAllocation()noexcept = default;
+    GpuDualAllocation(GpuDualAllocation&& rhs)noexcept
+        : resource(Exchange(rhs.resource, ResourceT{}))
+        , m_heap(Exchange(rhs.m_heap, nullptr))
+    {}
+    ~GpuDualAllocation()noexcept{ reset(); }
+
+
+public:
+    GpuDualAllocation& operator=(GpuDualAllocation&& rhs)noexcept{
+        if(this != AddressOf(rhs)){
+            reset();
+            resource = Exchange(rhs.resource, ResourceT{});
+            m_heap = Exchange(rhs.m_heap, nullptr);
+        }
+        return *this;
+    }
+
+
+public:
+    void adopt(HeapT& heap, ResourceT& value)noexcept{
+        reset();
+        resource = Exchange(value, ResourceT{});
+        m_heap = AddressOf(heap);
+    }
+
+    void release(HeapT& heap)noexcept{
+        if(m_heap && m_heap != AddressOf(heap))
+            TerminateInvariant();
+        reset();
+    }
+
+
+private:
+    void reset()noexcept{
+        if(m_heap){
+            resource.release(*m_heap);
+            m_heap = nullptr;
+        }
+    }
+
+
+private:
+    HeapT* m_heap = nullptr;
+};
 
 
 template<typename T>

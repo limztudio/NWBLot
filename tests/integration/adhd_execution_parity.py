@@ -17,6 +17,32 @@ def run_execution_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -
     public void dispatch(in u32 x, in u32 y, in u32 z){ this.gx = x; }
 }
 
+[gpu_kernel(64)]
+void Fill(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 9u; }
+
+u32 CheckedDispatch(in i32 count, in u64 wide){
+    MockCmd cmd;
+    GpuSpan<u32> dst(4u, 128u, 0u);
+    GpuDispatch(cmd, Fill, count, dst);
+    GpuDispatchGroups(cmd, Fill, wide, dst);
+    return cmd.gx;
+}
+
+void CheckedRunCpu(in u64 count, mut Span<u32> dst){
+    GpuRunCpu(Fill, count, dst);
+}
+
+u32 ByteIndex(in i64 start, in i32 end, in u32 stride){
+    MockCmd cmd;
+    GpuSpan<u32> dst(4u, 256u, 0u);
+    gpu_for(cmd, u8 i = start; i < end; i += stride){ dst[GpuIndex()] = cast<u32>(i); }
+    return cmd.gx;
+}
+
+void SignedIndex(mut MockCmd cmd, mut GpuSpan<i32> dst){
+    gpu_for(cmd, i32 i = -2000000000; i < 300000000; i += 1100000000){ dst[GpuIndex()] = i; }
+}
+
 u32 CheckBounds(in i32 count){
     MockCmd cmd;
     GpuSpan<u32> dst(4u, 128u, 0u);
@@ -58,6 +84,45 @@ u32 Substituted(){
     return cmd.gx;
 }
 
+T NumericAbs<T>(in T value){
+    return Abs(value);
+}
+
+void NumericOut<T>(in T value, out T result){
+    result = Abs(value);
+}
+
+T NumericRound<T>(in T value){
+    return Round(NumericAbs(value));
+}
+
+T NumericStep<T>(in T value){
+    const T increment = T(1.0h);
+    return Fma(value, increment, increment) - value;
+}
+
+T NumericUnit<T>(in T value){
+    return Normalize(value);
+}
+
+[gpu_kernel(1)]
+void NumericTemplate<T>(in GpuSpan<T> src, mut GpuSpan<T> dst){
+    dst[GpuIndex()] = NumericRound(src[GpuIndex()]);
+}
+
+gpu_instantiate NumericTemplate<f32>;
+
+[gpu_kernel(1)]
+void NumericKernel(in GpuSpan<f16x4> src, mut GpuSpan<f16x4> dst, mut GpuSpan<f32> scalar){
+    const VectorHalf v = VectorHalf(src[GpuIndex()]);
+    dst[0u] = f16x4(NumericStep(v));
+    dst[1u] = f16x4(NumericRound<VectorHalf>(v));
+    dst[2u] = f16x4(NumericUnit(VectorHalf(0.0h, 1.0h, 0.0h, 0.0h)));
+    f32 magnitude = 0.0f;
+    NumericOut<f32>(-2.5f, magnitude);
+    scalar[GpuIndex()] = magnitude + NumericRound(-2.25f);
+}
+
 f16x3 Rounded(in f16x3 src){
     const VectorHalf x = VectorHalf(src, 0.0h);
     const VectorHalf y = (x + VectorHalf(1.0h)) - x;
@@ -93,6 +158,12 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
     compile_slang_spirv(compiler, root / "execution.adhd.slangi", "compute", "RoundedKernel", emit_directly=True)
     slangi = root / "execution.adhd.slangi"
     compile_slang_spirv(compiler, slangi, "compute", "FusedKernel", emit_directly=True)
+    for entry in ("GpuFor_ByteIndex_0", "GpuFor_SignedIndex_0", "NumericKernel"):
+        compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True)
+    numeric_entries = re.findall(r"void (NumericTemplate__f32__\w+)\(", slangi.read_text(encoding="utf-8"))
+    if len(numeric_entries) != 1:
+        raise AssertionError(f"unexpected numeric kernel specializations {numeric_entries}")
+    compile_slang_spirv(compiler, slangi, "compute", numeric_entries[0], emit_directly=True)
     entries = re.findall(r"void (GpuFor_Scale\w+__\w+)\(", slangi.read_text(encoding="utf-8"))
     if len(entries) != 3 or len(set(entries)) != 3:
         raise AssertionError(f"unexpected gpu_for specializations {entries}")
@@ -109,24 +180,41 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
                       cwd=root, expect_ok=True, context="imported gpu_for template discovery")
     if shader_list.read_text(encoding="utf-8").strip() != imported.resolve().as_posix():
         raise AssertionError("missed shader specialization in importing file")
+    with imported.open("a", encoding="utf-8") as stream:
+        stream.write('[gpu_kernel(1)] void ImportedNumeric(mut GpuSpan<f32> dst){ dst[GpuIndex()] = NumericRound(-2.25f); }\n')
     run_adhd_compiler(compiler, ["--input", imported, "-I", root, "-o", root, "--namespace", "NWB::Execution"],
                       cwd=root, expect_ok=True, context="imported gpu_for template")
     imported_slang = root / "imported.adhd.slangi"
+    compile_slang_spirv(compiler, imported_slang, "compute", "ImportedNumeric", emit_directly=True)
     imported_entries = re.findall(r"void (GpuFor_Scale_\w+__i32__\w+)\(", imported_slang.read_text(encoding="utf-8"))
     if len(imported_entries) != 1:
         raise AssertionError(f"unexpected imported gpu_for specializations {imported_entries}")
     compile_slang_spirv(compiler, imported_slang, "compute", imported_entries[0], emit_directly=True)
     overflow = root / "overflow.adhd"
-    overflow.write_text(
-        '#include "execution.adhd"\n'
-        'void Overflow(mut MockCmd cmd, mut GpuSpan<u32> dst){\n'
-        '    gpu_for(cmd, u32 i = 0u; i <= 4294967295u; ++i){ dst[i] = i; }\n}\n',
-        encoding="utf-8",
-    )
-    rejected = run_adhd_compiler(compiler, ["--input", overflow, "-I", root, "-o", root],
-                                 cwd=root, expect_ok=False, context="gpu_for iteration overflow")
-    if "iteration count exceeds 32 bits" not in rejected.stdout + rejected.stderr:
-        raise AssertionError(f"missing gpu_for overflow diagnostic {rejected.stderr}")
+    for code, diagnostic in (
+        ("gpu_for(cmd, u32 i = 0u; i <= 4294967295u; ++i){}", "iteration count exceeds 32 bits"),
+        ("gpu_for(cmd, u64 i = 0ull; i < 0xffffffffffffffffull; ++i){}", "iteration count exceeds 32 bits"),
+        ("gpu_for(cmd, u8 i = 250u; i < 260u; ++i){}", "last index does not fit"),
+        ("gpu_for(cmd, i8 i = 127; i <= 128; ++i){}", "last index does not fit"),
+        ("gpu_for(cmd, u32 i = 4294967297ull; i < 5u; ++i){}", "start does not fit"),
+        ("gpu_for(cmd, u8 i = 0u; i < 5u; i += 256u){}", "stride does not fit"),
+        ("GpuDispatch(cmd, Fill, -1, dst);", "GPU launch count"),
+        ("GpuDispatchGroups(cmd, Fill, 4294967297ull, dst);", "GPU launch count"),
+        ("GpuDispatchAuto(cmd, Fill, -1, host);", "GPU launch count"),
+        ("GpuRunCpu(Fill, 4294967297ull, host);", "GPU launch count"),
+        ("GpuRunCpuParallel(Fill, -1, host);", "GPU launch count"),
+        ("MockCmd x = NumericStep(cmd);", "unconstrained template operator"),
+    ):
+        overflow.write_text(
+            '#include "execution.adhd"\n'
+            'void Overflow(mut MockCmd cmd, mut GpuSpan<u32> dst, mut Span<u32> host){\n'
+            f'    {code}\n}}\n',
+            encoding="utf-8",
+        )
+        rejected = run_adhd_compiler(compiler, ["--input", overflow, "-I", root, "-o", root],
+                                     cwd=root, expect_ok=False, context=code)
+        if diagnostic not in rejected.stdout + rejected.stderr:
+            raise AssertionError(f"missing {diagnostic} for {code}: {rejected.stderr}")
     driver = root / "driver.cpp"
     driver.write_text(
         """#include "execution.adhd.h"
@@ -137,17 +225,45 @@ int main(){
     static_assert(::GpuSpanDetail::GpuForStride<u32>(-1) == 0u);
     static_assert(::GpuSpanDetail::GpuForStride<i32>(0xffffffffu) == 0);
     static_assert(::GpuSpanDetail::GpuForStride<u32>(1) == 1u);
-    static_assert(::GpuSpanDetail::GpuForTripCount(-7, 3u, 3, true) == 4u);
-    static_assert(::GpuSpanDetail::GpuForTripCount(5u, -3, 1, false) == 0u);
-    static_assert(::GpuSpanDetail::GpuForTripCount(-1, -1, 1, true) == 1u);
-    static_assert(::GpuSpanDetail::GpuForTripCount(0ull, 0xffffffffull, 1u, false) == 0xffffffffu);
-    static_assert(::GpuSpanDetail::GpuForTripCount(0ull, 0xffffffffffffffffull, 0xffffffffffffffffull, true) == 2u);
+    static_assert(::GpuSpanDetail::GpuForTripCount<i32>(-7, 3u, 3, true) == 4u);
+    static_assert(::GpuSpanDetail::GpuForTripCount<u32>(5u, -3, 1, false) == 0u);
+    static_assert(::GpuSpanDetail::GpuForTripCount<i32>(-1, -1, 1, true) == 1u);
+    static_assert(::GpuSpanDetail::GpuForTripCount<u64>(0ull, 0xffffffffull, 1u, false) == 0xffffffffu);
+    static_assert(::GpuSpanDetail::GpuForTripCount<u64>(0ull, 0xffffffffull, 1u, true) == 0u);
+    static_assert(::GpuSpanDetail::GpuForTripCount<i32>(-1, 0xffffffffull, 1u, false) == 0u);
+    static_assert(::GpuSpanDetail::GpuForTripCount<u64>(0ull, 0xffffffffffffffffull, 0xffffffffffffffffull, true) == 2u);
+    static_assert(::GpuSpanDetail::LaunchCount(0xffffffffull) == 0xffffffffu);
+    assert(CheckedDispatch(-1, 4294967297ull) == 0u);
+    assert(CheckedDispatch(65, 0ull) == 2u);
+    assert(CheckedDispatch(0, 7ull) == 7u);
+    u32 value = 0u;
+    CheckedRunCpu(4294967297ull, Span<u32>(&value, 1));
+    assert(value == 0u);
+    CheckedRunCpu(1ull, Span<u32>(&value, 1));
+    assert(value == 9u);
+    assert(ByteIndex(0, 256, 1) == 4u);
+    assert(ByteIndex(250, 260, 5) == 1u);
+    assert(ByteIndex(250, 260, 1) == 0u);
+    assert(ByteIndex(-1, 256, 1) == 0u);
+    assert(ByteIndex(257, 5, 1) == 0u);
+    assert(ByteIndex(0, 5, 257) == 0u);
+    i32 indices[3]{};
+    GpuFor_SignedIndex_0GpuKernel::RunCpu(3, Span<i32>(indices, 3), -2000000000, 1100000000);
+    assert(indices[0] == -2000000000 && indices[1] == -900000000 && indices[2] == 200000000);
     assert(Substituted() == 2u);
     assert(CheckBounds(-1) == 0u);
     assert(CheckBounds(65) == 2u);
     assert(Strided(-2) == 0u);
     assert(Strided(0) == 0u);
     assert(Strided(2) == 2u);
+    const Half4 input(2048.0f, -2.25f, 1.875f, 0.0f);
+    Half4 results[3]{};
+    f32 scalar = 0.0f;
+    NumericKernelGpuKernel::RunCpu(1, Span<const Half4>(&input, 1), Span<Half4>(results, 3), Span<f32>(&scalar, 1));
+    assert(results[0].x == 0.f && results[0].y == 1.f);
+    assert(results[1].y == 2.f && results[1].z == 2.f);
+    assert(results[2].x == 0.f && results[2].y == 1.f);
+    assert(scalar == 4.5f);
     Half3 in[] = { Half3(2048.0f, 2047.0f, -2048.0f), Half3(0.0f, 0.0f, 4096.0f) };
     Half3 out[2]{};
     RoundedKernelGpuKernel::RunCpu(2, Span<const Half3>(in, 2), Span<Half3>(out, 2));

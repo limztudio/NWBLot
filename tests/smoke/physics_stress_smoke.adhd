@@ -203,8 +203,10 @@ b8 RunPhysicsStressCase(
     const u32 subSteps = 4u;
 
     for(u32 s = 0u; s < warmupSteps; ++s){
-        if(useGpuDispatcher)
-            StepWorldWithGpu(physWorld, gpuDispatcher, dt, subSteps);
+        if(useGpuDispatcher){
+            if(!StepWorldWithGpu(physWorld, gpuDispatcher, dt, subSteps))
+                return false;
+        }
         else
             StepPhysicsWorld(physWorld, dt, subSteps);
     }
@@ -215,8 +217,10 @@ b8 RunPhysicsStressCase(
 
     for(u32 s = 0u; s < measureSteps; ++s){
         const Timer stepStart = TimerNow();
-        if(useGpuDispatcher)
-            StepWorldWithGpu(physWorld, gpuDispatcher, dt, subSteps);
+        if(useGpuDispatcher){
+            if(!StepWorldWithGpu(physWorld, gpuDispatcher, dt, subSteps))
+                return false;
+        }
         else
             StepPhysicsWorld(physWorld, dt, subSteps);
         const f64 stepMs = DurationInMS<f64>(TimerNow(), stepStart);

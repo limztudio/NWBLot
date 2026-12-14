@@ -304,6 +304,7 @@ class PhysicsGpuDispatcherState{
 
     private b8 m_gpuResidentValid = false;
     private b8 m_gpuResidentDirtyCpu = false;
+    private QueueSubmissionToken m_uncommittedSimulationStep;
     private b8 m_resPrevPoseValid = false;
     private u32 m_gpuResidentBodyCount = 0u;
     private u64 m_residentStepStamp = 0u;
@@ -814,6 +815,17 @@ class PhysicsGpuDispatcherState{
     }
 
     public b8 syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBody softBody);
+
+    public b8 prepareSoftBodyCpuWrite(in u64 instanceId, mut SoftBody softBody){
+        if(this.m_uncommittedSimulationStep.valid() || (this.isSoftBodyGpuDirtyCpu(instanceId) && !this.syncSoftBodyGpuToCpu(instanceId, softBody)))
+            return false;
+        const auto it = this.m_softBodyInstances.find(instanceId);
+        if(it == this.m_softBodyInstances.end())
+            return true;
+        it.value().gpuResidentValid = false;
+        it.value().hasCachedWorldAabb = false;
+        return true;
+    }
 
     private b8 ensureReadbackHandle<T>(
         mut Device device,
@@ -3062,6 +3074,10 @@ class PhysicsGpuDispatcherState{
         this.m_pendingResidentKinematicPatches.clear();
     }
 
+    public b8 hasUncommittedSimulationStep()const{
+        return this.m_uncommittedSimulationStep.valid();
+    }
+
     public b8 isGpuResidentDirtyCpu()const{
         return this.m_gpuResidentDirtyCpu;
     }
@@ -3290,7 +3306,7 @@ class PhysicsGpuDispatcherState{
         mut PhysicsWorld world,
         in ExplosionDef def
     );
-    public b8 stepWorldGpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount);
+    public PhysicsGpuStepResult stepWorldGpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount);
 }
 
 
@@ -3358,9 +3374,9 @@ class PhysicsGpuDispatcher : MoveOnly{
         return this.m_state.deref().validateResources();
     }
 
-    public b8 stepWorldGpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
+    public PhysicsGpuStepResult stepWorldGpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
         if(!this.m_state.valid())
-            return false;
+            return PhysicsGpuStepResult::Unavailable;
         return this.m_state.deref().stepWorldGpu(world, dt, subStepCount);
     }
 
@@ -3607,6 +3623,10 @@ class PhysicsGpuDispatcher : MoveOnly{
             this.m_state.deref().clearPendingResidentKinematicPatches();
     }
 
+    public b8 hasUncommittedSimulationStep()const{
+        return this.m_state.valid() && this.m_state.deref().hasUncommittedSimulationStep();
+    }
+
     public b8 isGpuResidentDirtyCpu()const{
         if(!this.m_state.valid())
             return false;
@@ -3740,6 +3760,10 @@ class PhysicsGpuDispatcher : MoveOnly{
         return this.m_state.deref().syncSoftBodyGpuToCpu(instanceId, softBody);
     }
 
+    public b8 prepareSoftBodyCpuWrite(in u64 instanceId, mut SoftBody softBody){
+        return !this.m_state.valid() || this.m_state.deref().prepareSoftBodyCpuWrite(instanceId, softBody);
+    }
+
     public void invalidateSoftBodyGpuInstance(in u64 instanceId){
         if(this.m_state.valid())
             this.m_state.deref().invalidateSoftBodyGpuInstance(instanceId);
@@ -3799,21 +3823,27 @@ class PhysicsGpuDispatcher : MoveOnly{
     }
 }
 
-void StepWorldWithGpu(
+b8 CanRetryPhysicsStepOnCpu(in PhysicsGpuStepResult result, in b8 dirtyCpu){
+    return result == PhysicsGpuStepResult::Unavailable && !dirtyCpu;
+}
+
+b8 StepWorldWithGpu(
     mut PhysicsWorld world,
     mut PhysicsGpuDispatcher gpuDispatcher,
     in f32 dt,
     in u32 subStepCount
 ){
-    if(gpuDispatcher.stepWorldGpu(world, dt, subStepCount)){
+    const PhysicsGpuStepResult result = gpuDispatcher.stepWorldGpu(world, dt, subStepCount);
+    if(result == PhysicsGpuStepResult::Completed){
         world.dispatchEventListeners();
-        return;
+        return true;
     }
-    if(gpuDispatcher.isGpuResidentDirtyCpu()){
-        error("Physics: CPU fallback requires synchronized resident body results");
-        return;
+    if(!CanRetryPhysicsStepOnCpu(result, gpuDispatcher.isGpuResidentDirtyCpu())){
+        error("Physics: cannot retry an advanced or unsynchronized GPU step on CPU");
+        return false;
     }
     SolveStepCpu(world, dt, subStepCount);
+    return true;
 }
 
 

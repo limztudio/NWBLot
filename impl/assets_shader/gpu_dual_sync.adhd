@@ -9,6 +9,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::GpuDualAllocation")]
+extern class GpuDualAllocation<ResourceT, HeapT>{
+    ResourceT resource;
+    void adopt(mut HeapT heap, mut ResourceT value);
+    void release(mut HeapT heap);
+};
+
 interface IGpuDualTextureSyncState{
     mut GpuDualTextureSyncCommon syncCommon();
 }
@@ -137,10 +144,19 @@ class GpuDualGraphAccess{
     }
 
     public void beginCpuMutation(){
-        if(this.pendingWrite())
+        if(this.pending())
             TerminateInvariant();
         ++this.revision;
-        this.reset();
+    }
+
+    public void beginExternalWrite(){
+        if(this.recording != 0ull)
+            this.beginRecordingWrite();
+        else{
+            if(this.pending())
+                TerminateInvariant();
+            ++this.revision;
+        }
     }
 
     public b8 canRecordReadback(in u64 recordingId, in b8 cpuAhead)const{
@@ -275,7 +291,8 @@ class GpuDualTextureSyncCommon : NoCopy{
     }
     public void markGpuAheadExternal(){
         const FutexGuard lock = AcquireFutex(this.mutex);
-        this.bumpCpuRevisionLocked();
+        this.graphAccess.beginExternalWrite();
+        this.constReadCacheValid = false;
         this.coherence.markGpuAhead();
     }
 }
@@ -300,15 +317,11 @@ class GpuDualTexture2DArraySyncState<T> : IGpuDualTextureSyncState, NoCopy{
     public Vector<T> constReadCache;
     public StagingTextureHandle readbackStaging;
     public TextureDesc cachedReadbackDesc;
-    public QueueSubmissionToken readbackToken;
-    public CpuTaskHandle readbackCompletionTask;
-    public b8 readbackPending = false;
+    public GpuReadbackSubmissionTracker readback;
 
     public void discardStaleReadback(){
-        if(this.readbackPending && this.common.readbackRevision != this.common.graphAccess.revision){
-            this.readbackPending = false;
-            this.readbackToken = QueueSubmissionToken();
-            this.readbackCompletionTask = CpuTaskHandle();
+        if(this.readback.pending() && this.common.readbackRevision != this.common.graphAccess.revision){
+            this.readback.cancel();
             this.readbackStaging.reset();
         }
     }
@@ -362,8 +375,6 @@ void MarkOwnedDualBufferCpuDirtyRange<T>(mut Shared<GpuDualBufferSyncState<T>> s
         return;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     const FutexGuard lock = AcquireFutex(sync.mutex);
-    if(sync.graphAccess.recording != 0ull)
-        sync.state.markCpuDirty(totalSize);
     sync.bumpCpuRevisionLocked();
     sync.state.markCpuDirtyRange(begin, count, totalSize);
 }
@@ -374,7 +385,8 @@ void MarkOwnedDualBufferGpuDirty<T>(mut Shared<GpuDualBufferSyncState<T>> syncSt
         return;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     const FutexGuard lock = AcquireFutex(sync.mutex);
-    sync.bumpCpuRevisionLocked();
+    sync.graphAccess.beginExternalWrite();
+    sync.constReadCacheValid = false;
     sync.state.markGpuDirty();
 }
 
@@ -386,10 +398,8 @@ b8 CopyOwnedDualBufferCpuData<T>(mut Shared<GpuDualBufferSyncState<T>> syncState
         return false;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     const FutexGuard lock = AcquireFutex(sync.mutex);
-    if(sync.graphAccess.pendingWrite())
+    if(sync.graphAccess.pending())
         return false;
-    if(sync.graphAccess.recording != 0ull)
-        sync.state.markCpuDirty(cpuData.size());
     sync.bumpCpuRevisionLocked();
     sync.state.copyCpuData<T>(cpuData, values);
     return true;
@@ -957,22 +967,14 @@ b8 ScheduleOwnedDualBufferUploadTask<T, PassT : IGpuGraphPass>(
         error("ScheduleOwnedDualBufferUploadTask copyUploadElementsPadded4 failed");
         return false;
     }
-    GpuTaskDesc upDesc;
-    upDesc.setIdentity(FormatDualUploadIdentityName("gpu_dual_buf_up", gpuBuf.identity(), targetRev, targetSeq))
-        .setMarkerLabel("gpu_dual_buf_up")
-    ;
     GpuUploadBufferTaskDesc upTask;
     upTask.source = blobRes.value();
     upTask.destination = dstResId;
     upTask.destinationOffsetBytes = dstByteOffset;
     BufferHandle mutableBuf = gpuBuf;
     upTask.finalState = ResolveOwnedDualBufferUploadFinalState(mutableBuf.deref().getCreationDescription());
-    const Expected<GpuTaskId> upTaskRes = graph.addUploadBufferTask(upDesc, upTask);
-    if(!upTaskRes.has_value()){
-        error("ScheduleOwnedDualBufferUploadTask addUploadBufferTask failed");
-        return false;
-    }
-    pass.addTaskDependency(upTaskRes.value());
+    const Name identity = FormatDualUploadIdentityName("gpu_dual_buf_up", gpuBuf.identity(), targetRev, targetSeq);
+    pass.stageBufferUpload(GpuPassBufferUpload(identity, "gpu_dual_buf_up", upTask));
     return true;
 }
 
@@ -1073,10 +1075,6 @@ b8 ScheduleOwnedDualTextureUploads<T, PassT : IGpuGraphPass>(
         const Expected<GpuUploadBlobId> blobRes = graph.copyUploadElements<T>(data);
         if(!blobRes.has_value())
             return false;
-        GpuTaskDesc upDesc;
-        upDesc.setIdentity(FormatDualUploadIdentityName("gpu_dual_tex_up", gpuTex.identity(), targetRev * cast<u64>(slices) + cast<u64>(slice), targetSeq))
-            .setMarkerLabel("gpu_dual_tex_up")
-        ;
         GpuUploadTextureTaskDesc upTask;
         upTask.source = blobRes.value();
         upTask.destination = dstId;
@@ -1086,10 +1084,8 @@ b8 ScheduleOwnedDualTextureUploads<T, PassT : IGpuGraphPass>(
         upTask.depthPitch = depthPitch;
         upTask.finalState = finalState;
         upTask.aspect = TextureUploadAspect::Color;
-        const Expected<GpuTaskId> upTaskRes = graph.addUploadTextureTask(upDesc, upTask);
-        if(!upTaskRes.has_value())
-            return false;
-        pass.addTaskDependency(upTaskRes.value());
+        const Name identity = FormatDualUploadIdentityName("gpu_dual_tex_up", gpuTex.identity(), targetRev * cast<u64>(slices) + cast<u64>(slice), targetSeq);
+        pass.stageTextureUpload(GpuPassTextureUpload(identity, "gpu_dual_tex_up", upTask));
     }
     return true;
 }
@@ -1165,7 +1161,7 @@ void PrepareOwnedDualTextureGraphImpl<T, SyncStateT : IGpuDualTextureSyncState, 
     });
 }
 
-Optional<u32> ScheduleOwnedDualRingReadbackImpl<T>(
+b8 ScheduleOwnedDualRingReadbackImpl<T>(
     in b8 isValid,
     mut Device device,
     mut CommandList cmd,
@@ -1173,20 +1169,20 @@ Optional<u32> ScheduleOwnedDualRingReadbackImpl<T>(
     in Vector<T> cpuData,
     mut Shared<GpuDualBufferSyncState<T>> syncState
 ){
-    if(!isValid || cpuData.empty())
-        return Optional<u32>();
+    if(!isValid || cpuData.empty() || !cmd.isRecording() || cmd.commandRecordingFailed())
+        return false;
     EnsureOwnedDualBufferSyncState<T>(syncState, device);
     if(!syncState.valid())
-        return Optional<u32>();
+        return false;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
         if(!sync.graphAccess.canRecordReadback(cmd.submissionScopeIdentity(), sync.state.coherence.isCpuAhead()))
-            return Optional<u32>();
+            return false;
         sync.readbackRing.selectRevision(sync.graphAccess.revision);
         sync.constReadCacheValid = false;
     }
-    return sync.readbackRing.recordCopy(
+    const Optional<u32> slot = sync.readbackRing.recordCopy(
         device,
         cmd,
         gpuBuf.deref(),
@@ -1195,6 +1191,21 @@ Optional<u32> ScheduleOwnedDualRingReadbackImpl<T>(
         ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
         s_GpuKernelDualReadbackDebugName
     );
+    if(!slot.has_value())
+        return false;
+    const u32 index = slot.value();
+    const u64 recording = cmd.submissionScopeIdentity();
+    const Func<64u, void(in QueueSubmissionToken)> observer = lambda[in syncState, in index, in recording](in QueueSubmissionToken token) -> void{
+        mut GpuDualBufferSyncState<T> state = syncState.deref();
+        const FutexGuard lock = AcquireFutex(state.mutex);
+        state.readbackRing.finishRecording(index, recording, token);
+    };
+    if(!cmd.addSubmissionObserver(observer)){
+        sync.readbackRing.cancelSlot(index);
+        cmd.markResourcePreparationFailed();
+        return false;
+    }
+    return true;
 }
 
 b8 FinishOwnedDualRingReadbackImpl<T>(

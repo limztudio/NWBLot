@@ -408,6 +408,14 @@ class GpuGraphGraphicsPass : IGpuGraphPass, IGpuGraphicsSpecializationTarget, No
         this.m_pass.addTaskDependency(dep);
     }
 
+    public void stageBufferUpload(in GpuPassBufferUpload upload)override{
+        this.m_pass.stageBufferUpload(upload);
+    }
+
+    public void stageTextureUpload(in GpuPassTextureUpload upload)override{
+        this.m_pass.stageTextureUpload(upload);
+    }
+
     public b8 addCpuTaskDependency(in CpuTaskHandle cpuTask, in GpuCpuDependencyStage stage){
         return this.m_pass.addCpuTaskDependency(cpuTask, stage);
     }
@@ -765,6 +773,14 @@ class GpuGraphRayTracingPass : IGpuGraphPass, IGpuRayTracingSpecializationTarget
 
     public void addTaskDependency(in GpuTaskId dep)override{
         this.m_pass.addTaskDependency(dep);
+    }
+
+    public void stageBufferUpload(in GpuPassBufferUpload upload)override{
+        this.m_pass.stageBufferUpload(upload);
+    }
+
+    public void stageTextureUpload(in GpuPassTextureUpload upload)override{
+        this.m_pass.stageTextureUpload(upload);
     }
 
     public b8 addCpuTaskDependency(in CpuTaskHandle cpuTask, in GpuCpuDependencyStage stage){

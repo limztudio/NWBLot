@@ -12,11 +12,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SharedNumericRows = 11u;
+const u32 s_SharedNumericRows = 12u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+T RoundedMagnitude<T>(in T value){
+    return Round(Abs(value));
+}
 
 [gpu_kernel(8)]
 void SharedNumericParityKernel(
@@ -74,6 +78,10 @@ void SharedNumericParityKernel(
     const VectorHalf midpoint = Lerp(-radius, radius, VectorHalf(0.5h));
     const VectorHalf step = SmoothStep(-radius, radius, VectorHalf(0.0h));
     results[base + 10u] = f32x4(cast<f32>(reflected.x), cast<f32>(midpoint.x), cast<f32>(step.x), cast<f32>(Cross(h.xx, h.xx)));
+
+    const VectorHalf halfMagnitude = RoundedMagnitude(h);
+    const VectorSingle singleMagnitude = RoundedMagnitude<VectorSingle>(a);
+    results[base + 11u] = f32x4(cast<f32>(halfMagnitude.x), cast<f32>(halfMagnitude.y), singleMagnitude.z, RoundedMagnitude(a.w));
 }
 
 void VerifySharedNumericCpuGpuParity(){
@@ -143,6 +151,10 @@ void VerifySharedNumericCpuGpuParity(){
         EXPECT_EQ(cpu[s_SharedNumericRows + 10u].y, 0.0f);
         EXPECT_EQ(cpu[s_SharedNumericRows + 10u].z, 0.5f);
         EXPECT_EQ(cpu[s_SharedNumericRows + 10u].w, 0.0f);
+        EXPECT_EQ(cpu[11u].x, 4.0f);
+        EXPECT_EQ(cpu[11u].y, 2.0f);
+        EXPECT_EQ(cpu[11u].z, 2.0f);
+        EXPECT_EQ(cpu[11u].w, 0.0f);
         EXPECT_EQ(cpu[2u * s_SharedNumericRows + 9u].x, 0.0f);
         const u32 last = count - 1u;
         EXPECT_EQ(cpu[last * s_SharedNumericRows + 8u].z, -0.5f);
@@ -185,6 +197,10 @@ void VerifySharedNumericCpuGpuParity(){
             EXPECT_EQ(gpu[base + 10u].y, cpu[base + 10u].y);
             EXPECT_NEAR(gpu[base + 10u].z, cpu[base + 10u].z, 0.001f);
             EXPECT_EQ(gpu[base + 10u].w, cpu[base + 10u].w);
+            EXPECT_EQ(gpu[base + 11u].x, cpu[base + 11u].x);
+            EXPECT_EQ(gpu[base + 11u].y, cpu[base + 11u].y);
+            EXPECT_EQ(gpu[base + 11u].z, cpu[base + 11u].z);
+            EXPECT_EQ(gpu[base + 11u].w, cpu[base + 11u].w);
             EXPECT_EQ(cast<f32>(gpuHalf[i].x), cast<f32>(cpuHalf[i].x));
             EXPECT_EQ(cast<f32>(gpuHalf[i].y), cast<f32>(cpuHalf[i].y));
             EXPECT_EQ(cast<f32>(gpuHalf[i].z), cast<f32>(cpuHalf[i].z));

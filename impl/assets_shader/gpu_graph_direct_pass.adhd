@@ -280,10 +280,13 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     private Optional<Func<96u, void()>> m_discarded;
     private Vector<Func<96u, void()>> m_extraDiscarded;
     private Vector<GpuTaskId> m_extraDependencies;
+    private Vector<GpuPassBufferUpload> m_bufferUploads;
+    private Vector<GpuPassTextureUpload> m_textureUploads;
     private Vector<GpuExternalCompletionId> m_extraExternalDependencies;
     private Vector<GpuTaskResourceUse> m_extraSubmissionUses;
     private Optional<GpuTaskId> m_lastSubmittedTask;
     private Shared<GpuGraphWriteBackState> m_writeBackState;
+    private usize m_newWriteBackCount = 0u;
     private b8 m_registeredTokenHook = false;
     private b8 m_resourcePreparationFailed = false;
 
@@ -463,6 +466,14 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             this.m_extraDependencies.push_back(dep);
     }
 
+    public void stageBufferUpload(in GpuPassBufferUpload upload)override{
+        this.m_bufferUploads.push_back(upload);
+    }
+
+    public void stageTextureUpload(in GpuPassTextureUpload upload)override{
+        this.m_textureUploads.push_back(upload);
+    }
+
     public b8 addCpuTaskDependency(in CpuTaskHandle cpuTask, in GpuCpuDependencyStage stage){
         const Name depName = FormatCpuTaskDependencyIdentityName(cpuTask, stage);
         const Expected<GpuExternalCompletionId> extRes = this.m_graph.importCpuTaskCompletion(depName, "gpu_cpu_dep", cpuTask, stage);
@@ -479,12 +490,23 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     }
 
     public b8 hasUpstreamGraphDependencies<const usize N>(in GpuResourceBindings<N> bindings)const{
+        return this.hasResourceDependencies<N>(bindings, Span<GpuTaskResourceUse>());
+    }
+
+    public b8 hasBatchDependencies<const usize N>(in GpuResourceBindings<N> bindings, in GpuGraphBatchResources batch)const{
+        Vector<GpuTaskResourceUse> prior;
+        if(!batch.collect(this.m_graph, this.m_graphics.getDevice().getDescriptorHeap(), prior))
+            return true;
+        return this.hasResourceDependencies<N>(bindings, Span<GpuTaskResourceUse>(prior));
+    }
+
+    private b8 hasResourceDependencies<const usize N>(in GpuResourceBindings<N> bindings, in Span<GpuTaskResourceUse> prior)const{
         if(!this.m_extraDependencies.empty()
             || !this.m_extraExternalDependencies.empty()
             || this.m_desc.dependencyCount > 0u
             || this.m_desc.externalDependencyCount > 0u)
             return true;
-        const Expected<b8> hazard = this.m_graph.hasPendingResourceHazard(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
+        const Expected<b8> hazard = this.m_graph.hasPendingResourceHazard(this.m_graphics.getDevice().getDescriptorHeap(), bindings, prior);
         return !hazard.has_value() || hazard.value();
     }
 
@@ -495,6 +517,16 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     public usize pendingWriteBackCount()const{
         GpuGraphWriteBackBatch batch = this.writeBackBatch();
         return batch.pendingCount();
+    }
+
+    private Expected<GpuGraphResourceId> importWriteBackBuffer(in BufferHandle gpuBuf){
+        GpuGraphResourceDesc resDesc;
+        resDesc.setType(GpuGraphResourceType::Buffer)
+            .setIdentity(FormatIndexedIdentityName("gpu_for_wb", gpuBuf.identity()))
+            .setMarkerLabel("gpu_for_wb")
+            .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        ;
+        return this.m_graph.ensureBufferImported(gpuBuf, resDesc);
     }
 
     private b8 importSpillBufferToGraph(in BufferHandle stagedBuffer){
@@ -515,14 +547,20 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         if(values.empty())
             return stagedSpan;
         BufferHandle residentBuf;
-        if(TryFindResidentSpan<T>(this.m_writeBackState, values, stagedSpan, residentBuf))
+        if(TryFindResidentSpan<T>(this.m_writeBackState, values, stagedSpan, residentBuf)){
+            this.prepared(this.importWriteBackBuffer(residentBuf).has_value());
             return stagedSpan;
+        }
+        if(this.hasPendingWriteBack<T>(values)){
+            this.markResourcePreparationFailed();
+            return GpuSpan<T>();
+        }
         const BufferHandle stagedBuffer = this.m_pipelineCache.spillAllocator().uploadReadOnlySpanWithBuffer<T>(
             this.m_graphics,
             values,
             stagedSpan
         );
-        if(!this.importSpillBufferToGraph(stagedBuffer))
+        if(!this.prepared(this.importSpillBufferToGraph(stagedBuffer)))
             return GpuSpan<T>();
         return stagedSpan;
     }
@@ -532,14 +570,20 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         if(values.empty())
             return stagedBuf;
         BufferHandle residentBuf;
-        if(TryFindResidentBuffer<T>(this.m_writeBackState, values, stagedBuf, residentBuf))
+        if(TryFindResidentBuffer<T>(this.m_writeBackState, values, stagedBuf, residentBuf)){
+            this.prepared(this.importWriteBackBuffer(residentBuf).has_value());
             return stagedBuf;
+        }
+        if(this.hasPendingWriteBack<T>(values)){
+            this.markResourcePreparationFailed();
+            return GpuBuffer<T>();
+        }
         const BufferHandle stagedBuffer = this.m_pipelineCache.spillAllocator().uploadReadOnlyBufferWithBuffer<T>(
             this.m_graphics,
             values,
             stagedBuf
         );
-        if(!this.importSpillBufferToGraph(stagedBuffer))
+        if(!this.prepared(this.importSpillBufferToGraph(stagedBuffer)))
             return GpuBuffer<T>();
         return stagedBuf;
     }
@@ -549,14 +593,20 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         if(bytes.empty())
             return stagedRaw;
         BufferHandle residentBuf;
-        if(TryFindResidentRaw(this.m_writeBackState, bytes, stagedRaw, residentBuf))
+        if(TryFindResidentRaw(this.m_writeBackState, bytes, stagedRaw, residentBuf)){
+            this.prepared(this.importWriteBackBuffer(residentBuf).has_value());
             return stagedRaw;
+        }
+        if(this.hasPendingWriteBackRaw(bytes)){
+            this.markResourcePreparationFailed();
+            return GpuRawBuffer();
+        }
         const BufferHandle stagedBuffer = this.m_pipelineCache.spillAllocator().uploadReadOnlyRawWithBuffer(
             this.m_graphics,
             bytes,
             stagedRaw
         );
-        if(!this.importSpillBufferToGraph(stagedBuffer))
+        if(!this.prepared(this.importSpillBufferToGraph(stagedBuffer)))
             return GpuRawBuffer();
         return stagedRaw;
     }
@@ -568,7 +618,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             value,
             stagedConst
         );
-        if(!this.importSpillBufferToGraph(stagedBuffer))
+        if(!this.prepared(this.importSpillBufferToGraph(stagedBuffer)))
             return GpuConstant<T>();
         return stagedConst;
     }
@@ -618,13 +668,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
                 return false;
             gpuBuf = wbState.pendingWriteBacks[idx].gpuBuffer;
         }
-        GpuGraphResourceDesc resDesc;
-        resDesc.setType(GpuGraphResourceType::Buffer)
-            .setIdentity(FormatIndexedIdentityName("gpu_for_wb", gpuBuf.identity()))
-            .setMarkerLabel("gpu_for_wb")
-            .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
-        ;
-        const Expected<GpuGraphResourceId> importRes = this.m_graph.ensureBufferImported(gpuBuf, resDesc);
+        const Expected<GpuGraphResourceId> importRes = this.importWriteBackBuffer(gpuBuf);
         if(!importRes.has_value()){
             if(!reused)
                 this.rollbackLastWriteBackEntry();
@@ -638,24 +682,23 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
                 this.rollbackLastWriteBackEntry();
                 return false;
             }
-            GpuTaskDesc upDesc;
-            upDesc.setIdentity(FormatDualUploadIdentityName("gpu_for_wb_init", gpuBuf.identity(), cast<u64>(entryIndex), 0ull))
-                .setMarkerLabel("gpu_for_wb_init")
-            ;
             GpuUploadBufferTaskDesc upTask;
             upTask.source = blobRes.value();
             upTask.destination = importRes.value();
             upTask.destinationOffsetBytes = 0u;
             BufferHandle mutableBuf = gpuBuf;
             upTask.finalState = ResolveOwnedDualBufferUploadFinalState(mutableBuf.deref().getCreationDescription());
-            const Expected<GpuTaskId> upTaskRes = this.m_graph.addUploadBufferTask(upDesc, upTask);
-            if(!upTaskRes.has_value()){
-                this.rollbackLastWriteBackEntry();
-                return false;
-            }
-            this.addTaskDependency(upTaskRes.value());
+            const Name identity = FormatDualUploadIdentityName("gpu_for_wb_init", gpuBuf.identity(), cast<u64>(entryIndex), 0ull);
+            this.stageBufferUpload(GpuPassBufferUpload(identity, "gpu_for_wb_init", upTask));
         }
+        ++this.m_newWriteBackCount;
         return true;
+    }
+
+    private b8 prepared(in b8 success){
+        if(!success)
+            this.markResourcePreparationFailed();
+        return success;
     }
 
     public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> hostDst, in b8 uploadInitial){
@@ -663,7 +706,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         if(hostDst.empty())
             return handle;
         mut Device device = this.m_graphics.getDevice();
-        if(!EnsureWriteBackStateAllocated(this.m_writeBackState, device))
+        if(!this.prepared(EnsureWriteBackStateAllocated(this.m_writeBackState, device)))
             return handle;
         b8 allocOk = false;
         {
@@ -671,9 +714,9 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             const FutexGuard lock = AcquireFutex(wbState.mutex);
             allocOk = AllocateWriteBackEntry<T>(device, hostDst, wbState.pendingWriteBacks, handle);
         }
-        if(!allocOk)
+        if(!this.prepared(allocOk))
             return handle;
-        if(!this.finalizeGraphWriteBackEntry<T>(handle.entryIndex, handle.reused, hostDst, uploadInitial))
+        if(!this.prepared(this.finalizeGraphWriteBackEntry<T>(handle.entryIndex, handle.reused, hostDst, uploadInitial)))
             return GpuWriteBackSpanHandle<T>();
         return handle;
     }
@@ -683,7 +726,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         if(hostDst.empty())
             return handle;
         mut Device device = this.m_graphics.getDevice();
-        if(!EnsureWriteBackStateAllocated(this.m_writeBackState, device))
+        if(!this.prepared(EnsureWriteBackStateAllocated(this.m_writeBackState, device)))
             return handle;
         b8 allocOk = false;
         {
@@ -691,9 +734,9 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             const FutexGuard lock = AcquireFutex(wbState.mutex);
             allocOk = AllocateWriteBackBufferEntry<T>(device, hostDst, wbState.pendingWriteBacks, handle);
         }
-        if(!allocOk)
+        if(!this.prepared(allocOk))
             return handle;
-        if(!this.finalizeGraphWriteBackEntry<T>(handle.entryIndex, handle.reused, hostDst, uploadInitial))
+        if(!this.prepared(this.finalizeGraphWriteBackEntry<T>(handle.entryIndex, handle.reused, hostDst, uploadInitial)))
             return GpuWriteBackBufferHandle<T>();
         return handle;
     }
@@ -703,7 +746,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         if(hostDst.empty())
             return handle;
         mut Device device = this.m_graphics.getDevice();
-        if(!EnsureWriteBackStateAllocated(this.m_writeBackState, device))
+        if(!this.prepared(EnsureWriteBackStateAllocated(this.m_writeBackState, device)))
             return handle;
         b8 allocOk = false;
         {
@@ -711,9 +754,9 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             const FutexGuard lock = AcquireFutex(wbState.mutex);
             allocOk = AllocateWriteBackRawEntry(device, hostDst, wbState.pendingWriteBacks, handle);
         }
-        if(!allocOk)
+        if(!this.prepared(allocOk))
             return handle;
-        if(!this.finalizeGraphWriteBackEntry<u8>(handle.entryIndex, handle.reused, hostDst, uploadInitial))
+        if(!this.prepared(this.finalizeGraphWriteBackEntry<u8>(handle.entryIndex, handle.reused, hostDst, uploadInitial)))
             return GpuWriteBackRawHandle();
         return handle;
     }
@@ -723,7 +766,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         if(hostBool.empty())
             return handle;
         mut Device device = this.m_graphics.getDevice();
-        if(!EnsureWriteBackStateAllocated(this.m_writeBackState, device))
+        if(!this.prepared(EnsureWriteBackStateAllocated(this.m_writeBackState, device)))
             return handle;
         b8 allocOk = false;
         {
@@ -731,13 +774,13 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             const FutexGuard lock = AcquireFutex(wbState.mutex);
             allocOk = AllocateWriteBackBoolEntry(device, hostBool, wbState.pendingWriteBacks, handle);
         }
-        if(!allocOk)
+        if(!this.prepared(allocOk))
             return handle;
         u32 initVal = 0u;
         if(hostBool[0u])
             initVal = 1u;
         Array<u32, 1u> initArr(initVal);
-        if(!this.finalizeGraphWriteBackEntry<u32>(handle.entryIndex, handle.reused, Span<u32>(initArr), uploadInitial))
+        if(!this.prepared(this.finalizeGraphWriteBackEntry<u32>(handle.entryIndex, handle.reused, Span<u32>(initArr), uploadInitial)))
             return GpuWriteBackBoolHandle();
         return handle;
     }
@@ -745,7 +788,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     public GpuWriteBackSpanHandle<f32> stageWriteBackSimdFloat4(mut VectorSingle hostVec, in b8 uploadInitial){
         GpuWriteBackSpanHandle<f32> handle;
         mut Device device = this.m_graphics.getDevice();
-        if(!EnsureWriteBackStateAllocated(this.m_writeBackState, device))
+        if(!this.prepared(EnsureWriteBackStateAllocated(this.m_writeBackState, device)))
             return handle;
         const u64 hostAddr = GpuSimdFloat4Address(hostVec);
         b8 allocOk = false;
@@ -759,11 +802,11 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
                 handle
             );
         }
-        if(!allocOk)
+        if(!this.prepared(allocOk))
             return handle;
         Array<f32, 4u> initArr;
         GpuUnpackSimdFloat4(hostVec, initArr);
-        if(!this.finalizeGraphWriteBackEntry<f32>(handle.entryIndex, handle.reused, Span<f32>(initArr), uploadInitial))
+        if(!this.prepared(this.finalizeGraphWriteBackEntry<f32>(handle.entryIndex, handle.reused, Span<f32>(initArr), uploadInitial)))
             return GpuWriteBackSpanHandle<f32>();
         return handle;
     }
@@ -771,7 +814,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     public GpuWriteBackSpanHandle<f64> stageWriteBackSimdDouble4(mut VectorDouble hostVec, in b8 uploadInitial){
         GpuWriteBackSpanHandle<f64> handle;
         mut Device device = this.m_graphics.getDevice();
-        if(!EnsureWriteBackStateAllocated(this.m_writeBackState, device))
+        if(!this.prepared(EnsureWriteBackStateAllocated(this.m_writeBackState, device)))
             return handle;
         const u64 hostAddr = GpuSimdDouble4Address(hostVec);
         b8 allocOk = false;
@@ -785,11 +828,11 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
                 handle
             );
         }
-        if(!allocOk)
+        if(!this.prepared(allocOk))
             return handle;
         Array<f64, 4u> initArr;
         GpuUnpackSimdDouble4(hostVec, initArr);
-        if(!this.finalizeGraphWriteBackEntry<f64>(handle.entryIndex, handle.reused, Span<f64>(initArr), uploadInitial))
+        if(!this.prepared(this.finalizeGraphWriteBackEntry<f64>(handle.entryIndex, handle.reused, Span<f64>(initArr), uploadInitial)))
             return GpuWriteBackSpanHandle<f64>();
         return handle;
     }
@@ -926,15 +969,30 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         this.m_extraAccepted.clear();
         this.m_extraDiscarded.clear();
         this.m_extraDependencies.clear();
+        this.m_bufferUploads.clear();
+        this.m_textureUploads.clear();
         this.m_extraExternalDependencies.clear();
         this.m_extraSubmissionUses.clear();
         this.m_cpuDependencyConfigFailed = false;
         this.m_specializationConfigFailed = false;
         this.m_resourcePreparationFailed = false;
         this.m_registeredTokenHook = false;
+        this.m_newWriteBackCount = 0u;
+    }
+
+    public b8 canSubmit()const{
+        return !this.m_accelStructConfigFailed && !this.m_cpuDependencyConfigFailed && !this.m_specializationConfigFailed && !this.m_resourcePreparationFailed;
+    }
+
+    private void rollbackSubmissionWriteBacks(){
+        while(this.m_newWriteBackCount > 0u){
+            this.rollbackLastWriteBackEntry();
+            --this.m_newWriteBackCount;
+        }
     }
 
     private void discardPendingPerSubmissionHooksAndResetLastTask(){
+        this.rollbackSubmissionWriteBacks();
         for(usize i = 0u; i < this.m_extraDiscarded.size(); ++i)
             this.m_extraDiscarded[i]();
         this.clearPerSubmissionState();
@@ -947,7 +1005,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         in b8 requireBindSucceeded,
         in LaunchFnT launchFn
     ){
-        if(this.m_accelStructConfigFailed || this.m_cpuDependencyConfigFailed || this.m_specializationConfigFailed || this.m_resourcePreparationFailed){
+        if(!this.canSubmit()){
             this.discardPendingPerSubmissionHooksAndResetLastTask();
             return MakeUnexpected(Failure());
         }
@@ -964,7 +1022,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             this.discardPendingPerSubmissionHooksAndResetLastTask();
             return MakeUnexpected(Failure());
         }
-        const Expected<GpuTaskId> submitted = this.m_graph.addPayloadTask(
+        const Expected<GpuTaskId> submitted = this.m_graph.addPayloadTaskWithUploads(
             desc,
             GpuGraphDirectPassTask<CacheT, ContextT, LaunchFnT>(
                 recordStateRes.value(),
@@ -995,10 +1053,13 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
                 this.m_withContextFn,
                 variantName,
                 launchFn
-            )
+            ),
+            Span<GpuPassBufferUpload>(this.m_bufferUploads),
+            Span<GpuPassTextureUpload>(this.m_textureUploads)
         );
         if(!submitted.has_value()){
             if(recordStateRes.value().deref().didDiscard){
+                this.rollbackSubmissionWriteBacks();
                 this.clearPerSubmissionState();
                 this.m_lastSubmittedTask = Optional<GpuTaskId>();
             }
@@ -1012,7 +1073,12 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     }
 
     public Expected<GpuTaskId> submitCpuCompletedBarrier(){
-        if(this.m_accelStructConfigFailed || this.m_cpuDependencyConfigFailed || this.m_specializationConfigFailed || this.m_resourcePreparationFailed){
+        if(!this.m_bufferUploads.empty() || !this.m_textureUploads.empty() || !this.m_extraAccepted.empty() || !this.m_extraDiscarded.empty()){
+            return this.submitBatchUses(this.buildBaseUses(), lambda[](mut ContextT cmd, in GpuTaskRecordContext context) -> b8{
+                return true;
+            });
+        }
+        if(!this.canSubmit()){
             this.discardPendingPerSubmissionHooksAndResetLastTask();
             return MakeUnexpected(Failure());
         }

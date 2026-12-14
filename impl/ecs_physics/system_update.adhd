@@ -313,7 +313,7 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
             this.m_preStepCallback.value()(world, this.m_physicsWorld, fixedDt);
 
         const b8 writeBackCharacters = isFinalStep && !interpolateTransforms;
-        StepEcsPhysicsSubsystemBridges(
+        if(!StepEcsPhysicsSubsystemBridges(
             world,
             this.m_physicsWorld,
             this.m_entityRecords,
@@ -338,7 +338,8 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
             this.m_syncScratch,
             this.m_assetCache,
             this.m_gpuDispatcher
-        );
+        ))
+            return MakeUnexpected(CpuTaskAdmissionError::Aborting);
 
         const Timer stepStart = TimerNow();
         b8 gpuEnvOk = true;
@@ -362,7 +363,8 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
         }
         if(gpuResidentNoReadbackActive && gpuEnvOk && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, zeroRbBodyMode)){
             usedGpuResidentNoReadback = true;
-            this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt, zeroRbBodyMode);
+            if(!this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt, zeroRbBodyMode))
+                return MakeUnexpected(CpuTaskAdmissionError::Aborting);
             if(hasDrivenKinematic)
                 AdvanceDrivenKinematicBodySimsAfterGpuStep(this.m_syncScratch.drivenKinematicEntries, fixedDt, subStepCount, this.m_physicsWorld);
             b8 populatedMoveEvents = false;
@@ -376,13 +378,17 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
         else if(gpuResidentHybridActive && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, hybridStepMode)){
             usedGpuResidentNoReadback = false;
             this.m_gpuDispatcher.clearEnvSplashPending();
-            this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt, hybridToiMode);
+            if(!this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt, hybridToiMode))
+                return MakeUnexpected(CpuTaskAdmissionError::Aborting);
             this.m_physicsWorld.m_bodyMoveEvents.clear();
             b8 populatedMoveEvents = false;
-            if(this.m_gpuDispatcher.syncGpuResidentToWorldAndReadbackEvents(this.m_physicsWorld, this.m_gpuResidentEventsScratch))
-                this.processGpuResidentStepEvents(fixedDt, true, false, populatedMoveEvents);
+            if(!this.m_gpuDispatcher.syncGpuResidentToWorldAndReadbackEvents(this.m_physicsWorld, this.m_gpuResidentEventsScratch))
+                return MakeUnexpected(CpuTaskAdmissionError::Aborting);
+            this.processGpuResidentStepEvents(fixedDt, true, false, populatedMoveEvents);
         }
         else{
+            if(this.m_gpuDispatcher.hasUncommittedSimulationStep())
+                return MakeUnexpected(CpuTaskAdmissionError::Aborting);
             usedGpuResidentNoReadback = false;
             this.m_gpuEventDecoder.clearPairs();
             this.m_gpuDispatcher.clearEnvSplashPending();
@@ -411,7 +417,8 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
                     FinalizeEcsFluidStepEvents(this.m_bodyIndexToEntity, this.m_syncScratch);
                 }
             }
-            StepWorldWithGpu(this.m_physicsWorld, this.m_gpuDispatcher, fixedDt, subStepCount);
+            if(!StepWorldWithGpu(this.m_physicsWorld, this.m_gpuDispatcher, fixedDt, subStepCount))
+                return MakeUnexpected(CpuTaskAdmissionError::Aborting);
         }
         this.m_lastStepMs = DurationInMS<f64>(TimerNow(), stepStart);
 

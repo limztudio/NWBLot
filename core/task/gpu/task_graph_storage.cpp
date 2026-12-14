@@ -77,6 +77,45 @@ void GpuTaskGraph::TaskPayloadDestroyScope::activateWithinLock()noexcept{
     m_active = true;
 }
 
+GpuTaskGraph::UploadTaskRollback::UploadTaskRollback(GpuTaskGraph& graph)noexcept
+    : m_graph(graph)
+    , m_firstTask(graph.m_tasks.size())
+    , m_revision(graph.m_declarationRevision)
+    , m_hadPayloads(graph.m_hasTaskPayloads)
+    , m_hadNonTrivialPayloads(graph.m_hasNonTrivialTaskPayloads)
+    , m_hadDiscardCallbacks(graph.m_hasDiscardCallbacks)
+{}
+
+GpuTaskGraph::UploadTaskRollback::~UploadTaskRollback()noexcept(false){
+    if(m_committed || m_graph.m_tasks.size() == m_firstTask)
+        return;
+
+    ScopeExit restore([&]()noexcept{
+        for(usize i = m_graph.m_tasks.size(); i > m_firstTask; --i){
+            const GpuTaskNode& task = m_graph.m_tasks[i - 1u];
+            if(task.payload && task.destroyPayload)
+                task.destroyPayload(m_graph.m_arena, task.payload);
+        }
+        const GpuTaskNode& first = m_graph.m_tasks[m_firstTask];
+        m_graph.m_markerText.resize(first.markerLabelOffset);
+        m_graph.m_dependencies.resize(first.dependencyOffset);
+        m_graph.m_externalDependencies.resize(first.externalDependencyOffset);
+        m_graph.m_resourceUses.resize(first.resourceUseOffset);
+        m_graph.m_resourceVersionUses.resize(first.resourceVersionUseOffset);
+        m_graph.m_tasks.resize(m_firstTask);
+        m_graph.m_publishedTaskCount = static_cast<u32>(m_firstTask);
+        m_graph.m_declarationRevision = m_revision;
+        m_graph.m_hasTaskPayloads = m_hadPayloads;
+        m_graph.m_hasNonTrivialTaskPayloads = m_hadNonTrivialPayloads;
+        m_graph.m_hasDiscardCallbacks = m_hadDiscardCallbacks;
+    });
+    for(usize i = m_graph.m_tasks.size(); i > m_firstTask; --i){
+        const GpuTaskNode& task = m_graph.m_tasks[i - 1u];
+        if(task.payload && task.discardPayload)
+            task.discardPayload(task.payload);
+    }
+}
+
 void* GpuTaskGraph::allocatePooledTaskPayloadSlow(const usize byteSize, const usize alignment){
     const usize alignMask = alignment - 1u;
     if(m_payloadPoolCurrentBlock < m_payloadPoolBlocks.size()){

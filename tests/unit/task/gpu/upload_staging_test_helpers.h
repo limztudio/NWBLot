@@ -52,6 +52,13 @@ namespace Tests::GpuUploadStagingUnitHelpers{
     return scheduler.wait();
 }
 
+template<typename UploadT>
+struct PendingUpload final{
+    Name identity;
+    AStringView markerLabel;
+    UploadT upload;
+};
+
 [[nodiscard]] inline b8 VerifySingleCopyAndZeroCopyUploadsForBuffersAndTextures(){
     Tests::GraphicsUnitHelpers::HeadlessDeviceSession session(1u);
     Core::GraphicsBackend::Device* const device = session.device();
@@ -160,15 +167,41 @@ namespace Tests::GpuUploadStagingUnitHelpers{
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_upload/up_copy")).setMarkerLabel(AStringView("Up Copy")),
         Core::GpuUploadBufferTaskDesc{ .source = *copyBlob, .destination = *copyBufRes, .finalState = Core::ResourceStates::CopySource }
     );
-    const auto uploadZeroTask = graph.addUploadBufferTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_upload/up_zero")).setMarkerLabel(AStringView("Up Zero")),
-        Core::GpuUploadBufferTaskDesc{ .source = zeroAlloc->blob, .destination = *zeroBufRes, .finalState = Core::ResourceStates::CopySource }
-    );
-    const auto uploadTexTask = graph.addUploadTextureTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_upload/up_tex")).setMarkerLabel(AStringView("Up Tex")),
-        Core::GpuUploadTextureTaskDesc{ .source = texAlloc->blob, .destination = *texRes, .rowPitch = s_TexRowPitch, .finalState = Core::ResourceStates::CopySource }
-    );
-    if(!uploadCopyTask || !uploadZeroTask || !uploadTexTask)
+    if(!uploadCopyTask)
+        return false;
+
+    const PendingUpload<Core::GpuUploadBufferTaskDesc> zero{
+        Name("tests/gpu_upload/up_zero"), AStringView("Up Zero"),
+        { .source = zeroAlloc->blob, .destination = *zeroBufRes, .finalState = Core::ResourceStates::CopySource }
+    };
+    const PendingUpload<Core::GpuUploadTextureTaskDesc> texture{
+        Name("tests/gpu_upload/up_tex"), AStringView("Up Tex"),
+        { .source = texAlloc->blob, .destination = *texRes, .rowPitch = s_TexRowPitch, .finalState = Core::ResourceStates::CopySource }
+    };
+    const Span<const PendingUpload<Core::GpuUploadBufferTaskDesc>> buffers(&zero, 1u);
+    const Span<const PendingUpload<Core::GpuUploadTextureTaskDesc>> textures(&texture, 1u);
+    const u64 revision = Core::GpuTaskGraph::DeclarationReadView(graph).declarationRevision();
+    struct UploadBarrier final{
+        [[nodiscard]] Core::GpuTaskCommandRequirements commandRequirements()const noexcept{
+            return { .requiredCapabilities = Core::GpuQueueCapability::Transfer };
+        }
+
+        [[nodiscard]] b8 record(Core::CommandList&, const Core::GpuTaskRecordContext&)const noexcept{
+            return true;
+        }
+    };
+    Core::GpuTaskDesc consumer;
+    consumer.setDependency(*uploadCopyTask);
+    if(graph.addPayloadTaskWithUploads(consumer, UploadBarrier{}, buffers, textures))
+        return false;
+    {
+        const Core::GpuTaskGraph::DeclarationReadView declarations(graph);
+        if(declarations.taskCount() != 1u || declarations.declarationRevision() != revision)
+            return false;
+    }
+    consumer.setIdentity(Name("tests/gpu_upload/consumer")).setMarkerLabel(AStringView("Upload consumer"));
+    const auto uploads = graph.addPayloadTaskWithUploads(consumer, UploadBarrier{}, buffers, textures);
+    if(!uploads)
         return false;
 
     if(
@@ -177,11 +210,11 @@ namespace Tests::GpuUploadStagingUnitHelpers{
             Core::GpuReadbackBufferTaskDesc().setSource(*copyBufRes).setStagingBuffer(*rbCopyBuf).setDataSizeBytes(s_BufferBytes)
         )
         || !graph.addReadbackBufferTask(
-            Core::GpuTaskDesc().setIdentity(Name("tests/gpu_upload/rb_zero")).setMarkerLabel(AStringView("RB Zero")).setDependencies(Span<const Core::GpuTaskId>(&*uploadZeroTask, 1u)),
+            Core::GpuTaskDesc().setIdentity(Name("tests/gpu_upload/rb_zero")).setMarkerLabel(AStringView("RB Zero")).setDependencies(Span<const Core::GpuTaskId>(&*uploads, 1u)),
             Core::GpuReadbackBufferTaskDesc().setSource(*zeroBufRes).setStagingBuffer(*rbZeroCopyBuf).setDataSizeBytes(s_BufferBytes)
         )
         || !graph.addReadbackTextureTask(
-            Core::GpuTaskDesc().setIdentity(Name("tests/gpu_upload/rb_tex")).setMarkerLabel(AStringView("RB Tex")).setDependencies(Span<const Core::GpuTaskId>(&*uploadTexTask, 1u)),
+            Core::GpuTaskDesc().setIdentity(Name("tests/gpu_upload/rb_tex")).setMarkerLabel(AStringView("RB Tex")).setDependencies(Span<const Core::GpuTaskId>(&*uploads, 1u)),
             Core::GpuReadbackTextureTaskDesc().setSource(*texRes).setStagingTexture(*rbStagingTex)
         )
     )

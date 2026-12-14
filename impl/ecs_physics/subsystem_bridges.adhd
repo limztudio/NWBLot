@@ -14,7 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void StepEcsPhysicsSubsystemBridges(
+b8 StepEcsPhysicsSubsystemBridges(
     mut World world,
     mut PhysicsWorld physicsWorld,
     in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
@@ -1067,9 +1067,10 @@ void StepEcsPhysicsSubsystemBridges(
             }
         }
         scratch.softBodyPairwiseEntriesScratch.clear();
+        b8 softBodySyncFailed = false;
         softView.each(
-            lambda[in dt, in softGravityW, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in softOwnerCount, in gpuSoftReady, in softEnvGpuSupported, in wantSoftBodyImpactEvents, in softScopedRef, in softRecordsRef, in softOwnersRef, in softShapeOwnersRef, in softAssetManagerRef, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch, mut gpuDispatcher](in EntityID entity, mut SoftBodyComponent sb) -> void{
-                if(!sb.enabled)
+            lambda[mut softBodySyncFailed, in dt, in softGravityW, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in softOwnerCount, in gpuSoftReady, in softEnvGpuSupported, in wantSoftBodyImpactEvents, in softScopedRef, in softRecordsRef, in softOwnersRef, in softShapeOwnersRef, in softAssetManagerRef, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch, mut gpuDispatcher](in EntityID entity, mut SoftBodyComponent sb) -> void{
+                if(softBodySyncFailed || !sb.enabled)
                     return;
                 mut EcsSoftBodySyncState syncState = scratch.softBodySyncStates.try_emplace(entity, EcsSoftBodySyncState()).first.value();
                 if(sb.softBodyAsset.valid()){
@@ -1083,6 +1084,7 @@ void StepEcsPhysicsSubsystemBridges(
                             sb.dirty = false;
                             return;
                         }
+                        gpuDispatcher.invalidateSoftBodyGpuInstance(entity.id);
                         sb.softBody = loadedSb;
                         sb.softBody.setWorldSpaceBaked(false);
                         syncState.syncedSoftBodyAsset = wantSbAsset;
@@ -1171,8 +1173,10 @@ void StepEcsPhysicsSubsystemBridges(
                             !EcsTransformsNearlyEqual(syncState.appliedWorldPose, worldPose.transform)
                             || !EcsVec4NearlyEqual(VectorSingle(syncState.appliedWorldScale), signedScale, 1.0e-5f)
                         ){
-                            if(gpuDispatcher.isSoftBodyGpuDirtyCpu(entity.id))
-                                gpuDispatcher.syncSoftBodyGpuToCpu(entity.id, sb.softBody);
+                            if(!gpuDispatcher.prepareSoftBodyCpuWrite(entity.id, sb.softBody)){
+                                softBodySyncFailed = true;
+                                return;
+                            }
                             const VectorSingle oldPos(syncState.appliedWorldPose.position);
                             const VectorSingle oldRot = SafeNormalizeQuat(VectorSingle(syncState.appliedWorldPose.rotation));
                             const VectorSingle oldScale(syncState.appliedWorldScale);
@@ -1271,9 +1275,9 @@ void StepEcsPhysicsSubsystemBridges(
                     }
                 }
                 if(!steppedOnGpu){
-                    if(gpuDispatcher.isSoftBodyGpuDirtyCpu(entity.id)){
-                        gpuDispatcher.syncSoftBodyGpuToCpu(entity.id, sb.softBody);
-                        gpuDispatcher.invalidateSoftBodyGpuInstance(entity.id);
+                    if(!gpuDispatcher.prepareSoftBodyCpuWrite(entity.id, sb.softBody)){
+                        softBodySyncFailed = true;
+                        return;
                     }
                     sb.softBody.applyEnvironment(physicsWorld, envScratch, softGravityW, dt);
                     sb.softBody.step(physicsWorld, dt);
@@ -1310,6 +1314,8 @@ void StepEcsPhysicsSubsystemBridges(
                     scratch.frameSoftBodyImpactEvents.push_back(impEv);
                 }
             });
+        if(softBodySyncFailed)
+            return false;
         const usize activeSoftCount = scratch.softBodyPairwiseEntriesScratch.size();
         if(activeSoftCount >= 2u && dt > 0.0f){
             for(usize i = 0u; i < activeSoftCount; ++i){
@@ -1372,10 +1378,12 @@ void StepEcsPhysicsSubsystemBridges(
                         entryB.isSleeping = sbB.softBody.isSleeping;
                         continue;
                     }
-                    if(gpuDispatcher.isSoftBodyGpuDirtyCpu(entryA.entity.id))
-                        gpuDispatcher.syncSoftBodyGpuToCpu(entryA.entity.id, sbA.softBody);
-                    if(gpuDispatcher.isSoftBodyGpuDirtyCpu(entryB.entity.id))
-                        gpuDispatcher.syncSoftBodyGpuToCpu(entryB.entity.id, sbB.softBody);
+                    if(entryA.steppedOnGpu && !gpuDispatcher.prepareSoftBodyCpuWrite(entryA.entity.id, sbA.softBody))
+                        return false;
+                    if(entryB.steppedOnGpu && !gpuDispatcher.prepareSoftBodyCpuWrite(entryB.entity.id, sbB.softBody))
+                        return false;
+                    entryA.steppedOnGpu = false;
+                    entryB.steppedOnGpu = false;
                     if(sbA.softBody.isSleeping){
                         sbA.softBody.wake();
                         entryA.isSleeping = false;
@@ -1765,6 +1773,7 @@ void StepEcsPhysicsSubsystemBridges(
     else if(!scratch.failedFractureAssets.empty()){
         scratch.failedFractureAssets.clear();
     }
+    return true;
 }
 
 

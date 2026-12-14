@@ -293,6 +293,22 @@ b8 TryEvaluateExprConstant(const Expr* expr, const SymbolTable& symbols, const u
     }
 }
 
+b8 TryEvaluateLaunchInteger(const Expr* expr, const SymbolTable& symbols, const MStringView baseType, GpuSpanDetail::LaunchInteger& outVal)noexcept{
+    i64 value = 0;
+    if(!TryEvaluateExprConstant(expr, symbols, value))
+        return false;
+    const BuiltinScalarTypeInfo* info = BuiltinTypeSemantics::FindBuiltinScalarType(baseType);
+    if(!info || !info->isInteger)
+        return false;
+    if(expr->kind == ExprKind::Cast && info->byteSize < sizeof(u64)){
+        const u32 shift = static_cast<u32>((sizeof(u64) - info->byteSize) * 8u);
+        const u64 bits = static_cast<u64>(value) << shift;
+        value = info->isSigned ? static_cast<i64>(bits) >> shift : static_cast<i64>(bits >> shift);
+    }
+    outVal = { static_cast<u64>(value), info->isSigned && value < 0 };
+    return true;
+}
+
 b8 TryEvaluateFloatExprConstant(const Expr* const expr, const SymbolTable& symbols, const u32 depth, f64& outVal)noexcept{
     if(!expr || depth > 16u)
         return false;

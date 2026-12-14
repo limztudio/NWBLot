@@ -141,8 +141,41 @@ class SoftBodyGpuDeformDispatchItem{
     public u32 cornerCount = 0u;
     public u32 meshletCount = 0u;
     public u32 particleOffset = 0u;
+    public u32 particleCount = 0u;
     public SoftBodyDeformTransformParams worldToLocal;
     public b8 usesExternalParticles = false;
+}
+
+class SoftBodyParticleUploadRange{
+    public usize offset = 0u;
+    public usize count = 0u;
+}
+
+b8 AppendSoftBodyParticleUpload(
+    in SoftBodyGpuDeformDispatchItem item,
+    in GpuDispatchOutcome outcome,
+    in usize frameParticleCount,
+    mut Vector<SoftBodyParticleUploadRange> ranges
+){
+    if(outcome == GpuDispatchOutcome::CpuCompleted)
+        return !item.usesExternalParticles;
+    if(outcome != GpuDispatchOutcome::GpuScheduled)
+        return false;
+    if(item.usesExternalParticles)
+        return true;
+    const usize offset = item.particleOffset;
+    const usize count = item.particleCount;
+    if(count == 0u || offset > frameParticleCount || count > frameParticleCount - offset)
+        return false;
+    if(!ranges.empty() && ranges.back().offset + ranges.back().count == offset){
+        ranges.back().count += count;
+        return true;
+    }
+    SoftBodyParticleUploadRange range;
+    range.offset = offset;
+    range.count = count;
+    ranges.push_back(range);
+    return true;
 }
 
 

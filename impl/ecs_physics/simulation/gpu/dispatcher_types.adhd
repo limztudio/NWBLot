@@ -872,6 +872,12 @@ GpuPhysicsShapeMaterial PackGpuShapeMaterial(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+enum<u8> PhysicsGpuStepResult{
+    Unavailable,
+    Completed,
+    FailedAfterStep
+}
+
 enum<u8> PhysicsResidentBodyOutReadbackMode{
     None,
     SyncImmediate,

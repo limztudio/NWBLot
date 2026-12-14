@@ -432,11 +432,8 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
         if(expr.lhs && expr.lhs->kind == ExprKind::Identifier && isUnshadowedTypeScopeAccess(scope, expr.lhs->text)){
             const MStringView resolvedBaseType = m_symbols.resolveBaseTypeName(expr.lhs->text);
             const TemplateParamDecl* const scalarTp = FindTemplateParam(ownerClass, &method, expr.lhs->text);
-            const b8 isDeferredGpuTemplateScalarLimit = scalarTp
-                && scalarTp->interfaceBounds.empty()
-                && ((method.isGpuKernel && !method.templateParams.empty())
-                    || (ownerClass && ownerClass->isGpuPipeline && !ownerClass->templateParams.empty()));
-            if((BuiltinTypeSemantics::IsNumericScalarType(resolvedBaseType) || isDeferredGpuTemplateScalarLimit)
+            const b8 isDeferredScalarLimit = scalarTp && canDeferTemplateOperator(ownerClass, method, *scalarTp);
+            if((BuiltinTypeSemantics::IsNumericScalarType(resolvedBaseType) || isDeferredScalarLimit)
                 && expr.lhs->callTemplateArgs.empty()
                 && BuiltinTypeSemantics::TryMapScalarLimitMember(expr.text)){
                 if(isMutationTarget){
@@ -592,10 +589,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 ok = false;
             }
             else if(const TemplateParamDecl* lhsTp = FindTemplateParam(ownerClass, &method, lhsBaseType)){
-                const b8 deferUnconstrainedGpuTemplateOp = lhsTp->interfaceBounds.empty()
-                    && ((method.isGpuKernel && !method.templateParams.empty())
-                        || (ownerClass && ownerClass->isGpuPipeline && !ownerClass->templateParams.empty()));
-                if(!deferUnconstrainedGpuTemplateOp){
+                if(!canDeferTemplateOperator(ownerClass, method, *lhsTp)){
                     reportError(errors, expr.span, "indexing custom class, interface, or template parameter requires 'operator[]' to be defined");
                     ok = false;
                 }
@@ -702,10 +696,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                     ok = false;
                 }
                 else if(const TemplateParamDecl* lhsTp = FindTemplateParam(ownerClass, &method, lhsType)){
-                    const b8 deferUnconstrainedGpuTemplateOp = lhsTp->interfaceBounds.empty()
-                        && ((method.isGpuKernel && !method.templateParams.empty())
-                            || (ownerClass && ownerClass->isGpuPipeline && !ownerClass->templateParams.empty()));
-                    if(!deferUnconstrainedGpuTemplateOp){
+                    if(!canDeferTemplateOperator(ownerClass, method, *lhsTp)){
                         reportError(errors, expr.span, "unary operator is not defined on operand type");
                         ok = false;
                     }

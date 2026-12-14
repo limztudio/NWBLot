@@ -224,6 +224,7 @@ void PhysicsGpuDispatcherState::invalidateWorldCaches(){
     this.m_sleepingShapeGpuValid = false;
     this.m_gpuResidentValid = false;
     this.m_gpuResidentDirtyCpu = false;
+    this.m_uncommittedSimulationStep = QueueSubmissionToken();
     this.m_resPrevPoseValid = false;
     this.m_pendingResidentKinematicPatches.clear();
     this.m_gpuResidentBodyCount = 0u;

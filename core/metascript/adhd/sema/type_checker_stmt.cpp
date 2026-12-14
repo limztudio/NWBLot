@@ -6,6 +6,7 @@
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 
 #include "type_checker.h"
+#include "const_eval.h"
 #include "type_utils.h"
 #include "return_statement_checker.h"
 #include "local_variable_checker.h"
@@ -2444,10 +2445,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     reportError(errors, initStmt->expr->span, "'gpu_for' start expression must have an integer scalar type");
                     ok = false;
                 }
-                i64 initConstVal = -1;
-                const b8 initKnown = TryEvaluateExprConstant(initStmt->expr, m_symbols, 0u, nullptr, initConstVal);
+                GpuSpanDetail::LaunchInteger start{};
+                const b8 initKnown = TryEvaluateLaunchInteger(initStmt->expr, m_symbols, startBase, start);
                 stmt.gpuForStarts[axis] = initStmt->expr;
-                stmt.gpuForNeedsStartParam[axis] = !initKnown || initConstVal != 0;
+                stmt.gpuForNeedsStartParam[axis] = !initKnown || start.bits != 0u;
 
                 TypeRef* idxTypeRef = initStmt->varType;
                 if(idxTypeRef->isAuto){
@@ -2473,7 +2474,16 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 }
                 axisIdxTypeRefs[axis] = idxTypeRef;
                 axisIdxBases[axis] = idxBase;
+                const BuiltinScalarTypeInfo* idxInfo = BuiltinTypeSemantics::FindBuiltinScalarType(idxBase);
+                const u64 idxMax = idxInfo ? static_cast<u64>(idxInfo->maxIntValue) : 0u;
+                const b8 validStart = initKnown && idxInfo && start.fits(idxInfo->minIntValue, idxMax);
+                if(initKnown && idxInfo && !validStart){
+                    reportError(errors, initStmt->expr->span, "'gpu_for' start does not fit the loop variable type");
+                    ok = false;
+                }
 
+                GpuSpanDetail::LaunchInteger end{};
+                b8 endKnown = false;
                 const b8 validCond = condExpr
                     && condExpr->kind == ExprKind::Binary
                     && (condExpr->op == TokenType::Less || condExpr->op == TokenType::LessEqual)
@@ -2491,6 +2501,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     if(!checkExpr(ownerClass, scope, false, method, *condExpr->rhs, errors))
                         ok = false;
                     const MStringView cntBase = inferExprBaseType(ownerClass, &method, *condExpr->rhs, scope);
+                    endKnown = TryEvaluateLaunchInteger(condExpr->rhs, m_symbols, cntBase, end);
                     if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
                         reportError(errors, condExpr->rhs->span, "'gpu_for' bound must be an integer scalar");
                         ok = false;
@@ -2515,7 +2526,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                             stepAmountExpr = stepExpr->rhs->lhs;
                     }
                 }
-                i64 stepConstVal = isIncStep ? 1 : 0;
+                u64 stepConstVal = isIncStep ? 1u : 0u;
                 if(!isIncStep && !stepAmountExpr){
                     reportError(errors, stepExpr ? stepExpr->span : stmt.span, "'gpu_for' step must be '++<index>', '<index>++', '<index> += <stride>', or '<index> = <index> + <stride>'");
                     ok = false;
@@ -2528,32 +2539,31 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         reportError(errors, stepAmountExpr->span, "'gpu_for' stride must have an integer scalar type");
                         ok = false;
                     }
-                    if(TryEvaluateExprConstant(stepAmountExpr, m_symbols, 0u, nullptr, stepConstVal)){
-                        if(stepConstVal <= 0){
+                    GpuSpanDetail::LaunchInteger step{};
+                    if(TryEvaluateLaunchInteger(stepAmountExpr, m_symbols, stepBase, step)){
+                        if(step.negative || !step.bits){
                             reportError(errors, stepAmountExpr->span, "'gpu_for' stride must be a positive integer");
                             ok = false;
                         }
-                        else if(stepConstVal != 1){
-                            stmt.gpuForSteps[axis] = stepAmountExpr;
-                            stmt.gpuForNeedsStepParam[axis] = true;
+                        else if(idxInfo && step.bits > idxMax){
+                            reportError(errors, stepAmountExpr->span, "'gpu_for' stride does not fit the loop variable type");
+                            ok = false;
                         }
+                        else
+                            stepConstVal = step.bits;
                     }
-                    else{
-                        stepConstVal = 0;
+                    if(stepConstVal != 1u){
                         stmt.gpuForSteps[axis] = stepAmountExpr;
                         stmt.gpuForNeedsStepParam[axis] = true;
                     }
                 }
 
-                i64 endConstVal = 0;
-                if(validCond && initKnown && stepConstVal > 0
-                    && TryEvaluateExprConstant(condExpr->rhs, m_symbols, 0u, nullptr, endConstVal)
-                    && endConstVal > initConstVal)
-                {
-                    const u64 distance = static_cast<u64>(endConstVal) - static_cast<u64>(initConstVal);
-                    const u64 lastTrip = (distance - static_cast<u64>(!stmt.gpuForInclusiveBound[axis])) / static_cast<u64>(stepConstVal);
-                    if(lastTrip >= Limit<u32>::s_Max){
-                        reportError(errors, condExpr->rhs->span, "'gpu_for' iteration count exceeds 32 bits on this axis");
+                if(validStart && endKnown && stepConstVal != 0u){
+                    const GpuSpanDetail::GpuForRange range = GpuSpanDetail::CheckGpuForRange(start, end, stepConstVal, stmt.gpuForInclusiveBound[axis], idxMax);
+                    if(range.countOverflow || range.indexOverflow){
+                        reportError(errors, condExpr->rhs->span, range.countOverflow
+                            ? "'gpu_for' iteration count exceeds 32 bits on this axis"
+                            : "'gpu_for' last index does not fit the loop variable type");
                         ok = false;
                     }
                 }
@@ -4629,13 +4639,23 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 rawIndexExpr = compAccess;
             }
 
-            if(axisIdxTypeRefs[axis] && axisIdxBases[axis] != BuiltinTypeSemantics::UInt32ScalarTypeName()){
+            const auto castIndex = [&](Expr* value, TypeRef* type){
                 Expr* castExpr = AllocateAstNode<Expr>(m_arena);
                 castExpr->kind = ExprKind::Cast;
-                castExpr->targetType = axisIdxTypeRefs[axis];
-                castExpr->lhs = rawIndexExpr;
+                castExpr->targetType = type;
+                castExpr->lhs = value;
                 castExpr->span = axisSpan;
-                rawIndexExpr = castExpr;
+                return castExpr;
+            };
+            const BuiltinScalarTypeInfo* idxInfo = BuiltinTypeSemantics::FindBuiltinScalarType(axisIdxBases[axis]);
+            const b8 wideIndex = idxInfo && idxInfo->byteSize > sizeof(u32);
+            TypeRef* arithmeticType = nullptr;
+            if(axisIdxTypeRefs[axis] && axisIdxBases[axis] != BuiltinTypeSemantics::UInt32ScalarTypeName()){
+                arithmeticType = AllocateAstNode<TypeRef>(m_arena);
+                arithmeticType->name = wideIndex ? BuiltinTypeSemantics::UInt64ScalarTypeName() : BuiltinTypeSemantics::UInt32ScalarTypeName();
+                arithmeticType->span = axisSpan;
+                if(wideIndex)
+                    rawIndexExpr = castIndex(rawIndexExpr, arithmeticType);
             }
 
             if(stmt.gpuForNeedsStepParam[axis] && !stepParamNames[axis].empty()){
@@ -4649,7 +4669,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 scaled->op = TokenType::Star;
                 scaled->text = "*";
                 scaled->lhs = rawIndexExpr;
-                scaled->rhs = stepIdent;
+                scaled->rhs = arithmeticType ? castIndex(stepIdent, arithmeticType) : stepIdent;
                 scaled->span = axisSpan;
                 rawIndexExpr = scaled;
             }
@@ -4664,11 +4684,14 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 shifted->kind = ExprKind::Binary;
                 shifted->op = TokenType::Plus;
                 shifted->text = "+";
-                shifted->lhs = startIdent;
+                shifted->lhs = arithmeticType ? castIndex(startIdent, arithmeticType) : startIdent;
                 shifted->rhs = rawIndexExpr;
                 shifted->span = axisSpan;
                 rawIndexExpr = shifted;
             }
+
+            if(arithmeticType && arithmeticType->name != axisIdxBases[axis])
+                rawIndexExpr = castIndex(rawIndexExpr, axisIdxTypeRefs[axis]);
 
             Stmt* idxDecl = AllocateAstNode<Stmt>(m_arena);
             idxDecl->kind = StmtKind::VarDecl;

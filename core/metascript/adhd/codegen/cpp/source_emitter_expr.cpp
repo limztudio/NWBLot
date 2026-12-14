@@ -1493,7 +1493,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     if(i > 1u)
                         out.append(", ");
                     if(kernel && (i - 1u) < dimCount){
-                        out.append("static_cast<::u32>(");
+                        out.append("::GpuSpanDetail::LaunchCount(");
                         if(expr.arguments[i]) emitExpr(out, *expr.arguments[i]);
                         out.push_back(')');
                     }
@@ -1568,12 +1568,15 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             const TypeRef* const cmdType = cmdExpr ? m_symbols.unwrapTypeAlias(cmdExpr->cachedTypeRef) : nullptr;
             const b8 batch = expr.isGpuGraphLaunch && cmdType && BuiltinTypeSemantics::IsGpuGraphBatchTypeName(m_symbols.resolveBaseTypeName(cmdType->name));
             const MStringView launchContext = batch ? "__adhd_batch" : "__adhd_cmd";
-            const auto emitLaunchContext = [&](){
+            const auto emitLaunchContext = [&](const b8 needsPass){
                 out.append("([&]()").append(lambdaExceptionSpec()).append("{ auto& ").append(launchContext).append(" = (");
                 emitExpr(out, *cmdExpr);
                 out.append("); ");
-                if(batch)
-                    out.append("auto& __adhd_cmd = __adhd_batch.pass(); ");
+                if(batch){
+                    out.append("if(!__adhd_batch.beginDispatch()) return false; ");
+                    if(needsPass)
+                        out.append("auto& __adhd_cmd = __adhd_batch.pass(); ");
+                }
             };
             const auto emitCpuCompletion = [&](){
                 out.append("return ");
@@ -1586,7 +1589,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 for(usize ci = 0u; ci < count; ++ci){
                     out.append("const ::u32 __adhd_cnt_");
                     AppendUnsignedDecimal(out, static_cast<u32>(ci));
-                    out.append(" = static_cast<::u32>(");
+                    out.append(" = ::GpuSpanDetail::LaunchCount(");
                     if((argStartCursor + ci) < expr.arguments.size() && expr.arguments[argStartCursor + ci])
                         emitExpr(out, *expr.arguments[argStartCursor + ci]);
                     else
@@ -1602,7 +1605,10 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
                 out.append("); ");
                 out.append("if(__adhd_total == 0u) ");
-                emitCpuCompletion();
+                if(batch)
+                    out.append("return __adhd_batch.submitEmpty(); ");
+                else
+                    emitCpuCompletion();
             };
 
             const b8 autoDispatch = kind == Expr::GpuKernelCallKind::DispatchAuto || kind == Expr::GpuKernelCallKind::DispatchAutoVariant;
@@ -1616,7 +1622,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 return effectivePipeline && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*effectivePipeline, m_symbols, nullptr, targetTmplParams, targetTmplArgs);
             };
             if(autoDispatch && cmdExpr && supportsCpuDispatch()){
-                emitLaunchContext();
+                emitLaunchContext(true);
 
                 usize autoCursor = expr.gpuTargetArgIndex() + 1u;
                 for(u32 vi = 0u; vi < variantArgCount; ++vi, ++autoCursor){
@@ -1929,12 +1935,10 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         hasWriteBackArgs = true;
                 }
             }
-            const b8 hasAnyAdaptation = hasCmdAdaptedArgs || indirectAdapt;
-            const b8 isDraw = kindDesc.isPipelineOnlyLaunch && !kindDesc.isMeshLaunch && !kindDesc.isRayLaunch;
-            const usize workAxisCount = hasAnyAdaptation && !isIndirect
-                ? (isDraw ? 2u : typedCastArgCount) : 0u;
+            const b8 hasAnyAdaptation = batch || hasCmdAdaptedArgs || indirectAdapt;
+            const usize workAxisCount = kindDesc.isDraw() && !isIndirect ? 2u : typedCastArgCount;
             if(hasAnyAdaptation){
-                emitLaunchContext();
+                emitLaunchContext(hasCmdAdaptedArgs || indirectAdapt);
                 if(workAxisCount > 0u)
                     emitLaunchCounts(workAxisCount);
                 if(indirectAdapt && indirectArg){
@@ -2020,7 +2024,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
                 for(usize k = 1u; k <= indirectScalarCount && (argCursor + k) < expr.arguments.size(); ++k){
                     comma();
-                    out.append("static_cast<::u32>(");
+                    out.append(k > 1u ? "::GpuSpanDetail::LaunchCount(" : "static_cast<::u32>(");
                     if(expr.arguments[argCursor + k])
                         emitExpr(out, *expr.arguments[argCursor + k]);
                     out.push_back(')');
@@ -2033,12 +2037,15 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             else{
                 for(usize i = 0u; i < typedCastArgCount && (argCursor + i) < expr.arguments.size(); ++i){
                     comma();
-                    if(i < workAxisCount){
+                    if(hasAnyAdaptation && i < workAxisCount){
                         out.append("__adhd_cnt_");
                         AppendUnsignedDecimal(out, static_cast<u32>(i));
                         continue;
                     }
-                    out.append((signedCastArgOffset >= 0 && static_cast<i32>(i) == signedCastArgOffset) ? "static_cast<::i32>(" : "static_cast<::u32>(");
+                    if(i < workAxisCount)
+                        out.append("::GpuSpanDetail::LaunchCount(");
+                    else
+                        out.append((signedCastArgOffset >= 0 && static_cast<i32>(i) == signedCastArgOffset) ? "static_cast<::i32>(" : "static_cast<::u32>(");
                     if(expr.arguments[argCursor + i])
                         emitExpr(out, *expr.arguments[argCursor + i]);
                     out.push_back(')');

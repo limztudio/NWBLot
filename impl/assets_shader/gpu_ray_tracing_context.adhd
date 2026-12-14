@@ -527,15 +527,15 @@ class GpuRayTracingCommandContext : IGpuCommandListProvider, IGpuGraphCommandCon
     }
 
     public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> values){
-        return UploadReadOnlySpanForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values);
+        return UploadReadOnlySpanForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values, this.m_recordingOk);
     }
 
     public GpuBuffer<T> uploadReadOnlyBuffer<T>(in Span<T> values){
-        return UploadReadOnlyBufferForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values);
+        return UploadReadOnlyBufferForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values, this.m_recordingOk);
     }
 
     public GpuRawBuffer uploadReadOnlyRaw(in Span<u8> bytes){
-        return UploadReadOnlyRawForCmdContext(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, bytes);
+        return UploadReadOnlyRawForCmdContext(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, bytes, this.m_recordingOk);
     }
 
     public GpuConstant<T> uploadConstant<T>(in T value){

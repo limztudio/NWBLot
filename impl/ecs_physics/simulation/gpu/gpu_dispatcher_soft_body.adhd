@@ -494,7 +494,6 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
     u64 fixedHash = inst.cachedFixedHash;
     if(needUploadParticles){
         startPosIdx = 0u;
-        inst.activePosIndex = 0u;
         inst.statsRing.discardPending();
         inst.lastStatsStepStamp = 0u;
         fixedHash = softBody.computeOrGetGpuRestPositionsHash();
@@ -1164,6 +1163,12 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
     op.useCount = this.m_deferredComputeUses.size() - op.useBegin;
     this.m_pendingDeferredOps.push_back(op);
 
+    inst.hasPendingDeferredWrite = true;
+    if(!this.shouldDeferToUnifiedFrameGraph()){
+        if(!this.flushPendingFrameGraphTasksStandalone())
+            return false;
+    }
+
     if(uploadDistCons)
         tCache.distGpuValid = true;
     if(uploadVolCons)
@@ -1193,7 +1198,6 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
     )
         this.m_staticGeomDirtyUpload = false;
 
-    inst.hasPendingDeferredWrite = true;
     inst.activePosIndex = finalPosIdx;
     inst.stepCounter = nextStepStamp;
     ++inst.gpuDeformRevision;
@@ -1205,10 +1209,6 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
 
     const f32 pad = Max(0.01f, softBody.particleRadius);
     const VectorSingle padVec(pad, pad, pad, 0.0f);
-    if(!this.shouldDeferToUnifiedFrameGraph()){
-        if(!this.flushPendingFrameGraphTasksStandalone())
-            return false;
-    }
     if(needUploadParticles){
         inst.cachedWorldAabb = Aabb3D(sbMin - padVec, sbMax + padVec);
         inst.hasCachedWorldAabb = true;
@@ -1455,6 +1455,13 @@ b8 PhysicsGpuDispatcherState::collideSoftBodiesGpu(
     op.useCount = this.m_deferredComputeUses.size() - op.useBegin;
     this.m_pendingDeferredOps.push_back(op);
 
+    instA.hasPendingDeferredWrite = true;
+    instB.hasPendingDeferredWrite = true;
+    if(!this.shouldDeferToUnifiedFrameGraph()){
+        if(!this.flushPendingFrameGraphTasksStandalone())
+            return false;
+    }
+
     if(uploadDistA)
         tCacheA.distGpuValid = true;
     if(uploadSurfA)
@@ -1464,22 +1471,15 @@ b8 PhysicsGpuDispatcherState::collideSoftBodiesGpu(
     if(uploadSurfB)
         tCacheB.surfTriGpuValid = true;
 
-    instA.hasPendingDeferredWrite = true;
     instA.activePosIndex = outIdxA;
     instA.stepCounter = nextStepStampA;
     ++instA.gpuDeformRevision;
     instA.gpuDirtyCpu = true;
 
-    instB.hasPendingDeferredWrite = true;
     instB.activePosIndex = outIdxB;
     instB.stepCounter = nextStepStampB;
     ++instB.gpuDeformRevision;
     instB.gpuDirtyCpu = true;
-
-    if(!this.shouldDeferToUnifiedFrameGraph()){
-        if(!this.flushPendingFrameGraphTasksStandalone())
-            return false;
-    }
 
     if(sbA.isSleeping)
         sbA.wake();

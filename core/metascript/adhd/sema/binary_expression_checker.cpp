@@ -86,10 +86,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             ok = false;
         }
         else if(const TemplateParamDecl* lhsTp = m_checker.FindTemplateParam(ownerClass, &method, lhsType)){
-            const b8 deferUnconstrainedGpuTemplateOp = lhsTp->interfaceBounds.empty()
-                && ((method.isGpuKernel && !method.templateParams.empty())
-                    || (ownerClass && ownerClass->isGpuPipeline && !ownerClass->templateParams.empty()));
-            if(!deferUnconstrainedGpuTemplateOp){
+            if(!m_checker.canDeferTemplateOperator(ownerClass, method, *lhsTp)){
                 m_checker.reportError(errors, expr.span, "binary operator is not defined on operand type");
                 ok = false;
             }

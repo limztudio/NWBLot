@@ -1464,34 +1464,36 @@ b8 PhysicsGpuDispatcherState::ensureResidentBodyBuffers(
     return true;
 }
 
-b8 PhysicsGpuDispatcherState::stepWorldGpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
+PhysicsGpuStepResult PhysicsGpuDispatcherState::stepWorldGpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
     if(dt <= 0.0f || subStepCount == 0u || world.m_backendMode == PhysicsBackendMode::CpuOnly || !CanGpuHandleResidentWorldStep(world)){
         this.syncDirtyGpuResidentToWorld(world);
-        return false;
+        return PhysicsGpuStepResult::Unavailable;
     }
     if(!this.m_graphics.has_value() || !this.m_assetManager.has_value())
-        return false;
+        return PhysicsGpuStepResult::Unavailable;
     world.flushDirtyBodyMasses();
     WakeJointConnectedIslands(world);
     const u32 awakeCount = world.awakeBodyCount();
     if(!ShouldUseGpuWorldStep(world.m_backendMode, awakeCount, world.m_gpuDispatchThreshold, false)){
         this.syncDirtyGpuResidentToWorld(world);
-        return false;
+        return PhysicsGpuStepResult::Unavailable;
     }
     const b8 hasBullets = (world.m_bulletBodyCount > 0u && world.m_activeShapeCount > 0u && world.m_def.enableContinuous);
     PhysicsResidentBodyOutReadbackMode stepMode = PhysicsResidentBodyOutReadbackMode::SyncImmediate;
     if(hasBullets)
         stepMode = PhysicsResidentBodyOutReadbackMode::None;
     if(!this.stepGpuResidentBodies(world, dt, subStepCount, stepMode)){
+        if(this.hasUncommittedSimulationStep())
+            return PhysicsGpuStepResult::FailedAfterStep;
         this.syncDirtyGpuResidentToWorld(world);
-        return false;
+        return PhysicsGpuStepResult::Unavailable;
     }
-    if(hasBullets)
-        this.stepGpuBulletToiResident(world, dt, PhysicsResidentBodyOutReadbackMode::SyncImmediate);
+    if(hasBullets && !this.stepGpuBulletToiResident(world, dt, PhysicsResidentBodyOutReadbackMode::SyncImmediate))
+        return PhysicsGpuStepResult::FailedAfterStep;
     if(!this.syncGpuResidentToWorldAndReadbackEvents(world, this.m_stepEventsScratch))
-        return false;
+        return PhysicsGpuStepResult::FailedAfterStep;
     this.applyStandaloneStepEventsToWorld(world, this.m_stepEventsScratch);
-    return true;
+    return PhysicsGpuStepResult::Completed;
 }
 
 

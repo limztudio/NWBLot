@@ -2054,6 +2054,13 @@ class Group4RuntimeRunner{
         }
     }
 
+    public b8 addDirectSubspan(mut GpuKernelCommandContext cmd, mut Vector<u32> values){
+        mut Span<u32> whole(values.data(), values.size());
+        mut Span<u32> tail = whole.subspan(4u, 4u);
+        return GpuDispatch(cmd, Group4AutoAddKernel, 8u, values, 10u)
+            && GpuDispatchAuto(cmd, Group4AutoAddKernel, 4u, tail, 2u);
+    }
+
     public void runResidentWriteBackThreshold(mut GpuGraphComputeScope scope, mut Vector<u32> wbVec, out u32 sawSyncValue){
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             wbVec[i] = i + 20u;
@@ -2232,23 +2239,56 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
                     GpuTaskDesc desc;
                     desc.setIdentity(Name("unit.batch.compute")).setMarkerLabel("unit.batch.compute");
                     GpuGraphComputePass pass(scope.graph(), desc, graphics, kernelCache);
+                    ASSERT_TRUE(dualC.writeCpuElement(0u, 113u));
                     {
                         GpuGraphComputeBatch abandoned(pass);
                         ASSERT_TRUE(GpuGraphDispatch(abandoned, Group4AutoAddKernel, 4u, dualC, 99u));
                         EXPECT_FALSE(dualC.canRunCpu());
                     }
                     EXPECT_TRUE(dualC.canRunCpu());
+                    EXPECT_FALSE(pass.hasUpstreamGraphDependencies(GpuCollectResources(Group4AutoAddKernel, dualC.gpuSpan())));
+                    {
+                        GpuTaskDesc invalidDesc;
+                        GpuGraphComputePass rejected(scope.graph(), invalidDesc, graphics, kernelCache);
+                        GpuGraphComputeBatch failed(rejected);
+                        ASSERT_TRUE(GpuGraphDispatch(failed, Group4AutoAddKernel, 4u, dualC, 99u));
+                        EXPECT_FALSE(failed.finish().has_value());
+                        EXPECT_TRUE(dualC.canRunCpu());
+                        EXPECT_FALSE(pass.hasUpstreamGraphDependencies(GpuCollectResources(Group4AutoAddKernel, dualC.gpuSpan())));
+                    }
+                    {
+                        GpuGraphComputeBatch invalid(pass);
+                        const GpuSpan<u32> missing = GpuSpan<u32>();
+                        EXPECT_FALSE(GpuGraphDispatchIndirect(invalid, Group4AutoAddKernel, missing, 0u, dualC, 99u));
+                        EXPECT_EQ(invalid.lastOutcome(), GpuDispatchOutcome::Failed);
+                        EXPECT_TRUE(dualC.canRunCpu());
+                        EXPECT_FALSE(GpuDispatchAuto(invalid, Group4AutoAddKernel, 4u, dualC, 99u));
+                        EXPECT_FALSE(invalid.finish().has_value());
+                        EXPECT_EQ(dualC.readCpu()[0u], 113u);
+                    }
                     GpuGraphComputeBatch batch(pass);
+                    ASSERT_TRUE(GpuGraphDispatch(batch, Group4AutoAddKernel, 0u, dualC, 99u));
+                    EXPECT_EQ(batch.lastOutcome(), GpuDispatchOutcome::Empty);
                     ASSERT_TRUE(GpuDispatchAuto(batch, Group4AutoAddKernel, 4u, dualC, 2u));
+                    EXPECT_EQ(batch.lastOutcome(), GpuDispatchOutcome::CpuCompleted);
                     EXPECT_EQ(batch.dispatchCount(), 0u);
                     EXPECT_EQ(dualC.readCpu()[0u], 115u);
                     const GpuSpan<u32> indirect(args.prepareGraphRead<GpuGraphComputePass>(pass).slot, 3u, 4u);
                     ASSERT_TRUE(GpuGraphDispatchIndirect(batch, Group4AutoAddKernel, indirect, 0u, dualB, 17u));
+                    EXPECT_EQ(batch.lastOutcome(), GpuDispatchOutcome::GpuScheduled);
+                    EXPECT_TRUE(batch.hasUpstreamGraphDependencies(GpuCollectResources(Group4AutoAddKernel, dualB.gpuSpan())));
                     ASSERT_TRUE(GpuDispatchAuto(batch, Group4AutoAddKernel, 4u, dualC, 3u));
-                    EXPECT_EQ(batch.dispatchCount(), 2u);
+                    EXPECT_EQ(batch.lastOutcome(), GpuDispatchOutcome::CpuCompleted);
+                    EXPECT_EQ(batch.dispatchCount(), 1u);
+                    EXPECT_EQ(dualC.readCpu()[0u], 118u);
                     const auto submitted = batch.finish();
                     ASSERT_TRUE(submitted.has_value());
                     EXPECT_FALSE(batch.finish().has_value());
+                    EXPECT_FALSE(GpuDispatchAuto(batch, Group4AutoAddKernel, 4u, dualC, 99u));
+                    EXPECT_EQ(batch.lastOutcome(), GpuDispatchOutcome::Failed);
+                    EXPECT_EQ(dualC.readCpu()[0u], 118u);
+                    EXPECT_FALSE(GpuGraphDispatch(batch, Group4AutoAddKernel, 4u, dualC, 99u));
+                    EXPECT_TRUE(dualC.canRunCpu());
                     scope.addTaskDependency(submitted.value());
                     ASSERT_TRUE(scope.submitCpuCompletedBarrier().has_value());
                 }
@@ -2258,7 +2298,80 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
             ASSERT_TRUE(dualB.syncFromGpu());
             EXPECT_EQ(dualC.readCpu()[0u], 118u);
             EXPECT_EQ(dualB.readCpu()[3u], 64u);
+            {
+                GpuGraphComputeScope scope(graphics, kernelCache, "unit.batch.staged");
+                GpuTaskDesc desc;
+                desc.setIdentity(Name("unit.batch.upload_only")).setMarkerLabel("unit.batch.upload_only");
+                GpuGraphComputePass pass(scope.graph(), desc, graphics, kernelCache);
+                GpuGraphComputeBatch batch(pass);
+                ASSERT_TRUE(args.writeCpuElement(0u, 71u));
+                ASSERT_TRUE(args.prepareGraphRead<GpuGraphComputePass>(pass).valid());
+                EXPECT_TRUE(args.isGraphPending());
+                ASSERT_TRUE(GpuDispatchAuto(batch, Group4AutoAddKernel, 4u, dualC, 1u));
+                EXPECT_EQ(batch.lastOutcome(), GpuDispatchOutcome::CpuCompleted);
+                const auto submitted = batch.finish();
+                ASSERT_TRUE(submitted.has_value());
+                scope.addTaskDependency(submitted.value());
+                ASSERT_TRUE(scope.submitCpuCompletedBarrier().has_value());
+                ASSERT_TRUE(scope.executeAndSync());
+                EXPECT_FALSE(args.isGraphPending());
+                args.markGpuDirty();
+                ASSERT_TRUE(args.syncFromGpu());
+                EXPECT_EQ(args.readCpu()[0u], 71u);
+            }
             args.release(device.getDescriptorHeap());
+
+            Vector<u32> expected(8u, 1u);
+            mut Span<u32> reference(expected.data(), expected.size());
+            mut Span<u32> suffix = reference.subspan(4u, 4u);
+            GpuRunCpu(Group4AutoAddKernel, 8u, expected, 10u);
+            GpuRunCpu(Group4AutoAddKernel, 4u, suffix, 2u);
+            Vector<u32> directValues(8u, 1u);
+            Vector<u32> graphValues(8u, 1u);
+            Vector<u32> copiedTail(4u, 0u);
+            {
+                const auto list = BeginOwnedDualReadbackCommandList(device);
+                ASSERT_TRUE(list.has_value());
+                GpuKernelCommandContext direct(graphics, kernelCache, list.value().deref());
+                Group4RuntimeRunner runner;
+                ASSERT_TRUE(runner.addDirectSubspan(direct, directValues));
+                EXPECT_EQ(direct.writeBackBatch().pendingCount(), 1u);
+                const auto submitted = SubmitOwnedDualReadbackCommandList(device, list.value().deref(), QueueSubmissionToken());
+                ASSERT_TRUE(submitted.has_value());
+                ASSERT_TRUE(direct.flushAndApplyWriteBacks(submitted.value()));
+            }
+            {
+                mut Span<u32> whole(graphValues.data(), graphValues.size());
+                mut Span<u32> tail = whole.subspan(4u, 4u);
+                GpuGraphComputeScope scope(graphics, kernelCache, "unit.g4.alias");
+                ASSERT_TRUE(GpuGraphDispatch(scope, Group4AutoAddKernel, 8u, graphValues, 10u).has_value());
+                const auto resident = scope.findResidentSpan<u32>(tail);
+                ASSERT_TRUE(resident.valid());
+                EXPECT_EQ(resident.byteOffset, 16u);
+                EXPECT_EQ(resident.size(), 4u);
+                ASSERT_TRUE(GpuDispatchAuto(scope, Group4AutoAddKernel, 4u, tail, 2u).has_value());
+                EXPECT_EQ(scope.writeBackBatch().pendingCount(), 1u);
+                ASSERT_TRUE(scope.flushAsync());
+                ASSERT_TRUE(GpuGraphDispatch(scope, CopyDualValues, 4u, tail, copiedTail).has_value());
+                ASSERT_TRUE(scope.executeAndSync());
+                for(usize i = 0u; i < copiedTail.size(); ++i)
+                    EXPECT_EQ(copiedTail[i], expected[4u + i]);
+            }
+            for(usize i = 0u; i < expected.size(); ++i){
+                EXPECT_EQ(directValues[i], expected[i]);
+                EXPECT_EQ(graphValues[i], expected[i]);
+            }
+            {
+                mut Span<u32> whole(graphValues.data(), graphValues.size());
+                mut Span<u32> left = whole.subspan(0u, 6u);
+                mut Span<u32> right = whole.subspan(4u, 4u);
+                GpuGraphComputeScope scope(graphics, kernelCache, "unit.g4.partial");
+                ASSERT_TRUE(GpuGraphDispatch(scope, Group4AutoAddKernel, 6u, left, 1u).has_value());
+                EXPECT_FALSE(GpuGraphDispatch(scope, Group4AutoAddKernel, 4u, right, 9u).has_value());
+                ASSERT_TRUE(scope.executeAndSync());
+                EXPECT_EQ(graphValues[4u], 14u);
+                EXPECT_EQ(graphValues[6u], 13u);
+            }
 
             Vector<u32> wbVec(4u, 0u);
             u32 sawSyncValue = 999u;
@@ -2330,7 +2443,6 @@ void VerifyDualTextureReadbackRevision(){
         ASSERT_TRUE(tex.scheduleReadback(device, readback.value().deref()));
         const auto token = SubmitOwnedDualReadbackCommandList(device, readback.value().deref(), QueueSubmissionToken());
         ASSERT_TRUE(token.has_value());
-        tex.attachReadbackToken(token.value());
         ASSERT_TRUE(device.waitForSubmissionToken(token.value()));
         EXPECT_TRUE(tex.isReadbackReady(device));
         {
@@ -2351,6 +2463,132 @@ void VerifyDualTextureReadbackRevision(){
 }
 
 NWB_ADHD_GTEST(EcsGraphics, DualTextureReadbackRevision, VerifyDualTextureReadbackRevision)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_kernel(4)]
+void CopyDualValues(in GpuSpan<u32> src, out GpuSpan<u32> dst){
+    const u32 i = GpuIndex();
+    dst[i] = src[i];
+}
+
+void VerifyDualOwnershipAndCancellation(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        mut Device device = session.device();
+        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        const usize liveBefore = heap.lifecycleStatistics().resourceLiveSlotCount;
+        Vector<u32> seed(4u, 1u);
+        Vector<u8> bytes(16u, 2u);
+        Expected<GpuOwnedDualBuffer<u32>> src = CreateOwnedGpuDualBufferFromData<u32>(device, seed, Name("unit.dual.move.src"));
+        Expected<GpuOwnedDualBuffer<u32>> dst = CreateOwnedGpuDualBuffer<u32>(device, 4u, Name("unit.dual.move.dst"));
+        ASSERT_TRUE(src.has_value() && dst.has_value());
+        const u32 slot = src.value().gpuSpan().slot;
+        mut GpuOwnedDualBuffer<u32> values = dst.value();
+        MoveInto<GpuOwnedDualBuffer<u32>>(values, src.value());
+        EXPECT_FALSE(src.value().gpuSpan().valid());
+        src.value().release(heap);
+        EXPECT_EQ(values.gpuSpan().slot, slot);
+        EXPECT_EQ(heap.lifecycleStatistics().resourceLiveSlotCount, liveBefore + 1u);
+
+        Expected<GpuOwnedDualRawBuffer> rawResult = CreateOwnedGpuDualRawBufferFromData(device, bytes, Name("unit.dual.move.raw"));
+        Expected<GpuOwnedDualTexture2D<f32x4>> texResult = CreateOwnedGpuDualTexture2D<f32x4>(device, 4u, 1u, Format::RGBA32_FLOAT, Name("unit.dual.move.tex"));
+        ASSERT_TRUE(rawResult.has_value() && texResult.has_value());
+        GpuOwnedDualRawBuffer raw;
+        GpuOwnedDualTexture2D<f32x4> tex;
+        MoveInto<GpuOwnedDualRawBuffer>(raw, rawResult.value());
+        MoveInto<GpuOwnedDualTexture2D<f32x4>>(tex, texResult.value());
+        EXPECT_FALSE(rawResult.value().gpuRaw().valid());
+        EXPECT_FALSE(texResult.value().gpuTexture().valid());
+        rawResult.value().release(heap);
+        texResult.value().release(heap);
+        EXPECT_EQ(heap.lifecycleStatistics().resourceLiveSlotCount, liveBefore + 4u);
+
+        const auto commands = BeginOwnedDualReadbackCommandList(device);
+        ASSERT_TRUE(commands.has_value());
+        mut CommandList cmd = commands.value().deref();
+        values.syncToGpu(cmd);
+        raw.syncToGpu(cmd);
+        tex.syncToGpu(cmd);
+        EXPECT_FALSE(values.writeCpuElement(0u, 9u));
+        EXPECT_FALSE(raw.setCpuData(bytes));
+        EXPECT_FALSE(tex.tryWriteCpu().has_value());
+        EXPECT_TRUE(values.isGraphPending() && raw.isGraphPending() && tex.isGraphPending());
+        EXPECT_FALSE(values.canRunCpu() || raw.canRunCpu() || tex.canRunCpu());
+        EXPECT_EQ(values.readCpu()[0u], 1u);
+        cmd.close();
+        ASSERT_FALSE(cmd.commandRecordingFailed());
+        cmd.open();
+        EXPECT_TRUE(values.isCpuDirty() && raw.isCpuDirty() && tex.isCpuDirty());
+        EXPECT_TRUE(values.canRunCpu() && raw.canRunCpu() && tex.canRunCpu());
+        ASSERT_TRUE(values.writeCpuElement(0u, 9u));
+        ASSERT_TRUE(raw.setCpuData(bytes));
+        Vector<f32x4> pixels(4u, f32x4(3.0f));
+        ASSERT_TRUE(tex.setCpuData(pixels));
+        values.syncToGpu(cmd);
+        raw.syncToGpu(cmd);
+        tex.syncToGpu(cmd);
+        const auto upload = SubmitOwnedDualReadbackCommandList(device, cmd, QueueSubmissionToken());
+        ASSERT_TRUE(upload.has_value());
+        ASSERT_TRUE(device.waitForSubmissionToken(upload.value()));
+        values.markGpuDirty();
+        raw.markGpuDirty();
+        tex.markGpuDirty();
+
+        for(u32 retry = 0u; retry < 4u; ++retry){
+            cmd.open();
+            ASSERT_TRUE(values.scheduleReadback(device, cmd));
+            ASSERT_TRUE(raw.scheduleReadback(device, cmd));
+            ASSERT_TRUE(tex.scheduleReadback(device, cmd));
+            cmd.close();
+            ASSERT_FALSE(cmd.commandRecordingFailed());
+        }
+        cmd.open();
+        ASSERT_TRUE(values.scheduleReadback(device, cmd));
+        ASSERT_TRUE(raw.scheduleReadback(device, cmd));
+        ASSERT_TRUE(tex.scheduleReadback(device, cmd));
+        const auto readback = SubmitOwnedDualReadbackCommandList(device, cmd, QueueSubmissionToken());
+        ASSERT_TRUE(readback.has_value());
+        ASSERT_TRUE(values.waitAndFinishReadback(device));
+        ASSERT_TRUE(raw.waitAndFinishReadback(device));
+        ASSERT_TRUE(tex.waitAndFinishReadback(device));
+        EXPECT_EQ(values.readCpu()[0u], 9u);
+        EXPECT_EQ(raw.readCpu()[0u], 2u);
+        EXPECT_EQ(tex.readCpu().load(i32x2u(2, 0)).x, 3.0f);
+
+        CompiledTestShaderLibrary shaderLib;
+        GpuKernelPipelineCache kernelCache(graphics);
+        ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
+        Expected<GpuOwnedDualBuffer<u32>> output = CreateOwnedGpuDualBuffer<u32>(device, 4u, Name("unit.dual.read.only"));
+        ASSERT_TRUE(output.has_value());
+        ASSERT_TRUE(values.writeCpuElement(0u, 12u));
+        {
+            GpuGraphComputeScope scope(graphics, kernelCache, "unit.dual.upload");
+            ASSERT_TRUE(GpuGraphDispatch(scope, CopyDualValues, 4u, values, output.value()).has_value());
+            EXPECT_FALSE(values.tryWriteCpu().has_value());
+            EXPECT_FALSE(values.writeCpuRange(0u, seed));
+            EXPECT_TRUE(values.isGraphPending());
+            ASSERT_TRUE(scope.executeAndSync());
+        }
+        ASSERT_TRUE(output.value().syncFromGpu());
+        EXPECT_EQ(output.value().readCpu()[0u], 12u);
+        EXPECT_TRUE(values.writeCpuElement(0u, 13u));
+        output.value().release(heap);
+        kernelCache.reset();
+        values.release(heap);
+        raw.release(heap);
+        tex.release(heap);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, DualOwnershipAndCancellation, VerifyDualOwnershipAndCancellation)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2391,8 +2629,8 @@ void VerifyBorrowedDualCpuGpuTransitions(){
             {
                 const auto readback = BeginOwnedDualReadbackCommandList(device);
                 ASSERT_TRUE(readback.has_value());
-                EXPECT_FALSE(valuesOwner.scheduleReadback(device, readback.value().deref()).has_value());
-                EXPECT_FALSE(rawOwner.scheduleReadback(device, readback.value().deref()).has_value());
+                EXPECT_FALSE(valuesOwner.scheduleReadback(device, readback.value().deref()));
+                EXPECT_FALSE(rawOwner.scheduleReadback(device, readback.value().deref()));
                 readback.value().deref().close();
                 EXPECT_FALSE(readback.value().deref().commandRecordingFailed());
             }
@@ -2405,7 +2643,7 @@ void VerifyBorrowedDualCpuGpuTransitions(){
                 EXPECT_TRUE(pending.requiresGpu);
                 EXPECT_FALSE(pending.shouldRunCpu(4ull));
                 EXPECT_FALSE(valuesOwner.resize(device, 2u, Name("unit.borrow.pending")));
-                const auto wrongSource = EnsureOwnedDualBufferImportedToGraph(scope.graph(), valuesOwner.gpuBuffer.buffer);
+                const auto wrongSource = EnsureOwnedDualBufferImportedToGraph(scope.graph(), valuesOwner.gpuBuffer());
                 ASSERT_TRUE(wrongSource.has_value());
                 GpuReadbackHandle<u32> wrongReadback;
                 GpuTaskDesc wrongDesc;
@@ -2443,11 +2681,9 @@ void VerifyBorrowedDualCpuGpuTransitions(){
         {
             const auto readback = BeginOwnedDualReadbackCommandList(device);
             ASSERT_TRUE(readback.has_value());
-            const auto slot = totalsOwner.scheduleReadback(device, readback.value().deref());
-            ASSERT_TRUE(slot.has_value());
+            ASSERT_TRUE(totalsOwner.scheduleReadback(device, readback.value().deref()));
             const auto token = SubmitOwnedDualReadbackCommandList(device, readback.value().deref(), QueueSubmissionToken());
             ASSERT_TRUE(token.has_value());
-            totalsOwner.attachReadbackToken(slot.value(), token.value());
             ASSERT_TRUE(device.waitForSubmissionToken(token.value()));
         }
         ASSERT_TRUE(rawOwner.syncFromGpu());

@@ -18,6 +18,7 @@ extern class GpuTaskGraph{
     Expected<GpuTaskId> addMeshletPassTask(...);
     Expected<GpuTaskId> addPayloadTaskFrom<T>(in GpuTaskDesc desc, in auto factory);
     Expected<GpuTaskId> addPayloadTask(in GpuTaskDesc desc, in auto payload);
+    Expected<GpuTaskId> addPayloadTaskWithUploads(in GpuTaskDesc desc, in auto payload, in auto bufferUploads, in auto textureUploads);
     Expected<GpuTaskId> addPreparedPayloadTask(in GpuTaskDesc desc, mut auto payload);
     Expected<GpuTaskId> addRayTracingPassTask(...);
     Expected<GpuTaskId> addReadbackBufferTask(...);

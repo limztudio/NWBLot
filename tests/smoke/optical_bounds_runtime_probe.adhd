@@ -359,9 +359,9 @@ class CoherentOpticalProbeTask{
 Expected<GpuTaskId> DeclareCoherentOpticalProbe(mut CoherentOpticalProbeTask payload, mut GpuTaskGraph graph){
     Array<GpuTaskResourceUse, 3u> uses;
     const Array<BufferHandle, 3u> importedBuffers(
-        payload.data.outputScene.gpuBuffer.buffer,
-        payload.data.localValid.gpuBuffer.buffer,
-        payload.data.localInvalid.gpuBuffer.buffer
+        payload.data.outputScene.gpuBuffer(),
+        payload.data.localValid.gpuBuffer(),
+        payload.data.localInvalid.gpuBuffer()
     );
     for(u32 i = 0u; i < uses.size(); ++i){
         in BufferHandle buf = importedBuffers[i];
@@ -409,12 +409,12 @@ class DualTexture2DRoundtripTask{
 
 Expected<GpuTaskId> DeclareDualTexture2DRoundtrip(mut DualTexture2DRoundtripTask payload, mut GpuTaskGraph graph){
     GpuGraphResourceDesc description;
-    description.setIdentity(payload.dualTex.gpuTexture.texture.deref().getCreationDescription().name)
+    description.setIdentity(payload.dualTex.gpuTexture().deref().getCreationDescription().name)
         .setMarkerLabel("Optical bounds dual texture2d")
         .setType(GpuGraphResourceType::Texture)
         .setInitialState(ResourceStates::Unknown)
         .setExternalFinalState(ResourceStates::Common);
-    const auto imported = graph.importTexture(payload.dualTex.gpuTexture.texture, description);
+    const auto imported = graph.importTexture(payload.dualTex.gpuTexture(), description);
     if(!imported.has_value())
         return MakeUnexpected(Failure());
     Array<GpuTaskResourceUse, 1u> uses;
@@ -481,7 +481,6 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
         error("OpticalBoundsProbe: DualTexture2D Vulkan submission failed");
         return false;
     }
-    dualTexRes.value().attachReadbackToken(texToken.value());
     if(!dualTexRes.value().waitAndFinishReadback(device)){
         dualTexRes.value().release(heap);
         error("OpticalBoundsProbe: DualTexture2D waitAndFinishReadback failed");
@@ -514,8 +513,8 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
 
     OpticalProbeScenario rawScenario;
     rawScenario.ordinal = 3u;
-    rawScenario.localValidSlot = cohData.localValid.gpuBuffer.slot();
-    rawScenario.localInvalidSlot = cohData.localInvalid.gpuBuffer.slot();
+    rawScenario.localValidSlot = cohData.localValid.gpuSpan().slot;
+    rawScenario.localInvalidSlot = cohData.localInvalid.gpuSpan().slot;
     if(!BuildOpticalProbeScenario(rawScenario).has_value()){
         ReleaseCoherentOpticalProbe(cohData, heap);
         return false;
@@ -553,7 +552,6 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
         error("OpticalBoundsProbe: coherent Vulkan submission failed");
         return false;
     }
-    cohData.outputScene.attachLastReadbackToken(token.value());
 
     if(!cohData.outputScene.isGpuDirty() || cohData.outputScene.isCpuDirty()){
         ReleaseCoherentOpticalProbe(cohData, heap);

@@ -712,6 +712,21 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
             }
         }
 
+        if(sbGpuOk){
+            physSys.physicsWorld().setBackendMode(PhysicsBackendMode::CpuOnly);
+            if(!world.tick(dt).has_value() || physSys.isSoftBodyGpuDirtyCpu(sbEnt.id()) || physSys.tryResolveSoftBodyGpuParticles(sbEnt.id(), gpuDesc)){
+                error("PhysicsStressSmoke: CPU soft-body step retained stale GPU particles");
+                sbGpuOk = false;
+            }
+        }
+        if(sbGpuOk){
+            physSys.physicsWorld().setBackendMode(PhysicsBackendMode::GpuPreferred);
+            if(!world.tick(dt).has_value() || !physSys.isSoftBodyGpuDirtyCpu(sbEnt.id()) || !physSys.tryResolveSoftBodyGpuParticles(sbEnt.id(), gpuDesc)){
+                error("PhysicsStressSmoke: soft-body GPU re-entry failed");
+                sbGpuOk = false;
+            }
+        }
+
         softBodyMeshSystem.invalidateResources();
         physSys.invalidateResources();
         world.taskScope().wait();

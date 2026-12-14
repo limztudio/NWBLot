@@ -15,6 +15,10 @@ PARITY_CASES = (
     "EcsGraphics.SharedNumericCpuGpuParity",
     "EcsGraphics.SharedIntegerCpuGpuParity",
     "EcsGraphics.SharedSimdSwizzles",
+    "EcsGraphics.Group4RunCpuBindlessAndDispatchAutoRuntime",
+    "EcsGraphics.BorrowedDualCpuGpuTransitions",
+    "EcsGraphics.DualTextureReadbackRevision",
+    "EcsGraphics.DualOwnershipAndCancellation",
 )
 PARITY_FILTER = ":".join(("EcsGraphics.SharedNumeric*", *PARITY_CASES[1:]))
 CALIBRATION = "EcsGraphics.DISABLED_AdhdDispatchCalibration"

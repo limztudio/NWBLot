@@ -123,6 +123,26 @@ public:
 
 
 private:
+    class UploadTaskRollback final : NoCopy{
+    public:
+        explicit UploadTaskRollback(GpuTaskGraph& graph)noexcept;
+        ~UploadTaskRollback()noexcept(false);
+
+
+    public:
+        void commit()noexcept{ m_committed = true; }
+
+
+    private:
+        GpuTaskGraph& m_graph;
+        usize m_firstTask;
+        u64 m_revision;
+        b8 m_hadPayloads;
+        b8 m_hadNonTrivialPayloads;
+        b8 m_hadDiscardCallbacks;
+        b8 m_committed = false;
+    };
+
     struct RecordTaskFailure final{
         b8 recordThunkInvoked;
     };
@@ -433,6 +453,57 @@ public:
         return addTask<GpuGraphTaskContract::MemberTask<Payload>>(desc, Move(payload));
     }
 
+    template<typename Payload, typename BufferUpload, typename TextureUpload>
+    [[nodiscard]] Expected<GpuTaskId> addPayloadTaskWithUploads(
+        const GpuTaskDesc& desc,
+        Payload&& payload,
+        const Span<BufferUpload> bufferUploads,
+        const Span<TextureUpload> textureUploads
+    ) requires (!IsLValueReference<Payload>::value){
+        if(bufferUploads.empty() && textureUploads.empty())
+            return addPayloadTask(desc, Move(payload));
+
+        if(
+            (desc.dependencyCount != 0u && !desc.dependencies)
+            || desc.dependencyCount > Limit<u32>::s_Max
+            || bufferUploads.size() > Limit<u32>::s_Max - desc.dependencyCount
+            || textureUploads.size() > Limit<u32>::s_Max - desc.dependencyCount - bufferUploads.size()
+        )
+            return MakeUnexpected(Failure{});
+
+        DeclarationScope declaration(*this);
+        if(!declaration.valid())
+            return MakeUnexpected(Failure{});
+
+        Alloc::ScratchArena scratch(s_DeclarationScratchArena);
+        Vector<GpuTaskId, Alloc::ScratchArena> dependencies(scratch);
+        dependencies.reserve(desc.dependencyCount + bufferUploads.size() + textureUploads.size());
+        for(const GpuTaskId dependency : desc.dependenciesSpan())
+            dependencies.push_back(dependency);
+
+        UploadTaskRollback rollback(*this);
+        const auto appendUploads = [&](const auto uploads, const auto addUpload){
+            for(const auto& pending : uploads){
+                GpuTaskDesc uploadDesc;
+                uploadDesc.setIdentity(pending.identity).setMarkerLabel(pending.markerLabel);
+                const auto task = (this->*addUpload)(uploadDesc, pending.upload);
+                if(!task)
+                    return false;
+                dependencies.push_back(*task);
+            }
+            return true;
+        };
+        if(!appendUploads(bufferUploads, &GpuTaskGraph::addUploadBufferTask) || !appendUploads(textureUploads, &GpuTaskGraph::addUploadTextureTask))
+            return MakeUnexpected(Failure{});
+
+        GpuTaskDesc resolved = desc;
+        resolved.setDependencies({ dependencies.data(), dependencies.size() });
+        auto task = addPayloadTask(resolved, Move(payload));
+        if(task)
+            rollback.commit();
+        return task;
+    }
+
     template<typename Payload>
     [[nodiscard]] Expected<GpuTaskId> addPreparedPayloadTask(const GpuTaskDesc& desc, Payload& payload) requires (!IsConst_V<Payload>){
         return addPayloadTask(desc, Move(payload));
@@ -542,10 +613,18 @@ public:
         return collectBindlessResourceUses(heap, Span<const GpuResourceBinding>(bindings.data(), N), outUses, &indirectBuffer, indirectRange);
     }
 
-    [[nodiscard]] Expected<b8> hasPendingResourceHazard(const GpuDescriptorHeap& heap, Span<const GpuResourceBinding> bindings)const;
+    [[nodiscard]] Expected<b8> hasPendingResourceHazard(
+        const GpuDescriptorHeap& heap,
+        Span<const GpuResourceBinding> bindings,
+        Span<const GpuTaskResourceUse> pendingUses = {}
+    )const;
     template<usize N>
-    [[nodiscard]] Expected<b8> hasPendingResourceHazard(const GpuDescriptorHeap& heap, const GpuResourceBindings<N>& bindings)const{
-        return hasPendingResourceHazard(heap, Span<const GpuResourceBinding>(bindings.data(), N));
+    [[nodiscard]] Expected<b8> hasPendingResourceHazard(
+        const GpuDescriptorHeap& heap,
+        const GpuResourceBindings<N>& bindings,
+        const Span<const GpuTaskResourceUse> pendingUses = {}
+    )const{
+        return hasPendingResourceHazard(heap, Span<const GpuResourceBinding>(bindings.data(), N), pendingUses);
     }
 
     [[nodiscard]] b8 tryReset();

@@ -5,7 +5,7 @@
 #include <tests/common/physics_mesh_fixture.adhd>
 #include <impl/assets_physics/physics_asset_binary_codec.adhd>
 #include <impl/assets_physics/runtime_components.adhd>
-#include <impl/ecs_mesh/soft_body/cpu_mesh.adhd>
+#include <impl/ecs_mesh/soft_body/deform_graph.adhd>
 #include <impl/ecs_mesh/soft_body/factory.adhd>
 #include <impl/ecs_physics/system.adhd>
 #include <impl/ecs_physics/simulation/gpu/gpu_kernel_helpers.adhd>
@@ -61,6 +61,34 @@ static_assert(size_of<ClipVertex>() == 20u, "ClipVertex size");
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+void VerifyPhysicsEdgeCases_SoftBodyParticleUploads(){
+    Vector<SoftBodyParticleUploadRange> uploads;
+    SoftBodyGpuDeformDispatchItem item;
+    item.particleCount = 4u;
+    ASSERT_TRUE(AppendSoftBodyParticleUpload(item, GpuDispatchOutcome::CpuCompleted, 20u, uploads));
+    EXPECT_TRUE(uploads.empty());
+    item.particleOffset = 4u;
+    ASSERT_TRUE(AppendSoftBodyParticleUpload(item, GpuDispatchOutcome::GpuScheduled, 20u, uploads));
+    item.usesExternalParticles = true;
+    ASSERT_TRUE(AppendSoftBodyParticleUpload(item, GpuDispatchOutcome::GpuScheduled, 20u, uploads));
+    item.usesExternalParticles = false;
+    item.particleOffset = 8u;
+    ASSERT_TRUE(AppendSoftBodyParticleUpload(item, GpuDispatchOutcome::GpuScheduled, 20u, uploads));
+    item.particleOffset = 12u;
+    ASSERT_TRUE(AppendSoftBodyParticleUpload(item, GpuDispatchOutcome::CpuCompleted, 20u, uploads));
+    item.particleOffset = 16u;
+    ASSERT_TRUE(AppendSoftBodyParticleUpload(item, GpuDispatchOutcome::GpuScheduled, 20u, uploads));
+    ASSERT_EQ(uploads.size(), 2u);
+    EXPECT_EQ(uploads[0u].offset, 4u);
+    EXPECT_EQ(uploads[0u].count, 8u);
+    EXPECT_EQ(uploads[1u].offset, 16u);
+    EXPECT_EQ(uploads[1u].count, 4u);
+    EXPECT_FALSE(AppendSoftBodyParticleUpload(item, GpuDispatchOutcome::Empty, 20u, uploads));
+    EXPECT_FALSE(AppendSoftBodyParticleUpload(item, GpuDispatchOutcome::Failed, 20u, uploads));
+    EXPECT_FALSE(AppendSoftBodyParticleUpload(item, GpuDispatchOutcome::GpuScheduled, 19u, uploads));
+    EXPECT_EQ(uploads.size(), 2u);
+}
 
 void VerifyPhysicsEdgeCases_GpuWorldStepAdmission(){
     EXPECT_FALSE(ShouldUseGpuWorldStep(PhysicsBackendMode::CpuOnly, 64u, 32u, true));
@@ -165,7 +193,14 @@ void VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract(){
         ShapeDef sd;
         ASSERT_TRUE(gpuFallbackWorld.createSphereShape(bId, sd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
 
-        StepWorldWithGpu(gpuFallbackWorld, emptyGpu, 1.0f / 60.0f, 2u);
+        EXPECT_TRUE(CanRetryPhysicsStepOnCpu(PhysicsGpuStepResult::Unavailable, false));
+        EXPECT_FALSE(CanRetryPhysicsStepOnCpu(PhysicsGpuStepResult::Unavailable, true));
+        EXPECT_FALSE(CanRetryPhysicsStepOnCpu(PhysicsGpuStepResult::FailedAfterStep, false));
+        EXPECT_FALSE(CanRetryPhysicsStepOnCpu(PhysicsGpuStepResult::FailedAfterStep, true));
+        EXPECT_FALSE(CanRetryPhysicsStepOnCpu(PhysicsGpuStepResult::Completed, false));
+        const u64 beforeStep = gpuFallbackWorld.m_stepPoseVersion;
+        ASSERT_TRUE(StepWorldWithGpu(gpuFallbackWorld, emptyGpu, 1.0f / 60.0f, 2u));
+        EXPECT_EQ(gpuFallbackWorld.m_stepPoseVersion, beforeStep + 1u);
         EXPECT_EQ(gpuFallbackWorld.lastStepStats().backendUsed, ExecutionBackendUsed::Cpu);
         EXPECT_EQ(gpuFallbackWorld.lastStepStats().cpuSolvedBodyCount, 1u);
         EXPECT_EQ(gpuFallbackWorld.lastStepStats().gpuSolvedBodyCount, 0u);
@@ -974,6 +1009,7 @@ void VerifyPhysicsEdgeCases_Wave3BGpuSubsystems(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(PhysicsEdgeCases, SoftBodyParticleUploads, VerifyPhysicsEdgeCases_SoftBodyParticleUploads)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuWorldStepAdmission, VerifyPhysicsEdgeCases_GpuWorldStepAdmission)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RigidVelocityStepParity, VerifyPhysicsEdgeCases_RigidVelocityStepParity)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuLayoutAndEcsCpuFallbackContract, VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract)

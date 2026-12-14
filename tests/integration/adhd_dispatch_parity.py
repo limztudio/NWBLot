@@ -326,6 +326,10 @@ class GpuGraphComputeScope{
 class GpuGraphComputePass{
     public b8 applyPendingWriteBacks(){ return true; }
 }
+class GpuGraphComputeBatch{
+    public GpuGraphComputeBatch(mut GpuGraphComputePass pass){}
+    public b8 finish(){ return true; }
+}
 class GpuKernelCommandContext{
     public b8 applyPendingWriteBacks(){ return true; }
 }
@@ -337,6 +341,13 @@ void Fill(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 123u; }
     local = "Vector<u32> dst(4u, 0u);"
     graph = "const auto task = GpuGraphDispatch(scope, Fill, 4u, dst);"
     auto = "const auto task = GpuDispatchAuto(scope, Fill, 4u, dst);"
+    direct = "const b8 queued = GpuDispatch(cmd, Fill, 4u, dst);"
+    recording = "GpuGraphComputeBatch batch(pass);" + graph.replace("scope", "batch")
+    batch = recording + "batch.finish();"
+    sync = "scope.executeAndSync();"
+    view = graph.replace("dst", "view")
+    repeat = "for(u32 j = 0u; j < 2u; ++j){"
+    switch = "switch(cast<u32>(sync)){ case 1u: "
     for case, body, valid in (
         ("outliving host vector", local + write, False),
         ("early destruction", "GpuGraphComputeScope own;" + local + write.replace("scope", "own"), False),
@@ -354,6 +365,36 @@ void Fill(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 123u; }
         ("direct automatic", local + auto.replace("scope", "cmd"), False),
         ("pass", local + graph.replace("scope", "pass"), False),
         ("local span", local + "Span<u32> view(dst);" + graph.replace("dst", "view"), False),
+        ("direct dispatch", local + direct, False),
+        ("direct zero", local + direct.replace("4u", "0u"), True),
+        ("direct applies", local + direct + "if(!queued){ return; } cmd.applyPendingWriteBacks();", True),
+        ("direct loop", local + write.replace("scope", "cmd"), False),
+        ("direct loop applies", local + write.replace("scope", "cmd") + "cmd.applyPendingWriteBacks();", True),
+        ("batch finish", local + batch, False),
+        ("batch applies", local + batch + "pass.applyPendingWriteBacks();", True),
+        ("batch premature apply", local + recording + "pass.applyPendingWriteBacks(); batch.finish();", False),
+        ("batch conditional finish", local + recording + "if(sync){ batch.finish(); } pass.applyPendingWriteBacks();", False),
+        ("batch checked finish", local + recording + "if(!batch.finish()){ return; } pass.applyPendingWriteBacks();", True),
+        ("batch other pass", local + batch + "cmd.applyPendingWriteBacks();", False),
+        ("subspan", local + "mut Span<u32> full(dst); mut Span<u32> view = full.subspan(0u, 4u);" + view, False),
+        ("temporary subspan", local + "Span<u32> view = Span<u32>(dst).subspan(0u, 4u);" + view, False),
+        ("data pointer", local + "mut Span<u32> view(dst.data(), dst.size());" + view, False),
+        ("local pointer", local + "auto ptr = dst.data(); mut Span<u32> view(ptr, dst.size());" + view, False),
+        ("pointer offset", "Vector<u32> dst(8u, 0u); mut Span<u32> view(dst.data() + 1u, 4u);" + view, False),
+        ("derived pointer resize", "Vector<u32> dst(8u, 0u); auto p = dst.data(); mut Span<u32> view(p + 1u, 4u);" + view + "dst.resize(16u);" + sync, False),
+        ("caller pointer offset", "auto p = caller.data() + 1u; mut Span<u32> view(p, 4u);" + view, True),
+        ("caller pointer", "auto ptr = caller.data(); mut Span<u32> view(ptr, caller.size());" + view, True),
+        ("resize", local + graph + "dst.resize(8u);" + sync, False),
+        ("reserve", local + direct + "dst.reserve(8u); cmd.applyPendingWriteBacks();", False),
+        ("clear alias", local + "mut Vector<u32> alias = dst;" + write + "alias.clear();" + sync, False),
+        ("drained resize", local + graph + sync + "dst.resize(8u);", True),
+        ("resize unrelated", local + graph + "caller.resize(8u);" + sync, True),
+        ("loop return", local + graph + "while(sync){ return; }" + sync, False),
+        ("continue", repeat + local + graph + "if(sync){ continue; }" + sync + "}", False),
+        ("drain outside", local + repeat + graph + "if(sync){ continue; }}" + sync, True),
+        ("reallocate next iteration", local + repeat + "dst.resize(4u);" + graph + "}" + sync, False),
+        ("switch return", local + graph + switch + "return; default: break; }" + sync, False),
+        ("switch drained", local + graph + switch + sync + "break; default: " + sync + "break; }", True),
         ("local scope drains first", local + "GpuGraphComputeScope own;" + write.replace("scope", "own"), True),
         ("scope sync", local + write + "scope.executeAndSync();", True),
         ("graph sync", local + graph + "if(!scope.executeAndSync()){ return; }", True),
@@ -362,6 +403,8 @@ void Fill(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 123u; }
         ("accepted dispatch", local + graph + "if(task.has_value()){ scope.executeAndSync(); }", True),
         ("pass applies", local + graph.replace("scope", "pass") + "pass.applyPendingWriteBacks();", True),
         ("named task", local + write.replace("gpu_for(", "gpu_for fill(") + "wait(fill);", True),
+        ("joined consumer", local + write.replace("gpu_for(", "gpu_for fill(") + "parallel next : fill {} parallel last : next {} wait(last);", True),
+        ("unrelated join", local + write.replace("gpu_for(", "gpu_for fill(") + "parallel otherTask {} wait(otherTask);", False),
         ("outer destination", local + "if(sync){" + write + "} scope.executeAndSync();", True),
         ("caller lifetime", write.replace("dst", "caller"), True),
         ("borrowed span", "Span<u32> dst(caller);" + graph, True),

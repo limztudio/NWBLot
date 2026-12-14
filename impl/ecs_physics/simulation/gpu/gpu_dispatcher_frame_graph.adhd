@@ -426,6 +426,11 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             }
             GpuGraphComputePass computePass(graph, compDesc, graphics, this.m_pipelineCache.deref());
             computePass.setRequiresPrimaryGraphicsQueue(false);
+            if(isStandaloneFlush && (op.hasSoftBodyWrite || op.kind == PhysicsDeferredOpKind::ResidentFreeStep || op.kind == PhysicsDeferredOpKind::ResidentFullStep)){
+                computePass.setAccepted(lambda[mut this](in QueueSubmissionToken token) -> void{
+                    this.m_uncommittedSimulationStep = token;
+                });
+            }
             const Expected<GpuTaskId> compTaskRes = computePass.submitBatch(
                 lambda[in this, in opIdx](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext recordContext) -> b8{
                     return this.executeDeferredComputeOp(opIdx, ctx);
@@ -834,6 +839,8 @@ b8 PhysicsGpuDispatcherState::flushPendingFrameGraphTasksStandalone(){
         GpuPhysicalQueueId()
     );
     if(!submitted.has_value() || !submitted.value().valid()){
+        if(this.m_uncommittedSimulationStep.valid())
+            this.recordComputeToken(this.m_uncommittedSimulationStep);
         for(usize i = 0u; i < this.m_pendingDeferredOps.size(); ++i){
             in PhysicsDeferredGpuOp op = this.m_pendingDeferredOps[i];
             if(op.hasSoftBodyWrite){
@@ -841,11 +848,17 @@ b8 PhysicsGpuDispatcherState::flushPendingFrameGraphTasksStandalone(){
                 if(sbIt != this.m_softBodyInstances.end())
                     sbIt.value().hasPendingDeferredWrite = false;
             }
+            if(op.hasSoftBodyWriteB){
+                const auto sbItB = this.m_softBodyInstances.find(op.softBodyInstanceIdB);
+                if(sbItB != this.m_softBodyInstances.end())
+                    sbItB.value().hasPendingDeferredWrite = false;
+            }
         }
         this.clearPendingDeferredQueue();
         this.releaseRetiredPendingDeferredBatchWait();
         return false;
     }
+    this.m_uncommittedSimulationStep = QueueSubmissionToken();
     return true;
 }
 

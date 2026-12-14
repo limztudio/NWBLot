@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SharedNumericRows = 34u;
+const u32 s_SharedNumericRows = 35u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -38,6 +38,27 @@ f32 FirstHalfLane(in VectorHalf value){
     return cast<f32>(value.x);
 }
 
+class ArraySample{
+    public f32 value;
+
+    public ArraySample(){
+        this.value = 7.5f;
+    }
+}
+
+type ArrayRow = Array<ArraySample, 3u>;
+
+class ArrayBlock<T>{
+    public Array<T, 3u> row;
+}
+
+class WeightedSample<T>{
+    public T sample;
+    public f32 weight = 2.0f;
+}
+
+const ArrayRow s_DefaultRow();
+
 f32 DoubleResidual(in u32 i){
     const f64 high = 16777216.0;
     return cast<f32>(Remainder(high + cast<f64>(i), 4.0));
@@ -47,6 +68,13 @@ f32 DoubleResidual(in u32 i){
 void SharedDoubleKernel(mut GpuSpan<f32> values){
     const u32 i = GpuIndex();
     values[i] = DoubleResidual(i);
+}
+
+[gpu_kernel(64)]
+void HalfBoundaryKernel(in GpuSpan<f32> values, mut GpuSpan<u32> bits){
+    const u32 i = GpuIndex();
+    const f16 narrowed = values[i];
+    bits[i] = bit_cast<u32>(cast<f32>(narrowed));
 }
 
 [gpu_kernel(8)]
@@ -167,6 +195,17 @@ void SharedNumericParityKernel(
         FirstHalfLane(VectorHalf(offset.xy, offset.zw)),
         FirstHalfLane(NarrowSample(offset))
     );
+    ArrayRow row;
+    ArrayBlock<ArraySample> block;
+    Array<ArrayRow, 2u> grid;
+    Array<WeightedSample<ArraySample>, 3u> weighted;
+    const u32 column = i % 3u;
+    results[base + 34u] = f32x4(
+        row[column].value,
+        block.row[column].value,
+        grid[i % 2u][column].value,
+        weighted[column].sample.value * weighted[column].weight + s_DefaultRow[column].value
+    );
 }
 
 void VerifySharedNumericCpuGpuParity(){
@@ -205,6 +244,32 @@ void VerifySharedNumericCpuGpuParity(){
         }
         if(nativeDouble)
             RecordTestProperty("shader_float64_verified", "1");
+
+        const u32 finiteCount = 0x7c00u;
+        const u32 boundaryCount = finiteCount * 6u;
+        Vector<f32> boundaries(boundaryCount);
+        for(u32 i = 0u; i < finiteCount; ++i){
+            const f32 lo = cast<f32>(bit_cast<f16>(cast<u16>(i)));
+            f32 hi = 65536.0f;
+            if(i + 1u < finiteCount)
+                hi = cast<f32>(bit_cast<f16>(cast<u16>(i + 1u)));
+            const u32 midpoint = bit_cast<u32>((lo + hi) * 0.5f);
+            for(u32 j = 0u; j < 3u; ++j){
+                const f32 value = bit_cast<f32>(midpoint + j - 1u);
+                boundaries[i * 6u + j * 2u] = value;
+                boundaries[i * 6u + j * 2u + 1u] = -value;
+            }
+        }
+        Vector<u32> cpuBoundaryBits(boundaryCount);
+        Vector<u32> gpuBoundaryBits(boundaryCount);
+        GpuRunCpu(HalfBoundaryKernel, boundaryCount, boundaries, cpuBoundaryBits);
+        {
+            GpuGraphComputeScope scope(graphics, kernelCache, "unit.half_boundaries");
+            ASSERT_TRUE(GpuGraphDispatch(scope, HalfBoundaryKernel, boundaryCount, boundaries, gpuBoundaryBits).has_value());
+            ASSERT_TRUE(scope.executeAndSync());
+        }
+        for(u32 i = 0u; i < boundaryCount; ++i)
+            ASSERT_EQ(gpuBoundaryBits[i], cpuBoundaryBits[i]);
 
         const Array<f32x4, 9u> inputs(
             f32x4(-3.5f, 1.5f, -2.0f, 0.25f),
@@ -377,6 +442,10 @@ void VerifySharedNumericCpuGpuParity(){
             EXPECT_EQ(cpu[base + 31u].y, 1.0f);
             EXPECT_EQ(cpu[base + 31u].z, 0.5f);
             EXPECT_EQ(cpu[base + 31u].w, 0.5f);
+            EXPECT_EQ(cpu[base + 34u].x, 7.5f);
+            EXPECT_EQ(cpu[base + 34u].y, 7.5f);
+            EXPECT_EQ(cpu[base + 34u].z, 7.5f);
+            EXPECT_EQ(cpu[base + 34u].w, 22.5f);
             for(u32 j = base + 11u; j < base + s_SharedNumericRows; ++j){
                 EXPECT_EQ(gpu[j].x, cpu[j].x);
                 EXPECT_EQ(gpu[j].y, cpu[j].y);

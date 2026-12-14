@@ -324,8 +324,12 @@ b8 SlangPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MV
             ok = false;
             continue;
         }
-        if(globalConst->isImported || globalConst->isExtern)
+        if(globalConst->isExtern)
             continue;
+        if(GpuPartitionAnalyzer::InitializerUsesKernelIndices(globalConst->varType, globalConst->resolvedConstructor, globalConst->expr, globalConst->arguments, m_symbols)){
+            ReportAdhdDiagnostic(m_arena, errors, globalConst->span, "GPU global constants cannot use thread/group indices. Initialize the value inside the kernel");
+            ok = false;
+        }
         if(!checkStmt(*globalConst, {}, {}, errors))
             ok = false;
     }
@@ -458,8 +462,8 @@ b8 SlangPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MV
             }
             if(field->type && !checkTypeRef(*field->type, classDecl->templateParams, {}, errors))
                 ok = false;
-            if((field->defaultExpr || field->hasCtorInit || SlangTypeEmitter::HasSynthesizedDefaultCtor(*classDecl))
-                && GpuPartitionAnalyzer::FieldInitializerUsesKernelIndices(*field, m_symbols)){
+            if((field->defaultExpr || field->hasCtorInit || SlangTypeEmitter::HasSynthesizedDefaultCtor(*classDecl, m_symbols))
+                && GpuPartitionAnalyzer::InitializerUsesKernelIndices(field->type, field->resolvedConstructor, field->defaultExpr, field->ctorArgs, m_symbols)){
                 ReportAdhdDiagnostic(m_arena, errors, field->span, "GPU field initializers cannot use thread/group indices; move the initialization into a constructor body");
                 ok = false;
             }
@@ -486,7 +490,7 @@ b8 SlangPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MV
             ok = false;
             continue;
         }
-        if(fn->isImported || fn->isExtern)
+        if(fn->isExtern)
             continue;
         if(!checkCallable(*fn, nullptr, fn->templateParams, !fn->hasBody, errors))
             ok = false;
@@ -557,6 +561,8 @@ b8 SlangPortabilityChecker::checkTypeRef(
     const auto checkTypeArgs = [&](){
         b8 ok = true;
         for(const TypeArg& targ : type.templateArgs){
+            if(targ.type && m_symbols.findGlobalConstant(targ.type->name))
+                continue;
             if(targ.type && !checkTypeRef(*targ.type, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
                 ok = false;
         }
@@ -565,6 +571,20 @@ b8 SlangPortabilityChecker::checkTypeRef(
     if(FindTemplateParamByName(innerTemplateParams, type.name) || FindTemplateParamByName(outerTemplateParams, type.name))
         return checkTypeArgs();
 
+    if(const TypeAliasDecl* aliasDecl = m_symbols.findTypeAlias(type.name)){
+        if(aliasDecl->isExtern && !aliasDecl->isSlangExtern){
+            ReportAdhdDiagnostic(m_arena, errors, type.span, "'extern' type alias without '[slang_header]' is not portable to Slang output");
+            return false;
+        }
+        b8 ok = true;
+        if(aliasDecl->aliasedType && !aliasDecl->isExtern){
+            const TypeRef* effective = m_symbols.unwrapTypeAlias(&type);
+            if(effective && effective != &type)
+                ok = checkTypeRef(*effective, outerTemplateParams, innerTemplateParams, errors, depth + 1u);
+        }
+        return checkTypeArgs() && ok;
+    }
+
     const MStringView baseName = m_symbols.resolveBaseTypeName(type.name);
 
     if(baseName == "Array"){
@@ -572,7 +592,19 @@ b8 SlangPortabilityChecker::checkTypeRef(
             ReportAdhdDiagnostic(m_arena, errors, type.span, "'Array<T, N>' requires element type and size argument in Slang output");
             return false;
         }
-        return checkTypeRef(*type.templateArgs[0].type, outerTemplateParams, innerTemplateParams, errors, depth + 1u);
+        if(!checkTypeRef(*type.templateArgs[0].type, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
+            return false;
+        const TypeRef* element = m_symbols.unwrapTypeAlias(type.templateArgs[0].type);
+        u32 rank = 1u;
+        while(element && element->name == "Array" && !element->templateArgs.empty()){
+            element = m_symbols.unwrapTypeAlias(element->templateArgs[0].type);
+            ++rank;
+        }
+        if(element){
+            if(ClassDecl* cls = m_symbols.findClassForTypeRef(*element))
+                cls->gpuArrayRank = Max(cls->gpuArrayRank, rank);
+        }
+        return true;
     }
 
     const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
@@ -653,18 +685,19 @@ b8 SlangPortabilityChecker::checkTypeRef(
             ReportAdhdDiagnostic(m_arena, errors, type.span, "'extern' class without '[slang_header]' is not portable to Slang output");
             return false;
         }
-        return checkTypeArgs();
-    }
-
-    if(const TypeAliasDecl* aliasDecl = m_symbols.findTypeAlias(type.name)){
-        if(aliasDecl->isExtern && !aliasDecl->isSlangExtern){
-            ReportAdhdDiagnostic(m_arena, errors, type.span, "'extern' type alias without '[slang_header]' is not portable to Slang output");
+        if(!checkTypeArgs())
             return false;
+        if(!classDecl->isExtern && !classDecl->templateParams.empty() && !type.templateArgs.empty()){
+            for(const FieldDecl* field : classDecl->fields){
+                if(!field || field->isStatic || !field->type
+                    || !__hidden_adhd_slang_portability_checker::ContainsTemplateParam(*field->type, classDecl->templateParams, {}))
+                    continue;
+                const TypeRef* concrete = m_symbols.substituteTypeParams(field->type, classDecl->templateParams, &type);
+                if(concrete && !checkTypeRef(*concrete, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
+                    return false;
+            }
         }
-        b8 ok = true;
-        if(aliasDecl->aliasedType && !aliasDecl->isExtern && !checkTypeRef(*aliasDecl->aliasedType, aliasDecl->templateParams, {}, errors, depth + 1u))
-            ok = false;
-        return checkTypeArgs() && ok;
+        return true;
     }
 
     ReportAdhdDiagnostic(m_arena, errors, type.span, "type is not portable to Slang output");
@@ -705,7 +738,7 @@ b8 SlangPortabilityChecker::checkCallable(
         ReportAdhdDiagnostic(m_arena, errors, method.span, "'extern' callable without '[slang_header]' is not portable to Slang output");
         return false;
     }
-    if(method.isImported || method.isExtern)
+    if(method.isExtern)
         return true;
 
     b8 ok = true;
@@ -1305,8 +1338,11 @@ b8 SlangPortabilityChecker::checkExpr(
         if(expr.lhs){
             if(expr.lhs->kind == ExprKind::Identifier){
                 const MStringView callee = expr.lhs->text;
+                const MStringView baseCallee = m_symbols.resolveBaseTypeName(callee);
+                if(expr.cachedTypeRef && !expr.isUserCallableCall && (baseCallee == "Array" || m_symbols.findClass(baseCallee))
+                    && !checkTypeRef(*expr.cachedTypeRef, outerTemplateParams, innerTemplateParams, errors))
+                    ok = false;
                 if(expr.isBuiltinCall){
-                    const MStringView baseCallee = m_symbols.resolveBaseTypeName(callee);
                     const BuiltinNumericInfo& numeric = FindBuiltinNumericInfo(callee);
                     if(!numeric.supportsGpuDouble){
                         for(const Expr* arg : expr.arguments){

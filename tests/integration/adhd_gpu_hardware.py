@@ -10,6 +10,11 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+if __package__:
+    from .adhd_gpu_suite import suite_sha256
+else:
+    from adhd_gpu_suite import suite_sha256
+
 
 NUMERIC_PARITY = "EcsGraphics.SharedNumericCpuGpuParity"
 PARITY_CASES = (
@@ -32,8 +37,13 @@ COUNTS = tuple(1 << power for power in range(6, 18))
 TIMINGS = {f"timing_{mode}_{rounds}_{count}" for mode in MODES for rounds in ROUNDS for count in COUNTS}
 UINT32_MAX = (1 << 32) - 1
 RUN_ERRORS = (ValueError, OSError, ET.ParseError, subprocess.CalledProcessError)
-PARITY_FIELDS = {"adapter", "tests", "native", "shader_float64_verified", "status"}
+PARITY_FIELDS = {"adapter", "tests", "native", "shader_float64_verified", "suite_sha256", "status"}
 CALIBRATED_FIELDS = PARITY_FIELDS | {"timings_ns", "cutoffs", "observed_cutoffs", "profile"}
+
+
+def check_suite(properties, expected):
+    if properties.get("suite_sha256") != expected:
+        raise ValueError("missing or stale hardware test fingerprint (suite_sha256), rebuild and rerun the current test suite")
 
 
 def unsigned(value, name):
@@ -215,11 +225,12 @@ def check_selected(adapter, expected):
 
 
 def run_hardware(args, index, expected=None):
-    report = {}
+    report = {"suite_sha256": args.suite_sha256}
 
     def run(test_filter, profile=None):
         cases = run_cases(args, test_filter, index, profile)
         for name, properties in cases.items():
+            check_suite(properties, args.suite_sha256)
             adapter = identify(properties)
             if report.setdefault("adapter", adapter) != adapter:
                 raise ValueError(f"adapter changed in {name}")
@@ -265,9 +276,10 @@ def read_report_object(pairs):
     return fields
 
 
-def validate_report(lane):
+def validate_report(lane, expected_sha256):
     if not isinstance(lane, dict) or lane.get("status") != "passed" or not isinstance(lane.get("adapter"), dict):
         raise ValueError("expected a passing hardware report")
+    check_suite(lane, expected_sha256)
     if lane.keys() not in (PARITY_FIELDS, CALIBRATED_FIELDS):
         raise ValueError("incomplete or unexpected hardware report fields")
     tests = lane["tests"]
@@ -317,9 +329,9 @@ def run_all_native(args, report):
     return runs
 
 
-def report_runs(data):
+def report_runs(data, expected_sha256):
     if not isinstance(data, dict) or "inventory" not in data:
-        validate_report(data)
+        validate_report(data, expected_sha256)
         return [data]
     if data.keys() != {"status", "inventory", "runs"} or data["status"] != "passed":
         raise ValueError("expected a passing multi-adapter hardware report")
@@ -328,17 +340,19 @@ def report_runs(data):
     if not isinstance(runs, list) or len(runs) != len(eligible):
         raise ValueError("incomplete native adapter coverage")
     for (_, device), lane in zip(eligible, runs):
-        validate_report(lane)
+        validate_report(lane, expected_sha256)
         check_selected(lane["adapter"], device)
     return runs
 
 
-def summarize(paths, report):
+def summarize(paths, report, expected_sha256):
+    report["suite_sha256"] = expected_sha256
     runs = []
     report["adapters"] = []
     for path in paths:
         try:
-            lanes = report_runs(json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=read_report_object))
+            data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=read_report_object)
+            lanes = report_runs(data, expected_sha256)
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
         for lane in lanes:
@@ -364,9 +378,13 @@ def check_coverage(args, runs, report):
     if args.summarize:
         report.update(native_vendor_ids=sorted(vendors), native_vendor_count=len(vendors),
                       native_device_count=len(native_devices), native_float64_vendor_ids=sorted(f64))
-    missing = set(args.require_vendor_ids or ()).difference(vendors)
-    if missing:
-        raise ValueError("missing native GPU vendor IDs: " + ", ".join(f"0x{vendor:04x}" for vendor in sorted(missing)))
+    for required, verified, category in (
+        (args.require_vendor_ids, vendors, "native GPU"),
+        (args.require_f64_vendor_ids, f64, "native FP64"),
+    ):
+        missing = set(required or ()).difference(verified)
+        if missing:
+            raise ValueError(f"missing {category} vendor IDs: " + ", ".join(f"0x{vendor:04x}" for vendor in sorted(missing)))
     if args.require_vendors and len(vendors) < args.require_vendors:
         raise ValueError(f"found {len(vendors)} native vendors, require {args.require_vendors}")
     if args.require_f64 and not f64:
@@ -388,21 +406,25 @@ def main(argv=None):
     parser.add_argument("--require-vendors", type=int, metavar="N")
     parser.add_argument("--require-vendor-ids", nargs="+", type=lambda value: int(value, 0), metavar="ID",
                         help="require a native report for each specified decimal or hexadecimal vendor ID")
+    parser.add_argument("--require-f64-vendor-ids", nargs="+", type=lambda value: int(value, 0), metavar="ID",
+                        help="require native double precision verification for each specified decimal or hexadecimal vendor ID")
     args = parser.parse_args(argv)
     if args.summarize and (args.calibrate or args.all_native or args.adapter is not None or args.working_directory):
         parser.error("hardware run options cannot be combined with --summarize")
     if args.require_vendors is not None and args.require_vendors < 1:
         parser.error("--require-vendors needs a positive count")
-    if args.require_vendor_ids and any(not 0 < value <= UINT32_MAX for value in args.require_vendor_ids):
-        parser.error("--require-vendor-ids needs positive 32-bit IDs")
+    for flag, ids in (("--require-vendor-ids", args.require_vendor_ids), ("--require-f64-vendor-ids", args.require_f64_vendor_ids)):
+        if ids and any(not 0 < value <= UINT32_MAX for value in ids):
+            parser.error(f"{flag} needs positive 32-bit IDs")
     if args.adapter is not None and not 0 <= args.adapter <= 0x7fffffff:
         parser.error("invalid adapter index")
     if args.output.resolve() in [path.resolve() for path in (args.summarize or [args.executable])]:
         parser.error("--output must be distinct from inputs")
     report = {}
     try:
+        args.suite_sha256 = suite_sha256()
         if args.summarize:
-            runs = summarize(args.summarize, report)
+            runs = summarize(args.summarize, report, args.suite_sha256)
         elif args.all_native:
             runs = run_all_native(args, report)
         else:

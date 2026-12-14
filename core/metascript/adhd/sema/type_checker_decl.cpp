@@ -1330,6 +1330,39 @@ b8 TypeChecker::validateClassImplementsInterfaceMethods(
     return ok;
 }
 
+b8 TypeChecker::checkClassFieldInitializers(ClassDecl& classDecl, MVector<ParseError>& errors){
+    b8 ok = true;
+    ConstructorArgumentChecker ctorChecker(*this);
+    for(FieldDecl* field : classDecl.fields){
+        if(!field)
+            continue;
+        const TypeRef* ctorType = field->hasCtorInit ? field->type : nullptr;
+        if(!field->hasCtorInit && !field->defaultExpr && !classDecl.isExtern && !field->isStatic)
+            ctorType = ctorChecker.defaultClassType(field->type, &classDecl);
+        if(field->defaultExpr || ctorType){
+            MethodDecl fieldInitDummy(m_arena);
+            MVector<ScopedVarInfo> emptyScope(m_arena);
+            const ParamPassingMode::Enum fieldRefMode = field->type ? m_symbols.resolveRefMode(field->type) : ParamPassingMode::None;
+            const b8 savedClassArenaCtx = m_inClassArenaContext;
+            m_inClassArenaContext = true;
+            if(field->defaultExpr){
+                if(!LambdaCaptureAnalyzer(m_arena, emptyScope, m_symbols).bindFuncTarget(field->type, field->defaultExpr, errors))
+                    ok = false;
+                if(!checkExpr(&classDecl, emptyScope, fieldRefMode == ParamPassingMode::Mut, fieldInitDummy, *field->defaultExpr, errors))
+                    ok = false;
+                if(fieldRefMode == ParamPassingMode::In && isRvalueTemporaryExpr(&classDecl, &fieldInitDummy, *field->defaultExpr, emptyScope)){
+                    reportError(errors, field->span, "cannot bind 'in' reference member default initializer to a literal or rvalue temporary");
+                    ok = false;
+                }
+            }
+            if(ctorType && !ctorChecker.check(&classDecl, ctorType, emptyScope, field->span, fieldInitDummy, field->ctorArgs, errors, &field->resolvedConstructor))
+                ok = false;
+            m_inClassArenaContext = savedClassArenaCtx;
+        }
+    }
+    return ok;
+}
+
 b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors){
     if(classDecl.isExtern){
         b8 ok = true;
@@ -1730,36 +1763,14 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 }
             }
         }
-        ConstructorArgumentChecker ctorChecker(*this);
-        const TypeRef* ctorType = field->hasCtorInit ? field->type : nullptr;
-        if(!field->hasCtorInit && !field->defaultExpr && !classDecl.isExtern && !field->isStatic)
-            ctorType = ctorChecker.defaultClassType(field->type, &classDecl);
-        if(field->defaultExpr || ctorType){
-            MethodDecl fieldInitDummy(m_arena);
-            MVector<ScopedVarInfo> emptyScope(m_arena);
-            const ParamPassingMode::Enum fieldRefMode = field->type ? m_symbols.resolveRefMode(field->type) : ParamPassingMode::None;
-            const b8 savedClassArenaCtx = m_inClassArenaContext;
-            m_inClassArenaContext = true;
-            if(field->defaultExpr){
-                if(!LambdaCaptureAnalyzer(m_arena, emptyScope, m_symbols).bindFuncTarget(field->type, field->defaultExpr, errors))
-                    ok = false;
-                if(!checkExpr(&classDecl, emptyScope, fieldRefMode == ParamPassingMode::Mut, fieldInitDummy, *field->defaultExpr, errors))
-                    ok = false;
-                if(fieldRefMode == ParamPassingMode::In && isRvalueTemporaryExpr(&classDecl, &fieldInitDummy, *field->defaultExpr, emptyScope)){
-                    reportError(errors, field->span, "cannot bind 'in' reference member default initializer to a literal or rvalue temporary");
-                    ok = false;
-                }
-            }
-            if(ctorType && !ctorChecker.check(&classDecl, ctorType, emptyScope, field->span, fieldInitDummy, field->ctorArgs, errors, &field->resolvedConstructor))
-                ok = false;
-            m_inClassArenaContext = savedClassArenaCtx;
-        }
-
         if(!classDecl.isExtern && !classDecl.isImported && !field->isStatic && !hasFieldInlineOrAutoDefault(classDecl, *field) && !hasConstructor){
             reportError(errors, field->span, "class member has no inline default value and class defines no constructor to initialize it");
             ok = false;
         }
     }
+
+    if(!checkClassFieldInitializers(classDecl, errors))
+        ok = false;
 
     for(usize i = 0u; i < classDecl.methods.size(); ++i){
         MethodDecl* m = classDecl.methods[i];

@@ -972,6 +972,18 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
         expr.resolvedScalarType = inferredType;
 
     expr.semanticChecked = true;
+    if(ok && expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::Identifier && !expr.isUserCallableCall){
+        const MStringView target = m_symbols.resolveBaseTypeName(expr.lhs->text);
+        const ClassDecl* cls = m_symbols.findClass(target);
+        if(target == "Array" || (cls && !cls->isExtern && !cls->templateParams.empty())){
+            const TypeRef* constructedType = inferExprTypeRef(ownerClass, &method, expr, scope);
+            if(target == "Array" && expr.arguments.empty() && constructedType){
+                const TypeRef* element = UnwrapArrayElementType(m_symbols, constructedType);
+                if(const ClassDecl* item = element ? m_symbols.findClassForTypeRef(*element) : nullptr)
+                    expr.resolvedCallee = m_symbols.findClassConstructor(*item, 0u);
+            }
+        }
+    }
     return ok;
 }
 

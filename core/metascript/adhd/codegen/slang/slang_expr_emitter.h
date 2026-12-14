@@ -208,7 +208,7 @@ public:
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;
     void emitValueForType(MString& out, const Expr& expr, const TypeRef* destination)const;
     [[nodiscard]] b8 emitGpuTypedView(MString& out, Span<const Expr* const> arguments)const;
-    void emitArguments(MString& out, Span<const Expr* const> arguments, const MethodDecl* targetMethod = nullptr)const;
+    void emitArguments(MString& out, Span<const Expr* const> arguments, const MethodDecl* targetMethod = nullptr, const TypeRef* constructorType = nullptr)const;
     void emitBuiltinConstructExpr(MString& out, MStringView baseType, Span<const Expr* const> arguments)const;
 
 

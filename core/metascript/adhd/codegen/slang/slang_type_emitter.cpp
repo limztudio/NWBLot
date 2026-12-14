@@ -3,6 +3,7 @@
 
 
 #include "slang_type_emitter.h"
+#include "slang_expr_emitter.h"
 #include "slang_semantics.h"
 #include "../codegen_common.h"
 #include "../../sema/const_eval.h"
@@ -261,17 +262,26 @@ b8 SlangTypeEmitter::HasExplicitDefaultCtor(const ClassDecl& decl)noexcept{
     return false;
 }
 
-b8 SlangTypeEmitter::HasSynthesizedDefaultCtor(const ClassDecl& decl)noexcept{
-    b8 hasDefaultedField = false;
-    for(const FieldDecl* field : decl.fields){
-        if(field && !field->isStatic && (field->defaultExpr || field->hasCtorInit)){
-            hasDefaultedField = true;
-            break;
-        }
-    }
-    if(!hasDefaultedField)
+b8 SlangTypeEmitter::NeedsArrayFactory(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
+    return !decl.isExtern && symbols.isSelfDefaultedType(decl.name)
+        && (!decl.templateParams.empty() || HasExplicitDefaultCtor(decl) || HasSynthesizedDefaultCtor(decl, symbols));
+}
+
+b8 SlangTypeEmitter::HasSynthesizedDefaultCtor(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
+    if(HasExplicitDefaultCtor(decl))
         return false;
-    return !HasExplicitDefaultCtor(decl);
+    if(HasGenericFieldDefaults(decl))
+        return true;
+    for(const FieldDecl* field : decl.fields){
+        if(!field || field->isStatic || !field->type)
+            continue;
+        if(field->defaultExpr || field->hasCtorInit || field->resolvedConstructor)
+            return true;
+        const TypeRef* element = UnwrapArrayElementType(symbols, field->type);
+        if(element && symbols.findClassForTypeRef(*element) && symbols.isSelfDefaultedType(*element, &decl))
+            return true;
+    }
+    return false;
 }
 
 MStringView SlangTypeEmitter::GpuHandleDefaultInitArgs(const GpuHandleKind::Enum hk)noexcept{
@@ -905,6 +915,38 @@ void SlangTypeEmitter::emitShaderFieldOrParamQualifiers(MString& out, const u8 i
         out.append("perprimitive ");
 }
 
+b8 SlangTypeEmitter::HasGenericFieldDefaults(const ClassDecl& decl)noexcept{
+    if(decl.isExtern || decl.templateParams.empty())
+        return false;
+    for(const FieldDecl* field : decl.fields){
+        if(field && !field->isStatic && !field->defaultExpr && !field->hasCtorInit && field->type)
+            return true;
+    }
+    return false;
+}
+
+void SlangTypeEmitter::appendGenericFieldDefaults(MString& out, const TypeRef& type, b8& needComma)const{
+    const TypeRef* eff = m_symbols.unwrapTypeAlias(&type);
+    const ClassDecl* cls = eff && !eff->templateArgs.empty() ? m_symbols.findClassForTypeRef(*eff) : nullptr;
+    if(!cls || !HasGenericFieldDefaults(*cls))
+        return;
+    if(needComma)
+        out.append(", ");
+    out.append("{ ");
+    b8 any = false;
+    for(const FieldDecl* field : cls->fields){
+        if(!field || field->isStatic || field->defaultExpr || field->hasCtorInit || !field->type)
+            continue;
+        if(any)
+            out.append(", ");
+        const TypeRef* concrete = m_symbols.substituteTypeParams(field->type, cls->templateParams, eff);
+        emitTypeDefaultValue(out, *concrete);
+        any = true;
+    }
+    out.append(" }");
+    needComma = true;
+}
+
 void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)const{
     if(const TypeArg* targ = findActiveTemplateArg(type.name); targ && targ->type){
         const Span<const TemplateParamDecl> prevParams = m_activeTemplateParams;
@@ -927,6 +969,33 @@ void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)co
         return;
     }
     if(baseName == "Array"){
+        const TypeRef* leaf = UnwrapArrayElementType(m_symbols, &eff);
+        const ClassDecl* cls = leaf ? m_symbols.findClassForTypeRef(*leaf) : nullptr;
+        if(cls && NeedsArrayFactory(*cls, m_symbols)){
+            MVector<const TypeArg*> extents(m_symbols.arena());
+            const TypeRef* arrayType = &eff;
+            while(arrayType && arrayType->name == "Array" && arrayType->templateArgs.size() == 2u){
+                extents.push_back(&arrayType->templateArgs[1]);
+                arrayType = m_symbols.unwrapTypeAlias(arrayType->templateArgs[0].type);
+            }
+            emitType(out, *leaf);
+            out.append("::__adhd_default_array");
+            AppendUnsignedDecimal(out, extents.size());
+            out.push_back('<');
+            for(usize i = 0u; i < extents.size(); ++i){
+                if(i > 0u)
+                    out.append(", ");
+                emitTypeArg(out, *extents[extents.size() - 1u - i]);
+            }
+            out.append(">(");
+            b8 comma = false;
+            if(!cls->templateParams.empty())
+                emitTypeDefaultValue(out, *leaf);
+            else
+                SlangKernelSemantics::AppendArgs(out, SlangKernelSemantics::CallableMask(m_symbols.findClassConstructor(*cls, 0u)), comma);
+            out.push_back(')');
+            return;
+        }
         if(eff.templateArgs.size() >= 2u && eff.templateArgs[0].type && GpuPartitionAnalyzer::ContainsGpuHandleField(*eff.templateArgs[0].type, m_symbols, false)){
             u64 count = 0u;
             if(TryEvaluateGpuHandleArrayExtent(eff.templateArgs[1], m_symbols, count)){
@@ -987,9 +1056,13 @@ void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)co
         return;
     }
     if(const ClassDecl* cls = m_symbols.findClass(baseName)){
-        if(HasExplicitDefaultCtor(*cls) || HasSynthesizedDefaultCtor(*cls)){
+        if(HasExplicitDefaultCtor(*cls) || HasSynthesizedDefaultCtor(*cls, m_symbols)){
+            b8 needComma = false;
             emitType(out, type);
-            out.append("()");
+            out.push_back('(');
+            SlangKernelSemantics::AppendArgs(out, SlangKernelSemantics::CallableMask(m_symbols.findClassConstructor(*cls, 0u)), needComma);
+            appendGenericFieldDefaults(out, eff, needComma);
+            out.push_back(')');
             return;
         }
     }

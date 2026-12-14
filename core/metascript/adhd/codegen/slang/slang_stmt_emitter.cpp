@@ -137,7 +137,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
             if(baseType == "Optional" && stmt.arguments.empty()){
                 out.append("none");
             }
-            else if(baseType == "Array" && stmt.arguments.empty()){
+            else if(stmt.arguments.empty() && (baseType == "Array" || symbols.findClass(baseType))){
                 m_typeEmitter.emitTypeDefaultValue(out, effOrUnwrapped);
             }
             else if(hk != GpuHandleKind::None){
@@ -164,7 +164,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
                 if(effectiveType)
                     m_typeEmitter.emitType(out, *effectiveType);
                 out.push_back('(');
-                m_exprEmitter.emitArguments(out, stmt.arguments, stmt.resolvedConstructor);
+                m_exprEmitter.emitArguments(out, stmt.arguments, stmt.resolvedConstructor, effectiveType);
                 out.push_back(')');
             }
         }
@@ -181,22 +181,9 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
             else if(baseType == "Optional"){
                 out.append(" = none");
             }
-            else if(baseType == "Array"){
-                out.append(" = {}");
-            }
-            else if(SymbolTable::IsShaderOpaqueHandleType(baseType)){
-            }
-            else if(const ClassDecl* cls = symbols.findClass(baseType)){
-                if(SlangTypeEmitter::HasExplicitDefaultCtor(*cls) || SlangTypeEmitter::HasSynthesizedDefaultCtor(*cls)){
-                    out.append(" = ");
-                    m_typeEmitter.emitType(out, *effectiveType);
-                    out.push_back('(');
-                    m_exprEmitter.emitArguments(out, {}, stmt.resolvedConstructor);
-                    out.push_back(')');
-                }
-                else{
-                    out.append(" = {}");
-                }
+            else if(baseType == "Array" || (!SymbolTable::IsShaderOpaqueHandleType(baseType) && symbols.findClass(baseType))){
+                out.append(" = ");
+                m_typeEmitter.emitTypeDefaultValue(out, *effectiveType);
             }
         }
         out.append(";\r\n");

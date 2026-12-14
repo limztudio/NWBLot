@@ -151,9 +151,13 @@ void SimdConstructorEmitter::emitLanes()const{
             return;
         }
         StorageVectorSimdInfo src{};
-        if(!isInt && TryGetStorageOrRegSimdInfo(GetExprVectorOrMatrixType(arg0), src) && !src.isInt && !src.isMatrix && src.isDouble != isDouble){
+        const BuiltinSimdVectorInfo* vec = FindBuiltinSimdVectorType(arg0.resolvedSimdType);
+        const b8 convertPrecision = vec && vec->isMixed
+            ? vec->isDoubleReg != isDouble
+            : TryGetStorageOrRegSimdInfo(GetExprVectorOrMatrixType(arg0), src) && !src.isInt && !src.isMatrix && src.isDouble != isDouble;
+        if(!isInt && convertPrecision){
             out.append(isDouble ? "::ConvertVectorSingleToDouble(" : "::ConvertVectorDoubleToSingle(");
-            m_emitter.emitSimdRegExpr(out, arg0, src.canonicalRegType);
+            SimdConstructorEmitter(m_emitter, out, FindFloatSimdRegisterTypeName(!isDouble), arguments).emit();
             out.push_back(')');
             return;
         }
@@ -175,6 +179,15 @@ void SimdConstructorEmitter::emitLanes()const{
         }
         if(arguments[0]->resolvedSimdType == simdType){
             SimdEmissionFragments::EmitSimdVecWithReplacedWLane(m_emitter, out, simdType, *arguments[0], {}, 4u, *arguments[1]);
+            return;
+        }
+        if(!isInt && (SymbolTable::IsSimdRegisterVectorType(arguments[0]->resolvedSimdType)
+            || SimdVectorSourceAnalysis::TryGetStorageVectorLoadInfo(*arguments[0], !isDouble, loadFn, srcLanes))){
+            out.append(isDouble ? "::VectorDoubleSetW(" : "::VectorSetW(");
+            SimdConstructorEmitter(m_emitter, out, FindFloatSimdRegisterTypeName(isDouble), Span<const Expr* const>(arguments.data(), 1u)).emit();
+            out.append(isDouble ? ", static_cast<f64>(" : ", static_cast<f32>(");
+            m_emitter.emitExpr(out, *arguments[1]);
+            out.append("))");
             return;
         }
     }

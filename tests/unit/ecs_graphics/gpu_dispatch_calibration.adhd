@@ -176,11 +176,7 @@ void MeasureDispatch(
 void VerifyAdhdAdapterInventory(){
     CapturingLogger logger;
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
-    {
-        HeadlessGraphicsRuntimeFixture session;
-        ASSERT_TRUE(session.initialized());
-        ASSERT_TRUE(session.recordAdapterInventory());
-    }
+    ASSERT_TRUE(RecordAdhdAdapterInventory());
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 

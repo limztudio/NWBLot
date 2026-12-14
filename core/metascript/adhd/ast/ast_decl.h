@@ -656,6 +656,7 @@ struct ClassDecl{
     b8 isGpuStageIo = false;
     b8 isGpuReachable = false;
     b8 isGpuReachableInDefiningFile = false;
+    u32 gpuArrayRank = 0u;
     b8 isGpuOnly = false;
     struct ExternBaseCtorParam{
         MStringView canonicalType;

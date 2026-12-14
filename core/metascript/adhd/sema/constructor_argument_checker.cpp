@@ -66,6 +66,10 @@ const TypeRef* ConstructorArgumentChecker::defaultClassType(const TypeRef* type,
 b8 ConstructorArgumentChecker::check(ClassDecl* ownerClass, const TypeRef* targetType, const Span<ScopedVarInfo> scope, const SourceSpan errorSpan, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors, const MethodDecl** outConstructor){
     b8 ok = true;
     const TypeRef* resolvedTargetType = targetType ? m_checker.m_symbols.unwrapTypeAlias(targetType) : nullptr;
+    if(resolvedTargetType && resolvedTargetType->name == "Array" && arguments.empty()){
+        if(const TypeRef* element = defaultClassType(resolvedTargetType, ownerClass))
+            resolvedTargetType = element;
+    }
     const MStringView baseTargetName = resolvedTargetType
         ? m_checker.m_symbols.resolveBaseTypeName(resolvedTargetType->name)
         : MStringView{};

@@ -649,11 +649,37 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             || cur->kind == ExprKind::FloatLiteral || cur->kind == ExprKind::DoubleLiteral);
     };
 
+    const auto checkGlobalInitializer = [&](Stmt& gc, MethodDecl& dummyGlobalCtx){
+        b8 valid = true;
+        MVector<ScopedVarInfo> emptyScope(m_arena);
+        if(gc.expr){
+            if(!checkExpr(nullptr, emptyScope, false, dummyGlobalCtx, *gc.expr, errors))
+                valid = false;
+            if(gc.varType && gc.varType->isAuto)
+                deduceGlobalConstantAutoType(gc, dummyGlobalCtx, emptyScope);
+        }
+        if(gc.varType && !gc.varType->isAuto && TypeLayoutAnalyzer(m_symbols).containsSimdRegisterType(*gc.varType)){
+            reportError(errors, gc.span, "file-level 'const' cannot hold SIMD calculation type ('VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', 'MatrixDouble'); use memory-layout types instead");
+            valid = false;
+        }
+        if(!ConstructorArgumentChecker(*this).check(
+            nullptr,
+            gc.isCtorInit ? gc.varType : nullptr,
+            emptyScope,
+            gc.span,
+            dummyGlobalCtx,
+            gc.arguments,
+            errors,
+            &gc.resolvedConstructor
+        )){
+            valid = false;
+        }
+        return valid;
+    };
     for(Stmt* gc : unit.globalConstants){
         if(!gc)
             continue;
         MethodDecl dummyGlobalCtx(m_arena);
-        MVector<ScopedVarInfo> emptyScope(m_arena);
         if(gc->isExtern){
             m_recordGlobalHeaders = false;
             if(gc->varType && !checkTypeRef(*gc->varType, nullptr, nullptr, errors))
@@ -670,7 +696,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         }
         if(gc->isImported){
             if(gc->expr && gc->varType && gc->varType->isAuto)
-                deduceGlobalConstantAutoType(*gc, dummyGlobalCtx, emptyScope);
+                deduceGlobalConstantAutoType(*gc, dummyGlobalCtx, {});
             continue;
         }
         m_recordGlobalHeaders = true;
@@ -705,28 +731,8 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                 ok = false;
             }
         }
-        if(gc->expr){
-            if(!checkExpr(nullptr, emptyScope, false, dummyGlobalCtx, *gc->expr, errors))
-                ok = false;
-            if(gc->varType && gc->varType->isAuto)
-                deduceGlobalConstantAutoType(*gc, dummyGlobalCtx, emptyScope);
-        }
-        if(gc->varType && !gc->varType->isAuto && TypeLayoutAnalyzer(m_symbols).containsSimdRegisterType(*gc->varType)){
-            reportError(errors, gc->span, "file-level 'const' cannot hold SIMD calculation type ('VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', 'MatrixDouble'); use memory-layout types instead");
+        if(!checkGlobalInitializer(*gc, dummyGlobalCtx))
             ok = false;
-        }
-        if(!ConstructorArgumentChecker(*this).check(
-            nullptr,
-            gc->isCtorInit ? gc->varType : nullptr,
-            emptyScope,
-            gc->span,
-            dummyGlobalCtx,
-            gc->arguments,
-            errors,
-            &gc->resolvedConstructor
-        )){
-            ok = false;
-        }
     }
 
     for(ShaderGlobalDecl* sg : unit.shaderGlobals){
@@ -928,12 +934,8 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                     continue;
                 checkedAny = true;
                 MethodDecl dummyScope(m_arena);
-                if(gc->expr && !checkExpr(nullptr, {}, false, dummyScope, *gc->expr, errors))
+                if(!checkGlobalInitializer(*gc, dummyScope))
                     ok = false;
-                for(Expr* arg : gc->arguments){
-                    if(arg && !checkExpr(nullptr, {}, false, dummyScope, *arg, errors))
-                        ok = false;
-                }
             }
             for(ClassDecl* owner : unit.classes){
                 const b8 isDispatchBound = dispatchImplClasses.find(owner) != dispatchImplClasses.end();
@@ -1850,22 +1852,6 @@ b8 TypeChecker::HasNonImportedInstantiation(const TranslationUnit& unit, const C
             return true;
     }
     return false;
-}
-
-b8 TypeChecker::checkClassFieldInitializers(ClassDecl& owner, MVector<ParseError>& errors){
-    b8 ok = true;
-    MethodDecl fieldCtx(m_arena);
-    for(FieldDecl* f : owner.fields){
-        if(!f)
-            continue;
-        if(f->defaultExpr && !checkExpr(&owner, {}, false, fieldCtx, *f->defaultExpr, errors))
-            ok = false;
-        for(Expr* arg : f->ctorArgs){
-            if(arg && !checkExpr(&owner, {}, false, fieldCtx, *arg, errors))
-                ok = false;
-        }
-    }
-    return ok;
 }
 
 b8 TypeChecker::instantiateGpuForCalls(TranslationUnit& unit, MVector<ParseError>& errors){

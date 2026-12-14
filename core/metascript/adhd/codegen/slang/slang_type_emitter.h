@@ -134,7 +134,8 @@ public:
     [[nodiscard]] Span<const TypeArg> activeTemplateArgs()const noexcept{ return m_activeTemplateArgs; }
     [[nodiscard]] const TypeArg* findActiveTemplateArg(MStringView name)const noexcept;
     [[nodiscard]] static b8 HasExplicitDefaultCtor(const ClassDecl& decl)noexcept;
-    [[nodiscard]] static b8 HasSynthesizedDefaultCtor(const ClassDecl& decl)noexcept;
+    [[nodiscard]] static b8 HasSynthesizedDefaultCtor(const ClassDecl& decl, const SymbolTable& symbols)noexcept;
+    [[nodiscard]] static b8 NeedsArrayFactory(const ClassDecl& decl, const SymbolTable& symbols)noexcept;
     [[nodiscard]] static MStringView GpuHandleDefaultInitArgs(GpuHandleKind::Enum hk)noexcept;
     static void EmitGpuHandleDefaultInitializer(MString& out, GpuHandleKind::Enum hk);
     [[nodiscard]] static MString FormatDispatchInterfaceHelperName(const InterfaceDecl& iface, const MethodDecl& method, const SymbolTable& symbols, MetaArena& arena, DispatchInterfaceStatefulMode::Enum statefulMode = DispatchInterfaceStatefulMode::Stateless);
@@ -155,6 +156,8 @@ public:
     void appendParams(MString& out, Span<const ParamDecl> params, b8& needComma, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitParamList(MString& out, Span<const ParamDecl> params, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitShaderFieldOrParamQualifiers(MString& out, u8 interpMask)const;
+    [[nodiscard]] static b8 HasGenericFieldDefaults(const ClassDecl& decl)noexcept;
+    void appendGenericFieldDefaults(MString& out, const TypeRef& type, b8& needComma)const;
     void emitTypeDefaultValue(MString& out, const TypeRef& type)const;
 
 

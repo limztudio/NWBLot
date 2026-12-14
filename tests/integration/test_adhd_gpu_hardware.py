@@ -30,6 +30,7 @@ class HardwareTests(unittest.TestCase):
         self.directory = Path(tmp.name)
         self.output = self.directory / "report.json"
         self.timings = dict.fromkeys(hardware.TIMINGS, PASS)
+        self.suite_sha256 = hardware.suite_sha256()
         self.adapters = {}
         self.active = None
         self.devices = []
@@ -53,7 +54,7 @@ class HardwareTests(unittest.TestCase):
                 continue
             test = ET.SubElement(suite, "testcase", name=case.split(".")[1], classname="EcsGraphics", status="run", result="completed")
             properties = ET.SubElement(test, "properties")
-            values = dict(ADAPTER)
+            values = dict(ADAPTER, suite_sha256=self.suite_sha256)
             if self.adapters.get(case) == "skipped":
                 test.set("result", "skipped")
                 ET.SubElement(test, "skipped")
@@ -154,6 +155,69 @@ class HardwareTests(unittest.TestCase):
         self.invoke(*args, "--require-vendor-ids", "0x5143", error="missing native GPU vendor IDs: 0x5143")
         self.adapters = dict.fromkeys(hardware.PARITY_CASES, {"translation": 1})
         self.invoke(*args, "--require-vendors", 1, error="found 0 native vendors")
+
+    def test_requested_fp64_vendors_must_each_execute_double_precision(self):
+        args = ("--executable", self.directory / "fake.exe", "--all-native")
+        self.devices = [
+            {**ADAPTER, "vendor_id": 0x10de, "shader_float64": 1, "shader_float64_verified": "1"},
+            {**ADAPTER, "vendor_id": 0x1002, "uuid": "a" * 32},
+        ]
+        self.invoke(*args, "--require-vendor-ids", "0x10de", "0x1002", "--require-f64-vendor-ids", "0x10de")
+        first = self.output.rename(self.directory / "mixed.json")
+        missing = "missing native FP64 vendor IDs: 0x1002"
+        self.invoke(*args, "--require-f64-vendor-ids", "0x10de", "0x1002", error=missing)
+        self.invoke("--summarize", first, "--require-f64-vendor-ids", 0x1002, error=missing)
+        self.devices = []
+        self.verified = "1"
+        self.adapters = dict.fromkeys(hardware.PARITY_CASES, {"vendor_id": 0x1002, "uuid": "b" * 32, "shader_float64": 1})
+        self.invoke("--executable", self.directory / "fake.exe", "--require-f64-vendor-ids", "0x1002")
+        second = self.output.rename(self.directory / "native.json")
+        summary = self.invoke("--summarize", first, second, "--require-f64-vendor-ids", "0x1002", "0x10de")
+        self.assertEqual(summary["native_float64_vendor_ids"], [0x1002, 0x10de])
+        self.adapters = dict.fromkeys(hardware.PARITY_CASES, {"vendor_id": 0x1002, "shader_float64": 1, "translation": 1})
+        self.invoke("--executable", self.directory / "fake.exe", "--require-f64-vendor-ids", "0x1002", error=missing)
+
+    def test_vendor_requirements_reject_invalid_ids(self):
+        for option in ("--require-vendor-ids", "--require-f64-vendor-ids"):
+            for value in ("0", "-2", "0x100000000"):
+                with self.subTest(option=option, value=value), contextlib.redirect_stderr(io.StringIO()) as stderr:
+                    with self.assertRaises(SystemExit) as error:
+                        hardware.main(["--executable", "fake.exe", "--output", str(self.output), option, value])
+                    self.assertEqual(error.exception.code, 2)
+                    self.assertIn(f"{option} needs positive 32-bit IDs", stderr.getvalue())
+
+    def test_suite_hash_is_checkout_independent_and_sensitive_to_shader_changes(self):
+        source = self.directory / "gpu_numeric_parity_cases.adhd"
+        for name in ("hot_reload_test_helpers.adhd", "hot_reload_test_helpers.h"):
+            (self.directory / name).write_bytes(b"fixture\n")
+        source.write_bytes(b"kernel\r\n")
+        original = hardware.suite_sha256(self.directory)
+        source.write_bytes(b"kernel\n")
+        self.assertEqual(original, hardware.suite_sha256(self.directory))
+        source.write_bytes(b"modified kernel\n")
+        self.assertNotEqual(original, hardware.suite_sha256(self.directory))
+
+    def test_current_suite_is_required_for_every_case_and_summary_lane(self):
+        args = ("--executable", self.directory / "fake.exe")
+        for invalid in (None, "f" * 64):
+            self.adapters[hardware.PARITY_CASES[-1]] = {"suite_sha256": invalid}
+            self.invoke(*args, error="suite_sha256")
+        for case in (hardware.CALIBRATION, hardware.VERIFY_PROFILE):
+            self.adapters = {case: {"suite_sha256": "f" * 64}}
+            self.calibrate(error="suite_sha256")
+        self.adapters.clear()
+        self.devices = [ADAPTER, {**ADAPTER, "uuid": "a" * 32}]
+        data = self.invoke(*args, "--all-native")
+        path = self.output.rename(self.directory / "all.json")
+        summary = self.invoke("--summarize", path)
+        self.assertEqual(summary["suite_sha256"], self.suite_sha256)
+        data["runs"][1]["suite_sha256"] = "f" * 64
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.invoke("--summarize", path, error="suite_sha256")
+        old = data["runs"][0]
+        old.pop("suite_sha256")
+        path.write_text(json.dumps(old), encoding="utf-8")
+        self.invoke("--summarize", path, error="suite_sha256")
 
     def test_double_precision_requires_verified_native_execution(self):
         args = ("--executable", self.directory / "fake.exe")

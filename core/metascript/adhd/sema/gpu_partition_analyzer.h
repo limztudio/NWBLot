@@ -183,7 +183,9 @@ public:
         const ClassDecl* ownerPipeline = nullptr
     )noexcept;
 
-    [[nodiscard]] static b8 FieldInitializerUsesKernelIndices(const FieldDecl& field, const SymbolTable& symbols)noexcept;
+    [[nodiscard]] static b8 InitializerUsesKernelIndices(
+        const TypeRef* type, const MethodDecl* ctor, const Expr* initializer, Span<const Expr* const> args, const SymbolTable& symbols
+    )noexcept;
 
     [[nodiscard]] static b8 CpuRunnerUsesWaves(
         const MethodDecl& callable,

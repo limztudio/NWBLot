@@ -54,11 +54,13 @@ extern b8 ExecuteAsyncExternalCompletionTest(
     in Func<64u, b8()> flushFn
 );
 
+[cpp_name("::NWB::Tests::EcsGraphics::RecordAdhdAdapterInventory")]
+extern b8 RecordAdhdAdapterInventory();
+
 [cpp_name("::NWB::Tests::EcsGraphics::HeadlessGraphicsRuntimeFixture")]
 extern class HeadlessGraphicsRuntimeFixture : NoCopy{
     HeadlessGraphicsRuntimeFixture();
     b8 initialized()const;
-    b8 recordAdapterInventory();
     mut GraphicsRuntime graphics();
     mut Device device()const;
 };

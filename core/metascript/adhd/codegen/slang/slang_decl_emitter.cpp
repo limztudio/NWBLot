@@ -421,10 +421,29 @@ void EmitSlangHalfRoundingHelpers(MString& out){
         "    }\r\n"
         "    return value;\r\n"
         "}\r\n"
+        "[ForceInline] static float __adhd_half_rte(float value){\r\n"
+        "    uint bits = asuint(value);\r\n"
+        "    uint magnitude = bits & 0x7fffffffu;\r\n"
+        "    uint sign = bits & 0x80000000u;\r\n"
+        "    if(magnitude >= 0x477ff000u)\r\n"
+        "        return magnitude > 0x7f800000u ? value : asfloat(sign | 0x7f800000u);\r\n"
+        "    if(magnitude >= 0x38800000u)\r\n"
+        "        return asfloat((bits + 0xfffu + ((bits >> 13u) & 1u)) & 0xffffe000u);\r\n"
+        "    if(magnitude < 0x33800000u)\r\n"
+        "        return asfloat(sign | (magnitude <= 0x33000000u ? 0u : 0x33800000u));\r\n"
+        "    uint shift = 126u - (magnitude >> 23u);\r\n"
+        "    uint step = 1u << shift;\r\n"
+        "    uint bias = (step >> 1u) - 1u + ((magnitude >> shift) & 1u);\r\n"
+        "    return asfloat((bits + bias) & ~(step - 1u));\r\n"
+        "}\r\n"
+        "[ForceInline] static vector<float,N> __adhd_half_rte<let N : int>(vector<float,N> value){\r\n"
+        "    [ForceUnroll] for(int i = 0; i < N; ++i) value[i] = __adhd_half_rte(value[i]);\r\n"
+        "    return value;\r\n"
+        "}\r\n"
         "[ForceInline] static half __adhd_round_half(half value){ return __adhd_no_contraction(value); }\r\n"
-        "[ForceInline] static half __adhd_round_half(float value){ return __adhd_no_contraction(half(__adhd_no_contraction(value))); }\r\n"
+        "[ForceInline] static half __adhd_round_half(float value){ return __adhd_no_contraction(half(__adhd_half_rte(__adhd_no_contraction(value)))); }\r\n"
         "[ForceInline] static vector<half,N> __adhd_round_half<let N : int>(vector<half,N> value){ return __adhd_no_contraction(value); }\r\n"
-        "[ForceInline] static vector<half,N> __adhd_round_half<let N : int>(vector<float,N> value){ return __adhd_no_contraction(vector<half,N>(__adhd_no_contraction(value))); }\r\n"
+        "[ForceInline] static vector<half,N> __adhd_round_half<let N : int>(vector<float,N> value){ return __adhd_no_contraction(vector<half,N>(__adhd_half_rte(__adhd_no_contraction(value)))); }\r\n"
         "#endif\r\n\r\n"
     );
 }
@@ -2888,7 +2907,10 @@ void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const
         out.append(")]] const ");
     }
     else{
-        out.append("static const ");
+        const TypeRef* arrayType = m_symbols.unwrapTypeAlias(effectiveType);
+        const TypeRef* leaf = arrayType && arrayType->name == "Array" ? UnwrapArrayElementType(m_symbols, arrayType) : nullptr;
+        const ClassDecl* cls = leaf ? m_symbols.findClassForTypeRef(*leaf) : nullptr;
+        out.append(cls && SlangTypeEmitter::NeedsArrayFactory(*cls, m_symbols) ? "static " : "static const ");
     }
     if(effectiveType)
         m_typeEmitter.emitType(out, *effectiveType);
@@ -2904,8 +2926,8 @@ void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const
         if(baseType == "Optional" && decl.arguments.empty()){
             out.append("none");
         }
-        else if(baseType == "Array" && decl.arguments.empty()){
-            out.append("{}");
+        else if(decl.arguments.empty() && (baseType == "Array" || m_symbols.findClass(baseType))){
+            m_typeEmitter.emitTypeDefaultValue(out, *effectiveType);
         }
         else if(!SlangSemantics::MapBuiltinValueType(baseType).empty()){
             initializer.emitBuiltinConstructExpr(out, baseType, decl.arguments);
@@ -2913,12 +2935,7 @@ void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const
         else{
             m_typeEmitter.emitType(out, *effectiveType);
             out.push_back('(');
-            for(usize i = 0u; i < decl.arguments.size(); ++i){
-                if(i > 0u)
-                    out.append(", ");
-                if(decl.arguments[i])
-                    initializer.emitExpr(out, *decl.arguments[i]);
-            }
+            initializer.emitArguments(out, decl.arguments, decl.resolvedConstructor, effectiveType);
             out.push_back(')');
         }
     }
@@ -3061,19 +3078,75 @@ void SlangDeclEmitter::emitInterfaceDecl(MString& out, const InterfaceDecl& decl
     m_lineTracker.resetToGenerated(out);
 }
 
+void SlangDeclEmitter::emitDefaultArrayFactories(MString& out, const ClassDecl& decl, const u8 mask, const u32 indent)const{
+    const b8 aggregate = !decl.templateParams.empty();
+    MString dimensions(m_arena);
+    MString params(m_arena);
+    MString nestedArgs(m_arena);
+    for(u32 n = 1u; n <= decl.gpuArrayRank; ++n){
+        MString size("N", m_arena);
+        AppendUnsignedDecimal(size, n);
+        dimensions.append("[").append(size).append("]");
+        if(n > 1u)
+            params.append(", ");
+        params.append("let ").append(size).append(" : int");
+        out.append("\r\n");
+        EmitCodegenIndent(out, indent);
+        out.append("static This").append(dimensions).append(" __adhd_default_array");
+        AppendUnsignedDecimal(out, n);
+        out.append("<").append(params).append(">(");
+        b8 comma = false;
+        if(aggregate)
+            out.append("This initial");
+        else
+            __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, mask, comma);
+        out.append("){\r\n");
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("This").append(dimensions).append(" values;\r\n");
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("for(int i = 0; i < ").append(size).append("; ++i) values[i] = ");
+        if(n == 1u)
+            out.append(aggregate ? "(" : "This(");
+        else{
+            out.append("This::__adhd_default_array");
+            AppendUnsignedDecimal(out, n - 1u);
+            out.append("<").append(nestedArgs).append(">(");
+        }
+        comma = false;
+        if(aggregate)
+            out.append("initial");
+        else
+            SlangKernelSemantics::AppendArgs(out, mask, comma);
+        out.append(");\r\n");
+        EmitCodegenIndent(out, indent + 1u);
+        out.append("return values;\r\n");
+        EmitCodegenIndent(out, indent);
+        out.append("}\r\n");
+        if(n > 1u)
+            nestedArgs.append(", ");
+        nestedArgs.append(size);
+    }
+}
+
 void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl, const b8 onlyDefaulted, const u32 indent)const{
     const auto& fields = (decl.templateParams.empty() && !decl.orderedFields.empty()) ? decl.orderedFields : decl.fields;
     for(const FieldDecl* field : fields){
         if(!field || field->isStatic || !field->type)
             continue;
         if(!field->defaultExpr && !field->hasCtorInit){
-            if(onlyDefaulted)
+            const TypeRef* element = UnwrapArrayElementType(m_symbols, field->type);
+            if(onlyDefaulted && decl.templateParams.empty() && !(element && m_symbols.findClassForTypeRef(*element) && m_symbols.isSelfDefaultedType(*element, &decl)))
                 continue;
             EmitCodegenIndent(out, indent);
             out.append("this.");
             out.append(field->name.data(), field->name.size());
             out.append(" = ");
-            m_typeEmitter.emitTypeDefaultValue(out, *field->type);
+            if(decl.templateParams.empty())
+                m_typeEmitter.emitTypeDefaultValue(out, *field->type);
+            else{
+                out.append("__adhd_defaults.");
+                out.append(field->name.data(), field->name.size());
+            }
             out.append(";\r\n");
             continue;
         }
@@ -3089,7 +3162,7 @@ void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl
             if(baseFieldType == "Optional" && field->ctorArgs.empty()){
                 out.append("none");
             }
-            else if(baseFieldType == "Array" && field->ctorArgs.empty()){
+            else if(field->ctorArgs.empty() && (baseFieldType == "Array" || m_symbols.findClass(baseFieldType))){
                 m_typeEmitter.emitTypeDefaultValue(out, *field->type);
             }
             else if(!SlangSemantics::MapBuiltinValueType(baseFieldType).empty()){
@@ -3098,7 +3171,7 @@ void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl
             else{
                 m_typeEmitter.emitTypeForAccess(out, *field->type, field->isConst ? ParamPassingMode::In : ParamPassingMode::Mut, field->isGloballyCoherent);
                 out.push_back('(');
-                m_exprEmitter.emitArguments(out, field->ctorArgs, field->resolvedConstructor);
+                m_exprEmitter.emitArguments(out, field->ctorArgs, field->resolvedConstructor, field->type);
                 out.push_back(')');
             }
         }
@@ -3270,16 +3343,41 @@ void SlangDeclEmitter::emitClassDecl(MString& out, const ClassDecl& decl, const 
         out.append(";\r\n");
     }
 
-    if(SlangTypeEmitter::HasSynthesizedDefaultCtor(decl)){
+    const b8 synthesizeCtor = SlangTypeEmitter::HasSynthesizedDefaultCtor(decl, m_symbols);
+    const b8 genericDefaults = SlangTypeEmitter::HasGenericFieldDefaults(decl);
+    if(synthesizeCtor || genericDefaults){
         if(!isCoherentVariant)
             m_lineTracker.resetToGenerated(out);
         if(!fields.empty())
             out.append("\r\n");
+        if(genericDefaults){
+            EmitCodegenIndent(out, indent + 1u);
+            out.append("struct __AdhdDefaults{\r\n");
+            for(const FieldDecl* field : fields){
+                if(!field || field->isStatic || field->defaultExpr || field->hasCtorInit || !field->type)
+                    continue;
+                EmitCodegenIndent(out, indent + 2u);
+                m_typeEmitter.emitType(out, *field->type);
+                out.push_back(' ');
+                out.append(field->name.data(), field->name.size());
+                out.append(";\r\n");
+            }
+            EmitCodegenIndent(out, indent + 1u);
+            out.append("};\r\n");
+        }
+    }
+    if(synthesizeCtor){
         EmitCodegenIndent(out, indent + 1u);
-        out.append("__init(){\r\n");
+        out.append(genericDefaults ? "__init(__AdhdDefaults __adhd_defaults = {}){\r\n" : "__init(){\r\n");
         emitFieldDefaultInits(out, decl, false, indent + 2u);
         EmitCodegenIndent(out, indent + 1u);
         out.append("}\r\n");
+    }
+
+    if(decl.gpuArrayRank && SlangTypeEmitter::NeedsArrayFactory(decl, m_symbols)){
+        const MethodDecl* ctor = m_symbols.findClassConstructor(decl, 0u);
+        if(!ctor || ctor->isGpuReachable)
+            emitDefaultArrayFactories(out, decl, SlangKernelSemantics::CallableMask(ctor), indent + 1u);
     }
 
     const auto shouldSkipDuplicateSubscript = [&](const MethodDecl& cand) -> b8{
@@ -3358,6 +3456,12 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
         out.append("__init(");
         b8 needComma = false;
         __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, SlangKernelSemantics::CallableMask(&method), needComma);
+        if(ownerClass && SlangTypeEmitter::HasGenericFieldDefaults(*ownerClass)){
+            if(needComma)
+                out.append(", ");
+            out.append("__AdhdDefaults __adhd_defaults");
+            needComma = true;
+        }
         m_typeEmitter.appendParams(out, method.params, needComma);
         out.push_back(')');
         if(!emitBody){
@@ -4387,7 +4491,7 @@ void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const Translat
                 appendQualImplName();
                 out.append(">(__byteOffset);\r\n        ");
             }
-            else if(SlangTypeEmitter::HasExplicitDefaultCtor(implCls) || SlangTypeEmitter::HasSynthesizedDefaultCtor(implCls)){
+            else if(SlangTypeEmitter::HasExplicitDefaultCtor(implCls) || SlangTypeEmitter::HasSynthesizedDefaultCtor(implCls, m_symbols)){
                 appendQualImplName();
                 out.append("();\r\n        ");
             }

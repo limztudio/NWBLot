@@ -14,14 +14,6 @@ NWB_VULKAN_BEGIN
 namespace VulkanDetail{
 
 
-b8 OptionalDeviceFeaturePolicy::HasRayQueryTimeout(const VkPhysicalDeviceProperties& properties)noexcept{
-    constexpr u32 s_QualcommVendorId = 0x5143u;
-    constexpr u32 s_AdrenoX290DeviceId = 0x36334630u;
-    constexpr u32 s_AdrenoDriverBvt165 = 0x8035F000u;
-    return properties.vendorID == s_QualcommVendorId
-        && properties.deviceID == s_AdrenoX290DeviceId
-        && properties.driverVersion == s_AdrenoDriverBvt165;
-}
 OptionalDeviceFeatureSet OptionalDeviceFeaturePolicy::MakeRequested()noexcept{
     OptionalDeviceFeatureSet features;
 

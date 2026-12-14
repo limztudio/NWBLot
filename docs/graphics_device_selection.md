@@ -4,7 +4,7 @@ The selected Vulkan backend uses installed Vulkan drivers for both hardware and 
 
 ## Automatic and explicit selection
 
-With `DeviceCreationParameters::adapterIndex == -1`, initialization chooses the first compatible discrete GPU, otherwise the first compatible non-CPU device, otherwise the first compatible CPU device. Integrated and virtual GPUs take priority over CPU devices regardless of enumeration order. The policy applies to both headless and windowed devices.
+With `DeviceCreationParameters::adapterIndex == -1` and automatic hardware ray tracing enabled, the backend prefers compatible GPUs with Vulkan inline ray queries and acceleration structures. Within each group it prefers a discrete GPU, then the first other non-CPU device. With hardware ray tracing disabled it applies the same device-type preference without considering ray queries. A CPU device is the last fallback for both headless and windowed devices.
 
 Every candidate must satisfy the same required extensions, mandatory features, and graphics/compute queue requirements. Windowed candidates must also provide presentation support and the requested swapchain capabilities. An incompatible hardware candidate does not prevent a compatible software candidate from being selected. An explicitly requested adapter index restricts selection to that adapter; it is never silently replaced with another device.
 
@@ -12,7 +12,11 @@ Selecting a CPU device emits an informational startup message identifying it and
 
 ## Descriptor storage
 
-Resource and sampler descriptor buffers start with bounded working-size reservations. Before the first heap allocation, the backend checks the actual descriptor-set sizes returned by the driver, including alignment and reserved in-flight acceleration-structure blocks. A larger driver representation can increase the initial reservation without reducing the configured descriptor capacity.
+Resource and sampler descriptor buffers start with bounded working-size reservations. Before the first heap allocation, the backend checks the actual descriptor-set sizes returned by the driver, including alignment and the binding for the acceleration-structure address table. A larger driver representation can increase the initial reservation without reducing the configured descriptor capacity.
+
+The acceleration-structure set contains one read-only storage buffer. Each live handle indexes a pair of 32-bit words that hold the device address of its top-level acceleration structure. The GPU converts those words directly into a ray-query operand. This supports multiple scene handles in one shader without dynamically indexing an array of acceleration-structure descriptors. The heap keeps each address stable until all uses of that slot retire.
+
+Rebuild the graphics volume with the matching compiler and asset tools when updating an installation. The loader checks the shader archive identifier `NWBSDX2` before pipeline creation. Older volumes use a descriptor array at the same binding and cannot be used with this layout.
 
 Reservations obey checked 32-bit offsets, per-type descriptor ranges and address spaces, and the combined descriptor address-space limit. Growth is allowed only before either segment has published an allocation in the current manager generation. Subsequent allocations retain stable buffer addresses; freeing blocks does not permit relocation. A failed startup replacement invalidates the manager rather than exposing partially initialized storage.
 

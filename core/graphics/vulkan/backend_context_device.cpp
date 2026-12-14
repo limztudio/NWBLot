@@ -81,9 +81,6 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
         return false;
     }
 
-    VkPhysicalDeviceProperties physicalDeviceProperties;
-    m_instanceDispatch.vkGetPhysicalDeviceProperties(m_vulkanPhysicalDevice, &physicalDeviceProperties);
-
     const b8 swapchainEnabled = isDeviceExtensionEnabled(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     for(const auto& ext : deviceExtensions){
         const AStringView name(ext.extensionName, FOUNDATION_STRNLEN(ext.extensionName, VK_MAX_EXTENSION_NAME_SIZE));
@@ -112,16 +109,13 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
                 if(it.value() == DeviceExtensionFeature::None && enabledFeature != DeviceExtensionFeature::None)
                     it.value() = enabledFeature;
             }
-            else if(enabledFeature == DeviceExtensionFeature::RayQuery && VulkanDetail::OptionalDeviceFeaturePolicy::HasRayQueryTimeout(physicalDeviceProperties)){
-                NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Vulkan: Skipping optional inline ray queries due to GPU timeouts on '{}' driver {}.")
-                    , ConvertString(physicalDeviceProperties.deviceName)
-                    , physicalDeviceProperties.driverVersion
-                );
-            }
             else
                 m_enabledExtensions.device.emplace(GraphicsString(name, m_arena), enabledFeature);
         }
     }
+
+    VkPhysicalDeviceProperties physicalDeviceProperties;
+    m_instanceDispatch.vkGetPhysicalDeviceProperties(m_vulkanPhysicalDevice, &physicalDeviceProperties);
 
     if(physicalDeviceProperties.apiVersion < s_MinimumVersion){
         NWB_LOGGER_ERROR(

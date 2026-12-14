@@ -145,6 +145,8 @@ b8 GpuDescriptorHeap::write(const GpuDescriptorHandle handle, const DescriptorWr
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::write: cannot replace a live AccelStruct descriptor slot; allocate a fresh handle."));
             return false;
         }
+        if(retained)
+            return true;
         const ResourceQueueAdmissionSnapshot& admission = backingBuffer->getQueueAdmissionSnapshot();
         const b8 needsDynamicReadiness = accelStruct->m_desc.isVirtual || !backingBuffer->m_managed || backingBuffer->m_creationDesc.isVirtual;
         const b8 needsConcurrentAdmission = !admission.valid() || admission.usesConcurrentSharing;

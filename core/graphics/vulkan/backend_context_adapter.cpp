@@ -23,6 +23,24 @@ namespace __hidden_backend_context_adapter{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] static b8 SupportsInlineRayTracing(const VolkInstanceTable& dispatch, const VkPhysicalDevice device, const Span<const VkExtensionProperties> extensions)noexcept{
+    if(!VulkanDetail::PhysicalDeviceCapabilities::HasExtension(extensions, VK_KHR_RAY_QUERY_EXTENSION_NAME)
+        || !VulkanDetail::PhysicalDeviceCapabilities::HasExtension(extensions, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME)
+        || !VulkanDetail::PhysicalDeviceCapabilities::HasExtension(extensions, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME))
+        return false;
+
+    VkPhysicalDeviceRayQueryFeaturesKHR rayQuery{};
+    rayQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR acceleration{};
+    acceleration.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+    acceleration.pNext = &rayQuery;
+    VkPhysicalDeviceFeatures2 features{};
+    features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    features.pNext = &acceleration;
+    dispatch.vkGetPhysicalDeviceFeatures2(device, &features);
+    return rayQuery.rayQuery == VK_TRUE && acceleration.accelerationStructure == VK_TRUE;
+}
+
 struct DeviceSelection{
     VkPhysicalDevice device = VK_NULL_HANDLE;
     i32 graphicsQueueFamily = s_InvalidQueueFamilyIndex;
@@ -184,6 +202,9 @@ b8 BackendContext::pickPhysicalDevice(Alloc::ScratchArena& scratchArena){
         m_secondaryTransferQueueFamily = selection.secondaryTransferQueueFamily;
         m_presentQueueFamily = selection.presentQueueFamily;
     };
+    const b8 preferRayQuery = adapterIndex < 0 && m_deviceParams.hardwareRayTracingPolicy == HardwareRayTracingPolicy::Automatic;
+    DeviceSelection rayQuerySelection;
+    DeviceSelection discreteSelection;
     DeviceSelection hardwareFallbackSelection;
     DeviceSelection softwareFallbackSelection;
 
@@ -297,14 +318,27 @@ b8 BackendContext::pickPhysicalDevice(Alloc::ScratchArena& scratchArena){
         if(!deviceIsGood)
             continue;
 
-        if(prop.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU){
+        const b8 cpu = prop.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
+        const b8 discrete = prop.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+        const b8 hasRayQuery = preferRayQuery && !cpu && __hidden_backend_context_adapter::SupportsInlineRayTracing(m_instanceDispatch, dev, deviceExtensions);
+        if(discrete && (!preferRayQuery || hasRayQuery)){
             applySelection(captureCurrentSelection(dev));
             return true;
         }
 
-        DeviceSelection& fallbackSelection = prop.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU ? softwareFallbackSelection : hardwareFallbackSelection;
+        DeviceSelection& fallbackSelection = cpu ? softwareFallbackSelection : hasRayQuery ? rayQuerySelection : discrete ? discreteSelection : hardwareFallbackSelection;
         if(fallbackSelection.device == VK_NULL_HANDLE)
             fallbackSelection = captureCurrentSelection(dev);
+    }
+
+    if(rayQuerySelection.device != VK_NULL_HANDLE){
+        applySelection(rayQuerySelection);
+        return true;
+    }
+
+    if(discreteSelection.device != VK_NULL_HANDLE){
+        applySelection(discreteSelection);
+        return true;
     }
 
     if(hardwareFallbackSelection.device != VK_NULL_HANDLE){

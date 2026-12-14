@@ -320,7 +320,11 @@ void VerifyAssetsGraphics_ShaderArchiveRejectsNullAndTruncatedByteViewsWhileAdmi
     EXPECT_EQ(admitted.value().front().sourceChecksum, records.front().sourceChecksum);
     EXPECT_FALSE(DeserializeIndex(testArena.arena, TestByteView(unaligned, unaligned.size(), false)).has_value());
     EXPECT_FALSE(DeserializeIndex(testArena.arena, TestByteView(unaligned, unaligned.size() - 1u, true)).has_value());
-    EXPECT_EQ(logger.errorCount(), 2u);
+    // The NWBSDX1 archive used an incompatible acceleration structure descriptor array.
+    storage[offset + 6u] = 0x31u;
+    EXPECT_FALSE(DeserializeIndex(testArena.arena, TestByteView(unaligned, unaligned.size(), true)).has_value());
+    EXPECT_EQ(logger.errorCount(), 3u);
+    EXPECT_TRUE(SawCapturedError(logger, "incompatible shader ABI"));
     EXPECT_TRUE(SawCapturedError(logger, "nonempty byte view has no data"));
     EXPECT_EQ(admitted.value().front().sourceChecksum, records.front().sourceChecksum);
 }

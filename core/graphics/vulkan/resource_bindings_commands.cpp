@@ -331,7 +331,7 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
             || samplerDesc->maxCapacity != heap.m_samplerSlots.capacity
             || (bindAccelStruct && !accelStructDesc)
             || (accelStructDesc && accelStructDesc->descriptorSetIndex != abi.accelStructSetIndex)
-            || (accelStructDesc && accelStructDesc->maxCapacity != heap.m_accelStructSlots.capacity)
+            || (accelStructDesc && accelStructDesc->maxCapacity != 1u)
             || !__hidden_vulkan_resource_bindings_commands::PipelineMatchesHeapLayouts(pipelineBindings, resourceLayout, samplerLayout, accelStructLayout, abi, bindAccelStruct)
         ){
             rejectCommandRecording(operationName, FOUNDATION_TEXT("pipeline creation layouts do not exactly match the heap ABI"));
@@ -382,6 +382,11 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
 
     DescriptorBufferSegment accelStructBlock{};
     if(bindAccelStruct){
+        Buffer* const addressTable = heap.m_accelStructAddressTable.get();
+        if(!addressTable || !isBufferAdmittedToCommandQueue(*addressTable) || addressTable->getCreationDescription().byteSize != static_cast<u64>(heap.m_accelStructSlots.capacity) * sizeof(u64)){
+            rejectCommandRecording(operationName, FOUNDATION_TEXT("TLAS address table is unavailable or mismatches the heap capacity"));
+            return;
+        }
         accelStructBlock = heap.m_accelStructBufferBlock;
         b8 accelStructBlockLive = true;
 #if defined(NWB_DEBUG)
@@ -443,6 +448,7 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
     }
 
     if(bindAccelStruct){
+        retainResource(heap.m_accelStructAddressTable.get());
         for(const RayTracingAccelStructHandle& retainedAs : heap.m_accelStructResources){
             if(retainedAs)
                 trackedCommandBuffer.retainTopLevelAccelStruct(*retainedAs);

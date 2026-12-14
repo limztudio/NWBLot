@@ -189,15 +189,21 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap set ABI ends at {}, exceeding maxBoundDescriptorSets {}."), m_desc.bindlessHeapAbi.accelStructSetIndex, limits.maxBoundDescriptorSets);
         return failInitialization();
     }
+    const u32 accelStructCapacity = m_context.extensions.khrAccelerationStructure ? s_AccelStructCapacity : 0u;
+    const u32 addressTableBindings = accelStructCapacity != 0u ? 1u : 0u;
+    const u32 storageBufferLimit = Min(limits.maxDescriptorSetStorageBuffers, limits.maxPerStageDescriptorStorageBuffers);
+    if(storageBufferLimit <= addressTableBindings || limits.maxPerStageResources <= addressTableBindings || static_cast<u64>(accelStructCapacity) * sizeof(u64) > limits.maxStorageBufferRange){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Insufficient storage buffer capacity for the global descriptor heap."));
+        return failInitialization();
+    }
     u32 resourceLimit = limits.maxDescriptorSetSampledImages / s_SampledImageOrTexelClassCount;
     resourceLimit = Min(resourceLimit, limits.maxDescriptorSetStorageImages);
-    resourceLimit = Min(resourceLimit, limits.maxDescriptorSetStorageBuffers);
+    resourceLimit = Min(resourceLimit, storageBufferLimit - addressTableBindings);
     resourceLimit = Min(resourceLimit, limits.maxDescriptorSetUniformBuffers);
     resourceLimit = Min(resourceLimit, limits.maxPerStageDescriptorSampledImages / s_SampledImageOrTexelClassCount);
     resourceLimit = Min(resourceLimit, limits.maxPerStageDescriptorStorageImages);
-    resourceLimit = Min(resourceLimit, limits.maxPerStageDescriptorStorageBuffers);
     resourceLimit = Min(resourceLimit, limits.maxPerStageDescriptorUniformBuffers);
-    resourceLimit = Min(resourceLimit, limits.maxPerStageResources / s_ResourceClassCount);
+    resourceLimit = Min(resourceLimit, (limits.maxPerStageResources - addressTableBindings) / s_ResourceClassCount);
 
     const u32 samplerLimit = Min(limits.maxDescriptorSetSamplers, limits.maxPerStageDescriptorSamplers);
 
@@ -214,18 +220,6 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         return failInitialization();
     }
 
-    u32 accelStructCapacity = 0u;
-    if(m_context.extensions.khrAccelerationStructure){
-        const u32 accelStructLimit = Min(
-            m_context.accelStructProperties.maxDescriptorSetAccelerationStructures,
-            m_context.accelStructProperties.maxPerStageDescriptorAccelerationStructures
-        );
-        accelStructCapacity = Min(s_AccelStructCapacity, accelStructLimit);
-        if(accelStructCapacity == 0u){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap cannot initialize: device TLAS descriptor limit is zero."));
-            return failInitialization();
-        }
-    }
     if(!initializeStorage(resourceCapacity, samplerCapacity, accelStructCapacity)){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap failed to initialize persistent metadata storage."));
         return failInitialization();
@@ -278,14 +272,26 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap failed to create sampler bindless layout."));
         return failInitialization();
     }
-    if(m_context.extensions.khrAccelerationStructure){
+    if(accelStructCapacity != 0u){
+        BufferDesc tableDesc;
+        tableDesc.setByteSize(static_cast<u64>(accelStructCapacity) * sizeof(u64))
+            .setStructStride(sizeof(u64))
+            .setCpuAccess(CpuAccessMode::Write)
+            .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
+            .enableAutomaticStateTracking(ResourceStates::ShaderResource);
+        auto table = m_device.createBuffer(tableDesc);
+        if(!table){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create the TLAS address table."));
+            return failInitialization();
+        }
+        m_accelStructAddressTable = Move(*table);
         BindlessLayoutDesc accelStructLayoutDesc;
         accelStructLayoutDesc
             .setLayoutType(BindlessLayoutType::Immutable)
-            .setMaxCapacity(accelStructCapacity)
+            .setMaxCapacity(1u)
             .setVisibility(ShaderType::All)
             .setDescriptorSetIndex(m_desc.bindlessHeapAbi.accelStructSetIndex)
-            .addRegisterSpace(BindingLayoutItem::RayTracingAccelStruct(getRegisterSlot(GpuDescriptorClass::AccelStruct), accelStructCapacity))
+            .addRegisterSpace(BindingLayoutItem::StructuredBufferSrv(getRegisterSlot(GpuDescriptorClass::AccelStruct), 1u))
         ;
         auto accelStructLayout = m_device.createBindlessLayout(accelStructLayoutDesc);
         if(accelStructLayout)
@@ -358,7 +364,7 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         && sampDesc->descriptorSetIndex == abi.samplerSetIndex
         && resDesc->maxCapacity == m_resourceSlots.capacity
         && sampDesc->maxCapacity == m_samplerSlots.capacity
-        && (!asLayout || (asDesc != nullptr && asDesc->descriptorSetIndex == abi.accelStructSetIndex && asDesc->maxCapacity == m_accelStructSlots.capacity && m_accelStructBufferBlock.sizeBytes == asLayout->m_descriptorBufferSetSizeBytes && offsetAlignmentBytes != 0u && (m_accelStructBufferBlock.offsetBytes % offsetAlignmentBytes) == 0u))
+        && (!asLayout || (asDesc != nullptr && asDesc->descriptorSetIndex == abi.accelStructSetIndex && asDesc->maxCapacity == 1u && m_accelStructAddressTable && m_accelStructAddressTable->getCreationDescription().byteSize == static_cast<u64>(m_accelStructSlots.capacity) * sizeof(u64) && m_accelStructBufferBlock.sizeBytes == asLayout->m_descriptorBufferSetSizeBytes && offsetAlignmentBytes != 0u && (m_accelStructBufferBlock.offsetBytes % offsetAlignmentBytes) == 0u))
         && m_resourceBufferBlock.sizeBytes == resLayout->m_descriptorBufferSetSizeBytes
         && m_samplerBufferBlock.sizeBytes == sampLayout->m_descriptorBufferSetSizeBytes
         && offsetAlignmentBytes != 0u
@@ -636,6 +642,7 @@ void GpuDescriptorHeap::resetStateForShutdownLocked()noexcept{
     m_resourceBufferBlock = {};
     m_samplerBufferBlock = {};
     m_accelStructBufferBlock = {};
+    m_accelStructAddressTable.reset();
     m_accelStructResources.clear();
     m_resourceDescriptorBuffers.clear();
     m_resourceDescriptorBufferRanges.clear();

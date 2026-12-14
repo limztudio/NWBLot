@@ -287,6 +287,7 @@ private:
     DescriptorBufferSegment m_resourceBufferBlock{};
     DescriptorBufferSegment m_samplerBufferBlock{};
     DescriptorBufferSegment m_accelStructBufferBlock{};
+    BufferHandle m_accelStructAddressTable;
     FixedTable<RayTracingAccelStructHandle> m_accelStructResources;
     FixedTable<BufferHandle> m_resourceDescriptorBuffers;
     FixedTable<BufferRange> m_resourceDescriptorBufferRanges;

@@ -46,7 +46,9 @@ b8 GpuDescriptorHeap::DescriptorBufferWriter::initialize(const u32 offsetAlignme
                 NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap: descriptor-buffer layout has no offset for class {}."), static_cast<u32>(cls));
                 return MakeUnexpected(Failure{});
             }
-            const VkDescriptorType descriptorType = VulkanDetail::ConvertDescriptorType(DescriptorClassPolicy::ClassToResourceType(cls));
+            const VkDescriptorType descriptorType = cls == GpuDescriptorClass::AccelStruct
+                ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
+                : VulkanDetail::ConvertDescriptorType(DescriptorClassPolicy::ClassToResourceType(cls));
             const u32 descriptorSize = m_heap.m_context.descriptorBufferManager->getDescriptorSize(descriptorType);
             const u64 requiredBytes = static_cast<u64>(descriptorCount) * descriptorSize;
             if(descriptorSize == 0u || it->second > setSizeBytes || requiredBytes > static_cast<u64>(setSizeBytes - it->second)){
@@ -92,6 +94,10 @@ b8 GpuDescriptorHeap::DescriptorBufferWriter::initialize(const u32 offsetAlignme
         if(!accelStructBlock)
             return false;
         m_heap.m_accelStructBufferBlock = *accelStructBlock;
+        const u32 tableOffset = m_heap.m_classBufferOffset[GpuDescriptorClass::AccelStruct];
+        const DescriptorWriteItem table = DescriptorWriteItem::StructuredBufferSrv(m_heap.getRegisterSlot(GpuDescriptorClass::AccelStruct), m_heap.m_accelStructAddressTable.get());
+        if(!m_heap.m_context.descriptorBufferManager->writeDescriptor(table, *accelStructBlock, accelStructBlock->offsetBytes + tableOffset, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER))
+            return false;
     }
 
     return true;
@@ -101,13 +107,15 @@ b8 GpuDescriptorHeap::DescriptorBufferWriter::write(const DescriptorWriteItem& w
     if(!m_heap.m_context.descriptorBufferManager || !m_heap.m_context.descriptorBufferManager->isEnabledFast())
         return false;
 
-    const b8 isAccelStruct = (descriptorClass == GpuDescriptorClass::AccelStruct);
-    const b8 isSampler = (descriptorClass == GpuDescriptorClass::Sampler);
-    if(isAccelStruct && !m_heap.m_accelStructLayout){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::writeDescriptorBuffer: TLAS layout is unavailable."));
-        return false;
+    if(descriptorClass == GpuDescriptorClass::AccelStruct){
+        if(!m_heap.m_accelStructAddressTable || writeItem.arrayElement >= m_heap.m_accelStructSlots.capacity)
+            return false;
+        const auto* const accelStruct = static_cast<const AccelStruct*>(writeItem.resourceHandle);
+        const u64 address = accelStruct->getDeviceAddress();
+        return address != 0u && m_heap.m_device.writeMappedBuffer(*m_heap.m_accelStructAddressTable, address, static_cast<u64>(writeItem.arrayElement) * sizeof(address));
     }
-    const DescriptorBufferSegment& block = isAccelStruct ? m_heap.m_accelStructBufferBlock : (isSampler ? m_heap.m_samplerBufferBlock : m_heap.m_resourceBufferBlock);
+    const b8 isSampler = (descriptorClass == GpuDescriptorClass::Sampler);
+    const DescriptorBufferSegment& block = isSampler ? m_heap.m_samplerBufferBlock : m_heap.m_resourceBufferBlock;
     const DescriptorBufferSegmentKind::Enum expectedSegmentKind = isSampler ? DescriptorBufferSegmentKind::Sampler : DescriptorBufferSegmentKind::Resource;
     if(!block.valid() || block.kind != expectedSegmentKind){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::writeDescriptorBuffer: heap block not carved for class {}."), static_cast<u32>(descriptorClass));

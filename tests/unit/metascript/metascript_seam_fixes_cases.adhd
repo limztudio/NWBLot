@@ -179,7 +179,9 @@ void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
         EXPECT_NE(slang.find("spvInt64Atomics"), usize.max);
         EXPECT_NE(slang.find("spvAtomicFloat32AddEXT"), usize.max);
         EXPECT_NE(slang.find("spvAtomicFloat32MinMaxEXT"), usize.max);
-        EXPECT_NE(slang.find("__adhd_gpu_accel_structs[]"), usize.max);
+        EXPECT_NE(slang.find("StructuredBuffer<uint2> __adhd_gpu_accel_struct_addresses;"), usize.max);
+        EXPECT_NE(slang.find("uint2 address = __adhd_gpu_accel_struct_addresses[slot];"), usize.max);
+        EXPECT_NE(slang.find("OpConvertUToAccelerationStructureKHR $address;"), usize.max);
 
         // PlainKernel must NOT receive AtomicCapKernel capability bits
         const auto mPlain = BorrowAstNode(res.unit.freeFunctions, 2u);

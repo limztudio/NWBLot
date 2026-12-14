@@ -22,7 +22,9 @@ namespace __hidden_shader_archive{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static constexpr Array<char, 8> s_IndexMagic = {{ 'N', 'W', 'B', 'S', 'D', 'X', '1', '\0' }};
+// Version 2 binds a table of acceleration structure addresses at set 2.
+// Archives with the former descriptor array are incompatible with this pipeline layout.
+static constexpr Array<char, 8> s_IndexMagic = {{ 'N', 'W', 'B', 'S', 'D', 'X', '2', '\0' }};
 inline constexpr usize s_IndexMagicByteCount = s_IndexMagic.size();
 
 
@@ -236,7 +238,7 @@ Expected<GraphicsVector<ShaderArchive::Record>> ShaderArchive::DeserializeIndex(
 
     const auto& header = *decodedHeader;
     if(header.magic != __hidden_shader_archive::s_IndexMagic){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("ShaderArchive::DeserializeIndex failed: invalid magic"));
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("ShaderArchive::DeserializeIndex failed: invalid magic or incompatible shader ABI. Rebuild the graphics volume."));
         return MakeUnexpected(Failure{});
     }
     if(header.recordCount > (binary.size() - cursor) / sizeof(__hidden_shader_archive::RecordHeaderDisk)){

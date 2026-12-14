@@ -6131,6 +6131,17 @@ def run_wave5b_textures_and_multi_tlas_e2e_cli_tests(compiler: pathlib.Path, roo
         spv_out = shaders_out / f"{entry}.spv"
         compile_slang_spirv(compiler, slangi, 'compute', entry, out_path=spv_out, emit_directly=True, profile='spirv_1_5', extra_args=[*v15_caps], cwd=shaders_out, label=entry)
 
+    entry = "W5BE2EMultiTlasKernel"
+    asm_path, _ = compile_slang_spirv(
+        compiler, slangi, "compute", entry, target="spirv-asm",
+        out_path=shaders_out / f"{entry}.spvasm", emit_directly=True,
+        profile="spirv_1_5", extra_args=v15_caps, cwd=shaders_out,
+    )
+    asm = asm_path.read_text(encoding="utf-8", errors="replace")
+    addresses = re.findall(r"OpConvertUToAccelerationStructureKHR\s+%\S+\s+(%\S+)", asm)
+    if len(set(addresses)) != 2 or "OpCapability Int64" in asm:
+        raise AssertionError(f"{entry} requires two independent two-word TLAS addresses without shaderInt64\n{asm}")
+
     print("PASS: wave5b e2e CLI tests")
 
 

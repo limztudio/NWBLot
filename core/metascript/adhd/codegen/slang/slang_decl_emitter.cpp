@@ -2386,10 +2386,19 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
         out.append("};\r\n\r\n");
     }
     if(handleUsages.usesAccelStruct){
-        __hidden_adhd_slang_decl_emitter::AppendVkBindingDecl(out, isBindingAliasedU32(accelBinding, accelSet), accelBinding, accelSet, "RaytracingAccelerationStructure __adhd_gpu_accel_structs[];\r\n");
+        __hidden_adhd_slang_decl_emitter::AppendVkBindingDecl(out, isBindingAliasedU32(accelBinding, accelSet), accelBinding, accelSet, "StructuredBuffer<uint2> __adhd_gpu_accel_struct_addresses;\r\n");
         out.append("struct __AdhdGpuAccelStruct\r\n{\r\n");
         __hidden_adhd_slang_decl_emitter::EmitSlotHandleMembers(out, "__AdhdGpuAccelStruct");
-        out.append("    RaytracingAccelerationStructure get() { return __adhd_gpu_accel_structs[NonUniformResourceIndex(slot)]; }\r\n    RaytracingAccelerationStructure getUniform() { return __adhd_gpu_accel_structs[slot]; }\r\n};\r\n\r\n");
+        out.append(
+            "    RaytracingAccelerationStructure get() {\r\n"
+            "        uint2 address = __adhd_gpu_accel_struct_addresses[slot];\r\n"
+            "        return spirv_asm {\r\n"
+            "            result: $$RaytracingAccelerationStructure = OpConvertUToAccelerationStructureKHR $address;\r\n"
+            "        };\r\n"
+            "    }\r\n"
+            "    RaytracingAccelerationStructure getUniform() { return get(); }\r\n"
+            "};\r\n\r\n"
+        );
     }
     for(const __hidden_adhd_slang_decl_emitter::TypedGpuHandleEntry& th : handleUsages.typedHandles){
         if(th.kind == GpuHandleKind::Constant)

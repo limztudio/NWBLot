@@ -1039,6 +1039,17 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         EXPECT_NE(writeOutSlang.find("inout __AdhdGpuBufferRW<uint> dstBuf"), usize.max);
     }
 
+    {
+        CompilerOptions arrayOpts;
+        arrayOpts.source = "void Put(mut Array<u32, 64u> items, in u32 slot){ items[slot] = slot; }\r\nu32 ReadSlot(in Array<u32, 64u> items, in u32 slot){ return items[slot]; }\r\nclass RayArrayPipe{\r\n    [numthreads(64, 1, 1)]\r\n    public void compute(mut GpuBuffer<u32> dst){\r\n        Array<u32, 64u> items;\r\n        const u32 slot = GpuIndex3().x & 63u;\r\n        Put(items, slot);\r\n        dst[slot] = ReadSlot(items, slot);\r\n    }\r\n}\r\n";
+        arrayOpts.virtualFilePath = "impl/hl/ray_array_pipe.adhd";
+        CompileResult arrayRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(arrayOpts, arena.arena, arrayRes));
+        const StringView arraySlang = GeneratedSlangView(arrayRes);
+        EXPECT_NE(arraySlang.find("Put(__ref uint["), usize.max);
+        EXPECT_NE(arraySlang.find("ReadSlot(__constref uint["), usize.max);
+    }
+
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class BadScalarOutPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute(out f32 val){\r\n        val = 1.0f;\r\n    }\r\n}\r\n",

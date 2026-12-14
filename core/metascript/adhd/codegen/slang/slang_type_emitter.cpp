@@ -33,6 +33,67 @@ void AppendNumericToken(MString& out, const MStringView text){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 IsZeroLiteral(const Expr& expr, const SymbolTable& symbols)noexcept{
+    switch(expr.kind){
+    case ExprKind::IntegerLiteral:
+    case ExprKind::BoolLiteral:{
+        i64 value = 0;
+        return TryEvaluateExprConstant(&expr, symbols, value) && value == 0;
+    }
+    case ExprKind::FloatLiteral:
+    case ExprKind::DoubleLiteral:
+    case ExprKind::HalfLiteral:{
+        b8 sawZero = false;
+        for(const MChar ch : expr.text){
+            if(ch == 'e' || ch == 'E' || ch == 'f' || ch == 'F' || ch == 'h' || ch == 'H' || ch == 'd' || ch == 'D')
+                break;
+            if(ch == '0')
+                sawZero = true;
+            else if(ch != '.' && ch != '\'')
+                return false;
+        }
+        return sawZero;
+    }
+    default:
+        return false;
+    }
+}
+
+[[nodiscard]] b8 HasZeroFieldDefaults(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
+    if(decl.concreteBase || decl.fields.empty())
+        return false;
+    for(const MethodDecl* method : decl.methods){
+        if(method && method->isConstructor)
+            return false;
+    }
+    for(const FieldDecl* field : decl.fields){
+        if(!field || field->isStatic)
+            continue;
+        if(!field->type || !field->type->templateArgs.empty() || field->hasCtorInit || field->resolvedConstructor || !field->defaultExpr)
+            return false;
+        const MStringView name = field->type->name;
+        const Expr& expr = *field->defaultExpr;
+        if(BuiltinTypeSemantics::IsScalarType(name)){
+            if(!IsZeroLiteral(expr, symbols))
+                return false;
+            continue;
+        }
+        if(!FindBuiltinUnalignedVectorType(name) && !FindBuiltinSimdVectorType(name))
+            return false;
+        if(expr.kind != ExprKind::Call || !expr.lhs || expr.lhs->kind != ExprKind::Identifier || expr.lhs->text != name || expr.arguments.empty())
+            return false;
+        for(const Expr* arg : expr.arguments){
+            if(!arg || !IsZeroLiteral(*arg, symbols))
+                return false;
+        }
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] b8 ClassifyPrintfScalar(const MStringView scalarBase, SlangPrintfValueInfo& outInfo)noexcept{
     if(
         scalarBase == BuiltinTypeSemantics::BoolScalarTypeName()
@@ -263,8 +324,11 @@ b8 SlangTypeEmitter::HasExplicitDefaultCtor(const ClassDecl& decl)noexcept{
 }
 
 b8 SlangTypeEmitter::NeedsArrayFactory(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
-    return !decl.isExtern && symbols.isSelfDefaultedType(decl.name)
-        && (!decl.templateParams.empty() || HasExplicitDefaultCtor(decl) || HasSynthesizedDefaultCtor(decl, symbols));
+    if(decl.isExtern || !symbols.isSelfDefaultedType(decl.name))
+        return false;
+    if(!decl.templateParams.empty() || HasExplicitDefaultCtor(decl))
+        return true;
+    return HasSynthesizedDefaultCtor(decl, symbols) && !__hidden_adhd_slang_type_emitter::HasZeroFieldDefaults(decl, symbols);
 }
 
 b8 SlangTypeEmitter::HasSynthesizedDefaultCtor(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
@@ -885,7 +949,12 @@ void SlangTypeEmitter::appendParams(MString& out, const Span<const ParamDecl> pa
             continue;
         }
         emitShaderFieldOrParamQualifiers(out, p.shaderInterpolationMask);
-        if(p.mode == ParamPassingMode::Mut || (p.mode == ParamPassingMode::Out && p.type && GpuPartitionAnalyzer::ContainsGpuHandleField(*p.type, m_symbols, false)))
+        const b8 arrayReference = paramBase == "Array" && !p.isShaderPayload && p.shaderSemantic.empty() && p.shaderInterpolationMask == 0u;
+        if(arrayReference && p.mode == ParamPassingMode::Mut)
+            out.append("__ref ");
+        else if(arrayReference && p.mode == ParamPassingMode::In)
+            out.append("__constref ");
+        else if(p.mode == ParamPassingMode::Mut || (p.mode == ParamPassingMode::Out && p.type && GpuPartitionAnalyzer::ContainsGpuHandleField(*p.type, m_symbols, false)))
             out.append("inout ");
         else if(p.mode == ParamPassingMode::Out)
             out.append("out ");

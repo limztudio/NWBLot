@@ -19,6 +19,10 @@ NWB_ADHD_BEGIN
 
 namespace __hidden_adhd_type_layout_analyzer{
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] b8 IsOrderIndependentBuiltinGeneric(const BuiltinGenericTypeInfo& generic, const MStringView name)noexcept{
     if(generic.isBinarySerializable || (generic.isBorrowView && generic.isSmallValue))
         return true;
@@ -97,7 +101,15 @@ namespace __hidden_adhd_type_layout_analyzer{
         || FindBuiltinEnum(name) != nullptr;
 }
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 };
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 b8 TypeLayoutAnalyzer::isNonRootMotherArenaType(const TypeRef& type, const u32 depth)const noexcept{
     if(depth >= 8u || m_symbols.resolveRefMode(&type) != ParamPassingMode::None)

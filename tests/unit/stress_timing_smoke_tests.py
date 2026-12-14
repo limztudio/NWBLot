@@ -1,0 +1,145 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "smoke"))
+import stress_timing_smoke as smoke
+from stress_presentation_evidence import HARDWARE_GI_TRACE, HARDWARE_OPTICAL_ROUTES, START, SHUTDOWN
+
+
+REQUIRE_HARDWARE = "--require-hardware-ray-tracing"
+DISABLE_HARDWARE = "--application-arg=--disable-hardware-ray-tracing"
+CSG_ARGS = ("--csg-profile", "waist_bands")
+DEVICE = "StressTestSmokeProject: device capability meshlets=0 rayquery=1 raypipeline=0 accelstruct=1 wavelanes=32 renderer=Test GPU"
+SHADOW = "RendererSystem: dispatched hardware transparent shadow traversal (1280x900, 25 instances)"
+CSG_PROFILE = "StressTestSmokeProject: CSG profile=waist_bands receivers=20 transparent=10 opaque=10 cutters=2 half_x=4.5 half_y=0.08 half_z=0.65 center_y=0.9 amplitude_y=0.1 front_z=-0.55 back_z=0.55 motion=crowd_yaw"
+CSG_SHADOW = "RendererSystem: dispatched CSG light-space shadows (hardware_compose=1, 25 instances)"
+CAUSTICS = "RendererSystem: dispatched hardware caustic producer (131072 photons/frame, 2 temporal phases, 262144 full-grid budget, 1 caustic lights, 10 refractive instances)"
+INTERVAL = "StressTestSmokeProject: presentation fps avg=10 presentations=300 seconds=30 first=20 last=320"
+LOG = "\n".join((
+    "GraphicsRuntime: created device 'Test GPU'",
+    "RendererSystem: material 'glass' selected indexed",
+    "RendererSystem: deferred rendering targets ready (1280x900, albedo 1)",
+    "SoftwareShadowSmoke: requested backend=0 directional_resolution=512 point_resolution=256 budget_bytes=268435456 coverage=0 blocker_search=0 capture_cadence=0",
+    "ShadowQualitySmoke: requested transparent_sampling=0 receiver_factor=4",
+    "RendererSystem: created shadow receiver grid factor=4 full=1280x900 receiver=320x225",
+    "SurfelGiQualitySmoke: requested resolve_factor=4",
+    "CausticQualitySmoke: requested photon_grid_divisor=1",
+    "ReflectionQualitySmoke: requested screen_max_steps=96",
+    "AvboitTimingProbe: in-flight ranges 32",
+    "AvboitTimingProbe: render unfocused 1",
+    "AvboitTimingProbe: caustic in-flight ranges 32",
+    START, DEVICE,
+    "StressTestSmokeProject: spawned 20 spinning characters (10 transparent + 10 opaque) over ground, directional + point light",
+    "StressTestSmokeProject: workload characters_per_class=10 total=20 transparent=10 opaque=10 layout=two_rows_v1 rows=2 columns=10 row_spacing_x=0.72 row_stagger_x=0.18 front_z=-0.55 back_z=0.55 "
+    "body_scale=1 camera_x=0 camera_y=2.7 camera_z=-7.2 camera_pitch=0.25 vertical_fov=1.0471976 near_plane=0.001 far_plane=10000 aspect=0",
+    "Reflection resolve: screen-space",
+    "AVBOIT refraction resolve: screen-space",
+    SHADOW, CAUSTICS, HARDWARE_GI_TRACE,
+    "RendererSystem: dispatched surfel GI resolve (factor=4, source=1280x900, resolve=320x225)",
+    *HARDWARE_OPTICAL_ROUTES,
+    INTERVAL,
+    "StressTestSmokeProject: presentation pacing samples=300 p50ms=100 p95ms=100 maxms=100 stalls50ms=300",
+    "StressTestSmokeProject: presentation measurement complete fps=10 presentations=300 seconds=30 first=20 last=320",
+    SHUTDOWN,
+))
+
+
+class StressTimingHardwareTests(unittest.TestCase):
+    def parse(self, *options):
+        return smoke.parse_args(["--executable", sys.executable, "--working-directory", str(Path(__file__).parent), "--no-logserver", *options])
+
+    def acquire(self, text, *options):
+        def collect(*_args, on_collected, **_kwargs):
+            return on_collected(0, "", text)
+
+        args = self.parse(*options)
+        with (tempfile.TemporaryDirectory() as directory, mock.patch.object(smoke, "build_launch_environment", return_value={}), mock.patch.object(smoke.RendererBenchmarkIdentity, "collect_runtime_identities", return_value={}),
+            mock.patch.object(smoke, "run_self_exiting_smoke_process", side_effect=collect)):
+            output = Path(directory)
+            result = smoke.acquire(args, output)
+            launch = json.loads((output / "launch.json").read_text(encoding="utf-8"))
+            self.assertEqual(args.require_hardware_ray_tracing, launch["require_hardware_ray_tracing"])
+            return result
+
+    def test_ray_queries_do_not_require_ray_pipeline_and_allow_early_screen_resolves(self):
+        result = self.acquire(LOG, REQUIRE_HARDWARE)
+        self.assertTrue(result["hardware_ray_tracing"]["verified"])
+        self.assertEqual("hardware", result["hardware_ray_tracing"]["shadows"])
+
+    def test_all_csg_glass_uses_hardware_composition_without_ordinary_glass_dispatch(self):
+        text = LOG.replace(SHADOW, CSG_PROFILE + "\n" + CSG_SHADOW)
+        result = self.acquire(text, REQUIRE_HARDWARE, *CSG_ARGS)
+        self.assertEqual("hardware_compose", result["hardware_ray_tracing"]["shadows"])
+        for altered in (text.replace(CSG_SHADOW, ""), text.replace("hardware_compose=1", "hardware_compose=0")):
+            with self.subTest(altered=altered), self.assertRaises(smoke.SmokeFailure):
+                self.acquire(altered, REQUIRE_HARDWARE, *CSG_ARGS)
+
+    def test_every_hardware_marker_must_precede_the_first_interval(self):
+        for marker in (DEVICE, SHADOW, CAUSTICS, HARDWARE_GI_TRACE, *HARDWARE_OPTICAL_ROUTES):
+            with self.subTest(marker=marker), self.assertRaises(smoke.SmokeFailure):
+                self.acquire(LOG.replace(marker, "").replace(INTERVAL, INTERVAL + "\n" + marker), REQUIRE_HARDWARE)
+
+    def test_missing_capability_software_dispatch_incomplete_crowd_or_late_fallback_fails(self):
+        cases = (
+            ("rayquery=1", "rayquery=0"),
+            ("accelstruct=1", "accelstruct=0"),
+            ("25 instances", "12 instances"),
+            ("10 refractive instances", "1 refractive instances"),
+            ("hardware caustic producer", "software caustic producer"),
+            (SHADOW, SHADOW + "\nRendererSystem: dispatched software shadow traversal (1280x900, 25 instances)"),
+            (HARDWARE_GI_TRACE, "RendererSystem: created surfel hardware trace compute pipeline"),
+            (INTERVAL, INTERVAL + "\nAVBOIT refraction resolve: screen-space"),
+            (INTERVAL, INTERVAL + "\nReflection resolve: screen-space"),
+        )
+        for original, replacement in cases:
+            with self.subTest(replacement=replacement), self.assertRaises(smoke.SmokeFailure):
+                self.acquire(LOG.replace(original, replacement), REQUIRE_HARDWARE)
+
+    def test_software_runs_remain_available_without_hardware_requirement(self):
+        text = LOG.replace("rayquery=1", "rayquery=0").replace("accelstruct=1", "accelstruct=0").replace("hardware caustic producer", "software caustic producer")
+        text = text.replace(SHADOW, "RendererSystem: dispatched software shadow traversal (1280x900, 25 instances)").replace(HARDWARE_GI_TRACE, "")
+        for route in HARDWARE_OPTICAL_ROUTES:
+            text = text.replace(route, "")
+        self.assertNotIn("hardware_ray_tracing", self.acquire(text, DISABLE_HARDWARE))
+        with self.assertRaises(smoke.SmokeFailure):
+            self.acquire(text, REQUIRE_HARDWARE)
+
+    def test_diagnostic_request_also_requires_physical_reflection_queries(self):
+        options = (REQUIRE_HARDWARE, "--reflection-diagnostics")
+        sample = ("StressReflectionStatistics: sequence=1 generation=1 frame=2 graphics_frame=2 hardware_ready=1 transport_enabled=1 candidates=2 hardware_rays=1 exterior_eligible_rays=0 query_budget_units=1 physical_queries=1 bootstrap_events=0 "
+            "transparent_paths=0 unsupported_paths=0 screen_attempts=2 screen_hits=1 screen_returns=1 screen_iterations=3 screen_limit_misses=0")
+        text = LOG.replace(START, "StressTestSmokeProject: reflection diagnostics enabled\n" + START).replace(INTERVAL, sample + "\n" + INTERVAL)
+        self.assertTrue(self.acquire(text, *options)["diagnostic_only"])
+        with self.assertRaisesRegex(smoke.SmokeFailure, "no hardware queries"):
+            self.acquire(text.replace("physical_queries=1", "physical_queries=0"), *options)
+
+    def test_temporal_shadow_dispatch_must_match_the_hardware_route(self):
+        options = (REQUIRE_HARDWARE, "--shadow-transparent-sampling", "temporal_one")
+        text = LOG.replace("transparent_sampling=0", "transparent_sampling=1").replace(INTERVAL, "RendererSystem: recorded temporal-one transparent shadow sampling samples=1 hardware=1\n" + INTERVAL)
+        self.assertTrue(self.acquire(text, *options)["shadow_quality_settings"]["hardware"])
+        with self.assertRaisesRegex(smoke.SmokeFailure, "software shadow"):
+            self.acquire(text.replace("hardware=1", "hardware=0"), *options)
+
+    def test_validation_cannot_qualify_a_performance_target(self):
+        options = ("--minimum-fps", "120")
+        with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
+            self.parse(*options, "--application-arg=--gpudbg")
+        self.assertIn("GPU validation", errors.getvalue())
+        with self.assertRaisesRegex(smoke.SmokeFailure, "GPU validation"):
+            self.acquire("Loader: GPU debug validation enabled\n" + LOG, *options)
+
+    def test_conflicting_disable_flag_fails_before_launch(self):
+        with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
+            self.parse(REQUIRE_HARDWARE, DISABLE_HARDWARE)
+        self.assertIn("conflicts", errors.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

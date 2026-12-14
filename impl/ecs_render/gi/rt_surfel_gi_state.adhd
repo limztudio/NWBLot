@@ -74,6 +74,7 @@ class RtSurfelGiState{
     public b8 m_surfelTraceBuildArgsPipelineFailed = false;
     public b8 m_surfelUpsamplePipelineFailed = false;
     public b8 m_surfelResolvePipelineFailed = false;
+    public b8 m_surfelHwTraceDispatchLogged = false;
     public b8 m_surfelResolveDispatchLogged = false;
     public b8 m_surfelTracePipelineFailed = false;
     public b8 m_surfelHashBuildPipelineFailed = false;

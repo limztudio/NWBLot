@@ -25,7 +25,7 @@ import smoke_cpu_gpu_timing
 from stress_csg_profile import CsgProfileEvidence
 from stress_launch_environment import StressLaunchEnvironment
 from stress_reflection_diagnostics import LIT_SCREEN, LIT_SCREEN_ATTEMPTS, LIT_SCREEN_HITS, LIT_SCREEN_ITERATIONS, LIT_SCREEN_RETURNS, LIT_SUMS, ReflectionDiagnostics
-from stress_presentation_evidence import PresentationEvidence, INTERVAL, DONE
+from stress_presentation_evidence import PresentationEvidence, DISABLE_HARDWARE_RT, GPU_DEBUG, INTERVAL, DONE, verify_hardware_ray_tracing
 from stress_shadow_evidence import ShadowEvidence, SHADOW_TRANSPARENT_SAMPLING, SHADOW_RECEIVER_RESOLUTION, SOFTWARE_SHADOW_BACKENDS, SOFTWARE_SHADOW_COVERAGE, SOFTWARE_SHADOW_BLOCKER_SEARCH, SOFTWARE_SHADOW_CAPTURE_CADENCE
 from smoke_failure_reporting import write_failure_report
 from window_capture_smoke import SmokeFailure, SmokeSkip, build_launch_environment, run_self_exiting_smoke_process, write_json, write_status
@@ -100,6 +100,8 @@ def validate_performance_target_request(args):
         return
     if not math.isfinite(minimum) or minimum <= 0:
         raise SmokeFailure("minimum FPS must be finite and positive")
+    if any(value.partition("=")[0] == "--gpudbg" for value in args.application_arg):
+        raise SmokeFailure("minimum FPS cannot qualify runs with GPU validation enabled")
     if args.cpu_diagnostics or args.reflection_diagnostics:
         raise SmokeFailure("minimum FPS cannot qualify CPU or reflection diagnostic runs")
 
@@ -121,12 +123,14 @@ def acquire(args, output):
     launch = SimpleNamespace(**vars(args), log_port=0)
     write_sorted_json = partial(write_json, sort_keys=True)
     write_sorted_json(output / "launch.json", {LIT_EXECUTABLE: str(args.executable), LIT_WORKING_DIRECTORY: str(args.working_directory), "application_args": args.application_arg, "timeout_seconds": args.timeout,
-        "environment": {key: value for key, value in env.items() if key.startswith((LIT_NWB, "VK_"))}, "identity_before": before, LIT_MINIMUM_FPS: args.minimum_fps})
+        "environment": {key: value for key, value in env.items() if key.startswith((LIT_NWB, "VK_"))}, "identity_before": before, LIT_MINIMUM_FPS: args.minimum_fps, "require_hardware_ray_tracing": args.require_hardware_ray_tracing})
 
     def collect(code, _tail, text):
         result = PresentationEvidence(args.application_arg, args.reflection_diagnostics, args.characters_per_class).parse_runtime_log(text, code)
         result[LIT_CPU_DIAGNOSTICS] = smoke_cpu_gpu_timing.verify_capture(text, output / LIT_CPU_GPU_TIMING_TXT, result[LIT_MEASUREMENT], args.cpu_diagnostics, "stress")
-        result[LIT_DIAGNOSTIC_ONLY] = args.cpu_diagnostics or args.reflection_diagnostics
+        result[LIT_DIAGNOSTIC_ONLY] = args.cpu_diagnostics or args.reflection_diagnostics or any(marker in text for marker in GPU_DEBUG)
+        if args.minimum_fps is not None and result[LIT_DIAGNOSTIC_ONLY]:
+            raise SmokeFailure("minimum FPS cannot qualify runs with GPU validation enabled")
         result["performance_qualification"] = not result[LIT_DIAGNOSTIC_ONLY]
         if args.cpu_diagnostics:
             write_sorted_json(output / LIT_CPU_GPU_SUMMARY_JSON, result[LIT_CPU_DIAGNOSTICS])
@@ -136,6 +140,8 @@ def acquire(args, output):
         result["surfel_gi_quality_settings"] = surfel_gi_quality_smoke.verify_settings(text, args.surfel_gi_resolve_resolution, (result[LIT_WIDTH], result[LIT_HEIGHT]))
         result["shadow_quality_settings"] = ShadowEvidence(args).verify_quality(text, (result[LIT_WIDTH], result[LIT_HEIGHT]))
         result["reflection_quality_settings"] = ReflectionDiagnostics.verify_reflection_quality_settings(text, args, result[LIT_OPTICAL_REFLECTION])
+        if args.require_hardware_ray_tracing:
+            result["hardware_ray_tracing"] = verify_hardware_ray_tracing(text, result)
         result["runtime_signature"] = RendererWorkloadLogPolicy.device_material_signature(text)
         result[LIT_MOTION] = {"mode": "rotating" if args.animate else "fixed", "simulation_clock": "wall" if args.animate else "fixed_step", "spin_angle": None if args.animate else args.spin_angle,
             "fixed_delta_seconds": None if args.animate else args.fixed_delta_seconds}
@@ -171,6 +177,7 @@ def parse_args(argv=None):
     parser.add_argument("--output-directory", type=Path)
     parser.add_argument("--timeout", type=float, default=90.0, help="Whole-process budget including startup; warmup and measurement durations stay fixed.")
     parser.add_argument("--minimum-fps", type=float, help="Require strictly greater accepted presentation FPS; equality fails. Diagnostic runs cannot qualify, and ten or fewer positive intervals are inconclusive.")
+    parser.add_argument("--require-hardware-ray-tracing", action=LIT_STORE_TRUE, help="Require hardware shadows, caustics, surfel GI, reflection and refraction before the first measurement interval.")
     parser.add_argument("--characters-per-class", type=int, choices=(5, 10), default=10, help="Ten per class is the twenty-body target; five preserves the historical comparison layout/camera.")
     parser.add_argument("--csg-profile", choices=(LIT_NONE, LIT_WAIST_BANDS), default=LIT_NONE, help="Waist bands add two moving box cutters to all twenty mesh children.")
     parser.add_argument("--shadow-transparent-sampling", choices=tuple(SHADOW_TRANSPARENT_SAMPLING), default=LIT_REFERENCE_THREE, help="Temporal-one uses one transparent shadow sample after accepted temporal history, on either HW or SW.")
@@ -194,6 +201,8 @@ def parse_args(argv=None):
     parser.add_argument("--cpu-diagnostics", action=LIT_STORE_TRUE, help="Capture existing CPU+GPU timing with memory off; buffered publication evidence is diagnostic only, not a performance result.")
     parser.add_argument("--reflection-diagnostics", action=LIT_STORE_TRUE, help="Enable accepted reflection-path counters; diagnostic runs are separate from performance comparisons.")
     args = parser.parse_args(argv)
+    if args.require_hardware_ray_tracing and any(value.partition("=")[0] == DISABLE_HARDWARE_RT for value in args.application_arg):
+        parser.error(f"--require-hardware-ray-tracing conflicts with {DISABLE_HARDWARE_RT}")
     if args.csg_profile != LIT_NONE:
         if args.characters_per_class != 10 or args.software_shadow_backend == LIT_TRACE:
             parser.error("waist_bands requires ten bodies per class and automatic or light-space shadows")

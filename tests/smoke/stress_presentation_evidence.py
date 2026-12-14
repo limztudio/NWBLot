@@ -1,7 +1,9 @@
 import math
 import re
 
-from stress_reflection_diagnostics import ReflectionDiagnostics
+from caustic_quality_smoke import PRODUCER_PATTERN
+from renderer_workload_log_policy import LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG, LIT_SOFTWARE_SHADOW_DISPATCH_LOG
+from stress_reflection_diagnostics import LIT_PHYSICAL_QUERIES, LIT_SUMS, ReflectionDiagnostics
 from stress_workload import StressWorkload
 from window_capture_smoke import STRICT_LOG_FAILURE_MESSAGES, require_normal_process_exit
 from window_capture_outcome import SmokeFailure
@@ -11,6 +13,10 @@ from window_capture_validation import validate_expected_log_text
 LIT_MINIMUM_CAPTURE_SECONDS = 30.0
 LIT_MILLISECONDS_PER_SECOND = 1000.0
 LIT_STRESS_DEVICE_CAPABILITY_LOG_PREFIX = "StressTestSmokeProject: device capability "
+DISABLE_HARDWARE_RT = "--disable-hardware-ray-tracing"
+HARDWARE_RT_DISABLED = "Loader: hardware ray tracing disabled before device creation"
+HARDWARE_GI_TRACE = "RendererSystem: dispatched hardware surfel GI trace"
+HARDWARE_OPTICAL_ROUTES = ("Reflection resolve: hardware", "AVBOIT refraction resolve: hardware")
 LIT_FPS = "fps"
 LIT_PRESENTATIONS = "presentations"
 LIT_SECONDS = "seconds"
@@ -30,6 +36,50 @@ INTERVAL = "StressTestSmokeProject: presentation fps "
 SHUTDOWN = "StressTestSmokeProject: shutdown"
 GPU_DEBUG = ("Loader: GPU debug validation enabled",)
 REQUIRED = (START, SHUTDOWN, "AvboitTimingProbe: in-flight ranges 32", "AvboitTimingProbe: render unfocused 1", "AvboitTimingProbe: caustic in-flight ranges 32")
+
+
+def stress_ray_query_enabled(lines):
+    devices = [line for line in lines if line.startswith(LIT_STRESS_DEVICE_CAPABILITY_LOG_PREFIX)]
+    capability = re.match(re.escape(LIT_STRESS_DEVICE_CAPABILITY_LOG_PREFIX) + r"meshlets=[01] rayquery=([01]) raypipeline=[01] accelstruct=([01]) ", devices[0]) if len(devices) == 1 else None
+    if not capability:
+        raise SmokeFailure("one stress device capability report with RayQuery and acceleration structure flags is required")
+    return capability.groups() == ("1", "1")
+
+
+def verify_hardware_ray_tracing(text, result):
+    lines = [line.strip() for line in text.splitlines()]
+    first_interval = next(index for index, line in enumerate(lines) if line.startswith(INTERVAL))
+    startup = lines[lines.index(START) + 1:first_interval]
+    if not stress_ray_query_enabled(startup) or HARDWARE_RT_DISABLED in lines:
+        raise SmokeFailure("hardware ray tracing requires enabled RayQuery and acceleration structures")
+    if any(line.startswith(LIT_SOFTWARE_SHADOW_DISPATCH_LOG) for line in lines) or result["shadow_quality_settings"]["hardware"] is False:
+        raise SmokeFailure("software shadow dispatch conflicts with required hardware ray tracing")
+    csg = result["csg_profile"]
+    workload = result[LIT_WORKLOAD]["observed"]
+    if csg["enabled"]:
+        if not csg["hardware_compose"]:
+            raise SmokeFailure("CSG shadows require hardware composition")
+    else:
+        shadow = re.compile(re.escape(LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG) + rf" \({result[LIT_WIDTH]}x{result[LIT_HEIGHT]}, ([0-9]+) instances\)")
+        if not any((match := shadow.fullmatch(line)) and int(match[1]) >= workload["total"] for line in startup):
+            raise SmokeFailure("hardware transparent shadow traversal must cover the stress crowd before the first interval")
+    producers = result["caustic_quality_settings"]["producers"]
+    if any(producer["backend"] != "hardware" for producer in producers):
+        raise SmokeFailure("software caustic dispatch conflicts with required hardware ray tracing")
+    if not any((match := PRODUCER_PATTERN.fullmatch(line)) and int(match[6]) == workload["transparent"] for line in startup):
+        raise SmokeFailure("hardware caustics must include all refractive characters before the first interval")
+    if HARDWARE_GI_TRACE not in startup or "RendererSystem: dispatched software surfel GI trace" in lines:
+        raise SmokeFailure("hardware surfel GI trace dispatch is required before the first interval")
+    for marker in HARDWARE_OPTICAL_ROUTES:
+        if marker not in startup:
+            raise SmokeFailure(f"required hardware resolve missing before the first interval: {marker}")
+        prefix = marker.removesuffix("hardware")
+        if any(line.startswith(prefix) and line != marker for line in lines[lines.index(marker) + 1:]):
+            raise SmokeFailure(f"optical route changed after {marker}")
+    optical = result[LIT_OPTICAL_REFLECTION]
+    if optical["requested"] and not optical[LIT_SUMS][LIT_PHYSICAL_QUERIES]:
+        raise SmokeFailure("reflection diagnostics recorded no hardware queries")
+    return dict(verified=True, ray_query=True, shadows="hardware_compose" if csg["enabled"] else "hardware", caustics="hardware", surfel_gi="hardware", reflection="hardware", refraction="hardware")
 
 
 class PresentationEvidence:

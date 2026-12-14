@@ -1,12 +1,11 @@
 import math
 import re
 
+from stress_presentation_evidence import DISABLE_HARDWARE_RT, HARDWARE_RT_DISABLED, stress_ray_query_enabled
 from window_capture_outcome import SmokeFailure
 
 
 LIT_TOKEN_FIELD_PATTERN = r"=(\S+)"
-LIT_ENABLED_FLAG = "1"
-LIT_STRESS_DEVICE_CAPABILITY_LOG_PREFIX = "StressTestSmokeProject: device capability "
 LIT_TRANSPARENT = "transparent"
 LIT_OPAQUE = "opaque"
 LIT_FRONT_Z = "front_z"
@@ -22,7 +21,6 @@ LIT_RECEIVERS = "receivers"
 LIT_MOTION = "motion"
 CSG_PROFILE = "StressTestSmokeProject: CSG "
 CSG_DISPATCH = "RendererSystem: dispatched CSG light-space shadows "
-CSG_DEVICE = LIT_STRESS_DEVICE_CAPABILITY_LOG_PREFIX
 
 
 class CsgProfileEvidence:
@@ -60,18 +58,14 @@ class CsgProfileEvidence:
                     matches = False
             if not matches:
                 raise SmokeFailure(f"CSG stress profile disagrees with requested {field}")
-        devices = [line for line in lines if line.startswith(CSG_DEVICE)]
-        capability = re.match(re.escape(CSG_DEVICE) + r"meshlets=[01] rayquery=([01]) raypipeline=[01] accelstruct=([01]) ", devices[0]) if len(devices) == 1 else None
+        hardware = stress_ray_query_enabled(lines)
         dispatch = re.fullmatch(re.escape(CSG_DISPATCH) + r"\(hardware_compose=([01]), ([0-9]+) instances\)", dispatches[0])
-        if not capability or not dispatch:
+        if not dispatch:
             raise SmokeFailure("CSG stress requires enabled-device capability and actual map route evidence")
-        hardware = capability.groups() == (LIT_ENABLED_FLAG, LIT_ENABLED_FLAG)
         if int(dispatch[1]) != int(hardware) or int(dispatch[2]) < observed[LIT_RECEIVERS]:
             raise SmokeFailure("CSG stress map route or instance population disagrees with the active workload")
-        if "--disable-hardware-ray-tracing" in args.application_arg:
-            disabled = "Loader: hardware ray tracing disabled before device creation"
-            if hardware or disabled not in lines:
-                raise SmokeFailure("requested software CSG stress lacks loader policy or software route evidence")
+        if DISABLE_HARDWARE_RT in args.application_arg and (hardware or HARDWARE_RT_DISABLED not in lines):
+            raise SmokeFailure("requested software CSG stress lacks loader policy or software route evidence")
         first_interval = next((index for index, line in enumerate(lines) if line.startswith(self._interval_marker)), -1)
         completion = next((index for index, line in enumerate(lines) if line.startswith(self._completion_marker)), -1)
         if not lines.index(records[0]) < lines.index(dispatches[0]) < first_interval < completion:

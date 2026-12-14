@@ -427,6 +427,7 @@ b8 RendererRayTracingSystem::createSurfelTargets(mut DeferredFrameTargets target
         return false;
     }
 
+    this.m_rayTracingState.surfelGi.m_surfelHwTraceDispatchLogged = false;
     this.m_rayTracingState.surfelGi.m_surfelResolveDispatchLogged = false;
     return true;
 }

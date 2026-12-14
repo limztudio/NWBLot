@@ -425,7 +425,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             SurfelTraceHwPipeline::NwbGiCsgEnabled hwCsgVariant = SurfelTraceHwPipeline::NwbGiCsgEnabled::V0;
             if(useCsgTrace)
                 hwCsgVariant = SurfelTraceHwPipeline::NwbGiCsgEnabled::V1;
-            return GpuDispatchIndirectVariant(
+            const b8 dispatched = GpuDispatchIndirectVariant(
                 cmdContext,
                 SurfelTraceHwPipeline,
                 hwCsgVariant,
@@ -442,6 +442,12 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
                 counterHandle,
                 this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle
             );
+            if(dispatched && !this.m_rayTracingState.surfelGi.m_surfelHwTraceDispatchLogged){
+                [essential]
+                info("RendererSystem: dispatched hardware surfel GI trace");
+                this.m_rayTracingState.surfelGi.m_surfelHwTraceDispatchLogged = true;
+            }
+            return dispatched;
         }
         SurfelTracePipeline::NwbGiCsgEnabled swCsgVariant = SurfelTracePipeline::NwbGiCsgEnabled::V0;
         if(useCsgTrace)

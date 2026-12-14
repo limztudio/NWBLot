@@ -1,6 +1,6 @@
 # Stress rendering performance
 
-This guide explains the rotating 20-body stress workload, its explicit quality profiles, renderer tradeoffs and reproducible performance checks. The target gate requires strictly greater than 60 average accepted presentations per second on the selected host; it does not require every frame to finish within 16.67 ms or establish performance for another scene or GPU.
+This guide covers the rotating 20-body workload and the settings used to measure it on a selected host. The general benchmark uses a 60 FPS threshold. The animated CSG test with all effects uses a 120 FPS threshold. Both check the average rate of accepted native presentations.
 
 ## Workload and measurement
 
@@ -86,7 +86,7 @@ Select `waist_bands` explicitly. It adds two moving box cutters to the 20 bodies
 
 Software CSG shadows split the compact list into indirect dispatches of at most 512 receivers. Software CSG caustics split a phase into dispatches of at most 4,096 photons. Each dispatch uses the original indices. The split leaves sample counts, history and random seeds unchanged.
 
-Use the executable and cooked assets from the same configuration. These commands measure the two profiles on the software route with the original camera and rotating bodies. Run them separately so that a failed FPS threshold on one does not suppress the other.
+Build the executable and cooked assets together in `fin`. Run the following acquisitions separately, without Vulkan validation or profiling layers. The hardware run requires enabled inline queries plus hardware dispatch evidence for CSG shadows, caustics, surfel GI, reflection and refraction. The software run disables hardware tracing before device creation. Each uses the direct Stress settings for that backend. The reference profile uses the full photon grid.
 
 ```powershell
 $stressBuild = '__cmake/build/windows-clang-arm64'
@@ -94,18 +94,40 @@ $stressArgs = @('--executable', '__exec/windows/arm64/full/fin/stress_test_smoke
     '--working-directory', "$stressBuild/Testing/skinning_culling_benchmark_runtime/fin",
     '--no-logserver', '--animate', '--characters-per-class', '10', '--csg-profile', 'waist_bands',
     '--reflection-screen-steps', '96', '--software-shadow-backend', 'automatic',
-    '--timeout', '240', '--minimum-fps', '120')
+    '--timeout', '300', '--minimum-fps', '120')
 $stressBase = @('--shadow-transparent-sampling', 'temporal_one', '--shadow-receiver-resolution', 'quarter',
     '--surfel-gi-resolve-resolution', 'quarter', '--software-shadow-coverage', 'fitted_volume',
-    '--software-shadow-blocker-search', 'center1', '--software-shadow-capture-cadence', 'reuse_two_frames',
-    '--caustic-photon-grid-divisor', '4')
+    '--software-shadow-blocker-search', 'center1', '--software-shadow-capture-cadence', 'reuse_two_frames')
 $stressReference = @('--shadow-transparent-sampling', 'reference_three', '--shadow-receiver-resolution', 'half',
     '--surfel-gi-resolve-resolution', 'half', '--software-shadow-coverage', 'reference',
     '--software-shadow-blocker-search', 'reference_grid9', '--software-shadow-capture-cadence', 'every_frame',
     '--caustic-photon-grid-divisor', '1')
-python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressBase --output-directory '__artifacts/csg_stress_base'
-python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressReference --output-directory '__artifacts/csg_stress_reference'
+$stressHardware = '--require-hardware-ray-tracing'
+$stressSoftware = '--application-arg=--disable-hardware-ray-tracing'
+python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressBase $stressHardware --caustic-photon-grid-divisor 2 --output-directory '__artifacts/csg_stress_hw'
+python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressBase $stressSoftware --caustic-photon-grid-divisor 4 --output-directory '__artifacts/csg_stress_sw'
+python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressReference $stressHardware --output-directory '__artifacts/csg_reference_hw'
+python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressReference $stressSoftware --output-directory '__artifacts/csg_reference_sw'
 ```
+
+### Hardware and software measurements with the address table
+
+On the Adreno X2-90, the Windows ARM64 `fin` build completed all four 1280 × 900 runs below with Vulkan validation off. Workload verification passed in each case. All four failed the 120 FPS threshold. The camera, body count, lights and moving cuts were held constant. The direct profiles use the application's existing backend-specific photon grids. The reference profiles use the same photon count and quality settings across backends. Software traversal uses screen-space reflection and refraction.
+
+| Profile | Backend | Photons per frame | Accepted presentations | Seconds | FPS | Mean frame time |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Direct Stress | Hardware | 32,768 | 37 | 30.681 | 1.206 | 829.22 ms |
+| Direct Stress | Software | 8,192 | 128 | 30.211 | 4.237 | 236.02 ms |
+| Renderer reference | Hardware | 131,072 | 23 | 30.670 | 0.750 | 1,333.48 ms |
+| Renderer reference | Software | 131,072 | 18 | 31.815 | 0.566 | 1,767.50 ms |
+
+For the direct hardware run, the GPU averaged 522 ms in reflection, 152 ms in refraction and 102 ms in caustics. The direct software run averaged 96 ms in opaque shadow fallback, 80 ms in surfel tracing and 43 ms in caustics. GPU timing windows include warmup and may overlap.
+
+The hardware crossing query clips the ray to the conservatively expanded bounds of its receiver. The winding calculation still needs crossings behind the closest hit, so the closest-hit distance cannot serve as the upper bound. If the enclosure cannot be certified, the query uses the full positive half-line. Caustic source tests share one traversal implementation for the forward tolerance interval and the reverse medium reconstruction ray.
+
+For a diagnostic control with no cutters, switch to `--csg-profile none` and use `--software-shadow-capture-cadence every_frame` on hardware because the hardware shadow path does not use the CSG light-space cache. Before the final crossing and caustic changes these controls measured 66.40 FPS on hardware and 53.24 FPS on software. They do not qualify the CSG workload.
+
+### Earlier software measurements
 
 One Windows ARM64 `fin` run on the Qualcomm Adreno X2-90 at 1280 × 900 produced the following accepted presentation counts after warmup. The Vulkan device used software traversal with screen-space reflection and refraction. Both acquisitions passed workload validation and missed the 120 FPS target.
 

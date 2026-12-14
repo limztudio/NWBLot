@@ -42,6 +42,10 @@ endif()
 unset(_nwb_build_config_unit_timeout_seconds)
 unset(_nwb_string_literal_compiler_tests_timeout_seconds)
 
+if(Python3_Interpreter_FOUND)
+    add_test(NAME nwb_stress_timing_unit COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_LIST_DIR}/stress_timing_smoke_tests.py")
+endif()
+
 if((TARGET testbed OR (TARGET nwb_loader AND TARGET nwb_asset_builder)) AND Python3_Interpreter_FOUND)
     add_test(NAME nwb_launcher_unit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/repository_launcher_tests.py")
     add_test(NAME nwb_launcher_process_unit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/repository_launcher_process_tests.py")

@@ -1565,6 +1565,23 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
                 out.append("return true; ");
             };
+            const TypeRef* const cmdType = cmdExpr ? m_symbols.unwrapTypeAlias(cmdExpr->cachedTypeRef) : nullptr;
+            const b8 batch = expr.isGpuGraphLaunch && cmdType && BuiltinTypeSemantics::IsGpuGraphBatchTypeName(m_symbols.resolveBaseTypeName(cmdType->name));
+            const MStringView launchContext = batch ? "__adhd_batch" : "__adhd_cmd";
+            const auto emitLaunchContext = [&](){
+                out.append("([&]()").append(lambdaExceptionSpec()).append("{ auto& ").append(launchContext).append(" = (");
+                emitExpr(out, *cmdExpr);
+                out.append("); ");
+                if(batch)
+                    out.append("auto& __adhd_cmd = __adhd_batch.pass(); ");
+            };
+            const auto emitCpuCompletion = [&](){
+                out.append("return ");
+                if(expr.isGpuGraphLaunch)
+                    out.append(launchContext).append(".submitCpuCompletedBarrier(); ");
+                else
+                    out.append("true; ");
+            };
             const auto emitLaunchCounts = [&](const usize count){
                 for(usize ci = 0u; ci < count; ++ci){
                     out.append("const ::u32 __adhd_cnt_");
@@ -1584,7 +1601,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     AppendUnsignedDecimal(out, static_cast<u32>(ci));
                 }
                 out.append("); ");
-                out.append(expr.isGpuGraphLaunch ? "if(__adhd_total == 0u) return __adhd_cmd.submitCpuCompletedBarrier(); " : "if(__adhd_total == 0u) return true; ");
+                out.append("if(__adhd_total == 0u) ");
+                emitCpuCompletion();
             };
 
             const b8 autoDispatch = kind == Expr::GpuKernelCallKind::DispatchAuto || kind == Expr::GpuKernelCallKind::DispatchAutoVariant;
@@ -1598,9 +1616,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 return effectivePipeline && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*effectivePipeline, m_symbols, nullptr, targetTmplParams, targetTmplArgs);
             };
             if(autoDispatch && cmdExpr && supportsCpuDispatch()){
-                out.append("([&]()").append(lambdaExceptionSpec()).append("{ auto& __adhd_cmd = (");
-                emitExpr(out, *cmdExpr);
-                out.append("); ");
+                emitLaunchContext();
 
                 usize autoCursor = expr.gpuTargetArgIndex() + 1u;
                 for(u32 vi = 0u; vi < variantArgCount; ++vi, ++autoCursor){
@@ -1706,7 +1722,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     }
                 }
                 if(expr.isGpuGraphLaunch){
-                    out.append(" && !__adhd_cmd.hasUpstreamGraphDependencies(");
+                    out.append(" && !").append(launchContext).append(".hasUpstreamGraphDependencies(");
                     if(handleParamCount == 0u){
                         out.append("::GpuResourceBindings<0u>{}");
                     }
@@ -1847,7 +1863,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         emitCpuParam(pi);
                 }
                 out.append("); ");
-                out.append(expr.isGpuGraphLaunch ? "return __adhd_cmd.submitCpuCompletedBarrier(); } " : "return true; } ");
+                emitCpuCompletion();
+                out.append("} ");
                 if(dependentTarget && !explicitThreshold)
                     out.append("} ");
 
@@ -1875,7 +1892,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     }
                 }
                 out.append((expr.isGpuGraphLaunch || !autoHasWriteBackArgs) ? "return " : "const ::b8 __adhd_ok = ");
-                out.append(gpuTargetQual).append(expr.isGpuGraphLaunch ? "::Graph" : "::").append("Dispatch(__adhd_cmd");
+                out.append(gpuTargetQual).append(expr.isGpuGraphLaunch ? "::Graph" : "::").append("Dispatch(").append(launchContext);
                 for(u32 vi = 0u; vi < variantArgCount; ++vi){
                     out.append(", __adhd_var_");
                     AppendUnsignedDecimal(out, vi);
@@ -1917,9 +1934,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             const usize workAxisCount = hasAnyAdaptation && !isIndirect
                 ? (isDraw ? 2u : typedCastArgCount) : 0u;
             if(hasAnyAdaptation){
-                out.append("([&]()").append(lambdaExceptionSpec()).append("{ auto& __adhd_cmd = (");
-                emitExpr(out, *cmdExpr);
-                out.append("); ");
+                emitLaunchContext();
                 if(workAxisCount > 0u)
                     emitLaunchCounts(workAxisCount);
                 if(indirectAdapt && indirectArg){
@@ -1970,7 +1985,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 if(!expr.arguments.empty() && expr.arguments[0]){
                     comma();
                     if(hasAnyAdaptation)
-                        out.append("__adhd_cmd");
+                        out.append(launchContext);
                     else
                         emitExpr(out, *expr.arguments[0]);
                 }

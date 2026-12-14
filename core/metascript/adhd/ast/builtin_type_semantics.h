@@ -806,8 +806,13 @@ public:
         return false;
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuGraphBatchTypeName(const MStringView name)noexcept{
+        return name == "GpuGraphComputeBatch";
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuGraphPassTypeName(const MStringView name)noexcept{
-        return name == "GpuGraphComputeScope"
+        return IsGpuGraphBatchTypeName(name)
+            || name == "GpuGraphComputeScope"
             || name == "GpuGraphComputePass"
             || name == "GpuGraphDirectPass"
             || name == "GpuGraphGraphicsPass"

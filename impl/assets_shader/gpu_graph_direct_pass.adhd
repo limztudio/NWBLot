@@ -24,6 +24,26 @@ type GpuTimingTicketSlot = Optional<mut GpuTimingSubmissionTicket>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class GpuGraphBatchResources{
+    public Vector<GpuResourceBinding> bindings;
+    public Vector<ResolvedIndirectBuffer> indirect;
+
+    public void append<const usize N>(in GpuResourceBindings<N> resources){
+        for(usize i = 0u; i < N; ++i)
+            this.bindings.push_back(resources[i]);
+    }
+
+    public b8 collect(mut GpuTaskGraph graph, in GpuDescriptorHeap heap, mut Vector<GpuTaskResourceUse> uses)const{
+        if(!graph.collectBindlessResourceUses(heap, Span<GpuResourceBinding>(this.bindings), uses))
+            return false;
+        for(in ResolvedIndirectBuffer resolved : this.indirect){
+            if(!graph.collectBindlessResourceUses(heap, Span<GpuResourceBinding>(), uses, resolved.buffer.deref(), resolved.range))
+                return false;
+        }
+        return true;
+    }
+}
+
 class GpuGraphDirectPassRecordState{
     public u64 recordedFrameIndex = 0u;
     public b8 didRecord = false;
@@ -1061,8 +1081,11 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             });
     }
 
-    public Expected<GpuTaskId> submitBatch<BodyFnT>(in BodyFnT bodyFn){
-        const Vector<GpuTaskResourceUse> uses = this.buildBaseUses();
+    public void discardSubmission(){
+        this.discardPendingPerSubmissionHooksAndResetLastTask();
+    }
+
+    private Expected<GpuTaskId> submitBatchUses<BodyFnT>(in Vector<GpuTaskResourceUse> uses, in BodyFnT bodyFn){
         return this.submitImpl(
             uses,
             "",
@@ -1072,23 +1095,26 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             });
     }
 
-    public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(
-        in GpuResourceBindings<N> bindings,
-        in BodyFnT bodyFn
-    ){
+    public Expected<GpuTaskId> submitBatch<BodyFnT>(in BodyFnT bodyFn){
+        return this.submitBatchUses(this.buildBaseUses(), bodyFn);
+    }
+
+    public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(in GpuResourceBindings<N> bindings, in BodyFnT bodyFn){
         Vector<GpuTaskResourceUse> uses = this.buildBaseUses();
         if(!this.m_graph.collectBindlessResourceUses(this.m_graphics.getDevice().getDescriptorHeap(), bindings, uses)){
-            this.discardPendingPerSubmissionHooksAndResetLastTask();
+            this.discardSubmission();
             return MakeUnexpected(Failure());
         }
+        return this.submitBatchUses(uses, bodyFn);
+    }
 
-        return this.submitImpl(
-            uses,
-            "",
-            false,
-            lambda[in bodyFn](mut ContextT cmdContext, in StringView resolvedVariant, in GpuTaskRecordContext context) -> b8{
-                return bodyFn(cmdContext, context);
-            });
+    public Expected<GpuTaskId> submitCollectedBatch<BodyFnT>(in GpuGraphBatchResources resources, in BodyFnT bodyFn){
+        Vector<GpuTaskResourceUse> uses = this.buildBaseUses();
+        if(!resources.collect(this.m_graph, this.m_graphics.getDevice().getDescriptorHeap(), uses)){
+            this.discardSubmission();
+            return MakeUnexpected(Failure());
+        }
+        return this.submitBatchUses(uses, bodyFn);
     }
 }
 

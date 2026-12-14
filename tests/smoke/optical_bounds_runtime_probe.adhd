@@ -482,14 +482,13 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
         return false;
     }
     dualTexRes.value().attachReadbackToken(texToken.value());
-    dualTexRes.value().cpuData.assign(16u, f32x4(0.0f));
     if(!dualTexRes.value().waitAndFinishReadback(device)){
         dualTexRes.value().release(heap);
         error("OpticalBoundsProbe: DualTexture2D waitAndFinishReadback failed");
         return false;
     }
     for(u32 ti = 0u; ti < 16u; ++ti){
-        const f32x4 got = dualTexRes.value().cpuData[ti];
+        const f32x4 got = dualTexRes.value().readCpu().load(u32x2u(ti % 4u, ti / 4u));
         const f32x4 exp = expectedTexels[ti];
         if(got.x != exp.x || got.y != exp.y || got.z != exp.z || got.w != exp.w){
             dualTexRes.value().release(heap);
@@ -510,8 +509,8 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
         error("OpticalBoundsProbe: local GpuOwnedDualBuffer creation failed");
         return false;
     }
-    cohData.localValid = localValidRes.value();
-    cohData.localInvalid = localInvalidRes.value();
+    MoveInto<GpuOwnedDualBuffer<NwbRuntimeMeshBounds>>(cohData.localValid, localValidRes.value());
+    MoveInto<GpuOwnedDualBuffer<NwbRuntimeMeshBounds>>(cohData.localInvalid, localInvalidRes.value());
 
     OpticalProbeScenario rawScenario;
     rawScenario.ordinal = 3u;
@@ -544,7 +543,7 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
         error("OpticalBoundsProbe: CreateOwnedGpuDualRawBufferFromData failed");
         return false;
     }
-    cohData.outputScene = outDualRes.value();
+    MoveInto<GpuOwnedDualRawBuffer>(cohData.outputScene, outDualRes.value());
 
     CoherentOpticalProbeTask payload(cohData, graphics, pipelineCache);
     const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(

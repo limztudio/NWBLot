@@ -218,7 +218,7 @@ private:
     };
 
     void emitExprImpl(MString& out, const Expr& expr, ExpressionOptions options)const;
-    void emitCallExpr(MString& out, const Expr& expr)const;
+    void emitCallExpr(MString& out, const Expr& expr, b8 widenHalfInputs)const;
 
 
 private:

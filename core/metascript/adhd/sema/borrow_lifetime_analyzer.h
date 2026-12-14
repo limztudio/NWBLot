@@ -23,6 +23,7 @@ public:
         : m_checker(checker)
     {}
 
+    [[nodiscard]] b8 checkGpuWriteBackLifetimes(const MethodDecl& method, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 isTemporaryOwnerExpr(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope, b8 requireObject = false)const noexcept;
     [[nodiscard]] const ScopedVarInfo* localReferenceOwner(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, Span<const ScopedVarInfo> scope, b8 takingAddress = false)const noexcept;
     [[nodiscard]] b8 borrowsTemporaryStringOwner(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;

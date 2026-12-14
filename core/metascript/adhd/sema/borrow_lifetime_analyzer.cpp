@@ -280,6 +280,224 @@ b8 BorrowLifetimeAnalyzer::borrowsLocalStringOwner(const ClassDecl* ownerClass, 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+namespace __hidden_adhd_borrow_lifetime{
+
+
+struct WriteBackBlock{
+    const WriteBackBlock* outer;
+    Span<Stmt* const> statements;
+    usize index;
+};
+
+[[nodiscard]] MStringView ExprTypeName(const Expr& expr, const SymbolTable& symbols){
+    const TypeRef* type = expr.cachedTypeRef;
+    if(!type && expr.resolvedLocalDecl)
+        type = expr.resolvedLocalDecl->inferredAutoType ? expr.resolvedLocalDecl->inferredAutoType : expr.resolvedLocalDecl->varType;
+    type = symbols.unwrapTypeAlias(type);
+    return type ? symbols.resolveBaseTypeName(type->name) : MStringView{};
+}
+
+[[nodiscard]] const Expr* UnwrapLocalBorrow(const Expr* expr, const SymbolTable& symbols){
+    while(expr && expr->kind == ExprKind::Identifier && expr->resolvedLocalDecl){
+        const Stmt& decl = *expr->resolvedLocalDecl;
+        const b8 isView = ExprTypeName(*expr, symbols) == "Span";
+        if(!isView && symbols.resolveRefMode(decl.varType) == ParamPassingMode::None)
+            break;
+        expr = decl.expr ? decl.expr : (decl.isCtorInit && !decl.arguments.empty() ? decl.arguments[0] : nullptr);
+        if(isView && expr && expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::Identifier
+            && symbols.resolveBaseTypeName(expr->lhs->text) == "Span" && !expr->arguments.empty())
+            expr = expr->arguments[0];
+    }
+    return expr;
+}
+
+[[nodiscard]] const Stmt* LocalStorage(const Expr* expr, const SymbolTable& symbols){
+    while((expr = UnwrapLocalBorrow(expr, symbols)) != nullptr){
+        if(expr->kind == ExprKind::Identifier)
+            return expr->resolvedLocalDecl;
+        if(expr->kind != ExprKind::MemberAccess && expr->kind != ExprKind::Index)
+            break;
+        expr = expr->lhs;
+    }
+    return nullptr;
+}
+
+[[nodiscard]] b8 SameReceiver(const Expr* lhs, const Expr* rhs, const SymbolTable& symbols){
+    lhs = UnwrapLocalBorrow(lhs, symbols);
+    rhs = UnwrapLocalBorrow(rhs, symbols);
+    if(!lhs || !rhs || lhs->kind != rhs->kind || lhs->text != rhs->text)
+        return false;
+    if(lhs->kind == ExprKind::MemberAccess)
+        return SameReceiver(lhs->lhs, rhs->lhs, symbols);
+    return (lhs->kind == ExprKind::Identifier || lhs->kind == ExprKind::ThisMember) && lhs->resolvedLocalDecl == rhs->resolvedLocalDecl;
+}
+
+[[nodiscard]] b8 CompletesWriteBack(const Expr* expr, const Expr& cmd, const SymbolTable& symbols){
+    if(!expr)
+        return false;
+    if(expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::MemberAccess){
+        const MStringView name = expr->lhs->text;
+        if((name == "executeAndSync" || name == "applyPendingWriteBacks" || name == "flushAndApplyWriteBacks")
+            && SameReceiver(expr->lhs->lhs, &cmd, symbols))
+            return true;
+    }
+    if(CompletesWriteBack(expr->lhs, cmd, symbols))
+        return true;
+    if(expr->op != TokenType::AmpersandAmpersand && expr->op != TokenType::PipePipe && CompletesWriteBack(expr->rhs, cmd, symbols))
+        return true;
+    for(const Expr* arg : expr->arguments){
+        if(CompletesWriteBack(arg, cmd, symbols))
+            return true;
+    }
+    return false;
+}
+
+namespace WriteBackFlow{
+    enum Enum : u8{ Pending, Completed, Returned };
+};
+
+[[nodiscard]] WriteBackFlow::Enum WriteBackAfter(const Span<Stmt* const> body, const Expr& cmd, const Stmt& launch, const SymbolTable& symbols){
+    for(const Stmt* stmt : body){
+        if(!stmt)
+            continue;
+        if(CompletesWriteBack(stmt->expr, cmd, symbols) || CompletesWriteBack(stmt->condition, cmd, symbols))
+            return WriteBackFlow::Completed;
+        for(const Expr* arg : stmt->arguments){
+            if(CompletesWriteBack(arg, cmd, symbols))
+                return WriteBackFlow::Completed;
+        }
+        if(stmt->kind == StmtKind::Return)
+            return WriteBackFlow::Returned;
+        if(stmt->kind == StmtKind::Break || stmt->kind == StmtKind::Continue)
+            return WriteBackFlow::Pending;
+        if(stmt->kind != StmtKind::Block && stmt->kind != StmtKind::If)
+            continue;
+        WriteBackFlow::Enum flow = WriteBackAfter(stmt->statements, cmd, launch, symbols);
+        if(stmt->kind == StmtKind::If){
+            const Expr* test = stmt->condition;
+            const b8 negated = test && test->kind == ExprKind::Unary && test->op == TokenType::Bang;
+            if(negated)
+                test = test->lhs;
+            if(test && test->kind == ExprKind::Call && test->lhs && test->lhs->kind == ExprKind::MemberAccess && test->lhs->text == "has_value")
+                test = test->lhs->lhs;
+            const WriteBackFlow::Enum otherwise = WriteBackAfter(stmt->elseStatements, cmd, launch, symbols);
+            if(test && test->resolvedLocalDecl == &launch && launch.kind == StmtKind::VarDecl)
+                flow = negated ? otherwise : flow;
+            else if(flow == WriteBackFlow::Returned || otherwise == WriteBackFlow::Returned)
+                return WriteBackFlow::Returned;
+            else if(otherwise == WriteBackFlow::Pending)
+                flow = WriteBackFlow::Pending;
+        }
+        if(flow != WriteBackFlow::Pending)
+            return flow;
+    }
+    return WriteBackFlow::Pending;
+}
+
+[[nodiscard]] b8 MayOutliveLocal(const WriteBackBlock& site, const Expr& cmd, const Stmt& owner, const SymbolTable& symbols){
+    const Stmt* scope = ExprTypeName(cmd, symbols) == "GpuGraphComputeScope" ? LocalStorage(&cmd, symbols) : nullptr;
+    WriteBackFlow::Enum flow = WriteBackFlow::Pending;
+    for(const WriteBackBlock* block = &site; block; block = block->outer){
+        const usize next = block->index + 1u;
+        if(flow == WriteBackFlow::Pending && next < block->statements.size()){
+            const Span<Stmt* const> rest(block->statements.data() + next, block->statements.size() - next);
+            flow = WriteBackAfter(rest, cmd, *site.statements[site.index], symbols);
+            if(flow == WriteBackFlow::Completed)
+                return false;
+        }
+        for(usize i = block->index; i > 0u; --i){
+            const Stmt* declaration = block->statements[i - 1u];
+            if(declaration == &owner)
+                return true;
+            if(declaration && declaration == scope)
+                return false;
+        }
+    }
+    return false;
+}
+
+
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const MethodDecl& method, MVector<ParseError>& errors)const{
+    using __hidden_adhd_borrow_lifetime::WriteBackBlock;
+    const SymbolTable& symbols = m_checker.m_symbols;
+    b8 ok = true;
+    const auto checkWrite = [&](const WriteBackBlock& site, const Expr& cmd, const Expr& dst){
+        const Stmt* owner = __hidden_adhd_borrow_lifetime::LocalStorage(&dst, symbols);
+        if(!owner || !__hidden_adhd_borrow_lifetime::MayOutliveLocal(site, cmd, *owner, symbols))
+            return;
+        MString message("GPU write-back may outlive local '", m_checker.m_arena);
+        message.append(owner->name).append("'; complete the write-back before leaving its scope or declare the destination before its owning GpuGraphComputeScope");
+        m_checker.reportError(errors, dst.span, message);
+        ok = false;
+    };
+    const auto checkBlock = [&](const auto& self, const Span<Stmt* const> statements, const WriteBackBlock* outer) -> void{
+        WriteBackBlock site{ outer, statements, 0u };
+        const auto checkExpr = [&](const auto& visit, const Expr* expr) -> void{
+            if(!expr)
+                return;
+            if(expr->kind == ExprKind::Lambda)
+                self(self, expr->lambdaBody, nullptr);
+            if((expr->isGpuGraphLaunch || expr->gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchAuto
+                || expr->gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchAutoVariant)
+                && !expr->arguments.empty() && expr->arguments[0]){
+                for(usize i = 2u; i < expr->arguments.size(); ++i){
+                    const Expr* arg = expr->arguments[i];
+                    if(!arg || !arg->isMutArg)
+                        continue;
+                    const MStringView name = __hidden_adhd_borrow_lifetime::ExprTypeName(*arg, symbols);
+                    if(name == "Vector" || name == "Array" || name == "FixedVector" || name == "Span")
+                        checkWrite(site, *expr->arguments[0], *arg);
+                }
+            }
+            visit(visit, expr->lhs);
+            visit(visit, expr->rhs);
+            for(const Expr* arg : expr->arguments)
+                visit(visit, arg);
+        };
+        for(; site.index < statements.size(); ++site.index){
+            const Stmt* stmt = statements[site.index];
+            if(!stmt)
+                continue;
+            if(stmt->kind == StmtKind::GpuFor){
+                if(stmt->gpuForUsesGraphPass && !stmt->gpuForHasCpuConsumer && stmt->gpuCommandExpr){
+                    for(usize i = 0u; i < stmt->gpuForArgAdaptKind.size() && i < stmt->arguments.size(); ++i){
+                        const u8 kind = stmt->gpuForArgAdaptKind[i];
+                        if(stmt->arguments[i] && (kind == GpuForArgAdaptKind::AutoStageWriteBackSpan || kind == GpuForArgAdaptKind::WriteBackScalar
+                            || kind == GpuForArgAdaptKind::WriteBackBool || kind == GpuForArgAdaptKind::WriteBackVector))
+                            checkWrite(site, *stmt->gpuCommandExpr, *stmt->arguments[i]);
+                    }
+                }
+                continue;
+            }
+            checkExpr(checkExpr, stmt->expr);
+            checkExpr(checkExpr, stmt->condition);
+            checkExpr(checkExpr, stmt->stepExpr);
+            if(stmt->initStmt)
+                checkExpr(checkExpr, stmt->initStmt->expr);
+            for(const Expr* arg : stmt->arguments)
+                checkExpr(checkExpr, arg);
+            if(!stmt->statements.empty())
+                self(self, stmt->statements, &site);
+            if(!stmt->elseStatements.empty())
+                self(self, stmt->elseStatements, &site);
+            for(const SwitchCase& sc : stmt->switchCases)
+                self(self, sc.statements, &site);
+        }
+    };
+    checkBlock(checkBlock, method.body, nullptr);
+    return ok;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 NWB_ADHD_END
 
 

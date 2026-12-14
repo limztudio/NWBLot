@@ -1427,6 +1427,8 @@ b8 TypeChecker::checkMethodBody(ClassDecl* ownerClass, MethodDecl& method, MVect
     m_inGpuContext = SymbolTable::IsShaderEntrypoint(method) || (ownerClass != nullptr && ownerClass->isGpuPipeline);
     if(!checkStatementList(ownerClass, method, method.body, scope, errors))
         ok = false;
+    else if(!m_inGpuContext && !BorrowLifetimeAnalyzer(*this).checkGpuWriteBackLifetimes(method, errors))
+        ok = false;
     m_activeComputeGroupSharedNames.resize(savedGroupSharedCount);
     m_inGpuContext = savedGpuCtx;
     if(!method.isConstructor && !method.isDestructor && !IsVoidTypeRef(m_symbols.unwrapTypeAlias(method.returnType))){
@@ -1926,6 +1928,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
 
         MStringView cmdBase;
         if(isGpuGraphPassExpr(ownerClass, &method, *stmt.gpuCommandExpr, scope, &cmdBase)){
+            if(BuiltinTypeSemantics::IsGpuGraphBatchTypeName(cmdBase)){
+                reportError(errors, stmt.span, "'gpu_for' requires a graph scope or pass for task dependencies; use 'GpuGraphDispatch' to add a kernel to a compute batch");
+                ok = false;
+            }
             stmt.gpuForUsesGraphPass = true;
             if(cmdBase == "GpuGraphComputeScope")
                 stmt.gpuForUsesGraphScope = true;

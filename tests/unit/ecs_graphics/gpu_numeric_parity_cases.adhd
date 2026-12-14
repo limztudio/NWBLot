@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SharedNumericRows = 9u;
+const u32 s_SharedNumericRows = 11u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -61,6 +61,19 @@ void SharedNumericParityKernel(
     f16 integer = 0.0h;
     const f16 fraction = ModF(h.z, integer);
     results[base + 8u] = f32x4(cast<f32>(s.x), cast<f32>(c.x), cast<f32>(fraction), cast<f32>(integer));
+
+    const VectorHalf xAxis = VectorHalf(h.x, 0.0h, 0.0h, 0.0h);
+    const VectorHalf yAxis = VectorHalf(0.0h, h.y, 0.0h, 0.0h);
+    const VectorHalf nx = Normalize(xAxis.xyz);
+    const VectorHalf ny = Normalize(yAxis.xy);
+    results[base + 9u] = f32x4(cast<f32>(nx.x), cast<f32>(ny.y), cast<f32>(Length(xAxis.xyz)), cast<f32>(Length(yAxis.xy)));
+
+    const VectorHalf unitX = VectorHalf(1.0h, 0.0h, 0.0h, 0.0h);
+    const VectorHalf reflected = Reflect(xAxis.xyz, unitX.xyz);
+    const VectorHalf radius = Max(Abs(h), one);
+    const VectorHalf midpoint = Lerp(-radius, radius, VectorHalf(0.5h));
+    const VectorHalf step = SmoothStep(-radius, radius, VectorHalf(0.0h));
+    results[base + 10u] = f32x4(cast<f32>(reflected.x), cast<f32>(midpoint.x), cast<f32>(step.x), cast<f32>(Cross(h.xx, h.xx)));
 }
 
 void VerifySharedNumericCpuGpuParity(){
@@ -122,6 +135,15 @@ void VerifySharedNumericCpuGpuParity(){
         EXPECT_NEAR(cpu[7u].x, -0.9981779f, 0.00001f);
         EXPECT_NEAR(cpu[8u].x, 0.997495f, 0.002f);
         EXPECT_NEAR(cpu[8u].y, 0.0707372f, 0.002f);
+        EXPECT_EQ(cpu[s_SharedNumericRows + 9u].x, 1.0f);
+        EXPECT_EQ(cpu[s_SharedNumericRows + 9u].y, 1.0f);
+        EXPECT_EQ(cpu[s_SharedNumericRows + 9u].z, 65504.0f);
+        EXPECT_EQ(cpu[s_SharedNumericRows + 9u].w, 0.00006103515625f);
+        EXPECT_EQ(cpu[s_SharedNumericRows + 10u].x, -65504.0f);
+        EXPECT_EQ(cpu[s_SharedNumericRows + 10u].y, 0.0f);
+        EXPECT_EQ(cpu[s_SharedNumericRows + 10u].z, 0.5f);
+        EXPECT_EQ(cpu[s_SharedNumericRows + 10u].w, 0.0f);
+        EXPECT_EQ(cpu[2u * s_SharedNumericRows + 9u].x, 0.0f);
         const u32 last = count - 1u;
         EXPECT_EQ(cpu[last * s_SharedNumericRows + 8u].z, -0.5f);
         EXPECT_EQ(cpu[last * s_SharedNumericRows + 8u].w, -1.0f);
@@ -155,6 +177,14 @@ void VerifySharedNumericCpuGpuParity(){
             EXPECT_NEAR(gpu[base + 8u].y, cpu[base + 8u].y, 0.002f);
             EXPECT_EQ(gpu[base + 8u].z, cpu[base + 8u].z);
             EXPECT_EQ(gpu[base + 8u].w, cpu[base + 8u].w);
+            EXPECT_EQ(gpu[base + 9u].x, cpu[base + 9u].x);
+            EXPECT_EQ(gpu[base + 9u].y, cpu[base + 9u].y);
+            EXPECT_EQ(gpu[base + 9u].z, cpu[base + 9u].z);
+            EXPECT_EQ(gpu[base + 9u].w, cpu[base + 9u].w);
+            EXPECT_EQ(gpu[base + 10u].x, cpu[base + 10u].x);
+            EXPECT_EQ(gpu[base + 10u].y, cpu[base + 10u].y);
+            EXPECT_NEAR(gpu[base + 10u].z, cpu[base + 10u].z, 0.001f);
+            EXPECT_EQ(gpu[base + 10u].w, cpu[base + 10u].w);
             EXPECT_EQ(cast<f32>(gpuHalf[i].x), cast<f32>(cpuHalf[i].x));
             EXPECT_EQ(cast<f32>(gpuHalf[i].y), cast<f32>(cpuHalf[i].y));
             EXPECT_EQ(cast<f32>(gpuHalf[i].z), cast<f32>(cpuHalf[i].z));

@@ -178,9 +178,6 @@ void EmitSlangLengthSqHelpers(MString& out){
         "static double __adhd_length_sq(in double2 v){ return dot(v, v); }\r\n"
         "static double __adhd_length_sq(in double3 v){ return dot(v, v); }\r\n"
         "static double __adhd_length_sq(in double4 v){ return dot(v, v); }\r\n"
-        "static half __adhd_length_sq(in half2 v){ return dot(v, v); }\r\n"
-        "static half __adhd_length_sq(in half3 v){ return dot(v, v); }\r\n"
-        "static half __adhd_length_sq(in half4 v){ return dot(v, v); }\r\n"
         "#endif\r\n\r\n"
     );
 }
@@ -206,9 +203,9 @@ void EmitSlangAlignUpHelpers(MString& out){
         "#ifndef __ADHD_ALIGN_UP_DEFINED\r\n"
         "#define __ADHD_ALIGN_UP_DEFINED\r\n"
         "static uint8_t __adhd_align_up_u8(in uint8_t v, in uint8_t a){ if(a == uint8_t(0)) return v; uint r = uint(v) % uint(a); return r == 0u ? v : uint8_t(uint(v) + (uint(a) - r)); }\r\n"
-        "static int8_t __adhd_align_up_i8(in int8_t v, in int8_t a){ if(a == int8_t(0)) return v; int r = int(v) % int(a); return r == 0 ? v : int8_t(int(v) + (int(a) - r)); }\r\n"
+        "static int8_t __adhd_align_up_i8(in int8_t v, in int8_t a){ if(a == int8_t(0)) return v; return int8_t(int(v) + ((int(a) - (int(v) % int(a))) % int(a))); }\r\n"
         "static uint16_t __adhd_align_up_u16(in uint16_t v, in uint16_t a){ if(a == uint16_t(0)) return v; uint r = uint(v) % uint(a); return r == 0u ? v : uint16_t(uint(v) + (uint(a) - r)); }\r\n"
-        "static int16_t __adhd_align_up_i16(in int16_t v, in int16_t a){ if(a == int16_t(0)) return v; int r = int(v) % int(a); return r == 0 ? v : int16_t(int(v) + (int(a) - r)); }\r\n"
+        "static int16_t __adhd_align_up_i16(in int16_t v, in int16_t a){ if(a == int16_t(0)) return v; return int16_t(int(v) + ((int(a) - (int(v) % int(a))) % int(a))); }\r\n"
         "static uint __adhd_align_up_u32(in uint v, in uint a){ if(a == 0u) return v; return v + ((a - (v % a)) % a); }\r\n"
         "static int __adhd_align_up_i32(in int v, in int a){ if(a == 0) return v; return v + ((a - (v % a)) % a); }\r\n"
         "static uint64_t __adhd_align_up_u64(in uint64_t v, in uint64_t a){ if(a == 0ull) return v; return v + ((a - (v % a)) % a); }\r\n"

@@ -566,6 +566,11 @@ const TypeRef* TypeChecker::inferGpuKernelCallTypeRef(
     const b8 isPreCheckAutoDispatch = expr.lhs && expr.lhs->kind == ExprKind::Identifier
         && (expr.lhs->text == "GpuDispatchAuto" || expr.lhs->text == "GpuDispatchAutoVariant")
         && !m_symbols.hasTypeSymbol(m_symbols.resolveBaseTypeName(expr.lhs->text));
+    if((expr.isGpuGraphLaunch || isPreCheckAutoDispatch) && !expr.arguments.empty() && expr.arguments[0]){
+        const MStringView receiver = inferExprBaseType(ownerClass, method, *expr.arguments[0], scope);
+        if(BuiltinTypeSemantics::IsGpuGraphBatchTypeName(m_symbols.resolveBaseTypeName(receiver)))
+            return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::BoolScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
+    }
     if(isPreCheckAutoDispatch
         || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchAuto
         || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchAutoVariant){

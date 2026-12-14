@@ -402,12 +402,17 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
     const SymbolTable& symbols = m_typeEmitter.symbols();
     const b8 arithmetic = expr.kind == ExprKind::Binary
         && (expr.op == TokenType::Plus || expr.op == TokenType::Minus || expr.op == TokenType::Star || expr.op == TokenType::Slash);
-    const b8 mathCall = expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs
-        && FindBuiltinNumericInfo(expr.lhs->text).kind != SlangBuiltinCallKind::Unsupported;
+    const SlangBuiltinCallKind::Enum mathKind = expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs
+        ? FindBuiltinNumericInfo(expr.lhs->text).kind : SlangBuiltinCallKind::Unsupported;
+    const b8 mathCall = mathKind != SlangBuiltinCallKind::Unsupported;
     const MStringView resultType = (arithmetic || mathCall || options.narrowToHalf)
         ? __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(expr, symbols, &m_typeEmitter) : MStringView{};
-    const b8 halfOperation = (arithmetic || mathCall) && (expr.resolvedSimdType == "VectorHalf"
-        || resultType == "VectorHalf" || resultType == BuiltinTypeSemantics::Float16ScalarTypeName());
+    const b8 halfVector = expr.resolvedSimdType == "VectorHalf" || resultType == "VectorHalf";
+    const b8 halfOperation = (arithmetic || mathCall) && (halfVector || resultType == BuiltinTypeSemantics::Float16ScalarTypeName());
+    const b8 widenHalfInputs = halfOperation && (
+        mathKind == SlangBuiltinCallKind::LaneScalar || mathKind == SlangBuiltinCallKind::LaneVectorPass || mathKind == SlangBuiltinCallKind::Cross
+        || (mathKind == SlangBuiltinCallKind::DirectRename && halfVector && (expr.lhs->text == "Lerp" || expr.lhs->text == "SmoothStep"))
+    );
     const b8 halfConversion = options.narrowToHalf && (expr.kind == ExprKind::FloatLiteral || expr.resolvedSimdType == "VectorSingle"
         || resultType == "VectorSingle" || resultType == BuiltinTypeSemantics::Float32ScalarTypeName());
     const b8 roundHalf = !m_constantInitializer && (halfOperation || halfConversion);
@@ -415,6 +420,8 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         m_helpers.needHalfRounding = true;
         out.append("__adhd_round_half(");
     }
+    else if(widenHalfInputs)
+        out.append(halfVector ? "half4(" : "half(");
 
     switch(expr.kind){
     case ExprKind::IntegerLiteral:
@@ -655,7 +662,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         out.push_back(')');
         break;
     case ExprKind::Call:
-        emitCallExpr(out, expr);
+        emitCallExpr(out, expr, widenHalfInputs);
         break;
     case ExprKind::Lambda:{
         emitCallableTypeName(out, expr);
@@ -692,11 +699,11 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
     default:
         break;
     }
-    if(roundHalf)
+    if(roundHalf || widenHalfInputs)
         out.push_back(')');
 }
 
-void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
+void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 widenHalfInputs)const{
     const SymbolTable& symbols = m_typeEmitter.symbols();
     const auto emitArguments = [&](const MethodDecl* targetMethod = nullptr){
         b8 needArgComma = false;
@@ -920,7 +927,11 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                     const b8 padMask = maskType == "b8x2" || maskType == "b8x3";
                     if(padMask)
                         out.append("bool4(");
+                    if(widenHalfInputs)
+                        out.append("float4(");
                     emitExpr(out, *expr.arguments[i]);
+                    if(widenHalfInputs)
+                        out.push_back(')');
                     if(padMask)
                         out.append(maskType == "b8x2" ? ", false, false)" : ", false)");
                 }
@@ -955,9 +966,10 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 const b8 cross2 = builtinInfo.kind == SlangBuiltinCallKind::Cross && lanes == 2u;
                 const u32 argLanes = cross2 ? 3u : lanes;
                 const auto arg0Shape = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*expr.arguments[0], symbols, &m_typeEmitter);
+                const b8 halfLanes = arg0Shape.isHalf && !widenHalfInputs;
                 const b8 wrapToReg4 = lanes < 4u && SymbolTable::IsSimdRegisterVectorType(expr.resolvedSimdType);
                 if(wrapToReg4){
-                    __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, 4u, arg0Shape.isDouble, false, arg0Shape.isHalf);
+                    __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, 4u, arg0Shape.isDouble, false, halfLanes);
                     out.push_back('(');
                 }
                 out.append(builtinInfo.slangName.data(), builtinInfo.slangName.size());
@@ -969,13 +981,18 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                         continue;
                     const Expr& arg = *expr.arguments[i];
                     if(i >= 2u){
+                        if(widenHalfInputs)
+                            out.append("float(");
                         emitExpr(out, arg);
+                        if(widenHalfInputs)
+                            out.push_back(')');
                         continue;
                     }
                     const u32 activeLanes = Min(argLanes, SimdMathOperandLanes(arg));
                     const u32 emittedLanes = arg.isSwizzle ? static_cast<u32>(arg.text.size()) : 4u;
-                    if(activeLanes < argLanes){
-                        __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, argLanes, arg0Shape.isDouble, false, arg0Shape.isHalf);
+                    const b8 constructVector = activeLanes < argLanes || widenHalfInputs;
+                    if(constructVector){
+                        __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, argLanes, arg0Shape.isDouble, false, halfLanes);
                         out.push_back('(');
                     }
                     if(emittedLanes > activeLanes)
@@ -983,8 +1000,8 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                     emitExprImpl(out, arg, { .padRegSwizzle = !arg.isSwizzle });
                     if(emittedLanes > activeLanes)
                         out.append(activeLanes == 2u ? ").xy" : ").xyz");
-                    if(activeLanes < argLanes){
-                        __hidden_adhd_slang_expr_emitter::AppendSlangZeroPadArgs(out, argLanes - activeLanes, arg0Shape.isDouble, false, arg0Shape.isHalf);
+                    if(constructVector){
+                        __hidden_adhd_slang_expr_emitter::AppendSlangZeroPadArgs(out, argLanes - activeLanes, arg0Shape.isDouble, false, halfLanes);
                         out.push_back(')');
                     }
                 }
@@ -992,7 +1009,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 if(cross2)
                     out.append(".z");
                 if(wrapToReg4){
-                    __hidden_adhd_slang_expr_emitter::AppendSlangZeroPadArgs(out, 4u - lanes, arg0Shape.isDouble, false, arg0Shape.isHalf);
+                    __hidden_adhd_slang_expr_emitter::AppendSlangZeroPadArgs(out, 4u - lanes, arg0Shape.isDouble, false, halfLanes);
                     out.push_back(')');
                 }
                 return;

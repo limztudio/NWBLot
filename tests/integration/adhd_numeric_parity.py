@@ -91,6 +91,8 @@ void HalfOutputs(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
     VectorHalf whole = VectorHalf(0.0h);
     const VectorHalf fraction = ModF(x, whole);
     dst[2u] = f16x3(scalarFraction, scalarWhole, fraction.z);
+    const VectorHalf unit = Normalize(x.xyz);
+    dst[3u] = f16x3(unit.x, Length(x.xyz), LengthSq(x.yz));
 }
 
 [gpu_kernel(1)]
@@ -131,6 +133,9 @@ void Storage(in GpuSpan<f32x3u> src, mut GpuSpan<u32x3u> bits, mut GpuSpan<f32x3
     if not operations or not any(op == "OpDot" for _, op in operations):
         raise AssertionError(f"missing arithmetic in half precision shader:\n{asm}")
     for result, operation in operations:
+        if operation == "OpDot":
+            if f"{result} = OpDot %float " not in asm or not re.search(rf"OpFConvert %half {re.escape(result)}\b", asm):
+                raise AssertionError(f"expected a full precision dot product rounded to half: {result}")
         if result not in decorations:
             raise AssertionError(f"missing NoContraction on {result} = {operation} before Vulkan shader creation")
 
@@ -193,11 +198,12 @@ int main(){
     assert(doubles[3].x == -1.5 && doubles[3].w == 1.5);
     assert(std::abs(::VectorDoubleGetX(NWB::Numeric::CpuHyperbolic(d)) - std::tanh(-3.5)) < 1.0e-12);
     const Half3 halfIn[1] = { Half3(2048.0f, 1.0f, -1.5f) };
-    Half3 halfOut[3]{};
-    NWB::Numeric::HalfOutputsGpuKernel::RunCpu(1u, ::Span<const Half3>(halfIn, 1), ::Span<Half3>(halfOut, 3));
+    Half3 halfOut[4]{};
+    NWB::Numeric::HalfOutputsGpuKernel::RunCpu(1u, ::Span<const Half3>(halfIn, 1), ::Span<Half3>(halfOut, 4));
     assert(halfOut[0].x == 0.0f && halfOut[0].y == 1.0f && halfOut[0].z == 1.0f);
     assert(halfOut[1].x == 0.0f && halfOut[1].y == 0.0f && halfOut[1].z == 0.0f);
     assert(halfOut[2].x == -0.5f && halfOut[2].y == -1.0f && halfOut[2].z == -0.5f);
+    assert(halfOut[3].x == 1.0f && halfOut[3].y == 2048.0f && halfOut[3].z == 3.25f);
     const Float3U src[1] = { Float3U(-0.0f, 1.0f, 65504.0f) };
     UInt3U packed[1]{};
     Float3U unpacked[3]{};

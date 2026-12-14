@@ -124,20 +124,19 @@ struct GpuDualResourceBase{
 
     template<AdhdDualDispatchResource OwnerT>
     requires requires(OwnerT& owner, const OwnerT& state){
-        Span<T>(owner.cpuData.data(), owner.cpuData.size());
+        { state.readCpu() } -> GpuBorrowedCpuStorage<const T>;
         { state.isGpuDirty() } -> std::same_as<b8>;
         { owner.acquireCpuRead() } -> GpuBorrowedCpuStorage<const T>;
         { owner.acquireCpuWrite(false) } -> GpuBorrowedCpuStorage<T>;
     }
     GpuDualResourceBase(const GpuHandleT inGpu, OwnerT& owner)noexcept
         : gpu(inGpu)
-        , cpu(owner.cpuData.data(), owner.cpuData.size())
         , m_owner(&owner)
         , m_ops(&s_ops<OwnerT>)
     {}
 
     [[nodiscard]] constexpr b8 validGpu()const noexcept{ return gpu.valid(); }
-    [[nodiscard]] constexpr b8 validCpu()const noexcept{ return m_ops ? m_ops->validCpu(m_owner) : cpu.data() != nullptr; }
+    [[nodiscard]] constexpr b8 validCpu()const noexcept{ return cpuSnapshot().data() != nullptr; }
     [[nodiscard]] b8 canRunCpu()const noexcept{ return validCpu() && (!m_ops || m_ops->canRunCpu(m_owner)); }
     [[nodiscard]] b8 isGpuDirty()const noexcept{ return m_ops && m_ops->isGpuDirty(m_owner); }
     [[nodiscard]] u64 pendingUploadBytes()const noexcept{ return m_ops ? m_ops->pendingUploadBytes(m_owner) : 0u; }
@@ -176,11 +175,16 @@ struct GpuDualResourceBase{
         return *static_cast<OwnerT*>(m_owner);
     }
 
+protected:
+    [[nodiscard]] constexpr Span<const T> cpuSnapshot()const noexcept{
+        return m_ops ? m_ops->snapshot(m_owner) : Span<const T>(cpu.data(), cpu.size());
+    }
+
 private:
     struct OwnerOps{
         b8 (*canRunCpu)(void*);
         b8 (*isGpuDirty)(void*);
-        b8 (*validCpu)(void*);
+        Span<const T> (*snapshot)(const void*);
         u64 (*pendingUploadBytes)(void*);
         Span<const T> (*read)(void*);
         Span<T> (*write)(void*, b8);
@@ -190,7 +194,10 @@ private:
     inline static constexpr OwnerOps s_ops{
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->canRunCpu(); },
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->isGpuDirty(); },
-        [](void* ptr){ return static_cast<OwnerT*>(ptr)->cpuData.data() != nullptr; },
+        [](const void* ptr){
+            const auto& values = static_cast<const OwnerT*>(ptr)->readCpu();
+            return Span<const T>(values.data(), values.size());
+        },
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->pendingUploadBytes(); },
         [](void* ptr){
             const auto& values = static_cast<OwnerT*>(ptr)->acquireCpuRead();
@@ -242,7 +249,7 @@ struct GpuDualSpan : GpuDualResourceBase<GpuSpan<T>, T>{
     using GpuDualResourceBase<GpuSpan<T>, T>::GpuDualResourceBase;
 
     [[nodiscard]] constexpr u32 size()const noexcept{
-        return this->gpu.valid() ? this->gpu.count : static_cast<u32>(this->cpu.size());
+        return this->gpu.valid() ? this->gpu.count : static_cast<u32>(this->cpuSnapshot().size());
     }
     [[nodiscard]] constexpr b8 empty()const noexcept{ return size() == 0u; }
 };
@@ -274,7 +281,7 @@ struct GpuDualBuffer : GpuDualResourceBase<GpuBuffer<T>, T>{
     using GpuDualResourceBase<GpuBuffer<T>, T>::GpuDualResourceBase;
 
     [[nodiscard]] constexpr u32 size()const noexcept{
-        return static_cast<u32>(this->cpu.size());
+        return static_cast<u32>(this->cpuSnapshot().size());
     }
     [[nodiscard]] constexpr b8 empty()const noexcept{ return size() == 0u; }
 };
@@ -507,8 +514,8 @@ struct GpuDualRawBuffer : GpuDualResourceBase<GpuRWRawBuffer, u8, GpuRawBuffer>{
 
     [[nodiscard]] constexpr GpuRawBuffer readOnlyGpu()const noexcept{ return GpuRawBuffer(gpu.slot); }
     [[nodiscard]] constexpr Span<const u8> readOnlyCpu()const{ return acquireCpuRead(); }
-    [[nodiscard]] constexpr u32 sizeBytes()const noexcept{ return static_cast<u32>(cpu.size()); }
-    [[nodiscard]] constexpr b8 empty()const noexcept{ return cpu.empty() && !gpu.valid(); }
+    [[nodiscard]] constexpr u32 sizeBytes()const noexcept{ return static_cast<u32>(cpuSnapshot().size()); }
+    [[nodiscard]] constexpr b8 empty()const noexcept{ return cpuSnapshot().empty() && !gpu.valid(); }
 };
 
 static_assert(sizeof(GpuDualSpan<u32>) == 48u && sizeof(GpuDualBuffer<u32>) == 40u && sizeof(GpuDualRawBuffer) == 40u);

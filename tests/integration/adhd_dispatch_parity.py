@@ -11,6 +11,7 @@ def run_dispatch_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) ->
         run_adhd_compiler,
     )
 
+    run_staged_write_lifetime_cli_tests(compiler, root)
     out = root / "dispatch_parity"
     out.mkdir()
     (out / "dispatch_cmd.h").write_text(
@@ -166,7 +167,8 @@ struct WordStaging : DispatchStaging{
 struct PartialOwner{
     ::Span<::u32> cpuData;
     ::b8 isGpuDirty()const{ return false; }
-    ::Span<const ::u32> acquireCpuRead()const{ return cpuData; }
+    ::Span<const ::u32> readCpu()const{ return cpuData; }
+    ::Span<const ::u32> acquireCpuRead()const{ return readCpu(); }
     ::Span<::u32> acquireCpuWrite(::b8){ return cpuData; }
 };
 struct DispatchOwner : PartialOwner{
@@ -308,3 +310,72 @@ int main(){
         [driver, out / "dispatch_parity.adhd.cpp"], out, out / "dispatch_parity.exe",
         cwd=out, label="automatic CPU/GPU dispatch selection",
     )
+
+
+def run_staged_write_lifetime_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    from adhd_compiler_cli_tests import run_adhd_compiler
+
+    out = root / "write_back_lifetime"
+    out.mkdir()
+    common = """
+class GpuTaskId{}
+class GpuGraphComputeScope{
+    public b8 executeAndSync(){ return true; }
+    public b8 flushAsync(){ return true; }
+}
+class GpuGraphComputePass{
+    public b8 applyPendingWriteBacks(){ return true; }
+}
+class GpuKernelCommandContext{
+    public b8 applyPendingWriteBacks(){ return true; }
+}
+
+[gpu_kernel(4)]
+void Fill(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 123u; }
+"""
+    write = "gpu_for(scope, u32 i = 0u; i < 4u; ++i){ dst[i] = i; }"
+    local = "Vector<u32> dst(4u, 0u);"
+    graph = "const auto task = GpuGraphDispatch(scope, Fill, 4u, dst);"
+    auto = "const auto task = GpuDispatchAuto(scope, Fill, 4u, dst);"
+    for case, body, valid in (
+        ("outliving host vector", local + write, False),
+        ("early destruction", "GpuGraphComputeScope own;" + local + write.replace("scope", "own"), False),
+        ("async flush", local + write + "scope.flushAsync();", False),
+        ("other scope", local + write + "other.executeAndSync();", False),
+        ("sync before launch", local + "scope.executeAndSync();" + write, False),
+        ("conditional sync", local + write + "if(sync){ scope.executeAndSync(); }", False),
+        ("early return", local + write + "if(sync){ return; } scope.executeAndSync();", False),
+        ("both branches sync", local + write + "if(sync){ scope.executeAndSync(); }else{ scope.executeAndSync(); }", True),
+        ("nested local", "{" + local + write + "} scope.executeAndSync();", False),
+        ("range", local + "gpu_for(scope, mut u32 x : dst){ x += 1u; }", False),
+        ("scalar reduction", "u32 total = 0u; gpu_for(scope, u32 i = 0u; i < 4u; ++i){ total += i; }", False),
+        ("graph", local + graph, False),
+        ("automatic", local + auto, False),
+        ("direct automatic", local + auto.replace("scope", "cmd"), False),
+        ("pass", local + graph.replace("scope", "pass"), False),
+        ("local span", local + "Span<u32> view(dst);" + graph.replace("dst", "view"), False),
+        ("local scope drains first", local + "GpuGraphComputeScope own;" + write.replace("scope", "own"), True),
+        ("scope sync", local + write + "scope.executeAndSync();", True),
+        ("graph sync", local + graph + "if(!scope.executeAndSync()){ return; }", True),
+        ("automatic sync", local + auto + "scope.executeAndSync();", True),
+        ("failed dispatch", local + graph + "if(!task.has_value()){ return; } scope.executeAndSync();", True),
+        ("accepted dispatch", local + graph + "if(task.has_value()){ scope.executeAndSync(); }", True),
+        ("pass applies", local + graph.replace("scope", "pass") + "pass.applyPendingWriteBacks();", True),
+        ("named task", local + write.replace("gpu_for(", "gpu_for fill(") + "wait(fill);", True),
+        ("outer destination", local + "if(sync){" + write + "} scope.executeAndSync();", True),
+        ("caller lifetime", write.replace("dst", "caller"), True),
+        ("borrowed span", "Span<u32> dst(caller);" + graph, True),
+        ("read only", local + "gpu_for(scope, u32 i = 0u; i < 4u; ++i){ caller[i] = dst[i]; }", True),
+    ):
+        source = out / (case.replace(" ", "_") + ".adhd")
+        source.write_text(
+            common + "void Run(mut GpuGraphComputeScope scope, mut GpuGraphComputeScope other, "
+            "mut GpuGraphComputePass pass, mut GpuKernelCommandContext cmd, mut Vector<u32> caller, in b8 sync){\n"
+            + body + "\n}\n",
+            encoding="utf-8",
+        )
+        result = run_adhd_compiler(
+            compiler, ["--input", source, "--output", out], cwd=out, expect_ok=valid, context=case,
+        )
+        if not valid and "GPU write-back may outlive local" not in result.stdout + result.stderr:
+            raise AssertionError(f"missing host write-back lifetime diagnostic for {case}\n{result.stdout}\n{result.stderr}")

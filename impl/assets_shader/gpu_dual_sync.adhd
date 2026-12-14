@@ -129,6 +129,31 @@ class GpuDualGraphAccess{
     private b8 m_upload = false;
     public u64 recording = 0ull;
     public b8 recordingWrites = false;
+    public u64 revision = 1ull;
+
+    public void beginRecordingWrite(){
+        this.recordingWrites = true;
+        ++this.revision;
+    }
+
+    public void beginCpuMutation(){
+        if(this.pendingWrite())
+            TerminateInvariant();
+        ++this.revision;
+        this.reset();
+    }
+
+    public b8 canRecordReadback(in u64 recordingId, in b8 cpuAhead)const{
+        return !cpuAhead && recordingId != 0ull && (!this.pending() || this.recording == recordingId);
+    }
+
+    public b8 canScheduleGraphReadback(in u64 generation, in b8 cpuAhead)const{
+        if(this.recording != 0ull)
+            return false;
+        if(this.pending())
+            return this.m_generation == generation;
+        return !cpuAhead;
+    }
 
     public b8 pending()const{
         return this.recording != 0ull || this.m_upload || this.m_writes > 0u;
@@ -142,8 +167,10 @@ class GpuDualGraphAccess{
         if(this.recording != 0ull || (this.pending() && this.m_generation != generation))
             return false;
         this.m_generation = generation;
-        if(isWrite)
+        if(isWrite){
             ++this.m_writes;
+            ++this.revision;
+        }
         if(upload)
             this.m_upload = true;
         return true;
@@ -154,6 +181,12 @@ class GpuDualGraphAccess{
             --this.m_writes;
         if(upload)
             this.m_upload = false;
+    }
+
+    public void finishRecording(in b8 submitted){
+        if(!submitted && this.recordingWrites)
+            ++this.revision;
+        this.reset();
     }
 
     public void reset(){
@@ -176,10 +209,14 @@ class GpuDualBufferSyncState<T> : NoCopy{
     public u64 nextUploadTaskSeq = 0ull;
     public GpuDualGraphAccess graphAccess;
 
+    public b8 canApplyRingReadbackLocked()const{
+        return !this.graphAccess.pending() && !this.state.coherence.isCpuAhead() && this.readbackRing.matchesRevision(this.graphAccess.revision);
+    }
+
     public void bumpCpuRevisionLocked(){
-        this.cpuRevision = this.cpuRevision + 1ull;
+        this.graphAccess.beginCpuMutation();
+        ++this.cpuRevision;
         this.constReadCacheValid = false;
-        this.graphAccess.reset();
     }
 
     public void resetSyncTrackingLocked(){
@@ -195,15 +232,16 @@ class GpuDualTextureSyncCommon : NoCopy{
     public Optional<mut Device> device;
     public QueueSubmissionToken lastGpuWriteToken;
     public GpuDualCoherenceState coherence;
+    public u64 readbackRevision = 0ull;
     public b8 constReadCacheValid = false;
     public u64 cpuRevision = 0ull;
     public u64 nextUploadTaskSeq = 0ull;
     public GpuDualGraphAccess graphAccess;
 
     public void bumpCpuRevisionLocked(){
-        this.cpuRevision = this.cpuRevision + 1ull;
+        this.graphAccess.beginCpuMutation();
+        ++this.cpuRevision;
         this.constReadCacheValid = false;
-        this.graphAccess.reset();
     }
 
     public void resetSyncTrackingLocked(){
@@ -211,6 +249,11 @@ class GpuDualTextureSyncCommon : NoCopy{
         this.constReadCacheValid = false;
         this.graphAccess.reset();
         this.coherence.markSynced();
+    }
+
+    public b8 canApplyReadback()const{
+        const FutexGuard lock = AcquireFutex(this.mutex);
+        return !this.graphAccess.pending() && !this.coherence.isCpuAhead() && this.graphAccess.revision == this.readbackRevision;
     }
 
     public void setDevice(mut Device dev){
@@ -242,6 +285,11 @@ class GpuDualTextureSyncState<T> : IGpuDualTextureSyncState, NoCopy{
     public Vector<T> constReadCache;
     public GpuTextureReadbackHandle<T> readback;
 
+    public void discardStaleReadback(){
+        if(this.readback.pending() && this.common.readbackRevision != this.common.graphAccess.revision)
+            this.readback.release();
+    }
+
     public mut GpuDualTextureSyncCommon syncCommon()override{
         return this.common;
     }
@@ -255,6 +303,15 @@ class GpuDualTexture2DArraySyncState<T> : IGpuDualTextureSyncState, NoCopy{
     public QueueSubmissionToken readbackToken;
     public CpuTaskHandle readbackCompletionTask;
     public b8 readbackPending = false;
+
+    public void discardStaleReadback(){
+        if(this.readbackPending && this.common.readbackRevision != this.common.graphAccess.revision){
+            this.readbackPending = false;
+            this.readbackToken = QueueSubmissionToken();
+            this.readbackCompletionTask = CpuTaskHandle();
+            this.readbackStaging.reset();
+        }
+    }
 
     public mut GpuDualTextureSyncCommon syncCommon()override{
         return this.common;
@@ -329,6 +386,8 @@ b8 CopyOwnedDualBufferCpuData<T>(mut Shared<GpuDualBufferSyncState<T>> syncState
         return false;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     const FutexGuard lock = AcquireFutex(sync.mutex);
+    if(sync.graphAccess.pendingWrite())
+        return false;
     if(sync.graphAccess.recording != 0ull)
         sync.state.markCpuDirty(cpuData.size());
     sync.bumpCpuRevisionLocked();
@@ -491,6 +550,7 @@ b8 SyncOwnedDualBufferFromGpu<T>(
         sync.lastGpuWriteToken = QueueSubmissionToken();
         return true;
     }
+    sync.readbackRing.selectRevision(sync.graphAccess.revision);
     if(sync.readbackRing.hasPending()){
         if(sync.readbackRing.tryReadLatest(device, outCpuData)){
             if(outCpuData.size() != elementCount)
@@ -554,7 +614,10 @@ b8 ReadOwnedDualTextureTexels<T>(
         sync.common.lastGpuWriteToken = QueueSubmissionToken();
         return true;
     }
+    sync.discardStaleReadback();
     if(sync.readback.pending()){
+        if(!sync.readback.token().valid())
+            return false;
         const b8 ok = sync.readback.tryRead(device, outCpuTexels)
             || sync.readback.waitAndRead(device, outCpuTexels);
         if(!ok)
@@ -569,6 +632,7 @@ b8 ReadOwnedDualTextureTexels<T>(
     if(!cmdRes.has_value())
         return false;
     mut CommandList cmd = cmdRes.value().deref();
+    sync.common.readbackRevision = sync.common.graphAccess.revision;
     if(!sync.readback.recordCopy(device, cmd, srcTexture, srcTexture.getDescription(), TextureSlice())){
         cmd.close();
         return false;
@@ -658,23 +722,27 @@ in Vector<T> AcquireOwnedDualCpuReadConstImpl<T>(
     in Vector<T> cpuData,
     in Shared<GpuDualBufferSyncState<T>> syncState
 ){
-    if(!syncState.valid() || cpuData.empty() || !isValid)
+    if(!syncState.valid())
         return cpuData;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     Optional<mut Device> devOpt;
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
-        if(sync.graphAccess.pendingWrite() || !sync.state.coherence.isGpuAhead())
+        if(sync.graphAccess.pendingWrite())
+            TerminateInvariant();
+        if(!sync.state.coherence.isGpuAhead() || cpuData.empty())
             return cpuData;
+        if(!isValid)
+            TerminateInvariant();
         if(sync.constReadCacheValid && sync.constReadCache.size() == cpuData.size())
             return sync.constReadCache;
         devOpt = sync.device;
     }
     if(!devOpt.has_value())
-        return cpuData;
+        TerminateInvariant();
     mut Device device = devOpt.value();
     if(!SyncOwnedDualBufferFromGpu<T>(device, gpuBuf.deref(), cpuData.size(), sync, sync.constReadCache))
-        return cpuData;
+        TerminateInvariant();
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
         sync.constReadCacheValid = true;
@@ -684,6 +752,7 @@ in Vector<T> AcquireOwnedDualCpuReadConstImpl<T>(
 
 Expected<GpuTaskId> ScheduleOwnedDualGraphReadbackImpl<T>(
     in b8 isValid,
+    in BufferHandle gpuBuf,
     mut Device device,
     in Vector<T> cpuData,
     mut Shared<GpuDualBufferSyncState<T>> syncState,
@@ -695,11 +764,25 @@ Expected<GpuTaskId> ScheduleOwnedDualGraphReadbackImpl<T>(
     if(!isValid || cpuData.empty())
         return MakeUnexpected(Failure());
     EnsureOwnedDualBufferSyncState<T>(syncState, device);
-    if(syncState.valid()){
-        const FutexGuard lock = AcquireFutex(syncState.deref().mutex);
-        syncState.deref().constReadCacheValid = false;
+    if(!syncState.valid())
+        return MakeUnexpected(Failure());
+    {
+        const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadViewTryAcquire(graph);
+        if(!declarations.valid())
+            return MakeUnexpected(Failure());
+        const GpuGraphResourceId owner = declarations.findImportedBuffer(gpuBuf);
+        if(!owner.valid() || owner.generation != sourceBuffer.generation || owner.index != sourceBuffer.index)
+            return MakeUnexpected(Failure());
     }
-    return readbackHandle.scheduleGraphReadback(
+    mut GpuDualBufferSyncState<T> sync = syncState.deref();
+    u64 revision = 0ull;
+    {
+        const FutexGuard lock = AcquireFutex(sync.mutex);
+        if(!sync.graphAccess.canScheduleGraphReadback(sourceBuffer.generation, sync.state.coherence.isCpuAhead()))
+            return MakeUnexpected(Failure());
+        revision = sync.graphAccess.revision;
+    }
+    const Expected<GpuTaskId> result = readbackHandle.scheduleGraphReadback(
         graph,
         desc,
         device,
@@ -710,10 +793,14 @@ Expected<GpuTaskId> ScheduleOwnedDualGraphReadbackImpl<T>(
         s_GpuKernelDualReadbackDebugName,
         GpuTaskLifecycleHooks()
     );
+    if(result.has_value())
+        readbackHandle.bindSource(gpuBuf.identity(), revision);
+    return result;
 }
 
 b8 ApplyCompletedOwnedDualReadbackImpl<T>(
     in b8 isValid,
+    in BufferHandle gpuBuf,
     mut Device device,
     mut Vector<T> cpuData,
     mut Shared<GpuDualBufferSyncState<T>> syncState,
@@ -727,6 +814,8 @@ b8 ApplyCompletedOwnedDualReadbackImpl<T>(
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
+        if(sync.graphAccess.pending() || sync.state.coherence.isCpuAhead() || !readbackHandle.matchesSource(gpuBuf.identity(), sync.graphAccess.revision))
+            return false;
         sync.device = Optional<mut Device>(device);
     }
     const usize expectedCount = cpuData.size();
@@ -792,7 +881,7 @@ void PrepareOwnedDualBufferGpuAccess<T>(
                 st.state.markGpuDirty();
             else
                 st.state.markSynced();
-            st.graphAccess.reset();
+            st.graphAccess.finishRecording(token.valid());
         };
         if(!cmd.addSubmissionObserver(observer)){
             cmd.markResourcePreparationFailed();
@@ -803,7 +892,7 @@ void PrepareOwnedDualBufferGpuAccess<T>(
     if(cpuAhead)
         sync.state.markSynced();
     if(isWrite){
-        sync.graphAccess.recordingWrites = true;
+        sync.graphAccess.beginRecordingWrite();
         sync.constReadCacheValid = false;
         sync.state.markGpuDirty();
     }
@@ -1092,6 +1181,9 @@ Optional<u32> ScheduleOwnedDualRingReadbackImpl<T>(
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
+        if(!sync.graphAccess.canRecordReadback(cmd.submissionScopeIdentity(), sync.state.coherence.isCpuAhead()))
+            return Optional<u32>();
+        sync.readbackRing.selectRevision(sync.graphAccess.revision);
         sync.constReadCacheValid = false;
     }
     return sync.readbackRing.recordCopy(
@@ -1117,6 +1209,8 @@ b8 FinishOwnedDualRingReadbackImpl<T>(
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
+        if(!sync.canApplyRingReadbackLocked())
+            return false;
         sync.device = Optional<mut Device>(device);
     }
     const usize expectedCount = cpuData.size();

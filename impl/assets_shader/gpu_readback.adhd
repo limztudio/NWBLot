@@ -250,6 +250,17 @@ class GpuReadbackHandle<T>{
     private BufferHandle m_stagingBuffer;
     private GpuReadbackSubmissionTracker m_tracker;
     private u64 m_capacityBytes = 0u;
+    private usize m_sourceIdentity = 0u;
+    private u64 m_sourceRevision = 0ull;
+
+    public void bindSource(in usize identity, in u64 revision){
+        this.m_sourceIdentity = identity;
+        this.m_sourceRevision = revision;
+    }
+
+    public b8 matchesSource(in usize identity, in u64 revision)const{
+        return this.m_sourceIdentity == identity && this.m_sourceRevision == revision;
+    }
 
     public b8 valid()const{
         return this.m_stagingBuffer.valid();
@@ -340,11 +351,13 @@ class GpuReadbackHandle<T>{
             cmd.copyBuffer(this.m_stagingBuffer.deref(), 0u, srcBuffer, srcOffsetBytes, actualCopyBytes);
         }
 
+        this.bindSource(0u, 0ull);
         this.m_tracker.markScheduled(elementCount);
         return true;
     }
 
     public void markGraphCopyScheduled(in u32 elementCount){
+        this.bindSource(0u, 0ull);
         this.m_tracker.markScheduled(elementCount);
     }
 
@@ -454,6 +467,20 @@ class GpuReadbackRing<T, const usize SlotCount>{
     private u64 m_nextSequence = 1u;
     private u32 m_lastRecordedSlot = 0u;
     private b8 m_hasLastRecorded = false;
+    private u64 m_sourceRevision = 0ull;
+
+    public b8 matchesRevision(in u64 revision)const{
+        return this.m_sourceRevision == revision;
+    }
+
+    public void selectRevision(in u64 revision){
+        if(this.matchesRevision(revision))
+            return;
+        this.m_sourceRevision = revision;
+        this.m_hasLastRecorded = false;
+        for(usize i = 0u; i < SlotCount; ++i)
+            this.m_sequences[i] = 0ull;
+    }
 
     public Optional<u32> acquireWritableSlot(mut Device device){
         if(SlotCount == 0u)
@@ -480,6 +507,12 @@ class GpuReadbackRing<T, const usize SlotCount>{
             this.m_slots[oldestReadyIdx].cancel();
             this.m_sequences[oldestReadyIdx] = 0u;
             return Optional<u32>(cast<u32>(oldestReadyIdx));
+        }
+        for(usize i = 0u; i < SlotCount; ++i){
+            if(this.m_sequences[i] == 0ull){
+                this.m_slots[i].release();
+                return Optional<u32>(cast<u32>(i));
+            }
         }
         return Optional<u32>();
     }
@@ -526,7 +559,7 @@ class GpuReadbackRing<T, const usize SlotCount>{
 
     public b8 hasPending()const{
         for(usize i = 0u; i < SlotCount; ++i){
-            if(this.m_slots[i].pending())
+            if(this.m_sequences[i] != 0ull && this.m_slots[i].pending())
                 return true;
         }
         return false;
@@ -534,7 +567,7 @@ class GpuReadbackRing<T, const usize SlotCount>{
 
     public b8 hasReady(mut Device device)const{
         for(usize i = 0u; i < SlotCount; ++i){
-            if(this.m_slots[i].isReady(device))
+            if(this.m_sequences[i] != 0ull && this.m_slots[i].isReady(device))
                 return true;
         }
         return false;
@@ -545,7 +578,7 @@ class GpuReadbackRing<T, const usize SlotCount>{
         usize latestIdx = 0u;
         u64 latestSeq = 0u;
         for(usize i = 0u; i < SlotCount; ++i){
-            if(this.m_slots[i].isReady(device)){
+            if(this.m_sequences[i] != 0ull && this.m_slots[i].isReady(device)){
                 if(!found || this.m_sequences[i] >= latestSeq){
                     found = true;
                     latestIdx = i;
@@ -572,7 +605,7 @@ class GpuReadbackRing<T, const usize SlotCount>{
         usize latestIdx = 0u;
         u64 latestSeq = 0u;
         for(usize i = 0u; i < SlotCount; ++i){
-            if(this.m_slots[i].pending()){
+            if(this.m_sequences[i] != 0ull && this.m_slots[i].pending()){
                 if(!found || this.m_sequences[i] >= latestSeq){
                     found = true;
                     latestIdx = i;
@@ -580,13 +613,13 @@ class GpuReadbackRing<T, const usize SlotCount>{
                 }
             }
         }
-        if(!found)
+        if(!found || !this.m_slots[latestIdx].token().valid())
             return false;
 
         const b8 ok = this.m_slots[latestIdx].waitAndRead(device, outValues);
         this.m_sequences[latestIdx] = 0u;
         for(usize i = 0u; i < SlotCount; ++i){
-            if(i != latestIdx && this.m_slots[i].pending() && this.m_sequences[i] < latestSeq){
+            if(i != latestIdx && this.m_sequences[i] < latestSeq && this.m_slots[i].isReady(device)){
                 this.m_slots[i].cancel();
                 this.m_sequences[i] = 0u;
             }

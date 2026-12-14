@@ -406,8 +406,6 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
                 }
                 return fnInfo->returnTypeName;
             }
-            if(fnInfo->returnRule == BuiltinFunctionReturnRule::SecondArg)
-                return expr.arguments.size() >= 2u && expr.arguments[1] ? inferExprTypeName(ownerClass, method, *expr.arguments[1], scope) : MStringView{};
             if(fnInfo->returnRule == BuiltinFunctionReturnRule::CallTemplateArg0OrFixedType){
                 if(!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
                     return m_symbols.resolveBaseTypeName(expr.callTemplateArgs[0].type->name);
@@ -995,8 +993,14 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
                         synth->templateArgs = expr.callTemplateArgs;
                         return synth;
                     }
-                    if(fnInfo->returnRule == BuiltinFunctionReturnRule::SecondArg && expr.arguments.size() >= 2u && expr.arguments[1])
+                    if(fnInfo->returnRule == BuiltinFunctionReturnRule::Select && expr.arguments.size() == 3u && expr.arguments[0] && expr.arguments[1] && expr.arguments[2]){
+                        const auto argType = [&](const usize i){ return inferExprTypeName(ownerClass, method, *expr.arguments[i], scope); };
+                        const MStringView result = SelectResultType(argType(0u), argType(1u), argType(2u));
+                        if(BuiltinTypeSemantics::IsScalarType(result) || SymbolTable::IsSimdRegisterVectorType(result)
+                            || FindBuiltinUnalignedVectorType(result) || result == BuiltinTypeSemantics::StringViewTypeName())
+                            return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, result, {}, {}, {});
                         return inferExprTypeRef(ownerClass, method, *expr.arguments[1], scope);
+                    }
                     if(const TypeRef* builtinRet = __hidden_adhd_type_infer::InferBuiltinFunctionReturnTypeRef(m_arena, m_symbols, *fnInfo, expr, inferArg0Base))
                         return builtinRet;
                 }

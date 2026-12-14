@@ -347,6 +347,29 @@ b8 CallableArgumentChecker::check(
                 m_checker.reportError(errors, arg->span, "SIMD math intrinsics require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                 ok = false;
             }
+            else if(!targetCallable && !localCallable && !invokedFuncType && builtinFnInfo->returnRule == BuiltinFunctionReturnRule::Select){
+                if(i == 0u && (BuiltinTypeSemantics::IsNumericScalarType(actualArgType) || SymbolTable::IsSimdRegisterVectorType(actualArgType))){
+                    m_checker.reportError(errors, arg->span, "Select requires a boolean scalar or mask condition");
+                    ok = false;
+                }
+                if(i > 0u && isBoolVecMaskForMaskFn){
+                    for(usize j = 0u; j < i; ++j){
+                        const MStringView other = arguments[j] ? arguments[j]->resolvedUnalignedType : MStringView{};
+                        if(!other.empty() && other != actualArgType){
+                            m_checker.reportError(errors, arg->span, "Select requires matching boolean mask widths");
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                if(i == 2u && arguments[1] && SymbolTable::IsSimdRegisterVectorType(actualArgType)){
+                    const MStringView trueType = arguments[1]->resolvedSimdType;
+                    if(SymbolTable::IsSimdRegisterVectorType(trueType) && trueType != actualArgType){
+                        m_checker.reportError(errors, arg->span, "Select requires matching vector precisions");
+                        ok = false;
+                    }
+                }
+            }
             else if(!targetCallable && !localCallable && !invokedFuncType && i > 0u && arguments[0] && (calledMemberName == "ModF" || calledMemberName == "SinCos")){
                 const MStringView inputType = m_checker.inferExprBaseType(ownerClass, &method, *arguments[0], scope);
                 if(inputType != actualArgType

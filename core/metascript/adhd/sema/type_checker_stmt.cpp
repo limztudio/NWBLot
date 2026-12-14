@@ -2421,6 +2421,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
         }
         else{
+            stmt.gpuForKnownNonempty = true;
+            stmt.gpuForKnownEmpty = false;
             for(u8 axis = 0u; axis < dim; ++axis){
                 Stmt* initStmt = stmt.gpuForInitStmts[axis];
                 Expr* condExpr = stmt.gpuForConditions[axis];
@@ -2559,6 +2561,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
 
                 if(validStart && endKnown && stepConstVal != 0u){
                     const GpuSpanDetail::GpuForRange range = GpuSpanDetail::CheckGpuForRange(start, end, stepConstVal, stmt.gpuForInclusiveBound[axis], idxMax);
+                    stmt.gpuForKnownNonempty &= range.count != 0u;
+                    stmt.gpuForKnownEmpty |= range.count == 0u;
                     if(range.countOverflow || range.indexOverflow){
                         reportError(errors, condExpr->rhs->span, range.countOverflow
                             ? "'gpu_for' iteration count exceeds 32 bits on this axis"
@@ -2566,6 +2570,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         ok = false;
                     }
                 }
+                else
+                    stmt.gpuForKnownNonempty = false;
 
                 ScopedVarInfo idxVar;
                 idxVar.name = idxName;

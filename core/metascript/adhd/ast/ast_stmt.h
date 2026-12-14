@@ -94,6 +94,10 @@ namespace GpuForArgAdaptKind{
         WriteBackBool = 17u,
         WriteBackVector = 18u,
     };
+
+    [[nodiscard]] constexpr b8 IsWriteBack(const u8 kind)noexcept{
+        return kind == AutoStageWriteBackSpan || kind == WriteBackScalar || kind == WriteBackBool || kind == WriteBackVector;
+    }
 };
 
 struct GpuForWriteOnlyKind{
@@ -147,6 +151,8 @@ struct Stmt{
     MVector<u8> gpuForArgWriteOnly;
     MVector<u8> gpuForArgVecLanes;
     u8 gpuForDim = 1u;
+    b8 gpuForKnownNonempty = false;
+    b8 gpuForKnownEmpty = false;
 
     [[nodiscard]] u8 effectiveGpuForDim()const noexcept{
         return (gpuForDim >= 1u && gpuForDim <= 3u) ? gpuForDim : 1u;

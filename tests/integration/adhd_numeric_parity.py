@@ -314,6 +314,9 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
     kernels = [
         "class Params{ public u32 bias = u32(); public f32 scale = f32(); }",
         "T ClearValue<T>(in T value){ return T(); }",
+        'StringView PickMode(in b8 flag, in StringView mode){ return Select(flag, mode, "default"); }',
+        'StringView PickDefault(in b8 flag, in StringView mode){ return Select(flag, "default", mode); }',
+        'StringView PickLiteral(in b8 flag){ return Select(flag, "a", "b"); }',
     ]
     vectors = (("Half", "f16x4", "Half4", "h"), ("Single", "f32x4", "Float4", "f"), ("Double", "f64x4", "Double4", ""))
     lanes = (1, 2, 3, 4)
@@ -365,6 +368,34 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         kernels.append(f"    const {register} splat = (t = 3.0{suffix});")
         kernels.append(f"    const {register} sum = (t += v);")
         store("splat + sum", [7, 8, 9, 10])
+
+        def store_converted(values, expected):
+            store(", ".join(f"cast<{storage[:-2]}>({value})" for value in values), expected)
+
+        store_converted(("All(v.xy)", "All(v.yxz)", "All(v.xy * v.xy)",
+                          f"All({register}(v.x, v.y, 0.0{suffix}, 0.0{suffix}))"), [1, 1, 1, 0])
+        store_converted(("IsFinite(v.xy / v.xy)", "IsInf(v / v.xy)", "IsNaN(v.xy / v.xy)",
+                          "Any(v.xy - v)"), [1, 0, 0, 0])
+        store_converted(("All(v.xy == v.xy)", "Any(v.xy != v.xy)", "All(v.xyz - v.xyz)",
+                          "IsFinite(-(v / v.yzx))"), [1, 0, 0, 1])
+        kernels.append(f"    const auto picked = Select(v.xy > 1.5{suffix}, 7.0{suffix}, v);")
+        store("picked", [1, 7, 3, 4])
+        store(f"Select(v.xy > 1.5{suffix}, v, 3.0{suffix})", [3, 2, 3, 3])
+        store(f"Select(v.xy > 1.5{suffix}, 7.0{suffix}, 9.0{suffix})", [9, 7, 9, 9])
+        kernels.append(f"    const auto ints = Select(v.xy > 1.5{suffix}, 7u, 9u);")
+        kernels.append(f"    const auto mask = Select(v.xyz < 2.5{suffix}, false, true);")
+        kernels.append(f"    const auto neg = Select(v > 1.5{suffix}, -2, 4);")
+        store_converted(("ints.x", "ints.y", "mask.z", "neg.w"), [9, 7, 1, -2])
+        kernels.append(f"    const auto ids = Select(v.xy > 1.5{suffix}, cast<u16>(2u), cast<u16>(8u));")
+        kernels.append("    const auto maskOr = Select(mask, true, !mask);")
+        kernels.append("    const auto maskAnd = Select(mask, !mask, false);")
+        store_converted(("maskOr.x", "maskOr.z", "maskAnd.x", "maskAnd.z"), [1, 1, 0, 0])
+        kernels.append("    const auto pairDot = Dot(v.xy, v.yx);")
+        kernels.append("    const auto bias = v.x + v.y;")
+        kernels.append("    const auto unit = 1u;")
+        kernels.append("    const auto chosen = Select(true, 1.0h, 2.0f);")
+        store_converted(("ids.x", "ids.y", "pairDot", "bias"), [8, 2, 4, 3])
+        store_converted(("unit", "chosen", "v.z", "v.w"), [1, 1, 3, 4])
         if precision == "Half":
             kernels.append("    f16 scalar = 1.0h;")
             kernels.append("    const f16 first = scalar++;")
@@ -385,8 +416,11 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         compiler, ["--input", source, "--output", root, "--namespace", "NWB::Swizzles"],
         cwd=root, expect_ok=True, context="generated swizzle reads and writes",
     )
+    slangi = root / "swizzles.adhd.slangi"
+    if slangi.read_text(encoding="utf-8").count("all(v.xy)") != len(vectors):
+        raise AssertionError("All(v.xy) must ignore inactive register lanes in every precision")
     for precision, *_ in vectors:
-        compile_slang_spirv(compiler, root / "swizzles.adhd.slangi", "compute", f"Swizzle{precision}",
+        compile_slang_spirv(compiler, slangi, "compute", f"Swizzle{precision}",
                             emit_directly=True, extra_args=("-warnings-as-errors", "all"))
     bindings = root / "bindings.adhd"
     bindings.write_text(
@@ -411,6 +445,9 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
     driver.write_text(
         '#include "swizzles.adhd.h"\n#include "bindings.adhd.h"\n#include <cassert>\n'
         'int main(){\n    using namespace NWB::Swizzles;\n'
+        '    assert(PickMode(true, "chosen") == "chosen" && PickMode(false, "other") == "default");\n'
+        '    assert(PickDefault(true, "chosen") == "default" && PickDefault(false, "other") == "other");\n'
+        '    assert(PickLiteral(true) == "a" && PickLiteral(false) == "b");\n'
         '    const Params data[1]{};\n    const ::Span<const Params> params(data, 1);\n'
         '    u32 names[1]{};\n'
         '    NWB::Bindings::BindNamesGpuKernel::RunCpu(1u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, ::Span<u32>(names, 1));\n'
@@ -421,6 +458,9 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
     compile_and_run_cxx([driver, root / "swizzles.adhd.cpp", root / "bindings.adhd.cpp"], root, root / "swizzles.exe",
                         cwd=root, label="generated swizzle CPU references")
     for assignment, diagnostic in (
+        ("v = Select(v.xy > 0.0f, v, VectorDouble(1.0))", "Select requires matching vector precisions"),
+        ("const auto bad = Select(v.xy > 0.0f, true, v.xyz > 0.0f)", "Select requires matching boolean mask widths"),
+        ("const auto bad = Select(v, 1.0f, 0.0f)", "Select requires a boolean scalar or mask condition"),
         ("v.xx = v.xy", "distinct destination lanes"),
         ("v.rgr += v.xyz", "distinct destination lanes"),
         ("v = v.xy.zw", "invalid SIMD swizzle component"),

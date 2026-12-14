@@ -544,16 +544,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
             const auto isCmdAdaptedKind = [&](const u8 adaptKind)noexcept -> b8{
                 return isDualResource(adaptKind)
                     || adaptKind == GpuForArgAdaptKind::AutoStageSpan
-                    || adaptKind == GpuForArgAdaptKind::AutoStageWriteBackSpan
-                    || adaptKind == GpuForArgAdaptKind::WriteBackScalar
-                    || adaptKind == GpuForArgAdaptKind::WriteBackBool
-                    || adaptKind == GpuForArgAdaptKind::WriteBackVector;
-            };
-            const auto isWriteBackKind = [](const u8 adaptKind)noexcept -> b8{
-                return adaptKind == GpuForArgAdaptKind::AutoStageWriteBackSpan
-                    || adaptKind == GpuForArgAdaptKind::WriteBackScalar
-                    || adaptKind == GpuForArgAdaptKind::WriteBackBool
-                    || adaptKind == GpuForArgAdaptKind::WriteBackVector;
+                    || GpuForArgAdaptKind::IsWriteBack(adaptKind);
             };
             const auto argWriteOnlyKind = [&](const usize ai)noexcept -> u8{
                 return ai < stmt.gpuForArgWriteOnly.size()
@@ -589,7 +580,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
                     ? stmt.gpuForArgAdaptKind[ai]
                     : GpuForArgAdaptKind::None;
-                if(isWriteBackKind(adaptKind))
+                if(GpuForArgAdaptKind::IsWriteBack(adaptKind))
                     hasAnyWriteBackArg = true;
                 if(isDualResource(adaptKind))
                     hasDualArgs = true;
@@ -701,7 +692,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     : GpuForArgAdaptKind::None;
                 const u8 writeOnlyKind = argWriteOnlyKind(ai);
                 if(useBoundVar && !useCpuView){
-                    if(isWriteBackKind(adaptKind)){
+                    if(GpuForArgAdaptKind::IsWriteBack(adaptKind)){
                         out.append("__adhd_gf_wb_");
                         AppendUnsignedDecimal(out, static_cast<u32>(ai));
                         out.append(".span");
@@ -1144,7 +1135,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
                             ? stmt.gpuForArgAdaptKind[ai]
                             : GpuForArgAdaptKind::None;
-                        if(isWriteBackKind(adaptKind)){
+                        if(GpuForArgAdaptKind::IsWriteBack(adaptKind)){
                             emitIndent(out, callIndent + 1u);
                             out.append("auto __adhd_gf_wb_");
                             AppendUnsignedDecimal(out, static_cast<u32>(ai));
@@ -1190,7 +1181,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         out.append("if(::AdhdCheckLaunch(__adhd_gf_target, __adhd_gf_task_res)){\r\n");
                         for(usize ai = 0u; ai < stmt.gpuForArgAdaptKind.size(); ++ai){
                             const u8 adaptKind = stmt.gpuForArgAdaptKind[ai];
-                            if(isWriteBackKind(adaptKind)){
+                            if(GpuForArgAdaptKind::IsWriteBack(adaptKind)){
                                 emitIndent(out, callIndent + 2u);
                                 emitCommitWriteBackCall(adaptKind, ai, "__adhd_gf_cmd");
                                 out.append("\r\n");
@@ -1199,7 +1190,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         emitIndent(out, callIndent + 1u);
                         out.append("} else{\r\n");
                         for(usize ai = stmt.gpuForArgAdaptKind.size(); ai > 0u; --ai){
-                            if(isWriteBackKind(stmt.gpuForArgAdaptKind[ai - 1u])){
+                            if(GpuForArgAdaptKind::IsWriteBack(stmt.gpuForArgAdaptKind[ai - 1u])){
                                 emitIndent(out, callIndent + 2u);
                                 out.append("::AdhdDiscardWriteBack(__adhd_gf_cmd, __adhd_gf_wb_");
                                 AppendUnsignedDecimal(out, static_cast<u32>(ai - 1u));
@@ -1235,7 +1226,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                                     const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
                                         ? stmt.gpuForArgAdaptKind[ai]
                                         : GpuForArgAdaptKind::None;
-                                    if(!isWriteBackKind(adaptKind))
+                                    if(!GpuForArgAdaptKind::IsWriteBack(adaptKind))
                                         continue;
                                     emitIndent(out, callIndent + 4u);
                                     out.append("const ::u32 __adhd_gf_wb_idx_");
@@ -1263,7 +1254,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                                     const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
                                         ? stmt.gpuForArgAdaptKind[ai]
                                         : GpuForArgAdaptKind::None;
-                                    if(!isWriteBackKind(adaptKind))
+                                    if(!GpuForArgAdaptKind::IsWriteBack(adaptKind))
                                         continue;
                                     out.append(", __adhd_gf_wb_idx_");
                                     AppendUnsignedDecimal(out, static_cast<u32>(ai));
@@ -1277,7 +1268,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                                     const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
                                         ? stmt.gpuForArgAdaptKind[ai]
                                         : GpuForArgAdaptKind::None;
-                                    if(!isWriteBackKind(adaptKind))
+                                    if(!GpuForArgAdaptKind::IsWriteBack(adaptKind))
                                         continue;
                                     emitIndent(out, callIndent + 5u);
                                     out.append("if(__adhd_gf_wb_ok_");
@@ -1426,7 +1417,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         const b8 dual = isDualResource(kind);
                         const b8 span = kind == GpuForArgAdaptKind::AutoStageSpan || kind == GpuForArgAdaptKind::AutoStageWriteBackSpan;
                         if(!dual && !span){
-                            if(isWriteBackKind(kind)){
+                            if(GpuForArgAdaptKind::IsWriteBack(kind)){
                                 out.append(".cell(sizeof(");
                                 emitArgExprOrRange(ai, *arg);
                                 out.append("))");
@@ -1436,7 +1427,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         out.append(dual ? ".dual(" : ".host(");
                         emitArgExprOrRange(ai, *arg);
                         if(span)
-                            out.append(isWriteBackKind(kind) ? ", true" : ", false");
+                            out.append(GpuForArgAdaptKind::IsWriteBack(kind) ? ", true" : ", false");
                         if(span && argWriteOnlyKind(ai) == GpuForWriteOnlyKind::CheckExtent1D){
                             out.append(", static_cast<::usize>(__adhd_gf_cnt_0) >= (");
                             emitArgExprOrRange(ai, *arg);

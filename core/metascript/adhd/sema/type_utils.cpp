@@ -3205,6 +3205,32 @@ const BuiltinUnalignedVectorInfo* FindBuiltinUnalignedVectorType(const MStringVi
     return __hidden_adhd_type_utils::GetStaticBuiltinTableIndex().findUnalignedVectorType(name);
 }
 
+MStringView SelectResultType(const MStringView condition, const MStringView whenTrue, const MStringView whenFalse)noexcept{
+    if(SymbolTable::IsSimdRegisterVectorType(whenTrue))
+        return whenTrue;
+    if(SymbolTable::IsSimdRegisterVectorType(whenFalse))
+        return whenFalse;
+    if(BuiltinTypeSemantics::IsBoolScalarType(whenTrue) && FindBuiltinUnalignedVectorType(whenFalse))
+        return whenFalse;
+    if(!BuiltinTypeSemantics::IsScalarType(whenTrue) || !BuiltinTypeSemantics::IsScalarType(whenFalse))
+        return whenTrue;
+    const MStringView promoted = BuiltinTypeSemantics::PromoteFloatScalarTypes(whenTrue, whenFalse);
+    const BuiltinUnalignedVectorInfo* mask = FindBuiltinUnalignedVectorType(condition);
+    if(!mask || !BuiltinTypeSemantics::IsBoolScalarType(mask->laneScalarType))
+        return promoted.empty() ? whenTrue : promoted;
+    if(promoted == BuiltinTypeSemantics::Float64ScalarTypeName())
+        return BuiltinTypeSemantics::VectorDoubleTypeName();
+    if(promoted == BuiltinTypeSemantics::Float32ScalarTypeName())
+        return BuiltinTypeSemantics::VectorSingleTypeName();
+    if(promoted == BuiltinTypeSemantics::Float16ScalarTypeName())
+        return "VectorHalf";
+    for(const BuiltinUnalignedVectorInfo& info : BuiltinTableDetail::s_BuiltinUnalignedVectorTypes){
+        if(info.lanes == mask->lanes && info.laneScalarType == whenTrue && !info.isHalfFloat)
+            return info.adhdName;
+    }
+    return whenTrue;
+}
+
 const BuiltinSimdVectorInfo* FindBuiltinSimdVectorType(const MStringView name)noexcept{
     return __hidden_adhd_type_utils::GetStaticBuiltinTableIndex().findSimdVectorType(name);
 }

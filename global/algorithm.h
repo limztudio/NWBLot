@@ -242,6 +242,18 @@ template<typename T>
 constexpr T AlignUp(const T value, const T alignment)noexcept(IsArithmetic_V<T>){
     if(alignment == 0)
         return value;
+    if constexpr(IsIntegral_V<T> && IsSigned_V<T>){
+        using U = std::make_unsigned_t<T>;
+        const auto magnitude = [](const T v) -> U{
+            return v < 0 ? static_cast<U>(U(0) - static_cast<U>(v)) : static_cast<U>(v);
+        };
+        const U multiple = magnitude(alignment);
+        const U remainder = magnitude(value) % multiple;
+        if(remainder == 0)
+            return value;
+        const U delta = value < 0 ? remainder : static_cast<U>(multiple - remainder);
+        return static_cast<T>(static_cast<U>(value) + delta);
+    }
     return value + (alignment - (value % alignment)) % alignment;
 }
 
@@ -255,6 +267,13 @@ template<typename T>
 constexpr T DivideUp(const T value, const T divisor)noexcept(IsArithmetic_V<T>){
     if(value == 0 || divisor == 0)
         return 0;
+    if constexpr(IsIntegral_V<T> && IsSigned_V<T>){
+        if(divisor == -1 && value == Limit<T>::s_Min)
+            return value;
+        const T quotient = static_cast<T>(value / divisor);
+        const b8 roundUp = (value < 0) == (divisor < 0) && value % divisor != 0;
+        return static_cast<T>(quotient + static_cast<T>(roundUp));
+    }
     return static_cast<T>(1) + ((value - static_cast<T>(1)) / divisor);
 }
 
@@ -263,6 +282,10 @@ template<typename T>
     if(divisor == 0)
         return MakeUnexpected(Failure{});
 
+    if constexpr(IsIntegral_V<T> && IsSigned_V<T>){
+        if(divisor == -1 && value == Limit<T>::s_Min)
+            return MakeUnexpected(Failure{});
+    }
     return DivideUp(value, divisor);
 }
 
@@ -271,6 +294,12 @@ template<typename T>
     if(alignment == 0)
         return value;
 
+    if constexpr(IsIntegral_V<T> && IsSigned_V<T>){
+        const T result = AlignUp(value, alignment);
+        if(result < value)
+            return MakeUnexpected(Failure{});
+        return result;
+    }
     if((alignment & (alignment - static_cast<T>(1))) == static_cast<T>(0))
         return AlignUpPowerOfTwoChecked(value, alignment);
 
@@ -290,10 +319,6 @@ template<typename T>
     if(alignment == 0u || (alignment & (alignment - 1u)) != 0u)
         return MakeUnexpected(Failure{});
     return AlignUpPowerOfTwoChecked(value, alignment);
-}
-
-[[nodiscard]] inline constexpr Expected<usize> AlignUpCheckedSize(const usize value, const usize alignment)noexcept{
-    return AlignUpChecked(value, alignment);
 }
 
 

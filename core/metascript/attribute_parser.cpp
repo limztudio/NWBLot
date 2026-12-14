@@ -103,20 +103,29 @@ b8 AttributeParser::parseAttributeItem(MVector<ParsedAttribute>& outAttributes){
                 usize tokCount = 0u;
                 b8 simpleMinusNumber = false;
                 u32 nestedParens = 0u;
+                u32 nestedBrackets = 0u;
                 MString exprText(m_cursor.arena());
                 TokenType::Enum prevKind = TokenType::EndOfFile;
                 while(!m_cursor.check(TokenType::EndOfFile)){
                     const Token& cur = m_cursor.current();
-                    if(nestedParens == 0u && (cur.type == TokenType::Comma || cur.type == TokenType::RightParen || cur.type == TokenType::RightBracket || cur.type == TokenType::Semicolon || cur.type == TokenType::LeftBrace))
+                    if(nestedParens == 0u && nestedBrackets == 0u
+                        && (cur.type == TokenType::Comma || cur.type == TokenType::RightParen || cur.type == TokenType::RightBracket || cur.type == TokenType::Semicolon || cur.type == TokenType::LeftBrace))
                         break;
-                    if(cur.type == TokenType::LeftParen)
+                    if(cur.type == TokenType::LeftBracket)
+                        ++nestedBrackets;
+                    else if(cur.type == TokenType::RightBracket){
+                        if(nestedBrackets == 0u)
+                            break;
+                        --nestedBrackets;
+                    }
+                    else if(cur.type == TokenType::LeftParen)
                         ++nestedParens;
                     else if(cur.type == TokenType::RightParen){
                         if(nestedParens == 0u)
                             break;
                         --nestedParens;
                     }
-                    if(cur.type == TokenType::StringLiteral){
+                    if(cur.type == TokenType::StringLiteral && attr.name != "shader_variant" && attr.name != "cpu_threshold"){
                         m_cursor.error(cur.line, cur.column, "unexpected string literal inside expression attribute argument");
                         return false;
                     }

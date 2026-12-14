@@ -31,6 +31,10 @@ struct LaunchInteger{
         return !negative && bits <= Limit<u32>::s_Max;
     }
 
+    [[nodiscard]] constexpr b8 fitsI32()const noexcept{
+        return fits(Limit<i32>::s_Min, Limit<i32>::s_Max);
+    }
+
     [[nodiscard]] constexpr b8 fits(const i64 min, const u64 max)const noexcept{
         return negative ? min < 0 && bits >= static_cast<u64>(min) : bits <= max;
     }

@@ -67,7 +67,7 @@ namespace BuiltinFunctionReturnRule{
     enum Enum : u8{
         FixedType,
         PromoteSimd,
-        SecondArg,
+        Select,
         LaneScalar,
         MatrixMultiply,
         Unexpected,
@@ -516,6 +516,7 @@ template<typename ObjPred, typename GenericPred>
 [[nodiscard]] b8 FindBuiltinBinaryHashMemberSuffix(MStringView name, MStringView& outMemberSuffix)noexcept;
 [[nodiscard]] const BuiltinNwbValueTypeInfo* FindBuiltinNwbValueType(MStringView name)noexcept;
 [[nodiscard]] const BuiltinUnalignedVectorInfo* FindBuiltinUnalignedVectorType(MStringView name)noexcept;
+[[nodiscard]] MStringView SelectResultType(MStringView condition, MStringView whenTrue, MStringView whenFalse)noexcept;
 [[nodiscard]] const BuiltinSimdVectorInfo* FindBuiltinSimdVectorType(MStringView name)noexcept;
 [[nodiscard]] const BuiltinSimdMatrixInfo* FindBuiltinSimdMatrixType(MStringView name)noexcept;
 [[nodiscard]] b8 IsValidBuiltinVectorOrMatrixCtorArity(MStringView baseTypeName, usize argCount)noexcept;

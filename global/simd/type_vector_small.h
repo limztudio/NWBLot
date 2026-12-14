@@ -138,7 +138,7 @@ struct alignas(2) Float16{
         : bits(Float16Detail::FloatToHalfBits(static_cast<f32>(value)))
     {}
     template<typename T>
-        requires (IsIntegral_V<T> && !IsSame_V<T, b8>)
+        requires IsIntegral_V<T>
     explicit constexpr Float16(const T value)noexcept
         : bits(Float16Detail::FloatToHalfBits(static_cast<f32>(value)))
     {}
@@ -654,6 +654,20 @@ static_assert(sizeof(Bool4) == 4u && alignof(Bool4) == 1u);
 [[nodiscard]] constexpr FOUNDATION_INLINE b8 All(const Bool2& v)noexcept{ return v.x && v.y; }
 [[nodiscard]] constexpr FOUNDATION_INLINE b8 All(const Bool3& v)noexcept{ return v.x && v.y && v.z; }
 [[nodiscard]] constexpr FOUNDATION_INLINE b8 All(const Bool4& v)noexcept{ return v.x && v.y && v.z && v.w; }
+
+template<typename VecT, typename MaskT, typename TrueT, typename FalseT>
+    requires (IsIntegral_V<TrueT> && IsIntegral_V<FalseT> && (IsSame_V<MaskT, Bool2> || IsSame_V<MaskT, Bool3> || IsSame_V<MaskT, Bool4>))
+[[nodiscard]] constexpr FOUNDATION_INLINE VecT Select(const MaskT& cond, const TrueT trueVal, const FalseT falseVal)noexcept{
+    using T = decltype(VecT::x);
+    const T a = static_cast<T>(trueVal);
+    const T b = static_cast<T>(falseVal);
+    if constexpr(IsSame_V<MaskT, Bool2>)
+        return VecT{ cond.x ? a : b, cond.y ? a : b };
+    else if constexpr(IsSame_V<MaskT, Bool3>)
+        return VecT{ cond.x ? a : b, cond.y ? a : b, cond.z ? a : b };
+    else
+        return VecT{ cond.x ? a : b, cond.y ? a : b, cond.z ? a : b, cond.w ? a : b };
+}
 
 template<typename VecT>
     requires requires(const VecT& a){ a.x; a.y; }

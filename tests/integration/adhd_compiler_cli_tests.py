@@ -8639,6 +8639,12 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
         "        const b8 c0 = GpuDispatchGroups(cmd, RegZeroCompPipe, 0u, 1u, 1u, roSpan, 1u);\r\n"
         "        return d0 && d1 && c0;\r\n"
         "    }\r\n"
+        "    public b8 drawRange(mut MockRegCmd cmd, in i64 vertex, in u64 instance){\r\n"
+        "        return GpuDraw(cmd, RegWavesGfxPipe, 3u, 1u, vertex, instance, 1.0f);\r\n"
+        "    }\r\n"
+        "    public b8 indexedRange(mut MockRegCmd cmd, in u64 start, in i64 base){\r\n"
+        "        return GpuDrawIndexed(cmd, RegWavesGfxPipe, 3u, 1u, start, base, 0u, 1.0f);\r\n"
+        "    }\r\n"
         "    public b8 launchOffsets(mut MockRegCmd cmd){\r\n"
         "        const b8 d0 = GpuDraw(cmd, RegWavesGfxPipe, 3u, 2u, 11u, 22u, 1.0f);\r\n"
         "        const b8 d1 = GpuDrawIndexed(cmd, RegWavesGfxPipe, 6u, 2u, 5u, -3, 17u, 1.0f);\r\n"
@@ -8666,6 +8672,18 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
         )
         if comp_res.returncode != 0:
             raise AssertionError(f"buckets1_to_3 compile failed for {inp_path.name}:\n{comp_res.stdout}\n{comp_res.stderr}")
+
+    for invalid, expected in (
+        ("-1, 1u", "draw start offset must fit"),
+        ("0u, 2147483648ull", "indexed draw base vertex must fit"),
+    ):
+        bad_draw = reg_dir / "bad_draw.adhd"
+        bad_draw.write_text(reg_adhd.read_text(encoding="utf-8").replace("start, base, 0u", invalid + ", 0u"), encoding="utf-8")
+        result = run_adhd_compiler(
+            compiler, ["--input", bad_draw, "--output", shaders_out, "-I", src_root, "--cpp-include-dir", out_dir,
+                       "--cpp-include-dir", REPO_ROOT], cwd=work, expect_ok=False,
+        )
+        assert expected in result.stderr + result.stdout, result
 
     slangi = shaders_out / "buckets_reg_e2e.adhd.slangi"
     slangi_text = slangi.read_text(encoding="utf-8")
@@ -8776,10 +8794,20 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
             "    assert(drv.checkZeroShortCircuits(cmd, dummySpan));\n"
             "    assert(cmd.bindCount == 0u && cmd.pushConstCount == 0u);\n"
             "    assert(cmd.drawCount == 0u && cmd.drawIndexedCount == 0u && cmd.dispatchCount == 0u);\n\n"
+            "    assert(!drv.drawRange(cmd, -1ll, 0u));\n"
+            "    assert(!drv.drawRange(cmd, 0ll, 0x100000000ull));\n"
+            "    assert(!drv.indexedRange(cmd, 0x100000000ull, 0ll));\n"
+            "    assert(!drv.indexedRange(cmd, 0u, -2147483649ll));\n"
+            "    assert(!drv.indexedRange(cmd, 0u, 2147483648ll));\n"
+            "    assert(cmd.bindCount == 0u && cmd.pushConstCount == 0u);\n"
             "    assert(drv.launchOffsets(cmd));\n"
             "    assert(cmd.drawCount == 1u && cmd.drawIndexedCount == 1u);\n"
             "    assert(cmd.lastStartVertex == 11u && cmd.lastDrawStartInstance == 22u);\n"
             "    assert(cmd.lastStartIndex == 5u && cmd.lastBaseVertex == -3 && cmd.lastIndexedStartInstance == 17u);\n"
+            "    assert(drv.drawRange(cmd, 0xffffffffll, 0xffffffffull));\n"
+            "    assert(cmd.lastStartVertex == 0xffffffffu && cmd.lastDrawStartInstance == 0xffffffffu);\n"
+            "    assert(drv.indexedRange(cmd, 0xffffffffull, -2147483648ll));\n"
+            "    assert(cmd.lastStartIndex == 0xffffffffu && cmd.lastBaseVertex == -2147483648ll);\n"
             "    return 0;\n"
             "}\n",
             encoding="utf-8",

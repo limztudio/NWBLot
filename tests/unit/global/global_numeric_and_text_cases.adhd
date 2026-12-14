@@ -159,6 +159,28 @@ void VerifyGlobal_CheckedDivideUpRejectsZeroDivisor(){
     EXPECT_FALSE(divided.has_value());
 }
 
+void VerifyGlobal_SignedRoundingBoundaries(){
+    EXPECT_EQ(DivideUp(-4, 2), -2);
+    EXPECT_EQ(DivideUp(-5, 2), -2);
+    EXPECT_EQ(DivideUp(5, -2), -2);
+    EXPECT_EQ(DivideUp(-5, -2), 3);
+    EXPECT_EQ(DivideUp(i32.min, 1), i32.min);
+    EXPECT_EQ(DivideUp(i32.min, -1), i32.min);
+    EXPECT_FALSE(DivideUpChecked(i32.min, -1).has_value());
+    EXPECT_EQ(AlignUp(-2, i32.max), 0);
+    EXPECT_EQ(AlignUp(5, -4), 8);
+    EXPECT_EQ(AlignUp(i32.min, i32.min), i32.min);
+    EXPECT_EQ(AlignUpChecked(-5, 3).value(), -3);
+    EXPECT_EQ(AlignUpChecked(5, -4).value(), 8);
+    EXPECT_FALSE(AlignUpChecked(i32.max, 2).has_value());
+    const Expected<i64> wideAlignment = AlignUpChecked(i32.max, cast<i64>(2));
+    ASSERT_TRUE(wideAlignment.has_value());
+    EXPECT_EQ(wideAlignment.value(), cast<i64>(i32.max) + 1);
+    const Expected<i64> wideQuotient = DivideUpChecked(i32.min, cast<i64>(-1));
+    ASSERT_TRUE(wideQuotient.has_value());
+    EXPECT_EQ(wideQuotient.value(), cast<i64>(i32.max) + 1);
+}
+
 void VerifyCpuTopologyTests_InvalidPlacementFailsWithoutMutatingTheCallingThread(){
     const CpuWorkerPlacement defaultInvalid = CpuWorkerPlacement();
     EXPECT_FALSE(defaultInvalid.valid());
@@ -582,6 +604,7 @@ NWB_ADHD_GTEST(Global, CheckedAdditionDistinguishesSignedLimitsAndSuccessfulZero
 NWB_ADHD_GTEST(Global, NumericParsersRespectViewBoundsAndRejectEmptyInput, VerifyGlobal_NumericParsersRespectViewBoundsAndRejectEmptyInput)
 NWB_ADHD_GTEST(Global, GrowingCapacitySaturatesAtSizeLimit, VerifyGlobal_GrowingCapacitySaturatesAtSizeLimit)
 NWB_ADHD_GTEST(Global, CheckedDivideUpRejectsZeroDivisor, VerifyGlobal_CheckedDivideUpRejectsZeroDivisor)
+NWB_ADHD_GTEST(Global, SignedRoundingBoundaries, VerifyGlobal_SignedRoundingBoundaries)
 NWB_ADHD_GTEST(CpuTopologyTests, InvalidPlacementFailsWithoutMutatingTheCallingThread, VerifyCpuTopologyTests_InvalidPlacementFailsWithoutMutatingTheCallingThread)
 NWB_ADHD_GTEST(ScopeExit, ReleaseIsIdempotentAndDestroysTheOwnedCallable, VerifyScopeExit_ReleaseIsIdempotentAndDestroysTheOwnedCallable)
 NWB_ADHD_GTEST(ScopeExit, UnwindingRunsNestedCleanupInReverseOrderAndPropagatesFailure, VerifyScopeExit_UnwindingRunsNestedCleanupInReverseOrderAndPropagatesFailure)

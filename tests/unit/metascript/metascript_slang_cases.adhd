@@ -672,10 +672,10 @@ void VerifyAdhdCompiler_SeamlessWave4(){
     EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchGroups("), usize.max);
     EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchGroups(__adhd_cmd, TiledComputeKernelGpuKernel::Mode::Hq,"), usize.max);
     EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchIndirect(__adhd_cmd, TiledComputeKernelGpuKernel::Mode::Hq,"), usize.max);
-    EXPECT_NE(hdr.find("GfxPipe::Draw("), usize.max);
-    EXPECT_NE(hdr.find("GfxPipe::Draw(cmd, GfxPipe::Pass::Wire,"), usize.max);
-    EXPECT_NE(hdr.find("GfxPipe::DrawIndexed("), usize.max);
-    EXPECT_NE(hdr.find("GfxPipe::DrawIndexed(cmd, GfxPipe::Pass::Wire,"), usize.max);
+    EXPECT_NE(hdr.find("auto& __adhd_cmd = (cmd);"), usize.max);
+    EXPECT_NE(hdr.find("GfxPipe::Draw(__adhd_cmd, GfxPipe::Pass::Wire,"), usize.max);
+    EXPECT_NE(hdr.find("LaunchInteger::From(__adhd_draw_offset_3).fitsI32()"), usize.max);
+    EXPECT_NE(hdr.find("GfxPipe::DrawIndexed(__adhd_cmd, GfxPipe::Pass::Wire,"), usize.max);
     EXPECT_NE(hdr.find("MeshPipe::DispatchMesh("), usize.max);
     EXPECT_NE(hdr.find("MeshPipe::DispatchMesh(cmd, MeshPipe::Mesh::Lod1,"), usize.max);
     EXPECT_NE(hdr.find("GfxPipe::Pack("), usize.max);

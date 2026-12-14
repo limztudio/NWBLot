@@ -58,6 +58,50 @@ namespace __hidden_adhd_type_checker_call{
     return true;
 }
 
+void NormalizeScalarMathArguments(Expr& call, MetaArena& arena, const SymbolTable& symbols){
+    Span<Expr*> values(call.arguments.data(), call.arguments.size());
+    if(call.lhs->text == "Select"){
+        if(values.size() != 3u)
+            return;
+        values = values.subspan(1u);
+    }
+    const BuiltinScalarTypeInfo* common = nullptr;
+    for(const Expr* arg : values){
+        if(!arg || !arg->resolvedSimdType.empty() || !arg->resolvedUnalignedType.empty())
+            return;
+        const auto* type = BuiltinTypeSemantics::FindBuiltinScalarType(arg->resolvedScalarType);
+        if(!type || (!type->isInteger && !type->isFloat))
+            return;
+        if(!common || (type->isFloat && !common->isFloat)
+            || (type->isFloat == common->isFloat && (type->byteSize > common->byteSize
+                || (type->byteSize == common->byteSize && common->isSigned && !type->isSigned))))
+            common = type;
+    }
+    if(!call.callTemplateArgs.empty() && call.callTemplateArgs[0].type)
+        common = BuiltinTypeSemantics::FindBuiltinScalarType(symbols.resolveBaseTypeName(call.callTemplateArgs[0].type->name));
+    if(!common)
+        return;
+    for(Expr*& arg : values){
+        if(arg->resolvedScalarType == common->adhdName)
+            continue;
+        TypeRef* type = AllocateAstNode<TypeRef>(arena);
+        type->name = common->adhdName;
+        type->span = arg->span;
+        Expr* converted = AllocateAstNode<Expr>(arena);
+        converted->kind = ExprKind::Cast;
+        converted->span = arg->span;
+        converted->targetType = type;
+        converted->lhs = arg;
+        converted->resolvedScalarType = common->adhdName;
+        converted->cachedTypeRef = type;
+        converted->hasCachedTypeRef = true;
+        converted->semanticChecked = true;
+        arg = converted;
+        call.hasCachedTypeRef = false;
+        call.cachedTypeRef = nullptr;
+    }
+}
+
 [[nodiscard]] b8 IsGpuDispatchInterfaceOuterCall(const Expr& expr)noexcept{
     return
         expr.kind == ExprKind::Call
@@ -109,7 +153,7 @@ b8 TypeChecker::checkGpuViewRange(
         GpuSpanDetail::LaunchInteger value{};
         if(!BuiltinTypeSemantics::IsIntegerScalarType(type)
             || (TryEvaluateLaunchInteger(arg, m_symbols, type, value) && !value.fitsU32())){
-            reportError(errors, arg->span, "GPU view offsets and lengths must fit an unsigned 32-bit integer");
+            reportError(errors, arg->span, "GPU view offsets and lengths and GPU slot indices must fit unsigned 32-bit integers");
             return false;
         }
     }
@@ -129,9 +173,10 @@ b8 TypeChecker::checkIndirectOffset(const Expr& offset, const MStringView base, 
     return true;
 }
 
-b8 TypeChecker::checkGpuSpanView(
+b8 TypeChecker::checkGpuTypedView(
     const ClassDecl* owner,
     const MethodDecl& method,
+    const MStringView target,
     const TypeRef* element,
     const Span<Expr* const> args,
     const Span<const ScopedVarInfo> scope,
@@ -143,19 +188,34 @@ b8 TypeChecker::checkGpuSpanView(
     Expr& source = *args[0];
     const TypeRef* sourceType = nullptr;
     const MStringView base = inferExprBaseType(owner, &method, source, scope, &sourceType);
-    if(base != "GpuBuffer" && base != "GpuSpan" && base != "GpuDualBuffer" && base != "GpuDualSpan")
-        return true;
+    const b8 isSpan = target == "GpuSpan";
+    const b8 typedSource = BuiltinTypeSemantics::IsGpuHandleType(base) || base == "GpuDualBuffer" || base == "GpuDualSpan";
+    if(!isSpan && (args.size() != 1u || (typedSource && base != target))){
+        reportError(errors, source.span, "GPU resource requires a slot or a matching handle");
+        return false;
+    }
+    if(isSpan && typedSource && base != "GpuBuffer" && base != "GpuSpan" && base != "GpuDualBuffer" && base != "GpuDualSpan"){
+        reportError(errors, source.span, "GpuSpan requires a slot, a typed buffer or another span");
+        return false;
+    }
+    if(!typedSource){
+        if(isSpan && (args.size() < 2u || args.size() > 3u)){
+            reportError(errors, source.span, "slot-based GpuSpan requires a slot, element count and optional byte offset");
+            return false;
+        }
+        return checkGpuViewRange(owner, method, args, scope, errors);
+    }
     sourceType = m_symbols.unwrapTypeAlias(sourceType);
     if(!sourceType)
         return true;
     source.cachedTypeRef = sourceType;
     readOnly = readOnly || isReceiverConst(owner, method, source, scope) || isConstGpuHandleFieldExpr(owner, method, source, scope);
-    if((args.size() < 2u && base != "GpuSpan") || args.size() > 3u){
+    if(isSpan && ((args.size() < 2u && base != "GpuSpan") || args.size() > 3u)){
         reportError(errors, source.span, "typed GpuSpan view requires a source, element count and optional relative byte offset");
         return false;
     }
     if(element && !sourceType->templateArgs.empty() && !TypeComparator(m_symbols).areEquivalentIgnoringRefMode(element, sourceType->templateArgs[0].type)){
-        reportError(errors, source.span, "typed GpuSpan view must preserve the source element type");
+        reportError(errors, source.span, "typed GPU view must preserve the source element type");
         return false;
     }
     return checkGpuViewRange(owner, method, args.subspan(1u), scope, errors);
@@ -270,6 +330,8 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
             }
             if(!targetCallable){
                 localCallable = FindScopedVar(scope, expr.lhs->text);
+                if(localCallable)
+                    expr.lhs->resolvedLocalDecl = localCallable->declStmt;
                 if(localCallable && localCallable->type)
                     invokedFuncType = m_symbols.unwrapTypeAlias(localCallable->type);
             }
@@ -1050,7 +1112,10 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
         };
         if(expr.lhs->kind == ExprKind::Identifier){
             const MStringView fn = expr.lhs->text;
-            if(fn == "TraceRay" && expr.arguments.size() == 8u && expr.arguments[7])
+            if(fn == "Min" || fn == "Max" || fn == "Clamp" || fn == "Select" || fn == "DivideUp" || fn == "AlignUp"
+                || fn == "DivideUpChecked" || fn == "AlignUpChecked")
+                __hidden_adhd_type_checker_call::NormalizeScalarMathArguments(expr, m_arena, m_symbols);
+            else if(fn == "TraceRay" && expr.arguments.size() == 8u && expr.arguments[7])
                 cacheRtArgType(*expr.arguments[7]);
             else if(fn == "CallShader" && expr.arguments.size() == 2u && expr.arguments[1])
                 cacheRtArgType(*expr.arguments[1]);
@@ -1081,10 +1146,13 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
         }
     }
 
-    if(expr.lhs && expr.lhs->kind == ExprKind::Identifier && m_symbols.resolveBaseTypeName(expr.lhs->text) == "GpuSpan"){
-        const TypeRef* element = expr.callTemplateArgs.empty() ? nullptr : expr.callTemplateArgs[0].type;
-        if(!checkGpuSpanView(ownerClass, method, element, expr.arguments, scope, expr.isReadOnlyGpuView, errors))
-            ok = false;
+    if(expr.lhs && expr.lhs->kind == ExprKind::Identifier){
+        const MStringView target = m_symbols.resolveBaseTypeName(expr.lhs->text);
+        if(BuiltinTypeSemantics::IsGpuSlotHandle(BuiltinTypeSemantics::ClassifyGpuHandleType(target))){
+            const TypeRef* element = expr.callTemplateArgs.empty() ? nullptr : expr.callTemplateArgs[0].type;
+            if(!checkGpuTypedView(ownerClass, method, target, element, expr.arguments, scope, expr.isReadOnlyGpuView, errors))
+                ok = false;
+        }
     }
 
     if(targetCallable && expr.callTemplateArgs.empty() && !targetCallable->templateParams.empty())
@@ -3017,6 +3085,16 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
             }
             else if(!kindDesc.isDraw() || i - argCursor < 2u)
                 checkLaunchCount(*cntArg, cntBase);
+            else{
+                GpuSpanDetail::LaunchInteger offset{};
+                const b8 baseVertex = static_cast<i32>(i - argCursor) == kindDesc.signedCastArgOffset;
+                if(TryEvaluateLaunchInteger(cntArg, m_symbols, cntBase, offset) && !(baseVertex ? offset.fitsI32() : offset.fitsU32())){
+                    reportError(errors, cntArg->span, baseVertex
+                        ? "indexed draw base vertex must fit a signed 32-bit integer"
+                        : "draw start offset must fit an unsigned 32-bit integer");
+                    ok = false;
+                }
+            }
         }
     };
 

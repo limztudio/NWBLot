@@ -144,6 +144,8 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->gpuForRangeElemMode = src.gpuForRangeElemMode;
 
     dst->gpuForDim = src.gpuForDim;
+    dst->gpuForKnownNonempty = src.gpuForKnownNonempty;
+    dst->gpuForKnownEmpty = src.gpuForKnownEmpty;
     for(usize axis = 0u; axis < 3u; ++axis){
         if(src.gpuForInitStmts[axis])
             dst->gpuForInitStmts[axis] = CloneStmtImpl(arena, *src.gpuForInitStmts[axis], subType, subConstIdent, shadowedLocals);

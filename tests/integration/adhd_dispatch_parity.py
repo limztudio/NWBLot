@@ -133,12 +133,28 @@ class Launch{
     public b8 indirect(mut DispatchCmd cmd, in GpuSpan<u32> args, in i64 offset, mut Span<u32> values){
         return GpuDispatchIndirect(cmd, Fixed, args, offset, values);
     }
+    public b8 directDual(mut DispatchCmd cmd, mut GpuDualSpan<u32> values){
+        return GpuDispatch(cmd, Fixed, 4u, values);
+    }
+    public b8 indirectDual(mut DispatchCmd cmd, in GpuDualSpan<u32> args, mut Span<u32> values){
+        return GpuDispatchIndirect(cmd, Fixed, args, 0u, values);
+    }
+    public b8 directViews(mut DispatchCmd cmd, in GpuDualTextureCube<f32x4> tex, in GpuDualAccelStruct accel){
+        return GpuDispatch(cmd, RequireViews, 4u, tex, accel);
+    }
+    public b8 mixedAuto(mut DispatchCmd cmd, in GpuSpan<u32> src, mut GpuDualSpan<u32> dst){
+        return GpuDispatchAuto(cmd, CopyPipe, 4u, 0.0f, src, dst);
+    }
     public void indirectLoop(mut DispatchCmd cmd, in GpuSpan<u32> args, in i64 offset, mut Span<u32> values){
         gpu_for(cmd, indirect(args, offset), u32 i){ values[i] += 1u; }
     }
     public void selectMode(mut DispatchCmd cmd, in StringView mode, in i32 threshold, mut Span<u32> values){
         [shader_define("MODE", "0", "1"), shader_variant(mode), cpu_threshold(threshold + 1)]
         gpu_for(cmd, mut u32 item : values){ item += 3u; }
+    }
+    public void selectedMode(mut DispatchCmd cmd, in b8 normal, in Span<u32> thresholds, mut Span<u32> values){
+        [shader_define("MODE", "0", "1"), shader_variant(Select(normal, "MODE=0", "MODE=1")), cpu_threshold(thresholds[0u])]
+        gpu_for(cmd, mut u32 item : values){ item += 4u; }
     }
     public b8 wave(mut DispatchCmd cmd, mut GpuDualSpan<u32> dst){
         return GpuDispatchAuto(cmd, WaveWidth, 64u, dst);
@@ -325,6 +341,14 @@ int main(){
     assert(items[3] == 20u && variants.dispatches == 1u);
     launch.selectMode(variants, "MODE=0", -2, view);
     assert(items[3] == 20u && variants.dispatches == 2u);
+    ::u32 cutoff = 5u;
+    launch.selectedMode(variants, true, ::Span<::u32>(&cutoff, 1u), view);
+    assert(items[3] == 24u && variants.dispatches == 2u);
+    launch.selectedMode(variants, false, ::Span<::u32>(&cutoff, 1u), view);
+    assert(items[3] == 24u && variants.dispatches == 3u);
+    cutoff = 4u;
+    launch.selectedMode(variants, true, ::Span<::u32>(&cutoff, 1u), view);
+    assert(items[3] == 24u && variants.dispatches == 4u);
     ::u32 values[4]{};
     ::Span<::u32> dst(values, 4u);
     ::GpuSpan<::u32> handle(9u, 4u, 0u);
@@ -334,6 +358,10 @@ int main(){
     launch.dualRange(ranged, cpuRange);
     assert(hostOnly[0] == 7u && hostOnly[2047] == 7u && ranged.dispatches == 0u);
     assert(!launch.alternateMode(ranged, cpuRange));
+    assert(!launch.directDual(ranged, cpuRange));
+    assert(!launch.mixedAuto(ranged, handle, cpuRange));
+    assert(!launch.indirectDual(ranged, cpuRange, view));
+    assert(ranged.dispatches == 0u && ranged.commits == 0u);
     launch.forcedGpuRange(ranged, cpuRange);
     assert(ranged.rejections == 1u && ranged.dispatches == 0u && hostOnly[0] == 7u);
     ::GpuDualSpan<::u32> shortHost(handle, dst.first(2u));
@@ -390,6 +418,8 @@ int main(){
     ::GpuCpuAccelTriangle triangle{};
     ::GpuDualTextureCube<::Float4> tex(::GpuTextureCube<::Float4>(10u), ::GpuCpuTextureCube<::Float4>(pixels, 1u));
     ::GpuDualAccelStruct accel(::GpuAccelStruct(11u), ::Span<const ::GpuCpuAccelTriangle>(&triangle, 1u));
+    const ::GpuDualTextureCube<::Float4> cpuTex(::GpuTextureCube<::Float4>{}, tex.cpu);
+    assert(!launch.directViews(cmd, cpuTex, accel));
     assert(launch.views(cmd, tex, accel));
     assert(cmd.dispatches == 7u);
     launch.dualViews(ranged, tex, accel, view);
@@ -524,6 +554,33 @@ void StageCount(mut GpuGraphComputeScope graph, mut Vector<u32> data, in u32 cou
 void StageLoop(mut GpuGraphComputeScope graph, mut Vector<u32> data, in u32 count){
     gpu_for(graph, u32 i = 0u; i < count; ++i){ data[i] = i; }
 }
+mut Vector<u32> HostBuffer(mut Vector<u32> data){ return data; }
+mut Vector<u32> Choose(mut Vector<u32> left, mut Vector<u32> right, in b8 select){
+    if(select) return left;
+    return right;
+}
+mut Vector<u32> Prepare(mut Vector<u32> data, in b8 select){
+    if(select){ const usize n = data.size(); }
+    return data;
+}
+mut Vector<u32> SameStorage(mut Vector<u32> data, in b8 select){
+    if(select) return data;
+    return data;
+}
+mut Span<u32> HostView(mut Span<u32> data){ return data; }
+class Container{
+    public Vector<u32> data;
+    public mut Vector<u32> host(){ return this.data; }
+}
+mut Vector<u32> Field(mut Container storage){ return storage.data; }
+mut GpuGraphComputeScope SelectScope(mut GpuGraphComputeScope left, mut GpuGraphComputeScope right, in b8 select){
+    if(select) return left;
+    return right;
+}
+mut Container SelectHost(mut Container left, mut Container right, in b8 select){
+    if(select) return left;
+    return right;
+}
 void Grow(mut Vector<u32> data){ data.resize(16u); }
 void GrowAgain(mut Vector<u32> data){ Grow(data); }
 void Drain(mut GpuGraphComputeScope graph){ graph.executeAndSync(); }
@@ -545,7 +602,91 @@ class Writer{
     repeat = "for(u32 j = 0u; j < 2u; ++j){"
     switch = "switch(cast<u32>(sync)){ case 1u: "
     half = "Vector<u32> dst(8u, 0u); mut Span<u32> full(dst); mut Span<u32> view = full.subspan(4u, 4u);"
+    named = write.replace("gpu_for(", "gpu_for fill(")
+    rewrite = "gpu_for update(scope, u32 i = 0u; i < 4u; ++i) : fill { dst[i] += 1u; }"
+    continuation = "parallel post : update { caller[0u] = dst[0u]; } wait(post);"
+    dependent = "gpu_for consume(scope, u32 i = 0u; i < dst[0u]; ++i) : fill { caller[i] = i; }"
+    reduction = "u32 total = 0u; gpu_for(scope, u32 i = 0u; i < 4u; ++i){ total += i; }"
+    capture = "auto copy = lambda[in dst, mut caller]() -> void { caller[0u] = dst[0u]; };"
+    by_reference = "auto read = lambda[mut dst, mut caller]() -> void { caller[0u] = dst[0u]; };"
+    chosen = "mut Vector<u32> view = Choose(caller, dst, sync);"
+    box = "Container storage; mut Container box = SelectHost(firstBox, storage, sync);"
+    field_write = graph.replace("dst", "box.data")
+    select_scope = "mut GpuGraphComputeScope selected = SelectScope(scope, other, sync);"
+    selected_write = graph.replace("scope", "selected")
+    stage_lambda = "auto stage = lambda[mut scope](mut Vector<u32> storage) -> void { GpuGraphDispatch(scope, Fill, 4u, storage); };"
+    stage_capture = "auto stage = lambda[mut scope, mut dst]() -> void { GpuGraphDispatch(scope, Fill, 4u, dst); };"
     for case, body, valid in (
+        ("selected scope unsynced", local + select_scope + selected_write, False),
+        ("selected scope sync", select_scope + local + selected_write + "selected.executeAndSync();", True),
+        ("selected scope wrong sync", select_scope + local + selected_write + sync, False),
+        ("selected scope ambiguous sync", local + select_scope + graph + "selected.executeAndSync();", False),
+        ("chosen field", box + field_write, False),
+        ("chosen caller field", box.replace("storage, sync", "secondBox, sync") + field_write, True),
+        ("chosen field projection", box + "mut Vector<u32> view = Field(box);" + view, False),
+        ("chosen method projection", box + "mut Vector<u32> view = box.host();" + view, False),
+        ("chosen field pending", box + graph.replace("dst", "storage.data") + "box.data[0u] = 1u;" + sync, False),
+        ("chosen field read", box + field_write + "storage.data[0u] = 3u;" + sync, False),
+        ("chosen field resize", box + graph.replace("dst", "storage.data") + "box.data.resize(8u);" + sync, False),
+        ("chosen field drained", box + field_write + sync + "storage.data[0u] = 3u;", True),
+        ("branched return", local + chosen + view, False),
+        ("branched synced", local + chosen + view + sync, True),
+        ("branched literal caller", local + chosen.replace(", sync", ", true") + view, True),
+        ("branched literal local", local + chosen.replace(", sync", ", false") + view, False),
+        ("branched caller", chosen.replace("dst", "caller") + view, True),
+        ("branched same", local + "mut Vector<u32> view = SameStorage(dst, sync);" + view, False),
+        ("branched preparation", local + "mut Vector<u32> view = Prepare(dst, sync);" + view, False),
+        ("branched alias read", local + chosen + graph + "caller[0u] = view[0u];" + sync, False),
+        ("branched alias resize", local + chosen + graph + "view.resize(16u);" + sync, False),
+        ("branched alias helper read", local + chosen + graph + "Inspect(view);" + sync, False),
+        ("branched destination read", local + chosen + view + "dst[0u] = 7u;" + sync, False),
+        ("returned reference", local + "mut Vector<u32> view = HostBuffer(dst);" + view, False),
+        ("returned caller reference", "mut Vector<u32> view = HostBuffer(caller);" + view, True),
+        ("returned span", local + "mut Span<u32> full(dst); mut Span<u32> view = HostView(full);" + view, False),
+        ("returned member", "Container storage; mut Vector<u32> view = storage.host();" + view, False),
+        ("returned field", "Container storage; mut Vector<u32> view = Field(storage);" + view, False),
+        ("host launch bound", local + graph + "gpu_for(scope, u32 i = 0u; i < dst[0u]; ++i){ caller[i] = i; }" + sync, False),
+        ("host launch start", local + graph + "gpu_for(scope, u32 i = dst[0u]; i < 4u; ++i){ caller[i] = i; }" + sync, False),
+        ("host threshold", local + graph + "[cpu_threshold(dst[0u])] gpu_for(scope, u32 i = 0u; i < 4u; ++i){ caller[i] = i; }" + sync, False),
+        ("pending reduction capture", reduction + "gpu_for(scope, u32 i = 0u; i < 4u; ++i){ caller[i] = total; }" + sync, False),
+        ("drained reduction capture", reduction + sync + "gpu_for(scope, u32 i = 0u; i < 4u; ++i){ caller[i] = total; }" + sync, True),
+        ("gpu resident reuse", local + graph + "gpu_for(scope, u32 i = 0u; i < 4u; ++i){ caller[i] = dst[i]; }" + sync, True),
+        ("parallel read", local + graph + "parallel read { caller[0u] = dst[0u]; } wait(read);" + sync, False),
+        ("parallel for read", local + graph + "parallel_for(u32 j = 0u; j < 4u; ++j){ caller[j] = dst[j]; }" + sync, False),
+        ("empty republish", local + named + rewrite.replace("i < 4u", "i < 0u") + continuation + sync, False),
+        ("empty nonzero start", local + named + rewrite.replace("i = 0u", "i = 4u") + continuation + sync, False),
+        ("unknown republish", local + named + rewrite.replace("i < 4u", "i < caller.size()") + continuation + sync, False),
+        ("empty nonzero launch", local + write.replace("i = 0u", "i = 4u"), True),
+        ("republished write", local + named + rewrite + continuation, True),
+        ("republished join", local + named + rewrite + "wait(update);", True),
+        ("republished early read", local + named + rewrite + "caller[0u] = dst[0u];" + continuation, False),
+        ("unrelated write", local + named + rewrite.replace("dst[i]", "caller[i]") + continuation + sync, False),
+        ("unrelated write range", half + named + rewrite.replace("dst[i]", "view[i]") + continuation + sync, False),
+        ("same write range", half + named.replace("dst[i]", "view[i]") + rewrite.replace("dst[i]", "view[i]") + continuation.replace("dst[0u]", "view[0u]"), True),
+        ("parallel consumer", local + named + "parallel read : fill { caller[0u] = dst[0u]; } wait(read);", True),
+        ("cpu dependency joins", local + named + "parallel prep : fill {}" + dependent.replace(": fill", ": prep"), True),
+        ("direct dependency joins", local + named + dependent.replace("scope", "cmd") + "cmd.applyPendingWriteBacks();", True),
+        ("graph dependency alone", local + named + dependent + sync, False),
+        ("host lambda copy", local + graph + capture + sync, False),
+        ("host lambda drained", local + graph + sync + capture, True),
+        ("lambda reads before sync", local + by_reference + graph + "read();" + sync, False),
+        ("lambda reads after sync", local + by_reference + graph + sync + "read();", True),
+        ("lambda stage local", local + stage_lambda + "stage(dst);", False),
+        ("lambda stage caller", local + stage_lambda + "stage(caller);", True),
+        ("lambda stage capture", local + stage_capture + "stage();", False),
+        ("lambda stage sync", local + stage_capture + "stage();" + sync, True),
+        ("uninvoked stage", local + stage_capture, True),
+        ("empty loop", local + "for(u32 i = 0u; i < 0u; ++i){" + graph + "}", True),
+        ("empty loop read", local + graph + "for(u32 i = 4u; i < 1u; ++i){ caller[i] = dst[i]; }" + sync, True),
+        ("inclusive loop read", local + graph + "for(u32 i = 1u; i <= 1u; ++i){ caller[i] = dst[i]; }" + sync, False),
+        ("dead short circuit launch", local + "const b8 ok = false && GpuDispatch(cmd, Fill, 4u, dst);", True),
+        ("short circuit sync", local + graph + "const b8 ok = true && scope.executeAndSync();", True),
+        ("skipped sync", local + graph + "const b8 ok = true || scope.executeAndSync();", False),
+        ("dead branch", local + "if(false){" + graph + "}", True),
+        ("constant sync", local + graph + "if(true){" + sync + "}", True),
+        ("dead read", local + graph + "while(false){ return; }" + sync, True),
+        ("disjoint at", half + view + "caller[0u] = full.at(0u);" + sync, True),
+        ("overlapping at", half + view + "caller[0u] = full.at(5u);" + sync, False),
         ("stage helper", local + "Stage(scope, dst);", False),
         ("empty helper", local + "StageCount(scope, dst, 0u);", True),
         ("nonempty helper", local + "StageCount(scope, dst, 1u);", False),
@@ -625,9 +766,9 @@ class Writer{
         ("failed dispatch", local + graph + "if(!task.has_value()){ return; } scope.executeAndSync();", True),
         ("accepted dispatch", local + graph + "if(task.has_value()){ scope.executeAndSync(); }", True),
         ("pass applies", local + graph.replace("scope", "pass") + "pass.applyPendingWriteBacks();", True),
-        ("named task", local + write.replace("gpu_for(", "gpu_for fill(") + "wait(fill);", True),
-        ("joined consumer", local + write.replace("gpu_for(", "gpu_for fill(") + "parallel next : fill {} parallel last : next {} wait(last);", True),
-        ("unrelated join", local + write.replace("gpu_for(", "gpu_for fill(") + "parallel otherTask {} wait(otherTask);", False),
+        ("named task", local + named + "wait(fill);", True),
+        ("joined consumer", local + named + "parallel next : fill {} parallel last : next {} wait(last);", True),
+        ("unrelated join", local + named + "parallel otherTask {} wait(otherTask);", False),
         ("outer destination", local + "if(sync){" + write + "} scope.executeAndSync();", True),
         ("caller lifetime", write.replace("dst", "caller"), True),
         ("borrowed span", "Span<u32> dst(caller);" + graph, True),
@@ -636,7 +777,8 @@ class Writer{
         source = out / (case.replace(" ", "_") + ".adhd")
         source.write_text(
             common + "void Run(mut GpuGraphComputeScope scope, mut GpuGraphComputeScope other, "
-            "mut GpuGraphComputePass pass, mut GpuKernelCommandContext cmd, mut Vector<u32> caller, in b8 sync){\n"
+            "mut GpuGraphComputePass pass, mut GpuKernelCommandContext cmd, mut Container firstBox, "
+            "mut Container secondBox, mut Vector<u32> caller, in b8 sync){\n"
             + body + "\n}\n",
             encoding="utf-8",
         )
@@ -668,6 +810,8 @@ class Writer{
     helpers = out / "write_back_helpers.adhd"
     helpers.write_text(common, encoding="utf-8")
     for case, body, valid in (
+        ("imported choice", local + "Vector<u32> tmp(4u, 0u); mut Vector<u32> view = Choose(tmp, dst, tmp.empty());" + view, False),
+        ("imported alias", local + "mut Vector<u32> view = HostBuffer(dst);" + view, False),
         ("imported stage", local + "ForwardStage(scope, dst);", False),
         ("imported resize", local + graph + "Grow(dst);" + sync, False),
         ("imported nested resize", local + graph + "GrowAgain(dst);" + sync, False),

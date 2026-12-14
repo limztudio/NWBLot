@@ -620,7 +620,7 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 || (attr.arguments[0].kind != TokenType::StringLiteral && attr.arguments[0].kind != TokenType::Identifier)
                 || attr.arguments[0].text.empty())
             {
-                m_cursor.error(attr.line, attr.column, "'[shader_variant(...)]' expects a non-empty string literal or identifier argument");
+                m_cursor.error(attr.line, attr.column, "'[shader_variant(...)]' expects a non-empty string expression");
                 return nullptr;
             }
             if(attr.arguments[0].kind == TokenType::StringLiteral){

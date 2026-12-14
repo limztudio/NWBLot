@@ -295,7 +295,6 @@ void VerifyGlobal_NumericSharedHelpersPreserveEdgeCases(){
     EXPECT_EQ(minSignedDiff.value(), i64.min);
     EXPECT_FALSE(SignedDifference(0u, cast<u64>(i64.max) + 2u).has_value());
     EXPECT_FALSE(SignedDifference(cast<u64>(i64.max) + 1u, 0u).has_value());
-    EXPECT_FALSE(AlignUpCheckedSize(usize.max, 4u).has_value());
 
     EXPECT_TRUE(DifferentF64Bits(0.0, -0.0));
     EXPECT_FALSE(DifferentF64Bits(bit_cast<f64>(cast<u64>(0x7ff8000000001234u)), bit_cast<f64>(cast<u64>(0x7ff8000000001234u))));

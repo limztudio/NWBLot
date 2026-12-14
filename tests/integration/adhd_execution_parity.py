@@ -106,6 +106,67 @@ void MappedViews(in GpuSpan<MappedViewEntry> src, mut GpuSpan<u32> dst){
         dst[1u] = byByte[0u].values[0u];
 }
 
+class SlotData{
+    public u32 value = 0u;
+}
+
+[gpu_kernel(1)]
+void SlotHandles(mut GpuSpan<u32> dst, in u64 slot){
+    const GpuRawBuffer raw(slot);
+    const GpuRawBuffer rawCopy(raw);
+    const auto rw = GpuRWRawBuffer(slot);
+    const GpuTexture2D<f32x4> texture(slot);
+    const auto textureCopy = GpuTexture2D<f32x4>(texture);
+    const auto image = GpuRWTexture2D<f32x4>(slot);
+    const GpuConstant<SlotData> constants(slot);
+    const auto state = GpuSampler(slot);
+    const GpuSamplerComparison comparison(slot);
+    const auto scene = GpuAccelStruct(slot);
+    u32 mask = 0u;
+    if(rawCopy.valid()) mask |= 1u;
+    if(rw.valid()) mask |= 2u;
+    if(textureCopy.valid()) mask |= 4u;
+    if(image.valid()) mask |= 8u;
+    if(constants.valid()) mask |= 16u;
+    if(state.valid()) mask |= 32u;
+    if(comparison.valid()) mask |= 64u;
+    if(scene.valid()) mask |= 128u;
+    dst[0u] = mask;
+}
+
+[gpu_kernel(1)]
+void SlotEffects(mut GpuSpan<u32> dst){
+    u32 index = 0u;
+    const GpuBuffer<u32> buffer(NextViewIndex(index));
+    const auto view = GpuSpan<u32>(2u, NextViewIndex(index), 0u);
+    const GpuRawBuffer raw(NextViewIndex(index));
+    dst[0u] = index;
+    dst[1u] = view.size();
+    if(buffer.valid() && raw.valid())
+        dst[1u] += 1u;
+}
+
+[gpu_kernel(1)]
+void SlotViews(mut GpuSpan<u32> dst, in u64 slot, in i64 count, in i64 offset){
+    const GpuBuffer<u32> buffer(slot);
+    const auto copy = GpuBuffer<u32>(buffer);
+    const GpuBuffer<u32> another(copy);
+    if(another.valid())
+        dst[4u] = another[0u];
+    else
+        dst[4u] = 0u;
+    const GpuSpan<u32> direct(slot, count, offset);
+    const auto expression = GpuSpan<u32>(slot, count, offset);
+    dst[0u] = direct.size();
+    dst[1u] = expression.size();
+    if(direct.valid() && expression.valid())
+        dst[2u] = 1u;
+    else
+        dst[2u] = 0u;
+    if(!direct.empty())
+        dst[3u] = direct[0u];
+}
+
 [gpu_kernel(1)]
 void WideViews(in GpuSpan<u32> src, mut GpuSpan<u32> dst, in u64 first, in i64 length){
     const GpuSpan<u32> part(src, length, first);
@@ -288,7 +349,7 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
     compile_slang_spirv(compiler, root / "execution.adhd.slangi", "compute", "RoundedKernel", emit_directly=True)
     slangi = root / "execution.adhd.slangi"
     compile_slang_spirv(compiler, slangi, "compute", "FusedKernel", emit_directly=True)
-    for entry in ("GpuFor_ByteIndex_0", "GpuFor_SignedIndex_0", "NumericKernel", "NumericViews", "TestViews", "WideViews", "MappedViews"):
+    for entry in ("GpuFor_ByteIndex_0", "GpuFor_SignedIndex_0", "NumericKernel", "NumericViews", "TestViews", "WideViews", "MappedViews", "SlotViews", "SlotEffects", "SlotHandles"):
         compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True)
     numeric_entries = re.findall(r"void (NumericTemplate__f32__\w+)\(", slangi.read_text(encoding="utf-8"))
     if len(numeric_entries) != 1:
@@ -327,6 +388,20 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
         ("auto read = src.subspan(0u, 1u); read[0u] = 1u;", "cannot mutate 'const' variable"),
         ("GpuSpan<f32> read(src, 2u, 4u);", "must preserve the source element type"),
         ("const auto read = src.subspan(-1, 4u);", "GPU view offsets and lengths"),
+        ("GpuSpan<u32> read(1u);", "slot-based GpuSpan requires"),
+        ("GpuBuffer<u32> read(4294967297ull);", "GPU view offsets and lengths"),
+        ("GpuBuffer<u32> read(src); read[0u] = 2u;", "cannot mutate 'const' variable"),
+        ("auto read = GpuBuffer<u32>(src); read[0u] = 2u;", "cannot mutate 'const' variable"),
+        ("GpuBuffer<f32> read(src);", "must preserve the source element type"),
+        ("GpuBuffer<u32> read(src.subspan(1u, 2u));", "GPU resource requires a slot"),
+        ("GpuRawBuffer read(4294967297ull);", "GPU slot indices"),
+        ("const auto read = GpuTexture2D<f32x4>(-1);", "GPU slot indices"),
+        ("GpuSampler state(4294967297ull);", "GPU slot indices"),
+        ("GpuRawBuffer read(src);", "GPU resource requires a slot"),
+        ("GpuSpan<u32> read(1u, 2u, 3u, 4u);", "slot-based GpuSpan requires"),
+        ("GpuSpan<u32> read(1u, -1);", "GPU view offsets and lengths"),
+        ("const auto read = GpuSpan<u32>(4294967297ull, 1u);", "GPU view offsets and lengths"),
+        ("GpuSpan<u32> read(1u, 2u, 4294967297ull);", "GPU view offsets and lengths"),
         ("const auto read = src.subspan(0u, 4294967297ull);", "GPU view offsets and lengths"),
         ("GpuSpan<u32> read(src, 2u, 1.0f);", "GPU view offsets and lengths"),
         ("WriteFirst(src.subspan(0u, 1u));", "cannot pass a read-only GPU view"),
@@ -435,6 +510,56 @@ int main(){
     checkWide(4294967296ull, 3ll, 0u, 0u);
     checkWide(0ull, 4294967297ll, 0u, 0u);
     checkWide(0ull, -1ll, 0u, 0u);
+    SlotEffectsGpuKernel::RunCpu(1u, Span<u32>(viewWords, 2u));
+    assert(viewWords[0u] == 3u && viewWords[1u] == 0u);
+    {
+        GpuCpuBindlessTable table;
+        assert(table.bindBuffer(2u, Span<const u32>(sourceWords, 4u)));
+        u8 bytes[4]{};
+        Float4 pixel[1]{};
+        SlotData data{};
+        GpuCpuAccelTriangle triangle{};
+        assert(table.bindRawBuffer(1u, Span<u8>(bytes, 4u)));
+        assert(!table.bindRawBuffer(4294967297ull, Span<u8>{}));
+        assert(!table.bindTexture2D(4294967297ull, GpuCpuTexture2D<Float4>(pixel, 1u, 1u)));
+        assert(!table.bindSampler(0xffffffffu, GpuCpuSampler{}));
+        assert(table.bindTexture2D(1u, GpuCpuTexture2D<Float4>(pixel, 1u, 1u)));
+        assert(table.bindConstant(1u, data));
+        assert(table.bindSampler(1u, GpuCpuSampler(GpuSampler(1u))));
+        assert(table.bindSamplerComparison(1u, GpuCpuSamplerComparison(GpuSamplerComparison(1u))));
+        assert(table.bindAccelStruct(1u, GpuCpuAccelStruct(Span<const GpuCpuAccelTriangle>(&triangle, 1u))));
+        GpuCpuBindlessScope scope(table);
+        const auto checkHandles = [&](const u64 slot, const u32 expected){
+            SlotHandlesGpuKernel::RunCpu(1u, Span<u32>(viewWords, 1u), slot);
+            assert(viewWords[0] == expected);
+        };
+        checkHandles(1ull, 255u);
+        checkHandles(4294967297ull, 0u);
+        checkHandles(0xffffffffull, 0u);
+        SlotEffectsGpuKernel::RunCpu(1u, Span<u32>(viewWords, 2u));
+        assert(viewWords[0u] == 3u && viewWords[1u] == 2u);
+        const auto checkSlot = [&](const u64 slot, const i64 count, const i64 offset, const u32 expected, const b8 valid){
+            SlotViewsGpuKernel::RunCpu(1u, Span<u32>(viewWords, 5u), slot, count, offset);
+            assert(viewWords[4] == (slot == 2u ? sourceWords[0u] : 0u));
+            assert(viewWords[0] == expected && viewWords[1] == expected && viewWords[2] == u32(valid));
+            if(expected)
+                assert(viewWords[3] == sourceWords[offset / 4]);
+        };
+        checkSlot(2u, 3, 4, 3u, true);
+        checkSlot(2u, 8, 8, 2u, true);
+        checkSlot(2u, 0, 0, 0u, true);
+        checkSlot(2u, 8, 16, 0u, true);
+        checkSlot(2u, 1, 20, 0u, false);
+        checkSlot(2u, -1, 0, 0u, false);
+        checkSlot(2u, 1, -4, 0u, false);
+        checkSlot(2u, 4294967297ll, 0, 0u, false);
+        checkSlot(2u, 1, 4294967296ll, 0u, false);
+        checkSlot(4294967298ull, 1, 0, 0u, false);
+        MappedViewEntry entries[2]{};
+        assert(table.bindBuffer(3u, Span<MappedViewEntry>(entries, 2u)));
+        assert(!AdhdCpuSpanValid(table.resolveSpan<MappedViewEntry>(3u, 1u, 4u)));
+        assert(table.resolveSpan<MappedViewEntry>(3u, 1u, 12u).data() == entries + 1u);
+    }
     const auto mapped = MakeGpuCpuMappedSpan<u64>(Span<const u32>(sourceWords, 4u),
         +[](const u32& value, b8)noexcept -> u64{ return value; }, false);
     const auto mappedTail = AdhdCpuByteSubspan(mapped, 2u, 4u);
@@ -447,6 +572,18 @@ int main(){
     u32 mappedResults[2]{};
     MappedViewsGpuKernel::RunCpu(1u, Span<const MirrorViewEntry>(mirror, 3u), Span<u32>(mappedResults, 2u));
     assert(mappedResults[0] == 24u && mappedResults[1] == viewWords[0]);
+    static_assert(!GpuBuffer<u32>(4294967298ull).valid());
+    static_assert(!GpuRawBuffer(4294967297ull).valid());
+    static_assert(!GpuTexture2D<Float4>(4294967297ull).valid());
+    static_assert(!GpuSampler(4294967297ull).valid());
+    static_assert(!GpuConstant<SlotData>(4294967297ull).valid());
+    static_assert(!GpuAccelStruct(4294967297ull).valid());
+    static_assert(GpuPtr<u32>(4294967297ull).address == 4294967297ull);
+    static_assert(!GpuSpan<u32>(4294967298ull, 1u).valid());
+    static_assert(!GpuSpan<u32>(2u, 4294967297ull).valid());
+    static_assert(!GpuSpan<u32>(2u, 1u, 4294967296ull).valid());
+    static_assert(!GpuSpan<MappedViewEntry>(2u, 1u, 4u).valid());
+    static_assert(GpuSpan<u32>(2u, 0u).valid());
     constexpr GpuSpan<u32> baseView(7u, 5u, 12u);
     constexpr auto tail = baseView.subspan(2u, 9u);
     static_assert(tail.slot == 7u && tail.byteOffset == 20u && tail.size() == 3u);

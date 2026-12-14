@@ -16,11 +16,6 @@ extern void VisitMutableMappedValues<V>(mut auto values, in auto visitor);
 
 extern Expected<u32> AlignU32PowerOfTwoChecked(in isize a0, in isize a1);
 
-[cpp_name("::AlignUpCheckedSize")]
-extern Expected<usize> AlignUpChecked(in isize a0, in isize a1);
-
-extern Expected<usize> AlignUpCheckedSize(in isize a0, in isize a1);
-
 extern void AssignVector(mut auto a0, in auto a1);
 
 extern void CompactByMask(in Span<u8> a0, mut auto a1);

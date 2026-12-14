@@ -363,7 +363,7 @@ void VerifyAdhdCompiler_ByteBuiltinsCheckContainerTypesAndAlignmentUsesSize(){
     ASSERT_TRUE(Compile(s_Valid, "byte_builtins.adhd", arena.arena, valid));
     const StringView validHdr = GeneratedHeaderView(valid);
     const StringView validSrc = GeneratedSourceView(valid);
-    EXPECT_TRUE(validHdr.find("::AlignUpCheckedSize(") != usize.max || validSrc.find("::AlignUpCheckedSize(") != usize.max);
+    EXPECT_TRUE(validHdr.find("::AlignUpChecked(") != usize.max || validSrc.find("::AlignUpChecked(") != usize.max);
 
     ExpectCompileFails(arena, "u32 F(in Span<u32> b){ return ReadPartialU32LittleEndian(b, 0u); }", "bad_byte_builtins.adhd");
     ExpectCompileFails(arena, "void F(in f32 v, mut FixedVector<u32, 8u> b){ WriteF32LittleEndianAt(v, 0u, b); }", "bad_byte_builtins.adhd");

@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SharedNumericRows = 17u;
+const u32 s_SharedNumericRows = 20u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -96,6 +96,13 @@ void SharedNumericParityKernel(
     partial.xw += one.yz;
     partial.yz = partial.zy;
     results[base + 16u] = f32x4(cast<f32>(partial.x), cast<f32>(partial.y), cast<f32>(partial.z), cast<f32>(partial.w));
+
+    const VectorSingle divisor = Abs(a) + 1.0f;
+    results[base + 17u] = f32x4(cast<f32>(All(a.xy)), cast<f32>(Any(a.xy - a)), cast<f32>(IsFinite(a.xy / divisor.xy)), cast<f32>(IsNaN(a.xy / divisor.xy)));
+    results[base + 18u] = f32x4(Select(pair, 7.0f, a));
+    const auto codes = Select(pair, 3u, 5u);
+    const VectorSingle flags = Select(triple, 1.0f, 0.0f);
+    results[base + 19u] = f32x4(cast<f32>(codes.x), cast<f32>(codes.y), flags.z, flags.w);
 }
 
 void VerifySharedNumericCpuGpuParity(){
@@ -169,6 +176,18 @@ void VerifySharedNumericCpuGpuParity(){
         EXPECT_EQ(cpu[11u].y, 2.0f);
         EXPECT_EQ(cpu[11u].z, 2.0f);
         EXPECT_EQ(cpu[11u].w, 0.0f);
+        EXPECT_EQ(cpu[17u].x, 1.0f);
+        EXPECT_EQ(cpu[17u].y, 0.0f);
+        EXPECT_EQ(cpu[17u].z, 1.0f);
+        EXPECT_EQ(cpu[17u].w, 0.0f);
+        EXPECT_EQ(cpu[18u].x, 7.0f);
+        EXPECT_EQ(cpu[18u].y, 1.5f);
+        EXPECT_EQ(cpu[18u].z, -2.0f);
+        EXPECT_EQ(cpu[18u].w, 0.25f);
+        EXPECT_EQ(cpu[19u].x, 3.0f);
+        EXPECT_EQ(cpu[19u].y, 5.0f);
+        EXPECT_EQ(cpu[19u].z, 1.0f);
+        EXPECT_EQ(cpu[19u].w, 0.0f);
         EXPECT_EQ(cpu[2u * s_SharedNumericRows + 9u].x, 0.0f);
         const u32 last = count - 1u;
         EXPECT_EQ(cpu[last * s_SharedNumericRows + 8u].z, -0.5f);

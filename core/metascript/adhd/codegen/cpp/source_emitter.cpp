@@ -885,41 +885,6 @@ void SourceEmitter::emitCpuBindlessHandleResolveCpp(
     const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     const TypeRef* elemType = (!eff.templateArgs.empty() && eff.templateArgs[0].type) ? eff.templateArgs[0].type : nullptr;
 
-    if((hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer) && elemType){
-        if(GpuPartitionAnalyzer::ContainsGpuHandleField(*elemType, m_symbols, false)){
-            out.append("([&]()noexcept{ auto __adhd_tbl = ::GpuCpuBindlessTable::Current(); auto __adhd_base = __adhd_tbl ? __adhd_tbl->");
-            if(hk == GpuHandleKind::Span){
-                out.append("resolveSpan<const ");
-                m_typeEmitter.emitTypeCpp(out, *elemType);
-                out.append(">(").append(slotOrAddrExpr).append(", ").append(countExpr).append(", ").append(byteOffsetExpr).append(")");
-            }
-            else{
-                out.append("resolveBuffer<const ");
-                m_typeEmitter.emitTypeCpp(out, *elemType);
-                out.append(">(").append(slotOrAddrExpr).append(")");
-            }
-            out.append(" : ::Span<const ");
-            m_typeEmitter.emitTypeCpp(out, *elemType);
-            out.append(">{}; return ::MakeGpuCpuMappedSpan<");
-            emitCpuRunnerTypeCpp(out, *elemType, false);
-            out.append(">(__adhd_base, +[](const ");
-            m_typeEmitter.emitTypeCpp(out, *elemType);
-            out.append("& __adhd_e, const ::b8 __adhd_par)noexcept{ return ");
-            emitCpuRunnerTypeCpp(out, *elemType, false);
-            out.append("::FromSlotStruct(__adhd_e, __adhd_par); }, ").append(isParallelExpr).append("); }())");
-            return;
-        }
-        out.append("(::GpuCpuBindlessTable::Current() ? ::GpuCpuBindlessTable::Current()->");
-        out.append(hk == GpuHandleKind::Span ? "resolveSpan<" : "resolveBuffer<");
-        emitCpuQualifiedElementCpp(out, *elemType, allowMutCond);
-        out.append(">(").append(slotOrAddrExpr);
-        if(hk == GpuHandleKind::Span)
-            out.append(", ").append(countExpr).append(", ").append(byteOffsetExpr);
-        out.append(") : ::Span<");
-        emitCpuQualifiedElementCpp(out, *elemType, allowMutCond);
-        out.append(">{})");
-        return;
-    }
     if(hk == GpuHandleKind::Ptr && elemType){
         if(GpuPartitionAnalyzer::ContainsGpuHandleField(*elemType, m_symbols, false)){
             out.append("::GpuCpuMappedPtr<");
@@ -936,52 +901,64 @@ void SourceEmitter::emitCpuBindlessHandleResolveCpp(
         out.append(">(").append(slotOrAddrExpr).append(", ").append(isParallelExpr).append(")");
         return;
     }
-    if(hk == GpuHandleKind::Constant && elemType){
-        if(GpuPartitionAnalyzer::ContainsGpuHandleField(*elemType, m_symbols, false)){
-            out.append("([&]()noexcept{ auto __adhd_tbl = ::GpuCpuBindlessTable::Current(); auto __adhd_c = __adhd_tbl ? __adhd_tbl->resolveConstant<");
+    const b8 typed = (hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer) && elemType;
+    const b8 constant = hk == GpuHandleKind::Constant && elemType;
+    const b8 texture = BuiltinTypeSemantics::IsGpuHandleCpuTextureCompatible(hk) && elemType;
+    if(typed || constant || texture || hk == GpuHandleKind::RawBuffer || hk == GpuHandleKind::RWRawBuffer
+        || hk == GpuHandleKind::Sampler || hk == GpuHandleKind::SamplerComparison || hk == GpuHandleKind::AccelStruct){
+        const b8 mapped = (typed || constant) && GpuPartitionAnalyzer::ContainsGpuHandleField(*elemType, m_symbols, false);
+        if(mapped && typed){
+            out.append("::MakeGpuCpuMappedSpan<");
+            emitCpuRunnerTypeCpp(out, *elemType, false);
+            out.append(">(");
+        }
+        else if(mapped)
+            out.append("([&]()noexcept{ auto __adhd_c = ");
+
+        out.append("::GpuCpuBindlessTable::ResolveCurrent<&::GpuCpuBindlessTable::");
+        if(typed){
+            out.append(hk == GpuHandleKind::Span ? "resolveSpan<" : "resolveBuffer<");
+            emitCpuQualifiedElementCpp(out, *elemType, mapped ? MStringView("false") : allowMutCond);
+            out.push_back('>');
+        }
+        else if(constant){
+            out.append("resolveConstant<");
             m_typeEmitter.emitTypeCpp(out, *elemType);
-            out.append(">(").append(slotOrAddrExpr).append(") : ::GpuCpuConstant<");
+            out.push_back('>');
+        }
+        else if(texture)
+            emitCpuTextureTypeCpp(out, hk, *elemType, true);
+        else if(hk == GpuHandleKind::RawBuffer)
+            out.append("resolveRawBuffer");
+        else if(hk == GpuHandleKind::RWRawBuffer)
+            out.append("resolveRWRawBuffer");
+        else if(hk == GpuHandleKind::Sampler)
+            out.append("resolveSampler");
+        else if(hk == GpuHandleKind::SamplerComparison)
+            out.append("resolveSamplerComparison");
+        else
+            out.append("resolveAccelStruct");
+        out.append(">(").append(slotOrAddrExpr);
+        if(hk == GpuHandleKind::Span)
+            out.append(", ").append(countExpr).append(", ").append(byteOffsetExpr);
+        else if(hk == GpuHandleKind::RWRawBuffer)
+            out.append(", ").append(isParallelExpr);
+        out.push_back(')');
+
+        if(mapped && typed){
+            out.append(", +[](const ");
             m_typeEmitter.emitTypeCpp(out, *elemType);
-            out.append(">{}; ");
+            out.append("& __adhd_e, const ::b8 __adhd_par)noexcept{ return ");
+            emitCpuRunnerTypeCpp(out, *elemType, false);
+            out.append("::FromSlotStruct(__adhd_e, __adhd_par); }, ").append(isParallelExpr).append(")");
+        }
+        else if(mapped){
+            out.append("; ");
             emitCpuRunnerTypeCpp(out, handleType, true);
             out.append(" __adhd_r{}; if(__adhd_c.valid()){ __adhd_r.value = ");
             emitCpuRunnerTypeCpp(out, *elemType, true);
             out.append("::FromSlotStruct(__adhd_c.load(), ").append(isParallelExpr).append("); __adhd_r.isValid = true; } return __adhd_r; }())");
-            return;
         }
-        out.append("(::GpuCpuBindlessTable::Current() ? ::GpuCpuBindlessTable::Current()->resolveConstant<");
-        m_typeEmitter.emitTypeCpp(out, *elemType);
-        out.append(">(").append(slotOrAddrExpr).append(") : ::GpuCpuConstant<");
-        m_typeEmitter.emitTypeCpp(out, *elemType);
-        out.append(">{})");
-        return;
-    }
-    if(hk == GpuHandleKind::RawBuffer){
-        out.append("(::GpuCpuBindlessTable::Current() ? ::GpuCpuBindlessTable::Current()->resolveRawBuffer(").append(slotOrAddrExpr).append(") : ::GpuCpuRawBuffer{})");
-        return;
-    }
-    if(hk == GpuHandleKind::RWRawBuffer){
-        out.append("(::GpuCpuBindlessTable::Current() ? ::GpuCpuBindlessTable::Current()->resolveRWRawBuffer(").append(slotOrAddrExpr).append(", ").append(isParallelExpr).append(") : ::GpuCpuRWRawBuffer{})");
-        return;
-    }
-    if(BuiltinTypeSemantics::IsGpuHandleCpuTextureCompatible(hk) && elemType){
-        out.append("(::GpuCpuBindlessTable::Current() ? ::GpuCpuBindlessTable::Current()->");
-        emitCpuTextureTypeCpp(out, hk, *elemType, true);
-        out.append("(").append(slotOrAddrExpr).append(") : ");
-        emitCpuTextureTypeCpp(out, hk, *elemType);
-        out.append("{})");
-        return;
-    }
-    if(hk == GpuHandleKind::Sampler){
-        out.append("(::GpuCpuBindlessTable::Current() ? ::GpuCpuBindlessTable::Current()->resolveSampler(").append(slotOrAddrExpr).append(") : ::GpuCpuSampler{})");
-        return;
-    }
-    if(hk == GpuHandleKind::SamplerComparison){
-        out.append("(::GpuCpuBindlessTable::Current() ? ::GpuCpuBindlessTable::Current()->resolveSamplerComparison(").append(slotOrAddrExpr).append(") : ::GpuCpuSamplerComparison{})");
-        return;
-    }
-    if(hk == GpuHandleKind::AccelStruct){
-        out.append("(::GpuCpuBindlessTable::Current() ? ::GpuCpuBindlessTable::Current()->resolveAccelStruct(").append(slotOrAddrExpr).append(") : ::GpuCpuAccelStruct{})");
         return;
     }
     emitCpuRunnerTypeCpp(out, eff, allowMutCond != "false");

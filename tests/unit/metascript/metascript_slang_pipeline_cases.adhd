@@ -436,7 +436,7 @@ void VerifyAdhdCompiler_Wave1BPerStageCookAttrsAndTypedVariants(){
         EXPECT_NE(src.find("SameGfxPipe::FragmentVariantName("), usize.max);
         EXPECT_NE(src.find("SameKGpuKernel::Dispatch(cmd, m, q,"), usize.max);
         EXPECT_NE(src.find("SameCompPipe::DispatchGroups(cmd, SameCompPipe::Pass::Full,"), usize.max);
-        EXPECT_NE(src.find("SameGfxPipe::Draw(cmd, SameGfxPipe::FsAlpha::V0, SameGfxPipe::Shared::V1, SameGfxPipe::VsSkin::V1,"), usize.max);
+        EXPECT_NE(src.find("SameGfxPipe::Draw(__adhd_cmd, SameGfxPipe::FsAlpha::V0, SameGfxPipe::Shared::V1, SameGfxPipe::VsSkin::V1,"), usize.max);
         EXPECT_NE(src.find("SameCompPipe::GraphDispatchGroups(pass, SameCompPipe::Pass::Fast,"), usize.max);
     }
 
@@ -459,7 +459,7 @@ void VerifyAdhdCompiler_Wave1BPerStageCookAttrsAndTypedVariants(){
         EXPECT_NE(src.find("GfxPipe::VertexVariantName("), usize.max);
         EXPECT_NE(src.find("ComputeKGpuKernel::Dispatch(cmd,"), usize.max);
         EXPECT_NE(src.find("CompPipe::DispatchGroups(cmd,"), usize.max);
-        EXPECT_NE(src.find("GfxPipe::Draw(cmd,"), usize.max);
+        EXPECT_NE(src.find("GfxPipe::Draw(__adhd_cmd,"), usize.max);
         EXPECT_NE(src.find("CompPipe::GraphDispatchGroups(pass,"), usize.max);
     }
 }

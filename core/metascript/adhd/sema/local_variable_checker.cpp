@@ -208,6 +208,12 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
     if(stmt.varType && stmt.varType->isAuto && stmt.expr && stmt.expr->kind != ExprKind::Lambda){
         info.inferredTypeName = m_checker.inferExprTypeName(ownerClass, &method, *stmt.expr, scope);
         const TypeRef* exprTypeRef = m_checker.inferExprTypeRef(ownerClass, &method, *stmt.expr, scope);
+        if(!exprTypeRef && (BuiltinTypeSemantics::IsScalarType(info.inferredTypeName) || FindBuiltinUnalignedVectorType(info.inferredTypeName))){
+            TypeRef* inferred = AllocateAstNode<TypeRef>(m_checker.m_arena);
+            inferred->name = info.inferredTypeName;
+            inferred->span = stmt.varType->span;
+            exprTypeRef = inferred;
+        }
         const MStringView effectiveAutoName = exprTypeRef
             ? m_checker.m_symbols.resolveBaseTypeName(exprTypeRef->name)
             : info.inferredTypeName;
@@ -247,9 +253,11 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         stmt.isConst = true;
     if(stmt.isCtorInit && stmt.varType){
         const TypeRef* view = m_checker.m_symbols.unwrapTypeAlias(stmt.varType);
-        if(view && view->name == "GpuSpan" && !view->templateArgs.empty()
-            && !m_checker.checkGpuSpanView(ownerClass, method, view->templateArgs[0].type, stmt.arguments, scope, stmt.isConst, errors))
-            ok = false;
+        if(view && BuiltinTypeSemantics::IsGpuSlotHandle(BuiltinTypeSemantics::ClassifyGpuHandleType(view->name))){
+            const TypeRef* element = view->templateArgs.empty() ? nullptr : view->templateArgs[0].type;
+            if(!m_checker.checkGpuTypedView(ownerClass, method, view->name, element, stmt.arguments, scope, stmt.isConst, errors))
+                ok = false;
+        }
     }
     info.mode = varRefMode;
     info.declStmt = &stmt;

@@ -312,12 +312,55 @@ struct ResourceRange{
     u64 begin = 0u;
     u64 end = Limit<u64>::s_Max;
     b8 dynamic = false;
+    ResourceRange* next = nullptr;
+
+    void append(MetaArena& arena, const ResourceRange& value){
+        for(const ResourceRange* src = &value; src && src->owner; src = src->next){
+            ResourceRange* tail = this;
+            while(tail->owner){
+                if(tail->owner == src->owner && tail->begin == src->begin && tail->end == src->end && tail->dynamic == src->dynamic)
+                    break;
+                if(!tail->next)
+                    tail->next = ::new(arena.allocate(alignof(ResourceRange), sizeof(ResourceRange))) ResourceRange{};
+                tail = tail->next;
+            }
+            if(!tail->owner){
+                *tail = *src;
+                tail->next = nullptr;
+            }
+        }
+    }
+
+    template<typename Predicate>
+    [[nodiscard]] b8 any(const Predicate& matches)const{
+        for(const ResourceRange* option = this; option; option = option->next){
+            if(matches(*option))
+                return true;
+        }
+        return false;
+    }
 
     [[nodiscard]] b8 disjoint(const ResourceRange& rhs)const noexcept{
         return begin == end || rhs.begin == rhs.end || end <= rhs.begin || rhs.end <= begin;
     }
 
     void slice(const Expr* offset, const Expr* count, const SymbolTable& symbols, const b8 fromEnd = false){
+        for(ResourceRange* option = this; option; option = option->next)
+            option->sliceOne(offset, count, symbols, fromEnd);
+    }
+
+    void selectElement(const b8 last = false)noexcept{
+        for(ResourceRange* option = this; option; option = option->next){
+            if(option->dynamic || option->begin == option->end)
+                continue;
+            if(!last)
+                option->end = option->begin + 1u;
+            else if(option->end != Limit<u64>::s_Max)
+                option->begin = option->end - 1u;
+        }
+    }
+
+    void sliceOne(const Expr* offset, const Expr* count, const SymbolTable& symbols, const b8 fromEnd){
         i64 start = 0;
         i64 length = 0;
         if((offset && (!TryEvaluateExprConstant(offset, symbols, start) || start < 0))
@@ -352,14 +395,16 @@ struct ResourceRange{
     }
 
     void compose(const ResourceRange& relative)noexcept{
-        dynamic |= relative.dynamic;
-        if(!dynamic && relative.begin <= end - begin){
-            if(relative.end < end - begin)
-                end = begin + relative.end;
-            begin += relative.begin;
+        for(ResourceRange* option = this; option; option = option->next){
+            option->dynamic |= relative.dynamic;
+            if(option->dynamic || relative.begin > option->end - option->begin){
+                option->dynamic = true;
+                continue;
+            }
+            if(relative.end < option->end - option->begin)
+                option->end = option->begin + relative.end;
+            option->begin += relative.begin;
         }
-        else
-            dynamic = true;
     }
 };
 
@@ -385,11 +430,157 @@ struct ResourceRange{
         || BuiltinTypeSemantics::IsGpuDualTextureCubeTypeName(name);
 }
 
-[[nodiscard]] ResourceRange TraceRange(const Expr* expr, const SymbolTable& symbols, const b8 pointer = false){
+[[nodiscard]] const Expr* InvokedLambda(const Expr& expr){
+    if(expr.kind != ExprKind::Call || !expr.lhs || expr.resolvedCallee)
+        return nullptr;
+    const Expr* fn = expr.lhs->resolvedLocalDecl ? Initializer(*expr.lhs->resolvedLocalDecl) : expr.lhs;
+    return fn && fn->kind == ExprKind::Lambda ? fn : nullptr;
+}
+
+[[nodiscard]] ResourceRange ProjectMember(MetaArena& arena, const ResourceRange& view, const ResourceRange& receivers){
+    const Expr* base = view.owner;
+    if(!receivers.owner || (!receivers.next && receivers.owner == base->lhs))
+        return view;
+    ResourceRange projected;
+    for(const ResourceRange* receiver = &receivers; receiver; receiver = receiver->next){
+        Expr* member = AllocateAstNode<Expr>(arena);
+        member->kind = base->kind == ExprKind::Index ? ExprKind::Index : ExprKind::MemberAccess;
+        member->text = base->text;
+        member->lhs = const_cast<Expr*>(receiver->owner);
+        member->rhs = base->rhs;
+        member->span = base->span;
+        member->cachedTypeRef = base->cachedTypeRef;
+        projected.append(arena, { member, view.begin, view.end, view.dynamic });
+    }
+    return projected;
+}
+
+struct CallBinding;
+
+[[nodiscard]] ResourceRange TraceRange(const Expr* expr, const SymbolTable& symbols, b8 pointer = false, const CallBinding* active = nullptr);
+
+struct CallBinding{
+    const Expr& call;
+    const MethodDecl* method;
+    const CallBinding* outer;
+    const Expr* lambda = nullptr;
+
+    [[nodiscard]] static ResourceRange resolve(MetaArena& arena, const SymbolTable& symbols, ResourceRange view, const CallBinding* binding, const CallBinding* active = nullptr){
+        const Expr* base = view.owner;
+        if(!binding || !base)
+            return view;
+        if(view.next){
+            ResourceRange mapped;
+            for(const ResourceRange* option = &view; option; option = option->next){
+                ResourceRange single = *option;
+                single.next = nullptr;
+                mapped.append(arena, resolve(arena, symbols, single, binding, active));
+            }
+            return mapped;
+        }
+        const Expr& call = binding->call;
+        if(base->kind == ExprKind::Identifier && !base->resolvedLocalDecl){
+            const auto& params = binding->lambda ? binding->lambda->lambdaParams : binding->method->params;
+            for(usize i = 0u; i < params.size() && i < call.arguments.size(); ++i){
+                if(params[i].name != base->text)
+                    continue;
+                ResourceRange actual = TraceRange(call.arguments[i], symbols, false, active);
+                actual.compose(view);
+                return resolve(arena, symbols, actual, binding->outer, active);
+            }
+            if(binding->lambda){
+                for(const LambdaCapture& cap : binding->lambda->lambdaCaptures){
+                    if(cap.name != base->text || cap.isThisCapture || cap.isGlobalConstant)
+                        continue;
+                    if(cap.mode != ParamPassingMode::Mut && !IsBorrowedBuffer(ExprTypeName(*base, symbols)))
+                        break;
+                    Expr* source = AllocateAstNode<Expr>(arena);
+                    source->kind = ExprKind::Identifier;
+                    source->text = cap.name;
+                    source->span = cap.span;
+                    source->cachedTypeRef = cap.capturedType;
+                    source->resolvedLocalDecl = cap.resolvedDecl;
+                    ResourceRange actual = TraceRange(source, symbols, false, active);
+                    actual.compose(view);
+                    return resolve(arena, symbols, actual, binding->outer, active);
+                }
+            }
+        }
+        if(base->kind == ExprKind::ThisMember && call.lhs && call.lhs->kind == ExprKind::MemberAccess)
+            return ProjectMember(arena, view, resolve(arena, symbols, TraceRange(call.lhs->lhs, symbols, false, active), binding->outer, active));
+        if(base->kind == ExprKind::MemberAccess || base->kind == ExprKind::Index)
+            return ProjectMember(arena, view, resolve(arena, symbols, TraceRange(base->lhs, symbols, false, active), binding, active));
+        return view;
+    }
+};
+
+[[nodiscard]] b8 KnownBoolean(const Expr* expr, const SymbolTable& symbols, i64& value);
+[[nodiscard]] b8 SkipsLoopBody(const Stmt& stmt, const SymbolTable& symbols);
+
+[[nodiscard]] ResourceRange ReturnedRanges(const Expr& call, const SymbolTable& symbols, const b8 pointer, const CallBinding* active){
+    const MethodDecl* callee = call.resolvedCallee;
+    for(const CallBinding* caller = active; caller; caller = caller->outer){
+        if(caller->method == callee)
+            return { &call };
+    }
+    const CallBinding nested{ call, callee, active };
+    const CallBinding frame{ call, callee, nullptr };
+    MetaArena& arena = symbols.arena();
+    ResourceRange result;
+    const auto collect = [&](const auto& self, const Span<Stmt* const> body) -> b8{
+        for(const Stmt* stmt : body){
+            if(!stmt)
+                continue;
+            if(stmt->kind == StmtKind::Return){
+                const ResourceRange returned = TraceRange(stmt->expr, symbols, pointer, &nested);
+                result.append(arena, CallBinding::resolve(arena, symbols, returned, &frame, &nested));
+                return false;
+            }
+            if(stmt->kind == StmtKind::If){
+                const Expr* condition = stmt->condition;
+                const b8 negated = condition && condition->kind == ExprKind::Unary && condition->op == TokenType::Bang;
+                if(negated)
+                    condition = condition->lhs ? condition->lhs : condition->rhs;
+                const ResourceRange bound = CallBinding::resolve(arena, symbols, { condition }, &nested, &nested);
+                i64 value = 0;
+                const b8 known = !bound.next && KnownBoolean(bound.owner, symbols, value);
+                const b8 taken = (value != 0) != negated;
+                const b8 thenContinues = (!known || taken) && self(self, stmt->statements);
+                const b8 elseContinues = (!known || !taken) && self(self, stmt->elseStatements);
+                if(!thenContinues && !elseContinues)
+                    return false;
+            }
+            else if(stmt->kind == StmtKind::Block){
+                if(!self(self, stmt->statements))
+                    return false;
+            }
+            else if(stmt->kind == StmtKind::Switch){
+                b8 fallsThrough = false;
+                b8 hasDefault = false;
+                for(const SwitchCase& branch : stmt->switchCases){
+                    hasDefault |= branch.isDefault;
+                    fallsThrough |= self(self, branch.statements);
+                }
+                if(hasDefault && !fallsThrough)
+                    return false;
+            }
+            else if(IsSequentialLoopStmtKind(stmt->kind) && !SkipsLoopBody(*stmt, symbols))
+                self(self, stmt->statements);
+        }
+        return true;
+    };
+    collect(collect, callee->body);
+    return result.owner ? result : ResourceRange{ &call };
+}
+
+[[nodiscard]] ResourceRange TraceRange(const Expr* expr, const SymbolTable& symbols, const b8 pointer, const CallBinding* active){
+    const auto trace = [&](const Expr* source, const b8 asPointer = false){
+        return TraceRange(source, symbols, asPointer, active);
+    };
     if(!expr)
         return {};
     if(expr->kind == ExprKind::Cast && expr->lhs)
-        return TraceRange(expr->lhs, symbols, pointer);
+        return trace(expr->lhs, pointer);
     if(expr->kind == ExprKind::Identifier && expr->resolvedLocalDecl){
         const Stmt& decl = *expr->resolvedLocalDecl;
         const Expr* init = Initializer(decl);
@@ -397,35 +588,52 @@ struct ResourceRange{
         if(!init && type != "Array")
             return { expr };
         if(type == "Span"){
-            ResourceRange view = TraceRange(init, symbols, decl.isCtorInit && decl.arguments.size() > 1u);
+            ResourceRange view = trace(init, decl.isCtorInit && decl.arguments.size() > 1u);
             if(decl.isCtorInit && decl.arguments.size() > 1u)
                 view.slice(nullptr, decl.arguments[1], symbols);
             return view;
         }
         if(init && ((pointer && !IsHostContainer(type)) || symbols.resolveRefMode(decl.varType) != ParamPassingMode::None
             || (IsBorrowedBuffer(type) && (!decl.isCtorInit || decl.arguments.size() == 1u) && ExprTypeName(*init, symbols) == type)))
-            return TraceRange(init, symbols, pointer);
+            return trace(init, pointer);
         if(init && IsBorrowedBuffer(type) && init->kind == ExprKind::Call && init->lhs && init->lhs->kind == ExprKind::MemberAccess)
-            return TraceRange(init, symbols);
+            return trace(init);
         if(type == "Array" && decl.varType && decl.varType->templateArgs.size() > 1u){
             ResourceRange array{ expr };
             array.slice(nullptr, decl.varType->templateArgs[1].constantExpr, symbols);
             return array;
         }
     }
+    if((expr->kind == ExprKind::MemberAccess || expr->kind == ExprKind::Index) && expr->lhs){
+        const ResourceRange receivers = trace(expr->lhs);
+        if(receivers.next)
+            return ProjectMember(symbols.arena(), { expr }, receivers);
+    }
     if(pointer && expr->kind == ExprKind::Binary && (expr->op == TokenType::Plus || expr->op == TokenType::Minus)){
         const b8 reverse = expr->op == TokenType::Plus && expr->rhs && expr->rhs->kind == ExprKind::Call && expr->rhs->lhs && expr->rhs->lhs->text == "data";
-        ResourceRange view = TraceRange(reverse ? expr->rhs : expr->lhs, symbols, true);
-        if(expr->op == TokenType::Minus)
-            view.dynamic = true;
+        ResourceRange view = trace(reverse ? expr->rhs : expr->lhs, true);
+        if(expr->op == TokenType::Minus){
+            for(ResourceRange* option = &view; option; option = option->next)
+                option->dynamic = true;
+        }
         else
             view.slice(reverse ? expr->lhs : expr->rhs, nullptr, symbols);
         return view;
     }
     if(expr->kind == ExprKind::Call && expr->lhs){
+        const MethodDecl* callee = expr->resolvedCallee;
+        if(callee && callee->hasBody && !callee->body.empty() && callee->returnType
+            && (symbols.resolveRefMode(callee->returnType) != ParamPassingMode::None || IsBorrowedBuffer(ExprTypeName(*expr, symbols)))){
+            const ResourceRange returned = ReturnedRanges(*expr, symbols, pointer, active);
+            const MStringView resultType = ExprTypeName(*expr, symbols);
+            if(returned.next && (BuiltinTypeSemantics::IsGpuGraphPassTypeName(resultType)
+                || resultType == "GpuKernelCommandContext" || resultType == "GpuGraphicsCommandContext" || resultType == "GpuRayTracingCommandContext"))
+                return { expr };
+            return returned;
+        }
         const MStringView name = expr->lhs->text;
         if(expr->lhs->kind == ExprKind::Identifier && symbols.resolveBaseTypeName(name) == "Span" && !expr->arguments.empty()){
-            ResourceRange view = TraceRange(expr->arguments[0], symbols, expr->arguments.size() > 1u);
+            ResourceRange view = trace(expr->arguments[0], expr->arguments.size() > 1u);
             if(expr->arguments.size() > 1u)
                 view.slice(nullptr, expr->arguments[1], symbols);
             return view;
@@ -434,9 +642,9 @@ struct ResourceRange{
             const Expr* receiver = expr->lhs->lhs;
             if(name == "data" || name == "borrowSpan" || name == "borrowBuffer" || name == "borrowRaw"
                 || ((name == "gpuSrv" || name == "gpuUav") && receiver && BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(ExprTypeName(*receiver, symbols))))
-                return TraceRange(receiver, symbols);
+                return trace(receiver);
             if((name == "subspan" || name == "first" || name == "last") && !expr->arguments.empty()){
-                ResourceRange view = TraceRange(receiver, symbols);
+                ResourceRange view = trace(receiver);
                 if(name == "subspan")
                     view.slice(expr->arguments[0], expr->arguments.size() > 1u ? expr->arguments[1] : nullptr, symbols);
                 else
@@ -449,7 +657,8 @@ struct ResourceRange{
 }
 
 [[nodiscard]] const Expr* UnwrapLocalBorrow(const Expr* expr, const SymbolTable& symbols){
-    return TraceRange(expr, symbols).owner;
+    const ResourceRange range = TraceRange(expr, symbols);
+    return range.next ? expr : range.owner;
 }
 
 [[nodiscard]] const Stmt* LocalStorage(const Expr* expr, const SymbolTable& symbols){
@@ -551,35 +760,61 @@ using LaunchCounts = Array<const Expr*, 3u>;
     return counts;
 }
 
-void CollectWriteBackWaits(const WriteBackBlock& site, MetaArena& arena, MVector<const Expr*>& waits){
+void CollectWriteBackWaits(const WriteBackBlock& site, const Expr& destination, const SymbolTable& symbols, MVector<const Stmt*>& waits){
     const Stmt& launch = *site.statements[site.index];
     if(launch.name.empty())
         return;
 
-    MVector<MStringView> consumers(arena);
-    consumers.push_back(launch.name);
-    const auto joins = [&](const MStringView name){
-        for(const MStringView consumer : consumers){
-            if(consumer == name)
+    const ResourceRange dst = TraceRange(&destination, symbols);
+    const auto republishes = [&](const Stmt& next){
+        if(next.name.empty() || (!next.gpuForIsIndirect && !next.gpuForKnownNonempty) || !SameReceiver(next.gpuCommandExpr, launch.gpuCommandExpr, symbols))
+            return false;
+        for(usize i = 0u; i < next.arguments.size() && i < next.gpuForArgAdaptKind.size(); ++i){
+            const Expr* arg = next.arguments[i];
+            if(!arg || !GpuForArgAdaptKind::IsWriteBack(next.gpuForArgAdaptKind[i]))
+                continue;
+            if(arg->resolvedLocalDecl && arg->resolvedLocalDecl == destination.resolvedLocalDecl)
+                return true;
+            const ResourceRange view = TraceRange(arg, symbols);
+            if(!view.next && !dst.next && !view.dynamic && !dst.dynamic && view.begin == dst.begin && view.end == dst.end && SameReceiver(view.owner, dst.owner, symbols))
                 return true;
         }
         return false;
     };
+
+    MVector<const Stmt*> producers(symbols.arena());
+    producers.push_back(&launch);
+    const auto find = [&](const MStringView name) -> const Stmt*{
+        for(const Stmt* producer : producers){
+            if(producer->name == name)
+                return producer;
+        }
+        return nullptr;
+    };
     for(const Stmt* stmt : site.statements.subspan(site.index + 1u)){
         if(!stmt)
             continue;
-        if(stmt->kind == StmtKind::ParallelBlock && !stmt->name.empty()){
+        if(stmt->kind == StmtKind::ParallelBlock || stmt->kind == StmtKind::GpuFor){
             for(const MStringView dependency : stmt->parallelDependencies){
-                if(joins(dependency)){
-                    consumers.push_back(stmt->name);
-                    break;
+                const Stmt* parent = find(dependency);
+                if(!parent)
+                    continue;
+                if(stmt->kind == StmtKind::ParallelBlock){
+                    if(!stmt->name.empty())
+                        producers.push_back(stmt);
+                    waits.push_back(stmt);
                 }
+                else if(parent->kind == StmtKind::ParallelBlock || !stmt->gpuForUsesGraphPass || stmt->parallelNeedsGpuFlush)
+                    waits.push_back(stmt);
+                else if(republishes(*stmt))
+                    producers.push_back(stmt);
+                break;
             }
         }
         else if(stmt->kind == StmtKind::ExprStmt && IsParallelWaitCallExpr(stmt->expr)){
             for(const Expr* arg : stmt->expr->arguments){
-                if(arg && joins(arg->text)){
-                    waits.push_back(stmt->expr);
+                if(arg && find(arg->text)){
+                    waits.push_back(stmt);
                     break;
                 }
             }
@@ -587,47 +822,50 @@ void CollectWriteBackWaits(const WriteBackBlock& site, MetaArena& arena, MVector
     }
 }
 
-struct CallBinding{
-    const Expr& call;
-    const MethodDecl* method;
-    const CallBinding* outer;
+[[nodiscard]] b8 KnownBoolean(const Expr* expr, const SymbolTable& symbols, i64& value){
+    const Expr* operand = expr;
+    while(operand && operand->kind == ExprKind::Unary && operand->op == TokenType::Bang)
+        operand = operand->lhs ? operand->lhs : operand->rhs;
+    return operand && operand->kind == ExprKind::BoolLiteral && TryEvaluateExprConstant(expr, symbols, value);
+}
 
-    [[nodiscard]] static ResourceRange resolve(MetaArena& arena, const SymbolTable& symbols, ResourceRange view, const CallBinding* binding){
-        const Expr* base = view.owner;
-        if(!binding || !base)
-            return view;
-        const Expr& call = binding->call;
-        const MethodDecl* method = binding->method;
-        if(base->kind == ExprKind::Identifier && !base->resolvedLocalDecl){
-            for(usize i = 0u; i < method->params.size() && i < call.arguments.size(); ++i){
-                if(method->params[i].name != base->text)
-                    continue;
-                ResourceRange actual = TraceRange(call.arguments[i], symbols);
-                actual.compose(view);
-                return resolve(arena, symbols, actual, binding->outer);
-            }
-        }
-        const Expr* receiver = nullptr;
-        if(base->kind == ExprKind::ThisMember && call.lhs && call.lhs->kind == ExprKind::MemberAccess)
-            receiver = resolve(arena, symbols, TraceRange(call.lhs->lhs, symbols), binding->outer).owner;
-        else if(base->kind == ExprKind::MemberAccess || base->kind == ExprKind::Index){
-            receiver = resolve(arena, symbols, TraceRange(base->lhs, symbols), binding).owner;
-            if(receiver == base->lhs)
-                return view;
-        }
-        if(receiver){
-            Expr* member = AllocateAstNode<Expr>(arena);
-            member->kind = base->kind == ExprKind::Index ? ExprKind::Index : ExprKind::MemberAccess;
-            member->text = base->text;
-            member->lhs = const_cast<Expr*>(receiver);
-            member->rhs = base->rhs;
-            member->span = base->span;
-            member->cachedTypeRef = base->cachedTypeRef;
-            view.owner = member;
-        }
-        return view;
+[[nodiscard]] b8 SkipsRightOperand(const Expr& expr, const SymbolTable& symbols){
+    if(expr.kind != ExprKind::Binary || (expr.op != TokenType::AmpersandAmpersand && expr.op != TokenType::PipePipe))
+        return false;
+    i64 value = 0;
+    return KnownBoolean(expr.lhs, symbols, value) && (expr.op == TokenType::PipePipe ? value != 0 : value == 0);
+}
+
+[[nodiscard]] b8 SkipsLoopBody(const Stmt& stmt, const SymbolTable& symbols){
+    if(stmt.kind != StmtKind::While && stmt.kind != StmtKind::ForIndex && stmt.kind != StmtKind::ParallelForIndex)
+        return false;
+    const Expr* condition = stmt.condition;
+    i64 first = 0;
+    if(KnownBoolean(condition, symbols, first))
+        return !first;
+    if(!condition || condition->kind != ExprKind::Binary || !condition->lhs || !condition->rhs
+        || !stmt.initStmt || !stmt.initStmt->varType || condition->lhs->resolvedLocalDecl != stmt.initStmt)
+        return false;
+    const Expr* start = Initializer(*stmt.initStmt);
+    const Expr* bound = condition->rhs;
+    i64 last = 0;
+    if(!start || start->kind != ExprKind::IntegerLiteral || bound->kind != ExprKind::IntegerLiteral
+        || !TryEvaluateExprConstant(start, symbols, first) || !TryEvaluateExprConstant(bound, symbols, last)
+        || first < 0 || last < 0)
+        return false;
+    const auto* type = BuiltinTypeSemantics::FindBuiltinScalarType(symbols.resolveBaseTypeName(stmt.initStmt->varType->name));
+    if(!type || !type->isInteger || static_cast<u64>(first) > static_cast<u64>(type->maxIntValue))
+        return false;
+    switch(condition->op){
+    case TokenType::Less: return first >= last;
+    case TokenType::LessEqual: return first > last;
+    case TokenType::Greater: return first <= last;
+    case TokenType::GreaterEqual: return first < last;
+    case TokenType::EqualEqual: return first != last;
+    case TokenType::BangEqual: return first == last;
+    default: return false;
     }
-};
+}
 
 struct WriteBackUse{
     const SymbolTable& symbols;
@@ -635,7 +873,7 @@ struct WriteBackUse{
     const Expr* call;
     const Expr* cmd;
     ResourceRange dst;
-    Span<const Expr* const> waits;
+    Span<const Stmt* const> waits;
     const Expr* batch;
     MetaArena& arena;
     const CallBinding* binding = nullptr;
@@ -665,20 +903,24 @@ struct WriteBackUse{
     [[nodiscard]] b8 invalidates(const Expr* receiver)const{
         if(!receiver)
             return false;
-        const Expr* base = range(receiver).owner;
-        if(!base)
-            return false;
-        const MStringView type = ExprTypeName(*base, symbols);
-        return (type == "Vector" || type == "FixedVector") && ContainsOwner(base, dst.owner, symbols);
+        return range(receiver).any([&](const ResourceRange& view){
+            if(!view.owner)
+                return false;
+            const MStringView type = ExprTypeName(*view.owner, symbols);
+            return (type == "Vector" || type == "FixedVector") && ContainsOwner(view.owner, dst.owner, symbols);
+        });
     }
 
     [[nodiscard]] b8 touches(const ResourceRange& accessed)const{
-        return SameReceiver(accessed.owner, dst.owner, symbols) && !dst.disjoint(accessed);
+        return accessed.any([&](const ResourceRange& view){
+            return SameReceiver(view.owner, dst.owner, symbols) && !dst.disjoint(view);
+        });
     }
 
     [[nodiscard]] u32 inspectCall(const Expr& expr)const{
         const MethodDecl* callee = expr.resolvedCallee;
-        if(!callee && binding && binding->method->isImported && expr.lhs){
+        const Expr* lambda = InvokedLambda(expr);
+        if(!callee && !lambda && binding && binding->method && binding->method->isImported && expr.lhs){
             const Expr& fn = *expr.lhs;
             if(fn.kind == ExprKind::Identifier){
                 b8 ambiguous = false;
@@ -691,33 +933,49 @@ struct WriteBackUse{
                     callee = symbols.findClassMethod(*owner, fn.text);
             }
         }
-        if(!callee || callee->isExtern || !callee->hasBody)
+        if(!lambda && (!callee || callee->isExtern || !callee->hasBody))
             return Pending;
         for(const CallBinding* frame = binding; frame; frame = frame->outer){
-            if(frame->method == callee)
+            if(frame->method == callee && frame->lambda == lambda)
                 return Pending;
         }
         const auto relevant = [&](const Expr* value){
-            const Expr* base = range(value).owner;
-            return ContainsOwner(base, dst.owner, symbols) || ContainsOwner(base, cmd, symbols) || (batch && ContainsOwner(base, batch, symbols));
+            return range(value).any([&](const ResourceRange& view){
+                return ContainsOwner(view.owner, dst.owner, symbols) || ContainsOwner(view.owner, cmd, symbols) || (batch && ContainsOwner(view.owner, batch, symbols));
+            });
         };
-        b8 involved = expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && relevant(expr.lhs->lhs);
+        b8 involved = lambda || (expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && relevant(expr.lhs->lhs));
         for(const Expr* arg : expr.arguments){
             if(!involved && relevant(arg))
                 involved = true;
         }
         if(!involved)
             return Pending;
-        const CallBinding frame{ expr, callee, binding };
+        const CallBinding frame{ expr, callee, binding, lambda };
         WriteBackUse nested = *this;
         nested.binding = &frame;
-        const u32 flow = nested.after(callee->body);
+        const u32 flow = nested.after(lambda ? lambda->lambdaBody : callee->body);
         return (flow & Violations) ? (flow & Violations) : (flow ? Pending : Completed);
     }
 
     [[nodiscard]] u32 expression(const Expr* expr)const{
         if(!expr)
             return Pending;
+        if(expr->kind == ExprKind::Lambda){
+            for(const LambdaCapture& capture : expr->lambdaCaptures){
+                if(capture.mode == ParamPassingMode::Mut || capture.isGlobalConstant || capture.isThisCapture)
+                    continue;
+                Expr source(arena);
+                source.kind = ExprKind::Identifier;
+                source.text = capture.name;
+                source.cachedTypeRef = capture.capturedType;
+                source.resolvedLocalDecl = capture.resolvedDecl;
+                if(ExprTypeName(source, symbols) != "Span" && range(&source).any([&](const ResourceRange& view){
+                    return ContainsOwner(view.owner, dst.owner, symbols);
+                }))
+                    return Conflicting;
+            }
+        }
         if(expr->isGpuCpuRun()){
             for(const Expr* arg : expr->arguments){
                 if(arg && touches(range(arg)))
@@ -747,10 +1005,10 @@ struct WriteBackUse{
                 return Invalidated;
             if(name == "data" || name == "front" || name == "back" || name == "at" || name == "begin" || name == "end"){
                 ResourceRange access = range(receiver);
-                if(name == "front" && !access.dynamic && access.begin < access.end)
-                    access.end = access.begin + 1u;
-                if(name == "back" && !access.dynamic && access.end != Limit<u64>::s_Max && access.begin < access.end)
-                    access.begin = access.end - 1u;
+                if(name == "at" && !expr->arguments.empty())
+                    access.slice(expr->arguments[0], nullptr, symbols);
+                if(name == "front" || name == "at" || name == "back")
+                    access.selectElement(name == "back");
                 if(touches(access))
                     return Conflicting;
             }
@@ -758,8 +1016,7 @@ struct WriteBackUse{
         if(expr->kind == ExprKind::Index){
             ResourceRange access = range(expr->lhs, true);
             access.slice(expr->rhs, nullptr, symbols);
-            if(!access.dynamic && access.begin < access.end)
-                access.end = access.begin + 1u;
+            access.selectElement();
             if(touches(access))
                 return Conflicting;
         }
@@ -772,15 +1029,15 @@ struct WriteBackUse{
         if((expr->kind == ExprKind::Identifier || expr->kind == ExprKind::MemberAccess || expr->kind == ExprKind::ThisMember)
             && !IsHostContainer(ExprTypeName(*dst.owner, symbols)) && touches(range(expr)))
             return Conflicting;
-        for(const Expr* wait : waits){
-            if(wait == expr)
-                return Completed;
-        }
         const u32 lhs = expression(expr->lhs);
         if(lhs != Pending)
             return lhs;
+        if(SkipsRightOperand(*expr, symbols))
+            return Pending;
         const u32 rhs = expression(expr->rhs);
-        if((rhs & Violations) || (rhs == Completed && expr->op != TokenType::AmpersandAmpersand && expr->op != TokenType::PipePipe))
+        i64 forced = 0;
+        if((rhs & Violations) || (rhs == Completed && ((expr->op != TokenType::AmpersandAmpersand && expr->op != TokenType::PipePipe)
+            || KnownBoolean(expr->lhs, symbols, forced))))
             return rhs;
         for(const Expr* arg : expr->arguments){
             const u32 result = expression(arg);
@@ -791,6 +1048,9 @@ struct WriteBackUse{
     }
 
     [[nodiscard]] u32 branches(const Stmt& stmt)const{
+        i64 condition = 0;
+        if(KnownBoolean(stmt.condition, symbols, condition))
+            return after(condition ? stmt.statements : stmt.elseStatements);
         const Expr* test = stmt.condition;
         const b8 negated = test && test->kind == ExprKind::Unary && test->op == TokenType::Bang;
         if(negated)
@@ -814,8 +1074,29 @@ struct WriteBackUse{
     }
 
     [[nodiscard]] u32 statement(const Stmt& stmt)const{
-        if(stmt.kind == StmtKind::GpuFor)
+        for(const Stmt* wait : waits){
+            if(wait == &stmt)
+                return stmt.kind == StmtKind::ParallelBlock ? Pending : Completed;
+        }
+        if(stmt.kind == StmtKind::GpuFor){
+            for(const Expr* host : { stmt.gpuCommandExpr, stmt.gpuForRangeExpr, stmt.gpuForIndirectBuf, stmt.gpuForIndirectOffset, stmt.gpuCpuThresholdExpr, stmt.gpuShaderVariantExpr }){
+                if(const u32 violation = expression(host) & Violations)
+                    return violation;
+            }
+            for(usize axis = 0u; axis < stmt.effectiveGpuForDim(); ++axis){
+                for(const Expr* host : { stmt.gpuForStarts[axis], stmt.gpuForSteps[axis], stmt.gpuForCounts[axis] }){
+                    if(const u32 violation = expression(host) & Violations)
+                        return violation;
+                }
+            }
+            for(usize i = 0u; i < stmt.arguments.size() && i < stmt.gpuForArgAdaptKind.size(); ++i){
+                if(stmt.gpuForArgAdaptKind[i] == GpuForArgAdaptKind::None){
+                    if(const u32 violation = expression(stmt.arguments[i]) & Violations)
+                        return violation;
+                }
+            }
             return Pending;
+        }
         if((stmt.kind == StmtKind::ForRange || stmt.kind == StmtKind::ParallelForRange) && touches(range(stmt.expr)))
             return Conflicting;
         if(stmt.kind == StmtKind::VarDecl && symbols.resolveRefMode(stmt.varType) == ParamPassingMode::None){
@@ -836,11 +1117,17 @@ struct WriteBackUse{
         }
         if(effect != Pending)
             return effect;
+        if(SkipsLoopBody(stmt, symbols))
+            return Pending;
         switch(stmt.kind){
         case StmtKind::Return: return Returned;
         case StmtKind::Break: return Broken;
         case StmtKind::Continue: return Continued;
         case StmtKind::Block: return after(stmt.statements);
+        case StmtKind::ParallelBlock:
+        case StmtKind::ParallelForRange:
+        case StmtKind::ParallelForIndex:
+            return Pending | (after(stmt.statements) & Violations);
         case StmtKind::If: return branches(stmt);
         case StmtKind::Switch:{
             u32 flow = Completed;
@@ -1010,8 +1297,9 @@ b8 BorrowLifetimeAnalyzer::checkGpuAliasing(
             const ResourceRange& x = views[i];
             const ResourceRange& y = views[j];
             const FieldDecl* field = staticField(x.owner);
-            const b8 same = ContainsOwner(x.owner, y.owner, symbols) || ContainsOwner(y.owner, x.owner, symbols)
-                || (field && field == staticField(y.owner));
+            const b8 alternatives = x.next || y.next;
+            const b8 same = !alternatives && (ContainsOwner(x.owner, y.owner, symbols) || ContainsOwner(y.owner, x.owner, symbols)
+                || (field && field == staticField(y.owner)));
             if(same && x.disjoint(y))
                 continue;
             if(same && ((!x.dynamic && !y.dynamic) || (SameReceiver(a.argument, b.argument, symbols)
@@ -1024,7 +1312,7 @@ b8 BorrowLifetimeAnalyzer::checkGpuAliasing(
             const MStringView rightType = ExprTypeName(*b.argument, symbols);
             if(!nested && ((IsTrackedTexture(leftType) && IsTrackedTexture(rightType)) ||
                 (IsTrackedBuffer(leftType) && IsTrackedBuffer(rightType)
-                    && (same || IsBorrowedBuffer(leftType) || IsBorrowedBuffer(rightType)
+                    && (alternatives || same || IsBorrowedBuffer(leftType) || IsBorrowedBuffer(rightType)
                         || (!LocalStorage(x.owner, symbols) && !LocalStorage(y.owner, symbols)))))){
                 void* memory = arena.allocate(alignof(GpuLaunchOverlapCheck), sizeof(GpuLaunchOverlapCheck));
                 checks = ::new(memory) GpuLaunchOverlapCheck{ a.index, b.index, checks };
@@ -1040,6 +1328,7 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
     MetaArena& arena = m_checker.m_arena;
     struct RetainedWrite{
         const MethodDecl* method;
+        const Expr* lambda;
         const Expr* cmd;
         ResourceRange dst;
         LaunchCounts counts;
@@ -1047,11 +1336,12 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
     };
     MVector<RetainedWrite> retained(arena);
     const MethodDecl* current = nullptr;
+    const Expr* currentLambda = nullptr;
     usize firstEffect = 0u;
     usize lastEffect = 0u;
     b8 ok = true;
-    const auto checkWrite = [&](const WriteBackBlock& site, const Expr& cmd, const ResourceRange dst, const Expr* call,
-        const LaunchCounts& counts, const Span<const Expr* const> waits = {}){
+    const auto checkDestination = [&](const WriteBackBlock& site, const Expr& cmd, const ResourceRange dst, const Expr* call,
+        const LaunchCounts& counts, const Span<const Stmt* const> waits = {}){
         if(!dst.owner)
             return;
         for(const Expr* count : counts){
@@ -1078,7 +1368,7 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
                 return;
             ResourceRange retainedRange = dst;
             for(const RetainedWrite& effect : retained){
-                if(effect.method != current || effect.counts != counts || !SameReceiver(effect.cmd, command, symbols)
+                if(effect.method != current || effect.lambda != currentLambda || effect.counts != counts || !SameReceiver(effect.cmd, command, symbols)
                     || !SameReceiver(effect.dst.owner, dst.owner, symbols))
                     continue;
                 if(effect.dst.begin <= dst.begin && effect.dst.end >= dst.end)
@@ -1086,7 +1376,7 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
                 if(effect.origin == call && call && call->resolvedCallee)
                     retainedRange = { dst.owner, 0u, Limit<u64>::s_Max, true };
             }
-            retained.push_back({ current, command, retainedRange, counts, call });
+            retained.push_back({ current, currentLambda, command, retainedRange, counts, call });
             return;
         }
         MString message(m_checker.m_arena);
@@ -1105,19 +1395,32 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
         m_checker.reportError(errors, dst.owner->span, message);
         ok = false;
     };
+    const auto checkWrite = [&](const WriteBackBlock& site, const Expr& cmd, const ResourceRange destinations, const Expr* call,
+        const LaunchCounts& counts, const Span<const Stmt* const> waits = {}){
+        for(const ResourceRange* option = &destinations; option; option = option->next){
+            ResourceRange single = *option;
+            single.next = nullptr;
+            checkDestination(site, cmd, single, call, counts, waits);
+        }
+    };
     const auto checkBlock = [&](const auto& self, const Span<Stmt* const> statements, const WriteBackBlock* outer) -> void{
         WriteBackBlock site{ outer, statements, 0u };
         const auto checkExpr = [&](const auto& visit, const Expr* expr) -> void{
             if(!expr)
                 return;
-            if(expr->kind == ExprKind::Lambda)
+            if(expr->kind == ExprKind::Lambda){
+                const Expr* outerLambda = currentLambda;
+                currentLambda = expr;
                 self(self, expr->lambdaBody, nullptr);
-            if(lastEffect && expr->kind == ExprKind::Call && expr->resolvedCallee){
+                currentLambda = outerLambda;
+            }
+            const Expr* lambda = InvokedLambda(*expr);
+            if(lastEffect && expr->kind == ExprKind::Call && (expr->resolvedCallee || lambda)){
                 for(usize i = firstEffect; i < lastEffect; ++i){
                     const RetainedWrite effect = retained[i];
-                    if(effect.method != expr->resolvedCallee)
+                    if(effect.lambda != lambda || (!lambda && effect.method != expr->resolvedCallee))
                         continue;
-                    const CallBinding binding{ *expr, expr->resolvedCallee, nullptr };
+                    const CallBinding binding{ *expr, expr->resolvedCallee, nullptr, lambda };
                     const ResourceRange destination = CallBinding::resolve(arena, symbols, effect.dst, &binding);
                     const ResourceRange command = CallBinding::resolve(arena, symbols, { effect.cmd }, &binding);
                     if(command.owner){
@@ -1141,7 +1444,8 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
                 }
             }
             visit(visit, expr->lhs);
-            visit(visit, expr->rhs);
+            if(!SkipsRightOperand(*expr, symbols))
+                visit(visit, expr->rhs);
             for(const Expr* arg : expr->arguments)
                 visit(visit, arg);
         };
@@ -1150,28 +1454,32 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
             if(!stmt)
                 continue;
             if(stmt->kind == StmtKind::GpuFor){
-                if(!lastEffect && stmt->gpuCommandExpr){
-                    MVector<const Expr*> waits(m_checker.m_arena);
-                    __hidden_adhd_borrow_lifetime::CollectWriteBackWaits(site, m_checker.m_arena, waits);
+                if(!lastEffect && stmt->gpuCommandExpr && !stmt->gpuForKnownEmpty){
                     for(usize i = 0u; i < stmt->gpuForArgAdaptKind.size() && i < stmt->arguments.size(); ++i){
-                        const u8 kind = stmt->gpuForArgAdaptKind[i];
-                        if(stmt->arguments[i] && (kind == GpuForArgAdaptKind::AutoStageWriteBackSpan || kind == GpuForArgAdaptKind::WriteBackScalar
-                            || kind == GpuForArgAdaptKind::WriteBackBool || kind == GpuForArgAdaptKind::WriteBackVector))
-                            checkWrite(site, *stmt->gpuCommandExpr, TraceRange(stmt->arguments[i], symbols), nullptr, WriteBackCounts(*stmt), waits);
+                        const Expr* arg = stmt->arguments[i];
+                        if(!arg || !GpuForArgAdaptKind::IsWriteBack(stmt->gpuForArgAdaptKind[i]))
+                            continue;
+                        MVector<const Stmt*> waits(m_checker.m_arena);
+                        CollectWriteBackWaits(site, *arg, symbols, waits);
+                        checkWrite(site, *stmt->gpuCommandExpr, TraceRange(arg, symbols), nullptr, WriteBackCounts(*stmt), waits);
                     }
                 }
                 continue;
             }
             checkExpr(checkExpr, stmt->expr);
             checkExpr(checkExpr, stmt->condition);
-            checkExpr(checkExpr, stmt->stepExpr);
             if(stmt->initStmt)
                 checkExpr(checkExpr, stmt->initStmt->expr);
             for(const Expr* arg : stmt->arguments)
                 checkExpr(checkExpr, arg);
-            if(!stmt->statements.empty())
+            i64 condition = 0;
+            if(SkipsLoopBody(*stmt, symbols))
+                continue;
+            checkExpr(checkExpr, stmt->stepExpr);
+            const b8 constant = stmt->kind == StmtKind::If && KnownBoolean(stmt->condition, symbols, condition);
+            if(!stmt->statements.empty() && (!constant || condition))
                 self(self, stmt->statements, &site);
-            if(!stmt->elseStatements.empty())
+            if(!stmt->elseStatements.empty() && (!constant || !condition))
                 self(self, stmt->elseStatements, &site);
             for(const SwitchCase& sc : stmt->switchCases)
                 self(self, sc.statements, &site);

@@ -196,7 +196,7 @@ private:
     [[nodiscard]] b8 checkExpr(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkGpuViewRange(const ClassDecl* owner, const MethodDecl& method, Span<Expr* const> args, Span<const ScopedVarInfo> scope, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 checkIndirectOffset(const Expr& offset, MStringView base, MVector<ParseError>& errors)const;
-    [[nodiscard]] b8 checkGpuSpanView(const ClassDecl* owner, const MethodDecl& method, const TypeRef* element, Span<Expr* const> args, Span<const ScopedVarInfo> scope, b8& readOnly, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 checkGpuTypedView(const ClassDecl* owner, const MethodDecl& method, MStringView target, const TypeRef* element, Span<Expr* const> args, Span<const ScopedVarInfo> scope, b8& readOnly, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& recv, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] b8 isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] b8 isConstGpuHandleFieldExpr(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;

@@ -241,6 +241,43 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 return true;
             }
         }
+        if(callee == "Select" && expr.arguments.size() == 3u && expr.arguments[0] && expr.arguments[1] && expr.arguments[2]){
+            const Expr& whenTrue = *expr.arguments[1];
+            const Expr& whenFalse = *expr.arguments[2];
+            MStringView result;
+            if(whenTrue.kind == ExprKind::StringLiteral || whenFalse.kind == ExprKind::StringLiteral)
+                result = BuiltinTypeSemantics::StringViewTypeName();
+            else if(!expr.resolvedUnalignedType.empty() && (!whenTrue.resolvedScalarType.empty() || !whenFalse.resolvedScalarType.empty()))
+                result = expr.resolvedUnalignedType;
+            else if(!expr.resolvedScalarType.empty() && whenTrue.resolvedScalarType != whenFalse.resolvedScalarType)
+                result = expr.resolvedScalarType;
+            if(!result.empty()){
+                TypeRef type(m_emitter.m_arena);
+                type.name = result;
+                out.append("::Select<");
+                m_emitter.m_typeEmitter.emitTypeCpp(out, type);
+                out.append(">(");
+                m_emitter.emitExpr(out, *expr.arguments[0]);
+                const b8 splatMask = !whenTrue.resolvedUnalignedType.empty() || !whenFalse.resolvedUnalignedType.empty();
+                for(usize i = 1u; i < expr.arguments.size(); ++i){
+                    out.append(", ");
+                    const Expr& value = *expr.arguments[i];
+                    const b8 broadcast = splatMask && BuiltinTypeSemantics::IsBoolScalarType(value.resolvedScalarType);
+                    if(broadcast){
+                        m_emitter.m_typeEmitter.emitTypeCpp(out, type);
+                        out.push_back('(');
+                    }
+                    m_emitter.emitExpr(out, value);
+                    if(broadcast)
+                        out.push_back(')');
+                }
+                out.push_back(')');
+                return true;
+            }
+        }
+        const auto laneMask = [](const u32 lanes)noexcept{
+            return static_cast<u8>((1u << lanes) - 1u);
+        };
         if((callee == "All" || callee == "Any") && expr.arguments.size() == 1u && expr.arguments[0]){
             const b8 isAll = (callee == "All");
             const MStringView vecType = GetExprVectorOrMatrixType(*expr.arguments[0]);
@@ -249,9 +286,9 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 const b8 isDouble = simdInfo.isDouble;
                 const b8 isInt = simdInfo.isInt;
                 const u32 effLanes = SymbolTable::IsSimdRegisterVectorType(vecType)
-                    ? SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[0], &m_emitter.m_symbols)
+                    ? SimdMathOperandLanes(*expr.arguments[0])
                     : simdInfo.lanes;
-                const u8 activeMask = effLanes == 2u ? 0x3u : (effLanes == 3u ? 0x7u : 0xFu);
+                const u8 activeMask = laneMask(effLanes);
                 const MStringView maskConst = SimdComponentMaskConstant(activeMask, isDouble);
                 out.append("(static_cast<::b8>((");
                 out.append(isDouble ? "::VectorDoubleMoveMask(" : "::VectorMoveMask(");
@@ -295,7 +332,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
         if(specialFn == SpecialFunctionKind::IsFinite && expr.arguments.size() == 1u && expr.arguments[0] && arg0IsRegVec){
             const Expr& arg0 = *expr.arguments[0];
             const b8 isDouble = IsDoubleSimdType(arg0RegType);
-            u8 activeMask = 0xFu;
+            u8 activeMask = laneMask(SimdMathOperandLanes(arg0));
             const Expr* vecBase = &arg0;
             if(arg0.kind == ExprKind::MemberAccess && arg0.isSwizzle && arg0.lhs && arg0.lhs->resolvedSimdType == arg0.resolvedSimdType){
                 u8 swizMask = 0u;
@@ -304,10 +341,6 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 if(!SimdComponentMaskConstant(swizMask, isDouble).empty()){
                     activeMask = swizMask;
                     vecBase = arg0.lhs;
-                }
-                else{
-                    const u32 effLanes = SimdConstantAnalysis::InferEffectiveSimdLanes(arg0, &m_emitter.m_symbols);
-                    activeMask = effLanes == 2u ? 0x3u : (effLanes == 3u ? 0x7u : 0xFu);
                 }
             }
             const MStringView maskConst = SimdComponentMaskConstant(activeMask, isDouble);
@@ -321,8 +354,8 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
         }
         if((callee == "IsNaN" || callee == "IsInf") && expr.arguments.size() == 1u && expr.arguments[0] && arg0IsRegVec){
             const b8 isDouble = IsDoubleSimdType(arg0RegType);
-            const u32 effLanes = SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[0], &m_emitter.m_symbols);
-            const u8 activeMask = effLanes == 2u ? 0x3u : (effLanes == 3u ? 0x7u : 0xFu);
+            const u32 effLanes = SimdMathOperandLanes(*expr.arguments[0]);
+            const u8 activeMask = laneMask(effLanes);
             const MStringView maskConst = SimdComponentMaskConstant(activeMask, isDouble);
             out.append(isDouble ? "((::VectorDoubleMoveMask(::VectorDoubleIs" : "((::VectorMoveMask(::VectorIs");
             out.append(callee == "IsNaN" ? "NaN(" : "Infinite(");

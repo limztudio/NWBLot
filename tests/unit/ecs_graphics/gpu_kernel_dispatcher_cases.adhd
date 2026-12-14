@@ -2832,7 +2832,7 @@ NWB_ADHD_GTEST(EcsGraphics, BorrowedDualCpuGpuTransitions, VerifyBorrowedDualCpu
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SharedIntegerRows = 10u;
+const u32 s_SharedIntegerRows = 22u;
 
 [gpu_kernel(8)]
 void SharedIntegerParityKernel(mut GpuSpan<u64> rows, in i8 sign, in u8 tag, in i16 bias, in u16 mask){
@@ -2848,6 +2848,19 @@ void SharedIntegerParityKernel(mut GpuSpan<u64> rows, in i8 sign, in u8 tag, in 
     rows[base + 7u] = cast<u64>(FloorLog2(cast<i8>(bits)));
     rows[base + 8u] = cast<u64>(cast<i32>(AlignUp(sign, cast<i8>(4))) - cast<i32>(sign));
     rows[base + 9u] = cast<u64>(cast<i32>(AlignUp(bias, cast<i16>(4))) - cast<i32>(bias));
+    const i64 signedBits = cast<i64>(bits);
+    rows[base + 10u] = DivideUp(bits, 16u);
+    rows[base + 11u] = AlignUp(bits, 16u);
+    rows[base + 12u] = cast<u64>(DivideUp(signedBits, 3));
+    rows[base + 13u] = cast<u64>(DivideUp(signedBits, -3));
+    rows[base + 14u] = cast<u64>(AlignUp(signedBits, -7));
+    rows[base + 15u] = cast<u64>(DivideUp(signedBits, -1));
+    rows[base + 16u] = Min(17u, bits);
+    rows[base + 17u] = Max(bits, 12u);
+    rows[base + 18u] = Clamp(bits, 7u, 19u);
+    rows[base + 19u] = cast<u64>(DivideUp(sign, cast<i8>(4)));
+    rows[base + 20u] = cast<u64>(DivideUp(bias, cast<i16>(-2)));
+    rows[base + 21u] = Select(bits == 0ull, 1u, bits);
 }
 
 class SharedSpillRow{
@@ -2903,6 +2916,20 @@ void VerifySharedIntegerCpuGpuParity(){
         EXPECT_EQ(cpu[4u], 16ull);
         EXPECT_EQ(cpu[8u], 1ull);
         EXPECT_EQ(cpu[9u], 1ull);
+        EXPECT_EQ(cpu[10u], 0ull);
+        EXPECT_EQ(cpu[11u], 0ull);
+        EXPECT_EQ(cpu[19u], cast<u64>(-24));
+        EXPECT_EQ(cpu[20u], 15001ull);
+        EXPECT_EQ(cpu[s_SharedIntegerRows + 10u], 1ull);
+        EXPECT_EQ(cpu[s_SharedIntegerRows + 11u], 16ull);
+        EXPECT_EQ(cpu[s_SharedIntegerRows + 13u], 0ull);
+        EXPECT_EQ(cpu[s_SharedIntegerRows + 14u], 7ull);
+        EXPECT_EQ(cpu[6u * s_SharedIntegerRows + 16u], 17ull);
+        EXPECT_EQ(cpu[6u * s_SharedIntegerRows + 17u], 1ull << 32u);
+        EXPECT_EQ(cpu[6u * s_SharedIntegerRows + 18u], 19ull);
+        EXPECT_EQ(cpu[6u * s_SharedIntegerRows + 21u], 1ull << 32u);
+        EXPECT_EQ(cpu[7u * s_SharedIntegerRows + 15u], 1ull << 63u);
+        EXPECT_EQ(cpu[8u * s_SharedIntegerRows + 12u], 0ull);
         for(usize i = 0u; i < cpu.size(); ++i)
             EXPECT_EQ(gpu[i], cpu[i]);
 

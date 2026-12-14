@@ -187,13 +187,21 @@ void EmitSlangDivideUpHelpers(MString& out){
         "#ifndef __ADHD_DIVIDE_UP_DEFINED\r\n"
         "#define __ADHD_DIVIDE_UP_DEFINED\r\n"
         "static uint8_t __adhd_divide_up_u8(in uint8_t v, in uint8_t d){ if(v == uint8_t(0) || d == uint8_t(0)) return uint8_t(0); return uint8_t(1u + (uint(v) - 1u) / uint(d)); }\r\n"
-        "static int8_t __adhd_divide_up_i8(in int8_t v, in int8_t d){ if(v == int8_t(0) || d == int8_t(0)) return int8_t(0); return int8_t(1 + (int(v) - 1) / int(d)); }\r\n"
         "static uint16_t __adhd_divide_up_u16(in uint16_t v, in uint16_t d){ if(v == uint16_t(0) || d == uint16_t(0)) return uint16_t(0); return uint16_t(1u + (uint(v) - 1u) / uint(d)); }\r\n"
-        "static int16_t __adhd_divide_up_i16(in int16_t v, in int16_t d){ if(v == int16_t(0) || d == int16_t(0)) return int16_t(0); return int16_t(1 + (int(v) - 1) / int(d)); }\r\n"
         "static uint __adhd_divide_up_u32(in uint v, in uint d){ if(v == 0u || d == 0u) return 0u; return 1u + ((v - 1u) / d); }\r\n"
-        "static int __adhd_divide_up_i32(in int v, in int d){ if(v == 0 || d == 0) return 0; return 1 + ((v - 1) / d); }\r\n"
         "static uint64_t __adhd_divide_up_u64(in uint64_t v, in uint64_t d){ if(v == 0ull || d == 0ull) return 0ull; return 1ull + ((v - 1ull) / d); }\r\n"
-        "static int64_t __adhd_divide_up_i64(in int64_t v, in int64_t d){ if(v == 0ll || d == 0ll) return 0ll; return 1ll + ((v - 1ll) / d); }\r\n"
+        "static int __adhd_divide_up_i32(in int v, in int d){\r\n"
+        "    if(d == 0) return 0;\r\n"
+        "    if(d == -1) return int(uint(0) - uint(v));\r\n"
+        "    return v / d + (((v < 0) == (d < 0) && v % d != 0) ? 1 : 0);\r\n"
+        "}\r\n"
+        "static int64_t __adhd_divide_up_i64(in int64_t v, in int64_t d){\r\n"
+        "    if(d == 0) return 0;\r\n"
+        "    if(d == -1) return int64_t(uint64_t(0) - uint64_t(v));\r\n"
+        "    return v / d + (((v < 0) == (d < 0) && v % d != 0) ? 1 : 0);\r\n"
+        "}\r\n"
+        "static int8_t __adhd_divide_up_i8(in int8_t v, in int8_t d){ return int8_t(__adhd_divide_up_i32(int(v), int(d))); }\r\n"
+        "static int16_t __adhd_divide_up_i16(in int16_t v, in int16_t d){ return int16_t(__adhd_divide_up_i32(int(v), int(d))); }\r\n"
         "#endif\r\n\r\n"
     );
 }
@@ -203,13 +211,23 @@ void EmitSlangAlignUpHelpers(MString& out){
         "#ifndef __ADHD_ALIGN_UP_DEFINED\r\n"
         "#define __ADHD_ALIGN_UP_DEFINED\r\n"
         "static uint8_t __adhd_align_up_u8(in uint8_t v, in uint8_t a){ if(a == uint8_t(0)) return v; uint r = uint(v) % uint(a); return r == 0u ? v : uint8_t(uint(v) + (uint(a) - r)); }\r\n"
-        "static int8_t __adhd_align_up_i8(in int8_t v, in int8_t a){ if(a == int8_t(0)) return v; return int8_t(int(v) + ((int(a) - (int(v) % int(a))) % int(a))); }\r\n"
         "static uint16_t __adhd_align_up_u16(in uint16_t v, in uint16_t a){ if(a == uint16_t(0)) return v; uint r = uint(v) % uint(a); return r == 0u ? v : uint16_t(uint(v) + (uint(a) - r)); }\r\n"
-        "static int16_t __adhd_align_up_i16(in int16_t v, in int16_t a){ if(a == int16_t(0)) return v; return int16_t(int(v) + ((int(a) - (int(v) % int(a))) % int(a))); }\r\n"
         "static uint __adhd_align_up_u32(in uint v, in uint a){ if(a == 0u) return v; return v + ((a - (v % a)) % a); }\r\n"
-        "static int __adhd_align_up_i32(in int v, in int a){ if(a == 0) return v; return v + ((a - (v % a)) % a); }\r\n"
         "static uint64_t __adhd_align_up_u64(in uint64_t v, in uint64_t a){ if(a == 0ull) return v; return v + ((a - (v % a)) % a); }\r\n"
-        "static int64_t __adhd_align_up_i64(in int64_t v, in int64_t a){ if(a == 0ll) return v; return v + ((a - (v % a)) % a); }\r\n"
+        "static int __adhd_align_up_i32(in int v, in int a){\r\n"
+        "    if(a == 0) return v;\r\n"
+        "    uint multiple = a < 0 ? uint(0) - uint(a) : uint(a);\r\n"
+        "    uint r = (v < 0 ? uint(0) - uint(v) : uint(v)) % multiple;\r\n"
+        "    return r == 0 ? v : int(uint(v) + (v < 0 ? r : multiple - r));\r\n"
+        "}\r\n"
+        "static int64_t __adhd_align_up_i64(in int64_t v, in int64_t a){\r\n"
+        "    if(a == 0) return v;\r\n"
+        "    uint64_t multiple = a < 0 ? uint64_t(0) - uint64_t(a) : uint64_t(a);\r\n"
+        "    uint64_t r = (v < 0 ? uint64_t(0) - uint64_t(v) : uint64_t(v)) % multiple;\r\n"
+        "    return r == 0 ? v : int64_t(uint64_t(v) + (v < 0 ? r : multiple - r));\r\n"
+        "}\r\n"
+        "static int8_t __adhd_align_up_i8(in int8_t v, in int8_t a){ return int8_t(__adhd_align_up_i32(int(v), int(a))); }\r\n"
+        "static int16_t __adhd_align_up_i16(in int16_t v, in int16_t a){ return int16_t(__adhd_align_up_i32(int(v), int(a))); }\r\n"
         "#endif\r\n\r\n"
     );
 }
@@ -939,6 +957,13 @@ static constexpr Array<SlangAtomicOp, 7> s_AtomicOps = {{
     { "atomicExchange", "InterlockedExchange", true,  true  },
 }};
 
+void EmitSlotHandleMembers(MString& out, const MStringView type, const MStringView suffix = {}){
+    out.append("    uint slot;\r\n");
+    out.append("    static ").append(type).append(suffix).append(" __make(__AdhdGpuViewRange inSlot) { ")
+        .append(type).append(suffix).append(" r; r.slot = inSlot.toSlot(); return r; }\r\n");
+    out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
+}
+
 void EmitBindlessBufferPreamble(
     MString& out,
     const b8 emitSpan,
@@ -1112,47 +1137,34 @@ void EmitBindlessBufferPreamble(
             .append(arrName).append("[NonUniformResourceIndex(slot)].InterlockedCompareExchange(byteOffset, asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n");
     };
 
-    if(emitSpan){
-        out.append("struct __AdhdGpuViewRange\r\n{\r\n    uint value;\r\n    bool valid;\r\n");
-        for(const MStringView type : { "int8_t", "uint8_t", "int16_t", "uint16_t", "int", "uint", "int64_t", "uint64_t" }){
-            out.append("    __implicit_conversion(0) __init(").append(type).append(" n) { value = uint(n); valid = ");
-            if(type == "int64_t")
-                out.append("n >= 0 && n <= int64_t(0xffffffffu)");
-            else if(type == "uint64_t")
-                out.append("n <= 0xffffffffu");
-            else
-                out.append(type.starts_with("u") ? "true" : "n >= 0");
-            out.append("; }\r\n");
-        }
-        out.append("};\r\n\r\n");
-    }
-
     const auto emitBufStruct = [&](const MStringView structName, const b8 hasSpanFields, const b8 isRw, const b8 isCoherent){
         const MStringView arrName = isRw
             ? (isCoherent ? MStringView("__adhd_gpu_rw_buffers_coherent") : MStringView("__adhd_gpu_rw_buffers"))
             : MStringView("__adhd_gpu_ro_buffers");
         const MStringView offsetPrefix = hasSpanFields ? MStringView("byteOffset + ") : MStringView("");
         out.append("struct ").append(structName).append("<T>\r\n{\r\n");
-        out.append("    uint slot;\r\n");
         if(hasSpanFields){
+            out.append("    uint slot;\r\n");
             out.append("    uint count;\r\n");
             out.append("    uint byteOffset;\r\n");
-            out.append("    static ").append(structName).append("<T> __make(uint inSlot, uint inCount, uint inByteOffset = 0u) { ")
+            out.append("    static ").append(structName).append("<T> __fields(uint inSlot, uint inCount, uint inByteOffset = 0u) { ")
                 .append(structName).append("<T> r; r.slot = inSlot; r.count = inCount; r.byteOffset = inByteOffset; return r; }\r\n");
+            out.append("    static ").append(structName).append("<T> __make(__AdhdGpuViewRange inSlot, __AdhdGpuViewRange length, __AdhdGpuViewRange offset = 0u) {\r\n")
+                .append("        if(inSlot.toSlot() == 0xffffffffu || !length.valid || !offset.valid) return __fields(0xffffffffu, 0u);\r\n")
+                .append("        uint bytes; ").append(arrName).append("[NonUniformResourceIndex(inSlot.value)].GetDimensions(bytes);\r\n")
+                .append("        return __fields(inSlot.value, bytes / sizeof(T)).__view(length, offset);\r\n    }\r\n");
             out.append("    uint size() { return count; }\r\n");
             out.append("    uint64_t byteSize() { return uint64_t(count) * sizeof(T); }\r\n");
             out.append("    bool empty() { return count == 0u; }\r\n");
         }
-        else{
-            out.append("    static ").append(structName).append("<T> __make(uint inSlot) { ")
-                .append(structName).append("<T> r; r.slot = inSlot; return r; }\r\n");
-        }
+        else
+            EmitSlotHandleMembers(out, structName, "<T>");
         if(emitSpan){
             const MStringView spanType = isRw
                 ? (isCoherent ? MStringView("__AdhdGpuSpanRWCoherent") : MStringView("__AdhdGpuSpanRW"))
                 : MStringView("__AdhdGpuSpanRO");
             out.append("    ").append(spanType).append("<T> __view(__AdhdGpuViewRange length, __AdhdGpuViewRange offset = 0u) {\r\n")
-                .append("        if(!length.valid || !offset.valid || slot == 0xffffffffu) return ").append(spanType).append("<T>.__make(0xffffffffu, 0u);\r\n")
+                .append("        if(!length.valid || !offset.valid || slot == 0xffffffffu) return ").append(spanType).append("<T>.__fields(0xffffffffu, 0u);\r\n")
                 .append("        uint relativeBytes = offset.value;\r\n");
             if(hasSpanFields)
                 out.append("        uint base = byteOffset; uint available = count;\r\n");
@@ -1160,13 +1172,14 @@ void EmitBindlessBufferPreamble(
                 out.append("        uint base = 0u; uint bytes; ").append(arrName).append("[NonUniformResourceIndex(slot)].GetDimensions(bytes); uint available = bytes / sizeof(T);\r\n");
             out.append("        uint first = relativeBytes / sizeof(T);\r\n")
                 .append("        if(relativeBytes % sizeof(T) != 0u || relativeBytes > 0xffffffffu - base || first > available) return ")
-                .append(spanType).append("<T>.__make(0xffffffffu, 0u);\r\n")
-                .append("        return ").append(spanType).append("<T>.__make(slot, min(length.value, available - first), base + relativeBytes);\r\n    }\r\n")
+                .append(spanType).append("<T>.__fields(0xffffffffu, 0u);\r\n")
+                .append("        return ").append(spanType).append("<T>.__fields(slot, min(length.value, available - first), base + relativeBytes);\r\n    }\r\n")
                 .append("    ").append(spanType).append("<T> subspan(__AdhdGpuViewRange first, __AdhdGpuViewRange length").append(hasSpanFields ? " = 0xffffffffu" : "").append(") {\r\n")
-                .append("        if(!first.valid || first.value > 0xffffffffu / sizeof(T)) return ").append(spanType).append("<T>.__make(0xffffffffu, 0u);\r\n")
+                .append("        if(!first.valid || first.value > 0xffffffffu / sizeof(T)) return ").append(spanType).append("<T>.__fields(0xffffffffu, 0u);\r\n")
                 .append("        return __view(length, uint(first.value * sizeof(T)));\r\n    }\r\n");
         }
-        out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
+        if(hasSpanFields)
+            out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
         out.append("    T loadUniform(uint i) { return ").append(arrName).append("[slot].Load<T>(").append(offsetPrefix).append("i * sizeof(T)); }\r\n");
         if(isRw)
             out.append("    void storeUniform(uint i, T value) { ").append(arrName).append("[slot].Store<T>(").append(offsetPrefix).append("i * sizeof(T), value); }\r\n");
@@ -1215,9 +1228,7 @@ void EmitBindlessBufferPreamble(
             : MStringView("__adhd_gpu_ro_buffers");
         const MStringView rawRetT = isRw ? MStringView("RWByteAddressBuffer") : MStringView("ByteAddressBuffer");
         out.append("struct ").append(structName).append("\r\n{\r\n");
-        out.append("    uint slot;\r\n");
-        out.append("    static ").append(structName).append(" __make(uint inSlot) { ").append(structName).append(" r; r.slot = inSlot; return r; }\r\n");
-        out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
+        EmitSlotHandleMembers(out, structName);
         out.append("    ").append(rawRetT).append(" get() { return ").append(arrName).append("[NonUniformResourceIndex(slot)]; }\r\n");
         out.append("    ").append(rawRetT).append(" getUniform() { return ").append(arrName).append("[slot]; }\r\n");
         out.append("    T load<T>(uint byteOffset) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load<T>(byteOffset); }\r\n");
@@ -1402,9 +1413,7 @@ void EmitTypedTextureOrSamplerHandleDecl(
             fullStruct.append(entry.suffix);
             appendBinding(Core::s_DefaultBindlessHeapAbi.storageImageBinding, Core::s_DefaultBindlessHeapAbi.resourceSetIndex, resT, arrName);
             out.append("struct ").append(fullStruct).append("\r\n{\r\n");
-            out.append("    uint slot;\r\n");
-            out.append("    static ").append(fullStruct).append(" __make(uint inSlot) { ").append(fullStruct).append(" r; r.slot = inSlot; return r; }\r\n");
-            out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
+            EmitSlotHandleMembers(out, fullStruct);
             emitGetDimensions(arrName, dimCount, false);
             out.append("    ").append(slangT).append(" load(").append(coordType).append(" coord) { return ").append(arrName).append("[NonUniformResourceIndex(slot)][coord]; }\r\n");
             out.append("    ").append(slangT).append(" loadUniform(").append(coordType).append(" coord) { return ").append(arrName).append("[slot][coord]; }\r\n");
@@ -1464,9 +1473,7 @@ void EmitTypedTextureOrSamplerHandleDecl(
             gatherRetType = BuiltinTypeSemantics::ResolveGpuTextureGatherVectorTypeName(elemBase, {}, true);
         }
         out.append("struct ").append(structPrefix).append(entry.suffix).append("\r\n{\r\n");
-        out.append("    uint slot;\r\n");
-        out.append("    static ").append(structPrefix).append(entry.suffix).append(" __make(uint inSlot) { ").append(structPrefix).append(entry.suffix).append(" r; r.slot = inSlot; return r; }\r\n");
-        out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
+        EmitSlotHandleMembers(out, structPrefix, entry.suffix);
         emitGetDimensions(arrName, dimCount, true);
         if(hasSample){
             out.append("    ").append(slangT).append(" sample(__AdhdGpuSampler s, ").append(uvType).append(" uv) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Sample(__adhd_gpu_samplers[NonUniformResourceIndex(s.slot)], uv); }\r\n");
@@ -1510,9 +1517,7 @@ void EmitTypedTextureOrSamplerHandleDecl(
         arrName.append("__adhd_gpu_ubo_").append(entry.suffix);
         appendBinding(Core::s_DefaultBindlessHeapAbi.uniformBufferBinding, Core::s_DefaultBindlessHeapAbi.resourceSetIndex, cbType, arrName);
         out.append("struct __AdhdGpuConstant_").append(entry.suffix).append("\r\n{\r\n");
-        out.append("    uint slot;\r\n");
-        out.append("    static __AdhdGpuConstant_").append(entry.suffix).append(" __make(uint inSlot) { __AdhdGpuConstant_").append(entry.suffix).append(" r; r.slot = inSlot; return r; }\r\n");
-        out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
+        EmitSlotHandleMembers(out, "__AdhdGpuConstant_", entry.suffix);
         out.append("    ").append(slangT).append(" load() { return ").append(arrName).append("[NonUniformResourceIndex(slot)].value; }\r\n");
         out.append("    ").append(slangT).append(" loadUniform() { return ").append(arrName).append("[slot].value; }\r\n};\r\n\r\n");
         return;
@@ -1560,9 +1565,7 @@ void EmitTypedTextureOrSamplerHandleDecl(
         arrName.append("__adhd_gpu_tex2dms_").append(entry.suffix);
         appendBinding(Core::s_DefaultBindlessHeapAbi.sampledImage2DMSBinding, Core::s_DefaultBindlessHeapAbi.resourceSetIndex, resT, arrName);
         out.append("struct __AdhdGpuTexture2DMS_").append(entry.suffix).append("\r\n{\r\n");
-        out.append("    uint slot;\r\n");
-        out.append("    static __AdhdGpuTexture2DMS_").append(entry.suffix).append(" __make(uint inSlot) { __AdhdGpuTexture2DMS_").append(entry.suffix).append(" r; r.slot = inSlot; return r; }\r\n");
-        out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
+        EmitSlotHandleMembers(out, "__AdhdGpuTexture2DMS_", entry.suffix);
         emitGetDimensions(arrName, 3u, false);
         out.append("    ").append(slangT).append(" load(int2 coord, int sampleIndex) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load(coord, sampleIndex); }\r\n");
         out.append("    ").append(slangT).append(" loadUniform(int2 coord, int sampleIndex) { return ").append(arrName).append("[slot].Load(coord, sampleIndex); }\r\n");
@@ -2259,6 +2262,21 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
         }
     }
 
+    if(m_unitUsesBindlessHandles){
+        out.append("struct __AdhdGpuViewRange\r\n{\r\n    uint value;\r\n    bool valid;\r\n");
+        for(const MStringView type : { "int8_t", "uint8_t", "int16_t", "uint16_t", "int", "uint", "int64_t", "uint64_t" }){
+            out.append("    __implicit_conversion(0) __init(").append(type).append(" n) { value = uint(n); valid = ");
+            if(type == "int64_t")
+                out.append("n >= 0 && n <= int64_t(0xffffffffu)");
+            else if(type == "uint64_t")
+                out.append("n <= 0xffffffffu");
+            else
+                out.append(type.starts_with("u") ? "true" : "n >= 0");
+            out.append("; }\r\n");
+        }
+        out.append("    uint toSlot() { return valid ? value : 0xffffffffu; }\r\n};\r\n\r\n");
+    }
+
     if(needRoBuffers || needRwBuffers){
         __hidden_adhd_slang_decl_emitter::EmitBindlessBufferPreamble(
             out,
@@ -2276,15 +2294,21 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
         __hidden_adhd_slang_decl_emitter::EmitBindlessPtrPreamble(out);
     if(handleUsages.usesSampler){
         __hidden_adhd_slang_decl_emitter::AppendVkBindingDecl(out, isBindingAliasedU32(samplerBinding, samplerSet), samplerBinding, samplerSet, "SamplerState __adhd_gpu_samplers[];\r\n");
-        out.append("struct __AdhdGpuSampler\r\n{\r\n    uint slot;\r\n    static __AdhdGpuSampler __make(uint inSlot) { __AdhdGpuSampler r; r.slot = inSlot; return r; }\r\n    bool valid() { return slot != 0xFFFFFFFFu; }\r\n};\r\n\r\n");
+        out.append("struct __AdhdGpuSampler\r\n{\r\n");
+        __hidden_adhd_slang_decl_emitter::EmitSlotHandleMembers(out, "__AdhdGpuSampler");
+        out.append("};\r\n\r\n");
     }
     if(handleUsages.usesSamplerCmp){
         __hidden_adhd_slang_decl_emitter::AppendVkBindingDecl(out, isBindingAliasedU32(samplerBinding, samplerSet), samplerBinding, samplerSet, "SamplerComparisonState __adhd_gpu_cmp_samplers[];\r\n");
-        out.append("struct __AdhdGpuSamplerComparison\r\n{\r\n    uint slot;\r\n    static __AdhdGpuSamplerComparison __make(uint inSlot) { __AdhdGpuSamplerComparison r; r.slot = inSlot; return r; }\r\n    bool valid() { return slot != 0xFFFFFFFFu; }\r\n};\r\n\r\n");
+        out.append("struct __AdhdGpuSamplerComparison\r\n{\r\n");
+        __hidden_adhd_slang_decl_emitter::EmitSlotHandleMembers(out, "__AdhdGpuSamplerComparison");
+        out.append("};\r\n\r\n");
     }
     if(handleUsages.usesAccelStruct){
         __hidden_adhd_slang_decl_emitter::AppendVkBindingDecl(out, isBindingAliasedU32(accelBinding, accelSet), accelBinding, accelSet, "RaytracingAccelerationStructure __adhd_gpu_accel_structs[];\r\n");
-        out.append("struct __AdhdGpuAccelStruct\r\n{\r\n    uint slot;\r\n    static __AdhdGpuAccelStruct __make(uint inSlot) { __AdhdGpuAccelStruct r; r.slot = inSlot; return r; }\r\n    bool valid() { return slot != 0xFFFFFFFFu; }\r\n    RaytracingAccelerationStructure get() { return __adhd_gpu_accel_structs[NonUniformResourceIndex(slot)]; }\r\n    RaytracingAccelerationStructure getUniform() { return __adhd_gpu_accel_structs[slot]; }\r\n};\r\n\r\n");
+        out.append("struct __AdhdGpuAccelStruct\r\n{\r\n");
+        __hidden_adhd_slang_decl_emitter::EmitSlotHandleMembers(out, "__AdhdGpuAccelStruct");
+        out.append("    RaytracingAccelerationStructure get() { return __adhd_gpu_accel_structs[NonUniformResourceIndex(slot)]; }\r\n    RaytracingAccelerationStructure getUniform() { return __adhd_gpu_accel_structs[slot]; }\r\n};\r\n\r\n");
     }
     for(const __hidden_adhd_slang_decl_emitter::TypedGpuHandleEntry& th : handleUsages.typedHandles){
         if(th.kind == GpuHandleKind::Constant)

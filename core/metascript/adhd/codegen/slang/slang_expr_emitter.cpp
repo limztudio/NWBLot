@@ -737,12 +737,12 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         out.push_back(')');
 }
 
-b8 SlangExprEmitter::emitGpuSpanView(MString& out, const Span<const Expr* const> arguments)const{
+b8 SlangExprEmitter::emitGpuTypedView(MString& out, const Span<const Expr* const> arguments)const{
     if(arguments.empty() || !arguments[0] || !arguments[0]->cachedTypeRef)
         return false;
     const SymbolTable& symbols = m_typeEmitter.symbols();
     const MStringView base = symbols.resolveBaseTypeName(arguments[0]->cachedTypeRef->name);
-    if(base != "GpuSpan" && base != "GpuBuffer")
+    if(!BuiltinTypeSemantics::IsGpuSlotHandle(BuiltinTypeSemantics::ClassifyGpuHandleType(base)))
         return false;
     emitExpr(out, *arguments[0]);
     if(arguments.size() > 1u){
@@ -968,6 +968,20 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
         if(expr.lhs->kind == ExprKind::Identifier){
             const MStringView callee = expr.lhs->text;
             const BuiltinNumericInfo& builtinInfo = FindBuiltinNumericInfo(callee);
+            const auto emitActiveLanes = [&](const Expr& arg, const u32 activeLanes){
+                const u32 emittedLanes = arg.isSwizzle ? static_cast<u32>(arg.text.size()) : 4u;
+                if(emittedLanes > activeLanes)
+                    out.push_back('(');
+                emitExprImpl(out, arg, { .padRegSwizzle = !arg.isSwizzle });
+                if(emittedLanes > activeLanes)
+                    out.append(activeLanes == 2u ? ").xy" : ").xyz");
+            };
+            const auto emitPredicateInput = [&](const Expr& arg){
+                if(SymbolTable::IsSimdRegisterVectorType(arg.resolvedSimdType))
+                    emitActiveLanes(arg, SimdMathOperandLanes(arg));
+                else
+                    emitExpr(out, arg);
+            };
             switch(builtinInfo.kind){
             case SlangBuiltinCallKind::DirectRename:{
                 out.append(builtinInfo.slangName.data(), builtinInfo.slangName.size());
@@ -977,6 +991,10 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                         out.append(", ");
                     if(!expr.arguments[i])
                         continue;
+                    if(callee == "All" || callee == "Any"){
+                        emitPredicateInput(*expr.arguments[i]);
+                        continue;
+                    }
                     const MStringView maskType = i == 0u && callee == "Select" && SymbolTable::IsSimdRegisterVectorType(expr.resolvedSimdType)
                         ? expr.arguments[i]->resolvedUnalignedType : MStringView{};
                     const b8 padMask = maskType == "b8x2" || maskType == "b8x3";
@@ -1004,7 +1022,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                 else
                     out.append(isVec ? "any(isinf(" : "isinf(");
                 if(!expr.arguments.empty() && expr.arguments[0])
-                    emitExprImpl(out, *expr.arguments[0], { .padRegSwizzle = false });
+                    emitPredicateInput(*expr.arguments[0]);
                 out.append(isVec ? "))" : ")");
                 return;
             }
@@ -1044,17 +1062,12 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                         continue;
                     }
                     const u32 activeLanes = Min(argLanes, SimdMathOperandLanes(arg));
-                    const u32 emittedLanes = arg.isSwizzle ? static_cast<u32>(arg.text.size()) : 4u;
                     const b8 constructVector = activeLanes < argLanes || widenHalfInputs;
                     if(constructVector){
                         __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, argLanes, arg0Shape.isDouble, false, halfLanes);
                         out.push_back('(');
                     }
-                    if(emittedLanes > activeLanes)
-                        out.push_back('(');
-                    emitExprImpl(out, arg, { .padRegSwizzle = !arg.isSwizzle });
-                    if(emittedLanes > activeLanes)
-                        out.append(activeLanes == 2u ? ").xy" : ").xyz");
+                    emitActiveLanes(arg, activeLanes);
                     if(constructVector){
                         __hidden_adhd_slang_expr_emitter::AppendSlangZeroPadArgs(out, argLanes - activeLanes, arg0Shape.isDouble, false, halfLanes);
                         out.push_back(')');
@@ -1325,7 +1338,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
             return;
         }
         const GpuHandleKind::Enum gpuHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseCallee);
-        if(gpuHandleKind == GpuHandleKind::Span && emitGpuSpanView(out, expr.arguments))
+        if(BuiltinTypeSemantics::IsGpuSlotHandle(gpuHandleKind) && emitGpuTypedView(out, expr.arguments))
             return;
         if(gpuHandleKind != GpuHandleKind::None){
             const TypeRef* elemType = (!expr.callTemplateArgs.empty() ? expr.callTemplateArgs[0].type : nullptr);

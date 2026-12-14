@@ -244,6 +244,15 @@ class StressTestSmokeProjectImpl : IProjectEntryCallbacks{
         if(statistics.opticalTransportEnabled)
             opticalTransportFlag = 1u;
         [essential] info(
+            "StressReflectionSurfaces: sequence={} opaque_pixels={} glass_pixels={} fallback_pixels={} bypassed_pixels={} potential={}"
+            , statistics.sequence
+            , statistics.opaquePixels
+            , statistics.glassPixels
+            , statistics.fallbackPixels
+            , statistics.feedbackBypassedPixels
+            , statistics.potentialReceivers
+        );
+        [essential] info(
             "StressReflectionStatistics: sequence={} generation={} frame={} graphics_frame={} hardware_ready={} transport_enabled={} candidates={} hardware_rays={} exterior_eligible_rays={} query_budget_units={} physical_queries={} bootstrap_events={} transparent_paths={} unsupported_paths={} screen_attempts={} screen_hits={} screen_returns={} screen_iterations={} screen_limit_misses={}"
             , statistics.sequence
             , statistics.generation

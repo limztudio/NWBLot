@@ -280,10 +280,23 @@ b8 AddReflectionDispatch(
         });
     const b8 buildArgsCsgVariant = resources.buildArgsCsgVariant;
     const GpuConstant<ReflectionFrameParameters> frameParameters = resources.frameParametersDescriptor;
-    const u32 dispatchWidth = resources.parameters.width;
-    const u32 dispatchHeight = resources.parameters.height;
+    NwbReflectionScreenSettings screenSettings;
+    screenSettings.view = resources.parameters.view;
+    screenSettings.deferredResources = resources.parameters.deferredResources;
+    screenSettings.depthPyramid = resources.parameters.depthPyramid;
+    screenSettings.opaqueSpecular = resources.parameters.opaqueSpecular;
+    screenSettings.traceMode = resources.parameters.traceMode;
+    screenSettings.width = resources.parameters.width;
+    screenSettings.height = resources.parameters.height;
+    screenSettings.depthMipCount = resources.parameters.depthMipCount;
+    screenSettings.screenMaxSteps = resources.parameters.screenMaxSteps;
+    screenSettings.maxRayDistance = resources.parameters.maxRayDistance;
+    screenSettings.distanceFadeStart = resources.parameters.distanceFadeStart;
+    screenSettings.screenThickness = resources.parameters.screenThickness;
+    screenSettings.screenConfidenceThreshold = resources.parameters.screenConfidenceThreshold;
+    screenSettings.screenEdgeFade = resources.parameters.screenEdgeFade;
     const auto added = dispatchPass.submitBatch(
-        lambda[in stageCopy, in buildArgsCsgVariant, in frameParameters, in dispatchWidth, in dispatchHeight](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
+        lambda[in stageCopy, in buildArgsCsgVariant, in frameParameters, in screenSettings](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
             b8 dispatchOk = false;
             if(stageCopy == ReflectionDispatchStage::BuildArgs){
                 ReflectionBuildArgsPipeline::NwbRtCsgEnabled csgAxis = ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V0;
@@ -295,10 +308,11 @@ b8 AddReflectionDispatch(
                 dispatchOk = GpuDispatchGroups(
                     ctx,
                     ReflectionClassifyPipeline,
-                    DivideUpWrapping(dispatchWidth, s_ShaderReflectionClassifyGroupSize),
-                    DivideUpWrapping(dispatchHeight, s_ShaderReflectionClassifyGroupSize),
+                    DivideUpWrapping(screenSettings.width, s_ShaderReflectionClassifyGroupSize),
+                    DivideUpWrapping(screenSettings.height, s_ShaderReflectionClassifyGroupSize),
                     1u,
-                    frameParameters
+                    frameParameters,
+                    screenSettings
                 );
             }
             return dispatchOk;

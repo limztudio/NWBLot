@@ -24,7 +24,7 @@ import surfel_gi_quality_smoke
 import smoke_cpu_gpu_timing
 from stress_csg_profile import CsgProfileEvidence
 from stress_launch_environment import StressLaunchEnvironment
-from stress_reflection_diagnostics import ReflectionDiagnostics
+from stress_reflection_diagnostics import LIT_SCREEN, LIT_SCREEN_ATTEMPTS, LIT_SCREEN_HITS, LIT_SCREEN_ITERATIONS, LIT_SCREEN_RETURNS, LIT_SUMS, ReflectionDiagnostics
 from stress_presentation_evidence import PresentationEvidence, INTERVAL, DONE
 from stress_shadow_evidence import ShadowEvidence, SHADOW_TRANSPARENT_SAMPLING, SHADOW_RECEIVER_RESOLUTION, SOFTWARE_SHADOW_BACKENDS, SOFTWARE_SHADOW_COVERAGE, SOFTWARE_SHADOW_BLOCKER_SEARCH, SOFTWARE_SHADOW_CAPTURE_CADENCE
 from smoke_failure_reporting import write_failure_report
@@ -251,8 +251,10 @@ def main(argv=None):
         if result[LIT_DIAGNOSTIC_ONLY]:
             write_status("DIAGNOSTIC ONLY: profiling overhead is present; use a separate identical GPU-only control for final FPS.")
         optical = result[LIT_OPTICAL_REFLECTION]
-        write_status(f"Optical reflection: {optical[LIT_STATUS]} (query activity alone does not certify optical correctness)")
         if optical[LIT_REQUESTED]:
+            screen = optical[LIT_SCREEN][LIT_SUMS]
+            write_status(f"Screen reflection attempts={screen[LIT_SCREEN_ATTEMPTS]} hits={screen[LIT_SCREEN_HITS]} returns={screen[LIT_SCREEN_RETURNS]} iterations={screen[LIT_SCREEN_ITERATIONS]}")
+            write_status(f"Hardware optical reflection status={optical[LIT_STATUS]}")
             write_status(f"Reflection samples={optical[LIT_SAMPLE_COUNT]} unsupported_ratio={optical[LIT_UNSUPPORTED_RATIO]} " f"exterior_eligible_ratio={optical[LIT_EXTERIOR_ELIGIBLE_RATIO]} physical_queries_per_hardware_ray={optical[LIT_PHYSICAL_QUERIES_PER_HARDWARE_RAY]}")
         return 0
     except SmokeSkip as error:

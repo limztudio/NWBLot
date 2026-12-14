@@ -20,7 +20,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(GpuParamsByteSize(ReflectionClassifyPipeline) == GpuParamsByteSize(ReflectionBuildArgsPipeline), "ReflectionClassifyPipeline and ReflectionBuildArgsPipeline params drifted");
+static_assert(GpuParamsByteSize(ReflectionClassifyPipeline) == GpuParamsByteSize(ReflectionBuildArgsPipeline) + size_of<NwbReflectionScreenSettings>(), "Reflection classification parameter size mismatch");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

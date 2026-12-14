@@ -488,6 +488,10 @@ void SlangTypeEmitter::emitGpuHandleType(
 }
 
 void SlangTypeEmitter::emitNumericLiteral(MString& out, const Expr& expr)const{
+    if(expr.kind == ExprKind::IntegerLiteral){
+        AppendIntegerLiteral(out, expr.text, true);
+        return;
+    }
     __hidden_adhd_slang_type_emitter::AppendNumericToken(out, expr.text);
     if(expr.kind == ExprKind::DoubleLiteral)
         out.push_back('L');

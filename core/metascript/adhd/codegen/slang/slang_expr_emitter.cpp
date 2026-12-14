@@ -689,21 +689,26 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
                 emitExprImpl(out, *expr.lhs, { .padRegSwizzle = options.padRegSwizzle });
             out.append(expr.text.data(), expr.text.size());
         }
-        else{
-            out.append(expr.text.data(), expr.text.size());
-            if(expr.lhs){
-                const auto* operand = BuiltinTypeSemantics::FindBuiltinScalarType(__hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.lhs, symbols, &m_typeEmitter));
-                const b8 promote = operand && operand->isInteger && operand->byteSize < sizeof(i32)
-                    && (expr.op == TokenType::Plus || expr.op == TokenType::Minus || expr.op == TokenType::Tilde);
-                if(promote)
-                    out.append(SlangSemantics::MapScalarType(BuiltinTypeSemantics::PromoteIntegralOperands(operand)->adhdName));
-                const b8 wrapPrefixChild = promote || (expr.lhs->kind == ExprKind::Unary && !expr.lhs->isPostfix);
-                if(wrapPrefixChild)
-                    out.push_back('(');
-                emitExprImpl(out, *expr.lhs, { .padRegSwizzle = options.padRegSwizzle, .targetScalar = promote ? BuiltinTypeSemantics::Int32ScalarTypeName() : MStringView{} });
-                if(wrapPrefixChild)
-                    out.push_back(')');
-            }
+        else if(expr.lhs){
+            const auto* operand = BuiltinTypeSemantics::FindBuiltinScalarType(__hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.lhs, symbols, &m_typeEmitter));
+            const b8 promote = operand && operand->isInteger && operand->byteSize < sizeof(i32)
+                && (expr.op == TokenType::Plus || expr.op == TokenType::Minus || expr.op == TokenType::Tilde);
+            const b8 complement = promote && expr.op == TokenType::Tilde;
+            if(complement)
+                out.append("(-1 - ");
+            else
+                out.append(expr.text);
+            const MStringView target = promote ? BuiltinTypeSemantics::PromoteIntegralOperands(operand)->adhdName : MStringView{};
+            if(promote)
+                out.append(SlangSemantics::MapScalarType(target));
+            const b8 wrapPrefixChild = promote || (expr.lhs->kind == ExprKind::Unary && !expr.lhs->isPostfix);
+            if(wrapPrefixChild)
+                out.push_back('(');
+            emitExprImpl(out, *expr.lhs, { .padRegSwizzle = options.padRegSwizzle, .targetScalar = target });
+            if(wrapPrefixChild)
+                out.push_back(')');
+            if(complement)
+                out.push_back(')');
         }
         break;
     case ExprKind::Binary:{
@@ -1118,6 +1123,19 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                 else
                     emitExpr(out, arg);
             };
+            const auto widenedIntegerType = [](const MStringView type){
+                const BuiltinScalarTypeInfo* info = BuiltinTypeSemantics::FindBuiltinScalarType(type);
+                if(!info || !info->isInteger || info->byteSize >= sizeof(i32))
+                    return MStringView{};
+                return info->isSigned ? BuiltinTypeSemantics::Int32ScalarTypeName() : BuiltinTypeSemantics::UInt32ScalarTypeName();
+            };
+            const auto emitIntegerArgument = [&](const Expr& arg, const MStringView widened){
+                if(!widened.empty())
+                    out.append(SlangSemantics::MapScalarType(widened)).push_back('(');
+                emitExprImpl(out, arg, { .targetScalar = widened });
+                if(!widened.empty())
+                    out.push_back(')');
+            };
             switch(builtinInfo.kind){
             case SlangBuiltinCallKind::DirectRename:{
                 if(callee == "Abs" && expr.arguments.size() == 1u && expr.arguments[0]
@@ -1130,6 +1148,10 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                 const b8 integerMath = (callee == "Mad" || callee == "Lerp" || callee == "Step" || callee == "Sign")
                     && expr.resolvedSimdType.empty() && BuiltinTypeSemantics::IsIntegerScalarType(expr.resolvedScalarType);
                 m_helpers.needIntegerMath |= integerMath;
+                const MStringView widened = (callee == "Min" || callee == "Max" || callee == "Clamp") && expr.resolvedSimdType.empty()
+                    ? widenedIntegerType(expr.resolvedScalarType) : MStringView{};
+                if(!widened.empty())
+                    out.append(SlangSemantics::MapScalarType(expr.resolvedScalarType)).push_back('(');
                 out.append(integerMath ? "::__adhd_" : "::").append(builtinInfo.slangName);
                 out.push_back('(');
                 for(usize i = 0u; i < expr.arguments.size(); ++i){
@@ -1148,13 +1170,18 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                         out.append("bool4(");
                     if(widenHalfInputs)
                         out.append("float4(");
-                    emitExpr(out, *expr.arguments[i]);
+                    if(widened.empty())
+                        emitExpr(out, *expr.arguments[i]);
+                    else
+                        emitIntegerArgument(*expr.arguments[i], widened);
                     if(widenHalfInputs)
                         out.push_back(')');
                     if(padMask)
                         out.append(maskType == "b8x2" ? ", false, false)" : ", false)");
                 }
                 out.push_back(')');
+                if(!widened.empty())
+                    out.push_back(')');
                 return;
             }
             case SlangBuiltinCallKind::IsFinite:
@@ -1315,32 +1342,27 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
             case SlangBuiltinCallKind::AlignUp:{
                 const Expr* firstArg = expr.arguments.empty() ? nullptr : expr.arguments[0];
                 const MStringView baseType = __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(!expr.cachedTypeRef && firstArg ? *firstArg : expr, symbols, &m_typeEmitter);
-                MStringView suffix = "_u32";
-                if(baseType == "u8")
-                    suffix = "_u8";
-                else if(baseType == "i8")
-                    suffix = "_i8";
-                else if(baseType == "u16")
-                    suffix = "_u16";
-                else if(baseType == "i16")
-                    suffix = "_i16";
-                else if(baseType == BuiltinTypeSemantics::UInt64ScalarTypeName() || baseType == BuiltinTypeSemantics::UsizeScalarTypeName())
-                    suffix = "_u64";
-                else if(baseType == BuiltinTypeSemantics::Int64ScalarTypeName() || baseType == "isize")
-                    suffix = "_i64";
-                else if(baseType == BuiltinTypeSemantics::Int32ScalarTypeName())
-                    suffix = "_i32";
+                const MStringView widened = widenedIntegerType(baseType);
+                const MStringView operandType = widened.empty() ? baseType : widened;
+                const BuiltinScalarTypeInfo* info = BuiltinTypeSemantics::FindBuiltinScalarType(operandType);
+                const b8 wide = info && info->byteSize == sizeof(u64);
+                const b8 isSigned = info && info->isSigned;
+                const MStringView suffix = isSigned ? (wide ? "_i64" : "_i32") : (wide ? "_u64" : "_u32");
+                if(!widened.empty())
+                    out.append(SlangSemantics::MapScalarType(baseType)).push_back('(');
                 const b8 divide = builtinInfo.kind == SlangBuiltinCallKind::DivideUp;
                 (divide ? m_helpers.needDivideUp : m_helpers.needAlignUp) = true;
                 out.append(divide ? "__adhd_divide_up" : "__adhd_align_up");
                 out.append(suffix.data(), suffix.size());
                 out.push_back('(');
-                if(expr.arguments.size() >= 1u && expr.arguments[0])
-                    emitExpr(out, *expr.arguments[0]);
+                if(firstArg)
+                    emitIntegerArgument(*firstArg, widened);
                 out.append(", ");
                 if(expr.arguments.size() >= 2u && expr.arguments[1])
-                    emitExpr(out, *expr.arguments[1]);
+                    emitIntegerArgument(*expr.arguments[1], widened);
                 out.push_back(')');
+                if(!widened.empty())
+                    out.push_back(')');
                 return;
             }
             case SlangBuiltinCallKind::FloorLog2:{
@@ -1353,7 +1375,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                 if(castResult)
                     out.append(resultType).append("(int(");
                 out.append("::").append(builtinInfo.slangName).push_back('(');
-                emitExpr(out, arg);
+                emitIntegerArgument(arg, widenedIntegerType(baseType));
                 out.push_back(')');
                 if(castResult)
                     out.append("))");

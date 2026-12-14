@@ -1357,6 +1357,8 @@ b8 TypeChecker::checkClassFieldInitializers(ClassDecl& classDecl, MVector<ParseE
             }
             if(ctorType && !ctorChecker.check(&classDecl, ctorType, emptyScope, field->span, fieldInitDummy, field->ctorArgs, errors, &field->resolvedConstructor))
                 ok = false;
+            else
+                adaptSimdStorageInitializer(field->type, field->defaultExpr, field->hasCtorInit, field->ctorArgs, field->span);
             m_inClassArenaContext = savedClassArenaCtx;
         }
     }

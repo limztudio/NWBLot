@@ -23,7 +23,6 @@ inline constexpr u64 s_MaxGpuHandleArrayExtent = 1024u;
 
 [[nodiscard]] MStringView IntegerLiteralTypeName(MStringView text)noexcept;
 [[nodiscard]] b8 IsValidScopedEnumTemplateArg(const Expr* expr, const SymbolTable& symbols, const EnumDecl** outEnum = nullptr, MStringView* outEntryName = nullptr)noexcept;
-[[nodiscard]] b8 IsBoolConstTemplateArgExpr(const Expr* expr)noexcept;
 [[nodiscard]] b8 TryEvaluateEnumEntryConstant(const EnumDecl& ed, MStringView targetEntry, const SymbolTable& symbols, u32 depth, i64& outVal)noexcept;
 [[nodiscard]] b8 TryEvaluateExprConstant(const Expr* expr, const SymbolTable& symbols, u32 depth, const EnumDecl* contextEnum, i64& outVal)noexcept;
 [[nodiscard]] inline b8 TryEvaluateExprConstant(const Expr* const expr, const SymbolTable& symbols, i64& outVal)noexcept{

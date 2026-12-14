@@ -258,12 +258,43 @@ void HeaderEmitter::emitInterfaceDecl(MString& out, const InterfaceDecl& decl)co
     out.append("};\r\n\r\n");
 }
 
-void HeaderEmitter::emitGlobalConstDecl(MString& out, const Stmt& c)const{
+void HeaderEmitter::emitGlobalConstDecl(MString& out, const Stmt& c, HashSet<const Stmt*, MetaArena>& runtimeGlobals)const{
+    const auto needsRuntime = [&](const auto& self, const Expr* expr) -> b8{
+        if(!expr)
+            return false;
+        if(SymbolTable::IsSimdRegisterType(expr->resolvedSimdType))
+            return true;
+        if(expr->kind == ExprKind::Identifier){
+            if(const Stmt* global = m_symbols.findGlobalConstant(expr->text); global && runtimeGlobals.find(global) != runtimeGlobals.end())
+                return true;
+        }
+        if(self(self, expr->lhs) || self(self, expr->rhs))
+            return true;
+        const b8 storageCall = expr->kind == ExprKind::Call && (!expr->resolvedSimdType.empty() || !expr->resolvedUnalignedType.empty());
+        for(const Expr* arg : expr->arguments){
+            if((storageCall && arg && (!arg->resolvedSimdType.empty() || !arg->resolvedUnalignedType.empty())) || self(self, arg))
+                return true;
+        }
+        return false;
+    };
+    const auto hasRuntimeInitializer = [&](const Expr* expr, const Span<const Expr* const> args){
+        if(needsRuntime(needsRuntime, expr))
+            return true;
+        for(const Expr* arg : args){
+            if(needsRuntime(needsRuntime, arg))
+                return true;
+        }
+        return false;
+    };
     const auto supportsConstantInit = [&](const auto& self, const ClassDecl& cls) -> b8{
         if(cls.isExtern)
             return true;
         for(const MethodDecl* method : cls.methods){
             if(method && method->isConstructor && !method->isGpuOnly)
+                return false;
+        }
+        for(const FieldDecl* field : cls.fields){
+            if(field && !field->isStatic && hasRuntimeInitializer(field->defaultExpr, field->ctorArgs))
                 return false;
         }
         return (!cls.concreteBase || self(self, *cls.concreteBase)) && VisitNonStaticDefaultCtorClassFields(
@@ -275,11 +306,25 @@ void HeaderEmitter::emitGlobalConstDecl(MString& out, const Stmt& c)const{
     };
     const TypeRef* element = UnwrapArrayElementType(m_symbols, c.varType);
     const ClassDecl* cls = element ? m_symbols.findClassForTypeRef(*element) : nullptr;
-    out.append(cls && !supportsConstantInit(supportsConstantInit, *cls) ? "inline const " : "inline constexpr ");
+    const b8 runtimeExpr = hasRuntimeInitializer(c.expr, c.arguments);
+    const b8 runtime = runtimeExpr || (cls && !supportsConstantInit(supportsConstantInit, *cls));
+    if(runtime)
+        runtimeGlobals.insert(&c);
+    out.append(runtime ? "inline const " : "inline constexpr ");
     m_typeEmitter.emitTypeCpp(out, *c.varType);
     out.push_back(' ');
     out.append(c.name.data(), c.name.size());
-    if(c.isCtorInit){
+    if(runtimeExpr){
+        out.append(" = [](){ return ");
+        if(c.isCtorInit){
+            m_typeEmitter.emitTypeCpp(out, *c.varType);
+            ConstructorArgumentEmitter(m_sourceEmitter).emit(out, m_symbols.resolveBaseTypeName(c.varType->name), c.arguments, {}, false, true);
+        }
+        else
+            m_sourceEmitter.emitExpr(out, *c.expr);
+        out.append("; }();\r\n");
+    }
+    else if(c.isCtorInit){
         const MStringView baseConstType = m_symbols.resolveBaseTypeName(c.varType->name);
         ConstructorArgumentEmitter(m_sourceEmitter).emit(out, baseConstType, c.arguments, {}, false, true);
         out.append(";\r\n");

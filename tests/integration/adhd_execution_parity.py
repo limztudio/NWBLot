@@ -390,6 +390,28 @@ gpu_instantiate NumericSpecial<-7, -4294967296ll, 0xffffffffffffffffull, 1u>;
 gpu_instantiate NumericSpecial<cast<i8>(263u), -9223372036854775807ll - 1ll, (0xffffffffffffffffull >> 63u), ((~0u) >> 31u)>;
 
 [gpu_kernel(1)]
+void Folded<const i32 SignBit, const u32 Wrapped, const b8 High, const b8 Low>(mut GpuSpan<u32> dst){
+    dst[0u] = cast<u32>(SignBit);
+    dst[1u] = Wrapped;
+    dst[2u] = cast<u32>(High);
+    dst[3u] = cast<u32>(Low);
+    dst[4u] = CountSetBits(4294967296);
+    dst[5u] = CountTrailingZeros(0x100000000);
+    dst[6u] = cast<u32>(0xffffffffffffffff >> 63u);
+    dst[7u] = cast<u32>(4294967296u >> 32u);
+    dst[8u] = CountTrailingZeros(0ul);
+    dst[9u] = CountTrailingZeros(0L);
+    dst[10u] = CountTrailingZeros(1L << 33u);
+    dst[11u] = 'A';
+    dst[12u] = '\\n';
+    dst[13u] = '\\xFF';
+    dst[14u] = 010u;
+    dst[15u] = 08;
+}
+
+gpu_instantiate Folded<((1 << 31ull) >> 31ull), (0xffffffff + u8(258u)), ((0xffffffffffffffffull > 0ull) && (0xffffffffu > -1ll)), ((-1 < 1u) || (!true && (1 / 0 == 0)))>;
+
+[gpu_kernel(1)]
 void NumericKernel(in GpuSpan<f16x4> src, mut GpuSpan<f16x4> dst, mut GpuSpan<f32> scalar){
     const VectorHalf v = VectorHalf(src[GpuIndex()]);
     dst[0u] = f16x4(NumericStep(v));
@@ -462,6 +484,15 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
         raise AssertionError(f"unexpected enum kernel specializations {enum_entries}")
     for entry in enum_entries:
         compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True)
+    folded = re.findall(r"void (Folded__\w+)\(", enum_shader)
+    if len(folded) != 1:
+        raise AssertionError(f"unexpected folded kernel specializations {folded}")
+    folded_asm, _ = compile_slang_spirv(
+        compiler, slangi, "compute", folded[0], target="spirv-asm", out_path=root / "folded.spvasm",
+        emit_directly=True, extra_args=("-warnings-as-errors", "all"),
+    )
+    if "4294967296" not in folded_asm.read_text(encoding="utf-8"):
+        raise AssertionError("64-bit integer literal lost its high bit")
     wide_entries = re.findall(r"void (NumericSpecial__\w+)\(", enum_shader)
     if len(wide_entries) != 2:
         raise AssertionError(f"unexpected signed and unsigned kernel specializations {wide_entries}")
@@ -599,6 +630,21 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
                                    expect_ok=False, context=f"out-of-range {scalar} template argument {argument}")
         if "integer template argument does not fit" not in result.stdout + result.stderr:
             raise AssertionError(f"missed invalid {scalar} template argument {argument}\n{result.stdout}\n{result.stderr}")
+    for scalar, expr, diagnostic in (
+        ("u32", "(1u << 32ull)", "must evaluate to compile-time"),
+        ("u32", "(cast<u8>(1u) >> 32u)", "must evaluate to compile-time"),
+        ("u32", "(1u == 1u)", "cannot pass boolean constant"),
+        ("b8", "1u", "expected boolean constant"),
+        ("b8", "(true || missing)", "expected constant value argument"),
+    ):
+        bounds.write_text(
+            f"[gpu_kernel(1)] void Check<const {scalar} N>(){{}}gpu_instantiate Check<{expr}>;",
+            encoding="utf-8",
+        )
+        result = run_adhd_compiler(compiler, ["--input", bounds, "-o", root], cwd=root,
+                                   expect_ok=False, context=f"invalid template expression {expr}")
+        if diagnostic not in result.stdout + result.stderr:
+            raise AssertionError(f"expected {diagnostic} for {expr}\n{result.stdout}\n{result.stderr}")
     overflow = root / "overflow.adhd"
     for code, diagnostic in (
         ("gpu_for(cmd, u32 i = 0u; i <= 4294967295u; ++i){}", "iteration count exceeds 32 bits"),
@@ -645,6 +691,13 @@ int main(){
     assert(constants[0] == 3u && constants[1] == 0xffffffffu && constants[2] == 0xffffffffu && constants[3] == 1u);
     NumericSpecialGpuKernel<7, -9223372036854775807ll - 1ll, 1ull, 1u>::RunCpu(1u, Span<u32>(constants, 4u));
     assert(constants[0] == 17u && constants[1] == 0x80000000u && constants[2] == 0u && constants[3] == 1u);
+    u32 folded[16]{};
+    FoldedGpuKernel<-1, 1u, true, false>::RunCpu(1u, Span<u32>(folded, 16u));
+    assert(folded[0] == 0xffffffffu && folded[1] == 1u && folded[2] == 1u && folded[3] == 0u);
+    assert(folded[4] == 1u && folded[5] == 32u && folded[6] == 1u && folded[7] == 1u);
+    assert(folded[8] == 64u && folded[9] == 64u && folded[10] == 33u);
+    assert(folded[11] == 65u && folded[12] == 10u && folded[13] == 255u);
+    assert(folded[14] == 10u && folded[15] == 8u);
     static_assert(sizeof(Half3) == 6u);
     static_assert(::GpuSpanDetail::GpuForStride<u32>(-1) == 0u);
     static_assert(::GpuSpanDetail::GpuForStride<i32>(0xffffffffu) == 0);

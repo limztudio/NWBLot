@@ -1186,7 +1186,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
         if(expr.lhs->kind == ExprKind::ThisMember && method.numericSpecialization)
             receiver = &method.numericSpecialization->owner;
         if(expr.lhs->kind == ExprKind::Identifier || (targetCallable->declaringClass && !targetCallable->isStatic))
-            specializeNumericHelper(expr, *targetCallable, receiver, errors);
+            specializeNumericHelper(expr, *targetCallable, receiver, &method, errors);
     }
 
     if(ok && !m_inGpuContext && targetCallable && targetCallable->isImported && targetCallable->hasBody

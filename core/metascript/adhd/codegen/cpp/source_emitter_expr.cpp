@@ -323,6 +323,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
 
     switch(expr.kind){
     case ExprKind::IntegerLiteral:
+        AppendIntegerLiteral(out, expr.text);
+        break;
     case ExprKind::FloatLiteral:
     case ExprKind::DoubleLiteral:
     case ExprKind::BoolLiteral:{
@@ -2694,16 +2696,34 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
             }
         }
+        MStringView comparisonType;
+        if(!expr.resolvedCallee && expr.lhs && expr.rhs && OperatorSemantics::IsRelationalOrEqualityOperatorToken(expr.op)){
+            const MStringView lhs = expr.lhs->resolvedScalarType;
+            const MStringView rhs = expr.rhs->resolvedScalarType;
+            if(BuiltinTypeSemantics::IsUnsignedIntegerScalarType(lhs) != BuiltinTypeSemantics::IsUnsignedIntegerScalarType(rhs)){
+                const MStringView promoted = BuiltinTypeSemantics::PromoteIntegerScalarTypes(lhs, rhs, false);
+                if(BuiltinTypeSemantics::IsUnsignedIntegerScalarType(promoted))
+                    comparisonType = promoted;
+            }
+        }
+        const auto emitOperand = [&](const Expr& value){
+            const b8 convert = !comparisonType.empty() && value.resolvedScalarType != comparisonType;
+            if(convert)
+                out.append("static_cast<").append(comparisonType).append(">(");
+            emitExpr(out, value);
+            if(convert)
+                out.push_back(')');
+        };
         if(!omitOuterBinaryParens)
             out.push_back('(');
         if(expr.lhs)
-            emitExpr(out, *expr.lhs);
+            emitOperand(*expr.lhs);
         out.push_back(' ');
         out.append(expr.text.data(), expr.text.size());
         out.push_back(' ');
         if(expr.rhs){
             m_unfusedLogicOp = (expr.op == TokenType::AmpersandAmpersand || expr.op == TokenType::PipePipe) ? expr.op : TokenType::EndOfFile;
-            emitExpr(out, *expr.rhs);
+            emitOperand(*expr.rhs);
         }
         m_unfusedLogicOp = TokenType::EndOfFile;
         if(!omitOuterBinaryParens)

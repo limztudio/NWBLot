@@ -168,8 +168,10 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             stmt.varType->isAuto = false;
             stmt.varType->name = stmt.expr->resolvedSimdType;
         }
-        if(stmt.varType && !stmt.varType->isAuto && varRefMode == ParamPassingMode::None)
+        if(stmt.varType && !stmt.varType->isAuto && varRefMode == ParamPassingMode::None){
+            m_checker.adaptSimdVectorValue(m_checker.m_symbols.resolveBaseTypeName(stmt.varType->name), *stmt.expr);
             m_checker.markSimdResultWrapperAdaptation(stmt.varType, *stmt.expr);
+        }
     }
 
     ConstructorArgumentChecker ctorChecker(m_checker);

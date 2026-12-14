@@ -70,6 +70,7 @@ inline void EmitCodegenIndent(MString& out, const u32 indent){
 void SplitNamespacePath(MStringView namespacePath, MVector<MStringView>& outSegments);
 void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena, PartitionedUnitDecls& out);
 void AppendEscapedLineDirectivePath(MString& out, AStringView path);
+void AppendIntegerLiteral(MString& out, MStringView text, b8 stripSeparators = false);
 [[nodiscard]] MString DeriveGeneratedOutputName(MStringView virtualFilePath, MStringView suffix, MetaArena& arena);
 
 struct SwitchCaseGroup{

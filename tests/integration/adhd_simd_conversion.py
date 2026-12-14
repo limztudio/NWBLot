@@ -6,7 +6,13 @@ def run_simd_conversion_tests(compiler: pathlib.Path, out: pathlib.Path) -> None
 
     source = out / "simd_conversion.adhd"
     source.write_text(
-        """[gpu_kernel(1)]
+        """i32x4 Truncate(in VectorSingle value){ return value; }
+f32x3u Pack3(in VectorDouble value){ return value; }
+i16x4 SmallInts(in VectorSingle value){ return value; }
+f32 ReadPosition(in f32x3u value){ return value.y; }
+f32 ReadShort(in i16x4 value){ return cast<f32>(value.z); }
+
+[gpu_kernel(1)]
 void NumericLanes(in GpuSpan<i32x4> src, in GpuSpan<u32x4u> counts, in GpuSpan<f64x4> wide, mut GpuSpan<f32> dst){
     const VectorSingle a = VectorSingle(src[0u]);
     const VectorDouble b = VectorDouble(src[0u]);
@@ -61,6 +67,20 @@ void NumericLanes(in GpuSpan<i32x4> src, in GpuSpan<u32x4u> counts, in GpuSpan<f
     dst[21u] = cast<f32>(changed.y + cast<f64>(changed.w));
     dst[22u] = integer.y + cast<f32>(integer.w);
     dst[23u] = cast<f32>(padded.z + cast<f64>(padded.w));
+    const VectorSingle down = d;
+    i32x4 assigned = down;
+    dst[24u] = cast<f32>(assigned.x);
+    assigned = d;
+    dst[25u] = cast<f32>(assigned.y);
+    dst[26u] = cast<f32>(Truncate(down).z);
+    dst[27u] = Pack3(d).x;
+    VectorSingle padded3 = Pack3(d);
+    dst[28u] = padded3.w;
+    padded3 = d;
+    dst[29u] = padded3.y;
+    const f32x4 storedFloat = src[0u];
+    dst[30u] = storedFloat.y;
+    dst[31u] = ReadPosition(d);
 }
 
 [gpu_kernel(1)] void SmallLanes(in GpuSpan<i16x4> src, in GpuSpan<u8x2> src2, mut GpuSpan<f32> dst){
@@ -74,6 +94,42 @@ void NumericLanes(in GpuSpan<i32x4> src, in GpuSpan<u32x4u> counts, in GpuSpan<f
     dst[2u] = cast<f32>(b.z);
     dst[3u] = cast<f32>(w.x);
     dst[4u] = cast<f32>(u.y);
+    dst[5u] = cast<f32>(SmallInts(a).y);
+    const VectorSingle padded = src2[0u];
+    dst[6u] = padded.x + padded.w;
+    const i16x4 compact = a;
+    dst[7u] = cast<f32>(compact.z);
+    dst[8u] = ReadShort(a);
+}
+
+class Samples{
+    public i32x4 ints = VectorSingle(-2.5f);
+    public f32x3u point = VectorDouble(3.5);
+    public f32x3u axis(VectorSingle(4.75f));
+}
+
+const f32x4 s_Normal = VectorSingle(2.5f);
+const f32x3u s_Weights(VectorDouble(-3.75));
+const i32x4 s_Codes = i32x4(VectorSingle(-7.75f));
+const f32x4 s_Copy = s_Normal;
+const Samples s_Initial();
+const f32 s_Derived = s_Normal.x;
+const f32 s_Combined = s_Derived + 1.0f;
+const f32 s_PointY = s_Initial.point.y;
+const u32 s_Fixed = 4u;
+
+[gpu_kernel(1)]
+void Defaults(mut GpuSpan<f32> dst){
+    Samples v;
+    dst[0u] = cast<f32>(v.ints.x);
+    dst[1u] = v.point.y;
+    dst[2u] = v.axis.z;
+    dst[3u] = s_Normal.w;
+    dst[4u] = s_Weights.x;
+    dst[5u] = cast<f32>(s_Codes.x);
+    dst[6u] = s_Copy.y;
+    dst[7u] = s_Combined;
+    dst[8u] = s_PointY;
 }
 """,
         encoding="utf-8",
@@ -82,7 +138,7 @@ void NumericLanes(in GpuSpan<i32x4> src, in GpuSpan<u32x4u> counts, in GpuSpan<f
         compiler, ["--input", source, "--output", out], cwd=out, expect_ok=True,
         context="numeric SIMD lane conversion",
     )
-    for entry in ("NumericLanes", "SmallLanes"):
+    for entry in ("NumericLanes", "SmallLanes", "Defaults"):
         compile_slang_spirv(
             compiler, out / "simd_conversion.adhd.slangi", "compute", entry,
             emit_directly=True, extra_args=("-warnings-as-errors", "all"),
@@ -97,21 +153,30 @@ int main(){
     const Int4 signedValues[]{{-11, -27, 2051, 31}};
     const UInt4U counts[]{{4294967295u, 8u, 10u, 14u}};
     const Double4 wide[]{{-3.75, 9.5, -2.0, 0.125}};
-    f32 dst[24]{};
+    f32 dst[32]{};
     NumericLanesGpuKernel::RunCpu(
         1u, Span<const Int4>(signedValues, 1u), Span<const UInt4U>(counts, 1u),
-        Span<const Double4>(wide, 1u), Span<f32>(dst, 24u)
+        Span<const Double4>(wide, 1u), Span<f32>(dst, 32u)
     );
-    const f32 expected[]{-11, -27, 2052, 1, 15, -3.75f, -1, 9.5f, 3, -3, 9, -11, -27, 2051, -7, -10.75f, 2.5f, -9, 2.5f, -9, -11.75f, 18.5f, -24, -3};
-    for(usize i = 0u; i < 24u; ++i)
+    const f32 expected[]{-11, -27, 2052, 1, 15, -3.75f, -1, 9.5f, 3, -3, 9, -11, -27, 2051, -7, -10.75f, 2.5f, -9, 2.5f, -9, -11.75f, 18.5f, -24, -3, -3, 9, -2, -3.75f, 0, 9.5f, -27, 9.5f};
+    for(usize i = 0u; i < 32u; ++i)
         assert(dst[i] == expected[i]);
 
     const Short4 shorts[]{{-23100, 2051, -28, 6}};
     const UChar2 bytes[]{{252u, 249u}};
-    f32 compact[5]{};
-    SmallLanesGpuKernel::RunCpu(1u, Span<const Short4>(shorts, 1u), Span<const UChar2>(bytes, 1u), Span<f32>(compact, 5u));
+    f32 compact[9]{};
+    SmallLanesGpuKernel::RunCpu(1u, Span<const Short4>(shorts, 1u), Span<const UChar2>(bytes, 1u), Span<f32>(compact, 9u));
     assert(compact[0] == -23100.0f && compact[1] == 2052.0f && compact[2] == 0.0f);
     assert(compact[3] == -23100.0f && compact[4] == 249.0f);
+    assert(compact[5] == 2051.0f && compact[6] == 252.0f && compact[7] == -28.0f && compact[8] == -28.0f);
+
+    static_assert(s_Fixed == 4u);
+    static_assert(DefaultsGpuKernel::s_NeedsFloat64);
+    f32 defaults[9]{};
+    DefaultsGpuKernel::RunCpu(1u, Span<f32>(defaults, 9u));
+    const f32 expectedDefaults[]{-2, 3.5f, 4.75f, 2.5f, -3.75f, -7, 2.5f, 3.5f, 3.5f};
+    for(usize i = 0u; i < 9u; ++i)
+        assert(defaults[i] == expectedDefaults[i]);
 }
 """,
         encoding="utf-8",
@@ -120,3 +185,16 @@ int main(){
         [driver, out / "simd_conversion.adhd.cpp"], out, out / "simd_conversion.exe", cwd=out,
         label="numeric SIMD lane conversion",
     )
+
+    invalid = out / "writable_conversion.adhd"
+    invalid.write_text(
+        "void Change(mut i16x4 value){ value.x = cast<i16>(1); }\n"
+        "[gpu_kernel(1)] void Bad(){ VectorSingle value = VectorSingle(0.0f); Change(value); }\n",
+        encoding="utf-8",
+    )
+    result = run_adhd_compiler(
+        compiler, ["--input", invalid, "--output", out], cwd=out, expect_ok=False,
+        context="writable SIMD storage conversion",
+    )
+    if "writable SIMD storage argument must match" not in result.stdout + result.stderr:
+        raise AssertionError(f"expected a writable SIMD type diagnostic\n{result.stdout}\n{result.stderr}")

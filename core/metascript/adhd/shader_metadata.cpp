@@ -560,20 +560,6 @@ public:
     {}
 };
 
-[[nodiscard]] b8 IsBoolConstantExprWithSymbols(const Expr& expr, const SymbolTable& symbols)noexcept{
-    if(IsBoolConstTemplateArgExpr(&expr))
-        return true;
-    if(expr.kind == ExprKind::Identifier){
-        if(const Stmt* gc = symbols.findGlobalConstant(expr.text)){
-            const TypeRef* t = (gc->varType && !gc->varType->isAuto) ? gc->varType : gc->inferredAutoType;
-            const TypeRef* tu = t ? symbols.unwrapTypeAlias(t) : nullptr;
-            const MStringView base = symbols.resolveBaseTypeName(tu ? tu->name : (t ? t->name : MStringView{}));
-            return base == "b8";
-        }
-    }
-    return false;
-}
-
 [[nodiscard]] b8 TryFormatCanonicalGpuConstantExpr(
     const Expr& expr,
     const SymbolTable* const symbols,
@@ -605,7 +591,7 @@ public:
     if(symbols){
         i64 evalVal = 0;
         if(TryEvaluateExprConstant(&expr, *symbols, 0u, nullptr, evalVal)){
-            if(IsBoolConstantExprWithSymbols(expr, *symbols)){
+            if(IsBoolValuedConstExpr(&expr, *symbols)){
                 out.append(evalVal != 0 ? "true" : "false");
                 return true;
             }

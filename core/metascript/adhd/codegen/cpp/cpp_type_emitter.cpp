@@ -105,7 +105,10 @@ void CppTypeEmitter::emitConstantExprCpp(MString& out, const Expr& expr, const u
     struct Hooks{
         const CppTypeEmitter& self;
         void emitIntOrFallback(MString& dst, const Expr& e)const{
-            dst.append(e.text.data(), e.text.size());
+            if(e.kind == ExprKind::IntegerLiteral)
+                AppendIntegerLiteral(dst, e.text);
+            else
+                dst.append(e.text.data(), e.text.size());
         }
         void emitToken(MString& dst, const MStringView token)const{
             self.emitConstantTokenCpp(dst, token);

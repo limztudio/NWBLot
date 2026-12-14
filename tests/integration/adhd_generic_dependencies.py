@@ -35,6 +35,10 @@ class Reader{
         Array<T, 2u> values;
         return values[this.slot];
     }
+    public f32 sample<T>()const{
+        Array<T, 2u> values;
+        return values[this.slot].x;
+    }
 }
 
 class Factory<U>{
@@ -42,6 +46,36 @@ class Factory<U>{
     public U create()const{
         return this.reader.read<U>();
     }
+}
+
+type EntryPair = Array<Entry, 2u>;
+type Offset = Narrow;
+
+EntryPair MakePair<T>(){
+    Array<T, 2u> values;
+    return values;
+}
+
+Entry MakeEntry<T>(in Offset offset){
+    Array<T, 2u> values;
+    Entry result = values[0u];
+    result.x *= offset.x;
+    return result;
+}
+
+VectorSingle MakeSample<T>(){
+    Array<T, 2u> values;
+    return VectorSingle(values[0u].x);
+}
+
+f32 ReadStored(){
+    const f32x4 sample = MakeSample<Entry>();
+    return sample.x;
+}
+
+f32 ReadSample(){
+    Reader reader;
+    return reader.sample<Entry>();
 }
 
 Entry ReadMember(){
@@ -70,6 +104,11 @@ void LoadTemporary(mut GpuSpan<f32> dst){
 [gpu_kernel(1)]
 void LoadMember(mut GpuSpan<f32> dst){
     dst[0u] = ReadMember().x;
+    dst[1u] = ReadSample();
+    dst[2u] = MakePair<Entry>()[0u].x;
+    Offset offset;
+    dst[3u] = MakeEntry<Entry>(offset).x;
+    dst[4u] = ReadStored();
 }
 """,
         encoding="utf-8",
@@ -106,7 +145,7 @@ int main(){
     static_assert(LoadArrayGpuKernel::s_NeedsFloat64);
     static_assert(LoadTemporaryGpuKernel::s_NeedsFloat64);
     static_assert(LoadMemberGpuKernel::s_NeedsFloat64);
-    f32 dst[1]{};
+    f32 dst[5]{};
     LoadBoxGpuKernel<Entry>::RunCpu(1u, Span<f32>(dst, 1u));
     assert(dst[0u] == 0x1p-52f);
     LoadBoxGpuKernel<Narrow>::RunCpu(1u, Span<f32>(dst, 1u));
@@ -114,8 +153,10 @@ int main(){
     LoadTemporaryGpuKernel::RunCpu(1u, Span<f32>(dst, 1u));
     assert(dst[0u] == 0x1p-52f);
     dst[0u] = 0.0f;
-    LoadMemberGpuKernel::RunCpu(1u, Span<f32>(dst, 1u));
-    assert(dst[0u] == 0x1p-52f);
+    LoadMemberGpuKernel::RunCpu(1u, Span<f32>(dst, 5u));
+    assert(dst[0u] == 0x1p-52f && dst[1u] == 0x1p-52f);
+    assert(dst[2u] == 0x1p-52f && dst[3u] == 3.0f * 0x1p-52f);
+    assert(dst[4u] == 0x1p-52f);
     Entry seed;
     seed.x = 0.0f;
     LoadArrayGpuKernel::RunCpu(1u, Span<const Entry>(&seed, 1u), Span<f32>(dst, 1u));

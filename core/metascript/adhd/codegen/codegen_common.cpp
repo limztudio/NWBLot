@@ -8,6 +8,8 @@
 #include "../sema/symbol_table.h"
 #include "../sema/type_utils.h"
 
+#include <core/metascript/literal_decoder.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -38,6 +40,36 @@ void SplitNamespacePath(const MStringView namespacePath, MVector<MStringView>& o
             outSegments.push_back(seg);
         segStart = sepPos + s_Sep.size();
     }
+}
+
+void AppendIntegerLiteral(MString& out, const MStringView text, const b8 stripSeparators){
+    MStringView digits = text;
+    while(!digits.empty() && LiteralDecoder::IsIntegerLiteralSuffixChar(digits.back()))
+        digits.remove_suffix(1u);
+    const b8 leadingZero = digits.size() > 1u && digits.front() == '0' && (IsAsciiDigit(digits[1]) || digits[1] == '\'');
+    u64 decoded = 0u;
+    if(!digits.empty() && (digits.front() == '\'' || leadingZero) && LiteralDecoder::TryParseUnsignedIntegerLiteral(digits, decoded))
+        AppendUnsignedDecimal(out, decoded);
+    else if(stripSeparators){
+        for(const MChar ch : digits){
+            if(ch != '\'')
+                out.push_back(ch);
+        }
+    }
+    else
+        out.append(digits);
+    const MStringView type = IntegerLiteralTypeName(text);
+    const b8 wide = type == "u64" || type == "i64";
+    const b8 unsignedType = BuiltinTypeSemantics::IsUnsignedIntegerScalarType(type);
+    const MStringView suffix = text.substr(digits.size());
+    if(suffix.size() == (wide ? 2u : 0u) + (unsignedType ? 1u : 0u)){
+        out.append(suffix);
+        return;
+    }
+    if(unsignedType)
+        out.push_back('u');
+    if(wide)
+        out.append("ll");
 }
 
 void AppendEscapedLineDirectivePath(MString& out, const AStringView path){
@@ -172,13 +204,24 @@ void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& s
         }
     }
 
-    const auto exprUsesLocalGpuWrapper = [&](const auto& self, const Expr* const expr, const HashMap<const Stmt*, u8, MetaArena>& postGpuConsts, const u32 depth)noexcept -> b8{
-        if(!expr || depth > 32u)
-            return false;
+    enum ConstPhase : u8{ BeforeAliases, AfterAliases, AfterClasses, AfterGpuWrappers };
+    HashMap<const Stmt*, ConstPhase, MetaArena> phases(arena);
+    const auto typePhase = [&](const TypeRef& type)noexcept -> ConstPhase{
+        if(TypeRefUsesLocalGpuVariantEnum(type, symbols))
+            return AfterGpuWrappers;
+        if(!out.localClassNames.empty() && typeRefUsesAnyClassByValue(typeRefUsesAnyClassByValue, type, out.localClassNames, 0u))
+            return AfterClasses;
+        if(!out.localAliasNames.empty() && typeRefUsesAnyName(typeRefUsesAnyName, type, out.localAliasNames, 0u))
+            return AfterAliases;
+        return BeforeAliases;
+    };
+    const auto exprPhase = [&](const auto& self, const Expr* expr)noexcept -> ConstPhase{
+        if(!expr)
+            return BeforeAliases;
         if(expr->isGpuHostIntrinsic()){
             if((expr->resolvedGpuPipeline && !expr->resolvedGpuPipeline->isImported && !expr->resolvedGpuPipeline->isExtern)
                 || (expr->resolvedGpuKernel && !expr->resolvedGpuKernel->isImported && !expr->resolvedGpuKernel->isExtern))
-                return true;
+                return AfterGpuWrappers;
         }
         if(expr->kind == ExprKind::ScopeAccess && expr->scopeChain.size() >= 2u){
             const usize scSize = expr->scopeChain.size();
@@ -191,51 +234,46 @@ void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& s
             if(vt){
                 if((vt->pipeline && !vt->pipeline->isImported && !vt->pipeline->isExtern)
                     || (vt->kernel && !vt->kernel->isImported && !vt->kernel->isExtern))
-                    return true;
+                    return AfterGpuWrappers;
             }
         }
+        ConstPhase phase = expr->targetType ? typePhase(*expr->targetType) : BeforeAliases;
         if(expr->kind == ExprKind::Identifier){
-            if(const Stmt* gc = symbols.findGlobalConstant(expr->text); gc && postGpuConsts.find(gc) != postGpuConsts.end())
-                return true;
+            if(const Stmt* global = symbols.findGlobalConstant(expr->text)){
+                if(const auto it = phases.find(global); it != phases.end())
+                    phase = Max(phase, it->second);
+            }
         }
-        if(expr->targetType && TypeRefUsesLocalGpuVariantEnum(*expr->targetType, symbols))
-            return true;
-        if(self(self, expr->lhs, postGpuConsts, depth + 1u) || self(self, expr->rhs, postGpuConsts, depth + 1u))
-            return true;
-        for(const Expr* a : expr->arguments){
-            if(self(self, a, postGpuConsts, depth + 1u))
-                return true;
+        if(expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::Identifier){
+            const MStringView name = expr->lhs->text;
+            if(out.localClassNames.find(symbols.resolveBaseTypeName(name)) != out.localClassNames.end())
+                phase = Max(phase, AfterClasses);
+            else if(out.localAliasNames.find(name) != out.localAliasNames.end())
+                phase = Max(phase, AfterAliases);
         }
-        return false;
+        phase = Max(phase, self(self, expr->lhs));
+        phase = Max(phase, self(self, expr->rhs));
+        for(const Expr* arg : expr->arguments)
+            phase = Max(phase, self(self, arg));
+        return phase;
     };
 
-    HashMap<const Stmt*, u8, MetaArena> postGpuConstSet(arena);
     for(const Stmt* c : unit.globalConstants){
         if(!c || c->isImported || c->isExtern)
             continue;
         const TypeRef* effectiveType = (c->varType && !c->varType->isAuto) ? c->varType : c->inferredAutoType;
         if(!effectiveType)
             continue;
-        b8 usesLocalGpuWrapper = TypeRefUsesLocalGpuVariantEnum(*effectiveType, symbols)
-            || exprUsesLocalGpuWrapper(exprUsesLocalGpuWrapper, c->expr, postGpuConstSet, 0u);
-        for(const Expr* a : c->arguments){
-            if(!usesLocalGpuWrapper && exprUsesLocalGpuWrapper(exprUsesLocalGpuWrapper, a, postGpuConstSet, 0u))
-                usesLocalGpuWrapper = true;
+        ConstPhase phase = Max(typePhase(*effectiveType), exprPhase(exprPhase, c->expr));
+        for(const Expr* arg : c->arguments)
+            phase = Max(phase, exprPhase(exprPhase, arg));
+        phases.emplace(c, phase);
+        switch(phase){
+        case BeforeAliases: out.preAliasConsts.push_back(c); break;
+        case AfterAliases: out.preClassConsts.push_back(c); break;
+        case AfterClasses: out.postClassConsts.push_back(c); break;
+        case AfterGpuWrappers: out.postGpuWrapperConsts.push_back(c); break;
         }
-        if(usesLocalGpuWrapper){
-            postGpuConstSet.emplace(c, 1u);
-            out.postGpuWrapperConsts.push_back(c);
-            continue;
-        }
-        if(!out.localClassNames.empty() && typeRefUsesAnyClassByValue(typeRefUsesAnyClassByValue, *effectiveType, out.localClassNames, 0u)){
-            out.postClassConsts.push_back(c);
-            continue;
-        }
-        if(!out.localAliasNames.empty() && typeRefUsesAnyName(typeRefUsesAnyName, *effectiveType, out.localAliasNames, 0u)){
-            out.preClassConsts.push_back(c);
-            continue;
-        }
-        out.preAliasConsts.push_back(c);
     }
 
     const DeclarationDependencyAnalyzer declarationDependencies(arena, symbols);

@@ -2940,7 +2940,7 @@ NWB_ADHD_GTEST(EcsGraphics, BorrowedDualCpuGpuTransitions, VerifyBorrowedDualCpu
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SharedIntegerRows = 52u;
+const u32 s_SharedIntegerRows = 63u;
 
 [gpu_kernel(8)]
 void SharedIntegerParityKernel(mut GpuSpan<u64> rows, in i8 sign, in u8 tag, in i16 bias, in u16 mask){
@@ -3002,6 +3002,17 @@ void SharedIntegerParityKernel(mut GpuSpan<u64> rows, in i8 sign, in u8 tag, in 
     rows[base + 49u] = cast<u64>(-signedByte);
     rows[base + 50u] = cast<u64>(cast<f32>(narrow));
     rows[base + 51u] = cast<u64>(Sign(signedByte));
+    rows[base + 52u] = FloorLog2(narrow);
+    rows[base + 53u] = DivideUp(narrow, cast<u8>(7));
+    rows[base + 54u] = AlignUp(narrow, cast<u8>(7));
+    rows[base + 55u] = cast<u64>(Min(signedByte, cast<i8>(7)));
+    rows[base + 56u] = cast<u64>(Max(signedByte, cast<i8>(7)));
+    rows[base + 57u] = cast<u64>(Clamp(signedByte, cast<i8>(1), cast<i8>(7)));
+    rows[base + 58u] = cast<u64>(~narrow);
+    rows[base + 59u] = AlignUp(cast<u16>(bits), cast<u16>(bits >> 17u));
+    rows[base + 60u] = cast<u64>(cast<u32>(bits) < signedByte);
+    rows[base + 61u] = cast<u64>(signedByte >= cast<u32>(bits));
+    rows[base + 62u] = cast<u64>(bits == cast<i32>(bits));
 }
 
 class SharedSpillRow{
@@ -3029,10 +3040,10 @@ void VerifySharedIntegerCpuGpuParity(){
         GpuKernelPipelineCache kernelCache(graphics);
         ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
 
-        const Array<u64, 20u> inputs(
+        const Array<u64, 21u> inputs(
             0ull, 1ull, 2ull, 3ull, 255ull, 256ull, 1ull << 32u, 1ull << 63u, ~0ull, ~1ull,
             0x1122334455667788ull, 0x8000800080008080ull, 1ull << 31u, 0x0000ffffffffffffull,
-            ~0xffffffffull, 0x7fffffffffffffffull, 0x8001ull, 0x1280ull, 0x88ffull, 0xff04ull
+            ~0xffffffffull, 0x7fffffffffffffffull, 0x8001ull, 0x1280ull, 0x88ffull, 0xff04ull, (0xa08cull << 17u) | 0x8ebbull
         );
         const u32 count = cast<u32>(inputs.size());
         Vector<u64> cpu(count * s_SharedIntegerRows, 0ull);
@@ -3104,6 +3115,17 @@ void VerifySharedIntegerCpuGpuParity(){
         EXPECT_EQ(cpu[negativeByte + 49u], 128ull);
         EXPECT_EQ(cpu[negativeByte + 50u], 128ull);
         EXPECT_EQ(cpu[negativeByte + 51u], ~0ull);
+        EXPECT_EQ(cpu[negativeByte + 52u], 7ull);
+        EXPECT_EQ(cpu[negativeByte + 53u], 19ull);
+        EXPECT_EQ(cpu[negativeByte + 54u], 133ull);
+        EXPECT_EQ(cpu[negativeByte + 55u], 0xffffffffffffff80ull);
+        EXPECT_EQ(cpu[negativeByte + 56u], 7ull);
+        EXPECT_EQ(cpu[negativeByte + 57u], 1ull);
+        EXPECT_EQ(cpu[negativeByte + 58u], ~128ull);
+        EXPECT_EQ(cpu[20u * s_SharedIntegerRows + 59u], 0xa08cull);
+        EXPECT_EQ(cpu[negativeByte + 60u], 1ull);
+        EXPECT_EQ(cpu[negativeByte + 61u], 1ull);
+        EXPECT_EQ(cpu[negativeOne + 62u], 1ull);
         for(usize i = 0u; i < cpu.size(); ++i)
             EXPECT_EQ(gpu[i], cpu[i]);
 

@@ -212,8 +212,6 @@ void EmitSlangDivideUpHelpers(MString& out){
     out.append(
         "#ifndef __ADHD_DIVIDE_UP_DEFINED\r\n"
         "#define __ADHD_DIVIDE_UP_DEFINED\r\n"
-        "static uint8_t __adhd_divide_up_u8(in uint8_t v, in uint8_t d){ if(v == uint8_t(0) || d == uint8_t(0)) return uint8_t(0); return uint8_t(1u + (uint(v) - 1u) / uint(d)); }\r\n"
-        "static uint16_t __adhd_divide_up_u16(in uint16_t v, in uint16_t d){ if(v == uint16_t(0) || d == uint16_t(0)) return uint16_t(0); return uint16_t(1u + (uint(v) - 1u) / uint(d)); }\r\n"
         "static uint __adhd_divide_up_u32(in uint v, in uint d){ if(v == 0u || d == 0u) return 0u; return 1u + ((v - 1u) / d); }\r\n"
         "static uint64_t __adhd_divide_up_u64(in uint64_t v, in uint64_t d){ if(v == 0ull || d == 0ull) return 0ull; return 1ull + ((v - 1ull) / d); }\r\n"
         "static int __adhd_divide_up_i32(in int v, in int d){\r\n"
@@ -226,8 +224,6 @@ void EmitSlangDivideUpHelpers(MString& out){
         "    if(d == -1) return int64_t(uint64_t(0) - uint64_t(v));\r\n"
         "    return v / d + (((v < 0) == (d < 0) && v % d != 0) ? 1 : 0);\r\n"
         "}\r\n"
-        "static int8_t __adhd_divide_up_i8(in int8_t v, in int8_t d){ return int8_t(__adhd_divide_up_i32(int(v), int(d))); }\r\n"
-        "static int16_t __adhd_divide_up_i16(in int16_t v, in int16_t d){ return int16_t(__adhd_divide_up_i32(int(v), int(d))); }\r\n"
         "#endif\r\n\r\n"
     );
 }
@@ -236,10 +232,8 @@ void EmitSlangAlignUpHelpers(MString& out){
     out.append(
         "#ifndef __ADHD_ALIGN_UP_DEFINED\r\n"
         "#define __ADHD_ALIGN_UP_DEFINED\r\n"
-        "static uint8_t __adhd_align_up_u8(in uint8_t v, in uint8_t a){ if(a == uint8_t(0)) return v; uint r = uint(v) % uint(a); return r == 0u ? v : uint8_t(uint(v) + (uint(a) - r)); }\r\n"
-        "static uint16_t __adhd_align_up_u16(in uint16_t v, in uint16_t a){ if(a == uint16_t(0)) return v; uint r = uint(v) % uint(a); return r == 0u ? v : uint16_t(uint(v) + (uint(a) - r)); }\r\n"
-        "static uint __adhd_align_up_u32(in uint v, in uint a){ if(a == 0u) return v; return v + ((a - (v % a)) % a); }\r\n"
-        "static uint64_t __adhd_align_up_u64(in uint64_t v, in uint64_t a){ if(a == 0ull) return v; return v + ((a - (v % a)) % a); }\r\n"
+        "static uint __adhd_align_up_u32(in uint v, in uint a){ if(a == 0u) return v; uint r = v % a; return r == 0u ? v : v + (a - r); }\r\n"
+        "static uint64_t __adhd_align_up_u64(in uint64_t v, in uint64_t a){ if(a == 0ull) return v; uint64_t r = v % a; return r == 0ull ? v : v + (a - r); }\r\n"
         "static int __adhd_align_up_i32(in int v, in int a){\r\n"
         "    if(a == 0) return v;\r\n"
         "    uint multiple = a < 0 ? uint(0) - uint(a) : uint(a);\r\n"
@@ -252,8 +246,6 @@ void EmitSlangAlignUpHelpers(MString& out){
         "    uint64_t r = (v < 0 ? uint64_t(0) - uint64_t(v) : uint64_t(v)) % multiple;\r\n"
         "    return r == 0 ? v : int64_t(uint64_t(v) + (v < 0 ? r : multiple - r));\r\n"
         "}\r\n"
-        "static int8_t __adhd_align_up_i8(in int8_t v, in int8_t a){ return int8_t(__adhd_align_up_i32(int(v), int(a))); }\r\n"
-        "static int16_t __adhd_align_up_i16(in int16_t v, in int16_t a){ return int16_t(__adhd_align_up_i32(int(v), int(a))); }\r\n"
         "#endif\r\n\r\n"
     );
 }

@@ -364,6 +364,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     m_gpuForCalls.clear();
     m_numericHelpers.clear();
     m_pendingNumericHelpers.clear();
+    m_pendingAggregateCalls.clear();
     m_numericOperatorTemplates.clear();
     m_nonNumericHelperCalls.clear();
     m_hasGpuForTemplates = unit.hasGpuForTemplates();
@@ -675,6 +676,8 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         )){
             valid = false;
         }
+        if(valid)
+            adaptSimdStorageInitializer(gc.varType, gc.expr, gc.isCtorInit, gc.arguments, gc.span);
         return valid;
     };
     for(Stmt* gc : unit.globalConstants){
@@ -989,6 +992,13 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                     }
                 }
                 m_recordGlobalHeaders = false;
+            }
+            for(PendingAggregateCall& pending : m_pendingAggregateCalls){
+                if(!pending.call || !pending.caller->isGpuReachable)
+                    continue;
+                specializeNumericHelper(*pending.call, *pending.target, pending.receiver, nullptr, errors);
+                pending.call = nullptr;
+                checkedAny = true;
             }
             if(checkedAny){
                 if(!checkPendingGpuTemplateInstantiationBodies(unit, errors))
@@ -1669,7 +1679,69 @@ b8 TypeChecker::isTaskLocalIdentifierExpr(const Expr& expr, const Span<const Sco
     return local && local->declaredParallelDepth == m_parallelDepth;
 }
 
-b8 TypeChecker::adaptSimdRegisterInput(
+void TypeChecker::initSimdConstructor(Expr& expr, const MStringView expected, const SourceSpan span){
+    expr.kind = ExprKind::Call;
+    expr.span = span;
+    expr.lhs = MakeIdentifierExpr(m_arena, expected, span);
+    if(SymbolTable::IsUnalignedVectorType(expected))
+        expr.resolvedUnalignedType = expected;
+    else
+        expr.resolvedSimdType = expected;
+}
+
+void TypeChecker::adaptSimdStorageInitializer(const TypeRef* type, Expr*& value, b8& directInit, MVector<Expr*>& args, const SourceSpan span){
+    if(!type || type->isAuto || m_symbols.resolveRefMode(type) != ParamPassingMode::None)
+        return;
+    const MStringView expected = m_symbols.resolveBaseTypeName(type->name);
+    if(!SymbolTable::IsSimdOrUnalignedStorageType(expected))
+        return;
+    if(value){
+        adaptSimdVectorValue(expected, *value);
+        return;
+    }
+    if(!directInit || args.empty() || !args[0] || (args[0]->resolvedSimdType.empty() && args[0]->resolvedUnalignedType.empty()))
+        return;
+    value = AllocateAstNode<Expr>(m_arena);
+    initSimdConstructor(*value, expected, span);
+    value->arguments = Move(args);
+    directInit = false;
+}
+
+void TypeChecker::adaptSimdVectorValue(const MStringView expected, Expr& expr){
+    const MStringView actual = expr.resolvedSimdType.empty() ? expr.resolvedUnalignedType : expr.resolvedSimdType;
+    if(actual.empty() || actual == expected)
+        return;
+    const auto vectorLanes = [](const MStringView name) -> u32{
+        if(const BuiltinSimdVectorInfo* simd = FindBuiltinSimdVectorType(name))
+            return simd->isMixed ? 0u : simd->lanes;
+        if(const BuiltinUnalignedVectorInfo* storage = FindBuiltinUnalignedVectorType(name))
+            return BuiltinTypeSemantics::IsNumericScalarType(storage->laneScalarType) ? storage->lanes : 0u;
+        return 0u;
+    };
+    const u32 srcLanes = vectorLanes(actual);
+    const u32 dstLanes = vectorLanes(expected);
+    if(!srcLanes || !dstLanes)
+        return;
+    if(srcLanes != dstLanes && !SymbolTable::IsSimdRegisterVectorType(expected) && !SymbolTable::IsSimdRegisterVectorType(actual))
+        return;
+    Expr* source = AllocateAstNode<Expr>(m_arena);
+    if(expr.kind == ExprKind::Call && expr.resolvedCallee){
+        for(PendingAggregateCall& pending : m_pendingAggregateCalls){
+            if(pending.call == &expr)
+                pending.call = source;
+        }
+        for(GpuForCall& pending : m_gpuForCalls){
+            if(pending.call == &expr)
+                pending.call = source;
+        }
+    }
+    *source = Move(expr);
+    expr = Expr(m_arena);
+    initSimdConstructor(expr, expected, source->span);
+    expr.arguments.push_back(source);
+}
+
+b8 TypeChecker::adaptSimdInput(
     const ClassDecl* ownerClass,
     const MethodDecl& method,
     const Span<const ScopedVarInfo> scope,
@@ -1677,23 +1749,25 @@ b8 TypeChecker::adaptSimdRegisterInput(
     Expr& expr,
     const b8 writable,
     MVector<ParseError>& errors
-)const{
-    if(!SymbolTable::IsSimdRegisterType(expected))
+){
+    if(!SymbolTable::IsSimdRegisterType(expected)){
+        if(SymbolTable::IsSimdOrUnalignedStorageType(expected)){
+            const MStringView actual = expr.resolvedSimdType.empty() ? expr.resolvedUnalignedType : expr.resolvedSimdType;
+            if(writable && !actual.empty() && actual != expected){
+                reportError(errors, expr.span, "a writable SIMD storage argument must match the parameter type");
+                return false;
+            }
+            adaptSimdVectorValue(expected, expr);
+        }
         return true;
+    }
     const MStringView actual = inferExprBaseType(ownerClass, &method, expr, scope);
     if(expected != actual && SymbolTable::IsSimdRegisterVectorType(expected) && SymbolTable::IsSimdRegisterVectorType(actual)){
         if(writable){
             reportError(errors, expr.span, "a writable SIMD argument must match the parameter precision");
             return false;
         }
-        Expr* source = AllocateAstNode<Expr>(m_arena);
-        *source = Move(expr);
-        expr = Expr(m_arena);
-        expr.kind = ExprKind::Call;
-        expr.span = source->span;
-        expr.lhs = MakeIdentifierExpr(m_arena, expected, source->span);
-        expr.resolvedSimdType = expected;
-        expr.arguments.push_back(source);
+        adaptSimdVectorValue(expected, expr);
         return true;
     }
     if(!SymbolTable::IsSimdOrUnalignedStorageType(actual))
@@ -2351,7 +2425,11 @@ b8 TypeChecker::isValueHelperTemplate(const MethodDecl& method, const b8 allowAg
                 return false;
             value = type.templateArgs[0].type;
         }
-        if(allowAggregate && !value->templateArgs.empty() && value->nestedMemberName.empty() && !value->isFuncType){
+        if(allowAggregate){
+            if(const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(value))
+                value = unwrapped;
+        }
+        if(allowAggregate && value->nestedMemberName.empty() && !value->isFuncType){
             const ClassDecl* cls = m_symbols.findClassForTypeRef(*value);
             if(value->name == "Array" || (cls && !cls->isExtern && !cls->isGpuPipeline))
                 return true;
@@ -2384,7 +2462,7 @@ b8 TypeChecker::canDeferTemplateOperator(const ClassDecl* ownerClass, const Meth
     return true;
 }
 
-void TypeChecker::specializeNumericHelper(Expr& call, const MethodDecl& target, const TypeRef* receiver, MVector<ParseError>& errors){
+void TypeChecker::specializeNumericHelper(Expr& call, const MethodDecl& target, const TypeRef* receiver, const MethodDecl* caller, MVector<ParseError>& errors){
     const Span<const TypeArg> args = EffectiveCallTemplateArgs(call);
     if(!m_activeUnit || args.size() != target.templateParams.size())
         return;
@@ -2423,7 +2501,7 @@ void TypeChecker::specializeNumericHelper(Expr& call, const MethodDecl& target, 
         if(!arg.type)
             return;
         if(!__hidden_adhd_type_checker::IsNumericHelperType(arg.type->name)){
-            if(m_symbols.hasTypeSymbol(arg.type->name) || BuiltinTypeSemantics::IsBuiltinTypeName(arg.type->name))
+            if(caller && (m_symbols.hasTypeSymbol(arg.type->name) || BuiltinTypeSemantics::IsBuiltinTypeName(arg.type->name)))
                 m_nonNumericHelperCalls.push_back(NonNumericHelperCall{ &target, call.span });
             const ClassDecl* cls = m_symbols.findClassForTypeRef(*arg.type);
             if((arg.type->name != "Array" && (!cls || cls->isExtern || cls->isGpuPipeline))
@@ -2441,15 +2519,9 @@ void TypeChecker::specializeNumericHelper(Expr& call, const MethodDecl& target, 
     }
     if(!hasAggregate && !isValueHelperTemplate(target, false))
         return;
-    if(hasAggregate && owner && !m_inGpuContext){
-        const ConcreteTypeAnalyzer analyzer(m_symbols);
-        b8 dependsOnTemplate = !analyzer.isConcreteTypeRef(*target.returnType);
-        for(const ParamDecl& param : target.params){
-            if(!analyzer.isConcreteTypeRef(*param.type))
-                dependsOnTemplate = true;
-        }
-        if(!dependsOnTemplate)
-            return;
+    if(hasAggregate && caller && !m_inGpuContext && caller->hasBody && !caller->isGpuReachable){
+        m_pendingAggregateCalls.push_back(PendingAggregateCall{ caller, &target, receiver, &call });
+        return;
     }
     if(owner){
         for(usize i = 0u; i < owner->methods.size(); ++i){

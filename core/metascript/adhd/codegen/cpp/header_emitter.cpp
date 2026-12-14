@@ -916,11 +916,12 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
     PartitionedUnitDecls decls(m_arena);
     PartitionUnitDeclarations(unit, m_symbols, m_arena, decls);
 
+    HashSet<const Stmt*, MetaArena> runtimeGlobals(m_arena);
     const auto emitGlobalConstBucket = [&](const Span<const Stmt* const> bucket){
         b8 any = false;
         for(const Stmt* c : bucket){
             if(c && !c->isGpuOnly){
-                emitGlobalConstDecl(out, *c);
+                emitGlobalConstDecl(out, *c, runtimeGlobals);
                 any = true;
             }
         }
@@ -1282,7 +1283,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             }
             for(const Stmt* gc : unit.globalConstants){
                 if(gc && gc->isImported && !gc->isExtern && !gc->isGpuOnly && gc->cppNamespace == injNs)
-                    emitGlobalConstDecl(out, *gc);
+                    emitGlobalConstDecl(out, *gc, runtimeGlobals);
             }
             for(const TypeAliasDecl* ta : unit.typeAliases){
                 if(ta && ta->isImported && !ta->isExtern && !ta->isGpuOnly && ta->cppNamespace == injNs)

@@ -157,16 +157,13 @@ b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> param
             }
             const Expr* const cexpr = arg.constantExpr;
             const MStringView paramConstBase = m_symbols.resolveBaseTypeName(param.constValueType->name);
-            const b8 isBoolLit = IsBoolConstTemplateArgExpr(cexpr);
-            if(BuiltinTypeSemantics::IsBoolScalarType(paramConstBase) && !isBoolLit && !HasDependentConstTemplateParam(cexpr, enclosingClass, enclosingMethod)){
-                const Stmt* gc = (cexpr && cexpr->kind == ExprKind::Identifier) ? m_symbols.findGlobalConstant(cexpr->text) : nullptr;
-                if(!gc || !gc->varType || !BuiltinTypeSemantics::IsBoolScalarType(m_symbols.resolveBaseTypeName(gc->varType->name))){
-                    reportError(errors, span, "expected boolean constant value argument for 'const b8' template parameter");
-                    ok = false;
-                }
+            const b8 isBool = IsBoolValuedConstExpr(cexpr, m_symbols);
+            if(BuiltinTypeSemantics::IsBoolScalarType(paramConstBase) && !isBool && !HasDependentConstTemplateParam(cexpr, enclosingClass, enclosingMethod)){
+                reportError(errors, span, "expected boolean constant value argument for 'const b8' template parameter");
+                ok = false;
             }
-            else if(!BuiltinTypeSemantics::IsBoolScalarType(paramConstBase) && isBoolLit){
-                reportError(errors, span, "cannot pass boolean literal for non-'b8' template value parameter");
+            else if(!BuiltinTypeSemantics::IsBoolScalarType(paramConstBase) && isBool){
+                reportError(errors, span, "cannot pass boolean constant for non-'b8' template value parameter");
                 ok = false;
             }
             else if(const EnumDecl* expectedEnum = m_symbols.findEnum(paramConstBase)){
@@ -390,7 +387,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
                 && NormalizeConstantTemplateArg(typeRef.templateArgs[1], m_arena, enclosingClass, enclosingMethod, m_symbols);
             if(validCapacity){
                 const Expr* const capExpr = typeRef.templateArgs[1].constantExpr;
-                if(!capExpr || IsBoolConstTemplateArgExpr(capExpr) || IsValidScopedEnumTemplateArg(capExpr, m_symbols)){
+                if(!capExpr || IsBoolValuedConstExpr(capExpr, m_symbols) || IsValidScopedEnumTemplateArg(capExpr, m_symbols)){
                     validCapacity = false;
                 }
                 else if(HasDependentConstTemplateParam(capExpr, enclosingClass, enclosingMethod)){

@@ -299,6 +299,8 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
                 m_checker.reportError(errors, expr.span, "cannot assign incompatible type to 'this'");
                 ok = false;
             }
+            if(!expr.isNotNullRebind && !expr.lhs->isSwizzle)
+                m_checker.adaptSimdVectorValue(lhsType, *expr.rhs);
             if(const TypeRef* lhsTargetTypeRef = m_checker.inferExprTypeRef(ownerClass, &method, *expr.lhs, scope)){
                 m_checker.markSimdResultWrapperAdaptation(lhsTargetTypeRef, *expr.rhs);
                 if(!expr.isNotNullRebind && !expr.rhs->wrapInSimdResult && expr.lhs->resolvedSimdType.empty() && m_checker.m_symbols.resolveRefMode(lhsTargetTypeRef) == ParamPassingMode::None){

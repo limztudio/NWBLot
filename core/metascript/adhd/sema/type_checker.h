@@ -83,6 +83,7 @@ public:
         , m_gpuForCalls(arena)
         , m_numericHelpers(arena)
         , m_pendingNumericHelpers(arena)
+        , m_pendingAggregateCalls(arena)
         , m_numericOperatorTemplates(arena)
         , m_nonNumericHelperCalls(arena)
         , m_activeComputeGroupSharedNames(arena)
@@ -143,7 +144,10 @@ private:
     [[nodiscard]] const TypeRef* wrappedReferenceType(const TypeRef* wrapper)const noexcept;
     [[nodiscard]] b8 checkWrappedReferenceArgument(const ClassDecl* ownerClass, const MethodDecl& method, const TypeRef& target, Expr& argument, Span<const ScopedVarInfo> scope, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 isTaskLocalIdentifierExpr(const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
-    [[nodiscard]] b8 adaptSimdRegisterInput(
+    void initSimdConstructor(Expr& expr, MStringView expected, SourceSpan span);
+    void adaptSimdStorageInitializer(const TypeRef* type, Expr*& value, b8& directInit, MVector<Expr*>& args, SourceSpan span);
+    void adaptSimdVectorValue(MStringView expected, Expr& expr);
+    [[nodiscard]] b8 adaptSimdInput(
         const ClassDecl* ownerClass,
         const MethodDecl& method,
         Span<const ScopedVarInfo> scope,
@@ -151,7 +155,7 @@ private:
         Expr& expr,
         b8 writable,
         MVector<ParseError>& errors
-    )const;
+    );
     void markSimdResultWrapperAdaptation(const TypeRef* targetTypeRef, Expr& argExpr)const noexcept;
     void markFormatArgWrap(const ClassDecl* ownerClass, const MethodDecl* method, Expr& arg, Span<const ScopedVarInfo> scope, b8 requireDiagnosticWrapFlag)const noexcept;
     void deduceGlobalConstantAutoType(Stmt& gc, MethodDecl& dummyCtx, Span<const ScopedVarInfo> emptyScope)const noexcept;
@@ -316,7 +320,7 @@ private:
     )const;
     [[nodiscard]] b8 isValueHelperTemplate(const MethodDecl& method, b8 allowAggregate)const noexcept;
     [[nodiscard]] b8 canDeferTemplateOperator(const ClassDecl* ownerClass, const MethodDecl& method, const TemplateParamDecl& param);
-    void specializeNumericHelper(Expr& call, const MethodDecl& target, const TypeRef* receiver, MVector<ParseError>& errors);
+    void specializeNumericHelper(Expr& call, const MethodDecl& target, const TypeRef* receiver, const MethodDecl* caller, MVector<ParseError>& errors);
     [[nodiscard]] TypeRef* cloneSpecializedType(const TypeRef* type, Span<const TemplateParamDecl> params, Span<const TypeArg> args);
     [[nodiscard]] MethodDecl* cloneSpecializedMethod(
         const MethodDecl& original, MStringView name, Span<const TemplateParamDecl> params, Span<const TypeArg> args
@@ -382,6 +386,13 @@ private:
     MVector<GpuForCall> m_gpuForCalls;
     HashMap<MStringView, MethodDecl*, MetaArena, MStringViewHash> m_numericHelpers;
     MVector<MethodDecl*> m_pendingNumericHelpers;
+    struct PendingAggregateCall{
+        const MethodDecl* caller;
+        const MethodDecl* target;
+        const TypeRef* receiver;
+        Expr* call;
+    };
+    MVector<PendingAggregateCall> m_pendingAggregateCalls;
     HashSet<const MethodDecl*, MetaArena> m_numericOperatorTemplates;
     struct NonNumericHelperCall{
         const MethodDecl* target;

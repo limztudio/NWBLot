@@ -13,7 +13,6 @@
 
 #if NWB_GI_CSG_ENABLED
 #define NWB_CSG_RAY_HARDWARE 0
-#define NWB_CSG_RAY_UNIFORM_CONTEXT 0
 #endif
 #include "gi_geometry.adhd"
 #include "impl/ecs_render/bvh/bvh_common.adhd"

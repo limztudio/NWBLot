@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_CsgRayProbeCaseCount = 27u;
+const u32 s_CsgRayProbeCaseCount = 32u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -229,6 +229,20 @@ class CsgRayProbePipeline{
         results[24u] = this.boolToU32(this.probeWitness(true));
         results[25u] = this.boolToU32(this.probeMaskedOpenEvent());
         results[26u] = this.boolToU32(this.probeSuccessiveBoundaries());
+        NwbCsgRayInstance receiver;
+        NwbBvhNode root;
+        root.aabbMin = f32x3u(-1.0f);
+        root.aabbMax = f32x3u(1.0f);
+        const f32x2u forward = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f, 0.0f, -3.0f, 0.0f), direction);
+        results[27u] = this.boolToU32(forward.x > 0.0f && forward.x < 2.0f && forward.y > 4.0f);
+        const f32x2u reverse = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f, 0.0f, 3.0f, 0.0f), -direction);
+        results[28u] = this.boolToU32(All(reverse == forward));
+        const f32x2u inside = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f), direction);
+        results[29u] = this.boolToU32(inside.x == 0.0f && inside.y > 1.0f);
+        const f32x2u grazing = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(1.0f, 0.0f, -3.0f, 0.0f), direction);
+        results[30u] = this.boolToU32(grazing.y <= grazing.x);
+        const f32x2u behind = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f, 0.0f, 3.0f, 0.0f), direction);
+        results[31u] = this.boolToU32(behind.y <= behind.x);
         for(u32 i = 0u; i < s_CsgRayProbeCaseCount; ++i)
             outputBuffer[i] = results[i];
     }

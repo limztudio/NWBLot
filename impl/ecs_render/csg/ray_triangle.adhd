@@ -65,16 +65,6 @@ u32x3u NwbCsgRayExactProduct(in f32 first, in f32 second){
 }
 
 i32 NwbCsgRayEdgeSign(in f32x2u first, in f32x2u second){
-    const f32 left = first.x * second.y;
-    const f32 right = first.y * second.x;
-    const f32 edge = left - right;
-    const f32 error = 0.00000095367431640625f * (Abs(left) + Abs(right));
-    if(IsFinite(edge) && Abs(edge) > Max(error, AsFloat(s_FloatMinNormalBits))){
-        if(edge > 0.0f)
-            return 1;
-        return -1;
-    }
-
     const u32x3u a = NwbCsgRayExactProduct(first.x, second.y);
     const u32x3u b = NwbCsgRayExactProduct(first.y, second.x);
     const b8 aNegative = ((AsUInt(first.x) ^ AsUInt(second.y)) >> 31u) != 0u;
@@ -107,11 +97,6 @@ b8 NwbCsgRayOwnsEdge(in f32x2u first, in f32x2u second, in i32 orientation){
         b = second;
     }
     return a.y < b.y || (a.y == b.y && a.x > b.x);
-}
-
-f32 NwbCsgRayEdgeMagnitude(in f32x2u first, in f32x2u second){
-    const f32 product = first.y * second.x;
-    return Abs(Fma(first.x, second.y, -product) + Fma(-first.y, second.x, product));
 }
 
 u32x2u NwbCsgRayShiftProduct(in u32x3u product, in u32 exponent){
@@ -210,11 +195,24 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
         return result;
     }
 
-    const i32 sign0 = NwbCsgRayEdgeSign(f32x2u(p1.x, p1.y), f32x2u(p2.x, p2.y));
-    const i32 sign1 = NwbCsgRayEdgeSign(f32x2u(p2.x, p2.y), f32x2u(p0.x, p0.y));
-    if(sign0 * sign1 < 0)
-        return result;
-    const i32 sign2 = NwbCsgRayEdgeSign(f32x2u(p0.x, p0.y), f32x2u(p1.x, p1.y));
+    const VectorSingle firstX = VectorSingle(p1.x, p2.x, p0.x, 0.0f);
+    const VectorSingle firstY = VectorSingle(p1.y, p2.y, p0.y, 0.0f);
+    const VectorSingle secondX = VectorSingle(p2.x, p0.x, p1.x, 0.0f);
+    const VectorSingle secondY = VectorSingle(p2.y, p0.y, p1.y, 0.0f);
+    const VectorSingle left = firstX * secondY;
+    const VectorSingle right = firstY * secondX;
+    const VectorSingle edges = left - right;
+    const VectorSingle uncertainty = Max((8.0f * s_FloatEpsilon) * (Abs(left) + Abs(right)), VectorSingle(s_FloatMinNormal));
+    VectorSingle signs = Select(edges > VectorSingle(0.0f), VectorSingle(1.0f), VectorSingle(-1.0f));
+    if(!IsFinite(edges) || Any(Abs(edges).xyz <= uncertainty.xyz)){
+        [loop] for(u32 index = 0u; index < 3u; ++index){
+            if(!IsFinite(edges[index]) || Abs(edges[index]) <= uncertainty[index])
+                signs[index] = cast<f32>(NwbCsgRayEdgeSign(f32x2u(firstX[index], firstY[index]), f32x2u(secondX[index], secondY[index])));
+        }
+    }
+    const i32 sign0 = cast<i32>(signs.x);
+    const i32 sign1 = cast<i32>(signs.y);
+    const i32 sign2 = cast<i32>(signs.z);
     const b8 anyNeg = sign0 < 0 || sign1 < 0 || sign2 < 0;
     const b8 anyPos = sign0 > 0 || sign1 > 0 || sign2 > 0;
     if((anyNeg && anyPos) || (sign0 == 0 && sign1 == 0 && sign2 == 0))
@@ -231,27 +229,29 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
 
     const VectorSingle projectedMagnitude = Max(Abs(VectorSingle(p0.x, p0.y, 0.0f, 0.0f)), Max(Abs(VectorSingle(p1.x, p1.y, 0.0f, 0.0f)), Abs(VectorSingle(p2.x, p2.y, 0.0f, 0.0f))));
     const f32 scale = AsFloat(Max(AsUInt(Max(projectedMagnitude.x, projectedMagnitude.y)) & 0x7f800000u, s_FloatMinNormalBits));
-    const f32x2u q0 = f32x2u(p0.x / scale, p0.y / scale);
-    const f32x2u q1 = f32x2u(p1.x / scale, p1.y / scale);
-    const f32x2u q2 = f32x2u(p2.x / scale, p2.y / scale);
-    f32 w0 = 0.0f;
-    if(sign0 != 0)
-        w0 = NwbCsgRayEdgeMagnitude(q1, q2);
-    f32 w1 = 0.0f;
-    if(sign1 != 0)
-        w1 = NwbCsgRayEdgeMagnitude(q2, q0);
-    f32 w2 = 0.0f;
-    if(sign2 != 0)
-        w2 = NwbCsgRayEdgeMagnitude(q0, q1);
+    const VectorSingle scaledFirstX = firstX / scale;
+    const VectorSingle scaledFirstY = firstY / scale;
+    const VectorSingle scaledSecondX = secondX / scale;
+    const VectorSingle scaledSecondY = secondY / scale;
+    const VectorSingle product = scaledFirstY * scaledSecondX;
+    const VectorSingle weights = Abs(Fma(scaledFirstX, scaledSecondY, -product) + Fma(-scaledFirstY, scaledSecondX, product));
+    const VectorSingle masked = Select(signs == VectorSingle(0.0f), VectorSingle(0.0f), weights);
+    f32 w0 = masked.x;
+    f32 w1 = masked.y;
+    f32 w2 = masked.z;
 
     if((sign0 != 0 && w0 == 0.0f) || (sign1 != 0 && w1 == 0.0f) || (sign2 != 0 && w2 == 0.0f)){
-        const f32x2u e0 = NwbCsgRayExactEdgeMagnitude(f32x2u(p1.x, p1.y), f32x2u(p2.x, p2.y));
-        const f32x2u e1 = NwbCsgRayExactEdgeMagnitude(f32x2u(p2.x, p2.y), f32x2u(p0.x, p0.y));
-        const f32x2u e2 = NwbCsgRayExactEdgeMagnitude(f32x2u(p0.x, p0.y), f32x2u(p1.x, p1.y));
-        const f32 exponent = Max(e0.y, Max(e1.y, e2.y));
-        w0 = LdExp(e0.x, cast<i32>(e0.y - exponent));
-        w1 = LdExp(e1.x, cast<i32>(e1.y - exponent));
-        w2 = LdExp(e2.x, cast<i32>(e2.y - exponent));
+        VectorSingle exact = VectorSingle(0.0f);
+        VectorSingle powers = VectorSingle(0.0f);
+        [loop] for(u32 index = 0u; index < 3u; ++index){
+            const f32x2u edge = NwbCsgRayExactEdgeMagnitude(f32x2u(firstX[index], firstY[index]), f32x2u(secondX[index], secondY[index]));
+            exact[index] = edge.x;
+            powers[index] = edge.y;
+        }
+        const f32 exponent = Max(powers.x, Max(powers.y, powers.z));
+        w0 = LdExp(exact.x, cast<i32>(powers.x - exponent));
+        w1 = LdExp(exact.y, cast<i32>(powers.y - exponent));
+        w2 = LdExp(exact.z, cast<i32>(powers.z - exponent));
     }
 
     const f32 determinant = w0 + w1 + w2;

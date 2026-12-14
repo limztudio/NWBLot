@@ -84,7 +84,7 @@ For reference controls explicitly select reference coverage, nine-tap blockers, 
 
 Select `waist_bands` explicitly. It adds two moving box cutters to the 20 bodies. Confirm that the log reports 25 scene instances, 20 CSG receivers and 10 refractive targets. The renderer can log an empty lighting pass during startup. Check the subsequent populated caustic dispatch, GI resolve, CSG shadow and reflection and refraction routes before interpreting FPS.
 
-Software CSG shadows split the compact list into indirect dispatches of at most 512 receivers. Software CSG caustics split a phase into dispatches of at most 4,096 photons. Each dispatch uses the original indices. The split leaves sample counts, history and random seeds unchanged.
+Software CSG shadow fallback and caustic tracing each process at most 128 groups of 64 lanes per dispatch. That covers up to 8,192 fallback receivers or photons. Each dispatch uses the original indices. The split leaves sample counts, history and random seeds unchanged.
 
 Build the executable and cooked assets together in `fin`. Run the following acquisitions separately, without Vulkan validation or profiling layers. The hardware run requires enabled inline queries plus hardware dispatch evidence for CSG shadows, caustics, surfel GI, reflection and refraction. The software run disables hardware tracing before device creation. Each uses the direct Stress settings for that backend. The reference profile uses the full photon grid.
 
@@ -110,7 +110,30 @@ python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressReference $stres
 python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressReference $stressSoftware --output-directory '__artifacts/csg_reference_sw'
 ```
 
-### Hardware and software measurements with the address table
+### Shared ray traversal
+
+Hardware CSG traversal uses the triangle facing reported by the inline query for winding. It reconstructs the normal for the selected boundary. A full positive ray interval conservatively encloses every crossing of one receiver. The resolver clips that interval to the requested search window when testing whether a cutter removes the receiver. When the enclosure is uncertain the query keeps the full positive half-line. A retained pose uses the original unbounded query in the transformed space.
+
+The software BVH walk evaluates the root with conservative slab tests. For normal, finite reciprocals and safe distance ranges, it pads child intersections once per ray using the maximum absolute coordinates of the root. For each axis, the original slab error uses eight times the floating-point epsilon for the position term and another eight for the distance term. The padding uses 32 times epsilon to cover both terms and rounding in the reciprocal and fused multiply-add, plus an allowance for underflow. Parallel rays, invalid roots and unsafe ranges keep the original slab test. Projected triangle edges use SIMD, with an exact mantissa comparison for uncertain signs.
+
+Closed crossings can serve successive optical probes even when the lower bound changes. Open surfaces require another traversal. A signed-distance-field cutter needs a new sampling grid when the search window changes, so only analytic intervals can serve the narrower optical boundary check. The refraction loop shares one traversal for entry, internal reflections, exit and background layers. Optical query and layer limits are unchanged.
+
+### Results after sharing ray traversal
+
+These measurements used the Windows ARM64 `fin` build on the Adreno X2-90 at 1280 × 900. Each run loaded the Vulkan driver with validation off. The harness verified the active hardware or software route, motion, 20 CSG receivers, lights, materials and effect settings against the previous measurements below. All four runs missed the 120 FPS target of 8.33 ms per frame.
+
+| Profile | Backend | Photons per frame | Accepted presentations | Seconds | FPS | Mean frame time | Speedup over previous |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct Stress | Hardware | 32,768 | 65 | 30.027 | 2.165 | 461.95 ms | 1.80× |
+| Direct Stress | Software | 8,192 | 305 | 30.055 | 10.148 | 98.54 ms | 2.40× |
+| Renderer reference | Hardware | 131,072 | 45 | 30.199 | 1.490 | 671.10 ms | 1.99× |
+| Renderer reference | Software | 131,072 | 60 | 30.220 | 1.985 | 503.66 ms | 3.51× |
+
+The direct hardware run averaged 309 ms for reflection, 55 ms for refraction and 40 ms for caustics. The direct software run averaged 45 ms for surfel tracing, 19 ms for opaque shadow fallback and 19 ms for caustics. At reference quality, caustic tracing alone averaged 171 ms on hardware and 302 ms on software. GPU windows can overlap and include warmup. The table uses accepted presentations and elapsed time.
+
+A separate capture of the moving scene showed dark speckling in the glass on hardware, also visible in the preceding hardware build. The isolated reflection, refraction, GI, shadow and caustic comparisons passed. Those checks do not establish full-frame image equivalence between hardware transport and the software backend's screen-space optics.
+
+### Previous hardware and software measurements with the address table
 
 On the Adreno X2-90, the Windows ARM64 `fin` build completed all four 1280 × 900 runs below with Vulkan validation off. Workload verification passed in each case. All four failed the 120 FPS threshold. The camera, body count, lights and moving cuts were held constant. The direct profiles use the application's existing backend-specific photon grids. The reference profiles use the same photon count and quality settings across backends. Software traversal uses screen-space reflection and refraction.
 

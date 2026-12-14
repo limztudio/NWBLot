@@ -462,86 +462,19 @@ class ReflectionResolveHwPipeline{
     config.minDistance = surface.bias;
     config.maxDistance = params.maxRayDistance;
 
-    const b8 exterior = NwbOpticalSegmentProvenExterior(config.opticalScene.slot, traceOrigin, surfaceDirection, config.minDistance, config.maxDistance, config.maxQueries);
-    if(params.diagnosticsEnabled != 0u){
-        u32 exteriorCount = 0u;
-        if(exterior)
-            exteriorCount = 1u;
-        NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
-    }
-
-    b8 useExteriorFastPath = exterior;
+    b8 canUseExterior = true;
 #if NWB_RT_CSG_ENABLED
-    if(useExteriorFastPath){
-        const u32 activeCount = NwbCsgRayLoadHeader(config.csgContext.slot).activeReceiverCount;
-        useExteriorFastPath = activeCount + 1u <= config.maxQueries;
-    }
+    canUseExterior = NwbCsgRayLoadHeader(config.csgContext.slot).activeReceiverCount < config.maxQueries;
 #endif
+    b8 exterior = false;
+    if(canUseExterior || params.diagnosticsEnabled != 0u)
+        exterior = NwbOpticalSegmentProvenExterior(config.opticalScene.slot, traceOrigin, surfaceDirection, config.minDistance, config.maxDistance, config.maxQueries);
+    if(exterior)
+        NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterExteriorEligibleRays, 1u);
 
     NwbReflectionOpticalRadianceProvider provider;
     provider.frameParameters = frameParameters;
-    NwbOpticalTraceResult result;
-    if(useExteriorFastPath){
-        const NwbRayTraceSurfaceHit hit = NwbRayTraceClosestSurfaceHit(
-            tlas,
-            config.instanceMaterials.slot,
-            config.instances.slot,
-            config.materialTyped.slot,
-            config.view.slot,
-            config.csgContext.slot,
-            traceOrigin,
-            surfaceDirection,
-            config.minDistance,
-            config.maxDistance
-        );
-#if NWB_RT_CSG_ENABLED
-        result.queryBudgetUnits = hit.queryBudgetUnits;
-        result.physicalQueries = hit.physicalQueries;
-        if(hit.failure != 0u){
-            result.surfaceHit = true;
-            result.transparentPath = (hit.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-            if((hit.failure & s_ShaderCsgRayFailureAmbiguousNormal) != 0u)
-                result.termination = s_ShaderOpticalTerminationAmbiguous;
-            else
-                result.termination = s_ShaderOpticalTerminationUnsupported;
-        }
-        else
-#else
-        result.queryBudgetUnits = 1u;
-#endif
-        if(!hit.hit){
-            const VectorHalf envRad = provider.environmentRadiance(surfaceDirection);
-            result.radiance = f16x4(envRad.x, envRad.y, envRad.z, 0.0h);
-            result.termination = s_ShaderOpticalTerminationMissOutside;
-        }
-        else{
-            result.surfaceHit = true;
-            const VectorSingle hitPos = VectorSingle(hit.position);
-            const VectorSingle hitGeomNormal = VectorSingle(hit.geometricNormal);
-            if(!IsFinite(hit.distance) || !IsFinite(hitPos) || !IsFinite(hitGeomNormal) || Dot(hitGeomNormal.xyz, hitGeomNormal.xyz) == 0.0f || hit.distance <= 0.0f){
-                result.termination = s_ShaderOpticalTerminationAmbiguous;
-            }
-            else{
-                const f32 segmentDistance = Length((hitPos - traceOrigin).xyz);
-                if(!IsFinite(segmentDistance) || segmentDistance <= 0.0f){
-                    result.termination = s_ShaderOpticalTerminationAmbiguous;
-                }
-                else if(segmentDistance > config.maxDistance){
-                    result.termination = s_ShaderOpticalTerminationRange;
-                }
-                else{
-                    result.distance = segmentDistance;
-                    const VectorHalf surfRad = provider.surfaceRadiance(hit, VectorSingle((-surfaceDirection).xyz, 0.0f));
-                    result.radiance = f16x4(surfRad.x, surfRad.y, surfRad.z, 0.0h);
-                    result.termination = s_ShaderOpticalTerminationOpaque;
-                }
-            }
-        }
-    }
-    else{
-        result = NwbOpticalTrace(tlas, provider, config, traceOrigin, surfaceDirection);
-    }
-
+    const NwbOpticalTraceResult result = NwbOpticalTrace(tlas, provider, config, traceOrigin, surfaceDirection, canUseExterior && exterior);
     NwbReflectionRecordOpticalDiagnostics(frameParameters, result);
     VectorHalf radiance = VectorHalf(result.radiance);
     if(!result.transparentPath && result.termination == s_ShaderOpticalTerminationOpaque){

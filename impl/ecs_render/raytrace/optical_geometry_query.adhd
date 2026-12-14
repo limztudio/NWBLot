@@ -104,27 +104,35 @@ b8 NwbOpticalQueryCheckBoundary(
         const NwbRtInstanceMaterial material = config.instanceMaterials[instance];
         if((material.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
             continue;
+#if NWB_CSG_RAY_OPTICAL_REUSE
+        if(certificate.reusable && instance == hit.instance){
+            if(!NwbOpticalConsumeQuery(config, result))
+                return false;
+            if(certificate.windowAmbiguous){
+                result.termination = s_ShaderOpticalTerminationAmbiguous;
+                return false;
+            }
+            if(certificate.windowHit){
+                if(!NwbOpticalConsumeQuery(config, result))
+                    return false;
+                if(certificate.nextAmbiguous){
+                    result.termination = s_ShaderOpticalTerminationAmbiguous;
+                    return false;
+                }
+                csgFound = true;
+            }
+            continue;
+        }
+#endif
+        Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
+        u32 crossingCount = 0u;
+        b8 closedCrossingsReady = false;
         f32 boundaryMinimum = ray.TMin;
         [loop] for(u32 check = 0u; check < 2u; ++check){
             if(!NwbOpticalConsumeQuery(config, result))
                 return false;
-#if NWB_CSG_RAY_OPTICAL_REUSE
-            NwbRayTraceCsgBoundaryCheck geometry;
-            if(certificate.reusable && instance == hit.instance){
-                if(check == 0u)
-                    geometry = certificate.window;
-                else
-                    geometry = certificate.next;
-            }
-            else{
-                const NwbRayTraceGeometryHit collected = NwbRayTraceCsgGeometryHit(tlas, config.csgContext.slot, config.instanceMaterials.slot, instance, o3, d3, boundaryMinimum, ray.TMax, false);
-                result.physicalQueries += collected.physicalQueries;
-                geometry = NwbRayTraceCsgCheckedBoundary(collected);
-            }
-#else
-            const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(tlas, config.csgContext.slot, config.instanceMaterials.slot, instance, o3, d3, boundaryMinimum, ray.TMax);
+            const NwbRayTraceGeometryHit geometry = NwbOpticalNextCsgBoundary(tlas, config, instance, o3, d3, boundaryMinimum, ray.TMax, crossings, crossingCount, closedCrossingsReady);
             result.physicalQueries += geometry.physicalQueries;
-#endif
             if(geometry.failure != 0u || (geometry.hit && (check != 0u || instance != hit.instance || geometry.primitive != hit.primitive || geometry.cutter != hit.cutter))){
                 result.termination = s_ShaderOpticalTerminationAmbiguous;
                 return false;

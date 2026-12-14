@@ -27,7 +27,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsSw<const u32 StackSize, T : NwbCsgR
     NwbCsgRayCollection result;
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
     NwbBvhRayIterator<StackSize> iterator;
-    NwbBvhRayBeginWalk<StackSize>(
+    NwbBvhRayBeginConservativeWalk<StackSize>(
         material.nodes,
         localOrigin,
         localDirection,

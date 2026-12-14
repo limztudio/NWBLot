@@ -18,56 +18,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const f32 s_RefractionAssociationDistanceScale = 0.0002f;
-const f32 s_RefractionCertifiedAssociationMaxTolerance = 0.012f;
-const u32 s_RefractionCertifiedInstanceMaterialFlags = s_RefractionNonOpaqueInstanceMaterialFlags | s_ShaderRtInstanceMaterialFlagRefractionEntryCertified;
-const u32 s_RefractionMaxInternalBounces = 2u;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-class NwbRefractionCapturedEntryAssociation{
-    public b8 valid = false;
-    public u32 primaryInstance = 0u;
-    public const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes;
-}
-
-NwbRefractionCapturedEntryAssociation NwbRefractionTryAssociateCapturedEntry(
-    in NwbMeshViewBuffer view,
-    in NwbRayTraceMaterialContextSlots materialContext,
-    in u32 certifiedInstanceIndex,
-    in u32 instanceMaterialHeapSlot,
-    in u32 instanceHeapSlot,
-    in NwbRefractionEntry entry,
-    in VectorSingle camera,
-    in f32 entryDistance,
-    in f32 associationTolerance
-){
-    NwbRefractionCapturedEntryAssociation result;
-#if NWB_RT_CSG_ENABLED
-    return result;
-#else
-    if(!entry.frontBoundary || certifiedInstanceIndex >= materialContext.opticalInstanceCount || associationTolerance > s_RefractionCertifiedAssociationMaxTolerance)
-        return result;
-    const NwbRtInstanceMaterial candidateMaterial = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[certifiedInstanceIndex];
-    if((candidateMaterial.flags & s_RefractionCertifiedInstanceMaterialFlags) != s_RefractionCertifiedInstanceMaterialFlags)
-        return result;
-    const u32 meshInstanceIndex = candidateMaterial.meshInstanceIndex;
-    if(NwbHeapMeshInstances(instanceHeapSlot)[meshInstanceIndex].entityId != entry.primaryEntityId)
-        return result;
-    const f32 minDistance = Max(entryDistance - associationTolerance, entry.bias);
-    const VectorSingle probeWorld = VectorSingle(camera.xyz, 0.0f) + VectorSingle(entry.incident.x, entry.incident.y, entry.incident.z, 0.0f) * minDistance;
-    const VectorSingle windowStartClip = Mul(MatrixSingle(view.worldToClip), VectorSingle(probeWorld.xyz, 1.0f));
-    if(windowStartClip.w <= s_RefractionMinClipW || windowStartClip.z < 0.0f)
-        return result;
-    result.valid = true;
-    result.primaryInstance = certifiedInstanceIndex;
-    result.primaryAttributes = candidateMaterial.attributes;
-    return result;
-#endif
-}
-
 b8 NwbRefractionTryResolveHardware(
     in GpuAccelStruct tlas,
     in NwbMeshViewBuffer view,
@@ -112,139 +62,178 @@ b8 NwbRefractionTryResolveHardware(
     const VectorSingle entryNormal = VectorSingle(VectorSingle(entry.normal).xyz, 0.0f);
     const f32 entryDistance = entry.cameraDistance;
     const f32 associationTolerance = Max(entry.bias * s_RefractionBiasToleranceScale, entryDistance * s_RefractionAssociationDistanceScale);
-    const NwbRefractionCapturedEntryAssociation association = NwbRefractionTryAssociateCapturedEntry(view, materialContext, certifiedInstanceIndex, instanceMaterialHeapSlot, instanceHeapSlot, entry, camera, entryDistance, associationTolerance);
-    u32 primaryInstance = association.primaryInstance;
-    NwbRefractionEntryInterfaceHit entryInterface;
-    entryInterface.attributes = association.primaryAttributes;
-    VectorSingle internalOrigin = VectorSingle(VectorSingle(entry.position).xyz, 0.0f);
-
-    if(!association.valid){
-        NwbRefractionCount(s_ShaderRefractionCounterEntryQueries);
-        entryInterface = NwbRefractionClosestEntryInterface(
-            tlas,
-            instanceMaterialHeapSlot,
-            instanceHeapSlot,
-            materialTypedHeapSlot,
-            viewHeapSlot,
-            csgContextSlot,
-            camera,
-            entryIncident,
-            Max(entryDistance - associationTolerance, entry.bias),
-            entryDistance + associationTolerance,
-            entry.primaryEntityId
-        );
-        const NwbRayTraceSurfaceHit entryHit = entryInterface.hit;
-        NwbRefractionCountQueryWork(entryHit);
-#if NWB_RT_CSG_ENABLED
-        if(entryHit.failure != 0u){
-            NwbRefractionCount(s_ShaderRefractionCounterEntryFailures);
-            return true;
-        }
-#endif
-        if(!entryHit.hit || !NwbRefractionIorEligible(cast<f32>(entryHit.surface.refractionIor))){
-            NwbRefractionCount(s_ShaderRefractionCounterEntryAssociationMisses);
-            return false;
-        }
-        if(NwbHeapMeshInstances(instanceHeapSlot)[entryHit.meshInstanceIndex].entityId != entry.primaryEntityId){
-            NwbRefractionCount(s_ShaderRefractionCounterEntryWrongEntities);
-            return false;
-        }
-        primaryInstance = entryHit.instance;
-        internalOrigin = VectorSingle(VectorSingle(entryHit.position).xyz, 0.0f);
-    }
-    NwbRefractionCount(s_ShaderRefractionCounterAssociatedEntries);
-
-    VectorSingle internalDirection = Refract(entryIncident.xyz, entryNormal.xyz, 1.0f / cast<f32>(entry.ior));
-    if(Dot(internalDirection.xyz, internalDirection.xyz) < s_RefractionDirectionLengthSquaredMin){
-        NwbRefractionCount(s_ShaderRefractionCounterInvalidEntryDirections);
-        return true;
-    }
-
-    VectorSingle exitPosition = VectorSingle(0.0f);
-    VectorSingle outgoingDirection = VectorSingle(0.0f);
-    f16 exitCosine = 0.0h;
+    NwbRefractionCapturedEntryAssociation association = NwbRefractionTryAssociateCapturedEntry(view, materialContext, certifiedInstanceIndex, instanceMaterialHeapSlot, instanceHeapSlot, entry, camera, entryDistance, associationTolerance);
+    VectorSingle segmentOrigin = VectorSingle(VectorSingle(entry.position).xyz, 0.0f);
+    VectorSingle direction = Refract(entryIncident.xyz, entryNormal.xyz, 1.0f / cast<f32>(entry.ior));
     f32 pathLength = 0.0f;
-    for(u32 internalBounce = 0u; internalBounce <= s_RefractionMaxInternalBounces; ++internalBounce){
-        NwbRefractionCount(s_ShaderRefractionCounterExitQueries);
-        NwbRayTraceGeometryHit exitGeometry;
-        VectorSingle exitNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-        const b8 exitValid = NwbRefractionClosestExitInterface(
-            tlas,
-            instanceMaterialHeapSlot,
-            csgContextSlot,
-            internalOrigin + internalDirection * entry.bias,
-            internalDirection,
-            entry.bias,
-            s_RefractionMaxDistance,
-            primaryInstance,
-            entryInterface.attributes,
-            exitGeometry,
-            exitPosition,
-            exitNormal
-        );
-        NwbRefractionCountQueryWork(exitGeometry);
+    u32 internalBounce = 0u;
+    u32 layer = 0u;
+    VectorHalf accumulated = VectorHalf(0.0h);
+    f16 transmittance = 1.0h;
+
+    const u32 maxQueries = 1u + (s_RefractionMaxInternalBounces + 1u) + s_RefractionMaxBackgroundLayers;
+    [loop] for(u32 queryIndex = 0u; queryIndex < maxQueries; ++queryIndex){
+        const b8 needEntry = !association.valid;
+        const b8 insideVolume = !needEntry && !outVolumeExited;
+        if(needEntry)
+            NwbRefractionCount(s_ShaderRefractionCounterEntryQueries);
+        else if(insideVolume){
+            if(internalBounce == 0u){
+                NwbRefractionCount(s_ShaderRefractionCounterAssociatedEntries);
+                if(Dot(direction.xyz, direction.xyz) < s_RefractionDirectionLengthSquaredMin){
+                    NwbRefractionCount(s_ShaderRefractionCounterInvalidEntryDirections);
+                    return true;
+                }
+            }
+            NwbRefractionCount(s_ShaderRefractionCounterExitQueries);
+        }
+        else
+            NwbRefractionCount(s_ShaderRefractionCounterBackgroundQueries);
+
+        VectorSingle origin = segmentOrigin + direction * entry.bias;
+        VectorSingle rayDirection = direction;
+        f32 minimum = entry.bias;
+        f32 maximum = s_RefractionMaxDistance;
+        if(needEntry){
+            origin = camera;
+            rayDirection = entryIncident;
+            minimum = Max(entryDistance - associationTolerance, entry.bias);
+            maximum = entryDistance + associationTolerance;
+        }
+        const NwbRayTraceGeometryHit geometry = NwbRayTraceClosestGeometryHit(tlas, csgContextSlot, instanceMaterialHeapSlot, origin, rayDirection, minimum, maximum);
+        NwbRefractionCountQueryWork(geometry);
 #if NWB_RT_CSG_ENABLED
-        if(exitGeometry.failure != 0u){
-            NwbRefractionCount(s_ShaderRefractionCounterExitFailures);
+        if(geometry.failure != 0u){
+            if(needEntry)
+                NwbRefractionCount(s_ShaderRefractionCounterEntryFailures);
+            else if(insideVolume)
+                NwbRefractionCount(s_ShaderRefractionCounterExitFailures);
+            else
+                NwbRefractionCount(s_ShaderRefractionCounterBackgroundFailures);
             return true;
         }
 #endif
-        if(!exitValid){
-            NwbRefractionCount(s_ShaderRefractionCounterExitMisses);
+        if(!geometry.hit){
+            if(needEntry)
+                NwbRefractionCount(s_ShaderRefractionCounterEntryAssociationMisses);
+            else if(insideVolume)
+                NwbRefractionCount(s_ShaderRefractionCounterExitMisses);
+            else
+                NwbRefractionCount(s_ShaderRefractionCounterBackgroundMisses);
             return false;
         }
-        pathLength += Length((exitPosition - internalOrigin).xyz);
-        const f32 exitDot = Dot(exitNormal.xyz, internalDirection.xyz);
-        if(exitDot < 0.0f)
-            exitNormal = VectorSingle((-exitNormal).xyz, 0.0f);
-        exitCosine = cast<f16>(Saturate(Abs(exitDot)));
-        outgoingDirection = Refract(internalDirection.xyz, (-exitNormal).xyz, cast<f32>(entry.ior));
-        if(Dot(outgoingDirection.xyz, outgoingDirection.xyz) >= s_RefractionDirectionLengthSquaredMin)
-            break;
-        NwbRefractionCount(s_ShaderRefractionCounterTirEvents);
-        if(internalBounce == s_RefractionMaxInternalBounces){
-            NwbRefractionCount(s_ShaderRefractionCounterTirCappedPixels);
+
+        const VectorSingle position = VectorSingle(origin.xyz, 0.0f) + VectorSingle(rayDirection.xyz, 0.0f) * geometry.distance;
+        if(insideVolume){
+            if(geometry.instance != association.primaryInstance || geometry.frontFace){
+                NwbRefractionCount(s_ShaderRefractionCounterExitMisses);
+                return false;
+            }
+            pathLength += Length((position - segmentOrigin).xyz);
+            segmentOrigin = position;
+            VectorSingle exitNormal = NwbRefractionExitNormal(geometry, association.primaryAttributes);
+            const f32 exitDot = Dot(exitNormal.xyz, direction.xyz);
+            if(exitDot < 0.0f)
+                exitNormal = VectorSingle((-exitNormal).xyz, 0.0f);
+            const VectorSingle outgoing = Refract(direction.xyz, (-exitNormal).xyz, cast<f32>(entry.ior));
+            if(Dot(outgoing.xyz, outgoing.xyz) >= s_RefractionDirectionLengthSquaredMin){
+                NwbRefractionCount(s_ShaderRefractionCounterVolumeExits);
+                const f16 exitCosine = cast<f16>(Saturate(Abs(exitDot)));
+                outContinuationOrigin = position;
+                outContinuationDirection = outgoing;
+                outContinuationAttenuation = NwbRefractionAttenuation(VectorHalf(entry.tint), pathLength, entry.ior, entry.cosine, exitCosine);
+                outVolumeExited = true;
+                direction = VectorSingle(outgoing.xyz, 0.0f);
+            }
+            else{
+                NwbRefractionCount(s_ShaderRefractionCounterTirEvents);
+                if(internalBounce == s_RefractionMaxInternalBounces){
+                    NwbRefractionCount(s_ShaderRefractionCounterTirCappedPixels);
+                    return true;
+                }
+                ++internalBounce;
+                direction = Reflect(direction.xyz, exitNormal.xyz);
+            }
+            continue;
+        }
+
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[geometry.instance];
+        const b8 nonOpaque = (material.flags & s_RefractionNonOpaqueInstanceMaterialFlags) != 0u;
+        if(needEntry){
+            if(!geometry.frontFace || !nonOpaque){
+                NwbRefractionCount(s_ShaderRefractionCounterEntryAssociationMisses);
+                return false;
+            }
+#if !NWB_REFRACTION_DIAGNOSTICS
+            if(NwbHeapMeshInstances(instanceHeapSlot)[material.meshInstanceIndex].entityId != entry.primaryEntityId)
+                return false;
+#endif
+        }
+        else if(!nonOpaque){
+            VectorHalf radiance = VectorHalf(0.0h);
+            NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
+            if(NwbRefractionHardwareCachedHit(view, refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, gbufferDepth, gbufferWorldPosition, width, height, flags, position, entry, layer == 0u, radiance)){
+                NwbRefractionCount(s_ShaderRefractionCounterCachedOpaqueReturns);
+                const VectorHalf combined = (accumulated + radiance * transmittance) * outContinuationAttenuation;
+                outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
+                return true;
+            }
+            NwbRefractionCount(s_ShaderRefractionCounterCachedHitMisses);
+            NwbRefractionCount(s_ShaderRefractionCounterShadedOpaqueReturns);
+        }
+
+        const NwbMeshSurface surface = NwbRayTraceEvaluateGeometrySurface(material, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, position, rayDirection, geometry);
+        if(needEntry){
+            if(!NwbRefractionIorEligible(cast<f32>(surface.refractionIor))){
+                NwbRefractionCount(s_ShaderRefractionCounterEntryAssociationMisses);
+                return false;
+            }
+#if NWB_REFRACTION_DIAGNOSTICS
+            if(NwbHeapMeshInstances(instanceHeapSlot)[material.meshInstanceIndex].entityId != entry.primaryEntityId){
+                NwbRefractionCount(s_ShaderRefractionCounterEntryWrongEntities);
+                return false;
+            }
+#endif
+            association.valid = true;
+            association.primaryInstance = geometry.instance;
+            association.primaryAttributes = material.attributes;
+            segmentOrigin = position;
+            continue;
+        }
+
+        f16 coverage = 1.0h;
+        b8 opaqueHit = true;
+        if(nonOpaque){
+            if(NwbRefractionIorEligible(cast<f32>(surface.refractionIor))){
+                NwbRefractionCount(s_ShaderRefractionCounterSecondaryGlassPixels);
+                return false;
+            }
+            coverage = Saturate(surface.renderCoverage);
+            opaqueHit = coverage >= s_RefractionOpaqueCoverageMin;
+            if(opaqueHit){
+                NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
+                NwbRefractionCount(s_ShaderRefractionCounterCachedHitMisses);
+                NwbRefractionCount(s_ShaderRefractionCounterShadedOpaqueReturns);
+            }
+            else{
+                NwbRefractionCount(s_ShaderRefractionCounterTransparentHits);
+                if(layer + 1u == s_RefractionMaxBackgroundLayers)
+                    NwbRefractionCount(s_ShaderRefractionCounterBackgroundLayerCapPixels);
+            }
+        }
+        const VectorHalf shaded = NwbRefractionHardwareShadeSurfaceHit(sceneShading, lightList, surface, position, rayDirection);
+        if(opaqueHit){
+            const VectorHalf combined = (accumulated + shaded * transmittance) * outContinuationAttenuation;
+            outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
             return true;
         }
-        internalDirection = Reflect(internalDirection.xyz, exitNormal.xyz);
-        internalOrigin = exitPosition;
+        ++layer;
+        if(layer == s_RefractionMaxBackgroundLayers)
+            return false;
+        accumulated = accumulated + shaded * (transmittance * coverage);
+        transmittance = transmittance * (1.0h - coverage);
+        segmentOrigin = position;
     }
-    NwbRefractionCount(s_ShaderRefractionCounterVolumeExits);
-    const VectorHalf attenuation = NwbRefractionAttenuation(VectorHalf(entry.tint), pathLength, entry.ior, entry.cosine, exitCosine);
-
-    if(NwbRefractionHardwareTrace(
-        tlas,
-        view,
-        refractionDepth,
-        refractionInstance,
-        avboitAccumColor,
-        avboitAccumExtinction,
-        avboitForegroundExtinction,
-        opaqueColor,
-        opaqueReflection,
-        gbufferDepth,
-        gbufferWorldPosition,
-        sceneShading,
-        lightList,
-        width,
-        height,
-        flags,
-        entry,
-        instanceMaterialHeapSlot,
-        instanceHeapSlot,
-        materialTypedHeapSlot,
-        viewHeapSlot,
-        csgContextSlot,
-        exitPosition,
-        outgoingDirection,
-        attenuation,
-        outRadiance
-    ))
-        return true;
-    outContinuationOrigin = exitPosition;
-    outContinuationDirection = outgoingDirection;
-    outContinuationAttenuation = attenuation;
-    outVolumeExited = true;
     return false;
 }
 

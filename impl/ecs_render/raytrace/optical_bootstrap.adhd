@@ -17,6 +17,41 @@ const f32 s_OpticalBootstrapRayDirectionZ = 0.324717957f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#if NWB_RT_CSG_ENABLED
+NwbRayTraceGeometryHit NwbOpticalNextCsgBoundary(
+    in GpuAccelStruct tlas,
+    in NwbOpticalTraceConfig config,
+    in u32 instance,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
+    mut u32 crossingCount,
+    mut b8 closedCrossingsReady
+){
+    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundaryWithCrossings(
+        tlas,
+        crossings,
+        crossingCount,
+        closedCrossingsReady,
+        config.csgContext.slot,
+        config.instanceMaterials.slot,
+        instance,
+        origin,
+        direction,
+        minimum,
+        maximum
+#if NWB_CSG_RAY_OPTICAL_REUSE
+        , false
+#endif
+    );
+    NwbRayTraceGeometryHit geometry = NwbRayTraceCsgBoundaryGeometry(config.csgContext.slot, config.instanceMaterials.slot, instance, origin, direction, minimum, maximum, resolution.boundary);
+    geometry.physicalQueries = resolution.physicalQueries;
+    return geometry;
+}
+#endif
+
 b8 NwbOpticalBootstrap(in GpuAccelStruct tlas, in NwbOpticalTraceConfig config, in VectorSingle origin, in VectorSingle direction, mut NwbOpticalMedia media, mut NwbOpticalTraceResult result){
     media = NwbOpticalMedia();
     const NwbOpticalSceneHeader header = config.opticalScene.loadUniform<NwbOpticalSceneHeader>(0u);
@@ -165,7 +200,7 @@ b8 NwbOpticalBootstrap(in GpuAccelStruct tlas, in NwbOpticalTraceConfig config, 
 
 #if NWB_RT_CSG_ENABLED
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(config.csgContext.slot);
-    for(u32 activeIndex = 0u; activeIndex < csgHeader.activeReceiverCount; ++activeIndex){
+    [loop] for(u32 activeIndex = 0u; activeIndex < csgHeader.activeReceiverCount; ++activeIndex){
         const u32 instance = NwbCsgRayActiveInstance(config.csgContext.slot, csgHeader, activeIndex);
         NwbOpticalInstance optical;
         if(!NwbOpticalReadInstance(config, instance, optical, result))
@@ -176,23 +211,25 @@ b8 NwbOpticalBootstrap(in GpuAccelStruct tlas, in NwbOpticalTraceConfig config, 
         const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
         if(!NwbCsgRayBoundsIntersect(receiver, root, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance))
             continue;
+        Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
+        u32 crossingCount = 0u;
+        b8 closedCrossingsReady = false;
         f32 minimum = 0.0f;
         b8 receiverComplete = false;
-        for(u32 crossing = 0u; crossing < s_ShaderOpticalMaxCandidateEvents; ++crossing){
+        [loop] for(u32 crossing = 0u; crossing < s_ShaderOpticalMaxCandidateEvents; ++crossing){
             if(!NwbOpticalConsumeQuery(config, result))
                 return false;
-            const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(
+            const NwbRayTraceGeometryHit geometry = NwbOpticalNextCsgBoundary(
                 tlas,
-                config.csgContext.slot,
-                config.instanceMaterials.slot,
+                config,
                 instance,
                 rayOrigin,
                 bootstrapDirection,
                 minimum,
-                bootstrapDistance
-#if NWB_CSG_RAY_OPTICAL_REUSE
-                , false
-#endif
+                bootstrapDistance,
+                crossings,
+                crossingCount,
+                closedCrossingsReady
             );
             result.physicalQueries += geometry.physicalQueries;
             if(geometry.failure != 0u){

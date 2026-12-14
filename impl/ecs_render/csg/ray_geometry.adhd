@@ -96,6 +96,9 @@ class NwbCsgRaySolidIterator{
     public NwbCsgRayBoundary nearBoundary;
     public u32 first = 0u;
     public i32 winding = 0;
+#if NWB_CSG_RAY_STRICT_NORMALS
+    public b8 hasCoincidentCrossings = false;
+#endif
 }
 
 class NwbCsgRayCutIterator{
@@ -231,8 +234,7 @@ b8 NwbCsgRaySameDistance(in f32 first, in f32 second){
     return Abs(first - second) <= s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(first), Abs(second)), s_CsgRayDistanceMagnitudeMin);
 }
 
-b8 NwbCsgRayReceiverSegment(in NwbCsgRayInstance instance, in NwbBvhNode root, in VectorSingle worldOrigin, in VectorSingle worldDirection, in f32 minimum, in f32 maximum, mut f32x2u segment){
-    segment = f32x2u(minimum, maximum);
+f32x2u NwbCsgRayReceiverSegment(in NwbCsgRayInstance instance, in NwbBvhNode root, in VectorSingle worldOrigin, in VectorSingle worldDirection){
     const VectorSingle origin = NwbCsgRayTransformPoint(instance, worldOrigin);
     const VectorSingle direction = NwbCsgRayTransformVector(instance, worldDirection);
     const f32 roundoff = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon;
@@ -253,30 +255,35 @@ b8 NwbCsgRayReceiverSegment(in NwbCsgRayInstance instance, in NwbBvhNode root, i
     if(
         !IsFinite(origin) || !IsFinite(direction) || !IsFinite(originError) || !IsFinite(directionError)
         || !IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz)
-        || !IsFinite(segment.x) || !IsFinite(segment.y) || maximum <= minimum
     )
-        return false;
+        return f32x2u(0.0f);
 
-    [unroll] for(u32 axis = 0u; axis < 3u; ++axis){
-        const f32 denominator = Abs(direction[axis]) - directionError[axis];
-        if(direction[axis] == 0.0f){
-            if(origin[axis] - originError[axis] <= boxMin[axis] || origin[axis] + originError[axis] >= boxMax[axis])
-                return false;
-            continue;
-        }
-        if(denominator <= 0.0f)
-            return false;
-        const f32 first = (boxMin[axis] - origin[axis]) / direction[axis];
-        const f32 second = (boxMax[axis] - origin[axis]) / direction[axis];
-        const f32 firstError = (originError[axis] + roundoff * (Abs(boxMin[axis]) + Abs(origin[axis])) + Abs(first) * directionError[axis]) / denominator + roundoff * Abs(first);
-        const f32 secondError = (originError[axis] + roundoff * (Abs(boxMax[axis]) + Abs(origin[axis])) + Abs(second) * directionError[axis]) / denominator + roundoff * Abs(second);
-        const f32 endpointError = Max(firstError, secondError);
-        if(!IsFinite(first) || !IsFinite(second) || !IsFinite(endpointError))
-            return false;
-        segment.x = Max(segment.x, Min(first, second) - endpointError);
-        segment.y = Min(segment.y, Max(first, second) + endpointError);
-    }
-    return IsFinite(segment.x) && IsFinite(segment.y) && segment.y > segment.x;
+    const VectorSingle zero = VectorSingle(0.0f);
+    const VectorSingle unit = VectorSingle(1.0f);
+    const VectorSingle parallelMin = Select(direction == zero, origin - originError, VectorSingle(s_FloatMax));
+    const VectorSingle parallelMax = Select(direction == zero, origin + originError, VectorSingle(-s_FloatMax));
+    if(Any(parallelMin.xyz <= boxMin.xyz) || Any(parallelMax.xyz >= boxMax.xyz))
+        return f32x2u(0.0f);
+    const VectorSingle divisor = Select(direction == zero, unit, direction);
+    const VectorSingle denominator = Select(direction == zero, unit, Abs(direction) - directionError);
+    if(Any(denominator.xyz <= zero.xyz))
+        return f32x2u(0.0f);
+
+    const VectorSingle first = (boxMin - origin) / divisor;
+    const VectorSingle second = (boxMax - origin) / divisor;
+    const VectorSingle firstError = (originError + roundoff * (Abs(boxMin) + Abs(origin)) + Abs(first) * directionError) / denominator + roundoff * Abs(first);
+    const VectorSingle secondError = (originError + roundoff * (Abs(boxMax) + Abs(origin)) + Abs(second) * directionError) / denominator + roundoff * Abs(second);
+    const VectorSingle endpointError = Max(firstError, secondError);
+    if(!IsFinite(first) || !IsFinite(second) || !IsFinite(endpointError))
+        return f32x2u(0.0f);
+
+    const VectorSingle lower = Select(direction == zero, zero, Min(first, second) - endpointError);
+    const VectorSingle upper = Select(direction == zero, VectorSingle(s_FloatMax), Max(first, second) + endpointError);
+    const f32 entry = Max(0.0f, Max(lower.x, Max(lower.y, lower.z)));
+    const f32 exitT = Min(s_FloatMax, Min(upper.x, Min(upper.y, upper.z)));
+    if(!IsFinite(entry) || !IsFinite(exitT) || exitT <= entry)
+        return f32x2u(0.0f);
+    return f32x2u(entry, exitT);
 }
 
 b8 NwbCsgRayCutCoversSegment(in f32x2u cut, in f32x2u segment, in f32 margin){
@@ -337,6 +344,8 @@ u32 NwbCsgRayInsertCrossing(in u32 materialSlot, in u32 instanceIndex, in NwbCsg
 #if NWB_CSG_RAY_STRICT_NORMALS
     if(crossingCount != 0u && crossing.distance <= crossings[crossingCount - 1u].distance){
         for(u32 index = 0u; index < crossingCount; ++index){
+            if(crossings[index].distance > crossing.distance)
+                break;
             if(crossings[index].distance != crossing.distance)
                 continue;
             const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
@@ -357,17 +366,25 @@ u32 NwbCsgRayInsertCrossing(in u32 materialSlot, in u32 instanceIndex, in NwbCsg
     }
 #endif
 #else
-    for(u32 index = 0u; index < crossingCount; ++index){
-        if(crossings[index].windingDelta != crossing.windingDelta || !NwbCsgRaySameDistance(crossings[index].distance, crossing.distance))
-            continue;
-        if(NwbRayTraceCoplanarSeam(materialSlot, instanceIndex, crossings[index].primitive, crossing.primitive))
-            return 0u;
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
-        if(NwbRayTraceIncidentBoundary(material, crossings[index].primitive, crossings[index].barycentrics, crossing.primitive, crossing.barycentrics)){
+    if(crossingCount != 0u && (crossing.distance <= crossings[crossingCount - 1u].distance || NwbCsgRaySameDistance(crossings[crossingCount - 1u].distance, crossing.distance))){
+        for(u32 index = 0u; index < crossingCount; ++index){
+            const f32 distance = crossings[index].distance;
+            if(!NwbCsgRaySameDistance(distance, crossing.distance)){
+                if(distance > crossing.distance)
+                    break;
+                continue;
+            }
+            if(crossings[index].windingDelta != crossing.windingDelta)
+                continue;
+            if(NwbRayTraceCoplanarSeam(materialSlot, instanceIndex, crossings[index].primitive, crossing.primitive))
+                return 0u;
+            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+            if(NwbRayTraceIncidentBoundary(material, crossings[index].primitive, crossings[index].barycentrics, crossing.primitive, crossing.barycentrics)){
 #if NWB_CSG_RAY_STRICT_NORMALS
-            crossings[index].normalAmbiguous = true;
+                crossings[index].normalAmbiguous = true;
 #endif
-            return 0u;
+                return 0u;
+            }
         }
     }
     const NwbCsgRayCrossing inserted = crossing;
@@ -431,20 +448,30 @@ b8 NwbCsgRayLoadCutUnion(
     in f32 minimum,
     in f32 maximum,
     mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
-    mut u32 cutCount
+    mut u32 cutCount,
+    mut b8 windowDependent
 ){
     cutCount = 0u;
     f32x2u searchRange = f32x2u(0.0f, 0.0f);
-    if(!NwbCsgRaySearchRange(instance, root, origin, direction, minimum, maximum, searchRange))
-        searchRange = f32x2u(0.0f, 0.0f);
+    windowDependent = false;
 
     for(u32 index = 0u; index < range.y; ++index){
         const u32 cutterIndex = range.x + index;
         const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
         Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> resolvedIntervals;
         u32 resolvedCount = 0u;
-        if(!NwbCsgResolveCutterIntervals(cutter, origin, direction, searchRange.x, searchRange.y, resolvedIntervals, resolvedCount))
+        const u32 status = NwbCsgAnalyticCutterIntervals(cutter, origin, direction, resolvedIntervals, resolvedCount);
+        if(status == s_CsgIntervalResultInvalid)
             return false;
+        if(status != s_CsgIntervalResultOk){
+            if(!windowDependent){
+                if(!NwbCsgRaySearchRange(instance, root, origin, direction, minimum, maximum, searchRange))
+                    searchRange = f32x2u(0.0f);
+                windowDependent = true;
+            }
+            if(!NwbCsgResolveSdfCutterIntervals(cutter, origin, direction, searchRange.x, searchRange.y, resolvedIntervals, resolvedCount))
+                return false;
+        }
 
         for(u32 intervalIndex = 0u; intervalIndex < resolvedCount; ++intervalIndex){
             const f32x2u interval = resolvedIntervals[intervalIndex];
@@ -469,7 +496,8 @@ b8 NwbCsgRayLoadCutUnion(
         }
     }
 
-    cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
+    if(cutCount > 1u)
+        cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
     return true;
 }
 
@@ -520,8 +548,18 @@ u32 NwbCsgRayBeginSolidWalk(in Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCa
     iterator = NwbCsgRaySolidIterator();
     iterator.nearBoundary.primitive = s_ShaderCsgRayInvalidIndex;
     iterator.nearBoundary.cutter = s_ShaderCsgRayInvalidIndex;
-    for(u32 index = 0u; index < crossingCount; ++index)
+#if NWB_CSG_RAY_STRICT_NORMALS
+    f32 previous = 0.0f;
+#endif
+    for(u32 index = 0u; index < crossingCount; ++index){
         iterator.winding -= crossings[index].windingDelta;
+#if NWB_CSG_RAY_STRICT_NORMALS
+        const f32 distance = crossings[index].distance;
+        if(index != 0u && NwbCsgRaySameCrossingDistance(previous, distance))
+            iterator.hasCoincidentCrossings = true;
+        previous = distance;
+#endif
+    }
     const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
     const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
     if(iterator.winding != 0 && (Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz)))

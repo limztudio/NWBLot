@@ -60,7 +60,24 @@ f32 NwbCsgRefineSdfCrossing(in VectorSingle rayOrigin, in VectorSingle rayDirect
     return (currentLowT + currentHighT) * 0.5f;
 }
 
-b8 NwbCsgResolveCutterIntervals(
+u32 NwbCsgAnalyticCutterIntervals(
+    in NwbCsgCutter cutter,
+    in VectorSingle rayOrigin,
+    in VectorSingle rayDirection,
+    mut Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> outIntervals,
+    mut u32 outCount
+){
+    outCount = 0u;
+    f32x2u analyticInterval = f32x2u(1.0f, 0.0f);
+    const u32 analyticStatus = NwbCsgTryAnalyticCutterInterval(rayOrigin, rayDirection, cutter, analyticInterval);
+    if(analyticStatus == s_CsgIntervalResultOk && analyticInterval.y > analyticInterval.x){
+        outIntervals[0u] = analyticInterval;
+        outCount = 1u;
+    }
+    return analyticStatus;
+}
+
+b8 NwbCsgResolveSdfCutterIntervals(
     in NwbCsgCutter cutter,
     in VectorSingle rayOrigin,
     in VectorSingle rayDirection,
@@ -70,18 +87,6 @@ b8 NwbCsgResolveCutterIntervals(
     mut u32 outCount
 ){
     outCount = 0u;
-    f32x2u analyticInterval = f32x2u(1.0f, 0.0f);
-    const u32 analyticStatus = NwbCsgTryAnalyticCutterInterval(rayOrigin, rayDirection, cutter, analyticInterval);
-    if(analyticStatus == s_CsgIntervalResultInvalid)
-        return false;
-    if(analyticStatus == s_CsgIntervalResultOk){
-        if(analyticInterval.y > analyticInterval.x){
-            outIntervals[0u] = analyticInterval;
-            outCount = 1u;
-        }
-        return true;
-    }
-
     const VectorSingle origin3 = VectorSingle(rayOrigin.xyz, 0.0f);
     const VectorSingle direction3 = VectorSingle(rayDirection.xyz, 0.0f);
     if(!IsFinite(origin3) || !IsFinite(direction3) || Dot(direction3.xyz, direction3.xyz) <= 0.0f || !IsFinite(searchMin) || !IsFinite(searchMax))
@@ -136,6 +141,23 @@ b8 NwbCsgResolveCutterIntervals(
         ++outCount;
     }
     return true;
+}
+
+b8 NwbCsgResolveCutterIntervals(
+    in NwbCsgCutter cutter,
+    in VectorSingle rayOrigin,
+    in VectorSingle rayDirection,
+    in f32 searchMin,
+    in f32 searchMax,
+    mut Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> outIntervals,
+    mut u32 outCount
+){
+    const u32 status = NwbCsgAnalyticCutterIntervals(cutter, rayOrigin, rayDirection, outIntervals, outCount);
+    if(status == s_CsgIntervalResultInvalid)
+        return false;
+    if(status == s_CsgIntervalResultOk)
+        return true;
+    return NwbCsgResolveSdfCutterIntervals(cutter, rayOrigin, rayDirection, searchMin, searchMax, outIntervals, outCount);
 }
 
 

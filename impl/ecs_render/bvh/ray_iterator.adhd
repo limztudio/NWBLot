@@ -13,7 +13,9 @@ class NwbBvhRayIterator<const u32 capacity>{
     public f32x3u origin = f32x3u(0.0f);
     public f32x3u direction = f32x3u(0.0f);
     public f32x3u inverseDirection = f32x3u(0.0f);
-    public f32x3u negOriginInvDir = f32x3u(0.0f);
+    public f32x3u minBias = f32x3u(0.0f);
+    public f32x3u maxBias = f32x3u(0.0f);
+    public b8 padded = false;
     public f32 minimum = 0.0f;
     public f32 maximum = 0.0f;
     public const GpuBuffer<NwbBvhNode> nodes;
@@ -37,7 +39,9 @@ void NwbBvhRayBeginWalk<const u32 capacity>(
     iterator.origin = origin3.xyz;
     iterator.direction = direction3.xyz;
     iterator.inverseDirection = invDir.xyz;
-    iterator.negOriginInvDir = negOriginInvDir.xyz;
+    iterator.minBias = negOriginInvDir.xyz;
+    iterator.maxBias = negOriginInvDir.xyz;
+    iterator.padded = false;
     iterator.minimum = minimum;
     iterator.maximum = maximum;
     iterator.nodes = nodes;
@@ -46,12 +50,70 @@ void NwbBvhRayBeginWalk<const u32 capacity>(
     iterator.overflow = false;
 }
 
+void NwbBvhRayBeginConservativeWalk<const u32 capacity>(
+    in GpuBuffer<NwbBvhNode> nodes,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut NwbBvhRayIterator<capacity> iterator
+){
+    NwbBvhRayBeginWalk<capacity>(nodes, origin, direction, minimum, maximum, iterator);
+    const NwbBvhNode root = nodes[0u];
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
+    const VectorSingle rayOrigin = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle divisor = VectorSingle(direction.xyz, 1.0f);
+    if(!IsFinite(rayOrigin) || !IsFinite(divisor) || !IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz) || Any(Abs(divisor).xyz < VectorSingle(s_FloatMinNormal).xyz))
+        return;
+
+    const VectorSingle reciprocal = VectorSingle(1.0f) / divisor;
+    const VectorSingle magnitude = Max(Abs(boxMin), Abs(boxMax)) + Abs(rayOrigin);
+    const VectorSingle distanceBound = magnitude * Abs(reciprocal);
+    if(!IsFinite(reciprocal) || Any(Abs(reciprocal).xyz < VectorSingle(s_FloatMinNormal).xyz) || !IsFinite(distanceBound) || Any(distanceBound.xyz > VectorSingle(s_FloatMax * 0.5f).xyz))
+        return;
+
+    const f32 paddingScale = 32.0f * s_FloatEpsilon;
+    const f32 underflowBound = 4.0f * s_FloatMinNormal;
+    const VectorSingle padding = (paddingScale * magnitude + underflowBound) * Abs(reciprocal) + underflowBound;
+    const VectorSingle signedPadding = Select(divisor < VectorSingle(0.0f), -padding, padding);
+    const VectorSingle bias = -rayOrigin * reciprocal;
+    iterator.inverseDirection = reciprocal.xyz;
+    iterator.minBias = (bias - signedPadding).xyz;
+    iterator.maxBias = (bias + signedPadding).xyz;
+    iterator.padded = true;
+}
+
+b8 NwbBvhRayConservativeNode(
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in VectorSingle inverseDirection,
+    in VectorSingle minBias,
+    in VectorSingle maxBias,
+    in b8 padded,
+    in f32 minimum,
+    in f32 maximum,
+    in NwbBvhNode node,
+    mut f32 entry
+){
+    const VectorSingle boxMin = VectorSingle(node.aabbMin, 0.0f);
+    const VectorSingle boxMax = VectorSingle(node.aabbMax, 0.0f);
+    if(!padded)
+        return NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, boxMin, boxMax, entry);
+    if(!IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz)){
+        entry = minimum;
+        return true;
+    }
+    return NwbBvhRayAabbIntervalPaddedFma(inverseDirection, minBias, maxBias, minimum, maximum, boxMin, boxMax, entry);
+}
+
 b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative, const b8 fixedInterval>(mut NwbBvhRayIterator<capacity> iterator, mut u32 primitive){
     primitive = 0u;
     const VectorSingle origin = VectorSingle(iterator.origin, 0.0f);
     const VectorSingle direction = VectorSingle(iterator.direction, 0.0f);
     const VectorSingle inverseDirection = VectorSingle(iterator.inverseDirection, 0.0f);
-    const VectorSingle negOriginInvDir = VectorSingle(iterator.negOriginInvDir, 0.0f);
+    const VectorSingle minBias = VectorSingle(iterator.minBias, 0.0f);
+    const VectorSingle maxBias = VectorSingle(iterator.maxBias, 0.0f);
     const GpuBuffer<NwbBvhNode> nodes = iterator.nodes;
 
     while(iterator.stackPointer > 0u){
@@ -64,7 +126,7 @@ b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative, const b8 fixedIn
             if(conservative)
                 hit = NwbBvhRayConservativeAabb(origin, direction, iterator.minimum, iterator.maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), entry);
             else
-                hit = NwbBvhRayAabbIntervalFma(inverseDirection, negOriginInvDir, iterator.minimum, iterator.maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), entry);
+                hit = NwbBvhRayAabbIntervalFma(inverseDirection, minBias, iterator.minimum, iterator.maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), entry);
             if(!hit)
                 continue;
         }
@@ -83,8 +145,8 @@ b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative, const b8 fixedIn
             if(conservative){
                 f32 leftEntry = 0.0f;
                 f32 rightEntry = 0.0f;
-                const b8 leftHit = NwbBvhRayConservativeAabb(origin, direction, iterator.minimum, iterator.maximum, VectorSingle(leftNode.aabbMin, 0.0f), VectorSingle(leftNode.aabbMax, 0.0f), leftEntry);
-                const b8 rightHit = NwbBvhRayConservativeAabb(origin, direction, iterator.minimum, iterator.maximum, VectorSingle(rightNode.aabbMin, 0.0f), VectorSingle(rightNode.aabbMax, 0.0f), rightEntry);
+                const b8 leftHit = NwbBvhRayConservativeNode(origin, direction, inverseDirection, minBias, maxBias, iterator.padded, iterator.minimum, iterator.maximum, leftNode, leftEntry);
+                const b8 rightHit = NwbBvhRayConservativeNode(origin, direction, inverseDirection, minBias, maxBias, iterator.padded, iterator.minimum, iterator.maximum, rightNode, rightEntry);
                 if(!leftHit && !rightHit)
                     break;
                 const b8 leftFirst = leftHit && (!rightHit || leftEntry <= rightEntry);
@@ -98,7 +160,7 @@ b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative, const b8 fixedIn
                 }
                 bothHit = leftHit && rightHit;
             }
-            else if(!NwbBvhPickNearChildFma(inverseDirection, negOriginInvDir, iterator.minimum, iterator.maximum, node, leftNode, right, rightNode, descendNode, farChild, unusedFarEntryT, bothHit))
+            else if(!NwbBvhPickNearChildFma(inverseDirection, minBias, iterator.minimum, iterator.maximum, node, leftNode, right, rightNode, descendNode, farChild, unusedFarEntryT, bothHit))
                 break;
             if(bothHit){
                 if(iterator.stackPointer == capacity){

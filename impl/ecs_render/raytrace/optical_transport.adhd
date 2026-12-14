@@ -23,7 +23,8 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     in TProvider provider,
     in NwbOpticalTraceConfig config,
     in VectorSingle initialOrigin,
-    in VectorSingle initialDirection
+    in VectorSingle initialDirection,
+    in b8 exterior
 ){
     NwbOpticalTraceResult result;
     result.termination = s_ShaderOpticalTerminationUnsupported;
@@ -36,12 +37,15 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     )
         return result;
 
-    VectorSingle direction = VectorSingle(Normalize(initDir3.xyz), 0.0f);
+    VectorSingle direction = initDir3;
     VectorSingle origin = initOrigin3;
     VectorSingle physicalOrigin = initOrigin3;
     NwbOpticalMedia media;
-    if(!NwbOpticalBootstrap(tlas, config, origin, direction, media, result))
-        return result;
+    if(!exterior){
+        direction = VectorSingle(Normalize(initDir3.xyz), 0.0f);
+        if(!NwbOpticalBootstrap(tlas, config, origin, direction, media, result))
+            return result;
+    }
 
     VectorHalf throughput = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
     f32 minDistance = config.minDistance;
@@ -118,9 +122,9 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             throughput = throughput * NwbDielectricBeerTransmission(VectorHalf(incidentMedium.absorption), segmentDistance);
 
         NwbOpticalInstance optical;
-        if(!NwbOpticalReadInstance(config, hit.instance, optical, result))
+        if(!exterior && !NwbOpticalReadInstance(config, hit.instance, optical, result))
             return result;
-        if((optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) == 0u){
+        if(exterior || (optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) == 0u){
             const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
             result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
             result.termination = s_ShaderOpticalTerminationOpaque;

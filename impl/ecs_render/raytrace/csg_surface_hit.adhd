@@ -129,18 +129,6 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
     return geometry;
 }
 
-#if NWB_CSG_RAY_OPTICAL_REUSE
-NwbRayTraceCsgBoundaryCheck NwbRayTraceCsgCheckedBoundary(in NwbRayTraceGeometryHit geometry){
-    NwbRayTraceCsgBoundaryCheck check;
-    check.hit = geometry.hit;
-    check.failure = geometry.failure;
-    check.primitive = geometry.primitive;
-    check.cutter = geometry.cutter;
-    check.distance = geometry.distance;
-    return check;
-}
-#endif
-
 #if NWB_CSG_RAY_HARDWARE
 NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
     in GpuAccelStruct tlas,
@@ -175,25 +163,39 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit<const u32 StackSize>(
         , requestCertificate
 #endif
     );
-    NwbRayTraceGeometryHit geometry = NwbRayTraceCsgBoundaryGeometry(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum, resolution.boundary);
-    geometry.physicalQueries = resolution.physicalQueries;
 #if NWB_CSG_RAY_OPTICAL_REUSE
-    if(resolution.reusable && geometry.failure == 0u){
-        const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-        const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
-        const VectorSingle position = o3 + d3 * geometry.distance;
-        const f32 tolerance = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(position));
-        const f32 windowMinimum = Max(0.0f, geometry.distance - tolerance);
-        const f32 windowMaximum = geometry.distance + tolerance;
-        const NwbRayTraceGeometryHit window = NwbRayTraceCsgBoundaryGeometry(contextSlot, materialSlot, instanceIndex, origin, direction, windowMinimum, windowMaximum, resolution.window);
-        geometry.certificate.reusable = true;
-        geometry.certificate.window = NwbRayTraceCsgCheckedBoundary(window);
-        if(window.hit && window.failure == 0u){
-            const NwbRayTraceGeometryHit next = NwbRayTraceCsgBoundaryGeometry(contextSlot, materialSlot, instanceIndex, origin, direction, window.distance, windowMaximum, resolution.next);
-            geometry.certificate.next = NwbRayTraceCsgCheckedBoundary(next);
+    NwbRayTraceGeometryHit geometry;
+    NwbCsgRayBoundary boundary = resolution.boundary;
+    [loop] for(u32 probe = 0u; probe < 2u; ++probe){
+        const NwbRayTraceGeometryHit evaluated = NwbRayTraceCsgBoundaryGeometry(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum, boundary);
+        if(probe != 0u){
+            geometry.certificate.windowAmbiguous = evaluated.failure != 0u;
+            break;
         }
-    }
+        geometry = evaluated;
+        if(!resolution.reusable || geometry.failure != 0u)
+            break;
+
+        geometry.certificate.reusable = true;
+        geometry.certificate.windowHit = resolution.window.hit;
+        geometry.certificate.nextAmbiguous = resolution.next.hit || resolution.next.failure != 0u;
+        geometry.certificate.windowAmbiguous = resolution.window.failure != 0u;
+        if(!resolution.window.hit || geometry.certificate.windowAmbiguous)
+            break;
+        geometry.certificate.windowAmbiguous = resolution.window.primitive != geometry.primitive || resolution.window.cutter != geometry.cutter;
+#if NWB_CSG_RAY_STRICT_NORMALS
+        if(resolution.window.normalAmbiguous)
+            geometry.certificate.windowAmbiguous = true;
 #endif
+        if(geometry.certificate.windowAmbiguous || geometry.cutter == s_ShaderCsgRayInvalidIndex || resolution.window.distance == geometry.distance)
+            break;
+
+        boundary = resolution.window;
+    }
+#else
+    NwbRayTraceGeometryHit geometry = NwbRayTraceCsgBoundaryGeometry(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum, resolution.boundary);
+#endif
+    geometry.physicalQueries = resolution.physicalQueries;
     return geometry;
 }
 

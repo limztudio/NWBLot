@@ -27,6 +27,8 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
     in u32 materialSlot,
 #if NWB_CSG_RAY_RETAINED_POSE
     in u32 instanceHeapSlot,
+#else
+    in f32x2u segment,
 #endif
     in u32 instanceIndex,
     in u32 membershipOffset,
@@ -41,9 +43,6 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
     mut T openVisitor
 ){
     NwbCsgRayCollection result;
-    const NwbCsgRayInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
-    const f32x3x4u worldToObject = NwbCsgRayWorldToObject(instance);
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
     RayDesc ray;
 #if NWB_CSG_RAY_RETAINED_POSE
     VectorSingle queryOrigin = VectorSingle(0.0f);
@@ -61,10 +60,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
     ray.TMin = 0.0f;
     ray.TMax = AsFloat(s_FloatMaxBits);
 #if !NWB_CSG_RAY_RETAINED_POSE
-    // Winding needs every positive crossing of this receiver, even beyond the
-    // closest surface. Only clip to a conservative enclosure of the whole mesh.
-    f32x2u segment = f32x2u(0.0f);
-    if(NwbCsgRayReceiverSegment(instance, NwbCsgRayReceiverRoot(instance), worldOrigin, worldDirection, ray.TMin, ray.TMax, segment)){
+    if(segment.y > segment.x){
         ray.TMin = segment.x;
         ray.TMax = segment.y;
     }
@@ -89,18 +85,11 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
             continue;
         }
 
-        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, primitive, worldToObject);
-        const f32 facing = Dot(normal.xyz, VectorSingle(worldDirection.xyz, 0.0f).xyz);
-        if(!IsFinite(facing) || facing == 0.0f){
-            result.failure = s_ShaderCsgRayFailureTopology;
-            return result;
-        }
-
         NwbCsgRayCrossing crossing;
         crossing.distance = query.CandidateTriangleRayT();
         crossing.primitive = primitive;
         crossing.barycentrics = query.CandidateTriangleBarycentrics();
-        if(facing < 0.0f)
+        if(query.CandidateTriangleFrontFace())
             crossing.windingDelta = 1;
         else
             crossing.windingDelta = -1;

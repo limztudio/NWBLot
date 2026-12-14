@@ -78,18 +78,24 @@ f32 NwbCsgRayCollapsedOpticalBoundary(
 }
 #endif
 
+f32x2u NwbCsgRayCollectionSegment(in NwbCsgRayInstance instance, in NwbBvhNode root, in VectorSingle origin, in VectorSingle direction, in u32 cutCount){
+#if !NWB_CSG_RAY_HARDWARE || NWB_CSG_RAY_RETAINED_POSE
+    if(cutCount == 0u)
+        return f32x2u(0.0f);
+#endif
+    return NwbCsgRayReceiverSegment(instance, root, origin, direction);
+}
+
 b8 NwbCsgRayReceiverSegmentRemoved(
-    in NwbCsgRayInstance instance,
-    in NwbBvhNode root,
+    in f32x2u segment,
     in VectorSingle origin,
-    in VectorSingle direction,
     in f32 minimum,
     in f32 maximum,
     in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
     in u32 cutCount
 ){
-    f32x2u receiverSegment = f32x2u(0.0f);
-    if(cutCount != 0u && NwbCsgRayReceiverSegment(instance, root, origin, direction, minimum, maximum, receiverSegment)){
+    const f32x2u receiverSegment = f32x2u(Max(segment.x, minimum), Min(segment.y, maximum));
+    if(cutCount != 0u && receiverSegment.y > receiverSegment.x){
         const f32 cutoffMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * (Length(VectorSingle(origin.xyz, 0.0f).xyz) + Max(Abs(receiverSegment.x), Abs(receiverSegment.y)) + 1.0f);
         for(u32 index = 0u; index < cutCount; ++index){
             if(NwbCsgRayCutCoversSegment(cuts[index].distance, receiverSegment, cutoffMargin))
@@ -118,7 +124,9 @@ NwbCsgRayBoundary NwbCsgRayResolveCollectedBoundary(
     if(result.failure != 0u)
         return result;
 #if NWB_CSG_RAY_STRICT_NORMALS
-    const f32 collapsedBoundary = NwbCsgRayCollapsedOpticalBoundary(crossings, crossingCount, materialSlot, instanceIndex, iterator.winding, minimum, maximum, cuts, cutCount);
+    f32 collapsedBoundary = maximum;
+    if(iterator.hasCoincidentCrossings)
+        collapsedBoundary = NwbCsgRayCollapsedOpticalBoundary(crossings, crossingCount, materialSlot, instanceIndex, iterator.winding, minimum, maximum, cuts, cutCount);
 #endif
     f32 boundaryMaximum = maximum;
     if(openBoundary.hit)
@@ -147,11 +155,10 @@ NwbCsgRayBoundary NwbCsgRayResolveCollectedBoundary(
 NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
     in u32 materialSlot,
     in u32 instanceIndex,
-    in NwbCsgRayInstance instance,
+    in f32x2u segment,
     in NwbBvhNode root,
     in VectorSingle localOrigin,
     in VectorSingle origin,
-    in VectorSingle direction,
     in f32 minimum,
     in f32 maximum,
     in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
@@ -164,7 +171,7 @@ NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
     noOpenBoundary.primitive = s_ShaderCsgRayInvalidIndex;
     noOpenBoundary.cutter = s_ShaderCsgRayInvalidIndex;
     noOpenBoundary.distance = maximum;
-    if(NwbCsgRayReceiverSegmentRemoved(instance, root, origin, direction, minimum, maximum, cuts, cutCount)){
+    if(NwbCsgRayReceiverSegmentRemoved(segment, origin, minimum, maximum, cuts, cutCount)){
         result.window = noOpenBoundary;
         return result;
     }
@@ -173,7 +180,9 @@ NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
     if(result.window.failure != 0u)
         return result;
     const i32 initialWinding = iterator.winding;
-    const f32 collapsedBoundary = NwbCsgRayCollapsedOpticalBoundary(crossings, crossingCount, materialSlot, instanceIndex, initialWinding, minimum, maximum, cuts, cutCount);
+    f32 collapsedBoundary = maximum;
+    if(iterator.hasCoincidentCrossings)
+        collapsedBoundary = NwbCsgRayCollapsedOpticalBoundary(crossings, crossingCount, materialSlot, instanceIndex, initialWinding, minimum, maximum, cuts, cutCount);
     f32 nextCollapsedBoundary = maximum;
     NwbCsgRayBoundary nearBoundary;
     NwbCsgRayBoundary farBoundary;
@@ -188,9 +197,10 @@ NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
                     return result;
                 }
                 result.next = noOpenBoundary;
-                if(NwbCsgRayReceiverSegmentRemoved(instance, root, origin, direction, result.window.distance, maximum, cuts, cutCount))
+                if(NwbCsgRayReceiverSegmentRemoved(segment, origin, result.window.distance, maximum, cuts, cutCount))
                     return result;
-                nextCollapsedBoundary = NwbCsgRayCollapsedOpticalBoundary(crossings, crossingCount, materialSlot, instanceIndex, initialWinding, result.window.distance, maximum, cuts, cutCount);
+                if(iterator.hasCoincidentCrossings)
+                    nextCollapsedBoundary = NwbCsgRayCollapsedOpticalBoundary(crossings, crossingCount, materialSlot, instanceIndex, initialWinding, result.window.distance, maximum, cuts, cutCount);
             }
             if(result.window.hit && NwbCsgRaySelectSpanBoundary(retainedNear, retainedFar, result.window.distance, maximum, result.next)){
                 if(nextCollapsedBoundary <= result.next.distance)
@@ -251,11 +261,13 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
 
     Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts;
     u32 cutCount = 0u;
-    if(!NwbCsgRayLoadCutUnion(contextSlot, range, instance, root, origin, direction, minimum, maximum, cuts, cutCount)){
+    b8 windowDependent = false;
+    if(!NwbCsgRayLoadCutUnion(contextSlot, range, instance, root, origin, direction, minimum, maximum, cuts, cutCount, windowDependent)){
         result.boundary.failure = s_ShaderCsgRayFailureUnsupported;
         return result;
     }
-    if(NwbCsgRayReceiverSegmentRemoved(instance, root, origin, direction, minimum, maximum, cuts, cutCount)){
+    const f32x2u segment = NwbCsgRayCollectionSegment(instance, root, origin, direction, cutCount);
+    if(NwbCsgRayReceiverSegmentRemoved(segment, origin, minimum, maximum, cuts, cutCount)){
         result.boundary.primitive = s_ShaderCsgRayInvalidIndex;
         result.boundary.cutter = s_ShaderCsgRayInvalidIndex;
         result.boundary.distance = maximum;
@@ -279,6 +291,8 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
             materialSlot,
 #if NWB_CSG_RAY_RETAINED_POSE
             instanceHeapSlot,
+#else
+            segment,
 #endif
             instanceIndex,
             range.w,
@@ -318,13 +332,13 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
 
     result.boundary = NwbCsgRayResolveCollectedBoundary(materialSlot, instanceIndex, root, localOrigin, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor.boundary);
 #if NWB_CSG_RAY_OPTICAL_REUSE
-    if(requestCertificate && result.boundary.hit && result.boundary.failure == 0u && !openVisitor.hasPositiveOpenEvent && (NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u){
+    if(requestCertificate && !windowDependent && result.boundary.hit && result.boundary.failure == 0u && !openVisitor.hasPositiveOpenEvent && (NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u){
         const VectorSingle position = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * result.boundary.distance;
         const f32 tolerance = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(origin), NwbOpticsPositionUncertainty(position));
         const f32 windowMinimum = Max(0.0f, result.boundary.distance - tolerance);
         const f32 windowMaximum = result.boundary.distance + tolerance;
         result.reusable = true;
-        const NwbCsgRayClosedWindows windows = NwbCsgRayResolveClosedWindows(materialSlot, instanceIndex, instance, root, localOrigin, origin, direction, windowMinimum, windowMaximum, cuts, cutCount, crossings, crossingCount);
+        const NwbCsgRayClosedWindows windows = NwbCsgRayResolveClosedWindows(materialSlot, instanceIndex, segment, root, localOrigin, origin, windowMinimum, windowMaximum, cuts, cutCount, crossings, crossingCount);
         result.window = windows.window;
         result.next = windows.next;
     }

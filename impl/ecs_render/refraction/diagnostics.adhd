@@ -65,31 +65,15 @@ void NwbRefractionCount(in u32 offset){
     NwbRefractionCount(offset, 1u);
 }
 
-void NwbRefractionCountHitQueryWork(in u32 physicalQueries, in u32 queryBudgetUnits){
+void NwbRefractionCountQueryWork(in NwbRayTraceGeometryHit hit){
 #if NWB_REFRACTION_DIAGNOSTICS
 #if NWB_RT_CSG_ENABLED
-    NwbRefractionCount(s_ShaderRefractionCounterPhysicalQueries, physicalQueries);
-    NwbRefractionCount(s_ShaderRefractionCounterQueryBudgetUnits, queryBudgetUnits);
+    NwbRefractionCount(s_ShaderRefractionCounterPhysicalQueries, hit.physicalQueries);
+    NwbRefractionCount(s_ShaderRefractionCounterQueryBudgetUnits, hit.queryBudgetUnits);
 #else
     NwbRefractionCount(s_ShaderRefractionCounterPhysicalQueries);
     NwbRefractionCount(s_ShaderRefractionCounterQueryBudgetUnits);
 #endif
-#endif
-}
-
-void NwbRefractionCountQueryWork(in NwbRayTraceGeometryHit hit){
-#if NWB_REFRACTION_DIAGNOSTICS && NWB_RT_CSG_ENABLED
-    NwbRefractionCountHitQueryWork(hit.physicalQueries, hit.queryBudgetUnits);
-#else
-    NwbRefractionCountHitQueryWork(1u, 1u);
-#endif
-}
-
-void NwbRefractionCountQueryWork(in NwbRayTraceSurfaceHit hit){
-#if NWB_REFRACTION_DIAGNOSTICS && NWB_RT_CSG_ENABLED
-    NwbRefractionCountHitQueryWork(hit.physicalQueries, hit.queryBudgetUnits);
-#else
-    NwbRefractionCountHitQueryWork(1u, 1u);
 #endif
 }
 

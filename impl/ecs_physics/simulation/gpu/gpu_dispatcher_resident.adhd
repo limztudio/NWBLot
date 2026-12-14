@@ -401,6 +401,8 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         initStatesSpan = Span<GpuPhysicsBodyState>(this.m_solverStatesScratch.data(), this.m_solverStatesScratch.size());
     }
 
+    if(activeShapeCount == 0u)
+        this.m_resNarrowphase = PhysicsNarrowphaseProfiles();
     if(activeShapeCount == 0u && !hasActiveJoints){
         this.m_resCollisionSetupValid = false;
         this.m_resJointSetupValid = false;
@@ -473,7 +475,7 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
             && this.m_resSortedMetaFeatSlot.hasValidUav()
             && this.m_contactTotalImpulseSlot.hasValidUav()
             && this.m_contactImpulseOutSlot.hasValidUav()
-            && (!this.m_resHasComplexShapes || (this.m_geomArenaSlot.hasValidView() && this.m_meshNodeSlot.hasValidUav() && this.m_meshTriSlot.hasValidUav()))
+            && (!this.m_resNarrowphase.needsGeometry() || (this.m_geomArenaSlot.hasValidView() && this.m_meshNodeSlot.hasValidUav() && this.m_meshTriSlot.hasValidUav()))
         )
     ;
 
@@ -501,7 +503,6 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         this.m_resAwakeShapeCount = 0u;
         this.m_resMaxPairs = 0u;
         this.m_resWarmCap = 0u;
-        this.m_resHasComplexShapes = false;
         this.m_resUseLbvh = false;
         this.m_resCollisionSetupValid = true;
         if(!hasLiveResidentBodies)
@@ -529,7 +530,8 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         const u32 awakeShapeOffset = staticShapeCount + cast<u32>(this.m_cachedSleepingShapes.size());
         f32 extentAccum = this.m_cachedStaticExtentAccum + this.m_cachedSleepingExtentAccum;
         u32 extentCount = this.m_cachedStaticExtentCount + this.m_cachedSleepingExtentCount;
-        b8 hasComplex = this.m_cachedStaticHasComplex || this.m_cachedSleepingHasComplex;
+        u32 previousShapes = this.m_cachedStaticShapeBuckets | this.m_cachedSleepingShapeBuckets;
+        PhysicsNarrowphaseProfiles profiles;
 
         mut SolverSet awakeSetMut = world.m_solverSets[s_AwakeSetIndex];
         this.m_prevAwakeBodyIdsScratch.resize(awakeCount);
@@ -549,7 +551,8 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
             u32 extraFlags = 0u;
             if(this.m_hasAnyNonCollideJoints && sim.bodyId < this.m_nonCollideBodyFlagsScratch.size() && this.m_nonCollideBodyFlagsScratch[sim.bodyId] != 0u)
                 extraFlags = s_GpuShapeFlagHasNonCollideJoint;
-            this.appendBodyShapesToGpuList(world, body, awakeBodyOffset + idx, extraFlags, this.m_cachedAwakeShapes, extentAccum, extentCount, hasComplex);
+            const u32 bodyShapes = this.appendBodyShapesToGpuList(world, body, awakeBodyOffset + idx, extraFlags, this.m_cachedAwakeShapes, extentAccum, extentCount);
+            profiles.addAwakeBody(bodyShapes, previousShapes);
         }
 
         const u32 awakeShapeCount = cast<u32>(this.m_cachedAwakeShapes.size());
@@ -687,7 +690,7 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         this.m_resAwakeShapeCount = awakeShapeCount;
         this.m_resMaxPairs = maxPairs;
         this.m_resWarmCap = warmCap;
-        this.m_resHasComplexShapes = hasComplex;
+        this.m_resNarrowphase = profiles;
         this.m_resUseLbvh = useLbvhBroadphase;
         this.m_resGridTableSize = gridTableSize;
         this.m_resInvCellSize = invCellSize;
@@ -835,7 +838,10 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
     if(hasShapes){
         if(
             !this.ensureBroadphasePipelines()
-            || !this.ensurePipeline(GpuShaderId(NarrowphasePipeline<PhysicsNarrowphaseProfile::Primitive>, "compute"), s_PhysicsShaderDefaultVariant)
+            || (this.m_resNarrowphase.contains(s_GpuPrimitiveBucket) && !this.ensurePipeline(GpuShaderId(NarrowphasePipeline<PhysicsNarrowphaseProfile::Primitive>, "compute"), s_PhysicsShaderDefaultVariant))
+            || (this.m_resNarrowphase.contains(s_GpuComplexBucket) && !this.ensurePipeline(GpuShaderId(NarrowphasePipeline<PhysicsNarrowphaseProfile::Complex>, "compute"), s_PhysicsShaderDefaultVariant))
+            || (this.m_resNarrowphase.contains(s_GpuMeshBucket) && !this.ensurePipeline(GpuShaderId(NarrowphasePipeline<PhysicsNarrowphaseProfile::Mesh>, "compute"), s_PhysicsShaderDefaultVariant))
+            || (this.m_resNarrowphase.contains(s_GpuTerrainBucket) && !this.ensurePipeline(GpuShaderId(NarrowphasePipeline<PhysicsNarrowphaseProfile::Terrain>, "compute"), s_PhysicsShaderDefaultVariant))
             || !this.ensurePipeline(GpuShaderId(SolverIntegrateVelocitiesKernel), s_PhysicsShaderDefaultVariant)
             || !this.ensurePipeline(GpuShaderId(SolverIntegratePositionsKernel), s_PhysicsShaderDefaultVariant)
             || !this.ensurePipeline(GpuShaderId(SolverFinalizeBodiesKernel), s_PhysicsShaderDefaultVariant)
@@ -849,15 +855,6 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
             if(!this.ensurePipeline(GpuShaderId(SolverContactsPipeline<false>, "compute"), s_PhysicsShaderDefaultVariant))
                 return false;
         }
-        if(
-            this.m_resHasComplexShapes
-            && (
-                !this.ensurePipeline(GpuShaderId(NarrowphasePipeline<PhysicsNarrowphaseProfile::Complex>, "compute"), s_PhysicsShaderDefaultVariant)
-                || !this.ensurePipeline(GpuShaderId(NarrowphasePipeline<PhysicsNarrowphaseProfile::Mesh>, "compute"), s_PhysicsShaderDefaultVariant)
-                || !this.ensurePipeline(GpuShaderId(NarrowphasePipeline<PhysicsNarrowphaseProfile::Terrain>, "compute"), s_PhysicsShaderDefaultVariant)
-            )
-        )
-            return false;
         if(this.m_resUseLbvh && !this.ensureLbvhPipelines())
             return false;
     }
@@ -1028,7 +1025,7 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
     op.fullStepParams.enableBlockSolver = world.m_def.enableBlockSolver;
     op.fullStepParams.enableSoftening = world.m_def.enableContactSoftening;
     op.fullStepParams.enableSleep = world.m_def.enableSleep;
-    op.fullStepParams.hasComplexShapes = this.m_resHasComplexShapes;
+    op.fullStepParams.narrowphase = this.m_resNarrowphase;
     op.fullStepParams.useLbvh = this.m_resUseLbvh;
     op.fullStepParams.uploadCollision = uploadCollision;
     op.fullStepParams.warmStartContacts = hasShapes && warmCollision;

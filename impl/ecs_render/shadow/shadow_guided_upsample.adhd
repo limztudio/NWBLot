@@ -170,7 +170,7 @@ void NwbShadowGuidedUpsampleRun(
                 const VectorHalf weightsX = NwbShadowResolveSpatialWeights(offsetX);
                 const VectorHalf weightsY = NwbShadowResolveSpatialWeights(offsetY);
                 const i32x3u fullSampleTexel = i32x3u(fullTexel.x, fullTexel.y, 0);
-                const VectorSingle centerWorld = NwbGBufferQuantizeWorldPositionSample(VectorSingle(worldPosition.load(fullSampleTexel)));
+                const VectorSingle centerWorld = NwbGBufferQuantizeSampleXYZ(VectorSingle(worldPosition.load(fullSampleTexel)));
                 const VectorSingle centerNormal = NwbGBufferDecodeNormalSample(VectorSingle(normal.load(fullSampleTexel)));
                 const VectorSingle cameraPos = NwbSceneCameraPosition(sceneShading);
                 const f32 centerDist = Length((centerWorld - VectorSingle(cameraPos.xyz, 0.0f)).xyz);

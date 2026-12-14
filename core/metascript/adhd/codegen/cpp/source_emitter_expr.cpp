@@ -1715,9 +1715,9 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     out.append("if constexpr(").append(gpuTargetQual).append("::s_SupportsCpuRun){ ");
                 out.append("const ::AdhdComputeLaunch<").append(gpuTargetQual).append("> __adhd_launch(__adhd_cmd); if(__adhd_launch.cpuAllowed() && ");
                 if(explicitThreshold)
-                    out.append("__adhd_total < ").append(gpuTargetQual).append("::s_DefaultCpuThreshold");
+                    out.append("(__adhd_launch.requiresCpu() || __adhd_total < ").append(gpuTargetQual).append("::s_DefaultCpuThreshold)");
                 else{
-                    out.append("::AdhdDispatchCost::For(__adhd_cmd, ").append(expr.isGpuGraphLaunch ? "true)" : "false)");
+                    out.append("__adhd_launch.cost(__adhd_cmd, ").append(expr.isGpuGraphLaunch ? "true)" : "false)");
                     for(usize pi = 0u; pi < boundArgNames.size() && pi < paramMeta.size(); ++pi){
                         const Expr* const rawArg = expr.arguments[firstParamArgIdx + pi];
                         const GpuPipelineMergedParam& meta = paramMeta[pi];
@@ -1905,7 +1905,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
                 out.append("); ");
                 emitCpuCompletion();
-                out.append("} ");
+                out.append("} if(__adhd_launch.requiresCpu()) ");
+                emitRejectedLaunch();
                 if(dependentTarget && !explicitThreshold)
                     out.append("} ");
                 emitGpuViewChecks(boundArgNames);

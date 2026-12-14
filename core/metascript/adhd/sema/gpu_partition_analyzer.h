@@ -145,6 +145,13 @@ public:
         const ClassDecl* ownerPipeline = nullptr
     )noexcept;
 
+    [[nodiscard]] static b8 CpuRunnerUsesFloat64(
+        const MethodDecl& callable,
+        const SymbolTable& symbols,
+        const ClassDecl* ownerPipeline,
+        Span<const TypeArg> templateArgs
+    )noexcept;
+
     [[nodiscard]] static b8 CpuRunnerUsesGroupSync(
         const MethodDecl& callable,
         const SymbolTable& symbols,

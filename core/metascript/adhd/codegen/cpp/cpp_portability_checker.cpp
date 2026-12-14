@@ -4,6 +4,7 @@
 
 #include "cpp_portability_checker.h"
 #include "../../material_metadata.h"
+#include "../../sema/type_comparator.h"
 #include "../../sema/type_utils.h"
 
 
@@ -18,6 +19,61 @@ NWB_ADHD_BEGIN
 
 b8 CppPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MVector<ParseError>& errors)const{
     b8 ok = true;
+
+    const TypeComparator comparator(m_symbols);
+    const auto checkRegisterOverloads = [&](const auto& methods){
+        const auto native = [](const MethodDecl* method)noexcept{
+            return method && !method->isExtern && !method->isGpuOnly && !method->numericSpecialization;
+        };
+        const auto registerName = [&](const ParamDecl& param)noexcept{
+            return param.type ? m_symbols.resolveBaseTypeName(param.type->name) : MStringView{};
+        };
+        for(const MethodDecl* method : methods){
+            if(!native(method))
+                continue;
+            b8 hasVector = false;
+            for(const ParamDecl& param : method->params){
+                const MStringView name = registerName(param);
+                if(name == "VectorHalf" || name == "VectorSingle"){
+                    hasVector = true;
+                    break;
+                }
+            }
+            if(!hasVector)
+                continue;
+            for(const MethodDecl* other : methods){
+                if(other == method)
+                    break;
+                if(!native(other) || (method->isImported && other->isImported)
+                    || method->name != other->name || method->cppNamespace != other->cppNamespace
+                    || method->isConst != other->isConst || method->params.size() != other->params.size()
+                    || method->templateParams.size() != other->templateParams.size())
+                    continue;
+                b8 collision = false;
+                for(usize i = 0u; i < method->params.size(); ++i){
+                    const ParamDecl& a = method->params[i];
+                    const ParamDecl& b = other->params[i];
+                    if(a.mode == b.mode && comparator.areEquivalent(a.type, b.type))
+                        continue;
+                    const MStringView lhs = registerName(a);
+                    const MStringView rhs = registerName(b);
+                    const b8 halfToSingle = lhs == "VectorHalf" && rhs == "VectorSingle";
+                    const b8 singleToHalf = lhs == "VectorSingle" && rhs == "VectorHalf";
+                    if(a.mode != b.mode || !(halfToSingle || singleToHalf)){
+                        collision = false;
+                        break;
+                    }
+                    collision = true;
+                }
+                if(collision){
+                    ReportAdhdDiagnostic(m_arena, errors, method->isImported ? other->span : method->span,
+                        "CPU overloads cannot differ only by VectorHalf and VectorSingle parameters because both use the same native register type");
+                    ok = false;
+                }
+            }
+        }
+    };
+    checkRegisterOverloads(unit.freeFunctions);
 
     for(const TypeAliasDecl* alias : unit.typeAliases){
         if(!alias || alias->isImported || alias->isGpuOnly)
@@ -42,6 +98,7 @@ b8 CppPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MVec
     for(const InterfaceDecl* iface : unit.interfaces){
         if(!iface || iface->isImported || iface->isExtern || iface->isGpuOnly)
             continue;
+        checkRegisterOverloads(iface->methods);
         for(const MethodDecl* method : iface->methods){
             if(method && !method->isGpuOnly && !checkCallable(*method, errors))
                 ok = false;
@@ -51,6 +108,7 @@ b8 CppPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MVec
     for(const ClassDecl* cls : unit.classes){
         if(!cls || cls->isImported || cls->isExtern || cls->isGpuOnly)
             continue;
+        checkRegisterOverloads(cls->methods);
         for(const FieldDecl* field : cls->fields){
             if(!field)
                 continue;

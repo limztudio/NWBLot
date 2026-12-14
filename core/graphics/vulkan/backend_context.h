@@ -294,6 +294,7 @@ private:
     b8 m_bufferFloat32AtomicMinMaxEnabled = false;
     b8 m_sharedFloat32AtomicMinMaxEnabled = false;
     b8 m_imageFloat32AtomicMinMaxEnabled = false;
+    b8 m_shaderFloat64Enabled = false;
     b8 m_sameClassGraphicsQueueEnabled = false;
     b8 m_sameClassComputeQueueEnabled = false;
     b8 m_sameClassTransferQueueEnabled = false;

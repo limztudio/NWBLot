@@ -655,7 +655,7 @@ void NwbPhysicsCollideSdfPair(
     else if(otherType == cast<u32>(ShapeType::Hull) && (otherP.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) != 0u){
         const VectorSingle otherLocalCenter = otherP.localCenterRadius;
         const VectorSingle cBox = relPos + NwbPhysicsQuatRotate(VectorSingle(otherLocalCenter.xyz, 0.0f), relRot);
-        const VectorSingle qBox = NwbPhysicsCombineOptionalLocalRot(relRot, otherP.localRotation);
+        const VectorSingle qBox = NwbPhysicsCombineOptionalLocalRot(relRot, VectorSingle(otherP.localRotation));
         VectorSingle ax = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
         VectorSingle ay = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
         VectorSingle az = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
@@ -706,7 +706,7 @@ void NwbPhysicsCollideSdfPair(
     else if(otherType == cast<u32>(ShapeType::Cylinder)){
         const VectorSingle otherLocalCenter = otherP.localCenterRadius;
         const VectorSingle cCyl = relPos + NwbPhysicsQuatRotate(VectorSingle(otherLocalCenter.xyz, 0.0f), relRot);
-        const VectorSingle qCyl = NwbPhysicsCombineOptionalLocalRot(relRot, otherP.localRotation);
+        const VectorSingle qCyl = NwbPhysicsCombineOptionalLocalRot(relRot, VectorSingle(otherP.localRotation));
         VectorSingle ax = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
         VectorSingle ay = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
         VectorSingle az = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
@@ -731,7 +731,7 @@ void NwbPhysicsCollideSdfPair(
     else if(otherType == cast<u32>(ShapeType::Cone)){
         const VectorSingle otherLocalCenter = otherP.localCenterRadius;
         const VectorSingle cCone = relPos + NwbPhysicsQuatRotate(VectorSingle(otherLocalCenter.xyz, 0.0f), relRot);
-        const VectorSingle qCone = NwbPhysicsCombineOptionalLocalRot(relRot, otherP.localRotation);
+        const VectorSingle qCone = NwbPhysicsCombineOptionalLocalRot(relRot, VectorSingle(otherP.localRotation));
         VectorSingle ax = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
         VectorSingle ay = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
         VectorSingle az = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);

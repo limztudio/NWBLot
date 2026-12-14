@@ -69,6 +69,7 @@ public:
     [[nodiscard]] MStringView resolveNamespaceAtOffset(usize offset)const noexcept;
     [[nodiscard]] Span<const MString> includedFiles()const noexcept{ return {m_includedFiles.data(), m_includedFiles.size()}; }
     [[nodiscard]] Span<const MString> includedFileResolvedKeys()const noexcept{ return {m_includedFileResolvedKeys.data(), m_includedFileResolvedKeys.size()}; }
+    [[nodiscard]] MStringView includeSpelling(const usize index)const noexcept{ return m_includeSpellings[index]; }
     [[nodiscard]] Span<const MString> resolvedIncludedFiles()const noexcept{ return {m_resolvedIncludedFiles.data(), m_resolvedIncludedFiles.size()}; }
     [[nodiscard]] Span<const MString> includeParents(MStringView resolvedKey)const noexcept;
     [[nodiscard]] b8 process(Preprocessor& owner, MStringView rest, u32 line, u32 depth, MStringView currentFileKey, MString& outProcessed);
@@ -87,6 +88,7 @@ private:
     IncludedList m_includedFiles;
     IncludedList m_includedFileResolvedKeys;
     IncludedList m_resolvedIncludedFiles;
+    IncludedList m_includeSpellings;
     IncludeParentMap m_includeParents;
     IncludedRangeList m_includedByteRanges;
     IncludedRangeList m_topLevelByteRanges;

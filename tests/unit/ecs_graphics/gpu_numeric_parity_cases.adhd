@@ -22,6 +22,17 @@ T RoundedMagnitude<T>(in T value){
     return Round(Abs(value));
 }
 
+f32 DoubleResidual(in u32 i){
+    const f64 high = 16777216.0;
+    return cast<f32>(Remainder(high + cast<f64>(i), 4.0));
+}
+
+[gpu_kernel(4), cpu_threshold(1u)]
+void SharedDoubleKernel(mut GpuSpan<f32> values){
+    const u32 i = GpuIndex();
+    values[i] = DoubleResidual(i);
+}
+
 [gpu_kernel(8)]
 void SharedNumericParityKernel(
     in GpuSpan<f32x4> inputs,
@@ -144,6 +155,31 @@ void VerifySharedNumericCpuGpuParity(){
         CompiledTestShaderLibrary shaderLib("gpu_numeric_parity_cases");
         GpuKernelPipelineCache kernelCache(graphics);
         ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
+
+        const b8 nativeDouble = device.queryFeatureSupport(Feature::ShaderFloat64);
+        Vector<f32> residuals(4u, -9.0f);
+        Vector<f64> precise(4u, -9.0);
+        {
+            GpuGraphComputeScope scope(graphics, kernelCache, "unit.shared_double");
+            if(nativeDouble){
+                ASSERT_TRUE(GpuGraphDispatch(scope, SharedDoubleKernel, 4u, residuals).has_value());
+            }
+            else{
+                ASSERT_TRUE(GpuDispatchAuto(scope, SharedDoubleKernel, 4u, residuals).has_value());
+            }
+            [cpu_threshold(1u)]
+            gpu_for(scope, u32 i = 0u; i < 4u; ++i){
+                precise[i] = 16777216.0 + cast<f64>(i);
+            }
+            ASSERT_TRUE(scope.executeAndSync());
+        }
+        const Array<f32, 4u> expectedResiduals(0.0f, 1.0f, 2.0f, -1.0f);
+        for(u32 i = 0u; i < 4u; ++i){
+            ASSERT_EQ(residuals[i], expectedResiduals[i]);
+            ASSERT_EQ(precise[i], 16777216.0 + cast<f64>(i));
+        }
+        if(nativeDouble)
+            RecordTestProperty("shader_float64_verified", "1");
 
         const Array<f32x4, 9u> inputs(
             f32x4(-3.5f, 1.5f, -2.0f, 0.25f),

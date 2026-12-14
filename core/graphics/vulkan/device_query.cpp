@@ -125,6 +125,8 @@ b8 Device::queryFeatureSupport(Feature::Enum feature)const noexcept{
         return m_context.sharedFloat32AtomicMinMaxEnabled;
     case Feature::ImageFloat32AtomicMinMax:
         return m_context.imageFloat32AtomicMinMaxEnabled;
+    case Feature::ShaderFloat64:
+        return m_context.shaderFloat64Enabled;
     default:
         return false;
     }

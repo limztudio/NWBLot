@@ -12,6 +12,31 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_GpuPrimitiveBucket = 0u;
+const u32 s_GpuComplexBucket = 1u;
+const u32 s_GpuMeshBucket = 2u;
+const u32 s_GpuTerrainBucket = 3u;
+
+u32 NwbPhysicsBroadphaseShapeBucket(in u32 type, in u32 flags){
+    if(type == cast<u32>(ShapeType::Heightfield) || type == cast<u32>(ShapeType::Sdf))
+        return s_GpuTerrainBucket;
+    if(type == cast<u32>(ShapeType::Mesh))
+        return s_GpuMeshBucket;
+    if(type >= cast<u32>(ShapeType::Cylinder) || (type == cast<u32>(ShapeType::Hull) && (flags & s_GpuShapeFlagIsBox) == 0u))
+        return s_GpuComplexBucket;
+    return s_GpuPrimitiveBucket;
+}
+
+u32 NwbPhysicsCombineBroadphaseBuckets(in u32 a, in u32 b){
+    if(a == s_GpuMeshBucket && b == s_GpuMeshBucket)
+        return s_GpuTerrainBucket;
+    return Max(a, b);
+}
+
+u32 NwbPhysicsBroadphasePairBucket(in u32x4u metaA, in u32x4u metaB){
+    return NwbPhysicsCombineBroadphaseBuckets(NwbPhysicsBroadphaseShapeBucket(metaA.y, metaA.w), NwbPhysicsBroadphaseShapeBucket(metaB.y, metaB.w));
+}
+
 void NwbPhysicsResolveShapeWorldPose(
     in GpuPhysicsShapeProxy proxy,
     in VectorSingle bodyOrigin,

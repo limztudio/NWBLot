@@ -62,6 +62,65 @@ static_assert(size_of<ClipVertex>() == 20u, "ClipVertex size");
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyPhysicsEdgeCases_GpuNarrowphaseProfiles(){
+    const u32 primitive = 1u << s_GpuPrimitiveBucket;
+    const u32 hull = 1u << s_GpuComplexBucket;
+    const u32 mesh = 1u << s_GpuMeshBucket;
+    const u32 terrain = 1u << s_GpuTerrainBucket;
+    EXPECT_EQ(NwbPhysicsBroadphaseShapeBucket(cast<u32>(ShapeType::Sphere), 0u), s_GpuPrimitiveBucket);
+    EXPECT_EQ(NwbPhysicsBroadphaseShapeBucket(cast<u32>(ShapeType::Capsule), 0u), s_GpuPrimitiveBucket);
+    EXPECT_EQ(NwbPhysicsBroadphaseShapeBucket(cast<u32>(ShapeType::Hull), s_GpuShapeFlagIsBox), s_GpuPrimitiveBucket);
+    EXPECT_EQ(NwbPhysicsBroadphaseShapeBucket(cast<u32>(ShapeType::Hull), 0u), s_GpuComplexBucket);
+    EXPECT_EQ(NwbPhysicsBroadphaseShapeBucket(cast<u32>(ShapeType::Cylinder), 0u), s_GpuComplexBucket);
+    EXPECT_EQ(NwbPhysicsBroadphaseShapeBucket(cast<u32>(ShapeType::Mesh), 0u), s_GpuMeshBucket);
+    EXPECT_EQ(NwbPhysicsBroadphaseShapeBucket(cast<u32>(ShapeType::Heightfield), 0u), s_GpuTerrainBucket);
+    EXPECT_EQ(NwbPhysicsBroadphaseShapeBucket(cast<u32>(ShapeType::Sdf), 0u), s_GpuTerrainBucket);
+
+    PhysicsNarrowphaseProfiles profiles;
+    u32 previous = hull;
+    profiles.addAwakeBody(hull, previous);
+    EXPECT_FALSE(profiles.contains(s_GpuPrimitiveBucket));
+    EXPECT_TRUE(profiles.contains(s_GpuComplexBucket));
+    EXPECT_FALSE(profiles.contains(s_GpuMeshBucket));
+    EXPECT_FALSE(profiles.contains(s_GpuTerrainBucket));
+
+    profiles = PhysicsNarrowphaseProfiles();
+    previous = 0u;
+    profiles.addAwakeBody(primitive | hull | mesh, previous);
+    EXPECT_FALSE(profiles.contains(s_GpuPrimitiveBucket));
+    EXPECT_FALSE(profiles.needsGeometry());
+    profiles.addAwakeBody(primitive, previous);
+    EXPECT_TRUE(profiles.contains(s_GpuPrimitiveBucket));
+    EXPECT_TRUE(profiles.contains(s_GpuComplexBucket));
+    EXPECT_TRUE(profiles.contains(s_GpuMeshBucket));
+    EXPECT_FALSE(profiles.contains(s_GpuTerrainBucket));
+    profiles.addAwakeBody(mesh, previous);
+    EXPECT_TRUE(profiles.contains(s_GpuTerrainBucket));
+
+    PhysicsResidentFullStepComputeParams deferred;
+    deferred.narrowphase = profiles;
+    profiles = PhysicsNarrowphaseProfiles();
+    previous = mesh;
+    profiles.addAwakeBody(mesh, previous);
+    EXPECT_FALSE(profiles.contains(s_GpuMeshBucket));
+    EXPECT_TRUE(profiles.contains(s_GpuTerrainBucket));
+    EXPECT_TRUE(deferred.narrowphase.contains(s_GpuMeshBucket));
+    EXPECT_TRUE(deferred.narrowphase.contains(s_GpuTerrainBucket));
+
+    profiles = PhysicsNarrowphaseProfiles();
+    previous = terrain;
+    profiles.addAwakeBody(mesh | hull, previous);
+    EXPECT_FALSE(profiles.contains(s_GpuComplexBucket));
+    EXPECT_FALSE(profiles.contains(s_GpuMeshBucket));
+    EXPECT_TRUE(profiles.contains(s_GpuTerrainBucket));
+
+    profiles = PhysicsNarrowphaseProfiles();
+    previous = primitive;
+    profiles.addAwakeBody(primitive, previous);
+    EXPECT_TRUE(profiles.contains(s_GpuPrimitiveBucket));
+    EXPECT_FALSE(profiles.needsGeometry());
+}
+
 void VerifyPhysicsEdgeCases_SoftBodyParticleUploads(){
     Vector<SoftBodyParticleUploadRange> uploads;
     SoftBodyGpuDeformDispatchItem item;
@@ -1009,6 +1068,7 @@ void VerifyPhysicsEdgeCases_Wave3BGpuSubsystems(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(PhysicsEdgeCases, GpuNarrowphaseProfiles, VerifyPhysicsEdgeCases_GpuNarrowphaseProfiles)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SoftBodyParticleUploads, VerifyPhysicsEdgeCases_SoftBodyParticleUploads)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuWorldStepAdmission, VerifyPhysicsEdgeCases_GpuWorldStepAdmission)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RigidVelocityStepParity, VerifyPhysicsEdgeCases_RigidVelocityStepParity)

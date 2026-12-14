@@ -72,16 +72,14 @@ class SurfelSpawnPipeline{
             return;
 
         const i32x3u loadCoord = i32x3u(cast<i32>(pixelX), cast<i32>(pixelY), 0);
-        const VectorSingle rawNormalLoad = VectorSingle(normalTex.load(loadCoord));
-        const VectorHalf rawNormalSample = VectorHalf(cast<f16>(rawNormalLoad.x), cast<f16>(rawNormalLoad.y), cast<f16>(rawNormalLoad.z), 0.0h);
-        const VectorSingle rawNormal = VectorSingle(cast<f32>(rawNormalSample.x), cast<f32>(rawNormalSample.y), cast<f32>(rawNormalSample.z), 0.0f);
+        const VectorSingle rawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(normalTex.load(loadCoord)));
         if(Dot(rawNormal.xyz, rawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin)
             return;
 
         const VectorSingle worldPositionLoad = VectorSingle(worldPositionTex.load(loadCoord));
         const VectorHalf worldPositionSample = VectorHalf(cast<f16>(worldPositionLoad.x), cast<f16>(worldPositionLoad.y), cast<f16>(worldPositionLoad.z), 0.0h);
         const VectorSingle worldPosition = VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
-        const VectorSingle worldNormal = NwbGBufferDecodeNormal(rawNormalSample);
+        const VectorSingle worldNormal = NwbGBufferDecodeNormal(rawNormal);
 
         const f32 cellSize = constants.cellSize;
         const u32 cellCount = constants.hashCellCount;

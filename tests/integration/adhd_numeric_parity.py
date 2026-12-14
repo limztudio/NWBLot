@@ -41,6 +41,24 @@ void Double(in VectorDouble v, mut GpuSpan<f64x4> dst){
     dst[4u] = f64x4(Sqrt(Abs(v)));
 }
 
+class WideValue{
+    public f64 value = 0.0;
+}
+
+[gpu_kernel(1)]
+void WideStorage(mut GpuSpan<WideValue> data){
+    data[0u].value = 1.0;
+}
+
+f32 ViaDouble(in f32 value){
+    return cast<f32>(Remainder(cast<f64>(value), 2.0));
+}
+
+[gpu_kernel(1)]
+void HiddenDouble(mut GpuSpan<f32> data){
+    data[0u] = ViaDouble(data[0u]);
+}
+
 type HalfLane = f16;
 type HalfRegister = VectorHalf;
 const HalfLane s_HalfOne = 0.5h + 0.5h;
@@ -140,7 +158,7 @@ void MixedDouble(mut GpuSpan<f64x4> dst, in f64 x, in f32 y){
         cwd=out, expect_ok=True, context="numeric CPU and GPU builtins",
     )
     slangi = out / "numeric.adhd.slangi"
-    for entry in ("Single", "Double", "HalfOutputs", "HalfRounding", "Storage", "MixedScalars", "MixedDouble"):
+    for entry in ("Single", "Double", "HalfOutputs", "HalfRounding", "Storage", "MixedScalars", "MixedDouble", "WideStorage", "HiddenDouble"):
         compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True)
 
     asm_path, _ = compile_slang_spirv(
@@ -181,7 +199,8 @@ void MixedDouble(mut GpuSpan<f64x4> dst, in f64 x, in f32 y){
     specialized = out / "half_specialization.adhd"
     specialized.write_text(
         "[gpu_kernel(1)] void Narrow<T>(in f32 a, mut GpuSpan<f32> dst){ dst[0u] = cast<f32>(T(a)); }\n"
-        "gpu_instantiate Narrow<f16>;\n",
+        "gpu_instantiate Narrow<f16>;\n"
+        "gpu_instantiate Narrow<f64>;\n",
         encoding="utf-8",
     )
     run_adhd_compiler(
@@ -201,6 +220,32 @@ void MixedDouble(mut GpuSpan<f64x4> dst, in f64 x, in f32 y){
 #include <cassert>
 #include <cmath>
 
+struct NumericDevice{
+    bool nativeDouble;
+    NumericDevice& graphics(){ return *this; }
+    NumericDevice& getDevice(){ return *this; }
+    bool supportsShaderFloat64()const{ return nativeDouble; }
+};
+
+static void CheckDoubleSelection(){
+    using namespace NWB::Numeric;
+    static_assert(!SingleGpuKernel::s_NeedsFloat64 && !MixedScalarsGpuKernel::s_NeedsFloat64);
+    static_assert(DoubleGpuKernel::s_NeedsFloat64 && MixedDoubleGpuKernel::s_NeedsFloat64);
+    static_assert(WideStorageGpuKernel::s_NeedsFloat64 && HiddenDoubleGpuKernel::s_NeedsFloat64);
+    static_assert(!NarrowGpuKernel<Float16>::s_NeedsFloat64 && NarrowGpuKernel<f64>::s_NeedsFloat64);
+    NumericDevice cmd{false};
+    const AdhdComputeLaunch<HiddenDoubleGpuKernel> cpu(cmd);
+    assert(cpu.cpuAllowed() && cpu.requiresCpu());
+    auto cost = cpu.cost(cmd, false);
+    assert(cost.shouldRunCpu(1000000u));
+    cost.requiresGpu = true;
+    assert(!cost.shouldRunCpu(1000000u));
+    assert(!AdhdComputeLaunch<SingleGpuKernel>(cmd).requiresCpu());
+    cmd.nativeDouble = true;
+    const AdhdComputeLaunch<HiddenDoubleGpuKernel> gpu(cmd);
+    assert(!gpu.requiresCpu() && !gpu.cost(cmd, true).shouldRunCpu(1000000u));
+}
+
 static void CheckMixedScalarMath(){
     Float4 a[6]{};
     Double4 b[2]{};
@@ -219,6 +264,7 @@ static void CheckMixedScalarMath(){
 }
 
 int main(){
+    CheckDoubleSelection();
     CheckMixedScalarMath();
     f32 narrowed[1]{};
     NWB::Numeric::NarrowGpuKernel<::Float16>::RunCpu(1u, 2048.75f, ::Span<f32>(narrowed, 1));
@@ -534,6 +580,25 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
     )
     compile_and_run_cxx([driver, root / "swizzles.adhd.cpp", root / "bindings.adhd.cpp"], root, root / "swizzles.exe",
                         cwd=root, label="generated swizzle CPU references")
+    source.write_text(
+        "f32 Channel(in VectorHalf v){ return cast<f32>(v.x); }\n"
+        "f32 Channel(in VectorSingle v){ return v.x; }\n",
+        encoding="utf-8",
+    )
+    result = run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root,
+                               expect_ok=False, context="native SIMD overload collision")
+    if "CPU overloads cannot differ only by VectorHalf and VectorSingle" not in result.stdout + result.stderr:
+        raise AssertionError(f"missing native overload diagnostic\n{result.stdout}\n{result.stderr}")
+    for body in (
+        "VectorSingle Read(in GpuRawBuffer src){ return src.load<f32x4>(0u); }",
+        "void Take(in VectorSingle v){} void Pass(in GpuSpan<f32x4> src){ Take(src[0u]); }",
+        "class Record{ public f32x3u p; } VectorSingle Read(in Record r){ return r.p; }",
+    ):
+        source.write_text(body + "\n", encoding="utf-8")
+        result = run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root,
+                                   expect_ok=False, context=body)
+        if "load SIMD storage with VectorSingle(value)" not in result.stdout + result.stderr:
+            raise AssertionError(f"missing SIMD load diagnostic for {body}\n{result.stdout}\n{result.stderr}")
     for assignment, diagnostic in (
         ("v = Select(v.xy > 0.0f, v, VectorDouble(1.0))", "Select requires matching vector precisions"),
         ("const auto bad = Select(v.xy > 0.0f, true, v.xyz > 0.0f)", "Select requires matching boolean mask widths"),

@@ -29,14 +29,12 @@ class SurfelUpsamplePipeline{
             return;
 
         const i32x3u fullCoord = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-        const VectorSingle rawNormalLoad = VectorSingle(normalTex.load(fullCoord));
-        const VectorHalf rawNormalSample = VectorHalf(cast<f16>(rawNormalLoad.x), cast<f16>(rawNormalLoad.y), cast<f16>(rawNormalLoad.z), 0.0h);
-        const VectorSingle rawNormal = VectorSingle(cast<f32>(rawNormalSample.x), cast<f32>(rawNormalSample.y), cast<f32>(rawNormalSample.z), 0.0f);
+        const VectorSingle rawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(normalTex.load(fullCoord)));
         if(Dot(rawNormal.xyz, rawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin){
             output.store(pixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
             return;
         }
-        const VectorSingle centerNormal = NwbGBufferDecodeNormal(rawNormalSample);
+        const VectorSingle centerNormal = NwbGBufferDecodeNormal(rawNormal);
         const VectorSingle centerWorldLoad = VectorSingle(worldPositionTex.load(fullCoord));
         const VectorHalf centerWorldSample = VectorHalf(cast<f16>(centerWorldLoad.x), cast<f16>(centerWorldLoad.y), cast<f16>(centerWorldLoad.z), 0.0h);
         const VectorSingle centerWorld = VectorSingle(cast<f32>(centerWorldSample.x), cast<f32>(centerWorldSample.y), cast<f32>(centerWorldSample.z), 0.0f);
@@ -77,12 +75,10 @@ class SurfelUpsamplePipeline{
                 const i32 tapFullX = cast<i32>(Min(cast<u32>(tapX) * factor, fullWidth - 1u));
                 const i32 tapFullY = cast<i32>(Min(cast<u32>(tapY) * factor, fullHeight - 1u));
                 const i32x3u tapFullCoord = i32x3u(tapFullX, tapFullY, 0);
-                const VectorSingle tapRawNormalLoad = VectorSingle(normalTex.load(tapFullCoord));
-                const VectorHalf tapRawNormalSample = VectorHalf(cast<f16>(tapRawNormalLoad.x), cast<f16>(tapRawNormalLoad.y), cast<f16>(tapRawNormalLoad.z), 0.0h);
-                const VectorSingle tapRawNormal = VectorSingle(cast<f32>(tapRawNormalSample.x), cast<f32>(tapRawNormalSample.y), cast<f32>(tapRawNormalSample.z), 0.0f);
+                const VectorSingle tapRawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(normalTex.load(tapFullCoord)));
                 if(Dot(tapRawNormal.xyz, tapRawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin)
                     continue;
-                const VectorSingle tapNormal = NwbGBufferDecodeNormal(tapRawNormalSample);
+                const VectorSingle tapNormal = NwbGBufferDecodeNormal(tapRawNormal);
                 if(!NwbSurfelUpsampleNormalCompatible(Dot(tapNormal.xyz, centerNormal.xyz)))
                     continue;
                 const VectorSingle tapWorldLoad = VectorSingle(worldPositionTex.load(tapFullCoord));

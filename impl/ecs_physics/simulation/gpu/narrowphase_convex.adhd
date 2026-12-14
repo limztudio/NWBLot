@@ -382,7 +382,6 @@ void NwbPhysicsClipPolyAgainstHullFace(
     u32 edgeCount = 0u;
     u32 vOffset = 0u;
     u32 startByte = 0u;
-    u32 faceIdxVecBase = 0u;
     VectorSingle firstV = VectorSingle(0.0f);
     VectorSingle curV = VectorSingle(0.0f);
 

@@ -2040,6 +2040,19 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
             const BufferHandle bdaBuf = bdaBufRes.value();
             const Ptr<u32> roPtr = GetGpuBufferPtr<u32>(bdaBuf, 0u);
             ASSERT_NE(roPtr.raw(), 0u);
+            EXPECT_TRUE(GetGpuBufferPtr<u32>(bdaBuf, 60u).valid());
+            EXPECT_FALSE(GetGpuBufferPtr<u32>(bdaBuf, 1u).valid());
+            EXPECT_FALSE(GetGpuBufferPtr<u32>(bdaBuf, 64u).valid());
+            EXPECT_FALSE(GetGpuBufferPtr<u32>(bdaBuf, 0xffffffffffffffffull).valid());
+            EXPECT_FALSE(GetGpuBufferPtr<DispatchIndirectArguments>(bdaBuf, 56u).valid());
+            const ResolvedIndirectBuffer aligned = ResolveIndirectBufferWithRange(device, roPtr.offset(13u));
+            const ResolvedIndirectBuffer unaligned = ResolveIndirectBufferWithRange(device, roPtr.byteOffset(1u));
+            const Ptr<DispatchIndirectArguments> partial(roPtr.raw() + 56ull);
+            const ResolvedIndirectBuffer truncated = ResolveIndirectBufferWithRange(device, partial);
+            EXPECT_TRUE(aligned.buffer.valid());
+            EXPECT_EQ(aligned.byteSize, 12ull);
+            EXPECT_FALSE(unaligned.buffer.valid());
+            EXPECT_FALSE(truncated.buffer.valid());
 
             Array<u32, 4u> bdaInit(10u, 20u, 30u, 40u);
             Vector<u32> dispatchMutVec(4u, 3u);

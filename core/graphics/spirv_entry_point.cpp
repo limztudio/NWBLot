@@ -24,6 +24,7 @@ namespace __hidden_spirv_entry_point{
 
 inline constexpr u16 s_OpEntryPoint = 15u;
 inline constexpr u16 s_OpCapability = 17u;
+inline constexpr u32 s_CapabilityFloat64 = 10u;
 inline constexpr u16 s_OpTypePointer = 32u;
 inline constexpr u16 s_OpTypeForwardPointer = 39u;
 inline constexpr u16 s_OpVariable = 59u;
@@ -152,6 +153,7 @@ template<typename Source>
 struct StorageAccess{
     usize capabilityEnd = s_SpirvHeaderWords;
     b8 hasBroadCapability = false;
+    b8 requiresFloat64 = false;
     b8 hasUniform = false;
     b8 hasStoragePointer = false;
     b8 hasStorageVariable = false;
@@ -164,6 +166,7 @@ struct StorageAccess{
                 return false;
             capabilityEnd += count;
             const u32 capability = source.word(index + 1u);
+            requiresFloat64 |= capability == s_CapabilityFloat64;
             if(capability == s_UniformAndStorageBuffer16BitAccess || capability == s_UniformAndStorageBuffer8BitAccess)
                 hasBroadCapability = true;
         }
@@ -270,7 +273,7 @@ template<typename Source>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateAndNormalizeSpirvStorageAccess(const Span<u32> words)noexcept{
+b8 ValidateAndNormalizeSpirvModule(const Span<u32> words, b8& requiresFloat64)noexcept{
     __hidden_spirv_entry_point::StorageAccess access;
     b8 hasEntryPoint = false;
     if(!__hidden_spirv_entry_point::ScanSpirvEntryPoints(
@@ -282,6 +285,7 @@ b8 ValidateAndNormalizeSpirvStorageAccess(const Span<u32> words)noexcept{
     if(!hasEntryPoint || words[3u] == 0u || words[4u] != 0u)
         return false;
     access.normalize(words);
+    requiresFloat64 = access.requiresFloat64;
     return true;
 }
 

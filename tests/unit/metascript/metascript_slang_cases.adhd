@@ -1042,8 +1042,6 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         EXPECT_NE(simdWaveHdr.find("CpuWaveLoopGuard __adhd_wlg_"), usize.max);
         EXPECT_NE(simdWaveHdr.find(".advanceAndContinue()"), usize.max);
 
-        // Transitive shader-only fragment with pure local helper omits shader_frag.adhd.h while keeping transitive consts.adhd.h
-        // Plain-data classes from shader_frag.adhd propagate shader-only status so local helpers using them stay GPU-only.
         InlinedHelperIncludeResolver fragResolver;
         CompilerOptions fragOpts;
         fragOpts.source = "#include \"impl/hl/shader_frag.adhd\"\r\nu32 LocalPureHelper(in u32 x){ return x + s_HlStride; }\r\nu32 LocalUsesFragData(in HlFragData d){ return d.v; }\r\nclass FragWithLocalHelperPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute(mut GpuBuffer<u32> dst){\r\n        const u32x3u tid = GpuIndex3();\r\n        HlFragData fd;\r\n        fd.v = tid.x;\r\n        dst[tid.x] = ShaderFragValue() + LocalPureHelper(tid.x) + LocalUsesFragData(fd);\r\n    }\r\n}\r\n";
@@ -1052,11 +1050,12 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         CompileResult fragRes(arena.arena);
         ASSERT_TRUE(CompileOptionsResult(fragOpts, arena.arena, fragRes));
         const StringView fragHdr = GeneratedHeaderView(fragRes);
-        EXPECT_EQ(fragHdr.find("shader_frag.adhd.h"), usize.max);
+        EXPECT_NE(fragHdr.find("impl/hl/shader_frag.adhd.h"), usize.max);
         EXPECT_EQ(fragHdr.find("shader_globals.adhd.h"), usize.max);
-        EXPECT_NE(fragHdr.find("consts.adhd.h"), usize.max);
+        EXPECT_NE(fragHdr.find("impl/hl/consts.adhd.h"), usize.max);
         EXPECT_NE(fragHdr.find("LocalPureHelper"), usize.max);
-        EXPECT_EQ(fragHdr.find("LocalUsesFragData"), usize.max);
+        EXPECT_NE(fragHdr.find("LocalUsesFragData"), usize.max);
+        EXPECT_EQ(fragHdr.find("u32 ShaderFragValue("), usize.max);
     }
 }
 

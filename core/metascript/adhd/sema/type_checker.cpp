@@ -1643,6 +1643,26 @@ b8 TypeChecker::isTaskLocalIdentifierExpr(const Expr& expr, const Span<const Sco
     return local && local->declaredParallelDepth == m_parallelDepth;
 }
 
+b8 TypeChecker::checkSimdRegisterInput(
+    const ClassDecl* ownerClass,
+    const MethodDecl& method,
+    const Span<const ScopedVarInfo> scope,
+    const MStringView expected,
+    const Expr& expr,
+    MVector<ParseError>& errors
+)const{
+    if(!SymbolTable::IsSimdRegisterType(expected))
+        return true;
+    const MStringView actual = inferExprBaseType(ownerClass, &method, expr, scope);
+    if(!SymbolTable::IsSimdOrUnalignedStorageType(actual))
+        return true;
+    MString message("load SIMD storage with ", m_arena);
+    message.append(expected.data(), expected.size());
+    message.append("(value) before passing or returning it as a register");
+    reportError(errors, expr.span, message);
+    return false;
+}
+
 void TypeChecker::markSimdResultWrapperAdaptation(const TypeRef* const targetTypeRef, Expr& argExpr)const noexcept{
     if(!targetTypeRef)
         return;

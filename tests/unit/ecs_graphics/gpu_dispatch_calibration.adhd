@@ -173,6 +173,19 @@ void MeasureDispatch(
     RecordTestProperty(key, values);
 }
 
+void VerifyAdhdAdapterInventory(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        ASSERT_TRUE(session.recordAdapterInventory());
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, DISABLED_AdhdAdapterInventory, VerifyAdhdAdapterInventory)
+
 void VerifyDispatchCalibration(){
     CapturingLogger logger;
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);

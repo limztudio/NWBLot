@@ -252,6 +252,7 @@ b8 BackendContext::createDevice(){
     deviceDesc.bufferFloat32AtomicMinMaxEnabled = m_bufferFloat32AtomicMinMaxEnabled;
     deviceDesc.sharedFloat32AtomicMinMaxEnabled = m_sharedFloat32AtomicMinMaxEnabled;
     deviceDesc.imageFloat32AtomicMinMaxEnabled = m_imageFloat32AtomicMinMaxEnabled;
+    deviceDesc.shaderFloat64Enabled = m_shaderFloat64Enabled;
     deviceDesc.meshTaskShaderSupported = m_meshTaskShaderSupported;
     deviceDesc.rayTracingSpheresSupported = m_rayTracingSpheresSupported;
     deviceDesc.rayTracingLinearSweptSpheresSupported = m_rayTracingLinearSweptSpheresSupported;

@@ -46,7 +46,7 @@ class ShadowRayqueryPipeline{
             return;
         }
 
-        const VectorSingle worldPosition = NwbGBufferQuantizeWorldPositionSample(VectorSingle(worldPositionTex.load(texel)));
+        const VectorSingle worldPosition = NwbGBufferQuantizeSampleXYZ(VectorSingle(worldPositionTex.load(texel)));
         const VectorSingle normal = NwbGBufferDecodeNormalSample(VectorSingle(normalTex.load(texel)));
 
         const DeferredBindlessResourceSlots deferredResources = NwbLoadDeferredBindlessResources(deferredResourcesHandle);

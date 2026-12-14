@@ -67,12 +67,27 @@ b8 IsGpuBakeableShape(in Shape shape, in Vector<HullShape> hullShapes){
     return true;
 }
 
-b8 HasShapeGpuComplexNarrowphase(in Shape shape, in Vector<HullShape> hullShapes){
-    if(cast<u32>(shape.type) >= cast<u32>(ShapeType::Mesh))
-        return true;
-    if(shape.type == ShapeType::Hull && hullShapes[shape.geometryIndex].halfExtentsFlags.w == 0u)
-        return true;
-    return false;
+class PhysicsNarrowphaseProfiles{
+    private u32 m_buckets = 0u;
+
+    public b8 contains(in u32 bucket)const{
+        return (this.m_buckets & (1u << bucket)) != 0u;
+    }
+
+    public b8 needsGeometry()const{
+        return (this.m_buckets & ~(1u << s_GpuPrimitiveBucket)) != 0u;
+    }
+
+    public void addAwakeBody(in u32 bodyShapes, mut u32 previousShapes){
+        for(u32 a = bodyShapes; a != 0u; a &= a - 1u){
+            const u32 bucketA = cast<u32>(CountTrailingZeros(a));
+            for(u32 b = previousShapes; b != 0u; b &= b - 1u){
+                const u32 bucketB = cast<u32>(CountTrailingZeros(b));
+                this.m_buckets |= 1u << NwbPhysicsCombineBroadphaseBuckets(bucketA, bucketB);
+            }
+        }
+        previousShapes |= bodyShapes;
+    }
 }
 
 b8 IsGpuBulletToiSupportedShape(in Shape shape, in Vector<HullShape> hullShapes){

@@ -82,6 +82,7 @@ struct VulkanContext{
     b8 bufferFloat32AtomicMinMaxEnabled = false;
     b8 sharedFloat32AtomicMinMaxEnabled = false;
     b8 imageFloat32AtomicMinMaxEnabled = false;
+    b8 shaderFloat64Enabled = false;
     DescriptorBufferManager* descriptorBufferManager = nullptr;
 
     i32 graphicsQueueFamilyIndex = s_InvalidQueueFamilyIndex;

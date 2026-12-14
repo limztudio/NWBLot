@@ -28,29 +28,6 @@ b8 NwbPhysicsShouldCollideFields(in u32x4u metaA, in u32x4u filterA, in u32x4u m
     return NwbPhysicsFiltersMatch(filterA.x, filterA.y, AsInt(filterA.z), filterB.x, filterB.y, AsInt(filterB.z));
 }
 
-u32 NwbPhysicsBroadphasePairBucket(in u32x4u metaA, in u32x4u metaB){
-    const u32 typeA = metaA.y;
-    const u32 typeB = metaB.y;
-    const b8 hasH = (typeA == cast<u32>(ShapeType::Heightfield) || typeB == cast<u32>(ShapeType::Heightfield)
-        || typeA == cast<u32>(ShapeType::Sdf) || typeB == cast<u32>(ShapeType::Sdf));
-    const b8 hasM = (typeA == cast<u32>(ShapeType::Mesh) || typeB == cast<u32>(ShapeType::Mesh));
-    const b8 bothM = (typeA == cast<u32>(ShapeType::Mesh) && typeB == cast<u32>(ShapeType::Mesh));
-    if(hasH || bothM)
-        return 3u;
-    if(hasM)
-        return 2u;
-    const b8 isBoxA = (typeA == cast<u32>(ShapeType::Hull)) && ((metaA.w & s_GpuShapeFlagIsBox) != 0u);
-    const b8 isBoxB = (typeB == cast<u32>(ShapeType::Hull)) && ((metaB.w & s_GpuShapeFlagIsBox) != 0u);
-    if(
-        (typeA >= cast<u32>(ShapeType::Cylinder))
-        || (typeB >= cast<u32>(ShapeType::Cylinder))
-        || (typeA == cast<u32>(ShapeType::Hull) && !isBoxA)
-        || (typeB == cast<u32>(ShapeType::Hull) && !isBoxB)
-    )
-        return 1u;
-    return 0u;
-}
-
 void NwbPhysicsEmitBroadphasePair(
     mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
@@ -62,14 +39,14 @@ void NwbPhysicsEmitBroadphasePair(
     in u32 bodyB,
     in u32 bucket
 ){
-    const u32 off0 = WavePrefixCountBits(bucket == 0u);
-    const u32 cnt0 = WaveActiveCountBits(bucket == 0u);
-    const u32 off1 = WavePrefixCountBits(bucket == 1u);
-    const u32 cnt1 = WaveActiveCountBits(bucket == 1u);
-    const u32 off2 = WavePrefixCountBits(bucket == 2u);
-    const u32 cnt2 = WaveActiveCountBits(bucket == 2u);
-    const u32 off3 = WavePrefixCountBits(bucket == 3u);
-    const u32 cnt3 = WaveActiveCountBits(bucket == 3u);
+    const u32 off0 = WavePrefixCountBits(bucket == s_GpuPrimitiveBucket);
+    const u32 cnt0 = WaveActiveCountBits(bucket == s_GpuPrimitiveBucket);
+    const u32 off1 = WavePrefixCountBits(bucket == s_GpuComplexBucket);
+    const u32 cnt1 = WaveActiveCountBits(bucket == s_GpuComplexBucket);
+    const u32 off2 = WavePrefixCountBits(bucket == s_GpuMeshBucket);
+    const u32 cnt2 = WaveActiveCountBits(bucket == s_GpuMeshBucket);
+    const u32 off3 = WavePrefixCountBits(bucket == s_GpuTerrainBucket);
+    const u32 cnt3 = WaveActiveCountBits(bucket == s_GpuTerrainBucket);
     u32 base0 = 0u;
     u32 base1 = 0u;
     u32 base2 = 0u;
@@ -89,20 +66,20 @@ void NwbPhysicsEmitBroadphasePair(
     base2 = WaveReadLaneFirst(base2);
     base3 = WaveReadLaneFirst(base3);
     u32 writeIndex = base3 + off3;
-    if(bucket == 0u)
+    if(bucket == s_GpuPrimitiveBucket)
         writeIndex = base0 + off0;
-    else if(bucket == 1u)
+    else if(bucket == s_GpuComplexBucket)
         writeIndex = base1 + off1;
-    else if(bucket == 2u)
+    else if(bucket == s_GpuMeshBucket)
         writeIndex = base2 + off2;
     if(writeIndex < maxPairs){
         GpuPhysicsBroadphasePair pairOut;
         pairOut.indices = u32x4(idxA, idxB, bodyA, bodyB);
-        const b8 isBackward = (bucket == 1u) || (bucket == 3u);
+        const b8 isBackward = (bucket == s_GpuComplexBucket) || (bucket == s_GpuTerrainBucket);
         u32 dstIdx = writeIndex;
         if(isBackward)
             dstIdx = maxPairs - 1u - writeIndex;
-        if(bucket >= 2u && surfacePairs.valid())
+        if(bucket >= s_GpuMeshBucket && surfacePairs.valid())
             surfacePairs[dstIdx] = pairOut;
         else
             pairs[dstIdx] = pairOut;

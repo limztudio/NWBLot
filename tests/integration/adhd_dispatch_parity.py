@@ -586,6 +586,9 @@ void GrowAgain(mut Vector<u32> data){ Grow(data); }
 void Drain(mut GpuGraphComputeScope graph){ graph.executeAndSync(); }
 void Consume(in Vector<u32> data){ const u32 first = data[0u]; }
 void Inspect(in Vector<u32> data){ Consume(data); }
+void ObserveStatus(in b8 status){}
+void ResetStatus(mut b8 status){ status = false; }
+void OutputStatus(out b8 status){ status = false; }
 class Writer{
     public void stage(mut GpuGraphComputeScope graph, mut Vector<u32> data){ ForwardStage(graph, data); }
 }
@@ -599,8 +602,18 @@ class Writer{
     mutable_direct = direct.removeprefix("const ")
     optional = "GpuGraphDispatch(scope, Fill, 4u, dst).has_value()"
     apply = "cmd.applyPendingWriteBacks();"
+    guard = "if(!queued){ return; }" + apply
+    mutable_graph = graph.removeprefix("const ")
+    graph_guard = "if(!task.has_value()){ return; } scope.executeAndSync();"
+    saved_graph = mutable_graph + "b8 accepted = task.has_value();"
+    accepted_guard = "if(!accepted){ return; } scope.executeAndSync();"
+    alias_status = "mut b8 status = queued;"
+    observe_status = "ObserveStatus(queued);"
+    unrelated = "caller[0u] += 1u;"
     recording = "GpuGraphComputeBatch batch(pass);" + graph.replace("scope", "batch")
     batch = recording + "batch.finish();"
+    finish = recording + "b8 done = batch.finish();"
+    finish_guard = "if(!done){ return; } pass.applyPendingWriteBacks();"
     sync = "scope.executeAndSync();"
     view = graph.replace("dst", "view")
     repeat = "for(u32 j = 0u; j < 2u; ++j){"
@@ -732,9 +745,39 @@ class Writer{
         ("inline optional access", local + "const b8 ok = " + optional + " && dst[0u] == 0u;" + sync, False),
         ("inline optional sync", local + "const b8 ok = !" + optional + " || " + sync, True),
         ("stored dispatch sync", local + direct + "const b8 ok = queued && " + apply, True),
-        ("mutable dispatch guard", local + mutable_direct + "if(!queued){ return; }" + apply, True),
+        ("mutable dispatch guard", local + mutable_direct + guard, True),
         ("mutable dispatch sync", local + mutable_direct + "const b8 ok = queued && " + apply, True),
-        ("mutable optional guard", local + graph.removeprefix("const ") + "if(task.has_value()){ " + sync + " }", True),
+        ("mutable optional guard", local + mutable_graph + "if(task.has_value()){ " + sync + " }", True),
+        ("delayed dispatch guard", local + mutable_direct + "u32 n = 0u;" + unrelated + guard, True),
+        ("delayed dispatch sync", local + mutable_direct + observe_status + "const b8 ok = !queued || " + apply, True),
+        ("delayed optional guard", local + mutable_graph + unrelated + graph_guard, True),
+        ("delayed optional reset", local + mutable_graph + "task.reset();" + graph_guard, False),
+        ("saved optional status", local + saved_graph + unrelated + accepted_guard, True),
+        ("saved optional reset source", local + saved_graph + "task.reset();" + accepted_guard, True),
+        ("saved optional reset copy", local + saved_graph + "accepted = false;" + accepted_guard, False),
+        ("saved optional reset before copy", local + mutable_graph + "task.reset(); b8 accepted = task.has_value();" + accepted_guard, False),
+        ("saved optional negation", local + graph + "const b8 failed = !task.has_value(); if(failed){ return; }" + sync, True),
+        ("saved optional unrelated value", local + mutable_graph + "b8 accepted = sync;" + accepted_guard, False),
+        ("saved dispatch status", local + mutable_direct + "b8 accepted = queued; queued = false; if(accepted){ " + apply + " }", True),
+        ("saved dispatch reset copy", local + mutable_direct + "b8 accepted = queued; ResetStatus(accepted); if(accepted){ " + apply + " }", False),
+        ("delayed status read", local + mutable_direct + observe_status + guard, True),
+        ("delayed status mut", local + mutable_direct + "ResetStatus(queued);" + guard, False),
+        ("delayed status out", local + mutable_direct + "OutputStatus(queued);" + guard, False),
+        ("delayed alias read", local + mutable_direct + alias_status + "ObserveStatus(status);" + guard, True),
+        ("delayed alias guard", local + mutable_direct + alias_status + guard.replace("queued", "status"), True),
+        ("delayed alias mutation", local + mutable_direct + alias_status + "status = false;" + guard, False),
+        ("delayed alias helper", local + mutable_direct + alias_status + "ResetStatus(status);" + guard, False),
+        ("delayed lambda mutation", local + mutable_direct + "auto reset = lambda[mut queued]() -> void { queued = false; }; reset();" + guard, False),
+        ("delayed status branch", local + mutable_direct + "if(sync){" + unrelated + "}else{" + observe_status + "}" + guard, True),
+        ("delayed status branch mutation", local + mutable_direct + "if(sync){ queued = false; }" + guard, False),
+        ("delayed status drained branch", local + mutable_direct + "if(sync){ queued = false;" + apply + "}" + guard, True),
+        ("delayed status drained else", local + mutable_direct + "if(sync){" + unrelated + "}else{ queued = false;" + apply + "}" + guard, True),
+        ("delayed status nested", local + mutable_direct + "if(sync){" + guard + "}else{" + guard + "}", True),
+        ("delayed status loop", local + mutable_direct + repeat + unrelated + "}" + guard, True),
+        ("delayed status loop mutation", local + mutable_direct + repeat + "queued = false; }" + guard, False),
+        ("delayed status dead mutation", local + mutable_direct + "while(false){ queued = false; }" + guard, True),
+        ("delayed status join", local + mutable_direct + "parallel bg {" + unrelated + "} wait(bg);" + guard, True),
+        ("delayed status join mutation", local + mutable_direct + "parallel bg { queued = false; } wait(bg);" + guard, False),
         ("overwritten dispatch result", local + mutable_direct + "queued = false; if(queued){ " + apply + " }", False),
         ("inline overwrite before guard", local + mutable_direct + "if((queued = false) || queued){ " + apply + " }", False),
         ("stored optional sync", local + graph + "const b8 ok = task.has_value() && " + sync, True),
@@ -797,7 +840,11 @@ class Writer{
         ("batch premature apply", local + recording + "pass.applyPendingWriteBacks(); batch.finish();", False),
         ("batch conditional finish", local + recording + "if(sync){ batch.finish(); } pass.applyPendingWriteBacks();", False),
         ("batch checked finish", local + recording + "if(!batch.finish()){ return; } pass.applyPendingWriteBacks();", True),
-        ("mutable batch finish", local + recording + "b8 done = batch.finish(); if(!done){ return; } pass.applyPendingWriteBacks();", True),
+        ("mutable batch finish", local + finish + finish_guard, True),
+        ("delayed batch finish", local + finish + unrelated + finish_guard, True),
+        ("delayed batch reset", local + finish + "ResetStatus(done);" + finish_guard, False),
+        ("saved batch status", local + finish + "const b8 accepted = done; done = false;" + finish_guard.replace("done", "accepted"), True),
+        ("saved batch reset", local + finish + "b8 accepted = done; accepted = false;" + finish_guard.replace("done", "accepted"), False),
         ("batch other pass", local + batch + "cmd.applyPendingWriteBacks();", False),
         ("subspan", local + "mut Span<u32> full(dst); mut Span<u32> view = full.subspan(0u, 4u);" + view, False),
         ("temporary subspan", local + "Span<u32> view = Span<u32>(dst).subspan(0u, 4u);" + view, False),

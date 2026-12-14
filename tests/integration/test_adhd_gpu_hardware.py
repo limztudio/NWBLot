@@ -17,7 +17,7 @@ else:
 ADAPTER = {
     "adapter_name": "Synthetic GPU", "vendor_id": 42, "device_id": 32,
     "driver_name": "Test driver", "driver_id": 8, "driver_version": 4294967295,
-    "software": 0, "translation": 0, "uuid": "0123456789abcdef" * 2, "luid": "", "wave_size": 32,
+    "software": 0, "translation": 0, "uuid": "0123456789abcdef" * 2, "luid": "", "wave_size": 32, "shader_float64": 0,
 }
 PASS = "70,70,71,70,1,70,9999/100,100,100,100,100,100,100"
 FAIL = "71,71,71,71,70,70,70/100,100,100,100,100,100,100"
@@ -32,6 +32,8 @@ class HardwareTests(unittest.TestCase):
         self.timings = dict.fromkeys(hardware.TIMINGS, PASS)
         self.adapters = {}
         self.active = None
+        self.devices = []
+        self.verified = None
         self.filters = []
         self.adapter_indices = []
 
@@ -41,7 +43,7 @@ class HardwareTests(unittest.TestCase):
         self.adapter_indices.append(env.get("NWB_ADHD_TEST_ADAPTER"))
         test_filter = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--gtest_filter="))
         self.filters.append(test_filter)
-        self.assertEqual("--gtest_also_run_disabled_tests" in command, test_filter == hardware.CALIBRATION)
+        self.assertEqual("--gtest_also_run_disabled_tests" in command, test_filter in (hardware.CALIBRATION, hardware.INVENTORY))
         if test_filter != hardware.VERIFY_PROFILE:
             self.assertNotIn("NWB_ADHD_DISPATCH_PROFILE", env)
         root = ET.Element("testsuites")
@@ -57,6 +59,16 @@ class HardwareTests(unittest.TestCase):
                 ET.SubElement(test, "skipped")
             else:
                 values.update(self.adapters.get(case, {}))
+            if case == hardware.INVENTORY:
+                values["adapter_count"] = len(self.devices)
+                for index, fields in enumerate(self.devices):
+                    for name, value in fields.items():
+                        if name not in ("wave_size", "shader_float64"):
+                            values[f"adapter_{index}_{name}"] = value
+            elif self.devices:
+                values.update(self.devices[int(self.adapter_indices[-1])])
+            if case == hardware.PARITY_CASES[0] and self.verified is not None:
+                values["shader_float64_verified"] = self.verified
             if case == hardware.CALIBRATION:
                 values.update(self.timings)
             if case == hardware.VERIFY_PROFILE:
@@ -94,6 +106,73 @@ class HardwareTests(unittest.TestCase):
             self.calibrate()
             self.assertEqual(os.environ["NWB_ADHD_TEST_ADAPTER"], "9")
         self.assertEqual(self.adapter_indices, [None, "2", "0", "0", "0"])
+
+    def test_enumeration_excludes_non_native_and_verifies_each_native_device(self):
+        self.devices = [
+            {**ADAPTER, "software": 1, "uuid": ""},
+            ADAPTER,
+            {**ADAPTER, "translation": 1, "uuid": "2" * 32},
+            {**ADAPTER, "uuid": "3" * 32, "vendor_id": 73},
+        ]
+        with patch.dict(os.environ, NWB_ADHD_TEST_ADAPTER="99"):
+            data = self.invoke("--executable", self.directory / "fake.exe", "--all-native", "--require-vendors", 2,
+                               "--require-vendor-ids", "0x2a", "73", "--calibrate")
+        self.assertEqual(self.adapter_indices, [None, "1", "1", "1", "3", "3", "3"])
+        self.assertEqual(len(data["inventory"]), 4)
+        self.assertEqual([lane["adapter"]["vendor_id"] for lane in data["runs"]], [42, 73])
+        self.assertNotEqual(data["runs"][0]["profile"], data["runs"][1]["profile"])
+        path = self.output.rename(self.directory / "all.json")
+        report = self.invoke("--summarize", path, "--require-vendors", 2)
+        self.assertEqual(report["native_device_count"], 2)
+        self.assertEqual(report["native_vendor_ids"], [42, 73])
+        data["runs"].reverse()
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.invoke("--summarize", path, error="does not match inventory")
+        data["runs"].pop()
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.invoke("--summarize", path, error="incomplete native adapter coverage")
+
+    def test_inventory_must_have_native_devices_and_match_actual_selection(self):
+        self.devices = [{**ADAPTER, "translation": 1}]
+        self.invoke("--executable", self.directory / "fake.exe", "--all-native", error="no identifiable native")
+        self.assertEqual(self.filters, [hardware.INVENTORY])
+        self.devices = [ADAPTER]
+        with patch.object(hardware, "inventory", return_value=[hardware.identify({**ADAPTER, "uuid": "a" * 32}, inventory=True)]):
+            self.invoke("--executable", self.directory / "fake.exe", "--all-native", error="does not match inventory")
+
+    def test_failed_device_does_not_prevent_other_runs_or_pass_summary(self):
+        self.devices = [{**ADAPTER, "shader_float64": 1}, {**ADAPTER, "uuid": "3" * 32}]
+        data = self.invoke("--executable", self.directory / "fake.exe", "--all-native", error="adapter 0")
+        self.assertEqual(self.adapter_indices, [None, "0", "1"])
+        self.assertEqual([run["status"] for run in data["runs"]], ["failed", "passed"])
+        path = self.output.rename(self.directory / "failed.json")
+        self.invoke("--summarize", path, error="passing multi-adapter hardware report")
+
+    def test_native_vendor_can_be_required_on_the_host(self):
+        args = ("--executable", self.directory / "fake.exe")
+        self.invoke(*args, "--require-vendor-ids", "0x2a")
+        self.invoke(*args, "--require-vendor-ids", "0x5143", error="missing native GPU vendor IDs: 0x5143")
+        self.adapters = dict.fromkeys(hardware.PARITY_CASES, {"translation": 1})
+        self.invoke(*args, "--require-vendors", 1, error="found 0 native vendors")
+
+    def test_double_precision_requires_verified_native_execution(self):
+        args = ("--executable", self.directory / "fake.exe")
+        self.invoke(*args, "--require-f64", error="no native GPU verified double precision")
+        self.verified = "1"
+        self.invoke(*args, error="shader_float64_verified")
+        self.adapters = dict.fromkeys(hardware.PARITY_CASES, {"shader_float64": 1})
+        self.verified = None
+        self.invoke(*args, error="shader_float64_verified")
+        self.verified = "1"
+        lane = self.invoke(*args, "--require-f64")
+        path = self.output.rename(self.directory / "fp64.json")
+        report = self.invoke("--summarize", path, "--require-f64")
+        self.assertEqual(report["native_float64_vendor_ids"], [42])
+        lane["shader_float64_verified"] = False
+        path.write_text(json.dumps(lane), encoding="utf-8")
+        self.invoke("--summarize", path, error="invalid shader_float64_verified")
+        self.adapters = dict.fromkeys(hardware.PARITY_CASES, {"shader_float64": 1, "translation": 1})
+        self.invoke(*args, "--require-f64", error="no native GPU verified double precision")
 
     def test_graph_runtime_coverage_is_required(self):
         case = "EcsGraphics.Group2CpuGpuScopeAndRuntimeTracking"

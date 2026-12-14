@@ -3060,60 +3060,71 @@ struct GpuCpuPtr{
 
     u64 address = 0u;
     bool isParallel = false;
-    bool isDeviceAddress = false;
 
 
     constexpr GpuCpuPtr()noexcept = default;
-    explicit constexpr GpuCpuPtr(const u64 inAddress, const bool inParallel = false)noexcept
-        : address(inAddress)
+    explicit constexpr GpuCpuPtr(const u64 deviceAddress, const bool inParallel = false)noexcept
+        : address(deviceAddress)
         , isParallel(inParallel)
+        , m_origin(deviceAddress)
     {}
-    explicit GpuCpuPtr(const GpuPtr<ValueT> inPtr, const bool inParallel = false)noexcept
-        : address(inPtr.address)
-        , isParallel(inParallel)
-        , isDeviceAddress(true)
+    explicit constexpr GpuCpuPtr(const GpuPtr<ValueT> inPtr, const bool inParallel = false)noexcept
+        : GpuCpuPtr(inPtr.address, inParallel)
     {}
-    [[nodiscard]] static GpuCpuPtr FromAddress(u64 inAddress, bool inParallel)noexcept;
     template<typename U>
     requires (std::is_same_v<T, U> || (std::is_const_v<T> && std::is_same_v<ValueT, U>))
     constexpr GpuCpuPtr(const GpuCpuPtr<U>& inPtr, const bool inParallel)noexcept
         : address(inPtr.address)
         , isParallel(inParallel)
-        , isDeviceAddress(inPtr.isDeviceAddress)
+        , m_origin(inPtr.m_origin)
+        , m_hostCount(inPtr.m_hostCount)
     {}
-    GpuCpuPtr(T* const inPtr, const bool inParallel = false)noexcept
-        : address(inPtr != nullptr ? reinterpret_cast<u64>(static_cast<const void*>(inPtr)) : 0u)
+    template<typename P>
+    requires (std::is_pointer_v<std::remove_reference_t<P>> && std::is_convertible_v<P, T*>)
+    GpuCpuPtr(P&& inPtr, const bool inParallel = false)noexcept
+        : address(reinterpret_cast<uintptr_t>(static_cast<T*>(inPtr)))
         , isParallel(inParallel)
+        , m_origin(address)
+        , m_hostCount(Limit<usize>::s_Max)
     {}
     GpuCpuPtr(const Span<T> inSpan, const bool inParallel = false)noexcept
-        : address(inSpan.data() != nullptr ? reinterpret_cast<u64>(static_cast<const void*>(inSpan.data())) : 0u)
+        : address(inSpan.empty() ? 0u : reinterpret_cast<uintptr_t>(inSpan.data()))
         , isParallel(inParallel)
+        , m_origin(address)
+        , m_hostCount(inSpan.size())
+    {}
+    template<typename U, usize N>
+    requires (std::is_convertible_v<U(*)[], T(*)[]>)
+    GpuCpuPtr(U (&inArray)[N], const bool inParallel = false)noexcept
+        : GpuCpuPtr(Span<T>(inArray, N), inParallel)
     {}
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuPtr<T>>)
-        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuPtr<ValueT>>)
-        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuPtr<ValueT>>)
-        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
+    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
     GpuCpuPtr(ContainerT& inContainer, const bool inParallel = false)noexcept
-        : address(inContainer.data() != nullptr ? reinterpret_cast<u64>(static_cast<const void*>(inContainer.data())) : 0u)
-        , isParallel(inParallel)
+        : GpuCpuPtr(Span<T>(inContainer.data(), inContainer.size()), inParallel)
     {}
     template<typename U>
     requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
     constexpr GpuCpuPtr(const GpuCpuPtr<U>& mutablePtr)noexcept
-        : address(mutablePtr.address)
-        , isParallel(mutablePtr.isParallel)
-        , isDeviceAddress(mutablePtr.isDeviceAddress)
+        : GpuCpuPtr(mutablePtr, mutablePtr.isParallel)
     {}
 
 
-    [[nodiscard]] constexpr b8 valid()const noexcept{ return address != 0u && (!isDeviceAddress || rawPointer() != nullptr); }
+    [[nodiscard]] b8 valid()const noexcept{ return rawPointer() != nullptr; }
     [[nodiscard]] constexpr u64 raw()const noexcept{ return address; }
     [[nodiscard]] constexpr GpuCpuPtr<T> rawPtr()const noexcept{ return *this; }
     [[nodiscard]] constexpr GpuCpuPtr<T> byteOffset(const u64 bytes)const noexcept{
+        if(!address || bytes > Limit<u64>::s_Max - address)
+            return {};
         GpuCpuPtr result = *this;
-        result.address = address != 0u && bytes <= Limit<u64>::s_Max - address ? address + bytes : 0u;
+        result.address += bytes;
+        if(m_hostCount){
+            if(address != m_origin || bytes % sizeof(ValueT) != 0u || bytes / sizeof(ValueT) >= m_hostCount)
+                return {};
+            result.m_origin = result.address;
+            result.m_hostCount -= static_cast<usize>(bytes / sizeof(ValueT));
+        }
         return result;
     }
     [[nodiscard]] constexpr GpuCpuPtr<T> offset(const usize elements)const noexcept{
@@ -3223,7 +3234,16 @@ struct GpuCpuPtr{
             }
         });
     }
+
+
+private:
+    template<typename> friend struct GpuCpuPtr;
+    u64 m_origin = 0u;
+    usize m_hostCount = 0u;
 };
+
+
+static_assert(sizeof(GpuCpuPtr<u32>) == 32u && alignof(GpuCpuPtr<u32>) == 8u, "GpuCpuPtr<T> ABI mismatch");
 
 
 template<typename T>
@@ -3237,7 +3257,7 @@ struct GpuCpuMappedPtr{
     ConvertFn convert = nullptr;
 
 
-    [[nodiscard]] constexpr b8 valid()const noexcept{ return source.valid() && convert != nullptr; }
+    [[nodiscard]] b8 valid()const noexcept{ return source.valid() && convert != nullptr; }
     [[nodiscard]] constexpr u64 raw()const noexcept{ return source.raw(); }
     [[nodiscard]] constexpr GpuCpuMappedPtr rawPtr()const noexcept{ return *this; }
     [[nodiscard]] constexpr GpuCpuMappedPtr byteOffset(const u64 bytes)const noexcept{
@@ -4105,34 +4125,16 @@ public:
     template<typename T>
     b8 bindBufferDeviceAddress(const u64 gpuAddress, const Span<T> span)noexcept{
         using ValueT = std::remove_const_t<T>;
-        if(gpuAddress == 0u || span.data() == nullptr || span.size() == 0u)
+        if(gpuAddress % alignof(ValueT) != 0u || reinterpret_cast<uintptr_t>(span.data()) % alignof(ValueT) != 0u)
             return false;
-        const auto byteSizeRes = TryMultiply<u64>(static_cast<u64>(span.size()), static_cast<u64>(sizeof(ValueT)));
-        if(!byteSizeRes.has_value() || byteSizeRes.value() == 0u)
-            return false;
-        DeviceAddressEntry* e = nullptr;
-        for(usize i = 0u; i < m_deviceAddresses.count; ++i){
-            if(m_deviceAddresses.data()[i].baseAddress == gpuAddress){
-                e = &m_deviceAddresses.data()[i];
-                break;
-            }
-        }
-        if(!e)
-            e = m_deviceAddresses.allocNext();
-        if(!e)
-            return false;
-        e->baseAddress = gpuAddress;
-        e->byteSize = byteSizeRes.value();
-        e->isWritable = !std::is_const_v<T>;
-        e->typeTag = TypeTag<ValueT>();
-        e->data = const_cast<void*>(static_cast<const void*>(span.data()));
-        return true;
+        const auto bytes = TryMultiply<u64>(static_cast<u64>(span.size()), sizeof(ValueT));
+        return bytes.has_value() && bindDeviceAddress(gpuAddress, const_cast<ValueT*>(span.data()), bytes.value(), !std::is_const_v<T>, TypeTag<ValueT>());
     }
     b8 bindRawBufferDeviceAddress(const u64 gpuAddress, const Span<u8> bytes)noexcept{
-        return bindRawBdaImpl(gpuAddress, bytes.data(), static_cast<u64>(bytes.size()), true);
+        return bindDeviceAddress(gpuAddress, bytes.data(), static_cast<u64>(bytes.size()), true, nullptr);
     }
     b8 bindRawBufferDeviceAddress(const u64 gpuAddress, const Span<const u8> bytes)noexcept{
-        return bindRawBdaImpl(gpuAddress, const_cast<u8*>(bytes.data()), static_cast<u64>(bytes.size()), false);
+        return bindDeviceAddress(gpuAddress, const_cast<u8*>(bytes.data()), static_cast<u64>(bytes.size()), false, nullptr);
     }
 
     template<typename T>
@@ -4158,26 +4160,23 @@ public:
     template<typename T>
     [[nodiscard]] GpuCpuPtr<T> resolveBufferDeviceAddress(const u64 gpuAddress, const b8 isParallel = false)const noexcept{
         using ValueT = std::remove_const_t<T>;
-        if(gpuAddress == 0u)
-            return GpuCpuPtr<T>{};
+        if(!gpuAddress || gpuAddress % alignof(ValueT) != 0u)
+            return {};
         for(usize i = 0u; i < m_deviceAddresses.count; ++i){
             const DeviceAddressEntry& e = m_deviceAddresses.data()[i];
-            if(gpuAddress >= e.baseAddress){
-                const u64 rel = gpuAddress - e.baseAddress;
-                if(rel < e.byteSize && e.byteSize - rel >= sizeof(ValueT)){
-                    if((!std::is_const_v<T> && !e.isWritable) || (e.typeTag != nullptr && e.typeTag != TypeTag<ValueT>()))
-                        return GpuCpuPtr<T>{};
-                    const u8* const raw = static_cast<const u8*>(e.data) + static_cast<usize>(rel);
-                    if((reinterpret_cast<uintptr_t>(raw) % alignof(ValueT)) != 0u)
-                        return GpuCpuPtr<T>{};
-                    if constexpr(std::is_const_v<T>)
-                        return GpuCpuPtr<T>(reinterpret_cast<const ValueT*>(raw), isParallel);
-                    else
-                        return GpuCpuPtr<T>(const_cast<ValueT*>(reinterpret_cast<const ValueT*>(raw)), isParallel);
-                }
-            }
+            if(gpuAddress < e.baseAddress || gpuAddress - e.baseAddress >= e.byteSize)
+                continue;
+            const u64 rel = gpuAddress - e.baseAddress;
+            if((!std::is_const_v<T> && !e.isWritable)
+                || (e.typeTag && (e.typeTag != TypeTag<ValueT>() || rel % sizeof(ValueT) != 0u)))
+                return {};
+            u8* const raw = static_cast<u8*>(e.data) + static_cast<usize>(rel);
+            if(reinterpret_cast<uintptr_t>(raw) % alignof(ValueT) != 0u)
+                return {};
+            const usize count = static_cast<usize>((e.byteSize - rel) / sizeof(ValueT));
+            return GpuCpuPtr<T>(Span<T>(reinterpret_cast<T*>(raw), count), isParallel);
         }
-        return GpuCpuPtr<T>{};
+        return {};
     }
 
     [[nodiscard]] GpuCpuRawBuffer resolveRawBuffer(const u64 slot)const noexcept{
@@ -4345,25 +4344,22 @@ private:
         return &s_Tag;
     }
 
-    b8 bindRawBdaImpl(const u64 gpuAddress, void* const dataPtr, const u64 byteSize, const b8 isWritable)noexcept{
-        if(gpuAddress == 0u || !dataPtr || byteSize == 0u)
+    b8 bindDeviceAddress(const u64 gpuAddress, void* const data, const u64 byteSize, const b8 isWritable, const void* const typeTag)noexcept{
+        if(!gpuAddress || !data || !byteSize || byteSize - 1u > Limit<u64>::s_Max - gpuAddress)
             return false;
-        DeviceAddressEntry* e = nullptr;
+        DeviceAddressEntry* entry = nullptr;
         for(usize i = 0u; i < m_deviceAddresses.count; ++i){
-            if(m_deviceAddresses.data()[i].baseAddress == gpuAddress){
-                e = &m_deviceAddresses.data()[i];
-                break;
-            }
+            DeviceAddressEntry& other = m_deviceAddresses.data()[i];
+            if(other.baseAddress == gpuAddress)
+                entry = &other;
+            else if(other.baseAddress < gpuAddress ? gpuAddress - other.baseAddress < other.byteSize : other.baseAddress - gpuAddress < byteSize)
+                return false;
         }
-        if(!e)
-            e = m_deviceAddresses.allocNext();
-        if(!e)
+        if(!entry)
+            entry = m_deviceAddresses.allocNext();
+        if(!entry)
             return false;
-        e->baseAddress = gpuAddress;
-        e->byteSize = byteSize;
-        e->isWritable = isWritable;
-        e->typeTag = nullptr;
-        e->data = dataPtr;
+        *entry = DeviceAddressEntry{ gpuAddress, byteSize, isWritable, typeTag, data };
         return true;
     }
 
@@ -4443,20 +4439,17 @@ private:
 
 
 template<typename T>
-GpuCpuPtr<T> GpuCpuPtr<T>::FromAddress(const u64 inAddress, const bool inParallel)noexcept{
-    return GpuCpuBindlessTable::Current() ? GpuCpuPtr(GpuPtr<ValueT>(inAddress), inParallel) : GpuCpuPtr(inAddress, inParallel);
-}
-
-template<typename T>
 T* GpuCpuPtr<T>::rawPointer(const usize idx)const noexcept{
-    const u64 addr = offset(idx).raw();
-    if(!addr)
+    if(!m_origin || address < m_origin || m_origin % alignof(ValueT) != 0u || (address - m_origin) % sizeof(ValueT) != 0u)
         return nullptr;
-    if(isDeviceAddress){
-        const auto resolved = GpuCpuBindlessTable::ResolveCurrent<&GpuCpuBindlessTable::resolveBufferDeviceAddress<T>>(addr, isParallel);
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(resolved.address));
-    }
-    return reinterpret_cast<T*>(static_cast<uintptr_t>(addr));
+    const u64 candidate = offset(idx).raw();
+    if(!candidate)
+        return nullptr;
+    const usize index = static_cast<usize>((candidate - m_origin) / sizeof(ValueT));
+    if(m_hostCount)
+        return reinterpret_cast<T*>(static_cast<uintptr_t>(candidate));
+    const auto resolved = GpuCpuBindlessTable::ResolveCurrent<&GpuCpuBindlessTable::resolveBufferDeviceAddress<T>>(m_origin, isParallel);
+    return index < resolved.m_hostCount ? reinterpret_cast<T*>(static_cast<uintptr_t>(resolved.m_origin)) + index : nullptr;
 }
 
 
@@ -5208,6 +5201,8 @@ class AdhdComputeLaunch final{
 public:
     template<typename Command>
     explicit AdhdComputeLaunch(Command& cmd)noexcept{
+        if constexpr(Kernel::s_NeedsFloat64 && requires{ cmd.graphics().getDevice().supportsShaderFloat64(); })
+            m_requiresCpu = !cmd.graphics().getDevice().supportsShaderFloat64();
         if constexpr(Kernel::s_NeedsNativeWaveSize){
             m_waveSize = WaveSize(cmd);
             m_cpuAllowed = m_waveSize == 4u || m_waveSize == 8u || m_waveSize == 16u || m_waveSize == 32u || m_waveSize == 64u;
@@ -5215,6 +5210,14 @@ public:
     }
 
     [[nodiscard]] b8 cpuAllowed()const noexcept{ return m_cpuAllowed; }
+    [[nodiscard]] b8 requiresCpu()const noexcept{ return m_requiresCpu; }
+
+    template<typename Command>
+    [[nodiscard]] AdhdDispatchCost cost(Command& cmd, const b8 graph)const{
+        AdhdDispatchCost result = AdhdDispatchCost::For(cmd, graph);
+        result.requiresCpu = m_requiresCpu;
+        return result;
+    }
 
     template<b8 Parallel, b8 HasSpecs, typename ForEach, typename... Args>
     void run(ForEach&& forEach, Args&&... args)const{
@@ -5264,6 +5267,7 @@ private:
 
     u32 m_waveSize = 0u;
     b8 m_cpuAllowed = true;
+    b8 m_requiresCpu = false;
 };
 
 template<typename Command>

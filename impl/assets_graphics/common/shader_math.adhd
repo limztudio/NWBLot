@@ -8,17 +8,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbGBufferDecodeNormal(in VectorHalf packed){
-    return NwbGBufferDecodeNormal(VectorSingle(cast<f32>(packed.x), cast<f32>(packed.y), cast<f32>(packed.z), 0.0f));
-}
-
-VectorSingle NwbGBufferQuantizeWorldPositionSample(in VectorSingle sample){
+VectorSingle NwbGBufferQuantizeSampleXYZ(in VectorSingle sample){
     const VectorHalf q = VectorHalf(cast<f16>(sample.x), cast<f16>(sample.y), cast<f16>(sample.z), 0.0h);
     return VectorSingle(cast<f32>(q.x), cast<f32>(q.y), cast<f32>(q.z), 0.0f);
 }
 
 VectorSingle NwbGBufferDecodeNormalSample(in VectorSingle sample){
-    return NwbGBufferDecodeNormal(VectorHalf(cast<f16>(sample.x), cast<f16>(sample.y), cast<f16>(sample.z), 0.0h));
+    return NwbGBufferDecodeNormal(NwbGBufferQuantizeSampleXYZ(sample));
 }
 
 VectorHalf NwbSchlickFresnel(in VectorHalf f0, in f16 cosine){

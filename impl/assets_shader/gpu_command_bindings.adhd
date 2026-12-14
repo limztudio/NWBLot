@@ -255,12 +255,14 @@ ResolvedIndirectBuffer ResolveIndirectBufferWithRange(mut Device device, in GpuR
 ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, in Ptr<T> ptr){
     ResolvedIndirectBuffer resolved;
     u64 offsetBytes = 0u;
+    if(!ptr.valid() || ptr.raw() % cast<u64>(align_of<T>()) != 0ull)
+        return resolved;
     if(!device.resolveBufferDeviceAddress(ptr.address, resolved.buffer, offsetBytes) || !resolved.buffer.valid()){
         resolved.buffer = BufferHandle();
         return resolved;
     }
     const u64 totalBytes = resolved.buffer.deref().getCreationDescription().byteSize;
-    if(offsetBytes >= totalBytes){
+    if(offsetBytes >= totalBytes || cast<u64>(size_of<T>()) > totalBytes - offsetBytes){
         resolved.buffer = BufferHandle();
         return resolved;
     }

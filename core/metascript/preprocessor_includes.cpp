@@ -25,6 +25,7 @@ PreprocessorIncludes::PreprocessorIncludes(MetaArena& arena, MVector<ParseError>
     , m_includedFiles(arena)
     , m_includedFileResolvedKeys(arena)
     , m_resolvedIncludedFiles(arena)
+    , m_includeSpellings(arena)
     , m_includeParents(0, TransparentStringHash<MString>(), TransparentStringEqual<MString>(), arena)
     , m_includedByteRanges(arena)
     , m_topLevelByteRanges(arena)
@@ -181,6 +182,7 @@ b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, co
     m_includedSet.emplace(MString(resolvedKey.data(), resolvedKey.size(), m_arena), true);
     const usize fileIndex = m_resolvedIncludedFiles.size();
     m_resolvedIncludedFiles.push_back(MString(resolvedKey.data(), resolvedKey.size(), m_arena));
+    m_includeSpellings.emplace_back(includePath.data(), includePath.size(), m_arena);
 
     const usize startOffset = outProcessed.size();
     outProcessed.append(s_IncludePushMarker.data(), s_IncludePushMarker.size());
@@ -252,6 +254,7 @@ b8 PreprocessorIncludes::processExternalModule(
     m_includedSet.emplace(MString(resolvedKey.data(), resolvedKey.size(), m_arena), true);
     const usize fileIndex = m_resolvedIncludedFiles.size();
     m_resolvedIncludedFiles.push_back(MString(resolvedKey.data(), resolvedKey.size(), m_arena));
+    m_includeSpellings.emplace_back(trimmedPath.data(), trimmedPath.size(), m_arena);
 
     if(!outProcessed.empty() && outProcessed.back() != '\n')
         outProcessed.append("\r\n");

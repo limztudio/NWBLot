@@ -327,6 +327,8 @@ b8 CallableArgumentChecker::check(
             arg->wrapInNotNull = true;
         if(builtinFnInfo && builtinFnInfo->wrapsFormatArgs && i >= builtinFnInfo->minArity)
             m_checker.markFormatArgWrap(ownerClass, &method, *arg, scope, false);
+        if(!m_checker.checkSimdRegisterInput(ownerClass, method, scope, expectedParamType, *arg, errors))
+            ok = false;
         m_checker.markSimdResultWrapperAdaptation(expectedParamTypeRef, *arg);
         if(builtinFnInfo && (builtinFnInfo->returnRule == BuiltinFunctionReturnRule::PromoteSimd || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::MatrixMultiply || builtinFnInfo->rejectsSimdStorage)){
             const MStringView actualArgType = m_checker.inferExprBaseType(ownerClass, &method, *arg, scope);

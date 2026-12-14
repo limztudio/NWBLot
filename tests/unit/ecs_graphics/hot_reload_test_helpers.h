@@ -434,8 +434,10 @@ public:
                 return;
         }
         m_initialized = m_graphics.initHeadless();
-        if(m_initialized)
-            recordDevice();
+        if(m_initialized){
+            if(const auto selected = m_graphics.getSelectedAdapterInfo(); selected.has_value())
+                recordDevice(selected.value());
+        }
     }
 
     ~HeadlessGraphicsRuntimeFixture()noexcept{
@@ -451,26 +453,45 @@ public:
     [[nodiscard]] Core::GraphicsRuntime& graphics()noexcept{ return m_graphics; }
     [[nodiscard]] Core::GraphicsBackend::Device& device()const noexcept{ return m_graphics.getDevice(); }
 
+    [[nodiscard]] b8 recordAdapterInventory(){
+        const auto adapters = m_graphics.enumerateAdapters();
+        if(!adapters.has_value() || adapters.value().empty())
+            return false;
+        Array<char, s_UsizeDecimalDigitCount> text{};
+        RecordTestProperty("adapter_count", FormatDecimal(adapters.value().size(), text));
+        for(usize i = 0u; i < adapters.value().size(); ++i){
+            AString<Core::Alloc::GlobalArena> prefix("adapter_", m_arena);
+            AppendUnsignedDecimal(prefix, i);
+            prefix.push_back('_');
+            recordDevice(adapters.value()[i], prefix);
+        }
+        return true;
+    }
+
 
 private:
-    void recordDevice(){
-        const auto selected = m_graphics.getSelectedAdapterInfo();
-        if(!selected.has_value())
-            return;
-        const auto& info = selected.value();
-        const auto recordNumber = [](const AStringView key, const u32 value){
-            Array<char, s_UsizeDecimalDigitCount> text{};
-            RecordTestProperty(key, FormatDecimal(value, text));
+    void recordDevice(const Core::AdapterInfo& info, const AStringView prefix = {}){
+        const auto record = [&](const AStringView key, const AStringView value){
+            if(prefix.empty()){
+                RecordTestProperty(key, value);
+                return;
+            }
+            AString<Core::Alloc::GlobalArena> fullKey(prefix, m_arena);
+            fullKey.append(key);
+            RecordTestProperty(fullKey, value);
         };
-        RecordTestProperty("adapter_name", info.name);
-        RecordTestProperty("driver_name", info.driverName);
+        const auto recordNumber = [&](const AStringView key, const u32 value){
+            Array<char, s_UsizeDecimalDigitCount> text{};
+            record(key, FormatDecimal(value, text));
+        };
+        record("adapter_name", info.name);
+        record("driver_name", info.driverName);
         recordNumber("vendor_id", info.vendorID);
         recordNumber("device_id", info.deviceID);
         recordNumber("driver_id", info.driverID);
         recordNumber("driver_version", info.driverVersion);
         recordNumber("software", info.isSoftware);
         recordNumber("translation", info.isTranslation);
-        recordNumber("wave_size", m_graphics.queryWaveLaneCount());
         AString<Core::Alloc::GlobalArena> uuid(m_arena);
         AString<Core::Alloc::GlobalArena> luid(m_arena);
         if(info.hasUUID){
@@ -481,8 +502,12 @@ private:
             for(const u8 byte : info.luid)
                 AppendHexByte(byte, luid);
         }
-        RecordTestProperty("uuid", uuid);
-        RecordTestProperty("luid", luid);
+        record("uuid", uuid);
+        record("luid", luid);
+        if(!prefix.empty())
+            return;
+        recordNumber("wave_size", m_graphics.queryWaveLaneCount());
+        recordNumber("shader_float64", m_graphics.queryFeatureSupport(Core::Feature::ShaderFloat64));
 
         const AdhdDispatchProfile& profile = m_graphics.adhdDispatchProfile();
         if(profile.calibrated){

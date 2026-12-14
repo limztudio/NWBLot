@@ -28,7 +28,7 @@ namespace __hidden_vulkan_shader{
     return binary && binarySize != 0u && (binarySize & s_SpirvWordAlignmentMask) == 0u;
 }
 
-[[nodiscard]] Expected<Vector<u32, Alloc::GlobalArena>> BuildValidatedSpirvWords(const void* binary, const usize binarySize, Alloc::GlobalArena& arena){
+[[nodiscard]] Expected<Vector<u32, Alloc::GlobalArena>> BuildValidatedSpirvWords(const void* binary, const usize binarySize, Alloc::GlobalArena& arena, b8& requiresFloat64){
     Vector<u32, Alloc::GlobalArena> words(arena);
 
     if(!IsValidSpirvBytecodeShape(binary, binarySize))
@@ -38,7 +38,7 @@ namespace __hidden_vulkan_shader{
     words.resize(wordCount);
     FOUNDATION_MEMCPY(words.data(), binarySize, binary, binarySize);
 
-    if(!ValidateAndNormalizeSpirvStorageAccess(words)){
+    if(!ValidateAndNormalizeSpirvModule(words, requiresFloat64)){
         return MakeUnexpected(Failure{});
     }
 
@@ -112,9 +112,14 @@ Expected<ShaderHandle> Device::createShader(const ShaderDesc& d, const void* bin
     if(!shader)
         return MakeUnexpected(Failure{});
     shader->m_desc = d;
-    auto words = __hidden_vulkan_shader::BuildValidatedSpirvWords(binary, binarySize, m_context.objectArena);
+    b8 requiresFloat64 = false;
+    auto words = __hidden_vulkan_shader::BuildValidatedSpirvWords(binary, binarySize, m_context.objectArena, requiresFloat64);
     if(!words){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Invalid shader bytecode payload"));
+        return MakeUnexpected(Failure{});
+    }
+    if(requiresFloat64 && !supportsShaderFloat64()){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Shader '{}' requires shaderFloat64 on a device without double-precision support"), ConvertString(d.entryName));
         return MakeUnexpected(Failure{});
     }
     shader->m_spirvWords = Move(*words);

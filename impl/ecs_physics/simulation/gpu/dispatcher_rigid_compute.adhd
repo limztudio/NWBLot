@@ -105,6 +105,31 @@ b8 DispatchSolverFinalizeBodiesKernel(
     );
 }
 
+b8 DispatchNarrowphaseProfile<const PhysicsNarrowphaseProfile Profile>(
+    mut GpuKernelCommandContext ctx,
+    in PhysicsCollisionBufferGroup buffers,
+    in GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+    in u32 indirectSlot,
+    in u32 maxPairs
+){
+    return GpuDispatchIndirect(
+        ctx,
+        NarrowphasePipeline<Profile>,
+        buffers.indirectArgsBuffer,
+        GpuIndirectSlotByteOffset(indirectSlot),
+        maxPairs,
+        s_SpeculativeDistance,
+        buffers.bodyPoses,
+        buffers.meshNodes,
+        buffers.shapes,
+        buffers.meshTris,
+        pairs,
+        buffers.geomArena,
+        buffers.manifolds,
+        buffers.countersRaw
+    );
+}
+
 b8 RecordGpuBroadphaseAndNarrowphaseCore(
     mut GpuKernelCommandContext ctx,
     in PhysicsCollisionBufferGroup buffers,
@@ -122,7 +147,7 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
     in VectorSingle lbvhInvExtent,
     in b8 useGpuLbvhBounds,
     in b8 skipBroadphaseBuild,
-    in b8 hasComplexShapes
+    in PhysicsNarrowphaseProfiles profiles
 ){
     const b8 useSpatialHash = !useLbvh && (shapeCount > 64u);
 
@@ -248,80 +273,10 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
     if(!GpuDispatch(ctx, BroadphaseFinalizeIndirectKernel, 1u, buffers.countersRaw, buffers.indirectArgs, maxPairs))
         return false;
 
-    b8 lastOk = GpuDispatchIndirect(
-        ctx,
-        NarrowphasePipeline<PhysicsNarrowphaseProfile::Primitive>,
-        buffers.indirectArgsBuffer,
-        GpuIndirectSlotByteOffset(s_GpuBpIndirectPrimSlot),
-        maxPairs,
-        s_SpeculativeDistance,
-        buffers.bodyPoses,
-        buffers.meshNodes,
-        buffers.shapes,
-        buffers.meshTris,
-        buffers.pairs,
-        buffers.geomArena,
-        buffers.manifolds,
-        buffers.countersRaw
-    );
-    if(!lastOk)
-        return false;
-
-    if(hasComplexShapes){
-        if(!GpuDispatchIndirect(
-            ctx,
-            NarrowphasePipeline<PhysicsNarrowphaseProfile::Complex>,
-            buffers.indirectArgsBuffer,
-            GpuIndirectSlotByteOffset(s_GpuBpIndirectComplexSlot),
-            maxPairs,
-            s_SpeculativeDistance,
-            buffers.bodyPoses,
-            buffers.meshNodes,
-            buffers.shapes,
-            buffers.meshTris,
-            buffers.pairs,
-            buffers.geomArena,
-            buffers.manifolds,
-            buffers.countersRaw
-        ))
-            return false;
-
-        if(!GpuDispatchIndirect(
-            ctx,
-            NarrowphasePipeline<PhysicsNarrowphaseProfile::Mesh>,
-            buffers.indirectArgsBuffer,
-            GpuIndirectSlotByteOffset(s_GpuBpIndirectMeshSlot),
-            maxPairs,
-            s_SpeculativeDistance,
-            buffers.bodyPoses,
-            buffers.meshNodes,
-            buffers.shapes,
-            buffers.meshTris,
-            buffers.surfacePairs,
-            buffers.geomArena,
-            buffers.manifolds,
-            buffers.countersRaw
-        ))
-            return false;
-        lastOk = GpuDispatchIndirect(
-            ctx,
-            NarrowphasePipeline<PhysicsNarrowphaseProfile::Terrain>,
-            buffers.indirectArgsBuffer,
-            GpuIndirectSlotByteOffset(s_GpuBpIndirectTerrainSlot),
-            maxPairs,
-            s_SpeculativeDistance,
-            buffers.bodyPoses,
-            buffers.meshNodes,
-            buffers.shapes,
-            buffers.meshTris,
-            buffers.surfacePairs,
-            buffers.geomArena,
-            buffers.manifolds,
-            buffers.countersRaw
-        );
-    }
-
-    return lastOk;
+    return (!profiles.contains(s_GpuPrimitiveBucket) || DispatchNarrowphaseProfile<PhysicsNarrowphaseProfile::Primitive>(ctx, buffers, buffers.pairs, s_GpuBpIndirectPrimSlot, maxPairs))
+        && (!profiles.contains(s_GpuComplexBucket) || DispatchNarrowphaseProfile<PhysicsNarrowphaseProfile::Complex>(ctx, buffers, buffers.pairs, s_GpuBpIndirectComplexSlot, maxPairs))
+        && (!profiles.contains(s_GpuMeshBucket) || DispatchNarrowphaseProfile<PhysicsNarrowphaseProfile::Mesh>(ctx, buffers, buffers.surfacePairs, s_GpuBpIndirectMeshSlot, maxPairs))
+        && (!profiles.contains(s_GpuTerrainBucket) || DispatchNarrowphaseProfile<PhysicsNarrowphaseProfile::Terrain>(ctx, buffers, buffers.surfacePairs, s_GpuBpIndirectTerrainSlot, maxPairs));
 }
 
 class PhysicsBulletToiComputeParams{
@@ -535,7 +490,7 @@ class PhysicsResidentFullStepComputeParams{
     public b8 enableBlockSolver = false;
     public b8 enableSoftening = false;
     public b8 enableSleep = true;
-    public b8 hasComplexShapes = false;
+    public PhysicsNarrowphaseProfiles narrowphase;
     public b8 useLbvh = false;
     public b8 uploadCollision = true;
     public b8 hasJointAux = false;
@@ -889,7 +844,7 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             VectorSingle(1.0f),
             true,
             false,
-            params.hasComplexShapes
+            params.narrowphase
         ))
             return false;
     }

@@ -1395,12 +1395,12 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     out.append(" && ");
                 }
                 if(explicitThreshold){
-                    out.append("::GpuSpanDetail::BelowCpuThreshold(__adhd_gf_total, ");
+                    out.append("(::GpuSpanDetail::BelowCpuThreshold(__adhd_gf_total, ");
                     emitExpr(out, *stmt.gpuCpuThresholdExpr);
-                    out.append(")");
+                    out.append(") || __adhd_launch.requiresCpu())");
                 }
                 else{
-                    out.append("::AdhdDispatchCost::For(__adhd_gf_cmd, ").append(stmt.gpuForUsesGraphPass ? "true)" : "false)");
+                    out.append("__adhd_launch.cost(__adhd_gf_cmd, ").append(stmt.gpuForUsesGraphPass ? "true)" : "false)");
                     for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
                         const Expr* arg = stmt.arguments[ai];
                         if(!arg)
@@ -1670,11 +1670,17 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     out.append("__adhd_gf_ran = true;\r\n");
                 }
                 emitIndent(out, indent + 1u);
-                out.append("}\r\n");
+                out.append("} else if(__adhd_launch.requiresCpu()){\r\n");
+                emitIndent(out, indent + 2u);
+                out.append("::AdhdRejectLaunch(__adhd_gf_target);\r\n");
                 if(dependentKernel){
+                    emitIndent(out, indent + 2u);
+                    out.append("__adhd_gf_ran = true;\r\n");
                     emitIndent(out, indent + 1u);
                     out.append("}\r\n");
                 }
+                emitIndent(out, indent + 1u);
+                out.append("}\r\n");
                 emitIndent(out, indent + 1u);
                 out.append(dependentKernel ? "if(!__adhd_gf_ran){\r\n" : "else{\r\n");
                 emitGpuDispatch(indent + 2u);

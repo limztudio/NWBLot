@@ -261,7 +261,6 @@ public:
         , m_shaderOnlyDecls(arena)
         , m_cpuOnlyDecls(arena)
         , m_cpuReachableDecls(arena)
-        , m_importedShaderOnlyFiles(arena)
     {}
 
 
@@ -323,7 +322,6 @@ private:
         m_shaderOnlyDecls.clear();
         m_cpuOnlyDecls.clear();
         m_cpuReachableDecls.clear();
-        m_importedShaderOnlyFiles.clear();
         for(EnumDecl* e : m_unit.enums){
             if(e){
                 e->isGpuReachable = false;
@@ -2221,67 +2219,6 @@ private:
     }
 
     void computeIntrinsicallyShaderOnly(){
-        m_importedShaderOnlyFiles.clear();
-        MStringMap<u8> directSeamlessEntryFiles(m_arena);
-        const auto recordSeamlessOrCpuEntryFile = [&](const MStringView srcFile){
-            if(!srcFile.empty())
-                directSeamlessEntryFiles.emplace(MString(srcFile.data(), srcFile.size(), m_arena), 1u);
-        };
-        for(const EnumDecl* e : m_unit.enums){
-            if(e && e->isImported && isCpuOnlyDeclPtr(e))
-                recordSeamlessOrCpuEntryFile(e->importedSourceFile);
-        }
-        for(const TypeAliasDecl* a : m_unit.typeAliases){
-            if(a && a->isImported && isCpuOnlyDeclPtr(a))
-                recordSeamlessOrCpuEntryFile(a->importedSourceFile);
-        }
-        for(const Stmt* gc : m_unit.globalConstants){
-            if(gc && gc->isImported && isCpuOnlyDeclPtr(gc))
-                recordSeamlessOrCpuEntryFile(gc->importedSourceFile);
-        }
-        for(const InterfaceDecl* i : m_unit.interfaces){
-            if(i && i->isImported && isCpuOnlyDeclPtr(i))
-                recordSeamlessOrCpuEntryFile(i->importedSourceFile);
-        }
-        for(const ClassDecl* cls : m_unit.classes){
-            if(!cls || !cls->isImported || cls->isExtern || cls->importedSourceFile.empty())
-                continue;
-            const b8 isSeamlessOrHostComponent = cls->isGpuPipeline
-                || !cls->assetTypeName.empty()
-                || !cls->componentTypeName.empty()
-                || !cls->systemTypeName.empty()
-                || !cls->subsystemTypeName.empty()
-                || cls->isReflect
-                || cls->isSerialize
-                || isCpuOnlyDeclPtr(cls);
-            b8 hasCpuOnlyMethod = isSeamlessOrHostComponent;
-            if(!hasCpuOnlyMethod){
-                for(const MethodDecl* m : cls->methods){
-                    if(m && isCpuOnlyDeclPtr(m)){
-                        hasCpuOnlyMethod = true;
-                        break;
-                    }
-                }
-            }
-            if(hasCpuOnlyMethod)
-                recordSeamlessOrCpuEntryFile(cls->importedSourceFile);
-        }
-        for(const MethodDecl* fn : m_unit.freeFunctions){
-            if(fn && fn->isImported && !fn->importedSourceFile.empty() && (fn->isGpuKernel || isCpuOnlyDeclPtr(fn)))
-                recordSeamlessOrCpuEntryFile(fn->importedSourceFile);
-        }
-        const auto recordImportedShaderOnlyFile = [&](const MStringView srcFile, b8& iterChanged){
-            if(srcFile.empty() || directSeamlessEntryFiles.find(srcFile) != directSeamlessEntryFiles.end())
-                return;
-            if(m_importedShaderOnlyFiles.find(srcFile) == m_importedShaderOnlyFiles.end()){
-                m_importedShaderOnlyFiles.emplace(MString(srcFile.data(), srcFile.size(), m_arena), 1u);
-                iterChanged = true;
-            }
-        };
-        const auto isFromImportedShaderOnlyFile = [&](const MStringView srcFile)noexcept -> b8{
-            return !srcFile.empty() && m_importedShaderOnlyFiles.find(srcFile) != m_importedShaderOnlyFiles.end();
-        };
-
         b8 changed = true;
         for(EnumDecl* e : m_unit.enums){
             if(e && e->isExtern && e->isSlangExtern && !e->isCppExtern())
@@ -2300,13 +2237,8 @@ private:
                 m_shaderOnlyDecls.insert(i);
         }
         for(ShaderGlobalDecl* sg : m_unit.shaderGlobals){
-            if(sg){
+            if(sg)
                 m_shaderOnlyDecls.insert(sg);
-                if(sg->isImported){
-                    b8 unusedChanged = false;
-                    recordImportedShaderOnlyFile(sg->importedSourceFile, unusedChanged);
-                }
-            }
         }
         for(MethodDecl* fn : m_unit.freeFunctions){
             if(!fn)
@@ -2539,68 +2471,6 @@ private:
                     }
                 }
                 if(fnShaderOnly)
-                    markIntrinsicShaderOnly(fn, changed);
-            }
-
-            for(const EnumDecl* e : m_unit.enums){
-                if(e && e->isImported && !e->isExtern && isShaderOnlyDeclPtr(e))
-                    recordImportedShaderOnlyFile(e->importedSourceFile, changed);
-            }
-            for(const TypeAliasDecl* a : m_unit.typeAliases){
-                if(a && a->isImported && !a->isExtern && isShaderOnlyDeclPtr(a))
-                    recordImportedShaderOnlyFile(a->importedSourceFile, changed);
-            }
-            for(const Stmt* gc : m_unit.globalConstants){
-                if(gc && gc->isImported && !gc->isExtern && isShaderOnlyDeclPtr(gc))
-                    recordImportedShaderOnlyFile(gc->importedSourceFile, changed);
-            }
-            for(const InterfaceDecl* i : m_unit.interfaces){
-                if(i && i->isImported && !i->isExtern && isShaderOnlyDeclPtr(i))
-                    recordImportedShaderOnlyFile(i->importedSourceFile, changed);
-            }
-            for(const ClassDecl* cls : m_unit.classes){
-                if(!cls || !cls->isImported || cls->isExtern || cls->isGpuPipeline)
-                    continue;
-                if(isShaderOnlyDeclPtr(cls))
-                    recordImportedShaderOnlyFile(cls->importedSourceFile, changed);
-                for(const MethodDecl* m : cls->methods){
-                    if(m && !m->isExtern && isShaderOnlyDeclPtr(m))
-                        recordImportedShaderOnlyFile(cls->importedSourceFile, changed);
-                }
-            }
-            for(const MethodDecl* fn : m_unit.freeFunctions){
-                if(fn && fn->isImported && !fn->isExtern && isShaderOnlyDeclPtr(fn))
-                    recordImportedShaderOnlyFile(fn->importedSourceFile, changed);
-            }
-
-            for(EnumDecl* e : m_unit.enums){
-                if(e && e->isImported && !e->isExtern && !isShaderOnlyDeclPtr(e) && !isCpuOnlyDeclPtr(e) && isFromImportedShaderOnlyFile(e->importedSourceFile))
-                    markIntrinsicShaderOnly(e, changed);
-            }
-            for(TypeAliasDecl* a : m_unit.typeAliases){
-                if(a && a->isImported && !a->isExtern && !isShaderOnlyDeclPtr(a) && !isCpuOnlyDeclPtr(a) && isFromImportedShaderOnlyFile(a->importedSourceFile))
-                    markIntrinsicShaderOnly(a, changed);
-            }
-            for(Stmt* gc : m_unit.globalConstants){
-                if(gc && gc->isImported && !gc->isExtern && !isShaderOnlyDeclPtr(gc) && !isCpuOnlyDeclPtr(gc) && isFromImportedShaderOnlyFile(gc->importedSourceFile))
-                    markIntrinsicShaderOnly(gc, changed);
-            }
-            for(InterfaceDecl* i : m_unit.interfaces){
-                if(i && i->isImported && !i->isExtern && !isShaderOnlyDeclPtr(i) && !isCpuOnlyDeclPtr(i) && isFromImportedShaderOnlyFile(i->importedSourceFile))
-                    markIntrinsicShaderOnly(i, changed);
-            }
-            for(ClassDecl* cls : m_unit.classes){
-                if(!cls || !cls->isImported || cls->isExtern || cls->isGpuPipeline || isCpuOnlyDeclPtr(cls) || !isFromImportedShaderOnlyFile(cls->importedSourceFile))
-                    continue;
-                if(!isShaderOnlyDeclPtr(cls))
-                    markIntrinsicShaderOnly(cls, changed);
-                for(MethodDecl* m : cls->methods){
-                    if(m && !m->isExtern && !isShaderOnlyDeclPtr(m) && !isCpuOnlyDeclPtr(m))
-                        markIntrinsicShaderOnly(m, changed);
-                }
-            }
-            for(MethodDecl* fn : m_unit.freeFunctions){
-                if(fn && fn->isImported && !fn->isExtern && !isShaderOnlyDeclPtr(fn) && !isCpuOnlyDeclPtr(fn) && isFromImportedShaderOnlyFile(fn->importedSourceFile))
                     markIntrinsicShaderOnly(fn, changed);
             }
         }
@@ -3351,20 +3221,17 @@ private:
     }
 
     void finalizeGpuOnly(){
-        const auto isImportedFromShaderOnlyFile = [&](const MStringView srcFile)noexcept -> b8{
-            return !srcFile.empty() && m_importedShaderOnlyFiles.find(srcFile) != m_importedShaderOnlyFiles.end();
-        };
         for(EnumDecl* e : m_unit.enums){
             if(!e || e->isExtern)
                 continue;
-            if(e->isImported && (isShaderOnlyDeclPtr(e) || (!isCpuOnlyDeclPtr(e) && isImportedFromShaderOnlyFile(e->importedSourceFile))))
+            if(e->isImported && isShaderOnlyDeclPtr(e))
                 e->isGpuOnly = true;
         }
         for(TypeAliasDecl* a : m_unit.typeAliases){
             if(!a || a->isExtern)
                 continue;
             if(a->isImported){
-                if(isShaderOnlyDeclPtr(a) || (!isCpuOnlyDeclPtr(a) && isImportedFromShaderOnlyFile(a->importedSourceFile)))
+                if(isShaderOnlyDeclPtr(a))
                     a->isGpuOnly = true;
             }
             else if(!isCpuReachable(a) && isShaderOnlyDeclPtr(a) && !isCpuOnlyDeclPtr(a)){
@@ -3375,7 +3242,7 @@ private:
             if(!gc || gc->isExtern)
                 continue;
             if(gc->isImported){
-                if(gc->isSpecConst || isShaderOnlyDeclPtr(gc) || (!isCpuOnlyDeclPtr(gc) && isImportedFromShaderOnlyFile(gc->importedSourceFile)))
+                if(gc->isSpecConst || isShaderOnlyDeclPtr(gc))
                     gc->isGpuOnly = true;
             }
             else if(gc->isSpecConst || (!isCpuReachable(gc) && isShaderOnlyDeclPtr(gc) && !isCpuOnlyDeclPtr(gc))){
@@ -3386,7 +3253,7 @@ private:
             if(!i || i->isExtern)
                 continue;
             if(i->isImported){
-                if(isShaderOnlyDeclPtr(i) || (!isCpuOnlyDeclPtr(i) && isImportedFromShaderOnlyFile(i->importedSourceFile))){
+                if(isShaderOnlyDeclPtr(i)){
                     i->isGpuOnly = true;
                     for(MethodDecl* m : i->methods){
                         if(m)
@@ -3406,7 +3273,7 @@ private:
             if(!cls || cls->isExtern)
                 continue;
             if(cls->isImported){
-                if(cls->isGpuPipeline || isShaderOnlyDeclPtr(cls) || (!isCpuOnlyDeclPtr(cls) && isImportedFromShaderOnlyFile(cls->importedSourceFile))){
+                if(cls->isGpuPipeline || isShaderOnlyDeclPtr(cls)){
                     cls->isGpuOnly = true;
                     for(MethodDecl* m : cls->methods){
                         if(m)
@@ -3415,7 +3282,7 @@ private:
                 }
                 else{
                     for(MethodDecl* m : cls->methods){
-                        if(m && !m->isExtern && (isShaderOnlyDeclPtr(m) || (!isCpuOnlyDeclPtr(m) && isImportedFromShaderOnlyFile(m->importedSourceFile))))
+                        if(m && !m->isExtern && isShaderOnlyDeclPtr(m))
                             m->isGpuOnly = true;
                     }
                 }
@@ -3441,7 +3308,7 @@ private:
             if(!fn || fn->isExtern)
                 continue;
             if(fn->isImported){
-                if(SymbolTable::IsShaderEntrypoint(*fn) || isShaderOnlyDeclPtr(fn) || (!isCpuOnlyDeclPtr(fn) && isImportedFromShaderOnlyFile(fn->importedSourceFile)))
+                if(SymbolTable::IsShaderEntrypoint(*fn) || isShaderOnlyDeclPtr(fn))
                     fn->isGpuOnly = true;
             }
             else if(SymbolTable::IsShaderEntrypoint(*fn) || fn->isSynthesizedGpuHelper){
@@ -3485,8 +3352,44 @@ private:
         if(m_unit.includedAdhdFiles.empty())
             return;
 
+        MStringMap<b8> shaderOnlyFragments(m_arena);
+        b8 importsMayPruneIncludes = !m_unit.injectedModuleResolvedKeys.empty();
+        const auto recordFragment = [&](const MStringView key, const b8 gpuOnly, const b8 hostEntry = false){
+            if(key.empty())
+                return;
+            importsMayPruneIncludes |= gpuOnly;
+            const b8 shaderOnly = gpuOnly && !hostEntry;
+            const auto it = shaderOnlyFragments.find(key);
+            if(it == shaderOnlyFragments.end())
+                shaderOnlyFragments.emplace(MString(key.data(), key.size(), m_arena), shaderOnly);
+            else if(!shaderOnly)
+                it.value() = false;
+        };
+        const auto recordDeclarations = [&](const auto& declarations){
+            for(const auto* decl : declarations){
+                if(decl && decl->isImported && !decl->isExtern)
+                    recordFragment(decl->importedSourceFile, decl->isGpuOnly);
+            }
+        };
+        recordDeclarations(m_unit.enums);
+        recordDeclarations(m_unit.typeAliases);
+        recordDeclarations(m_unit.globalConstants);
+        recordDeclarations(m_unit.interfaces);
+        for(const ClassDecl* cls : m_unit.classes){
+            if(cls && cls->isImported && !cls->isExtern)
+                recordFragment(cls->importedSourceFile, cls->isGpuOnly, cls->isGpuPipeline);
+        }
+        for(const MethodDecl* fn : m_unit.freeFunctions){
+            if(fn && fn->isImported && !fn->isExtern)
+                recordFragment(fn->importedSourceFile, fn->isGpuOnly, fn->isGpuKernel);
+        }
+        for(const ShaderGlobalDecl* sg : m_unit.shaderGlobals){
+            if(sg && sg->isImported)
+                recordFragment(sg->importedSourceFile, true);
+        }
         const auto isImportedShaderOnlyFragment = [&](const MStringView resolvedKey) -> b8{
-            return !resolvedKey.empty() && m_importedShaderOnlyFiles.find(resolvedKey) != m_importedShaderOnlyFiles.end();
+            const auto it = shaderOnlyFragments.find(resolvedKey);
+            return it != shaderOnlyFragments.end() && it.value();
         };
         const auto isInjectedModuleKey = [&](const MStringView resolvedKey)noexcept -> b8{
             if(resolvedKey.empty())
@@ -3600,19 +3503,6 @@ private:
                     canonicalByResolvedKey.emplace(MString(keyView.data(), keyView.size(), m_arena), MStringView(entry.canonicalPath.data(), entry.canonicalPath.size()));
             }
         }
-        MStringMap<MStringView> topIncByResolvedKey(m_arena);
-        MStringMap<MStringView> topResolvedKeyByTopInc(m_arena);
-        for(usize i = 0u; i < m_unit.includedAdhdFiles.size() && i < m_unit.includedAdhdResolvedKeys.size(); ++i){
-            const MString& key = m_unit.includedAdhdResolvedKeys[i];
-            if(!key.empty()){
-                const MStringView keyView(key.data(), key.size());
-                const MStringView topView(m_unit.includedAdhdFiles[i].data(), m_unit.includedAdhdFiles[i].size());
-                if(topIncByResolvedKey.find(keyView) == topIncByResolvedKey.end())
-                    topIncByResolvedKey.emplace(MString(keyView.data(), keyView.size(), m_arena), topView);
-                if(topResolvedKeyByTopInc.find(topView) == topResolvedKeyByTopInc.end())
-                    topResolvedKeyByTopInc.emplace(MString(topView.data(), topView.size(), m_arena), keyView);
-            }
-        }
         MStringMap<u8> emittedCppIncludes(m_arena);
         const auto emitUniqueCppInclude = [&](const MStringView path){
             if(path.empty())
@@ -3625,15 +3515,12 @@ private:
 
         const b8 pruneUnusedGpuIncludes = (hasGpuEntrypoint || hasLocalGpuOnly) && !hasHostCallable;
         if(!pruneUnusedGpuIncludes){
-            b8 skippedAnyShaderOnlyInclude = false;
             for(usize i = 0u; i < m_unit.includedAdhdFiles.size(); ++i){
                 const MStringView resolvedKey = (i < m_unit.includedAdhdResolvedKeys.size())
                     ? MStringView(m_unit.includedAdhdResolvedKeys[i].data(), m_unit.includedAdhdResolvedKeys[i].size())
                     : MStringView{};
-                if(isImportedShaderOnlyFragment(resolvedKey) || isInjectedModuleKey(resolvedKey)){
-                    skippedAnyShaderOnlyInclude = true;
+                if(isImportedShaderOnlyFragment(resolvedKey) || isInjectedModuleKey(resolvedKey))
                     continue;
-                }
                 MStringView includePath(m_unit.includedAdhdFiles[i].data(), m_unit.includedAdhdFiles[i].size());
                 if(!resolvedKey.empty()){
                     if(const auto canonIt = canonicalByResolvedKey.find(resolvedKey); canonIt != canonicalByResolvedKey.end())
@@ -3641,20 +3528,16 @@ private:
                 }
                 emitUniqueCppInclude(includePath);
             }
-            if(!skippedAnyShaderOnlyInclude)
+            if(!importsMayPruneIncludes)
                 return;
         }
 
         MStringMap<u8> neededResolvedFiles(m_arena);
-        MStringMap<MStringView> fallbackTopByResolvedFile(m_arena);
         HashSet<const void*, MetaArena> visitedDecls(m_arena);
         HashSet<const void*, MetaArena> inlinedCpuHelpers(m_arena);
-        auto markNeededInclude = [&](const MStringView topInc, const MStringView srcFile){
-            if(!srcFile.empty()){
+        auto markNeededInclude = [&](const MStringView srcFile){
+            if(!srcFile.empty() && neededResolvedFiles.find(srcFile) == neededResolvedFiles.end())
                 neededResolvedFiles.emplace(MString(srcFile.data(), srcFile.size(), m_arena), 1u);
-                if(!topInc.empty() && fallbackTopByResolvedFile.find(srcFile) == fallbackTopByResolvedFile.end())
-                    fallbackTopByResolvedFile.emplace(MString(srcFile.data(), srcFile.size(), m_arena), topInc);
-            }
         };
         auto markConstIdentNeeded = [&](const auto& markDeclFn, const MStringView name) -> void{
             if(name.empty())
@@ -3672,7 +3555,7 @@ private:
             case DeclKind::EnumType:{
                 const EnumDecl* e = static_cast<const EnumDecl*>(ptr);
                 if(e->isImported)
-                    markNeededInclude(e->importedTopInclude, e->importedSourceFile);
+                    markNeededInclude(e->importedSourceFile);
                 for(const EnumEntry& entry : e->entries){
                     if(entry.valueExpr)
                         visitExpr(*entry.valueExpr, false, forward);
@@ -3682,7 +3565,7 @@ private:
             case DeclKind::TypeAlias:{
                 const TypeAliasDecl* a = static_cast<const TypeAliasDecl*>(ptr);
                 if(a->isImported)
-                    markNeededInclude(a->importedTopInclude, a->importedSourceFile);
+                    markNeededInclude(a->importedSourceFile);
                 visitTemplateParams(a->templateParams, forward);
                 if(a->aliasedType)
                     visitTypeRef(*a->aliasedType, forward);
@@ -3691,14 +3574,14 @@ private:
             case DeclKind::GlobalConst:{
                 const Stmt* gc = static_cast<const Stmt*>(ptr);
                 if(gc->isImported)
-                    markNeededInclude(gc->importedTopInclude, gc->importedSourceFile);
+                    markNeededInclude(gc->importedSourceFile);
                 visitStmt(*gc, false, forward);
                 break;
             }
             case DeclKind::Interface:{
                 const InterfaceDecl* iface = static_cast<const InterfaceDecl*>(ptr);
                 if(iface->isImported)
-                    markNeededInclude(iface->importedTopInclude, iface->importedSourceFile);
+                    markNeededInclude(iface->importedSourceFile);
                 visitTemplateParams(iface->templateParams, forward);
                 for(const TypeRef* base : iface->baseInterfaces){
                     if(base) visitTypeRef(*base, forward);
@@ -3711,7 +3594,7 @@ private:
             case DeclKind::Class:{
                 const ClassDecl* cls = static_cast<const ClassDecl*>(ptr);
                 if(cls->isImported)
-                    markNeededInclude(cls->importedTopInclude, cls->importedSourceFile);
+                    markNeededInclude(cls->importedSourceFile);
                 for(const ClassDecl::GpuPipelineStageBorrow& borrow : cls->borrowedStages){
                     if(borrow.resolvedTarget)
                         self(self, borrow.resolvedTarget, DeclKind::Class);
@@ -3733,7 +3616,7 @@ private:
             case DeclKind::Method:{
                 const MethodDecl* fn = static_cast<const MethodDecl*>(ptr);
                 if(fn->isImported && inlinedCpuHelpers.find(fn) == inlinedCpuHelpers.end())
-                    markNeededInclude(fn->importedTopInclude, fn->importedSourceFile);
+                    markNeededInclude(fn->importedSourceFile);
                 visitCallableSignature(*fn, forward);
                 for(const Stmt* s : fn->body){
                     if(s) visitStmt(*s, false, forward);
@@ -3873,13 +3756,19 @@ private:
             if(cls && !cls->isImported && !cls->isExtern && cls->isGpuPipeline && cls->templateParams.empty())
                 visitPipeline(*cls, nullptr);
         }
+        for(const ClassTemplateInstantiation* inst : m_unit.templateInstantiations){
+            if(!inst || inst->isImported || !inst->templateDecl || inst->templateDecl->isGpuOnly)
+                continue;
+            visitNeeded(inst->templateDecl, DeclKind::Class);
+            visitTemplateArgs(inst->templateArgs);
+        }
         for(const GpuTemplateInstantiation* inst : m_unit.gpuTemplateInstantiations){
             if(!inst || inst->isImported)
                 continue;
             if(inst->templateKernel && inst->templateKernel->isImported)
-                markNeededInclude(inst->templateKernel->importedTopInclude, inst->templateKernel->importedSourceFile);
+                markNeededInclude(inst->templateKernel->importedSourceFile);
             if(inst->templatePipeline && inst->templatePipeline->isImported)
-                markNeededInclude(inst->templatePipeline->importedTopInclude, inst->templatePipeline->importedSourceFile);
+                markNeededInclude(inst->templatePipeline->importedSourceFile);
             visitTemplateArgs(inst->templateArgs);
             if(inst->concreteKernel && inst->templateKernel)
                 visitKernel(*inst->concreteKernel, inst->templateKernel->templateParams, inst->templateArgs);
@@ -3959,22 +3848,7 @@ private:
                 continue;
             if(neededResolvedFiles.find(resolvedKey) == neededResolvedFiles.end())
                 continue;
-            MStringView includePath(entry.canonicalPath.data(), entry.canonicalPath.size());
-            if(includePath.empty()){
-                if(const auto topIt = topIncByResolvedKey.find(resolvedKey); topIt != topIncByResolvedKey.end())
-                    includePath = topIt.value();
-                else if(const auto fallbackIt = fallbackTopByResolvedFile.find(resolvedKey); fallbackIt != fallbackTopByResolvedFile.end()){
-                    const MStringView fbTop = fallbackIt.value();
-                    const auto topKeyIt = topResolvedKeyByTopInc.find(fbTop);
-                    if(topKeyIt == topResolvedKeyByTopInc.end() || (!isImportedShaderOnlyFragment(topKeyIt.value()) && !isInjectedModuleKey(topKeyIt.value())))
-                        includePath = fbTop;
-                    else
-                        includePath = resolvedKey;
-                }
-                else
-                    includePath = resolvedKey;
-            }
-            emitUniqueCppInclude(includePath);
+            emitUniqueCppInclude(entry.canonicalPath);
         }
     }
 
@@ -3986,7 +3860,6 @@ private:
     HashSet<const void*, MetaArena> m_shaderOnlyDecls;
     HashSet<const void*, MetaArena> m_cpuOnlyDecls;
     HashSet<const void*, MetaArena> m_cpuReachableDecls;
-    MStringMap<u8> m_importedShaderOnlyFiles;
 };
 
 
@@ -6277,76 +6150,73 @@ namespace __hidden_adhd_gpu_partition{
 
 };
 
-b8 GpuPartitionAnalyzer::CpuRunnerHasGroupShared(
-    const MethodDecl& callable,
-    const SymbolTable& symbols,
-    const ClassDecl* ownerPipeline
-)noexcept{
-    const MethodDecl* target = ownerPipeline ? FindGpuPipelineStageMethod(*ownerPipeline, "compute") : &callable;
-    if(!target)
+namespace __hidden_adhd_gpu_partition{
+struct Float64Usage{
+    const SymbolTable& symbols;
+    HashSet<const ClassDecl*, MetaArena>& visitedClasses;
+
+
+    [[nodiscard]] static b8 isDouble(const MStringView name)noexcept{
+        if(name.empty())
+            return false;
+        if(name == BuiltinTypeSemantics::Float64ScalarTypeName())
+            return true;
+        if(const auto* vector = FindBuiltinSimdVectorType(name))
+            return vector->xyzScalarType == BuiltinTypeSemantics::Float64ScalarTypeName();
+        if(const auto* matrix = FindBuiltinSimdMatrixType(name))
+            return matrix->isDoubleReg;
+        if(const auto* storage = FindBuiltinUnalignedVectorType(name))
+            return storage->laneScalarType == BuiltinTypeSemantics::Float64ScalarTypeName();
         return false;
-    HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
-    auto scanMethod = [&](const auto& selfMethod, const MethodDecl& m)noexcept -> b8{
-        if(!visited.insert(&m).second)
-            return false;
-        auto hasInExpr = [&](const auto& selfExpr, const Expr& e)noexcept -> b8{
-            if(const MethodDecl* callee = __hidden_adhd_gpu_partition::ResolveCpuRunnerHelper(e, symbols, ownerPipeline); callee && selfMethod(selfMethod, *callee))
-                return true;
-            if(e.lhs && selfExpr(selfExpr, *e.lhs))
-                return true;
-            if(e.rhs && selfExpr(selfExpr, *e.rhs))
-                return true;
-            for(const Expr* arg : e.arguments){
-                if(arg && selfExpr(selfExpr, *arg))
-                    return true;
-            }
-            return false;
-        };
-        auto hasInStmt = [&](const auto& selfStmt, const Stmt& s)noexcept -> b8{
-            if(s.kind == StmtKind::VarDecl && s.isGroupShared)
-                return true;
-            if(s.initStmt && selfStmt(selfStmt, *s.initStmt))
-                return true;
-            if(s.condition && hasInExpr(hasInExpr, *s.condition))
-                return true;
-            if(s.stepExpr && hasInExpr(hasInExpr, *s.stepExpr))
-                return true;
-            if(s.expr && hasInExpr(hasInExpr, *s.expr))
-                return true;
-            for(const Expr* a : s.arguments){
-                if(a && hasInExpr(hasInExpr, *a))
-                    return true;
-            }
-            for(const Stmt* sub : s.statements){
-                if(sub && selfStmt(selfStmt, *sub))
-                    return true;
-            }
-            for(const Stmt* sub : s.elseStatements){
-                if(sub && selfStmt(selfStmt, *sub))
-                    return true;
-            }
-            for(const SwitchCase& sc : s.switchCases){
-                if(sc.matchExpr && hasInExpr(hasInExpr, *sc.matchExpr))
-                    return true;
-                for(const Stmt* sub : sc.statements){
-                    if(sub && selfStmt(selfStmt, *sub))
-                        return true;
-                }
-            }
-            return false;
-        };
-        for(const Stmt* s : m.body){
-            if(s && hasInStmt(hasInStmt, *s))
+    }
+
+    [[nodiscard]] b8 arguments(const Span<const TypeArg> args)const noexcept{
+        for(const TypeArg& arg : args){
+            if(type(arg.type))
                 return true;
         }
         return false;
-    };
-    return scanMethod(scanMethod, *target);
-}
+    }
 
-namespace __hidden_adhd_gpu_partition{
+    [[nodiscard]] b8 type(const TypeRef* ref)const noexcept{
+        if(!ref)
+            return false;
+        const TypeRef* resolved = symbols.unwrapTypeAlias(ref);
+        const TypeRef& actual = resolved ? *resolved : *ref;
+        const MStringView name = symbols.resolveBaseTypeName(actual.name);
+        if(isDouble(name) || arguments(actual.templateArgs))
+            return true;
+        if(const ClassDecl* cls = symbols.findClass(name); cls && !cls->isExtern && visitedClasses.insert(cls).second){
+            for(const FieldDecl* field : cls->fields){
+                if(field && type(field->type))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    [[nodiscard]] b8 operator()(const MethodDecl& method)const noexcept{
+        if(type(method.returnType))
+            return true;
+        for(const ParamDecl& param : method.params){
+            if(type(param.type))
+                return true;
+        }
+        return false;
+    }
+
+    [[nodiscard]] b8 operator()(const Expr& expr)const noexcept{
+        return isDouble(expr.resolvedScalarType) || isDouble(expr.resolvedSimdType) || isDouble(expr.resolvedUnalignedType)
+            || type(expr.targetType) || type(expr.cachedTypeRef) || arguments(expr.callTemplateArgs) || arguments(expr.deducedTemplateArgs);
+    }
+
+    [[nodiscard]] b8 operator()(const Stmt& stmt)const noexcept{
+        return type(stmt.varType) || type(stmt.inferredAutoType);
+    }
+};
+
 template<typename PredT>
-[[nodiscard]] b8 ExprContainsBuiltinImpl(
+[[nodiscard]] b8 ExprMatchesImpl(
     const Expr& expr,
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline,
@@ -6356,7 +6226,7 @@ template<typename PredT>
 )noexcept;
 
 template<typename PredT>
-[[nodiscard]] b8 StmtContainsBuiltinImpl(
+[[nodiscard]] b8 StmtMatchesImpl(
     const Stmt& stmt,
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline,
@@ -6366,7 +6236,7 @@ template<typename PredT>
 )noexcept;
 
 template<typename PredT>
-[[nodiscard]] b8 MethodContainsBuiltinImpl(
+[[nodiscard]] b8 MethodMatchesImpl(
     const MethodDecl& m,
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline,
@@ -6376,15 +6246,19 @@ template<typename PredT>
 )noexcept{
     if(!visitedMethods.insert(&m).second)
         return false;
+    if constexpr(requires{ pred(m); }){
+        if(pred(m))
+            return true;
+    }
     for(const Stmt* s : m.body){
-        if(s && StmtContainsBuiltinImpl(*s, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        if(s && StmtMatchesImpl(*s, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
             return true;
     }
     return false;
 }
 
 template<typename PredT>
-[[nodiscard]] b8 ExprContainsBuiltinImpl(
+[[nodiscard]] b8 ExprMatchesImpl(
     const Expr& expr,
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline,
@@ -6392,29 +6266,35 @@ template<typename PredT>
     const PredT& pred,
     HashSet<const MethodDecl*, MetaArena>& visitedMethods
 )noexcept{
-    if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::Identifier && pred(expr.lhs->text))
-        return true;
-    if(recurseHelpers){
-        if(const MethodDecl* callee = ResolveCpuRunnerHelper(expr, symbols, ownerPipeline); callee && MethodContainsBuiltinImpl(*callee, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+    if constexpr(requires{ pred(expr); }){
+        if(pred(expr))
             return true;
     }
-    if(expr.lhs && ExprContainsBuiltinImpl(*expr.lhs, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+    else if constexpr(requires{ pred(expr.text); }){
+        if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::Identifier && pred(expr.lhs->text))
+            return true;
+    }
+    if(recurseHelpers){
+        if(const MethodDecl* callee = ResolveCpuRunnerHelper(expr, symbols, ownerPipeline); callee && MethodMatchesImpl(*callee, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+            return true;
+    }
+    if(expr.lhs && ExprMatchesImpl(*expr.lhs, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
         return true;
-    if(expr.rhs && ExprContainsBuiltinImpl(*expr.rhs, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+    if(expr.rhs && ExprMatchesImpl(*expr.rhs, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
         return true;
     for(const Expr* arg : expr.arguments){
-        if(arg && ExprContainsBuiltinImpl(*arg, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        if(arg && ExprMatchesImpl(*arg, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
             return true;
     }
     for(const Stmt* ls : expr.lambdaBody){
-        if(ls && StmtContainsBuiltinImpl(*ls, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        if(ls && StmtMatchesImpl(*ls, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
             return true;
     }
     return false;
 }
 
 template<typename PredT>
-[[nodiscard]] b8 StmtContainsBuiltinImpl(
+[[nodiscard]] b8 StmtMatchesImpl(
     const Stmt& stmt,
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline,
@@ -6422,31 +6302,35 @@ template<typename PredT>
     const PredT& pred,
     HashSet<const MethodDecl*, MetaArena>& visitedMethods
 )noexcept{
-    if(stmt.initStmt && StmtContainsBuiltinImpl(*stmt.initStmt, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+    if constexpr(requires{ pred(stmt); }){
+        if(pred(stmt))
+            return true;
+    }
+    if(stmt.initStmt && StmtMatchesImpl(*stmt.initStmt, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
         return true;
-    if(stmt.condition && ExprContainsBuiltinImpl(*stmt.condition, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+    if(stmt.condition && ExprMatchesImpl(*stmt.condition, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
         return true;
-    if(stmt.stepExpr && ExprContainsBuiltinImpl(*stmt.stepExpr, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+    if(stmt.stepExpr && ExprMatchesImpl(*stmt.stepExpr, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
         return true;
-    if(stmt.expr && ExprContainsBuiltinImpl(*stmt.expr, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+    if(stmt.expr && ExprMatchesImpl(*stmt.expr, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
         return true;
     for(const Expr* a : stmt.arguments){
-        if(a && ExprContainsBuiltinImpl(*a, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        if(a && ExprMatchesImpl(*a, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
             return true;
     }
     for(const Stmt* sub : stmt.statements){
-        if(sub && StmtContainsBuiltinImpl(*sub, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        if(sub && StmtMatchesImpl(*sub, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
             return true;
     }
     for(const Stmt* sub : stmt.elseStatements){
-        if(sub && StmtContainsBuiltinImpl(*sub, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        if(sub && StmtMatchesImpl(*sub, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
             return true;
     }
     for(const SwitchCase& sc : stmt.switchCases){
-        if(sc.matchExpr && ExprContainsBuiltinImpl(*sc.matchExpr, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        if(sc.matchExpr && ExprMatchesImpl(*sc.matchExpr, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
             return true;
         for(const Stmt* sub : sc.statements){
-            if(sub && StmtContainsBuiltinImpl(*sub, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+            if(sub && StmtMatchesImpl(*sub, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
                 return true;
         }
     }
@@ -6454,7 +6338,7 @@ template<typename PredT>
 }
 
 template<typename PredT>
-[[nodiscard]] b8 CpuRunnerBodyContainsBuiltin(
+[[nodiscard]] b8 CpuRunnerBodyMatches(
     const MethodDecl& callable,
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline,
@@ -6466,16 +6350,39 @@ template<typename PredT>
     if(!target)
         return false;
     HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
-    return MethodContainsBuiltinImpl(*target, symbols, ownerPipeline, recurseHelpers, pred, visited);
+    return MethodMatchesImpl(*target, symbols, ownerPipeline, recurseHelpers, pred, visited);
 }
 };
+
+b8 GpuPartitionAnalyzer::CpuRunnerHasGroupShared(
+    const MethodDecl& callable,
+    const SymbolTable& symbols,
+    const ClassDecl* const ownerPipeline
+)noexcept{
+    return __hidden_adhd_gpu_partition::CpuRunnerBodyMatches(
+        callable, symbols, ownerPipeline, true, true,
+        [](const Stmt& stmt)noexcept{ return stmt.kind == StmtKind::VarDecl && stmt.isGroupShared; }
+    );
+}
+
+b8 GpuPartitionAnalyzer::CpuRunnerUsesFloat64(
+    const MethodDecl& callable,
+    const SymbolTable& symbols,
+    const ClassDecl* const ownerPipeline,
+    const Span<const TypeArg> templateArgs
+)noexcept{
+    HashSet<const ClassDecl*, MetaArena> visited(symbols.arena());
+    const __hidden_adhd_gpu_partition::Float64Usage usage{ symbols, visited };
+    return usage.arguments(templateArgs)
+        || __hidden_adhd_gpu_partition::CpuRunnerBodyMatches(callable, symbols, ownerPipeline, true, true, usage);
+}
 
 b8 GpuPartitionAnalyzer::CpuRunnerUsesGroupSync(
     const MethodDecl& callable,
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline
 )noexcept{
-    return __hidden_adhd_gpu_partition::CpuRunnerBodyContainsBuiltin(
+    return __hidden_adhd_gpu_partition::CpuRunnerBodyMatches(
         callable,
         symbols,
         ownerPipeline,
@@ -6490,7 +6397,7 @@ b8 GpuPartitionAnalyzer::CpuRunnerUsesWaveSync(
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline
 )noexcept{
-    return __hidden_adhd_gpu_partition::CpuRunnerBodyContainsBuiltin(
+    return __hidden_adhd_gpu_partition::CpuRunnerBodyMatches(
         callable,
         symbols,
         ownerPipeline,
@@ -6508,7 +6415,7 @@ b8 GpuPartitionAnalyzer::StatementsContainWaveSync(
     HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
     const auto pred = [](const MStringView name)noexcept{ return BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(name); };
     for(const Stmt* s : stmts){
-        if(s && __hidden_adhd_gpu_partition::StmtContainsBuiltinImpl(*s, symbols, ownerPipeline, true, pred, visited))
+        if(s && __hidden_adhd_gpu_partition::StmtMatchesImpl(*s, symbols, ownerPipeline, true, pred, visited))
             return true;
     }
     return false;
@@ -6521,7 +6428,7 @@ b8 GpuPartitionAnalyzer::StmtContainsWaveSync(
 )noexcept{
     HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
     const auto pred = [](const MStringView name)noexcept{ return BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(name); };
-    return __hidden_adhd_gpu_partition::StmtContainsBuiltinImpl(stmt, symbols, ownerPipeline, true, pred, visited);
+    return __hidden_adhd_gpu_partition::StmtMatchesImpl(stmt, symbols, ownerPipeline, true, pred, visited);
 }
 
 b8 GpuPartitionAnalyzer::ExprContainsWaveSync(
@@ -6531,7 +6438,7 @@ b8 GpuPartitionAnalyzer::ExprContainsWaveSync(
 )noexcept{
     HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
     const auto pred = [](const MStringView name)noexcept{ return BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(name); };
-    return __hidden_adhd_gpu_partition::ExprContainsBuiltinImpl(expr, symbols, ownerPipeline, true, pred, visited);
+    return __hidden_adhd_gpu_partition::ExprMatchesImpl(expr, symbols, ownerPipeline, true, pred, visited);
 }
 
 b8 GpuPartitionAnalyzer::CpuRunnerUsesWaves(
@@ -6539,7 +6446,7 @@ b8 GpuPartitionAnalyzer::CpuRunnerUsesWaves(
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline
 )noexcept{
-    return __hidden_adhd_gpu_partition::CpuRunnerBodyContainsBuiltin(
+    return __hidden_adhd_gpu_partition::CpuRunnerBodyMatches(
         callable,
         symbols,
         ownerPipeline,
@@ -6555,7 +6462,7 @@ b8 GpuPartitionAnalyzer::CpuRunnerUsesWorkgroupCoords(
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline
 )noexcept{
-    return __hidden_adhd_gpu_partition::CpuRunnerBodyContainsBuiltin(
+    return __hidden_adhd_gpu_partition::CpuRunnerBodyMatches(
         callable,
         symbols,
         ownerPipeline,
@@ -6571,7 +6478,7 @@ b8 GpuPartitionAnalyzer::CpuHelperNeedsCoroutine(
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline
 )noexcept{
-    return __hidden_adhd_gpu_partition::CpuRunnerBodyContainsBuiltin(
+    return __hidden_adhd_gpu_partition::CpuRunnerBodyMatches(
         helper,
         symbols,
         ownerPipeline,

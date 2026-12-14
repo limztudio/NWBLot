@@ -4,6 +4,7 @@ nwb_target_adhd_sources(nwb_assets_graphics_common
     SOURCES
         "${CMAKE_SOURCE_DIR}/impl/assets_graphics/common/hdr10.adhd"
         "${CMAKE_SOURCE_DIR}/impl/assets_graphics/common/math.adhd"
+        "${CMAKE_SOURCE_DIR}/impl/assets_graphics/common/shader_math.adhd"
 )
 nwb_target_adhd_sources(nwb_assets_graphics_common
     NAMESPACE "NWB::Impl::AssetsGraphicsBindless"

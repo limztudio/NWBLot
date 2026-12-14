@@ -907,6 +907,142 @@ void CollectWriteBackWaits(const WriteBackBlock& site, const u32 slot, const Sym
     }
 }
 
+[[nodiscard]] const Expr* OptionalPresenceReceiver(const Expr& expr){
+    return expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess
+        && expr.lhs->text == "has_value" && expr.arguments.empty() ? expr.lhs->lhs : nullptr;
+}
+
+template<typename Fn>
+void VisitGpuForHostExpressions(const Stmt& stmt, const Fn& visit){
+    for(const Expr* expr : { stmt.gpuCommandExpr, stmt.gpuForRangeExpr, stmt.gpuForIndirectBuf, stmt.gpuForIndirectOffset, stmt.gpuCpuThresholdExpr, stmt.gpuShaderVariantExpr })
+        visit(expr);
+    for(usize axis = 0u; axis < stmt.effectiveGpuForDim(); ++axis){
+        visit(stmt.gpuForStarts[axis]);
+        visit(stmt.gpuForSteps[axis]);
+        visit(stmt.gpuForCounts[axis]);
+    }
+}
+
+struct PendingWriteResults{
+    enum Value : u8{
+        Unknown,
+        Accepted,
+        Rejected,
+    };
+    struct Result{
+        const Stmt* decl;
+        const Result* previous;
+        Value value;
+    };
+    const Result* latest = nullptr;
+    usize mutableCount = 0u;
+
+    [[nodiscard]] Value lookup(const Stmt* decl)const{
+        for(const Result* result = latest; result; result = result->previous){
+            if(result->decl == decl)
+                return result->value;
+        }
+        return Unknown;
+    }
+
+    [[nodiscard]] Value evaluate(const Expr* expr, const SymbolTable& symbols)const{
+        if(!expr || !latest)
+            return Unknown;
+        if(expr->kind == ExprKind::Unary && expr->op == TokenType::Bang){
+            const Value operand = evaluate(expr->lhs ? expr->lhs : expr->rhs, symbols);
+            return operand == Accepted ? Rejected : operand == Rejected ? Accepted : Unknown;
+        }
+        if(const Expr* receiver = OptionalPresenceReceiver(*expr))
+            return evaluate(receiver, symbols);
+        if(expr->kind != ExprKind::Identifier || !expr->resolvedLocalDecl)
+            return Unknown;
+        const Stmt* decl = expr->resolvedLocalDecl;
+        if(symbols.resolveRefMode(decl->varType) != ParamPassingMode::None)
+            return evaluate(Initializer(*decl), symbols);
+        return lookup(decl);
+    }
+
+    void record(const Stmt* decl, const Value value, const SymbolTable& symbols){
+        const Value old = lookup(decl);
+        if(old == value)
+            return;
+        if(!decl->isConst){
+            if(value == Unknown)
+                --mutableCount;
+            else if(old == Unknown)
+                ++mutableCount;
+        }
+        void* memory = symbols.arena().allocate(alignof(Result), sizeof(Result));
+        latest = ::new(memory) Result{ decl, latest, value };
+    }
+
+    void intersect(const PendingWriteResults& other, const SymbolTable& symbols){
+        for(const Result* result = latest; result; result = result->previous){
+            if(result->value != Unknown && other.lookup(result->decl) != result->value)
+                record(result->decl, Unknown, symbols);
+        }
+    }
+
+    void invalidate(const Stmt* decl, const SymbolTable& symbols){
+        if(!decl)
+            return;
+        if(symbols.resolveRefMode(decl->varType) == ParamPassingMode::Mut)
+            observe(Initializer(*decl), symbols, true);
+        else
+            record(decl, Unknown, symbols);
+    }
+
+    void observe(const Expr* expr, const SymbolTable& symbols, const b8 mutableAccess = false){
+        if(!expr || !mutableCount)
+            return;
+        const b8 write = mutableAccess || expr->isMutArg;
+        if(write && expr->kind == ExprKind::Identifier)
+            invalidate(expr->resolvedLocalDecl, symbols);
+        for(const LambdaCapture& capture : expr->lambdaCaptures){
+            if(capture.mode == ParamPassingMode::Mut)
+                invalidate(capture.resolvedDecl, symbols);
+        }
+        const b8 assignment = expr->kind == ExprKind::Binary && OperatorSemantics::IsCompoundOrSimpleAssignment(expr->op);
+        const b8 increment = expr->kind == ExprKind::Unary && (expr->op == TokenType::PlusPlus || expr->op == TokenType::MinusMinus);
+        const b8 method = expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::MemberAccess && !OptionalPresenceReceiver(*expr);
+        observe(expr->lhs, symbols, write || assignment || increment || method);
+        if(!SkipsRightOperand(*expr, symbols))
+            observe(expr->rhs, symbols);
+        for(const Expr* arg : expr->arguments)
+            observe(arg, symbols);
+    }
+
+    void observe(const Stmt& stmt, const SymbolTable& symbols){
+        if(!mutableCount)
+            return;
+        if(stmt.initStmt)
+            observe(*stmt.initStmt, symbols);
+        observe(stmt.expr, symbols);
+        observe(stmt.condition, symbols);
+        for(const Expr* arg : stmt.arguments)
+            observe(arg, symbols);
+        if(SkipsLoopBody(stmt, symbols))
+            return;
+        observe(stmt.stepExpr, symbols);
+        if(stmt.kind == StmtKind::GpuFor)
+            VisitGpuForHostExpressions(stmt, [&](const Expr* host){ observe(host, symbols); });
+        const auto visit = [&](const Span<Stmt* const> body){
+            for(const Stmt* nested : body){
+                if(nested)
+                    observe(*nested, symbols);
+            }
+        };
+        i64 condition = 0;
+        const b8 known = stmt.kind == StmtKind::If && KnownBoolean(stmt.condition, symbols, condition);
+        if(!known || condition)
+            visit(stmt.statements);
+        if(!known || !condition)
+            visit(stmt.elseStatements);
+        for(const SwitchCase& sc : stmt.switchCases)
+            visit(sc.statements);
+    }
+};
+
 struct WriteBackUse{
     const SymbolTable& symbols;
     const Stmt& launch;
@@ -1005,26 +1141,27 @@ struct WriteBackUse{
         NoLaunch = 512u,
     };
 
-    [[nodiscard]] u32 outcomes(const Expr* expr, const b8 seekLaunch = false, const Stmt* fresh = nullptr)const{
+    [[nodiscard]] u32 outcomes(const Expr* expr, const b8 seekLaunch = false, PendingWriteResults results = {})const{
         if(!expr)
             return seekLaunch ? NoLaunch : Either;
         if(expr == call && seekLaunch)
             return call->isDirectGpuLaunch() || call->isGpuGraphLaunch ? OnTrue : Either;
         if(expr->kind == ExprKind::Unary && expr->op == TokenType::Bang){
-            const u32 flow = outcomes(expr->lhs ? expr->lhs : expr->rhs, seekLaunch, fresh);
+            const u32 flow = outcomes(expr->lhs ? expr->lhs : expr->rhs, seekLaunch, results);
             return flow == OnTrue ? OnFalse : flow == OnFalse ? OnTrue : flow;
         }
         if(expr->kind == ExprKind::Binary && (expr->op == TokenType::AmpersandAmpersand || expr->op == TokenType::PipePipe)){
-            const u32 left = outcomes(expr->lhs, seekLaunch, fresh);
+            const u32 left = outcomes(expr->lhs, seekLaunch, results);
             if(left == NoLaunch)
                 return outcomes(expr->rhs, true);
             const u32 required = expr->op == TokenType::AmpersandAmpersand ? OnTrue : OnFalse;
             if(!(left & required))
                 return left;
-            return (left & ~required) | outcomes(expr->rhs);
+            results.observe(expr->lhs, symbols);
+            return (left & ~required) | outcomes(expr->rhs, false, results);
         }
-        if(expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::MemberAccess && expr->lhs->text == "has_value" && expr->arguments.empty())
-            return outcomes(expr->lhs->lhs, seekLaunch, fresh);
+        if(const Expr* receiver = OptionalPresenceReceiver(*expr))
+            return outcomes(receiver, seekLaunch, results);
         if(seekLaunch){
             u32 flow = outcomes(expr->lhs, true);
             if(flow == NoLaunch)
@@ -1041,20 +1178,17 @@ struct WriteBackUse{
         const u32 effect = expression(expr);
         if(effect != Pending)
             return effect;
-        const Stmt* result = expr->kind == ExprKind::Identifier ? expr->resolvedLocalDecl : nullptr;
-        const b8 unchanged = result && (result->isConst || result == fresh);
-        if(unchanged && result == &launch && launch.expr == call && call && (call->isDirectGpuLaunch() || call->isGpuGraphLaunch))
+        if(finishesBatch(expr))
             return OnTrue;
-        if(finishesBatch(unchanged ? result->expr : expr))
-            return OnTrue;
-        return Either;
+        const auto status = results.evaluate(expr, symbols);
+        return status == PendingWriteResults::Accepted ? OnTrue : status == PendingWriteResults::Rejected ? OnFalse : Either;
     }
 
-    [[nodiscard]] u32 expression(const Expr* expr, const Stmt* fresh = nullptr)const{
+    [[nodiscard]] u32 expression(const Expr* expr, const PendingWriteResults results = {})const{
         if(!expr)
             return Pending;
         if(expr->kind == ExprKind::Binary && (expr->op == TokenType::AmpersandAmpersand || expr->op == TokenType::PipePipe)){
-            const u32 flow = outcomes(expr, false, fresh);
+            const u32 flow = outcomes(expr, false, results);
             return flow & Violations ? flow & Violations : flow ? Pending : Completed;
         }
         if(expr->kind == ExprKind::Lambda){
@@ -1139,43 +1273,54 @@ struct WriteBackUse{
         return expr->kind == ExprKind::Call ? inspectCall(*expr) : Pending;
     }
 
-    [[nodiscard]] u32 branches(const Stmt& stmt, const u32 paths)const{
-        u32 flow = paths & Violations;
-        if(paths & OnTrue)
-            flow |= after(stmt.statements);
-        if(paths & OnFalse)
-            flow |= after(stmt.elseStatements);
-        return flow;
+    [[nodiscard]] u32 branches(const Stmt& stmt, const u32 paths, PendingWriteResults& results)const{
+        results.observe(stmt.condition, symbols);
+        PendingWriteResults taken = results;
+        const u32 yes = paths & OnTrue ? after(stmt.statements, taken, &taken) : Completed;
+        const u32 no = paths & OnFalse ? after(stmt.elseStatements, results, &results) : Completed;
+        if(yes & Pending){
+            if(!(no & Pending))
+                results = taken;
+            else
+                results.intersect(taken, symbols);
+        }
+        return (paths & Violations) | yes | no;
     }
 
-    [[nodiscard]] u32 after(const Span<Stmt* const> body, const Stmt* previous = nullptr)const{
+    [[nodiscard]] u32 after(const Span<Stmt* const> body, PendingWriteResults results = {}, PendingWriteResults* surviving = nullptr)const{
         u32 flow = Pending;
         for(const Stmt* stmt : body){
             if(!stmt || !(flow & Pending))
                 continue;
-            const Stmt* fresh = previous && previous->kind == StmtKind::VarDecl && !stmt->initStmt ? previous : nullptr;
-            flow = (flow & ~Pending) | statement(*stmt, fresh);
-            previous = stmt;
+            flow = (flow & ~Pending) | statement(*stmt, results);
+            if(flow & Pending){
+                if(stmt->kind != StmtKind::If && stmt->kind != StmtKind::Block)
+                    results.observe(*stmt, symbols);
+                if(stmt->kind == StmtKind::VarDecl && stmt->expr && symbols.resolveRefMode(stmt->varType) == ParamPassingMode::None){
+                    const auto status = finishesBatch(stmt->expr) ? PendingWriteResults::Accepted : results.evaluate(stmt->expr, symbols);
+                    if(status != PendingWriteResults::Unknown)
+                        results.record(stmt, status, symbols);
+                }
+            }
         }
+        if(surviving)
+            *surviving = results;
         return flow;
     }
 
-    [[nodiscard]] u32 statement(const Stmt& stmt, const Stmt* fresh)const{
+    [[nodiscard]] u32 statement(const Stmt& stmt, PendingWriteResults& results)const{
         for(const Stmt* wait : waits){
             if(wait == &stmt)
                 return stmt.kind == StmtKind::ParallelBlock ? Pending : Completed;
         }
         if(stmt.kind == StmtKind::GpuFor){
-            for(const Expr* host : { stmt.gpuCommandExpr, stmt.gpuForRangeExpr, stmt.gpuForIndirectBuf, stmt.gpuForIndirectOffset, stmt.gpuCpuThresholdExpr, stmt.gpuShaderVariantExpr }){
-                if(const u32 violation = expression(host) & Violations)
-                    return violation;
-            }
-            for(usize axis = 0u; axis < stmt.effectiveGpuForDim(); ++axis){
-                for(const Expr* host : { stmt.gpuForStarts[axis], stmt.gpuForSteps[axis], stmt.gpuForCounts[axis] }){
-                    if(const u32 violation = expression(host) & Violations)
-                        return violation;
-                }
-            }
+            u32 hostViolation = Completed;
+            VisitGpuForHostExpressions(stmt, [&](const Expr* host){
+                if(!hostViolation)
+                    hostViolation = expression(host) & Violations;
+            });
+            if(hostViolation)
+                return hostViolation;
             for(usize i = 0u; i < stmt.arguments.size() && i < stmt.gpuForArgAdaptKind.size(); ++i){
                 if(stmt.gpuForArgAdaptKind[i] == GpuForArgAdaptKind::None){
                     if(const u32 violation = expression(stmt.arguments[i]) & Violations)
@@ -1194,8 +1339,10 @@ struct WriteBackUse{
                 return Conflicting;
         }
         u32 effect = stmt.initStmt ? expression(stmt.initStmt->expr) : Pending;
+        if(stmt.initStmt)
+            results.observe(*stmt.initStmt, symbols);
         if(effect == Pending)
-            effect = expression(stmt.expr, fresh);
+            effect = expression(stmt.expr, results);
         if(effect == Pending && stmt.kind != StmtKind::DoWhile && stmt.kind != StmtKind::If)
             effect = expression(stmt.condition);
         for(const Expr* arg : stmt.arguments){
@@ -1210,18 +1357,19 @@ struct WriteBackUse{
         case StmtKind::Return: return Returned;
         case StmtKind::Break: return Broken;
         case StmtKind::Continue: return Continued;
-        case StmtKind::Block: return after(stmt.statements);
+        case StmtKind::Block: return after(stmt.statements, results, &results);
         case StmtKind::ParallelBlock:
         case StmtKind::ParallelForRange:
         case StmtKind::ParallelForIndex:
             return Pending | (after(stmt.statements) & Violations);
-        case StmtKind::If: return branches(stmt, outcomes(stmt.condition, false, fresh));
+        case StmtKind::If: return branches(stmt, outcomes(stmt.condition, false, results), results);
         case StmtKind::Switch:{
             u32 flow = Completed;
             b8 hasDefault = false;
+            results.observe(stmt.expr, symbols);
             for(const auto& sc : stmt.switchCases){
                 hasDefault |= sc.isDefault;
-                flow |= after(sc.statements);
+                flow |= after(sc.statements, results);
             }
             if(!hasDefault || (flow & Broken))
                 flow |= Pending;
@@ -1230,7 +1378,8 @@ struct WriteBackUse{
         default:
             if(!IsSequentialLoopStmtKind(stmt.kind))
                 return Pending;
-            u32 flow = after(stmt.statements);
+            results.observe(stmt, symbols);
+            u32 flow = after(stmt.statements, results);
             if(flow & (Pending | Continued)){
                 if(const u32 violation = expression(stmt.stepExpr) & Violations)
                     return violation;
@@ -1252,8 +1401,10 @@ struct WriteBackUse{
                 return paths & Violations;
             if(paths == Completed)
                 return Completed;
-            if(launch.kind == StmtKind::If)
-                flow = branches(launch, paths == NoLaunch ? Either : paths);
+            if(launch.kind == StmtKind::If){
+                PendingWriteResults results;
+                flow = branches(launch, paths == NoLaunch ? Either : paths, results);
+            }
         }
         for(const WriteBackBlock* block = &site; block && flow; block = block->outer){
             const Stmt& parent = *block->statements[block->index];
@@ -1269,7 +1420,10 @@ struct WriteBackUse{
             }
             if(flow & Pending){
                 const usize next = block->index + 1u;
-                flow = (flow & ~Pending) | after(block->statements.subspan(next), &parent);
+                PendingWriteResults results;
+                if(block == &site && launch.kind == StmtKind::VarDecl && launch.expr == call && call && (call->isDirectGpuLaunch() || call->isGpuGraphLaunch))
+                    results.record(&launch, PendingWriteResults::Accepted, symbols);
+                flow = (flow & ~Pending) | after(block->statements.subspan(next), results);
             }
             if(flow & Violations)
                 return flow & Violations;

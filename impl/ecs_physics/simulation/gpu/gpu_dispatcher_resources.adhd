@@ -274,7 +274,7 @@ void PhysicsGpuDispatcherState::invalidateWorldCaches(){
     this.m_resMaxPairs = 0u;
     this.m_resWarmCap = 0u;
     this.m_resMaxEvents = 0u;
-    this.m_resHasComplexShapes = false;
+    this.m_resNarrowphase = PhysicsNarrowphaseProfiles();
     this.m_resUseLbvh = false;
     this.m_resGridTableSize = 0u;
     this.m_resInvCellSize = 0.25f;
@@ -379,9 +379,11 @@ void PhysicsGpuDispatcherState::invalidateWorldCaches(){
     this.m_cachedStaticBodyIds.clear();
     this.m_cachedStaticPoses.clear();
     this.m_cachedStaticShapes.clear();
+    this.m_cachedStaticShapeBuckets = 0u;
     this.m_cachedSleepingBodyIds.clear();
     this.m_cachedSleepingPoses.clear();
     this.m_cachedSleepingShapes.clear();
+    this.m_cachedSleepingShapeBuckets = 0u;
     this.m_prevAwakeBodyIdsScratch.clear();
     this.m_cachedAwakeShapes.clear();
     this.m_toiPairBulletIdxScratch.clear();

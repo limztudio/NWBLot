@@ -139,6 +139,14 @@ private:
     [[nodiscard]] const TypeRef* wrappedReferenceType(const TypeRef* wrapper)const noexcept;
     [[nodiscard]] b8 checkWrappedReferenceArgument(const ClassDecl* ownerClass, const MethodDecl& method, const TypeRef& target, Expr& argument, Span<const ScopedVarInfo> scope, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 isTaskLocalIdentifierExpr(const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
+    [[nodiscard]] b8 checkSimdRegisterInput(
+        const ClassDecl* ownerClass,
+        const MethodDecl& method,
+        Span<const ScopedVarInfo> scope,
+        MStringView expected,
+        const Expr& expr,
+        MVector<ParseError>& errors
+    )const;
     void markSimdResultWrapperAdaptation(const TypeRef* targetTypeRef, Expr& argExpr)const noexcept;
     void markFormatArgWrap(const ClassDecl* ownerClass, const MethodDecl* method, Expr& arg, Span<const ScopedVarInfo> scope, b8 requireDiagnosticWrapFlag)const noexcept;
     void deduceGlobalConstantAutoType(Stmt& gc, MethodDecl& dummyCtx, Span<const ScopedVarInfo> emptyScope)const noexcept;

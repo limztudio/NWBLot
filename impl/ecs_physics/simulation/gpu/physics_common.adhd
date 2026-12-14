@@ -72,13 +72,13 @@ VectorSingle NwbPhysicsHullLocalFacePlane(in GpuPhysicsShapeProxy proxy, in GpuR
             localN = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
             off = h.z;
         }
-        const VectorSingle rotN = NwbPhysicsQuatRotate(localN, proxy.localRotation);
+        const VectorSingle rotN = NwbPhysicsQuatRotate(localN, VectorSingle(proxy.localRotation));
         const VectorSingle localCenter = proxy.localCenterRadius;
         return VectorSingle(rotN.xyz, off + Dot(rotN.xyz, localCenter.xyz));
     }
     const u32 vOffset = proxy.filterData.w;
     const u32 vCount = NwbPhysicsHullVertexCount(proxy);
-    return geomArena.load<f32x4>(vOffset + (vCount + faceIdx) * 16u);
+    return VectorSingle(geomArena.load<f32x4>(vOffset + (vCount + faceIdx) * 16u));
 }
 
 b8 NwbPhysicsHfLoadHeader(in GpuRawBuffer geomArena, in u32 hfBase, mut GpuPhysicsHeightfieldHeader outHeader){
@@ -835,7 +835,7 @@ u32 NwbPhysicsHfComputeTriangleEdgeFlags(
             oppPt = nb10;
         else if(nOppCorner[ni] == 2u)
             oppPt = nb01;
-        if(NwbPhysicsHfDihedralSmooth(triN, nEdgePt[ni], oppPt, nbN))
+        if(NwbPhysicsHfDihedralSmooth(triN, VectorSingle(nEdgePt[ni]), oppPt, nbN))
             flags = flags | nBit[ni];
     }
 

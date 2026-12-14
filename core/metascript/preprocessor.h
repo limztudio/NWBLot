@@ -121,6 +121,7 @@ public:
 
     [[nodiscard]] Span<const MString> includedFiles()const noexcept{ return m_includes.includedFiles(); }
     [[nodiscard]] Span<const MString> includedFileResolvedKeys()const noexcept{ return m_includes.includedFileResolvedKeys(); }
+    [[nodiscard]] MStringView includeSpelling(const usize index)const noexcept{ return m_includes.includeSpelling(index); }
     [[nodiscard]] Span<const MString> resolvedIncludedFiles()const noexcept{ return m_includes.resolvedIncludedFiles(); }
     [[nodiscard]] Span<const MString> includeParents(MStringView resolvedKey)const noexcept{ return m_includes.includeParents(resolvedKey); }
     [[nodiscard]] Span<const MString> macroDefiningFiles()const noexcept{ return {m_macroDefiningFiles.data(), m_macroDefiningFiles.size()}; }

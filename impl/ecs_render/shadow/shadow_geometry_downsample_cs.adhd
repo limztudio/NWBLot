@@ -41,7 +41,7 @@ class ShadowGeometryDownsamplePipeline{
             return;
         }
 
-        const VectorSingle world = NwbGBufferQuantizeWorldPositionSample(VectorSingle(worldPositionTex.load(fullTexel)));
+        const VectorSingle world = NwbGBufferQuantizeSampleXYZ(VectorSingle(worldPositionTex.load(fullTexel)));
         const VectorSingle normal = NwbGBufferDecodeNormalSample(VectorSingle(normalTex.load(fullTexel)));
         const f32x2u octNormal = NwbOctEncodeNormal(normal);
         const VectorSingle cameraPos = NwbSceneCameraPosition(sceneShading);

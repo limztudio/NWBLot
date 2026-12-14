@@ -279,6 +279,7 @@ public:
     b8 waitForIdle();
     void runGarbageCollection();
     [[nodiscard]] b8 queryFeatureSupport(Feature::Enum feature)const noexcept;
+    [[nodiscard]] b8 supportsShaderFloat64()const noexcept{ return queryFeatureSupport(Feature::ShaderFloat64); }
     [[nodiscard]] WaveLaneCountRange getWaveLaneCounts()const noexcept;
     [[nodiscard]] u64 getMaxStorageBufferRange()const noexcept;
     [[nodiscard]] FormatSupport::Mask queryFormatSupport(Format::Enum format)noexcept;

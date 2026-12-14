@@ -29,7 +29,7 @@ b8 NwbSwShadowIsBackground(in GpuConstant<DeferredBindlessResourceSlots> deferre
 }
 
 VectorSingle NwbSwShadowLoadWorldPosition(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){
-    return NwbGBufferQuantizeWorldPositionSample(VectorSingle(NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferWorldPosition.load(texel)));
+    return NwbGBufferQuantizeSampleXYZ(VectorSingle(NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferWorldPosition.load(texel)));
 }
 
 VectorSingle NwbSwShadowLoadNormal(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){

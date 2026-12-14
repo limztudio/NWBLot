@@ -11,8 +11,9 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 
+NUMERIC_PARITY = "EcsGraphics.SharedNumericCpuGpuParity"
 PARITY_CASES = (
-    "EcsGraphics.SharedNumericCpuGpuParity",
+    NUMERIC_PARITY,
     "EcsGraphics.SharedIntegerCpuGpuParity",
     "EcsGraphics.SharedSimdSwizzles",
     "EcsGraphics.Group2CpuGpuScopeAndRuntimeTracking",
@@ -22,6 +23,7 @@ PARITY_CASES = (
     "EcsGraphics.DualOwnershipAndCancellation",
 )
 PARITY_FILTER = ":".join(("EcsGraphics.SharedNumeric*", *PARITY_CASES[1:]))
+INVENTORY = "EcsGraphics.DISABLED_AdhdAdapterInventory"
 CALIBRATION = "EcsGraphics.DISABLED_AdhdDispatchCalibration"
 VERIFY_PROFILE = "EcsGraphics.AdhdDispatchProfile"
 MODES = ("direct_resident", "direct_staged", "graph_resident", "graph_staged")
@@ -29,7 +31,8 @@ ROUNDS = (1, 32)
 COUNTS = tuple(1 << power for power in range(6, 18))
 TIMINGS = {f"timing_{mode}_{rounds}_{count}" for mode in MODES for rounds in ROUNDS for count in COUNTS}
 UINT32_MAX = (1 << 32) - 1
-PARITY_FIELDS = {"adapter", "tests", "native", "status"}
+RUN_ERRORS = (ValueError, OSError, ET.ParseError, subprocess.CalledProcessError)
+PARITY_FIELDS = {"adapter", "tests", "native", "shader_float64_verified", "status"}
 CALIBRATED_FIELDS = PARITY_FIELDS | {"timings_ns", "cutoffs", "observed_cutoffs", "profile"}
 
 
@@ -39,20 +42,27 @@ def unsigned(value, name):
     return int(value)
 
 
-def identify(properties):
+def identify(properties, *, inventory=False):
     adapter = {}
     for key in ("adapter_name", "driver_name", "uuid", "luid"):
         value = properties.get(key)
-        if not isinstance(value, str) or (key != "luid" and not value.strip()):
+        if not isinstance(value, str) or (not inventory and key != "luid" and not value.strip()):
             raise ValueError(f"missing or invalid {key}")
         adapter[key] = value
+    if inventory and not adapter["uuid"]:
+        adapter["uuid"] = "0" * 32
     if not re.fullmatch("[0-9a-f]{32}", adapter["uuid"]) or not re.fullmatch("(?:[0-9a-f]{16})?", adapter["luid"]):
         raise ValueError("invalid adapter UUID or LUID")
-    for key in ("vendor_id", "device_id", "driver_id", "driver_version", "wave_size", "software", "translation"):
+    for key in ("vendor_id", "device_id", "driver_id", "driver_version", "software", "translation"):
         adapter[key] = unsigned(properties.get(key), key)
     if adapter["software"] > 1 or adapter["translation"] > 1:
         raise ValueError("invalid software or translation flag")
-    wave = adapter["wave_size"]
+    if inventory:
+        return adapter
+    adapter["shader_float64"] = unsigned(properties.get("shader_float64"), "shader_float64")
+    if adapter["shader_float64"] > 1:
+        raise ValueError("invalid shader_float64 flag")
+    wave = adapter["wave_size"] = unsigned(properties.get("wave_size"), "wave_size")
     if not wave or wave & (wave - 1):
         raise ValueError("invalid wave size")
     return adapter
@@ -82,6 +92,7 @@ def native(adapter):
         not adapter["software"] and not adapter["translation"]
         and adapter["driver_id"] not in NON_NATIVE_DRIVERS
         and adapter["vendor_id"] != 0 and adapter["uuid"] != "0" * 32
+        and bool(adapter["driver_name"].strip()) and bool(adapter["adapter_name"].strip())
         and not NON_NATIVE_NAME.search(adapter["driver_name"])
         and not NON_NATIVE_NAME.search(adapter["adapter_name"])
     )
@@ -162,45 +173,82 @@ def encode_profile(adapter, cutoffs):
     return f"v1:{adapter['uuid']}:{adapter['driver_version']}:" + ":".join(str(cutoffs[mode]) for mode in MODES)
 
 
-def run_hardware(args, report):
+def run_cases(args, test_filter, index=None, profile=None):
     env = os.environ.copy()
     env.pop("NWB_ADHD_DISPATCH_PROFILE", None)
     env.pop("NWB_ADHD_TEST_ADAPTER", None)
-    if args.adapter is not None:
-        env["NWB_ADHD_TEST_ADAPTER"] = str(args.adapter)
+    if index is not None:
+        env["NWB_ADHD_TEST_ADAPTER"] = str(index)
+    if profile is not None:
+        env["NWB_ADHD_DISPATCH_PROFILE"] = profile
     exe = args.executable.resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        xml = Path(tmp) / "results.xml"
+        command = [str(exe), f"--gtest_output=xml:{xml}", f"--gtest_filter={test_filter}"]
+        if test_filter in (CALIBRATION, INVENTORY):
+            command.append("--gtest_also_run_disabled_tests")
+        subprocess.run(command, cwd=args.working_directory or exe.parent, env=env, check=True)
+        cases = read_cases(xml)
+    if test_filter == PARITY_FILTER:
+        require_parity(cases)
+    elif set(cases) != {test_filter}:
+        raise ValueError(f"expected hardware test {test_filter}")
+    return cases
 
-    def run(test_filter):
-        with tempfile.TemporaryDirectory() as tmp:
-            xml = Path(tmp) / "results.xml"
-            command = [str(exe), f"--gtest_output=xml:{xml}", f"--gtest_filter={test_filter}"]
-            if test_filter == CALIBRATION:
-                command.append("--gtest_also_run_disabled_tests")
-            subprocess.run(command, cwd=args.working_directory or exe.parent, env=env.copy(), check=True)
-            cases = read_cases(xml)
-        if test_filter == PARITY_FILTER:
-            require_parity(cases)
-        elif set(cases) != {test_filter}:
-            raise ValueError(f"expected hardware test {test_filter}")
+
+def inventory(args):
+    properties = run_cases(args, INVENTORY)[INVENTORY]
+    count = unsigned(properties.get("adapter_count"), "adapter_count")
+    devices = {}
+    for key, value in properties.items():
+        if match := re.fullmatch(r"adapter_([0-9]+)_(.+)", key):
+            index = unsigned(match[1], "adapter index")
+            devices.setdefault(index, {})[match[2]] = value
+    if not count or count != len(devices) or max(devices) >= count:
+        raise ValueError("incomplete adapter inventory")
+    return [identify(devices[i], inventory=True) for i in range(count)]
+
+
+def check_selected(adapter, expected):
+    if any(adapter.get(key) != value for key, value in expected.items()):
+        raise ValueError(f"selected adapter does not match inventory for UUID {expected['uuid']}")
+
+
+def run_hardware(args, index, expected=None):
+    report = {}
+
+    def run(test_filter, profile=None):
+        cases = run_cases(args, test_filter, index, profile)
         for name, properties in cases.items():
             adapter = identify(properties)
             if report.setdefault("adapter", adapter) != adapter:
                 raise ValueError(f"adapter changed in {name}")
         return cases
 
-    report["tests"] = sorted(run(PARITY_FILTER))
+    cases = run(PARITY_FILTER)
+    report["tests"] = sorted(cases)
     adapter = report["adapter"]
+    if expected is not None:
+        check_selected(adapter, expected)
     report["native"] = native(adapter)
-    if not args.calibrate:
-        return
-    if not report["native"]:
-        raise ValueError("calibration requires an identifiable native GPU, excluding software or translated Vulkan drivers")
+    verified = cases[NUMERIC_PARITY].get("shader_float64_verified")
+    if verified != ("1" if adapter["shader_float64"] else None):
+        raise ValueError("shader_float64_verified did not match the adapter's double precision support")
+    report["shader_float64_verified"] = verified == "1"
+    if args.calibrate:
+        if not report["native"]:
+            raise ValueError("calibration requires an identifiable native GPU, excluding software or translated Vulkan drivers")
+        calibrate(run, adapter, report)
+    report["status"] = "passed"
+    return report
+
+
+def calibrate(run, adapter, report):
     timings = run(CALIBRATION)[CALIBRATION]
     cutoffs, report["timings_ns"] = measure(timings)
     report["cutoffs"] = cutoffs
     profile = encode_profile(adapter, cutoffs)
-    env["NWB_ADHD_DISPATCH_PROFILE"] = profile
-    verification = run(VERIFY_PROFILE)[VERIFY_PROFILE]
+    verification = run(VERIFY_PROFILE, profile)[VERIFY_PROFILE]
     if verification.get("active_profile") != profile:
         raise ValueError("active_profile did not match the measured profile")
     observed = {mode: unsigned(verification.get(f"observed_{mode}"), mode) for mode in MODES}
@@ -229,6 +277,8 @@ def validate_report(lane):
     adapter = identify(lane["adapter"])
     if adapter != lane["adapter"] or lane["native"] is not native(adapter):
         raise ValueError("invalid adapter record or native flag")
+    if lane["shader_float64_verified"] is not bool(adapter["shader_float64"]):
+        raise ValueError("invalid shader_float64_verified flag")
     if "profile" in lane:
         if not lane["native"]:
             raise ValueError("calibrated reports require a native GPU")
@@ -240,24 +290,87 @@ def validate_report(lane):
             raise ValueError("profile did not match adapter and measured timings")
 
 
+def native_inventory(devices):
+    if not isinstance(devices, list) or any(
+        not isinstance(device, dict) or identify(device, inventory=True) != device for device in devices
+    ):
+        raise ValueError("invalid adapter inventory")
+    eligible = [(i, device) for i, device in enumerate(devices) if native(device)]
+    if not eligible:
+        raise ValueError("no identifiable native GPU in adapter inventory")
+    return eligible
+
+
+def run_all_native(args, report):
+    devices = report["inventory"] = inventory(args)
+    runs = report["runs"] = []
+    failures = []
+    for index, device in native_inventory(devices):
+        try:
+            runs.append(run_hardware(args, index, device))
+        except RUN_ERRORS as error:
+            message = f"adapter {index} ({device['adapter_name']}): {error}"
+            failures.append(message)
+            runs.append({"status": "failed", "adapter": device, "error": message})
+    if failures:
+        raise ValueError("\n".join(failures))
+    return runs
+
+
+def report_runs(data):
+    if not isinstance(data, dict) or "inventory" not in data:
+        validate_report(data)
+        return [data]
+    if data.keys() != {"status", "inventory", "runs"} or data["status"] != "passed":
+        raise ValueError("expected a passing multi-adapter hardware report")
+    eligible = native_inventory(data["inventory"])
+    runs = data["runs"]
+    if not isinstance(runs, list) or len(runs) != len(eligible):
+        raise ValueError("incomplete native adapter coverage")
+    for (_, device), lane in zip(eligible, runs):
+        validate_report(lane)
+        check_selected(lane["adapter"], device)
+    return runs
+
+
 def summarize(paths, report):
-    native_devices = {}
+    runs = []
     report["adapters"] = []
     for path in paths:
         try:
-            lane = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=read_report_object)
-            validate_report(lane)
+            lanes = report_runs(json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=read_report_object))
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
-        adapter = lane["adapter"]
+        for lane in lanes:
+            report["adapters"].append({"source": str(path), "native": lane["native"],
+                                       "shader_float64_verified": lane["shader_float64_verified"], **lane["adapter"]})
+        runs.extend(lanes)
+    return runs
+
+
+def check_coverage(args, runs, report):
+    native_devices = {}
+    f64 = set()
+    for lane in runs:
         if lane["native"]:
+            adapter = lane["adapter"]
             uuid = adapter["uuid"]
             identity = adapter["vendor_id"], adapter["device_id"]
             if native_devices.setdefault(uuid, identity) != identity:
-                raise ValueError(f"{path}: conflicting vendor or device IDs for native GPU UUID {uuid}")
-        report["adapters"].append({"source": str(path), "native": lane["native"], **adapter})
-    report["native_vendor_ids"] = sorted({vendor for vendor, _ in native_devices.values()})
-    report["native_vendor_count"] = len(report["native_vendor_ids"])
+                raise ValueError(f"conflicting vendor or device IDs for native GPU UUID {uuid}")
+            if lane["shader_float64_verified"]:
+                f64.add(adapter["vendor_id"])
+    vendors = {vendor for vendor, _ in native_devices.values()}
+    if args.summarize:
+        report.update(native_vendor_ids=sorted(vendors), native_vendor_count=len(vendors),
+                      native_device_count=len(native_devices), native_float64_vendor_ids=sorted(f64))
+    missing = set(args.require_vendor_ids or ()).difference(vendors)
+    if missing:
+        raise ValueError("missing native GPU vendor IDs: " + ", ".join(f"0x{vendor:04x}" for vendor in sorted(missing)))
+    if args.require_vendors and len(vendors) < args.require_vendors:
+        raise ValueError(f"found {len(vendors)} native vendors, require {args.require_vendors}")
+    if args.require_f64 and not f64:
+        raise ValueError("no native GPU verified double precision")
 
 
 def main(argv=None):
@@ -267,18 +380,21 @@ def main(argv=None):
     mode.add_argument("--summarize", nargs="+", type=Path, metavar="REPORT")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--working-directory", type=Path)
-    parser.add_argument("--adapter", type=int, metavar="INDEX")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--adapter", type=int, metavar="INDEX")
+    selection.add_argument("--all-native", action="store_true", help="run every identifiable native Vulkan adapter on this host")
+    parser.add_argument("--require-f64", action="store_true", help="require at least one native GPU double precision verification")
     parser.add_argument("--calibrate", action="store_true")
     parser.add_argument("--require-vendors", type=int, metavar="N")
     parser.add_argument("--require-vendor-ids", nargs="+", type=lambda value: int(value, 0), metavar="ID",
                         help="require a native report for each specified decimal or hexadecimal vendor ID")
     args = parser.parse_args(argv)
-    if args.summarize and (args.calibrate or args.adapter is not None or args.working_directory):
+    if args.summarize and (args.calibrate or args.all_native or args.adapter is not None or args.working_directory):
         parser.error("hardware run options cannot be combined with --summarize")
-    if args.require_vendors is not None and (not args.summarize or args.require_vendors < 1):
-        parser.error("--require-vendors needs --summarize and a positive count")
-    if args.require_vendor_ids and (not args.summarize or any(not 0 < value <= UINT32_MAX for value in args.require_vendor_ids)):
-        parser.error("--require-vendor-ids needs --summarize and positive 32-bit IDs")
+    if args.require_vendors is not None and args.require_vendors < 1:
+        parser.error("--require-vendors needs a positive count")
+    if args.require_vendor_ids and any(not 0 < value <= UINT32_MAX for value in args.require_vendor_ids):
+        parser.error("--require-vendor-ids needs positive 32-bit IDs")
     if args.adapter is not None and not 0 <= args.adapter <= 0x7fffffff:
         parser.error("invalid adapter index")
     if args.output.resolve() in [path.resolve() for path in (args.summarize or [args.executable])]:
@@ -286,16 +402,16 @@ def main(argv=None):
     report = {}
     try:
         if args.summarize:
-            summarize(args.summarize, report)
-            missing = set(args.require_vendor_ids or ()).difference(report["native_vendor_ids"])
-            if missing:
-                raise ValueError("missing native GPU vendor IDs: " + ", ".join(f"0x{vendor:04x}" for vendor in sorted(missing)))
-            if args.require_vendors and report["native_vendor_count"] < args.require_vendors:
-                raise ValueError(f"found {report['native_vendor_count']} native vendors, require {args.require_vendors}")
+            runs = summarize(args.summarize, report)
+        elif args.all_native:
+            runs = run_all_native(args, report)
         else:
-            run_hardware(args, report)
+            runs = [run_hardware(args, args.adapter)]
+        check_coverage(args, runs, report)
+        if not args.summarize and not args.all_native:
+            report.update(runs[0])
         report["status"] = "passed"
-    except (ValueError, OSError, ET.ParseError, subprocess.CalledProcessError) as error:
+    except RUN_ERRORS as error:
         report.update(status="failed", error=str(error))
         print(error, file=sys.stderr)
     args.output.parent.mkdir(parents=True, exist_ok=True)

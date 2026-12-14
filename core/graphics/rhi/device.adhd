@@ -24,6 +24,7 @@ extern enum Feature : u8{
     BufferFloat32AtomicMinMax,
     SharedFloat32AtomicMinMax,
     ImageFloat32AtomicMinMax,
+    ShaderFloat64,
     kCount
 };
 

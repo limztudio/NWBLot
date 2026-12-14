@@ -1080,6 +1080,10 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
             MString canonical = options.includeResolver
                 ? options.includeResolver->resolveCanonicalIncludePath(resView, arena)
                 : MString(arena);
+            if(canonical.empty()){
+                const MStringView spelling = preprocessor.includeSpelling(i);
+                canonical.assign(spelling.data(), spelling.size());
+            }
             outResult.unit.resolvedAdhdIncludes.push_back(TranslationUnit::ResolvedAdhdInclude{ resInc, Move(canonical) });
         }
     }

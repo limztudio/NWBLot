@@ -155,7 +155,7 @@ class PhysicsGpuDispatcherState{
     private u32 m_resWarmGen = 0u;
     private u32 m_resWarmPrevGen = 0u;
     private u32 m_resWarmClearPending = 2u;
-    private b8 m_resHasComplexShapes = false;
+    private PhysicsNarrowphaseProfiles m_resNarrowphase;
     private b8 m_resUseLbvh = false;
     private u32 m_resGridTableSize = 0u;
     private f32 m_resInvCellSize = 0.25f;
@@ -410,7 +410,7 @@ class PhysicsGpuDispatcherState{
     private u64 m_cachedStaticVersion = 0u;
     private f32 m_cachedStaticExtentAccum = 0.0f;
     private u32 m_cachedStaticExtentCount = 0u;
-    private b8 m_cachedStaticHasComplex = false;
+    private u32 m_cachedStaticShapeBuckets = 0u;
     private Vector<u32> m_cachedStaticBodyIds;
     private Vector<GpuPhysicsBodyPose> m_cachedStaticPoses;
     private Vector<GpuPhysicsShapeProxy> m_cachedStaticShapes;
@@ -430,7 +430,7 @@ class PhysicsGpuDispatcherState{
     private usize m_cachedSleepingSolverSetCount = 0u;
     private f32 m_cachedSleepingExtentAccum = 0.0f;
     private u32 m_cachedSleepingExtentCount = 0u;
-    private b8 m_cachedSleepingHasComplex = false;
+    private u32 m_cachedSleepingShapeBuckets = 0u;
     private Vector<u32> m_cachedSleepingBodyIds;
     private Vector<GpuPhysicsBodyPose> m_cachedSleepingPoses;
     private Vector<GpuPhysicsShapeProxy> m_cachedSleepingShapes;
@@ -1284,16 +1284,16 @@ class PhysicsGpuDispatcherState{
         mut PhysicsCollisionBufferGroup outBufs
     )const;
 
-    private void appendBodyShapesToGpuList(
+    private u32 appendBodyShapesToGpuList(
         in PhysicsWorld world,
         in Body body,
         in u32 gpuBodyIdx,
         in u32 bodyExtraShapeFlags,
         mut Vector<GpuPhysicsShapeProxy> outShapes,
         mut f32 inOutExtentAccum,
-        mut u32 inOutExtentCount,
-        mut b8 inOutHasComplex
+        mut u32 inOutExtentCount
     )const{
+        u32 buckets = 0u;
         u32 sId = body.headShapeId;
         while(sId != s_NullIndex){
             in Shape shape = world.m_shapes[sId];
@@ -1308,8 +1308,6 @@ class PhysicsGpuDispatcherState{
                     inOutExtentAccum += Max(shapeExtent, 0.25f);
                     ++inOutExtentCount;
                 }
-                if(!inOutHasComplex && HasShapeGpuComplexNarrowphase(shape, world.m_hullShapes))
-                    inOutHasComplex = true;
                 u32 dataOffset = 0u;
                 u32 dataMeta = 0u;
                 if(sId < this.m_shapeDataOffset.size()){
@@ -1317,9 +1315,12 @@ class PhysicsGpuDispatcherState{
                     dataMeta = this.m_shapeDataMeta[sId];
                 }
                 outShapes.push_back(PackGpuShapeProxyWithLocalBounds(shape, body, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_sdfShapes, localMin, localMax, gpuBodyIdx, sId, s_MaxAabbMargin, dataOffset, dataMeta, bodyExtraShapeFlags));
+                const u32x4 meta = outShapes.back().bodyIndexTypeShape;
+                buckets |= 1u << NwbPhysicsBroadphaseShapeBucket(meta.y, meta.w);
             }
             sId = nextSId;
         }
+        return buckets;
     }
 
     public Span<u32> residentSlotToBodyIdSpan()const{

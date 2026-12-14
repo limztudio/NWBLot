@@ -61,6 +61,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     m_bufferFloat32AtomicMinMaxEnabled = false;
     m_sharedFloat32AtomicMinMaxEnabled = false;
     m_imageFloat32AtomicMinMaxEnabled = false;
+    m_shaderFloat64Enabled = false;
     m_meshTaskShaderSupported = false;
     m_rayTracingSpheresSupported = false;
     m_rayTracingLinearSweptSpheresSupported = false;
@@ -399,6 +400,8 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     coreDeviceFeatures.independentBlend = VK_TRUE;
     coreDeviceFeatures.vertexPipelineStoresAndAtomics = supportedCoreFeatures.vertexPipelineStoresAndAtomics;
     coreDeviceFeatures.shaderInt64 = supportedCoreFeatures.shaderInt64;
+    coreDeviceFeatures.shaderFloat64 = supportedCoreFeatures.shaderFloat64;
+    m_shaderFloat64Enabled = coreDeviceFeatures.shaderFloat64 == VK_TRUE;
     coreDeviceFeatures.shaderStorageImageWriteWithoutFormat = supportedCoreFeatures.shaderStorageImageWriteWithoutFormat;
     coreDeviceFeatures.shaderStorageImageReadWithoutFormat = supportedCoreFeatures.shaderStorageImageReadWithoutFormat;
     coreDeviceFeatures.fullDrawIndexUint32 = supportedCoreFeatures.fullDrawIndexUint32;

@@ -110,6 +110,7 @@ struct DeviceDesc{
     b8 bufferFloat32AtomicMinMaxEnabled = false;
     b8 sharedFloat32AtomicMinMaxEnabled = false;
     b8 imageFloat32AtomicMinMaxEnabled = false;
+    b8 shaderFloat64Enabled = false;
     b8 meshTaskShaderSupported = false;
     b8 rayTracingSpheresSupported = false;
     b8 rayTracingLinearSweptSpheresSupported = false;

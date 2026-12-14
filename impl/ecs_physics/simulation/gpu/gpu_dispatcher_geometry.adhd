@@ -649,7 +649,7 @@ void PhysicsGpuDispatcherState::refreshStaticAndSleepingPoseCaches(
         this.m_cachedStaticShapes.clear();
         this.m_cachedStaticExtentAccum = 0.0f;
         this.m_cachedStaticExtentCount = 0u;
-        this.m_cachedStaticHasComplex = false;
+        this.m_cachedStaticShapeBuckets = 0u;
 
         in SolverSet staticSet = world.m_solverSets[s_StaticSetIndex];
         for(usize bi = 0u; bi < staticSet.sims.size(); ++bi){
@@ -665,7 +665,7 @@ void PhysicsGpuDispatcherState::refreshStaticAndSleepingPoseCaches(
             u32 bodyExtraShapeFlags = 0u;
             if(this.m_hasAnyNonCollideJoints && sim.bodyId < this.m_nonCollideBodyFlagsScratch.size() && this.m_nonCollideBodyFlagsScratch[sim.bodyId] != 0u)
                 bodyExtraShapeFlags = s_GpuShapeFlagHasNonCollideJoint;
-            this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, bodyExtraShapeFlags, this.m_cachedStaticShapes, this.m_cachedStaticExtentAccum, this.m_cachedStaticExtentCount, this.m_cachedStaticHasComplex);
+            this.m_cachedStaticShapeBuckets |= this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, bodyExtraShapeFlags, this.m_cachedStaticShapes, this.m_cachedStaticExtentAccum, this.m_cachedStaticExtentCount);
         }
 
         this.m_staticPoseCacheValid = true;
@@ -703,7 +703,7 @@ void PhysicsGpuDispatcherState::refreshStaticAndSleepingPoseCaches(
         this.m_cachedSleepingShapes.clear();
         this.m_cachedSleepingExtentAccum = 0.0f;
         this.m_cachedSleepingExtentCount = 0u;
-        this.m_cachedSleepingHasComplex = false;
+        this.m_cachedSleepingShapeBuckets = 0u;
 
         for(usize sIdx = 3u; sIdx < world.m_solverSets.size(); ++sIdx){
             in SolverSet sleepSet = world.m_solverSets[sIdx];
@@ -723,7 +723,7 @@ void PhysicsGpuDispatcherState::refreshStaticAndSleepingPoseCaches(
                 u32 bodyExtraShapeFlags = 0u;
                 if(this.m_hasAnyNonCollideJoints && sim.bodyId < this.m_nonCollideBodyFlagsScratch.size() && this.m_nonCollideBodyFlagsScratch[sim.bodyId] != 0u)
                     bodyExtraShapeFlags = s_GpuShapeFlagHasNonCollideJoint;
-                this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, bodyExtraShapeFlags, this.m_cachedSleepingShapes, this.m_cachedSleepingExtentAccum, this.m_cachedSleepingExtentCount, this.m_cachedSleepingHasComplex);
+                this.m_cachedSleepingShapeBuckets |= this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, bodyExtraShapeFlags, this.m_cachedSleepingShapes, this.m_cachedSleepingExtentAccum, this.m_cachedSleepingExtentCount);
             }
         }
 

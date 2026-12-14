@@ -48,6 +48,7 @@ namespace Feature{
         BufferFloat32AtomicMinMax,
         SharedFloat32AtomicMinMax,
         ImageFloat32AtomicMinMax,
+        ShaderFloat64,
 
         kCount
     };

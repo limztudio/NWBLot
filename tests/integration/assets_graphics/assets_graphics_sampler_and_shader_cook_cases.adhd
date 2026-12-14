@@ -388,35 +388,45 @@ void VerifyAssetsGraphics_SpirvStorageCapabilitiesRespectUniformAccess(){
     Array<u32, 32u> expected = source;
     expected[8u] = 4433u;
     expected[10u] = 4448u;
-    ASSERT_TRUE(ValidateAndNormalizeSpirvStorageAccess(words));
+    b8 requiresFloat64 = true;
+    ASSERT_TRUE(ValidateAndNormalizeSpirvModule(words, requiresFloat64));
+    EXPECT_FALSE(requiresFloat64);
     EXPECT_EQ(words, expected);
-    ASSERT_TRUE(ValidateAndNormalizeSpirvStorageAccess(words));
+    ASSERT_TRUE(ValidateAndNormalizeSpirvModule(words, requiresFloat64));
     EXPECT_EQ(words, expected);
     EXPECT_TRUE(ResolveSpirvEntryPointName(words, s_ShaderEntryMain, ShaderTypeMask::Compute).has_value());
 
     words = source;
+    words[8u] = 10u;
+    ASSERT_TRUE(ValidateAndNormalizeSpirvModule(words, requiresFloat64));
+    EXPECT_TRUE(requiresFloat64);
+    EXPECT_EQ(words[8u], 10u);
+    EXPECT_EQ(words[10u], 4448u);
+
+    words = source;
     words[26u] = 2u;
     words[31u] = 2u;
-    ASSERT_TRUE(ValidateAndNormalizeSpirvStorageAccess(words));
+    ASSERT_TRUE(ValidateAndNormalizeSpirvModule(words, requiresFloat64));
+    EXPECT_FALSE(requiresFloat64);
     EXPECT_EQ(words[8u], 4434u);
     EXPECT_EQ(words[10u], 4449u);
 
     words = source;
     words[18u] = 9u;
     words[23u] = 9u;
-    ASSERT_TRUE(ValidateAndNormalizeSpirvStorageAccess(words));
+    ASSERT_TRUE(ValidateAndNormalizeSpirvModule(words, requiresFloat64));
     EXPECT_EQ(words[8u], 4434u);
     EXPECT_EQ(words[10u], 4449u);
 
     words = source;
     words[28u] = (5u << 16u) | 59u;
-    EXPECT_FALSE(ValidateAndNormalizeSpirvStorageAccess(words));
+    EXPECT_FALSE(ValidateAndNormalizeSpirvModule(words, requiresFloat64));
     EXPECT_EQ(words[8u], 4434u);
     EXPECT_EQ(words[10u], 4449u);
 
     words = source;
     words[28u] = (3u << 16u) | 59u;
-    EXPECT_FALSE(ValidateAndNormalizeSpirvStorageAccess(words));
+    EXPECT_FALSE(ValidateAndNormalizeSpirvModule(words, requiresFloat64));
     EXPECT_EQ(words[8u], 4434u);
     EXPECT_EQ(words[10u], 4449u);
 }

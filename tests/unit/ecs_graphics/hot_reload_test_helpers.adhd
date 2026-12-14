@@ -58,6 +58,7 @@ extern b8 ExecuteAsyncExternalCompletionTest(
 extern class HeadlessGraphicsRuntimeFixture : NoCopy{
     HeadlessGraphicsRuntimeFixture();
     b8 initialized()const;
+    b8 recordAdapterInventory();
     mut GraphicsRuntime graphics();
     mut Device device()const;
 };

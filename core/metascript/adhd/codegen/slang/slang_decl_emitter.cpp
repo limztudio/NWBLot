@@ -1297,7 +1297,7 @@ void EmitBindlessBufferPreamble(
         out.append("    ").append(rawRetT).append(" get() { return ").append(arrName).append("[NonUniformResourceIndex(slot)]; }\r\n");
         out.append("    ").append(rawRetT).append(" getUniform() { return ").append(arrName).append("[slot]; }\r\n");
         out.append("    uint sizeBytes() { uint bytes = 0u; if(valid()) ").append(arrName).append("[NonUniformResourceIndex(slot)].GetDimensions(bytes); return bytes; }\r\n");
-        out.append("    bool __adhd_contains(uint offset, uint width) { uint size = sizeBytes(); return width <= size && offset <= size - width; }\r\n");
+        out.append("    [noinline] bool __adhd_contains(uint offset, uint width) { uint size = sizeBytes(); return ::all(bool2(width <= size, offset <= size - width)); }\r\n");
         for(const b8 uniform : { false, true }){
             const MStringView suffix = uniform ? "Uniform" : "";
             const MStringView slot = uniform ? "[slot]" : "[NonUniformResourceIndex(slot)]";

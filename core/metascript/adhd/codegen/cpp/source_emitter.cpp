@@ -893,14 +893,14 @@ void SourceEmitter::emitCpuBindlessHandleResolveCpp(
             emitCpuRunnerTypeCpp(out, *elemType, false);
             out.append(">(::GpuCpuPtr<const ");
             m_typeEmitter.emitTypeCpp(out, *elemType);
-            out.append(">::FromAddress(").append(slotOrAddrExpr).append(", ").append(isParallelExpr).append("), &");
+            out.append(">(").append(slotOrAddrExpr).append(", ").append(isParallelExpr).append("), &");
             emitCpuRunnerTypeCpp(out, *elemType, false);
             out.append("::FromSlotStruct)");
             return;
         }
         out.append("::GpuCpuPtr<");
         emitCpuQualifiedElementCpp(out, *elemType, allowMutCond);
-        out.append(">::FromAddress(").append(slotOrAddrExpr).append(", ").append(isParallelExpr).append(")");
+        out.append(">(").append(slotOrAddrExpr).append(", ").append(isParallelExpr).append(")");
         return;
     }
     const b8 typed = (hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer) && elemType;
@@ -2069,6 +2069,9 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
             ? kernel.waveSize
             : 32u;
         const b8 dynamicWave = !kernel.hasWaveSize && GpuPartitionAnalyzer::CpuRunnerUsesWaves(kernel, m_symbols, ownerPipeline);
+        const Span<const TypeArg> concreteArgs = gpuTemplateInst ? Span<const TypeArg>(gpuTemplateInst->templateArgs) : Span<const TypeArg>{};
+        const b8 needsFloat64 = GpuPartitionAnalyzer::CpuRunnerUsesFloat64(kernel, m_symbols, ownerPipeline, concreteArgs);
+        out.append("    static constexpr ::b8 s_NeedsFloat64 = ").append(needsFloat64 ? "true" : "false").append(";\r\n");
         out.append("    static constexpr ::b8 s_NeedsNativeWaveSize = ").append(dynamicWave ? "true" : "false").append(";\r\n");
         out.append("    static constexpr ::b8 s_HasCpuSpecConstants = ").append(hasSpecConsts ? "true" : "false").append(";\r\n");
         MString runImplTmpl(m_arena);

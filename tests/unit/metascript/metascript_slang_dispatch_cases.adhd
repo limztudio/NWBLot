@@ -426,7 +426,7 @@ void VerifyAdhdCompiler_Group4RunCpuPortabilityAndDispatchAuto(){
         EXPECT_NE(hdr.find("static constexpr ::b8 s_DefaultCpuThresholdParallel = true;"), usize.max);
         EXPECT_NE(hdr.find("struct G4PortableTmplKernelGpuKernel<f32>"), usize.max);
         EXPECT_NE(hdr.find("s_G4SpecMul"), usize.max);
-        EXPECT_NE(hdr.find("if(__adhd_launch.cpuAllowed() && __adhd_total < "), usize.max);
+        EXPECT_NE(hdr.find("if(__adhd_launch.cpuAllowed() && (__adhd_launch.requiresCpu() || __adhd_total < "), usize.max);
         EXPECT_NE(hdr.find("hasUpstreamGraphDependencies"), usize.max);
         EXPECT_NE(hdr.find("submitCpuCompletedBarrier()"), usize.max);
     }

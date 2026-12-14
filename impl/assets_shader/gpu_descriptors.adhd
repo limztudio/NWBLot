@@ -508,7 +508,14 @@ Expected<GpuTypedDescriptor<GpuAccelStruct>> RegisterGpuAccelStruct(mut GpuDescr
 Ptr<T> GetGpuBufferPtr<T>(in BufferHandle buf, in u64 byteOffset){
     if(!buf.valid())
         return Ptr<T>();
-    return Ptr<T>(buf.deref().getGpuVirtualAddress() + byteOffset);
+    const u64 totalBytes = buf.deref().getCreationDescription().byteSize;
+    if(byteOffset >= totalBytes || cast<u64>(size_of<T>()) > totalBytes - byteOffset)
+        return Ptr<T>();
+    const Ptr<T> base(buf.deref().getGpuVirtualAddress());
+    const Ptr<T> result = base.byteOffset(byteOffset);
+    if(result.raw() % cast<u64>(align_of<T>()) != 0ull)
+        return Ptr<T>();
+    return result;
 }
 
 GpuTexture2D<T> TryToGpuTexture2D<T>(in GpuDescriptorHandle handle){

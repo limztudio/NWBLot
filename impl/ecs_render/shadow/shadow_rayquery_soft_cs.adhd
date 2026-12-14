@@ -58,7 +58,7 @@ class ShadowRayquerySoftPipeline{
             return;
         }
 
-        const VectorSingle worldPosition = NwbGBufferQuantizeWorldPositionSample(VectorSingle(worldPositionTex.load(texel)));
+        const VectorSingle worldPosition = NwbGBufferQuantizeSampleXYZ(VectorSingle(worldPositionTex.load(texel)));
         const VectorSingle normal = NwbGBufferDecodeNormalSample(VectorSingle(normalTex.load(texel)));
         for(u32 i = 0u; i < lightCount; ++i){
             const NwbSceneLight light = lights[i];

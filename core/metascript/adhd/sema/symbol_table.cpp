@@ -26,6 +26,10 @@ NWB_ADHD_BEGIN
 
 namespace __hidden_adhd_symbol_table{
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 template<typename EntryT, typename FnFilter, typename FnEffNs, typename FnIsLocal, typename FnResult>
 [[nodiscard]] auto FindNamespaceChainedEntry(
     const HashMap<MStringView, usize, MetaArena, MStringViewHash>& headMap,
@@ -72,7 +76,15 @@ template<typename EntryT, typename FnFilter, typename FnEffNs, typename FnIsLoca
     return ResultT{};
 }
 
-}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 static b8 IsSelfDefaultedClassImpl(const ClassDecl& cls, const ClassDecl* callerClass)noexcept{
     if(cls.isExtern && cls.isAbstract)

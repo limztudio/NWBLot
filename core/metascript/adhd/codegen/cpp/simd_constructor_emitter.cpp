@@ -139,7 +139,12 @@ void SimdConstructorEmitter::emitLanes()const{
             return;
         }
     }
-    if(arguments.size() == 1u && arguments[0]){
+    const auto requiresNumericConversion = [&](const Expr& arg){
+        StorageVectorSimdInfo source{};
+        return TryGetStorageOrRegSimdInfo(GetExprVectorOrMatrixType(arg), source) && !source.isMatrix
+            && (source.isInt != isInt || (isInt && source.isDouble != isDouble));
+    };
+    if(arguments.size() == 1u && arguments[0] && !requiresNumericConversion(*arguments[0])){
         const Expr& arg0 = *arguments[0];
         MStringView loadFn;
         u32 srcLanes = 0u;
@@ -170,7 +175,7 @@ void SimdConstructorEmitter::emitLanes()const{
         m_emitter.emitSimdRegExpr(out, arg0, !arg0.resolvedSimdType.empty() ? arg0.resolvedSimdType : simdType);
         return;
     }
-    if(arguments.size() == 2u && arguments[0] && arguments[1] && GetExprVectorOrMatrixType(*arguments[1]).empty()){
+    if(arguments.size() == 2u && arguments[0] && arguments[1] && GetExprVectorOrMatrixType(*arguments[1]).empty() && !requiresNumericConversion(*arguments[0])){
         MStringView loadFn;
         u32 srcLanes = 0u;
         if(SimdVectorSourceAnalysis::TryGetStorageVectorLoadInfo(*arguments[0], isDouble, loadFn, srcLanes)){
@@ -196,8 +201,8 @@ void SimdConstructorEmitter::emitLanes()const{
         const MStringView t1 = GetExprVectorOrMatrixType(*arguments[1]);
         StorageVectorSimdInfo i0{}, i1{};
         if(
-            TryGetStorageOrRegSimdInfo(t0, i0) && !i0.isMatrix && i0.isDouble == isDouble
-            && TryGetStorageOrRegSimdInfo(t1, i1) && !i1.isMatrix && i1.isDouble == isDouble
+            TryGetStorageOrRegSimdInfo(t0, i0) && !i0.isMatrix && i0.isInt == isInt && i0.isDouble == isDouble
+            && TryGetStorageOrRegSimdInfo(t1, i1) && !i1.isMatrix && i1.isInt == isInt && i1.isDouble == isDouble
             && SimdConstantAnalysis::InferEffectiveSimdLanes(*arguments[0], &m_emitter.m_symbols) == 2u
             && SimdConstantAnalysis::InferEffectiveSimdLanes(*arguments[1], &m_emitter.m_symbols) == 2u
         ){
@@ -221,6 +226,7 @@ void SimdConstructorEmitter::emitLanes()const{
         && SimdExpressionAnalysis::TryMatchSingleLaneAccess(arguments[0], storageBase, firstStorageLane)
         && firstStorageLane == 0u
         && storageBase
+        && !requiresNumericConversion(*storageBase)
         && SimdVectorSourceAnalysis::TryGetStorageVectorLoadInfo(*storageBase, isDouble, prefixLoadFn, prefixStorageLanes)
         && arguments.size() >= prefixStorageLanes
     ){
@@ -271,6 +277,7 @@ void SimdConstructorEmitter::emitLanes()const{
     }
     if(hasAnyVectorArg){
         const MStringView rawWordType = IntSimdRawWordType(isDouble);
+        const b8 signedTarget = IsSignedIntSimdType(simdType);
         out.append("([&]()").append(m_emitter.lambdaExceptionSpec()).append("{ ");
         MVector<u32> argLanes(arguments.size(), m_emitter.m_arena);
         for(usize i = 0u; i < arguments.size(); ++i){
@@ -278,6 +285,8 @@ void SimdConstructorEmitter::emitLanes()const{
             StorageVectorSimdInfo aInfo{};
             if(!at.empty() && TryGetStorageOrRegSimdInfo(at, aInfo) && !aInfo.isMatrix){
                 argLanes[i] = SimdConstantAnalysis::InferEffectiveSimdLanes(*arguments[i], &m_emitter.m_symbols);
+                if(i == 0u && argLanes[i] == 4u && arguments.size() == 2u && arguments[1] && GetExprVectorOrMatrixType(*arguments[1]).empty())
+                    argLanes[i] = 3u;
                 out.append("const ");
                 const MStringView aRegType = SimdRegisterCppType(aInfo.canonicalRegType);
                 out.append(aRegType.data(), aRegType.size());
@@ -311,7 +320,7 @@ void SimdConstructorEmitter::emitLanes()const{
                         out.append(">(");
                     }
                     if(aInfo.isInt){
-                        if(!isInt && aInfo.isSigned){
+                        if(aInfo.isSigned){
                             out.append("static_cast<");
                             out.append(aInfo.isDouble ? "i64" : "i32");
                             out.append(">(");
@@ -322,15 +331,19 @@ void SimdConstructorEmitter::emitLanes()const{
                         out.append("__c");
                         AppendUnsignedDecimal(out, i);
                         out.push_back(')');
-                        if(!isInt && aInfo.isSigned)
+                        if(aInfo.isSigned)
                             out.push_back(')');
                     }
                     else{
+                        if(signedTarget)
+                            out.append(isDouble ? "static_cast<i64>(" : "static_cast<i32>(");
                         out.append(aInfo.isDouble ? "::VectorDoubleGet" : "::VectorGet");
                         out.append(laneSuffix.data(), laneSuffix.size());
                         out.append("__c");
                         AppendUnsignedDecimal(out, i);
                         out.push_back(')');
+                        if(signedTarget)
+                            out.push_back(')');
                     }
                     out.push_back(')');
                     ++emittedLanes;
@@ -343,10 +356,14 @@ void SimdConstructorEmitter::emitLanes()const{
                     out.append("static_cast<");
                     out.append(rawWordType.data(), rawWordType.size());
                     out.append(">(");
+                    if(signedTarget)
+                        out.append(isDouble ? "static_cast<i64>(" : "static_cast<i32>(");
                     if(arguments[i])
                         m_emitter.emitExpr(out, *arguments[i]);
                     else
                         out.append("0u");
+                    if(signedTarget)
+                        out.push_back(')');
                     out.push_back(')');
                 }
                 else{

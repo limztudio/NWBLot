@@ -266,10 +266,6 @@ namespace __hidden_adhd_const_eval{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] const BuiltinScalarTypeInfo* PromoteIntegralOperand(const BuiltinScalarTypeInfo* type)noexcept{
-    return type->byteSize < sizeof(i32) ? BuiltinTypeSemantics::FindBuiltinScalarType("i32") : type;
-}
-
 [[nodiscard]] b8 TryEvaluateIntegral(const Expr* expr, const SymbolTable& symbols, const u32 depth, const EnumDecl* contextEnum, i64& outVal, const BuiltinScalarTypeInfo*& type)noexcept{
     if(!expr || depth > 16u)
         return false;
@@ -328,7 +324,7 @@ namespace __hidden_adhd_const_eval{
         if(!TryEvaluateIntegral(operand, symbols, depth + 1u, contextEnum, inner, type)
             || !TryApplyUnaryConstantOp(expr->op, inner, outVal))
             return false;
-        type = expr->op == TokenType::Bang ? BuiltinTypeSemantics::FindBuiltinScalarType("b8") : PromoteIntegralOperand(type);
+        type = expr->op == TokenType::Bang ? BuiltinTypeSemantics::FindBuiltinScalarType("b8") : BuiltinTypeSemantics::PromoteIntegralOperands(type);
         if(!type->isSigned)
             outVal = ConvertIntegralConstant(outVal, *type);
         return true;
@@ -340,11 +336,8 @@ namespace __hidden_adhd_const_eval{
         if(!TryEvaluateIntegral(expr->lhs, symbols, depth + 1u, contextEnum, lhsVal, type)
             || !TryEvaluateIntegral(expr->rhs, symbols, depth + 1u, contextEnum, rhsVal, right))
             return false;
-        type = PromoteIntegralOperand(type);
-        right = PromoteIntegralOperand(right);
         const b8 shift = expr->op == TokenType::LessLess || expr->op == TokenType::GreaterGreater;
-        if(!shift && (right->byteSize > type->byteSize || (right->byteSize == type->byteSize && !right->isSigned)))
-            type = right;
+        type = BuiltinTypeSemantics::PromoteIntegralOperands(type, shift ? nullptr : right);
         if(!type->isSigned){
             lhsVal = ConvertIntegralConstant(lhsVal, *type);
             if(!shift)

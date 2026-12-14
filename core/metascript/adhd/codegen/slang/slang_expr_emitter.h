@@ -217,7 +217,7 @@ private:
         b8 omitOuterBinaryParens = false;
         b8 padRegSwizzle = true;
         b8 narrowToHalf = false;
-        b8 promoteToDouble = false;
+        MStringView targetScalar{};
     };
 
     void emitExprImpl(MString& out, const Expr& expr, ExpressionOptions options)const;

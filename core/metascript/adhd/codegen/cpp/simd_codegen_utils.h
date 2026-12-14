@@ -26,6 +26,7 @@ struct StorageVectorSimdInfo{
     MStringView canonicalRegType;
     MStringView loadFn;
     MStringView storeFn;
+    const BuiltinUnalignedVectorInfo* smallIntStorage = nullptr;
     u32 lanes = 4u;
     b8 isDouble = false;
     b8 isInt = false;

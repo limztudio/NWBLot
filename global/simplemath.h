@@ -89,7 +89,18 @@ template<typename T, typename Compare>
 }
 
 template<typename T>
-[[nodiscard]] constexpr FOUNDATION_INLINE T Abs(const T value)noexcept(IsArithmetic_V<T>){ return value < static_cast<T>(0) ? -value : value; }
+[[nodiscard]] constexpr FOUNDATION_INLINE T Abs(const T value)noexcept(IsArithmetic_V<T>){
+    if constexpr(IsSame_V<T, f32>)
+        return BitCast<f32>(BitCast<u32>(value) & 0x7FFFFFFFu);
+    else if constexpr(IsSame_V<T, f64>)
+        return BitCast<f64>(BitCast<u64>(value) & 0x7FFFFFFFFFFFFFFFull);
+    else if constexpr(IsIntegral_V<T> && IsSigned_V<T>){
+        using U = std::make_unsigned_t<T>;
+        return value < 0 ? static_cast<T>(U(0) - static_cast<U>(value)) : value;
+    }
+    else
+        return value < static_cast<T>(0) ? -value : value;
+}
 
 template<typename T>
 [[nodiscard]] constexpr FOUNDATION_INLINE T Clamp(const T value, const T minValue, const T maxValue)noexcept(IsArithmetic_V<T>){

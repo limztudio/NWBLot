@@ -252,6 +252,24 @@ public:
         return nullptr;
     }
 
+    [[nodiscard]] static constexpr const BuiltinScalarTypeInfo* PromoteIntegralOperands(const BuiltinScalarTypeInfo* lhs, const BuiltinScalarTypeInfo* rhs = nullptr)noexcept{
+        if(lhs->byteSize < sizeof(i32))
+            lhs = FindBuiltinScalarType(Int32ScalarTypeName());
+        if(!rhs)
+            return lhs;
+        if(rhs->byteSize < sizeof(i32))
+            rhs = FindBuiltinScalarType(Int32ScalarTypeName());
+        return rhs->byteSize > lhs->byteSize || (rhs->byteSize == lhs->byteSize && !rhs->isSigned) ? rhs : lhs;
+    }
+
+    [[nodiscard]] static constexpr MStringView PromoteIntegerScalarTypes(const MStringView lhs, const MStringView rhs, const b8 shift)noexcept{
+        const BuiltinScalarTypeInfo* left = FindBuiltinScalarType(lhs);
+        const BuiltinScalarTypeInfo* right = FindBuiltinScalarType(rhs);
+        if(!left || !right || !left->isInteger || !right->isInteger)
+            return {};
+        return PromoteIntegralOperands(left, shift ? nullptr : right)->adhdName;
+    }
+
     [[nodiscard]] static constexpr b8 IsScalarType(const MStringView name)noexcept{
         return FindBuiltinScalarType(name) != nullptr;
     }

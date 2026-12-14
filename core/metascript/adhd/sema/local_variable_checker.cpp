@@ -81,19 +81,8 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 ok = false;
             }
         }
-        b8 isSelfDefaultedVar = m_checker.m_symbols.isSelfDefaultedType(*stmt.varType, ownerClass);
-        if(isSelfDefaultedVar && !m_checker.m_symbols.hasTypeSymbol(baseVarTypeName) && IsFixedArrayContainerType(baseVarTypeName)){
-            if(const TypeRef* unwrappedArr = m_checker.m_symbols.unwrapTypeAlias(stmt.varType); unwrappedArr && !unwrappedArr->templateArgs.empty() && unwrappedArr->templateArgs[0].type){
-                const TypeRef* elemRef = unwrappedArr->templateArgs[0].type;
-                const MStringView elemBase = m_checker.m_symbols.resolveBaseTypeName(elemRef->name);
-                const b8 elemHasClass = !elemRef->nestedMemberName.empty()
-                    ? (m_checker.m_symbols.findClassForTypeRef(*elemRef) != nullptr)
-                    : (m_checker.m_symbols.findClass(elemBase) != nullptr);
-                if(m_checker.m_symbols.resolveRefMode(elemRef) != ParamPassingMode::None || (elemHasClass && !m_checker.m_symbols.isSelfDefaultedType(*elemRef, ownerClass)))
-                    isSelfDefaultedVar = false;
-            }
-        }
-        if(!stmt.isGroupShared && !stmt.expr && !stmt.isCtorInit && (varRefMode != ParamPassingMode::None || !isSelfDefaultedVar)){
+        if(!stmt.isGroupShared && !stmt.expr && !stmt.isCtorInit
+            && (varRefMode != ParamPassingMode::None || !m_checker.m_symbols.isSelfDefaultedType(*stmt.varType, ownerClass))){
             m_checker.reportError(errors, stmt.span, "uninitialized variable declaration is prohibited in adhd; every local variable must be initialized at declaration");
             ok = false;
         }

@@ -1107,7 +1107,35 @@ b8 SymbolTable::isSelfDefaultedType(const TypeRef& typeRef, const ClassDecl* cal
         const ClassDecl* cls = findClassForTypeRef(eff);
         return cls != nullptr && IsSelfDefaultedClassImpl(*cls, callerClass);
     }
-    return isSelfDefaultedType(eff.name, callerClass);
+    if(!isSelfDefaultedType(eff.name, callerClass))
+        return false;
+    if(eff.templateArgs.empty())
+        return true;
+    const auto canInitialize = [&](const auto& self, const TypeRef* type, const ClassDecl* caller, const u32 depth) -> b8{
+        if(!type || depth > 32u)
+            return true;
+        const TypeRef* element = UnwrapArrayElementType(*this, type);
+        if(!element)
+            return true;
+        if(resolveRefMode(element) != ParamPassingMode::None)
+            return false;
+        const ClassDecl* cls = findClassForTypeRef(*element);
+        if(!cls)
+            return true;
+        if(!IsSelfDefaultedClassImpl(*cls, caller))
+            return false;
+        if(cls->isExtern || element->templateArgs.empty() || findClassConstructor(*cls, 0u))
+            return true;
+        for(const FieldDecl* field : cls->fields){
+            if(!field || field->isStatic || !field->type || field->defaultExpr || field->hasCtorInit)
+                continue;
+            const TypeRef* member = substituteTypeParams(field->type, cls->templateParams, element);
+            if(!self(self, member, cls, depth + 1u))
+                return false;
+        }
+        return true;
+    };
+    return canInitialize(canInitialize, &eff, callerClass, 0u);
 }
 
 b8 SymbolTable::isSmallValueType(MStringView typeName)const noexcept{

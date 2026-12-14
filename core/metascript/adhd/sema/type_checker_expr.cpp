@@ -948,8 +948,6 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 expr.resolvedScalarType = inferredType;
         }
     }
-    else if(expr.kind == ExprKind::Unary && expr.lhs && !OperatorSemantics::IsBoolReturnOperatorToken(expr.op))
-        expr.resolvedScalarType = expr.lhs->resolvedScalarType;
     else if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::Identifier
         && !expr.arguments.empty() && expr.arguments[0] && !expr.arguments[0]->resolvedScalarType.empty()
         && FindBuiltinFunction(expr.lhs->text) && FindBuiltinFunction(expr.lhs->text)->returnRule == BuiltinFunctionReturnRule::PromoteSimd){
@@ -977,6 +975,10 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
         const ClassDecl* cls = m_symbols.findClass(target);
         if(target == "Array" || (cls && !cls->isExtern && !cls->templateParams.empty())){
             const TypeRef* constructedType = inferExprTypeRef(ownerClass, &method, expr, scope);
+            if(expr.arguments.empty() && constructedType && !m_symbols.isSelfDefaultedType(*constructedType, ownerClass)){
+                reportError(errors, expr.span, "aggregate requires default-constructible members");
+                ok = false;
+            }
             if(target == "Array" && expr.arguments.empty() && constructedType){
                 const TypeRef* element = UnwrapArrayElementType(m_symbols, constructedType);
                 if(const ClassDecl* item = element ? m_symbols.findClassForTypeRef(*element) : nullptr)

@@ -55,6 +55,8 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     if(src.rhs)
         dst->rhs = CloneExprImpl(arena, *src.rhs, subType, subConstIdent, shadowedLocals);
     dst->targetType = subType(src.targetType);
+    if(src.kind == ExprKind::Call && src.callTemplateArgs.empty() && dst->lhs && dst->lhs->kind == ExprKind::Identifier && !dst->lhs->callTemplateArgs.empty())
+        dst->callTemplateArgs = Move(dst->lhs->callTemplateArgs);
     dst->callTemplateArgs.reserve(src.callTemplateArgs.size());
     for(const TypeArg& ta : src.callTemplateArgs){
         TypeArg copyTa;

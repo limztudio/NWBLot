@@ -57,14 +57,21 @@ NWB_ADHD_BEGIN
             return !outInfo.canonicalRegType.empty();
         }
         const BuiltinScalarTypeInfo* laneInfo = BuiltinTypeSemantics::FindBuiltinScalarType(unalignedInfo->laneScalarType);
-        if(!laneInfo || (laneInfo->byteSize != 4u && laneInfo->byteSize != 8u))
+        if(!laneInfo)
             return false;
+        if(laneInfo->byteSize < 4u){
+            if(!laneInfo->isInteger)
+                return false;
+            outInfo.smallIntStorage = unalignedInfo;
+        }
         outInfo.lanes = unalignedInfo->lanes;
         outInfo.isDouble = (laneInfo->byteSize == 8u);
         outInfo.isInt = laneInfo->isInteger;
         outInfo.isSigned = laneInfo->isSigned;
-        outInfo.loadFn = CodegenSymbols::SimdLoadFunc(outInfo.isDouble, outInfo.isInt);
-        outInfo.storeFn = CodegenSymbols::SimdStoreFunc(outInfo.isDouble, outInfo.isInt);
+        if(!outInfo.smallIntStorage){
+            outInfo.loadFn = CodegenSymbols::SimdLoadFunc(outInfo.isDouble, outInfo.isInt);
+            outInfo.storeFn = CodegenSymbols::SimdStoreFunc(outInfo.isDouble, outInfo.isInt);
+        }
         outInfo.canonicalRegType = outInfo.isInt
             ? FindIntSimdStorageVectorTypeName(outInfo.isDouble, outInfo.isSigned)
             : FindFloatSimdRegisterTypeName(outInfo.isDouble);

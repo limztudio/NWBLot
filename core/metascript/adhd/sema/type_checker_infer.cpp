@@ -1222,8 +1222,13 @@ MStringView TypeChecker::inferExprBaseType(const ClassDecl* ownerClass, const Me
             }
             return BuiltinTypeSemantics::BoolScalarTypeName();
         }
-        if(expr.kind == ExprKind::Unary)
+        if(expr.kind == ExprKind::Unary){
+            if(!OperatorSemantics::IsIncrementOrDecrementOperatorToken(expr.op)){
+                if(const auto* type = BuiltinTypeSemantics::FindBuiltinScalarType(lhsT); type && type->isInteger)
+                    return BuiltinTypeSemantics::PromoteIntegralOperands(type)->adhdName;
+            }
             return lhsT;
+        }
         if(SymbolTable::IsSimdType(lhsT))
             return lhsT;
         const MStringView rhsT = expr.rhs ? inferExprTypeName(ownerClass, method, *expr.rhs, scope) : MStringView{};
@@ -1237,6 +1242,9 @@ MStringView TypeChecker::inferExprBaseType(const ClassDecl* ownerClass, const Me
             && BuiltinTypeSemantics::IsScalarType(lhsT) && BuiltinTypeSemantics::IsScalarType(rhsT)){
             if(const MStringView promotedFloat = BuiltinTypeSemantics::PromoteFloatScalarTypes(lhsT, rhsT); !promotedFloat.empty())
                 return promotedFloat;
+            const b8 shift = expr.op == TokenType::LessLess || expr.op == TokenType::GreaterGreater;
+            if(const MStringView promotedInt = BuiltinTypeSemantics::PromoteIntegerScalarTypes(lhsT, rhsT, shift); !promotedInt.empty())
+                return promotedInt;
         }
         return !lhsT.empty() ? lhsT : rhsT;
     }

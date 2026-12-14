@@ -71,10 +71,19 @@ void SharedDoubleKernel(mut GpuSpan<f32> values){
 }
 
 [gpu_kernel(64)]
-void HalfBoundaryKernel(in GpuSpan<f32> values, mut GpuSpan<u32> bits){
+void HalfBoundaryKernel(in GpuSpan<f32> values, mut GpuSpan<u32x4> bits){
     const u32 i = GpuIndex();
-    const f16 narrowed = values[i];
-    bits[i] = bit_cast<u32>(cast<f32>(narrowed));
+    const f32 value = values[i];
+    const f16 narrowed = value;
+    const VectorHalf stored = VectorHalf(f32x4(value));
+    const VectorHalf padded = VectorHalf(f32x2u(value));
+    const f16 integer = cast<f16>(i & 0xffffu);
+    bits[i] = u32x4(
+        bit_cast<u32>(cast<f32>(narrowed)),
+        bit_cast<u32>(cast<f32>(stored.x)),
+        bit_cast<u32>(cast<f32>(padded.x)),
+        bit_cast<u32>(cast<f32>(integer))
+    );
 }
 
 [gpu_kernel(8)]
@@ -260,16 +269,23 @@ void VerifySharedNumericCpuGpuParity(){
                 boundaries[i * 6u + j * 2u + 1u] = -value;
             }
         }
-        Vector<u32> cpuBoundaryBits(boundaryCount);
-        Vector<u32> gpuBoundaryBits(boundaryCount);
+        Vector<u32x4> cpuBoundaryBits(boundaryCount);
+        Vector<u32x4> gpuBoundaryBits(boundaryCount);
         GpuRunCpu(HalfBoundaryKernel, boundaryCount, boundaries, cpuBoundaryBits);
         {
             GpuGraphComputeScope scope(graphics, kernelCache, "unit.half_boundaries");
             ASSERT_TRUE(GpuGraphDispatch(scope, HalfBoundaryKernel, boundaryCount, boundaries, gpuBoundaryBits).has_value());
             ASSERT_TRUE(scope.executeAndSync());
         }
-        for(u32 i = 0u; i < boundaryCount; ++i)
-            ASSERT_EQ(gpuBoundaryBits[i], cpuBoundaryBits[i]);
+        for(u32 i = 0u; i < boundaryCount; ++i){
+            const u32 expected = cpuBoundaryBits[i].x;
+            ASSERT_EQ(cpuBoundaryBits[i].y, expected);
+            ASSERT_EQ(cpuBoundaryBits[i].z, expected);
+            ASSERT_EQ(gpuBoundaryBits[i].x, expected);
+            ASSERT_EQ(gpuBoundaryBits[i].y, expected);
+            ASSERT_EQ(gpuBoundaryBits[i].z, expected);
+            ASSERT_EQ(gpuBoundaryBits[i].w, cpuBoundaryBits[i].w);
+        }
 
         const Array<f32x4, 9u> inputs(
             f32x4(-3.5f, 1.5f, -2.0f, 0.25f),

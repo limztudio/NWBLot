@@ -314,7 +314,7 @@ private:
         SourceSpan span,
         MVector<ParseError>& errors
     )const;
-    [[nodiscard]] static b8 IsNumericHelperTemplate(const MethodDecl& method)noexcept;
+    [[nodiscard]] b8 isValueHelperTemplate(const MethodDecl& method, b8 allowAggregate)const noexcept;
     [[nodiscard]] b8 canDeferTemplateOperator(const ClassDecl* ownerClass, const MethodDecl& method, const TemplateParamDecl& param);
     void specializeNumericHelper(Expr& call, const MethodDecl& target, const TypeRef* receiver, MVector<ParseError>& errors);
     [[nodiscard]] TypeRef* cloneSpecializedType(const TypeRef* type, Span<const TemplateParamDecl> params, Span<const TypeArg> args);
@@ -383,7 +383,11 @@ private:
     HashMap<MStringView, MethodDecl*, MetaArena, MStringViewHash> m_numericHelpers;
     MVector<MethodDecl*> m_pendingNumericHelpers;
     HashSet<const MethodDecl*, MetaArena> m_numericOperatorTemplates;
-    MVector<const Expr*> m_nonNumericHelperCalls;
+    struct NonNumericHelperCall{
+        const MethodDecl* target;
+        SourceSpan span;
+    };
+    MVector<NonNumericHelperCall> m_nonNumericHelperCalls;
     b8 m_hasGpuForTemplates = false;
     MVector<MStringView> m_activeComputeGroupSharedNames;
     MVector<Stmt*> m_visibleGpuTasks;

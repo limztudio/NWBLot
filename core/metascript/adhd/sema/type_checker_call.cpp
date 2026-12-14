@@ -1181,7 +1181,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
             expr.isReadOnlyGpuView = !GpuPartitionAnalyzer::GpuHelperReturnsMutable(*targetCallable, targetCallable->declaringClass, m_symbols);
     }
 
-    if(ok && targetCallable && expr.lhs && IsNumericHelperTemplate(*targetCallable)){
+    if(ok && targetCallable && expr.lhs && isValueHelperTemplate(*targetCallable, true)){
         const TypeRef* receiver = recvTypeRef;
         if(expr.lhs->kind == ExprKind::ThisMember && method.numericSpecialization)
             receiver = &method.numericSpecialization->owner;

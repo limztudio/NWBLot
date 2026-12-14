@@ -71,9 +71,9 @@ b8 SourceEmitter::isDirectSimdRegExpr(const Expr& expr)const noexcept{
 void SourceEmitter::emitSimdInitializer(MString& out, const Expr& expr, const MStringView target)const{
     const MStringView source = GetExprVectorOrMatrixType(expr);
     StorageVectorSimdInfo info{};
-    if(SymbolTable::IsSimdRegisterVectorType(target) && source != target
-        && TryGetStorageOrRegSimdInfo(source, info) && !info.isInt && !info.isMatrix
-        && (target == "VectorHalf" || info.isDouble != IsDoubleSimdType(target))){
+    if(source != target && !SymbolTable::IsSimdMatrixType(target)
+        && TryGetStorageOrRegSimdInfo(source, info) && !info.isMatrix
+        && (target == "VectorHalf" || info.isInt != IsIntSimdType(target) || info.isDouble != IsDoubleSimdType(target))){
         const Expr* arg = &expr;
         SimdConstructorEmitter(*this, out, target, Span<const Expr* const>(&arg, 1u)).emit();
         return;
@@ -103,7 +103,7 @@ b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u
     }
     const MStringView baseVarType = stmt.varType ? m_symbols.resolveBaseTypeName(stmt.varType->name) : MStringView{};
     StorageVectorSimdInfo dstStorageInfo{};
-    if(!baseVarType.empty() && SymbolTable::IsSimdOrUnalignedStorageType(baseVarType) && TryGetStorageOrRegSimdInfo(baseVarType, dstStorageInfo) && !dstStorageInfo.storeFn.empty()){
+    if(!baseVarType.empty() && SymbolTable::IsSimdOrUnalignedStorageType(baseVarType) && TryGetStorageOrRegSimdInfo(baseVarType, dstStorageInfo) && (!dstStorageInfo.storeFn.empty() || dstStorageInfo.smallIntStorage)){
         Span<const Expr* const> storeArgs;
         if(stmt.isCtorInit && !stmt.arguments.empty()){
             storeArgs = stmt.arguments;
@@ -111,6 +111,8 @@ b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u
         else if(stmt.expr && stmt.expr->kind == ExprKind::Call && stmt.expr->lhs && stmt.expr->lhs->kind == ExprKind::Identifier && m_symbols.resolveBaseTypeName(stmt.expr->lhs->text) == baseVarType && !stmt.expr->arguments.empty()){
             storeArgs = stmt.expr->arguments;
         }
+        else if(stmt.expr && IsRegisterPromotableSimdType(stmt.expr->resolvedSimdType))
+            storeArgs = Span<const Expr* const>(&stmt.expr, 1u);
         const MStringView destination = stmt.isConst ? MStringView("__adhd_sv") : stmt.name;
         const auto emitStorageDeclaration = [&](const auto& emitStore){
             emitIndent(out, indent);
@@ -142,24 +144,14 @@ b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u
         }
         if(stmt.isCtorInit || !stmt.expr)
             return false;
-        const b8 fromRegister = IsRegisterPromotableSimdType(stmt.expr->resolvedSimdType);
         StorageVectorSimdInfo srcStorageInfo{};
-        if(!fromRegister && !AreCompatibleAlignedUnalignedStorageTypes(GetExprVectorOrMatrixType(*stmt.expr), baseVarType, srcStorageInfo, dstStorageInfo))
+        if(!AreCompatibleAlignedUnalignedStorageTypes(GetExprVectorOrMatrixType(*stmt.expr), baseVarType, srcStorageInfo, dstStorageInfo))
             return false;
         emitStorageDeclaration([&](){
-            out.append(dstStorageInfo.storeFn.data(), dstStorageInfo.storeFn.size());
-            out.push_back('(');
-            if(fromRegister)
-                emitSimdRegExpr(out, *stmt.expr, dstStorageInfo.canonicalRegType);
-            else{
-                out.append(srcStorageInfo.loadFn.data(), srcStorageInfo.loadFn.size());
-                out.push_back('(');
-                emitExpr(out, *stmt.expr);
-                out.push_back(')');
-            }
-            out.append(", ");
-            out.append(destination.data(), destination.size());
-            out.push_back(')');
+            out.append(dstStorageInfo.storeFn).push_back('(');
+            out.append(srcStorageInfo.loadFn).push_back('(');
+            emitExpr(out, *stmt.expr);
+            out.append("), ").append(destination).push_back(')');
         });
         return true;
     }
@@ -320,26 +312,16 @@ b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u3
 
         const MStringView lhsStorageType = GetExprVectorOrMatrixType(lhs);
         StorageVectorSimdInfo lhsStorageInfo{};
-        if(
-            stmt.expr->op == TokenType::Equal
-            && !lhsStorageType.empty()
-            && !IsRegisterPromotableSimdType(lhsStorageType)
-            && TryGetStorageOrRegSimdInfo(lhsStorageType, lhsStorageInfo)
-            && !lhsStorageInfo.storeFn.empty()
-            && IsRegisterPromotableSimdType(rhs.resolvedSimdType)
-        ){
-            MString rhsRegStr(m_arena);
-            emitSimdRegExpr(rhsRegStr, rhs, lhsStorageInfo.canonicalRegType);
+        if(stmt.expr->op == TokenType::Equal && SymbolTable::IsSimdOrUnalignedStorageType(lhsStorageType) && IsRegisterPromotableSimdType(rhs.resolvedSimdType)){
             MString lhsExprText(m_arena);
             emitExpr(lhsExprText, lhs);
-            emitIndent(out, indent);
-            out.append(lhsStorageInfo.storeFn.data(), lhsStorageInfo.storeFn.size());
-            out.push_back('(');
-            out.append(rhsRegStr.data(), rhsRegStr.size());
-            out.append(", ");
-            out.append(lhsExprText.data(), lhsExprText.size());
-            out.append(");\r\n");
-            return true;
+            MString storeCallStr(m_arena);
+            const Expr* arg = &rhs;
+            if(SimdStorageEmitter(*this).tryEmit(storeCallStr, lhsStorageType, Span<const Expr* const>(&arg, 1u), lhsExprText)){
+                emitIndent(out, indent);
+                out.append(storeCallStr).append(";\r\n");
+                return true;
+            }
         }
         const MStringView rhsStorageType = GetExprVectorOrMatrixType(rhs);
         StorageVectorSimdInfo rhsStorageInfo{};

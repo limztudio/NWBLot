@@ -1372,7 +1372,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             continue;
         for(const MethodDecl* method : owner->methods){
             const NumericMethodSpecialization* spec = method ? method->numericSpecialization : nullptr;
-            if(!spec || spec->arguments.empty() || method->isGpuOnly || spec->origin->isGpuOnly)
+            if(!spec || !spec->needsCppSpecialization || method->isGpuOnly || spec->origin->isGpuOnly)
                 continue;
             const MethodDecl& origin = *spec->origin;
             MString identity(owner->name, m_arena);

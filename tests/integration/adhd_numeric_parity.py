@@ -4,9 +4,13 @@ import re
 
 def run_numeric_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     from adhd_compiler_cli_tests import compile_and_run_cxx, compile_slang_spirv, run_adhd_compiler
+    from adhd_generic_dependencies import run_generic_dependency_cli_tests
+    from adhd_simd_conversion import run_simd_conversion_tests
 
     out = root / "numeric_parity"
     out.mkdir()
+    run_generic_dependency_cli_tests(compiler, out)
+    run_simd_conversion_tests(compiler, out)
     run_generated_swizzle_tests(compiler, out)
     run_double_to_half_tests(compiler, out)
     imported = out / "imported_precision.adhd"
@@ -543,6 +547,9 @@ struct NumericDevice{
 
 static void CheckDoubleSelection(){
     using namespace NWB::Numeric;
+    static_assert(BitCast<u32>(Abs(-0.0f)) == 0u);
+    static_assert(BitCast<u64>(Abs(-0.0)) == 0ull);
+    static_assert(BitCast<u32>(Abs(BitCast<f32>(0xffc12345u))) == 0x7fc12345u);
     static_assert(!SingleGpuKernel::s_NeedsFloat64 && !MixedScalarsGpuKernel::s_NeedsFloat64);
     static_assert(DoubleGpuKernel::s_NeedsFloat64 && MixedDoubleGpuKernel::s_NeedsFloat64);
     static_assert(WideStorageGpuKernel::s_NeedsFloat64 && HiddenDoubleGpuKernel::s_NeedsFloat64);

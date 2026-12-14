@@ -8,6 +8,7 @@
 #include "borrow_lifetime_analyzer.h"
 #include "callable_declaration_linker.h"
 #include "callable_template_deduction.h"
+#include "concrete_type_analyzer.h"
 #include "const_eval.h"
 #include "constructor_argument_checker.h"
 #include "exception_spec_analyzer.h"
@@ -1008,9 +1009,9 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
 
     if(ok && !BorrowLifetimeAnalyzer(*this).checkGpuWriteBackLifetimes(m_checkedHostMethods, errors))
         ok = false;
-    for(const Expr* call : m_nonNumericHelperCalls){
-        if(m_numericOperatorTemplates.find(call->resolvedCallee) != m_numericOperatorTemplates.end()){
-            reportError(errors, call->span, "unconstrained template operator requires numeric scalar or SIMD register arguments");
+    for(const NonNumericHelperCall& call : m_nonNumericHelperCalls){
+        if(m_numericOperatorTemplates.find(call.target) != m_numericOperatorTemplates.end()){
+            reportError(errors, call.span, "unconstrained template operator requires numeric scalar or SIMD register arguments");
             ok = false;
         }
     }
@@ -1770,8 +1771,16 @@ b8 TypeChecker::checkBuiltinVectorOrMatrixCtorCall(
     if(isBuiltin){
         const auto tryCompositeVectorCtor = [&]()noexcept -> b8{
             u32 targetLanes = 0u;
-            if(const BuiltinSimdVectorInfo* vInfo = FindBuiltinSimdVectorType(baseCallee); vInfo && !vInfo->isMixed)
+            if(const BuiltinSimdVectorInfo* vInfo = FindBuiltinSimdVectorType(baseCallee)){
+                if(vInfo->isMixed){
+                    if(arguments.size() != 2u || !arguments[0] || !arguments[1])
+                        return false;
+                    const MStringView coords = inferExprTypeName(ownerClass, &method, *arguments[0], scope);
+                    return (SymbolTable::IsSimdVectorType(coords, targetLanes) || SymbolTable::IsUnalignedVectorType(coords, targetLanes))
+                        && targetLanes >= 3u && BuiltinTypeSemantics::IsScalarType(inferExprTypeName(ownerClass, &method, *arguments[1], scope));
+                }
                 targetLanes = vInfo->lanes;
+            }
             else if(const BuiltinUnalignedVectorInfo* uInfo = FindBuiltinUnalignedVectorType(baseCallee))
                 targetLanes = uInfo->lanes;
             if(targetLanes < 2u || arguments.size() < 2u)
@@ -2320,7 +2329,7 @@ b8 TypeChecker::canonicalizeGpuTemplateArgs(
     return true;
 }
 
-b8 TypeChecker::IsNumericHelperTemplate(const MethodDecl& method)noexcept{
+b8 TypeChecker::isValueHelperTemplate(const MethodDecl& method, const b8 allowAggregate)const noexcept{
     const ClassDecl* owner = method.declaringClass;
     if((method.templateParams.empty() && (!owner || owner->templateParams.empty()))
         || (owner && (owner->isGpuPipeline || owner->isExtern)) || method.isGpuKernel || method.isExtern || method.isOperator
@@ -2341,6 +2350,11 @@ b8 TypeChecker::IsNumericHelperTemplate(const MethodDecl& method)noexcept{
             if(type.templateArgs.size() != 1u || !type.templateArgs[0].type)
                 return false;
             value = type.templateArgs[0].type;
+        }
+        if(allowAggregate && !value->templateArgs.empty() && value->nestedMemberName.empty() && !value->isFuncType){
+            const ClassDecl* cls = m_symbols.findClassForTypeRef(*value);
+            if(value->name == "Array" || (cls && !cls->isExtern && !cls->isGpuPipeline))
+                return true;
         }
         return value->templateArgs.empty() && value->nestedMemberName.empty() && !value->isFuncType
             && (FindTemplateParam(owner, &method, value->name) || __hidden_adhd_type_checker::IsNumericHelperType(value->name)
@@ -2364,7 +2378,7 @@ b8 TypeChecker::canDeferTemplateOperator(const ClassDecl* ownerClass, const Meth
         return false;
     if((method.isGpuKernel && !method.templateParams.empty()) || (ownerClass && ownerClass->isGpuPipeline && !ownerClass->templateParams.empty()))
         return true;
-    if(!IsNumericHelperTemplate(method))
+    if(!isValueHelperTemplate(method, false))
         return false;
     m_numericOperatorTemplates.insert(&method);
     return true;
@@ -2395,6 +2409,7 @@ void TypeChecker::specializeNumericHelper(Expr& call, const MethodDecl& target, 
         canonical.push_back(arg);
     if(!canonicalizeGpuTemplateArgs(canonical, params, call.span, errors))
         return;
+    b8 hasAggregate = false;
     for(usize i = 0u; i < canonical.size(); ++i){
         const TypeArg& arg = canonical[i];
         if(params[i].constValueType){
@@ -2409,10 +2424,32 @@ void TypeChecker::specializeNumericHelper(Expr& call, const MethodDecl& target, 
             return;
         if(!__hidden_adhd_type_checker::IsNumericHelperType(arg.type->name)){
             if(m_symbols.hasTypeSymbol(arg.type->name) || BuiltinTypeSemantics::IsBuiltinTypeName(arg.type->name))
-                m_nonNumericHelperCalls.push_back(&call);
-            return;
+                m_nonNumericHelperCalls.push_back(NonNumericHelperCall{ &target, call.span });
+            const ClassDecl* cls = m_symbols.findClassForTypeRef(*arg.type);
+            if((arg.type->name != "Array" && (!cls || cls->isExtern || cls->isGpuPipeline))
+                || !ConcreteTypeAnalyzer(m_symbols).isConcreteTypeRef(*arg.type))
+                return;
+            MString sig(m_arena);
+            MStringView error;
+            if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(Span<const TypeArg>(&arg, 1u), m_arena, sig, error, &m_symbols))
+                return;
+            hasAggregate = true;
+            name.append("_").append(ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(sig, m_arena));
+            continue;
         }
         name.append("_").append(arg.type->name);
+    }
+    if(!hasAggregate && !isValueHelperTemplate(target, false))
+        return;
+    if(hasAggregate && owner && !m_inGpuContext){
+        const ConcreteTypeAnalyzer analyzer(m_symbols);
+        b8 dependsOnTemplate = !analyzer.isConcreteTypeRef(*target.returnType);
+        for(const ParamDecl& param : target.params){
+            if(!analyzer.isConcreteTypeRef(*param.type))
+                dependsOnTemplate = true;
+        }
+        if(!dependsOnTemplate)
+            return;
     }
     if(owner){
         for(usize i = 0u; i < owner->methods.size(); ++i){
@@ -2447,8 +2484,12 @@ void TypeChecker::specializeNumericHelper(Expr& call, const MethodDecl& target, 
             spec->owner.name = owner->name;
             for(usize i = 0u; i < owner->templateParams.size(); ++i)
                 spec->owner.templateArgs.push_back(canonical[i]);
-            for(usize i = owner->templateParams.size(); i < canonical.size(); ++i)
-                spec->arguments.push_back(canonical[i]);
+            for(usize i = owner->templateParams.size(); i < canonical.size(); ++i){
+                const TypeArg& arg = canonical[i];
+                spec->arguments.push_back(arg);
+                if(arg.constantExpr || (arg.type && __hidden_adhd_type_checker::IsNumericHelperType(arg.type->name)))
+                    spec->needsCppSpecialization = true;
+            }
             helper->declaringClass = owner;
             helper->ownerClassName = owner->name;
             helper->numericSpecialization = spec;
@@ -2498,10 +2539,13 @@ MethodDecl* TypeChecker::cloneSpecializedMethod(
                     return __hidden_adhd_type_checker::MakeTemplateValueCast(m_arena, params[i].constValueType, value);
                 return value;
             }
-            if(args[i].type && __hidden_adhd_type_checker::IsNumericHelperType(args[i].type->name)){
+            if(args[i].type && (__hidden_adhd_type_checker::IsNumericHelperType(args[i].type->name)
+                || args[i].type->name == "Array" || m_symbols.findClassForTypeRef(*args[i].type))){
                 Expr* typeName = AllocateAstNode<Expr>(m_arena);
                 typeName->kind = ExprKind::Identifier;
                 typeName->text = args[i].type->name;
+                if(!args[i].type->templateArgs.empty())
+                    typeName->callTemplateArgs = Move(CloneTypeRef(m_arena, args[i].type)->templateArgs);
                 typeName->span = params[i].span;
                 return typeName;
             }

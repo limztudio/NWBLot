@@ -566,6 +566,7 @@ void EmitSlangHelpers(MString& out, const SlangHelperNeeds& needs){
             "#define __ADHD_INTEGER_MATH_DEFINED\r\n"
             "static T __adhd_mad<T : __BuiltinIntegerType>(in T a, in T b, in T c){ return T(a * b + c); }\r\n"
             "static T __adhd_lerp<T : __BuiltinIntegerType>(in T a, in T b, in T t){ return T(a + (b - a) * t); }\r\n"
+            "static T __adhd_sign<T : __BuiltinIntegerType>(in T value){ return T(T(value > T(0)) - T(value < T(0))); }\r\n"
             "static T __adhd_step<T : __BuiltinIntegerType>(in T edge, in T value){ return T(value >= edge); }\r\n"
             "#endif\r\n\r\n"
         );

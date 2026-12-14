@@ -251,6 +251,7 @@ struct NumericMethodSpecialization{
     const MethodDecl* origin = nullptr;
     TypeRef owner;
     MVector<TypeArg> arguments;
+    b8 needsCppSpecialization = false;
 
     explicit NumericMethodSpecialization(MetaArena& arena)noexcept
         : owner(arena)

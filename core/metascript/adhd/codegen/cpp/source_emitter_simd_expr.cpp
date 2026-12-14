@@ -76,6 +76,23 @@ void SourceEmitter::emitSimdRegExpr(MString& out, const Expr& expr, const MStrin
     const b8 isInt = hasSimdInfo ? simdInfo.isInt : IsIntSimdType(simdType);
     const b8 isMatrix = hasSimdInfo ? simdInfo.isMatrix : SymbolTable::IsSimdMatrixType(simdType);
 
+    if(simdInfo.smallIntStorage){
+        out.append("([](const auto& __adhd_v)noexcept{ return ::VectorSetInt(");
+        for(u32 i = 0u; i < 4u; ++i){
+            if(i)
+                out.append(", ");
+            if(i < simdInfo.lanes){
+                out.append("static_cast<u32>(__adhd_v.").push_back("xyzw"[i]);
+                out.push_back(')');
+            }
+            else
+                out.append("0u");
+        }
+        out.append("); }(");
+        emitExprImpl(out, expr, false, s_SuppressDirectSimdReg);
+        out.append("))");
+        return;
+    }
     if(exprRawType.empty() && !expectedSimdType.empty()){
         MStringView storageLoadFn;
         u32 storageLanes = 0u;

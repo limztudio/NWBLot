@@ -15,7 +15,7 @@
 
 class SurfelSpawnPipeline{
     private u32 findSpawnCoverage(
-        [globallycoherent] mut GpuBuffer<NwbSurfel> pool,
+        [globallycoherent] mut GpuRWRawBuffer pool,
         in u32 initialId,
         in u32 poolCapacity,
         in i32x3u cell,
@@ -29,7 +29,7 @@ class SurfelSpawnPipeline{
         walk = 0u;
         [loop] while(id < poolCapacity && walk < s_ShaderSurfelMaxWalk){
             ++walk;
-            const NwbSurfel surfel = pool[id];
+            const NwbSurfel surfel = pool.loadUniform<NwbSurfel>(id * s_ShaderSurfelRecordSize);
             const VectorSingle position = VectorSingle(surfel.position, 0.0f);
             const VectorSingle normal = VectorSingle(surfel.normal, 0.0f);
             const VectorSingle delta = VectorSingle(worldPosition.xyz, 0.0f) - position;
@@ -53,8 +53,7 @@ class SurfelSpawnPipeline{
         in GpuTexture2D<f32x4> normalTex,
         in GpuBuffer<NwbSurfel> snapshotPool,
         in GpuBuffer<u32> snapshotCellHead,
-        [globallycoherent] mut GpuBuffer<NwbSurfel> pool,
-        [globallycoherent] mut GpuBuffer<u32> poolWords,
+        [globallycoherent] mut GpuRWRawBuffer pool,
         mut GpuBuffer<f32x4> guidePool,
         [globallycoherent] mut GpuBuffer<u32> cellHead,
         [globallycoherent] mut GpuBuffer<u32> counter,
@@ -97,10 +96,9 @@ class SurfelSpawnPipeline{
         DeviceMemoryBarrier();
         u32 walk = 0u;
         u32 covered = this.findSpawnCoverage(pool, oldHead, poolCapacity, myCell, defaultRadius, worldPosition, worldNormal, normalBias, walk);
-        const u32 surfelLastSeenWordOffset = s_ShaderSurfelLastSeenFrameWordOffset;
-        const u32 surfelWordStride = s_ShaderSurfelRecordSize >> 2u;
+        const u32 lastSeenByteOffset = s_ShaderSurfelLastSeenFrameWordOffset * 4u;
         if(covered != s_ShaderSurfelCellInvalid){
-            poolWords.atomicExchange(covered * surfelWordStride + surfelLastSeenWordOffset, frameIndex);
+            pool.atomicExchange(covered * s_ShaderSurfelRecordSize + lastSeenByteOffset, frameIndex);
             return;
         }
 
@@ -110,7 +108,7 @@ class SurfelSpawnPipeline{
         DeviceMemoryBarrier();
         covered = this.findSpawnCoverage(pool, oldHead, poolCapacity, myCell, defaultRadius, worldPosition, worldNormal, normalBias, walk);
         if(covered != s_ShaderSurfelCellInvalid){
-            poolWords.atomicExchange(covered * surfelWordStride + surfelLastSeenWordOffset, frameIndex);
+            pool.atomicExchange(covered * s_ShaderSurfelRecordSize + lastSeenByteOffset, frameIndex);
             this.publishSpawnHead(cellHead, bucket, oldHead);
             return;
         }
@@ -216,7 +214,7 @@ class SurfelSpawnPipeline{
         surfel.lastSeenFrame = frameIndex;
         [unroll] for(u32 guideLane = 0u; guideLane < s_ShaderSurfelGuideFloat4sPerSurfel; ++guideLane)
             guidePool[slot * s_ShaderSurfelGuideFloat4sPerSurfel + guideLane] = f32x4(s_ShaderSurfelGuideInitialWeight);
-        pool[slot] = surfel;
+        pool.storeUniform<NwbSurfel>(slot * s_ShaderSurfelRecordSize, surfel);
         this.publishSpawnHead(cellHead, bucket, slot);
     }
 }

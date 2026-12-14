@@ -332,7 +332,6 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
     const u32 poolCapacity = this.m_rayTracingState.surfelGi.m_surfelPoolCapacity;
     const GpuConstant<NwbSurfelConstants> constantsBuffer = this.m_rayTracingState.surfelGi.m_surfelConstantsHeapHandle.handle;
     const GpuBuffer<NwbSurfel> poolHandle = this.m_rayTracingState.surfelGi.m_surfelPoolHeapHandle.handle;
-    const GpuBuffer<u32> poolWordsHandle(this.m_rayTracingState.surfelGi.m_surfelPoolHeapHandle.handle.slot);
     const GpuBuffer<f32x4> guidePoolHandle = this.m_rayTracingState.surfelGi.m_surfelGuidePoolHeapHandle.handle;
     const GpuBuffer<u32> cellHeadHandle = this.m_rayTracingState.surfelGi.m_surfelCellHeadHeapHandle.handle;
     const GpuBuffer<u32> counterHandle = this.m_rayTracingState.surfelGi.m_surfelCounterHeapHandle.handle;
@@ -394,8 +393,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             normalTex,
             snapshotPoolHandle,
             snapshotCellHeadHandle,
-            poolHandle,
-            poolWordsHandle,
+            GpuRWRawBuffer(poolHandle.slot),
             guidePoolHandle,
             cellHeadHandle,
             counterHandle,

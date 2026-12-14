@@ -253,7 +253,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         stmt.isConst = true;
     if(stmt.isCtorInit && stmt.varType){
         const TypeRef* view = m_checker.m_symbols.unwrapTypeAlias(stmt.varType);
-        if(view && BuiltinTypeSemantics::IsGpuSlotHandle(BuiltinTypeSemantics::ClassifyGpuHandleType(view->name))){
+        if(view && BuiltinTypeSemantics::IsGpuHandleType(view->name)){
             const TypeRef* element = view->templateArgs.empty() ? nullptr : view->templateArgs[0].type;
             if(!m_checker.checkGpuTypedView(ownerClass, method, view->name, element, stmt.arguments, scope, stmt.isConst, errors))
                 ok = false;

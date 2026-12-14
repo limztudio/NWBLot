@@ -63,6 +63,14 @@ namespace BuiltinMemberReturnRule{
     };
 };
 
+namespace BuiltinScalarPromotion{
+    enum Enum : u8{
+        None = 0u,
+        Common,
+        FloatingPoint,
+    };
+};
+
 namespace BuiltinFunctionReturnRule{
     enum Enum : u8{
         FixedType,
@@ -438,6 +446,7 @@ struct BuiltinFunctionInfo{
     b8 isResolvedExtern = false;
     b8 isShaderOnly = false;
     b8 isShaderVarExpr = false;
+    BuiltinScalarPromotion::Enum scalarPromotion = BuiltinScalarPromotion::None;
     BuiltinNumericInfo numeric{};
 };
 

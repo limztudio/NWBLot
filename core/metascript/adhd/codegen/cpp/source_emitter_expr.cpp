@@ -87,7 +87,7 @@ void SourceEmitter::emitCpuHandleConstructorExpr(
         return;
     }
 
-    if(BuiltinTypeSemantics::IsGpuSlotHandle(hk) && args[0] && args[0]->cachedTypeRef){
+    if(args[0] && args[0]->cachedTypeRef){
         const TypeRef* a0Sub = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size())
             ? m_symbols.substituteTypeParams(*args[0]->cachedTypeRef, m_activeTemplateParams, m_activeTemplateArgs)
             : args[0]->cachedTypeRef;

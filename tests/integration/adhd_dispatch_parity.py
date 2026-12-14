@@ -594,7 +594,11 @@ class Writer{
     local = "Vector<u32> dst(4u, 0u);"
     graph = "const auto task = GpuGraphDispatch(scope, Fill, 4u, dst);"
     auto = "const auto task = GpuDispatchAuto(scope, Fill, 4u, dst);"
-    direct = "const b8 queued = GpuDispatch(cmd, Fill, 4u, dst);"
+    dispatch = "GpuDispatch(cmd, Fill, 4u, dst)"
+    direct = "const b8 queued = " + dispatch + ";"
+    mutable_direct = direct.removeprefix("const ")
+    optional = "GpuGraphDispatch(scope, Fill, 4u, dst).has_value()"
+    apply = "cmd.applyPendingWriteBacks();"
     recording = "GpuGraphComputeBatch batch(pass);" + graph.replace("scope", "batch")
     batch = recording + "batch.finish();"
     sync = "scope.executeAndSync();"
@@ -629,6 +633,7 @@ class Writer{
     selected_write = graph.replace("scope", "selected")
     stage_lambda = "auto stage = lambda[mut scope](mut Vector<u32> storage) -> void { GpuGraphDispatch(scope, Fill, 4u, storage); };"
     stage_capture = "auto stage = lambda[mut scope, mut dst]() -> void { GpuGraphDispatch(scope, Fill, 4u, dst); };"
+    stage_flag = "auto stage = lambda[mut scope, mut dst]() -> b8 { GpuGraphDispatch(scope, Fill, 4u, dst); return false; };"
     for case, body, valid in (
         ("selected scope unsynced", local + select_scope + selected_write, False),
         ("selected scope sync", select_scope + local + selected_write + "selected.executeAndSync();", True),
@@ -708,6 +713,11 @@ class Writer{
         ("lambda stage caller", local + stage_lambda + "stage(caller);", True),
         ("lambda stage capture", local + stage_capture + "stage();", False),
         ("lambda stage sync", local + stage_capture + "stage();" + sync, True),
+        ("copied stage", local + stage_capture + "auto copy = stage; copy();", False),
+        ("copied stage synced", local + stage_capture + "auto copy = stage; copy();" + sync, True),
+        ("copied reader", local + by_reference + "auto copy = read; auto again = copy;" + graph + "again();" + sync, False),
+        ("copied reader drained", local + by_reference + "auto copy = read;" + graph + sync + "copy();", True),
+        ("arbitrary lambda result", local + stage_flag + "if(stage()){ " + sync + " }", False),
         ("uninvoked stage", local + stage_capture, True),
         ("empty loop", local + "for(u32 i = 0u; i < 0u; ++i){" + graph + "}", True),
         ("empty loop read", local + graph + "for(u32 i = 4u; i < 1u; ++i){ caller[i] = dst[i]; }" + sync, True),
@@ -715,6 +725,21 @@ class Writer{
         ("dead short circuit launch", local + "const b8 ok = false && GpuDispatch(cmd, Fill, 4u, dst);", True),
         ("short circuit sync", local + graph + "const b8 ok = true && scope.executeAndSync();", True),
         ("skipped sync", local + graph + "const b8 ok = true || scope.executeAndSync();", False),
+        ("inline dispatch access", local + "const b8 ok = " + dispatch + " && dst[0u] == 0u;" + apply, False),
+        ("inline dispatch sync", local + "const b8 ok = " + dispatch + " && " + apply, True),
+        ("inline dispatch skipped sync", local + "const b8 ok = " + dispatch + " || " + apply, False),
+        ("inline dispatch nested", local + "const b8 ok = sync && " + dispatch + " && " + apply, True),
+        ("inline optional access", local + "const b8 ok = " + optional + " && dst[0u] == 0u;" + sync, False),
+        ("inline optional sync", local + "const b8 ok = !" + optional + " || " + sync, True),
+        ("stored dispatch sync", local + direct + "const b8 ok = queued && " + apply, True),
+        ("mutable dispatch guard", local + mutable_direct + "if(!queued){ return; }" + apply, True),
+        ("mutable dispatch sync", local + mutable_direct + "const b8 ok = queued && " + apply, True),
+        ("mutable optional guard", local + graph.removeprefix("const ") + "if(task.has_value()){ " + sync + " }", True),
+        ("overwritten dispatch result", local + mutable_direct + "queued = false; if(queued){ " + apply + " }", False),
+        ("inline overwrite before guard", local + mutable_direct + "if((queued = false) || queued){ " + apply + " }", False),
+        ("stored optional sync", local + graph + "const b8 ok = task.has_value() && " + sync, True),
+        ("guarded access", local + graph + "if(sync && scope.executeAndSync()){ caller[0u] = dst[0u]; }" + sync, True),
+        ("unguarded access", local + graph + "if(sync || scope.executeAndSync()){ caller[0u] = dst[0u]; }" + sync, False),
         ("dead branch", local + "if(false){" + graph + "}", True),
         ("constant sync", local + graph + "if(true){" + sync + "}", True),
         ("dead read", local + graph + "while(false){ return; }" + sync, True),
@@ -772,6 +797,7 @@ class Writer{
         ("batch premature apply", local + recording + "pass.applyPendingWriteBacks(); batch.finish();", False),
         ("batch conditional finish", local + recording + "if(sync){ batch.finish(); } pass.applyPendingWriteBacks();", False),
         ("batch checked finish", local + recording + "if(!batch.finish()){ return; } pass.applyPendingWriteBacks();", True),
+        ("mutable batch finish", local + recording + "b8 done = batch.finish(); if(!done){ return; } pass.applyPendingWriteBacks();", True),
         ("batch other pass", local + batch + "cmd.applyPendingWriteBacks();", False),
         ("subspan", local + "mut Span<u32> full(dst); mut Span<u32> view = full.subspan(0u, 4u);" + view, False),
         ("temporary subspan", local + "Span<u32> view = Span<u32>(dst).subspan(0u, 4u);" + view, False),
@@ -800,6 +826,8 @@ class Writer{
         ("accepted dispatch", local + graph + "if(task.has_value()){ scope.executeAndSync(); }", True),
         ("pass applies", local + graph.replace("scope", "pass") + "pass.applyPendingWriteBacks();", True),
         ("named task", local + named + "wait(fill);", True),
+        ("both producers joined", two_producers + "wait(seed, fill); caller[0u] = dst[0u] + aux[0u];", True),
+        ("only one joined", two_producers + "wait(seed); caller[0u] = dst[0u];" + sync, False),
         ("joined consumer", local + named + "parallel next : fill {} parallel last : next {} wait(last);", True),
         ("unrelated join", local + named + "parallel otherTask {} wait(otherTask);", False),
         ("outer destination", local + "if(sync){" + write + "} scope.executeAndSync();", True),

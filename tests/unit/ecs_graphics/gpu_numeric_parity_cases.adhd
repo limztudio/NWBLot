@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SharedNumericRows = 20u;
+const u32 s_SharedNumericRows = 32u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -103,6 +103,34 @@ void SharedNumericParityKernel(
     const auto codes = Select(pair, 3u, 5u);
     const VectorSingle flags = Select(triple, 1.0f, 0.0f);
     results[base + 19u] = f32x4(cast<f32>(codes.x), cast<f32>(codes.y), flags.z, flags.w);
+    results[base + 20u] = f32x4(Cross(a.xy + 1.0f, b.xyz));
+    u32 cursor = i;
+    results[base + 21u] = f32x4(cast<f32>(cursor++));
+    const MatrixSingle filled = MatrixSingle(cast<f32>(cursor++));
+    results[base + 22u] = f32x4(Mul(filled, VectorSingle(1.0f)));
+    results[base + 23u] = f32x4(cast<f32>(cursor));
+    results[base + 24u] = f32x4(Remainder(a, 2.0f));
+    results[base + 25u] = f32x4(Remainder(3.0f, -2.0f), Remainder(-3.0f, 2.0f), Remainder(5.0f, 2.0f), Remainder(-5.0f, -2.0f));
+    const f32 precise = 1.0f + cast<f32>(i + 1u) * 0.0000152587890625f;
+    results[base + 26u] = f32x4(Step(precise, 1.0h), FMod(precise, 1.0h), Fma(precise, 1.0h, -1.0f), Mad(precise, 1, -1.0f));
+    const VectorSingle incident = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    const VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    results[base + 27u] = f32x4(Refract(incident.xyz, normal.xyz, VectorSingle(1.0f, 0.0f, 2.0f, 1.0f)));
+    const f16x4u compressed = f16x4u(a);
+    f16x4u modified = compressed;
+    const u32 channel = i % 3u;
+    modified[channel] = cast<u16>(0x3c00u);
+    modified.w = compressed.x;
+    results[base + 28u] = f32x4(VectorSingle(modified));
+    results[base + 29u] = f32x4(cast<f32>(compressed[channel]), cast<f32>(modified[channel]), cast<f32>(compressed.x), cast<f32>(modified.w));
+    const u32 high = 16777217u + 4u * i;
+    results[base + 30u] = f32x4(
+        cast<f32>(Step(high, high - 1u)),
+        cast<f32>(Mad(high, 2u, 1u) - high * 2u),
+        cast<f32>(Lerp(high, high + 1u, 1u) - high),
+        Fma(i, 2u, 1u)
+    );
+    results[base + 31u] = f32x4(Remainder(4u * i + 3u, 2u), FMod(4u * i + 3u, 2u), SmoothStep(0, 2, 1), LdExp(1, -1));
 }
 
 void VerifySharedNumericCpuGpuParity(){
@@ -188,6 +216,10 @@ void VerifySharedNumericCpuGpuParity(){
         EXPECT_EQ(cpu[19u].y, 5.0f);
         EXPECT_EQ(cpu[19u].z, 1.0f);
         EXPECT_EQ(cpu[19u].w, 0.0f);
+        EXPECT_EQ(cpu[20u].x, -2.5f);
+        EXPECT_EQ(cpu[20u].y, -2.5f);
+        EXPECT_EQ(cpu[20u].z, -2.5f);
+        EXPECT_EQ(cpu[20u].w, 0.0f);
         EXPECT_EQ(cpu[2u * s_SharedNumericRows + 9u].x, 0.0f);
         const u32 last = count - 1u;
         EXPECT_EQ(cpu[last * s_SharedNumericRows + 8u].z, -0.5f);
@@ -245,6 +277,37 @@ void VerifySharedNumericCpuGpuParity(){
             EXPECT_EQ(cpu[base + 15u].w, inputs[i].y);
             EXPECT_EQ(cpu[base + 16u].y, cast<f32>(halfInputs[i].z));
             EXPECT_EQ(cpu[base + 16u].z, cast<f32>(halfInputs[i].y));
+            EXPECT_EQ(cpu[base + 21u].w, cast<f32>(i));
+            EXPECT_EQ(cpu[base + 22u].x, cast<f32>(i + 1u) * 4.0f);
+            EXPECT_EQ(cpu[base + 23u].x, cast<f32>(i + 2u));
+            EXPECT_EQ(cpu[base + 25u].x, -1.0f);
+            EXPECT_EQ(cpu[base + 25u].y, 1.0f);
+            EXPECT_EQ(cpu[base + 25u].z, 1.0f);
+            EXPECT_EQ(cpu[base + 25u].w, -1.0f);
+            const f32 delta = cast<f32>(i + 1u) / 65536.0f;
+            EXPECT_EQ(cpu[base + 26u].x, 0.0f);
+            EXPECT_EQ(cpu[base + 26u].y, delta);
+            EXPECT_EQ(cpu[base + 26u].z, delta);
+            EXPECT_EQ(cpu[base + 26u].w, delta);
+            EXPECT_EQ(cpu[base + 27u].x, 1.0f);
+            EXPECT_EQ(cpu[base + 27u].y, -1.0f);
+            EXPECT_EQ(cpu[base + 27u].z, 0.0f);
+            EXPECT_EQ(cpu[base + 27u].w, 0.0f);
+            const u32 channel = i % 3u;
+            EXPECT_EQ(cpu[base + 28u][channel], 1.0f);
+            EXPECT_EQ(cpu[base + 28u].w, cast<f32>(halfInputs[i].x));
+            EXPECT_EQ(cpu[base + 29u].x, cast<f32>(cpuBits[i][channel]));
+            EXPECT_EQ(cpu[base + 29u].y, cast<f32>(0x3c00u));
+            EXPECT_EQ(cpu[base + 29u].z, cast<f32>(cpuBits[i].x));
+            EXPECT_EQ(cpu[base + 29u].w, cast<f32>(cpuBits[i].x));
+            EXPECT_EQ(cpu[base + 30u].x, 0.0f);
+            EXPECT_EQ(cpu[base + 30u].y, 1.0f);
+            EXPECT_EQ(cpu[base + 30u].z, 1.0f);
+            EXPECT_EQ(cpu[base + 30u].w, cast<f32>(2u * i + 1u));
+            EXPECT_EQ(cpu[base + 31u].x, -1.0f);
+            EXPECT_EQ(cpu[base + 31u].y, 1.0f);
+            EXPECT_EQ(cpu[base + 31u].z, 0.5f);
+            EXPECT_EQ(cpu[base + 31u].w, 0.5f);
             for(u32 j = base + 11u; j < base + s_SharedNumericRows; ++j){
                 EXPECT_EQ(gpu[j].x, cpu[j].x);
                 EXPECT_EQ(gpu[j].y, cpu[j].y);

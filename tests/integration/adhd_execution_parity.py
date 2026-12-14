@@ -106,6 +106,58 @@ void MappedViews(in GpuSpan<MappedViewEntry> src, mut GpuSpan<u32> dst){
         dst[1u] = byByte[0u].values[0u];
 }
 
+[gpu_kernel(1)]
+void PointerViews(in Ptr<u32> src, mut Ptr<u32> dst){
+    const Ptr<u32> copied(src);
+    const auto fromExpr = Ptr<u32>(copied);
+    dst.store(fromExpr.load(1u));
+    dst.store(1u, copied.offset(1u).load(1u));
+    dst[2u] = copied.byteOffset(12u).load();
+}
+
+void RunPointers(in Ptr<u32> src, mut Ptr<u32> dst){
+    GpuRunCpu(PointerViews, 1u, src, dst);
+}
+
+void RunCpuPointers(in GpuCpuPtr<u32> src, mut GpuCpuPtr<u32> dst){
+    GpuRunCpu(PointerViews, 1u, src, dst);
+}
+
+[gpu_kernel(1)]
+void WidePointerViews(in Ptr<u32> src, mut Ptr<u32> dst){
+    dst.store(4294967297ull, src.load(4294967298ull));
+    dst[4294967299ull] = src[4294967300ull];
+    dst.atomicAdd(4294967301ull, 1u);
+    const u64 overflow = 0x4000000000000000ull;
+    dst.store(overflow, 99u);
+    dst.atomicAdd(overflow, 1u);
+    dst.store(1u, dst.load(1u) + src.load(overflow) + src.offset(overflow).load());
+}
+
+class PointerEntry{
+    public Ptr<u32> data;
+}
+
+[gpu_kernel(1)]
+void PointerAddresses(in u64 address, in Ptr<PointerEntry> entries, mut GpuSpan<u32> dst){
+    const Ptr<u32> direct(address);
+    const Ptr<u32> nested = entries.load(1u).data;
+    dst[0u] = direct.load(1u);
+    dst[1u] = nested.load(2u);
+    dst[2u] = 0u;
+    if(direct.valid() && nested.valid() && direct.raw() == address && nested.address == address)
+        dst[2u] = 1u;
+    if(direct.byteOffset(0xffffffffffffffffull).valid() || direct.offset(0x4000000000000000ull).valid())
+        dst[2u] = 2u;
+}
+
+[gpu_kernel(1)]
+void RawDimensions(in GpuRawBuffer src, mut GpuRWRawBuffer dst){
+    dst.storeU32(0u, src.sizeBytes());
+    dst.storeU32(4u, dst.sizeBytes());
+    dst.storeU32(8u, src.loadU32x3(4u).z);
+}
+
 class SlotData{
     public u32 value = 0u;
 }
@@ -349,8 +401,16 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
     compile_slang_spirv(compiler, root / "execution.adhd.slangi", "compute", "RoundedKernel", emit_directly=True)
     slangi = root / "execution.adhd.slangi"
     compile_slang_spirv(compiler, slangi, "compute", "FusedKernel", emit_directly=True)
-    for entry in ("GpuFor_ByteIndex_0", "GpuFor_SignedIndex_0", "NumericKernel", "NumericViews", "TestViews", "WideViews", "MappedViews", "SlotViews", "SlotEffects", "SlotHandles"):
+    for entry in ("GpuFor_ByteIndex_0", "GpuFor_SignedIndex_0", "NumericKernel", "NumericViews", "TestViews", "WideViews", "MappedViews", "SlotViews", "SlotEffects", "SlotHandles", "PointerViews", "WidePointerViews", "PointerAddresses", "RawDimensions"):
         compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True)
+    pointer_asm, _ = compile_slang_spirv(
+        compiler, slangi, "compute", "WidePointerViews", target="spirv-asm", out_path=root / "pointer.spvasm",
+        emit_directly=True, validate=False,
+    )
+    constants = pointer_asm.read_text(encoding="utf-8")
+    for index in range(1, 6):
+        if str((1 << 32) + index) not in constants:
+            raise AssertionError(f"pointer index {(1 << 32) + index} was truncated")
     numeric_entries = re.findall(r"void (NumericTemplate__f32__\w+)\(", slangi.read_text(encoding="utf-8"))
     if len(numeric_entries) != 1:
         raise AssertionError(f"unexpected numeric kernel specializations {numeric_entries}")
@@ -398,6 +458,10 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
         ("const auto read = GpuTexture2D<f32x4>(-1);", "GPU slot indices"),
         ("GpuSampler state(4294967297ull);", "GPU slot indices"),
         ("GpuRawBuffer read(src);", "GPU resource requires a slot"),
+        ("Ptr<u32> read(src);", "Ptr requires an address"),
+        ("Ptr<u32> read(1.0f);", "Ptr requires an integer address"),
+        ("Ptr<u32> read(4294967297ull);", ""),
+        ("Ptr<u32> a(1ull); Ptr<f32> b(a);", "must preserve the source element type"),
         ("GpuSpan<u32> read(1u, 2u, 3u, 4u);", "slot-based GpuSpan requires"),
         ("GpuSpan<u32> read(1u, -1);", "GPU view offsets and lengths"),
         ("const auto read = GpuSpan<u32>(4294967297ull, 1u);", "GPU view offsets and lengths"),
@@ -498,6 +562,68 @@ int main(){
     const u32 sourceWords[4] = { 1u, 2u, 3u, 4u };
     const u32 bufferWords[4] = { 10u, 20u, 30u, 40u };
     u32 viewWords[9]{};
+    {
+        u32 src[] = { 99u, 1u, 2u, 3u, 4u };
+        u32 dst[3]{};
+        GpuCpuPtr<u32> cpuSrc(src + 1);
+        GpuCpuPtr<u32> cpuDst(dst);
+        RunCpuPointers(cpuSrc, cpuDst);
+        assert(dst[0] == 2u && dst[1] == 3u && dst[2] == 4u);
+        assert(GpuCpuPtr<const u32>(cpuSrc, true).isParallel);
+        GpuPtr<u32> gpuSrc(0x100000004ull);
+        GpuPtr<u32> gpuDst(0x200000000ull);
+        assert(!GpuCpuPtr<const u32>(gpuSrc).valid());
+        assert(GpuCpuPtr<const u32>(gpuSrc).load() == 0u);
+        PointerEntry entries[2]{};
+        entries[1].data = GpuPtr<u32>(cpuSrc.raw());
+        PointerAddressesGpuKernel::RunCpu(1u, cpuSrc.raw(), Span<const PointerEntry>(entries, 2u), Span<u32>(dst, 3u));
+        assert(dst[0] == 2u && dst[1] == 3u && dst[2] == 1u);
+        entries[1].data = gpuSrc;
+        const GpuPtr<PointerEntry> gpuEntries(0x300000000ull);
+        GpuCpuBindlessTable table;
+        assert(table.bindBufferDeviceAddress(gpuEntries.raw(), Span<const PointerEntry>(entries, 2u)));
+        assert(table.bindBufferDeviceAddress(0x100000000ull, Span<const u32>(src, 5u)));
+        assert(table.bindRawBufferDeviceAddress(gpuDst.raw(), Span<u8>(reinterpret_cast<u8*>(dst), sizeof(dst))));
+        GpuCpuBindlessScope scope(table);
+        assert(!GpuCpuPtr<u32>(gpuSrc).valid());
+        assert(!GpuCpuPtr<const u32>(gpuSrc.byteOffset(1u)).valid());
+        dst[0] = dst[1] = dst[2] = 0u;
+        RunPointers(gpuSrc, gpuDst);
+        assert(dst[0] == 2u && dst[1] == 3u && dst[2] == 4u);
+        u32 highDst[6]{};
+        const u64 highBytes = 0x100000000ull * sizeof(u32);
+        assert(table.bindBufferDeviceAddress(gpuSrc.raw() + highBytes, Span<const u32>(src, 5u)));
+        assert(table.bindBufferDeviceAddress(gpuDst.raw() + highBytes, Span<u32>(highDst, 6u)));
+        WidePointerViewsGpuKernel::RunCpu(1u, gpuSrc, gpuDst);
+        assert(highDst[1] == 2u && highDst[3] == 4u && highDst[5] == 1u);
+        assert(dst[0] == 2u && dst[1] == 3u && dst[2] == 4u);
+        const GpuCpuPtr<const u32> resolved(gpuSrc);
+        assert(resolved.valid() && resolved.raw() == gpuSrc.raw() && resolved[2u] == 3u);
+        assert(!resolved.offset(4u).valid() && resolved.load(4u) == 0u);
+        assert(!resolved.byteOffset(0xffffffffffffffffull).valid());
+        assert(!resolved.offset(0x4000000000000000ull).valid());
+        const GpuCpuPtr<u32> rw(gpuDst);
+        rw.store(3u, 9u);
+        assert(rw.atomicAdd(3u, 1u) == 0u);
+        assert(rw.atomicAdd(1u, 5u) == 3u && dst[1] == 8u);
+        PointerAddressesGpuKernel::RunCpu(1u, gpuSrc.raw(), gpuEntries, Span<u32>(dst, 3u));
+        assert(dst[0] == 2u && dst[1] == 3u && dst[2] == 1u);
+        entries[1].data = GpuPtr<u32>(0x400000000ull);
+        PointerAddressesGpuKernel::RunCpu(1u, 0x400000000ull, gpuEntries, Span<u32>(dst, 3u));
+        assert(dst[0] == 0u && dst[1] == 0u && dst[2] == 0u);
+    }
+    {
+        const Span<const u8> bytes(reinterpret_cast<const u8*>(sourceWords), sizeof(sourceWords));
+        Span<u8> output(reinterpret_cast<u8*>(viewWords), 12u);
+        RawDimensionsGpuKernel::RunCpu(1u, bytes, output);
+        assert(viewWords[0] == 16u && viewWords[1] == 12u && viewWords[2] == 4u);
+        const GpuCpuRawBuffer raw(bytes);
+        const GpuCpuRWRawBuffer rw(output);
+        assert(raw.loadU32x2(0xfffffffcu).y == 0u && raw.loadU32x3(0xfffffffcu).z == 0u);
+        assert(rw.loadU32x2(0xfffffffcu).y == 0u && rw.loadU32x3(0xfffffffcu).z == 0u);
+        rw.storeU32x4(0xfffffffcu, UInt4(5u, 6u, 7u, 8u));
+        assert(viewWords[0] == 16u && viewWords[1] == 12u && viewWords[2] == 4u);
+    }
     TestViewsGpuKernel::RunCpu(1u, Span<const u32>(sourceWords, 4u), Span<const u32>(bufferWords, 4u), Span<u32>(viewWords, 9u));
     assert(viewWords[0] == 22u && viewWords[1] == 33u && viewWords[2] == 4u && viewWords[3] == 30u && viewWords[4] == 5u);
     assert(viewWords[5] == 4u && viewWords[6] == 6u && viewWords[7] == 0u && viewWords[8] == 0u);
@@ -579,6 +705,8 @@ int main(){
     static_assert(!GpuConstant<SlotData>(4294967297ull).valid());
     static_assert(!GpuAccelStruct(4294967297ull).valid());
     static_assert(GpuPtr<u32>(4294967297ull).address == 4294967297ull);
+    static_assert(!GpuPtr<u32>(5u).offset(0x4000000000000000ull).valid());
+    static_assert(!GpuPtr<u32>(5u).byteOffset(0xffffffffffffffffull).valid());
     static_assert(!GpuSpan<u32>(4294967298ull, 1u).valid());
     static_assert(!GpuSpan<u32>(2u, 4294967297ull).valid());
     static_assert(!GpuSpan<u32>(2u, 1u, 4294967296ull).valid());

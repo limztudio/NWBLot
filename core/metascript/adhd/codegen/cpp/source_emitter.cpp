@@ -891,14 +891,16 @@ void SourceEmitter::emitCpuBindlessHandleResolveCpp(
             m_typeEmitter.emitTypeCpp(out, *elemType);
             out.append(", ");
             emitCpuRunnerTypeCpp(out, *elemType, false);
-            out.append(">(").append(slotOrAddrExpr).append(", &");
+            out.append(">(::GpuCpuPtr<const ");
+            m_typeEmitter.emitTypeCpp(out, *elemType);
+            out.append(">::FromAddress(").append(slotOrAddrExpr).append(", ").append(isParallelExpr).append("), &");
             emitCpuRunnerTypeCpp(out, *elemType, false);
-            out.append("::FromSlotStruct, ").append(isParallelExpr).append(")");
+            out.append("::FromSlotStruct)");
             return;
         }
         out.append("::GpuCpuPtr<");
         emitCpuQualifiedElementCpp(out, *elemType, allowMutCond);
-        out.append(">(").append(slotOrAddrExpr).append(", ").append(isParallelExpr).append(")");
+        out.append(">::FromAddress(").append(slotOrAddrExpr).append(", ").append(isParallelExpr).append(")");
         return;
     }
     const b8 typed = (hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer) && elemType;
@@ -1021,9 +1023,9 @@ void SourceEmitter::emitCpuHandleValueCpp(
             emitCpuRunnerTypeCpp(out, elemType, false);
             out.append(">(::GpuCpuPtr<const ");
             m_typeEmitter.emitTypeCpp(out, elemType);
-            out.append(">(").append(srcExpr).append(", ").append(isParallelExpr).append(").address, &");
+            out.append(">(").append(srcExpr).append(", ").append(isParallelExpr).append("), &");
             emitCpuRunnerTypeCpp(out, elemType, false);
-            out.append("::FromSlotStruct, ").append(isParallelExpr).append(")");
+            out.append("::FromSlotStruct)");
             return;
         }
         out.append("::GpuCpuPtr<");
@@ -2204,9 +2206,9 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
                 emitCpuRunnerTypeCpp(out, elemType, false);
                 out.append("> ").append(p.name).append("{ ::GpuCpuPtr<const ");
                 m_typeEmitter.emitTypeCpp(out, elemType);
-                out.append(">(__adhd_arg_").append(p.name).append(", __adhd_IsParallel).address, &");
+                out.append(">(__adhd_arg_").append(p.name).append(", __adhd_IsParallel), &");
                 emitCpuRunnerTypeCpp(out, elemType, false);
-                out.append("::FromSlotStruct, __adhd_IsParallel };\r\n");
+                out.append("::FromSlotStruct };\r\n");
             }
             else{
                 out.append("    const ::GpuCpuPtr<");

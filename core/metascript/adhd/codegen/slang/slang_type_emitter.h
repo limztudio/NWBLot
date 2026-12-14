@@ -59,6 +59,10 @@ struct SlangHelperNeeds{
     b8 needDouble3x3Inverse = false;
     b8 needLengthSq = false;
     b8 needNormalize = false;
+    b8 needVectorRefract = false;
+    b8 needPackedHalfBits = false;
+    b8 needRemainder = false;
+    b8 needIntegerMath = false;
     b8 needDivideUp = false;
     b8 needAlignUp = false;
     b8 needLowestSetBit = false;

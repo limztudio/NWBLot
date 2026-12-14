@@ -24,7 +24,7 @@ void SimdConstructorEmitter::emit()const{
     const b8 isInt = IsIntSimdType(simdType);
 
     if(SymbolTable::IsSimdMatrixType(simdType)){
-        if(arguments.empty()){
+        if(arguments.empty() || !arguments[0]){
             out.append(isDouble ? "::SIMDMatrixDouble{}" : "::SIMDMatrix{}");
             return;
         }
@@ -94,16 +94,11 @@ void SimdConstructorEmitter::emit()const{
             out.append(isDouble ? "::SIMDMatrixDouble{}" : "::SIMDMatrix{}");
             return;
         }
-        out.append(isDouble ? "::MatrixDoubleSet(" : "::MatrixSet(");
-        for(usize i = 0u; i < 16u; ++i){
-            if(i > 0u)
-                out.append(", ");
-            if(!arguments.empty() && arguments[0])
-                m_emitter.emitExpr(out, *arguments[0]);
-            else
-                out.append(isDouble ? "0.0" : "0.0f");
-        }
-        out.push_back(')');
+        out.append("([](const auto __adhd_row)noexcept{ return ");
+        out.append(isDouble ? "::SIMDMatrixDouble" : "::SIMDMatrix");
+        out.append("{ .v = { __adhd_row, __adhd_row, __adhd_row, __adhd_row } }; }(");
+        m_emitter.emitSimdRegExpr(out, *arguments[0], FindFloatSimdRegisterTypeName(isDouble));
+        out.append("))");
         return;
     }
 

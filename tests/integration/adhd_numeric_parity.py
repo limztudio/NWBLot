@@ -108,6 +108,30 @@ void Storage(in GpuSpan<f32x3u> src, mut GpuSpan<u32x3u> bits, mut GpuSpan<f32x3
     const f32x4u roundTrip = F16ToF32(F32ToF16(wide));
     dst[2u] = f32x3u(roundTrip.x, roundTrip.z, roundTrip.w);
 }
+
+[gpu_kernel(1)]
+void MixedScalars(mut GpuSpan<f32x4> dst, in f32 a, in f16 b, in i32 exponent){
+    const f16 step = b;
+    const f32 fma = -1.0f;
+    const auto rem = Remainder(a, b);
+    dst[0u] = f32x4(Step(a, step), Fma(a, b, fma), FMod(a, b), rem);
+    dst[1u] = f32x4(Mad(b, a, -1.0f), SmoothStep(0.0h, 2.0f, a), ATan2(a, b), Pow(a, exponent));
+    dst[2u] = f32x4(cast<f32>(Remainder(3.0h, b + b)), cast<f32>(LdExp(b, 0.5h)), Remainder(5.0f, -2.0f), Remainder(-7.0f, -2.0f));
+    const VectorHalf v = VectorHalf(3.0h, -3.0h, 5.0h, 7.0h);
+    const VectorHalf r = Remainder(v, 2.0h);
+    dst[3u] = f32x4(cast<f32>(r.x), cast<f32>(r.y), cast<f32>(r.z), cast<f32>(r.w));
+    dst[4u] = f32x4(Remainder(3, exponent), Sqrt(exponent), Fma(2049, exponent, 1), LdExp(exponent, -2));
+    const i32 large = 16777215 + exponent;
+    dst[5u] = f32x4(Step(large, large - 1), Mad(large, 1, 1) - large, Lerp(large, large + 1, 1) - large, SmoothStep(0, exponent, 1));
+}
+
+[gpu_kernel(1)]
+void MixedDouble(mut GpuSpan<f64x4> dst, in f64 x, in f32 y){
+    const VectorDouble v = VectorDouble(x, -x, 7.0, -5.0);
+    dst[0u] = f64x4(Remainder(v, 2.0));
+    const auto wide = Fma(y, x, -3.0f);
+    dst[1u] = f64x4(Step(x, 3.0f), wide, FMod(x, y), Remainder(x, y));
+}
 """,
         encoding="utf-8",
     )
@@ -116,7 +140,7 @@ void Storage(in GpuSpan<f32x3u> src, mut GpuSpan<u32x3u> bits, mut GpuSpan<f32x3
         cwd=out, expect_ok=True, context="numeric CPU and GPU builtins",
     )
     slangi = out / "numeric.adhd.slangi"
-    for entry in ("Single", "Double", "HalfOutputs", "HalfRounding", "Storage"):
+    for entry in ("Single", "Double", "HalfOutputs", "HalfRounding", "Storage", "MixedScalars", "MixedDouble"):
         compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True)
 
     asm_path, _ = compile_slang_spirv(
@@ -177,7 +201,25 @@ void Storage(in GpuSpan<f32x3u> src, mut GpuSpan<u32x3u> bits, mut GpuSpan<f32x3
 #include <cassert>
 #include <cmath>
 
+static void CheckMixedScalarMath(){
+    Float4 a[6]{};
+    Double4 b[2]{};
+    const float x = 1.000244140625f;
+    NWB::Numeric::MixedScalarsGpuKernel::RunCpu(1u, Span<Float4>(a, 6u), x, Float16(1.0f), 2);
+    assert(a[0].x == 0 && a[0].y == x - 1 && a[0].z == x - 1 && a[0].w == x - 1);
+    assert(a[1].x == x - 1 && a[1].y > 0.5f && a[1].z > 0.78545f && std::abs(a[1].w - x * x) < 2e-7f);
+    assert(a[2].x == -1 && a[2].y > 1.41f && a[2].y < 1.42f && a[2].z == 1 && a[2].w == 1);
+    assert(a[3].x == -1 && a[3].y == 1 && a[3].z == 1 && a[3].w == -1);
+    assert(a[4].x == -1 && std::abs(a[4].y - std::sqrt(2.0f)) < 1e-6f && a[4].z == 4099 && a[4].w == 0.5f);
+    assert(a[5].x == 0 && a[5].y == 1 && a[5].z == 1 && a[5].w == 0.5f);
+    const double d = 3.0 + 0x1p-35;
+    NWB::Numeric::MixedDoubleGpuKernel::RunCpu(1u, Span<Double4>(b, 2u), d, 1.0f);
+    assert(b[0].x == d - 4 && b[0].y == 4 - d && b[0].z == -1 && b[0].w == -1);
+    assert(b[1].x == 0 && b[1].y == d - 3 && b[1].z == d - 3 && b[1].w == d - 3);
+}
+
 int main(){
+    CheckMixedScalarMath();
     f32 narrowed[1]{};
     NWB::Numeric::NarrowGpuKernel<::Float16>::RunCpu(1u, 2048.75f, ::Span<f32>(narrowed, 1));
     assert(narrowed[0] == 2048.0f);
@@ -368,6 +410,27 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         kernels.append(f"    const {register} splat = (t = 3.0{suffix});")
         kernels.append(f"    const {register} sum = (t += v);")
         store("splat + sum", [7, 8, 9, 10])
+        store(f"Cross(v.xy + 1.0{suffix}, v.zyx)", [3, -2, -5, 0])
+        store("Cross(v.zyx, -(v.yx - v))", [-1, -1, 5, 0])
+        axis = f"{register}(-1.0{suffix}, 0.0{suffix}, 0.0{suffix}, 0.0{suffix})"
+        store(f"Reflect(v.xy + 1.0{suffix}, {axis}.xyz)", [-2, 3, 0, 0])
+        store(f"Refract(v.xy + 1.0{suffix}, {axis}.xyz, 1.0{suffix})", [2, 3, 0, 0])
+        store(f"Reflect(1.0{suffix}, {axis}.xyz)", [-1, 1, 1, 0])
+        store(f"Reflect(v.xy, 1.0{suffix})", [-5, -4, 0, 0])
+        store(f"Refract(1.0{suffix}, {axis}.xy, 1.0{suffix})", [1, 1, 0, 0])
+        eta = f"{register}(1.0{suffix}, 0.0{suffix}, 2.0{suffix}, 1.0{suffix})"
+        store(f"Refract(-{axis}.xyz, -{axis}.yxz, {eta})", [1, -1, 0, 0])
+
+        increment = f"cast<{storage[:-2]}>(lane++)"
+        store(increment, [2] * 4)
+        kernels.append(f"    const {storage}u unaligned({increment});")
+        store(f"{register}(unaligned)", [3] * 4)
+        if precision != "Half":
+            kernels.append(f"    const {storage}x4 square = {storage}x4({increment});")
+            kernels.append(f"    const Matrix{precision} filled({increment});")
+            store(f"Mul(Matrix{precision}(square), v)", [40] * 4)
+            store("Mul(filled, v)", [50] * 4)
+        store(f"cast<{storage[:-2]}>(lane)", [4 if precision == "Half" else 6] * 4)
 
         def store_converted(values, expected):
             store(", ".join(f"cast<{storage[:-2]}>({value})" for value in values), expected)
@@ -397,6 +460,20 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         store_converted(("ids.x", "ids.y", "pairDot", "bias"), [8, 2, 4, 3])
         store_converted(("unit", "chosen", "v.z", "v.w"), [1, 1, 3, 4])
         if precision == "Half":
+            store("Reflect(1.0h, 1.0h), Refract(1.0h, -1.0h, 1.0h), Reflect(2.0h, 0.0h), Refract(1.0h, 0.0h, 2.0h)",
+                  [-1, 1, 2, 0])
+            kernels.append("    f16x4u raw = f16x4u(cast<u16>(0x3c00u), 2.0h, 3.0f, cast<u16>(0xc400u));")
+            store("VectorHalf(raw)", [1, 2, 3, -4])
+            kernels.append("    u32 index = GpuIndex();")
+            kernels.append("    raw[index++] = cast<u16>(0x4500u);")
+            kernels.append("    raw.z = raw.x;")
+            store("VectorHalf(raw)", [5, 2, 5, -4])
+            kernels.append("    const f16x4u packed = f16x4u(v);")
+            kernels.append("    const f16x2u pair = f16x2u(v.zy);")
+            store("VectorHalf(packed)", [1, 2, 3, 4])
+            store("VectorHalf(pair)", [3, 2, 0, 0])
+            store_converted(("raw.x == cast<u16>(0x4500u)", "packed[index] == cast<u16>(0x4000u)",
+                             "pair.x == cast<u16>(0x4200u)", "index"), [1, 1, 1, 1])
             kernels.append("    f16 scalar = 1.0h;")
             kernels.append("    const f16 first = scalar++;")
             kernels.append("    const f16 second = ++scalar;")
@@ -461,6 +538,10 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         ("v = Select(v.xy > 0.0f, v, VectorDouble(1.0))", "Select requires matching vector precisions"),
         ("const auto bad = Select(v.xy > 0.0f, true, v.xyz > 0.0f)", "Select requires matching boolean mask widths"),
         ("const auto bad = Select(v, 1.0f, 0.0f)", "Select requires a boolean scalar or mask condition"),
+        ("v = Refract(v, 1.0f, VectorDouble(1.0))", "vector math requires matching vector precisions"),
+        ("v = Reflect(v, true)", "vector math requires numeric scalars or vector registers"),
+        ("v = Clamp(1.0f, v, VectorDouble(1.0))", "vector math requires matching vector precisions"),
+        ("const auto bad = Remainder<i32>(3, 2)", "floating-point math requires f16, f32 or f64"),
         ("v.xx = v.xy", "distinct destination lanes"),
         ("v.rgr += v.xyz", "distinct destination lanes"),
         ("v = v.xy.zw", "invalid SIMD swizzle component"),

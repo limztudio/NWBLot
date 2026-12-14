@@ -15,6 +15,38 @@ NWB_ADHD_BEGIN
 
 
 void ConstructorArgumentEmitter::emit(MString& out, const MStringView baseTypeName, const Span<const Expr* const> arguments, const MStringView injectedArenaName, const b8 useBracesForList, const b8 emptyUsesBraces)const{
+    const BuiltinUnalignedVectorInfo* unaligned = FindBuiltinUnalignedVectorType(baseTypeName);
+    const auto emitArgument = [&](const Expr& value){
+        const b8 encodeHalf = unaligned && unaligned->isHalfFloat && unaligned->laneScalarType == "u16"
+            && BuiltinTypeSemantics::IsFloatScalarType(value.resolvedScalarType);
+        if(encodeHalf)
+            out.append("static_cast<::Float16>(");
+        m_emitter.emitExpr(out, value);
+        if(encodeHalf)
+            out.append(").bits");
+    };
+    const b8 scalarSplat = arguments.size() == 1u && arguments[0] && GetExprVectorOrMatrixType(*arguments[0]).empty();
+    const auto emitScalarSplat = [&](const u32 count, const b8 matrix){
+        const Expr& scalar = *arguments[0];
+        const b8 bindOnce = !SimdExpressionAnalysis::IsPureSimdAddressExpr(scalar);
+        if(bindOnce)
+            out.append("([](const auto __adhd_lane)noexcept{ return ").append(CppTypeEmitter::MapBuiltinCppType(baseTypeName));
+        out.append(matrix ? "{ .raw = { " : (useBracesForList ? "{" : "("));
+        for(u32 i = 0u; i < count; ++i){
+            if(i > 0u)
+                out.append(", ");
+            if(bindOnce)
+                out.append("__adhd_lane");
+            else
+                emitArgument(scalar);
+        }
+        out.append(matrix ? " } }" : (useBracesForList ? "}" : ")"));
+        if(bindOnce){
+            out.append("; }(");
+            emitArgument(scalar);
+            out.append("))");
+        }
+    };
     if(!baseTypeName.empty() && SymbolTable::IsSimdMatrixType(baseTypeName)){
         b8 allZeroArgs = true;
         for(const Expr* arg : arguments){
@@ -28,19 +60,12 @@ void ConstructorArgumentEmitter::emit(MString& out, const MStringView baseTypeNa
         }
         else if(!useBracesForList && arguments.size() == 1u && arguments[0] && SymbolTable::IsSimdMatrixType(arguments[0]->resolvedSimdType)){
             out.push_back('(');
-            m_emitter.emitExpr(out, *arguments[0]);
+            emitArgument(*arguments[0]);
             out.push_back(')');
         }
-        else if(arguments.size() == 1u && arguments[0] && arguments[0]->resolvedSimdType.empty()){
+        else if(scalarSplat){
             const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(baseTypeName);
-            const u32 elemCount = matInfo ? matInfo->elemCount : 16u;
-            out.append("{ .raw = { ");
-            for(u32 i = 0u; i < elemCount; ++i){
-                if(i > 0u)
-                    out.append(", ");
-                m_emitter.emitExpr(out, *arguments[0]);
-            }
-            out.append(" } }");
+            emitScalarSplat(matInfo ? matInfo->elemCount : 16u, true);
         }
         else{
             out.append("{ .raw = { ");
@@ -48,7 +73,7 @@ void ConstructorArgumentEmitter::emit(MString& out, const MStringView baseTypeNa
                 if(i > 0u)
                     out.append(", ");
                 if(arguments[i])
-                    m_emitter.emitExpr(out, *arguments[i]);
+                    emitArgument(*arguments[i]);
             }
             out.append(" } }");
         }
@@ -77,22 +102,16 @@ void ConstructorArgumentEmitter::emit(MString& out, const MStringView baseTypeNa
         }
     }
 
+    if(scalarSplat && (isStorageOrUnalignedVecCtor || SymbolTable::IsSimdVectorType(baseTypeName, ctorVecLanes))){
+        emitScalarSplat(ctorVecLanes, false);
+        return;
+    }
+
     const b8 aggregateList = useBracesForList || baseTypeName == "Array";
     out.push_back(aggregateList ? '{' : '(');
-    const b8 isScalarSplatCtor = !baseTypeName.empty()
-        && (SymbolTable::IsSimdVectorType(baseTypeName, ctorVecLanes) || SymbolTable::IsUnalignedVectorType(baseTypeName, ctorVecLanes))
-        && arguments.size() == 1u && arguments[0]
-        && arguments[0]->resolvedSimdType.empty();
-    if(isScalarSplatCtor){
-        for(u32 lane = 0u; lane < ctorVecLanes; ++lane){
-            if(lane > 0u)
-                out.append(", ");
-            m_emitter.emitExpr(out, *arguments[0]);
-        }
-    }
-    else if(!useBracesForList && injectedArenaName.empty() && arguments.size() == 1u && arguments[0] && arguments[0]->kind == ExprKind::Call){
+    if(!useBracesForList && injectedArenaName.empty() && arguments.size() == 1u && arguments[0] && arguments[0]->kind == ExprKind::Call){
         out.push_back('(');
-        m_emitter.emitExpr(out, *arguments[0]);
+        emitArgument(*arguments[0]);
         out.push_back(')');
     }
     else{
@@ -109,7 +128,7 @@ void ConstructorArgumentEmitter::emit(MString& out, const MStringView baseTypeNa
             if(i > 0u)
                 out.append(", ");
             if(arguments[i])
-                m_emitter.emitExpr(out, *arguments[i]);
+                emitArgument(*arguments[i]);
         }
         if(!effArenaName.empty() && !arenaFirst){
             if(!arguments.empty())

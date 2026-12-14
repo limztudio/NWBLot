@@ -440,6 +440,18 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
             return true;
         }
         if(const BuiltinFunctionInfo* fnInfo = FindBuiltinFunction(callee)){
+            if(fnInfo->numeric.kind == SlangBuiltinCallKind::LaneVectorPass && expr.resolvedSimdType.empty()
+                && expr.resolvedScalarType == BuiltinTypeSemantics::Float16ScalarTypeName()){
+                out.append("::Float16(").append(fnInfo->cppExportName).append("<::f32>(");
+                for(usize i = 0u; i < expr.arguments.size(); ++i){
+                    if(i > 0u)
+                        out.append(", ");
+                    if(expr.arguments[i])
+                        m_emitter.emitExpr(out, *expr.arguments[i]);
+                }
+                out.append("))");
+                return true;
+            }
             if(fnInfo->prependsScratchArena){
                 out.append(fnInfo->cppExportName.data(), fnInfo->cppExportName.size());
                 if(!expr.callTemplateArgs.empty())

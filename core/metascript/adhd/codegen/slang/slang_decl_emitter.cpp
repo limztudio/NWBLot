@@ -182,6 +182,32 @@ void EmitSlangLengthSqHelpers(MString& out){
     );
 }
 
+void EmitSlangRemainderHelpers(MString& out){
+    out.append("#ifndef __ADHD_REMAINDER_DEFINED\r\n#define __ADHD_REMAINDER_DEFINED\r\n");
+    for(const MStringView type : { "float", "double" }){
+        out.append("static ").append(type).append(" __adhd_remainder(in ").append(type).append(" x, in ").append(type).append(" y){\r\n")
+            .append("    if(y == 0 || isinf(x)) return asfloat(0x7fc00000u);\r\n")
+            .append("    if(isnan(x) || isnan(y)) return x + y;\r\n")
+            .append("    if(x == 0 || isinf(y)) return x;\r\n")
+            .append("    ").append(type).append(" r = abs(x), d = abs(y);\r\n")
+            .append("    if(r - d >= d) r = fmod(r, d + d);\r\n")
+            .append("    if(r > d - r){\r\n")
+            .append("        r -= d;\r\n")
+            .append("        if(r >= d - r) r -= d;\r\n")
+            .append("    }\r\n")
+            .append("    return x < 0 ? -r : r;\r\n}\r\n");
+    }
+    out.append("static half __adhd_remainder(in half x, in half y){ return half(__adhd_remainder(float(x), float(y))); }\r\n");
+    for(const MStringView type : { "float", "double", "half" }){
+        out.append("static vector<").append(type).append(",N> __adhd_remainder<let N : int>(in vector<").append(type)
+            .append(",N> x, in vector<").append(type).append(",N> y){\r\n")
+            .append("    vector<").append(type).append(",N> result;\r\n")
+            .append("    [ForceUnroll] for(int i = 0; i < N; ++i) result[i] = __adhd_remainder(x[i], y[i]);\r\n")
+            .append("    return result;\r\n}\r\n");
+    }
+    out.append("#endif\r\n\r\n");
+}
+
 void EmitSlangDivideUpHelpers(MString& out){
     out.append(
         "#ifndef __ADHD_DIVIDE_UP_DEFINED\r\n"
@@ -471,6 +497,19 @@ void EmitSlangMixedVectorHelpers(MString& out, const u8 mask){
 void EmitSlangHelpers(MString& out, const SlangHelperNeeds& needs){
     if(needs.mixedVecMask != 0u)
         EmitSlangMixedVectorHelpers(out, needs.mixedVecMask);
+    if(needs.needPackedHalfBits){
+        out.append(
+            "#ifndef __ADHD_PACKED_HALF_BITS_DEFINED\r\n"
+            "#define __ADHD_PACKED_HALF_BITS_DEFINED\r\n"
+            "extension half{\r\n"
+            "    property uint16_t __adhd_bits{\r\n"
+            "        get{ return ::asuint16(this); }\r\n"
+            "        set{ this = ::asfloat16(newValue); }\r\n"
+            "    }\r\n"
+            "}\r\n"
+            "#endif\r\n\r\n"
+        );
+    }
     if(needs.needHalfRounding || needs.needHalfUpdate)
         EmitSlangHalfRoundingHelpers(out);
     if(needs.needHalfUpdate)
@@ -498,6 +537,32 @@ void EmitSlangHelpers(MString& out, const SlangHelperNeeds& needs){
             "    if(lenSq == T(0)) return vector<T,N>(T(0));\r\n"
             "    if(isinf(lenSq)) return vector<T,N>(T(asfloat(0x7fc00000u)));\r\n"
             "    return v / sqrt(lenSq);\r\n"
+            "}\r\n"
+            "#endif\r\n\r\n"
+        );
+    }
+    if(needs.needIntegerMath){
+        out.append(
+            "#ifndef __ADHD_INTEGER_MATH_DEFINED\r\n"
+            "#define __ADHD_INTEGER_MATH_DEFINED\r\n"
+            "static T __adhd_mad<T : __BuiltinIntegerType>(in T a, in T b, in T c){ return T(a * b + c); }\r\n"
+            "static T __adhd_lerp<T : __BuiltinIntegerType>(in T a, in T b, in T t){ return T(a + (b - a) * t); }\r\n"
+            "static T __adhd_step<T : __BuiltinIntegerType>(in T edge, in T value){ return T(value >= edge); }\r\n"
+            "#endif\r\n\r\n"
+        );
+    }
+    if(needs.needRemainder)
+        EmitSlangRemainderHelpers(out);
+    if(needs.needVectorRefract){
+        out.append(
+            "#ifndef __ADHD_REFRACT_V_DEFINED\r\n"
+            "#define __ADHD_REFRACT_V_DEFINED\r\n"
+            "static vector<T,N> __adhd_refract_v<T : __BuiltinFloatingPointType, let N : int>(in vector<T,N> incident, in vector<T,N> normal, in vector<T,N> eta){\r\n"
+            "    T d = ::dot(incident, normal);\r\n"
+            "    vector<T,N> k = T(1) - (T(1) - d * d) * (eta * eta);\r\n"
+            "    vector<T,N> zero = vector<T,N>(T(0));\r\n"
+            "    vector<T,N> result = eta * incident - (eta * d + ::sqrt(::max(k, zero))) * normal;\r\n"
+            "    return ::select(k < zero, zero, result);\r\n"
             "}\r\n"
             "#endif\r\n\r\n"
         );
@@ -1114,26 +1179,26 @@ void EmitBindlessBufferPreamble(
 
     const auto emitRawAtomicMethods = [&](const MStringView arrName){
         for(const SlangAtomicOp& op : s_AtomicOps){
-            out.append("    uint ").append(op.method).append("(uint byteOffset, uint value) { uint prev = 0u; ")
+            out.append("    uint ").append(op.method).append("(uint byteOffset, uint value) { if(!__adhd_atomicValid(byteOffset, 4u)) return 0u; uint prev = 0u; ")
                 .append(arrName).append("[NonUniformResourceIndex(slot)].")
                 .append(op.intrinsic).append("(byteOffset, value, prev); return prev; }\r\n");
         }
-        out.append("    uint atomicCompareExchange(uint byteOffset, uint compareValue, uint newValue) { uint prev = 0u; ")
+        out.append("    uint atomicCompareExchange(uint byteOffset, uint compareValue, uint newValue) { if(!__adhd_atomicValid(byteOffset, 4u)) return 0u; uint prev = 0u; ")
             .append(arrName).append("[NonUniformResourceIndex(slot)].InterlockedCompareExchange(byteOffset, compareValue, newValue, prev); return prev; }\r\n");
         for(const SlangAtomicOp& op : s_AtomicOps){
-            out.append("    uint64_t ").append(op.method).append("64(uint byteOffset, uint64_t value) { uint64_t prev = 0ull; ")
+            out.append("    uint64_t ").append(op.method).append("64(uint byteOffset, uint64_t value) { if(!__adhd_atomicValid(byteOffset, 8u)) return 0ull; uint64_t prev = 0ull; ")
                 .append(arrName).append("[NonUniformResourceIndex(slot)].")
                 .append(op.intrinsic).append("64(byteOffset, value, prev); return prev; }\r\n");
         }
-        out.append("    uint64_t atomicCompareExchange64(uint byteOffset, uint64_t compareValue, uint64_t newValue) { uint64_t prev = 0ull; ")
+        out.append("    uint64_t atomicCompareExchange64(uint byteOffset, uint64_t compareValue, uint64_t newValue) { if(!__adhd_atomicValid(byteOffset, 8u)) return 0ull; uint64_t prev = 0ull; ")
             .append(arrName).append("[NonUniformResourceIndex(slot)].InterlockedCompareExchange64(byteOffset, compareValue, newValue, prev); return prev; }\r\n");
-        out.append("    float atomicAddF32(uint byteOffset, float value) { float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
+        out.append("    float atomicAddF32(uint byteOffset, float value) { if(!__adhd_atomicValid(byteOffset, 4u)) return 0.0f; float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
             .append(arrName).append("[NonUniformResourceIndex(slot)]); InterlockedAdd(__fb[byteOffset >> 2u], value, prev); return prev; }\r\n");
-        out.append("    float atomicMinF32(uint byteOffset, float value) { float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
+        out.append("    float atomicMinF32(uint byteOffset, float value) { if(!__adhd_atomicValid(byteOffset, 4u)) return 0.0f; float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
             .append(arrName).append("[NonUniformResourceIndex(slot)]); InterlockedMin(__fb[byteOffset >> 2u], value, prev); return prev; }\r\n");
-        out.append("    float atomicMaxF32(uint byteOffset, float value) { float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
+        out.append("    float atomicMaxF32(uint byteOffset, float value) { if(!__adhd_atomicValid(byteOffset, 4u)) return 0.0f; float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
             .append(arrName).append("[NonUniformResourceIndex(slot)]); InterlockedMax(__fb[byteOffset >> 2u], value, prev); return prev; }\r\n");
-        out.append("    float atomicCompareExchangeF32(uint byteOffset, float compareValue, float newValue) { uint prev = 0u; ")
+        out.append("    float atomicCompareExchangeF32(uint byteOffset, float compareValue, float newValue) { if(!__adhd_atomicValid(byteOffset, 4u)) return 0u; uint prev = 0u; ")
             .append(arrName).append("[NonUniformResourceIndex(slot)].InterlockedCompareExchange(byteOffset, asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n");
     };
 
@@ -1231,27 +1296,29 @@ void EmitBindlessBufferPreamble(
         EmitSlotHandleMembers(out, structName);
         out.append("    ").append(rawRetT).append(" get() { return ").append(arrName).append("[NonUniformResourceIndex(slot)]; }\r\n");
         out.append("    ").append(rawRetT).append(" getUniform() { return ").append(arrName).append("[slot]; }\r\n");
-        out.append("    T load<T>(uint byteOffset) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load<T>(byteOffset); }\r\n");
-        out.append("    T loadUniform<T>(uint byteOffset) { return ").append(arrName).append("[slot].Load<T>(byteOffset); }\r\n");
-        out.append("    uint loadU32(uint byteOffset) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load(byteOffset); }\r\n");
-        out.append("    uint loadU32Uniform(uint byteOffset) { return ").append(arrName).append("[slot].Load(byteOffset); }\r\n");
-        out.append("    uint2 loadU32x2(uint byteOffset) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load2(byteOffset); }\r\n");
-        out.append("    uint2 loadU32x2Uniform(uint byteOffset) { return ").append(arrName).append("[slot].Load2(byteOffset); }\r\n");
-        out.append("    uint3 loadU32x3(uint byteOffset) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load3(byteOffset); }\r\n");
-        out.append("    uint3 loadU32x3Uniform(uint byteOffset) { return ").append(arrName).append("[slot].Load3(byteOffset); }\r\n");
-        out.append("    uint4 loadU32x4(uint byteOffset) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load4(byteOffset); }\r\n");
-        out.append("    uint4 loadU32x4Uniform(uint byteOffset) { return ").append(arrName).append("[slot].Load4(byteOffset); }\r\n");
+        out.append("    uint sizeBytes() { uint bytes = 0u; if(valid()) ").append(arrName).append("[NonUniformResourceIndex(slot)].GetDimensions(bytes); return bytes; }\r\n");
+        out.append("    bool __adhd_contains(uint offset, uint width) { uint size = sizeBytes(); return width <= size && offset <= size - width; }\r\n");
+        for(const b8 uniform : { false, true }){
+            const MStringView suffix = uniform ? "Uniform" : "";
+            const MStringView slot = uniform ? "[slot]" : "[NonUniformResourceIndex(slot)]";
+            out.append("    T load").append(suffix).append("<T>(uint byteOffset) { if(!__adhd_contains(byteOffset, sizeof(T))) return __default<T>(); return ")
+                .append(arrName).append(slot).append(".Load<T>(byteOffset); }\r\n");
+            if(isRw){
+                out.append("    void store").append(suffix).append("<T>(uint byteOffset, T value) { if(__adhd_contains(byteOffset, sizeof(T))) ")
+                    .append(arrName).append(slot).append(".Store<T>(byteOffset, value); }\r\n");
+            }
+            for(const MStringView lanes : { "", "2", "3", "4" }){
+                const MStringView separator = lanes.empty() ? "" : "x";
+                out.append("    uint").append(lanes).append(" loadU32").append(separator).append(lanes).append(suffix)
+                    .append("(uint byteOffset) { return load").append(suffix).append("<uint").append(lanes).append(">(byteOffset); }\r\n");
+                if(isRw){
+                    out.append("    void storeU32").append(separator).append(lanes).append(suffix).append("(uint byteOffset, uint").append(lanes)
+                        .append(" value) { store").append(suffix).append("<uint").append(lanes).append(">(byteOffset, value); }\r\n");
+                }
+            }
+        }
         if(isRw){
-            out.append("    void store<T>(uint byteOffset, T value) { ").append(arrName).append("[NonUniformResourceIndex(slot)].Store<T>(byteOffset, value); }\r\n");
-            out.append("    void storeUniform<T>(uint byteOffset, T value) { ").append(arrName).append("[slot].Store<T>(byteOffset, value); }\r\n");
-            out.append("    void storeU32(uint byteOffset, uint v) { ").append(arrName).append("[NonUniformResourceIndex(slot)].Store(byteOffset, v); }\r\n");
-            out.append("    void storeU32Uniform(uint byteOffset, uint v) { ").append(arrName).append("[slot].Store(byteOffset, v); }\r\n");
-            out.append("    void storeU32x2(uint byteOffset, uint2 v) { ").append(arrName).append("[NonUniformResourceIndex(slot)].Store2(byteOffset, v); }\r\n");
-            out.append("    void storeU32x2Uniform(uint byteOffset, uint2 v) { ").append(arrName).append("[slot].Store2(byteOffset, v); }\r\n");
-            out.append("    void storeU32x3(uint byteOffset, uint3 v) { ").append(arrName).append("[NonUniformResourceIndex(slot)].Store3(byteOffset, v); }\r\n");
-            out.append("    void storeU32x3Uniform(uint byteOffset, uint3 v) { ").append(arrName).append("[slot].Store3(byteOffset, v); }\r\n");
-            out.append("    void storeU32x4(uint byteOffset, uint4 v) { ").append(arrName).append("[NonUniformResourceIndex(slot)].Store4(byteOffset, v); }\r\n");
-            out.append("    void storeU32x4Uniform(uint byteOffset, uint4 v) { ").append(arrName).append("[slot].Store4(byteOffset, v); }\r\n");
+            out.append("    bool __adhd_atomicValid(uint offset, uint width) { return (offset & (width - 1u)) == 0u && __adhd_contains(offset, width); }\r\n");
             emitRawAtomicMethods(arrName);
         }
         out.append("};\r\n\r\n");
@@ -1273,16 +1340,18 @@ void EmitBindlessPtrPreamble(MString& out){
         out.append("    static ").append(structName).append("<T> __make(uint64_t inAddr) { ").append(structName).append("<T> r; r.address = inAddr; return r; }\r\n");
         out.append("    bool valid() { return address != 0ull; }\r\n");
         out.append("    uint64_t raw() { return address; }\r\n");
-        out.append("    ").append(structName).append("<T> byteOffset(uint64_t bytes) { return __make(address != 0ull ? (address + bytes) : 0ull); }\r\n");
-        out.append("    ").append(structName).append("<T> offset(uint64_t elements) { return byteOffset(elements * uint64_t(sizeof(T))); }\r\n");
+        out.append("    ").append(structName).append("<T> byteOffset(uint64_t bytes) { return __make(address != 0ull && bytes <= 0xffffffffffffffffull - address ? (address + bytes) : 0ull); }\r\n");
+        out.append("    ").append(structName).append("<T> offset(uint64_t elements) { return elements <= 0xffffffffffffffffull / uint64_t(sizeof(T)) ? byteOffset(elements * uint64_t(sizeof(T))) : __make(0ull); }\r\n");
         out.append("    Ptr<T> rawPtr() { return Ptr<T>(address); }\r\n");
-        out.append("    T load() { return Ptr<T, ").append(accessQual).append(", AddressSpace.Device, ScalarDataLayout>(address)[0u]; }\r\n");
+        out.append("    T load(uint64_t i = 0ull) { if(!offset(i).valid()) return __default<T>(); return Ptr<T, ").append(accessQual).append(", AddressSpace.Device, ScalarDataLayout>(address)[i]; }\r\n");
+        if(isRw){
+            out.append("    void store(uint64_t i, T value) { if(!offset(i).valid()) return; Ptr<T, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i] = value; }\r\n");
+            out.append("    void store(T value) { store(0u, value); }\r\n");
+        }
+        out.append("    __subscript(uint64_t i) -> T\r\n    {\r\n");
+        out.append("        get { return load(i); }\r\n");
         if(isRw)
-            out.append("    void store(T value) { Ptr<T, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[0u] = value; }\r\n");
-        out.append("    __subscript(uint i) -> T\r\n    {\r\n");
-        out.append("        get { return Ptr<T, ").append(accessQual).append(", AddressSpace.Device, ScalarDataLayout>(address)[i]; }\r\n");
-        if(isRw)
-            out.append("        set { Ptr<T, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i] = newValue; }\r\n");
+            out.append("        set { store(i, newValue); }\r\n");
         out.append("    }\r\n};\r\n\r\n");
     };
     emitPtrStruct("__AdhdGpuPtrRO", false);
@@ -1294,15 +1363,15 @@ void EmitBindlessPtrPreamble(MString& out){
         const MStringView bitsT = (intT == "uint64_t" || intT == "int64_t") ? MStringView("uint64_t") : MStringView("uint");
         out.append("extension __AdhdGpuPtrRW<").append(intT).append(">\r\n{\r\n");
         for(const SlangAtomicOp& op : s_AtomicOps){
-            out.append("    ").append(intT).append(" ").append(op.method).append("(uint i, ").append(intT).append(" value) { ")
+            out.append("    ").append(intT).append(" ").append(op.method).append("(uint64_t i, ").append(intT).append(" value) { if(!offset(i).valid()) return 0; ")
                 .append(intT).append(" prev = ").append(intT).append("(0); ")
                 .append(op.intrinsic).append("(Ptr<").append(intT).append(", Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], value, prev); return prev; }\r\n");
         }
-        out.append("    ").append(intT).append(" atomicMul(uint i, ").append(intT).append(" value) { ")
+        out.append("    ").append(intT).append(" atomicMul(uint64_t i, ").append(intT).append(" value) { if(!offset(i).valid()) return 0; ")
             .append(bitsT).append(" cur = Ptr<").append(bitsT).append(", Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { ")
             .append(intT).append(" nextVal = ").append(intT).append("(cur) * value; ").append(bitsT).append(" prev = ").append(bitsT).append("(0); ")
             .append("InterlockedCompareExchange(Ptr<").append(bitsT).append(", Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, ").append(bitsT).append("(nextVal), prev); if(prev == cur) return ").append(intT).append("(prev); cur = prev; } }\r\n");
-        out.append("    ").append(intT).append(" atomicCompareExchange(uint i, ").append(intT).append(" compareValue, ").append(intT).append(" newValue) { ")
+        out.append("    ").append(intT).append(" atomicCompareExchange(uint64_t i, ").append(intT).append(" compareValue, ").append(intT).append(" newValue) { if(!offset(i).valid()) return 0; ")
             .append(intT).append(" prev = ").append(intT).append("(0); InterlockedCompareExchange(Ptr<")
             .append(intT).append(", Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], compareValue, newValue, prev); return prev; }\r\n};\r\n\r\n");
     }
@@ -1310,24 +1379,24 @@ void EmitBindlessPtrPreamble(MString& out){
     for(const MStringView fMethod : Array<MStringView, 3>{{"atomicAdd", "atomicMin", "atomicMax"}}){
         const MStringView intr = (fMethod == "atomicAdd") ? MStringView("InterlockedAdd")
             : ((fMethod == "atomicMin") ? MStringView("InterlockedMin") : MStringView("InterlockedMax"));
-        out.append("    float ").append(fMethod).append("(uint i, float value) { float prev = 0.0f; ")
+        out.append("    float ").append(fMethod).append("(uint64_t i, float value) { if(!offset(i).valid()) return 0; float prev = 0.0f; ")
             .append(intr).append("(Ptr<float, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], value, prev); return prev; }\r\n");
     }
-    out.append("    float atomicMul(uint i, float value) { uint cur = Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { float nextVal = asfloat(cur) * value; uint prev = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, asuint(nextVal), prev); if(prev == cur) return asfloat(prev); cur = prev; } }\r\n");
-    out.append("    float atomicExchange(uint i, float value) { uint prev = 0u; InterlockedExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], asuint(value), prev); return asfloat(prev); }\r\n");
-    out.append("    float atomicCompareExchange(uint i, float compareValue, float newValue) { uint prev = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n");
+    out.append("    float atomicMul(uint64_t i, float value) { if(!offset(i).valid()) return 0; uint cur = Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { float nextVal = asfloat(cur) * value; uint prev = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, asuint(nextVal), prev); if(prev == cur) return asfloat(prev); cur = prev; } }\r\n");
+    out.append("    float atomicExchange(uint64_t i, float value) { if(!offset(i).valid()) return 0; uint prev = 0u; InterlockedExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], asuint(value), prev); return asfloat(prev); }\r\n");
+    out.append("    float atomicCompareExchange(uint64_t i, float compareValue, float newValue) { if(!offset(i).valid()) return 0; uint prev = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n");
     out.append("};\r\n\r\n");
     out.append("extension __AdhdGpuPtrRW<double>\r\n{\r\n");
-    out.append("    double atomicAdd(uint i, double value) { uint64_t cur = Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { double nextVal = bit_cast<double>(cur) + value; uint64_t prev = 0ull; InterlockedCompareExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, bit_cast<uint64_t>(nextVal), prev); if(prev == cur) return bit_cast<double>(prev); cur = prev; } }\r\n");
-    out.append("    double atomicMul(uint i, double value) { uint64_t cur = Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { double nextVal = bit_cast<double>(cur) * value; uint64_t prev = 0ull; InterlockedCompareExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, bit_cast<uint64_t>(nextVal), prev); if(prev == cur) return bit_cast<double>(prev); cur = prev; } }\r\n");
-    out.append("    double atomicMin(uint i, double value) { for(;;) { double cur = bit_cast<double>(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]); if(!(value < cur)) return cur; uint64_t prev = 0ull; InterlockedCompareExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], bit_cast<uint64_t>(cur), bit_cast<uint64_t>(value), prev); if(prev == bit_cast<uint64_t>(cur)) return bit_cast<double>(prev); } }\r\n");
-    out.append("    double atomicMax(uint i, double value) { for(;;) { double cur = bit_cast<double>(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]); if(!(value > cur)) return cur; uint64_t prev = 0ull; InterlockedCompareExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], bit_cast<uint64_t>(cur), bit_cast<uint64_t>(value), prev); if(prev == bit_cast<uint64_t>(cur)) return bit_cast<double>(prev); } }\r\n");
-    out.append("    double atomicExchange(uint i, double value) { uint64_t prev = 0ull; InterlockedExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], bit_cast<uint64_t>(value), prev); return bit_cast<double>(prev); }\r\n");
-    out.append("    double atomicCompareExchange(uint i, double compareValue, double newValue) { uint64_t prev = 0ull; InterlockedCompareExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], bit_cast<uint64_t>(compareValue), bit_cast<uint64_t>(newValue), prev); return bit_cast<double>(prev); }\r\n");
+    out.append("    double atomicAdd(uint64_t i, double value) { if(!offset(i).valid()) return 0; uint64_t cur = Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { double nextVal = bit_cast<double>(cur) + value; uint64_t prev = 0ull; InterlockedCompareExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, bit_cast<uint64_t>(nextVal), prev); if(prev == cur) return bit_cast<double>(prev); cur = prev; } }\r\n");
+    out.append("    double atomicMul(uint64_t i, double value) { if(!offset(i).valid()) return 0; uint64_t cur = Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { double nextVal = bit_cast<double>(cur) * value; uint64_t prev = 0ull; InterlockedCompareExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, bit_cast<uint64_t>(nextVal), prev); if(prev == cur) return bit_cast<double>(prev); cur = prev; } }\r\n");
+    out.append("    double atomicMin(uint64_t i, double value) { if(!offset(i).valid()) return 0; for(;;) { double cur = bit_cast<double>(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]); if(!(value < cur)) return cur; uint64_t prev = 0ull; InterlockedCompareExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], bit_cast<uint64_t>(cur), bit_cast<uint64_t>(value), prev); if(prev == bit_cast<uint64_t>(cur)) return bit_cast<double>(prev); } }\r\n");
+    out.append("    double atomicMax(uint64_t i, double value) { if(!offset(i).valid()) return 0; for(;;) { double cur = bit_cast<double>(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]); if(!(value > cur)) return cur; uint64_t prev = 0ull; InterlockedCompareExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], bit_cast<uint64_t>(cur), bit_cast<uint64_t>(value), prev); if(prev == bit_cast<uint64_t>(cur)) return bit_cast<double>(prev); } }\r\n");
+    out.append("    double atomicExchange(uint64_t i, double value) { if(!offset(i).valid()) return 0; uint64_t prev = 0ull; InterlockedExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], bit_cast<uint64_t>(value), prev); return bit_cast<double>(prev); }\r\n");
+    out.append("    double atomicCompareExchange(uint64_t i, double compareValue, double newValue) { if(!offset(i).valid()) return 0; uint64_t prev = 0ull; InterlockedCompareExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], bit_cast<uint64_t>(compareValue), bit_cast<uint64_t>(newValue), prev); return bit_cast<double>(prev); }\r\n");
     out.append("};\r\n\r\n");
     out.append("extension __AdhdGpuPtrRW<half>\r\n{\r\n");
     const auto emitPtrHalfCasMethod = [&](const MStringView methodName, const MStringView exprBody){
-        out.append("    half ").append(methodName).append("(uint i, half value) { uint64_t byteAddr = address + uint64_t(i) * 2ull; uint64_t wordAddr = byteAddr & ~3ull; uint shift = uint(byteAddr & 2ull) * 8u; uint mask = ~(0xffffu << shift); uint curWord = Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(wordAddr)[0u]; for(;;) { half cur = half(f16tof32((curWord >> shift) & 0xffffu)); ")
+        out.append("    half ").append(methodName).append("(uint64_t i, half value) { if(!offset(i).valid()) return 0; uint64_t byteAddr = address + i * 2ull; uint64_t wordAddr = byteAddr & ~3ull; uint shift = uint(byteAddr & 2ull) * 8u; uint mask = ~(0xffffu << shift); uint curWord = Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(wordAddr)[0u]; for(;;) { half cur = half(f16tof32((curWord >> shift) & 0xffffu)); ")
             .append(exprBody)
             .append(" uint nextBits = f32tof16(float(nextVal)) & 0xffffu; uint nextWord = (curWord & mask) | (nextBits << shift); uint prevWord = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(wordAddr)[0u], curWord, nextWord, prevWord); if(prevWord == curWord) return cur; curWord = prevWord; } }\r\n");
     };
@@ -1336,7 +1405,7 @@ void EmitBindlessPtrPreamble(MString& out){
     emitPtrHalfCasMethod("atomicMin", "if(!(value < cur)) return cur; half nextVal = value;");
     emitPtrHalfCasMethod("atomicMax", "if(!(value > cur)) return cur; half nextVal = value;");
     emitPtrHalfCasMethod("atomicExchange", "half nextVal = value;");
-    out.append("    half atomicCompareExchange(uint i, half compareValue, half newValue) { uint64_t byteAddr = address + uint64_t(i) * 2ull; uint64_t wordAddr = byteAddr & ~3ull; uint shift = uint(byteAddr & 2ull) * 8u; uint mask = ~(0xffffu << shift); uint cmpBits = f32tof16(float(compareValue)) & 0xffffu; uint newBits = f32tof16(float(newValue)) & 0xffffu; uint curWord = Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(wordAddr)[0u]; for(;;) { uint curBits = (curWord >> shift) & 0xffffu; if(curBits != cmpBits) return half(f16tof32(curBits)); uint nextWord = (curWord & mask) | (newBits << shift); uint prevWord = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(wordAddr)[0u], curWord, nextWord, prevWord); if(prevWord == curWord) return half(f16tof32(curBits)); curWord = prevWord; } }\r\n");
+    out.append("    half atomicCompareExchange(uint64_t i, half compareValue, half newValue) { if(!offset(i).valid()) return 0; uint64_t byteAddr = address + i * 2ull; uint64_t wordAddr = byteAddr & ~3ull; uint shift = uint(byteAddr & 2ull) * 8u; uint mask = ~(0xffffu << shift); uint cmpBits = f32tof16(float(compareValue)) & 0xffffu; uint newBits = f32tof16(float(newValue)) & 0xffffu; uint curWord = Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(wordAddr)[0u]; for(;;) { uint curBits = (curWord >> shift) & 0xffffu; if(curBits != cmpBits) return half(f16tof32(curBits)); uint nextWord = (curWord & mask) | (newBits << shift); uint prevWord = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(wordAddr)[0u], curWord, nextWord, prevWord); if(prevWord == curWord) return half(f16tof32(curBits)); curWord = prevWord; } }\r\n");
     out.append("};\r\n\r\n");
 }
 

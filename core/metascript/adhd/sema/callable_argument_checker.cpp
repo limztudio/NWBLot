@@ -379,16 +379,28 @@ b8 CallableArgumentChecker::check(
                     ok = false;
                 }
             }
-            else if(!targetCallable && !localCallable && !invokedFuncType && (builtinFnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || calledMemberName == "Cross" || calledMemberName == "Normalize")){
+            else if(!targetCallable && !localCallable && !invokedFuncType){
+                const b8 vectorOnly = builtinFnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || calledMemberName == "Cross" || calledMemberName == "Normalize";
+                const b8 broadcast = builtinFnInfo->returnRule == BuiltinFunctionReturnRule::PromoteSimd && arguments.size() > 1u
+                    && (builtinFnInfo->numeric.kind == SlangBuiltinCallKind::LaneVectorPass || builtinFnInfo->numeric.kind == SlangBuiltinCallKind::DirectRename);
                 const MStringView type = arg->resolvedSimdType.empty() ? actualArgType : arg->resolvedSimdType;
-                const MStringView first = arguments[0] ? arguments[0]->resolvedSimdType : MStringView{};
-                if(BuiltinTypeSemantics::IsScalarType(type) || SymbolTable::IsSimdRegisterMatrixType(type)){
+                if(vectorOnly && (BuiltinTypeSemantics::IsScalarType(type) || SymbolTable::IsSimdRegisterMatrixType(type))){
                     m_checker.reportError(errors, arg->span, "vector math requires a vector register or a multi-lane swizzle");
                     ok = false;
                 }
-                else if(i > 0u && type != first && SymbolTable::IsSimdRegisterVectorType(first) && SymbolTable::IsSimdRegisterVectorType(type)){
-                    m_checker.reportError(errors, arg->span, "vector math requires matching vector precisions");
+                else if(broadcast && (SymbolTable::IsSimdRegisterMatrixType(type) || BuiltinTypeSemantics::IsBoolScalarType(type))){
+                    m_checker.reportError(errors, arg->span, "vector math requires numeric scalars or vector registers");
                     ok = false;
+                }
+                else if((vectorOnly || broadcast) && SymbolTable::IsSimdRegisterVectorType(type)){
+                    for(usize j = 0u; j < i; ++j){
+                        const MStringView other = arguments[j] ? arguments[j]->resolvedSimdType : MStringView{};
+                        if(SymbolTable::IsSimdRegisterVectorType(other) && other != type){
+                            m_checker.reportError(errors, arg->span, "vector math requires matching vector precisions");
+                            ok = false;
+                            break;
+                        }
+                    }
                 }
             }
         }

@@ -375,10 +375,6 @@ public:
         return GpuHandleKind::None;
     }
 
-    [[nodiscard]] static constexpr b8 IsGpuSlotHandle(const GpuHandleKind::Enum kind)noexcept{
-        return kind != GpuHandleKind::None && kind != GpuHandleKind::Ptr;
-    }
-
     [[nodiscard]] static constexpr b8 IsGpuHandleType(const MStringView baseName)noexcept{
         return ClassifyGpuHandleType(baseName) != GpuHandleKind::None;
     }
@@ -833,6 +829,7 @@ public:
 
     [[nodiscard]] static constexpr b8 IsGpuRawBufferMethodCpuCompatible(const MStringView name)noexcept{
         return name == "valid"
+            || name == "sizeBytes"
             || name == "load"
             || name == "loadUniform"
             || name == "loadU32"

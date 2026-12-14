@@ -21,28 +21,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace Float16MathDetail{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[[nodiscard]] FOUNDATION_INLINE Float16 FOUNDATION_SIMD_CALL WrapRemainderFiniteOrRaw(const SIMDVectorSingle va, const SIMDVectorSingle vb, const SIMDVectorSingle raw)noexcept{
-    const SIMDVectorSingle nonFiniteA = VectorOrInt(VectorIsNaN(va), VectorIsInfinite(va));
-    const SIMDVectorSingle keepA = VectorAndCInt(VectorIsInfinite(vb), nonFiniteA);
-    return Float16(VectorGetX(VectorSelect(raw, va, keepA)));
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 [[nodiscard]] FOUNDATION_INLINE Float16 Floor(const Float16 v)noexcept{
     return Float16(VectorGetX(VectorFloor(VectorReplicate(static_cast<f32>(v)))));
 }
@@ -71,17 +49,11 @@ namespace Float16MathDetail{
 }
 
 [[nodiscard]] FOUNDATION_INLINE Float16 FMod(const Float16 a, const Float16 b)noexcept{
-    const SIMDVectorSingle va = VectorReplicate(static_cast<f32>(a));
-    const SIMDVectorSingle vb = VectorReplicate(static_cast<f32>(b));
-    const SIMDVectorSingle raw = VectorNegativeMultiplySubtract(vb, VectorTruncate(VectorDivide(va, vb)), va);
-    return Float16MathDetail::WrapRemainderFiniteOrRaw(va, vb, raw);
+    return Float16(FMod(static_cast<f32>(a), static_cast<f32>(b)));
 }
 
 [[nodiscard]] FOUNDATION_INLINE Float16 Remainder(const Float16 a, const Float16 b)noexcept{
-    const SIMDVectorSingle va = VectorReplicate(static_cast<f32>(a));
-    const SIMDVectorSingle vb = VectorReplicate(static_cast<f32>(b));
-    const SIMDVectorSingle raw = VectorNegativeMultiplySubtract(vb, VectorRound(VectorDivide(va, vb)), va);
-    return Float16MathDetail::WrapRemainderFiniteOrRaw(va, vb, raw);
+    return Float16(Remainder(static_cast<f32>(a), static_cast<f32>(b)));
 }
 
 [[nodiscard]] FOUNDATION_INLINE Float16 Sqrt(const Float16 v)noexcept{
@@ -146,6 +118,10 @@ namespace Float16MathDetail{
 
 [[nodiscard]] FOUNDATION_INLINE Float16 Fma(const Float16 a, const Float16 b, const Float16 c)noexcept{
     return Float16(VectorGetX(VectorMultiplyAdd(VectorReplicate(static_cast<f32>(a)), VectorReplicate(static_cast<f32>(b)), VectorReplicate(static_cast<f32>(c)))));
+}
+
+[[nodiscard]] FOUNDATION_INLINE Float16 LdExp(const Float16 v, const Float16 exp)noexcept{
+    return Float16(LdExp(static_cast<f32>(v), static_cast<f32>(exp)));
 }
 
 [[nodiscard]] FOUNDATION_INLINE Float16 LdExp(const Float16 v, const i32 exp)noexcept{

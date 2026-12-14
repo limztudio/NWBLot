@@ -179,7 +179,7 @@ void VerifyAdhdCompiler_RejectsMixedSimdSplatAndIndexInvalidVectorArityAndNonCan
 
     CompileResult validMatRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile("MatrixSingle MakeSplatMatrix(in f32 s) {\r\n    MatrixSingle m = MatrixSingle(s);\r\n    return m;\r\n}\r\n", "impl/sim/mat_splat.adhd", arena.arena, validMatRes));
-    EXPECT_NE(GeneratedSourceView(validMatRes).find("::MatrixSet("), usize.max);
+    EXPECT_NE(GeneratedSourceView(validMatRes).find("::VectorReplicate(s)"), usize.max);
 
     CompileResult storageOnlyRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile(s_SimdSpecStorageOnlySimdParamSource, "impl/sim/storage_only_param.adhd", arena.arena, storageOnlyRes));

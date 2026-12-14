@@ -78,16 +78,16 @@ FOUNDATION_INLINE void FOUNDATION_SIMD_CALL StoreHalf(SIMDVectorSingle src, Half
 
 FOUNDATION_INLINE void FOUNDATION_SIMD_CALL StoreHalf(SIMDVectorSingle src, Half2U& dst)noexcept{
     const Half4 h = Half4::FromFloatVec(src);
-    dst.x = h.x;
-    dst.y = h.y;
+    dst.x = h.x.bits;
+    dst.y = h.y.bits;
 }
 
 FOUNDATION_INLINE void FOUNDATION_SIMD_CALL StoreHalf(SIMDVectorSingle src, Half4U& dst)noexcept{
     const Half4 h = Half4::FromFloatVec(src);
-    dst.x = h.x;
-    dst.y = h.y;
-    dst.z = h.z;
-    dst.w = h.w;
+    dst.x = h.x.bits;
+    dst.y = h.y.bits;
+    dst.z = h.z.bits;
+    dst.w = h.w.bits;
 }
 
 FOUNDATION_INLINE void FOUNDATION_SIMD_CALL StoreFloat(SIMDMatrix src, Float34& dst)noexcept{

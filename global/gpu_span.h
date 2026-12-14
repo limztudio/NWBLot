@@ -315,10 +315,10 @@ struct GpuPtr{
     [[nodiscard]] constexpr b8 valid()const noexcept{ return address != 0u; }
     [[nodiscard]] constexpr u64 raw()const noexcept{ return address; }
     [[nodiscard]] constexpr GpuPtr<T> byteOffset(const u64 bytes)const noexcept{
-        return GpuPtr<T>(address != 0u ? (address + bytes) : 0u);
+        return GpuPtr<T>(address != 0u && bytes <= Limit<u64>::s_Max - address ? address + bytes : 0u);
     }
-    [[nodiscard]] constexpr GpuPtr<T> offset(const usize elements)const noexcept{
-        return byteOffset(static_cast<u64>(elements) * static_cast<u64>(sizeof(T)));
+    [[nodiscard]] constexpr GpuPtr<T> offset(const u64 elements)const noexcept{
+        return elements <= Limit<u64>::s_Max / sizeof(T) ? byteOffset(elements * sizeof(T)) : GpuPtr{};
     }
 };
 static_assert(sizeof(GpuPtr<u32>) == 8u && alignof(GpuPtr<u32>) == 8u, "GpuPtr<T> ABI mismatch");
@@ -2043,6 +2043,7 @@ struct GpuCpuRawBuffer{
 
 
     [[nodiscard]] constexpr b8 valid()const noexcept{ return data.data() != nullptr; }
+    [[nodiscard]] constexpr u32 sizeBytes()const noexcept{ return static_cast<u32>(data.size()); }
 
     template<typename ElemT>
     [[nodiscard]] ElemT load(const u32 byteOffset)const noexcept{
@@ -2055,9 +2056,9 @@ struct GpuCpuRawBuffer{
     [[nodiscard]] ElemT loadUniform(const u32 byteOffset)const noexcept{ return load<ElemT>(byteOffset); }
     [[nodiscard]] u32 loadU32(const u32 byteOffset)const noexcept{ return load<u32>(byteOffset); }
     [[nodiscard]] u32 loadU32Uniform(const u32 byteOffset)const noexcept{ return load<u32>(byteOffset); }
-    [[nodiscard]] UInt2U loadU32x2(const u32 byteOffset)const noexcept{ return UInt2U(loadU32(byteOffset), loadU32(byteOffset + 4u)); }
+    [[nodiscard]] UInt2U loadU32x2(const u32 byteOffset)const noexcept{ return load<UInt2U>(byteOffset); }
     [[nodiscard]] UInt2U loadU32x2Uniform(const u32 byteOffset)const noexcept{ return loadU32x2(byteOffset); }
-    [[nodiscard]] UInt3U loadU32x3(const u32 byteOffset)const noexcept{ return UInt3U(loadU32(byteOffset), loadU32(byteOffset + 4u), loadU32(byteOffset + 8u)); }
+    [[nodiscard]] UInt3U loadU32x3(const u32 byteOffset)const noexcept{ return load<UInt3U>(byteOffset); }
     [[nodiscard]] UInt3U loadU32x3Uniform(const u32 byteOffset)const noexcept{ return loadU32x3(byteOffset); }
     [[nodiscard]] UInt4 loadU32x4(const u32 byteOffset)const noexcept{
         const UInt4U u = load<UInt4U>(byteOffset);
@@ -2093,6 +2094,7 @@ struct GpuCpuRWRawBuffer{
         return GpuCpuRawBuffer(Span<const u8>(data.data(), data.size()));
     }
     [[nodiscard]] constexpr b8 valid()const noexcept{ return data.data() != nullptr; }
+    [[nodiscard]] constexpr u32 sizeBytes()const noexcept{ return static_cast<u32>(data.size()); }
 
     template<typename ElemT>
     [[nodiscard]] ElemT load(const u32 byteOffset)const noexcept{
@@ -2104,9 +2106,9 @@ struct GpuCpuRWRawBuffer{
     template<typename ElemT> [[nodiscard]] ElemT loadUniform(const u32 byteOffset)const noexcept{ return load<ElemT>(byteOffset); }
     [[nodiscard]] u32 loadU32(const u32 byteOffset)const noexcept{ return load<u32>(byteOffset); }
     [[nodiscard]] u32 loadU32Uniform(const u32 byteOffset)const noexcept{ return load<u32>(byteOffset); }
-    [[nodiscard]] UInt2U loadU32x2(const u32 byteOffset)const noexcept{ return UInt2U(loadU32(byteOffset), loadU32(byteOffset + 4u)); }
+    [[nodiscard]] UInt2U loadU32x2(const u32 byteOffset)const noexcept{ return load<UInt2U>(byteOffset); }
     [[nodiscard]] UInt2U loadU32x2Uniform(const u32 byteOffset)const noexcept{ return loadU32x2(byteOffset); }
-    [[nodiscard]] UInt3U loadU32x3(const u32 byteOffset)const noexcept{ return UInt3U(loadU32(byteOffset), loadU32(byteOffset + 4u), loadU32(byteOffset + 8u)); }
+    [[nodiscard]] UInt3U loadU32x3(const u32 byteOffset)const noexcept{ return load<UInt3U>(byteOffset); }
     [[nodiscard]] UInt3U loadU32x3Uniform(const u32 byteOffset)const noexcept{ return loadU32x3(byteOffset); }
     [[nodiscard]] UInt4 loadU32x4(const u32 byteOffset)const noexcept{
         const UInt4U u = load<UInt4U>(byteOffset);
@@ -2127,10 +2129,7 @@ struct GpuCpuRWRawBuffer{
     void storeU32x3(const u32 byteOffset, const UInt3U& v)const noexcept{ store<UInt3U>(byteOffset, v); }
     void storeU32x3Uniform(const u32 byteOffset, const UInt3U& v)const noexcept{ storeU32x3(byteOffset, v); }
     void storeU32x4(const u32 byteOffset, const UInt4& v)const noexcept{
-        storeU32(byteOffset, v.x);
-        storeU32(byteOffset + 4u, v.y);
-        storeU32(byteOffset + 8u, v.z);
-        storeU32(byteOffset + 12u, v.w);
+        store<UInt4U>(byteOffset, UInt4U(v.x, v.y, v.z, v.w));
     }
     void storeU32x4Uniform(const u32 byteOffset, const UInt4& v)const noexcept{ storeU32x4(byteOffset, v); }
     void storeU32x4(const u32 byteOffset, const UInt4U& v)const noexcept{ store<UInt4U>(byteOffset, v); }
@@ -3061,12 +3060,26 @@ struct GpuCpuPtr{
 
     u64 address = 0u;
     bool isParallel = false;
+    bool isDeviceAddress = false;
 
 
     constexpr GpuCpuPtr()noexcept = default;
     explicit constexpr GpuCpuPtr(const u64 inAddress, const bool inParallel = false)noexcept
         : address(inAddress)
         , isParallel(inParallel)
+    {}
+    explicit GpuCpuPtr(const GpuPtr<ValueT> inPtr, const bool inParallel = false)noexcept
+        : address(inPtr.address)
+        , isParallel(inParallel)
+        , isDeviceAddress(true)
+    {}
+    [[nodiscard]] static GpuCpuPtr FromAddress(u64 inAddress, bool inParallel)noexcept;
+    template<typename U>
+    requires (std::is_same_v<T, U> || (std::is_const_v<T> && std::is_same_v<ValueT, U>))
+    constexpr GpuCpuPtr(const GpuCpuPtr<U>& inPtr, const bool inParallel)noexcept
+        : address(inPtr.address)
+        , isParallel(inParallel)
+        , isDeviceAddress(inPtr.isDeviceAddress)
     {}
     GpuCpuPtr(T* const inPtr, const bool inParallel = false)noexcept
         : address(inPtr != nullptr ? reinterpret_cast<u64>(static_cast<const void*>(inPtr)) : 0u)
@@ -3091,46 +3104,39 @@ struct GpuCpuPtr{
     constexpr GpuCpuPtr(const GpuCpuPtr<U>& mutablePtr)noexcept
         : address(mutablePtr.address)
         , isParallel(mutablePtr.isParallel)
+        , isDeviceAddress(mutablePtr.isDeviceAddress)
     {}
 
 
-    [[nodiscard]] constexpr b8 valid()const noexcept{ return address != 0u; }
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return address != 0u && (!isDeviceAddress || rawPointer() != nullptr); }
     [[nodiscard]] constexpr u64 raw()const noexcept{ return address; }
     [[nodiscard]] constexpr GpuCpuPtr<T> rawPtr()const noexcept{ return *this; }
     [[nodiscard]] constexpr GpuCpuPtr<T> byteOffset(const u64 bytes)const noexcept{
-        return GpuCpuPtr<T>(address != 0u ? (address + bytes) : 0u, isParallel);
+        GpuCpuPtr result = *this;
+        result.address = address != 0u && bytes <= Limit<u64>::s_Max - address ? address + bytes : 0u;
+        return result;
     }
     [[nodiscard]] constexpr GpuCpuPtr<T> offset(const usize elements)const noexcept{
-        return byteOffset(static_cast<u64>(elements) * static_cast<u64>(sizeof(ValueT)));
+        return elements <= Limit<u64>::s_Max / sizeof(ValueT) ? byteOffset(elements * sizeof(ValueT)) : GpuCpuPtr{};
     }
-    [[nodiscard]] T* rawPointer()const noexcept{
-        if constexpr(std::is_const_v<T>)
-            return reinterpret_cast<const ValueT*>(static_cast<usize>(address));
-        else
-            return reinterpret_cast<ValueT*>(static_cast<usize>(address));
-    }
+    [[nodiscard]] T* rawPointer(usize idx = 0u)const noexcept;
     [[nodiscard]] T& operator[](const usize idx)const noexcept{
-        if(address == 0u)
+        T* const p = rawPointer(idx);
+        if(!p)
             TerminateInvariant();
-        return rawPointer()[idx];
+        return *p;
     }
-    [[nodiscard]] ValueT load()const noexcept{
-        return address != 0u ? *rawPointer() : ValueT{};
+    [[nodiscard]] ValueT load(const usize idx = 0u)const noexcept{
+        const T* const p = rawPointer(idx);
+        return p ? *p : ValueT{};
     }
-    [[nodiscard]] ValueT load(const usize idx)const noexcept{
-        return address != 0u ? rawPointer()[idx] : ValueT{};
-    }
-    [[nodiscard]] ValueT loadUniform()const noexcept{ return load(); }
-    [[nodiscard]] ValueT loadUniform(const usize idx)const noexcept{ return load(idx); }
+    [[nodiscard]] ValueT loadUniform(const usize idx = 0u)const noexcept{ return load(idx); }
     template<typename AssignT>
-    void store(const AssignT& value)const noexcept requires (!std::is_const_v<T>){
-        if(address != 0u)
-            *rawPointer() = static_cast<ValueT>(value);
-    }
+    void store(const AssignT& value)const noexcept requires (!std::is_const_v<T>){ store(0u, value); }
     template<typename AssignT>
     void store(const usize idx, const AssignT& value)const noexcept requires (!std::is_const_v<T>){
-        if(address != 0u)
-            rawPointer()[idx] = static_cast<ValueT>(value);
+        if(T* const p = rawPointer(idx))
+            *p = static_cast<ValueT>(value);
     }
     template<typename AssignT>
     void storeUniform(const AssignT& value)const noexcept requires (!std::is_const_v<T>){ store(value); }
@@ -3141,9 +3147,9 @@ struct GpuCpuPtr{
     [[nodiscard]] ValueT applyAtomicOp(const usize idx, ParallelFn&& parallelFn, SeqFn&& seqFn)const noexcept
         requires (!std::is_const_v<T> && (std::is_integral_v<ValueT> || std::is_same_v<ValueT, f32>))
     {
-        if(address == 0u)
+        ValueT* const p = rawPointer(idx);
+        if(!p)
             return ValueT{};
-        ValueT* const p = rawPointer() + idx;
         if((reinterpret_cast<uintptr_t>(p) % ::std::atomic_ref<ValueT>::required_alignment) != 0u)
             TerminateInvariant();
         if(isParallel)
@@ -3227,37 +3233,22 @@ template<typename SrcT, typename DstT>
 struct GpuCpuMappedPtr{
     using ConvertFn = DstT(*)(const SrcT&, b8)noexcept;
 
-    u64 address = 0u;
+    GpuCpuPtr<const SrcT> source{};
     ConvertFn convert = nullptr;
-    b8 isParallel = false;
 
 
-    constexpr GpuCpuMappedPtr()noexcept = default;
-    constexpr GpuCpuMappedPtr(const u64 inAddress, const ConvertFn inConvert, const b8 inParallel = false)noexcept
-        : address(inAddress)
-        , convert(inConvert)
-        , isParallel(inParallel)
-    {}
-    GpuCpuMappedPtr(const SrcT* const inPtr, const ConvertFn inConvert, const b8 inParallel = false)noexcept
-        : address(static_cast<u64>(reinterpret_cast<uintptr_t>(inPtr)))
-        , convert(inConvert)
-        , isParallel(inParallel)
-    {}
-
-    [[nodiscard]] constexpr b8 valid()const noexcept{ return address != 0u; }
-    [[nodiscard]] constexpr u64 raw()const noexcept{ return address; }
-    [[nodiscard]] constexpr GpuCpuMappedPtr<SrcT, DstT> rawPtr()const noexcept{ return *this; }
-    [[nodiscard]] constexpr GpuCpuMappedPtr<SrcT, DstT> byteOffset(const u64 bytes)const noexcept{
-        return GpuCpuMappedPtr<SrcT, DstT>(address != 0u ? (address + bytes) : 0u, convert, isParallel);
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return source.valid() && convert != nullptr; }
+    [[nodiscard]] constexpr u64 raw()const noexcept{ return source.raw(); }
+    [[nodiscard]] constexpr GpuCpuMappedPtr rawPtr()const noexcept{ return *this; }
+    [[nodiscard]] constexpr GpuCpuMappedPtr byteOffset(const u64 bytes)const noexcept{
+        return { source.byteOffset(bytes), convert };
     }
-    [[nodiscard]] constexpr GpuCpuMappedPtr<SrcT, DstT> offset(const usize elements)const noexcept{
-        return GpuCpuMappedPtr<SrcT, DstT>(address != 0u ? (address + static_cast<u64>(elements) * sizeof(SrcT)) : 0u, convert, isParallel);
+    [[nodiscard]] constexpr GpuCpuMappedPtr offset(const usize elements)const noexcept{
+        return { source.offset(elements), convert };
     }
     [[nodiscard]] DstT operator[](const usize index)const noexcept{
-        if(address == 0u || !convert)
-            return DstT{};
-        const SrcT* const ptr = reinterpret_cast<const SrcT*>(static_cast<uintptr_t>(address));
-        return convert(ptr[index], isParallel);
+        const SrcT* const ptr = source.rawPointer(index);
+        return (ptr && convert) ? convert(*ptr, source.isParallel) : DstT{};
     }
     [[nodiscard]] DstT load(const usize index = 0u)const noexcept{ return (*this)[index]; }
     [[nodiscard]] DstT loadUniform(const usize index = 0u)const noexcept{ return (*this)[index]; }
@@ -4449,6 +4440,24 @@ private:
     EntryArray<AccelStructEntry> m_accels{};
     EntryArray<DeviceAddressEntry, 16u> m_deviceAddresses{};
 };
+
+
+template<typename T>
+GpuCpuPtr<T> GpuCpuPtr<T>::FromAddress(const u64 inAddress, const bool inParallel)noexcept{
+    return GpuCpuBindlessTable::Current() ? GpuCpuPtr(GpuPtr<ValueT>(inAddress), inParallel) : GpuCpuPtr(inAddress, inParallel);
+}
+
+template<typename T>
+T* GpuCpuPtr<T>::rawPointer(const usize idx)const noexcept{
+    const u64 addr = offset(idx).raw();
+    if(!addr)
+        return nullptr;
+    if(isDeviceAddress){
+        const auto resolved = GpuCpuBindlessTable::ResolveCurrent<&GpuCpuBindlessTable::resolveBufferDeviceAddress<T>>(addr, isParallel);
+        return reinterpret_cast<T*>(static_cast<uintptr_t>(resolved.address));
+    }
+    return reinterpret_cast<T*>(static_cast<uintptr_t>(addr));
+}
 
 
 class GpuCpuBindlessScope final{

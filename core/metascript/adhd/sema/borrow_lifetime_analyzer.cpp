@@ -433,7 +433,9 @@ struct ResourceRange{
 [[nodiscard]] const Expr* InvokedLambda(const Expr& expr){
     if(expr.kind != ExprKind::Call || !expr.lhs || expr.resolvedCallee)
         return nullptr;
-    const Expr* fn = expr.lhs->resolvedLocalDecl ? Initializer(*expr.lhs->resolvedLocalDecl) : expr.lhs;
+    const Expr* fn = expr.lhs;
+    while(fn && fn->kind == ExprKind::Identifier && fn->resolvedLocalDecl)
+        fn = Initializer(*fn->resolvedLocalDecl);
     return fn && fn->kind == ExprKind::Lambda ? fn : nullptr;
 }
 
@@ -996,9 +998,65 @@ struct WriteBackUse{
         return (flow & Violations) ? (flow & Violations) : (flow ? Pending : Completed);
     }
 
-    [[nodiscard]] u32 expression(const Expr* expr)const{
+    enum : u32{
+        OnTrue = 128u,
+        OnFalse = 256u,
+        Either = OnTrue | OnFalse,
+        NoLaunch = 512u,
+    };
+
+    [[nodiscard]] u32 outcomes(const Expr* expr, const b8 seekLaunch = false, const Stmt* fresh = nullptr)const{
+        if(!expr)
+            return seekLaunch ? NoLaunch : Either;
+        if(expr == call && seekLaunch)
+            return call->isDirectGpuLaunch() || call->isGpuGraphLaunch ? OnTrue : Either;
+        if(expr->kind == ExprKind::Unary && expr->op == TokenType::Bang){
+            const u32 flow = outcomes(expr->lhs ? expr->lhs : expr->rhs, seekLaunch, fresh);
+            return flow == OnTrue ? OnFalse : flow == OnFalse ? OnTrue : flow;
+        }
+        if(expr->kind == ExprKind::Binary && (expr->op == TokenType::AmpersandAmpersand || expr->op == TokenType::PipePipe)){
+            const u32 left = outcomes(expr->lhs, seekLaunch, fresh);
+            if(left == NoLaunch)
+                return outcomes(expr->rhs, true);
+            const u32 required = expr->op == TokenType::AmpersandAmpersand ? OnTrue : OnFalse;
+            if(!(left & required))
+                return left;
+            return (left & ~required) | outcomes(expr->rhs);
+        }
+        if(expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::MemberAccess && expr->lhs->text == "has_value" && expr->arguments.empty())
+            return outcomes(expr->lhs->lhs, seekLaunch, fresh);
+        if(seekLaunch){
+            u32 flow = outcomes(expr->lhs, true);
+            if(flow == NoLaunch)
+                flow = outcomes(expr->rhs, true);
+            for(const Expr* arg : expr->arguments){
+                if(flow == NoLaunch)
+                    flow = outcomes(arg, true);
+            }
+            return flow & Either ? Either : flow;
+        }
+        i64 value = 0;
+        if(KnownBoolean(expr, symbols, value))
+            return value ? OnTrue : OnFalse;
+        const u32 effect = expression(expr);
+        if(effect != Pending)
+            return effect;
+        const Stmt* result = expr->kind == ExprKind::Identifier ? expr->resolvedLocalDecl : nullptr;
+        const b8 unchanged = result && (result->isConst || result == fresh);
+        if(unchanged && result == &launch && launch.expr == call && call && (call->isDirectGpuLaunch() || call->isGpuGraphLaunch))
+            return OnTrue;
+        if(finishesBatch(unchanged ? result->expr : expr))
+            return OnTrue;
+        return Either;
+    }
+
+    [[nodiscard]] u32 expression(const Expr* expr, const Stmt* fresh = nullptr)const{
         if(!expr)
             return Pending;
+        if(expr->kind == ExprKind::Binary && (expr->op == TokenType::AmpersandAmpersand || expr->op == TokenType::PipePipe)){
+            const u32 flow = outcomes(expr, false, fresh);
+            return flow & Violations ? flow & Violations : flow ? Pending : Completed;
+        }
         if(expr->kind == ExprKind::Lambda){
             for(const LambdaCapture& capture : expr->lambdaCaptures){
                 if(capture.mode == ParamPassingMode::Mut || capture.isGlobalConstant || capture.isThisCapture)
@@ -1070,12 +1128,8 @@ struct WriteBackUse{
         const u32 lhs = expression(expr->lhs);
         if(lhs != Pending)
             return lhs;
-        if(SkipsRightOperand(*expr, symbols))
-            return Pending;
         const u32 rhs = expression(expr->rhs);
-        i64 forced = 0;
-        if((rhs & Violations) || (rhs == Completed && ((expr->op != TokenType::AmpersandAmpersand && expr->op != TokenType::PipePipe)
-            || KnownBoolean(expr->lhs, symbols, forced))))
+        if(rhs != Pending)
             return rhs;
         for(const Expr* arg : expr->arguments){
             const u32 result = expression(arg);
@@ -1085,33 +1139,28 @@ struct WriteBackUse{
         return expr->kind == ExprKind::Call ? inspectCall(*expr) : Pending;
     }
 
-    [[nodiscard]] u32 branches(const Stmt& stmt)const{
-        i64 condition = 0;
-        if(KnownBoolean(stmt.condition, symbols, condition))
-            return after(condition ? stmt.statements : stmt.elseStatements);
-        const Expr* test = stmt.condition;
-        const b8 negated = test && test->kind == ExprKind::Unary && test->op == TokenType::Bang;
-        if(negated)
-            test = test->lhs;
-        if(test && test->kind == ExprKind::Call && test->lhs && test->lhs->kind == ExprKind::MemberAccess && test->lhs->text == "has_value")
-            test = test->lhs->lhs;
-        const Expr* testedCall = test && test->resolvedLocalDecl ? test->resolvedLocalDecl->expr : test;
-        if(test && (test == call || (launch.kind == StmtKind::VarDecl && launch.expr == call && test->resolvedLocalDecl == &launch) || finishesBatch(testedCall)))
-            return after(negated ? stmt.elseStatements : stmt.statements);
-        return after(stmt.statements) | after(stmt.elseStatements);
+    [[nodiscard]] u32 branches(const Stmt& stmt, const u32 paths)const{
+        u32 flow = paths & Violations;
+        if(paths & OnTrue)
+            flow |= after(stmt.statements);
+        if(paths & OnFalse)
+            flow |= after(stmt.elseStatements);
+        return flow;
     }
 
-    [[nodiscard]] u32 after(const Span<Stmt* const> body)const{
+    [[nodiscard]] u32 after(const Span<Stmt* const> body, const Stmt* previous = nullptr)const{
         u32 flow = Pending;
         for(const Stmt* stmt : body){
             if(!stmt || !(flow & Pending))
                 continue;
-            flow = (flow & ~Pending) | statement(*stmt);
+            const Stmt* fresh = previous && previous->kind == StmtKind::VarDecl && !stmt->initStmt ? previous : nullptr;
+            flow = (flow & ~Pending) | statement(*stmt, fresh);
+            previous = stmt;
         }
         return flow;
     }
 
-    [[nodiscard]] u32 statement(const Stmt& stmt)const{
+    [[nodiscard]] u32 statement(const Stmt& stmt, const Stmt* fresh)const{
         for(const Stmt* wait : waits){
             if(wait == &stmt)
                 return stmt.kind == StmtKind::ParallelBlock ? Pending : Completed;
@@ -1146,8 +1195,8 @@ struct WriteBackUse{
         }
         u32 effect = stmt.initStmt ? expression(stmt.initStmt->expr) : Pending;
         if(effect == Pending)
-            effect = expression(stmt.expr);
-        if(effect == Pending && stmt.kind != StmtKind::DoWhile)
+            effect = expression(stmt.expr, fresh);
+        if(effect == Pending && stmt.kind != StmtKind::DoWhile && stmt.kind != StmtKind::If)
             effect = expression(stmt.condition);
         for(const Expr* arg : stmt.arguments){
             if(effect == Pending)
@@ -1166,7 +1215,7 @@ struct WriteBackUse{
         case StmtKind::ParallelForRange:
         case StmtKind::ParallelForIndex:
             return Pending | (after(stmt.statements) & Violations);
-        case StmtKind::If: return branches(stmt);
+        case StmtKind::If: return branches(stmt, outcomes(stmt.condition, false, fresh));
         case StmtKind::Switch:{
             u32 flow = Completed;
             b8 hasDefault = false;
@@ -1196,7 +1245,16 @@ struct WriteBackUse{
 
     [[nodiscard]] u32 check(const WriteBackBlock& site, const Stmt* owner)const{
         const Stmt* scope = cmd && ExprTypeName(*cmd, symbols) == "GpuGraphComputeScope" ? LocalStorage(cmd, symbols) : nullptr;
-        u32 flow = launch.kind == StmtKind::If ? branches(launch) : (launch.kind == StmtKind::Return ? Returned : Pending);
+        u32 flow = launch.kind == StmtKind::Return ? Returned : Pending;
+        if(call){
+            const u32 paths = outcomes(launch.condition ? launch.condition : launch.expr, true);
+            if(paths & Violations)
+                return paths & Violations;
+            if(paths == Completed)
+                return Completed;
+            if(launch.kind == StmtKind::If)
+                flow = branches(launch, paths == NoLaunch ? Either : paths);
+        }
         for(const WriteBackBlock* block = &site; block && flow; block = block->outer){
             const Stmt& parent = *block->statements[block->index];
             if(block != &site && (IsSequentialLoopStmtKind(parent.kind) || parent.kind == StmtKind::Switch)){
@@ -1211,7 +1269,7 @@ struct WriteBackUse{
             }
             if(flow & Pending){
                 const usize next = block->index + 1u;
-                flow = (flow & ~Pending) | after(block->statements.subspan(next));
+                flow = (flow & ~Pending) | after(block->statements.subspan(next), &parent);
             }
             if(flow & Violations)
                 return flow & Violations;

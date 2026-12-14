@@ -77,7 +77,7 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
             return true;
         }
 
-        auto emitSimdCallRegArgsAndClose = [&](const Span<Expr* const> callArgs, const u32 requiredLanes = 4u){
+        auto emitSimdCallRegArgsAndClose = [&](const Span<Expr* const> callArgs, const u32 requiredLanes = 0u){
             for(usize i = 0u; i < callArgs.size(); ++i){
                 if(i > 0u)
                     out.append(", ");
@@ -85,7 +85,12 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
                     const MStringView argSimd = (!callArgs[i]->isMutArg && !callArgs[i]->resolvedSimdType.empty())
                         ? callArgs[i]->resolvedSimdType
                         : simdType;
-                    m_emitter.emitSimdRegExpr(out, *callArgs[i], argSimd, requiredLanes);
+                    const u32 activeLanes = requiredLanes ? Min(requiredLanes, SimdMathOperandLanes(*callArgs[i])) : 4u;
+                    if(activeLanes < requiredLanes)
+                        out.append(isDouble ? "::VectorDoubleAndInt(" : "::VectorAndInt(");
+                    m_emitter.emitSimdRegExpr(out, *callArgs[i], argSimd, activeLanes);
+                    if(activeLanes < requiredLanes)
+                        out.append(", ").append(SimdInPlaceLaneMaskConstant(static_cast<u8>((1u << activeLanes) - 1u), isDouble)).push_back(')');
                 }
             }
             out.push_back(')');

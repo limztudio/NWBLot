@@ -1726,8 +1726,9 @@ void Group2Stage5RuntimeKernel(
     if(idx >= mutSpan.size() || idx >= outSpan.size())
         return;
     const u32 v = roPtr[idx];
-    mutSpan[idx] = mutSpan[idx] + v;
-    outSpan[idx] = v;
+    const u64 overflowIndex = 0x4000000000000000ull + cast<u64>(idx);
+    mutSpan[idx] = mutSpan[idx] + v + roPtr.load(overflowIndex);
+    outSpan[idx] = v + roPtr.offset(overflowIndex).load();
 }
 
 class Group2CpuGpuRuntimeRunner{
@@ -2551,6 +2552,22 @@ NWB_ADHD_GTEST(EcsGraphics, Group4RunCpuBindlessAndDispatchAutoRuntime, VerifyGr
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[gpu_kernel(1)]
+void RawBufferBounds(mut GpuRWRawBuffer raw, mut GpuSpan<u32> results){
+    const u32 end = raw.sizeBytes();
+    results[0u] = end;
+    raw.storeU32(0u, 11u);
+    raw.storeU32(end - 4u, 37u);
+    results[1u] = raw.loadU32x2(end - 4u).x;
+    results[2u] = raw.loadU32x3Uniform(0xfffffffcu).y;
+    raw.storeU32x2(end - 4u, u32x2u(43u, 47u));
+    raw.storeU32x3Uniform(0xfffffffcu, u32x3u(3u, 5u, 7u));
+    results[3u] = raw.atomicAdd(end, 1u);
+    results[4u] = raw.atomicAdd(1u, 1u);
+    results[5u] = raw.loadU32Uniform(0u);
+    results[6u] = raw.loadU32x3(end - 12u).z;
+}
+
 [gpu_kernel(4)]
 void BorrowedBufferStep(mut GpuSpan<u32> values, mut GpuBuffer<u32> totals, mut GpuRWRawBuffer raw){
     const u32 i = GpuIndex();
@@ -2882,6 +2899,20 @@ void VerifyBorrowedDualCpuGpuTransitions(){
         EXPECT_EQ(rawOwner.readCpu()[4u], 35u);
         EXPECT_EQ(rawOwner.readCpu()[5u], 1u);
         EXPECT_EQ(rawOwner.readCpu()[7u], 64u);
+        Vector<u8> rawBytes(32u, 0u);
+        Vector<u32> cpuBounds(7u, 0u);
+        Vector<u32> gpuBounds(7u, 0u);
+        GpuRunCpu(RawBufferBounds, 1u, rawBytes, cpuBounds);
+        {
+            GpuGraphComputeScope scope(graphics, kernelCache, "unit.borrow.bounds");
+            ASSERT_TRUE(GpuGraphDispatch(scope, RawBufferBounds, 1u, rawOwner, gpuBounds).has_value());
+            ASSERT_TRUE(scope.executeAndSync());
+        }
+        const Array<u32, 7u> expectedBounds(32u, 0u, 0u, 0u, 0u, 11u, 37u);
+        for(usize i = 0u; i < expectedBounds.size(); ++i){
+            EXPECT_EQ(cpuBounds[i], expectedBounds[i]);
+            EXPECT_EQ(gpuBounds[i], expectedBounds[i]);
+        }
         rawOwner.release(device.getDescriptorHeap());
         totalsOwner.release(device.getDescriptorHeap());
         valuesOwner.release(device.getDescriptorHeap());

@@ -144,22 +144,17 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
                 if(stmt.arguments.empty()){
                     SlangTypeEmitter::EmitGpuHandleDefaultInitializer(out, hk);
                 }
-                else if(const b8 slotBased = BuiltinTypeSemantics::IsGpuSlotHandle(hk);
-                    !slotBased || !m_exprEmitter.emitGpuTypedView(out, stmt.arguments)){
-                    if(slotBased){
-                        const TypeRef* elemType = !effOrUnwrapped.templateArgs.empty() ? effOrUnwrapped.templateArgs[0].type : nullptr;
-                        m_typeEmitter.emitGpuHandleType(out, hk, stmt.isConst ? ParamPassingMode::In : ParamPassingMode::Mut, elemType);
-                        out.append(".__make(");
-                    }
-                    else
-                        out.append("{ ");
+                else if(!m_exprEmitter.emitGpuTypedView(out, stmt.arguments)){
+                    const TypeRef* elemType = !effOrUnwrapped.templateArgs.empty() ? effOrUnwrapped.templateArgs[0].type : nullptr;
+                    m_typeEmitter.emitGpuHandleType(out, hk, stmt.isConst ? ParamPassingMode::In : ParamPassingMode::Mut, elemType);
+                    out.append(".__make(");
                     for(usize i = 0u; i < stmt.arguments.size(); ++i){
                         if(i > 0u)
                             out.append(", ");
                         if(stmt.arguments[i])
                             m_exprEmitter.emitExpr(out, *stmt.arguments[i]);
                     }
-                    out.append(slotBased ? ")" : " }");
+                    out.push_back(')');
                 }
             }
             else if(!SlangSemantics::MapBuiltinValueType(baseType).empty()){

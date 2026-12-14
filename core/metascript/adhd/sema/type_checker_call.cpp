@@ -58,13 +58,15 @@ namespace __hidden_adhd_type_checker_call{
     return true;
 }
 
-void NormalizeScalarMathArguments(Expr& call, MetaArena& arena, const SymbolTable& symbols){
+void NormalizeScalarMathArguments(Expr& call, MetaArena& arena, const SymbolTable& symbols, const BuiltinScalarPromotion::Enum promotion){
     Span<Expr*> values(call.arguments.data(), call.arguments.size());
     if(call.lhs->text == "Select"){
         if(values.size() != 3u)
             return;
         values = values.subspan(1u);
     }
+    if(call.lhs->text == "LdExp" && values.size() == 2u && values[1] && BuiltinTypeSemantics::IsIntegerScalarType(values[1]->resolvedScalarType))
+        values = values.subspan(0u, 1u);
     const BuiltinScalarTypeInfo* common = nullptr;
     for(const Expr* arg : values){
         if(!arg || !arg->resolvedSimdType.empty() || !arg->resolvedUnalignedType.empty())
@@ -79,6 +81,8 @@ void NormalizeScalarMathArguments(Expr& call, MetaArena& arena, const SymbolTabl
     }
     if(!call.callTemplateArgs.empty() && call.callTemplateArgs[0].type)
         common = BuiltinTypeSemantics::FindBuiltinScalarType(symbols.resolveBaseTypeName(call.callTemplateArgs[0].type->name));
+    else if(common && common->isInteger && promotion == BuiltinScalarPromotion::FloatingPoint)
+        common = BuiltinTypeSemantics::FindBuiltinScalarType(BuiltinTypeSemantics::Float32ScalarTypeName());
     if(!common)
         return;
     for(Expr*& arg : values){
@@ -191,7 +195,7 @@ b8 TypeChecker::checkGpuTypedView(
     const b8 isSpan = target == "GpuSpan";
     const b8 typedSource = BuiltinTypeSemantics::IsGpuHandleType(base) || base == "GpuDualBuffer" || base == "GpuDualSpan";
     if(!isSpan && (args.size() != 1u || (typedSource && base != target))){
-        reportError(errors, source.span, "GPU resource requires a slot or a matching handle");
+        reportError(errors, source.span, target == "Ptr" ? "Ptr requires an address or a matching pointer" : "GPU resource requires a slot or a matching handle");
         return false;
     }
     if(isSpan && typedSource && base != "GpuBuffer" && base != "GpuSpan" && base != "GpuDualBuffer" && base != "GpuDualSpan"){
@@ -199,6 +203,12 @@ b8 TypeChecker::checkGpuTypedView(
         return false;
     }
     if(!typedSource){
+        if(target == "Ptr"){
+            if(base.empty() || FindTemplateParam(owner, &method, base) || BuiltinTypeSemantics::IsIntegerScalarType(base))
+                return true;
+            reportError(errors, source.span, "Ptr requires an integer address or a matching pointer");
+            return false;
+        }
         if(isSpan && (args.size() < 2u || args.size() > 3u)){
             reportError(errors, source.span, "slot-based GpuSpan requires a slot, element count and optional byte offset");
             return false;
@@ -1112,9 +1122,15 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
         };
         if(expr.lhs->kind == ExprKind::Identifier){
             const MStringView fn = expr.lhs->text;
-            if(fn == "Min" || fn == "Max" || fn == "Clamp" || fn == "Select" || fn == "DivideUp" || fn == "AlignUp"
-                || fn == "DivideUpChecked" || fn == "AlignUpChecked")
-                __hidden_adhd_type_checker_call::NormalizeScalarMathArguments(expr, m_arena, m_symbols);
+            if(const BuiltinFunctionInfo* info = FindBuiltinFunction(fn); info && info->scalarPromotion != BuiltinScalarPromotion::None){
+                if(info->scalarPromotion == BuiltinScalarPromotion::FloatingPoint && !expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type
+                    && BuiltinTypeSemantics::IsIntegerScalarType(m_symbols.resolveBaseTypeName(expr.callTemplateArgs[0].type->name))){
+                    reportError(errors, expr.span, "floating-point math requires f16, f32 or f64 as the explicit scalar type");
+                    ok = false;
+                }
+                else
+                    __hidden_adhd_type_checker_call::NormalizeScalarMathArguments(expr, m_arena, m_symbols, info->scalarPromotion);
+            }
             else if(fn == "TraceRay" && expr.arguments.size() == 8u && expr.arguments[7])
                 cacheRtArgType(*expr.arguments[7]);
             else if(fn == "CallShader" && expr.arguments.size() == 2u && expr.arguments[1])
@@ -1148,7 +1164,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
 
     if(expr.lhs && expr.lhs->kind == ExprKind::Identifier){
         const MStringView target = m_symbols.resolveBaseTypeName(expr.lhs->text);
-        if(BuiltinTypeSemantics::IsGpuSlotHandle(BuiltinTypeSemantics::ClassifyGpuHandleType(target))){
+        if(BuiltinTypeSemantics::IsGpuHandleType(target)){
             const TypeRef* element = expr.callTemplateArgs.empty() ? nullptr : expr.callTemplateArgs[0].type;
             if(!checkGpuTypedView(ownerClass, method, target, element, expr.arguments, scope, expr.isReadOnlyGpuView, errors))
                 ok = false;

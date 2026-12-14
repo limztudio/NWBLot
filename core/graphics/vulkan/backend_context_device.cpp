@@ -61,7 +61,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     m_bufferFloat32AtomicMinMaxEnabled = false;
     m_sharedFloat32AtomicMinMaxEnabled = false;
     m_imageFloat32AtomicMinMaxEnabled = false;
-    m_shaderFloat64Enabled = false;
+    m_enabledShaderFeatures = {};
     m_meshTaskShaderSupported = false;
     m_rayTracingSpheresSupported = false;
     m_rayTracingLinearSweptSpheresSupported = false;
@@ -401,7 +401,6 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     coreDeviceFeatures.vertexPipelineStoresAndAtomics = supportedCoreFeatures.vertexPipelineStoresAndAtomics;
     coreDeviceFeatures.shaderInt64 = supportedCoreFeatures.shaderInt64;
     coreDeviceFeatures.shaderFloat64 = supportedCoreFeatures.shaderFloat64;
-    m_shaderFloat64Enabled = coreDeviceFeatures.shaderFloat64 == VK_TRUE;
     coreDeviceFeatures.shaderStorageImageWriteWithoutFormat = supportedCoreFeatures.shaderStorageImageWriteWithoutFormat;
     coreDeviceFeatures.shaderStorageImageReadWithoutFormat = supportedCoreFeatures.shaderStorageImageReadWithoutFormat;
     coreDeviceFeatures.fullDrawIndexUint32 = supportedCoreFeatures.fullDrawIndexUint32;
@@ -434,6 +433,14 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     vulkan12features.storagePushConstant8 = supportedVulkan12Features.storagePushConstant8;
     vulkan12features.shaderInt8 = supportedVulkan12Features.shaderInt8;
     vulkan12features.pNext = &vulkan11features;
+
+    m_enabledShaderFeatures.shaderFloat64 = coreDeviceFeatures.shaderFloat64 == VK_TRUE;
+    m_enabledShaderFeatures.shaderInt8 = vulkan12features.shaderInt8 == VK_TRUE;
+    m_enabledShaderFeatures.storageBuffer8BitAccess = vulkan12features.storageBuffer8BitAccess == VK_TRUE;
+    m_enabledShaderFeatures.uniformAndStorageBuffer8BitAccess = vulkan12features.uniformAndStorageBuffer8BitAccess == VK_TRUE;
+    m_enabledShaderFeatures.uniformAndStorageBuffer16BitAccess = vulkan11features.uniformAndStorageBuffer16BitAccess == VK_TRUE;
+    m_enabledShaderFeatures.storagePushConstant8 = vulkan12features.storagePushConstant8 == VK_TRUE;
+    m_enabledShaderFeatures.storagePushConstant16 = vulkan11features.storagePushConstant16 == VK_TRUE;
 
     Vector<const char*, Alloc::ScratchArena> extVec(scratchArena);
     extVec.reserve(m_enabledExtensions.device.size());

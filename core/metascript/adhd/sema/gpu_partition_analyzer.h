@@ -54,6 +54,14 @@ struct GpuHandleLeafOptions{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct GpuNumericRequirements{
+    b8 needsFloat64 = false;
+    b8 needsInt8 = false;
+    b8 needsStorageBuffer8BitAccess = false;
+    b8 needsUniformAndStorageBuffer8BitAccess = false;
+    b8 needsUniformAndStorageBuffer16BitAccess = false;
+};
+
 struct CpuRunnerHelperSpec{
     const MethodDecl* method = nullptr;
     Span<const TypeArg> templateArgs{};
@@ -146,7 +154,7 @@ public:
         const ClassDecl* ownerPipeline = nullptr
     )noexcept;
 
-    [[nodiscard]] static b8 CpuRunnerUsesFloat64(
+    [[nodiscard]] static GpuNumericRequirements CpuRunnerNumericRequirements(
         const MethodDecl& callable,
         const SymbolTable& symbols,
         const ClassDecl* ownerPipeline,

@@ -126,7 +126,15 @@ b8 Device::queryFeatureSupport(Feature::Enum feature)const noexcept{
     case Feature::ImageFloat32AtomicMinMax:
         return m_context.imageFloat32AtomicMinMaxEnabled;
     case Feature::ShaderFloat64:
-        return m_context.shaderFloat64Enabled;
+        return m_context.enabledShaderFeatures.shaderFloat64;
+    case Feature::ShaderInt8:
+        return m_context.enabledShaderFeatures.shaderInt8;
+    case Feature::StorageBuffer8BitAccess:
+        return m_context.enabledShaderFeatures.storageBuffer8BitAccess;
+    case Feature::UniformAndStorageBuffer8BitAccess:
+        return m_context.enabledShaderFeatures.uniformAndStorageBuffer8BitAccess;
+    case Feature::UniformAndStorageBuffer16BitAccess:
+        return m_context.enabledShaderFeatures.uniformAndStorageBuffer16BitAccess;
     default:
         return false;
     }

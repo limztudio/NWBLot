@@ -29,6 +29,7 @@ public:
     void sortTypeAliasesTopologically(Span<const TypeAliasDecl* const> aliases, MVector<const TypeAliasDecl*>& outSorted)const;
     void sortInterfacesTopologically(Span<const InterfaceDecl* const> interfaces, MVector<const InterfaceDecl*>& outSorted)const;
     void sortClassesTopologically(Span<const ClassDecl* const> classes, MVector<const ClassDecl*>& outSorted)const;
+    void collectInitializerDependencies(const ClassDecl& cls, MVector<const Stmt*>& outConstants, MVector<const TypeRef*>* outTypes = nullptr)const;
     void collectExternalForwardDeclClasses(const TypeRef& type, Span<const TemplateParamDecl> outerTemplateParams, Span<const TemplateParamDecl> innerTemplateParams, b8 inRefOrAssetContext, u32 depth, MVector<MStringView>& outNames)const;
 
 

@@ -60,8 +60,17 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->callTemplateArgs.reserve(src.callTemplateArgs.size());
     for(const TypeArg& ta : src.callTemplateArgs){
         TypeArg copyTa;
-        copyTa.type = subType(ta.type);
-        copyTa.constantExpr = ta.constantExpr ? CloneExprImpl(arena, *ta.constantExpr, subType, subConstIdent, shadowedLocals) : nullptr;
+        if(ta.constantExpr)
+            copyTa.constantExpr = CloneExprImpl(arena, *ta.constantExpr, subType, subConstIdent, shadowedLocals);
+        else if(ta.type){
+            if(ta.type->refMode == ParamPassingMode::None && ta.type->templateArgs.empty() && !ta.type->isFuncType){
+                Expr* replacement = subConstIdent(ta.type->name, shadowedLocals);
+                if(replacement && replacement->kind != ExprKind::Identifier)
+                    copyTa.constantExpr = replacement;
+            }
+            if(!copyTa.constantExpr)
+                copyTa.type = subType(ta.type);
+        }
         dst->callTemplateArgs.push_back(copyTa);
     }
     dst->arguments.reserve(src.arguments.size());

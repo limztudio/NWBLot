@@ -6242,31 +6242,29 @@ namespace __hidden_adhd_gpu_partition{
 };
 
 namespace __hidden_adhd_gpu_partition{
-[[nodiscard]] const Stmt* ResolveGlobalConstRefExpr(
-    const Expr& e,
-    const SymbolTable& symbols,
-    MetaArena& arena
-)noexcept{
-    if(e.kind == ExprKind::Identifier && !e.isBuiltinConstant)
-        return symbols.findGlobalConstant(e.text);
-    if(e.kind == ExprKind::ScopeAccess && !e.scopeChain.empty()){
-        if(e.scopeChain.size() == 1u && !e.hasLeadingScope)
-            return symbols.findGlobalConstant(e.scopeChain[0]);
-        const MStringView qual = SymbolTable::JoinScopeQualifier(
-            Span<const MStringView>(e.scopeChain.data(), e.scopeChain.size() - 1u),
-            e.hasLeadingScope,
-            arena
-        );
-        return symbols.findGlobalConstantQualified(qual, e.scopeChain.back());
-    }
-    return nullptr;
-}
-
-struct Float64Usage{
+struct NumericUsage{
     const SymbolTable& symbols;
-    HashSet<const ClassDecl*, MetaArena>& visitedClasses;
-    HashSet<const ClassDecl*, MetaArena>& initializedClasses;
-    HashSet<const Stmt*, MetaArena>& visitedGlobals;
+    GpuNumericRequirements& requirements;
+    mutable b8 usesUniformBuffer = false;
+    mutable b8 usesStorage16 = false;
+    mutable HashSet<const ClassDecl*, MetaArena> visitedClasses;
+    mutable HashSet<const ClassDecl*, MetaArena> storageClasses;
+    mutable HashSet<const ClassDecl*, MetaArena> initializedClasses;
+    mutable HashSet<const Stmt*, MetaArena> visitedGlobals;
+
+
+    NumericUsage(const SymbolTable& table, GpuNumericRequirements& result)
+        : symbols(table)
+        , requirements(result)
+        , visitedClasses(table.arena())
+        , storageClasses(table.arena())
+        , initializedClasses(table.arena())
+        , visitedGlobals(table.arena())
+    {}
+
+    [[nodiscard]] b8 complete()const noexcept{
+        return requirements.needsFloat64 && requirements.needsStorageBuffer8BitAccess && usesUniformBuffer && usesStorage16;
+    }
 
     [[nodiscard]] b8 globalInitializer(const Expr& expr)const noexcept;
 
@@ -6274,75 +6272,113 @@ struct Float64Usage{
 
     [[nodiscard]] b8 initializers(const TypeRef* ref)const noexcept;
 
-    [[nodiscard]] static b8 isDouble(const MStringView name)noexcept{
+    void observe(MStringView name, const b8 stored = false)const noexcept{
         if(name.empty())
-            return false;
-        if(name == BuiltinTypeSemantics::Float64ScalarTypeName())
-            return true;
+            return;
         if(const auto* vector = FindBuiltinSimdVectorType(name))
-            return vector->xyzScalarType == BuiltinTypeSemantics::Float64ScalarTypeName();
-        if(const auto* matrix = FindBuiltinSimdMatrixType(name))
-            return matrix->isDoubleReg;
-        if(const auto* storage = FindBuiltinUnalignedVectorType(name))
-            return storage->laneScalarType == BuiltinTypeSemantics::Float64ScalarTypeName();
-        return false;
-    }
-
-    [[nodiscard]] b8 arguments(const Span<const TypeArg> args)const noexcept{
-        for(const TypeArg& arg : args){
-            if(type(arg.type))
-                return true;
+            name = vector->xyzScalarType;
+        else if(const auto* storage = FindBuiltinUnalignedVectorType(name))
+            name = storage->laneScalarType;
+        else if(const auto* matrix = FindBuiltinSimdMatrixType(name)){
+            requirements.needsFloat64 |= matrix->isDoubleReg;
+            return;
         }
-        return false;
+        else if(const auto* decl = symbols.findEnum(name))
+            name = decl->sizeTypeName;
+        if(name == BuiltinTypeSemantics::Float64ScalarTypeName())
+            requirements.needsFloat64 = true;
+        else if(name == "i8" || name == "u8"){
+            requirements.needsInt8 = true;
+            requirements.needsStorageBuffer8BitAccess |= stored;
+        }
+        else if(stored && (name == "i16" || name == "u16" || name == "f16"))
+            usesStorage16 = true;
     }
 
-    [[nodiscard]] b8 type(const TypeRef* ref)const noexcept{
-        if(!ref)
-            return false;
+    void arguments(const Span<const TypeArg> args, const b8 stored = false)const noexcept{
+        for(const TypeArg& arg : args)
+            type(arg.type, stored);
+    }
+
+    void type(const TypeRef* ref, const b8 stored = false)const noexcept{
+        if(!ref || complete())
+            return;
         const TypeRef* resolved = symbols.unwrapTypeAlias(ref);
         const TypeRef& actual = resolved ? *resolved : *ref;
         const MStringView name = symbols.resolveBaseTypeName(actual.name);
-        if(isDouble(name) || arguments(actual.templateArgs))
-            return true;
-        if(const ClassDecl* cls = symbols.findClass(name); cls && !cls->isExtern && visitedClasses.insert(cls).second){
-            for(const FieldDecl* field : cls->fields){
-                if(field && type(field->type))
-                    return true;
-            }
+        observe(name, stored);
+        const auto kind = BuiltinTypeSemantics::ClassifyGpuHandleType(name);
+        usesUniformBuffer |= kind == GpuHandleKind::Constant;
+        const b8 inBuffer = stored || BuiltinTypeSemantics::IsGpuTypedBufferHandle(kind);
+        arguments(actual.templateArgs, inBuffer);
+        const ClassDecl* cls = symbols.findClass(name);
+        if(!cls || cls->isExtern || !(inBuffer ? storageClasses : visitedClasses).insert(cls).second)
+            return;
+        for(const FieldDecl* field : cls->fields){
+            if(field && !field->isStatic)
+                type(field->type, inBuffer);
         }
-        return false;
+    }
+
+    void parameters(const MethodDecl& method, const Span<const TypeArg> args)const noexcept{
+        for(const ParamDecl& param : method.params){
+            if(!param.type)
+                continue;
+            type(!args.empty() && method.templateParams.size() == args.size()
+                ? symbols.substituteTypeParams(*param.type, method.templateParams, args)
+                : param.type);
+        }
     }
 
     [[nodiscard]] b8 operator()(const MethodDecl& method)const noexcept{
         if(method.isConstructor && initializers(method.declaringClass))
             return true;
-        if(type(method.returnType))
-            return true;
-        for(const ParamDecl& param : method.params){
-            if(type(param.type))
-                return true;
-        }
-        return false;
+        type(method.returnType);
+        parameters(method, {});
+        return complete();
     }
 
     [[nodiscard]] b8 operator()(const Expr& expr)const noexcept{
         if((expr.isNamespaceScopedSymbol || expr.kind == ExprKind::ScopeAccess) && globalInitializer(expr))
             return true;
-        if(const TypeRef* constructed = AggregateDefaultType(expr)){
-            if(initializers(constructed))
-                return true;
-        }
-        else if(expr.kind == ExprKind::Call && !expr.resolvedCallee && !expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::Identifier
-            && initializers(symbols.findClass(symbols.resolveBaseTypeName(expr.lhs->text))))
+        const TypeRef* constructed = AggregateDefaultType(expr);
+        if(initializers(constructed ? constructed : symbols.classConstructorType(expr)))
             return true;
-        return isDouble(expr.resolvedScalarType) || isDouble(expr.resolvedSimdType) || isDouble(expr.resolvedUnalignedType)
-            || type(expr.targetType) || type(expr.cachedTypeRef) || arguments(expr.callTemplateArgs) || arguments(expr.deducedTemplateArgs);
+        observe(expr.resolvedScalarType);
+        observe(expr.resolvedSimdType);
+        observe(expr.resolvedUnalignedType);
+        type(expr.targetType);
+        type(expr.cachedTypeRef);
+        const auto args = EffectiveCallTemplateArgs(expr);
+        if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
+            const TypeRef* receiver = symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
+            if(receiver){
+                const auto kind = BuiltinTypeSemantics::ClassifyGpuHandleType(symbols.resolveBaseTypeName(receiver->name));
+                if(kind == GpuHandleKind::RawBuffer || kind == GpuHandleKind::RWRawBuffer){
+                    arguments(args, true);
+                    if(args.empty() && (expr.lhs->text == "store" || expr.lhs->text == "storeUniform") && expr.arguments.size() == 2u){
+                        if(const Expr* value = expr.arguments[1]){
+                            type(value->cachedTypeRef, true);
+                            observe(value->resolvedScalarType, true);
+                            observe(value->resolvedUnalignedType, true);
+                        }
+                    }
+                    return complete();
+                }
+            }
+        }
+        arguments(args);
+        if(!args.empty() && expr.resolvedCallee)
+            parameters(*expr.resolvedCallee, args);
+        return complete();
     }
 
     [[nodiscard]] b8 operator()(const Stmt& stmt)const noexcept{
         if(const TypeRef* constructed = AggregateDefaultType(stmt); constructed && initializers(constructed))
             return true;
-        return type(stmt.varType) || type(stmt.inferredAutoType);
+        type(stmt.varType);
+        type(stmt.inferredAutoType);
+        return complete();
     }
 };
 
@@ -6479,15 +6515,15 @@ template<typename PredT>
     return false;
 }
 
-b8 Float64Usage::globalInitializer(const Expr& expr)const noexcept{
-    const Stmt* constant = ResolveGlobalConstRefExpr(expr, symbols, symbols.arena());
+b8 NumericUsage::globalInitializer(const Expr& expr)const noexcept{
+    const Stmt* constant = symbols.findGlobalConstantRef(expr);
     if(!constant || constant->isExtern || !visitedGlobals.insert(constant).second)
         return false;
     HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
     return StmtMatchesImpl(*constant, symbols, nullptr, true, *this, visited);
 }
 
-b8 Float64Usage::initializers(const TypeRef* ref)const noexcept{
+b8 NumericUsage::initializers(const TypeRef* ref)const noexcept{
     const TypeRef* element = UnwrapArrayElementType(symbols, ref);
     const ClassDecl* cls = element ? symbols.findClassForTypeRef(*element) : nullptr;
     if(!cls || cls->isExtern)
@@ -6515,7 +6551,7 @@ b8 Float64Usage::initializers(const TypeRef* ref)const noexcept{
     return false;
 }
 
-b8 Float64Usage::initializers(const ClassDecl* const cls)const noexcept{
+b8 NumericUsage::initializers(const ClassDecl* const cls)const noexcept{
     if(!cls || cls->isExtern || !initializedClasses.insert(cls).second)
         return false;
     HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
@@ -6564,18 +6600,24 @@ b8 GpuPartitionAnalyzer::CpuRunnerHasGroupShared(
     );
 }
 
-b8 GpuPartitionAnalyzer::CpuRunnerUsesFloat64(
+GpuNumericRequirements GpuPartitionAnalyzer::CpuRunnerNumericRequirements(
     const MethodDecl& callable,
     const SymbolTable& symbols,
     const ClassDecl* const ownerPipeline,
     const Span<const TypeArg> templateArgs
 )noexcept{
-    HashSet<const ClassDecl*, MetaArena> visited(symbols.arena());
-    HashSet<const ClassDecl*, MetaArena> initialized(symbols.arena());
-    HashSet<const Stmt*, MetaArena> globals(symbols.arena());
-    const __hidden_adhd_gpu_partition::Float64Usage usage{ symbols, visited, initialized, globals };
-    return usage.arguments(templateArgs)
-        || __hidden_adhd_gpu_partition::CpuRunnerBodyMatches(callable, symbols, ownerPipeline, true, true, usage);
+    GpuNumericRequirements requirements;
+    __hidden_adhd_gpu_partition::NumericUsage usage(symbols, requirements);
+    if(!templateArgs.empty()){
+        usage.arguments(templateArgs);
+        usage.parameters(callable, templateArgs);
+    }
+    (void)__hidden_adhd_gpu_partition::CpuRunnerBodyMatches(callable, symbols, ownerPipeline, true, true, usage);
+    if(usage.usesUniformBuffer){
+        requirements.needsUniformAndStorageBuffer8BitAccess = requirements.needsStorageBuffer8BitAccess;
+        requirements.needsUniformAndStorageBuffer16BitAccess = usage.usesStorage16;
+    }
+    return requirements;
 }
 
 b8 GpuPartitionAnalyzer::CpuRunnerUsesGroupSync(
@@ -7047,7 +7089,7 @@ void GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(
 
         auto scanStmt = [&](const auto& selfStmt, const Stmt& s) -> void{
             auto scanExpr = [&](const auto& selfExpr, const Expr& e) -> void{
-                if(const Stmt* gc = __hidden_adhd_gpu_partition::ResolveGlobalConstRefExpr(e, symbols, arena)){
+                if(const Stmt* gc = symbols.findGlobalConstantRef(e)){
                     if(gc->isSpecConst){
                         if(collectedSet.insert(gc).second)
                             outDecls.push_back(gc);
@@ -7288,7 +7330,7 @@ b8 GpuPartitionAnalyzer::GlobalConstDependsOnSpecConst(
     HashSet<const Stmt*, MetaArena> visited(arena);
     visited.insert(&gc);
     auto checkExpr = [&](const auto& self, const Expr& e)noexcept -> b8{
-        const Stmt* ref = __hidden_adhd_gpu_partition::ResolveGlobalConstRefExpr(e, symbols, arena);
+        const Stmt* ref = symbols.findGlobalConstantRef(e);
         if(ref){
             if(ref->isSpecConst)
                 return true;

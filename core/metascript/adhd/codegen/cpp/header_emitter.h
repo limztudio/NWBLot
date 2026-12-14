@@ -67,7 +67,7 @@ private:
     void emitEnumDecl(MString& out, const EnumDecl& decl)const;
     void emitTypeAliasDecl(MString& out, const TypeAliasDecl& decl)const;
     void emitInterfaceDecl(MString& out, const InterfaceDecl& decl)const;
-    void emitGlobalConstDecl(MString& out, const Stmt& decl, HashSet<const Stmt*, MetaArena>& runtimeGlobals)const;
+    void emitGlobalConstDecl(MString& out, const Stmt& decl, GlobalInitializerAnalysis& initializers)const;
     void emitClassDecl(MString& out, const ClassDecl& decl)const;
     void emitClassTemplateSpecialization(MString& out, const ClassTemplateInstantiation& inst, MStringView localNamespace)const;
     void emitClassMethodsCpp(MString& out, const ClassDecl& decl, Span<const FieldDecl* const> orderedFields, b8 forceInlineBody, b8 classNeedsArena)const;

@@ -9,6 +9,7 @@
 
 #include <core/task/cpu/scheduler.h>
 #include <core/graphics/api.h>
+#include <core/graphics/spirv_entry_point.h>
 
 #include <global/expected.h>
 
@@ -110,7 +111,7 @@ struct DeviceDesc{
     b8 bufferFloat32AtomicMinMaxEnabled = false;
     b8 sharedFloat32AtomicMinMaxEnabled = false;
     b8 imageFloat32AtomicMinMaxEnabled = false;
-    b8 shaderFloat64Enabled = false;
+    SpirvShaderFeatures enabledShaderFeatures;
     b8 meshTaskShaderSupported = false;
     b8 rayTracingSpheresSupported = false;
     b8 rayTracingLinearSweptSpheresSupported = false;

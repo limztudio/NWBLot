@@ -70,6 +70,20 @@ void SharedDoubleKernel(mut GpuSpan<f32> values){
     values[i] = DoubleResidual(i);
 }
 
+[gpu_kernel(4), cpu_threshold(1u)]
+void ByteStorageKernel(in GpuSpan<u8x2> pairs, mut GpuSpan<f32> sums){
+    const u32 i = GpuIndex();
+    const VectorSingle value = VectorSingle(pairs[i]);
+    sums[i] = value.x + value.y;
+}
+
+[gpu_kernel(4), cpu_threshold(1u)]
+void ByteDoubleKernel(in GpuSpan<u8x2> pairs, mut GpuSpan<f32> sums){
+    const u32 i = GpuIndex();
+    const VectorDouble value = VectorDouble(pairs[i]);
+    sums[i] = cast<f32>((16777216.0 + value.x) - 16777216.0 + value.y);
+}
+
 [gpu_kernel(64)]
 void HalfBoundaryKernel(in GpuSpan<f32> values, mut GpuSpan<u32x4> bits){
     const u32 i = GpuIndex();
@@ -230,6 +244,37 @@ void VerifySharedNumericCpuGpuParity(){
         ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
 
         const b8 nativeDouble = device.queryFeatureSupport(Feature::ShaderFloat64);
+        const b8 nativeBytes = device.queryFeatureSupport(Feature::ShaderInt8) && device.queryFeatureSupport(Feature::StorageBuffer8BitAccess);
+        Vector<u8x2> pairs(4u);
+        Vector<f32> sums(4u, -1.0f);
+        Vector<f32> wideSums(4u, -1.0f);
+        for(u32 i = 0u; i < 4u; ++i)
+            pairs[i] = u8x2(cast<u8>(255u - i * 64u), cast<u8>(i * 85u));
+        {
+            GpuGraphComputeScope scope(graphics, kernelCache, "unit.shared_byte_storage");
+            if(nativeBytes){
+                ASSERT_TRUE(GpuGraphDispatch(scope, ByteStorageKernel, 4u, pairs, sums).has_value());
+            }
+            else{
+                ASSERT_TRUE(GpuDispatchAuto(scope, ByteStorageKernel, 4u, pairs, sums).has_value());
+            }
+            if(nativeBytes && nativeDouble){
+                ASSERT_TRUE(GpuGraphDispatch(scope, ByteDoubleKernel, 4u, pairs, wideSums).has_value());
+            }
+            else{
+                ASSERT_TRUE(GpuDispatchAuto(scope, ByteDoubleKernel, 4u, pairs, wideSums).has_value());
+            }
+            ASSERT_TRUE(scope.executeAndSync());
+        }
+        for(u32 i = 0u; i < 4u; ++i){
+            ASSERT_EQ(sums[i], cast<f32>(255u + i * 21u));
+            ASSERT_EQ(wideSums[i], sums[i]);
+        }
+        if(nativeBytes)
+            RecordTestProperty("byte_storage_verified", "1");
+        if(nativeBytes && nativeDouble)
+            RecordTestProperty("byte_float64_verified", "1");
+
         Vector<f32> residuals(4u, -9.0f);
         Vector<f64> precise(4u, -9.0);
         {

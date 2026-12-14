@@ -389,8 +389,25 @@ void NumericSpecial<const i32 Delta, const i64 Base, const u64 Mask, const u32 C
 gpu_instantiate NumericSpecial<-7, -4294967296ll, 0xffffffffffffffffull, 1u>;
 gpu_instantiate NumericSpecial<cast<i8>(263u), -9223372036854775807ll - 1ll, (0xffffffffffffffffull >> 63u), ((~0u) >> 31u)>;
 
+[cpp_name("::Limit<::u8>::s_Max")] extern const u8 s_ExternalMaximum;
+const usize s_CounterCapacity = s_ExternalMaximum + 1u;
+const usize s_CounterCount = 100u / size_of<u32>();
+
+class CounterCapacity<const usize N>{
+    public usize size()const{ return N; }
+}
+
+usize HostCounterCapacity(){
+    CounterCapacity<s_CounterCapacity> counters;
+    return counters.size();
+}
+
+u32 FoldArgument<const u32 N, const b8 Positive>(){
+    return N * cast<u32>(Positive);
+}
+
 [gpu_kernel(1)]
-void Folded<const i32 SignBit, const u32 Wrapped, const b8 High, const b8 Low>(mut GpuSpan<u32> dst){
+void Folded<const i32 SignBit, const u32 Wrapped, const b8 High, const b8 Low, const u32 Rounded>(mut GpuSpan<u32> dst){
     dst[0u] = cast<u32>(SignBit);
     dst[1u] = Wrapped;
     dst[2u] = cast<u32>(High);
@@ -407,9 +424,16 @@ void Folded<const i32 SignBit, const u32 Wrapped, const b8 High, const b8 Low>(m
     dst[13u] = '\\xFF';
     dst[14u] = 010u;
     dst[15u] = 08;
+    dst[16u] = FoldArgument<(u8(Wrapped + 258u)), High>();
+    dst[17u] = FoldArgument<Rounded, High>();
 }
 
-gpu_instantiate Folded<((1 << 31ull) >> 31ull), (0xffffffff + u8(258u)), ((0xffffffffffffffffull > 0ull) && (0xffffffffu > -1ll)), ((-1 < 1u) || (!true && (1 / 0 == 0)))>;
+gpu_instantiate Folded<
+    ((1 << 31ull) >> 31ull), (0xffffffff + u8(258u)),
+    ((0xffffffffffffffffull > 0ull) && (0xffffffffu > -1ll) && (2048.0h + 1.0h == 2048.0h)),
+    ((-1 < 1u) || (!true && b8(1 / 0))),
+    (u32((16777216.0f + 1.0f) - 16777216.0f) + cast<u32>(f32(7.75)) + s_CounterCount + align_of<u16>())
+>;
 
 [gpu_kernel(1)]
 void NumericKernel(in GpuSpan<f16x4> src, mut GpuSpan<f16x4> dst, mut GpuSpan<f32> scalar){
@@ -636,6 +660,10 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
         ("u32", "(1u == 1u)", "cannot pass boolean constant"),
         ("b8", "1u", "expected boolean constant"),
         ("b8", "(true || missing)", "expected constant value argument"),
+        ("b8", "(true || b8(missing))", "expected constant value argument"),
+        ("u32", "(u32(-1.5f))", "must evaluate to compile-time"),
+        ("i32", "(cast<i32>(2147483648.0f))", "must evaluate to compile-time"),
+        ("u64", "(u64(18446744073709551616.0))", "must evaluate to compile-time"),
     ):
         bounds.write_text(
             f"[gpu_kernel(1)] void Check<const {scalar} N>(){{}}gpu_instantiate Check<{expr}>;",
@@ -645,6 +673,17 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
                                    expect_ok=False, context=f"invalid template expression {expr}")
         if diagnostic not in result.stdout + result.stderr:
             raise AssertionError(f"expected {diagnostic} for {expr}\n{result.stdout}\n{result.stderr}")
+    for scalar, expr in (("u32", "u32(-1.5f)"), ("u32", "1u / (N - 1u)"), ("b8", "b8(1u / 0u)")):
+        bounds.write_text(
+            f"u32 Argument<const {scalar} X>(){{return cast<u32>(X);}}"
+            "[gpu_kernel(1)] void Check<const u32 N>(mut GpuSpan<u32> dst){"
+            f"dst[0u] = Argument<({expr})>();"
+            "}gpu_instantiate Check<1u>;", encoding="utf-8",
+        )
+        result = run_adhd_compiler(compiler, ["--input", bounds, "-o", root], cwd=root,
+                                   expect_ok=False, context=f"invalid helper argument {expr}")
+        if "must evaluate to compile-time" not in result.stdout + result.stderr:
+            raise AssertionError(f"invalid helper argument {expr} reached code generation\n{result.stdout}\n{result.stderr}")
     overflow = root / "overflow.adhd"
     for code, diagnostic in (
         ("gpu_for(cmd, u32 i = 0u; i <= 4294967295u; ++i){}", "iteration count exceeds 32 bits"),
@@ -691,13 +730,15 @@ int main(){
     assert(constants[0] == 3u && constants[1] == 0xffffffffu && constants[2] == 0xffffffffu && constants[3] == 1u);
     NumericSpecialGpuKernel<7, -9223372036854775807ll - 1ll, 1ull, 1u>::RunCpu(1u, Span<u32>(constants, 4u));
     assert(constants[0] == 17u && constants[1] == 0x80000000u && constants[2] == 0u && constants[3] == 1u);
-    u32 folded[16]{};
-    FoldedGpuKernel<-1, 1u, true, false>::RunCpu(1u, Span<u32>(folded, 16u));
+    assert(HostCounterCapacity() == 256u);
+    u32 folded[18]{};
+    FoldedGpuKernel<-1, 1u, true, false, 34u>::RunCpu(1u, Span<u32>(folded, 18u));
     assert(folded[0] == 0xffffffffu && folded[1] == 1u && folded[2] == 1u && folded[3] == 0u);
     assert(folded[4] == 1u && folded[5] == 32u && folded[6] == 1u && folded[7] == 1u);
     assert(folded[8] == 64u && folded[9] == 64u && folded[10] == 33u);
     assert(folded[11] == 65u && folded[12] == 10u && folded[13] == 255u);
     assert(folded[14] == 10u && folded[15] == 8u);
+    assert(folded[16] == 3u && folded[17] == 34u);
     static_assert(sizeof(Half3) == 6u);
     static_assert(::GpuSpanDetail::GpuForStride<u32>(-1) == 0u);
     static_assert(::GpuSpanDetail::GpuForStride<i32>(0xffffffffu) == 0);

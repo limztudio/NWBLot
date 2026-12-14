@@ -4,9 +4,25 @@ import pathlib
 def run_simd_conversion_tests(compiler: pathlib.Path, out: pathlib.Path) -> None:
     from adhd_compiler_cli_tests import compile_and_run_cxx, compile_slang_spirv, run_adhd_compiler
 
+    provider = out / "simd_constants.adhd"
+    provider.write_text(
+        """const f32x4 s_ImportedLanes = VectorSingle(5.25f);
+const f32 s_ImportedValue = s_ImportedLanes.z;
+const f32x4 s_FixedLanes = f32x4(1.0f, 2.0f, 3.0f, 4.0f);
+class ImportedPoint{ public f32x3u point = VectorSingle(6.5f); }
+const ImportedPoint s_ImportedPoint();
+""",
+        encoding="utf-8",
+    )
+    run_adhd_compiler(
+        compiler, ["--input", provider, "--output", out], cwd=out, expect_ok=True,
+        context="imported SIMD constants",
+    )
     source = out / "simd_conversion.adhd"
     source.write_text(
-        """i32x4 Truncate(in VectorSingle value){ return value; }
+        """#include "simd_constants.adhd"
+
+i32x4 Truncate(in VectorSingle value){ return value; }
 f32x3u Pack3(in VectorDouble value){ return value; }
 i16x4 SmallInts(in VectorSingle value){ return value; }
 f32 ReadPosition(in f32x3u value){ return value.y; }
@@ -102,6 +118,15 @@ void NumericLanes(in GpuSpan<i32x4> src, in GpuSpan<u32x4u> counts, in GpuSpan<f
     dst[8u] = ReadShort(a);
 }
 
+class CopiedSample{
+    public f32 value = s_Deferred;
+    public f32 temporary = Samples().point.x;
+}
+const CopiedSample s_CopiedSample();
+const f32 s_Deferred = s_BoxValue;
+class SampleBox<T>{ public T sample; }
+type NestedSample = SampleBox<Samples>;
+
 class Samples{
     public i32x4 ints = VectorSingle(-2.5f);
     public f32x3u point = VectorDouble(3.5);
@@ -117,6 +142,17 @@ const f32 s_Derived = s_Normal.x;
 const f32 s_Combined = s_Derived + 1.0f;
 const f32 s_PointY = s_Initial.point.y;
 const u32 s_Fixed = 4u;
+const f32x4 s_FixedCopy = f32x4(s_FixedLanes);
+const f32x4 s_FixedDirect(s_FixedCopy);
+const f32 s_FixedLane = s_FixedDirect.y;
+const f32 s_FromImported = s_ImportedValue;
+const f32 s_ImportedY = s_ImportedPoint.point.y;
+const NestedSample s_Box();
+const f32 s_BoxValue = s_Box.sample.axis.z;
+const f32 s_Temporary = Samples().point.x;
+f32 AddOne(in f32 value){ return value + 1.0f; }
+const f32 s_Offset = AddOne(s_CopiedSample.value);
+const f32 s_DoubledOffset = s_Offset + s_Offset;
 
 [gpu_kernel(1)]
 void Defaults(mut GpuSpan<f32> dst){
@@ -130,6 +166,11 @@ void Defaults(mut GpuSpan<f32> dst){
     dst[6u] = s_Copy.y;
     dst[7u] = s_Combined;
     dst[8u] = s_PointY;
+    dst[9u] = s_FromImported;
+    dst[10u] = s_ImportedY;
+    dst[11u] = s_CopiedSample.value;
+    dst[12u] = s_DoubledOffset;
+    dst[13u] = s_Temporary + s_CopiedSample.temporary;
 }
 """,
         encoding="utf-8",
@@ -170,12 +211,12 @@ int main(){
     assert(compact[3] == -23100.0f && compact[4] == 249.0f);
     assert(compact[5] == 2051.0f && compact[6] == 252.0f && compact[7] == -28.0f && compact[8] == -28.0f);
 
-    static_assert(s_Fixed == 4u);
+    static_assert(s_Fixed == 4u && s_FixedLane == 2.0f);
     static_assert(DefaultsGpuKernel::s_NeedsFloat64);
-    f32 defaults[9]{};
-    DefaultsGpuKernel::RunCpu(1u, Span<f32>(defaults, 9u));
-    const f32 expectedDefaults[]{-2, 3.5f, 4.75f, 2.5f, -3.75f, -7, 2.5f, 3.5f, 3.5f};
-    for(usize i = 0u; i < 9u; ++i)
+    f32 defaults[14]{};
+    DefaultsGpuKernel::RunCpu(1u, Span<f32>(defaults, 14u));
+    const f32 expectedDefaults[]{-2, 3.5f, 4.75f, 2.5f, -3.75f, -7, 2.5f, 3.5f, 3.5f, 5.25f, 6.5f, 4.75f, 11.5f, 7.0f};
+    for(usize i = 0u; i < 14u; ++i)
         assert(defaults[i] == expectedDefaults[i]);
 }
 """,

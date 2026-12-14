@@ -12,11 +12,24 @@ extern enum SpirvEntryPointLookupResult : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[cpp_name("::NWB::Core::SpirvShaderFeatures")]
+extern class SpirvShaderFeatures{
+    b8 shaderFloat64;
+    b8 shaderInt8;
+    b8 storageBuffer8BitAccess;
+    b8 uniformAndStorageBuffer8BitAccess;
+    b8 uniformAndStorageBuffer16BitAccess;
+    b8 storagePushConstant8;
+    b8 storagePushConstant16;
+
+    StringView missingFrom(in SpirvShaderFeatures enabled)const;
+};
+
 [cpp_name("::NWB::Core::IsValidSpirvModuleWords")]
 extern b8 IsValidSpirvModuleWords(in auto a0);
 
 [cpp_name("::NWB::Core::ValidateAndNormalizeSpirvModule")]
-extern b8 ValidateAndNormalizeSpirvModule(mut auto words, out b8 requiresFloat64);
+extern b8 ValidateAndNormalizeSpirvModule(mut auto words, out SpirvShaderFeatures required);
 
 [cpp_name("::NWB::Core::ResolveSpirvEntryPointName")]
 extern Expected<StringView, SpirvEntryPointLookupResult> ResolveSpirvEntryPointName(in auto a0, in StringView a1, in auto a2);

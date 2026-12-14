@@ -56,6 +56,53 @@ f32 ImportedArrayValue(){
     source.write_text(
         """#include "imported_precision.adhd"
 
+u32 ByteHelper(in u32 bits){
+    return cast<u32>(ReverseBits(cast<i8>(bits)));
+}
+
+[gpu_kernel(1)]
+void ByteMath(mut GpuSpan<u32> data){
+    data[0u] = ByteHelper(data[0u]);
+}
+
+[gpu_kernel(1)]
+void ByteStorage(in GpuSpan<u8x2> src, mut GpuSpan<f32> dst){
+    const VectorDouble v = VectorDouble(src[0u]);
+    dst[0u] = cast<f32>(v.x + v.y);
+}
+
+[gpu_kernel(1)]
+void ByteRaw(in GpuRawBuffer src, mut GpuSpan<u32> dst){
+    dst[0u] = cast<u32>(src.load<u8>(0u));
+}
+
+[gpu_kernel(1)]
+void ByteRawWrite(mut GpuRWRawBuffer dst, in u8 val){
+    dst.store(0u, val);
+    dst.storeUniform(1u, cast<i8>(val));
+}
+
+[gpu_kernel(1)]
+void ByteUniform(in GpuConstant<u8> src, mut GpuSpan<u32> dst){
+    dst[0u] = cast<u32>(src.load());
+}
+[gpu_kernel(1)]
+void ByteWithUbo(in GpuConstant<u32> seed, in GpuSpan<u8> src, mut GpuSpan<u32> dst){
+    dst[0u] = cast<u32>(src[0u]) + seed.load();
+}
+[gpu_kernel(1)]
+void ByteWideUniform(in GpuConstant<u16> src, mut GpuSpan<u32> dst){
+    dst[0u] = cast<u32>(src.load());
+}
+
+[gpu_kernel(1)]
+void ByteGeneric<T>(in GpuSpan<T> src, mut GpuSpan<u32> dst){
+    dst[0u] = cast<u32>(src[0u]);
+}
+
+gpu_instantiate ByteGeneric<u8>;
+gpu_instantiate ByteGeneric<u16>;
+
 [gpu_kernel(1)]
 void ImportedFields(mut GpuSpan<f32> dst){
     ImportedDefault a;
@@ -385,6 +432,24 @@ void MixedDouble(mut GpuSpan<f64x4> dst, in f64 x, in f32 y){
     for entry in ("Single", "Double", "PrecisionOverloads", "PrecisionTransfers", "HalfOutputs", "HalfRounding", "Storage", "MixedScalars", "MixedDouble", "WideStorage", "HiddenDouble"):
         compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True)
 
+    byte_entries = re.findall(r"void (ByteGeneric__\w+)\(", slangi.read_text(encoding="utf-8"))
+    if len(byte_entries) != 2:
+        raise AssertionError(f"missing specialized byte-buffer kernels {byte_entries}")
+    for entry in ("ByteMath", "ByteStorage", "ByteRaw", "ByteRawWrite", "ByteUniform", "ByteWithUbo", "ByteWideUniform", *byte_entries):
+        asm_path, _ = compile_slang_spirv(
+            compiler, slangi, "compute", entry, target="spirv-asm", out_path=out / f"{entry}.spvasm",
+            emit_directly=True, profile="spirv_1_5",
+        )
+        capabilities = set(re.findall(r"OpCapability (\w+)", asm_path.read_text(encoding="utf-8")))
+        byte = entry != "ByteWideUniform" and not entry.startswith("ByteGeneric__u16__")
+        if entry in ("ByteUniform", "ByteWithUbo") and "UniformAndStorageBuffer8BitAccess" not in capabilities:
+            raise AssertionError(f"{entry} lost the uniform byte requirement")
+        if entry == "ByteWideUniform" and "UniformAndStorageBuffer16BitAccess" not in capabilities:
+            raise AssertionError(f"{entry} lost the uniform 16-bit requirement")
+        storage = bool(capabilities & {"UniformAndStorageBuffer8BitAccess", "StorageBuffer8BitAccess"})
+        if ("Int8" in capabilities) != byte or storage != (byte and entry != "ByteMath") or ("Float64" in capabilities) != (entry == "ByteStorage"):
+            raise AssertionError(f"{entry} has unexpected numeric capabilities {capabilities}")
+
     for entry in (
         "HiddenOperators", "HiddenConstructor", "HiddenTemporary", "HiddenGlobals",
         "ImportedFields", "ImportedGlobal", "ImportedGeneric", "ImportedMixed", "ImportedArrays", "ImportedTemporaries",
@@ -540,13 +605,40 @@ void ReadIndices(mut GpuSpan<u32> dst){
 
 struct NumericDevice{
     bool nativeDouble;
+    bool nativeInt8 = false;
+    bool byteStorage = false;
+    bool byteUniform = false;
+    bool shortUniform = false;
     NumericDevice& graphics(){ return *this; }
     NumericDevice& getDevice(){ return *this; }
     bool supportsShaderFloat64()const{ return nativeDouble; }
+    bool supportsShaderInt8()const{ return nativeInt8; }
+    bool supportsStorageBuffer8BitAccess()const{ return byteStorage; }
+    bool supportsUniformAndStorageBuffer8BitAccess()const{ return byteUniform; }
+    bool supportsUniformAndStorageBuffer16BitAccess()const{ return shortUniform; }
 };
 
-static void CheckDoubleSelection(){
+static void CheckNumericSelection(){
     using namespace NWB::Numeric;
+    static_assert(ByteMathGpuKernel::s_NeedsInt8 && !ByteMathGpuKernel::s_NeedsStorageBuffer8BitAccess);
+    static_assert(ByteStorageGpuKernel::s_NeedsInt8 && ByteStorageGpuKernel::s_NeedsStorageBuffer8BitAccess && ByteStorageGpuKernel::s_NeedsFloat64);
+    static_assert(ByteRawGpuKernel::s_NeedsInt8 && ByteRawGpuKernel::s_NeedsStorageBuffer8BitAccess);
+    static_assert(ByteRawWriteGpuKernel::s_NeedsInt8 && ByteRawWriteGpuKernel::s_NeedsStorageBuffer8BitAccess);
+    static_assert(ByteGenericGpuKernel<u8>::s_NeedsStorageBuffer8BitAccess && !ByteGenericGpuKernel<u16>::s_NeedsStorageBuffer8BitAccess);
+    static_assert(ByteUniformGpuKernel::s_NeedsUniformAndStorageBuffer8BitAccess && ByteWithUboGpuKernel::s_NeedsUniformAndStorageBuffer8BitAccess);
+    static_assert(ByteWideUniformGpuKernel::s_NeedsUniformAndStorageBuffer16BitAccess);
+    for(unsigned mask = 0; mask < 32; ++mask){
+        NumericDevice device{bool(mask & 1), bool(mask & 2), bool(mask & 4), bool(mask & 8), bool(mask & 16)};
+        const bool needsByteCpu = !device.nativeInt8 || !device.byteStorage;
+        assert(AdhdComputeLaunch<ByteUniformGpuKernel>(device).requiresCpu() == (needsByteCpu || !device.byteUniform));
+        assert(AdhdComputeLaunch<ByteWithUboGpuKernel>(device).requiresCpu() == (needsByteCpu || !device.byteUniform));
+        assert(AdhdComputeLaunch<ByteWideUniformGpuKernel>(device).requiresCpu() == !device.shortUniform);
+        assert(AdhdComputeLaunch<ByteMathGpuKernel>(device).requiresCpu() == !device.nativeInt8);
+        assert(AdhdComputeLaunch<ByteStorageGpuKernel>(device).requiresCpu() == (needsByteCpu || !device.nativeDouble));
+        assert(AdhdComputeLaunch<ByteRawGpuKernel>(device).requiresCpu() == needsByteCpu);
+        assert(AdhdComputeLaunch<ByteGenericGpuKernel<u8>>(device).requiresCpu() == needsByteCpu);
+        assert(!AdhdComputeLaunch<ByteGenericGpuKernel<u16>>(device).requiresCpu());
+    }
     static_assert(BitCast<u32>(Abs(-0.0f)) == 0u);
     static_assert(BitCast<u64>(Abs(-0.0)) == 0ull);
     static_assert(BitCast<u32>(Abs(BitCast<f32>(0xffc12345u))) == 0x7fc12345u);
@@ -636,7 +728,7 @@ static void CheckMixedScalarMath(){
 }
 
 int main(){
-    CheckDoubleSelection();
+    CheckNumericSelection();
     CheckMixedScalarMath();
     f32 narrowed[1]{};
     NWB::Numeric::NarrowGpuKernel<::Float16>::RunCpu(1u, 2048.75f, ::Span<f32>(narrowed, 1));

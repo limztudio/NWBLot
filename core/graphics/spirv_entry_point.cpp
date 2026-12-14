@@ -25,6 +25,7 @@ namespace __hidden_spirv_entry_point{
 inline constexpr u16 s_OpEntryPoint = 15u;
 inline constexpr u16 s_OpCapability = 17u;
 inline constexpr u32 s_CapabilityFloat64 = 10u;
+inline constexpr u32 s_CapabilityInt8 = 39u;
 inline constexpr u16 s_OpTypePointer = 32u;
 inline constexpr u16 s_OpTypeForwardPointer = 39u;
 inline constexpr u16 s_OpVariable = 59u;
@@ -34,8 +35,10 @@ inline constexpr u32 s_StorageClassUniform = 2u;
 inline constexpr u32 s_StorageClassStorageBuffer = 12u;
 inline constexpr u32 s_StorageBuffer16BitAccess = 4433u;
 inline constexpr u32 s_UniformAndStorageBuffer16BitAccess = 4434u;
+inline constexpr u32 s_StoragePushConstant16 = 4435u;
 inline constexpr u32 s_StorageBuffer8BitAccess = 4448u;
 inline constexpr u32 s_UniformAndStorageBuffer8BitAccess = 4449u;
+inline constexpr u32 s_StoragePushConstant8 = 4450u;
 inline constexpr u32 s_SpirvMagic = 0x07230203u;
 inline constexpr usize s_SpirvHeaderWords = 5u;
 inline constexpr usize s_SpirvMagicWordIndex = 0u;
@@ -152,8 +155,6 @@ template<typename Source>
 
 struct StorageAccess{
     usize capabilityEnd = s_SpirvHeaderWords;
-    b8 hasBroadCapability = false;
-    b8 requiresFloat64 = false;
     b8 hasUniform = false;
     b8 hasStoragePointer = false;
     b8 hasStorageVariable = false;
@@ -165,10 +166,6 @@ struct StorageAccess{
             if(count != 2u || index != capabilityEnd)
                 return false;
             capabilityEnd += count;
-            const u32 capability = source.word(index + 1u);
-            requiresFloat64 |= capability == s_CapabilityFloat64;
-            if(capability == s_UniformAndStorageBuffer16BitAccess || capability == s_UniformAndStorageBuffer8BitAccess)
-                hasBroadCapability = true;
         }
         else if(opcode == s_OpTypePointer || opcode == s_OpTypeForwardPointer || opcode == s_OpTypeUntypedPointerKHR){
             if(count != (opcode == s_OpTypePointer ? 4u : 3u))
@@ -187,16 +184,29 @@ struct StorageAccess{
         return true;
     }
 
-    void normalize(const Span<u32> words)const noexcept{
+    [[nodiscard]] SpirvShaderFeatures normalize(const Span<u32> words)const noexcept{
         // Slang can request uniform access for storage buffers. Any Uniform pointer or variable keeps the original requirements.
-        if(!hasBroadCapability || hasUniform || !hasStoragePointer || !hasStorageVariable)
-            return;
+        const b8 storageOnly = !hasUniform && hasStoragePointer && hasStorageVariable;
+        SpirvShaderFeatures required;
         for(usize i = s_SpirvHeaderWords + 1u; i < capabilityEnd; i += 2u){
-            if(words[i] == s_UniformAndStorageBuffer16BitAccess)
-                words[i] = s_StorageBuffer16BitAccess;
-            else if(words[i] == s_UniformAndStorageBuffer8BitAccess)
-                words[i] = s_StorageBuffer8BitAccess;
+            u32& capability = words[i];
+            if(storageOnly && capability == s_UniformAndStorageBuffer16BitAccess)
+                capability = s_StorageBuffer16BitAccess;
+            else if(storageOnly && capability == s_UniformAndStorageBuffer8BitAccess)
+                capability = s_StorageBuffer8BitAccess;
+
+            switch(capability){
+            case s_CapabilityFloat64: required.shaderFloat64 = true; break;
+            case s_CapabilityInt8: required.shaderInt8 = true; break;
+            case s_StorageBuffer8BitAccess: required.storageBuffer8BitAccess = true; break;
+            case s_UniformAndStorageBuffer8BitAccess: required.uniformAndStorageBuffer8BitAccess = true; break;
+            case s_UniformAndStorageBuffer16BitAccess: required.uniformAndStorageBuffer16BitAccess = true; break;
+            case s_StoragePushConstant8: required.storagePushConstant8 = true; break;
+            case s_StoragePushConstant16: required.storagePushConstant16 = true; break;
+            default: break;
+            }
         }
+        return required;
     }
 };
 
@@ -273,7 +283,25 @@ template<typename Source>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateAndNormalizeSpirvModule(const Span<u32> words, b8& requiresFloat64)noexcept{
+AStringView SpirvShaderFeatures::missingFrom(const SpirvShaderFeatures& enabled)const noexcept{
+    if(shaderFloat64 && !enabled.shaderFloat64)
+        return "shaderFloat64";
+    if(shaderInt8 && !enabled.shaderInt8)
+        return "shaderInt8";
+    if(storageBuffer8BitAccess && !enabled.storageBuffer8BitAccess)
+        return "storageBuffer8BitAccess";
+    if(uniformAndStorageBuffer8BitAccess && !enabled.uniformAndStorageBuffer8BitAccess)
+        return "uniformAndStorageBuffer8BitAccess";
+    if(uniformAndStorageBuffer16BitAccess && !enabled.uniformAndStorageBuffer16BitAccess)
+        return "uniformAndStorageBuffer16BitAccess";
+    if(storagePushConstant8 && !enabled.storagePushConstant8)
+        return "storagePushConstant8";
+    if(storagePushConstant16 && !enabled.storagePushConstant16)
+        return "storagePushConstant16";
+    return {};
+}
+
+b8 ValidateAndNormalizeSpirvModule(const Span<u32> words, SpirvShaderFeatures& required)noexcept{
     __hidden_spirv_entry_point::StorageAccess access;
     b8 hasEntryPoint = false;
     if(!__hidden_spirv_entry_point::ScanSpirvEntryPoints(
@@ -284,8 +312,7 @@ b8 ValidateAndNormalizeSpirvModule(const Span<u32> words, b8& requiresFloat64)no
         return false;
     if(!hasEntryPoint || words[3u] == 0u || words[4u] != 0u)
         return false;
-    access.normalize(words);
-    requiresFloat64 = access.requiresFloat64;
+    required = access.normalize(words);
     return true;
 }
 

@@ -7,6 +7,7 @@
 #include "../sema/declaration_dependency_analyzer.h"
 #include "../sema/symbol_table.h"
 #include "../sema/type_utils.h"
+#include "../sema/type_comparator.h"
 
 #include <core/metascript/literal_decoder.h>
 
@@ -141,6 +142,110 @@ void LineDirectiveTracker::advancePhysicalLineCounter(const MString& out)const n
     m_countedOffset = size;
 }
 
+b8 GlobalInitializerAnalysis::classNeedsRuntime(const ClassDecl& cls, const TypeRef* instance){
+    if(cls.isExtern)
+        return false;
+    for(const ClassInit& entry : m_classes){
+        if(entry.cls != &cls)
+            continue;
+        if(cls.templateParams.empty() || instance == entry.instance
+            || (instance && entry.instance && TypeComparator(m_symbols).areEquivalent(instance, entry.instance)))
+            return entry.runtime;
+    }
+    const usize index = m_classes.size();
+    m_classes.push_back(ClassInit{ &cls, instance, true });
+    for(const MethodDecl* method : cls.methods){
+        if(method && method->isConstructor && (m_target == Slang || !method->isGpuOnly))
+            return true;
+    }
+    if(cls.concreteBase && classNeedsRuntime(*cls.concreteBase, nullptr))
+        return true;
+    for(const FieldDecl* field : cls.fields){
+        if(!field || field->isStatic)
+            continue;
+        if(classifyInitializer(field->defaultExpr, field->ctorArgs) != Constant)
+            return true;
+        const TypeRef* type = m_symbols.substituteTypeParams(field->type, cls.templateParams, instance);
+        if(!type || m_symbols.resolveRefMode(type) != ParamPassingMode::None)
+            continue;
+        const TypeRef* element = UnwrapArrayElementType(m_symbols, type);
+        const ClassDecl* fieldClass = element ? m_symbols.findClassForTypeRef(*element) : nullptr;
+        if(fieldClass && classNeedsRuntime(*fieldClass, element))
+            return true;
+    }
+    m_classes[index].runtime = false;
+    return false;
+}
+
+GlobalInitializerAnalysis::Kind GlobalInitializerAnalysis::classifyExpr(const Expr* expr){
+    if(!expr)
+        return Constant;
+    Kind kind = Constant;
+    if(const Stmt* global = m_symbols.findGlobalConstantRef(*expr); global && !global->isExtern && classify(*global) != Constant)
+        kind = Runtime;
+    if(expr->kind == ExprKind::Call){
+        const MStringView target = expr->lhs && expr->lhs->kind == ExprKind::Identifier
+            ? m_symbols.resolveBaseTypeName(expr->lhs->text) : MStringView{};
+        const MethodDecl* callee = expr->resolvedCallee;
+        if(!callee && !target.empty() && !expr->isBuiltinCall)
+            callee = m_symbols.findFreeFunction(target);
+        if(callee && !callee->isExtern)
+            kind = Runtime;
+        if(const TypeRef* instance = m_symbols.classConstructorType(*expr)){
+            if(const ClassDecl* cls = m_symbols.findClassForTypeRef(*instance); cls && classNeedsRuntime(*cls, instance))
+                kind = Runtime;
+        }
+        if(m_target == Cpp){
+            if(SymbolTable::IsSimdRegisterType(target))
+                return Scoped;
+            if(SymbolTable::IsSimdOrUnalignedStorageType(target)){
+                for(const Expr* arg : expr->arguments){
+                    if(!arg)
+                        continue;
+                    MStringView source = arg->resolvedSimdType.empty() ? arg->resolvedUnalignedType : arg->resolvedSimdType;
+                    if(source.empty()){
+                        if(const Stmt* global = m_symbols.findGlobalConstantRef(*arg); global && global->varType)
+                            source = m_symbols.resolveBaseTypeName(global->varType->name);
+                    }
+                    if(SymbolTable::IsSimdOrUnalignedStorageType(source) && (source != target || expr->arguments.size() != 1u))
+                        return Scoped;
+                }
+            }
+        }
+    }
+    if(m_target == Cpp && SymbolTable::IsSimdRegisterType(expr->resolvedSimdType))
+        return Scoped;
+    kind = Max(kind, classifyExpr(expr->lhs));
+    return Max(kind, classifyInitializer(expr->rhs, expr->arguments));
+}
+
+GlobalInitializerAnalysis::Kind GlobalInitializerAnalysis::classifyInitializer(const Expr* expr, const Span<const Expr* const> args){
+    Kind kind = classifyExpr(expr);
+    for(const Expr* arg : args)
+        kind = Max(kind, classifyExpr(arg));
+    return kind;
+}
+
+GlobalInitializerAnalysis::Kind GlobalInitializerAnalysis::classify(const Stmt& decl){
+    if(const auto it = m_kinds.find(&decl); it != m_kinds.end())
+        return it->second;
+    m_kinds.emplace(&decl, Runtime);
+    Kind kind = classifyInitializer(decl.expr, decl.arguments);
+    if(kind == Constant){
+        const TypeRef* type = decl.varType && !decl.varType->isAuto ? decl.varType : decl.inferredAutoType;
+        const TypeRef* element = UnwrapArrayElementType(m_symbols, type);
+        const ClassDecl* cls = element ? m_symbols.findClassForTypeRef(*element) : nullptr;
+        if(cls && classNeedsRuntime(*cls, element))
+            kind = Runtime;
+    }
+    m_kinds[&decl] = kind;
+    return kind;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena, PartitionedUnitDecls& out){
     const auto typeRefUsesAnyName = [&](const auto& self, const TypeRef& type, const HashMap<MStringView, u8, MetaArena, MStringViewHash>& names, const u32 depth)noexcept -> b8{
         if(depth > 16u)
@@ -215,7 +320,7 @@ void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& s
             return AfterAliases;
         return BeforeAliases;
     };
-    const auto exprPhase = [&](const auto& self, const Expr* expr)noexcept -> ConstPhase{
+    const auto exprPhase = [&](const auto& self, const auto& globalPhase, const Expr* expr)noexcept -> ConstPhase{
         if(!expr)
             return BeforeAliases;
         if(expr->isGpuHostIntrinsic()){
@@ -238,12 +343,10 @@ void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& s
             }
         }
         ConstPhase phase = expr->targetType ? typePhase(*expr->targetType) : BeforeAliases;
-        if(expr->kind == ExprKind::Identifier){
-            if(const Stmt* global = symbols.findGlobalConstant(expr->text)){
-                if(const auto it = phases.find(global); it != phases.end())
-                    phase = Max(phase, it->second);
-            }
-        }
+        if(const Stmt* global = symbols.findGlobalConstantRef(*expr))
+            phase = Max(phase, globalPhase(globalPhase, global));
+        if(expr->resolvedCallee && !expr->resolvedCallee->isImported && !expr->resolvedCallee->isExtern)
+            phase = Max(phase, AfterClasses);
         if(expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::Identifier){
             const MStringView name = expr->lhs->text;
             if(out.localClassNames.find(symbols.resolveBaseTypeName(name)) != out.localClassNames.end())
@@ -251,32 +354,46 @@ void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& s
             else if(out.localAliasNames.find(name) != out.localAliasNames.end())
                 phase = Max(phase, AfterAliases);
         }
-        phase = Max(phase, self(self, expr->lhs));
-        phase = Max(phase, self(self, expr->rhs));
+        phase = Max(phase, self(self, globalPhase, expr->lhs));
+        phase = Max(phase, self(self, globalPhase, expr->rhs));
         for(const Expr* arg : expr->arguments)
-            phase = Max(phase, self(self, arg));
+            phase = Max(phase, self(self, globalPhase, arg));
         return phase;
     };
 
-    for(const Stmt* c : unit.globalConstants){
+    const DeclarationDependencyAnalyzer declarationDependencies(arena, symbols);
+    const auto globalPhase = [&](const auto& self, const Stmt* c)noexcept -> ConstPhase{
         if(!c || c->isImported || c->isExtern)
-            continue;
+            return BeforeAliases;
         const TypeRef* effectiveType = (c->varType && !c->varType->isAuto) ? c->varType : c->inferredAutoType;
         if(!effectiveType)
-            continue;
-        ConstPhase phase = Max(typePhase(*effectiveType), exprPhase(exprPhase, c->expr));
+            return BeforeAliases;
+        if(const auto it = phases.find(c); it != phases.end())
+            return it->second;
+        phases.emplace(c, BeforeAliases);
+        ConstPhase phase = Max(typePhase(*effectiveType), exprPhase(exprPhase, self, c->expr));
         for(const Expr* arg : c->arguments)
-            phase = Max(phase, exprPhase(exprPhase, arg));
-        phases.emplace(c, phase);
+            phase = Max(phase, exprPhase(exprPhase, self, arg));
+        const TypeRef* element = UnwrapArrayElementType(symbols, effectiveType);
+        const ClassDecl* cls = element ? symbols.findClassForTypeRef(*element) : nullptr;
+        if(cls && !cls->isExtern && !cls->isImported){
+            MVector<const Stmt*> constants(arena);
+            declarationDependencies.collectInitializerDependencies(*cls, constants);
+            for(const Stmt* dep : constants)
+                phase = Max(phase, self(self, dep));
+        }
+        phases[c] = phase;
         switch(phase){
         case BeforeAliases: out.preAliasConsts.push_back(c); break;
         case AfterAliases: out.preClassConsts.push_back(c); break;
         case AfterClasses: out.postClassConsts.push_back(c); break;
         case AfterGpuWrappers: out.postGpuWrapperConsts.push_back(c); break;
         }
-    }
+        return phase;
+    };
+    for(const Stmt* c : unit.globalConstants)
+        globalPhase(globalPhase, c);
 
-    const DeclarationDependencyAnalyzer declarationDependencies(arena, symbols);
     if(!localAliases.empty())
         declarationDependencies.sortTypeAliasesTopologically(localAliases, out.sortedAliases);
 

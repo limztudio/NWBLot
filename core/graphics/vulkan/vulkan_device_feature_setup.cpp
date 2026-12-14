@@ -132,7 +132,7 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
     context.bufferFloat32AtomicMinMaxEnabled = context.extensions.extShaderAtomicFloat2 && desc.bufferFloat32AtomicMinMaxEnabled;
     context.sharedFloat32AtomicMinMaxEnabled = context.extensions.extShaderAtomicFloat2 && desc.sharedFloat32AtomicMinMaxEnabled;
     context.imageFloat32AtomicMinMaxEnabled = context.extensions.extShaderAtomicFloat2 && desc.imageFloat32AtomicMinMaxEnabled;
-    context.shaderFloat64Enabled = desc.shaderFloat64Enabled;
+    context.enabledShaderFeatures = desc.enabledShaderFeatures;
 
 #if !defined(NWB_FINAL)
     if(context.extensions.extDebugUtils && (!context.instanceDispatch.vkCmdBeginDebugUtilsLabelEXT || !context.instanceDispatch.vkCmdEndDebugUtilsLabelEXT)){

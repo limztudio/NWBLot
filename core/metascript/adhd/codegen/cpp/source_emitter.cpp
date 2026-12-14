@@ -2070,10 +2070,17 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
             : 32u;
         const b8 dynamicWave = !kernel.hasWaveSize && GpuPartitionAnalyzer::CpuRunnerUsesWaves(kernel, m_symbols, ownerPipeline);
         const Span<const TypeArg> concreteArgs = gpuTemplateInst ? Span<const TypeArg>(gpuTemplateInst->templateArgs) : Span<const TypeArg>{};
-        const b8 needsFloat64 = GpuPartitionAnalyzer::CpuRunnerUsesFloat64(kernel, m_symbols, ownerPipeline, concreteArgs);
-        out.append("    static constexpr ::b8 s_NeedsFloat64 = ").append(needsFloat64 ? "true" : "false").append(";\r\n");
-        out.append("    static constexpr ::b8 s_NeedsNativeWaveSize = ").append(dynamicWave ? "true" : "false").append(";\r\n");
-        out.append("    static constexpr ::b8 s_HasCpuSpecConstants = ").append(hasSpecConsts ? "true" : "false").append(";\r\n");
+        const auto requirements = GpuPartitionAnalyzer::CpuRunnerNumericRequirements(kernel, m_symbols, ownerPipeline, concreteArgs);
+        const auto emitFlag = [&](const MStringView name, const b8 enabled){
+            out.append("    static constexpr ::b8 ").append(name).append(enabled ? " = true;\r\n" : " = false;\r\n");
+        };
+        emitFlag("s_NeedsFloat64", requirements.needsFloat64);
+        emitFlag("s_NeedsInt8", requirements.needsInt8);
+        emitFlag("s_NeedsStorageBuffer8BitAccess", requirements.needsStorageBuffer8BitAccess);
+        emitFlag("s_NeedsUniformAndStorageBuffer8BitAccess", requirements.needsUniformAndStorageBuffer8BitAccess);
+        emitFlag("s_NeedsUniformAndStorageBuffer16BitAccess", requirements.needsUniformAndStorageBuffer16BitAccess);
+        emitFlag("s_NeedsNativeWaveSize", dynamicWave);
+        emitFlag("s_HasCpuSpecConstants", hasSpecConsts);
         MString runImplTmpl(m_arena);
         runImplTmpl.append("bool __adhd_IsParallel, ::u32 __adhd_WaveSize = ");
         AppendUnsignedDecimal(runImplTmpl, defaultWaveSize);

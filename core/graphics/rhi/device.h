@@ -49,6 +49,10 @@ namespace Feature{
         SharedFloat32AtomicMinMax,
         ImageFloat32AtomicMinMax,
         ShaderFloat64,
+        ShaderInt8,
+        StorageBuffer8BitAccess,
+        UniformAndStorageBuffer8BitAccess,
+        UniformAndStorageBuffer16BitAccess,
 
         kCount
     };

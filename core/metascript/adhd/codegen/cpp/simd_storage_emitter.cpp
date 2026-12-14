@@ -20,7 +20,7 @@ NWB_ADHD_BEGIN
 
 
 b8 SimdStorageEmitter::tryEmit(MString& out, const MStringView storageTypeName, const Span<const Expr* const> arguments, const MStringView dstExprText)const{
-    if(arguments.empty())
+    if(arguments.empty() || (arguments.size() == 1u && arguments[0] && GetExprVectorOrMatrixType(*arguments[0]) == storageTypeName))
         return false;
 
     if(SymbolTable::IsSimdStorageMatrixType(storageTypeName)){

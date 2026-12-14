@@ -17,9 +17,10 @@ else:
 
 
 NUMERIC_PARITY = "EcsGraphics.SharedNumericCpuGpuParity"
+INTEGER_PARITY = "EcsGraphics.SharedIntegerCpuGpuParity"
 PARITY_CASES = (
     NUMERIC_PARITY,
-    "EcsGraphics.SharedIntegerCpuGpuParity",
+    INTEGER_PARITY,
     "EcsGraphics.SharedSimdSwizzles",
     "EcsGraphics.Group2CpuGpuScopeAndRuntimeTracking",
     "EcsGraphics.Group4RunCpuBindlessAndDispatchAutoRuntime",
@@ -37,7 +38,14 @@ COUNTS = tuple(1 << power for power in range(6, 18))
 TIMINGS = {f"timing_{mode}_{rounds}_{count}" for mode in MODES for rounds in ROUNDS for count in COUNTS}
 UINT32_MAX = (1 << 32) - 1
 RUN_ERRORS = (ValueError, OSError, ET.ParseError, subprocess.CalledProcessError)
-PARITY_FIELDS = {"adapter", "tests", "native", "shader_float64_verified", "suite_sha256", "status"}
+NUMERIC_FEATURES = ("shader_float64", "shader_int8", "storage_buffer_8bit")
+VERIFICATIONS = {
+    "shader_float64_verified": (NUMERIC_PARITY, ("shader_float64",)),
+    "shader_int8_verified": (INTEGER_PARITY, ("shader_int8",)),
+    "byte_storage_verified": (NUMERIC_PARITY, ("shader_int8", "storage_buffer_8bit")),
+    "byte_float64_verified": (NUMERIC_PARITY, NUMERIC_FEATURES),
+}
+PARITY_FIELDS = {"adapter", "tests", "native", *VERIFICATIONS, "suite_sha256", "status"}
 CALIBRATED_FIELDS = PARITY_FIELDS | {"timings_ns", "cutoffs", "observed_cutoffs", "profile"}
 
 
@@ -69,9 +77,10 @@ def identify(properties, *, inventory=False):
         raise ValueError("invalid software or translation flag")
     if inventory:
         return adapter
-    adapter["shader_float64"] = unsigned(properties.get("shader_float64"), "shader_float64")
-    if adapter["shader_float64"] > 1:
-        raise ValueError("invalid shader_float64 flag")
+    for key in NUMERIC_FEATURES:
+        adapter[key] = unsigned(properties.get(key), key)
+        if adapter[key] > 1:
+            raise ValueError(f"invalid {key} flag")
     wave = adapter["wave_size"] = unsigned(properties.get("wave_size"), "wave_size")
     if not wave or wave & (wave - 1):
         raise ValueError("invalid wave size")
@@ -242,10 +251,11 @@ def run_hardware(args, index, expected=None):
     if expected is not None:
         check_selected(adapter, expected)
     report["native"] = native(adapter)
-    verified = cases[NUMERIC_PARITY].get("shader_float64_verified")
-    if verified != ("1" if adapter["shader_float64"] else None):
-        raise ValueError("shader_float64_verified did not match the adapter's double precision support")
-    report["shader_float64_verified"] = verified == "1"
+    for flag, (case, features) in VERIFICATIONS.items():
+        verified = cases[case].get(flag)
+        if verified != ("1" if all(adapter[key] for key in features) else None):
+            raise ValueError(f"{flag} did not match the adapter's numeric features")
+        report[flag] = verified == "1"
     if args.calibrate:
         if not report["native"]:
             raise ValueError("calibration requires an identifiable native GPU, excluding software or translated Vulkan drivers")
@@ -289,8 +299,9 @@ def validate_report(lane, expected_sha256):
     adapter = identify(lane["adapter"])
     if adapter != lane["adapter"] or lane["native"] is not native(adapter):
         raise ValueError("invalid adapter record or native flag")
-    if lane["shader_float64_verified"] is not bool(adapter["shader_float64"]):
-        raise ValueError("invalid shader_float64_verified flag")
+    for flag, (_, features) in VERIFICATIONS.items():
+        if lane[flag] is not all(adapter[key] for key in features):
+            raise ValueError(f"invalid {flag} flag")
     if "profile" in lane:
         if not lane["native"]:
             raise ValueError("calibrated reports require a native GPU")
@@ -357,7 +368,7 @@ def summarize(paths, report, expected_sha256):
             raise ValueError(f"{path}: {error}") from error
         for lane in lanes:
             report["adapters"].append({"source": str(path), "native": lane["native"],
-                                       "shader_float64_verified": lane["shader_float64_verified"], **lane["adapter"]})
+                                       **{key: lane[key] for key in VERIFICATIONS}, **lane["adapter"]})
         runs.extend(lanes)
     return runs
 

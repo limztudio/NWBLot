@@ -2560,6 +2560,7 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
     };
 
     const DeclarationDependencyAnalyzer declDeps(m_arena, m_symbols);
+    GlobalInitializerAnalysis initializers(m_arena, m_symbols, GlobalInitializerAnalysis::Slang);
     const auto emitImportedNamespaceDecls = [&](const MStringView impNs, const Span<const MStringView> openNsSegs){
         for(const EnumDecl* e : unit.enums){
             if(e && e->isImported && !e->isExtern && e->isGpuReachable && effectiveImportedNs(e->cppNamespace) == impNs)
@@ -2597,7 +2598,7 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
         }
         for(const Stmt* c : unit.globalConstants){
             if(c && c->isImported && !c->isExtern && c->isGpuReachable && effectiveImportedNs(c->cppNamespace) == impNs)
-                emitGlobalConstDecl(out, *c, 0u);
+                emitGlobalConstDecl(out, *c, 0u, initializers);
         }
         for(const InterfaceDecl* iface : sortedImpInterfaces){
             if(iface) emitInterfaceDecl(out, *iface, 0u);
@@ -2716,7 +2717,7 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
         b8 any = false;
         for(const Stmt* c : bucket){
             if(c && c->isGpuReachable){
-                emitGlobalConstDecl(out, *c, topIndent);
+                emitGlobalConstDecl(out, *c, topIndent, initializers);
                 any = true;
             }
         }
@@ -2890,7 +2891,7 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
     return out;
 }
 
-void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const u32 indent)const{
+void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const u32 indent, GlobalInitializerAnalysis& initializers)const{
     m_lineTracker.emitLine(out, decl.span);
     const TypeRef* effectiveType = (decl.varType && !decl.varType->isAuto) ? decl.varType : decl.inferredAutoType;
     EmitCodegenIndent(out, indent);
@@ -2903,7 +2904,9 @@ void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const
         const TypeRef* arrayType = m_symbols.unwrapTypeAlias(effectiveType);
         const TypeRef* leaf = arrayType && arrayType->name == "Array" ? UnwrapArrayElementType(m_symbols, arrayType) : nullptr;
         const ClassDecl* cls = leaf ? m_symbols.findClassForTypeRef(*leaf) : nullptr;
-        out.append(cls && SlangTypeEmitter::NeedsArrayFactory(*cls, m_symbols) ? "static " : "static const ");
+        const b8 runtime = (cls && SlangTypeEmitter::NeedsArrayFactory(*cls, m_symbols))
+            || initializers.classify(decl) != GlobalInitializerAnalysis::Constant;
+        out.append(runtime ? "static " : "static const ");
     }
     if(effectiveType)
         m_typeEmitter.emitType(out, *effectiveType);

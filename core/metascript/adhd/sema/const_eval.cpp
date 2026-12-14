@@ -11,6 +11,7 @@
 #include <core/metascript/adhd/ast/operator_semantics.h>
 #include <core/metascript/literal_decoder.h>
 
+#include <global/simd/type_vector_small.h>
 #include <global/source_text.h>
 
 #include <cmath>
@@ -44,13 +45,19 @@ namespace __hidden_adhd_const_eval{
     return true;
 }
 
-[[nodiscard]] const BuiltinScalarTypeInfo* IntegralCastType(const TypeRef* type, const SymbolTable& symbols)noexcept{
+[[nodiscard]] const BuiltinScalarTypeInfo* ScalarCastType(const TypeRef* type, const SymbolTable& symbols)noexcept{
     if(!type)
         return nullptr;
     MStringView name = symbols.resolveBaseTypeName(type->name);
     if(const EnumDecl* decl = symbols.findEnum(name))
         name = decl->sizeTypeName;
-    return BuiltinTypeSemantics::IsIntegralOrBoolScalarType(name) ? BuiltinTypeSemantics::FindBuiltinScalarType(name) : nullptr;
+    return BuiltinTypeSemantics::FindBuiltinScalarType(name);
+}
+
+[[nodiscard]] const BuiltinScalarTypeInfo* ScalarConstructorType(const Expr* expr, const SymbolTable& symbols)noexcept{
+    if(!expr->lhs || expr->lhs->kind != ExprKind::Identifier || !expr->callTemplateArgs.empty() || expr->arguments.size() > 1u)
+        return nullptr;
+    return BuiltinTypeSemantics::FindBuiltinScalarType(symbols.resolveBaseTypeName(expr->lhs->text));
 }
 
 [[nodiscard]] constexpr i64 ConvertIntegralConstant(const i64 value, const BuiltinScalarTypeInfo& type)noexcept{
@@ -61,20 +68,105 @@ namespace __hidden_adhd_const_eval{
     return type.isSigned ? static_cast<i64>(bits) >> shift : static_cast<i64>(bits >> shift);
 }
 
-[[nodiscard]] b8 IsValidConstTemplateArgGlobal(const Stmt* globalConst, const SymbolTable& symbols)noexcept{
-    if(!globalConst || !globalConst->varType)
-        return false;
-    const MStringView baseName = symbols.resolveBaseTypeName(globalConst->varType->name);
-    return BuiltinTypeSemantics::IsIntegralOrBoolScalarType(baseName) || symbols.isEnumType(baseName);
+[[nodiscard]] const BuiltinScalarTypeInfo* GlobalConstantType(const Stmt* global, const SymbolTable& symbols)noexcept{
+    if(!global || !global->isConst || global->isSpecConst)
+        return nullptr;
+    return ScalarCastType(global->varType && !global->varType->isAuto ? global->varType : global->inferredAutoType, symbols);
 }
 
+struct ScalarConstant{
+    const BuiltinScalarTypeInfo* type = nullptr;
+    i64 integer = 0;
+    f64 floating = 0.0;
+
+    [[nodiscard]] b8 nonzero()const noexcept{
+        return type->isFloat ? floating != 0.0 : integer != 0;
+    }
+
+    template<typename T>
+    [[nodiscard]] T numericValue()const noexcept{
+        if(type->isFloat)
+            return static_cast<T>(floating);
+        return type->isSigned ? static_cast<T>(integer) : static_cast<T>(static_cast<u64>(integer));
+    }
+
+    [[nodiscard]] b8 convert(const BuiltinScalarTypeInfo* target)noexcept{
+        if(target->isFloat){
+            if(target->byteSize == sizeof(f64))
+                floating = numericValue<f64>();
+            else{
+                const f32 value = numericValue<f32>();
+                floating = target->byteSize == sizeof(Float16) ? static_cast<f32>(Float16(value)) : value;
+            }
+            if(!std::isfinite(floating))
+                return false;
+        }
+        else if(!target->isInteger)
+            integer = nonzero();
+        else if(type->isFloat){
+            const f64 value = std::trunc(floating);
+            const f64 limit = std::ldexp(1.0, static_cast<i32>(target->byteSize * 8u) - (target->isSigned ? 1 : 0));
+            if(value < (target->isSigned ? -limit : 0.0) || value >= limit)
+                return false;
+            integer = target->isSigned ? static_cast<i64>(value) : static_cast<i64>(static_cast<u64>(value));
+        }
+        else
+            integer = ConvertIntegralConstant(integer, *target);
+        type = target;
+        return true;
+    }
+
+    void setBool(const b8 value)noexcept{
+        type = BuiltinTypeSemantics::FindBuiltinScalarType("b8");
+        integer = value;
+    }
+};
+
+[[nodiscard]] constexpr b8 TryApplyComparison(const TokenType::Enum op, const auto order, i64& outVal)noexcept{
+    switch(op){
+    case TokenType::EqualEqual: outVal = order == 0; return true;
+    case TokenType::BangEqual: outVal = order != 0; return true;
+    case TokenType::Less: outVal = order < 0; return true;
+    case TokenType::LessEqual: outVal = order <= 0; return true;
+    case TokenType::Greater: outVal = order > 0; return true;
+    case TokenType::GreaterEqual: outVal = order >= 0; return true;
+    default: return false;
+    }
+}
+
+[[nodiscard]] b8 TryApplyFloatOp(const TokenType::Enum op, ScalarConstant& lhs, ScalarConstant& rhs)noexcept{
+    const auto name = BuiltinTypeSemantics::PromoteFloatScalarTypes(lhs.type->adhdName, rhs.type->adhdName);
+    const auto* target = BuiltinTypeSemantics::FindBuiltinScalarType(name);
+    if(!target || !lhs.convert(target) || !rhs.convert(target))
+        return false;
+    if(OperatorSemantics::IsBoolReturnOperatorToken(op)){
+        lhs.type = BuiltinTypeSemantics::FindBuiltinScalarType("b8");
+        return TryApplyComparison(op, lhs.floating <=> rhs.floating, lhs.integer);
+    }
+    const auto apply = [&](const auto left, const auto right){
+        switch(op){
+        case TokenType::Plus: lhs.floating = left + right; break;
+        case TokenType::Minus: lhs.floating = left - right; break;
+        case TokenType::Star: lhs.floating = left * right; break;
+        case TokenType::Slash:
+            if(right == 0)
+                return false;
+            lhs.floating = left / right;
+            break;
+        default: return false;
+        }
+        return lhs.convert(target);
+    };
+    if(target->byteSize == sizeof(f64))
+        return apply(lhs.floating, rhs.floating);
+    return apply(static_cast<f32>(lhs.floating), static_cast<f32>(rhs.floating));
+}
 
 [[nodiscard]] constexpr b8 TryApplyUnaryConstantOp(const TokenType::Enum op, const i64 inner, i64& outVal)noexcept{
     switch(op){
     case TokenType::Plus: outVal = +inner; return true;
     case TokenType::Minus: outVal = static_cast<i64>(0u - static_cast<u64>(inner)); return true;
     case TokenType::Tilde: outVal = ~inner; return true;
-    case TokenType::Bang: outVal = (inner == 0) ? 1 : 0; return true;
     default: return false;
     }
 }
@@ -83,15 +175,7 @@ namespace __hidden_adhd_const_eval{
     const b8 isSigned = type.isSigned;
     if(OperatorSemantics::IsBoolReturnOperatorToken(op)){
         const auto order = isSigned ? lhsVal <=> rhsVal : static_cast<u64>(lhsVal) <=> static_cast<u64>(rhsVal);
-        switch(op){
-        case TokenType::EqualEqual: outVal = order == 0; return true;
-        case TokenType::BangEqual: outVal = order != 0; return true;
-        case TokenType::Less: outVal = order < 0; return true;
-        case TokenType::LessEqual: outVal = order <= 0; return true;
-        case TokenType::Greater: outVal = order > 0; return true;
-        case TokenType::GreaterEqual: outVal = order >= 0; return true;
-        default: return false;
-        }
+        return TryApplyComparison(op, order, outVal);
     }
     switch(op){
     case TokenType::Plus: outVal = static_cast<i64>(static_cast<u64>(lhsVal) + static_cast<u64>(rhsVal)); return true;
@@ -138,7 +222,7 @@ inline thread_local const ActiveEnumEvalContext* s_ActiveEnumCtx = nullptr;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 TryParseFloatLiteralConstant(const MStringView text, f64& outVal)noexcept{
+[[nodiscard]] b8 TryParseFloatLiteralConstant(const MStringView text, ScalarConstant& out)noexcept{
     MStringView cleaned = text;
     if(!cleaned.empty() && (cleaned.back() == 'f' || cleaned.back() == 'F' || cleaned.back() == 'h' || cleaned.back() == 'H' || cleaned.back() == 'd' || cleaned.back() == 'D'))
         cleaned.remove_suffix(1u);
@@ -155,11 +239,11 @@ inline thread_local const ActiveEnumEvalContext* s_ActiveEnumCtx = nullptr;
         return false;
     buf[len] = '\0';
     char* endPtr = nullptr;
-    const f64 parsed = std::strtod(buf, &endPtr);
+    const f64 parsed = out.type->byteSize == sizeof(f64) ? std::strtod(buf, &endPtr) : std::strtof(buf, &endPtr);
     if(endPtr != buf + len || !std::isfinite(parsed))
         return false;
-    outVal = parsed;
-    return true;
+    out.floating = parsed;
+    return out.convert(out.type);
 }
 
 
@@ -285,11 +369,62 @@ namespace __hidden_adhd_const_eval{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 TryEvaluateIntegral(const Expr* expr, const SymbolTable& symbols, const u32 depth, const EnumDecl* contextEnum, i64& outVal, const BuiltinScalarTypeInfo*& type)noexcept{
+[[nodiscard]] b8 IsConstantOperand(const Expr* expr, const ClassDecl* ownerClass, const MethodDecl* method, const SymbolTable& symbols, const u32 depth)noexcept{
     if(!expr || depth > 16u)
         return false;
-
+    const auto valid = [&](const Expr* child){ return IsConstantOperand(child, ownerClass, method, symbols, depth + 1u); };
     switch(expr->kind){
+    case ExprKind::IntegerLiteral:
+    case ExprKind::BoolLiteral:
+    case ExprKind::FloatLiteral:
+    case ExprKind::DoubleLiteral:
+    case ExprKind::HalfLiteral:
+        return true;
+    case ExprKind::Identifier:
+        return HasConstValueTemplateParam(ownerClass, method, expr->text) || GlobalConstantType(symbols.findGlobalConstantRef(*expr), symbols) || FindBuiltinGlobalConstant(expr->text);
+    case ExprKind::ScopeAccess:
+        return IsValidScopedEnumTemplateArg(expr, symbols) || GlobalConstantType(symbols.findGlobalConstantRef(*expr), symbols);
+    case ExprKind::LayoutQuery:
+    case ExprKind::MemberAccess:{
+        i64 value = 0;
+        return TryEvaluateExprConstant(expr, symbols, depth, nullptr, value);
+    }
+    case ExprKind::Unary:
+        return !expr->isPostfix && !OperatorSemantics::IsIncrementOrDecrementOperatorToken(expr->op) && valid(expr->lhs ? expr->lhs : expr->rhs);
+    case ExprKind::Binary:
+        return !OperatorSemantics::IsCompoundOrSimpleAssignment(expr->op) && valid(expr->lhs) && valid(expr->rhs);
+    case ExprKind::Cast:
+        return ScalarCastType(expr->targetType, symbols) && valid(expr->lhs);
+    case ExprKind::Call:
+        return ScalarConstructorType(expr, symbols) && (expr->arguments.empty() || valid(expr->arguments[0]));
+    default:
+        return false;
+    }
+}
+
+[[nodiscard]] b8 TryEvaluateScalar(const Expr* expr, const SymbolTable& symbols, const u32 depth, const EnumDecl* contextEnum, ScalarConstant& out, b8* outDeferred = nullptr)noexcept{
+    if(!expr || depth > 16u)
+        return false;
+    const auto evaluate = [&](const Expr* child, ScalarConstant& value){ return TryEvaluateScalar(child, symbols, depth + 1u, contextEnum, value, outDeferred); };
+    const BuiltinScalarTypeInfo*& type = out.type;
+    i64& outVal = out.integer;
+    switch(expr->kind){
+    case ExprKind::LayoutQuery:{
+        const auto* layout = ScalarCastType(expr->targetType, symbols);
+        if(!layout || (expr->layoutQuery != LayoutQueryKind::Size && expr->layoutQuery != LayoutQueryKind::Alignment)){
+            if(outDeferred)
+                *outDeferred = true;
+            return false;
+        }
+        type = BuiltinTypeSemantics::FindBuiltinScalarType("usize");
+        outVal = expr->layoutQuery == LayoutQueryKind::Size ? layout->byteSize : layout->byteAlign;
+        return true;
+    }
+    case ExprKind::FloatLiteral:
+    case ExprKind::DoubleLiteral:
+    case ExprKind::HalfLiteral:
+        type = BuiltinTypeSemantics::FindBuiltinScalarType(LookupFixedLiteralExprTypeName(expr->kind));
+        return TryParseFloatLiteralConstant(expr->text, out);
     case ExprKind::IntegerLiteral:{
         u64 parsedVal = 0u;
         if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(expr->text, parsedVal))
@@ -298,24 +433,28 @@ namespace __hidden_adhd_const_eval{
         outVal = static_cast<i64>(parsedVal);
         return true;
     }
-    case ExprKind::Identifier:{
-        if(contextEnum && TryEvaluateEnumEntryConstant(*contextEnum, expr->text, symbols, depth, outVal)){
+    case ExprKind::Identifier:
+    case ExprKind::ScopeAccess:{
+        if(expr->kind == ExprKind::Identifier && contextEnum && TryEvaluateEnumEntryConstant(*contextEnum, expr->text, symbols, depth, outVal)){
             type = BuiltinTypeSemantics::FindBuiltinScalarType(contextEnum->sizeTypeName);
             return type != nullptr;
         }
-        if(const Stmt* globalConst = symbols.findGlobalConstant(expr->text)){
-            if(globalConst->isSpecConst || !IsValidConstTemplateArgGlobal(globalConst, symbols))
-                return false;
-            const Expr* valExpr = globalConst->expr;
-            if(!valExpr && globalConst->isCtorInit && globalConst->arguments.size() == 1u)
-                valExpr = globalConst->arguments[0];
-            type = IntegralCastType(globalConst->varType, symbols);
-            if(!type || !TryEvaluateExprConstant(valExpr, symbols, depth + 1u, contextEnum, outVal))
-                return false;
-            outVal = ConvertIntegralConstant(outVal, *type);
-            return true;
+        const EnumDecl* ed = nullptr;
+        MStringView entry;
+        if(IsValidScopedEnumTemplateArg(expr, symbols, &ed, &entry)){
+            type = BuiltinTypeSemantics::FindBuiltinScalarType(ed->sizeTypeName);
+            return type && TryEvaluateEnumEntryConstant(*ed, entry, symbols, depth, outVal);
         }
-        return false;
+        const Stmt* global = symbols.findGlobalConstantRef(*expr);
+        const auto* target = GlobalConstantType(global, symbols);
+        if(outDeferred && ((global && global->isExtern) || (!global && expr->kind == ExprKind::Identifier && FindBuiltinGlobalConstant(expr->text))))
+            *outDeferred = true;
+        if(!target)
+            return false;
+        const Expr* init = global->expr;
+        if(!init && global->isCtorInit && global->arguments.size() == 1u)
+            init = global->arguments[0];
+        return evaluate(init, out) && out.convert(target);
     }
     case ExprKind::BoolLiteral:
         type = BuiltinTypeSemantics::FindBuiltinScalarType("b8");
@@ -327,56 +466,51 @@ namespace __hidden_adhd_const_eval{
         type = BuiltinTypeSemantics::FindBuiltinScalarType(resolvedBaseType);
         return TryEvaluateIntegerScalarLimit(resolvedBaseType, expr->text, outVal);
     }
-    case ExprKind::ScopeAccess:{
-        const EnumDecl* ed = nullptr;
-        MStringView entry;
-        if(!IsValidScopedEnumTemplateArg(expr, symbols, &ed, &entry))
-            return false;
-        type = BuiltinTypeSemantics::FindBuiltinScalarType(ed->sizeTypeName);
-        return type && TryEvaluateEnumEntryConstant(*ed, entry, symbols, depth, outVal);
-    }
     case ExprKind::Unary:{
-        if(expr->isPostfix)
+        if(expr->isPostfix || !evaluate(expr->lhs ? expr->lhs : expr->rhs, out))
             return false;
-        const Expr* operand = expr->lhs ? expr->lhs : expr->rhs;
-        i64 inner = 0;
-        if(!TryEvaluateIntegral(operand, symbols, depth + 1u, contextEnum, inner, type)
-            || !TryApplyUnaryConstantOp(expr->op, inner, outVal))
+        if(expr->op == TokenType::Bang){
+            out.setBool(!out.nonzero());
+            return true;
+        }
+        if(type->isFloat){
+            if(expr->op == TokenType::Minus)
+                out.floating = -out.floating;
+            return expr->op == TokenType::Plus || expr->op == TokenType::Minus;
+        }
+        if(!TryApplyUnaryConstantOp(expr->op, outVal, outVal))
             return false;
-        type = expr->op == TokenType::Bang ? BuiltinTypeSemantics::FindBuiltinScalarType("b8") : BuiltinTypeSemantics::PromoteIntegralOperands(type);
+        type = BuiltinTypeSemantics::PromoteIntegralOperands(type);
         if(!type->isSigned)
             outVal = ConvertIntegralConstant(outVal, *type);
         return true;
     }
     case ExprKind::Binary:{
-        i64 lhsVal = 0;
-        i64 rhsVal = 0;
-        const BuiltinScalarTypeInfo* right = nullptr;
-        if(!TryEvaluateIntegral(expr->lhs, symbols, depth + 1u, contextEnum, lhsVal, type))
+        if(!evaluate(expr->lhs, out))
             return false;
         const b8 logicalAnd = expr->op == TokenType::AmpersandAmpersand;
         const b8 logicalOr = expr->op == TokenType::PipePipe;
+        if((logicalAnd && !out.nonzero()) || (logicalOr && out.nonzero())){
+            out.setBool(logicalOr);
+            return IsConstantOperand(expr->rhs, nullptr, nullptr, symbols, depth + 1u);
+        }
+        ScalarConstant rhs;
+        if(!evaluate(expr->rhs, rhs))
+            return false;
         if(logicalAnd || logicalOr){
-            type = BuiltinTypeSemantics::FindBuiltinScalarType("b8");
-            if((logicalAnd && lhsVal == 0) || (logicalOr && lhsVal != 0)){
-                outVal = logicalOr;
-                return IsConcreteConstTemplateArgExpr(expr->rhs, symbols, depth + 1u);
-            }
-            if(!TryEvaluateIntegral(expr->rhs, symbols, depth + 1u, contextEnum, rhsVal, right))
-                return false;
-            outVal = rhsVal != 0;
+            out.setBool(rhs.nonzero());
             return true;
         }
-        if(!TryEvaluateIntegral(expr->rhs, symbols, depth + 1u, contextEnum, rhsVal, right))
-            return false;
+        if(type->isFloat || rhs.type->isFloat)
+            return TryApplyFloatOp(expr->op, out, rhs);
         const b8 shift = expr->op == TokenType::LessLess || expr->op == TokenType::GreaterGreater;
-        type = BuiltinTypeSemantics::PromoteIntegralOperands(type, shift ? nullptr : right);
+        type = BuiltinTypeSemantics::PromoteIntegralOperands(type, shift ? nullptr : rhs.type);
         if(!type->isSigned){
-            lhsVal = ConvertIntegralConstant(lhsVal, *type);
+            outVal = ConvertIntegralConstant(outVal, *type);
             if(!shift)
-                rhsVal = ConvertIntegralConstant(rhsVal, *type);
+                rhs.integer = ConvertIntegralConstant(rhs.integer, *type);
         }
-        if(!TryApplyBinaryConstantOp(expr->op, lhsVal, rhsVal, *type, outVal))
+        if(!TryApplyBinaryConstantOp(expr->op, outVal, rhs.integer, *type, outVal))
             return false;
         if(OperatorSemantics::IsBoolReturnOperatorToken(expr->op))
             type = BuiltinTypeSemantics::FindBuiltinScalarType("b8");
@@ -386,26 +520,15 @@ namespace __hidden_adhd_const_eval{
     }
     case ExprKind::Call:
     case ExprKind::Cast:{
-        const Expr* operand = expr->lhs;
-        if(expr->kind == ExprKind::Call){
-            if(!expr->lhs || expr->lhs->kind != ExprKind::Identifier || !expr->callTemplateArgs.empty() || expr->arguments.size() > 1u)
-                return false;
-            const MStringView name = symbols.resolveBaseTypeName(expr->lhs->text);
-            if(!BuiltinTypeSemantics::IsIntegralOrBoolScalarType(name))
-                return false;
-            type = BuiltinTypeSemantics::FindBuiltinScalarType(name);
-            if(expr->arguments.empty()){
-                outVal = 0;
-                return true;
-            }
-            operand = expr->arguments[0];
-        }
-        else
-            type = IntegralCastType(expr->targetType, symbols);
-        if(!type || !TryEvaluateExprConstant(operand, symbols, depth + 1u, contextEnum, outVal))
+        const b8 call = expr->kind == ExprKind::Call;
+        const auto* target = call ? ScalarConstructorType(expr, symbols) : ScalarCastType(expr->targetType, symbols);
+        if(!target)
             return false;
-        outVal = ConvertIntegralConstant(outVal, *type);
-        return true;
+        if(call && expr->arguments.empty()){
+            out = { target };
+            return true;
+        }
+        return evaluate(call ? expr->arguments[0] : expr->lhs, out) && out.convert(target);
     }
     default:
         return false;
@@ -422,80 +545,29 @@ namespace __hidden_adhd_const_eval{
 
 
 b8 TryEvaluateExprConstant(const Expr* expr, const SymbolTable& symbols, const u32 depth, const EnumDecl* contextEnum, i64& outVal)noexcept{
-    const BuiltinScalarTypeInfo* type = nullptr;
-    return __hidden_adhd_const_eval::TryEvaluateIntegral(expr, symbols, depth, contextEnum, outVal, type);
+    __hidden_adhd_const_eval::ScalarConstant value;
+    if(!__hidden_adhd_const_eval::TryEvaluateScalar(expr, symbols, depth, contextEnum, value) || value.type->isFloat)
+        return false;
+    outVal = value.integer;
+    return true;
 }
 
 b8 TryEvaluateLaunchInteger(const Expr* expr, const SymbolTable& symbols, const MStringView baseType, GpuSpanDetail::LaunchInteger& outVal)noexcept{
-    i64 value = 0;
-    const BuiltinScalarTypeInfo* info = nullptr;
-    if(!__hidden_adhd_const_eval::TryEvaluateIntegral(expr, symbols, 0u, nullptr, value, info))
+    __hidden_adhd_const_eval::ScalarConstant value;
+    if(!__hidden_adhd_const_eval::TryEvaluateScalar(expr, symbols, 0u, nullptr, value))
         return false;
-    if(!info->isInteger || (!baseType.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(baseType)))
+    if(!value.type->isInteger || (!baseType.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(baseType)))
         return false;
-    outVal = { static_cast<u64>(value), info->isSigned && value < 0 };
+    outVal = { static_cast<u64>(value.integer), value.type->isSigned && value.integer < 0 };
     return true;
 }
 
 b8 TryEvaluateFloatExprConstant(const Expr* const expr, const SymbolTable& symbols, const u32 depth, f64& outVal)noexcept{
-    if(!expr || depth > 16u)
+    __hidden_adhd_const_eval::ScalarConstant value;
+    if(!__hidden_adhd_const_eval::TryEvaluateScalar(expr, symbols, depth, nullptr, value))
         return false;
-    if(expr->kind == ExprKind::FloatLiteral || expr->kind == ExprKind::DoubleLiteral || expr->kind == ExprKind::HalfLiteral)
-        return __hidden_adhd_const_eval::TryParseFloatLiteralConstant(expr->text, outVal);
-    const BuiltinScalarTypeInfo* integral = nullptr;
-    i64 value = 0;
-    if(__hidden_adhd_const_eval::TryEvaluateIntegral(expr, symbols, depth, nullptr, value, integral)){
-        outVal = integral->isSigned ? static_cast<f64>(value) : static_cast<f64>(static_cast<u64>(value));
-        return true;
-    }
-    if(expr->kind == ExprKind::Unary && !expr->isPostfix){
-        f64 inner = 0.0;
-        if(!TryEvaluateFloatExprConstant(expr->lhs ? expr->lhs : expr->rhs, symbols, depth + 1u, inner))
-            return false;
-        if(expr->op == TokenType::Plus){ outVal = inner; return true; }
-        if(expr->op == TokenType::Minus){ outVal = -inner; return true; }
-        return false;
-    }
-    if(expr->kind == ExprKind::Binary){
-        f64 lhs = 0.0;
-        f64 rhs = 0.0;
-        if(!TryEvaluateFloatExprConstant(expr->lhs, symbols, depth + 1u, lhs) || !TryEvaluateFloatExprConstant(expr->rhs, symbols, depth + 1u, rhs))
-            return false;
-        if(expr->op == TokenType::Plus) outVal = lhs + rhs;
-        else if(expr->op == TokenType::Minus) outVal = lhs - rhs;
-        else if(expr->op == TokenType::Star) outVal = lhs * rhs;
-        else if(expr->op == TokenType::Slash){
-            if(rhs == 0.0)
-                return false;
-            outVal = lhs / rhs;
-        }
-        else
-            return false;
-        return std::isfinite(outVal);
-    }
-    if(expr->kind == ExprKind::Cast){
-        if(__hidden_adhd_const_eval::IntegralCastType(expr->targetType, symbols))
-            return false;
-        return TryEvaluateFloatExprConstant(expr->lhs, symbols, depth + 1u, outVal);
-    }
-    if(expr->kind == ExprKind::Identifier || expr->kind == ExprKind::ScopeAccess){
-        const Stmt* gc = nullptr;
-        if(expr->kind == ExprKind::Identifier){
-            gc = symbols.findGlobalConstant(expr->text);
-        }
-        else if(expr->scopeChain.size() >= 2u || expr->hasLeadingScope){
-            const MStringView qual = SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr->scopeChain.data(), expr->scopeChain.size() - 1u), expr->hasLeadingScope, symbols.arena());
-            gc = symbols.findGlobalConstantQualified(qual, expr->scopeChain.back());
-        }
-        if(gc && gc->isConst && !gc->isSpecConst && gc->expr){
-            const TypeRef* effType = (gc->varType && !gc->varType->isAuto) ? gc->varType : gc->inferredAutoType;
-            const TypeRef* unw = effType ? symbols.unwrapTypeAlias(effType) : nullptr;
-            const MStringView baseType = symbols.resolveBaseTypeName(unw ? unw->name : (effType ? effType->name : MStringView{}));
-            if(BuiltinTypeSemantics::IsFloatScalarType(baseType) || BuiltinTypeSemantics::IsIntegerScalarType(baseType))
-                return TryEvaluateFloatExprConstant(gc->expr, symbols, depth + 1u, outVal);
-        }
-    }
-    return false;
+    outVal = value.numericValue<f64>();
+    return true;
 }
 
 b8 IsBoolValuedConstExpr(const Expr* const expr, const SymbolTable& symbols)noexcept{
@@ -514,48 +586,15 @@ b8 IsBoolValuedConstExpr(const Expr* const expr, const SymbolTable& symbols)noex
         return symbols.resolveBaseTypeName(unw ? unw->name : expr->targetType->name) == "b8";
     }
     if(expr->kind == ExprKind::Identifier || expr->kind == ExprKind::ScopeAccess){
-        const Stmt* gc = nullptr;
-        if(expr->kind == ExprKind::Identifier){
-            gc = symbols.findGlobalConstant(expr->text);
-        }
-        else if(expr->scopeChain.size() >= 2u || expr->hasLeadingScope){
-            const MStringView qual = SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr->scopeChain.data(), expr->scopeChain.size() - 1u), expr->hasLeadingScope, symbols.arena());
-            gc = symbols.findGlobalConstantQualified(qual, expr->scopeChain.back());
-        }
-        if(gc && gc->isConst){
-            const TypeRef* effType = (gc->varType && !gc->varType->isAuto) ? gc->varType : gc->inferredAutoType;
-            const TypeRef* unw = effType ? symbols.unwrapTypeAlias(effType) : nullptr;
-            const MStringView base = symbols.resolveBaseTypeName(unw ? unw->name : (effType ? effType->name : MStringView{}));
-            return base == "b8";
-        }
+        const auto* global = symbols.findGlobalConstantRef(*expr);
+        const auto* type = __hidden_adhd_const_eval::GlobalConstantType(global, symbols);
+        return type && BuiltinTypeSemantics::IsBoolScalarType(type->adhdName);
     }
     return false;
 }
 
 b8 IsConcreteConstTemplateArgExpr(const Expr* const expr, const SymbolTable& symbols, const u32 depth)noexcept{
-    if(!expr || depth > 16u)
-        return false;
-    i64 dummyVal = 0;
-    if(TryEvaluateExprConstant(expr, symbols, depth, nullptr, dummyVal))
-        return true;
-    switch(expr->kind){
-    case ExprKind::Identifier:{
-        const Stmt* globalConst = symbols.findGlobalConstant(expr->text);
-        return (globalConst && !globalConst->isSpecConst && __hidden_adhd_const_eval::IsValidConstTemplateArgGlobal(globalConst, symbols)) || FindBuiltinGlobalConstant(expr->text) != nullptr;
-    }
-    case ExprKind::ScopeAccess:
-        return IsValidScopedEnumTemplateArg(expr, symbols);
-    case ExprKind::Unary:
-        if(expr->isPostfix)
-            return false;
-        return IsConcreteConstTemplateArgExpr(expr->lhs ? expr->lhs : expr->rhs, symbols, depth + 1u);
-    case ExprKind::Binary:
-        return IsConcreteConstTemplateArgExpr(expr->lhs, symbols, depth + 1u) && IsConcreteConstTemplateArgExpr(expr->rhs, symbols, depth + 1u);
-    case ExprKind::Cast:
-        return IsConcreteConstTemplateArgExpr(expr->lhs, symbols, depth + 1u);
-    default:
-        return false;
-    }
+    return IsValidConstTemplateArgExpr(expr, nullptr, nullptr, symbols, depth);
 }
 
 b8 AreConstantTemplateArgsEquivalent(const Expr* const a, const Expr* const b, const SymbolTable& symbols)noexcept{
@@ -648,30 +687,20 @@ b8 HasDependentConstTemplateParam(const Expr* const expr, const ClassDecl* const
     }
 }
 
-b8 IsValidConstTemplateArgExpr(const Expr* const expr, const ClassDecl* const ownerClass, const MethodDecl* const method, const SymbolTable& symbols, const u32 depth)noexcept{
+b8 IsValidConstTemplateArgExpr(const Expr* const expr, const ClassDecl* const ownerClass, const MethodDecl* const method, const SymbolTable& symbols, const u32 depth, b8* outDeferred)noexcept{
     if(!expr || depth > 16u)
         return false;
-    if(IsConcreteConstTemplateArgExpr(expr, symbols))
-        return true;
-    switch(expr->kind){
-    case ExprKind::Identifier:
-        return HasConstValueTemplateParam(ownerClass, method, expr->text);
-    case ExprKind::Unary:
-        if(expr->isPostfix)
-            return false;
-        return IsValidConstTemplateArgExpr(expr->lhs ? expr->lhs : expr->rhs, ownerClass, method, symbols, depth + 1u);
-    case ExprKind::Binary:
-        return IsValidConstTemplateArgExpr(expr->lhs, ownerClass, method, symbols, depth + 1u) && IsValidConstTemplateArgExpr(expr->rhs, ownerClass, method, symbols, depth + 1u);
-    case ExprKind::Cast:
-        return IsValidConstTemplateArgExpr(expr->lhs, ownerClass, method, symbols, depth + 1u);
-    default:
-        return false;
-    }
+    __hidden_adhd_const_eval::ScalarConstant value;
+    if(__hidden_adhd_const_eval::TryEvaluateScalar(expr, symbols, depth, nullptr, value, outDeferred))
+        return !value.type->isFloat;
+    return __hidden_adhd_const_eval::IsConstantOperand(expr, ownerClass, method, symbols, depth);
 }
 
-b8 NormalizeConstantTemplateArg(TypeArg& arg, MetaArena& arena, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SymbolTable& symbols){
+b8 NormalizeConstantTemplateArg(TypeArg& arg, MetaArena& arena, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SymbolTable& symbols, b8* outDeferred){
+    if(outDeferred)
+        *outDeferred = false;
     if(arg.constantExpr)
-        return IsValidConstTemplateArgExpr(arg.constantExpr, enclosingClass, enclosingMethod, symbols);
+        return IsValidConstTemplateArgExpr(arg.constantExpr, enclosingClass, enclosingMethod, symbols, 0u, outDeferred);
     if(!arg.type || arg.type->refMode != ParamPassingMode::None || !arg.type->templateArgs.empty() || arg.type->isFuncType)
         return false;
     const MStringView name = arg.type->name;
@@ -685,7 +714,7 @@ b8 NormalizeConstantTemplateArg(TypeArg& arg, MetaArena& arena, const ClassDecl*
             scopedCandidate->span = arg.type->span;
             scopedCandidate->scopeChain.push_back(scopeHead);
             scopedCandidate->scopeChain.push_back(scopeMember);
-            if(IsValidConstTemplateArgExpr(scopedCandidate, enclosingClass, enclosingMethod, symbols)){
+            if(IsValidConstTemplateArgExpr(scopedCandidate, enclosingClass, enclosingMethod, symbols, 0u, outDeferred)){
                 arg.constantExpr = scopedCandidate;
                 arg.type = nullptr;
                 return true;
@@ -699,7 +728,7 @@ b8 NormalizeConstantTemplateArg(TypeArg& arg, MetaArena& arena, const ClassDecl*
         return true;
     }
     Expr* candidate = MakeIdentifierExpr(arena, name, arg.type->span);
-    if(IsValidConstTemplateArgExpr(candidate, enclosingClass, enclosingMethod, symbols)){
+    if(IsValidConstTemplateArgExpr(candidate, enclosingClass, enclosingMethod, symbols, 0u, outDeferred)){
         arg.constantExpr = candidate;
         arg.type = nullptr;
         return true;

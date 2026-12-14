@@ -28,8 +28,22 @@ namespace SpirvEntryPointLookupResult{
 };
 
 
+struct SpirvShaderFeatures{
+    b8 shaderFloat64 = false;
+    b8 shaderInt8 = false;
+    b8 storageBuffer8BitAccess = false;
+    b8 uniformAndStorageBuffer8BitAccess = false;
+    b8 uniformAndStorageBuffer16BitAccess = false;
+    b8 storagePushConstant8 = false;
+    b8 storagePushConstant16 = false;
+
+
+    [[nodiscard]] AStringView missingFrom(const SpirvShaderFeatures& enabled)const noexcept;
+};
+
+
 [[nodiscard]] b8 IsValidSpirvModuleWords(Span<const u32> words)noexcept;
-[[nodiscard]] b8 ValidateAndNormalizeSpirvModule(Span<u32> words, b8& requiresFloat64)noexcept;
+[[nodiscard]] b8 ValidateAndNormalizeSpirvModule(Span<u32> words, SpirvShaderFeatures& required)noexcept;
 
 [[nodiscard]] Expected<AStringView, SpirvEntryPointLookupResult::Enum> ResolveSpirvEntryPointName(Span<const u32> words, AStringView entryName, ShaderType::Mask shaderType)noexcept;
 

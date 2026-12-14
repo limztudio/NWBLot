@@ -916,12 +916,15 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
     PartitionedUnitDecls decls(m_arena);
     PartitionUnitDeclarations(unit, m_symbols, m_arena, decls);
 
-    HashSet<const Stmt*, MetaArena> runtimeGlobals(m_arena);
+    GlobalInitializerAnalysis initializers(m_arena, m_symbols, GlobalInitializerAnalysis::Cpp);
+    HashSet<const Stmt*, MetaArena> pendingClassConstants(m_arena);
+    for(const Stmt* c : decls.postClassConsts)
+        pendingClassConstants.insert(c);
     const auto emitGlobalConstBucket = [&](const Span<const Stmt* const> bucket){
         b8 any = false;
         for(const Stmt* c : bucket){
             if(c && !c->isGpuOnly){
-                emitGlobalConstDecl(out, *c, runtimeGlobals);
+                emitGlobalConstDecl(out, *c, initializers);
                 any = true;
             }
         }
@@ -1019,7 +1022,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         return false;
     };
 
-    const b8 emitFreeFnPrototypesEarly = !unit.classes.empty() || unit.freeFunctions.size() > 1u;
+    const b8 emitFreeFnPrototypesEarly = !unit.classes.empty() || !decls.postClassConsts.empty() || unit.freeFunctions.size() > 1u;
     MVector<u8> freeFnPrototypeEmitted(unit.freeFunctions.size(), 0u, m_arena);
     if(emitFreeFnPrototypesEarly){
         for(usize fnIdx = 0u; fnIdx < unit.freeFunctions.size(); ++fnIdx){
@@ -1170,8 +1173,17 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             const ClassDecl* classDecl = sortedLocalClasses[idx];
             if(!classDecl)
                 continue;
-            if(!classDecl->isGpuOnly)
+            if(!classDecl->isGpuOnly){
+                if(!pendingClassConstants.empty()){
+                    MVector<const Stmt*> constants(m_arena);
+                    declarationDependencies.collectInitializerDependencies(*classDecl, constants);
+                    for(const Stmt* c : constants){
+                        if(!c->isGpuOnly && pendingClassConstants.erase(c))
+                            emitGlobalConstDecl(out, *c, initializers);
+                    }
+                }
                 emitClassDecl(out, *classDecl);
+            }
             localClassReady[idx] = 1u;
             emitReadyInstantiations();
             emitReadyDeferredFreeFns(
@@ -1186,7 +1198,12 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         }
     }
 
-    emitGlobalConstBucket(Span<const Stmt* const>(decls.postClassConsts.data(), decls.postClassConsts.size()));
+    for(const Stmt* c : decls.postClassConsts){
+        if(c && !c->isGpuOnly && pendingClassConstants.find(c) != pendingClassConstants.end())
+            emitGlobalConstDecl(out, *c, initializers);
+    }
+    if(!pendingClassConstants.empty())
+        out.append("\r\n\r\n");
 
     const Span<const ClassTemplateInstantiation* const> allClassInstantiations(
         unit.templateInstantiations.data(),
@@ -1283,7 +1300,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             }
             for(const Stmt* gc : unit.globalConstants){
                 if(gc && gc->isImported && !gc->isExtern && !gc->isGpuOnly && gc->cppNamespace == injNs)
-                    emitGlobalConstDecl(out, *gc, runtimeGlobals);
+                    emitGlobalConstDecl(out, *gc, initializers);
             }
             for(const TypeAliasDecl* ta : unit.typeAliases){
                 if(ta && ta->isImported && !ta->isExtern && !ta->isGpuOnly && ta->cppNamespace == injNs)

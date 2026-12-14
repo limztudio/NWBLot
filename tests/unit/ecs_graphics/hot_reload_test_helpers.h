@@ -438,6 +438,8 @@ inline void RecordAdhdAdapterProperties(Core::Alloc::GlobalArena& arena, const C
         return;
     record("suite_sha256", NWB_ADHD_HARDWARE_INPUT_SHA256);
     recordNumber("wave_size", graphics->queryWaveLaneCount());
+    recordNumber("shader_int8", graphics->queryFeatureSupport(Core::Feature::ShaderInt8));
+    recordNumber("storage_buffer_8bit", graphics->queryFeatureSupport(Core::Feature::StorageBuffer8BitAccess));
     recordNumber("shader_float64", graphics->queryFeatureSupport(Core::Feature::ShaderFloat64));
 
     const AdhdDispatchProfile& profile = graphics->adhdDispatchProfile();

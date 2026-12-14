@@ -150,7 +150,8 @@ b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> param
         const TemplateParamDecl& param = params[i];
         TypeArg& arg = args[i];
         if(param.constValueType){
-            if(!NormalizeConstantTemplateArg(arg, m_arena, enclosingClass, enclosingMethod, m_symbols)){
+            b8 deferred = false;
+            if(!NormalizeConstantTemplateArg(arg, m_arena, enclosingClass, enclosingMethod, m_symbols, &deferred)){
                 reportError(errors, span, "expected constant value argument for template value parameter");
                 ok = false;
                 continue;
@@ -158,7 +159,8 @@ b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> param
             const Expr* const cexpr = arg.constantExpr;
             const MStringView paramConstBase = m_symbols.resolveBaseTypeName(param.constValueType->name);
             const b8 isBool = IsBoolValuedConstExpr(cexpr, m_symbols);
-            if(BuiltinTypeSemantics::IsBoolScalarType(paramConstBase) && !isBool && !HasDependentConstTemplateParam(cexpr, enclosingClass, enclosingMethod)){
+            const b8 dependent = HasDependentConstTemplateParam(cexpr, enclosingClass, enclosingMethod);
+            if(BuiltinTypeSemantics::IsBoolScalarType(paramConstBase) && !isBool && !dependent){
                 reportError(errors, span, "expected boolean constant value argument for 'const b8' template parameter");
                 ok = false;
             }
@@ -166,19 +168,29 @@ b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> param
                 reportError(errors, span, "cannot pass boolean constant for non-'b8' template value parameter");
                 ok = false;
             }
-            else if(const EnumDecl* expectedEnum = m_symbols.findEnum(paramConstBase)){
-                const EnumDecl* argEnum = nullptr;
-                if(IsValidScopedEnumTemplateArg(cexpr, m_symbols, &argEnum) && argEnum != expectedEnum){
-                    reportError(errors, span, "enum/flag template value argument does not match template parameter type");
+            else if(dependent || deferred)
+                continue;
+            else if(const auto* type = BuiltinTypeSemantics::FindBuiltinScalarType(paramConstBase); type && type->isInteger){
+                GpuSpanDetail::LaunchInteger value;
+                if(!TryEvaluateLaunchInteger(cexpr, m_symbols, {}, value)){
+                    reportError(errors, span, "integer template argument must evaluate to compile-time integer value");
+                    ok = false;
+                }
+                else if(!value.fits(type->minIntValue, static_cast<u64>(type->maxIntValue))){
+                    reportError(errors, span, "integer template argument does not fit its declared type");
                     ok = false;
                 }
             }
-            else if(const auto* type = BuiltinTypeSemantics::FindBuiltinScalarType(paramConstBase); type && type->isInteger){
-                GpuSpanDetail::LaunchInteger value;
-                if(!HasDependentConstTemplateParam(cexpr, enclosingClass, enclosingMethod)
-                    && TryEvaluateLaunchInteger(cexpr, m_symbols, {}, value)
-                    && !value.fits(type->minIntValue, static_cast<u64>(type->maxIntValue))){
-                    reportError(errors, span, "integer template argument does not fit its declared type");
+            else{
+                const EnumDecl* expectedEnum = m_symbols.findEnum(paramConstBase);
+                const EnumDecl* argEnum = nullptr;
+                i64 value = 0;
+                if(expectedEnum && IsValidScopedEnumTemplateArg(cexpr, m_symbols, &argEnum) && argEnum != expectedEnum){
+                    reportError(errors, span, "enum/flag template value argument does not match template parameter type");
+                    ok = false;
+                }
+                else if((expectedEnum || isBool) && !TryEvaluateExprConstant(cexpr, m_symbols, value)){
+                    reportError(errors, span, "template argument must evaluate to compile-time boolean or enum value");
                     ok = false;
                 }
             }

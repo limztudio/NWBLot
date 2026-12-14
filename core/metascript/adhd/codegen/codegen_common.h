@@ -32,6 +32,46 @@ inline constexpr usize s_AdhdEmitReserveBytes = 4096u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class GlobalInitializerAnalysis final{
+public:
+    enum Target : u8{ Cpp, Slang };
+    enum Kind : u8{ Constant, Runtime, Scoped };
+
+
+public:
+    GlobalInitializerAnalysis(MetaArena& arena, const SymbolTable& symbols, const Target target)noexcept
+        : m_symbols(symbols)
+        , m_target(target)
+        , m_kinds(arena)
+        , m_classes(arena)
+    {}
+
+    [[nodiscard]] Kind classify(const Stmt& decl);
+
+
+private:
+    struct ClassInit{
+        const ClassDecl* cls;
+        const TypeRef* instance;
+        b8 runtime;
+    };
+
+    [[nodiscard]] b8 classNeedsRuntime(const ClassDecl& cls, const TypeRef* instance);
+    [[nodiscard]] Kind classifyExpr(const Expr* expr);
+    [[nodiscard]] Kind classifyInitializer(const Expr* expr, Span<const Expr* const> args);
+
+
+private:
+    const SymbolTable& m_symbols;
+    Target m_target;
+    HashMap<const Stmt*, Kind, MetaArena> m_kinds;
+    MVector<ClassInit> m_classes;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 struct PartitionedUnitDecls{
     HashMap<MStringView, u8, MetaArena, MStringViewHash> localAliasNames;
     HashMap<MStringView, u8, MetaArena, MStringViewHash> localClassNames;

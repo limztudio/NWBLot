@@ -208,7 +208,48 @@ void DeclarationDependencyAnalyzer::sortClassesTopologically(const Span<const Cl
             if(field && field->type)
                 visitValueTypeSymbols(visitValueTypeSymbols, *field->type, 0u, visitIdx);
         }
+        MVector<const Stmt*> constants(m_arena);
+        MVector<const TypeRef*> types(m_arena);
+        collectInitializerDependencies(cur, constants, &types);
+        for(const TypeRef* type : types)
+            visitValueTypeSymbols(visitValueTypeSymbols, *type, 0u, visitIdx);
     });
+}
+
+void DeclarationDependencyAnalyzer::collectInitializerDependencies(
+    const ClassDecl& cls,
+    MVector<const Stmt*>& outConstants,
+    MVector<const TypeRef*>* const outTypes
+)const{
+    HashSet<const Stmt*, MetaArena> visited(m_arena);
+    const auto visit = [&](const auto& self, const Expr* expr) -> void{
+        if(!expr)
+            return;
+        if(const Stmt* c = m_symbols.findGlobalConstantRef(*expr); c && !c->isImported && !c->isExtern && visited.insert(c).second){
+            self(self, c->expr);
+            for(const Expr* arg : c->arguments)
+                self(self, arg);
+            outConstants.push_back(c);
+            const TypeRef* type = c->varType && !c->varType->isAuto ? c->varType : c->inferredAutoType;
+            if(outTypes && type)
+                outTypes->push_back(type);
+        }
+        if(outTypes && expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::Identifier){
+            if(const TypeRef* type = m_symbols.classConstructorType(*expr))
+                outTypes->push_back(type);
+        }
+        self(self, expr->lhs);
+        self(self, expr->rhs);
+        for(const Expr* arg : expr->arguments)
+            self(self, arg);
+    };
+    for(const FieldDecl* field : cls.fields){
+        if(!field)
+            continue;
+        visit(visit, field->defaultExpr);
+        for(const Expr* arg : field->ctorArgs)
+            visit(visit, arg);
+    }
 }
 
 

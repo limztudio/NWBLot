@@ -280,6 +280,10 @@ public:
     void runGarbageCollection();
     [[nodiscard]] b8 queryFeatureSupport(Feature::Enum feature)const noexcept;
     [[nodiscard]] b8 supportsShaderFloat64()const noexcept{ return queryFeatureSupport(Feature::ShaderFloat64); }
+    [[nodiscard]] b8 supportsShaderInt8()const noexcept{ return queryFeatureSupport(Feature::ShaderInt8); }
+    [[nodiscard]] b8 supportsStorageBuffer8BitAccess()const noexcept{ return queryFeatureSupport(Feature::StorageBuffer8BitAccess); }
+    [[nodiscard]] b8 supportsUniformAndStorageBuffer8BitAccess()const noexcept{ return queryFeatureSupport(Feature::UniformAndStorageBuffer8BitAccess); }
+    [[nodiscard]] b8 supportsUniformAndStorageBuffer16BitAccess()const noexcept{ return queryFeatureSupport(Feature::UniformAndStorageBuffer16BitAccess); }
     [[nodiscard]] WaveLaneCountRange getWaveLaneCounts()const noexcept;
     [[nodiscard]] u64 getMaxStorageBufferRange()const noexcept;
     [[nodiscard]] FormatSupport::Mask queryFormatSupport(Format::Enum format)noexcept;

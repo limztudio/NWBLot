@@ -17,7 +17,8 @@ else:
 ADAPTER = {
     "adapter_name": "Synthetic GPU", "vendor_id": 42, "device_id": 32,
     "driver_name": "Test driver", "driver_id": 8, "driver_version": 4294967295,
-    "software": 0, "translation": 0, "uuid": "0123456789abcdef" * 2, "luid": "", "wave_size": 32, "shader_float64": 0,
+    "software": 0, "translation": 0, "uuid": "0123456789abcdef" * 2, "luid": "", "wave_size": 32,
+    "shader_float64": 0, "shader_int8": 0, "storage_buffer_8bit": 0,
 }
 PASS = "70,70,71,70,1,70,9999/100,100,100,100,100,100,100"
 FAIL = "71,71,71,71,70,70,70/100,100,100,100,100,100,100"
@@ -64,7 +65,7 @@ class HardwareTests(unittest.TestCase):
                 values["adapter_count"] = len(self.devices)
                 for index, fields in enumerate(self.devices):
                     for name, value in fields.items():
-                        if name not in ("wave_size", "shader_float64"):
+                        if name not in ("wave_size", *hardware.NUMERIC_FEATURES):
                             values[f"adapter_{index}_{name}"] = value
             elif self.devices:
                 values.update(self.devices[int(self.adapter_indices[-1])])
@@ -237,6 +238,31 @@ class HardwareTests(unittest.TestCase):
         self.invoke("--summarize", path, error="invalid shader_float64_verified")
         self.adapters = dict.fromkeys(hardware.PARITY_CASES, {"shader_float64": 1, "translation": 1})
         self.invoke(*args, "--require-f64", error="no native GPU verified double precision")
+
+    def test_byte_execution_requires_the_reported_features(self):
+        args = ("--executable", self.directory / "fake.exe")
+        features = dict.fromkeys(hardware.NUMERIC_FEATURES, 1)
+        self.adapters = {case: dict(features) for case in hardware.PARITY_CASES}
+        self.verified = "1"
+        self.adapters[hardware.NUMERIC_PARITY]["byte_storage_verified"] = "1"
+        self.invoke(*args, error="shader_int8_verified")
+        self.adapters[hardware.INTEGER_PARITY]["shader_int8_verified"] = "1"
+        self.invoke(*args, error="byte_float64_verified")
+        self.adapters[hardware.NUMERIC_PARITY]["byte_float64_verified"] = "1"
+        lane = self.invoke(*args)
+        self.assertTrue(all(lane[key] for key in hardware.VERIFICATIONS))
+        lane["byte_storage_verified"] = False
+        path = self.directory / "forged.json"
+        path.write_text(json.dumps(lane), encoding="utf-8")
+        self.invoke("--summarize", path, error="invalid byte_storage_verified")
+        for adapter in self.adapters.values():
+            adapter["storage_buffer_8bit"] = 0
+        self.invoke(*args, error="byte_storage_verified")
+        del self.adapters[hardware.NUMERIC_PARITY]["byte_storage_verified"]
+        del self.adapters[hardware.NUMERIC_PARITY]["byte_float64_verified"]
+        lane = self.invoke(*args)
+        self.assertTrue(lane["shader_int8_verified"])
+        self.assertFalse(lane["byte_storage_verified"] or lane["byte_float64_verified"])
 
     def test_graph_runtime_coverage_is_required(self):
         case = "EcsGraphics.Group2CpuGpuScopeAndRuntimeTracking"

@@ -811,6 +811,37 @@ MethodDecl* SymbolTable::findUniqueFreeFunction(const MStringView name, b8& outA
     return function;
 }
 
+const TypeRef* SymbolTable::classConstructorType(const Expr& call)const{
+    if(call.kind != ExprKind::Call || !call.lhs || call.lhs->kind != ExprKind::Identifier
+        || call.isBuiltinCall || (call.resolvedCallee && !call.resolvedCallee->isConstructor))
+        return nullptr;
+    const MStringView name = call.lhs->text;
+    if(!findClass(resolveBaseTypeName(name)))
+        return nullptr;
+    if(call.cachedTypeRef)
+        return unwrapTypeAlias(call.cachedTypeRef);
+    TypeRef* constructed = AllocateAstNode<TypeRef>(m_arena);
+    constructed->name = name;
+    constructed->templateArgs = call.callTemplateArgs;
+    return unwrapTypeAlias(constructed);
+}
+
+const Stmt* SymbolTable::findGlobalConstantRef(const Expr& e)const noexcept{
+    if(e.kind == ExprKind::Identifier && !e.isBuiltinConstant)
+        return findGlobalConstant(e.text);
+    if(e.kind == ExprKind::ScopeAccess && !e.scopeChain.empty()){
+        if(e.scopeChain.size() == 1u && !e.hasLeadingScope)
+            return findGlobalConstant(e.scopeChain[0]);
+        const MStringView qual = SymbolTable::JoinScopeQualifier(
+            Span<const MStringView>(e.scopeChain.data(), e.scopeChain.size() - 1u),
+            e.hasLeadingScope,
+            m_arena
+        );
+        return findGlobalConstantQualified(qual, e.scopeChain.back());
+    }
+    return nullptr;
+}
+
 Stmt* SymbolTable::findGlobalConstant(const MStringView name)const noexcept{
     return findGlobalConstantQualified({}, name);
 }

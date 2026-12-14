@@ -5203,6 +5203,14 @@ public:
     explicit AdhdComputeLaunch(Command& cmd)noexcept{
         if constexpr(Kernel::s_NeedsFloat64 && requires{ cmd.graphics().getDevice().supportsShaderFloat64(); })
             m_requiresCpu = !cmd.graphics().getDevice().supportsShaderFloat64();
+        if constexpr(Kernel::s_NeedsInt8 && requires{ cmd.graphics().getDevice().supportsShaderInt8(); })
+            m_requiresCpu |= !cmd.graphics().getDevice().supportsShaderInt8();
+        if constexpr(Kernel::s_NeedsStorageBuffer8BitAccess && requires{ cmd.graphics().getDevice().supportsStorageBuffer8BitAccess(); })
+            m_requiresCpu |= !cmd.graphics().getDevice().supportsStorageBuffer8BitAccess();
+        if constexpr(Kernel::s_NeedsUniformAndStorageBuffer8BitAccess && requires{ cmd.graphics().getDevice().supportsUniformAndStorageBuffer8BitAccess(); })
+            m_requiresCpu |= !cmd.graphics().getDevice().supportsUniformAndStorageBuffer8BitAccess();
+        if constexpr(Kernel::s_NeedsUniformAndStorageBuffer16BitAccess && requires{ cmd.graphics().getDevice().supportsUniformAndStorageBuffer16BitAccess(); })
+            m_requiresCpu |= !cmd.graphics().getDevice().supportsUniformAndStorageBuffer16BitAccess();
         if constexpr(Kernel::s_NeedsNativeWaveSize){
             m_waveSize = WaveSize(cmd);
             m_cpuAllowed = m_waveSize == 4u || m_waveSize == 8u || m_waveSize == 16u || m_waveSize == 32u || m_waveSize == 64u;

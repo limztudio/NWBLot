@@ -140,6 +140,8 @@ public:
     [[nodiscard]] MethodDecl* findFreeFunction(MStringView name, const usize* preferredArgCount = nullptr, Span<const MStringView> argTypeNames = {}, Span<const u8> argIsMut = {})const noexcept;
     void collectFreeFunctionOverloads(MStringView name, MVector<MethodDecl*>& outMethods)const;
     [[nodiscard]] MethodDecl* findUniqueFreeFunction(MStringView name, b8& outAmbiguous)const noexcept;
+    [[nodiscard]] const TypeRef* classConstructorType(const Expr& call)const;
+    [[nodiscard]] const Stmt* findGlobalConstantRef(const Expr& expr)const noexcept;
     [[nodiscard]] Stmt* findGlobalConstant(MStringView name)const noexcept;
     [[nodiscard]] Stmt* findGlobalConstantQualified(MStringView qualifier, MStringView name, b8* outAmbiguous = nullptr)const noexcept;
     [[nodiscard]] b8 hasMultipleFreeFunctions(MStringView name)const noexcept;

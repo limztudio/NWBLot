@@ -60,6 +60,15 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
 #endif
     ray.TMin = 0.0f;
     ray.TMax = AsFloat(s_FloatMaxBits);
+#if !NWB_CSG_RAY_RETAINED_POSE
+    // Winding needs every positive crossing of this receiver, even beyond the
+    // closest surface. Only clip to a conservative enclosure of the whole mesh.
+    f32x2u segment = f32x2u(0.0f);
+    if(NwbCsgRayReceiverSegment(instance, NwbCsgRayReceiverRoot(instance), worldOrigin, worldDirection, ray.TMin, ray.TMax, segment)){
+        ray.TMin = segment.x;
+        ray.TMax = segment.y;
+    }
+#endif
 
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtCsgInstanceMask, ray);

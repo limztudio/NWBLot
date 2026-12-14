@@ -48,7 +48,7 @@ u32 NwbCsgTryAnalyticCutterInterval(in VectorSingle rayOrigin, in VectorSingle r
 f32 NwbCsgRefineSdfCrossing(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, in f32 lowT, in f32 highT, in b8 entering){
     f32 currentLowT = lowT;
     f32 currentHighT = highT;
-    [unroll] for(u32 refineIndex = 0u; refineIndex < s_ShaderCsgIntervalPeelRefineStepCount; ++refineIndex){
+    [loop] for(u32 refineIndex = 0u; refineIndex < s_ShaderCsgIntervalPeelRefineStepCount; ++refineIndex){
         const f32 midT = (currentLowT + currentHighT) * 0.5f;
         const f32 midDistance = NwbCsgEvaluateDistance(VectorSingle(rayOrigin.xyz, 0.0f) + VectorSingle(rayDirection.xyz, 0.0f) * midT, cutter);
         const b8 midInside = midDistance <= 0.0f;

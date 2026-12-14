@@ -206,6 +206,27 @@ b8 NwbCsgRayBoundsIntersect(in NwbCsgRayInstance instance, in NwbBvhNode root, i
     return NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, boxMin, boxMax, entry);
 }
 
+b8 NwbCsgRayNextReceiver(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut u32 cursor,
+    mut u32 instanceIndex
+){
+    [loop] while(cursor < header.activeReceiverCount){
+        instanceIndex = NwbCsgRayActiveInstance(contextSlot, header, cursor);
+        ++cursor;
+        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, instanceIndex);
+        const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
+        if(NwbCsgRayBoundsIntersect(receiver, root, origin, direction, minimum, maximum))
+            return true;
+    }
+    return false;
+}
+
 b8 NwbCsgRaySameDistance(in f32 first, in f32 second){
     return Abs(first - second) <= s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(first), Abs(second)), s_CsgRayDistanceMagnitudeMin);
 }

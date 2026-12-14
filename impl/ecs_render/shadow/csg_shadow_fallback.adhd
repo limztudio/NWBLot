@@ -254,23 +254,34 @@ VectorHalf NwbCsgShadowRayVisibility(
 #if NWB_LIGHT_SPACE_OCCLUDER == 1
     NwbShadowVisibilityAccumulator accumulator = NwbShadowVisibilityBegin();
 #endif
-    for(u32 index = 0u; index < activeCount; ++index){
-        const u32 instanceIndex = NwbCsgRayActiveInstance(contextSlot, csgHeader, index);
-        if(instanceIndex >= instanceCount)
-            return NwbCsgShadowRayFailure(csgContext, s_ShaderCsgRayFailureTopology);
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
-        const b8 transparent = (material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+    u32 index = 0u;
+    while(index < activeCount){
+        b8 intersects = false;
+        u32 instanceIndex = 0u;
+        NwbCsgRayInstance instance;
+        NwbBvhNode root;
+        while(index < activeCount){
+            instanceIndex = NwbCsgRayActiveInstance(contextSlot, csgHeader, index);
+            ++index;
+            if(instanceIndex >= instanceCount)
+                return NwbCsgShadowRayFailure(csgContext, s_ShaderCsgRayFailureTopology);
+            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+            const b8 transparent = (material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-        if(transparent)
-            continue;
+            if(transparent)
+                continue;
 #else
-        if(!transparent)
-            continue;
+            if(!transparent)
+                continue;
 #endif
-        const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
-        const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
-        if(!NwbCsgRayBoundsIntersect(instance, root, origin3, direction3, minimum, maximum))
-            continue;
+            instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
+            root = NwbCsgRayReceiverRoot(instance);
+            intersects = NwbCsgRayBoundsIntersect(instance, root, origin3, direction3, minimum, maximum);
+            if(intersects)
+                break;
+        }
+        if(!intersects)
+            break;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
 #if NWB_CSG_RAY_HARDWARE
 #if NWB_CSG_RAY_RETAINED_POSE

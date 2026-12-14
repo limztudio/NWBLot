@@ -35,30 +35,26 @@ b8 NwbCausticWalkCsgRefractiveCrossings<T : INwbCausticBoundaryVisitor>(
     mut NwbOpticalTraceResult result
 ){
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
-    [loop] for(u32 index = 0u; index < csgHeader.activeReceiverCount; ++index){
-        const u32 instance = NwbCsgRayActiveInstance(contextSlot, csgHeader, index);
+    u32 cursor = 0u;
+    u32 instance = 0u;
+    [loop] while(NwbCsgRayNextReceiver(contextSlot, csgHeader, origin, direction, minimum, maximum, cursor, instance)){
         const NwbRtInstanceMaterial material = config.instanceMaterials[instance];
         if((material.flags & s_ShaderRtInstanceMaterialFlagRefractive) == 0u)
             continue;
-        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instance);
-        const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
-        if(!NwbCsgRayBoundsIntersect(receiver, root, origin, direction, minimum, maximum))
-            continue;
-#if !NWB_CSG_RAY_HARDWARE
         Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
         u32 crossingCount = 0u;
         b8 closedCrossingsReady = false;
-#endif
         f32 nextMinimum = minimum;
         b8 complete = false;
         [loop] for(u32 crossing = 0u; crossing <= s_ShaderOpticalMaxCandidateEvents; ++crossing){
             if(!NwbOpticalConsumeQuery(config, result))
                 return false;
 #if NWB_CSG_RAY_HARDWARE
-            const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(tlas, contextSlot, config.instanceMaterials.slot, instance, origin, direction, nextMinimum, maximum);
-            result.physicalQueries += geometry.physicalQueries;
+            const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundaryWithCrossings(
+                tlas,
 #else
             const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundaryWithCrossings<s_ShaderCausticSwMeshStackSize>(
+#endif
                 crossings,
                 crossingCount,
                 closedCrossingsReady,
@@ -72,7 +68,6 @@ b8 NwbCausticWalkCsgRefractiveCrossings<T : INwbCausticBoundaryVisitor>(
             );
             const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgBoundaryGeometry(contextSlot, config.instanceMaterials.slot, instance, origin, direction, nextMinimum, maximum, resolution.boundary);
             result.physicalQueries += resolution.physicalQueries;
-#endif
             if(geometry.failure != 0u){
                 if((geometry.failure & s_ShaderCsgRayFailureAmbiguousNormal) != 0u)
                     result.termination = s_ShaderOpticalTerminationAmbiguous;
@@ -102,7 +97,6 @@ NwbCausticHit NwbCausticCsgInstanceClosest(
     in GpuAccelStruct tlas,
 #endif
     in u32 contextSlot,
-    in NwbCsgRayContextHeader csgHeader,
     in u32 materialSlot,
     in u32 instance,
     in VectorSingle origin,
@@ -112,10 +106,6 @@ NwbCausticHit NwbCausticCsgInstanceClosest(
 ){
     NwbCausticHit hit;
     hit.t = maximum;
-    const NwbCsgRayInstance receiver = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instance);
-    const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
-    if(!NwbCsgRayBoundsIntersect(receiver, root, origin, direction, minimum, maximum))
-        return hit;
 #if NWB_CSG_RAY_HARDWARE
     const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(tlas, contextSlot, materialSlot, instance, origin, direction, minimum, maximum);
 #else
@@ -145,12 +135,13 @@ NwbCausticHit NwbCausticCsgClosestAll(
 ){
     NwbCausticHit closest = currentHit;
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
-    for(u32 index = 0u; index < csgHeader.activeReceiverCount; ++index){
-        const u32 instance = NwbCsgRayActiveInstance(contextSlot, csgHeader, index);
+    u32 cursor = 0u;
+    u32 instance = 0u;
+    [loop] while(NwbCsgRayNextReceiver(contextSlot, csgHeader, origin, direction, minimum, closest.t, cursor, instance)){
 #if NWB_CSG_RAY_HARDWARE
-        const NwbCausticHit candidate = NwbCausticCsgInstanceClosest(tlas, contextSlot, csgHeader, materialSlot, instance, origin, direction, minimum, closest.t);
+        const NwbCausticHit candidate = NwbCausticCsgInstanceClosest(tlas, contextSlot, materialSlot, instance, origin, direction, minimum, closest.t);
 #else
-        const NwbCausticHit candidate = NwbCausticCsgInstanceClosest(contextSlot, csgHeader, materialSlot, instance, origin, direction, minimum, closest.t);
+        const NwbCausticHit candidate = NwbCausticCsgInstanceClosest(contextSlot, materialSlot, instance, origin, direction, minimum, closest.t);
 #endif
         if(candidate.failure != 0u)
             return candidate;

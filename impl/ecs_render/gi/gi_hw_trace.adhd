@@ -35,15 +35,14 @@ b8 NwbGiHwWalkCsgReceivers<const b8 occlusionOnly>(
     const u32 contextSlot = slots.csgContext.slot;
     const u32 materialSlot = slots.instanceMaterial.slot;
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
-    for(u32 index = 0u; index < csgHeader.activeReceiverCount; ++index){
-        const u32 instanceIndex = NwbCsgRayActiveInstance(contextSlot, csgHeader, index);
-        const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
-        const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
+    u32 cursor = 0u;
+    u32 instanceIndex = 0u;
+    while(cursor < csgHeader.activeReceiverCount){
         f32 maxDistance = closest.distance;
         if(occlusionOnly)
             maxDistance = maximum;
-        if(!NwbCsgRayBoundsIntersect(instance, root, origin, direction, minimum, maxDistance))
-            continue;
+        if(!NwbCsgRayNextReceiver(contextSlot, csgHeader, origin, direction, minimum, maxDistance, cursor, instanceIndex))
+            break;
         if(occlusionOnly){
             if(NwbGiCsgOccluded(tlas, contextSlot, materialSlot, counterBuffer, instanceIndex, origin, direction, minimum, maximum))
                 return true;

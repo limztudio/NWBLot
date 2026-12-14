@@ -211,12 +211,9 @@ void NwbRayTraceCsgClosestGeometryHit<const u32 StackSize>(
     mut NwbRayTraceGeometryHit closest
 ){
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
-    for(u32 index = 0u; index < csgHeader.activeReceiverCount; ++index){
-        const u32 instanceIndex = NwbCsgRayActiveInstance(contextSlot, csgHeader, index);
-        const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
-        const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
-        if(!NwbCsgRayBoundsIntersect(instance, root, origin, direction, minimum, closest.distance))
-            continue;
+    u32 cursor = 0u;
+    u32 instanceIndex = 0u;
+    [loop] while(NwbCsgRayNextReceiver(contextSlot, csgHeader, origin, direction, minimum, closest.distance, cursor, instanceIndex)){
 #if NWB_CSG_RAY_HARDWARE
         const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(
             tlas,

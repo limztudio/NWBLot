@@ -214,20 +214,18 @@ NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
 #endif
 
 #if NWB_CSG_RAY_HARDWARE
-NwbCsgRayResolution NwbCsgRayResolveBoundary(
+NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings(
     in GpuAccelStruct tlas,
-    in u32 contextSlot,
-    in u32 materialSlot,
-#if NWB_CSG_RAY_RETAINED_POSE
-    in u32 instanceHeapSlot,
-#endif
 #else
 NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
+#endif
     mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     mut u32 crossingCount,
     mut b8 closedCrossingsReady,
     in u32 contextSlot,
     in u32 materialSlot,
+#if NWB_CSG_RAY_RETAINED_POSE
+    in u32 instanceHeapSlot,
 #endif
     in u32 instanceIndex,
     in VectorSingle origin,
@@ -272,19 +270,29 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
     openVisitor.materialSlot = materialSlot;
     openVisitor.instanceIndex = instanceIndex;
 #endif
-#if NWB_CSG_RAY_HARDWARE
-    Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
-    u32 crossingCount = 0u;
-#if NWB_CSG_RAY_RETAINED_POSE
-    const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsHw(tlas, contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
-#else
-    const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsHw(tlas, contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
-#endif
-    result.physicalQueries = collection.physicalQueries;
-    result.boundary.failure = collection.failure;
-#else
     if(!closedCrossingsReady){
         crossingCount = 0u;
+#if NWB_CSG_RAY_HARDWARE
+        const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsHw(
+            tlas,
+            contextSlot,
+            materialSlot,
+#if NWB_CSG_RAY_RETAINED_POSE
+            instanceHeapSlot,
+#endif
+            instanceIndex,
+            range.w,
+            origin,
+            direction,
+            minimum,
+            maximum,
+            cuts,
+            cutCount,
+            crossings,
+            crossingCount,
+            openVisitor
+        );
+#else
         const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsSw<StackSize, NwbCsgRayNearestOpenVisitor>(
             contextSlot,
             materialSlot,
@@ -300,11 +308,11 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
             crossingCount,
             openVisitor
         );
+#endif
         result.physicalQueries = collection.physicalQueries;
         result.boundary.failure = collection.failure;
         closedCrossingsReady = collection.failure == 0u && !openVisitor.hasPositiveOpenEvent;
     }
-#endif
     if(result.boundary.failure != 0u)
         return result;
 
@@ -324,10 +332,17 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
     return result;
 }
 
-#if !NWB_CSG_RAY_HARDWARE
+#if NWB_CSG_RAY_HARDWARE
+NwbCsgRayResolution NwbCsgRayResolveBoundary(
+    in GpuAccelStruct tlas,
+#else
 NwbCsgRayResolution NwbCsgRayResolveBoundary<const u32 StackSize>(
+#endif
     in u32 contextSlot,
     in u32 materialSlot,
+#if NWB_CSG_RAY_RETAINED_POSE
+    in u32 instanceHeapSlot,
+#endif
     in u32 instanceIndex,
     in VectorSingle origin,
     in VectorSingle direction,
@@ -340,12 +355,20 @@ NwbCsgRayResolution NwbCsgRayResolveBoundary<const u32 StackSize>(
     Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
     u32 crossingCount = 0u;
     b8 closedCrossingsReady = false;
+#if NWB_CSG_RAY_HARDWARE
+    return NwbCsgRayResolveBoundaryWithCrossings(
+        tlas,
+#else
     return NwbCsgRayResolveBoundaryWithCrossings<StackSize>(
+#endif
         crossings,
         crossingCount,
         closedCrossingsReady,
         contextSlot,
         materialSlot,
+#if NWB_CSG_RAY_RETAINED_POSE
+        instanceHeapSlot,
+#endif
         instanceIndex,
         origin,
         direction,
@@ -356,7 +379,6 @@ NwbCsgRayResolution NwbCsgRayResolveBoundary<const u32 StackSize>(
 #endif
     );
 }
-#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -419,14 +419,23 @@ b8 NwbCausticBootstrapFiniteOrigin<TBackend : INwbCausticTraceBackend>(
     NwbCausticBoundary boundary;
     f32 tolerance = 0.0f;
     const f32 sourceTolerance = s_OpticsPositionToleranceScale * NwbOpticsPositionUncertainty(origin);
-    if(!backend.collectRefractiveEvents(config, origin, direction, 0.0f, sourceTolerance, false, events, count, boundary, tolerance, result))
-        return false;
-    if(count != 0u){
-        result.termination = s_ShaderOpticalTerminationAmbiguous;
-        return false;
+    // Check for a boundary at the source before tracing back to reconstruct its medium.
+    // Keep both ray intervals in one traversal site so CSG collection is only inlined once.
+    [loop] for(u32 passIndex = 0u; passIndex < 2u; ++passIndex){
+        const b8 reverse = passIndex != 0u;
+        VectorSingle probe = direction;
+        f32 maximum = sourceTolerance;
+        if(reverse){
+            probe = VectorSingle(-direction.xyz, 0.0f);
+            maximum = s_FloatMax;
+        }
+        if(!backend.collectRefractiveEvents(config, origin, probe, 0.0f, maximum, reverse, events, count, boundary, tolerance, result))
+            return false;
+        if(!reverse && count != 0u){
+            result.termination = s_ShaderOpticalTerminationAmbiguous;
+            return false;
+        }
     }
-    if(!backend.collectRefractiveEvents(config, origin, VectorSingle(-direction.xyz, 0.0f), 0.0f, s_FloatMax, true, events, count, boundary, tolerance, result))
-        return false;
     [loop] for(u32 index = 0u; index < count; ++index){
         if(-events[index].distance <= sourceTolerance){
             result.termination = s_ShaderOpticalTerminationAmbiguous;

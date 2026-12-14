@@ -110,29 +110,29 @@ b8 NwbSwShadowInstanceBlockedOpaque<const b8 skipCsg>(
     in f32 tMin,
     in f32 tMax
 ){
-    const NwbSwBvhInstance instance = contextSlots.sceneInstances[instanceIndex];
     const NwbRtInstanceMaterial material = contextSlots.instanceMaterial[instanceIndex];
     if(skipCsg && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
         return false;
     if((material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
         return false;
 
+    const NwbSwBvhInstance instance = contextSlots.sceneInstances[instanceIndex];
     const VectorSingle origin = NwbSwBvhTransformPoint(instance, worldOrigin);
     const VectorSingle direction = NwbSwBvhTransformVector(instance, worldDirection);
     VectorSingle invDir = VectorSingle(0.0f);
     VectorSingle minBias = VectorSingle(0.0f);
     VectorSingle maxBias = VectorSingle(0.0f);
     NwbSwShadowRayBiases(origin, direction, invDir, minBias, maxBias);
+    const GpuBuffer<NwbBvhNode> meshNodes = material.nodes;
+    NwbBvhNode node = meshNodes[0u];
+    if(!NwbSwShadowRayAabbFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f)))
+        return false;
+
     const NwbWoopRay woopRay = NwbMakeWoopRay(origin, direction);
 
     Array<u32, s_ShaderSwShadowMeshStackSize> stack;
     stack[0u] = 0u;
     u32 stackPointer = 0u;
-
-    const GpuBuffer<NwbBvhNode> meshNodes = material.nodes;
-    NwbBvhNode node = meshNodes[0u];
-    if(!NwbSwShadowRayAabbFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f)))
-        return false;
 
     while(true){
         if(NwbBvhNodeIsLeaf(node)){

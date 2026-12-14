@@ -79,3 +79,43 @@ ctest --test-dir $perfBuild -C opt -j 1 -L software_raytracing --output-on-failu
 True no-RT runs must record `Loader: hardware ray tracing disabled before device creation`, show software renderer dispatch, and reject hardware dispatch. This exercises the selected device policy on the capable adapter; tests do not assert native provider feature or descriptor-layout log tuples. Other renderer device requirements apply cleanly. See [software ray tracing qualification](../tests/smoke/software_raytracing.md).
 
 For reference controls explicitly select reference coverage, nine-tap blockers, `EveryFrame`, `ReferenceThree`, photon divisor 1, `--shadow-receiver-resolution half`, and `--surfel-gi-resolve-resolution half` while keeping bodies, resolution and motion identical. Inspect actual moving/fixed-pose captures for overlapping thickness, contact gaps, self-shadow acne, point-face seams, diagonal blockers, temporal trails and caustic detail. The average-FPS gate does not remove those visual tradeoffs or establish performance for independently deforming characters.
+
+## Animated CSG with all effects
+
+Select `waist_bands` explicitly. It adds two moving box cutters to the 20 bodies. Confirm that the log reports 25 scene instances, 20 CSG receivers and 10 refractive targets. The renderer can log an empty lighting pass during startup. Check the subsequent populated caustic dispatch, GI resolve, CSG shadow and reflection and refraction routes before interpreting FPS.
+
+Software CSG shadows split the compact list into indirect dispatches of at most 512 receivers. Software CSG caustics split a phase into dispatches of at most 4,096 photons. Each dispatch uses the original indices. The split leaves sample counts, history and random seeds unchanged.
+
+Use the executable and cooked assets from the same configuration. These commands measure the two profiles on the software route with the original camera and rotating bodies. Run them separately so that a failed FPS threshold on one does not suppress the other.
+
+```powershell
+$stressBuild = '__cmake/build/windows-clang-arm64'
+$stressArgs = @('--executable', '__exec/windows/arm64/full/fin/stress_test_smoke.exe',
+    '--working-directory', "$stressBuild/Testing/skinning_culling_benchmark_runtime/fin",
+    '--no-logserver', '--animate', '--characters-per-class', '10', '--csg-profile', 'waist_bands',
+    '--reflection-screen-steps', '96', '--software-shadow-backend', 'automatic',
+    '--timeout', '240', '--minimum-fps', '120')
+$stressBase = @('--shadow-transparent-sampling', 'temporal_one', '--shadow-receiver-resolution', 'quarter',
+    '--surfel-gi-resolve-resolution', 'quarter', '--software-shadow-coverage', 'fitted_volume',
+    '--software-shadow-blocker-search', 'center1', '--software-shadow-capture-cadence', 'reuse_two_frames',
+    '--caustic-photon-grid-divisor', '4')
+$stressReference = @('--shadow-transparent-sampling', 'reference_three', '--shadow-receiver-resolution', 'half',
+    '--surfel-gi-resolve-resolution', 'half', '--software-shadow-coverage', 'reference',
+    '--software-shadow-blocker-search', 'reference_grid9', '--software-shadow-capture-cadence', 'every_frame',
+    '--caustic-photon-grid-divisor', '1')
+python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressBase --output-directory '__artifacts/csg_stress_base'
+python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressReference --output-directory '__artifacts/csg_stress_reference'
+```
+
+One Windows ARM64 `fin` run on the Qualcomm Adreno X2-90 at 1280 × 900 produced the following accepted presentation counts after warmup. The Vulkan device used software traversal with screen-space reflection and refraction. Both acquisitions passed workload validation and missed the 120 FPS target.
+
+| Profile | Photons per frame | Presentations | Seconds | FPS | Mean frame time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct Stress base | 8,192 | 103 | 30.062 | 3.426 | 291.86 ms |
+| Renderer reference | 131,072 | 14 | 32.065 | 0.437 | 2,290.35 ms |
+
+The two largest GPU costs at reference settings were opaque shadow fallback (1,463 ms) and caustic photons (1,077 ms). At the direct Stress settings these averaged 135 ms and 60 ms. Compute each pass mean by dividing its summed `total_ms` by its summed `published_windows` across the GPU timing file. The GPU profiler includes warmup data and work on overlapping queues. Use the presentation counts above for end-to-end performance.
+
+For reflection hit counts, use an `opt` build with the matching `opt` cooked assets and replace `--minimum-fps 120` with `--reflection-diagnostics` in a separate run. The `fin` build disables these debug counters.
+
+A separate reference acquisition recorded 713,093 screen-space reflection attempts, 557,316 returned samples and 531,216 hits meeting the confidence threshold. Screen-space samples can contribute at lower confidence too. The hardware optical query count stays at zero on this software route. A pass label alone cannot confirm that glass pixels actually traced rays.

@@ -201,8 +201,12 @@ void VerifyGlobalFilesystemCleanup_SharingViolationIsReturnedAndCleanupCanBeRetr
         const Path file = root / "held";
         ASSERT_TRUE(EnsureEmptyDirectory(root).has_value());
         ASSERT_TRUE(WriteTextFile(file, "retained"));
-        HeldFile handle(file);
+        HeldFile handle(file, true);
         ASSERT_TRUE(handle.open());
+        Vector<u8> loaded;
+        const auto read = ReadBinaryFile(file, loaded);
+        ASSERT_FALSE(read.has_value());
+        EXPECT_EQ(read.error().value(), s_FileSharingViolation);
         const auto removed = RemoveAllForCleanup(root);
         blockedCleanupFailed = !removed.has_value();
         if(blockedCleanupFailed)

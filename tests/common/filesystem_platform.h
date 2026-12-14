@@ -43,11 +43,13 @@ template<typename P>
 class HeldFile final : NoCopy{
 public:
     template<typename P>
-    explicit HeldFile(const P& path){
+    explicit HeldFile(const P& path, const bool exclusive = false){
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
-        m_handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        const DWORD sharing = exclusive ? 0u : FILE_SHARE_READ | FILE_SHARE_WRITE;
+        m_handle = CreateFileW(path.c_str(), GENERIC_READ, sharing, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 #else
         static_cast<void>(path);
+        static_cast<void>(exclusive);
 #endif
     }
     ~HeldFile()noexcept{ if(open() && !close()) TerminateInvariant(); }

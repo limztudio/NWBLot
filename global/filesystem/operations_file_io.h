@@ -153,11 +153,21 @@ template<typename Container>
 template<typename ArenaT, typename Container>
 [[nodiscard]] inline Expected<void, ErrorCode> ReadWholeBinaryFile(const Path<ArenaT>& path, Container& inOutData){
     inOutData.clear();
+#if defined(FOUNDATION_PLATFORM_WINDOWS)
+    _set_doserrno(0);
+#else
+    errno = 0;
+#endif
     InputFileStream stream(path, InputFileStream::binary | InputFileStream::ate);
     if(!stream.is_open()){
-        const auto size = FileSize(path);
-        if(!size)
-            return MakeUnexpected(size.error());
+#if defined(FOUNDATION_PLATFORM_WINDOWS)
+        DWORD code = 0;
+        if(_get_doserrno(&code) == 0 && code != 0)
+            return MakeUnexpected(ErrorCode(static_cast<i32>(code), SystemCategory()));
+#else
+        if(errno != 0)
+            return MakeUnexpected(LastSystemError());
+#endif
         return MakeUnexpected(MakeErrorCode(ErrorCondition::io_error));
     }
     const StreamOffset fileSizeAtEnd = stream.tellg();

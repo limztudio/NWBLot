@@ -19,7 +19,7 @@ static_assert(size_of<NwbLightSpaceCullParams>() == 28u);
 static_assert(size_of<NwbLightSpaceCaptureParams>() == 12u);
 static_assert(size_of<NwbLightSpaceShadeParams>() == 16u);
 static_assert(size_of<NwbLightSpaceResolveParams>() == 36u);
-static_assert(size_of<NwbLightSpaceFallbackParams>() == 28u);
+static_assert(size_of<NwbLightSpaceFallbackParams>() == 32u);
 
 const usize s_LightSpaceFramebufferCount = s_ShaderSceneShadowSlotCount * s_ShaderLightSpaceCubeFaceCount;
 

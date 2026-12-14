@@ -150,14 +150,8 @@ u32 NwbCsgShadowRayInstanceOptics(
     if(!NwbCsgRayLoadCutUnion(contextSlot, range, instance, root, origin, direction, minimum, maximum, cuts, cutCount))
         return s_ShaderCsgRayFailureUnsupported;
 
-    f32x2u receiverSegment = f32x2u(0.0f);
-    if(NwbCsgRayReceiverSegment(instance, root, origin, direction, minimum, maximum, receiverSegment)){
-        const f32 cutoffMargin = s_ShaderCsgShadowCutoffMarginEpsilons * s_FloatEpsilon * (Length(VectorSingle(origin.xyz, 0.0f).xyz) + Max(Abs(receiverSegment.x), Abs(receiverSegment.y)) + 1.0f);
-        for(u32 index = 0u; index < cutCount; ++index){
-            if(NwbCsgRayCutCoversSegment(cuts[index].distance, receiverSegment, cutoffMargin))
-                return 0u;
-        }
-    }
+    if(NwbCsgRayReceiverSegmentRemoved(instance, root, origin, direction, minimum, maximum, cuts, cutCount))
+        return 0u;
 
     Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
     u32 crossingCount = 0u;
@@ -179,7 +173,21 @@ u32 NwbCsgShadowRayInstanceOptics(
     failure = NwbCsgRayCollectCrossingsHw(tlas, contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
 #endif
 #else
-    failure = NwbCsgRayCollectCrossingsSw<s_ShaderSwShadowMeshStackSize, NwbCsgShadowRayOpenVisitor>(contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
+    failure = NwbCsgRayCollectCrossingsSw<s_ShaderSwShadowMeshStackSize, NwbCsgShadowRayOpenVisitor>(
+        contextSlot,
+        materialSlot,
+        instanceIndex,
+        range.w,
+        localOrigin,
+        NwbCsgRayTransformVector(instance, direction),
+        minimum,
+        maximum,
+        cuts,
+        cutCount,
+        crossings,
+        crossingCount,
+        visitor
+    ).failure;
 #endif
     if(failure != 0u)
         return failure;
@@ -259,7 +267,7 @@ VectorHalf NwbCsgShadowRayVisibility(
         if(!transparent)
             continue;
 #endif
-        const NwbCsgRayInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
+        const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
         if(!NwbCsgRayBoundsIntersect(instance, root, origin3, direction3, minimum, maximum))
             continue;

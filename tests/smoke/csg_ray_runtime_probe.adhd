@@ -147,7 +147,7 @@ Expected<void> RunCsgRayRuntimeProbe(mut ProjectRuntimeContext context){
             return MakeUnexpected(Failure());
         }
     }
-    [essential] info("CsgRayProbe: passed 25 shared-edge, winding, thin-span, exact-predicate and conservative-BVH cases with sentinel checks");
+    [essential] info("CsgRayProbe: passed {} shared-edge, winding, boundary, thin-span, exact-predicate and conservative-BVH cases with sentinel checks", s_CsgRayProbeCaseCount);
     return Expected<void>();
 }
 

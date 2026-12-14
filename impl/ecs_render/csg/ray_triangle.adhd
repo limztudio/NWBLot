@@ -212,6 +212,8 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
 
     const i32 sign0 = NwbCsgRayEdgeSign(f32x2u(p1.x, p1.y), f32x2u(p2.x, p2.y));
     const i32 sign1 = NwbCsgRayEdgeSign(f32x2u(p2.x, p2.y), f32x2u(p0.x, p0.y));
+    if(sign0 * sign1 < 0)
+        return result;
     const i32 sign2 = NwbCsgRayEdgeSign(f32x2u(p0.x, p0.y), f32x2u(p1.x, p1.y));
     const b8 anyNeg = sign0 < 0 || sign1 < 0 || sign2 < 0;
     const b8 anyPos = sign0 > 0 || sign1 > 0 || sign2 > 0;

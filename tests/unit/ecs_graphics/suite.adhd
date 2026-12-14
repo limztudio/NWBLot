@@ -435,6 +435,23 @@ void VerifyCausticQualitySettings_RejectsUnsupportedPhotonGridDivisors(){
 }
 
 
+void VerifyCausticQualitySettings_PartitionsOnlySoftwareCsgPhotonGroups(){
+    const u32 limit = s_CausticSwCsgGroupsPerDispatch;
+    EXPECT_EQ(ResolveCausticSwDispatchGroups(0u, true), 0u);
+    EXPECT_EQ(ResolveCausticSwDispatchGroups(1u, true), 1u);
+    EXPECT_EQ(ResolveCausticSwDispatchGroups(limit, true), limit);
+    EXPECT_EQ(ResolveCausticSwDispatchGroups(limit + 1u, true), limit);
+    EXPECT_EQ(ResolveCausticSwDispatchGroups(2048u, false), 2048u);
+    u32 remaining = 2u * limit + 1u;
+    for(u32 batch = 0u; batch < 2u; ++batch){
+        const u32 count = ResolveCausticSwDispatchGroups(remaining, true);
+        EXPECT_EQ(count, limit);
+        remaining -= count;
+    }
+    EXPECT_EQ(ResolveCausticSwDispatchGroups(remaining, true), 1u);
+}
+
+
 void VerifyCausticResolveActivityTests_InvalidExtentsNeverPublishLayout(){
     EXPECT_FALSE(TryResolveCausticActivityLayout(0u, 1u).has_value());
     EXPECT_FALSE(TryResolveCausticActivityLayout(1u, 0u).has_value());
@@ -1224,6 +1241,7 @@ NWB_ADHD_GTEST(EcsGraphics, IndexedNamesPreserveMaximumIndices, VerifyEcsGraphic
 NWB_ADHD_GTEST(CausticLightSelectorTests, MissingInputsPreserveSlotsAndPointLightsCannotWin, VerifyCausticLightSelectorTests_MissingInputsPreserveSlotsAndPointLightsCannotWin)
 
 NWB_ADHD_GTEST(CausticQualitySettings, RejectsUnsupportedPhotonGridDivisors, VerifyCausticQualitySettings_RejectsUnsupportedPhotonGridDivisors)
+NWB_ADHD_GTEST(CausticQualitySettings, PartitionsOnlySoftwareCsgPhotonGroups, VerifyCausticQualitySettings_PartitionsOnlySoftwareCsgPhotonGroups)
 
 
 NWB_ADHD_GTEST(CausticResolveActivityTests, InvalidExtentsNeverPublishLayout, VerifyCausticResolveActivityTests_InvalidExtentsNeverPublishLayout)

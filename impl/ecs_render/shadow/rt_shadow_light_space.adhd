@@ -546,7 +546,8 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
     );
     if(!this.m_hardwareSupported){
         const u64 fallbackListBytes = fallbackPixels * sizeof(u32);
-        const u64 fallbackArgsBytes = cast<u64>(s_ShaderLightSpaceFallbackArgsWords) * sizeof(u32);
+        const u64 fallbackBatches = DivideUp(fallbackPixels, cast<u64>(s_ShaderLightSpaceCsgFallbackBatchItems));
+        const u64 fallbackArgsBytes = fallbackBatches * cast<u64>(s_ShaderLightSpaceFallbackArgsWords) * sizeof(u32);
         if(!IsValidLightSpaceStorageByteSize(fallbackListBytes, maximumRange) || !IsValidLightSpaceStorageByteSize(fallbackArgsBytes, maximumRange))
             return false;
         if(

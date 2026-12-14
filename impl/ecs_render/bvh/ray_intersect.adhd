@@ -27,20 +27,22 @@ b8 NwbBvhRayConservativeAabb(
     f32 farDistance = maximum;
     if(!IsFinite(VectorSingle(origin.xyz, 0.0f)) || !IsFinite(VectorSingle(direction.xyz, 0.0f)) || !IsFinite(VectorSingle(boxMin.xyz, 0.0f)) || !IsFinite(VectorSingle(boxMax.xyz, 0.0f)) || Any(boxMin.xyz > boxMax.xyz))
         return true;
-    for(u32 axis = 0u; axis < 3u; ++axis){
-        const f32 error = 0.00000095367431640625f * (Max(Abs(boxMin[axis]), Abs(boxMax[axis])) + Abs(origin[axis])) + s_FloatMinNormal;
+    const f32 roundoff = 0.00000095367431640625f;
+    const VectorSingle error = roundoff * (Max(Abs(boxMin), Abs(boxMax)) + Abs(origin)) + s_FloatMinNormal;
+    const VectorSingle divisor = Select(direction == VectorSingle(0.0f), VectorSingle(1.0f), direction);
+    const VectorSingle first = (boxMin - origin) / divisor;
+    const VectorSingle second = (boxMax - origin) / divisor;
+    const VectorSingle uncertainty = error / Abs(divisor) + roundoff * Max(Abs(first), Abs(second));
+    const VectorSingle lower = Min(first, second) - uncertainty;
+    const VectorSingle upper = Max(first, second) + uncertainty;
+    [unroll] for(u32 axis = 0u; axis < 3u; ++axis){
         if(direction[axis] == 0.0f){
-            if(origin[axis] < boxMin[axis] - error || origin[axis] > boxMax[axis] + error)
+            if(origin[axis] < boxMin[axis] - error[axis] || origin[axis] > boxMax[axis] + error[axis])
                 return false;
         }
-        else{
-            const f32 first = (boxMin[axis] - origin[axis]) / direction[axis];
-            const f32 second = (boxMax[axis] - origin[axis]) / direction[axis];
-            const f32 uncertainty = error / Abs(direction[axis]) + 0.00000095367431640625f * Max(Abs(first), Abs(second));
-            if(!IsFinite(first) || !IsFinite(second) || !IsFinite(uncertainty))
-                continue;
-            entry = Max(entry, Min(first, second) - uncertainty);
-            farDistance = Min(farDistance, Max(first, second) + uncertainty);
+        else if(IsFinite(first[axis]) && IsFinite(second[axis]) && IsFinite(uncertainty[axis])){
+            entry = Max(entry, lower[axis]);
+            farDistance = Min(farDistance, upper[axis]);
         }
     }
     return entry <= farDistance;

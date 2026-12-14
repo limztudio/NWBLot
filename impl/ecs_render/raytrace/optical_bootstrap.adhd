@@ -172,7 +172,7 @@ b8 NwbOpticalBootstrap(in GpuAccelStruct tlas, in NwbOpticalTraceConfig config, 
             return false;
         if((optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) == 0u)
             continue;
-        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstance(config.csgContext.slot, instance);
+        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstanceFromHeader(config.csgContext.slot, csgHeader, instance);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
         if(!NwbCsgRayBoundsIntersect(receiver, root, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance))
             continue;

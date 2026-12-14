@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_CsgRayProbeCaseCount = 25u;
+const u32 s_CsgRayProbeCaseCount = 27u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -129,6 +129,37 @@ class CsgRayProbePipeline{
         return NwbCsgRayBeginSolidWalk(crossings, count, VectorSingle(0.0f, 0.0f, -2.0f, 0.0f), root, iterator) == s_ShaderCsgRayFailureTopology;
     }
 
+    private b8 probeMaskedOpenEvent()const{
+        NwbCsgRayNearestOpenVisitor visitor;
+        visitor.boundary.distance = 5.0f;
+        Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts;
+        cuts[0u].distance = f32x2u(2.0f, 3.0f);
+        if(visitor.hasPositiveOpenEvent || visitor.visit(0u, 2.5f, f32x2u(0.0f), 0.0f, 5.0f, cuts, 1u) != 0u)
+            return false;
+        return visitor.hasPositiveOpenEvent && !visitor.boundary.hit;
+    }
+
+    private b8 probeSuccessiveBoundaries()const{
+        NwbCsgRayBoundary nearBoundary;
+        NwbCsgRayBoundary farBoundary;
+        nearBoundary.distance = 1.0f;
+        farBoundary.distance = 4.0f;
+        Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts;
+        cuts[0u].distance = f32x2u(2.0f, 3.0f);
+        cuts[0u].nearCutter = 5u;
+        cuts[0u].farCutter = 7u;
+        f32 minimum = 0.0f;
+        NwbCsgRayBoundary boundary;
+        for(u32 i = 1u; i <= 4u; ++i){
+            if(!NwbCsgRaySubtractSpan(nearBoundary, farBoundary, cuts, 1u, minimum, 5.0f, boundary))
+                return false;
+            if(boundary.distance != cast<f32>(i) || (i == 2u && boundary.cutter != 5u) || (i == 3u && boundary.cutter != 7u))
+                return false;
+            minimum = boundary.distance;
+        }
+        return !NwbCsgRaySubtractSpan(nearBoundary, farBoundary, cuts, 1u, minimum, 5.0f, boundary);
+    }
+
     private b8 probeWitness(in b8 ambiguous)const{
         Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
         for(u32 i = 0u; i < 3u; ++i)
@@ -196,6 +227,8 @@ class CsgRayProbePipeline{
         results[22u] = this.boolToU32(mixed.hit && mixed.failure == 0u && mixed.distance == 1.0f);
         results[23u] = this.boolToU32(this.probeWitness(false));
         results[24u] = this.boolToU32(this.probeWitness(true));
+        results[25u] = this.boolToU32(this.probeMaskedOpenEvent());
+        results[26u] = this.boolToU32(this.probeSuccessiveBoundaries());
         for(u32 i = 0u; i < s_CsgRayProbeCaseCount; ++i)
             outputBuffer[i] = results[i];
     }

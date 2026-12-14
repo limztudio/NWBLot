@@ -46,7 +46,7 @@ void NwbBvhRayBeginWalk<const u32 capacity>(
     iterator.overflow = false;
 }
 
-b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative>(mut NwbBvhRayIterator<capacity> iterator, mut u32 primitive){
+b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative, const b8 fixedInterval>(mut NwbBvhRayIterator<capacity> iterator, mut u32 primitive){
     primitive = 0u;
     const VectorSingle origin = VectorSingle(iterator.origin, 0.0f);
     const VectorSingle direction = VectorSingle(iterator.direction, 0.0f);
@@ -56,15 +56,18 @@ b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative>(mut NwbBvhRayIte
 
     while(iterator.stackPointer > 0u){
         --iterator.stackPointer;
-        NwbBvhNode node = nodes[iterator.stack[iterator.stackPointer]];
-        f32 entry = 0.0f;
-        b8 hit = false;
-        if(conservative)
-            hit = NwbBvhRayConservativeAabb(origin, direction, iterator.minimum, iterator.maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), entry);
-        else
-            hit = NwbBvhRayAabbIntervalFma(inverseDirection, negOriginInvDir, iterator.minimum, iterator.maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), entry);
-        if(!hit)
-            continue;
+        const u32 nodeIndex = iterator.stack[iterator.stackPointer];
+        NwbBvhNode node = nodes[nodeIndex];
+        if(!fixedInterval || nodeIndex == 0u){
+            f32 entry = 0.0f;
+            b8 hit = false;
+            if(conservative)
+                hit = NwbBvhRayConservativeAabb(origin, direction, iterator.minimum, iterator.maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), entry);
+            else
+                hit = NwbBvhRayAabbIntervalFma(inverseDirection, negOriginInvDir, iterator.minimum, iterator.maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), entry);
+            if(!hit)
+                continue;
+        }
         while(true){
             if(NwbBvhNodeIsLeaf(node)){
                 primitive = NwbBvhLeafPrimitive(node);
@@ -110,10 +113,6 @@ b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative>(mut NwbBvhRayIte
         }
     }
     return false;
-}
-
-b8 NwbBvhRayNextLeaf<const u32 capacity>(mut NwbBvhRayIterator<capacity> iterator, mut u32 primitive){
-    return NwbBvhRayNextLeaf<capacity, false>(iterator, primitive);
 }
 
 

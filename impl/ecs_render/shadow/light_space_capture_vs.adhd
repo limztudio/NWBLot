@@ -33,7 +33,7 @@ class LightSpaceCaptureVertexPipeline{
         const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
         const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, params.instanceIndex);
         const VectorSingle local = VectorSingle(material.positions[vertex], 0.0f);
-        const VectorSingle worldPos = NwbLightSpaceWorldPosition(contextSlots, local, params.instanceIndex);
+        const VectorSingle worldPos = NwbLightSpaceWorldPosition(contextSlots.meshInstances[material.meshInstanceIndex], local);
         output.worldPosition = worldPos.xyz;
         output.position = NwbLightSpaceProject(view, worldPos);
         output.primitiveBase = primitiveBase;

@@ -49,8 +49,7 @@ NwbBvhNode NwbLightSpaceMeshRoot(in NwbRayTraceMaterialContextSlots contextSlots
     return NwbLightSpaceMaterial(contextSlots, instance).nodes[0u];
 }
 
-VectorSingle NwbLightSpaceWorldPosition(in NwbRayTraceMaterialContextSlots contextSlots, in VectorSingle local, in u32 instance){
-    const NwbMeshInstanceData transform = contextSlots.meshInstances[NwbLightSpaceMaterial(contextSlots, instance).meshInstanceIndex];
+VectorSingle NwbLightSpaceWorldPosition(in NwbMeshInstanceData transform, in VectorSingle local){
     const VectorSingle scaled = VectorSingle(local.xyz, 0.0f) * VectorSingle(transform.scale, 1.0f);
     return NwbRotateVectorByQuaternion(scaled, VectorSingle(transform.rotation)) + VectorSingle(transform.translation, 0.0f);
 }

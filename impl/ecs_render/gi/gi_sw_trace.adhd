@@ -71,7 +71,7 @@ void NwbGiSwInstanceClosest(
     b8 hitInstance = false;
     VectorSingle hitObjectNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     u32 primitive = 0u;
-    while(NwbBvhRayNextLeaf<s_ShaderGiSwMeshStackSize, false>(iterator, primitive)){
+    while(NwbBvhRayNextLeaf<s_ShaderGiSwMeshStackSize, false, false>(iterator, primitive)){
         const NwbRayTriangleHit triangle = NwbGiSwTriangleHit(material, primitive, VectorSingle(iterator.origin, 0.0f), VectorSingle(iterator.direction, 0.0f), iterator.minimum, iterator.maximum);
         if(!triangle.hit)
             continue;
@@ -113,7 +113,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     NwbBvhRayIterator<s_ShaderGiSwSceneStackSize> iterator;
     NwbBvhRayBeginWalk<s_ShaderGiSwSceneStackSize>(slots.sceneBvhNodes, origin, direction, tMin, tMax, iterator);
     u32 instanceIndex = 0u;
-    while(NwbBvhRayNextLeaf<s_ShaderGiSwSceneStackSize, false>(iterator, instanceIndex)){
+    while(NwbBvhRayNextLeaf<s_ShaderGiSwSceneStackSize, false, false>(iterator, instanceIndex)){
         NwbGiSwInstanceClosest(slots, counterBuffer, instanceIndex, origin, direction, tMin, closest);
         iterator.maximum = closest.distance;
     }
@@ -157,7 +157,7 @@ b8 NwbGiSwInstanceOccluded(
     NwbBvhRayIterator<s_ShaderGiSwMeshStackSize> iterator;
     NwbBvhRayBeginWalk<s_ShaderGiSwMeshStackSize>(material.nodes, NwbSwBvhTransformPoint(instance, worldOrigin), NwbSwBvhTransformVector(instance, worldDirection), minimum, maximum, iterator);
     u32 primitive = 0u;
-    while(NwbBvhRayNextLeaf<s_ShaderGiSwMeshStackSize, false>(iterator, primitive)){
+    while(NwbBvhRayNextLeaf<s_ShaderGiSwMeshStackSize, false, true>(iterator, primitive)){
         if(NwbGiSwTriangleHit(material, primitive, VectorSingle(iterator.origin, 0.0f), VectorSingle(iterator.direction, 0.0f), iterator.minimum, iterator.maximum).hit)
             return true;
     }
@@ -179,7 +179,7 @@ b8 NwbGiSwTraceOccluded(
     NwbBvhRayIterator<s_ShaderGiSwSceneStackSize> iterator;
     NwbBvhRayBeginWalk<s_ShaderGiSwSceneStackSize>(slots.sceneBvhNodes, origin, direction, tMin, tMax, iterator);
     u32 instanceIndex = 0u;
-    while(NwbBvhRayNextLeaf<s_ShaderGiSwSceneStackSize, false>(iterator, instanceIndex)){
+    while(NwbBvhRayNextLeaf<s_ShaderGiSwSceneStackSize, false, true>(iterator, instanceIndex)){
         if(NwbGiSwInstanceOccluded(slots, counterBuffer, instanceIndex, origin, direction, tMin, tMax))
             return true;
     }

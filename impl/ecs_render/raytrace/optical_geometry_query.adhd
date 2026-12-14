@@ -31,7 +31,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(config.csgContext.slot);
     for(u32 index = 0u; index < csgHeader.activeReceiverCount; ++index){
         const u32 instance = NwbCsgRayActiveInstance(config.csgContext.slot, csgHeader, index);
-        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstance(config.csgContext.slot, instance);
+        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstanceFromHeader(config.csgContext.slot, csgHeader, instance);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
         if(!NwbCsgRayBoundsIntersect(receiver, root, origin, direction, minimum, closest.distance))
             continue;
@@ -106,7 +106,7 @@ b8 NwbOpticalQueryCheckBoundary(
         const NwbRtInstanceMaterial material = config.instanceMaterials[instance];
         if((material.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
             continue;
-        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstance(config.csgContext.slot, instance);
+        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstanceFromHeader(config.csgContext.slot, csgHeader, instance);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
         if(!NwbCsgRayBoundsIntersect(receiver, root, o3, d3, ray.TMin, ray.TMax))
             continue;

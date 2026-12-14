@@ -10,6 +10,7 @@
 
 
 const usize s_CausticEmissionTargetGpuBytes = 32u;
+const u32 s_CausticSwCsgGroupsPerDispatch = 64u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -28,6 +29,12 @@ CausticPhotonBudget MakeCausticPhotonBudget(in CausticQualitySettings settings, 
     budget.fullGridCount = budget.gridSide * budget.gridSide;
     budget.photonsPerFrame = budget.fullGridCount / temporalPhaseCount;
     return budget;
+}
+
+u32 ResolveCausticSwDispatchGroups(in u32 remainingGroups, in b8 csg){
+    if(csg)
+        return Min(remainingGroups, s_CausticSwCsgGroupsPerDispatch);
+    return remainingGroups;
 }
 
 NwbCausticPhotonParams ResolveCausticPhotonParams(

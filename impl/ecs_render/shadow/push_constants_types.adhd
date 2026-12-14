@@ -176,6 +176,7 @@ class NwbLightSpaceFallbackParams{
     public u32 sampleCount = 0u;
     public u32 instanceCount = 0u;
     public u32 csgFlags = 0u;
+    public u32 firstItem = 0u;
 }
 
 

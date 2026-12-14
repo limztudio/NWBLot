@@ -327,8 +327,9 @@ b8 RendererRayTracingSystem::dispatchGpuBvhCaustics(mut GpuKernelCommandContext 
         return false;
     assert(meshView.bindingValid());
     assert(targets.bindless.valid());
+    const b8 csg = this.m_lightSpaceShadow.m_csg.snapshot.hasCsg;
     CausticPhotonSwPipeline::NwbRtCsgEnabled csgVariant = CausticPhotonSwPipeline::NwbRtCsgEnabled::V0;
-    if(this.m_lightSpaceShadow.m_csg.snapshot.hasCsg)
+    if(csg)
         csgVariant = CausticPhotonSwPipeline::NwbRtCsgEnabled::V1;
     const StringView variant = GpuVariantName(CausticPhotonSwPipeline, csgVariant);
     if(!this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonSwPipeline, "compute"), variant).has_value()
@@ -357,24 +358,31 @@ b8 RendererRayTracingSystem::dispatchGpuBvhCaustics(mut GpuKernelCommandContext 
     const GpuBuffer<NwbSceneLight> lightList = targets.bindless.slots.lightList;
     const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots = this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
 
-    if(!GpuDispatchGroupsVariant(
-        ctx,
-        CausticPhotonSwPipeline,
-        csgVariant,
-        DivideUp(photonBudget.photonsPerFrame, cast<u32>(s_CausticSwGroupSize)),
-        1u,
-        1u,
-        depthTex,
-        worldPositionTex,
-        emissionTargets,
-        viewBuffer,
-        sceneShading,
-        lightList,
-        materialContextSlots,
-        targets.bindless.causticAccumulatorStorage,
-        params
-    ))
-        return false;
+    const u32 totalGroups = DivideUp(photonBudget.photonsPerFrame, cast<u32>(s_CausticSwGroupSize));
+    u32 groupOffset = 0u;
+    while(groupOffset < totalGroups){
+        const u32 groupCount = ResolveCausticSwDispatchGroups(totalGroups - groupOffset, csg);
+        if(!GpuDispatchGroupsVariant(
+            ctx,
+            CausticPhotonSwPipeline,
+            csgVariant,
+            groupCount,
+            1u,
+            1u,
+            depthTex,
+            worldPositionTex,
+            emissionTargets,
+            viewBuffer,
+            sceneShading,
+            lightList,
+            materialContextSlots,
+            targets.bindless.causticAccumulatorStorage,
+            params,
+            groupOffset * s_CausticSwGroupSize
+        ))
+            return false;
+        groupOffset += groupCount;
+    }
     FinishCausticPhotonTiming(ctx.commandList(), causticPhotonTiming, localTiming);
     LogCausticProducerDispatchIfNeeded("software", photonBudget, temporalPhaseCount, this.m_rayTracingState.caustics.m_causticLightCount,
         this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount, this.m_rayTracingState.caustics.m_swCausticDispatchLogged);

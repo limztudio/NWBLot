@@ -39,10 +39,8 @@ class LightSpaceCapturePixelPipeline{
         const f32 depth = NwbLightSpaceLinearDepth(view, VectorSingle(input.worldPosition, 0.0f));
         const u32 wordBase = (pixelIndex * s_ShaderLightSpaceEventsPerTexel + record) * s_ShaderLightSpaceEventWords;
         events[wordBase] = AsUInt(depth);
-        events[wordBase + 1u] = 0u;
-        events[wordBase + 2u] = 0u;
-        events[wordBase + 3u] = params.instanceIndex;
-        events[wordBase + 4u] = input.primitiveBase + primitive;
+        events[wordBase + 1u] = params.instanceIndex;
+        events[wordBase + 2u] = input.primitiveBase + primitive;
     }
 }
 

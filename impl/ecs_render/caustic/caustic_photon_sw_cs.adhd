@@ -444,10 +444,11 @@ class CausticPhotonSwPipeline{
         in GpuBuffer<NwbSceneLight> lightList,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         mut GpuRWTexture2DArray<u32> accumulator,
-        in NwbCausticPhotonParams params
+        in NwbCausticPhotonParams params,
+        in u32 photonOffset
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
-        const u32 photonIndex = dispatchThreadID.x;
+        const u32 photonIndex = photonOffset + dispatchThreadID.x;
         NwbCausticPhoton photon;
         if(!NwbCausticEmitPhoton(params, sceneShading, lightList, emissionTargets, photonIndex, photon))
             return;

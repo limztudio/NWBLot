@@ -261,15 +261,25 @@ b8 LightSpaceShadowRecorder::resolve(
     resolveParams.viewCount = snapshot.plan.viewCount;
     resolveParams.instanceCount = snapshot.instanceCount;
     resolveParams.csgFlags = snapshot.csgFlags;
+    u32 fallbackBatches = 1u;
     if(!hardwareCsg){
         fallbackListDescriptor = snapshot.fallbackListDescriptors[slotIndex];
         fallbackArgsDescriptor = snapshot.fallbackArgsDescriptors[slotIndex];
         resolveParams.compactFallback = 1u;
-        Array<u32, 4u> emptyArgs;
-        emptyArgs[0u] = 0u;
-        emptyArgs[1u] = 1u;
-        emptyArgs[2u] = 1u;
-        emptyArgs[3u] = 0u;
+        if(csg){
+            const u32 receiverWidth = DivideUp(snapshot.width, snapshot.receiverFactor);
+            const u32 receiverHeight = DivideUp(snapshot.height, snapshot.receiverFactor);
+            fallbackBatches = DivideUp(receiverWidth * receiverHeight, s_ShaderLightSpaceCsgFallbackBatchItems);
+        }
+        Vector<u32> emptyArgs;
+        emptyArgs.resize(fallbackBatches * s_ShaderLightSpaceFallbackArgsWords);
+        for(u32 batch = 0u; batch < fallbackBatches; ++batch){
+            const u32 offset = batch * s_ShaderLightSpaceFallbackArgsWords;
+            emptyArgs[offset] = 0u;
+            emptyArgs[offset + 1u] = 1u;
+            emptyArgs[offset + 2u] = 1u;
+            emptyArgs[offset + 3u] = 0u;
+        }
         if(!commandList.tryWriteBuffer(snapshot.fallbackArgs[slotIndex].deref(), emptyArgs, 0u)){
             error("RendererSystem: failed to reset light-space shadow fallback arguments");
             return false;
@@ -366,30 +376,34 @@ b8 LightSpaceShadowRecorder::resolve(
     LightSpaceFallbackPipeline::NwbLightSpaceOccluder fbOccluderAxis = LightSpaceFallbackPipeline::NwbLightSpaceOccluder::V0;
     if(transparent)
         fbOccluderAxis = LightSpaceFallbackPipeline::NwbLightSpaceOccluder::V1;
-    b8 fallbackOk = false;
     {
         const GpuTimingScopeDefinition scope = LightSpaceShadowFallbackTimingScope(transparent);
         GpuTimingMeasure measure(timing, scope, commandList.getDevice(), commandList);
 
-        fallbackOk = GpuDispatchIndirectVariant(
-            ctx,
-            LightSpaceFallbackPipeline,
-            fbCsgAxis,
-            fbOccluderAxis,
-            snapshot.fallbackArgs[slotIndex],
-            0u,
-            fallbackArgsDescriptor,
-            fallbackListDescriptor,
-            snapshot.deferredResourcesDescriptor,
-            snapshot.materialContextDescriptor,
-            outputStorage,
-            csgContext,
-            receiverView,
-            receiverCsgSampleState,
-            fallbackParams
-        );
+        for(u32 batch = 0u; batch < fallbackBatches; ++batch){
+            fallbackParams.firstItem = batch * s_ShaderLightSpaceCsgFallbackBatchItems;
+            const u32 byteOffset = batch * s_ShaderLightSpaceFallbackArgsWords * s_ShaderLightSpacePixelWordBytes;
+            if(!GpuDispatchIndirectVariant(
+                ctx,
+                LightSpaceFallbackPipeline,
+                fbCsgAxis,
+                fbOccluderAxis,
+                snapshot.fallbackArgs[slotIndex],
+                byteOffset,
+                fallbackArgsDescriptor,
+                fallbackListDescriptor,
+                snapshot.deferredResourcesDescriptor,
+                snapshot.materialContextDescriptor,
+                outputStorage,
+                csgContext,
+                receiverView,
+                receiverCsgSampleState,
+                fallbackParams
+            ))
+                return false;
+        }
     }
-    return fallbackOk;
+    return true;
 }
 
 

@@ -32,6 +32,9 @@ NWB_ADHD_BEGIN
 namespace __hidden_adhd_adhd_stmt{
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 namespace GpuForReductionKind{
     enum Enum : u8{
         None = 0u,
@@ -1379,6 +1382,9 @@ private:
 };
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 };
 
 
@@ -1482,12 +1488,6 @@ b8 TypeChecker::checkStatementList(ClassDecl* ownerClass, MethodDecl& method, MV
 
     return ok;
 }
-
-
-
-
-
-
 
 b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& stmt, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors){
     b8 ok = true;
